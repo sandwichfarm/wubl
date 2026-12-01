@@ -309,6 +309,8 @@ export class Studio {
     this.emit();
     handle.onClosed((reason) => { if (this.devices.get(ref.id) === s) this.stopDevice(s, `channel closed: ${reason}`); });
     handle.onMessage((payload) => this.onDeviceMessage(s, ref, payload));
+    // A device that never says hello is stopped rather than left handshaking.
+    setTimeout(() => { if (this.devices.get(ref.id) === s && !s.info.hello) this.stopDevice(s, 'no hello within 8 s'); }, 8000);
   }
 
   private onDeviceMessage(s: Session, ref: DeviceRef, payload: unknown): void {
@@ -329,9 +331,12 @@ export class Studio {
         return;
       }
       case 'ready': {
-        // Saved parameter values are applied before the first render.
-        s.handle.send({ type: 'state.set', state: { params: ref.params, device: ref.state ?? null } });
+        // The project's current values (not the mount-time snapshot) are applied before the first render.
+        const cur = this.currentRef(ref.id) ?? ref;
+        s.handle.send({ type: 'state.set', state: { params: cur.params, device: cur.state ?? null } });
         s.ready = true;
+        this.readyWaiters.get(ref.id)?.();
+        this.readyWaiters.delete(ref.id);
         s.info.status = 'streaming';
         s.lastReply = performance.now();
         this.pushGains();
@@ -344,6 +349,36 @@ export class Studio {
       }
       case 'fault': this.stopDevice(s, `device fault: ${String(m.message)}`); return;
     }
+  }
+
+  private readonly readyWaiters = new Map<string, () => void>();
+
+  private currentRef(instanceId: string): DeviceRef | undefined {
+    for (const t of this.project.tracks) {
+      if (t.instrument?.id === instanceId) return t.instrument;
+      const fx = t.effects.find((e) => e.id === instanceId);
+      if (fx) return fx;
+    }
+    return undefined;
+  }
+
+  /**
+   * Give every device a fresh processor (re-sent configure) with the project's current
+   * parameters, so a render starts from the same state every time: same song, same bytes.
+   */
+  async freshDevices(timeoutMs = 4000): Promise<void> {
+    const waits: Promise<void>[] = [];
+    for (const s of this.devices.values()) {
+      if (!s.info.hello || s.info.status === 'stopped') continue;
+      s.ready = false;
+      s.outstanding = 0;
+      waits.push(new Promise<void>((resolve) => {
+        this.readyWaiters.set(s.info.instanceId, resolve);
+        setTimeout(resolve, timeoutMs);
+      }));
+      s.handle.send({ type: 'configure', protocol: PROTOCOL_VERSION, sampleRate: SAMPLE_RATE, blockFrames: BLOCK, channels: 2, encoding: s.encoding });
+    }
+    await Promise.all(waits);
   }
 
   /** Set by the store: a device surface changed a parameter. */
@@ -370,6 +405,7 @@ export class Studio {
     this.exporting = true;
     this.jobs.clear();
     this.node?.port.postMessage({ t: 'quiet', until: Number.MAX_SAFE_INTEGER });
+    await this.freshDevices();
     const project = this.project;
     const live = this.scheduler;
     const offline = new Scheduler(project, SAMPLE_RATE, BLOCK);

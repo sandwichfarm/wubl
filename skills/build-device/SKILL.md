@@ -30,19 +30,30 @@ Protocol source: `packages/protocol/src/index.ts`. NAP-INC contract: napplet/nap
 
 ## Steps
 
-1. **Copy the template**: `cp -r skills/build-device/template devices/<id>`, then set `name` and `wubl.title`/`wubl.role` in `devices/<id>/package.json`.
+1. **Copy the template**: `cp -r skills/build-device/template devices/<id>`, then:
+   - in `devices/<id>/package.json`, set `name` (`@wubl/device-<id>`) and `wubl.title`/`wubl.role`;
+   - in `src/device.ts`, set `definition.name`, which is the name the shell shows;
+   - run `pnpm install` from the repo root. It links `@wubl/device` and adds your package to `pnpm-lock.yaml`; commit that change.
 2. **Declare** the device in `src/device.ts` (pure, no DOM):
    - `role`: `'instrument'` (receives notes) or `'effect'` (receives `ctx.input`).
    - `params`: id, `name` (≤ 8 chars, uppercase), `min`/`max`/`default`, plus `curve: 'exp'` for Hz or ms, `unit`, `step`, or `options` for enums.
    - `pages`: up to **4 params per page**. They map to encoders Q W E R, coloured blue, green, white, orange. Put the most important control on Q.
    - Drum devices: `voices: [...]`. Voice *i* is note `36 + i`, and the shell shows a step sequencer.
+   - `curve: 'exp'` needs `min > 0`; with `min ≤ 0` it silently behaves as linear.
+   - `surface: { w, h }` goes **in the definition** (step 5). Without it, `runDevice` never calls your surface callback.
 3. **Implement** `create({ sampleRate, blockFrames })`, which returns a `DeviceProcessor`:
    - `render(out, offset, frames, ctx)`: write interleaved stereo into `out[(offset+i)*2]` (L) and `+1` (R). `out` is pre-zeroed. Effects read `ctx.input` with the same indexing. `ctx.bpm` and `ctx.playing` are provided.
-   - `noteOn(note, vel)`, `noteOff(note)`, `param(id, value)`, `panic()`: each is called at its exact sample, between render calls.
-   - Optional `getState`/`setState` for anything beyond params (params are saved by the shell).
+   - `noteOn(note, vel)`, `noteOff(note)`, `param(id, value)`, `panic()`: each is called at its exact sample, between render calls. `note` is MIDI 0–127 and `vel` is 0..1.
+   - Every param is applied once (`param(id, value)`) right after `create`, then again whenever it changes. Don't rely on defaults inside `create`.
+   - Optional `getState`/`setState` for anything beyond params. Params are saved by the shell. In the MVP shell only params are persisted: `setState` is sent after `configure` with any saved device state, but the shell does not call `getState` on save yet.
+   - **First sample rule:** conformance checks that the first *non-zero* sample lands exactly on the note's sample. Several `Osc` shapes output exactly 0 at phase 0 (saw, and square at its edge), so start voices at `osc.phase = 0.25` as the template does, or make sure your first sample is non-zero.
+   - **Mono/legato devices:** `VoiceAllocator` is polyphonic. For a mono synth, keep your own held-note stack (push on `noteOn`, remove on `noteOff`, glide back to the top of the stack) and don't retrigger envelopes on overlapping notes.
 4. **Test** in `test/conformance.test.ts` (already in the template): `checkDevice(definition)` must pass. Then run `pnpm vitest run devices/<id>`.
+   - `checkDevice` returns `{ ok, checks, msPerBlock }`. Log `msPerBlock` to see your render cost.
+   - For behaviour tests, `import { harness } from '@wubl/device/conformance'`. `harness(def).render(events, input?)` renders one 512-frame block and returns its PCM. Events use absolute frames, so use `h.t` for the next block's start.
 5. **Optional surface** in `src/main.ts`: `runDevice(definition, { surface(root, api) {...} })`. Draw on a canvas from `api.view().params` and `api.view().activity` (note → last on time) on `requestAnimationFrame`. Call `api.setParam(id, v)` to change a parameter from the surface; the shell schedules it and echoes it back.
-6. **Build**: `node scripts/build-devices.mjs`. This bundles `devices/<id>/src/main.ts` into `devices/<id>/dist/device.html` and registers it with the studio. Then `pnpm dev`, and the device appears in Session → DEVICES.
+6. **Build**: `node scripts/build-devices.mjs`. This bundles `devices/<id>/src/main.ts` into `devices/<id>/dist/device.html` and writes the registry at `apps/studio/src/generated/devices.ts`. Both are gitignored build output, so commit only `devices/<id>/src` and `test`, the `package.json`, and the lockfile. Then `pnpm dev`, and the device appears in Session → DEVICES.
+   - **Headless check** (no window needed): `pnpm build && node tests/e2e/run.mjs` runs the shipped devices end to end. To check yours, put it on a track in a test project and assert `status === 'streaming'` through `window.__wubl.devices`.
 
 ## Rules that keep the shell trustworthy
 
@@ -56,7 +67,7 @@ Protocol source: `packages/protocol/src/index.ts`. NAP-INC contract: napplet/nap
 
 ## SDK building blocks (`@wubl/device`)
 
-`Osc` (polyBLEP saw/square/tri/sine), `Svf` (lp/bp/hp), `Adsr`, `Smoother`,
+`Osc` (polyBLEP saw/square/tri/sine), `Svf` (2-pole lp/bp/hp; `res` is capped at 0.98; for a 4-pole sound, cascade two or write a ladder), `Adsr`, `Smoother`,
 `Noise`, `DelayLine` (fractional), `VoiceAllocator`, `softclip`, `midiToHz`,
 `clamp`, `coef`. Protocol helpers are re-exported (`formatParam`,
 `paramFromUnit`, …).
@@ -67,4 +78,4 @@ Protocol source: `packages/protocol/src/index.ts`. NAP-INC contract: napplet/nap
 - [ ] Every param has a musical range and a default that sounds good on load
 - [ ] Pages read well on four encoders; names ≤ 8 chars
 - [ ] `node scripts/build-devices.mjs` lists the device
-- [ ] In the studio, it loads, shows **STREAMING**, and responds to Q W E R
+- [ ] In the studio, it loads, shows **STREAMING**, and responds to Q W E R (headless: see step 6)

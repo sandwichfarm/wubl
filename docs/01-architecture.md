@@ -145,7 +145,7 @@ On kehto (now): `@wubl/host` mounts bundled device bytes as `srcdoc` directly th
 
 ## 4. Device protocol v0 (over NAP-INC)
 
-There is one channel per device, opened by the shell to the device. Topics are used only for discovery (`napplet:wubl/device/hello`).
+There is one channel per device, opened by the shell to the device's endpoint (the shell mounted it, so it knows the endpoint id). No topics are used.
 
 | Message | Dir | Fields |
 |---|---|---|

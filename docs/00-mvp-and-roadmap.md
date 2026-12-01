@@ -1,5 +1,32 @@
 # MVP and roadmap — step 1 of 4
 
+> **Execution status (Dec 1 2026): MVP built. Awaiting your hands-on check ("I can make music").**
+> Evidence: `pnpm test` (engine, protocol, SDK, every device's conformance) and `pnpm test:e2e`. The latter runs headless Chromium with real sandboxed frames, kehto routing and the worklet.
+>
+> | Acceptance | Result |
+> |---|---|
+> | 1 open, no account; devices bundled or by napplet address | yes; a real published napplet resolves and is verified by kehto, and non-devices are stopped after 8 s with no hello |
+> | 2 session 8 × 8, instrument + 0–2 FX | yes; 24 devices (8 × poly→delay→reverb) stream |
+> | 3 step sequencer + piano roll, 1–16 bars | yes |
+> | 4 quantised clip/scene launch, tempo 20–300, swing | yes; onsets are sample-exact through export (every gap exactly 24000 frames at 120 bpm) |
+> | 5 computer keyboard + Web MIDI into the selected track | yes; Web MIDI is untested on hardware |
+> | 6 four colour-coded encoders drawn from the device's declaration | yes |
+> | 7 mixer: volume, pan, mute, solo, master meter | yes |
+> | 8 save/load locally, export WAV | yes; autosave survives a reload, files round-trip, and two exports are byte-identical |
+> | 9 three first-party devices | five (drums, poly, fx-filter, fx-delay, fx-reverb), plus acid, built by an agent from the skill alone |
+> | 10 skill + template; a new device adopted without shell changes | yes (`skills/build-device`; acid proved it) |
+> | Performance | 0 underruns over 30 s at the 40 ms horizon with 24 devices while views switch and encoders turn; no main-thread task over 50 ms |
+>
+> **Where the build differs from the plan (said plainly):**
+> - **Drums are synthesised,** not a sample kit.
+> - **The keymap moved** to avoid collisions: piano on the Z/A rows (tracker style), encoders as hold Q/W/E/R + ↑/↓, mute/solo on Shift+M/S, and ENTER on an empty slot creates a clip.
+> - **Not built yet:** the tracker view, the `/` command finder, record-quantise and recording live notes into clips.
+> - **The LIVE readout** shows ~75 ms in headless runs at the 40 ms horizon, because it includes the output device's latency. The 31–51 ms figure was scheduling lead only.
+> - **Only measured in headless Chromium.** Firefox, Safari, background tabs, real audio hardware and Web MIDI devices are untested. The 8 ms long-task rule is only checked at the browser's 50 ms long-task granularity.
+> - **Device frames share one renderer process.** A hung device starves the others until the watchdog stops it (~1.5 s).
+> - Devices loaded by address get kehto's default domain set, which is inert because the shell provides no relays, signer or network.
+> - The NAP-INC spec questions went to napplet/naps **Discussion #161**, because issues are disabled there.
+
 > Name: **wubl**. Status: **approved 2026-12-01**. MVP as written; audio model **B** (render-ahead PCM over INC channels); spike approved alongside mockups.
 > Process: **MVP** → mockups → architecture (decision matrix) → execute. Each step pauses for approval.
 
