@@ -1,0 +1,7 @@
+{
+  "name": "@wubl/device-drums",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@wubl/device": "workspace:*" },
+  "wubl": { "title": "drums", "role": "instrument" }
+}
