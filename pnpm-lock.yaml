@@ -88,6 +88,12 @@ importers:
         specifier: workspace:*
         version: link:../../packages/device
 
+  devices/zz-template:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+
   packages/device:
     dependencies:
       '@wubl/protocol':
@@ -102,6 +108,9 @@ importers:
 
   packages/host:
     dependencies:
+      '@kehto/nip':
+        specifier: 0.8.1
+        version: 0.8.1(nostr-tools@2.26.1(typescript@6.0.3))
       '@kehto/runtime':
         specifier: 0.31.1
         version: 0.31.1(@napplet/core@0.45.0)(@napplet/nap@0.45.0(typescript@6.0.3))
@@ -322,6 +331,11 @@ packages:
     resolution: {integrity: sha512-W2dFNJ1VEm6dqUBXwGlHsyovjfhjYyvW3fpEj+u0thAushO7JKPx2UTsUKZV6oETgYKY658cHx7jj4qnBVm8pw==}
     peerDependencies:
       '@napplet/core': '>=0.32.0 <0.46.0'
+
+  '@kehto/nip@0.8.1':
+    resolution: {integrity: sha512-VThd0Hs9irU7GpxLcZzShL5GWwpp2FXL8ptAULSk54x1H2mdVxtnVbtfNCd43NaL65dOiHm+dvB8MSEuVW2oFQ==}
+    peerDependencies:
+      nostr-tools: '>=2.23.3 <=2.x'
 
   '@kehto/runtime@0.31.1':
     resolution: {integrity: sha512-zgv6Uwf3VodX2XFbQQQdWKoMUKWMeJyu+ZAn16c+HBSYeRMJJ56v0Ua9NGAzvDqiez0tiBwONR8JsvvhReLwMg==}
@@ -996,6 +1010,11 @@ snapshots:
   '@kehto/firewall@0.11.0(@napplet/core@0.45.0)':
     dependencies:
       '@napplet/core': 0.45.0
+
+  '@kehto/nip@0.8.1(nostr-tools@2.26.1(typescript@6.0.3))':
+    dependencies:
+      '@noble/hashes': 2.4.0
+      nostr-tools: 2.26.1(typescript@6.0.3)
 
   '@kehto/runtime@0.31.1(@napplet/core@0.45.0)(@napplet/nap@0.45.0(typescript@6.0.3))':
     dependencies:

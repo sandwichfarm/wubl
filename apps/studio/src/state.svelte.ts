@@ -23,6 +23,7 @@ export class Store {
   octave = $state(4);
   velocity = $state(0.8);
   started = $state(false);
+  midiInputs = $state(0);
   audioRunning = $state(false);
   status = $state('');
   /** Frame currently heard (output latency compensated), updated every animation frame. */
@@ -79,6 +80,32 @@ export class Store {
     this.status = 'loading devices';
     await this.studio.syncDevices();
     this.status = '';
+    void this.startMidi();
+  }
+
+  /** Web MIDI input, if the browser has it: notes play the selected track. */
+  private async startMidi(): Promise<void> {
+    const nav = navigator as Navigator & { requestMIDIAccess?: () => Promise<MIDIAccess> };
+    if (!nav.requestMIDIAccess) return;
+    try {
+      const access = await nav.requestMIDIAccess();
+      const bind = () => {
+        let n = 0;
+        access.inputs.forEach((input) => {
+          n++;
+          input.onmidimessage = (e) => {
+            const d = e.data;
+            if (!d || d.length < 3) return;
+            const cmd = d[0]! & 0xf0;
+            if (cmd === 0x90 && d[2]! > 0) this.noteOn(d[1]!, d[2]! / 127);
+            else if (cmd === 0x80 || (cmd === 0x90 && d[2] === 0)) this.noteOff(d[1]!);
+          };
+        });
+        this.midiInputs = n;
+      };
+      bind();
+      access.onstatechange = bind;
+    } catch { /* permission refused: keyboard still works */ }
   }
 
   // ---------------------------------------------------------------- edits
@@ -158,6 +185,22 @@ export class Store {
     this.deviceSlot = bundled.role === 'instrument' ? 0 : Math.min(2, this.selectedTrack.effects.length);
   }
 
+  /** Load a device published as a napplet (naddr1… / nevent1…) onto the selected track. Its hello must match the slot's role. */
+  async addAddress(address: string, role: 'instrument' | 'effect'): Promise<void> {
+    const a = address.trim().replace(/^nostr:/, '');
+    this.status = 'resolving device…';
+    try {
+      const dev = await this.studio.resolveAddress(a);
+      this.status = `verified ${dev.title} · sha256 ${dev.hash.slice(0, 10)}…`;
+    } catch (e) {
+      this.status = `could not load: ${e instanceof Error ? e.message : String(e)}`;
+      return;
+    }
+    const ref: DeviceRef = { id: newId('napplet'), kind: a, params: {} };
+    this.editTrack(this.track, (t) => (role === 'instrument' ? { ...t, instrument: ref } : { ...t, effects: [...t.effects.slice(0, 1), ref] }), { devices: true });
+    setTimeout(() => { if (this.status.startsWith('verified')) this.status = ''; }, 4000);
+  }
+
   removeDevice(track: number, slot: number): void {
     this.editTrack(track, (t) => (slot === 0 ? { ...t, instrument: null } : { ...t, effects: t.effects.filter((_, i) => i !== slot - 1) }), { devices: true });
     this.deviceSlot = 0;
@@ -202,7 +245,7 @@ export class Store {
     this.edit((p) => ({ ...p, bpm: b }));
   }
 
-  noteOn(note: number): void { void this.studio.resume(); this.studio.scheduler.live(this.track, { kind: 'on', note, vel: this.velocity }); }
+  noteOn(note: number, vel = this.velocity): void { void this.studio.resume(); this.studio.scheduler.live(this.track, { kind: 'on', note, vel }); }
   noteOff(note: number): void { this.studio.scheduler.live(this.track, { kind: 'off', note }); }
 
   setHorizonLock(ms: number | null): void { this.studio.horizonLock = ms; this.horizon = ms ?? this.studio.horizonMs; }

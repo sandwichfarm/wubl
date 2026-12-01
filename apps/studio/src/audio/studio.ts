@@ -7,7 +7,7 @@
  * so background-tab timer throttling stays out of the audio path.
  */
 import { Scheduler, encodeWav, mixInto, stripGains, type BlockPlan, type DeviceRef, type Project } from '@wubl/engine';
-import { DeviceHost, type DeviceHandle } from '@wubl/host';
+import { DeviceHost, isNappletAddress, resolveDevice, type DeviceHandle, type ResolvedDevice } from '@wubl/host';
 import { checkHello, decodePcm, negotiateEncoding, PROTOCOL_VERSION, type DeviceEvent, type Encoding, type Hello } from '@wubl/protocol';
 import workletUrl from '@wubl/worklet/mixer?worker&url';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
@@ -63,6 +63,8 @@ export class Studio {
   scheduler: Scheduler;
   readonly host: DeviceHost;
   readonly devices = new Map<string, Session>();
+  /** Devices that could not be mounted (unknown, unresolvable, failed to start), shown as Stopped. */
+  readonly failed = new Map<string, DeviceInfo>();
   meters: Meters = { peaks: Array(8).fill(0), master: [0, 0], starved: Array(8).fill(0) };
   horizonMs = H_MIN;
   /** Locked horizon (ms) or null for adaptive. */
@@ -246,6 +248,7 @@ export class Studio {
     for (const [id, s] of this.devices) {
       if (!wanted.has(id)) { s.handle.close(); this.devices.delete(id); }
     }
+    for (const id of this.failed.keys()) if (!wanted.has(id)) this.failed.delete(id);
     const mounts: Promise<void>[] = [];
     for (const [id, w] of wanted) {
       const existing = this.devices.get(id);
@@ -259,24 +262,43 @@ export class Studio {
 
   /** Reload a stopped device in place. */
   async reload(instanceId: string): Promise<void> {
+    this.failed.delete(instanceId);
     const s = this.devices.get(instanceId);
-    if (!s) return;
-    s.handle.close();
-    this.devices.delete(instanceId);
+    if (s) { s.handle.close(); this.devices.delete(instanceId); }
     await this.syncDevices();
   }
 
+  /** Devices resolved from napplet addresses this session (address → verified bytes). */
+  private readonly resolved = new Map<string, Promise<ResolvedDevice>>();
+
+  /** Resolve (once) and verify a device published as a napplet. */
+  resolveAddress(address: string): Promise<ResolvedDevice> {
+    let p = this.resolved.get(address);
+    if (!p) {
+      p = resolveDevice(address);
+      this.resolved.set(address, p);
+      p.catch(() => this.resolved.delete(address));
+    }
+    return p;
+  }
+
   private async mountDevice(ref: DeviceRef, track: number, slot: number): Promise<void> {
-    const bundled = BUNDLED_DEVICES.find((d) => d.id === ref.kind);
     const info: DeviceInfo = { instanceId: ref.id, kind: ref.kind, track, slot, status: 'loading', hello: null };
-    if (!bundled) { info.status = 'stopped'; info.error = `unknown device ${ref.kind}`; return; }
+    let source: { html: string; title: string; hash: string };
     let handle: DeviceHandle;
     try {
-      handle = await this.host.mount(ref.id, bundled.html, { title: bundled.title, hash: bundled.hash });
+      const bundled = BUNDLED_DEVICES.find((d) => d.id === ref.kind);
+      if (bundled) source = bundled;
+      else if (isNappletAddress(ref.kind)) source = await this.resolveAddress(ref.kind);
+      else throw new Error(`unknown device ${ref.kind}`);
+      handle = await this.host.mount(ref.id, source.html, { title: source.title, hash: source.hash });
     } catch (e) {
       console.warn('[wubl] mount failed', e);
+      this.failed.set(ref.id, { ...info, status: 'stopped', error: e instanceof Error ? e.message : String(e) });
+      this.emit();
       return;
     }
+    this.failed.delete(ref.id);
     const s: Session = { info, handle, encoding: 'f32', ready: false, outstanding: 0, lastReply: performance.now() };
     this.devices.set(ref.id, s);
     this.emit();
@@ -322,8 +344,8 @@ export class Studio {
   /** Set by the store: a device surface changed a parameter. */
   onSurfaceParam: ((instanceId: string, id: string, value: number) => void) | null = null;
 
-  deviceInfos(): DeviceInfo[] { return [...this.devices.values()].map((s) => s.info); }
-  deviceInfo(instanceId: string): DeviceInfo | undefined { return this.devices.get(instanceId)?.info; }
+  deviceInfos(): DeviceInfo[] { return [...[...this.devices.values()].map((s) => s.info), ...this.failed.values()]; }
+  deviceInfo(instanceId: string): DeviceInfo | undefined { return this.devices.get(instanceId)?.info ?? this.failed.get(instanceId); }
   frameOf(instanceId: string): HTMLIFrameElement | undefined { return this.devices.get(instanceId)?.handle.frame; }
 
   // ---------------------------------------------------------------- export

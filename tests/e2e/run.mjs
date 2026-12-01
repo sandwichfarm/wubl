@@ -33,10 +33,10 @@ try {
   await page.mouse.click(400, 400); // the wake overlay
   await page.waitForFunction(() => {
     const s = window.__wubl;
-    return s && s.devices.length > 0 && s.devices.every((d) => d.status === 'streaming');
+    return s && s.devices.length >= 7 && s.devices.every((d) => d.status === "streaming");
   }, null, { timeout: 20000 }).catch(() => {});
   const devs = await page.evaluate(() => window.__wubl.devices.map((d) => `${d.kind}:${d.status}${d.error ? `(${d.error})` : ''}`));
-  check('all demo devices stream', devs.length >= 4 && devs.every((d) => d.includes(':streaming')), devs.join(' '));
+  check('all 7 demo devices stream', devs.length >= 7 && devs.every((d) => d.includes(':streaming')), devs.join(' '));
 
   await page.evaluate(() => window.__wubl.launchScene(1));
   await page.waitForTimeout(6000);

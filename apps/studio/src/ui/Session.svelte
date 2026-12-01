@@ -6,6 +6,7 @@
   import Meter from './Meter.svelte';
 
   let { store }: { store: Store } = $props();
+  let address = $state('');
   const glyph = (id: string) => id.replace('fx-', '').slice(0, 2).toUpperCase();
   const fmtVol = (v: number) => (v <= -70 ? '-inf' : v.toFixed(1));
   const fmtPan = (p: number) => (Math.abs(p) < 0.01 ? 'C' : `${p < 0 ? 'L' : 'R'}${Math.round(Math.abs(p) * 50)}`);
@@ -101,6 +102,12 @@
         </span>
       </button>
     {/each}
+    <label class="label" for="addr">LOAD BY ADDRESS</label>
+    <input id="addr" class="addr mono" placeholder="naddr1… or nevent1…" bind:value={address} onkeydown={(e) => e.stopPropagation()} />
+    <div class="addrbtns">
+      <button disabled={!address.trim()} onclick={() => { void store.addAddress(address, 'instrument'); address = ''; }}>AS INSTRUMENT</button>
+      <button disabled={!address.trim()} onclick={() => { void store.addAddress(address, 'effect'); address = ''; }}>AS EFFECT</button>
+    </div>
     <p>Click a device to put it on the selected track. Instruments go first in the chain, effects after (two at most). Each device's controls come from its own declaration.</p>
     <p class="mono hint">DOUBLE-CLICK a slot to edit · ENTER launch · N new clip</p>
   </aside>
@@ -149,4 +156,8 @@
   .dsub { font-size: 10px; color: var(--muted); }
   p { margin: 4px 0 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
   .hint { font-size: 10px; }
+  .addr { background: var(--ground); border: 1px dashed #3A3A44; border-radius: 8px; padding: 9px; color: var(--text); font-size: 12px; }
+  .addrbtns { display: flex; gap: 4px; }
+  .addrbtns button { flex: 1; border: 1px solid var(--line2); background: #17171C; border-radius: 6px; padding: 6px; font-family: var(--mono); font-size: 10px; font-weight: 800; }
+  .addrbtns button:disabled { opacity: 0.4; }
 </style>

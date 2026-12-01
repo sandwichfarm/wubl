@@ -141,6 +141,12 @@
   }
 
   function onBlur() {
+    // A click on a device surface focuses its sandboxed frame, which would swallow every shortcut.
+    // Hand focus back to the shell; pointer input inside the frame keeps working.
+    setTimeout(() => {
+      const a = document.activeElement as HTMLElement | null;
+      if (a?.tagName === 'IFRAME' && a.closest('#frames')) { a.blur(); window.focus(); }
+    }, 0);
     held.clear();
     for (const n of sounding.values()) store.noteOff(n);
     sounding.clear();
@@ -196,7 +202,7 @@
           {Math.round(store.project.swing * 100)}%
         </button>
       </div>
-      <div class="ro"><span class="label">OCT · VEL</span><span class="mid">{store.octave} · {Math.round(store.velocity * 100)}</span></div>
+      <div class="ro"><span class="label">OCT · VEL{store.midiInputs ? ` · MIDI ${store.midiInputs}` : ''}</span><span class="mid">{store.octave} · {Math.round(store.velocity * 100)}</span></div>
     </div>
 
     <div class="beats" aria-label="Beat">
