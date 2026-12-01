@@ -35,7 +35,7 @@ four encoders, cursor-grid navigation, session clips.
 | You said is important | MVP deliverable | How we know it's done |
 |---|---|---|
 | Timing and accuracy | Shell-owned sample clock and lookahead scheduler. Every event carries a sample timestamp, and nothing plays "on message arrival". | Offline render test: note onsets land on the computed sample (0 samples jitter for sequenced notes). 10-minute run with no drift versus the ideal grid. Quantised launch lands exactly on the bar. |
-| Performance | AudioWorklet mix engine, zero allocation in the audio path, bounded INC traffic, a "studio" guard profile | 8 tracks × (instrument + 2 FX) with no dropouts while the UI is being used, measured by an underrun counter. UI at 60 fps. Live key-to-sound latency ≤ 30 ms (target; depends on the audio model below). |
+| Performance | AudioWorklet mix engine, zero allocation in the audio path, bounded INC traffic, a "studio" guard profile | 8 tracks × (instrument + 2 FX) with no dropouts while the UI is being used, measured by an underrun counter. UI at 60 fps. Live key-to-sound latency: **measured by the spike at ~31–51 ms typical, ~161 ms to survive 100 ms stalls**, not the ≤ 30 ms first guessed; see `docs/01-architecture.md` D5. |
 | Core engine | Transport, clock, scheduler, clip/scene model, mixer, render graph, offline render, project format | Pure engine package with its own test suite, runnable headless (offline render) |
 | Design philosophy | `DESIGN.md`: principles, visual language, interaction grammar, device-adaptation rules | You approve the mockups, and the shell follows the doc |
 | Skills to build napplets for this shell | `skills/build-device/SKILL.md`, a device template, a device SDK (thin, over `@napplet/shim`) and a conformance harness | A new device built only from the skill loads and plays, and its controls appear in the shell |
@@ -69,7 +69,7 @@ The options:
 |---|---|---|---|---|
 | How | Each frame has its own AudioContext. INC carries notes and params only. | Each device renders audio blocks ahead of time, from timestamped events, in its own frame (JS or WASM), and streams PCM to the shell over an INC channel. The shell mixes them in its AudioWorklet. | The device ships WASM DSP. The shell runs it inside its own AudioWorklet. | The device sends a graph description (oscillators, filters, envelopes, samples) as data. The shell's engine instantiates it. |
 | In spec today | yes | **yes. This is exactly what INC channels are for.** | **no (spec gap; needs a new NAP)** | yes (data over INC) |
-| Timing | poor (N clocks drift, no shared transport) | **sample-accurate for sequenced notes**; live play pays the render-ahead horizon (~30–60 ms) | sample-accurate, lowest latency | sample-accurate |
+| Timing | poor (N clocks drift, no shared transport) | **sample-accurate for sequenced notes**; live play pays the render-ahead horizon (first guess ~30–60 ms; **measured ~31–161 ms**, see architecture D5) | sample-accurate, lowest latency | sample-accurate |
 | Mixing / FX chains / export | no shared bus, no FX on instruments, no export | yes; deterministic offline export | yes | yes |
 | Device freedom | full | **full (any JS/WASM DSP)** | full | limited to the engine's vocabulary |
 | Tests NAP-INC for real | weakly | **heavily: sustained binary streams, channels, backpressure** | barely | moderately |

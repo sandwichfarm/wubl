@@ -1,0 +1,181 @@
+# Architecture — step 3 of 4
+
+> Status: proposed, awaiting approval. Evidence: `docs/spike-report.md` (spike, Dec 1 2026).
+> Inputs: `docs/00-mvp-and-roadmap.md` (approved: MVP scope, audio model B), mockups v1 (approved).
+
+## 0. What the spike proved, and what it changed
+
+**Proved (raw kehto 0.31, Chromium):**
+- 8 sandboxed device frames rendered ahead and streamed Float32 PCM over **real kehto INC channel routing** into the shell's AudioWorklet with **0 underruns**, across N 1–16, block size B 256–2048 and horizon H 20–100 ms, with no jank.
+- **141/141 impulses landed on the exact sample.**
+- Float32Arrays survive kehto routing bit-exact, which makes them the cheapest encoding (~0.013 ms/block).
+- Shell main-thread load is 2–7 % at N=8.
+
+**Changed (it contradicts what was approved, so it has to be stated plainly):**
+1. **Live latency is ~31–51 ms with a well-behaved shell, and up to ~161 ms to survive 100 ms stalls. It is not ≤ 30 ms.** Event → audible ≈ H + B/sr + ~5 ms. Sequenced playback is unaffected, because it is sample-accurate and scheduled ahead. Playing live from the keyboard will feel late. See D5.
+2. **All device frames share one renderer process.** A stall in one device starves all of them. A 100 ms stall makes every device underrun at H ≤ 60, and H=150 was clean. So we need per-device watchdogs, and we have to pick a horizon.
+3. **kernl, as published, blocks the model.** The guard classes `inc.*` as `control`, with budgets of 3/12/27 msg/s for an unfocused applet. Devices are quarantined in 3–9 s, and there is no custom-limits API. The npm stack pins kehto 0.30.1, where instances of one device share a d-tag sender and can't be given channels. The firewall also rejects a shell-side sink.
+4. **kehto has no host INC endpoint.** The spike faked one with a loopback session. kehto also rate-charges and silently drops channel emits, which conflicts with NAP-INC's "MUST NOT perform per-message validation after open".
+
+**FX chains (measured):** each effect hop adds < 1 ms, so lead does not grow with chain depth (D5).
+
+## 1. Shape
+
+```
+shell page (wubl)
+ UI (Svelte, canvas hot widgets) ──intents──► Store (project state)
+                                               │
+ Engine (pure TS): transport · scheduler · clips/scenes · fixed-point musical time
+   ▲ sample clock (worklet → port)             │ event windows [t, t+lead] per device
+   │                                           ▼
+ AudioWorklet mixer ◄── rings ◄── Block router ◄──► Device host (kernl kernel + wubl module)
+   per-track gain/pan/mute/solo, meters,         │   NAP-INC channels (shell = host endpoint)
+   underrun counter, master out                  ▼
+                              device frames (sandboxed napplets, one shared process)
+                              drums · poly · fx/filter · fx/delay · fx/reverb
+                              render PCM blocks ahead from timestamped events
+```
+
+Render pacing is driven by the shell, not by device timers. The worklet's sample clock ticks the engine, the engine sends event windows, and devices render on receipt. This keeps background-tab timer throttling (1 Hz `setTimeout`) out of the audio path. It hasn't been tested on a real desktop yet, so it is a risk.
+
+## 2. Packages (pnpm workspace in `sandwichfarm/wubl`)
+
+| Package | Kind | Responsibility |
+|---|---|---|
+| `@wubl/engine` | pure TS, no DOM | musical time (fixed-point), transport, scheduler, clip/scene model, quantised launch, project format, deterministic offline render |
+| `@wubl/protocol` | pure TS | device protocol messages, version and encoding negotiation, validators |
+| `@wubl/worklet` | AudioWorklet | rings, mixer, meters, underrun counter, sample-clock publisher |
+| `@wubl/device` | napplet-side SDK | `defineDevice({...})`: hello, params, render-on-receipt loop, channel handling, surface helpers |
+| `@wubl/host` | shell-side | device host: mount, channels, block router, watchdog; the seam to kernl/kehto |
+| `apps/studio` | the shell | UI, input (keys, Web MIDI), persistence, export |
+| `devices/*` | napplets | drums, poly, fx-filter, fx-delay, fx-reverb |
+| `skills/build-device` | skill + template | building a device; conformance harness |
+
+## 3. Decision matrix
+
+Scores run from 1 (poor) to 5 (best). Weights: timing ×3, performance ×3, core engine ×2, forward compatibility ×2, effort ×1.
+
+### D-A · How wubl composes kernl (the decision the spike forced)
+
+| Option | Timing | Perf | Engine | Fwd-compat | Effort | Weighted | Notes |
+|---|---|---|---|---|---|---|---|
+| **A1. Upstream first: fix kehto and kernl, consume them by local link until released** | 5 | 5 | 5 | 5 | 2 | **52** | Fixes are listed below. You are admin on kernlize/web, kehto/web and napplet/naps. wubl stays honestly "built on kernl", and the fixes benefit every kernl shell. The PRs follow those repos' AGENTS.md (specs first, 100 % coverage, slop gate). |
+| A2. Build on kehto 0.31 directly, adopt kernl later | 5 | 5 | 5 | 3 | 4 | 48 | Fastest path to sound. We use `@kernlize/guard`'s CSP and frame lock but not its pipeline. Weakens "using kernl" for the MVP, and kernl's grants and consent are skipped for devices. |
+| A3. Today's npm kernl (`relaxed`, B=2048) | 1 | 2 | 3 | 2 | 3 | 22 | Not viable. Only the message rate passes, and there is still no shell sink and no addressable instances. |
+
+**Decided (your direction, Dec 1 2026): A2, standard kehto until further notice, with kernl adoption planned.** kernl has features wubl will need (grants, consent, firewall, secrets, resolution, window manager) that would cost too much maintenance to rebuild. So:
+- wubl builds **no** kernl look-alikes. Where it needs one of those features before the switch, it uses the plain kehto primitive or defers the feature.
+- Every kehto touchpoint sits behind `@wubl/host` (`DeviceHost`: resolve, mount, open channel, host endpoint, guard policy, revoke). Switching to kernl replaces that one package.
+- The device protocol, engine, worklet and devices don't depend on kehto or kernl at all. Devices see only `@napplet/shim` plus NAP-INC.
+- kernl's guard work (U4–U7) is in progress separately. wubl tracks it but doesn't depend on it.
+
+Upstream changes A1 needs (each its own PR, and **none opened without your go-ahead**):
+
+| # | Repo | Change |
+|---|---|---|
+| U1 | kehto (nice-to-have; the MVP uses the loopback seam) | First-class host endpoint: `runtime.registerHostEndpoint(id, { deliver })` (replaces the loopback hack) |
+| U2 | kehto | Established channels are not rate-charged or silently dropped (aligns with NAP-INC "MUST NOT perform per-message validation after open"). If a budget is kept, it is separate and host-configurable, and overflow closes the channel with a reason instead of dropping silently. |
+| U3 | kehto | INC topics don't require the `relay` grant |
+| U4 | kernl | **In progress (your own agent on kernl, Dec 1 2026):** the guard becomes configurable and modular, and can be dropped entirely. wubl consumes it by local link and does not touch the kernl repo for U4. Original proposal, for reference: **make the guard modular** (your direction). Today the kernel hard-wires it: `kernel/src/kernl.ts:141-144` always builds `createGuardPipeline(createGuardConfig(profile))`, and `KernelBaseOptions.guard` accepts only `{ profile }` (`types.ts:447`). Proposal: split the guard into the **floor**, which stays in the kernel and can't be loosened per D-003 (sandbox, CSP, frame lock, oversize drop), and **policy modules** a host names, like other D-068 modules: op-class classifier, rate budgets, visibility gating and quarantine policy. `kernlPreset` keeps today's strict guard as the default policy. wubl ships a `studio` guard module: an `inc:stream` class for established-channel emits with a high budget, excluded from quarantine counting, and the shipped policy for everything else. |
+| U5 | kernl | Lazy envelope size estimate (no `JSON.stringify` outside the classes that cap size) |
+| U6 | kernl | Bump to kehto ≥ 0.31 (endpoint-id senders; distinct instances) |
+| U7 | kernl | A way to admit a host endpoint (shell sink) through the firewall |
+| S1 | naps | Issue: NAP-INC `payload: any`. Should runtimes preserve structured-clone types (typed arrays), with an optional transfer hint? **This is a spec gap; we would report it, not invent anything.** |
+| S2 | naps | Issue: is rate-limiting established channels conformant? (paired with U2) |
+
+### D1 · Where the scheduler runs
+
+The spike showed the shell main thread is in the delivery path regardless, because kehto routes on it. So a Worker scheduler would save little.
+
+| Option | Timing | Perf | Fwd-compat | Effort | Weighted |
+|---|---|---|---|---|---|
+| **Main thread, ticked by worklet clock messages, with a main-thread long-task budget** | 4 | 4 | 4 | 5 | 37 |
+| Shell Worker plus SAB clock | 4 | 4 | 4 | 3 | 35 |
+| Inside the worklet | 5 | 3 | 3 | 2 | 32 |
+
+A hard rule follows from it: **no main-thread task may run longer than 8 ms.** The UI renders hot widgets on canvas, and heavy work (waveforms, export) goes to Workers or OfflineAudioContext. This rule also shapes D6.
+
+### D2 · PCM transport, main thread → worklet
+
+The two transports measured the same. **Choose `port.postMessage` with transfer.** It needs no COOP/COEP cross-origin isolation, which would complicate hosting, fonts and embedding. SAB stays an option if a later profile needs it.
+
+### D3 · PCM encoding on INC
+
+**Float32Array, negotiated in `hello`.** It is the cheapest and bit-exact on kehto. That typed arrays survive is runtime behaviour, not NAP-INC contract (S1), so the protocol negotiates `encoding: "f32" | "i16b64"`, with base64 Int16 as the fallback. It is also the cheapest encoding while kernl's `JSON.stringify` remains (U5).
+
+### D4 · The shell's INC seam
+
+**A host endpoint (U1).** Until it lands, the MVP uses the spike's loopback session behind `@wubl/host`'s interface, so swapping it out changes nothing above.
+
+### D5 · Block size, horizon, and live play
+
+Effect chains measured (24 frames, 8 × instrument → fx → fx, B=512): each hop costs **0.2 ms p50 and 0.4–0.6 ms p99**, so the minimum lead is **the same at depth 0, 1 and 2**. Lead depends on jank, not on chain depth. Shell main thread at N=24, depth 2: ~7.7 %.
+
+| Condition | Minimum lead for 0 underruns | Horizon that passed |
+|---|---|---|
+| quiet shell | ~31 ms | H=20 |
+| 16 ms jank every 100 ms | ~51 ms | H=40 |
+| 100 ms stall every 2 s | ≤ 161 ms | H=150 |
+
+**Recommendation: an adaptive horizon with B=512.** Start at H=40 (live ≈ 51 ms). On a starved block, step up toward 150 ms (live ≈ 161 ms), then decay back after a clean period. The current H and its live latency are always shown in the top bar ("show the machine"). The **8 ms long-task rule** (D1) is what keeps us at the low end. A manual lock ("Safe 150" or "Tight 20") is available for recording versus performing. For live notes, "record quantise" puts late live input on the grid when it is recorded into a clip.
+
+| Live-play option | Latency | Effort | Status |
+|---|---|---|---|
+| **Adaptive horizon (MVP)** | ~31–51 ms typical, ~161 ms after stalls | low | measured |
+| Live lane: devices roll back and re-render queued blocks on a late live note | ~5–10 ms quiet, ~20–25 ms with jank (estimated) | high (state rollback in every device) | post-MVP; protocol reserves it |
+| NAP-DSP (option C) | < 10 ms | very high, spec work | forward path |
+
+**Caps.** kehto allows 32 channels per window, including the shell's own endpoint, so the 33rd device fails with `channel limit reached`. The MVP needs 8 × 3 = 24, which fits. `@wubl/host` shards across several shell endpoints when more are needed, until kehto gets a host endpoint without the cap (U1). Devices send `ready` before the shell streams to them, which avoids the 32-event prelude buffer.
+
+### D6 · UI framework
+
+| Option | Perf | Effort | Fwd-compat | Notes |
+|---|---|---|---|---|
+| **Svelte 5, with canvas for meters, the grid playhead and rolls** | 5 | 4 | 4 | fine-grained updates and a tiny runtime, which fits the 8 ms long-task rule |
+| Solid | 5 | 3 | 4 | similar performance, smaller ecosystem |
+| React | 3 | 4 | 4 | reconciliation cost at 60 fps |
+
+### D-B · Bundled devices
+
+On kehto (now): `@wubl/host` mounts bundled device bytes as `srcdoc` directly through kehto's shell, under the same sandbox and CSP and with the hash recorded. After the kernl switch: kernl's `KernelBaseOptions.builtins` (`kernl:<id>`, no relay lookup). Devices from outside resolve by napplet address, which is the only nostr surface wubl uses.
+
+### D7 · Project format and persistence
+
+`wubl.project/1` JSON. Devices are referenced by napplet address plus verified artifact hash; bundled devices use a built-in id plus hash. Device state is an opaque blob obtained through `state.get`/`state.set`. Projects are stored in IndexedDB and can be exported and imported as files. WAV export uses the same deterministic render path as playback, faster than realtime where devices allow (devices render on receipt).
+
+## 4. Device protocol v0 (over NAP-INC)
+
+There is one channel per device, opened by the shell to the device. Topics are used only for discovery (`napplet:wubl/device/hello`).
+
+| Message | Dir | Fields |
+|---|---|---|
+| `hello` | device → shell | `protocol` (semver), `role` (instrument/effect), `params`, `pages`, `surface?`, `voices`, `encodings`, `latency` |
+| `configure` | shell → device | `sampleRate`, `blockFrames`, `channels`, `encoding`, `lead` |
+| `render` | shell → device | `t0`, `frames`, `events[]` (`{ t, kind, … }` absolute sample frames), and for effects `input` (PCM) |
+| `block` | device → shell | `t0`, `frames`, `pcm` |
+| `param` | both | `id`, `value`, `t?`. A surface edit flows back; the shell owns the value. |
+| `state.get` / `state.set` | shell ↔ device | project save and load |
+| `meter` | device → shell | optional readouts for the surface |
+
+The shell sends each device one `render` per block and the device replies with exactly one `block`. That makes backpressure implicit, the watchdog trivial (an unanswered render means the device is starved), and timers irrelevant. Effects are the same contract with `input`.
+
+## 5. Timing model
+
+- The only clock is the worklet's sample counter.
+- Musical time → sample frames uses a fixed-point accumulator (zero drift over hours).
+- Every event carries an absolute sample frame. The worklet plays block `t0` at frame `t0`.
+- A late block is replaced with silence, counted, and shown as **Starved**. A device that misses `k` blocks is marked **Stopped** and its track muted; the song continues.
+
+## 6. Forward compatibility
+
+- **NAP-DSP (C):** a device advertises `dsp: "wasm"`. `hello`, `render` events, `param` and `state` are unchanged; only the audio transport moves into the shell. Today's devices keep working.
+- **NAP-WORKER:** device DSP can move off the frame thread with no change to the shell.
+- **Native/desktop:** engine and protocol are pure TS, and a Tauri or native audio backend replaces the worklet.
+- **Versioning:** the shell negotiates down on `hello.protocol`, and unknown messages are ignored.
+- **Upstream releases:** when U1–U7 ship, the local links become semver deps; wubl code doesn't change.
+
+## 7. Testing
+
+- **Engine:** vitest, property tests on musical-time arithmetic, sample-exact offline golden renders.
+- **Integration:** a headless Playwright harness taken from the spike, measuring underruns, slack and onset accuracy, run in CI.
+- **Device conformance:** a harness in `@wubl/device`, which the skill tells third parties to run.
