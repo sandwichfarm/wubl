@@ -58,6 +58,12 @@ importers:
         specifier: ^8.4.0
         version: 8.4.0(@types/node@26.6.11)(esbuild@0.28.2)
 
+  devices/acid:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+
   devices/drums:
     dependencies:
       '@wubl/device':
@@ -83,12 +89,6 @@ importers:
         version: link:../../packages/device
 
   devices/poly:
-    dependencies:
-      '@wubl/device':
-        specifier: workspace:*
-        version: link:../../packages/device
-
-  devices/zz-template:
     dependencies:
       '@wubl/device':
         specifier: workspace:*

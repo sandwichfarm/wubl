@@ -1,0 +1,7 @@
+{
+  "name": "@wubl/device-acid",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@wubl/device": "workspace:*" },
+  "wubl": { "title": "acid", "role": "instrument" }
+}
