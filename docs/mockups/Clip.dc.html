@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>wubl · Clip editors</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&amp;family=JetBrains+Mono:wght@400;600;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0A0A0C}
+a{color:#FF6B1A}a:hover{color:#FFA06B}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; box-sizing: border-box; background: #0A0A0C; color: #EDEDF0; font-family: 'Space Grotesk', system-ui, sans-serif; display: flex; gap: 20px; padding: 24px">
+
+  <div style="flex: 1; display: flex; flex-direction: column; gap: 18px; min-width: 0">
+    <section aria-label="Step sequencer: KIT / BOOM" style="display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; align-items: baseline; gap: 12px">
+        <h1 style="margin: 0; font-size: 30px; letter-spacing: -0.03em; color: #FF6B1A">KIT / BOOM</h1>
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #9A9AA6">STEPS · 1 BAR · 1/16 · SWING 12%</span>
+        <span style="margin-left: auto; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #9A9AA6">ARROWS move · SPACE toggle · Q/W velocity/nudge</span>
+      </div>
+      <div style="display: grid; grid-template-columns: 90px repeat(16, minmax(0, 1fr)); gap: 4px">
+        <span></span>
+        <sc-for list="{{ stepNums }}" as="n" hint-placeholder-count="16">
+          <span style="{{ n.style }}">{{ n.label }}</span>
+        </sc-for>
+        <sc-for list="{{ drumRows }}" as="row" hint-placeholder-count="8">
+          <span style="display: flex; align-items: center; gap: 6px; font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 800"><span style="width: 8px; height: 8px; border-radius: 2px; background: {{ row.color }}"></span>{{ row.name }}</span>
+          <sc-for list="{{ row.steps }}" as="s" hint-placeholder-count="16">
+            <div style="{{ s.style }}"><div style="{{ s.fill }}"></div></div>
+          </sc-for>
+        </sc-for>
+      </div>
+    </section>
+
+    <section aria-label="Piano roll: KEYS / CHORDS" style="flex: 1; display: flex; flex-direction: column; gap: 10px; min-height: 0">
+      <div style="display: flex; align-items: baseline; gap: 12px">
+        <h2 style="margin: 0; font-size: 30px; letter-spacing: -0.03em; color: #1FD18A">KEYS / CHORDS</h2>
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #9A9AA6">PIANO ROLL · 2 BARS · SNAP 1/16 · SCALE A MINOR</span>
+      </div>
+      <div style="position: relative; flex: 1; display: grid; grid-template-columns: 56px 1fr; border-radius: 12px; overflow: hidden; border: 1px solid #22222A">
+        <div style="display: flex; flex-direction: column">
+          <sc-for list="{{ pitches }}" as="p" hint-placeholder-count="14">
+            <div style="{{ p.keyStyle }}">{{ p.name }}</div>
+          </sc-for>
+        </div>
+        <div style="position: relative; background: #0F0F12">
+          <div style="position: absolute; inset: 0; display: flex; flex-direction: column">
+            <sc-for list="{{ pitches }}" as="p" hint-placeholder-count="14">
+              <div style="{{ p.laneStyle }}"></div>
+            </sc-for>
+          </div>
+          <div style="position: absolute; inset: 0; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr))">
+            <sc-for list="{{ beats }}" as="b" hint-placeholder-count="8">
+              <div style="{{ b }}"></div>
+            </sc-for>
+          </div>
+          <sc-for list="{{ notes }}" as="n" hint-placeholder-count="10">
+            <div style="{{ n.style }}"></div>
+          </sc-for>
+          <div style="position: absolute; top: 0; bottom: 0; left: 34%; width: 2px; background: #FF6B1A"></div>
+        </div>
+      </div>
+      <div style="height: 54px; display: flex; align-items: flex-end; gap: 3px; padding: 0 0 0 60px" aria-label="Velocity lane">
+        <sc-for list="{{ vel }}" as="v" hint-placeholder-count="32">
+          <div style="{{ v }}"></div>
+        </sc-for>
+      </div>
+    </section>
+  </div>
+
+  <aside aria-label="Tracker view" style="width: 300px; flex-shrink: 0; background: #050507; border: 1px solid #22222A; border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 10px; font-family: 'JetBrains Mono', monospace">
+    <div style="display: flex; justify-content: space-between; font-size: 11px; color: #9A9AA6; letter-spacing: 0.12em"><span>TRACKER · SUB / WALK</span><span>ALT+T</span></div>
+    <p style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 13px; line-height: 1.45; color: #B4B4BE">The same clip as rows, M8 style: step, note, velocity, and one device-parameter column (FX).</p>
+    <div style="display: grid; grid-template-columns: 28px 1fr 34px 1fr; row-gap: 2px; column-gap: 8px; font-size: 14px">
+      <span style="color: #9A9AA6; font-size: 11px">#</span><span style="color: #9A9AA6; font-size: 11px">NOTE</span><span style="color: #9A9AA6; font-size: 11px">VEL</span><span style="color: #9A9AA6; font-size: 11px">FX</span>
+      <sc-for list="{{ tracker }}" as="r" hint-placeholder-count="16">
+        <span style="{{ r.numStyle }}">{{ r.num }}</span>
+        <span style="{{ r.noteStyle }}">{{ r.note }}</span>
+        <span style="color: #FFD21F">{{ r.vel }}</span>
+        <span style="color: #3D7BFF">{{ r.fx }}</span>
+      </sc-for>
+    </div>
+  </aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    var play = 5;
+    var stepNums = [];
+    for (var i = 0; i < 16; i++) {
+      stepNums.push({ label: String(i + 1), style: 'text-align: center; font-family: JetBrains Mono, monospace; font-size: 11px; font-weight: 800; color: ' + (i === play ? '#FF6B1A' : (i % 4 === 0 ? '#EDEDF0' : '#85858F')) });
+    }
+    var pat = {
+      KICK:  [9,0,0,0, 9,0,0,5, 9,0,0,0, 9,0,4,0],
+      SNARE: [0,0,0,0, 9,0,0,0, 0,0,0,0, 9,0,0,3],
+      CH:    [6,3,8,3, 6,3,8,3, 6,3,8,3, 6,3,8,4],
+      OH:    [0,0,7,0, 0,0,7,0, 0,0,7,0, 0,0,7,0],
+      CLAP:  [0,0,0,0, 7,0,0,0, 0,0,0,0, 7,0,0,0],
+      RIM:   [0,0,0,4, 0,0,0,0, 0,4,0,0, 0,0,0,0],
+      TOM:   [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,6,5,4],
+      PERC:  [0,5,0,0, 0,5,0,5, 0,5,0,0, 0,5,0,0]
+    };
+    var colors = { KICK: '#FF6B1A', SNARE: '#F4F4F4', CH: '#FFD21F', OH: '#FFD21F', CLAP: '#F4F4F4', RIM: '#3D7BFF', TOM: '#1FD18A', PERC: '#9B5CFF' };
+    var drumRows = Object.keys(pat).map(function (name) {
+      return {
+        name: name, color: colors[name],
+        steps: pat[name].map(function (v, s) {
+          var ring = s === play ? '2px solid #FF6B1A' : '1px solid ' + (s % 4 === 0 ? '#2A2A32' : '#1C1C22');
+          return {
+            style: 'height: 34px; border-radius: 6px; border: ' + ring + '; background: ' + (s % 8 < 4 ? '#121216' : '#0E0E11') + '; display: flex; align-items: flex-end; overflow: hidden; box-sizing: border-box',
+            fill: v ? ('width: 100%; height: ' + Math.round(v / 9 * 100) + '%; background: ' + colors[name] + '; opacity: ' + (0.45 + v / 18)) : 'display: none'
+          };
+        })
+      };
+    });
+    var names = ['C5', 'B4', 'A4', 'G4', 'F4', 'E4', 'D4', 'C4', 'B3', 'A3', 'G3', 'F3', 'E3', 'D3'];
+    var pitches = names.map(function (n, i) {
+      var root = n.charAt(0) === 'A';
+      return {
+        name: n,
+        keyStyle: 'flex: 1; display: flex; align-items: center; justify-content: flex-end; padding-right: 8px; font-family: JetBrains Mono, monospace; font-size: 10px; font-weight: 800; background: ' + (root ? '#1FD18A' : '#16161B') + '; color: ' + (root ? '#0A0A0C' : '#9A9AA6') + '; border-bottom: 1px solid #0A0A0C',
+        laneStyle: 'flex: 1; border-bottom: 1px solid #17171C; background: ' + (root ? '#10231A' : 'transparent')
+      };
+    });
+    var beats = [];
+    for (var b = 0; b < 8; b++) beats.push('border-left: 1px solid ' + (b % 4 === 0 ? '#34343E' : '#1E1E25'));
+    var rowH = 100 / names.length;
+    function note(pitch, start, len, vel) {
+      var r = names.indexOf(pitch);
+      return { style: 'position: absolute; top: calc(' + (r * rowH).toFixed(3) + '% + 2px); height: calc(' + rowH.toFixed(3) + '% - 4px); left: calc(' + (start / 32 * 100).toFixed(3) + '% + 2px); width: calc(' + (len / 32 * 100).toFixed(3) + '% - 4px); border-radius: 5px; background: #1FD18A; opacity: ' + (0.55 + vel * 0.45) + '; box-shadow: inset 0 0 0 1.5px #0A0A0C' };
+    }
+    var notes = [
+      note('A4', 0, 6, 1), note('E4', 0, 6, 0.8), note('C4', 0, 6, 0.8),
+      note('G4', 8, 6, 0.9), note('D4', 8, 6, 0.7), note('B3', 8, 6, 0.7),
+      note('F4', 16, 6, 0.9), note('C4', 16, 6, 0.7), note('A3', 16, 6, 0.7),
+      note('E4', 24, 3, 0.8), note('G4', 27, 5, 1), note('D4', 27, 5, 0.6)
+    ];
+    var vel = [];
+    var vv = [1,0,0,0,0,0,0,0, .9,0,0,0,0,0,0,0, .9,0,0,0,0,0,0,0, .8,0,0,1,0,0,0,0];
+    for (var k = 0; k < 32; k++) vel.push('flex: 1; height: ' + Math.max(3, Math.round(vv[k] * 50)) + 'px; border-radius: 2px; background: ' + (vv[k] ? '#1FD18A' : '#1C1C22'));
+    var seq = [['A-1','7F','C40'], ['---','',''], ['A-1','50',''], ['---','',''], ['C-2','7F','C60'], ['---','',''], ['E-2','60',''], ['OFF','',''],
+               ['G-1','7F','C30'], ['---','',''], ['G-1','48',''], ['---','',''], ['B-1','7F','G08'], ['---','',''], ['D-2','70',''], ['E-2','7F','C80']];
+    var tracker = seq.map(function (r, i) {
+      var cur = i === 6;
+      return {
+        num: (i < 16 ? (i).toString(16).toUpperCase() : '') .padStart(2, '0'),
+        note: r[0], vel: r[1] || '..', fx: r[2] || '...',
+        numStyle: 'color: ' + (cur ? '#0A0A0C' : '#85858F') + '; background: ' + (cur ? '#3D7BFF' : 'transparent') + '; border-radius: 3px; padding-left: 3px',
+        noteStyle: 'font-weight: 800; color: ' + (r[0] === '---' ? '#4E4E58' : (r[0] === 'OFF' ? '#FF6B1A' : '#EDEDF0'))
+      };
+    });
+    return { stepNums: stepNums, drumRows: drumRows, pitches: pitches, beats: beats, notes: notes, vel: vel, tracker: tracker };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>wubl · Session view</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&amp;family=JetBrains+Mono:wght@400;600;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0A0A0C}
+a{color:#FF6B1A}a:hover{color:#FFA06B}
+button{font:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; box-sizing: border-box; background: #0A0A0C; color: #EDEDF0; font-family: 'Space Grotesk', system-ui, sans-serif; display: flex; flex-direction: column; overflow: hidden">
+
+  <header style="height: 60px; flex-shrink: 0; display: flex; align-items: center; gap: 20px; padding: 0 20px; border-bottom: 1px solid #22222A; background: #0F0F12">
+    <div style="display: flex; align-items: center; gap: 10px">
+      <div style="width: 34px; height: 34px; border-radius: 10px 18px 10px 18px; background: #FF6B1A; display: flex; align-items: center; justify-content: center">
+        <svg width="20" height="14" viewBox="0 0 20 14" aria-hidden="true"><path d="M1 7 Q4 0 7 7 T13 7 T19 7" fill="none" stroke="#0A0A0C" stroke-width="2.6" stroke-linecap="round"></path></svg>
+      </div>
+      <span style="font-weight: 700; font-size: 24px; letter-spacing: -0.04em">wubl</span>
+    </div>
+
+    <nav aria-label="Views" style="display: flex; gap: 4px; background: #17171C; padding: 4px; border-radius: 10px">
+      <button style="border: 0; border-radius: 7px; padding: 6px 12px; background: #EDEDF0; color: #0A0A0C; font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 800">1 SESSION</button>
+      <button style="border: 0; border-radius: 7px; padding: 6px 12px; background: transparent; color: #9A9AA6; font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 600">2 DEVICE</button>
+      <button style="border: 0; border-radius: 7px; padding: 6px 12px; background: transparent; color: #9A9AA6; font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 600">3 CLIP</button>
+      <button style="border: 0; border-radius: 7px; padding: 6px 12px; background: transparent; color: #9A9AA6; font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 600">4 MIX</button>
+    </nav>
+
+    <div style="display: flex; align-items: center; gap: 6px">
+      <button aria-label="Play" style="width: 40px; height: 36px; border: 0; border-radius: 8px; background: #1FD18A; display: flex; align-items: center; justify-content: center">
+        <svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path d="M2 1 L13 8 L2 15 Z" fill="#0A0A0C"></path></svg>
+      </button>
+      <button aria-label="Stop" style="width: 40px; height: 36px; border: 0; border-radius: 8px; background: #22222A; display: flex; align-items: center; justify-content: center">
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect width="12" height="12" rx="2" fill="#EDEDF0"></rect></svg>
+      </button>
+    </div>
+
+    <div style="display: flex; align-items: baseline; gap: 18px; font-family: 'JetBrains Mono', monospace">
+      <div style="display: flex; flex-direction: column; line-height: 1">
+        <span style="font-size: 10px; color: #9A9AA6; letter-spacing: 0.12em">BPM</span>
+        <span style="font-size: 26px; font-weight: 800; color: #FF6B1A">124.00</span>
+      </div>
+      <div style="display: flex; flex-direction: column; line-height: 1">
+        <span style="font-size: 10px; color: #9A9AA6; letter-spacing: 0.12em">POS</span>
+        <span style="font-size: 26px; font-weight: 800">017.3.2</span>
+      </div>
+      <div style="display: flex; flex-direction: column; line-height: 1">
+        <span style="font-size: 10px; color: #9A9AA6; letter-spacing: 0.12em">SWING</span>
+        <span style="font-size: 18px; font-weight: 600">12%</span>
+      </div>
+      <div style="display: flex; flex-direction: column; line-height: 1">
+        <span style="font-size: 10px; color: #9A9AA6; letter-spacing: 0.12em">LAUNCH Q</span>
+        <span style="font-size: 18px; font-weight: 600">1 BAR</span>
+      </div>
+    </div>
+
+    <div style="display: flex; gap: 6px; margin-left: 4px" aria-label="Beat">
+      <div style="width: 14px; height: 14px; border-radius: 4px; background: #FF6B1A"></div>
+      <div style="width: 14px; height: 14px; border-radius: 4px; background: #2A2A32"></div>
+      <div style="width: 14px; height: 14px; border-radius: 4px; background: #FF6B1A"></div>
+      <div style="width: 14px; height: 14px; border-radius: 4px; background: #2A2A32"></div>
+    </div>
+
+    <div style="margin-left: auto; display: flex; gap: 16px; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #9A9AA6">
+      <div style="display: flex; flex-direction: column; gap: 3px">
+        <span>DSP <b style="color: #EDEDF0">23%</b></span>
+        <div style="width: 80px; height: 4px; background: #22222A; border-radius: 2px"><div style="width: 23%; height: 4px; background: #1FD18A; border-radius: 2px"></div></div>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 3px">
+        <span>HORIZON <b style="color: #EDEDF0">40ms</b></span>
+        <span>XRUN <b style="color: #1FD18A">0</b></span>
+      </div>
+      <div style="display: flex; flex-direction: column; gap: 3px">
+        <span>DEVICES <b style="color: #EDEDF0">11</b></span>
+        <span>INC <b style="color: #EDEDF0">412/s</b></span>
+      </div>
+    </div>
+  </header>
+
+  <div style="flex: 1; display: flex; min-height: 0">
+    <main style="flex: 1; display: flex; flex-direction: column; min-width: 0; padding: 14px 14px 0 14px; gap: 10px">
+
+      <div style="display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)) 120px; gap: 6px">
+        <sc-for list="{{ tracks }}" as="t" hint-placeholder-count="8">
+          <button onClick="{{ t.pick }}" style="{{ t.headStyle }}">
+            <span style="width: 10px; height: 10px; border-radius: 3px; background: {{ t.color }}; flex-shrink: 0"></span>
+            <span style="font-weight: 700; font-size: 13px; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden">{{ t.name }}</span>
+            <span style="margin-left: auto; font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #9A9AA6">{{ t.kind }}</span>
+          </button>
+        </sc-for>
+        <div style="display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #9A9AA6; letter-spacing: 0.12em">SCENES</div>
+
+        <sc-for list="{{ rows }}" as="row" hint-placeholder-count="8">
+          <sc-for list="{{ row.cells }}" as="c" hint-placeholder-count="8">
+            <button onClick="{{ c.toggle }}" aria-label="{{ c.label }}" style="{{ c.style }}">
+              <sc-if value="{{ c.filled }}" hint-placeholder-val="{{ true }}">
+                <span style="display: flex; align-items: center; gap: 6px; width: 100%">
+                  <sc-if value="{{ c.playing }}" hint-placeholder-val="{{ false }}">
+                    <svg width="9" height="10" viewBox="0 0 9 10" aria-hidden="true"><path d="M1 1 L8 5 L1 9 Z" fill="#0A0A0C"></path></svg>
+                  </sc-if>
+                  <span style="font-weight: 700; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ c.name }}</span>
+                  <span style="margin-left: auto; font-family: 'JetBrains Mono', monospace; font-size: 10px; opacity: 0.75">{{ c.bars }}</span>
+                </span>
+                <sc-if value="{{ c.playing }}" hint-placeholder-val="{{ false }}">
+                  <span style="position: absolute; left: 0; bottom: 0; height: 4px; width: 62%; background: #0A0A0C; opacity: 0.35"></span>
+                </sc-if>
+              </sc-if>
+              <sc-if value="{{ c.empty }}" hint-placeholder-val="{{ false }}">
+                <span style="width: 8px; height: 8px; border-radius: 2px; border: 1.5px solid #3A3A44"></span>
+              </sc-if>
+            </button>
+          </sc-for>
+          <button style="height: 40px; border: 1px solid #2A2A32; border-radius: 8px; background: #121216; color: #EDEDF0; display: flex; align-items: center; gap: 8px; padding: 0 10px">
+            <svg width="9" height="10" viewBox="0 0 9 10" aria-hidden="true"><path d="M1 1 L8 5 L1 9 Z" fill="#EDEDF0"></path></svg>
+            <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; font-weight: 600">{{ row.scene }}</span>
+          </button>
+        </sc-for>
+      </div>
+
+      <div style="display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)) 120px; gap: 6px; padding: 8px 0; border-top: 1px solid #1C1C22">
+        <sc-for list="{{ tracks }}" as="t" hint-placeholder-count="8">
+          <div style="display: flex; gap: 8px; align-items: stretch; height: 64px">
+            <div style="width: 8px; background: #1C1C22; border-radius: 3px; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden">
+              <div style="height: {{ t.meter }}; background: {{ t.meterColor }}; border-radius: 3px"></div>
+            </div>
+            <div style="flex: 1; display: flex; flex-direction: column; gap: 4px; font-family: 'JetBrains Mono', monospace; font-size: 11px">
+              <span style="font-weight: 800; font-size: 14px">{{ t.vol }}</span>
+              <span style="color: #9A9AA6">PAN {{ t.pan }}</span>
+              <span style="display: flex; gap: 4px">
+                <button aria-label="Mute" style="{{ t.muteStyle }}">M</button>
+                <button aria-label="Solo" style="width: 26px; height: 20px; border: 0; border-radius: 4px; background: #22222A; color: #EDEDF0; font-size: 10px; font-weight: 800; font-family: 'JetBrains Mono', monospace">S</button>
+              </span>
+            </div>
+          </div>
+        </sc-for>
+        <div style="display: flex; gap: 8px; align-items: stretch; height: 64px; padding-left: 6px; border-left: 1px solid #22222A">
+          <div style="width: 8px; background: #1C1C22; border-radius: 3px; display: flex; flex-direction: column; justify-content: flex-end"><div style="height: 74%; background: #FF6B1A; border-radius: 3px"></div></div>
+          <div style="width: 8px; background: #1C1C22; border-radius: 3px; display: flex; flex-direction: column; justify-content: flex-end"><div style="height: 70%; background: #FF6B1A; border-radius: 3px"></div></div>
+          <div style="display: flex; flex-direction: column; gap: 4px; font-family: 'JetBrains Mono', monospace; font-size: 11px">
+            <span style="color: #9A9AA6">MASTER</span>
+            <span style="font-weight: 800; font-size: 14px">-1.2</span>
+            <span style="color: #9A9AA6">LUFS -9</span>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <aside aria-label="Device browser" style="width: 250px; flex-shrink: 0; border-left: 1px solid #22222A; background: #0F0F12; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+      <div style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #9A9AA6; letter-spacing: 0.12em">DEVICES</div>
+      <sc-for list="{{ browser }}" as="d" hint-placeholder-count="5">
+        <div style="display: flex; align-items: center; gap: 10px; padding: 10px; background: #16161B; border-radius: 10px; border: 1px solid #22222A">
+          <div style="width: 30px; height: 30px; border-radius: 8px; background: {{ d.color }}; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-weight: 800; font-size: 12px; color: #0A0A0C">{{ d.glyph }}</div>
+          <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+            <span style="font-weight: 700; font-size: 14px">{{ d.name }}</span>
+            <span style="font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #9A9AA6">{{ d.kind }} · {{ d.src }}</span>
+          </div>
+        </div>
+      </sc-for>
+      <label for="addr" style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #9A9AA6; letter-spacing: 0.12em; margin-top: 6px">LOAD BY ADDRESS</label>
+      <input id="addr" placeholder="naddr1… or nevent1…" style="background: #0A0A0C; border: 1px dashed #3A3A44; border-radius: 8px; padding: 10px; color: #EDEDF0; font-family: 'JetBrains Mono', monospace; font-size: 12px">
+      <p style="margin: 0; font-size: 12px; line-height: 1.45; color: #9A9AA6">Drag a device onto a track. Instruments go first in the chain, effects after. A device's controls come from its own declaration.</p>
+    </aside>
+  </div>
+
+  <section aria-label="Device chain" style="height: 252px; flex-shrink: 0; border-top: 1px solid #22222A; background: #0F0F12; display: flex; gap: 12px; padding: 14px; align-items: stretch">
+    <div style="display: flex; flex-direction: column; justify-content: space-between; width: 110px; flex-shrink: 0">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #9A9AA6; letter-spacing: 0.12em">CHAIN</span>
+        <span style="font-weight: 700; font-size: 22px; color: {{ sel.color }}">{{ sel.name }}</span>
+      </div>
+      <span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #9A9AA6; line-height: 1.5">Q W E R<br>turn the four encoders</span>
+    </div>
+    <sc-for list="{{ chain }}" as="dev" hint-placeholder-count="3">
+      <div style="{{ dev.cardStyle }}">
+        <div style="display: flex; align-items: center; gap: 8px">
+          <span style="width: 8px; height: 8px; border-radius: 50%; background: #1FD18A"></span>
+          <span style="font-weight: 700; font-size: 15px">{{ dev.name }}</span>
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #9A9AA6">{{ dev.role }}</span>
+          <span style="margin-left: auto; font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #9A9AA6">{{ dev.page }}</span>
+        </div>
+        <sc-if value="{{ dev.surface }}" hint-placeholder-val="{{ false }}">
+          <div style="height: 64px; border-radius: 8px; background: #050507; border: 1px solid #22222A; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; padding: 6px; box-sizing: border-box">
+            <sc-for list="{{ dev.pads }}" as="p" hint-placeholder-count="16">
+              <div style="border-radius: 3px; background: {{ p }}"></div>
+            </sc-for>
+          </div>
+        </sc-if>
+        <div style="display: flex; justify-content: space-between; gap: 6px">
+          <sc-for list="{{ dev.encoders }}" as="e" hint-placeholder-count="4">
+            <div style="display: flex; flex-direction: column; align-items: center; gap: 2px">
+              <svg width="52" height="52" viewBox="0 0 52 52" role="img" aria-label="{{ e.label }} {{ e.value }}">
+                <circle cx="26" cy="26" r="20" fill="none" stroke="#24242C" stroke-width="6" stroke-dasharray="94.25 125.66" stroke-linecap="round" transform="rotate(135 26 26)"></circle>
+                <circle cx="26" cy="26" r="20" fill="none" stroke="{{ e.color }}" stroke-width="6" stroke-dasharray="{{ e.dash }}" stroke-linecap="round" transform="rotate(135 26 26)"></circle>
+                <circle cx="26" cy="26" r="11" fill="{{ e.color }}"></circle>
+              </svg>
+              <span style="font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #9A9AA6">{{ e.label }}</span>
+              <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; font-weight: 800">{{ e.value }}</span>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+    </sc-for>
+    <button aria-label="Add device to chain" style="width: 56px; flex-shrink: 0; border: 1.5px dashed #3A3A44; border-radius: 12px; background: transparent; color: #9A9AA6; font-size: 24px">+</button>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { sel: 0, playing: [1, 1, 1, 1, 2, -1, -1, -1], queued: [-1, -1, -1, -1, 3, 1, -1, -1] };
+  }
+  renderVals() {
+    var self = this;
+    var C = 125.66, ARC = 94.25;
+    var dark = '#0A0A0C';
+    var tracks = [
+      { name: 'KIT', kind: 'DRM', color: '#FF6B1A', vol: '-3.0', pan: 'C', meter: '78%', muted: false,
+        clips: ['BOOM', 'BOOM', 'HALF', 'BOOM+', 'SPARSE', 'BOOM+', 'TAIL', null] },
+      { name: 'SUB', kind: 'PLY', color: '#3D7BFF', vol: '-6.5', pan: 'C', meter: '64%', muted: false,
+        clips: [null, 'ROOT', 'ROOT', 'WALK', null, 'WALK', 'ROOT', null] },
+      { name: 'KEYS', kind: 'PLY', color: '#1FD18A', vol: '-9.0', pan: 'L12', meter: '52%', muted: false,
+        clips: ['STAB', 'STAB', 'CHORDS', 'CHORDS', 'STAB', 'CHORDS', null, null] },
+      { name: 'PAD', kind: 'PLY', color: '#9B5CFF', vol: '-12.0', pan: 'R8', meter: '40%', muted: false,
+        clips: ['WASH', 'WASH', 'RISE', null, 'WASH', null, 'WASH', null] },
+      { name: 'PERC', kind: 'DRM', color: '#FFD21F', vol: '-8.0', pan: 'R20', meter: '58%', muted: false,
+        clips: [null, 'SHKR', 'SHKR', 'CLAPS', 'CLAPS', 'CLAPS', null, null] },
+      { name: 'ARP', kind: 'PLY', color: '#19D3E6', vol: '-14.0', pan: 'L30', meter: '0%', muted: true,
+        clips: [null, 'ARP 1', 'ARP 2', 'ARP 2', null, 'ARP 1', null, null] },
+      { name: '—', kind: '', color: '#3A3A44', vol: '-inf', pan: 'C', meter: '0%', muted: false, clips: [null, null, null, null, null, null, null, null] },
+      { name: '—', kind: '', color: '#3A3A44', vol: '-inf', pan: 'C', meter: '0%', muted: false, clips: [null, null, null, null, null, null, null, null] }
+    ];
+    var scenes = ['INTRO', 'GROOVE', 'LIFT', 'DROP', 'BREAK', 'DROP 2', 'OUTRO', '8'];
+    var bars = ['4', '2', '1', '8', '4', '2', '16', '4'];
+    var st = this.state;
+    var tv = tracks.map(function (t, i) {
+      var selected = st.sel === i;
+      return {
+        name: t.name, kind: t.kind, color: t.color, vol: t.vol, pan: t.pan, meter: t.meter,
+        meterColor: i === 0 ? '#FF6B1A' : '#1FD18A',
+        headStyle: 'height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 10px; border-radius: 8px; border: 1.5px solid ' + (selected ? t.color : '#22222A') + '; background: ' + (selected ? '#1C1C22' : '#121216') + '; color: #EDEDF0; min-width: 0',
+        muteStyle: 'width: 26px; height: 20px; border: 0; border-radius: 4px; font-size: 10px; font-weight: 800; font-family: JetBrains Mono, monospace; background: ' + (t.muted ? '#FFD21F' : '#22222A') + '; color: ' + (t.muted ? dark : '#EDEDF0'),
+        pick: function () { self.setState({ sel: i }); }
+      };
+    });
+    var rows = scenes.map(function (scene, r) {
+      return {
+        scene: scene,
+        cells: tracks.map(function (t, i) {
+          var name = t.clips[r];
+          var playing = st.playing[i] === r;
+          var queued = st.queued[i] === r;
+          var filled = !!name;
+          var bg = filled ? (playing ? t.color : '#1A1A20') : '#101013';
+          var fg = filled && playing ? dark : '#EDEDF0';
+          var border = queued ? '2px dashed ' + t.color : (filled && !playing ? '1.5px solid ' + t.color + '66' : '1px solid #1C1C22');
+          return {
+            name: name || '', filled: filled, empty: !filled, playing: playing, bars: bars[r] + 'B',
+            label: filled ? (t.name + ' ' + name + (playing ? ' playing' : '')) : (t.name + ' empty slot ' + (r + 1)),
+            style: 'position: relative; overflow: hidden; height: 40px; border-radius: 8px; border: ' + border + '; background: ' + bg + '; color: ' + fg + '; display: flex; align-items: center; justify-content: ' + (filled ? 'flex-start' : 'center') + '; padding: 0 10px; min-width: 0; text-align: left',
+            toggle: function () {
+              if (!filled) return;
+              var p = st.playing.slice();
+              p[i] = playing ? -1 : r;
+              self.setState({ playing: p, sel: i });
+            }
+          };
+        })
+      };
+    });
+    function enc(label, value, frac, color) {
+      return { label: label, value: value, color: color, dash: (ARC * frac).toFixed(2) + ' ' + C };
+    }
+    var B = '#3D7BFF', G = '#1FD18A', W = '#F4F4F4', O = '#FF6B1A';
+    var pads = [O, '#2A2A32', O, '#2A2A32', '#FFD21F', '#2A2A32', O, '#5A2A12', '#2A2A32', '#2A2A32', O, '#2A2A32', '#FFD21F', '#2A2A32', '#2A2A32', O];
+    var chains = {
+      DRM: [
+        { name: 'drums', role: 'INSTRUMENT · napplet', page: 'PAGE 1/3', surface: true, pads: pads, encoders: [enc('TUNE', '+2', 0.58, B), enc('DECAY', '340ms', 0.45, G), enc('DRIVE', '18%', 0.18, W), enc('LEVEL', '-2dB', 0.8, O)] },
+        { name: 'fx/filter', role: 'EFFECT', page: '1/1', surface: false, pads: [], encoders: [enc('CUTOFF', '2.4k', 0.66, B), enc('RES', '0.31', 0.31, G), enc('TYPE', 'LP24', 0.0, W), enc('MIX', '100%', 1, O)] },
+        { name: 'fx/delay', role: 'EFFECT', page: '1/2', surface: false, pads: [], encoders: [enc('TIME', '3/16', 0.4, B), enc('FDBK', '42%', 0.42, G), enc('TONE', '6.1k', 0.7, W), enc('MIX', '22%', 0.22, O)] }
+      ],
+      PLY: [
+        { name: 'poly', role: 'INSTRUMENT · napplet', page: 'PAGE 2/4', surface: false, pads: [], encoders: [enc('WAVE', 'SAW', 0.75, B), enc('CUTOFF', '1.1k', 0.5, G), enc('ENV', '62%', 0.62, W), enc('GLIDE', '0ms', 0, O)] },
+        { name: 'fx/reverb', role: 'EFFECT', page: '1/1', surface: false, pads: [], encoders: [enc('SIZE', '78%', 0.78, B), enc('DAMP', '40%', 0.4, G), enc('PRE', '12ms', 0.12, W), enc('MIX', '30%', 0.3, O)] }
+      ]
+    };
+    var t = tracks[st.sel];
+    var chain = (chains[t.kind] || []).map(function (d, idx) {
+      return Object.assign({}, d, {
+        cardStyle: 'flex: ' + (idx === 0 ? '1.3' : '1') + '; min-width: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; padding: 12px; border-radius: 14px; background: #16161B; border: 1.5px solid ' + (idx === 0 ? t.color : '#26262E')
+      });
+    });
+    return {
+      tracks: tv,
+      rows: rows,
+      chain: chain,
+      sel: { name: t.name === '—' ? 'EMPTY' : t.name, color: t.color },
+      browser: [
+        { name: 'drums', kind: 'INSTRUMENT', src: 'bundled', color: '#FF6B1A', glyph: 'DR' },
+        { name: 'poly', kind: 'INSTRUMENT', src: 'bundled', color: '#3D7BFF', glyph: 'PL' },
+        { name: 'fx/filter', kind: 'EFFECT', src: 'bundled', color: '#1FD18A', glyph: 'FL' },
+        { name: 'fx/delay', kind: 'EFFECT', src: 'bundled', color: '#1FD18A', glyph: 'DL' },
+        { name: 'fx/reverb', kind: 'EFFECT', src: 'bundled', color: '#1FD18A', glyph: 'RV' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
