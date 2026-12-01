@@ -256,7 +256,12 @@ export class Studio {
       mounts.push(this.mountDevice(w.ref, w.track, w.slot));
     }
     this.emit();
+    if (mounts.length === 0) { this.pushGains(); return; }
+    // Mounting frames (parse + compile) stalls the main thread; that is a load transient, not an underrun.
+    this.node?.port.postMessage({ t: 'quiet', until: Number.MAX_SAFE_INTEGER });
     await Promise.all(mounts);
+    await new Promise((r) => setTimeout(r, 600)); // let hello → configure → ready settle
+    this.node?.port.postMessage({ t: 'quiet', until: this.audibleFrame + SAMPLE_RATE });
     this.pushGains();
   }
 
@@ -361,6 +366,7 @@ export class Studio {
     if (sequence.length === 0) throw new Error('nothing to export');
     this.scheduler.stop();
     this.scheduler.panic();
+    const horizonBefore = this.horizonMs;
     this.exporting = true;
     this.jobs.clear();
     this.node?.port.postMessage({ t: 'quiet', until: Number.MAX_SAFE_INTEGER });
@@ -380,6 +386,7 @@ export class Studio {
     const gains = stripGains(project.tracks);
     const perBlock = project.tracks.filter((t, i) => t.instrument && this.isReady(i, 0)).length;
     let received = 0;
+    let wav: Blob | undefined;
     this.exportSink = (track, t0, pcm) => {
       const idx = (t0 - base) / BLOCK;
       if (Number.isInteger(idx) && idx >= 0 && idx < blocks) mixInto(out, idx * BLOCK, pcm, 0, BLOCK, gains[track * 2]!, gains[track * 2 + 1]!);
@@ -405,6 +412,9 @@ export class Studio {
       }
       const deadline = performance.now() + 10000;
       while (received < blocks * perBlock && performance.now() < deadline) await new Promise((r) => setTimeout(r, 5));
+      // Encode while still quiet: it is a long main-thread task.
+      const bytes = encodeWav(out.subarray(0, total * 2), SAMPLE_RATE, 's16');
+      wav = new Blob([bytes.buffer as ArrayBuffer], { type: 'audio/wav' });
     } finally {
       this.scheduler = live;
       this.exportSink = null;
@@ -412,11 +422,12 @@ export class Studio {
       this.jobs.clear();
       // Resume a full lead ahead so the first live blocks are not already late.
       live.frontier = Math.max(live.frontier, Math.ceil((this.audibleFrame + this.leadFrames) / BLOCK) * BLOCK);
-      this.node?.port.postMessage({ t: 'quiet', until: live.frontier + this.leadFrames });
+      this.node?.port.postMessage({ t: 'quiet', until: live.frontier + this.leadFrames + SAMPLE_RATE, reset: true });
+      this.horizonMs = horizonBefore;
+      this.lastStarveAt = performance.now();
     }
     onProgress?.(1);
-    const wav = encodeWav(out.subarray(0, total * 2), SAMPLE_RATE, 's16');
-    return new Blob([wav.buffer as ArrayBuffer], { type: 'audio/wav' });
+    return wav!;
   }
 }
 

@@ -37,7 +37,7 @@ is filled with a progress bar.
 ## Interaction grammar
 
 - **Keyboard first, never keyboard-only.** Every action has a key (press `?`), and the mouse and touch work everywhere.
-- **One cursor.** Arrows move it through the session grid, steps and the piano roll. ENTER acts on the cell under it.
+- **One cursor.** Arrows move it through the session grid, steps and the piano roll. ENTER acts on the cell under it (launches a clip, or creates one in an empty slot).
 - **Views are numbers:** `1` Session, `2` Device, `3` Clip, `4` Mix. ESC always returns to Session.
 - **Encoders:** hold Q/W/E/R and press ↑/↓, drag vertically, or scroll. SHIFT gives fine control and a double-click resets.
 - **Play notes on the bottom rows** (tracker layout: Z row white keys, A row black keys). `[ ]` changes octave and `- =` changes velocity.

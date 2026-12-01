@@ -127,8 +127,13 @@
         else if (k === 'ArrowRight') { e.preventDefault(); move(1, 0); }
         else if (k === 'ArrowUp') { e.preventDefault(); move(0, -1); }
         else if (k === 'ArrowDown') { e.preventDefault(); move(0, 1); }
-        else if (k === 'Enter' && store.view === 'session') { e.preventDefault(); if (e.shiftKey) store.launchScene(store.scene); else store.launch(store.track, store.scene); }
-        else if (k === 'n' && e.shiftKey === false && store.view === 'session') store.createClip();
+        else if (k === 'Enter' && store.view === 'session') {
+          e.preventDefault();
+          if (e.shiftKey) store.launchScene(store.scene);
+          else if (!store.selectedClip) store.createClip(); // ENTER on an empty slot makes a clip; ENTER again launches it
+          else store.launch(store.track, store.scene);
+        }
+        else if (k === 'n' && e.shiftKey && store.view === 'session') store.createClip();
         else if ((k === 'Backspace' || k === 'Delete') && store.view === 'session') store.setClip(store.track, store.scene, null);
     }
   }

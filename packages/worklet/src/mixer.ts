@@ -24,7 +24,7 @@ type InMsg =
   | { t: 'gains'; gains: Float32Array; master: number }
   | { t: 'tracks'; n: number }
   | { t: 'expect'; on: boolean }
-  | { t: 'quiet'; until: number };
+  | { t: 'quiet'; until: number; reset?: boolean };
 
 class Mixer extends AudioWorkletProcessor {
   private n = 8;
@@ -65,7 +65,8 @@ class Mixer extends AudioWorkletProcessor {
       case 'gains': this.gains = m.gains; this.master = m.master; break;
       case 'expectTracks': m.mask.forEach((v, i) => { if (i < this.n) this.expecting[i] = v ? 1 : 0; }); break;
       case 'blk': this.write(m.track, m.t0, m.data); break;
-      case 'quiet': this.quietUntil = m.until; break;
+      // Quiet windows only extend, unless explicitly reset (end of an export), so overlapping callers cannot cut each other short.
+      case 'quiet': this.quietUntil = m.reset ? m.until : Math.max(this.quietUntil, m.until); break;
     }
   }
 

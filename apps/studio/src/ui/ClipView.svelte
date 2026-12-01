@@ -75,7 +75,7 @@
     const target = e.target as HTMLElement;
     if (target?.tagName === 'INPUT') return;
     if (!clip) {
-      if (e.key.toLowerCase() === 'n') { store.createClip(); e.preventDefault(); }
+      if (e.key === 'Enter' || (e.key.toLowerCase() === 'n' && e.shiftKey)) { store.createClip(); e.preventDefault(); }
       return;
     }
     const k = e.key;
@@ -129,7 +129,7 @@
   {#if !clip}
     <div class="emptyclip">
       <p>No clip in {t.name} slot {store.scene + 1}.</p>
-      <button onclick={() => store.createClip()}>N · NEW 1-BAR CLIP</button>
+      <button onclick={() => store.createClip()}>ENTER · NEW 1-BAR CLIP</button>
     </div>
   {:else if drum}
     {#if bars > 1}

@@ -109,7 +109,7 @@
       <button disabled={!address.trim()} onclick={() => { void store.addAddress(address, 'effect'); address = ''; }}>AS EFFECT</button>
     </div>
     <p>Click a device to put it on the selected track. Instruments go first in the chain, effects after (two at most). Each device's controls come from its own declaration.</p>
-    <p class="mono hint">DOUBLE-CLICK a slot to edit · ENTER launch · N new clip</p>
+    <p class="mono hint">DOUBLE-CLICK a slot to edit · ENTER launch / new clip</p>
   </aside>
 </div>
 
