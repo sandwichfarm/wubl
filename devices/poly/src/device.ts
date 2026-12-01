@@ -1,0 +1,203 @@
+import { Adsr, Noise, Osc, Svf, VoiceAllocator, clamp, midiToHz, softclip, type DeviceDefinition, type ParamSpec } from '@wubl/device';
+
+/**
+ * poly: an 8-voice subtractive synth. Per voice: two oscillators (each with an
+ * optional unison twin), a square sub an octave down, noise, a stereo pair of
+ * state-variable lowpasses with envelope and key tracking, an amp envelope and
+ * drive. Pitch and filter coefficients update at control rate (every CTL samples).
+ */
+
+export const WAVES = ['SAW', 'SQR', 'TRI', 'SIN'] as const;
+const VOICES = 8;
+const CTL = 16;
+const ENV_OCTAVES = 6;
+
+const pct = (id: string, name: string, def: number, min = 0): ParamSpec => ({ id, name, min, max: 100, default: def, unit: '%' });
+const ms = (id: string, name: string, min: number, max: number, def: number): ParamSpec => ({ id, name, min, max, default: def, curve: 'exp', unit: 'ms' });
+
+export const params: readonly ParamSpec[] = [
+  // OSC
+  { id: 'wave1', name: 'WAVE1', min: 0, max: 3, default: 0, step: 1, options: WAVES },
+  { id: 'wave2', name: 'WAVE2', min: 0, max: 3, default: 0, step: 1, options: WAVES },
+  { id: 'detune', name: 'DETUNE', min: 0, max: 50, default: 9, unit: 'ct' },
+  { id: 'tune2', name: 'TUNE2', min: -24, max: 24, default: 0, step: 1, unit: 'st' },
+  // MIX
+  pct('osc1', 'OSC1', 80), pct('osc2', 'OSC2', 70), pct('sub', 'SUB', 25), pct('noise', 'NOISE', 3),
+  // FILTER
+  { id: 'cutoff', name: 'CUTOFF', min: 30, max: 18000, default: 2200, curve: 'exp', unit: 'Hz' },
+  pct('res', 'RES', 22),
+  pct('envamt', 'ENV AMT', 40, -100),
+  pct('keytrk', 'KEYTRK', 50),
+  // ENV (filter)
+  ms('fatk', 'F.ATK', 1, 5000, 3), ms('fdec', 'F.DEC', 5, 5000, 420), pct('fsus', 'F.SUS', 30), ms('frel', 'F.REL', 5, 8000, 500),
+  // AMP
+  ms('atk', 'ATTACK', 1, 5000, 6), ms('dec', 'DECAY', 5, 5000, 600), pct('sus', 'SUSTAIN', 75), ms('rel', 'RELEASE', 5, 8000, 420),
+  // MOD
+  ms('glide', 'GLIDE', 1, 2000, 1),
+  { id: 'unison', name: 'UNISON', min: 0, max: 1, default: 0, step: 1, options: ['OFF', 'ON'] },
+  pct('spread', 'SPREAD', 40),
+  pct('drive', 'DRIVE', 15),
+];
+
+/** Current values the voices read (the core owns the canonical ones). */
+interface Patch {
+  wave1: number; wave2: number; /** cents */ detune: number; tune2: number;
+  osc1: number; osc2: number; sub: number; noise: number;
+  cutoff: number; res: number; envamt: number; keytrk: number;
+  glide: number; unison: boolean; spread: number; drive: number;
+}
+
+class Voice {
+  note = -1; age = 0;
+  vel = 0; cur = 60; pan = 0;
+  /** Semitones per control tick while gliding. */
+  step = 0;
+  ctl = 0;
+  f1 = 0; f1b = 0; f2 = 0; f2b = 0; fs = 0;
+  readonly o1 = new Osc(); readonly o1b = new Osc(); readonly o2 = new Osc(); readonly o2b = new Osc(); readonly so = new Osc();
+  readonly fl: Svf; readonly fr: Svf;
+  readonly amp: Adsr; readonly fenv: Adsr;
+  constructor(sr: number, i: number) {
+    this.fl = new Svf(sr); this.fr = new Svf(sr); this.amp = new Adsr(sr); this.fenv = new Adsr(sr);
+    // Free-running, non-zero start phases: a new note never starts on an exact zero.
+    this.o1.phase = (0.11 + i * 0.173) % 1; this.o1b.phase = (0.61 + i * 0.29) % 1;
+    this.o2.phase = (0.37 + i * 0.211) % 1; this.o2b.phase = (0.83 + i * 0.07) % 1;
+    this.so.phase = (0.19 + i * 0.131) % 1;
+    this.pan = (i % 2 === 0 ? -1 : 1) * (0.35 + 0.65 * ((i >> 1) / 3));
+  }
+  active(): boolean { return this.amp.active; }
+}
+
+export const definition: DeviceDefinition = {
+  name: 'poly',
+  role: 'instrument',
+  color: '#3D7BFF',
+  surface: { w: 760, h: 240 },
+  params,
+  pages: [
+    { name: 'OSC', params: ['wave1', 'wave2', 'detune', 'tune2'] },
+    { name: 'MIX', params: ['osc1', 'osc2', 'sub', 'noise'] },
+    { name: 'FILTER', params: ['cutoff', 'res', 'envamt', 'keytrk'] },
+    { name: 'ENV', params: ['fatk', 'fdec', 'fsus', 'frel'] },
+    { name: 'AMP', params: ['atk', 'dec', 'sus', 'rel'] },
+    { name: 'MOD', params: ['glide', 'unison', 'spread', 'drive'] },
+  ],
+  create({ sampleRate: sr }) {
+    const pool = new VoiceAllocator(Array.from({ length: VOICES }, (_, i) => new Voice(sr, i)));
+    const voices = pool.voices;
+    const noise = new Noise(0x0b1e55ed);
+    const p: Patch = {
+      wave1: 0, wave2: 0, detune: 9, tune2: 0, osc1: 0.8, osc2: 0.7, sub: 0.25, noise: 0.03,
+      cutoff: 2200, res: 0.22, envamt: 0.4, keytrk: 0.5, glide: 0, unison: false, spread: 0.4, drive: 0.15,
+    };
+    let lastNote = -1;
+
+    const tick = (v: Voice): void => {
+      if (v.cur !== v.note) {
+        v.cur += v.step;
+        if ((v.step > 0 && v.cur >= v.note) || (v.step < 0 && v.cur <= v.note) || v.step === 0) v.cur = v.note;
+      }
+      const f = midiToHz(v.cur);
+      const det = p.detune / 1200; // cents → octaves
+      v.f1 = f * Math.pow(2, -det / 2);
+      v.f2 = f * Math.pow(2, p.tune2 / 12 + det / 2);
+      if (p.unison) { const u = Math.pow(2, (11 + p.detune) / 1200); v.f1b = v.f1 * u; v.f2b = v.f2 / u; }
+      v.fs = f * 0.5;
+      const env = v.fenv.value * p.envamt * (0.5 + 0.5 * v.vel) * ENV_OCTAVES;
+      const key = (p.keytrk * (v.cur - 60)) / 12;
+      const fc = p.cutoff * Math.pow(2, env + key);
+      v.fl.set(fc, p.res); v.fr.set(fc, p.res);
+    };
+
+    const setEnv = (key: 'attack' | 'decay' | 'sustain' | 'release', which: 'amp' | 'fenv', value: number): void => {
+      for (const v of voices) v[which][key] = value;
+    };
+
+    return {
+      noteOn(note, vel) {
+        if (!(vel > 0)) return;
+        const v = pool.take(note);
+        v.vel = clamp(vel, 0, 1);
+        // Glide: every new note slides in from the last note played, arriving exactly GLIDE ms later.
+        v.cur = p.glide > 0 && lastNote >= 0 ? lastNote : note;
+        v.step = (note - v.cur) / Math.max(1, (p.glide / 1000) * sr / CTL);
+        lastNote = note;
+        v.amp.gate(true); v.fenv.gate(true);
+        v.ctl = 0;
+      },
+      noteOff(note) {
+        for (const v of voices) if (v.note === note && v.amp.active && v.amp.stage !== 4) { v.amp.gate(false); v.fenv.gate(false); }
+      },
+      panic() {
+        for (const v of voices) { v.amp.kill(); v.fenv.kill(); v.fl.reset(); v.fr.reset(); }
+      },
+      param(id, x) {
+        switch (id) {
+          case 'wave1': p.wave1 = clamp(Math.round(x), 0, 3); break;
+          case 'wave2': p.wave2 = clamp(Math.round(x), 0, 3); break;
+          case 'detune': p.detune = clamp(x, 0, 50); break;
+          case 'tune2': p.tune2 = clamp(Math.round(x), -24, 24); break;
+          case 'osc1': p.osc1 = clamp(x, 0, 100) / 100; break;
+          case 'osc2': p.osc2 = clamp(x, 0, 100) / 100; break;
+          case 'sub': p.sub = clamp(x, 0, 100) / 100; break;
+          case 'noise': p.noise = clamp(x, 0, 100) / 100; break;
+          case 'cutoff': p.cutoff = clamp(x, 20, 20000); break;
+          case 'res': p.res = (clamp(x, 0, 100) / 100) * 0.97; break;
+          case 'envamt': p.envamt = clamp(x, -100, 100) / 100; break;
+          case 'keytrk': p.keytrk = clamp(x, 0, 100) / 100; break;
+          case 'fatk': setEnv('attack', 'fenv', x / 1000); break;
+          case 'fdec': setEnv('decay', 'fenv', x / 1000); break;
+          case 'fsus': setEnv('sustain', 'fenv', clamp(x, 0, 100) / 100); break;
+          case 'frel': setEnv('release', 'fenv', x / 1000); break;
+          case 'atk': setEnv('attack', 'amp', x / 1000); break;
+          case 'dec': setEnv('decay', 'amp', x / 1000); break;
+          case 'sus': setEnv('sustain', 'amp', clamp(x, 0, 100) / 100); break;
+          case 'rel': setEnv('release', 'amp', x / 1000); break;
+          case 'glide': p.glide = x <= 2 ? 0 : x; break;
+          case 'unison': p.unison = x >= 0.5; break;
+          case 'spread': p.spread = clamp(x, 0, 100) / 100; break;
+          case 'drive': p.drive = clamp(x, 0, 100) / 100; break;
+        }
+      },
+      render(out, off, frames) {
+        const { wave1, wave2, osc1, osc2, sub, unison, spread } = p;
+        const nz = p.noise * 0.5;
+        const aL = 0.5 + 0.5 * spread; const aR = 0.5 - 0.5 * spread;
+        const uniGain = unison ? 0.62 : 1;
+        const g = 1 + p.drive * 5; const makeup = 0.32 / (1 + p.drive * 1.8);
+        for (const v of voices) {
+          if (!v.amp.active) continue;
+          const vg = makeup * (0.35 + 0.65 * v.vel);
+          const pan = v.pan * spread * 0.5;
+          const pl = 1 - Math.max(0, pan); const pr = 1 + Math.min(0, pan);
+          for (let i = 0; i < frames; i++) {
+            if (v.ctl === 0) { tick(v); v.ctl = CTL; }
+            v.ctl--;
+            const a = v.o1.next(v.f1, sr, wave1) * osc1 * uniGain;
+            const b = v.o2.next(v.f2, sr, wave2) * osc2 * uniGain;
+            const common = v.so.next(v.fs, sr, 1) * sub * 0.8 + noise.next() * nz;
+            let l: number; let r: number;
+            if (unison) {
+              const a2 = v.o1b.next(v.f1b, sr, wave1) * osc1 * uniGain;
+              const b2 = v.o2b.next(v.f2b, sr, wave2) * osc2 * uniGain;
+              l = a * aL + a2 * aR + b * aL + b2 * aR + common;
+              r = a * aR + a2 * aL + b * aR + b2 * aL + common;
+            } else {
+              l = a * aL + b * aR + common;
+              r = a * aR + b * aL + common;
+            }
+            v.fl.process(l); v.fr.process(r);
+            v.fenv.next();
+            const e = v.amp.next() * vg;
+            const j = (off + i) * 2;
+            out[j] = out[j]! + softclip(v.fl.lp * g) * e * pl;
+            out[j + 1] = out[j + 1]! + softclip(v.fr.lp * g) * e * pr;
+            if (!v.amp.active) { v.fenv.kill(); v.fl.reset(); v.fr.reset(); break; }
+          }
+        }
+        // Gentle bus limiter: bounded output however many voices pile up.
+        for (let i = off * 2, n = (off + frames) * 2; i < n; i++) { const x = out[i]!; if (x !== 0) out[i] = softclip(x); }
+      },
+    };
+  },
+};

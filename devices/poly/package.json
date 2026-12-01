@@ -1,0 +1,7 @@
+{
+  "name": "@wubl/device-poly",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@wubl/device": "workspace:*" },
+  "wubl": { "title": "poly", "role": "instrument" }
+}

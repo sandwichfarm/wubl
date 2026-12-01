@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import { checkDevice, harness } from '@wubl/device/conformance';
+import type { DeviceEvent } from '@wubl/device';
+import { definition } from '../src/device.ts';
+
+const B = 512;
+
+function play(events: DeviceEvent[], blocks: number, set: Record<string, number> = {}) {
+  const h = harness(definition);
+  if (Object.keys(set).length) h.core.handle({ type: 'state.set', state: { params: set } });
+  const L: number[] = []; const R: number[] = [];
+  for (let b = 0; b < blocks; b++) {
+    const pcm = h.render(events.filter((e) => e.t >= b * B && e.t < (b + 1) * B));
+    for (let i = 0; i < B; i++) { L.push(pcm[i * 2]!); R.push(pcm[i * 2 + 1]!); }
+  }
+  return { L, R };
+}
+const rms = (a: number[], from: number, to: number) => { let s = 0; for (let i = from; i < to; i++) s += a[i]! * a[i]!; return Math.sqrt(s / (to - from)); };
+/** Mean zero-crossing rate → rough pitch in Hz (for a bright tone, use a sine patch). */
+const pitch = (a: number[], from: number, to: number) => { let c = 0; for (let i = from; i < to - 1; i++) if ((a[i]! < 0) !== (a[i + 1]! < 0)) c++; return (c / 2) * (48000 / (to - from)); };
+const SINE = { wave1: 3, wave2: 3, detune: 0, sub: 0, noise: 0, osc2: 0, cutoff: 18000, envamt: 0, keytrk: 0, drive: 0, spread: 0, rel: 5 };
+
+describe('poly', () => {
+  it('passes conformance (default patch)', () => {
+    const r = checkDevice(definition);
+    console.log(`poly ${r.msPerBlock.toFixed(3)} ms/block`);
+    expect(r.checks.filter((c) => !c.ok)).toEqual([]);
+  });
+
+  it('passes conformance with unison on (worst case)', () => {
+    const worst: Record<string, number> = { unison: 1, noise: 50, res: 90 };
+    const uni = { ...definition, params: definition.params.map((p) => (p.id in worst ? { ...p, default: worst[p.id]! } : p)) };
+    const r = checkDevice(uni);
+    console.log(`poly+unison ${r.msPerBlock.toFixed(3)} ms/block`);
+    expect(r.checks.filter((c) => !c.ok)).toEqual([]);
+  });
+
+  it('hello hygiene: OSC/MIX/FILTER/ENV/AMP/MOD pages, short uppercase names, all params paged', () => {
+    expect(definition.pages.map((p) => p.name)).toEqual(['OSC', 'MIX', 'FILTER', 'ENV', 'AMP', 'MOD']);
+    const paged = new Set(definition.pages.flatMap((p) => p.params));
+    for (const p of definition.params) { expect(p.name.length).toBeLessThanOrEqual(8); expect(p.name).toBe(p.name.toUpperCase()); expect(paged.has(p.id)).toBe(true); }
+    expect(definition.pages[2]!.params[0]).toBe('cutoff');
+  });
+
+  it('plays the right pitch', () => {
+    const { L } = play([{ t: 0, kind: 'on', note: 69, vel: 1 }], 40, SINE);
+    expect(pitch(L, 4800, 19200)).toBeCloseTo(440, -1);
+  });
+
+  it('note-off releases to silence; sustain holds while gated', () => {
+    const { L } = play([{ t: 0, kind: 'on', note: 60, vel: 1 }, { t: 24000, kind: 'off', note: 60 }], 120, { rel: 100 });
+    expect(rms(L, 19200, 24000)).toBeGreaterThan(0.02);
+    expect(rms(L, L.length - B, L.length)).toBe(0);
+  });
+
+  it('cutoff darkens; velocity is louder', () => {
+    const bright = play([{ t: 0, kind: 'on', note: 48, vel: 1 }], 20, { cutoff: 12000, envamt: 0 });
+    const dark = play([{ t: 0, kind: 'on', note: 48, vel: 1 }], 20, { cutoff: 200, envamt: 0 });
+    // Brightness: energy of the first difference (a crude high-pass) relative to the signal.
+    const hf = (a: number[]) => { let d = 0; let e = 0; for (let i = 4800; i < 9600; i++) { d += (a[i + 1]! - a[i]!) ** 2; e += a[i]! ** 2; } return d / e; };
+    expect(hf(bright.L)).toBeGreaterThan(hf(dark.L) * 10);
+    const soft = play([{ t: 0, kind: 'on', note: 60, vel: 0.2 }], 20);
+    const hard = play([{ t: 0, kind: 'on', note: 60, vel: 1 }], 20);
+    expect(rms(hard.L, 4800, 9600)).toBeGreaterThan(rms(soft.L, 4800, 9600) * 1.8);
+  });
+
+  it('glide slides from the last note', () => {
+    const evs: DeviceEvent[] = [{ t: 0, kind: 'on', note: 57, vel: 1 }, { t: 9600, kind: 'off', note: 57 }, { t: 9600, kind: 'on', note: 69, vel: 1 }];
+    const { L } = play(evs, 80, { ...SINE, glide: 400 });
+    expect(pitch(L, 9600, 10600)).toBeLessThan(330);
+    expect(pitch(L, 31200, 40800)).toBeCloseTo(440, -1);
+    const snap = play(evs, 30, { ...SINE, glide: 1 });
+    expect(pitch(snap.L, 9800, 12200)).toBeCloseTo(440, -1);
+  });
+
+  it('spread widens; spread 0 is mono', () => {
+    const wide = play([{ t: 0, kind: 'on', note: 60, vel: 1 }], 10, { spread: 100, unison: 1 });
+    const mono = play([{ t: 0, kind: 'on', note: 60, vel: 1 }], 10, { spread: 0, unison: 1 });
+    expect(mono.L).toEqual(mono.R);
+    expect(wide.L.some((v, i) => Math.abs(v - wide.R[i]!) > 1e-2)).toBe(true);
+  });
+
+  it('every waveform plays, and steals a voice when more than 8 notes are held', () => {
+    for (const w of [0, 1, 2, 3]) {
+      const { L } = play([{ t: 0, kind: 'on', note: 60, vel: 1 }], 8, { wave1: w, wave2: w });
+      expect(rms(L, 2400, 4000)).toBeGreaterThan(0.01);
+    }
+    const many: DeviceEvent[] = Array.from({ length: 12 }, (_, i) => ({ t: i, kind: 'on' as const, note: 48 + i, vel: 1 }));
+    const { L } = play(many, 20);
+    for (const v of L) expect(Math.abs(v)).toBeLessThanOrEqual(1);
+  });
+});

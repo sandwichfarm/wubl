@@ -90,7 +90,6 @@ function polyBlep(t: number, dt: number): number {
 /** Band-limited oscillator: 0 saw, 1 square, 2 triangle, 3 sine. */
 export class Osc {
   phase = 0;
-  private tri = 0;
   next(freq: number, sr: number, shape: number): number {
     const dt = freq / sr;
     const t = this.phase;
@@ -98,14 +97,15 @@ export class Osc {
     if (this.phase >= 1) this.phase -= 1;
     switch (shape) {
       case 0: return 2 * t - 1 - polyBlep(t, dt);
-      case 1: case 2: {
+      case 1: {
         let sq = t < 0.5 ? 1 : -1;
         sq += polyBlep(t, dt);
         sq -= polyBlep((t + 0.5) % 1, dt);
-        if (shape === 1) return sq;
-        this.tri = dt * 4 * sq + (1 - dt * 4) * this.tri; // leaky-integrated square
-        return this.tri;
+        return sq;
       }
+      // Naive triangle: only slope corners, so harmonics fall at 12 dB/oct and aliasing stays low.
+      // (A one-pole "leaky integrator" of the square gave a ±0.76 shark fin, not a triangle.)
+      case 2: return t < 0.5 ? 4 * t - 1 : 3 - 4 * t;
       default: return Math.sin(2 * Math.PI * t);
     }
   }
