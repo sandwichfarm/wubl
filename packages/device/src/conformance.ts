@@ -1,0 +1,142 @@
+import { checkHello, type Block, type DeviceEvent, type DeviceToShell } from '@wubl/protocol';
+import { createDeviceCore, type DeviceDefinition } from './core.ts';
+
+export interface ConformanceResult {
+  readonly ok: boolean;
+  readonly checks: readonly { readonly name: string; readonly ok: boolean; readonly detail?: string }[];
+  /** Mean render time per block, ms (Node, rough). */
+  readonly msPerBlock: number;
+}
+
+const SR = 48000;
+const B = 512;
+
+/** Drive a device through the protocol headlessly and collect every reply. */
+export function harness(def: DeviceDefinition) {
+  const out: DeviceToShell[] = [];
+  const core = createDeviceCore(def, (m) => out.push(m));
+  core.start();
+  core.handle({ type: 'configure', protocol: '0.1.0', sampleRate: SR, blockFrames: B, channels: 2, encoding: 'f32' });
+  let t = 0;
+  return {
+    out,
+    core,
+    /** Render one block; returns its PCM. */
+    render(events: DeviceEvent[] = [], input?: Float32Array, playing = true): Float32Array {
+      const before = out.length;
+      core.handle({ type: 'render', t0: t, frames: B, events, bpm: 120, playing, ...(input ? { input } : {}) });
+      const replies = out.slice(before);
+      const block = replies.find((m): m is Block => m.type === 'block');
+      if (replies.length !== 1 || !block) throw new Error(`expected exactly one block reply, got ${replies.map((r) => r.type).join(',') || 'none'}`);
+      if (block.t0 !== t || block.frames !== B) throw new Error(`block t0/frames ${block.t0}/${block.frames}, wanted ${t}/${B}`);
+      if (!(block.pcm instanceof Float32Array) || block.pcm.length !== B * 2) throw new Error('block pcm is not B×2 Float32');
+      t += B;
+      return block.pcm;
+    },
+    get t() { return t; },
+  };
+}
+
+function firstNonZero(pcm: Float32Array): number {
+  for (let i = 0; i < pcm.length; i++) if (pcm[i] !== 0) return i >> 1;
+  return -1;
+}
+
+/**
+ * The checks a wubl device must pass before the shell can trust it:
+ * protocol shape, sample-exact event placement, finite bounded output,
+ * determinism (export equals playback), and a render-time budget.
+ */
+export function checkDevice(def: DeviceDefinition, opts: { note?: number; budgetMs?: number } = {}): ConformanceResult {
+  const checks: { name: string; ok: boolean; detail?: string }[] = [];
+  const check = (name: string, fn: () => true | string) => {
+    try { const r = fn(); checks.push(r === true ? { name, ok: true } : { name, ok: false, detail: r }); }
+    catch (e) { checks.push({ name, ok: false, detail: e instanceof Error ? e.message : String(e) }); }
+  };
+  const note = opts.note ?? (def.voices ? 36 : 60);
+  let ms = 0;
+
+  check('hello is valid', () => {
+    const h = harness(def);
+    const hello = checkHello(h.out[0]);
+    return typeof hello === 'string' ? hello : true;
+  });
+  check('configure is answered with ready', () => {
+    const h = harness(def);
+    return h.out[1]?.type === 'ready' ? true : `got ${h.out[1]?.type ?? 'nothing'}`;
+  });
+  check('one block per render, right shape', () => { const h = harness(def); h.render(); h.render(); return true; });
+
+  if (def.role === 'instrument') {
+    check('note-on lands on its exact sample', () => {
+      const h = harness(def);
+      const k = 137;
+      h.render();
+      const pcm = h.render([{ t: h.t + k, kind: 'on', note, vel: 1 }]);
+      const first = firstNonZero(pcm);
+      if (first === -1) return 'no sound after note-on';
+      return first === k ? true : `first sound at ${first}, wanted ${k}`;
+    });
+    check('silent before any note', () => {
+      const h = harness(def);
+      return firstNonZero(h.render()) === -1 ? true : 'output without a note';
+    });
+    check('panic silences within one block', () => {
+      const h = harness(def);
+      h.render([{ t: 0, kind: 'on', note, vel: 1 }]);
+      h.render([{ t: h.t, kind: 'panic' }]);
+      const pcm = h.render();
+      let peak = 0; for (const v of pcm) peak = Math.max(peak, Math.abs(v));
+      return peak < 1e-3 ? true : `peak ${peak.toFixed(4)} after panic`;
+    });
+  } else {
+    check('passes signal (impulse in → something out)', () => {
+      const h = harness(def);
+      const x = new Float32Array(B * 2); x[0] = 1; x[1] = 1;
+      let energy = 0;
+      for (const v of h.render([], x)) energy += v * v;
+      for (let i = 0; i < 20; i++) for (const v of h.render([], new Float32Array(B * 2))) energy += v * v;
+      return energy > 1e-8 ? true : 'no output from an impulse';
+    });
+  }
+
+  check('output is finite and bounded (|x| ≤ 4)', () => {
+    const h = harness(def);
+    const evs: DeviceEvent[] = def.role === 'instrument' ? [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ t: i * 7, kind: 'on' as const, note: note + i, vel: 1 })) : [];
+    for (let b = 0; b < 40; b++) {
+      const noise = def.role === 'effect' ? Float32Array.from({ length: B * 2 }, (_, i) => Math.sin(i * 0.37) * 0.9) : undefined;
+      const pcm = h.render(b === 0 ? evs : [], noise);
+      for (const v of pcm) if (!Number.isFinite(v) || Math.abs(v) > 4) return `sample ${v}`;
+    }
+    return true;
+  });
+
+  check('deterministic: same input, same bytes', () => {
+    const run = () => {
+      const h = harness(def);
+      const outs: number[] = [];
+      for (let b = 0; b < 8; b++) {
+        const evs: DeviceEvent[] = def.role === 'instrument' && b === 1 ? [{ t: h.t + 11, kind: 'on', note, vel: 0.8 }] : [];
+        const x = def.role === 'effect' ? Float32Array.from({ length: B * 2 }, (_, i) => ((i * 7919) % 97) / 97 - 0.5) : undefined;
+        outs.push(...h.render(evs, x));
+      }
+      return outs;
+    };
+    const a = run(); const b = run();
+    return a.every((v, i) => v === b[i]) ? true : 'two fresh instances differ';
+  });
+
+  check(`render budget (≤ ${opts.budgetMs ?? 1.5} ms/block with 8 voices)`, () => {
+    const h = harness(def);
+    const evs: DeviceEvent[] = def.role === 'instrument' ? [0, 3, 7, 10, 12, 15, 19, 22].map((i) => ({ t: 0, kind: 'on' as const, note: note + i, vel: 0.9 })) : [];
+    const x = def.role === 'effect' ? Float32Array.from({ length: B * 2 }, (_, i) => Math.sin(i * 0.05) * 0.5) : undefined;
+    h.render(evs, x);
+    const n = 200;
+    const t0 = performance.now();
+    for (let b = 0; b < n; b++) h.render([], x);
+    ms = (performance.now() - t0) / n;
+    return ms <= (opts.budgetMs ?? 1.5) ? true : `${ms.toFixed(3)} ms/block`;
+  });
+
+  return { ok: checks.every((c) => c.ok), checks, msPerBlock: ms };
+}

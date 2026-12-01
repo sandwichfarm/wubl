@@ -1,0 +1,149 @@
+import {
+  PROTOCOL_VERSION,
+  decodePcm,
+  encodePcm,
+  type DeviceEvent,
+  type DeviceToShell,
+  type Encoding,
+  type Hello,
+  type PageSpec,
+  type ParamSpec,
+  type Role,
+} from '@wubl/protocol';
+
+export interface RenderContext {
+  readonly sampleRate: number;
+  readonly bpm: number;
+  readonly playing: boolean;
+  /** Absolute frame of `out[offset]`. */
+  readonly frame: number;
+  /** Effects: the input block (interleaved stereo), indexed like `out`. */
+  readonly input: Float32Array | null;
+}
+
+/** What a device implements. Everything is called synchronously inside one render. */
+export interface DeviceProcessor {
+  /** Render `frames` interleaved stereo frames into `out` starting at frame index `offset`. `out` is zeroed. */
+  render(out: Float32Array, offset: number, frames: number, ctx: RenderContext): void;
+  noteOn?(note: number, vel: number): void;
+  noteOff?(note: number): void;
+  /** Applied at the exact sample the shell scheduled it. */
+  param?(id: string, value: number): void;
+  /** Release everything now. */
+  panic?(): void;
+  getState?(): unknown;
+  setState?(state: unknown): void;
+}
+
+export interface DeviceDefinition {
+  readonly name: string;
+  readonly role: Role;
+  readonly params: readonly ParamSpec[];
+  readonly pages: readonly PageSpec[];
+  readonly color?: string;
+  readonly voices?: readonly string[];
+  readonly surface?: { readonly w: number; readonly h: number };
+  /** Encodings this device can speak, best first. Default: both. */
+  readonly encodings?: readonly Encoding[];
+  create(env: { sampleRate: number; blockFrames: number }): DeviceProcessor;
+}
+
+/** Live values the surface reads: current params and recent note activity. */
+export interface DeviceView {
+  readonly params: Readonly<Record<string, number>>;
+  /** Note → last on time (performance.now() at render). */
+  readonly activity: ReadonlyMap<number, number>;
+}
+
+/**
+ * The transport-free heart of a device: turns protocol messages into calls on
+ * the processor and replies. Pure enough to run under Node, which is how the
+ * conformance harness tests a device without a browser.
+ */
+export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell) => void, clock: () => number = () => 0) {
+  let proc: DeviceProcessor | null = null;
+  let encoding: Encoding = 'f32';
+  let sampleRate = 48000;
+  const values: Record<string, number> = Object.fromEntries(def.params.map((p) => [p.id, p.default]));
+  const activity = new Map<number, number>();
+  let scratch = new Float32Array(0);
+
+  const hello: Hello = {
+    type: 'hello',
+    protocol: PROTOCOL_VERSION,
+    name: def.name,
+    role: def.role,
+    params: def.params,
+    pages: def.pages,
+    encodings: def.encodings ?? ['f32', 'i16b64'],
+    ...(def.surface ? { surface: def.surface } : {}),
+    ...(def.color ? { color: def.color } : {}),
+    ...(def.voices ? { voices: def.voices } : {}),
+  };
+
+  function apply(e: DeviceEvent): void {
+    if (!proc) return;
+    switch (e.kind) {
+      case 'on': proc.noteOn?.(e.note, e.vel); activity.set(e.note, clock()); break;
+      case 'off': proc.noteOff?.(e.note); break;
+      case 'param': if (e.id in values) { values[e.id] = e.value; proc.param?.(e.id, e.value); } break;
+      case 'panic': proc.panic?.(); break;
+    }
+  }
+
+  function render(m: Record<string, unknown>): void {
+    const t0 = m.t0 as number;
+    const frames = m.frames as number;
+    if (!proc || !Number.isInteger(t0) || !Number.isInteger(frames) || frames <= 0 || frames > 8192) return;
+    const events = Array.isArray(m.events) ? (m.events as DeviceEvent[]) : [];
+    const input = def.role === 'effect' ? decodePcm(m.input, frames) : null;
+    if (scratch.length !== frames * 2) scratch = new Float32Array(frames * 2);
+    else scratch.fill(0);
+    const ctx = { sampleRate, bpm: Number(m.bpm) || 120, playing: m.playing === true, input };
+    let cursor = 0;
+    for (const e of events) {
+      const at = Math.min(frames, Math.max(cursor, e.t - t0));
+      if (at > cursor) { proc.render(scratch, cursor, at - cursor, { ...ctx, frame: t0 + cursor }); cursor = at; }
+      apply(e);
+    }
+    if (cursor < frames) proc.render(scratch, cursor, frames - cursor, { ...ctx, frame: t0 + cursor });
+    // f32 is sent by structured clone; hand over a copy so the scratch buffer can be reused.
+    const pcm = encoding === 'f32' ? scratch.slice() : encodePcm(scratch, encoding);
+    send({ type: 'block', t0, frames, pcm });
+  }
+
+  return {
+    hello,
+    view: (): DeviceView => ({ params: values, activity }),
+    start(): void { send(hello); },
+    /** Report a parameter change made on the surface. The shell echoes it back as a scheduled event. */
+    setParam(id: string, value: number): void { send({ type: 'param', id, value }); },
+    handle(payload: unknown): void {
+      if (typeof payload !== 'object' || payload === null) return;
+      const m = payload as Record<string, unknown>;
+      try {
+        switch (m.type) {
+          case 'configure':
+            sampleRate = Number(m.sampleRate) || 48000;
+            encoding = m.encoding === 'i16b64' ? 'i16b64' : 'f32';
+            proc = def.create({ sampleRate, blockFrames: Number(m.blockFrames) || 512 });
+            for (const p of def.params) proc.param?.(p.id, values[p.id]!);
+            send({ type: 'ready' });
+            break;
+          case 'render': render(m); break;
+          case 'state.get': send({ type: 'state', id: String(m.id), state: { params: { ...values }, device: proc?.getState?.() ?? null } }); break;
+          case 'state.set': {
+            const s = m.state as { params?: Record<string, number>; device?: unknown } | null;
+            if (s?.params) for (const [k, v] of Object.entries(s.params)) if (k in values && typeof v === 'number') { values[k] = v; proc?.param?.(k, v); }
+            if (s?.device != null) proc?.setState?.(s.device);
+            break;
+          }
+        }
+      } catch (err) {
+        send({ type: 'fault', message: err instanceof Error ? err.message : String(err) });
+      }
+    },
+  };
+}
+
+export type DeviceCore = ReturnType<typeof createDeviceCore>;

@@ -1,0 +1,214 @@
+/**
+ * wubl device protocol v0.1, carried as NAP-INC channel payloads
+ * (napplet/naps@377bf93). One channel per device, opened by the shell.
+ *
+ * Flow: shell opens channel → device `hello` → shell `configure` → device `ready`
+ * → per block: shell `render` → device `block` (exactly one reply per render).
+ * Every event time is an absolute sample frame on the shell's clock.
+ */
+
+export const PROTOCOL_VERSION = '0.1.0';
+
+export type Role = 'instrument' | 'effect';
+/** `f32`: interleaved stereo Float32Array (structured clone). `i16b64`: base64 Int16 fallback for runtimes that do not preserve typed arrays. */
+export type Encoding = 'f32' | 'i16b64';
+export type Pcm = Float32Array | string;
+
+export interface ParamSpec {
+  /** Stable id, unique per device. */
+  readonly id: string;
+  /** Short label shown under an encoder (≤ 8 chars reads best). */
+  readonly name: string;
+  readonly min: number;
+  readonly max: number;
+  readonly default: number;
+  /** `exp` maps encoder travel exponentially (frequencies, times). */
+  readonly curve?: 'lin' | 'exp';
+  readonly unit?: string;
+  /** Snap increment in value units; for enums use `options`. */
+  readonly step?: number;
+  /** Enum labels: value is an index 0..options.length-1. */
+  readonly options?: readonly string[];
+}
+
+export interface PageSpec {
+  readonly name: string;
+  /** Up to four param ids, mapped to encoders Q W E R (blue, green, white, orange). */
+  readonly params: readonly string[];
+}
+
+export interface Hello {
+  readonly type: 'hello';
+  readonly protocol: string;
+  readonly name: string;
+  readonly role: Role;
+  readonly params: readonly ParamSpec[];
+  readonly pages: readonly PageSpec[];
+  readonly encodings: readonly Encoding[];
+  /** Pixel size of the device's own surface, if it draws one. */
+  readonly surface?: { readonly w: number; readonly h: number };
+  /** Accent colour hint (#rrggbb). */
+  readonly color?: string;
+  /** Drum devices: names of their pads/voices, mapped to notes 36 + index. */
+  readonly voices?: readonly string[];
+}
+
+export interface Configure {
+  readonly type: 'configure';
+  readonly protocol: string;
+  readonly sampleRate: number;
+  readonly blockFrames: number;
+  readonly channels: 2;
+  readonly encoding: Encoding;
+}
+
+export interface Ready { readonly type: 'ready' }
+
+export type DeviceEvent =
+  | { readonly t: number; readonly kind: 'on'; readonly note: number; readonly vel: number }
+  | { readonly t: number; readonly kind: 'off'; readonly note: number }
+  | { readonly t: number; readonly kind: 'param'; readonly id: string; readonly value: number }
+  | { readonly t: number; readonly kind: 'panic' };
+
+export interface Render {
+  readonly type: 'render';
+  /** First absolute frame of the block. */
+  readonly t0: number;
+  readonly frames: number;
+  /** Sorted by `t`; every `t` lies in [t0, t0 + frames). */
+  readonly events: readonly DeviceEvent[];
+  readonly bpm: number;
+  readonly playing: boolean;
+  /** Effects only: the input block, same encoding as `block.pcm`. */
+  readonly input?: Pcm;
+}
+
+export interface Block {
+  readonly type: 'block';
+  readonly t0: number;
+  readonly frames: number;
+  readonly pcm: Pcm;
+}
+
+/** Device → shell: the device's surface changed a parameter. The shell owns the value and echoes it back as an event. */
+export interface ParamReport { readonly type: 'param'; readonly id: string; readonly value: number }
+export interface StateGet { readonly type: 'state.get'; readonly id: string }
+export interface State { readonly type: 'state'; readonly id: string; readonly state: unknown }
+export interface StateSet { readonly type: 'state.set'; readonly state: unknown }
+/** Device → shell: a fatal device-side error. */
+export interface Fault { readonly type: 'fault'; readonly message: string }
+
+export type ShellToDevice = Configure | Render | StateGet | StateSet;
+export type DeviceToShell = Hello | Ready | Block | ParamReport | State | Fault;
+
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const isStr = (v: unknown): v is string => typeof v === 'string';
+
+function validParam(p: unknown): p is ParamSpec {
+  if (!isObj(p) || !isStr(p.id) || !isStr(p.name) || !isNum(p.min) || !isNum(p.max) || !isNum(p.default)) return false;
+  if (p.min > p.max || p.default < p.min || p.default > p.max) return false;
+  if (p.options !== undefined && (!Array.isArray(p.options) || !p.options.every(isStr))) return false;
+  return true;
+}
+
+/**
+ * Validate a device's hello. Returns a reason string on failure.
+ * The shell never trusts device input: bad hellos stop the device.
+ */
+export function checkHello(m: unknown): Hello | string {
+  if (!isObj(m) || m.type !== 'hello') return 'not a hello';
+  if (!isStr(m.protocol) || major(m.protocol) !== major(PROTOCOL_VERSION)) return `protocol ${String(m.protocol)} unsupported`;
+  if (!isStr(m.name) || m.name.length === 0 || m.name.length > 40) return 'bad name';
+  if (m.role !== 'instrument' && m.role !== 'effect') return 'bad role';
+  if (!Array.isArray(m.params) || m.params.length > 256 || !m.params.every(validParam)) return 'bad params';
+  const ids = new Set((m.params as ParamSpec[]).map((p) => p.id));
+  if (ids.size !== m.params.length) return 'duplicate param ids';
+  if (!Array.isArray(m.pages) || m.pages.length > 64) return 'bad pages';
+  for (const pg of m.pages as unknown[]) {
+    if (!isObj(pg) || !isStr(pg.name) || !Array.isArray(pg.params) || pg.params.length > 4) return 'bad page';
+    if (!pg.params.every((id) => isStr(id) && ids.has(id))) return `page ${String(pg.name)} names an unknown param`;
+  }
+  if (!Array.isArray(m.encodings) || !m.encodings.some((e) => e === 'f32' || e === 'i16b64')) return 'no supported encoding';
+  if (m.surface !== undefined && (!isObj(m.surface) || !isNum(m.surface.w) || !isNum(m.surface.h))) return 'bad surface';
+  return m as unknown as Hello;
+}
+
+/** Pick the encoding: Float32 when both sides support it (cheapest, bit-exact on kehto), else base64 Int16. */
+export function negotiateEncoding(device: readonly Encoding[], shell: readonly Encoding[] = ['f32', 'i16b64']): Encoding | null {
+  for (const e of shell) if (device.includes(e)) return e;
+  return null;
+}
+
+export function major(v: string): number {
+  return Number.parseInt(v.split('.')[0] ?? '', 10);
+}
+
+// ---------------------------------------------------------------- PCM encoding
+
+function toB64(bytes: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+function fromB64(s: string): Uint8Array {
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+export function encodePcm(pcm: Float32Array, enc: Encoding): Pcm {
+  if (enc === 'f32') return pcm;
+  const i16 = new Int16Array(pcm.length);
+  for (let i = 0; i < pcm.length; i++) {
+    const v = pcm[i]!;
+    i16[i] = v >= 1 ? 32767 : v <= -1 ? -32768 : Math.round(v * 32767);
+  }
+  return toB64(new Uint8Array(i16.buffer));
+}
+
+/** Decode to interleaved stereo Float32. Returns null for malformed input or a wrong length. */
+export function decodePcm(pcm: unknown, frames: number): Float32Array | null {
+  const want = frames * 2;
+  if (pcm instanceof Float32Array) return pcm.length === want ? pcm : null;
+  if (typeof pcm !== 'string') return null;
+  let bytes: Uint8Array;
+  try { bytes = fromB64(pcm); } catch { return null; }
+  if (bytes.byteLength !== want * 2) return null;
+  const i16 = new Int16Array(bytes.buffer, bytes.byteOffset, want);
+  const out = new Float32Array(want);
+  for (let i = 0; i < want; i++) out[i] = i16[i]! / 32767;
+  return out;
+}
+
+// ---------------------------------------------------------------- params
+
+/** Map encoder travel 0..1 to a param value, honouring curve, step and options. */
+export function paramFromUnit(p: ParamSpec, u: number): number {
+  const x = Math.min(1, Math.max(0, u));
+  if (p.options) return Math.round(x * (p.options.length - 1));
+  let v = p.curve === 'exp' && p.min > 0 ? p.min * Math.pow(p.max / p.min, x) : p.min + (p.max - p.min) * x;
+  if (p.step) v = Math.round(v / p.step) * p.step;
+  return Math.min(p.max, Math.max(p.min, v));
+}
+
+/** Inverse of `paramFromUnit`. */
+export function unitFromParam(p: ParamSpec, v: number): number {
+  if (p.options) return p.options.length > 1 ? v / (p.options.length - 1) : 0;
+  if (p.max === p.min) return 0;
+  if (p.curve === 'exp' && p.min > 0) return Math.log(v / p.min) / Math.log(p.max / p.min);
+  return (v - p.min) / (p.max - p.min);
+}
+
+/** Human-readable value for an encoder label. */
+export function formatParam(p: ParamSpec, v: number): string {
+  if (p.options) return p.options[Math.round(v)] ?? '?';
+  const u = p.unit ?? '';
+  if (u === 'Hz' && v >= 1000) return `${(v / 1000).toFixed(v >= 10000 ? 1 : 2)}k`;
+  if (u === 'ms' && v >= 1000) return `${(v / 1000).toFixed(2)}s`;
+  if (u === '%') return `${Math.round(v)}%`;
+  const digits = Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2;
+  return `${v.toFixed(p.step && p.step >= 1 ? 0 : digits)}${u === 'Hz' || u === 'ms' || u === 'dB' || u === 'st' ? u : ''}`;
+}
