@@ -4,3 +4,4 @@ dist/
 *.log
 .spike/
 test-results/
+apps/studio/src/generated/
