@@ -1,0 +1,7 @@
+{
+  "name": "@wubl/device-fx-filter",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@wubl/device": "workspace:*" },
+  "wubl": { "title": "fx-filter", "role": "effect" }
+}
