@@ -242,7 +242,7 @@
     {:else}<MixView {store} />{/if}
   </div>
 
-  {#if !audioOn}
+  {#if !audioOn && !store.audioRunning}
     <button class="wake" onclick={wake}>
       <span class="w1">wubl</span>
       <span class="w2">click or press any key to start the sound</span>
@@ -255,7 +255,7 @@
 
 <style>
   .shell { height: 100%; display: flex; flex-direction: column; }
-  header { height: 60px; flex-shrink: 0; display: flex; align-items: center; gap: 18px; padding: 0 18px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header { height: 60px; flex-shrink: 0; display: flex; align-items: center; gap: 14px; padding: 0 14px; white-space: nowrap; border-bottom: 1px solid var(--line); background: var(--panel); }
   .brand { display: flex; align-items: center; gap: 10px; }
   .logo { width: 34px; height: 34px; border-radius: 10px 18px 10px 18px; background: var(--orange); display: flex; align-items: center; justify-content: center; }
   .word { font-weight: 700; font-size: 24px; letter-spacing: -0.04em; }
@@ -264,16 +264,18 @@
   nav button.on { background: var(--text); color: var(--ground); font-weight: 800; }
   .play { width: 44px; height: 36px; border: 0; border-radius: 8px; background: var(--green); display: flex; align-items: center; justify-content: center; }
   .play.on { background: var(--orange); }
-  .readouts { display: flex; align-items: flex-end; gap: 16px; }
+  .readouts { display: flex; align-items: flex-end; gap: 12px; }
   .ro { display: flex; flex-direction: column; line-height: 1; gap: 2px; }
-  .big { font-size: 24px; font-weight: 800; background: none; border: 0; padding: 0; text-align: left; font-family: var(--mono); }
+  .big { font-size: 22px; font-weight: 800; background: none; border: 0; padding: 0; text-align: left; font-family: var(--mono); }
   .orange { color: var(--orange); }
-  .mid { font-size: 17px; font-weight: 600; background: none; border: 0; padding: 0; text-align: left; font-family: var(--mono); }
+  .mid { font-size: 15px; font-weight: 600; background: none; border: 0; padding: 0; text-align: left; font-family: var(--mono); }
   .bpm { width: 96px; font: 800 22px var(--mono); background: var(--ground); color: var(--orange); border: 1px solid var(--orange); border-radius: 6px; }
   .beats { display: flex; gap: 6px; }
   .beat { width: 14px; height: 14px; border-radius: 4px; background: var(--line2); }
   .beat.lit { background: var(--orange); }
-  .machine { margin-left: auto; display: flex; gap: 14px; font-size: 11px; color: var(--muted); }
+  .machine { margin-left: auto; display: flex; gap: 10px; font-size: 10px; color: var(--muted); min-width: 0; }
+  @media (max-width: 1360px) { .word { display: none; } nav button { padding: 6px 8px; } .file .tiny { padding: 4px 6px; } }
+  @media (max-width: 1180px) { .beats { display: none; } }
   .machine .col { display: flex; flex-direction: column; gap: 3px; }
   .machine b { color: var(--text); }
   .machine b.good { color: var(--green); }

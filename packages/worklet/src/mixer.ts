@@ -23,7 +23,8 @@ type InMsg =
   | { t: 'blk'; track: number; t0: number; data: Float32Array }
   | { t: 'gains'; gains: Float32Array; master: number }
   | { t: 'tracks'; n: number }
-  | { t: 'expect'; on: boolean };
+  | { t: 'expect'; on: boolean }
+  | { t: 'quiet'; until: number };
 
 class Mixer extends AudioWorkletProcessor {
   private n = 8;
@@ -39,6 +40,8 @@ class Mixer extends AudioWorkletProcessor {
   private quanta = 0;
   private mixBuf = new Float32Array(Q * 2);
   private running = true;
+  /** Frames before this are an intentional gap (after an export or a skip): silence there is not starvation. */
+  private quietUntil = 0;
 
   constructor() {
     super();
@@ -62,6 +65,7 @@ class Mixer extends AudioWorkletProcessor {
       case 'gains': this.gains = m.gains; this.master = m.master; break;
       case 'expectTracks': m.mask.forEach((v, i) => { if (i < this.n) this.expecting[i] = v ? 1 : 0; }); break;
       case 'blk': this.write(m.track, m.t0, m.data); break;
+      case 'quiet': this.quietUntil = m.until; break;
     }
   }
 
@@ -99,7 +103,8 @@ class Mixer extends AudioWorkletProcessor {
       const f = this.front[t]!;
       const ring = this.rings[t]!;
       const covered = f < 0 ? 0 : Math.max(0, Math.min(Q, f - now));
-      if (covered < Q && this.expecting[t]) this.starved[t]!++;
+      // Only a track that has delivered before can starve; a device that never delivers is the watchdog's job.
+      if (covered < Q && this.expecting[t] && f >= 0 && now >= this.quietUntil) this.starved[t]!++;
       if (covered === 0) continue;
       let pk: number;
       if (off + covered <= RING) {

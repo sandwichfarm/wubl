@@ -50,7 +50,7 @@
             {#if clip}
               {#if playing}<svg width="9" height="10" viewBox="0 0 9 10" aria-hidden="true"><path d="M1 1 L8 5 L1 9 Z" fill="#0A0A0C" /></svg>{/if}
               <span class="cname">{clip.name}</span>
-              <span class="bars mono">{Math.round(clip.lengthTicks / TICKS_PER_BAR)}B</span>
+              <span class="bars mono">{Math.round(clip.lengthTicks / TICKS_PER_BAR)} BAR</span>
               {#if playing}<span class="prog" style:width={`${(tv?.progress ?? 0) * 100}%`}></span>{/if}
             {:else}
               <span class="stop"></span>

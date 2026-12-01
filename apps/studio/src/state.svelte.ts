@@ -23,6 +23,7 @@ export class Store {
   octave = $state(4);
   velocity = $state(0.8);
   started = $state(false);
+  audioRunning = $state(false);
   status = $state('');
   /** Frame currently heard (output latency compensated), updated every animation frame. */
   frame = $state(0);
@@ -55,6 +56,7 @@ export class Store {
       const ctx = this.studio.ctx;
       const f = Math.max(0, Math.round((ctx.currentTime - (ctx.outputLatency || 0)) * SAMPLE_RATE));
       this.frame = f;
+      this.audioRunning = ctx.state === 'running';
       const s = this.studio.scheduler;
       this.playing = s.playing;
       this.tick = s.tickAtFrame(f);

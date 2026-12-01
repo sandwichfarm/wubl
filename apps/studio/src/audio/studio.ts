@@ -158,7 +158,10 @@ export class Studio {
   private pump(frame: number): void {
     const target = frame + this.leadFrames;
     // After a long stall the frontier can fall behind the clock; skip ahead instead of rendering the past.
-    if (this.scheduler.frontier < frame) this.scheduler.frontier = Math.ceil(frame / BLOCK) * BLOCK;
+    if (this.scheduler.frontier < frame) {
+      this.scheduler.frontier = Math.ceil((frame + this.leadFrames / 2) / BLOCK) * BLOCK;
+      this.node?.port.postMessage({ t: 'quiet', until: this.scheduler.frontier + BLOCK });
+    }
     let guard = 0;
     while (this.scheduler.frontier < target && guard++ < 64) this.dispatch(this.scheduler.next());
   }
@@ -338,6 +341,7 @@ export class Studio {
     this.scheduler.panic();
     this.exporting = true;
     this.jobs.clear();
+    this.node?.port.postMessage({ t: 'quiet', until: Number.MAX_SAFE_INTEGER });
     const project = this.project;
     const live = this.scheduler;
     const offline = new Scheduler(project, SAMPLE_RATE, BLOCK);
@@ -384,7 +388,9 @@ export class Studio {
       this.exportSink = null;
       this.exporting = false;
       this.jobs.clear();
-      live.frontier = Math.max(live.frontier, Math.ceil(this.audibleFrame / BLOCK) * BLOCK);
+      // Resume a full lead ahead so the first live blocks are not already late.
+      live.frontier = Math.max(live.frontier, Math.ceil((this.audibleFrame + this.leadFrames) / BLOCK) * BLOCK);
+      this.node?.port.postMessage({ t: 'quiet', until: live.frontier + this.leadFrames });
     }
     onProgress?.(1);
     const wav = encodeWav(out.subarray(0, total * 2), SAMPLE_RATE, 's16');

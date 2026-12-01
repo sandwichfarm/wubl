@@ -21,10 +21,7 @@ const check = (name, ok, detail = '') => {
 };
 
 try {
-  await new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error('preview server did not start')), 20000);
-    server.stdout.on('data', (d) => { if (String(d).includes(String(PORT))) { clearTimeout(t); resolve(); } });
-  });
+  for (let i = 0; i < 200; i++) { try { if ((await fetch('http://127.0.0.1:4317/')).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
   const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage();
   const errors = [];
