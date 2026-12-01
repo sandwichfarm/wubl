@@ -1,0 +1,30 @@
+:root {
+  --ground: #0A0A0C;
+  --panel: #0F0F12;
+  --card: #16161B;
+  --cell: #121216;
+  --line: #22222A;
+  --line2: #2A2A32;
+  --text: #EDEDF0;
+  --muted: #9A9AA6;
+  --soft: #B4B4BE;
+  --blue: #3D7BFF;
+  --green: #1FD18A;
+  --white: #F4F4F4;
+  --orange: #FF6B1A;
+  --yellow: #FFD21F;
+  --pink: #FF3DA8;
+  --mono: 'JetBrains Mono', ui-monospace, monospace;
+  --sans: 'Space Grotesk', system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--ground); color: var(--text); font-family: var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
+#app { height: 100%; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--orange); outline-offset: 1px; }
+.mono { font-family: var(--mono); }
+.label { font-family: var(--mono); font-size: 10px; letter-spacing: 0.12em; color: var(--muted); text-transform: uppercase; }
+/* Device frames live here and are positioned over their surface slot; never re-parented (that would reload them). */
+#frames { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 5; }
+#frames iframe { position: fixed; left: -20000px; top: 0; border: 0; background: #050507; transform-origin: 0 0; }

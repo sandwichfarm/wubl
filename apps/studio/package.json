@@ -1,0 +1,25 @@
+{
+  "name": "@wubl/studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4317 --strictPort"
+  },
+  "dependencies": {
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "@fontsource/space-grotesk": "^5.3.0",
+    "@wubl/engine": "workspace:*",
+    "@wubl/host": "workspace:*",
+    "@wubl/protocol": "workspace:*",
+    "@wubl/worklet": "workspace:*"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^7.3.2",
+    "svelte": "^5.59.2",
+    "svelte-check": "^4.7.9",
+    "vite": "^8.4.0"
+  }
+}

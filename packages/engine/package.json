@@ -3,6 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
-  "dependencies": { "@wubl/protocol": "workspace:*" }
+  "exports": {
+    ".": "./src/index.ts",
+    "./mix": "./src/mix.ts"
+  },
+  "dependencies": {
+    "@wubl/protocol": "workspace:*"
+  }
 }
