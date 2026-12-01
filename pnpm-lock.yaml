@@ -126,6 +126,12 @@ importers:
         specifier: workspace:*
         version: link:../engine
 
+  skills/build-device/template:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../../packages/device
+
 packages:
 
   '@esbuild/aix-ppc64@0.28.2':

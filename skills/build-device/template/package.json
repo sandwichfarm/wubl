@@ -1,0 +1,7 @@
+{
+  "name": "@wubl/device-template",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@wubl/device": "workspace:*" },
+  "wubl": { "title": "template", "role": "instrument" }
+}
