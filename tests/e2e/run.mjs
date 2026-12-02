@@ -27,7 +27,7 @@ try {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.goto(`http://127.0.0.1:${PORT}/`);
+  await page.goto(`http://127.0.0.1:${PORT}/?starter`); // the starter groove (the demo song is checked in demo.mjs)
   await page.evaluate(() => indexedDB.deleteDatabase('wubl'));
   await page.reload();
   await page.mouse.click(400, 400); // the wake overlay

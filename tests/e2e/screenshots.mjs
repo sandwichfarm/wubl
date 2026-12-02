@@ -20,7 +20,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.goto('http://127.0.0.1:4317/');
+  await page.goto('http://127.0.0.1:4317/?starter'); // the starter groove (the demo song is checked in demo.mjs)
   await page.evaluate(() => { indexedDB.deleteDatabase('wubl'); localStorage.clear(); });
   await page.reload();
   await page.mouse.click(700, 450);

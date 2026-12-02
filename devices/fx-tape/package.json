@@ -1,0 +1,7 @@
+{
+  "name": "@wubl/device-fx-tape",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@wubl/device": "workspace:*" },
+  "wubl": { "title": "fx-tape", "role": "effect" }
+}

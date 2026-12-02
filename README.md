@@ -14,7 +14,9 @@ pnpm install
 pnpm dev            # builds the devices, then serves http://localhost:4317
 ```
 
-Click (or press any key) to start the sound. The demo song loads on first run.
+Click (or press any key) to start the sound. On first run the studio opens the demo song, **late tram home**: an 80-bar downtempo piece arranged on the TIMELINE. Press **SPACE** to hear it. **FILE → Demo song** brings it back, and **FILE → Starter groove** loads the small session groove from earlier versions. See [docs/demo-song.md](docs/demo-song.md) for how it is built.
+
+![The demo song on the timeline](docs/screenshots/demo-song.png)
 
 - **SPACE** plays. In the groove, **ENTER** launches a clip (or makes one in an empty slot) and **SHIFT+ENTER** launches the scene.
 - The editor below follows the selected clip: ROLL, STEPS or TRACKER. Press **`** to move focus between panes.
@@ -37,7 +39,7 @@ To load a module someone published, paste its address in the browser and press *
 | `packages/worklet` | the AudioWorklet mixer: the only clock |
 | `packages/host` | the only code that touches kehto: mounting sandboxed devices, channels, resolving devices by napplet address |
 | `apps/studio` | the shell UI (Svelte 5) |
-| `devices/*` | first-party modules: `drums`, `poly`, `acid`, `fx-filter`, `fx-delay`, `fx-reverb`, and 23 OP-1 engines and effects (`op1-*`, see [docs/op1](docs/op1/00-inventory.md)) |
+| `devices/*` | first-party modules: `drums`, `poly`, `acid`, `keys` (tine EP, felt piano, bell), `dust` (vinyl crackle and hiss), `fx-filter`, `fx-delay`, `fx-reverb`, `fx-tape` (wow, flutter, saturation, age), and 23 OP-1 engines and effects (`op1-*`, see [docs/op1](docs/op1/00-inventory.md)) |
 | `packages/op1` | the OP-1 modules' shared layer: screens (canvas), synth voices and play modes, effect mix, meter |
 | `skills/build-device` | **how to build a device for wubl**, plus a template that passes conformance |
 

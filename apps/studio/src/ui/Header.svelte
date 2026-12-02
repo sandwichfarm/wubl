@@ -2,6 +2,7 @@
   import { formatPosition, PPQ, emptyProject } from '@wubl/engine';
   import { BUILTIN_PRESETS, LAUNCH_QUANTA, type CentreView, type Store } from '../state.svelte.ts';
   import { demoProject } from '../demo.ts';
+  import { starterProject } from '../starter.ts';
   import { downloadBlob } from '../persist.ts';
   import Chip from './Chip.svelte';
   import Menu, { type MenuItem } from './Menu.svelte';
@@ -26,7 +27,8 @@
   function fileItems(): MenuItem[] {
     return [
       { label: 'New', run: () => store.replaceProject(emptyProject()) },
-      { label: 'Demo song', run: () => store.replaceProject(demoProject()) },
+      { label: 'Demo song', run: () => { store.replaceProject(demoProject()); store.usePreset('ARRANGE'); } },
+      { label: 'Starter groove', run: () => { store.replaceProject(starterProject()); store.usePreset('COMPOSE'); } },
       { label: 'Open…', run: onopen },
       { label: 'Save', hint: '⌘S', run: onsave },
       { label: store.hasTimeline ? 'Export song (timeline)' : 'Export song (scenes)', hint: '⌘E', run: () => onexport('song') },

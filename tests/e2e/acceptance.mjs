@@ -7,7 +7,7 @@ import { nip19 } from 'nostr-tools';
 import { chromium } from 'playwright';
 
 const ROOT = new URL('../..', import.meta.url).pathname;
-const URL_ = 'http://127.0.0.1:4317/';
+const URL_ = 'http://127.0.0.1:4317/?starter'; // the starter groove (the demo song is checked in demo.mjs)
 const skipNetwork = process.argv.includes('--skip-network');
 let failures = 0;
 const results = [];
