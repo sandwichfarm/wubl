@@ -6,6 +6,7 @@ import {
   type DeviceToShell,
   type Encoding,
   type Hello,
+  type NoteFxSpec,
   type PageSpec,
   type ParamSpec,
   type Role,
@@ -29,6 +30,13 @@ export interface DeviceProcessor {
   noteOff?(note: number): void;
   /** Applied at the exact sample the shell scheduled it. */
   param?(id: string, value: number): void;
+  /**
+   * A per-note effect (one of `definition.noteFx`) for the note-on of `note`
+   * that follows at the same sample: always called before that `noteOn`.
+   * Only notes that carry a value get a call; treat the value as pending state
+   * consumed by the next `noteOn(note)`, and use the spec's `default` otherwise.
+   */
+  noteFx?(note: number, id: string, value: number): void;
   /** Release everything now. */
   panic?(): void;
   getState?(): unknown;
@@ -42,6 +50,8 @@ export interface DeviceDefinition {
   readonly pages: readonly PageSpec[];
   readonly color?: string;
   readonly voices?: readonly string[];
+  /** Per-note effects (protocol 0.2), sent in `hello`; delivered through `DeviceProcessor.noteFx`. */
+  readonly noteFx?: readonly NoteFxSpec[];
   readonly surface?: { readonly w: number; readonly h: number };
   /** Encodings this device can speak, best first. Default: both. */
   readonly encodings?: readonly Encoding[];
@@ -79,7 +89,9 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
     ...(def.surface ? { surface: def.surface } : {}),
     ...(def.color ? { color: def.color } : {}),
     ...(def.voices ? { voices: def.voices } : {}),
+    ...(def.noteFx && def.noteFx.length > 0 ? { noteFx: def.noteFx } : {}),
   };
+  const fxIds = new Set((def.noteFx ?? []).map((f) => f.id));
 
   function apply(e: DeviceEvent): void {
     if (!proc) return;
@@ -87,6 +99,7 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
       case 'on': proc.noteOn?.(e.note, e.vel); activity.set(e.note, clock()); break;
       case 'off': proc.noteOff?.(e.note); break;
       case 'param': if (e.id in values) { values[e.id] = e.value; proc.param?.(e.id, e.value); } break;
+      case 'fx': if (fxIds.has(e.id) && Number.isFinite(e.value)) proc.noteFx?.(e.note, e.id, e.value); break;
       case 'panic': proc.panic?.(); break;
     }
   }

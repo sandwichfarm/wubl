@@ -71,4 +71,36 @@ describe('device core', () => {
     const st = h.out[h.out.length - 1];
     expect(st).toMatchObject({ type: 'state', id: 's1', state: { params: { level: 0.9 } } });
   });
+
+  it('sends noteFx in hello and calls noteFx before noteOn at the same sample', () => {
+    const calls: string[] = [];
+    const def: DeviceDefinition = {
+      ...sine,
+      noteFx: [{ id: 'slide', name: 'SLD', min: 0, max: 1, default: 0 }],
+      create(env) {
+        const p = sine.create(env);
+        return {
+          ...p,
+          noteFx(note, id, v) { calls.push(`fx ${note} ${id} ${v}`); },
+          noteOn(note, vel) { calls.push(`on ${note}`); p.noteOn?.(note, vel); },
+          param(id, v) { if (id === 'level' && v !== 0.5) calls.push(`param ${id} ${v}`); p.param?.(id, v); },
+        };
+      },
+    };
+    const h = harness(def);
+    expect(h.out[0]).toMatchObject({ noteFx: [{ id: 'slide' }] });
+    h.render([
+      { t: 10, kind: 'param', id: 'level', value: 0.8 },
+      { t: 10, kind: 'fx', note: 60, id: 'slide', value: 1 },
+      { t: 10, kind: 'fx', note: 60, id: 'undeclared', value: 1 },
+      { t: 10, kind: 'on', note: 60, vel: 1 },
+    ]);
+    expect(calls).toEqual(['param level 0.8', 'fx 60 slide 1', 'on 60']);
+    expect(checkDevice(def).checks.filter((c) => !c.ok)).toEqual([]);
+    expect(checkDevice(def).checks.some((c) => c.name.includes('note fx'))).toBe(true);
+  });
+
+  it('omits noteFx from hello when none are declared', () => {
+    expect('noteFx' in (harness(sine).out[0] as object)).toBe(false);
+  });
 });
