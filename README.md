@@ -39,7 +39,7 @@ To load a module someone published, paste its address in the browser and press *
 | `packages/worklet` | the AudioWorklet mixer: the only clock |
 | `packages/host` | the only code that touches kehto: mounting sandboxed devices, channels, resolving devices by napplet address |
 | `apps/studio` | the shell UI (Svelte 5) |
-| `devices/*` | first-party modules: `drums`, `poly`, `acid`, `keys` (tine EP, felt piano, bell), `dust` (vinyl crackle and hiss), `fx-filter`, `fx-delay`, `fx-reverb`, `fx-tape` (wow, flutter, saturation, age), and 23 OP-1 engines and effects (`op1-*`, see [docs/op1](docs/op1/00-inventory.md)) |
+| `devices/*` | first-party modules: `drums`, `poly`, `acid`, `keys` (tine EP, felt piano, bell), `dust` (vinyl crackle and hiss), `fx-filter`, `fx-delay`, `fx-reverb`, `fx-tape` (wow, flutter, saturation, age), `fx-squash` (three-band upward and downward compression, see [docs/fx-squash.md](docs/fx-squash.md)), and 23 OP-1 engines and effects (`op1-*`, see [docs/op1](docs/op1/00-inventory.md)) |
 | `packages/op1` | the OP-1 modules' shared layer: screens (canvas), synth voices and play modes, effect mix, meter |
 | `skills/build-device` | **how to build a device for wubl**, plus a template that passes conformance |
 
