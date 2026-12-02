@@ -627,7 +627,7 @@ export class Store {
 
   private placeModule(ref: DeviceRef, role: 'instrument' | 'effect', track = this.track): void {
     this.editTrack(track, (t) => {
-      if (role === 'instrument') return { ...t, instrument: ref, name: /^\d+$/.test(t.name) ? ref.kind.toUpperCase().slice(0, 6) : t.name };
+      if (role === 'instrument') return { ...t, instrument: ref, name: /^\d+$/.test(t.name) ? (BUNDLED_DEVICES.find((d) => d.id === ref.kind)?.title ?? ref.kind).toUpperCase().slice(0, 6) : t.name };
       if (t.effects.length >= 2) return { ...t, effects: [t.effects[0]!, ref] };
       return { ...t, effects: [...t.effects, ref] };
     }, { devices: true });

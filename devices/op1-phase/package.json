@@ -1,0 +1,13 @@
+{
+  "name": "@wubl/device-op1-phase",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@wubl/device": "workspace:*",
+    "@wubl/op1": "workspace:*"
+  },
+  "wubl": {
+    "title": "phase",
+    "role": "instrument"
+  }
+}

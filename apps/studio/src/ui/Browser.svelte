@@ -6,7 +6,7 @@
   let address = $state('');
   let cur = $state(0);
 
-  const glyph = (s: string) => s.replace('fx-', '').replace(/[^a-z0-9]/gi, '').slice(0, 2).toUpperCase();
+  const glyph = (s: string) => s.replace(/^(fx|op1)-/, '').replace(/[^a-z0-9]/gi, '').slice(0, 2).toUpperCase();
   type Row = { key: string; name: string; g: string; color: string; tag: string; add: () => void };
   const rows = $derived.by(() => {
     const mk = (role: 'instrument' | 'effect'): Row[] => [
@@ -85,7 +85,7 @@
   .lay { height: 20px; flex-shrink: 0; display: flex; align-items: center; gap: 7px; padding: 0 8px; border: 0; background: transparent; color: var(--muted); text-align: left; font: 600 11px var(--mono); }
   .lay.on { color: var(--text); }
   .lay .k { width: 16px; font-size: 9px; color: var(--muted); }
-  .load { margin-top: auto; padding: 8px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+  .load { margin-top: auto; position: sticky; bottom: 0; background: var(--panel); padding: 8px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
   .field { display: flex; gap: 3px; }
   input { flex: 1; min-width: 0; height: 22px; box-sizing: border-box; background: var(--ground); border: 1px solid var(--line2); border-radius: 3px; color: var(--text); font: 11px var(--mono); padding: 0 6px; }
   .field button { border: 0; border-radius: 3px; background: var(--text); color: var(--ground); padding: 0 8px; font: 800 10px var(--mono); }
