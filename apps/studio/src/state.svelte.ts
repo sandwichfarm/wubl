@@ -483,6 +483,8 @@ export class Store {
   get rightView(): RightView {
     if (this.layout.right.view) return this.layout.right.view;
     if (this.layout.centre.view === 'timeline' && this.selectedRegion) return 'inspect';
+    // A module with its own interface opens it, the way a plugin opens its window.
+    if (this.hello(this.selectedDevice)?.surface) return 'surface';
     return this.selectedTrack.instrument ? 'params' : 'inspect';
   }
 

@@ -83,31 +83,63 @@ try {
     await page.screenshot({ path: join(root, 'docs/screenshots/fx-squash-studio.png') });
     console.log('wrote docs/screenshots/fx-squash.png, fx-squash-studio.png');
 
-    // The surface takes the pointer: drag a bar and a band, double-click to reset. The frame may be
-    // scaled to fit its slot, so map the surface's own 480×240 coordinates onto the frame's box.
-    const sc = box.width / 480;
-    const at = (x, y) => [box.x + x * sc, box.y + y * sc];
-    const param = (pid) => ev((pid) => window.__wubl.selectedTrack.effects.find((e) => e.kind === 'fx-squash')?.params[pid], pid);
-    const drag = async (x0, y0, x1, y1) => {
-      await page.mouse.move(...at(x0, y0)); await page.mouse.down();
-      await page.mouse.move(...at(x1, y1), { steps: 8 }); await page.mouse.up();
-      await page.waitForTimeout(300);
-    };
-    const dbl = async (x, y) => { await page.mouse.dblclick(...at(x, y)); await page.waitForTimeout(300); };
-    const d0 = await param('depth');
-    await drag(70, 210, -6, 210); // DEPTH bar, 76 px left of 108 → −70 %
-    const d1 = await param('depth');
-    check('dragging the DEPTH bar sets DEPTH', d0 === 100 && Math.abs(d1 - 30) <= 2, `${d0} → ${d1}`);
-    await dbl(70, 210);
-    const d2 = await param('depth');
-    check('double-clicking the DEPTH bar resets it', d2 === 50, `${d1} → ${d2}`);
-    const h0 = await param('high');
-    await drag(392, 120, 392, 85.5); // HIGH column, 34.5 px up of 138 → +¼ of 48 dB
-    const h1 = await param('high');
-    check('dragging the HIGH band sets its gain', (h0 ?? 0) === 0 && Math.abs(h1 - 12) <= 0.5, `${h0 ?? 0} → ${h1} dB`);
-    await dbl(392, 120);
-    const h2 = await param('high');
-    check('double-clicking the HIGH band resets it', h2 === 0, `${h1} → ${h2}`);
+    // The surface is plain HTML in the module's frame: drive its real controls with the pointer.
+    // Positions come from the elements themselves (Playwright maps them through the frame's scale).
+    let sf = null;
+    for (const f of page.frames()) { if (await f.evaluate(() => !!document.querySelector('.sq')).catch(() => false)) { sf = f; break; } }
+    check('the surface is HTML in the module frame', !!sf);
+    if (sf) {
+      const param = (pid) => ev((pid) => window.__wubl.selectedTrack.effects.find((e) => e.kind === 'fx-squash')?.params[pid], pid);
+      const centre = async (sel) => { const b = await (await sf.$(sel)).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, sc: b.width / (await sf.$eval(sel, (e) => e.offsetWidth)) }; };
+      const drag = async (sel, dy) => {
+        const c = await centre(sel);
+        await page.mouse.move(c.x, c.y); await page.mouse.down();
+        await page.mouse.move(c.x, c.y + dy * c.sc, { steps: 8 }); await page.mouse.up();
+        await page.waitForTimeout(300);
+      };
+      const dbl = async (sel) => { const c = await centre(sel); await page.mouse.dblclick(c.x, c.y); await page.waitForTimeout(300); };
+      const click = async (sel) => { const c = await centre(sel); await page.mouse.click(c.x, c.y); await page.waitForTimeout(300); };
+
+      const d0 = await param('depth');
+      await drag('.knob[data-param="depth"]', 98); // 98 px down of 140 → −70 %
+      const d1 = await param('depth');
+      check('dragging the DEPTH knob sets DEPTH', d0 === 100 && Math.abs(d1 - 30) <= 2, `${d0} → ${d1}`);
+      await dbl('.knob[data-param="depth"]');
+      const d2 = await param('depth');
+      check('double-clicking the DEPTH knob resets it', d2 === 50, `${d1} → ${d2}`);
+      const h0 = await param('high');
+      await drag('.band[data-param="high"]', -37.5); // 37.5 px up of 150 → +¼ of 48 dB
+      const h1 = await param('high');
+      check('dragging the HIGH fader sets its gain', (h0 ?? 0) === 0 && Math.abs(h1 - 12) <= 0.5, `${h0 ?? 0} → ${h1} dB`);
+      await dbl('.band[data-param="high"]');
+      const h2 = await param('high');
+      check('double-clicking the HIGH fader resets it', h2 === 0, `${h1} → ${h2}`);
+      await click('button[data-preset="HEAVY"]');
+      const heavy = await ev(() => { const p = window.__wubl.selectedTrack.effects.find((e) => e.kind === 'fx-squash')?.params; return p && [p.depth, p.time, p.up, p.down]; });
+      check('the HEAVY button sets four params at once', JSON.stringify(heavy) === '[100,25,100,100]', JSON.stringify(heavy));
+      const lit = await sf.$eval('button[data-preset="HEAVY"]', (b) => b.classList.contains('on'));
+      check('the HEAVY button lights when its values are set', lit);
+
+      // The studio keeps the keyboard after the module is clicked: SPACE still stops and starts the transport.
+      const p0 = await ev(() => window.__wubl.playing);
+      await page.keyboard.press('Space'); await page.waitForTimeout(300);
+      const p1 = await ev(() => window.__wubl.playing);
+      check('after clicking the module, SPACE still reaches the studio', p0 !== p1, `playing ${p0} → ${p1}`);
+      if (!p1) { await page.keyboard.press('Space'); await page.waitForTimeout(200); }
+    }
+
+    // AUTO right pane: a module with its own interface opens it; one without shows PARAMS.
+    const views = await ev(() => {
+      const s = window.__wubl;
+      s.setLayout((l) => ({ ...l, bottom: { ...l.bottom, open: false }, right: { open: true, view: null } }));
+      s.track = 4; s.deviceSlot = 1; const withSurface = s.rightView;
+      s.deviceSlot = 0; const without = s.rightView;
+      s.deviceSlot = 1;
+      return { withSurface, without };
+    });
+    check('AUTO right pane opens the module\'s own interface', views.withSurface === 'surface' && views.without === 'params', JSON.stringify(views));
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: join(root, 'docs/screenshots/fx-squash-right.png') });
   } else check('surface frame found', false);
 
   const st = await ev(() => window.__wubl.devices.filter((d) => d.status !== 'streaming').map((d) => `${d.kind}:${d.status}`));

@@ -255,7 +255,7 @@
   const hint = $derived.by(() => {
     const f = store.focus;
     if (f === 'left') return '↑↓ pick · ENTER add to track · paste an address + LOAD';
-    if (f === 'right') return store.rightView === 'params' ? '↑↓ row · ←→ value · Q W E R turn the lit rows' : 'TRACK · CLIP · MODULE properties';
+    if (f === 'right') return store.rightView === 'params' ? '↑↓ row · ←→ value · Q W E R turn the lit rows' : store.rightView === 'surface' ? 'the module’s own controls · Q W E R still turn its params' : 'TRACK · CLIP · MODULE properties';
     if (f === 'bottom') {
       const v = store.bottomView;
       if (v === 'tracker') return store.rec ? 'REC: Z row writes · 0 OFF · ⇧↑↓ value · ENTER on FX picks' : '● to write · ↑↓←→ · ⇧↑↓ value · ENTER FX';
