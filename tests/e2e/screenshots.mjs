@@ -102,6 +102,7 @@ try {
     for (const r of [0, 1, 2, 3]) { const bars = s.sceneBars(r) * 4; s.placeScene(r, at, bars); at += bars * 3840; }
     s.setLoop(() => ({ startTick: 8 * 3840, endTick: 16 * 3840, on: true }));
     s.usePreset('ARRANGE');
+    s.backToTimeline();
     s.seek(8 * 3840);
     s.togglePlay();
     s.launch(2, 4);

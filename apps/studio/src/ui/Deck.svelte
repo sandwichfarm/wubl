@@ -21,7 +21,6 @@
   });
   const scene = $derived(store.scene);
   const pos = $derived(store.songTick ?? store.cue);
-  const fmtPan = (p: number) => (Math.abs(p) < 0.01 ? 'C' : `${p < 0 ? 'L' : 'R'}${Math.round(Math.abs(p) * 50)}`);
 </script>
 
 <div class="deck" aria-label="Deck">
@@ -42,8 +41,8 @@
   <div class="encs">
     <Encoder spec={VOLUME} value={t.volume <= -70 ? -70 : t.volume} color={ENCODER_COLORS[0]} keyName="Q" size={72}
       onchange={(v) => store.editTrack(store.track, (x) => ({ ...x, volume: v <= -69.9 ? -70 : Math.round(v * 10) / 10 }), { coalesce: `vol:${store.track}` })} />
-    <div class="pan"><Encoder spec={PAN} value={t.pan} color={ENCODER_COLORS[1]} keyName="W" size={72}
-      onchange={(v) => store.editTrack(store.track, (x) => ({ ...x, pan: Math.round(v * 100) / 100 }), { coalesce: `pan:${store.track}` })} /><span class="panv">{fmtPan(t.pan)}</span></div>
+    <Encoder spec={PAN} value={t.pan} color={ENCODER_COLORS[1]} keyName="W" size={72}
+      onchange={(v) => store.editTrack(store.track, (x) => ({ ...x, pan: Math.round(v * 100) / 100 }), { coalesce: `pan:${store.track}` })} />
     {#each [0, 1] as k (k)}
       {@const spec = pageParams[k]}
       {#if spec && inst}
@@ -88,8 +87,6 @@
   .key.rec { background: var(--pink); }
   .key.rec .dot { background: var(--ground); }
   .encs { background: #0F0F12; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: center; padding: 0 10px; }
-  .pan { position: relative; display: flex; justify-content: center; }
-  .panv { position: absolute; right: 4px; top: 0; font-size: 9px; color: var(--muted); }
   .none { display: flex; flex-direction: column; align-items: center; gap: 4px; color: #5A5A66; font-size: 10px; }
   .padsw { background: #0F0F12; padding: 10px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   .ph { display: flex; font-size: 9px; letter-spacing: 0.12em; color: var(--muted); white-space: nowrap; overflow: hidden; }

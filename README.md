@@ -20,7 +20,8 @@ Click (or press any key) to start the sound. The demo song loads on first run.
 - The editor below follows the selected clip: ROLL, STEPS or TRACKER. Press **`** to move focus between panes.
 - Hold **Q W E R** and press **↑/↓** to turn the four encoders, or drag the rows in the PARAMS sidebar.
 - Play notes on the **Z S X D C V G B H N J M ,** row. **[ ]** changes octave and **- =** velocity. Turn on **REC** to record them.
-- **1 2 3** switch the centre view (groove, mix, scene tracker), **⇧1 ⇧2 ⇧3** switch layouts, **/** finds anything, **?** shows every key.
+- **1 2 3 4** switch the centre view (groove, timeline, mix, scene tracker), **⇧1–⇧5** switch layouts (compose, track, arrange, mix + deck, mix), **/** finds anything, **?** shows every key.
+- **Arrange:** in TIMELINE, ENTER places the selected clip at the position and ⇧ENTER places the whole scene with a marker. Drag regions to move or trim them, ⌘D duplicates, and L loops the selection. With ● armed, launches in GROOVE are recorded as regions. A launch takes its track off the timeline, and **↩ BACK TO TIMELINE** hands it back. EXPORT renders the timeline when it has regions.
 
 To start your own track: FILE → New, click a module in the browser, press **ENTER** on an empty slot, **`** into the editor, then **ESC** and **ENTER** to launch it.
 To load a module someone published, paste its address in the browser and press **LOAD**: wubl checks it first and puts it where it belongs.
