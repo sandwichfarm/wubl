@@ -18,8 +18,8 @@ function drums(pattern: Record<number, string>, name: string): Clip {
 
 const n = (step: number, steps: number, pitch: number, vel = 0.8): Note => ({ tick: step * S, dur: steps * S, pitch, vel });
 
-/** A small A-minor groove so the first launch makes music. */
-export function demoProject(): Project {
+/** The first demo: a small A-minor groove in the session view (FILE → Starter groove; the e2e suites drive it). */
+export function starterProject(): Project {
   const base = emptyProject('first wubl');
   const dev = (kind: string) => ({ id: newId(kind), kind, params: {} });
 
