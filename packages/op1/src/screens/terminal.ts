@@ -23,15 +23,17 @@ export const screen: Screen = {
     clear(g);
     const [q, w, e, r] = s.v;
     const t = s.text;
+    // one decimal always ("12.4", "8.2", "5.0"); the module's own text says "8.20" below 10 and "5" for MODEL
+    const one = (x: string | undefined, fallback: number): string => { const n = x ? Number(x) : NaN; return (Number.isFinite(n) ? n : fallback).toFixed(1); };
     const khz = Math.max(0.1, 44.1 * Math.pow(clamp01(q), 1.8));
     const bits = 1 + clamp01(w) * 15;
     const model = 1 + clamp01(e) * 8;
     label(g, 'khz', 22, 32, C.blueHi, 13);
-    big(g, t?.[0] ?? khz.toFixed(1), 18, 78, C.white);
+    big(g, one(t?.[0], khz), 18, 78, C.white);
     label(g, 'bits', 22, 160, C.ochre, 13);
-    big(g, t?.[1] ?? bits.toFixed(1), 18, 206, C.white);
+    big(g, one(t?.[1], bits), 18, 206, C.white);
     label(g, 'model', 457, 32, C.gray, 13, 'right');
-    big(g, t?.[2] ?? model.toFixed(1), 458, 78, C.white, 46, 'right');
+    big(g, one(t?.[2], model), 458, 78, C.white, 46, 'right');
     label(g, 'mix', 457, 120, C.red, 13, 'right');
     levelBar(g, 432, 134, r, 12, 20, 6.2);
 
