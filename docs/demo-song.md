@@ -10,11 +10,11 @@ The brief was lofi and downtempo, in the spirit of Polaroit, State Azure and Two
 
 - **Two Lanes** (a Berlin duo) builds tracks on acoustic piano over analogue synths and minimal beats, with a melancholic, longing piano. The song is led by a felt piano.
 - **State Azure** is ambient-leaning downtempo: lush synth pads, ethereal melodies and a cinematic sense of space. The song has wide reverb pads and a gliding, echoing lead for the lifts.
-- **Polaroit** makes melodic electronica, and the lofi side of the brief brings swung, dusty drums, a tine electric piano with tremolo, tape wobble and vinyl crackle.
+- **Polaroit**: I couldn't find a reliable profile. The one match (a Mixgraph page for "pølaroit") describes a groove-driven electronica producer, and I can't confirm it is the same artist. The lofi side of the brief covers the rest: swung, dusty drums, a tine electric piano with tremolo, tape wobble and vinyl crackle.
 
 It is one piece in that blend, not a copy of any track. Lofi tempos usually fall between 60 and 92 BPM; this one is at 88, with a 16th swing of about 60 %.
 
-Sources: [Two Lanes on Metal Magazine](https://metalmagazine.eu/en/post/two-lanes), [Stereofox interview with Two Lanes](https://stereofox.com/interviews/interview-with-two-lanes), [State Azure on LiveOne](https://www.liveone.com/artist/state-azure), [State Azure on SoundCloud](https://soundcloud.com/state-azure), [Polaroit on Mixgraph](https://www.mixgraph.io/artists/p-laroit), [Native Instruments on lofi hip hop](https://blog.native-instruments.com/lo-fi-hip-hop/).
+Sources: [Two Lanes on Metal Magazine](https://metalmagazine.eu/en/post/two-lanes), [Stereofox interview with Two Lanes](https://stereofox.com/interviews/interview-with-two-lanes), [State Azure on LiveOne](https://www.liveone.com/artist/state-azure), [State Azure on SoundCloud](https://soundcloud.com/state-azure), [a "pølaroit" profile on Mixgraph, unconfirmed](https://www.mixgraph.io/artists/p-laroit), [Native Instruments on lofi hip hop](https://blog.native-instruments.com/lo-fi-hip-hop/).
 
 ## Form
 
@@ -45,7 +45,7 @@ The tests check that every pitched note is in D natural minor, with E♭ only in
 
 | Track | Module | Chain | Role |
 |---|---|---|---|
-| DRUMS | drums | fx-tape (saturation, a little crush) | swung kit: kick, a late snare, hats, rim, perc |
+| DRUMS | drums | fx-tape (saturation, a little crush) | swung kit: kick, snare, hats, rim, perc, all on the grid so STEPS shows every hit |
 | BASS | poly | none | sine and triangle sub, driven a little |
 | KEYS | **keys** (EP) | **fx-tape** (wow, flutter) · fx-reverb | tine electric piano with tremolo, rolled chords |
 | PIANO | **keys** (FELT) | fx-reverb | the motif, bridge melody and broken-chord ostinato |
@@ -68,7 +68,10 @@ The numbers come from a headless export (`tests/e2e/demo.mjs` checks the peak an
 
 - **Whole song:** peak −1.8 dBFS with nothing clipped; RMS −19.1 dBFS.
 - **Section RMS:** INTRO −26, VERSE −20, LIFT −18.5, BREAK −22, VERSE 2 −18.5, LIFT 2 −18, OUTRO −22 dBFS. That is the intended arc: quiet open, two builds, a dip for the break and a soft landing.
-- **Real-time play:** 16 modules in one studio play from VERSE 2 with no underruns at a 40 ms horizon.
+- **Real-time play:** 16 modules in one studio play through LIFT 2, where every track sounds, with no underruns at a 40 ms horizon.
+- **Determinism:** two exports give identical bytes.
+
+These are measurements, not listening notes. Tune by ear from here.
 
 ## Changing it
 

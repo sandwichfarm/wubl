@@ -65,22 +65,16 @@ const line = (rows: Line, vel = 0.6, octave = 0): Note[] => rows.map(([b, s, d, 
 
 /**
  * Drums from step strings, two bars (32 steps) or one (16). A digit is a hit
- * with velocity digit/9. `late` pushes a voice behind the beat (ticks; off-grid
- * notes skip the global swing, so only on-beat voices get it).
+ * with velocity digit/9. Every hit sits on the grid, so STEPS shows and edits
+ * all of them; the feel comes from the project swing and the velocities.
  */
-function kit(name: string, rows: Partial<Record<number, string>>, late: Partial<Record<number, number>> = {}): Clip {
+function kit(name: string, rows: Partial<Record<number, string>>): Clip {
   const notes: Note[] = [];
   let steps = 16;
   for (const [voice, row] of Object.entries(rows)) {
     const r = row!.replace(/\s/g, '');
     steps = Math.max(steps, r.length);
-    [...r].forEach((c, step) => {
-      if (c === '.') return;
-      const v = Number(voice);
-      // A tiny, fixed humanise on the even steps (odd steps keep their swing).
-      const nudge = step % 2 === 0 && step % 4 !== 0 ? ((step * 7 + v * 3) % 5) * 2 : 0;
-      notes.push(note(step * S + (late[v] ?? 0) + nudge, S, 36 + v, Number(c) / 9));
-    });
+    [...r].forEach((c, step) => { if (c !== '.') notes.push(note(step * S, S, 36 + Number(voice), Number(c) / 9)); });
   }
   return clip(name, steps / 16, notes);
 }
@@ -265,36 +259,35 @@ export function demoProject(): Project {
   const base = emptyProject('late tram home');
   const slots = (m: Partial<Record<number, Clip>>) => Array.from({ length: 8 }, (_, i) => m[i] ?? null);
 
-  // Drums. KICK 0 · SNARE 1 · CH 2 · OH 3 · CLAP 4 · RIM 5 · TOM 6 · PERC 7. Snare and rim sit a little late.
-  const late = { [SN]: 16, [RIM]: 10, [CL]: 12 };
+  // Drums. KICK 0 · SNARE 1 · CH 2 · OH 3 · CLAP 4 · RIM 5 · TOM 6 · PERC 7.
   const drums = slots({
-    [ROW.INTRO]: kit('TICKS', { [CH]: '3.2.4.2.3.2.4.2.3.2.4.2.3.2.4.23', [PERC]: '..........2.............2.....2.' }, late),
+    [ROW.INTRO]: kit('TICKS', { [CH]: '3.2.4.2.3.2.4.2.3.2.4.2.3.2.4.23', [PERC]: '..........2.............2.....2.' }),
     [ROW.VERSE]: kit('DUSTY', {
       [K]: '9.........7.....9.....5...7.....',
       [SN]: '....8.......8..2....8.......8.3.',
       [CH]: '6.3.5.3.6.3.5.346.3.5.3.6.3.5.3.',
       [OH]: '..............................4.',
-    }, late),
+    }),
     [ROW.LIFT]: kit('OPEN', {
       [K]: '9.........7.....9.....5...7..4..',
       [SN]: '....8.......8..2....8.......8.3.',
       [CH]: '6343634363436343634363436343634.',
       [OH]: '......3.......3.......3.......4.',
       [RIM]: '...........3..........3.....3...',
-    }, late),
+    }),
     [ROW.BREAK]: kit('RIMS', {
       [RIM]: '....6.......6.......6.......6.4.',
       [CH]: '3.2.3.2.3.2.3.2.3.2.3.2.3.2.3.2.',
       [PERC]: '.......2.......2.......2.....2..',
       [TOM]: '..........................3...2.',
-    }, late),
+    }),
     [ROW.VERSE2]: kit('DUSTY+', {
       [K]: '9.........7..4..9.....5...7.....',
       [SN]: '....8..2....8..2....8..2....8.3.',
       [CH]: '6.3.5.3.6.3.5.346.3.5.3.6.3.5.34',
       [OH]: '..............4...............4.',
       [PERC]: '...2.......2.......2.......2....',
-    }, late),
+    }),
     [ROW.LIFT2]: kit('WIDE', {
       [K]: '9.........7.....9.....5...7..4..',
       [SN]: '....8.......8..2....8.......8.3.',
@@ -302,17 +295,17 @@ export function demoProject(): Project {
       [CH]: '6343634363436343634363436343634.',
       [OH]: '......3.......3.......3.......4.',
       [RIM]: '...........3..........3.....3...',
-    }, late),
+    }),
     [ROW.FILL]: kit('FILL', {
       [K]: '9.......7.......',
       [SN]: '....7.....5.6778',
       [TOM]: '........6.5.4...',
       [CH]: '5.3.5.3.........',
-    }, late),
+    }),
     [ROW.OUTRO]: kit('FADE', {
       [RIM]: '....5.......4.......4.......3...',
       [CH]: '4.2.3.2.4.2.3.2.3.2.3.2.3.2.2.1.',
-    }, late),
+    }),
   });
 
   const bass = slots({

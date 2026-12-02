@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkProject, normalizeProject, songEnd, TICKS_PER_BAR as BAR, type Note } from '@wubl/engine';
+import { checkProject, normalizeProject, songEnd, TICKS_PER_BAR as BAR, TICKS_PER_STEP as S, type Note } from '@wubl/engine';
 import type { DeviceDefinition } from '@wubl/device';
 import { demoProject, KEY_PCS, PROG, SONG_BARS } from '../src/demo.ts';
 import { definition as drums } from '../../../devices/drums/src/device.ts';
@@ -68,6 +68,11 @@ describe('demo song', () => {
       const seen = new Set(c.notes.map((n) => `${n.tick}:${n.pitch}`));
       expect(seen.size, `${t.name}/${c.name}`).toBe(c.notes.length);
     }
+  });
+
+  it('drum hits sit on the grid, so STEPS shows every one', () => {
+    const t = p.tracks.find((x) => x.instrument!.kind === 'drums')!;
+    for (const c of t.slots) if (c) for (const n of c.notes) expect(n.tick % S, `${c.name} tick ${n.tick}`).toBe(0);
   });
 
   it('pitched parts stay in D minor (E♭ only in the bridge, B only over Am9)', () => {
