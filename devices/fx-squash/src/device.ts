@@ -225,7 +225,10 @@ export const definition: DeviceDefinition = {
       },
       panic() {
         sL.clear(); sR.clear();
-        env[0] = env[1] = env[2] = 0; gNow[0] = gNow[1] = gNow[2] = 1; gStep[0] = gStep[1] = gStep[2] = 0; tick = 0;
+        env[0] = env[1] = env[2] = 0; gStep[0] = gStep[1] = gStep[2] = 0; tick = 0;
+        // Back to the resting gain (what the curve gives for silence), as at the start.
+        control();
+        for (let b = 0; b < 3; b++) { gNow[b] = gNow[b]! + gStep[b]! * CTRL; gStep[b] = 0; }
       },
       render(out, off, frames, ctx) {
         if (!started) {
