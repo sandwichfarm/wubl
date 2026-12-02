@@ -143,21 +143,33 @@ On kehto (now): `@wubl/host` mounts bundled device bytes as `srcdoc` directly th
 
 `wubl.project/1` JSON. Devices are referenced by napplet address plus verified artifact hash; bundled devices use a built-in id plus hash. Device state is an opaque blob obtained through `state.get`/`state.set`. Projects are stored in IndexedDB and can be exported and imported as files. WAV export uses the same deterministic render path as playback, faster than realtime where devices allow (devices render on receipt).
 
-## 4. Device protocol v0 (over NAP-INC)
+## 4. Device protocol v0.2 (over NAP-INC)
 
 There is one channel per device, opened by the shell to the device's endpoint (the shell mounted it, so it knows the endpoint id). No topics are used.
 
 | Message | Dir | Fields |
 |---|---|---|
-| `hello` | device → shell | `protocol` (semver), `role` (instrument/effect), `params`, `pages`, `surface?`, `voices`, `encodings`, `latency` |
+| `hello` | device → shell | `protocol` (semver), `role` (instrument/effect), `params`, `pages`, `surface?`, `voices`, `encodings`, `latency`, `noteFx?` (0.2) |
 | `configure` | shell → device | `sampleRate`, `blockFrames`, `channels`, `encoding`, `lead` |
-| `render` | shell → device | `t0`, `frames`, `events[]` (`{ t, kind, … }` absolute sample frames), and for effects `input` (PCM) |
+| `render` | shell → device | `t0`, `frames`, `events[]` (`{ t, kind, … }` absolute sample frames: `on`, `off`, `param`, `fx` (0.2), `panic`), and for effects `input` (PCM) |
 | `block` | device → shell | `t0`, `frames`, `pcm` |
 | `param` | both | `id`, `value`, `t?`. A surface edit flows back; the shell owns the value. |
 | `state.get` / `state.set` | shell ↔ device | project save and load |
 | `meter` | device → shell | optional readouts for the surface |
 
 The shell sends each device one `render` per block and the device replies with exactly one `block`. That makes backpressure implicit, the watchdog trivial (an unanswered render means the device is starved), and timers irrelevant. Effects are the same contract with `input`.
+
+**0.2: note FX and parameter locks.** Protocol 0.2 is backward compatible: the shell accepts any 0.x `hello`, and a 0.1 device simply declares no note FX.
+
+- `hello.noteFx?: NoteFxSpec[]`, where each spec is `{ id, name, min, max, default, step?, options?, unit? }`. `name` is 1–3 characters, uppercase (`SLD`, `ACC`), and `id` is unique among the device's note FX and never starts with `p:`. `checkHello` rejects anything else.
+- The render event `{ t, kind: 'fx', note, id, value }` modifies the note-on of `note` at the same `t`. The shell sends only ids the instrument declared, and only for notes that carry a value. The device uses `default` for the others. At one frame the order is `panic`, `off`, `param`, `fx`, `on`.
+- Parameter locks are a shell feature, and devices need nothing for them. A clip note may carry `fx: [{ id: 'p:<paramId>', value }]`. The scheduler sends the lock as an ordinary `param` event at the note-on frame, before the `fx` and `on` events. At the note's release (its off, a retrigger, a clip change, stop or panic) it sends the base value: the project's value, or else the device's declared default. Overlapping locks on one param are last-writer-wins, and the base value comes back only when no note holding a lock on that param is still sounding. Locks never change the project's stored params.
+
+Per-note values live in the project as `Note.fx`. The shell side has three more parts:
+
+- **Load by address.** `Studio.probe(address)` resolves and verifies the napplet, then mounts it in quarantine: on no track and never routed to the mixer. It waits up to 8 s for a valid `hello`, configures the device, and requires exactly one correct block from one silent test render within 1.5 s. The quarantine instance is always closed. The verified bytes stay cached for the real mount.
+- **Bypass.** A bypassed effect stays mounted but is skipped in its chain. A bypassed instrument silences its track like mute.
+- **Mixer.** `project.masterVolume` (dB) is the master gain, applied the same way in the worklet and in export. The metronome is clicks mixed in the worklet after the master gain, never in export.
 
 ## 5. Timing model
 
