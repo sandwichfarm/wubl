@@ -7,7 +7,7 @@
  * which is counted as a starved quantum for that track. The worklet's
  * `currentFrame` is the shell's only clock; it is posted every CLOCK_QUANTA.
  */
-import { mixInto } from '@wubl/engine/mix';
+import { clickFrames, clickSample, mixInto } from '@wubl/engine/mix';
 
 declare const currentFrame: number;
 declare const sampleRate: number;
@@ -24,7 +24,9 @@ type InMsg =
   | { t: 'gains'; gains: Float32Array; master: number }
   | { t: 'tracks'; n: number }
   | { t: 'expect'; on: boolean }
-  | { t: 'quiet'; until: number; reset?: boolean };
+  | { t: 'quiet'; until: number; reset?: boolean }
+  /** Metronome click starting at absolute frame `at`, added after the master gain. */
+  | { t: 'click'; at: number; accent: boolean };
 
 class Mixer extends AudioWorkletProcessor {
   private n = 8;
@@ -42,6 +44,9 @@ class Mixer extends AudioWorkletProcessor {
   private running = true;
   /** Frames before this are an intentional gap (after an export or a skip): silence there is not starvation. */
   private quietUntil = 0;
+  /** Pending and sounding metronome clicks, by start frame (deduplicated). */
+  private clicks: { at: number; accent: boolean }[] = [];
+  private readonly clickLen = clickFrames(sampleRate);
 
   constructor() {
     super();
@@ -67,6 +72,10 @@ class Mixer extends AudioWorkletProcessor {
       case 'blk': this.write(m.track, m.t0, m.data); break;
       // Quiet windows only extend, unless explicitly reset (end of an export), so overlapping callers cannot cut each other short.
       case 'quiet': this.quietUntil = m.reset ? m.until : Math.max(this.quietUntil, m.until); break;
+      case 'click':
+        if (m.at + this.clickLen <= currentFrame || this.clicks.some((c) => c.at === m.at) || this.clicks.length >= 64) break;
+        this.clicks.push({ at: m.at, accent: m.accent });
+        break;
     }
   }
 
@@ -90,6 +99,24 @@ class Mixer extends AudioWorkletProcessor {
     }
     if (t0 + frames > f) f = t0 + frames;
     this.front[track] = f;
+  }
+
+  private clickBuf = new Float32Array(Q);
+  private clickDirty = false;
+
+  /** Render the clicks overlapping [now, now + Q) into `clickBuf`; drop finished ones. */
+  private addClicks(now: number): void {
+    const buf = this.clickBuf;
+    buf.fill(0);
+    this.clickDirty = true;
+    let w = 0;
+    for (const c of this.clicks) {
+      const a = Math.max(0, c.at - now);
+      const b = Math.min(Q, c.at + this.clickLen - now);
+      for (let i = a; i < b; i++) buf[i] = buf[i]! + clickSample(now + i - c.at, c.accent, sampleRate);
+      if (c.at + this.clickLen > now + Q) this.clicks[w++] = c;
+    }
+    this.clicks.length = w;
   }
 
   process(_inputs: Float32Array[][], outputs: Float32Array[][]): boolean {
@@ -120,9 +147,11 @@ class Mixer extends AudioWorkletProcessor {
       if (pk > this.peaks[t]!) this.peaks[t] = pk;
     }
     const g = this.master;
+    if (this.clicks.length > 0) this.addClicks(now);
+    else if (this.clickDirty) { this.clickBuf.fill(0); this.clickDirty = false; }
     let pl = this.masterPeak[0]!; let pr = this.masterPeak[1]!;
     for (let i = 0; i < Q; i++) {
-      const l = mix[i * 2]! * g; const r = mix[i * 2 + 1]! * g;
+      const l = mix[i * 2]! * g + this.clickBuf[i]!; const r = mix[i * 2 + 1]! * g + this.clickBuf[i]!;
       L[i] = l > 1 ? 1 : l < -1 ? -1 : l;
       R[i] = r > 1 ? 1 : r < -1 ? -1 : r;
       const al = l < 0 ? -l : l; const ar = r < 0 ? -r : r;

@@ -6,9 +6,9 @@
  * Pacing is driven by worklet clock messages, never by device or page timers,
  * so background-tab timer throttling stays out of the audio path.
  */
-import { Scheduler, encodeWav, mixInto, stripGains, type BlockPlan, type DeviceRef, type Project } from '@wubl/engine';
+import { Scheduler, dbToGain, encodeWav, mergeEvents, mixInto, newId, stripGains, type BlockPlan, type DeviceRef, type Project, type Track } from '@wubl/engine';
 import { DeviceHost, isNappletAddress, resolveDevice, type DeviceHandle, type ResolvedDevice } from '@wubl/host';
-import { checkHello, decodePcm, negotiateEncoding, PROTOCOL_VERSION, type DeviceEvent, type Encoding, type Hello } from '@wubl/protocol';
+import { checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type DeviceEvent, type Encoding, type Hello } from '@wubl/protocol';
 import workletUrl from '@wubl/worklet/mixer?worker&url';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
 
@@ -17,6 +17,25 @@ export const BLOCK = 512;
 const H_MIN = 40;
 const H_MAX = 150;
 const WATCHDOG_MS = 1500;
+const PROBE_HELLO_MS = 8000;
+const PROBE_RENDER_MS = 1500;
+
+/** Result of `Studio.probe`: a device loaded by address, tried in quarantine before it may join a track. */
+export type ProbeResult =
+  | { readonly ok: true; readonly hello: Hello; readonly title: string; readonly hash: string }
+  | { readonly ok: false; readonly reason: string; readonly hello?: Hello };
+
+/** The canonical form of a napplet address (trimmed, without `nostr:`), used as the resolve cache key. */
+export function normalizeAddress(address: string): string {
+  return address.trim().replace(/^nostr:/, '');
+}
+
+/** Mixer strips: a bypassed instrument silences its track like mute. */
+function strips(tracks: readonly Track[]): Track[] {
+  return tracks.map((t) => (t.instrument?.bypass ? { ...t, mute: true } : t));
+}
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export type DeviceStatus = 'loading' | 'streaming' | 'starved' | 'stopped';
 
@@ -73,6 +92,8 @@ export class Studio {
   xruns = 0;
   incPerSec = 0;
   exporting = false;
+  /** Metronome on/off: clicks are mixed in the worklet after the master gain while the transport plays. Never in export. */
+  metronome = false;
   private node: AudioWorkletNode | null = null;
   private jobs = new Map<string, ChainJob>();
   private lastStarved: number[] = Array(8).fill(0);
@@ -82,11 +103,22 @@ export class Studio {
   private readonly listeners = new Set<Listener>();
   private exportSink: ((track: number, t0: number, pcm: Float32Array) => void) | null = null;
 
+  private readonly frameContainer: HTMLElement;
+
   constructor(project: Project, frameContainer: HTMLElement) {
     this.ctx = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: 'interactive' });
     this.scheduler = new Scheduler(project, SAMPLE_RATE, BLOCK);
+    this.scheduler.baseParam = this.baseParam;
+    this.frameContainer = frameContainer;
     this.host = new DeviceHost(frameContainer);
   }
+
+  /** Base (unlocked) value of a device param: the project's value, else the device's declared default. */
+  private readonly baseParam = (deviceId: string, paramId: string): number | undefined => {
+    const v = this.currentRef(deviceId)?.params[paramId];
+    if (typeof v === 'number') return v;
+    return this.devices.get(deviceId)?.info.hello?.params.find((p) => p.id === paramId)?.default;
+  };
 
   subscribe(cb: Listener): () => void { this.listeners.add(cb); return () => this.listeners.delete(cb); }
   private emit(): void { for (const l of this.listeners) l(); }
@@ -105,8 +137,24 @@ export class Studio {
 
   /** Replace the project (an edit). Mixer gains and device chains follow. */
   setProject(p: Project): void {
+    const prev = this.scheduler.project;
     this.scheduler.project = p;
+    this.resyncUnbypassed(prev, p);
     this.pushGains();
+  }
+
+  /** A bypassed effect gets no renders, so it misses param events: re-send the project's params when it comes back. */
+  private resyncUnbypassed(prev: Project, next: Project): void {
+    const was = new Set<string>();
+    for (const t of prev.tracks) for (const fx of t.effects) if (fx.bypass) was.add(fx.id);
+    if (was.size === 0) return;
+    for (const t of next.tracks) {
+      for (const fx of t.effects) {
+        if (fx.bypass || !was.has(fx.id)) continue;
+        const s = this.devices.get(fx.id);
+        if (s?.ready) s.handle.send({ type: 'state.set', state: { params: fx.params, device: null } });
+      }
+    }
   }
 
   get leadFrames(): number { return Math.round(((this.horizonLock ?? this.horizonMs) * SAMPLE_RATE) / 1000) + BLOCK; }
@@ -114,8 +162,8 @@ export class Studio {
 
   pushGains(): void {
     if (!this.node) return;
-    const gains = stripGains(this.project.tracks);
-    this.node.port.postMessage({ t: 'gains', gains, master: 1 });
+    const gains = stripGains(strips(this.project.tracks));
+    this.node.port.postMessage({ t: 'gains', gains, master: dbToGain(this.project.masterVolume ?? 0) });
     this.node.port.postMessage({ t: 'expectTracks', mask: this.project.tracks.map((t, i) => (t.instrument && this.isReady(i, 0) ? 1 : 0)) });
   }
 
@@ -165,7 +213,12 @@ export class Studio {
       this.node?.port.postMessage({ t: 'quiet', until: this.scheduler.frontier + BLOCK });
     }
     let guard = 0;
-    while (this.scheduler.frontier < target && guard++ < 64) this.dispatch(this.scheduler.next());
+    while (this.scheduler.frontier < target && guard++ < 64) {
+      const plan = this.scheduler.next();
+      this.dispatch(plan);
+      // The worklet drops duplicates (same frame) and clicks already in the past.
+      if (this.metronome && plan.playing) for (const b of plan.beats) this.node?.port.postMessage({ t: 'click', at: b.frame, accent: b.accent });
+    }
   }
 
   private sessionAt(track: number, slot: number): Session | undefined {
@@ -178,7 +231,13 @@ export class Studio {
       if (!t.instrument) return;
       const inst = this.sessionAt(track, 0);
       if (!inst || !inst.ready || inst.info.status === 'stopped') return;
-      const events = mergeEvents(plan.notes[track] ?? [], plan.params.get(t.instrument.id));
+      // Note FX go only to an instrument that declared them.
+      let notes = plan.notes[track] ?? [];
+      if (notes.some((e) => e.kind === 'fx')) {
+        const declared = inst.info.hello?.noteFx;
+        notes = notes.filter((e) => e.kind !== 'fx' || (declared?.some((f) => f.id === e.id) ?? false));
+      }
+      const events = mergeEvents(notes, plan.params.get(t.instrument.id));
       const fxEvents = t.effects.map((fx) => plan.params.get(fx.id) ?? []);
       this.jobs.set(`${track}:${plan.t0}`, { track, t0: plan.t0, frames: plan.frames, bpm: plan.bpm, playing: plan.playing, fxEvents, stage: 0 });
       this.sendRender(inst, { t0: plan.t0, frames: plan.frames, events, bpm: plan.bpm, playing: plan.playing });
@@ -204,10 +263,9 @@ export class Studio {
     const key = `${s.info.track}:${t0}`;
     const job = this.jobs.get(key);
     if (!job || job.stage !== s.info.slot) return; // stale (chain changed mid-flight)
-    const track = this.project.tracks[job.track];
-    const next = track ? this.sessionAt(job.track, job.stage + 1) : undefined;
-    if (track && job.stage < track.effects.length && next && next.ready && next.info.status !== 'stopped') {
-      job.stage++;
+    const next = this.nextStage(job.track, job.stage);
+    if (next) {
+      job.stage = next.info.slot;
       this.sendRender(next, { t0, frames, events: job.fxEvents[job.stage - 1] ?? [], bpm: job.bpm, playing: job.playing, input: pcm });
       return;
     }
@@ -215,6 +273,18 @@ export class Studio {
     if (this.exportSink) { this.exportSink(job.track, t0, pcm); return; }
     const data = pcm.buffer.byteLength === pcm.byteLength ? pcm : pcm.slice();
     this.node?.port.postMessage({ t: 'blk', track: job.track, t0, data }, [data.buffer]);
+  }
+
+  /** The next effect after chain stage `from` that should process: not bypassed, mounted and ready. */
+  private nextStage(track: number, from: number): Session | undefined {
+    const t = this.project.tracks[track];
+    if (!t) return undefined;
+    for (let k = from + 1; k <= t.effects.length; k++) {
+      if (t.effects[k - 1]!.bypass) continue;
+      const s = this.sessionAt(track, k);
+      if (s && s.ready && s.info.status !== 'stopped') return s;
+    }
+    return undefined;
   }
 
   private watchdog(now: number): void {
@@ -276,15 +346,102 @@ export class Studio {
   /** Devices resolved from napplet addresses this session (address → verified bytes). */
   private readonly resolved = new Map<string, Promise<ResolvedDevice>>();
 
-  /** Resolve (once) and verify a device published as a napplet. */
+  /** Resolve (once) and verify a device published as a napplet. Cached by normalised address. */
   resolveAddress(address: string): Promise<ResolvedDevice> {
-    let p = this.resolved.get(address);
+    const a = normalizeAddress(address);
+    let p = this.resolved.get(a);
     if (!p) {
-      p = resolveDevice(address);
-      this.resolved.set(address, p);
-      p.catch(() => this.resolved.delete(address));
+      p = resolveDevice(a);
+      this.resolved.set(a, p);
+      p.catch(() => this.resolved.delete(a));
     }
     return p;
+  }
+
+  /** Last valid hello seen per device kind (bundled id or normalised address). */
+  private readonly kindHellos = new Map<string, Hello>();
+
+  /**
+   * The hello of a device kind, if one has been mounted or probed this
+   * session (undefined until then: hellos come only from running the device).
+   */
+  helloOfKind(kind: string): Hello | undefined {
+    return this.kindHellos.get(kind) ?? this.kindHellos.get(normalizeAddress(kind));
+  }
+
+  /**
+   * Load a device by napplet address in quarantine: resolve and verify it,
+   * mount it on no track (never routed to the mixer), wait for its hello,
+   * configure it and ask for one silent block. The quarantine instance is
+   * always closed. On success the verified bytes stay cached, so mounting the
+   * same address afterwards does not fetch again.
+   */
+  async probe(address: string): Promise<ProbeResult> {
+    let src: ResolvedDevice;
+    try {
+      src = await this.resolveAddress(address);
+    } catch (e) {
+      return { ok: false, reason: `could not fetch: ${e instanceof Error ? e.message : String(e)}` };
+    }
+    const id = newId('probe');
+    const helloDeadline = performance.now() + PROBE_HELLO_MS;
+    let done = false;
+    let handle: DeviceHandle | null = null;
+    const inbox: Record<string, unknown>[] = [];
+    let wake: (() => void) | null = null;
+    let closedReason: string | null = null;
+    const mounting = this.host.mount(id, src.html, { title: src.title, hash: src.hash, timeoutMs: PROBE_HELLO_MS }).then(
+      (h) => {
+        if (done) { h.close(); return null; }
+        handle = h;
+        return h;
+      },
+      () => null,
+    );
+    // The frame is appended synchronously by mount: keep it out of sight.
+    const frame = this.frameContainer.querySelector<HTMLIFrameElement>(`iframe[data-instance="${id}"]`);
+    if (frame) frame.style.cssText = 'position:absolute;left:-10000px;top:0;width:1px;height:1px;border:0;visibility:hidden;pointer-events:none';
+    /** Wait for a message matching `pred` until `deadline` (performance.now ms); null on timeout, fault or close. */
+    const waitFor = async (pred: (m: Record<string, unknown>) => boolean, deadline: number): Promise<Record<string, unknown> | null> => {
+      for (;;) {
+        const i = inbox.findIndex(pred);
+        if (i >= 0) return inbox.splice(i, 1)[0]!;
+        if (closedReason !== null || inbox.some((m) => m.type === 'fault')) return null;
+        const left = deadline - performance.now();
+        if (left <= 0) return null;
+        await new Promise<void>((r) => { wake = r; setTimeout(r, left); });
+        wake = null;
+      }
+    };
+    try {
+      const h = await Promise.race([mounting, sleep(PROBE_HELLO_MS).then(() => null)]);
+      if (!h) return { ok: false, reason: 'no handshake in 8 s' };
+      h.onClosed((r) => { closedReason = r; wake?.(); });
+      h.onMessage((p) => { if (typeof p === 'object' && p !== null) { inbox.push(p as Record<string, unknown>); wake?.(); } });
+      const raw = await waitFor((m) => m.type === 'hello', helloDeadline);
+      if (!raw) return { ok: false, reason: 'no handshake in 8 s' };
+      const hello = checkHello(raw);
+      if (typeof hello === 'string') return { ok: false, reason: hello };
+      this.kindHellos.set(src.address, hello);
+      const enc = negotiateEncoding(hello.encodings);
+      if (!enc) return { ok: false, reason: 'no common encoding', hello };
+      const renderDeadline = performance.now() + PROBE_RENDER_MS;
+      h.send({ type: 'configure', protocol: PROTOCOL_VERSION, sampleRate: SAMPLE_RATE, blockFrames: BLOCK, channels: 2, encoding: enc });
+      const bad = { ok: false, reason: 'bad test render', hello } as const;
+      if (!(await waitFor((m) => m.type === 'ready', renderDeadline))) return bad;
+      const input = hello.role === 'effect' ? { input: encodePcm(new Float32Array(BLOCK * 2), enc) } : {};
+      h.send({ type: 'render', t0: 0, frames: BLOCK, events: [], bpm: this.project.bpm, playing: false, ...input });
+      const blk = await waitFor((m) => m.type === 'block', renderDeadline);
+      if (!blk || blk.t0 !== 0 || blk.frames !== BLOCK || !decodePcm(blk.pcm, BLOCK)) return bad;
+      // Exactly one block per render: a second reply in a short grace window fails the probe.
+      await sleep(60);
+      if (inbox.some((m) => m.type === 'block' || m.type === 'fault')) return bad;
+      return { ok: true, hello, title: src.title, hash: src.hash };
+    } finally {
+      done = true;
+      (handle as DeviceHandle | null)?.close();
+      if (!handle) this.frameContainer.querySelector(`iframe[data-instance="${id}"]`)?.remove();
+    }
   }
 
   private async mountDevice(ref: DeviceRef, track: number, slot: number): Promise<void> {
@@ -326,6 +483,7 @@ export class Studio {
         if (!enc) { this.stopDevice(s, 'no common encoding'); return; }
         s.encoding = enc;
         s.info.hello = hello;
+        this.kindHellos.set(s.info.kind, hello);
         s.handle.send({ type: 'configure', protocol: PROTOCOL_VERSION, sampleRate: SAMPLE_RATE, blockFrames: BLOCK, channels: 2, encoding: enc });
         this.emit();
         return;
@@ -409,6 +567,7 @@ export class Studio {
     const project = this.project;
     const live = this.scheduler;
     const offline = new Scheduler(project, SAMPLE_RATE, BLOCK);
+    offline.baseParam = this.baseParam;
     const base = Math.ceil((live.frontier + SAMPLE_RATE * 10) / BLOCK) * BLOCK;
     offline.frontier = base;
     const framesPerBar = (SAMPLE_RATE * 60 * 4) / project.bpm;
@@ -419,13 +578,29 @@ export class Studio {
     const total = songEnd - base + Math.round(tailSeconds * SAMPLE_RATE);
     const blocks = Math.ceil(total / BLOCK);
     const out = new Float32Array(blocks * BLOCK * 2);
-    const gains = stripGains(project.tracks);
+    const gains = stripGains(strips(project.tracks));
+    const master = dbToGain(project.masterVolume ?? 0);
     const perBlock = project.tracks.filter((t, i) => t.instrument && this.isReady(i, 0)).length;
     let received = 0;
     let wav: Blob | undefined;
+    // Blocks arrive in any order across tracks; sum each block in track order (as the worklet does),
+    // so float rounding, and therefore the bytes, never depend on arrival order.
+    const pending = new Map<number, { pcm: (Float32Array | undefined)[]; n: number }>();
+    const flush = (idx: number) => {
+      const row = pending.get(idx);
+      if (!row) return;
+      pending.delete(idx);
+      row.pcm.forEach((pcm, track) => { if (pcm) mixInto(out, idx * BLOCK, pcm, 0, BLOCK, gains[track * 2]!, gains[track * 2 + 1]!); });
+    };
     this.exportSink = (track, t0, pcm) => {
       const idx = (t0 - base) / BLOCK;
-      if (Number.isInteger(idx) && idx >= 0 && idx < blocks) mixInto(out, idx * BLOCK, pcm, 0, BLOCK, gains[track * 2]!, gains[track * 2 + 1]!);
+      if (Number.isInteger(idx) && idx >= 0 && idx < blocks) {
+        let row = pending.get(idx);
+        if (!row) { row = { pcm: [], n: 0 }; pending.set(idx, row); }
+        if (!row.pcm[track]) row.n++;
+        row.pcm[track] = pcm;
+        if (row.n >= perBlock) flush(idx);
+      }
       received++;
     };
     this.scheduler = offline;
@@ -448,6 +623,9 @@ export class Studio {
       }
       const deadline = performance.now() + 10000;
       while (received < blocks * perBlock && performance.now() < deadline) await new Promise((r) => setTimeout(r, 5));
+      for (const idx of [...pending.keys()].sort((x, y) => x - y)) flush(idx);
+      // Master gain after the strip sum, as the worklet applies it (same float32 rounding).
+      if (master !== 1) for (let i = 0; i < out.length; i++) out[i] = out[i]! * master;
       // Encode while still quiet: it is a long main-thread task.
       const bytes = encodeWav(out.subarray(0, total * 2), SAMPLE_RATE, 's16');
       wav = new Blob([bytes.buffer as ArrayBuffer], { type: 'audio/wav' });
@@ -465,11 +643,6 @@ export class Studio {
     onProgress?.(1);
     return wav!;
   }
-}
-
-function mergeEvents(a: readonly DeviceEvent[], b: readonly DeviceEvent[] | undefined): DeviceEvent[] {
-  if (!b || b.length === 0) return a as DeviceEvent[];
-  return [...a, ...b].sort((x, y) => x.t - y.t);
 }
 
 function encodeI16(pcm: Float32Array): string {
