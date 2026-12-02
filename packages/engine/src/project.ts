@@ -1,3 +1,4 @@
+import { checkArrangement, normalizeArrangement, type Arrangement } from './arrangement.ts';
 import { TICKS_PER_BAR, TICKS_PER_STEP } from './time.ts';
 
 export const PROJECT_FORMAT = 'wubl.project/1';
@@ -77,6 +78,8 @@ export interface Project {
   readonly scenes: readonly Scene[];
   /** Master gain in dB (default 0; ≤ -70 is silence). */
   readonly masterVolume?: number;
+  /** The timeline: regions per track, the loop brace and markers. Absent until something is placed. */
+  readonly arrangement?: Arrangement;
 }
 
 export const TRACK_COLORS = ['#FF6B1A', '#3D7BFF', '#1FD18A', '#9B5CFF', '#FFD21F', '#19D3E6', '#FF3DA8', '#F4F4F4'] as const;
@@ -170,6 +173,7 @@ export function normalizeProject(p: Project): Project {
     swing: finite(p.swing) ? Math.min(1, Math.max(0, p.swing)) : 0,
     launchQuantum: finite(p.launchQuantum) && p.launchQuantum > 0 ? p.launchQuantum : TICKS_PER_BAR,
     masterVolume: finite(p.masterVolume) ? p.masterVolume : 0,
+    ...(p.arrangement ? { arrangement: normalizeArrangement(p.arrangement)! } : {}),
     scenes: p.scenes.map((s, i) => ({ ...s, name: typeof s?.name === 'string' ? s.name : `${i + 1}` })),
     tracks: p.tracks.map((t, i) => {
       const { editor, editorLocked, ...rest } = t;
@@ -201,6 +205,8 @@ export function checkProject(p: unknown): Project | string {
   if (!Array.isArray(o.tracks) || o.tracks.length !== TRACKS) return 'bad tracks';
   if (!Array.isArray(o.scenes) || o.scenes.length !== SCENES) return 'bad scenes';
   if (o.masterVolume !== undefined && typeof o.masterVolume !== 'number') return 'bad master volume';
+  const arr = checkArrangement(o.arrangement);
+  if (arr) return arr;
   for (const t of o.tracks as Record<string, unknown>[]) {
     if (typeof t !== 'object' || t === null) return 'bad track';
     if (!Array.isArray(t.slots) || t.slots.length !== SCENES) return 'bad slots';
