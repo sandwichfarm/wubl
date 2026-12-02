@@ -52,3 +52,22 @@ export function mixInto(dst: Float32Array, dstOff: number, src: Float32Array, sr
 export function gainToDb(g: number): number {
   return g <= 1e-6 ? -120 : 20 * Math.log10(g);
 }
+
+// ---------------------------------------------------------------- metronome
+
+/** Length of a metronome click: 25 ms. */
+export function clickFrames(sampleRate: number): number {
+  return Math.round(sampleRate * 0.025);
+}
+
+/**
+ * Sample `i` (0 ≤ i < clickFrames) of the metronome click: a decaying sine
+ * blip, higher and louder on the bar accent. Pure, so the worklet's click is
+ * deterministic.
+ */
+export function clickSample(i: number, accent: boolean, sampleRate: number): number {
+  if (i < 0 || i >= clickFrames(sampleRate)) return 0;
+  const f = accent ? 1760 : 1320;
+  const env = Math.exp(-i / (sampleRate * 0.0035));
+  return Math.sin((2 * Math.PI * f * i) / sampleRate) * env * (accent ? 0.5 : 0.32);
+}

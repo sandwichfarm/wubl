@@ -1,6 +1,9 @@
 import type { DeviceEvent } from '@wubl/protocol';
-import type { Clip, Project } from './project.ts';
-import { firstTickAtOrAfter, frameAt, quantizeUp, swingTick, tickAt, type TempoSegment } from './time.ts';
+import type { Clip, Note, Project } from './project.ts';
+import { PPQ, TICKS_PER_BAR, firstTickAtOrAfter, frameAt, quantizeUp, swingTick, tickAt, type TempoSegment } from './time.ts';
+
+/** A metronome beat inside a planned block (4/4; `accent` on the first beat of a bar). */
+export interface Beat { readonly frame: number; readonly accent: boolean }
 
 /** What one block asks of the devices. */
 export interface BlockPlan {
@@ -12,9 +15,13 @@ export interface BlockPlan {
   readonly notes: readonly DeviceEvent[][];
   /** Parameter events per device instance id. Sorted. */
   readonly params: ReadonlyMap<string, DeviceEvent[]>;
+  /** Quarter-note beats whose frame lies in [t0, t0 + frames), while playing. */
+  readonly beats: readonly Beat[];
 }
 
-interface Sounding { readonly pitch: number; readonly offTick: number }
+/** A sounding clip note: its on frame, and the instrument param ids it locked (p-locks). */
+interface Sounding { readonly pitch: number; readonly offTick: number; readonly on: number; readonly locks?: readonly string[] }
+interface Released { readonly s: Sounding; readonly t: number }
 interface Playing { readonly slot: number; readonly startTick: number }
 interface Queued { readonly slot: number | null; readonly atTick: number }
 /** A clip state change as heard: from `frame` on, `slot` plays (null = stopped). */
@@ -39,6 +46,15 @@ const SWING_MAX = 240; // ticks; ≥ the largest swing offset, so swung notes ar
  * already been sent, so devices always render from a consistent future.
  * Note-offs are state-driven (`sounding`), so editing or replacing a playing
  * clip can never leave a note hanging.
+ *
+ * Note FX and parameter locks: a clip note's `fx` entries are emitted at its
+ * note-on frame, ordered param (locks) → fx → on. A lock (`p:<paramId>`) is a
+ * plain `param` event to the track's instrument; when the note is released
+ * (by any path: its off, a retrigger, a clip change, stop or panic) the base
+ * value from `baseParam` is restored at the release frame, unless another
+ * still-sounding note holds a lock on the same param. Overlapping locks on one
+ * param are last-writer-wins, and the base comes back only when the last of
+ * them ends. Locks never touch the project's params.
  */
 export class Scheduler {
   readonly sampleRate: number;
@@ -51,6 +67,11 @@ export class Scheduler {
   private readonly tracks: TrackState[];
   private readonly params = new Map<string, DeviceEvent[]>();
   private panicPending = false;
+  /**
+   * Base (unlocked) value of an instrument param, used to restore after a
+   * p-lock. Return undefined for an unknown param: the lock is then skipped.
+   */
+  baseParam: (deviceId: string, paramId: string) => number | undefined = () => undefined;
 
   constructor(project: Project, sampleRate: number, blockFrames: number) {
     this.project = project;
@@ -74,9 +95,11 @@ export class Scheduler {
   stop(): void {
     if (!this.playing) return;
     const X = firstTickAtOrAfter(this.seg, this.frontier, this.sampleRate);
-    this.tracks.forEach((ts) => {
-      for (const s of ts.sounding) ts.live.push({ t: this.frontier, kind: 'off', note: s.pitch });
+    this.tracks.forEach((ts, i) => {
+      const rel: Released[] = [];
+      for (const s of ts.sounding) { ts.live.push({ t: this.frontier, kind: 'off', note: s.pitch }); rel.push({ s, t: this.frontier }); }
       ts.sounding = [];
+      this.restore(i, ts, rel, ts.live);
       if (ts.playing) ts.history.push({ frame: this.frontier, slot: null, startTick: X });
       ts.playing = null;
       ts.queued = null;
@@ -146,10 +169,14 @@ export class Scheduler {
     const fa = this.frontier;
     const fb = fa + this.blockFrames;
     const notes: DeviceEvent[][] = this.tracks.map(() => []);
+    const beats: Beat[] = [];
     if (this.playing) {
       const ta = firstTickAtOrAfter(this.seg, fa, this.sampleRate);
       const tb = firstTickAtOrAfter(this.seg, fb, this.sampleRate);
       this.tracks.forEach((ts, i) => this.trackWindow(i, ts, ta, tb, notes[i]!));
+      for (let k = Math.max(0, Math.ceil(ta / PPQ)) * PPQ; k < tb; k += PPQ) {
+        beats.push({ frame: frameAt(this.seg, k, this.sampleRate), accent: k % TICKS_PER_BAR === 0 });
+      }
     }
     const panic = this.panicPending;
     this.panicPending = false;
@@ -157,14 +184,19 @@ export class Scheduler {
       const out = notes[i]!;
       for (const e of ts.live) out.push({ ...e, t: fa });
       ts.live = [];
-      if (panic) { out.push({ t: fa, kind: 'panic' }); ts.sounding = []; }
+      if (panic) {
+        out.push({ t: fa, kind: 'panic' });
+        const rel = ts.sounding.map((s) => ({ s, t: fa }));
+        ts.sounding = [];
+        this.restore(i, ts, rel, out);
+      }
       out.sort(byTime);
     });
     const params = new Map<string, DeviceEvent[]>();
     for (const [id, list] of this.params) params.set(id, list.map((e) => ({ ...e, t: fa })));
     this.params.clear();
     this.frontier = fb;
-    return { t0: fa, frames: this.blockFrames, bpm: this.seg.bpm, playing: this.playing, notes, params };
+    return { t0: fa, frames: this.blockFrames, bpm: this.seg.bpm, playing: this.playing, notes, params, beats };
   }
 
   private clipAt(track: number, slot: number): Clip | null {
@@ -176,8 +208,8 @@ export class Scheduler {
     if (ts.queued && ts.queued.atTick < tb) {
       const X = Math.max(ts.queued.atTick, ta);
       if (ts.playing) this.emitOns(i, ts, ts.playing, ta, X, out);
-      this.emitOffs(ts, X, out, true);
-      this.emitOffsBefore(ts, X, out);
+      this.emitOffs(i, ts, X, out);
+      this.emitOffsBefore(i, ts, X, out);
       const slot = ts.queued.slot;
       ts.playing = slot !== null && this.clipAt(i, slot) ? { slot, startTick: X } : null;
       ts.queued = null;
@@ -188,14 +220,14 @@ export class Scheduler {
     if (ts.playing) {
       if (!this.clipAt(i, ts.playing.slot)) {
         // The playing clip was deleted: stop the track here.
-        this.emitOffs(ts, cursor, out, true);
+        this.emitOffs(i, ts, cursor, out);
         ts.history.push({ frame: frameAt(this.seg, cursor, this.sampleRate), slot: null, startTick: cursor });
         ts.playing = null;
       } else {
         this.emitOns(i, ts, ts.playing, cursor, tb, out);
       }
     }
-    this.emitOffsBefore(ts, tb, out);
+    this.emitOffsBefore(i, ts, tb, out);
   }
 
   /** Note-ons of a looping clip with start tick in [from, to). */
@@ -215,33 +247,84 @@ export class Scheduler {
         const t = frameAt(this.seg, s, this.sampleRate);
         // Retriggering a sounding pitch releases it first, at the same frame.
         const idx = ts.sounding.findIndex((x) => x.pitch === n.pitch);
-        if (idx >= 0) { out.push({ t, kind: 'off', note: n.pitch }); ts.sounding.splice(idx, 1); }
+        let prev: Sounding | undefined;
+        if (idx >= 0) { out.push({ t, kind: 'off', note: n.pitch }); prev = ts.sounding.splice(idx, 1)[0]; }
+        const locks = this.emitNoteFx(i, n, t, out);
         out.push({ t, kind: 'on', note: n.pitch, vel: n.vel });
-        ts.sounding.push({ pitch: n.pitch, offTick: s + n.dur });
+        ts.sounding.push(locks ? { pitch: n.pitch, offTick: s + n.dur, on: t, locks } : { pitch: n.pitch, offTick: s + n.dur, on: t });
+        // After the new note is sounding, so a lock it re-takes is not restored.
+        if (prev) this.restore(i, ts, [{ s: prev, t }], out);
       }
     }
   }
 
+  /** Emit a note's p-locks (as param events) and note FX at its note-on frame. Returns the locked param ids. */
+  private emitNoteFx(i: number, n: Note, t: number, out: DeviceEvent[]): string[] | undefined {
+    if (!n.fx || n.fx.length === 0) return undefined;
+    const dev = this.project.tracks[i]?.instrument?.id;
+    let locks: string[] | undefined;
+    for (const f of n.fx) {
+      if (!f.id.startsWith('p:')) continue;
+      const pid = f.id.slice(2);
+      if (!dev || this.baseParam(dev, pid) === undefined) continue;
+      out.push({ t, kind: 'param', id: pid, value: f.value });
+      locks ??= [];
+      if (!locks.includes(pid)) locks.push(pid);
+    }
+    for (const f of n.fx) if (!f.id.startsWith('p:')) out.push({ t, kind: 'fx', note: n.pitch, id: f.id, value: f.value });
+    return locks;
+  }
+
+  /**
+   * After `released` notes left `ts.sounding`: restore the base value of each
+   * param they locked that no still-sounding note (one whose on frame is at or
+   * before the release) locks, at the latest release frame among the notes that
+   * locked it.
+   */
+  private restore(i: number, ts: TrackState, released: readonly Released[], out: DeviceEvent[]): void {
+    let latest: Map<string, number> | undefined;
+    for (const r of released) {
+      for (const pid of r.s.locks ?? []) {
+        latest ??= new Map();
+        latest.set(pid, Math.max(latest.get(pid) ?? -Infinity, r.t));
+      }
+    }
+    if (!latest) return;
+    const dev = this.project.tracks[i]?.instrument?.id;
+    if (!dev) return;
+    for (const [pid, t] of latest) {
+      if (ts.sounding.some((s) => s.on <= t && s.locks?.includes(pid))) continue;
+      const v = this.baseParam(dev, pid);
+      if (v !== undefined) out.push({ t, kind: 'param', id: pid, value: v });
+    }
+  }
+
   /** Release notes whose off tick falls before `tb`. */
-  private emitOffsBefore(ts: TrackState, tb: number, out: DeviceEvent[]): void {
+  private emitOffsBefore(i: number, ts: TrackState, tb: number, out: DeviceEvent[]): void {
     const keep: Sounding[] = [];
+    const rel: Released[] = [];
     for (const s of ts.sounding) {
-      if (s.offTick < tb) out.push({ t: frameAt(this.seg, s.offTick, this.sampleRate), kind: 'off', note: s.pitch });
-      else keep.push(s);
+      if (s.offTick < tb) {
+        const t = frameAt(this.seg, s.offTick, this.sampleRate);
+        out.push({ t, kind: 'off', note: s.pitch });
+        rel.push({ s, t });
+      } else keep.push(s);
     }
     ts.sounding = keep;
+    this.restore(i, ts, rel, out);
   }
 
   /** Release every sounding note at tick X (clip change or stop). */
-  private emitOffs(ts: TrackState, X: number, out: DeviceEvent[], all: boolean): void {
-    if (!all) return;
+  private emitOffs(i: number, ts: TrackState, X: number, out: DeviceEvent[]): void {
     const t = frameAt(this.seg, X, this.sampleRate);
     const keep: Sounding[] = [];
+    const rel: Released[] = [];
     for (const s of ts.sounding) {
       if (s.offTick <= X) keep.push(s); // ends on its own at or before X
-      else out.push({ t, kind: 'off', note: s.pitch });
+      else { out.push({ t, kind: 'off', note: s.pitch }); rel.push({ s, t }); }
     }
     ts.sounding = keep;
+    this.restore(i, ts, rel, out);
   }
 
   // ---------------------------------------------------------------- UI queries (by audible frame)
@@ -272,6 +355,16 @@ export class Scheduler {
 
 function byTime(a: DeviceEvent, b: DeviceEvent): number {
   if (a.t !== b.t) return a.t - b.t;
-  const rank = (e: DeviceEvent) => (e.kind === 'panic' ? 0 : e.kind === 'off' ? 1 : e.kind === 'param' ? 2 : 3);
-  return rank(a) - rank(b);
+  return eventRank(a) - eventRank(b);
+}
+
+/** Order of events sharing a frame: panic, off, param (incl. p-locks and restores), fx, on. */
+export function eventRank(e: DeviceEvent): number {
+  return e.kind === 'panic' ? 0 : e.kind === 'off' ? 1 : e.kind === 'param' ? 2 : e.kind === 'fx' ? 3 : 4;
+}
+
+/** Merge two event lists into one sorted by frame then `eventRank` (stable). */
+export function mergeEvents(a: readonly DeviceEvent[], b: readonly DeviceEvent[] | undefined): DeviceEvent[] {
+  if (!b || b.length === 0) return a as DeviceEvent[];
+  return [...a, ...b].sort(byTime);
 }
