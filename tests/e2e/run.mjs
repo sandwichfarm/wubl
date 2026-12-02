@@ -66,24 +66,34 @@ try {
   await page.waitForTimeout(3000);
   const s3 = await page.evaluate(() => ({ master: Math.max(...window.__wubl.meters.master), stopped: window.__wubl.devices.filter((d) => d.status === 'stopped').length }));
   check('playback resumes after export', s3.master > 0.01 && s3.stopped === 0, `peak ${s3.master.toFixed(3)}`);
-  // From scratch, the way a person would: NEW, pick drums, N for a clip, steps by keyboard, play.
-  await page.getByRole('button', { name: 'NEW' }).click();
+  // From scratch, the way a person would: FILE → New, pick drums, ENTER for a clip, ` to the editor, steps by keyboard, play.
+  await page.getByRole('button', { name: /^FILE/ }).click();
+  await page.getByRole('menuitem', { name: /^New/ }).click();
   await page.waitForTimeout(500);
-  await page.getByRole('button', { name: /^DR drums/ }).click();
+  await page.getByTitle(/^Add drums/).click();
   await page.waitForFunction(() => window.__wubl.devices.some((d) => d.kind === 'drums' && d.status === 'streaming'), null, { timeout: 10000 });
-  await page.keyboard.press('Enter'); // empty slot → new clip
-  await page.keyboard.press('3');
+  await page.keyboard.press('Escape'); // focus back to the centre pane
+  await page.keyboard.press('Enter'); // empty slot → new clip; the editor below follows it (AUTO → STEPS)
+  await page.keyboard.press('`'); // next pane: the editor
+  const editorFocus = await page.evaluate(() => [window.__wubl.focus, window.__wubl.bottomView]);
+  check('keyboard-only: ` focuses the STEPS editor', editorFocus[0] === 'bottom' && editorFocus[1] === 'steps', editorFocus.join(' '));
   for (let i = 0; i < 4; i++) { await page.keyboard.press('Enter'); for (let k = 0; k < 4; k++) await page.keyboard.press('ArrowRight'); }
   await page.keyboard.press('ArrowDown');
   for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
   await page.keyboard.press('Enter');
   const notes = await page.evaluate(() => window.__wubl.selectedClip?.notes.length ?? 0);
   check('keyboard-only: clip with 5 steps', notes === 5, `${notes} notes`);
-  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape'); // focus the groove again
   await page.keyboard.press('Enter'); // launch the clip under the cursor
   await page.waitForTimeout(2500);
   const fresh = await page.evaluate(() => ({ playing: window.__wubl.playing, peak: window.__wubl.meters.peaks[0], slot: window.__wubl.tracks[0].slot }));
   check('keyboard-only: the new beat plays', fresh.playing && fresh.slot === 0 && fresh.peak > 0.01, JSON.stringify(fresh));
+  // Undo walks the edits back: the five steps go, one at a time.
+  await page.keyboard.press('Meta+z');
+  const afterUndo = await page.evaluate(() => window.__wubl.selectedClip?.notes.length ?? 0);
+  await page.keyboard.press('Meta+Shift+z');
+  const afterRedo = await page.evaluate(() => window.__wubl.selectedClip?.notes.length ?? 0);
+  check('undo / redo', afterUndo === 4 && afterRedo === 5, `undo → ${afterUndo}, redo → ${afterRedo}`);
   await page.keyboard.press(' ');
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await browser.close();

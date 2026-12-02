@@ -1,0 +1,105 @@
+<script lang="ts">
+  import { TICKS_PER_BAR, TRACK_COLORS } from '@wubl/engine';
+  import type { Store } from '../state.svelte.ts';
+
+  let { store }: { store: Store } = $props();
+  const t = $derived(store.selectedTrack);
+  const clip = $derived(store.selectedClip);
+  const ref = $derived(store.selectedDevice);
+  const info = $derived(store.info(ref));
+  const hello = $derived(info?.hello ?? null);
+  const hash = $derived(info ? store.studio.devices.get(info.instanceId)?.handle.hash ?? '' : '');
+  const EDITORS = [['', 'AUTO'], ['roll', 'ROLL'], ['steps', 'STEPS'], ['tracker', 'TRACKER']] as const;
+  const declaration = $derived(hello ? JSON.stringify({ ...hello, type: undefined }, null, 2) : '');
+</script>
+
+<div class="in">
+  <details open>
+    <summary>TRACK · {t.name}</summary>
+    <div class="sec">
+      <label class="kv"><span>NAME</span><input value={t.name} onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); }} onchange={(e) => store.renameTrack(store.track, (e.currentTarget as HTMLInputElement).value)} /></label>
+      <div class="kv"><span>COLOUR</span>
+        <span class="sw">{#each TRACK_COLORS as c (c)}<button aria-label={`Colour ${c}`} class:on={t.color === c} style:background={c} onclick={() => store.setTrackColor(store.track, c)}></button>{/each}</span>
+      </div>
+      <div class="kv"><span>VOLUME</span><b>{t.volume <= -70 ? '-inf' : `${t.volume.toFixed(1)} dB`}</b></div>
+      <div class="kv"><span>PAN</span><b>{Math.abs(t.pan) < 0.01 ? 'C' : `${t.pan < 0 ? 'L' : 'R'}${Math.round(Math.abs(t.pan) * 50)}`}</b></div>
+      <div class="kv"><span>EDITOR</span>
+        <span class="seg">
+          {#each EDITORS as [v, label] (v)}
+            <button class:on={(t.editor ?? '') === v} onclick={() => store.setTrackEditor(store.track, (v || undefined) as 'roll' | 'steps' | 'tracker' | undefined)}>{label}</button>
+          {/each}
+        </span>
+      </div>
+      <label class="kv chk"><span>LOCK EDITOR</span><input type="checkbox" checked={!!t.editorLocked} disabled={!t.editor} onchange={(e) => store.setTrackEditor(store.track, t.editor, (e.currentTarget as HTMLInputElement).checked)} /></label>
+    </div>
+  </details>
+
+  <details open>
+    <summary>CLIP · {clip ? clip.name : `slot ${store.scene + 1} empty`}</summary>
+    <div class="sec">
+      {#if clip}
+        <label class="kv"><span>NAME</span><input value={clip.name} onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); }} onchange={(e) => store.renameClip((e.currentTarget as HTMLInputElement).value)} /></label>
+        <div class="kv"><span>LENGTH</span><span class="seg">{#each [1, 2, 4, 8] as b (b)}<button class:on={clip.lengthTicks === b * TICKS_PER_BAR} onclick={() => store.setClipBars(b)}>{b}</button>{/each}</span></div>
+        <div class="kv"><span>NOTES</span><b>{clip.notes.length}</b></div>
+        <div class="kv"><span>SWING</span><b>PROJECT {Math.round(store.project.swing * 100)}%</b></div>
+        <div class="kv"><span>TRANSPOSE</span><span class="seg"><button onclick={() => store.transpose(-12)}>-12</button><button onclick={() => store.transpose(-1)}>-1</button><button onclick={() => store.transpose(1)}>+1</button><button onclick={() => store.transpose(12)}>+12</button></span></div>
+        <div class="kv"><span>CLIPBOARD</span><span class="seg"><button onclick={() => store.copyClip()}>COPY</button><button onclick={() => store.cutClip()}>CUT</button><button disabled={!store.clipboard} onclick={() => store.pasteClip()}>PASTE</button></span></div>
+      {:else}
+        <button class="wide" onclick={() => store.createClip()}>NEW 1-BAR CLIP</button>
+        {#if store.clipboard}<button class="wide" onclick={() => store.pasteClip()}>PASTE {store.clipboard.name}</button>{/if}
+      {/if}
+    </div>
+  </details>
+
+  <details open>
+    <summary>MODULE · {hello?.name ?? ref?.kind ?? 'none'}</summary>
+    <div class="sec">
+      {#if ref}
+        <div class="kv"><span>STATUS</span><b class:ok={info?.status === 'streaming'} class:warn={info?.status === 'starved'} class:bad={info?.status === 'stopped'}>{(info?.status ?? 'loading').toUpperCase()}</b></div>
+        {#if info?.error}<div class="err">{info.error}</div>{/if}
+        <div class="kv"><span>KIND</span><b>{hello ? (hello.voices ? 'INSTRUMENT · VOICES' : hello.role.toUpperCase()) : '—'}</b></div>
+        <div class="kv"><span>PROTOCOL</span><b>{hello?.protocol ?? '—'}</b></div>
+        <div class="kv"><span>SHA256</span><b title={hash}>{hash.slice(0, 12)}…</b></div>
+        <div class="kv"><span>NOTE FX</span><b>{hello?.noteFx?.map((f) => f.name).join(' ') || 'none'}</b></div>
+        <div class="kv"><span>BYPASS</span><span class="seg"><button class:on={!ref.bypass} onclick={() => ref.bypass && store.toggleBypass(ref.id)}>ON</button><button class:on={!!ref.bypass} onclick={() => !ref.bypass && store.toggleBypass(ref.id)}>BYPASS</button></span></div>
+        <div class="kv"><span></span><span class="seg"><button onclick={() => void store.studio.reload(ref.id)}>RELOAD</button><button class="danger" onclick={() => store.removeDevice(store.track, store.deviceSlot)}>REMOVE</button></span></div>
+      {:else}
+        <p>No module here. Pick one in the browser.</p>
+      {/if}
+    </div>
+  </details>
+
+  {#if hello}
+    <details class="decl">
+      <summary>DECLARATION</summary>
+      <pre>{declaration}</pre>
+    </details>
+  {/if}
+</div>
+
+<style>
+  .in { flex: 1; min-height: 0; overflow: auto; background: var(--panel); font-family: var(--mono); font-size: 11px; }
+  details > summary { height: 24px; display: flex; align-items: center; padding: 0 8px; border-bottom: 1px solid var(--line); font-size: 9px; letter-spacing: 0.12em; color: var(--muted); cursor: pointer; list-style: none; }
+  details > summary::before { content: '▸'; margin-right: 6px; }
+  details[open] > summary::before { content: '▾'; }
+  details > summary::-webkit-details-marker { display: none; }
+  .sec { padding: 6px 8px 8px; display: flex; flex-direction: column; gap: 3px; }
+  .kv { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 20px; }
+  .kv > span:first-child { color: var(--muted); font-size: 10px; }
+  .kv input:not([type]) { width: 140px; height: 20px; background: var(--ground); border: 1px solid var(--line2); border-radius: 2px; color: var(--text); font: 700 11px var(--mono); padding: 0 5px; }
+  .sw { display: flex; gap: 2px; }
+  .sw button { width: 13px; height: 13px; border: 0; border-radius: 2px; padding: 0; }
+  .sw button.on { box-shadow: 0 0 0 2px var(--text); }
+  .seg { display: flex; gap: 1px; }
+  .seg button { border: 0; border-radius: 2px; padding: 2px 5px; background: #1C1C22; color: var(--muted); font: 700 9.5px var(--mono); }
+  .seg button.on { background: var(--text); color: var(--ground); }
+  .seg button.danger { color: var(--pink); }
+  .seg button:disabled { opacity: 0.4; }
+  .wide { border: 0; border-radius: 2px; padding: 4px; background: #1C1C22; font: 700 10px var(--mono); }
+  b.ok { color: var(--green); }
+  b.warn { color: var(--yellow); }
+  b.bad { color: var(--pink); }
+  .err { color: var(--pink); font-size: 10px; }
+  p { margin: 0; color: var(--muted); }
+  .decl pre { margin: 0; padding: 8px; font-size: 10px; line-height: 1.45; color: #D6D6DE; white-space: pre-wrap; background: #050507; }
+</style>

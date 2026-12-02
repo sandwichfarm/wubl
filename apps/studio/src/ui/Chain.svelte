@@ -1,80 +1,79 @@
 <script lang="ts">
   import type { DeviceRef } from '@wubl/engine';
-  import type { Store } from '../state.svelte.ts';
+  import type { PaneId, Store } from '../state.svelte.ts';
   import Encoder from './Encoder.svelte';
   import { ENCODER_COLORS, ENCODER_KEYS } from './keys.ts';
 
-  let { store }: { store: Store } = $props();
+  /** The chain as encoder cards: the OP-1 view of the same parameters the sidebar lists. */
+  let { store, pane }: { store: Store; pane: PaneId } = $props();
   const t = $derived(store.selectedTrack);
   const chain = $derived<(DeviceRef | null)[]>([t.instrument, ...t.effects]);
   const STATUS: Record<string, string> = { loading: '#3D7BFF', streaming: '#1FD18A', starved: '#FFD21F', stopped: '#FF3DA8' };
+
+  $effect(() => {
+    store.keyHandlers[pane] = (e) => {
+      const n = chain.filter(Boolean).length;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { store.selectModule((store.deviceSlot + (e.key === 'ArrowRight' ? 1 : -1) + n) % Math.max(1, n)); return true; }
+      return false;
+    };
+    return () => { delete store.keyHandlers[pane]; };
+  });
 </script>
 
-<section class="chain" aria-label="Device chain">
-  <div class="side">
-    <div class="label">CHAIN</div>
-    <div class="tname" style:color={t.color}>{t.name}</div>
-    <div class="label hint">Q W E R + ↑↓<br />TAB page · 2 device view</div>
-  </div>
+<section class="chain" aria-label="Module chain">
   {#each chain as ref, slot (ref?.id ?? `empty-${slot}`)}
     {#if ref}
       {@const info = store.info(ref)}
       {@const hello = info?.hello}
       {@const selected = store.deviceSlot === slot}
       {@const page = selected ? store.page : 0}
-      <div class="card" class:sel={selected} class:first={slot === 0} style:--c={slot === 0 ? t.color : '#26262E'}
-        role="button" tabindex="0" onclick={() => { if (store.deviceSlot !== slot) { store.deviceSlot = slot; store.page = 0; } }}
-        onkeydown={(e) => { if (e.key === 'Enter') { store.deviceSlot = slot; store.page = 0; } }}>
+      <div class="card" class:sel={selected} class:bypass={ref.bypass} style:--c={slot === 0 ? t.color : 'var(--line2)'}
+        role="button" tabindex="-1" onclick={() => store.selectModule(slot)} onkeydown={() => {}}>
         <div class="top">
-          <span class="dot" style:background={STATUS[info?.status ?? 'loading']} title={info?.error ?? info?.status ?? 'loading'}></span>
-          <span class="dname">{hello?.name ?? ref.kind}</span>
-          <span class="role mono">{slot === 0 ? 'INSTRUMENT' : 'EFFECT'}</span>
-          {#if hello}<span class="page mono">{hello.pages[page]?.name ?? ''} {page + 1}/{hello.pages.length}</span>{/if}
-          <button class="x" aria-label={`Remove ${ref.kind}`} onclick={(e) => { e.stopPropagation(); store.removeDevice(store.track, slot); }}>×</button>
+          <button class="dot" style:background={ref.bypass ? 'transparent' : STATUS[info?.status ?? 'loading']} title={ref.bypass ? 'Bypassed' : info?.error ?? info?.status ?? 'loading'} aria-label="Bypass" onclick={(e) => { e.stopPropagation(); store.toggleBypass(ref.id); }}></button>
+          <span class="dname">{hello?.name ?? ref.kind.slice(0, 12)}</span>
+          <span class="pages">
+            {#each hello?.pages ?? [] as pg, i (pg.name)}
+              <button class:on={page === i} onclick={(e) => { e.stopPropagation(); store.selectModule(slot); store.page = i; }}>{pg.name}</button>
+            {/each}
+          </span>
         </div>
         {#if info?.status === 'stopped'}
-          <div class="stopped">
-            <span>Stopped: {info.error}. The track is muted; the song continues.</span>
-            <button onclick={(e) => { e.stopPropagation(); void store.studio.reload(ref.id); }}>RELOAD</button>
-          </div>
+          <div class="stopped"><span>Stopped: {info.error}</span><button onclick={(e) => { e.stopPropagation(); void store.studio.reload(ref.id); }}>RELOAD</button></div>
         {:else if hello}
           <div class="encs">
             {#each hello.pages[page]?.params ?? [] as pid, k (pid)}
               {@const spec = hello.params.find((p) => p.id === pid)}
               {#if spec}
-                <Encoder {spec} value={store.paramValue(ref, spec)} color={ENCODER_COLORS[k]!} keyName={selected ? ENCODER_KEYS[k]!.toUpperCase() : ''}
+                <Encoder {spec} value={store.paramValue(ref, spec)} color={ENCODER_COLORS[k]!} keyName={selected ? ENCODER_KEYS[k]!.toUpperCase() : ''} size={46}
                   onchange={(v) => store.setParam(ref.id, spec.id, v)} />
               {/if}
             {/each}
           </div>
         {:else}
-          <div class="loading mono">handshaking…</div>
+          <div class="loading">handshaking…</div>
         {/if}
       </div>
     {/if}
   {/each}
-  {#if !t.instrument}
-    <div class="empty">Pick an instrument from DEVICES to play this track.</div>
-  {/if}
+  {#if !t.instrument}<div class="empty">Pick an instrument in the browser to play {t.name}.</div>{/if}
 </section>
 
 <style>
-  .chain { height: 196px; flex-shrink: 0; border-top: 1px solid var(--line); background: var(--panel); display: flex; gap: 10px; padding: 12px; align-items: stretch; }
-  .side { width: 110px; flex-shrink: 0; display: flex; flex-direction: column; gap: 6px; }
-  .tname { font-weight: 700; font-size: 22px; }
-  .hint { margin-top: auto; line-height: 1.6; }
-  .card { flex: 1; min-width: 0; max-width: 520px; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; padding: 10px 12px; border-radius: 14px; background: var(--card); border: 1.5px solid #26262E; cursor: pointer; }
-  .card.first { flex: 1.3; border-color: var(--c); }
-  .card.sel { box-shadow: 0 0 0 2px var(--text) inset; }
-  .top { display: flex; align-items: center; gap: 8px; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-  .dname { font-weight: 700; font-size: 15px; }
-  .role, .page { font-size: 10px; color: var(--muted); }
-  .page { margin-left: auto; }
-  .x { border: 0; background: none; color: var(--muted); font-size: 18px; line-height: 1; padding: 0 2px; }
-  .encs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-  .stopped { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--pink); }
-  .stopped button { align-self: flex-start; border: 0; border-radius: 6px; padding: 5px 10px; background: var(--pink); color: var(--ground); font-family: var(--mono); font-weight: 800; font-size: 11px; }
-  .loading { color: var(--blue); font-size: 12px; }
-  .empty { align-self: center; color: var(--muted); font-size: 14px; }
+  .chain { flex: 1; min-height: 0; display: flex; gap: 4px; padding: 6px; overflow: auto; font-family: var(--mono); }
+  .card { flex: 1; min-width: 0; max-width: 460px; display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line2); border-radius: 3px; cursor: pointer; }
+  .card:first-child { border-color: var(--c); }
+  .card.sel { box-shadow: inset 0 0 0 1px var(--text); }
+  .card.bypass { opacity: 0.5; }
+  .top { height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 6px; border-bottom: 1px solid var(--line); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--muted); padding: 0; }
+  .dname { font-family: var(--sans); font-weight: 700; font-size: 12px; }
+  .pages { margin-left: auto; display: flex; gap: 2px; }
+  .pages button { border: 0; border-radius: 2px; padding: 1px 5px; background: #1C1C22; color: var(--muted); font: 700 9px var(--mono); }
+  .pages button.on { background: var(--text); color: var(--ground); }
+  .encs { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: center; padding: 4px; }
+  .stopped { padding: 6px; display: flex; flex-direction: column; gap: 4px; color: var(--pink); font-size: 11px; }
+  .stopped button { align-self: flex-start; border: 0; border-radius: 2px; padding: 2px 6px; background: var(--pink); color: var(--ground); font: 800 10px var(--mono); }
+  .loading { padding: 6px; color: var(--blue); font-size: 11px; }
+  .empty { align-self: center; color: var(--muted); font-size: 12px; padding: 0 12px; }
 </style>

@@ -129,7 +129,7 @@ try {
       window.__x0 = window.__wubl.xruns;
       window.__wubl.launchScene(0);
     });
-    const views = ['1', '2', '3', '4'];
+    const views = ['1', '2', '3', '1'];
     for (let sec = 0; sec < 30; sec++) {
       await page.keyboard.press(views[sec % 4]);
       for (let k = 0; k < 5; k++) {
@@ -166,10 +166,11 @@ try {
     });
     check('8 autosave survives a reload (clip + param)', kept.notes === 2 && kept.name === 'KEEP' && kept.cutoff === 777, JSON.stringify(kept));
 
-    const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'SAVE' }).click()]);
+    const [dl] = await Promise.all([page.waitForEvent('download'), (async () => { await page.getByRole('button', { name: /^FILE/ }).click(); await page.getByRole('menuitem', { name: /^Save\s*⌘S/ }).click(); })()]);
     const file = await dl.path();
     const saved = JSON.parse(readFileSync(file, 'utf8'));
-    await page.getByRole('button', { name: 'NEW' }).click();
+    await page.getByRole('button', { name: /^FILE/ }).click();
+    await page.getByRole('menuitem', { name: /^New/ }).click();
     await page.waitForTimeout(500);
     await page.locator('input[type=file]').setInputFiles(file);
     await page.waitForTimeout(1500);
@@ -183,13 +184,11 @@ try {
     if (!addr) check('1 resolve a published napplet by address', false, 'no napplet found on public relays');
     else {
       await page.evaluate(() => { window.__wubl.track = 7; });
-      await page.evaluate((a) => window.__wubl.addAddress(a, 'instrument'), addr.naddr);
-      await page.waitForTimeout(500);
-      const status = await page.evaluate(() => window.__wubl.status);
-      await page.waitForFunction((a) => window.__wubl.devices.some((d) => d.kind === a && d.status === 'stopped'), addr.naddr, { timeout: 20000 }).catch(() => {});
-      const dev = await page.evaluate((a) => window.__wubl.devices.find((d) => d.kind === a), addr.naddr);
-      check('1 resolve + verify a published napplet by address', /verified|no hello/.test(`${status} ${dev?.error ?? ''}`) || dev?.error === 'no hello within 8 s', `“${addr.title}”: ${status || '-'}; device ${dev?.status ?? 'none'} ${dev?.error ?? ''}`);
-      check('1 a non-device napplet is stopped, not left handshaking', dev?.status === 'stopped', dev?.error ?? '');
+      // LOAD: the module is checked in quarantine; a napplet that is not a wubl module is refused and never touches a track.
+      const ok = await page.evaluate((a) => window.__wubl.loadAddress(a), addr.naddr);
+      const res = await page.evaluate((a) => ({ load: window.__wubl.load, onTrack: window.__wubl.project.tracks.some((t) => [t.instrument, ...t.effects].some((d) => d?.kind === a)), frames: window.__wubl.devices.filter((d) => d.kind === a).length }), addr.naddr);
+      check('1 resolve + verify a published napplet by address', !!res.load && res.load.phase !== 'checking' && !/could not fetch/.test(res.load.sub), `“${addr.title}”: ${res.load?.msg} · ${res.load?.sub}`);
+      check('1 a napplet that is not a wubl module is refused: "not a wubl module", nothing on a track', ok || (res.load?.phase === 'fail' && /wubl module/.test(res.load.msg) && !res.onTrack && res.frames === 0), JSON.stringify(res));
     }
   }
   check('no page errors', errors.length === 0, errors.slice(0, 2).join(' | '));
