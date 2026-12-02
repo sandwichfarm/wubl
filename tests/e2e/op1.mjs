@@ -31,7 +31,7 @@ try {
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); if (m.text().includes('[wubl]')) console.log('  console:', m.text()); });
-  await page.goto('http://127.0.0.1:4317/');
+  await page.goto('http://127.0.0.1:4317/?starter'); // the starter groove (the demo song is checked in demo.mjs)
   await page.evaluate(() => { indexedDB.deleteDatabase('wubl'); localStorage.clear(); });
   await page.reload();
   await page.mouse.click(700, 450);
