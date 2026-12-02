@@ -1,0 +1,73 @@
+# Builds the studio and every bundled module, tests them, and deploys
+# apps/studio/dist to bunny.net (bunny sites: storage zone + pull zone) on
+# every push to main, i.e. on every merged PR. Every deploy goes live at
+# https://wubl.one. Roll back with:
+#   bunny sites deployments publish --previous --force --site wubl
+#
+# Repository settings:
+#   secret    BUNNYNET_API_KEY  bunny.net API key
+#   variable  BUNNY_SITE        bunny site name: wubl
+#   variable  SITE_URL          public origin, checked after each deploy: https://wubl.one
+#
+# The deploy ID is the commit's short sha.
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Deploys serialize and are never cancelled: a cancelled upload would leave a
+# half-written deploy directory behind.
+concurrency:
+  group: bunny-sites
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ vars.SITE_URL }}
+    permissions:
+      contents: read
+      deployments: write # records the deploy in the repo's Environments
+    env:
+      BUNNY_SITE: ${{ vars.BUNNY_SITE }}
+      SITE_URL: ${{ vars.SITE_URL }}
+    steps:
+      - name: Require repository settings
+        run: |
+          test -n "$BUNNY_SITE" || { echo "::error::Set the BUNNY_SITE repository variable"; exit 1; }
+          test -n "$SITE_URL" || { echo "::error::Set the SITE_URL repository variable"; exit 1; }
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4 # version from package.json "packageManager"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Type-check
+        run: pnpm type-check
+      - name: Test (unit, device conformance)
+        run: pnpm test
+      - name: Build (modules, then the studio)
+        run: pnpm build
+      - id: deploy
+        uses: BunnyWay/actions/deploy-site@deploy-site_0.1.2
+        with:
+          site: ${{ vars.BUNNY_SITE }}
+          directory: apps/studio/dist
+          api_key: ${{ secrets.BUNNYNET_API_KEY }}
+      - name: Check the live site serves this build
+        run: |
+          html_local=$(grep -o 'assets/index-[A-Za-z0-9_-]*\.js' apps/studio/dist/index.html | head -1)
+          for i in $(seq 1 30); do
+            live=$(curl -fsSL "$SITE_URL/" | grep -o 'assets/index-[A-Za-z0-9_-]*\.js' | head -1 || true)
+            if [ -n "$live" ] && [ "$live" = "$html_local" ]; then echo "live: $SITE_URL serves $live (deploy ${{ steps.deploy.outputs.deploy-id }})"; exit 0; fi
+            sleep 10
+          done
+          echo "::error::$SITE_URL does not serve this build (expected $html_local, got ${live:-nothing})"; exit 1

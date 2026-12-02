@@ -59,3 +59,7 @@ per 512-frame block, a horizon ahead (adaptive, 40–150 ms). Each device render
 in its own sandboxed frame and answers with one PCM block over its NAP-INC
 channel. Effects receive the instrument's block as input, and the mixer plays
 block `t0` exactly at frame `t0`.
+
+## Deploys
+
+Every push to `main` (every merged PR) builds the modules and the studio, runs the type-check and tests, and deploys `apps/studio/dist` to **https://wubl.one** (bunny.net site `wubl`; `www.wubl.one` serves it too). See `.github/workflows/deploy.yml`. Each deploy is the commit's short sha and goes live at once. To roll back, run `bunny sites deployments publish --previous --force --site wubl`, or run the workflow by hand from the Actions tab to redeploy `main`.
