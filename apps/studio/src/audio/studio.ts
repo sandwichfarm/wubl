@@ -489,9 +489,11 @@ export class Studio {
         return;
       }
       case 'ready': {
-        // The project's current values (not the mount-time snapshot) are applied before the first render.
+        // The project's current values (not the mount-time snapshot) are applied before the first render,
+        // over the declared defaults, so a fresh processor never keeps a value from a p-lock.
         const cur = this.currentRef(ref.id) ?? ref;
-        s.handle.send({ type: 'state.set', state: { params: cur.params, device: cur.state ?? null } });
+        const params = { ...Object.fromEntries((s.info.hello?.params ?? []).map((p) => [p.id, p.default])), ...cur.params };
+        s.handle.send({ type: 'state.set', state: { params, device: cur.state ?? null } });
         s.ready = true;
         this.readyWaiters.get(ref.id)?.();
         this.readyWaiters.delete(ref.id);

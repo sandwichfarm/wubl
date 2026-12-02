@@ -169,7 +169,7 @@ export function normalizeProject(p: Project): Project {
     name: typeof p.name === 'string' ? p.name : 'untitled',
     swing: finite(p.swing) ? Math.min(1, Math.max(0, p.swing)) : 0,
     launchQuantum: finite(p.launchQuantum) && p.launchQuantum > 0 ? p.launchQuantum : TICKS_PER_BAR,
-    masterVolume: finite(p.masterVolume) ? Math.min(6, Math.max(-70, p.masterVolume)) : 0,
+    masterVolume: finite(p.masterVolume) ? p.masterVolume : 0,
     scenes: p.scenes.map((s, i) => ({ ...s, name: typeof s?.name === 'string' ? s.name : `${i + 1}` })),
     tracks: p.tracks.map((t, i) => {
       const { editor, editorLocked, ...rest } = t;
