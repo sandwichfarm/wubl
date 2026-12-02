@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { TICKS_PER_BAR, TRACK_COLORS } from '@wubl/engine';
+  import { formatPosition, PPQ, regionEnd, TICKS_PER_BAR, TRACK_COLORS } from '@wubl/engine';
   import { say, type Store } from '../state.svelte.ts';
 
   let { store }: { store: Store } = $props();
@@ -11,6 +11,20 @@
   const hash = $derived(info ? store.studio.devices.get(info.instanceId)?.handle.hash ?? '' : '');
   const EDITORS = [['', 'AUTO'], ['roll', 'ROLL'], ['steps', 'STEPS'], ['tracker', 'TRACKER']] as const;
   const declaration = $derived(hello ? JSON.stringify({ ...hello, type: undefined }, null, 2) : '');
+  const tv = $derived(store.tracks[store.track]);
+  const region = $derived(store.region?.track === store.track ? store.selectedRegion : null);
+  /** "bars.beats" for a length in ticks. */
+  const fmtLen = (t: number) => { const b = Math.floor(t / TICKS_PER_BAR); const q = Math.round((t % TICKS_PER_BAR) / PPQ); return q ? `${b}.${q}` : `${b}`; };
+  function nudge(field: 'start' | 'length' | 'offset', dir: number, e: MouseEvent) {
+    const r = region;
+    if (!r) return;
+    const d = dir * (e.shiftKey ? TICKS_PER_BAR : PPQ);
+    const L = clip?.lengthTicks ?? TICKS_PER_BAR;
+    store.updateRegion(store.track, r.id, (x) =>
+      field === 'start' ? { ...x, startTick: Math.max(0, x.startTick + d) }
+      : field === 'length' ? { ...x, lengthTicks: Math.max(PPQ, x.lengthTicks + d) }
+      : { ...x, offsetTicks: (((x.offsetTicks + d) % L) + L) % L }, `region:${field}:${r.id}`);
+  }
 </script>
 
 <div class="in">
@@ -28,6 +42,12 @@
           {#each EDITORS as [v, label] (v)}
             <button class:on={(t.editor ?? '') === v} onclick={() => store.setTrackEditor(store.track, (v || undefined) as 'roll' | 'steps' | 'tracker' | undefined)}>{label}</button>
           {/each}
+        </span>
+      </div>
+      <div class="kv"><span>PLAYS FROM</span>
+        <span class="seg">
+          <button class:on={tv?.source !== 'session'} title="Its timeline lane" onclick={() => tv?.source === 'session' && store.backToTimeline(store.track)}>TL</button>
+          <button class:on={tv?.source === 'session'} title="GROOVE: launch a clip to take it off the timeline" onclick={() => tv?.source !== 'session' && store.launch(store.track, store.scene)}>GROOVE</button>
         </span>
       </div>
       <label class="kv chk"><span>LOCK EDITOR</span><input type="checkbox" checked={!!t.editorLocked} disabled={!t.editor} onchange={(e) => store.setTrackEditor(store.track, t.editor, (e.currentTarget as HTMLInputElement).checked)} /></label>
@@ -50,6 +70,19 @@
       {/if}
     </div>
   </details>
+
+  {#if region}
+    <details open>
+      <summary>REGION · bar {Math.floor(region.startTick / TICKS_PER_BAR) + 1}</summary>
+      <div class="sec">
+        {#each [['start', 'START', formatPosition(region.startTick)], ['length', 'LENGTH', `${fmtLen(region.lengthTicks)} BARS`], ['offset', 'OFFSET', `${Math.round(region.offsetTicks / PPQ)} BEATS`]] as [f, label, v] (f)}
+          <div class="kv"><span>{label}</span><span class="seg"><button aria-label={`${label} earlier`} title="a beat · SHIFT a bar" onclick={(e) => nudge(f as 'start', -1, e)}>−</button><b class="rv">{v}</b><button aria-label={`${label} later`} title="a beat · SHIFT a bar" onclick={(e) => nudge(f as 'start', 1, e)}>+</button></span></div>
+        {/each}
+        <div class="kv"><span>ENDS</span><b>{formatPosition(regionEnd(region))}</b></div>
+        <div class="kv"><span></span><span class="seg"><button onclick={() => store.loopSelection()}>LOOP IT</button><button onclick={() => store.duplicateRegion()}>DUPLICATE</button><button class="danger" onclick={() => store.deleteRegion()}>DELETE</button></span></div>
+      </div>
+    </details>
+  {/if}
 
   <details open>
     <summary>MODULE · {hello?.name ?? ref?.kind ?? 'none'}</summary>
@@ -95,6 +128,7 @@
   .seg button.on { background: var(--text); color: var(--ground); }
   .seg button.danger { color: var(--pink); }
   .seg button:disabled { opacity: 0.4; }
+  .rv { min-width: 76px; text-align: center; font-size: 10.5px; }
   .wide { border: 0; border-radius: 2px; padding: 4px; background: #1C1C22; font: 700 10px var(--mono); }
   b.ok { color: var(--green); }
   b.warn { color: var(--yellow); }

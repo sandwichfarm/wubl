@@ -1,4 +1,5 @@
 import type { DeviceEvent } from '@wubl/protocol';
+import { regionEnd, type Region } from './arrangement.ts';
 import type { Clip, Note, Project } from './project.ts';
 import { PPQ, TICKS_PER_BAR, firstTickAtOrAfter, frameAt, quantizeUp, swingTick, tickAt, type TempoSegment } from './time.ts';
 
@@ -19,13 +20,38 @@ export interface BlockPlan {
   readonly beats: readonly Beat[];
 }
 
-/** A sounding clip note: its on frame, and the instrument param ids it locked (p-locks). */
-interface Sounding { readonly pitch: number; readonly offTick: number; readonly on: number; readonly locks?: readonly string[] }
+/**
+ * A sounding clip note: its on frame, and the instrument param ids it locked
+ * (p-locks). `region` is set for a note from a timeline region.
+ */
+interface Sounding { readonly pitch: number; readonly offTick: number; readonly on: number; readonly locks?: readonly string[]; readonly region?: string }
 interface Released { readonly s: Sounding; readonly t: number }
 interface Playing { readonly slot: number; readonly startTick: number }
-interface Queued { readonly slot: number | null; readonly atTick: number }
-/** A clip state change as heard: from `frame` on, `slot` plays (null = stopped). */
-export interface Transition { readonly frame: number; readonly slot: number | null; readonly startTick: number }
+/** A pending change: launch `slot` (null = stop), or with `timeline`, hand the track back to the timeline. */
+interface Queued { readonly slot: number | null; readonly atTick: number; readonly timeline?: true }
+
+/** Where a track's notes come from: its timeline lane, or GROOVE (a launched clip, or silence after a stop). */
+export type Source = 'timeline' | 'session';
+
+/** A clip state change as heard: from `frame` on, `slot` plays (null = stopped) from `source`. */
+export interface Transition { readonly frame: number; readonly slot: number | null; readonly startTick: number; readonly source: Source }
+
+/**
+ * Song position. From transport tick `t` on, the song is at `pos`, advancing
+ * one tick per tick; with a `loop`, a song position that reaches `loop.end`
+ * (having started before it) wraps to `loop.start`.
+ */
+interface Anchor { readonly t: number; readonly pos: number; readonly loop: { readonly start: number; readonly end: number } | null }
+
+/** A linear piece of the song map: transport [t0, t1) plays song from s0; `cap` is where the piece's song time ends (a wrap), else Infinity. */
+interface Piece { readonly t0: number; readonly t1: number; readonly s0: number; readonly cap: number }
+
+/** A GROOVE launch recorded while ● was armed: a region to write into the timeline. Song ticks. */
+export interface Take { readonly track: number; readonly slot: number; readonly startTick: number; readonly lengthTicks: number; readonly offsetTicks: number }
+/** A scene launched while recording: a marker to write. */
+export interface SceneMark { readonly tick: number; readonly row: number }
+
+interface OpenTake { readonly slot: number; readonly t: number; readonly song: number; readonly offset: number }
 
 interface TrackState {
   playing: Playing | null;
@@ -33,6 +59,10 @@ interface TrackState {
   sounding: Sounding[];
   live: DeviceEvent[];
   history: Transition[];
+  source: Source;
+  /** Transport tick from which the current source plays (no note before it is emitted from it). */
+  since: number;
+  take: OpenTake | null;
 }
 
 const SWING_MAX = 240; // ticks; ≥ the largest swing offset, so swung notes are never missed at window edges
@@ -55,6 +85,15 @@ const SWING_MAX = 240; // ticks; ≥ the largest swing offset, so swung notes ar
  * still-sounding note holds a lock on the same param. Overlapping locks on one
  * param are last-writer-wins, and the base comes back only when the last of
  * them ends. Locks never touch the project's params.
+ *
+ * Timeline: the transport tick only ever advances, so launches, beats and
+ * session clips never see the loop. The song position is a separate map from
+ * transport ticks (`Anchor`s), and the loop brace wraps it exactly at the
+ * loop end tick: there is no block-sized gap or repeat at a wrap. Each track
+ * plays from its timeline lane (`source: 'timeline'`) until a GROOVE launch
+ * overrides it (`'session'`, as in Live); `backToTimeline` hands it back.
+ * Timeline notes go through the same note-on, note-off and p-lock paths as
+ * clip notes; they are cut at their region's end and at a loop wrap.
  */
 export class Scheduler {
   readonly sampleRate: number;
@@ -67,6 +106,19 @@ export class Scheduler {
   private readonly tracks: TrackState[];
   private readonly params = new Map<string, DeviceEvent[]>();
   private panicPending = false;
+  private anchors: Anchor[] = [{ t: 0, pos: 0, loop: null }];
+  /** Song tick the transport starts from when it is started without one (a launch, a scene, play). */
+  cue = 0;
+  /** When true, the loop brace is ignored (export renders the song start to end). */
+  ignoreLoop = false;
+  /** ● armed: GROOVE launches become takes (and scene launches marks) while playing. */
+  recording = false;
+  private takes: Take[] = [];
+  private marks: SceneMark[] = [];
+  private pendingScenes: { row: number; atTick: number }[] = [];
+  private pendingSeek: { atTick: number; pos: number } | null = null;
+  /** The transport tick at which a seek lands inside the window being planned, else null. */
+  private seekAt: number | null = null;
   /**
    * Base (unlocked) value of an instrument param, used to restore after a
    * p-lock. Return undefined for an unknown param: the lock is then skipped.
@@ -78,17 +130,27 @@ export class Scheduler {
     this.sampleRate = sampleRate;
     this.blockFrames = blockFrames;
     this.seg = { tick0: 0, frame0: 0, bpm: project.bpm };
-    this.tracks = project.tracks.map(() => ({ playing: null, queued: null, sounding: [], live: [], history: [] }));
+    this.tracks = project.tracks.map(() => ({ playing: null, queued: null, sounding: [], live: [], history: [], source: 'timeline' as Source, since: 0, take: null }));
   }
 
   get bpm(): number { return this.seg.bpm; }
 
-  /** Start the transport at the frontier (tick 0 sounds at the next block not yet requested). */
-  play(): void {
+  /**
+   * Start the transport at the frontier (tick 0 sounds at the next block not
+   * yet requested), with the song at `from` (song ticks).
+   */
+  play(from = this.cue): void {
     if (this.playing) return;
     this.playing = true;
     this.prevSegs = [];
     this.seg = { tick0: 0, frame0: this.frontier, bpm: this.project.bpm };
+    this.anchors = [{ t: 0, pos: Math.max(0, Math.round(from)), loop: this.loop() }];
+    this.pendingSeek = null;
+    for (const ts of this.tracks) {
+      ts.since = 0;
+      ts.history.push({ frame: this.frontier, slot: null, startTick: 0, source: ts.source });
+      if (ts.history.length > 16) ts.history.shift();
+    }
   }
 
   /** Stop the transport: every clip stops and every sounding note is released at the frontier. */
@@ -100,10 +162,14 @@ export class Scheduler {
       for (const s of ts.sounding) { ts.live.push({ t: this.frontier, kind: 'off', note: s.pitch }); rel.push({ s, t: this.frontier }); }
       ts.sounding = [];
       this.restore(i, ts, rel, ts.live);
-      if (ts.playing) ts.history.push({ frame: this.frontier, slot: null, startTick: X });
+      this.closeTake(i, ts, X);
+      ts.history.push({ frame: this.frontier, slot: null, startTick: X, source: ts.source });
+      if (ts.history.length > 16) ts.history.shift();
       ts.playing = null;
       ts.queued = null;
     });
+    this.pendingScenes = [];
+    this.pendingSeek = null;
     this.playing = false;
   }
 
@@ -141,15 +207,89 @@ export class Scheduler {
   /** Launch a whole row; tracks with an empty slot stop. */
   launchScene(row: number): void {
     const wasPlaying = this.playing;
+    this.pendingScenes.push({ row, atTick: wasPlaying ? quantizeUp(firstTickAtOrAfter(this.seg, this.frontier, this.sampleRate), this.project.launchQuantum) : 0 });
     this.project.tracks.forEach((t, i) => {
       const has = t.slots[row] != null;
       if (!wasPlaying) {
-        if (has) this.tracks[i]!.queued = { slot: row, atTick: 0 };
+        // Every track follows the scene, an empty slot as a stop (it leaves the timeline too).
+        this.tracks[i]!.queued = { slot: has ? row : null, atTick: 0 };
       } else {
         this.launch(i, has ? row : null);
       }
     });
     if (!wasPlaying) this.play();
+  }
+
+  /**
+   * Hand every track a GROOVE launch took over back to its timeline lane, on
+   * the next launch quantum (at once when stopped).
+   */
+  backToTimeline(track?: number): void {
+    const all = this.tracks.filter((_, i) => track === undefined || i === track);
+    if (!this.playing) {
+      for (const ts of all) { ts.source = 'timeline'; ts.queued = null; ts.playing = null; }
+      return;
+    }
+    const at = quantizeUp(firstTickAtOrAfter(this.seg, this.frontier, this.sampleRate), this.project.launchQuantum);
+    for (const ts of all) {
+      if (ts.source === 'session' || (ts.queued && !ts.queued.timeline)) ts.queued = { slot: null, atTick: at, timeline: true };
+    }
+  }
+
+  /**
+   * Move the song position to `song` (stopped: set the cue). Playing, the jump
+   * lands on the next launch quantum, as a launch does, so the song's bar grid
+   * stays on the transport's; timeline notes sounding are released there and
+   * GROOVE clips keep running.
+   */
+  seek(song: number): void {
+    const pos = Math.max(0, Math.round(song));
+    if (!this.playing) { this.cue = pos; return; }
+    const now = firstTickAtOrAfter(this.seg, this.frontier, this.sampleRate);
+    this.pendingSeek = { atTick: quantizeUp(now, this.project.launchQuantum), pos };
+  }
+
+  /**
+   * Arm or disarm recording the jam. Only launches made while armed are
+   * recorded (a clip already playing when ● is pressed is not: ● alone is
+   * also how notes are recorded into a looping clip). Disarming ends every
+   * take at the frontier.
+   */
+  setRecording(on: boolean): void {
+    if (on === this.recording) return;
+    this.recording = on;
+    if (on || !this.playing) return;
+    const X = firstTickAtOrAfter(this.seg, this.frontier, this.sampleRate);
+    this.tracks.forEach((ts, i) => this.closeTake(i, ts, X));
+  }
+
+  /** Takes and scene marks recorded so far (cleared). */
+  drainTakes(): { takes: Take[]; marks: SceneMark[] } {
+    const out = { takes: this.takes, marks: this.marks };
+    this.takes = [];
+    this.marks = [];
+    return out;
+  }
+
+  /** Takes still open (for drawing a growing region), up to transport tick `now`. */
+  openTakes(now: number): Take[] {
+    const out: Take[] = [];
+    this.tracks.forEach((ts, i) => {
+      const k = ts.take;
+      if (k && now > k.t) out.push({ track: i, slot: k.slot, startTick: k.song, lengthTicks: now - k.t, offsetTicks: k.offset });
+    });
+    return out;
+  }
+
+  private openTake(ts: TrackState, slot: number, t: number, offset: number): void {
+    ts.take = { slot, t, song: this.songAt(t), offset };
+  }
+
+  private closeTake(i: number, ts: TrackState, t: number): void {
+    const k = ts.take;
+    if (!k) return;
+    ts.take = null;
+    if (t > k.t) this.takes.push({ track: i, slot: k.slot, startTick: k.song, lengthTicks: t - k.t, offsetTicks: k.offset });
   }
 
   /** A live note (keyboard, MIDI) for a track's instrument, at the frontier. */
@@ -173,6 +313,22 @@ export class Scheduler {
     if (this.playing) {
       const ta = firstTickAtOrAfter(this.seg, fa, this.sampleRate);
       const tb = firstTickAtOrAfter(this.seg, fb, this.sampleRate);
+      this.followLoop(ta);
+      this.seekAt = null;
+      if (this.pendingSeek && this.pendingSeek.atTick < tb) {
+        const X = Math.max(this.pendingSeek.atTick, ta);
+        this.anchors.push({ t: X, pos: this.pendingSeek.pos, loop: this.loop() });
+        if (this.anchors.length > 16) this.anchors.shift();
+        this.pendingSeek = null;
+        this.seekAt = X;
+      }
+      if (this.pendingScenes.length) {
+        this.pendingScenes = this.pendingScenes.filter((q) => {
+          if (q.atTick >= tb) return true;
+          if (this.recording) this.marks.push({ tick: this.songAt(Math.max(q.atTick, ta)), row: q.row });
+          return false;
+        });
+      }
       this.tracks.forEach((ts, i) => this.trackWindow(i, ts, ta, tb, notes[i]!));
       for (let k = Math.max(0, Math.ceil(ta / PPQ)) * PPQ; k < tb; k += PPQ) {
         beats.push({ frame: frameAt(this.seg, k, this.sampleRate), accent: k % TICKS_PER_BAR === 0 });
@@ -205,29 +361,161 @@ export class Scheduler {
 
   private trackWindow(i: number, ts: TrackState, ta: number, tb: number, out: DeviceEvent[]): void {
     let cursor = ta;
+    const sk = this.seekAt;
+    if (sk !== null && ts.source === 'timeline' && !(ts.queued && ts.queued.atTick <= sk)) {
+      // A seek: the old song position up to it, its notes released there, the new one from it.
+      this.sourceOns(i, ts, cursor, sk, out);
+      this.emitOffs(i, ts, sk, out);
+      this.emitOffsBefore(i, ts, sk, out);
+      ts.since = sk;
+      cursor = sk;
+    }
     if (ts.queued && ts.queued.atTick < tb) {
-      const X = Math.max(ts.queued.atTick, ta);
-      if (ts.playing) this.emitOns(i, ts, ts.playing, ta, X, out);
+      const X = Math.max(ts.queued.atTick, cursor);
+      this.sourceOns(i, ts, cursor, X, out);
       this.emitOffs(i, ts, X, out);
       this.emitOffsBefore(i, ts, X, out);
-      const slot = ts.queued.slot;
-      ts.playing = slot !== null && this.clipAt(i, slot) ? { slot, startTick: X } : null;
-      ts.queued = null;
-      ts.history.push({ frame: frameAt(this.seg, X, this.sampleRate), slot: ts.playing?.slot ?? null, startTick: X });
-      if (ts.history.length > 16) ts.history.shift();
-      cursor = X;
-    }
-    if (ts.playing) {
-      if (!this.clipAt(i, ts.playing.slot)) {
-        // The playing clip was deleted: stop the track here.
-        this.emitOffs(i, ts, cursor, out);
-        ts.history.push({ frame: frameAt(this.seg, cursor, this.sampleRate), slot: null, startTick: cursor });
+      const q = ts.queued;
+      if (q.timeline) {
+        ts.source = 'timeline';
         ts.playing = null;
       } else {
-        this.emitOns(i, ts, ts.playing, cursor, tb, out);
+        ts.source = 'session';
+        ts.playing = q.slot !== null && this.clipAt(i, q.slot) ? { slot: q.slot, startTick: X } : null;
+      }
+      ts.since = X;
+      ts.queued = null;
+      ts.history.push({ frame: frameAt(this.seg, X, this.sampleRate), slot: ts.playing?.slot ?? null, startTick: X, source: ts.source });
+      if (ts.history.length > 16) ts.history.shift();
+      if (this.recording) {
+        this.closeTake(i, ts, X);
+        if (ts.playing) this.openTake(ts, ts.playing.slot, X, 0);
+      }
+      cursor = X;
+    }
+    if (ts.source === 'session' && ts.playing && !this.clipAt(i, ts.playing.slot)) {
+      // The playing clip was deleted: stop the track here.
+      this.emitOffs(i, ts, cursor, out);
+      ts.history.push({ frame: frameAt(this.seg, cursor, this.sampleRate), slot: null, startTick: cursor, source: 'session' });
+      ts.playing = null;
+      this.closeTake(i, ts, cursor);
+    }
+    if (ts.source === 'timeline') this.releaseOrphans(i, ts, cursor, out);
+    this.sourceOns(i, ts, cursor, tb, out);
+    this.emitOffsBefore(i, ts, tb, out);
+  }
+
+  /** Note-ons in [from, to) from whatever the track plays now. */
+  private sourceOns(i: number, ts: TrackState, from: number, to: number, out: DeviceEvent[]): void {
+    if (ts.source === 'session') { if (ts.playing) this.emitOns(i, ts, ts.playing, from, to, out); }
+    else this.timelineOns(i, ts, from, to, out);
+  }
+
+  // ---------------------------------------------------------------- song position
+
+  private loop(): Anchor['loop'] {
+    const l = this.project.arrangement?.loop;
+    return !this.ignoreLoop && l && l.on && l.endTick > l.startTick ? { start: l.startTick, end: l.endTick } : null;
+  }
+
+  /** The loop brace changed while playing: re-anchor at `X` so the song position never jumps backwards in time already decided. */
+  private followLoop(X: number): void {
+    const a = this.anchors[this.anchors.length - 1]!;
+    const l = this.loop();
+    if (l?.start === a.loop?.start && l?.end === a.loop?.end) return;
+    this.anchors.push({ t: X, pos: this.songAt(X), loop: l });
+    if (this.anchors.length > 16) this.anchors.shift();
+  }
+
+  private anchorAt(t: number): Anchor {
+    for (let i = this.anchors.length - 1; i > 0; i--) if (this.anchors[i]!.t <= t) return this.anchors[i]!;
+    return this.anchors[0]!;
+  }
+
+  /** The song tick at transport tick `t`. */
+  songAt(t: number): number {
+    const a = this.anchorAt(t);
+    const p = a.pos + (t - a.t);
+    const l = a.loop;
+    if (!l || a.pos >= l.end || p < l.end) return p;
+    return l.start + ((p - l.end) % (l.end - l.start));
+  }
+
+  /** Linear pieces of the song map over transport [A, B). */
+  private pieces(A: number, B: number): Piece[] {
+    const out: Piece[] = [];
+    for (let j = 0; j < this.anchors.length; j++) {
+      const a = this.anchors[j]!;
+      const lo = j === 0 ? A : Math.max(A, a.t);
+      const hi = j + 1 < this.anchors.length ? Math.min(B, this.anchors[j + 1]!.t) : B;
+      if (lo >= hi) continue;
+      const l = a.loop;
+      if (!l || a.pos >= l.end) { out.push({ t0: lo, t1: hi, s0: a.pos + (lo - a.t), cap: Infinity }); continue; }
+      let t = lo;
+      while (t < hi) {
+        const s = this.songAt(t);
+        const t1 = Math.min(hi, t + (l.end - s));
+        out.push({ t0: t, t1, s0: s, cap: l.end });
+        t = t1;
       }
     }
-    this.emitOffsBefore(i, ts, tb, out);
+    return out;
+  }
+
+  /** Release timeline notes whose region was deleted. */
+  private releaseOrphans(i: number, ts: TrackState, X: number, out: DeviceEvent[]): void {
+    if (!ts.sounding.some((s) => s.region)) return;
+    const lane = this.project.arrangement?.lanes[i] ?? [];
+    const t = frameAt(this.seg, X, this.sampleRate);
+    const keep: Sounding[] = [];
+    const rel: Released[] = [];
+    for (const s of ts.sounding) {
+      if (s.region && s.offTick > X && !lane.some((r) => r.id === s.region)) { out.push({ t, kind: 'off', note: s.pitch }); rel.push({ s, t }); }
+      else keep.push(s);
+    }
+    ts.sounding = keep;
+    this.restore(i, ts, rel, out);
+  }
+
+  /**
+   * Note-ons from the track's timeline lane with (swung) transport tick in
+   * [from, to). Swing is applied on the song grid; a note swung to or past the
+   * end of its region or of the loop plays unswung. A note is cut at its
+   * region's end and at a loop wrap.
+   */
+  private timelineOns(i: number, ts: TrackState, from: number, to: number, out: DeviceEvent[]): void {
+    const lane = this.project.arrangement?.lanes[i];
+    if (!lane || lane.length === 0 || to <= from) return;
+    const swing = this.project.swing;
+    const hits: { T: number; n: Note; off: number; r: Region }[] = [];
+    for (const pc of this.pieces(Math.max(ts.since, from - SWING_MAX), to)) {
+      const sEnd = pc.s0 + (pc.t1 - pc.t0);
+      for (const r of lane) {
+        const clip = this.clipAt(i, r.slot);
+        if (!clip || clip.lengthTicks <= 0) continue;
+        const R1 = regionEnd(r);
+        const sa = Math.max(pc.s0, r.startTick);
+        const sb = Math.min(sEnd, R1);
+        if (sa >= sb) continue;
+        const L = clip.lengthTicks;
+        const base0 = r.startTick - r.offsetTicks;
+        const cap = Math.min(R1, pc.cap);
+        for (let k = Math.floor((sa - base0) / L) - 1, kMax = Math.floor((sb - 1 - base0) / L); k <= kMax; k++) {
+          for (const n of clip.notes) {
+            if (n.tick < 0 || n.tick >= L || n.dur <= 0) continue;
+            const s = base0 + k * L + n.tick;
+            if (s < sa || s >= sb) continue;
+            let sw = swingTick(s, swing);
+            if (sw >= cap) sw = s;
+            const T = pc.t0 + (sw - pc.s0);
+            if (T < from || T >= to) continue;
+            hits.push({ T, n, off: T + Math.min(n.dur, cap - sw), r });
+          }
+        }
+      }
+    }
+    hits.sort((a, b) => a.T - b.T || a.n.pitch - b.n.pitch);
+    for (const h of hits) this.noteOn(i, ts, h.n, h.T, h.off, out, h.r.id);
   }
 
   /** Note-ons of a looping clip with start tick in [from, to). */
@@ -244,18 +532,23 @@ export class Scheduler {
         if (n.tick < 0 || n.tick >= L || n.dur <= 0) continue;
         const s = swingTick(base + n.tick, swing);
         if (s < from || s >= to || s < p.startTick) continue;
-        const t = frameAt(this.seg, s, this.sampleRate);
-        // Retriggering a sounding pitch releases it first, at the same frame.
-        const idx = ts.sounding.findIndex((x) => x.pitch === n.pitch);
-        let prev: Sounding | undefined;
-        if (idx >= 0) { out.push({ t, kind: 'off', note: n.pitch }); prev = ts.sounding.splice(idx, 1)[0]; }
-        const locks = this.emitNoteFx(i, n, t, out);
-        out.push({ t, kind: 'on', note: n.pitch, vel: n.vel });
-        ts.sounding.push(locks ? { pitch: n.pitch, offTick: s + n.dur, on: t, locks } : { pitch: n.pitch, offTick: s + n.dur, on: t });
-        // After the new note is sounding, so a lock it re-takes is not restored.
-        if (prev) this.restore(i, ts, [{ s: prev, t }], out);
+        this.noteOn(i, ts, n, s, s + n.dur, out);
       }
     }
+  }
+
+  /** Sound note `n` at tick `s` until `offTick`. */
+  private noteOn(i: number, ts: TrackState, n: Note, s: number, offTick: number, out: DeviceEvent[], region?: string): void {
+    const t = frameAt(this.seg, s, this.sampleRate);
+    // Retriggering a sounding pitch releases it first, at the same frame.
+    const idx = ts.sounding.findIndex((x) => x.pitch === n.pitch);
+    let prev: Sounding | undefined;
+    if (idx >= 0) { out.push({ t, kind: 'off', note: n.pitch }); prev = ts.sounding.splice(idx, 1)[0]; }
+    const locks = this.emitNoteFx(i, n, t, out);
+    out.push({ t, kind: 'on', note: n.pitch, vel: n.vel });
+    ts.sounding.push({ pitch: n.pitch, offTick, on: t, ...(locks ? { locks } : {}), ...(region ? { region } : {}) });
+    // After the new note is sounding, so a lock it re-takes is not restored.
+    if (prev) this.restore(i, ts, [{ s: prev, t }], out);
   }
 
   /** Emit a note's p-locks (as param events) and note FX at its note-on frame. Returns the locked param ids. */
@@ -338,18 +631,32 @@ export class Scheduler {
     return tickAt(seg, frame, this.sampleRate);
   }
 
-  /** What a track sounds like at an audible frame: playing slot, its start tick, and any pending launch. */
-  trackAt(track: number, frame: number): { slot: number | null; startTick: number; queued: number | null | undefined } {
+  /** Song tick sounding at an audible frame, or null when stopped. */
+  songTickAtFrame(frame: number): number | null {
+    const t = this.tickAtFrame(frame);
+    return t === null ? null : this.songAt(t);
+  }
+
+  /**
+   * What a track sounds like at an audible frame: playing slot, its start tick,
+   * the source it plays from, and any pending launch (`queued`; `back` when the
+   * pending change hands it back to the timeline).
+   */
+  trackAt(track: number, frame: number): { slot: number | null; startTick: number; queued: number | null | undefined; source: Source; back: boolean } {
     const ts = this.tracks[track];
-    if (!ts) return { slot: null, startTick: 0, queued: undefined };
+    if (!ts) return { slot: null, startTick: 0, queued: undefined, source: 'timeline', back: false };
     let slot: number | null = null;
     let startTick = 0;
+    let source: Source | undefined;
     let pending: Transition | undefined;
     for (const h of ts.history) {
-      if (h.frame <= frame) { slot = h.slot; startTick = h.startTick; } else { pending ??= h; }
+      if (h.frame <= frame) { slot = h.slot; startTick = h.startTick; source = h.source; } else { pending ??= h; }
     }
-    const queued = ts.queued ? ts.queued.slot : pending ? pending.slot : undefined;
-    return { slot, startTick, queued };
+    // No change heard yet: every track starts on its timeline.
+    source ??= pending ? 'timeline' : ts.source;
+    const back = ts.queued ? !!ts.queued.timeline : !!pending && pending.source === 'timeline' && source === 'session';
+    const queued = ts.queued ? (ts.queued.timeline ? undefined : ts.queued.slot) : pending && pending.source === 'session' ? pending.slot : undefined;
+    return { slot, startTick, queued, source, back };
   }
 }
 

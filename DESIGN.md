@@ -41,19 +41,20 @@ wubl's layout is malleable too: every pane shows one of several **views of the s
 | Pane | Views | AUTO (unpinned) follows |
 |---|---|---|
 | left | BROWSER | modules grouped by the kind they declare; LOAD at the foot |
-| centre | GROOVE · MIX · TRACKER (the scene tracker: every track of one scene) | pinned; `1 2 3` switch it |
-| bottom | ROLL · STEPS · TRACKER · CHAIN · SURFACE | the selected track's editor setting: voices → STEPS, otherwise ROLL, or a locked TRACKER |
-| right | PARAMS · INSPECT · SURFACE | PARAMS when the track has a module, otherwise INSPECT |
+| centre | GROOVE · TIMELINE · MIX · TRACKER (the scene tracker: every track of one scene) | pinned; `1 2 3 4` switch it |
+| bottom | ROLL · STEPS · TRACKER · CHAIN · SURFACE · DECK (transport, Q volume · W pan · E R the module page, 8 launch + 8 stop pads) | the selected track's editor setting: voices → STEPS, otherwise ROLL, or a locked TRACKER |
+| right | PARAMS · INSPECT · SURFACE | INSPECT when a timeline region is selected; else PARAMS when the track has a module, otherwise INSPECT |
 
 - Every pane bar has a view picker, **○ AUTO / ● PIN**, **⤢** (maximise: the old full-screen device and clip views) and **—** (collapse to a rail).
-- **Layouts** are saved pane states: COMPOSE (`⇧1`), TRACK (`⇧2`), MIX (`⇧3`), plus your own. They belong to the person, not the song.
+- **Layouts** are saved pane states: COMPOSE (`⇧1`), TRACK (`⇧2`), ARRANGE (`⇧3`: TIMELINE, editor below, INSPECT), MIX + DECK (`⇧4`), MIX (`⇧5`), plus your own. They belong to the person, not the song.
 - ROLL, STEPS and TRACKER are views of the same notes; the tracker packs notes into lanes so every note shows exactly once (lossless). A track can lock its editor.
 - Panes fold as the window narrows: below 1280 px they slim down, and below 1100 px the browser becomes a rail.
 
 ## Interaction grammar
 
 - **Keyboard first, never keyboard-only.** Every action has a key (press `?`, or `/` to find anything), and the mouse and touch work everywhere.
-- **One focused pane,** marked by an orange line on its bar. Click a pane or press `` ` `` to move focus. Arrows, ENTER and BACKSPACE go to the focused pane; SPACE, Q W E R, `[ ] - =`, `1–3`, `⇧1–3`, `/` and `⌘Z` work everywhere.
+- **One focused pane,** marked by an orange line on its bar. Click a pane or press `` ` `` to move focus. Arrows, ENTER and BACKSPACE go to the focused pane; SPACE, Q W E R, `[ ] - =`, `1–4`, `⇧1–5`, `/` and `⌘Z` work everywhere.
+- **The timeline, as in Live.** Each track plays its lane until a GROOVE launch takes it over (the lane dims and its header says GROOVE). **↩ BACK TO TIMELINE** hands every track back on the next launch quantum. Regions are placed clips: they play a slot's clip from a song position, for a length, at an offset into the clip, and loop it. The loop brace wraps the song position on the exact tick; the transport keeps counting, so launches and the metronome never jump. With ● armed, launches in GROOVE are written as regions and scene launches as markers. ● alone, with no launch, still only records notes into the playing clip.
 - **Selection is shared.** The selected track, clip and module are the same in every pane, so panes stay in step.
 - **Encoders:** hold Q/W/E/R and press ↑/↓, drag vertically, or scroll. SHIFT gives fine control and a double-click resets. The PARAMS rows the encoders turn are marked Q W E R.
 - **Header values are chips:** drag ↕ or scroll to change, click to type, double-click to reset (BPM, swing, launch quantise, octave, velocity).

@@ -21,10 +21,10 @@
     const bottom = (v: BottomView): Command => ({ group: 'EDITOR', label: `Editor: ${v.toUpperCase()}`, run: () => { s.setLayout((l) => ({ ...l, bottom: { ...l.bottom, open: true, view: v } })); s.focus = 'bottom'; } });
     const right = (v: RightView): Command => ({ group: 'SIDEBAR', label: `Sidebar: ${v.toUpperCase()}`, run: () => { s.setLayout((l) => ({ ...l, right: { open: true, view: v } })); s.focus = 'right'; } });
     return [
-      centre('groove', 'Groove', '1'), centre('mix', 'Mix', '2'), centre('tracker', 'Scene tracker', '3'),
+      centre('groove', 'Groove', '1'), centre('timeline', 'Timeline', '2'), centre('mix', 'Mix', '3'), centre('tracker', 'Scene tracker', '4'),
       ...BUILTIN_PRESETS.map((p, i) => ({ group: 'LAYOUT', label: `Layout ${p}`, keys: `⇧${i + 1}`, run: () => s.usePreset(p) })),
       ...Object.keys(s.userPresets).map((p) => ({ group: 'LAYOUT', label: `Layout ${p}`, run: () => s.usePreset(p) })),
-      ...(['roll', 'steps', 'tracker', 'chain', 'surface'] as const).map(bottom),
+      ...(['roll', 'steps', 'tracker', 'chain', 'surface', 'deck'] as const).map(bottom),
       { group: 'EDITOR', label: 'Editor: AUTO', run: () => s.setLayout((l) => ({ ...l, bottom: { ...l.bottom, open: true, view: null } })) },
       { group: 'EDITOR', label: 'Maximise editor', run: () => s.setLayout((l) => ({ ...l, bottom: { ...l.bottom, open: true, max: !l.bottom.max } })) },
       ...(['params', 'inspect', 'surface'] as const).map(right),
@@ -36,6 +36,14 @@
       { group: 'TRANSPORT', label: s.metronome ? 'Metronome off' : 'Metronome on', run: () => s.setMetronome(!s.metronome) },
       { group: 'TRANSPORT', label: 'Tap tempo', run: () => s.tap() },
       { group: 'TRANSPORT', label: 'Stop all clips', run: () => s.stopAll() },
+      { group: 'TIMELINE', label: 'Back to timeline (every track)', run: () => s.backToTimeline() },
+      { group: 'TIMELINE', label: s.arrangement.loop.on ? 'Loop off' : 'Loop on', keys: 'L', run: () => s.toggleLoop() },
+      { group: 'TIMELINE', label: 'Place selected scene at the position', keys: '⇧ENTER', run: () => { if (!s.placeScene(s.scene, s.cue)) s.flash('that scene is empty'); } },
+      { group: 'TIMELINE', label: 'Place selected clip at the position', keys: 'ENTER', run: () => { if (!s.placeClip(s.track, s.scene, s.cue)) s.flash('that slot is empty'); } },
+      { group: 'TIMELINE', label: 'Duplicate region', keys: '⌘D', run: () => s.duplicateRegion() },
+      { group: 'TIMELINE', label: 'Delete region', run: () => s.deleteRegion() },
+      { group: 'TIMELINE', label: 'Go to song start', keys: 'HOME', run: () => s.seek(0) },
+      ...s.arrangement.markers.map((m) => ({ group: 'MARKER', label: `Go to marker ${m.name}`, run: () => s.seek(m.tick) })),
       { group: 'EDIT', label: 'Undo', keys: '⌘Z', run: () => s.undo() },
       { group: 'EDIT', label: 'Redo', keys: '⌘⇧Z', run: () => s.redo() },
       { group: 'EDIT', label: 'Copy clip', keys: '⌘C', run: () => s.copyClip() },

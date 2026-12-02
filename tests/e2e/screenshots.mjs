@@ -68,7 +68,7 @@ try {
   await page.keyboard.press('Escape');
 
   // MIX layout.
-  await page.keyboard.press('Shift+Digit3');
+  await ev(() => window.__wubl.usePreset('MIX'));
   await shot('06-mix-layout');
 
   // Per-clip tracker in the bottom pane, maximised (the old CLIP view).
@@ -93,6 +93,29 @@ try {
   await page.keyboard.type('trac');
   await shot('10-finder');
   await page.keyboard.press('Escape');
+
+  // ARRANGE: the demo's scenes on the timeline, a loop, KEYS overridden from GROOVE.
+  await ev(() => {
+    const s = window.__wubl;
+    if (s.playing) s.togglePlay();
+    let at = 0;
+    for (const r of [0, 1, 2, 3]) { const bars = s.sceneBars(r) * 4; s.placeScene(r, at, bars); at += bars * 3840; }
+    s.setLoop(() => ({ startTick: 8 * 3840, endTick: 16 * 3840, on: true }));
+    s.usePreset('ARRANGE');
+    s.backToTimeline();
+    s.seek(8 * 3840);
+    s.togglePlay();
+    s.launch(2, 4);
+    s.track = 0; s.selectRegion(0, s.arrangement.lanes[0][1].id);
+  });
+  await page.waitForTimeout(4500);
+  await shot('12-arrange');
+
+  // MIX + DECK.
+  await ev(() => { const s = window.__wubl; s.usePreset('MIX + DECK'); s.track = 1; s.scene = 1; s.launchScene(1); });
+  await page.waitForTimeout(2500);
+  await shot('13-mix-deck');
+  await ev(() => { const s = window.__wubl; if (s.playing) s.togglePlay(); s.usePreset('COMPOSE'); });
 
   // Narrow window: panes fold.
   await page.setViewportSize({ width: 1180, height: 800 });

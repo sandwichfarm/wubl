@@ -67,6 +67,32 @@ try {
   await page.reload();
   await waitDevices(page, 7);
 
+  // ---------------------------------------------------------------- 10. timeline export = the same song played from GROOVE
+  {
+    // The demo's scene sequence placed on the timeline, scene by scene, for the bars the scene export gives each.
+    const seq = await page.evaluate(() => {
+      const s = window.__wubl;
+      const rows = [...Array(8).keys()].filter((r) => s.project.tracks.some((t) => t.slots[r]));
+      let at = 0;
+      for (const r of rows) { const bars = s.sceneBars(r) * 2; s.placeScene(r, at, bars); at += bars * 3840; }
+      return { rows: rows.length, end: at, markers: s.arrangement.markers.length, hasTimeline: s.hasTimeline };
+    });
+    const scenes = await exportScene(page, 'scenes');
+    const timeline = await exportScene(page, 'song'); // has regions now: renders the timeline
+    const a = samples(scenes);
+    const b = samples(timeline);
+    let peak = 0; for (let i = 0; i < b.length; i++) peak = Math.max(peak, Math.abs(b[i]));
+    let first = -1; let diff = 0;
+    for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) { diff++; if (first < 0) first = i; }
+    const bpm = await page.evaluate(() => window.__wubl.project.bpm);
+    const where = first < 0 ? '' : `, ${diff} differ from ${(first / 2 / 48000).toFixed(4)} s (bar ${(first / 2 / 48000 / (240 / bpm) + 1).toFixed(3)})`;
+    check('10 timeline export is byte-identical to the scene sequence it was built from', seq.hasTimeline && scenes.equals(timeline) && peak > 300,
+      `${seq.rows} scenes → ${seq.markers} markers, ${a.length} vs ${b.length} samples, peak ${peak}${where}`);
+    const again = await exportScene(page, 'timeline');
+    check('10 timeline export is deterministic', again.equals(timeline), `${again.length} bytes`);
+    await page.evaluate(() => window.__wubl.edit((p) => { const { arrangement, ...rest } = p; return rest; }));
+  }
+
   // ---------------------------------------------------------------- 4. timing through the product: exact beat spacing in an export
   {
     await page.evaluate(async () => {
@@ -129,7 +155,7 @@ try {
       window.__x0 = window.__wubl.xruns;
       window.__wubl.launchScene(0);
     });
-    const views = ['1', '2', '3', '1'];
+    const views = ['1', '2', '3', '4'];
     for (let sec = 0; sec < 30; sec++) {
       await page.keyboard.press(views[sec % 4]);
       for (let k = 0; k < 5; k++) {
