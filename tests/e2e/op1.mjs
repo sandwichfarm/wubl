@@ -63,8 +63,11 @@ try {
       s.setLayout((l) => ({ ...l, bottom: { open: true, view: 'surface', max: false }, right: { open: true, view: 'params' } }));
     }, slot);
     await page.waitForTimeout(2200);
-    const st = await ev((k) => window.__wubl.devices.find((d) => d.kind === k)?.status, `op1-${kind}`);
-    check(`${kind} still streaming while playing`, st === 'streaming', st);
+    const x0 = await ev(() => window.__wubl.xruns);
+    await page.waitForTimeout(1500);
+    const st = await ev((k) => ({ status: window.__wubl.devices.find((d) => d.kind === k)?.status, xruns: window.__wubl.xruns, master: window.__wubl.meters.peaks[4] }), `op1-${kind}`);
+    check(`${kind} still streaming while playing`, st.status === 'streaming', st.status);
+    check(`${kind} makes sound, no underruns while its screen is drawn`, st.master > 0 && st.xruns - x0 <= 1, `track 5 peak ${st.master.toFixed(3)}, xruns +${st.xruns - x0}`);
     // The OP-1 screen as the studio draws it, and the module's params beside it.
     // The surface frame sits over the largest on-screen surface slot.
     const box = await page.evaluate(() => {
@@ -76,7 +79,7 @@ try {
     });
     if (box) await page.screenshot({ path: join(out, `${kind}.png`), clip: { x: box.x - 6, y: box.y - 6, width: box.width + 12, height: box.height + 12 } });
     else check(`${kind} surface frame found`, false);
-    await page.screenshot({ path: join(out, `${kind}-studio.png`) });
+    if (kind === 'cluster' || kind === 'mother') await page.screenshot({ path: join(out, `${kind}-studio.png`) });
     console.log(`wrote ${kind}.png`);
   };
 
@@ -92,7 +95,6 @@ try {
     await show(kind, 1);
   }
   const xr = await ev(() => window.__wubl.devices.filter((d) => d.status !== "streaming").map((d) => `${d.kind}#${d.instanceId}:${d.status}:${d.error ?? ""}:t${d.track}s${d.slot}`));
-  console.log('  instrument now:', await ev(() => window.__wubl.selectedTrack.instrument?.id), await ev(() => window.__wubl.devices.map((d) => d.instanceId + ':' + d.status).join(' ')));
   check('no module stopped', xr.length === 0, xr.join(' '));
   check('no page errors', errors.length === 0, errors.slice(0, 5).join(' | '));
   await browser.close();

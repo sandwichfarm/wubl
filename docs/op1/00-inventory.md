@@ -1,6 +1,6 @@
 # OP-1 engines and effects: inventory
 
-Step 1 of the OP-1 modules work. Source: Teenage Engineering's OP-1 field guide v1.7.0 (web and PDF) and the original OP-1 guide's reference chapter; firmware history from the Field changelog and the op1hacks archive.
+Step 1 of the OP-1 modules work. **Status: the 23 buildable items are built** as `devices/op1-<id>` (screenshots in [screenshots/](screenshots/), mockups in [mockups/](mockups/)); sampler, drum sampler and vocoder are still blocked. Source: Teenage Engineering's OP-1 field guide v1.7.0 (web and PDF) and the original OP-1 guide's reference chapter; firmware history from the Field changelog and the op1hacks archive.
 The guides give each encoder's **label**, not its behaviour, so "what it does" is read from the labels and screenshots. Screens are described from the Field 1.7.0 PDF.
 
 **Encoders → wubl.** OP-1 blue / green / white / orange (on the Field: blue / ochre / gray / orange) map to wubl's Q W E R, which are already blue / green / white / orange.
@@ -58,3 +58,8 @@ The guides give each encoder's **label**, not its behaviour, so "what it does" i
 14 synth engines, 2 drum engines, 10 effects = **26**.
 - **Buildable now: 23.** 11 synths, dbox, 10 effects (5 need an added MIX page), and amp as an effect.
 - **Blocked: 3** (sampler, drum sampler, vocoder). Each needs a protocol or shell change first.
+
+## How the modules are built
+- `packages/op1`: `defineSynth` (the engine's T1 page, a SHIFT page for dsynth, and the shared **ENV** page (attack, decay, sustain, release) and **PLAY** page (poly, mono, legato, unison; portamento; volume), with 6 voices) and `defineFx` (it owns the dry/wet blend, so MIX 0 is bit-exact dry; effects whose OP-1 page has no mix get MIX on page 2). `op1Surface` draws the screen at up to 30 fps, only while it is on screen.
+- Every module has conformance and behaviour tests (`pnpm vitest run devices/op1-*`). `node tests/e2e/op1.mjs` plays each one in the built studio headless and writes the screenshots.
+- The guide gives encoder **labels**. What each knob does to the sound is inferred, and each `device.ts` says so in its header.
