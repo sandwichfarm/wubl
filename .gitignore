@@ -7,3 +7,4 @@ test-results/
 apps/studio/src/generated/
 tests/*.local.mjs
 devices/zz-*/
+docs/op1/mockups/.tmp-*
