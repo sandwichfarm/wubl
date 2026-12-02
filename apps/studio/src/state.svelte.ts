@@ -1,4 +1,4 @@
-import { emptyClip, newId, recordNote, SCENES, TICKS_PER_BAR, TICKS_PER_STEP, TRACKS, type Clip, type DeviceRef, type Note, type Project, type Track } from '@wubl/engine';
+import { emptyArrangement, emptyClip, hasRegions, newId, newRegion, placeRegion, PPQ, recordNote, regionEnd, SCENES, songEnd, TICKS_PER_BAR, TICKS_PER_STEP, TRACKS, type Arrangement, type Clip, type DeviceRef, type Loop, type Note, type Project, type Region, type Source, type Take, type Track } from '@wubl/engine';
 import type { Hello, ParamSpec } from '@wubl/protocol';
 import { BLOCK, SAMPLE_RATE, Studio, type DeviceInfo, type Meters } from './audio/studio.ts';
 import { BUNDLED_DEVICES } from './generated/devices.ts';
@@ -6,8 +6,8 @@ import { saveProject } from './persist.ts';
 
 // ------------------------------------------------------------------ layout
 
-export type CentreView = 'groove' | 'mix' | 'tracker';
-export type BottomView = 'roll' | 'steps' | 'tracker' | 'chain' | 'surface';
+export type CentreView = 'groove' | 'timeline' | 'mix' | 'tracker';
+export type BottomView = 'roll' | 'steps' | 'tracker' | 'chain' | 'surface' | 'deck';
 export type RightView = 'params' | 'inspect' | 'surface';
 export type PaneId = 'left' | 'centre' | 'bottom' | 'right';
 
@@ -20,9 +20,12 @@ export interface Layout {
   readonly right: { readonly open: boolean; readonly view: RightView | null };
 }
 
+/** Built-in layouts, in ⇧1… order. */
 export const PRESETS: Readonly<Record<string, Layout>> = {
   COMPOSE: { left: { open: true }, centre: { view: 'groove' }, bottom: { open: true, view: null, max: false }, right: { open: true, view: null } },
   TRACK: { left: { open: false }, centre: { view: 'tracker' }, bottom: { open: false, view: null, max: false }, right: { open: true, view: 'params' } },
+  ARRANGE: { left: { open: true }, centre: { view: 'timeline' }, bottom: { open: true, view: null, max: false }, right: { open: true, view: 'inspect' } },
+  'MIX + DECK': { left: { open: false }, centre: { view: 'mix' }, bottom: { open: true, view: 'deck', max: false }, right: { open: false, view: null } },
   MIX: { left: { open: false }, centre: { view: 'mix' }, bottom: { open: true, view: 'chain', max: false }, right: { open: false, view: null } },
 };
 export const BUILTIN_PRESETS = Object.keys(PRESETS);
@@ -33,7 +36,14 @@ export interface TrackView {
   slot: number | null;
   queued: number | null | undefined;
   progress: number; // 0..1 through the playing clip
+  /** Plays from its timeline lane, or GROOVE overrides it. */
+  source: Source;
+  /** A hand-back to the timeline is pending. */
+  back: boolean;
 }
+
+/** Snap a song tick to a bar (or a beat with `fine`). */
+export const snapTick = (t: number, fine = false) => { const g = fine ? PPQ : TICKS_PER_BAR; return Math.max(0, Math.round(t / g) * g); };
 
 export interface LoadState { phase: 'checking' | 'ok' | 'fail'; msg: string; sub: string; role?: 'instrument' | 'effect' }
 export interface LoadedModule { readonly address: string; readonly title: string; readonly role: 'instrument' | 'effect'; readonly color?: string }
@@ -68,6 +78,15 @@ export class Store {
   devices = $state.raw<DeviceInfo[]>([]);
   tracks = $state.raw<TrackView[]>([]);
   tick = $state<number | null>(null);
+  /** Song position heard (timeline), or null when stopped. */
+  songTick = $state<number | null>(null);
+  /** Where play starts from (song ticks). */
+  cue = $state(0);
+  /** The selected timeline region. */
+  region = $state.raw<{ track: number; id: string } | null>(null);
+  regionClipboard = $state.raw<Region | null>(null);
+  /** Takes being recorded right now (drawn as growing regions). */
+  openTakes = $state.raw<Take[]>([]);
   horizon = $state(40);
   liveMs = $state(0);
   xruns = $state(0);
@@ -127,12 +146,14 @@ export class Store {
       const s = this.studio.scheduler;
       this.playing = s.playing;
       this.tick = s.tickAtFrame(f);
+      this.songTick = s.songTickAtFrame(f);
       this.tracks = this.project.tracks.map((t, i) => {
         const st = s.trackAt(i, f);
         const clip = st.slot !== null ? t.slots[st.slot] : null;
         const progress = clip && this.tick !== null ? (((this.tick - st.startTick) % clip.lengthTicks) + clip.lengthTicks) % clip.lengthTicks / clip.lengthTicks : 0;
-        return { slot: st.slot, queued: st.queued, progress };
+        return { slot: st.slot, queued: st.queued, progress, source: st.source, back: st.back };
       });
+      this.syncRecording();
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
@@ -179,6 +200,176 @@ export class Store {
     } catch { /* permission refused: keyboard still works */ }
   }
 
+  // ---------------------------------------------------------------- timeline
+
+  get arrangement(): Arrangement { return this.project.arrangement ?? emptyArrangement(); }
+  get hasTimeline(): boolean { return hasRegions(this.project.arrangement); }
+
+  editArrangement(fn: (a: Arrangement) => Arrangement, coalesce?: string): void {
+    this.edit((p) => {
+      const a = p.arrangement ?? emptyArrangement();
+      const next = fn(a);
+      return next === a ? p : { ...p, arrangement: next };
+    }, { coalesce });
+  }
+
+  private editLane(track: number, fn: (lane: readonly Region[]) => Region[], coalesce?: string): void {
+    this.editArrangement((a) => ({ ...a, lanes: a.lanes.map((l, i) => (i === track ? fn(l) : l)) }), coalesce);
+  }
+
+  get selectedRegion(): Region | null {
+    const r = this.region;
+    return r ? this.arrangement.lanes[r.track]?.find((x) => x.id === r.id) ?? null : null;
+  }
+
+  /** Select a region: its track and slot become the selection, so the editors below open its clip. */
+  selectRegion(track: number, id: string | null): void {
+    if (id === null) { this.region = null; return; }
+    const r = this.arrangement.lanes[track]?.find((x) => x.id === id);
+    if (!r) return;
+    if (this.track !== track) { this.deviceSlot = 0; this.page = 0; }
+    this.track = track;
+    this.scene = r.slot;
+    this.region = { track, id };
+  }
+
+  /** The clip a region plays (the clip in its slot now). */
+  regionClip(track: number, r: Region): Clip | null { return this.project.tracks[track]?.slots[r.slot] ?? null; }
+
+  /**
+   * Place the clip in `slot` of `track` at song tick `at`, for `length`
+   * (default: the clip's own length). Selects the new region.
+   */
+  placeClip(track: number, slot: number, at: number, length?: number): boolean {
+    const clip = this.project.tracks[track]?.slots[slot];
+    if (!clip) return false;
+    const r = newRegion(slot, Math.max(0, at), Math.max(PPQ, length ?? clip.lengthTicks));
+    this.editLane(track, (l) => placeRegion(l, r));
+    this.selectRegion(track, r.id);
+    return true;
+  }
+
+  /** Bars a scene row lasts: its longest clip. */
+  sceneBars(row: number): number {
+    return Math.max(1, ...this.project.tracks.map((t) => Math.round((t.slots[row]?.lengthTicks ?? 0) / TICKS_PER_BAR)));
+  }
+
+  /** Place a whole scene at `at` for `bars`: a region per track with a clip in the row, and a marker with the scene's name. */
+  placeScene(row: number, at: number, bars = this.sceneBars(row)): boolean {
+    const p = this.project;
+    if (!p.tracks.some((t) => t.slots[row])) return false;
+    const len = bars * TICKS_PER_BAR;
+    const name = p.scenes[row]?.name ?? `${row + 1}`;
+    this.editArrangement((a) => ({
+      ...a,
+      lanes: a.lanes.map((l, i) => (p.tracks[i]?.slots[row] ? placeRegion(l, newRegion(row, at, len)) : l)),
+      markers: [...a.markers.filter((m) => m.tick !== at), { tick: at, name }].sort((x, y) => x.tick - y.tick),
+    }));
+    return true;
+  }
+
+  /** Change a region (move, trim, re-point): the result wins over what it now covers. */
+  updateRegion(track: number, id: string, fn: (r: Region) => Region, coalesce?: string): void {
+    this.editLane(track, (l) => {
+      const r = l.find((x) => x.id === id);
+      if (!r) return l as Region[];
+      const n = fn(r);
+      if (n.lengthTicks <= 0 || n.startTick < 0) return l as Region[];
+      return placeRegion(l, n);
+    }, coalesce);
+  }
+
+  /** Trim from the left: the start moves, the clip keeps its place in song time (offset follows). */
+  trimRegionStart(track: number, id: string, start: number, coalesce?: string): void {
+    this.updateRegion(track, id, (r) => {
+      const s = Math.max(0, Math.min(regionEnd(r) - PPQ, start));
+      const clip = this.regionClip(track, r);
+      const L = clip?.lengthTicks ?? TICKS_PER_BAR;
+      const off = (((r.offsetTicks + (s - r.startTick)) % L) + L) % L;
+      return { ...r, startTick: s, lengthTicks: regionEnd(r) - s, offsetTicks: off };
+    }, coalesce);
+  }
+
+  deleteRegion(track = this.region?.track, id = this.region?.id): void {
+    if (track === undefined || !id) return;
+    this.editLane(track, (l) => l.filter((r) => r.id !== id));
+    if (this.region?.id === id) this.region = null;
+  }
+
+  /** ⌘D: a copy right after the region. */
+  duplicateRegion(): void {
+    const r = this.selectedRegion;
+    const t = this.region?.track;
+    if (!r || t === undefined) return;
+    const copy = { ...r, id: newId('rgn'), startTick: regionEnd(r) };
+    this.editLane(t, (l) => placeRegion(l, copy));
+    this.selectRegion(t, copy.id);
+  }
+
+  copyRegion(): void { const r = this.selectedRegion; if (r) { this.regionClipboard = r; this.flash('copied region'); } }
+  cutRegion(): void { this.copyRegion(); if (this.regionClipboard) this.deleteRegion(); }
+  /** Paste the copied region on the selected track at the cue. */
+  pasteRegion(): void {
+    const r = this.regionClipboard;
+    if (!r) return;
+    if (!this.project.tracks[this.track]?.slots[r.slot]) { this.flash(`slot ${r.slot + 1} of ${this.selectedTrack.name} is empty`); return; }
+    const copy = { ...r, id: newId('rgn'), startTick: this.cue };
+    this.editLane(this.track, (l) => placeRegion(l, copy));
+    this.selectRegion(this.track, copy.id);
+  }
+
+  setLoop(fn: (l: Loop) => Loop, coalesce?: string): void {
+    this.editArrangement((a) => {
+      const n = fn(a.loop);
+      if (n.endTick <= n.startTick || n.startTick < 0) return a;
+      return n.startTick === a.loop.startTick && n.endTick === a.loop.endTick && n.on === a.loop.on ? a : { ...a, loop: n };
+    }, coalesce);
+  }
+  toggleLoop(): void { this.setLoop((l) => ({ ...l, on: !l.on })); }
+  /** L: loop the selected region (whole bars around it), else toggle the brace. */
+  loopSelection(): void {
+    const r = this.selectedRegion;
+    if (!r) { this.toggleLoop(); return; }
+    const a = Math.floor(r.startTick / TICKS_PER_BAR) * TICKS_PER_BAR;
+    const b = Math.max(a + TICKS_PER_BAR, Math.ceil(regionEnd(r) / TICKS_PER_BAR) * TICKS_PER_BAR);
+    const l = this.arrangement.loop;
+    this.setLoop(() => ({ startTick: a, endTick: b, on: !(l.on && l.startTick === a && l.endTick === b) }));
+  }
+
+  removeMarker(tick: number): void { this.editArrangement((a) => ({ ...a, markers: a.markers.filter((m) => m.tick !== tick) })); }
+
+  /** Move the song position (playing: from the next block; stopped: where play starts). */
+  seek(song: number): void {
+    const t = Math.max(0, Math.round(song));
+    this.cue = t;
+    this.studio.scheduler.cue = t;
+    this.studio.scheduler.seek(t);
+  }
+
+  /** ↩: every track a GROOVE launch took over plays its timeline again (or one track). */
+  backToTimeline(track?: number): void { void this.studio.resume(); this.studio.scheduler.backToTimeline(track); }
+
+  get overridden(): number { return this.tracks.filter((t) => t.source === 'session' && !t.back).length; }
+
+  /** Keep the scheduler's record arm in step with ●, and write what it recorded into the timeline. */
+  private syncRecording(): void {
+    const s = this.studio.scheduler;
+    if (this.studio.exporting) return;
+    if (s.recording !== this.rec) s.setRecording(this.rec);
+    const { takes, marks } = s.drainTakes();
+    if (takes.length || marks.length) {
+      const p = this.project;
+      this.editArrangement((a) => ({
+        ...a,
+        lanes: a.lanes.map((l, i) => takes.filter((k) => k.track === i).reduce<Region[]>((acc, k) => placeRegion(acc, newRegion(k.slot, k.startTick, k.lengthTicks, k.offsetTicks)), [...l])),
+        markers: [...a.markers.filter((m) => !marks.some((k) => k.tick === m.tick)), ...marks.map((k) => ({ tick: k.tick, name: p.scenes[k.row]?.name ?? `${k.row + 1}` }))].sort((x, y) => x.tick - y.tick),
+      }), 'jam');
+    }
+    const t = this.tick;
+    const open = s.recording && t !== null ? s.openTakes(t) : [];
+    if (open.length || this.openTakes.length) this.openTakes = open;
+  }
+
   // ---------------------------------------------------------------- edits + history
 
   /**
@@ -217,9 +408,12 @@ export class Store {
   replaceProject(p: Project): void {
     this.studio.scheduler.stop();
     this.studio.scheduler.panic();
+    this.studio.scheduler.backToTimeline();
     this.edit(() => p, { devices: true });
     this.studio.scheduler.setBpm(p.bpm);
     this.track = 0; this.scene = 0; this.deviceSlot = 0; this.page = 0;
+    this.region = null;
+    this.seek(0);
   }
 
   undo(): void { this.travel(this.undoStack, this.redoStack); }
@@ -290,7 +484,11 @@ export class Store {
     if (t.editorLocked && t.editor && (this.layout.bottom.view === null || this.layout.bottom.view === 'roll' || this.layout.bottom.view === 'steps')) return t.editor;
     return this.layout.bottom.view ?? this.editorOf();
   }
-  get rightView(): RightView { return this.layout.right.view ?? (this.selectedTrack.instrument ? 'params' : 'inspect'); }
+  get rightView(): RightView {
+    if (this.layout.right.view) return this.layout.right.view;
+    if (this.layout.centre.view === 'timeline' && this.selectedRegion) return 'inspect';
+    return this.selectedTrack.instrument ? 'params' : 'inspect';
+  }
 
   setLayout(fn: (l: Layout) => Layout): void {
     this.layout = fn(this.layout);
@@ -505,7 +703,7 @@ export class Store {
     void this.studio.resume();
     const s = this.studio.scheduler;
     if (s.playing) s.stop();
-    else s.play();
+    else s.play(this.cue);
   }
 
   launch(track: number, slot: number): void {
@@ -583,8 +781,22 @@ export class Store {
     setTimeout(() => { if (this.status === msg) this.status = ''; }, 2500);
   }
 
-  async exportScenes(mode: 'song' | 'scene'): Promise<Blob | null> {
+  /**
+   * Export. `song`: the timeline when it has regions, else the scene sequence;
+   * `timeline` / `scenes` force one; `scene`: the selected scene, looped.
+   */
+  async exportScenes(mode: 'song' | 'scene' | 'timeline' | 'scenes'): Promise<Blob | null> {
     const p = this.project;
+    if (mode === 'timeline' || (mode === 'song' && this.hasTimeline)) {
+      const end = songEnd(p.arrangement);
+      if (end <= 0) return null;
+      this.exportProgress = 0;
+      try {
+        return await this.studio.exportWav({ endTick: end }, 2, (x) => { this.exportProgress = x; });
+      } finally {
+        this.exportProgress = null;
+      }
+    }
     const barsOf = (row: number) => Math.max(1, ...p.tracks.map((t) => Math.round((t.slots[row]?.lengthTicks ?? 0) / TICKS_PER_BAR)));
     const rows = mode === 'scene' ? [this.scene] : [...Array(SCENES).keys()].filter((r) => p.tracks.some((t) => t.slots[r]));
     if (rows.length === 0) return null;

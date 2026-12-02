@@ -6,9 +6,10 @@
   import Chip from './Chip.svelte';
   import Menu, { type MenuItem } from './Menu.svelte';
 
-  let { store, onopen, onsave, onexport }: { store: Store; onopen: () => void; onsave: () => void; onexport: (mode: 'song' | 'scene') => void } = $props();
+  let { store, onopen, onsave, onexport }: { store: Store; onopen: () => void; onsave: () => void; onexport: (mode: 'song' | 'scene' | 'scenes') => void } = $props();
 
-  const VIEWS: [CentreView, string][] = [['groove', '1 GROOVE'], ['mix', '2 MIX'], ['tracker', '3 TRACKER']];
+  const VIEWS: [CentreView, string][] = [['groove', '1 GROOVE'], ['timeline', '2 TIMELINE'], ['mix', '3 MIX'], ['tracker', '4 TRACKER']];
+  const loop = $derived(store.arrangement.loop);
   const beat = $derived(store.tick === null ? -1 : Math.floor(store.tick / PPQ) % 4);
   const lq = $derived(LAUNCH_QUANTA.findIndex((q) => q.ticks === store.project.launchQuantum));
   const lqLabel = $derived(LAUNCH_QUANTA[lq]?.label ?? `${store.project.launchQuantum}t`);
@@ -28,7 +29,8 @@
       { label: 'Demo song', run: () => store.replaceProject(demoProject()) },
       { label: 'Open…', run: onopen },
       { label: 'Save', hint: '⌘S', run: onsave },
-      { label: 'Export song', hint: '⌘E', run: () => onexport('song') },
+      { label: store.hasTimeline ? 'Export song (timeline)' : 'Export song (scenes)', hint: '⌘E', run: () => onexport('song') },
+      ...(store.hasTimeline ? [{ label: 'Export scene sequence', run: () => onexport('scenes') }] : []),
       { label: 'Export selected scene', run: () => onexport('scene') },
       { label: 'Save layout as file', run: () => downloadBlob(new Blob([JSON.stringify(store.layout, null, 1)], { type: 'application/json' }), 'wubl-layout.json') },
     ];
@@ -51,6 +53,9 @@
     </button>
     <button class="tb" aria-label="Stop all clips" title="Stop all clips" onclick={() => store.stopAll()}><svg width="9" height="9" viewBox="0 0 12 12" aria-hidden="true"><rect width="12" height="12" rx="1" fill="#EDEDF0" /></svg></button>
     <button class="tb" class:rec={store.rec} aria-label="Record" aria-pressed={store.rec} title="Record (live notes into the playing clip; step entry in editors)" onclick={() => (store.rec = !store.rec)}><span class="dot"></span></button>
+    <button class="tb" class:loop={loop.on} aria-label="Loop" aria-pressed={loop.on} title={`Loop the timeline brace, bars ${loop.startTick / 3840 + 1}–${loop.endTick / 3840 + 1}`} onclick={() => store.toggleLoop()}>
+      <svg width="13" height="12" viewBox="0 0 13 12" aria-hidden="true"><path d="M2 7 V5 a3 3 0 0 1 3 -3 H10 M8 0 L10.5 2 L8 4 M11 5 V7 a3 3 0 0 1 -3 3 H3 M5 12 L2.5 10 L5 8" fill="none" stroke="currentColor" stroke-width="1.4" /></svg>
+    </button>
     <button class="tb" class:met={store.metronome} aria-label="Metronome" aria-pressed={store.metronome} title="Metronome" onclick={() => store.setMetronome(!store.metronome)}>
       <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 11 L6 1 L8 11 Z M6 7 L10 3" fill="none" stroke="currentColor" stroke-width="1.4" /></svg>
     </button>
@@ -58,7 +63,7 @@
   <Chip label="BPM" value={store.project.bpm.toFixed(2)} color="var(--orange)" title="Drag, scroll or type · SHIFT fine"
     onstep={(d, fine) => store.setBpm(store.project.bpm + d * (fine ? 0.1 : 1))} onedit={(t) => { const n = Number(t); if (Number.isFinite(n)) store.setBpm(n); }} onreset={() => store.setBpm(120)} />
   <Chip label="TAP" value="●" title="Tap tempo" onclick={() => store.tap()} />
-  <Chip label="POS" value={store.tick === null ? '1.1.1' : formatPosition(store.tick)} color={store.tick === null ? 'var(--muted)' : 'var(--text)'} />
+  <Chip label="POS" value={formatPosition(store.songTick ?? store.cue)} color={store.tick === null ? 'var(--muted)' : 'var(--text)'} title="Song position (the timeline); stopped, where play starts" />
   <Chip label="SWING" value={`${Math.round(store.project.swing * 100)}%`} title="Drag, scroll or type · double-click resets"
     onstep={(d, fine) => store.setSwing(store.project.swing + d * (fine ? 0.01 : 0.05))} onedit={(t) => { const n = parseFloat(t); if (Number.isFinite(n)) store.setSwing(n / 100); }} onreset={() => store.setSwing(0)} />
   <Chip label="LAUNCH" value={lqLabel} title="Launch quantise: drag, scroll or click to cycle"
@@ -99,7 +104,7 @@
   .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--pink); }
   .tb.rec { background: var(--pink); }
   .tb.rec .dot { background: var(--ground); }
-  .tb.met { color: var(--orange); box-shadow: inset 0 0 0 1px var(--orange); }
+  .tb.met, .tb.loop { color: var(--orange); box-shadow: inset 0 0 0 1px var(--orange); }
   .beats { display: flex; align-items: center; gap: 3px; padding: 0 9px; }
   .beats span { width: 8px; height: 8px; border-radius: 1px; background: var(--line2); }
   .beats span.lit { background: var(--orange); }

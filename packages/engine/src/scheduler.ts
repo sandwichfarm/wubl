@@ -116,6 +116,9 @@ export class Scheduler {
   private takes: Take[] = [];
   private marks: SceneMark[] = [];
   private pendingScenes: { row: number; atTick: number }[] = [];
+  private pendingSeek: { atTick: number; pos: number } | null = null;
+  /** The transport tick at which a seek lands inside the window being planned, else null. */
+  private seekAt: number | null = null;
   /**
    * Base (unlocked) value of an instrument param, used to restore after a
    * p-lock. Return undefined for an unknown param: the lock is then skipped.
@@ -142,7 +145,12 @@ export class Scheduler {
     this.prevSegs = [];
     this.seg = { tick0: 0, frame0: this.frontier, bpm: this.project.bpm };
     this.anchors = [{ t: 0, pos: Math.max(0, Math.round(from)), loop: this.loop() }];
-    for (const ts of this.tracks) ts.since = 0;
+    this.pendingSeek = null;
+    for (const ts of this.tracks) {
+      ts.since = 0;
+      ts.history.push({ frame: this.frontier, slot: null, startTick: 0, source: ts.source });
+      if (ts.history.length > 16) ts.history.shift();
+    }
   }
 
   /** Stop the transport: every clip stops and every sounding note is released at the frontier. */
@@ -161,6 +169,7 @@ export class Scheduler {
       ts.queued = null;
     });
     this.pendingScenes = [];
+    this.pendingSeek = null;
     this.playing = false;
   }
 
@@ -228,42 +237,30 @@ export class Scheduler {
   }
 
   /**
-   * Move the song position to `song` at the frontier (stopped: set the cue).
-   * Timeline notes sounding are released there; GROOVE clips and the
-   * transport's own beat keep running.
+   * Move the song position to `song` (stopped: set the cue). Playing, the jump
+   * lands on the next launch quantum, as a launch does, so the song's bar grid
+   * stays on the transport's; timeline notes sounding are released there and
+   * GROOVE clips keep running.
    */
   seek(song: number): void {
     const pos = Math.max(0, Math.round(song));
     if (!this.playing) { this.cue = pos; return; }
-    const X = firstTickAtOrAfter(this.seg, this.frontier, this.sampleRate);
-    this.anchors.push({ t: X, pos, loop: this.loop() });
-    if (this.anchors.length > 16) this.anchors.shift();
-    this.tracks.forEach((ts, i) => {
-      if (ts.source !== 'timeline') return;
-      ts.since = X;
-      const rel: Released[] = [];
-      ts.sounding = ts.sounding.filter((n) => {
-        if (n.offTick <= X) return true;
-        ts.live.push({ t: this.frontier, kind: 'off', note: n.pitch });
-        rel.push({ s: n, t: this.frontier });
-        return false;
-      });
-      this.restore(i, ts, rel, ts.live);
-    });
+    const now = firstTickAtOrAfter(this.seg, this.frontier, this.sampleRate);
+    this.pendingSeek = { atTick: quantizeUp(now, this.project.launchQuantum), pos };
   }
 
-  /** Arm or disarm recording the jam. Armed while playing, clips already playing are recorded from here. */
+  /**
+   * Arm or disarm recording the jam. Only launches made while armed are
+   * recorded (a clip already playing when ● is pressed is not: ● alone is
+   * also how notes are recorded into a looping clip). Disarming ends every
+   * take at the frontier.
+   */
   setRecording(on: boolean): void {
     if (on === this.recording) return;
     this.recording = on;
-    if (!this.playing) return;
+    if (on || !this.playing) return;
     const X = firstTickAtOrAfter(this.seg, this.frontier, this.sampleRate);
-    this.tracks.forEach((ts, i) => {
-      if (!on) { this.closeTake(i, ts, X); return; }
-      const p = ts.source === 'session' ? ts.playing : null;
-      const clip = p ? this.clipAt(i, p.slot) : null;
-      if (p && clip) this.openTake(ts, p.slot, X, (((X - p.startTick) % clip.lengthTicks) + clip.lengthTicks) % clip.lengthTicks);
-    });
+    this.tracks.forEach((ts, i) => this.closeTake(i, ts, X));
   }
 
   /** Takes and scene marks recorded so far (cleared). */
@@ -317,6 +314,14 @@ export class Scheduler {
       const ta = firstTickAtOrAfter(this.seg, fa, this.sampleRate);
       const tb = firstTickAtOrAfter(this.seg, fb, this.sampleRate);
       this.followLoop(ta);
+      this.seekAt = null;
+      if (this.pendingSeek && this.pendingSeek.atTick < tb) {
+        const X = Math.max(this.pendingSeek.atTick, ta);
+        this.anchors.push({ t: X, pos: this.pendingSeek.pos, loop: this.loop() });
+        if (this.anchors.length > 16) this.anchors.shift();
+        this.pendingSeek = null;
+        this.seekAt = X;
+      }
       if (this.pendingScenes.length) {
         this.pendingScenes = this.pendingScenes.filter((q) => {
           if (q.atTick >= tb) return true;
@@ -356,9 +361,18 @@ export class Scheduler {
 
   private trackWindow(i: number, ts: TrackState, ta: number, tb: number, out: DeviceEvent[]): void {
     let cursor = ta;
+    const sk = this.seekAt;
+    if (sk !== null && ts.source === 'timeline' && !(ts.queued && ts.queued.atTick <= sk)) {
+      // A seek: the old song position up to it, its notes released there, the new one from it.
+      this.sourceOns(i, ts, cursor, sk, out);
+      this.emitOffs(i, ts, sk, out);
+      this.emitOffsBefore(i, ts, sk, out);
+      ts.since = sk;
+      cursor = sk;
+    }
     if (ts.queued && ts.queued.atTick < tb) {
-      const X = Math.max(ts.queued.atTick, ta);
-      this.sourceOns(i, ts, ta, X, out);
+      const X = Math.max(ts.queued.atTick, cursor);
+      this.sourceOns(i, ts, cursor, X, out);
       this.emitOffs(i, ts, X, out);
       this.emitOffsBefore(i, ts, X, out);
       const q = ts.queued;

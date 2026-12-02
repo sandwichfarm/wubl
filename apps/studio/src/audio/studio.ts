@@ -6,7 +6,7 @@
  * Pacing is driven by worklet clock messages, never by device or page timers,
  * so background-tab timer throttling stays out of the audio path.
  */
-import { Scheduler, dbToGain, encodeWav, frameAt, mergeEvents, mixInto, newId, stripGains, type BlockPlan, type DeviceRef, type Project, type Track } from '@wubl/engine';
+import { Scheduler, TICKS_PER_BAR, dbToGain, encodeWav, frameAt, mergeEvents, mixInto, newId, stripGains, type BlockPlan, type DeviceRef, type Project, type Track } from '@wubl/engine';
 import { DeviceHost, isNappletAddress, resolveDevice, type DeviceHandle, type ResolvedDevice } from '@wubl/host';
 import { checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type DeviceEvent, type Encoding, type Hello } from '@wubl/protocol';
 import workletUrl from '@wubl/worklet/mixer?worker&url';
@@ -571,7 +571,8 @@ export class Studio {
     await this.freshDevices();
     const project = this.project;
     const live = this.scheduler;
-    const offline = new Scheduler(project, SAMPLE_RATE, BLOCK);
+    // Scene changes are queued half a bar early and land on the bar line: that needs a one-bar launch quantum.
+    const offline = new Scheduler({ ...project, launchQuantum: TICKS_PER_BAR }, SAMPLE_RATE, BLOCK);
     offline.baseParam = this.baseParam;
     offline.ignoreLoop = true;
     const base = Math.ceil((live.frontier + SAMPLE_RATE * 10) / BLOCK) * BLOCK;
@@ -580,7 +581,8 @@ export class Studio {
     const starts: number[] = [];
     let bars = 0;
     for (const s of sequence) { starts.push(base + Math.round(bars * framesPerBar)); bars += s.bars; }
-    const songEnd = endTick > 0 ? frameAt({ tick0: 0, frame0: base, bpm: project.bpm }, endTick, SAMPLE_RATE) : base + Math.round(bars * framesPerBar);
+    // The song ends on the frame of its last tick, as the scheduler maps every tick.
+    const songEnd = frameAt({ tick0: 0, frame0: base, bpm: project.bpm }, endTick > 0 ? endTick : bars * TICKS_PER_BAR, SAMPLE_RATE);
     const total = songEnd - base + Math.round(tailSeconds * SAMPLE_RATE);
     const blocks = Math.ceil(total / BLOCK);
     const out = new Float32Array(blocks * BLOCK * 2);
@@ -618,6 +620,11 @@ export class Studio {
         if (endTick > 0) { if (b === 0) offline.play(0); }
         else if (next === 0) { offline.launchScene(sequence[0]!.row); next = 1; }
         else if (next < sequence.length && f >= starts[next]! - framesPerBar / 2) { offline.launchScene(sequence[next]!.row); next++; }
+        else if (next === sequence.length && f >= songEnd - framesPerBar / 2) {
+          // The end, on the bar line like a scene change: no sliver of the next loop before the stop.
+          for (let i = 0; i < project.tracks.length; i++) offline.launch(i, null);
+          next++;
+        }
         if (offline.playing && f >= songEnd) offline.stop();
         this.dispatch(offline.next());
         if (b % 32 === 0) onProgress?.(b / blocks);

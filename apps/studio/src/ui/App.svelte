@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { TRACKS } from '@wubl/engine';
+  import { songEnd, TICKS_PER_BAR, TRACKS } from '@wubl/engine';
   import { paramFromUnit, unitFromParam } from '@wubl/protocol';
   import { BUILTIN_PRESETS, type BottomView, type CentreView, type RightView, type Store } from '../state.svelte.ts';
   import { downloadBlob, readProjectFile } from '../persist.ts';
@@ -8,6 +8,8 @@
   import Status from './Status.svelte';
   import Browser from './Browser.svelte';
   import Groove from './Groove.svelte';
+  import Timeline from './Timeline.svelte';
+  import Deck from './Deck.svelte';
   import Mix from './Mix.svelte';
   import Tracker from './Tracker.svelte';
   import Roll from './Roll.svelte';
@@ -34,8 +36,8 @@
   const t = $derived(store.selectedTrack);
   const clip = $derived(store.selectedClip);
 
-  const CENTRE: [CentreView, string][] = [['groove', 'GROOVE'], ['mix', 'MIX'], ['tracker', 'TRACKER']];
-  const BOTTOM: [BottomView, string][] = [['roll', 'ROLL'], ['steps', 'STEPS'], ['tracker', 'TRACKER'], ['chain', 'CHAIN'], ['surface', 'SURFACE']];
+  const CENTRE: [CentreView, string][] = [['groove', 'GROOVE'], ['timeline', 'TIMELINE'], ['mix', 'MIX'], ['tracker', 'TRACKER']];
+  const BOTTOM: [BottomView, string][] = [['roll', 'ROLL'], ['steps', 'STEPS'], ['tracker', 'TRACKER'], ['chain', 'CHAIN'], ['surface', 'SURFACE'], ['deck', 'DECK']];
   const RIGHT: [RightView, string][] = [['params', 'PARAMS'], ['inspect', 'INSPECT'], ['surface', 'SURFACE']];
 
   // Below 1100 px the browser folds to a rail by itself.
@@ -63,7 +65,7 @@
     store.setParam(ref.id, spec.id, paramFromUnit(spec, unitFromParam(spec, store.paramValue(ref, spec)) + dir * step));
   }
 
-  async function exportWav(mode: 'song' | 'scene') {
+  async function exportWav(mode: 'song' | 'scene' | 'scenes') {
     const blob = await store.exportScenes(mode);
     if (blob) downloadBlob(blob, `${store.project.name.replace(/\W+/g, '-')}${mode === 'scene' ? `-${store.project.scenes[store.scene]?.name ?? store.scene + 1}` : ''}.wav`);
     else store.flash('nothing to export: the song has no clips');
@@ -90,6 +92,12 @@
     const mod = e.metaKey || e.ctrlKey;
 
     if (mod) {
+      // The timeline edits regions with the clip keys (⌘D ⌘C ⌘X ⌘V) when it has focus.
+      if (['d', 'c', 'x', 'v'].includes(k) && store.focus === 'centre' && L.centre.view === 'timeline' && !(k === 'c' && window.getSelection()?.toString())) {
+        e.preventDefault();
+        store.keyHandlers.centre?.(e, null);
+        return;
+      }
       if (k === 's') { e.preventDefault(); saveFile(); }
       else if (k === 'e') { e.preventDefault(); void exportWav('song'); }
       else if (k === 'z') { e.preventDefault(); if (e.shiftKey) store.redo(); else store.undo(); }
@@ -125,7 +133,7 @@
       case ']': store.setOctave(store.octave + 1); return;
       case '-': store.setVelocity(store.velocity - 0.05); return;
       case '=': store.setVelocity(store.velocity + 0.05); return;
-      case '1': case '2': case '3': {
+      case '1': case '2': case '3': case '4': {
         const v = CENTRE[Number(k) - 1]![0];
         store.setLayout((l) => ({ ...l, centre: { view: v }, bottom: { ...l.bottom, max: false } }));
         store.focus = 'centre';
@@ -221,6 +229,15 @@
     el.onpointerup = () => { el.onpointermove = null; localStorage.setItem('wubl.bottomH', String(bottomH)); };
   }
 
+  const centreSub = $derived.by(() => {
+    const v = L.centre.view;
+    if (v === 'tracker') return `${store.project.scenes[store.scene]?.name ?? ''} · every track`;
+    if (v !== 'timeline') return '';
+    const end = Math.ceil(songEnd(store.project.arrangement) / TICKS_PER_BAR);
+    const lp = store.arrangement.loop;
+    return `${end} BAR${end === 1 ? '' : 'S'}${lp.on ? ` · LOOP ${lp.startTick / TICKS_PER_BAR + 1}–${lp.endTick / TICKS_PER_BAR + 1}` : ''}${store.overridden ? ` · ${store.overridden} ON GROOVE` : ''}`;
+  });
+
   const hint = $derived.by(() => {
     const f = store.focus;
     if (f === 'left') return '↑↓ pick · ENTER add to track · paste an address + LOAD';
@@ -230,8 +247,10 @@
       if (v === 'tracker') return store.rec ? 'REC: Z row writes · 0 OFF · ⇧↑↓ value · ENTER on FX picks' : '● to write · ↑↓←→ · ⇧↑↓ value · ENTER FX';
       if (v === 'roll') return store.rec ? 'REC: Z row writes at the cursor' : 'click add · drag length · ⇧↑↓ transpose · ⌥↑↓ velocity';
       if (v === 'steps') return 'ENTER toggle · ⇧ENTER velocity · ⌥↑↓ velocity';
+      if (v === 'deck') return 'pads launch the selected scene · encoders follow the selected track';
       return '←→ module · Q W E R + ↑↓';
     }
+    if (L.centre.view === 'timeline') return store.rec ? 'REC: launches in GROOVE write regions · scenes write markers' : 'ENTER place clip · ⇧ENTER place scene · drag move/trim · ⌘D duplicate · L loop · ←→ position';
     if (L.centre.view === 'tracker') return store.rec ? 'REC: Z row writes · TAB next track · 0 OFF' : 'TAB track · ● to write · ENTER on FX picks';
     if (L.centre.view === 'mix') return '←→ strip · ↑↓ volume · drag faders';
     return 'ENTER launch / new · ⇧ENTER scene · double-click rename · ` next pane · / find';
@@ -245,9 +264,10 @@
 {/snippet}
 
 {#snippet centrePane()}
-  <Pane {store} id="centre" title={CENTRE.find(([v]) => v === L.centre.view)![1]} sub={L.centre.view === 'tracker' ? `${store.project.scenes[store.scene]?.name ?? ''} · every track` : ''}
+  <Pane {store} id="centre" title={CENTRE.find(([v]) => v === L.centre.view)![1]} sub={centreSub}
     views={CENTRE} active={L.centre.view} onview={(v) => store.setLayout((l) => ({ ...l, centre: { view: v as CentreView } }))}>
     {#if L.centre.view === 'groove'}<Groove {store} />
+    {:else if L.centre.view === 'timeline'}<Timeline {store} />
     {:else if L.centre.view === 'mix'}<Mix {store} />
     {:else}<Tracker {store} pane="centre" tracks={ALL_TRACKS} />{/if}
   </Pane>
@@ -264,6 +284,7 @@
     {:else if store.bottomView === 'steps'}<Steps {store} pane="bottom" />
     {:else if store.bottomView === 'tracker'}<Tracker {store} pane="bottom" tracks={[store.track]} />
     {:else if store.bottomView === 'chain'}<Chain {store} pane="bottom" />
+    {:else if store.bottomView === 'deck'}<Deck {store} />
     {:else}<div class="surf"><SurfaceSlot {store} pri={3} height="calc(100% - 12px)" /></div>{/if}
   </Pane>
 {/snippet}

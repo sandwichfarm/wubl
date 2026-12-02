@@ -135,23 +135,32 @@ describe('timeline playback', () => {
     expect(s.songAt(5 * BAR)).toBe(BAR);
   });
 
-  it('seeks while playing: from the frontier the song is at the new place, sounding timeline notes end there', () => {
-    const s = new Scheduler(project({ 0: clip([note(0, 50, BAR)]), 1: beats() }, [newRegion(0, 0, BAR), newRegion(1, 4 * BAR, 4 * BAR)]), SR, B);
+  it('seeks while playing on the next launch quantum: the song jumps there, sounding timeline notes end there', () => {
+    const s = new Scheduler(project({ 0: clip([note(0, 50, 4 * BAR)], 4), 1: beats() }, [newRegion(0, 0, 4 * BAR), newRegion(1, 8 * BAR, 4 * BAR)]), SR, B);
     s.play();
     run(s, PPQ);
-    const F = s.frontier;
-    s.seek(4 * BAR + 2 * PPQ);
-    const ev = run(s, 3 * PPQ);
-    expect(ev[0]).toEqual({ t: F, kind: 'off', note: 50 });
-    // The seek lands on song beat 3 of bar 5 at the first tick at the frontier: that beat sounds there, then the song runs on.
-    expect(ons(ev).map(([, n]) => n).slice(0, 3)).toEqual([62, 63, 60]);
-    const first = ons(ev)[0]![0]!;
-    expect(first - F).toBeGreaterThanOrEqual(0);
-    expect(first - F).toBeLessThan((SR * 60) / (124 * PPQ));
+    s.seek(8 * BAR + 2 * PPQ);
+    const ev = run(s, BAR + 3 * PPQ);
+    // Bar 2 of the transport is song bar 9 beat 3.
+    expect(offs(ev)[0]).toEqual([at(BAR), 50]);
+    expect(ons(ev)).toEqual([[at(BAR), 62], [at(BAR + PPQ), 63], [at(BAR + 2 * PPQ), 60]]);
+    expect(s.songAt(BAR)).toBe(8 * BAR + 2 * PPQ);
+    expect(s.songAt(BAR - 1)).toBe(BAR - 1);
     const t = new Scheduler(s.project, SR, B);
-    t.seek(BAR); // stopped: sets the cue, and a launch-free play starts there
+    t.seek(BAR); // stopped: sets the cue, and the next start plays from there
     t.play();
     expect(t.songAt(0)).toBe(BAR);
+  });
+
+  it('after a hand-back while stopped, play reports the timeline as the source at once', () => {
+    const s = new Scheduler(project({ 0: beats(), 1: clip([note(0, 90)]) }, [newRegion(0, 0, 4 * BAR)]), SR, B);
+    s.launch(0, 1);
+    run(s, BAR);
+    s.stop();
+    s.backToTimeline();
+    const F = s.frontier;
+    s.play();
+    expect(s.trackAt(0, F).source).toBe('timeline');
   });
 
   it('applies swing on the song grid, and a swing that would cross the loop end plays straight', () => {
@@ -253,21 +262,22 @@ describe('record the jam', () => {
     expect(replay.filter((e) => e.kind !== 'panic')).toEqual(live.filter((e) => e.kind !== 'panic'));
   });
 
-  it('arming mid-clip records from here with the offset into the clip', () => {
-    const s = new Scheduler(project({ 0: beats(2) }, []), SR, B);
+  it('arming while a clip plays records nothing until a launch; disarming ends the take there', () => {
+    const s = new Scheduler(project({ 0: beats(2), 1: beats() }, []), SR, B);
     s.launch(0, 0);
     run(s, BAR + PPQ);
     s.setRecording(true);
-    run(s, 3 * BAR);
+    run(s, 2 * BAR);
+    expect(s.openTakes(2 * BAR)).toEqual([]);
+    s.launch(0, 1); // bar 3
+    run(s, 4 * BAR + PPQ);
+    expect(s.openTakes(4 * BAR).map((k) => [k.slot, k.startTick, k.lengthTicks])).toEqual([[1, 2 * BAR, 2 * BAR]]);
     s.setRecording(false);
-    const [t] = s.drainTakes().takes;
-    // Armed just after bar 2 beat 2 of a 2-bar clip started at 0: the take starts there, that far into the clip.
-    expect(t!.slot).toBe(0);
-    const blockTicks = Math.ceil((B * PPQ * 124) / (SR * 60));
-    expect(t!.startTick).toBeGreaterThan(BAR + PPQ - blockTicks);
-    expect(t!.startTick).toBeLessThanOrEqual(BAR + PPQ);
-    expect(t!.offsetTicks).toBe(t!.startTick);
-    expect(t!.startTick + t!.lengthTicks).toBeGreaterThan(3 * BAR - blockTicks);
+    const [t, ...rest] = s.drainTakes().takes;
+    expect(rest).toEqual([]);
+    expect([t!.slot, t!.startTick, t!.offsetTicks]).toEqual([1, 2 * BAR, 0]);
+    expect(t!.startTick + t!.lengthTicks).toBeGreaterThan(4 * BAR);
+    expect(t!.startTick + t!.lengthTicks).toBeLessThanOrEqual(4 * BAR + PPQ);
   });
 });
 
