@@ -1,6 +1,6 @@
 import { ENC, clamp01, pct, popup, type Screen } from '../kit.ts';
 
-/** dr wave: one red trace. Q picks wave type and length, W rounds it (filter), E shifts phase, R ripples it (chorus). */
+/** dr wave: one red trace. Q picks wave type and length, W rounds it (filter), E bends its phase (phase distortion), R ripples it (chorus). */
 const TRACE = '#E8402A';
 const POP = ['wave', 'filter', 'phase', 'chorus'] as const;
 
@@ -28,14 +28,17 @@ export const screen: Screen = {
     const x0 = 15; const x1 = 398; const span = 455; // the trace runs on under the pop-up
     const cy = 117; const amp = 25 * (0.88 + 0.12 * s.level);
     const win = 0.03 + clamp01(w) * 0.25; // filter: averaging window, in cycles
-    const ph = clamp01(e) - 0.66 + s.t * 0.05;
+    const ph = s.t * 0.05;
+    // PHASE: the first half-cycle squeezed into d of the period, as the module does
+    const d = 0.5 - clamp01(e) * 0.44;
+    const bend = (p: number): number => { const f = p - Math.floor(p); return f < d ? (f * 0.5) / d : 0.5 + ((f - d) * 0.5) / (1 - d); };
     const taps = 15;
     const shimmer = clamp01(r) * 2; // chorus: a slow ripple along the trace
     g.strokeStyle = TRACE; g.lineWidth = 1.5; g.beginPath();
     for (let x = x0; x <= x1; x += 1) {
       const p = ((x - x0) / span) * cycles + ph;
       let v = 0;
-      for (let k = 0; k < taps; k++) v += raw(type, p + (k / (taps - 1) - 0.5) * win);
+      for (let k = 0; k < taps; k++) v += raw(type, bend(p + (k / (taps - 1) - 0.5) * win));
       const y = cy - (v / taps) * amp + Math.sin(x * 0.045 + s.t * 3) * shimmer;
       x === x0 ? g.moveTo(x, y) : g.lineTo(x, y);
     }

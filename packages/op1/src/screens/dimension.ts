@@ -57,7 +57,8 @@ export const screen: Screen = {
     stroke(g, [mx, 16, mx, 25], '#9A9A9A', 1.2);
     txt(g, 'FILTER FREQ', 240, 25, '#8C8C8C');
     const lo = Math.round(20 * Math.pow(1000, e)); const hi = Math.round(lo * 3.27);
-    txt(g, s.text?.[2] ?? `${lo} — ${hi}`, 428, 25, '#D8D8D8', 13, 'right');
+    // the cutoff range the module's filters sweep in (E is 0..99; the OP-1 shows Hz here)
+    txt(g, `${lo} — ${hi}`, 428, 25, '#D8D8D8', 13, 'right');
     txt(g, 'RES', 466, 25, C.red, 13, 'right');
     // grid
     for (const y of ROWS) { stroke(g, [104, y, 467, y], GRID, 1); stroke(g, [96, y, 104, y], AXIS, 1); stroke(g, [459, y, 467, y], AXIS, 1); }
