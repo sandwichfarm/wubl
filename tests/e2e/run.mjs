@@ -227,6 +227,14 @@ try {
   const handed = await S(() => window.__wubl.tracks[0].source);
   check('timeline: a GROOVE launch overrides the lane; ↩ BACK hands it back', over === 'session' && badge === 1 && handed === 'timeline', `${over} (badge ${badge}) → ${handed}`);
 
+  // Placing while playing moves the cue on, not the playback.
+  const songBefore = await S(() => window.__wubl.songTick);
+  await S(() => { const s = window.__wubl; s.track = 0; s.setCue(20 * 3840); });
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(bar * 1.3);
+  const placing = await S(() => ({ song: window.__wubl.songTick, cue: window.__wubl.cue }));
+  check('timeline: ENTER while playing places and moves the cue, the song keeps running', placing.cue === 21 * 3840 && placing.song < 20 * 3840 && placing.song > songBefore - 4 * 3840, `song ${songBefore} → ${placing.song}, cue ${placing.cue}`);
+
   // Record the jam: ● armed, a launch in GROOVE is written as a region.
   await S(() => { const s = window.__wubl; s.toggleLoop(); s.seek(8 * 3840); });
   await page.getByRole('button', { name: 'Record' }).click();
@@ -235,7 +243,7 @@ try {
   const growing = await S(() => window.__wubl.openTakes.length);
   await page.getByRole('button', { name: 'Record' }).click();
   await page.waitForTimeout(300);
-  const jam = await S(() => window.__wubl.arrangement.lanes[0].filter((r) => r.slot === 1).map((r) => [r.startTick / 3840, Math.round(r.lengthTicks / 960)]));
+  const jam = await S(() => window.__wubl.arrangement.lanes[0].filter((r) => r.slot === 1 && r.startTick < 20 * 3840).map((r) => [r.startTick / 3840, Math.round(r.lengthTicks / 960)]));
   check('timeline: ● + a GROOVE launch records a region (drawn while it grows)', growing === 1 && jam.length === 1 && jam[0][0] >= 8 && jam[0][1] >= 4, `${growing} growing, ${JSON.stringify(jam)}`);
   await page.keyboard.press(' ');
 
@@ -257,6 +265,11 @@ try {
   await page.waitForTimeout(bar * 1.5);
   const padded = await S(() => [window.__wubl.playing, window.__wubl.tracks[0].slot]);
   const encs = await page.getByRole('slider', { name: /^(VOLUME|PAN)$/ }).count();
+  const v0 = await S(() => window.__wubl.project.tracks[0].volume);
+  await page.keyboard.down('q'); await page.keyboard.press('ArrowUp'); await page.keyboard.press('ArrowUp'); await page.keyboard.up('q');
+  await page.keyboard.down('w'); await page.keyboard.press('ArrowDown'); await page.keyboard.up('w');
+  const qw = await S(() => [window.__wubl.project.tracks[0].volume, window.__wubl.project.tracks[0].pan]);
+  check('DECK: hold Q / W + arrows turn the volume and pan the deck shows', qw[0] === v0 + 2 && qw[1] < 0, `${v0} → ${qw[0]} dB, pan ${qw[1]}`);
   await page.getByRole('button', { name: 'Stop BEATS' }).click();
   check('MIX + DECK: ⇧4 opens the deck; a pad launches, the stop pad stops; Q W encoders are volume and pan', deck.join(' ') === 'mix deck MIX + DECK' && padded[0] && padded[1] === 0 && encs === 2, `${deck.join(' ')} · ${JSON.stringify(padded)} · ${encs} encoders`);
   await page.keyboard.press(' ');

@@ -279,17 +279,6 @@ export class Store {
     }, coalesce);
   }
 
-  /** Trim from the left: the start moves, the clip keeps its place in song time (offset follows). */
-  trimRegionStart(track: number, id: string, start: number, coalesce?: string): void {
-    this.updateRegion(track, id, (r) => {
-      const s = Math.max(0, Math.min(regionEnd(r) - PPQ, start));
-      const clip = this.regionClip(track, r);
-      const L = clip?.lengthTicks ?? TICKS_PER_BAR;
-      const off = (((r.offsetTicks + (s - r.startTick)) % L) + L) % L;
-      return { ...r, startTick: s, lengthTicks: regionEnd(r) - s, offsetTicks: off };
-    }, coalesce);
-  }
-
   deleteRegion(track = this.region?.track, id = this.region?.id): void {
     if (track === undefined || !id) return;
     this.editLane(track, (l) => l.filter((r) => r.id !== id));
@@ -338,7 +327,14 @@ export class Store {
 
   removeMarker(tick: number): void { this.editArrangement((a) => ({ ...a, markers: a.markers.filter((m) => m.tick !== tick) })); }
 
-  /** Move the song position (playing: from the next block; stopped: where play starts). */
+  /** Set where play starts, without moving playback. */
+  setCue(song: number): void {
+    const t = Math.max(0, Math.round(song));
+    this.cue = t;
+    this.studio.scheduler.cue = t;
+  }
+
+  /** Move the song position (playing: on the next launch quantum; stopped: where play starts). */
   seek(song: number): void {
     const t = Math.max(0, Math.round(song));
     this.cue = t;

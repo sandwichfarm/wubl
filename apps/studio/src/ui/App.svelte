@@ -55,6 +55,20 @@
   }
 
   function encoderTurn(i: number, dir: number, fine: boolean) {
+    // With the DECK on screen, the keys turn what the deck shows: Q volume · W pan · E R the instrument's page.
+    if (L.bottom.open && store.bottomView === 'deck') {
+      const tr = store.track;
+      if (i === 0) { store.editTrack(tr, (x) => ({ ...x, volume: Math.min(6, Math.max(-70, Math.round(((x.volume <= -70 ? -60 : x.volume) + dir * (fine ? 0.1 : 1)) * 10) / 10)) }), { coalesce: `vol:${tr}` }); return; }
+      if (i === 1) { store.editTrack(tr, (x) => ({ ...x, pan: Math.min(1, Math.max(-1, Math.round((x.pan + dir * (fine ? 0.01 : 0.04)) * 100) / 100)) }), { coalesce: `pan:${tr}` }); return; }
+      const inst = store.selectedTrack.instrument;
+      const h = store.hello(inst);
+      const page = h?.pages[store.deviceSlot === 0 ? store.page : 0] ?? h?.pages[0];
+      const spec = h?.params.find((p) => p.id === page?.params[i - 2]);
+      if (!inst || !spec) return;
+      const step = spec.options ? 1 / Math.max(1, spec.options.length - 1) : fine ? 0.005 : 0.03;
+      store.setParam(inst.id, spec.id, paramFromUnit(spec, unitFromParam(spec, store.paramValue(inst, spec)) + dir * step));
+      return;
+    }
     const ref = store.selectedDevice;
     const hello = store.hello(ref);
     if (!ref || !hello) return;

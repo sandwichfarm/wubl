@@ -139,13 +139,14 @@
       }
       if (k === 'Home') { store.seek(0); return true; }
       if (k === 'Enter' && e.shiftKey) {
-        if (store.placeScene(store.scene, store.cue)) store.seek(store.cue + store.sceneBars(store.scene) * BAR);
+        // Placing moves the cue on, never the playback.
+        if (store.placeScene(store.scene, store.cue)) store.setCue(store.cue + store.sceneBars(store.scene) * BAR);
         else store.flash(`scene ${store.project.scenes[store.scene]?.name ?? ''} is empty`);
         return true;
       }
       if (k === 'Enter') {
         const t = store.selectedTrack;
-        if (store.placeClip(store.track, store.scene, store.cue)) store.seek(regionEnd(store.selectedRegion!));
+        if (store.placeClip(store.track, store.scene, store.cue)) store.setCue(regionEnd(store.selectedRegion!));
         else store.flash(`${t.name}: slot ${store.scene + 1} is empty`);
         return true;
       }
