@@ -1,13 +1,19 @@
 /**
- * wubl device protocol v0.1, carried as NAP-INC channel payloads
+ * wubl device protocol v0.2, carried as NAP-INC channel payloads
  * (napplet/naps@377bf93). One channel per device, opened by the shell.
  *
  * Flow: shell opens channel → device `hello` → shell `configure` → device `ready`
  * → per block: shell `render` → device `block` (exactly one reply per render).
  * Every event time is an absolute sample frame on the shell's clock.
+ *
+ * 0.2 (backward compatible with 0.1 devices): `hello.noteFx` declares per-note
+ * effects, and render events gain `{ kind: 'fx', note, id, value }`, sent at the
+ * frame of the note-on they modify (after param events, before the note-on).
+ * Parameter locks (per-note param values) are handled by the shell with plain
+ * `param` events; devices need nothing for them.
  */
 
-export const PROTOCOL_VERSION = '0.1.0';
+export const PROTOCOL_VERSION = '0.2.0';
 
 export type Role = 'instrument' | 'effect';
 /** `f32`: interleaved stereo Float32Array (structured clone). `i16b64`: base64 Int16 fallback for runtimes that do not preserve typed arrays. */
@@ -31,6 +37,26 @@ export interface ParamSpec {
   readonly options?: readonly string[];
 }
 
+/**
+ * A per-note effect the instrument understands (protocol 0.2), e.g. slide or
+ * accent on a single step. The shell stores values per note and sends them as
+ * `fx` events just before that note's `on`. A note without a value for an fx
+ * gets no event: the device uses `default` for it.
+ */
+export interface NoteFxSpec {
+  /** Stable id, unique among the device's noteFx. Must not start with `p:` (reserved for parameter locks). */
+  readonly id: string;
+  /** 1–3 characters, uppercase (e.g. `SLD`), shown in tracker columns and step lanes. */
+  readonly name: string;
+  readonly min: number;
+  readonly max: number;
+  readonly default: number;
+  readonly step?: number;
+  /** Enum labels: value is an index 0..options.length-1. */
+  readonly options?: readonly string[];
+  readonly unit?: string;
+}
+
 export interface PageSpec {
   readonly name: string;
   /** Up to four param ids, mapped to encoders Q W E R (blue, green, white, orange). */
@@ -51,6 +77,8 @@ export interface Hello {
   readonly color?: string;
   /** Drum devices: names of their pads/voices, mapped to notes 36 + index. */
   readonly voices?: readonly string[];
+  /** Per-note effects this instrument accepts (protocol 0.2). */
+  readonly noteFx?: readonly NoteFxSpec[];
 }
 
 export interface Configure {
@@ -68,6 +96,8 @@ export type DeviceEvent =
   | { readonly t: number; readonly kind: 'on'; readonly note: number; readonly vel: number }
   | { readonly t: number; readonly kind: 'off'; readonly note: number }
   | { readonly t: number; readonly kind: 'param'; readonly id: string; readonly value: number }
+  /** Protocol 0.2: a per-note effect for the note-on of `note` at the same `t` (always sent before that `on`). */
+  | { readonly t: number; readonly kind: 'fx'; readonly note: number; readonly id: string; readonly value: number }
   | { readonly t: number; readonly kind: 'panic' };
 
 export interface Render {
@@ -112,6 +142,16 @@ function validParam(p: unknown): p is ParamSpec {
   return true;
 }
 
+function validNoteFx(f: unknown): f is NoteFxSpec {
+  if (!isObj(f) || !isStr(f.id) || f.id.length === 0 || f.id.startsWith('p:')) return false;
+  if (!isStr(f.name) || f.name.length < 1 || f.name.length > 3) return false;
+  if (!isNum(f.min) || !isNum(f.max) || !isNum(f.default) || f.min > f.max || f.default < f.min || f.default > f.max) return false;
+  if (f.step !== undefined && !isNum(f.step)) return false;
+  if (f.unit !== undefined && !isStr(f.unit)) return false;
+  if (f.options !== undefined && (!Array.isArray(f.options) || !f.options.every(isStr))) return false;
+  return true;
+}
+
 /**
  * Validate a device's hello. Returns a reason string on failure.
  * The shell never trusts device input: bad hellos stop the device.
@@ -131,6 +171,10 @@ export function checkHello(m: unknown): Hello | string {
   }
   if (!Array.isArray(m.encodings) || !m.encodings.some((e) => e === 'f32' || e === 'i16b64')) return 'no supported encoding';
   if (m.surface !== undefined && (!isObj(m.surface) || !isNum(m.surface.w) || !isNum(m.surface.h))) return 'bad surface';
+  if (m.noteFx !== undefined) {
+    if (!Array.isArray(m.noteFx) || m.noteFx.length > 32 || !m.noteFx.every(validNoteFx)) return 'bad noteFx';
+    if (new Set((m.noteFx as NoteFxSpec[]).map((f) => f.id)).size !== m.noteFx.length) return 'duplicate noteFx ids';
+  }
   return m as unknown as Hello;
 }
 

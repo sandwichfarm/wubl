@@ -1,4 +1,4 @@
-import { checkProject, type Project } from '@wubl/engine';
+import { checkProject, normalizeProject, type Project } from '@wubl/engine';
 
 const DB = 'wubl';
 const STORE = 'projects';
@@ -30,7 +30,7 @@ export async function loadProject(key = 'current'): Promise<Project | null> {
     const raw = await tx('readonly', (s) => s.get(key));
     if (!raw) return null;
     const p = checkProject(raw);
-    return typeof p === 'string' ? null : p;
+    return typeof p === 'string' ? null : normalizeProject(p);
   } catch {
     return null;
   }
@@ -53,6 +53,6 @@ export function readProjectFile(file: File): Promise<Project> {
   return file.text().then((t) => {
     const p = checkProject(JSON.parse(t));
     if (typeof p === 'string') throw new Error(`not a wubl project: ${p}`);
-    return p;
+    return normalizeProject(p);
   });
 }

@@ -4,6 +4,13 @@ export const PROJECT_FORMAT = 'wubl.project/1';
 export const TRACKS = 8;
 export const SCENES = 8;
 
+/**
+ * A per-note value. `id` is either a note-FX id declared by the track's
+ * instrument (`hello.noteFx`), or `p:<paramId>`: a parameter lock on the
+ * track's instrument, in that param's native units, held while the note sounds.
+ */
+export interface NoteFx { readonly id: string; readonly value: number }
+
 export interface Note {
   /** Start, in ticks from the clip start. */
   readonly tick: number;
@@ -13,6 +20,8 @@ export interface Note {
   readonly pitch: number;
   /** 0..1 */
   readonly vel: number;
+  /** Note FX and parameter locks (`p:<paramId>`) for this note. */
+  readonly fx?: readonly NoteFx[];
 }
 
 export interface Clip {
@@ -29,7 +38,11 @@ export interface DeviceRef {
   readonly kind: string;
   readonly params: Readonly<Record<string, number>>;
   readonly state?: unknown;
+  /** Bypassed: an effect is skipped in the chain (stays mounted); an instrument silences its track. */
+  readonly bypass?: boolean;
 }
+
+export type EditorKind = 'roll' | 'steps' | 'tracker';
 
 export interface Track {
   readonly id: string;
@@ -44,6 +57,10 @@ export interface Track {
   readonly mute: boolean;
   readonly solo: boolean;
   readonly slots: readonly (Clip | null)[];
+  /** Clip editor for this track; undefined = chosen automatically from the instrument. */
+  readonly editor?: EditorKind;
+  /** When true, the editor choice is not changed automatically. */
+  readonly editorLocked?: boolean;
 }
 
 export interface Scene { readonly name: string }
@@ -58,6 +75,8 @@ export interface Project {
   readonly launchQuantum: number;
   readonly tracks: readonly Track[];
   readonly scenes: readonly Scene[];
+  /** Master gain in dB (default 0; ≤ -70 is silence). */
+  readonly masterVolume?: number;
 }
 
 export const TRACK_COLORS = ['#FF6B1A', '#3D7BFF', '#1FD18A', '#9B5CFF', '#FFD21F', '#19D3E6', '#FF3DA8', '#F4F4F4'] as const;
@@ -101,6 +120,78 @@ export function stepNote(step: number, voice: number, vel = 0.8): Note {
   return { tick: step * TICKS_PER_STEP, dur: TICKS_PER_STEP, pitch: 36 + voice, vel };
 }
 
+/**
+ * Quantise and insert a recorded note into a clip (pure). `startTick`/`endTick`
+ * are clip-local ticks that may exceed the clip length or be negative (a take
+ * that wraps across the loop end): the start wraps into [0, L) and snaps to the
+ * nearest grid line (a start that rounds to L wraps to 0). The duration is
+ * rounded to the grid, at least one grid step and at most L. A note with the
+ * same pitch at the same tick is replaced.
+ */
+export function recordNote(clip: Clip, n: { startTick: number; endTick: number; pitch: number; vel: number }, gridTicks: number): Clip {
+  const L = clip.lengthTicks;
+  const g = gridTicks > 0 ? gridTicks : 1;
+  const local = ((n.startTick % L) + L) % L;
+  let tick = Math.round(local / g) * g;
+  if (tick >= L) tick = 0;
+  const dur = Math.min(L, Math.max(g, Math.round((n.endTick - n.startTick) / g) * g));
+  const vel = Math.min(1, Math.max(0, n.vel));
+  const note: Note = { tick, dur, pitch: n.pitch, vel };
+  const notes = clip.notes.filter((x) => !(x.pitch === n.pitch && x.tick === tick));
+  notes.push(note);
+  notes.sort((a, b) => a.tick - b.tick || a.pitch - b.pitch);
+  return { ...clip, notes };
+}
+
+const EDITORS: readonly string[] = ['roll', 'steps', 'tracker'];
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+function normalizeRef(r: DeviceRef): DeviceRef {
+  const params: Record<string, number> = {};
+  if (r.params && typeof r.params === 'object') for (const [k, v] of Object.entries(r.params)) if (finite(v)) params[k] = v;
+  return { ...r, params, ...(r.bypass !== undefined ? { bypass: r.bypass === true } : {}) };
+}
+
+function normalizeNote(n: Note): Note {
+  if (n.fx === undefined) return n;
+  const fx = Array.isArray(n.fx) ? n.fx.filter((f) => f && typeof f.id === 'string' && f.id.length > 0 && finite(f.value)) : [];
+  const { fx: _drop, ...rest } = n;
+  return fx.length > 0 ? { ...rest, fx } : rest;
+}
+
+/**
+ * Fill defaults and drop malformed optional fields, so files from older
+ * versions (and hand edits) load. Run after `checkProject`.
+ */
+export function normalizeProject(p: Project): Project {
+  return {
+    ...p,
+    name: typeof p.name === 'string' ? p.name : 'untitled',
+    swing: finite(p.swing) ? Math.min(1, Math.max(0, p.swing)) : 0,
+    launchQuantum: finite(p.launchQuantum) && p.launchQuantum > 0 ? p.launchQuantum : TICKS_PER_BAR,
+    masterVolume: finite(p.masterVolume) ? p.masterVolume : 0,
+    scenes: p.scenes.map((s, i) => ({ ...s, name: typeof s?.name === 'string' ? s.name : `${i + 1}` })),
+    tracks: p.tracks.map((t, i) => {
+      const { editor, editorLocked, ...rest } = t;
+      return {
+        ...rest,
+        name: typeof t.name === 'string' ? t.name : `${i + 1}`,
+        color: typeof t.color === 'string' ? t.color : TRACK_COLORS[i % TRACK_COLORS.length]!,
+        instrument: t.instrument ? normalizeRef(t.instrument) : null,
+        effects: Array.isArray(t.effects) ? t.effects.map(normalizeRef) : [],
+        // JSON turns -Infinity (silence) into null.
+        volume: typeof t.volume === 'number' && !Number.isNaN(t.volume) ? t.volume : (t.volume as unknown) === null ? -70 : -6,
+        pan: finite(t.pan) ? Math.min(1, Math.max(-1, t.pan)) : 0,
+        mute: t.mute === true,
+        solo: t.solo === true,
+        slots: t.slots.map((c) => (c ? { ...c, notes: c.notes.map(normalizeNote) } : null)),
+        ...(editor !== undefined && EDITORS.includes(editor) ? { editor } : {}),
+        ...(editorLocked !== undefined ? { editorLocked: editorLocked === true } : {}),
+      };
+    }),
+  };
+}
+
 /** Validate an untrusted project (from a file or storage). Returns a reason on failure. */
 export function checkProject(p: unknown): Project | string {
   if (typeof p !== 'object' || p === null) return 'not an object';
@@ -109,11 +200,24 @@ export function checkProject(p: unknown): Project | string {
   if (typeof o.bpm !== 'number' || o.bpm < 20 || o.bpm > 300) return 'bad bpm';
   if (!Array.isArray(o.tracks) || o.tracks.length !== TRACKS) return 'bad tracks';
   if (!Array.isArray(o.scenes) || o.scenes.length !== SCENES) return 'bad scenes';
+  if (o.masterVolume !== undefined && typeof o.masterVolume !== 'number') return 'bad master volume';
   for (const t of o.tracks as Record<string, unknown>[]) {
+    if (typeof t !== 'object' || t === null) return 'bad track';
     if (!Array.isArray(t.slots) || t.slots.length !== SCENES) return 'bad slots';
+    if (t.editor !== undefined && !EDITORS.includes(t.editor as string)) return 'bad editor';
+    if (t.editorLocked !== undefined && typeof t.editorLocked !== 'boolean') return 'bad editor lock';
+    for (const r of [t.instrument, ...(Array.isArray(t.effects) ? t.effects : [])] as (Record<string, unknown> | null | undefined)[]) {
+      if (r == null) continue;
+      if (typeof r !== 'object' || typeof r.id !== 'string' || typeof r.kind !== 'string') return 'bad device';
+      if (r.bypass !== undefined && typeof r.bypass !== 'boolean') return 'bad bypass';
+    }
     for (const c of t.slots as (Record<string, unknown> | null)[]) {
       if (c === null) continue;
       if (typeof c.lengthTicks !== 'number' || c.lengthTicks <= 0 || !Array.isArray(c.notes)) return 'bad clip';
+      for (const n of c.notes as Record<string, unknown>[]) {
+        if (typeof n !== 'object' || n === null) return 'bad note';
+        if (n.fx !== undefined && !Array.isArray(n.fx)) return 'bad note fx';
+      }
     }
   }
   return p as Project;

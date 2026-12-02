@@ -5,6 +5,8 @@ description: Build an instrument or effect "device" for wubl, the music workstat
 
 # Build a wubl device
 
+(In the studio's UI a device is called a **module**. The code and protocol say *device*, and so does this guide.)
+
 A wubl device is a **napplet**: a single HTML file that runs in a sandboxed
 frame (`sandbox="allow-scripts"`, no network, no workers, no AudioWorklet). It
 has no AudioContext of its own. The shell owns the clock and the mixer. The
@@ -39,12 +41,15 @@ Protocol source: `packages/protocol/src/index.ts`. NAP-INC contract: napplet/nap
    - `params`: id, `name` (≤ 8 chars, uppercase), `min`/`max`/`default`, plus `curve: 'exp'` for Hz or ms, `unit`, `step`, or `options` for enums.
    - `pages`: up to **4 params per page**. They map to encoders Q W E R, coloured blue, green, white, orange. Put the most important control on Q.
    - Drum devices: `voices: [...]`. Voice *i* is note `36 + i`, and the shell shows a step sequencer.
+   - Optional `noteFx` (protocol 0.2): per-note effects the user can set on single notes or steps, such as slide, accent, ratchet or probability. Each entry is `{ id, name, min, max, default, step?, options?, unit? }`. `name` is 1–3 uppercase characters (`SLD`) and is shown in tracker columns and step lanes. `id` must be unique among your note FX and must not start with `p:`, which is reserved. A note-FX id may be the same as a param id. For example: `noteFx: [{ id: 'slide', name: 'SLD', min: 0, max: 1, default: 0, options: ['OFF', 'ON'] }]`.
    - `curve: 'exp'` needs `min > 0`; with `min ≤ 0` it silently behaves as linear.
    - `surface: { w, h }` goes **in the definition** (step 5). Without it, `runDevice` never calls your surface callback.
 3. **Implement** `create({ sampleRate, blockFrames })`, which returns a `DeviceProcessor`:
    - `render(out, offset, frames, ctx)`: write interleaved stereo into `out[(offset+i)*2]` (L) and `+1` (R). `out` is pre-zeroed. Effects read `ctx.input` with the same indexing. `ctx.bpm` and `ctx.playing` are provided.
    - `noteOn(note, vel)`, `noteOff(note)`, `param(id, value)`, `panic()`: each is called at its exact sample, between render calls. `note` is MIDI 0–127 and `vel` is 0..1.
    - Every param is applied once (`param(id, value)`) right after `create`, then again whenever it changes. Don't rely on defaults inside `create`.
+   - `noteFx(note, id, value)` (only if you declared `noteFx`) is called at the note-on's exact sample, **before** the `noteOn(note, …)` it modifies. At one sample the order is param, then fx, then on. Only notes that carry a value get a call, so treat the value as pending state that the next `noteOn(note)` consumes and clears (also clear it in `panic`), and use the spec's `default` when nothing is pending. Undeclared ids never reach you. `devices/acid` is the worked example (SLD, ACC).
+   - **Parameter locks need no code.** The user can lock any of your params on a single note (`p:<paramId>`). The shell sends an ordinary `param(id, value)` at that note's on, and the base value at its release. Smooth params that would click, as usual.
    - Optional `getState`/`setState` for anything beyond params. Params are saved by the shell. In the MVP shell only params are persisted: `setState` is sent after `configure` with any saved device state, but the shell does not call `getState` on save yet.
    - **First sample rule:** conformance checks that the first *non-zero* sample lands exactly on the note's sample. Several `Osc` shapes output exactly 0 at phase 0 (saw, and square at its edge), so start voices at `osc.phase = 0.25` as the template does, or make sure your first sample is non-zero.
    - **Mono/legato devices:** `VoiceAllocator` is polyphonic. For a mono synth, keep your own held-note stack (push on `noteOn`, remove on `noteOff`, glide back to the top of the stack) and don't retrigger envelopes on overlapping notes.
@@ -52,13 +57,14 @@ Protocol source: `packages/protocol/src/index.ts`. NAP-INC contract: napplet/nap
    - `checkDevice` returns `{ ok, checks, msPerBlock }`. Log `msPerBlock` to see your render cost.
    - For behaviour tests, `import { harness } from '@wubl/device/conformance'`. `harness(def).render(events, input?)` renders one 512-frame block and returns its PCM. Events use absolute frames, so use `h.t` for the next block's start.
 5. **Optional surface** in `src/main.ts`: `runDevice(definition, { surface(root, api) {...} })`. Draw on a canvas from `api.view().params` and `api.view().activity` (note → last on time) on `requestAnimationFrame`. Call `api.setParam(id, v)` to change a parameter from the surface; the shell schedules it and echoes it back.
-6. **Build**: `node scripts/build-devices.mjs`. This bundles `devices/<id>/src/main.ts` into `devices/<id>/dist/device.html` and writes the registry at `apps/studio/src/generated/devices.ts`. Both are gitignored build output, so commit only `devices/<id>/src` and `test`, the `package.json`, and the lockfile. Then `pnpm dev`, and the device appears in Session → DEVICES.
+6. **Build**: `node scripts/build-devices.mjs`. This bundles `devices/<id>/src/main.ts` into `devices/<id>/dist/device.html` and writes the registry at `apps/studio/src/generated/devices.ts`. Both are gitignored build output, so commit only `devices/<id>/src` and `test`, the `package.json`, and the lockfile. Then `pnpm dev`, and the device appears among the studio's bundled modules.
    - **Headless check** (no window needed): `pnpm build && node tests/e2e/run.mjs` runs the shipped devices end to end. To check yours, put it on a track in a test project and assert `status === 'streaming'` through `window.__wubl.devices`.
 
 ## Rules that keep the shell trustworthy
 
 - **Deterministic.** The same events and input must give the same bytes: export equals playback, and conformance checks it. Use `Noise` from the SDK (seeded), never `Math.random()`.
 - **No allocation in `render`.** Pre-allocate buffers in `create`. The budget is ≤ 1.5 ms per 512-frame block with 8 voices in Node; aim far lower. A slow device starves *every* device, because all device frames share one process.
+- **Answer fast from the start.** A module loaded by napplet address is first probed in quarantine. It must send a valid `hello` within 8 s, answer `configure` with `ready`, and return exactly one block of the right length for a silent test render within 1.5 s. Otherwise it is refused, with the reason shown.
 - **Never block.** No `while` waits, no sync XHR (there is no network anyway). A device that stops answering for 1.5 s is marked **Stopped** and its track is muted.
 - **Bounded output.** Keep |x| ≤ 1 in normal use; conformance fails above 4. Use `softclip` for drive stages.
 - **Silence when idle.** Instruments output exact zeros before their first note and within one block after `panic`.
@@ -74,7 +80,7 @@ Protocol source: `packages/protocol/src/index.ts`. NAP-INC contract: napplet/nap
 
 ## Checklist before you call it done
 
-- [ ] `checkDevice(definition)` passes (hello, exact onsets, silence, panic, bounded, deterministic, budget)
+- [ ] `checkDevice(definition)` passes (hello, exact onsets, silence, panic, bounded, deterministic, budget; with `noteFx` declared, also fx accepted and deterministic)
 - [ ] Every param has a musical range and a default that sounds good on load
 - [ ] Pages read well on four encoders; names ≤ 8 chars
 - [ ] `node scripts/build-devices.mjs` lists the device

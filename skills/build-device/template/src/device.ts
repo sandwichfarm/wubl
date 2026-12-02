@@ -20,6 +20,9 @@ export const definition: DeviceDefinition = {
     { id: 'level', name: 'LEVEL', min: 0, max: 1, default: 0.6 },
   ],
   pages: [{ name: 'MAIN', params: ['wave', 'cutoff', 'release', 'level'] }],
+  // Optional per-note effects (protocol 0.2), editable per note/step in the studio. Implement `noteFx(note, id, value)`
+  // below: it arrives just before the matching `noteOn`. Parameter locks (`p:<paramId>`) need no code here.
+  // noteFx: [{ id: 'accent', name: 'ACC', min: 0, max: 1, default: 0 }],
   create({ sampleRate }) {
     const voices = new VoiceAllocator(Array.from({ length: 4 }, () => new Voice(sampleRate)));
     const filter = new Svf(sampleRate);

@@ -1,0 +1,117 @@
+<script lang="ts">
+  import { TICKS_PER_BAR, TICKS_PER_STEP, type Note } from '@wubl/engine';
+  import type { PaneId, Store } from '../state.svelte.ts';
+  import EditorSide from './EditorSide.svelte';
+
+  let { store, pane }: { store: Store; pane: PaneId } = $props();
+  const t = $derived(store.selectedTrack);
+  const clip = $derived(store.selectedClip);
+  const voices = $derived(store.hello(t.instrument)?.voices ?? ['KICK', 'SNARE', 'CH', 'OH', 'CLAP', 'RIM', 'TOM', 'PERC']);
+  const steps = $derived(clip ? Math.round(clip.lengthTicks / TICKS_PER_STEP) : 16);
+  const bars = $derived(clip ? Math.round(clip.lengthTicks / TICKS_PER_BAR) : 1);
+  const tv = $derived(store.tracks[store.track]);
+  const playStep = $derived(tv && tv.slot === store.scene && store.playing ? Math.floor(tv.progress * steps) : -1);
+  let bar = $state(0);
+  let cur = $state({ row: 0, step: 0 });
+
+  $effect(() => { if (bar >= bars) bar = 0; });
+  // Follow the playhead's bar while playing, unless the cursor is being used.
+  $effect(() => { if (playStep >= 0 && store.focus !== pane) bar = Math.floor(playStep / 16); });
+
+  function stepAt(voice: number, step: number): Note | undefined {
+    return clip?.notes.find((n) => n.pitch === 36 + voice && n.tick === step * TICKS_PER_STEP);
+  }
+  function toggle(voice: number, step: number, cycle = false) {
+    const existing = stepAt(voice, step);
+    if (existing && cycle) {
+      const next = existing.vel > 0.9 ? 0.75 : existing.vel > 0.6 ? 0.45 : 1;
+      store.setNotes((ns) => ns.map((n) => (n === existing ? { ...n, vel: next } : n)));
+      return;
+    }
+    if (existing) store.setNotes((ns) => ns.filter((n) => n !== existing));
+    else store.setNotes((ns) => [...ns, { tick: step * TICKS_PER_STEP, dur: TICKS_PER_STEP, pitch: 36 + voice, vel: store.velocity }]);
+  }
+  function vel(voice: number, step: number, d: number) {
+    const n = stepAt(voice, step);
+    if (n) store.setNotes((ns) => ns.map((x) => (x === n ? { ...x, vel: Math.min(1, Math.max(0.05, Math.round((x.vel + d) * 100) / 100)) } : x)), 'step-vel');
+  }
+
+  $effect(() => {
+    store.keyHandlers[pane] = (e, note) => {
+      if (!clip) { if (e.key === 'Enter') { store.createClip(); return true; } return false; }
+      if (note !== null) {
+        // Step entry: the note picks a voice (C = first voice), written at the cursor.
+        if (!store.rec) return false;
+        const v = ((note % 12) + 12) % 12;
+        if (v < voices.length) { if (!stepAt(v, cur.step)) toggle(v, cur.step); cur = { row: v, step: (cur.step + 1) % steps }; bar = Math.floor(cur.step / 16); }
+        return true;
+      }
+      const k = e.key;
+      if ((k === 'ArrowUp' || k === 'ArrowDown') && e.altKey) { vel(cur.row, cur.step, k === 'ArrowUp' ? 0.05 : -0.05); return true; }
+      if (k === 'ArrowLeft') cur = { ...cur, step: (cur.step - 1 + steps) % steps };
+      else if (k === 'ArrowRight') cur = { ...cur, step: (cur.step + 1) % steps };
+      else if (k === 'ArrowUp') cur = { ...cur, row: (cur.row - 1 + voices.length) % voices.length };
+      else if (k === 'ArrowDown') cur = { ...cur, row: (cur.row + 1) % voices.length };
+      else if (k === 'Enter') toggle(cur.row, cur.step, e.shiftKey);
+      else if (k === 'Backspace' || k === 'Delete') { const n = stepAt(cur.row, cur.step); if (n) store.setNotes((ns) => ns.filter((x) => x !== n)); }
+      else return false;
+      bar = Math.floor(cur.step / 16);
+      return true;
+    };
+    return () => { delete store.keyHandlers[pane]; };
+  });
+</script>
+
+<div class="ed">
+  <EditorSide {store} />
+  {#if !clip}
+    <div class="empty"><p>No clip in {t.name} slot {store.scene + 1}.</p><button onclick={() => store.createClip()}>ENTER · NEW 1-BAR CLIP</button></div>
+  {:else}
+    <div class="main">
+      {#if bars > 1}
+        <nav class="bartabs" aria-label="Bar">{#each Array(bars) as _, b (b)}<button class:on={bar === b} onclick={() => (bar = b)}>BAR {b + 1}</button>{/each}</nav>
+      {/if}
+      <div class="steps">
+        <span></span>
+        {#each Array(16) as _, i (i)}
+          {@const s = bar * 16 + i}
+          <span class="num" class:beat={i % 4 === 0} class:now={s === playStep}>{s + 1}</span>
+        {/each}
+        {#each voices as v, row (v)}
+          <span class="voice"><i style:background={t.color}></i>{v}</span>
+          {#each Array(16) as _, i (i)}
+            {@const s = bar * 16 + i}
+            {@const n = stepAt(row, s)}
+            <button class="step" class:alt={i % 8 >= 4} class:now={s === playStep} class:cursor={store.focus === pane && cur.row === row && cur.step === s} tabindex="-1"
+              aria-label={`${v} step ${s + 1}${n ? ' on' : ''}`} aria-pressed={!!n}
+              onclick={(e) => { cur = { row, step: s }; toggle(row, s, e.shiftKey); }}
+              onwheel={(e) => { if (n) { e.preventDefault(); vel(row, s, e.deltaY < 0 ? 0.05 : -0.05); } }}>
+              {#if n}<span class="fill" style:height={`${Math.round(n.vel * 100)}%`} style:background={t.color}></span>{/if}
+            </button>
+          {/each}
+        {/each}
+      </div>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .ed { flex: 1; min-height: 0; display: flex; }
+  .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--soft); font-size: 13px; }
+  .empty button { border: 0; border-radius: 3px; padding: 8px 12px; background: var(--orange); color: var(--ground); font: 800 11px var(--mono); }
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 4px 6px; gap: 4px; overflow: auto; font-family: var(--mono); }
+  .bartabs { display: flex; gap: 2px; }
+  .bartabs button { border: 0; border-radius: 2px; padding: 2px 8px; background: #1C1C22; color: var(--muted); font: 700 9.5px var(--mono); }
+  .bartabs button.on { background: var(--text); color: var(--ground); }
+  .steps { flex: 1; display: grid; grid-template-columns: 70px repeat(16, minmax(0, 1fr)); grid-auto-rows: minmax(16px, 1fr); gap: 2px; }
+  .num { text-align: center; font-size: 9.5px; font-weight: 800; color: #5A5A66; }
+  .num.beat { color: var(--text); }
+  .num.now { color: var(--orange); }
+  .voice { display: flex; align-items: center; gap: 5px; font-size: 10px; font-weight: 800; }
+  .voice i { width: 6px; height: 6px; }
+  .step { border: 0; border-radius: 2px; background: var(--cell); display: flex; align-items: flex-end; overflow: hidden; padding: 0; }
+  .step.alt { background: #0E0E11; }
+  .step.now { box-shadow: inset 0 0 0 1px var(--orange); }
+  .step.cursor { box-shadow: inset 0 0 0 2px var(--text); }
+  .fill { width: 100%; display: block; opacity: 0.9; }
+</style>

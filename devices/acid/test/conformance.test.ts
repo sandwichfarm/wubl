@@ -70,4 +70,45 @@ describe(definition.name, () => {
       }
     }
   });
+
+  it('declares SLD and ACC note fx', () => {
+    expect(definition.noteFx?.map((f) => [f.id, f.name])).toEqual([['slide', 'SLD'], ['accent', 'ACC']]);
+  });
+
+  it('SLD ON slides from the previous note even when they do not overlap', () => {
+    const play = (slide: boolean) => {
+      const h = harness(definition);
+      h.render([...open, { t: 0, kind: 'on', note: 45, vel: 0.5 }, { t: 400, kind: 'off', note: 45 }]);
+      for (let i = 0; i < 4; i++) h.render();
+      const t = h.t;
+      const evs: DeviceEvent[] = slide ? [{ t, kind: 'fx', note: 57, id: 'slide', value: 1 }] : [];
+      return crossings(h.render([...evs, { t, kind: 'on', note: 57, vel: 0.5 }]));
+    };
+    const jump = play(false);
+    const slid = play(true);
+    expect(slid).toBeLessThan(jump * 0.85);
+  });
+
+  it('SLD applies only to the note it was sent for', () => {
+    const h = harness(definition);
+    h.render([...open, { t: 0, kind: 'on', note: 45, vel: 0.5 }, { t: 400, kind: 'off', note: 45 }]);
+    for (let i = 0; i < 4; i++) h.render();
+    // fx for 50, but the note-on is 57: no slide.
+    const pcm = h.render([{ t: h.t, kind: 'fx', note: 50, id: 'slide', value: 1 }, { t: h.t, kind: 'on', note: 57, vel: 0.5 }]);
+    const ref = harness(definition);
+    ref.render([...open, { t: 0, kind: 'on', note: 45, vel: 0.5 }, { t: 400, kind: 'off', note: 45 }]);
+    for (let i = 0; i < 4; i++) ref.render();
+    expect(Array.from(pcm)).toEqual(Array.from(ref.render([{ t: ref.t, kind: 'on', note: 57, vel: 0.5 }])));
+  });
+
+  it('ACC forces accent regardless of velocity', () => {
+    const play = (vel: number, acc?: number) => {
+      const h = harness(definition);
+      const out = [h.render([...(acc !== undefined ? [{ t: 0, kind: 'fx' as const, note: 40, id: 'accent', value: acc }] : []), { t: 0, kind: 'on', note: 40, vel }])];
+      for (let i = 0; i < 6; i++) out.push(h.render());
+      return rms(out);
+    };
+    expect(play(0.4, 1)).toBeGreaterThan(play(0.4) * 1.2);
+    expect(play(0.4, 0)).toBe(play(0.4));
+  });
 });

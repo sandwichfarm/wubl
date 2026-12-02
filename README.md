@@ -16,13 +16,14 @@ pnpm dev            # builds the devices, then serves http://localhost:4317
 
 Click (or press any key) to start the sound. The demo song loads on first run.
 
-- **SPACE** plays. **SHIFT+ENTER** launches the scene row under the cursor, and **ENTER** launches one clip.
-- **2** opens the device view: hold **Q W E R** and press **↑/↓** to turn the four encoders, or drag and scroll them.
-- **3** opens the clip editor: arrows and ENTER to enter steps or notes.
-- Play notes on the **Z S X D C V G B H N J M ,** row. **[ ]** changes octave.
-- **?** shows every key.
+- **SPACE** plays. In the groove, **ENTER** launches a clip (or makes one in an empty slot) and **SHIFT+ENTER** launches the scene.
+- The editor below follows the selected clip: ROLL, STEPS or TRACKER. Press **`** to move focus between panes.
+- Hold **Q W E R** and press **↑/↓** to turn the four encoders, or drag the rows in the PARAMS sidebar.
+- Play notes on the **Z S X D C V G B H N J M ,** row. **[ ]** changes octave and **- =** velocity. Turn on **REC** to record them.
+- **1 2 3** switch the centre view (groove, mix, scene tracker), **⇧1 ⇧2 ⇧3** switch layouts, **/** finds anything, **?** shows every key.
 
-To start your own track: press **NEW**, click a device in DEVICES, press **ENTER** on an empty slot, press **3** to edit it, then **ESC** and **ENTER** to launch it.
+To start your own track: FILE → New, click a module in the browser, press **ENTER** on an empty slot, **`** into the editor, then **ESC** and **ENTER** to launch it.
+To load a module someone published, paste its address in the browser and press **LOAD**: wubl checks it first and puts it where it belongs.
 **EXPORT** renders the scene sequence to a WAV.
 
 ## What's inside
@@ -35,7 +36,7 @@ To start your own track: press **NEW**, click a device in DEVICES, press **ENTER
 | `packages/worklet` | the AudioWorklet mixer: the only clock |
 | `packages/host` | the only code that touches kehto: mounting sandboxed devices, channels, resolving devices by napplet address |
 | `apps/studio` | the shell UI (Svelte 5) |
-| `devices/*` | first-party devices: `drums`, `poly`, `fx-filter`, `fx-delay`, `fx-reverb` |
+| `devices/*` | first-party modules: `drums`, `poly`, `acid`, `fx-filter`, `fx-delay`, `fx-reverb` |
 | `skills/build-device` | **how to build a device for wubl**, plus a template that passes conformance |
 
 Docs: [MVP and roadmap](docs/00-mvp-and-roadmap.md) · [Architecture](docs/01-architecture.md) · [Spike report](docs/spike-report.md) · [Design philosophy](DESIGN.md) · [Mockups](docs/mockups/)

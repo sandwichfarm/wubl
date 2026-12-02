@@ -1,26 +1,50 @@
 <script lang="ts">
-  import { formatPosition, PPQ, SCENES, TRACKS } from '@wubl/engine';
+  import { TRACKS } from '@wubl/engine';
   import { paramFromUnit, unitFromParam } from '@wubl/protocol';
-  import type { Store } from '../state.svelte.ts';
+  import { BUILTIN_PRESETS, type BottomView, type CentreView, type RightView, type Store } from '../state.svelte.ts';
   import { downloadBlob, readProjectFile } from '../persist.ts';
-  import { demoProject } from '../demo.ts';
-  import { emptyProject } from '@wubl/engine';
-  import Session from './Session.svelte';
-  import DeviceView from './DeviceView.svelte';
-  import ClipView from './ClipView.svelte';
-  import MixView from './MixView.svelte';
+  import Header from './Header.svelte';
+  import Pane from './Pane.svelte';
+  import Status from './Status.svelte';
+  import Browser from './Browser.svelte';
+  import Groove from './Groove.svelte';
+  import Mix from './Mix.svelte';
+  import Tracker from './Tracker.svelte';
+  import Roll from './Roll.svelte';
+  import Steps from './Steps.svelte';
+  import Chain from './Chain.svelte';
+  import Params from './Params.svelte';
+  import Inspect from './Inspect.svelte';
+  import SurfaceSlot from './SurfaceSlot.svelte';
+  import Finder from './Finder.svelte';
   import Help from './Help.svelte';
   import { ENCODER_KEYS, PIANO } from './keys.ts';
 
   let { store }: { store: Store } = $props();
   let audioOn = $state(false);
-  let help = $state(false);
   let fileInput: HTMLInputElement;
-  let bpmEdit = $state(false);
+  let width = $state(window.innerWidth);
+  let bottomH = $state(Number(localStorage.getItem('wubl.bottomH')) || 300);
   const held = new Set<string>();
   const sounding = new Map<string, number>();
+  const ALL_TRACKS = [...Array(TRACKS).keys()];
 
-  const beat = $derived(store.tick === null ? -1 : Math.floor(store.tick / PPQ) % 4);
+  const L = $derived(store.layout);
+  const narrow = $derived(width < 1280);
+  const t = $derived(store.selectedTrack);
+  const clip = $derived(store.selectedClip);
+
+  const CENTRE: [CentreView, string][] = [['groove', 'GROOVE'], ['mix', 'MIX'], ['tracker', 'TRACKER']];
+  const BOTTOM: [BottomView, string][] = [['roll', 'ROLL'], ['steps', 'STEPS'], ['tracker', 'TRACKER'], ['chain', 'CHAIN'], ['surface', 'SURFACE']];
+  const RIGHT: [RightView, string][] = [['params', 'PARAMS'], ['inspect', 'INSPECT'], ['surface', 'SURFACE']];
+
+  // Below 1100 px the browser folds to a rail by itself.
+  let wasNarrow = false;
+  $effect(() => {
+    const n = width < 1100;
+    if (n && !wasNarrow && store.layout.left.open) store.setLayout((l) => ({ ...l, left: { open: false } }));
+    wasNarrow = n;
+  });
 
   async function wake() {
     if (audioOn) return;
@@ -39,102 +63,101 @@
     store.setParam(ref.id, spec.id, paramFromUnit(spec, unitFromParam(spec, store.paramValue(ref, spec)) + dir * step));
   }
 
-  function move(dx: number, dy: number) {
-    if (store.view === 'session' || store.view === 'mix') {
-      store.track = (store.track + dx + TRACKS) % TRACKS;
-      store.scene = (store.scene + dy + SCENES) % SCENES;
-    } else if (store.view === 'device') {
-      const n = 1 + store.selectedTrack.effects.length;
-      if (dx) { store.deviceSlot = (store.deviceSlot + dx + n) % n; store.page = 0; }
-    }
+  async function exportWav(mode: 'song' | 'scene') {
+    const blob = await store.exportScenes(mode);
+    if (blob) downloadBlob(blob, `${store.project.name.replace(/\W+/g, '-')}${mode === 'scene' ? `-${store.project.scenes[store.scene]?.name ?? store.scene + 1}` : ''}.wav`);
+    else store.flash('nothing to export: the song has no clips');
   }
-
-  async function exportWav() {
-    const blob = await store.exportScenes('song');
-    if (blob) downloadBlob(blob, `${store.project.name.replace(/\W+/g, '-')}.wav`);
-  }
-
   function saveFile() {
     downloadBlob(new Blob([JSON.stringify(store.project, null, 1)], { type: 'application/json' }), `${store.project.name.replace(/\W+/g, '-')}.wubl.json`);
   }
-
   async function openFile(e: Event) {
     const f = (e.currentTarget as HTMLInputElement).files?.[0];
     if (!f) return;
-    try {
-      const p = await readProjectFile(f);
-      store.studio.scheduler.stop();
-      store.edit(() => p, { devices: true });
-      store.studio.setProject(p);
-    } catch (err) { store.status = String(err); }
+    try { store.replaceProject(await readProjectFile(f)); } catch (err) { store.flash(String(err)); }
   }
 
-  function loadProject(p: ReturnType<typeof emptyProject>) {
-    store.studio.scheduler.stop();
-    store.studio.scheduler.panic();
-    store.edit(() => p, { devices: true });
-    store.studio.scheduler.setBpm(p.bpm);
-  }
+  const isText = (el: EventTarget | null) => {
+    const t = el as HTMLElement | null;
+    return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+  };
 
+  /** One dispatcher: global keys first, then the focused pane, then live notes. */
   function onKeyDown(e: KeyboardEvent) {
     void wake();
-    const t = e.target as HTMLElement;
-    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
+    if (isText(e.target) || store.finder) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     const mod = e.metaKey || e.ctrlKey;
-    if (mod && k === 's') { e.preventDefault(); saveFile(); return; }
-    if (mod && k === 'e') { e.preventDefault(); void exportWav(); return; }
-    if (mod && k === 'd') { e.preventDefault(); store.duplicateClip(); return; }
-    if (mod) return;
+
+    if (mod) {
+      if (k === 's') { e.preventDefault(); saveFile(); }
+      else if (k === 'e') { e.preventDefault(); void exportWav('song'); }
+      else if (k === 'z') { e.preventDefault(); if (e.shiftKey) store.redo(); else store.undo(); }
+      else if (k === 'y') { e.preventDefault(); store.redo(); }
+      else if (k === 'd') { e.preventDefault(); store.duplicateClip(); }
+      else if (k === 'c' && !window.getSelection()?.toString()) { e.preventDefault(); store.copyClip(); }
+      else if (k === 'x') { e.preventDefault(); store.cutClip(); }
+      else if (k === 'v') { e.preventDefault(); store.pasteClip(); }
+      else if (k === 'k') { e.preventDefault(); store.finder = true; }
+      else if ((k === 'ArrowUp' || k === 'ArrowDown') && store.keyHandlers[store.focus]?.(e, null)) e.preventDefault();
+      return;
+    }
 
     if ((ENCODER_KEYS as readonly string[]).includes(k)) { held.add(k); e.preventDefault(); return; }
     const enc = ENCODER_KEYS.findIndex((x) => held.has(x));
     if (enc >= 0 && (k === 'ArrowUp' || k === 'ArrowDown')) { e.preventDefault(); encoderTurn(enc, k === 'ArrowUp' ? 1 : -1, e.shiftKey); return; }
 
-    if (!e.shiftKey && k in PIANO && !e.repeat) {
-      const note = (store.octave + 1) * 12 + PIANO[k]!;
-      if (store.view === 'clip' && store.isDrumTrack()) return;
+    // Shifted digits arrive as '!', '@'…, so read the physical key.
+    const digit = /^Digit([1-9])$/.exec(e.code)?.[1];
+    if (digit && e.shiftKey) {
+      const n = Number(digit) - 1;
+      const all = [...BUILTIN_PRESETS, ...Object.keys(store.userPresets)];
+      if (all[n]) { e.preventDefault(); store.usePreset(all[n]!); }
+      return;
+    }
+
+    switch (k) {
+      case ' ': e.preventDefault(); store.togglePlay(); return;
+      case '/': e.preventDefault(); store.finder = true; return;
+      case '?': store.help = !store.help; return;
+      case '`': e.preventDefault(); store.cycleFocus(e.shiftKey ? -1 : 1); return;
+      case '[': store.setOctave(store.octave - 1); return;
+      case ']': store.setOctave(store.octave + 1); return;
+      case '-': store.setVelocity(store.velocity - 0.05); return;
+      case '=': store.setVelocity(store.velocity + 0.05); return;
+      case '1': case '2': case '3': {
+        const v = CENTRE[Number(k) - 1]![0];
+        store.setLayout((l) => ({ ...l, centre: { view: v }, bottom: { ...l.bottom, max: false } }));
+        store.focus = 'centre';
+        return;
+      }
+    }
+    if (e.shiftKey && k === 'm') { store.editTrack(store.track, (tr) => ({ ...tr, mute: !tr.mute })); return; }
+    if (e.shiftKey && k === 's') { store.editTrack(store.track, (tr) => ({ ...tr, solo: !tr.solo })); return; }
+
+    const pianoKey = !e.shiftKey && !e.altKey && k in PIANO;
+    const note = pianoKey ? (store.octave + 1) * 12 + PIANO[k]! : null;
+    if (e.repeat && pianoKey) { e.preventDefault(); return; }
+
+    const handler = store.keyHandlers[store.focus];
+    if (handler?.(e, note)) { e.preventDefault(); return; }
+
+    if (note !== null) {
       sounding.set(k, note);
       store.noteOn(note);
       e.preventDefault();
       return;
     }
-    if (e.repeat && k in PIANO) { e.preventDefault(); return; }
-
-    switch (k) {
-      case '1': store.view = 'session'; break;
-      case '2': store.view = 'device'; break;
-      case '3': store.view = 'clip'; break;
-      case '4': store.view = 'mix'; break;
-      case '?': help = !help; break;
-      case 'Escape': help = false; store.view = 'session'; break;
-      case ' ': e.preventDefault(); store.togglePlay(); break;
-      case '[': store.octave = Math.max(0, store.octave - 1); break;
-      case ']': store.octave = Math.min(8, store.octave + 1); break;
-      case '-': store.velocity = Math.max(0.1, Math.round((store.velocity - 0.1) * 10) / 10); break;
-      case '=': store.velocity = Math.min(1, Math.round((store.velocity + 0.1) * 10) / 10); break;
-      case 'Tab': {
-        e.preventDefault();
-        const pages = store.hello(store.selectedDevice)?.pages.length ?? 1;
-        store.page = (store.page + (e.shiftKey ? -1 : 1) + pages) % pages;
-        break;
-      }
-      default:
-        if (e.shiftKey && k === 'm') { store.editTrack(store.track, (tr) => ({ ...tr, mute: !tr.mute })); break; }
-        if (e.shiftKey && k === 's') { store.editTrack(store.track, (tr) => ({ ...tr, solo: !tr.solo })); break; }
-        if (store.view === 'clip') return; // the clip editor handles its own keys
-        if (k === 'ArrowLeft') { e.preventDefault(); move(-1, 0); }
-        else if (k === 'ArrowRight') { e.preventDefault(); move(1, 0); }
-        else if (k === 'ArrowUp') { e.preventDefault(); move(0, -1); }
-        else if (k === 'ArrowDown') { e.preventDefault(); move(0, 1); }
-        else if (k === 'Enter' && store.view === 'session') {
-          e.preventDefault();
-          if (e.shiftKey) store.launchScene(store.scene);
-          else if (!store.selectedClip) store.createClip(); // ENTER on an empty slot makes a clip; ENTER again launches it
-          else store.launch(store.track, store.scene);
-        }
-        else if (k === 'n' && e.shiftKey && store.view === 'session') store.createClip();
-        else if ((k === 'Backspace' || k === 'Delete') && store.view === 'session') store.setClip(store.track, store.scene, null);
+    if (k === 'Tab') {
+      e.preventDefault();
+      const pages = store.hello(store.selectedDevice)?.pages.length ?? 1;
+      store.page = (store.page + (e.shiftKey ? -1 : 1) + pages) % pages;
+      return;
+    }
+    if (k === 'Escape') {
+      if (store.help) store.help = false;
+      else if (L.bottom.max) store.setLayout((l) => ({ ...l, bottom: { ...l.bottom, max: false } }));
+      else store.focus = 'centre';
     }
   }
 
@@ -146,8 +169,7 @@
   }
 
   function onBlur() {
-    // A click on a device surface focuses its sandboxed frame, which would swallow every shortcut.
-    // Hand focus back to the shell; pointer input inside the frame keeps working.
+    // A click on a module surface focuses its sandboxed frame, which would swallow every shortcut.
     setTimeout(() => {
       const a = document.activeElement as HTMLElement | null;
       if (a?.tagName === 'IFRAME' && a.closest('#frames')) { a.blur(); window.focus(); }
@@ -156,102 +178,146 @@
     for (const n of sounding.values()) store.noteOff(n);
     sounding.clear();
   }
+
+  // Place the selected module's own frame over the best surface slot on screen; it never moves in the DOM.
+  $effect(() => {
+    const r = store.selectedDevice;
+    const h = store.hello(r);
+    const el = store.surfaceSlot;
+    if (!r || !h?.surface || !el || store.overlay > 0 || store.finder || store.help) return;
+    const frame = store.studio.frameOf(r.id);
+    if (!frame) return;
+    const { w, h: hh } = h.surface;
+    frame.style.width = `${w}px`;
+    frame.style.height = `${hh}px`;
+    let raf = 0;
+    let last = '';
+    const place = () => {
+      const b = el.getBoundingClientRect();
+      const s = Math.min(b.width / w, b.height / hh, 2);
+      const key = `${b.left},${b.top},${s}`;
+      if (key !== last) {
+        last = key;
+        frame.style.left = `${b.left + (b.width - w * s) / 2}px`;
+        frame.style.top = `${b.top + (b.height - hh * s) / 2}px`;
+        frame.style.transform = `scale(${s})`;
+      }
+      raf = requestAnimationFrame(place);
+    };
+    place();
+    return () => {
+      cancelAnimationFrame(raf);
+      frame.style.left = '-20000px';
+      frame.style.transform = '';
+    };
+  });
+
+  function resizeBottom(e: PointerEvent) {
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    const y0 = e.clientY;
+    const h0 = bottomH;
+    el.onpointermove = (ev) => { if (ev.buttons) bottomH = Math.max(150, Math.min(window.innerHeight - 220, h0 + (y0 - ev.clientY))); };
+    el.onpointerup = () => { el.onpointermove = null; localStorage.setItem('wubl.bottomH', String(bottomH)); };
+  }
+
+  const hint = $derived.by(() => {
+    const f = store.focus;
+    if (f === 'left') return '↑↓ pick · ENTER add to track · paste an address + LOAD';
+    if (f === 'right') return store.rightView === 'params' ? '↑↓ row · ←→ value · Q W E R turn the lit rows' : 'TRACK · CLIP · MODULE properties';
+    if (f === 'bottom') {
+      const v = store.bottomView;
+      if (v === 'tracker') return store.rec ? 'REC: Z row writes · 0 OFF · ⇧↑↓ value · ENTER on FX picks' : '● to write · ↑↓←→ · ⇧↑↓ value · ENTER FX';
+      if (v === 'roll') return store.rec ? 'REC: Z row writes at the cursor' : 'click add · drag length · ⇧↑↓ transpose · ⌥↑↓ velocity';
+      if (v === 'steps') return 'ENTER toggle · ⇧ENTER velocity · ⌥↑↓ velocity';
+      return '←→ module · Q W E R + ↑↓';
+    }
+    if (L.centre.view === 'tracker') return store.rec ? 'REC: Z row writes · TAB next track · 0 OFF' : 'TAB track · ● to write · ENTER on FX picks';
+    if (L.centre.view === 'mix') return '←→ strip · ↑↓ volume · drag faders';
+    return 'ENTER launch / new · ⇧ENTER scene · double-click rename · ` next pane · / find';
+  });
 </script>
 
-<svelte:window onkeydown={onKeyDown} onkeyup={onKeyUp} onblur={onBlur} onpointerdown={wake} />
+<svelte:window onkeydown={onKeyDown} onkeyup={onKeyUp} onblur={onBlur} onpointerdown={wake} onresize={() => (width = window.innerWidth)} />
+
+{#snippet rail(label: string, open: () => void)}
+  <button class="rail" onclick={open} aria-label={`Open ${label}`}><span>{label}</span></button>
+{/snippet}
+
+{#snippet centrePane()}
+  <Pane {store} id="centre" title={CENTRE.find(([v]) => v === L.centre.view)![1]} sub={L.centre.view === 'tracker' ? `${store.project.scenes[store.scene]?.name ?? ''} · every track` : ''}
+    views={CENTRE} active={L.centre.view} onview={(v) => store.setLayout((l) => ({ ...l, centre: { view: v as CentreView } }))}>
+    {#if L.centre.view === 'groove'}<Groove {store} />
+    {:else if L.centre.view === 'mix'}<Mix {store} />
+    {:else}<Tracker {store} pane="centre" tracks={ALL_TRACKS} />{/if}
+  </Pane>
+{/snippet}
+
+{#snippet bottomPane()}
+  <Pane {store} id="bottom" title={t.name} color={t.color} sub={clip ? `${clip.name} · ${Math.round(clip.lengthTicks / 3840)} BAR${clip.lengthTicks > 3840 ? 'S' : ''}` : `slot ${store.scene + 1} empty`}
+    views={BOTTOM} active={store.bottomView} auto={L.bottom.view === null}
+    onview={(v) => store.setLayout((l) => ({ ...l, bottom: { ...l.bottom, view: v as BottomView } }))}
+    onauto={() => store.setLayout((l) => ({ ...l, bottom: { ...l.bottom, view: l.bottom.view === null ? store.bottomView : null } }))}
+    maxed={L.bottom.max} onmax={() => store.setLayout((l) => ({ ...l, bottom: { ...l.bottom, max: !l.bottom.max } }))}
+    oncollapse={() => store.setLayout((l) => ({ ...l, bottom: { ...l.bottom, open: false, max: false } }))}>
+    {#if store.bottomView === 'roll'}<Roll {store} pane="bottom" />
+    {:else if store.bottomView === 'steps'}<Steps {store} pane="bottom" />
+    {:else if store.bottomView === 'tracker'}<Tracker {store} pane="bottom" tracks={[store.track]} />
+    {:else if store.bottomView === 'chain'}<Chain {store} pane="bottom" />
+    {:else}<div class="surf"><SurfaceSlot {store} pri={3} height="calc(100% - 12px)" /></div>{/if}
+  </Pane>
+{/snippet}
 
 <div class="shell">
-  <header>
-    <div class="brand">
-      <div class="logo" aria-hidden="true">
-        <svg width="20" height="14" viewBox="0 0 20 14"><path d="M1 7 Q4 0 7 7 T13 7 T19 7" fill="none" stroke="#0A0A0C" stroke-width="2.6" stroke-linecap="round" /></svg>
+  <Header {store} onopen={() => fileInput.click()} onsave={saveFile} onexport={(m) => void exportWav(m)} />
+  <input bind:this={fileInput} type="file" accept=".json,application/json" hidden onchange={openFile} />
+
+  <div class="work" class:narrow>
+    {#if L.left.open && !L.bottom.max}
+      <div class="left">
+        <Pane {store} id="left" title="BROWSER" views={[]} active="" onview={() => {}} oncollapse={() => store.setLayout((l) => ({ ...l, left: { open: false } }))}>
+          <Browser {store} />
+        </Pane>
       </div>
-      <span class="word">wubl</span>
-    </div>
+    {:else if !L.bottom.max}
+      {@render rail('BROWSER', () => store.setLayout((l) => ({ ...l, left: { open: true } })))}
+    {/if}
 
-    <nav aria-label="Views">
-      {#each [['session', '1 SESSION'], ['device', '2 DEVICE'], ['clip', '3 CLIP'], ['mix', '4 MIX']] as [v, label] (v)}
-        <button class:on={store.view === v} onclick={() => (store.view = v as typeof store.view)}>{label}</button>
-      {/each}
-    </nav>
-
-    <div class="transport">
-      <button class="play" class:on={store.playing} aria-label={store.playing ? 'Stop' : 'Play'} onclick={() => store.togglePlay()}>
-        {#if store.playing}
-          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect width="12" height="12" rx="2" fill="#0A0A0C" /></svg>
+    <div class="mid">
+      {#if L.bottom.open && L.bottom.max}
+        {@render bottomPane()}
+      {:else}
+        {@render centrePane()}
+        {#if L.bottom.open}
+          <div class="bottom" style:height={`${bottomH}px`}>
+            <div class="resize" role="separator" aria-orientation="horizontal" aria-label="Resize editor" onpointerdown={resizeBottom}></div>
+            {@render bottomPane()}
+          </div>
         {:else}
-          <svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path d="M2 1 L13 8 L2 15 Z" fill="#0A0A0C" /></svg>
-        {/if}
-      </button>
-    </div>
-
-    <div class="readouts mono">
-      <div class="ro">
-        <span class="label">BPM</span>
-        {#if bpmEdit}
-          <!-- svelte-ignore a11y_autofocus -->
-          <input class="bpm" type="number" min="20" max="300" step="0.1" value={store.project.bpm} autofocus
-            onkeydown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') { if (e.key === 'Enter') store.setBpm(Number((e.currentTarget as HTMLInputElement).value)); bpmEdit = false; } }}
-            onblur={(e) => { store.setBpm(Number((e.currentTarget as HTMLInputElement).value)); bpmEdit = false; }} />
-        {:else}
-          <button class="big orange" title="Click to type · scroll to nudge" onclick={() => (bpmEdit = true)}
-            onwheel={(e) => { e.preventDefault(); store.setBpm(store.project.bpm + (e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? 0.1 : 1)); }}>
-            {store.project.bpm.toFixed(2)}
+          <button class="bottomrail" onclick={() => store.setLayout((l) => ({ ...l, bottom: { ...l.bottom, open: true } }))}>
+            ▴ EDITOR · {t.name} · {clip?.name ?? 'empty'} · {store.bottomView.toUpperCase()}
           </button>
         {/if}
-      </div>
-      <div class="ro"><span class="label">POS</span><span class="big">{store.tick === null ? '---.-.-' : formatPosition(store.tick)}</span></div>
-      <div class="ro">
-        <span class="label">SWING</span>
-        <button class="mid" title="Scroll to change" onwheel={(e) => { e.preventDefault(); const v = Math.min(1, Math.max(0, store.project.swing + (e.deltaY < 0 ? 0.05 : -0.05))); store.edit((p) => ({ ...p, swing: Math.round(v * 100) / 100 })); }}>
-          {Math.round(store.project.swing * 100)}%
-        </button>
-      </div>
-      <div class="ro"><span class="label">OCT · VEL{store.midiInputs ? ` · MIDI ${store.midiInputs}` : ''}</span><span class="mid">{store.octave} · {Math.round(store.velocity * 100)}</span></div>
+      {/if}
     </div>
 
-    <div class="beats" aria-label="Beat">
-      {#each [0, 1, 2, 3] as b (b)}<div class="beat" class:lit={beat === b}></div>{/each}
-    </div>
-
-    <div class="machine mono">
-      <div class="col">
-        <span>HORIZON <b>{store.horizon}ms</b></span>
-        <span>LIVE <b>{store.liveMs}ms</b></span>
+    {#if L.right.open}
+      <div class="right">
+        <Pane {store} id="right" title={t.name} color={t.color} views={RIGHT} active={store.rightView} auto={L.right.view === null}
+          onview={(v) => store.setLayout((l) => ({ ...l, right: { ...l.right, view: v as RightView } }))}
+          onauto={() => store.setLayout((l) => ({ ...l, right: { ...l.right, view: l.right.view === null ? store.rightView : null } }))}
+          oncollapse={() => store.setLayout((l) => ({ ...l, right: { ...l.right, open: false } }))}>
+          {#if store.rightView === 'params'}<Params {store} surface={!(L.bottom.open && store.bottomView === 'surface')} />
+          {:else if store.rightView === 'inspect'}<Inspect {store} />
+          {:else}<div class="surf"><SurfaceSlot {store} pri={2} height="calc(100% - 12px)" /></div>{/if}
+        </Pane>
       </div>
-      <div class="col">
-        <span>XRUN <b class:bad={store.xruns > 0} class:good={store.xruns === 0}>{store.xruns}</b></span>
-        <span>INC <b>{store.incPerSec}/s</b></span>
-      </div>
-      <div class="col">
-        <span>DEVICES <b>{store.devices.filter((d) => d.status !== 'stopped').length}</b></span>
-        <span>
-          <button class="tiny" title="Horizon: adaptive, or locked" onclick={() => store.setHorizonLock(store.studio.horizonLock === null ? 150 : store.studio.horizonLock === 150 ? 20 : null)}>
-            {store.studio.horizonLock === null ? 'AUTO' : store.studio.horizonLock === 150 ? 'SAFE' : 'TIGHT'}
-          </button>
-        </span>
-      </div>
-    </div>
-
-    <div class="file">
-      <button class="tiny" onclick={() => loadProject(demoProject())}>DEMO</button>
-      <button class="tiny" onclick={() => loadProject(emptyProject())}>NEW</button>
-      <button class="tiny" onclick={() => fileInput.click()}>OPEN</button>
-      <input bind:this={fileInput} type="file" accept=".json,application/json" hidden onchange={openFile} />
-      <button class="tiny" onclick={saveFile}>SAVE</button>
-      <button class="tiny hot" disabled={store.exportProgress !== null} onclick={exportWav}>
-        {store.exportProgress === null ? 'EXPORT' : `${Math.round(store.exportProgress * 100)}%`}
-      </button>
-      <button class="tiny" aria-label="Keyboard help" onclick={() => (help = !help)}>?</button>
-    </div>
-  </header>
-
-  <div class="body">
-    {#if store.view === 'session'}<Session {store} />
-    {:else if store.view === 'device'}<DeviceView {store} />
-    {:else if store.view === 'clip'}<ClipView {store} />
-    {:else}<MixView {store} />{/if}
+    {:else}
+      {@render rail('SIDEBAR', () => store.setLayout((l) => ({ ...l, right: { ...l.right, open: true } })))}
+    {/if}
   </div>
+
+  <Status {store} {hint} />
 
   {#if !audioOn && !store.audioRunning}
     <button class="wake" onclick={wake}>
@@ -260,45 +326,35 @@
       {#if store.status}<span class="w3 mono">{store.status}</span>{/if}
     </button>
   {/if}
-  {#if help}<Help onclose={() => (help = false)} />{/if}
-  {#if store.status && audioOn}<div class="toast mono">{store.status}</div>{/if}
+  {#if store.finder}<Finder {store} extra={[
+    { group: 'FILE', label: 'Save project file', keys: '⌘S', run: saveFile },
+    { group: 'FILE', label: 'Open project file', run: () => fileInput.click() },
+    { group: 'FILE', label: 'Export song', keys: '⌘E', run: () => void exportWav('song') },
+    { group: 'FILE', label: 'Export selected scene', run: () => void exportWav('scene') },
+  ]} />{/if}
+  {#if store.help}<Help onclose={() => (store.help = false)} {store} />{/if}
 </div>
 
 <style>
   .shell { height: 100%; display: flex; flex-direction: column; }
-  header { height: 60px; flex-shrink: 0; display: flex; align-items: center; gap: 14px; padding: 0 14px; white-space: nowrap; border-bottom: 1px solid var(--line); background: var(--panel); }
-  .brand { display: flex; align-items: center; gap: 10px; }
-  .logo { width: 34px; height: 34px; border-radius: 10px 18px 10px 18px; background: var(--orange); display: flex; align-items: center; justify-content: center; }
-  .word { font-weight: 700; font-size: 24px; letter-spacing: -0.04em; }
-  nav { display: flex; gap: 4px; background: #17171C; padding: 4px; border-radius: 10px; }
-  nav button { border: 0; border-radius: 7px; padding: 6px 11px; background: transparent; color: var(--muted); font-family: var(--mono); font-size: 12px; font-weight: 600; }
-  nav button.on { background: var(--text); color: var(--ground); font-weight: 800; }
-  .play { width: 44px; height: 36px; border: 0; border-radius: 8px; background: var(--green); display: flex; align-items: center; justify-content: center; }
-  .play.on { background: var(--orange); }
-  .readouts { display: flex; align-items: flex-end; gap: 12px; }
-  .ro { display: flex; flex-direction: column; line-height: 1; gap: 2px; }
-  .big { font-size: 22px; font-weight: 800; background: none; border: 0; padding: 0; text-align: left; font-family: var(--mono); }
-  .orange { color: var(--orange); }
-  .mid { font-size: 15px; font-weight: 600; background: none; border: 0; padding: 0; text-align: left; font-family: var(--mono); }
-  .bpm { width: 96px; font: 800 22px var(--mono); background: var(--ground); color: var(--orange); border: 1px solid var(--orange); border-radius: 6px; }
-  .beats { display: flex; gap: 6px; }
-  .beat { width: 14px; height: 14px; border-radius: 4px; background: var(--line2); }
-  .beat.lit { background: var(--orange); }
-  .machine { margin-left: auto; display: flex; gap: 10px; font-size: 10px; color: var(--muted); min-width: 0; }
-  @media (max-width: 1360px) { .word { display: none; } nav button { padding: 6px 8px; } .file .tiny { padding: 4px 6px; } }
-  @media (max-width: 1180px) { .beats { display: none; } }
-  .machine .col { display: flex; flex-direction: column; gap: 3px; }
-  .machine b { color: var(--text); }
-  .machine b.good { color: var(--green); }
-  .machine b.bad { color: var(--yellow); }
-  .file { display: flex; gap: 4px; }
-  .tiny { border: 1px solid var(--line2); background: #17171C; border-radius: 6px; padding: 4px 8px; font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--text); }
-  .tiny.hot { background: var(--orange); color: var(--ground); border-color: var(--orange); }
-  .tiny:disabled { opacity: 0.7; }
-  .body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .work { flex: 1; min-height: 0; display: flex; }
+  .left { width: 172px; flex-shrink: 0; display: flex; border-right: 1px solid var(--line); }
+  .right { width: 300px; flex-shrink: 0; display: flex; border-left: 1px solid var(--line); }
+  .narrow .left { width: 150px; }
+  .narrow .right { width: 252px; }
+  .left > :global(.pane), .right > :global(.pane) { flex: 1; }
+  .mid { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .mid > :global(.pane) { flex: 1; }
+  .bottom { flex-shrink: 0; display: flex; flex-direction: column; position: relative; border-top: 1px solid var(--line2); }
+  .bottom > :global(.pane) { flex: 1; }
+  .resize { position: absolute; left: 0; right: 0; top: -3px; height: 6px; cursor: ns-resize; z-index: 3; }
+  .bottomrail { height: 22px; flex-shrink: 0; border: 0; border-top: 1px solid var(--line2); background: var(--panel); color: var(--muted); font: 700 10px var(--mono); text-align: left; padding: 0 10px; letter-spacing: 0.06em; }
+  .rail { width: 22px; flex-shrink: 0; border: 0; border-right: 1px solid var(--line); border-left: 1px solid var(--line); background: var(--panel); color: var(--muted); padding: 8px 0 0; display: flex; justify-content: center; align-items: flex-start; }
+  .rail span { writing-mode: vertical-rl; font: 700 9px var(--mono); letter-spacing: 0.16em; }
+  .rail:hover { color: var(--text); }
+  .surf { flex: 1; display: flex; flex-direction: column; padding-bottom: 6px; }
   .wake { position: fixed; inset: 0; z-index: 50; border: 0; background: rgba(10, 10, 12, 0.92); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
   .w1 { font-size: 120px; font-weight: 700; letter-spacing: -0.06em; color: var(--orange); line-height: 1; }
   .w2 { font-size: 18px; color: var(--soft); }
   .w3 { font-size: 12px; color: var(--muted); }
-  .toast { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); background: var(--card); border: 1px solid var(--line2); padding: 8px 12px; border-radius: 8px; font-size: 12px; z-index: 40; }
 </style>

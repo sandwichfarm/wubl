@@ -20,7 +20,7 @@
 > **Where the build differs from the plan (said plainly):**
 > - **Drums are synthesised,** not a sample kit.
 > - **The keymap moved** to avoid collisions: piano on the Z/A rows (tracker style), encoders as hold Q/W/E/R + ↑/↓, mute/solo on Shift+M/S, and ENTER on an empty slot creates a clip.
-> - **Not built yet:** the tracker view, the `/` command finder, record-quantise and recording live notes into clips.
+> - **Not built yet:** ~~the tracker view, the `/` command finder, record-quantise and recording live notes into clips~~ — all built in the pane-shell pass (Dec 2 2026). Still open: the timeline and the DECK pane ([#1](https://github.com/sandwichfarm/wubl/issues/1)), editor grids other than 1/16, per-clip swing.
 > - **The LIVE readout** shows ~75 ms in headless runs at the 40 ms horizon, because it includes the output device's latency. The 31–51 ms figure was scheduling lead only.
 > - **Only measured in headless Chromium.** Firefox, Safari, background tabs, real audio hardware and Web MIDI devices are untested. The 8 ms long-task rule is only checked at the browser's 50 ms long-task granularity.
 > - **Device frames share one renderer process.** A hung device starves the others until the watchdog stops it (~1.5 s).

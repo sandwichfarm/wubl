@@ -1,0 +1,104 @@
+<script lang="ts">
+  import { BUNDLED_DEVICES } from '../generated/devices.ts';
+  import { BUILTIN_PRESETS, type LoadedModule, type Store } from '../state.svelte.ts';
+
+  let { store }: { store: Store } = $props();
+  let address = $state('');
+  let cur = $state(0);
+
+  const glyph = (s: string) => s.replace('fx-', '').replace(/[^a-z0-9]/gi, '').slice(0, 2).toUpperCase();
+  type Row = { key: string; name: string; g: string; color: string; tag: string; add: () => void };
+  const rows = $derived.by(() => {
+    const mk = (role: 'instrument' | 'effect'): Row[] => [
+      ...BUNDLED_DEVICES.filter((d) => d.role === role).map((d) => ({
+        key: d.id, name: d.title.replace('fx-', ''), g: glyph(d.id), color: role === 'effect' ? '#1FD18A' : d.id === 'drums' ? '#FF6B1A' : '#3D7BFF',
+        tag: d.id === 'drums' ? 'voices' : '', add: () => store.addDevice(d.id),
+      })),
+      ...store.loaded.filter((m) => m.role === role).map((m: LoadedModule) => ({
+        key: m.address, name: m.title, g: glyph(m.title), color: m.color ?? (role === 'effect' ? '#1FD18A' : '#3D7BFF'), tag: '↓', add: () => store.addLoaded(m),
+      })),
+    ];
+    return { inst: mk('instrument'), fx: mk('effect') };
+  });
+  const flat = $derived([...rows.inst, ...rows.fx]);
+
+  $effect(() => {
+    store.keyHandlers.left = (e) => {
+      if (e.key === 'ArrowDown') { cur = (cur + 1) % flat.length; return true; }
+      if (e.key === 'ArrowUp') { cur = (cur - 1 + flat.length) % flat.length; return true; }
+      if (e.key === 'Enter') { flat[cur]?.add(); return true; }
+      return false;
+    };
+    return () => { delete store.keyHandlers.left; };
+  });
+
+  async function load() {
+    if (await store.loadAddress(address)) address = '';
+  }
+</script>
+
+<div class="br">
+  {#snippet group(name: string, list: Row[], offset: number)}
+    <div class="label h">{name}</div>
+    {#each list as d, i (d.key)}
+      <button class="row" class:cur={store.focus === 'left' && cur === offset + i} title={`Add ${d.name} to ${store.selectedTrack.name}`} onclick={() => { cur = offset + i; d.add(); }}>
+        <span class="g" style:background={d.color}>{d.g}</span><span class="n">{d.name}</span><span class="tag">{d.tag}</span>
+      </button>
+    {/each}
+  {/snippet}
+  {@render group('INSTRUMENTS', rows.inst, 0)}
+  {@render group('EFFECTS', rows.fx, rows.inst.length)}
+
+  <div class="label h">LAYOUTS</div>
+  {#each BUILTIN_PRESETS as p, i (p)}
+    <button class="lay" class:on={store.preset === p} onclick={() => store.usePreset(p)}><span class="k">⇧{i + 1}</span>{p}</button>
+  {/each}
+  {#each Object.keys(store.userPresets) as p (p)}
+    <button class="lay" class:on={store.preset === p} onclick={() => store.usePreset(p)}><span class="k"></span>{p}</button>
+  {/each}
+
+  <div class="load">
+    {#if store.load}
+      <div class="res" class:ok={store.load.phase === 'ok'} class:fail={store.load.phase === 'fail'} role="status">
+        <span class="rg">{store.load.phase === 'checking' ? '···' : store.load.phase === 'fail' ? '!' : store.load.role === 'effect' ? 'FX' : 'INS'}</span>
+        <span class="rt"><b>{store.load.msg}</b><span>{store.load.sub}</span></span>
+        {#if store.load.phase !== 'checking'}<button class="x" aria-label="Dismiss" onclick={() => (store.load = null)}>×</button>{/if}
+      </div>
+    {/if}
+    <div class="field">
+      <input aria-label="Module address" placeholder="paste address" bind:value={address}
+        onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Enter') void load(); }} />
+      <button disabled={!address.trim() || store.load?.phase === 'checking'} onclick={load}>LOAD</button>
+    </div>
+  </div>
+</div>
+
+<style>
+  .br { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--panel); overflow: auto; font-family: var(--mono); font-size: 11px; }
+  .h { padding: 7px 8px 2px; font-size: 9px; }
+  .row { height: 22px; flex-shrink: 0; display: flex; align-items: center; gap: 7px; padding: 0 8px; border: 0; background: transparent; text-align: left; font: 600 11px var(--mono); }
+  .row:hover { background: var(--card); }
+  .row.cur { background: #1C1C22; box-shadow: inset 2px 0 0 var(--orange); }
+  .g { width: 14px; height: 14px; border-radius: 2px; color: var(--ground); font-size: 8px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tag { margin-left: auto; font-size: 9px; color: var(--muted); }
+  .lay { height: 20px; flex-shrink: 0; display: flex; align-items: center; gap: 7px; padding: 0 8px; border: 0; background: transparent; color: var(--muted); text-align: left; font: 600 11px var(--mono); }
+  .lay.on { color: var(--text); }
+  .lay .k { width: 16px; font-size: 9px; color: var(--muted); }
+  .load { margin-top: auto; padding: 8px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+  .field { display: flex; gap: 3px; }
+  input { flex: 1; min-width: 0; height: 22px; box-sizing: border-box; background: var(--ground); border: 1px solid var(--line2); border-radius: 3px; color: var(--text); font: 11px var(--mono); padding: 0 6px; }
+  .field button { border: 0; border-radius: 3px; background: var(--text); color: var(--ground); padding: 0 8px; font: 800 10px var(--mono); }
+  .field button:disabled { background: #4A4A55; }
+  .res { display: grid; grid-template-columns: 22px 1fr auto; gap: 6px; align-items: center; padding: 5px; border-radius: 3px; background: #101826; }
+  .res.ok { background: #0F2318; }
+  .res.fail { background: #2A2408; }
+  .rg { width: 22px; height: 22px; border-radius: 3px; background: var(--blue); color: var(--ground); font-size: 9px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+  .ok .rg { background: var(--green); }
+  .fail .rg { background: var(--yellow); }
+  .rt { display: flex; flex-direction: column; gap: 1px; min-width: 0; font-size: 10px; color: var(--muted); }
+  .rt b { font-size: 11px; color: var(--text); }
+  .ok .rt b { color: var(--green); }
+  .fail .rt b { color: var(--yellow); }
+  .x { border: 0; background: none; color: var(--muted); font-size: 14px; }
+</style>

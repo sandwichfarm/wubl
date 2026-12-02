@@ -1,10 +1,33 @@
-import { emptyClip, newId, SCENES, TICKS_PER_BAR, type Clip, type DeviceRef, type Note, type Project, type Track } from '@wubl/engine';
+import { emptyClip, newId, recordNote, SCENES, TICKS_PER_BAR, TICKS_PER_STEP, TRACKS, type Clip, type DeviceRef, type Note, type Project, type Track } from '@wubl/engine';
 import type { Hello, ParamSpec } from '@wubl/protocol';
 import { BLOCK, SAMPLE_RATE, Studio, type DeviceInfo, type Meters } from './audio/studio.ts';
 import { BUNDLED_DEVICES } from './generated/devices.ts';
 import { saveProject } from './persist.ts';
 
-export type View = 'session' | 'device' | 'clip' | 'mix';
+// ------------------------------------------------------------------ layout
+
+export type CentreView = 'groove' | 'mix' | 'tracker';
+export type BottomView = 'roll' | 'steps' | 'tracker' | 'chain' | 'surface';
+export type RightView = 'params' | 'inspect' | 'surface';
+export type PaneId = 'left' | 'centre' | 'bottom' | 'right';
+
+export interface Layout {
+  readonly left: { readonly open: boolean };
+  readonly centre: { readonly view: CentreView };
+  /** `view: null` = AUTO: follows the selected track's editor. */
+  readonly bottom: { readonly open: boolean; readonly view: BottomView | null; readonly max: boolean };
+  /** `view: null` = AUTO: params when the track has a module, else inspect. */
+  readonly right: { readonly open: boolean; readonly view: RightView | null };
+}
+
+export const PRESETS: Readonly<Record<string, Layout>> = {
+  COMPOSE: { left: { open: true }, centre: { view: 'groove' }, bottom: { open: true, view: null, max: false }, right: { open: true, view: null } },
+  TRACK: { left: { open: false }, centre: { view: 'tracker' }, bottom: { open: false, view: null, max: false }, right: { open: true, view: 'params' } },
+  MIX: { left: { open: false }, centre: { view: 'mix' }, bottom: { open: true, view: 'chain', max: false }, right: { open: false, view: null } },
+};
+export const BUILTIN_PRESETS = Object.keys(PRESETS);
+const LAYOUT_KEY = 'wubl.layouts';
+const LOADED_KEY = 'wubl.loaded';
 
 export interface TrackView {
   slot: number | null;
@@ -12,10 +35,23 @@ export interface TrackView {
   progress: number; // 0..1 through the playing clip
 }
 
+export interface LoadState { phase: 'checking' | 'ok' | 'fail'; msg: string; sub: string; role?: 'instrument' | 'effect' }
+export interface LoadedModule { readonly address: string; readonly title: string; readonly role: 'instrument' | 'effect'; readonly color?: string }
+
+export const LAUNCH_QUANTA: readonly { ticks: number; label: string }[] = [
+  { ticks: TICKS_PER_STEP, label: '1/16' }, { ticks: TICKS_PER_BAR / 4, label: '1/4' },
+  { ticks: TICKS_PER_BAR, label: '1 BAR' }, { ticks: TICKS_PER_BAR * 2, label: '2 BARS' }, { ticks: TICKS_PER_BAR * 4, label: '4 BARS' },
+];
+
+/** Text that reaches the musician never says napplet: to them it is a module. */
+export const say = (s: string) => s.replace(/napplets?/gi, (m) => (m.toLowerCase().endsWith('s') ? 'modules' : 'module'));
+
+const deviceSig = (p: Project) => p.tracks.map((t) => [t.instrument?.id, ...t.effects.map((e) => e.id)].join(',')).join('|');
+const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
+
 /** The one store. Project edits are immutable replacements, so the scheduler always sees a consistent snapshot. */
 export class Store {
   project = $state.raw<Project>(null as unknown as Project);
-  view = $state<View>('session');
   track = $state(0);
   scene = $state(0);
   deviceSlot = $state(0);
@@ -38,8 +74,35 @@ export class Store {
   incPerSec = $state(0);
   playing = $state(false);
   exportProgress = $state<number | null>(null);
+
+  // shell
+  layout = $state.raw<Layout>(clone(PRESETS.COMPOSE!));
+  preset = $state('COMPOSE');
+  userPresets = $state.raw<Record<string, Layout>>({});
+  focus = $state<PaneId>('centre');
+  rec = $state(false);
+  metronome = $state(false);
+  overlay = $state(0);
+  finder = $state(false);
+  help = $state(false);
+  undoCount = $state(0);
+  redoCount = $state(0);
+  load = $state.raw<LoadState | null>(null);
+  loaded = $state.raw<LoadedModule[]>([]);
+  clipboard = $state.raw<Clip | null>(null);
+  /** Pane key handlers: the focused pane gets keys first. `note` is the piano note for Z-row keys, else null. */
+  readonly keyHandlers: Partial<Record<PaneId, (e: KeyboardEvent, note: number | null) => boolean>> = {};
+  /** Surface slots: the selected module's own pixels go into the highest-priority slot on screen. */
+  surfaceSlots = $state.raw<{ el: HTMLElement; pri: number }[]>([]);
+
   readonly studio: Studio;
   private saveTimer = 0;
+  private undoStack: Project[] = [];
+  private redoStack: Project[] = [];
+  private coalesceKey = '';
+  private coalesceAt = 0;
+  private taps: number[] = [];
+  private recHeld = new Map<number, { track: number; startTick: number; vel: number }>();
 
   constructor(project: Project, frames: HTMLElement) {
     this.project = project;
@@ -53,11 +116,14 @@ export class Store {
       this.xruns = this.studio.xruns;
       this.incPerSec = this.studio.incPerSec;
     });
+    try {
+      this.userPresets = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? '{}') as Record<string, Layout>;
+      this.loaded = JSON.parse(localStorage.getItem(LOADED_KEY) ?? '[]') as LoadedModule[];
+    } catch { /* corrupt prefs: start clean */ }
     const loop = () => {
-      const ctx = this.studio.ctx;
-      const f = Math.max(0, Math.round((ctx.currentTime - (ctx.outputLatency || 0)) * SAMPLE_RATE));
+      const f = this.audibleFrame();
       this.frame = f;
-      this.audioRunning = ctx.state === 'running';
+      this.audioRunning = this.studio.ctx.state === 'running';
       const s = this.studio.scheduler;
       this.playing = s.playing;
       this.tick = s.tickAtFrame(f);
@@ -72,12 +138,17 @@ export class Store {
     requestAnimationFrame(loop);
   }
 
+  private audibleFrame(): number {
+    const ctx = this.studio.ctx;
+    return Math.max(0, Math.round((ctx.currentTime - (ctx.outputLatency || 0)) * SAMPLE_RATE));
+  }
+
   async start(): Promise<void> {
     if (this.started) return;
     await this.studio.start();
     await this.studio.resume();
     this.started = true;
-    this.status = 'loading devices';
+    this.status = 'loading modules';
     await this.studio.syncDevices();
     this.status = '';
     void this.startMidi();
@@ -108,28 +179,88 @@ export class Store {
     } catch { /* permission refused: keyboard still works */ }
   }
 
-  // ---------------------------------------------------------------- edits
+  // ---------------------------------------------------------------- edits + history
 
-  edit(fn: (p: Project) => Project, opts: { devices?: boolean } = {}): void {
-    this.project = fn(this.project);
-    this.studio.setProject(this.project);
-    if (opts.devices) void this.studio.syncDevices();
+  /**
+   * Every project change goes through here. `coalesce` merges a burst of edits with the same key
+   * (an encoder drag) into one undo step.
+   */
+  edit(fn: (p: Project) => Project, opts: { devices?: boolean; coalesce?: string; history?: boolean } = {}): void {
+    const prev = this.project;
+    const next = fn(prev);
+    if (next === prev) return;
+    if (opts.history !== false) {
+      const now = performance.now();
+      const merge = !!opts.coalesce && opts.coalesce === this.coalesceKey && now - this.coalesceAt < 800;
+      if (!merge) {
+        this.undoStack.push(prev);
+        if (this.undoStack.length > 200) this.undoStack.shift();
+      }
+      this.coalesceKey = opts.coalesce ?? '';
+      this.coalesceAt = now;
+      this.redoStack = [];
+      this.undoCount = this.undoStack.length;
+      this.redoCount = 0;
+    }
+    this.apply(next, opts.devices || deviceSig(prev) !== deviceSig(next));
+  }
+
+  private apply(next: Project, devices: boolean): void {
+    this.project = next;
+    this.studio.setProject(next);
+    if (devices) void this.studio.syncDevices();
     clearTimeout(this.saveTimer);
     this.saveTimer = window.setTimeout(() => void saveProject(this.project), 400);
   }
 
-  editTrack(i: number, fn: (t: Track) => Track, opts: { devices?: boolean } = {}): void {
+  /** Replace the project without history (load, new, demo): the old song is one undo away. */
+  replaceProject(p: Project): void {
+    this.studio.scheduler.stop();
+    this.studio.scheduler.panic();
+    this.edit(() => p, { devices: true });
+    this.studio.scheduler.setBpm(p.bpm);
+    this.track = 0; this.scene = 0; this.deviceSlot = 0; this.page = 0;
+  }
+
+  undo(): void { this.travel(this.undoStack, this.redoStack); }
+  redo(): void { this.travel(this.redoStack, this.undoStack); }
+
+  private travel(from: Project[], to: Project[]): void {
+    const p = from.pop();
+    if (!p) return;
+    to.push(this.project);
+    const prev = this.project;
+    this.coalesceKey = '';
+    this.apply(p, deviceSig(prev) !== deviceSig(p));
+    if (p.bpm !== prev.bpm) this.studio.scheduler.setBpm(p.bpm);
+    // Params live in the modules too: re-send every value that changed.
+    const before = new Map<string, DeviceRef>();
+    for (const t of prev.tracks) for (const d of [t.instrument, ...t.effects]) if (d) before.set(d.id, d);
+    for (const t of p.tracks) for (const d of [t.instrument, ...t.effects]) {
+      if (!d) continue;
+      const old = before.get(d.id);
+      if (!old) continue;
+      for (const [k, v] of Object.entries(d.params)) if (old.params[k] !== v) this.studio.scheduler.param(d.id, k, v);
+      const hello = this.hello(d);
+      for (const k of Object.keys(old.params)) if (!(k in d.params)) { const spec = hello?.params.find((s) => s.id === k); if (spec) this.studio.scheduler.param(d.id, k, spec.default); }
+    }
+    this.undoCount = this.undoStack.length;
+    this.redoCount = this.redoStack.length;
+    if (this.track >= TRACKS) this.track = 0;
+  }
+
+  editTrack(i: number, fn: (t: Track) => Track, opts: { devices?: boolean; coalesce?: string } = {}): void {
     this.edit((p) => ({ ...p, tracks: p.tracks.map((t, j) => (j === i ? fn(t) : t)) }), opts);
   }
 
-  setClip(track: number, slot: number, clip: Clip | null): void {
-    this.editTrack(track, (t) => ({ ...t, slots: t.slots.map((c, j) => (j === slot ? clip : c)) }));
+  setClip(track: number, slot: number, clip: Clip | null, coalesce?: string): void {
+    this.editTrack(track, (t) => ({ ...t, slots: t.slots.map((c, j) => (j === slot ? clip : c)) }), { coalesce });
   }
 
   get selectedTrack(): Track { return this.project.tracks[this.track]!; }
   get selectedClip(): Clip | null { return this.selectedTrack.slots[this.scene] ?? null; }
 
-  /** The device at the selected chain position (0 = instrument). */
+  /** The module at the selected chain position (0 = instrument). */
   get selectedDevice(): DeviceRef | null {
     const t = this.selectedTrack;
     return this.deviceSlot === 0 ? t.instrument : t.effects[this.deviceSlot - 1] ?? null;
@@ -146,6 +277,76 @@ export class Store {
     return !!this.hello(inst ?? null)?.voices || inst?.kind === 'drums';
   }
 
+  /** The editor a track opens in when its pane is on AUTO. */
+  editorOf(i = this.track): 'roll' | 'steps' | 'tracker' {
+    const t = this.project.tracks[i];
+    return t?.editor ?? (this.isDrumTrack(i) ? 'steps' : 'roll');
+  }
+
+  // ---------------------------------------------------------------- layout
+
+  get bottomView(): BottomView {
+    const t = this.selectedTrack;
+    if (t.editorLocked && t.editor && (this.layout.bottom.view === null || this.layout.bottom.view === 'roll' || this.layout.bottom.view === 'steps')) return t.editor;
+    return this.layout.bottom.view ?? this.editorOf();
+  }
+  get rightView(): RightView { return this.layout.right.view ?? (this.selectedTrack.instrument ? 'params' : 'inspect'); }
+
+  setLayout(fn: (l: Layout) => Layout): void {
+    this.layout = fn(this.layout);
+    this.preset = '';
+    const open = (id: PaneId) => id === 'centre' || (id === 'bottom' ? this.layout.bottom.open : id === 'left' ? this.layout.left.open : this.layout.right.open);
+    if (!open(this.focus)) this.focus = 'centre';
+  }
+
+  usePreset(name: string): void {
+    const l = PRESETS[name] ?? this.userPresets[name];
+    if (!l) return;
+    this.layout = clone(l);
+    this.preset = name;
+    this.focus = 'centre';
+  }
+
+  savePreset(name: string): void {
+    const n = name.trim().toUpperCase().slice(0, 16);
+    if (!n || n in PRESETS) return;
+    this.userPresets = { ...this.userPresets, [n]: clone(this.layout) };
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify(this.userPresets));
+    this.preset = n;
+  }
+
+  deletePreset(name: string): void {
+    const { [name]: _, ...rest } = this.userPresets;
+    this.userPresets = rest;
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify(rest));
+  }
+
+  /** Panes that are on screen, in focus order. */
+  get panes(): PaneId[] {
+    const l = this.layout;
+    if (l.bottom.open && l.bottom.max) return ['bottom', ...(l.right.open ? ['right' as const] : [])];
+    return [...(l.left.open ? ['left' as const] : []), 'centre', ...(l.bottom.open ? ['bottom' as const] : []), ...(l.right.open ? ['right' as const] : [])];
+  }
+
+  cycleFocus(dir: 1 | -1): void {
+    const ps = this.panes;
+    const i = ps.indexOf(this.focus);
+    this.focus = ps[(i + dir + ps.length) % ps.length] ?? 'centre';
+  }
+
+  registerSurface(el: HTMLElement, pri: number): () => void {
+    const entry = { el, pri };
+    this.surfaceSlots = [...this.surfaceSlots, entry];
+    return () => { this.surfaceSlots = this.surfaceSlots.filter((s) => s !== entry); };
+  }
+  get surfaceSlot(): HTMLElement | null {
+    let best: { el: HTMLElement; pri: number } | null = null;
+    for (const s of this.surfaceSlots) if (!best || s.pri > best.pri) best = s;
+    return best?.el ?? null;
+  }
+
+  // ---------------------------------------------------------------- clips
+
   createClip(track = this.track, slot = this.scene, bars = 1): void {
     const letter = 'ABCDEFGH'[slot] ?? 'X';
     this.setClip(track, slot, { ...emptyClip(`${letter}${track + 1}`, bars) });
@@ -160,10 +361,25 @@ export class Store {
     this.scene = to;
   }
 
-  setNotes(fn: (notes: readonly Note[]) => Note[]): void {
+  copyClip(): void { this.clipboard = this.selectedClip; if (this.clipboard) this.flash(`copied ${this.clipboard.name}`); }
+  cutClip(): void { this.copyClip(); if (this.clipboard) this.setClip(this.track, this.scene, null); }
+  pasteClip(): void {
+    const c = this.clipboard;
+    if (!c) return;
+    this.setClip(this.track, this.scene, { ...c, id: newId('clip') });
+  }
+
+  setNotes(fn: (notes: readonly Note[]) => Note[], coalesce?: string): void {
     const c = this.selectedClip;
     if (!c) return;
-    this.setClip(this.track, this.scene, { ...c, notes: fn(c.notes) });
+    this.setClip(this.track, this.scene, { ...c, notes: fn(c.notes) }, coalesce);
+  }
+
+  /** Notes of any clip by track/slot (the scene tracker edits several clips). */
+  setClipNotes(track: number, slot: number, fn: (notes: readonly Note[]) => Note[], coalesce?: string): void {
+    const c = this.project.tracks[track]?.slots[slot];
+    if (!c) return;
+    this.setClip(track, slot, { ...c, notes: fn(c.notes) }, coalesce);
   }
 
   setClipBars(bars: number): void {
@@ -173,51 +389,115 @@ export class Store {
     this.setClip(this.track, this.scene, { ...c, lengthTicks: L, notes: c.notes.filter((n) => n.tick < L) });
   }
 
+  renameClip(name: string): void {
+    const c = this.selectedClip;
+    const n = name.trim().slice(0, 24);
+    if (c && n) this.setClip(this.track, this.scene, { ...c, name: n });
+  }
+  renameTrack(i: number, name: string): void { const n = name.trim().toUpperCase().slice(0, 12); if (n) this.editTrack(i, (t) => ({ ...t, name: n })); }
+  renameScene(r: number, name: string): void {
+    const n = name.trim().toUpperCase().slice(0, 12);
+    if (n) this.edit((p) => ({ ...p, scenes: p.scenes.map((s, j) => (j === r ? { ...s, name: n } : s)) }));
+  }
+  setTrackColor(i: number, color: string): void { this.editTrack(i, (t) => ({ ...t, color })); }
+  setTrackEditor(i: number, editor: 'roll' | 'steps' | 'tracker' | undefined, locked?: boolean): void {
+    this.editTrack(i, (t) => ({ ...t, editor, editorLocked: locked ?? t.editorLocked }));
+  }
+
+  transpose(semis: number, only?: readonly Note[]): void {
+    this.setNotes((ns) => ns.map((n) => (!only || only.includes(n) ? { ...n, pitch: Math.min(127, Math.max(0, n.pitch + semis)) } : n)), 'transpose');
+  }
+  quantise(grid = TICKS_PER_STEP): void {
+    const c = this.selectedClip;
+    if (!c) return;
+    this.setNotes((ns) => ns.map((n) => ({ ...n, tick: Math.min(c.lengthTicks - grid, Math.round(n.tick / grid) * grid) })));
+  }
+  /** Each note lasts until the next note starts (per pitch-independent order), like a tracker column. */
+  legato(): void {
+    const c = this.selectedClip;
+    if (!c) return;
+    const starts = [...new Set(c.notes.map((n) => n.tick))].sort((a, b) => a - b);
+    this.setNotes((ns) => ns.map((n) => {
+      const next = starts.find((s) => s > n.tick) ?? c.lengthTicks;
+      return { ...n, dur: next - n.tick };
+    }));
+  }
+
+  // ---------------------------------------------------------------- modules
+
   addDevice(kind: string, track = this.track): void {
     const bundled = BUNDLED_DEVICES.find((d) => d.id === kind);
     if (!bundled) return;
-    const ref: DeviceRef = { id: newId(kind), kind, params: {} };
+    this.placeModule({ id: newId(kind), kind, params: {} }, bundled.role, track);
+  }
+
+  private placeModule(ref: DeviceRef, role: 'instrument' | 'effect', track = this.track): void {
     this.editTrack(track, (t) => {
-      if (bundled.role === 'instrument') return { ...t, instrument: ref, name: /^\d+$/.test(t.name) ? kind.toUpperCase().slice(0, 6) : t.name };
+      if (role === 'instrument') return { ...t, instrument: ref, name: /^\d+$/.test(t.name) ? ref.kind.toUpperCase().slice(0, 6) : t.name };
       if (t.effects.length >= 2) return { ...t, effects: [t.effects[0]!, ref] };
       return { ...t, effects: [...t.effects, ref] };
     }, { devices: true });
-    this.deviceSlot = bundled.role === 'instrument' ? 0 : Math.min(2, this.selectedTrack.effects.length);
+    this.deviceSlot = role === 'instrument' ? 0 : Math.min(2, this.selectedTrack.effects.length);
+    this.page = 0;
   }
 
-  /** Load a device published as a napplet (naddr1… / nevent1…) onto the selected track. Its hello must match the slot's role. */
-  async addAddress(address: string, role: 'instrument' | 'effect'): Promise<void> {
+  /**
+   * LOAD: check a module by address in quarantine, then place it by the kind it declares.
+   * An incompatible one never touches a track.
+   */
+  async loadAddress(address: string): Promise<boolean> {
     const a = address.trim().replace(/^nostr:/, '');
-    this.status = 'resolving device…';
-    try {
-      const dev = await this.studio.resolveAddress(a);
-      this.status = `verified ${dev.title} · sha256 ${dev.hash.slice(0, 10)}…`;
-    } catch (e) {
-      this.status = `could not load: ${e instanceof Error ? e.message : String(e)}`;
-      return;
+    if (!a) return false;
+    this.load = { phase: 'checking', msg: 'checking', sub: 'fetching · verifying · waiting for handshake' };
+    const r = await this.studio.probe(a);
+    if (!r.ok) {
+      const close = r.hello ? `wubl module, ${r.reason}` : 'not a wubl module';
+      this.load = { phase: 'fail', msg: say(close), sub: say(r.reason) };
+      return false;
     }
-    const ref: DeviceRef = { id: newId('napplet'), kind: a, params: {} };
-    this.editTrack(this.track, (t) => (role === 'instrument' ? { ...t, instrument: ref } : { ...t, effects: [...t.effects.slice(0, 1), ref] }), { devices: true });
-    setTimeout(() => { if (this.status.startsWith('verified')) this.status = ''; }, 4000);
+    const role = r.hello.role;
+    const title = r.hello.name || r.title;
+    this.placeModule({ id: newId('mod'), kind: a, params: {} }, role);
+    this.load = { phase: 'ok', msg: `${title} · ${role}`, sub: `put on ${this.selectedTrack.name} · ${r.hello.params.length} params${r.hello.surface ? ' · has a surface' : ''}`, role };
+    if (!this.loaded.some((m) => m.address === a)) {
+      this.loaded = [...this.loaded, { address: a, title, role, color: r.hello.color }];
+      localStorage.setItem(LOADED_KEY, JSON.stringify(this.loaded));
+    }
+    return true;
   }
+
+  /** Compatibility with older callers: the role is detected, never chosen. */
+  async addAddress(address: string, _role?: 'instrument' | 'effect'): Promise<void> { await this.loadAddress(address); }
+
+  addLoaded(m: LoadedModule): void { this.placeModule({ id: newId('mod'), kind: m.address, params: {} }, m.role); }
 
   removeDevice(track: number, slot: number): void {
     this.editTrack(track, (t) => (slot === 0 ? { ...t, instrument: null } : { ...t, effects: t.effects.filter((_, i) => i !== slot - 1) }), { devices: true });
     this.deviceSlot = 0;
   }
 
-  setParam(instanceId: string, id: string, value: number): void {
+  private editRef(instanceId: string, fn: (d: DeviceRef) => DeviceRef, coalesce?: string): void {
     this.edit((p) => ({
       ...p,
       tracks: p.tracks.map((t) => {
-        const upd = (d: DeviceRef | null) => (d && d.id === instanceId ? { ...d, params: { ...d.params, [id]: value } } : d);
+        const upd = (d: DeviceRef | null) => (d && d.id === instanceId ? fn(d) : d);
         return { ...t, instrument: upd(t.instrument), effects: t.effects.map((e) => upd(e)!) };
       }),
-    }));
+    }), { coalesce });
+  }
+
+  setParam(instanceId: string, id: string, value: number): void {
+    this.editRef(instanceId, (d) => ({ ...d, params: { ...d.params, [id]: value } }), `param:${instanceId}:${id}`);
     this.studio.scheduler.param(instanceId, id, value);
   }
 
+  toggleBypass(instanceId: string): void { this.editRef(instanceId, (d) => ({ ...d, bypass: !d.bypass })); }
+
   paramValue(ref: DeviceRef, spec: ParamSpec): number { return ref.params[spec.id] ?? spec.default; }
+
+  selectModule(slot: number): void {
+    if (this.deviceSlot !== slot) { this.deviceSlot = slot; this.page = 0; }
+  }
 
   // ---------------------------------------------------------------- transport
 
@@ -237,18 +517,71 @@ export class Store {
     else this.studio.scheduler.launch(track, slot);
   }
 
+  stopTrack(track: number): void { this.studio.scheduler.launch(track, null); }
+  stopAll(): void { for (let i = 0; i < TRACKS; i++) this.studio.scheduler.launch(i, null); }
+
   launchScene(row: number): void { void this.studio.resume(); this.studio.scheduler.launchScene(row); }
 
   setBpm(bpm: number): void {
     const b = Math.round(Math.min(300, Math.max(20, bpm)) * 100) / 100;
+    if (b === this.project.bpm) return;
     this.studio.scheduler.setBpm(b);
-    this.edit((p) => ({ ...p, bpm: b }));
+    this.edit((p) => ({ ...p, bpm: b }), { coalesce: 'bpm' });
   }
 
-  noteOn(note: number, vel = this.velocity): void { void this.studio.resume(); this.studio.scheduler.live(this.track, { kind: 'on', note, vel }); }
-  noteOff(note: number): void { this.studio.scheduler.live(this.track, { kind: 'off', note }); }
+  /** Tap tempo: the average of the last taps within two seconds of each other. */
+  tap(): void {
+    const now = performance.now();
+    this.taps = [...this.taps.filter((t) => now - t < 2000), now].slice(-5);
+    if (this.taps.length < 2) return;
+    const span = (this.taps[this.taps.length - 1]! - this.taps[0]!) / (this.taps.length - 1);
+    this.setBpm(Math.round((60000 / span) * 10) / 10);
+  }
+
+  setSwing(v: number): void {
+    const s = Math.round(Math.min(1, Math.max(0, v)) * 100) / 100;
+    this.edit((p) => (p.swing === s ? p : { ...p, swing: s }), { coalesce: 'swing' });
+  }
+  setLaunchQuantum(ticks: number): void { this.edit((p) => (p.launchQuantum === ticks ? p : { ...p, launchQuantum: ticks })); }
+  setMaster(db: number): void {
+    const v = Math.round(Math.min(6, Math.max(-70, db)) * 10) / 10;
+    this.edit((p) => ({ ...p, masterVolume: v }), { coalesce: 'master' });
+  }
+  setOctave(o: number): void { this.octave = Math.min(8, Math.max(0, Math.round(o))); }
+  setVelocity(v: number): void { this.velocity = Math.min(1, Math.max(0.05, Math.round(v * 100) / 100)); }
+  setMetronome(on: boolean): void { this.metronome = on; this.studio.metronome = on; }
+
+  noteOn(note: number, vel = this.velocity): void {
+    void this.studio.resume();
+    this.studio.scheduler.live(this.track, { kind: 'on', note, vel });
+    if (this.rec && this.playing) {
+      const t = this.studio.scheduler.tickAtFrame(this.audibleFrame());
+      if (t !== null) this.recHeld.set(note, { track: this.track, startTick: t, vel });
+    }
+  }
+
+  noteOff(note: number): void {
+    this.studio.scheduler.live(this.track, { kind: 'off', note });
+    const h = this.recHeld.get(note);
+    if (!h) return;
+    this.recHeld.delete(note);
+    const f = this.audibleFrame();
+    const end = this.studio.scheduler.tickAtFrame(f);
+    const st = this.studio.scheduler.trackAt(h.track, f);
+    const clip = st.slot !== null ? this.project.tracks[h.track]?.slots[st.slot] : null;
+    if (end === null || st.slot === null || !clip) { this.flash('launch a clip to record into'); return; }
+    const local = h.startTick - st.startTick;
+    const rec = recordNote(clip, { startTick: local, endTick: local + Math.max(1, end - h.startTick), pitch: note, vel: h.vel }, TICKS_PER_STEP);
+    this.setClip(h.track, st.slot, rec, 'record');
+  }
 
   setHorizonLock(ms: number | null): void { this.studio.horizonLock = ms; this.horizon = ms ?? this.studio.horizonMs; }
+
+  flash(text: string): void {
+    const msg = say(text);
+    this.status = msg;
+    setTimeout(() => { if (this.status === msg) this.status = ''; }, 2500);
+  }
 
   async exportScenes(mode: 'song' | 'scene'): Promise<Blob | null> {
     const p = this.project;

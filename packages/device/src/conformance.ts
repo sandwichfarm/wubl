@@ -1,4 +1,4 @@
-import { checkHello, type Block, type DeviceEvent, type DeviceToShell } from '@wubl/protocol';
+import { PROTOCOL_VERSION, checkHello, type Block, type DeviceEvent, type DeviceToShell } from '@wubl/protocol';
 import { createDeviceCore, type DeviceDefinition } from './core.ts';
 
 export interface ConformanceResult {
@@ -16,7 +16,7 @@ export function harness(def: DeviceDefinition) {
   const out: DeviceToShell[] = [];
   const core = createDeviceCore(def, (m) => out.push(m));
   core.start();
-  core.handle({ type: 'configure', protocol: '0.1.0', sampleRate: SR, blockFrames: B, channels: 2, encoding: 'f32' });
+  core.handle({ type: 'configure', protocol: PROTOCOL_VERSION, sampleRate: SR, blockFrames: B, channels: 2, encoding: 'f32' });
   let t = 0;
   return {
     out,
@@ -125,6 +125,37 @@ export function checkDevice(def: DeviceDefinition, opts: { note?: number; budget
     const a = run(); const b = run();
     return a.every((v, i) => v === b[i]) ? true : 'two fresh instances differ';
   });
+
+  if (def.noteFx && def.noteFx.length > 0) {
+    const fx = def.noteFx;
+    // Every declared fx at min, default and max, each before a note-on at the same sample.
+    const fxRun = () => {
+      const h = harness(def);
+      const outs: number[] = [];
+      const vals = (f: (typeof fx)[number]) => [f.min, f.default, f.max];
+      for (let b = 0; b < 12; b++) {
+        const evs: DeviceEvent[] = [];
+        if (b % 2 === 0 && b < 6) {
+          const k = b / 2;
+          const t = h.t + 31;
+          for (const f of fx) evs.push({ t, kind: 'fx', note: note + k, id: f.id, value: vals(f)[k]! });
+          evs.push({ t, kind: 'on', note: note + k, vel: 0.8 });
+          evs.push({ t: t + 300, kind: 'off', note: note + k });
+        }
+        const pcm = h.render(evs, def.role === 'effect' ? new Float32Array(B * 2) : undefined);
+        for (const v of pcm) if (!Number.isFinite(v) || Math.abs(v) > 4) throw new Error(`sample ${v} with note fx`);
+        outs.push(...pcm);
+      }
+      // An fx id the device did not declare is ignored, never a fault.
+      h.render([{ t: h.t, kind: 'fx', note, id: '__undeclared__', value: 1 }, { t: h.t, kind: 'on', note, vel: 0.5 }]);
+      return outs;
+    };
+    check('note fx are accepted (one block each, finite, bounded)', () => { fxRun(); return true; });
+    check('deterministic with note fx', () => {
+      const a = fxRun(); const b = fxRun();
+      return a.every((v, i) => v === b[i]) ? true : 'two fresh instances differ with note fx';
+    });
+  }
 
   check(`render budget (≤ ${opts.budgetMs ?? 1.5} ms/block with 8 voices)`, () => {
     const h = harness(def);

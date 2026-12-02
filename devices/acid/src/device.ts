@@ -5,6 +5,10 @@ import { Osc, Smoother, Svf, clamp, coef, midiToHz, softclip, type DeviceDefinit
  * resonant 4-pole (or 2-pole) lowpass with a decaying envelope, a VCA and a
  * drive stage. Overlapping notes slide without retriggering; velocity above
  * ~0.6 is accent (more envelope, shorter decay, more level).
+ *
+ * Note FX (per step): SLD ON makes the note slide from the previous note even
+ * when they do not overlap; ACC > 0 forces accent at that amount for the note,
+ * overriding the velocity-derived accent.
  */
 
 const STACK = 16; // held-note memory (oldest dropped on overflow)
@@ -32,6 +36,10 @@ export const definition: DeviceDefinition = {
     { name: 'VOICE', params: ['wave', 'slide', 'accent', 'tune'] },
     { name: 'OUTPUT', params: ['drive', 'poles', 'level'] },
   ],
+  noteFx: [
+    { id: 'slide', name: 'SLD', min: 0, max: 1, default: 0, options: ['OFF', 'ON'] },
+    { id: 'accent', name: 'ACC', min: 0, max: 1, default: 0 },
+  ],
   create({ sampleRate: sr }) {
     const osc = new Osc();
     const svf = new Svf(sr);
@@ -56,6 +64,9 @@ export const definition: DeviceDefinition = {
     const attackInc = 1 / (0.002 * sr);
     const relCoef = coef(0.012, sr);
     let acc = 0;
+    // Pending note FX for the next noteOn of `fxNote` (consumed by it).
+    let fxNote = -1, fxSlide = false, fxAcc = 0;
+    let played = false; // a previous note exists to slide from
 
     // 4-pole zero-delay-feedback ladder state.
     let s1 = 0, s2 = 0, s3 = 0, s4 = 0;
@@ -65,9 +76,9 @@ export const definition: DeviceDefinition = {
       for (let r = 0; r < held; r++) if (stack[r] !== note) stack[w++] = stack[r]!;
       held = w;
     };
-    const accentOf = (vel: number) => accent * clamp((vel - 0.6) / 0.4, 0, 1);
-    const trigger = (vel: number) => {
-      acc = accentOf(vel);
+    const velAccent = (vel: number) => accent * clamp((vel - 0.6) / 0.4, 0, 1);
+    const trigger = (a: number) => {
+      acc = a;
       accSm.target = acc;
       fenv = 1;
       fenvCoef = coef(decay * (1 - 0.6 * acc), sr);
@@ -76,14 +87,27 @@ export const definition: DeviceDefinition = {
     };
 
     return {
+      noteFx(note, id, v) {
+        if (note !== fxNote) { fxNote = note; fxSlide = false; fxAcc = 0; }
+        if (id === 'slide') fxSlide = Math.round(v) >= 1;
+        else if (id === 'accent') fxAcc = clamp(v, 0, 1);
+      },
       noteOn(note, vel) {
+        const mine = fxNote === note;
+        const slideIn = mine && fxSlide && played;
+        const forced = mine ? fxAcc : 0;
+        fxNote = -1; fxSlide = false; fxAcc = 0;
+        const a = forced > 0 ? forced : velAccent(vel);
         const legato = held > 0 && ampStage !== 0 && ampStage !== 3;
         remove(note);
         if (held === STACK) { stack.copyWithin(0, 1); held--; }
         stack[held++] = note;
         target = note;
-        if (legato) { acc = accentOf(vel); accSm.target = acc; } // slide: no retrigger
-        else { pitch = note; trigger(vel); }
+        played = true;
+        if (legato) { acc = a; accSm.target = acc; } // slide: no retrigger
+        else if (slideIn && ampStage !== 0) { acc = a; accSm.target = acc; ampStage = 1; } // tie a releasing note: glide, gate back open
+        else if (slideIn) trigger(a); // idle: retrigger, but glide from the last pitch
+        else { pitch = note; trigger(a); }
       },
       noteOff(note) {
         const wasTop = held > 0 && stack[held - 1] === note;
@@ -94,6 +118,7 @@ export const definition: DeviceDefinition = {
       },
       panic() {
         held = 0; amp = 0; ampStage = 0; fenv = 0; acc = 0; accSm.value = accSm.target = 0;
+        fxNote = -1; fxSlide = false; fxAcc = 0; played = false;
         s1 = s2 = s3 = s4 = 0; svf.reset();
       },
       param(id, v) {
