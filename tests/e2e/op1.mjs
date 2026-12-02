@@ -94,6 +94,32 @@ try {
     await ev((k) => window.__wubl.addDevice(k, 4), `op1-${kind}`);
     await show(kind, 1);
   }
+  // Load: four OP-1 instruments, each with an OP-1 effect, all playing at once with the screen drawn.
+  if (!only) {
+    await ev((notes) => {
+      const s = window.__wubl;
+      const rig = [['op1-cluster', 'op1-mother'], ['op1-fm', 'op1-delay'], ['op1-string', 'op1-spring'], ['op1-dsynth', 'op1-nitro']];
+      rig.forEach(([ins, fx], i) => {
+        const t = 4 + i;
+        s.track = t;
+        while (s.selectedTrack.effects.length) s.removeDevice(t, 1);
+        if (s.selectedTrack.instrument?.kind !== ins) s.addDevice(ins, t);
+        s.addDevice(fx, t);
+        if (!s.selectedTrack.clips?.[1]) s.createClip(t, 1);
+        s.setClipNotes(t, 1, () => notes.map((n) => ({ ...n, pitch: n.pitch - 12 * (i % 2) })));
+      });
+      s.track = 4; s.deviceSlot = 0;
+    }, phrase(false));
+    await page.waitForFunction(() => window.__wubl.devices.filter((d) => d.kind.startsWith('op1-')).length >= 8 && window.__wubl.devices.every((d) => d.status === 'streaming'), null, { timeout: 20000 })
+      .then(() => check('8 OP-1 modules at once all stream', true), () => check('8 OP-1 modules at once all stream', false));
+    await ev(() => window.__wubl.launchScene(1));
+    await page.waitForTimeout(1500);
+    const x0 = await ev(() => window.__wubl.xruns);
+    await page.waitForTimeout(5000);
+    const r = await ev(() => ({ xruns: window.__wubl.xruns, peaks: window.__wubl.meters.peaks.slice(4, 8) }));
+    check('8 OP-1 modules at once: no underruns over 5 s', r.xruns - x0 <= 1, `xruns +${r.xruns - x0}`);
+    check('8 OP-1 modules at once: all four tracks sound', r.peaks.every((p) => p > 0), r.peaks.map((p) => p.toFixed(2)).join(' '));
+  }
   const xr = await ev(() => window.__wubl.devices.filter((d) => d.status !== "streaming").map((d) => `${d.kind}#${d.instanceId}:${d.status}:${d.error ?? ""}:t${d.track}s${d.slot}`));
   check('no module stopped', xr.length === 0, xr.join(' '));
   check('no page errors', errors.length === 0, errors.slice(0, 5).join(' | '));

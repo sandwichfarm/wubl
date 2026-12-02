@@ -1113,7 +1113,7 @@ header{padding:20px 28px 0}h1{font-weight:400;font-size:22px;margin:0 0 4px}
       txt2(g, "FILTER FREQ", 240, 25, "#8C8C8C");
       const lo = Math.round(20 * Math.pow(1e3, e));
       const hi = Math.round(lo * 3.27);
-      txt2(g, s.text?.[2] ?? `${lo} \u2014 ${hi}`, 428, 25, "#D8D8D8", 13, "right");
+      txt2(g, `${lo} \u2014 ${hi}`, 428, 25, "#D8D8D8", 13, "right");
       txt2(g, "RES", 466, 25, C.red, 13, "right");
       for (const y of ROWS) {
         stroke(g, [104, y, 467, y], GRID, 1);
@@ -1300,7 +1300,12 @@ header{padding:20px 28px 0}h1{font-weight:400;font-size:22px;margin:0 0 4px}
       const cy = 117;
       const amp = 25 * (0.88 + 0.12 * s.level);
       const win = 0.03 + clamp01(w) * 0.25;
-      const ph = clamp01(e) - 0.66 + s.t * 0.05;
+      const ph = s.t * 0.05;
+      const d = 0.5 - clamp01(e) * 0.44;
+      const bend = (p) => {
+        const f = p - Math.floor(p);
+        return f < d ? f * 0.5 / d : 0.5 + (f - d) * 0.5 / (1 - d);
+      };
       const taps = 15;
       const shimmer = clamp01(r) * 2;
       g.strokeStyle = TRACE;
@@ -1309,7 +1314,7 @@ header{padding:20px 28px 0}h1{font-weight:400;font-size:22px;margin:0 0 4px}
       for (let x = x0; x <= x1; x += 1) {
         const p = (x - x0) / span * cycles + ph;
         let v = 0;
-        for (let k2 = 0; k2 < taps; k2++) v += raw(type, p + (k2 / (taps - 1) - 0.5) * win);
+        for (let k2 = 0; k2 < taps; k2++) v += raw(type, bend(p + (k2 / (taps - 1) - 0.5) * win));
         const y = cy - v / taps * amp + Math.sin(x * 0.045 + s.t * 3) * shimmer;
         x === x0 ? g.moveTo(x, y) : g.lineTo(x, y);
       }
@@ -2892,15 +2897,19 @@ header{padding:20px 28px 0}h1{font-weight:400;font-size:22px;margin:0 0 4px}
       clear(g);
       const [q, w, e, r] = s.v;
       const t = s.text;
+      const one = (x, fallback) => {
+        const n = x ? Number(x) : NaN;
+        return (Number.isFinite(n) ? n : fallback).toFixed(1);
+      };
       const khz = Math.max(0.1, 44.1 * Math.pow(clamp01(q), 1.8));
       const bits = 1 + clamp01(w) * 15;
       const model = 1 + clamp01(e) * 8;
       label(g, "khz", 22, 32, C.blueHi, 13);
-      big(g, t?.[0] ?? khz.toFixed(1), 18, 78, C.white);
+      big(g, one(t?.[0], khz), 18, 78, C.white);
       label(g, "bits", 22, 160, C.ochre, 13);
-      big(g, t?.[1] ?? bits.toFixed(1), 18, 206, C.white);
+      big(g, one(t?.[1], bits), 18, 206, C.white);
       label(g, "model", 457, 32, C.gray, 13, "right");
-      big(g, t?.[2] ?? model.toFixed(1), 458, 78, C.white, 46, "right");
+      big(g, one(t?.[2], model), 458, 78, C.white, 46, "right");
       label(g, "mix", 457, 120, C.red, 13, "right");
       levelBar(g, 432, 134, r, 12, 20, 6.2);
       shape(g, [168, 43, 276, 39, 278, 44, 188, 48]);
