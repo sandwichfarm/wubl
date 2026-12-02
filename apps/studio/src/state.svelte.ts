@@ -43,6 +43,9 @@ export const LAUNCH_QUANTA: readonly { ticks: number; label: string }[] = [
   { ticks: TICKS_PER_BAR, label: '1 BAR' }, { ticks: TICKS_PER_BAR * 2, label: '2 BARS' }, { ticks: TICKS_PER_BAR * 4, label: '4 BARS' },
 ];
 
+/** Text that reaches the musician never says napplet: to them it is a module. */
+export const say = (s: string) => s.replace(/napplets?/gi, (m) => (m.toLowerCase().endsWith('s') ? 'modules' : 'module'));
+
 const deviceSig = (p: Project) => p.tracks.map((t) => [t.instrument?.id, ...t.effects.map((e) => e.id)].join(',')).join('|');
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
@@ -449,7 +452,7 @@ export class Store {
     const r = await this.studio.probe(a);
     if (!r.ok) {
       const close = r.hello ? `wubl module, ${r.reason}` : 'not a wubl module';
-      this.load = { phase: 'fail', msg: close, sub: r.reason };
+      this.load = { phase: 'fail', msg: say(close), sub: say(r.reason) };
       return false;
     }
     const role = r.hello.role;
@@ -574,7 +577,8 @@ export class Store {
 
   setHorizonLock(ms: number | null): void { this.studio.horizonLock = ms; this.horizon = ms ?? this.studio.horizonMs; }
 
-  flash(msg: string): void {
+  flash(text: string): void {
+    const msg = say(text);
     this.status = msg;
     setTimeout(() => { if (this.status === msg) this.status = ''; }, 2500);
   }

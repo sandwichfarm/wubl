@@ -161,7 +161,7 @@
       <div class="vel">
         <span class="label">VEL</span>
         <div class="vlane">
-          {#each clip.notes as n (n)}
+          {#each clip.notes as n, i (i)}
             <button class="vb" class:sel={selected.includes(n)} tabindex="-1" aria-label={`velocity ${Math.round(n.vel * 100)}`}
               style:left={`${(n.tick / clip.lengthTicks) * 100}%`} style:height={`${n.vel * 100}%`} style:background={t.color}
               onpointerdown={(e) => velDrag(n, e)}></button>

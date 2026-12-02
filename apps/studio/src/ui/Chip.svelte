@@ -37,10 +37,13 @@
     drag = null;
     if (d && !d.moved) click();
   }
+  let clickTimer = 0;
   function click() {
-    if (onedit) editing = true;
-    else onclick?.();
+    // Wait a beat so a double-click (reset) never opens the text field first.
+    clearTimeout(clickTimer);
+    clickTimer = window.setTimeout(() => { if (onedit) editing = true; else onclick?.(); }, onreset ? 220 : 0);
   }
+  function dbl() { clearTimeout(clickTimer); onreset?.(); }
   function wheel(e: WheelEvent) {
     if (!onstep) return;
     e.preventDefault();
@@ -63,7 +66,7 @@
     <button class="v" style:color aria-label={`${label} ${value}`}
       onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={() => (drag = null)}
       onclick={(e) => { if (!onstep) { e.preventDefault(); click(); } }}
-      onwheel={wheel} onkeydown={key} ondblclick={() => onreset?.()}>{value}</button>
+      onwheel={wheel} onkeydown={key} ondblclick={dbl}>{value}</button>
   {/if}
 </div>
 

@@ -63,6 +63,7 @@
     onstep={(d, fine) => store.setSwing(store.project.swing + d * (fine ? 0.01 : 0.05))} onedit={(t) => { const n = parseFloat(t); if (Number.isFinite(n)) store.setSwing(n / 100); }} onreset={() => store.setSwing(0)} />
   <Chip label="LAUNCH" value={lqLabel} title="Launch quantise: drag, scroll or click to cycle"
     onstep={(d) => store.setLaunchQuantum(LAUNCH_QUANTA[Math.min(LAUNCH_QUANTA.length - 1, Math.max(0, (lq < 0 ? 2 : lq) + d))]!.ticks)}
+    onclick={() => store.setLaunchQuantum(LAUNCH_QUANTA[((lq < 0 ? 2 : lq) + 1) % LAUNCH_QUANTA.length]!.ticks)}
     onreset={() => store.setLaunchQuantum(LAUNCH_QUANTA[2]!.ticks)} />
   <Chip label="OCT" value={String(store.octave)} title="[ ] or drag" onstep={(d) => store.setOctave(store.octave + d)} onreset={() => store.setOctave(4)} />
   <Chip label="VEL" value={String(Math.round(store.velocity * 100))} title="- = or drag · type a value"

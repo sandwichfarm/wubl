@@ -11,7 +11,9 @@
 
   let q = $state('');
   let cur = $state(0);
+  let input: HTMLInputElement | undefined = $state();
   $effect(() => { untrack(() => store.overlay++); return () => untrack(() => store.overlay--); });
+  $effect(() => { input?.focus(); });
 
   function all(): Command[] {
     const s = store;
@@ -72,7 +74,7 @@
 <div class="scrim" role="presentation" onclick={() => (store.finder = false)}>
   <div class="box" role="dialog" aria-modal="true" aria-label="Find" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={() => {}}>
     <!-- svelte-ignore a11y_autofocus -->
-    <input autofocus placeholder="find a command, module, track, clip, view…" bind:value={q} aria-label="Find"
+    <input bind:this={input} autofocus placeholder="find a command, module, track, clip, view…" bind:value={q} aria-label="Find"
       onkeydown={(e) => {
         e.stopPropagation();
         if (e.key === 'Escape') store.finder = false;

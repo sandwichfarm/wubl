@@ -30,7 +30,7 @@ function filterFor(address: string): { filter: Filter; relays: string[] } {
     const d = decoded.data;
     return { filter: { ids: [d.id], limit: 1 }, relays: d.relays ?? [] };
   }
-  throw new Error('not a napplet address (naddr1… or nevent1…)');
+  throw new Error('not an address (naddr1… or nevent1…)');
 }
 
 /** Ask several relays at once; resolve with the newest matching event. */

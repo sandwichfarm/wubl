@@ -43,6 +43,7 @@
     }
   });
   $effect(() => {
+    void picker; // the picker narrows the grid: keep the cursor in view
     const el = body?.querySelector<HTMLElement>(`[data-cell="${cur.col}:${cur.row}"]`);
     el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   });
@@ -56,10 +57,10 @@
   }
   function fxLabel(t: number, fx: readonly NoteFx[] | undefined): string {
     const f = fx?.[0];
-    if (!f) return '-----';
+    if (!f) return '--- --';
     const c = fxChoices(t).find((x) => x.id === f.id);
-    if (!c) return `${f.id.replace('p:', '').slice(0, 3).toUpperCase()}??`;
-    return `${c.code}${hex2(unitFromParam(c.spec, f.value) * 255)}${fx!.length > 1 ? '+' : ''}`;
+    if (!c) return `${f.id.replace('p:', '').slice(0, 3).toUpperCase()} ??`;
+    return `${c.code} ${hex2(unitFromParam(c.spec, f.value) * 255)}${fx!.length > 1 ? '+' : ''}`;
   }
 
   function at() {
@@ -196,7 +197,7 @@
         <span class="cell" data-cell={`${ci}:${r}`} class:first={c.first} class:beat={r % 4 === 0} class:now class:past class:hold={cell.kind === 'hold'}>
           <button class="f n" class:cur={isCur && cur.field === 0} class:has={cell.kind === 'note'} class:off={cell.kind === 'off'} onclick={() => clickCell(ci, r, 0)}>{cell.kind === 'note' ? `${noteName(cell.note!.pitch)}${cell.offGrid ? '~' : ''}` : cell.kind === 'off' ? 'OFF' : '---'}</button>
           <button class="f v" class:cur={isCur && cur.field === 1} class:has={cell.kind === 'note'} onclick={() => clickCell(ci, r, 1)}>{cell.kind === 'note' ? hex2(cell.note!.vel * 127) : '--'}</button>
-          <button class="f x" class:cur={isCur && cur.field === 2} class:has={cell.kind === 'note' && !!cell.note!.fx?.length} onclick={() => clickCell(ci, r, 2)}>{cell.kind === 'note' ? fxLabel(c.t, cell.note!.fx) : '-----'}</button>
+          <button class="f x" class:cur={isCur && cur.field === 2} class:has={cell.kind === 'note' && !!cell.note!.fx?.length} onclick={() => clickCell(ci, r, 2)}>{cell.kind === 'note' ? fxLabel(c.t, cell.note!.fx) : '--- --'}</button>
         </span>
       {/each}
     {/each}
@@ -216,7 +217,7 @@
 
 <style>
   .tk { flex: 1; min-height: 0; position: relative; display: flex; background: #050507; font-family: var(--mono); font-size: 11px; }
-  .grid { flex: 1; min-width: 0; overflow: auto; display: grid; grid-template-columns: 26px repeat(var(--cols), minmax(104px, 1fr)); grid-auto-rows: 19px; align-content: start; padding: 0 4px 8px; }
+  .grid { flex: 1; min-width: 0; overflow: auto; display: grid; grid-template-columns: 26px repeat(var(--cols), minmax(108px, 150px)); grid-auto-rows: 19px; align-content: start; padding: 0 4px 8px; }
   .corner, .th { position: sticky; top: 0; z-index: 2; background: #050507; border-bottom: 1px solid #1C1C22; }
   .th { padding-left: 6px; font-weight: 800; white-space: nowrap; overflow: hidden; display: flex; gap: 6px; align-items: center; }
   .th i { font-style: normal; font-weight: 400; color: #5A5A66; }

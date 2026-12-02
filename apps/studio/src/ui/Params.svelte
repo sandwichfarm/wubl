@@ -1,7 +1,7 @@
 <script lang="ts">
   import { formatParam, paramFromUnit, unitFromParam, type ParamSpec } from '@wubl/protocol';
   import type { DeviceRef } from '@wubl/engine';
-  import type { Store } from '../state.svelte.ts';
+  import { say, type Store } from '../state.svelte.ts';
   import { ENCODER_COLORS, ENCODER_KEYS } from './keys.ts';
   import SurfaceSlot from './SurfaceSlot.svelte';
 
@@ -75,8 +75,8 @@
   }
 </script>
 
+{#if surface && hasSurface}<div class="sfix"><SurfaceSlot {store} pri={1} height="110px" /></div>{/if}
 <div class="params">
-  {#if surface && hasSurface}<SurfaceSlot {store} pri={1} height="110px" />{/if}
   {#each chain as ref, slot (ref?.id ?? `e${slot}`)}
     {#if ref}
       {@const hello = store.hello(ref)}
@@ -93,7 +93,7 @@
         <button class="x" aria-label={`Remove ${hello?.name ?? ref.kind}`} title="Remove" onclick={() => store.removeDevice(store.track, slot)}>×</button>
       </div>
       {#if info?.status === 'stopped'}
-        <div class="stopped">Stopped: {info.error}. Track muted; the song continues. <button onclick={() => void store.studio.reload(ref.id)}>RELOAD</button></div>
+        <div class="stopped">Stopped: {say(info.error ?? '')}. Track muted; the song continues. <button onclick={() => void store.studio.reload(ref.id)}>RELOAD</button></div>
       {:else if !hello}
         <div class="wait">handshaking…</div>
       {:else}
@@ -120,6 +120,7 @@
 </div>
 
 <style>
+  .sfix { flex-shrink: 0; padding-bottom: 2px; background: #050507; }
   .params { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; background: #050507; font-family: var(--mono); font-size: 11.5px; padding-bottom: 8px; }
   .mh { height: 24px; flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding: 0 8px; margin-top: 6px; border-top: 1px solid #1C1C22; border-bottom: 1px solid #1C1C22; }
   .mh.sel { background: var(--panel); }

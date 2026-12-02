@@ -88,6 +88,7 @@ try {
   await ev(() => { window.__wubl.load = null; });
 
   // The / finder.
+  await page.mouse.move(5, 895);
   await page.keyboard.press('/');
   await page.keyboard.type('trac');
   await shot('10-finder');

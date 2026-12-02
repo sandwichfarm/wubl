@@ -1,6 +1,6 @@
 <script lang="ts">
   import { TICKS_PER_BAR, TRACK_COLORS } from '@wubl/engine';
-  import type { Store } from '../state.svelte.ts';
+  import { say, type Store } from '../state.svelte.ts';
 
   let { store }: { store: Store } = $props();
   const t = $derived(store.selectedTrack);
@@ -56,7 +56,7 @@
     <div class="sec">
       {#if ref}
         <div class="kv"><span>STATUS</span><b class:ok={info?.status === 'streaming'} class:warn={info?.status === 'starved'} class:bad={info?.status === 'stopped'}>{(info?.status ?? 'loading').toUpperCase()}</b></div>
-        {#if info?.error}<div class="err">{info.error}</div>{/if}
+        {#if info?.error}<div class="err">{say(info.error ?? '')}</div>{/if}
         <div class="kv"><span>KIND</span><b>{hello ? (hello.voices ? 'INSTRUMENT · VOICES' : hello.role.toUpperCase()) : '—'}</b></div>
         <div class="kv"><span>PROTOCOL</span><b>{hello?.protocol ?? '—'}</b></div>
         <div class="kv"><span>SHA256</span><b title={hash}>{hash.slice(0, 12)}…</b></div>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { DeviceRef } from '@wubl/engine';
-  import type { PaneId, Store } from '../state.svelte.ts';
+  import { say, type PaneId, type Store } from '../state.svelte.ts';
   import Encoder from './Encoder.svelte';
   import { ENCODER_COLORS, ENCODER_KEYS } from './keys.ts';
 
@@ -30,7 +30,7 @@
       <div class="card" class:sel={selected} class:bypass={ref.bypass} style:--c={slot === 0 ? t.color : 'var(--line2)'}
         role="button" tabindex="-1" onclick={() => store.selectModule(slot)} onkeydown={() => {}}>
         <div class="top">
-          <button class="dot" style:background={ref.bypass ? 'transparent' : STATUS[info?.status ?? 'loading']} title={ref.bypass ? 'Bypassed' : info?.error ?? info?.status ?? 'loading'} aria-label="Bypass" onclick={(e) => { e.stopPropagation(); store.toggleBypass(ref.id); }}></button>
+          <button class="dot" style:background={ref.bypass ? 'transparent' : STATUS[info?.status ?? 'loading']} title={ref.bypass ? 'Bypassed' : say(info?.error ?? info?.status ?? 'loading')} aria-label="Bypass" onclick={(e) => { e.stopPropagation(); store.toggleBypass(ref.id); }}></button>
           <span class="dname">{hello?.name ?? ref.kind.slice(0, 12)}</span>
           <span class="pages">
             {#each hello?.pages ?? [] as pg, i (pg.name)}
@@ -39,7 +39,7 @@
           </span>
         </div>
         {#if info?.status === 'stopped'}
-          <div class="stopped"><span>Stopped: {info.error}</span><button onclick={(e) => { e.stopPropagation(); void store.studio.reload(ref.id); }}>RELOAD</button></div>
+          <div class="stopped"><span>Stopped: {say(info.error ?? '')}</span><button onclick={(e) => { e.stopPropagation(); void store.studio.reload(ref.id); }}>RELOAD</button></div>
         {:else if hello}
           <div class="encs">
             {#each hello.pages[page]?.params ?? [] as pid, k (pid)}
