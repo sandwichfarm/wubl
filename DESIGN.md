@@ -11,7 +11,7 @@ launch in time. The mockups are in `docs/mockups/`.
 3. **The shell becomes the device.** Devices declare and the shell draws. A new instrument gets the same encoders, keys and health readout as every other one. A device paints pixels only on its own surface, and a device without one still gets a full page.
 4. **Four encoders, four colours.** Blue, green, white and orange always sit on Q W E R, in that order. The colour tells you the position, never decoration. A page has at most four parameters.
 5. **Loud, flat, fast.** A black ground and saturated colour, with no gradients and no shadows. Animations run at 60 fps or don't ship. No main-thread task may take more than 8 ms (D1); hot widgets draw on canvas or as CSS transforms.
-6. **Show the machine.** The horizon, live latency, underruns, INC rate and device health are always on screen. Musicians trust what they can see, and wubl says so when it is late.
+6. **Show the machine.** The horizon, live latency, underruns, INC rate and module health are always on screen, in the status bar. Musicians trust what they can see, and wubl says so when it is late.
 7. **Same song, same bytes.** Rendering is deterministic: devices use seeded noise, and export uses the same devices and the same mixer math as playback.
 
 ## Visual language
@@ -34,14 +34,32 @@ Clip states are distinct in shape as well as colour: empty is a hollow square,
 stopped is an outlined clip, queued is a blinking dashed outline, and playing
 is filled with a progress bar.
 
+## Panes, views and layouts
+
+wubl's layout is malleable too: every pane shows one of several **views of the same data**, and what a pane shows comes from you, from context, or from a saved layout.
+
+| Pane | Views | AUTO (unpinned) follows |
+|---|---|---|
+| left | BROWSER | modules grouped by the kind they declare; LOAD at the foot |
+| centre | GROOVE · MIX · TRACKER (the scene tracker: every track of one scene) | pinned; `1 2 3` switch it |
+| bottom | ROLL · STEPS · TRACKER · CHAIN · SURFACE | the selected track's editor setting: voices → STEPS, otherwise ROLL, or a locked TRACKER |
+| right | PARAMS · INSPECT · SURFACE | PARAMS when the track has a module, otherwise INSPECT |
+
+- Every pane bar has a view picker, **○ AUTO / ● PIN**, **⤢** (maximise: the old full-screen device and clip views) and **—** (collapse to a rail).
+- **Layouts** are saved pane states: COMPOSE (`⇧1`), TRACK (`⇧2`), MIX (`⇧3`), plus your own. They belong to the person, not the song.
+- ROLL, STEPS and TRACKER are views of the same notes; the tracker packs notes into lanes so every note shows exactly once (lossless). A track can lock its editor.
+- Panes fold as the window narrows: below 1280 px they slim down, and below 1100 px the browser becomes a rail.
+
 ## Interaction grammar
 
-- **Keyboard first, never keyboard-only.** Every action has a key (press `?`), and the mouse and touch work everywhere.
-- **One cursor.** Arrows move it through the session grid, steps and the piano roll. ENTER acts on the cell under it (launches a clip, or creates one in an empty slot).
-- **Views are numbers:** `1` Session, `2` Device, `3` Clip, `4` Mix. ESC always returns to Session.
-- **Encoders:** hold Q/W/E/R and press ↑/↓, drag vertically, or scroll. SHIFT gives fine control and a double-click resets.
-- **Play notes on the bottom rows** (tracker layout: Z row white keys, A row black keys). `[ ]` changes octave and `- =` changes velocity.
-- **Everything quantises to the bar,** except live notes, which play at the next block (the live latency shown in the top bar).
+- **Keyboard first, never keyboard-only.** Every action has a key (press `?`, or `/` to find anything), and the mouse and touch work everywhere.
+- **One focused pane,** marked by an orange line on its bar. Click a pane or press `` ` `` to move focus. Arrows, ENTER and BACKSPACE go to the focused pane; SPACE, Q W E R, `[ ] - =`, `1–3`, `⇧1–3`, `/` and `⌘Z` work everywhere.
+- **Selection is shared.** The selected track, clip and module are the same in every pane, so panes stay in step.
+- **Encoders:** hold Q/W/E/R and press ↑/↓, drag vertically, or scroll. SHIFT gives fine control and a double-click resets. The PARAMS rows the encoders turn are marked Q W E R.
+- **Header values are chips:** drag ↕ or scroll to change, click to type, double-click to reset (BPM, swing, launch quantise, octave, velocity).
+- **Play notes on the bottom rows** (tracker layout: Z row white keys, A row black keys). With **REC** on, live notes are recorded into the playing clip, and in a focused editor the Z row writes at the cursor (step entry).
+- **Everything launches on the LAUNCH quantum** (1 bar by default), except live notes, which play at the next block (the live latency in the status bar).
+- **Never say napplet.** To the musician, a sandboxed instrument or effect is a **module**; anything that fails the handshake is "not a wubl module".
 
 ## How the shell adapts to devices
 
@@ -49,6 +67,7 @@ is filled with a progress bar.
 |---|---|
 | `role: instrument` | a chain slot 0, the piano/keyboard input, a piano roll |
 | `voices: [...]` | a step sequencer with one row per voice (notes 36+) |
+| `noteFx: [...]` | choices in the tracker's FX column (alongside a per-note lock of any param) |
 | `role: effect` | chain slots 1–2, audio routed through it |
 | `params` + `pages` | encoders per page, value formatting, units and curves |
 | `surface: {w,h}` | the device's sandboxed frame placed over the surface slot |
