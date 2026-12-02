@@ -40,8 +40,8 @@ export const definition = defineSynth({
       }
       tick(hz: number, o: Float32Array): void {
         // spread in semitones, swelled by WAVE ENV over a time that grows with it
-        const swellT = 0.05 + p.wenv * 2.5;
-        const swell = 1 + p.wenv * 2 * (1 - Math.exp(-this.t / (swellT * sr)));
+        const swellT = 0.03 + p.wenv * 1.2;
+        const swell = 1 + p.wenv * 5 * (1 - Math.exp(-this.t / (swellT * sr)));
         this.t++;
         const semis = p.spread * p.spread * 7 * swell;
         const count = p.count;
