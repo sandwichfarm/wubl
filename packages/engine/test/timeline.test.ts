@@ -135,6 +135,25 @@ describe('timeline playback', () => {
     expect(s.songAt(5 * BAR)).toBe(BAR);
   });
 
+  it('seeks while playing: from the frontier the song is at the new place, sounding timeline notes end there', () => {
+    const s = new Scheduler(project({ 0: clip([note(0, 50, BAR)]), 1: beats() }, [newRegion(0, 0, BAR), newRegion(1, 4 * BAR, 4 * BAR)]), SR, B);
+    s.play();
+    run(s, PPQ);
+    const F = s.frontier;
+    s.seek(4 * BAR + 2 * PPQ);
+    const ev = run(s, 3 * PPQ);
+    expect(ev[0]).toEqual({ t: F, kind: 'off', note: 50 });
+    // The seek lands on song beat 3 of bar 5 at the first tick at the frontier: that beat sounds there, then the song runs on.
+    expect(ons(ev).map(([, n]) => n).slice(0, 3)).toEqual([62, 63, 60]);
+    const first = ons(ev)[0]![0]!;
+    expect(first - F).toBeGreaterThanOrEqual(0);
+    expect(first - F).toBeLessThan((SR * 60) / (124 * PPQ));
+    const t = new Scheduler(s.project, SR, B);
+    t.seek(BAR); // stopped: sets the cue, and a launch-free play starts there
+    t.play();
+    expect(t.songAt(0)).toBe(BAR);
+  });
+
   it('applies swing on the song grid, and a swing that would cross the loop end plays straight', () => {
     // 1/16 notes; loop is 1 bar + 1 step, so the last step before the wrap is odd and would swing over it.
     const c = clip(Array.from({ length: 16 }, (_, i) => note(i * 240, 40 + i, 60)));
@@ -197,6 +216,15 @@ describe('GROOVE overrides the timeline', () => {
     F = s.frontier;
     s.play();
     expect(ons(run(s, PPQ + B, F))[0]).toEqual([F, 60]);
+  });
+});
+
+describe('scenes', () => {
+  it('a scene launched while stopped takes every track off the timeline, empty slots as stops', () => {
+    const s = new Scheduler(project({ 1: beats() }, [newRegion(0, 0, 4 * BAR)]), SR, B);
+    s.launchScene(2); // track 0 has nothing in row 2
+    expect(ons(run(s, 2 * BAR))).toEqual([]);
+    expect(s.trackAt(0, s.frontier).source).toBe('session');
   });
 });
 

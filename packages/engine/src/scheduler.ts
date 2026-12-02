@@ -107,6 +107,8 @@ export class Scheduler {
   private readonly params = new Map<string, DeviceEvent[]>();
   private panicPending = false;
   private anchors: Anchor[] = [{ t: 0, pos: 0, loop: null }];
+  /** Song tick the transport starts from when it is started without one (a launch, a scene, play). */
+  cue = 0;
   /** When true, the loop brace is ignored (export renders the song start to end). */
   ignoreLoop = false;
   /** ● armed: GROOVE launches become takes (and scene launches marks) while playing. */
@@ -134,7 +136,7 @@ export class Scheduler {
    * Start the transport at the frontier (tick 0 sounds at the next block not
    * yet requested), with the song at `from` (song ticks).
    */
-  play(from = 0): void {
+  play(from = this.cue): void {
     if (this.playing) return;
     this.playing = true;
     this.prevSegs = [];
@@ -200,7 +202,8 @@ export class Scheduler {
     this.project.tracks.forEach((t, i) => {
       const has = t.slots[row] != null;
       if (!wasPlaying) {
-        if (has) this.tracks[i]!.queued = { slot: row, atTick: 0 };
+        // Every track follows the scene, an empty slot as a stop (it leaves the timeline too).
+        this.tracks[i]!.queued = { slot: has ? row : null, atTick: 0 };
       } else {
         this.launch(i, has ? row : null);
       }
@@ -212,15 +215,41 @@ export class Scheduler {
    * Hand every track a GROOVE launch took over back to its timeline lane, on
    * the next launch quantum (at once when stopped).
    */
-  backToTimeline(): void {
+  backToTimeline(track?: number): void {
+    const all = this.tracks.filter((_, i) => track === undefined || i === track);
     if (!this.playing) {
-      for (const ts of this.tracks) { ts.source = 'timeline'; ts.queued = null; ts.playing = null; }
+      for (const ts of all) { ts.source = 'timeline'; ts.queued = null; ts.playing = null; }
       return;
     }
     const at = quantizeUp(firstTickAtOrAfter(this.seg, this.frontier, this.sampleRate), this.project.launchQuantum);
-    for (const ts of this.tracks) {
+    for (const ts of all) {
       if (ts.source === 'session' || (ts.queued && !ts.queued.timeline)) ts.queued = { slot: null, atTick: at, timeline: true };
     }
+  }
+
+  /**
+   * Move the song position to `song` at the frontier (stopped: set the cue).
+   * Timeline notes sounding are released there; GROOVE clips and the
+   * transport's own beat keep running.
+   */
+  seek(song: number): void {
+    const pos = Math.max(0, Math.round(song));
+    if (!this.playing) { this.cue = pos; return; }
+    const X = firstTickAtOrAfter(this.seg, this.frontier, this.sampleRate);
+    this.anchors.push({ t: X, pos, loop: this.loop() });
+    if (this.anchors.length > 16) this.anchors.shift();
+    this.tracks.forEach((ts, i) => {
+      if (ts.source !== 'timeline') return;
+      ts.since = X;
+      const rel: Released[] = [];
+      ts.sounding = ts.sounding.filter((n) => {
+        if (n.offTick <= X) return true;
+        ts.live.push({ t: this.frontier, kind: 'off', note: n.pitch });
+        rel.push({ s: n, t: this.frontier });
+        return false;
+      });
+      this.restore(i, ts, rel, ts.live);
+    });
   }
 
   /** Arm or disarm recording the jam. Armed while playing, clips already playing are recorded from here. */
