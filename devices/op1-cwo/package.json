@@ -1,0 +1,13 @@
+{
+  "name": "@wubl/device-op1-cwo",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@wubl/device": "workspace:*",
+    "@wubl/op1": "workspace:*"
+  },
+  "wubl": {
+    "title": "cwo",
+    "role": "effect"
+  }
+}

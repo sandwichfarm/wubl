@@ -84,6 +84,8 @@ export class Studio {
   readonly devices = new Map<string, Session>();
   /** Devices that could not be mounted (unknown, unresolvable, failed to start), shown as Stopped. */
   readonly failed = new Map<string, DeviceInfo>();
+  /** Instances whose frame is mounting right now; a second sync must not mount them again. */
+  private readonly mounting = new Set<string>();
   meters: Meters = { peaks: Array(8).fill(0), master: [0, 0], starved: Array(8).fill(0) };
   horizonMs = H_MIN;
   /** Locked horizon (ms) or null for adaptive. */
@@ -323,7 +325,9 @@ export class Studio {
     for (const [id, w] of wanted) {
       const existing = this.devices.get(id);
       if (existing) { (existing.info as { track: number }).track = w.track; (existing.info as { slot: number }).slot = w.slot; continue; }
-      mounts.push(this.mountDevice(w.ref, w.track, w.slot));
+      if (this.mounting.has(id)) continue;
+      this.mounting.add(id);
+      mounts.push(this.mountDevice(w.ref, w.track, w.slot).finally(() => this.mounting.delete(id)));
     }
     this.emit();
     if (mounts.length === 0) { this.pushGains(); return; }

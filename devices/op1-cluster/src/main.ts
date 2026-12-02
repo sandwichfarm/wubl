@@ -1,0 +1,6 @@
+import { runDevice } from '@wubl/device';
+import { op1Surface } from '@wubl/op1/module';
+import { screen } from '@wubl/op1/screens/cluster';
+import { definition, T1 } from './device.ts';
+
+runDevice(definition, { surface: op1Surface(screen, { t1: T1, params: definition.params }) });

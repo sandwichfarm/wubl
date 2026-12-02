@@ -91,6 +91,213 @@ importers:
         specifier: workspace:*
         version: link:../../packages/device
 
+  devices/op1-amp:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+      '@wubl/op1':
+        specifier: workspace:*
+        version: link:../../packages/op1
+
+  devices/op1-cluster:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+      '@wubl/op1':
+        specifier: workspace:*
+        version: link:../../packages/op1
+
+  devices/op1-cwo:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+      '@wubl/op1':
+        specifier: workspace:*
+        version: link:../../packages/op1
+
+  devices/op1-dbox:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+      '@wubl/op1':
+        specifier: workspace:*
+        version: link:../../packages/op1
+
+  devices/op1-delay:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+      '@wubl/op1':
+        specifier: workspace:*
+        version: link:../../packages/op1
+
+  devices/op1-digital:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+      '@wubl/op1':
+        specifier: workspace:*
+        version: link:../../packages/op1
+
+  devices/op1-dimension:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+      '@wubl/op1':
+        specifier: workspace:*
+        version: link:../../packages/op1
+
+  devices/op1-dna:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+      '@wubl/op1':
+        specifier: workspace:*
+        version: link:../../packages/op1
+
+  devices/op1-drwave:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+      '@wubl/op1':
+        specifier: workspace:*
+        version: link:../../packages/op1
+
+  devices/op1-dsynth:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+      '@wubl/op1':
+        specifier: workspace:*
+        version: link:../../packages/op1
+
+  devices/op1-fazer:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+      '@wubl/op1':
+        specifier: workspace:*
+        version: link:../../packages/op1
+
+  devices/op1-fm:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+      '@wubl/op1':
+        specifier: workspace:*
+        version: link:../../packages/op1
+
+  devices/op1-grid:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+      '@wubl/op1':
+        specifier: workspace:*
+        version: link:../../packages/op1
+
+  devices/op1-mother:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+      '@wubl/op1':
+        specifier: workspace:*
+        version: link:../../packages/op1
+
+  devices/op1-nitro:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+      '@wubl/op1':
+        specifier: workspace:*
+        version: link:../../packages/op1
+
+  devices/op1-phase:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+      '@wubl/op1':
+        specifier: workspace:*
+        version: link:../../packages/op1
+
+  devices/op1-phone:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+      '@wubl/op1':
+        specifier: workspace:*
+        version: link:../../packages/op1
+
+  devices/op1-pulse:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+      '@wubl/op1':
+        specifier: workspace:*
+        version: link:../../packages/op1
+
+  devices/op1-punch:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+      '@wubl/op1':
+        specifier: workspace:*
+        version: link:../../packages/op1
+
+  devices/op1-spring:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+      '@wubl/op1':
+        specifier: workspace:*
+        version: link:../../packages/op1
+
+  devices/op1-string:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+      '@wubl/op1':
+        specifier: workspace:*
+        version: link:../../packages/op1
+
+  devices/op1-terminal:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+      '@wubl/op1':
+        specifier: workspace:*
+        version: link:../../packages/op1
+
+  devices/op1-voltage:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+      '@wubl/op1':
+        specifier: workspace:*
+        version: link:../../packages/op1
+
   devices/poly:
     dependencies:
       '@wubl/device':
@@ -129,6 +336,12 @@ importers:
       nostr-tools:
         specifier: ^2.26.1
         version: 2.26.1(typescript@6.0.3)
+
+  packages/op1:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../device
 
   packages/protocol: {}
 

@@ -3,5 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts", "./kit": "./src/kit.ts" }
+  "exports": {
+    ".": "./src/index.ts",
+    "./kit": "./src/kit.ts",
+    "./module": "./src/module.ts",
+    "./screens/*": "./src/screens/*.ts"
+  },
+  "dependencies": { "@wubl/device": "workspace:*" }
 }

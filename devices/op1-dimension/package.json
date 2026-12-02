@@ -1,0 +1,13 @@
+{
+  "name": "@wubl/device-op1-dimension",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@wubl/device": "workspace:*",
+    "@wubl/op1": "workspace:*"
+  },
+  "wubl": {
+    "title": "dimension",
+    "role": "instrument"
+  }
+}
