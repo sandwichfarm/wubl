@@ -1,0 +1,7 @@
+{
+  "name": "@wubl/device-dust",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@wubl/device": "workspace:*" },
+  "wubl": { "title": "dust", "role": "instrument" }
+}

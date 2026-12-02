@@ -1,0 +1,7 @@
+{
+  "name": "@wubl/device-keys",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@wubl/device": "workspace:*" },
+  "wubl": { "title": "keys", "role": "instrument" }
+}
