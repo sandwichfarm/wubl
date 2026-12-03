@@ -41,6 +41,12 @@ export interface DeviceRef {
   readonly state?: unknown;
   /** Bypassed: an effect is skipped in the chain (stays mounted); an instrument silences its track. */
   readonly bypass?: boolean;
+  /**
+   * Sidechain source (protocol 0.3), for a device that declares one: a track
+   * id (that track's chain output, pre-fader) or `'live'` (the live input).
+   * Self, dangling and cyclic choices are ignored: see `resolveSidechains`.
+   */
+  readonly sidechain?: string;
 }
 
 export type EditorKind = 'roll' | 'steps' | 'tracker';
@@ -152,7 +158,13 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 function normalizeRef(r: DeviceRef): DeviceRef {
   const params: Record<string, number> = {};
   if (r.params && typeof r.params === 'object') for (const [k, v] of Object.entries(r.params)) if (finite(v)) params[k] = v;
-  return { ...r, params, ...(r.bypass !== undefined ? { bypass: r.bypass === true } : {}) };
+  const { sidechain, ...rest } = r;
+  return {
+    ...rest,
+    params,
+    ...(r.bypass !== undefined ? { bypass: r.bypass === true } : {}),
+    ...(typeof sidechain === 'string' && sidechain.length > 0 && sidechain.length <= 64 ? { sidechain } : {}),
+  };
 }
 
 function normalizeNote(n: Note): Note {
@@ -216,6 +228,7 @@ export function checkProject(p: unknown): Project | string {
       if (r == null) continue;
       if (typeof r !== 'object' || typeof r.id !== 'string' || typeof r.kind !== 'string') return 'bad device';
       if (r.bypass !== undefined && typeof r.bypass !== 'boolean') return 'bad bypass';
+      if (r.sidechain !== undefined && typeof r.sidechain !== 'string') return 'bad sidechain';
     }
     for (const c of t.slots as (Record<string, unknown> | null)[]) {
       if (c === null) continue;

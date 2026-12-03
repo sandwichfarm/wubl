@@ -46,6 +46,7 @@ Protocol source: `packages/protocol/src/index.ts`. NAP-INC contract: napplet/nap
    - `surface: { w, h }` goes **in the definition** (step 5). Without it, `runDevice` never calls your surface callback.
 3. **Implement** `create({ sampleRate, blockFrames })`, which returns a `DeviceProcessor`:
    - `render(out, offset, frames, ctx)`: write interleaved stereo into `out[(offset+i)*2]` (L) and `+1` (R). `out` is pre-zeroed. Effects read `ctx.input` with the same indexing. `ctx.bpm` and `ctx.playing` are provided.
+   - Optional `sidechain: true` (protocol 0.3): your device takes a modulator input (a vocoder, a ducker, an envelope follower). The user picks its source in the studio: another track's sound (pre-fader) or the live input. Read `ctx.sidechain` with the same indexing as `out`. It is `null` when no source is picked, so treat that as silence. Conformance then also runs your device with and without a sidechain, and with a bad one. An instrument must still be exactly silent before any note, even with a sidechain playing, so never pass the sidechain straight through. `devices/op1-vocoder` is the worked example. In 0.3 the studio delivers sidechains to instruments.
    - `noteOn(note, vel)`, `noteOff(note)`, `param(id, value)`, `panic()`: each is called at its exact sample, between render calls. `note` is MIDI 0–127 and `vel` is 0..1.
    - Every param is applied once (`param(id, value)`) right after `create`, then again whenever it changes. Don't rely on defaults inside `create`.
    - `noteFx(note, id, value)` (only if you declared `noteFx`) is called at the note-on's exact sample, **before** the `noteOn(note, …)` it modifies. At one sample the order is param, then fx, then on. Only notes that carry a value get a call, so treat the value as pending state that the next `noteOn(note)` consumes and clears (also clear it in `panic`), and use the spec's `default` when nothing is pending. Undeclared ids never reach you. `devices/acid` is the worked example (SLD, ACC).
@@ -55,7 +56,7 @@ Protocol source: `packages/protocol/src/index.ts`. NAP-INC contract: napplet/nap
    - **Mono/legato devices:** `VoiceAllocator` is polyphonic. For a mono synth, keep your own held-note stack (push on `noteOn`, remove on `noteOff`, glide back to the top of the stack) and don't retrigger envelopes on overlapping notes.
 4. **Test** in `test/conformance.test.ts` (already in the template): `checkDevice(definition)` must pass. Then run `pnpm vitest run devices/<id>`.
    - `checkDevice` returns `{ ok, checks, msPerBlock }`. Log `msPerBlock` to see your render cost.
-   - For behaviour tests, `import { harness } from '@wubl/device/conformance'`. `harness(def).render(events, input?)` renders one 512-frame block and returns its PCM. Events use absolute frames, so use `h.t` for the next block's start.
+   - For behaviour tests, `import { harness } from '@wubl/device/conformance'`. `harness(def).render(events, input?, playing?, sidechain?)` renders one 512-frame block and returns its PCM. Events use absolute frames, so use `h.t` for the next block's start.
 5. **Optional surface** (the module's own interface) in `src/main.ts`: `runDevice(definition, { surface(root, api) {...} })`. `root` is an ordinary element of your declared size in your own frame, so build it however you like: a canvas (the OP-1 modules), or HTML controls such as buttons, SVG knobs and faders (`devices/fx-squash`). Inline `<style>` and `style` attributes are allowed; there is no network, so bundle fonts and images or use system fonts.
    - Read `api.view().params` and `api.view().activity` (note → last on time) on `requestAnimationFrame`, and only while visible (see fx-squash's `IntersectionObserver`).
    - Call `api.setParam(id, v)` from your controls. The shell owns the value: it schedules it, echoes it back, and keeps the encoders and PARAMS in step. Don't keep a separate copy of the value.
@@ -86,7 +87,7 @@ Protocol source: `packages/protocol/src/index.ts`. NAP-INC contract: napplet/nap
 
 ## Checklist before you call it done
 
-- [ ] `checkDevice(definition)` passes (hello, exact onsets, silence, panic, bounded, deterministic, budget; with `noteFx` declared, also fx accepted and deterministic)
+- [ ] `checkDevice(definition)` passes (hello, exact onsets, silence, panic, bounded, deterministic, budget; with `noteFx` declared, also fx accepted and deterministic; with `sidechain`, also bounded and deterministic with and without one, silent before a note, panic, and a malformed sidechain ignored)
 - [ ] Every param has a musical range and a default that sounds good on load
 - [ ] Pages read well on four encoders; names ≤ 8 chars
 - [ ] `node scripts/build-devices.mjs` lists the device

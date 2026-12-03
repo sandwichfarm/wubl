@@ -41,6 +41,10 @@ export interface ScreenState {
   notes?: readonly number[];
   /** Index of the encoder last touched (0..3) or -1; for value pop-ups. */
   touched?: number;
+  /** A second level 0..1 (the vocoder's sidechain input). */
+  aux?: number;
+  /** Per-band levels 0..1, low to high (the vocoder's analysis). */
+  bands?: ArrayLike<number>;
 }
 
 export interface Screen {

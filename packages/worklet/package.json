@@ -3,6 +3,6 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": { "./mixer": "./src/mixer.ts" },
+  "exports": { "./mixer": "./src/mixer.ts", "./capture": "./src/capture.ts" },
   "dependencies": { "@wubl/engine": "workspace:*" }
 }

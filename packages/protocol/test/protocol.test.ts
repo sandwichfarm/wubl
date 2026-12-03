@@ -12,9 +12,10 @@ const base = {
 };
 
 describe('checkHello', () => {
-  it('is protocol 0.2 and still accepts 0.1 devices', () => {
-    expect(PROTOCOL_VERSION).toBe('0.2.0');
+  it('is protocol 0.3 and still accepts 0.1 and 0.2 devices', () => {
+    expect(PROTOCOL_VERSION).toBe('0.3.0');
     expect(typeof checkHello({ ...base, protocol: '0.1.0' })).toBe('object');
+    expect(typeof checkHello({ ...base, protocol: '0.2.0' })).toBe('object');
     expect(checkHello({ ...base, protocol: '2.0' })).toBe('protocol 2.0 unsupported');
   });
 
@@ -32,5 +33,18 @@ describe('checkHello', () => {
     expect(fx({ options: [1] })).toBe('bad noteFx');
     expect(checkHello({ ...base, noteFx: 'x' })).toBe('bad noteFx');
     expect(checkHello({ ...base, noteFx: [{ id: 'a', name: 'A', min: 0, max: 1, default: 0 }, { id: 'a', name: 'B', min: 0, max: 1, default: 0 }] })).toBe('duplicate noteFx ids');
+  });
+
+  it('accepts a sidechain declaration (0.3) on instruments and effects', () => {
+    const h = checkHello({ ...base, sidechain: true });
+    expect(typeof h === 'object' && h.sidechain).toBe(true);
+    expect(typeof checkHello({ ...base, role: 'effect', sidechain: true })).toBe('object');
+    // A 0.2 hello without the field is fine and declares none.
+    const old = checkHello({ ...base, protocol: '0.2.0' });
+    expect(typeof old === 'object' && old.sidechain).toBeUndefined();
+  });
+
+  it('rejects a malformed sidechain declaration', () => {
+    for (const v of [false, 1, 'yes', {}, null]) expect(checkHello({ ...base, sidechain: v })).toBe('bad sidechain');
   });
 });

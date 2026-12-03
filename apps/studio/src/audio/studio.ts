@@ -6,10 +6,11 @@
  * Pacing is driven by worklet clock messages, never by device or page timers,
  * so background-tab timer throttling stays out of the audio path.
  */
-import { Scheduler, TICKS_PER_BAR, dbToGain, encodeWav, frameAt, mergeEvents, mixInto, newId, stripGains, type BlockPlan, type DeviceRef, type Project, type Track } from '@wubl/engine';
+import { LiveFifo, Scheduler, SidechainRouter, TICKS_PER_BAR, dbToGain, encodeWav, frameAt, mergeEvents, mixInto, newId, resolveSidechains, stripGains, type BlockPlan, type DeviceRef, type Project, type Track } from '@wubl/engine';
 import { DeviceHost, isNappletAddress, resolveDevice, type DeviceHandle, type ResolvedDevice } from '@wubl/host';
 import { checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type DeviceEvent, type Encoding, type Hello } from '@wubl/protocol';
 import workletUrl from '@wubl/worklet/mixer?worker&url';
+import captureUrl from '@wubl/worklet/capture?worker&url';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
 
 export const SAMPLE_RATE = 48000;
@@ -19,6 +20,12 @@ const H_MAX = 150;
 const WATCHDOG_MS = 1500;
 const PROBE_HELLO_MS = 8000;
 const PROBE_RENDER_MS = 1500;
+/** Live input jitter buffer: hold about this much captured audio before giving any (frames). */
+const LIVE_TARGET = 4 * BLOCK;
+const LIVE_MAX = LIVE_TARGET + 12 * BLOCK;
+
+/** Live input state: off until the user arms it with a gesture; then pending until the browser grants it. */
+export type LiveState = 'off' | 'pending' | 'on' | 'denied';
 
 /** Result of `Studio.probe`: a device loaded by address, tried in quarantine before it may join a track. */
 export type ProbeResult =
@@ -104,6 +111,16 @@ export class Studio {
   private incWindowStart = 0;
   private readonly listeners = new Set<Listener>();
   private exportSink: ((track: number, t0: number, pcm: Float32Array) => void) | null = null;
+  /** Renders of sidechained instruments waiting for their source track's block. */
+  private readonly sidechains = new SidechainRouter();
+  live: LiveState = 'off';
+  /** Peak of the live input over the last capture chunk, 0..1. */
+  liveLevel = 0;
+  liveError = '';
+  private liveFifo: LiveFifo | null = null;
+  private liveStream: MediaStream | null = null;
+  private liveNodes: AudioNode[] = [];
+  private captureLoaded = false;
 
   private readonly frameContainer: HTMLElement;
 
@@ -229,10 +246,16 @@ export class Studio {
   }
 
   private dispatch(plan: BlockPlan): void {
+    // One pass decides which tracks render this block: a sidechain source that does not render gives silence.
+    const insts = this.project.tracks.map((t, track) => {
+      if (!t.instrument) return undefined;
+      const s = this.sessionAt(track, 0);
+      return s && s.ready && s.info.status !== 'stopped' ? s : undefined;
+    });
+    const sources = resolveSidechains(this.project);
     this.project.tracks.forEach((t, track) => {
-      if (!t.instrument) return;
-      const inst = this.sessionAt(track, 0);
-      if (!inst || !inst.ready || inst.info.status === 'stopped') return;
+      const inst = insts[track];
+      if (!t.instrument || !inst) return;
       // Note FX go only to an instrument that declared them.
       let notes = plan.notes[track] ?? [];
       if (notes.some((e) => e.kind === 'fx')) {
@@ -242,15 +265,33 @@ export class Studio {
       const events = mergeEvents(notes, plan.params.get(t.instrument.id));
       const fxEvents = t.effects.map((fx) => plan.params.get(fx.id) ?? []);
       this.jobs.set(`${track}:${plan.t0}`, { track, t0: plan.t0, frames: plan.frames, bpm: plan.bpm, playing: plan.playing, fxEvents, stage: 0 });
-      this.sendRender(inst, { t0: plan.t0, frames: plan.frames, events, bpm: plan.bpm, playing: plan.playing });
+      const render = { t0: plan.t0, frames: plan.frames, events, bpm: plan.bpm, playing: plan.playing };
+      // Sidechains go only to an instrument that declared one.
+      const src = inst.info.hello?.sidechain ? sources[track] : null;
+      if (!src) { this.sendRender(inst, render); return; }
+      if (src.kind === 'live') {
+        const pcm = this.exporting ? null : this.liveFifo?.take(plan.t0, plan.frames) ?? null;
+        this.sendRender(inst, pcm ? { ...render, sidechain: pcm } : render);
+        return;
+      }
+      if (!insts[src.track]) { this.sendRender(inst, render); return; }
+      // Same block, no added latency: render once the source track's chain output for t0 is in.
+      this.sidechains.wait(src.track, plan.t0, (pcm) => {
+        if (this.devices.get(inst.info.instanceId) !== inst || inst.info.status === 'stopped') return;
+        this.sendRender(inst, pcm ? { ...render, sidechain: pcm } : render);
+      });
     });
   }
 
-  private sendRender(s: Session, r: { t0: number; frames: number; events: readonly DeviceEvent[]; bpm: number; playing: boolean; input?: Float32Array }): void {
+  private sendRender(s: Session, r: { t0: number; frames: number; events: readonly DeviceEvent[]; bpm: number; playing: boolean; input?: Float32Array; sidechain?: Float32Array }): void {
     s.outstanding++;
     this.incCount++;
-    const input = r.input ? (s.encoding === 'f32' ? r.input : undefined) : undefined;
-    s.handle.send({ type: 'render', t0: r.t0, frames: r.frames, events: r.events, bpm: r.bpm, playing: r.playing, ...(r.input ? { input: input ?? encodeI16(r.input) } : {}) });
+    const enc = (pcm: Float32Array) => (s.encoding === 'f32' ? pcm : encodeI16(pcm));
+    s.handle.send({
+      type: 'render', t0: r.t0, frames: r.frames, events: r.events, bpm: r.bpm, playing: r.playing,
+      ...(r.input ? { input: enc(r.input) } : {}),
+      ...(r.sidechain ? { sidechain: enc(r.sidechain) } : {}),
+    });
   }
 
   private onBlock(s: Session, m: Record<string, unknown>): void {
@@ -272,6 +313,8 @@ export class Studio {
       return;
     }
     this.jobs.delete(key);
+    // The chain output, pre-fader, to the instruments sidechained to this track (a copy: the block is transferred below).
+    if (this.sidechains.wants(job.track, t0)) this.sidechains.deliver(job.track, t0, pcm.slice());
     if (this.exportSink) { this.exportSink(job.track, t0, pcm); return; }
     const data = pcm.buffer.byteLength === pcm.byteLength ? pcm : pcm.slice();
     this.node?.port.postMessage({ t: 'blk', track: job.track, t0, data }, [data.buffer]);
@@ -298,11 +341,15 @@ export class Studio {
     }
     // Drop chain jobs that can never complete (older than the audible frame).
     for (const [k, j] of this.jobs) if (j.t0 + j.frames < this.audibleFrame - SAMPLE_RATE) this.jobs.delete(k);
+    // A sidechain block not in by the time it is audible never will be (a lost chain job): render with silence.
+    if (!this.exporting) this.sidechains.failBefore(this.audibleFrame);
   }
 
   private stopDevice(s: Session, reason: string): void {
     s.info.status = 'stopped';
     s.info.error = reason;
+    // Its track's blocks in flight will not come: whoever listens to it hears silence instead of waiting.
+    this.sidechains.failTrack(s.info.track);
     console.warn(`[wubl] ${s.info.kind} on track ${s.info.track + 1} stopped: ${reason}`);
     this.pushGains();
     this.emit();
@@ -318,7 +365,7 @@ export class Studio {
       t.effects.forEach((fx, i) => wanted.set(fx.id, { ref: fx, track, slot: i + 1 }));
     });
     for (const [id, s] of this.devices) {
-      if (!wanted.has(id)) { s.handle.close(); this.devices.delete(id); }
+      if (!wanted.has(id)) { s.handle.close(); this.devices.delete(id); this.sidechains.failTrack(s.info.track); }
     }
     for (const id of this.failed.keys()) if (!wanted.has(id)) this.failed.delete(id);
     const mounts: Promise<void>[] = [];
@@ -343,7 +390,7 @@ export class Studio {
   async reload(instanceId: string): Promise<void> {
     this.failed.delete(instanceId);
     const s = this.devices.get(instanceId);
-    if (s) { s.handle.close(); this.devices.delete(instanceId); }
+    if (s) { s.handle.close(); this.devices.delete(instanceId); this.sidechains.failTrack(s.info.track); }
     await this.syncDevices();
   }
 
@@ -552,6 +599,67 @@ export class Studio {
   deviceInfo(instanceId: string): DeviceInfo | undefined { return this.devices.get(instanceId)?.info ?? this.failed.get(instanceId); }
   frameOf(instanceId: string): HTMLIFrameElement | undefined { return this.devices.get(instanceId)?.handle.frame; }
 
+  // ---------------------------------------------------------------- live input
+
+  /**
+   * Arm the live input (call from a user gesture: it asks for the microphone).
+   * Instruments whose sidechain is the live input hear silence until it is on.
+   * Live audio reaches them about a lead plus the jitter buffer late, and is
+   * silence in an export.
+   */
+  async enableLive(): Promise<boolean> {
+    if (this.live === 'on' || this.live === 'pending') return this.live === 'on';
+    this.live = 'pending';
+    this.liveError = '';
+    this.emit();
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+      if (!this.captureLoaded) { await this.ctx.audioWorklet.addModule(captureUrl); this.captureLoaded = true; }
+      const src = this.ctx.createMediaStreamSource(stream);
+      const node = new AudioWorkletNode(this.ctx, 'wubl-capture', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+      // The graph must pull the capture node for it to run: route it to the output through a zero gain.
+      const mute = this.ctx.createGain();
+      mute.gain.value = 0;
+      src.connect(node); node.connect(mute); mute.connect(this.ctx.destination);
+      const fifo = new LiveFifo(LIVE_TARGET, LIVE_MAX);
+      node.port.onmessage = (e: MessageEvent<{ t: string; data: Float32Array; peak: number }>) => {
+        if (e.data?.t !== 'live') return;
+        fifo.push(e.data.data);
+        this.liveLevel = Math.min(1, e.data.peak);
+      };
+      this.liveStream = stream;
+      this.liveNodes = [src, node, mute];
+      this.liveFifo = fifo;
+      this.live = 'on';
+      this.emit();
+      return true;
+    } catch (e) {
+      this.live = 'denied';
+      this.liveError = e instanceof Error ? e.message : String(e);
+      this.emit();
+      return false;
+    }
+  }
+
+  /** Release the microphone. */
+  disableLive(): void {
+    for (const n of this.liveNodes) { try { n.disconnect(); } catch { /* already */ } }
+    (this.liveNodes[1] as AudioWorkletNode | undefined)?.port.postMessage({ t: 'stop' });
+    this.liveStream?.getTracks().forEach((t) => t.stop());
+    this.liveNodes = [];
+    this.liveStream = null;
+    this.liveFifo = null;
+    this.liveLevel = 0;
+    this.live = 'off';
+    this.emit();
+  }
+
+  /** Live input buffer health, for the UI and tests. */
+  liveStats(): { frames: number; underflows: number; overflows: number } | null {
+    const f = this.liveFifo;
+    return f ? { frames: f.frames, underflows: f.underflows, overflows: f.overflows } : null;
+  }
+
   // ---------------------------------------------------------------- export
 
   /**
@@ -571,6 +679,7 @@ export class Studio {
     const horizonBefore = this.horizonMs;
     this.exporting = true;
     this.jobs.clear();
+    this.sidechains.failAll();
     this.node?.port.postMessage({ t: 'quiet', until: Number.MAX_SAFE_INTEGER });
     await this.freshDevices();
     const project = this.project;
@@ -652,6 +761,8 @@ export class Studio {
       this.exportSink = null;
       this.exporting = false;
       this.jobs.clear();
+      this.sidechains.failAll();
+      this.liveFifo?.clear();
       // Resume a full lead ahead so the first live blocks are not already late.
       live.frontier = Math.max(live.frontier, Math.ceil((this.audibleFrame + this.leadFrames) / BLOCK) * BLOCK);
       this.node?.port.postMessage({ t: 'quiet', until: live.frontier + this.leadFrames + SAMPLE_RATE, reset: true });

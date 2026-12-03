@@ -22,9 +22,9 @@ export function harness(def: DeviceDefinition) {
     out,
     core,
     /** Render one block; returns its PCM. */
-    render(events: DeviceEvent[] = [], input?: Float32Array, playing = true): Float32Array {
+    render(events: DeviceEvent[] = [], input?: Float32Array, playing = true, sidechain?: Float32Array): Float32Array {
       const before = out.length;
-      core.handle({ type: 'render', t0: t, frames: B, events, bpm: 120, playing, ...(input ? { input } : {}) });
+      core.handle({ type: 'render', t0: t, frames: B, events, bpm: 120, playing, ...(input ? { input } : {}), ...(sidechain ? { sidechain } : {}) });
       const replies = out.slice(before);
       const block = replies.find((m): m is Block => m.type === 'block');
       if (replies.length !== 1 || !block) throw new Error(`expected exactly one block reply, got ${replies.map((r) => r.type).join(',') || 'none'}`);
@@ -157,14 +157,59 @@ export function checkDevice(def: DeviceDefinition, opts: { note?: number; budget
     });
   }
 
+  if (def.sidechain) {
+    // A sidechain device must behave with a sidechain, without one, and with a bad one.
+    const sc = (b: number) => Float32Array.from({ length: B * 2 }, (_, i) => Math.sin((b * B + (i >> 1)) * 0.071) * 0.6 * (((b * B + (i >> 1)) >> 9) % 2 ? 1 : 0.2));
+    const scRun = (withSc: boolean) => {
+      const h = harness(def);
+      const outs: number[] = [];
+      for (let b = 0; b < 16; b++) {
+        const evs: DeviceEvent[] = b === 1 ? [{ t: h.t + 23, kind: 'on', note, vel: 0.9 }] : b === 10 ? [{ t: h.t, kind: 'off', note }] : [];
+        const x = def.role === 'effect' ? sc(b + 7) : undefined;
+        const pcm = h.render(evs, x, true, withSc ? sc(b) : undefined);
+        for (const v of pcm) if (!Number.isFinite(v) || Math.abs(v) > 4) throw new Error(`sample ${v} with sidechain`);
+        outs.push(...pcm);
+      }
+      return outs;
+    };
+    check('sidechain: finite and bounded, with and without one', () => { scRun(true); scRun(false); return true; });
+    check('sidechain: deterministic', () => {
+      const a = scRun(true); const b = scRun(true);
+      return a.every((v, i) => v === b[i]) ? true : 'two fresh instances differ with a sidechain';
+    });
+    if (def.role === 'instrument') {
+      check('sidechain: silent before any note, even with a sidechain', () => {
+        const h = harness(def);
+        for (let b = 0; b < 4; b++) if (firstNonZero(h.render([], undefined, true, sc(b))) !== -1) return 'output without a note';
+        return true;
+      });
+      check('sidechain: panic silences within one block', () => {
+        const h = harness(def);
+        h.render([{ t: 0, kind: 'on', note, vel: 1 }], undefined, true, sc(0));
+        h.render([{ t: h.t, kind: 'panic' }], undefined, true, sc(1));
+        let peak = 0; for (const v of h.render([], undefined, true, sc(2))) peak = Math.max(peak, Math.abs(v));
+        return peak < 1e-3 ? true : `peak ${peak.toFixed(4)} after panic`;
+      });
+    }
+    check('sidechain: a malformed sidechain is ignored, not a fault', () => {
+      const h = harness(def);
+      const before = h.out.length;
+      h.core.handle({ type: 'render', t0: h.t, frames: B, events: [], bpm: 120, playing: true, sidechain: new Float32Array(3) });
+      const r = h.out.slice(before);
+      return r.length === 1 && r[0]!.type === 'block' ? true : `got ${r.map((m) => m.type).join(',')}`;
+    });
+  }
+
   check(`render budget (≤ ${opts.budgetMs ?? 1.5} ms/block with 8 voices)`, () => {
     const h = harness(def);
     const evs: DeviceEvent[] = def.role === 'instrument' ? [0, 3, 7, 10, 12, 15, 19, 22].map((i) => ({ t: 0, kind: 'on' as const, note: note + i, vel: 0.9 })) : [];
     const x = def.role === 'effect' ? Float32Array.from({ length: B * 2 }, (_, i) => Math.sin(i * 0.05) * 0.5) : undefined;
-    h.render(evs, x);
+    // Sidechain devices are timed with a sidechain: their heaviest path.
+    const sc = def.sidechain ? Float32Array.from({ length: B * 2 }, (_, i) => Math.sin(i * 0.031) * 0.5) : undefined;
+    h.render(evs, x, true, sc);
     const n = 200;
     const t0 = performance.now();
-    for (let b = 0; b < n; b++) h.render([], x);
+    for (let b = 0; b < n; b++) h.render([], x, true, sc);
     ms = (performance.now() - t0) / n;
     return ms <= (opts.budgetMs ?? 1.5) ? true : `${ms.toFixed(3)} ms/block`;
   });

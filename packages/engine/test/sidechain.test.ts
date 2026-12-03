@@ -1,0 +1,190 @@
+import { describe, expect, it } from 'vitest';
+import { checkProject, emptyProject, normalizeProject, type Project } from '../src/project.ts';
+import { LIVE, LiveFifo, SidechainRouter, resolveSidechains, sidechainChoices } from '../src/sidechain.ts';
+
+/** A project whose tracks i get an instrument listening to `from[i]` (a track index, 'live', a raw id, or undefined). */
+function wired(from: (number | 'live' | string | undefined)[]): Project {
+  const p = emptyProject();
+  return {
+    ...p,
+    tracks: p.tracks.map((t, i) => {
+      const f = from[i];
+      const sidechain = typeof f === 'number' ? p.tracks[f]!.id : f;
+      return { ...t, instrument: { id: `inst-${i}`, kind: 'poly', params: {}, ...(sidechain !== undefined ? { sidechain } : {}) } };
+    }),
+  };
+}
+const src = (p: Project) => resolveSidechains(p).map((s) => (s === null ? null : s.kind === 'live' ? 'live' : s.track));
+
+describe('resolveSidechains', () => {
+  it('maps track ids to indices and keeps the live input', () => {
+    expect(src(wired([2, undefined, undefined, LIVE]))).toEqual([2, null, null, 'live', null, null, null, null]);
+  });
+
+  it('drops self, dangling ids, and tracks without an instrument', () => {
+    const p = wired([0, 'trk-gone']);
+    expect(src(p).slice(0, 2)).toEqual([null, null]);
+    const bare = { ...p, tracks: p.tracks.map((t, i) => (i === 0 ? { ...t, instrument: null } : t)) };
+    expect(resolveSidechains(bare)[0]).toBeNull();
+  });
+
+  it('breaks a two-track cycle: the lower track keeps its source', () => {
+    expect(src(wired([1, 0])).slice(0, 2)).toEqual([1, null]);
+  });
+
+  it('breaks a three-track cycle and keeps chains that are not cycles', () => {
+    // 0 ← 1 ← 2 ← 0 is a cycle; 4 ← 5 ← 6 is a chain.
+    expect(src(wired([1, 2, 0, undefined, 5, 6]))).toEqual([1, 2, null, null, 5, 6, null, null]);
+  });
+
+  it('lets many tracks share one source (fan-out is not a cycle)', () => {
+    expect(src(wired([undefined, 0, 0, 0]).valueOf() as Project).slice(0, 4)).toEqual([null, 0, 0, 0]);
+  });
+
+  it('ignores a sidechain on an effect (instruments only for now)', () => {
+    const p = emptyProject();
+    const q = { ...p, tracks: p.tracks.map((t, i) => (i === 0 ? { ...t, instrument: { id: 'a', kind: 'poly', params: {} }, effects: [{ id: 'b', kind: 'fx-squash', params: {}, sidechain: p.tracks[1]!.id }] } : t)) };
+    expect(resolveSidechains(q)[0]).toBeNull();
+  });
+});
+
+describe('sidechainChoices', () => {
+  it('offers every other track when nothing is wired', () => {
+    expect(sidechainChoices(wired([]), 3)).toEqual([true, true, true, false, true, true, true, true]);
+  });
+
+  it('refuses tracks that already listen to this one, directly or through others', () => {
+    // 1 listens to 0, 2 listens to 1: track 0 may not take 1 or 2.
+    const ok = sidechainChoices(wired([undefined, 0, 1]), 0);
+    expect(ok.slice(0, 4)).toEqual([false, false, false, true]);
+  });
+
+  it("ignores the track's own current choice (re-picking is allowed)", () => {
+    expect(sidechainChoices(wired([1]), 0)[1]).toBe(true);
+  });
+});
+
+describe('project files', () => {
+  it('keeps a sidechain through normalize and rejects a non-string', () => {
+    const p = wired([2, LIVE]);
+    const n = normalizeProject(checkProject(JSON.parse(JSON.stringify(p))) as Project);
+    expect(n.tracks[0]!.instrument!.sidechain).toBe(p.tracks[2]!.id);
+    expect(n.tracks[1]!.instrument!.sidechain).toBe(LIVE);
+    expect(n.tracks[2]!.instrument!.sidechain).toBeUndefined();
+    const bad = JSON.parse(JSON.stringify(p));
+    bad.tracks[0].instrument.sidechain = 7;
+    expect(checkProject(bad)).toBe('bad sidechain');
+  });
+
+  it('drops an empty or absurd sidechain string on normalize', () => {
+    for (const v of ['', 'x'.repeat(65)]) {
+      const p = wired([v]);
+      expect('sidechain' in normalizeProject(p).tracks[0]!.instrument!).toBe(false);
+    }
+  });
+});
+
+describe('SidechainRouter', () => {
+  const block = (v: number) => new Float32Array(4).fill(v);
+
+  it('calls every waiter once with the delivered block, then forgets it', () => {
+    const r = new SidechainRouter();
+    const got: (number | null)[] = [];
+    r.wait(2, 512, (p) => got.push(p ? p[0]! : null));
+    r.wait(2, 512, (p) => got.push(p ? p[0]! : null));
+    r.wait(2, 1024, (p) => got.push(p ? p[0]! : null));
+    expect(r.wants(2, 512)).toBe(true);
+    expect(r.wants(3, 512)).toBe(false);
+    r.deliver(2, 512, block(0.5));
+    r.deliver(2, 512, block(0.9)); // a duplicate delivery reaches nobody
+    expect(got).toEqual([0.5, 0.5]);
+    expect(r.pending).toBe(1);
+    expect(r.wants(2, 512)).toBe(false);
+  });
+
+  it('fails a stopped track with silence, and only that track', () => {
+    const r = new SidechainRouter();
+    const got: string[] = [];
+    r.wait(1, 0, (p) => got.push(`1:${p}`));
+    r.wait(4, 0, (p) => got.push(`4:${p === null ? 'null' : 'pcm'}`));
+    r.failTrack(1);
+    expect(got).toEqual(['1:null']);
+    r.deliver(4, 0, block(1));
+    expect(got).toEqual(['1:null', '4:pcm']);
+  });
+
+  it('fails late blocks (before a frame) and keeps later ones', () => {
+    const r = new SidechainRouter();
+    const got: number[] = [];
+    for (const t0 of [0, 512, 1024]) r.wait(0, t0, () => got.push(t0));
+    r.failBefore(1024);
+    expect(got).toEqual([0, 512]);
+    r.failAll();
+    expect(got).toEqual([0, 512, 1024]);
+    expect(r.pending).toBe(0);
+  });
+
+  it('a waiter that waits again from its callback is kept (chained sidechains)', () => {
+    const r = new SidechainRouter();
+    const got: string[] = [];
+    // Track 2 listens to 1, which listens to 0: 1's render starts when 0 arrives, then 2 waits on 1.
+    r.wait(0, 0, () => { got.push('0 done'); r.wait(1, 0, () => got.push('1 done')); });
+    r.deliver(0, 0, block(1));
+    expect(r.pending).toBe(1);
+    r.deliver(1, 0, block(1));
+    expect(got).toEqual(['0 done', '1 done']);
+  });
+});
+
+describe('LiveFifo', () => {
+  /** A capture chunk whose left samples count up from `from`. */
+  const chunk = (from: number, n = 128) => { const c = new Float32Array(n * 2); for (let i = 0; i < n; i++) { c[i * 2] = from + i; c[i * 2 + 1] = -(from + i); } return c; };
+
+  it('is silent until primed to the target, then gives contiguous audio', () => {
+    const f = new LiveFifo(512, 2048);
+    f.push(chunk(0, 256));
+    expect(f.take(0, 256)).toBeNull();
+    f.push(chunk(256, 256));
+    const a = f.take(256, 256)!;
+    const b = f.take(512, 256)!;
+    expect([a[0], a[1], a[510], b[0], b[510]]).toEqual([0, -0, 255, 256, 511]);
+  });
+
+  it('returns the same block for the same t0 (several devices on one input)', () => {
+    const f = new LiveFifo(128, 1024);
+    f.push(chunk(0, 512));
+    const a = f.take(0, 128);
+    expect(a![0]).toBe(0);
+    expect(f.take(0, 128)).toBe(a);
+    expect(f.take(128, 128)![0]).toBe(128);
+  });
+
+  it('re-primes after an underflow instead of inserting gaps mid-stream', () => {
+    const f = new LiveFifo(256, 1024);
+    f.push(chunk(0, 256));
+    expect(f.take(0, 256)).not.toBeNull();
+    expect(f.take(256, 256)).toBeNull();
+    expect(f.underflows).toBe(1);
+    f.push(chunk(256, 128));
+    expect(f.take(512, 128)).toBeNull(); // still filling to the target
+    f.push(chunk(384, 128));
+    expect(f.take(640, 128)![0]).toBe(256);
+  });
+
+  it('drops the oldest audio past max, back down to the target', () => {
+    const f = new LiveFifo(256, 512);
+    for (let k = 0; k < 5; k++) f.push(chunk(k * 128));
+    expect(f.overflows).toBe(1);
+    expect(f.frames).toBe(256);
+    // What is left is the newest audio.
+    expect(f.take(0, 128)![0]).toBe(640 - 256);
+  });
+
+  it('clear() empties and un-primes', () => {
+    const f = new LiveFifo(128);
+    f.push(chunk(0, 256));
+    f.clear();
+    expect(f.frames).toBe(0);
+    expect(f.take(0, 128)).toBeNull();
+  });
+});

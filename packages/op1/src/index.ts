@@ -2,7 +2,7 @@ import type { Screen } from './kit.ts';
 import { all } from './screens/all.ts';
 
 /** Inventory order: synths, drum, fx. Screens not listed here sort after, by id. */
-const ORDER = ['cluster', 'digital', 'dimension', 'dna', 'drwave', 'dsynth', 'fm', 'phase', 'pulse', 'string', 'voltage', 'dbox',
+const ORDER = ['cluster', 'digital', 'dimension', 'dna', 'drwave', 'dsynth', 'fm', 'phase', 'pulse', 'string', 'voltage', 'vocoder', 'dbox',
   'amp', 'cwo', 'delay', 'fazer', 'grid', 'mother', 'nitro', 'phone', 'punch', 'spring', 'terminal'];
 const rank = (id: string): number => { const i = ORDER.indexOf(id); return i < 0 ? 999 : i; };
 
