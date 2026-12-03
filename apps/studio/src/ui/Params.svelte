@@ -9,7 +9,9 @@
   let { store, surface = true }: { store: Store; surface?: boolean } = $props();
   const t = $derived(store.selectedTrack);
   const chain = $derived([t.instrument, ...t.effects]);
-  const hasSurface = $derived(!!store.hello(store.selectedDevice)?.surface);
+  const sel = $derived(store.selectedDevice);
+  // The small preview only when the interface isn't already open in its window or its chain card.
+  const hasSurface = $derived(!!store.hello(sel)?.surface && !!sel && !store.windows.some((w) => w.id === sel.id) && !(store.cardSurface.includes(sel.id) && store.layout.bottom.open && store.bottomView === 'chain'));
   let curRow = $state(0);
 
   /** Rows in page order, each page under its own name; colour = position on the page, so each page reads Q W E R. */

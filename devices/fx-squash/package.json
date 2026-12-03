@@ -1,0 +1,7 @@
+{
+  "name": "@wubl/device-fx-squash",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@wubl/device": "workspace:*" },
+  "wubl": { "title": "fx-squash", "role": "effect" }
+}

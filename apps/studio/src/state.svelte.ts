@@ -20,6 +20,9 @@ export interface Layout {
   readonly right: { readonly open: boolean; readonly view: RightView | null };
 }
 
+export interface SurfaceSlotEntry { readonly el: HTMLElement; readonly pri: number; readonly id: string | null; readonly z: number }
+export interface ModuleWindow { readonly id: string; readonly x: number; readonly y: number; readonly scale: number }
+
 /** Built-in layouts, in ⇧1… order. */
 export const PRESETS: Readonly<Record<string, Layout>> = {
   COMPOSE: { left: { open: true }, centre: { view: 'groove' }, bottom: { open: true, view: null, max: false }, right: { open: true, view: null } },
@@ -111,8 +114,15 @@ export class Store {
   clipboard = $state.raw<Clip | null>(null);
   /** Pane key handlers: the focused pane gets keys first. `note` is the piano note for Z-row keys, else null. */
   readonly keyHandlers: Partial<Record<PaneId, (e: KeyboardEvent, note: number | null) => boolean>> = {};
-  /** Surface slots: the selected module's own pixels go into the highest-priority slot on screen. */
-  surfaceSlots = $state.raw<{ el: HTMLElement; pri: number }[]>([]);
+  /**
+   * Surface slots: places a module's own interface can appear. A slot shows one module (`id`) or whichever is
+   * selected (`id` null); each module's single frame goes into its highest-priority slot on screen.
+   */
+  surfaceSlots = $state.raw<SurfaceSlotEntry[]>([]);
+  /** Module windows floating over the studio, like a plugin's window: last is on top. */
+  windows = $state.raw<ModuleWindow[]>([]);
+  /** Modules whose chain card shows their own interface instead of encoders. */
+  cardSurface = $state.raw<string[]>([]);
 
   readonly studio: Studio;
   private saveTimer = 0;
@@ -528,15 +538,38 @@ export class Store {
     this.focus = ps[(i + dir + ps.length) % ps.length] ?? 'centre';
   }
 
-  registerSurface(el: HTMLElement, pri: number): () => void {
-    const entry = { el, pri };
+  registerSurface(el: HTMLElement, pri: number, id: string | null = null, z = 5): () => void {
+    const entry: SurfaceSlotEntry = { el, pri, id, z };
     this.surfaceSlots = [...this.surfaceSlots, entry];
     return () => { this.surfaceSlots = this.surfaceSlots.filter((s) => s !== entry); };
   }
-  get surfaceSlot(): HTMLElement | null {
-    let best: { el: HTMLElement; pri: number } | null = null;
-    for (const s of this.surfaceSlots) if (!best || s.pri > best.pri) best = s;
-    return best?.el ?? null;
+  /** The slot a module's interface is shown in, if any. */
+  slotFor(id: string): SurfaceSlotEntry | null {
+    const sel = this.selectedDevice?.id ?? null;
+    let best: SurfaceSlotEntry | null = null;
+    for (const s of this.surfaceSlots) if ((s.id ?? sel) === id && (!best || s.pri > best.pri)) best = s;
+    return best;
+  }
+
+  /** A module anywhere in the project, with its track. */
+  findDevice(id: string): { ref: DeviceRef; track: number } | null {
+    for (const [track, t] of this.project.tracks.entries()) for (const ref of [t.instrument, ...t.effects]) if (ref?.id === id) return { ref, track };
+    return null;
+  }
+  /** Open a module's own window, or bring it to the front. */
+  openWindow(id: string): void {
+    if (!this.hello(this.findDevice(id)?.ref ?? null)?.surface) return;
+    const w = this.windows.find((x) => x.id === id);
+    const n = this.windows.length;
+    this.windows = [...this.windows.filter((x) => x.id !== id), w ?? { id, x: 260 + 28 * n, y: 120 + 28 * n, scale: 1 }];
+  }
+  closeWindow(id: string): void { this.windows = this.windows.filter((x) => x.id !== id); }
+  toggleWindow(id: string): void { if (this.windows.some((x) => x.id === id)) this.closeWindow(id); else this.openWindow(id); }
+  moveWindow(id: string, patch: Partial<Omit<ModuleWindow, 'id'>>): void {
+    this.windows = this.windows.map((x) => (x.id === id ? { ...x, ...patch } : x));
+  }
+  toggleCardSurface(id: string): void {
+    this.cardSurface = this.cardSurface.includes(id) ? this.cardSurface.filter((x) => x !== id) : [...this.cardSurface, id];
   }
 
   // ---------------------------------------------------------------- clips
