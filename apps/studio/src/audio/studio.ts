@@ -390,7 +390,7 @@ export class Studio {
   async reload(instanceId: string): Promise<void> {
     this.failed.delete(instanceId);
     const s = this.devices.get(instanceId);
-    if (s) { s.handle.close(); this.devices.delete(instanceId); }
+    if (s) { s.handle.close(); this.devices.delete(instanceId); this.sidechains.failTrack(s.info.track); }
     await this.syncDevices();
   }
 
