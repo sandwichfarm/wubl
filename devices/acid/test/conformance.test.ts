@@ -5,7 +5,6 @@ import { definition } from '../src/device.ts';
 
 /** Rising zero crossings of the left channel: a cheap pitch estimate per block. */
 const crossings = (pcm: Float32Array) => { let n = 0; for (let i = 2; i < pcm.length; i += 2) if (pcm[i - 2]! < 0 && pcm[i]! >= 0) n++; return n; };
-const peak = (pcm: Float32Array) => { let p = 0; for (const v of pcm) p = Math.max(p, Math.abs(v)); return p; };
 const rms = (blocks: Float32Array[]) => { let s = 0, n = 0; for (const b of blocks) for (const v of b) { s += v * v; n++; } return Math.sqrt(s / n); };
 
 /** Open the filter so pitch is easy to read from zero crossings. */
@@ -65,8 +64,9 @@ describe(definition.name, () => {
       ];
       for (let b = 0; b < 100; b++) {
         const pcm = h.render(b === 0 ? evs : b === 50 ? [{ t: h.t, kind: 'param', id: 'cutoff', value: 40 }] : []);
-        for (const v of pcm) expect(Number.isFinite(v) && Math.abs(v) <= 1).toBe(true);
-        expect(peak(pcm)).toBeLessThanOrEqual(1);
+        // One expect per block, not per sample: 600 blocks × 256 samples of expect timed out under CI load.
+        const bad = pcm.findIndex((v) => !Number.isFinite(v) || Math.abs(v) > 1);
+        expect(bad === -1 ? 'ok' : `sample ${bad} = ${pcm[bad]} (poles ${poles}, note ${note}, block ${b})`).toBe('ok');
       }
     }
   });
