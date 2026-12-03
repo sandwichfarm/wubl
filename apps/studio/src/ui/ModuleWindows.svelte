@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Store } from '../state.svelte.ts';
   import SurfaceSlot from './SurfaceSlot.svelte';
+  import { openMenu, SEP } from './gesture.ts';
+  import { firstPlacement } from '../windows.ts';
 
   /**
    * Module windows: a module's own interface floating over the studio, the way a plugin opens its window.
@@ -10,6 +12,7 @@
   const BAR = 24;
 
   function drag(id: string, e: PointerEvent, kind: 'move' | 'size') {
+    if (e.button !== 0) return;
     if ((e.target as HTMLElement).closest('button')) return;
     const w = store.windows.find((x) => x.id === id);
     const sz = store.hello(store.findDevice(id)?.ref ?? null)?.surface;
@@ -41,7 +44,13 @@
       {@const t = store.project.tracks[found.track]}
       <div class="win" role="dialog" tabindex="-1" aria-label="{hello.name} window" data-window={w.id} style:left="{w.x}px" style:top="{w.y}px" style:z-index={30 + 2 * i} style:--c={hello.color ?? 'var(--line2)'}
         onpointerdown={() => { if (i !== store.windows.length - 1) store.openWindow(w.id); }}>
-        <div class="bar" role="toolbar" tabindex="-1" onpointerdown={(e) => drag(w.id, e, 'move')}>
+        <div class="bar" role="toolbar" tabindex="-1" data-menu onpointerdown={(e) => drag(w.id, e, 'move')}
+          oncontextmenu={(e) => openMenu(store, e, `window · ${hello.name}`, [
+            { label: 'Show it in its chain card', hint: 'UI', run: () => store.toggleCardSurface(w.id) },
+            { label: 'Fit to the screen', run: () => store.moveWindow(w.id, firstPlacement(w.id, hello.surface!, 0, window.innerWidth, window.innerHeight)) },
+            SEP,
+            { label: 'Close', hint: '×', run: () => store.closeWindow(w.id) },
+          ])}>
           <span class="dot"></span>
           <span class="name">{hello.name}</span>
           <span class="track" style:color={t?.color}>{t?.name ?? ''}</span>

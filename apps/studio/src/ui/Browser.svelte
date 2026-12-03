@@ -1,21 +1,23 @@
 <script lang="ts">
   import { BUNDLED_DEVICES } from '../generated/devices.ts';
   import { BUILTIN_PRESETS, type LoadedModule, type Store } from '../state.svelte.ts';
+  import { dragGesture, dragJustEnded, openMenu } from './gesture.ts';
+  import { moduleTarget } from './menus.ts';
 
   let { store }: { store: Store } = $props();
   let address = $state('');
   let cur = $state(0);
 
   const glyph = (s: string) => s.replace(/^(fx|op1)-/, '').replace(/[^a-z0-9]/gi, '').slice(0, 2).toUpperCase();
-  type Row = { key: string; name: string; g: string; color: string; tag: string; add: () => void };
+  type Row = { key: string; name: string; g: string; color: string; tag: string; add: () => void; role: 'instrument' | 'effect' };
   const rows = $derived.by(() => {
     const mk = (role: 'instrument' | 'effect'): Row[] => [
       ...BUNDLED_DEVICES.filter((d) => d.role === role).map((d) => ({
         key: d.id, name: d.title.replace('fx-', ''), g: glyph(d.id), color: role === 'effect' ? '#1FD18A' : d.id === 'drums' ? '#FF6B1A' : '#3D7BFF',
-        tag: d.id === 'drums' ? 'voices' : '', add: () => store.addDevice(d.id),
+        tag: d.id === 'drums' ? 'voices' : '', add: () => store.addDevice(d.id), role,
       })),
       ...store.loaded.filter((m) => m.role === role).map((m: LoadedModule) => ({
-        key: m.address, name: m.title, g: glyph(m.title), color: m.color ?? (role === 'effect' ? '#1FD18A' : '#3D7BFF'), tag: '↓', add: () => store.addLoaded(m),
+        key: m.address, name: m.title, g: glyph(m.title), color: m.color ?? (role === 'effect' ? '#1FD18A' : '#3D7BFF'), tag: '↓', add: () => store.addLoaded(m), role,
       })),
     ];
     return { inst: mk('instrument'), fx: mk('effect') };
@@ -32,6 +34,23 @@
     return () => { delete store.keyHandlers.left; };
   });
 
+  /** Drag a module from the list onto a track header or between chain cards. */
+  function rowDrag(e: PointerEvent, d: Row) {
+    dragGesture(store, e, {
+      copyable: false,
+      ghost: { label: `${d.g} ${d.name}`, color: d.color },
+      resolve: (el, x, y) => moduleTarget(store, el, x, y, d.role, (to) => store.addModuleAt(d.key, to)),
+    });
+  }
+  function rowMenu(e: MouseEvent, d: Row) {
+    const t = store.selectedTrack;
+    const free = store.project.tracks.findIndex((x, i) => i !== store.track && !x.instrument && x.effects.length === 0);
+    openMenu(store, e, `module · ${d.name}`, [
+      { label: d.role === 'instrument' && t.instrument ? `Replace ${t.name}'s instrument` : `Add to ${t.name}`, hint: 'click', run: () => d.add() },
+      { label: free >= 0 ? `Add to an empty track (${free + 1})` : 'Add to an empty track', run: free >= 0 ? () => store.addModuleAt(d.key, { track: free, slot: 0 }) : undefined },
+    ]);
+  }
+
   async function load() {
     if (await store.loadAddress(address)) address = '';
   }
@@ -41,7 +60,7 @@
   {#snippet group(name: string, list: Row[], offset: number)}
     <div class="label h">{name}</div>
     {#each list as d, i (d.key)}
-      <button class="row" class:cur={store.focus === 'left' && cur === offset + i} title={`Add ${d.name} to ${store.selectedTrack.name}`} onclick={() => { cur = offset + i; d.add(); }}>
+      <button class="row" class:cur={store.focus === 'left' && cur === offset + i} title={`Add ${d.name} to ${store.selectedTrack.name}`} data-menu onpointerdown={(e) => rowDrag(e, d)} oncontextmenu={(e) => rowMenu(e, d)} onclick={() => { if (dragJustEnded()) return; cur = offset + i; d.add(); }}>
         <span class="g" style:background={d.color}>{d.g}</span><span class="n">{d.name}</span><span class="tag">{d.tag}</span>
       </button>
     {/each}

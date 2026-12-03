@@ -4,12 +4,26 @@
   import Encoder from './Encoder.svelte';
   import { ENCODER_COLORS, ENCODER_KEYS } from './keys.ts';
   import SurfaceSlot from './SurfaceSlot.svelte';
+  import { dragGesture, dragJustEnded, openMenu } from './gesture.ts';
+  import { moduleMenu, moduleTarget } from './menus.ts';
 
   /** The chain as encoder cards: the OP-1 view of the same parameters the sidebar lists. */
   let { store, pane }: { store: Store; pane: PaneId } = $props();
   const t = $derived(store.selectedTrack);
   const chain = $derived<(DeviceRef | null)[]>([t.instrument, ...t.effects]);
   const STATUS: Record<string, string> = { loading: '#3D7BFF', streaming: '#1FD18A', starved: '#FFD21F', stopped: '#FF3DA8' };
+
+  /** Drag a card by its title bar: reorder effects, or carry it to another track's header or chain (⌥ copies). */
+  function cardDrag(e: PointerEvent, slot: number, ref: DeviceRef) {
+    if ((e.target as HTMLElement).closest('button')) return;
+    const track = store.track;
+    const from = { track, slot };
+    dragGesture(store, e, {
+      ghost: { label: store.hello(ref)?.name ?? ref.kind, color: slot === 0 ? t.color : 'var(--green)' },
+      resolve: (el, x, y) => moduleTarget(store, el, x, y, slot === 0 ? 'instrument' : 'effect', (to, copy) => store.dropModule(from, to, copy), from),
+      onstart: () => store.selectModule(slot),
+    });
+  }
 
   $effect(() => {
     store.keyHandlers[pane] = (e) => {
@@ -31,8 +45,10 @@
       {@const ui = !!hello?.surface && store.cardSurface.includes(ref.id)}
       {@const win = store.windows.some((w) => w.id === ref.id)}
       <div class="card" class:sel={selected} class:ui class:bypass={ref.bypass} style:--c={slot === 0 ? t.color : 'var(--line2)'}
-        role="button" tabindex="-1" onclick={() => store.selectModule(slot)} onkeydown={() => {}}>
-        <div class="top">
+        role="button" tabindex="-1" data-drop-chain="{store.track}:{slot}" data-menu
+        oncontextmenu={(e) => { store.selectModule(slot); openMenu(store, e, `module · ${hello?.name ?? ref.kind}`, moduleMenu(store, store.track, slot, ref)); }}
+        onclick={() => { if (!dragJustEnded()) store.selectModule(slot); }} onkeydown={() => {}}>
+        <div class="top" role="presentation" title="Drag to move · ⌥-drag to copy · right-click for more" onpointerdown={(e) => cardDrag(e, slot, ref)}>
           <button class="dot" style:background={ref.bypass ? 'transparent' : STATUS[info?.status ?? 'loading']} title={ref.bypass ? 'Bypassed' : say(info?.error ?? info?.status ?? 'loading')} aria-label="Bypass" onclick={(e) => { e.stopPropagation(); store.toggleBypass(ref.id); }}></button>
           <span class="dname">{hello?.name ?? ref.kind.slice(0, 12)}</span>
           {#if slot === 0 && hello?.sidechain}
@@ -82,7 +98,7 @@
   .card:first-child { border-color: var(--c); }
   .card.sel { box-shadow: inset 0 0 0 1px var(--text); }
   .card.bypass { opacity: 0.5; }
-  .top { height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 6px; border-bottom: 1px solid var(--line); }
+  .top { cursor: grab; touch-action: none; height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 6px; border-bottom: 1px solid var(--line); }
   .dot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--muted); padding: 0; }
   .dname { font-family: var(--sans); font-weight: 700; font-size: 12px; flex-shrink: 0; }
   /* Many pages scroll sideways; the UI and ⧉ buttons after them always stay visible. */

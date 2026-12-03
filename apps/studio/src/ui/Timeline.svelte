@@ -1,6 +1,8 @@
 <script lang="ts">
   import { PPQ, regionEnd, songEnd, TICKS_PER_BAR, TRACKS, type Region } from '@wubl/engine';
   import { snapTick, type Store } from '../state.svelte.ts';
+  import { dragGesture, openMenu, SEP } from './gesture.ts';
+  import { trackMenu, trackTarget } from './menus.ts';
 
   let { store }: { store: Store } = $props();
 
@@ -18,7 +20,7 @@
 
   let area: HTMLElement | undefined = $state();
   /** A region being dragged: shown at its preview place, written on release. */
-  let drag = $state<{ track: number; id: string; start: number; length: number; offset: number } | null>(null);
+  let drag = $state<{ track: number; id: string; start: number; length: number; offset: number; lane: number; copy: boolean; move: boolean } | null>(null);
   let loopDrag = $state<{ a: number; b: number } | null>(null);
 
   const tickAt = (clientX: number) => {
@@ -39,27 +41,77 @@
     const clip = store.regionClip(track, r);
     const L = clip?.lengthTicks ?? BAR;
     let moved = false;
+    const laneAt = (ev: PointerEvent) => {
+      const l = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-lane]') as HTMLElement | null;
+      return l ? Number(l.dataset.lane) : drag?.lane ?? track;
+    };
+    const finish = (commit: boolean) => {
+      el.onpointermove = null;
+      el.onpointerup = null;
+      window.removeEventListener('keydown', esc, true);
+      const d = drag;
+      drag = null;
+      if (!commit || !d || !moved) return;
+      if (mode === 'move' && (d.copy || d.lane !== track)) store.dropRegion(track, r.id, { track: d.lane, start: d.start }, d.copy);
+      else store.updateRegion(track, r.id, (x) => ({ ...x, startTick: d.start, lengthTicks: d.length, offsetTicks: d.offset }));
+    };
+    const esc = (ev: KeyboardEvent) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); finish(false); } };
+    window.addEventListener('keydown', esc, true);
     el.onpointermove = (ev) => {
       if (!ev.buttons) return;
       const dt = tickAt(ev.clientX) - t0;
-      if (!moved && Math.abs(ev.clientX - e.clientX) < 3) return;
+      if (!moved && Math.abs(ev.clientX - e.clientX) < 3 && Math.abs(ev.clientY - e.clientY) < 6) return;
       moved = true;
       const fine = ev.shiftKey;
-      if (mode === 'move') drag = { track, id: r.id, start: snapTick(r.startTick + dt, fine), length: r.lengthTicks, offset: r.offsetTicks };
-      else if (mode === 'right') drag = { track, id: r.id, start: r.startTick, length: Math.max(PPQ, snapTick(regionEnd(r) + dt, fine) - r.startTick), offset: r.offsetTicks };
+      const base = { track, id: r.id, lane: track, copy: false, move: false };
+      if (mode === 'move') drag = { ...base, start: snapTick(r.startTick + dt, fine), length: r.lengthTicks, offset: r.offsetTicks, lane: laneAt(ev), copy: ev.altKey, move: true };
+      else if (mode === 'right') drag = { ...base, start: r.startTick, length: Math.max(PPQ, snapTick(regionEnd(r) + dt, fine) - r.startTick), offset: r.offsetTicks };
       else {
         const s = Math.min(regionEnd(r) - PPQ, snapTick(r.startTick + dt, fine));
-        drag = { track, id: r.id, start: s, length: regionEnd(r) - s, offset: (((r.offsetTicks + s - r.startTick) % L) + L) % L };
+        drag = { ...base, start: s, length: regionEnd(r) - s, offset: (((r.offsetTicks + s - r.startTick) % L) + L) % L };
       }
     };
-    el.onpointerup = () => {
-      el.onpointermove = null;
-      el.onpointerup = null;
-      const d = drag;
-      drag = null;
-      if (!d || !moved) return;
-      store.updateRegion(track, r.id, (x) => ({ ...x, startTick: d.start, lengthTicks: d.length, offsetTicks: d.offset }));
-    };
+    el.onpointerup = () => finish(true);
+  }
+
+  function regionMenu(e: MouseEvent, track: number, r: Region) {
+    store.selectRegion(track, r.id);
+    const clip = store.regionClip(track, r);
+    const at = store.songTick ?? store.cue;
+    openMenu(store, e, `region · ${store.project.tracks[track]!.name} · bar ${Math.floor(r.startTick / BAR) + 1}`, [
+      { label: 'Duplicate', hint: '⌘D · ⌥-drag', run: () => store.duplicateRegion() },
+      { label: 'Copy', hint: '⌘C', run: () => store.copyRegion() },
+      { label: 'Cut', hint: '⌘X', run: () => store.cutRegion() },
+      SEP,
+      { label: 'Split at playhead', run: at > r.startTick && at < regionEnd(r) ? () => store.splitRegion(track, r.id) : undefined },
+      { label: 'Loop it', hint: 'L', run: () => store.loopSelection() },
+      { label: 'Edit clip', hint: 'dbl-click', run: clip ? () => store.openEditor() : undefined },
+      { label: 'Make unique', run: clip ? () => store.makeRegionUnique(track, r.id) : undefined },
+      SEP,
+      { label: 'Delete', hint: 'BKSP', danger: true, run: () => store.deleteRegion(track, r.id) },
+    ]);
+  }
+
+  function laneMenu(e: MouseEvent, track: number) {
+    const t = store.project.tracks[track]!;
+    const at = Math.floor(tickAt(e.clientX) / BAR) * BAR;
+    const slot = t.slots[store.scene] ? store.scene : t.slots.findIndex((c) => c !== null);
+    const clip = slot >= 0 ? t.slots[slot] : null;
+    const cb = store.regionClipboard;
+    store.track = track;
+    openMenu(store, e, `lane · ${t.name} · bar ${at / BAR + 1}`, [
+      { label: clip ? `Place ${clip.name} here` : 'Place a clip here', hint: 'ENTER', run: clip ? () => store.placeClip(track, slot, at) : undefined },
+      { label: `Place scene ${store.project.scenes[store.scene]?.name ?? ''} here`, hint: '⇧ENTER', run: () => { if (!store.placeScene(store.scene, at)) store.flash('that scene is empty'); } },
+      { label: 'Paste here', hint: '⌘V', run: cb ? () => { store.setCue(at); store.pasteRegion(); } : undefined },
+      SEP,
+      { label: 'Set loop: 4 bars from here', run: () => store.setLoop(() => ({ startTick: at, endTick: at + 4 * BAR, on: true })) },
+      { label: 'Add marker here', run: () => store.addMarker(at) },
+    ]);
+  }
+
+  function headDrag(e: PointerEvent, i: number) {
+    const t = store.project.tracks[i]!;
+    dragGesture(store, e, { ghost: { label: t.name, color: t.color }, resolve: (el) => trackTarget(store, el, i) });
   }
 
   function laneClick(e: MouseEvent, track: number) {
@@ -177,8 +229,8 @@
     {#each store.project.tracks as t, i (t.id)}
       {@const tv = store.tracks[i]}
       {@const groove = tv?.source === 'session'}
-      <div class="head" class:sel={store.track === i}>
-        <button class="hname" onclick={() => { store.track = i; store.region = null; store.deviceSlot = 0; store.page = 0; }}>
+      <div class="head" class:sel={store.track === i} data-drop-track={i}>
+        <button class="hname" data-menu onpointerdown={(e) => headDrag(e, i)} oncontextmenu={(e) => { store.track = i; openMenu(store, e, `track · ${t.name}`, trackMenu(store, i)); }} onclick={() => { store.track = i; store.region = null; store.deviceSlot = 0; store.page = 0; }}>
           <span class="bar" style:background={t.color}></span><b>{t.name}</b>
         </button>
         <button class="src" class:groove class:back={tv?.back} title={groove ? 'Plays from GROOVE: click to hand it back to the timeline' : 'Plays from the timeline'} aria-label={`${t.name} plays from ${groove ? 'GROOVE' : 'timeline'}`}
@@ -204,16 +256,16 @@
     {#each store.project.tracks as t, i (t.id)}
       {@const tv = store.tracks[i]}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <div class="lane" class:dim={tv?.source === 'session'} class:sel={store.track === i} style:--c={t.color} onclick={(e) => laneClick(e, i)}>
+      <div class="lane" class:dim={tv?.source === 'session'} class:sel={store.track === i} style:--c={t.color} data-lane={i} onclick={(e) => laneClick(e, i)} oncontextmenu={(e) => laneMenu(e, i)}>
         {#each arr.lanes[i] ?? [] as r (r.id)}
-          {@const d = drag?.id === r.id ? drag : null}
+          {@const d = drag?.id === r.id && !(drag.move && (drag.copy || drag.lane !== i)) ? drag : null}
           {@const shown = d ? { ...r, startTick: d.start, lengthTicks: d.length, offsetTicks: d.offset } : r}
           {@const clip = t.slots[r.slot]}
           {@const mk = marks(i, shown)}
           <button class="rg" class:selected={store.region?.id === r.id} class:missing={!clip} class:dragging={!!d}
             style:left={pct(shown.startTick)} style:width={pct(shown.lengthTicks)}
             aria-label={`${t.name} region ${clip?.name ?? 'empty slot'} at bar ${Math.floor(shown.startTick / BAR) + 1}`}
-            onpointerdown={(e) => regionPointer(e, i, r)} onclick={(e) => e.stopPropagation()}
+            data-menu onpointerdown={(e) => regionPointer(e, i, r)} onclick={(e) => e.stopPropagation()} oncontextmenu={(e) => regionMenu(e, i, r)}
             ondblclick={(e) => { e.stopPropagation(); store.setLayout((l) => ({ ...l, bottom: { ...l.bottom, open: true } })); store.focus = 'bottom'; }}>
             <span class="rn">{clip?.name ?? `slot ${r.slot + 1} empty`}</span>
             <svg class="notes" viewBox={`0 0 ${shown.lengthTicks} 1`} preserveAspectRatio="none" aria-hidden="true">
@@ -222,6 +274,14 @@
             </svg>
           </button>
         {/each}
+        {#if drag && drag.move && (drag.copy || drag.lane !== drag.track) && drag.lane === i}
+          {@const src = store.project.tracks[drag.track]?.slots[arr.lanes[drag.track]?.find((x) => x.id === drag?.id)?.slot ?? -1]}
+          <span class="rg ghost" style:left={pct(drag.start)} style:width={pct(drag.length)} style:--c={store.project.tracks[drag.track]?.color} data-region-ghost>
+            <span class="rn">{src?.name ?? ''}</span>
+            <span class="gtip">{drag.copy ? '⌥ COPY' : 'MOVE'} → bar {Math.floor(drag.start / BAR) + 1}{drag.lane !== drag.track ? ` · ${t.name}` : ''}</span>
+            {#if drag.copy}<b class="plus">+</b>{/if}
+          </span>
+        {/if}
         {#each store.openTakes.filter((k) => k.track === i) as k (k.startTick)}
           <span class="take" style:left={pct(k.startTick)} style:width={pct(k.lengthTicks)}>● {t.slots[k.slot]?.name ?? ''}</span>
         {/each}
@@ -270,6 +330,9 @@
   .rg::after { right: 0; }
   .rg.selected { box-shadow: 0 0 0 1px var(--text); background: #1F1A16; }
   .rg.dragging { opacity: 0.8; cursor: grabbing; }
+  .rg.ghost { pointer-events: none; opacity: 0.9; background: color-mix(in srgb, var(--c) 35%, #16161B); border-style: dashed; border-color: var(--text); z-index: 4; overflow: visible; }
+  .gtip { position: absolute; left: 4px; top: calc(100% + 4px); background: var(--text); color: var(--ground); font: 700 10px var(--mono); padding: 2px 6px; border-radius: 2px; white-space: nowrap; z-index: 5; }
+  .plus { position: absolute; right: -8px; top: -8px; width: 16px; height: 16px; border-radius: 50%; background: var(--text); color: var(--ground); font: 800 13px/16px var(--sans); text-align: center; }
   .rg.missing { border-style: dashed; opacity: 0.5; }
   .rn { height: 13px; flex-shrink: 0; padding: 0 4px; font-size: 9px; font-weight: 800; line-height: 13px; background: var(--c); color: var(--ground); white-space: nowrap; overflow: hidden; }
   .notes { flex: 1; width: 100%; min-height: 0; margin: 3px 0; }

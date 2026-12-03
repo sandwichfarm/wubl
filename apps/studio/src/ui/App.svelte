@@ -21,6 +21,9 @@
   import ModuleWindows from './ModuleWindows.svelte';
   import Finder from './Finder.svelte';
   import Help from './Help.svelte';
+  import ContextMenu from './ContextMenu.svelte';
+  import DragLayer from './DragLayer.svelte';
+  import { openMenu, SEP } from './gesture.ts';
   import { ENCODER_KEYS, PIANO } from './keys.ts';
 
   let { store }: { store: Store } = $props();
@@ -98,6 +101,50 @@
     const t = el as HTMLElement | null;
     return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
   };
+
+  /**
+   * No browser menu anywhere. Views open their own (they stop the event); a text field gets cut/copy/paste;
+   * anywhere else gets the studio's general menu.
+   */
+  function onContextMenu(e: MouseEvent) {
+    e.preventDefault();
+    const t = e.target as HTMLElement | null;
+    if (t?.closest('[data-context-menu]')) return;
+    if (isText(t)) { textMenu(e, t as HTMLInputElement); return; }
+    openMenu(store, e, 'wubl', [
+      { label: 'Undo', hint: '⌘Z', run: store.undoCount ? () => store.undo() : undefined },
+      { label: 'Redo', hint: '⌘⇧Z', run: store.redoCount ? () => store.redo() : undefined },
+      SEP,
+      { label: 'Find a command', hint: '/', run: () => (store.finder = true) },
+      { label: 'Layout', row: BUILTIN_PRESETS.map((p, i) => ({ label: `${i + 1}`, title: p, on: store.preset === p, run: () => store.usePreset(p) })) },
+      { label: 'Keyboard help', hint: '?', run: () => (store.help = true) },
+    ]);
+  }
+
+  function textMenu(e: MouseEvent, el: HTMLInputElement) {
+    let sel = false;
+    try { sel = (el.selectionEnd ?? 0) > (el.selectionStart ?? 0); } catch { /* not a text field */ }
+    const put = (text: string) => { el.focus(); try { el.setRangeText(text, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length, 'end'); } catch { return; } el.dispatchEvent(new Event('input', { bubbles: true })); };
+    openMenu(store, e, 'text', [
+      { label: 'Cut', hint: '⌘X', run: sel ? () => { void navigator.clipboard?.writeText(el.value.slice(el.selectionStart!, el.selectionEnd!)); put(''); } : undefined },
+      { label: 'Copy', hint: '⌘C', run: sel ? () => void navigator.clipboard?.writeText(el.value.slice(el.selectionStart!, el.selectionEnd!)) : undefined },
+      { label: 'Paste', hint: '⌘V', run: () => void navigator.clipboard?.readText().then(put).catch(() => store.flash('the browser blocked reading the clipboard: use ⌘V')) },
+      SEP,
+      { label: 'Select all', hint: '⌘A', run: () => { el.focus(); el.select(); } },
+    ]);
+  }
+
+  /** ⇧F10 or the menu key: open the menu of whatever has focus (or is selected), as a right-click there would. */
+  function menuKey(e: KeyboardEvent) {
+    if (!(e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const focused = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+    const el = focused?.closest('[data-menu]') as HTMLElement | null ?? document.querySelector<HTMLElement>('[data-menu].cursor, [data-menu].selected, [data-menu].sel') ?? focused;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + Math.min(24, r.width / 2), clientY: r.top + Math.min(r.height, 24) }));
+  }
 
   /** One dispatcher: global keys first, then the focused pane, then live notes. */
   function onKeyDown(e: KeyboardEvent) {
@@ -236,6 +283,7 @@
   });
 
   function resizeBottom(e: PointerEvent) {
+    if (e.button !== 0) return;
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
     const y0 = e.clientY;
@@ -255,24 +303,24 @@
 
   const hint = $derived.by(() => {
     const f = store.focus;
-    if (f === 'left') return '↑↓ pick · ENTER add to track · paste an address + LOAD';
+    if (f === 'left') return '↑↓ pick · ENTER add · drag onto a track or chain · paste an address + LOAD';
     if (f === 'right') return store.rightView === 'params' ? '↑↓ row · ←→ value · Q W E R turn the lit rows' : store.rightView === 'surface' ? 'the module’s own controls · Q W E R still turn its params' : 'TRACK · CLIP · MODULE properties';
     if (f === 'bottom') {
       const v = store.bottomView;
       if (v === 'tracker') return store.rec ? 'REC: Z row writes · 0 OFF · ⇧↑↓ value · ENTER on FX picks' : '● to write · ↑↓←→ · ⇧↑↓ value · ENTER FX';
-      if (v === 'roll') return store.rec ? 'REC: Z row writes at the cursor' : 'click add · drag length · ⇧↑↓ transpose · ⌥↑↓ velocity';
+      if (v === 'roll') return store.rec ? 'REC: Z row writes at the cursor' : 'click add · drag length · drag note move · ⌥drag copy · right-click menu';
       if (v === 'steps') return 'ENTER toggle · ⇧ENTER velocity · ⌥↑↓ velocity';
       if (v === 'deck') return 'pads launch the selected scene · encoders follow the selected track';
-      return '←→ module · Q W E R + ↑↓';
+      return '←→ module · Q W E R + ↑↓ · drag a title to reorder · ⌥ copies';
     }
-    if (L.centre.view === 'timeline') return store.rec ? 'REC: launches in GROOVE write regions · scenes write markers' : 'ENTER place clip · ⇧ENTER place scene · drag move/trim · ⌘D duplicate · L loop · ←→ position';
+    if (L.centre.view === 'timeline') return store.rec ? 'REC: launches in GROOVE write regions · scenes write markers' : 'ENTER place clip · ⇧ENTER place scene · drag move/trim · ⌥drag copy · right-click menu · L loop';
     if (L.centre.view === 'tracker') return store.rec ? 'REC: Z row writes · TAB next track · 0 OFF' : 'TAB track · ● to write · ENTER on FX picks';
-    if (L.centre.view === 'mix') return '←→ strip · ↑↓ volume · drag faders';
-    return 'ENTER launch / new · ⇧ENTER scene · double-click rename · ` next pane · / find';
+    if (L.centre.view === 'mix') return '←→ strip · drag faders · drag modules between strips · right-click menu';
+    return 'ENTER launch / new · drag move · ⌥drag copy · right-click menu · double-click rename · / find';
   });
 </script>
 
-<svelte:window onkeydown={onKeyDown} onkeyup={onKeyUp} onblur={onBlur} onpointerdown={wake} onresize={() => (width = window.innerWidth)} />
+<svelte:window oncontextmenu={onContextMenu} ondragstart={(e) => { if (!isText(e.target)) e.preventDefault(); }} onkeydowncapture={menuKey} onkeydown={onKeyDown} onkeyup={onKeyUp} onblur={onBlur} onpointerdown={wake} onresize={() => (width = window.innerWidth)} />
 
 {#snippet rail(label: string, open: () => void)}
   <button class="rail" onclick={open} aria-label={`Open ${label}`}><span>{label}</span></button>
@@ -354,6 +402,8 @@
   </div>
 
   <ModuleWindows {store} />
+  <DragLayer {store} />
+  <ContextMenu {store} />
   <Status {store} {hint} />
 
   {#if !audioOn && !store.audioRunning}

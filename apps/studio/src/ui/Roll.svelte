@@ -3,6 +3,7 @@
   import { TICKS_PER_STEP, type Note } from '@wubl/engine';
   import type { PaneId, Store } from '../state.svelte.ts';
   import EditorSide from './EditorSide.svelte';
+  import { openMenu, SEP } from './gesture.ts';
 
   let { store, pane }: { store: Store; pane: PaneId } = $props();
   const t = $derived(store.selectedTrack);
@@ -23,8 +24,10 @@
 
   // When a different clip opens, bring its notes to the top of the view.
   let rollEl: HTMLDivElement | undefined = $state();
+  // Keyed on the id alone: an edit replaces the clip object, and that must not reset the view or the selection.
+  const clipId = $derived(clip?.id);
   $effect(() => {
-    void clip?.id;
+    void clipId;
     untrack(() => {
       const ps = clip?.notes.map((n) => n.pitch) ?? [];
       const hi = ps.length ? Math.max(...ps) + 3 : 72;
@@ -50,12 +53,15 @@
 
   let dragNote: { note: Note; startX: number; cellW: number } | null = null;
   function down(pitch: number, step: number, e: PointerEvent) {
+    if (e.button !== 0) return;
     cur = { row: pitch, step };
     store.focus = pane;
     const hit = noteAt(pitch, step);
     if (hit) {
-      if (e.altKey || e.detail >= 2) { store.setNotes((ns) => ns.filter((n) => n !== hit)); selected = []; return; }
-      selected = e.shiftKey ? (selected.includes(hit) ? selected.filter((n) => n !== hit) : [...selected, hit]) : [hit];
+      if (e.detail >= 2) { store.setNotes((ns) => ns.filter((n) => n !== hit)); selected = []; return; }
+      if (e.shiftKey) { selected = selected.includes(hit) ? selected.filter((n) => n !== hit) : [...selected, hit]; return; }
+      if (!selected.includes(hit)) selected = [hit];
+      noteMove(e, hit);
       return;
     }
     const note = add(pitch, step);
@@ -66,6 +72,84 @@
     window.addEventListener('pointermove', dragMove);
     window.addEventListener('pointerup', dragUp, { once: true });
   }
+  /**
+   * Drag selected notes: move them by whole steps and semitones, or (⌥) leave them and drag copies.
+   * ⌥-click without moving deletes the note, as before. One drag is one undo step.
+   */
+  function noteMove(e: PointerEvent, hit: Note) {
+    if (!clip) return;
+    const cell = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const base = clip.notes;
+    const moving = selected.length ? selected : [hit];
+    const key = `gesture:roll:${performance.now()}`;
+    const L = clip.lengthTicks;
+    let moved = false;
+    let last: { ds: number; dp: number; copy: boolean } = { ds: 0, dp: 0, copy: false };
+    const apply = (ds: number, dp: number, copy: boolean) => {
+      if (ds === last.ds && dp === last.dp && copy === last.copy) return;
+      last = { ds, dp, copy };
+      const shift = (n: Note): Note => ({ ...n, tick: Math.max(0, Math.min(L - n.dur, n.tick + ds * TICKS_PER_STEP)), pitch: Math.max(0, Math.min(127, n.pitch + dp)) });
+      const shifted = moving.map(shift);
+      const still = ds === 0 && dp === 0;
+      store.setNotes(() => (copy ? (still ? [...base] : [...base, ...shifted]) : base.map((n) => { const k = moving.indexOf(n); return k >= 0 ? shifted[k]! : n; })), key);
+      selected = copy && still ? moving : shifted;
+      dragCopy = copy && (ds !== 0 || dp !== 0) ? { n: shifted.length } : null;
+    };
+    const mv = (ev: PointerEvent) => {
+      const dx = ev.clientX - e.clientX;
+      const dy = ev.clientY - e.clientY;
+      if (!moved && Math.hypot(dx, dy) < 4) return;
+      if (!moved) { moved = true; document.documentElement.dataset.drag = ev.altKey ? 'copy' : 'move'; }
+      document.documentElement.dataset.drag = ev.altKey ? 'copy' : 'move';
+      apply(Math.round(dx / cell.width), -Math.round(dy / cell.height), ev.altKey);
+    };
+    const done = (commit: boolean) => {
+      window.removeEventListener('pointermove', mv, true);
+      window.removeEventListener('pointerup', upH, true);
+      window.removeEventListener('keydown', esc, true);
+      delete document.documentElement.dataset.drag;
+      dragCopy = null;
+      if (!moved) { if (commit && e.altKey) { store.setNotes((ns) => ns.filter((n) => n !== hit)); selected = []; } return; }
+      if (!commit) { store.setNotes(() => [...base], key); selected = moving.filter((n) => base.includes(n)); }
+      else if (last.ds !== 0 || last.dp !== 0) audition(selected[0]?.pitch ?? hit.pitch);
+    };
+    const upH = () => done(true);
+    const esc = (ev: KeyboardEvent) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); done(false); } };
+    window.addEventListener('pointermove', mv, true);
+    window.addEventListener('pointerup', upH, true);
+    window.addEventListener('keydown', esc, true);
+  }
+  let dragCopy = $state<{ n: number } | null>(null);
+
+  function cellMenu(e: MouseEvent, pitch: number, step: number) {
+    if (!clip) return;
+    cur = { row: pitch, step };
+    store.focus = pane;
+    const hit = noteAt(pitch, step);
+    if (hit && !selected.includes(hit)) selected = [hit];
+    const tg = targets();
+    const span = tg.length ? Math.max(...tg.map((n) => n.tick + n.dur)) - Math.min(...tg.map((n) => n.tick)) : 0;
+    const L = clip.lengthTicks;
+    const setVel = (v: number) => store.setNotes((ns) => ns.map((n) => (tg.includes(n) ? { ...n, vel: v } : n)));
+    if (!hit) {
+      openMenu(store, e, `roll · ${pname(pitch)} · step ${step + 1}`, [
+        { label: 'Add a note here', run: () => { add(pitch, step); audition(pitch); } },
+        { label: 'Select all', hint: '⌘A', run: () => (selected = [...clip!.notes]) },
+        SEP,
+        { label: 'Quantise clip', run: () => store.quantise() },
+        { label: 'Legato', run: () => store.legato() },
+      ]);
+      return;
+    }
+    openMenu(store, e, `${tg.length > 1 ? `${tg.length} notes` : `note · ${pname(hit.pitch)}`} · step ${hit.tick / TICKS_PER_STEP + 1}`, [
+      { label: 'Duplicate after', hint: '⌥-drag', run: span && Math.min(...tg.map((n) => n.tick)) + span * 2 <= L ? () => { const c = tg.map((n) => ({ ...n, tick: n.tick + span })); store.setNotes((ns) => [...ns, ...c]); selected = c; } : undefined },
+      { label: 'Velocity', row: [0.25, 0.5, 0.8, 1].map((v) => ({ label: `${Math.round(v * 100)}`, on: tg.every((n) => n.vel === v), run: () => setVel(v) })) },
+      { label: 'Transpose', row: [-12, -1, 1, 12].map((d) => ({ label: d > 0 ? `+${d}` : `${d}`, run: () => store.transpose(d, tg) })) },
+      SEP,
+      { label: 'Delete', hint: 'BKSP', danger: true, run: () => { store.setNotes((ns) => ns.filter((n) => !tg.includes(n))); selected = []; } },
+    ]);
+  }
+
   function dragMove(e: PointerEvent) {
     const d = dragNote;
     if (!d || !clip) return;
@@ -80,6 +164,7 @@
   function dragUp() { dragNote = null; window.removeEventListener('pointermove', dragMove); }
 
   function velDrag(n: Note, e: PointerEvent) {
+    if (e.button !== 0) return;
     const el = (e.currentTarget as HTMLElement).parentElement!;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     let target = n;
@@ -152,12 +237,13 @@
                 <button class="rc" class:bar={s % 16 === 0} class:beat={s % 4 === 0} class:on={!!n} class:head={n && n.tick === s * TICKS_PER_STEP}
                   class:sel={!!n && selected.includes(n)} class:now={s === playStep} class:cursor={store.focus === pane && cur.row === p && cur.step === s}
                   style:--c={t.color} style:--v={n ? 0.45 + n.vel * 0.55 : 1} tabindex="-1"
-                  aria-label={`${pname(p)} step ${s + 1}${n ? ' note' : ''}`} onpointerdown={(e) => down(p, s, e)}></button>
+                  aria-label={`${pname(p)} step ${s + 1}${n ? ' note' : ''}`} data-menu onpointerdown={(e) => down(p, s, e)} oncontextmenu={(e) => cellMenu(e, p, s)}></button>
               {/each}
             </div>
           {/each}
         </div>
       </div>
+      {#if dragCopy}<div class="rtip" data-roll-tip>⌥ COPY · {dragCopy.n} note{dragCopy.n > 1 ? 's' : ''}</div>{/if}
       <div class="vel">
         <span class="label">VEL</span>
         <div class="vlane">
@@ -176,7 +262,7 @@
   .ed { flex: 1; min-height: 0; display: flex; }
   .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--soft); font-size: 13px; }
   .empty button { border: 0; border-radius: 3px; padding: 8px 12px; background: var(--orange); color: var(--ground); font: 800 11px var(--mono); }
-  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .main { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .roll { flex: 1; min-height: 0; display: grid; grid-template-columns: 34px 1fr; overflow-y: auto; }
   .keys { display: flex; flex-direction: column; }
   .pk { height: 12px; flex-shrink: 0; border: 0; border-bottom: 1px solid var(--ground); padding: 0 4px 0 0; display: flex; align-items: center; justify-content: flex-end; font: 800 8.5px var(--mono); background: var(--card); color: var(--muted); }
@@ -198,4 +284,5 @@
   .vlane { position: relative; margin: 3px 0; }
   .vb { position: absolute; bottom: 0; width: 5px; border: 0; padding: 0; cursor: ns-resize; touch-action: none; }
   .vb.sel { outline: 1px solid var(--text); }
+  .rtip { position: absolute; right: 12px; top: 8px; z-index: 5; background: var(--text); color: var(--ground); font: 700 10px var(--mono); padding: 3px 6px; border-radius: 2px; pointer-events: none; }
 </style>

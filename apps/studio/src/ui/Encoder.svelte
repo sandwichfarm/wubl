@@ -12,6 +12,7 @@
   let drag: { y: number; u: number } | null = null;
 
   function down(e: PointerEvent) {
+    if (e.button !== 0) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     drag = { y: e.clientY, u: unit };
   }

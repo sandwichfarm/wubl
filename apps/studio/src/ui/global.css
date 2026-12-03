@@ -21,6 +21,13 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--ground); color: var(--text); font-family: var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
 #app { height: 100%; }
+/* An instrument, not a page: nothing highlights, nothing drags as an image or link. Text fields still select. */
+html, body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+img, svg, a { -webkit-user-drag: none; }
+input, textarea, [contenteditable="true"] { user-select: text; -webkit-user-select: text; }
+html[data-drag] , html[data-drag] * { cursor: grabbing !important; }
+html[data-drag="copy"], html[data-drag="copy"] * { cursor: copy !important; }
+html[data-drag="none"], html[data-drag="none"] * { cursor: no-drop !important; }
 button { font: inherit; color: inherit; cursor: pointer; }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--orange); outline-offset: 1px; }
 .mono { font-family: var(--mono); }
