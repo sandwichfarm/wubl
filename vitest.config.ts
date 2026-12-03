@@ -1,2 +1,30 @@
 import { defineConfig } from 'vitest/config';
-export default defineConfig({ test: { include: ['packages/*/test/**/*.test.ts', 'devices/*/test/**/*.test.ts', 'skills/*/template/test/**/*.test.ts', 'apps/*/test/**/*.test.ts'] } });
+
+/**
+ * Test files that time renders (checkDevice's render budget). They make up the
+ * `timed` project and `pnpm test` runs it on its own, one file at a time, after
+ * `unit`: run beside 70 other files on a CI runner, a device measured at twice
+ * its real cost and failed the budget.
+ */
+const timed = [
+  'devices/*/test/conformance.test.ts',
+  'devices/prism/test/behaviour.test.ts',
+  'packages/device/test/{budget,core}.test.ts',
+  'skills/*/template/test/conformance.test.ts',
+];
+
+export default defineConfig({
+  test: {
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'unit',
+          include: ['packages/*/test/**/*.test.ts', 'devices/*/test/**/*.test.ts', 'skills/*/template/test/**/*.test.ts', 'apps/*/test/**/*.test.ts'],
+          exclude: timed,
+        },
+      },
+      { extends: true, test: { name: 'timed', include: timed } },
+    ],
+  },
+});
