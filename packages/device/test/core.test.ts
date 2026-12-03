@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkDevice, harness } from '../src/conformance.ts';
+import { createDeviceCore } from '../src/core.ts';
+import { decodePcm, encodePcm } from '@wubl/protocol';
 import type { DeviceDefinition } from '../src/core.ts';
 import { Adsr, Osc, midiToHz } from '../src/dsp.ts';
 
@@ -102,5 +104,91 @@ describe('device core', () => {
 
   it('omits noteFx from hello when none are declared', () => {
     expect('noteFx' in (harness(sine).out[0] as object)).toBe(false);
+  });
+});
+
+/** A sidechain test instrument: a gated DC level multiplied by the sidechain's left channel (a ring modulator). */
+const ring: DeviceDefinition = {
+  name: 'ring', role: 'instrument', sidechain: true,
+  params: [], pages: [],
+  create() {
+    let on = false;
+    return {
+      noteOn() { on = true; },
+      noteOff() { on = false; },
+      panic() { on = false; },
+      render(out, off, frames, ctx) {
+        if (!on) return;
+        for (let i = 0; i < frames; i++) {
+          const m = ctx.sidechain ? ctx.sidechain[(off + i) * 2]! : 0;
+          // A small floor keeps a note audible without a sidechain (as a vocoder's MIX does).
+          out[(off + i) * 2] = 0.1 + m * 0.5; out[(off + i) * 2 + 1] = 0.1 + m * 0.5;
+        }
+      },
+    };
+  },
+};
+
+describe('sidechain (protocol 0.3)', () => {
+  const ramp = () => Float32Array.from({ length: 1024 }, (_, i) => (i >> 1) / 512);
+
+  it('declares sidechain in hello only when the definition asks', () => {
+    expect((harness(ring).out[0] as { sidechain?: boolean }).sidechain).toBe(true);
+    expect('sidechain' in (harness(sine).out[0] as object)).toBe(false);
+  });
+
+  it('delivers the sidechain to the processor, indexed like out, across split spans', () => {
+    const h = harness(ring);
+    // The note-on at frame 100 splits the block into two spans: the sidechain must stay aligned in both.
+    const pcm = h.render([{ t: 100, kind: 'on', note: 60, vel: 1 }], undefined, true, ramp());
+    expect(pcm[99 * 2]).toBe(0);
+    for (const i of [100, 101, 300, 511]) expect(pcm[i * 2]).toBeCloseTo(0.1 + (i / 512) * 0.5, 6);
+  });
+
+  it('treats a missing sidechain as silence', () => {
+    const h = harness(ring);
+    const pcm = h.render([{ t: 0, kind: 'on', note: 60, vel: 1 }]);
+    expect(pcm[200]).toBeCloseTo(0.1, 6);
+  });
+
+  it('decodes an i16b64 sidechain', () => {
+    const out: unknown[] = [];
+    const core = createDeviceCore(ring, (m) => out.push(m));
+    core.handle({ type: 'configure', protocol: '0.3.0', sampleRate: 48000, blockFrames: 512, channels: 2, encoding: 'i16b64' });
+    core.handle({ type: 'render', t0: 0, frames: 512, events: [{ t: 0, kind: 'on', note: 60, vel: 1 }], bpm: 120, playing: true, sidechain: encodePcm(ramp(), 'i16b64') });
+    const blk = out.find((m) => (m as { type: string }).type === 'block') as { pcm: string };
+    const pcm = decodePcm(blk.pcm, 512)!;
+    expect(pcm[256 * 2]).toBeCloseTo(0.1 + 0.25, 3);
+  });
+
+  it('ignores a malformed sidechain (wrong length, wrong type) as silence', () => {
+    for (const bad of [new Float32Array(10), 'not base64!', 42]) {
+      const h = harness(ring);
+      h.render([{ t: 0, kind: 'on', note: 60, vel: 1 }]);
+      const before = h.out.length;
+      h.core.handle({ type: 'render', t0: h.t, frames: 512, events: [], bpm: 120, playing: true, sidechain: bad });
+      const r = h.out.slice(before) as { type: string; pcm: Float32Array }[];
+      expect(r.map((m) => m.type)).toEqual(['block']);
+      expect(r[0]!.pcm[100]).toBeCloseTo(0.1, 6);
+    }
+  });
+
+  it('never gives a sidechain to a device that did not declare one', () => {
+    let seen: Float32Array | null | undefined;
+    const spy: DeviceDefinition = { ...sine, name: 'spy', create(env) { const p = sine.create(env); return { ...p, render(o, off, f, ctx) { seen = ctx.sidechain; p.render(o, off, f, ctx); } }; } };
+    harness(spy).render([], undefined, true, ramp());
+    expect(seen).toBeNull();
+  });
+
+  it('a sidechain device passes the sidechain conformance checks', () => {
+    const r = checkDevice(ring);
+    expect(r.checks.filter((c) => !c.ok)).toEqual([]);
+    expect(r.checks.filter((c) => c.name.startsWith('sidechain:')).length).toBe(5);
+  });
+
+  it('conformance catches a sidechain instrument that leaks the sidechain without a note', () => {
+    const leaky: DeviceDefinition = { ...ring, name: 'leaky', create() { return { render(out, off, frames, ctx) { for (let i = 0; i < frames * 2; i++) out[off * 2 + i] = ctx.sidechain?.[off * 2 + i] ?? 0; } }; } };
+    const failed = checkDevice(leaky).checks.filter((c) => !c.ok).map((c) => c.name);
+    expect(failed).toContain('sidechain: silent before any note, even with a sidechain');
   });
 });

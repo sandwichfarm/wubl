@@ -1,6 +1,6 @@
 # OP-1 engines and effects: inventory
 
-Step 1 of the OP-1 modules work. **Status: the 23 buildable items are built** as `devices/op1-<id>` (screenshots in [screenshots/](screenshots/), mockups in [mockups/](mockups/)); sampler, drum sampler and vocoder are still blocked. Source: Teenage Engineering's OP-1 field guide v1.7.0 (web and PDF) and the original OP-1 guide's reference chapter; firmware history from the Field changelog and the op1hacks archive.
+Step 1 of the OP-1 modules work. **Status: the 23 buildable items are built** as `devices/op1-<id>` (screenshots in [screenshots/](screenshots/), mockups in [mockups/](mockups/)). **vocoder is built too**: protocol 0.3 added the sidechain input it needed (issue #5). Sampler and drum sampler are still blocked. Source: Teenage Engineering's OP-1 field guide v1.7.0 (web and PDF) and the original OP-1 guide's reference chapter; firmware history from the Field changelog and the op1hacks archive.
 The guides give each encoder's **label**, not its behaviour, so "what it does" is read from the labels and screenshots. Screens are described from the Field 1.7.0 PDF.
 
 **Encoders → wubl.** OP-1 blue / green / white / orange (on the Field: blue / ochre / gray / orange) map to wubl's Q W E R, which are already blue / green / white / orange.
@@ -24,7 +24,7 @@ The guides give each encoder's **label**, not its behaviour, so "what it does" i
 | **string** | both | Waveguide (plucked/struck) string model | tension | decay | detune | impulse | 3-D waterfall of string lines | ✅ |
 | **voltage** | both | "Electric" multi-osc with ground-noise | modulation | ground noise | phase filter | detune | Electrodes, noisy wire, voltmeter needle | ✅ |
 | **sampler** | both | Chromatic stereo sampler with loop region | start | loop in | loop out | end | Stereo waveform with four coloured markers | ⛔ needs sample data in the module (no network; `getState` not saved yet) |
-| **vocoder** | Field 1.4.2 | Vocoder modulated by an input | waveform | formant | bands | mix | Two head profiles with sound arcs | ⛔ needs a sidechain/live input into an instrument |
+| **vocoder** | Field 1.4.2 | Vocoder modulated by an input | waveform | formant | bands | mix | Two head profiles with sound arcs | ✅ built: sidechain (protocol 0.3) from a track or the live input |
 | **amp** | Field 1.6.0 | Amp model on live input (+ tuner) | volume | compressor | tone | overdrive | Guitar combo amp with four knobs | ⚠️ as an **effect** (wubl has no live input) |
 
 ## Drum engines
@@ -57,7 +57,7 @@ The guides give each encoder's **label**, not its behaviour, so "what it does" i
 ## Counts
 14 synth engines, 2 drum engines, 10 effects = **26**.
 - **Buildable now: 23.** 11 synths, dbox, 10 effects (5 need an added MIX page), and amp as an effect.
-- **Blocked: 3** (sampler, drum sampler, vocoder). Each needs a protocol or shell change first.
+- **Blocked: 3** at first (sampler, drum sampler, vocoder), each needing a protocol or shell change. The vocoder is now built: protocol 0.3 sidechains (issue #5). Sampler and drum sampler remain (issue #4).
 
 ## How the modules are built
 - `packages/op1`: `defineSynth` (the engine's T1 page, a SHIFT page for dsynth, and the shared **ENV** page (attack, decay, sustain, release) and **PLAY** page (poly, mono, legato, unison; portamento; volume), with 6 voices) and `defineFx` (it owns the dry/wet blend, so MIX 0 is bit-exact dry; effects whose OP-1 page has no mix get MIX on page 2). `op1Surface` draws the screen at up to 30 fps, only while it is on screen.

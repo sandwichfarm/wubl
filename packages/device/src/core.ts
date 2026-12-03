@@ -20,6 +20,12 @@ export interface RenderContext {
   readonly frame: number;
   /** Effects: the input block (interleaved stereo), indexed like `out`. */
   readonly input: Float32Array | null;
+  /**
+   * Devices that declared `sidechain` (protocol 0.3): the sidechain block
+   * (interleaved stereo), indexed like `out`; null when the shell sent none
+   * (no source picked), which means silence.
+   */
+  readonly sidechain: Float32Array | null;
 }
 
 /** What a device implements. Everything is called synchronously inside one render. */
@@ -52,6 +58,8 @@ export interface DeviceDefinition {
   readonly voices?: readonly string[];
   /** Per-note effects (protocol 0.2), sent in `hello`; delivered through `DeviceProcessor.noteFx`. */
   readonly noteFx?: readonly NoteFxSpec[];
+  /** Protocol 0.3: take a sidechain (modulator) input, delivered as `RenderContext.sidechain`. */
+  readonly sidechain?: boolean;
   readonly surface?: { readonly w: number; readonly h: number };
   /** Encodings this device can speak, best first. Default: both. */
   readonly encodings?: readonly Encoding[];
@@ -90,6 +98,7 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
     ...(def.color ? { color: def.color } : {}),
     ...(def.voices ? { voices: def.voices } : {}),
     ...(def.noteFx && def.noteFx.length > 0 ? { noteFx: def.noteFx } : {}),
+    ...(def.sidechain ? { sidechain: true as const } : {}),
   };
   const fxIds = new Set((def.noteFx ?? []).map((f) => f.id));
 
@@ -110,9 +119,11 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
     if (!proc || !Number.isInteger(t0) || !Number.isInteger(frames) || frames <= 0 || frames > 8192) return;
     const events = Array.isArray(m.events) ? (m.events as DeviceEvent[]) : [];
     const input = def.role === 'effect' ? decodePcm(m.input, frames) : null;
+    // A malformed or wrong-length sidechain is treated as silence, never as a fault.
+    const sidechain = def.sidechain && m.sidechain !== undefined ? decodePcm(m.sidechain, frames) : null;
     if (scratch.length !== frames * 2) scratch = new Float32Array(frames * 2);
     else scratch.fill(0);
-    const ctx = { sampleRate, bpm: Number(m.bpm) || 120, playing: m.playing === true, input };
+    const ctx = { sampleRate, bpm: Number(m.bpm) || 120, playing: m.playing === true, input, sidechain };
     let cursor = 0;
     for (const e of events) {
       const at = Math.min(frames, Math.max(cursor, e.t - t0));

@@ -313,6 +313,15 @@ importers:
         specifier: workspace:*
         version: link:../../packages/op1
 
+  devices/op1-vocoder:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+      '@wubl/op1':
+        specifier: workspace:*
+        version: link:../../packages/op1
+
   devices/op1-voltage:
     dependencies:
       '@wubl/device':

@@ -1,6 +1,6 @@
-import { emptyArrangement, emptyClip, hasRegions, newId, newRegion, placeRegion, PPQ, recordNote, regionEnd, SCENES, songEnd, TICKS_PER_BAR, TICKS_PER_STEP, TRACKS, type Arrangement, type Clip, type DeviceRef, type Loop, type Note, type Project, type Region, type Source, type Take, type Track } from '@wubl/engine';
+import { emptyArrangement, emptyClip, hasRegions, LIVE, newId, resolveSidechains, sidechainChoices, type SidechainSource, newRegion, placeRegion, PPQ, recordNote, regionEnd, SCENES, songEnd, TICKS_PER_BAR, TICKS_PER_STEP, TRACKS, type Arrangement, type Clip, type DeviceRef, type Loop, type Note, type Project, type Region, type Source, type Take, type Track } from '@wubl/engine';
 import type { Hello, ParamSpec } from '@wubl/protocol';
-import { BLOCK, SAMPLE_RATE, Studio, type DeviceInfo, type Meters } from './audio/studio.ts';
+import { BLOCK, SAMPLE_RATE, Studio, type DeviceInfo, type LiveState, type Meters } from './audio/studio.ts';
 import { BUNDLED_DEVICES } from './generated/devices.ts';
 import { saveProject } from './persist.ts';
 
@@ -109,6 +109,10 @@ export class Store {
   incPerSec = $state(0);
   playing = $state(false);
   exportProgress = $state<number | null>(null);
+  /** Live input (for sidechains): off until armed by a click, which asks for the microphone. */
+  live = $state<LiveState>('off');
+  liveLevel = $state(0);
+  liveError = $state('');
 
   // shell
   layout = $state.raw<Layout>(clone(PRESETS.COMPOSE!));
@@ -165,6 +169,9 @@ export class Store {
       this.liveMs = this.studio.liveLatencyMs;
       this.xruns = this.studio.xruns;
       this.incPerSec = this.studio.incPerSec;
+      this.live = this.studio.live;
+      this.liveLevel = this.studio.liveLevel;
+      this.liveError = this.studio.liveError;
     });
     try {
       this.userPresets = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? '{}') as Record<string, Layout>;
@@ -741,6 +748,40 @@ export class Store {
   }
 
   toggleBypass(instanceId: string): void { this.editRef(instanceId, (d) => ({ ...d, bypass: !d.bypass })); }
+
+  /**
+   * Feed the instrument on `track` a sidechain: another track (by index; its
+   * chain output, pre-fader), `LIVE` (the live input), or null for none. A
+   * track that would close a loop is refused. Picking the live input arms it,
+   * which asks for the microphone, so call this from a click.
+   */
+  setSidechain(track: number, from: number | typeof LIVE | null): boolean {
+    const inst = this.project.tracks[track]?.instrument;
+    if (!inst) return false;
+    let sidechain: string | undefined;
+    if (from === LIVE) sidechain = LIVE;
+    else if (typeof from === 'number') {
+      if (!sidechainChoices(this.project, track)[from]) { this.status = `track ${from + 1} already listens to track ${track + 1}: that would be a loop`; return false; }
+      sidechain = this.project.tracks[from]!.id;
+    }
+    if (inst.sidechain === sidechain) return true;
+    this.editRef(inst.id, (d) => {
+      const { sidechain: _old, ...rest } = d;
+      return sidechain === undefined ? rest : { ...rest, sidechain };
+    });
+    if (from === LIVE) void this.armLive();
+    return true;
+  }
+
+  /** The sidechain the instrument on `track` actually gets (self, dangling and looping choices resolve to none). */
+  sidechainOf(track: number): SidechainSource | null { return resolveSidechains(this.project)[track] ?? null; }
+
+  /** Tracks the instrument on `track` may take a sidechain from. */
+  sidechainChoices(track: number): boolean[] { return sidechainChoices(this.project, track); }
+
+  /** Arm the live input (a click: it asks for the microphone). */
+  armLive(): Promise<boolean> { return this.studio.enableLive(); }
+  disarmLive(): void { this.studio.disableLive(); }
 
   paramValue(ref: DeviceRef, spec: ParamSpec): number { return ref.params[spec.id] ?? spec.default; }
 

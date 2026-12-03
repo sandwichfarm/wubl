@@ -3003,6 +3003,148 @@ header{padding:20px 28px 0}h1{font-weight:400;font-size:22px;margin:0 0 4px}
     }
   };
 
+  // packages/op1/src/screens/vocoder.ts
+  var HEAD = [
+    6,
+    150,
+    12,
+    118,
+    4,
+    96,
+    0,
+    70,
+    6,
+    38,
+    26,
+    12,
+    56,
+    2,
+    80,
+    10,
+    92,
+    30,
+    94,
+    52,
+    92,
+    60,
+    102,
+    74,
+    94,
+    80,
+    96,
+    88,
+    90,
+    92,
+    95,
+    98,
+    88,
+    104,
+    90,
+    112,
+    80,
+    120,
+    62,
+    122,
+    58,
+    150
+  ];
+  var MOUTH = { x: 96, y: 95 };
+  function head(g, x, y, flip, color) {
+    const pts = [];
+    for (let i = 0; i < HEAD.length; i += 2) pts.push(flip ? x + 100 - HEAD[i] : x + HEAD[i], y + HEAD[i + 1]);
+    poly(g, pts, color, 1.6);
+    g.fillStyle = color;
+    g.beginPath();
+    g.arc(flip ? x + 100 - 72 : x + 72, y + 52, 2.2, 0, Math.PI * 2);
+    g.fill();
+  }
+  function arcs(g, x, y, dir, level, t, color) {
+    const n = 5;
+    const lit = Math.round(clamp01(level * 1.6) * n);
+    for (let i = 0; i < n; i++) {
+      const r = 10 + i * 9 + t * 18 % 9;
+      g.strokeStyle = i < lit ? color : C.dim;
+      g.lineWidth = i < lit ? 1.8 : 1.2;
+      g.beginPath();
+      const a = dir === 1 ? 0 : Math.PI;
+      g.arc(x, y, r, a - 0.55, a + 0.55);
+      g.stroke();
+    }
+  }
+  function waveAt(w, p, k) {
+    const saw = 2 * p - 1;
+    if (w < 1 / 3) {
+      const a2 = w * 3;
+      return saw * (1 - a2) + (p < 0.5 ? 1 : -1) * a2;
+    }
+    if (w < 2 / 3) return p < 0.5 - 0.42 * (w - 1 / 3) * 3 ? 1 : -1;
+    const a = (w - 2 / 3) * 3;
+    return (p < 0.08 ? 1 : -1) * (1 - 0.75 * a) + (hash01(k) - 0.5) * 1.8 * a;
+  }
+  var screen23 = {
+    id: "vocoder",
+    title: "vocoder",
+    kind: "synth",
+    labels: ["waveform", "formant", "bands", "mix"],
+    draw(g, s) {
+      g.fillStyle = C.bg;
+      g.fillRect(0, 0, 480, 240);
+      g.lineCap = "round";
+      g.lineJoin = "round";
+      const [q, w, e, r] = s.v;
+      const aux = s.aux ?? 0;
+      const lvl = s.level;
+      head(g, 14, 30, false, C.blueHi);
+      head(g, 366, 30, true, C.red);
+      arcs(g, 14 + MOUTH.x, 30 + MOUTH.y, 1, aux, s.t, C.blueHi);
+      arcs(g, 366 + 100 - MOUTH.x, 30 + MOUTH.y, -1, lvl, s.t, C.red);
+      const n = Math.round(4 + clamp01(e) * 28);
+      const x0 = 168;
+      const x1 = 312;
+      const base = 150;
+      const top = 58;
+      const bw = (x1 - x0) / n;
+      for (let k = 0; k < n; k++) {
+        const live = s.bands && s.bands.length === n ? clamp01(s.bands[k]) : 0;
+        const rest = 0.08 + 0.06 * Math.sin(k * 0.9 + s.t * 1.5);
+        const h = Math.max(rest, live) * (base - top);
+        const x = x0 + k * bw + bw * 0.2;
+        g.fillStyle = k / n < clamp01(r) ? C.red : C.gray;
+        g.globalAlpha = 0.35 + 0.65 * Math.max(live, 0.15);
+        g.fillRect(x, base - h, Math.max(1, bw * 0.6), h);
+      }
+      g.globalAlpha = 1;
+      const shift = (w - 0.5) * 2 * ((x1 - x0) / 6.6);
+      g.strokeStyle = C.ochre;
+      g.lineWidth = 1.4;
+      for (let k = 0; k < n; k++) {
+        const x = x0 + (k + 0.5) * bw + shift;
+        if (x < x0 - 30 || x > x1 + 30) continue;
+        g.beginPath();
+        g.moveTo(x, base + 8);
+        g.lineTo(x, base + 16);
+        g.stroke();
+      }
+      poly(g, [x0, base + 4, x1, base + 4], C.dim, 1);
+      const ax = 240 + shift;
+      poly(g, [240, base + 24, ax, base + 24], C.ochre, 1.4);
+      if (Math.abs(shift) > 2) poly(g, [ax - Math.sign(shift) * 5, base + 20, ax, base + 24, ax - Math.sign(shift) * 5, base + 28], C.ochre, 1.4);
+      const pts = [];
+      for (let i = 0; i <= 96; i++) {
+        const p = i / 96 * 2 % 1;
+        pts.push(lerp(192, 288, i / 96), 30 - waveAt(clamp01(q), p, i) * 11);
+      }
+      poly(g, pts, C.blueHi, 1.3);
+      const text5 = s.text ?? [String(Math.round(q * 99)), String(Math.round(w * 99)), String(n), String(Math.round(r * 99))];
+      const names = ["WAVE", "FORMANT", "BANDS", "MIX"];
+      for (let i = 0; i < 4; i++) {
+        const x = 60 + i * 120;
+        label(g, names[i], x, 228, ENC[i], 11, "center");
+        big(g, i === 2 ? String(n) : text5[i], x, 214, i === s.touched ? C.white : ENC[i], 26, "center");
+      }
+    }
+  };
+
   // packages/op1/src/screens/voltage.ts
   var SLATE = "#5A6670";
   var NAVY3 = "#284261";
@@ -3058,7 +3200,7 @@ header{padding:20px 28px 0}h1{font-weight:400;font-size:22px;margin:0 0 4px}
     dot6(g, 0, 0, 6.6, "#000");
     g.restore();
   }
-  var screen23 = {
+  var screen24 = {
     id: "voltage",
     title: "voltage",
     kind: "synth",
@@ -3166,7 +3308,7 @@ header{padding:20px 28px 0}h1{font-weight:400;font-size:22px;margin:0 0 4px}
   };
 
   // packages/op1/src/screens/all.ts
-  var all = [screen, screen2, screen3, screen4, screen5, screen6, screen7, screen8, screen9, screen10, screen11, screen12, screen13, screen14, screen15, screen16, screen17, screen18, screen19, screen20, screen21, screen22, screen23];
+  var all = [screen, screen2, screen3, screen4, screen5, screen6, screen7, screen8, screen9, screen10, screen11, screen12, screen13, screen14, screen15, screen16, screen17, screen18, screen19, screen20, screen21, screen22, screen23, screen24];
 
   // packages/op1/src/index.ts
   var ORDER = [
@@ -3181,6 +3323,7 @@ header{padding:20px 28px 0}h1{font-weight:400;font-size:22px;margin:0 0 4px}
     "pulse",
     "string",
     "voltage",
+    "vocoder",
     "dbox",
     "amp",
     "cwo",
