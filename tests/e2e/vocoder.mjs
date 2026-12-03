@@ -63,7 +63,8 @@ try {
 
   // ---------------------------------------------------------------- setup
   // Track 1 is the starter's KIT (the modulator). Track 5 gets the vocoder with a held chord in scene 2, MIX 99.
-  const chord = [48, 55, 60, 64].map((pitch) => ({ tick: 0, dur: 1920 * 2 - 10, pitch, vel: 0.9 }));
+  const BAR = 3840; // ticks (PPQ 960)
+  const chord = [48, 55, 60, 64].map((pitch) => ({ tick: 0, dur: BAR * 2 - 10, pitch, vel: 0.9 }));
   await ev((notes) => {
     const s = window.__wubl;
     s.track = 4; s.scene = 1;
