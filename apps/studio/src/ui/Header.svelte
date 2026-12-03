@@ -64,7 +64,7 @@
   </div>
   <Chip label="BPM" value={store.project.bpm.toFixed(2)} color="var(--orange)" title="Drag, scroll or type · SHIFT fine"
     onstep={(d, fine) => store.setBpm(store.project.bpm + d * (fine ? 0.1 : 1))} onedit={(t) => { const n = Number(t); if (Number.isFinite(n)) store.setBpm(n); }} onreset={() => store.setBpm(120)} />
-  <Chip label="TAP" value="●" title="Tap tempo" onclick={() => store.tap()} />
+  <Chip label="TAP" value="●" title="Tap tempo" class="tap" onclick={() => store.tap()} />
   <Chip label="POS" value={formatPosition(store.songTick ?? store.cue)} color={store.tick === null ? 'var(--muted)' : 'var(--text)'} title="Song position (the timeline); stopped, where play starts" />
   <Chip label="SWING" value={`${Math.round(store.project.swing * 100)}%`} title="Drag, scroll or type · double-click resets"
     onstep={(d, fine) => store.setSwing(store.project.swing + d * (fine ? 0.01 : 0.05))} onedit={(t) => { const n = parseFloat(t); if (Number.isFinite(n)) store.setSwing(n / 100); }} onreset={() => store.setSwing(0)} />
@@ -118,6 +118,8 @@
   .btn:disabled { opacity: 0.7; }
   .icon { border: 0; background: transparent; color: var(--soft); padding: 4px 6px; font: 800 12px var(--mono); }
   .icon:disabled { color: #4A4A55; }
-  @media (max-width: 1360px) { header :global(.chip) { padding: 0 6px; } nav button { padding: 0 7px; } .beats, .midi { display: none; } }
-  @media (max-width: 1240px) { header :global(.chip .k) { font-size: 8px; letter-spacing: 0.04em; } header :global(.chip) { padding: 0 4px; gap: 3px; } .transport { padding: 4px 3px; } .play, .tb { width: 24px; } .right { gap: 1px; padding: 0 3px; } }
+  /* Measured: the full header needs ~1450 px, the first compaction ~1325, the second ~1185, the third fits the 1180 minimum. */
+  @media (max-width: 1460px) { header :global(.chip) { padding: 0 6px; } nav button { padding: 0 7px; } .beats, .midi { display: none; } }
+  @media (max-width: 1340px) { header :global(.chip .k) { font-size: 8px; letter-spacing: 0.04em; } header :global(.chip) { padding: 0 4px; gap: 3px; } .transport { padding: 4px 3px; } .play, .tb { width: 24px; } .right { gap: 1px; padding: 0 3px; } }
+  @media (max-width: 1200px) { header :global(.chip.tap) { display: none; } nav button { padding: 0 5px; } }
 </style>

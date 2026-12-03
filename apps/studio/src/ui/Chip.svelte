@@ -3,8 +3,8 @@
    * A header value: drag ↕ or scroll to step, click to type (when `onedit` is given),
    * double-click to reset, ↑/↓ when focused. One widget for BPM, swing, octave, velocity…
    */
-  let { label, value, color = 'var(--text)', title = '', onstep, onedit, onreset, onclick }: {
-    label: string; value: string; color?: string; title?: string;
+  let { label, value, color = 'var(--text)', title = '', class: cls = '', onstep, onedit, onreset, onclick }: {
+    label: string; value: string; color?: string; title?: string; class?: string;
     onstep?: (dir: number, fine: boolean) => void;
     onedit?: (text: string) => void;
     onreset?: () => void;
@@ -56,7 +56,7 @@
   }
 </script>
 
-<div class="chip" class:ns={!!onstep} {title}>
+<div class="chip {cls}" class:ns={!!onstep} {title}>
   <span class="k">{label}</span>
   {#if editing && onedit}
     <!-- svelte-ignore a11y_autofocus -->
