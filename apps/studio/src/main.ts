@@ -10,6 +10,16 @@ import { demoProject } from './demo.ts';
 import { starterProject } from './starter.ts';
 import { loadProject } from './persist.ts';
 import { Store } from './state.svelte.ts';
+import TooSmall from './gate/TooSmall.svelte';
+import { untilFits } from './viewport.ts';
+
+// Below the minimum viewport the studio isn't shown, and on a too-small screen it never even starts
+// (no modules, no audio): the gate shows instead. It stays mounted and covers the studio again if the
+// window later shrinks.
+const gate = document.createElement('div');
+document.body.append(gate);
+mount(TooSmall, { target: gate });
+await untilFits();
 
 const frames = document.createElement('div');
 frames.id = 'frames';

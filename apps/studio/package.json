@@ -14,10 +14,12 @@
     "@wubl/engine": "workspace:*",
     "@wubl/host": "workspace:*",
     "@wubl/protocol": "workspace:*",
-    "@wubl/worklet": "workspace:*"
+    "@wubl/worklet": "workspace:*",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.2",
+    "@types/three": "^0.187.0",
     "svelte": "^5.59.2",
     "svelte-check": "^4.7.9",
     "vite": "^8.4.0"

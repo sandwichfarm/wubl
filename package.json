@@ -8,7 +8,7 @@
     "dev": "node scripts/build-devices.mjs && pnpm --filter @wubl/studio dev",
     "build": "node scripts/build-devices.mjs && pnpm --filter @wubl/studio build",
     "test": "vitest run --project unit && vitest run --project timed --no-file-parallelism",
-    "test:e2e": "node scripts/build-devices.mjs && pnpm --filter @wubl/studio build && node tests/e2e/run.mjs && node tests/e2e/acceptance.mjs && node tests/e2e/demo.mjs && node tests/e2e/squash.mjs && node tests/e2e/vocoder.mjs && node tests/e2e/prism.mjs && node tests/e2e/interactions.mjs",
+    "test:e2e": "node scripts/build-devices.mjs && pnpm --filter @wubl/studio build && node tests/e2e/run.mjs && node tests/e2e/acceptance.mjs && node tests/e2e/demo.mjs && node tests/e2e/squash.mjs && node tests/e2e/vocoder.mjs && node tests/e2e/prism.mjs && node tests/e2e/interactions.mjs && node tests/e2e/viewport.mjs",
     "type-check": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
