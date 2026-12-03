@@ -78,14 +78,17 @@
   .card.bypass { opacity: 0.5; }
   .top { height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 6px; border-bottom: 1px solid var(--line); }
   .dot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--muted); padding: 0; }
-  .dname { font-family: var(--sans); font-weight: 700; font-size: 12px; }
-  .pages { margin-left: auto; display: flex; gap: 2px; }
+  .dname { font-family: var(--sans); font-weight: 700; font-size: 12px; flex-shrink: 0; }
+  /* Many pages scroll sideways; the UI and ⧉ buttons after them always stay visible. */
+  .pages { margin-left: auto; display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .pages::-webkit-scrollbar { display: none; }
+  .pages button { flex-shrink: 0; }
   .pages button { border: 0; border-radius: 2px; padding: 1px 5px; background: #1C1C22; color: var(--muted); font: 700 9px var(--mono); }
   .pages button.on { background: var(--text); color: var(--ground); }
   .card.ui { flex: 2 1 0; max-width: none; }
   .ui-slot { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 3px; }
   .ui-slot > :global(.slot) { flex: 1; height: auto !important; }
-  .tool { border: 0; border-radius: 2px; padding: 1px 5px; background: #1C1C22; color: var(--muted); font: 700 9px var(--mono); }
+  .tool { flex-shrink: 0; border: 0; border-radius: 2px; padding: 1px 5px; background: #1C1C22; color: var(--muted); font: 700 9px var(--mono); }
   .tool.on { background: var(--text); color: var(--ground); }
   .encs { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: center; padding: 4px; }
   .stopped { padding: 6px; display: flex; flex-direction: column; gap: 4px; color: var(--pink); font-size: 11px; }

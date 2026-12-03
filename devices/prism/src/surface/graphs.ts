@@ -84,7 +84,7 @@ export function wavetableView(ui: Ui, x: 'a' | 'b', w = 268, h = 112): HTMLCanva
 /** Filter response: the real filter's impulse response, through an FFT. */
 export function filterView(ui: Ui, prefix: '' | 'xf', w = 232, h = 92): HTMLCanvasElement {
   const { c, g } = canvas(w, h);
-  const N = 4096; const SR = 48000;
+  const N = 2048; const SR = 48000;
   const re = new Float64Array(N); const im = new Float64Array(N);
   let key = '';
   const ids = prefix ? { on: 'xfon', type: 'xftype', cut: 'xfcut', res: 'xfres' } : { on: 'fon', type: 'ftype', cut: 'fcut', res: 'fres' };
@@ -92,7 +92,8 @@ export function filterView(ui: Ui, prefix: '' | 'xf', w = 232, h = 92): HTMLCanv
     const type = Math.round(ui.get(ids.type)); const cut = ui.get(ids.cut); const res = ui.get(ids.res) / 100;
     const drive = prefix ? 0 : ui.get('fdrive') / 100; const vr = prefix ? 0 : ui.get('fvar') / 100; const on = ui.get(ids.on) >= 0.5;
     const shown = !prefix && live.voices > 0 ? live.cutoff : cut;
-    const k = `${type}|${shown.toFixed(0)}|${res}|${drive}|${vr}|${on}`;
+    // Modulated cutoffs redraw in semitone steps: an impulse response and an FFT per change, not per frame.
+    const k = `${type}|${Math.round(12 * Math.log2(Math.max(20, shown)))}|${res}|${drive}|${vr}|${on}`;
     if (k === key) return; key = k;
     const f = new Filter(SR); f.set(type, shown, res, drive * 0.2, vr);
     for (let i = 0; i < N; i++) { f.process(i === 0 ? 0.02 : 0, 0); re[i] = f.out0 / 0.02; im[i] = 0; }
@@ -128,12 +129,14 @@ export function envView(ui: Ui, getEnv: () => number, w = 360, h = 112): HTMLCan
   const { c, g } = canvas(w, h);
   const L = 10; const R = w - 10; const T = 10; const Bt = h - 14; const SUS = 0.12;
   let key = '';
+  /** While a node is dragged its zoom stays put, so the node follows the pointer. */
+  let frozenK = 0;
   const geo = () => {
     const e = getEnv(); const id = (s: string) => `e${e}${s}`;
     const a = ui.get(id('a')); const hd = ui.get(id('h')); const d = ui.get(id('d')); const s = ui.get(id('s')) / 100; const r = ui.get(id('r'));
     // Zoom to fit, like Serum: the four times fill the width, but a short envelope isn't blown up past ~1.5 s.
     const total = tx(a) + tx(hd) + tx(d) + tx(r);
-    const span = R - L; const k = (span * (1 - SUS)) / Math.max(total, tx(1500));
+    const span = R - L; const k = frozenK || (span * (1 - SUS)) / Math.max(total, tx(1500));
     const xA = L + tx(a) * k; const xH = xA + tx(hd) * k; const xD = xH + tx(d) * k; const xS = xD + span * SUS; const xR = xS + tx(r) * k;
     const y = (v: number) => Bt - v * (Bt - T);
     return { e, id, a, hd, d, s, r, xA, xH, xD, xS, xR, y, k, ka: curveK(ui.get(id('ac'))), kd: curveK(ui.get(id('dc'))), kr: curveK(ui.get(id('rc'))) };
@@ -174,6 +177,7 @@ export function envView(ui: Ui, getEnv: () => number, w = 360, h = 112): HTMLCan
     e.preventDefault(); e.stopPropagation(); c.setPointerCapture(e.pointerId);
     const id = q.id(best);
     drag = { kind: best, x0: p.x, y0: p.y, u0: best.endsWith('c') ? ui.get(id) : tx(ui.get(id)), v0: ui.get(q.id('s')) };
+    frozenK = q.k;
   });
   c.addEventListener('pointermove', (e) => {
     if (!drag) return; const q = geo(); const p = at(c, e); const dx = p.x - drag.x0; const dy = p.y - drag.y0;
@@ -183,7 +187,7 @@ export function envView(ui: Ui, getEnv: () => number, w = 360, h = 112): HTMLCan
     if (drag.kind === 'd') ui.set(q.id('s'), drag.v0 - (dy / (Bt - T)) * 100);
     ui.tipAt(c, `${drag.kind.toUpperCase()} ${ui.fmt(id)}${drag.kind === 'd' ? `  S ${Math.round(ui.get(q.id('s')))}%` : ''}`);
   });
-  const end = () => { if (drag) { drag = null; ui.hideTip(); } };
+  const end = () => { if (drag) { drag = null; frozenK = 0; key = ''; ui.hideTip(); } };
   c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
   ui.frame.push(draw); ui.live.push(draw);
   return c;

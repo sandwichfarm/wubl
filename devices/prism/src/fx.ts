@@ -81,9 +81,9 @@ export class Rack {
   // COMP: single envelope, or three bands (Linkwitz-Riley-ish via two one-pole splits).
   private coEnv = 0; private readonly coBand = new Float64Array(3); private readonly split = new Float64Array(4);
   // EQ
-  private readonly eq = [new Biquad(), new Biquad(), new Biquad()]; private eqKey = '';
+  private readonly eq = [new Biquad(), new Biquad(), new Biquad()]; private readonly eqKey = new Float64Array([NaN, NaN, NaN]);
   // FILTER
-  private readonly xf: Filter; private xfKey = '';
+  private readonly xf: Filter; private readonly xfKey = new Float64Array([NaN, NaN, NaN]);
   // REVERB (Freeverb-style)
   private readonly combs: Line[]; private readonly combLp: Float64Array; private readonly aps: Line[];
   constructor(sr: number) {
@@ -99,7 +99,7 @@ export class Rack {
     for (const l of [...this.hy, ...this.fl, ...this.ch, ...this.dl, ...this.combs, ...this.aps]) l.clear();
     this.dsHold = [0, 0]; this.dsDc[0] = this.dsDc[1] = 0; this.dsCount = 0; this.flFb[0] = this.flFb[1] = 0; this.ph.fill(0); this.phFb[0] = this.phFb[1] = 0;
     this.dlLp[0] = this.dlLp[1] = 0; this.coEnv = 0; this.coBand.fill(0); this.split.fill(0); this.combLp.fill(0);
-    for (const e of this.eq) e.clear(); this.xf.reset(); this.dlTime = 0;
+    for (const e of this.eq) e.clear(); this.xf.reset(); this.dlTime = 0; this.eqKey.fill(NaN); this.xfKey.fill(NaN);
   }
   /** Run the enabled modules in order over `L`/`R` from `off` for `n` samples, in place. */
   process(L: Float32Array, R: Float32Array, off: number, n: number, v: FxVals): void {
@@ -254,9 +254,9 @@ export class Rack {
     }
   }
   private eqz(L: Float32Array, R: Float32Array, off: number, n: number, v: FxVals): void {
-    const key = `${v.eqlow},${v.eqmid},${v.eqhigh}`;
-    if (key !== this.eqKey) {
-      this.eqKey = key;
+    const k = this.eqKey;
+    if (k[0] !== v.eqlow || k[1] !== v.eqmid || k[2] !== v.eqhigh) {
+      k[0] = v.eqlow; k[1] = v.eqmid; k[2] = v.eqhigh;
       this.eq[0]!.set('low', 150, 0.7, v.eqlow, this.sr); this.eq[1]!.set('peak', 1000, 0.7, v.eqmid, this.sr); this.eq[2]!.set('high', 6000, 0.7, v.eqhigh, this.sr);
     }
     for (let i = off; i < off + n; i++) {
@@ -266,8 +266,8 @@ export class Rack {
     }
   }
   private filter(L: Float32Array, R: Float32Array, off: number, n: number, v: FxVals): void {
-    const key = `${v.xftype},${v.xfcut.toFixed(1)},${v.xfres}`;
-    if (key !== this.xfKey) { this.xfKey = key; this.xf.set(v.xftype, v.xfcut, v.xfres, 0, 0); }
+    const k = this.xfKey;
+    if (k[0] !== v.xftype || k[1] !== v.xfcut || k[2] !== v.xfres) { k[0] = v.xftype; k[1] = v.xfcut; k[2] = v.xfres; this.xf.set(v.xftype, v.xfcut, v.xfres, 0, 0); }
     for (let i = off; i < off + n; i++) {
       const l = L[i]!; const r = R[i]!;
       this.xf.process(l, r);

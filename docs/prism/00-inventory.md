@@ -69,7 +69,7 @@
 |---|---|
 | LFO 1–4 with shapes | **built**: SINE, TRI, SAW UP, SAW DN, SQUARE, S&H, SMOOTH RANDOM, and DRAW. |
 | Drawing your own shape | **adapted**: DRAW has 8 draggable nodes joined by lines and rounded by SMOOTH. Serum's free points with per-segment curves don't fit the parameter budget. |
-| Modes TRIG, ENV (one-shot), OFF (free) | **built**: OFF runs locked to the song position, so it's deterministic. |
+| Modes TRIG, ENV (one-shot), OFF (free) | **built**: OFF is one running cycle every note joins; PANIC (sent before every export) resets it, so exports are deterministic. |
 | RATE in Hz or BPM-synced (bars and notes, triplet and dotted) | **built** |
 | RISE, DELAY, SMOOTH, start PHASE | **built** |
 | Grid snapping while drawing | **adapted**: nodes snap to 1/8 on Y with SHIFT. |
@@ -83,6 +83,8 @@
 | Matrix: SOURCE, AMOUNT, DESTINATION, TYPE (uni/bi) | **built**: 12 slots. |
 | Matrix: 32 slots, AUX SOURCE, CURVE, OUTPUT | **adapted**: 12 slots, with no aux, curve or output column (parameter budget). |
 | Sources: ENV 1–3, LFO 1–4, VELO, NOTE, MACRO 1–4, NOTE RAND 1–2 | **built** |
+| VELO and NOTE curve editors (reshaping the source before the matrix) | **gap**: no curve parameters left; VELO and NOTE act linearly. |
+| Per-slot curves on a modulation | **gap**: as above. |
 | Sources: mod wheel, aftertouch, pitch bend | **gap**: the shell sends no such events. |
 | Destinations | **built**: 42, covering oscillators, sub, noise, filter, LFO rates, master and the main FX controls. |
 | Macros 1–4 | **built** |
@@ -95,6 +97,9 @@
 | PORTAMENTO time | **built** |
 | Portamento ALWAYS vs legato-only switch | **adapted**: set by the voicing mode (POLY and MONO always glide, LEGATO glides between overlapping notes). No separate switch, because the parameter budget is spent. |
 | Unison mode (LINEAR, SUPER, EXP, RANDOM) and WIDTH | **built** |
+| Unison RANGE, STACK (octave/fifth stacking) and WT POS spread per unison voice | **gap**: parameter budget. DETUNE sets the range. |
+| Portamento CURVE and SCALED (time by interval) | **gap**: parameter budget; the glide is linear in pitch. |
+| Master tune, mono/stereo switches, MPE | **gap**: parameter budget; MPE also needs events the shell doesn't send. |
 | MASTER volume | **built** |
 | Pitch bend range | **gap**: no pitch bend events. |
 | Oversampling or quality | **adapted**: always band-limited by the table mips; no switch. |

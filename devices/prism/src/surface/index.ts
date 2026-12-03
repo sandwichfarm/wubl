@@ -200,14 +200,14 @@ export function surface(root: HTMLElement, api: SurfaceApi): void {
       t.addEventListener('click', () => selectMod(name));
       if (name.startsWith('ENV')) {
         const n = Number(name[4]);
-        const g = envView(ui, () => n, 380, 138); g.style.cssText += ';position:absolute;left:6px;top:6px;border:1px solid #23232B;border-radius:3px'; e.append(g);
+        const g = envView(ui, () => n, 380, 138); g.dataset.env = String(n); g.style.cssText += ';position:absolute;left:6px;top:6px;border:1px solid #23232B;border-radius:3px'; e.append(g);
         const k = box('ksq', knob(ui, `e${n}a`, 'ATTACK', 40, C.orange), knob(ui, `e${n}h`, 'HOLD', 40, C.orange), knob(ui, `e${n}d`, 'DECAY', 40, C.orange), knob(ui, `e${n}s`, 'SUSTAIN', 40, C.orange), knob(ui, `e${n}r`, 'RELEASE', 40, C.orange),
           knob(ui, `e${n}ac`, 'A CURVE', 40, C.orange), knob(ui, `e${n}dc`, 'D CURVE', 40, C.orange), knob(ui, `e${n}rc`, 'R CURVE', 40, C.orange));
         k.style.cssText = 'position:absolute;left:392px;top:2px'; e.append(k);
         if (n === 1) { const note = el('div', 'note', 'ENV 1 → AMP'); note.style.cssText += ';position:absolute;left:672px;top:118px;padding:0'; e.append(note); }
       } else if (name.startsWith('LFO')) {
         const n = Number(name[4]);
-        const g = lfoView(ui, () => n, 380, 138); g.style.cssText += ';position:absolute;left:6px;top:6px;border:1px solid #23232B;border-radius:3px'; e.append(g);
+        const g = lfoView(ui, () => n, 380, 138); g.dataset.lfo = String(n); g.style.cssText += ';position:absolute;left:6px;top:6px;border:1px solid #23232B;border-radius:3px'; e.append(g);
         const sels = box('col', box('row', el('span', '', 'SHAPE '), selector(ui, `l${n}shape`, 2, 64)), box('row', el('span', '', 'MODE  '), selector(ui, `l${n}mode`, 1, 64)), box('row', el('span', '', 'SYNC  '), selector(ui, `l${n}div`, 3, 64)));
         sels.style.cssText = 'position:absolute;left:394px;top:8px;color:#8E8E9A;gap:6px'; for (const r of Array.from(sels.children)) (r as HTMLElement).style.alignItems = 'center';
         e.append(sels);

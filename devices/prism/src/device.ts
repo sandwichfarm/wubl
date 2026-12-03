@@ -1,8 +1,8 @@
 import { Noise, clamp, type DeviceDefinition, type DeviceProcessor } from '@wubl/device';
 import { FxVals, Rack } from './fx.ts';
-import { DESTS, DIV_BEATS, FX, FX_ON, LFO_NODES, MATRIX_SLOTS, PARAM_INDEX, idx, pages, params } from './params.ts';
+import { DESTS, DIV_BEATS, DL_OFFSET, FX, FX_ON, LFO_NODES, MATRIX_SLOTS, PARAM_INDEX, idx, pages, params } from './params.ts';
 import { Env, Filter, Lfo, NoiseGen, subWave } from './parts.ts';
-import { FRAMES, TABLE_COUNT, levelFor, table, type Wavetable } from './tables.ts';
+import { FRAMES, TABLE_COUNT, levelFor, prebuild, table, type Wavetable } from './tables.ts';
 
 /**
  * prism: a wavetable synth with Serum's layout and feature set (see
@@ -138,10 +138,12 @@ function create(env: { sampleRate: number; blockFrames: number }): DeviceProcess
   const mainL = new Float32Array(MAXF); const mainR = new Float32Array(MAXF);
   const dirL = new Float32Array(MAXF); const dirR = new Float32Array(MAXF);
   let clock = 0; let latest: Voice | null = null; let lastNote = -1;
-  let nowFrame = 0; let bpm = 120; let master = 0.8; let masterTarget = 0.8;
+  /** The free-running LFO clock: frames rendered since creation or the last PANIC (the studio sends one before every export). */
+  let freeFrame = 0; let bpm = 120; let master = 0.8; let masterTarget = 0.8;
   const stack: number[] = [];
   let anyFx = false;
-  let tailBlocks = 0;
+  /** FX keep running after the last voice until their output has been silent for half a second. */
+  let fxAwake = false; let quiet = 0;
 
   const rebuildMatrix = (): void => {
     let n = 0;
@@ -448,7 +450,7 @@ function create(env: { sampleRate: number; blockFrames: number }): DeviceProcess
     fx.flrate = P[I.flrate!]!; fx.flfb = P[I.flfb!]! / 100; fx.flmix = eff(I.flmix!, m, 35) / 100;
     fx.phrate = P[I.phrate!]!; fx.phfreq = eff(I.phfreq!, m, 36); fx.phfb = P[I.phfb!]! / 100; fx.phmix = P[I.phmix!]! / 100;
     fx.chrate = P[I.chrate!]!; fx.chdepth = P[I.chdepth!]! / 100; fx.chmix = eff(I.chmix!, m, 37) / 100;
-    fx.dlbeats = DIV_BEATS[Math.round(P[I.dltime!]!) + 1]!; fx.dlfb = eff(I.dlfb!, m, 38) / 100; fx.dlping = Math.round(P[I.dlmode!]!); fx.dlmix = eff(I.dlmix!, m, 39) / 100;
+    fx.dlbeats = DIV_BEATS[Math.round(P[I.dltime!]!) + DL_OFFSET]!; fx.dlfb = eff(I.dlfb!, m, 38) / 100; fx.dlping = Math.round(P[I.dlmode!]!); fx.dlmix = eff(I.dlmix!, m, 39) / 100;
     fx.cothresh = P[I.cothresh!]!; fx.coratio = P[I.coratio!]!; fx.comulti = Math.round(P[I.comode!]!); fx.comix = P[I.comix!]! / 100;
     fx.eqlow = P[I.eqlow!]!; fx.eqmid = P[I.eqmid!]!; fx.eqhigh = P[I.eqhigh!]!;
     fx.xftype = Math.round(P[I.xftype!]!); fx.xfcut = eff(I.xfcut!, m, 40); fx.xfres = P[I.xfres!]! / 100; fx.xfmix = P[I.xfmix!]! / 100;
@@ -470,9 +472,9 @@ function create(env: { sampleRate: number; blockFrames: number }): DeviceProcess
     for (let l = 0; l < 4; l++) {
       const mode = Math.round(P[I[`l${l + 1}mode`]!]!);
       const ph0 = P[I[`l${l + 1}phase`]!]! / 360;
-      // OFF (free): locked to the song position, so every note joins the same cycle.
+      // OFF (free): one running cycle that every note joins, on the device's own clock.
       const hz = lfoHz(l, v.mod);
-      v.lfo[l]!.start(mode === 2 ? ph0 + (nowFrame / sr) * hz : ph0);
+      v.lfo[l]!.start(mode === 2 ? ph0 + (freeFrame / sr) * hz : ph0);
     }
     for (let k = 0; k < 2; k++) {
       const c = OSC[k]!; const o = v.o[k]!;
@@ -499,6 +501,7 @@ function create(env: { sampleRate: number; blockFrames: number }): DeviceProcess
   };
   for (let i = 0; i < params.length; i++) onParam(i, P[i]!);
   rebuildMatrix(); rebuildOrder(); setFx();
+  prebuild();
 
   return {
     noteOn(note, vel) {
@@ -527,14 +530,15 @@ function create(env: { sampleRate: number; blockFrames: number }): DeviceProcess
     },
     panic() {
       for (const v of voices) { for (const e of v.env) e.kill(); v.filter.reset(); v.note = -1; }
-      stack.length = 0; rack.reset(); tailBlocks = 0; latest = null;
+      stack.length = 0; rack.reset(); fxAwake = false; quiet = 0; latest = null; freeFrame = 0;
     },
     param(id, x) { const i = PARAM_INDEX.get(id); if (i !== undefined) onParam(i, x); },
     render(out, off, frames, ctx) {
-      bpm = ctx.bpm; nowFrame = ctx.frame + frames;
+      bpm = ctx.bpm; freeFrame += frames;
       let anyVoice = false;
       for (const v of voices) if (v.active()) { anyVoice = true; break; }
-      if (!anyVoice && (!anyFx || tailBlocks <= 0)) { live.voices = 0; live.held.length = 0; return; }
+      if (anyVoice) fxAwake = anyFx;
+      if (!anyVoice && !fxAwake) { live.voices = 0; live.held.length = 0; return; }
       if (frames > MAXF) return;
       mainL.fill(0, 0, frames); mainR.fill(0, 0, frames); dirL.fill(0, 0, frames); dirR.fill(0, 0, frames);
       for (let c = 0; c < frames; c += CTL) {
@@ -555,7 +559,6 @@ function create(env: { sampleRate: number; blockFrames: number }): DeviceProcess
         masterTarget = eff(I.master!, gmod, D.master) / 100;
         if (anyFx) { setFx(); rack.process(mainL, mainR, c, n, fx); }
       }
-      tailBlocks = anyVoice ? Math.ceil((sr * 10) / Math.max(1, frames)) : tailBlocks - 1;
       // Master, then a soft ceiling so a stack of voices can't pass full scale.
       let m = master; const dm = (masterTarget - master) / frames;
       let count = 0;
@@ -567,6 +570,11 @@ function create(env: { sampleRate: number; blockFrames: number }): DeviceProcess
         const j = (off + i) * 2; out[j] = l; out[j + 1] = r;
       }
       master = masterTarget;
+      if (!anyVoice) {
+        let pk = 0; for (let i = off * 2, n = (off + frames) * 2; i < n; i++) { const a = Math.abs(out[i]!); if (a > pk) pk = a; }
+        quiet = pk < 1e-6 ? quiet + frames : 0;
+        if (quiet > sr * 0.5) { fxAwake = false; quiet = 0; }
+      } else quiet = 0;
       if (latest) {
         for (let l = 0; l < 4; l++) { live.lfo[l] = latest.lfo[l]!.out; live.lfoPhase[l] = latest.lfo[l]!.phase; }
         for (let e = 0; e < 3; e++) live.env[e] = latest.env[e]!.value;

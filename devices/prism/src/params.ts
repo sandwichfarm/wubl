@@ -16,6 +16,9 @@ export const LFO_MODES = ['TRIG', 'ENV', 'OFF'] as const;
 /** LFO and delay timing. HZ means "use RATE". Values are in beats. */
 export const DIVS = ['HZ', '8 BAR', '4 BAR', '2 BAR', '1 BAR', '1/2', '1/2T', '1/4D', '1/4', '1/4T', '1/8D', '1/8', '1/8T', '1/16D', '1/16', '1/16T', '1/32', '1/64'] as const;
 export const DIV_BEATS = [0, 32, 16, 8, 4, 2, 4 / 3, 1.5, 1, 2 / 3, 0.75, 0.5, 1 / 3, 0.375, 0.25, 1 / 6, 0.125, 0.0625];
+/** Delay times: 1 BAR down to 1/64 (DIVS from DL_OFFSET); the delay line holds 4 s, a bar at 60 BPM. */
+export const DL_OFFSET = 4;
+export const DL_TIMES = DIVS.slice(DL_OFFSET);
 export const VOICE_MODES = ['POLY', 'MONO', 'LEGATO'] as const;
 export const UNI_MODES = ['LINEAR', 'SUPER', 'EXP', 'RANDOM'] as const;
 export const DISTS = ['TUBE', 'SOFT', 'HARD', 'DIODE', 'LIN FOLD', 'SIN FOLD', 'DOWNSMPL', 'RECTIFY'] as const;
@@ -120,7 +123,7 @@ export const params: readonly ParamSpec[] = [
   sw('phon', 'PHASER', 0), { id: 'phrate', name: 'PH RATE', min: 0.02, max: 10, default: 0.3, curve: 'exp', unit: 'Hz' },
   { id: 'phfreq', name: 'PH FREQ', min: 100, max: 10000, default: 800, curve: 'exp', unit: 'Hz' }, bip('phfb', 'PH FB', 40), pct('phmix', 'PH MIX', 50),
   sw('chon', 'CHORUS', 0), { id: 'chrate', name: 'CH RATE', min: 0.02, max: 8, default: 0.8, curve: 'exp', unit: 'Hz' }, pct('chdepth', 'CH DEPTH', 40), pct('chmix', 'CH MIX', 50),
-  sw('dlon', 'DELAY', 0), opt('dltime', 'DL TIME', DIVS.slice(1), 10), pct('dlfb', 'DL FB', 40), opt('dlmode', 'DL MODE', ['NORMAL', 'PINGPONG']), pct('dlmix', 'DL MIX', 30),
+  sw('dlon', 'DELAY', 0), opt('dltime', 'DL TIME', DL_TIMES, DL_TIMES.indexOf('1/8')), pct('dlfb', 'DL FB', 40), opt('dlmode', 'DL MODE', ['NORMAL', 'PINGPONG']), pct('dlmix', 'DL MIX', 30),
   sw('coon', 'COMP', 0), { id: 'cothresh', name: 'CO THRESH', min: -48, max: 0, default: -18, unit: 'dB' }, { id: 'coratio', name: 'CO RATIO', min: 1, max: 20, default: 4, curve: 'exp' },
   opt('comode', 'CO MODE', ['SINGLE', 'MULTI']), pct('comix', 'CO MIX', 100),
   sw('eqon', 'EQ', 0), { id: 'eqlow', name: 'EQ LOW', min: -18, max: 18, default: 0, unit: 'dB' }, { id: 'eqmid', name: 'EQ MID', min: -18, max: 18, default: 0, unit: 'dB' }, { id: 'eqhigh', name: 'EQ HIGH', min: -18, max: 18, default: 0, unit: 'dB' },

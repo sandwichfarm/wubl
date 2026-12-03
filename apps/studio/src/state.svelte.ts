@@ -142,6 +142,7 @@ export class Store {
   private undoStack: Project[] = [];
   private redoStack: Project[] = [];
   private coalesceKey = '';
+  private readonly burst = { inst: '', at: 0, start: 0 };
   private coalesceAt = 0;
   private taps: number[] = [];
   private recHeld = new Map<number, { track: number; startTick: number; vel: number }>();
@@ -149,7 +150,14 @@ export class Store {
   constructor(project: Project, frames: HTMLElement) {
     this.project = project;
     this.studio = new Studio(project, frames);
-    this.studio.onSurfaceParam = (inst, id, v) => this.setParam(inst, id, v);
+    // A module's own controls: everything it reports in one burst (a drag, a preset load) is one undo step.
+    this.studio.onSurfaceParam = (inst, id, v) => {
+      const now = performance.now();
+      if (inst !== this.burst.inst || now - this.burst.at > 300) this.burst.start = now;
+      this.burst.inst = inst; this.burst.at = now;
+      this.editRef(inst, (d) => ({ ...d, params: { ...d.params, [id]: v } }), `surface:${inst}:${this.burst.start}`);
+      this.studio.scheduler.param(inst, id, v);
+    };
     this.studio.subscribe(() => {
       this.meters = this.studio.meters;
       this.devices = this.studio.deviceInfos().map((d) => ({ ...d }));

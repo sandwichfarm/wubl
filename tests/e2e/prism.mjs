@@ -48,8 +48,15 @@ try {
   const id = await ev(() => window.__wubl.devices.find((d) => d.kind === 'prism')?.instanceId);
   const param = (pid) => ev(({ pid }) => window.__wubl.selectedTrack.instrument?.params[pid], { pid });
 
-  // Its window, fitted to the viewport.
-  await ev((id) => { const s = window.__wubl; s.track = 4; s.deviceSlot = 0; s.openWindow(id); }, id);
+  // Its chain card: 22 pages scroll, and UI / ⧉ stay visible. Open its window with ⧉, by pointer.
+  await ev(() => { const s = window.__wubl; s.track = 4; s.deviceSlot = 0; s.setLayout((l) => ({ ...l, bottom: { open: true, view: 'chain', max: false } })); });
+  await page.waitForTimeout(500);
+  const tool = await page.$(`[data-card-win="${id}"]`);
+  const tb = tool && await tool.boundingBox();
+  const cardBox = tool && await tool.evaluate((b) => { const r = b.closest('.card').getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; });
+  check('⧉ is visible on prism\'s chain card despite 22 pages', !!tb && tb.width > 4 && tb.x + tb.width <= cardBox.x + cardBox.width + 1, JSON.stringify(tb));
+  await page.screenshot({ path: join(shots, 'prism-chain.png'), clip: { x: cardBox.x - 4, y: cardBox.y - 4, width: cardBox.width + 8, height: Math.min(cardBox.height, 60) + 8 } });
+  await page.mouse.click(tb.x + tb.width / 2, tb.y + tb.height / 2);
   await page.waitForTimeout(800);
   const winBox = async () => { const w = await page.$(`[data-window="${id}"]`); return w && w.boundingBox(); };
   const w0 = await winBox();
@@ -64,9 +71,12 @@ try {
   const click = async (sel) => { const c = await centre(sel); await page.mouse.click(c.x, c.y); await page.waitForTimeout(250); };
   const shot = async (name) => { const b = await fe.boundingBox(); await page.screenshot({ path: join(shots, name), clip: { x: b.x, y: b.y, width: b.width, height: b.height } }); };
 
-  // Presets: the menu loads a whole patch.
+  // Presets: the menu loads a whole patch, as one undo step.
+  const u0 = await ev(() => window.__wubl.undoCount);
   await click('[data-role="preset"]');
-  await (await sf.$('.menu button:has-text("GLASS SUPERSAW")')).click(); await page.waitForTimeout(500);
+  await (await sf.$('.menu button:has-text("GLASS SUPERSAW")')).click(); await page.waitForTimeout(700);
+  const u1 = await ev(() => window.__wubl.undoCount);
+  check('loading a preset is one undo step', u1 === u0 + 1, `undo ${u0} → ${u1}`);
   check('a preset from the menu loads its patch', (await param('auni')) === 9 && (await param('chon')) === 1, `A UNISON ${await param('auni')}, CHORUS ${await param('chon')}`);
 
   // Sound, and keeping up with the interface drawn.
@@ -105,6 +115,36 @@ try {
   void cv; void lfoCanvas;
   await page.waitForTimeout(600);
   await shot('prism-modulation.png');
+  // Drag an LFO node: DRAW's node 4 goes to the top.
+  const lc = await (await sf.$('canvas[data-lfo="1"]')).boundingBox();
+  const nx = lc.x + lc.width * (10 + (360 * 4) / 8) / 380; const n0 = await param('l1n4');
+  await page.mouse.move(nx, lc.y + lc.height * 0.6); await page.mouse.down(); await page.mouse.move(nx, lc.y + 4, { steps: 6 }); await page.mouse.up();
+  await page.waitForTimeout(300);
+  check('dragging a DRAW node reshapes the LFO', (await param('l1n4')) > 95, `node 5: ${n0} → ${await param('l1n4')}`);
+  // Drag ENV 1's decay/sustain node down: sustain falls.
+  await click('[data-mod="ENV 1"] > span:first-child');
+  const ec = await (await sf.$('canvas[data-env="1"]')).boundingBox();
+  const s0 = await param('e1s');
+  const dn = await sf.$eval('canvas[data-env="1"]', () => null);
+  void dn;
+  // Find the node: GLASS SUPERSAW is A 4 ms, H 0.1, D 900, S 80 %; scan for the node by trying the sustain height along the curve.
+  const sus = s0 / 100; const ny = ec.y + ec.height * ((10 + (1 - sus) * (138 - 24)) / 138);
+  let moved = false;
+  for (let fx2 = 0.1; fx2 < 0.95 && !moved; fx2 += 0.01) {
+    const x = ec.x + ec.width * fx2;
+    await page.mouse.move(x, ny); await page.mouse.down(); await page.mouse.move(x, ny + 25, { steps: 4 }); await page.mouse.up();
+    if ((await param('e1s')) < s0 - 5) moved = true;
+  }
+  check('dragging ENV 1\'s decay node down lowers SUSTAIN', moved, `S ${s0} → ${await param('e1s')}`);
+  // MACRO 1's ⊕ onto CUTOFF.
+  const mh = await centre('.ft .mac:first-child .src'); const fk = await centre('.knob[data-param="fcut"] svg');
+  await page.mouse.move(mh.x, mh.y); await page.mouse.down(); await page.mouse.move(fk.x, fk.y, { steps: 10 }); await page.mouse.up();
+  await page.waitForTimeout(400);
+  let mslot = 0; for (let q = 1; q <= 12; q++) if ((await param(`x${q}src`)) === 10 && (await param(`x${q}dst`)) === 21) mslot = q;
+  check('dragging MACRO 1 onto CUTOFF assigns it', mslot > 0, `slot ${mslot}`);
+  if (mslot) await ev((q) => { const s = window.__wubl; const id = s.selectedTrack.instrument.id; for (const k of ['src', 'dst', 'amt', 'bi']) s.setParam(id, `x${q}${k}`, 0); }, mslot);
+  await click('[data-mod="LFO 1"] > span:first-child');
+
   // Right-click the knob: its modulators, with remove.
   await page.mouse.click(k.x, k.y, { button: 'right' }); await page.waitForTimeout(200);
   await (await sf.$('.menu button:has-text("LFO 1")')).click(); await page.waitForTimeout(400);
@@ -133,6 +173,26 @@ try {
   await page.keyboard.press('Space'); await page.waitForTimeout(300);
   const p1 = await ev(() => window.__wubl.playing);
   check('after clicking the module, SPACE still reaches the studio', p0 !== p1, `playing ${p0} → ${p1}`);
+
+  // A modulated patch (an LFO on WT POS, WARP and CUTOFF), window open: still no underruns.
+  await click('[data-role="preset"]'); await (await sf.$('.menu button:has-text("GROWL GATE")')).click(); await page.waitForTimeout(500);
+  if (!(await ev(() => window.__wubl.playing))) await ev(() => window.__wubl.togglePlay());
+  await ev(() => window.__wubl.launchScene(1));
+  await page.waitForTimeout(1500);
+  const gx0 = await ev(() => window.__wubl.xruns);
+  await page.waitForTimeout(4000);
+  const gx = (await ev(() => window.__wubl.xruns)) - gx0;
+  check('no underruns over 4 s of an LFO-modulated patch with its views moving', gx <= 1, `xruns +${gx}`);
+  await shot('prism-growl.png');
+  // A free-running LFO (mode OFF) must still export the same bytes twice.
+  await ev(() => { const s = window.__wubl; const id = s.selectedTrack.instrument.id; s.setParam(id, 'l1mode', 2); if (s.playing) s.togglePlay(); });
+  const exp = await ev(async () => {
+    const s = window.__wubl; const hash = async (b) => { const d = new Uint8Array(await b.arrayBuffer()); let h = 2166136261; let nz = 0; for (let i = 44; i < d.length; i += 7) { if (d[i]) nz++; h = Math.imul(h ^ d[i], 16777619); } return { n: d.length, h: h >>> 0, nz }; };
+    s.scene = 1;
+    const a = await hash(await s.exportScenes('scene')); const b = await hash(await s.exportScenes('scene'));
+    return { a, b };
+  });
+  check('export twice with prism and a free LFO: identical, not silent', exp.a.n === exp.b.n && exp.a.h === exp.b.h && exp.a.nz > 1000, JSON.stringify(exp));
 
   // In context: the studio with prism's window over it.
   await page.screenshot({ path: join(shots, 'prism-studio.png') });

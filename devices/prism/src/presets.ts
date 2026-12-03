@@ -1,4 +1,4 @@
-import { DESTS, FX, SOURCES, TABLES } from './params.ts';
+import { DESTS, DL_TIMES, FX, SOURCES, TABLES } from './params.ts';
 
 /**
  * Factory presets: original patches, written as changes from INIT. Loading one
@@ -7,6 +7,7 @@ import { DESTS, FX, SOURCES, TABLES } from './params.ts';
  */
 
 const T = (name: (typeof TABLES)[number]): number => TABLES.indexOf(name);
+const DL = (name: (typeof DL_TIMES)[number]): number => DL_TIMES.indexOf(name);
 const S = (name: (typeof SOURCES)[number]): number => SOURCES.indexOf(name);
 const DST = (name: string): number => DESTS.findIndex((d) => d.name === name) + 1;
 /** Matrix slot `n` (1-based): source → destination at `amt` %, optionally bipolar. */
@@ -22,7 +23,7 @@ export const PRESETS: readonly { name: string; values: Record<string, number> }[
   { name: 'GLASS SUPERSAW', values: {
     atable: T('BASIC'), apos: 66.7, auni: 9, adet: 38, ablend: 80, bon: 1, btable: T('BASIC'), bpos: 66.7, boct: 1, buni: 5, bdet: 25, blevel: 45,
     fon: 1, ftype: 1, fcut: 6500, fres: 12, e1a: 4, e1d: 900, e1s: 80, e1r: 420,
-    chon: 1, chmix: 30, dlon: 1, dltime: 9, dlmix: 22, dlmode: 1, rvon: 1, rvmix: 22, ...order('CHORUS', 'DELAY', 'REVERB'),
+    chon: 1, chmix: 30, dlon: 1, dltime: DL('1/8D'), dlmix: 22, dlmode: 1, rvon: 1, rvmix: 22, ...order('CHORUS', 'DELAY', 'REVERB'),
   } },
   { name: 'REESE ROLL', values: {
     atable: T('BASIC'), apos: 66.7, auni: 2, adet: 55, bon: 1, btable: T('DUAL SAW'), bpos: 40, buni: 2, bdet: 40, aoct: -1, boct: -1,
@@ -47,7 +48,7 @@ export const PRESETS: readonly { name: string; values: Record<string, number> }[
   { name: 'PLUCK KEYS', values: {
     atable: T('PWM'), apos: 25, auni: 3, adet: 15, bon: 1, btable: T('BASIC'), bpos: 33, boct: 1, blevel: 35,
     fon: 1, fb: 1, ftype: 1, fcut: 400, fres: 20, e1a: 1, e1d: 420, e1s: 0, e1r: 300, e2a: 0.5, e2d: 260, e2s: 0,
-    ...route(1, 'ENV 2', 'FIL CUT', 60), ...route(2, 'VELO', 'FIL CUT', 20), dlon: 1, dltime: 10, dlmix: 25, dlmode: 1, rvon: 1, rvmix: 18,
+    ...route(1, 'ENV 2', 'FIL CUT', 60), ...route(2, 'VELO', 'FIL CUT', 20), dlon: 1, dltime: DL('1/8'), dlmix: 25, dlmode: 1, rvon: 1, rvmix: 18,
   } },
   { name: 'SLOW PRISM PAD', values: {
     atable: T('SHIMMER'), apos: 30, auni: 6, adet: 30, bon: 1, btable: T('FORMANT'), bpos: 50, buni: 4, bdet: 25, blevel: 55,
@@ -62,12 +63,12 @@ export const PRESETS: readonly { name: string; values: Record<string, number> }[
   { name: 'FM BELLS', values: {
     atable: T('BELL'), apos: 60, arand: 0, bon: 1, btable: T('BASIC'), bpos: 0, boct: 2, blevel: 30, awarp: 13, awamt: 15,
     e1a: 1, e1d: 2200, e1s: 0, e1r: 1800, e2d: 900, e2s: 0, ...route(1, 'ENV 2', 'A POS', -50), ...route(2, 'ENV 2', 'A WARP', 30),
-    rvon: 1, rvsize: 75, rvmix: 35, dlon: 1, dltime: 7, dlmix: 20, dlmode: 1,
+    rvon: 1, rvsize: 75, rvmix: 35, dlon: 1, dltime: DL('1/4'), dlmix: 20, dlmode: 1,
   } },
   { name: 'DIGITAL ARP', values: {
     atable: T('DIGITAL'), apos: 40, bon: 1, btable: T('CHIP'), bpos: 20, boct: 1, blevel: 40,
     e1a: 0.5, e1d: 180, e1s: 20, e1r: 120, e2d: 150, e2s: 0, ...route(1, 'ENV 2', 'A POS', 50), ...route(2, 'NOTE', 'B POS', 60),
-    dion: 1, dimode: 6, didrive: 30, dimix: 50, dlon: 1, dltime: 12, dlfb: 55, dlmix: 30, dlmode: 1,
+    dion: 1, dimode: 6, didrive: 30, dimix: 50, dlon: 1, dltime: DL('1/16D'), dlfb: 55, dlmix: 30, dlmode: 1,
   } },
   { name: 'DRAWBAR', values: {
     atable: T('ORGAN'), apos: 45, auni: 2, adet: 8, e1a: 3, e1d: 100, e1s: 100, e1r: 60,
@@ -89,11 +90,11 @@ export const PRESETS: readonly { name: string; values: Record<string, number> }[
   { name: 'ACID LINE', values: {
     atable: T('BASIC'), apos: 66.7, arand: 0, aoct: -1, fon: 1, ftype: 9, fcut: 280, fres: 75, fdrive: 30, fvar: 40,
     e1a: 0.5, e1d: 300, e1s: 60, e1r: 40, e2a: 0.5, e2d: 220, e2s: 0, ...route(1, 'ENV 2', 'FIL CUT', 55), ...route(2, 'VELO', 'FIL CUT', 25),
-    vmode: 2, porta: 70, dion: 1, dimode: 0, didrive: 30, dimix: 60, dlon: 1, dltime: 9, dlmix: 20,
+    vmode: 2, porta: 70, dion: 1, dimode: 0, didrive: 30, dimix: 60, dlon: 1, dltime: DL('1/8D'), dlmix: 20,
   } },
   { name: 'CHIPTUNE LEAD', values: {
     atable: T('CHIP'), apos: 15, arand: 0, l1rate: 6, l1delay: 250, l1rise: 300, ...route(1, 'LFO 1', 'A PITCH', 1.5, true),
-    e1a: 0.5, e1d: 400, e1s: 70, e1r: 60, vmode: 2, porta: 30, dlon: 1, dltime: 10, dlmix: 20,
+    e1a: 0.5, e1d: 400, e1s: 70, e1r: 60, vmode: 2, porta: 30, dlon: 1, dltime: DL('1/8'), dlmix: 20,
   } },
   { name: 'MACRO MORPH', values: {
     atable: T('ADDITIVE'), apos: 10, auni: 5, adet: 22, bon: 1, btable: T('COMB'), bpos: 10, buni: 3, blevel: 50,

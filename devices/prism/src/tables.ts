@@ -156,11 +156,13 @@ export class Wavetable {
       this.gain[k] = e > 1e-12 ? 0.6 / Math.sqrt(e) : 0;
     }
     this.mips = new Array<Float32Array | null>(FRAMES * LEVELS).fill(null);
-    // ...but never past full scale: narrow pulses and buzzes are all peak.
+    // ...but never past full scale: narrow pulses and buzzes are all peak. (Measured on the
+    // 128-harmonic mip, a close bound; the cycle made for it is dropped.)
     for (let k = 0; k < FRAMES; k++) {
       let peak = 0;
-      for (const v of this.cycle(k, 0)) peak = Math.max(peak, Math.abs(v));
-      if (peak > 1) { this.gain[k] = this.gain[k]! / peak; for (let L = 0; L < LEVELS; L++) this.mips[k * LEVELS + L] = null; }
+      for (const v of this.cycle(k, 3)) peak = Math.max(peak, Math.abs(v));
+      this.mips[k * LEVELS + 3] = null;
+      if (peak > 0.98) this.gain[k] = (this.gain[k]! * 0.98) / peak;
     }
   }
   /** The band-limited cycle for `frame` at mip `level`; its length is a power of two. */
@@ -191,6 +193,16 @@ export function levelFor(hz: number, sr: number): number {
 }
 
 const cache = new Map<number, Wavetable>();
+/**
+ * Build every table ahead, one per idle slice, so picking one later (a preset, a menu)
+ * never builds inside a render. Browser only; tables are pure, so this can't change the sound.
+ */
+export function prebuild(): void {
+  if (typeof window === 'undefined' || typeof setTimeout === 'undefined') return;
+  let id = 0;
+  const next = (): void => { while (id < TABLE_COUNT && cache.has(id)) id++; if (id >= TABLE_COUNT) return; table(id); setTimeout(next, 40); };
+  setTimeout(next, 400);
+}
 /** Tables are pure functions of their id, so instances in one frame share them. */
 export function table(id: number): Wavetable {
   let t = cache.get(id);

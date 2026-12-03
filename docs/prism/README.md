@@ -46,7 +46,8 @@ after:      main bus ─ FX rack (10 modules, any order) ─┐
 - There are 16 tables of 64 frames, each made procedurally: additive spectra, or a cycle sampled and run through an FFT.
 - Each frame is stored as a harmonic spectrum. A band-limited cycle per octave (a "mip") is made from it on first use and then cached.
 - WT POS crossfades between neighbouring frames, and a note reads the mip with the most harmonics that stay below Nyquist.
-- A table builds in at most 6 ms and a mip in about 0.04 ms. A test plays note 100 on a saw frame and finds every non-harmonic bin below −60 dB.
+- A table builds in at most about 8 ms and a mip in about 0.04 ms. In the studio, prism builds all 16 tables in idle moments after it starts, so picking one later (a preset, the menu) is a cache hit, not work inside a render.
+- A test plays note 100 on a saw frame and finds every non-harmonic bin below −60 dB.
 
 **Warps.**
 - The smooth phase warps (BEND, ASYM, MIRROR) are read from a 129-point map, rebuilt only when the warp or its amount changes.
@@ -58,8 +59,9 @@ after:      main bus ─ FX rack (10 modules, any order) ─┐
 - Each matrix slot adds amount × source (or × (2·source − 1) when BI) to the destination's 0..1 travel.
 - Levels and pans ramp across each tick, and ENV 1 (the amp) runs per sample.
 - FX and MASTER destinations follow the most recent note, as Serum's do.
+- After the last note the FX keep running until their output has been silent for half a second, so long delay and reverb tails finish.
 
-**Determinism.** All randomness (unison phases, RAND, S&H, noise) comes from seeded generators, and an LFO in OFF (free) mode is locked to the song position. Export equals playback.
+**Determinism.** All randomness (unison phases, RAND, S&H, noise) comes from seeded generators. An LFO in OFF (free) mode runs on prism's own clock, which PANIC resets; the studio sends PANIC before every export, so exporting twice gives the same bytes (the e2e checks this with a free LFO).
 
 ## Performance
 
@@ -75,7 +77,7 @@ Cost per 512-frame block, measured in Node on this machine (the protocol's guide
 | the same with A FM-ed by B | 1.80 |
 | conformance flat out (16 unison, every section, ladder filter) | 1.57 |
 
-So unison keeps Serum's 16 voices. Only the last three rows, with everything at maximum on 8 notes at once, go past the guide. Those patches also max out Serum's own CPU meter. The studio e2e plays 9-voice unison chords with prism's window open and gets no underruns.
+So unison keeps Serum's 16 voices. Only the last three rows, with everything at maximum on 8 notes at once, go past the guide. Those patches also max out Serum's own CPU meter. The studio e2e plays 9-voice unison chords, then an LFO-modulated patch, with prism's window open, and gets no underruns.
 
 ## Tests
 
@@ -99,10 +101,12 @@ So unison keeps Serum's 16 voices. Only the last three rows, with everything at 
 - `tests/e2e/prism.mjs` (headless studio):
   - it streams and sounds;
   - no underruns with the window open;
-  - the window fits the screen;
-  - the preset menu works;
+  - ⧉ on its chain card stays visible beside 22 pages and opens the window, which fits the screen;
+  - the preset menu works, and a preset load is one undo step;
   - dragging a source onto a knob assigns it, and the ring drag sets the amount;
-  - DRAW, and right-click → remove;
+  - DRAW nodes, envelope nodes and a MACRO ⊕ drag, and right-click → remove;
   - dragging an FX header reorders the rack;
   - the matrix menus work;
+  - no underruns with an LFO-modulated preset playing and its views moving;
+  - exporting twice with a free LFO gives identical, non-silent files;
   - SPACE still reaches the studio afterwards.

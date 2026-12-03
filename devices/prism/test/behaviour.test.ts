@@ -108,7 +108,7 @@ describe('prism', () => {
   });
 
   it('every mod destination moves the sound (MACRO 1 at full, amount 100%)', () => {
-    const base = { ...ALL_ON, awarp: 3, bwarp: 3, auni: 3, buni: 3, dltime: 16, ftype: 1, fcut: 900, fres: 30, l1rate: 3, x2src: 4, x2dst: 1, x2amt: 0, m1: 100, dlmix: 60, rvmix: 50 };
+    const base = { ...ALL_ON, awarp: 3, bwarp: 3, auni: 3, buni: 3, dltime: 13, ftype: 1, fcut: 900, fres: 30, l1rate: 3, x2src: 4, x2dst: 1, x2amt: 0, m1: 100, dlmix: 60, rvmix: 50 };
     const events = (t: number, b: number) => (b === 0 ? [on(t, 57), on(t, 64)] : b === 10 ? [off(t, 57), off(t, 64)] : []);
     DESTS.forEach((d, i) => {
       const dst = i + 1;
