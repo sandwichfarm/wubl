@@ -12,7 +12,7 @@
 ## Platform limits that shape the adaptations
 
 - **Only parameters persist.** The shell saves parameter values and never calls a module's `getState`. So everything a patch holds (matrix, FX order, drawn LFO shapes, voicing) is a parameter. That gives undo, autosave and per-note locks for free.
-- **At most 256 parameters** per module. prism uses 255.
+- **At most 256 parameters** per module. prism uses all 256.
 - **Events are only note on/off, param, note FX and panic.** There is no pitch bend, mod wheel or aftertouch, so these can't be mod sources.
 - **Modules get the pointer, not the keyboard.** There are no text fields: no typed values, formula entry or preset naming.
 - **No file access in a module frame,** so no wavetable or noise-sample import.
@@ -84,7 +84,7 @@
 | Matrix: 32 slots, AUX SOURCE, CURVE, OUTPUT | **adapted**: 12 slots, with no aux, curve or output column (parameter budget). |
 | Sources: ENV 1–3, LFO 1–4, VELO, NOTE, MACRO 1–4, NOTE RAND 1–2 | **built** |
 | Sources: mod wheel, aftertouch, pitch bend | **gap**: the shell sends no such events. |
-| Destinations | **built**: 40, covering oscillators, sub, noise, filter, LFO rates, master and the main FX controls. |
+| Destinations | **built**: 42, covering oscillators, sub, noise, filter, LFO rates, master and the main FX controls. |
 | Macros 1–4 | **built** |
 
 ## Voicing and global
@@ -92,7 +92,8 @@
 | Feature | Status |
 |---|---|
 | POLY count, MONO, LEGATO | **built** |
-| PORTAMENTO time; ALWAYS vs legato-only | **built** |
+| PORTAMENTO time | **built** |
+| Portamento ALWAYS vs legato-only switch | **adapted**: set by the voicing mode (POLY and MONO always glide, LEGATO glides between overlapping notes). No separate switch, because the parameter budget is spent. |
 | Unison mode (LINEAR, SUPER, EXP, RANDOM) and WIDTH | **built** |
 | MASTER volume | **built** |
 | Pitch bend range | **gap**: no pitch bend events. |
@@ -120,8 +121,10 @@ All 10 modules are reorderable by drag; their order is stored as ten parameters.
 
 | Feature | Status |
 |---|---|
-| Header: preset browser (◀ name ▶, menu) and MASTER | **built**, with 16 factory presets. Saving named presets is a **gap** (no keyboard). |
+| Header: preset browser (◀ name ▶, menu) and MASTER | **built**, with 16 factory presets; the name shows `*` once edited. Saving named presets is a **gap** (no keyboard); the studio saves the patch with the project. |
 | Tabs OSC, FX, MATRIX, GLOBAL | **built** |
-| OSC tab: SUB and NOISE on the left; OSC A and B in the middle; FILTER on the right; a strip of ENV/LFO/VELO/NOTE tabs below; MACROS; a keyboard showing played notes | **built** |
-| Value tooltips while dragging, double-click to reset, scroll to nudge | **built** |
+| OSC tab: SUB and NOISE on the left; OSC A and B in the middle; FILTER on the right; a strip of ENV/LFO/VELO/NOTE/RAND tabs below, with VOICING; MACROS and a keyboard showing held notes along the bottom | **built** |
+| Playing the on-screen keyboard | **gap**: a module can't send notes to the shell (the studio's keys and keyboard play it). |
+| Value tooltips while dragging, double-click to reset, scroll to nudge, SHIFT for fine | **built** |
+| Typing a value (double-click in Serum opens a text box) | **gap**: no keyboard. |
 | Resizable interface | **built** by the studio's module window. |

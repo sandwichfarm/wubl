@@ -23,6 +23,19 @@ export interface Layout {
 export interface SurfaceSlotEntry { readonly el: HTMLElement; readonly pri: number; readonly id: string | null; readonly z: number }
 export interface ModuleWindow { readonly id: string; readonly x: number; readonly y: number; readonly scale: number }
 
+/**
+ * Where a module window first opens: at its own size when that fits, else scaled down to fit
+ * the viewport (title bar and grip included), cascading by `n` and kept on screen.
+ */
+export function firstPlacement(id: string, sz: { w: number; h: number }, n: number, vw = typeof innerWidth === 'number' ? innerWidth : 1440, vh = typeof innerHeight === 'number' ? innerHeight : 900): ModuleWindow {
+  const CHROME = 36; const M = 24;
+  const scale = Math.max(0.5, Math.min(1, (vw - 2 * M) / sz.w, (vh - 2 * M - CHROME) / sz.h));
+  const w = sz.w * scale; const h = sz.h * scale + CHROME;
+  const x = Math.max(M, Math.min(vw - w - M, Math.round(Math.min(260, (vw - w) / 2)) + 28 * n));
+  const y = Math.max(M, Math.min(vh - h - M, Math.round(Math.min(120, (vh - h) / 2)) + 28 * n));
+  return { id, x, y, scale: Math.round(scale * 100) / 100 };
+}
+
 /** Built-in layouts, in ⇧1… order. */
 export const PRESETS: Readonly<Record<string, Layout>> = {
   COMPOSE: { left: { open: true }, centre: { view: 'groove' }, bottom: { open: true, view: null, max: false }, right: { open: true, view: null } },
@@ -558,10 +571,11 @@ export class Store {
   }
   /** Open a module's own window, or bring it to the front. */
   openWindow(id: string): void {
-    if (!this.hello(this.findDevice(id)?.ref ?? null)?.surface) return;
+    const sz = this.hello(this.findDevice(id)?.ref ?? null)?.surface;
+    if (!sz) return;
     const w = this.windows.find((x) => x.id === id);
     const n = this.windows.length;
-    this.windows = [...this.windows.filter((x) => x.id !== id), w ?? { id, x: 260 + 28 * n, y: 120 + 28 * n, scale: 1 }];
+    this.windows = [...this.windows.filter((x) => x.id !== id), w ?? firstPlacement(id, sz, n)];
   }
   closeWindow(id: string): void { this.windows = this.windows.filter((x) => x.id !== id); }
   toggleWindow(id: string): void { if (this.windows.some((x) => x.id === id)) this.closeWindow(id); else this.openWindow(id); }

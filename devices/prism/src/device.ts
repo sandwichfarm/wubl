@@ -29,6 +29,8 @@ export const live = {
   apos: 0, bpos: 0, cutoff: 1200,
   lfo: new Float64Array(4), lfoPhase: new Float64Array(4), env: new Float64Array(3),
   voices: 0,
+  /** Notes whose key is down (gate on, not released). */
+  held: [] as number[],
 };
 
 // Per-param range data for fast unit → value mapping.
@@ -532,7 +534,7 @@ function create(env: { sampleRate: number; blockFrames: number }): DeviceProcess
       bpm = ctx.bpm; nowFrame = ctx.frame + frames;
       let anyVoice = false;
       for (const v of voices) if (v.active()) { anyVoice = true; break; }
-      if (!anyVoice && (!anyFx || tailBlocks <= 0)) { live.voices = 0; return; }
+      if (!anyVoice && (!anyFx || tailBlocks <= 0)) { live.voices = 0; live.held.length = 0; return; }
       if (frames > MAXF) return;
       mainL.fill(0, 0, frames); mainR.fill(0, 0, frames); dirL.fill(0, 0, frames); dirR.fill(0, 0, frames);
       for (let c = 0; c < frames; c += CTL) {
@@ -569,7 +571,8 @@ function create(env: { sampleRate: number; blockFrames: number }): DeviceProcess
         for (let l = 0; l < 4; l++) { live.lfo[l] = latest.lfo[l]!.out; live.lfoPhase[l] = latest.lfo[l]!.phase; }
         for (let e = 0; e < 3; e++) live.env[e] = latest.env[e]!.value;
       }
-      for (const v of voices) if (v.active()) count++;
+      live.held.length = 0;
+      for (const v of voices) if (v.active()) { count++; if (v.env[0]!.stage !== 5 && v.note >= 0) live.held.push(v.note); }
       live.voices = count;
     },
   };

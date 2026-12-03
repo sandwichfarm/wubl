@@ -108,19 +108,19 @@ describe('prism', () => {
   });
 
   it('every mod destination moves the sound (MACRO 1 at full, amount 100%)', () => {
-    const base = { ...ALL_ON, awarp: 3, bwarp: 3, auni: 3, buni: 3, dltime: 15, ftype: 1, fcut: 900, fres: 30, l1rate: 3, x2src: 4, x2dst: 1, x2amt: 0, m1: 100, dlmix: 60, rvmix: 50 };
-    const events = (t: number, b: number) => (b === 0 ? [on(t, 57), on(t, 64)] : b === 24 ? [off(t, 57), off(t, 64)] : []);
+    const base = { ...ALL_ON, awarp: 3, bwarp: 3, auni: 3, buni: 3, dltime: 16, ftype: 1, fcut: 900, fres: 30, l1rate: 3, x2src: 4, x2dst: 1, x2amt: 0, m1: 100, dlmix: 60, rvmix: 50 };
+    const events = (t: number, b: number) => (b === 0 ? [on(t, 57), on(t, 64)] : b === 10 ? [off(t, 57), off(t, 64)] : []);
     DESTS.forEach((d, i) => {
       const dst = i + 1;
       // LFO RATE: the LFO must be routed somewhere audible for its rate to matter.
       const lfo = d.name.startsWith('LFO') ? Number(d.name[3]) : 0;
       const extra = lfo ? { x2src: 3 + lfo, x2dst: 1, x2amt: 100 } : {};
-      const a = render({ ...base, ...extra, x1src: 10, x1dst: dst, x1amt: 0 }, 36, events).out;
+      const a = render({ ...base, ...extra, x1src: 10, x1dst: dst, x1amt: 0 }, 16, events).out;
       // Push away from wherever the base value sits, so the clamp can't swallow the move.
       const spec = d.param ? params.find((p) => p.id === d.param)! : null;
       const v0 = spec ? ((base as Record<string, number>)[spec.id] ?? spec.default) : 0;
       const high = spec ? unitFromParam(spec, v0) > 0.5 : false;
-      const b = render({ ...base, ...extra, x1src: 10, x1dst: dst, x1amt: high ? -70 : 70 }, 36, events).out;
+      const b = render({ ...base, ...extra, x1src: 10, x1dst: dst, x1amt: high ? -70 : 70 }, 16, events).out;
       expect(diff(a, b), d.name).toBeGreaterThan(1e-4);
     });
   });

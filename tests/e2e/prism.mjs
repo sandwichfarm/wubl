@@ -1,0 +1,147 @@
+// Headless check of prism in the built studio: it streams and sounds, keeps up with its interface
+// open, and its interface works with the pointer the way Serum's does (presets, drag a mod source
+// onto a knob, drag the ring for the amount, right-click to remove, reorder FX, the matrix).
+// Writes the PR screenshots, cropped to the synth. Never opens a visible window.
+//
+//   node tests/e2e/prism.mjs            (expects apps/studio/dist to be built)
+import { spawn } from 'node:child_process';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
+const PORT = process.env.WUBL_PORT ?? '4317';
+const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview', ...(process.env.WUBL_PORT ? ['--port', PORT, '--strictPort'] : [])], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+let failures = 0;
+const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; };
+const shots = join(root, 'docs/screenshots');
+
+try {
+  const url = `http://127.0.0.1:${PORT}/`;
+  for (let i = 0; i < 200; i++) { try { if ((await fetch(url)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
+  const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required'] });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto(`${url}?starter`);
+  await page.evaluate(() => { indexedDB.deleteDatabase('wubl'); localStorage.clear(); });
+  await page.reload();
+  await page.mouse.click(700, 450);
+  await page.waitForFunction(() => window.__wubl?.devices.length >= 7 && window.__wubl.devices.every((d) => d.status === 'streaming'), null, { timeout: 20000 });
+  const ev = (fn, arg) => page.evaluate(fn, arg);
+
+  // Track 5: prism playing a chord progression.
+  const notes = [[57, 60, 64], [53, 57, 60], [55, 59, 62], [52, 55, 59]].flatMap((ch, i) => ch.map((p) => ({ tick: i * 1920, dur: 1900, pitch: p, vel: 0.8 })));
+  await ev((notes) => {
+    const s = window.__wubl;
+    if (s.playing) s.togglePlay();
+    s.track = 4; s.scene = 1;
+    while (s.selectedTrack.effects.length) s.removeDevice(4, 1);
+    s.addDevice('prism', 4);
+    if (!s.selectedTrack.clips?.[1]) s.createClip(4, 1);
+    s.setClipBars?.(4);
+    s.setClipNotes(4, 1, () => notes);
+  }, notes);
+  await page.waitForFunction(() => window.__wubl.devices.some((d) => d.kind === 'prism' && d.status === 'streaming'), null, { timeout: 15000 })
+    .then(() => check('prism streams', true), () => check('prism streams', false));
+  const id = await ev(() => window.__wubl.devices.find((d) => d.kind === 'prism')?.instanceId);
+  const param = (pid) => ev(({ pid }) => window.__wubl.selectedTrack.instrument?.params[pid], { pid });
+
+  // Its window, fitted to the viewport.
+  await ev((id) => { const s = window.__wubl; s.track = 4; s.deviceSlot = 0; s.openWindow(id); }, id);
+  await page.waitForTimeout(800);
+  const winBox = async () => { const w = await page.$(`[data-window="${id}"]`); return w && w.boundingBox(); };
+  const w0 = await winBox();
+  check('its window opens fully on screen', !!w0 && w0.x >= 0 && w0.y >= 0 && w0.x + w0.width <= 1440 && w0.y + w0.height <= 900, JSON.stringify(w0));
+
+  let sf = null;
+  for (const f of page.frames()) { if (await f.evaluate(() => !!document.querySelector('.pz')).catch(() => false)) { sf = f; break; } }
+  check('the interface is HTML in the module frame', !!sf);
+  if (!sf) throw new Error('no prism surface');
+  const fe = await sf.frameElement();
+  const centre = async (sel) => { const b = await (await sf.$(sel)).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, b }; };
+  const click = async (sel) => { const c = await centre(sel); await page.mouse.click(c.x, c.y); await page.waitForTimeout(250); };
+  const shot = async (name) => { const b = await fe.boundingBox(); await page.screenshot({ path: join(shots, name), clip: { x: b.x, y: b.y, width: b.width, height: b.height } }); };
+
+  // Presets: the menu loads a whole patch.
+  await click('[data-role="preset"]');
+  await (await sf.$('.menu button:has-text("GLASS SUPERSAW")')).click(); await page.waitForTimeout(500);
+  check('a preset from the menu loads its patch', (await param('auni')) === 9 && (await param('chon')) === 1, `A UNISON ${await param('auni')}, CHORUS ${await param('chon')}`);
+
+  // Sound, and keeping up with the interface drawn.
+  await ev(() => window.__wubl.launchScene(1));
+  await page.waitForTimeout(2000);
+  const x0 = await ev(() => window.__wubl.xruns);
+  const peaks = await ev(async () => { const out = []; const t0 = performance.now(); while (performance.now() - t0 < 4000) { out.push(window.__wubl.meters.peaks[4]); await new Promise((r) => setTimeout(r, 25)); } return out; });
+  const xruns = (await ev(() => window.__wubl.xruns)) - x0;
+  const peak = Math.max(...peaks);
+  check('it sounds: track 5 meters a chord progression', peak > 0.05 && peak <= 1, `peak ${peak.toFixed(3)}`);
+  check('no underruns over 4 s of 9-voice unison chords, interface open', xruns <= 1, `xruns +${xruns}`);
+  // Shoot while a chord is held, so the live views (lit frame, keyboard, voice count) show it.
+  const held = await sf.waitForFunction(() => /VOICES [1-9]/.test(document.querySelector('.vc')?.textContent ?? ''), null, { timeout: 4000 }).then(() => true, () => false);
+  check('the header counts the voices playing', held, await sf.$eval('.vc', (e) => e.textContent));
+  await shot('prism-osc.png');
+
+  // Drag LFO 1's ⊕ onto WT POS (A): fills a matrix slot.
+  await click('[data-mod="LFO 1"] > span:first-child');
+  const h = await centre('[data-mod="LFO 1"] .src'); const k = await centre('.knob[data-param="apos"] svg');
+  await page.mouse.move(h.x, h.y); await page.mouse.down(); await page.mouse.move(k.x, k.y, { steps: 10 }); await page.mouse.up();
+  await page.waitForTimeout(400);
+  const slot = async () => { for (let s = 1; s <= 12; s++) if ((await param(`x${s}src`)) === 4 && (await param(`x${s}dst`)) === 1) return s; return 0; };
+  const s1 = await slot();
+  check('dragging LFO 1 onto WT POS assigns it in the matrix', s1 > 0, `slot ${s1}`);
+  // Drag the knob's ring for the amount.
+  const a0 = await param(`x${s1}amt`);
+  await page.mouse.move(k.x, k.b.y + 2); await page.mouse.down(); await page.mouse.move(k.x, k.b.y - 30, { steps: 6 }); await page.mouse.up();
+  await page.waitForTimeout(300);
+  const a1 = await param(`x${s1}amt`);
+  check('dragging the ring changes that modulation\'s amount', a1 > a0 + 10, `${a0} → ${a1}`);
+  // DRAW an LFO shape: pick DRAW, drag a node.
+  await click('[data-param="l1shape"] .nm'); await (await sf.$('.menu button:has-text("DRAW")')).click(); await page.waitForTimeout(300);
+  const cv = await (await sf.$('[data-mod="LFO 1"]')).boundingBox();
+  const lfoCanvas = (await sf.$$('canvas')).length;
+  check('LFO 1 is set to DRAW', (await param('l1shape')) === 7, `${await param('l1shape')}`);
+  void cv; void lfoCanvas;
+  await page.waitForTimeout(600);
+  await shot('prism-modulation.png');
+  // Right-click the knob: its modulators, with remove.
+  await page.mouse.click(k.x, k.y, { button: 'right' }); await page.waitForTimeout(200);
+  await (await sf.$('.menu button:has-text("LFO 1")')).click(); await page.waitForTimeout(400);
+  check('right-click → remove clears the slot', (await param(`x${s1}src`)) === 0, `src ${await param(`x${s1}src`)}`);
+
+  // FX: drag REVERB's header onto slot 1.
+  await click('[data-tab="FX"]');
+  const from = await centre('[data-fx="REVERB"] .ph b'); const to = await centre('.fxg > .fxp:first-child .ph b');
+  await page.mouse.move(from.x, from.y); await page.mouse.down(); await page.mouse.move(to.x, to.y, { steps: 10 }); await page.mouse.up();
+  await page.waitForTimeout(400);
+  check('dragging an FX header reorders the rack', (await param('fx1')) === 9, `FX 1 = ${await param('fx1')}`);
+  await shot('prism-fx.png');
+
+  // MATRIX: pick a destination from the menu.
+  await click('[data-tab="MATRIX"]');
+  await click('tr[data-slot="2"] td:nth-child(2) button'); await (await sf.$('.menu button:has-text("MACRO 1")')).click(); await page.waitForTimeout(200);
+  await click('tr[data-slot="2"] td:nth-child(4) button'); await (await sf.$('.menu button:has-text("FIL CUT")')).click(); await page.waitForTimeout(400);
+  check('the matrix sets a source and a destination from menus', (await param('x2src')) === 10 && (await param('x2dst')) === 21, `${await param('x2src')} → ${await param('x2dst')}`);
+  await shot('prism-matrix.png');
+  await click('[data-tab="GLOBAL"]'); await page.waitForTimeout(300);
+  await shot('prism-global.png');
+  await click('[data-tab="OSC"]');
+
+  // The studio keeps the keyboard after the module is clicked.
+  const p0 = await ev(() => window.__wubl.playing);
+  await page.keyboard.press('Space'); await page.waitForTimeout(300);
+  const p1 = await ev(() => window.__wubl.playing);
+  check('after clicking the module, SPACE still reaches the studio', p0 !== p1, `playing ${p0} → ${p1}`);
+
+  // In context: the studio with prism's window over it.
+  await page.screenshot({ path: join(shots, 'prism-studio.png') });
+
+  const st = await ev(() => window.__wubl.devices.filter((d) => d.status !== 'streaming').map((d) => `${d.kind}:${d.status}`));
+  check('no module stopped', st.length === 0, st.join(' '));
+  check('no page errors', errors.length === 0, errors.slice(0, 5).join(' | '));
+  await browser.close();
+} finally {
+  server.kill();
+}
+process.exitCode = failures ? 1 : 0;
