@@ -53,7 +53,7 @@ export function op1Surface(screen: Screen, cfg: SurfaceConfig) {
       (shift && cfg.shift ? cfg.shift : cfg.t1).forEach((id, i) => { text[i] = fmt(id, pv[id] ?? spec.get(id)!.default); });
       const notes: number[] = [];
       for (const [n, at] of view.activity) if (now - at < 250) notes.push(n);
-      const st: ScreenState = { v, s, shift, text, t: (now - t0) / 1000, level: meter.level, notes, touched };
+      const st: ScreenState = { v, s, shift, text, t: (now - t0) / 1000, level: meter.level, notes, touched, aux: meter.aux, ...(meter.bands ? { bands: meter.bands } : {}) };
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.save(); screen.draw(g, st); g.restore();
     };

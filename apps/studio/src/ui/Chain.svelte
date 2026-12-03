@@ -35,6 +35,12 @@
         <div class="top">
           <button class="dot" style:background={ref.bypass ? 'transparent' : STATUS[info?.status ?? 'loading']} title={ref.bypass ? 'Bypassed' : say(info?.error ?? info?.status ?? 'loading')} aria-label="Bypass" onclick={(e) => { e.stopPropagation(); store.toggleBypass(ref.id); }}></button>
           <span class="dname">{hello?.name ?? ref.kind.slice(0, 12)}</span>
+          {#if slot === 0 && hello?.sidechain}
+            {@const sc = store.sidechainOf(store.track)}
+            <span class="sc" class:off={!sc} data-card-sc={sc ? (sc.kind === 'live' ? 'live' : sc.track) : 'none'}
+              style:--sc={sc?.kind === 'track' ? store.project.tracks[sc.track]?.color : 'var(--muted)'}
+              title={sc ? `Sidechain from ${sc.kind === 'live' ? 'the live input' : `track ${sc.track + 1}`} (pick in the inspector)` : 'No sidechain: pick a source in the inspector'}>SC ← {sc ? (sc.kind === 'live' ? 'LIVE' : sc.track + 1) : '—'}</span>
+          {/if}
           <span class="pages">
             {#each hello?.pages ?? [] as pg, i (pg.name)}
               <button class:on={page === i} onclick={(e) => { e.stopPropagation(); store.selectModule(slot); store.page = i; }}>{pg.name}</button>
@@ -87,6 +93,8 @@
   .ui-slot > :global(.slot) { flex: 1; height: auto !important; }
   .tool { border: 0; border-radius: 2px; padding: 1px 5px; background: #1C1C22; color: var(--muted); font: 700 9px var(--mono); }
   .tool.on { background: var(--text); color: var(--ground); }
+  .sc { border: 1px solid var(--sc); border-radius: 2px; padding: 0 4px; color: var(--sc); font: 700 9px var(--mono); white-space: nowrap; }
+  .sc.off { opacity: 0.6; }
   .encs { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: center; padding: 4px; }
   .stopped { padding: 6px; display: flex; flex-direction: column; gap: 4px; color: var(--pink); font-size: 11px; }
   .stopped button { align-self: flex-start; border: 0; border-radius: 2px; padding: 2px 6px; background: var(--pink); color: var(--ground); font: 800 10px var(--mono); }

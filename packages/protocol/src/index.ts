@@ -1,5 +1,5 @@
 /**
- * wubl device protocol v0.2, carried as NAP-INC channel payloads
+ * wubl device protocol v0.3, carried as NAP-INC channel payloads
  * (napplet/naps@377bf93). One channel per device, opened by the shell.
  *
  * Flow: shell opens channel → device `hello` → shell `configure` → device `ready`
@@ -11,9 +11,16 @@
  * frame of the note-on they modify (after param events, before the note-on).
  * Parameter locks (per-note param values) are handled by the shell with plain
  * `param` events; devices need nothing for them.
+ *
+ * 0.3 (backward compatible with 0.1 and 0.2 devices): `hello.sidechain: true`
+ * declares a sidechain (modulator) input. The user picks its source (another
+ * track's chain output, pre-fader, or the live input); the shell sends it as
+ * `render.sidechain`, same encoding and length as `block.pcm`, aligned to the
+ * same frames. No `sidechain` in a render means silence. Only devices that
+ * declared it ever receive it. The shell delivers it to instruments today.
  */
 
-export const PROTOCOL_VERSION = '0.2.0';
+export const PROTOCOL_VERSION = '0.3.0';
 
 export type Role = 'instrument' | 'effect';
 /** `f32`: interleaved stereo Float32Array (structured clone). `i16b64`: base64 Int16 fallback for runtimes that do not preserve typed arrays. */
@@ -79,6 +86,8 @@ export interface Hello {
   readonly voices?: readonly string[];
   /** Per-note effects this instrument accepts (protocol 0.2). */
   readonly noteFx?: readonly NoteFxSpec[];
+  /** Protocol 0.3: the device takes a sidechain (modulator) input, delivered as `render.sidechain`. */
+  readonly sidechain?: true;
 }
 
 export interface Configure {
@@ -111,6 +120,8 @@ export interface Render {
   readonly playing: boolean;
   /** Effects only: the input block, same encoding as `block.pcm`. */
   readonly input?: Pcm;
+  /** Protocol 0.3, devices that declared `hello.sidechain` only: the sidechain block, same encoding as `block.pcm`. Absent = silence. */
+  readonly sidechain?: Pcm;
 }
 
 export interface Block {
@@ -175,6 +186,7 @@ export function checkHello(m: unknown): Hello | string {
     if (!Array.isArray(m.noteFx) || m.noteFx.length > 32 || !m.noteFx.every(validNoteFx)) return 'bad noteFx';
     if (new Set((m.noteFx as NoteFxSpec[]).map((f) => f.id)).size !== m.noteFx.length) return 'duplicate noteFx ids';
   }
+  if (m.sidechain !== undefined && m.sidechain !== true) return 'bad sidechain';
   return m as unknown as Hello;
 }
 

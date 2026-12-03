@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatPosition, PPQ, regionEnd, TICKS_PER_BAR, TRACK_COLORS } from '@wubl/engine';
+  import { formatPosition, LIVE, PPQ, regionEnd, TICKS_PER_BAR, TRACK_COLORS } from '@wubl/engine';
   import { say, type Store } from '../state.svelte.ts';
 
   let { store }: { store: Store } = $props();
@@ -13,6 +13,12 @@
   const declaration = $derived(hello ? JSON.stringify({ ...hello, type: undefined }, null, 2) : '');
   const tv = $derived(store.tracks[store.track]);
   const region = $derived(store.region?.track === store.track ? store.selectedRegion : null);
+  /** Sidechain picker: only for an instrument that declared one (protocol 0.3). */
+  const takesSidechain = $derived(!!hello?.sidechain && store.deviceSlot === 0);
+  const scNow = $derived(takesSidechain ? store.sidechainOf(store.track) : null);
+  const scOk = $derived(takesSidechain ? store.sidechainChoices(store.track) : []);
+  /** The stored choice names something, but it resolves to none (a removed track, or a loop). */
+  const scIgnored = $derived(takesSidechain && !!ref?.sidechain && !scNow);
   /** "bars.beats" for a length in ticks. */
   const fmtLen = (t: number) => { const b = Math.floor(t / TICKS_PER_BAR); const q = Math.round((t % TICKS_PER_BAR) / PPQ); return q ? `${b}.${q}` : `${b}`; };
   function nudge(field: 'start' | 'length' | 'offset', dir: number, e: MouseEvent) {
@@ -94,6 +100,29 @@
         <div class="kv"><span>PROTOCOL</span><b>{hello?.protocol ?? '—'}</b></div>
         <div class="kv"><span>SHA256</span><b title={hash}>{hash.slice(0, 12)}…</b></div>
         <div class="kv"><span>NOTE FX</span><b>{hello?.noteFx?.map((f) => f.name).join(' ') || 'none'}</b></div>
+        {#if takesSidechain}
+          <div class="kv" data-sidechain-picker><span title="What modulates this instrument: another track's sound (before its fader, so it can stay muted) or the live input">SIDECHAIN</span>
+            <span class="seg">
+              <button class:on={!scNow} data-sc="none" onclick={() => store.setSidechain(store.track, null)}>—</button>
+              {#each store.project.tracks as tr, i (tr.id)}
+                <button class:on={scNow?.kind === 'track' && scNow.track === i} data-sc={i} disabled={!scOk[i]} title={i === store.track ? 'its own track' : scOk[i] ? `track ${i + 1}: ${tr.name}` : `track ${i + 1} already listens to this one`} style:--tc={tr.color} onclick={() => store.setSidechain(store.track, i)}>{i + 1}</button>
+              {/each}
+              <button class:on={scNow?.kind === 'live'} data-sc="live" title="The live input (asks for the microphone)" onclick={() => store.setSidechain(store.track, LIVE)}>LIVE</button>
+            </span>
+          </div>
+          {#if scIgnored}<div class="err">SIDECHAIN SOURCE IGNORED: ITS TRACK IS GONE OR IT WOULD LOOP</div>{/if}
+          {#if scNow?.kind === 'live'}
+            <div class="kv" data-live-state={store.live}><span>LIVE INPUT</span>
+              {#if store.live === 'on'}
+                <span class="seg"><b class="ok">ON</b><span class="lvl"><i style:width={`${Math.round(Math.min(1, store.liveLevel) * 100)}%`}></i></span><button onclick={() => store.disarmLive()}>OFF</button></span>
+              {:else if store.live === 'pending'}
+                <b>ASKING…</b>
+              {:else}
+                <span class="seg">{#if store.live === 'denied'}<b class="bad" title={store.liveError}>DENIED</b>{/if}<button data-live-arm onclick={() => void store.armLive()}>ARM</button></span>
+              {/if}
+            </div>
+          {/if}
+        {/if}
         <div class="kv"><span>BYPASS</span><span class="seg"><button class:on={!ref.bypass} onclick={() => ref.bypass && store.toggleBypass(ref.id)}>ON</button><button class:on={!!ref.bypass} onclick={() => !ref.bypass && store.toggleBypass(ref.id)}>BYPASS</button></span></div>
         <div class="kv"><span></span><span class="seg"><button onclick={() => void store.studio.reload(ref.id)}>RELOAD</button><button class="danger" onclick={() => store.removeDevice(store.track, store.deviceSlot)}>REMOVE</button></span></div>
       {:else}
@@ -128,6 +157,9 @@
   .seg button.on { background: var(--text); color: var(--ground); }
   .seg button.danger { color: var(--pink); }
   .seg button:disabled { opacity: 0.4; }
+  .seg button[data-sc]:not([data-sc='none']):not([data-sc='live']) { box-shadow: inset 0 -2px 0 var(--tc); }
+  .lvl { width: 48px; height: 8px; background: #1C1C22; border-radius: 1px; align-self: center; overflow: hidden; }
+  .lvl i { display: block; height: 100%; background: var(--green, #1FD18A); }
   .rv { min-width: 76px; text-align: center; font-size: 10.5px; }
   .wide { border: 0; border-radius: 2px; padding: 4px; background: #1C1C22; font: 700 10px var(--mono); }
   b.ok { color: var(--green); }

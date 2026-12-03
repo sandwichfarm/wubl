@@ -143,15 +143,15 @@ On kehto (now): `@wubl/host` mounts bundled device bytes as `srcdoc` directly th
 
 `wubl.project/1` JSON. Devices are referenced by napplet address plus verified artifact hash; bundled devices use a built-in id plus hash. Device state is an opaque blob obtained through `state.get`/`state.set`. Projects are stored in IndexedDB and can be exported and imported as files. WAV export uses the same deterministic render path as playback, faster than realtime where devices allow (devices render on receipt).
 
-## 4. Device protocol v0.2 (over NAP-INC)
+## 4. Device protocol v0.3 (over NAP-INC)
 
 There is one channel per device, opened by the shell to the device's endpoint (the shell mounted it, so it knows the endpoint id). No topics are used.
 
 | Message | Dir | Fields |
 |---|---|---|
-| `hello` | device → shell | `protocol` (semver), `role` (instrument/effect), `params`, `pages`, `surface?`, `voices`, `encodings`, `latency`, `noteFx?` (0.2) |
+| `hello` | device → shell | `protocol` (semver), `role` (instrument/effect), `params`, `pages`, `surface?`, `voices`, `encodings`, `latency`, `noteFx?` (0.2), `sidechain?` (0.3) |
 | `configure` | shell → device | `sampleRate`, `blockFrames`, `channels`, `encoding`, `lead` |
-| `render` | shell → device | `t0`, `frames`, `events[]` (`{ t, kind, … }` absolute sample frames: `on`, `off`, `param`, `fx` (0.2), `panic`), and for effects `input` (PCM) |
+| `render` | shell → device | `t0`, `frames`, `events[]` (`{ t, kind, … }` absolute sample frames: `on`, `off`, `param`, `fx` (0.2), `panic`), for effects `input` (PCM), and for devices that declared one `sidechain` (PCM, 0.3) |
 | `block` | device → shell | `t0`, `frames`, `pcm` |
 | `param` | both | `id`, `value`, `t?`. A surface edit flows back; the shell owns the value. |
 | `state.get` / `state.set` | shell ↔ device | project save and load |
@@ -164,6 +164,15 @@ The shell sends each device one `render` per block and the device replies with e
 - `hello.noteFx?: NoteFxSpec[]`, where each spec is `{ id, name, min, max, default, step?, options?, unit? }`. `name` is 1–3 characters, uppercase (`SLD`, `ACC`), and `id` is unique among the device's note FX and never starts with `p:`. `checkHello` rejects anything else.
 - The render event `{ t, kind: 'fx', note, id, value }` modifies the note-on of `note` at the same `t`. The shell sends only ids the instrument declared, and only for notes that carry a value. The device uses `default` for the others. At one frame the order is `panic`, `off`, `param`, `fx`, `on`.
 - Parameter locks are a shell feature, and devices need nothing for them. A clip note may carry `fx: [{ id: 'p:<paramId>', value }]`. The scheduler sends the lock as an ordinary `param` event at the note-on frame, before the `fx` and `on` events. At the note's release (its off, a retrigger, a clip change, stop or panic) it sends the base value: the project's value, or else the device's declared default. Overlapping locks on one param are last-writer-wins, and the base value comes back only when no note holding a lock on that param is still sounding. Locks never change the project's stored params.
+
+**0.3: sidechains.** Protocol 0.3 is backward compatible in the same way: a 0.1 or 0.2 device declares no sidechain and never receives one.
+
+- `hello.sidechain?: true` says the device takes a modulator input (the vocoder is the first). Any other value fails `checkHello`.
+- The user picks the source per device, stored as `DeviceRef.sidechain`: another track's id or `'live'`. The renderer, the loader and the UI all read it through one pure function, `resolveSidechains` (`packages/engine/src/sidechain.ts`). It drops a source on the device's own track, a track id that is gone, and any choice that would close a loop. With a loop, the lower-numbered track keeps its source.
+- A track source is that track's **chain output, pre-fader**: mute, volume and pan don't affect it, so a muted voice track can still drive a vocoder. A bypassed instrument still feeds it.
+- It is the **same block**, with no added latency. The sidechained instrument's `render` for `t0` is sent once the source track's last stage has replied for `t0`; a `SidechainRouter` holds those renders until then. Every waiting render is sent exactly once: with the block, or with no `sidechain` (silence) when the block will never come. That covers a source device that stopped or was removed, a block already late at the audible frame, and the start or end of an export. Chains of sidechains work (A → B → C). The added cost is one extra hop of the horizon, not a block of latency.
+- `render.sidechain` is the same encoding and length as `block.pcm`, frame-aligned with the render. No field means silence. Only devices that declared `sidechain` receive it. In 0.3 the shell delivers it to instruments; the field is role-agnostic so effects can follow without a protocol change.
+- **Live input.** Picking `LIVE` asks for the microphone, from that click. Capture runs in a second worklet (`packages/worklet/src/capture.ts`), which posts 512-frame chunks into a jitter buffer (`LiveFifo`). The buffer fills to 4 blocks before giving audio, refills after an underflow, and drops the oldest audio past 16 blocks. Live audio reaches the instrument about the lead plus about 43 ms late, and it is silence in an export, which stays deterministic. A project saved with a `LIVE` sidechain never asks for the mic on load: the inspector shows ARM.
 
 Per-note values live in the project as `Note.fx`. The shell side has three more parts:
 
