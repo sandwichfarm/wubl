@@ -328,6 +328,12 @@ importers:
         specifier: workspace:*
         version: link:../../packages/device
 
+  devices/prism:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+
   packages/device:
     dependencies:
       '@wubl/protocol':
