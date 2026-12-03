@@ -45,7 +45,7 @@
   </div>
   <nav aria-label="Centre view">
     {#each VIEWS as [v, label] (v)}
-      <button class:on={store.layout.centre.view === v && !store.layout.bottom.max} onclick={() => { store.setLayout((l) => ({ ...l, centre: { view: v }, bottom: { ...l.bottom, max: false } })); store.focus = 'centre'; }}>{label}</button>
+      <button class:on={store.layout.centre.view === v && !store.layout.bottom.max} data-view-tab={v} onclick={() => { store.setLayout((l) => ({ ...l, centre: { view: v }, bottom: { ...l.bottom, max: false } })); store.focus = 'centre'; }}>{label}</button>
     {/each}
   </nav>
   <div class="transport">

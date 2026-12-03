@@ -4,7 +4,7 @@
   import { say, type Store } from '../state.svelte.ts';
   import { ENCODER_COLORS, ENCODER_KEYS } from './keys.ts';
   import SurfaceSlot from './SurfaceSlot.svelte';
-  import { openMenu } from './gesture.ts';
+  import { openMenu, primary } from './gesture.ts';
   import { paramMenu } from './menus.ts';
 
   /** Every parameter of every module in the chain, as bar rows. The current page's four rows carry Q W E R. */
@@ -36,7 +36,7 @@
   };
 
   function drag(ref: DeviceRef, spec: ParamSpec, e: PointerEvent) {
-    if (e.button !== 0) return;
+    if (!primary(e)) return;
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
     const set = (ev: PointerEvent) => {

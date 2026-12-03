@@ -29,7 +29,7 @@
   };
 
   function regionPointer(e: PointerEvent, track: number, r: Region) {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || e.ctrlKey) return;
     e.stopPropagation();
     store.selectRegion(track, r.id);
     store.focus = 'centre';
@@ -127,7 +127,7 @@
   }
 
   function rulerPointer(e: PointerEvent) {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || e.ctrlKey) return;
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
     const a = tickAt(e.clientX);
@@ -240,7 +240,7 @@
     {/each}
   </div>
 
-  <div class="area" bind:this={area} style:--bars={bars}>
+  <div class="area" bind:this={area} style:--bars={bars} data-total={total}>
     <div class="ruler" role="slider" tabindex="-1" aria-label="Song position: click to move, drag to set the loop" aria-valuemin={0} aria-valuemax={total} aria-valuenow={store.cue} onpointerdown={rulerPointer}>
       {#each Array.from({ length: bars / rulerStep }, (_, i) => i * rulerStep) as b (b)}
         <span class="bn" class:major={b % 4 === 0} style:left={pct(b * BAR)}>{b + 1}</span>

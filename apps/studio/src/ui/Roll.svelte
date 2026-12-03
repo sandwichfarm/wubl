@@ -3,7 +3,7 @@
   import { TICKS_PER_STEP, type Note } from '@wubl/engine';
   import type { PaneId, Store } from '../state.svelte.ts';
   import EditorSide from './EditorSide.svelte';
-  import { openMenu, SEP } from './gesture.ts';
+  import { openMenu, primary, SEP } from './gesture.ts';
 
   let { store, pane }: { store: Store; pane: PaneId } = $props();
   const t = $derived(store.selectedTrack);
@@ -53,7 +53,7 @@
 
   let dragNote: { note: Note; startX: number; cellW: number } | null = null;
   function down(pitch: number, step: number, e: PointerEvent) {
-    if (e.button !== 0) return;
+    if (!primary(e)) return;
     cur = { row: pitch, step };
     store.focus = pane;
     const hit = noteAt(pitch, step);
@@ -78,7 +78,9 @@
    */
   function noteMove(e: PointerEvent, hit: Note) {
     if (!clip) return;
-    const cell = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const cellEl = e.currentTarget as HTMLElement;
+    const cell = cellEl.getBoundingClientRect();
+    try { cellEl.setPointerCapture(e.pointerId); } catch { /* the buttons check covers it */ }
     const base = clip.notes;
     const moving = selected.length ? selected : [hit];
     const key = `gesture:roll:${performance.now()}`;
@@ -96,6 +98,7 @@
       dragCopy = copy && (ds !== 0 || dp !== 0) ? { n: shifted.length } : null;
     };
     const mv = (ev: PointerEvent) => {
+      if (ev.buttons === 0) { done(true); return; }
       const dx = ev.clientX - e.clientX;
       const dy = ev.clientY - e.clientY;
       if (!moved && Math.hypot(dx, dy) < 4) return;
@@ -144,6 +147,7 @@
     openMenu(store, e, `${tg.length > 1 ? `${tg.length} notes` : `note · ${pname(hit.pitch)}`} · step ${hit.tick / TICKS_PER_STEP + 1}`, [
       { label: 'Duplicate after', hint: '⌥-drag', run: span && Math.min(...tg.map((n) => n.tick)) + span * 2 <= L ? () => { const c = tg.map((n) => ({ ...n, tick: n.tick + span })); store.setNotes((ns) => [...ns, ...c]); selected = c; } : undefined },
       { label: 'Velocity', row: [0.25, 0.5, 0.8, 1].map((v) => ({ label: `${Math.round(v * 100)}`, on: tg.every((n) => n.vel === v), run: () => setVel(v) })) },
+      { label: 'Quantise to 1/16', run: () => store.setNotes((ns) => ns.map((n) => (tg.includes(n) ? { ...n, tick: Math.min(L - TICKS_PER_STEP, Math.round(n.tick / TICKS_PER_STEP) * TICKS_PER_STEP) } : n))) },
       { label: 'Transpose', row: [-12, -1, 1, 12].map((d) => ({ label: d > 0 ? `+${d}` : `${d}`, run: () => store.transpose(d, tg) })) },
       SEP,
       { label: 'Delete', hint: 'BKSP', danger: true, run: () => { store.setNotes((ns) => ns.filter((n) => !tg.includes(n))); selected = []; } },
@@ -164,7 +168,7 @@
   function dragUp() { dragNote = null; window.removeEventListener('pointermove', dragMove); }
 
   function velDrag(n: Note, e: PointerEvent) {
-    if (e.button !== 0) return;
+    if (!primary(e)) return;
     const el = (e.currentTarget as HTMLElement).parentElement!;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     let target = n;
@@ -284,5 +288,5 @@
   .vlane { position: relative; margin: 3px 0; }
   .vb { position: absolute; bottom: 0; width: 5px; border: 0; padding: 0; cursor: ns-resize; touch-action: none; }
   .vb.sel { outline: 1px solid var(--text); }
-  .rtip { position: absolute; right: 12px; top: 8px; z-index: 5; background: var(--text); color: var(--ground); font: 700 10px var(--mono); padding: 3px 6px; border-radius: 2px; pointer-events: none; }
+  .rtip { position: absolute; right: 12px; bottom: 72px; z-index: 5; background: var(--text); color: var(--ground); font: 700 10px var(--mono); padding: 3px 6px; border-radius: 2px; pointer-events: none; }
 </style>

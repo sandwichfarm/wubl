@@ -115,7 +115,7 @@ try {
   await page.click(cell(3, 0));
   st = await S();
   check('a plain click still selects (no drag)', st.track === 3 && st.scene === 0);
-  await ev(() => { const s = window.__wubl; s.stopAll(); if (s.playing) s.togglePlay(); });
+  await ev(() => { const s = window.__wubl; s.stopAll(); if (s.studio.scheduler.playing) s.togglePlay(); });
   void before;
 
   // ---------------------------------------------------------------- scenes
@@ -194,7 +194,7 @@ try {
   await page.screenshot({ path: join(shots, 'interactions-region-menu.png') });
   check('region menu: duplicate, split, loop, make unique, delete', await page.locator('[data-context-menu]').innerText().then((t) => ['Duplicate', 'Split at playhead', 'Loop it', 'Make unique', 'Delete'].every((w) => t.includes(w))));
   await reset();
-  await ev(() => { const s = window.__wubl; s.stopAll(); if (s.playing) s.togglePlay(); s.seek(3840); });
+  await ev(() => { const s = window.__wubl; s.stopAll(); if (s.studio.scheduler.playing) s.togglePlay(); s.seek(3840); });
   await page.mouse.click(r5.x + r5.width / 2, r5.y + r5.height / 2, { button: 'right' });
   await menuItem('Split at playhead').click();
   check('Split at playhead cuts the region in two', await ev(() => window.__wubl.arrangement.lanes[5].length) === 2);
@@ -220,6 +220,67 @@ try {
   await page.waitForTimeout(120);
   check('right-click a note: velocity, transpose, delete', await page.locator('[data-context-menu]').innerText().then((t) => t.includes('Velocity') && t.includes('Transpose') && t.includes('Delete')));
   await reset();
+
+  // ---------------------------------------------------------------- frames, ctrl-click, rename, clip → timeline, playback
+  await ev(() => { const s = window.__wubl; s.usePreset('COMPOSE'); s.track = 0; s.scene = 1; s.deviceSlot = 0; });
+  await page.waitForTimeout(500);
+  const frameBox = await page.evaluate(() => {
+    for (const f of document.querySelectorAll('iframe')) { const r = f.getBoundingClientRect(); if (r.left >= 0 && r.width > 40 && r.height > 40 && r.left < innerWidth) return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+    return null;
+  });
+  if (frameBox) {
+    await drag(await center(cell(1, 1)), frameBox);
+    const stuck = await ev(() => ({ view: !!window.__wubl.dragView, attr: document.documentElement.dataset.drag ?? null }));
+    check('releasing a drag over a module frame ends it (no stuck ghost)', !stuck.view && stuck.attr === null, JSON.stringify(stuck));
+  } else check('releasing a drag over a module frame ends it (no stuck ghost)', false, 'no visible module frame');
+
+  await ev(() => { const s = window.__wubl; s.track = 1; s.scene = 1; s.setLayout((l) => ({ ...l, bottom: { open: true, view: 'roll', max: false } })); });
+  await page.waitForTimeout(300);
+  const nBefore = await ev(() => window.__wubl.selectedClip.notes.length);
+  const emptyCell = page.locator('.rc:not(.on)').nth(40);
+  await emptyCell.click({ modifiers: ['Control'] });
+  await page.waitForTimeout(120);
+  check('a macOS ctrl-click in the roll adds no note', await ev(() => window.__wubl.selectedClip.notes.length) === nBefore);
+  await reset();
+
+  await page.click(cell(2, 0), { button: 'right' });
+  await menuItem('Rename').click();
+  await page.keyboard.press('Meta+A');
+  await page.keyboard.type('HOOK');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(120);
+  check('clip menu → Rename renames the clip in place', (await S()).names[2][0] === 'HOOK', (await S()).names[2][0]);
+
+  const regions2 = await ev(() => window.__wubl.arrangement.lanes[2].length);
+  const src = await center(cell(2, 0));
+  await page.mouse.move(src.x, src.y);
+  await page.mouse.down();
+  const tab = await center('[data-view-tab="timeline"]');
+  await page.mouse.move(src.x + 10, src.y + 10, { steps: 3 });
+  await page.mouse.move(tab.x, tab.y, { steps: 8 });
+  await page.waitForTimeout(400);
+  const laneBox = await page.locator('.lane[data-lane="2"]').boundingBox();
+  await page.mouse.move(laneBox.x + laneBox.width * 0.55, laneBox.y + laneBox.height / 2, { steps: 10 });
+  await page.waitForTimeout(100);
+  await page.screenshot({ path: join(shots, 'interactions-clip-to-timeline.png') });
+  await page.mouse.up();
+  await page.waitForTimeout(150);
+  check('drag a clip onto the TIMELINE tab, then onto its lane: placed there', await ev(() => window.__wubl.arrangement.lanes[2].length) === regions2 + 1);
+
+  // Moving a playing track or row keeps the same clip playing.
+  await ev(() => { const s = window.__wubl; s.usePreset('COMPOSE'); if (!s.studio.scheduler.playing) s.togglePlay(); s.launch(2, 1); });
+  await page.waitForFunction(() => window.__wubl.tracks[2]?.slot === 1, null, { timeout: 5000 }).catch(() => {});
+  await page.waitForTimeout(300);
+  await drag(await center('.head[data-drop-track="2"]'), await center('.head[data-drop-track="0"]'));
+  await page.waitForTimeout(300);
+  const tv = await ev(() => ({ names: window.__wubl.project.tracks.map((t) => t.name).slice(0, 3), slot0: window.__wubl.tracks[0]?.slot, slot2: window.__wubl.tracks[2]?.slot }));
+  check('moving a playing track: its clip keeps playing on it', tv.names[0] === 'KEYS' && tv.slot0 === 1, JSON.stringify(tv));
+  await drag(await center('.scene[data-drop-scene="1"]'), await center('.scene[data-drop-scene="5"]'));
+  await page.waitForTimeout(300);
+  const tv2 = await ev(() => ({ slot0: window.__wubl.tracks[0]?.slot, name: window.__wubl.project.tracks[0].slots[window.__wubl.tracks[0]?.slot ?? 0]?.name }));
+  check('moving a playing scene row: the clip follows its row', tv2.slot0 === 5 && tv2.name === 'STAB', JSON.stringify(tv2));
+  await ev(() => { const s = window.__wubl; s.undo(); s.undo(); s.stopAll(); if (s.studio.scheduler.playing) s.togglePlay(); });
+  await page.waitForTimeout(200);
 
   // ---------------------------------------------------------------- keyboard menu
   await page.click(cell(1, 1));

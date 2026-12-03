@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { DeviceRef } from '@wubl/engine';
-  import { dragGesture, dragJustEnded, openMenu, SEP } from './gesture.ts';
+  import { dragGesture, dragJustEnded, openMenu, primary, SEP } from './gesture.ts';
   import { moduleMenu, moduleTarget, trackMenu, trackTarget } from './menus.ts';
   import { TRACKS } from '@wubl/engine';
   import type { Store } from '../state.svelte.ts';
@@ -13,7 +13,7 @@
   const SCALE = ['+6', '0', '-12', '-24', '-48', '-∞'];
 
   function drag(e: PointerEvent, set: (db: number) => void) {
-    if (e.button !== 0) return;
+    if (!primary(e)) return;
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
     const at = (ev: PointerEvent) => {
@@ -27,7 +27,7 @@
     el.onpointerup = () => { el.onpointermove = null; };
   }
   function panDrag(e: PointerEvent, i: number) {
-    if (e.button !== 0) return;
+    if (!primary(e)) return;
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
     let x = e.clientX;

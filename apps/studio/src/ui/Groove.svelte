@@ -6,7 +6,7 @@
   import { trackMenu, trackTarget } from './menus.ts';
 
   let { store }: { store: Store } = $props();
-  let renaming = $state<{ kind: 'track' | 'scene'; i: number } | null>(null);
+  let renaming = $state<{ kind: 'track' | 'scene' | 'clip'; i: number; r?: number } | null>(null);
 
   const fmtVol = (v: number) => (v <= -70 ? '-inf' : v.toFixed(1));
   const fmtPan = (p: number) => (Math.abs(p) < 0.01 ? 'C' : `${p < 0 ? 'L' : 'R'}${Math.round(Math.abs(p) * 50)}`);
@@ -51,6 +51,7 @@
     openMenu(store, e, `clip · ${clip.name} · ${t.name}`, [
       { label: store.tracks[i]?.slot === r && store.playing ? 'Stop' : 'Launch', hint: 'ENTER', run: () => store.launch(i, r) },
       { label: 'Edit', hint: 'dbl-click', run: () => store.openEditor() },
+      { label: 'Rename', run: () => (renaming = { kind: 'clip', i, r }) },
       SEP,
       { label: 'Duplicate', hint: '⌘D · ⌥-drag', run: () => store.duplicateClip(i, r) },
       { label: 'Copy', hint: '⌘C', run: () => store.copyClip() },
@@ -85,7 +86,28 @@
     if (!clip) return;
     dragGesture(store, e, {
       ghost: { label: `▶ ${clip.name}`, color: t.color },
-      resolve: (el) => {
+      resolve: (el, x) => {
+        // Hover the TIMELINE tab to open it, then drop on the clip's own lane to place it there.
+        const tab = dropEl(el, 'view-tab');
+        if (tab?.dataset.viewTab === 'timeline') {
+          if (store.layout.centre.view !== 'timeline') store.setLayout((l) => ({ ...l, centre: { view: 'timeline' } }));
+          return { rect: tab.getBoundingClientRect(), label: 'TIMELINE', verb: () => 'OPEN', copyable: false, apply: () => {} };
+        }
+        const lane = dropEl(el, 'lane');
+        if (lane) {
+          if (Number(lane.dataset.lane) !== i) return null;
+          const area = lane.closest('[data-total]') as HTMLElement | null;
+          const total = Number(area?.dataset.total ?? 0);
+          if (!total) return null;
+          const lr = lane.getBoundingClientRect();
+          const at = Math.max(0, Math.floor((((x - lr.left) / lr.width) * total) / TICKS_PER_BAR) * TICKS_PER_BAR);
+          const w = (clip.lengthTicks / total) * lr.width;
+          return {
+            rect: new DOMRect(lr.left + (at / total) * lr.width, lr.top + 3, w, lr.height - 6),
+            label: `${t.name} · bar ${at / TICKS_PER_BAR + 1}`, verb: () => 'PLACE', copyable: false,
+            apply: () => { store.placeClip(i, r, at); },
+          };
+        }
         const c = dropEl(el, 'drop-cell');
         if (!c) return null;
         const [ti, ri] = c.dataset.dropCell!.split(':').map(Number) as [number, number];
@@ -142,6 +164,7 @@
     const v = (e.currentTarget as HTMLInputElement).value;
     if (renaming?.kind === 'track') store.renameTrack(renaming.i, v);
     else if (renaming?.kind === 'scene') store.renameScene(renaming.i, v);
+    else if (renaming?.kind === 'clip') { select(renaming.i, renaming.r!); store.renameClip(v); }
     renaming = null;
   }
 </script>
@@ -173,6 +196,9 @@
         {@const tv = store.tracks[i]}
         {@const playing = tv?.slot === r && store.playing}
         {@const queued = tv?.queued === r}
+        {#if renaming?.kind === 'clip' && renaming.i === i && renaming.r === r && clip}
+          {@render renamer(clip.name)}
+        {:else}
         <button class="cell" class:filled={!!clip} class:playing class:queued class:cursor={store.track === i && store.scene === r}
           style:--c={t.color}
           aria-label={clip ? `${t.name} ${clip.name}${playing ? ' playing' : ''}` : `${t.name} empty slot ${r + 1}`}
@@ -185,6 +211,7 @@
             {#if playing}<span class="prog" style:transform={`scaleX(${tv?.progress ?? 0})`}></span>{/if}
           {/if}
         </button>
+        {/if}
       {/each}
       {#if renaming?.kind === 'scene' && renaming.i === r}
         {@render renamer(scene.name)}

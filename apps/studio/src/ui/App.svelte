@@ -283,7 +283,7 @@
   });
 
   function resizeBottom(e: PointerEvent) {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || e.ctrlKey) return;
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
     const y0 = e.clientY;

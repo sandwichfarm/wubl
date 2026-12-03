@@ -8,7 +8,7 @@
 
 {#if d}
   <div class="layer" aria-hidden="true" data-drag-layer>
-    <div class="src" style:left="{d.source.left}px" style:top="{d.source.top}px" style:width="{d.source.width}px" style:height="{d.source.height}px"></div>
+    {#if d.source}<div class="src" style:left="{d.source.left}px" style:top="{d.source.top}px" style:width="{d.source.width}px" style:height="{d.source.height}px"></div>{/if}
     {#if d.rect}<div class="drop" style:left="{d.rect.left}px" style:top="{d.rect.top}px" style:width="{d.rect.width}px" style:height="{d.rect.height}px"></div>{/if}
     {#if d.bar}<div class="bar" style:left="{d.bar.x}px" style:top="{d.bar.y}px" style:width="{Math.max(3, d.bar.w)}px" style:height="{Math.max(3, d.bar.h)}px"></div>{/if}
     <div class="ghost" class:dark={d.ghost.dark} style:left="{d.x - d.ghost.dx}px" style:top="{d.y - d.ghost.dy}px" style:width="{d.ghost.w}px" style:height="{Math.min(d.ghost.h, 64)}px" style:--c={d.ghost.color}>

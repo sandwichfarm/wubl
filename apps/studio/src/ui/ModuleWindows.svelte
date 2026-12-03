@@ -12,7 +12,7 @@
   const BAR = 24;
 
   function drag(id: string, e: PointerEvent, kind: 'move' | 'size') {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || e.ctrlKey) return;
     if ((e.target as HTMLElement).closest('button')) return;
     const w = store.windows.find((x) => x.id === id);
     const sz = store.hello(store.findDevice(id)?.ref ?? null)?.surface;

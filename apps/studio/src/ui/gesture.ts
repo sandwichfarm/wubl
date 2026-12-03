@@ -51,7 +51,8 @@ export interface DragView {
   readonly tip: string | null;
   readonly rect: DOMRect | null;
   readonly bar: DropTarget['bar'] | null;
-  readonly source: DOMRect;
+  /** Null once the source is off screen (the view changed under the drag). */
+  readonly source: DOMRect | null;
 }
 
 export interface DragOptions {
@@ -69,9 +70,15 @@ const THRESHOLD = 4;
 let justDragged = 0;
 export const dragJustEnded = () => performance.now() - justDragged < 300;
 
+/** A press that is a left-button press (macOS ctrl-click is a right-click: it opens the menu instead). */
+export const primary = (e: PointerEvent | MouseEvent) => e.button === 0 && !e.ctrlKey;
+
 export function dragGesture(store: Store, e: PointerEvent, o: DragOptions): void {
-  if (e.button !== 0) return;
-  const src = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  if (!primary(e)) return;
+  const srcEl = e.currentTarget as HTMLElement;
+  const src = srcEl.getBoundingClientRect();
+  // Capture, so the release still reaches us over a module frame (iframes swallow pointer events).
+  try { srcEl.setPointerCapture(e.pointerId); } catch { /* not capturable: the buttons check below covers it */ }
   const x0 = e.clientX;
   const y0 = e.clientY;
   let started = false;
@@ -86,7 +93,7 @@ export function dragGesture(store: Store, e: PointerEvent, o: DragOptions): void
     const copy = alt && copyable && (target?.copyable ?? true);
     const verb = target?.verb?.(copy) ?? (copy ? '⌥ COPY' : 'MOVE');
     store.dragView = {
-      x: last.x, y: last.y, copy, source: src,
+      x: last.x, y: last.y, copy, source: srcEl.isConnected ? src : null,
       // Big sources (a chain card) lift as a title-sized ghost held where it was grabbed.
       ghost: { ...o.ghost, w: Math.min(src.width, 240), h: Math.min(src.height, 44), dx: Math.min(x0 - src.left, 220), dy: Math.min(y0 - src.top, 34) },
       tip: target ? `${verb} → ${target.label}` : null,
@@ -95,6 +102,8 @@ export function dragGesture(store: Store, e: PointerEvent, o: DragOptions): void
     document.documentElement.dataset.drag = copy ? 'copy' : target ? 'move' : 'none';
   };
   const move = (ev: PointerEvent) => {
+    // Released somewhere we didn't hear about: treat it as the drop.
+    if (ev.buttons === 0) { up(ev); return; }
     last = { x: ev.clientX, y: ev.clientY };
     alt = ev.altKey;
     if (!started) {
@@ -116,9 +125,8 @@ export function dragGesture(store: Store, e: PointerEvent, o: DragOptions): void
     window.removeEventListener('pointercancel', cancel, true);
     window.removeEventListener('keydown', key, true);
     window.removeEventListener('keyup', key, true);
-    delete document.documentElement.dataset.drag;
     store.dragView = null;
-    if (!started) return;
+    if (!started) { delete document.documentElement.dataset.drag; return; }
     justDragged = performance.now();
     // Cancelled with the button still down: the release that follows mustn't click either.
     if (!drop) window.addEventListener('pointerup', () => { justDragged = performance.now(); }, { capture: true, once: true });
@@ -126,8 +134,10 @@ export function dragGesture(store: Store, e: PointerEvent, o: DragOptions): void
       update();
       store.dragView = null;
       const t = target as DropTarget | null;
+      delete document.documentElement.dataset.drag;
       if (t) t.apply(alt && copyable && (t.copyable ?? true));
     }
+    delete document.documentElement.dataset.drag;
   }
   window.addEventListener('pointermove', move, true);
   window.addEventListener('pointerup', up, true);

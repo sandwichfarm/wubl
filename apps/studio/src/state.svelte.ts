@@ -431,11 +431,31 @@ export class Store {
   }
 
   private apply(next: Project, devices: boolean): void {
+    const prev = this.project;
     this.project = next;
+    if (prev) this.followReorder(prev, next);
     this.studio.setProject(next);
     if (devices) void this.studio.syncDevices();
     clearTimeout(this.saveTimer);
     this.saveTimer = window.setTimeout(() => void saveProject(this.project), 400);
+  }
+
+  /**
+   * Tracks and scene rows can be moved (drags, menus, and their undo). The scheduler keeps play state by
+   * position, so tell it where each one went: a playing clip keeps playing on its own track, from its own row.
+   */
+  private followReorder(prev: Project, next: Project): void {
+    if (prev.tracks === next.tracks && prev.scenes === next.scenes) return;
+    const from = next.tracks.map((t) => prev.tracks.findIndex((x) => x.id === t.id));
+    if (from.some((j, i) => j !== i)) this.studio.scheduler.reorderTracks(from);
+    if (prev.scenes !== next.scenes) {
+      const to = prev.scenes.map((sc, r) => {
+        const k = next.scenes.indexOf(sc);
+        // Replaced in place (a rename) is the same row.
+        return k >= 0 ? k : next.scenes[r] && !prev.scenes.includes(next.scenes[r]!) ? r : -1;
+      });
+      if (to.some((k, r) => k !== r)) this.studio.scheduler.remapRows(to);
+    }
   }
 
   /** Replace the project without history (load, new, demo): the old song is one undo away. */
@@ -820,7 +840,7 @@ export class Store {
 
   dropScene(from: number, at: number, copy: boolean): void {
     const before = new Set(this.project.tracks.flatMap((t) => t.slots.map((c) => c?.id)));
-    if (!this.restructure(dropScene(this.project, from, at, copy), { panic: true })) return;
+    if (!this.restructure(dropScene(this.project, from, at, copy))) return;
     // Follow the scene: the row holding the new clips (a copy), or the moved one.
     const row = copy
       ? this.project.scenes.findIndex((_, r) => this.project.tracks.some((t) => t.slots[r] && !before.has(t.slots[r]!.id)))
@@ -828,12 +848,12 @@ export class Store {
     if (row >= 0) this.scene = row;
   }
   duplicateScene(r: number): void { this.dropScene(r, r + 1, true); }
-  insertScene(after: number): void { if (this.restructure(insertScene(this.project, after + 1), { panic: true })) this.scene = Math.min(after + 1, SCENES - 1); }
-  deleteScene(r: number): void { this.restructure(deleteScene(this.project, r), { panic: true }); }
+  insertScene(after: number): void { if (this.restructure(insertScene(this.project, after + 1))) this.scene = Math.min(after + 1, SCENES - 1); }
+  deleteScene(r: number): void { this.restructure(deleteScene(this.project, r)); }
 
   dropTrack(from: number, at: number, copy: boolean): void {
     const id = this.project.tracks[from]?.id;
-    if (!this.restructure(dropTrack(this.project, from, at, copy), { panic: true })) return;
+    if (!this.restructure(dropTrack(this.project, from, at, copy))) return;
     const i = copy ? Math.min(at, TRACKS - 1) : this.project.tracks.findIndex((t) => t.id === id);
     this.pick(Math.max(0, i));
     this.region = null;
@@ -847,7 +867,8 @@ export class Store {
   dropModule(from: ChainPos, to: ChainPos, copy: boolean): void {
     const src = from.slot === 0 ? this.project.tracks[from.track]?.instrument : this.project.tracks[from.track]?.effects[from.slot - 1];
     const before = new Set(this.project.tracks.flatMap((t) => [t.instrument?.id, ...t.effects.map((e) => e.id)]));
-    if (!src || !this.restructure(dropModule(this.project, from, to, copy))) return;
+    // An instrument changing tracks leaves notes sounding on the old track's state: silence them.
+    if (!src || !this.restructure(dropModule(this.project, from, to, copy), { panic: from.slot === 0 && !copy })) return;
     const t = this.project.tracks[to.track]!;
     const chain = [t.instrument, ...t.effects];
     const at = chain.findIndex((d) => d && (copy ? !before.has(d.id) : d.id === src.id));
