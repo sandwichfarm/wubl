@@ -4,7 +4,7 @@ import { createDeviceCore, type DeviceDefinition } from './core.ts';
 export interface ConformanceResult {
   readonly ok: boolean;
   readonly checks: readonly { readonly name: string; readonly ok: boolean; readonly detail?: string }[];
-  /** Mean render time per block, ms (Node, rough). */
+  /** Render time per block, ms: the best of 10 runs of 20 blocks (Node, rough). */
   readonly msPerBlock: number;
 }
 
@@ -207,10 +207,14 @@ export function checkDevice(def: DeviceDefinition, opts: { note?: number; budget
     // Sidechain devices are timed with a sidechain: their heaviest path.
     const sc = def.sidechain ? Float32Array.from({ length: B * 2 }, (_, i) => Math.sin(i * 0.031) * 0.5) : undefined;
     h.render(evs, x, true, sc);
-    const n = 200;
-    const t0 = performance.now();
-    for (let b = 0; b < n; b++) h.render([], x, true, sc);
-    ms = (performance.now() - t0) / n;
+    // Best of 10 runs of 20 blocks: time stolen by other processes (a CI runner, a parallel test
+    // suite) lands in some runs, a slow device is slow in all of them.
+    ms = Infinity;
+    for (let r = 0; r < 10; r++) {
+      const t0 = performance.now();
+      for (let b = 0; b < 20; b++) h.render([], x, true, sc);
+      ms = Math.min(ms, (performance.now() - t0) / 20);
+    }
     return ms <= (opts.budgetMs ?? 1.5) ? true : `${ms.toFixed(3)} ms/block`;
   });
 
