@@ -2,9 +2,11 @@
   import { SCENES, TICKS_PER_BAR, TRACKS } from '@wubl/engine';
   import type { Store } from '../state.svelte.ts';
   import Meter from './Meter.svelte';
+  import { dragGesture, dragJustEnded, dropEl, openMenu, SEP } from './gesture.ts';
+  import { trackMenu, trackTarget } from './menus.ts';
 
   let { store }: { store: Store } = $props();
-  let renaming = $state<{ kind: 'track' | 'scene'; i: number } | null>(null);
+  let renaming = $state<{ kind: 'track' | 'scene' | 'clip'; i: number; r?: number } | null>(null);
 
   const fmtVol = (v: number) => (v <= -70 ? '-inf' : v.toFixed(1));
   const fmtPan = (p: number) => (Math.abs(p) < 0.01 ? 'C' : `${p < 0 ? 'L' : 'R'}${Math.round(Math.abs(p) * 50)}`);
@@ -20,6 +22,7 @@
   }
 
   function cellClick(track: number, slot: number, e: MouseEvent) {
+    if (dragJustEnded()) return;
     select(track, slot);
     const has = !!store.project.tracks[track]?.slots[slot];
     if (e.detail >= 2) {
@@ -29,6 +32,113 @@
       return;
     }
     if (has) store.launch(track, slot);
+  }
+
+  const sceneName = (r: number) => store.project.scenes[r]?.name ?? `${r + 1}`;
+
+  function cellMenu(e: MouseEvent, i: number, r: number) {
+    select(i, r);
+    const t = store.project.tracks[i]!;
+    const clip = t.slots[r];
+    if (!clip) {
+      openMenu(store, e, `empty · ${t.name} · ${sceneName(r)}`, [
+        { label: 'New clip', hint: 'ENTER', run: () => store.createClip(i, r) },
+        { label: 'Paste', hint: '⌘V', run: store.clipboard ? () => store.pasteClip() : undefined },
+      ]);
+      return;
+    }
+    const bars = Math.round(clip.lengthTicks / TICKS_PER_BAR);
+    openMenu(store, e, `clip · ${clip.name} · ${t.name}`, [
+      { label: store.tracks[i]?.slot === r && store.playing ? 'Stop' : 'Launch', hint: 'ENTER', run: () => store.launch(i, r) },
+      { label: 'Edit', hint: 'dbl-click', run: () => store.openEditor() },
+      { label: 'Rename', run: () => (renaming = { kind: 'clip', i, r }) },
+      SEP,
+      { label: 'Duplicate', hint: '⌘D · ⌥-drag', run: () => store.duplicateClip(i, r) },
+      { label: 'Copy', hint: '⌘C', run: () => store.copyClip() },
+      { label: 'Cut', hint: '⌘X', run: () => store.cutClip() },
+      { label: 'Paste over it', hint: '⌘V', run: store.clipboard ? () => store.pasteClip() : undefined },
+      SEP,
+      { label: 'Length', row: [1, 2, 4, 8].map((b) => ({ label: `${b}`, title: `${b} bar${b > 1 ? 's' : ''}`, on: bars === b, run: () => store.setClipBarsAt(i, r, b) })) },
+      { label: 'Place on timeline at the cue', run: () => store.placeClip(i, r, store.cue) },
+      SEP,
+      { label: 'Delete', hint: 'BKSP', danger: true, run: () => store.setClip(i, r, null) },
+    ]);
+  }
+
+  function sceneMenu(e: MouseEvent, r: number) {
+    store.scene = r;
+    const empty = store.project.tracks.every((t) => !t.slots[r]);
+    openMenu(store, e, `scene · ${sceneName(r)}`, [
+      { label: 'Launch', hint: '⇧ENTER', run: empty ? undefined : () => store.launchScene(r) },
+      { label: 'Rename', hint: 'dbl-click', run: () => (renaming = { kind: 'scene', i: r }) },
+      SEP,
+      { label: 'Duplicate scene', hint: '⌥-drag', run: empty ? undefined : () => store.duplicateScene(r) },
+      { label: 'Insert empty scene below', run: () => store.insertScene(r) },
+      { label: 'Place on timeline at the cue', run: empty ? undefined : () => { if (store.placeScene(r, store.cue)) store.flash(`placed ${sceneName(r)}`); } },
+      SEP,
+      { label: 'Delete scene', danger: true, run: () => store.deleteScene(r) },
+    ]);
+  }
+
+  function clipDrag(e: PointerEvent, i: number, r: number) {
+    const t = store.project.tracks[i]!;
+    const clip = t.slots[r];
+    if (!clip) return;
+    dragGesture(store, e, {
+      ghost: { label: `▶ ${clip.name}`, color: t.color },
+      resolve: (el, x) => {
+        // Hover the TIMELINE tab to open it, then drop on the clip's own lane to place it there.
+        const tab = dropEl(el, 'view-tab');
+        if (tab?.dataset.viewTab === 'timeline') {
+          if (store.layout.centre.view !== 'timeline') store.setLayout((l) => ({ ...l, centre: { view: 'timeline' } }));
+          return { rect: tab.getBoundingClientRect(), label: 'TIMELINE', verb: () => 'OPEN', copyable: false, apply: () => {} };
+        }
+        const lane = dropEl(el, 'lane');
+        if (lane) {
+          if (Number(lane.dataset.lane) !== i) return null;
+          const area = lane.closest('[data-total]') as HTMLElement | null;
+          const total = Number(area?.dataset.total ?? 0);
+          if (!total) return null;
+          const lr = lane.getBoundingClientRect();
+          const at = Math.max(0, Math.floor((((x - lr.left) / lr.width) * total) / TICKS_PER_BAR) * TICKS_PER_BAR);
+          const w = (clip.lengthTicks / total) * lr.width;
+          return {
+            rect: new DOMRect(lr.left + (at / total) * lr.width, lr.top + 3, w, lr.height - 6),
+            label: `${t.name} · bar ${at / TICKS_PER_BAR + 1}`, verb: () => 'PLACE', copyable: false,
+            apply: () => { store.placeClip(i, r, at); },
+          };
+        }
+        const c = dropEl(el, 'drop-cell');
+        if (!c) return null;
+        const [ti, ri] = c.dataset.dropCell!.split(':').map(Number) as [number, number];
+        if (ti === i && ri === r) return null;
+        const there = store.project.tracks[ti]!.slots[ri];
+        return {
+          rect: c.getBoundingClientRect(),
+          label: `${store.project.tracks[ti]!.name} · ${sceneName(ri)}`,
+          verb: (copy) => (copy ? (there ? '⌥ COPY OVER' : '⌥ COPY') : there ? 'SWAP' : 'MOVE'),
+          apply: (copy) => store.dropClip({ track: i, slot: r }, { track: ti, slot: ri }, copy),
+        };
+      },
+    });
+  }
+
+  function trackDrag(e: PointerEvent, i: number) {
+    const t = store.project.tracks[i]!;
+    dragGesture(store, e, { ghost: { label: t.name, color: t.color }, resolve: (el) => trackTarget(store, el, i) });
+  }
+
+  function sceneDrag(e: PointerEvent, r: number) {
+    dragGesture(store, e, {
+      ghost: { label: `▶ ${sceneName(r)}`, color: 'var(--line2)', dark: true },
+      resolve: (el) => {
+        const c = dropEl(el, 'drop-scene');
+        if (!c) return null;
+        const at = Number(c.dataset.dropScene);
+        if (at === r) return null;
+        return { rect: c.getBoundingClientRect(), label: `row ${at + 1} (${sceneName(at)})`, apply: (copy) => store.dropScene(r, at, copy) };
+      },
+    });
   }
 
   $effect(() => {
@@ -54,6 +164,7 @@
     const v = (e.currentTarget as HTMLInputElement).value;
     if (renaming?.kind === 'track') store.renameTrack(renaming.i, v);
     else if (renaming?.kind === 'scene') store.renameScene(renaming.i, v);
+    else if (renaming?.kind === 'clip') { select(renaming.i, renaming.r!); store.renameClip(v); }
     renaming = null;
   }
 </script>
@@ -69,8 +180,10 @@
       {#if renaming?.kind === 'track' && renaming.i === i}
         {@render renamer(t.name)}
       {:else}
-        <button class="head" class:sel={store.track === i} style:--c={t.color} title="Double-click to rename"
-          onclick={() => select(i, store.scene)} ondblclick={() => (renaming = { kind: 'track', i })}>
+        <button class="head" class:sel={store.track === i} style:--c={t.color} title="Double-click to rename · drag to move · ⌥-drag to copy · right-click for more"
+          data-drop-track={i} data-menu onpointerdown={(e) => trackDrag(e, i)}
+          oncontextmenu={(e) => { select(i, store.scene); openMenu(store, e, `track · ${t.name}`, trackMenu(store, i, () => (renaming = { kind: 'track', i }))); }}
+          onclick={() => { if (!dragJustEnded()) select(i, store.scene); }} ondblclick={() => (renaming = { kind: 'track', i })}>
           <span class="tn">{t.name}</span><span class="kind">{kindOf(i)}{t.editorLocked ? ' ⊠' : ''}</span>
         </button>
       {/if}
@@ -83,9 +196,13 @@
         {@const tv = store.tracks[i]}
         {@const playing = tv?.slot === r && store.playing}
         {@const queued = tv?.queued === r}
+        {#if renaming?.kind === 'clip' && renaming.i === i && renaming.r === r && clip}
+          {@render renamer(clip.name)}
+        {:else}
         <button class="cell" class:filled={!!clip} class:playing class:queued class:cursor={store.track === i && store.scene === r}
           style:--c={t.color}
           aria-label={clip ? `${t.name} ${clip.name}${playing ? ' playing' : ''}` : `${t.name} empty slot ${r + 1}`}
+          data-drop-cell="{i}:{r}" data-menu onpointerdown={(e) => clipDrag(e, i, r)} oncontextmenu={(e) => cellMenu(e, i, r)}
           onclick={(e) => cellClick(i, r, e)}>
           {#if clip}
             <span class="tri"></span>
@@ -94,12 +211,14 @@
             {#if playing}<span class="prog" style:transform={`scaleX(${tv?.progress ?? 0})`}></span>{/if}
           {/if}
         </button>
+        {/if}
       {/each}
       {#if renaming?.kind === 'scene' && renaming.i === r}
         {@render renamer(scene.name)}
       {:else}
-        <button class="scene" class:cursor={store.scene === r} title="Launch scene · double-click to rename"
-          onclick={() => { store.scene = r; store.launchScene(r); }} ondblclick={() => (renaming = { kind: 'scene', i: r })}>
+        <button class="scene" class:cursor={store.scene === r} title="Launch scene · double-click to rename · drag to move · ⌥-drag to copy"
+          data-drop-scene={r} data-menu onpointerdown={(e) => sceneDrag(e, r)} oncontextmenu={(e) => sceneMenu(e, r)}
+          onclick={() => { if (dragJustEnded()) return; store.scene = r; store.launchScene(r); }} ondblclick={() => (renaming = { kind: 'scene', i: r })}>
           <span class="stri"></span>{scene.name}
         </button>
       {/if}

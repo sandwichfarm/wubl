@@ -507,11 +507,14 @@ export class Studio {
       handle = await this.host.mount(ref.id, source.html, { title: source.title, hash: source.hash });
     } catch (e) {
       console.warn('[wubl] mount failed', e);
+      if (!this.currentRef(ref.id)) return; // removed while it was loading: nothing stopped
       this.failed.set(ref.id, { ...info, status: 'stopped', error: e instanceof Error ? e.message : String(e) });
       this.emit();
       return;
     }
     this.failed.delete(ref.id);
+    // Removed (an undo, a delete) while it was loading: don't keep an orphan running.
+    if (!this.currentRef(ref.id)) { handle.close(); return; }
     const s: Session = { info, handle, encoding: 'f32', ready: false, outstanding: 0, lastReply: performance.now() };
     this.devices.set(ref.id, s);
     this.emit();

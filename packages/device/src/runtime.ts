@@ -43,8 +43,11 @@ export function runDevice(def: DeviceDefinition, opts: RunOptions = {}): void {
     h.onClosed(() => { ch = null; });
     core.start();
   });
+  // A module frame is part of the instrument: no browser menu, no image/text dragging (a surface draws its own menus).
+  document.addEventListener('contextmenu', (e) => e.preventDefault());
+  document.addEventListener('dragstart', (e) => e.preventDefault());
   if (def.surface && opts.surface) {
-    document.documentElement.style.cssText = 'margin:0;background:#050507;overflow:hidden';
+    document.documentElement.style.cssText = 'margin:0;background:#050507;overflow:hidden;user-select:none;-webkit-user-select:none';
     document.body.style.cssText = 'margin:0';
     const root = document.createElement('div');
     root.style.cssText = `width:${def.surface.w}px;height:${def.surface.h}px;position:relative;overflow:hidden`;

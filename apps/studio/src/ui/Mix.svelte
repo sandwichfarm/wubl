@@ -1,4 +1,7 @@
 <script lang="ts">
+  import type { DeviceRef } from '@wubl/engine';
+  import { dragGesture, dragJustEnded, openMenu, primary, SEP } from './gesture.ts';
+  import { moduleMenu, moduleTarget, trackMenu, trackTarget } from './menus.ts';
   import { TRACKS } from '@wubl/engine';
   import type { Store } from '../state.svelte.ts';
 
@@ -10,6 +13,7 @@
   const SCALE = ['+6', '0', '-12', '-24', '-48', '-∞'];
 
   function drag(e: PointerEvent, set: (db: number) => void) {
+    if (!primary(e)) return;
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
     const at = (ev: PointerEvent) => {
@@ -23,6 +27,7 @@
     el.onpointerup = () => { el.onpointermove = null; };
   }
   function panDrag(e: PointerEvent, i: number) {
+    if (!primary(e)) return;
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
     let x = e.clientX;
@@ -48,18 +53,42 @@
     };
     return () => { delete store.keyHandlers.centre; };
   });
+
+  function stripMenu(e: MouseEvent, i: number) {
+    const t = store.project.tracks[i]!;
+    store.track = i;
+    openMenu(store, e, `track · ${t.name}`, [
+      { label: 'Volume to -6 dB', run: () => store.editTrack(i, (x) => ({ ...x, volume: -6 })) },
+      { label: 'Pan to centre', run: () => store.editTrack(i, (x) => ({ ...x, pan: 0 })) },
+      SEP,
+      ...trackMenu(store, i),
+    ]);
+  }
+  function stripDrag(e: PointerEvent, i: number) {
+    const t = store.project.tracks[i]!;
+    dragGesture(store, e, { ghost: { label: t.name, color: t.color }, resolve: (el) => trackTarget(store, el, i) });
+  }
+  function modDrag(e: PointerEvent, i: number, slot: number, d: DeviceRef) {
+    const from = { track: i, slot };
+    dragGesture(store, e, {
+      ghost: { label: store.hello(d)?.name ?? d.kind, color: slot === 0 ? store.project.tracks[i]!.color : 'var(--green)' },
+      resolve: (el, x, y) => moduleTarget(store, el, x, y, slot === 0 ? 'instrument' : 'effect', (to, copy) => store.dropModule(from, to, copy), from),
+    });
+  }
 </script>
 
 <div class="mix">
   {#each store.project.tracks as t, i (t.id)}
     {@const sel = store.track === i}
     <div class="ch" class:sel style:--c={t.color}>
-      <button class="hd" onclick={() => { store.track = i; store.deviceSlot = 0; store.page = 0; }}><b>{t.name}</b><span>{store.hello(t.instrument)?.name ?? ''}</span></button>
+      <button class="hd" data-drop-track={i} data-menu title="Drag to move · ⌥-drag to copy · right-click for more" onpointerdown={(e) => stripDrag(e, i)} oncontextmenu={(e) => stripMenu(e, i)} onclick={() => { if (dragJustEnded()) return; store.track = i; store.deviceSlot = 0; store.page = 0; }}><b>{t.name}</b><span>{store.hello(t.instrument)?.name ?? ''}</span></button>
       <div class="chain">
         {#each [t.instrument, ...t.effects] as d, slot (d?.id ?? `e${slot}`)}
           {#if d}
             {@const info = store.info(d)}
-            <button class="mod" class:bypass={d.bypass} onclick={() => { store.track = i; store.selectModule(slot); store.setLayout((l) => ({ ...l, right: { ...l.right, open: true } })); }}>
+            <button class="mod" class:bypass={d.bypass} data-drop-chain="{i}:{slot}" data-drop-axis="y" data-menu
+              onpointerdown={(e) => modDrag(e, i, slot, d)} oncontextmenu={(e) => { store.track = i; store.selectModule(slot); openMenu(store, e, `module · ${store.hello(d)?.name ?? d.kind}`, moduleMenu(store, i, slot, d)); }}
+              onclick={() => { if (dragJustEnded()) return; store.track = i; store.selectModule(slot); store.setLayout((l) => ({ ...l, right: { ...l.right, open: true } })); }}>
               <span class="dot" class:ok={info?.status === 'streaming'} class:bad={info?.status === 'stopped'}></span>{store.hello(d)?.name ?? d.kind.slice(0, 10)}
             </button>
           {/if}

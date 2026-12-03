@@ -3,6 +3,8 @@ import type { Hello, ParamSpec } from '@wubl/protocol';
 import { BLOCK, SAMPLE_RATE, Studio, type DeviceInfo, type LiveState, type Meters } from './audio/studio.ts';
 import { BUNDLED_DEVICES } from './generated/devices.ts';
 import { saveProject } from './persist.ts';
+import { clearTrack, deleteScene, dropClip, dropModule, dropScene, dropTrack, insertModule, insertScene, splitRegion, type ChainPos } from './edit.ts';
+import type { CtxMenu, DragView } from './ui/gesture.ts';
 
 // ------------------------------------------------------------------ layout
 
@@ -118,6 +120,11 @@ export class Store {
   load = $state.raw<LoadState | null>(null);
   loaded = $state.raw<LoadedModule[]>([]);
   clipboard = $state.raw<Clip | null>(null);
+  /** The open right-click menu (one at a time). */
+  ctxMenu = $state.raw<CtxMenu | null>(null);
+  /** What a drag in progress looks like: ghost, target, label. */
+  dragView = $state.raw<DragView | null>(null);
+  paramClipboard = $state.raw<{ kind: string; params: Record<string, number> } | null>(null);
   /** Pane key handlers: the focused pane gets keys first. `note` is the piano note for Z-row keys, else null. */
   readonly keyHandlers: Partial<Record<PaneId, (e: KeyboardEvent, note: number | null) => boolean>> = {};
   /**
@@ -352,6 +359,9 @@ export class Store {
     this.setLoop(() => ({ startTick: a, endTick: b, on: !(l.on && l.startTick === a && l.endTick === b) }));
   }
 
+  addMarker(tick: number, name = `BAR ${Math.floor(tick / TICKS_PER_BAR) + 1}`): void {
+    this.editArrangement((a) => ({ ...a, markers: [...a.markers.filter((m) => m.tick !== tick), { tick, name }].sort((x, y) => x.tick - y.tick) }));
+  }
   removeMarker(tick: number): void { this.editArrangement((a) => ({ ...a, markers: a.markers.filter((m) => m.tick !== tick) })); }
 
   /** Set where play starts, without moving playback. */
@@ -405,7 +415,8 @@ export class Store {
     if (next === prev) return;
     if (opts.history !== false) {
       const now = performance.now();
-      const merge = !!opts.coalesce && opts.coalesce === this.coalesceKey && now - this.coalesceAt < 800;
+      // A `gesture:` key is one drag from press to release: it merges however slowly the hand moves.
+      const merge = !!opts.coalesce && opts.coalesce === this.coalesceKey && (now - this.coalesceAt < 800 || opts.coalesce.startsWith('gesture:'));
       if (!merge) {
         this.undoStack.push(prev);
         if (this.undoStack.length > 200) this.undoStack.shift();
@@ -420,11 +431,31 @@ export class Store {
   }
 
   private apply(next: Project, devices: boolean): void {
+    const prev = this.project;
     this.project = next;
+    if (prev) this.followReorder(prev, next);
     this.studio.setProject(next);
     if (devices) void this.studio.syncDevices();
     clearTimeout(this.saveTimer);
     this.saveTimer = window.setTimeout(() => void saveProject(this.project), 400);
+  }
+
+  /**
+   * Tracks and scene rows can be moved (drags, menus, and their undo). The scheduler keeps play state by
+   * position, so tell it where each one went: a playing clip keeps playing on its own track, from its own row.
+   */
+  private followReorder(prev: Project, next: Project): void {
+    if (prev.tracks === next.tracks && prev.scenes === next.scenes) return;
+    const from = next.tracks.map((t) => prev.tracks.findIndex((x) => x.id === t.id));
+    if (from.some((j, i) => j !== i)) this.studio.scheduler.reorderTracks(from);
+    if (prev.scenes !== next.scenes) {
+      const to = prev.scenes.map((sc, r) => {
+        const k = next.scenes.indexOf(sc);
+        // Replaced in place (a rename) is the same row.
+        return k >= 0 ? k : next.scenes[r] && !prev.scenes.includes(next.scenes[r]!) ? r : -1;
+      });
+      if (to.some((k, r) => k !== r)) this.studio.scheduler.remapRows(to);
+    }
   }
 
   /** Replace the project without history (load, new, demo): the old song is one undo away. */
@@ -603,9 +634,12 @@ export class Store {
   duplicateClip(track = this.track, slot = this.scene): void {
     const c = this.project.tracks[track]?.slots[slot];
     if (!c) return;
-    const to = this.project.tracks[track]!.slots.findIndex((x, j) => j > slot && x === null);
-    if (to < 0) return;
+    const slots = this.project.tracks[track]!.slots;
+    let to = slots.findIndex((x, j) => j > slot && x === null);
+    if (to < 0) to = slots.findIndex((x) => x === null);
+    if (to < 0) { this.flash(`${this.project.tracks[track]!.name} has no empty clip slot`); return; }
     this.setClip(track, to, { ...c, id: newId('clip'), name: c.name });
+    this.track = track;
     this.scene = to;
   }
 
@@ -779,6 +813,172 @@ export class Store {
 
   selectModule(slot: number): void {
     if (this.deviceSlot !== slot) { this.deviceSlot = slot; this.page = 0; }
+  }
+
+  // ---------------------------------------------------------------- drag & drop, menus
+
+  /** Apply a structural edit (edit.ts), or flash why it can't happen. */
+  private restructure(r: Project | string, opts: { panic?: boolean } = {}): boolean {
+    if (typeof r === 'string') { this.flash(r); return false; }
+    if (r === this.project) return false;
+    // Notes in flight belong to the old order; silence them rather than leave them hanging.
+    if (opts.panic) this.studio.scheduler.panic();
+    this.edit(() => r, { devices: true });
+    return true;
+  }
+
+  private pick(track: number, scene = this.scene): void {
+    if (this.track !== track) { this.deviceSlot = 0; this.page = 0; }
+    this.track = track;
+    this.scene = scene;
+  }
+
+  /** Move (or copy) a clip onto a cell. A move swaps with what is there; a copy replaces it. */
+  dropClip(from: { track: number; slot: number }, to: { track: number; slot: number }, copy: boolean): void {
+    if (this.restructure(dropClip(this.project, from, to, copy))) this.pick(to.track, to.slot);
+  }
+
+  dropScene(from: number, at: number, copy: boolean): void {
+    const before = new Set(this.project.tracks.flatMap((t) => t.slots.map((c) => c?.id)));
+    if (!this.restructure(dropScene(this.project, from, at, copy))) return;
+    // Follow the scene: the row holding the new clips (a copy), or the moved one.
+    const row = copy
+      ? this.project.scenes.findIndex((_, r) => this.project.tracks.some((t) => t.slots[r] && !before.has(t.slots[r]!.id)))
+      : Math.min(at, SCENES - 1);
+    if (row >= 0) this.scene = row;
+  }
+  duplicateScene(r: number): void { this.dropScene(r, r + 1, true); }
+  insertScene(after: number): void { if (this.restructure(insertScene(this.project, after + 1))) this.scene = Math.min(after + 1, SCENES - 1); }
+  deleteScene(r: number): void { this.restructure(deleteScene(this.project, r)); }
+
+  dropTrack(from: number, at: number, copy: boolean): void {
+    const id = this.project.tracks[from]?.id;
+    if (!this.restructure(dropTrack(this.project, from, at, copy))) return;
+    const i = copy ? Math.min(at, TRACKS - 1) : this.project.tracks.findIndex((t) => t.id === id);
+    this.pick(Math.max(0, i));
+    this.region = null;
+  }
+  duplicateTrack(i: number): void {
+    // The copy goes right after it: into the next empty track, pushing the ones between along.
+    this.dropTrack(i, i + 1, true);
+  }
+  clearTrack(i: number): void { if (this.restructure(clearTrack(this.project, i), { panic: true }) && this.track === i) { this.deviceSlot = 0; this.region = null; } }
+
+  dropModule(from: ChainPos, to: ChainPos, copy: boolean): void {
+    const src = from.slot === 0 ? this.project.tracks[from.track]?.instrument : this.project.tracks[from.track]?.effects[from.slot - 1];
+    const before = new Set(this.project.tracks.flatMap((t) => [t.instrument?.id, ...t.effects.map((e) => e.id)]));
+    // An instrument changing tracks leaves notes sounding on the old track's state: silence them.
+    if (!src || !this.restructure(dropModule(this.project, from, to, copy), { panic: from.slot === 0 && !copy })) return;
+    const t = this.project.tracks[to.track]!;
+    const chain = [t.instrument, ...t.effects];
+    const at = chain.findIndex((d) => d && (copy ? !before.has(d.id) : d.id === src.id));
+    this.pick(to.track);
+    this.selectModule(Math.max(0, at));
+  }
+  /** A copy of a module right after it (an instrument: onto the first track without one). */
+  duplicateModule(track: number, slot: number): void {
+    if (slot === 0) {
+      const free = this.project.tracks.findIndex((t) => !t.instrument);
+      if (free < 0) { this.flash('every track has an instrument'); return; }
+      this.dropModule({ track, slot: 0 }, { track: free, slot: 0 }, true);
+      return;
+    }
+    this.dropModule({ track, slot }, { track, slot: slot + 1 }, true);
+  }
+  /** Add a module from the browser at a chain position. */
+  addModuleAt(kind: string, to: ChainPos): void {
+    const bundled = BUNDLED_DEVICES.find((d) => d.id === kind);
+    const loaded = this.loaded.find((m) => m.address === kind);
+    const role = bundled?.role ?? loaded?.role;
+    if (!role) return;
+    const ref = { id: newId(bundled ? kind : 'mod'), kind, params: {} };
+    if (!this.restructure(insertModule(this.project, ref, role, to))) return;
+    this.pick(to.track);
+    const t = this.project.tracks[to.track]!;
+    this.selectModule(role === 'instrument' ? 0 : t.effects.findIndex((e) => e.id === ref.id) + 1);
+  }
+  copyParams(ref: DeviceRef): void { this.paramClipboard = { kind: ref.kind, params: { ...ref.params } }; this.flash(`copied ${this.hello(ref)?.name ?? ref.kind} settings`); }
+  pasteParams(ref: DeviceRef): void {
+    const c = this.paramClipboard;
+    if (!c) return;
+    if (c.kind !== ref.kind) { this.flash('those settings are for a different module'); return; }
+    const hello = this.hello(ref);
+    const params: Record<string, number> = {};
+    for (const spec of hello?.params ?? []) params[spec.id] = c.params[spec.id] ?? spec.default;
+    this.editRef(ref.id, (d) => ({ ...d, params }));
+    for (const [k, v] of Object.entries(params)) this.studio.scheduler.param(ref.id, k, v);
+  }
+  resetParam(ref: DeviceRef, spec: ParamSpec): void { this.setParam(ref.id, spec.id, spec.default); }
+
+  /** Move a region (to a time and maybe another track), or put a copy there. Another track gets the clip too. */
+  dropRegion(track: number, id: string, to: { track: number; start: number }, copy: boolean): void {
+    const r = this.arrangement.lanes[track]?.find((x) => x.id === id);
+    if (!r) return;
+    const start = Math.max(0, to.start);
+    if (to.track === track) {
+      if (!copy) { this.updateRegion(track, id, (x) => ({ ...x, startTick: start })); return; }
+      const c = { ...r, id: newId('rgn'), startTick: start };
+      this.editLane(track, (l) => placeRegion(l, c));
+      this.selectRegion(track, c.id);
+      return;
+    }
+    const clip = this.project.tracks[track]?.slots[r.slot];
+    const dest = this.project.tracks[to.track];
+    if (!clip || !dest) return;
+    // The other track plays its own slot: reuse the same slot if it holds this clip (or nothing), else the first empty one.
+    let slot = dest.slots[r.slot] === null || dest.slots[r.slot]?.id === clip.id ? r.slot : dest.slots.findIndex((c) => c === null);
+    if (slot < 0) { this.flash(`${dest.name} has no empty clip slot`); return; }
+    const moved = { ...r, id: copy ? newId('rgn') : r.id, slot, startTick: start };
+    this.edit((p) => {
+      const a = p.arrangement ?? emptyArrangement();
+      const tracks = dest.slots[slot] ? p.tracks : p.tracks.map((t, i) => (i === to.track ? { ...t, slots: t.slots.map((c, j) => (j === slot ? { ...clip, id: newId('clip') } : c)) } : t));
+      const lanes = a.lanes.map((l, i) => (i === to.track ? placeRegion(l, moved) : i === track && !copy ? l.filter((x) => x.id !== id) : l));
+      return { ...p, tracks, arrangement: { ...a, lanes } };
+    });
+    this.selectRegion(to.track, moved.id);
+  }
+
+  /** Cut the selected region at the playhead (or the cue when stopped). */
+  splitRegion(track = this.region?.track, id = this.region?.id): void {
+    if (track === undefined || !id) return;
+    const r = this.arrangement.lanes[track]?.find((x) => x.id === id);
+    if (!r) return;
+    const at = this.songTick ?? this.cue;
+    const lane = splitRegion(this.arrangement.lanes[track] ?? [], id, at, this.regionClip(track, r)?.lengthTicks ?? TICKS_PER_BAR);
+    if (!lane) { this.flash('move the playhead inside the region to split it'); return; }
+    this.editLane(track, () => lane);
+  }
+
+  /** Give a region its own copy of its clip, in the track's first empty slot, so editing it changes only this region. */
+  makeRegionUnique(track: number, id: string): void {
+    const r = this.arrangement.lanes[track]?.find((x) => x.id === id);
+    const clip = r && this.project.tracks[track]?.slots[r.slot];
+    if (!r || !clip) return;
+    const slot = this.project.tracks[track]!.slots.findIndex((c) => c === null);
+    if (slot < 0) { this.flash(`${this.project.tracks[track]!.name} has no empty clip slot`); return; }
+    this.edit((p) => {
+      const a = p.arrangement ?? emptyArrangement();
+      return {
+        ...p,
+        tracks: p.tracks.map((t, i) => (i === track ? { ...t, slots: t.slots.map((c, j) => (j === slot ? { ...clip, id: newId('clip'), name: `${clip.name} 2`.slice(0, 24) } : c)) } : t)),
+        arrangement: { ...a, lanes: a.lanes.map((l, i) => (i === track ? l.map((x) => (x.id === id ? { ...x, slot } : x)) : l)) },
+      };
+    });
+    this.selectRegion(track, id);
+  }
+
+  /** Set a clip's length (any clip, not only the selected one). */
+  setClipBarsAt(track: number, slot: number, bars: number): void {
+    const c = this.project.tracks[track]?.slots[slot];
+    if (!c) return;
+    const L = bars * TICKS_PER_BAR;
+    this.setClip(track, slot, { ...c, lengthTicks: L, notes: c.notes.filter((n) => n.tick < L) });
+  }
+
+  /** Open the bottom editor on what is selected. */
+  openEditor(): void {
+    this.setLayout((l) => ({ ...l, bottom: { ...l.bottom, open: true } }));
+    this.focus = 'bottom';
   }
 
   // ---------------------------------------------------------------- transport

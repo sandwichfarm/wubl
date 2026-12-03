@@ -151,7 +151,9 @@ export class DeviceHost {
     frame.sandbox.value = 'allow-scripts';
     frame.dataset.instance = instanceId;
     this.container.append(frame);
-    const windowId = `dev-${instanceId}`;
+    // Unique per mount: undo can bring an instance back while its old frame is still being torn down,
+    // and that teardown must not close the new frame's channel.
+    const windowId = `dev-${instanceId}-${++this.seq}`;
     const identity = { dTag: `wubl-${instanceId}`, aggregateHash: hash };
     originRegistry.register(frame.contentWindow as Window, windowId, identity as never);
     const env = resolveShellEnvironment(this.adapter as never, identity as never);

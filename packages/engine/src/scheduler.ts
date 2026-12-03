@@ -176,6 +176,33 @@ export class Scheduler {
   /** Silence everything at the frontier (all devices receive `panic`). */
   panic(): void { this.panicPending = true; }
 
+  /**
+   * The project's tracks were reordered: the track now at `i` was at `from[i]` (-1: a new one, silent).
+   * Each track's play state (launched clip, sounding notes, take) moves with it, so nothing jumps tracks.
+   * Call before `setProject` with the reordered project.
+   */
+  reorderTracks(from: readonly number[]): void {
+    const old = [...this.tracks];
+    for (let i = 0; i < this.tracks.length; i++) {
+      const j = from[i] ?? i;
+      this.tracks[i] = j >= 0 && old[j] ? old[j]! : { playing: null, queued: null, sounding: [], live: [], history: [], source: 'timeline', since: 0, take: null };
+    }
+  }
+
+  /**
+   * Scene rows were rearranged: row `r` is now row `to[r]` (-1: gone). A launched or queued clip keeps playing
+   * from its new row; one whose row went away stops at the next launch boundary as if stopped by hand.
+   */
+  remapRows(to: readonly number[]): void {
+    const m = (slot: number) => to[slot] ?? slot;
+    for (const ts of this.tracks) {
+      if (ts.playing) ts.playing = m(ts.playing.slot) >= 0 ? { ...ts.playing, slot: m(ts.playing.slot) } : null;
+      if (ts.queued && ts.queued.slot !== null) ts.queued = m(ts.queued.slot) >= 0 ? { ...ts.queued, slot: m(ts.queued.slot) } : null;
+      if (ts.take) ts.take = m(ts.take.slot) >= 0 ? { ...ts.take, slot: m(ts.take.slot) } : null;
+      ts.history = ts.history.map((h) => (h.slot === null || m(h.slot) < 0 ? h : { ...h, slot: m(h.slot) }));
+    }
+  }
+
   setBpm(bpm: number): void {
     const b = Math.min(300, Math.max(20, bpm));
     if (!this.playing) { this.seg = { ...this.seg, bpm: b }; return; }

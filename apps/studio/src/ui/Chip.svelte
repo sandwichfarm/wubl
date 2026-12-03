@@ -15,6 +15,7 @@
   let drag: { y: number; acc: number; moved: boolean } | null = null;
 
   function down(e: PointerEvent) {
+    if (e.button !== 0 || e.ctrlKey) return;
     if (!onstep || editing) return;
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     drag = { y: e.clientY, acc: 0, moved: false };

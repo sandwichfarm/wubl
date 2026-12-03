@@ -4,6 +4,8 @@
   import { say, type Store } from '../state.svelte.ts';
   import { ENCODER_COLORS, ENCODER_KEYS } from './keys.ts';
   import SurfaceSlot from './SurfaceSlot.svelte';
+  import { openMenu, primary } from './gesture.ts';
+  import { paramMenu } from './menus.ts';
 
   /** Every parameter of every module in the chain, as bar rows. The current page's four rows carry Q W E R. */
   let { store, surface = true }: { store: Store; surface?: boolean } = $props();
@@ -34,6 +36,7 @@
   };
 
   function drag(ref: DeviceRef, spec: ParamSpec, e: PointerEvent) {
+    if (!primary(e)) return;
     const el = e.currentTarget as HTMLElement;
     el.setPointerCapture(e.pointerId);
     const set = (ev: PointerEvent) => {
@@ -107,6 +110,7 @@
             {@const fi = flat.findIndex((x) => x.ref === ref && x.spec.id === r.p.id)}
             <div class="row" class:live={li >= 0} class:cur={store.focus === 'right' && curRow === fi} role="slider" tabindex="-1"
               aria-label={r.p.name} aria-valuemin={r.p.min} aria-valuemax={r.p.max} aria-valuenow={v} aria-valuetext={formatParam(r.p, v)}
+              data-menu oncontextmenu={(e) => openMenu(store, e, `${hello.name} · ${r.p.name}`, paramMenu(store, ref, r.p))}
               ondblclick={() => store.setParam(ref.id, r.p.id, r.p.default)} onwheel={(e) => wheel(ref, r.p, e)}>
               <b class="k" style:color={ENCODER_COLORS[r.k]}>{li >= 0 ? ENCODER_KEYS[li]!.toUpperCase() : ''}</b>
               <span class="n">{r.p.name}</span>
