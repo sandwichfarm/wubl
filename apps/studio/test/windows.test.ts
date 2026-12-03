@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { firstPlacement } from '../src/state.svelte.ts';
+import { firstPlacement } from '../src/windows.ts';
 
 describe('module window placement', () => {
   it('opens a small interface at its own size where it always did', () => {
