@@ -160,6 +160,10 @@ try {
       await page.click(`[data-window="${id}"] button.x`); await page.waitForTimeout(400);
       const gone = !(await page.$(`[data-window="${id}"]`));
       check('× closes the window and the interface returns to the card', gone && inside(await fe.boundingBox(), card));
+      // Open it again, then bring it back with the card's own placeholder button.
+      await page.click(`[data-card-win="${id}"]`); await page.waitForTimeout(400);
+      await page.click(`[data-surface-back="${id}"]`); await page.waitForTimeout(400);
+      check('SHOW HERE in the card brings the interface back from its window', !(await page.$(`[data-window="${id}"]`)) && inside(await fe.boundingBox(), card));
       await page.click(`[data-card-ui="${id}"]`); await page.waitForTimeout(300);
       const fOff = await fe.boundingBox();
       check('UI again goes back to the encoders', !fOff || fOff.x < -1000 || !inside(fOff, card), JSON.stringify(fOff));

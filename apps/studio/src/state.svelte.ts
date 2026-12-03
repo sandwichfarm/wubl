@@ -576,7 +576,10 @@ export class Store {
     this.windows = this.windows.map((x) => (x.id === id ? { ...x, ...patch } : x));
   }
   toggleCardSurface(id: string): void {
-    this.cardSurface = this.cardSurface.includes(id) ? this.cardSurface.filter((x) => x !== id) : [...this.cardSurface, id];
+    if (this.cardSurface.includes(id) && !this.windows.some((w) => w.id === id)) { this.cardSurface = this.cardSurface.filter((x) => x !== id); return; }
+    // One frame per module: showing it in the card brings it back from its window.
+    if (!this.cardSurface.includes(id)) this.cardSurface = [...this.cardSurface, id];
+    this.closeWindow(id);
   }
 
   // ---------------------------------------------------------------- clips

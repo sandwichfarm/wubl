@@ -18,11 +18,17 @@
   {#if !hello?.surface}
     <span class="label">{hello ? `${hello.name.toUpperCase()} HAS NO SURFACE` : 'NO MODULE'}</span>
   {:else if shownIn?.el !== el}
-    <span class="label">{inWindow ? 'OPEN IN ITS WINDOW' : 'SURFACE SHOWN IN ANOTHER PANE'}</span>
+    {#if inWindow && ref}
+      <button class="label back" title="Close the window and show the interface here" data-surface-back={ref.id} onclick={(e) => { e.stopPropagation(); store.closeWindow(ref.id); }}>OPEN IN ITS WINDOW · SHOW HERE</button>
+    {:else}
+      <span class="label">SURFACE SHOWN IN ANOTHER PANE</span>
+    {/if}
   {/if}
 </div>
 
 <style>
   .slot { flex-shrink: 0; margin: 6px 8px 0; border: 1px solid; border-radius: 3px; background: #050507; display: flex; align-items: center; justify-content: center; min-height: 60px; }
   .slot.bare { margin: 0; border: 0; border-radius: 0; min-height: 0; }
+  .back { background: none; border: 1px solid var(--line2); border-radius: 2px; padding: 6px 10px; font: inherit; color: var(--muted); cursor: pointer; }
+  .back:hover { color: var(--text); border-color: var(--text); }
 </style>
