@@ -18,6 +18,7 @@
   import Params from './Params.svelte';
   import Inspect from './Inspect.svelte';
   import SurfaceSlot from './SurfaceSlot.svelte';
+  import ModuleWindows from './ModuleWindows.svelte';
   import Finder from './Finder.svelte';
   import Help from './Help.svelte';
   import { ENCODER_KEYS, PIANO } from './keys.ts';
@@ -201,37 +202,37 @@
     sounding.clear();
   }
 
-  // Place the selected module's own frame over the best surface slot on screen; it never moves in the DOM.
+  // Place each module's own frame over its best slot on screen (a pane, its chain card, its window).
+  // Frames never move in the DOM (that would reload them); they are positioned, scaled and stacked.
   $effect(() => {
-    const r = store.selectedDevice;
-    const h = store.hello(r);
-    const el = store.surfaceSlot;
-    if (!r || !h?.surface || !el || store.overlay > 0 || store.finder || store.help) return;
-    const frame = store.studio.frameOf(r.id);
-    if (!frame) return;
-    const { w, h: hh } = h.surface;
-    frame.style.width = `${w}px`;
-    frame.style.height = `${hh}px`;
+    const placed = new Map<HTMLIFrameElement, string>();
     let raf = 0;
-    let last = '';
+    const hide = (f: HTMLIFrameElement) => { if (placed.get(f) !== 'off') { placed.set(f, 'off'); f.style.left = '-20000px'; f.style.transform = ''; } };
     const place = () => {
-      const b = el.getBoundingClientRect();
-      const s = Math.min(b.width / w, b.height / hh, 2);
-      const key = `${b.left},${b.top},${s}`;
-      if (key !== last) {
-        last = key;
-        frame.style.left = `${b.left + (b.width - w * s) / 2}px`;
-        frame.style.top = `${b.top + (b.height - hh * s) / 2}px`;
-        frame.style.transform = `scale(${s})`;
-      }
       raf = requestAnimationFrame(place);
+      const blocked = store.overlay > 0 || store.finder || store.help;
+      for (const d of store.devices) {
+        const frame = store.studio.frameOf(d.instanceId);
+        if (!frame) continue;
+        const sz = d.hello?.surface;
+        const slot = sz && !blocked ? store.slotFor(d.instanceId) : null;
+        if (!sz || !slot) { hide(frame); continue; }
+        const b = slot.el.getBoundingClientRect();
+        if (b.width < 8 || b.height < 8) { hide(frame); continue; }
+        const s = Math.min(b.width / sz.w, b.height / sz.h, 3);
+        const key = `${b.left},${b.top},${s},${slot.z}`;
+        if (placed.get(frame) === key) continue;
+        placed.set(frame, key);
+        frame.style.width = `${sz.w}px`;
+        frame.style.height = `${sz.h}px`;
+        frame.style.left = `${b.left + (b.width - sz.w * s) / 2}px`;
+        frame.style.top = `${b.top + (b.height - sz.h * s) / 2}px`;
+        frame.style.transform = `scale(${s})`;
+        frame.style.zIndex = String(slot.z);
+      }
     };
-    place();
-    return () => {
-      cancelAnimationFrame(raf);
-      frame.style.left = '-20000px';
-      frame.style.transform = '';
-    };
+    raf = requestAnimationFrame(place); // reads the store each frame, outside any reactive tracking
+    return () => { cancelAnimationFrame(raf); for (const f of placed.keys()) { f.style.left = '-20000px'; f.style.transform = ''; } };
   });
 
   function resizeBottom(e: PointerEvent) {
@@ -352,6 +353,7 @@
     {/if}
   </div>
 
+  <ModuleWindows {store} />
   <Status {store} {hint} />
 
   {#if !audioOn && !store.audioRunning}
@@ -366,6 +368,7 @@
     { group: 'FILE', label: 'Open project file', run: () => fileInput.click() },
     { group: 'FILE', label: 'Export song', keys: '⌘E', run: () => void exportWav('song') },
     { group: 'FILE', label: 'Export selected scene', run: () => void exportWav('scene') },
+    ...(store.hello(store.selectedDevice)?.surface ? [{ group: 'MODULE', label: `Open ${store.hello(store.selectedDevice)!.name} in a window`, run: () => store.openWindow(store.selectedDevice!.id) }] : []),
   ]} />{/if}
   {#if store.help}<Help onclose={() => (store.help = false)} {store} />{/if}
 </div>

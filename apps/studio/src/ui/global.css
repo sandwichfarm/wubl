@@ -26,5 +26,6 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--orange); ou
 .mono { font-family: var(--mono); }
 .label { font-family: var(--mono); font-size: 10px; letter-spacing: 0.12em; color: var(--muted); text-transform: uppercase; }
 /* Device frames live here and are positioned over their surface slot; never re-parented (that would reload them). */
-#frames { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 5; }
-#frames iframe { position: fixed; left: -20000px; top: 0; border: 0; background: #050507; transform-origin: 0 0; }
+/* No stacking context of its own, so a module window's frame can sit above the panes' frames. */
+#frames { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+#frames iframe { position: fixed; left: -20000px; top: 0; z-index: 5; border: 0; background: #050507; transform-origin: 0 0; }

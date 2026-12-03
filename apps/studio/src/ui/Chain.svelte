@@ -3,6 +3,7 @@
   import { say, type PaneId, type Store } from '../state.svelte.ts';
   import Encoder from './Encoder.svelte';
   import { ENCODER_COLORS, ENCODER_KEYS } from './keys.ts';
+  import SurfaceSlot from './SurfaceSlot.svelte';
 
   /** The chain as encoder cards: the OP-1 view of the same parameters the sidebar lists. */
   let { store, pane }: { store: Store; pane: PaneId } = $props();
@@ -27,7 +28,9 @@
       {@const hello = info?.hello}
       {@const selected = store.deviceSlot === slot}
       {@const page = selected ? store.page : 0}
-      <div class="card" class:sel={selected} class:bypass={ref.bypass} style:--c={slot === 0 ? t.color : 'var(--line2)'}
+      {@const ui = !!hello?.surface && store.cardSurface.includes(ref.id)}
+      {@const win = store.windows.some((w) => w.id === ref.id)}
+      <div class="card" class:sel={selected} class:ui class:bypass={ref.bypass} style:--c={slot === 0 ? t.color : 'var(--line2)'}
         role="button" tabindex="-1" onclick={() => store.selectModule(slot)} onkeydown={() => {}}>
         <div class="top">
           <button class="dot" style:background={ref.bypass ? 'transparent' : STATUS[info?.status ?? 'loading']} title={ref.bypass ? 'Bypassed' : say(info?.error ?? info?.status ?? 'loading')} aria-label="Bypass" onclick={(e) => { e.stopPropagation(); store.toggleBypass(ref.id); }}></button>
@@ -37,9 +40,17 @@
               <button class:on={page === i} onclick={(e) => { e.stopPropagation(); store.selectModule(slot); store.page = i; }}>{pg.name}</button>
             {/each}
           </span>
+          {#if hello?.surface}
+            <button class="tool" class:on={ui} title={ui ? 'Show its encoders' : 'Show its own interface here'} aria-label="Interface in card" data-card-ui={ref.id}
+              onclick={(e) => { e.stopPropagation(); store.toggleCardSurface(ref.id); }}>UI</button>
+            <button class="tool" class:on={win} title={win ? 'Close its window' : 'Open its own interface in a window'} aria-label="Interface window" data-card-win={ref.id}
+              onclick={(e) => { e.stopPropagation(); store.toggleWindow(ref.id); }}>⧉</button>
+          {/if}
         </div>
         {#if info?.status === 'stopped'}
           <div class="stopped"><span>Stopped: {say(info.error ?? '')}</span><button onclick={(e) => { e.stopPropagation(); void store.studio.reload(ref.id); }}>RELOAD</button></div>
+        {:else if hello && ui}
+          <div class="ui-slot"><SurfaceSlot {store} id={ref.id} pri={4} bare /></div>
         {:else if hello}
           <div class="encs">
             {#each hello.pages[page]?.params ?? [] as pid, k (pid)}
@@ -71,6 +82,11 @@
   .pages { margin-left: auto; display: flex; gap: 2px; }
   .pages button { border: 0; border-radius: 2px; padding: 1px 5px; background: #1C1C22; color: var(--muted); font: 700 9px var(--mono); }
   .pages button.on { background: var(--text); color: var(--ground); }
+  .card.ui { flex: 2 1 0; max-width: none; }
+  .ui-slot { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 3px; }
+  .ui-slot > :global(.slot) { flex: 1; height: auto !important; }
+  .tool { border: 0; border-radius: 2px; padding: 1px 5px; background: #1C1C22; color: var(--muted); font: 700 9px var(--mono); }
+  .tool.on { background: var(--text); color: var(--ground); }
   .encs { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: center; padding: 4px; }
   .stopped { padding: 6px; display: flex; flex-direction: column; gap: 4px; color: var(--pink); font-size: 11px; }
   .stopped button { align-self: flex-start; border: 0; border-radius: 2px; padding: 2px 6px; background: var(--pink); color: var(--ground); font: 800 10px var(--mono); }

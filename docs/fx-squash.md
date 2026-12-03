@@ -2,6 +2,8 @@
 
 ![fx-squash's surface in the studio](screenshots/fx-squash.png)
 
+![fx-squash in its own window](screenshots/fx-squash-window.png)
+
 **fx-squash** is a three-band upward and downward compressor: the "squash it flat, then turn it up" effect electronic producers put on basses, leads, vocals and whole buses. It is wubl's own module, written from scratch, with its own name, sound and surface.
 
 ## Why this one
@@ -47,10 +49,10 @@ Cost: about 0.034 ms per 512-frame block in Node (the budget is 1.5 ms).
 | BANDS | LOW 0 dB | MID 0 dB | HIGH 0 dB | OUT 0 dB |
 | SPLIT | IN 0 dB | X LOW 90 Hz | X HIGH 2.5 kHz | |
 
-**The surface** is plain HTML in the module's own frame: three band faders, four SVG knobs, three preset buttons and an output meter. Each fader shows the band's level (grey), its threshold (dashed), its gain (pink), and what the compressors are doing now: white rising is UP, orange falling is DOWN. Drag a fader or a knob up and down, or scroll a knob; double-click either to reset it. LIGHT, MEDIUM and HEAVY set DEPTH, TIME, UP and DOWN together, and light up when those values are in force. Every control goes through the studio, so the encoders and PARAMS follow it. In the right pane's AUTO mode, selecting fx-squash opens this interface. The controls take the pointer but not the keyboard: the studio keeps the keyboard, so SPACE and the note keys still work after you click in the module.
+**The surface** is plain HTML in the module's own frame: three band faders, four SVG knobs, three preset buttons and an output meter. Each fader shows the band's level (grey), its threshold (dashed), its gain (pink), and what the compressors are doing now: white rising is UP, orange falling is DOWN. Drag a fader or a knob up and down, or scroll a knob; double-click either to reset it. LIGHT, MEDIUM and HEAVY set DEPTH, TIME, UP and DOWN together, and light up when those values are in force. Every control goes through the studio, so the encoders and PARAMS follow it. Open it in its own window with ⧉ on its chain card (drag the title bar to move it, the corner to resize, × to close), or press UI on the card to show it inside the chain in place of the encoders. The controls take the pointer but not the keyboard: the studio keeps the keyboard, so SPACE and the note keys still work after you click in the module.
 
 ## Tests
 
 - `devices/fx-squash/test/conformance.test.ts`: conformance (also flat out), DEPTH 0 is bit-exact passthrough, the bands sum back flat, 34 dB of input range comes out as less than 8, UP alone lifts quiet and leaves loud, DOWN alone narrows from the top, the noise floor is left alone, HIGH moves only the high band, the output never passes full scale, TIME slows the response, and the gain curve itself.
 - `devices/fx-squash/test/onsets.test.ts`: real `drums` and `keys` through it at the defaults, at full DEPTH and at the fastest TIME. At rest each band sits at full makeup, so hits overshoot until the attack catches them: under 1 % of samples reach the ceiling (measured 0.13–0.33 %), and never for more than 5 ms (measured up to 1.8 ms).
-- `tests/e2e/squash.mjs` (headless): in the built studio after an instrument, it streams with no underruns while its surface is drawn, lifts soft playing by more than 6 dB, stays under full scale, is HTML whose real controls take the pointer (knob and fader drags set their params, double-click resets, a preset button sets four params and lights up), leaves the keyboard with the studio (SPACE still works after a click in the module), opens itself in the AUTO right pane, and writes the screenshots in `docs/screenshots/`.
+- `tests/e2e/squash.mjs` (headless): in the built studio after an instrument, it streams with no underruns while its surface is drawn, lifts soft playing by more than 6 dB, stays under full scale, is HTML whose real controls take the pointer (knob and fader drags set their params, double-click resets, a preset button sets four params and lights up), leaves the keyboard with the studio (SPACE still works after a click in the module), shows in its chain card (UI) and in its own window (⧉), whose title bar moves it, corner resizes it and × closes it, with the controls still working inside, and writes the screenshots in `docs/screenshots/`.
