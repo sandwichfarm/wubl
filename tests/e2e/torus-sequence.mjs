@@ -83,6 +83,29 @@ export async function checkSequence(browser, url) {
   await stage.waitForFunction(() => window.__torus.getBodies().length === 1);
   await ev(() => window.__wubl.togglePlay());
   await stage.waitForFunction(() => window.__torus.getBodies().length === 0);
+
+  // An unrecorded stage edit makes a repeat visible even if the body count
+  // stays the same. Free would restore the original voice at the next spawn.
+  await press('once');
+  await page.locator('.bottom').getByText('TRACKER', { exact: true }).click();
+  assert.equal(await editor.getByRole('button', { name: 'once', exact: true }).getAttribute('aria-pressed'), 'true');
+  await press('▶ LAUNCH');
+  await stage.waitForFunction(() => window.__torus.getBodies().length === 3);
+  await stage.getByTestId('voice-bell').click();
+  await stage.waitForFunction(() => window.__torus.snapshotSetup()?.probes[0]?.instrument === 'bell');
+  await editor.getByText('MOTION ONLY').waitFor();
+  await page.waitForFunction(() => window.__wubl.tick > 7680 && window.__wubl.meters.peaks[4] > 0.005);
+  assert.equal(await stage.evaluate(() => window.__torus.snapshotSetup().probes[0].instrument), 'bell');
+  assert.equal(await editor.locator('[data-torus-row].now').count(), 0);
+  await ev(() => window.__wubl.togglePlay());
+  await stage.waitForFunction(() => window.__torus.getBodies().length === 0);
+  await press('▶ LAUNCH');
+  await stage.waitForFunction(() => window.__torus.snapshotSetup()?.probes[0]?.instrument === 'glass');
+  await ev(() => window.__wubl.togglePlay());
+  await stage.waitForFunction(() => window.__torus.getBodies().length === 0);
+  await page.locator('.bottom').getByText('STEPS', { exact: true }).click();
+  console.log('PASS  Once keeps the live voice and audio across two wraps, then rearms on relaunch');
+
   await stage.getByTestId('add-sphere').click();
   await stage.getByTestId('add-box').click();
   await press('▣ CAPTURE');
@@ -113,6 +136,7 @@ export async function checkSequence(browser, url) {
   await page.reload();
   await page.mouse.click(700, 450);
   await page.waitForFunction(() => window.__wubl?.devices.some(d => d.kind === 'torus' && d.status === 'streaming'));
+  assert.equal(await ev(() => window.__wubl.project.tracks[4].slots[1].torus.once), true);
   assert.deepEqual(await ev(() => window.__wubl.project.tracks[4].slots[2].torus.events), take);
   assert.deepEqual(errors, []);
   console.log('PASS  Torus stage follows the loop, snapshots, live REC, replay without feedback, save and reload');

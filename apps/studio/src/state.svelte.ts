@@ -41,6 +41,7 @@ const LOADED_KEY = 'wubl.loaded';
 
 export interface TrackView {
   slot: number | null;
+  startTick: number;
   queued: number | null | undefined;
   progress: number; // 0..1 through the playing clip
   /** Plays from its timeline lane, or GROOVE overrides it. */
@@ -208,7 +209,7 @@ export class Store {
         const st = s.trackAt(i, f);
         const clip = st.slot !== null ? t.slots[st.slot] : null;
         const progress = clip && this.tick !== null ? (((this.tick - st.startTick) % clip.lengthTicks) + clip.lengthTicks) % clip.lengthTicks / clip.lengthTicks : 0;
-        return { slot: st.slot, queued: st.queued, progress, source: st.source, back: st.back };
+        return { slot: st.slot, startTick: st.startTick, queued: st.queued, progress, source: st.source, back: st.back };
       });
       this.syncRecording();
       requestAnimationFrame(loop);
