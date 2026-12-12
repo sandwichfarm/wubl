@@ -457,6 +457,13 @@ export class Scheduler {
       const length = clip.lengthTicks;
       while (cursor < end) {
         const base = cursor - local % length;
+        // Once leaves the world running after the first pass. Keep ownership
+        // until stop or a new source, including across timeline loop wraps.
+        // A live first take can already be sounding before ts.torus exists.
+        if (pattern.once && (ts.source === 'session' ? local >= length : ts.torus && ts.torus.base !== base)) {
+          cursor = end;
+          return;
+        }
         const limit = Math.min(end, base + length);
         // The first overdub into an empty playing clip is already sounding
         // live. Take ownership at the next downbeat, never halfway through it.
@@ -761,8 +768,9 @@ function byTime(a: DeviceEvent, b: DeviceEvent): number {
   return eventRank(a) - eventRank(b);
 }
 
-/** Order of events sharing a frame: panic, off, param (incl. p-locks and restores), fx, on. */
+/** Release the old world before a same-frame relaunch, even if stop came from the live queue. */
 export function eventRank(e: DeviceEvent): number {
+  if (e.kind === 'torus' && e.command.action === 'stop') return 1;
   return e.kind === 'panic' ? 0 : e.kind === 'off' ? 1 : e.kind === 'param' ? 2 : e.kind === 'fx' ? 3 : 4;
 }
 

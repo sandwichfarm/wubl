@@ -159,9 +159,10 @@
     const hi = Math.max(...clip.notes.map((n) => n.pitch));
     const notes: { x: number; w: number; y: number }[] = [];
     const loops: number[] = [];
-    for (let k = 0, base = -r.offsetTicks; base < r.lengthTicks && notes.length < 600; k++, base += L) {
+    for (let base = -(r.offsetTicks % L); base < r.lengthTicks && notes.length < 600; base += L) {
       if (base > 0) loops.push(base);
-      for (const e of clip.torus?.events ?? []) {
+      const events = clip.torus?.once && base > 0 ? [] : clip.torus?.events ?? [];
+      for (const e of events) {
         const x = base + e.tick;
         if (x < 0 || x >= r.lengthTicks) continue;
         notes.push({ x, w: PPQ / 8, y: 'body' in e ? (e.body.slot % 5) / 5 : 1 });

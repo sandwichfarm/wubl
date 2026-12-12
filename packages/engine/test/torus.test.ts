@@ -13,10 +13,11 @@ const clip: Clip = {
     ],
   },
 };
-function project() {
+const once: Clip = { ...clip, torus: { ...clip.torus!, mode: 'free', once: true } };
+function project(c = clip) {
   const p = emptyProject();
   return { ...p, bpm: 120, tracks: p.tracks.map((t, i) => i ? t : { ...t,
-    instrument: { id: 'a', kind: 'torus', params: {} }, slots: t.slots.map((_, j) => j ? null : clip) }) };
+    instrument: { id: 'a', kind: 'torus', params: {} }, slots: t.slots.map((_, j) => j ? null : c) }) };
 }
 function run(s: Scheduler, end: number) {
   const out: DeviceEvent[] = [];
@@ -43,6 +44,64 @@ it('starts and ends the simulation at the exact region edges', () => {
   const s = new Scheduler({ ...project(), arrangement: { ...a, lanes: a.lanes.map((lane, i) => i ? lane : [newRegion(0, 77, 800)]) } }, 48000, 512);
   s.play();
   expect(run(s, 24000)).toEqual([[1925, 'begin'], [1925, 'spawn'], [8250, 'spawn'], [8250, 'drop'], [21925, 'stop']]);
+});
+it('plays the full Once sequence once per launch, leaving pitched notes on their own loop', () => {
+  const c = { ...once, notes: [{ tick: 480, dur: 240, pitch: 60, vel: 1 }] };
+  const s = new Scheduler(project(c), 48000, 512);
+  s.launch(0, 0);
+  expect(run(s, 200000)).toEqual([
+    [0, 'begin'], [0, 'spawn'], [6325, 'spawn'], [6325, 'drop'],
+    [12000, 'on'], [18000, 'off'], [108000, 'on'], [114000, 'off'],
+  ]);
+  s.launchScene(0);
+  expect(run(s, 296000)).toEqual([
+    [204000, 'on'], [210000, 'off'], [288000, 'stop'], [288000, 'begin'],
+    [288000, 'spawn'], [294325, 'spawn'], [294325, 'drop'],
+  ]);
+  s.launch(0, null);
+  expect(run(s, 400000)).toEqual([[300000, 'on'], [306000, 'off'], [384000, 'stop']]);
+});
+it('releases the previous world before an immediate stop and relaunch', () => {
+  const s = new Scheduler(project(once), 48000, 512);
+  s.launch(0, 0);
+  const begin = s.next().notes[0]![0];
+  expect(begin).toMatchObject({ kind: 'torus', command: { action: 'begin', mode: 'free' } });
+  s.stop();
+  s.launch(0, 0);
+  expect(run(s, 1024)).toEqual([[512, 'stop'], [512, 'begin'], [512, 'spawn']]);
+});
+it('does not reapply a live first take when an empty Once clip wraps', () => {
+  const s = new Scheduler(project({ ...once, torus: { ...once.torus!, events: [] } }), 48000, 512);
+  s.launch(0, 0);
+  expect(run(s, 48000)).toEqual([]);
+  s.project = project(once);
+  expect(run(s, 200000)).toEqual([]);
+});
+it('keeps a Once region running through clip and timeline wraps, rearming for the next region', () => {
+  const a = emptyArrangement();
+  const lane = [newRegion(0, 0, 7680), newRegion(0, 7680, 3840)];
+  const arrangement = { ...a, lanes: a.lanes.map((l, i) => i ? l : lane) };
+  const s = new Scheduler({ ...project(once), arrangement }, 48000, 512);
+  s.play();
+  expect(run(s, 290000)).toEqual([
+    [0, 'begin'], [0, 'spawn'], [6325, 'spawn'], [6325, 'drop'],
+    [192000, 'stop'], [192000, 'begin'], [192000, 'spawn'], [198325, 'spawn'], [198325, 'drop'], [288000, 'stop'],
+  ]);
+  const loop = { on: true, startTick: 0, endTick: 1920 };
+  const wrapped = new Scheduler({ ...project(once), arrangement: { ...arrangement, loop } }, 48000, 512);
+  wrapped.play();
+  expect(run(wrapped, 200000)).toEqual([[0, 'begin'], [0, 'spawn'], [6325, 'spawn'], [6325, 'drop']]);
+});
+it('saves Once as Free with an optional flag and leaves old Free clips looping', () => {
+  const restored = checkProject(JSON.parse(JSON.stringify(project(once))));
+  expect(typeof restored).toBe('object');
+  if (typeof restored !== 'string') expect(normalizeProject(restored).tracks[0]?.slots[0]?.torus).toEqual(once.torus);
+  const s = new Scheduler(project({ ...clip, torus: { ...clip.torus!, mode: 'free' } }), 48000, 512);
+  s.launch(0, 0);
+  expect(run(s, 96001).slice(-2)).toEqual([[96000, 'begin'], [96000, 'spawn']]);
+  const malformed = structuredClone(project(once));
+  Object.assign(malformed.tracks[0]!.slots[0]!.torus!, { once: 'yes' });
+  expect(checkProject(malformed)).toBe('bad Torus performance');
 });
 it('preserves the data on disk and rejects malformed edits before scheduling', () => {
   const p = project();

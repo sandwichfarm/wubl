@@ -32,7 +32,13 @@ export type TorusSnapshot = { action: 'snapshot'; bodies: TorusBody[]; scene: To
 export type TorusAction = TorusSnapshot | { action: 'scene'; scene: TorusScene } |
   { action: typeof TORUS_ACTIONS[number]; body: TorusBody };
 export type TorusEvent = TorusAction & { id: string; tick: number };
-export type TorusPattern = { mode: 'reset' | 'free'; initial: TorusScene; events: TorusEvent[] };
+export type TorusPattern = {
+  mode: 'reset' | 'free';
+  /** Schedule Free events only on the first pass. Older studios fall back to looping Free. */
+  once?: boolean;
+  initial: TorusScene;
+  events: TorusEvent[];
+};
 export type TorusCommand = TorusAction | { action: 'begin'; mode: TorusPattern['mode']; scene: TorusScene; reserved?: number[] } | { action: 'stop' };
 
 const record = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -62,6 +68,7 @@ export function validTorusAction(v: unknown): v is TorusAction {
 }
 export function validTorusPattern(v: unknown, length: number): v is TorusPattern {
   if (!record(v) || (v.mode !== 'free' && v.mode !== 'reset') || !validScene(v.initial) || !Array.isArray(v.events)) return false;
+  if (v.once !== undefined && (typeof v.once !== 'boolean' || (v.once && v.mode !== 'free'))) return false;
   const ids = new Set<string>();
   for (const e of v.events) {
     if (!record(e) || typeof e.id !== 'string' || !e.id || ids.has(e.id) || !Number.isInteger(e.tick)

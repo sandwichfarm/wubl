@@ -16,9 +16,17 @@ Select a track, add **torus** from Instruments, then open **UI** on the device c
 Select a Torus clip in **Groove**. Open **Steps** or **Tracker** in the bottom pane. Both edit the same sequence.
 
 1. Choose a clip length of 1, 2, 4 or 8 bars. In **Steps**, click the Sphere lane on step 1, Prism on step 3 and Cube on step 5. Select the Cube and try **Voice** set to bass, **Size** at 1.3 and **Speed X** at 2.
-2. Open **Stage** and press **Launch**. **Reset** starts the simulation again at each loop boundary. The same events at the same tempo produce the same motion. **Free** carries bodies across loops. Repeated entries give existing bodies a push.
+2. Choose **Reset**, **Free** or **Once**. Open **Stage** and press **Launch**.
 3. Press **REC** to launch an empty clip or overdub the playing clip. Play on the stage, then press **End Rec**. The first gesture on a populated stage saves its starting shapes at tick zero. Recording keeps the timing of your gestures. Natural motion between actions comes from the physics simulation.
 4. In **Tracker**, select a row and edit **Tick** for fine timing. Step 1 starts at tick 0 and a sixteenth lasts 240 ticks. **Quant 1/16** snaps the entire performance to the grid. **Notes** switches to the pitched note tracker.
+
+| Mode | What happens when the clip wraps |
+| --- | --- |
+| Reset | The simulation restarts. The same events at the same tempo reproduce the same motion. |
+| Free | Bodies keep moving. Events repeat and each new entry gives an existing body another push. |
+| Once | Bodies keep moving. The sequence of shape, snapshot and motion events plays only on the first pass. |
+
+With **Once**, the editor shows **Motion only** after the first pass. Try switching a Sphere from Glass to Bell on the stage. It will keep the new voice across loop boundaries. Relaunch the clip to hear the original sequence again. Pitched notes still loop. On the timeline, each new region starts its own pass. Older versions of Wubl open these clips in Free mode.
 
 **Capture** inserts the current ring and all its shapes at the selected step. Select a snapshot member to edit its voice, size, volume, pin, mute, entry angles and velocity. Changing an angle replaces the saved position with a point on the ring. **Ring Setup** changes the starting conditions and **Motion** sets new ones partway through a loop.
 

@@ -9,6 +9,11 @@
   const names = ['Sphere', 'Prism', 'Cube', 'Motion', 'Snapshot'];
   const colors = ['#42e4da', '#f4c655', '#af91ff', '#77acff', '#ff71a2'];
   const glyphs = ['●', '▲', '■', '∿', '▣'];
+  const modes = [
+    ['reset', 'Restart from the same state every loop'],
+    ['free', 'Keep moving across loops and apply launch impulses'],
+    ['once', 'Play events once per launch, then let the shapes keep moving'],
+  ] as const;
   const actionLabels = { edit: 'EDIT', pin: 'PIN', drop: 'DROP', mute: 'MUTE', unmute: 'ON', remove: 'DEL', scene: '∿' };
   const clip = $derived(store.selectedClip);
   const instance = $derived(store.selectedTrack.instrument!);
@@ -16,9 +21,11 @@
   const bars = $derived(Math.ceil(length / BAR));
   const live = $derived(store.tracks[store.track]);
   const playing = $derived(store.playing && live?.slot === store.scene);
-  const playStep = $derived(playing ? Math.floor(live!.progress * length / STEP) : -1);
   const pattern = $derived<TorusPattern>(clip?.torus ?? { mode: 'reset', initial: torusScene(), events: [] });
   const events = $derived(pattern.events);
+  const mode = $derived(pattern.once ? 'once' : pattern.mode);
+  const motionOnly = $derived(playing && mode === 'once' && events.length > 0 && store.tick !== null && store.tick - live!.startTick >= length);
+  const playStep = $derived(playing && (!motionOnly || store.rec) ? Math.floor(live!.progress * length / STEP) : -1);
   let bar = $state(0);
   let row = $state(0);
   let cursor = $state(0);
@@ -145,10 +152,9 @@
     <button class="record" class:armed={store.rec && playing} onclick={record} title="Arm REC, launch this clip and play Torus">{store.rec && playing ? '● END REC' : '● REC'}</button>
     <button onclick={showStage}>STAGE ↗</button>
     <span class="divider"></span>
-    {#each ['reset','free'] as mode}
-      <button class:active={pattern.mode === mode} aria-pressed={pattern.mode === mode}
-        title={mode === 'reset' ? 'Restart from the same state every loop' : 'Keep moving across loops and apply launch impulses'}
-        onclick={() => save({ mode: mode === 'free' ? 'free' : 'reset' })}>{mode}</button>
+    {#each modes as [choice, title]}
+      <button class:active={mode === choice} aria-pressed={mode === choice} {title}
+        onclick={() => save({ mode: choice === 'reset' ? 'reset' : 'free', once: choice === 'once' })}>{choice}</button>
     {/each}
     <select aria-label="Clip length in bars" value={bars} onchange={e => {
       if (clip) store.setClipBars(+e.currentTarget.value);
@@ -159,7 +165,11 @@
     {#if !tracker || !notes}
       <button title="Capture all current shapes, their velocities and the ring at the cursor" onclick={() => capture(cursor)}>▣ CAPTURE</button>
       <button disabled={!events.length} title="Snap events to the nearest sixteenth" onclick={() => save({ events: events.map(e => ({ ...e, tick: Math.max(0, Math.min(length - STEP, Math.round(e.tick / STEP) * STEP)) })) })}>QUANT 1/16</button>
-      <span class="counter">{events.length} EVENT{events.length === 1 ? '' : 'S'}</span>
+      {#if motionOnly}
+        <span class="counter motion" title="Relaunch the clip to play its events again">MOTION ONLY</span>
+      {:else}
+        <span class="counter">{events.length} EVENT{events.length === 1 ? '' : 'S'}</span>
+      {/if}
     {/if}
   </nav>
   {#if notes && tracker}
@@ -241,6 +251,7 @@
   button:disabled { opacity:.4; }
   .divider { height:16px; border-left:1px solid var(--line2); margin:0 3px; }
   .counter { color:var(--muted); margin-left:auto; white-space:nowrap; font-size:10px; }
+  .counter.motion { color:var(--mint); }
   .launch { background:var(--green); color:#09120e; border-color:transparent; }
   .record { color:var(--pink); }
   .record.armed { color:white; background:#c22a55; }
