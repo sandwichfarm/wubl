@@ -151,11 +151,15 @@ export class Store {
     this.project = project;
     this.studio = new Studio(project, frames);
     // A module's own controls: everything it reports in one burst (a drag, a preset load) is one undo step.
-    this.studio.onSurfaceParam = (inst, id, v) => {
+    const surfaceEdit = (inst: string, update: (d: DeviceRef) => DeviceRef) => {
       const now = performance.now();
       if (inst !== this.burst.inst || now - this.burst.at > 300) this.burst.start = now;
       this.burst.inst = inst; this.burst.at = now;
-      this.editRef(inst, (d) => ({ ...d, params: { ...d.params, [id]: v } }), `surface:${inst}:${this.burst.start}`);
+      this.editRef(inst, update, `surface:${inst}:${this.burst.start}`);
+    };
+    this.studio.onSurfaceState = (inst, state) => surfaceEdit(inst, (d) => ({ ...d, state }));
+    this.studio.onSurfaceParam = (inst, id, v) => {
+      surfaceEdit(inst, (d) => ({ ...d, params: { ...d.params, [id]: v } }));
       this.studio.scheduler.param(inst, id, v);
     };
     this.studio.subscribe(() => {
@@ -488,6 +492,10 @@ export class Store {
       if (!d) continue;
       const old = before.get(d.id);
       if (!old) continue;
+      if (old.state !== d.state) {
+        this.studio.restoreState({ ...d, state: d.state ?? '' });
+        continue;
+      }
       for (const [k, v] of Object.entries(d.params)) if (old.params[k] !== v) this.studio.scheduler.param(d.id, k, v);
       const hello = this.hello(d);
       for (const k of Object.keys(old.params)) if (!(k in d.params)) { const spec = hello?.params.find((s) => s.id === k); if (spec) this.studio.scheduler.param(d.id, k, spec.default); }

@@ -16,6 +16,8 @@ export interface RenderContext {
   readonly sampleRate: number;
   readonly bpm: number;
   readonly playing: boolean;
+  /** WAV export runs faster than real time. Exclude live inputs. */
+  readonly offline?: boolean;
   /** Absolute frame of `out[offset]`. */
   readonly frame: number;
   /** Effects: the input block (interleaved stereo), indexed like `out`. */
@@ -123,7 +125,7 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
     const sidechain = def.sidechain && m.sidechain !== undefined ? decodePcm(m.sidechain, frames) : null;
     if (scratch.length !== frames * 2) scratch = new Float32Array(frames * 2);
     else scratch.fill(0);
-    const ctx = { sampleRate, bpm: Number(m.bpm) || 120, playing: m.playing === true, input, sidechain };
+    const ctx = { sampleRate, bpm: Number(m.bpm) || 120, playing: m.playing === true, offline: m.offline === true, input, sidechain };
     let cursor = 0;
     for (const e of events) {
       const at = Math.min(frames, Math.max(cursor, e.t - t0));
