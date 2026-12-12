@@ -22,6 +22,16 @@ pnpm desktop
 
 The build installs the separately locked Electron packaging tools in `apps/desktop`, builds the web app, compiles Rust and packages for the current host. Rebuild after changing either half. The regular `pnpm dev`, `pnpm build` and Bunny deployment remain web only.
 
+**Ubuntu sandbox** · [Ubuntu 24.04 restricts user namespaces](https://documentation.ubuntu.com/release-notes/24.04/#unprivileged-user-namespace-restrictions). On a system enforcing that policy, Chromium may refuse to start an unpacked app. Ask the administrator to install a profile for the exact trusted Wubl executable. For example, for an administrator-owned installation under `/opt/wubl`, use the following as `/etc/apparmor.d/wubl` and load it with `sudo apparmor_parser -r /etc/apparmor.d/wubl`. Adapt the full path to the executable location. Avoid wildcard paths and keep Chromium sandboxing enabled.
+
+```text
+abi <abi/4.0>,
+include <tunables/global>
+profile wubl "/opt/wubl/Wubl" flags=(unconfined) {
+  userns,
+}
+```
+
 **Audio** · Press Space in the demo. Check the NATIVE indicator and hover for the selected driver. The app opens the default system output and listens to MIDI note inputs. The operating system controls the output buffer. Connect a microphone only when needed and arm live input explicitly. The desktop app asks before opening it. Stop capture in the same control. Live sidechains feed the selected sandboxed modules, so only arm input for modules you trust.
 
 **Projects** · The app remembers the first available loopback port to preserve IndexedDB autosaves and local layouts. It refuses to open another process's server if the saved port is occupied. Close that listener and retry. Web and desktop profiles are independent. Use FILE → Save and Open to move projects. The sample rate inside Wubl stays at 48 kHz. Device-rate conversion uses linear interpolation.
