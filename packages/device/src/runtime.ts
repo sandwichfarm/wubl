@@ -17,6 +17,8 @@ export interface SurfaceApi {
   view(): DeviceView;
   /** Change a parameter from the surface (the shell schedules it, then the device hears it). */
   setParam(id: string, value: number): void;
+  /** Persist non-parameter edits (such as personal presets) with this module. */
+  saveState(state: string): void;
 }
 
 export interface RunOptions {
@@ -52,6 +54,10 @@ export function runDevice(def: DeviceDefinition, opts: RunOptions = {}): void {
     const root = document.createElement('div');
     root.style.cssText = `width:${def.surface.w}px;height:${def.surface.h}px;position:relative;overflow:hidden`;
     document.body.append(root);
-    opts.surface(root, { view: core.view, setParam: core.setParam });
+    opts.surface(root, {
+      view: core.view,
+      setParam: core.setParam,
+      saveState: (state) => ch?.emit({ type: 'state', id: 'surface', state }),
+    });
   }
 }

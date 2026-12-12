@@ -289,6 +289,7 @@ export class Studio {
     const enc = (pcm: Float32Array) => (s.encoding === 'f32' ? pcm : encodeI16(pcm));
     s.handle.send({
       type: 'render', t0: r.t0, frames: r.frames, events: r.events, bpm: r.bpm, playing: r.playing,
+      ...(this.exporting ? { offline: true } : {}),
       ...(r.input ? { input: enc(r.input) } : {}),
       ...(r.sidechain ? { sidechain: enc(r.sidechain) } : {}),
     });
@@ -504,7 +505,7 @@ export class Studio {
       if (bundled) source = bundled;
       else if (isNappletAddress(ref.kind)) source = await this.resolveAddress(ref.kind);
       else throw new Error(`unknown device ${ref.kind}`);
-      handle = await this.host.mount(ref.id, source.html, { title: source.title, hash: source.hash });
+      handle = await this.host.mount(ref.id, source.html, { title: source.title, hash: source.hash, interactive: bundled?.interactive });
     } catch (e) {
       console.warn('[wubl] mount failed', e);
       if (!this.currentRef(ref.id)) return; // removed while it was loading: nothing stopped
@@ -543,11 +544,8 @@ export class Studio {
         return;
       }
       case 'ready': {
-        // The project's current values (not the mount-time snapshot) are applied before the first render,
-        // over the declared defaults, so a fresh processor never keeps a value from a p-lock.
-        const cur = this.currentRef(ref.id) ?? ref;
-        const params = { ...Object.fromEntries((s.info.hello?.params ?? []).map((p) => [p.id, p.default])), ...cur.params };
-        s.handle.send({ type: 'state.set', state: { params, device: cur.state ?? null } });
+        // Apply the current project, not the snapshot at mount time.
+        this.restoreState(this.currentRef(ref.id) ?? ref);
         s.ready = true;
         this.readyWaiters.get(ref.id)?.();
         this.readyWaiters.delete(ref.id);
@@ -555,6 +553,15 @@ export class Studio {
         s.lastReply = performance.now();
         this.pushGains();
         this.emit();
+        return;
+      }
+      case 'state': {
+        // Only bundled surfaces may write opaque project data. Keep it bounded,
+        // JSON-safe, and separate from state.get replies.
+        if (m.id === 'surface' && typeof m.state === 'string' && m.state.length <= 131072
+          && BUNDLED_DEVICES.some((d) => d.id === ref.kind) && this.currentRef(ref.id)?.state !== m.state) {
+          this.onSurfaceState?.(ref.id, m.state);
+        }
         return;
       }
       case 'param': {
@@ -593,6 +600,17 @@ export class Studio {
       s.handle.send({ type: 'configure', protocol: PROTOCOL_VERSION, sampleRate: SAMPLE_RATE, blockFrames: BLOCK, channels: 2, encoding: s.encoding });
     }
     await Promise.all(waits);
+  }
+
+  onSurfaceState: ((instanceId: string, state: string) => void) | null = null;
+
+  restoreState(ref: DeviceRef): void {
+    const s = this.devices.get(ref.id);
+    if (!s) return;
+    // Restore params and the patch together, including defaults for removed
+    // values. A surface must never echo an intermediate patch during undo.
+    const params = { ...Object.fromEntries((s.info.hello?.params ?? []).map((p) => [p.id, p.default])), ...ref.params };
+    s.handle.send({ type: 'state.set', state: { params, device: ref.state ?? null } });
   }
 
   /** Set by the store: a device surface changed a parameter. */

@@ -242,7 +242,7 @@
     // A click on a module surface focuses its sandboxed frame, which would swallow every shortcut.
     setTimeout(() => {
       const a = document.activeElement as HTMLElement | null;
-      if (a?.tagName === 'IFRAME' && a.closest('#frames')) { a.blur(); window.focus(); }
+      if (a?.tagName === 'IFRAME' && a.closest('#frames') && !a.dataset.interactive) { a.blur(); window.focus(); }
     }, 0);
     held.clear();
     for (const n of sounding.values()) store.noteOff(n);

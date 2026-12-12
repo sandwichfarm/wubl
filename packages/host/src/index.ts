@@ -143,13 +143,18 @@ export class DeviceHost {
    * Mount device bytes as a sandboxed napplet and open the shell's channel to it.
    * Resolves once the channel is open; the device then sends `hello` on it.
    */
-  async mount(instanceId: string, html: string, opts: { title: string; hash?: string; timeoutMs?: number }): Promise<DeviceHandle> {
+  async mount(instanceId: string, html: string, opts: { title: string; hash?: string; timeoutMs?: number; interactive?: boolean }): Promise<DeviceHandle> {
     const hash = opts.hash ?? (await sha256Hex(html));
     const frame = document.createElement('iframe');
     frame.title = opts.title;
     frame.setAttribute('referrerpolicy', 'no-referrer');
     frame.sandbox.value = 'allow-scripts';
     frame.dataset.instance = instanceId;
+    // Opt-in from the bundled registry only, never from untrusted device HTML.
+    if (opts.interactive) {
+      frame.dataset.interactive = 'true';
+      frame.allow = 'fullscreen *; accelerometer *; gyroscope *';
+    }
     this.container.append(frame);
     // Unique per mount: undo can bring an instance back while its old frame is still being torn down,
     // and that teardown must not close the new frame's channel.

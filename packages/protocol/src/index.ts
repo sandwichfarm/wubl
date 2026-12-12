@@ -118,6 +118,8 @@ export interface Render {
   readonly events: readonly DeviceEvent[];
   readonly bpm: number;
   readonly playing: boolean;
+  /** Offline bounce. Live inputs must be silent. */
+  readonly offline?: true;
   /** Effects only: the input block, same encoding as `block.pcm`. */
   readonly input?: Pcm;
   /** Protocol 0.3, devices that declared `hello.sidechain` only: the sidechain block, same encoding as `block.pcm`. Absent = silence. */
