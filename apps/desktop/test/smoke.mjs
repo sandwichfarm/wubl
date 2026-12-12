@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { join,resolve } from 'node:path';
+import { profileDir,launch,ready,starter,exportScene } from './session.mjs';
+
+const mode=process.argv.includes('--web')?'web':'desktop';
+const simulated=process.argv.includes('--test-clock');
+const dir=resolve(process.env.WUBL_EVIDENCE || 'test-results/native',mode);
+const profile=profileDir();
+mkdirSync(dir,{recursive:true});
+let session;
+let origin;
+try {
+  session=await launch(mode,{simulated,profile});
+  const {page,info,errors}=session;
+  origin=new URL(page.url()).origin;
+  await ready(page,16);
+  await page.evaluate(()=>document.fonts.ready);
+  await page.evaluate(()=>window.__wubl.seek(56*3840));
+  await page.keyboard.press('Space');
+  await page.waitForFunction(()=>window.__wubl.playing && Math.max(...window.__wubl.meters.master)>0.01);
+  const frame=await page.evaluate(()=>window.__wubl.studio.audibleFrame);
+  await page.waitForFunction(f=>window.__wubl.studio.audibleFrame>f+48000,frame);
+  await page.keyboard.press('Space');
+  await page.waitForFunction(()=>!window.__wubl.playing);
+  await page.waitForTimeout(300);
+  await page.screenshot({path:join(dir,'timeline.png'),scale:'css'});
+  const globals=await page.evaluate(()=>({
+    node:typeof window.require,bridge:typeof window.wublAudio,
+    ctx:!!window.__wubl.studio.ctx,callbacks:window.__wubl.studio.audio.diagnostics?.callbacks,
+    masks:[...document.querySelectorAll('iframe[data-instance]')].map(f=>f.sandbox.value),
+  }));
+  assert.equal(globals.node,'undefined');
+  assert.equal(globals.bridge,mode==='desktop'?'object':'undefined');
+  assert.equal(globals.ctx,mode==='web');
+  if(mode==='desktop')assert.ok(globals.callbacks>0);
+  assert.deepEqual(globals.masks,Array(16).fill('allow-scripts'));
+  const child=await (await page.locator('iframe[data-instance]').first().elementHandle()).contentFrame();
+  const isolated=await child.evaluate(async url=>{
+    let parentDenied=false;
+    try{void parent.wublAudio;}catch{parentDenied=true;}
+    let network=false;
+    try{await fetch(url,{mode:'no-cors'});network=true;}catch{}
+    return [self.origin,typeof window.require,typeof window.wublAudio,parentDenied,network];
+  },origin+'/');
+  assert.deepEqual(isolated,['null','undefined','undefined',true,false]);
+  await starter(page);
+  await page.evaluate(()=>window.__wubl.launchScene(1));
+  await page.waitForFunction(()=>window.__wubl.tracks[0].slot===1 && Math.max(...window.__wubl.meters.master)>0.01);
+  await page.keyboard.press('Space');
+  await page.waitForFunction(()=>!window.__wubl.playing);
+  const a=await exportScene(page),b=await exportScene(page);
+  assert.equal(a.sha,b.sha);
+  await page.evaluate(()=>window.__wubl.launchScene(1));
+  await page.waitForFunction(()=>window.__wubl.playing && Math.max(...window.__wubl.meters.master)>0.01);
+  await page.evaluate(()=>{
+    const s=window.__wubl;
+    s.track=4; s.scene=1; s.addDevice('prism',4); s.createClip(4,1);
+    s.setClipNotes(4,1,()=>[57,60,64].map(pitch=>({pitch,vel:0.6,dur:1700,tick:0})));
+    s.deviceSlot=0;
+    s.setLayout(l=>({...l,bottom:{open:true,view:'chain',max:false}}));
+    s.savePreset('Native smoke');
+  });
+  await ready(page,8);
+  const id=await page.evaluate(()=>window.__wubl.devices.find(d=>d.kind==='prism').instanceId);
+  await page.locator('[data-card-win="'+id+'"]').click();
+  await page.locator('[data-window="'+id+'"]').waitFor();
+  await page.waitForTimeout(900);
+  await page.screenshot({path:join(dir,'prism.png'),scale:'css'});
+  await page.keyboard.press('Space');
+  assert.deepEqual(errors,[]);
+  const report={mode,version:session.version,...info,frame,globals,isolated,export:a};
+  if(mode==='desktop'){
+    await session.close();
+    session=await launch(mode,{simulated,profile});
+    assert.equal(new URL(session.page.url()).origin,origin);
+    await ready(session.page,8);
+    assert.ok(await session.page.evaluate(()=>window.__wubl.project.name==='first wubl'&&!!window.__wubl.userPresets['NATIVE SMOKE']));
+    assert.deepEqual(session.errors,[]);
+    report.reopened=true;
+  }
+  writeFileSync(join(dir,'smoke.json'),JSON.stringify(report,null,2));
+  console.log(report);
+} catch (e) {
+  await session?.page.screenshot({path:join(dir,'failure.png'),timeout:3000}).catch(()=>{});
+  throw e;
+} finally {
+  await session?.close();
+  rmSync(profile,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+}

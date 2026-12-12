@@ -1,0 +1,68 @@
+const { app, BrowserWindow, ipcMain, dialog, systemPreferences } = require('electron');
+const { join } = require('node:path');
+const { serve } = require('./server.cjs');
+const { engine } = require('./bridge.cjs');
+
+const testClock = process.env.WUBL_TEST_CLOCK === '1';
+const profile = app.getPath('userData');
+let win, server, audio;
+function stop() { audio?.stop(); audio = undefined; }
+
+async function open() {
+  server = await serve(join(__dirname, 'studio'), profile);
+  const url = server.origin + '/';
+  win = new BrowserWindow({
+    show:process.env.WUBL_TEST_HIDDEN !== '1',
+    title:'Wubl',width:1440,height:900,useContentSize:true,backgroundColor:'#0a0a0c',autoHideMenuBar:true,
+    webPreferences:{
+      preload:join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false,
+      nodeIntegrationInSubFrames:false,webviewTag:false,webSecurity:true,backgroundThrottling:false,
+    },
+  });
+  const contents = win.webContents;
+  const trusted = e => !contents.isDestroyed() && e.sender === contents &&
+    e.senderFrame === contents.mainFrame && e.senderFrame.url === url;
+  contents.setWindowOpenHandler(() => ({action:'deny'}));
+  contents.on('will-navigate',e => e.preventDefault());
+  contents.on('will-attach-webview',e => e.preventDefault());
+  contents.session.setPermissionRequestHandler((_wc,_permission,done) => done(false));
+  contents.session.setPermissionCheckHandler(() => false);
+  contents.on('did-start-navigation',(_e,_url,inPlace,main) => { if (main && !inPlace) stop(); });
+  contents.on('render-process-gone',stop);
+  win.on('closed',() => { stop(); app.quit(); });
+
+  ipcMain.handle('audio:start',e => {
+    if (!trusted(e) || audio) throw new Error('Invalid audio session');
+    const binary = join(process.resourcesPath, process.platform === 'win32' ? 'wubl-audio.exe' : 'wubl-audio');
+    audio = engine(binary,testClock,event => {
+      if (!contents.isDestroyed() && contents.getURL() === url) contents.send('audio:event',event);
+    });
+    return audio.ready;
+  });
+  ipcMain.on('audio:command',(e,m) => { if (trusted(e)) audio?.send(m); });
+  ipcMain.on('audio:ack',e => { if (trusted(e)) audio?.acknowledge(); });
+  ipcMain.handle('audio:input',async(e,arm) => {
+    if (!trusted(e) || !audio || typeof arm !== 'boolean') throw new Error('Invalid input request');
+    const session = audio;
+    if (arm) {
+      const choice = await dialog.showMessageBox(win,{message:'Use the microphone for live sidechains?',buttons:['Cancel','Enable input'],cancelId:0,defaultId:0});
+      if (choice.response !== 1) throw new Error('Microphone access declined');
+      if (process.platform === 'darwin' && !(await systemPreferences.askForMediaAccess('microphone')))
+        throw new Error('Microphone permission denied');
+    }
+    if (session !== audio || !trusted(e)) throw new Error('Session closed');
+    await session.input(arm);
+  });
+  await win.loadURL(url);
+}
+
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance',() => { if (win) { win.restore(); win.focus(); } });
+  app.on('before-quit',() => { stop(); server?.close(); });
+  app.whenReady().then(open).catch(e => {
+    dialog.showErrorBox('Wubl could not start',e.code === 'EADDRINUSE' ?
+      'The saved local studio port is busy. Close the other listener and retry to keep access to your projects.' : e.message);
+    app.quit();
+  });
+}

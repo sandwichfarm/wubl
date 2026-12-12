@@ -1,0 +1,445 @@
+//! All positions use the project's 48 kHz clock, including on 44.1 kHz hardware.
+use crossbeam_queue::ArrayQueue;
+use serde::Deserialize;
+use std::sync::{
+    atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
+    Arc,
+};
+
+pub const RATE: u64 = 48_000;
+pub const B: usize = 512;
+pub const TRACKS: usize = 8;
+const SLOTS: usize = 32;
+pub type Stereo = [f32; 2];
+pub type Samples = [f32; B * 2];
+
+pub struct Block {
+    pub track: usize,
+    pub at: u64,
+    pub epoch: u64,
+    pub samples: Samples,
+}
+
+#[derive(Deserialize, Debug)]
+#[serde(tag = "t", rename_all = "camelCase", deny_unknown_fields)]
+pub enum Command {
+    Gains {
+        gains: [f32; 16],
+        master: f32,
+    },
+    ExpectTracks {
+        mask: [u8; TRACKS],
+    },
+    Quiet {
+        until: u64,
+        #[serde(default)]
+        reset: bool,
+    },
+    Click {
+        at: u64,
+        accent: bool,
+    },
+    Horizon {
+        ms: Option<u32>,
+    },
+    Flush,
+    Input {
+        arm: bool,
+    },
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct Report {
+    pub frame: u64,
+    pub target: u64,
+    pub restart: u64,
+    pub horizon: u32,
+    pub peaks: [f32; TRACKS],
+    pub master: Stereo,
+    pub starved: [u64; TRACKS],
+    pub delay: u64,
+    pub callbacks: u64,
+    pub late: u64,
+    pub onset: u64,
+    pub margin: i64,
+    pub max_micros: u64,
+    pub buffer: usize,
+}
+
+pub struct Pipes {
+    pub commands: ArrayQueue<Command>,
+    pub blocks: ArrayQueue<Block>,
+    pub reports: ArrayQueue<Report>,
+    pub capture: ArrayQueue<Samples>,
+    pub midi: ArrayQueue<(u64, u8, u8)>,
+    pub dropped: AtomicU64,
+    pub frame: AtomicU64,
+    pub failed: AtomicBool,
+    pub mic_failed: AtomicBool,
+}
+impl Pipes {
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self {
+            commands: ArrayQueue::new(256),
+            blocks: ArrayQueue::new(256),
+            reports: ArrayQueue::new(32),
+            capture: ArrayQueue::new(16),
+            midi: ArrayQueue::new(256),
+            dropped: AtomicU64::new(0),
+            frame: AtomicU64::new(0),
+            failed: AtomicBool::new(false),
+            mic_failed: AtomicBool::new(false),
+        })
+    }
+}
+
+// One slot per track and absolute block. A missing tag always reads silence.
+struct Slot {
+    at: u64,
+    samples: Samples,
+}
+
+pub struct Mixer {
+    pub pipes: Arc<Pipes>,
+    slots: Vec<Slot>,
+    gains: [f32; 16],
+    master: f32,
+    expected: [u8; TRACKS],
+    seen: [bool; TRACKS],
+    epoch: u64,
+    quiet: u64,
+    clicks: Vec<(u64, bool)>,
+    waves: [[f32; 1200]; 2],
+    report: Report,
+    last_signal: u64,
+    missed: [bool; TRACKS],
+    last_miss: u64,
+    lock: Option<u32>,
+    // Fractional hardware rate conversion state survives variable callback sizes.
+    phase: u64,
+    previous: Stereo,
+    current: Stereo,
+}
+
+fn aligned(frame: u64) -> u64 {
+    frame.div_ceil(B as u64) * B as u64
+}
+
+impl Mixer {
+    pub fn new(pipes: Arc<Pipes>) -> Self {
+        let waves = std::array::from_fn(|accent| {
+            std::array::from_fn(|i| {
+                let t = i as f64 / RATE as f64;
+                let (hz, gain) = if accent == 1 {
+                    (1760., 0.5)
+                } else {
+                    (1320., 0.32)
+                };
+                ((std::f64::consts::TAU * hz * t).sin() * (-t / 0.0035).exp() * gain) as f32
+            })
+        });
+        Self {
+            pipes,
+            slots: (0..SLOTS * TRACKS)
+                .map(|_| Slot {
+                    at: u64::MAX,
+                    samples: [0.; B * 2],
+                })
+                .collect(),
+            gains: [0.; 16],
+            master: 1.,
+            expected: [0; TRACKS],
+            seen: [false; TRACKS],
+            epoch: 0,
+            quiet: 0,
+            clicks: Vec::with_capacity(64),
+            waves,
+            last_signal: 0,
+            report: Report {
+                horizon: 40,
+                ..Default::default()
+            },
+            missed: [false; TRACKS],
+            last_miss: 0,
+            lock: None,
+            phase: 0,
+            previous: [0.; 2],
+            current: [0.; 2],
+        }
+    }
+
+    fn control(&mut self, c: Command) {
+        match c {
+            Command::Gains { gains, master } => {
+                self.gains = gains;
+                self.master = master;
+            }
+            Command::ExpectTracks { mask } => self.expected = mask,
+            Command::Quiet { until, reset } => {
+                self.quiet = if reset { until } else { self.quiet.max(until) }
+            }
+            Command::Click { at, accent } => {
+                if at.saturating_add(1200) > self.report.frame
+                    && self.clicks.len() < 64
+                    && !self.clicks.iter().any(|c| c.0 == at)
+                {
+                    self.clicks.push((at, accent));
+                }
+            }
+            Command::Flush => {
+                self.epoch += 1;
+                self.seen.fill(false);
+                self.missed.fill(false);
+                for slot in &mut self.slots {
+                    slot.at = u64::MAX;
+                }
+                self.clicks.clear();
+                self.previous = [0.; 2];
+                self.current = [0.; 2];
+            }
+            Command::Horizon { ms } => self.lock = ms.map(|v| v.clamp(1, 150)),
+            Command::Input { .. } => {} // handled outside the callback
+        }
+    }
+
+    fn accept(&mut self, b: Block) {
+        let now = self.report.frame;
+        if b.epoch != self.epoch
+            || b.track >= TRACKS
+            || !b.at.is_multiple_of(512)
+            || b.at >= now / 512 * 512 + (B * SLOTS) as u64
+        {
+            return;
+        }
+        self.report.margin = b.at as i64 - now as i64;
+        if b.at < now {
+            self.report.late += 1;
+        }
+        if b.at + 512 <= now {
+            return;
+        }
+        let slot = &mut self.slots[b.track * SLOTS + (b.at as usize / B) % SLOTS];
+        if slot.at == b.at {
+            return;
+        }
+        slot.at = b.at;
+        slot.samples = b.samples;
+        self.seen[b.track] = true;
+    }
+
+    fn next(&mut self) -> Stereo {
+        let f = self.report.frame;
+        let offset = f as usize % B;
+        let index = (f as usize / B) % SLOTS;
+        let mut sum = [0.0f32; 2];
+        for t in 0..TRACKS {
+            let slot = &self.slots[t * SLOTS + index];
+            if slot.at != f - offset as u64 {
+                if self.expected[t] != 0 && self.seen[t] && f >= self.quiet && !self.missed[t] {
+                    self.report.starved[t] += 1;
+                    self.missed[t] = true;
+                }
+                continue;
+            }
+            for (ch, s) in sum.iter_mut().enumerate() {
+                let x = slot.samples[offset * 2 + ch] * self.gains[t * 2 + ch];
+                self.report.peaks[t] = self.report.peaks[t].max(x.abs());
+                *s += x;
+            }
+        }
+        let mut click = 0.;
+        for &(at, accent) in &self.clicks {
+            if f >= at && f - at < 1200 {
+                click += self.waves[accent as usize][(f - at) as usize];
+            }
+        }
+        for (i, s) in sum.iter_mut().enumerate() {
+            let v = *s * self.master + click;
+            self.report.master[i] = self.report.master[i].max(v.abs());
+            *s = v.clamp(-1., 1.);
+            if s.abs() > 0.001 {
+                if f.saturating_sub(self.last_signal) > 4096 {
+                    self.report.onset = f;
+                }
+                self.last_signal = f;
+            }
+        }
+        self.report.frame += 1;
+        if self.report.frame.is_multiple_of(128) {
+            self.clicks.retain(|c| c.0.saturating_add(1200) > f);
+            self.missed.fill(false);
+        }
+        sum
+    }
+
+    // One callback. All queues and mix storage are allocated before stream start.
+    pub fn render<T: cpal::Sample + cpal::FromSample<f32>>(
+        &mut self,
+        out: &mut [T],
+        channels: usize,
+        rate: u64,
+        delay: u64,
+    ) {
+        let start = std::time::Instant::now();
+        for _ in 0..256 {
+            let Some(cmd) = self.pipes.commands.pop() else {
+                break;
+            };
+            self.control(cmd);
+        }
+        for _ in 0..128 {
+            let Some(block) = self.pipes.blocks.pop() else {
+                break;
+            };
+            self.accept(block);
+        }
+        let old = self.report.frame;
+        let prior = self.report.starved;
+        for frame in out.chunks_exact_mut(channels) {
+            let stereo = if rate == RATE {
+                self.next()
+            } else {
+                self.phase += RATE;
+                while self.phase >= rate {
+                    self.phase -= rate;
+                    self.previous = self.current;
+                    self.current = self.next();
+                }
+                let x = self.phase as f32 / rate as f32;
+                std::array::from_fn(|i| self.previous[i] + x * (self.current[i] - self.previous[i]))
+            };
+            for (i, s) in frame.iter_mut().enumerate() {
+                *s = T::from_sample(if channels == 1 {
+                    (stereo[0] + stereo[1]) * 0.5
+                } else {
+                    stereo.get(i).copied().unwrap_or(0.)
+                });
+            }
+        }
+        let r = &mut self.report;
+        self.pipes.frame.store(r.frame, Relaxed);
+        r.callbacks += 1;
+        r.buffer = out.len() / channels;
+        r.delay = delay;
+        r.max_micros = r.max_micros.max(start.elapsed().as_micros() as u64);
+        if r.starved != prior {
+            if self.lock.is_none() && r.frame.saturating_sub(self.last_miss) > 1024 {
+                r.horizon = (r.horizon * 3 / 2 + 10).min(150);
+            }
+            self.last_miss = r.frame;
+        } else if self.lock.is_none()
+            && r.frame.saturating_sub(self.last_miss) > RATE * 10
+            && r.horizon > 40
+        {
+            r.horizon = (r.horizon - 10).max(40);
+            self.last_miss = r.frame - RATE * 8;
+        }
+        if r.frame / 512 != old / 512 {
+            let lead = self.lock.unwrap_or(r.horizon) as u64 * 48 + 512;
+            r.target = aligned(r.frame + lead);
+            r.restart = aligned(r.frame + lead / 2);
+            // A stalled consumer gets the latest clock, never a backlog of deadlines.
+            self.pipes.reports.force_push(*r);
+            if r.frame / 1024 != old / 1024 {
+                r.peaks.fill(0.);
+                r.master = [0.; 2];
+                r.max_micros = 0;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn setup() -> Mixer {
+        let mut m = Mixer::new(Pipes::new());
+        m.control(Command::Gains {
+            gains: [1.; 16],
+            master: 1.,
+        });
+        m.control(Command::ExpectTracks { mask: [1; 8] });
+        m
+    }
+    fn block(at: u64) -> Block {
+        Block {
+            at,
+            track: 0,
+            samples: [0.5; 1024],
+            epoch: 0,
+        }
+    }
+
+    #[test]
+    fn gap_wrap_and_late() {
+        let mut m = setup();
+        m.accept(block(1024));
+        m.accept(block(0));
+        let mut out = vec![0.; 3072];
+        m.render(&mut out, 2, RATE, 0);
+        assert!(out[..1024].iter().all(|v| *v == 0.5));
+        assert!(out[1024..2048].iter().all(|v| *v == 0.));
+        assert!(out[2048..].iter().all(|v| *v == 0.5));
+        assert_eq!(m.report.starved[0], 4);
+        m.accept(block(0));
+        assert_eq!(m.report.late, 1);
+        m.render(&mut vec![0f32; B * SLOTS * 2], 2, RATE, 0);
+        assert_eq!(m.next(), [0.; 2]);
+    }
+    #[test]
+    fn quiet_flush_and_generation() {
+        let mut m = setup();
+        m.control(Command::Quiet {
+            until: u64::MAX,
+            reset: false,
+        });
+        m.accept(block(0));
+        m.render(&mut [0f32; 2048], 2, RATE, 0);
+        assert_eq!(m.report.starved, [0; 8]);
+        m.control(Command::Quiet {
+            until: 1024,
+            reset: true,
+        });
+        m.render(&mut [0f32; 256], 2, RATE, 0);
+        assert_eq!(m.report.starved[0], 1);
+        m.control(Command::Flush);
+        m.accept(block(1536));
+        assert!(!m.seen[0]);
+    }
+    #[test]
+    fn irregular_callback_and_conversion() {
+        for rate in [44100, 48000, 96000] {
+            let mut m = setup();
+            for chunk in vec![0i16; rate * 2].chunks_mut(346) {
+                m.render(chunk, 2, rate as u64, 0);
+            }
+            assert_eq!(m.report.frame, RATE);
+            let mut last = Report::default();
+            while let Some(tick) = m.pipes.reports.pop() {
+                last = tick;
+            }
+            assert!(RATE - last.frame < 512);
+            assert_eq!(last.target, aligned(last.frame + 2432));
+        }
+    }
+    #[test]
+    fn gain_click_clip() {
+        let mut m = setup();
+        m.gains[0] = 0.5;
+        m.master = 2.;
+        m.accept(block(0));
+        m.accept(Block {
+            track: 1,
+            ..block(0)
+        });
+        m.gains[2] = 0.;
+        assert_eq!(m.next(), [0.5, 1.]);
+        m.master = 0.;
+        m.control(Command::Click {
+            at: 1,
+            accent: true,
+        });
+        assert_eq!(m.next(), [0.; 2]);
+        assert!((m.next()[0] - 0.1135).abs() < 0.001);
+    }
+}
