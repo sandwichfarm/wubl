@@ -46,12 +46,22 @@ export class CavityWorld {
     this.shell = shell;
   }
 
+  private static init?: Promise<void>;
+  static prepare(): Promise<void> {
+    return this.init ??= RAPIER.init();
+  }
+
   static async create(): Promise<CavityWorld> {
-    await RAPIER.init();
+    await this.prepare();
+    return this.createReady();
+  }
+
+  /** prepare() runs before the device handshake, including for headless clips. */
+  static createReady(detail = 6): CavityWorld {
     const world = new RAPIER.World({ x: 0, y: -9.2, z: 0 });
     const shell = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
     const cavity = new CavityWorld(world, shell);
-    cavity.setGlass(6);
+    cavity.setGlass(detail);
     return cavity;
   }
 
@@ -203,6 +213,11 @@ export class CavityWorld {
       const clamped = dampOutwardVelocity(at, vel);
       actor.body.setLinvel(clamped, true);
     }
+  }
+
+  velocity(index: number): Vec3 {
+    const actor = this.actors[index];
+    return actor && actor.live ? vec(actor.body.linvel()) : { x: 0, y: 0, z: 0 };
   }
 
   locals(): Vec3[] {

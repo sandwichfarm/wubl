@@ -13,6 +13,7 @@
   import Mix from './Mix.svelte';
   import Tracker from './Tracker.svelte';
   import Roll from './Roll.svelte';
+  import TorusEditor from './TorusEditor.svelte';
   import Steps from './Steps.svelte';
   import Chain from './Chain.svelte';
   import Params from './Params.svelte';
@@ -307,6 +308,7 @@
     if (f === 'right') return store.rightView === 'params' ? '↑↓ row · ←→ value · Q W E R turn the lit rows' : store.rightView === 'surface' ? 'the module’s own controls · Q W E R still turn its params' : 'TRACK · CLIP · MODULE properties';
     if (f === 'bottom') {
       const v = store.bottomView;
+      if (t.instrument?.kind === 'torus' && (v === 'steps' || v === 'tracker')) return '↑↓ lane · ←→ step · ENTER add / select · ⇧ENTER stack · DEL remove';
       if (v === 'tracker') return store.rec ? 'REC: Z row writes · 0 OFF · ⇧↑↓ value · ENTER on FX picks' : '● to write · ↑↓←→ · ⇧↑↓ value · ENTER FX';
       if (v === 'roll') return store.rec ? 'REC: Z row writes at the cursor' : 'click add · drag length · drag note move · ⌥drag copy · right-click menu';
       if (v === 'steps') return 'ENTER toggle · ⇧ENTER velocity · ⌥↑↓ velocity';
@@ -344,6 +346,8 @@
     maxed={L.bottom.max} onmax={() => store.setLayout((l) => ({ ...l, bottom: { ...l.bottom, max: !l.bottom.max } }))}
     oncollapse={() => store.setLayout((l) => ({ ...l, bottom: { ...l.bottom, open: false, max: false } }))}>
     {#if store.bottomView === 'roll'}<Roll {store} pane="bottom" />
+    {:else if t.instrument?.kind === 'torus' && (store.bottomView === 'steps' || store.bottomView === 'tracker')}
+      {#key t.id + ':' + store.scene}<TorusEditor {store} tracker={store.bottomView === 'tracker'} />{/key}
     {:else if store.bottomView === 'steps'}<Steps {store} pane="bottom" />
     {:else if store.bottomView === 'tracker'}<Tracker {store} pane="bottom" tracks={[store.track]} />
     {:else if store.bottomView === 'chain'}<Chain {store} pane="bottom" />

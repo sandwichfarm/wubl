@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { checkSequence } from './torus-sequence.mjs';
 import { chromium } from 'playwright';
 
 const port = process.env.WUBL_PORT ?? '4317';
@@ -195,6 +196,8 @@ try {
   assert.match(await reopened.locator('[data-testid^="custom-preset-custom-"]').first().innerText(), /Seven lights/);
   assert.deepEqual(errors, []);
   console.log('PASS  named setup, preset undo/redo, encoder undo, window reopen, project reload and no network traffic');
+  await page.close();
+  await checkSequence(browser, url);
 } finally {
   await browser.close();
   server.kill();

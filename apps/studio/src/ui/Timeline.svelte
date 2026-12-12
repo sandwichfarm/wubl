@@ -153,7 +153,7 @@
   /** The note marks inside a region: clip notes repeated over its length, in region-relative ticks. */
   function marks(track: number, r: { slot: number; lengthTicks: number; offsetTicks: number }) {
     const clip = store.project.tracks[track]?.slots[r.slot];
-    if (!clip || clip.notes.length === 0) return { notes: [] as { x: number; w: number; y: number }[], loops: [] as number[] };
+    if (!clip || (!clip.notes.length && !clip.torus?.events.length)) return { notes: [] as { x: number; w: number; y: number }[], loops: [] as number[] };
     const L = clip.lengthTicks;
     const lo = Math.min(...clip.notes.map((n) => n.pitch));
     const hi = Math.max(...clip.notes.map((n) => n.pitch));
@@ -161,6 +161,12 @@
     const loops: number[] = [];
     for (let k = 0, base = -r.offsetTicks; base < r.lengthTicks && notes.length < 600; k++, base += L) {
       if (base > 0) loops.push(base);
+      for (const e of clip.torus?.events ?? []) {
+        const x = base + e.tick;
+        if (x < 0 || x >= r.lengthTicks) continue;
+        notes.push({ x, w: PPQ / 8, y: 'body' in e ? (e.body.slot % 5) / 5 : 1 });
+        if (notes.length >= 600) break;
+      }
       for (const n of clip.notes) {
         const x = base + n.tick;
         if (x < 0 || x >= r.lengthTicks) continue;

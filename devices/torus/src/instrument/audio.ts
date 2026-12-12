@@ -129,6 +129,22 @@ function biquadDbAt(
   sampleRate: number,
 ): number {
   if (Math.abs(gainDb) < 1e-4) return 0;
+  const { b0, b1, b2, a0, a1, a2 } = eqCoefficients(type, centerHz, gainDb, q, sampleRate);
+  const fs = Math.max(8000, sampleRate);
+  const w = (2 * Math.PI * Math.min(fs * 0.495, Math.max(5, freqHz))) / fs;
+  const c1 = Math.cos(w);
+  const s1 = Math.sin(w);
+  const c2 = Math.cos(2 * w);
+  const s2 = Math.sin(2 * w);
+  const nr = b0 + b1 * c1 + b2 * c2;
+  const ni = -(b1 * s1 + b2 * s2);
+  const dr = a0 + a1 * c1 + a2 * c2;
+  const di = -(a1 * s1 + a2 * s2);
+  const magSq = (nr * nr + ni * ni) / Math.max(1e-18, dr * dr + di * di);
+  return 10 * Math.log10(Math.max(1e-12, magSq));
+}
+
+export function eqCoefficients(type: "lowshelf" | "peaking" | "highshelf", centerHz: number, gainDb: number, q: number, sampleRate: number) {
   const fs = Math.max(8000, sampleRate);
   const f0 = Math.min(fs * 0.48, Math.max(10, centerHz));
   const w0 = (2 * Math.PI * f0) / fs;
@@ -168,17 +184,7 @@ function biquadDbAt(
     a1 = 2 * (A - 1 - (A + 1) * cosW0);
     a2 = A + 1 - (A - 1) * cosW0 - twoSqrtA;
   }
-  const w = (2 * Math.PI * Math.min(fs * 0.495, Math.max(5, freqHz))) / fs;
-  const c1 = Math.cos(w);
-  const s1 = Math.sin(w);
-  const c2 = Math.cos(2 * w);
-  const s2 = Math.sin(2 * w);
-  const nr = b0 + b1 * c1 + b2 * c2;
-  const ni = -(b1 * s1 + b2 * s2);
-  const dr = a0 + a1 * c1 + a2 * c2;
-  const di = -(a1 * s1 + a2 * s2);
-  const magSq = (nr * nr + ni * ni) / Math.max(1e-18, dr * dr + di * di);
-  return 10 * Math.log10(Math.max(1e-12, magSq));
+  return { b0, b1, b2, a0, a1, a2 };
 }
 
 export function eqResponseDbAt(

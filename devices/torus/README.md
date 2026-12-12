@@ -11,6 +11,23 @@ Select a track, add **torus** from Instruments, then open **UI** on the device c
 
 ![Aurora Vortex in the Wubl device window](../../docs/screenshots/torus-stage.png)
 
+## Record or program a loop
+
+Select a Torus clip in **Groove**. Open **Steps** or **Tracker** in the bottom pane. Both edit the same sequence.
+
+1. Choose a clip length of 1, 2, 4 or 8 bars. In **Steps**, click the Sphere lane on step 1, Prism on step 3 and Cube on step 5. Select the Cube and try **Voice** set to bass, **Size** at 1.3 and **Speed X** at 2.
+2. Open **Stage** and press **Launch**. **Reset** starts the simulation again at each loop boundary. The same events at the same tempo produce the same motion. **Free** carries bodies across loops. Repeated entries give existing bodies a push.
+3. Press **REC** to launch an empty clip or overdub the playing clip. Play on the stage, then press **End Rec**. The first gesture on a populated stage saves its starting shapes at tick zero. Recording keeps the timing of your gestures. Natural motion between actions comes from the physics simulation.
+4. In **Tracker**, select a row and edit **Tick** for fine timing. Step 1 starts at tick 0 and a sixteenth lasts 240 ticks. **Quant 1/16** snaps the entire performance to the grid. **Notes** switches to the pitched note tracker.
+
+**Capture** inserts the current ring and all its shapes at the selected step. Select a snapshot member to edit its voice, size, volume, pin, mute, entry angles and velocity. Changing an angle replaces the saved position with a point on the ring. **Ring Setup** changes the starting conditions and **Motion** sets new ones partway through a loop.
+
+Each shape has a **Target #** from 1 to 9. Use the same target on a later step to edit, pin, drop, mute, unmute or remove it. Shift-click stacks events in a cell. Click repeatedly to select each event or right-click to remove one. Shortening a clip trims events outside its new length.
+
+[Watch the Steps, live overdub and Tracker demo with stereo audio](../../docs/screenshots/torus-seq.mp4)
+
+![Playing a Torus clip with three timed entries](../../docs/screenshots/torus-seq-steps.png)
+
 ## How the integration works
 
 The live stage uses [Max Infeld’s Music Torus Instrument at 7602b3c](https://github.com/maximusmaximus/music-torus-instrument/tree/7602b3c84a63983a956ba8748d6f7b8657f6b62f). The instrument includes the Three.js renderer, Rapier physics, note mapping, 15 voices, 20 presets, spatial processing, tuning and EQ. The device bundles its fonts, icons and WASM. The sandbox blocks connections. Pairing, remote control, URL sharing and server statistics are omitted.
@@ -19,7 +36,9 @@ The stage needs WebGL 2. Software renderers use a reduced resolution and frame r
 
 The stage feeds 48 kHz stereo from the final ceiling gain into Wubl. The sandbox disallows worklets, so a ScriptProcessorNode copies blocks into a bounded buffer and emits silence to its own destination. The studio pulls those blocks through the track effects, mixer and master output.
 
-Clips and Wubl keyboard notes use a separate sample-scheduled oscillator bank built from the same voice profiles and concert pitch. They have no moving shape. WAV export includes these notes and excludes live stage gestures, like other live inputs.
+Sequenced performances use a Rapier world clocked by the audio renderer at 120 Hz, independent of the display frame rate. Continuous stage gestures are sampled about every 80 ms and on release. The clip stores actions and starting conditions. Replaying a take can differ from the original live gesture, especially after changing tempo.
+
+Playback and WAV export share a synchronous stereo renderer with Torus voice profiles, pitch mapping, spatial calculations and EQ. The live Web Audio reverb and dynamics can sound different. Ordinary pitched notes use the separate keyboard oscillator bank and have no moving shape. Export includes notes and recorded actions even with the window closed. Unrecorded live gestures stay out of the mix.
 
 ## Verification
 

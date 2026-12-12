@@ -1,3 +1,4 @@
+import { validTorusPattern, type TorusPattern } from '@wubl/protocol';
 import { checkArrangement, normalizeArrangement, type Arrangement } from './arrangement.ts';
 import { TICKS_PER_BAR, TICKS_PER_STEP } from './time.ts';
 
@@ -30,6 +31,7 @@ export interface Clip {
   readonly name: string;
   readonly lengthTicks: number;
   readonly notes: readonly Note[];
+  readonly torus?: TorusPattern;
 }
 
 export interface DeviceRef {
@@ -233,6 +235,7 @@ export function checkProject(p: unknown): Project | string {
     for (const c of t.slots as (Record<string, unknown> | null)[]) {
       if (c === null) continue;
       if (typeof c.lengthTicks !== 'number' || c.lengthTicks <= 0 || !Array.isArray(c.notes)) return 'bad clip';
+      if (c.torus !== undefined && !validTorusPattern(c.torus, c.lengthTicks)) return 'bad Torus performance';
       for (const n of c.notes as Record<string, unknown>[]) {
         if (typeof n !== 'object' || n === null) return 'bad note';
         if (n.fx !== undefined && !Array.isArray(n.fx)) return 'bad note fx';

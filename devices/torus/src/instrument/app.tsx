@@ -1,4 +1,6 @@
-import type { SurfaceApi } from "@wubl/device";
+import { changesBetween } from "../record";
+import type { TorusPlayer } from "../player";
+import type { SurfaceApi, TorusScene, TorusSnapshot } from "@wubl/device";
 import { session, stage } from "../device";
 import { bindControls, readSetup, saveSetup } from "../session";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -1094,6 +1096,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
         spin.vy = next.vy;
         spin.vp = next.vp;
         userTurned = true;
+        moved = true;
         markModified();
         return;
       }
@@ -1102,6 +1105,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
         event.preventDefault();
         zoomTarget = null;
         view?.zoomBy(0.24);
+        moved = true;
         markModified();
         return;
       }
@@ -1110,6 +1114,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
         event.preventDefault();
         zoomTarget = null;
         view?.zoomBy(-0.24);
+        moved = true;
         markModified();
         return;
       }
@@ -1164,8 +1169,109 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
       }
     });
 
+    // Slots survive roster compaction. Rendering a scheduled action updates
+    // the visible controls without echoing that action back into REC or undo.
+    let ids: number[] = [];
+    let lastTake: TorusSnapshot | undefined;
+    let following = false;
+    let revision = -1;
+    let lastMotion = 0;
+    let moved = false;
+    let loaded = false;
+    const capture = (): TorusSnapshot => {
+      const current = session.player;
+      const fit = view?.fitDistance(orbit) ?? 12;
+      const scene: TorusScene = {
+        yaw: orbit.yaw, pitch: orbit.pitch, roll: orbit.roll, vy: spin.vy, vp: spin.vp,
+        locked: spinLockRef.current, pattern: activePattern,
+        gx: liveGravity.x, gy: liveGravity.y, gz: liveGravity.z,
+        grid: detailRef.current, chord: mergeRef.current, space: spatialRef.current, a4: a4HzRef.current,
+        zoom: (zoomTarget ?? view?.distance() ?? fit) / fit, muted: muteRef.current, ...eqRef.current,
+      };
+      const sequence = current?.active && !loaded ? current.snapshot() : null;
+      const local = sequence ? [] : cavity?.locals() ?? [];
+      return { action: "snapshot", scene, bodies: specsRef.current.map((spec, i) => {
+        if (ids[i] == null) {
+          let id = sequence ? current!.nextSlot(ids) : 0;
+          while (ids.includes(id)) id++;
+          ids[i] = id;
+        }
+        const uv = bodies[i] ?? topSpawnUv(orbit, i);
+        const vel = sequence ? undefined : cavity?.velocity(i);
+        const replay = sequence?.bodies.find(b => b.slot === ids[i]);
+        const position = replay?.position ?? local[i];
+        return { ...spec, slot: ids[i]!, ...(position && { position }), pinned: !!parked[i], u: uv.u, v: uv.v,
+          vx: replay?.vx ?? vel?.x ?? 0, vy: replay?.vy ?? vel?.y ?? 0, vz: replay?.vz ?? vel?.z ?? 0 };
+      }) };
+    };
+    session.capture = () => session.player?.active ? session.player.snapshot() : capture();
+
+    const follow = (player: TorusPlayer) => {
+      const s = player.scene;
+      if (revision !== player.revision) {
+        revision = player.revision;
+        const selected = ids[slotRef.current];
+        ids = player.bodies.map(b => b.slot);
+        slotRef.current = Math.max(0, ids.indexOf(selected ?? -1));
+        setSlot(slotRef.current);
+        applySpecs(player.bodies.map(({ shape, instrument, scale, volume, on }) => ({ shape, instrument, scale, volume, on })));
+        bodies.length = parked.length = stuckNotes.length = 0;
+        for (const b of player.bodies) {
+          bodies.push({ u: b.u, v: b.v, vu: 0, vv: 0 });
+          parked.push(b.pinned ? cavityAnchor(b.u, b.v, shapeRadius(b.shape, b.scale)) : null);
+          stuckNotes.push([]);
+        }
+        syncPinned();
+        applyMerge(clampMerge(s.chord));
+        applyDetail(s.grid);
+        applyA4Hz(s.a4, false);
+        applyEq(s, false);
+        spinLockRef.current = s.locked;
+        setSpinLocked(s.locked);
+        activePattern = s.pattern;
+        spatialRef.current = s.space;
+        setSpatial(s.space);
+        muteRef.current = s.muted;
+        setMuted(s.muted);
+        view?.setDistance(view.fitDistance(s) * s.zoom, true);
+        zoomTarget = null;
+        setAudioLocked(false);
+        lastAudioLocked = false;
+      }
+      if (!orbiting && !homing) {
+        spin.yaw = s.yaw;
+        spin.pitch = s.pitch;
+        spin.vy = s.vy;
+        spin.vp = s.vp;
+        userRoll = s.roll;
+        orbit.yaw = s.yaw;
+        orbit.pitch = s.pitch;
+        orbit.roll = s.roll;
+      }
+      for (let i = 0; i < bodies.length; i++) {
+        const b = player.bodies[i];
+        if (b && i !== held) { bodies[i]!.u = b.u; bodies[i]!.v = b.v; }
+      }
+    };
+
     const frame = (now: number) => {
       if (disposed) return;
+      const player = session.player?.active && !session.offline ? session.player : null;
+      if (following && !player) {
+        session.restore ??= session.saved ?? "";
+        revision = -1;
+        ids = [];
+        muteRef.current = false;
+        setMuted(false);
+        cavity?.reset();
+        stage.panic();
+      }
+      if (!following && player) {
+        audio.sync([], [], []);
+        setVoicePick(null);
+        voicePickRef.current = null;
+      }
+      following = !!player;
       const restoring = session.restore !== undefined;
       if (session.restore !== undefined) {
         const state = readSetup(session.restore);
@@ -1186,16 +1292,29 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
       }
       const instrument = specsRef.current[slotRef.current]?.instrument ?? voicePickRef.current ?? "glass";
       const { lowGain, midGain, highGain } = eqRef.current;
-      controls({
+      if (!player) controls({
         voice: INSTRUMENTS.indexOf(instrument), a4: a4HzRef.current,
         grid: detailRef.current, chord: mergeRef.current,
         space: SPATIAL_MODES.indexOf(spatialRef.current), lowGain, midGain, highGain,
       }, restoring);
-      if (dirty) {
-        dirty = false;
+      const sampling = (orbiting || (held !== null && dragLocal) || gyro.live || holdZoomDir !== 0) && now - lastMotion >= 80;
+      if ((dirty || sampling) && !restoring && (session.recording || player)) {
+        const before = lastTake ?? player?.snapshot();
+        const after = capture();
+        if (before) {
+          const changes = loaded ? [after] : changesBetween(before, after, moved || (!!sampling && held === null));
+          if (session.recording && changes.length) api.gesture({ before, changes });
+          if (player) for (const change of changes) player.command(change);
+        }
+        lastMotion = now;
+      }
+      if (dirty && !player) {
         session.saved = saveSetup(snapshotSetup(), customPresetsRef.current, activePresetIdRef.current, slotRef.current);
         api.saveState(session.saved);
       }
+      dirty = moved = loaded = false;
+      if (player && held === null && !orbiting) follow(player);
+      lastTake = player ? player.snapshot() : session.recording ? capture() : undefined;
       const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
       last = now;
       if (holdZoomDir !== 0 && view) {
@@ -1258,10 +1377,11 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
         if (Math.abs(lift) < 0.01) lift = 0;
         view?.setLift(lift);
         if (angleHome && lift === 0) {
+          moved = true;
           homing = false;
           if (bodies.length) markModified();
         }
-      } else if (spinLockRef.current && activePattern !== "steady") {
+      } else if (!player && spinLockRef.current && activePattern !== "steady") {
         patternElapsed += dt;
         const stepped = stepPatternPose(activePattern, patternBase, patternElapsed, dt, {
           yaw: spin.yaw,
@@ -1275,7 +1395,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
         spin.vy = stepped.vy;
         spin.vp = stepped.vp;
         userRoll = stepped.roll;
-      } else {
+      } else if (!player) {
         if (!spinLockRef.current && activePattern !== "steady") {
           activePattern = "steady";
         }
@@ -1309,7 +1429,10 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
       const poses = bodies.map((body, i) =>
         cavityAnchor(body.u, body.v, shapeRadius(specs[i]?.shape ?? "sphere", specs[i]?.scale ?? 1)),
       );
-      if (cavity) {
+      if (player) {
+        display = player.positions.slice();
+        if (held !== null && dragLocal) display[held] = dragLocal;
+      } else if (cavity) {
         cavity.setPose(orbit, liveGravity);
         cavity.setGlass(detailRef.current);
         cavity.sync(specs, poses);
@@ -1380,31 +1503,34 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
         view?.highlight(voiced);
         view?.render();
       }
-      const effectiveMute = muteRef.current;
-      audio.setMuted(effectiveMute);
-      audio.setQuality(true);
-      if (audio.getSpatialMode() !== spatialRef.current) {
-        audio.setSpatialMode(spatialRef.current);
-      }
-      if (view) {
-        audio.setListenerDistance(view.distance(), view.fitDistance(home));
-      }
-      audio.setLevels(specsRef.current.map((spec) => (spec.on ? spec.volume : 0)));
-      audio.sync(
-        notes,
-        placed.map((p) => p.world),
-        specsRef.current.map((spec) => spec.instrument),
-      );
-      paintLights(pcs);
+      if (!player) {
+        const effectiveMute = muteRef.current;
+        audio.setMuted(effectiveMute);
+        audio.setQuality(true);
+        if (audio.getSpatialMode() !== spatialRef.current) {
+          audio.setSpatialMode(spatialRef.current);
+        }
+        if (view) {
+          audio.setListenerDistance(view.distance(), view.fitDistance(home));
+        }
+        audio.setLevels(specsRef.current.map((spec) => (spec.on ? spec.volume : 0)));
+        audio.sync(
+          notes,
+          placed.map((p) => p.world),
+          specsRef.current.map((spec) => spec.instrument),
+        );
 
-      const nextAudioLocked =
-        specsRef.current.length > 0 &&
-        !effectiveMute &&
-        !audio.isRunning();
-      if (nextAudioLocked !== lastAudioLocked) {
-        lastAudioLocked = nextAudioLocked;
-        setAudioLocked(nextAudioLocked);
+        const nextAudioLocked =
+          specsRef.current.length > 0 &&
+          !effectiveMute &&
+          !audio.isRunning();
+        if (nextAudioLocked !== lastAudioLocked) {
+          lastAudioLocked = nextAudioLocked;
+          setAudioLocked(nextAudioLocked);
+        }
+
       }
+      paintLights(pcs);
 
       // A hidden iframe's animation clock may stop. Keep the physics and
       // spatial voices running while the player edits another track.
@@ -1527,6 +1653,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
 
     const removeAt = (index: number) => {
       if (index < 0 || index >= bodies.length) return;
+      ids.splice(index, 1);
       cavity?.forget(index);
       bodies.splice(index, 1);
       parked.splice(index, 1);
@@ -1582,6 +1709,8 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
       const install = () => {
         if (disposed) return;
         const resolved = resolvePresetProbes(preset);
+        ids = resolved.map((_, i) => i);
+        loaded = !opts.immediate;
         cavity?.reset();
         bodies.length = 0;
         parked.length = 0;
@@ -1751,6 +1880,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
         zoomTarget = null;
         presetZoomRatio = null;
         view?.zoomBy(delta);
+        moved = true;
         markModified();
       },
       shellAt: (x, y) => view?.shellLocal(x, y) != null,
@@ -1784,7 +1914,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
       getSpatialMode: () => audio.getSpatialMode(),
       setHoldZoom: (dir) => {
         if (dir !== 0) presetZoomRatio = null;
-        if (holdZoomDir !== 0 && dir === 0) markModified();
+        if (holdZoomDir !== 0 && dir === 0) { moved = true; markModified(); }
         holdZoomDir = dir;
       },
       applyPreset: (presetOrId) => applyPreset(presetOrId),
@@ -1953,6 +2083,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
       document.body.style.cursor = "";
       if (coast) {
         releaseSpin();
+        moved = true;
         markModified();
       } else {
         flickTrail.length = 0;
@@ -2111,6 +2242,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
         cavity?.release();
         endOrbit(false);
         markModified();
+        moved = true;
         return;
       }
       if (phase !== "end-one") return;
@@ -2129,6 +2261,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
           const fit = view.fitDistance(home);
           presetZoomRatio = null;
           zoomTarget = view.distance() < fit * 0.72 ? fit : Math.max(view.nearDistance() + 1.6, fit * 0.42);
+          moved = true;
           markModified();
           lastTap = { x: 0, y: 0, t: 0 };
         } else {
@@ -2184,6 +2317,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
       zoomTarget = null;
       presetZoomRatio = null;
       view?.zoomBy(-dy * 0.00125);
+      moved = true;
       markModified();
     };
 
@@ -2213,6 +2347,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
 
     return () => {
       disposed = true;
+      session.capture = undefined;
       cancelAnimationFrame(raf);
       window.clearTimeout(timer);
       visibility.disconnect();
@@ -2367,6 +2502,7 @@ export function InstrumentApp({ api }: { api: SurfaceApi }) {
     unlockRef.current(false);
     muteRef.current = !muteRef.current;
     setMuted(muteRef.current);
+    window.__torus?.markModified?.();
   };
 
   const toggleLock = () => {

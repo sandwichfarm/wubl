@@ -18,6 +18,7 @@ export interface RenderContext {
   readonly playing: boolean;
   /** WAV export runs faster than real time. Exclude live inputs. */
   readonly offline?: boolean;
+  readonly recording?: boolean;
   /** Absolute frame of `out[offset]`. */
   readonly frame: number;
   /** Effects: the input block (interleaved stereo), indexed like `out`. */
@@ -34,6 +35,8 @@ export interface RenderContext {
 export interface DeviceProcessor {
   /** Render `frames` interleaved stereo frames into `out` starting at frame index `offset`. `out` is zeroed. */
   render(out: Float32Array, offset: number, frames: number, ctx: RenderContext): void;
+  torus?(command: import('@wubl/protocol').TorusCommand): void;
+  dispose?(): void;
   noteOn?(note: number, vel: number): void;
   noteOff?(note: number): void;
   /** Applied at the exact sample the shell scheduled it. */
@@ -107,6 +110,7 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
   function apply(e: DeviceEvent): void {
     if (!proc) return;
     switch (e.kind) {
+      case 'torus': proc.torus?.(e.command); break;
       case 'on': proc.noteOn?.(e.note, e.vel); activity.set(e.note, clock()); break;
       case 'off': proc.noteOff?.(e.note); break;
       case 'param': if (e.id in values) { values[e.id] = e.value; proc.param?.(e.id, e.value); } break;
@@ -125,7 +129,7 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
     const sidechain = def.sidechain && m.sidechain !== undefined ? decodePcm(m.sidechain, frames) : null;
     if (scratch.length !== frames * 2) scratch = new Float32Array(frames * 2);
     else scratch.fill(0);
-    const ctx = { sampleRate, bpm: Number(m.bpm) || 120, playing: m.playing === true, offline: m.offline === true, input, sidechain };
+    const ctx = { sampleRate, bpm: Number(m.bpm) || 120, playing: m.playing === true, offline: m.offline === true, recording: m.recording === true, input, sidechain };
     let cursor = 0;
     for (const e of events) {
       const at = Math.min(frames, Math.max(cursor, e.t - t0));
@@ -152,6 +156,7 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
           case 'configure':
             sampleRate = Number(m.sampleRate) || 48000;
             encoding = m.encoding === 'i16b64' ? 'i16b64' : 'f32';
+            proc?.dispose?.();
             proc = def.create({ sampleRate, blockFrames: Number(m.blockFrames) || 512 });
             for (const p of def.params) proc.param?.(p.id, values[p.id]!);
             send({ type: 'ready' });
