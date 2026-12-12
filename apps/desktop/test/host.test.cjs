@@ -74,3 +74,16 @@ test('binary round trip, native impulse at its timestamp, gap detection and exit
   }
   assert.fail('audio child survived shutdown');
 });
+
+test('loss of the audio helper reaches the UI as a failure',{timeout:10000},async t=>{
+  const exe=join(__dirname,'../audio/target/release',process.platform==='win32'?'wubl-audio.exe':'wubl-audio');
+  const failure=Promise.withResolvers();
+  const audio=engine(exe,true,e=>{
+    if(e.t==='error')failure.resolve(e.message);
+  });
+  t.after(()=>audio.stop());
+  await audio.ready;
+  process.kill(audio.pid);
+  assert.match(await failure.promise,/closed/i);
+  await assert.rejects(audio.input(true),/unavailable/);
+});

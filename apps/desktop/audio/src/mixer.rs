@@ -442,4 +442,58 @@ mod tests {
         assert_eq!(m.next(), [0.; 2]);
         assert!((m.next()[0] - 0.1135).abs() < 0.001);
     }
+
+    #[test]
+    fn native_deadlines_adapt_and_respect_a_lock() {
+        let mut m = setup();
+        m.accept(block(0));
+        m.render(&mut [0f32; 3072], 2, RATE, 0);
+        let shock = m.pipes.reports.pop().unwrap();
+        assert_eq!(shock.horizon, 70);
+        assert_eq!(shock.target, aligned(1536 + 70 * 48 + 512));
+        assert_eq!(shock.restart, aligned(1536 + (70 * 48 + 512) / 2));
+        m.control(Command::Horizon { ms: Some(20) });
+        m.render(&mut [0f32; 1024], 2, RATE, 0);
+        let locked = m.pipes.reports.pop().unwrap();
+        assert_eq!(locked.target, aligned(2048 + 20 * 48 + 512));
+        m.control(Command::Horizon { ms: None });
+        m.control(Command::ExpectTracks { mask: [0; 8] });
+        for _ in 0..1000 {
+            m.render(&mut [0f32; 1024], 2, RATE, 0);
+        }
+        assert_eq!(m.report.horizon, 60);
+    }
+
+    #[test]
+    fn absolute_impulses_cross_callback_boundaries_without_drift() {
+        let mut m = setup();
+        let mut b = block(512);
+        b.samples.fill(0.);
+        b.samples[2 * 345] = 0.75;
+        b.samples[2 * 345 + 1] = -0.25;
+        m.accept(b);
+        m.accept(block(512)); // A duplicate cannot replace the original.
+        let mut out = [0f32; 2048];
+        for chunk in out.chunks_mut(254) {
+            m.render(chunk, 2, RATE, 0);
+        }
+        let offset = 2 * (512 + 345);
+        assert_eq!(out[offset..offset + 2], [0.75, -0.25]);
+        assert_eq!(out.iter().filter(|x| **x != 0.).count(), 2);
+    }
+
+    #[test]
+    fn callback_uses_existing_storage_after_setup() {
+        let mut m = setup();
+        let slots = m.slots.as_ptr();
+        let clicks = m.clicks.as_ptr();
+        for at in 0..100 {
+            m.control(Command::Click { at, accent: false });
+        }
+        assert_eq!(m.clicks.len(), 64);
+        m.render(&mut [0f32; 4096], 2, RATE, 0);
+        assert!(m.clicks.is_empty());
+        assert_eq!(slots, m.slots.as_ptr());
+        assert_eq!(clicks, m.clicks.as_ptr());
+    }
 }

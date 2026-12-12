@@ -1,0 +1,60 @@
+# Wubl desktop
+
+The website and the desktop apps load the same Svelte build. Electron supplies a consistent Chromium environment for module surfaces, graphics, keyboard behavior and sandboxed device rendering. The desktop sound engine is a Rust executable. The website continues to use Web Audio and needs no desktop dependencies.
+
+## Run locally
+
+Use Node 26, pnpm 10.24.0, Rust with Cargo (CI uses 1.99.1), and the build tools for the target system. Start in the repository root.
+
+| Target | Build prerequisites | Application after packaging |
+| --- | --- | --- |
+| Linux x64 | C/C++ toolchain, pkg-config, ALSA development headers, GTK 3 and a graphical session | `apps/desktop/dist/Wubl-linux-x64/Wubl` |
+| macOS arm64 | Xcode command line tools | `apps/desktop/dist/Wubl-darwin-arm64/Wubl.app` |
+| Windows x64 | Visual Studio C++ Build Tools, Windows SDK, Rust MSVC toolchain | `apps/desktop/dist/Wubl-win32-x64/Wubl.exe` |
+
+On Ubuntu 24.04, install `build-essential pkg-config libasound2-dev libgtk-3-0t64 libnss3`. For a headless test, add `xvfb xauth` and use the workflow's Xvfb command.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm desktop:build
+pnpm desktop
+```
+
+The build installs the separately locked Electron packaging tools in `apps/desktop`, builds the web app, compiles Rust and packages for the current host. Rebuild after changing either half. The regular `pnpm dev`, `pnpm build` and Bunny deployment remain web only.
+
+**Audio** · Press Space in the demo. Check the NATIVE indicator and hover for the selected driver. The app opens the default system output and listens to MIDI note inputs. The operating system controls the output buffer. Connect a microphone only when needed and arm live input explicitly. The desktop app asks before opening it. Stop capture in the same control. Live sidechains feed the selected sandboxed modules, so only arm input for modules you trust.
+
+**Projects** · The app remembers the first available loopback port to preserve IndexedDB autosaves and local layouts. It refuses to open another process's server if the saved port is occupied. Close that listener and retry. Web and desktop profiles are independent. Use FILE → Save and Open to move projects. The sample rate inside Wubl stays at 48 kHz. Device-rate conversion uses linear interpolation.
+
+**Recovery** · A device or helper failure leaves editing and file export available. Save any pending changes and click AUDIO OFF · RETRY to reload the studio after restoring the default output. A simulation runs only when explicitly selected by the test harness and is labeled TEST CLOCK.
+
+## Where the boundary sits
+
+- [Studio](../../apps/studio/src/audio/studio.ts) keeps one project, scheduler, export path, Kehto host, NAP-INC routing and device watchdog. The [backend adapter](../../apps/studio/src/audio/backend.ts) owns clock and capture access. The desktop path creates no Web Audio playback graph.
+- [Electron](../../apps/desktop/main.cjs) serves packaged assets from a loopback-only origin. The [preload](../../apps/desktop/preload.cjs) exposes a fixed audio API only in the main frame. Main checks the calling window, frame and URL. The [bridge](../../apps/desktop/bridge.cjs) validates commands and passes typed messages over private pipes. No audio control endpoint is served over HTTP.
+- [Rust](../../apps/desktop/audio/src/mixer.rs) advances the sample clock, computes aligned render deadlines and the restart position, adjusts lookahead, and mixes tagged track blocks, gain, clicks and meters. CPAL callbacks use preallocated sample storage and bounded queues. Control threads do serialization and I/O. Midir timestamps MIDI notes. Native capture supplies stereo blocks to the common live FIFO.
+- The TypeScript planner expands each requested window into the same clip, automation, recording and scene events used in the browser. Napplets still synthesize in sandboxed frames. Long renderer stalls can exhaust queued audio. The engine plays silence in the gap and preserves the next block's timestamp. The XRUN indicator counts affected **track quanta** of 128 project frames. A single stall can count many times.
+
+## Verification
+
+Run the following after building. The smoke tests create disposable profiles, launch real modules, render WAVs, exercise Prism and capture screenshots in `test-results/native`. Desktop checks also reopen the profile.
+
+```sh
+pnpm type-check
+pnpm test
+pnpm --filter @wubl/studio exec svelte-check --tsconfig tsconfig.json
+cargo test --locked --manifest-path apps/desktop/audio/Cargo.toml
+node --test apps/desktop/test/host.test.cjs
+pnpm exec playwright install chromium
+node apps/desktop/test/smoke.mjs --web
+node apps/desktop/test/smoke.mjs --test-clock
+node apps/desktop/test/smoke.mjs
+```
+
+The last command uses real hardware and plays audio. The test clock exercises the same mixer and bridge without requiring an endpoint. Run `pnpm test:e2e` for the full web suite, including a live network fixture. See [measurements and reproduction](benchmarks.md) for the comparison.
+
+## CI and distribution
+
+[Desktop CI](../../.github/workflows/desktop.yml) runs on PRs, pushes to main and manual dispatch. The first job builds and tests the web studio, hashes the compressed output and passes it to all three native runners. Each packages a host-specific binary, checks the studio tree after archive extraction, runs the app with the test clock, and compares a seeded WAV against the browser result. A successful job uploads the archive, checksum, manifest and screenshots for 14 days.
+
+Use manual dispatch on the reviewed revision to make test candidates. Linux uses a tarball, macOS and Windows use ZIP. The macOS application has an ad hoc signature. These artifacts lack public distribution signing and notarization. Verify a local archive against its SHA-256 file before testing. Before public distribution, sign the helper and GUI, notarize on macOS, and test hardware I/O and first launch on clean systems. To roll back a candidate, retrieve or rebuild the previous revision, preserve the profile, and check a copy of the saved project with it.

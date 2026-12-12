@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { signedFixture } from './resolve.mjs';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join,resolve } from 'node:path';
 import { profileDir,launch,ready,starter,exportScene } from './session.mjs';
@@ -44,6 +45,7 @@ try {
     return [self.origin,typeof window.require,typeof window.wublAudio,parentDenied,network];
   },origin+'/');
   assert.deepEqual(isolated,['null','undefined','undefined',true,false]);
+  await signedFixture(page);
   await starter(page);
   await page.evaluate(()=>window.__wubl.launchScene(1));
   await page.waitForFunction(()=>window.__wubl.tracks[0].slot===1 && Math.max(...window.__wubl.meters.master)>0.01);
@@ -78,6 +80,22 @@ try {
     assert.ok(await session.page.evaluate(()=>window.__wubl.project.name==='first wubl'&&!!window.__wubl.userPresets['NATIVE SMOKE']));
     assert.deepEqual(session.errors,[]);
     report.reopened=true;
+    if(simulated){
+      // Exercise Cancel without asking for access to a runner's microphone.
+      await session.app.evaluate(({dialog})=>{
+        dialog.showMessageBox=async()=>({response:0,checkboxChecked:false});
+      });
+      const result=await session.page.evaluate(async()=>{
+        const s=window.__wubl;
+        return [await s.armLive(),s.live,s.studio.liveStats()];
+      });
+      assert.deepEqual(result,[false,'denied',null]);
+      await session.page.reload();
+      await ready(session.page,8);
+      await session.page.waitForFunction(()=>window.__wubl.audioRunning && window.__wubl.studio.audio.driver==='simulated');
+      assert.deepEqual(session.errors,[]);
+      report.deniedAndReloaded=true;
+    }
   }
   writeFileSync(join(dir,'smoke.json'),JSON.stringify(report,null,2));
   console.log(report);

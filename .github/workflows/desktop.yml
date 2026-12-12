@@ -1,0 +1,133 @@
+name: desktop
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  studio:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      digest: ${{ steps.bundle.outputs.digest }}
+      wav: ${{ steps.bundle.outputs.wav }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm type-check
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm --filter @wubl/studio exec svelte-check --tsconfig tsconfig.json
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: node apps/desktop/test/smoke.mjs --web
+      - id: bundle
+        run: |
+          tar -czf studio.tar.gz -C apps/studio dist
+          echo "digest=$(sha256sum studio.tar.gz | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "wav=$(node -p "require('./test-results/native/web/smoke.json').export.sha")" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: studio-${{ github.sha }}
+          path: studio.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: browser-evidence-${{ github.sha }}
+          path: test-results/native/web/
+          retention-days: 14
+
+  package:
+    needs: studio
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: linux-x64
+          - os: macos-15
+            target: macos-arm64
+          - os: windows-2025
+            target: windows-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: 1.99.1
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 26
+          cache: pnpm
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libasound2-dev libgtk-3-0t64 libnss3 xvfb xauth
+      - run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt,clippy
+      - run: pnpm install --frozen-lockfile
+      - run: npm ci --prefix apps/desktop --ignore-scripts --no-audit
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: studio-${{ github.sha }}
+      - name: Check and extract the tested studio
+        env:
+          SHA: ${{ needs.studio.outputs.digest }}
+        run: |
+          node -e "require('node:assert').equal(require('node:crypto').createHash('sha256').update(require('node:fs').readFileSync('studio.tar.gz')).digest('hex'),process.env.SHA)"
+          tar -xzf studio.tar.gz -C apps/studio
+      - name: Check and compile the audio engine
+        working-directory: apps/desktop/audio
+        shell: bash
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+          cargo build --locked --release
+      - run: node --test apps/desktop/test/host.test.cjs
+      - run: node apps/desktop/package.mjs
+      - run: node apps/desktop/archive.mjs
+      - name: Boot the extracted app and compare the exported scene
+        shell: bash
+        env:
+          EXPECTED_WAV: ${{ needs.studio.outputs.wav }}
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1600x1000x24" node apps/desktop/test/smoke.mjs --test-clock --unpacked
+          else
+            node apps/desktop/test/smoke.mjs --test-clock --unpacked
+          fi
+          node -e "require('node:assert').equal(require('./test-results/native/desktop/smoke.json').export.sha, process.env.EXPECTED_WAV)"
+          node apps/desktop/archive.mjs --manifest --unpacked
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: wubl-${{ matrix.target }}-${{ github.sha }}
+          path: test-results/native/
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: failure()
+        with:
+          name: failed-${{ matrix.target }}-${{ github.sha }}
+          path: test-results/native/desktop/
+          retention-days: 7

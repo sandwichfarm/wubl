@@ -7,6 +7,8 @@ a cursor that goes everywhere.
 
 Status: **MVP**. It runs in Chromium-based browsers. Firefox and Safari are not tested yet.
 
+**Desktop preview** for Linux, macOS and Windows uses this same studio with a native Rust audio engine. After installing dependencies, run `pnpm desktop:build` and `pnpm desktop`. See [platform prerequisites and packaging](docs/native/README.md) and [web versus native benchmarks](docs/native/benchmarks.md).
+
 ## Run it
 
 ```bash
@@ -36,9 +38,10 @@ To load a module someone published, paste its address in the browser and press *
 | `packages/engine` | musical time (exact integer ticks↔frames), scheduler, clip/scene model, mixer math, WAV |
 | `packages/protocol` | the device protocol over NAP-INC, versioned and validated |
 | `packages/device` | the device SDK: `defineDevice`-style definitions, DSP building blocks, the conformance harness |
-| `packages/worklet` | the AudioWorklet mixer: the only clock |
+| `packages/worklet` | the browser AudioWorklet mixer and sample clock |
 | `packages/host` | the only code that touches kehto: mounting sandboxed devices, channels, resolving devices by napplet address |
-| `apps/studio` | the shell UI (Svelte 5) |
+| `apps/studio` | shared shell UI (Svelte 5) and audio adapters |
+| `apps/desktop` | Electron shell, loopback server and native Rust audio, capture and MIDI |
 | `devices/*` | first-party modules: `drums`, `poly`, `acid`, `keys` (tine EP, felt piano, bell), `dust` (vinyl crackle and hiss), `fx-filter`, `fx-delay`, `fx-reverb`, `fx-tape` (wow, flutter, saturation, age), `fx-squash` (three-band upward and downward compression, see [docs/fx-squash.md](docs/fx-squash.md)), `prism` (a wavetable synth with Serum's feature set and workflow, see [docs/prism](docs/prism/README.md)), [`torus`](devices/torus/README.md) (a playable 3D spatial synth), and 24 OP-1 engines and effects (`op1-*`, see [docs/op1](docs/op1/00-inventory.md)), including `op1-vocoder`, the first module with a sidechain input (protocol 0.3) |
 | `packages/op1` | the OP-1 modules' shared layer: screens (canvas), synth voices and play modes, effect mix, meter |
 | `skills/build-device` | **how to build a device for wubl**, plus a template that passes conformance |
@@ -55,7 +58,7 @@ pnpm test:e2e       # headless Chromium: real device frames, real kehto routing,
 
 ## How it works, in four lines
 
-The worklet's sample counter is the only clock. The scheduler turns clips into
+The audio callback supplies the sample clock via AudioWorklet on the web and Rust on desktop. The scheduler turns clips into
 events stamped with absolute sample frames and sends each device one `render`
 per 512-frame block, a horizon ahead (adaptive, 40–150 ms). Each device renders
 in its own sandboxed frame and answers with one PCM block over its NAP-INC

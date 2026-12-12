@@ -7,8 +7,8 @@ import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { executable,root,resources } from '../paths.mjs';
 
-const base=resolve(process.argv[2] || 'test-results/base-2532b80/dist');
-const dir=resolve(process.argv[3] || 'test-results/bench');
+const base=resolve(process.argv[2] || 'test-results/base-53b4120/apps/studio/dist');
+const dir=resolve(process.argv[3] || 'test-results/comparison');
 const repetitions=Number(process.env.TRIALS || 5);
 mkdirSync(dir,{recursive:true});
 const sha=file=>createHash('sha256').update(readFileSync(file)).digest('hex');
@@ -150,13 +150,21 @@ async function trial(mode,round) {
         probe.port.onmessage=e=>{observed=e.data;};
       }
       const onset=()=>ctx?observed:st.audio.diagnostics.onset;
+      const handler=st.onAudio?'onAudio':'onWorklet';
+      const original=st[handler];
+      let lastClock=performance.now();
+      st[handler]=function(m){
+        if(m.t==='clock')lastClock=performance.now();
+        return original.call(this,m);
+      };
       await wait(2000);
       const probes=[];
       for(let i=0;i<8;i++){
-        const prior=onset(),at=st.audibleFrame;
+        const prior=onset(),at=st.audibleFrame,age=performance.now()-lastClock;
         s.noteOn(42,1);await wait(70);s.noteOff(42);await wait(350+i*3);
-        probes.push({at,onset:onset(),ms:onset()>prior?(onset()-at)/48:null});
+        probes.push({at,age,onset:onset(),ms:onset()>prior?(onset()-at)/48-age:null});
       }
+      st[handler]=original;
       return probes;
     });
     await page.evaluate(()=>window.__wubl.setMaster(0));
