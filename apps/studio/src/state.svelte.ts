@@ -78,6 +78,7 @@ export class Store {
   started = $state(false);
   midiInputs = $state(0);
   audioRunning = $state(false);
+  audioError = $state('');
   status = $state('');
   /** Frame currently heard (output latency compensated), updated every animation frame. */
   frame = $state(0);
@@ -181,7 +182,13 @@ export class Store {
       surfaceEdit(inst, (d) => ({ ...d, params: { ...d.params, [id]: v } }));
       this.studio.scheduler.param(inst, id, v);
     };
+    this.studio.onMidi = (note, velocity, frame) => {
+      if (velocity > 0) this.noteOn(note, velocity / 127, frame);
+      else this.noteOff(note, frame);
+    };
     this.studio.subscribe(() => {
+      this.audioError = this.studio.audioError;
+      if (this.studio.audio.native) this.midiInputs = this.studio.midiInputs;
       this.meters = this.studio.meters;
       this.devices = this.studio.deviceInfos().map((d) => ({ ...d }));
       this.horizon = this.studio.horizonLock ?? this.studio.horizonMs;
@@ -199,7 +206,7 @@ export class Store {
     const loop = () => {
       const f = this.audibleFrame();
       this.frame = f;
-      this.audioRunning = this.studio.ctx.state === 'running';
+      this.audioRunning = this.studio.audio.running;
       const s = this.studio.scheduler;
       this.playing = s.playing;
       this.tick = s.tickAtFrame(f);
@@ -217,8 +224,7 @@ export class Store {
   }
 
   private audibleFrame(): number {
-    const ctx = this.studio.ctx;
-    return Math.max(0, Math.round((ctx.currentTime - (ctx.outputLatency || 0)) * SAMPLE_RATE));
+    return this.studio.audio.position();
   }
 
   async start(): Promise<void> {
@@ -229,7 +235,7 @@ export class Store {
     this.status = 'loading modules';
     await this.studio.syncDevices();
     this.status = '';
-    void this.startMidi();
+    if (!this.studio.audio.native) void this.startMidi();
   }
 
   /** Web MIDI input, if the browser has it: notes play the selected track. */
@@ -1064,21 +1070,20 @@ export class Store {
   setVelocity(v: number): void { this.velocity = Math.min(1, Math.max(0.05, Math.round(v * 100) / 100)); }
   setMetronome(on: boolean): void { this.metronome = on; this.studio.metronome = on; }
 
-  noteOn(note: number, vel = this.velocity): void {
+  noteOn(note: number, vel = this.velocity, frame = this.audibleFrame()): void {
     void this.studio.resume();
     this.studio.scheduler.live(this.track, { kind: 'on', note, vel });
     if (this.rec && this.playing) {
-      const t = this.studio.scheduler.tickAtFrame(this.audibleFrame());
+      const t = this.studio.scheduler.tickAtFrame(frame);
       if (t !== null) this.recHeld.set(note, { track: this.track, startTick: t, vel });
     }
   }
 
-  noteOff(note: number): void {
+  noteOff(note: number, f = this.audibleFrame()): void {
     this.studio.scheduler.live(this.track, { kind: 'off', note });
     const h = this.recHeld.get(note);
     if (!h) return;
     this.recHeld.delete(note);
-    const f = this.audibleFrame();
     const end = this.studio.scheduler.tickAtFrame(f);
     const st = this.studio.scheduler.trackAt(h.track, f);
     const clip = st.slot !== null ? this.project.tracks[h.track]?.slots[st.slot] : null;

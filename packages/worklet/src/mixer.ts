@@ -22,6 +22,7 @@ const METER_QUANTA = 8; // meters every 1024 frames (~47 Hz at 48 kHz)
 type InMsg =
   | { t: 'blk'; track: number; t0: number; data: Float32Array }
   | { t: 'gains'; gains: Float32Array; master: number }
+  | { t: 'flush' }
   | { t: 'tracks'; n: number }
   | { t: 'expect'; on: boolean }
   | { t: 'quiet'; until: number; reset?: boolean }
@@ -66,6 +67,11 @@ class Mixer extends AudioWorkletProcessor {
 
   private onMsg(m: InMsg | { t: 'expectTracks'; mask: number[] }): void {
     switch (m.t) {
+      case 'flush':
+        this.front.fill(-1);
+        for (const ring of this.rings) ring.fill(0);
+        this.clicks.length = 0;
+        break;
       case 'tracks': this.alloc(m.n); break;
       case 'gains': this.gains = m.gains; this.master = m.master; break;
       case 'expectTracks': m.mask.forEach((v, i) => { if (i < this.n) this.expecting[i] = v ? 1 : 0; }); break;

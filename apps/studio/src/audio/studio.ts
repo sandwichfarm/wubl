@@ -1,20 +1,19 @@
 /**
- * The studio's audio runtime. It owns the clock (the worklet), the scheduler,
+ * The studio's audio runtime. It owns the audio backend, the scheduler,
  * the devices and the block router. It never touches the UI; the UI reads its
  * observable state and calls its methods.
  *
- * Pacing is driven by worklet clock messages, never by device or page timers,
+ * Pacing is driven by audio clock messages, never by device or page timers,
  * so background-tab timer throttling stays out of the audio path.
  */
 import { LiveFifo, Scheduler, SidechainRouter, TICKS_PER_BAR, dbToGain, encodeWav, frameAt, mergeEvents, mixInto, newId, resolveSidechains, stripGains, type BlockPlan, type DeviceRef, type Project, type Track } from '@wubl/engine';
 import { DeviceHost, isNappletAddress, resolveDevice, type DeviceHandle, type ResolvedDevice } from '@wubl/host';
 import { validTorusAction, type TorusSnapshot, type TorusAction, checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type DeviceEvent, type Encoding, type Hello } from '@wubl/protocol';
-import workletUrl from '@wubl/worklet/mixer?worker&url';
-import captureUrl from '@wubl/worklet/capture?worker&url';
+import { audioBackend, SAMPLE_RATE, BLOCK, type AudioEvent } from './backend.ts';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
+import { QuietPeriods } from './quiet.ts';
 
-export const SAMPLE_RATE = 48000;
-export const BLOCK = 512;
+export { SAMPLE_RATE, BLOCK };
 const H_MIN = 40;
 const H_MAX = 150;
 const WATCHDOG_MS = 1500;
@@ -85,7 +84,13 @@ export interface Meters {
 type Listener = () => void;
 
 export class Studio {
-  readonly ctx: AudioContext;
+  readonly audio = audioBackend();
+  // Retain the browser context for existing web diagnostics.
+  get ctx() { return this.audio.ctx; }
+  audioError = '';
+  onMidi?: (note: number, velocity: number, frame: number) => void;
+  midiInputs = 0;
+  private readonly quiet = new QuietPeriods((until, reset) => this.audio.send({ t: 'quiet', until, reset }));
   scheduler: Scheduler;
   readonly host: DeviceHost;
   readonly devices = new Map<string, Session>();
@@ -96,14 +101,18 @@ export class Studio {
   meters: Meters = { peaks: Array(8).fill(0), master: [0, 0], starved: Array(8).fill(0) };
   horizonMs = H_MIN;
   /** Locked horizon (ms) or null for adaptive. */
-  horizonLock: number | null = null;
+  private lock: number | null = null;
+  get horizonLock() { return this.lock; }
+  set horizonLock(ms: number | null) {
+    this.lock = ms;
+    this.audio.send({ t: 'horizon', ms });
+  }
   audibleFrame = 0;
   xruns = 0;
   incPerSec = 0;
   exporting = false;
   /** Metronome on/off: clicks are mixed in the worklet after the master gain while the transport plays. Never in export. */
   metronome = false;
-  private node: AudioWorkletNode | null = null;
   private jobs = new Map<string, ChainJob>();
   private lastStarved: number[] = Array(8).fill(0);
   private lastStarveAt = 0;
@@ -118,14 +127,11 @@ export class Studio {
   liveLevel = 0;
   liveError = '';
   private liveFifo: LiveFifo | null = null;
-  private liveStream: MediaStream | null = null;
-  private liveNodes: AudioNode[] = [];
-  private captureLoaded = false;
+  private captureId = 0;
 
   private readonly frameContainer: HTMLElement;
 
   constructor(project: Project, frameContainer: HTMLElement) {
-    this.ctx = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: 'interactive' });
     this.scheduler = new Scheduler(project, SAMPLE_RATE, BLOCK);
     this.scheduler.baseParam = this.baseParam;
     this.frameContainer = frameContainer;
@@ -143,14 +149,17 @@ export class Studio {
   private emit(): void { for (const l of this.listeners) l(); }
 
   async start(): Promise<void> {
-    await this.ctx.audioWorklet.addModule(workletUrl);
-    this.node = new AudioWorkletNode(this.ctx, 'wubl-mixer', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
-    this.node.connect(this.ctx.destination);
-    this.node.port.onmessage = (e) => this.onWorklet(e.data);
-    this.pushGains();
+    try {
+      await this.audio.start(m => this.onAudio(m));
+      this.pushGains();
+    } catch (e) {
+      if (!this.audio.native) throw e;
+      this.audioError = String(e);
+      this.emit();
+    }
   }
 
-  async resume(): Promise<void> { if (this.ctx.state !== 'running') await this.ctx.resume(); }
+  async resume(): Promise<void> { await this.audio.resume(); }
 
   get project(): Project { return this.scheduler.project; }
 
@@ -177,13 +186,12 @@ export class Studio {
   }
 
   get leadFrames(): number { return Math.round(((this.horizonLock ?? this.horizonMs) * SAMPLE_RATE) / 1000) + BLOCK; }
-  get liveLatencyMs(): number { return Math.round((this.leadFrames * 1000) / SAMPLE_RATE + (this.ctx.outputLatency || this.ctx.baseLatency || 0) * 1000); }
+  get liveLatencyMs(): number { return Math.round((this.leadFrames * 1000) / SAMPLE_RATE + this.audio.latency * 1000); }
 
   pushGains(): void {
-    if (!this.node) return;
     const gains = stripGains(strips(this.project.tracks));
-    this.node.port.postMessage({ t: 'gains', gains, master: dbToGain(this.project.masterVolume ?? 0) });
-    this.node.port.postMessage({ t: 'expectTracks', mask: this.project.tracks.map((t, i) => (t.instrument && this.isReady(i, 0) ? 1 : 0)) });
+    this.audio.send({ t: 'gains', gains, master: dbToGain(this.project.masterVolume ?? 0) });
+    this.audio.send({ t: 'expectTracks', mask: this.project.tracks.map((t, i) => (t.instrument && this.isReady(i, 0) ? 1 : 0)) });
   }
 
   private isReady(track: number, slot: number): boolean {
@@ -193,10 +201,24 @@ export class Studio {
 
   // ---------------------------------------------------------------- clock
 
-  private onWorklet(m: { t: string; frame: number; peaks?: number[]; master?: [number, number]; starved?: number[] }): void {
+  private onAudio(m: AudioEvent): void {
+    if (m.t === 'inputError') {
+      this.disableLive();
+      this.live = 'denied';
+      this.liveError = m.message;
+      this.emit();
+      return;
+    }
+    if (m.t === 'error') { this.audioError = m.message; this.disableLive(); this.emit(); return; }
+    if (m.t === 'ports') { this.midiInputs = m.count; this.emit(); return; }
+    if (m.t === 'midi') {
+      if (!this.exporting) this.onMidi?.(m.note, m.velocity, Math.max(0, m.frame - Math.round(this.audio.latency * SAMPLE_RATE)));
+      return;
+    }
     if (m.t === 'clock') {
+      if (m.horizon !== undefined) this.horizonMs = m.horizon;
       this.audibleFrame = m.frame;
-      if (!this.exporting) this.pump(m.frame);
+      if (!this.exporting) this.pump(m.frame, m.target, m.restart);
       return;
     }
     if (m.t === 'meters' && m.peaks && m.master && m.starved) {
@@ -208,8 +230,8 @@ export class Studio {
       if (delta > 0 && !this.exporting) {
         this.xruns += delta;
         this.lastStarveAt = now;
-        if (this.horizonLock === null) this.horizonMs = Math.min(H_MAX, Math.round(this.horizonMs * 1.5 + 10));
-      } else if (this.horizonLock === null && now - this.lastStarveAt > 10000 && this.horizonMs > H_MIN) {
+        if (!this.audio.native && this.horizonLock === null) this.horizonMs = Math.min(H_MAX, Math.round(this.horizonMs * 1.5 + 10));
+      } else if (!this.audio.native && this.horizonLock === null && now - this.lastStarveAt > 10000 && this.horizonMs > H_MIN) {
         this.horizonMs = Math.max(H_MIN, this.horizonMs - 10);
         this.lastStarveAt = now - 8000; // decay in steps of 10 ms every ~2 s
       }
@@ -224,19 +246,18 @@ export class Studio {
   }
 
   /** Request blocks until the frontier is a lead ahead of the audible frame. */
-  private pump(frame: number): void {
-    const target = frame + this.leadFrames;
+  private pump(frame: number, target = frame + this.leadFrames, restart?: number): void {
     // After a long stall the frontier can fall behind the clock; skip ahead instead of rendering the past.
     if (this.scheduler.frontier < frame) {
-      this.scheduler.frontier = Math.ceil((frame + this.leadFrames / 2) / BLOCK) * BLOCK;
-      this.node?.port.postMessage({ t: 'quiet', until: this.scheduler.frontier + BLOCK });
+      this.scheduler.frontier = restart ?? Math.ceil((frame + this.leadFrames / 2) / BLOCK) * BLOCK;
+      this.audio.send({ t: 'quiet', until: this.scheduler.frontier + BLOCK });
     }
     let guard = 0;
     while (this.scheduler.frontier < target && guard++ < 64) {
       const plan = this.scheduler.next();
       this.dispatch(plan);
       // The worklet drops duplicates (same frame) and clicks already in the past.
-      if (this.metronome && plan.playing) for (const b of plan.beats) this.node?.port.postMessage({ t: 'click', at: b.frame, accent: b.accent });
+      if (this.metronome && plan.playing) for (const b of plan.beats) this.audio.send({ t: 'click', at: b.frame, accent: b.accent });
     }
   }
 
@@ -301,8 +322,9 @@ export class Studio {
     this.incCount++;
     const t0 = Number(m.t0);
     const frames = Number(m.frames);
+    if (!Number.isSafeInteger(t0) || frames !== BLOCK) { this.stopDevice(s, 'invalid block size or time'); return; }
     const pcm = decodePcm(m.pcm, frames);
-    if (!pcm) { this.stopDevice(s, 'malformed block'); return; }
+    if (!pcm || !pcm.every(Number.isFinite)) { this.stopDevice(s, 'malformed block'); return; }
     if (s.info.status === 'starved') s.info.status = 'streaming';
     const key = `${s.info.track}:${t0}`;
     const job = this.jobs.get(key);
@@ -318,7 +340,7 @@ export class Studio {
     if (this.sidechains.wants(job.track, t0)) this.sidechains.deliver(job.track, t0, pcm.slice());
     if (this.exportSink) { this.exportSink(job.track, t0, pcm); return; }
     const data = pcm.buffer.byteLength === pcm.byteLength ? pcm : pcm.slice();
-    this.node?.port.postMessage({ t: 'blk', track: job.track, t0, data }, [data.buffer]);
+    this.audio.send({ t: 'blk', track: job.track, t0, data });
   }
 
   /** The next effect after chain stage `from` that should process: not bypassed, mounted and ready. */
@@ -380,10 +402,13 @@ export class Studio {
     this.emit();
     if (mounts.length === 0) { this.pushGains(); return; }
     // Mounting frames (parse + compile) stalls the main thread; that is a load transient, not an underrun.
-    this.node?.port.postMessage({ t: 'quiet', until: Number.MAX_SAFE_INTEGER });
-    await Promise.all(mounts);
-    await new Promise((r) => setTimeout(r, 600)); // let hello → configure → ready settle
-    this.node?.port.postMessage({ t: 'quiet', until: this.audibleFrame + SAMPLE_RATE });
+    this.quiet.begin();
+    try {
+      await Promise.all(mounts);
+      await sleep(600); // let hello → configure → ready settle
+    } finally {
+      this.quiet.end(this.audibleFrame + SAMPLE_RATE);
+    }
     this.pushGains();
   }
 
@@ -663,28 +688,21 @@ export class Studio {
     this.live = 'pending';
     this.liveError = '';
     this.emit();
+    const id = ++this.captureId;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
-      if (!this.captureLoaded) { await this.ctx.audioWorklet.addModule(captureUrl); this.captureLoaded = true; }
-      const src = this.ctx.createMediaStreamSource(stream);
-      const node = new AudioWorkletNode(this.ctx, 'wubl-capture', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
-      // The graph must pull the capture node for it to run: route it to the output through a zero gain.
-      const mute = this.ctx.createGain();
-      mute.gain.value = 0;
-      src.connect(node); node.connect(mute); mute.connect(this.ctx.destination);
       const fifo = new LiveFifo(LIVE_TARGET, LIVE_MAX);
-      node.port.onmessage = (e: MessageEvent<{ t: string; data: Float32Array; peak: number }>) => {
-        if (e.data?.t !== 'live') return;
-        fifo.push(e.data.data);
-        this.liveLevel = Math.min(1, e.data.peak);
-      };
-      this.liveStream = stream;
-      this.liveNodes = [src, node, mute];
+      await this.audio.arm((data, peak) => {
+        if (id !== this.captureId) return;
+        fifo.push(data);
+        this.liveLevel = Math.min(1, peak);
+      });
+      if (id !== this.captureId) { this.audio.disarm(); return false; }
       this.liveFifo = fifo;
       this.live = 'on';
       this.emit();
       return true;
     } catch (e) {
+      if (id !== this.captureId) return false;
       this.live = 'denied';
       this.liveError = e instanceof Error ? e.message : String(e);
       this.emit();
@@ -694,11 +712,8 @@ export class Studio {
 
   /** Release the microphone. */
   disableLive(): void {
-    for (const n of this.liveNodes) { try { n.disconnect(); } catch { /* already */ } }
-    (this.liveNodes[1] as AudioWorkletNode | undefined)?.port.postMessage({ t: 'stop' });
-    this.liveStream?.getTracks().forEach((t) => t.stop());
-    this.liveNodes = [];
-    this.liveStream = null;
+    this.captureId++;
+    this.audio.disarm();
     this.liveFifo = null;
     this.liveLevel = 0;
     this.live = 'off';
@@ -731,7 +746,26 @@ export class Studio {
     this.exporting = true;
     this.jobs.clear();
     this.sidechains.failAll();
-    this.node?.port.postMessage({ t: 'quiet', until: Number.MAX_SAFE_INTEGER });
+    this.quiet.begin();
+    this.audio.send({ t: 'flush' });
+    const live = this.scheduler;
+    try {
+      return await this.renderOffline(sequence, endTick, tailSeconds, onProgress);
+    } finally {
+      this.scheduler = live;
+      this.exportSink = null;
+      this.exporting = false;
+      this.jobs.clear();
+      this.sidechains.failAll();
+      this.liveFifo?.clear();
+      live.frontier = Math.max(live.frontier, Math.ceil((this.audibleFrame + this.leadFrames) / BLOCK) * BLOCK);
+      this.quiet.end(live.frontier + this.leadFrames + SAMPLE_RATE);
+      this.horizonMs = horizonBefore;
+      this.lastStarveAt = performance.now();
+    }
+  }
+
+  private async renderOffline(sequence: readonly { row: number; bars: number }[], endTick: number, tailSeconds: number, onProgress?: (p: number) => void): Promise<Blob> {
     await this.freshDevices();
     const project = this.project;
     const live = this.scheduler;
@@ -776,50 +810,36 @@ export class Studio {
       received++;
     };
     this.scheduler = offline;
-    try {
-      offline.panic();
-      let next = 0;
-      for (let b = 0; b < blocks; b++) {
-        const f = offline.frontier;
-        if (endTick > 0) { if (b === 0) offline.play(0); }
-        else if (next === 0) { offline.launchScene(sequence[0]!.row); next = 1; }
-        else if (next < sequence.length && f >= starts[next]! - framesPerBar / 2) { offline.launchScene(sequence[next]!.row); next++; }
-        else if (next === sequence.length && f >= songEnd - framesPerBar / 2) {
-          // The end, on the bar line like a scene change: no sliver of the next loop before the stop.
-          for (let i = 0; i < project.tracks.length; i++) offline.launch(i, null);
-          next++;
-        }
-        if (offline.playing && f >= songEnd) offline.stop();
-        this.dispatch(offline.next());
-        if (b % 32 === 0) onProgress?.(b / blocks);
-        // Keep the devices' queues short: at most 32 blocks in flight per track.
-        const deadline = performance.now() + 5000;
-        while ((b + 1) * perBlock - received > 32 * Math.max(1, perBlock)) {
-          if (performance.now() > deadline) throw new Error('a device stopped answering during export');
-          await new Promise((r) => setTimeout(r, 0));
-        }
+    offline.panic();
+    let next = 0;
+    for (let b = 0; b < blocks; b++) {
+      const f = offline.frontier;
+      if (endTick > 0) { if (b === 0) offline.play(0); }
+      else if (next === 0) { offline.launchScene(sequence[0]!.row); next = 1; }
+      else if (next < sequence.length && f >= starts[next]! - framesPerBar / 2) { offline.launchScene(sequence[next]!.row); next++; }
+      else if (next === sequence.length && f >= songEnd - framesPerBar / 2) {
+        // The end, on the bar line like a scene change: no sliver of the next loop before the stop.
+        for (let i = 0; i < project.tracks.length; i++) offline.launch(i, null);
+        next++;
       }
-      const deadline = performance.now() + 10000;
-      while (received < blocks * perBlock && performance.now() < deadline) await new Promise((r) => setTimeout(r, 5));
-      for (const idx of [...pending.keys()].sort((x, y) => x - y)) flush(idx);
-      // Master gain after the strip sum, as the worklet applies it (same float32 rounding).
-      if (master !== 1) for (let i = 0; i < out.length; i++) out[i] = out[i]! * master;
-      // Encode while still quiet: it is a long main-thread task.
-      const bytes = encodeWav(out.subarray(0, total * 2), SAMPLE_RATE, 's16');
-      wav = new Blob([bytes.buffer as ArrayBuffer], { type: 'audio/wav' });
-    } finally {
-      this.scheduler = live;
-      this.exportSink = null;
-      this.exporting = false;
-      this.jobs.clear();
-      this.sidechains.failAll();
-      this.liveFifo?.clear();
-      // Resume a full lead ahead so the first live blocks are not already late.
-      live.frontier = Math.max(live.frontier, Math.ceil((this.audibleFrame + this.leadFrames) / BLOCK) * BLOCK);
-      this.node?.port.postMessage({ t: 'quiet', until: live.frontier + this.leadFrames + SAMPLE_RATE, reset: true });
-      this.horizonMs = horizonBefore;
-      this.lastStarveAt = performance.now();
+      if (offline.playing && f >= songEnd) offline.stop();
+      this.dispatch(offline.next());
+      if (b % 32 === 0) onProgress?.(b / blocks);
+      // Keep the devices' queues short: at most 32 blocks in flight per track.
+      const deadline = performance.now() + 5000;
+      while ((b + 1) * perBlock - received > 32 * Math.max(1, perBlock)) {
+        if (performance.now() > deadline) throw new Error('a device stopped answering during export');
+        await new Promise((r) => setTimeout(r, 0));
+      }
     }
+    const deadline = performance.now() + 10000;
+    while (received < blocks * perBlock && performance.now() < deadline) await new Promise((r) => setTimeout(r, 5));
+    for (const idx of [...pending.keys()].sort((x, y) => x - y)) flush(idx);
+    // Master gain after the strip sum, as the worklet applies it (same float32 rounding).
+    if (master !== 1) for (let i = 0; i < out.length; i++) out[i] = out[i]! * master;
+    // Encode while still quiet: it is a long main-thread task.
+    const bytes = encodeWav(out.subarray(0, total * 2), SAMPLE_RATE, 's16');
+    wav = new Blob([bytes.buffer as ArrayBuffer], { type: 'audio/wav' });
     onProgress?.(1);
     return wav!;
   }

@@ -1,0 +1,127 @@
+import workletUrl from '@wubl/worklet/mixer?worker&url';
+import captureUrl from '@wubl/worklet/capture?worker&url';
+
+export const SAMPLE_RATE = 48000;
+export const BLOCK = 512;
+
+export type Command =
+  | { t: 'gains'; gains: Float32Array; master: number }
+  | { t: 'expectTracks'; mask: number[] }
+  | { t: 'quiet'; until: number; reset?: boolean }
+  | { t: 'click'; at: number; accent: boolean }
+  | { t: 'blk'; track: number; t0: number; data: Float32Array }
+  | { t: 'flush' }
+  | { t: 'horizon'; ms: number | null };
+
+export type AudioEvent =
+  | { t: 'clock'; frame: number; target?: number; restart?: number; horizon?: number; delay?: number }
+  | { t: 'meters'; frame: number; peaks: number[]; master: [number, number]; starved: number[]; dropped?: number; late?: number; callbacks?: number; maxMicros?: number; margin?: number; onset?: number }
+  | { t: 'midi'; frame: number; note: number; velocity: number }
+  | { t: 'ports'; count: number }
+  | { t: 'inputError'; message: string }
+  | { t: 'error'; message: string };
+
+type Capture = (data: Float32Array, peak: number) => void;
+type Listener = (event: AudioEvent) => void;
+interface Bridge {
+  start(receive: (event: AudioEvent | { t: 'live'; data: Float32Array; peak: number }) => void): Promise<string>;
+  send(command: Command): void;
+  input(arm: boolean): Promise<void>;
+}
+declare global {
+  interface Window { wublAudio?: Bridge }
+}
+
+export function audioBackend() {
+  return window.wublAudio ? new DesktopAudio(window.wublAudio) : new WebAudio();
+}
+
+class WebAudio {
+  readonly native = false;
+  readonly driver = 'AudioWorklet';
+  readonly ctx = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: 'interactive' });
+  private node?: AudioWorkletNode;
+  private stream?: MediaStream;
+  private capture?: AudioWorkletNode;
+  private nodes: AudioNode[] = [];
+  private captureLoaded = false;
+
+  get running() { return this.ctx.state === 'running'; }
+  get latency() { return this.ctx.outputLatency || this.ctx.baseLatency || 0; }
+  position() { return Math.max(0, Math.round((this.ctx.currentTime - (this.ctx.outputLatency || 0)) * SAMPLE_RATE)); }
+
+  async start(receive: Listener) {
+    await this.ctx.audioWorklet.addModule(workletUrl);
+    const node = new AudioWorkletNode(this.ctx, 'wubl-mixer', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
+    node.connect(this.ctx.destination);
+    node.port.onmessage = e => receive(e.data);
+    this.node = node;
+  }
+
+  async resume() { if (!this.running) await this.ctx.resume(); }
+  send(m: Command) {
+    if (m.t !== 'horizon') this.node?.port.postMessage(m, m.t === 'blk' ? [m.data.buffer] : []);
+  }
+
+  async arm(receive: Capture) {
+    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    try {
+      if (!this.captureLoaded) { await this.ctx.audioWorklet.addModule(captureUrl); this.captureLoaded = true; }
+      const src = this.ctx.createMediaStreamSource(this.stream);
+      const node = new AudioWorkletNode(this.ctx, 'wubl-capture', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] });
+      const mute = this.ctx.createGain();
+      mute.gain.value = 0;
+      src.connect(node); node.connect(mute); mute.connect(this.ctx.destination);
+      this.capture = node;
+      this.nodes = [src, node, mute];
+      node.port.onmessage = e => { if (e.data?.t === 'live') receive(e.data.data, e.data.peak); };
+    } catch (e) { this.disarm(); throw e; }
+  }
+
+  disarm() {
+    this.capture?.port.postMessage({ t: 'stop' });
+    this.capture = undefined;
+    for (const n of this.nodes) n.disconnect();
+    this.nodes = [];
+    this.stream?.getTracks().forEach(t => t.stop());
+    this.stream = undefined;
+  }
+}
+
+class DesktopAudio {
+  readonly native = true;
+  readonly ctx = null;
+  driver = 'starting';
+  running = false;
+  latency = 0;
+  diagnostics?: Extract<AudioEvent, {t: 'meters'}>;
+  private frame = 0;
+  private last = 0;
+  private capture?: Capture;
+  constructor(private readonly bridge: Bridge) {}
+
+  async start(receive: Listener) {
+    this.driver = await this.bridge.start(m => {
+      if (m.t === 'live') { this.capture?.(m.data, m.peak); return; }
+      if (m.t === 'meters') this.diagnostics = m;
+      if (m.t === 'error') this.running = false;
+      if (m.t === 'clock') {
+        this.last = performance.now();
+        this.frame = m.frame;
+        this.latency = (m.delay ?? 0) / SAMPLE_RATE;
+      }
+      receive(m);
+    });
+    this.running = true;
+  }
+
+  // Interpolation smooths the playhead. Only the native clock requests renders.
+  position() {
+    const delta = this.running ? Math.min(BLOCK, Math.round((performance.now() - this.last) * SAMPLE_RATE / 1000)) : 0;
+    return Math.max(0, this.frame + delta - Math.round(this.latency * SAMPLE_RATE));
+  }
+  async resume() {}
+  send(m: Command) { this.bridge.send(m); }
+  async arm(receive: Capture) { await this.bridge.input(true); this.capture = receive; }
+  disarm() { this.capture = undefined; void this.bridge.input(false).catch(() => {}); }
+}
