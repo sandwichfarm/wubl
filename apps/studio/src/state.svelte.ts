@@ -157,6 +157,25 @@ export class Store {
       this.burst.inst = inst; this.burst.at = now;
       this.editRef(inst, update, `surface:${inst}:${this.burst.start}`);
     };
+    this.studio.onTorusGesture = (instance, before, changes) => {
+      if (!this.rec || !changes.length) return;
+      const track = this.project.tracks.findIndex(t => t.instrument?.id === instance);
+      if (track < 0) return;
+      const frame = this.audibleFrame();
+      const scheduler = this.studio.scheduler;
+      const tick = scheduler.tickAtFrame(frame);
+      const { slot, startTick } = scheduler.trackAt(track, frame);
+      if (tick === null || slot === null) { this.flash('Launch a clip to record Torus'); return; }
+      const clip = this.project.tracks[track]?.slots[slot];
+      if (!clip) return;
+      const at = Math.max(0, Math.round(tick - startTick)) % clip.lengthTicks;
+      const pattern = clip.torus ?? { initial: before.scene, mode: 'reset', events: [] };
+      const events = [...pattern.events];
+      if (!events.length && before.bodies.length) events.push({ ...before, tick: 0, id: newId('shot') });
+      for (const change of changes) events.push({ ...change, id: newId('gesture'), tick: at });
+      events.sort((a, b) => a.tick - b.tick);
+      this.setClip(track, slot, { ...clip, torus: { ...pattern, events } }, 'torus:take:' + clip.id + ':' + startTick);
+    };
     this.studio.onSurfaceState = (inst, state) => surfaceEdit(inst, (d) => ({ ...d, state }));
     this.studio.onSurfaceParam = (inst, id, v) => {
       surfaceEdit(inst, (d) => ({ ...d, params: { ...d.params, [id]: v } }));
@@ -510,6 +529,10 @@ export class Store {
   }
 
   setClip(track: number, slot: number, clip: Clip | null, coalesce?: string): void {
+    if (clip?.torus && clip.torus.events.some(e => e.tick >= clip!.lengthTicks)) {
+      const length = clip.lengthTicks;
+      clip = { ...clip, torus: { ...clip.torus, events: clip.torus.events.filter(e => e.tick < length) } };
+    }
     this.editTrack(track, (t) => ({ ...t, slots: t.slots.map((c, j) => (j === slot ? clip : c)) }), { coalesce });
   }
 
@@ -536,7 +559,7 @@ export class Store {
   /** The editor a track opens in when its pane is on AUTO. */
   editorOf(i = this.track): 'roll' | 'steps' | 'tracker' {
     const t = this.project.tracks[i];
-    return t?.editor ?? (this.isDrumTrack(i) ? 'steps' : 'roll');
+    return t?.editor ?? (t?.instrument?.kind === 'torus' || this.isDrumTrack(i) ? 'steps' : 'roll');
   }
 
   // ---------------------------------------------------------------- layout

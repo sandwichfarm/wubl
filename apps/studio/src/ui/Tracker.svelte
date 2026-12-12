@@ -183,7 +183,13 @@
     <span class="corner"></span>
     {#each cols as c (`${c.t}:${c.lane}`)}
       {@const tr = store.project.tracks[c.t]!}
-      <span class="th" style:color={tr.color} class:first={c.first}>{c.first ? tr.name : ''}<i>{c.first ? (store.hello(tr.instrument)?.name ?? '').slice(0, 6) : `+${c.lane}`}</i></span>
+      <span class="th" style:color={tr.color} class:first={c.first}>{c.first ? tr.name : ''}{#if c.first && tr.instrument?.kind === 'torus' && pane === 'centre'}
+          <button class="shape-link" title="Edit Torus events in the clip tracker" onclick={() => {
+            store.track = c.t;
+            store.setLayout(l => ({ ...l, bottom: { ...l.bottom, open: true, view: 'tracker' } }));
+            store.focus = 'bottom';
+          }}>◉ {tr.slots[slot]?.torus?.events.length ?? 0}</button>
+        {:else}<i>{c.first ? (store.hello(tr.instrument)?.name ?? '').slice(0, 6) : `+${c.lane}`}</i>{/if}</span>
     {/each}
     {#each Array(rows) as _, r (r)}
       <span class="rn" class:beat={r % 4 === 0} data-row={r}>{hex2(r)}</span>
@@ -220,6 +226,7 @@
   .grid { flex: 1; min-width: 0; overflow: auto; display: grid; grid-template-columns: 26px repeat(var(--cols), minmax(108px, 150px)); grid-auto-rows: 19px; align-content: start; padding: 0 4px 8px; }
   .corner, .th { position: sticky; top: 0; z-index: 2; background: #050507; border-bottom: 1px solid #1C1C22; }
   .th { padding-left: 6px; font-weight: 800; white-space: nowrap; overflow: hidden; display: flex; gap: 6px; align-items: center; }
+  .shape-link { border:0; background:#15302d; color:#42e4da; font:700 10px var(--mono); }
   .th i { font-style: normal; font-weight: 400; color: #5A5A66; }
   .th.first, .cell.first { border-left: 1px solid #22222A; }
   .rn { color: #5A5A66; display: flex; align-items: center; }

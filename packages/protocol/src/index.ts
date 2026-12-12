@@ -20,6 +20,9 @@
  * declared it ever receive it. The shell delivers it to instruments today.
  */
 
+export * from './torus.ts';
+import type { TorusCommand } from './torus.ts';
+
 export const PROTOCOL_VERSION = '0.3.0';
 
 export type Role = 'instrument' | 'effect';
@@ -102,6 +105,8 @@ export interface Configure {
 export interface Ready { readonly type: 'ready' }
 
 export type DeviceEvent =
+  /** Private to bundled Torus. Sent on the same clock as notes. */
+  | { readonly t: number; readonly kind: 'torus'; readonly command: TorusCommand }
   | { readonly t: number; readonly kind: 'on'; readonly note: number; readonly vel: number }
   | { readonly t: number; readonly kind: 'off'; readonly note: number }
   | { readonly t: number; readonly kind: 'param'; readonly id: string; readonly value: number }
@@ -120,6 +125,7 @@ export interface Render {
   readonly playing: boolean;
   /** Offline bounce. Live inputs must be silent. */
   readonly offline?: true;
+  readonly recording?: true;
   /** Effects only: the input block, same encoding as `block.pcm`. */
   readonly input?: Pcm;
   /** Protocol 0.3, devices that declared `hello.sidechain` only: the sidechain block, same encoding as `block.pcm`. Absent = silence. */
@@ -141,7 +147,7 @@ export interface StateSet { readonly type: 'state.set'; readonly state: unknown 
 /** Device → shell: a fatal device-side error. */
 export interface Fault { readonly type: 'fault'; readonly message: string }
 
-export type ShellToDevice = Configure | Render | StateGet | StateSet;
+export type ShellToDevice = { type: 'capture'; id: string } | Configure | Render | StateGet | StateSet;
 export type DeviceToShell = Hello | Ready | Block | ParamReport | State | Fault;
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;

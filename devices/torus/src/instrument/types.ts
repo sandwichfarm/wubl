@@ -1,29 +1,12 @@
-export const SHAPES = ["sphere", "triangle", "box"] as const;
+import { TORUS_LIMIT, TORUS_SHAPES, TORUS_VOICES } from '@wubl/device';
 
+export const SHAPES = TORUS_SHAPES;
 export type ShapeId = (typeof SHAPES)[number];
-
-/** Fifteen voices that sit in the glass (5 core + 10 extended timbres). */
-export const INSTRUMENTS = [
-  "glass",
-  "mallet",
-  "air",
-  "bell",
-  "string",
-  "organ",
-  "synth",
-  "bass",
-  "harp",
-  "brass",
-  "reed",
-  "choir",
-  "kalimba",
-  "pad",
-  "pulse",
-] as const;
+export const INSTRUMENTS = TORUS_VOICES;
 
 export type InstrumentId = (typeof INSTRUMENTS)[number];
 
-export const MAX_SHAPES = 9;
+export const MAX_SHAPES = TORUS_LIMIT;
 
 export type ProbeSpec = {
   shape: ShapeId;

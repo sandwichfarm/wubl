@@ -1,34 +1,21 @@
-import { type DeviceDefinition } from '@wubl/device';
+import { type DeviceDefinition, type TorusSnapshot } from '@wubl/device';
 import { VOICE_PROFILES, SPATIAL_MODES } from './instrument/audio.ts';
 import { DEFAULT_A4_HZ, MIN_A4_HZ, MAX_A4_HZ, midiToHz } from './instrument/theory.ts';
 import { INSTRUMENTS } from './instrument/types.ts';
+import { waves, sample, TABLE } from './waves.ts';
+import { TorusPlayer } from './player.ts';
 import { StageAudio } from './live.ts';
 
 // One device per sandbox. The stage lives across configure (including WAV export).
 export const stage = new StageAudio();
-export const session: { saved?: string; restore?: string } = {};
-
-const TABLE = 2048;
-// A keyboard/clip note has no moving body. Use the same normalized sine
-// partials, double oscillators, register and attack as the stage's voices.
-const waves = INSTRUMENTS.map((id) => {
-  const data = new Float32Array(TABLE + 1);
-  const { partials } = VOICE_PROFILES[id];
-  let peak = 0;
-  for (let i = 0; i < TABLE; i++) {
-    let v = 0;
-    for (let h = 1; h < partials.length; h++) v += partials[h]! * Math.sin(2 * Math.PI * h * i / TABLE);
-    data[i] = v;
-    peak = Math.max(peak, Math.abs(v));
-  }
-  for (let i = 0; i < TABLE; i++) data[i] = data[i]! / peak;
-  return data;
-});
-
-function sample(table: Float32Array, phase: number): number {
-  const i = phase | 0;
-  return table[i]! + (table[i + 1]! - table[i]!) * (phase - i);
-}
+export const session: {
+  saved?: string;
+  restore?: string;
+  player?: TorusPlayer;
+  capture?: () => TorusSnapshot;
+  recording?: boolean;
+  offline?: boolean;
+} = {};
 
 export const definition: DeviceDefinition = {
   name: 'torus',
@@ -50,6 +37,7 @@ export const definition: DeviceDefinition = {
     { name: 'SOUND', params: ['space', 'lowGain', 'midGain', 'highGain'] },
   ],
   create({ sampleRate }) {
+    const player = session.player = new TorusPlayer(sampleRate);
     const voices = Array.from({ length: 16 }, () => ({
       note: -1, index: 0, phase: 0, phaseB: 0, gain: 0, target: 0, rate: 0, ratio: 1, step: 0,
     }));
@@ -61,6 +49,11 @@ export const definition: DeviceDefinition = {
       v.step = Math.max(20, midiToHz(v.note, a4) * (p.octave ?? 1)) * TABLE / sampleRate;
     };
     return {
+      dispose() { player.stop(); },
+      torus(command) {
+        if (command.action === 'begin' || command.action === 'stop') stage.panic();
+        player.command(command);
+      },
       getState: () => session.saved,
       setState(state) {
         if (typeof state === 'string' && state !== session.saved) {
@@ -96,6 +89,7 @@ export const definition: DeviceDefinition = {
       panic() {
         for (const v of voices) v.note = -1;
         stage.panic();
+        player.stop();
       },
       render(out, offset, frames, ctx) {
         for (const v of voices) {
@@ -113,7 +107,11 @@ export const definition: DeviceDefinition = {
           }
           if (v.target === 0 && v.gain < 1e-6) v.note = -1;
         }
-        if (!ctx.offline) stage.mix(out, offset, frames);
+        session.offline = ctx.offline;
+        session.recording = ctx.recording;
+        if (player.active && !ctx.playing) player.stop();
+        if (player.active) player.render(out, offset, frames);
+        else if (!ctx.offline) stage.mix(out, offset, frames);
       },
     };
   },

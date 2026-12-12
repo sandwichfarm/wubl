@@ -8,7 +8,7 @@
  */
 import { LiveFifo, Scheduler, SidechainRouter, TICKS_PER_BAR, dbToGain, encodeWav, frameAt, mergeEvents, mixInto, newId, resolveSidechains, stripGains, type BlockPlan, type DeviceRef, type Project, type Track } from '@wubl/engine';
 import { DeviceHost, isNappletAddress, resolveDevice, type DeviceHandle, type ResolvedDevice } from '@wubl/host';
-import { checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type DeviceEvent, type Encoding, type Hello } from '@wubl/protocol';
+import { validTorusAction, type TorusSnapshot, type TorusAction, checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type DeviceEvent, type Encoding, type Hello } from '@wubl/protocol';
 import workletUrl from '@wubl/worklet/mixer?worker&url';
 import captureUrl from '@wubl/worklet/capture?worker&url';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
@@ -289,7 +289,7 @@ export class Studio {
     const enc = (pcm: Float32Array) => (s.encoding === 'f32' ? pcm : encodeI16(pcm));
     s.handle.send({
       type: 'render', t0: r.t0, frames: r.frames, events: r.events, bpm: r.bpm, playing: r.playing,
-      ...(this.exporting ? { offline: true } : {}),
+      ...(this.exporting ? { offline: true } : s.info.kind === 'torus' && this.scheduler.recording && r.playing ? { recording: true } : {}),
       ...(r.input ? { input: enc(r.input) } : {}),
       ...(r.sidechain ? { sidechain: enc(r.sidechain) } : {}),
     });
@@ -556,6 +556,17 @@ export class Studio {
         return;
       }
       case 'state': {
+        if (ref.kind === 'torus' && this.devices.get(ref.id) === s) {
+          if (m.id === 'gesture' && !this.exporting) {
+            const take = m.state as { before?: unknown; changes?: unknown };
+            if (validTorusAction(take?.before) && take.before.action === 'snapshot' && Array.isArray(take.changes)
+              && take.changes.length <= 32 && take.changes.every(validTorusAction)) {
+              this.onTorusGesture?.(ref.id, take.before, take.changes);
+            }
+          } else if (typeof m.id === 'string') {
+            this.captures.get(m.id)?.(ref.id, validTorusAction(m.state) && m.state.action === 'snapshot' ? m.state : null);
+          }
+        }
         // Only bundled surfaces may write opaque project data. Keep it bounded,
         // JSON-safe, and separate from state.get replies.
         if (m.id === 'surface' && typeof m.state === 'string' && m.state.length <= 131072
@@ -600,6 +611,25 @@ export class Studio {
       s.handle.send({ type: 'configure', protocol: PROTOCOL_VERSION, sampleRate: SAMPLE_RATE, blockFrames: BLOCK, channels: 2, encoding: s.encoding });
     }
     await Promise.all(waits);
+  }
+
+  onTorusGesture?: (id: string, before: TorusSnapshot, changes: TorusAction[]) => void;
+  private captures = new Map<string, (id: string, value: TorusSnapshot | null) => void>();
+
+  captureTorus(instance: string): Promise<TorusSnapshot | null> {
+    const s = this.devices.get(instance);
+    if (!s?.ready || s.info.kind !== 'torus') return Promise.resolve(null);
+    const id = newId('capture');
+    return new Promise(resolve => {
+      const finish = (value: TorusSnapshot | null) => {
+        clearTimeout(timer);
+        this.captures.delete(id);
+        resolve(value);
+      };
+      const timer = setTimeout(() => finish(null), 1500);
+      this.captures.set(id, (from, value) => { if (from === instance) finish(value); });
+      s.handle.send({ type: 'capture', id });
+    });
   }
 
   onSurfaceState: ((instanceId: string, state: string) => void) | null = null;

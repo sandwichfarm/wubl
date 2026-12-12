@@ -1,4 +1,4 @@
-import type { DeviceEvent } from '@wubl/protocol';
+import type { DeviceEvent, TorusCommand } from '@wubl/protocol';
 import { regionEnd, type Region } from './arrangement.ts';
 import type { Clip, Note, Project } from './project.ts';
 import { PPQ, TICKS_PER_BAR, firstTickAtOrAfter, frameAt, quantizeUp, swingTick, tickAt, type TempoSegment } from './time.ts';
@@ -54,6 +54,7 @@ export interface SceneMark { readonly tick: number; readonly row: number }
 interface OpenTake { readonly slot: number; readonly t: number; readonly song: number; readonly offset: number }
 
 interface TrackState {
+  torus?: { source: string; base: number };
   playing: Playing | null;
   queued: Queued | null;
   sounding: Sounding[];
@@ -158,6 +159,10 @@ export class Scheduler {
     if (!this.playing) return;
     const X = firstTickAtOrAfter(this.seg, this.frontier, this.sampleRate);
     this.tracks.forEach((ts, i) => {
+      if (ts.torus) {
+        ts.live.push({ t: this.frontier, kind: 'torus', command: { action: 'stop' } });
+        ts.torus = undefined;
+      }
       const rel: Released[] = [];
       for (const s of ts.sounding) { ts.live.push({ t: this.frontier, kind: 'off', note: s.pitch }); rel.push({ s, t: this.frontier }); }
       ts.sounding = [];
@@ -432,8 +437,72 @@ export class Scheduler {
     this.emitOffsBefore(i, ts, tb, out);
   }
 
+  /** Keep lifecycle boundaries on the same transport as notes, even for an
+   * empty first bar, a queued stop, a region edge or a timeline wrap. */
+  private torusWindow(i: number, ts: TrackState, from: number, to: number, out: DeviceEvent[]): void {
+    if (to <= from || (!ts.torus && this.project.tracks[i]?.instrument?.kind !== 'torus')) return;
+    let cursor = from;
+    const send = (tick: number, command: TorusCommand) => {
+      out.push({ kind: 'torus', t: frameAt(this.seg, tick, this.sampleRate), command });
+    };
+    const stop = () => {
+      if (ts.torus) send(cursor, { action: 'stop' });
+      ts.torus = undefined;
+    };
+    const span = (clip: Clip | null, start: number, end: number, local: number, source: string) => {
+      const pattern = clip?.torus;
+      if (!clip || !pattern?.events.length || start >= end || this.project.tracks[i]?.instrument?.kind !== 'torus') return;
+      if (cursor < start || ts.torus?.source !== source) stop();
+      cursor = start;
+      const length = clip.lengthTicks;
+      while (cursor < end) {
+        const base = cursor - local % length;
+        const limit = Math.min(end, base + length);
+        // The first overdub into an empty playing clip is already sounding
+        // live. Take ownership at the next downbeat, never halfway through it.
+        if (!ts.torus && cursor !== base && source.startsWith('session:')) {
+          local += limit - cursor;
+          cursor = limit;
+          continue;
+        }
+        if (!ts.torus || ts.torus.base !== base) {
+          // A live overdub must leave room for entries later in this loop.
+          const reserved = new Set<number>();
+          for (const e of pattern.events) {
+            if (e.action === 'snapshot') for (const b of e.bodies) reserved.add(b.slot);
+            else if ('body' in e) reserved.add(e.body.slot);
+          }
+          send(cursor, { action: 'begin', mode: pattern.mode, scene: pattern.initial, reserved: [...reserved] });
+          ts.torus = { source, base };
+        }
+        for (const event of pattern.events) {
+          const t = base + swingTick(event.tick, this.project.swing);
+          if (t >= cursor && t < limit) send(t, event);
+        }
+        local += limit - cursor;
+        cursor = limit;
+      }
+    };
+    if (ts.source === 'session') {
+      const p = ts.playing;
+      if (p) span(this.clipAt(i, p.slot), from, to, from - p.startTick, 'session:' + p.startTick);
+    } else {
+      const lane = this.project.arrangement?.lanes[i] ?? [];
+      for (const pc of this.pieces(from, to)) {
+        for (const r of lane) {
+          const start = Math.max(pc.s0, r.startTick);
+          const end = Math.min(pc.s0 + pc.t1 - pc.t0, regionEnd(r));
+          if (start < end) span(this.clipAt(i, r.slot), pc.t0 + start - pc.s0, pc.t0 + end - pc.s0,
+            start - r.startTick + r.offsetTicks, r.id);
+        }
+      }
+    }
+    if (cursor < to) stop();
+  }
+
   /** Note-ons in [from, to) from whatever the track plays now. */
   private sourceOns(i: number, ts: TrackState, from: number, to: number, out: DeviceEvent[]): void {
+    this.torusWindow(i, ts, from, to, out);
     if (ts.source === 'session') { if (ts.playing) this.emitOns(i, ts, ts.playing, from, to, out); }
     else this.timelineOns(i, ts, from, to, out);
   }

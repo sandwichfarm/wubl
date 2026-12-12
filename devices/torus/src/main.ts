@@ -7,13 +7,16 @@ import '@fontsource/outfit/latin-600.css';
 import '@fontsource/outfit/latin-700.css';
 import './instrument/styles.css';
 import { InstrumentApp } from './instrument/app.tsx';
-import { definition } from './device.ts';
+import { CavityWorld } from './instrument/cavity.ts';
+import { definition, session } from './device.ts';
 
 runDevice(definition, {
+  prepare: CavityWorld.prepare(),
+  capture: () => session.capture?.() ?? (session.player?.active ? session.player.snapshot() : null),
   surface(root, api) {
     root.id = 'root';
     root.style.width = root.style.height = '100%';
-    // A clip alone needs no WebGL context, WASM world or animation loop.
+    // Playback needs no WebGL context or animation loop.
     const visible = new IntersectionObserver(([entry]) => {
       if (!entry?.isIntersecting) return;
       visible.disconnect();
