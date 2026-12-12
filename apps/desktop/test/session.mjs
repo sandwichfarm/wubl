@@ -1,0 +1,84 @@
+import { chromium, _electron as electron } from 'playwright';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join,resolve } from 'node:path';
+import assert from 'node:assert/strict';
+import { serve } from '../server.cjs';
+import { executable,root } from '../paths.mjs';
+
+export const profileDir = () => mkdtempSync(join(tmpdir(),'wubl test '));
+export async function launch(mode,{base,profile,simulated=false}={}) {
+  const folder = profile ?? profileDir();
+  let app, browser, server, page, pid, version;
+  async function close() {
+    await app?.close();
+    await browser?.close();
+    await server?.close();
+    if (!profile) rmSync(folder,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+  }
+  try {
+    if (mode === 'desktop') {
+      app = await electron.launch({
+        executablePath:executable,chromiumSandbox:true,
+        args:['--user-data-dir='+folder],
+        env:{...process.env,WUBL_TEST_CLOCK:simulated?'1':'0',WUBL_TEST_HIDDEN:'1'},
+      });
+      page = await app.firstWindow();
+      pid = app.process().pid;
+      version = await app.evaluate(({app}) => {
+        if (app.commandLine.hasSwitch('no-sandbox')) throw new Error('Chromium sandbox disabled');
+        return process.versions.electron + ' / ' + process.versions.chrome;
+      });
+      await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setContentSize(1440,900));
+    } else {
+      const http = await serve(mode === 'baseline' ? base : resolve(root,'../studio/dist'),folder);
+      server = http;
+      const proc = await chromium.launchServer({headless:true,ignoreDefaultArgs:['--mute-audio'],args:['--autoplay-policy=no-user-gesture-required']});
+      pid = proc.process().pid;
+      server = {async close(){ http.close(); await proc.close(); }};
+      browser = await chromium.connect(proc.wsEndpoint());
+      version = browser.version();
+      page = await browser.newPage({viewport:{width:1440,height:900}});
+      await page.goto(http.origin+'/');
+    }
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.waitForFunction(()=>window.__wubl?.audioError || (window.__wubl?.devices?.length && window.__wubl.audioRunning),null,{timeout:30000});
+    const info = await page.evaluate(()=>{
+      const s=window.__wubl;
+      return {driver:s.studio.audio?.driver ?? 'AudioWorklet',native:!!s.studio.audio?.native,error:s.audioError,viewport:[innerWidth,innerHeight]};
+    });
+    assert.ok(!info.error,info.error);
+    assert.equal(info.native,mode==='desktop');
+    assert.equal(info.driver==='simulated',simulated);
+    return {page,app,pid,version,info,errors,close};
+  } catch (e) { await close(); throw e; }
+}
+
+export async function ready(page,n) {
+  await page.waitForFunction(n=>{
+    const s=window.__wubl;
+    return s?.devices.length===n && s.devices.every(d=>d.status==='streaming') && s.studio.audibleFrame>0;
+  },n,{timeout:30000});
+}
+
+export async function starter(page) {
+  await page.getByRole('button',{name:/^FILE/}).click();
+  await page.getByRole('menuitem',{name:'Starter groove'}).click();
+  await ready(page,7);
+}
+
+export async function exportScene(page) {
+  return page.evaluate(async()=>{
+    const s=window.__wubl;
+    s.scene=1;
+    const start=performance.now();
+    const buffer=await (await s.exportScenes('scene')).arrayBuffer();
+    const ms=performance.now()-start;
+    const hash=await crypto.subtle.digest('SHA-256',buffer);
+    const sha=Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('');
+    const pcm=new Int16Array(buffer,44);
+    if(!pcm.some(n=>Math.abs(n)>200)) throw new Error('Silent WAV');
+    return {sha,ms,bytes:buffer.byteLength};
+  });
+}

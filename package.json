@@ -9,7 +9,10 @@
     "build": "node scripts/build-devices.mjs && pnpm --filter @wubl/studio build",
     "test": "vitest run --project unit && vitest run --project timed --no-file-parallelism",
     "test:e2e": "node scripts/build-devices.mjs && pnpm --filter @wubl/studio build && node tests/e2e/run.mjs && node tests/e2e/acceptance.mjs && node tests/e2e/demo.mjs && node tests/e2e/squash.mjs && node tests/e2e/vocoder.mjs && node tests/e2e/prism.mjs && node tests/e2e/torus.mjs && node tests/e2e/interactions.mjs && node tests/e2e/viewport.mjs",
-    "type-check": "tsc -p tsconfig.json --noEmit"
+    "type-check": "tsc -p tsconfig.json --noEmit",
+    "desktop": "node apps/desktop/start.mjs",
+    "desktop:build": "npm ci --prefix apps/desktop --ignore-scripts --no-audit && pnpm build && cargo build --manifest-path apps/desktop/audio/Cargo.toml --release --locked && node apps/desktop/package.mjs",
+    "desktop:bench": "node apps/desktop/test/benchmark.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

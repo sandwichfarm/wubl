@@ -15,6 +15,11 @@
   <span>XRUN <b class:g={store.xruns === 0} class:y={store.xruns > 0}>{store.xruns}</b></span>
   <span>INC <b>{store.incPerSec}/s</b></span>
   <span>MODULES <b>{store.devices.filter((d) => d.status !== 'stopped').length}</b>{#if store.devices.some((d) => d.status === 'stopped')} <b class="p">{store.devices.filter((d) => d.status === 'stopped').length} STOPPED</b>{/if}</span>
+  {#if store.audioError}
+    <button class="y" title={store.audioError} onclick={() => location.reload()}>AUDIO OFF · RETRY</button>
+  {:else if store.studio.audio.native}
+    <b class="g" title={store.studio.audio.driver}>{store.audioRunning ? store.studio.audio.driver === 'simulated' ? 'TEST CLOCK' : 'NATIVE' : 'STARTING'}</b>
+  {/if}
   <span class="hint">{hint}</span>
   {#if store.status}<span class="st">{store.status}</span>{/if}
 </footer>

@@ -3,3 +3,4 @@ packages:
   - apps/*
   - devices/*
   - skills/*/template
+  - '!apps/desktop'

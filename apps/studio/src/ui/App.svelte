@@ -56,7 +56,7 @@
   async function wake() {
     if (audioOn) return;
     await store.studio.resume();
-    audioOn = store.studio.ctx.state === 'running';
+    audioOn = store.studio.audio.running;
   }
 
   function encoderTurn(i: number, dir: number, fine: boolean) {
@@ -410,7 +410,7 @@
   <ContextMenu {store} />
   <Status {store} {hint} />
 
-  {#if !audioOn && !store.audioRunning}
+  {#if !audioOn && !store.audioRunning && !store.audioError}
     <button class="wake" onclick={wake}>
       <span class="w1">wubl</span>
       <span class="w2">click or press any key to start the sound</span>
