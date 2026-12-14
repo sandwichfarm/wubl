@@ -1,0 +1,116 @@
+/**
+ * Model providers for the studio's own agent. Claude goes through the Anthropic SDK (claude.ts). OpenRouter,
+ * ChatGPT (OpenAI), Gemini and Grok (xAI) all speak the OpenAI chat-completions API with function calling, so
+ * they share one tool loop here; each differs only in its endpoint, its default model and (Gemini) the subset
+ * of JSON Schema it accepts.
+ */
+import type { JsonSchema } from './tools.ts';
+
+export type ProviderId = 'anthropic' | 'openrouter' | 'openai' | 'gemini' | 'xai' | 'groq' | 'mistral' | 'deepseek' | 'ollama' | 'custom';
+
+export interface Provider {
+  readonly id: ProviderId;
+  readonly label: string;
+  /** Where the user gets a key. */
+  readonly keyUrl: string;
+  readonly keyHint: string;
+  readonly baseURL: string;
+  /** A starting point; the model list comes from the provider once a key is in. */
+  readonly defaultModel: string;
+  /** Reduce tool schemas to what the provider accepts. */
+  readonly schema?: (s: JsonSchema) => unknown;
+  readonly headers?: Record<string, string>;
+  /** Runs without a key (a local server). */
+  readonly keyless?: boolean;
+  /** Needs the user's own endpoint. */
+  readonly needsEndpoint?: boolean;
+}
+
+/** Gemini's function declarations take an OpenAPI subset: no additionalProperties, exclusive bounds or length limits. */
+function geminiSchema(s: unknown): unknown {
+  if (Array.isArray(s)) return s.map(geminiSchema);
+  if (!s || typeof s !== 'object') return s;
+  const keep = ['type', 'description', 'properties', 'required', 'items', 'enum', 'minimum', 'maximum', 'nullable', 'format'];
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(s)) {
+    if (!keep.includes(k)) continue;
+    if (k === 'properties') out[k] = Object.fromEntries(Object.entries(v as object).map(([pk, pv]) => [pk, geminiSchema(pv)]));
+    else out[k] = k === 'items' ? geminiSchema(v) : v;
+  }
+  if (Array.isArray(out.required) && !out.required.length) delete out.required;
+  return out;
+}
+
+export const PROVIDERS: readonly Provider[] = [
+  { id: 'anthropic', label: 'Claude', keyUrl: 'https://console.anthropic.com/settings/keys', keyHint: 'sk-ant-…', baseURL: 'https://api.anthropic.com', defaultModel: 'claude-opus-5-5' },
+  { id: 'openrouter', label: 'OpenRouter', keyUrl: 'https://openrouter.ai/keys', keyHint: 'sk-or-…', baseURL: 'https://openrouter.ai/api/v1', defaultModel: 'openrouter/auto', headers: { 'X-Title': 'wubl' } },
+  { id: 'openai', label: 'ChatGPT', keyUrl: 'https://platform.openai.com/api-keys', keyHint: 'sk-…', baseURL: 'https://api.openai.com/v1', defaultModel: 'gpt-5' },
+  { id: 'gemini', label: 'Gemini', keyUrl: 'https://aistudio.google.com/apikey', keyHint: 'AIza…', baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai', defaultModel: 'gemini-2.5-pro', schema: geminiSchema },
+  { id: 'xai', label: 'Grok', keyUrl: 'https://console.x.ai', keyHint: 'xai-…', baseURL: 'https://api.x.ai/v1', defaultModel: 'grok-4' },
+  { id: 'groq', label: 'Groq', keyUrl: 'https://console.groq.com/keys', keyHint: 'gsk_…', baseURL: 'https://api.groq.com/openai/v1', defaultModel: 'openai/gpt-oss-120b' },
+  { id: 'mistral', label: 'Mistral', keyUrl: 'https://console.mistral.ai/api-keys', keyHint: 'key', baseURL: 'https://api.mistral.ai/v1', defaultModel: 'mistral-large-latest' },
+  { id: 'deepseek', label: 'DeepSeek', keyUrl: 'https://platform.deepseek.com/api_keys', keyHint: 'sk-…', baseURL: 'https://api.deepseek.com/v1', defaultModel: 'deepseek-chat' },
+  { id: 'ollama', label: 'Ollama (local)', keyUrl: 'https://ollama.com/download', keyHint: 'no key needed', baseURL: 'http://localhost:11434/v1', defaultModel: 'qwen3', keyless: true },
+  { id: 'custom', label: 'Custom (OpenAI-compatible)', keyUrl: '', keyHint: 'if the server needs one', baseURL: '', defaultModel: '', keyless: true, needsEndpoint: true },
+];
+
+export const provider = (id: string): Provider => PROVIDERS.find((p) => p.id === id) ?? PROVIDERS[0]!;
+
+export class ProviderError extends Error {
+  constructor(message: string, readonly status?: number) { super(message); }
+}
+
+function headers(p: Provider, key: string): Record<string, string> {
+  return { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}), ...(p.headers ?? {}) };
+}
+
+async function failure(res: Response): Promise<ProviderError> {
+  let msg = `${res.status} ${res.statusText}`;
+  try {
+    const j = (await res.json()) as unknown;
+    const first = (Array.isArray(j) ? j[0] : j) as { error?: unknown; message?: unknown } | undefined;
+    const e = first?.error;
+    const m = typeof e === 'string' ? e : typeof (e as { message?: unknown })?.message === 'string' ? (e as { message: string }).message : typeof first?.message === 'string' ? first.message : '';
+    if (m) msg = `${res.status}: ${m}`;
+  } catch { /* not JSON */ }
+  return new ProviderError(msg, res.status);
+}
+
+/** The provider's model ids (OpenAI-compatible `GET /models`), for the picker. */
+export async function listModels(p: Provider, key: string, baseURL?: string, signal?: AbortSignal): Promise<string[]> {
+  if (p.id === 'anthropic') {
+    const res = await fetch(`${(baseURL || p.baseURL).replace(/\/+$/, '')}/v1/models?limit=100`, { headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' }, signal });
+    if (!res.ok) throw await failure(res);
+    return ((await res.json()) as { data: { id: string }[] }).data.map((m) => m.id);
+  }
+  const res = await fetch(`${(baseURL || p.baseURL).replace(/\/+$/, '')}/models`, { headers: headers(p, key), signal });
+  if (!res.ok) throw await failure(res);
+  const j = (await res.json()) as { data?: { id: string }[] };
+  return (j.data ?? []).map((m) => m.id.replace(/^models\//, '')).sort();
+}
+
+export interface ChatToolCall { id: string; type: 'function'; function: { name: string; arguments: string } }
+export type ChatMessage =
+  | { role: 'system' | 'user'; content: string }
+  | { role: 'assistant'; content: string | null; tool_calls?: ChatToolCall[] }
+  | { role: 'tool'; tool_call_id: string; content: string };
+
+export interface ChatTool { readonly name: string; readonly description: string; readonly inputSchema: JsonSchema }
+
+/** One chat-completions request. */
+export async function chat(p: Provider, key: string, baseURL: string, model: string, messages: ChatMessage[], tools: readonly ChatTool[], signal: AbortSignal) {
+  const res = await fetch(`${(baseURL || p.baseURL).replace(/\/+$/, '')}/chat/completions`, {
+    method: 'POST',
+    headers: headers(p, key),
+    signal,
+    body: JSON.stringify({
+      model, messages, tool_choice: 'auto',
+      tools: tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: p.schema ? p.schema(t.inputSchema) : t.inputSchema } })),
+    }),
+  });
+  if (!res.ok) throw await failure(res);
+  const j = (await res.json()) as { choices?: { message: { content: string | null; tool_calls?: ChatToolCall[] }; finish_reason: string }[] };
+  const c = j.choices?.[0];
+  if (!c) throw new ProviderError('the provider sent no reply');
+  return c;
+}

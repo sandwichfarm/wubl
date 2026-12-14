@@ -18,6 +18,7 @@
   import Chain from './Chain.svelte';
   import Params from './Params.svelte';
   import Inspect from './Inspect.svelte';
+  import Agent from './Agent.svelte';
   import SurfaceSlot from './SurfaceSlot.svelte';
   import ModuleWindows from './ModuleWindows.svelte';
   import Finder from './Finder.svelte';
@@ -43,7 +44,7 @@
 
   const CENTRE: [CentreView, string][] = [['groove', 'GROOVE'], ['timeline', 'TIMELINE'], ['mix', 'MIX'], ['tracker', 'TRACKER']];
   const BOTTOM: [BottomView, string][] = [['roll', 'ROLL'], ['steps', 'STEPS'], ['tracker', 'TRACKER'], ['chain', 'CHAIN'], ['surface', 'SURFACE'], ['deck', 'DECK']];
-  const RIGHT: [RightView, string][] = [['params', 'PARAMS'], ['inspect', 'INSPECT'], ['surface', 'SURFACE']];
+  const RIGHT: [RightView, string][] = [['params', 'PARAMS'], ['inspect', 'INSPECT'], ['surface', 'SURFACE'], ['agent', 'AGENT']];
 
   // Below 1100 px the browser folds to a rail by itself.
   let wasNarrow = false;
@@ -391,12 +392,13 @@
 
     {#if L.right.open}
       <div class="right">
-        <Pane {store} id="right" title={t.name} color={t.color} views={RIGHT} active={store.rightView} auto={L.right.view === null}
+        <Pane {store} id="right" title={store.rightView === 'agent' ? '' : t.name} color={store.rightView === 'agent' ? undefined : t.color} views={RIGHT} active={store.rightView} auto={L.right.view === null}
           onview={(v) => store.setLayout((l) => ({ ...l, right: { ...l.right, view: v as RightView } }))}
           onauto={() => store.setLayout((l) => ({ ...l, right: { ...l.right, view: l.right.view === null ? store.rightView : null } }))}
           oncollapse={() => store.setLayout((l) => ({ ...l, right: { ...l.right, open: false } }))}>
           {#if store.rightView === 'params'}<Params {store} surface={!(L.bottom.open && store.bottomView === 'surface')} />
           {:else if store.rightView === 'inspect'}<Inspect {store} />
+          {:else if store.rightView === 'agent'}<Agent {store} />
           {:else}<div class="surf"><SurfaceSlot {store} pri={2} height="calc(100% - 12px)" /></div>{/if}
         </Pane>
       </div>

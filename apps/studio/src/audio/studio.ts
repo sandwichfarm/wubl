@@ -12,6 +12,7 @@ import { validTorusAction, type TorusSnapshot, type TorusAction, checkHello, dec
 import { audioBackend, SAMPLE_RATE, BLOCK, type AudioEvent } from './backend.ts';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import { QuietPeriods } from './quiet.ts';
+import { isLocalKind, loadLocalModule } from '../modules.ts';
 
 export { SAMPLE_RATE, BLOCK };
 const H_MIN = 40;
@@ -28,7 +29,7 @@ export type LiveState = 'off' | 'pending' | 'on' | 'denied';
 
 /** Result of `Studio.probe`: a device loaded by address, tried in quarantine before it may join a track. */
 export type ProbeResult =
-  | { readonly ok: true; readonly hello: Hello; readonly title: string; readonly hash: string }
+  | { readonly ok: true; readonly hello: Hello; readonly title: string; readonly hash: string; readonly peak?: number }
   | { readonly ok: false; readonly reason: string; readonly hello?: Hello };
 
 /** The canonical form of a napplet address (trimmed, without `nostr:`), used as the resolve cache key. */
@@ -460,6 +461,16 @@ export class Studio {
     } catch (e) {
       return { ok: false, reason: `could not fetch: ${e instanceof Error ? e.message : String(e)}` };
     }
+    return this.probeSource(src);
+  }
+
+  /**
+   * The same quarantine for bytes already in hand (a module written by the agent or handed over by a connected
+   * one, kind `sha256:<hex>`). With `exercise`, the module is also played once after the silent block: a note for
+   * an instrument, a tone through an effect. Its output must stay finite and bounded, and `peak` reports how loud
+   * it was, so a module that never makes a sound can be told apart from one that works.
+   */
+  async probeSource(src: { address: string; html: string; title: string; hash: string }, opts: { exercise?: boolean } = {}): Promise<ProbeResult> {
     const id = newId('probe');
     const helloDeadline = performance.now() + PROBE_HELLO_MS;
     let done = false;
@@ -513,7 +524,30 @@ export class Studio {
       // Exactly one block per render: a second reply in a short grace window fails the probe.
       await sleep(60);
       if (inbox.some((m) => m.type === 'block' || m.type === 'fault')) return bad;
-      return { ok: true, hello, title: src.title, hash: src.hash };
+      if (!opts.exercise) return { ok: true, hello, title: src.title, hash: src.hash };
+      // Play it: four blocks with a note held (instrument) or a 220 Hz tone in (effect).
+      let peak = 0;
+      for (let b = 1; b <= 4; b++) {
+        const t0 = b * BLOCK;
+        const deadline = performance.now() + PROBE_RENDER_MS;
+        let extra = {};
+        if (hello.role === 'effect') {
+          const tone = new Float32Array(BLOCK * 2);
+          for (let i = 0; i < BLOCK; i++) tone[i * 2] = tone[i * 2 + 1] = 0.5 * Math.sin((2 * Math.PI * 220 * (t0 + i)) / SAMPLE_RATE);
+          extra = { input: encodePcm(tone, enc) };
+        }
+        const events = hello.role === 'instrument' && b === 1 ? [{ t: t0, kind: 'on', note: 60, vel: 0.8 }] : [];
+        h.send({ type: 'render', t0, frames: BLOCK, events, bpm: this.project.bpm, playing: true, ...extra });
+        const out = await waitFor((m) => m.type === 'block' && m.t0 === t0, deadline);
+        const pcm = out && out.frames === BLOCK ? decodePcm(out.pcm, BLOCK) : null;
+        if (!pcm) return { ok: false, reason: `no block for a played render (t0 ${t0})`, hello };
+        for (const x of pcm) {
+          if (!Number.isFinite(x)) return { ok: false, reason: 'output is not finite (NaN or Infinity) when played', hello };
+          peak = Math.max(peak, Math.abs(x));
+        }
+        if (peak > 4) return { ok: false, reason: `output too loud when played (peak ${peak.toFixed(2)}, must stay under 4)`, hello };
+      }
+      return { ok: true, hello, title: src.title, hash: src.hash, peak };
     } finally {
       done = true;
       (handle as DeviceHandle | null)?.close();
@@ -529,7 +563,11 @@ export class Studio {
       const bundled = BUNDLED_DEVICES.find((d) => d.id === ref.kind);
       if (bundled) source = bundled;
       else if (isNappletAddress(ref.kind)) source = await this.resolveAddress(ref.kind);
-      else throw new Error(`unknown device ${ref.kind}`);
+      else if (isLocalKind(ref.kind)) {
+        const local = await loadLocalModule(ref.kind);
+        if (!local) throw new Error('module bytes are not on this machine');
+        source = { html: local.html, title: local.title, hash: ref.kind.slice(7) };
+      } else throw new Error(`unknown device ${ref.kind}`);
       handle = await this.host.mount(ref.id, source.html, { title: source.title, hash: source.hash, interactive: bundled?.interactive });
     } catch (e) {
       console.warn('[wubl] mount failed', e);

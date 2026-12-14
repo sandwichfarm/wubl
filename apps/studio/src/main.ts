@@ -12,6 +12,7 @@ import { loadProject } from './persist.ts';
 import { Store } from './state.svelte.ts';
 import TooSmall from './gate/TooSmall.svelte';
 import { untilFits } from './viewport.ts';
+import { agentPanel } from './agent/state.svelte.ts';
 
 // Below the minimum viewport the studio isn't shown, and on a too-small screen it never even starts
 // (no modules, no audio): the gate shows instead. It stays mounted and covers the studio again if the
@@ -33,3 +34,5 @@ if (!saved && !starter) store.usePreset('ARRANGE');
 (window as unknown as { __wubl: Store }).__wubl = store;
 mount(App, { target: document.getElementById('app')!, props: { store } });
 void store.start().catch((e) => { store.status = `could not start audio: ${String(e)}`; });
+// Connections the user turned on last time (WebMCP in the browser, the local MCP endpoint on desktop).
+void agentPanel(store).restore();
