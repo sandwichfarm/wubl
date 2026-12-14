@@ -19,6 +19,8 @@ if (process.isMainFrame) {
   contextBridge.exposeInMainWorld('wublAgent', {
     /** Turn the local MCP endpoint on (with the studio's tool list) or off. Resolves to { url, token } or null. */
     mcp(on, tools) { return ipcRenderer.invoke('agent:mcp', on, on ? tools : undefined); },
+    /** Put the endpoint's URL, token or setup command on the clipboard. */
+    copy(text) { return ipcRenderer.invoke('agent:copy', text); },
     /** Answer the endpoint's tool calls: `run(name, input)` resolves to { ok, result } or { ok: false, error }. */
     serve(run) {
       if (answering) throw new Error('Already answering');

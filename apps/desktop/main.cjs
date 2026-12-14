@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, systemPreferences } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, systemPreferences, clipboard } = require('electron');
 const { join } = require('node:path');
 const { serve } = require('./server.cjs');
 const { engine } = require('./bridge.cjs');
@@ -72,6 +72,11 @@ async function open() {
     if (!p) return;
     calls.delete(m.id);
     p.resolve(m.ok === true ? { ok: true, result: m.result } : { ok: false, error: String(m.error ?? 'failed') });
+  });
+  // The page's clipboard API goes through the permission handler, which refuses everything: copy from here instead.
+  ipcMain.handle('agent:copy',(e,text) => {
+    if (!trusted(e) || typeof text !== 'string' || text.length > 4096) throw new Error('Invalid copy');
+    clipboard.writeText(text);
   });
   ipcMain.handle('agent:mcp',async(e,on,tools) => {
     if (!trusted(e) || typeof on !== 'boolean') throw new Error('Invalid agent request');

@@ -801,13 +801,14 @@ export class Store {
     const kind = `${LOCAL_PREFIX}${hash}`;
     const title = opts.title?.trim() || 'module';
     this.load = { phase: 'checking', msg: 'checking', sub: 'starting · waiting for handshake · playing it once' };
-    await saveLocalModule(kind, { html, title });
     const r = await this.studio.probeSource({ address: kind, html, title, hash }, { exercise: true });
     if (!r.ok) {
       const close = r.hello ? `wubl module, ${r.reason}` : 'not a wubl module';
       this.load = { phase: 'fail', msg: say(close), sub: say(r.reason) };
       return { ok: false, reason: r.reason, compatible: !!r.hello };
     }
+    // Kept only once it passed, and before it is placed (mounting reads it from the store).
+    await saveLocalModule(kind, { html, title: r.hello.name || title });
     const role = r.hello.role;
     const name = r.hello.name || title;
     const track = opts.track ?? this.track;

@@ -8,6 +8,7 @@
   let draft = $state('');
   let log: HTMLDivElement | undefined = $state();
   let showKey = $state(false);
+  let showToken = $state(false);
   let copied = $state('');
 
   const entries = $derived.by(() => { void a.version; return [...a.session.entries]; });
@@ -45,7 +46,11 @@
   const failed = (e: Extract<AgentEntry, { kind: 'tool' }>) => !!e.error || (e.result as { ok?: boolean } | undefined)?.ok === false;
 
   async function copy(text: string, what: string) {
-    try { await navigator.clipboard.writeText(text); copied = what; setTimeout(() => (copied = ''), 1500); } catch { copied = ''; }
+    try {
+      if (window.wublAgent?.copy) await window.wublAgent.copy(text);
+      else await navigator.clipboard.writeText(text);
+      copied = what; setTimeout(() => (copied = ''), 1500);
+    } catch { copied = 'failed'; }
   }
   const claudeCmd = $derived(a.mcp ? `claude mcp add --transport http wubl ${a.mcp.url} --header "Authorization: Bearer ${a.mcp.token}"` : '');
   const stop = (e: KeyboardEvent) => e.stopPropagation();
@@ -105,7 +110,9 @@
         <p class="note">Lets an agent on this computer (Claude Code or any MCP client) use the same tools. It listens on this machine only and needs the token.</p>
         {#if a.mcp}
           <div class="kv"><span>URL</span><code>{a.mcp.url}</code></div>
-          <div class="kv"><span>TOKEN</span><span class="row"><code>{a.mcp.token.slice(0, 6)}…</code><button class="mini" onclick={() => copy(a.mcp!.token, 'token')}>{copied === 'token' ? 'COPIED' : 'COPY'}</button></span></div>
+          <div class="kv"><span>TOKEN</span><span class="row"><code data-token>{showToken ? a.mcp.token : `${a.mcp.token.slice(0, 6)}…`}</code><button class="mini" onclick={() => (showToken = !showToken)}>{showToken ? 'HIDE' : 'SHOW'}</button><button class="mini" onclick={() => copy(a.mcp!.token, 'token')}>{copied === 'token' ? 'COPIED' : 'COPY'}</button></span></div>
+          {#if showToken}<code class="full">{claudeCmd}</code>{/if}
+          {#if copied === 'failed'}<p class="err">Could not copy: select the text above instead.</p>{/if}
           <button class="wide" onclick={() => copy(claudeCmd, 'cmd')}>{copied === 'cmd' ? 'COPIED' : 'COPY claude mcp add …'}</button>
         {/if}
       {:else}
@@ -160,6 +167,7 @@
   .row { display: flex; gap: 3px; align-items: center; }
   .row input { width: 112px; }
   code { font-size: 10px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px; user-select: text; -webkit-user-select: text; }
+  code.full { max-width: none; white-space: pre-wrap; word-break: break-all; background: #050507; padding: 4px 6px; border-radius: 2px; }
   .seg { display: flex; gap: 1px; }
   .seg button, .mini { border: 0; border-radius: 2px; padding: 2px 5px; background: #1C1C22; color: var(--muted); font: 700 9px var(--mono); }
   .seg button.on { background: var(--text); color: var(--ground); }

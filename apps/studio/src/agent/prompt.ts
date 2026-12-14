@@ -103,6 +103,4 @@ How the studio is laid out: 8 tracks × 8 clip slots (scenes). Each track has on
 Drum modules map voice i to MIDI note 36 + i (get_session lists the voices).
 
 Work in small steps, read the session before changing it, and say briefly what you changed. Call modules "modules", never
-anything else. Don't change things the musician didn't ask for.
-
-${MODULE_GUIDE}`;
+anything else. Don't change things the musician didn't ask for. How to write a module is in create_module's description.`;

@@ -104,6 +104,8 @@ try {
     .then(() => check('written module streams', true), () => check('written module streams', false));
   const peak = await ev(async () => { let p = 0; const t0 = performance.now(); while (performance.now() - t0 < 2500) { p = Math.max(p, window.__wubl.meters.peaks[5]); await new Promise((r) => setTimeout(r, 25)); } return p; });
   check('track 6 is heard playing', peak > 0.01, `peak ${peak.toFixed(3)}`);
+  const stored = await ev(() => new Promise((res) => { const r = indexedDB.open('wubl-modules'); r.onsuccess = () => { const q = r.result.transaction('bytes').objectStore('bytes').getAllKeys(); q.onsuccess = () => res(q.result); }; }));
+  check('only the module that passed is kept', stored.length === 1 && stored[0] === t6.kind, `${stored.length} stored`);
   const listed = await ev(() => window.__wubl.loaded.find((m) => m.local)?.title);
   check('written module listed in the browser', listed === 'SOFTSAW', listed);
   await page.waitForTimeout(400);
@@ -154,6 +156,29 @@ try {
   check('WebMCP: bad input comes back as an error', /track must be/.test(bad.error ?? ''), bad.error);
   const made = JSON.parse(await wpage.evaluate((code) => window.__mc.tools.get('wubl_create_module').execute({ name: 'SOFTSAW', code, track: 3 }), EXAMPLE_MODULE));
   check('WebMCP: create_module places a module', made.ok === true && made.track === 3, JSON.stringify(made).slice(0, 80));
+  // Every other tool, once.
+  const run = async (name, input) => JSON.parse(await wpage.evaluate(([n, i]) => window.__mc.tools.get(`wubl_${n}`).execute(i), [name, input]));
+  const mods = await run('list_modules', {});
+  check('list_modules', mods.modules?.some((m) => m.module === 'fx-delay' && m.role === 'effect') && mods.modules.some((m) => m.source === 'written'));
+  const t1 = await wpage.evaluate(() => window.__wubl.project.tracks[0].effects.length);
+  const added = await run('add_module', { track: 1, module: 'fx-delay' });
+  check('add_module places an effect and it streams', added.ok === true && added.chain === t1 + 1 && added.status === 'streaming', JSON.stringify(added));
+  const desc = await run('describe_module', { track: 1, chain: added.chain });
+  const p0 = desc.params?.[0];
+  check('describe_module', desc.role === 'effect' && desc.params.length > 0 && desc.pages.length > 0, `${desc.params?.length} params`);
+  const want = p0.options ? 0 : Math.round(((p0.min + p0.max) / 2) * 100) / 100;
+  const set = await run('set_param', { track: 1, chain: added.chain, param: p0.id, value: want });
+  check('set_param', set.ok === true && Math.abs(set.value - want) < 1e-6, `${p0.id} = ${set.value}`);
+  const third = await run('add_module', { track: 1, module: 'fx-reverb' });
+  const fourth = t1 + 1 < 2 ? await run('add_module', { track: 1, module: 'fx-filter' }) : third;
+  check('add_module refuses a third effect', /already has two effects/.test(fourth.error ?? ''), fourth.error);
+  const rc = await run('read_clip', { track: 1, slot: 1 });
+  check('read_clip', Array.isArray(rc.notes) && rc.notes.length > 0 && typeof rc.notes[0].start === 'number', `${rc.notes?.length} notes`);
+  const fxBefore = await wpage.evaluate(() => window.__wubl.project.tracks[0].effects.length);
+  const removed = await run('remove_module', { track: 1, chain: added.chain });
+  check('remove_module', removed.ok === true && (await wpage.evaluate(() => window.__wubl.project.tracks[0].effects.length)) === fxBefore - 1);
+  const loaded = await run('load_module', { html: '<!doctype html><html><body><script>/* not a module */</script></body></html>', title: 'NOPE' });
+  check('load_module refuses HTML that is not a module', loaded.ok === false && loaded.verdict === 'not a wubl module', loaded.reason);
   await wpage.waitForTimeout(300);
   if (shots) await wpage.screenshot({ path: join(root, 'docs/screenshots/agent-webmcp.png') });
   await wpage.locator('[data-agent] .seg button', { hasText: 'OFF' }).first().click();

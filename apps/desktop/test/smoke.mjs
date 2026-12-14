@@ -45,6 +45,25 @@ try {
     return [self.origin,typeof window.require,typeof window.wublAudio,parentDenied,network];
   },origin+'/');
   assert.deepEqual(isolated,['null','undefined','undefined',true,false]);
+  if(mode==='desktop'){
+    // Connect an agent: the local MCP endpoint, through the real preload and IPC relay.
+    assert.equal(await page.evaluate(()=>typeof window.wublAgent+':'+('modelContext' in document)),'object:false');
+    await page.evaluate(()=>window.__wubl.setLayout(l=>({...l,right:{open:true,view:'agent'}})));
+    await page.locator('[data-agent] details.set summary',{hasText:'CONNECT AN AGENT'}).click();
+    await page.locator('[data-mcp-on]').click();
+    await page.locator('[data-agent] button',{hasText:'SHOW'}).last().click();
+    const token=(await page.locator('[data-token]').textContent()).trim();
+    const url=(await page.locator('[data-agent] code',{hasText:'/mcp'}).first().textContent()).trim();
+    const rpc=async(id,method,params)=>(await fetch(url,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json',Accept:'application/json, text/event-stream'},body:JSON.stringify({jsonrpc:'2.0',id,method,params})})).json();
+    assert.equal((await rpc(1,'initialize',{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'smoke',version:'1'}})).result.serverInfo.name,'wubl');
+    assert.equal((await rpc(2,'tools/list',{})).result.tools.length,12);
+    const got=await rpc(3,'tools/call',{name:'get_session',arguments:{}});
+    assert.equal(got.result.isError,false);
+    assert.equal(JSON.parse(got.result.content[0].text).tracks.length,8);
+    assert.equal((await fetch(url,{method:'POST',headers:{Origin:'https://example.org',Authorization:`Bearer ${token}`},body:'{}'})).status,403);
+    await page.locator('[data-agent] .seg button',{hasText:'OFF'}).first().click();
+    await page.evaluate(()=>window.__wubl.setLayout(l=>({...l,right:{open:true,view:null}})));
+  }
   await signedFixture(page);
   await starter(page);
   await page.evaluate(()=>window.__wubl.launchScene(1));

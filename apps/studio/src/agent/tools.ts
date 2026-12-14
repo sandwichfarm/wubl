@@ -150,7 +150,11 @@ export const TOOLS: readonly AgentTool[] = [
       const t = store.project.tracks[track]!;
       if (m.role === 'effect' && t.effects.length >= 2) throw new ToolError(`track ${track + 1} already has two effects: remove one first`);
       const chain = m.role === 'instrument' ? 0 : t.effects.length + 1;
+      const before = new Set([t.instrument, ...t.effects].filter(Boolean).map((d) => d!.id));
       store.addModuleAt(kind, { track, slot: chain });
+      const after = store.project.tracks[track]!;
+      const added = [after.instrument, ...after.effects].find((d) => d && !before.has(d.id) && d.kind === kind);
+      if (!added) throw new ToolError(`could not put ${m.title} on track ${track + 1}`);
       return { ok: true, track: track + 1, chain, title: m.title, status: await waitStreaming(store, track, chain) };
     },
   },
@@ -248,12 +252,14 @@ export const TOOLS: readonly AgentTool[] = [
     }, ['action']),
     run(store, a) {
       switch (a.action) {
-        case 'play': if (!store.playing) store.togglePlay(); break;
-        case 'stop': if (store.playing) store.togglePlay(); break;
+        // The scheduler's own state, not the UI's (which updates once a frame): calls can come back to back.
+        case 'play': if (!store.studio.scheduler.playing) store.togglePlay(); break;
+        case 'stop': if (store.studio.scheduler.playing) store.togglePlay(); break;
         case 'launch_clip': {
           const track = track0(a.track), slot = slot0(a.slot);
           if (!store.project.tracks[track]!.slots[slot]) throw new ToolError(`track ${track + 1} slot ${slot + 1} is empty`);
-          if (store.tracks[track]?.slot !== slot || !store.playing) store.launch(track, slot);
+          void store.studio.resume();
+          store.studio.scheduler.launch(track, slot);
           break;
         }
         case 'launch_scene': store.launchScene(intIn(a.scene, 1, SCENES, 'scene') - 1); break;
