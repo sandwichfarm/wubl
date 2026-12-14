@@ -3,6 +3,8 @@ import type { Hello, ParamSpec } from '@wubl/protocol';
 import { BLOCK, SAMPLE_RATE, Studio, type DeviceInfo, type LiveState, type Meters } from './audio/studio.ts';
 import { BUNDLED_DEVICES } from './generated/devices.ts';
 import { saveProject } from './persist.ts';
+import { sha256Hex } from '@wubl/host';
+import { LOCAL_PREFIX, saveLocalModule } from './modules.ts';
 import { clearTrack, deleteScene, dropClip, dropModule, dropScene, dropTrack, insertModule, insertScene, splitRegion, type ChainPos } from './edit.ts';
 import type { CtxMenu, DragView } from './ui/gesture.ts';
 
@@ -10,7 +12,7 @@ import type { CtxMenu, DragView } from './ui/gesture.ts';
 
 export type CentreView = 'groove' | 'timeline' | 'mix' | 'tracker';
 export type BottomView = 'roll' | 'steps' | 'tracker' | 'chain' | 'surface' | 'deck';
-export type RightView = 'params' | 'inspect' | 'surface';
+export type RightView = 'params' | 'inspect' | 'surface' | 'agent';
 export type PaneId = 'left' | 'centre' | 'bottom' | 'right';
 
 export interface Layout {
@@ -54,7 +56,12 @@ export interface TrackView {
 export const snapTick = (t: number, fine = false) => { const g = fine ? PPQ : TICKS_PER_BAR; return Math.max(0, Math.round(t / g) * g); };
 
 export interface LoadState { phase: 'checking' | 'ok' | 'fail'; msg: string; sub: string; role?: 'instrument' | 'effect' }
-export interface LoadedModule { readonly address: string; readonly title: string; readonly role: 'instrument' | 'effect'; readonly color?: string }
+export interface LoadedModule { readonly address: string; readonly title: string; readonly role: 'instrument' | 'effect'; readonly color?: string; /** Arrived as bytes (`sha256:` kind), not by address. */ readonly local?: boolean }
+
+/** What LOAD or the agent learns about a module it tried. */
+export type InstallResult =
+  | { readonly ok: true; readonly kind: string; readonly title: string; readonly role: 'instrument' | 'effect'; readonly track: number; readonly params: readonly { id: string; name: string; min: number; max: number }[]; readonly peak?: number }
+  | { readonly ok: false; readonly reason: string; readonly compatible: boolean }
 
 export const LAUNCH_QUANTA: readonly { ticks: number; label: string }[] = [
   { ticks: TICKS_PER_STEP, label: '1/16' }, { ticks: TICKS_PER_BAR / 4, label: '1/4' },
@@ -753,7 +760,7 @@ export class Store {
 
   private placeModule(ref: DeviceRef, role: 'instrument' | 'effect', track = this.track): void {
     this.editTrack(track, (t) => {
-      if (role === 'instrument') return { ...t, instrument: ref, name: /^\d+$/.test(t.name) ? (BUNDLED_DEVICES.find((d) => d.id === ref.kind)?.title ?? ref.kind).toUpperCase().slice(0, 6) : t.name };
+      if (role === 'instrument') return { ...t, instrument: ref, name: /^\d+$/.test(t.name) ? (BUNDLED_DEVICES.find((d) => d.id === ref.kind)?.title ?? this.loaded.find((m) => m.address === ref.kind)?.title ?? ref.kind).toUpperCase().slice(0, 6) : t.name };
       if (t.effects.length >= 2) return { ...t, effects: [t.effects[0]!, ref] };
       return { ...t, effects: [...t.effects, ref] };
     }, { devices: true });
@@ -779,11 +786,45 @@ export class Store {
     const title = r.hello.name || r.title;
     this.placeModule({ id: newId('mod'), kind: a, params: {} }, role);
     this.load = { phase: 'ok', msg: `${title} · ${role}`, sub: `put on ${this.selectedTrack.name} · ${r.hello.params.length} params${r.hello.surface ? ' · has a surface' : ''}`, role };
-    if (!this.loaded.some((m) => m.address === a)) {
-      this.loaded = [...this.loaded, { address: a, title, role, color: r.hello.color }];
-      localStorage.setItem(LOADED_KEY, JSON.stringify(this.loaded));
-    }
+    this.remember({ address: a, title, role, color: r.hello.color });
     return true;
+  }
+
+  /**
+   * LOAD for bytes in hand: a module the agent wrote or a connected one handed over. Same quarantine as an
+   * address, and it is also played once; only then are the bytes kept (content addressed) and the module placed.
+   */
+  async loadBytes(html: string, opts: { title?: string; track?: number; place?: boolean } = {}): Promise<InstallResult> {
+    if (typeof html !== 'string' || !html.trim()) return { ok: false, reason: 'no module bytes', compatible: false };
+    if (html.length > 8 * 1024 * 1024) return { ok: false, reason: 'module is larger than 8 MiB', compatible: false };
+    const hash = await sha256Hex(html);
+    const kind = `${LOCAL_PREFIX}${hash}`;
+    const title = opts.title?.trim() || 'module';
+    this.load = { phase: 'checking', msg: 'checking', sub: 'starting · waiting for handshake · playing it once' };
+    const r = await this.studio.probeSource({ address: kind, html, title, hash }, { exercise: true });
+    if (!r.ok) {
+      const close = r.hello ? `wubl module, ${r.reason}` : 'not a wubl module';
+      this.load = { phase: 'fail', msg: say(close), sub: say(r.reason) };
+      return { ok: false, reason: r.reason, compatible: !!r.hello };
+    }
+    // Kept only once it passed, and before it is placed (mounting reads it from the store).
+    await saveLocalModule(kind, { html, title: r.hello.name || title });
+    const role = r.hello.role;
+    const name = r.hello.name || title;
+    const track = opts.track ?? this.track;
+    this.remember({ address: kind, title: name, role, color: r.hello.color, local: true });
+    if (opts.place !== false) {
+      if (opts.track !== undefined) this.pick(track);
+      this.placeModule({ id: newId('mod'), kind, params: {} }, role, track);
+    }
+    this.load = { phase: 'ok', msg: `${name} · ${role}`, sub: `${opts.place !== false ? `put on ${this.project.tracks[track]?.name ?? track + 1} · ` : ''}${r.hello.params.length} params`, role };
+    return { ok: true, kind, title: name, role, track, peak: r.peak, params: r.hello.params.map((p) => ({ id: p.id, name: p.name, min: p.min, max: p.max })) };
+  }
+
+  private remember(m: LoadedModule): void {
+    if (this.loaded.some((x) => x.address === m.address)) return;
+    this.loaded = [...this.loaded, m];
+    localStorage.setItem(LOADED_KEY, JSON.stringify(this.loaded));
   }
 
   /** Compatibility with older callers: the role is detected, never chosen. */
