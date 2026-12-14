@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": { "types": ["node"], "resolveJsonModule": true, "erasableSyntaxOnly": true },
+  "include": ["packages/cli/src/**/*.ts", "packages/conformance/src/**/*.ts", "packages/cvm/src/**/*.ts", "tests/tooling/**/*.ts"]
+}

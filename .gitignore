@@ -10,3 +10,4 @@ devices/zz-*/
 docs/op1/mockups/.tmp-*
 
 apps/desktop/audio/target/
+.napplet/publish/

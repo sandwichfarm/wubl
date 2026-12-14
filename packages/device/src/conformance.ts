@@ -8,24 +8,44 @@ export interface ConformanceResult {
   readonly msPerBlock: number;
 }
 
-const SR = 48000;
-const B = 512;
+export const SR = 48000;
+export const B = 512;
 
-/** Drive a device through the protocol headlessly and collect every reply. */
-export function harness(def: DeviceDefinition) {
-  const out: DeviceToShell[] = [];
-  const core = createDeviceCore(def, (m) => out.push(m));
-  core.start();
-  core.handle({ type: 'configure', protocol: PROTOCOL_VERSION, sampleRate: SR, blockFrames: B, channels: 2, encoding: 'f32' });
+/** What the checks need to know about a device: its hello, or its definition. */
+export interface DeviceShape {
+  readonly role: 'instrument' | 'effect';
+  readonly voices?: readonly string[];
+  readonly noteFx?: DeviceDefinition['noteFx'];
+  readonly sidechain?: boolean;
+}
+
+/**
+ * One fresh, configured device instance, driven synchronously. `out` holds
+ * every reply so far (`hello`, then `ready`, then one per message).
+ */
+export interface Harness {
+  readonly out: DeviceToShell[];
+  /** Send a raw shell message; returns the replies it produced. */
+  send(msg: unknown): DeviceToShell[];
+  /** Render one block; returns its PCM. */
+  render(events?: DeviceEvent[], input?: Float32Array, playing?: boolean, sidechain?: Float32Array): Float32Array;
+  readonly t: number;
+}
+
+/**
+ * Wrap any synchronous transport (a device core in this process, or a module
+ * frame in a browser) as a {@link Harness}. `out` must already hold the
+ * device's `hello`; this sends `configure`.
+ */
+export function harnessOver(out: DeviceToShell[], deliver: (msg: unknown) => void): Harness {
+  const send = (msg: unknown) => { const before = out.length; deliver(msg); return out.slice(before); };
+  send({ type: 'configure', protocol: PROTOCOL_VERSION, sampleRate: SR, blockFrames: B, channels: 2, encoding: 'f32' });
   let t = 0;
   return {
     out,
-    core,
-    /** Render one block; returns its PCM. */
+    send,
     render(events: DeviceEvent[] = [], input?: Float32Array, playing = true, sidechain?: Float32Array): Float32Array {
-      const before = out.length;
-      core.handle({ type: 'render', t0: t, frames: B, events, bpm: 120, playing, ...(input ? { input } : {}), ...(sidechain ? { sidechain } : {}) });
-      const replies = out.slice(before);
+      const replies = send({ type: 'render', t0: t, frames: B, events, bpm: 120, playing, ...(input ? { input } : {}), ...(sidechain ? { sidechain } : {}) });
       const block = replies.find((m): m is Block => m.type === 'block');
       if (replies.length !== 1 || !block) throw new Error(`expected exactly one block reply, got ${replies.map((r) => r.type).join(',') || 'none'}`);
       if (block.t0 !== t || block.frames !== B) throw new Error(`block t0/frames ${block.t0}/${block.frames}, wanted ${t}/${B}`);
@@ -35,6 +55,14 @@ export function harness(def: DeviceDefinition) {
     },
     get t() { return t; },
   };
+}
+
+/** Drive a device through the protocol headlessly and collect every reply. */
+export function harness(def: DeviceDefinition): Harness & { readonly core: ReturnType<typeof createDeviceCore> } {
+  const out: DeviceToShell[] = [];
+  const core = createDeviceCore(def, (m) => out.push(m));
+  core.start();
+  return Object.assign(harnessOver(out, core.handle), { core });
 }
 
 function firstNonZero(pcm: Float32Array): number {
@@ -48,6 +76,14 @@ function firstNonZero(pcm: Float32Array): number {
  * determinism (export equals playback), and a render-time budget.
  */
 export function checkDevice(def: DeviceDefinition, opts: { note?: number; budgetMs?: number } = {}): ConformanceResult {
+  return runChecks(def, () => harness(def), opts);
+}
+
+/**
+ * The same checks against any transport. `@wubl/conformance` runs them over
+ * NAP-INC against a built module in a browser, one fresh frame per harness.
+ */
+export function runChecks(def: DeviceShape, make: () => Harness, opts: { note?: number; budgetMs?: number } = {}): ConformanceResult {
   const checks: { name: string; ok: boolean; detail?: string }[] = [];
   const check = (name: string, fn: () => true | string) => {
     try { const r = fn(); checks.push(r === true ? { name, ok: true } : { name, ok: false, detail: r }); }
@@ -57,19 +93,19 @@ export function checkDevice(def: DeviceDefinition, opts: { note?: number; budget
   let ms = 0;
 
   check('hello is valid', () => {
-    const h = harness(def);
+    const h = make();
     const hello = checkHello(h.out[0]);
     return typeof hello === 'string' ? hello : true;
   });
   check('configure is answered with ready', () => {
-    const h = harness(def);
+    const h = make();
     return h.out[1]?.type === 'ready' ? true : `got ${h.out[1]?.type ?? 'nothing'}`;
   });
-  check('one block per render, right shape', () => { const h = harness(def); h.render(); h.render(); return true; });
+  check('one block per render, right shape', () => { const h = make(); h.render(); h.render(); return true; });
 
   if (def.role === 'instrument') {
     check('note-on lands on its exact sample', () => {
-      const h = harness(def);
+      const h = make();
       const k = 137;
       h.render();
       const pcm = h.render([{ t: h.t + k, kind: 'on', note, vel: 1 }]);
@@ -78,11 +114,11 @@ export function checkDevice(def: DeviceDefinition, opts: { note?: number; budget
       return first === k ? true : `first sound at ${first}, wanted ${k}`;
     });
     check('silent before any note', () => {
-      const h = harness(def);
+      const h = make();
       return firstNonZero(h.render()) === -1 ? true : 'output without a note';
     });
     check('panic silences within one block', () => {
-      const h = harness(def);
+      const h = make();
       h.render([{ t: 0, kind: 'on', note, vel: 1 }]);
       h.render([{ t: h.t, kind: 'panic' }]);
       const pcm = h.render();
@@ -91,7 +127,7 @@ export function checkDevice(def: DeviceDefinition, opts: { note?: number; budget
     });
   } else {
     check('passes signal (impulse in → something out)', () => {
-      const h = harness(def);
+      const h = make();
       const x = new Float32Array(B * 2); x[0] = 1; x[1] = 1;
       let energy = 0;
       for (const v of h.render([], x)) energy += v * v;
@@ -101,7 +137,7 @@ export function checkDevice(def: DeviceDefinition, opts: { note?: number; budget
   }
 
   check('output is finite and bounded (|x| ≤ 4)', () => {
-    const h = harness(def);
+    const h = make();
     const evs: DeviceEvent[] = def.role === 'instrument' ? [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ t: i * 7, kind: 'on' as const, note: note + i, vel: 1 })) : [];
     for (let b = 0; b < 40; b++) {
       const noise = def.role === 'effect' ? Float32Array.from({ length: B * 2 }, (_, i) => Math.sin(i * 0.37) * 0.9) : undefined;
@@ -113,7 +149,7 @@ export function checkDevice(def: DeviceDefinition, opts: { note?: number; budget
 
   check('deterministic: same input, same bytes', () => {
     const run = () => {
-      const h = harness(def);
+      const h = make();
       const outs: number[] = [];
       for (let b = 0; b < 8; b++) {
         const evs: DeviceEvent[] = def.role === 'instrument' && b === 1 ? [{ t: h.t + 11, kind: 'on', note, vel: 0.8 }] : [];
@@ -130,7 +166,7 @@ export function checkDevice(def: DeviceDefinition, opts: { note?: number; budget
     const fx = def.noteFx;
     // Every declared fx at min, default and max, each before a note-on at the same sample.
     const fxRun = () => {
-      const h = harness(def);
+      const h = make();
       const outs: number[] = [];
       const vals = (f: (typeof fx)[number]) => [f.min, f.default, f.max];
       for (let b = 0; b < 12; b++) {
@@ -161,7 +197,7 @@ export function checkDevice(def: DeviceDefinition, opts: { note?: number; budget
     // A sidechain device must behave with a sidechain, without one, and with a bad one.
     const sc = (b: number) => Float32Array.from({ length: B * 2 }, (_, i) => Math.sin((b * B + (i >> 1)) * 0.071) * 0.6 * (((b * B + (i >> 1)) >> 9) % 2 ? 1 : 0.2));
     const scRun = (withSc: boolean) => {
-      const h = harness(def);
+      const h = make();
       const outs: number[] = [];
       for (let b = 0; b < 16; b++) {
         const evs: DeviceEvent[] = b === 1 ? [{ t: h.t + 23, kind: 'on', note, vel: 0.9 }] : b === 10 ? [{ t: h.t, kind: 'off', note }] : [];
@@ -179,12 +215,12 @@ export function checkDevice(def: DeviceDefinition, opts: { note?: number; budget
     });
     if (def.role === 'instrument') {
       check('sidechain: silent before any note, even with a sidechain', () => {
-        const h = harness(def);
+        const h = make();
         for (let b = 0; b < 4; b++) if (firstNonZero(h.render([], undefined, true, sc(b))) !== -1) return 'output without a note';
         return true;
       });
       check('sidechain: panic silences within one block', () => {
-        const h = harness(def);
+        const h = make();
         h.render([{ t: 0, kind: 'on', note, vel: 1 }], undefined, true, sc(0));
         h.render([{ t: h.t, kind: 'panic' }], undefined, true, sc(1));
         let peak = 0; for (const v of h.render([], undefined, true, sc(2))) peak = Math.max(peak, Math.abs(v));
@@ -192,16 +228,14 @@ export function checkDevice(def: DeviceDefinition, opts: { note?: number; budget
       });
     }
     check('sidechain: a malformed sidechain is ignored, not a fault', () => {
-      const h = harness(def);
-      const before = h.out.length;
-      h.core.handle({ type: 'render', t0: h.t, frames: B, events: [], bpm: 120, playing: true, sidechain: new Float32Array(3) });
-      const r = h.out.slice(before);
+      const h = make();
+      const r = h.send({ type: 'render', t0: h.t, frames: B, events: [], bpm: 120, playing: true, sidechain: new Float32Array(3) });
       return r.length === 1 && r[0]!.type === 'block' ? true : `got ${r.map((m) => m.type).join(',')}`;
     });
   }
 
   check(`render budget (≤ ${opts.budgetMs ?? 1.5} ms/block with 8 voices)`, () => {
-    const h = harness(def);
+    const h = make();
     const evs: DeviceEvent[] = def.role === 'instrument' ? [0, 3, 7, 10, 12, 15, 19, 22].map((i) => ({ t: 0, kind: 'on' as const, note: note + i, vel: 0.9 })) : [];
     const x = def.role === 'effect' ? Float32Array.from({ length: B * 2 }, (_, i) => Math.sin(i * 0.05) * 0.5) : undefined;
     // Sidechain devices are timed with a sidechain: their heaviest path.

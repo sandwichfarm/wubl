@@ -1,0 +1,18 @@
+{
+  "name": "@wubl/conformance",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Conformance for wubl modules: upstream napplet-conformance (NIP-5D, sandbox) plus wubl's device protocol checks over NAP-INC, in headless Chromium.",
+  "type": "module",
+  "license": "MIT",
+  "bin": { "wubl-conformance": "./bin/wubl-conformance.mjs" },
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": {
+    "@napplet/conformance-cli": "0.7.9",
+    "@wubl/device": "workspace:*",
+    "@wubl/protocol": "workspace:*",
+    "@wubl/sdk": "workspace:*",
+    "esbuild": "^0.28.2",
+    "playwright": "^1.65.1"
+  }
+}

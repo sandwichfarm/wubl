@@ -45,6 +45,7 @@ To load a module someone published, paste its address in the browser and press *
 | `devices/*` | first-party modules: `drums`, `poly`, `acid`, `keys` (tine EP, felt piano, bell), `dust` (vinyl crackle and hiss), `fx-filter`, `fx-delay`, `fx-reverb`, `fx-tape` (wow, flutter, saturation, age), `fx-squash` (three-band upward and downward compression, see [docs/fx-squash.md](docs/fx-squash.md)), `prism` (a wavetable synth with Serum's feature set and workflow, see [docs/prism](docs/prism/README.md)), [`torus`](devices/torus/README.md) (a playable 3D spatial synth), and 24 OP-1 engines and effects (`op1-*`, see [docs/op1](docs/op1/00-inventory.md)), including `op1-vocoder`, the first module with a sidechain input (protocol 0.3) |
 | `packages/op1` | the OP-1 modules' shared layer: screens (canvas), synth voices and play modes, effect mix, meter |
 | `skills/build-device` | **how to build a device for wubl**, plus a template that passes conformance |
+| `packages/cli` · `conformance` · `sdk` · `shim` · `cvm`, `skills/wubl-*` | **module tooling**: the `wubl` CLI (`pnpm wubl`), conformance, SDK, shim, skills and CVM generation, as thin wrappers over [napplet/napplet](https://github.com/napplet/napplet) (MIT). See [docs/tooling.md](docs/tooling.md) |
 
 Docs: [MVP and roadmap](docs/00-mvp-and-roadmap.md) · [Architecture](docs/01-architecture.md) · [Spike report](docs/spike-report.md) · [Design philosophy](DESIGN.md) · [Mockups](docs/mockups/)
 
@@ -54,6 +55,8 @@ Docs: [MVP and roadmap](docs/00-mvp-and-roadmap.md) · [Architecture](docs/01-ar
 pnpm test           # engine timing, protocol, SDK and every device's conformance
 pnpm type-check
 pnpm test:e2e       # headless Chromium: real device frames, real kehto routing, real worklet
+pnpm test:tooling   # wubl conformance on built modules + a dry-run deploy through the napplet CLI
+pnpm wubl check acid
 ```
 
 ## How it works, in four lines

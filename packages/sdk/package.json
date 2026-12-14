@@ -1,0 +1,18 @@
+{
+  "name": "@wubl/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The napplet SDK, cut down to what a wubl module needs: NAP-INC, NAP-THEME and NAP-RESOURCE, plus wubl shell detection.",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    ".": "./src/index.ts",
+    "./brand": "./src/brand.ts",
+    "./notice": "./src/notice.ts",
+    "./term": "./src/term.ts"
+  },
+  "dependencies": {
+    "@napplet/core": "^0.45.0",
+    "@napplet/nap": "^0.45.0"
+  }
+}
