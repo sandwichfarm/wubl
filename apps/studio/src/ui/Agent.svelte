@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { Store } from '../state.svelte.ts';
   import { agentPanel } from '../agent/state.svelte.ts';
-  import type { AgentEntry, Effort } from '../agent/claude.ts';
+  import { isReady, keyOf, modelOf, type AgentEntry, type Effort } from '../agent/claude.ts';
+  import { listModels, provider, PROVIDERS, type ProviderId } from '../agent/providers.ts';
 
   let { store }: { store: Store } = $props();
   const a = $derived(agentPanel(store));
@@ -13,7 +15,18 @@
 
   const entries = $derived.by(() => { void a.version; return [...a.session.entries]; });
   const busy = $derived.by(() => { void a.version; return a.session.busy; });
-  const ready = $derived(!!a.settings.apiKey || !!a.settings.baseURL);
+  const ready = $derived(isReady(a.settings));
+  // Open on first use only: it must not snap shut as soon as the key is typed in.
+  let modelOpen = $state(untrack(() => !isReady(agentPanel(store).settings)));
+  const prov = $derived(provider(a.settings.provider));
+  const model = $derived(modelOf(a.settings));
+  let models = $state<string[]>([]);
+  let modelError = $state('');
+  async function fetchModels() {
+    modelError = '';
+    try { models = await listModels(prov, keyOf(a.settings), a.settings.baseURL); if (!models.length) modelError = 'no models listed'; }
+    catch (e) { models = []; modelError = `could not list models: ${e instanceof Error ? e.message : String(e)}`; }
+  }
   const EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
   const IDEAS = [
     'Write a soft bell instrument and put it on track 6',
@@ -64,7 +77,7 @@
         {#each IDEAS as idea (idea)}
           <button class="idea" disabled={!ready || busy} onclick={() => send(idea)}>{idea}</button>
         {/each}
-        {#if !ready}<p class="hint">Add an API key under CLAUDE below.</p>{/if}
+        {#if !ready}<p class="hint">Pick a provider and add its API key under MODEL below.</p>{/if}
       </div>
     {/if}
     {#each entries as e, i (i)}
@@ -88,17 +101,27 @@
     {:else}<button class="go" disabled={!ready || !draft.trim()} onclick={() => send()}>SEND</button>{/if}
   </div>
 
-  <details class="set" open={!ready}>
-    <summary>CLAUDE <span class="state" class:on={ready}>{ready ? a.settings.model : 'no key'}</span></summary>
+  <details class="set" bind:open={modelOpen}>
+    <summary>MODEL <span class="state" class:on={ready}>{ready ? `${prov.label} · ${model}` : 'not set up'}</span></summary>
     <div class="sec">
+      <label class="kv"><span>PROVIDER</span><select data-provider value={a.settings.provider} onkeydown={stop}
+        onchange={(e) => { a.save({ provider: (e.currentTarget as HTMLSelectElement).value as ProviderId, baseURL: '' }); models = []; modelError = ''; }}>
+        {#each PROVIDERS as p (p.id)}<option value={p.id}>{p.label}</option>{/each}</select></label>
       <label class="kv"><span>API KEY</span><span class="row">
-        <input type={showKey ? 'text' : 'password'} autocomplete="off" spellcheck="false" placeholder="sk-ant-…" value={a.settings.apiKey}
-          onkeydown={stop} onchange={(e) => a.save({ apiKey: (e.currentTarget as HTMLInputElement).value.trim() })} />
+        <input data-key type={showKey ? 'text' : 'password'} autocomplete="off" spellcheck="false" placeholder={prov.keyHint} value={a.settings.keys[a.settings.provider] ?? ''}
+          onkeydown={stop} onchange={(e) => a.save({ keys: { ...a.settings.keys, [a.settings.provider]: (e.currentTarget as HTMLInputElement).value.trim() } })} />
         <button class="mini" onclick={() => (showKey = !showKey)}>{showKey ? 'HIDE' : 'SHOW'}</button></span></label>
-      <label class="kv"><span>MODEL</span><input value={a.settings.model} spellcheck="false" onkeydown={stop} onchange={(e) => a.save({ model: (e.currentTarget as HTMLInputElement).value.trim() })} /></label>
-      <div class="kv"><span>EFFORT</span><span class="seg">{#each EFFORTS as ef (ef)}<button class:on={a.settings.effort === ef} onclick={() => a.save({ effort: ef })}>{ef.toUpperCase()}</button>{/each}</span></div>
-      <label class="kv"><span>ENDPOINT</span><input placeholder="api.anthropic.com" value={a.settings.baseURL} spellcheck="false" onkeydown={stop} onchange={(e) => a.save({ baseURL: (e.currentTarget as HTMLInputElement).value.trim() })} /></label>
-      <p class="note">The key stays in this {a.desktop ? 'app' : 'browser'}'s storage and is sent only to the endpoint above. Requests are billed to the key.</p>
+      <label class="kv"><span>MODEL</span><span class="row">
+        <input data-model list="wubl-models" value={model} spellcheck="false" onkeydown={stop}
+          onchange={(e) => a.save({ models: { ...a.settings.models, [a.settings.provider]: (e.currentTarget as HTMLInputElement).value.trim() } })} />
+        <button class="mini" title="Fetch this provider's models" onclick={fetchModels}>{models.length ? models.length : '↻'}</button></span></label>
+      <datalist id="wubl-models">{#each models as m (m)}<option value={m}></option>{/each}</datalist>
+      {#if modelError}<p class="err">{modelError}</p>{/if}
+      {#if a.settings.provider === 'anthropic'}
+        <div class="kv"><span>EFFORT</span><span class="seg">{#each EFFORTS as ef (ef)}<button class:on={a.settings.effort === ef} onclick={() => a.save({ effort: ef })}>{ef.toUpperCase()}</button>{/each}</span></div>
+      {/if}
+      <label class="kv"><span>ENDPOINT</span><input data-endpoint placeholder={prov.baseURL.replace(/^https?:\/\//, '') || 'https://your-server/v1'} value={a.settings.baseURL} spellcheck="false" onkeydown={stop} onchange={(e) => a.save({ baseURL: (e.currentTarget as HTMLInputElement).value.trim() })} /></label>
+      <p class="note">{#if prov.keyUrl}Get a key at {prov.keyUrl.replace(/^https:\/\//, '')}.{' '}{/if}The key stays in this {a.desktop ? 'app' : 'browser'}'s storage and is sent only to {a.settings.baseURL || prov.baseURL || 'your endpoint'}. Requests are billed to the key.{#if a.settings.provider === 'ollama'} Ollama must allow this origin (OLLAMA_ORIGINS).{/if}</p>
     </div>
   </details>
 
@@ -166,6 +189,7 @@
   .kv input { width: 150px; min-width: 0; height: 20px; background: var(--ground); border: 1px solid var(--line2); border-radius: 2px; color: var(--text); font: 600 10.5px var(--mono); padding: 0 5px; }
   .row { display: flex; gap: 3px; align-items: center; }
   .row input { width: 112px; }
+  select { width: 150px; height: 20px; background: var(--ground); border: 1px solid var(--line2); border-radius: 2px; color: var(--text); font: 600 10.5px var(--mono); }
   code { font-size: 10px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px; user-select: text; -webkit-user-select: text; }
   code.full { max-width: none; white-space: pre-wrap; word-break: break-all; background: #050507; padding: 4px 6px; border-radius: 2px; }
   .seg { display: flex; gap: 1px; }

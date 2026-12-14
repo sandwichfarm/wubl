@@ -12,9 +12,22 @@ quarantine as **LOAD**.
 
 ## The built-in agent
 
-Open the sidebar's **AGENT** view (or FIND → "Sidebar: AGENT"), open **CLAUDE**, and paste an API key. The default
-model is `claude-opus-5-5` at medium effort, and both can be changed. **ENDPOINT** points it at a gateway or proxy
-that speaks the same API. The key is stored in this browser's (or app's) local storage and is sent only to that
+Open the sidebar's **AGENT** view (or FIND → "Sidebar: AGENT"), open **MODEL**, pick a provider and paste its key.
+
+| Provider | API | Default model |
+|---|---|---|
+| Claude | Anthropic Messages (`@anthropic-ai/sdk`), effort selectable | `claude-opus-5-5` |
+| OpenRouter | OpenAI chat completions, `openrouter.ai/api/v1` | `openrouter/auto` |
+| ChatGPT | OpenAI, `api.openai.com/v1` | `gpt-5` |
+| Gemini | Gemini's OpenAI-compatible endpoint, with tool schemas reduced to what it accepts | `gemini-2.5-pro` |
+| Grok | xAI, `api.x.ai/v1` | `grok-4` |
+| Groq · Mistral · DeepSeek | their OpenAI-compatible APIs | see the picker |
+| Ollama (local) | `localhost:11434/v1`, no key; set `OLLAMA_ORIGINS` to allow the studio's origin | `qwen3` |
+| Custom | any OpenAI-compatible server: set ENDPOINT and MODEL | |
+
+The ↻ button next to MODEL lists the provider's own models (`GET /models`). Each provider keeps its own key and
+model, and switching providers starts a new conversation. **ENDPOINT** overrides the provider's URL, for a
+gateway or proxy that speaks the same API. The key is stored in this browser's (or app's) local storage and is sent only to that
 endpoint; requests go straight from the page and are billed to the key. The agent reads the session and then acts:
 it places modules, sets parameters, writes and launches clips, and writes modules.
 
@@ -68,5 +81,5 @@ key and makes no network requests. It covers:
 
 `node --test apps/desktop/test/mcp.test.cjs` covers the endpoint's auth, Host and Origin checks, and its JSON-RPC.
 
-Not exercised: a real model writing modules, a native WebMCP browser (Playwright's Chromium has none), and the
+Not exercised: a real model from any provider writing modules (and each provider's CORS policy for calls from a page), a native WebMCP browser (Playwright's Chromium has none), and the
 Electron IPC hop itself.

@@ -124,6 +124,68 @@ try {
   await page.waitForFunction((k) => window.__wubl?.devices.some((d) => d.kind === k && d.status === 'streaming'), t6.kind, { timeout: 20000 })
     .then(() => check('written module comes back after a reload', true), () => check('written module comes back after a reload', false));
 
+  // ---- Other providers: each one's real default endpoint (intercepted), one tool call each through the shared loop.
+  const PROV = [
+    ['openrouter', 'https://openrouter.ai/api/v1', 'sk-or-test'], ['openai', 'https://api.openai.com/v1', 'sk-test'],
+    ['gemini', 'https://generativelanguage.googleapis.com/v1beta/openai', 'AIza-test'], ['xai', 'https://api.x.ai/v1', 'xai-test'],
+    ['groq', 'https://api.groq.com/openai/v1', 'gsk_test'], ['mistral', 'https://api.mistral.ai/v1', 'mi-test'],
+    ['deepseek', 'https://api.deepseek.com/v1', 'ds-test'], ['ollama', 'http://localhost:11434/v1', ''],
+    ['custom', 'https://llm.example.test/v1', ''],
+  ];
+  const seen = [];
+  await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'agent' } })));
+  await page.route((u) => PROV.some(([, base]) => u.href.startsWith(base)), async (route) => {
+    const req = route.request();
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST' };
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    if (req.url().endsWith('/models')) return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ data: [{ id: 'model-b' }, { id: 'model-a' }] }) });
+    const body = JSON.parse(req.postData());
+    const hdr = await req.allHeaders();
+    seen.push({ url: req.url(), auth: hdr.authorization, body });
+    const bpm = 100 + seen.length;
+    const done = body.messages.at(-1).role === 'tool';
+    const message = done ? { role: 'assistant', content: `done at ${body.messages.at(-1).content.match(/"bpm":(\d+)/)?.[1]} bpm` }
+      : { role: 'assistant', content: null, tool_calls: [{ id: `c${seen.length}`, type: 'function', function: { name: 'transport', arguments: JSON.stringify({ action: 'tempo', bpm }) } }] };
+    await route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ id: 'x', choices: [{ index: 0, message, finish_reason: done ? 'stop' : 'tool_calls' }] }) });
+  });
+  for (const [id, base, key] of PROV) {
+    const from = seen.length;
+    await page.locator('[data-agent] details.set summary', { hasText: 'MODEL' }).evaluate((el) => { el.parentElement.open = true; });
+    await page.locator('[data-provider]').selectOption(id);
+    await page.locator('[data-agent] details.set summary', { hasText: 'MODEL' }).evaluate((el) => { el.parentElement.open = true; });
+    if (key) await page.locator('[data-key]').fill(key), await page.locator('[data-key]').press('Tab');
+    if (id === 'custom') {
+      await page.locator('[data-endpoint]').fill(base); await page.locator('[data-endpoint]').press('Tab');
+      const still = await page.locator('[data-model]').isVisible();
+      check('MODEL section stays open while it is edited', still);
+      await page.locator('[data-agent] details.set summary', { hasText: 'MODEL' }).evaluate((el) => { el.parentElement.open = true; });
+      await page.locator('[data-model]').fill('my-model'); await page.locator('[data-model]').press('Tab');
+    }
+    const texts = await page.locator('[data-agent] .t').count();
+    await page.locator('[data-agent] textarea').fill(`set the tempo via ${id}`);
+    await page.locator('[data-agent] textarea').press('Enter');
+    const ok = await page.waitForFunction((n) => document.querySelectorAll('[data-agent] .t').length > n && /done at \d+ bpm/.test([...document.querySelectorAll('[data-agent] .t')].at(-1).textContent), texts, { timeout: 15000 }).then(() => true, () => false);
+    const mine = seen.slice(from);
+    const bpm = await ev(() => window.__wubl.project.bpm);
+    const schemaOk = id !== 'gemini' || !JSON.stringify(mine[0]?.body.tools ?? []).match(/additionalProperties|exclusiveMinimum|maxLength|maxItems/);
+    check(`provider ${id}: tool loop through ${base}`, ok && mine.length === 2 && mine.every((r) => r.url === `${base}/chat/completions`) && (key ? mine[0].auth === `Bearer ${key}` : !mine[0].auth) && mine[0].body.tools.length === 12 && bpm === 100 + from + 1 && schemaOk,
+      `${mine.length} requests · model ${mine[0]?.body.model} · ${bpm} bpm`);
+  }
+  const openModel = () => page.locator('[data-agent] details.set summary', { hasText: 'MODEL' }).evaluate((el) => { el.parentElement.open = true; });
+  await openModel();
+  await page.locator('[data-provider]').selectOption('openai');
+  await openModel();
+  await page.locator('[data-agent] button[title="Fetch this provider\'s models"]').click();
+  await page.waitForFunction(() => document.querySelectorAll('#wubl-models option').length === 2, null, { timeout: 5000 })
+    .then(() => check('model list fetched from the provider', true), () => check('model list fetched from the provider', false));
+  if (shots) {
+    await openModel();
+    await page.locator('[data-provider]').selectOption('openrouter');
+    await openModel();
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: join(root, 'docs/screenshots/agent-providers.png') });
+  }
+
   // ---- WebMCP, against a stub model context (installed before the studio loads).
   const wpage = await context.newPage();
   wpage.on('pageerror', (e) => errors.push(String(e)));
