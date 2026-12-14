@@ -114,7 +114,8 @@ export async function deploy(o: DeployOptions): Promise<number> {
 
   const args = ['deploy', '--json', '-i', '--no-zapstore', '--no-screenshot', '--source-dir', PUBLISH_DIR, ...(o.dryRun ? ['--dry-run'] : []), ...o.relays.flatMap((r) => ['--relay', r]), ...o.servers.flatMap((s) => ['--server', s]), ...o.passthrough];
   log(section(o.dryRun ? 'napplet deploy · dry run' : 'napplet deploy'));
-  log(info(c.muted(`napplet ${args.filter((a) => !a.startsWith('nsec') && !a.startsWith('bunker')).join(' ')}`)));
+  const shown = ['deploy', ...(o.dryRun ? ['--dry-run'] : []), '--source-dir', PUBLISH_DIR, ...(o.passthrough.length ? ['…'] : [])];
+  log(info(`${c.text('napplet')} ${c.muted(shown.join(' '))} ${c.muted('(upstream, --json -i)')}`));
   const r = await runNapplet(args, { cwd: o.dir });
   let report: DeployReport;
   try { report = JSON.parse(r.stdout) as DeployReport; }

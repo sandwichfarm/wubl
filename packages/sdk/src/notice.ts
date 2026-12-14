@@ -37,6 +37,7 @@ export function renderWublNotice(module: NoticeModule, where: Exclude<ShellKind,
 #${ID} .go:hover{background:${BRAND.text}}
 #${ID} .more{font:12px/1 'JetBrains Mono',ui-monospace,monospace;color:${BRAND.muted};border-bottom:1px solid ${BRAND.line2};padding-bottom:3px}
 #${ID} .more:hover{color:${BRAND.text}}
+@media (max-height:380px){#${ID}{padding:8px}#${ID} .card{padding:14px 16px}#${ID} .word{font-size:40px}#${ID} .label{margin-top:10px}#${ID} p{margin-top:4px}#${ID} .row{margin-top:12px}#${ID} .go{padding:10px 12px}#${ID} .url{display:none}}
 #${ID} .url{margin-top:16px;font:11px/1.4 'JetBrains Mono',ui-monospace,monospace;color:${BRAND.muted};user-select:all;-webkit-user-select:all}
 </style>
 <div class="card" role="note" aria-label="This is a wubl module">

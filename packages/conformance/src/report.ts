@@ -20,7 +20,7 @@ export function renderReport(r: ConformanceReport): string {
     const d = k.detail ? c.muted(` — ${k.detail}`) : '';
     L.push(k.ok ? ok(c.text(k.name)) : k.severity === 'warning' ? warn(c.text(k.name) + d) : bad(c.text(k.name) + d));
   }
-  if (Number.isFinite(r.wubl.msPerBlock)) L.push(field('render', c.text(`${r.wubl.msPerBlock.toFixed(3)} ms / 512-frame block`) + c.muted(' (headless Chromium)')));
+  if (Number.isFinite(r.wubl.msPerBlock) && r.wubl.msPerBlock > 0) L.push(field('render', c.text(`${r.wubl.msPerBlock.toFixed(3)} ms / 512-frame block`) + c.muted(' (headless Chromium)')));
 
   L.push(section('napplet conformance · upstream'));
   const up = r.upstream;
