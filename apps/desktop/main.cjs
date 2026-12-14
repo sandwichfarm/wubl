@@ -2,10 +2,13 @@ const { app, BrowserWindow, ipcMain, dialog, systemPreferences } = require('elec
 const { join } = require('node:path');
 const { serve } = require('./server.cjs');
 const { engine } = require('./bridge.cjs');
+const { mcpEndpoint } = require('./mcp.cjs');
 
 const testClock = process.env.WUBL_TEST_CLOCK === '1';
 const profile = app.getPath('userData');
-let win, server, audio;
+let win, server, audio, mcp;
+const calls = new Map();
+let callSeq = 0;
 function stop() { audio?.stop(); audio = undefined; }
 
 async function open() {
@@ -53,13 +56,35 @@ async function open() {
     if (session !== audio || !trusted(e)) throw new Error('Session closed');
     await session.input(arm);
   });
+  // Connect an agent: the local MCP endpoint relays each tool call to this window and waits for its answer.
+  const failCalls = reason => { for (const [, p] of calls) p.reject(new Error(reason)); calls.clear(); };
+  contents.on('did-start-navigation',(_e,_url,inPlace,main) => { if (main && !inPlace) failCalls('Studio reloaded'); });
+  mcp = mcpEndpoint({ profile, call: (name, input) => new Promise((resolve, reject) => {
+    if (contents.isDestroyed() || contents.getURL() !== url) return reject(new Error('Studio is not open'));
+    const id = ++callSeq;
+    const timer = setTimeout(() => { calls.delete(id); reject(new Error('Studio did not answer in 120 s')); }, 120000);
+    calls.set(id, { resolve: r => { clearTimeout(timer); resolve(r); }, reject: e => { clearTimeout(timer); reject(e); } });
+    contents.send('agent:call', { id, name, input });
+  }) });
+  ipcMain.on('agent:result',(e,m) => {
+    if (!trusted(e) || !m || !Number.isSafeInteger(m.id)) return;
+    const p = calls.get(m.id);
+    if (!p) return;
+    calls.delete(m.id);
+    p.resolve(m.ok === true ? { ok: true, result: m.result } : { ok: false, error: String(m.error ?? 'failed') });
+  });
+  ipcMain.handle('agent:mcp',async(e,on,tools) => {
+    if (!trusted(e) || typeof on !== 'boolean') throw new Error('Invalid agent request');
+    if (!on) { mcp.stop(); failCalls('Endpoint turned off'); return null; }
+    return mcp.start(tools);
+  });
   await win.loadURL(url);
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance',() => { if (win) { win.restore(); win.focus(); } });
-  app.on('before-quit',() => { stop(); server?.close(); });
+  app.on('before-quit',() => { stop(); server?.close(); mcp?.stop(); });
   app.whenReady().then(open).catch(e => {
     dialog.showErrorBox('Wubl could not start',e.code === 'EADDRINUSE' ?
       'The saved local studio port is busy. Close the other listener and retry to keep access to your projects.' : e.message);

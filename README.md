@@ -29,6 +29,7 @@ Click (or press any key) to start the sound. On first run the studio opens the d
 
 To start your own track: FILE → New, click a module in the browser, press **ENTER** on an empty slot, **`** into the editor, then **ESC** and **ENTER** to launch it.
 To load a module someone published, paste its address in the browser and press **LOAD**: wubl checks it first and puts it where it belongs.
+The sidebar's **AGENT** view lets Claude work the studio and write new modules for you, and an outside agent can connect too. See [docs/agent.md](docs/agent.md).
 **EXPORT** renders the scene sequence to a WAV.
 
 ## What's inside
@@ -44,6 +45,7 @@ To load a module someone published, paste its address in the browser and press *
 | `apps/desktop` | Electron shell, loopback server and native Rust audio, capture and MIDI |
 | `devices/*` | first-party modules: `drums`, `poly`, `acid`, `keys` (tine EP, felt piano, bell), `dust` (vinyl crackle and hiss), `fx-filter`, `fx-delay`, `fx-reverb`, `fx-tape` (wow, flutter, saturation, age), `fx-squash` (three-band upward and downward compression, see [docs/fx-squash.md](docs/fx-squash.md)), `prism` (a wavetable synth with Serum's feature set and workflow, see [docs/prism](docs/prism/README.md)), [`torus`](devices/torus/README.md) (a playable 3D spatial synth), and 24 OP-1 engines and effects (`op1-*`, see [docs/op1](docs/op1/00-inventory.md)), including `op1-vocoder`, the first module with a sidechain input (protocol 0.3) |
 | `packages/op1` | the OP-1 modules' shared layer: screens (canvas), synth voices and play modes, effect mix, meter |
+| `apps/studio/src/agent` | the agent: one tool set for the built-in Claude agent, WebMCP (browser, experimental) and the desktop's local MCP endpoint, plus modules written at runtime. See [docs/agent.md](docs/agent.md) |
 | `skills/build-device` | **how to build a device for wubl**, plus a template that passes conformance |
 
 Docs: [MVP and roadmap](docs/00-mvp-and-roadmap.md) · [Architecture](docs/01-architecture.md) · [Spike report](docs/spike-report.md) · [Design philosophy](DESIGN.md) · [Mockups](docs/mockups/)

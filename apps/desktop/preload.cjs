@@ -15,4 +15,21 @@ if (process.isMainFrame) {
     send(message) { ipcRenderer.send('audio:command',message); },
     input(arm) { return ipcRenderer.invoke('audio:input',arm); },
   });
+  let answering = false;
+  contextBridge.exposeInMainWorld('wublAgent', {
+    /** Turn the local MCP endpoint on (with the studio's tool list) or off. Resolves to { url, token } or null. */
+    mcp(on, tools) { return ipcRenderer.invoke('agent:mcp', on, on ? tools : undefined); },
+    /** Answer the endpoint's tool calls: `run(name, input)` resolves to { ok, result } or { ok: false, error }. */
+    serve(run) {
+      if (answering) throw new Error('Already answering');
+      answering = true;
+      ipcRenderer.on('agent:call', async (_event, m) => {
+        let r;
+        try { r = await run(m.name, m.input); } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
+        let result = r.ok ? r.result : undefined;
+        try { result = JSON.parse(JSON.stringify(result ?? null)); } catch { r = { ok: false, error: 'result is not JSON' }; }
+        ipcRenderer.send('agent:result', { id: m.id, ok: r.ok, result, error: r.error });
+      });
+    },
+  });
 }

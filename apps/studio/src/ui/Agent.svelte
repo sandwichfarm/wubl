@@ -1,0 +1,170 @@
+<script lang="ts">
+  import type { Store } from '../state.svelte.ts';
+  import { agentPanel } from '../agent/state.svelte.ts';
+  import type { AgentEntry, Effort } from '../agent/claude.ts';
+
+  let { store }: { store: Store } = $props();
+  const a = $derived(agentPanel(store));
+  let draft = $state('');
+  let log: HTMLDivElement | undefined = $state();
+  let showKey = $state(false);
+  let copied = $state('');
+
+  const entries = $derived.by(() => { void a.version; return [...a.session.entries]; });
+  const busy = $derived.by(() => { void a.version; return a.session.busy; });
+  const ready = $derived(!!a.settings.apiKey || !!a.settings.baseURL);
+  const EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
+  const IDEAS = [
+    'Write a soft bell instrument and put it on track 6',
+    'Make a four-bar bassline in A minor on track 2, slot 1',
+    'Write a tape-stop style effect for track 1',
+  ];
+
+  $effect(() => { void entries.length; if (log) queueMicrotask(() => log && (log.scrollTop = log.scrollHeight)); });
+
+  function send(text = draft) {
+    if (!text.trim() || busy) return;
+    draft = '';
+    void a.session.send(text, a.settings);
+  }
+
+  /** One line per tool call: what it did, in the musician's words. */
+  function line(e: Extract<AgentEntry, { kind: 'tool' }>): string {
+    const i = (e.input ?? {}) as Record<string, unknown>;
+    const r = (e.result ?? {}) as Record<string, unknown>;
+    switch (e.name) {
+      case 'create_module': return `write module ${String(i.name ?? '')}${r.ok ? ` → track ${String(r.track)}` : ''}`;
+      case 'load_module': return `load module${i.title ? ` ${String(i.title)}` : ''}`;
+      case 'add_module': return `add ${String(i.module ?? '')} to track ${String(i.track ?? '')}`;
+      case 'set_param': return `${String(i.param ?? '')} = ${String(i.value ?? '')} (track ${String(i.track ?? '')})`;
+      case 'write_clip': return `clip on track ${String(i.track ?? '')} slot ${String(i.slot ?? '')} · ${Array.isArray(i.notes) ? i.notes.length : 0} notes`;
+      case 'transport': return `${String(i.action ?? '').replace('_', ' ')}${i.bpm ? ` ${String(i.bpm)}` : ''}`;
+      default: return e.name.replace(/_/g, ' ');
+    }
+  }
+  const failed = (e: Extract<AgentEntry, { kind: 'tool' }>) => !!e.error || (e.result as { ok?: boolean } | undefined)?.ok === false;
+
+  async function copy(text: string, what: string) {
+    try { await navigator.clipboard.writeText(text); copied = what; setTimeout(() => (copied = ''), 1500); } catch { copied = ''; }
+  }
+  const claudeCmd = $derived(a.mcp ? `claude mcp add --transport http wubl ${a.mcp.url} --header "Authorization: Bearer ${a.mcp.token}"` : '');
+  const stop = (e: KeyboardEvent) => e.stopPropagation();
+</script>
+
+<div class="ag" data-agent>
+  <div class="log" bind:this={log} aria-live="polite">
+    {#if !entries.length}
+      <div class="empty">
+        <p>Ask for changes in plain words. The agent reads the session, places modules, turns parameters and writes clips, and can <b>write new modules</b>. Each new module is checked in quarantine before it plays.</p>
+        {#each IDEAS as idea (idea)}
+          <button class="idea" disabled={!ready || busy} onclick={() => send(idea)}>{idea}</button>
+        {/each}
+        {#if !ready}<p class="hint">Add an API key under CLAUDE below.</p>{/if}
+      </div>
+    {/if}
+    {#each entries as e, i (i)}
+      {#if e.kind === 'user'}<div class="u">{e.text}</div>
+      {:else if e.kind === 'text'}<div class="t">{e.text}</div>
+      {:else if e.kind === 'error'}<div class="err">{e.text}</div>
+      {:else}
+        <details class="tool" class:fail={failed(e)}>
+          <summary><span class="st">{!e.done ? '···' : failed(e) ? '!' : '✓'}</span><span class="tl">{line(e)}</span></summary>
+          <pre>{JSON.stringify(e.error ? { error: e.error } : e.result, null, 1)}</pre>
+        </details>
+      {/if}
+    {/each}
+  </div>
+
+  <div class="compose">
+    <textarea aria-label="Message the agent" rows="3" placeholder={ready ? 'Ask the agent…  (⏎ send · ⇧⏎ new line)' : 'Add an API key below first'} bind:value={draft} disabled={!ready}
+      onkeydown={(e) => { stop(e); if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } if (e.key === 'Escape') (e.currentTarget as HTMLTextAreaElement).blur(); }}
+      onkeyup={stop}></textarea>
+    {#if busy}<button class="go stop" onclick={() => a.session.stop()}>STOP</button>
+    {:else}<button class="go" disabled={!ready || !draft.trim()} onclick={() => send()}>SEND</button>{/if}
+  </div>
+
+  <details class="set" open={!ready}>
+    <summary>CLAUDE <span class="state" class:on={ready}>{ready ? a.settings.model : 'no key'}</span></summary>
+    <div class="sec">
+      <label class="kv"><span>API KEY</span><span class="row">
+        <input type={showKey ? 'text' : 'password'} autocomplete="off" spellcheck="false" placeholder="sk-ant-…" value={a.settings.apiKey}
+          onkeydown={stop} onchange={(e) => a.save({ apiKey: (e.currentTarget as HTMLInputElement).value.trim() })} />
+        <button class="mini" onclick={() => (showKey = !showKey)}>{showKey ? 'HIDE' : 'SHOW'}</button></span></label>
+      <label class="kv"><span>MODEL</span><input value={a.settings.model} spellcheck="false" onkeydown={stop} onchange={(e) => a.save({ model: (e.currentTarget as HTMLInputElement).value.trim() })} /></label>
+      <div class="kv"><span>EFFORT</span><span class="seg">{#each EFFORTS as ef (ef)}<button class:on={a.settings.effort === ef} onclick={() => a.save({ effort: ef })}>{ef.toUpperCase()}</button>{/each}</span></div>
+      <label class="kv"><span>ENDPOINT</span><input placeholder="api.anthropic.com" value={a.settings.baseURL} spellcheck="false" onkeydown={stop} onchange={(e) => a.save({ baseURL: (e.currentTarget as HTMLInputElement).value.trim() })} /></label>
+      <p class="note">The key stays in this {a.desktop ? 'app' : 'browser'}'s storage and is sent only to the endpoint above. Requests are billed to the key.</p>
+    </div>
+  </details>
+
+  <details class="set">
+    <summary>CONNECT AN AGENT <span class="state" class:on={a.webMcp || !!a.mcp}>{a.webMcp ? 'WebMCP on' : a.mcp ? 'MCP on' : 'off'}</span></summary>
+    <div class="sec">
+      {#if a.desktop}
+        <div class="kv"><span>MCP ENDPOINT</span><span class="seg"><button class:on={!a.mcp} onclick={() => void a.toggleMcp(false)}>OFF</button><button class:on={!!a.mcp} data-mcp-on onclick={() => void a.toggleMcp(true)}>ON</button></span></div>
+        <p class="note">Lets an agent on this computer (Claude Code or any MCP client) use the same tools. It listens on this machine only and needs the token.</p>
+        {#if a.mcp}
+          <div class="kv"><span>URL</span><code>{a.mcp.url}</code></div>
+          <div class="kv"><span>TOKEN</span><span class="row"><code>{a.mcp.token.slice(0, 6)}…</code><button class="mini" onclick={() => copy(a.mcp!.token, 'token')}>{copied === 'token' ? 'COPIED' : 'COPY'}</button></span></div>
+          <button class="wide" onclick={() => copy(claudeCmd, 'cmd')}>{copied === 'cmd' ? 'COPIED' : 'COPY claude mcp add …'}</button>
+        {/if}
+      {:else}
+        <div class="kv"><span>WEBMCP <i class="exp">EXPERIMENTAL</i></span>
+          <span class="seg"><button class:on={!a.webMcp} onclick={() => void a.toggleWebMcp(false)}>OFF</button><button class:on={a.webMcp} data-webmcp-on disabled={!a.webMcpAvailable} onclick={() => void a.toggleWebMcp(true)}>ON</button></span></div>
+        <p class="note">{a.webMcpAvailable
+          ? 'Offers the studio’s tools to an agent built into this browser. Writing or loading a module asks for confirmation where the browser supports it.'
+          : 'This browser has no WebMCP (document.modelContext). Chrome offers it behind its WebMCP flag or origin trial.'}</p>
+      {/if}
+      {#if a.connectError}<p class="err">{a.connectError}</p>{/if}
+    </div>
+  </details>
+</div>
+
+<style>
+  .ag { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--panel); font-family: var(--mono); font-size: 11px; }
+  .log { flex: 1; min-height: 60px; overflow: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; user-select: text; -webkit-user-select: text; }
+  .empty { display: flex; flex-direction: column; gap: 5px; color: var(--muted); line-height: 1.45; }
+  .empty p { margin: 0 0 4px; }
+  .empty b { color: var(--text); }
+  .idea { text-align: left; border: 1px solid var(--line2); border-radius: 3px; background: var(--card); padding: 5px 7px; font: 600 10.5px var(--mono); color: var(--soft); }
+  .idea:disabled { opacity: 0.45; cursor: default; }
+  .hint { color: var(--yellow); }
+  .u { align-self: flex-end; max-width: 90%; background: #1C1C22; border-radius: 6px 6px 1px 6px; padding: 5px 8px; white-space: pre-wrap; color: var(--text); }
+  .t { white-space: pre-wrap; line-height: 1.5; color: #D6D6DE; font-family: var(--sans); font-size: 12px; }
+  .err { color: var(--pink); font-size: 10.5px; margin: 0; }
+  .tool { border-left: 2px solid var(--green); background: #0B0B0E; border-radius: 0 3px 3px 0; }
+  .tool.fail { border-left-color: var(--yellow); }
+  .tool summary { display: flex; gap: 6px; padding: 3px 6px; cursor: pointer; list-style: none; color: var(--soft); font-size: 10.5px; }
+  .tool summary::-webkit-details-marker { display: none; }
+  .st { width: 18px; flex-shrink: 0; color: var(--green); font-weight: 800; }
+  .fail .st { color: var(--yellow); }
+  .tl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tool pre { margin: 0; padding: 4px 8px 6px; max-height: 180px; overflow: auto; font-size: 9.5px; color: var(--muted); white-space: pre-wrap; word-break: break-all; }
+  .compose { flex-shrink: 0; display: flex; gap: 4px; padding: 6px 8px; border-top: 1px solid var(--line); }
+  textarea { flex: 1; min-width: 0; resize: none; background: var(--ground); border: 1px solid var(--line2); border-radius: 3px; color: var(--text); font: 11px/1.4 var(--mono); padding: 5px 6px; }
+  textarea:focus-visible { outline: 2px solid var(--orange); outline-offset: 0; }
+  .go { align-self: stretch; border: 0; border-radius: 3px; background: var(--text); color: var(--ground); padding: 0 9px; font: 800 10px var(--mono); }
+  .go:disabled { background: #4A4A55; cursor: default; }
+  .go.stop { background: var(--pink); }
+  .set { flex-shrink: 0; border-top: 1px solid var(--line); }
+  .set > summary { height: 24px; display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 9px; letter-spacing: 0.12em; color: var(--muted); cursor: pointer; list-style: none; }
+  .set > summary::before { content: '▸'; }
+  .set[open] > summary::before { content: '▾'; }
+  .set > summary::-webkit-details-marker { display: none; }
+  .state { margin-left: auto; letter-spacing: 0; text-transform: none; color: var(--yellow); }
+  .state.on { color: var(--green); }
+  .sec { padding: 4px 8px 8px; display: flex; flex-direction: column; gap: 4px; }
+  .kv { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 20px; }
+  .kv > span:first-child { color: var(--muted); font-size: 10px; white-space: nowrap; }
+  .kv input { width: 150px; min-width: 0; height: 20px; background: var(--ground); border: 1px solid var(--line2); border-radius: 2px; color: var(--text); font: 600 10.5px var(--mono); padding: 0 5px; }
+  .row { display: flex; gap: 3px; align-items: center; }
+  .row input { width: 112px; }
+  code { font-size: 10px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px; user-select: text; -webkit-user-select: text; }
+  .seg { display: flex; gap: 1px; }
+  .seg button, .mini { border: 0; border-radius: 2px; padding: 2px 5px; background: #1C1C22; color: var(--muted); font: 700 9px var(--mono); }
+  .seg button.on { background: var(--text); color: var(--ground); }
+  .seg button:disabled { opacity: 0.4; cursor: default; }
+  .wide { border: 0; border-radius: 2px; padding: 4px; background: #1C1C22; font: 700 10px var(--mono); color: var(--soft); }
+  .exp { font-style: normal; color: var(--orange); font-size: 8.5px; letter-spacing: 0.06em; }
+  .note { margin: 0; color: var(--muted); font-size: 9.5px; line-height: 1.45; }
+</style>

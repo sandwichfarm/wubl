@@ -17,7 +17,7 @@
         tag: d.id === 'drums' ? 'voices' : '', add: () => store.addDevice(d.id), role,
       })),
       ...store.loaded.filter((m) => m.role === role).map((m: LoadedModule) => ({
-        key: m.address, name: m.title, g: glyph(m.title), color: m.color ?? (role === 'effect' ? '#1FD18A' : '#3D7BFF'), tag: '↓', add: () => store.addLoaded(m), role,
+        key: m.address, name: m.title, g: glyph(m.title), color: m.color ?? (role === 'effect' ? '#1FD18A' : '#3D7BFF'), tag: m.local ? '✦' : '↓', add: () => store.addLoaded(m), role,
       })),
     ];
     return { inst: mk('instrument'), fx: mk('effect') };

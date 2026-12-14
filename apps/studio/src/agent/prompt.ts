@@ -1,0 +1,108 @@
+/**
+ * What the studio's own agent is told, and what `create_module` describes to any connected agent: how to drive
+ * the studio and how to write a module as plain JavaScript against the device SDK global `wubl`.
+ * The full guide for module authors working in the repository is skills/build-device/SKILL.md.
+ */
+
+/** A small, working instrument: the shape every generated module follows. Also the e2e fixture. */
+export const EXAMPLE_MODULE = `const { runDevice, Osc, Adsr, Svf, Smoother, VoiceAllocator, midiToHz } = wubl;
+
+class Voice {
+  constructor(sr) { this.note = -1; this.age = 0; this.vel = 0; this.osc = new Osc(); this.env = new Adsr(sr); }
+  active() { return this.env.active; }
+}
+
+runDevice({
+  name: 'SOFTSAW',
+  role: 'instrument',
+  color: '#3D7BFF',
+  params: [
+    { id: 'cutoff', name: 'CUTOFF', min: 80, max: 16000, default: 2200, curve: 'exp', unit: 'Hz' },
+    { id: 'res', name: 'RES', min: 0, max: 0.9, default: 0.2 },
+    { id: 'release', name: 'RELEASE', min: 10, max: 3000, default: 400, curve: 'exp', unit: 'ms' },
+    { id: 'level', name: 'LEVEL', min: 0, max: 1, default: 0.6 },
+  ],
+  pages: [{ name: 'MAIN', params: ['cutoff', 'res', 'release', 'level'] }],
+  create({ sampleRate }) {
+    const voices = new VoiceAllocator(Array.from({ length: 6 }, () => new Voice(sampleRate)));
+    const filter = new Svf(sampleRate);
+    const cutoff = new Smoother(2200, 20, sampleRate);
+    let res = 0.2, level = 0.6;
+    return {
+      noteOn(note, vel) { const v = voices.take(note); v.vel = vel; v.env.gate(true); },
+      noteOff(note) { for (const v of voices.find(note)) v.env.gate(false); },
+      panic() { for (const v of voices.voices) v.env.kill(); filter.reset(); },
+      param(id, value) {
+        if (id === 'cutoff') cutoff.target = value;
+        else if (id === 'res') res = value;
+        else if (id === 'release') for (const v of voices.voices) v.env.release = value / 1000;
+        else if (id === 'level') level = value;
+      },
+      render(out, offset, frames) {
+        for (let i = 0; i < frames; i++) {
+          let s = 0;
+          for (const v of voices.voices) if (v.env.active) s += v.osc.next(midiToHz(v.note), sampleRate, 0) * v.env.next() * v.vel;
+          if (s === 0) continue;
+          filter.set(cutoff.next(), res);
+          filter.process(s * 0.25);
+          const y = filter.lp * level;
+          out[(offset + i) * 2] = y;
+          out[(offset + i) * 2 + 1] = y;
+        }
+      },
+    };
+  },
+});`;
+
+export const MODULE_GUIDE = `## Writing a wubl module (create_module)
+
+A module is an instrument or an effect. It runs sandboxed in its own frame with no network, no AudioContext and no
+workers. The studio owns the clock and the mixer; the module's only job is to render the next block of audio when asked.
+
+Write plain JavaScript (no imports, no TypeScript). The device SDK is the global \`wubl\`. Call
+\`wubl.runDevice(definition)\` exactly once.
+
+definition:
+- name: shown in the studio (short, uppercase reads best). role: 'instrument' (gets notes) or 'effect' (gets ctx.input).
+- params: [{ id, name (≤ 8 chars, uppercase), min, max, default, curve?: 'exp' (needs min > 0; for Hz and ms), unit?, step?, options?: [labels] (value is an index) }]
+- pages: [{ name, params: [up to 4 param ids] }]. The four go on encoders Q W E R; put the most important first.
+- color?: '#rrggbb'. voices?: ['KICK', 'SNARE', ...] for drum modules (voice i is MIDI note 36 + i).
+- create({ sampleRate, blockFrames }) returns a processor:
+  - render(out, offset, frames, ctx): write interleaved stereo into out[(offset + i) * 2] (L) and out[(offset + i) * 2 + 1] (R).
+    \`out\` is pre-zeroed. Effects read ctx.input with the same indexing. ctx.bpm and ctx.playing are there.
+  - noteOn(note, vel) (MIDI 0–127, vel 0..1), noteOff(note), param(id, value), panic(): each called at its exact sample.
+  - Every param is sent once right after create and again whenever it changes. Don't rely on defaults inside create.
+
+SDK (all allocation free, per sample): Osc (next(freq, sampleRate, shape): 0 saw, 1 square, 2 triangle, 3 sine; .phase),
+Svf (set(cutoff, res 0..0.98); process(x); then read .lp .bp .hp; reset()), Adsr (attack/decay/release in seconds,
+sustain 0..1; gate(on); next(); kill(); .active), Smoother (new Smoother(value, ms, sampleRate); .target; next()),
+Noise (seeded; next() in [-1, 1)), DelayLine (new DelayLine(maxSamples); write(x); read(samplesAgo); clear()),
+VoiceAllocator (new VoiceAllocator(voices); take(note); find(note); .voices; a voice has note, age, active()),
+softclip(x), midiToHz(n), clamp(x, lo, hi), coef(seconds, sampleRate).
+
+Rules the studio checks or depends on:
+- Deterministic: same input, same output. Use wubl.Noise, never Math.random().
+- No allocation inside render: build buffers in create. All modules share one process; keep a block well under 1.5 ms.
+- Instruments output exact zeros before their first note and shortly after panic(). Effects with a MIX of 0 pass their input through unchanged.
+- Keep |x| ≤ 1 in normal use (anything over 4 is refused). Use softclip for drive. Smooth cutoff, gain and delay time with Smoother.
+- Before it joins a track, the module is started in quarantine: it must answer within 8 s, render a silent block, then
+  play a note (instrument) or a tone (effect) with finite, bounded output. The result says why it was refused, and the
+  peak level it reached. A peak of 0 means it made no sound. Fix the code and call create_module again.
+
+Example (a complete instrument):
+\`\`\`js
+${EXAMPLE_MODULE}
+\`\`\``;
+
+export const SYSTEM_PROMPT = `You are the agent inside wubl, a music workstation. You help the musician by working the studio through your tools:
+reading the session, putting modules on tracks, turning parameters, writing clips and running the transport. You can
+also write new modules (instruments and effects) with create_module; they are checked in quarantine and then placed on a track.
+
+How the studio is laid out: 8 tracks × 8 clip slots (scenes). Each track has one instrument (chain slot 0) and up to two effects
+(slots 1 and 2). Tracks, slots and scenes are numbered from 1. Times in clips are in beats (quarter notes); a bar is 4 beats.
+Drum modules map voice i to MIDI note 36 + i (get_session lists the voices).
+
+Work in small steps, read the session before changing it, and say briefly what you changed. Call modules "modules", never
+anything else. Don't change things the musician didn't ask for.
+
+${MODULE_GUIDE}`;
