@@ -1,12 +1,12 @@
 // Bundle every devices/<id>/src/main.ts into a single-file napplet HTML
-// (devices/<id>/dist/device.html) and write the bundled-device registry the
+// (devices/<id>/dist/device.html, with @wubl/cli's buildModule) and write the bundled-device registry the
 // studio imports (apps/studio/src/generated/devices.ts), with each artifact's
 // sha256 so the shell can record and verify what it mounted.
 import { build } from 'esbuild';
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildModule, writeModule } from '../packages/cli/src/build.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const devicesDir = join(root, 'devices');
@@ -21,29 +21,10 @@ const ids = readdirSync(devicesDir, { withFileTypes: true })
 const entries = [];
 for (const id of ids) {
   const dir = join(devicesDir, id);
-  const plugin = join(dir, 'build.mjs');
-  const result = await build({
-    plugins: existsSync(plugin) ? [(await import(plugin)).default] : [],
-    outdir: join(dir, 'dist'),
-    loader: { '.woff2': 'dataurl', '.woff': 'dataurl' },
-    entryPoints: [join(dir, 'src/main.ts')],
-    bundle: true,
-    write: false,
-    format: 'iife',
-    target: 'es2022',
-    minify: !watch,
-    legalComments: 'none',
-  });
-  const css = result.outputFiles.find((file) => file.path.endsWith('.css'))?.text;
-  const styles = css ? `<style>${css.replace(/<\/style/gi, '<\\/style')}</style>` : '';
-  const js = result.outputFiles.find((file) => file.path.endsWith('.js')).text.replace(/<\/script/gi, '<\\/script');
-  const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
-  const title = pkg.wubl?.title ?? id;
-  const html = `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>${title}</title>${styles}</head><body><script>${js}</script></body></html>\n`;
-  mkdirSync(join(dir, 'dist'), { recursive: true });
-  writeFileSync(join(dir, 'dist/device.html'), html);
-  const hash = createHash('sha256').update(html).digest('hex');
-  entries.push({ id, title, interactive: pkg.wubl?.interactive === true, role: pkg.wubl?.role ?? 'instrument', hash, html });
+  const built = await buildModule(dir, { minify: !watch, id });
+  writeModule(dir, built);
+  const { title, interactive, role, hash, html } = built;
+  entries.push({ id, title, interactive, role, hash, html });
   console.log(`device ${id.padEnd(12)} ${(html.length / 1024).toFixed(1)} KiB  sha256 ${hash.slice(0, 12)}…`);
 }
 

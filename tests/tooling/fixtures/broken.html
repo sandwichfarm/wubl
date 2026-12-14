@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>sine BROKEN</title></head><body><script>
+// A wubl instrument written by hand against the contract @wubl/cvm sends to a napplet CVM:
+// no SDK, just the runtime-injected NAP-INC binding. BROKEN=1 replies twice per render.
+(() => {
+  const BROKEN = /BROKEN/.test(document.title);
+  const inc = window.napplet && window.napplet.inc;
+  let ch = null, sr = 48000, level = 0.5;
+  const voices = new Map();
+  const timer = setTimeout(() => { document.body.textContent = 'This is a wubl module. Open it in wubl: https://wubl.one'; }, 4000);
+  if (!inc) return;
+  inc.channel.onOpened((h) => {
+    if (ch) { h.close(); return; }
+    ch = h; clearTimeout(timer);
+    h.on((e) => {
+      const m = e.payload || {};
+      if (m.type === 'configure') { sr = m.sampleRate; h.emit({ type: 'ready' }); }
+      else if (m.type === 'render') {
+        const pcm = new Float32Array(m.frames * 2);
+        let i = 0;
+        const run = (to) => { for (; i < to; i++) { let s = 0; for (const v of voices.values()) { s += Math.sin(2 * Math.PI * v.ph) * v.g; v.ph += v.f / sr; } pcm[i * 2] = pcm[i * 2 + 1] = s * level; } };
+        for (const ev of m.events) {
+          run(ev.t - m.t0);
+          if (ev.kind === 'on') voices.set(ev.note, { ph: 0.25, f: 440 * 2 ** ((ev.note - 69) / 12), g: ev.vel * 0.3 });
+          else if (ev.kind === 'off') voices.delete(ev.note);
+          else if (ev.kind === 'panic') voices.clear();
+          else if (ev.kind === 'param' && ev.id === 'level') level = ev.value;
+        }
+        run(m.frames);
+        h.emit({ type: 'block', t0: m.t0, frames: m.frames, pcm });
+        if (BROKEN) h.emit({ type: 'block', t0: m.t0, frames: m.frames, pcm });
+      }
+    });
+    h.emit({ type: 'hello', protocol: '0.3.0', name: 'sine', role: 'instrument', encodings: ['f32'],
+      params: [{ id: 'level', name: 'LEVEL', min: 0, max: 1, default: 0.5 }], pages: [{ name: 'MAIN', params: ['level'] }] });
+  });
+})();
+</script></body></html>

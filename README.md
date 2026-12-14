@@ -47,6 +47,7 @@ The sidebar's **AGENT** view lets Claude work the studio and write new modules f
 | `packages/op1` | the OP-1 modules' shared layer: screens (canvas), synth voices and play modes, effect mix, meter |
 | `apps/studio/src/agent` | the agent: one tool set for the built-in Claude agent, WebMCP (browser, experimental) and the desktop's local MCP endpoint, plus modules written at runtime. See [docs/agent.md](docs/agent.md) |
 | `skills/build-device` | **how to build a device for wubl**, plus a template that passes conformance |
+| `packages/cli` · `conformance` · `sdk` · `shim` · `cvm`, `skills/wubl-*` | **module tooling**: the `wubl` CLI (`pnpm wubl`), conformance, SDK, shim, skills and CVM generation, as thin wrappers over [napplet/napplet](https://github.com/napplet/napplet) (MIT). See [docs/tooling.md](docs/tooling.md) |
 
 Docs: [MVP and roadmap](docs/00-mvp-and-roadmap.md) · [Architecture](docs/01-architecture.md) · [Spike report](docs/spike-report.md) · [Design philosophy](DESIGN.md) · [Mockups](docs/mockups/)
 
@@ -56,6 +57,8 @@ Docs: [MVP and roadmap](docs/00-mvp-and-roadmap.md) · [Architecture](docs/01-ar
 pnpm test           # engine timing, protocol, SDK and every device's conformance
 pnpm type-check
 pnpm test:e2e       # headless Chromium: real device frames, real kehto routing, real worklet
+pnpm test:tooling   # wubl conformance on built modules + a dry-run deploy through the napplet CLI
+pnpm wubl check acid
 ```
 
 ## How it works, in four lines

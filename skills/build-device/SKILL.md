@@ -32,6 +32,8 @@ Protocol source: `packages/protocol/src/index.ts`. NAP-INC contract: napplet/nap
 
 ## Steps
 
+The `wubl` CLI (`packages/cli`, see the **wubl-module** skill) wraps these steps: `wubl new <id> [--effect]` does step 1, `wubl check <id>` runs conformance on the built file, and `wubl deploy` publishes with the `wubl` topic.
+
 1. **Copy the template**: `cp -r skills/build-device/template devices/<id>`, then:
    - in `devices/<id>/package.json`, set `name` (`@wubl/device-<id>`) and `wubl.title`/`wubl.role`;
    - in `src/device.ts`, set `definition.name`, which is the name the shell shows;

@@ -4,5 +4,5 @@
   "private": true,
   "type": "module",
   "exports": { ".": "./src/index.ts", "./conformance": "./src/conformance.ts" },
-  "dependencies": { "@wubl/protocol": "workspace:*" }
+  "dependencies": { "@wubl/protocol": "workspace:*", "@wubl/sdk": "workspace:*" }
 }

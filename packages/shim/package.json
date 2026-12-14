@@ -1,0 +1,16 @@
+{
+  "name": "@wubl/shim",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The napplet runtime shim, cut down to the three NAP domains a wubl module gets: inc, theme, resource.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./prelude": "./src/prelude.ts"
+  },
+  "dependencies": {
+    "@napplet/core": "^0.45.0",
+    "@napplet/nap": "^0.45.0",
+    "@wubl/sdk": "workspace:*"
+  }
+}

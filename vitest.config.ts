@@ -25,6 +25,8 @@ export default defineConfig({
         },
       },
       { extends: true, test: { name: 'timed', include: timed } },
+      // Needs headless Chromium and the napplet CLI: `pnpm test:tooling` (its own CI job).
+      { extends: true, test: { name: 'tooling', include: ['tests/tooling/**/*.test.ts'] } },
     ],
   },
 });
