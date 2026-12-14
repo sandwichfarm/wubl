@@ -116,6 +116,16 @@ export async function deploy(o: DeployOptions): Promise<number> {
   log(section(o.dryRun ? 'napplet deploy · dry run' : 'napplet deploy'));
   const shown = ['deploy', ...(o.dryRun ? ['--dry-run'] : []), '--source-dir', PUBLISH_DIR, ...(o.passthrough.length ? ['…'] : [])];
   log(info(`${c.text('napplet')} ${c.muted(shown.join(' '))} ${c.muted('(upstream, --json -i)')}`));
+  // A real publish is preceded by a dry run with the same settings: nothing is sent unless every manifest carries #wubl.
+  if (!o.dryRun) {
+    const pre = await runNapplet([...args, '--dry-run'], { cwd: o.dir });
+    let preReport: DeployReport | null = null;
+    try { preReport = JSON.parse(pre.stdout) as DeployReport; } catch { /* reported below */ }
+    if (!preReport) { console.error(bad(c.text('napplet deploy --dry-run failed'))); console.error(c.muted((pre.stderr || pre.stdout).trim())); return pre.code || 1; }
+    const missing = untagged(preReport);
+    if (missing.length) { console.error(bad(`${c.text('refusing to publish: no')} ${c.orange('#' + WUBL_TOPIC)} ${c.text('on')} ${missing.join(', ')}`)); return 1; }
+    log(ok(`${c.text('dry run: every manifest carries')} ${c.orange('#' + WUBL_TOPIC)}`));
+  }
   const r = await runNapplet(args, { cwd: o.dir });
   let report: DeployReport;
   try { report = JSON.parse(r.stdout) as DeployReport; }

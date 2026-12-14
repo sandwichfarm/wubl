@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { homedir } from 'node:os';
 import { renderReport, runConformance, upstreamCli } from '@wubl/conformance';
 import { WUBL_DOMAINS, WUBL_NAPS, LINKS } from '@wubl/sdk';
 import { bad, banner, c, credit, field, info, ok, section, setColor, warn } from '@wubl/sdk/term';
@@ -84,7 +85,7 @@ async function doctor(): Promise<number> {
   const major = Number(process.versions.node.split('.')[0]);
   line(major >= 24, 'node', `${process.versions.node}${major >= 24 ? '' : ' (24+ runs TypeScript directly)'}`);
   const repo = findRepo();
-  line(!!repo, 'wubl repo', repo ?? 'not inside one; new and make write to devices/ there', true);
+  line(!!repo, 'wubl repo', repo ? repo.replace(homedir(), '~') : 'not inside one; new and make write to devices/ there', true);
   const n = resolveNapplet();
   line(!!n, 'napplet cli', n ? `${n.version} via ${n.via}` : `${NAPPLET_CLI}+ needed for deploy: curl -fsSL https://napplet.run/install.sh | sh`, true);
   let upstream = '';

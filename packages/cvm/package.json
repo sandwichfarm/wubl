@@ -4,7 +4,6 @@
   "private": true,
   "description": "Generate wubl modules with a napplet CVM (napplet/cvm over ContextVM): frames the idea with the wubl device contract, fetches and verifies the artifact.",
   "type": "module",
-  "license": "MIT",
   "exports": { ".": "./src/index.ts" },
   "dependencies": {
     "@wubl/protocol": "workspace:*",

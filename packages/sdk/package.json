@@ -4,7 +4,6 @@
   "private": true,
   "description": "The napplet SDK, cut down to what a wubl module needs: NAP-INC, NAP-THEME and NAP-RESOURCE, plus wubl shell detection.",
   "type": "module",
-  "license": "MIT",
   "exports": {
     ".": "./src/index.ts",
     "./brand": "./src/brand.ts",
