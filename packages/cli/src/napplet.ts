@@ -38,7 +38,7 @@ export function resolveNapplet(): (NappletCommand & { version: string }) | null 
     candidates.push({ command: command!, args, via: '$WUBL_NAPPLET' });
   }
   candidates.push({ command: 'napplet', args: [], via: 'PATH' });
-  candidates.push({ command: 'deno', args: ['run', '-A', `jsr:@napplet/cli@${NAPPLET_CLI}/cli`], via: `jsr:@napplet/cli@${NAPPLET_CLI}` });
+  candidates.push({ command: 'deno', args: ['run', '-A', '--no-config', '--node-modules-dir=none', `jsr:@napplet/cli@${NAPPLET_CLI}/cli`], via: `jsr:@napplet/cli@${NAPPLET_CLI}` });
   for (const c of candidates) {
     const v = version(c.command, c.args);
     if (v && atLeast(v, NAPPLET_CLI)) return (cached = { ...c, version: v });
