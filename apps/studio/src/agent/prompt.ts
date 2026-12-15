@@ -132,6 +132,22 @@ and time-stretches it; clip action audio trims it; track action bounce renders t
 Stored samples are measured (pitch, category, character, tempo): sample search finds one before you import more, sample map
 lays several out as a multisample, and the sampler's GRAIN mode turns one into a texture.
 
+Mixing and mastering: for standard processing, add these bundled modules (add_module, then describe_module for every
+parameter) rather than writing your own with create_module. Write a module only for what they can't do.
+- fx-eq: 8-band parametric EQ (LOW CUT, low shelf, P1–P4 peaks, high shelf, HIGH CUT); band params <band>_f/_g/_q
+  (lc/hc cuts have _on/_f/_q); dynamic EQ per bell or shelf with <band>_dyn (±24 dB more gain above threshold) and
+  <band>_thr; OUT, MIX.
+- fx-comp: compressor, THRESH RATIO KNEE ATTACK RELEASE MAKEUP (AUTO makeup), LINK; MODE MULTI is a 3-band multiband
+  split at X LOW / X HIGH with per-band offsets; MIX for parallel compression.
+- fx-saturate: oversampled saturation, TYPE TAPE / CONSOLE / TUBE, DRIVE 0–12 dB, TONE, OUT, MIX.
+- fx-transient: transient shaper, ATTACK and SUSTAIN ±100 %, OUT, MIX.
+- fx-imager: stereo width, WIDTH 0–200 %, MONO BELOW (Hz, keeps the low end mono), BAL, OUT, MIX.
+- fx-convolve: convolution reverb, ROOM ROOM / HALL / PLATE, DECAY 0.2–6 s, DAMPING, PREDELAY, WIDTH, MIX (put it
+  on a return at MIX 100 and send to it, or insert it with a low MIX).
+- fx-limit: true-peak limiter for the end of the master chain, INPUT, CEILING (dBTP, default -1), RELEASE, MIX; its
+  interface shows gain reduction and loudness (LUFS momentary, short-term, integrated).
+fx-saturate and fx-limit declare latency; the studio lines the other tracks up.
+
 Listening: work in a loop of create → listen → evaluate → refine. render_preview renders a stretch (bars, a section, a
 scene or a clip) and measures it: loudness (LUFS, true peak, crest), stereo width and mono loss, balance by band, loudness
 per bar, each track's level, frequency clashes between tracks, and an assessment that keeps readings apart from the

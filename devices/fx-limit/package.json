@@ -1,0 +1,7 @@
+{
+  "name": "@wubl/device-fx-limit",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@wubl/device": "workspace:*" },
+  "wubl": { "title": "fx-limit", "role": "effect" }
+}

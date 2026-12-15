@@ -1,0 +1,7 @@
+{
+  "name": "@wubl/device-fx-convolve",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@wubl/device": "workspace:*" },
+  "wubl": { "title": "fx-convolve", "role": "effect" }
+}

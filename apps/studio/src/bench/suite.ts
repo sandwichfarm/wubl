@@ -395,11 +395,12 @@ async function effectChecks(runs: Runs, h: Hello, want: (id: CheckId) => boolean
       const input = mix(sine(S(0.6), 330, 0.4), noise(S(0.6), 0.1));
       const r = await runs.play('dry', { frames: S(0.6), input, params: { [mixP.id]: 0 } });
       let err = 0;
-      // After 0.3 s: a smoothed MIX has had time to arrive at 0.
-      for (let i = S(0.3) * 2; i < r.pcm.length; i++) err = Math.max(err, Math.abs(r.pcm[i]! - input[i]!));
+      // After 0.3 s: a smoothed MIX has had time to arrive at 0. A declared latency delays the dry path too.
+      const lat = 2 * (h.latency ?? 0);
+      for (let i = S(0.3) * 2; i < r.pcm.length; i++) err = Math.max(err, Math.abs(r.pcm[i]! - input[i - lat]!));
       checks.push(err <= 1e-5
         ? pass('dry', `${fmt(dbOf(err))}`, `${mixP.name} 0 passes the input through unchanged`)
-        : { id: 'dry', status: 'fail', value: fmt(dbOf(err)), detail: `${mixP.name} 0 is not the dry signal: off by up to ${fmt(dbOf(err))}`, hint: 'At MIX 0 write the input sample straight to the output (no filter, gain or latency on the dry path).' });
+        : { id: 'dry', status: 'fail', value: fmt(dbOf(err)), detail: `${mixP.name} 0 is not the dry signal: off by up to ${fmt(dbOf(err))}`, hint: 'At MIX 0 write the input sample straight to the output (no filter or gain on the dry path; delay it by exactly the declared latency, if any).' });
     }
   }
 
