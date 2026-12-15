@@ -18,7 +18,7 @@ pnpm wubl doctor
 
 wubl's tools for module authors are thin wrappers over [napplet/napplet](https://github.com/napplet/napplet) (MIT). wubl adds its device protocol, brand and defaults; signing, Blossom, relays, NIP-5D boot and sandbox checks stay upstream's. Nothing is forked: upstream fixes arrive with a version bump. The summary is `docs/tooling.md`, and every command's help text is on the [CLI reference](/reference/cli).
 
-All of these are private workspace packages. Inside the repository the CLI runs as `pnpm wubl <command>` (`packages/cli/bin/wubl.mjs`).
+These packages are published as `@wubl/*` on JSR and `@wubl.one/*` on npm (see [Packages](/tooling/packages)); `npm install -g @wubl.one/cli` gives the `wubl` command. Inside the repository the CLI runs as `pnpm wubl <command>` (`packages/cli/bin/wubl.mjs`).
 
 ## What each wrapper adds
 

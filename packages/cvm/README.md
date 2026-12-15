@@ -2,7 +2,17 @@
 
 Generate wubl modules with a napplet CVM (napplet/cvm over ContextVM): frames the idea with the wubl device contract, fetches and verifies the artifact.
 
-Part of wubl's [module tooling](../../docs/tooling.md).
+## Install
+
+```sh
+npm install @wubl.one/cvm        # npm
+deno add jsr:@wubl/cvm           # Deno / JSR
+npx jsr add @wubl/cvm            # JSR from Node
+```
+
+The package is `@wubl/cvm` on JSR and `@wubl.one/cvm` on npm (the `@wubl` npm scope belongs to someone else). The examples in the docs import `@wubl/cvm`; with npm either import `@wubl.one/cvm`, or alias it once in `package.json`: `"@wubl/cvm": "npm:@wubl.one/cvm@^0.1.0"`.
+
+Docs: https://docs.wubl.one/dev/tooling/ · every package: https://docs.wubl.one/dev/tooling/packages
 
 ## Credits
 

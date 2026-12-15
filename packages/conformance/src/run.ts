@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -38,10 +38,13 @@ export interface RunOptions extends PageOptions {
 const here = dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 
+/** The in-page harness: `page.ts` from source (workspace, JSR), `page.js` from the compiled npm package. */
+const pageEntry = (): string => (existsSync(join(here, 'page.ts')) ? join(here, 'page.ts') : join(here, 'page.js'));
+
 let pageBundle: Promise<string> | null = null;
 function bundle(): Promise<string> {
   pageBundle ??= build({
-    entryPoints: [join(here, 'page.ts')], bundle: true, write: false, format: 'iife', target: 'es2022', legalComments: 'none',
+    entryPoints: [pageEntry()], bundle: true, write: false, format: 'iife', target: 'es2022', legalComments: 'none',
   }).then((r) => r.outputFiles[0]!.text);
   return pageBundle;
 }

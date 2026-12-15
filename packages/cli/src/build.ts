@@ -7,7 +7,7 @@ export interface ModuleMeta { readonly id: string; readonly title: string; reado
 export interface BuiltModule extends ModuleMeta { readonly html: string; readonly hash: string }
 
 /** Read a module's `package.json` `wubl` block. */
-export function readMeta(dir: string, id = dir.split('/').filter(Boolean).pop()!): ModuleMeta {
+export function readMeta(dir: string, id: string = dir.split('/').filter(Boolean).pop()!): ModuleMeta {
   const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { wubl?: { title?: string; role?: string; interactive?: boolean } };
   return { id, title: pkg.wubl?.title ?? id, role: pkg.wubl?.role === 'effect' ? 'effect' : 'instrument', interactive: pkg.wubl?.interactive === true };
 }

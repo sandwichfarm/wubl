@@ -13,7 +13,7 @@ export { runDevice, type RunOptions, type SurfaceApi } from './runtime.ts';
 export * from '@wubl/protocol';   // types, checkHello, encodePcm, decodePcm, paramFromUnit, unitFromParam, formatParam
 ```
 
-`@wubl/device` is a private workspace package (`packages/device`); a module in `devices/<id>` depends on it as `"@wubl/device": "workspace:*"`. It has two entry points: `@wubl/device` and `@wubl/device/conformance` ([Testing a module](/sdk/testing)). It implements every device-side rule of the [protocol](/protocol/), so a module never handles messages by hand.
+`@wubl/device` (`packages/device`) is published as `@wubl/device` on JSR and `@wubl.one/device` on npm ([Packages](/tooling/packages) covers installing and the import names). A module in `devices/<id>` depends on the workspace copy, `"@wubl/device": "workspace:*"`. It has two entry points: `@wubl/device` and `@wubl/device/conformance` ([Testing a module](/sdk/testing)). It implements every device-side rule of the [protocol](/protocol/), so a module never handles messages by hand.
 
 A definition is a plain object typed `DeviceDefinition`, passed to `runDevice`. A module is two files: `src/device.ts` exports a `DeviceDefinition` (pure, no DOM, testable in Node), and `src/main.ts` calls `runDevice` with it.
 

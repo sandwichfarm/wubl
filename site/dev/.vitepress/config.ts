@@ -34,6 +34,7 @@ export default suiteConfig({
     ] },
     { text: 'Tooling', items: [
       { text: 'overview', link: '/tooling/' },
+      { text: 'packages', link: '/tooling/packages' },
       { text: 'publishing', link: '/tooling/publishing' },
       { text: 'outside wubl', link: '/tooling/outside-wubl' },
     ] },

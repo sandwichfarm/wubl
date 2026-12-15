@@ -1,5 +1,5 @@
 import { PROTOCOL_VERSION, checkHello, type Block, type DeviceEvent, type DeviceToShell } from '@wubl/protocol';
-import { createDeviceCore, type DeviceDefinition } from './core.ts';
+import { createDeviceCore, type DeviceCore, type DeviceDefinition } from './core.ts';
 
 export interface ConformanceResult {
   readonly ok: boolean;
@@ -59,7 +59,7 @@ export function harnessOver(out: DeviceToShell[], deliver: (msg: unknown) => voi
 }
 
 /** Drive a device through the protocol headlessly and collect every reply. */
-export function harness(def: DeviceDefinition): Harness & { readonly core: ReturnType<typeof createDeviceCore> } {
+export function harness(def: DeviceDefinition): Harness & { readonly core: DeviceCore } {
   const out: DeviceToShell[] = [];
   const core = createDeviceCore(def, (m) => out.push(m));
   core.start();

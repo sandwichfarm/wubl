@@ -93,7 +93,17 @@ export interface DeviceView {
  * the processor and replies. Pure enough to run under Node, which is how the
  * conformance harness tests a device without a browser.
  */
-export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell) => void, clock: () => number = () => 0) {
+/** What `createDeviceCore` returns: the device side of the protocol, transport-free. */
+export interface DeviceCore {
+  readonly hello: Hello;
+  view(): DeviceView;
+  start(): void;
+  /** Report a parameter change made on the surface. The shell echoes it back as a scheduled event. */
+  setParam(id: string, value: number): void;
+  handle(payload: unknown): void;
+}
+
+export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell) => void, clock: () => number = () => 0): DeviceCore {
   let proc: DeviceProcessor | null = null;
   let encoding: Encoding = 'f32';
   let sampleRate = 48000;
@@ -211,4 +221,3 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
   };
 }
 
-export type DeviceCore = ReturnType<typeof createDeviceCore>;

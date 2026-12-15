@@ -1,0 +1,136 @@
+# Publish wubl's packages to JSR (@wubl/*) and npm (@wubl.one/*) when a version tag is pushed.
+#
+#   node scripts/release/version.mjs 0.2.0   # bump all seven packages
+#   git commit -am "Release 0.2.0" && git tag v0.2.0 && git push origin main v0.2.0
+#
+# Both registries authenticate with GitHub OIDC (no tokens). npm's trusted publisher for each
+# @wubl.one package and JSR's repository link for each @wubl package must name this repository
+# (sandwichfarm/wubl) and, for npm, this file (release.yml); renaming the file breaks npm
+# publishing. See docs/releasing.md.
+#
+# Run it by hand (Actions → release → Run workflow) on a branch to check everything without
+# publishing, or on a tag with "dry run" off to retry a release; versions already published are
+# skipped on both registries.
+name: release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Check and pack only; publish nothing (publishing also needs a tag ref)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PUBLISH: ${{ github.ref_type == 'tag' && (github.event_name == 'push' || inputs.dry_run == false) }}
+
+jobs:
+  # Everything that can fail without publishing: versions agree with the tag, type-check and unit
+  # tests, the JSR dry run, and the npm build installed and used from tarballs.
+  verify:
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ env.PUBLISH }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: pnpm
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: pnpm install --frozen-lockfile
+      - name: Versions agree
+        run: node scripts/release/check.mjs ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+      - name: Type-check
+        run: pnpm type-check
+      - name: Test
+        run: pnpm test
+      - name: JSR dry run
+        run: deno publish --dry-run
+      - name: Build and pack for npm
+        run: node scripts/release/npm.mjs --pack
+      - name: Install the tarballs and use them
+        run: node scripts/release/smoke.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-packages
+          path: .release/npm
+          include-hidden-files: true
+          if-no-files-found: error
+
+  jsr:
+    needs: verify
+    if: needs.verify.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: pnpm
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: pnpm install --frozen-lockfile
+      # Publishes every member of the root deno.json workspace (packages/*/deno.json), rewriting
+      # imports between them to jsr:@wubl/<id>. Versions already on JSR are skipped.
+      - name: Publish to JSR
+        run: deno publish
+
+  npm:
+    needs: verify
+    if: needs.verify.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm 11.5.1 or later.
+      - name: npm version
+        run: |
+          npm --version
+          node -e "const [a,b,c]=process.argv[1].split('.').map(Number);process.exit(a>11||(a===11&&(b>5||(b===5&&c>=1)))?0:1)" "$(npm --version)" || npm install -g npm@latest
+      # Publish exactly what verify built and tested.
+      - uses: actions/download-artifact@v4
+        with:
+          name: npm-packages
+          path: .release/npm
+      - name: Publish to npm
+        run: node scripts/release/publish-npm.mjs
+
+  github-release:
+    needs: [jsr, npm]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && exit 0
+          flags=(--generate-notes)
+          [[ "$TAG" == *-* ]] && flags+=(--prerelease)
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" "${flags[@]}"
