@@ -56,8 +56,8 @@ export type RenderWhat = readonly { row: number; bars: number }[] | { readonly s
 export type DeviceStatus = 'loading' | 'streaming' | 'starved' | 'stopped';
 
 /**
- * A module's health. running: blocks are coming back; not answering: ready but no block in the last second while
- * the engine asks; idle: ready, but the engine is not asking (audio off), so it cannot be told; stopped: with the
+ * A module's health. running: blocks are coming back; not answering: ready, asked for blocks, none in the last
+ * second; idle: ready, but nothing asks it for blocks (audio off, or an effect behind a stopped instrument); stopped: with the
  * error; loading; missing: not in the project.
  */
 export interface ModuleHealth {
@@ -685,7 +685,9 @@ export class Studio {
     const ticking = performance.now() - this.lastWatch < 1000;
     const since = s ? Math.round(performance.now() - s.lastBlockAt) : null;
     const state: ModuleHealth['state'] = !info ? 'missing' : info.status === 'stopped' ? 'stopped' : !s?.ready ? 'loading'
-      : !ticking ? 'idle' : s.blocks > 0 && since !== null && since < 1000 ? 'running' : 'not answering';
+      : s.blocks > 0 && since !== null && since < 1000 ? 'running'
+      // Asked and silent is a fault; not asked (audio off, or nothing upstream feeds an effect) cannot be told.
+      : ticking && s.outstanding > 0 ? 'not answering' : 'idle';
     return {
       id: instanceId, kind: info?.kind ?? '', track: info?.track ?? -1, slot: info?.slot ?? -1, title: info?.hello?.name ?? info?.kind ?? '',
       state, ...(info?.error ? { error: info.error } : {}), blocks: s?.blocks ?? 0, last_block_ms: since,
