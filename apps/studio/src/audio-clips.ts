@@ -177,12 +177,17 @@ export function stretchRatio(a: AudioClip, songBpm: number): number | string {
   return r;
 }
 
-/** Warped clips whose stretched copy is missing or for another tempo. */
-export function needsStretch(p: Project): { track: number; slot: number; clip: Clip }[] {
+/** Whether a warped clip's stretched copy is in place for `songBpm` (`have`: the copy's bytes are stored). */
+export function stretchReady(a: AudioClip, songBpm: number, have: (id: string) => boolean = () => true): boolean {
+  return Math.abs(a.bpm - songBpm) <= 1e-6 || (!!a.stretched && Math.abs(a.stretched.bpm - songBpm) <= 1e-6 && have(a.stretched.sample));
+}
+
+/** Warped clips whose stretched copy is missing (or its bytes are gone, per `have`) or for another tempo. */
+export function needsStretch(p: Project, have?: (id: string) => boolean): { track: number; slot: number; clip: Clip }[] {
   const out: { track: number; slot: number; clip: Clip }[] = [];
   p.tracks.forEach((t, track) => t.slots.forEach((c, slot) => {
     const a = c?.audio;
-    if (c && a?.warp && (!a.stretched || Math.abs(a.stretched.bpm - p.bpm) > 1e-6) && Math.abs(a.bpm - p.bpm) > 1e-6) out.push({ track, slot, clip: c });
+    if (c && a?.warp && !stretchReady(a, p.bpm, have)) out.push({ track, slot, clip: c });
   }));
   return out;
 }

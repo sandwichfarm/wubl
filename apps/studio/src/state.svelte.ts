@@ -13,7 +13,7 @@ import * as arr from './arrange.ts';
 import { quantiseNotes, type QuantiseOptions } from './quantise.ts';
 import { describeChange, historyRows, type Actor, type HistoryRow, type Step } from './history.ts';
 import { AudioWork, type BounceOptions, type BounceResult, type Fail, type PlaceResult, type SliceResult, type StretchResult, type TakeState } from './audio-work.ts';
-import type { AudioPatch, SliceMode } from './audio-clips.ts';
+import { stretchReady, type AudioPatch, type SliceMode } from './audio-clips.ts';
 import type { SampleInfo } from './samples.ts';
 
 // ------------------------------------------------------------------ layout
@@ -235,6 +235,8 @@ export class Store {
       this.live = this.studio.live;
       this.liveLevel = this.studio.liveLevel;
       this.liveError = this.studio.liveError;
+      // The input went away (an error, released) mid-take: keep what arrived.
+      if (this.take && this.live !== 'on') void this.stopTake(true);
     });
     try {
       this.userPresets = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? '{}') as Record<string, Layout>;
@@ -1215,7 +1217,8 @@ export class Store {
     const t = this.project.tracks[track];
     const view = this.tracks[track];
     // A take on this track ends on the next launch quantum, whatever is launched (its own cell too).
-    if (this.take?.track === track) { void this.stopTake(); if (!t?.slots[slot] || this.take.slot === slot) return; }
+    const take = this.take;
+    if (take?.track === track) { void this.stopTake(); if (!t?.slots[slot] || take.slot === slot) return; }
     // ● on and the track armed: launching an empty cell records a take into it.
     else if (this.rec && this.armed === track && t && !t.slots[slot] && !this.take) { void this.recordTake(track, slot); return; }
     if (!t?.slots[slot]) { this.studio.scheduler.launch(track, null); return; }
@@ -1250,14 +1253,14 @@ export class Store {
     if (!clip || !a?.warp) return 'off';
     const st = this.stretching[clip.id];
     if (st) return st;
-    if (Math.abs(a.bpm - this.project.bpm) < 1e-6 || (a.stretched && Math.abs(a.stretched.bpm - this.project.bpm) < 1e-6)) return 'ready';
-    return 'waiting';
+    return stretchReady(a, this.project.bpm, this.audioWork.have) ? 'ready' : 'waiting';
   }
   /** Arm (or disarm) a track for recording takes. Arming asks for the microphone, so call it from a click. */
   toggleArm(track = this.track): void {
     if (this.armed === track) {
       this.armed = null;
-      if (this.take?.track === track) void this.stopTake();
+      // At once: the input is about to go.
+      if (this.take?.track === track) void this.stopTake(true);
       // Keep the input on while a sidechain listens to it.
       if (!this.project.tracks.some((t) => t.instrument?.sidechain === LIVE)) this.disarmLive();
       return;

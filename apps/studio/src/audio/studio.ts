@@ -412,12 +412,18 @@ export class Studio {
     const mounts: Promise<void>[] = [];
     for (const [id, w] of wanted) {
       const existing = this.devices.get(id);
-      if (existing) { (existing.info as { track: number }).track = w.track; (existing.info as { slot: number }).slot = w.slot; continue; }
+      if (existing) {
+        if (existing.info.track !== w.track) existing.seenSlots = undefined;
+        (existing.info as { track: number }).track = w.track; (existing.info as { slot: number }).slot = w.slot;
+        continue;
+      }
       if (this.mounting.has(id)) continue;
       this.mounting.add(id);
       mounts.push(this.mountDevice(w.ref, w.track, w.slot).finally(() => this.mounting.delete(id)));
     }
     this.emit();
+    // A sampler that moved to another track needs that track's samples.
+    this.syncSamples();
     if (mounts.length === 0) { this.pushGains(); return; }
     // Mounting frames (parse + compile) stalls the main thread; that is a load transient, not an underrun.
     this.quiet.begin();

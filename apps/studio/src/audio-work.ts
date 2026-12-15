@@ -10,13 +10,13 @@
  */
 import { audioBars, guessBpm, MAX_SAMPLE_FRAMES, PPQ, resample, SAMPLE_RATE as STORE_RATE, SCENES, TICKS_PER_BAR, type Clip, type Project } from '@wubl/engine';
 import type { Store } from './state.svelte.ts';
-import { bounceTarget, clipName, findClip, needsStretch, newAudioClip, patchAudio, placeAudioClip, samplesUsed, sliceClip, slicePoints, stretchRatio, withStretched, type AudioPatch, type BounceWhat, type SliceMode } from './audio-clips.ts';
+import { bounceTarget, clipName, findClip, needsStretch, stretchReady, newAudioClip, patchAudio, placeAudioClip, samplesUsed, sliceClip, slicePoints, stretchRatio, withStretched, type AudioPatch, type BounceWhat, type SliceMode } from './audio-clips.ts';
 import { decodeAudioFile, deleteSampleBytes, getSample, listSamples, onSamplesChanged, putSample, regionMono, sampleInfo, sampleUsage, type SampleInfo } from './samples.ts';
 import { stretchPcm } from './audio/stretcher.ts';
 import { SAMPLE_RATE } from './audio/studio.ts';
 import type { RenderWhat } from './audio/studio.ts';
 
-export type Fail = { readonly ok: false; readonly reason: string };
+export type Fail = { readonly ok: false; readonly reason: string; /** The clip or tempo changed meanwhile (a stretch): worth another go. */ readonly superseded?: true };
 export type PlaceResult = { readonly ok: true; readonly track: number; readonly slot: number; readonly clip: string; readonly sample: string; readonly sampler: 'keep' | 'add' | 'replace' } | Fail;
 export type StretchResult = { readonly ok: true; readonly sample: string; readonly bpm: number; readonly lengthTicks: number } | Fail;
 export type SliceResult = { readonly ok: true; readonly slices: number } | Fail;
@@ -57,6 +57,9 @@ export class AudioWork {
   private infos = new Map<string, SampleInfo>();
   /** (source, ratio) → stretched sample id, so toggling a tempo back and forth renders once. */
   private readonly stretches = new Map<string, Promise<string>>();
+  /** Clip id → the (sample, bpm, song bpm) whose automatic stretch failed: not retried until that changes. */
+  private readonly stretchFailed = new Map<string, string>();
+  private samplesLoaded = false;
   /** Clips (by id) with a stretch in flight → the promise. */
   private readonly inflight = new Map<string, Promise<StretchResult>>();
   private stretchTimer = 0;
@@ -68,8 +71,12 @@ export class AudioWork {
 
   constructor(private readonly s: Store) {
     onSamplesChanged(() => void this.refreshSamples());
-    void this.refreshSamples();
+    // A loaded song may have warped clips waiting for a stretch: look once the store is read.
+    void this.refreshSamples().then(() => { this.samplesLoaded = true; this.projectChanged(); });
   }
+
+  /** Whether a sample's bytes are stored (true until the store has been read). */
+  readonly have = (id: string): boolean => !this.samplesLoaded || this.infos.has(id);
 
   async refreshSamples(): Promise<void> {
     const all = await listSamples();
@@ -182,7 +189,10 @@ export class AudioWork {
   projectChanged(): void {
     clearTimeout(this.stretchTimer);
     this.stretchTimer = window.setTimeout(() => {
-      for (const { clip } of needsStretch(this.s.project)) if (!this.inflight.has(clip.id)) void this.stretchById(clip.id, false);
+      for (const { clip } of needsStretch(this.s.project, this.have)) {
+        if (this.inflight.has(clip.id) || this.stretchFailed.get(clip.id) === this.failKey(clip)) continue;
+        void this.stretchById(clip.id, false);
+      }
     }, 400);
   }
 
@@ -203,14 +213,20 @@ export class AudioWork {
   private stretchById(clipId: string, explicit: boolean): Promise<StretchResult> {
     const running = this.inflight.get(clipId);
     if (running) return running;
-    const job = this.runStretch(clipId, explicit).finally(() => {
+    const job = this.runStretch(clipId, explicit).then((r) => {
       this.inflight.delete(clipId);
-      // The tempo or clip may have moved on meanwhile.
-      if (needsStretch(this.s.project).some((x) => x.clip.id === clipId)) this.projectChanged();
+      const c = findClip(this.s.project, clipId)?.clip;
+      if (r.ok || !c) this.stretchFailed.delete(clipId);
+      // The tempo or clip moved on meanwhile: go again. A real failure waits until the clip or tempo changes.
+      else if (r.superseded) this.projectChanged();
+      else this.stretchFailed.set(clipId, this.failKey(c));
+      return r;
     });
     this.inflight.set(clipId, job);
     return job;
   }
+
+  private failKey(c: Clip): string { return `${c.audio?.sample}|${c.audio?.bpm}|${this.s.project.bpm}`; }
 
   private status(clipId: string, v: string | null): void {
     const { [clipId]: _, ...rest } = this.s.stretching;
@@ -222,14 +238,14 @@ export class AudioWork {
     const a = found?.clip.audio;
     if (!found || !a) return fail('not an audio clip');
     const bpm = this.s.project.bpm;
-    if (a.stretched && Math.abs(a.stretched.bpm - bpm) < 1e-6) return { ok: true, sample: a.stretched.sample, bpm, lengthTicks: found.clip.lengthTicks };
+    if (a.stretched && stretchReady(a, bpm, this.have)) return { ok: true, sample: a.stretched.sample, bpm, lengthTicks: found.clip.lengthTicks };
     const ratio = stretchRatio(a, bpm);
     if (typeof ratio === 'string') { this.status(clipId, ratio); return fail(ratio); }
     let id: string;
     if (Math.abs(ratio - 1) < 1e-9) id = a.sample;
     else {
       const key = `${a.sample}|${ratio}`;
-      let p = this.stretches.get(key);
+      let p = this.stretchIds.has(key) && !this.infos.has(this.stretchIds.get(key)!) ? undefined : this.stretches.get(key);
       if (!p) {
         const src = this.infos.get(a.sample);
         p = (async () => {
@@ -240,6 +256,7 @@ export class AudioWork {
           const put = await putSample(out.pcm, `${src?.name ?? 'sample'} @ ${bpm} BPM`, { derived: { from: a.sample }, id: out.id });
           if (!put.ok) throw new Error(put.reason);
           this.infos.set(put.id, put.info);
+          this.stretchIds.set(key, put.id);
           return put.id;
         })();
         this.stretches.set(key, p);
@@ -251,11 +268,24 @@ export class AudioWork {
     this.status(clipId, null);
     const now = findClip(this.s.project, clipId);
     const b = now?.clip.audio;
-    if (!now || !b || b.sample !== a.sample || b.bpm !== a.bpm || !b.warp || this.s.project.bpm !== bpm) return fail('the clip or the tempo changed while stretching');
+    if (!now || !b || b.sample !== a.sample || b.bpm !== a.bpm || !b.warp || this.s.project.bpm !== bpm) return { ok: false, reason: 'the clip or the tempo changed while stretching', superseded: true };
     const next = withStretched(now.clip, id, bpm);
     // Automatic re-renders are derived data: kept out of the history, so they never clear redo.
     this.s.edit((p) => setSlot(p, now.track, now.slot, next), explicit ? { label: `stretch ${now.clip.name}` } : { history: false });
+    // The copy for the old tempo goes, unless another clip uses it: each tempo would otherwise keep a full-size
+    // copy in the store and in the sampler. Undo back to it renders it again (see `have`).
+    const old = b.stretched?.sample;
+    if (old && old !== id && old !== a.sample && !samplesUsed(this.s.project).has(old)) void this.forgetStretch(old);
     return { ok: true, sample: id, bpm, lengthTicks: next.lengthTicks };
+  }
+
+  /** (source, ratio) → id of finished stretches, to forget the memo when a copy is deleted. */
+  private readonly stretchIds = new Map<string, string>();
+
+  private async forgetStretch(id: string): Promise<void> {
+    for (const [k, v] of this.stretchIds) if (v === id) { this.stretchIds.delete(k); this.stretches.delete(k); }
+    await deleteSampleBytes(id);
+    this.s.studio.dropSample(id);
   }
 
   // ------------------------------------------------------------ record
@@ -417,7 +447,9 @@ export class AudioWork {
     let pcm: Float32Array;
     let body: number;
     try {
-      const r = await this.s.studio.renderBuffers(what, tail, [{ only, tap: o.tap ?? 'post-fx' }], (x) => { this.s.exportProgress = x; });
+      // One track: post-fx by default (its chain output). Several: post-fader, so mute and solo count as heard.
+      const tap = o.tap ?? (only && only.size === 1 ? 'post-fx' : 'post-fader');
+      const r = await this.s.studio.renderBuffers(what, tail, [{ only, tap }], (x) => { this.s.exportProgress = x; });
       pcm = toStore(r.pcm[0]!.slice());
       body = Math.round(r.bodyFrames * (STORE_RATE / r.sampleRate));
     } catch (e) {

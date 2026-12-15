@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeEach } from 'vitest';
 import { emptyClip, emptyProject, SLICE_NOTE, ROOT_NOTE, TICKS_PER_BAR, type Clip, type Project } from '@wubl/engine';
-import { bounceTarget, clipName, describeAudio, needsStretch, newAudioClip, patchAudio, placeAudioClip, samplerPlacement, samplesUsed, sliceClip, slicePoints, stretchRatio, withStretched } from '../src/audio-clips.ts';
+import { stretchReady, bounceTarget, clipName, describeAudio, needsStretch, newAudioClip, patchAudio, placeAudioClip, samplerPlacement, samplesUsed, sliceClip, slicePoints, stretchRatio, withStretched } from '../src/audio-clips.ts';
 import { describeChange } from '../src/history.ts';
 import { getSample, listSamples, putSample, resetSampleMemory, sampleUsage, deleteSampleBytes, MAX_SAMPLE_FRAMES } from '../src/samples.ts';
 
@@ -127,6 +127,9 @@ describe('stretch', () => {
     expect(stretchRatio(audio({ bpm: 100 }).audio!, 125)).toBe(0.8);
     expect(typeof stretchRatio(audio({ bpm: 40 }).audio!, 200)).toBe('string');
     expect([...samplesUsed(done)].sort()).toEqual([ID, ID2]);
+    // A stretched copy whose bytes are gone (deleted after a tempo change, then undone back to) renders again.
+    expect(needsStretch(done, (id) => id !== ID2)).toHaveLength(1);
+    expect(stretchReady(audio({ bpm: 120 }).audio!, 120, () => false)).toBe(true);
   });
 });
 
