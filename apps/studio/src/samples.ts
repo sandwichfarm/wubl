@@ -9,6 +9,17 @@
  * Without IndexedDB (unit tests) the store lives in memory only.
  */
 import { MAX_SAMPLE_FRAMES, SAMPLE_RATE, sampleId } from '@wubl/engine';
+import type { Traits } from './analysis/sample.ts';
+
+/** What people say about a sample (never inferred): tags, licence, attribution, where it came from, a category that overrides the guess. */
+export interface SampleTags {
+  readonly tags?: readonly string[];
+  /** e.g. own, cc0, cc-by, cc-by-sa, cc-by-nc, royalty-free, all-rights-reserved, or free text. */
+  readonly license?: string;
+  readonly attribution?: string;
+  readonly source?: string;
+  readonly category?: string;
+}
 
 export interface SampleInfo {
   readonly id: string;
@@ -20,6 +31,12 @@ export interface SampleInfo {
   readonly created: number;
   /** A copy the studio rendered (a time-stretch): not listed in the BROWSER, but counted in usage. */
   readonly derived?: { readonly from: string };
+  /** Measured by `characterise` (absent until measured; measured again when TRAITS_VERSION changes). */
+  readonly traits?: Traits;
+  /** What people said about it. */
+  readonly about?: SampleTags;
+  /** An edit of another sample (trim, fade, normalise, pitch): listed, unlike a derived copy. */
+  readonly editOf?: { readonly from: string; readonly how: string };
 }
 
 export type PutResult = { readonly ok: true; readonly id: string; readonly info: SampleInfo; readonly existed: boolean } | { readonly ok: false; readonly reason: string };
@@ -101,7 +118,7 @@ export async function sampleInfo(id: string): Promise<SampleInfo | null> { retur
  * same bytes again is a no-op that returns the same id. Refused over ten
  * minutes or over the budget.
  */
-export async function putSample(pcm: Float32Array, name: string, opts: { derived?: { from: string }; id?: string } = {}): Promise<PutResult> {
+export async function putSample(pcm: Float32Array, name: string, opts: { derived?: { from: string }; id?: string; editOf?: { from: string; how: string }; about?: SampleTags } = {}): Promise<PutResult> {
   const frames = pcm.length >> 1;
   if (frames < 1 || pcm.length !== frames * 2) return { ok: false, reason: 'empty sample' };
   if (frames > MAX_SAMPLE_FRAMES) return { ok: false, reason: `sample is ${(frames / SAMPLE_RATE / 60).toFixed(1)} min: at most 10 min` };
@@ -111,7 +128,7 @@ export async function putSample(pcm: Float32Array, name: string, opts: { derived
   if (have) { pcmCache.set(id, pcm); return { ok: true, id, info: have, existed: true }; }
   const { used } = await sampleUsage();
   if (used + frames * 8 > SAMPLE_BUDGET) return { ok: false, reason: `sample store full: ${mb(used)} of ${mb(SAMPLE_BUDGET)} used, this needs ${mb(frames * 8)}. Delete unused samples` };
-  const info = infoOf(id, name.slice(0, 64) || 'sample', frames, Date.now(), opts.derived);
+  const info: SampleInfo = { ...infoOf(id, name.slice(0, 64) || 'sample', frames, Date.now(), opts.derived), ...(opts.editOf ? { editOf: opts.editOf } : {}), ...(opts.about ? { about: opts.about } : {}) };
   pcmCache.set(id, pcm);
   m.set(id, info);
   if (hasIdb()) {
@@ -129,6 +146,25 @@ export async function putSample(pcm: Float32Array, name: string, opts: { derived
   }
   changed();
   return { ok: true, id, info, existed: false };
+}
+
+/**
+ * Change a stored sample's metadata (traits, what people said, its name). Only the small `meta` record is written,
+ * never the PCM. Returns the new info, or null when there is no such sample.
+ */
+export async function updateSampleInfo(id: string, patch: { traits?: Traits; about?: SampleTags | null; name?: string }, opts: { quiet?: boolean } = {}): Promise<SampleInfo | null> {
+  const m = await loadMeta();
+  const have = m.get(id);
+  if (!have) return null;
+  const { about: _a, ...rest } = have;
+  const about = patch.about === null ? undefined : patch.about ?? have.about;
+  const info: SampleInfo = { ...rest, ...(patch.traits ? { traits: patch.traits } : {}), ...(patch.name ? { name: patch.name.slice(0, 64) } : {}), ...(about ? { about } : {}) };
+  m.set(id, info);
+  if (hasIdb()) {
+    try { await tx([META], 'readwrite', (t) => { t.objectStore(META).put(info, id); }); } catch (e) { console.warn('[wubl] could not update sample info', e); }
+  }
+  if (!opts.quiet) changed();
+  return info;
 }
 
 /** The PCM of a sample, or null when it is not in this profile. Shared: treat it as read-only. */

@@ -2,6 +2,7 @@ import type { DeviceEvent, TorusCommand } from '@wubl/protocol';
 import { regionEnd, type Region } from './arrangement.ts';
 import type { Clip, FollowAction, Note, Project } from './project.ts';
 import { zoneFor } from './audio.ts';
+import { keymapZone, type RoundRobin } from './keymap.ts';
 import { PPQ, TICKS_PER_BAR, firstTickAtOrAfter, frameAt, quantizeUp, swingTick, tickAt, type TempoSegment } from './time.ts';
 import type { AutoPoint } from './arrangement.ts';
 import { MAX_BPM, MIN_BPM, compileTempo, nextTempoStep, tempoAt, type TempoPoint, type TempoStep } from './tempo.ts';
@@ -67,6 +68,8 @@ interface TrackState {
   /** Transport tick from which the current source plays (no note before it is emitted from it). */
   since: number;
   take: OpenTake | null;
+  /** Round-robin positions for the instrument's keymap; reset when the transport starts. */
+  rr?: RoundRobin;
 }
 
 /** Automation is sampled every 1/64 (and at every point). */
@@ -175,6 +178,7 @@ export class Scheduler {
     this.songFrom = 0;
     for (const ts of this.tracks) {
       ts.since = 0;
+      ts.rr?.clear();
       ts.history.push({ frame: this.frontier, slot: null, startTick: 0, source: ts.source });
       if (ts.history.length > 16) ts.history.shift();
     }
@@ -395,7 +399,19 @@ export class Scheduler {
 
   /** A live note (keyboard, MIDI) for a track's instrument, at the frontier. */
   live(track: number, ev: { kind: 'on'; note: number; vel: number } | { kind: 'off'; note: number }): void {
-    this.tracks[track]?.live.push({ ...ev, t: this.frontier });
+    const ts = this.tracks[track];
+    if (!ts) return;
+    if (ev.kind === 'on') this.keymapZone(track, ts, ev.note, ev.vel, this.frontier, ts.live);
+    ts.live.push({ ...ev, t: this.frontier });
+  }
+
+  /** Multisampling: the zone the track instrument's keymap gives a note, before its note-on. */
+  private keymapZone(i: number, ts: TrackState, pitch: number, vel: number, t: number, out: DeviceEvent[]): void {
+    const k = this.project.tracks[i]?.instrument?.keymap;
+    if (!k || !k.zones.length) return;
+    ts.rr ??= new Map();
+    const z = keymapZone(k, pitch, vel, ts.rr, this.sampleRate);
+    if (z) out.push({ t, kind: 'zone', note: pitch, ...z });
   }
 
   /** A parameter change for a device instance, at the frontier. */
@@ -888,7 +904,7 @@ export class Scheduler {
     if (clip?.audio) {
       const z = zoneFor(clip.audio, n.pitch, this.project.bpm, this.sampleRate);
       if (z) out.push({ t, kind: 'zone', note: n.pitch, ...z });
-    }
+    } else this.keymapZone(i, ts, n.pitch, n.vel, t, out);
     out.push({ t, kind: 'on', note: n.pitch, vel: n.vel });
     ts.sounding.push({ pitch: n.pitch, offTick, on: t, ...(locks ? { locks } : {}), ...(region ? { region } : {}) });
     // After the new note is sounding, so a lock it re-takes is not restored.

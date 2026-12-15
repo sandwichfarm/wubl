@@ -510,6 +510,23 @@ export function onsets(pcm: Float32Array, sr: number, stereoInput = true): Onset
   return kept.map((o) => ({ frame: o.frame, strength: round(o.s / max, 0.01) }));
 }
 
+/** Song tempo from onsets: the inter-onset interval histogram, folded into 70–180 BPM. */
+export function tempoFromOnsets(ons: readonly { frame: number }[], sr: number): number | null {
+  if (ons.length < 4) return null;
+  const votes = new Map<number, number>();
+  for (let i = 0; i < ons.length; i++) for (let j = i + 1; j < Math.min(ons.length, i + 8); j++) {
+    let bpm = 60 / ((ons[j]!.frame - ons[i]!.frame) / sr);
+    if (!Number.isFinite(bpm) || bpm <= 0) continue;
+    while (bpm < 70) bpm *= 2;
+    while (bpm > 180) bpm /= 2;
+    const k = Math.round(bpm);
+    votes.set(k, (votes.get(k) ?? 0) + 1 / (j - i));
+  }
+  let best = 0, at = 0;
+  for (const [k, v] of votes) { const s = v + (votes.get(k - 1) ?? 0) * 0.5 + (votes.get(k + 1) ?? 0) * 0.5; if (s > best) { best = s; at = k; } }
+  return at || null;
+}
+
 // ---------------------------------------------------------------- groove
 
 export interface Groove {
