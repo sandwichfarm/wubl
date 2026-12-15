@@ -63,7 +63,7 @@
         { label: 'Paste', hint: '⌘V', run: store.clipboard ? () => store.pasteClip() : undefined },
         SEP,
         { label: 'Import sample here…', hint: '⌘I', run: () => pickSample({ track: i, slot: r }) },
-        { label: 'Record a take here', run: store.take ? undefined : () => void store.recordTake(i, r) },
+        { label: 'Record a take here…', run: store.take ? undefined : () => store.openRecord({ track: i, slot: r }) },
         { label: store.armed === i ? 'Disarm recording' : 'Arm for recording', hint: '⇧R', on: store.armed === i, run: () => store.toggleArm(i) },
         { label: 'Bounce scene row to audio…', hint: '⌘B', run: () => store.openBounce(i, r, 'scene') },
       ]);

@@ -49,7 +49,7 @@ async function open() {
     if (!trusted(e) || !audio || typeof arm !== 'boolean') throw new Error('Invalid input request');
     const session = audio;
     if (arm) {
-      const choice = await dialog.showMessageBox(win,{message:'Use the microphone for live sidechains?',buttons:['Cancel','Enable input'],cancelId:0,defaultId:0});
+      const choice = await dialog.showMessageBox(win,{message:'Use the microphone for recording takes and live sidechains?',buttons:['Cancel','Enable input'],cancelId:0,defaultId:0});
       if (choice.response !== 1) throw new Error('Microphone access declined');
       if (process.platform === 'darwin' && !(await systemPreferences.askForMediaAccess('microphone')))
         throw new Error('Microphone permission denied');
