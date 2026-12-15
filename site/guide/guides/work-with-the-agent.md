@@ -5,7 +5,7 @@ description: "Set up the AGENT view with a provider and key, ask it to place mod
 
 # Work with the agent
 
-The AGENT view lets an AI agent work the studio with you. You ask in plain words. The agent reads your song and then acts: it places modules, turns parameters, writes and launches clips, and can write a new module for you. This page shows how to set it up and what to expect.
+The AGENT view lets an AI agent work the studio with you. You ask in plain words. The agent reads your song and then acts: it places modules, turns parameters, writes and launches clips, sets sends, tempo changes, automation and follow actions, and can write a new module for you. This page shows how to set it up and what to expect.
 
 ## Open the AGENT view
 
@@ -43,6 +43,9 @@ Some things you can ask:
 - "Write a two-bar drum pattern in scene 2 on the drums track, and launch it."
 - "Set the tempo to 96 and start playing."
 - "Make the pad darker."
+- "Send the keys to return A and put a reverb on it."
+- "Ramp the tempo up to 128 over the last 8 bars."
+- "After 4 bars, have scene 1 move on to scene 2."
 - "Write a soft bell instrument and put it on track 6."
 
 Tracks, slots, scenes and chain places count from 1, as on screen.
@@ -51,7 +54,7 @@ Tracks, slots, scenes and chain places count from 1, as on screen.
 
 Each action the agent takes shows as one line in the conversation, such as "add acid to track 3". A **✓** means it worked. A failed action is marked in its place, and clicking any line shows the details, including why it failed.
 
-The agent edits the song the same way you do, so **⌘Z** undoes its changes to tracks, clips and parameters.
+Each action that changes the song is one step in the history, marked **AGENT**. After a turn, a card shows what it did, with **UNDO THIS TURN** to go back to before the turn in one jump. See [Undo and the history](/guides/undo-and-history).
 
 ## Modules the agent writes
 

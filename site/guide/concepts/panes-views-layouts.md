@@ -28,6 +28,9 @@ The views in a pane aren't separate documents. They're different ways of looking
 
 ## Selection is shared
 
+When you select a return or the master in MIX, the editor shows its chain in CHAIN and PARAMS shows its effects, because a return or the master has no notes.
+
+
 The selected track, clip and module are the same in every pane. Click a track in GROOVE, and the editor, PARAMS and INSPECT all move to it. Select a region on the timeline, and its clip opens in the editor. This keeps the panes in step without you having to point each one at the same thing.
 
 ## AUTO follows, PIN stays

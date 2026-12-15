@@ -14,11 +14,8 @@ on:
     branches: [main]
     paths:
       - site/**
-      - packages/protocol/**
-      - packages/cli/**
-      - packages/device/**
-      - apps/studio/src/agent/**
-      - apps/studio/src/ui/keys.ts
+      - packages/**
+      - apps/studio/src/**
       - devices/**
       - scripts/build-devices.mjs
       - pnpm-lock.yaml

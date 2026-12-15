@@ -79,8 +79,8 @@ Press **ESC** during a drag to cancel it. **⌘Z** undoes any of these.
 Right-click for everything else:
 
 - **A clip:** Launch, Edit, Rename, Duplicate, Copy, Cut, Paste over it, Length, Place on timeline at the cue, and Delete.
-- **A scene button:** Launch, Rename, Duplicate scene, Insert empty scene below, Place on timeline at the cue, and Delete scene.
-- **A track header:** Rename, Colour, Duplicate track, Mute, Solo, Editor, Stop its clip and Clear track.
+- **A scene button:** Launch, Rename, Duplicate scene, Insert empty scene below, Place on timeline at the cue, the follow action, and Delete scene. A follow action launches another scene after a number of bars. See [Automate tempo, parameters and scenes](/guides/automation-and-follow-actions#make-scenes-follow-each-other).
+- **A track header:** Rename, Colour, Duplicate track, Mute, Solo, Editor, Show automation, Stop its clip and Clear track.
 
 ## Related
 

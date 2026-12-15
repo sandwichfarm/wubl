@@ -1,6 +1,6 @@
 ---
 title: "Save and open projects"
-description: "How wubl keeps your song in the browser, how to save it as a file and open it again, and how to start a new song or reopen the demo."
+description: "Keep songs in the project library with named versions, save and open song files, and start a new song or reopen the demo."
 ---
 
 # Save and open projects
@@ -11,21 +11,40 @@ wubl saves your song in the browser as you work, so it's still there when you co
 
 Every change is saved in this browser a moment after you make it. Close the tab, open [wubl.one](https://wubl.one) again, and the studio opens where you left off.
 
-The browser keeps one song at a time this way. Starting a new song, or opening one, replaces it.
-
 ::: warning
-The saved song lives in this browser's storage, in this profile. Clearing your site data removes it, and other browsers and other machines don't see it. Save a file of anything you want to keep.
+Everything on this page except files lives in this browser's storage, in this profile. Clearing your site data removes it, and other browsers and other machines don't see it. Save a file of anything you want to keep.
 :::
+
+## Keep songs in the project library
+
+The library holds as many songs as you like, each with its own saved versions. Open it with **FILE → Projects…** or **⌘O**. The **PROJECTS** dialog lists your songs, most recently changed first. Type in the search field to find one by name or by version label.
+
+- **+ NEW** starts a new song.
+- **OPEN** opens the selected song. **ENTER** does the same, and **ESC** closes the dialog.
+- **DUPLICATE** makes a copy named "… copy". The copy starts with no versions.
+- **RENAME** gives the song a new name. Press **ENTER** to keep it.
+- **DELETE** removes the song and its versions from the library, after you confirm. The song on screen stays open.
+
+While a library song is open, every change is saved to it as you work.
+
+## Save a version
+
+A version is a named snapshot of the song that you can go back to.
+
+1. Press **⌘⇧S**, or click **SAVE VERSION** in the PROJECTS dialog.
+2. Type a label, or keep the suggested "version 2", and press **ENTER**.
+
+The first time you save a version, the song on screen joins the library. To go back to a version, open PROJECTS, select the version under its song, and click **RESTORE**. **⌘Z** straight after brings back what you had.
 
 ## Save a file
 
-Choose **FILE → Save**, or press **⌘S**. The browser downloads the song as a file named after it, for example **late-tram-home.wubl.json**. A new song is called **untitled**.
+Choose **FILE → Save**, or press **⌘S**. The browser downloads the song as a file named after it, for example **late-tram-home.wubl.json**. A new song is called **untitled**. In the PROJECTS dialog, **FILE ⤓** downloads the selected song, and **SHARE** copies it to the clipboard so you can paste it to someone.
 
-The file holds the whole song: tempo, swing, tracks, modules and their settings, clips, scenes and the timeline.
+The file holds the whole song: tempo, swing, tracks, modules and their settings, sends, returns, clips, scenes and the timeline.
 
 ## Open a file
 
-1. Choose **FILE → Open…**.
+1. Choose **FILE → Open file…**, or click **OPEN FILE** in the PROJECTS dialog.
 2. Pick a **.wubl.json** file.
 
 The song replaces the one in the studio. If the file isn't a wubl project, the status bar says so and nothing changes.
@@ -40,7 +59,7 @@ Each of these replaces the current song, and stops playback. Press **⌘Z** stra
 
 ## Undo and redo
 
-**⌘Z** undoes and **⌘⇧Z** redoes. The **↶** and **↷** buttons in the header do the same. A drag or an encoder turn counts as one step.
+**⌘Z** undoes and **⌘⇧Z** redoes. See [Undo and the history](/guides/undo-and-history).
 
 ## What a song file doesn't hold
 
@@ -48,6 +67,7 @@ Each of these replaces the current song, and stops playback. Press **⌘Z** stra
 - **Loaded modules.** The song refers to a [loaded module](/guides/load-a-module) by its address, so the studio fetches it again when you open the song.
 - **Modules the agent wrote.** Their code stays in the browser where they were written. On another machine, they show as stopped until the same module is there too.
 - **The agent's key.** It stays in this browser.
+- **Presets.** [Presets](/guides/presets) belong to the module and stay in this browser.
 
 ## Related
 

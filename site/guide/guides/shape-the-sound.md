@@ -49,7 +49,7 @@ Pick **CHAIN** in the editor's bar to see the track's modules as cards, each wit
 
 A track's chain is one instrument followed by its effects, and sound flows through them from left to right.
 
-- **Add an effect:** select the track and click the effect in the BROWSER, under EFFECTS. It goes at the end of the chain. When the chain is full, the new effect replaces the last one.
+- **Add an effect:** select the track and click the effect in the BROWSER, under EFFECTS. It goes at the end of the chain. A chain holds up to two effects. When it's full, a clicked effect replaces the last one, and a dragged one is refused.
 - **Put it in a set place:** drag it from the BROWSER onto the chain, between two cards.
 - **Reorder:** drag a card in CHAIN by its title bar.
 - **Move it to another track:** drag its card, or its button in MIX, onto another track's header or chain. **⌥-drag** to copy it instead.
@@ -98,5 +98,7 @@ Choosing **LIVE** asks for the microphone. If you said no, click **ARM** to ask 
 ## Related
 
 - [Every bundled module](/reference/modules), with every page and parameter.
+- [Save and use presets](/guides/presets).
+- [Use returns, sends and the master chain](/guides/routing-returns-sends) to share effects between tracks.
 - [Load a module](/guides/load-a-module) that doesn't come with wubl.
 - [Mix and export](/guides/mix-and-export).

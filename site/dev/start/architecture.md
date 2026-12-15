@@ -11,7 +11,7 @@ studio page (apps/studio)
                                           │ BlockPlan per 512 frames: events at absolute frames
    clock ▲ (frame, every 512 frames)      ▼
  AudioWorklet mixer (@wubl/worklet) ◄── Studio block router + watchdog (apps/studio/src/audio/studio.ts)
-   one ring per track, by frame            │ render ▲ block      one NAP-INC channel per instance
+   one ring per chain, by frame            │ render ▲ block      one NAP-INC channel per instance
                                            ▼        │
                         DeviceHost (@wubl/host) ── kehto ── sandboxed module frames (devices/*, or by address)
 ```
@@ -44,13 +44,33 @@ The horizon exists because every module frame shares one renderer process with t
 
 ## The worklet mixer
 
-The mixer (`packages/worklet/src/mixer.ts`) keeps one ring per track, addressed by absolute frame (`frame % 65536`). A block with `t0` is written at `t0` and plays at frame `t0`. A late or missing block never shifts later audio: the ring has silence there, which the mixer counts as a starved quantum for that track. The worklet applies track gains, the master gain and the metronome, and posts meters with the starved counts.
+The mixer (`packages/worklet/src/mixer.ts`) keeps one ring per chain (`RINGS`: eight tracks, return A, return B, then the master chain's output), each addressed by absolute frame (`frame % 65536`). A block with `t0` is written at `t0` and plays at frame `t0`. A late or missing block never shifts later audio: the ring has silence there, which the mixer counts as a starved quantum for that ring. The worklet applies the strip gains, the master gain and the metronome, and posts meters with the starved counts. When the master chain is live, the shell has already summed every strip into the last ring, so the worklet plays only that ring and meters the others.
 
-Blocks reach the worklet by `port.postMessage` with transfer. Export renders through the same devices and the same mixer math (`mixInto` from `@wubl/engine/mix`) offline, so the WAV equals playback.
+Blocks reach the worklet by `port.postMessage` with transfer. Export (`Studio.exportWav`, and `Studio.exportStems` for one WAV per track) renders through the same devices and the same mixer math (`mixInto` from `@wubl/engine/mix`) offline, so the WAV equals playback.
 
 ## Effects and chains
 
 A track is one instrument (chain slot 0) and up to two effects. The studio renders a chain one stage at a time for the same `t0`: the instrument's `block` becomes the next effect's `render.input` (`Studio.onBlock`, `nextStage`). Bypassed and stopped stages are skipped. Sidechains wait for the source track's finished chain output for the same `t0` (`SidechainRouter` in `packages/engine/src/sidechain.ts`), so they add no block of latency.
+
+## Routing: sends, returns and the master chain
+
+`packages/engine/src/routing.ts` gives every chain one index, shared by the shell, the worklet and the native mixer:
+
+| Index | Chain | Holds |
+|---|---|---|
+| 0–7 | tracks | an instrument and up to two effects |
+| 8 (`RETURN_A`), 9 (`RETURN_B`) | returns A and B | up to two effects (`BUS_FX`) and a strip (volume, pan, mute) |
+| 10 (`MASTER_CHAIN`) | the master chain | up to two effects, after the whole mix |
+
+Each track has a send to each return, in dB, pre- or post-fader. Returns and the master chain have no instrument; their effects are ordinary effect modules and get ordinary `render` messages with `input`.
+
+Effects render ahead of playback, so the bus sums do too. For each block, `BusRouter` collects the tracks' chain outputs (a track that fails counts as silence), sums the sends into each live return, and, when the master chain is live, sums the whole mix (tracks and returns through their strips) as the master chain's input. `Studio.startBus` then runs that sum through the bus's effects exactly like a track chain, and the result goes to the bus's ring. A return is live when it has an active effect or any track sends to it; the master chain is live when it has an active effect (`busesLive`). Every sum uses `mixInto` in ring order, so export makes the same bytes as playback.
+
+For a module, a bus changes nothing in the protocol: it is one more chain whose renders arrive a stage later within the same horizon. Sidechain sources are track chain outputs or the live input; a return or the master chain is not a sidechain source.
+
+## Tempo automation and follow actions
+
+The scheduler maps ticks to frames through a compiled tempo map (`packages/engine/src/tempo.ts`): jumps, or ramps in 1/16 steps, clamped to 20–300 BPM. A module sees this only as `render.bpm`, the scheduler's current tempo segment when the block is planned, which can change from one block to the next; note and param frames already account for the ramp. Follow actions (`Scheduler.followAction`: what a scene does after it has played for its `follow.bars`, with an optional `chance` drawn from a seeded generator, so export stays deterministic) are planned in musical ticks like launches.
 
 ## Sandboxed frames
 

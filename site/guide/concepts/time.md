@@ -49,6 +49,10 @@ There is one limit today. A module that hangs, rather than crashing, can hold up
 
 When the timeline's loop is on, the song position jumps from the end of the brace back to its start on the exact tick. The transport keeps counting underneath, so launches and the metronome never skip a beat across the wrap.
 
+## Tempo changes
+
+Tempo points on the TIMELINE change the tempo, at once or in a ramp of sixteenth steps. They apply while the timeline plays. When you play from GROOVE, the **BPM** chip sets the tempo. See [Automate tempo, parameters and scenes](/guides/automation-and-follow-actions).
+
 ## Swing
 
 **SWING** pushes every second sixteenth late, by up to half a sixteenth at 100 %. It applies to the whole song.

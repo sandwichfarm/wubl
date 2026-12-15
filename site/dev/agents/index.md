@@ -11,7 +11,7 @@ claude mcp add --transport http wubl http://127.0.0.1:<port>/mcp --header "Autho
 
 The command the desktop app copies under CONNECT AN AGENT → MCP ENDPOINT ON → COPY claude mcp add ….
 
-The studio exposes one set of tools, defined once in `apps/studio/src/agent/tools.ts` (`TOOLS`, run by `runTool`). Three adapters offer them; each tool, its input schema and whether it only reads are on the [agent tools reference](/reference/agent-tools).
+The studio exposes one set of tools, defined once in `apps/studio/src/agent/tools.ts` (`TOOLS`, run by `runTool`). Three adapters offer them; each tool, its input schema and its `readOnly` and `consequential` flags are on the [agent tools reference](/reference/agent-tools).
 
 | Path | Where | Adapter | Default |
 |---|---|---|---|
@@ -23,11 +23,26 @@ The user-facing overview is `docs/agent.md`.
 
 ## The tools
 
-Tracks, chain slots (0 is the instrument, 1–2 the effects), clip slots and scenes count from 1, as the musician sees them. Clip times are in beats. Every handler validates its own input, because a connected agent is not the UI. A wrong input comes back as `{ error: "<message>" }` so the agent can fix the call; it is never thrown at the transport.
+Tracks, chain slots (0 is the instrument, 1–2 the effects), clip slots and scenes count from 1, as the musician sees them. Clip times are in beats and timeline positions in bars. Returns are `"A"` and `"B"` and the master chain is `"master"`: tools that take a chain accept them as `track` (effects only). Every handler validates its own input, because a connected agent is not the UI. A wrong input comes back as `{ error: "<message>" }` so the agent can fix the call; it is never thrown at the transport.
 
-- Read only: [`get_session`](/reference/agent-tools#get-session), [`list_modules`](/reference/agent-tools#list-modules), [`describe_module`](/reference/agent-tools#describe-module), [`read_clip`](/reference/agent-tools#read-clip).
-- Change the session: [`add_module`](/reference/agent-tools#add-module), [`remove_module`](/reference/agent-tools#remove-module), [`set_param`](/reference/agent-tools#set-param), [`set_track`](/reference/agent-tools#set-track), [`write_clip`](/reference/agent-tools#write-clip), [`transport`](/reference/agent-tools#transport).
-- Run code the studio did not ship: [`create_module`](/reference/agent-tools#create-module), [`load_module`](/reference/agent-tools#load-module). These are marked `consequential` in `tools.ts`; see [Modules written at runtime](/agents/runtime-modules).
+`TOOLS` in `tools.ts` is assembled from four files; helpers are shared from two more:
+
+| File | Tools | Covers |
+|---|---|---|
+| `tools.ts` | [`get_session`](/reference/agent-tools#get-session), [`list_modules`](/reference/agent-tools#list-modules), [`describe_module`](/reference/agent-tools#describe-module), [`add_module`](/reference/agent-tools#add-module), [`remove_module`](/reference/agent-tools#remove-module), [`set_param`](/reference/agent-tools#set-param), [`set_track`](/reference/agent-tools#set-track), [`write_clip`](/reference/agent-tools#write-clip), [`read_clip`](/reference/agent-tools#read-clip), [`transport`](/reference/agent-tools#transport), [`create_module`](/reference/agent-tools#create-module), [`load_module`](/reference/agent-tools#load-module); `runTool` | the session, modules and chains, clips, the transport, runtime modules |
+| `tools-studio.ts` (`STUDIO_TOOLS`) | `history`, `select`, `clip`, `write_torus`, `scene`, `track`, `module`, `get_timeline`, `timeline`, `set_studio`, `play_notes`, `project`, `layout` | undo and redo, selection, clip and scene editing, the timeline, studio settings, live notes, panes |
+| `tools-arrange.ts` (`ARRANGE_TOOLS`) | `tempo`, `automation`, `scene_follow` | tempo automation, parameter automation, follow actions |
+| `tools-library.ts` (`LIBRARY_TOOLS`) | `projects`, `export_stems`, `presets`, `preview`, `midi_map` | the projects library, stem export, presets, previews, MIDI learn |
+| `args.ts` | — | `AgentTool`, `ToolError` and the input checkers (`intIn`, `numIn`, `str`, `oneOf`, `track0`, `slot0`, `barTicks`, …) |
+| `routing.ts` | — | chain arguments (`CHAIN_ARG`, `chain0`), sends and return strips (`parseSends`, `setStrip`), and how `get_session` reports them |
+
+Each entry is an `AgentTool` (`args.ts`): `name`, `description`, `inputSchema`, `run(store, input)`, and two optional flags. `readOnly` marks a tool that only reads. `consequential` marks a tool that runs code the studio did not ship; only `create_module` and `load_module` set it (see [Modules written at runtime](/agents/runtime-modules)). The [reference](/reference/agent-tools) lists both flags per tool.
+
+Many tools take an `action` (`clip` with `create`, `delete`, `duplicate`, …); the reference has each schema. Which tool and action matches each thing a person can do is in [Human and agent parity](/agents/parity).
+
+### Undo
+
+`runTool` runs every tool that is not `readOnly` inside `store.transact(…, { actor: 'agent' })`, so one call is one undo step, marked as the agent's in the history. The built-in agent records the undo position before and after each turn (`AgentSession.turn` in `claude.ts`), and its **UNDO THIS TURN** card jumps back to before the turn while the history is still where the turn left it (`turnState` in `apps/studio/src/history-view.ts`). An agent can move through the history itself with the `history` tool.
 
 A good session reads with `get_session` before it changes anything. The studio shows each call as a flash ("agent · set param").
 

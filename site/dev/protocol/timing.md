@@ -49,7 +49,7 @@ The user can lock the horizon. In the desktop app the native engine supplies the
 A device sees the horizon only as renders arriving early: a `render` for `t0` arrives roughly one lead before frame `t0` plays. Consequences for a device:
 
 - It MUST NOT use wall-clock time for anything audible. `performance.now()` is fine for drawing a surface, never for DSP.
-- `render.playing` and `render.bpm` describe the block being rendered, not the moment the message arrives.
+- `render.playing` and `render.bpm` describe the block being rendered, not the moment the message arrives. With tempo automation `bpm` can differ from one block to the next.
 - A device that replies late is shown as starved when its silence exceeds the current horizon; its late audio is not played, because the mixer has already passed that frame.
 
 Live input (keyboard, MIDI, a turned encoder) enters at the frontier, so it sounds about one lead late. Sequenced events are scheduled at their exact frame regardless of the horizon.
@@ -74,7 +74,7 @@ The `torus` event kind is private to the bundled Torus module and is sent on the
 
 ## Effects
 
-An effect's `render` for `t0` carries the previous stage's `block` for `t0` as `render.input`, and the param events for that effect. Effects get no note events. The studio sends it once the previous stage has replied (`Studio.onBlock`), so a chain of N stages costs N round trips inside the same horizon, not N blocks of latency. In the SDK, `ctx.input` is indexed like `out` (`ctx.input[(offset + i) * 2]` is the left sample).
+An effect's `render` for `t0` carries the previous stage's `block` for `t0` as `render.input`, and the param events for that effect. Effects get no note events. An effect on a return or on the master chain gets the bus's summed input for `t0` instead: the sends' sum, or the whole mix, built once every track chain has replied for `t0` (`BusRouter`, see [Architecture](/start/architecture#routing-sends-returns-and-the-master-chain)). The bus adds one more round trip, not a block of latency. The studio sends it once the previous stage has replied (`Studio.onBlock`), so a chain of N stages costs N round trips inside the same horizon, not N blocks of latency. In the SDK, `ctx.input` is indexed like `out` (`ctx.input[(offset + i) * 2]` is the left sample).
 
 ## Sidechain
 
@@ -82,6 +82,6 @@ A device that declared `hello.sidechain: true` (protocol 0.3) may receive `rende
 
 ## Offline rendering
 
-Export (`Studio.exportWav`) sends the same devices `configure` again, then renders a separate timeline as fast as they answer, with `render.offline: true`. A device MUST render the same bytes offline as live for the same events (conformance checks determinism) and MUST treat live inputs as silent when `offline` is set. The studio keeps at most 32 blocks in flight per track and fails the export if a device stops answering for 5 s.
+Export (`Studio.exportWav`) sends the same devices `configure` again, then renders a separate timeline as fast as they answer, with `render.offline: true`. A device MUST render the same bytes offline as live for the same events (conformance checks determinism) and MUST treat live inputs as silent when `offline` is set. The studio keeps at most 32 blocks in flight per delivering ring (tracks, live returns, a live master chain) and fails the export if a device stops answering for 5 s.
 
 `render.recording: true` is set only for the bundled Torus while the transport records.

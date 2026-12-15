@@ -37,7 +37,7 @@ The shell mounts the module's HTML as a sandboxed frame (`DeviceHost.mount` in `
 ## Handshake: hello, configure, ready
 
 1. The device sends the [`hello`](/reference/messages#hello) message as soon as the channel opens. `runDevice` sends it at once, or after `RunOptions.prepare` resolves if one is given.
-2. The shell validates it with `checkHello` (`packages/protocol/src/index.ts`), checks that the role fits the chain slot (an instrument in slot 0, an effect in slots 1–2), and picks an encoding with `negotiateEncoding`.
+2. The shell validates it with `checkHello` (`packages/protocol/src/index.ts`), checks that the role fits the chain slot (an instrument in slot 0 of a track, an effect in slots 1–2 of a track, a return or the master chain), and picks an encoding with `negotiateEncoding`.
 3. The shell sends the [`configure`](/reference/messages#configure) message: `protocol` (the shell's version), `sampleRate`, `blockFrames`, `channels: 2` and the chosen `encoding`. The studio uses 48000 Hz and 512-frame blocks (`SAMPLE_RATE` and `BLOCK` in `apps/studio/src/audio/backend.ts`).
 4. The device answers with the [`ready`](/reference/messages#ready) message.
 5. On `ready`, the shell sends the [`state.set`](/reference/messages#state-set) message with the project's values for the instance, then starts sending renders and marks the device **streaming**.
