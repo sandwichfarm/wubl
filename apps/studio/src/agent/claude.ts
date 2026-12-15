@@ -32,7 +32,7 @@ export const modelOf = (s: AgentSettings): string => s.models[s.provider] || pro
 export type AgentEntry =
   | { readonly kind: 'user'; readonly text: string }
   | { readonly kind: 'text'; readonly text: string }
-  /** `tokens`: about how many tokens the result adds to every later request (an estimate from its length). */
+  /** `tokens`: about how many tokens the call's arguments and result add to every later request (estimated from their length). */
   | { readonly kind: 'tool'; readonly name: string; readonly input: unknown; readonly result?: unknown; readonly error?: string; readonly done: boolean; readonly tokens?: number }
   | { readonly kind: 'error'; readonly text: string };
 
@@ -108,7 +108,10 @@ export class AgentSession {
           fallbacks: 'default',
         }, { signal: this.abort!.signal }), this.retrying(anthropicFailure, () => retries++));
         this.requests.push({ at: this.entries.length, usage: fromAnthropic(res.usage), model: res.model || modelOf(settings), ms: performance.now() - t0, retries });
-        this.history.push({ role: 'assistant', content: res.content as Anthropic.Beta.BetaContentBlockParam[] });
+        // A reply that stopped early may hold a tool call that will never get a result: keep it out of the history.
+        const early = res.stop_reason === 'max_tokens' || res.stop_reason === 'refusal';
+        const kept = (early ? res.content.filter((b) => b.type !== 'tool_use') : res.content) as Anthropic.Beta.BetaContentBlockParam[];
+        this.history.push({ role: 'assistant', content: kept.length ? kept : [{ type: 'text', text: '(cut off)' }] });
         for (const b of res.content) if (b.type === 'text' && b.text.trim()) this.push({ kind: 'text', text: b.text });
         if (res.stop_reason === 'refusal') { this.push({ kind: 'error', text: 'Claude declined this request.' }); return; }
         if (res.stop_reason === 'max_tokens') { this.push({ kind: 'error', text: 'The reply was cut off (output limit). Ask again with a smaller step.' }); return; }
@@ -121,7 +124,7 @@ export class AgentSession {
           const r = await runTool(this.store, call.name, call.input);
           const content = JSON.stringify(r.ok ? r.result : { error: r.error });
           // A new object, so the panel sees the call finish.
-          this.entries[at] = { kind: 'tool', name: call.name, input: call.input, done: true, tokens: estimate(content), ...(r.ok ? { result: r.result } : { error: r.error }) };
+          this.entries[at] = { kind: 'tool', name: call.name, input: call.input, done: true, tokens: estimate(JSON.stringify(call.input ?? {})) + estimate(content), ...(r.ok ? { result: r.result } : { error: r.error }) };
           this.onChange();
           results.push({ type: 'tool_result', tool_use_id: call.id, content, ...(r.ok ? {} : { is_error: true }) });
         }
@@ -160,7 +163,10 @@ export class AgentSession {
         let retries = 0;
         const c = await withRetry(() => chat(p, keyOf(settings), settings.baseURL, modelOf(settings), [{ role: 'system', content: SYSTEM_PROMPT }, ...h], TOOLS, this.abort!.signal), this.retrying(failureOf, () => retries++));
         this.requests.push({ at: this.entries.length, usage: c.usage, model: modelOf(settings), ms: performance.now() - t0, retries });
-        const calls = c.message.tool_calls ?? [];
+        // A reply cut off (output cap) or filtered may hold a half-written tool call that will never get a result:
+        // keep it out of the history, or every later request would carry an unanswered call and be refused.
+        const stopped = c.finish_reason === 'length' || c.finish_reason === 'content_filter';
+        const calls = stopped ? [] : c.message.tool_calls ?? [];
         h.push({ role: 'assistant', content: c.message.content ?? null, ...(calls.length ? { tool_calls: calls } : {}) });
         if (c.message.content?.trim()) this.push({ kind: 'text', text: c.message.content });
         if (c.finish_reason === 'content_filter') { this.push({ kind: 'error', text: `${p.label} declined this request.` }); return; }
@@ -173,7 +179,7 @@ export class AgentSession {
           this.push({ kind: 'tool', name: call.function.name, input, done: false });
           const r = input === undefined ? { ok: false as const, error: 'arguments were not valid JSON' } : await runTool(this.store, call.function.name, input);
           const content = JSON.stringify(r.ok ? r.result : { error: r.error });
-          this.entries[at] = { kind: 'tool', name: call.function.name, input, done: true, tokens: estimate(content), ...(r.ok ? { result: r.result } : { error: r.error }) };
+          this.entries[at] = { kind: 'tool', name: call.function.name, input, done: true, tokens: estimate(call.function.arguments ?? '') + estimate(content), ...(r.ok ? { result: r.result } : { error: r.error }) };
           this.onChange();
           h.push({ role: 'tool', tool_call_id: call.id, content });
         }

@@ -123,7 +123,7 @@
       {:else if e.kind === 'error'}<div class="err">{e.text}</div>
       {:else}
         <details class="tool" class:fail={failed(e)}>
-          <summary><span class="st">{!e.done ? '···' : failed(e) ? '!' : '✓'}</span><span class="tl">{line(e)}</span>{#if e.tokens !== undefined}<span class="tk" data-tool-tokens title="About {e.tokens} tokens: the result's size, carried in every later request of this conversation">~{tokens(e.tokens)}</span>{/if}</summary>
+          <summary><span class="st">{!e.done ? '···' : failed(e) ? '!' : '✓'}</span><span class="tl">{line(e)}</span>{#if e.tokens !== undefined}<span class="tk" data-tool-tokens title="About {e.tokens} tokens: this call's arguments and result, carried in every later request of this conversation">~{tokens(e.tokens)}</span>{/if}</summary>
           <pre>{JSON.stringify(e.error ? { error: e.error } : e.result, null, 1)}</pre>
         </details>
       {/if}

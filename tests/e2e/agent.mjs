@@ -135,7 +135,7 @@ try {
   const seen = [];
   // OpenRouter's in-flight credit budget: the first request is refused once (it must be waited out, not end the
   // turn); `refuse` makes every request fail with a 402 that waiting cannot fix.
-  const flaky = { inFlight: 1, refuse: false, refused: 0 };
+  const flaky = { inFlight: 1, refuse: false, refused: 0, cut: 0 };
   await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'agent' } })));
   await page.route((u) => PROV.some(([, base]) => u.href.startsWith(base)), async (route) => {
     const req = route.request();
@@ -155,9 +155,15 @@ try {
     seen.push({ url: req.url(), auth: hdr.authorization, body });
     const bpm = 100 + seen.length;
     const done = body.messages.at(-1).role === 'tool';
+    const usage = req.url().startsWith('https://openrouter.ai/') ? { prompt_tokens: 2000, completion_tokens: 40, cost: 0.005, prompt_tokens_details: { cached_tokens: 1500 } } : undefined;
+    if (flaky.cut > 0) {
+      // Cut off by the output cap in the middle of a tool call: the call must not stay in the history.
+      flaky.cut--;
+      const message = { role: 'assistant', content: 'Writing it now', tool_calls: [{ id: 'cut1', type: 'function', function: { name: 'create_module', arguments: '{"name":"HALF","code":"export def' } }] };
+      return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ id: 'x', choices: [{ index: 0, message, finish_reason: 'length' }], usage }) });
+    }
     const message = done ? { role: 'assistant', content: `done at ${body.messages.at(-1).content.match(/"bpm":(\d+)/)?.[1]} bpm` }
       : { role: 'assistant', content: null, tool_calls: [{ id: `c${seen.length}`, type: 'function', function: { name: 'transport', arguments: JSON.stringify({ action: 'tempo', bpm }) } }] };
-    const usage = req.url().startsWith('https://openrouter.ai/') ? { prompt_tokens: 2000, completion_tokens: 40, cost: 0.005, prompt_tokens_details: { cached_tokens: 1500 } } : undefined;
     await route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ id: 'x', choices: [{ index: 0, message, finish_reason: done ? 'stop' : 'tool_calls' }], ...(usage ? { usage } : {}) }) });
   });
   for (const [id, base, key] of PROV) {
@@ -192,7 +198,7 @@ try {
         `${reqs[0]} | ${meter}`);
       const toolTok = await page.locator('[data-tool-tokens]').last().textContent();
       if (shots) await page.locator('[data-agent]').screenshot({ path: join(root, 'docs/screenshots/agent-usage.png') });
-      check('each tool call shows the tokens its result adds', /^~\d/.test(toolTok ?? ''), toolTok ?? '');
+      check('each tool call shows the tokens its arguments and result add', /^~\d/.test(toolTok ?? ''), toolTok ?? '');
     } else check(`provider ${id}: no max_tokens sent`, mine.every((r) => r.body.max_tokens === undefined));
   }
   // A 402 that waiting cannot fix (empty balance) fails at once, without retries.
@@ -209,8 +215,26 @@ try {
     const text = await page.locator('[data-agent] .err').last().textContent();
     check('openrouter: an empty-balance 402 fails at once, unretried', shown && flaky.refused === 1 && Date.now() - t0 < 5000 && /Insufficient credits/.test(text ?? ''), `${flaky.refused} tries · ${text}`);
     flaky.refuse = false;
+
+    // A reply cut off mid tool call ends the turn; the next message still goes through, with no unanswered call.
+    flaky.cut = 1;
+    const errs2 = await page.locator('[data-agent] .err').count();
+    await page.locator('[data-agent] textarea').fill('write a long module');
+    await page.locator('[data-agent] textarea').press('Enter');
+    const cutShown = await page.waitForFunction((n) => document.querySelectorAll('[data-agent] .err').length > n && /cut off/.test([...document.querySelectorAll('[data-agent] .err')].at(-1).textContent), errs2, { timeout: 10000 }).then(() => true, () => false);
+    const from = seen.length;
+    const texts = await page.locator('[data-agent] .t').count();
+    await page.locator('[data-agent] textarea').fill('set the tempo after the cut');
+    await page.locator('[data-agent] textarea').press('Enter');
+    const after = await page.waitForFunction((n) => document.querySelectorAll('[data-agent] .t').length > n && /done at \d+ bpm/.test([...document.querySelectorAll('[data-agent] .t')].at(-1).textContent), texts, { timeout: 15000 }).then(() => true, () => false);
+    const sent = seen[from]?.body.messages ?? [];
+    const answered = new Set(sent.filter((m) => m.role === 'tool').map((m) => m.tool_call_id));
+    const dangling = sent.flatMap((m) => m.tool_calls ?? []).filter((c) => !answered.has(c.id));
+    check('a reply cut off mid tool call leaves no unanswered call behind', cutShown && after && dangling.length === 0, `${dangling.length} unanswered`);
+
+    // OpenRouter requests that reported usage: 2 (first turn) + 1 (cut) + 2 (after) = 5 × 2000 in, 40 out, $0.005.
     const all = await page.locator('[data-usage-all]').textContent();
-    check('conversation total spans turns', /ALL ↑/.test(all ?? ''), all ?? '');
+    check('conversation total sums every turn', /ALL ↑10k ↓200 · \$0\.025/.test(all ?? ''), all ?? '');
   }
   const openModel = () => page.locator('[data-agent] details.set summary', { hasText: 'MODEL' }).evaluate((el) => { el.parentElement.open = true; });
   await openModel();
