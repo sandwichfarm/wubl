@@ -62,6 +62,13 @@ describe('env: who runs', () => {
       expect(b.defaultModel).toBe(p.defaultModel);
     }
     expect(KEY_VARS).toContain('XAI_API_KEY');
+    expect(BENCH_PROVIDERS.find((b) => b.id === 'ollama')?.keyless).toBe(PROVIDERS.find((p) => p.id === 'ollama')?.keyless);
+  });
+  it('ollama: OLLAMA_BASE_URL is the endpoint, never a key; local runs carry no key', () => {
+    const cfg = parseEnv({ OLLAMA_BASE_URL: 'http://127.0.0.1:11434', BENCH_MODELS: 'ollama:qwen2.5-coder:7b' }, opts);
+    expect(cfg.targets).toEqual([{ provider: 'ollama', model: 'qwen2.5-coder:7b', key: '', baseURL: 'http://127.0.0.1:11434/v1', api: 'chat', local: true }]);
+    expect(parseEnv({ OLLAMA_BASE_URL: 'http://127.0.0.1:11434/v1/' }, opts).targets[0]).toMatchObject({ model: 'qwen3', baseURL: 'http://127.0.0.1:11434/v1' });
+    expect(skipMessage(parseEnv({}, opts))).toContain('OLLAMA_BASE_URL');
   });
   it('redacts keys from text it keeps', () => {
     const key = 'sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUV';
@@ -188,6 +195,13 @@ describe('scoring', () => {
     expect(dull.criteria.filter((c: { ok: boolean }) => !c.ok).map((c: { id: string }) => c.id)).toEqual(['brighter', 'more_air']);
     const noBase = scoreRun(pad, { refine: { notes: chords, ears: ears() } });
     expect(noBase.criteria.find((c: { id: string }) => c.id === 'brighter').note).toMatch(/compose turn/);
+  });
+  it('a silent render meets no comparison (no NaN or -Infinity passes)', () => {
+    const silent = ears({ lufs: -Infinity, truePeak: -Infinity, centroid: 0, bands: { sub: -Infinity, bass: -Infinity, air: -Infinity }, perBarLufs: [] });
+    const b = scoreRun(bass, { refine: { notes: bassLine, ears: silent } });
+    expect(b.criteria.find((c: { id: string }) => c.id === 'sub_vs_bass')).toMatchObject({ ok: false, note: /silent/ });
+    const p = scoreRun(pad, { compose: { notes: [], ears: silent }, refine: { notes: [], ears: silent } });
+    expect(p.criteria.find((c: { id: string }) => c.id === 'brighter').ok).toBe(false);
   });
 });
 

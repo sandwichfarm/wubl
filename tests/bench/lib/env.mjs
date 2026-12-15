@@ -7,8 +7,9 @@
 
 /**
  * The providers the bench can drive, as apps/studio/src/agent/providers.ts defines them (id, endpoint, default
- * model; a unit test keeps these in step). Ollama and custom endpoints are left out: they need a server of the
- * user's own and report no comparable usage.
+ * model; a unit test keeps these in step). Ollama is keyless: OLLAMA_BASE_URL enables it and is the endpoint the run
+ * uses (http://127.0.0.1:11434/v1 for a default local server), its tokens are free (`local`: cost 0). Custom
+ * endpoints are left out.
  */
 export const BENCH_PROVIDERS = [
   { id: 'anthropic', keyVar: 'ANTHROPIC_API_KEY', baseURL: 'https://api.anthropic.com', defaultModel: 'claude-opus-5-5', api: 'anthropic' },
@@ -19,7 +20,15 @@ export const BENCH_PROVIDERS = [
   { id: 'groq', keyVar: 'GROQ_API_KEY', baseURL: 'https://api.groq.com/openai/v1', defaultModel: 'openai/gpt-oss-120b', api: 'chat' },
   { id: 'mistral', keyVar: 'MISTRAL_API_KEY', baseURL: 'https://api.mistral.ai/v1', defaultModel: 'mistral-large-latest', api: 'chat' },
   { id: 'deepseek', keyVar: 'DEEPSEEK_API_KEY', baseURL: 'https://api.deepseek.com/v1', defaultModel: 'deepseek-chat', api: 'chat' },
+  { id: 'ollama', keyVar: 'OLLAMA_BASE_URL', baseURL: 'http://localhost:11434/v1', defaultModel: 'qwen3', api: 'chat', keyless: true, local: true },
 ];
+
+/** What OLLAMA_BASE_URL may be: a bare host ("http://127.0.0.1:11434") gets the OpenAI-compatible /v1 path. */
+export function ollamaEndpoint(v) {
+  const u = String(v ?? '').trim().replace(/\/+$/, '');
+  if (!u) return '';
+  return /\/v1$/.test(u) ? u : `${u}/v1`;
+}
 
 export const KEY_VARS = BENCH_PROVIDERS.map((p) => p.keyVar);
 export const STUB_BASE = 'https://stub.wubl.test';
@@ -84,7 +93,9 @@ export function parseEnv(env, { tasks = [], variants = [] } = {}) {
   for (const p of keyed) {
     const models = wanted.filter((w) => w.provider === p.id).map((w) => w.model);
     for (const model of models.length ? models : [p.defaultModel]) {
-      cfg.targets.push({ provider: p.id, model, key: env[p.keyVar].trim(), baseURL: '', api: p.api });
+      // A keyless provider's variable is its endpoint, not a key: nothing secret is sent.
+      if (p.keyless) cfg.targets.push({ provider: p.id, model, key: '', baseURL: ollamaEndpoint(env[p.keyVar]), api: p.api, local: !!p.local });
+      else cfg.targets.push({ provider: p.id, model, key: env[p.keyVar].trim(), baseURL: '', api: p.api });
     }
   }
   // BENCH_MODELS naming a provider without a key: said, not silently dropped.

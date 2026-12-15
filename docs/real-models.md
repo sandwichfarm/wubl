@@ -4,9 +4,11 @@
 refine tasks. It records what each run cost in tokens and money, how prompt caching behaved, whether spectrogram and
 audio attachments reached the model, and how well the result met the task's goal by the studio's own measurements.
 
-**No real-model run has been done yet.** No model API keys were available when the harness was written, so there are
-no results to report. Every number you see from it so far came from the stub self-test (below), which measures the
-harness, not a model.
+**Only local models have been run so far.** No cloud API keys were available, so there are no Claude, GPT, Gemini or
+other hosted-model numbers, and nothing about prompt-caching cost or audio-capable models. The one real run, on two
+7B models served by a local Ollama, is reported in [First real run: local Ollama](#first-real-run-local-ollama).
+Everything else the harness has produced came from the stub self-test (below), which measures the harness, not a
+model.
 
 ## Running it
 
@@ -32,7 +34,9 @@ skipped: no provider keys (set ANTHROPIC_API_KEY, OPENROUTER_API_KEY, OPENAI_API
 
 | variable | meaning |
 |---|---|
-| `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `XAI_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `DEEPSEEK_API_KEY` | A provider takes part when its key is set. Ollama and custom endpoints are not benchmarked. |
+| `ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY`, `XAI_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `DEEPSEEK_API_KEY` | A provider takes part when its key is set. Custom endpoints are not benchmarked. |
+| `OLLAMA_BASE_URL` | A local Ollama server, e.g. `http://127.0.0.1:11434` (`/v1` is added if missing). It is the endpoint, not a key: no key is sent, and local tokens are priced at $0. Pick models with `BENCH_MODELS=ollama:qwen2.5:7b` (default `qwen3`, as in `providers.ts`). Ollama accepts requests from `127.0.0.1` origins, and the harness answers CORS preflights itself as it does for every provider. |
+| `BENCH_SCREENSHOTS=1` | Save a headless PNG of the studio after each run (AGENT panel open) next to the report. |
 | `BENCH_MODELS` | `provider:model` entries, separated by commas, e.g. `anthropic:claude-opus-5-5,anthropic:claude-sonnet-5-5,openrouter:google/gemini-2.5-pro`. Only the first `:` is split on. A keyed provider that is not named runs its default model from `providers.ts`. |
 | `BENCH_TASKS` | Subset of `bass,drums,pad` (default: all three). |
 | `BENCH_VARIANTS` | Subset of `none,spectrogram,audio` (default: all three). |
@@ -46,6 +50,79 @@ skipped: no provider keys (set ANTHROPIC_API_KEY, OPENROUTER_API_KEY, OPENAI_API
 
 The matrix is targets × tasks × variants × repeats. With all defaults that is 9 runs per model, and each run is two
 agent turns, so expect real spend.
+
+## First real run: local Ollama
+
+**Date:** 2026-12-15. **Server:** Ollama 0.40.22 on the development Mac, 32768-token context.
+**Models:** `qwen2.5-coder:7b` and `qwen2.5:7b` (both Q4_K_M, 7.6B, Ollama lists `tools` among their
+capabilities; neither has `vision` or audio). **Matrix:** all three tasks × all three variants, `BENCH_REPEATS=1`,
+`BENCH_TURN_TIMEOUT_MS=900000`, effort `medium`, studio mode left at its default (COLLAB).
+
+```sh
+OLLAMA_BASE_URL=http://127.0.0.1:11434 BENCH_MODELS=ollama:qwen2.5:7b BENCH_REPEATS=1 \
+  BENCH_TURN_TIMEOUT_MS=900000 pnpm bench:models
+```
+
+The harness reports are committed as written: [qwen2.5:7b](real-models/2026-12-15-ollama-qwen2.5-7b.md)
+([json](real-models/2026-12-15-ollama-qwen2.5-7b.json)) and
+[qwen2.5-coder:7b](real-models/2026-12-15-ollama-qwen2.5-coder-7b.md)
+([json](real-models/2026-12-15-ollama-qwen2.5-coder-7b.json)).
+
+| model | task | variant | ok | score (harness) | score (corrected) | in tok | out tok | prefix-cache hits | tool calls | renders | images / audio sent | s |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| qwen2.5-coder:7b | all 9 runs | all | 9/9 | 0 | 0 | 44.5k–45.1k each | 103–1102 | ≥ 99% | **0** | 0 | 0 / 0 | 2.5–25.6 |
+| qwen2.5:7b | bass | none | yes | 0.25 | **0** | 116007 | 1843 | 92388 | 7 | 4 | 0 / 0 | 145.3 |
+| qwen2.5:7b | bass | spectrogram | yes | 0.25 | **0** | 400431 | 20431 | 377063 | 26 | 15 | 0 / 0 | 618.8 |
+| qwen2.5:7b | bass | audio | **400** | 0 | 0 | 22114 | 229 | 21978 | 3 | 2 | refused 2 | 7.5 |
+| qwen2.5:7b | drums | none | yes | 0.60 | 0.60 | 262851 | 2324 | 260488 | 14 | 2 | 0 / 0 | 76.3 |
+| qwen2.5:7b | drums | spectrogram | **400** | 0 | 0 | 112334 | 1154 | 111880 | 15 | 8 | refused 2 | 34.1 |
+| qwen2.5:7b | drums | audio | **400** | 0 | 0 | 22114 | 136 | 22096 | 3 | 2 | refused 2 | 4.0 |
+| qwen2.5:7b | pad | none | yes | 0.25 | **0** | 149837 | 7052 | 135810 | 249 | 127 | 0 / 0 | 230.2 |
+| qwen2.5:7b | pad | spectrogram | yes | 0 | 0 | 161195 | 4124 | 160227 | 18 | 11 | 0 / 0 | 101.3 |
+| qwen2.5:7b | pad | audio | **400** | 0 | 0 | 22104 | 126 | 22086 | 2 | 1 | refused 1 | 3.5 |
+
+Cost is $0 for every run (local). "Prefix-cache hits" is what Ollama reports as `prompt_tokens_details.cached_tokens`:
+llama.cpp reusing the KV cache for a repeated prompt prefix. It saves time, not money, and says nothing about
+provider prompt caching. The prompt is about 22k tokens before the model does anything (system prompt and tool
+schemas), so every request costs at least that much context.
+
+**Score correction.** The scorer passed comparisons on a silent render: bands at −∞ made "sub ≤ bass" true, and a
+centroid of 0 made "brighter" true. Runs bass/none, bass/spectrogram and pad/none each got one criterion that way, so
+their real score is 0. The scorer now treats a non-finite measurement as a miss ("no measurable signal"), with a unit
+test; the committed reports are left as the harness wrote them.
+
+What the models got right and wrong:
+
+- **qwen2.5-coder:7b never called a tool.** In 15 of its 18 replies the tool call is written as JSON text in the
+  message (`{"name": "write_pattern", "arguments": {...}}`, sometimes inside a code fence) instead of the
+  `tool_calls` field, so the studio shows it as chat and nothing happens. No clip, no render, score 0 on every run.
+  Fast (2.5–26 s a run) because it does nothing.
+- **qwen2.5:7b does call tools** (`write_pattern`, `render_preview`, `transform_notes`, `set_param`, `set_track`,
+  `scene`, `clip`), but in 12 of its 54 replies it still falls back to JSON-in-text, which ends the turn. The
+  screenshot below is the drums/none task run again for the picture (that rerun scored 0): the last reply is a
+  `write_pattern` call written as text, and slot 1 of KIT is still empty.
+- **Only one run wrote the clip it was asked for**: drums/none put 96 hits on 3 voices, every one on the 1/16 grid,
+  then never rendered after the refine edit, so loudness and bar spread went unmeasured (3/5). In every other run the
+  harness found no clip in the task track's scene 1 at the end, the renders were silent,
+  and the model's own replies say so ("the render of scene 1 shows that the bassline is silent") without finding why.
+- **It loops.** pad/none made 249 tool calls, 127 of them `render_preview` and 57 `set_track`, re-rendering a silent
+  track; bass/spectrogram took 10 minutes for 26 calls and 20k output tokens.
+- **Variant instructions were followed** on every `render_preview` call it made (attach none / spectrogram / audio as
+  told).
+
+How media was handled for a non-Claude, non-audio, non-vision model: the studio sends a chat provider the
+attachment `render_preview` returns as an `image_url` (spectrogram) or `input_audio` (audio) part in a user message
+after the tool messages, whatever the model. Ollama refuses the whole request with **400 "Multimodal data provided,
+but model does not support multimodal requests"**, the turn stops with that error, and the run fails. All three audio
+runs and drums/spectrogram failed this way; bass/spectrogram and pad/spectrogram did not fail: the harness counted no
+image in any of their requests (their track stayed empty). So no image or audio ever reached either model (0 delivered, 7 refused). The
+studio does not yet check a model's capabilities (Ollama's `/api/show` lists `vision`) before attaching media; it
+should drop the attachment and say so in text, as it already does for Claude and audio.
+
+![qwen2.5:7b after a drums/none run: the AGENT panel's last reply is a write_pattern call written as JSON text, and KIT slot 1 is empty](real-models/2026-12-15-ollama-qwen2.5-7b-drums-agent-panel.png)
+
+What this run cannot answer from issue #49: token cost with provider prompt caching (Claude's or anyone's), how a
+model that can hear audio uses it, and how strong hosted models do on these tasks. Those still need API keys.
 
 ## Tasks
 

@@ -11,7 +11,12 @@
 import { SIXTEENTH, TICKS_PER_BAR } from './tasks.mjs';
 
 const r2 = (x) => (typeof x === 'number' ? Math.round(x * 100) / 100 : x);
-const crit = (id, ok, value, target) => ({ id, ok: !!ok, value: value === undefined ? null : r2(value), target });
+// A comparison over a silent render (bands at -Infinity, centroid 0) can come out true; a value that is not a finite
+// number is never a pass. The first real run (2026-12-15) scored silence as "sub ≤ bass" and "brighter" before this.
+const crit = (id, ok, value, target) => {
+  const bad = typeof value === 'number' && !Number.isFinite(value);
+  return { id, ok: !!ok && !bad, value: value === undefined || bad ? null : r2(value), target, ...(bad ? { note: 'no measurable signal (silent render)' } : {}) };
+};
 const missing = (id, why, target) => ({ id, ok: false, value: null, target, note: why });
 
 function noteFacts(notes) {

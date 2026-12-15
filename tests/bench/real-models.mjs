@@ -4,7 +4,8 @@
 //   node tests/bench/real-models.mjs            (pnpm bench:models)
 //
 // Needs at least one provider key (ANTHROPIC_API_KEY, OPENROUTER_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY, XAI_API_KEY,
-// GROQ_API_KEY, MISTRAL_API_KEY, DEEPSEEK_API_KEY). Without one it prints why it skipped, writes a report saying no
+// GROQ_API_KEY, MISTRAL_API_KEY, DEEPSEEK_API_KEY), or OLLAMA_BASE_URL for a local Ollama server
+// (e.g. OLLAMA_BASE_URL=http://127.0.0.1:11434 BENCH_MODELS=ollama:qwen2.5-coder:7b; no key, cost 0). Without one it prints why it skipped, writes a report saying no
 // run happened, launches no browser and exits 0. BENCH_STUB=1 runs the same plumbing against a local stub: a
 // self-test, labelled as such, never a measurement. See docs/real-models.md.
 import { spawn } from 'node:child_process';
@@ -50,7 +51,9 @@ if (!cfg.targets.length) {
 
 let prices = DEFAULT_PRICES;
 if (cfg.pricesFile) prices = mergePrices(prices, JSON.parse(readFileSync(resolve(root, cfg.pricesFile), 'utf8')));
-const keys = cfg.targets.map((t) => t.key);
+const keys = cfg.targets.map((t) => t.key).filter(Boolean);
+// A local model costs nothing per token: priced at zero, so its cost column reads $0 rather than "unpriced".
+const LOCAL_PRICE = { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 };
 if (cfg.stub) console.log(STUB_LABEL);
 if (!existsSync(join(root, 'apps/studio/dist/index.html'))) {
   console.error('bench: apps/studio/dist is not built. Run: node scripts/build-devices.mjs && pnpm --filter @wubl/studio build');
@@ -93,9 +96,16 @@ try {
 
 const notes = [
   'Variants are an instruction to the model about render_preview\'s attach argument; "variant followed" says whether every render_preview call matched it.',
+  ...(cfg.targets.some((t) => t.local) ? ['Local (Ollama) runs cost nothing per token and are priced at $0; tokens are as the server reported them in usage.'] : []),
   'Claude takes no audio: on the audio variant the studio sends a text note instead ("audio withheld"), so Claude audio runs are not an audio measurement.',
 ];
 write(buildReport({ startedAt, finishedAt: new Date().toISOString(), stub: cfg.stub, targets: cfg.targets, tasks: cfg.tasks, variants: cfg.variants, repeats: cfg.repeats, runs, prices, notes }));
+
+/** The start of the model's visible reply text (what it said instead of, or besides, calling tools). */
+function replyText(api, j) {
+  const t = api === 'anthropic' ? (j?.content ?? []).filter((b) => b.type === 'text').map((b) => b.text).join(' ') : j?.choices?.[0]?.message?.content ?? '';
+  return redact(String(t ?? ''), keys).slice(0, 400);
+}
 
 // ---------------------------------------------------------------- one run: a fresh studio, two turns, a score
 async function runOne(browser, target, task, variant, { order, repeat }) {
@@ -146,7 +156,7 @@ async function runOne(browser, target, task, variant, { order, repeat }) {
         if (resp.ok()) {
           let j = null;
           try { j = JSON.parse(text); } catch { /* not JSON */ }
-          requests.push({ ...(j ? parseReply(api, j) : { usage: null, calls: [], stop: null, model: null }), ms: Date.now() - t0, status: resp.status() });
+          requests.push({ ...(j ? parseReply(api, j) : { usage: null, calls: [], stop: null, model: null }), text: replyText(api, j), ms: Date.now() - t0, status: resp.status() });
         } else providerErrors.push({ status: resp.status(), message: redact(text, keys).slice(0, 300) });
       }
       const headers = { ...resp.headers(), ...CORS };
@@ -158,7 +168,7 @@ async function runOne(browser, target, task, variant, { order, repeat }) {
     await page.goto(`http://127.0.0.1:${PORT}/?starter`);
     await page.evaluate(() => { indexedDB.deleteDatabase('wubl'); indexedDB.deleteDatabase('wubl-modules'); localStorage.clear(); });
     await page.evaluate((c) => localStorage.setItem('wubl.connections', JSON.stringify({ list: [c], def: c.id })), {
-      id: 'bench', name: `bench ${target.provider}`, provider: target.provider, model: target.model, baseURL: target.baseURL, effort: cfg.effort, color: '#FF6B1A', secret: { plain: target.key },
+      id: 'bench', name: `bench ${target.provider}`, provider: target.provider, model: target.model, baseURL: target.baseURL, effort: cfg.effort, color: '#FF6B1A', ...(target.key ? { secret: { plain: target.key } } : {}),
     });
     await page.reload();
     await page.mouse.click(700, 450);
@@ -208,6 +218,12 @@ async function runOne(browser, target, task, variant, { order, repeat }) {
     const t2 = t1.error ? null : await say(refinePrompt, 1);
     const refine = t2 ? await snapshot(task.track) : { notes: null, ears: null };
     if (t2 && !t2.calls.some((c) => c.name === 'render_preview')) refine.ears = null;
+    // BENCH_SCREENSHOTS=1: the studio as the run left it (AGENT panel open), one PNG per run beside the report.
+    if (process.env.BENCH_SCREENSHOTS === '1') {
+      mkdirSync(outDir, { recursive: true });
+      run.screenshot = join(outDir, `${stamp}-${order}-${task.id}-${variant}.png`);
+      await page.screenshot({ path: run.screenshot });
+    }
     run.turns = [t1, t2].filter(Boolean).map((t, i) => ({ turn: i ? 'refine' : 'compose', ms: t.ms, toolCalls: t.calls.length, tools: t.calls.map((c) => c.name), error: t.error }));
     run.ms = run.turns.reduce((n, t) => n + t.ms, 0);
     const calls = [...t1.calls, ...(t2?.calls ?? [])];
@@ -225,10 +241,10 @@ async function runOne(browser, target, task, variant, { order, repeat }) {
   const totals = sumUsage(requests);
   run.requests = totals.requests;
   run.tokens = { input: totals.input, output: totals.output, cacheRead: totals.cacheRead, cacheWrite: totals.cacheWrite, reasoning: totals.reasoning, unknown: totals.unknown };
-  const price = priceFor(prices, target.provider, target.model);
+  const price = target.local ? LOCAL_PRICE : priceFor(prices, target.provider, target.model);
   run.cost = costOf(totals, price);
   run.uncachedUsd = uncachedCostOf(totals, price);
-  run.perRequest = requests.map((r) => ({ usage: r.usage, model: r.model, ms: r.ms, calls: r.calls.map((c) => c.name), stop: r.stop }));
+  run.perRequest = requests.map((r) => ({ usage: r.usage, model: r.model, ms: r.ms, calls: r.calls.map((c) => c.name), stop: r.stop, text: r.text ?? '' }));
   // What actually answered: openrouter/auto routes elsewhere, and Claude requests may be served by a fallback model.
   run.servedModels = [...new Set(requests.map((r) => r.model).filter(Boolean))];
   return run;
