@@ -11,7 +11,7 @@ Status: **MVP**. It runs in Chromium-based browsers. Firefox and Safari are not 
 
 ## Download
 
-The desktop app for every system is attached to the **[latest release](https://github.com/sandwichfarm/wubl/releases/latest)**, along with its changelog:
+The desktop app for each system is attached to the **[latest release](https://github.com/sandwichfarm/wubl/releases/latest)**, along with its changelog. Each system's build attaches itself when it finishes, so for a short while after a release one of these links may not work yet:
 
 | System | Download |
 |---|---|

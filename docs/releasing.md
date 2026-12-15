@@ -35,21 +35,35 @@ Nothing is run by hand:
    - `scripts/release/version.mjs` copies the version into each published `deno.json` and into `apps/desktop` (outside the pnpm workspace; the desktop app takes its version from there), and adds the release's section to the root `CHANGELOG.md`, each change once.
 2. Merging that pull request changes the version on main. `version.yml` checks the versions (`scripts/release/check.mjs`), tags the merge commit `vX.Y.Z` and dispatches `release.yml` on the tag. (A tag pushed with the workflow token does not start workflows itself.) A push that leaves the version alone never tags.
 3. `release.yml` on the tag:
-   1. **verify**: the versions agree with the tag, type-check, unit tests, `deno publish --dry-run`, the npm build (`scripts/release/npm.mjs --pack`), and a smoke test that installs the tarballs into an empty project, imports every entry point and runs `wubl` and `wubl-conformance` (`scripts/release/smoke.mjs`).
-   2. **desktop**: `desktop.yml` builds, boots and smoke-tests the app on Linux x64, macOS arm64 and Windows x64.
-   3. **assets**: checks each archive against the `.sha256` desktop wrote, writes `SHA256SUMS` over the archives, and the release notes (`scripts/release/notes.mjs`: the version's root `CHANGELOG.md` section, the downloads with how to check them, the package links).
-   4. **jsr** and **npm** publish, only once all of the above passed. `deno publish` covers the root `deno.json` workspace (imports between members become `jsr:@wubl/<id>`); `scripts/release/publish-npm.mjs` publishes the directories verify built, in order.
-   5. **github-release**: attests build provenance for each archive, creates the release as a draft with the archives, their `.sha256` files and manifests, `SHA256SUMS` and the notes, then publishes it, so [`/releases/latest`](https://github.com/sandwichfarm/wubl/releases/latest) never lacks its files. The README's download links point at `releases/latest/download/<archive>`, which is why the archive names carry no version.
+   1. **verify**: the versions agree with the tag, type-check, unit tests, `deno publish --dry-run`, the npm build (`scripts/release/npm.mjs --pack`), and a smoke test that installs the tarballs into an empty project, imports every entry point and runs `wubl` and `wubl-conformance` (`scripts/release/smoke.mjs`). It also warns about any JSR package not linked to this repository (`scripts/release/jsr-links.mjs`) and writes the release notes into the run summary.
+   2. Once verify passes, three things start at once and none waits for another:
+      - **jsr** publishes the root `deno.json` workspace (imports between members become `jsr:@wubl/<id>`), after checking that every JSR package is linked to this repository;
+      - **npm** publishes the directories verify built, in order (`scripts/release/publish-npm.mjs`);
+      - **github-release** creates the release with its notes (`scripts/release/notes.mjs`: the version's root `CHANGELOG.md` section, the downloads with how to check them, the package links).
+   3. **linux**, **macos** and **windows**: once the release exists, `desktop.yml` runs once per system. Each builds, boots and smoke-tests the app, then attaches its archive, the archive's `.sha256` and manifest, and a build provenance attestation to the release, and rebuilds `SHA256SUMS` from every `.sha256` on the release. A slow or unavailable runner (macOS especially) only delays its own archive.
+
+The README's download links point at `releases/latest/download/<archive>`, which is why the archive names carry no version. Until a system's archive is attached, its link on the latest release does not work.
+
+### A system is missing from a release
+
+A desktop build that failed, or never got a runner, leaves its archive off the release. The `attach` job of that system's run fails and names the system. Build it again on its own and attach it, without touching the packages or the other archives:
+
+```sh
+gh workflow run desktop.yml -f release=v0.2.0 -f targets=missing       # every system the release lacks
+gh workflow run desktop.yml -f release=v0.2.0 -f targets=macos-arm64   # one system
+```
+
+or Actions → desktop → Run workflow with the same two fields. It builds the release's tag, whichever branch the workflow runs from, and `SHA256SUMS` is rebuilt to include the new archive. `targets=all` rebuilds and replaces every archive.
 
 A version with a prerelease suffix (`0.2.0-rc.1`) goes to npm's `next` dist-tag and is marked as a prerelease on GitHub. Set one with `node scripts/release/version.mjs 0.2.0-rc.1` (or `pnpm changeset pre enter rc`) in a pull request.
 
-**Retrying.** Both registries skip a version that is already published, and the GitHub release step updates an existing release, so a half-finished release can be run again: re-run the failed jobs, or Actions → release → Run workflow, pick the tag and untick *dry run*. If the tag itself is missing (the run stopped before tagging), Actions → version → Run workflow tags the current version and starts the release.
+**Retrying.** Both registries skip a version that is already published, the GitHub release step updates an existing release, and each desktop build replaces its own files, so a half-finished release can be run again: re-run the failed jobs, or Actions → release → Run workflow, pick the tag and untick *dry run*. For a missing desktop archive alone, use the backfill above. If the tag itself is missing (the run stopped before tagging), Actions → version → Run workflow tags the current version and starts the release.
 
-**Checking without releasing.** Run `release.yml` by hand on a branch (or with *dry run* ticked): everything up to and including **assets** runs, publishing and the GitHub release are skipped. The notes it would publish are in the run summary and the `release-assets` artifact. Locally, `pnpm release:check` runs the package checks and `pnpm release:notes <x.y.z>` prints the notes.
+**Checking without releasing.** Run `release.yml` by hand on a branch (or with *dry run* ticked): verify and the three desktop builds run; publishing, the GitHub release and attaching are skipped. The notes it would publish are in verify's run summary. Locally, `pnpm release:check` runs the package checks and `pnpm release:notes <x.y.z>` prints the notes.
 
 **Pushing a tag by hand** (`git tag v0.2.0 && git push origin v0.2.0`) still starts `release.yml`, for the first release below or a version set without changesets.
 
-Every pull request runs the same package checks as **verify** without the tests (the `packages` job in `ci.yml`), and `desktop.yml` builds the apps.
+Every pull request runs the same package checks as **verify** without the tests (the `packages` job in `ci.yml`), and `desktop.yml` builds the apps for all three systems.
 
 ### Repository settings
 
