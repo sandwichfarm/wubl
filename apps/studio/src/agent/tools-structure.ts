@@ -165,7 +165,7 @@ function returnsList(p: Project) {
 export const RETURN_TOOLS: readonly AgentTool[] = [
   {
     name: 'returns',
-    description: `Return buses (MIX view): up to ${MAX_RETURNS}, named "A".."${RETURN_NAMES[MAX_RETURNS - 1]}" in order. list; add (a new empty return at the end); remove (return: a letter; its effects, the sends into it and its automation go, and later returns move up a letter). Send to a return with set_track sends; put effects on it with add_module track "<letter>"; its fader is set_track track "<letter>". At least one return stays.`,
+    description: `Return buses (MIX view): up to ${MAX_RETURNS}, named "A".."${RETURN_NAMES[MAX_RETURNS - 1]}" in order. list; add (a new empty return at the end); remove (return: a letter; its effects, the sends into it and its automation go, and later returns move up a letter). Send to a return with set_track sends; put effects on it with add_module track "A..H"; its fader is set_track track "A..H". At least one return stays.`,
     inputSchema: obj({ action: { type: 'string', enum: RETURN_ACTIONS }, return: { type: 'string', enum: [...RETURN_NAMES] } }, ['action']),
     run(store: ReturnStore, a) {
       const act = oneOf(a.action, RETURN_ACTIONS, 'action');
