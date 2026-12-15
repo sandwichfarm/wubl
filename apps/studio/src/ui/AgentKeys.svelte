@@ -107,7 +107,7 @@
   .btn.wh { background: var(--text); border-color: var(--text); color: var(--ground); }
   .btn.danger { border-color: color-mix(in srgb, var(--pink) 60%, transparent); color: var(--pink); background: none; }
   .btn:disabled { opacity: 0.45; cursor: default; }
-  .warn { border: 1px solid color-mix(in srgb, var(--yellow) 50%, transparent); background: color-mix(in srgb, var(--yellow) 8%, transparent); border-radius: 3px; padding: 7px 8px; font-size: 10px; line-height: 1.45; color: var(--text); display: flex; flex-direction: column; gap: 6px; }
+  .warn { border: 1px solid color-mix(in srgb, var(--yellow) 50%, transparent); background: color-mix(in srgb, var(--yellow) 8%, transparent); border-radius: 3px; padding: 7px 8px; font-size: 10px; line-height: 1.45; color: var(--text); }
   .warn.g { border-color: color-mix(in srgb, var(--green) 45%, transparent); background: color-mix(in srgb, var(--green) 7%, transparent); }
   .warn.p { border-color: color-mix(in srgb, var(--pink) 55%, transparent); background: color-mix(in srgb, var(--pink) 8%, transparent); }
   .note { margin: 0; color: var(--muted); font-size: 9.5px; line-height: 1.45; }
@@ -116,5 +116,5 @@
   .okt { margin: 0; color: var(--green); font-size: 10px; }
   .lnk { background: none; border: 0; color: var(--text); font: 700 9.5px var(--mono); padding: 0; text-decoration: underline; }
   .acts { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
-  .acts.end { justify-content: flex-end; }
+  .acts.end { justify-content: flex-end; margin-top: 6px; }
 </style>

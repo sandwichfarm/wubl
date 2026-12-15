@@ -108,10 +108,11 @@ export class AgentPanel {
       else if (this.vaultState === 'unlocked') next = { ...c, secret: { sealed: await this.vault.seal(c.id, k) } };
       else throw new VaultError('unlock the keys first');
     }
-    const list = this.conns.list.some((x) => x.id === c.id) ? this.conns.list.map((x) => (x.id === c.id ? next : x)) : [...this.conns.list, next];
+    const isNew = !this.conns.list.some((x) => x.id === c.id);
+    const list = isNew ? [...this.conns.list, next] : this.conns.list.map((x) => (x.id === c.id ? next : x));
     this.writeConns({ list, def: this.conns.def && list.some((x) => x.id === this.conns.def) ? this.conns.def : next.id });
-    // A conversation with no connection yet takes the one just made.
-    if (!this.current.meta.connection) this.use(next.id);
+    // A connection just added is the one the open conversation goes on with.
+    if (isNew || !this.conn(this.current.meta.connection)) this.use(next.id);
     this.version++;
   }
 

@@ -65,13 +65,13 @@ export async function run({ page, ev, check, shots, join, root }) {
     await route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ id: 'x', choices: [{ index: 0, message, finish_reason: done ? 'stop' : 'tool_calls' }] }) });
   });
   await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'agent' } })));
-  const openModel = () => page.locator('[data-agent] details.set summary', { hasText: 'MODEL' }).evaluate((el) => { el.parentElement.open = true; });
-  await openModel();
+  // Add an OpenRouter connection from the connection picker; it becomes the conversation's.
+  await page.locator('[data-conn-chip]').click();
+  await page.locator('[data-conn-picker] [data-conn-new]').click();
   await page.locator('[data-provider]').selectOption('openrouter');
-  await openModel();
   await page.locator('[data-key]').fill('sk-or-test');
-  await page.locator('[data-key]').press('Tab');
-  await page.locator('[data-agent] details.set summary', { hasText: 'MODEL' }).evaluate((el) => { el.parentElement.open = false; });
+  await page.locator('[data-save]').click();
+  await page.locator('[data-connections]').click();
 
   const before = await snap();
   const countBefore = await ev(() => window.__wubl.undoCount);

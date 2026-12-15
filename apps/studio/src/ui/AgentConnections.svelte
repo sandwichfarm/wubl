@@ -18,6 +18,7 @@
   let test = $state<{ ok: boolean; text: string } | null>(null);
   let error = $state('');
   let confirmDelete = $state(false);
+  let pass = $state('');
   $effect(() => {
     const e = a.editing;
     form = e ? { ...e } : null;
@@ -45,6 +46,8 @@
     if (!form) return;
     error = '';
     if (!form.name.trim()) { error = 'give it a name'; return; }
+    // A new key while the keys are locked: unlock here first, so it can be sealed.
+    if (key?.trim() && a.vaultState === 'locked') { if (!(await a.unlock(pass))) { error = a.vaultError || 'unlock the keys first'; return; } pass = ''; }
     try { await a.saveConnection({ ...form, name: form.name.trim() }, key); a.editing = null; a.view = 'connections'; }
     catch (e) { error = e instanceof Error ? e.message : String(e); }
   }
@@ -95,6 +98,9 @@
       <div class="kv"><span>COLOUR</span><span class="seg sw">{#each COLORS as c (c)}<button class:on={form.color === c} style:background={c} aria-label={`colour ${c}`} onclick={() => form && (form.color = c)}></button>{/each}</span></div>
       <div class="kv"><span class={test ? (test.ok ? 'ok' : 'bad') : ''} data-test-result>{test ? (test.ok ? `✓ ${test.text}` : test.text) : ''}</span><button class="btn" data-test onclick={fetchModels}>TEST</button></div>
       <p class="note">{#if prov.keyUrl}Get a key at {prov.keyUrl.replace(/^https:\/\//, '')}. {/if}The key is {a.vaultState === 'off' ? 'stored unencrypted' : 'encrypted'} in this {a.desktop ? 'app' : 'browser'}'s storage and sent only to <b>{form.baseURL || prov.baseURL || 'your endpoint'}</b>. Requests are billed to it.{#if form.provider === 'ollama'} Ollama must allow this origin (OLLAMA_ORIGINS).{/if}</p>
+      {#if a.vaultState === 'locked' && key?.trim()}
+        <label class="kv"><span>🔒 PASSPHRASE</span><input type="password" data-form-pass placeholder="to encrypt this key" bind:value={pass} onkeydown={(e) => { stop(e); if (e.key === 'Enter') void save(); }} /></label>
+      {/if}
       {#if error}<p class="bad" data-form-error>{error}</p>{/if}
       <div class="kv acts">
         {#if !isNew}
