@@ -1,13 +1,14 @@
-import { TRACK_FX, sendParam, mixDevice, outputOf, outputChoices, isTrackChain, MAX_SAMPLE_FRAMES, MAX_TRACKS, BUS_FX, MASTER_CHAIN, RETURN_A, RINGS, chainEffects, chainInstrument, chainName, editModule, findModule, isBus, isReturn, returnsOf, withChainEffects, withSend, type Bus, type Send, emptyArrangement, emptyClip, hasRegions, LIVE, newId, resolveSidechains, sidechainChoices, type SidechainSource, newRegion, placeRegion, PPQ, recordNote, regionEnd, SCENES, songEnd, TICKS_PER_BAR, TICKS_PER_STEP, type Arrangement, type AutoPoint, type Clip, type DeviceRef, type Loop, type Note, type Project, type Region, type SceneFollow, type Source, type Take, type Track } from '@wubl/engine';
+import { allChains, BUS_FX, MASTER_CHAIN, RETURN_A, RINGS, chainEffects, chainInstrument, chainName, editModule, findModule, isBus, isReturn, returnsOf, withChainEffects, withSend, type Bus, type Send, emptyArrangement, emptyClip, hasRegions, LIVE, newId, resolveSidechains, sidechainChoices, type SidechainSource, newRegion, placeRegion, PPQ, recordNote, regionEnd, SCENES, songEnd, TICKS_PER_BAR, TICKS_PER_STEP, type Arrangement, type AutoPoint, type Clip, type DeviceRef, type Loop, type Note, type Project, type Region, type SceneFollow, type Source, type Take, type Track, TRACK_FX, sendParam, mixDevice, outputOf, outputChoices, isTrackChain, MAX_SAMPLE_FRAMES, MAX_TRACKS } from '@wubl/engine';
 import { midiMap } from './midi-map.ts';
 import type { Hello, ParamSpec } from '@wubl/protocol';
 import { BLOCK, SAMPLE_RATE, Studio, type DeviceInfo, type LiveState, type Meters } from './audio/studio.ts';
 import { BUNDLED_DEVICES } from './generated/devices.ts';
 import { saveProject } from './persist.ts';
 import { syncOpen } from './library.ts';
-import { sha256Hex } from '@wubl/host';
-import { LOCAL_PREFIX, saveLocalModule } from './modules.ts';
-import { addReturn, addTrack, clearTrack, deleteScene, deleteTrack, dropClip, dropModule, dropScene, dropTrack, groupTracks, insertModule, insertScene, removeReturn, setOutput, splitRegion, type ChainPos } from './edit.ts';
+import { isNappletAddress, sha256Hex } from '@wubl/host';
+import { isLocalKind, LOCAL_PREFIX, loadLocalModule, saveLocalModule } from './modules.ts';
+import type { BenchView } from './bench/view.ts';
+import { clearTrack, deleteScene, dropClip, dropModule, dropScene, dropTrack, insertModule, insertScene, splitRegion, type ChainPos, addReturn, addTrack, deleteTrack, groupTracks, removeReturn, setOutput } from './edit.ts';
 import { putSample } from './samples.ts';
 import type { CtxMenu, DragView } from './ui/gesture.ts';
 import { stripParams, type AutoParam } from './ui/param-label.ts';
@@ -28,7 +29,7 @@ import type { SampleInfo } from './samples.ts';
 export type AutoSel = { device: string; param: string };
 export type CentreView = 'groove' | 'timeline' | 'mix' | 'tracker';
 export type BottomView = 'roll' | 'steps' | 'tracker' | 'chain' | 'surface' | 'deck' | 'wave';
-export type RightView = 'params' | 'inspect' | 'surface' | 'agent' | 'ears' | 'brief';
+export type RightView = 'params' | 'inspect' | 'surface' | 'agent' | 'ears' | 'brief' | 'bench';
 export type PaneId = 'left' | 'centre' | 'bottom' | 'right';
 
 export interface Layout {
@@ -87,7 +88,8 @@ export const LAUNCH_QUANTA: readonly { ticks: number; label: string }[] = [
 /** Text that reaches the musician never says napplet: to them it is a module. */
 export const say = (s: string) => s.replace(/napplets?/gi, (m) => (m.toLowerCase().endsWith('s') ? 'modules' : 'module'));
 
-const deviceSig = (p: Project) => p.tracks.map((t) => [t.instrument?.id, ...t.effects.map((e) => e.id)].join(',')).join('|');
+/** Which module instances run where, and which code each runs (a patched module keeps its id but changes kind). */
+const deviceSig = (p: Project) => allChains(p).map((c) => [c.instrument, ...c.effects].map((d) => (d ? `${d.id}:${d.kind}` : '')).join(',')).join('|');
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
 /** The one store. Project edits are immutable replacements, so the scheduler always sees a consistent snapshot. */
@@ -200,6 +202,8 @@ export class Store {
   agentMode = $state<AgentMode>(AGENT_MODES.find((m) => m === localStorage.getItem('wubl.agentMode')) ?? 'collaborate');
   /** The last render the agent (or the EARS pane) measured: what the EARS pane shows. */
   ears = $state.raw<EarsSummary | null>(null);
+  /** The module workbench's last result (a test, a profile, an analysis or a patch): what the BENCH pane shows. */
+  bench = $state.raw<BenchView | null>(null);
   /** Track ids the agent may change in assist mode. */
   agentScope = $state.raw<string[]>([]);
   /** An open transaction: every edit inside it is one step (an agent tool call, a multi-part action). */
@@ -1186,7 +1190,7 @@ export class Store {
    * LOAD for bytes in hand: a module the agent wrote or a connected one handed over. Same quarantine as an
    * address, and it is also played once; only then are the bytes kept (content addressed) and the module placed.
    */
-  async loadBytes(html: string, opts: { title?: string; track?: number; place?: boolean } = {}): Promise<InstallResult> {
+  async loadBytes(html: string, opts: { title?: string; track?: number; place?: boolean; source?: string; parent?: string; note?: string } = {}): Promise<InstallResult> {
     if (typeof html !== 'string' || !html.trim()) return { ok: false, reason: 'no module bytes', compatible: false };
     if (html.length > 8 * 1024 * 1024) return { ok: false, reason: 'module is larger than 8 MiB', compatible: false };
     const hash = await sha256Hex(html);
@@ -1200,11 +1204,11 @@ export class Store {
       return { ok: false, reason: r.reason, compatible: !!r.hello };
     }
     // Kept only once it passed, and before it is placed (mounting reads it from the store).
-    await saveLocalModule(kind, { html, title: r.hello.name || title });
+    await saveLocalModule(kind, { html, title: r.hello.name || title, at: Date.now(), ...(opts.source !== undefined ? { source: opts.source } : {}), ...(opts.parent && opts.parent !== kind ? { parent: opts.parent } : {}), ...(opts.note ? { note: opts.note } : {}) });
     const role = r.hello.role;
     const name = r.hello.name || title;
     const track = opts.track ?? this.track;
-    this.remember({ address: kind, title: name, role, color: r.hello.color, local: true });
+    this.remember({ address: kind, title: name, role, color: r.hello.color, local: true }, opts.parent);
     if (opts.place !== false) {
       if (opts.track !== undefined) this.pick(track);
       this.placeModule({ id: newId('mod'), kind, params: {} }, role, track);
@@ -1213,10 +1217,49 @@ export class Store {
     return { ok: true, kind, title: name, role, track, peak: r.peak, params: r.hello.params.map((p) => ({ id: p.id, name: p.name, min: p.min, max: p.max })) };
   }
 
-  private remember(m: LoadedModule): void {
+  /** Add a module to the LOAD list. */
+  private remember(m: LoadedModule, replaces?: string): void {
     if (this.loaded.some((x) => x.address === m.address)) return;
-    this.loaded = [...this.loaded, m];
+    // A new version goes right after the one it was patched from (older versions stay: tracks may still use them).
+    const at = replaces ? this.loaded.findIndex((x) => x.address === replaces) : -1;
+    this.loaded = at >= 0 ? [...this.loaded.slice(0, at + 1), m, ...this.loaded.slice(at + 1)] : [...this.loaded, m];
     localStorage.setItem(LOADED_KEY, JSON.stringify(this.loaded));
+  }
+
+  /**
+   * Put the code of `to` in place of `from`: every instance of `from` (or only `instanceId`) keeps its id, so
+   * automation, MIDI maps and sidechains stay; params the new code no longer declares are dropped and the rest
+   * clamped to the new ranges. One undoable edit; the studio restarts each instance with the new code.
+   */
+  swapModule(from: string, to: string, params: readonly ParamSpec[], instanceId?: string): { swapped: number; dropped: string[] } {
+    const ids: string[] = [];
+    for (const c of allChains(this.project)) for (const d of [c.instrument, ...c.effects]) if (d && d.kind === from && (!instanceId || d.id === instanceId)) ids.push(d.id);
+    const dropped = new Set<string>();
+    if (!ids.length) return { swapped: 0, dropped: [] };
+    this.edit((p) => ids.reduce((q, id) => editModule(q, id, (d) => {
+      const kept: Record<string, number> = {};
+      for (const [k, v] of Object.entries(d.params)) {
+        const spec = params.find((x) => x.id === k);
+        if (!spec) { dropped.add(k); continue; }
+        kept[k] = Math.max(spec.min, Math.min(spec.max, v));
+      }
+      return { ...d, kind: to, params: kept };
+    }), p), { devices: true });
+    return { swapped: ids.length, dropped: [...dropped] };
+  }
+
+  /** The bytes of any module kind (bundled, written here or loaded by address), for the workbench. */
+  async moduleBytes(kind: string): Promise<{ address: string; html: string; title: string; hash: string } | null> {
+    const bundled = BUNDLED_DEVICES.find((d) => d.id === kind);
+    if (bundled) return { address: kind, html: bundled.html, title: bundled.title, hash: bundled.hash };
+    if (isLocalKind(kind)) {
+      const m = await loadLocalModule(kind);
+      return m ? { address: kind, html: m.html, title: m.title, hash: kind.slice(LOCAL_PREFIX.length) } : null;
+    }
+    if (isNappletAddress(kind)) {
+      try { const r = await this.studio.resolveAddress(kind); return { address: kind, html: r.html, title: r.title, hash: r.hash }; } catch { return null; }
+    }
+    return null;
   }
 
   /** Compatibility with older callers: the role is detected, never chosen. */

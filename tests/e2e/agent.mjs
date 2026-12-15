@@ -45,7 +45,7 @@ async function addConnection(p, { provider, key, endpoint, model }) {
   await p.locator('[data-agent] textarea').waitFor();
 }
 
-const BROKEN = EXAMPLE_MODULE.replace("name: 'SOFTSAW'", "name: 'BROKEN'").replace('const y = filter.lp * level;', 'const y = filter.lp * level / 0 * 0;');
+const BROKEN = EXAMPLE_MODULE.replace("name: 'SOFTSAW'", "name: 'BROKEN'").replace('const y = filter.lp * level.next();', 'const y = filter.lp * level.next() / 0 * 0;');
 
 /** The scripted model: each request gets the next reply, chosen by what the conversation holds so far. */
 function reply(body) {

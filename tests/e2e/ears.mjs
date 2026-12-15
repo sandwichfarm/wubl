@@ -9,7 +9,8 @@
 //   node tests/e2e/ears.mjs                         (expects apps/studio/dist to be built)
 //   WUBL_ROOT=../wubl-baseline node tests/e2e/ears.mjs   the same scenarios against another checkout (before)
 //   WUBL_BENCH_OUT=bench.json                        write the measurements
-//   WUBL_SHOTS=1                                     also write docs/screenshots/agent-ears-*.png
+//   WUBL_SHOTS=1                                     also write docs/screenshots/agent-ears-*.png and analysis-*.png
+//                                                    (against an older build: analysis-before.png only)
 import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -80,6 +81,18 @@ const SCENARIOS = [
     new: [['render_preview', { range: { scene: 1 } }]],
   },
 ];
+
+/** A 2 s stereo 16-bit WAV of bright noise (first differences of white noise), as base64: a stand-in reference recording. */
+function brightWav() {
+  const sr = 48000, n = sr * 2, data = Buffer.alloc(44 + n * 4);
+  let seed = 7, prev = 0;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) >>> 0; return seed / 2 ** 31 - 1; };
+  data.write('RIFF', 0); data.writeUInt32LE(36 + n * 4, 4); data.write('WAVE', 8); data.write('fmt ', 12);
+  data.writeUInt32LE(16, 16); data.writeUInt16LE(1, 20); data.writeUInt16LE(2, 22); data.writeUInt32LE(sr, 24); data.writeUInt32LE(sr * 4, 28); data.writeUInt16LE(4, 32); data.writeUInt16LE(16, 34);
+  data.write('data', 36); data.writeUInt32LE(n * 4, 40);
+  for (let i = 0; i < n; i++) { const x = rnd(), v = Math.round(((x - prev) / 2) * 0.4 * 32767); prev = x; data.writeInt16LE(v, 44 + i * 4); data.writeInt16LE(v, 46 + i * 4); }
+  return data.toString('base64');
+}
 
 // ---------------------------------------------------------------- the stubbed model
 let queue = [];
@@ -178,13 +191,14 @@ try {
     check('render_preview gave per-bar loudness and per-track levels', L.lufs_per_bar?.length >= 1 && L.tracks?.length >= 3);
     const r2 = await say('push the master and listen', [['batch_edit', { label: 'plant a clipping mix', operations: [1, 2, 3, 4].map((track) => ({ tool: 'set_track', input: { track, volume_db: 6 } })).concat([{ tool: 'set_studio', input: { master_db: 6 } }]) }], ['render_preview', { range: { scene: 2 }, attach: ['spectrogram'] }], ['analyse_audio', { what: 'groove', track: 2, relative_to: 1 }], ['analyse_music', { scope: { scene: 1 } }]]);
     const hot = JSON.parse(r2.calls[1]?.result ?? '{}');
-    check('a clipping master is heard as clipping', (hot.master?.true_peak_dbtp ?? -99) > 0 && hot.observations?.some((o) => /peak|clip/i.test(o)), `${hot.master?.true_peak_dbtp} dBTP · ${hot.observations?.join(' / ')}`);
+    const heard = hot.assessment ? hot.assessment.readings.map((r) => `${r.stance}: ${r.says}`) : (hot.observations ?? []);
+    check('a clipping master is heard as clipping, as a technical fact', (hot.master?.true_peak_dbtp ?? -99) > 0 && (hot.assessment ? hot.assessment.readings.some((r) => r.stance === 'technical' && r.confidence >= 0.9 && /clip/.test(r.says)) : heard.some((o) => /peak|clip/i.test(o))), `${hot.master?.true_peak_dbtp} dBTP · ${heard.join(' / ')}`);
     check('the spectrogram went to the model as an image', r2.calls[1]?.images === 1);
     const groove = JSON.parse(r2.calls[2]?.result ?? '{}');
     check('groove of the sub against the kick', groove.onsets > 0 && groove.relative?.to_track === 1 && groove.relative?.of > 0, JSON.stringify(groove.relative));
     const music = JSON.parse(r2.calls[3]?.result ?? '{}');
     check('analyse_music estimated a key and read the tracks', typeof music.estimated_key === 'string' && music.tracks?.length >= 3, music.estimated_key);
-    bench.perception = { planted_clip_tp_dbtp: hot.master?.true_peak_dbtp, masking: hot.masking, observations: hot.observations, render_ms: hot.render_ms, seconds: hot.seconds };
+    bench.perception = { planted_clip_tp_dbtp: hot.master?.true_peak_dbtp, masking: hot.masking, readings: heard, render_ms: hot.render_ms, seconds: hot.seconds };
 
     // Context, variants, locks and modes.
     await say('brief and sections', [
@@ -199,6 +213,86 @@ try {
     ]);
     const cmp = JSON.parse(seen.filter((c) => c.name === 'compare_audio').at(-1)?.result ?? '{}');
     check('compare_audio rendered now and variant A at matched loudness, and they differ', cmp.versions?.length === 2 && typeof cmp.versus?.[0]?.gain_match_db === 'number' && cmp.versus[0].difference_db > -60, `${cmp.versus?.[0]?.summary} · difference ${cmp.versus?.[0]?.difference_db} dB`);
+    // Context-aware analysis: a dark, sub-heavy mix of a repeating groove, under a brief that asks for exactly that.
+    const BRIEF0 = { title: 'After Midnight', genre: ['deep house', 'UK garage'], key: 'D minor', bpm: 124, mood: ['intimate', 'nocturnal'], production: { low_end: 'warm and controlled', drums: 'loose and punchy', space: 'wide but intimate' }, constraints: ['Keep the original bass motif', 'Avoid overly bright leads'] };
+    const dark = await say('make it dark and sub-heavy, then listen', [
+      ['variant', { action: 'save', name: 'before dark' }],
+      ['brief', { action: 'set', fields: { genre: ['dubstep'], mood: ['dark', 'heavy', 'hypnotic'], production: { low_end: 'sub-heavy, felt more than heard', top: 'dark and smoky' }, constraints: [] } }],
+      ['batch_edit', { label: 'dark sub-heavy mix', operations: [{ tool: 'set_track', input: { track: 1, volume_db: -9 } }, { tool: 'set_track', input: { track: 3, volume_db: -30 } }, { tool: 'set_track', input: { track: 4, volume_db: -30 } }, { tool: 'set_track', input: { track: 2, volume_db: 0 } }] }],
+      ['render_preview', { range: { scene: 1 } }],
+    ]);
+    const D = JSON.parse(dark.calls[3]?.result ?? '{}');
+    const newAnalysis = !!D.assessment;
+    console.log(`INFO  dark loop: ${JSON.stringify(D.master)} · ${JSON.stringify(D.assessment ?? D.observations)}`);
+    if (shots) {
+      await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'ears' } })));
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: join(here, `docs/screenshots/${newAnalysis ? 'analysis-ears' : 'analysis-before'}.png`), clip: { x: 760, y: 0, width: 680, height: 900 } });
+      await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'agent' } })));
+      await page.waitForTimeout(300);
+    }
+    if (newAnalysis) {
+      const says = D.assessment.readings.map((r) => r.says).join(' / ');
+      check('a short repeating loop: loudness range is a caveat, not a verdict', /not read/.test(D.assessment.caveats?.lra ?? '') && !/compress/i.test(says), `${D.master?.range_lu} LU · ${D.assessment.caveats?.lra}`);
+      check('a dark, sub-heavy mix under a dark dubstep brief is not called muffled or scooped', !/muffled|dull|no air|scooped/.test(says) && /bass music/.test(D.assessment.judged_against), `${D.assessment.judged_against} · ${says}`);
+      check('readings carry confidence, stance and basis', D.assessment.readings.every((r) => r.confidence >= 0 && r.confidence <= 1 && r.stance && r.basis));
+      const tg = await say('set targets', [['brief', { action: 'targets', targets: { lufs: { min: -16, max: -10 }, tilt: { min: -14, max: -6 } }, profile: 'bass' }], ['render_preview', { range: { scene: 1 } }]]);
+      const T = JSON.parse(tg.calls[1]?.result ?? '{}');
+      check('the musician\'s targets replace the profile', /^your targets/.test(T.assessment?.judged_against ?? ''), T.assessment?.judged_against);
+      const brief = JSON.parse(tg.calls[0]?.result ?? '{}').brief;
+      check('targets are saved in the brief', brief?.targets?.profile === 'bass' && brief?.targets?.tilt?.min === -14, JSON.stringify(brief?.targets));
+      const st = await say('a stem', [['analyse_audio', { what: 'stem', track: 5 }]]);
+      const S = JSON.parse(st.calls[0]?.result ?? '{}');
+      check('a stem (the bass) is not judged against mix norms', /^nothing/.test(S.assessment?.judged_against ?? '') && typeof S.loudness?.integrated_lufs === 'number' && S.assessment.readings.every((r) => r.stance === 'technical' || r.stance === 'info'), JSON.stringify(S.assessment));
+
+      // Targets measured on a reference recording, by the agent: a bright 2 s noise burst stands in for one.
+      const ref = await say('measure a reference', [['sample', { action: 'import', data: brightWav(), name: 'ref-bright', track: 8, slot: 8 }], ['brief', { action: 'targets', from_sample: 'ref-bright' }]]);
+      const RT = JSON.parse(ref.calls[1]?.result ?? '{}').brief?.targets;
+      check('brief targets from_sample measures a reference recording', !ref.calls.some((c) => c.error) && RT?.from === 'ref-bright' && typeof RT?.tilt?.min === 'number' && RT?.profile === 'bass', `${ref.calls.map((c) => c.error ? c.result : '').join(' ')} ${JSON.stringify(RT)}`);
+      const keep = await say('replace the brief words', [['brief', { action: 'set', replace: true, fields: { genre: ['dubstep'], mood: ['dark'] } }]]);
+      check('replacing the brief keeps the musician\'s targets', JSON.parse(keep.calls[0]?.result ?? '{}').brief?.targets?.from === 'ref-bright');
+
+      // The musician's own path: type a range in the BRIEF pane, pick a profile in EARS; EARS re-reads the last render.
+      const lastRender = await ev(() => window.__wubl.ears?.id);
+      await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'brief' } })));
+      await page.locator('[data-brief-targets] button', { hasText: 'CLEAR' }).click();
+      for (const [label, v] of [['LOUDNESS min', '-16'], ['LOUDNESS max', '-10'], ['TILT min', '-14'], ['TILT max', '-6']]) {
+        const box = page.locator(`[data-brief-targets] input[aria-label="${label}"]`);
+        await box.fill(v);
+        await box.press('Tab');
+      }
+      await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'ears' } })));
+      await page.locator('[data-ears-against] select').selectOption('bass');
+      await page.waitForTimeout(200);
+      const ui = await ev(() => ({ targets: window.__wubl.project.context?.brief?.targets, against: document.querySelector('[data-ears-against]')?.textContent ?? '', render: window.__wubl.ears?.id }));
+      check('targets typed in the BRIEF pane are saved in the brief', ui.targets?.lufs?.min === -16 && ui.targets?.lufs?.max === -10 && ui.targets?.tilt?.min === -14 && !ui.targets?.from, JSON.stringify(ui.targets));
+      check('the EARS profile picker saves a profile in the targets', ui.targets?.profile === 'bass');
+      check('EARS re-reads the last render against them without rendering again', /your targets/.test(ui.against) && ui.render === lastRender, `${ui.against.trim()} · ${ui.render} vs ${lastRender}`);
+    }
+    if (shots && newAnalysis) {
+      await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'brief' } })));
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: join(here, 'docs/screenshots/analysis-targets.png'), clip: { x: 760, y: 0, width: 680, height: 900 } });
+      await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'ears' } })));
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: join(here, 'docs/screenshots/analysis-ears-targets.png'), clip: { x: 760, y: 0, width: 680, height: 900 } });
+      await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'agent' } })));
+      await page.waitForTimeout(300);
+    }
+    if (newAnalysis) {
+      // And from a reference, in the pane.
+      await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'brief' } })));
+      const id = await ev(() => window.__wubl.samples.find((x) => x.name === 'ref-bright')?.id);
+      await page.locator('[data-brief-targets] select').selectOption(id ?? '');
+      await page.locator('[data-brief-targets] button', { hasText: 'USE AS TARGETS' }).click();
+      await page.waitForFunction(() => window.__wubl.project.context?.brief?.targets?.from === 'ref-bright', null, { timeout: 10000 }).catch(() => {});
+      const fromUi = await ev(() => window.__wubl.project.context?.brief?.targets);
+      check('USE AS TARGETS in the BRIEF pane measures the reference and keeps the profile', fromUi?.from === 'ref-bright' && fromUi?.profile === 'bass' && typeof fromUi?.high?.min === 'number', JSON.stringify(fromUi));
+      await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'agent' } })));
+      await page.waitForTimeout(300);
+    }
+    await say('put it back', [['variant', { action: 'restore', variant: 'before dark' }], ['variant', { action: 'delete', variant: 'before dark' }], ['brief', { action: 'set', replace: true, fields: { ...BRIEF0, targets: {} } }]]);
+
     if (shots) {
       await say('listen for the pane', [['render_preview', { range: { scene: 2 } }]]);
       await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'ears' } })));

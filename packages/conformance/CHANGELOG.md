@@ -1,0 +1,28 @@
+# @wubl/conformance
+
+## 0.4.0
+
+### Patch Changes
+
+- Updated dependencies [[`015f56a`](https://github.com/sandwichfarm/wubl/commit/015f56ab3f3c19e791b98d636c60735e4112f18a)]:
+  - @wubl/protocol@0.4.0
+  - @wubl/device@0.4.0
+  - @wubl/sdk@0.4.0
+
+## 0.3.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/device@0.3.0
+  - @wubl/protocol@0.3.0
+  - @wubl/sdk@0.3.0
+
+## 0.2.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/device@0.2.0
+  - @wubl/protocol@0.2.0
+  - @wubl/sdk@0.2.0

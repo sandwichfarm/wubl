@@ -1,0 +1,22 @@
+# @wubl/op1
+
+## 0.4.0
+
+### Patch Changes
+
+- Updated dependencies [[`015f56a`](https://github.com/sandwichfarm/wubl/commit/015f56ab3f3c19e791b98d636c60735e4112f18a)]:
+  - @wubl/device@0.4.0
+
+## 0.3.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/device@0.3.0
+
+## 0.2.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/device@0.2.0

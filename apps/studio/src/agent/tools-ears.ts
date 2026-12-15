@@ -8,7 +8,8 @@
 import { isTrackChain, contextOf, TICKS_PER_BAR, MAX_TRACKS, withoutContext, type Project } from '@wubl/engine';
 import { encodeWav } from '@wubl/engine';
 import type { Store } from '../state.svelte.ts';
-import { compare, groove, keyOf, chroma, loudness, onsets, pitch, segments, spectrum, stereo, observations, BANDS, type Spectrum } from '../analysis/audio.ts';
+import { compare, groove, keyOf, chroma, loudness, onsets, pitch, segments, spectrum, stereo, BANDS, type Spectrum } from '../analysis/audio.ts';
+import { assess, targetsFrom, type Assessment } from '../analysis/judge.ts';
 import { toMono } from '../analysis/dsp.ts';
 import { spectrogramPng, toBase64 } from '../analysis/png.ts';
 import { analyseMusic } from '../music/diagnose.ts';
@@ -76,6 +77,26 @@ export function runs(xs: readonly number[]): string {
     i = j + 1;
   }
   return out.join(', ');
+}
+
+/**
+ * An assessment as the model reads it: what it was judged against, the measurements too short or too repetitive to
+ * read (with why), and the readings, each with a confidence, a stance and its basis.
+ */
+/** Readings less sure than this are counted, not spelled out: they cost tokens and invite action on a hunch. */
+const MIN_CONFIDENCE = 0.2;
+
+export function assessmentOut(a: Assessment): object {
+  const c = a.context;
+  const caveats = Object.fromEntries(a.measured.filter((m) => m.caveat && m.value !== null).map((m) => [m.id, `${m.reliability < 0.5 ? 'not read: ' : ''}${m.caveat}`]));
+  return {
+    judged_against: c.of === 'mix' ? `${c.against.name} (${c.against.from})` : `nothing: ${c.of === 'stem' ? 'one stem' : 'a reference recording'} is not judged against mix norms`,
+    passage: `${c.seconds} s${c.bars ? `, ${c.bars} bars` : ''}${c.repeating ? `, repeating (${c.repeating_why})` : ''}`,
+    ...(Object.keys(c.intent.wants).length || Object.keys(c.intent.avoids).length ? { brief_intent: { ...(Object.keys(c.intent.wants).length ? { wants: Object.keys(c.intent.wants) } : {}), ...(Object.keys(c.intent.avoids).length ? { avoids: Object.keys(c.intent.avoids) } : {}) } } : {}),
+    ...(Object.keys(caveats).length ? { caveats } : {}),
+    readings: a.readings.filter((r) => r.confidence >= MIN_CONFIDENCE).map((r) => ({ says: r.text, confidence: r.confidence, stance: r.stance, basis: r.basis })),
+    ...(a.readings.some((r) => r.confidence < MIN_CONFIDENCE) ? { unsure: a.readings.filter((r) => r.confidence < MIN_CONFIDENCE).length } : {}),
+  };
 }
 
 /** Spectrogram (with bar lines) and / or a 16-bit WAV of a render, as media for the model. */
@@ -176,7 +197,7 @@ async function renderVariants(store: Store, names: readonly string[], withNow: b
 export const EARS_TOOLS: readonly AgentTool[] = [
   {
     name: 'render_preview',
-    description: 'Listen to the music: render a stretch of the song offline (the real modules and mix; live playback stops while it renders) and measure it. Returns a render id (for analyse_audio and compare_audio) and: master loudness (integrated LUFS, short-term max, loudness range, true peak dBTP, crest), stereo (correlation, width, mono loss), frequency balance by band (dB share of the total: sub 20–60 Hz, bass 60–250, low_mid 250–500, mid 500–2k, high_mid 2–4k, presence 4–6k, air 6–20k), loudness per bar, each track\'s level, the worst frequency clashes between tracks (masking) and plain observations. attach: ["spectrogram"] adds a picture of the sound (look at it: density, space, where energy sits over time); ["audio"] adds a WAV for models that can hear. Use it after every meaningful change: render, judge, refine, render again.',
+    description: 'Listen to the music: render a stretch of the song offline (the real modules and mix; live playback stops while it renders) and measure it. Returns a render id (for analyse_audio and compare_audio) and: master loudness (integrated LUFS, short-term max, loudness range, true peak dBTP, crest), stereo (correlation, width, mono loss), frequency balance by band (dB share of the total: sub 20–60 Hz, bass 60–250, low_mid 250–500, mid 500–2k, high_mid 2–4k, presence 4–6k, air 6–20k), loudness per bar, each track\'s level, the worst frequency clashes between tracks (masking), and an assessment kept apart from the numbers: what it was judged against (the musician\'s targets, a rough genre profile picked from the brief, or a general one), caveats for measurements the passage is too short or too repetitive to support (loudness range over a loop is not read), and readings, each with a confidence 0..1, a stance (technical: true for any style; outside: departs from the targets or profile; warned: the brief warns against it; intended: the brief asks for it; info) and its basis. Readings are hypotheses for your judgement and the musician\'s, not faults to fix: act on technical ones, weigh outside ones against the brief, leave intended ones alone. attach: ["spectrogram"] adds a picture of the sound (look at it: density, space, where energy sits over time); ["audio"] adds a WAV for models that can hear. Use it after every meaningful change: render, judge, refine, render again.',
     inputSchema: obj({ range: RANGE, stems: { type: 'boolean' }, attach: { type: 'array', items: enumOf(ATTACH), maxItems: 2 }, tail_seconds: { type: 'number', minimum: 0, maximum: 10 } }),
     readOnly: true,
     async run(store, a) {
@@ -197,14 +218,14 @@ export const EARS_TOOLS: readonly AgentTool[] = [
         lufs_per_bar: s.perBar.map((b) => b.lufs),
         tracks: s.stems.map((t) => ({ track: isTrackChain(t.chain) ? t.chain + 1 : t.name, name: t.name, lufs: t.lufs, peak_dbfs: t.peak_dbfs, centroid_hz: t.spectrum.centroid_hz })),
         masking: s.masking.slice(0, 4).map((m) => ({ a: m.a, b: m.b, band: m.band, bars: runs(m.segments.map((i) => r.firstBar + i)), severity: r2(m.severity) })),
-        observations: s.observations,
+        assessment: assessmentOut(s.assessment),
       };
       return want.length ? attach(result, await mediaFor(r, want)) : result;
     },
   },
   {
     name: 'analyse_audio',
-    description: 'Look closer at a render (render: its id, default the last) or at a stored sample used as a reference (sample: id or name). what: mix (all the master numbers, per bar loudness and bands); spectrum (bands, centroid, rolloff, tilt; of the master or, with track, one stem); masking (every clash between tracks: band and bars); groove (onsets of the master or a track\'s stem: timing against the 1/16 grid in ms, swing, onsets per bar; relative_to: another track, to hear whether e.g. the bass sits late on the kick); dynamics (loudness per bar and per section, crest, range; is the chorus louder than the verse?); stem (everything for one track); reference (for a sample: loudness, balance, stereo, tempo, key, pitch, length: the character of a reference recording). bars: [from, to] narrows a render. attach as in render_preview.',
+    description: 'Look closer at a render (render: its id, default the last) or at a stored sample used as a reference (sample: id or name). what: mix (all the master numbers, per bar loudness and bands); spectrum (bands, centroid, rolloff, tilt; of the master or, with track, one stem); masking (every clash between tracks: band and bars); groove (onsets of the master or a track\'s stem: timing against the 1/16 grid in ms, swing, onsets per bar; relative_to: another track, to hear whether e.g. the bass sits late on the kick); dynamics (loudness per bar and per section, crest, range; is the chorus louder than the verse?); stem (everything for one track; no mix-balance readings, a stem is not a mix); reference (for a sample: loudness, balance, stereo, tempo, key, pitch, length: the character of a reference recording, and as_targets: ranges measured on it, which brief action targets from_sample stores as the musician\'s targets). mix, dynamics and stem carry an assessment as in render_preview. bars: [from, to] narrows a render. attach as in render_preview.',
     inputSchema: obj({
       what: enumOf(['mix', 'spectrum', 'masking', 'groove', 'dynamics', 'stem', 'reference']), render: { type: 'string' }, sample: { type: 'string' },
       track: { type: 'integer', minimum: 1, maximum: MAX_TRACKS }, relative_to: { type: 'integer', minimum: 1, maximum: MAX_TRACKS }, bars: { type: 'array', items: { type: 'integer' }, minItems: 2, maxItems: 2 },
@@ -228,7 +249,9 @@ export const EARS_TOOLS: readonly AgentTool[] = [
           loudness: L, stereo: st, spectrum: { ...sp, bands: topBands(sp) },
           tempo_bpm: tempoOf(ons, sr), onsets: ons.length, key: k.key, key_confidence: r2(k.confidence),
           pitch: f0.confidence > 0.6 ? f0 : null,
-          observations: observations({ loudness: L, stereo: st, spectrum: sp }),
+          assessment: assessmentOut(assess({ loudness: L, stereo: st, spectrum: sp, seconds: pcm.length / 2 / sr, of: 'reference' })),
+          as_targets: targetsFrom(store.audioWork.info(id)?.name ?? id, { loudness: L, stereo: st, spectrum: sp }),
+          note: 'to judge the mix against this recording, brief action targets with from_sample',
         };
       }
       const r = renderOf(a.render);
@@ -240,7 +263,9 @@ export const EARS_TOOLS: readonly AgentTool[] = [
       switch (what) {
         case 'mix': {
           const L = loudness(part.pcm, sr), st = stereo(part.pcm), sp = spectrum(part.pcm, sr);
-          return done({ render: r.id, bars: `${part.first}–${part.first + part.bounds.length - 2}`, loudness: L, stereo: st, spectrum: sp, per_bar: segs(), observations: observations({ loudness: L, stereo: st, spectrum: sp }) });
+          const pb = segs();
+          const asm = assess({ loudness: L, stereo: st, spectrum: sp, seconds: part.pcm.length / 2 / sr, bars: pb.length, perBarLufs: pb.map((b) => b.lufs), loop: r.loop, brief: contextOf(store.project).brief });
+          return done({ render: r.id, bars: `${part.first}–${part.first + part.bounds.length - 2}`, loudness: L, stereo: st, spectrum: sp, per_bar: pb, assessment: assessmentOut(asm) });
         }
         case 'spectrum': {
           const pcm = a.track !== undefined ? stemOf(r, a.track).pcm : part.pcm;
@@ -280,13 +305,16 @@ export const EARS_TOOLS: readonly AgentTool[] = [
             const l = loudness(pcm, sr);
             return [{ section: s.name, lufs: l.integrated_lufs, short_term_max_lufs: l.short_term_max_lufs, crest_db: l.crest_db, ...(s.energy !== undefined ? { intended_energy: s.energy } : {}) }];
           });
-          return done({ render: r.id, loudness: L, per_bar: segs(), ...(secs.length ? { sections: secs } : {}) });
+          const pb = segs();
+          const asm = assess({ loudness: L, seconds: part.pcm.length / 2 / sr, bars: pb.length, perBarLufs: pb.map((b) => b.lufs), loop: r.loop, brief: contextOf(store.project).brief });
+          return done({ render: r.id, loudness: L, per_bar: pb, ...(secs.length ? { sections: secs } : {}), assessment: assessmentOut(asm) });
         }
         case 'stem': {
           const s = stemOf(r, a.track);
           const L = loudness(s.pcm, sr), st = stereo(s.pcm), sp = spectrum(s.pcm, sr);
           const g = groove(onsets(s.pcm, sr), sr, r.bpm, 0, r.bars.length - 1);
-          return done({ render: r.id, track: a.track, name: s.name, loudness: L, stereo: st, spectrum: sp, groove: g, per_bar: segments(s.pcm, sr, r.bars).map((x, i) => ({ bar: r.firstBar + i, lufs: r1(x.lufs) })), observations: observations({ loudness: L, stereo: st, spectrum: sp }) });
+          const asm = assess({ loudness: L, stereo: st, spectrum: sp, seconds: s.pcm.length / 2 / sr, bars: r.bars.length - 1, loop: r.loop, of: 'stem' });
+          return done({ render: r.id, track: a.track, name: s.name, loudness: L, stereo: st, spectrum: sp, groove: g, per_bar: segments(s.pcm, sr, r.bars).map((x, i) => ({ bar: r.firstBar + i, lufs: r1(x.lufs) })), assessment: assessmentOut(asm) });
         }
       }
     },

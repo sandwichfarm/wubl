@@ -1,8 +1,10 @@
 <script lang="ts">
   // EARS: what the last render measured (the agent's or the musician's), in numbers and bars a person can read.
+  import { contextOf, normalizeBrief, normalizeTargets } from '@wubl/engine';
   import type { Store } from '../state.svelte.ts';
-  import { BANDS, render, summarise } from '../ears.ts';
+  import { BANDS, reassess, render, summarise } from '../ears.ts';
   import { rangeOf } from '../agent/tools-ears.ts';
+  import { PROFILES, type Stance } from '../analysis/judge.ts';
 
   let { store }: { store: Store } = $props();
   let busy = $state(false);
@@ -12,6 +14,22 @@
   const bar = (db: number | null | undefined, lo = -30, hi = 0) => (db === null || db === undefined ? 0 : Math.max(0, Math.min(1, (db - lo) / (hi - lo))));
   const perBar = $derived(s ? s.perBar.map((b) => b.lufs) : []);
   const top = $derived(Math.max(-60, ...perBar.filter((x): x is number => x !== null)));
+  // Read against the brief as it is now, so changing the genre, the targets or the profile re-reads the last render.
+  const brief = $derived(contextOf(store.project).brief);
+  const a = $derived(s ? reassess(s, brief) : null);
+  const m = (id: string) => a?.measured.find((x) => x.id === id);
+  const shaky = (id: string) => (m(id)?.reliability ?? 1) < 0.5;
+  // Clashes have their own list below; the rest of the readings go here.
+  const readings = $derived(a ? a.readings.filter((r) => !r.about.includes('masking')) : []);
+  const caveats = $derived(a ? a.measured.filter((x) => x.caveat && x.value !== null) : []);
+  const STANCE: Record<Stance, string> = { technical: 'TECH', outside: 'OUTSIDE', warned: 'BRIEF ✕', intended: 'BRIEF ✓', info: 'NOTE' };
+  const profileChoice = $derived(brief?.targets?.profile ?? '');
+  function setProfile(id: string) {
+    store.editContext((c) => {
+      const targets = normalizeTargets({ ...(c.brief?.targets ?? {}), profile: id || undefined });
+      return { ...c, brief: normalizeBrief({ ...(c.brief ?? {}), targets }) };
+    }, 'analysis profile');
+  }
 
   async function go() {
     busy = true; error = '';
@@ -28,14 +46,38 @@
   </div>
   {#if error}<p class="err">{error}</p>{/if}
   {#if s}
+    <h4>MEASURED</h4>
     <div class="big">
-      <div><b>{fmt(s.loudness.integrated_lufs)}</b><i>LUFS</i></div>
-      <div class:hot={(s.loudness.true_peak_dbtp ?? -99) > -1}><b>{fmt(s.loudness.true_peak_dbtp)}</b><i>dBTP</i></div>
-      <div><b>{fmt(s.loudness.crest_db)}</b><i>CREST dB</i></div>
-      <div><b>{fmt(s.loudness.range_lu)}</b><i>LRA LU</i></div>
-      <div><b>{fmt(s.stereo.width)}</b><i>WIDTH</i></div>
-      <div class:hot={(s.stereo.correlation ?? 1) < 0}><b>{fmt(s.stereo.correlation)}</b><i>CORR</i></div>
+      {#each [['lufs', s.loudness.integrated_lufs, 'LUFS'], ['true_peak', s.loudness.true_peak_dbtp, 'dBTP'], ['crest', s.loudness.crest_db, 'CREST dB'], ['lra', s.loudness.range_lu, 'LRA LU'], ['width', s.stereo.width, 'WIDTH'], ['correlation', s.stereo.correlation, 'CORR']] as [id, v, label] (id)}
+        <div class:hot={(id === 'true_peak' && ((v as number | null) ?? -99) > -1) || (id === 'correlation' && ((v as number | null) ?? 1) < 0)} class:shaky={shaky(id as string)} title={m(id as string)?.caveat ?? `reliability ${m(id as string)?.reliability ?? '—'}`}>
+          <b>{fmt(v as number | null)}{#if shaky(id as string)}<sup>?</sup>{/if}</b><i>{label}</i>
+        </div>
+      {/each}
     </div>
+    {#if caveats.length}
+      <ul class="cav" data-ears-caveats>{#each caveats as c (c.id)}<li><b>{c.id.replace('_', ' ').toUpperCase()}</b> {c.reliability < 0.5 ? 'not read: ' : ''}{c.caveat}</li>{/each}</ul>
+    {/if}
+    {#if a}
+      <h4>READINGS</h4>
+      <div class="against" data-ears-against>
+        <span>judged against <b>{a.context.against.name}</b> · {a.context.against.from}{a.context.repeating ? ' · repeating passage' : ''}</span>
+        <select value={profileChoice} onchange={(e) => setProfile((e.currentTarget as HTMLSelectElement).value)} title="Profile to judge against (saved in the brief's targets)">
+          <option value="">auto (from genre)</option>
+          {#each PROFILES as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+        </select>
+      </div>
+      {#if Object.keys(a.context.intent.wants).length || Object.keys(a.context.intent.avoids).length}
+        <p class="intent">brief asks for {Object.entries(a.context.intent.wants).map(([k, w]) => `${k.replace('_', ' ')} (${w.join(', ')})`).join(' · ') || 'nothing measurable'}{#if Object.keys(a.context.intent.avoids).length}; avoid {Object.entries(a.context.intent.avoids).map(([k, w]) => `${k.replace('_', ' ')} (${w.join(', ')})`).join(' · ')}{/if}</p>
+      {/if}
+      {#if readings.length}
+        <ul class="readings" data-ears-readings>
+          {#each readings as r, i (i)}
+            <li class={r.stance}><span class="tag">{STANCE[r.stance]}</span><span class="conf" title="confidence {r.confidence}"><span style:width="{r.confidence * 100}%"></span></span><span class="txt">{r.text}</span></li>
+          {/each}
+        </ul>
+      {:else}<p class="dim">Nothing stands out against {a.context.against.name}.</p>{/if}
+      <p class="dim">Readings inform your judgement; they are not verdicts.</p>
+    {/if}
     <h4>BALANCE</h4>
     <div class="bands">
       {#each BANDS as b (b.name)}
@@ -55,10 +97,6 @@
     {#if s.masking.length}
       <h4>CLASHES</h4>
       <ul class="obs">{#each s.masking.slice(0, 4) as m (m.a + m.b + m.band)}<li><b>{m.a}</b> × <b>{m.b}</b> in {m.band.replace('_', ' ')} · {m.segments.length} bars</li>{/each}</ul>
-    {/if}
-    {#if s.observations.length}
-      <h4>HEARD</h4>
-      <ul class="obs">{#each s.observations as o (o)}<li>{o}</li>{/each}</ul>
     {/if}
   {/if}
 </div>
@@ -89,4 +127,23 @@
   .meter span { display: block; height: 100%; background: var(--green); }
   .stems b { text-align: right; font-weight: 500; }
   .obs { margin: 0; padding-left: 14px; color: var(--soft); line-height: 1.5; }
+  .big .shaky b { color: var(--muted); }
+  .big sup { font-size: 9px; margin-left: 2px; color: var(--orange); }
+  .cav { list-style: none; margin: 6px 0 0; padding: 0; color: var(--muted); font-size: 10px; line-height: 1.45; }
+  .cav b { color: var(--soft); font-weight: 600; margin-right: 4px; }
+  .against { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; color: var(--muted); font-size: 10px; margin-bottom: 6px; }
+  .against span { flex: 1 1 260px; }
+  .against b { color: var(--text); font-weight: 600; }
+  .against select { max-width: 190px; font: 10px var(--mono); background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 3px; padding: 2px 4px; }
+  .intent { margin: 0 0 6px; color: var(--soft); font-size: 10px; }
+  .readings { list-style: none; margin: 0; padding: 0; }
+  .readings li { display: grid; grid-template-columns: 62px 34px 1fr; gap: 6px; align-items: start; padding: 3px 0; border-bottom: 1px solid var(--line); line-height: 1.45; color: var(--soft); }
+  .tag { font-size: 8px; letter-spacing: 0.08em; font-weight: 700; padding: 1px 4px; border-radius: 2px; background: var(--cell); color: var(--muted); text-align: center; margin-top: 2px; }
+  .technical .tag { color: var(--orange); }
+  .warned .tag { color: var(--orange); }
+  .intended .tag { color: var(--green); }
+  .outside .tag { color: var(--blue); }
+  .conf { height: 4px; background: var(--cell); border-radius: 2px; overflow: hidden; margin-top: 6px; }
+  .conf span { display: block; height: 100%; background: var(--soft); }
+  .dim { color: var(--muted); font-size: 10px; margin: 6px 0 0; }
 </style>
