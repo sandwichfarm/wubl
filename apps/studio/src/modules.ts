@@ -7,6 +7,9 @@
  * another machine only once the same bytes are there too.
  */
 import { DEVICE_RUNTIME } from './generated/device-runtime.ts';
+import { moduleSource, wrapModule } from './module-source.ts';
+
+export { moduleSource };
 
 export const LOCAL_PREFIX = 'sha256:';
 export const isLocalKind = (kind: string): boolean => /^sha256:[0-9a-f]{64}$/.test(kind);
@@ -64,32 +67,12 @@ export async function loadLocalModule(kind: string): Promise<LocalModule | null>
   return null;
 }
 
-const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-
 /**
  * One single-file module from plain JavaScript: the device SDK (as the global
  * `wubl`) followed by the module's script, which must call `wubl.runDevice`.
  */
 export function moduleHtml(name: string, code: string): string {
-  const js = code.replace(/<\/script/gi, '<\\/script');
-  return `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(name)}</title></head><body><script>${DEVICE_RUNTIME}</script><script>${js}</script></body></html>\n`;
-}
-
-const HEAD = '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>';
-
-/**
- * A module's own JavaScript: kept with it, or read back out of HTML that `moduleHtml` built (the runtime script,
- * then the module's). Null for anything else (bundled modules, HTML built elsewhere).
- */
-export function moduleSource(m: LocalModule): string | null {
-  if (typeof m.source === 'string') return m.source;
-  if (!m.html.startsWith(HEAD)) return null;
-  // Both scripts have every `</script` escaped, so this boundary and the closing tag occur once each.
-  const start = m.html.indexOf('</script><script>');
-  const end = m.html.lastIndexOf('</script></body>');
-  if (start < 0 || end < start) return null;
-  const last = m.html.slice(start + 17, end);
-  return last.replace(/<\\\/script/gi, '</script');
+  return wrapModule(name, code, DEVICE_RUNTIME);
 }
 
 /** The versions a module was patched from, newest first, starting with `kind` itself (at most 50). */

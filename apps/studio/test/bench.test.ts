@@ -5,7 +5,9 @@ import { testModule, type Report } from '../src/bench/suite.ts';
 import { profileModule } from '../src/bench/profile.ts';
 import { analyseModule } from '../src/bench/analyse.ts';
 import { lineDiff } from '../src/bench/view.ts';
-import { moduleHtml, moduleSource } from '../src/modules.ts';
+import { moduleSource, wrapModule } from '../src/module-source.ts';
+
+const moduleHtml = (name: string, code: string) => wrapModule(name, code, 'var wubl = {};');
 import { EXAMPLE_MODULE } from '../src/agent/prompt.ts';
 import * as F from '../../../tests/e2e/fixtures/modules.mjs';
 import { codeOpener } from './bench-driver.ts';
