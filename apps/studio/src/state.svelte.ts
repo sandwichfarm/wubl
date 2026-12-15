@@ -7,6 +7,7 @@ import { sha256Hex } from '@wubl/host';
 import { LOCAL_PREFIX, saveLocalModule } from './modules.ts';
 import { clearTrack, deleteScene, dropClip, dropModule, dropScene, dropTrack, insertModule, insertScene, splitRegion, type ChainPos } from './edit.ts';
 import type { CtxMenu, DragView } from './ui/gesture.ts';
+import { describeChange, historyRows, type Actor, type HistoryRow, type Step } from './history.ts';
 
 // ------------------------------------------------------------------ layout
 
@@ -126,6 +127,8 @@ export class Store {
   help = $state(false);
   undoCount = $state(0);
   redoCount = $state(0);
+  /** The undo history as the browser shows it (oldest first, then what redo would bring back). */
+  history = $state.raw<HistoryRow[]>([]);
   load = $state.raw<LoadState | null>(null);
   loaded = $state.raw<LoadedModule[]>([]);
   clipboard = $state.raw<Clip | null>(null);
@@ -148,8 +151,12 @@ export class Store {
 
   readonly studio: Studio;
   private saveTimer = 0;
-  private undoStack: Project[] = [];
-  private redoStack: Project[] = [];
+  private undoStack: Step[] = [];
+  private redoStack: Step[] = [];
+  /** Who makes the edits now: the agent while one of its tools runs. */
+  private actor: Actor = 'you';
+  /** An open transaction: every edit inside it is one step (an agent tool call, a multi-part action). */
+  private txn: { label?: string; step: Step | null } | null = null;
   private coalesceKey = '';
   private readonly burst = { inst: '', at: 0, start: 0 };
   private coalesceAt = 0;
@@ -446,25 +453,60 @@ export class Store {
    * Every project change goes through here. `coalesce` merges a burst of edits with the same key
    * (an encoder drag) into one undo step.
    */
-  edit(fn: (p: Project) => Project, opts: { devices?: boolean; coalesce?: string; history?: boolean } = {}): void {
+  edit(fn: (p: Project) => Project, opts: { devices?: boolean; coalesce?: string; history?: boolean; label?: string } = {}): void {
     const prev = this.project;
     const next = fn(prev);
     if (next === prev) return;
     if (opts.history !== false) {
       const now = performance.now();
+      const last = this.undoStack[this.undoStack.length - 1];
       // A `gesture:` key is one drag from press to release: it merges however slowly the hand moves.
-      const merge = !!opts.coalesce && opts.coalesce === this.coalesceKey && (now - this.coalesceAt < 800 || opts.coalesce.startsWith('gesture:'));
-      if (!merge) {
-        this.undoStack.push(prev);
+      const merge = this.txn
+        ? !!this.txn.step && this.txn.step === last
+        : !!last && !!opts.coalesce && opts.coalesce === this.coalesceKey && (now - this.coalesceAt < 800 || opts.coalesce.startsWith('gesture:'));
+      if (merge && last) {
+        last.after = next;
+        last.label = this.txn?.label ?? opts.label ?? this.label(last.before, next);
+      } else {
+        const step: Step = { before: prev, after: next, label: this.txn?.label ?? opts.label ?? this.label(prev, next), actor: this.actor, at: Date.now() };
+        this.undoStack.push(step);
+        if (this.txn) this.txn.step = step;
         if (this.undoStack.length > 200) this.undoStack.shift();
       }
       this.coalesceKey = opts.coalesce ?? '';
       this.coalesceAt = now;
       this.redoStack = [];
-      this.undoCount = this.undoStack.length;
-      this.redoCount = 0;
+      this.syncHistory();
     }
     this.apply(next, opts.devices || deviceSig(prev) !== deviceSig(next));
+  }
+
+  private label(a: Project, b: Project): string {
+    return describeChange(a, b, (d) => (this.hello(d)?.name ?? BUNDLED_DEVICES.find((x) => x.id === d.kind)?.title ?? this.loaded.find((m) => m.address === d.kind)?.title ?? 'module').toLowerCase());
+  }
+
+  private syncHistory(): void {
+    this.undoCount = this.undoStack.length;
+    this.redoCount = this.redoStack.length;
+    this.history = historyRows(this.undoStack, this.redoStack);
+  }
+
+  /**
+   * Run `fn` as one undo step, made by `actor`. An agent's tool call goes through here, so one call is one step
+   * however many edits it makes. Nested calls join the outer one.
+   */
+  async transact<T>(fn: () => T | Promise<T>, opts: { actor?: Actor; label?: string } = {}): Promise<T> {
+    if (this.txn) return await fn();
+    const actor = this.actor;
+    this.txn = { label: opts.label, step: null };
+    this.actor = opts.actor ?? actor;
+    try {
+      return await fn();
+    } finally {
+      this.txn = null;
+      this.actor = actor;
+      this.coalesceKey = '';
+    }
   }
 
   private apply(next: Project, devices: boolean): void {
@@ -507,15 +549,30 @@ export class Store {
     this.seek(0);
   }
 
-  undo(): void { this.travel(this.undoStack, this.redoStack); }
-  redo(): void { this.travel(this.redoStack, this.undoStack); }
+  undo(): void { this.goto(this.undoStack.length - 1); }
+  redo(): void { this.goto(this.undoStack.length + 1); }
 
-  private travel(from: Project[], to: Project[]): void {
-    const p = from.pop();
-    if (!p) return;
-    to.push(this.project);
+  /**
+   * Jump to a point in history: `n` steps applied (0 = before the first remembered step). Every step between
+   * moves across in one go, and the modules hear only the net change.
+   */
+  goto(n: number): void {
+    const total = this.undoStack.length + this.redoStack.length;
+    const to = Math.max(0, Math.min(total, Math.round(n)));
+    if (to === this.undoStack.length) return;
     const prev = this.project;
+    while (this.undoStack.length > to) this.redoStack.push(this.undoStack.pop()!);
+    while (this.undoStack.length < to) this.undoStack.push(this.redoStack.pop()!);
+    const p = this.undoStack.length ? this.undoStack[this.undoStack.length - 1]!.after : this.redoStack[this.redoStack.length - 1]!.before;
     this.coalesceKey = '';
+    this.settle(prev, p);
+    this.syncHistory();
+  }
+
+  /** Forget the history (a fresh session); the project stays. */
+  clearHistory(): void { this.undoStack = []; this.redoStack = []; this.coalesceKey = ''; this.syncHistory(); }
+
+  private settle(prev: Project, p: Project): void {
     this.apply(p, deviceSig(prev) !== deviceSig(p));
     if (p.bpm !== prev.bpm) this.studio.scheduler.setBpm(p.bpm);
     // Params live in the modules too: re-send every value that changed.
@@ -533,9 +590,8 @@ export class Store {
       const hello = this.hello(d);
       for (const k of Object.keys(old.params)) if (!(k in d.params)) { const spec = hello?.params.find((s) => s.id === k); if (spec) this.studio.scheduler.param(d.id, k, spec.default); }
     }
-    this.undoCount = this.undoStack.length;
-    this.redoCount = this.redoStack.length;
     if (this.track >= TRACKS) this.track = 0;
+    if (this.region && !this.selectedRegion) this.region = null;
   }
 
   editTrack(i: number, fn: (t: Track) => Track, opts: { devices?: boolean; coalesce?: string } = {}): void {

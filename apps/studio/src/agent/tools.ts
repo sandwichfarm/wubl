@@ -308,7 +308,10 @@ export async function runTool(store: Store, name: string, input: unknown): Promi
   if (!tool) return { ok: false, error: `no tool "${name}"` };
   if (input !== undefined && (typeof input !== 'object' || input === null || Array.isArray(input))) return { ok: false, error: 'input must be an object' };
   try {
-    return { ok: true, result: await tool.run(store, (input ?? {}) as Record<string, unknown>) };
+    const args = (input ?? {}) as Record<string, unknown>;
+    // One call is one undo step, marked as the agent's, whatever it changes.
+    const result = tool.readOnly ? await tool.run(store, args) : await store.transact(() => tool.run(store, args), { actor: 'agent' });
+    return { ok: true, result };
   } catch (e) {
     if (e instanceof ToolError) return { ok: false, error: e.message };
     console.warn('[wubl] agent tool failed', name, e);
