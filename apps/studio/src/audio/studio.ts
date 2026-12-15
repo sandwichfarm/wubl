@@ -6,7 +6,7 @@
  * Pacing is driven by audio clock messages, never by device or page timers,
  * so background-tab timer throttling stays out of the audio path.
  */
-import { LiveFifo, Scheduler, SidechainRouter, TICKS_PER_BAR, dbToGain, encodeWav, frameAt, mergeEvents, mixInto, newId, resolveSidechains, stripGains, type BlockPlan, type DeviceRef, type Project, type Track } from '@wubl/engine';
+import { LiveFifo, Scheduler, SidechainRouter, TICKS_PER_BAR, compileTempo, dbToGain, encodeWav, frameAt, mergeEvents, mixInto, newId, resolveSidechains, songFrame, stripGains, type BlockPlan, type DeviceRef, type Project, type Track } from '@wubl/engine';
 import { DeviceHost, isNappletAddress, resolveDevice, type DeviceHandle, type ResolvedDevice } from '@wubl/host';
 import { validTorusAction, type TorusSnapshot, type TorusAction, checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type DeviceEvent, type Encoding, type Hello } from '@wubl/protocol';
 import { audioBackend, SAMPLE_RATE, BLOCK, type AudioEvent } from './backend.ts';
@@ -818,7 +818,10 @@ export class Studio {
     let bars = 0;
     for (const s of sequence) { starts.push(base + Math.round(bars * framesPerBar)); bars += s.bars; }
     // The song ends on the frame of its last tick, as the scheduler maps every tick.
-    const songEnd = frameAt({ tick0: 0, frame0: base, bpm: project.bpm }, endTick > 0 ? endTick : bars * TICKS_PER_BAR, SAMPLE_RATE);
+    // A timeline export follows the tempo map (scene sequences play at the project tempo).
+    const songEnd = endTick > 0
+      ? songFrame(compileTempo(project.arrangement?.tempo ?? [], project.bpm), project.bpm, endTick, SAMPLE_RATE, base)
+      : frameAt({ tick0: 0, frame0: base, bpm: project.bpm }, bars * TICKS_PER_BAR, SAMPLE_RATE);
     const total = songEnd - base + Math.round(tailSeconds * SAMPLE_RATE);
     const blocks = Math.ceil(total / BLOCK);
     const out = new Float32Array(blocks * BLOCK * 2);

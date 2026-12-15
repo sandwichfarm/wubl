@@ -1,7 +1,9 @@
 import type { DeviceEvent, TorusCommand } from '@wubl/protocol';
 import { regionEnd, type Region } from './arrangement.ts';
-import type { Clip, Note, Project } from './project.ts';
+import type { Clip, FollowAction, Note, Project } from './project.ts';
 import { PPQ, TICKS_PER_BAR, firstTickAtOrAfter, frameAt, quantizeUp, swingTick, tickAt, type TempoSegment } from './time.ts';
+import type { AutoPoint } from './arrangement.ts';
+import { MAX_BPM, MIN_BPM, compileTempo, nextTempoStep, tempoAt, type TempoPoint, type TempoStep } from './tempo.ts';
 
 /** A metronome beat inside a planned block (4/4; `accent` on the first beat of a bar). */
 export interface Beat { readonly frame: number; readonly accent: boolean }
@@ -66,6 +68,12 @@ interface TrackState {
   take: OpenTake | null;
 }
 
+/** Automation is sampled every 1/64 (and at every point). */
+const AUTO_STEP = 60;
+/** Previous tempo segments kept for UI queries by audible frame (ramps switch often). */
+const PREV_SEGS = 64;
+const autoKey = (device: string, param: string) => `${device}\u0000${param}`;
+
 const SWING_MAX = 240; // ticks; ≥ the largest swing offset, so swung notes are never missed at window edges
 
 /**
@@ -120,6 +128,13 @@ export class Scheduler {
   private pendingSeek: { atTick: number; pos: number } | null = null;
   /** The transport tick at which a seek lands inside the window being planned, else null. */
   private seekAt: number | null = null;
+  /** The scene that last landed and the transport tick it landed at (for follow actions). */
+  private activeScene: { row: number; at: number } | null = null;
+  /** Automation param events planned in this block, per device. */
+  private autoOut = new Map<string, DeviceEvent[]>();
+  /** The last automation value sent per (device, param), to send only changes and to restore after p-locks. */
+  private autoLast = new Map<string, number>();
+  private tempoCache: { tempo: readonly TempoPoint[]; bpm: number; steps: TempoStep[] } | null = null;
   /**
    * Base (unlocked) value of an instrument param, used to restore after a
    * p-lock. Return undefined for an unknown param: the lock is then skipped.
@@ -147,6 +162,8 @@ export class Scheduler {
     this.seg = { tick0: 0, frame0: this.frontier, bpm: this.project.bpm };
     this.anchors = [{ t: 0, pos: Math.max(0, Math.round(from)), loop: this.loop() }];
     this.pendingSeek = null;
+    this.activeScene = null;
+    this.autoLast.clear();
     for (const ts of this.tracks) {
       ts.since = 0;
       ts.history.push({ frame: this.frontier, slot: null, startTick: 0, source: ts.source });
@@ -175,6 +192,14 @@ export class Scheduler {
     });
     this.pendingScenes = [];
     this.pendingSeek = null;
+    this.activeScene = null;
+    // Automation leaves the modules where their knobs are.
+    for (const [key, v] of this.autoLast) {
+      const [device, param] = key.split('\u0000') as [string, string];
+      const base = this.baseParam(device, param);
+      if (base !== undefined && base !== v) this.param(device, param, base);
+    }
+    this.autoLast.clear();
     this.playing = false;
   }
 
@@ -206,6 +231,7 @@ export class Scheduler {
       if (ts.take) ts.take = m(ts.take.slot) >= 0 ? { ...ts.take, slot: m(ts.take.slot) } : null;
       ts.history = ts.history.map((h) => (h.slot === null || m(h.slot) < 0 ? h : { ...h, slot: m(h.slot) }));
     }
+    if (this.activeScene) this.activeScene = m(this.activeScene.row) >= 0 ? { ...this.activeScene, row: m(this.activeScene.row) } : null;
   }
 
   setBpm(bpm: number): void {
@@ -214,8 +240,15 @@ export class Scheduler {
     const X = firstTickAtOrAfter(this.seg, this.frontier, this.sampleRate);
     const next = { tick0: X, frame0: frameAt(this.seg, X, this.sampleRate), bpm: b };
     this.prevSegs.push(this.seg);
-    if (this.prevSegs.length > 8) this.prevSegs.shift();
+    if (this.prevSegs.length > PREV_SEGS) this.prevSegs.shift();
     this.seg = next;
+  }
+
+  /** Switch tempo at transport tick `X` (the current segment's frame for it), keeping time continuous. */
+  private switchSeg(X: number, bpm: number): void {
+    this.prevSegs.push(this.seg);
+    if (this.prevSegs.length > PREV_SEGS) this.prevSegs.shift();
+    this.seg = { tick0: X, frame0: frameAt(this.seg, X, this.sampleRate), bpm };
   }
 
   /**
@@ -262,6 +295,7 @@ export class Scheduler {
       for (const ts of all) { ts.source = 'timeline'; ts.queued = null; ts.playing = null; }
       return;
     }
+    if (track === undefined) this.activeScene = null;
     const at = quantizeUp(firstTickAtOrAfter(this.seg, this.frontier, this.sampleRate), this.project.launchQuantum);
     for (const ts of all) {
       if (ts.source === 'session' || (ts.queued && !ts.queued.timeline)) ts.queued = { slot: null, atTick: at, timeline: true };
@@ -343,27 +377,20 @@ export class Scheduler {
     const notes: DeviceEvent[][] = this.tracks.map(() => []);
     const beats: Beat[] = [];
     if (this.playing) {
-      const ta = firstTickAtOrAfter(this.seg, fa, this.sampleRate);
-      const tb = firstTickAtOrAfter(this.seg, fb, this.sampleRate);
-      this.followLoop(ta);
-      this.seekAt = null;
-      if (this.pendingSeek && this.pendingSeek.atTick < tb) {
-        const X = Math.max(this.pendingSeek.atTick, ta);
-        this.anchors.push({ t: X, pos: this.pendingSeek.pos, loop: this.loop() });
-        if (this.anchors.length > 16) this.anchors.shift();
-        this.pendingSeek = null;
-        this.seekAt = X;
-      }
-      if (this.pendingScenes.length) {
-        this.pendingScenes = this.pendingScenes.filter((q) => {
-          if (q.atTick >= tb) return true;
-          if (this.recording) this.marks.push({ tick: this.songAt(Math.max(q.atTick, ta)), row: q.row });
-          return false;
-        });
-      }
-      this.tracks.forEach((ts, i) => this.trackWindow(i, ts, ta, tb, notes[i]!));
-      for (let k = Math.max(0, Math.ceil(ta / PPQ)) * PPQ; k < tb; k += PPQ) {
-        beats.push({ frame: frameAt(this.seg, k, this.sampleRate), accent: k % TICKS_PER_BAR === 0 });
+      // A block may hold tempo changes: plan it in sub-windows, each at one tempo.
+      const steps = this.tempoSteps();
+      let ta = firstTickAtOrAfter(this.seg, fa, this.sampleRate);
+      for (;;) {
+        if (steps) {
+          this.followLoop(ta);
+          const desired = this.tempoFor(steps, ta);
+          if (desired !== this.seg.bpm) this.switchSeg(ta, desired);
+        }
+        const tb = firstTickAtOrAfter(this.seg, fb, this.sampleRate);
+        const X = steps ? this.splitAt(steps, ta, tb) : Infinity;
+        if (X >= tb) { this.planWindow(ta, tb, notes, beats); break; }
+        this.planWindow(ta, X, notes, beats);
+        ta = X;
       }
     }
     const panic = this.panicPending;
@@ -383,8 +410,168 @@ export class Scheduler {
     const params = new Map<string, DeviceEvent[]>();
     for (const [id, list] of this.params) params.set(id, list.map((e) => ({ ...e, t: fa })));
     this.params.clear();
+    for (const [id, list] of this.autoOut) params.set(id, [...(params.get(id) ?? []), ...list].sort((a, b) => a.t - b.t));
+    this.autoOut.clear();
     this.frontier = fb;
     return { t0: fa, frames: this.blockFrames, bpm: this.seg.bpm, playing: this.playing, notes, params, beats };
+  }
+
+  /** Plan transport ticks [ta, tb), all at the current tempo segment. */
+  private planWindow(ta: number, tb: number, notes: DeviceEvent[][], beats: Beat[]): void {
+    this.followLoop(ta);
+    this.seekAt = null;
+    if (this.pendingSeek && this.pendingSeek.atTick < tb) {
+      const X = Math.max(this.pendingSeek.atTick, ta);
+      this.anchors.push({ t: X, pos: this.pendingSeek.pos, loop: this.loop() });
+      if (this.anchors.length > 16) this.anchors.shift();
+      this.pendingSeek = null;
+      this.seekAt = X;
+    }
+    this.followAction(ta, tb);
+    if (this.pendingScenes.length) {
+      this.pendingScenes = this.pendingScenes.filter((q) => {
+        if (q.atTick >= tb) return true;
+        const X = Math.max(q.atTick, ta);
+        if (this.recording) this.marks.push({ tick: this.songAt(X), row: q.row });
+        this.activeScene = { row: q.row, at: X };
+        return false;
+      });
+    }
+    this.tracks.forEach((ts, i) => this.trackWindow(i, ts, ta, tb, notes[i]!));
+    this.automate(ta, tb);
+    for (let k = Math.max(0, Math.ceil(ta / PPQ)) * PPQ; k < tb; k += PPQ) {
+      beats.push({ frame: frameAt(this.seg, k, this.sampleRate), accent: k % TICKS_PER_BAR === 0 });
+    }
+  }
+
+  // ---------------------------------------------------------------- tempo map
+
+  /** The compiled tempo map, or null when the timeline has no tempo points (constant tempo, as before). */
+  private tempoSteps(): TempoStep[] | null {
+    const tempo = this.project.arrangement?.tempo;
+    if (!tempo || tempo.length === 0) return null;
+    const c = this.tempoCache;
+    if (c && c.tempo === tempo && c.bpm === this.project.bpm) return c.steps;
+    const steps = compileTempo(tempo, this.project.bpm);
+    this.tempoCache = { tempo, bpm: this.project.bpm, steps };
+    return steps;
+  }
+
+  /** Some track plays from the timeline at transport tick `t` (counting launches that land by then). */
+  private timelineActive(t: number): boolean {
+    return this.tracks.some((ts) => (ts.queued && ts.queued.atTick <= t ? !!ts.queued.timeline : ts.source === 'timeline'));
+  }
+
+  /** The tempo at transport tick `t`: the tempo map while the timeline plays, else the project bpm. */
+  private tempoFor(steps: readonly TempoStep[], t: number): number {
+    const bpm = this.project.bpm;
+    if (!this.timelineActive(t)) return Math.min(MAX_BPM, Math.max(MIN_BPM, bpm));
+    const song = this.pendingSeek && this.pendingSeek.atTick <= t ? this.pendingSeek.pos : this.songAt(t);
+    return Math.min(MAX_BPM, Math.max(MIN_BPM, tempoAt(steps, bpm, song)));
+  }
+
+  /**
+   * The first transport tick in (ta, tb) where the tempo may change: a tempo
+   * step, a loop wrap or seek, a launch or a follow action. Else Infinity.
+   */
+  private splitAt(steps: readonly TempoStep[], ta: number, tb: number): number {
+    let X = Infinity;
+    const cand = (t: number) => { if (t > ta && t < tb && t < X) X = t; };
+    for (const pc of this.pieces(ta, tb)) {
+      cand(pc.t0);
+      const s = nextTempoStep(steps, pc.s0);
+      if (s < pc.s0 + (pc.t1 - pc.t0)) cand(pc.t0 + s - pc.s0);
+    }
+    if (this.pendingSeek) cand(this.pendingSeek.atTick);
+    for (const ts of this.tracks) if (ts.queued) cand(ts.queued.atTick);
+    const a = this.activeScene;
+    const f = a ? this.project.scenes[a.row]?.follow : undefined;
+    if (a && f) cand(a.at + f.bars * TICKS_PER_BAR);
+    return X;
+  }
+
+  // ---------------------------------------------------------------- follow actions
+
+  /** Run the landed scene's follow action if it falls due in [ta, tb): its launches land exactly on the due tick. */
+  private followAction(ta: number, tb: number): void {
+    const a = this.activeScene;
+    const f = a ? this.project.scenes[a.row]?.follow : undefined;
+    if (!a || !f) return;
+    const len = f.bars * TICKS_PER_BAR;
+    if (len <= 0) return;
+    let due = a.at + len;
+    while (due < ta) due += len; // the follow was edited to something shorter: the next due bar from here
+    if (due >= tb) { a.at = due - len; return; }
+    const rnd = mulberry32(((a.row * 73856093) ^ due) >>> 0);
+    if (rnd() >= (f.chance ?? 1)) { a.at = due; return; }
+    if (f.action === 'stop') {
+      for (const ts of this.tracks) ts.queued = { slot: null, atTick: due };
+      this.activeScene = null;
+      return;
+    }
+    const row = this.followTarget(a.row, f.action, rnd);
+    if (row === null) { a.at = due; return; }
+    this.pendingScenes.push({ row, atTick: due });
+    this.project.tracks.forEach((t, i) => {
+      const ts = this.tracks[i];
+      if (ts) ts.queued = { slot: t.slots[row] != null ? row : null, atTick: due };
+    });
+  }
+
+  private sceneHasClips(row: number): boolean {
+    return this.project.tracks.some((t) => t.slots[row] != null);
+  }
+
+  /** The scene row a follow action launches (null: none to launch). Next/prev wrap and skip empty rows. */
+  private followTarget(row: number, action: Exclude<FollowAction, 'stop'>, rnd: () => number): number | null {
+    const n = this.project.scenes.length;
+    if (action === 'again') return row;
+    if (action === 'first') { for (let r = 0; r < n; r++) if (this.sceneHasClips(r)) return r; return null; }
+    if (action === 'next' || action === 'prev') {
+      for (let k = 1; k <= n; k++) {
+        const r = action === 'next' ? (row + k) % n : (row - k + n * k) % n;
+        if (this.sceneHasClips(r)) return r;
+      }
+      return null;
+    }
+    const others: number[] = [];
+    for (let r = 0; r < n; r++) if (r !== row && this.sceneHasClips(r)) others.push(r);
+    if (others.length) return others[Math.floor(rnd() * others.length)]!;
+    return this.sceneHasClips(row) ? row : null;
+  }
+
+  // ---------------------------------------------------------------- automation
+
+  /** Automation param events for transport [ta, tb), for lanes on tracks playing their timeline. */
+  private automate(ta: number, tb: number): void {
+    const lanes = this.project.arrangement?.automation;
+    if (!lanes || lanes.length === 0) return;
+    let pieces: Piece[] | undefined;
+    for (const lane of lanes) {
+      if (lane.points.length === 0) continue;
+      const i = this.project.tracks.findIndex((t) => t.instrument?.id === lane.device || t.effects.some((fx) => fx.id === lane.device));
+      if (i < 0 || this.tracks[i]?.source !== 'timeline') continue;
+      const key = autoKey(lane.device, lane.param);
+      let out = this.autoOut.get(lane.device);
+      pieces ??= this.pieces(ta, tb);
+      for (const pc of pieces) {
+        const sEnd = pc.s0 + (pc.t1 - pc.t0);
+        const ticks = [pc.s0];
+        for (const p of lane.points) if (p.tick > pc.s0 && p.tick < sEnd) ticks.push(p.tick);
+        for (let s = (Math.floor(pc.s0 / AUTO_STEP) + 1) * AUTO_STEP; s < sEnd; s += AUTO_STEP) ticks.push(s);
+        ticks.sort((x, y) => x - y);
+        let prev = -1;
+        for (const s of ticks) {
+          if (s === prev) continue;
+          prev = s;
+          const v = autoValue(lane.points, s);
+          if (this.autoLast.get(key) === v) continue;
+          this.autoLast.set(key, v);
+          if (!out) { out = []; this.autoOut.set(lane.device, out); }
+          out.push({ t: frameAt(this.seg, pc.t0 + s - pc.s0, this.sampleRate), kind: 'param', id: lane.param, value: v });
+        }
+      }
+    }
   }
 
   private clipAt(track: number, slot: number): Clip | null {
@@ -690,7 +877,8 @@ export class Scheduler {
     if (!dev) return;
     for (const [pid, t] of latest) {
       if (ts.sounding.some((s) => s.on <= t && s.locks?.includes(pid))) continue;
-      const v = this.baseParam(dev, pid);
+      // Back to the automation's value where a lane drives the param, else to the knob.
+      const v = this.autoLast.get(autoKey(dev, pid)) ?? this.baseParam(dev, pid);
       if (v !== undefined) out.push({ t, kind: 'param', id: pid, value: v });
     }
   }
@@ -761,6 +949,32 @@ export class Scheduler {
     const queued = ts.queued ? (ts.queued.timeline ? undefined : ts.queued.slot) : pending && pending.source === 'session' ? pending.slot : undefined;
     return { slot, startTick, queued, source, back };
   }
+}
+
+/** An automation lane's value at song tick `s`: linear between points, held before the first and after the last. */
+export function autoValue(points: readonly AutoPoint[], s: number): number {
+  const first = points[0];
+  if (!first) return 0;
+  if (s <= first.tick) return first.value;
+  for (let j = 1; j < points.length; j++) {
+    const b = points[j]!;
+    if (s < b.tick) {
+      const a = points[j - 1]!;
+      return a.value + ((b.value - a.value) * (s - a.tick)) / (b.tick - a.tick);
+    }
+  }
+  return points[points.length - 1]!.value;
+}
+
+/** Deterministic PRNG (mulberry32) for follow-action chance and ANY. */
+function mulberry32(seed: number): () => number {
+  let a = seed | 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
 function byTime(a: DeviceEvent, b: DeviceEvent): number {
