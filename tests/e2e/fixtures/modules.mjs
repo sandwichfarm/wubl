@@ -185,3 +185,22 @@ runDevice({
     };
   },
 });`;
+
+/** Throws when DEPTH is at its max (an unguarded table lookup): stability must name the setting, not abort. */
+export const THROWS = `const { runDevice } = wubl;
+runDevice({
+  name: 'THROWS', role: 'effect',
+  params: [{ id: 'depth', name: 'DEPTH', min: 0, max: 4, default: 1, step: 1 }],
+  pages: [{ name: 'MAIN', params: ['depth'] }],
+  create() {
+    const table = [0.2, 0.4, 0.6, 0.8];
+    let depth = 1;
+    return {
+      param(id, v) { depth = v; },
+      render(out, offset, frames, ctx) {
+        const g = table[depth].toFixed ? table[depth] : 0;
+        for (let i = 0; i < frames * 2; i++) out[offset * 2 + i] = ctx.input[offset * 2 + i] * g;
+      },
+    };
+  },
+});`;

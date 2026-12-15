@@ -684,6 +684,8 @@ export class Studio {
     return {
       hello: q.hello,
       async reset() {
+        // A fault from the last run (the module threw) is cleared: configure starts a fresh processor.
+        for (let i = q.inbox.length - 1; i >= 0; i--) if (q.inbox[i]!.type === 'fault' || q.inbox[i]!.type === 'block') q.inbox.splice(i, 1);
         q.send({ type: 'configure', protocol: PROTOCOL_VERSION, sampleRate: SAMPLE_RATE, blockFrames: BLOCK, channels: 2, encoding: enc });
         if (!(await q.waitFor((m) => m.type === 'ready', performance.now() + 5000))) throw fail('no ready after configure');
       },

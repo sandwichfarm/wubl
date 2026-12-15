@@ -226,6 +226,8 @@ export const WORKBENCH_TOOLS: readonly AgentTool[] = [
     description: `Test a module automatically in quarantine (never on a track): exact silence before notes and after panic, DC offset, clicks (note on/off, voice steals, every parameter jumping), aliasing (high notes, or loud high sines through an effect), tuning, an effect's frequency response (and that MIX 0 is dry), stability at every parameter's min and max and random settings, peak level, CPU per block, determinism and block-size invariance. Each check: pass / warn / fail, a number, and how to fix it. Give module, track and chain, or code (a draft). checks runs a subset (${CHECK_IDS.join(', ')}); params tests at other settings; expect asserts response bands for effects, e.g. [{ hz: [20, 200], max_db: -12 }]. Takes a few seconds.`,
     inputSchema: obj({ ...TARGET, ...DRAFT, checks: { type: 'array', items: { type: 'string', enum: CHECK_IDS } }, params: PARAMS, expect: { type: 'array', items: obj({ hz: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 }, min_db: { type: 'number' }, max_db: { type: 'number' } }, ['hz']) }, all: { type: 'boolean', description: 'list passing checks in full too' }, attach: ATTACH }),
     readOnly: true,
+    // Draft code runs (sandboxed, in quarantine) as with create_module.
+    consequential: true,
     async run(store, a) {
       const t = await target(store, a, true);
       const opts = testOptions(a);
@@ -244,6 +246,8 @@ export const WORKBENCH_TOOLS: readonly AgentTool[] = [
     description: 'Measure where a module\'s render time goes, in quarantine: ms per 512-frame block (the studio\'s block; the budget is 1.5 ms per module) idle, with 1, 4 and 16 notes (instruments) or with silence, noise and the silence after it (effects); the cost per extra voice; params whose extremes change the cost; and what to do about it. Give module, track and chain, or code.',
     inputSchema: obj({ ...TARGET, ...DRAFT, params: PARAMS }),
     readOnly: true,
+    // Draft code runs (sandboxed, in quarantine) as with create_module.
+    consequential: true,
     async run(store, a) {
       const t = await target(store, a, true);
       const role = store.studio.helloOfKind(t.src.address)?.role ?? 'instrument';
@@ -269,6 +273,8 @@ export const WORKBENCH_TOOLS: readonly AgentTool[] = [
       seconds: { type: 'number', minimum: 0.1, maximum: 10 }, attach: ATTACH,
     }),
     readOnly: true,
+    // Draft code runs (sandboxed, in quarantine) as with create_module.
+    consequential: true,
     async run(store, a) {
       const t = await target(store, a, true);
       const o: AnalyseOptions = {

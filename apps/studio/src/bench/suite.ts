@@ -70,9 +70,16 @@ const isDrive = (p: ParamSpec) => /drive|sat|dist|fold|crush|gain|heat|push|amou
 class Runs {
   readonly cpu = new Map<string, { ms: number; frames: number; known: boolean }>();
   frames = 0;
+  /** Scenarios in which the module threw: the run goes on with silence there, and stability fails naming them. */
+  readonly faults: string[] = [];
   constructor(readonly d: Driver, readonly base: Readonly<Record<string, number>>) {}
   async play(name: string, plan: { frames: number; events?: readonly DeviceEvent[]; input?: Float32Array; block?: number; params?: Readonly<Record<string, number>> }): Promise<Played> {
-    const r = await play(this.d, { ...plan, params: { ...this.base, ...plan.params } });
+    let r: Played;
+    try { r = await play(this.d, { ...plan, params: { ...this.base, ...plan.params } }); } catch (e) {
+      const set = Object.entries(plan.params ?? {}).map(([k, v]) => `${k} ${v}`).join(', ');
+      this.faults.push(`${name}${set ? ` (${set})` : ''}: ${e instanceof Error ? e.message : String(e)}`);
+      return { pcm: new Float32Array(plan.frames * 2), ms: [], block: plan.block ?? BIG };
+    }
     const c = this.cpu.get(name) ?? { ms: 0, frames: 0, known: true };
     for (const m of r.ms) { if (m === null) c.known = false; else c.ms += m; }
     c.frames += plan.frames;
@@ -104,6 +111,12 @@ export async function testModule(open: Opener, opts: Options = {}): Promise<Repo
       ? { frames: S(0.5), events: (h.voices?.length ? h.voices.map((_, i) => 36 + i) : [48, 52, 55, 59, 62, 65, 69, 72]).map((n) => ON(0, n)) }
       : { frames: S(0.5), input: noise(S(0.5), 0.5) });
     const cpu = cpuOf(runs);
+    if (runs.faults.length) {
+      const i = checks.findIndex((c) => c.id === 'stability');
+      const prior = i >= 0 && checks[i]!.status === 'fail' ? `${checks[i]!.detail}; ` : '';
+      const c: Check = { id: 'stability', status: 'fail', value: `threw ${runs.faults.length}×`, detail: `${prior}the module threw in ${runs.faults.slice(0, 3).join('; ')}${runs.faults.length > 3 ? `; and ${runs.faults.length - 3} more` : ''} (other checks there saw silence)`, hint: 'Guard indexing and divisions against every param value in range (round and clamp indices), and never let render throw.' };
+      if (i >= 0) checks[i] = c; else checks.push(c);
+    }
     if (want('cpu')) checks.push(cpuCheck(cpu));
     const order = (c: Check) => CHECK_IDS.indexOf(c.id);
     checks.sort((a, b) => order(a) - order(b));
@@ -388,7 +401,7 @@ async function effectChecks(runs: Runs, h: Hello, want: (id: CheckId) => boolean
     if (Object.keys(drive).length) sets.push([`${Object.keys(drive).map((k) => h.params.find((p) => p.id === k)!.name).join(', ')} at max`, drive]);
     const rows: { at: string; db: number; hz?: number }[] = [];
     for (const [label, params] of sets) {
-      for (const hz of [2500, 6000, 11000]) {
+      for (const hz of [2500, 6500, 11000]) {
         const f = onBin(hz, SR, N);
         const r = await runs.play('aliasing', { frames: S(0.6), input: sine(S(0.6), f, 0.9), params });
         const y = mono(r.pcm);
@@ -498,7 +511,11 @@ async function stability(runs: Runs, h: Hello): Promise<Check> {
   const events: DeviceEvent[] = h.role === 'instrument' ? notes.flatMap((n) => [ON(0, n, 1), OFF(stop, n)]) : [];
   const problems: { what: string; st: Status; at?: number }[] = [];
   for (const [label, params] of settings) {
-    const r = await runs.play('stability', { frames: len, events, input, params });
+    let r: Played;
+    try { r = await runs.play('stability', { frames: len, events, input, params }); } catch (e) {
+      problems.push({ what: `${label}: the module threw (${e instanceof Error ? e.message : String(e)})`, st: 'fail' });
+      continue;
+    }
     const bad = firstNonFinite(r.pcm);
     if (bad >= 0) { problems.push({ what: `${label}: NaN or Infinity at ${ms(bad >> 1)} ms`, st: 'fail', at: bad >> 1 }); continue; }
     const pk = peakOf(r.pcm);

@@ -1210,11 +1210,12 @@ export class Store {
     return { ok: true, kind, title: name, role, track, peak: r.peak, params: r.hello.params.map((p) => ({ id: p.id, name: p.name, min: p.min, max: p.max })) };
   }
 
-  /** Add a module to the LOAD list; a new version of a written module takes its parent's place there. */
+  /** Add a module to the LOAD list. */
   private remember(m: LoadedModule, replaces?: string): void {
     if (this.loaded.some((x) => x.address === m.address)) return;
+    // A new version goes right after the one it was patched from (older versions stay: tracks may still use them).
     const at = replaces ? this.loaded.findIndex((x) => x.address === replaces) : -1;
-    this.loaded = at >= 0 ? this.loaded.map((x, i) => (i === at ? m : x)) : [...this.loaded, m];
+    this.loaded = at >= 0 ? [...this.loaded.slice(0, at + 1), m, ...this.loaded.slice(at + 1)] : [...this.loaded, m];
     localStorage.setItem(LOADED_KEY, JSON.stringify(this.loaded));
   }
 

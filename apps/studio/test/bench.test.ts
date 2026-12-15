@@ -54,6 +54,13 @@ describe('test_module', () => {
     expect(status(r, 'blocks')).toBe('info');
   }, 60_000);
 
+  it('names the setting at which a module throws, and runs the other checks', async () => {
+    const r = await testModule(codeOpener(F.THROWS));
+    expect(status(r, 'stability')).toBe('fail');
+    expect(r.checks.find((c) => c.id === 'stability')!.detail).toMatch(/DEPTH at max: the module threw|threw in .*depth 4/);
+    expect(r.checks.length).toBeGreaterThan(8);
+  }, 60_000);
+
   it('finds a module over its CPU budget', async () => {
     const r = await testModule(codeOpener(F.HEAVY), { checks: ['cpu'] });
     expect(failing(r)).toEqual(['cpu']);
