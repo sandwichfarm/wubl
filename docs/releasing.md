@@ -1,6 +1,6 @@
-# Releasing the packages
+# Releasing
 
-Seven packages are published, always together and at one version:
+wubl has one version. A release is a `vX.Y.Z` tag and a [GitHub release](https://github.com/sandwichfarm/wubl/releases) carrying the changelog and the desktop app for each system. The same version of seven packages goes to JSR and npm:
 
 | id | JSR | npm |
 |---|---|---|
@@ -16,26 +16,45 @@ The `@wubl` scope on npm is taken, so npm gets `@wubl.one`. The workspace keeps 
 
 Not published: `engine`, `worklet`, `host`, `op1`, the apps, `site` and `devices/*`.
 
-## Cutting a release
+## Changesets
+
+Versions and changelogs come from [changesets](https://github.com/changesets/changesets). With a change people will notice, add one:
 
 ```sh
-pnpm release:version 0.2.0     # package.json + deno.json of all seven
-pnpm release:check             # what CI checks, locally (needs Deno)
-git commit -am "Release 0.2.0"
-git tag v0.2.0
-git push origin main v0.2.0
+pnpm changeset      # pick the packages, the bump and write a sentence or two
 ```
 
-The tag runs `.github/workflows/release.yml`:
+and commit the file it writes to `.changeset/`. The fixed group in `.changeset/config.json` holds the seven published packages and the private ones the app is made of (`@wubl/studio`, `engine`, `worklet`, `host`, `op1`): naming any of them bumps all of them to the same version. App-only changes name `@wubl/studio`. The devices, the device template and the docs site are ignored.
 
-1. **verify**: the versions agree with the tag (`scripts/release/check.mjs`), type-check, unit tests, `deno publish --dry-run`, the npm build (`scripts/release/npm.mjs --pack`), and a smoke test that installs the tarballs into an empty project, imports every entry point and runs `wubl` and `wubl-conformance` (`scripts/release/smoke.mjs`).
-2. **jsr**: `deno publish` over the root `deno.json` workspace. Imports between members become `jsr:@wubl/<id>`.
-3. **npm**: `scripts/release/publish-npm.mjs` publishes the staged directories `verify` built, in order.
-4. **github-release**: a GitHub release for the tag, with generated notes.
+## Cutting a release
 
-A version with a prerelease suffix (`0.2.0-rc.1`) goes to npm's `next` dist-tag and is marked as a prerelease on GitHub. Both registries skip a version that is already published, so a half-finished release can be retried: Actions → release → Run workflow, pick the tag, untick *dry run*. Run on a branch (or with *dry run* ticked), the workflow only verifies.
+Nothing is run by hand:
 
-Every pull request runs the same checks as **verify** without the tests (the `packages` job in `ci.yml`).
+1. Every push to main runs `.github/workflows/version.yml`. While changesets are pending it opens (or updates) a **Version packages** pull request made by `pnpm release:version`:
+   - `changeset version` bumps the fixed group's `package.json` files, writes each package's `CHANGELOG.md` and deletes the changesets;
+   - `scripts/release/version.mjs` copies the version into each published `deno.json` and into `apps/desktop` (outside the pnpm workspace; the desktop app takes its version from there), and adds the release's section to the root `CHANGELOG.md`, each change once.
+2. Merging that pull request changes the version on main. `version.yml` checks the versions (`scripts/release/check.mjs`), tags the merge commit `vX.Y.Z` and dispatches `release.yml` on the tag. (A tag pushed with the workflow token does not start workflows itself.) A push that leaves the version alone never tags.
+3. `release.yml` on the tag:
+   1. **verify**: the versions agree with the tag, type-check, unit tests, `deno publish --dry-run`, the npm build (`scripts/release/npm.mjs --pack`), and a smoke test that installs the tarballs into an empty project, imports every entry point and runs `wubl` and `wubl-conformance` (`scripts/release/smoke.mjs`).
+   2. **desktop**: `desktop.yml` builds, boots and smoke-tests the app on Linux x64, macOS arm64 and Windows x64.
+   3. **assets**: checks each archive against the `.sha256` desktop wrote, writes `SHA256SUMS` over the archives, and the release notes (`scripts/release/notes.mjs`: the version's root `CHANGELOG.md` section, the downloads with how to check them, the package links).
+   4. **jsr** and **npm** publish, only once all of the above passed. `deno publish` covers the root `deno.json` workspace (imports between members become `jsr:@wubl/<id>`); `scripts/release/publish-npm.mjs` publishes the directories verify built, in order.
+   5. **github-release**: attests build provenance for each archive, creates the release as a draft with the archives, their `.sha256` files and manifests, `SHA256SUMS` and the notes, then publishes it, so [`/releases/latest`](https://github.com/sandwichfarm/wubl/releases/latest) never lacks its files. The README's download links point at `releases/latest/download/<archive>`, which is why the archive names carry no version.
+
+A version with a prerelease suffix (`0.2.0-rc.1`) goes to npm's `next` dist-tag and is marked as a prerelease on GitHub. Set one with `node scripts/release/version.mjs 0.2.0-rc.1` (or `pnpm changeset pre enter rc`) in a pull request.
+
+**Retrying.** Both registries skip a version that is already published, and the GitHub release step updates an existing release, so a half-finished release can be run again: re-run the failed jobs, or Actions → release → Run workflow, pick the tag and untick *dry run*. If the tag itself is missing (the run stopped before tagging), Actions → version → Run workflow tags the current version and starts the release.
+
+**Checking without releasing.** Run `release.yml` by hand on a branch (or with *dry run* ticked): everything up to and including **assets** runs, publishing and the GitHub release are skipped. The notes it would publish are in the run summary and the `release-assets` artifact. Locally, `pnpm release:check` runs the package checks and `pnpm release:notes <x.y.z>` prints the notes.
+
+**Pushing a tag by hand** (`git tag v0.2.0 && git push origin v0.2.0`) still starts `release.yml`, for the first release below or a version set without changesets.
+
+Every pull request runs the same package checks as **verify** without the tests (the `packages` job in `ci.yml`), and `desktop.yml` builds the apps.
+
+### Repository settings
+
+- **Settings → Actions → General → Workflow permissions**: *Allow GitHub Actions to create and approve pull requests* must stay on for the Version packages pull request.
+- A pull request opened with the workflow token does not start CI. To have the Version packages pull request checked like any other, add a `CHANGESETS_TOKEN` secret (a fine-grained token with *Contents* and *Pull requests* read/write on this repository); `version.yml` uses it when present.
 
 ## How the npm build differs
 
@@ -86,7 +105,7 @@ npm attaches a trusted publisher only to a package that already exists, and a ne
    done
    ```
 
-3. **Release `v0.1.0` within 2 days** (see *Cutting a release*; `0.1.0` is already the workspace version, so tag the merge commit and push the tag). That first publish through CI validates each trusted publisher. If one expires first, delete it, add it again and release within 2 days.
+3. **Release `v0.1.0` within 2 days**: `0.1.0` is already the workspace version, so push the tag `v0.1.0` on main (or run the version workflow by hand, which tags the current version). That first publish through CI validates each trusted publisher. If one expires first, delete it, add it again and release within 2 days.
 
 4. Optionally run `npm deprecate "@wubl.one/<id>@0.0.0" "placeholder; use 0.1.0 or later"` for each package.
 

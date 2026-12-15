@@ -1,0 +1,15 @@
+{
+  "$schema": "https://unpkg.com/@changesets/config@3.1.1/schema.json",
+  "changelog": ["@changesets/changelog-github", { "repo": "sandwichfarm/wubl" }],
+  "commit": false,
+  "fixed": [[
+    "@wubl/protocol", "@wubl/sdk", "@wubl/shim", "@wubl/device", "@wubl/conformance", "@wubl/cvm", "@wubl/cli",
+    "@wubl/studio", "@wubl/engine", "@wubl/worklet", "@wubl/host", "@wubl/op1"
+  ]],
+  "linked": [],
+  "access": "public",
+  "baseBranch": "main",
+  "updateInternalDependencies": "patch",
+  "ignore": ["@wubl/device-*", "@wubl/site"],
+  "privatePackages": { "version": true, "tag": false }
+}
