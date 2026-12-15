@@ -3,6 +3,7 @@
  * (you or the agent) and when. The label is worked out from the two projects, so no call site has to remember to
  * write one; a caller that knows better (an agent tool, a drag) can pass its own.
  */
+import { describeAudio } from './audio-clips.ts';
 import { TICKS_PER_BAR, type AutoLane, type Clip, type DeviceRef, type Project, type SceneFollow, type TempoPoint, type Track } from '@wubl/engine';
 
 export type Actor = 'you' | 'agent';
@@ -25,10 +26,14 @@ const devs = (t: Track) => [t.instrument, ...t.effects].filter((d): d is DeviceR
 const kindName = (kind: string) => (kind.startsWith('sha256:') ? 'module' : kind.length > 20 ? 'module' : kind);
 
 function clipChange(tn: string, a: Clip | null, b: Clip | null, slot: number): string {
-  if (!a && b) return `new clip ${b.name} on ${tn}`;
+  if (!a && b) return `new ${b.audio ? 'audio ' : ''}clip ${b.name} on ${tn}`;
   if (a && !b) return `remove clip ${a.name} from ${tn}`;
   if (!a || !b) return `clip on ${tn}`;
   if (a.name !== b.name) return `rename clip ${a.name} → ${b.name}`;
+  if (a.audio !== b.audio) {
+    if (a.audio && b.audio) { const s = describeAudio(a.audio, b.audio, b.name); if (s) return s; }
+    else return `${b.audio ? 'audio' : 'notes'} · ${b.name}`;
+  }
   if (a.lengthTicks !== b.lengthTicks) return `${b.name} length ${b.lengthTicks / TICKS_PER_BAR} bar${b.lengthTicks === TICKS_PER_BAR ? '' : 's'}`;
   if (a.notes !== b.notes) {
     const d = b.notes.length - a.notes.length;

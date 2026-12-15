@@ -6,13 +6,15 @@
  * Pacing is driven by audio clock messages, never by device or page timers,
  * so background-tab timer throttling stays out of the audio path.
  */
-import { LiveFifo, Scheduler, SidechainRouter, TICKS_PER_BAR, compileTempo, dbToGain, encodeWav, frameAt, mergeEvents, mixInto, newId, resolveSidechains, songFrame, stripGains, type BlockPlan, type DeviceRef, type Project, type Track } from '@wubl/engine';
+import { LiveFifo, Scheduler, SidechainRouter, TICKS_PER_BAR, resample, SAMPLE_RATE as STORE_RATE, compileTempo, dbToGain, encodeWav, frameAt, mergeEvents, mixInto, newId, resolveSidechains, songFrame, stripGains, type BlockPlan, type DeviceRef, type Project, type Track } from '@wubl/engine';
 import { DeviceHost, isNappletAddress, resolveDevice, type DeviceHandle, type ResolvedDevice } from '@wubl/host';
 import { validTorusAction, type TorusSnapshot, type TorusAction, checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type DeviceEvent, type Encoding, type Hello } from '@wubl/protocol';
 import { audioBackend, SAMPLE_RATE, BLOCK, type AudioEvent } from './backend.ts';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import { QuietPeriods } from './quiet.ts';
 import { isLocalKind, loadLocalModule } from '../modules.ts';
+import { getSample } from '../samples.ts';
+import { trackSamples } from '../audio-clips.ts';
 
 export { SAMPLE_RATE, BLOCK };
 const H_MIN = 40;
@@ -44,6 +46,16 @@ function strips(tracks: readonly Track[]): Track[] {
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+/**
+ * What an offline render mixes into one output: the master mix (strip gains, then the master gain, as playback),
+ * the selected tracks post-fader (strip gains, no master), or post-fx (each track's chain output, no gains).
+ */
+export type Tap = 'master' | 'post-fader' | 'post-fx';
+export interface RenderOut { readonly only: ReadonlySet<number> | null; readonly tap?: Tap }
+/** Raw output of an offline render, at the studio rate: `pcm[i]` is interleaved stereo for `outs[i]`, `frames` long; the first `bodyFrames` are the song, the rest the tail. */
+export interface Rendered { readonly pcm: Float32Array[]; readonly frames: number; readonly bodyFrames: number; readonly sampleRate: number }
+export type RenderWhat = readonly { row: number; bars: number }[] | { readonly startTick?: number; readonly endTick: number };
+
 export type DeviceStatus = 'loading' | 'streaming' | 'starved' | 'stopped';
 
 export interface DeviceInfo {
@@ -63,6 +75,10 @@ interface Session {
   ready: boolean;
   outstanding: number;
   lastReply: number;
+  /** Samples sent to this instance (`sample.load`), kept across configure, gone with the session on reload. */
+  sent: Set<string>;
+  /** The track's slots last checked for samples. */
+  seenSlots?: unknown;
 }
 
 /** Per (track, t0) chain progress: which stage the block is at, and the events reserved for each effect. */
@@ -170,6 +186,7 @@ export class Studio {
     this.scheduler.project = p;
     this.resyncUnbypassed(prev, p);
     this.pushGains();
+    if (prev.tracks !== p.tracks) this.syncSamples();
   }
 
   /** A bypassed effect gets no renders, so it misses param events: re-send the project's params when it comes back. */
@@ -579,7 +596,7 @@ export class Studio {
     this.failed.delete(ref.id);
     // Removed (an undo, a delete) while it was loading: don't keep an orphan running.
     if (!this.currentRef(ref.id)) { handle.close(); return; }
-    const s: Session = { info, handle, encoding: 'f32', ready: false, outstanding: 0, lastReply: performance.now() };
+    const s: Session = { info, handle, encoding: 'f32', ready: false, outstanding: 0, lastReply: performance.now(), sent: new Set() };
     this.devices.set(ref.id, s);
     this.emit();
     handle.onClosed((reason) => { if (this.devices.get(ref.id) === s) this.stopDevice(s, `channel closed: ${reason}`); });
@@ -614,6 +631,7 @@ export class Studio {
         this.readyWaiters.delete(ref.id);
         s.info.status = 'streaming';
         s.lastReply = performance.now();
+        void this.deliverSamples(s);
         this.pushGains();
         this.emit();
         return;
@@ -713,7 +731,67 @@ export class Studio {
   deviceInfo(instanceId: string): DeviceInfo | undefined { return this.devices.get(instanceId)?.info ?? this.failed.get(instanceId); }
   frameOf(instanceId: string): HTMLIFrameElement | undefined { return this.devices.get(instanceId)?.handle.frame; }
 
+  // ---------------------------------------------------------------- samples
+
+  private readonly deliveries = new Set<Promise<void>>();
+
+  /**
+   * Send a `samples` device every sample its track's clips use (sources and stretched copies) that it does not
+   * have yet, at most once per instance. Bytes come from the sample store, resampled to the studio rate when it is
+   * not 48 kHz. A sample missing from this profile is skipped (and tried again on the next change).
+   */
+  private deliverSamples(s: Session): Promise<void> {
+    if (!s.ready || !s.info.hello?.samples || s.info.status === 'stopped') return Promise.resolve();
+    const t = this.project.tracks[s.info.track];
+    if (!t) return Promise.resolve();
+    s.seenSlots = t.slots;
+    const ids = trackSamples(t).filter((id) => !s.sent.has(id));
+    if (!ids.length) return Promise.resolve();
+    for (const id of ids) s.sent.add(id);
+    const job = (async () => {
+      for (const id of ids) {
+        const pcm = await getSample(id);
+        if (this.devices.get(s.info.instanceId) !== s) return;
+        if (!pcm) { s.sent.delete(id); console.warn(`[wubl] sample ${id.slice(7, 19)} is not on this machine`); continue; }
+        const out = SAMPLE_RATE === STORE_RATE ? pcm : resample(pcm, STORE_RATE, SAMPLE_RATE);
+        // Structured clone (no transfer): the store keeps its copy.
+        s.handle.send({ type: 'sample.load', id, frames: out.length >> 1, pcm: out });
+      }
+    })().catch((e) => { for (const id of ids) s.sent.delete(id); console.warn('[wubl] sample delivery failed', e); });
+    this.deliveries.add(job);
+    void job.finally(() => this.deliveries.delete(job));
+    return job;
+  }
+
+  /** The project changed: deliver samples to devices whose track's clips changed. */
+  private syncSamples(): void {
+    for (const s of this.devices.values()) {
+      if (!s.info.hello?.samples) continue;
+      if (s.seenSlots !== this.project.tracks[s.info.track]?.slots) void this.deliverSamples(s);
+    }
+  }
+
+  /**
+   * Resolve once every sample the project uses has been sent to its devices. Messages on a device's port arrive in
+   * order, so a render sent after this resolves finds its samples loaded. Never hangs on a missing sample.
+   */
+  async ensureSamples(): Promise<void> {
+    for (const s of this.devices.values()) void this.deliverSamples(s);
+    await Promise.all([...this.deliveries]);
+  }
+
+  /** Tell every device that has `id` to drop it (the sample was deleted). */
+  dropSample(id: string): void {
+    for (const s of this.devices.values()) {
+      if (!s.sent.delete(id)) continue;
+      s.handle.send({ type: 'sample.drop', id });
+    }
+  }
+
   // ---------------------------------------------------------------- live input
+
+  /** Set by the store while a take records: every live input chunk (interleaved stereo at the studio rate). */
+  liveTap: ((data: Float32Array) => void) | null = null;
 
   /**
    * Arm the live input (call from a user gesture: it asks for the microphone).
@@ -732,6 +810,7 @@ export class Studio {
       await this.audio.arm((data, peak) => {
         if (id !== this.captureId) return;
         fifo.push(data);
+        this.liveTap?.(data);
         this.liveLevel = Math.min(1, peak);
       });
       if (id !== this.captureId) { this.audio.disarm(); return false; }
@@ -774,7 +853,7 @@ export class Studio {
    * quantisation places the change exactly on the bar line), or the timeline
    * from song tick 0 to `endTick`, every track on its lane, the loop ignored.
    */
-  async exportWav(what: readonly { row: number; bars: number }[] | { readonly startTick?: number; readonly endTick: number }, tailSeconds = 2, onProgress?: (p: number) => void, opts: { only?: ReadonlySet<number> } = {}): Promise<Blob> {
+  async exportWav(what: RenderWhat, tailSeconds = 2, onProgress?: (p: number) => void, opts: { only?: ReadonlySet<number> } = {}): Promise<Blob> {
     return (await this.exportMany(what, tailSeconds, onProgress, [opts.only ?? null]))[0]!;
   }
 
@@ -782,11 +861,25 @@ export class Studio {
    * Stems: one render, one WAV per entry of `tracks` (that track alone, post-fader, through the master),
    * every file the same length and starting at the same moment. `withMix` puts the full mix first, from the same render. A solo elsewhere silences a stem as it would the mix.
    */
-  async exportStems(what: readonly { row: number; bars: number }[] | { readonly startTick?: number; readonly endTick: number }, tailSeconds: number, tracks: readonly number[], onProgress?: (p: number) => void, withMix = false): Promise<Blob[]> {
+  async exportStems(what: RenderWhat, tailSeconds: number, tracks: readonly number[], onProgress?: (p: number) => void, withMix = false): Promise<Blob[]> {
     return this.exportMany(what, tailSeconds, onProgress, [...(withMix ? [null] : []), ...tracks.map((t) => new Set([t]))]);
   }
 
-  private async exportMany(what: readonly { row: number; bars: number }[] | { readonly startTick?: number; readonly endTick: number }, tailSeconds: number, onProgress: ((p: number) => void) | undefined, outs: readonly (ReadonlySet<number> | null)[]): Promise<Blob[]> {
+  private exportMany(what: RenderWhat, tailSeconds: number, onProgress: ((p: number) => void) | undefined, outs: readonly (ReadonlySet<number> | null)[]): Promise<Blob[]> {
+    // Encode while still quiet: it is a long main-thread task.
+    return this.offline(what, tailSeconds, onProgress, outs.map((only) => ({ only, tap: 'master' as const })), (r) =>
+      r.pcm.map((out) => new Blob([encodeWav(out, SAMPLE_RATE, 's16').buffer as ArrayBuffer], { type: 'audio/wav' })));
+  }
+
+  /**
+   * The same offline render as export, returning raw buffers instead of WAV files (bounce to audio). Each entry
+   * of `outs` is one output: which tracks (null: all) and where they are tapped. Samples are delivered first.
+   */
+  renderBuffers(what: RenderWhat, tailSeconds: number, outs: readonly RenderOut[], onProgress?: (p: number) => void): Promise<Rendered> {
+    return this.offline(what, tailSeconds, onProgress, outs, (r) => r);
+  }
+
+  private async offline<T>(what: RenderWhat, tailSeconds: number, onProgress: ((p: number) => void) | undefined, outs: readonly RenderOut[], finish: (r: Rendered) => T): Promise<T> {
     const sequence = Array.isArray(what) ? what : [];
     const endTick = Array.isArray(what) ? 0 : (what as { endTick: number }).endTick;
     const startTick = Array.isArray(what) ? 0 : Math.max(0, (what as { startTick?: number }).startTick ?? 0);
@@ -801,7 +894,9 @@ export class Studio {
     this.audio.send({ t: 'flush' });
     const live = this.scheduler;
     try {
-      return await this.renderOffline(sequence, startTick, endTick, tailSeconds, onProgress, outs);
+      const out = finish(await this.renderOffline(sequence, startTick, endTick, tailSeconds, onProgress, outs));
+      onProgress?.(1);
+      return out;
     } finally {
       this.scheduler = live;
       this.exportSink = null;
@@ -816,8 +911,10 @@ export class Studio {
     }
   }
 
-  private async renderOffline(sequence: readonly { row: number; bars: number }[], startTick: number, endTick: number, tailSeconds: number, onProgress: ((p: number) => void) | undefined, outs: readonly (ReadonlySet<number> | null)[]): Promise<Blob[]> {
+  private async renderOffline(sequence: readonly { row: number; bars: number }[], startTick: number, endTick: number, tailSeconds: number, onProgress: ((p: number) => void) | undefined, outs: readonly RenderOut[]): Promise<Rendered> {
     await this.freshDevices();
+    // Samplers keep their samples across configure; this sends any they still lack before the first render.
+    await this.ensureSamples();
     const project = this.project;
     const live = this.scheduler;
     // Scene changes are queued half a bar early and land on the bar line: that needs a one-bar launch quantum.
@@ -850,7 +947,13 @@ export class Studio {
       const row = pending.get(idx);
       if (!row) return;
       pending.delete(idx);
-      row.pcm.forEach((pcm, track) => { if (pcm) outs.forEach((only, o) => { if (!only || only.has(track)) mixInto(bufs[o]!, idx * BLOCK, pcm, 0, BLOCK, gains[track * 2]!, gains[track * 2 + 1]!); }); });
+      row.pcm.forEach((pcm, track) => {
+        if (pcm) outs.forEach(({ only, tap }, o) => {
+          if (only && !only.has(track)) return;
+          if (tap === 'post-fx') mixInto(bufs[o]!, idx * BLOCK, pcm, 0, BLOCK, 1, 1);
+          else mixInto(bufs[o]!, idx * BLOCK, pcm, 0, BLOCK, gains[track * 2]!, gains[track * 2 + 1]!);
+        });
+      });
     };
     this.exportSink = (track, t0, pcm) => {
       const idx = (t0 - base) / BLOCK;
@@ -890,11 +993,9 @@ export class Studio {
     while (received < blocks * perBlock && performance.now() < deadline) await new Promise((r) => setTimeout(r, 5));
     for (const idx of [...pending.keys()].sort((x, y) => x - y)) flush(idx);
     // Master gain after the strip sum, as the worklet applies it (same float32 rounding).
-    if (master !== 1) for (const out of bufs) for (let i = 0; i < out.length; i++) out[i] = out[i]! * master;
-    // Encode while still quiet: it is a long main-thread task.
-    const wavs = bufs.map((out) => new Blob([encodeWav(out.subarray(0, total * 2), SAMPLE_RATE, 's16').buffer as ArrayBuffer], { type: 'audio/wav' }));
-    onProgress?.(1);
-    return wavs;
+    // Bounce taps (post-fader, post-fx) leave the master out.
+    if (master !== 1) bufs.forEach((out, o) => { if ((outs[o]!.tap ?? 'master') === 'master') for (let i = 0; i < out.length; i++) out[i] = out[i]! * master; });
+    return { pcm: bufs.map((out) => out.subarray(0, total * 2)), frames: total, bodyFrames: songEnd - base, sampleRate: SAMPLE_RATE };
   }
 }
 

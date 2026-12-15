@@ -12,11 +12,14 @@ import type { CtxMenu, DragView } from './ui/gesture.ts';
 import * as arr from './arrange.ts';
 import { quantiseNotes, type QuantiseOptions } from './quantise.ts';
 import { describeChange, historyRows, type Actor, type HistoryRow, type Step } from './history.ts';
+import { AudioWork, type BounceOptions, type BounceResult, type Fail, type PlaceResult, type SliceResult, type StretchResult, type TakeState } from './audio-work.ts';
+import type { AudioPatch, SliceMode } from './audio-clips.ts';
+import type { SampleInfo } from './samples.ts';
 
 // ------------------------------------------------------------------ layout
 
 export type CentreView = 'groove' | 'timeline' | 'mix' | 'tracker';
-export type BottomView = 'roll' | 'steps' | 'tracker' | 'chain' | 'surface' | 'deck';
+export type BottomView = 'roll' | 'steps' | 'tracker' | 'chain' | 'surface' | 'deck' | 'wave';
 export type RightView = 'params' | 'inspect' | 'surface' | 'agent';
 export type PaneId = 'left' | 'centre' | 'bottom' | 'right';
 
@@ -153,7 +156,20 @@ export class Store {
   /** Modules whose chain card shows their own interface instead of encoders. */
   cardSurface = $state.raw<string[]>([]);
 
+  // audio workflows (issue #25; the work is in audio-work.ts)
+  /** Stored samples the BROWSER lists (stretched copies left out), newest first. Metadata only, never PCM. */
+  samples = $state.raw<SampleInfo[]>([]);
+  /** Bytes all stored samples use (stretched copies included) and the budget. */
+  sampleUsage = $state.raw<{ used: number; budget: number }>({ used: 0, budget: 256 * 1024 * 1024 });
+  /** The track armed for recording a take, or null. */
+  armed = $state<number | null>(null);
+  /** The take being recorded, or null. */
+  take = $state.raw<TakeState | null>(null);
+  /** Clip id → 'rendering' while its stretch renders, or why it failed. Absent: idle. */
+  stretching = $state.raw<Record<string, string>>({});
+
   readonly studio: Studio;
+  readonly audioWork: AudioWork;
   private saveTimer = 0;
   private undoStack: Step[] = [];
   private redoStack: Step[] = [];
@@ -170,6 +186,7 @@ export class Store {
   constructor(project: Project, frames: HTMLElement) {
     this.project = project;
     this.studio = new Studio(project, frames);
+    this.audioWork = new AudioWork(this);
     // A module's own controls: everything it reports in one burst (a drag, a preset load) is one undo step.
     const surfaceEdit = (inst: string, update: (d: DeviceRef) => DeviceRef) => {
       const now = performance.now();
@@ -562,6 +579,8 @@ export class Store {
     if (prev) this.followReorder(prev, next);
     this.studio.setProject(next);
     if (devices) void this.studio.syncDevices();
+    // Warped clips whose stretch is missing or for another tempo re-render (debounced, kept out of the history).
+    this.audioWork?.projectChanged();
     clearTimeout(this.saveTimer);
     this.saveTimer = window.setTimeout(() => { void saveProject(this.project); void syncOpen(this.project); }, 400);
   }
@@ -683,6 +702,8 @@ export class Store {
 
   get bottomView(): BottomView {
     const t = this.selectedTrack;
+    // AUTO opens WAVE on an audio clip (sliced too: STEPS is a pick away).
+    if (this.layout.bottom.view === null && this.selectedClip?.audio) return 'wave';
     if (t.editorLocked && t.editor && (this.layout.bottom.view === null || this.layout.bottom.view === 'roll' || this.layout.bottom.view === 'steps')) return t.editor;
     return this.layout.bottom.view ?? this.editorOf();
   }
@@ -1184,6 +1205,7 @@ export class Store {
   togglePlay(): void {
     void this.studio.resume();
     const s = this.studio.scheduler;
+    if (s.playing && this.take) void this.stopTake(true);
     if (s.playing) s.stop();
     else s.play(this.cue);
   }
@@ -1192,15 +1214,63 @@ export class Store {
     void this.studio.resume();
     const t = this.project.tracks[track];
     const view = this.tracks[track];
+    // A take on this track ends on the next launch quantum, whatever is launched (its own cell too).
+    if (this.take?.track === track) { void this.stopTake(); if (!t?.slots[slot] || this.take.slot === slot) return; }
+    // ● on and the track armed: launching an empty cell records a take into it.
+    else if (this.rec && this.armed === track && t && !t.slots[slot] && !this.take) { void this.recordTake(track, slot); return; }
     if (!t?.slots[slot]) { this.studio.scheduler.launch(track, null); return; }
     if (view && view.slot === slot && this.playing) this.studio.scheduler.launch(track, null);
     else this.studio.scheduler.launch(track, slot);
   }
 
-  stopTrack(track: number): void { this.studio.scheduler.launch(track, null); }
-  stopAll(): void { for (let i = 0; i < TRACKS; i++) this.studio.scheduler.launch(i, null); }
+  stopTrack(track: number): void { if (this.take?.track === track) void this.stopTake(); this.studio.scheduler.launch(track, null); }
+  stopAll(): void { if (this.take) void this.stopTake(); for (let i = 0; i < TRACKS; i++) this.studio.scheduler.launch(i, null); }
 
   launchScene(row: number): void { void this.studio.resume(); this.studio.scheduler.launchScene(row); }
+
+  // ---------------------------------------------------------------- audio clips, samples, takes, bounce
+
+  /** Decode an audio file, store it (content addressed) and put it in a slot (default: the selection). */
+  importSample(file: File | { bytes: ArrayBuffer; name: string }, target?: { track: number; slot: number }): Promise<PlaceResult> { return this.audioWork.importSample(file, target); }
+  importSampleBytes(bytes: ArrayBuffer, name: string, target?: { track: number; slot: number }): Promise<PlaceResult> { return this.audioWork.importSample({ bytes, name }, target); }
+  /** A stored sample as an audio clip at (track, slot); adds or swaps in the sampler by the rules, or says why not. */
+  placeSample(sampleId: string, track = this.track, slot = this.scene): Promise<PlaceResult> { return this.audioWork.placeSample(sampleId, track, slot); }
+  /** Delete a stored sample; refused while a clip uses it. */
+  deleteSample(sampleId: string): Promise<{ ok: true } | Fail> { return this.audioWork.deleteSample(sampleId); }
+  /** Change an audio clip's region, gain, reverse, source tempo or warp. One undo step (or one per `coalesce` burst). */
+  setAudio(track: number, slot: number, patch: AudioPatch, coalesce?: string): { ok: true } | Fail { return this.audioWork.setAudio(track, slot, patch, coalesce); }
+  /** Slice → STEPS: slices at transients, on a grid per bar ('1/4' '1/8' '1/16'), or n equal ones (a number); 'off' unslices. */
+  sliceClip(track: number, slot: number, mode: SliceMode): Promise<SliceResult> { return this.audioWork.sliceClip(track, slot, mode); }
+  /** Warp an audio clip to the song tempo and render its stretch; resolves when the clip plays it. */
+  stretchClip(track: number, slot: number): Promise<StretchResult> { return this.audioWork.stretchClip(track, slot); }
+  normaliseClip(track: number, slot: number): Promise<{ ok: true; gain: number } | Fail> { return this.audioWork.normaliseClip(track, slot); }
+  /** WAVE/INSPECT: off (not warped), ready, rendering, waiting (render pending), or the reason it failed. */
+  stretchStatus(clip: Clip | null): 'off' | 'ready' | 'rendering' | 'waiting' | string {
+    const a = clip?.audio;
+    if (!clip || !a?.warp) return 'off';
+    const st = this.stretching[clip.id];
+    if (st) return st;
+    if (Math.abs(a.bpm - this.project.bpm) < 1e-6 || (a.stretched && Math.abs(a.stretched.bpm - this.project.bpm) < 1e-6)) return 'ready';
+    return 'waiting';
+  }
+  /** Arm (or disarm) a track for recording takes. Arming asks for the microphone, so call it from a click. */
+  toggleArm(track = this.track): void {
+    if (this.armed === track) {
+      this.armed = null;
+      if (this.take?.track === track) void this.stopTake();
+      // Keep the input on while a sidechain listens to it.
+      if (!this.project.tracks.some((t) => t.instrument?.sidechain === LIVE)) this.disarmLive();
+      return;
+    }
+    this.armed = Math.max(0, Math.min(TRACKS - 1, track));
+    void this.armLive();
+  }
+  /** Record the live input into an empty slot (from the next launch quantum). See AudioWork.recordTake. */
+  recordTake(track?: number, slot?: number): Promise<{ ok: true; track: number; slot: number } | Fail> { return this.audioWork.recordTake(track, slot); }
+  /** End the take at the next launch quantum (`now`: at once); resolves with the new clip. */
+  stopTake(now = false): Promise<PlaceResult> { return this.audioWork.stopTake(now); }
+  /** Bounce a clip, a scene row or the timeline loop to a new audio clip. */
+  bounce(o: BounceOptions): Promise<BounceResult> { return this.audioWork.bounce(o); }
 
   setBpm(bpm: number): void {
     const b = Math.round(Math.min(300, Math.max(20, bpm)) * 100) / 100;
