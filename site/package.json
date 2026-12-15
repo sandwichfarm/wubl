@@ -1,0 +1,19 @@
+{
+  "name": "@wubl/site",
+  "private": true,
+  "type": "module",
+  "description": "docs.wubl.one: the portal, the user guide (/guide/) and the developer docs (/dev/)",
+  "scripts": {
+    "generate": "node scripts/generate.mjs",
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/check.mjs",
+    "dev:guide": "node scripts/generate.mjs && vitepress dev guide",
+    "dev:dev": "node scripts/generate.mjs && vitepress dev dev",
+    "preview": "node scripts/serve.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "@fontsource/space-grotesk": "^5.3.0",
+    "vitepress": "1.6.4"
+  }
+}

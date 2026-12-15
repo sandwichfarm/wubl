@@ -1,0 +1,84 @@
+# Builds the docs and deploys site/dist to bunny.net on every push to main that
+# touches them or the code their reference pages are generated from. Every
+# deploy goes live at https://docs.wubl.one. Roll back with:
+#   bunny sites deployments publish --previous --force --site wubl-docs
+#
+# Repository settings:
+#   secret    BUNNYNET_API_KEY  bunny.net API key (shared with deploy.yml)
+#   variable  DOCS_BUNNY_SITE   bunny site name: wubl-docs
+#   variable  DOCS_URL          public origin, checked after each deploy: https://docs.wubl.one
+name: docs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - site/**
+      - packages/protocol/**
+      - packages/cli/**
+      - packages/device/**
+      - apps/studio/src/agent/**
+      - apps/studio/src/ui/keys.ts
+      - devices/**
+      - scripts/build-devices.mjs
+      - pnpm-lock.yaml
+      - .github/workflows/docs.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Deploys serialize and are never cancelled: a cancelled upload would leave a
+# half-written deploy directory behind.
+concurrency:
+  group: bunny-docs
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: docs
+      url: ${{ vars.DOCS_URL }}
+    permissions:
+      contents: read
+      deployments: write # records the deploy in the repo's Environments
+    env:
+      DOCS_BUNNY_SITE: ${{ vars.DOCS_BUNNY_SITE }}
+      DOCS_URL: ${{ vars.DOCS_URL }}
+    steps:
+      - name: Require repository settings
+        run: |
+          test -n "$DOCS_BUNNY_SITE" || { echo "::error::Set the DOCS_BUNNY_SITE repository variable"; exit 1; }
+          test -n "$DOCS_URL" || { echo "::error::Set the DOCS_URL repository variable"; exit 1; }
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4 # version from package.json "packageManager"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build the docs (reference generated from the code)
+        run: pnpm --filter @wubl/site build
+      - name: Check the docs
+        run: pnpm --filter @wubl/site check
+      - id: deploy
+        uses: BunnyWay/actions/deploy-site@deploy-site_0.1.2
+        with:
+          site: ${{ vars.DOCS_BUNNY_SITE }}
+          directory: site/dist
+          api_key: ${{ secrets.BUNNYNET_API_KEY }}
+          environment: docs
+      - name: Check the live site serves this build
+        run: |
+          for i in $(seq 1 30); do
+            live=$(curl -fsSL -H 'Cache-Control: no-cache' "$DOCS_URL/build-id.txt?$GITHUB_SHA" | tr -d '[:space:]' || true)
+            if [ "$live" = "$GITHUB_SHA" ]; then
+              for p in / /guide/ /dev/ /llms.txt /robots.txt /sitemap.xml /guide/llms-full.txt /dev/reference/messages.html /dev/reference/messages.md; do
+                curl -fsS -o /dev/null "$DOCS_URL$p" || { echo "::error::$DOCS_URL$p does not answer"; exit 1; }
+              done
+              echo "live: $DOCS_URL serves $GITHUB_SHA (deploy ${{ steps.deploy.outputs.deploy-id }})"; exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::$DOCS_URL does not serve this build (expected $GITHUB_SHA, got ${live:-nothing})"; exit 1

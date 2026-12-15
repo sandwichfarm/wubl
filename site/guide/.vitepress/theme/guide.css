@@ -1,0 +1,4 @@
+/* The guide: orange (encoder R), roomy prose in Space Grotesk. */
+:root, .dark { --wubl-accent: var(--wubl-r); }
+.vp-doc { font-size: 17px; line-height: 1.7; }
+.vp-doc p, .vp-doc li { color: var(--vp-c-text-2); }
