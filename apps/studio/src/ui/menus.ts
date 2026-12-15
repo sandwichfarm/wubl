@@ -36,7 +36,7 @@ export function automationMenu(store: Store, i: number): MenuEntry[] {
   const n = store.autoCount(i);
   const toTimeline = () => { if (store.layout.centre.view !== 'timeline') store.setLayout((l) => ({ ...l, centre: { view: 'timeline' } })); };
   const items: (MenuEntry | null)[] = [
-    { label: shown ? 'Hide automation' : `Show automation${n ? ` (${n} automated)` : ''}`, hint: 'A', on: shown, run: () => { store.showAutomation(i); if (!shown) toTimeline(); } },
+    { label: shown ? 'Hide automation' : `Show automation${n ? ` (${n} automated)` : ''}`, on: shown, run: () => { store.showAutomation(i); if (!shown) toTimeline(); } },
     store.allAutoShown ? null : { label: 'Show all automation', hint: '⇧A', run: () => { store.showAllAutomation(true); toTimeline(); } },
     store.anyAutoShown ? { label: 'Hide all automation', hint: store.allAutoShown ? '⇧A' : undefined, run: () => store.showAllAutomation(false) } : null,
   ];
