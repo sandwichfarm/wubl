@@ -8,6 +8,8 @@
   import { BUILTIN_PRESETS, type BottomView, type CentreView, type RightView, type Store } from '../state.svelte.ts';
   import { historyUi } from './history-ui.svelte.ts';
   import { setMidiLearn } from './midi-ui.svelte.ts';
+  import { agentPanel } from '../agent/state.svelte.ts';
+  import { modelOf } from '../agent/connections.ts';
 
   let { store, extra }: { store: Store; extra: Command[] } = $props();
 
@@ -16,6 +18,19 @@
   let input: HTMLInputElement | undefined = $state();
   $effect(() => { untrack(() => store.overlay++); return () => untrack(() => store.overlay--); });
   $effect(() => { input?.focus(); });
+
+  /** The AGENT view's: conversations, connections (one per connection: use it), and locking the keys. */
+  function agentCommands(): Command[] {
+    const a = agentPanel(store);
+    const show = (v: 'chat' | 'list' | 'connections') => { a.view = v; store.setLayout((l) => ({ ...l, right: { open: true, view: 'agent' } })); store.focus = 'right'; };
+    return [
+      { group: 'AGENT', label: 'Agent: new conversation', run: () => { a.newConversation(); show('chat'); } },
+      { group: 'AGENT', label: 'Agent: conversations', run: () => { void a.refresh(); show('list'); } },
+      { group: 'AGENT', label: 'Agent: connections', run: () => show('connections') },
+      ...a.connections.map((c, i) => ({ group: 'AGENT', label: `Agent: use connection ${c.name} (${modelOf(c)})`, keys: i < 9 ? `⌥${i + 1}` : undefined, run: () => { a.use(c.id); show('chat'); } })),
+      ...(a.vaultState === 'unlocked' ? [{ group: 'AGENT', label: 'Agent: lock keys', run: () => a.lock() }] : []),
+    ];
+  }
 
   function all(): Command[] {
     const s = store;
@@ -30,6 +45,7 @@
       { group: 'EDITOR', label: 'Editor: AUTO', run: () => s.setLayout((l) => ({ ...l, bottom: { ...l.bottom, open: true, view: null } })) },
       { group: 'EDITOR', label: 'Maximise editor', run: () => s.setLayout((l) => ({ ...l, bottom: { ...l.bottom, open: true, max: !l.bottom.max } })) },
       ...(['params', 'inspect', 'surface', 'agent'] as const).map(right),
+      ...agentCommands(),
       { group: 'PANE', label: 'Toggle browser', run: () => s.setLayout((l) => ({ ...l, left: { open: !l.left.open } })) },
       { group: 'PANE', label: 'Toggle sidebar', run: () => s.setLayout((l) => ({ ...l, right: { ...l.right, open: !l.right.open } })) },
       { group: 'PANE', label: 'Toggle editor', run: () => s.setLayout((l) => ({ ...l, bottom: { ...l.bottom, open: !l.bottom.open } })) },
