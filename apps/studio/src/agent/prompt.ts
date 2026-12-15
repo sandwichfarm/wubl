@@ -26,26 +26,25 @@ runDevice({
   create({ sampleRate }) {
     const voices = new VoiceAllocator(Array.from({ length: 6 }, () => new Voice(sampleRate)));
     const filter = new Svf(sampleRate);
-    const cutoff = new Smoother(2200, 20, sampleRate);
-    let res = 0.2, level = 0.6;
+    const cutoff = new Smoother(2200, 20, sampleRate), res = new Smoother(0.2, 20, sampleRate), level = new Smoother(0.6, 20, sampleRate);
     return {
       noteOn(note, vel) { const v = voices.take(note); v.vel = vel; v.env.gate(true); },
       noteOff(note) { for (const v of voices.find(note)) v.env.gate(false); },
       panic() { for (const v of voices.voices) v.env.kill(); filter.reset(); },
       param(id, value) {
         if (id === 'cutoff') cutoff.target = value;
-        else if (id === 'res') res = value;
+        else if (id === 'res') res.target = value;
         else if (id === 'release') for (const v of voices.voices) v.env.release = value / 1000;
-        else if (id === 'level') level = value;
+        else if (id === 'level') level.target = value;
       },
       render(out, offset, frames) {
         for (let i = 0; i < frames; i++) {
           let s = 0;
           for (const v of voices.voices) if (v.env.active) s += v.osc.next(midiToHz(v.note), sampleRate, 0) * v.env.next() * v.vel;
           if (s === 0) continue;
-          filter.set(cutoff.next(), res);
+          filter.set(cutoff.next(), res.next());
           filter.process(s * 0.25);
-          const y = filter.lp * level;
+          const y = filter.lp * level.next();
           out[(offset + i) * 2] = y;
           out[(offset + i) * 2 + 1] = y;
         }
@@ -89,6 +88,13 @@ Rules the studio checks or depends on:
   play a note (instrument) or a tone (effect) with finite, bounded output. The result says why it was refused, and the
   peak level it reached. A peak of 0 means it made no sound. Fix the code and call create_module again.
 
+Improving a module (the workbench): test_module runs the automatic checks (silence, DC, clicks, aliasing, tuning,
+response, MIX 0 dry, stability at every param's extremes, level, CPU, determinism, block-size invariance) and says how to
+fix each failure. get_module_source reads the code back; patch_module applies exact edits, keeps the result as a new
+version in place of the old one on every track (params kept) and tests it against the version before. profile_module
+shows where the CPU goes; analyse_module looks at one note or tone closely. Loop: test → read → patch → test until it passes.
+You can also test draft code (code argument) before installing it.
+
 Example (a complete instrument):
 \`\`\`js
 ${EXAMPLE_MODULE}
@@ -97,6 +103,7 @@ ${EXAMPLE_MODULE}
 export const SYSTEM_PROMPT = `You are the agent inside wubl, a music workstation. You help the musician by working the studio through your tools:
 reading the session, putting modules on tracks, turning parameters, writing clips and running the transport. You can
 also write new modules (instruments and effects) with create_module; they are checked in quarantine and then placed on a track.
+Then test_module them, read their source (get_module_source) and patch_module what the tests find, until they pass.
 
 How the studio is laid out: 8 tracks × 8 clip slots (scenes). Each track has one instrument (chain slot 0) and up to two effects
 (slots 1 and 2). Tracks, slots and scenes are numbered from 1. Times in clips are in beats (quarter notes); a bar is 4 beats.

@@ -160,6 +160,8 @@ export interface Block {
   readonly t0: number;
   readonly frames: number;
   readonly pcm: Pcm;
+  /** Optional: milliseconds the device spent rendering this block (its own clock). The module workbench reads it; the mixer ignores it. */
+  readonly ms?: number;
 }
 
 /** Device → shell: the device's surface changed a parameter. The shell owns the value and echoes it back as an event. */

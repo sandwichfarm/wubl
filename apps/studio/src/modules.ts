@@ -7,10 +7,24 @@
  * another machine only once the same bytes are there too.
  */
 import { DEVICE_RUNTIME } from './generated/device-runtime.ts';
+import { moduleSource, wrapModule } from './module-source.ts';
+
+export { moduleSource };
 
 export const LOCAL_PREFIX = 'sha256:';
 export const isLocalKind = (kind: string): boolean => /^sha256:[0-9a-f]{64}$/.test(kind);
-export interface LocalModule { readonly html: string; readonly title: string }
+export interface LocalModule {
+  readonly html: string;
+  readonly title: string;
+  /** The module's own JavaScript (what `moduleHtml` wrapped), kept so it can be read and patched. */
+  readonly source?: string;
+  /** The version this one was patched from (`sha256:` kind). */
+  readonly parent?: string;
+  /** What the patch changed, in a few words. */
+  readonly note?: string;
+  /** When it was kept (ms since epoch). */
+  readonly at?: number;
+}
 
 const DB = 'wubl-modules';
 const STORE = 'bytes';
@@ -31,7 +45,7 @@ export async function saveLocalModule(kind: string, m: LocalModule): Promise<voi
     const db = await open();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE, 'readwrite');
-      tx.objectStore(STORE).put({ html: m.html, title: m.title }, kind);
+      tx.objectStore(STORE).put({ ...m }, kind);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
@@ -53,13 +67,23 @@ export async function loadLocalModule(kind: string): Promise<LocalModule | null>
   return null;
 }
 
-const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-
 /**
  * One single-file module from plain JavaScript: the device SDK (as the global
  * `wubl`) followed by the module's script, which must call `wubl.runDevice`.
  */
 export function moduleHtml(name: string, code: string): string {
-  const js = code.replace(/<\/script/gi, '<\\/script');
-  return `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(name)}</title></head><body><script>${DEVICE_RUNTIME}</script><script>${js}</script></body></html>\n`;
+  return wrapModule(name, code, DEVICE_RUNTIME);
+}
+
+/** The versions a module was patched from, newest first, starting with `kind` itself (at most 50). */
+export async function lineage(kind: string): Promise<{ kind: string; module: LocalModule }[]> {
+  const out: { kind: string; module: LocalModule }[] = [];
+  let k: string | undefined = kind;
+  while (k && out.length < 50 && !out.some((v) => v.kind === k)) {
+    const m = await loadLocalModule(k);
+    if (!m) break;
+    out.push({ kind: k, module: m });
+    k = m.parent;
+  }
+  return out;
 }

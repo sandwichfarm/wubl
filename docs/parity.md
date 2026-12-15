@@ -4,7 +4,7 @@ Every action a person can take in wubl, and the agent tool that does the same. G
 `apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
 Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
 
-204 of 216 actions have a tool; the rest say why not.
+209 of 221 actions have a tool; the rest say why not.
 
 | Area | Action | A person | Agent tool | Note |
 |---|---|---|---|---|
@@ -119,6 +119,11 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Modules | Play with a module's own interface | its surface | `set_param` | a surface's own drawing is the module's; its params are reachable |
 | Modules | LOAD a module by address | BROWSER LOAD | `load_module` |  |
 | Modules | Write a new module | (agent only) | `create_module` |  |
+| Modules | Read a written module's source and versions | BENCH › SOURCE | `get_module_source` |  |
+| Modules | Patch a written module (new version, on every track) | BENCH › SOURCE, edit, APPLY | `patch_module` |  |
+| Modules | Test a module (DC, clicks, aliasing, response, stability, CPU…) | BENCH › TEST | `test_module` |  |
+| Modules | Profile a module's CPU | BENCH › PROFILE | `profile_module` |  |
+| Modules | Analyse a note or a tone through a module | BENCH › ANALYSE | `analyse_module` |  |
 | Project | New / demo / starter | FILE menu | `project.new` |  |
 | Project | Demo song | FILE › Demo song | `project.demo` |  |
 | Project | Starter groove | FILE › Starter groove | `project.starter` |  |
