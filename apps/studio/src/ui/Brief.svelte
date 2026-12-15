@@ -27,7 +27,7 @@
   }
   function restore(id: string) {
     const v = (c.variants ?? []).find((x) => x.id === id);
-    if (v) store.edit((cur) => ({ ...v.project, ...(cur.context ? { context: cur.context } : {}) }), { devices: true, label: `restore variant ${v.name}` });
+    if (v) store.swapProject((cur) => ({ ...v.project, ...(cur.context ? { context: cur.context } : {}) }), { label: `restore variant ${v.name}` });
   }
 </script>
 
@@ -63,7 +63,7 @@
   <h4>NOTES & DECISIONS</h4>
   <ul class="notes">
     {#each (c.notes ?? []).slice(-12) as n (n.id)}
-      <li class={n.by}><b>{n.by === 'agent' ? 'AGENT' : 'YOU'}{n.kind !== 'note' ? ` · ${n.kind.toUpperCase()}` : ''}</b> {n.text}{#if n.why}<i> because {n.why}</i>{/if}</li>
+      <li class={n.by}><b>{n.by === 'agent' ? 'AGENT' : 'YOU'}{n.kind !== 'note' ? ` · ${n.kind.toUpperCase()}` : ''}</b> {n.text}{#if n.why}{' '}<i>because {n.why}</i>{/if}</li>
     {/each}
   </ul>
   <input placeholder="Add a note for the agent…" bind:value={note} onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Enter') addNote(); }} />

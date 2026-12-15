@@ -761,12 +761,25 @@ export class Store {
     const to = Math.max(0, Math.min(total, Math.round(n)));
     if (to === this.undoStack.length) return;
     const prev = this.project;
+    const keep = { undo: [...this.undoStack], redo: [...this.redoStack] };
     while (this.undoStack.length > to) this.redoStack.push(this.undoStack.pop()!);
     while (this.undoStack.length < to) this.undoStack.push(this.redoStack.pop()!);
     const p = this.undoStack.length ? this.undoStack[this.undoStack.length - 1]!.after : this.redoStack[this.redoStack.length - 1]!.before;
+    // An agent's undo is an edit like any other: it may not reach what is locked or outside its mode.
+    if (this.actor === 'agent') {
+      const why = guardViolation(prev, p, { mode: this.agentMode, scope: this.agentScope });
+      if (why) { this.undoStack = keep.undo; this.redoStack = keep.redo; throw new ToolError(`that undo would ${why.replace(/^the /, 'change what ')}`); }
+    }
     this.coalesceKey = '';
     this.settle(prev, p);
     this.syncHistory();
+  }
+
+  /** Replace the whole project (a variant) as one step, as undo does: the modules hear every param that changed. */
+  swapProject(fn: (p: Project) => Project, opts: { label?: string; history?: boolean } = {}): void {
+    const prev = this.project;
+    this.edit(fn, { ...opts, devices: true });
+    if (this.project !== prev) this.settle(prev, this.project);
   }
 
   /** Name the open transaction's undo step (a batch's label). Outside a transaction it does nothing. */

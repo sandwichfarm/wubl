@@ -197,7 +197,7 @@ export const CONTEXT_TOOLS: readonly AgentTool[] = [
           }
           store.editContext((c) => ({
             ...c, sections: (c.sections ?? []).map((x) => (x.id === s.id ? {
-              ...x, ...(name ? { name } : {}), ...(a.energy !== undefined ? { energy: numIn(a.energy, 0, 1, 'energy') } : {}), ...(typeof a.description === 'string' ? { description: a.description } : {}),
+              ...x, ...(name ? { name } : {}), ...(len !== undefined ? { lengthTicks: len } : {}), ...(a.energy !== undefined ? { energy: numIn(a.energy, 0, 1, 'energy') } : {}), ...(typeof a.description === 'string' ? { description: a.description } : {}),
             } : x)),
           }), `section ${s.name}`);
           break;
@@ -278,8 +278,7 @@ export const CONTEXT_TOOLS: readonly AgentTool[] = [
         }
         case 'restore': {
           const v = variantByName(p, a.variant);
-          store.edit((cur) => ({ ...v.project, ...(cur.context ? { context: cur.context } : {}) }), { devices: true, label: `restore variant ${v.name}` });
-          store.studio.scheduler.setBpm(store.project.bpm);
+          store.swapProject((cur) => ({ ...v.project, ...(cur.context ? { context: cur.context } : {}) }), { label: `restore variant ${v.name}` });
           return { ok: true, restored: v.name };
         }
         case 'adopt': {
@@ -314,8 +313,7 @@ export const CONTEXT_TOOLS: readonly AgentTool[] = [
           } else {
             next = { ...p, bpm: from.bpm, swing: from.swing, ...(p.arrangement ? { arrangement: { ...p.arrangement, ...(from.arrangement?.tempo ? { tempo: from.arrangement.tempo } : {}) } } : {}) };
           }
-          store.edit(() => next, { devices: true, label });
-          if (what === 'tempo') store.studio.scheduler.setBpm(store.project.bpm);
+          store.swapProject(() => next, { label });
           return { ok: true, adopted: what, from: v.name, now_differs: projectDiff(withoutContext(store.project), from).slice(0, 6) };
         }
       }

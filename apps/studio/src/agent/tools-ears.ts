@@ -158,18 +158,16 @@ async function renderVariants(store: Store, names: readonly string[], withNow: b
     return v;
   });
   const out: Render[] = [];
-  if (withNow) out.push(await render(store, range, { label: 'now' }));
+  if (withNow) out.push(await render(store, range, { label: 'now', stems: false }));
   try {
     for (const v of picked) {
       const p: Project = { ...withoutContext(v.project), ...(original.context ? { context: original.context } : {}) };
-      store.edit(() => p, { history: false, devices: true });
-      store.studio.scheduler.setBpm(p.bpm);
-      out.push(await render(store, range, { label: v.name }));
+      store.swapProject(() => p, { history: false });
+      out.push(await render(store, range, { label: v.name, stems: false }));
     }
   } finally {
     if (store.project !== original) {
-      store.edit(() => original, { history: false, devices: true });
-      store.studio.scheduler.setBpm(original.bpm);
+      store.swapProject(() => original, { history: false });
     }
   }
   return out;

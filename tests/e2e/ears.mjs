@@ -198,7 +198,32 @@ try {
       ['compare_audio', { variants: ['A'], range: { scene: 2 } }],
     ]);
     const cmp = JSON.parse(seen.filter((c) => c.name === 'compare_audio').at(-1)?.result ?? '{}');
-    check('compare_audio rendered now and variant A at matched loudness', cmp.versions?.length === 2 && typeof cmp.versus?.[0]?.gain_match_db === 'number', cmp.versus?.[0]?.summary);
+    check('compare_audio rendered now and variant A at matched loudness, and they differ', cmp.versions?.length === 2 && typeof cmp.versus?.[0]?.gain_match_db === 'number' && cmp.versus[0].difference_db > -60, `${cmp.versus?.[0]?.summary} · difference ${cmp.versus?.[0]?.difference_db} dB`);
+    if (shots) {
+      await say('listen for the pane', [['render_preview', { range: { scene: 2 } }]]);
+      await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'ears' } })));
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: join(here, 'docs/screenshots/agent-ears-pane.png'), clip: { x: 760, y: 0, width: 680, height: 900 } });
+      await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'brief' } })));
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: join(here, 'docs/screenshots/agent-ears-brief.png'), clip: { x: 760, y: 0, width: 680, height: 900 } });
+      await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'agent' } })));
+    }
+    const every = await say('every other action once', [
+      ['render_preview', { range: { scene: 2 } }], ['analyse_audio', { what: 'mix', attach: ['audio'] }], ['analyse_audio', { what: 'spectrum', track: 1 }], ['analyse_audio', { what: 'masking' }], ['analyse_audio', { what: 'dynamics' }], ['analyse_audio', { what: 'stem', track: 1 }],
+      ['sections', { action: 'edit', section: 'Verse', bars: 18 }], ['sections', { action: 'insert_bars', bar: 1, bars: 1 }], ['sections', { action: 'duplicate', section: 'Intro' }], ['sections', { action: 'move_to', section: 'Outro', to_bar: 1 }],
+      ['automation', { action: 'curve', track: 2, chain: 1, param: 'cutoff', section: 'Build', from: 200, to: 4000, shape: 'exponential' }],
+      ['variant', { action: 'diff', variant: 'A' }], ['variant', { action: 'adopt', variant: 'A', what: 'mix', track: 2 }], ['variant', { action: 'restore', variant: 'A' }],
+      ['batch_edit', { dry_run: true, operations: [{ tool: 'set_track', input: { track: 4, name: 'DRY' } }] }], ['transform_notes', { track: 3, slot: 8, to_slot: 6, ops: [{ op: 'variation', amount: 0.5, seed: 7 }] }],
+      ['brief', { action: 'get' }],
+    ]);
+    const bad = every.calls.filter((c) => c.error);
+    check('every other action ran without errors', bad.length === 0, bad.map((c) => `${c.name}: ${c.result}`).join(' | ').slice(0, 400));
+    const secs = JSON.parse(every.calls[6]?.result ?? '{}').sections?.find((x) => x.name === 'Verse');
+    check('sections edit lengthened the section', secs?.bars === 18, JSON.stringify(secs));
+    check('dry run changed nothing', (await ev(() => window.__wubl.project.tracks[3].name)) !== 'DRY');
+    const cut = await ev(() => { const s = window.__wubl; const ref = s.project.tracks[1].effects[0]; return ref.params.cutoff; });
+    check('restoring variant A brought its filter back', cut !== 300, String(cut));
     bench.compare = cmp.versus?.[0]?.summary;
     await ev(() => window.__wubl.setLock(window.__wubl.project.tracks[0].id, true));
     const locked = await say('try the locked kit', [['transform_notes', { track: 1, slot: 8, ops: [{ op: 'delete' }] }]]);
@@ -207,20 +232,14 @@ try {
     const kept = await ev(() => window.__wubl.project.tracks[3].name);
     check('a failed batch changes nothing (atomic)', failing.calls[0]?.error && kept === 'PAD', `${kept} · ${failing.calls[0]?.result?.slice(0, 120)}`);
     await ev(() => window.__wubl.setAgentMode('suggest'));
-    const sug = await say('suggest mode', [['set_track', { track: 4, name: 'NOPE' }], ['render_preview', { range: { scene: 2 } }]]);
-    check('SUGGEST refuses edits but still listens', sug.calls[0]?.error && !sug.calls[1]?.error);
+    const sug = await say('suggest mode', [['set_track', { track: 4, name: 'NOPE' }], ['render_preview', { range: { scene: 2 } }], ['brief', { action: 'get' }]]);
+    check('SUGGEST refuses edits but still listens and reads the brief', sug.calls[0]?.error && !sug.calls[1]?.error && !sug.calls[2]?.error);
     await ev(() => { window.__wubl.setAgentMode('assist'); });
 
     if (shots) {
       await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'agent' } })));
       await page.waitForTimeout(400);
       await page.screenshot({ path: join(here, 'docs/screenshots/agent-ears-mode.png'), clip: { x: 760, y: 0, width: 680, height: 900 } });
-      await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'ears' } })));
-      await page.waitForTimeout(400);
-      await page.screenshot({ path: join(here, 'docs/screenshots/agent-ears-pane.png'), clip: { x: 760, y: 0, width: 680, height: 900 } });
-      await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'brief' } })));
-      await page.waitForTimeout(400);
-      await page.screenshot({ path: join(here, 'docs/screenshots/agent-ears-brief.png'), clip: { x: 760, y: 0, width: 680, height: 900 } });
     }
   }
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));

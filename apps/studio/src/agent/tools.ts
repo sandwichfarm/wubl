@@ -286,14 +286,20 @@ export const TOOLS: readonly AgentTool[] = [
 /** Run a tool by name; errors come back as `{ error }` so every adapter can hand them to the agent. */
 export type ToolOutcome = { ok: true; result: unknown; media?: readonly Media[] } | { ok: false; error: string };
 
-/** Tools that change nothing in the project but aren't read-only (they play or select): fine in SUGGEST mode. */
-const SUGGEST_OK = new Set(['transport', 'select', 'view']);
+/** Tools that change nothing in the project but aren't read-only (they play, select or arrange panes): fine in SUGGEST mode. */
+const SUGGEST_OK = new Set(['transport', 'select', 'layout']);
+/** Read actions of tools that also edit: fine in SUGGEST mode (the guard still refuses any edit). */
+const READ_ACTIONS: Readonly<Record<string, readonly string[]>> = {
+  brief: ['get'], sections: ['list'], variant: ['list', 'diff'], history: ['list'], automation: ['list'], tempo: ['list'],
+  sample: ['list'], projects: ['list', 'list_versions'], presets: ['list', 'search'], midi_map: ['list'],
+};
 
 export async function runTool(store: Store, name: string, input: unknown): Promise<ToolOutcome> {
   const tool = TOOLS.find((t) => t.name === name);
   if (!tool) return { ok: false, error: `no tool "${name}"` };
   if (input !== undefined && (typeof input !== 'object' || input === null || Array.isArray(input))) return { ok: false, error: 'input must be an object' };
-  if (!tool.readOnly && store.agentMode === 'suggest' && !SUGGEST_OK.has(name)) {
+  const action = (input as { action?: unknown } | undefined)?.action;
+  if (!tool.readOnly && store.agentMode === 'suggest' && !SUGGEST_OK.has(name) && !(typeof action === 'string' && READ_ACTIONS[name]?.includes(action))) {
     return { ok: false, error: `the musician has the agent in SUGGEST mode: ${name} would change the project. Analyse, listen and recommend instead; they can switch the mode in the AGENT panel.` };
   }
   try {

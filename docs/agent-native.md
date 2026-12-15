@@ -50,7 +50,7 @@ What [the feedback from an agent working inside wubl](https://github.com/sandwic
 
 Each call is also a model round trip that re-sends the conversation, so fewer calls save more than the table shows.
 
-The cost: tool definitions grew from 9,025 to 13,644 tokens per request (36 → 47 tools; prompt-cached on Claude). On these five tasks the savings (1,714 tokens and 9 round trips) are about a third of one uncached request's extra definitions; a session of a few dozen edits comes out well ahead, a one-line question does not.
+The cost: tool definitions grew from 9,025 to 13,644 tokens per request (36 → 47 tools; prompt-cached on Claude). On these five tasks the savings are 1,714 tokens and 9 round trips, against 4,619 more definition tokens on every request. Whether a session comes out ahead depends on prompt caching (Claude caches the definitions) and on how much of it is composition and editing; that was not measured.
 
 Speed: listening went from 2.2 s (play and wait while `get_levels` listens) to 0.9 s for `render_preview` of the same scene. The render and analysis of 7.7 s of audio took 0.48 s (about 16× real time, headless Chromium, stems included).
 
@@ -78,3 +78,7 @@ Deferred, with the reason:
 - A module workbench (read and patch a written module's source, test its frequency and impulse response, clicks, DC, CPU) and a larger DSP SDK.
 - Proposed changes shown before they apply, with per-change accept and reject: variants plus "undo this turn" cover it for now.
 - Not measured with a real model: the scenarios are scripted. Whether a model uses the loop well is the next thing to measure.
+- Media to non-Claude providers and through the desktop MCP endpoint never ran. A text-only model that asks for a spectrogram may have its next request refused.
+- AUTO is enforced exactly like COLLAB; the mode reaches the model through `brief get` and the refusals, not the system prompt.
+- Locks and modes are checked on project edits and on undo. Library actions that are not project edits (deleting a saved project, a sample or a preset) are refused in SUGGEST but not checked against locks.
+- The `analyse_audio` reference path (a stored sample) is unit-tested in the library but was not run in the e2e.

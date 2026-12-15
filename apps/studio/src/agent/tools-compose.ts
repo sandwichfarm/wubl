@@ -67,7 +67,7 @@ export const COMPOSE_TOOLS: readonly AgentTool[] = [
       if (unknown.length) throw new ToolError(`unknown field ${unknown.join(', ')}`);
       const voices = voicesOf(store, track);
       const existing = store.project.tracks[track]!.slots[slot];
-      const r = compileErr(() => compilePattern(spec, { voices, bpm: store.project.bpm, ...(existing && !a.bars ? { bars: Math.max(1, Math.round(existing.lengthTicks / TICKS_PER_BAR)) } : {}) }));
+      const r = compileErr(() => compilePattern(spec, { voices, bpm: store.project.bpm, ...(existing && !a.bars && mode !== 'replace' ? { bars: Math.max(1, Math.round(existing.lengthTicks / TICKS_PER_BAR)) } : {}) }));
       const barsNow = existing ? Math.round(existing.lengthTicks / TICKS_PER_BAR) : 0;
       const bars = mode === 'replace' ? r.bars : Math.max(barsNow, r.bars);
       if (!existing) store.createClip(track, slot, bars);
