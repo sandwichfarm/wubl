@@ -54,7 +54,7 @@ try {
   check(track >= 0, `found a clip (track ${track + 1}, slot ${slot + 1})`);
   await ev(({ track, slot }) => window.__wubl.select({ track, scene: slot }), { track, slot });
   const label = await ev(({ track, slot }) => `${window.__wubl.project.tracks[track].name} ${window.__wubl.project.tracks[track].slots[slot].name}`, { track, slot });
-  await page.waitForTimeout(1500); // the GROOVE pane settles after the layout switch
+  await page.waitForTimeout(1500); // clicked at once after the layout switch, the cell did not launch (cause not pinned down)
   await page.locator(`button.cell[aria-label="${label}"]`).first().click();
   await page.waitForFunction(() => window.__wubl.playing, null, { timeout: 5000 });
   const solo = await loudest(2500);
@@ -68,6 +68,10 @@ try {
   check(await page.locator('[data-groove-only-status]').isVisible(), 'the status bar says GROOVE ONLY');
   check(await ev(() => { const h = document.querySelector('header'); return h.scrollWidth <= h.clientWidth; }), 'the header keeps its width (nothing pushed off at 1440)');
   await shot('1-clip-only');
+  await page.setViewportSize({ width: 1180, height: 700 });
+  await page.waitForTimeout(400);
+  check(await ev(() => ['header', 'footer'].every((t) => { const h = document.querySelector(t); return h.scrollWidth <= h.clientWidth; })), 'header and status bar fit at the 1180 minimum');
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   await ev(() => window.__wubl.usePreset('ARRANGE'));
   await page.waitForTimeout(600);

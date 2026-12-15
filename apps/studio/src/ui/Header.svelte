@@ -76,7 +76,7 @@
   <Chip label="TAP" value="●" title="Tap tempo" class="tap" onclick={() => store.tap()} />
   {#if store.grooveOnly}
     <!-- Groove-only: the song is parked here; the chip brings it in (same width as POS, so the header never grows). -->
-    <Chip label="+SONG" class="song-in" value={formatPosition(store.cue)} color="var(--muted)" title="Only GROOVE clips are playing and the song waits here. Click (or ↩) to bring it in on the next launch; stopping the last clip stops." onclick={() => store.joinSong()} />
+    <Chip label="SONG" class="song-in" value={formatPosition(store.cue)} color="var(--muted)" title="Only GROOVE clips are playing and the song waits here. Click to bring the song in under them on the next launch (↩ BACK TO TIMELINE brings it in and hands their tracks back too). Stopping the last clip stops." onclick={() => store.joinSong()} />
   {:else}
     <Chip label="POS" value={formatPosition(store.songTick ?? store.cue)} color={store.songTick === null ? 'var(--muted)' : 'var(--text)'} title="Song position (the timeline); stopped, where play starts" />
   {/if}
@@ -129,6 +129,7 @@
   header :global(.song-in) { box-shadow: inset 0 -2px 0 var(--orange); cursor: pointer; }
   header :global(.song-in) { gap: 4px; }
   header :global(.song-in .k) { color: var(--orange); font-weight: 800; letter-spacing: 0; }
+  header :global(.song-in .k)::before { content: '+'; }
   header :global(.song-in:hover) { background: color-mix(in srgb, var(--orange) 16%, transparent); }
   .edit { align-self: center; padding: 2px 6px; border-radius: 2px; background: var(--pink); color: var(--ground); font-size: 9px; font-weight: 800; letter-spacing: 0.1em; }
   .midi { align-self: center; margin-left: 6px; height: 22px; padding: 0 7px; font: inherit; font-family: var(--mono); font-size: 9px; color: var(--muted); letter-spacing: 0.1em; background: none; border: 1px solid var(--line, #22222A); cursor: pointer; white-space: nowrap; }
@@ -142,6 +143,8 @@
   .icon:disabled { color: #4A4A55; }
   /* Measured (with HISTORY and the MIDI chip): the full header needs ~1600 px, the first compaction ~1440, the second ~1294; the third (FIND and HISTORY as icons) fits the 1180 minimum. */
   @media (max-width: 1600px) { header :global(.chip) { padding: 0 6px; } nav button { padding: 0 7px; } .beats { display: none; } }
+  /* Narrow: the + goes, so +SONG takes no more room than POS. */
+  @media (max-width: 1439px) { header :global(.song-in .k)::before { content: none; } }
   @media (max-width: 1439px) { header :global(.chip .k) { font-size: 8px; letter-spacing: 0.04em; } header :global(.chip) { padding: 0 4px; gap: 3px; } .transport { padding: 4px 3px; } .play, .tb { width: 24px; } .right { gap: 1px; padding: 0 3px; } }
   @media (max-width: 1299px) { header :global(.chip.tap) { display: none; } .fw { display: none; } nav button { padding: 0 5px; } }
 </style>

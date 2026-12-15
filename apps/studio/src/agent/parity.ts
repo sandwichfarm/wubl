@@ -11,7 +11,7 @@ export const PARITY: readonly ParityRow[] = [
   { area: 'Transport', action: 'Play / stop', human: 'SPACE, ▶', tool: 'transport.play' },
   { area: 'Transport', action: 'Stop', human: 'SPACE, ▶', tool: 'transport.stop' },
   { area: 'Transport', action: 'Stop all clips', human: 'header ■, STOP ALL', tool: 'transport.stop_clips' },
-  { area: 'Transport', action: 'Bring the song in under a groove-only run', human: 'GROOVE ONLY chip, ↩', tool: 'transport.play_song' },
+  { area: 'Transport', action: 'Bring the song in under a groove-only run', human: '+SONG chip', tool: 'transport.play_song' },
   { area: 'Transport', action: 'Stop one track', human: 'track ■, deck pad', tool: 'track.stop' },
   { area: 'Transport', action: 'Set tempo', human: 'BPM chip', tool: 'transport.tempo' },
   { area: 'Transport', action: 'Tap tempo', human: 'TAP', tool: 'transport.tempo', why: 'tapping is a timing gesture; the agent sets the tempo it means' },

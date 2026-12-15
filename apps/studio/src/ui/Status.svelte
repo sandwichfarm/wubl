@@ -27,7 +27,7 @@
   {:else if store.armed !== null}
     <span class="in armed" data-armed-status={store.armed} title="With ● on, launching an empty cell on this track records a take">IN ● {store.live === 'on' ? db(store.liveLevel) : store.live === 'pending' ? 'ASKING' : store.live === 'denied' ? 'DENIED' : 'OFF'} · ARMED {store.project.tracks[store.armed]?.name ?? ''}</span>
   {/if}
-  {#if store.grooveOnly}<span class="go" data-groove-only-status title="Started from a clip: the timeline is silent and the song waits at POS. +SONG or ↩ brings it in; stopping the last clip stops.">GROOVE ONLY · SONG PARKED</span>{/if}
+  {#if store.grooveOnly}<span class="go" data-groove-only-status title="Started from a clip: the timeline is silent and the song waits at +SONG. +SONG brings it in under the clips; ↩ brings it in with every track on its timeline; stopping the last clip stops.">GROOVE ONLY · SONG PARKED</span>{/if}
   <span class="hint">{hint}</span>
   {#if store.status}<span class="st">{store.status}</span>{/if}
 </footer>
