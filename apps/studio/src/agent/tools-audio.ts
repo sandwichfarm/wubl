@@ -272,7 +272,11 @@ export const AUDIO_TOOLS: readonly AgentTool[] = [
       switch (act) {
         case 'import': {
           if ((a.data == null) === (a.url == null)) throw new ToolError('pass either data (base64) or url');
-          const target = a.track != null || a.slot != null ? { track: opt(a.track, track0) ?? store.track, slot: opt(a.slot, slot0) ?? store.scene } : undefined;
+          // No slot named: the first empty slot (selected one first) on the track, so repeated imports never overwrite each other.
+          const tr = opt(a.track, track0) ?? store.track;
+          const slots = store.project.tracks[tr]!.slots;
+          const free = [store.scene, ...slots.keys()].find((i) => !slots[i]);
+          const target = a.slot != null ? { track: tr, slot: slot0(a.slot) } : a.track != null || free !== undefined ? { track: tr, slot: free ?? store.scene } : undefined;
           const got = a.url != null ? await fetchBytes(a.url) : { bytes: fromBase64(a.data), name: 'sample' };
           const name = opt(a.name, (v) => str(v, 'name', 80).trim()) ?? got.name;
           const r = await store.importSampleBytes(got.bytes, name, target);
