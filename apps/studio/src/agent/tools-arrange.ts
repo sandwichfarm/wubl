@@ -96,7 +96,7 @@ export const ARRANGE_TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'automation',
-    description: 'Param automation on the timeline: a lane per (module, param) whose value changes over the song (it plays while the track plays its timeline). A module is track + chain (0 instrument, 1–2 effects); param is its id (describe_module lists them); values are in the param\'s own units, inside its min..max. list (every lane; with track, also that track\'s params); add_lane (shows that param\'s lane under the track, below any lanes it already shows, as the lane picker\'s eye and + do); hide_lane (hides that one lane); show_automated (a lane for every automated param, side by side: on one track, or with no track on every track, as SHOW ALL in the picker, ≡ and ⌥⇧A do); hide_track (hides every lane on one track, as HIDE ALL in the picker does); show_all / hide_all (a lane on every track / none at all, as the AUTOMATION and ✕ buttons and ⇧A do; no track or param); set_points (points: [{bar, value}], replaces the lane; the value holds before the first and after the last point and moves in straight lines between); clear (removes the lane\'s points).',
+    description: 'Param automation on the timeline: a lane per (module, param) whose value changes over the song (it plays while the track plays its timeline). A module is track + chain (0 instrument, 1–2 effects); param is its id (describe_module lists them); values are in the param\'s own units, inside its min..max. list (every lane; with track, also that track\'s params); add_lane (shows that param\'s lane under the track, below any lanes it already shows, as the lane picker\'s eye and + do); hide_lane (hides that one lane); show_automated (a lane for every automated param, side by side: on one track, or with no track on every track, as SHOW ALL in the picker, ≡ and ⌥⇧A do); hide_track (hides every lane on one track, as HIDE ALL in the picker does); show_all / hide_all (a lane on every track / none at all, as the AUTOMATION and ✕ buttons and ⇧A do; no track or param); the show/hide actions answer with shown: [{track, lanes: [{chain, param}]}]; set_points (points: [{bar, value}], replaces the lane; the value holds before the first and after the last point and moves in straight lines between); clear (removes the lane\'s points).',
     inputSchema: obj({
       action: enumOf(AUTO_ACTIONS), track: T, chain: { type: 'integer', minimum: 0, maximum: 2 }, param: { type: 'string' },
       points: { type: 'array', maxItems: 512, items: { type: 'object', properties: { bar: BAR, value: { type: 'number' } }, required: ['bar', 'value'], additionalProperties: false } },
@@ -119,7 +119,7 @@ export const ARRANGE_TOOLS: readonly AgentTool[] = [
       }
       if (act === 'show_all' || act === 'hide_all') {
         store.showAllAutomation(act === 'show_all');
-        return { ok: true, shown: store.project.tracks.flatMap((t, i) => (store.autoShown[t.id] ? [i + 1] : [])) };
+        return { ok: true, shown: shownOut() };
       }
       const { track, ref, spec } = paramOf(store, a);
       if (act === 'add_lane') store.showAutomation(track, true, { device: ref.id, param: spec.param });

@@ -66,7 +66,7 @@
   });
 
   $effect(() => {
-    const down = (e: PointerEvent) => { if (!el?.contains(e.target as Node)) onclose(); };
+    const down = (e: PointerEvent) => { if (!el?.contains(e.target as Node) && !(e.target as Element | null)?.closest?.('[data-auto-pick], [data-auto-add]')) onclose(); };
     const gone = () => onclose();
     const wheel = (e: WheelEvent) => { if (!el?.contains(e.target as Node)) onclose(); };
     window.addEventListener('pointerdown', down, true);
@@ -109,7 +109,7 @@
   </div>
   <div class="bulk">
     <span class="lbl">{t?.name} · {nAutomated} automated</span>
-    <button disabled={!nAutomated || allOn} title="Show a lane for every automated param on this track" data-show-automated onclick={() => store.showAutomated(track, true)}>SHOW ALL</button>
+    <button disabled={!nAutomated || allOn} title="Show a lane for every automated param on this track" data-show-automated onclick={() => { store.showAutomated(track, true); input?.focus(); }}>SHOW ALL</button>
     <button disabled={!store.lanesOf(track).length} title="Hide every automation lane on this track" data-hide-automated onclick={() => { store.showAutomated(track, false); onclose(); }}>HIDE ALL</button>
   </div>
   <div class="list" role="listbox" aria-label={`${t?.name ?? ''} automation params`}>
@@ -136,7 +136,7 @@
     {#if r.pts > 0}<span class="pts" title={`${r.pts} automation point${r.pts > 1 ? 's' : ''}`}>{r.pts} pt{r.pts > 1 ? 's' : ''}</span>{/if}
     <button class="eye" class:on={r.shown} aria-pressed={r.shown} aria-label={`${r.shown ? 'Hide' : 'Show'} the ${r.module} ${r.name} lane`}
       title={r.shown ? 'Shown as a lane: click to hide it' : 'Show as a lane of its own, beside the others'} data-param-eye
-      onclick={(e) => { e.stopPropagation(); store.toggleAutoLane(track, r); }}>{r.shown ? '◉' : '○'}</button>
+      onclick={(e) => { e.stopPropagation(); store.toggleAutoLane(track, r); input?.focus(); }}>{r.shown ? '◉' : '○'}</button>
   </div>
 {/snippet}
 
