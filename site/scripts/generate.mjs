@@ -52,7 +52,14 @@ await esbuild.build({
       `export * as keys from './apps/studio/src/ui/keys.ts';\nexport { TOOLS } from './apps/studio/src/agent/tools.ts';\n`,
   },
   bundle: true, platform: 'node', format: 'esm', outfile: bundlePath, logLevel: 'error',
-  plugins: [{ name: 'stub-svelte', setup(b) { b.onResolve({ filter: /\.svelte(\.ts)?$|^svelte/ }, (a) => ({ path: a.path, namespace: 'stub' })); b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'export default {}', loader: 'js' })); } }],
+  // Svelte state modules (.svelte.ts) compile as TypeScript with the runes shimmed, so the tools see the
+  // real constants they import; components and the svelte packages are stubbed.
+  banner: { js: 'const $state = Object.assign((v) => v, { raw: (v) => v, snapshot: (v) => v }); const $derived = Object.assign((v) => v, { by: (f) => f() }); const $effect = Object.assign(() => {}, { root: () => () => {}, pre: () => {} });' },
+  loader: { '.svelte.ts': 'ts' },
+  plugins: [{ name: 'stub-svelte', setup(b) {
+    b.onResolve({ filter: /\.svelte$|^svelte(\/|$)|\?(worker|url|raw|inline)/ }, (a) => ({ path: a.path, namespace: 'stub' }));
+    b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'module.exports = new Proxy(function () {}, { get: (t, k) => (k === "__esModule" ? false : t) });', loader: 'js' }));
+  } }],
 });
 const source = await import(pathToFileURL(bundlePath).href);
 rmSync(bundlePath);
