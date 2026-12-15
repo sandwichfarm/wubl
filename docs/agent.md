@@ -63,7 +63,7 @@ to the studio window over the preload bridge, and only the window runs them.
 ## Tools
 
 `get_session`, `list_modules`, `describe_module`, `read_clip` (read only) · `add_module`, `remove_module`,
-`set_param`, `set_track`, `write_clip`, `transport` · `create_module`, `load_module`. Tracks, chain slots, clip
+`set_param`, `set_track`, `write_clip`, `transport` · `create_module`, `load_module` · `sample`, `record`, and the `clip` `audio` and `track` `bounce` actions for audio (see [audio.md](audio.md#agent-tools)). Tracks, chain slots, clip
 slots and scenes count from 1, and clip times are in beats. Every handler validates its own input, and errors go
 back to the agent as text.
 
