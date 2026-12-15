@@ -26,7 +26,7 @@
       centre('groove', 'Groove', '1'), centre('timeline', 'Timeline', '2'), centre('mix', 'Mix', '3'), centre('tracker', 'Scene tracker', '4'),
       ...BUILTIN_PRESETS.map((p, i) => ({ group: 'LAYOUT', label: `Layout ${p}`, keys: `⇧${i + 1}`, run: () => s.usePreset(p) })),
       ...Object.keys(s.userPresets).map((p) => ({ group: 'LAYOUT', label: `Layout ${p}`, run: () => s.usePreset(p) })),
-      ...(['roll', 'steps', 'tracker', 'chain', 'surface', 'deck'] as const).map(bottom),
+      ...(['wave', 'roll', 'steps', 'tracker', 'chain', 'surface', 'deck'] as const).map(bottom),
       { group: 'EDITOR', label: 'Editor: AUTO', run: () => s.setLayout((l) => ({ ...l, bottom: { ...l.bottom, open: true, view: null } })) },
       { group: 'EDITOR', label: 'Maximise editor', run: () => s.setLayout((l) => ({ ...l, bottom: { ...l.bottom, open: true, max: !l.bottom.max } })) },
       ...(['params', 'inspect', 'surface', 'agent'] as const).map(right),

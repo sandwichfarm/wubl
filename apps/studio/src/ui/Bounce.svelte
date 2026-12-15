@@ -12,8 +12,9 @@
   type What = 'clip' | 'scene' | 'loop';
   let what = $state<What>(seed.what);
   /** scene/loop: one track, or -1 for every track. clip: always the clip's track. */
-  let only = $state<number>(seed.what === 'clip' ? seed.track : -1);
-  let tap = $state<'post-fx' | 'post-fader'>(seed.what === 'clip' ? 'post-fx' : 'post-fader');
+  /** Opened on a track (its menu, ⌘B): scene/loop bounce that track alone; pick EVERY TRACK for the mix. */
+  let only = $state<number>(seed.track);
+  let tap = $state<'post-fx' | 'post-fader'>('post-fx');
   let tailBars = $state(0);
   let busy = $state(false);
   let result = $state<string | null>(null);

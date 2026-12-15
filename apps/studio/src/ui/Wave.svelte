@@ -25,12 +25,13 @@
 
   let peaks = $state.raw<Float32Array | null>(null);
   let missing = $state(false);
+  const sampleId = $derived(a?.sample);
   $effect(() => {
-    const id = a?.sample;
+    const id = sampleId;
     peaks = null;
     missing = false;
     if (!id) return;
-    void peaksOf(id).then((p) => { if (untrack(() => a?.sample) === id) { peaks = p; missing = !p; } });
+    void peaksOf(id).then((p) => { if (untrack(() => sampleId) === id) { peaks = p; missing = !p; } });
   });
 
   /** SLICE: the mode picked here, and its markers (frames from the region start), before SLICE → STEPS cuts. */
@@ -39,8 +40,11 @@
   let lastClip = '';
   $effect(() => { const id = clip?.id ?? ''; if (id !== untrack(() => lastClip)) { lastClip = id; preview = null; } });
   // The preview follows the region: trimming re-fits the markers.
+  /** What the preview depends on: the region, not every edit of the clip. */
+  const regionKey = $derived(a ? `${clip?.id}|${a.sample}|${a.start}|${a.frames}|${clip?.lengthTicks}` : '');
   $effect(() => {
-    const c = clip;
+    void regionKey;
+    const c = untrack(() => clip);
     const m = preview;
     if (!c?.audio || m === null) { previewPts = []; return; }
     let gone = false;

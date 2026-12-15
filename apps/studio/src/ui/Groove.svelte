@@ -44,8 +44,10 @@
       store.focus = 'bottom';
       return;
     }
-    if (has) store.launch(track, slot);
+    // ● on and the track armed (or a take running on it): launching an empty cell records / ends the take.
+    if (has || takes(track)) store.launch(track, slot);
   }
+  const takes = (track: number) => store.take?.track === track || (store.rec && store.armed === track);
 
   const sceneName = (r: number) => store.project.scenes[r]?.name ?? `${r + 1}`;
 
@@ -185,7 +187,7 @@
       if (k === 'ArrowUp' || k === 'ArrowDown') { select(store.track, (store.scene + (k === 'ArrowDown' ? 1 : -1) + SCENES) % SCENES); return true; }
       if (k === 'Enter') {
         if (e.shiftKey) store.launchScene(store.scene);
-        else if (!store.selectedClip) store.createClip();
+        else if (!store.selectedClip && !takes(store.track)) store.createClip();
         else store.launch(store.track, store.scene);
         return true;
       }
