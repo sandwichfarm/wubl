@@ -8,10 +8,11 @@ use std::sync::{
 
 pub const RATE: u64 = 48_000;
 pub const B: usize = 512;
-pub const TRACKS: usize = 8;
-/// One ring per track, return A, return B, then the master chain's output
-/// (the same numbering as @wubl/engine's routing).
-pub const RINGS: usize = TRACKS + 3;
+/// Ring layout by capacity, as @wubl/engine's mix.ts: one ring per track
+/// (groups are tracks), one per return, then the master chain's output.
+pub const TRACKS: usize = 32;
+pub const RETURNS: usize = 8;
+pub const RINGS: usize = TRACKS + RETURNS + 1;
 pub const MASTER_RING: usize = RINGS - 1;
 const SLOTS: usize = 32;
 pub type Stereo = [f32; 2];
@@ -24,18 +25,36 @@ pub struct Block {
     pub samples: Samples,
 }
 
+/// Fixed-size arrays longer than serde's built-in 32, read as a list of exactly N.
+fn fixed<'de, D, T, const N: usize>(d: D) -> Result<[T; N], D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    let v = Vec::<T>::deserialize(d)?;
+    let n = v.len();
+    v.try_into()
+        .map_err(|_| serde::de::Error::invalid_length(n, &"one value per ring"))
+}
+
+fn all_direct() -> [u8; RINGS] {
+    [1; RINGS]
+}
+
 #[derive(Deserialize, Debug)]
 #[serde(tag = "t", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Command {
     Gains {
+        #[serde(deserialize_with = "fixed")]
         gains: [f32; RINGS * 2],
         master: f32,
-        /// The master chain is live: the shell summed every strip into
-        /// MASTER_RING, so the other rings are metered, not mixed.
-        #[serde(default)]
-        bus: bool,
+        /// Per ring: 1 = mixed with its gains, 0 = metered only (the shell
+        /// summed it into a group or into MASTER_RING).
+        #[serde(default = "all_direct", deserialize_with = "fixed")]
+        direct: [u8; RINGS],
     },
     ExpectTracks {
+        #[serde(deserialize_with = "fixed")]
         mask: [u8; RINGS],
     },
     Quiet {
@@ -56,7 +75,7 @@ pub enum Command {
     },
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy)]
 pub struct Report {
     pub frame: u64,
     pub target: u64,
@@ -72,6 +91,28 @@ pub struct Report {
     pub margin: i64,
     pub max_micros: u64,
     pub buffer: usize,
+}
+
+// Arrays longer than 32 have no derived Default.
+impl Default for Report {
+    fn default() -> Self {
+        Self {
+            frame: 0,
+            target: 0,
+            restart: 0,
+            horizon: 0,
+            peaks: [0.; RINGS],
+            master: [0.; 2],
+            starved: [0; RINGS],
+            delay: 0,
+            callbacks: 0,
+            late: 0,
+            onset: 0,
+            margin: 0,
+            max_micros: 0,
+            buffer: 0,
+        }
+    }
 }
 
 pub struct Pipes {
@@ -112,7 +153,7 @@ pub struct Mixer {
     slots: Vec<Slot>,
     gains: [f32; RINGS * 2],
     master: f32,
-    bus: bool,
+    direct: [u8; RINGS],
     expected: [u8; RINGS],
     seen: [bool; RINGS],
     epoch: u64,
@@ -157,7 +198,7 @@ impl Mixer {
                 .collect(),
             gains: [0.; RINGS * 2],
             master: 1.,
-            bus: false,
+            direct: [1; RINGS],
             expected: [0; RINGS],
             seen: [false; RINGS],
             epoch: 0,
@@ -180,10 +221,14 @@ impl Mixer {
 
     fn control(&mut self, c: Command) {
         match c {
-            Command::Gains { gains, master, bus } => {
+            Command::Gains {
+                gains,
+                master,
+                direct,
+            } => {
                 self.gains = gains;
                 self.master = master;
-                self.bus = bus;
+                self.direct = direct;
             }
             Command::ExpectTracks { mask } => self.expected = mask,
             Command::Quiet { until, reset } => {
@@ -252,7 +297,7 @@ impl Mixer {
                 }
                 continue;
             }
-            let metered_only = self.bus && t != MASTER_RING;
+            let metered_only = self.direct[t] == 0;
             for (ch, s) in sum.iter_mut().enumerate() {
                 let x = slot.samples[offset * 2 + ch] * self.gains[t * 2 + ch];
                 self.report.peaks[t] = self.report.peaks[t].max(x.abs());
@@ -371,7 +416,7 @@ mod tests {
         m.control(Command::Gains {
             gains: [1.; RINGS * 2],
             master: 1.,
-            bus: false,
+            direct: [1; RINGS],
         });
         m.control(Command::ExpectTracks { mask: [1; RINGS] });
         m
@@ -474,10 +519,12 @@ mod tests {
         m.gains[MASTER_RING * 2] = 0.;
         m.gains[MASTER_RING * 2 + 1] = 0.;
         assert_eq!(m.next(), [1., 1.]); // track + return A
+        let mut direct = [0; RINGS];
+        direct[MASTER_RING] = 1;
         m.control(Command::Gains {
             gains: [1.; RINGS * 2],
             master: 1.,
-            bus: true,
+            direct,
         });
         assert_eq!(m.next(), [0.25, 0.25]); // the master chain's ring alone
         assert_eq!(m.report.peaks[0], 0.5);
@@ -487,7 +534,19 @@ mod tests {
             [0.5f32; RINGS * 2]
         ))
         .unwrap();
-        assert!(matches!(c, Command::Gains { bus: false, .. }));
+        assert!(matches!(c, Command::Gains { direct, .. } if direct == [1; RINGS]));
+        // A grouped track is metered, not mixed: the shell summed it into its group's ring.
+        let mut direct = vec![1u8; RINGS];
+        direct[0] = 0;
+        let c: Command = serde_json::from_str(&format!(
+            r#"{{"t":"gains","master":1,"gains":{:?},"direct":{:?}}}"#,
+            [0.5f32; RINGS * 2],
+            direct
+        ))
+        .unwrap();
+        assert!(matches!(c, Command::Gains { direct, .. } if direct[0] == 0 && direct[1] == 1));
+        // A list of the wrong length is refused.
+        assert!(serde_json::from_str::<Command>(r#"{"t":"expectTracks","mask":[1,1]}"#).is_err());
     }
 
     #[test]

@@ -7,7 +7,7 @@
  * so background-tab timer throttling stays out of the audio path.
  */
 import { LevelWindow } from './levels.ts';
-import { BusRouter, LiveFifo, MASTER_CHAIN, RETURN_A, RINGS, Scheduler, SidechainRouter, TICKS_PER_BAR, TRACKS, allChains, busesLive, chainEffects, compileTempo, dbToGain, encodeWav, findModule, frameAt, isReturn, mergeEvents, mixInto, newId, projectGains, resample, SAMPLE_RATE as STORE_RATE, resolveSidechains, songFrame, type BlockPlan, type DeviceRef, type Project, type Track } from '@wubl/engine';
+import { LiveFifo, MASTER_CHAIN, MixGraph, RETURN_A, RINGS, Scheduler, SidechainRouter, TICKS_PER_BAR, allChains, chainEffects, compileTempo, dbToGain, encodeWav, findModule, frameAt, isTrackChain, mergeEvents, mixDirect, mixAutoKey, mixPlan, mixInto, mixRamp, mixStrip, newId, projectGains, resample, SAMPLE_RATE as STORE_RATE, resolveSidechains, songFrame, type BlockPlan, type DeviceRef, type MixPlan, type Project, type RoutingGains, type SongAnchor, type Track } from '@wubl/engine';
 import { DeviceHost, isNappletAddress, resolveDevice, type DeviceHandle, type ResolvedDevice } from '@wubl/host';
 import { validTorusAction, type TorusSnapshot, type TorusAction, checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type DeviceEvent, type Encoding, type Hello } from '@wubl/protocol';
 import { audioBackend, SAMPLE_RATE, BLOCK, type AudioEvent } from './backend.ts';
@@ -139,10 +139,20 @@ export class Studio {
   /** Renders of sidechained instruments waiting for their source track's block. */
   private readonly sidechains = new SidechainRouter();
   /** Sums the tracks into the returns and, with a live master chain, the whole mix (render-ahead, like the effects). */
-  private readonly buses = new BusRouter({
-    ret: (r, t0, pcm) => this.startBus(RETURN_A + r, t0, pcm),
-    master: (t0, pcm) => this.startBus(MASTER_CHAIN, t0, pcm),
-  });
+  private readonly buses = new MixGraph({ start: (chain, t0, pcm) => this.startBus(chain, t0, pcm) });
+  /** The routing of the current project (recomputed on each edit). */
+  private plan: MixPlan;
+  /** Fader gains of the current project, without automation. */
+  private gains: RoutingGains;
+  /** Current values of automated strip params (`mix:<id>` lanes), while the song plays them. */
+  private readonly mixAuto = new Map<string, number>();
+  /** Per-block gains while exporting (stems follow automation as the mix does). */
+  private exportGains: Map<number, readonly [RoutingGains, RoutingGains]> | null = null;
+  /** Frozen tracks' audio, by sample id, once loaded. */
+  private readonly frozenPcm = new Map<string, Float32Array>();
+  private readonly frozenLoading = new Set<string>();
+  /** The song anchor in force at the end of the last block (a frozen track plays on from it). */
+  private songCarry: SongAnchor | null = null;
   /** Per (bus chain, t0): the param events its effects get, and the block's transport. */
   private readonly busPlans = new Map<string, { readonly frames: number; readonly bpm: number; readonly playing: boolean; readonly fxEvents: DeviceEvent[][] }>();
   live: LiveState = 'off';
@@ -155,6 +165,8 @@ export class Studio {
   private readonly frameContainer: HTMLElement;
 
   constructor(project: Project, frameContainer: HTMLElement) {
+    this.plan = mixPlan(project);
+    this.gains = projectGains(project);
     this.scheduler = new Scheduler(project, SAMPLE_RATE, BLOCK);
     this.scheduler.baseParam = this.baseParam;
     this.frameContainer = frameContainer;
@@ -190,7 +202,15 @@ export class Studio {
   setProject(p: Project): void {
     const prev = this.scheduler.project;
     this.scheduler.project = p;
+    this.plan = mixPlan(p);
+    this.gains = projectGains(p);
+    // A strip lane that went away gives its strip back to the fader.
+    if (this.mixAuto.size && prev.arrangement?.automation !== p.arrangement?.automation) {
+      const keep = new Set((p.arrangement?.automation ?? []).map((l) => `${l.device}\u0000${l.param}`));
+      for (const k of [...this.mixAuto.keys()]) if (!keep.has(k)) this.mixAuto.delete(k);
+    }
     this.resyncUnbypassed(prev, p);
+    this.loadFrozen();
     this.pushGains();
     if (prev.tracks !== p.tracks) this.syncSamples();
   }
@@ -213,14 +233,71 @@ export class Studio {
   get liveLatencyMs(): number { return Math.round((this.leadFrames * 1000) / SAMPLE_RATE + this.audio.latency * 1000); }
 
   pushGains(): void {
-    const { rings } = projectGains(this.project);
-    const live = busesLive(this.project);
-    this.audio.send({ t: 'gains', gains: rings, master: dbToGain(this.project.masterVolume ?? 0), bus: live.master });
+    const plan = this.plan;
+    this.audio.send({ t: 'gains', gains: this.gains.rings, master: dbToGain(this.project.masterVolume ?? 0), direct: plan.direct });
+    const sources = new Set(this.sources());
     const mask = Array.from({ length: RINGS }, (_, i) => {
-      if (i < TRACKS) return this.project.tracks[i]?.instrument && this.isReady(i, 0) ? 1 : 0;
-      return (i === MASTER_CHAIN ? live.master : live.returns[i - RETURN_A]) ? 1 : 0;
+      if (isTrackChain(i)) return sources.has(i) || (plan.busy && this.project.tracks[i]?.group) ? 1 : 0;
+      if (i === MASTER_CHAIN) return plan.masterRing ? 1 : 0;
+      return plan.returns[i - RETURN_A] ? 1 : 0;
     });
     this.audio.send({ t: 'expectTracks', mask });
+  }
+
+  /** Track rings that deliver a chain output each block: an instrument that is ready, or a frozen track's audio. */
+  private sources(): number[] {
+    return this.project.tracks.flatMap((t, i) => {
+      if (t.group) return [];
+      if (t.frozen) return [i];
+      return t.instrument && this.isReady(i, 0) ? [i] : [];
+    });
+  }
+
+  // ---------------------------------------------------------------- freeze
+
+  /** Load the audio of every frozen track (once). Until it is in, a frozen track plays silence. */
+  private loadFrozen(): void {
+    for (const t of this.project.tracks) {
+      const id = t.frozen?.sample;
+      if (!id || this.frozenPcm.has(id) || this.frozenLoading.has(id)) continue;
+      this.frozenLoading.add(id);
+      void getSample(id).then((pcm) => { if (pcm) this.frozenPcm.set(id, pcm); }).catch(() => {}).finally(() => this.frozenLoading.delete(id));
+    }
+  }
+
+  /** Whether a frozen track's audio is loaded (it plays silence until then). */
+  frozenReady(sample: string): boolean { return this.frozenPcm.has(sample); }
+
+  /** Keep a rendered freeze in memory (it was just stored). */
+  holdFrozen(sample: string, pcm: Float32Array): void { this.frozenPcm.set(sample, pcm); }
+
+  /**
+   * A frozen track's block: its audio from wherever the song is (the plan's anchors, else the last one carried
+   * over), silence where the song is silent or the track plays a GROOVE clip.
+   */
+  private frozenBlock(track: number, plan: BlockPlan, carry: SongAnchor | null): Float32Array {
+    const out = new Float32Array(plan.frames * 2);
+    const t = this.project.tracks[track];
+    const pcm = t?.frozen ? this.frozenPcm.get(t.frozen.sample) : undefined;
+    if (!pcm || !plan.timeline[track]) return out;
+    const steps = compileTempo(this.project.arrangement?.tempo ?? [], this.project.bpm);
+    const anchors = [...(carry ? [carry] : []), ...plan.song];
+    const total = pcm.length >> 1;
+    for (let k = 0; k < anchors.length; k++) {
+      const a = anchors[k]!;
+      const from = Math.max(plan.t0, a.frame);
+      const to = Math.min(plan.t0 + plan.frames, anchors[k + 1]?.frame ?? Infinity);
+      if (to <= from) continue;
+      const src0 = songFrame(steps, this.project.bpm, a.tick, SAMPLE_RATE, 0) + (from - a.frame);
+      for (let f = from; f < to; f++) {
+        const s = src0 + (f - from);
+        if (s < 0 || s >= total) continue;
+        const o = (f - plan.t0) * 2;
+        out[o] = pcm[s * 2]!;
+        out[o + 1] = pcm[s * 2 + 1]!;
+      }
+    }
+    return out;
   }
 
   private isReady(track: number, slot: number): boolean {
@@ -304,14 +381,46 @@ export class Studio {
   }
 
   private dispatch(plan: BlockPlan): void {
+    // Strip automation: the gains at the block's start, then its events, then the gains at its end.
+    let g0 = this.gains;
+    let g1 = this.gains;
+    if (!plan.playing) this.mixAuto.clear();
+    else {
+      let had = this.mixAuto.size > 0;
+      if (had) g0 = projectGains(this.project, this.mixAuto);
+      for (const [device, events] of plan.params) {
+        const strip = mixStrip(device);
+        if (strip === null) continue;
+        for (const e of events) if (e.kind === 'param') { this.mixAuto.set(mixAutoKey(strip, e.id), e.value); had = true; }
+      }
+      if (had) g1 = projectGains(this.project, this.mixAuto);
+      if (g0 === this.gains && g1 !== this.gains) g0 = g1;
+    }
+    if (this.exportGains) this.exportGains.set(plan.t0, [g0, g1]);
+    const carry = this.songCarry;
+    this.songCarry = plan.playing ? plan.song[plan.song.length - 1] ?? carry : null;
     // One pass decides which tracks render this block: a sidechain source that does not render gives silence.
     const insts = this.project.tracks.map((t, track) => {
-      if (!t.instrument) return undefined;
+      if (!t.instrument || t.frozen || t.group) return undefined;
       const s = this.sessionAt(track, 0);
       return s && s.ready && s.info.status !== 'stopped' ? s : undefined;
     });
     const sources = resolveSidechains(this.project);
+    const graph = this.plan;
+    const delivering = this.project.tracks.flatMap((t, i) => (t.frozen && !t.group ? [i] : insts[i] ? [i] : []));
+    if (graph.busy) {
+      for (const chain of [...graph.groups, ...graph.returns.flatMap((on, r) => (on ? [RETURN_A + r] : [])), ...(graph.masterRing ? [MASTER_CHAIN] : [])]) {
+        const fx = chainEffects(this.project, chain) ?? [];
+        this.busPlans.set(`${chain}:${plan.t0}`, { frames: plan.frames, bpm: plan.bpm, playing: plan.playing, fxEvents: fx.map((e) => plan.params.get(e.id) ?? []) });
+      }
+      this.buses.open(plan.t0, plan.frames, delivering, graph, g0, g1);
+    }
     this.project.tracks.forEach((t, track) => {
+      if (t.frozen && !t.group) {
+        // A frozen track plays its rendered audio: no module renders. Its chain output is ready now.
+        this.chainDone({ track, t0: plan.t0, frames: plan.frames, bpm: plan.bpm, playing: plan.playing, fxEvents: [], stage: 0 }, this.frozenBlock(track, plan, carry));
+        return;
+      }
       const inst = insts[track];
       if (!t.instrument || !inst) return;
       // Note FX go only to an instrument that declared them.
@@ -343,14 +452,6 @@ export class Studio {
         this.sendRender(inst, pcm ? { ...render, sidechain: pcm } : render);
       });
     });
-    const live = busesLive(this.project);
-    if (!live.master && !live.returns.some(Boolean)) return;
-    for (const chain of [RETURN_A, RETURN_A + 1, MASTER_CHAIN]) {
-      const fx = chainEffects(this.project, chain) ?? [];
-      this.busPlans.set(`${chain}:${plan.t0}`, { frames: plan.frames, bpm: plan.bpm, playing: plan.playing, fxEvents: fx.map((e) => plan.params.get(e.id) ?? []) });
-    }
-    const rendering = this.project.tracks.flatMap((t, i) => (t.instrument && insts[i] ? [i] : []));
-    this.buses.open(plan.t0, plan.frames, rendering, projectGains(this.project), live);
   }
 
   /** Run a bus input (a return's send sum, or the whole mix for the master chain) through that bus's effects. */
@@ -408,13 +509,9 @@ export class Studio {
   private chainDone(job: ChainJob, pcm: Float32Array): void {
     const t0 = job.t0;
     if (!this.exporting) for (const w of this.levelTaps) w.output(job.track, pcm);
-    if (job.track < TRACKS) {
-      // The chain output, pre-fader, to the instruments sidechained to this track (a copy: the block is transferred below).
-      if (this.sidechains.wants(job.track, t0)) this.sidechains.deliver(job.track, t0, pcm.slice());
-      if (this.buses.wants(job.track, t0)) this.buses.track(job.track, t0, pcm.slice());
-    } else if (isReturn(job.track)) {
-      this.buses.ret(job.track - RETURN_A, t0, pcm.slice());
-    }
+    // The chain output, pre-fader, to the instruments sidechained to this track (a copy: the block is transferred below).
+    if (isTrackChain(job.track) && this.sidechains.wants(job.track, t0)) this.sidechains.deliver(job.track, t0, pcm.slice());
+    if (this.buses.wants(job.track, t0)) this.buses.done(job.track, t0, pcm.slice());
     if (this.exportSink) { this.exportSink(job.track, t0, pcm); return; }
     const data = pcm.buffer.byteLength === pcm.byteLength ? pcm : pcm.slice();
     this.audio.send({ t: 'blk', track: job.track, t0, data });
@@ -454,7 +551,7 @@ export class Studio {
     s.info.error = reason;
     // Its track's blocks in flight will not come: whoever listens to it hears silence instead of waiting.
     this.sidechains.failTrack(s.info.track);
-    if (s.info.track < TRACKS) this.buses.failTrack(s.info.track);
+    if (isTrackChain(s.info.track)) this.buses.failTrack(s.info.track);
     console.warn(`[wubl] ${s.info.kind} on track ${s.info.track + 1} stopped: ${reason}`);
     this.pushGains();
     this.emit();
@@ -961,6 +1058,8 @@ export class Studio {
     this.quiet.begin();
     this.audio.send({ t: 'flush' });
     const live = this.scheduler;
+    this.mixAuto.clear();
+    this.songCarry = null;
     try {
       const out = finish(await this.renderOffline(sequence, startTick, endTick, tailSeconds, onProgress, outs));
       onProgress?.(1);
@@ -968,6 +1067,9 @@ export class Studio {
     } finally {
       this.scheduler = live;
       this.exportSink = null;
+      this.exportGains = null;
+      this.mixAuto.clear();
+      this.songCarry = null;
       this.exporting = false;
       this.jobs.clear();
       this.sidechains.failAll();
@@ -1008,9 +1110,11 @@ export class Studio {
     const bufs = outs.map(() => new Float32Array(blocks * BLOCK * 2));
     const gains = projectGains(project).rings;
     const master = dbToGain(project.masterVolume ?? 0);
-    const buses = busesLive(project);
-    // Rings that deliver every block: the rendering tracks, the live returns and a live master chain.
-    const perBlock = project.tracks.filter((t, i) => t.instrument && this.isReady(i, 0)).length + buses.returns.filter(Boolean).length + (buses.master ? 1 : 0);
+    const plan = mixPlan(project);
+    const blockGains = new Map<number, readonly [RoutingGains, RoutingGains]>();
+    this.exportGains = blockGains;
+    // Rings that deliver every block: the rendering (or frozen) tracks, and with any bus work the groups, the live returns and the master ring.
+    const perBlock = this.sources().length + (plan.busy ? plan.groups.length + plan.returns.filter(Boolean).length + (plan.masterRing ? 1 : 0) : 0);
     let received = 0;
     // Blocks arrive in any order across rings; sum each block in ring order (as the worklet does),
     // so float rounding, and therefore the bytes, never depend on arrival order. The full mix with a
@@ -1020,13 +1124,16 @@ export class Studio {
       const row = pending.get(idx);
       if (!row) return;
       pending.delete(idx);
-      row.pcm.forEach((pcm, ring) => {
-        if (!pcm) return;
-        outs.forEach(({ only, tap }, o) => {
-          const take = only ? only.has(ring) && ring !== MASTER_CHAIN : buses.master ? ring === MASTER_CHAIN : ring !== MASTER_CHAIN;
-          if (!take) return;
-          // A post-fx bounce taps the chain before the fader: unity gain.
+      const g = blockGains.get(base + idx * BLOCK);
+      blockGains.delete(base + idx * BLOCK);
+      outs.forEach(({ only, tap }, o) => {
+        // The mix: what the mixer sums (direct rings through their faders, then the master ring at unity).
+        if (!only) { mixDirect(bufs[o]!, idx * BLOCK, row.pcm, BLOCK, plan.direct, gains); return; }
+        row.pcm.forEach((pcm, ring) => {
+          if (!pcm || !only.has(ring) || ring === MASTER_CHAIN) return;
+          // A post-fx bounce taps the chain before the fader: unity gain. Post-fader follows the strip's automation.
           if (tap === 'post-fx') mixInto(bufs[o]!, idx * BLOCK, pcm, 0, BLOCK, 1, 1);
+          else if (g) mixRamp(bufs[o]!, idx * BLOCK, pcm, 0, BLOCK, g[0].rings[ring * 2]!, g[0].rings[ring * 2 + 1]!, g[1].rings[ring * 2]!, g[1].rings[ring * 2 + 1]!);
           else mixInto(bufs[o]!, idx * BLOCK, pcm, 0, BLOCK, gains[ring * 2]!, gains[ring * 2 + 1]!);
         });
       });

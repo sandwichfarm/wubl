@@ -1,11 +1,17 @@
 import { validTorusPattern, type TorusPattern } from '@wubl/protocol';
-import { checkArrangement, normalizeArrangement, type Arrangement } from './arrangement.ts';
+import { checkArrangement, mixStrip, normalizeArrangement, type Arrangement } from './arrangement.ts';
 import { TICKS_PER_BAR, TICKS_PER_STEP } from './time.ts';
 import { checkAudio, normalizeAudio, type AudioClip } from './audio.ts';
 import { normalizeContext, type ProjectContext } from './context.ts';
+import { RING_RETURNS, RING_TRACKS } from './mix.ts';
 
 export const PROJECT_FORMAT = 'wubl.project/1';
-export const TRACKS = 8;
+/** Tracks in a new project. */
+export const DEFAULT_TRACKS = 8;
+/** The most tracks (groups included) a project holds. */
+export const MAX_TRACKS = RING_TRACKS;
+/** Effects a track or group may hold. */
+export const TRACK_FX = 8;
 export const SCENES = 8;
 
 /**
@@ -74,8 +80,33 @@ export interface Track {
   readonly editor?: EditorKind;
   /** When true, the editor choice is not changed automatically. */
   readonly editorLocked?: boolean;
-  /** Sends to return A and return B (missing = off). */
+  /** Sends, one per return in order (missing = off). */
   readonly sends?: readonly (Send | null)[];
+  /**
+   * A group track: no instrument and no clips; its input is the sum of the
+   * tracks whose `output` names it, through their faders.
+   */
+  readonly group?: true;
+  /** Where the track's strip goes: a group track's id, or the master when absent. */
+  readonly output?: string;
+  /** Frozen: its timeline is played from a rendered sample and its modules are unloaded (see `Frozen`). */
+  readonly frozen?: Frozen;
+}
+
+/**
+ * A frozen track: its chain output (instrument and effects, before the fader)
+ * rendered along the song from tick 0, stored as sample `sample`. While frozen
+ * the track's modules are not loaded and it plays this audio wherever the song
+ * plays; mix, sends and automation of the strip still apply. Unfreezing drops
+ * it and loads the modules again.
+ */
+export interface Frozen {
+  /** Sample id in the project's sample store. */
+  readonly sample: string;
+  /** Length in frames at the studio rate. */
+  readonly frames: number;
+  /** When it was rendered (ms since epoch), for people. */
+  readonly at?: number;
 }
 
 /** A send to a return bus: level in dB (≤ -70 is off), post-fader unless `pre`. */
@@ -94,13 +125,40 @@ export interface Bus {
   readonly solo: boolean;
 }
 
-export const RETURN_NAMES = ['A', 'B'] as const;
-export const RETURN_COLORS = ['#19D3E6', '#FF3DA8'] as const;
+/** Return names by position: a return is named by where it stands. */
+export const RETURN_NAMES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'] as const;
+export const RETURN_COLORS = ['#19D3E6', '#FF3DA8', '#FFD21F', '#1FD18A', '#9B5CFF', '#FF6B1A', '#3D7BFF', '#F4F4F4'] as const;
+/** The most returns a project holds. */
+export const MAX_RETURNS = RING_RETURNS;
+/** Returns in a new project. */
+export const DEFAULT_RETURNS = 2;
 /** Effects a return or the master chain may hold. */
-export const BUS_FX = 2;
+export const BUS_FX = 8;
 
-export function emptyReturns(): Bus[] {
-  return RETURN_NAMES.map((name, i) => ({ id: `ret-${name.toLowerCase()}`, name, color: RETURN_COLORS[i]!, effects: [], volume: 0, pan: 0, mute: false, solo: false }));
+/** A new, empty return at position `i`. */
+export function newReturn(i: number, id = `ret-${RETURN_NAMES[i]!.toLowerCase()}`): Bus {
+  return { id, name: RETURN_NAMES[i]!, color: RETURN_COLORS[i % RETURN_COLORS.length]!, effects: [], volume: 0, pan: 0, mute: false, solo: false };
+}
+
+export function emptyReturns(n = DEFAULT_RETURNS): Bus[] {
+  return Array.from({ length: n }, (_, i) => newReturn(i));
+}
+
+/** A new, empty track at position `i`. */
+export function newTrack(i: number, opts: { group?: boolean; name?: string } = {}): Track {
+  return {
+    id: newId(opts.group ? 'grp' : 'trk'),
+    name: opts.name ?? (opts.group ? 'GROUP' : `${i + 1}`),
+    color: opts.group ? '#BFC3C7' : TRACK_COLORS[i % TRACK_COLORS.length]!,
+    instrument: null,
+    effects: [],
+    volume: opts.group ? 0 : -6,
+    pan: 0,
+    mute: false,
+    solo: false,
+    slots: Array.from({ length: SCENES }, () => null),
+    ...(opts.group ? { group: true as const } : {}),
+  };
 }
 
 /** What a scene does after it has played `bars` bars (GROOVE follow actions). */
@@ -131,7 +189,7 @@ export interface Project {
   readonly masterVolume?: number;
   /** The timeline: regions per track, the loop brace and markers. Absent until something is placed. */
   readonly arrangement?: Arrangement;
-  /** Return buses A and B (absent in older files: two empty returns). */
+  /** Return buses, A first (absent in older files: two empty returns). At most `MAX_RETURNS`. */
   readonly returns?: readonly Bus[];
   /** Effects on the master, before the master fader (at most `BUS_FX`). */
   readonly masterEffects?: readonly DeviceRef[];
@@ -159,18 +217,7 @@ export function emptyProject(name = 'untitled'): Project {
     bpm: 124,
     swing: 0,
     launchQuantum: TICKS_PER_BAR,
-    tracks: Array.from({ length: TRACKS }, (_, i) => ({
-      id: newId('trk'),
-      name: `${i + 1}`,
-      color: TRACK_COLORS[i % TRACK_COLORS.length]!,
-      instrument: null,
-      effects: [],
-      volume: -6,
-      pan: 0,
-      mute: false,
-      solo: false,
-      slots: Array.from({ length: SCENES }, () => null),
-    })),
+    tracks: Array.from({ length: DEFAULT_TRACKS }, (_, i) => newTrack(i)),
     scenes: Array.from({ length: SCENES }, (_, i) => ({ name: `${i + 1}` })),
     returns: emptyReturns(),
     masterEffects: [],
@@ -247,7 +294,7 @@ export function normalizeProject(p: Project): Project {
     swing: finite(p.swing) ? Math.min(1, Math.max(0, p.swing)) : 0,
     launchQuantum: finite(p.launchQuantum) && p.launchQuantum > 0 ? p.launchQuantum : TICKS_PER_BAR,
     masterVolume: finite(p.masterVolume) ? p.masterVolume : 0,
-    returns: emptyReturns().map((d, i) => {
+    returns: (Array.isArray(p.returns) ? emptyReturns(Math.max(1, Math.min(MAX_RETURNS, p.returns.length))) : emptyReturns()).map((d, i) => {
       const b = Array.isArray(p.returns) ? p.returns[i] : undefined;
       if (!b || typeof b !== 'object') return d;
       return {
@@ -262,7 +309,7 @@ export function normalizeProject(p: Project): Project {
       };
     }),
     masterEffects: Array.isArray(p.masterEffects) ? p.masterEffects.slice(0, BUS_FX).map(normalizeRef) : [],
-    ...(p.arrangement ? { arrangement: dropOrphanAutomation(normalizeArrangement(p.arrangement)!, p.tracks, p) } : {}),
+    ...(p.arrangement ? { arrangement: dropOrphanAutomation(normalizeArrangement(p.arrangement, p.tracks.length)!, p.tracks, p) } : {}),
     ...contextField(p.context),
     scenes: p.scenes.map((s, i) => {
       const { follow, ...rest } = s ?? {};
@@ -272,27 +319,60 @@ export function normalizeProject(p: Project): Project {
         ...(validFollow(follow) ? { follow: { bars: follow.bars, action: follow.action, ...(follow.chance !== undefined ? { chance: follow.chance } : {}) } } : {}),
       };
     }),
-    tracks: p.tracks.map((t, i) => {
-      const { editor, editorLocked, sends, ...rest } = t;
-      const sendList = Array.isArray(sends) ? normalizeSends(sends) : [];
+    tracks: normalizeOutputs(p.tracks.map((t, i) => {
+      const { editor, editorLocked, sends, group, output, frozen, ...rest } = t;
+      const sendList = Array.isArray(sends) ? normalizeSends(sends, Array.isArray(p.returns) ? Math.max(1, Math.min(MAX_RETURNS, p.returns.length)) : 2) : [];
+      const isGroup = group === true;
       return {
         ...rest,
         name: typeof t.name === 'string' ? t.name : `${i + 1}`,
         color: typeof t.color === 'string' ? t.color : TRACK_COLORS[i % TRACK_COLORS.length]!,
-        instrument: t.instrument ? normalizeRef(t.instrument) : null,
-        effects: Array.isArray(t.effects) ? t.effects.map(normalizeRef) : [],
+        instrument: t.instrument && !isGroup ? normalizeRef(t.instrument) : null,
+        effects: Array.isArray(t.effects) ? t.effects.slice(0, TRACK_FX).map(normalizeRef) : [],
         // JSON turns -Infinity (silence) into null.
         volume: typeof t.volume === 'number' && !Number.isNaN(t.volume) ? t.volume : (t.volume as unknown) === null ? -70 : -6,
         pan: finite(t.pan) ? Math.min(1, Math.max(-1, t.pan)) : 0,
         mute: t.mute === true,
         solo: t.solo === true,
-        slots: t.slots.map((c) => (c ? { ...c, notes: c.notes.map(normalizeNote), ...(c.audio ? { audio: normalizeAudio(c.audio) } : {}) } : null)),
+        slots: t.slots.map((c) => (c && !isGroup ? { ...c, notes: c.notes.map(normalizeNote), ...(c.audio ? { audio: normalizeAudio(c.audio) } : {}) } : null)),
         ...(editor !== undefined && EDITORS.includes(editor) ? { editor } : {}),
         ...(editorLocked !== undefined ? { editorLocked: editorLocked === true } : {}),
         ...(sendList.some((x) => x) ? { sends: sendList } : {}),
+        ...(isGroup ? { group: true as const } : {}),
+        ...(typeof output === 'string' && output ? { output } : {}),
+        ...(!isGroup && validFrozen(frozen) ? { frozen: { sample: frozen.sample, frames: frozen.frames, ...(finite(frozen.at) ? { at: frozen.at } : {}) } } : {}),
       };
-    }),
+    })),
   };
+}
+
+function validFrozen(f: unknown): f is Frozen {
+  if (typeof f !== 'object' || f === null) return false;
+  const o = f as Record<string, unknown>;
+  return typeof o.sample === 'string' && o.sample.length > 0 && typeof o.frames === 'number' && Number.isInteger(o.frames) && o.frames > 0;
+}
+
+/**
+ * Keep only outputs that name a group track and make no loop: a track whose
+ * output is missing, not a group, itself or part of a cycle goes to the master.
+ */
+export function normalizeOutputs(tracks: readonly Track[]): Track[] {
+  const byId = new Map(tracks.map((t) => [t.id, t]));
+  return tracks.map((t) => {
+    if (t.output === undefined) return t as Track;
+    let ok = false;
+    const seen = new Set<string>([t.id]);
+    for (let id: string | undefined = t.output; id !== undefined;) {
+      const g = byId.get(id);
+      if (!g || !g.group || seen.has(id)) break;
+      seen.add(id);
+      if (g.output === undefined) { ok = true; break; }
+      id = g.output;
+    }
+    if (ok) return t as Track;
+    const { output: _drop, ...rest } = t;
+    return rest as Track;
+  });
 }
 
 /** The context, cleaned; saved variants must themselves be projects. Undefined (no context) when nothing is left. */
@@ -305,26 +385,36 @@ function contextField(c: unknown): { context: ProjectContext | undefined } {
   };
 }
 
-/** Two sends (A, B): a malformed or silent one becomes null. JSON turns -Infinity into null. */
-function normalizeSends(sends: readonly unknown[]): (Send | null)[] {
-  return RETURN_NAMES.map((_, r) => {
+/** One send per return: a malformed or silent one becomes null. JSON turns -Infinity into null. */
+function normalizeSends(sends: readonly unknown[], returns: number): (Send | null)[] {
+  return RETURN_NAMES.slice(0, returns).map((_, r) => {
     const x = sends[r] as Record<string, unknown> | null | undefined;
     if (!x || typeof x !== 'object' || typeof x.db !== 'number' || !Number.isFinite(x.db) || x.db <= -70) return null;
     return { db: Math.min(6, x.db), ...(x.pre === true ? { pre: true } : {}) };
   });
 }
 
-/** Automation lanes whose device is in no chain go. */
+/** Automation lanes whose device is in no chain, or whose strip is gone, go. */
 function dropOrphanAutomation(a: Arrangement, tracks: readonly Track[], p?: Project): Arrangement {
   if (!a.automation) return a;
   const ids = new Set<string>();
+  const strips = new Set<string>();
+  for (const t of tracks ?? []) if (t?.id) strips.add(t.id);
+  for (const b of Array.isArray(p?.returns) ? p.returns : []) if (b?.id) strips.add(b.id);
+  const mixOk = (device: string, param: string) => {
+    const id = mixStrip(device);
+    if (id === null || !strips.has(id)) return false;
+    if (param === 'volume' || param === 'pan') return true;
+    // Sends belong to tracks only, and name a return that exists.
+    return param.startsWith('send:') && !(p?.returns ?? []).some((b) => b?.id === id) && strips.has(param.slice(5)) && (p?.returns ?? []).some((b) => b?.id === param.slice(5));
+  };
   for (const t of tracks ?? []) {
     if (t?.instrument?.id) ids.add(t.instrument.id);
     for (const fx of Array.isArray(t?.effects) ? t.effects : []) if (fx?.id) ids.add(fx.id);
   }
   for (const b of Array.isArray(p?.returns) ? p.returns : []) for (const fx of Array.isArray(b?.effects) ? b.effects : []) if (fx?.id) ids.add(fx.id);
   for (const fx of Array.isArray(p?.masterEffects) ? p.masterEffects : []) if (fx?.id) ids.add(fx.id);
-  const automation = a.automation.filter((l) => ids.has(l.device));
+  const automation = a.automation.filter((l) => ids.has(l.device) || mixOk(l.device, l.param));
   const { automation: _drop, ...rest } = a;
   return automation.length ? { ...rest, automation } : rest;
 }
@@ -335,12 +425,12 @@ export function checkProject(p: unknown): Project | string {
   const o = p as Record<string, unknown>;
   if (o.format !== PROJECT_FORMAT) return `unknown format ${String(o.format)}`;
   if (typeof o.bpm !== 'number' || o.bpm < 20 || o.bpm > 300) return 'bad bpm';
-  if (!Array.isArray(o.tracks) || o.tracks.length !== TRACKS) return 'bad tracks';
+  if (!Array.isArray(o.tracks) || o.tracks.length < 1 || o.tracks.length > MAX_TRACKS) return 'bad tracks';
   if (!Array.isArray(o.scenes) || o.scenes.length !== SCENES) return 'bad scenes';
   if (o.masterVolume !== undefined && typeof o.masterVolume !== 'number') return 'bad master volume';
   const arr = checkArrangement(o.arrangement);
   if (arr) return arr;
-  if (o.returns !== undefined && (!Array.isArray(o.returns) || o.returns.length > RETURN_NAMES.length)) return 'bad returns';
+  if (o.returns !== undefined && (!Array.isArray(o.returns) || o.returns.length > MAX_RETURNS)) return 'bad returns';
   if (o.masterEffects !== undefined && (!Array.isArray(o.masterEffects) || o.masterEffects.length > BUS_FX)) return 'bad master chain';
   const busFx = [...(Array.isArray(o.returns) ? o.returns : []).flatMap((b: Record<string, unknown> | null) => {
     if (b !== null && typeof b !== 'object') return [1 as unknown];
@@ -360,6 +450,10 @@ export function checkProject(p: unknown): Project | string {
     if (t.editor !== undefined && !EDITORS.includes(t.editor as string)) return 'bad editor';
     if (t.editorLocked !== undefined && typeof t.editorLocked !== 'boolean') return 'bad editor lock';
     if (t.sends !== undefined && !Array.isArray(t.sends)) return 'bad sends';
+    if (Array.isArray(t.effects) && t.effects.length > TRACK_FX) return 'too many effects';
+    if (t.group !== undefined && typeof t.group !== 'boolean') return 'bad group';
+    if (t.output !== undefined && typeof t.output !== 'string') return 'bad output';
+    if (t.frozen !== undefined && !validFrozen(t.frozen)) return 'bad freeze';
     for (const r of [t.instrument, ...(Array.isArray(t.effects) ? t.effects : [])] as (Record<string, unknown> | null | undefined)[]) {
       if (r == null) continue;
       if (typeof r !== 'object' || typeof r.id !== 'string' || typeof r.kind !== 'string') return 'bad device';

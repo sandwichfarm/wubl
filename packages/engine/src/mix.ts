@@ -65,8 +65,15 @@ export function peakOf(src: Float32Array, srcOff: number, frames: number, gl: nu
 
 // ---------------------------------------------------------------- routing
 
-/** Return buses (A, B). */
-export const RETURNS = 2;
+/**
+ * The mixer's ring layout, by capacity (projects hold fewer): one ring per
+ * track (groups are tracks), one per return, and the master chain's output
+ * last. The shell, the worklet, the native mixer and the exporter all use it.
+ */
+export const RING_TRACKS = 32;
+export const RING_RETURNS = 8;
+export const MASTER_RING = RING_TRACKS + RING_RETURNS;
+export const RINGS = MASTER_RING + 1;
 
 /** A track's send to one return: level in dB (≤ -70 is off), post-fader unless `pre`. */
 export interface SendLevel {
@@ -77,17 +84,18 @@ export interface SendLevel {
 export interface RoutedStrip extends Strip {
   /** One per return; missing means off. */
   readonly sends?: readonly (SendLevel | null | undefined)[];
+  /** Index of the group track this strip feeds (-1 or absent: the master). Used for solo. */
+  readonly parent?: number;
 }
 
 /**
- * Gains for one routing state. The mixer has one ring per track, one per
- * return and one for the master chain's output, in that order, so with `n`
- * tracks: tracks 0..n-1, returns n..n+RETURNS-1, master chain n+RETURNS.
+ * Gains for one routing state, in ring layout: tracks at 0.., returns at
+ * RING_TRACKS.., the master chain's output at MASTER_RING.
  */
 export interface RoutingGains {
   /** [left, right] per ring. The master chain ring is always unity. */
   readonly rings: Float32Array;
-  /** Mono send gain per (track, return), at `track * RETURNS + return`. 0 = no send. */
+  /** Mono send gain per (track, return), at `track * RING_RETURNS + return`. 0 = no send. */
   readonly sends: Float32Array;
 }
 
@@ -97,11 +105,14 @@ export interface RoutingGains {
  * track's solo silences a track's sends as well as its direct output. Returns
  * are solo-safe: a track solo never silences them. Soloing a return plays
  * only the soloed returns (every track still feeds them).
+ *
+ * Groups (`parent`): a soloed group lets everything inside it play, and a
+ * soloed track keeps the groups it plays through open.
  */
 export function routingGains(tracks: readonly RoutedStrip[], returns: readonly Strip[]): RoutingGains {
-  const n = tracks.length;
-  const rings = new Float32Array((n + RETURNS + 1) * 2);
-  const sends = new Float32Array(n * RETURNS);
+  const rings = new Float32Array(RINGS * 2);
+  const sends = new Float32Array(RING_TRACKS * RING_RETURNS);
+  const n = Math.min(tracks.length, RING_TRACKS);
   const trackSolo = tracks.some((s) => s.solo);
   const returnSolo = returns.some((s) => s.solo);
   const pan = (out: Float32Array, i: number, g: number, p0: number) => {
@@ -109,22 +120,59 @@ export function routingGains(tracks: readonly RoutedStrip[], returns: readonly S
     out[i * 2] = g * Math.min(1, 1 - p);
     out[i * 2 + 1] = g * Math.min(1, 1 + p);
   };
-  tracks.forEach((s, i) => {
-    const feeds = !s.mute && (!trackSolo || s.solo);
+  // Solo through groups: a strip is open when it, a group above it or a strip below it is soloed.
+  const open = new Uint8Array(n);
+  if (trackSolo) {
+    const up = (i: number) => { const j = tracks[i]?.parent; return j !== undefined && j >= 0 && j < n && j !== i ? j : -1; };
+    for (let i = 0; i < n; i++) {
+      if (!tracks[i]!.solo) continue;
+      open[i] = 1;
+      for (let j = up(i), guard = 0; j >= 0 && guard < n; j = up(j), guard++) open[j] = 1;
+    }
+    for (let i = 0; i < n; i++) {
+      for (let j = up(i), guard = 0; j >= 0 && guard < n; j = up(j), guard++) if (tracks[j]!.solo) { open[i] = 1; break; }
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    const s = tracks[i]!;
+    const feeds = !s.mute && (!trackSolo || open[i] === 1);
     pan(rings, i, feeds && !returnSolo ? dbToGain(s.volume) : 0, s.pan);
-    for (let r = 0; r < RETURNS; r++) {
+    for (let r = 0; r < RING_RETURNS; r++) {
       const send = s.sends?.[r];
       if (!feeds || !send || send.db <= -70) continue;
-      sends[i * RETURNS + r] = dbToGain(send.db) * (send.pre ? 1 : dbToGain(s.volume));
+      sends[i * RING_RETURNS + r] = dbToGain(send.db) * (send.pre ? 1 : dbToGain(s.volume));
     }
-  });
-  for (let r = 0; r < RETURNS; r++) {
-    const s = returns[r];
-    if (s) pan(rings, n + r, !s.mute && (!returnSolo || s.solo) ? dbToGain(s.volume) : 0, s.pan);
   }
-  rings[(n + RETURNS) * 2] = 1;
-  rings[(n + RETURNS) * 2 + 1] = 1;
+  for (let r = 0; r < Math.min(returns.length, RING_RETURNS); r++) {
+    const s = returns[r]!;
+    pan(rings, RING_TRACKS + r, !s.mute && (!returnSolo || s.solo) ? dbToGain(s.volume) : 0, s.pan);
+  }
+  rings[MASTER_RING * 2] = 1;
+  rings[MASTER_RING * 2 + 1] = 1;
   return { rings, sends };
+}
+
+/**
+ * Like `mixInto`, with gains that move linearly from (gl0, gr0) at the first
+ * frame to (gl1, gr1) after the last: a fader or pan automated across a block.
+ * Equal ends are exactly `mixInto`.
+ */
+export function mixRamp(dst: Float32Array, dstOff: number, src: Float32Array, srcOff: number, frames: number, gl0: number, gr0: number, gl1: number, gr1: number): number {
+  if (gl0 === gl1 && gr0 === gr1) return mixInto(dst, dstOff, src, srcOff, frames, gl0, gr0);
+  let peak = 0;
+  const dl = (gl1 - gl0) / frames;
+  const dr = (gr1 - gr0) / frames;
+  for (let i = 0; i < frames; i++) {
+    const l = src[(srcOff + i) * 2]! * (gl0 + dl * i);
+    const r = src[(srcOff + i) * 2 + 1]! * (gr0 + dr * i);
+    dst[(dstOff + i) * 2] = dst[(dstOff + i) * 2]! + l;
+    dst[(dstOff + i) * 2 + 1] = dst[(dstOff + i) * 2 + 1]! + r;
+    const a = l < 0 ? -l : l;
+    const b = r < 0 ? -r : r;
+    if (a > peak) peak = a;
+    if (b > peak) peak = b;
+  }
+  return peak;
 }
 
 export function gainToDb(g: number): number {

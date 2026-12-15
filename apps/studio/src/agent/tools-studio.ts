@@ -2,7 +2,7 @@
  * The rest of the studio for agents: everything a person can do with the mouse and keys, so an agent can too.
  * docs/parity.md (checked by apps/studio/test/parity.test.ts) maps every human action to the tool that does it.
  */
-import { checkProject, emptyProject, LIVE, normalizeProject, PPQ, regionEnd, SCENES, TICKS_PER_BAR, TRACK_COLORS, TRACKS, type Region } from '@wubl/engine';
+import { chainCapacity, isTrackChain, checkProject, emptyProject, LIVE, normalizeProject, PPQ, regionEnd, SCENES, TICKS_PER_BAR, TRACK_COLORS, MAX_TRACKS, type Region } from '@wubl/engine';
 import { validTorusPattern } from '@wubl/protocol';
 import { demoProject } from '../demo.ts';
 import { downloadBlob } from '../persist.ts';
@@ -12,7 +12,7 @@ import { clipAudio, trackBounce } from './tools-audio.ts';
 import { CHAIN_ARG, chain0, chainLabel, chainWords, moduleIn } from './routing.ts';
 import { barTicks, beats, bool, intIn, numIn, obj, oneOf, opt, slot0, str, toBar, ToolError, track0, type AgentTool } from './args.ts';
 
-const T = { type: 'integer', minimum: 1, maximum: TRACKS };
+const T = { type: 'integer', minimum: 1, maximum: MAX_TRACKS };
 const S = { type: 'integer', minimum: 1, maximum: SCENES };
 const CHAIN = { type: 'integer', minimum: 0, maximum: 2 };
 const enumOf = (xs: readonly string[]) => ({ type: 'string', enum: xs });
@@ -65,7 +65,7 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
     run(store, a) {
       const chain = opt(a.track, chain0);
       const mod = opt(a.chain, (v) => intIn(v, 0, 2, 'chain'));
-      if (chain !== undefined && chain >= TRACKS) {
+      if (chain !== undefined && !isTrackChain(chain)) {
         if (mod === 0) throw new ToolError(`${chainWords(chain)} takes effects only: chain 1–2`);
         store.selectBus(chain, mod ?? 1);
         if (a.slot !== undefined || a.page !== undefined) store.select({ scene: opt(a.slot, slot0), page: opt(a.page, (v) => intIn(v, 1, 64, 'page') - 1) });
@@ -183,14 +183,14 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
         case 'move': {
           const to = opt(a.to_track, (v) => chain0(v, 'to_track')) ?? track;
           const toChain = intIn(a.to_chain ?? (chain === 0 ? 0 : 1), 0, 2, 'to_chain');
-          if (to >= TRACKS && (chain === 0 || toChain === 0)) throw new ToolError(`${chainWords(to)} takes effects only: move an effect to chain 1–2`);
-          if (to < TRACKS && chain !== 0 && toChain === 0) throw new ToolError('an effect goes to chain 1–2; chain 0 is the instrument');
+          if (!isTrackChain(to) && (chain === 0 || toChain === 0)) throw new ToolError(`${chainWords(to)} takes effects only: move an effect to chain 1–2`);
+          if (isTrackChain(to) && chain !== 0 && toChain === 0) throw new ToolError('an effect goes to chain 1–2; chain 0 is the instrument');
           const before = JSON.stringify(store.project);
           store.dropModule({ track, slot: chain }, { track: to, slot: toChain }, opt(a.copy, (v) => bool(v, 'copy')) ?? false);
           if (JSON.stringify(store.project) === before && (to !== track || toChain !== chain)) throw new ToolError(store.status || `could not move it to ${chainWords(to)} chain ${toChain}`);
           break;
         }
-        case 'duplicate': if (track >= TRACKS && (store.chainView(track).effects.length >= 2)) throw new ToolError(`${chainWords(track)} already has 2 effects`); store.duplicateModule(track, chain); break;
+        case 'duplicate': if (store.chainView(track).effects.length >= chainCapacity(track)) throw new ToolError(`${chainWords(track)} already has ${chainCapacity(track)} effects`); store.duplicateModule(track, chain); break;
         case 'bypass': if (!!ref.bypass !== (opt(a.on, (v) => bool(v, 'on')) ?? !ref.bypass)) store.toggleBypass(ref.id); break;
         case 'reload': await store.studio.reload(ref.id); break;
         case 'copy_settings': store.copyParams(ref); break;

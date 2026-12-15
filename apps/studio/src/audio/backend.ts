@@ -5,8 +5,8 @@ export const SAMPLE_RATE = 48000;
 export const BLOCK = 512;
 
 export type Command =
-  /** `bus`: the master chain is live; only its ring (the last) is mixed, the rest are metered. */
-  | { t: 'gains'; gains: Float32Array; master: number; bus?: boolean }
+  /** `direct`: per ring, 1 = the mixer sums it with its gains, 0 = metered only (the shell summed it elsewhere). */
+  | { t: 'gains'; gains: Float32Array; master: number; direct?: ArrayLike<number> }
   | { t: 'expectTracks'; mask: number[] }
   | { t: 'quiet'; until: number; reset?: boolean }
   | { t: 'click'; at: number; accent: boolean }

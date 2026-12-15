@@ -5,7 +5,7 @@
  *
  * Rendering stops live playback, as exporting does.
  */
-import { compileTempo, contextOf, MASTER_CHAIN, RETURN_A, returnsOf, songFrame, TICKS_PER_BAR, TRACKS, type Project } from '@wubl/engine';
+import { isTrackChain, compileTempo, contextOf, MASTER_CHAIN, RETURN_A, returnsOf, songFrame, TICKS_PER_BAR, type Project } from '@wubl/engine';
 import { SAMPLE_RATE, type RenderOut, type RenderWhat } from './audio/studio.ts';
 import type { Store } from './state.svelte.ts';
 import { BANDS, loudness, masking, segments, spectrum, stereo, observations, type Loudness, type Masking, type Spectrum, type Stereo } from './analysis/audio.ts';
@@ -153,7 +153,7 @@ export function summarise(r: Render): Summary {
     return { chain: s.chain, name: s.name, lufs: l.integrated_lufs, peak_dbfs: l.sample_peak_dbfs, spectrum: spectrum(s.pcm, sr) };
   });
   const audible = r.stems.filter((s, i) => stems[i]!.lufs !== null && s.chain !== MASTER_CHAIN);
-  const mask = masking(audible.map((s) => ({ name: s.chain < TRACKS ? `${s.chain + 1} ${s.name}` : s.name, pcm: s.pcm })), sr, r.bars);
+  const mask = masking(audible.map((s) => ({ name: isTrackChain(s.chain) ? `${s.chain + 1} ${s.name}` : s.name, pcm: s.pcm })), sr, r.bars);
   return {
     id: r.id, label: r.label, seconds: Math.round((r.master.length / 2 / sr) * 100) / 100, loudness: L, stereo: st, spectrum: sp, perBar, stems,
     masking: mask, observations: observations({ loudness: L, stereo: st, spectrum: sp, masking: mask }), renderMs: r.ms,

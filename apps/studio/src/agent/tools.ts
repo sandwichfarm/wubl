@@ -5,13 +5,13 @@
  * Every handler validates its own input: a connected agent is not the UI, and Store methods trust their callers.
  * Tracks, chain slots, clip slots and scenes are numbered from 1 here, as the musician sees them.
  */
-import { chainCapacity, chainEffects, chainInstrument, isBus, PPQ, SCENES, TICKS_PER_BAR, TRACKS, type DeviceRef, type Note } from '@wubl/engine';
+import { chainCapacity, chainEffects, chainInstrument, isBus, returnsOf, PPQ, SCENES, TICKS_PER_BAR, MAX_TRACKS, type DeviceRef, type Note } from '@wubl/engine';
 import type { Hello } from '@wubl/protocol';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import { isLocalKind, moduleHtml } from '../modules.ts';
 import type { Store } from '../state.svelte.ts';
 import { MODULE_GUIDE } from './prompt.ts';
-import { beats, bool, DryRun, intIn, mediaOf, numIn, obj, opt, slot0, str, ToolError, track0, type AgentTool, type Media } from './args.ts';
+import { beats, bindProject, bool, DryRun, intIn, mediaOf, numIn, obj, opt, slot0, str, ToolError, track0, type AgentTool, type Media } from './args.ts';
 import { LIBRARY_TOOLS } from './tools-library.ts';
 import { STUDIO_TOOLS } from './tools-studio.ts';
 import { ARRANGE_TOOLS } from './tools-arrange.ts';
@@ -21,7 +21,7 @@ import { BATCH_TOOLS } from './tools-batch.ts';
 import { CONTEXT_TOOLS } from './tools-context.ts';
 import { EARS_TOOLS } from './tools-ears.ts';
 import { COMPOSE_TOOLS } from './tools-compose.ts';
-import { busesOut, CHAIN_ARG, chain0, chainLabel, chainWords, moduleIn, sendsOut, setStrip, STRIP_ARG } from './routing.ts';
+import { bindReturns, busesOut, CHAIN_ARG, chain0, chainLabel, chainWords, moduleIn, sendsOut, setStrip, STRIP_ARG } from './routing.ts';
 
 export { ToolError, type AgentTool, type JsonSchema, type Media } from './args.ts';
 
@@ -86,7 +86,7 @@ export const TOOLS: readonly AgentTool[] = [
           playing_slot: store.tracks[i]?.slot != null ? store.tracks[i]!.slot! + 1 : null,
           instrument: t.instrument ? moduleSummary(store, t.instrument, 0) : null,
           effects: t.effects.map((e, j) => moduleSummary(store, e, j + 1)),
-          sends: sendsOut(t),
+          sends: sendsOut(t, p),
           clips: t.slots.flatMap((c, s) => (c ? [{ slot: s + 1, name: c.name, bars: c.lengthTicks / TICKS_PER_BAR, notes: c.notes.length, ...(c.audio ? { audio: true } : {}) }] : [])),
         })),
         ...busesOut(p, (e, chain) => moduleSummary(store, e, chain)),
@@ -177,7 +177,7 @@ export const TOOLS: readonly AgentTool[] = [
     name: 'write_clip',
     description: 'Write the notes of a clip in a track\'s slot, making the clip if the slot is empty. Notes start and last in beats (quarter notes) from the clip start; pitch is MIDI 0–127 (drums: 36 + voice); velocity 0–1. Replaces the clip\'s notes.',
     inputSchema: obj({
-      track: { type: 'integer', minimum: 1, maximum: TRACKS }, slot: { type: 'integer', minimum: 1, maximum: SCENES },
+      track: { type: 'integer', minimum: 1, maximum: MAX_TRACKS }, slot: { type: 'integer', minimum: 1, maximum: SCENES },
       bars: { type: 'integer', minimum: 1, maximum: 16 },
       notes: { type: 'array', maxItems: 1024, items: obj({ start: { type: 'number', minimum: 0 }, length: { type: 'number', exclusiveMinimum: 0 }, pitch: { type: 'integer', minimum: 0, maximum: 127 }, velocity: { type: 'number', minimum: 0, maximum: 1 } }, ['start', 'length', 'pitch']) },
     }, ['track', 'slot', 'bars', 'notes']),
@@ -205,7 +205,7 @@ export const TOOLS: readonly AgentTool[] = [
   {
     name: 'read_clip',
     description: 'Read the notes of the clip in a track\'s slot, in beats; for an audio clip also its sample, region, gain, warp and slices.',
-    inputSchema: obj({ track: { type: 'integer', minimum: 1, maximum: TRACKS }, slot: { type: 'integer', minimum: 1, maximum: SCENES } }, ['track', 'slot']),
+    inputSchema: obj({ track: { type: 'integer', minimum: 1, maximum: MAX_TRACKS }, slot: { type: 'integer', minimum: 1, maximum: SCENES } }, ['track', 'slot']),
     readOnly: true,
     run(store, a) {
       const c = store.project.tracks[track0(a.track)]!.slots[slot0(a.slot)];
@@ -218,7 +218,7 @@ export const TOOLS: readonly AgentTool[] = [
     description: 'Run the transport: play or stop, launch a clip (track + slot) or a scene, stop every clip, or set the tempo. A clip launched while stopped plays groove-only: the timeline stays silent and the song parked, and the transport stops when the last clip stops; play_song brings the song in under it (record on: the song plays along from the start).',
     inputSchema: obj({
       action: { type: 'string', enum: ['play', 'stop', 'launch_clip', 'launch_scene', 'stop_clips', 'play_song', 'tempo'] },
-      track: { type: 'integer', minimum: 1, maximum: TRACKS }, slot: { type: 'integer', minimum: 1, maximum: SCENES },
+      track: { type: 'integer', minimum: 1, maximum: MAX_TRACKS }, slot: { type: 'integer', minimum: 1, maximum: SCENES },
       scene: { type: 'integer', minimum: 1, maximum: SCENES }, bpm: { type: 'number', minimum: 20, maximum: 300 },
     }, ['action']),
     run(store, a) {
@@ -245,7 +245,7 @@ export const TOOLS: readonly AgentTool[] = [
   {
     name: 'create_module',
     description: `Write a new module (instrument or effect) as plain JavaScript and put it on a track. The studio wraps the code with its device SDK, starts it in quarantine, plays it once, and only then places it. If it is refused, the reason comes back: fix the code and call again.\n\n${MODULE_GUIDE}`,
-    inputSchema: obj({ name: { type: 'string', maxLength: 24 }, code: { type: 'string' }, track: { type: 'integer', minimum: 1, maximum: TRACKS } }, ['name', 'code']),
+    inputSchema: obj({ name: { type: 'string', maxLength: 24 }, code: { type: 'string' }, track: { type: 'integer', minimum: 1, maximum: MAX_TRACKS } }, ['name', 'code']),
     consequential: true,
     async run(store, a) {
       const name = str(a.name, 'name', 24).trim();
@@ -257,7 +257,7 @@ export const TOOLS: readonly AgentTool[] = [
   {
     name: 'load_module',
     description: 'Load a module someone built: either a published address (naddr1… / nevent1…) or the complete single-file HTML of a module. It is checked in quarantine (and played once, for HTML) before it goes on a track. Anything that fails is refused with the reason.',
-    inputSchema: obj({ address: { type: 'string' }, html: { type: 'string' }, title: { type: 'string', maxLength: 24 }, track: { type: 'integer', minimum: 1, maximum: TRACKS } }),
+    inputSchema: obj({ address: { type: 'string' }, html: { type: 'string' }, title: { type: 'string', maxLength: 24 }, track: { type: 'integer', minimum: 1, maximum: MAX_TRACKS } }),
     consequential: true,
     async run(store, a) {
       const track = opt(a.track, track0);
@@ -302,6 +302,8 @@ export async function runTool(store: Store, name: string, input: unknown): Promi
   if (!tool.readOnly && store.agentMode === 'suggest' && !SUGGEST_OK.has(name) && !(typeof action === 'string' && READ_ACTIONS[name]?.includes(action))) {
     return { ok: false, error: `the musician has the agent in SUGGEST mode: ${name} would change the project. Analyse, listen and recommend instead; they can switch the mode in the AGENT panel.` };
   }
+  bindProject(() => store.project);
+  bindReturns(() => returnsOf(store.project).length);
   try {
     const args = (input ?? {}) as Record<string, unknown>;
     // One call is one undo step, marked as the agent's, whatever it changes; a call that fails changes nothing.

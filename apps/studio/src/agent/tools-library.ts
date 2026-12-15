@@ -9,7 +9,7 @@ import { render as renderExport, stemTracks, exportAndDownload } from '../export
 import * as midiArgs from './args.ts';
 import { SCENES as MIDI_SCENES } from '@wubl/engine';
 import { midiMap, sourceLabel, targetLabel, type MidiTarget } from '../midi-map.ts';
-import { TRACKS } from '@wubl/engine';
+import { MAX_TRACKS } from '@wubl/engine';
 import { intIn, obj, oneOf, opt, str, ToolError, track0 } from './args.ts';
 import { CHAIN_ARG, chain0, moduleIn } from './routing.ts';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
@@ -66,7 +66,7 @@ const PROJECT_TOOLS: AgentTool[] = [
   {
     name: 'export_stems',
     description: 'Render audio as the EXPORT dialog (⌘E) does. what: song (the timeline if it has regions, else every scene twice), scene (the selected scene ×4) or loop (the timeline loop brace; fails if none). as: mix (one WAV), stems (one WAV per track, post-fader, all the same length) or mix+stems. tail: 0, 2 or 4 seconds. tracks: the 1-based tracks to stem (default every track with an instrument). download (default true) saves the files for the person. Returns file names and byte sizes.',
-    inputSchema: { type: 'object', properties: { what: { type: 'string', enum: EXPORT_WHAT }, as: { type: 'string', enum: EXPORT_AS }, tail: { type: 'number', enum: [0, 2, 4] }, tracks: { type: 'array', items: { type: 'integer', minimum: 1, maximum: TRACKS } }, download: { type: 'boolean' } }, additionalProperties: false },
+    inputSchema: { type: 'object', properties: { what: { type: 'string', enum: EXPORT_WHAT }, as: { type: 'string', enum: EXPORT_AS }, tail: { type: 'number', enum: [0, 2, 4] }, tracks: { type: 'array', items: { type: 'integer', minimum: 1, maximum: MAX_TRACKS } }, download: { type: 'boolean' } }, additionalProperties: false },
     async run(store: Store, a) {
       const what = opt(a.what, (v) => oneOf(v, EXPORT_WHAT, 'what')) ?? 'song';
       const as = opt(a.as, (v) => oneOf(v, EXPORT_AS, 'as')) ?? 'stems';

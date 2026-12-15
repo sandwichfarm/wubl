@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { emptyProject, MASTER_CHAIN, RETURN_A, RETURN_B, returnsOf, withSend, type Project } from '@wubl/engine';
-import { ToolError } from '../src/agent/args.ts';
-import { busesOut, chain0, chainLabel, moduleIn, parseSends, sendsOut, setStrip } from '../src/agent/routing.ts';
+import { emptyProject, MASTER_CHAIN, newTrack, RETURN_A, RETURN_B, returnsOf, withSend, type Project } from '@wubl/engine';
+import { bindProject, ToolError } from '../src/agent/args.ts';
+import { bindReturns, busesOut, chain0, chainLabel, moduleIn, parseSends, sendsOut, setStrip } from '../src/agent/routing.ts';
 
 const base = (): Project => {
   const p = emptyProject('t');
@@ -39,10 +39,19 @@ const run = (s: ReturnType<typeof standIn>, a: Record<string, unknown>) => setSt
 
 describe('agent routing arguments', () => {
   it('tracks, returns and the master chain', () => {
+    bindProject(() => emptyProject());
+    bindReturns(() => 2);
     expect([chain0(1), chain0(8), chain0('A'), chain0('b'), chain0('master'), chain0('3')]).toEqual([0, 7, RETURN_A, RETURN_B, MASTER_CHAIN, 2]);
     expect(() => chain0(9)).toThrow(ToolError);
-    expect(() => chain0('C')).toThrow(ToolError);
-    expect(() => chain0('master', 'track', false)).toThrow(/"A" or "B"$/);
+    expect(() => chain0('C')).toThrow(/no return C/);
+    expect(() => chain0('master', 'track', false)).toThrow(/"A", "B"$/);
+    // More tracks and returns: the arguments follow the project.
+    bindProject(() => ({ ...emptyProject(), tracks: Array.from({ length: 12 }, (_, i) => newTrack(i)) }));
+    bindReturns(() => 3);
+    expect([chain0(12), chain0('C')]).toEqual([11, RETURN_A + 2]);
+    expect(() => chain0(13)).toThrow(ToolError);
+    bindProject(null);
+    bindReturns(() => 2);
     expect([0, RETURN_A, RETURN_B, MASTER_CHAIN].map(chainLabel)).toEqual([1, 'A', 'B', 'master']);
   });
 

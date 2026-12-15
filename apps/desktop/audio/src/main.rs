@@ -48,7 +48,7 @@ fn telemetry(p: Arc<Pipes>) {
             if r.frame / 1024 != last_meter {
                 last_meter = r.frame / 1024;
                 send_json(
-                    json!({"t":"meters","frame":r.frame,"peaks":r.peaks,"master":r.master,"starved":r.starved,
+                    json!({"t":"meters","frame":r.frame,"peaks":&r.peaks[..],"master":r.master,"starved":&r.starved[..],
                     "callbacks":r.callbacks,"dropped":p.dropped.load(Relaxed),"late":r.late,"onset":r.onset,
                     "margin":r.margin,"maxMicros":r.max_micros,"buffer":r.buffer}),
                 );
@@ -187,9 +187,9 @@ mod tests {
         p[0] = 1;
         assert!(super::decode(&p, 0).is_some());
         assert!(super::decode(&p[1..], 0).is_none());
-        p[1] = 10; // the master chain's ring
+        p[1] = 40; // the master chain's ring
         assert!(super::decode(&p, 0).is_some());
-        p[1] = 11;
+        p[1] = 41;
         assert!(super::decode(&p, 0).is_none());
         p[1] = 1;
         p[10..14].copy_from_slice(&f32::NAN.to_le_bytes());

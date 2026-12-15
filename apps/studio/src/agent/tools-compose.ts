@@ -4,14 +4,14 @@
  * humanising into a clip's notes; transform_notes edits selected notes in place (or into another slot) without
  * rewriting the clip. Everything ends as ordinary notes the musician can edit (music/pattern.ts, music/transform.ts).
  */
-import { SCENES, TICKS_PER_BAR, TRACKS, type Note } from '@wubl/engine';
+import { SCENES, TICKS_PER_BAR, MAX_TRACKS, type Note } from '@wubl/engine';
 import type { Store } from '../state.svelte.ts';
 import { compilePattern } from '../music/pattern.ts';
 import { PatternError, noteName } from '../music/theory.ts';
 import { transformNotes } from '../music/transform.ts';
 import { intIn, obj, oneOf, opt, slot0, ToolError, track0, type AgentTool } from './args.ts';
 
-const T = { type: 'integer', minimum: 1, maximum: TRACKS };
+const T = { type: 'integer', minimum: 1, maximum: MAX_TRACKS };
 const S = { type: 'integer', minimum: 1, maximum: SCENES };
 const OWN = new Set(['track', 'slot', 'mode', 'name']);
 const SPEC_KEYS = ['grid', 'bars', 'pattern', 'euclid', 'velocity', 'chords', 'roman', 'key', 'duration', 'durations', 'voicing', 'voice_leading', 'register', 'bass', 'strum_ms', 'rhythm', 'arp', 'melody', 'octave', 'notes', 'swing', 'humanise', 'probability', 'seed', 'transpose'];

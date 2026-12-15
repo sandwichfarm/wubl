@@ -3,14 +3,14 @@
  * actions. Bars count from 1 (fractions allowed), tracks and scenes from 1, chain slots 0 (instrument) to 2.
  * Only types come from the store, so the tests run these against a stand-in.
  */
-import { FOLLOW_ACTIONS, MAX_BPM, MIN_BPM, PPQ as PPQ_, SCENES, TICKS_PER_BAR, TRACKS, type AutoPoint, type DeviceRef, type FollowAction } from '@wubl/engine';
+import { FOLLOW_ACTIONS, MAX_BPM, MIN_BPM, PPQ as PPQ_, SCENES, TICKS_PER_BAR, MAX_TRACKS, type AutoPoint, type DeviceRef, type FollowAction } from '@wubl/engine';
 import type { Store } from '../state.svelte.ts';
 import { autoLane } from '../arrange.ts';
 import { CURVE_SHAPES, curvePoints, mergeCurve, type LfoWave } from '../music/sections.ts';
 import { sectionSpan } from './tools-context.ts';
 import { barTicks, intIn, numIn, obj, oneOf, opt, toBar, ToolError, track0, type AgentTool } from './args.ts';
 
-const T = { type: 'integer', minimum: 1, maximum: TRACKS };
+const T = { type: 'integer', minimum: 1, maximum: MAX_TRACKS };
 const enumOf = (xs: readonly string[]) => ({ type: 'string', enum: xs });
 const BAR = { type: 'number', minimum: 1 };
 

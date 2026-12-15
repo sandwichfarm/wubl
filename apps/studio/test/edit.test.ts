@@ -90,7 +90,8 @@ describe('tracks', () => {
     expect(b.instrument!.params).toEqual(a.instrument!.params);
     expect(b.effects[0]!.id).not.toBe('fx-a');
     expect(d.tracks[2]!.name).toBe('T1');
-    expect(d.tracks).toHaveLength(8);
+    // There is room to grow: the copy is a new track.
+    expect(d.tracks).toHaveLength(9);
     expect(d.arrangement!.lanes[1]).toHaveLength(1);
     expect(d.arrangement!.lanes[1]![0]!.id).not.toBe('r0');
   });

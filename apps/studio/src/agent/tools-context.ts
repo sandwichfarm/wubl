@@ -3,12 +3,13 @@
  * the musician's locks (brief); named sections of the song and bar surgery across every track (sections); saved
  * variants of the whole project to try ideas side by side and keep only the parts that win (variant).
  */
-import { allChains, contextOf, MAX_VARIANTS, newId, normalizeBrief, TICKS_PER_BAR, TRACKS, withoutContext, type ContextNote, type Project, type Section, type Variant } from '@wubl/engine';
+import { allChains, contextOf, MAX_VARIANTS, newId, normalizeBrief, TICKS_PER_BAR, MAX_TRACKS, withoutContext, type ContextNote, type Project, type Section, type Variant } from '@wubl/engine';
 import type { Store } from '../state.svelte.ts';
 import { copyTime, insertTime, layoutSections, removeTime } from '../music/sections.ts';
 import { barTicks, intIn, numIn, obj, oneOf, opt, str, toBar, ToolError, track0, type AgentTool } from './args.ts';
+import { chainWords } from './routing.ts';
 
-const T = { type: 'integer', minimum: 1, maximum: TRACKS };
+const T = { type: 'integer', minimum: 1, maximum: MAX_TRACKS };
 const enumOf = (xs: readonly string[]) => ({ type: 'string', enum: xs });
 const BAR = { type: 'number', minimum: 1 };
 
@@ -29,7 +30,7 @@ function lockOut(p: Project, id: string): string {
   for (const c of allChains(p)) {
     const all = [c.instrument, ...c.effects];
     const j = all.findIndex((d) => d?.id === dev);
-    if (j >= 0) return `${param ? `param ${param} of ` : ''}${all[j]!.kind} (${c.chain < TRACKS ? `track ${c.chain + 1}` : c.chain === TRACKS ? 'return A' : c.chain === TRACKS + 1 ? 'return B' : 'master'} chain ${j})`;
+    if (j >= 0) return `${param ? `param ${param} of ` : ''}${all[j]!.kind} (${chainWords(c.chain)} chain ${j})`;
   }
   return id;
 }
