@@ -39,6 +39,7 @@ export const KEYMAP: readonly { group: string; keys: string; does: string }[] = 
   { group: 'TIMELINE', keys: '←→ · ⌥←→ · HOME', does: 'Move the position · nudge the region · song start' },
   { group: 'TIMELINE', keys: '⌘D · ⌘C ⌘X ⌘V · BKSP', does: 'Duplicate · copy, cut, paste at the position · delete' },
   { group: 'TIMELINE', keys: 'L · RULER DRAG', does: 'Loop the selected region (or toggle) · draw the loop brace' },
+  { group: 'TIMELINE', keys: '⇧A · AUTO · RIGHT-CLICK', does: 'Show / hide every automation lane · one track’s lane · from any lane or region menu' },
   { group: 'TIMELINE', keys: '● + LAUNCH · ↩', does: 'Record GROOVE launches as regions · hand every track back' },
   { group: 'DECK', keys: 'PADS · ENCODERS', does: 'Launch / stop the selected scene · Q vol W pan E R the module page' },
   { group: 'ROLL', keys: 'CLICK · DRAG · ⌥CLICK', does: 'Add · lengthen · delete; ⇧CLICK selects several' },

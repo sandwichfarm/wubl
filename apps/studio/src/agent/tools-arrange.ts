@@ -13,12 +13,12 @@ const enumOf = (xs: readonly string[]) => ({ type: 'string', enum: xs });
 const BAR = { type: 'number', minimum: 1 };
 
 const TEMPO_ACTIONS = ['list', 'add', 'move', 'set', 'ramp', 'remove'] as const;
-const AUTO_ACTIONS = ['list', 'add_lane', 'set_points', 'clear'] as const;
+const AUTO_ACTIONS = ['list', 'add_lane', 'show_all', 'hide_all', 'set_points', 'clear'] as const;
 const FOLLOW_TOOL_ACTIONS = ['set', 'clear'] as const;
 
 /** The parts of the store these tools use. */
 type ArrangeStore = Pick<Store, 'project' | 'arrangement' | 'tempoAt' | 'addTempo' | 'moveTempo' | 'setTempo' | 'setTempoRamp' | 'removeTempo'
-  | 'automatable' | 'setAutomation' | 'clearAutomation' | 'showAutomation' | 'autoShown' | 'setSceneFollow'>;
+  | 'automatable' | 'setAutomation' | 'clearAutomation' | 'showAutomation' | 'showAllAutomation' | 'autoShown' | 'setSceneFollow'>;
 
 const bpmIn = (v: unknown) => numIn(v, MIN_BPM, MAX_BPM, 'bpm');
 
@@ -96,7 +96,7 @@ export const ARRANGE_TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'automation',
-    description: 'Param automation on the timeline: a lane per (module, param) whose value changes over the song (it plays while the track plays its timeline). A module is track + chain (0 instrument, 1–2 effects); param is its id (describe_module lists them); values are in the param\'s own units, inside its min..max. list (every lane; with track, also that track\'s params); add_lane (shows the lane under the track, as the ▸ toggle does); set_points (points: [{bar, value}], replaces the lane; the value holds before the first and after the last point and moves in straight lines between); clear (removes the lane\'s points).',
+    description: 'Param automation on the timeline: a lane per (module, param) whose value changes over the song (it plays while the track plays its timeline). A module is track + chain (0 instrument, 1–2 effects); param is its id (describe_module lists them); values are in the param\'s own units, inside its min..max. list (every lane; with track, also that track\'s params); add_lane (shows the lane under the track, as its A toggle does); show_all / hide_all (every track\'s lane, as the AUTOMATION button and ⇧A do; no track or param); set_points (points: [{bar, value}], replaces the lane; the value holds before the first and after the last point and moves in straight lines between); clear (removes the lane\'s points).',
     inputSchema: obj({
       action: enumOf(AUTO_ACTIONS), track: T, chain: { type: 'integer', minimum: 0, maximum: 2 }, param: { type: 'string' },
       points: { type: 'array', maxItems: 512, items: { type: 'object', properties: { bar: BAR, value: { type: 'number' } }, required: ['bar', 'value'], additionalProperties: false } },
@@ -109,6 +109,10 @@ export const ARRANGE_TOOLS: readonly AgentTool[] = [
           lanes: (store.arrangement.automation ?? []).map((l) => laneOut(store, l.device, l.param)).filter((x) => x && (track === undefined || x.track === track + 1)),
           ...(track !== undefined ? { params: store.automatable(track).map((x) => ({ chain: placeOf(store, x.device)?.chain ?? 0, module: x.module, param: x.param, name: x.name, min: x.min, max: x.max })) } : {}),
         };
+      }
+      if (act === 'show_all' || act === 'hide_all') {
+        store.showAllAutomation(act === 'show_all');
+        return { ok: true, shown: store.project.tracks.flatMap((t, i) => (store.autoShown[t.id] ? [i + 1] : [])) };
       }
       const { track, ref, spec } = paramOf(store, a);
       if (act === 'add_lane') store.showAutomation(track, true, { device: ref.id, param: spec.param });
