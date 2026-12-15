@@ -236,6 +236,10 @@ export const PARITY: readonly ParityRow[] = [
   { area: 'Audio', action: 'Arm / record a take', human: 'ARM, ● and launch', tool: 'record.arm', why: 'the agent arms; the browser asks the person for the mic' },
   // listening, composing and context (agent-native workstation)
   { area: 'Listening', action: 'Render a stretch and measure it (loudness, peak, balance, masking)', human: 'EARS › RENDER', tool: 'render_preview' },
+  { area: 'Proposals', action: 'See the agent\'s proposals and how each was decided', human: 'AGENT › PROPOSALS list', tool: 'proposals' },
+  { area: 'Proposals', action: 'Accept / reject one proposal, or all', human: 'AGENT › PROPOSALS ✓ ✕, ACCEPT ALL, REJECT ALL', why: 'the musician\'s decision on the agent\'s own changes; the agent sees the outcome through proposals and the next turn' },
+  { area: 'Proposals', action: 'Take back the last accept or reject', human: 'AGENT › PROPOSALS UNDO', why: 'the musician\'s decision; the agent sees the outcome through proposals' },
+  { area: 'Proposals', action: 'A/B a proposal (hear the project without it)', human: 'AGENT › PROPOSALS A/B', why: 'an audition for the musician; the agent compares with render_preview and variant' },
   { area: 'Listening', action: 'Look closer: spectrum, masking, groove, dynamics, one stem, a reference sample', human: 'EARS pane', tool: 'analyse_audio' },
   { area: 'Listening', action: 'Compare versions at matched loudness', human: 'listening to both, A/B', tool: 'compare_audio' },
   { area: 'Listening', action: 'Read what happens musically (key, chords, ranges, repetition)', human: 'reading the clips', tool: 'analyse_music' },

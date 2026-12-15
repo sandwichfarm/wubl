@@ -16,6 +16,7 @@ import * as arr from './arrange.ts';
 import { quantiseNotes, type QuantiseOptions } from './quantise.ts';
 import { describeChange, historyRows, type Actor, type HistoryRow, type Step } from './history.ts';
 import { AGENT_MODES, guardViolation, type AgentMode } from './agent/guard.ts';
+import { decisionsNote, MAX_PENDING, touched, tryRevert, type Proposal, type ProposalStatus } from './agent/proposals.ts';
 import { ToolError } from './agent/args.ts';
 import type { Summary as EarsSummary } from './ears.ts';
 import { withContext, type ProjectContext } from '@wubl/engine';
@@ -208,6 +209,16 @@ export class Store {
   bench = $state.raw<BenchView | null>(null);
   /** Track ids the agent may change in assist mode. */
   agentScope = $state.raw<string[]>([]);
+  /** COLLABORATE mode: the agent's changes, each heard at once but kept only when the musician accepts it (agent/proposals.ts). */
+  proposals = $state.raw<Proposal[]>([]);
+  /** A proposal being auditioned without its change (A/B): the project as it is with the change, to come back to. */
+  audition = $state.raw<{ id: number; withChange: Project } | null>(null);
+  private proposalSeq = 0;
+  /** Accept/reject decisions, newest last, so one click takes the last one back. */
+  private decisions: { ids: number[]; was: ProposalStatus[]; undoAt: number | null }[] = [];
+  decisionCount = $state(0);
+  /** The proposal under the musician's pointer in the AGENT panel: its tracks are the ones highlighted. */
+  proposalFocus = $state<number | null>(null);
   /** An open transaction: every edit inside it is one step (an agent tool call, a multi-part action). */
   private txn: { label?: string; step: Step | null } | null = null;
   private coalesceKey = '';
@@ -797,6 +808,127 @@ export class Store {
     if (!this.txn) return;
     this.txn.label = label;
     if (this.txn.step) { this.txn.step.label = label; this.syncHistory(); }
+  }
+
+  // ---------------------------------------------------------------- proposals (COLLABORATE mode)
+
+  /** Pending proposals: in COLLABORATE mode the agent stops and asks once MAX_PENDING wait. */
+  get pendingProposals(): Proposal[] { return this.proposals.filter((p) => p.status === 'pending'); }
+
+  /** Track ids to highlight: the focused proposal's, else every pending proposal's. */
+  get proposedTracks(): Set<string> {
+    const f = this.proposals.find((p) => p.id === this.proposalFocus && p.status === 'pending');
+    return new Set((f ? [f] : this.pendingProposals).flatMap((p) => p.tracks));
+  }
+
+  /** Why the agent may not make another change now, or null. */
+  proposalBlock(): string | null {
+    if (this.agentMode !== 'collaborate') return null;
+    if (this.audition) return 'the musician is auditioning one of your proposals (A/B): wait until they finish';
+    const n = this.pendingProposals.length;
+    return n >= MAX_PENDING ? `${n} of your changes wait for the musician to accept or reject (COLLABORATE mode). Stop here: summarise them and ask; carry on once they have decided.` : null;
+  }
+
+  /** Record what one agent tool call changed as a proposal (COLLABORATE mode). */
+  recordProposal(tool: string, input: unknown, before: Project): Proposal | null {
+    const after = this.project;
+    if (after === before || this.agentMode !== 'collaborate') return null;
+    const { tracks, parts } = touched(before, after);
+    const label = this.undoStack.at(-1)?.label ?? tool;
+    const p: Proposal = { id: ++this.proposalSeq, tool, input, label, before, after, tracks, parts, status: 'pending' };
+    this.proposals = [...this.proposals.slice(-99), p];
+    return p;
+  }
+
+  /** Keep proposals (they are already in the project). */
+  acceptProposals(ids: readonly number[]): void {
+    const list = this.proposals.filter((p) => ids.includes(p.id) && p.status === 'pending');
+    if (!list.length) return;
+    this.endAudition();
+    this.decisions.push({ ids: list.map((p) => p.id), was: list.map((p) => p.status), undoAt: null });
+    this.setStatus(list.map((p) => p.id), 'accepted');
+  }
+
+  /**
+   * Take proposals back out, newest first, as one undo step. A proposal a later pending change built on can't go on
+   * its own: the reason comes back and nothing changes.
+   */
+  async rejectProposals(ids: readonly number[]): Promise<string | null> {
+    const list = this.proposals.filter((p) => ids.includes(p.id) && p.status === 'pending').reverse();
+    if (!list.length) return null;
+    this.endAudition();
+    let project = this.project;
+    for (const p of list) {
+      const r = tryRevert(project, p);
+      if ('conflict' in r) return `can't reject "${p.label}" on its own: a later change builds on it (${r.conflict}); reject that one first`;
+      project = r.project;
+    }
+    const at = this.undoCount;
+    await this.transact(() => this.swapProject(() => project, { label: list.length > 1 ? `reject ${list.length} proposals` : `reject: ${list[0]!.label}` }), { actor: 'you' });
+    this.decisions.push({ ids: list.map((p) => p.id), was: list.map((p) => p.status), undoAt: this.undoCount > at ? this.undoCount : null });
+    this.setStatus(list.map((p) => p.id), 'rejected');
+    return null;
+  }
+
+  /** Take back the last accept or reject: a rejected change comes back into the project. */
+  undoDecision(): void {
+    const d = this.decisions.pop();
+    if (!d) return;
+    this.endAudition();
+    if (d.undoAt !== null && this.undoCount === d.undoAt) this.undo();
+    else if (d.undoAt !== null) {
+      // Edits came after the reject: put the changes back the same way they were taken out.
+      let project = this.project;
+      for (const id of [...d.ids].reverse()) {
+        const p = this.proposals.find((x) => x.id === id);
+        if (!p) continue;
+        const r = tryRevert(project, { before: p.after, after: p.before });
+        if ('conflict' in r) { this.decisions.push(d); return; }
+        project = r.project;
+      }
+      this.swapProject(() => project, { label: 'undo reject' });
+    }
+    this.proposals = this.proposals.map((p) => {
+      const i = d.ids.indexOf(p.id);
+      return i < 0 ? p : { ...p, status: d.was[i]!, told: false };
+    });
+    this.decisionCount = this.decisions.length;
+  }
+
+  /** A/B: hear the project without one pending proposal's change, then with it again. */
+  toggleAudition(id: number): string | null {
+    if (this.audition) {
+      const back = this.audition;
+      this.endAudition();
+      if (back.id === id) return null;
+    }
+    const p = this.proposals.find((x) => x.id === id && x.status === 'pending');
+    if (!p) return null;
+    const r = tryRevert(this.project, p);
+    if ('conflict' in r) return 'a later change builds on this one: audition that first';
+    const withChange = this.project;
+    this.swapProject(() => r.project, { history: false });
+    this.audition = { id, withChange };
+    return null;
+  }
+
+  endAudition(): void {
+    const a = this.audition;
+    if (!a) return;
+    this.audition = null;
+    this.swapProject(() => a.withChange, { history: false });
+  }
+
+  /** What the musician decided since the agent last heard, once (the next turn's context and the proposals tool). */
+  takeDecisionsNote(): string | null {
+    const note = decisionsNote(this.proposals);
+    if (note) this.proposals = this.proposals.map((p) => (p.status !== 'pending' && !p.told ? { ...p, told: true } : p));
+    return note;
+  }
+
+  private setStatus(ids: readonly number[], status: ProposalStatus): void {
+    this.proposals = this.proposals.map((p) => (ids.includes(p.id) ? { ...p, status, told: false } : p));
+    this.decisionCount = this.decisions.length;
   }
 
   /** Pick what the agent may do (agent/guard.ts). Assist starts on the selected track when none is picked. */

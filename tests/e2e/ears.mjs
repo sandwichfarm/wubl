@@ -131,6 +131,8 @@ try {
   await page.goto(`http://127.0.0.1:${PORT}/?starter`);
   await page.evaluate(() => { indexedDB.deleteDatabase('wubl'); indexedDB.deleteDatabase('wubl-modules'); localStorage.clear(); });
   await page.evaluate(() => localStorage.setItem('wubl.agent', JSON.stringify({ apiKey: 'sk-ant-test', model: 'claude-opus-5-5', effort: 'medium', baseURL: 'https://stub.wubl.test' })));
+  // These scripts make far more edits in a row than COLLABORATE lets wait for review: they run as AUTOPILOT (applied directly).
+  await page.evaluate(() => localStorage.setItem('wubl.agentMode', 'autopilot'));
   await page.reload();
   await page.mouse.click(700, 450);
   await page.waitForFunction(() => window.__wubl?.devices.length >= 7 && window.__wubl.devices.every((d) => d.status === 'streaming'), null, { timeout: 30000 });
