@@ -6,13 +6,13 @@ What [the feedback from an agent working inside wubl](https://github.com/sandwic
 
 | Area | Feature | Tool / place | Notes |
 |---|---|---|---|
-| Ears | Render a stretch (bars, section, scene, clip, loop) with every track's stem in one offline pass, and measure it | `render_preview` | integrated / short-term LUFS, loudness range, true peak (4× oversampled), crest, correlation, width, mono loss, 7-band balance, centroid, LUFS per bar, per-track LUFS and peak, masking, observations |
+| Ears | Render a stretch (bars, section, scene, clip, loop) with every track's stem in one offline pass, and measure it | `render_preview` | integrated / short-term LUFS, loudness range, true peak (4× oversampled), crest, correlation, width, mono loss, 7-band balance, centroid, LUFS per bar, per-track LUFS and peak, masking, and an assessment kept apart from the numbers (see [Reading measurements in context](#reading-measurements-in-context)) |
 | Ears | A spectrogram picture (log frequency, bar lines) to the model | `render_preview` / `analyse_audio` `attach: ["spectrogram"]` | Claude gets it as an image in the tool result; chat providers as an image part; MCP as `image` content; never saved with the conversation |
 | Ears | A WAV of the render for models that hear | `attach: ["audio"]` | 16 kHz mono; MCP `audio` content, OpenAI-style `input_audio`; Claude is told it was not sent |
 | Ears | Spectrum, masking, groove, dynamics, one stem | `analyse_audio` | groove: onsets vs the 1/16 grid, swing, onsets per bar, timing relative to another track (is the bass late on the kick?); dynamics per section (is the drop louder than the build?) |
 | Ears | Reference analysis of a stored sample | `analyse_audio what: reference` | loudness, balance, stereo, tempo estimate, key (chroma + Krumhansl), pitch (YIN), length |
 | Ears | Compare versions at matched loudness | `compare_audio` | two renders, or saved variants rendered over the same bars (the project is swapped in and put back); band deltas after gain matching, difference in dB, a sentence |
-| Ears | EARS pane | right pane › EARS | the last render's numbers, balance bars, loudness per bar, tracks, clashes, observations; RENDER button |
+| Ears | EARS pane | right pane › EARS | the last render's numbers (dimmed with ? when too short or repetitive to read, and why), readings with stance and confidence against the profile or your targets (picker), balance bars, loudness per bar, tracks, clashes; RENDER button |
 | Musical sense | What happens in the notes | `analyse_music` | key, chords per bar, progression, tension, per-track role / range / density / velocity / timing / repetition, register overlap, motifs, arrangement energy and contrast, observations (kick/bass coincidence, unchanged stretches, notes across chord changes, stuck notes, out-of-key notes) |
 | Composition | Drum grids | `write_pattern pattern` | `X x o 1–9 . _ r R f ?` accents, ghosts, ties, ratchets, flams, chance; rows by the module's voice names |
 | Composition | Euclidean rhythms | `write_pattern euclid` | hits, steps, rotate |
@@ -27,7 +27,8 @@ What [the feedback from an agent working inside wubl](https://github.com/sandwic
 | Arrangement | Named sections with intended energy | `sections` | set, edit, duplicate, remove, move_to |
 | Arrangement | Insert / remove bars across every track | `sections insert_bars / remove_bars` | regions (split at the cut), automation, tempo points, markers, loop and later sections move together |
 | Arrangement | Shaped automation | `automation curve` | linear, exponential, logarithmic, S-curve, steps, hold, tempo-synced LFO (sine, triangle, square, saw, ramp down); relative to a section |
-| Context | A brief saved with the project | `brief` | title, genre, key, bpm, mood, production intentions, constraints, references, prose |
+| Context | A brief saved with the project | `brief` | title, genre, key, bpm, mood, production intentions, constraints, references, prose, reference targets |
+| Context | Reference targets: your own ranges, a chosen genre profile, or ranges measured on a reference recording | `brief targets` · BRIEF pane › REFERENCE TARGETS | LUFS, true peak, loudness range, crest, tilt, width and four band groups; they replace the genre profile when judging a mix |
 | Context | Track roles, named motifs, notes and decisions with reasons | `brief role / motif / note` | the agent's reasons are kept for the musician and the next session |
 | Context | BRIEF pane | right pane › BRIEF | brief, sections with their energy, locks, notes and decisions, variants with RESTORE |
 | Control | Locks: tracks, clips, modules, single params, tempo, arrangement, brief | BRIEF pane | checked on every agent edit (`agent/guard.ts`); an agent can read but not change them |
@@ -58,11 +59,11 @@ Speed: listening went from 2.2 s (play and wait while `get_levels` listens) to 0
 
 | Planted or asked | Before (`get_levels`) | After |
 |---|---|---|
-| Master driven into clipping (+6 dB on four tracks and the master) | sample peaks per module | "true peak +14.4 dBTP: it will clip after encoding", "+3.8 LUFS integrated: streaming services will turn it down about 18 dB" |
-| Two tracks fighting in the low end | — | masking: "5 BASS and 6 BASS share sub in bars 1–4 (severity 1.00)" |
+| Master driven into clipping (+6 dB on four tracks and the master) | sample peaks per module | technical, 0.95: "true peak +14.4 dBTP: it clips, and will clip again after lossy encoding"; info: "at +3.8 LUFS, services that normalise to −14 LUFS play it about 18 dB quieter" |
+| Two tracks fighting in the low end | — | masking: "5 BASS and 6 BASS both carry sub in segments 1–4 (overlap 1.00); fine if one is meant to sit under the other" |
 | Does the bass sit on the kick? | — | groove relative: "tight with track 1 by 1.5 ms" (11 of 14 onsets) |
 | Is the drop louder than the build? | — | LUFS per bar and per section |
-| Dull or harsh? | — | balance by band against a typical mix ("muffled: high_mid 18.3 dB below…") |
+| Dull or harsh? | — | tilt and band groups against the genre profile or your targets, read against the brief ("little top end … the brief asks for this ("dark"), so it reads as intended") |
 | Key, chords, repetition | — | `analyse_music` (D major on the starter) |
 | Two versions, which is better? | — | `compare_audio`, loudness-matched |
 
@@ -82,3 +83,32 @@ Deferred, with the reason:
 - AUTO is enforced exactly like COLLAB; the mode reaches the model through `brief get` and the refusals, not the system prompt.
 - Locks and modes are checked on project edits and on undo. Library actions that are not project edits (deleting a saved project, a sample or a preset) are refused in SUGGEST but not checked against locks.
 - The `analyse_audio` reference path (a stored sample) is unit-tested in the library but was not run in the e2e.
+
+## Reading measurements in context
+
+Analysis informs the musician's judgement; it does not replace it. `analysis/audio.ts` measures and `analysis/judge.ts` reads, and the two stay apart in every result:
+
+- **Measured**: the numbers. Each one comes with a reliability (0..1) for the length and kind of audio it was taken from, and the reason when that is low. Minimum durations: integrated loudness 3 s, crest and stereo 1 s, spectrum 2 s, clashes 4 s, loudness range 30 s *of music that changes*. A loop, scene or clip, or bars whose loudness varies by less than 1.5 LU, counts as repeating. Its loudness range is reported but never read, so "1.4 LU over 8 s of a four-bar groove" is no longer called compression.
+- **Readings**: interpretations. Each has a confidence, a stance and a basis:
+
+  | Stance | Meaning | Example |
+  |---|---|---|
+  | `technical` | true for any style | clipping, cancellation in mono, silence |
+  | `outside` | departs from your targets or the genre profile | "quieter than usual at −19.4 LUFS, as a mix before mastering often is" |
+  | `warned` | departs in a direction the brief warns against | "not too dark" in the constraints |
+  | `intended` | departs in a direction the brief asks for | "little top end … the brief asks for this ("dark", "smoky")" |
+  | `info` | worth knowing, not a judgement | streaming normalisation, two parts sharing a band |
+
+- **Context**: what the readings were judged against. In order: your targets (`brief.targets`, set in the BRIEF pane or with `brief targets`, typed or measured on a reference recording), a profile you picked, a profile the brief's genre picks (lo-fi, house/techno, bass music, hip-hop, pop, rock, ambient, acoustic/jazz/classical), or a general one. The built-in profiles are rough ranges for finished masters, not calibrated against a measured corpus, so confidence from them is capped (0.7 for a genre match, 0.5 for the general profile). Intent is read from the brief's genre, mood, production notes, constraints and prose, and a negation before a word ("avoid overly bright", "not too dark") turns it into a warning.
+
+Confidence = reliability of the measurement × how far outside the range it is × trust in what it was judged against. A shortfall in loudness or an excess of crest against a profile of finished masters gets 0.6 of that, because an unmastered mix normally reads that way.
+
+Two more rules remove readings that used to be wrong. Band shares are zero-sum: a sub-heavy or dark mix is short of mids and highs *because* of its lean. The lean is reported once (tilt, the low end or the top end), and deficits on the far side of it are not reported again as "muffled", "dull", "scooped" or "no air". Low loudness range alone reads as "little change in loudness" and suggests compression only when crest is also low. A single stem and a reference recording get measurements and technical facts, never mix-balance readings.
+
+The same dark, sub-heavy render of a four-bar loop under a dark dubstep brief, before and after:
+
+| Before | After |
+|---|---|
+| "loudness range 0.7 LU: dynamics are very compressed" · "muffled: high_mid is 22.3 dB below a typical mix's share" · "dull: presence is 24.6 dB below a typical mix's share" | caveat: LRA not read (a 7.7 s loop) · outside 0.34: quieter than usual, as a mix before mastering often is · outside 0.24: crest above the profile, likewise · intended 0.78: little top end, which the brief asks for |
+
+Tests: `apps/studio/test/analysis-judge.test.ts` (both cases above, targets, profiles, negation, stems, technical facts) and the context checks in `tests/e2e/ears.mjs`.
