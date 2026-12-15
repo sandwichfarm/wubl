@@ -5,7 +5,7 @@
  *
  * Imports only the engine: no runes, no workers, no Web Audio.
  */
-import { audioBars, audioNotes, gridSlices, MAX_SLICES, newId, normalizeAudio, ROOT_NOTE, SAMPLE_RATE, SCENES, TICKS_PER_BAR, transientSlices, type AudioClip, type Clip, type DeviceRef, type Project, type Track } from '@wubl/engine';
+import { audioBars, audioNotes, gridSlices, keymapSamples, MAX_SLICES, newId, normalizeAudio, ROOT_NOTE, SAMPLE_RATE, SCENES, TICKS_PER_BAR, transientSlices, type AudioClip, type Clip, type DeviceRef, type Project, type Track } from '@wubl/engine';
 
 /** The bundled sampler's kind. */
 export const SAMPLER = 'sampler';
@@ -192,21 +192,22 @@ export function needsStretch(p: Project, have?: (id: string) => boolean): { trac
   return out;
 }
 
-/** Every sample a project's clips use (sources and stretched copies). */
+/** Every sample a project uses: clips (sources and stretched copies) and instrument keymaps. */
 export function samplesUsed(p: Project): Set<string> {
   const s = new Set<string>();
   for (const t of p.tracks) {
-    for (const c of t.slots) if (c?.audio) { s.add(c.audio.sample); if (c.audio.stretched) s.add(c.audio.stretched.sample); }
+    for (const id of trackSamples(t)) s.add(id);
     // A frozen track's audio is in use while it is frozen.
     if (t.frozen) s.add(t.frozen.sample);
   }
   return s;
 }
 
-/** The samples a track's clips use (what its sampler needs loaded). */
+/** The samples a track uses (what its sampler needs loaded): its clips' and its instrument's keymap. */
 export function trackSamples(t: Track): string[] {
   const s = new Set<string>();
   for (const c of t.slots) if (c?.audio) { s.add(c.audio.sample); if (c.audio.stretched) s.add(c.audio.stretched.sample); }
+  for (const id of keymapSamples(t.instrument?.keymap)) s.add(id);
   return [...s];
 }
 

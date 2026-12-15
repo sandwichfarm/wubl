@@ -20,6 +20,7 @@ import { LEVEL_TOOLS } from './tools-levels.ts';
 import { BATCH_TOOLS } from './tools-batch.ts';
 import { CONTEXT_TOOLS } from './tools-context.ts';
 import { EARS_TOOLS } from './tools-ears.ts';
+import { OBJECTIVE_TOOLS } from './tools-objective.ts';
 import { COMPOSE_TOOLS } from './tools-compose.ts';
 import { outputLabel, RETURN_TOOLS } from './tools-structure.ts';
 import { WORKBENCH_TOOLS } from './tools-workbench.ts';
@@ -285,6 +286,7 @@ export const TOOLS: readonly AgentTool[] = [
   ...BATCH_TOOLS,
   ...CONTEXT_TOOLS,
   ...EARS_TOOLS,
+  ...OBJECTIVE_TOOLS,
   ...COMPOSE_TOOLS,
   ...WORKBENCH_TOOLS,
 ];
@@ -297,7 +299,7 @@ const SUGGEST_OK = new Set(['transport', 'select', 'layout']);
 /** Read actions of tools that also edit: fine in SUGGEST mode (the guard still refuses any edit). */
 const READ_ACTIONS: Readonly<Record<string, readonly string[]>> = {
   brief: ['get'], sections: ['list'], variant: ['list', 'diff'], history: ['list'], automation: ['list'], tempo: ['list'],
-  sample: ['list'], projects: ['list', 'list_versions'], presets: ['list', 'search'], midi_map: ['list'],
+  sample: ['list', 'search', 'info'], objective: ['status', 'list'], projects: ['list', 'list_versions'], presets: ['list', 'search'], midi_map: ['list'],
 };
 
 export async function runTool(store: Store, name: string, input: unknown): Promise<ToolOutcome> {

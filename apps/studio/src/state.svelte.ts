@@ -19,7 +19,9 @@ import { AGENT_MODES, guardViolation, type AgentMode } from './agent/guard.ts';
 import { ToolError } from './agent/args.ts';
 import type { Summary as EarsSummary } from './ears.ts';
 import { withContext, type ProjectContext } from '@wubl/engine';
-import { AudioWork, type BounceOptions, type BounceResult, type Fail, type PlaceResult, type SliceResult, type StretchResult, type TakeOptions, type TakeRecord, type TakeState } from './audio-work.ts';
+import { AudioWork, type BounceOptions, type BounceResult, type EditResult, type Fail, type MapMode, type MapResult, type PlaceResult, type SliceResult, type StretchResult, type TakeOptions, type TakeRecord, type TakeState } from './audio-work.ts';
+import type { EditOps } from './sample-edit.ts';
+import type { Keymap } from '@wubl/engine';
 
 /** The RECORD view's choices. */
 export interface RecordSetup {
@@ -30,7 +32,7 @@ export interface RecordSetup {
   readonly bars: number | null;
 }
 import { stretchReady, type AudioPatch, type SliceMode } from './audio-clips.ts';
-import type { SampleInfo } from './samples.ts';
+import type { SampleInfo, SampleTags } from './samples.ts';
 
 // ------------------------------------------------------------------ layout
 
@@ -38,7 +40,7 @@ import type { SampleInfo } from './samples.ts';
 export type AutoSel = { device: string; param: string };
 export type CentreView = 'groove' | 'timeline' | 'mix' | 'tracker' | 'record';
 export type BottomView = 'roll' | 'steps' | 'tracker' | 'chain' | 'surface' | 'deck' | 'wave';
-export type RightView = 'params' | 'inspect' | 'surface' | 'agent' | 'ears' | 'brief' | 'bench';
+export type RightView = 'params' | 'inspect' | 'surface' | 'agent' | 'ears' | 'brief' | 'bench' | 'samples';
 export type PaneId = 'left' | 'centre' | 'bottom' | 'right';
 
 export interface Layout {
@@ -1676,7 +1678,7 @@ export class Store {
   /** Change an audio clip's region, gain, reverse, source tempo or warp. One undo step (or one per `coalesce` burst). */
   setAudio(track: number, slot: number, patch: AudioPatch, coalesce?: string): { ok: true } | Fail { return this.audioWork.setAudio(track, slot, patch, coalesce); }
   /** Slice → STEPS: slices at transients, on a grid per bar ('1/4' '1/8' '1/16'), or n equal ones (a number); 'off' unslices. */
-  sliceClip(track: number, slot: number, mode: SliceMode): Promise<SliceResult> { return this.audioWork.sliceClip(track, slot, mode); }
+  sliceClip(track: number, slot: number, mode: SliceMode, snap = false): Promise<SliceResult> { return this.audioWork.sliceClip(track, slot, mode, snap); }
   /** Warp an audio clip to the song tempo and render its stretch; resolves when the clip plays it. */
   stretchClip(track: number, slot: number): Promise<StretchResult> { return this.audioWork.stretchClip(track, slot); }
   normaliseClip(track: number, slot: number): Promise<{ ok: true; gain: number } | Fail> { return this.audioWork.normaliseClip(track, slot); }
@@ -1746,6 +1748,16 @@ export class Store {
   }
   /** Bounce a clip, a scene row or the timeline loop to a new audio clip. */
   bounce(o: BounceOptions): Promise<BounceResult> { return this.audioWork.bounce(o); }
+  /** An edited copy of a sample (trim, snap, fades, normalise, pitch shift keeping the length, reverse). */
+  editSample(id: string, ops: EditOps, opts?: { name?: string; into?: { track: number; slot: number } }): Promise<EditResult> { return this.audioWork.editSample(id, ops, opts); }
+  /** Move an audio clip's region off silence and/or onto zero crossings. */
+  tidyClip(track: number, slot: number, opts: { silence?: boolean; snap?: boolean }): Promise<{ ok: true; start: number; frames: number } | Fail> { return this.audioWork.tidyClip(track, slot, opts); }
+  /** Tags, licence, attribution, source, category; or a new name. */
+  describeSample(id: string, about: SampleTags | null, name?: string): Promise<{ ok: true; info: SampleInfo } | Fail> { return this.audioWork.describeSample(id, about, name); }
+  /** A track instrument's keymap (multisampling); null clears it. */
+  setKeymap(track: number, keymap: Keymap | null, opts?: { replace?: boolean; label?: string }): MapResult { return this.audioWork.setKeymap(track, keymap, opts); }
+  /** Build a keymap from samples by pitch, as a kit, or one sample over every key. */
+  mapSamples(track: number, ids: readonly string[], mode: MapMode, opts?: Parameters<AudioWork['mapSamples']>[3]): Promise<MapResult> { return this.audioWork.mapSamples(track, ids, mode, opts); }
 
   setBpm(bpm: number): void {
     const b = Math.round(Math.min(300, Math.max(20, bpm)) * 100) / 100;

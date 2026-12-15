@@ -61,6 +61,7 @@ Speed: listening went from 2.2 s (play and wait while `get_levels` listens) to 0
 |---|---|---|
 | Master driven into clipping (+6 dB on four tracks and the master) | sample peaks per module | technical, 0.95: "true peak +14.4 dBTP: it clips, and will clip again after lossy encoding"; info: "at +3.8 LUFS, services that normalise to −14 LUFS play it about 18 dB quieter" |
 | Two tracks fighting in the low end | — | masking: "5 BASS and 6 BASS both carry sub in segments 1–4 (overlap 1.00); fine if one is meant to sit under the other" |
+| Kick landing on the sub (the starter, pushed hot) | — | masking: "1 KIT and 2 SUB both carry sub in segments 1–4 (overlap 0.73)". Sub and bass are judged in 85 ms windows, so short coincident hits count; before that change this render reported KEYS × PAD and SUB × KEYS in the bass band instead and missed the kick. A stem more than 12 dB under the mix in a band, or below −40 dBFS there, does not count, and returns are never paired with tracks |
 | Does the bass sit on the kick? | — | groove relative: "tight with track 1 by 1.5 ms" (11 of 14 onsets) |
 | Is the drop louder than the build? | — | LUFS per bar and per section |
 | Dull or harsh? | — | tilt and band groups against the genre profile or your targets, read against the brief ("little top end … the brief asks for this ("dark"), so it reads as intended") |
@@ -75,7 +76,7 @@ Deferred, with the reason:
 
 - Mid/side, latency compensation, flatten: still deferred. (Groups, up to 32 tracks, 8 effects per chain, returns A–H, strip automation and freeze have since landed; the agent drives them with track add / add_group / delete / group / ungroup / output / freeze / unfreeze, the returns tool, set_track sends and automation chain "mix".)
 - New bundled modules (parametric and dynamic EQ, multiband, transparent compressor, transient shaper, imager, convolution reverb, true-peak limiter): modules of their own.
-- A searchable sample library with metadata and similarity: the reference analysis is the start; indexing and search come next.
+- A searchable sample library with metadata and similarity: now in [samples.md](samples.md) (measured traits, search, edits, multisampling, granular playback, and production objectives).
 - A module workbench (read and patch a written module's source, test its frequency and impulse response, clicks, DC, CPU) and a larger DSP SDK.
 - Proposed changes shown before they apply, with per-change accept and reject: variants plus "undo this turn" cover it for now.
 - Not measured with a real model: the scenarios are scripted. Whether a model uses the loop well is the next thing to measure.

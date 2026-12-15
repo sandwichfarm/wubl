@@ -231,8 +231,8 @@ export interface Spectrum {
 interface BandPower { readonly ms: Float64Array; readonly total: number }
 
 /** Mean-square power per band (and over 20 Hz–20 kHz) from a power spectrum. */
-function bandPower(p: Float64Array, sr: number): BandPower {
-  const bin = sr / FFT_N, ms = new Float64Array(BANDS.length);
+function bandPower(p: Float64Array, sr: number, n = FFT_N): BandPower {
+  const bin = sr / n, ms = new Float64Array(BANDS.length);
   const overlap = (k: number, lo: number, hi: number): number =>
     Math.max(0, Math.min(hi, (k + 0.5) * bin) - Math.max(lo, (k - 0.5) * bin)) / bin;
   let total = 0;
@@ -364,49 +364,100 @@ export interface Masking {
 
 /** A band counts for a stem when it holds at least this share of the stem's energy… */
 const MASK_SHARE = 0.1;
-/** …and its level is above this floor (dBFS, sine-RMS scale). */
-const MASK_FLOOR_DB = -50;
+/** …its level is above this floor (dBFS, sine-RMS scale)… */
+const MASK_FLOOR_DB = -40;
+/** …and it is within this many dB of the band's level summed over every stem (the mix in that band). */
+const MASK_MIX_DB = 12;
 /** Two stems clash when their band levels are within this many dB. */
 const MASK_CLOSE_DB = 6;
+/** sub and bass are also read in short windows (85 ms at 48 kHz) inside each segment, so a kick that coincides with a bass note is seen. */
+const MASK_LOW = new Set(['sub', 'bass']);
+const MASK_WIN = 4096;
+/** A segment clashes in a low band when at least this many windows clash. */
+const MASK_MIN_WINDOWS = 2;
+
+/** dB level per band for each stem over [s, e), null where the stem is not active there. */
+function maskLevels(monos: readonly Float32Array[], sr: number, s: number, e: number): (number | null)[][] {
+  const bps = monos.map((m) => bandPower(powerSpectrum(m, s, e, FFT_N), sr));
+  const mix = BANDS.map((_, k) => bps.reduce((a, bp) => a + bp.ms[k]!, 0));
+  return bps.map((bp) => BANDS.map((_, k) => {
+    const ms = bp.ms[k]!, db = powDb(ms);
+    return bp.total > 0 && ms / bp.total >= MASK_SHARE && db >= MASK_FLOOR_DB && db >= powDb(mix[k]!) - MASK_MIX_DB ? db : null;
+  }));
+}
 
 /**
- * Where pairs of stems fight for the same band. In each segment a stem is
- * active in a band when the band is ≥10% of the stem's energy and above
- * −50 dBFS; a pair clashes when both are active and within 6 dB of each
- * other. severity = (share of segments that clash) × (0.5 + 0.5 × mean
- * closeness of their levels). Segment indices are 0-based. Worst 12 first.
+ * dB level of 20–250 Hz (sub + bass together: a short window cannot split
+ * them) for each stem in one short window, with the same activity rules.
  */
-export function masking(stems: readonly { name: string; pcm: Float32Array }[], sr: number, bounds: readonly number[]): Masking[] {
-  if (stems.length < 2) return [];
+function maskLowLevels(monos: readonly Float32Array[], sr: number, s: number, e: number): (number | null)[] {
+  const low = monos.map((m) => {
+    const bp = bandPower(powerSpectrum(m, s, e, MASK_WIN), sr, MASK_WIN);
+    return { ms: bp.ms[0]! + bp.ms[1]!, total: bp.total };
+  });
+  const mix = low.reduce((a, l) => a + l.ms, 0);
+  return low.map(({ ms, total }) => {
+    const db = powDb(ms);
+    return total > 0 && ms / total >= MASK_SHARE && db >= MASK_FLOOR_DB && db >= powDb(mix) - MASK_MIX_DB ? db : null;
+  });
+}
+
+/**
+ * Where pairs of stems fight for the same band. A stem is active in a band
+ * over a segment when the band is ≥10% of the stem's energy, above −40 dBFS,
+ * and within 12 dB of the mix in that band (all stems summed, buses
+ * included); a pair clashes when both are active and within 6 dB of each
+ * other. Above 250 Hz that closeness is judged on the segment's mean
+ * spectrum. In sub and bass it is judged in 85 ms windows instead (20–250 Hz
+ * level, same rules) and the segment clashes when at least 2 windows do, so
+ * short coincident hits (a kick on a bass note) count even when the bar
+ * means are far apart. Bus stems (returns: `bus: true`) count towards the
+ * mix but are never paired: a reverb return carries its sources by design.
+ * severity = (share of segments that clash) × (0.5 + 0.5 × mean closeness of
+ * their levels). Segment indices are 0-based. Worst 12 first.
+ */
+export function masking(stems: readonly { name: string; pcm: Float32Array; bus?: boolean }[], sr: number, bounds: readonly number[]): Masking[] {
+  if (stems.filter((s) => !s.bus).length < 2) return [];
   const frames = Math.max(...stems.map((s) => s.pcm.length >> 1));
   const b = cleanBounds(bounds, frames);
   const nseg = b.length - 1;
-  // levels[stem][seg][band] = dB, or null when not active.
-  const levels = stems.map((s) => {
-    const mono = toMono(s.pcm);
-    const segs: (number | null)[][] = [];
-    for (let i = 0; i < nseg; i++) {
-      const { bp } = monoSpectrum(mono, sr, b[i]!, b[i + 1]!);
-      segs.push(BANDS.map((_, k) => {
-        const ms = bp.ms[k]!;
-        return bp.total > 0 && ms / bp.total >= MASK_SHARE && powDb(ms) >= MASK_FLOOR_DB ? powDb(ms) : null;
-      }));
-    }
-    return segs;
-  });
+  const monos = stems.map((s) => toMono(s.pcm));
+  // seg[i][stem][band] = dB or null; win[i][w][stem] = 20–250 Hz dB or null.
+  const seg: (number | null)[][][] = [], win: (number | null)[][][] = [];
+  for (let i = 0; i < nseg; i++) {
+    seg.push(maskLevels(monos, sr, b[i]!, b[i + 1]!));
+    const ws: (number | null)[][] = [];
+    for (let s = b[i]!; s + (MASK_WIN >> 1) <= b[i + 1]!; s += MASK_WIN >> 1) ws.push(maskLowLevels(monos, sr, s, Math.min(b[i + 1]!, s + MASK_WIN)));
+    win.push(ws);
+  }
+  // Closeness in [0, 1] when both levels are active and within MASK_CLOSE_DB, else null.
+  const near = (la: number | null | undefined, lb: number | null | undefined): number | null => {
+    if (la == null || lb == null) return null;
+    const d = Math.abs(la - lb);
+    return d > MASK_CLOSE_DB ? null : 1 - d / MASK_CLOSE_DB;
+  };
   const out: Masking[] = [];
   for (let x = 0; x < stems.length; x++) {
+    if (stems[x]!.bus) continue;
     for (let y = x + 1; y < stems.length; y++) {
+      if (stems[y]!.bus) continue;
       BANDS.forEach((band, k) => {
         const hits: number[] = [];
         let close = 0;
         for (let i = 0; i < nseg; i++) {
-          const la = levels[x]![i]![k], lb = levels[y]![i]![k];
+          const la = seg[i]![x]![k], lb = seg[i]![y]![k];
           if (la == null || lb == null) continue;
-          const d = Math.abs(la - lb);
-          if (d > MASK_CLOSE_DB) continue;
-          hits.push(i);
-          close += 1 - d / MASK_CLOSE_DB;
+          if (MASK_LOW.has(band.name)) {
+            const cs = win[i]!.map((w) => near(w[x], w[y])).filter((c): c is number => c !== null);
+            if (cs.length < MASK_MIN_WINDOWS) continue;
+            hits.push(i);
+            close += cs.reduce((a, c) => a + c, 0) / cs.length;
+          } else {
+            const c = near(la, lb);
+            if (c === null) continue;
+            hits.push(i);
+            close += c;
+          }
         }
         if (!hits.length) return;
         const severity = (hits.length / nseg) * (0.5 + (0.5 * close) / hits.length);
@@ -508,6 +559,23 @@ export function onsets(pcm: Float32Array, sr: number, stereoInput = true): Onset
   }
   const max = maxOf(kept.map((o) => o.s));
   return kept.map((o) => ({ frame: o.frame, strength: round(o.s / max, 0.01) }));
+}
+
+/** Song tempo from onsets: the inter-onset interval histogram, folded into 70–180 BPM. */
+export function tempoFromOnsets(ons: readonly { frame: number }[], sr: number): number | null {
+  if (ons.length < 4) return null;
+  const votes = new Map<number, number>();
+  for (let i = 0; i < ons.length; i++) for (let j = i + 1; j < Math.min(ons.length, i + 8); j++) {
+    let bpm = 60 / ((ons[j]!.frame - ons[i]!.frame) / sr);
+    if (!Number.isFinite(bpm) || bpm <= 0) continue;
+    while (bpm < 70) bpm *= 2;
+    while (bpm > 180) bpm /= 2;
+    const k = Math.round(bpm);
+    votes.set(k, (votes.get(k) ?? 0) + 1 / (j - i));
+  }
+  let best = 0, at = 0;
+  for (const [k, v] of votes) { const s = v + (votes.get(k - 1) ?? 0) * 0.5 + (votes.get(k + 1) ?? 0) * 0.5; if (s > best) { best = s; at = k; } }
+  return at || null;
 }
 
 // ---------------------------------------------------------------- groove

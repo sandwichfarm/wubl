@@ -5,6 +5,7 @@
  * a musician can read and edit every word of it. All of it is optional: older files have none.
  */
 import type { Project } from './project.ts';
+import { MAX_OBJECTIVES, normalizeObjective, type Objective } from './objectives.ts';
 
 /** The musical brief. Every field is free text the musician (or an agent, asked to) writes. */
 export interface Brief {
@@ -101,6 +102,8 @@ export interface ProjectContext {
    */
   readonly locks?: readonly string[];
   readonly variants?: readonly Variant[];
+  /** Production objectives and their iterations (objectives.ts). */
+  readonly objectives?: readonly Objective[];
 }
 
 export const MAX_NOTES = 500;
@@ -199,6 +202,7 @@ export function normalizeContext(c: unknown, checkVariant: (p: unknown) => Proje
     motifs,
     locks: strs(o.locks, 256, 200),
     variants,
+    objectives: Array.isArray(o.objectives) ? o.objectives.map((x) => normalizeObjective(x, checkVariant)).filter((x): x is Objective => !!x).slice(-MAX_OBJECTIVES) : undefined,
   });
   return Object.keys(out).length ? out : undefined;
 }

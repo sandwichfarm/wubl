@@ -1,5 +1,16 @@
 # @wubl/engine
 
+## 0.6.0
+
+### Minor Changes
+
+- [#54](https://github.com/sandwichfarm/wubl/pull/54) [`6f17c44`](https://github.com/sandwichfarm/wubl/commit/6f17c442affed119685cc90d3d0d0325ff5676af) Thanks [@dskvr](https://github.com/dskvr)! - Searchable, measured samples: pitch, category, character, tempo and key measured on import; search by words, filters and similarity; non-destructive edits; multisampling with velocity layers and round robin; a GRAIN mode on the sampler. An `objective` tool renders a baseline and measures each attempt against it.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/protocol@0.6.0
+
 ## 0.5.0
 
 ### Minor Changes
