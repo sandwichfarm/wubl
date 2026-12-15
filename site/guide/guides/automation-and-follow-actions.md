@@ -24,11 +24,20 @@ Tempo points play when the timeline plays. When you play from GROOVE, the **BPM*
 
 Each track can show an automation lane on the TIMELINE, under its own lane.
 
-1. Click **▸** on the track's header, or right-click the header and choose **Show automation**.
+1. Click **A** on the track's header. Or right-click the track's header, its lane or one of its regions and choose **Show automation**.
 2. In the lane header, **↳ TRACK AUTOMATION**, pick the parameter from the list. It lists every parameter of the track's modules.
 3. Click in the lane to add points. They snap to sixteenths; hold **⇧** for finer steps.
 
 Drag a point to move it. **⌥-click** it to remove it, or select it and press **BACKSPACE**. Between points the value moves in a straight line, and it holds before the first point and after the last.
+
+### Show and hide lanes
+
+- **▸ AUTOMATION**, at the top left of the TIMELINE beside the loop button, shows every track's lane. Click it again to hide them all. **⇧A** does the same from any view, and opens the TIMELINE if it isn't showing.
+- **Show all automation** and **Hide all automation** are in the right-click menus of track headers, lanes and regions.
+- Right-click an automation lane to hide it, hide them all, clear its points, or switch to another of the track's parameters that has points. Right-click a point to delete it.
+- A track's **A** button is underlined in the track's colour when it has automation, even while its lane is hidden. Its tooltip says how many parameters are automated.
+
+When the lanes don't fit, the TIMELINE scrolls up and down. The ruler, the TEMPO row and the markers stay in place.
 
 Automation plays only while the track plays from the timeline. If you launch a clip on the track in GROOVE, the track leaves the timeline, and its automation with it, until you hand it back.
 

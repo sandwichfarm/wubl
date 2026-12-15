@@ -484,6 +484,32 @@ export class Store {
     if (!sel) { this.flash(`${t.name} has no module to automate`); return; }
     this.autoShown = { ...rest, [t.id]: sel };
   }
+  /** How many of a track's params have automation points (shown or not). */
+  autoCount(i: number): number { return arr.trackLanes(this.project, i).filter((l) => l.points.length > 0).length; }
+  /** Whether any track shows its automation lane. */
+  get anyAutoShown(): boolean { return this.project.tracks.some((t) => !!this.autoShown[t.id]); }
+  /** Whether every track with a module shows its lane (cheap: no module lookups, it is read while drawing). */
+  get allAutoShown(): boolean {
+    const can = this.project.tracks.filter((t) => !!t.instrument || t.effects.some(Boolean));
+    return can.length > 0 && can.every((t) => !!this.autoShown[t.id]);
+  }
+  /** Open every track's lane (each with its first automated param, else its first param), or close them all.
+   * Tracks with nothing to automate are skipped quietly. Opening keeps the param a lane already shows. With no
+   * argument it toggles: all shown → hide them all, otherwise show them all (and if that would open nothing new,
+   * hide them all). */
+  showAllAutomation(on?: boolean): void {
+    if (on === false || (on === undefined && this.allAutoShown)) { this.autoShown = {}; return; }
+    const next: Record<string, { device: string; param: string }> = {};
+    this.project.tracks.forEach((t, i) => {
+      const lane = arr.trackLanes(this.project, i).find((l) => l.points.length > 0);
+      const first = this.automatable(i)[0];
+      const sel = this.autoShown[t.id] ?? (lane ? { device: lane.device, param: lane.param } : first ? { device: first.device, param: first.param } : null);
+      if (sel) next[t.id] = sel;
+    });
+    if (!Object.keys(next).length) { this.flash('no track has a module to automate'); return; }
+    if (on === undefined && Object.keys(next).length === Object.keys(this.autoShown).length) { this.autoShown = {}; return; }
+    this.autoShown = next;
+  }
 
   /** Set where play starts, without moving playback. */
   setCue(song: number): void {

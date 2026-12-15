@@ -228,6 +228,11 @@
     }
     if (e.shiftKey && k === 'm') { store.editTrack(store.track, (tr) => ({ ...tr, mute: !tr.mute })); return; }
     if (e.shiftKey && k === 's') { store.editTrack(store.track, (tr) => ({ ...tr, solo: !tr.solo })); return; }
+    if (e.shiftKey && k === 'a' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      store.showAllAutomation();
+      if (store.anyAutoShown && store.layout.centre.view !== 'timeline') store.setLayout((l) => ({ ...l, centre: { view: 'timeline' } }));
+      return;
+    }
 
     const pianoKey = !e.shiftKey && !e.altKey && k in PIANO;
     const note = pianoKey ? (store.octave + 1) * 12 + PIANO[k]! : null;
