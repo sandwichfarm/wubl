@@ -57,30 +57,37 @@ No tokens are stored. Both jobs get a GitHub OIDC token (`id-token: write`) and 
 1. Create the scope `@wubl` (done) and each of the seven packages in it (jsr.io/new, or the scope's page).
 2. In each package's **Settings → GitHub repository**, link `sandwichfarm/wubl`.
 
-### npm, once per package
+### npm, once
 
-Trusted publishing is configured per package on npmjs.com (**package → Settings → Trusted publishing → GitHub Actions**), with:
+npm attaches a trusted publisher only to a package that already exists, and a new trusted publisher expires if it has not published within 2 days. So the first release goes in this order:
 
-| field | value |
-|---|---|
-| Organization or user | `sandwichfarm` |
-| Repository | `wubl` |
-| Workflow filename | `release.yml` |
-| Environment | (empty) |
+1. **Bootstrap (by hand, logged in to npm with publish rights on `@wubl.one`).** Publish a placeholder `0.0.0` of each package from the current code. The workspace stays at `0.1.0`, so the first tag still has something to publish:
 
-or from a terminal logged in to an account that can publish to `@wubl.one`, with an npm that has `npm trust` (11.21 does):
+   ```sh
+   node scripts/release/npm.mjs --version 0.0.0
+   for p in protocol sdk shim device conformance cvm cli; do (cd .release/npm/$p && npm publish --access public); done
+   ```
 
-```sh
-for p in protocol sdk shim device conformance cvm cli; do
-  npm trust github "@wubl.one/$p" --repo sandwichfarm/wubl --file release.yml --allow-publish -y
-done
-```
+2. **Trust (per package).** Either on npmjs.com (**package → Settings → Trusted publishing → GitHub Actions**) with:
 
-npm configures trusted publishing on a package that exists. If it refuses a name that has never been published, publish `0.1.0` once by hand from the staged build, then add the trusted publisher and let CI do every later version:
+   | field | value |
+   |---|---|
+   | Organization or user | `sandwichfarm` |
+   | Repository | `wubl` |
+   | Workflow filename | `release.yml` |
+   | Environment | (empty) |
+   | Allowed actions | `npm publish` on (only `npm stage publish` is on by default) |
 
-```sh
-node scripts/release/npm.mjs
-for p in protocol sdk shim device conformance cvm cli; do (cd .release/npm/$p && npm publish --access public); done
-```
+   or from a terminal (npm 11.15+ for `npm trust`):
+
+   ```sh
+   for p in protocol sdk shim device conformance cvm cli; do
+     npm trust github "@wubl.one/$p" --repo sandwichfarm/wubl --file release.yml --allow-publish -y
+   done
+   ```
+
+3. **Release `v0.1.0` within 2 days** (see *Cutting a release*; `0.1.0` is already the workspace version, so tag the merge commit and push the tag). That first publish through CI validates each trusted publisher. If one expires first, delete it, add it again and release within 2 days.
+
+4. Optionally run `npm deprecate "@wubl.one/<id>@0.0.0" "placeholder; use 0.1.0 or later"` for each package.
 
 npm does not validate the configuration when it is saved. A wrong field shows up as a 404 or "not authorized" from `npm publish` in the npm job. Renaming `release.yml` breaks it.

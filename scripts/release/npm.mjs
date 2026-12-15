@@ -1,10 +1,12 @@
-// Stage the npm packages: node scripts/release/npm.mjs [--pack]
+// Stage the npm packages: node scripts/release/npm.mjs [--pack] [--version x.y.z]
 //
 // The workspace packages export TypeScript source (`./src/*.ts`), which JSR publishes as is
 // but Node will not run from node_modules. For npm each package is compiled into
 // `.release/npm/<id>` (dist/*.js + dist/*.d.ts), renamed from `@wubl/<id>` to `@wubl.one/<id>`,
 // and its imports of other wubl packages are rewritten to match. `--pack` also writes a
-// tarball per package into `.release/tarballs` (used by the smoke test and CI).
+// tarball per package into `.release/tarballs` (used by the smoke test and CI). `--version`
+// stages under another version without touching the workspace (the one-time npm bootstrap in
+// docs/releasing.md).
 //
 // Publishing happens in .github/workflows/release.yml, from these staged directories.
 import { execFileSync } from 'node:child_process';
@@ -15,6 +17,9 @@ import { IDS, NPM_SCOPE, REPO, ROOT, dir, manifest, npmName, readJson, toNpmSpec
 const OUT = join(ROOT, '.release/npm');
 const TARBALLS = join(ROOT, '.release/tarballs');
 const pack = process.argv.includes('--pack');
+const versionArg = process.argv.indexOf('--version');
+const override = versionArg > 0 ? process.argv[versionArg + 1] : undefined;
+if (versionArg > 0 && !override) throw new Error('--version needs a value');
 const tsc = join(ROOT, 'node_modules/typescript/bin/tsc');
 
 rmSync(join(ROOT, '.release'), { recursive: true, force: true });
@@ -40,7 +45,7 @@ function siblingPaths(from) {
 
 for (const id of IDS) {
   const src = dir(id);
-  const pkg = manifest(id);
+  const pkg = { ...manifest(id), ...(override ? { version: override } : {}) };
   const out = join(OUT, id);
   mkdirSync(out, { recursive: true });
   // While compiling, let the staged package (and the packages after it, through its declarations)
