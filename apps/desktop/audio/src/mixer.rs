@@ -9,6 +9,10 @@ use std::sync::{
 pub const RATE: u64 = 48_000;
 pub const B: usize = 512;
 pub const TRACKS: usize = 8;
+/// One ring per track, return A, return B, then the master chain's output
+/// (the same numbering as @wubl/engine's routing).
+pub const RINGS: usize = TRACKS + 3;
+pub const MASTER_RING: usize = RINGS - 1;
 const SLOTS: usize = 32;
 pub type Stereo = [f32; 2];
 pub type Samples = [f32; B * 2];
@@ -24,11 +28,15 @@ pub struct Block {
 #[serde(tag = "t", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Command {
     Gains {
-        gains: [f32; 16],
+        gains: [f32; RINGS * 2],
         master: f32,
+        /// The master chain is live: the shell summed every strip into
+        /// MASTER_RING, so the other rings are metered, not mixed.
+        #[serde(default)]
+        bus: bool,
     },
     ExpectTracks {
-        mask: [u8; TRACKS],
+        mask: [u8; RINGS],
     },
     Quiet {
         until: u64,
@@ -54,9 +62,9 @@ pub struct Report {
     pub target: u64,
     pub restart: u64,
     pub horizon: u32,
-    pub peaks: [f32; TRACKS],
+    pub peaks: [f32; RINGS],
     pub master: Stereo,
-    pub starved: [u64; TRACKS],
+    pub starved: [u64; RINGS],
     pub delay: u64,
     pub callbacks: u64,
     pub late: u64,
@@ -102,17 +110,18 @@ struct Slot {
 pub struct Mixer {
     pub pipes: Arc<Pipes>,
     slots: Vec<Slot>,
-    gains: [f32; 16],
+    gains: [f32; RINGS * 2],
     master: f32,
-    expected: [u8; TRACKS],
-    seen: [bool; TRACKS],
+    bus: bool,
+    expected: [u8; RINGS],
+    seen: [bool; RINGS],
     epoch: u64,
     quiet: u64,
     clicks: Vec<(u64, bool)>,
     waves: [[f32; 1200]; 2],
     report: Report,
     last_signal: u64,
-    missed: [bool; TRACKS],
+    missed: [bool; RINGS],
     last_miss: u64,
     lock: Option<u32>,
     // Fractional hardware rate conversion state survives variable callback sizes.
@@ -140,16 +149,17 @@ impl Mixer {
         });
         Self {
             pipes,
-            slots: (0..SLOTS * TRACKS)
+            slots: (0..SLOTS * RINGS)
                 .map(|_| Slot {
                     at: u64::MAX,
                     samples: [0.; B * 2],
                 })
                 .collect(),
-            gains: [0.; 16],
+            gains: [0.; RINGS * 2],
             master: 1.,
-            expected: [0; TRACKS],
-            seen: [false; TRACKS],
+            bus: false,
+            expected: [0; RINGS],
+            seen: [false; RINGS],
             epoch: 0,
             quiet: 0,
             clicks: Vec::with_capacity(64),
@@ -159,7 +169,7 @@ impl Mixer {
                 horizon: 40,
                 ..Default::default()
             },
-            missed: [false; TRACKS],
+            missed: [false; RINGS],
             last_miss: 0,
             lock: None,
             phase: 0,
@@ -170,9 +180,10 @@ impl Mixer {
 
     fn control(&mut self, c: Command) {
         match c {
-            Command::Gains { gains, master } => {
+            Command::Gains { gains, master, bus } => {
                 self.gains = gains;
                 self.master = master;
+                self.bus = bus;
             }
             Command::ExpectTracks { mask } => self.expected = mask,
             Command::Quiet { until, reset } => {
@@ -205,7 +216,7 @@ impl Mixer {
     fn accept(&mut self, b: Block) {
         let now = self.report.frame;
         if b.epoch != self.epoch
-            || b.track >= TRACKS
+            || b.track >= RINGS
             || !b.at.is_multiple_of(512)
             || b.at >= now / 512 * 512 + (B * SLOTS) as u64
         {
@@ -232,7 +243,7 @@ impl Mixer {
         let offset = f as usize % B;
         let index = (f as usize / B) % SLOTS;
         let mut sum = [0.0f32; 2];
-        for t in 0..TRACKS {
+        for t in 0..RINGS {
             let slot = &self.slots[t * SLOTS + index];
             if slot.at != f - offset as u64 {
                 if self.expected[t] != 0 && self.seen[t] && f >= self.quiet && !self.missed[t] {
@@ -241,10 +252,13 @@ impl Mixer {
                 }
                 continue;
             }
+            let metered_only = self.bus && t != MASTER_RING;
             for (ch, s) in sum.iter_mut().enumerate() {
                 let x = slot.samples[offset * 2 + ch] * self.gains[t * 2 + ch];
                 self.report.peaks[t] = self.report.peaks[t].max(x.abs());
-                *s += x;
+                if !metered_only {
+                    *s += x;
+                }
             }
         }
         let mut click = 0.;
@@ -355,10 +369,11 @@ mod tests {
     fn setup() -> Mixer {
         let mut m = Mixer::new(Pipes::new());
         m.control(Command::Gains {
-            gains: [1.; 16],
+            gains: [1.; RINGS * 2],
             master: 1.,
+            bus: false,
         });
-        m.control(Command::ExpectTracks { mask: [1; 8] });
+        m.control(Command::ExpectTracks { mask: [1; RINGS] });
         m
     }
     fn block(at: u64) -> Block {
@@ -395,7 +410,7 @@ mod tests {
         });
         m.accept(block(0));
         m.render(&mut [0f32; 2048], 2, RATE, 0);
-        assert_eq!(m.report.starved, [0; 8]);
+        assert_eq!(m.report.starved, [0; RINGS]);
         m.control(Command::Quiet {
             until: 1024,
             reset: true,
@@ -444,6 +459,38 @@ mod tests {
     }
 
     #[test]
+    fn returns_mix_and_a_live_master_chain_meters_the_rest() {
+        let mut m = setup();
+        m.accept(block(0));
+        m.accept(Block {
+            track: TRACKS,
+            ..block(0)
+        });
+        m.accept(Block {
+            track: MASTER_RING,
+            samples: [0.25; 1024],
+            ..block(0)
+        });
+        m.gains[MASTER_RING * 2] = 0.;
+        m.gains[MASTER_RING * 2 + 1] = 0.;
+        assert_eq!(m.next(), [1., 1.]); // track + return A
+        m.control(Command::Gains {
+            gains: [1.; RINGS * 2],
+            master: 1.,
+            bus: true,
+        });
+        assert_eq!(m.next(), [0.25, 0.25]); // the master chain's ring alone
+        assert_eq!(m.report.peaks[0], 0.5);
+        assert_eq!(m.report.peaks[TRACKS], 0.5);
+        let c: Command = serde_json::from_str(&format!(
+            r#"{{"t":"gains","master":1,"gains":{:?}}}"#,
+            [0.5f32; RINGS * 2]
+        ))
+        .unwrap();
+        assert!(matches!(c, Command::Gains { bus: false, .. }));
+    }
+
+    #[test]
     fn native_deadlines_adapt_and_respect_a_lock() {
         let mut m = setup();
         m.accept(block(0));
@@ -457,7 +504,7 @@ mod tests {
         let locked = m.pipes.reports.pop().unwrap();
         assert_eq!(locked.target, aligned(2048 + 20 * 48 + 512));
         m.control(Command::Horizon { ms: None });
-        m.control(Command::ExpectTracks { mask: [0; 8] });
+        m.control(Command::ExpectTracks { mask: [0; RINGS] });
         for _ in 0..1000 {
             m.render(&mut [0f32; 1024], 2, RATE, 0);
         }

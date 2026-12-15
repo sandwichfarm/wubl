@@ -6,6 +6,8 @@
   import { untrack } from 'svelte';
   import { BUNDLED_DEVICES } from '../generated/devices.ts';
   import { BUILTIN_PRESETS, type BottomView, type CentreView, type RightView, type Store } from '../state.svelte.ts';
+  import { historyUi } from './history-ui.svelte.ts';
+  import { setMidiLearn } from './midi-ui.svelte.ts';
 
   let { store, extra }: { store: Store; extra: Command[] } = $props();
 
@@ -35,6 +37,7 @@
       { group: 'TRANSPORT', label: s.rec ? 'Record off' : 'Record on', run: () => (s.rec = !s.rec) },
       { group: 'TRANSPORT', label: s.metronome ? 'Metronome off' : 'Metronome on', run: () => s.setMetronome(!s.metronome) },
       { group: 'TRANSPORT', label: 'Tap tempo', run: () => s.tap() },
+      { group: 'MIDI', label: 'MIDI learn: map a controller', run: () => setMidiLearn(true) },
       { group: 'TRANSPORT', label: 'Stop all clips', run: () => s.stopAll() },
       { group: 'TIMELINE', label: 'Back to timeline (every track)', run: () => s.backToTimeline() },
       { group: 'TIMELINE', label: s.arrangement.loop.on ? 'Loop off' : 'Loop on', keys: 'L', run: () => s.toggleLoop() },
@@ -46,6 +49,7 @@
       ...s.arrangement.markers.map((m) => ({ group: 'MARKER', label: `Go to marker ${m.name}`, run: () => s.seek(m.tick) })),
       { group: 'EDIT', label: 'Undo', keys: '⌘Z', run: () => s.undo() },
       { group: 'EDIT', label: 'Redo', keys: '⌘⇧Z', run: () => s.redo() },
+      { group: 'EDIT', label: 'History', keys: '⌘⇧H', run: () => (historyUi.open = true) },
       { group: 'EDIT', label: 'Copy clip', keys: '⌘C', run: () => s.copyClip() },
       { group: 'EDIT', label: 'Paste clip', keys: '⌘V', run: () => s.pasteClip() },
       { group: 'EDIT', label: 'Duplicate clip', keys: '⌘D', run: () => s.duplicateClip() },

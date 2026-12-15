@@ -4,6 +4,9 @@
   import { agentPanel } from '../agent/state.svelte.ts';
   import { isReady, keyOf, modelOf, type AgentEntry, type Effort } from '../agent/claude.ts';
   import { listModels, provider, PROVIDERS, type ProviderId } from '../agent/providers.ts';
+  import { TOOLS } from '../agent/tools.ts';
+  import { turnState } from '../history-view.ts';
+  import { historyUi } from './history-ui.svelte.ts';
 
   let { store }: { store: Store } = $props();
   const a = $derived(agentPanel(store));
@@ -58,6 +61,21 @@
   }
   const failed = (e: Extract<AgentEntry, { kind: 'tool' }>) => !!e.error || (e.result as { ok?: boolean } | undefined)?.ok === false;
 
+  /** The last finished turn, when it changed the song: its tool calls, its steps, and what the card can do. */
+  const turn = $derived.by(() => {
+    void a.version;
+    const t = a.session.turn;
+    if (busy || !t || t.after === null) return null;
+    const span = { before: t.before, after: t.after };
+    const state = turnState(span, store.undoCount, store.undoCount + store.redoCount);
+    if (state === 'none') return null;
+    const calls = entries.slice(t.start).filter((e): e is Extract<AgentEntry, { kind: 'tool' }> => e.kind === 'tool' && e.done && !failed(e) && !TOOLS.find((x) => x.name === e.name)?.readOnly);
+    // Each changing call is one step, in order: label it the way the history does when the two line up.
+    const steps = store.history.slice(span.before, span.after);
+    const labels = calls.map((c, i) => (steps.length === calls.length ? steps[i]!.label : line(c)));
+    return { ...span, state, calls, labels };
+  });
+
   async function copy(text: string, what: string) {
     try {
       if (window.wublAgent?.copy) await window.wublAgent.copy(text);
@@ -91,6 +109,17 @@
         </details>
       {/if}
     {/each}
+    {#if turn}
+      <div class="turn" data-turn>
+        <div class="th"><span>AGENT · {turn.calls.length} TOOL CALL{turn.calls.length === 1 ? '' : 'S'}</span><span class="n">{turn.after - turn.before} STEP{turn.after - turn.before === 1 ? '' : 'S'}</span></div>
+        {#each turn.calls as c, i (i)}<div class="tc"><span class="tl">{c.name} · {turn.labels[i]}</span><span class="ok">✓</span></div>{/each}
+        <div class="ta">
+          {#if turn.state === 'undone'}<button data-redo-turn onclick={() => store.goto(turn.after)}>REDO THIS TURN</button>
+          {:else}<button data-undo-turn disabled={turn.state !== 'ready'} title={turn.state === 'stale' ? 'The history has moved on since this turn: use HISTORY to jump' : 'Back to before this turn, in one jump'} onclick={() => store.goto(turn.before)}>UNDO THIS TURN</button>{/if}
+          <button data-history-open onclick={() => (historyUi.open = true)}>HISTORY</button>
+        </div>
+      </div>
+    {/if}
   </div>
 
   <div class="compose">
@@ -170,6 +199,14 @@
   .fail .st { color: var(--yellow); }
   .tl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tool pre { margin: 0; padding: 4px 8px 6px; max-height: 180px; overflow: auto; font-size: 9.5px; color: var(--muted); white-space: pre-wrap; word-break: break-all; }
+  .turn { border: 1px solid var(--line2); border-radius: 4px; background: var(--card); padding: 7px 8px; display: flex; flex-direction: column; gap: 3px; }
+  .th { display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px; font-size: 9px; font-weight: 700; letter-spacing: 0.12em; color: var(--muted); }
+  .th .n { color: var(--green); border: 1px solid color-mix(in srgb, var(--green) 45%, transparent); border-radius: 2px; padding: 1px 4px; font-size: 8px; }
+  .tc { display: flex; justify-content: space-between; gap: 6px; padding: 2px 0; color: var(--text); font-size: 10.5px; }
+  .tc .ok { color: var(--muted); }
+  .ta { display: flex; gap: 3px; margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
+  .ta button { border: 1px solid var(--line2); border-radius: 3px; background: var(--panel); padding: 4px 7px; font: 700 10px var(--mono); }
+  .ta button:disabled { opacity: 0.45; cursor: default; }
   .compose { flex-shrink: 0; display: flex; gap: 4px; padding: 6px 8px; border-top: 1px solid var(--line); }
   textarea { flex: 1; min-width: 0; resize: none; background: var(--ground); border: 1px solid var(--line2); border-radius: 3px; color: var(--text); font: 11px/1.4 var(--mono); padding: 5px 6px; }
   textarea:focus-visible { outline: 2px solid var(--orange); outline-offset: 0; }

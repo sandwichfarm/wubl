@@ -1,0 +1,169 @@
+# Human ↔ agent parity
+
+Every action a person can take in wubl, and the agent tool that does the same. Generated from
+`apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
+Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
+
+153 of 159 actions have a tool; the rest say why not.
+
+| Area | Action | A person | Agent tool | Note |
+|---|---|---|---|---|
+| Transport | Play / stop | SPACE, ▶ | `transport.play` |  |
+| Transport | Stop | SPACE, ▶ | `transport.stop` |  |
+| Transport | Stop all clips | header ■, STOP ALL | `transport.stop_clips` |  |
+| Transport | Stop one track | track ■, deck pad | `track.stop` |  |
+| Transport | Set tempo | BPM chip | `transport.tempo` |  |
+| Transport | Tap tempo | TAP | `transport.tempo` | tapping is a timing gesture; the agent sets the tempo it means |
+| Transport | Record on / off | ● button | `set_studio` |  |
+| Transport | Metronome | metronome button | `set_studio` |  |
+| Transport | Swing | SWING chip | `set_studio` |  |
+| Transport | Launch quantise | LAUNCH chip | `set_studio` |  |
+| Transport | Master volume | master fader | `set_studio` |  |
+| Transport | Keyboard octave / velocity | [ ] - =, OCT / VEL chips | `set_studio` |  |
+| Transport | Audio horizon lock | status bar HORIZON | `set_studio` |  |
+| Transport | Start audio | first click or key | — | browsers start audio only on a person's gesture |
+| Clips | Select a clip slot | click a cell, arrows | `select` |  |
+| Clips | Launch / stop a clip | click, ENTER, deck pad | `clip.launch` |  |
+| Clips | Launch a clip (transport form) | click a cell | `transport.launch_clip` |  |
+| Clips | New clip | double-click, ENTER, menu | `clip.create` |  |
+| Clips | Delete a clip | ⌫, menu | `clip.delete` |  |
+| Clips | Duplicate a clip | ⌘D, menu | `clip.duplicate` |  |
+| Clips | Rename a clip | menu, INSPECT | `clip.rename` |  |
+| Clips | Clip length | menu, INSPECT, editor side | `clip.length` |  |
+| Clips | Copy / cut / paste a clip | ⌘C ⌘X ⌘V, menu | `clip.copy` |  |
+| Clips | Cut a clip | ⌘X | `clip.cut` |  |
+| Clips | Paste a clip | ⌘V | `clip.paste` |  |
+| Clips | Move / ⌥-copy a clip | drag, ⌥-drag | `clip.move` |  |
+| Clips | Stop a track's clip | menu | `clip.stop` |  |
+| Notes | Add, delete, move, lengthen notes | ROLL / STEPS / TRACKER clicks, drags, keys | `write_clip` |  |
+| Notes | Read notes | looking at the editor | `read_clip` |  |
+| Notes | Velocity | velocity lane, ⌥↑↓, step scroll | `write_clip` |  |
+| Notes | Note FX and param locks | TRACKER FX column | `write_clip` |  |
+| Notes | Transpose | ⇧↑↓, ±1 ±12 buttons | `clip.transpose` |  |
+| Notes | Quantise | QUANT, menu | `clip.quantise` |  |
+| Notes | Legato | LEGATO, menu | `clip.legato` |  |
+| Notes | Torus pattern edits | Torus editor | `write_torus` |  |
+| Notes | Play notes live / record them | Z-row keys, MIDI keyboard | `play_notes` |  |
+| Scenes | Launch a scene | scene button, ⇧ENTER | `scene.launch` |  |
+| Scenes | Launch a scene (transport form) | scene button | `transport.launch_scene` |  |
+| Scenes | Rename a scene | double-click, menu | `scene.rename` |  |
+| Scenes | Duplicate a scene | menu, ⌥-drag | `scene.duplicate` |  |
+| Scenes | Insert a scene | menu | `scene.insert` |  |
+| Scenes | Delete a scene | menu | `scene.delete` |  |
+| Scenes | Move / ⌥-copy a scene | drag | `scene.move` |  |
+| Scenes | Place a scene on the timeline | menu, ⇧ENTER | `scene.place` |  |
+| Timeline | Read regions, markers, loop, cue | looking at the timeline | `get_timeline` |  |
+| Timeline | Place a clip | ENTER, double-click a lane, drag from GROOVE | `timeline.place_clip` |  |
+| Timeline | Place a scene | ⇧ENTER, lane menu | `timeline.place_scene` |  |
+| Timeline | Select a region | click | `timeline.duplicate_region` | tools name the region by id; selecting is implicit |
+| Timeline | Move / ⌥-copy a region (also to another track) | drag, ⌥-drag | `timeline.move_region` |  |
+| Timeline | Trim, nudge, length, offset | edge drags, ⌥←→, INSPECT | `timeline.trim_region` |  |
+| Timeline | Duplicate a region | ⌘D, menu | `timeline.duplicate_region` |  |
+| Timeline | Delete a region | ⌫, menu | `timeline.delete_region` |  |
+| Timeline | Split a region | menu | `timeline.split_region` |  |
+| Timeline | Make a region unique | menu | `timeline.make_unique` |  |
+| Timeline | Copy a region | ⌘C | `timeline.copy_region` |  |
+| Timeline | Cut a region | ⌘X | `timeline.cut_region` |  |
+| Timeline | Paste a region | ⌘V, lane menu | `timeline.paste_region` |  |
+| Timeline | Loop brace: toggle, draw, set | loop button, ruler drag, menu | `timeline.loop` |  |
+| Timeline | Loop a region | L, menu | `timeline.loop_region` |  |
+| Timeline | Add a marker | lane menu | `timeline.add_marker` |  |
+| Timeline | Remove a marker | ⌥-click | `timeline.remove_marker` |  |
+| Timeline | Set the cue | click the ruler, ← →, HOME | `timeline.cue` |  |
+| Timeline | Seek while playing | click the ruler, markers | `timeline.seek` |  |
+| Timeline | Back to timeline (all) | ↩ BACK TO TIMELINE | `timeline.back_to_timeline` |  |
+| Timeline | Back to timeline (one track) | TL badge, menu | `track.back_to_timeline` |  |
+| Tracks | Select a track | click a header | `select` |  |
+| Tracks | Rename | double-click, F2, menu | `track.rename` |  |
+| Tracks | Colour | menu, INSPECT | `track.color` |  |
+| Tracks | Volume, pan, mute, solo | faders, M / S, ⇧M ⇧S | `set_track` |  |
+| Tracks | Editor and lock | menu, INSPECT | `track.editor` |  |
+| Tracks | Duplicate | menu, ⌥-drag | `track.duplicate` |  |
+| Tracks | Move / ⌥-copy | drag a header | `track.move` |  |
+| Tracks | Clear | menu | `track.clear` |  |
+| Routing | Send level to return A / B | MIX send knobs, ⌥-drag | `set_track` |  |
+| Routing | Send pre / post fader | MIX PRE toggle | `set_track` |  |
+| Routing | Return volume, pan, mute, solo | RETURN A / B strip faders, M / S | `set_track` |  |
+| Routing | Select a return or the master chain | click its MIX strip | `select` |  |
+| Routing | Add an effect to a return or the master | BROWSER drag onto its chain | `add_module` |  |
+| Routing | Move / ⌥-copy an effect to or from a return or the master | drag a card | `module.move` |  |
+| Routing | Remove a return or master effect | ×, menu | `remove_module` |  |
+| Routing | Clear a return or master chain | CLEAR | `remove_module` | remove_module on each of its effects |
+| Routing | Bypass a return or master effect | status dot, BYPASS | `module.bypass` |  |
+| Routing | Turn a return or master effect's params | PARAMS, encoders | `set_param` |  |
+| Routing | Read sends, returns and the master chain | looking at MIX | `get_session` |  |
+| Modules | List modules | BROWSER | `list_modules` |  |
+| Modules | Read the session | looking at the studio | `get_session` |  |
+| Modules | Add a module | BROWSER click or drag, Finder | `add_module` |  |
+| Modules | Remove a module | ×, menu, INSPECT | `remove_module` |  |
+| Modules | Select a module / page | click a card, TAB | `select` |  |
+| Modules | Read params | PARAMS, encoders | `describe_module` |  |
+| Modules | Turn a param | encoders, Q W E R, drag | `set_param` |  |
+| Modules | Reset a param | double-click, menu | `module.reset_param` |  |
+| Modules | Move / ⌥-copy / swap a module | drag a card, menu | `module.move` |  |
+| Modules | Duplicate a module | menu | `module.duplicate` |  |
+| Modules | Bypass | status dot, BYPASS | `module.bypass` |  |
+| Modules | Reload | RELOAD | `module.reload` |  |
+| Modules | Copy settings | menu | `module.copy_settings` |  |
+| Modules | Paste settings | menu | `module.paste_settings` |  |
+| Modules | Sidechain source | INSPECT SIDECHAIN | `module.sidechain` |  |
+| Modules | Arm live input | INSPECT ARM | `module.arm_live` |  |
+| Modules | Disarm live input | INSPECT OFF | `module.disarm_live` |  |
+| Modules | Open a module window | ⧉, menu | `module.open_window` |  |
+| Modules | Close a module window | ×, menu | `module.close_window` |  |
+| Modules | Move / resize a window | drag the title bar or grip | `module.move_window` |  |
+| Modules | Show the interface in the card | UI button | `module.show_in_card` |  |
+| Modules | Play with a module's own interface | its surface | `set_param` | a surface's own drawing is the module's; its params are reachable |
+| Modules | LOAD a module by address | BROWSER LOAD | `load_module` |  |
+| Modules | Write a new module | (agent only) | `create_module` |  |
+| Project | New / demo / starter | FILE menu | `project.new` |  |
+| Project | Demo song | FILE › Demo song | `project.demo` |  |
+| Project | Starter groove | FILE › Starter groove | `project.starter` |  |
+| Project | Open a project file | FILE › Open… | `project.open` |  |
+| Project | Save the project file | ⌘S | `project.save` |  |
+| Project | Export WAV | ⌘E, EXPORT | `project.export_audio` |  |
+| History | Undo | ⌘Z, ↶ | `history.undo` |  |
+| History | Redo | ⌘⇧Z, ↷ | `history.redo` |  |
+| History | Browse history | HISTORY | `history.list` |  |
+| History | Jump to a step | click a HISTORY row | `history.goto` |  |
+| Arrangement | Read tempo points | TEMPO row | `tempo.list` |  |
+| Arrangement | Add a tempo point | click the TEMPO row | `tempo.add` |  |
+| Arrangement | Move a tempo point | drag it | `tempo.move` |  |
+| Arrangement | Type a tempo point's BPM | double-click it | `tempo.set` |  |
+| Arrangement | Ramp or jump to a tempo | right-click › RAMP 1/2/4/8 BARS, JUMP | `tempo.ramp` |  |
+| Arrangement | Remove a tempo point | ⌥-click, right-click › Remove | `tempo.remove` |  |
+| Arrangement | Show a track's automation lane, pick its param | track ▸, right-click › Show automation, lane picker | `automation.add_lane` |  |
+| Arrangement | Read automation | looking at the lanes | `automation.list` |  |
+| Arrangement | Add, move, delete automation points | click, drag, ⌫ / ⌥-click | `automation.set_points` |  |
+| Arrangement | Clear a lane | delete its points | `automation.clear` |  |
+| Arrangement | Set a scene's follow action | scene right-click › FOLLOW | `scene_follow.set` |  |
+| Arrangement | Turn a follow action off | scene right-click › THEN OFF | `scene_follow.clear` |  |
+| Layout | Centre / bottom / right view | 1–4, pane tabs | `layout` |  |
+| Layout | Open, close, maximise panes; focus | rails, —, ⤢, ` | `layout` |  |
+| Layout | Use, save, delete a layout | ⇧1–⇧9, LAYOUT menu | `layout` |  |
+| Layout | Resize the bottom pane | drag the divider | — | pixel height kept in this browser only; changes nothing an agent needs |
+| Agent | Provider, key, model, connections | AGENT › MODEL / CONNECT | — | credentials and connections stay the person's to set |
+| Misc | Finder, keyboard help | /, ⌘K, ? | — | ways to find actions; agents get the tool list |
+| Misc | Plug in MIDI hardware | a controller | — | hardware; play_notes covers what it plays |
+| Projects | List and search saved projects | PROJECTS panel list, search | `projects.list` |  |
+| Projects | New project | PROJECTS › NEW | `projects.new` |  |
+| Projects | Open a saved project | PROJECTS › OPEN | `projects.open` |  |
+| Projects | Duplicate a project | PROJECTS › DUPLICATE | `projects.duplicate` |  |
+| Projects | Rename a project | PROJECTS › RENAME | `projects.rename` |  |
+| Projects | Delete a project | PROJECTS › DELETE | `projects.delete` |  |
+| Projects | Save a version | PROJECTS › SAVE VERSION | `projects.save_version` |  |
+| Projects | List versions | PROJECTS versions list | `projects.list_versions` |  |
+| Projects | Restore a version | PROJECTS versions › restore | `projects.restore_version` |  |
+| Projects | Share a project | SHARE (clipboard) | — | copies to the person's clipboard; project.save returns the same text |
+| Export | Export stems | EXPORT dialog › stems | `export_stems` |  |
+| Discovery | Search modules and presets | browser search | `presets.search` |  |
+| Discovery | Preview a module or preset | browser ▶ | `preview` |  |
+| Discovery | List presets | preset list | `presets.list` |  |
+| Discovery | Apply a preset | preset ◀ ▶, click a preset | `presets.apply` |  |
+| Discovery | Save a preset | preset SAVE | `presets.save` |  |
+| Discovery | Delete a preset | preset DELETE | `presets.delete` |  |
+| MIDI | MIDI learn a control | MIDI LEARN, move a controller | `midi_map.map` |  |
+| MIDI | List MIDI mappings | MIDI LEARN panel | `midi_map.list` |  |
+| MIDI | Clear a MIDI mapping | MIDI LEARN › clear | `midi_map.clear` |  |
+| Notes | Quantise with options | QUANTISE popover | `clip.quantise` |  |
+| History | Undo an agent turn | agent UNDO THIS TURN | `history.goto` |  |

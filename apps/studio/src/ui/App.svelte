@@ -25,12 +25,18 @@
   import Help from './Help.svelte';
   import ContextMenu from './ContextMenu.svelte';
   import DragLayer from './DragLayer.svelte';
+  import Projects from './Projects.svelte';
+  import Export from './Export.svelte';
+  import { saveVersion } from '../library.ts';
   import { openMenu, SEP } from './gesture.ts';
   import { ENCODER_KEYS, PIANO } from './keys.ts';
+  import { historyUi } from './history-ui.svelte.ts';
 
   let { store }: { store: Store } = $props();
   let audioOn = $state(false);
   let fileInput: HTMLInputElement;
+  let projectsOpen = $state(false);
+  let exportOpen = $state(false);
   let width = $state(window.innerWidth);
   let bottomH = $state(Number(localStorage.getItem('wubl.bottomH')) || 300);
   const held = new Set<string>();
@@ -40,6 +46,8 @@
   const L = $derived(store.layout);
   const narrow = $derived(width < 1280);
   const t = $derived(store.selectedTrack);
+  /** The selected chain: a return or the master chain selected in MIX titles the panes instead of the track. */
+  const cv = $derived(store.chainView());
   const clip = $derived(store.selectedClip);
 
   const CENTRE: [CentreView, string][] = [['groove', 'GROOVE'], ['timeline', 'TIMELINE'], ['mix', 'MIX'], ['tracker', 'TRACKER']];
@@ -162,9 +170,12 @@
         store.keyHandlers.centre?.(e, null);
         return;
       }
-      if (k === 's') { e.preventDefault(); saveFile(); }
-      else if (k === 'e') { e.preventDefault(); void exportWav('song'); }
+      if (k === 's' && e.shiftKey) { e.preventDefault(); void saveVersion(store).catch((err) => store.flash(String(err))); }
+      else if (k === 's') { e.preventDefault(); saveFile(); }
+      else if (k === 'o') { e.preventDefault(); projectsOpen = true; }
+      else if (k === 'e') { e.preventDefault(); exportOpen = true; }
       else if (k === 'z') { e.preventDefault(); if (e.shiftKey) store.redo(); else store.undo(); }
+      else if (k === 'h' && e.shiftKey) { e.preventDefault(); historyUi.open = !historyUi.open; }
       else if (k === 'y') { e.preventDefault(); store.redo(); }
       else if (k === 'd') { e.preventDefault(); store.duplicateClip(); }
       else if (k === 'c' && !window.getSelection()?.toString()) { e.preventDefault(); store.copyClip(); }
@@ -340,7 +351,7 @@
 {/snippet}
 
 {#snippet bottomPane()}
-  <Pane {store} id="bottom" title={t.name} color={t.color} sub={clip ? `${clip.name} · ${Math.round(clip.lengthTicks / 3840)} BAR${clip.lengthTicks > 3840 ? 'S' : ''}` : `slot ${store.scene + 1} empty`}
+  <Pane {store} id="bottom" title={cv.name} color={cv.color} sub={cv.bus ? `effects only · ${cv.effects.length}/2` : clip ? `${clip.name} · ${Math.round(clip.lengthTicks / 3840)} BAR${clip.lengthTicks > 3840 ? 'S' : ''}` : `slot ${store.scene + 1} empty`}
     views={BOTTOM} active={store.bottomView} auto={L.bottom.view === null}
     onview={(v) => store.setLayout((l) => ({ ...l, bottom: { ...l.bottom, view: v as BottomView } }))}
     onauto={() => store.setLayout((l) => ({ ...l, bottom: { ...l.bottom, view: l.bottom.view === null ? store.bottomView : null } }))}
@@ -358,7 +369,7 @@
 {/snippet}
 
 <div class="shell">
-  <Header {store} onopen={() => fileInput.click()} onsave={saveFile} onexport={(m) => void exportWav(m)} />
+  <Header {store} onopen={() => fileInput.click()} onsave={saveFile} onexport={(m) => void exportWav(m)} onprojects={() => (projectsOpen = true)} onexportdialog={() => (exportOpen = true)} />
   <input bind:this={fileInput} type="file" accept=".json,application/json" hidden onchange={openFile} />
 
   <div class="work" class:narrow>
@@ -392,7 +403,7 @@
 
     {#if L.right.open}
       <div class="right">
-        <Pane {store} id="right" title={store.rightView === 'agent' ? '' : t.name} color={store.rightView === 'agent' ? undefined : t.color} views={RIGHT} active={store.rightView} auto={L.right.view === null}
+        <Pane {store} id="right" title={store.rightView === 'agent' ? '' : cv.name} color={store.rightView === 'agent' ? undefined : cv.color} views={RIGHT} active={store.rightView} auto={L.right.view === null}
           onview={(v) => store.setLayout((l) => ({ ...l, right: { ...l.right, view: v as RightView } }))}
           onauto={() => store.setLayout((l) => ({ ...l, right: { ...l.right, view: l.right.view === null ? store.rightView : null } }))}
           oncollapse={() => store.setLayout((l) => ({ ...l, right: { ...l.right, open: false } }))}>
@@ -422,10 +433,15 @@
   {#if store.finder}<Finder {store} extra={[
     { group: 'FILE', label: 'Save project file', keys: '⌘S', run: saveFile },
     { group: 'FILE', label: 'Open project file', run: () => fileInput.click() },
-    { group: 'FILE', label: 'Export song', keys: '⌘E', run: () => void exportWav('song') },
+    { group: 'FILE', label: 'Projects…', keys: '⌘O', run: () => (projectsOpen = true) },
+    { group: 'FILE', label: 'Save version', keys: '⌘⇧S', run: () => void saveVersion(store).catch((err) => store.flash(String(err))) },
+    { group: 'FILE', label: 'Export… (mix or stems)', keys: '⌘E', run: () => (exportOpen = true) },
+    { group: 'FILE', label: 'Export song', run: () => void exportWav('song') },
     { group: 'FILE', label: 'Export selected scene', run: () => void exportWav('scene') },
     ...(store.hello(store.selectedDevice)?.surface ? [{ group: 'MODULE', label: `Open ${store.hello(store.selectedDevice)!.name} in a window`, run: () => store.openWindow(store.selectedDevice!.id) }] : []),
   ]} />{/if}
+  {#if projectsOpen}<Projects {store} onclose={() => (projectsOpen = false)} onopenfile={() => fileInput.click()} />{/if}
+  {#if exportOpen}<Export {store} onclose={() => (exportOpen = false)} />{/if}
   {#if store.help}<Help onclose={() => (store.help = false)} {store} />{/if}
 </div>
 

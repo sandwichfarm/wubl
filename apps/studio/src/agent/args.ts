@@ -1,0 +1,47 @@
+/** Shared by the tool files: the tool shape and input checks. Numbers the musician sees start at 1. */
+import { PPQ, SCENES, TRACKS } from '@wubl/engine';
+import type { Store } from '../state.svelte.ts';
+
+export interface JsonSchema { readonly type: 'object'; readonly properties: Record<string, unknown>; readonly required?: readonly string[]; readonly additionalProperties?: boolean }
+
+export interface AgentTool {
+  readonly name: string;
+  readonly description: string;
+  readonly inputSchema: JsonSchema;
+  /** Only reads the session. */
+  readonly readOnly?: boolean;
+  /** Runs code the studio didn't ship (sandboxed and quarantined, but still worth a human's yes). */
+  readonly consequential?: boolean;
+  run(store: Store, input: Record<string, unknown>): Promise<unknown> | unknown;
+}
+
+/** A tool's input was wrong: the message goes back to the agent so it can fix the call. */
+export class ToolError extends Error {}
+
+export const obj = (properties: Record<string, unknown>, required: string[] = []): JsonSchema => ({ type: 'object', properties, required, additionalProperties: false });
+export const intIn = (v: unknown, lo: number, hi: number, what: string): number => {
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < lo || v > hi) throw new ToolError(`${what} must be a whole number from ${lo} to ${hi}`);
+  return v;
+};
+export const numIn = (v: unknown, lo: number, hi: number, what: string): number => {
+  if (typeof v !== 'number' || !Number.isFinite(v) || v < lo || v > hi) throw new ToolError(`${what} must be a number from ${lo} to ${hi}`);
+  return v;
+};
+export const str = (v: unknown, what: string, max = 200_000): string => {
+  if (typeof v !== 'string' || !v.trim()) throw new ToolError(`${what} must be a non-empty string`);
+  if (v.length > max) throw new ToolError(`${what} is too long (${v.length} > ${max} characters)`);
+  return v;
+};
+export const opt = <T>(v: unknown, f: (v: unknown) => T): T | undefined => (v === undefined || v === null ? undefined : f(v));
+export const track0 = (v: unknown) => intIn(v, 1, TRACKS, 'track') - 1;
+export const slot0 = (v: unknown) => intIn(v, 1, SCENES, 'slot') - 1;
+export const beats = (ticks: number) => Math.round((ticks / PPQ) * 1000) / 1000;
+
+export const bool = (v: unknown, what: string): boolean => { if (typeof v !== 'boolean') throw new ToolError(`${what} must be true or false`); return v; };
+export const oneOf = <T extends string>(v: unknown, list: readonly T[], what: string): T => {
+  if (typeof v !== 'string' || !list.includes(v as T)) throw new ToolError(`${what} must be one of ${list.join(', ')}`);
+  return v as T;
+};
+/** Song position in bars (1 = the start, fractions allowed) → ticks. */
+export const barTicks = (v: unknown, what = 'bar'): number => Math.round((numIn(v, 1, 10_000, what) - 1) * PPQ * 4);
+export const toBar = (ticks: number): number => Math.round((ticks / (PPQ * 4) + 1) * 1000) / 1000;

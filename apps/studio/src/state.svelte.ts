@@ -1,12 +1,17 @@
-import { emptyArrangement, emptyClip, hasRegions, LIVE, newId, resolveSidechains, sidechainChoices, type SidechainSource, newRegion, placeRegion, PPQ, recordNote, regionEnd, SCENES, songEnd, TICKS_PER_BAR, TICKS_PER_STEP, TRACKS, type Arrangement, type Clip, type DeviceRef, type Loop, type Note, type Project, type Region, type Source, type Take, type Track } from '@wubl/engine';
+import { BUS_FX, MASTER_CHAIN, RETURN_A, RINGS, chainEffects, chainInstrument, chainName, editModule, findModule, isBus, isReturn, returnsOf, withChainEffects, withSend, type Bus, type Send, emptyArrangement, emptyClip, hasRegions, LIVE, newId, resolveSidechains, sidechainChoices, type SidechainSource, newRegion, placeRegion, PPQ, recordNote, regionEnd, SCENES, songEnd, TICKS_PER_BAR, TICKS_PER_STEP, TRACKS, type Arrangement, type AutoPoint, type Clip, type DeviceRef, type Loop, type Note, type Project, type Region, type SceneFollow, type Source, type Take, type Track } from '@wubl/engine';
+import { midiMap } from './midi-map.ts';
 import type { Hello, ParamSpec } from '@wubl/protocol';
 import { BLOCK, SAMPLE_RATE, Studio, type DeviceInfo, type LiveState, type Meters } from './audio/studio.ts';
 import { BUNDLED_DEVICES } from './generated/devices.ts';
 import { saveProject } from './persist.ts';
+import { syncOpen } from './library.ts';
 import { sha256Hex } from '@wubl/host';
 import { LOCAL_PREFIX, saveLocalModule } from './modules.ts';
 import { clearTrack, deleteScene, dropClip, dropModule, dropScene, dropTrack, insertModule, insertScene, splitRegion, type ChainPos } from './edit.ts';
 import type { CtxMenu, DragView } from './ui/gesture.ts';
+import * as arr from './arrange.ts';
+import { quantiseNotes, type QuantiseOptions } from './quantise.ts';
+import { describeChange, historyRows, type Actor, type HistoryRow, type Step } from './history.ts';
 
 // ------------------------------------------------------------------ layout
 
@@ -77,7 +82,12 @@ const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 /** The one store. Project edits are immutable replacements, so the scheduler always sees a consistent snapshot. */
 export class Store {
   project = $state.raw<Project>(null as unknown as Project);
-  track = $state(0);
+  #track = $state(0);
+  /** The selected track (0..7). Selecting one leaves a bus selected in MIX. */
+  get track(): number { return this.#track; }
+  set track(v: number) { this.#track = v; this.bus = null; }
+  /** A bus selected in MIX (return A 8, return B 9, the master chain 10), or null when a track is. */
+  bus = $state<number | null>(null);
   scene = $state(0);
   deviceSlot = $state(0);
   page = $state(0);
@@ -90,7 +100,7 @@ export class Store {
   status = $state('');
   /** Frame currently heard (output latency compensated), updated every animation frame. */
   frame = $state(0);
-  meters = $state.raw<Meters>({ peaks: Array(8).fill(0), master: [0, 0], starved: Array(8).fill(0) });
+  meters = $state.raw<Meters>({ peaks: Array(RINGS).fill(0), master: [0, 0], starved: Array(RINGS).fill(0) });
   devices = $state.raw<DeviceInfo[]>([]);
   tracks = $state.raw<TrackView[]>([]);
   tick = $state<number | null>(null);
@@ -126,6 +136,8 @@ export class Store {
   help = $state(false);
   undoCount = $state(0);
   redoCount = $state(0);
+  /** The undo history as the browser shows it (oldest first, then what redo would bring back). */
+  history = $state.raw<HistoryRow[]>([]);
   load = $state.raw<LoadState | null>(null);
   loaded = $state.raw<LoadedModule[]>([]);
   clipboard = $state.raw<Clip | null>(null);
@@ -148,8 +160,12 @@ export class Store {
 
   readonly studio: Studio;
   private saveTimer = 0;
-  private undoStack: Project[] = [];
-  private redoStack: Project[] = [];
+  private undoStack: Step[] = [];
+  private redoStack: Step[] = [];
+  /** Who makes the edits now: the agent while one of its tools runs. */
+  private actor: Actor = 'you';
+  /** An open transaction: every edit inside it is one step (an agent tool call, a multi-part action). */
+  private txn: { label?: string; step: Step | null } | null = null;
   private coalesceKey = '';
   private readonly burst = { inst: '', at: 0, start: 0 };
   private coalesceAt = 0;
@@ -191,6 +207,7 @@ export class Store {
       this.studio.scheduler.param(inst, id, v);
     };
     this.studio.onMidi = (note, velocity, frame) => {
+      if (this.midiIn([velocity > 0 ? 0x90 : 0x80, note, velocity])) return; // desktop: notes only, channel 1
       if (velocity > 0) this.noteOn(note, velocity / 127, frame);
       else this.noteOff(note, frame);
     };
@@ -246,6 +263,9 @@ export class Store {
     if (!this.studio.audio.native) void this.startMidi();
   }
 
+  /** One raw MIDI message through MIDI learn and the person's mappings: true when it was used, so it isn't also played. */
+  midiIn(data: ArrayLike<number>): boolean { return midiMap.handle(this, data); }
+
   /** Web MIDI input, if the browser has it: notes play the selected track. */
   private async startMidi(): Promise<void> {
     const nav = navigator as Navigator & { requestMIDIAccess?: () => Promise<MIDIAccess> };
@@ -258,7 +278,7 @@ export class Store {
           n++;
           input.onmidimessage = (e) => {
             const d = e.data;
-            if (!d || d.length < 3) return;
+            if (!d || d.length < 3 || this.midiIn(d)) return;
             const cmd = d[0]! & 0xf0;
             if (cmd === 0x90 && d[2]! > 0) this.noteOn(d[1]!, d[2]! / 127);
             else if (cmd === 0x80 || (cmd === 0x90 && d[2] === 0)) this.noteOff(d[1]!);
@@ -401,6 +421,45 @@ export class Store {
   }
   removeMarker(tick: number): void { this.editArrangement((a) => ({ ...a, markers: a.markers.filter((m) => m.tick !== tick) })); }
 
+  // Tempo points, automation lanes, scene follow (the pure edits are in arrange.ts).
+  tempoAt(tick: number): number { return arr.tempoAtTick(this.project.arrangement, this.project.bpm, tick); }
+  addTempo(tick: number, bpm = this.tempoAt(tick)): void { this.editArrangement((a) => arr.addTempo(a, tick, bpm)); }
+  moveTempo(from: number, to: number): void { this.editArrangement((a) => arr.moveTempo(a, from, to)); }
+  setTempo(tick: number, bpm: number): void { this.editArrangement((a) => arr.setTempo(a, tick, bpm)); }
+  setTempoRamp(tick: number, ramp: number): void { this.editArrangement((a) => arr.setTempoRamp(a, tick, ramp)); }
+  removeTempo(tick: number): void { this.editArrangement((a) => arr.removeTempo(a, tick)); }
+  setAutomation(device: string, param: string, points: readonly AutoPoint[]): void { this.editArrangement((a) => arr.setAutomation(a, device, param, points)); }
+  addAutoPoint(device: string, param: string, p: AutoPoint): void { this.editArrangement((a) => arr.addAutoPoint(a, device, param, p)); }
+  moveAutoPoint(device: string, param: string, from: number, to: AutoPoint): void { this.editArrangement((a) => arr.moveAutoPoint(a, device, param, from, to)); }
+  removeAutoPoint(device: string, param: string, tick: number): void { this.editArrangement((a) => arr.removeAutoPoint(a, device, param, tick)); }
+  clearAutomation(device: string, param: string): void { this.editArrangement((a) => arr.clearAutomation(a, device, param)); }
+  setSceneFollow(row: number, follow: SceneFollow | null): void { this.edit((p) => arr.setSceneFollow(p, row, follow)); }
+
+  /** UI only: the automation lane each track shows (by track id), and which (module, param) it draws. */
+  autoShown = $state.raw<Record<string, { device: string; param: string }>>({});
+  /** Every param a track's modules declare, for the lane picker. */
+  automatable(i: number): { device: string; param: string; module: string; name: string; min: number; max: number; def: number }[] {
+    const t = this.project.tracks[i];
+    if (!t) return [];
+    return [t.instrument, ...t.effects].filter((d): d is DeviceRef => !!d).flatMap((d) => {
+      const h = this.hello(d);
+      const module = (h?.name ?? BUNDLED_DEVICES.find((x) => x.id === d.kind)?.title ?? 'module').toLowerCase();
+      return (h?.params ?? []).map((s) => ({ device: d.id, param: s.id, module, name: s.name, min: s.min, max: s.max, def: s.default }));
+    });
+  }
+  /** Open (or close) a track's automation lane; opening picks its first lane with points, else its first param. */
+  showAutomation(i: number, on = !this.autoShown[this.project.tracks[i]?.id ?? ''], pick?: { device: string; param: string }): void {
+    const t = this.project.tracks[i];
+    if (!t) return;
+    const { [t.id]: _, ...rest } = this.autoShown;
+    if (!on) { this.autoShown = rest; return; }
+    const lane = arr.trackLanes(this.project, i)[0];
+    const first = this.automatable(i)[0];
+    const sel = pick ?? (lane ? { device: lane.device, param: lane.param } : first ? { device: first.device, param: first.param } : null);
+    if (!sel) { this.flash(`${t.name} has no module to automate`); return; }
+    this.autoShown = { ...rest, [t.id]: sel };
+  }
+
   /** Set where play starts, without moving playback. */
   setCue(song: number): void {
     const t = Math.max(0, Math.round(song));
@@ -446,25 +505,60 @@ export class Store {
    * Every project change goes through here. `coalesce` merges a burst of edits with the same key
    * (an encoder drag) into one undo step.
    */
-  edit(fn: (p: Project) => Project, opts: { devices?: boolean; coalesce?: string; history?: boolean } = {}): void {
+  edit(fn: (p: Project) => Project, opts: { devices?: boolean; coalesce?: string; history?: boolean; label?: string } = {}): void {
     const prev = this.project;
     const next = fn(prev);
     if (next === prev) return;
     if (opts.history !== false) {
       const now = performance.now();
+      const last = this.undoStack[this.undoStack.length - 1];
       // A `gesture:` key is one drag from press to release: it merges however slowly the hand moves.
-      const merge = !!opts.coalesce && opts.coalesce === this.coalesceKey && (now - this.coalesceAt < 800 || opts.coalesce.startsWith('gesture:'));
-      if (!merge) {
-        this.undoStack.push(prev);
+      const merge = this.txn
+        ? !!this.txn.step && this.txn.step === last
+        : !!last && !!opts.coalesce && opts.coalesce === this.coalesceKey && (now - this.coalesceAt < 800 || opts.coalesce.startsWith('gesture:'));
+      if (merge && last) {
+        last.after = next;
+        last.label = this.txn?.label ?? opts.label ?? this.label(last.before, next);
+      } else {
+        const step: Step = { before: prev, after: next, label: this.txn?.label ?? opts.label ?? this.label(prev, next), actor: this.actor, at: Date.now() };
+        this.undoStack.push(step);
+        if (this.txn) this.txn.step = step;
         if (this.undoStack.length > 200) this.undoStack.shift();
       }
       this.coalesceKey = opts.coalesce ?? '';
       this.coalesceAt = now;
       this.redoStack = [];
-      this.undoCount = this.undoStack.length;
-      this.redoCount = 0;
+      this.syncHistory();
     }
     this.apply(next, opts.devices || deviceSig(prev) !== deviceSig(next));
+  }
+
+  private label(a: Project, b: Project): string {
+    return describeChange(a, b, (d) => (this.hello(d)?.name ?? BUNDLED_DEVICES.find((x) => x.id === d.kind)?.title ?? this.loaded.find((m) => m.address === d.kind)?.title ?? 'module').toLowerCase());
+  }
+
+  private syncHistory(): void {
+    this.undoCount = this.undoStack.length;
+    this.redoCount = this.redoStack.length;
+    this.history = historyRows(this.undoStack, this.redoStack);
+  }
+
+  /**
+   * Run `fn` as one undo step, made by `actor`. An agent's tool call goes through here, so one call is one step
+   * however many edits it makes. Nested calls join the outer one.
+   */
+  async transact<T>(fn: () => T | Promise<T>, opts: { actor?: Actor; label?: string } = {}): Promise<T> {
+    if (this.txn) return await fn();
+    const actor = this.actor;
+    this.txn = { label: opts.label, step: null };
+    this.actor = opts.actor ?? actor;
+    try {
+      return await fn();
+    } finally {
+      this.txn = null;
+      this.actor = actor;
+      this.coalesceKey = '';
+    }
   }
 
   private apply(next: Project, devices: boolean): void {
@@ -474,7 +568,7 @@ export class Store {
     this.studio.setProject(next);
     if (devices) void this.studio.syncDevices();
     clearTimeout(this.saveTimer);
-    this.saveTimer = window.setTimeout(() => void saveProject(this.project), 400);
+    this.saveTimer = window.setTimeout(() => { void saveProject(this.project); void syncOpen(this.project); }, 400);
   }
 
   /**
@@ -507,15 +601,30 @@ export class Store {
     this.seek(0);
   }
 
-  undo(): void { this.travel(this.undoStack, this.redoStack); }
-  redo(): void { this.travel(this.redoStack, this.undoStack); }
+  undo(): void { this.goto(this.undoStack.length - 1); }
+  redo(): void { this.goto(this.undoStack.length + 1); }
 
-  private travel(from: Project[], to: Project[]): void {
-    const p = from.pop();
-    if (!p) return;
-    to.push(this.project);
+  /**
+   * Jump to a point in history: `n` steps applied (0 = before the first remembered step). Every step between
+   * moves across in one go, and the modules hear only the net change.
+   */
+  goto(n: number): void {
+    const total = this.undoStack.length + this.redoStack.length;
+    const to = Math.max(0, Math.min(total, Math.round(n)));
+    if (to === this.undoStack.length) return;
     const prev = this.project;
+    while (this.undoStack.length > to) this.redoStack.push(this.undoStack.pop()!);
+    while (this.undoStack.length < to) this.undoStack.push(this.redoStack.pop()!);
+    const p = this.undoStack.length ? this.undoStack[this.undoStack.length - 1]!.after : this.redoStack[this.redoStack.length - 1]!.before;
     this.coalesceKey = '';
+    this.settle(prev, p);
+    this.syncHistory();
+  }
+
+  /** Forget the history (a fresh session); the project stays. */
+  clearHistory(): void { this.undoStack = []; this.redoStack = []; this.coalesceKey = ''; this.syncHistory(); }
+
+  private settle(prev: Project, p: Project): void {
     this.apply(p, deviceSig(prev) !== deviceSig(p));
     if (p.bpm !== prev.bpm) this.studio.scheduler.setBpm(p.bpm);
     // Params live in the modules too: re-send every value that changed.
@@ -533,9 +642,8 @@ export class Store {
       const hello = this.hello(d);
       for (const k of Object.keys(old.params)) if (!(k in d.params)) { const spec = hello?.params.find((s) => s.id === k); if (spec) this.studio.scheduler.param(d.id, k, spec.default); }
     }
-    this.undoCount = this.undoStack.length;
-    this.redoCount = this.redoStack.length;
     if (this.track >= TRACKS) this.track = 0;
+    if (this.region && !this.selectedRegion) this.region = null;
   }
 
   editTrack(i: number, fn: (t: Track) => Track, opts: { devices?: boolean; coalesce?: string } = {}): void {
@@ -555,8 +663,58 @@ export class Store {
 
   /** The module at the selected chain position (0 = instrument). */
   get selectedDevice(): DeviceRef | null {
-    const t = this.selectedTrack;
-    return this.deviceSlot === 0 ? t.instrument : t.effects[this.deviceSlot - 1] ?? null;
+    const c = this.chainView();
+    return this.deviceSlot === 0 ? c.instrument : c.effects[this.deviceSlot - 1] ?? null;
+  }
+
+  /** The selected chain: the bus selected in MIX, else the selected track. */
+  get chain(): number { return this.bus ?? this.track; }
+
+  /** A chain (a track, a return or the master) as the chain views draw it. */
+  chainView(i = this.chain): { readonly index: number; readonly name: string; readonly color: string; readonly bus: boolean; readonly instrument: DeviceRef | null; readonly effects: readonly DeviceRef[] } {
+    const p = this.project;
+    const color = i < TRACKS ? p.tracks[i]?.color ?? 'var(--line2)' : isReturn(i) ? returnsOf(p)[i - RETURN_A]!.color : 'var(--orange)';
+    return { index: i, name: chainName(p, i), color, bus: isBus(i), instrument: chainInstrument(p, i), effects: chainEffects(p, i) ?? [] };
+  }
+
+  /** Select a return or the master chain (MIX strips), or go back to the selected track with null. */
+  selectBus(chain: number | null, slot = 1): void {
+    this.bus = chain !== null && isBus(chain) ? chain : null;
+    this.deviceSlot = this.bus === null ? 0 : slot;
+    this.page = 0;
+  }
+
+  /** Return A (0) or B (1). */
+  returnBus(r: number): Bus { return returnsOf(this.project)[r]!; }
+
+  /** A track's send to return `r`: level (dB, ≤ -70 is off) and pre-fader. One drag is one step. */
+  setSend(track: number, r: number, m: { db?: number; pre?: boolean }, coalesce?: string): void {
+    this.editTrack(track, (t) => {
+      const now = t.sends?.[r] ?? null;
+      const db = m.db === undefined ? now?.db ?? -70 : Math.round(Math.min(6, Math.max(-70, m.db)) * 10) / 10;
+      const pre = m.pre ?? now?.pre ?? false;
+      // Choosing pre or post on a send that is off turns it on at -12 dB, so the choice is heard.
+      const level = m.db === undefined && m.pre !== undefined && db <= -70 ? -12 : db;
+      const send: Send | null = level <= -70 ? null : { db: level, ...(pre ? { pre: true } : {}) };
+      return withSend(t, r, send);
+    }, { coalesce });
+  }
+
+  /** Volume (dB), pan, mute or solo of return A (0) or B (1). */
+  setReturn(r: number, m: { volume?: number; pan?: number; mute?: boolean; solo?: boolean }, coalesce?: string): void {
+    const v = m.volume === undefined ? undefined : Math.round(Math.min(6, Math.max(-70, m.volume)) * 10) / 10;
+    const pan = m.pan === undefined ? undefined : Math.round(Math.min(1, Math.max(-1, m.pan)) * 100) / 100;
+    this.edit((p) => ({
+      ...p,
+      returns: returnsOf(p).map((b, k) => (k !== r ? b : { ...b, ...(v !== undefined ? { volume: v } : {}), ...(pan !== undefined ? { pan } : {}), ...(m.mute !== undefined ? { mute: m.mute } : {}), ...(m.solo !== undefined ? { solo: m.solo } : {}) })),
+    }), { coalesce });
+  }
+
+  /** Empty a return's or the master's chain. */
+  clearChain(chain: number): void {
+    if (!isBus(chain) || !(chainEffects(this.project, chain)?.length)) return;
+    this.edit((p) => withChainEffects(p, chain, []), { devices: true });
+    if (this.bus === chain) this.deviceSlot = 1;
   }
 
   info(ref: DeviceRef | null): DeviceInfo | undefined {
@@ -579,12 +737,15 @@ export class Store {
   // ---------------------------------------------------------------- layout
 
   get bottomView(): BottomView {
+    // A bus has no clips: its chain (or a module's interface) is what the editor pane shows.
+    if (this.bus !== null) return this.layout.bottom.view === 'surface' ? 'surface' : 'chain';
     const t = this.selectedTrack;
     if (t.editorLocked && t.editor && (this.layout.bottom.view === null || this.layout.bottom.view === 'roll' || this.layout.bottom.view === 'steps')) return t.editor;
     return this.layout.bottom.view ?? this.editorOf();
   }
   get rightView(): RightView {
     if (this.layout.right.view) return this.layout.right.view;
+    if (this.bus !== null) return 'params';
     if (this.layout.centre.view === 'timeline' && this.selectedRegion) return 'inspect';
     return this.selectedTrack.instrument ? 'params' : 'inspect';
   }
@@ -646,8 +807,8 @@ export class Store {
 
   /** A module anywhere in the project, with its track. */
   findDevice(id: string): { ref: DeviceRef; track: number } | null {
-    for (const [track, t] of this.project.tracks.entries()) for (const ref of [t.instrument, ...t.effects]) if (ref?.id === id) return { ref, track };
-    return null;
+    const m = findModule(this.project, id);
+    return m ? { ref: m.ref, track: m.chain } : null;
   }
   /** Open a module's own window, or bring it to the front. */
   openWindow(id: string): void {
@@ -669,6 +830,21 @@ export class Store {
     this.closeWindow(id);
   }
 
+  /** Volume (dB), pan, mute or solo of a track: one call, one step. */
+  setMix(i: number, m: { volume?: number; pan?: number; mute?: boolean; solo?: boolean }, coalesce?: string): void {
+    const v = m.volume === undefined ? undefined : Math.round(Math.min(6, Math.max(-70, m.volume)) * 10) / 10;
+    const pan = m.pan === undefined ? undefined : Math.round(Math.min(1, Math.max(-1, m.pan)) * 100) / 100;
+    this.editTrack(i, (t) => ({ ...t, ...(v !== undefined ? { volume: v } : {}), ...(pan !== undefined ? { pan } : {}), ...(m.mute !== undefined ? { mute: m.mute } : {}), ...(m.solo !== undefined ? { solo: m.solo } : {}) }), { coalesce });
+  }
+
+  /** Select a track, clip slot (scene row), chain module or param page: what the editors and panes follow. */
+  select(s: { track?: number; scene?: number; module?: number; page?: number }): void {
+    if (s.track !== undefined) this.pick(Math.max(0, Math.min(TRACKS - 1, s.track)), s.scene ?? this.scene);
+    else if (s.scene !== undefined) this.scene = Math.max(0, Math.min(SCENES - 1, s.scene));
+    if (s.module !== undefined) this.selectModule(Math.max(0, Math.min(2, s.module)));
+    if (s.page !== undefined) this.page = Math.max(0, s.page);
+  }
+
   // ---------------------------------------------------------------- clips
 
   createClip(track = this.track, slot = this.scene, bars = 1): void {
@@ -687,6 +863,8 @@ export class Store {
     this.track = track;
     this.scene = to;
   }
+
+  deleteClip(track = this.track, slot = this.scene): void { if (this.project.tracks[track]?.slots[slot]) this.setClip(track, slot, null); }
 
   copyClip(): void { this.clipboard = this.selectedClip; if (this.clipboard) this.flash(`copied ${this.clipboard.name}`); }
   cutClip(): void { this.copyClip(); if (this.clipboard) this.setClip(this.track, this.scene, null); }
@@ -734,10 +912,9 @@ export class Store {
   transpose(semis: number, only?: readonly Note[]): void {
     this.setNotes((ns) => ns.map((n) => (!only || only.includes(n) ? { ...n, pitch: Math.min(127, Math.max(0, n.pitch + semis)) } : n)), 'transpose');
   }
-  quantise(grid = TICKS_PER_STEP): void {
+  quantise(grid = TICKS_PER_STEP, o: Omit<QuantiseOptions, 'grid'> = {}): void {
     const c = this.selectedClip;
-    if (!c) return;
-    this.setNotes((ns) => ns.map((n) => ({ ...n, tick: Math.min(c.lengthTicks - grid, Math.round(n.tick / grid) * grid) })));
+    if (c) this.setNotes((ns) => quantiseNotes(ns, c.lengthTicks, { ...o, grid }));
   }
   /** Each note lasts until the next note starts (per pitch-independent order), like a tracker column. */
   legato(): void {
@@ -752,13 +929,22 @@ export class Store {
 
   // ---------------------------------------------------------------- modules
 
-  addDevice(kind: string, track = this.track): void {
+  /** Add a bundled module: an instrument to `track` (the selected one), an effect to `track` or the selected chain (a bus selected in MIX). */
+  addDevice(kind: string, track?: number): void {
     const bundled = BUNDLED_DEVICES.find((d) => d.id === kind);
     if (!bundled) return;
     this.placeModule({ id: newId(kind), kind, params: {} }, bundled.role, track);
   }
 
-  private placeModule(ref: DeviceRef, role: 'instrument' | 'effect', track = this.track): void {
+  private placeModule(ref: DeviceRef, role: 'instrument' | 'effect', track = role === 'effect' ? this.chain : this.track): void {
+    if (isBus(track)) {
+      // A return or the master takes effects only; a full chain swaps its last effect, as a track's does.
+      if (role !== 'effect') { this.flash(`${chainName(this.project, track).toLowerCase()} takes effects only`); return; }
+      const fx = chainEffects(this.project, track) ?? [];
+      this.edit((p) => withChainEffects(p, track, fx.length >= BUS_FX ? [...fx.slice(0, BUS_FX - 1), ref] : [...fx, ref]), { devices: true });
+      this.selectBus(track, Math.min(BUS_FX, fx.length + 1));
+      return;
+    }
     this.editTrack(track, (t) => {
       if (role === 'instrument') return { ...t, instrument: ref, name: /^\d+$/.test(t.name) ? (BUNDLED_DEVICES.find((d) => d.id === ref.kind)?.title ?? this.loaded.find((m) => m.address === ref.kind)?.title ?? ref.kind).toUpperCase().slice(0, 6) : t.name };
       if (t.effects.length >= 2) return { ...t, effects: [t.effects[0]!, ref] };
@@ -833,18 +1019,19 @@ export class Store {
   addLoaded(m: LoadedModule): void { this.placeModule({ id: newId('mod'), kind: m.address, params: {} }, m.role); }
 
   removeDevice(track: number, slot: number): void {
+    if (isBus(track)) {
+      const fx = chainEffects(this.project, track) ?? [];
+      if (slot < 1 || slot > fx.length) return;
+      this.edit((p) => withChainEffects(p, track, fx.filter((_, i) => i !== slot - 1)), { devices: true });
+      if (this.bus === track) this.deviceSlot = 1;
+      return;
+    }
     this.editTrack(track, (t) => (slot === 0 ? { ...t, instrument: null } : { ...t, effects: t.effects.filter((_, i) => i !== slot - 1) }), { devices: true });
     this.deviceSlot = 0;
   }
 
   private editRef(instanceId: string, fn: (d: DeviceRef) => DeviceRef, coalesce?: string): void {
-    this.edit((p) => ({
-      ...p,
-      tracks: p.tracks.map((t) => {
-        const upd = (d: DeviceRef | null) => (d && d.id === instanceId ? fn(d) : d);
-        return { ...t, instrument: upd(t.instrument), effects: t.effects.map((e) => upd(e)!) };
-      }),
-    }), { coalesce });
+    this.edit((p) => editModule(p, instanceId, fn), { coalesce });
   }
 
   setParam(instanceId: string, id: string, value: number): void {
@@ -907,7 +1094,8 @@ export class Store {
   }
 
   private pick(track: number, scene = this.scene): void {
-    if (this.track !== track) { this.deviceSlot = 0; this.page = 0; }
+    if (isBus(track)) { this.selectBus(track); return; }
+    if (this.track !== track || this.bus !== null) { this.deviceSlot = 0; this.page = 0; }
     this.track = track;
     this.scene = scene;
   }
@@ -944,15 +1132,15 @@ export class Store {
   clearTrack(i: number): void { if (this.restructure(clearTrack(this.project, i), { panic: true }) && this.track === i) { this.deviceSlot = 0; this.region = null; } }
 
   dropModule(from: ChainPos, to: ChainPos, copy: boolean): void {
-    const src = from.slot === 0 ? this.project.tracks[from.track]?.instrument : this.project.tracks[from.track]?.effects[from.slot - 1];
-    const before = new Set(this.project.tracks.flatMap((t) => [t.instrument?.id, ...t.effects.map((e) => e.id)]));
+    const src = from.slot === 0 ? chainInstrument(this.project, from.track) : chainEffects(this.project, from.track)?.[from.slot - 1];
+    const before = new Set([...this.project.tracks.flatMap((t) => [t.instrument?.id, ...t.effects.map((e) => e.id)]), ...[RETURN_A, RETURN_A + 1, MASTER_CHAIN].flatMap((c) => (chainEffects(this.project, c) ?? []).map((e) => e.id))]);
     // An instrument changing tracks leaves notes sounding on the old track's state: silence them.
     if (!src || !this.restructure(dropModule(this.project, from, to, copy), { panic: from.slot === 0 && !copy })) return;
-    const t = this.project.tracks[to.track]!;
+    const t = this.chainView(to.track);
     const chain = [t.instrument, ...t.effects];
     const at = chain.findIndex((d) => d && (copy ? !before.has(d.id) : d.id === src.id));
     this.pick(to.track);
-    this.selectModule(Math.max(0, at));
+    this.selectModule(Math.max(isBus(to.track) ? 1 : 0, at));
   }
   /** A copy of a module right after it (an instrument: onto the first track without one). */
   duplicateModule(track: number, slot: number): void {
@@ -973,8 +1161,7 @@ export class Store {
     const ref = { id: newId(bundled ? kind : 'mod'), kind, params: {} };
     if (!this.restructure(insertModule(this.project, ref, role, to))) return;
     this.pick(to.track);
-    const t = this.project.tracks[to.track]!;
-    this.selectModule(role === 'instrument' ? 0 : t.effects.findIndex((e) => e.id === ref.id) + 1);
+    this.selectModule(role === 'instrument' ? 0 : (chainEffects(this.project, to.track) ?? []).findIndex((e) => e.id === ref.id) + 1);
   }
   copyParams(ref: DeviceRef): void { this.paramClipboard = { kind: ref.kind, params: { ...ref.params } }; this.flash(`copied ${this.hello(ref)?.name ?? ref.kind} settings`); }
   pasteParams(ref: DeviceRef): void {
