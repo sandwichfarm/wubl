@@ -3,16 +3,17 @@
  * the musician's locks (brief); named sections of the song and bar surgery across every track (sections); saved
  * variants of the whole project to try ideas side by side and keep only the parts that win (variant).
  */
-import { allChains, contextOf, MAX_VARIANTS, newId, normalizeBrief, normalizeTargets, TARGET_KEYS, TICKS_PER_BAR, TRACKS, withoutContext, type ContextNote, type Project, type Section, type Variant } from '@wubl/engine';
+import { allChains, contextOf, MAX_VARIANTS, newId, normalizeBrief, normalizeTargets, TARGET_KEYS, TICKS_PER_BAR, withoutContext, type ContextNote, type Project, type Section, type Variant, MAX_TRACKS } from '@wubl/engine';
 import type { Store } from '../state.svelte.ts';
 import { copyTime, insertTime, layoutSections, removeTime } from '../music/sections.ts';
 import { loudness, spectrum, stereo } from '../analysis/audio.ts';
 import { PROFILES, targetsFrom } from '../analysis/judge.ts';
 import { getSample } from '../samples.ts';
 import { resolveSample } from './tools-audio.ts';
-import { barTicks, intIn, numIn, obj, oneOf, opt, str, toBar, ToolError, track0, type AgentTool } from './args.ts';
+import { barTicks, intIn, numIn, obj, oneOf, opt, str, toBar, ToolError, track0, type AgentTool, MAX_CHAIN } from './args.ts';
+import { chainWords } from './routing.ts';
 
-const T = { type: 'integer', minimum: 1, maximum: TRACKS };
+const T = { type: 'integer', minimum: 1, maximum: MAX_TRACKS };
 const enumOf = (xs: readonly string[]) => ({ type: 'string', enum: xs });
 const BAR = { type: 'number', minimum: 1 };
 
@@ -33,7 +34,7 @@ function lockOut(p: Project, id: string): string {
   for (const c of allChains(p)) {
     const all = [c.instrument, ...c.effects];
     const j = all.findIndex((d) => d?.id === dev);
-    if (j >= 0) return `${param ? `param ${param} of ` : ''}${all[j]!.kind} (${c.chain < TRACKS ? `track ${c.chain + 1}` : c.chain === TRACKS ? 'return A' : c.chain === TRACKS + 1 ? 'return B' : 'master'} chain ${j})`;
+    if (j >= 0) return `${param ? `param ${param} of ` : ''}${all[j]!.kind} (${chainWords(c.chain)} chain ${j})`;
   }
   return id;
 }
@@ -277,7 +278,7 @@ export const CONTEXT_TOOLS: readonly AgentTool[] = [
     description: 'Saved alternative versions of the whole project, to try ideas side by side (darker bass / syncopated bass / melodic bass) and keep only what wins. save (name, note?): snapshot the project as it is now. list: each with what differs from now. diff (variant): what differs, in detail. restore (variant): the project becomes that variant (one undo step; the brief, notes and variants stay). adopt (variant, what: track | clip | module | mix | arrangement | tempo; track, slot, chain as needed): bring just that part over from the variant. delete (variant). To hear them against each other, compare_audio with variants: […] renders the same bars of each and matches their loudness. A typical loop: save "A", change, save "B", compare, restore or adopt the winner, note the decision in brief.',
     inputSchema: obj({
       action: enumOf(VARIANT_ACTIONS), variant: { type: 'string' }, name: { type: 'string', maxLength: 40 }, note: { type: 'string', maxLength: 400 },
-      what: enumOf(ADOPT), track: T, slot: { type: 'integer', minimum: 1, maximum: 8 }, chain: { type: 'integer', minimum: 0, maximum: 2 },
+      what: enumOf(ADOPT), track: T, slot: { type: 'integer', minimum: 1, maximum: 8 }, chain: { type: 'integer', minimum: 0, maximum: MAX_CHAIN },
     }, ['action']),
     run(store, a) {
       const act = oneOf(a.action, VARIANT_ACTIONS, 'action');
@@ -326,7 +327,7 @@ export const CONTEXT_TOOLS: readonly AgentTool[] = [
               track = { ...dst, slots: dst.slots.map((c, j) => (j === s ? src.slots[s] ?? null : c)) };
               label = `adopt clip ${s + 1} of track ${ti + 1} from ${v.name}`;
             } else {
-              const ch = intIn(a.chain, 0, 2, 'chain');
+              const ch = intIn(a.chain, 0, MAX_CHAIN, 'chain');
               if (ch === 0) track = { ...dst, instrument: src.instrument };
               else {
                 const fx = [...dst.effects];

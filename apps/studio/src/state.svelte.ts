@@ -1,4 +1,4 @@
-import { allChains, BUS_FX, MASTER_CHAIN, RETURN_A, RINGS, chainEffects, chainInstrument, chainName, editModule, findModule, isBus, isReturn, returnsOf, withChainEffects, withSend, type Bus, type Send, emptyArrangement, emptyClip, hasRegions, LIVE, newId, resolveSidechains, sidechainChoices, type SidechainSource, newRegion, placeRegion, PPQ, recordNote, regionEnd, SCENES, songEnd, TICKS_PER_BAR, TICKS_PER_STEP, TRACKS, type Arrangement, type AutoPoint, type Clip, type DeviceRef, type Loop, type Note, type Project, type Region, type SceneFollow, type Source, type Take, type Track } from '@wubl/engine';
+import { allChains, BUS_FX, MASTER_CHAIN, RETURN_A, RINGS, chainEffects, chainInstrument, chainName, editModule, findModule, isBus, isReturn, returnsOf, withChainEffects, withSend, type Bus, type Send, emptyArrangement, emptyClip, hasRegions, LIVE, newId, resolveSidechains, sidechainChoices, type SidechainSource, newRegion, placeRegion, PPQ, recordNote, regionEnd, SCENES, songEnd, TICKS_PER_BAR, TICKS_PER_STEP, type Arrangement, type AutoPoint, type Clip, type DeviceRef, type Loop, type Note, type Project, type Region, type SceneFollow, type Source, type Take, type Track, TRACK_FX, sendParam, mixDevice, outputOf, outputChoices, isTrackChain, MAX_SAMPLE_FRAMES, MAX_TRACKS } from '@wubl/engine';
 import { midiMap } from './midi-map.ts';
 import type { Hello, ParamSpec } from '@wubl/protocol';
 import { BLOCK, SAMPLE_RATE, Studio, type DeviceInfo, type LiveState, type Meters } from './audio/studio.ts';
@@ -8,8 +8,10 @@ import { syncOpen } from './library.ts';
 import { isNappletAddress, sha256Hex } from '@wubl/host';
 import { isLocalKind, LOCAL_PREFIX, loadLocalModule, saveLocalModule } from './modules.ts';
 import type { BenchView } from './bench/view.ts';
-import { clearTrack, deleteScene, dropClip, dropModule, dropScene, dropTrack, insertModule, insertScene, splitRegion, type ChainPos } from './edit.ts';
+import { clearTrack, deleteScene, dropClip, dropModule, dropScene, dropTrack, insertModule, insertScene, splitRegion, type ChainPos, addReturn, addTrack, deleteTrack, groupTracks, removeReturn, setOutput } from './edit.ts';
+import { putSample } from './samples.ts';
 import type { CtxMenu, DragView } from './ui/gesture.ts';
+import { stripParams, type AutoParam } from './ui/param-label.ts';
 import * as arr from './arrange.ts';
 import { quantiseNotes, type QuantiseOptions } from './quantise.ts';
 import { describeChange, historyRows, type Actor, type HistoryRow, type Step } from './history.ts';
@@ -353,6 +355,7 @@ export class Store {
   }
 
   private editLane(track: number, fn: (lane: readonly Region[]) => Region[], coalesce?: string): void {
+    if (this.frozenGuard(track)) return;
     this.editArrangement((a) => ({ ...a, lanes: a.lanes.map((l, i) => (i === track ? fn(l) : l)) }), coalesce);
   }
 
@@ -380,6 +383,7 @@ export class Store {
    * (default: the clip's own length). Selects the new region.
    */
   placeClip(track: number, slot: number, at: number, length?: number): boolean {
+    if (this.frozenGuard(track)) return false;
     const clip = this.project.tracks[track]?.slots[slot];
     if (!clip) return false;
     const r = newRegion(slot, Math.max(0, at), Math.max(PPQ, length ?? clip.lengthTicks));
@@ -486,15 +490,15 @@ export class Store {
   /** UI only: the automation lanes each track shows (by track id), top to bottom, each a (module, param). A track
    * with no lane open has no key (never an empty list). */
   autoShown = $state.raw<Record<string, AutoSel[]>>({});
-  /** Every param a track's modules declare, for the lane picker. */
-  automatable(i: number): { device: string; param: string; module: string; name: string; min: number; max: number; def: number }[] {
+  /** Every param a track's modules declare, then (with `strip`) its strip's (fader, pan, a send per return), for the lane picker. */
+  automatable(i: number, strip = false): AutoParam[] {
     const t = this.project.tracks[i];
     if (!t) return [];
-    return [t.instrument, ...t.effects].filter((d): d is DeviceRef => !!d).flatMap((d) => {
+    return [...[t.instrument, ...t.effects].filter((d): d is DeviceRef => !!d).flatMap((d) => {
       const h = this.hello(d);
       const module = (h?.name ?? BUNDLED_DEVICES.find((x) => x.id === d.kind)?.title ?? 'module').toLowerCase();
       return (h?.params ?? []).map((s) => ({ device: d.id, param: s.id, module, name: s.name, min: s.min, max: s.max, def: s.default }));
-    });
+    }), ...(strip ? stripParams(t.id, t, returnsOf(this.project), t.sends ?? []) : [])];
   }
   /** A track's lanes with points, in the order the arrangement keeps them. */
   private automatedOf(i: number): AutoSel[] {
@@ -503,7 +507,7 @@ export class Store {
   /** The lane a track opens on: its first automated param, else its first param. */
   private firstLane(i: number): AutoSel | null {
     const lane = this.automatedOf(i)[0];
-    const first = this.automatable(i)[0];
+    const first = this.automatable(i, true)[0];
     return lane ?? (first ? { device: first.device, param: first.param } : null);
   }
   private setLanes(i: number, lanes: readonly AutoSel[]): void {
@@ -732,7 +736,7 @@ export class Store {
   private followReorder(prev: Project, next: Project): void {
     if (prev.tracks === next.tracks && prev.scenes === next.scenes) return;
     const from = next.tracks.map((t) => prev.tracks.findIndex((x) => x.id === t.id));
-    if (from.some((j, i) => j !== i)) this.studio.scheduler.reorderTracks(from);
+    if (from.length !== prev.tracks.length || from.some((j, i) => j !== i)) this.studio.scheduler.reorderTracks(from);
     if (prev.scenes !== next.scenes) {
       const to = prev.scenes.map((sc, r) => {
         const k = next.scenes.indexOf(sc);
@@ -845,7 +849,7 @@ export class Store {
       const hello = this.hello(d);
       for (const k of Object.keys(old.params)) if (!(k in d.params)) { const spec = hello?.params.find((s) => s.id === k); if (spec) this.studio.scheduler.param(d.id, k, spec.default); }
     }
-    if (this.track >= TRACKS) this.track = 0;
+    if (this.track >= this.project.tracks.length) this.track = Math.max(0, this.project.tracks.length - 1);
     if (this.region && !this.selectedRegion) this.region = null;
   }
 
@@ -854,6 +858,8 @@ export class Store {
   }
 
   setClip(track: number, slot: number, clip: Clip | null, coalesce?: string): void {
+    if (this.frozenGuard(track)) return;
+    if (clip && this.project.tracks[track]?.group) { this.flash('a group has no clips: it mixes the tracks inside it'); return; }
     if (clip?.torus && clip.torus.events.some(e => e.tick >= clip!.lengthTicks)) {
       const length = clip.lengthTicks;
       clip = { ...clip, torus: { ...clip.torus, events: clip.torus.events.filter(e => e.tick < length) } };
@@ -876,7 +882,7 @@ export class Store {
   /** A chain (a track, a return or the master) as the chain views draw it. */
   chainView(i = this.chain): { readonly index: number; readonly name: string; readonly color: string; readonly bus: boolean; readonly instrument: DeviceRef | null; readonly effects: readonly DeviceRef[] } {
     const p = this.project;
-    const color = i < TRACKS ? p.tracks[i]?.color ?? 'var(--line2)' : isReturn(i) ? returnsOf(p)[i - RETURN_A]!.color : 'var(--orange)';
+    const color = isTrackChain(i) ? p.tracks[i]?.color ?? 'var(--line2)' : isReturn(i) ? returnsOf(p)[i - RETURN_A]?.color ?? 'var(--line2)' : 'var(--orange)';
     return { index: i, name: chainName(p, i), color, bus: isBus(i), instrument: chainInstrument(p, i), effects: chainEffects(p, i) ?? [] };
   }
 
@@ -1044,7 +1050,7 @@ export class Store {
 
   /** Select a track, clip slot (scene row), chain module or param page: what the editors and panes follow. */
   select(s: { track?: number; scene?: number; module?: number; page?: number }): void {
-    if (s.track !== undefined) this.pick(Math.max(0, Math.min(TRACKS - 1, s.track)), s.scene ?? this.scene);
+    if (s.track !== undefined) this.pick(Math.max(0, Math.min(this.project.tracks.length - 1, s.track)), s.scene ?? this.scene);
     else if (s.scene !== undefined) this.scene = Math.max(0, Math.min(SCENES - 1, s.scene));
     if (s.module !== undefined) this.selectModule(Math.max(0, Math.min(2, s.module)));
     if (s.page !== undefined) this.page = Math.max(0, s.page);
@@ -1142,6 +1148,7 @@ export class Store {
   }
 
   private placeModule(ref: DeviceRef, role: 'instrument' | 'effect', track = role === 'effect' ? this.chain : this.track): void {
+    if (this.frozenGuard(track)) return;
     if (isBus(track)) {
       // A return or the master takes effects only; a full chain swaps its last effect, as a track's does.
       if (role !== 'effect') { this.flash(`${chainName(this.project, track).toLowerCase()} takes effects only`); return; }
@@ -1152,7 +1159,7 @@ export class Store {
     }
     this.editTrack(track, (t) => {
       if (role === 'instrument') return { ...t, instrument: ref, name: /^\d+$/.test(t.name) ? (BUNDLED_DEVICES.find((d) => d.id === ref.kind)?.title ?? this.loaded.find((m) => m.address === ref.kind)?.title ?? ref.kind).toUpperCase().slice(0, 6) : t.name };
-      if (t.effects.length >= 2) return { ...t, effects: [t.effects[0]!, ref] };
+      if (t.effects.length >= TRACK_FX) return { ...t, effects: [...t.effects.slice(0, TRACK_FX - 1), ref] };
       return { ...t, effects: [...t.effects, ref] };
     }, { devices: true });
     this.deviceSlot = role === 'instrument' ? 0 : Math.min(2, this.selectedTrack.effects.length);
@@ -1263,6 +1270,7 @@ export class Store {
   addLoaded(m: LoadedModule): void { this.placeModule({ id: newId('mod'), kind: m.address, params: {} }, m.role); }
 
   removeDevice(track: number, slot: number): void {
+    if (this.frozenGuard(track)) return;
     if (isBus(track)) {
       const fx = chainEffects(this.project, track) ?? [];
       if (slot < 1 || slot > fx.length) return;
@@ -1275,10 +1283,12 @@ export class Store {
   }
 
   private editRef(instanceId: string, fn: (d: DeviceRef) => DeviceRef, coalesce?: string): void {
+    if (this.frozenModule(instanceId)) return;
     this.edit((p) => editModule(p, instanceId, fn), { coalesce });
   }
 
   setParam(instanceId: string, id: string, value: number): void {
+    if (this.frozenModule(instanceId)) return;
     this.editRef(instanceId, (d) => ({ ...d, params: { ...d.params, [id]: value } }), `param:${instanceId}:${id}`);
     this.studio.scheduler.param(instanceId, id, value);
   }
@@ -1346,6 +1356,7 @@ export class Store {
 
   /** Move (or copy) a clip onto a cell. A move swaps with what is there; a copy replaces it. */
   dropClip(from: { track: number; slot: number }, to: { track: number; slot: number }, copy: boolean): void {
+    if (this.frozenGuard(to.track) || (!copy && this.frozenGuard(from.track))) return;
     if (this.restructure(dropClip(this.project, from, to, copy))) this.pick(to.track, to.slot);
   }
 
@@ -1365,7 +1376,7 @@ export class Store {
   dropTrack(from: number, at: number, copy: boolean): void {
     const id = this.project.tracks[from]?.id;
     if (!this.restructure(dropTrack(this.project, from, at, copy))) return;
-    const i = copy ? Math.min(at, TRACKS - 1) : this.project.tracks.findIndex((t) => t.id === id);
+    const i = copy ? Math.min(at, this.project.tracks.length - 1) : this.project.tracks.findIndex((t) => t.id === id);
     this.pick(Math.max(0, i));
     this.region = null;
   }
@@ -1373,11 +1384,127 @@ export class Store {
     // The copy goes right after it: into the next empty track, pushing the ones between along.
     this.dropTrack(i, i + 1, true);
   }
-  clearTrack(i: number): void { if (this.restructure(clearTrack(this.project, i), { panic: true }) && this.track === i) { this.deviceSlot = 0; this.region = null; } }
+  // ------------------------------------------------------------ tracks, groups, returns, freeze
+
+  /** A new empty track (or group) after the selected one, selected. */
+  addTrack(opts: { group?: boolean; at?: number; name?: string } = {}): number | null {
+    const at = opts.at ?? Math.min(this.project.tracks.length, this.track + 1);
+    if (!this.restructure(addTrack(this.project, at, opts))) return null;
+    this.pick(at);
+    return at;
+  }
+
+  /** Delete a track (or a group, whose tracks go where it went). */
+  deleteTrack(i: number): boolean {
+    if (!this.restructure(deleteTrack(this.project, i), { panic: true })) return false;
+    if (this.track >= this.project.tracks.length) this.pick(this.project.tracks.length - 1);
+    else if (this.track > i) this.pick(this.track - 1);
+    this.region = null;
+    return true;
+  }
+
+  /** Put tracks into a new group (placed before the first), selected. */
+  groupTracks(indices: readonly number[], name?: string): number | null {
+    const ids = indices.map((i) => this.project.tracks[i]?.id);
+    const before = new Set(this.project.tracks.map((t) => t.id));
+    if (!this.restructure(groupTracks(this.project, indices, name))) return null;
+    const g = this.project.tracks.findIndex((t) => !before.has(t.id));
+    if (g >= 0) this.pick(g);
+    void ids;
+    return g;
+  }
+
+  /** Dissolve a group: its tracks go where it went. */
+  ungroup(g: number): boolean { return this.deleteTrack(g) && true; }
+
+  /** Send a track's strip into a group, or to the master with null. */
+  setOutput(i: number, groupId: string | null): boolean { return this.restructure(setOutput(this.project, i, groupId)); }
+
+  /** Groups track `i` may go to. */
+  outputChoices(i: number) { return outputChoices(this.project, i); }
+
+  /** A new empty return at the end. */
+  addReturn(): number | null {
+    if (!this.restructure(addReturn(this.project))) return null;
+    return returnsOf(this.project).length - 1;
+  }
+
+  /** Remove a return: its effects, sends and automation go. */
+  removeReturn(r: number): boolean {
+    if (!this.restructure(removeReturn(this.project, r))) return false;
+    if (this.bus !== null && isReturn(this.bus) && this.bus - RETURN_A >= returnsOf(this.project).length) this.selectBus(null);
+    return true;
+  }
+
+  /** The track is frozen: its modules and clips can't change until it is unfrozen. Flashes and answers true when it is. */
+  frozenGuard(i: number): boolean {
+    const t = this.project.tracks[i];
+    if (!t?.frozen) return false;
+    this.flash(`${t.name} is frozen: unfreeze it to change it`);
+    return true;
+  }
+
+  /** The module sits on a frozen track: flashes and answers true. */
+  private frozenModule(instanceId: string): boolean {
+    const f = this.findDevice(instanceId);
+    return !!f && isTrackChain(f.track) && this.frozenGuard(f.track);
+  }
+
+  /** Freezing: the track id being rendered, if any. */
+  freezing: string | null = $state(null);
+
+  /**
+   * Freeze a track: render its chain output (before the fader) along the whole song, store it, and play that
+   * instead of its modules, which unload. Only the timeline is frozen: the track's GROOVE clips don't play while
+   * it is. Answers why not when it can't.
+   */
+  async freeze(i: number, tailSeconds = 4): Promise<{ ok: true; frames: number } | { ok: false; reason: string }> {
+    const t = this.project.tracks[i];
+    const no = (reason: string) => { this.flash(reason); return { ok: false as const, reason }; };
+    if (!t) return no('no such track');
+    if (t.group) return no('a group has no modules to freeze');
+    if (t.frozen) return no(`${t.name} is already frozen`);
+    if (!t.instrument) return no(`${t.name} has no instrument to freeze`);
+    if (!(this.arrangement.lanes[i]?.length)) return no(`${t.name} has nothing on the timeline to freeze`);
+    if (this.studio.exporting || this.freezing) return no('busy rendering');
+    const end = songEnd(this.project.arrangement);
+    this.freezing = t.id;
+    this.exportProgress = 0;
+    let pcm: Float32Array;
+    try {
+      const r = await this.studio.renderBuffers({ startTick: 0, endTick: end }, tailSeconds, [{ only: new Set([i]), tap: 'post-fx' }], (x) => { this.exportProgress = x; });
+      pcm = r.pcm[0]!.slice();
+    } catch (e) {
+      return no(`freeze failed: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      this.exportProgress = null;
+      this.freezing = null;
+    }
+    const frames = pcm.length >> 1;
+    if (frames > MAX_SAMPLE_FRAMES) return no('the song is too long to freeze (10 minutes at most)');
+    const put = await putSample(pcm, `FREEZE ${t.name}`, { derived: { from: t.id } });
+    if (!put.ok) return no(put.reason);
+    this.studio.holdFrozen(put.id, pcm);
+    const k = this.project.tracks.findIndex((x) => x.id === t.id);
+    if (k < 0) return no('the track went away while it froze');
+    this.edit((p) => ({ ...p, tracks: p.tracks.map((x, j) => (j === k ? { ...x, frozen: { sample: put.id, frames, at: Date.now() } } : x)) }), { devices: true, label: `freeze ${t.name}` });
+    return { ok: true, frames };
+  }
+
+  /** Unfreeze: drop the rendered audio and load the track's modules again. */
+  unfreeze(i: number): boolean {
+    const t = this.project.tracks[i];
+    if (!t?.frozen) return false;
+    this.edit((p) => ({ ...p, tracks: p.tracks.map((x, j) => { if (j !== i) return x; const { frozen: _f, ...rest } = x; return rest; }) }), { devices: true, label: `unfreeze ${t.name}` });
+    return true;
+  }
+
+  clearTrack(i: number): void { if (this.frozenGuard(i)) return; if (this.restructure(clearTrack(this.project, i), { panic: true }) && this.track === i) { this.deviceSlot = 0; this.region = null; } }
 
   dropModule(from: ChainPos, to: ChainPos, copy: boolean): void {
+    if (this.frozenGuard(to.track) || (!copy && this.frozenGuard(from.track))) return;
     const src = from.slot === 0 ? chainInstrument(this.project, from.track) : chainEffects(this.project, from.track)?.[from.slot - 1];
-    const before = new Set([...this.project.tracks.flatMap((t) => [t.instrument?.id, ...t.effects.map((e) => e.id)]), ...[RETURN_A, RETURN_A + 1, MASTER_CHAIN].flatMap((c) => (chainEffects(this.project, c) ?? []).map((e) => e.id))]);
+    const before = new Set([...this.project.tracks.flatMap((t) => [t.instrument?.id, ...t.effects.map((e) => e.id)]), ...[...returnsOf(this.project).map((_, k) => RETURN_A + k), MASTER_CHAIN].flatMap((c) => (chainEffects(this.project, c) ?? []).map((e) => e.id))]);
     // An instrument changing tracks leaves notes sounding on the old track's state: silence them.
     if (!src || !this.restructure(dropModule(this.project, from, to, copy), { panic: from.slot === 0 && !copy })) return;
     const t = this.chainView(to.track);
@@ -1398,6 +1525,7 @@ export class Store {
   }
   /** Add a module from the browser at a chain position. */
   addModuleAt(kind: string, to: ChainPos): void {
+    if (this.frozenGuard(to.track)) return;
     const bundled = BUNDLED_DEVICES.find((d) => d.id === kind);
     const loaded = this.loaded.find((m) => m.address === kind);
     const role = bundled?.role ?? loaded?.role;
@@ -1422,6 +1550,7 @@ export class Store {
 
   /** Move a region (to a time and maybe another track), or put a copy there. Another track gets the clip too. */
   dropRegion(track: number, id: string, to: { track: number; start: number }, copy: boolean): void {
+    if (this.frozenGuard(to.track) || (!copy && this.frozenGuard(track))) return;
     const r = this.arrangement.lanes[track]?.find((x) => x.id === id);
     if (!r) return;
     const start = Math.max(0, to.start);
@@ -1450,6 +1579,7 @@ export class Store {
 
   /** Cut the selected region at the playhead (or the cue when stopped). */
   splitRegion(track = this.region?.track, id = this.region?.id): void {
+    if (track !== undefined && this.frozenGuard(track)) return;
     if (track === undefined || !id) return;
     const r = this.arrangement.lanes[track]?.find((x) => x.id === id);
     if (!r) return;
@@ -1461,6 +1591,7 @@ export class Store {
 
   /** Give a region its own copy of its clip, in the track's first empty slot, so editing it changes only this region. */
   makeRegionUnique(track: number, id: string): void {
+    if (this.frozenGuard(track)) return;
     const r = this.arrangement.lanes[track]?.find((x) => x.id === id);
     const clip = r && this.project.tracks[track]?.slots[r.slot];
     if (!r || !clip) return;
@@ -1516,7 +1647,7 @@ export class Store {
   }
 
   stopTrack(track: number): void { if (this.take?.track === track) void this.stopTake(); this.studio.scheduler.launch(track, null); }
-  stopAll(): void { if (this.take) void this.stopTake(); for (let i = 0; i < TRACKS; i++) this.studio.scheduler.launch(i, null); }
+  stopAll(): void { if (this.take) void this.stopTake(); for (let i = 0; i < this.project.tracks.length; i++) this.studio.scheduler.launch(i, null); }
 
   launchScene(row: number): void { void this.studio.resume(); this.studio.scheduler.launchScene(row); }
 
@@ -1554,7 +1685,7 @@ export class Store {
       if (!this.project.tracks.some((t) => t.instrument?.sidechain === LIVE)) this.disarmLive();
       return;
     }
-    this.armed = Math.max(0, Math.min(TRACKS - 1, track));
+    this.armed = Math.max(0, Math.min(this.project.tracks.length - 1, track));
     void this.armLive();
   }
   /** Record the live input into an empty slot (from the next launch quantum). See AudioWork.recordTake. */

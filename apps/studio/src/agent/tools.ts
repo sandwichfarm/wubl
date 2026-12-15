@@ -5,13 +5,13 @@
  * Every handler validates its own input: a connected agent is not the UI, and Store methods trust their callers.
  * Tracks, chain slots, clip slots and scenes are numbered from 1 here, as the musician sees them.
  */
-import { chainCapacity, chainEffects, chainInstrument, isBus, PPQ, SCENES, TICKS_PER_BAR, TRACKS, type DeviceRef, type Note } from '@wubl/engine';
+import { MAX_RETURNS, RETURN_NAMES, chainCapacity, chainEffects, chainInstrument, isBus, returnsOf, PPQ, SCENES, TICKS_PER_BAR, MAX_TRACKS, type DeviceRef, type Note } from '@wubl/engine';
 import type { Hello } from '@wubl/protocol';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import { isLocalKind, moduleHtml } from '../modules.ts';
 import type { Store } from '../state.svelte.ts';
 import { MODULE_GUIDE } from './prompt.ts';
-import { beats, bool, DryRun, intIn, mediaOf, numIn, obj, opt, slot0, str, ToolError, track0, type AgentTool, type Media } from './args.ts';
+import { MAX_CHAIN, beats, bindProject, bool, DryRun, intIn, mediaOf, numIn, obj, opt, slot0, str, ToolError, track0, type AgentTool, type Media } from './args.ts';
 import { LIBRARY_TOOLS } from './tools-library.ts';
 import { STUDIO_TOOLS } from './tools-studio.ts';
 import { ARRANGE_TOOLS } from './tools-arrange.ts';
@@ -22,8 +22,9 @@ import { CONTEXT_TOOLS } from './tools-context.ts';
 import { EARS_TOOLS } from './tools-ears.ts';
 import { OBJECTIVE_TOOLS } from './tools-objective.ts';
 import { COMPOSE_TOOLS } from './tools-compose.ts';
+import { outputLabel, RETURN_TOOLS } from './tools-structure.ts';
 import { WORKBENCH_TOOLS } from './tools-workbench.ts';
-import { busesOut, CHAIN_ARG, chain0, chainLabel, chainWords, moduleIn, sendsOut, setStrip, STRIP_ARG } from './routing.ts';
+import { bindReturns, busesOut, CHAIN_ARG, chain0, chainLabel, chainWords, moduleIn, sendsOut, setStrip, STRIP_ARG } from './routing.ts';
 
 export { ToolError, type AgentTool, type JsonSchema, type Media } from './args.ts';
 
@@ -35,7 +36,7 @@ function helloOf(store: Store, ref: DeviceRef): Hello | null {
   return store.hello(ref) ?? store.studio.helloOfKind(ref.kind) ?? null;
 }
 
-/** `track` is a chain index: a track 0–7, return A 8, return B 9 or the master chain 10. */
+/** `track` is a chain index: a track 0–31, a return RETURN_A.. or the master chain MASTER_CHAIN. */
 function moduleAt(store: Store, track: number, chain: number): DeviceRef {
   return moduleIn(store.project, track, chain);
 }
@@ -76,7 +77,7 @@ const installed = (store: Store, r: Awaited<ReturnType<Store['loadBytes']>>) => 
 export const TOOLS: readonly AgentTool[] = [
   {
     name: 'get_session',
-    description: 'Read the session: tempo, transport, each track with its modules (instrument at chain slot 0, effects at 1–2), mix settings, sends to returns A and B (dB, pre or post fader; null = off) and clips; the two returns (volume, pan, mute, solo, effects, which tracks feed them); the master chain (volume and effects); and what is selected.',
+    description: `Read the session: tempo, transport, each track (up to ${MAX_TRACKS}; a group is a track with group: true, no instrument and no clips) with its modules (instrument at chain slot 0, effects at 1–${MAX_CHAIN}), mix settings, output (a group's track number or "master"), frozen (when it plays a frozen render), sends to every return (dB, pre or post fader; null = off) and clips; for a group, the tracks in it; every return, "A".."${RETURN_NAMES[MAX_RETURNS - 1]}" (volume, pan, mute, solo, effects, which tracks feed them); the master chain (volume and effects); and what is selected.`,
     inputSchema: obj({}),
     readOnly: true,
     run(store) {
@@ -84,11 +85,13 @@ export const TOOLS: readonly AgentTool[] = [
       return {
         bpm: p.bpm, playing: store.playing, selected: { track: store.track + 1, slot: store.scene + 1 },
         tracks: p.tracks.map((t, i) => ({
-          track: i + 1, name: t.name, volume_db: t.volume, pan: t.pan, mute: t.mute, solo: t.solo,
+          track: i + 1, name: t.name, ...(t.group ? { group: true, members: p.tracks.flatMap((_, j) => (outputLabel(p, j) === i + 1 ? [j + 1] : [])) } : {}),
+          output: outputLabel(p, i), ...(t.frozen ? { frozen: { frames: t.frozen.frames, ...(t.frozen.at ? { at: new Date(t.frozen.at).toISOString() } : {}) } } : {}),
+          volume_db: t.volume, pan: t.pan, mute: t.mute, solo: t.solo,
           playing_slot: store.tracks[i]?.slot != null ? store.tracks[i]!.slot! + 1 : null,
           instrument: t.instrument ? moduleSummary(store, t.instrument, 0) : null,
           effects: t.effects.map((e, j) => moduleSummary(store, e, j + 1)),
-          sends: sendsOut(t),
+          sends: sendsOut(t, p),
           clips: t.slots.flatMap((c, s) => (c ? [{ slot: s + 1, name: c.name, bars: c.lengthTicks / TICKS_PER_BAR, notes: c.notes.length, ...(c.audio ? { audio: true } : {}) }] : [])),
         })),
         ...busesOut(p, (e, chain) => moduleSummary(store, e, chain)),
@@ -105,11 +108,11 @@ export const TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'describe_module',
-    description: 'List a module\'s parameters (id, range, unit, options, current value) and pages. chain 0 is the instrument, 1–2 the effects. track is 1–8, or "A" / "B" (a return) or "master" (effects only: chain 1–2).',
-    inputSchema: obj({ track: CHAIN_ARG, chain: { type: 'integer', minimum: 0, maximum: 2 } }, ['track', 'chain']),
+    description: `List a module's parameters (id, range, unit, options, current value) and pages. chain 0 is the instrument, 1–${MAX_CHAIN} the effects. track is a track from 1, a return "A".."H" or "master" (effects only: chain 1–${MAX_CHAIN}).`,
+    inputSchema: obj({ track: CHAIN_ARG, chain: { type: 'integer', minimum: 0, maximum: MAX_CHAIN } }, ['track', 'chain']),
     readOnly: true,
     run(store, a) {
-      const ref = moduleAt(store, chain0(a.track), intIn(a.chain, 0, 2, 'chain'));
+      const ref = moduleAt(store, chain0(a.track), intIn(a.chain, 0, MAX_CHAIN, 'chain'));
       const h = helloOf(store, ref);
       if (!h) throw new ToolError('the module has not started yet: try again in a moment');
       return {
@@ -121,7 +124,7 @@ export const TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'add_module',
-    description: 'Put a module on a track, a return ("A" / "B") or the master chain ("master"). An instrument replaces the track\'s instrument; an effect is added after the others (two at most). Returns and the master take effects only. `module` is a value from list_modules.',
+    description: `Put a module on a track, a return ("A".."H") or the master chain ("master"). An instrument replaces the track's instrument; an effect is added after the others (${MAX_CHAIN} at most). Groups take effects only. Returns and the master take effects only. \`module\` is a value from list_modules.`,
     inputSchema: obj({ track: CHAIN_ARG, module: { type: 'string' } }, ['track', 'module']),
     async run(store, a) {
       const track = chain0(a.track);
@@ -142,11 +145,11 @@ export const TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'remove_module',
-    description: 'Remove a module from a track, a return ("A" / "B") or the master chain ("master"). chain 0 is the instrument, 1–2 the effects.',
-    inputSchema: obj({ track: CHAIN_ARG, chain: { type: 'integer', minimum: 0, maximum: 2 } }, ['track', 'chain']),
+    description: `Remove a module from a track, a return ("A".."H") or the master chain ("master"). chain 0 is the instrument, 1–${MAX_CHAIN} the effects.`,
+    inputSchema: obj({ track: CHAIN_ARG, chain: { type: 'integer', minimum: 0, maximum: MAX_CHAIN } }, ['track', 'chain']),
     run(store, a) {
       const track = chain0(a.track);
-      const chain = intIn(a.chain, 0, 2, 'chain');
+      const chain = intIn(a.chain, 0, MAX_CHAIN, 'chain');
       moduleAt(store, track, chain);
       store.removeDevice(track, chain);
       return { ok: true };
@@ -154,10 +157,10 @@ export const TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'set_param',
-    description: 'Set a module parameter in its own units (Hz, ms, an option index…). The value is clamped to the parameter\'s range. Use describe_module for ids and ranges. track is 1–8, "A" / "B" (a return) or "master".',
-    inputSchema: obj({ track: CHAIN_ARG, chain: { type: 'integer', minimum: 0, maximum: 2 }, param: { type: 'string' }, value: { type: 'number' } }, ['track', 'chain', 'param', 'value']),
+    description: 'Set a module parameter in its own units (Hz, ms, an option index…). The value is clamped to the parameter\'s range. Use describe_module for ids and ranges. track is a track from 1, a return "A".."H" or "master".',
+    inputSchema: obj({ track: CHAIN_ARG, chain: { type: 'integer', minimum: 0, maximum: MAX_CHAIN }, param: { type: 'string' }, value: { type: 'number' } }, ['track', 'chain', 'param', 'value']),
     run(store, a) {
-      const ref = moduleAt(store, chain0(a.track), intIn(a.chain, 0, 2, 'chain'));
+      const ref = moduleAt(store, chain0(a.track), intIn(a.chain, 0, MAX_CHAIN, 'chain'));
       const h = helloOf(store, ref);
       const spec = h?.params.find((p) => p.id === a.param);
       if (!spec) throw new ToolError(`no param "${String(a.param)}"${h ? `; it has ${h.params.map((p) => p.id).join(', ')}` : ' (the module has not started yet)'}`);
@@ -168,10 +171,10 @@ export const TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'set_track',
-    description: 'Change a track\'s name, volume (dB, -70 to 6), pan (-1 left to 1 right), mute, solo or sends: sends.A / sends.B are { db (-70 to 6; null or -70 = off), pre (true = pre-fader, default post) }, or null to turn the send off; pre alone on a send that is off turns it on at -12 dB. track "A" or "B" is a return: volume_db, pan, mute and solo only. The master volume is set_studio master_db.',
+    description: 'Change a track\'s name, volume (dB, -70 to 6), pan (-1 left to 1 right), mute, solo or sends: sends.A … sends.H (one per return that exists; returns adds one) are { db (-70 to 6; null or -70 = off), pre (true = pre-fader, default post) }, or null to turn the send off; pre alone on a send that is off turns it on at -12 dB. track "A".."H" is a return: volume_db, pan, mute and solo only. The master volume is set_studio master_db.',
     inputSchema: obj({
       track: STRIP_ARG, name: { type: 'string' }, volume_db: { type: 'number' }, pan: { type: 'number' }, mute: { type: 'boolean' }, solo: { type: 'boolean' },
-      sends: { type: 'object', properties: { A: SEND, B: SEND }, additionalProperties: false },
+      sends: { type: 'object', properties: Object.fromEntries(RETURN_NAMES.map((n) => [n, SEND])), additionalProperties: false },
     }, ['track']),
     run: (store, a) => setStrip(store, a),
   },
@@ -179,7 +182,7 @@ export const TOOLS: readonly AgentTool[] = [
     name: 'write_clip',
     description: 'Write the notes of a clip in a track\'s slot, making the clip if the slot is empty. Notes start and last in beats (quarter notes) from the clip start; pitch is MIDI 0–127 (drums: 36 + voice); velocity 0–1. Replaces the clip\'s notes.',
     inputSchema: obj({
-      track: { type: 'integer', minimum: 1, maximum: TRACKS }, slot: { type: 'integer', minimum: 1, maximum: SCENES },
+      track: { type: 'integer', minimum: 1, maximum: MAX_TRACKS }, slot: { type: 'integer', minimum: 1, maximum: SCENES },
       bars: { type: 'integer', minimum: 1, maximum: 16 },
       notes: { type: 'array', maxItems: 1024, items: obj({ start: { type: 'number', minimum: 0 }, length: { type: 'number', exclusiveMinimum: 0 }, pitch: { type: 'integer', minimum: 0, maximum: 127 }, velocity: { type: 'number', minimum: 0, maximum: 1 } }, ['start', 'length', 'pitch']) },
     }, ['track', 'slot', 'bars', 'notes']),
@@ -207,7 +210,7 @@ export const TOOLS: readonly AgentTool[] = [
   {
     name: 'read_clip',
     description: 'Read the notes of the clip in a track\'s slot, in beats; for an audio clip also its sample, region, gain, warp and slices.',
-    inputSchema: obj({ track: { type: 'integer', minimum: 1, maximum: TRACKS }, slot: { type: 'integer', minimum: 1, maximum: SCENES } }, ['track', 'slot']),
+    inputSchema: obj({ track: { type: 'integer', minimum: 1, maximum: MAX_TRACKS }, slot: { type: 'integer', minimum: 1, maximum: SCENES } }, ['track', 'slot']),
     readOnly: true,
     run(store, a) {
       const c = store.project.tracks[track0(a.track)]!.slots[slot0(a.slot)];
@@ -220,7 +223,7 @@ export const TOOLS: readonly AgentTool[] = [
     description: 'Run the transport: play or stop, launch a clip (track + slot) or a scene, stop every clip, or set the tempo. A clip launched while stopped plays groove-only: the timeline stays silent and the song parked, and the transport stops when the last clip stops; play_song brings the song in under it (record on: the song plays along from the start).',
     inputSchema: obj({
       action: { type: 'string', enum: ['play', 'stop', 'launch_clip', 'launch_scene', 'stop_clips', 'play_song', 'tempo'] },
-      track: { type: 'integer', minimum: 1, maximum: TRACKS }, slot: { type: 'integer', minimum: 1, maximum: SCENES },
+      track: { type: 'integer', minimum: 1, maximum: MAX_TRACKS }, slot: { type: 'integer', minimum: 1, maximum: SCENES },
       scene: { type: 'integer', minimum: 1, maximum: SCENES }, bpm: { type: 'number', minimum: 20, maximum: 300 },
     }, ['action']),
     run(store, a) {
@@ -247,7 +250,7 @@ export const TOOLS: readonly AgentTool[] = [
   {
     name: 'create_module',
     description: `Write a new module (instrument or effect) as plain JavaScript and put it on a track. The studio wraps the code with its device SDK, starts it in quarantine, plays it once, and only then places it. If it is refused, the reason comes back: fix the code and call again.\n\n${MODULE_GUIDE}`,
-    inputSchema: obj({ name: { type: 'string', maxLength: 24 }, code: { type: 'string' }, track: { type: 'integer', minimum: 1, maximum: TRACKS } }, ['name', 'code']),
+    inputSchema: obj({ name: { type: 'string', maxLength: 24 }, code: { type: 'string' }, track: { type: 'integer', minimum: 1, maximum: MAX_TRACKS } }, ['name', 'code']),
     consequential: true,
     async run(store, a) {
       const name = str(a.name, 'name', 24).trim();
@@ -259,7 +262,7 @@ export const TOOLS: readonly AgentTool[] = [
   {
     name: 'load_module',
     description: 'Load a module someone built: either a published address (naddr1… / nevent1…) or the complete single-file HTML of a module. It is checked in quarantine (and played once, for HTML) before it goes on a track. Anything that fails is refused with the reason.',
-    inputSchema: obj({ address: { type: 'string' }, html: { type: 'string' }, title: { type: 'string', maxLength: 24 }, track: { type: 'integer', minimum: 1, maximum: TRACKS } }),
+    inputSchema: obj({ address: { type: 'string' }, html: { type: 'string' }, title: { type: 'string', maxLength: 24 }, track: { type: 'integer', minimum: 1, maximum: MAX_TRACKS } }),
     consequential: true,
     async run(store, a) {
       const track = opt(a.track, track0);
@@ -275,6 +278,7 @@ export const TOOLS: readonly AgentTool[] = [
     },
   },
   ...STUDIO_TOOLS,
+  ...RETURN_TOOLS,
   ...ARRANGE_TOOLS,
   ...LIBRARY_TOOLS,
   ...AUDIO_TOOLS,
@@ -306,6 +310,8 @@ export async function runTool(store: Store, name: string, input: unknown): Promi
   if (!tool.readOnly && store.agentMode === 'suggest' && !SUGGEST_OK.has(name) && !(typeof action === 'string' && READ_ACTIONS[name]?.includes(action))) {
     return { ok: false, error: `the musician has the agent in SUGGEST mode: ${name} would change the project. Analyse, listen and recommend instead; they can switch the mode in the AGENT panel.` };
   }
+  bindProject(() => store.project);
+  bindReturns(() => returnsOf(store.project).length);
   try {
     const args = (input ?? {}) as Record<string, unknown>;
     // One call is one undo step, marked as the agent's, whatever it changes; a call that fails changes nothing.

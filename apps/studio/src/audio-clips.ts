@@ -195,7 +195,11 @@ export function needsStretch(p: Project, have?: (id: string) => boolean): { trac
 /** Every sample a project uses: clips (sources and stretched copies) and instrument keymaps. */
 export function samplesUsed(p: Project): Set<string> {
   const s = new Set<string>();
-  for (const t of p.tracks) for (const id of trackSamples(t)) s.add(id);
+  for (const t of p.tracks) {
+    for (const id of trackSamples(t)) s.add(id);
+    // A frozen track's audio is in use while it is frozen.
+    if (t.frozen) s.add(t.frozen.sample);
+  }
   return s;
 }
 

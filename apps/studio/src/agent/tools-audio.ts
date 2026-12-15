@@ -4,7 +4,7 @@
  * Sample bytes go straight to the sample store: never into the project, the history or a tool result.
  * Only types come from the store, so the tests run these against a stand-in.
  */
-import { SAMPLE_RATE, SCENES, TICKS_PER_BAR, TRACKS, type Clip } from '@wubl/engine';
+import { SAMPLE_RATE, SCENES, TICKS_PER_BAR, MAX_TRACKS, type Clip } from '@wubl/engine';
 import type { Store } from '../state.svelte.ts';
 import type { Keymap } from '@wubl/engine';
 import type { Traits } from '../analysis/sample.ts';
@@ -13,7 +13,7 @@ import { categoryOf, searchSamples, type Hit, type SampleQuery, type Span } from
 import type { EditOps } from '../sample-edit.ts';
 import { beats, bool, intIn, numIn, obj, oneOf, opt, slot0, str, ToolError, track0, type AgentTool } from './args.ts';
 
-const T = { type: 'integer', minimum: 1, maximum: TRACKS };
+const T = { type: 'integer', minimum: 1, maximum: MAX_TRACKS };
 const S = { type: 'integer', minimum: 1, maximum: SCENES };
 const enumOf = (xs: readonly string[]) => ({ type: 'string', enum: xs });
 

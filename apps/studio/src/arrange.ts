@@ -4,7 +4,7 @@
  * one, or the same object when nothing changes (so no undo step is made). Empty lists are left out, so a project
  * that never used them round-trips byte-identical.
  */
-import { compileTempo, MAX_BPM, MIN_BPM, tempoAt, validFollow, type Arrangement, type AutoLane, type AutoPoint, type DeviceRef, type Project, type SceneFollow, type TempoPoint } from '@wubl/engine';
+import { compileTempo, mixDevice, MAX_BPM, MIN_BPM, tempoAt, validFollow, type Arrangement, type AutoLane, type AutoPoint, type DeviceRef, type Project, type SceneFollow, type TempoPoint } from '@wubl/engine';
 
 const clampBpm = (b: number) => Math.min(MAX_BPM, Math.max(MIN_BPM, Math.round(b * 100) / 100));
 const sortByTick = <T extends { tick: number }>(xs: T[]): T[] => xs.sort((a, b) => a.tick - b.tick);
@@ -119,11 +119,11 @@ export function removeAutoPoint(a: Arrangement, device: string, param: string, t
 
 export const clearAutomation = (a: Arrangement, device: string, param: string): Arrangement => setAutomation(a, device, param, []);
 
-/** The lanes whose device is on track `i` (instrument or effects). */
+/** The lanes whose device is on track `i` (instrument or effects), or is its mixer strip (`mix:<track id>`). */
 export function trackLanes(p: Project, i: number): AutoLane[] {
   const t = p.tracks[i];
   if (!t) return [];
-  const ids = new Set([t.instrument, ...t.effects].filter((d): d is DeviceRef => !!d).map((d) => d.id));
+  const ids = new Set([...[t.instrument, ...t.effects].filter((d): d is DeviceRef => !!d).map((d) => d.id), mixDevice(t.id)]);
   return (p.arrangement?.automation ?? []).filter((l) => ids.has(l.device));
 }
 

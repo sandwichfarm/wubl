@@ -1,5 +1,5 @@
 import type { DeviceEvent, TorusCommand } from '@wubl/protocol';
-import { regionEnd, type Region } from './arrangement.ts';
+import { mixStrip, regionEnd, type Region } from './arrangement.ts';
 import type { Clip, FollowAction, Note, Project } from './project.ts';
 import { zoneFor } from './audio.ts';
 import { keymapZone, type RoundRobin } from './keymap.ts';
@@ -22,7 +22,19 @@ export interface BlockPlan {
   readonly params: ReadonlyMap<string, DeviceEvent[]>;
   /** Quarter-note beats whose frame lies in [t0, t0 + frames), while playing. */
   readonly beats: readonly Beat[];
+  /**
+   * Where the song is in this block, while it sounds: from `frame` on, the
+   * song is at `tick` and moves on with time (a frozen track plays its audio
+   * from there). One per tempo piece, loop wrap or seek; empty while the song
+   * is silent. Before the first, the previous block's last one still holds.
+   */
+  readonly song: readonly SongAnchor[];
+  /** Per track: it plays its timeline (not a GROOVE clip) in this block, while the song sounds. */
+  readonly timeline: readonly boolean[];
 }
+
+/** See `BlockPlan.song`. */
+export interface SongAnchor { readonly frame: number; readonly tick: number }
 
 /**
  * A sounding clip note: its on frame, and the instrument param ids it locked
@@ -72,6 +84,10 @@ interface TrackState {
   rr?: RoundRobin;
 }
 
+function newTrackState(): TrackState {
+  return { playing: null, queued: null, sounding: [], live: [], history: [], source: 'timeline', since: 0, take: null };
+}
+
 /** Automation is sampled every 1/64 (and at every point). */
 const AUTO_STEP = 60;
 /** Previous tempo segments kept for UI queries by audible frame (ramps switch often). */
@@ -116,7 +132,9 @@ export class Scheduler {
   frontier = 0;
   private seg: TempoSegment;
   private prevSegs: TempoSegment[] = [];
-  private readonly tracks: TrackState[];
+  private tracks: TrackState[];
+  /** Song anchors gathered for the block being planned. */
+  private songOut: SongAnchor[] = [];
   private readonly params = new Map<string, DeviceEvent[]>();
   private panicPending = false;
   private anchors: Anchor[] = [{ t: 0, pos: 0, loop: null }];
@@ -157,7 +175,7 @@ export class Scheduler {
     this.sampleRate = sampleRate;
     this.blockFrames = blockFrames;
     this.seg = { tick0: 0, frame0: 0, bpm: project.bpm };
-    this.tracks = project.tracks.map(() => ({ playing: null, queued: null, sounding: [], live: [], history: [], source: 'timeline' as Source, since: 0, take: null }));
+    this.tracks = project.tracks.map(() => newTrackState());
   }
 
   get bpm(): number { return this.seg.bpm; }
@@ -244,10 +262,9 @@ export class Scheduler {
    */
   reorderTracks(from: readonly number[]): void {
     const old = [...this.tracks];
-    for (let i = 0; i < this.tracks.length; i++) {
-      const j = from[i] ?? i;
-      this.tracks[i] = j >= 0 && old[j] ? old[j]! : { playing: null, queued: null, sounding: [], live: [], history: [], source: 'timeline', since: 0, take: null };
-    }
+    // Tracks may come and go: the new list is as long as `from`. A removed track's sounding notes need no
+    // release, since its module goes with it.
+    this.tracks = from.map((j) => (j >= 0 && old[j] ? old[j]! : newTrackState()));
   }
 
   /**
@@ -425,8 +442,11 @@ export class Scheduler {
   next(): BlockPlan {
     const fa = this.frontier;
     const fb = fa + this.blockFrames;
+    // A project edit added or removed tracks without a reorder: keep one state per track.
+    if (this.tracks.length !== this.project.tracks.length) this.reorderTracks(this.project.tracks.map((_, i) => (i < this.tracks.length ? i : -1)));
     const notes: DeviceEvent[][] = this.tracks.map(() => []);
     const beats: Beat[] = [];
+    this.songOut = [];
     if (this.playing) {
       // A block may hold tempo changes: plan it in sub-windows, each at one tempo.
       const steps = this.tempoSteps();
@@ -467,7 +487,10 @@ export class Scheduler {
     const playing = this.playing;
     // Groove-only and the last clip has stopped: nothing is left to hear, so the transport stops.
     if (this.grooveOnly && !this.pendingScenes.length && !this.hold() && this.tracks.every((ts) => !ts.playing && !(ts.queued && ts.queued.slot !== null))) this.stop();
-    return { t0: fa, frames: this.blockFrames, bpm: this.seg.bpm, playing, notes, params, beats };
+    const song = this.songOut;
+    const sounding = playing && song.length > 0;
+    const timeline = this.tracks.map((ts) => sounding && ts.source === 'timeline');
+    return { t0: fa, frames: this.blockFrames, bpm: this.seg.bpm, playing, notes, params, beats, song, timeline };
   }
 
   /** Plan transport ticks [ta, tb), all at the current tempo segment. */
@@ -492,6 +515,7 @@ export class Scheduler {
       });
     }
     this.tracks.forEach((ts, i) => this.trackWindow(i, ts, ta, tb, notes[i]!));
+    if (tb > this.songFrom) for (const pc of this.pieces(Math.max(ta, this.songFrom), tb)) this.songOut.push({ frame: frameAt(this.seg, pc.t0, this.sampleRate), tick: pc.s0 });
     this.automate(ta, tb);
     for (let k = Math.max(0, Math.ceil(ta / PPQ)) * PPQ; k < tb; k += PPQ) {
       beats.push({ frame: frameAt(this.seg, k, this.sampleRate), accent: k % TICKS_PER_BAR === 0 });
@@ -609,8 +633,15 @@ export class Scheduler {
     let pieces: Piece[] | undefined;
     for (const lane of lanes) {
       if (lane.points.length === 0) continue;
-      const i = this.project.tracks.findIndex((t) => t.instrument?.id === lane.device || t.effects.some((fx) => fx.id === lane.device));
-      if (i < 0 || this.tracks[i]?.source !== 'timeline') continue;
+      const strip = mixStrip(lane.device);
+      if (strip !== null) {
+        // A strip lane: a track's (or group's) while it plays its timeline, a return's while the song sounds.
+        const i = this.project.tracks.findIndex((t) => t.id === strip);
+        if (i >= 0 ? this.tracks[i]?.source !== 'timeline' : !(this.project.returns ?? []).some((b) => b.id === strip)) continue;
+      } else {
+        const i = this.project.tracks.findIndex((t) => t.instrument?.id === lane.device || t.effects.some((fx) => fx.id === lane.device));
+        if (i < 0 || this.tracks[i]?.source !== 'timeline') continue;
+      }
       const key = autoKey(lane.device, lane.param);
       let out = this.autoOut.get(lane.device);
       pieces ??= this.pieces(ta, tb);

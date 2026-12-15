@@ -7,7 +7,7 @@
  * which is counted as a starved quantum for that track. The worklet's
  * `currentFrame` is the shell's only clock; it is posted every CLOCK_QUANTA.
  */
-import { clickFrames, clickSample, mixInto, peakOf, RETURNS } from '@wubl/engine/mix';
+import { clickFrames, clickSample, mixInto, peakOf, RINGS } from '@wubl/engine/mix';
 
 declare const currentFrame: number;
 declare const sampleRate: number;
@@ -18,13 +18,11 @@ const Q = 128;
 const RING = 1 << 16;
 const CLOCK_QUANTA = 4; // clock every 512 frames
 const METER_QUANTA = 8; // meters every 1024 frames (~47 Hz at 48 kHz)
-/** 8 tracks, return A, return B, then the master chain's output (see @wubl/engine routing). */
-const RINGS = 8 + RETURNS + 1;
 
 type InMsg =
   | { t: 'blk'; track: number; t0: number; data: Float32Array }
-  /** `bus`: the master chain is live, so only its ring is summed; the others are metered only. */
-  | { t: 'gains'; gains: Float32Array; master: number; bus?: boolean }
+  /** `direct`: per ring, 1 = summed here with its gains, 0 = metered only (the shell summed it into another ring). */
+  | { t: 'gains'; gains: Float32Array; master: number; direct?: ArrayLike<number> }
   | { t: 'flush' }
   | { t: 'tracks'; n: number }
   | { t: 'expect'; on: boolean }
@@ -34,8 +32,10 @@ type InMsg =
 
 class Mixer extends AudioWorkletProcessor {
   private n = RINGS;
-  private bus = false;
-  private rings: Float32Array[] = [];
+  /** Per ring: summed (1) or metered only (0). */
+  private direct = new Uint8Array(RINGS).fill(1);
+  /** Rings are allocated on their first block: most of the layout is unused capacity. */
+  private rings: (Float32Array | null)[] = [];
   private front: Float64Array = new Float64Array(0);
   private gains: Float32Array = new Float32Array(0);
   private master = 1;
@@ -61,7 +61,7 @@ class Mixer extends AudioWorkletProcessor {
 
   private alloc(n: number): void {
     this.n = n;
-    this.rings = Array.from({ length: n }, () => new Float32Array(RING * 2));
+    this.rings = Array.from({ length: n }, () => null);
     this.front = new Float64Array(n).fill(-1);
     this.gains = new Float32Array(n * 2).fill(0);
     this.peaks = new Float32Array(n);
@@ -73,11 +73,15 @@ class Mixer extends AudioWorkletProcessor {
     switch (m.t) {
       case 'flush':
         this.front.fill(-1);
-        for (const ring of this.rings) ring.fill(0);
+        for (const ring of this.rings) ring?.fill(0);
         this.clicks.length = 0;
         break;
       case 'tracks': this.alloc(m.n); break;
-      case 'gains': this.gains = m.gains; this.master = m.master; this.bus = m.bus === true; break;
+      case 'gains':
+        this.gains = m.gains;
+        this.master = m.master;
+        for (let i = 0; i < this.direct.length; i++) this.direct[i] = m.direct ? (m.direct[i] ? 1 : 0) : 1;
+        break;
       case 'expectTracks': m.mask.forEach((v, i) => { if (i < this.n) this.expecting[i] = v ? 1 : 0; }); break;
       case 'blk': this.write(m.track, m.t0, m.data); break;
       // Quiet windows only extend, unless explicitly reset (end of an export), so overlapping callers cannot cut each other short.
@@ -90,8 +94,8 @@ class Mixer extends AudioWorkletProcessor {
   }
 
   private write(track: number, t0: number, data: Float32Array): void {
-    const ring = this.rings[track];
-    if (!ring) return;
+    if (track < 0 || track >= this.n) return;
+    const ring = this.rings[track] ?? (this.rings[track] = new Float32Array(RING * 2));
     const frames = data.length >> 1;
     const now = currentFrame;
     if (t0 + frames <= now) return; // entirely late: already counted as starved
@@ -139,15 +143,15 @@ class Mixer extends AudioWorkletProcessor {
     const off = now % RING;
     for (let t = 0; t < this.n; t++) {
       const f = this.front[t]!;
-      const ring = this.rings[t]!;
+      const ring = this.rings[t];
       const covered = f < 0 ? 0 : Math.max(0, Math.min(Q, f - now));
       // Only a track that has delivered before can starve; a device that never delivers is the watchdog's job.
       if (covered < Q && this.expecting[t] && f >= 0 && now >= this.quietUntil) this.starved[t]!++;
-      if (covered === 0) continue;
+      if (covered === 0 || !ring) continue;
       let pk: number;
       const gl = this.gains[t * 2] ?? 0; const gr = this.gains[t * 2 + 1] ?? 0;
-      // With the master chain live, the shell has already summed every strip into the last ring.
-      if (this.bus && t < this.n - 1) {
+      // A ring the shell has already summed elsewhere (into a group, or the master ring) is only metered.
+      if (!this.direct[t]) {
         pk = off + covered <= RING ? peakOf(ring, off, covered, gl, gr)
           : Math.max(peakOf(ring, off, RING - off, gl, gr), peakOf(ring, 0, covered - (RING - off), gl, gr));
       } else if (off + covered <= RING) {

@@ -1,4 +1,4 @@
-import { newId, SCENES, TRACKS } from './project.ts';
+import { DEFAULT_TRACKS, MAX_TRACKS, newId, SCENES } from './project.ts';
 import { MAX_BPM, MIN_BPM, type TempoPoint } from './tempo.ts';
 
 /**
@@ -31,6 +31,9 @@ export interface AutoPoint { readonly tick: number; readonly value: number }
  * Automation of one device param on the timeline. The lane belongs to the
  * track holding `device` (its instrument or an effect). Between points the
  * value moves linearly; before the first and after the last it holds.
+ *
+ * A strip lane has `device` `mix:<track or return id>` (see `mixDevice`) and
+ * `param` `volume` (dB), `pan` (-1..1) or `send:<return id>` (dB).
  */
 export interface AutoLane {
   /** DeviceRef.id */
@@ -51,8 +54,16 @@ export interface Arrangement {
   readonly automation?: readonly AutoLane[];
 }
 
-export function emptyArrangement(): Arrangement {
-  return { lanes: Array.from({ length: TRACKS }, () => []), loop: { startTick: 0, endTick: 4 * 3840, on: false }, markers: [] };
+/** The automation `device` of a strip: a track's (or group's) or a return's mixer strip. */
+export function mixDevice(stripId: string): string { return `mix:${stripId}`; }
+/** The strip id of a `mix:` automation device, or null for a module. */
+export function mixStrip(device: string): string | null { return device.startsWith('mix:') ? device.slice(4) : null; }
+/** Strip params that automate: the fader, the pan and each send. */
+export const MIX_PARAMS = ['volume', 'pan'] as const;
+export function sendParam(returnId: string): string { return `send:${returnId}`; }
+
+export function emptyArrangement(tracks = DEFAULT_TRACKS): Arrangement {
+  return { lanes: Array.from({ length: tracks }, () => []), loop: { startTick: 0, endTick: 4 * 3840, on: false }, markers: [] };
 }
 
 export function regionEnd(r: Region): number { return r.startTick + r.lengthTicks; }
@@ -101,7 +112,7 @@ export function checkArrangement(a: unknown): string | null {
   if (a === undefined) return null;
   if (typeof a !== 'object' || a === null) return 'bad arrangement';
   const o = a as Record<string, unknown>;
-  if (!Array.isArray(o.lanes) || o.lanes.length !== TRACKS) return 'bad lanes';
+  if (!Array.isArray(o.lanes) || o.lanes.length > MAX_TRACKS) return 'bad lanes';
   for (const lane of o.lanes) if (!Array.isArray(lane)) return 'bad lane';
   if (o.tempo !== undefined && !Array.isArray(o.tempo)) return 'bad tempo';
   if (o.automation !== undefined && !Array.isArray(o.automation)) return 'bad automation';
@@ -112,9 +123,9 @@ export function checkArrangement(a: unknown): string | null {
  * Fill defaults and drop malformed regions and markers, so hand edits and
  * older files load. Overlaps are resolved in lane order (later wins).
  */
-export function normalizeArrangement(a: Arrangement | undefined): Arrangement | undefined {
+export function normalizeArrangement(a: Arrangement | undefined, tracks = a?.lanes?.length ?? DEFAULT_TRACKS): Arrangement | undefined {
   if (!a) return undefined;
-  const lanes = Array.from({ length: TRACKS }, (_, i) => {
+  const lanes = Array.from({ length: tracks }, (_, i) => {
     let lane: Region[] = [];
     const raw = (a.lanes?.[i] ?? []) as Region[];
     for (const r of raw) {

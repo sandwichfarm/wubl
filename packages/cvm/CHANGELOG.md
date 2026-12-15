@@ -1,5 +1,13 @@
 # @wubl/cvm
 
+## 0.4.0
+
+### Patch Changes
+
+- Updated dependencies [[`015f56a`](https://github.com/sandwichfarm/wubl/commit/015f56ab3f3c19e791b98d636c60735e4112f18a)]:
+  - @wubl/protocol@0.4.0
+  - @wubl/sdk@0.4.0
+
 ## 0.3.0
 
 ### Patch Changes

@@ -9,8 +9,8 @@ import { render as renderExport, stemTracks, exportAndDownload } from '../export
 import * as midiArgs from './args.ts';
 import { SCENES as MIDI_SCENES } from '@wubl/engine';
 import { midiMap, sourceLabel, targetLabel, type MidiTarget } from '../midi-map.ts';
-import { TRACKS } from '@wubl/engine';
-import { intIn, obj, oneOf, opt, str, ToolError, track0 } from './args.ts';
+import { MAX_TRACKS } from '@wubl/engine';
+import { intIn, MAX_CHAIN, obj, oneOf, opt, str, ToolError, track0 } from './args.ts';
 import { CHAIN_ARG, chain0, moduleIn } from './routing.ts';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import type { Store } from '../state.svelte.ts';
@@ -66,7 +66,7 @@ const PROJECT_TOOLS: AgentTool[] = [
   {
     name: 'export_stems',
     description: 'Render audio as the EXPORT dialog (⌘E) does. what: song (the timeline if it has regions, else every scene twice), scene (the selected scene ×4) or loop (the timeline loop brace; fails if none). as: mix (one WAV), stems (one WAV per track, post-fader, all the same length) or mix+stems. tail: 0, 2 or 4 seconds. tracks: the 1-based tracks to stem (default every track with an instrument). download (default true) saves the files for the person. Returns file names and byte sizes.',
-    inputSchema: { type: 'object', properties: { what: { type: 'string', enum: EXPORT_WHAT }, as: { type: 'string', enum: EXPORT_AS }, tail: { type: 'number', enum: [0, 2, 4] }, tracks: { type: 'array', items: { type: 'integer', minimum: 1, maximum: TRACKS } }, download: { type: 'boolean' } }, additionalProperties: false },
+    inputSchema: { type: 'object', properties: { what: { type: 'string', enum: EXPORT_WHAT }, as: { type: 'string', enum: EXPORT_AS }, tail: { type: 'number', enum: [0, 2, 4] }, tracks: { type: 'array', items: { type: 'integer', minimum: 1, maximum: MAX_TRACKS } }, download: { type: 'boolean' } }, additionalProperties: false },
     async run(store: Store, a) {
       const what = opt(a.what, (v) => oneOf(v, EXPORT_WHAT, 'what')) ?? 'song';
       const as = opt(a.as, (v) => oneOf(v, EXPORT_AS, 'as')) ?? 'stems';
@@ -93,7 +93,7 @@ const PROJECT_TOOLS: AgentTool[] = [
 const PRESET_TOOLS: AgentTool[] = [
   {
     name: 'presets',
-    description: 'Module presets (PARAMS › PRESET, BROWSER search). list: the presets of the module at track + module (1 = instrument, 2–3 = effects; track "A" / "B" / "master" for a return\'s or the master\'s effects); apply / save (as name; INIT is bundled and cannot be overwritten) / delete a preset by name; search: modules and presets whose names match query. Applying is one undo step.',
+    description: 'Module presets (PARAMS › PRESET, BROWSER search). list: the presets of the module at track + module (1 = instrument, 2–9 = effects; track "A".."H" / "master" for a return\'s or the master\'s effects); apply / save (as name; INIT is bundled and cannot be overwritten) / delete a preset by name; search: modules and presets whose names match query. Applying is one undo step.',
     inputSchema: obj({ action: { type: 'string', enum: ['list', 'apply', 'save', 'delete', 'search'] }, track: CHAIN_ARG, module: { type: 'integer', minimum: 1, maximum: 3 }, name: { type: 'string', maxLength: 16 }, query: { type: 'string', maxLength: 80 } }, ['action']),
     run(store, a) {
       const action = oneOf(a.action, ['list', 'apply', 'save', 'delete', 'search'], 'action');
@@ -140,8 +140,8 @@ function moduleCatalogue(store: Store) {
   ];
 }
 function moduleAt(store: Store, track: unknown, module: unknown) {
-  // module 1 = instrument, 2–3 = effects; a return ("A" / "B") or "master" holds effects only, at 2–3.
-  const ref = moduleIn(store.project, chain0(track ?? store.track + 1), intIn(module ?? 1, 1, 3, 'module') - 1);
+  // module 1 = instrument, 2.. = effects; a return ("A".."H") or "master" holds effects only, from 2.
+  const ref = moduleIn(store.project, chain0(track ?? store.track + 1), intIn(module ?? 1, 1, MAX_CHAIN + 1, 'module') - 1);
   const specs = store.hello(ref)?.params;
   if (!specs) throw new ToolError('that module is still loading');
   return { ref, specs };
@@ -160,13 +160,13 @@ const midiList = (store: Parameters<AgentTool['run']>[0]) => midiMap.mappings.ma
 const MIDI_TOOLS: AgentTool[] = [
   {
     name: 'midi_map',
-    description: 'The person\'s MIDI controller mappings (theirs, kept across songs; no hardware needed to set them). list: every mapping. map: cc or note (0–127) on channel (1–16, or "any") drives a target: "param" (track, chain 0 instrument / 1–2 effects, param id or name; the CC 0–127 spans the param\'s range), "volume" (track; −70 to +6 dB), "scene" (scene number; a note or CC ≥ 64 launches it), "play" (toggles play/stop), "stop", "record" (toggles record). A source drives one target and a target answers one source, so mapping again replaces. clear: mapping (its number from list), or a cc / note, or nothing for every mapping.',
+    description: 'The person\'s MIDI controller mappings (theirs, kept across songs; no hardware needed to set them). list: every mapping. map: cc or note (0–127) on channel (1–16, or "any") drives a target: "param" (track, chain 0 instrument / 1–8 effects, param id or name; the CC 0–127 spans the param\'s range), "volume" (track; −70 to +6 dB), "scene" (scene number; a note or CC ≥ 64 launches it), "play" (toggles play/stop), "stop", "record" (toggles record). A source drives one target and a target answers one source, so mapping again replaces. clear: mapping (its number from list), or a cc / note, or nothing for every mapping.',
     inputSchema: midiArgs.obj({
       action: { type: 'string', enum: ['list', 'map', 'clear'] },
       cc: { type: 'integer', minimum: 0, maximum: 127 }, note: { type: 'integer', minimum: 0, maximum: 127 },
       channel: { type: ['integer', 'string'], description: '1–16 or "any" (default any)' },
       target: { type: 'string', enum: ['param', 'volume', 'scene', 'play', 'stop', 'record'] },
-      track: { type: 'integer', minimum: 1 }, chain: { type: 'integer', minimum: 0, maximum: 2 }, param: { type: 'string' },
+      track: { type: 'integer', minimum: 1 }, chain: { type: 'integer', minimum: 0, maximum: MAX_CHAIN }, param: { type: 'string' },
       scene: { type: 'integer', minimum: 1 }, mapping: { type: 'integer', minimum: 1 },
     }, ['action']),
     run(store, input) {
@@ -201,7 +201,7 @@ const MIDI_TOOLS: AgentTool[] = [
       let target: MidiTarget;
       if (kind === 'param') {
         const track = midiArgs.track0(input.track);
-        const chain = midiArgs.intIn(input.chain ?? 0, 0, 2, 'chain');
+        const chain = midiArgs.intIn(input.chain ?? 0, 0, MAX_CHAIN, 'chain');
         const t = store.project.tracks[track]!;
         const ref = chain === 0 ? t.instrument : t.effects[chain - 1] ?? null;
         if (!ref) throw new midiArgs.ToolError(`track ${track + 1} has no module in chain ${chain}`);

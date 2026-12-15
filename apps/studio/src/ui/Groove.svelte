@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { SCENES, TICKS_PER_BAR, TRACKS, type FollowAction, type SceneFollow } from '@wubl/engine';
+  import { MAX_TRACKS, SCENES, TICKS_PER_BAR, type FollowAction, type SceneFollow } from '@wubl/engine';
   import { followBadge } from '../arrange.ts';
   import type { Store } from '../state.svelte.ts';
   import Meter from './Meter.svelte';
@@ -23,6 +23,8 @@
 
   const fmtVol = (v: number) => (v <= -70 ? '-inf' : v.toFixed(1));
   const fmtPan = (p: number) => (Math.abs(p) < 0.01 ? 'C' : `${p < 0 ? 'L' : 'R'}${Math.round(Math.abs(p) * 50)}`);
+  /** The group a track's strip goes into, if any. */
+  const groupOf = (i: number) => { const o = store.project.tracks[i]?.output; return o ? store.project.tracks.find((x) => x.id === o && x.group) : undefined; };
   const kindOf = (i: number) => {
     const e = store.project.tracks[i]?.editor;
     return e === 'tracker' ? 'TRK' : e === 'steps' ? 'STP' : e === 'roll' ? 'ROLL' : '';
@@ -183,7 +185,7 @@
   $effect(() => {
     store.keyHandlers.centre = (e) => {
       const k = e.key;
-      if (k === 'ArrowLeft' || k === 'ArrowRight') { select((store.track + (k === 'ArrowRight' ? 1 : -1) + TRACKS) % TRACKS, store.scene); return true; }
+      if (k === 'ArrowLeft' || k === 'ArrowRight') { select((store.track + (k === 'ArrowRight' ? 1 : -1) + store.project.tracks.length) % store.project.tracks.length, store.scene); return true; }
       if (k === 'ArrowUp' || k === 'ArrowDown') { select(store.track, (store.scene + (k === 'ArrowDown' ? 1 : -1) + SCENES) % SCENES); return true; }
       if (k === 'Enter') {
         if (e.shiftKey) store.launchScene(store.scene);
@@ -213,21 +215,24 @@
   <input class="ren" {value} autofocus aria-label="Rename" onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Enter') commit(e); else if (e.key === 'Escape') renaming = null; }} onblur={commit} />
 {/snippet}
 
-<div class="gv">
+<div class="gv" style:--n={store.project.tracks.length}>
   <div class="grid">
     {#each store.project.tracks as t, i (t.id)}
       {#if renaming?.kind === 'track' && renaming.i === i}
         {@render renamer(t.name)}
       {:else}
-        <button class="head" class:sel={store.track === i} style:--c={t.color} title="Double-click to rename · drag to move · ⌥-drag to copy · right-click for more"
+        {@const grp = groupOf(i)}
+        <button class="head" class:sel={store.track === i} class:group={t.group} class:member={!!grp} class:frozen={!!t.frozen} style:--c={t.color} style:--g={grp?.color} title="Double-click to rename · drag to move · ⌥-drag to copy · right-click for more"
           data-drop-track={i} data-menu onpointerdown={(e) => trackDrag(e, i)}
           oncontextmenu={(e) => { select(i, store.scene); openMenu(store, e, `track · ${t.name}`, trackMenu(store, i, () => (renaming = { kind: 'track', i }))); }}
           onclick={() => { if (!dragJustEnded()) select(i, store.scene); }} ondblclick={() => (renaming = { kind: 'track', i })}>
-          <span class="tn">{t.name}</span>{#if store.armed === i}<span class="arm" data-armed={i} title="Armed: with ● on, launching an empty cell records a take">● ARM</span>{/if}<span class="kind">{kindOf(i)}{t.editorLocked ? ' ⊠' : ''}</span>
+          {#if t.group}<span class="fold" title="Group: its tracks' strips mix into it">▸▤</span>{/if}<span class="tn">{t.name}</span>{#if store.freezing === t.id}<span class="frz" data-freezing={i}>FREEZING {Math.round((store.exportProgress ?? 0) * 100)}%</span>{:else if t.frozen}<span class="frz" data-frozen={i} title="Frozen: plays its rendered audio; unfreeze to change it">❄ FROZEN</span>{/if}{#if store.armed === i}<span class="arm" data-armed={i} title="Armed: with ● on, launching an empty cell records a take">● ARM</span>{/if}<span class="kind">{kindOf(i)}{t.editorLocked ? ' ⊠' : ''}</span>
         </button>
       {/if}
     {/each}
-    <div class="label center">SCENES</div>
+    {#if store.project.tracks.length < MAX_TRACKS}
+      <div class="adds"><button class="add" title="Add a track after the selected one" onclick={() => store.addTrack()}>+ TRACK</button><button class="add" title="Add a group: tracks routed into it mix together" onclick={() => store.addTrack({ group: true })}>+ GROUP</button></div>
+    {:else}<div class="label center">SCENES</div>{/if}
 
     {#each store.project.scenes as scene, r (r)}
       {#each store.project.tracks as t, i (t.id)}
@@ -235,7 +240,9 @@
         {@const tv = store.tracks[i]}
         {@const playing = tv?.slot === r && store.playing}
         {@const queued = tv?.queued === r}
-        {#if renaming?.kind === 'clip' && renaming.i === i && renaming.r === r && clip}
+        {#if t.group}
+          <div class="cell none" aria-hidden="true"></div>
+        {:else if renaming?.kind === 'clip' && renaming.i === i && renaming.r === r && clip}
           {@render renamer(clip.name)}
         {:else}
         {@const taking = store.take?.track === i && store.take.slot === r}
@@ -308,9 +315,19 @@
 
 <style>
   .gv { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; font-family: var(--mono); }
-  .grid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)) 92px; grid-auto-rows: 24px; gap: 2px; padding: 4px; }
+  .grid { display: grid; grid-template-columns: repeat(var(--n), minmax(104px, 1fr)) 92px; grid-auto-rows: 24px; gap: 2px; padding: 4px; }
   .head { display: flex; align-items: center; gap: 6px; padding: 0 7px; border: 0; border-radius: 2px; background: var(--card); min-width: 0; }
   .head.sel { background: var(--c); color: var(--ground); }
+  .head.group { background: color-mix(in srgb, var(--c) 18%, var(--card)); box-shadow: inset 0 2px 0 var(--c); }
+  .head.group.sel { background: var(--c); }
+  .head.member { box-shadow: inset 3px 0 0 var(--g); padding-left: 10px; }
+  .head.frozen { background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(120, 200, 255, 0.10) 6px 8px); }
+  .fold { flex-shrink: 0; font: 800 10px var(--mono); }
+  .frz { flex-shrink: 0; padding: 0 3px; border-radius: 2px; background: var(--ground); color: var(--cyan, #3DD6F5); font: 800 9px/13px var(--mono); }
+  .adds { display: flex; gap: 2px; min-width: 0; }
+  .add { flex: 1; min-width: 0; border: 1px dashed var(--line2); border-radius: 2px; background: none; color: var(--muted); font: 800 8.5px var(--mono); letter-spacing: 0.06em; padding: 0; white-space: nowrap; overflow: hidden; }
+  .add:hover { color: var(--text); border-color: var(--text); }
+  .cell.none { background: repeating-linear-gradient(135deg, transparent 0 5px, #121216 5px 6px); pointer-events: none; }
   .tn { font-family: var(--sans); font-weight: 700; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .kind { margin-left: auto; font-size: 9px; opacity: 0.75; }
   .center { display: flex; align-items: center; justify-content: center; }
@@ -341,7 +358,7 @@
   .stop:hover span { background: var(--text); }
   .stopall { border: 0; border-radius: 2px; background: #1C1C22; font: 800 9px var(--mono); letter-spacing: 0.1em; }
   .ren { min-width: 0; border: 1px solid var(--orange); border-radius: 2px; background: var(--ground); color: var(--text); font: 700 11px var(--mono); padding: 0 5px; }
-  .mixrow { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)) 92px; gap: 2px; padding: 4px; margin-top: auto; border-top: 1px solid var(--line); flex-shrink: 0; }
+  .mixrow { display: grid; grid-template-columns: repeat(var(--n), minmax(104px, 1fr)) 92px; gap: 2px; padding: 4px; margin-top: auto; border-top: 1px solid var(--line); flex-shrink: 0; }
   .strip { display: flex; gap: 5px; height: 42px; min-width: 0; }
   .strip :global(.meter) { width: 5px; border-radius: 1px; }
   .master { padding-left: 5px; border-left: 1px solid var(--line); gap: 3px; }
