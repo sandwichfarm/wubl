@@ -154,6 +154,8 @@ jobs:
         with:
           node-version: 26
           registry-url: https://registry.npmjs.org
+          # This job uses npm only; without this, setup-node looks for pnpm (packageManager) and fails.
+          package-manager-cache: false
       # Trusted publishing needs npm 11.5.1 or later.
       - name: npm version
         run: |
