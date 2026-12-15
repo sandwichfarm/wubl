@@ -5,7 +5,7 @@
  *
  * Imports only the engine: no runes, no workers, no Web Audio.
  */
-import { audioBars, audioNotes, gridSlices, keymapSamples, MAX_SLICES, newId, normalizeAudio, ROOT_NOTE, SCENES, TICKS_PER_BAR, transientSlices, type AudioClip, type Clip, type DeviceRef, type Project, type Track } from '@wubl/engine';
+import { audioBars, audioNotes, compileTempo, emptyArrangement, gridSlices, keymapSamples, MAX_SLICES, newId, newRegion, normalizeAudio, ROOT_NOTE, SAMPLE_RATE as STORE_RATE, SCENES, songFrame, TICKS_PER_BAR, transientSlices, type AudioClip, type Clip, type DeviceRef, type Project, type Track } from '@wubl/engine';
 
 /** The bundled sampler's kind. */
 export const SAMPLER = 'sampler';
@@ -250,4 +250,49 @@ export function describeAudio(a: AudioClip, b: AudioClip, name: string): string 
   if (a.gain !== b.gain) return `gain ${name} ${b.gain.toFixed(1)} dB`;
   if (!!a.reverse !== !!b.reverse) return `${b.reverse ? 'reverse' : 'unreverse'} ${name}`;
   return `audio · ${name}`;
+}
+
+/**
+ * Whole bars (song ticks from 0) that cover `frames` frames of audio at `sampleRate`, following the project's
+ * tempo map: the length a flattened clip needs so its note lasts to the end of the frozen audio.
+ */
+export function barsCovering(p: Project, frames: number, sampleRate = STORE_RATE): number {
+  const steps = compileTempo(p.arrangement?.tempo ?? [], p.bpm);
+  let bars = 1;
+  while (bars < 100000 && songFrame(steps, p.bpm, bars * TICKS_PER_BAR, sampleRate, 0) < frames) bars++;
+  return bars;
+}
+
+/**
+ * Flatten a frozen track (pure): it becomes an audio track that plays the frozen audio from song start. Its
+ * modules go (instrument and effects, with their automation lanes) and so do its clips and regions; it gets the
+ * sampler, one audio clip in slot 1 playing sample `sample` (`frames` long at 48 kHz) from its first frame at
+ * clip gain 0 dB, and one region from tick 0 covering the audio. Name, colour, fader, pan, mute, solo, sends,
+ * output, strip tone and width and strip automation stay (same track id). `frames` and the tempo map decide the
+ * clip's length in whole bars. Returns a reason when the track is not frozen.
+ */
+export function flattenTrack(p: Project, i: number, o: { readonly sample: string; readonly frames: number; readonly samplerId?: string; readonly clipId?: string; readonly regionId?: string }): Project | string {
+  const t = p.tracks[i];
+  if (!t) return `there is no track ${i + 1}`;
+  if (!t.frozen) return `${t.name} is not frozen: freeze it first`;
+  const lengthTicks = barsCovering(p, o.frames) * TICKS_PER_BAR;
+  const clip = newAudioClip(t.name, { sample: o.sample, start: 0, frames: o.frames, gain: 0, bpm: p.bpm }, p.bpm, { lengthTicks, ...(o.clipId ? { id: o.clipId } : {}) });
+  const gone = new Set([t.instrument?.id, ...t.effects.map((e) => e.id)].filter((x): x is string => !!x));
+  const { frozen: _f, ...rest } = t;
+  const track: Track = {
+    ...rest,
+    instrument: { id: o.samplerId ?? newId(SAMPLER), kind: SAMPLER, params: {} },
+    effects: [],
+    slots: Array.from({ length: SCENES }, (_, j) => (j === 0 ? clip : null)),
+  };
+  const a = p.arrangement ?? emptyArrangement(p.tracks.length);
+  const region = { ...newRegion(0, 0, lengthTicks), ...(o.regionId ? { id: o.regionId } : {}) };
+  const lanes = p.tracks.map((_, j) => (j === i ? [region] : a.lanes[j] ?? []));
+  const automation = a.automation?.filter((l) => !gone.has(l.device));
+  const { automation: _a, ...arr } = a;
+  return {
+    ...p,
+    tracks: p.tracks.map((x, j) => (j === i ? track : x)),
+    arrangement: { ...arr, lanes, ...(automation && automation.length ? { automation } : {}) },
+  };
 }

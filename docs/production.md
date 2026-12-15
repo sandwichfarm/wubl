@@ -51,4 +51,5 @@ groups, 8 returns and a master chain, per block) and `tests/e2e/production.mjs`.
 
 ## Not in this change
 
-Mid/side processing, per-track HPF/LPF, latency compensation and flatten (freeze to a clip) from #45 are still open.
+Mid/side processing, per-strip HPF/LPF and width, per-slot dry/wet, latency compensation and flatten followed in
+[mix-tools.md](mix-tools.md) (issue #45).

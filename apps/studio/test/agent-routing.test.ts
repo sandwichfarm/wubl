@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptyProject, MASTER_CHAIN, newTrack, RETURN_A, RETURN_B, returnsOf, withSend, type Project } from '@wubl/engine';
+import { emptyProject, MASTER_CHAIN, newTrack, RETURN_A, RETURN_B, returnsOf, withSend, withStrip, type Project, type StripPatch } from '@wubl/engine';
 import { bindProject, ToolError } from '../src/agent/args.ts';
 import { bindReturns, busesOut, chain0, chainLabel, moduleIn, parseSends, sendsOut, setStrip } from '../src/agent/routing.ts';
 
@@ -29,6 +29,8 @@ function standIn(p = base()) {
         return withSend(t, r, db <= -70 ? null : { db, pre: m.pre ?? now?.pre ?? false });
       }) };
     },
+    setStrip(chain: number, m: StripPatch) { s.project = withStrip(s.project, chain, m); },
+    chainLatency: (_chain: number) => 0,
     setReturn(r: number, m: { volume?: number; pan?: number; mute?: boolean; solo?: boolean }) {
       s.project = { ...s.project, returns: returnsOf(s.project).map((b, k) => (k === r ? { ...b, ...(m.volume !== undefined ? { volume: m.volume } : {}), ...(m.pan !== undefined ? { pan: m.pan } : {}), ...(m.mute !== undefined ? { mute: m.mute } : {}), ...(m.solo !== undefined ? { solo: m.solo } : {}) } : b)) };
     },
@@ -91,7 +93,7 @@ describe('set_track with sends and returns', () => {
     const s = standIn();
     expect(run(s, { track: 'B', volume_db: -6, pan: 0.5, mute: true, solo: false })).toEqual({ ok: true, track: 'B', name: 'RETURN B', volume_db: -6, pan: 0.5, mute: true, solo: false });
     expect(returnsOf(s.project)[1]).toMatchObject({ volume: -6, pan: 0.5, mute: true });
-    expect(() => run(s, { track: 'A', name: 'VERB' })).toThrow(/volume_db, pan, mute and solo only \(not name\)/);
+    expect(() => run(s, { track: 'A', name: 'VERB' })).toThrow(/volume_db, pan, mute, solo, hpf_hz, lpf_hz and width only \(not name\)/);
     expect(() => run(s, { track: 'A', sends: { B: { db: 0 } } })).toThrow(/not sends/);
     expect(() => run(s, { track: 'master', volume_db: 0 })).toThrow(ToolError);
   });

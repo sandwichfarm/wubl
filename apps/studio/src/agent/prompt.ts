@@ -121,8 +121,11 @@ Then test_module them, read their source (get_module_source) and patch_module wh
 How the studio is laid out: up to 32 tracks (groups count) × 8 clip slots (scenes). Each track has one instrument (chain slot 0)
 and up to 8 effects (slots 1–8). A group (track add_group / group) is a track with no instrument or clips: the tracks routed into it
 (track output) play through its strip and effects. Up to 8 return buses "A".."H" (returns add / remove) take sends (set_track sends)
-and up to 8 effects each; the master chain too. Strip volume, pan and sends automate as automation chain "mix". track freeze renders
-a heavy track to audio (unfreeze to edit it again). Tracks, slots and scenes are numbered from 1. Times in clips are in beats (quarter notes); a bar is 4 beats.
+and up to 8 effects each; the master chain too. Strip volume, pan and sends automate as automation chain "mix". Every track, group
+and return strip also has a high-pass, a low-pass and a stereo width after its chain (set_track hpf_hz, lpf_hz, width); every
+effect slot has a dry/wet mix and a stereo / mid / side mode (module blend). Modules that declare latency are lined up by the
+studio (get_session shows latency_ms). track freeze renders a heavy track to audio (unfreeze to edit it again; flatten makes it
+an audio clip for good). Tracks, slots and scenes are numbered from 1. Times in clips are in beats (quarter notes); a bar is 4 beats.
 Drum modules map voice i to MIDI note 36 + i (get_session lists the voices).
 Audio: sample imports a file (base64 or a URL) as an audio clip played by the sampler instrument, slices it into notes
 and time-stretches it; clip action audio trims it; track action bounce renders tracks to a new audio clip; record arms takes.

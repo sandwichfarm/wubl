@@ -9,7 +9,7 @@ import { isNappletAddress, sha256Hex } from '@wubl/host';
 import { isLocalKind, LOCAL_PREFIX, loadLocalModule, saveLocalModule } from './modules.ts';
 import type { BenchView } from './bench/view.ts';
 import { clearTrack, deleteScene, dropClip, dropModule, dropScene, dropTrack, insertModule, insertScene, splitRegion, type ChainPos, addReturn, addTrack, deleteTrack, groupTracks, removeReturn, setOutput } from './edit.ts';
-import { putSample } from './samples.ts';
+import { getSample, putSample } from './samples.ts';
 import type { CtxMenu, DragView } from './ui/gesture.ts';
 import { stripParams, type AutoParam } from './ui/param-label.ts';
 import * as arr from './arrange.ts';
@@ -18,11 +18,11 @@ import { describeChange, historyRows, type Actor, type HistoryRow, type Step } f
 import { AGENT_MODES, guardViolation, type AgentMode } from './agent/guard.ts';
 import { ToolError } from './agent/args.ts';
 import type { Summary as EarsSummary } from './ears.ts';
-import { withContext, type ProjectContext } from '@wubl/engine';
+import { withContext, withSlotShape, withStrip, resample, SAMPLE_RATE as STORE_RATE, type ProjectContext, type SlotPatch, type StripPatch } from '@wubl/engine';
 import { AudioWork, type BounceOptions, type BounceResult, type EditResult, type Fail, type MapMode, type MapResult, type PlaceResult, type SliceResult, type StretchResult, type TakeState } from './audio-work.ts';
 import type { EditOps } from './sample-edit.ts';
 import type { Keymap } from '@wubl/engine';
-import { stretchReady, type AudioPatch, type SliceMode } from './audio-clips.ts';
+import { flattenTrack, stretchReady, type AudioPatch, type SliceMode } from './audio-clips.ts';
 import type { SampleInfo, SampleTags } from './samples.ts';
 
 // ------------------------------------------------------------------ layout
@@ -1471,9 +1471,11 @@ export class Store {
     this.freezing = t.id;
     this.exportProgress = 0;
     let pcm: Float32Array;
+    // The chain's latency, read while its modules are loaded: trimmed off the start, so the frozen audio has none.
+    const latency = this.studio.chainLatency(i);
     try {
       const r = await this.studio.renderBuffers({ startTick: 0, endTick: end }, tailSeconds, [{ only: new Set([i]), tap: 'post-fx' }], (x) => { this.exportProgress = x; });
-      pcm = r.pcm[0]!.slice();
+      pcm = r.pcm[0]!.slice(Math.min(latency, (r.pcm[0]!.length >> 1) - 1) * 2);
     } catch (e) {
       return no(`freeze failed: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -1498,6 +1500,65 @@ export class Store {
     this.edit((p) => ({ ...p, tracks: p.tracks.map((x, j) => { if (j !== i) return x; const { frozen: _f, ...rest } = x; return rest; }) }), { devices: true, label: `unfreeze ${t.name}` });
     return true;
   }
+
+  /**
+   * Flatten a frozen track: it becomes an audio track whose timeline plays the frozen audio as one audio clip from
+   * song start (the sampler, slot 1, one region from tick 0). Its modules and clips go; name, fader, pan, sends,
+   * output, strip tone and width and strip automation stay. One undo step.
+   */
+  async flatten(i: number): Promise<{ ok: true; track: number; slot: number; sample: string } | { ok: false; reason: string }> {
+    const t = this.project.tracks[i];
+    const no = (reason: string) => { this.flash(reason); return { ok: false as const, reason }; };
+    if (!t) return no('no such track');
+    if (!t.frozen) return no(`${t.name} is not frozen: freeze it first`);
+    let sample = t.frozen.sample;
+    let frames = t.frozen.frames;
+    // The frozen audio is at the studio rate; a clip's sample is at the store's rate.
+    if (SAMPLE_RATE !== STORE_RATE) {
+      const pcm = await getSample(sample);
+      if (!pcm) return no('the frozen audio is not on this machine');
+      const out = resample(pcm, SAMPLE_RATE, STORE_RATE);
+      const put = await putSample(out, `FLAT ${t.name}`, { derived: { from: t.id } });
+      if (!put.ok) return no(put.reason);
+      sample = put.id;
+      frames = out.length >> 1;
+    }
+    const k = this.project.tracks.findIndex((x) => x.id === t.id);
+    if (k < 0 || !this.project.tracks[k]!.frozen) return no('the track changed while it flattened');
+    const next = flattenTrack(this.project, k, { sample, frames });
+    if (typeof next === 'string') return no(next);
+    this.edit(() => next, { devices: true, label: `flatten ${t.name}` });
+    return { ok: true, track: k, slot: 0, sample };
+  }
+
+  /**
+   * A strip's high-pass and low-pass cutoffs (Hz; null or 0 turns one off, a low-pass at 20 kHz is off) and
+   * stereo width (0 mono .. 1 unchanged .. 2), for a track, a group (`chain` = its index) or a return
+   * (`RETURN_A + r`). Allowed on a frozen track: the strip applies live. One drag is one step.
+   */
+  setStrip(chain: number, m: StripPatch, coalesce?: string): void {
+    const name = chainName(this.project, chain);
+    const what = [m.hpf !== undefined ? 'high-pass' : '', m.lpf !== undefined ? 'low-pass' : '', m.width !== undefined ? 'width' : ''].filter(Boolean).join(', ');
+    this.edit((p) => withStrip(p, chain, m), { coalesce, label: `${what} · ${name.toLowerCase()}` });
+  }
+
+  /**
+   * An effect slot's dry/wet blend (`mix` 0 dry .. 1 wet, the default; the shell blends, so any effect can run
+   * in parallel) and mid/side mode (`ms`: 'mid' or 'side' processes only that, null is stereo). Not for an
+   * instrument. One drag is one step.
+   */
+  setSlot(instanceId: string, m: SlotPatch, coalesce?: string): boolean {
+    const at = findModule(this.project, instanceId);
+    if (!at) return false;
+    if (at.slot === 0) { this.flash('an instrument has no input to blend'); return false; }
+    if (this.frozenModule(instanceId)) return false;
+    const what = m.ms !== undefined ? (m.ms ? `${m.ms} only` : 'stereo') : `mix ${Math.round(Math.min(1, Math.max(0, m.mix ?? 1)) * 100)}%`;
+    this.edit((p) => withSlotShape(p, instanceId, m), { coalesce, label: `${what} · ${(this.hello(at.ref)?.name ?? at.ref.kind).toLowerCase()}` });
+    return true;
+  }
+
+  /** A chain's latency in frames (what its live modules declare; a frozen track has none), for the UI. */
+  chainLatency(chain: number): number { return this.studio.chainLatency(chain); }
 
   clearTrack(i: number): void { if (this.frozenGuard(i)) return; if (this.restructure(clearTrack(this.project, i), { panic: true }) && this.track === i) { this.deviceSlot = 0; this.region = null; } }
 

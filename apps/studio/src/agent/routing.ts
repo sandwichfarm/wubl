@@ -3,11 +3,11 @@
  * "A".."H" (as many as exist) and the master chain is "master", as the MIX view labels them. Only types come from the store, so the
  * tests run these against a stand-in.
  */
-import { chainCapacity, chainEffects, chainInstrument, isBus, isReturn, isTrackChain, MASTER_CHAIN, MAX_RETURNS, RETURN_A, RETURN_NAMES, returnsOf, sendOf, MAX_TRACKS, type DeviceRef, type Project, type Track } from '@wubl/engine';
+import { chainCapacity, chainEffects, chainInstrument, FILTER_MAX, FILTER_MIN, isBus, isReturn, isTrackChain, MASTER_CHAIN, MAX_RETURNS, RETURN_A, RETURN_NAMES, returnsOf, sendOf, MAX_TRACKS, WIDTH_MAX, type DeviceRef, type Project, type StripPatch, type StripSettings, type Track } from '@wubl/engine';
 import type { Store } from '../state.svelte.ts';
 import { bool, intIn, numIn, opt, str, ToolError, trackCount } from './args.ts';
 
-type RoutingStore = Pick<Store, 'project' | 'setSend' | 'setReturn' | 'renameTrack' | 'setMix'>;
+type RoutingStore = Pick<Store, 'project' | 'setSend' | 'setReturn' | 'renameTrack' | 'setMix' | 'setStrip' | 'chainLatency'>;
 
 /** A track (from 1), a return ("A".."H") or the master chain ("master") in a tool's schema. */
 export const CHAIN_ARG = { type: ['integer', 'string'], description: `a track from 1 (up to ${MAX_TRACKS}), a return "A".."${RETURN_NAMES[MAX_RETURNS - 1]}", or "master"` } as const;
@@ -70,14 +70,15 @@ export function sendsOut(t: Track, p?: Project): Record<string, { db: number; pr
 }
 
 /** The returns' and master's strips and chains, with each effect described by `fx` (chain slot from 1). */
-export function busesOut<M>(p: Project, fx: (ref: DeviceRef, chain: number) => M) {
+export function busesOut<M>(p: Project, fx: (ref: DeviceRef, chain: number) => M, latency: (chain: number) => number = () => 0) {
+  const ml = latency(MASTER_CHAIN);
   return {
     returns: returnsOf(p).map((b, r) => ({
-      track: b.name, name: `RETURN ${b.name}`, volume_db: b.volume, pan: b.pan, mute: b.mute, solo: b.solo,
+      track: b.name, name: `RETURN ${b.name}`, volume_db: b.volume, pan: b.pan, mute: b.mute, solo: b.solo, ...stripOut(b, latency(RETURN_A + r)),
       effects: b.effects.map((e, j) => fx(e, j + 1)),
       fed_by: p.tracks.flatMap((t, i) => { const s = sendOf(t, r); return s ? [{ track: i + 1, db: s.db, pre: !!s.pre }] : []; }),
     })),
-    master: { track: 'master', volume_db: p.masterVolume ?? 0, effects: (p.masterEffects ?? []).map((e, j) => fx(e, j + 1)) },
+    master: { track: 'master', volume_db: p.masterVolume ?? 0, ...(ml > 0 ? { latency_frames: ml, latency_ms: latencyMs(ml) } : {}), effects: (p.masterEffects ?? []).map((e, j) => fx(e, j + 1)) },
   };
 }
 
@@ -99,26 +100,56 @@ export function parseSends(v: unknown): { r: number; db?: number; pre?: boolean 
   return out;
 }
 
-/** set_track: a track's name, strip and sends, or a return's strip. */
+/** Frames → milliseconds at 48 kHz, to 0.1 ms. */
+export const latencyMs = (frames: number) => Math.round(frames / 4.8) / 10;
+
+/** A strip's tone, width and latency as the tools show them; only what is set (and latency when there is some). */
+export function stripOut(s: StripSettings, latency = 0) {
+  return {
+    ...(s.hpf !== undefined ? { hpf_hz: s.hpf } : {}),
+    ...(s.lpf !== undefined ? { lpf_hz: s.lpf } : {}),
+    ...(s.width !== undefined ? { width: s.width } : {}),
+    ...(latency > 0 ? { latency_frames: latency, latency_ms: latencyMs(latency) } : {}),
+  };
+}
+
+/** set_track's hpf_hz / lpf_hz / width → a strip patch (null or 0 turns a filter off; null width is 1). */
+export function parseStripTone(a: Record<string, unknown>): StripPatch {
+  const cut = (k: string): number | null | undefined => {
+    if (!(k in a) || a[k] === undefined) return undefined;
+    if (a[k] === null || a[k] === 0) return null;
+    return numIn(a[k], FILTER_MIN, FILTER_MAX, k);
+  };
+  const hpf = cut('hpf_hz');
+  const lpf = cut('lpf_hz');
+  const width = !('width' in a) || a.width === undefined ? undefined : a.width === null ? null : numIn(a.width, 0, WIDTH_MAX, 'width');
+  return { ...(hpf !== undefined ? { hpf } : {}), ...(lpf !== undefined ? { lpf } : {}), ...(width !== undefined ? { width } : {}) };
+}
+
+/** set_track: a track's (or group's) name, strip, tone and sends, or a return's strip and tone. */
 export function setStrip(store: RoutingStore, a: Record<string, unknown>) {
   const i = chain0(a.track, 'track', false);
   const volume = opt(a.volume_db, (v) => numIn(v, -70, 6, 'volume_db'));
   const pan = opt(a.pan, (v) => numIn(v, -1, 1, 'pan'));
   const mute = opt(a.mute, (v) => bool(v, 'mute'));
   const solo = opt(a.solo, (v) => bool(v, 'solo'));
+  const tone = parseStripTone(a);
+  const toned = Object.keys(tone).length > 0;
   if (isReturn(i)) {
     const r = i - RETURN_A;
     const not = ['name', 'sends'].filter((k) => a[k] !== undefined && a[k] !== null);
-    if (not.length) throw new ToolError(`return ${RETURN_NAMES[r]} takes volume_db, pan, mute and solo only (not ${not.join(', ')}); its effects are add_module / module with track "${RETURN_NAMES[r]}"`);
+    if (not.length) throw new ToolError(`return ${RETURN_NAMES[r]} takes volume_db, pan, mute, solo, hpf_hz, lpf_hz and width only (not ${not.join(', ')}); its effects are add_module / module with track "${RETURN_NAMES[r]}"`);
     store.setReturn(r, { volume, pan, mute, solo });
+    if (toned) store.setStrip(i, tone);
     const b = returnsOf(store.project)[r]!;
-    return { ok: true, track: b.name, name: `RETURN ${b.name}`, volume_db: b.volume, pan: b.pan, mute: b.mute, solo: b.solo };
+    return { ok: true, track: b.name, name: `RETURN ${b.name}`, volume_db: b.volume, pan: b.pan, mute: b.mute, solo: b.solo, ...stripOut(b, store.chainLatency(i)) };
   }
   const name = opt(a.name, (v) => str(v, 'name', 12));
   const sends = opt(a.sends, parseSends) ?? [];
   if (name) store.renameTrack(i, name);
   store.setMix(i, { volume, pan, mute, solo });
+  if (toned) store.setStrip(i, tone);
   for (const s of sends) store.setSend(i, s.r, { ...(s.db !== undefined ? { db: s.db } : {}), ...(s.pre !== undefined ? { pre: s.pre } : {}) });
   const t = store.project.tracks[i]!;
-  return { ok: true, track: i + 1, name: t.name, volume_db: t.volume, pan: t.pan, mute: t.mute, solo: t.solo, sends: sendsOut(t, store.project) };
+  return { ok: true, track: i + 1, name: t.name, volume_db: t.volume, pan: t.pan, mute: t.mute, solo: t.solo, ...stripOut(t, store.chainLatency(i)), sends: sendsOut(t, store.project) };
 }

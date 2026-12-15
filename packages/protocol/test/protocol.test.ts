@@ -47,4 +47,18 @@ describe('checkHello', () => {
   it('rejects a malformed sidechain declaration', () => {
     for (const v of [false, 1, 'yes', {}, null]) expect(checkHello({ ...base, sidechain: v })).toBe('bad sidechain');
   });
+
+  it('accepts an optional latency in whole frames (additive: no version bump)', () => {
+    for (const v of [0, 1, 100, 48000]) {
+      const h = checkHello({ ...base, role: 'effect', latency: v });
+      expect(typeof h === 'object' && h.latency).toBe(v);
+    }
+    const none = checkHello(base);
+    expect(typeof none === 'object' && none.latency).toBeUndefined();
+    expect(PROTOCOL_VERSION).toBe('0.4.0');
+  });
+
+  it('rejects a malformed latency', () => {
+    for (const v of [-1, 1.5, '10', 48001, Number.NaN, Infinity, null, true]) expect(checkHello({ ...base, latency: v })).toBe('bad latency');
+  });
 });

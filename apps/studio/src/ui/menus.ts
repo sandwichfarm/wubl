@@ -32,6 +32,7 @@ export function trackMenu(store: Store, i: number, rename?: () => void): MenuEnt
     ...(t.group ? [] : [t.frozen
       ? { label: 'Unfreeze', run: () => store.unfreeze(i) }
       : { label: store.freezing === t.id ? 'Freezing…' : 'Freeze', run: store.freezing ? undefined : () => void store.freeze(i) }]),
+    ...(t.frozen ? [{ label: 'Flatten to audio', hint: 'one clip', run: () => void store.flatten(i) }] : []),
     SEP,
     ...(t.group ? [] : [{ label: 'Clear track', danger: true, run: t.frozen ? undefined : () => store.clearTrack(i) }]),
     { label: t.group ? 'Delete group' : 'Delete track', danger: true, run: store.project.tracks.length > 1 ? () => store.deleteTrack(i) : undefined },
@@ -63,6 +64,11 @@ export function moduleMenu(store: Store, track: number, slot: number, ref: Devic
   return [
     { label: slot === 0 ? 'Duplicate to a free track' : 'Duplicate', hint: '⌥-drag', run: slot === 0 || n < 2 ? () => store.duplicateModule(track, slot) : undefined },
     { label: ref.bypass ? 'Turn on' : 'Bypass', on: !!ref.bypass, run: () => store.toggleBypass(ref.id) },
+    ...(slot > 0 ? [
+      { label: 'Process', row: ([['ST', null], ['MID', 'mid'], ['SIDE', 'side']] as const).map(([l, v]) => ({ label: l, title: v ? `process the ${v} only` : 'process stereo', on: (ref.ms ?? null) === v, run: () => { store.setSlot(ref.id, { ms: v }); } })) },
+      { label: `Mix to 100% wet${ref.mix !== undefined ? ` (now ${Math.round(ref.mix * 100)}%)` : ''}`, hint: 'dbl-click MIX', run: ref.mix !== undefined ? () => { store.setSlot(ref.id, { mix: 1 }); } : undefined },
+      { label: 'Mix to 50%', hint: 'parallel', run: () => { store.setSlot(ref.id, { mix: 0.5 }); } },
+    ] : []),
     SEP,
     hello?.surface ? { label: win ? 'Close its window' : 'Open its window', hint: '⧉', run: () => store.toggleWindow(ref.id) } : null,
     hello?.surface ? { label: store.cardSurface.includes(ref.id) ? 'Show its encoders' : 'Show its interface here', hint: 'UI', run: () => store.toggleCardSurface(ref.id) } : null,
