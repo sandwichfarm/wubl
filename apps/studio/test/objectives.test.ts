@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyClip, emptyProject, TICKS_PER_BAR, type Objective, type Project } from '@wubl/engine';
 import { criterionProbe, driftOf, kept, precedingBars, preserveProbe } from '../src/objectives.ts';
-import { report } from '../src/agent/tools-objective.ts';
+import { report } from '../src/objectives.ts';
 
 function song(leadPitches = [60, 62, 64, 67]): Project {
   const p = emptyProject('obj');

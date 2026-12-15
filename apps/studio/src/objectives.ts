@@ -4,7 +4,7 @@
  * from a render and a project. Criteria no probe covers are left to the agent's ears (`judged`). Numbers are
  * evidence for a musical judgement, not targets.
  */
-import { contextOf, TICKS_PER_BAR, withoutContext, type Probe, type Project, type Track } from '@wubl/engine';
+import { contextOf, TICKS_PER_BAR, withoutContext, type Objective, type Probe, type Project, type Track } from '@wubl/engine';
 import type { Summary } from './ears.ts';
 
 interface Rule { readonly re: RegExp; readonly probe: string; readonly better?: 'up' | 'down'; readonly unit?: string }
@@ -166,3 +166,40 @@ export function precedingBars(p: Project, range: { section?: string; bars?: read
 
 /** A project snapshot without its context (what an iteration keeps). */
 export const snapshot = (p: Project): Project => withoutContext(p);
+
+const delta = (a: number | null | undefined, b: number | null | undefined) => (a === null || a === undefined || b === null || b === undefined ? null : Math.round((b - a) * 100) / 100);
+
+/** A criterion's movement in words: which way it moved and whether that is the way the goal wanted. */
+function movement(better: 'up' | 'down' | undefined, d: number | null): string | null {
+  if (d === null || !better) return null;
+  if (Math.abs(d) < 0.05) return 'unchanged';
+  return (d > 0) === (better === 'up') ? 'moved the intended way' : 'moved against it';
+}
+
+/** The table the agent and the BRIEF pane read. */
+export function report(o: Objective) {
+  const last = o.iterations.at(-1);
+  const prev = o.iterations.at(-2);
+  return {
+    id: o.id, goal: o.goal, status: o.status, range: o.range ?? 'default (loop, song or scene)',
+    iterations_used: o.iterations.length, max_iterations: o.max_iterations,
+    criteria: o.criteria.map((c) => {
+      if (c.probe === 'judged') return { criterion: c.text, measured_by: 'your ears (judged)', judgements: o.iterations.map((it) => it.judged?.[c.text] ?? null) };
+      const base = o.baseline.measures[c.text] ?? null;
+      const now = last ? last.measures[c.text] ?? null : base;
+      const vsBase = delta(base, now), vsPrev = last ? delta(prev ? prev.measures[c.text] : base, now) : null;
+      return {
+        criterion: c.text, measured_by: `${c.probe}${c.unit ? ` (${c.unit})` : ''}, better ${c.better}`, baseline: base,
+        per_iteration: o.iterations.map((it) => it.measures[c.text] ?? null),
+        vs_baseline: vsBase, vs_previous: vsPrev, reading: movement(c.better, vsBase),
+      };
+    }),
+    preserve: o.keep.map((k) => {
+      const d = last ? last.drift[k.text] ?? null : 0;
+      return { item: k.text, watched_by: k.probe === 'judged' ? 'your ears (judged)' : k.probe, drift: d, kept: k.probe === 'judged' ? null : kept(k.probe.split(':')[0]!, d) };
+    }),
+    notes: o.iterations.map((it) => ({ n: it.n, note: it.note })),
+    ...(o.chosen !== undefined ? { chosen: o.chosen === 0 ? 'baseline' : o.chosen, outcome: o.outcome ?? null } : {}),
+  };
+}
+
