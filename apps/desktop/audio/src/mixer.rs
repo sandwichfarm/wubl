@@ -13,6 +13,8 @@ pub const B: usize = 512;
 pub const TRACKS: usize = 32;
 pub const RETURNS: usize = 8;
 pub const RINGS: usize = TRACKS + RETURNS + 1;
+// The mixer itself only needs the `direct` mask; the index documents the layout and the tests use it.
+#[allow(dead_code)]
 pub const MASTER_RING: usize = RINGS - 1;
 const SLOTS: usize = 32;
 pub type Stereo = [f32; 2];
@@ -41,6 +43,8 @@ fn all_direct() -> [u8; RINGS] {
     [1; RINGS]
 }
 
+// Fixed arrays, not boxes: a command is dropped inside the realtime callback, which must not free memory.
+#[allow(clippy::large_enum_variant)]
 #[derive(Deserialize, Debug)]
 #[serde(tag = "t", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Command {
