@@ -1,6 +1,6 @@
 {
   "name": "@wubl/shim",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "private": true,
   "description": "The napplet runtime shim, cut down to the three NAP domains a wubl module gets: inc, theme, resource.",
   "type": "module",
