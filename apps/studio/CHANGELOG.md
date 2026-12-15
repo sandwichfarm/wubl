@@ -1,5 +1,33 @@
 # @wubl/studio
 
+## 0.6.0
+
+### Minor Changes
+
+- [#54](https://github.com/sandwichfarm/wubl/pull/54) [`6f17c44`](https://github.com/sandwichfarm/wubl/commit/6f17c442affed119685cc90d3d0d0325ff5676af) Thanks [@dskvr](https://github.com/dskvr)! - Searchable, measured samples: pitch, category, character, tempo and key measured on import; search by words, filters and similarity; non-destructive edits; multisampling with velocity layers and round robin; a GRAIN mode on the sampler. An `objective` tool renders a baseline and measures each attempt against it.
+
+### Patch Changes
+
+- Updated dependencies [[`6f17c44`](https://github.com/sandwichfarm/wubl/commit/6f17c442affed119685cc90d3d0d0325ff5676af)]:
+  - @wubl/engine@0.6.0
+  - @wubl/worklet@0.6.0
+  - @wubl/host@0.6.0
+  - @wubl/protocol@0.6.0
+
+## 0.5.0
+
+### Minor Changes
+
+- [#53](https://github.com/sandwichfarm/wubl/pull/53) [`afbed9a`](https://github.com/sandwichfarm/wubl/commit/afbed9ae494b7c85b84b1e2e7b0fc1260ee940ba) Thanks [@dskvr](https://github.com/dskvr)! - More room to produce: up to 32 tracks, group tracks (nestable) with their own effects, output routing into groups, up to 8 returns (A–H), up to 8 effects on every track, group, return and the master, volume, pan and send automation on the timeline, and freeze / unfreeze. The mixer's ring layout is now by capacity (32 tracks, 8 returns, the master), in the browser and the desktop app.
+
+### Patch Changes
+
+- Updated dependencies [[`afbed9a`](https://github.com/sandwichfarm/wubl/commit/afbed9ae494b7c85b84b1e2e7b0fc1260ee940ba)]:
+  - @wubl/engine@0.5.0
+  - @wubl/worklet@0.5.0
+  - @wubl/host@0.5.0
+  - @wubl/protocol@0.5.0
+
 ## 0.4.0
 
 ### Minor Changes
