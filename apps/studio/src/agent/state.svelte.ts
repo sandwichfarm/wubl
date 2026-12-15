@@ -186,13 +186,13 @@ export class AgentPanel {
   }
 
   /** Turn encryption on and seal every key there is. */
-  setup(pass: string, lockAfter: LockAfter, passkey: boolean): Promise<boolean> {
+  setup(pass: string, lockAfter: LockAfter, passkey: boolean, stay = false): Promise<boolean> {
     return this.guard(async () => {
       await this.vault.setup(pass, { lockAfter, ...(passkey ? { passkey: webAuthn } : {}) });
       this.writeConns(await sealAll(this.conns, this.vault));
       this.migrated = 0;
       this.lastActive = Date.now();
-      this.view = 'chat';
+      if (!stay) this.view = 'chat';
     });
   }
   unlock(pass: string): Promise<boolean> { return this.guard(async () => { await this.vault.unlock(pass); await this.sealStragglers(); this.lastActive = Date.now(); }); }
@@ -415,7 +415,7 @@ export class AgentPanel {
     this.signedOut = null;
     const bridge = chatgptBridge();
     if (!bridge) { this.planError = 'ChatGPT plan works in the wubl desktop app.'; return false; }
-    if (this.vaultState === 'off') { this.planError = 'Protect your keys first: the ChatGPT sign-in is encrypted with them.'; this.view = 'setup'; return false; }
+    if (this.vaultState === 'off') { this.planError = 'Choose a passphrase first: the ChatGPT sign-in is encrypted with it.'; return false; }
     if (this.vaultState !== 'unlocked') { this.planError = 'Unlock your keys first.'; return false; }
     const prev = c.account;
     try {

@@ -29,6 +29,8 @@ if (process.isMainFrame) {
     cancel() { return ipcRenderer.invoke('chatgpt:cancel'); },
     /** Open ChatGPT's usage settings in the system browser. */
     usage() { return ipcRenderer.invoke('chatgpt:usage'); },
+    /** A request to OpenAI's sign-in endpoints, made by the main process: { url, method, body } → { status, body }. */
+    auth(req) { return ipcRenderer.invoke('chatgpt:auth', req); },
   });
   let answering = false;
   contextBridge.exposeInMainWorld('wublAgent', {

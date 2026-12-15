@@ -43,6 +43,16 @@
   });
   async function signIn(consent = false) {
     if (!form) return;
+    // The sign-in is sealed with the key vault: set it up or unlock it right here, then go on to sign in.
+    if (a.vaultState === 'off') {
+      if (pass.length < 8) { a.planError = 'Choose a passphrase of at least 8 characters first.'; return; }
+      if (!(await a.setup(pass, 'tab', false, true))) { a.planError = a.vaultError; return; }
+      pass = '';
+    } else if (a.vaultState === 'locked') {
+      if (!pass) { a.planError = 'Enter your passphrase to unlock your keys first.'; return; }
+      if (!(await a.unlock(pass))) { a.planError = a.vaultError || 'wrong passphrase'; return; }
+      pass = '';
+    }
     if (!form.name.trim()) form.name = 'chatgpt plan';
     const ok = await a.signIn({ ...(saved ?? {}), ...form, ...(saved?.account ? { account: saved.account } : {}) }, { consent });
     if (ok && form) { const now = a.conn(form.id); if (now) form = { ...now }; }
@@ -124,6 +134,11 @@
     {/if}
     <b class="h2">Use your ChatGPT plan</b>
     <p class="note">Run the agent on the usage included in your ChatGPT plan. wubl has no subscription or charges of its own. Your browser opens to sign in; wubl never sees your password.</p>
+    {#if a.vaultState !== 'unlocked'}
+      <label class="kv"><span>{a.vaultState === 'off' ? 'PASSPHRASE' : '🔒 PASSPHRASE'}</span><input type="password" data-plan-pass autocomplete={a.vaultState === 'off' ? 'new-password' : 'current-password'}
+        placeholder={a.vaultState === 'off' ? 'at least 8 characters' : 'to unlock your keys'} bind:value={pass} onkeydown={(e) => { stop(e); if (e.key === 'Enter') void signIn(); }} /></label>
+      <p class="note">{a.vaultState === 'off' ? 'The ChatGPT sign-in is always encrypted: this passphrase protects it, and your API keys too. You need it again after the app restarts.' : 'Unlock your keys to keep the ChatGPT sign-in with them.'}</p>
+    {/if}
     <ChatGPTButton onclick={() => signIn()} />
     <p class="note">The sign-in is kept encrypted with your other keys (passphrase or passkey) in a file only you can read. Manage or limit wubl's usage in <b>ChatGPT settings → Usage</b>.{#if account} Signing in again reuses this registration ({account.email}).{/if}</p>
   {/if}

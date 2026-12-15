@@ -90,6 +90,7 @@ async function open() {
   cg('reopen',url => chatgpt.reopen(url));
   cg('cancel',() => chatgpt.cancel());
   cg('usage',() => chatgpt.usage());
+  cg('auth',r => chatgpt.auth(r));
   ipcMain.handle('agent:mcp',async(e,on,tools) => {
     if (!trusted(e) || typeof on !== 'boolean') throw new Error('Invalid agent request');
     if (!on) { mcp.stop(); failCalls('Endpoint turned off'); return null; }

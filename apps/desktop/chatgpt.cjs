@@ -115,10 +115,27 @@ function chatgptHost(dir, { openExternal, port = PORT, timeoutMs = TIMEOUT_MS } 
     await openExternal(url);
   }
 
+  /**
+   * OpenAI's sign-in endpoints (token, revoke, keys, discovery), called from here: auth.openai.com does not send the
+   * CORS header the page would need to read its keys. Only https://auth.openai.com/, GET or POST, a form body.
+   */
+  async function auth(req) {
+    const { url, method = 'GET', body } = req ?? {};
+    if (typeof url !== 'string' || !url.startsWith('https://auth.openai.com/') || url.length > 2048) throw new Error('Not an OpenAI sign-in endpoint');
+    if (method !== 'GET' && method !== 'POST') throw new Error('Invalid method');
+    if (body !== undefined && (typeof body !== 'string' || body.length > 16384)) throw new Error('Invalid body');
+    const res = await fetch(url, {
+      method, redirect: 'error', signal: AbortSignal.timeout(20_000),
+      headers: { Accept: 'application/json', ...(body !== undefined ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}) },
+      ...(body !== undefined ? { body } : {}),
+    });
+    return { status: res.status, body: await res.text() };
+  }
+
   /** Manage usage: ChatGPT's usage settings, the only other page this opens. */
   const usage = () => openExternal(USAGE);
 
-  return { hostId, read, write, listen, open, reopen, cancel, usage, close: () => cancel('Closing') };
+  return { hostId, read, write, listen, open, reopen, cancel, usage, auth, close: () => cancel('Closing') };
 }
 
 module.exports = { chatgptHost, AUTHORIZE, USAGE, CALLBACK_PATH: PATH };

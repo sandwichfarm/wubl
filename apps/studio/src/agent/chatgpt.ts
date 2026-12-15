@@ -66,6 +66,18 @@ export class PlanError extends Error {
 }
 
 type Fetch = typeof fetch;
+
+/**
+ * fetch for auth.openai.com: through the desktop main process when it offers it (the sign-in endpoints send no CORS
+ * header for the page to read, the keys document in particular), else the page's own fetch.
+ */
+const authFetch: Fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const bridge = typeof window !== 'undefined' ? window.wublChatGPT : undefined;
+  if (!bridge?.auth) return fetch(input, init);
+  const body = init?.body instanceof URLSearchParams ? init.body.toString() : typeof init?.body === 'string' ? init.body : undefined;
+  const r = await bridge.auth({ url: String(input), method: (init?.method as 'GET' | 'POST' | undefined) ?? 'GET', ...(body !== undefined ? { body } : {}) });
+  return new Response([101, 204, 205, 304].includes(r.status) ? null : r.body, { status: r.status });
+}) as Fetch;
 const enc = new TextEncoder();
 const b64url = (b: Uint8Array): string => b64(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64url = (s: string): Uint8Array<ArrayBuffer> => unb64(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4));
@@ -139,7 +151,7 @@ async function tokenRequest(form: Record<string, string>, f: Fetch, signal?: Abo
     res = await f(TOKEN_URL, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' }, body: new URLSearchParams(form), signal });
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') throw e;
-    throw new PlanError('Could not reach OpenAI to sign in.', 'transient');
+    throw new PlanError(`Could not reach OpenAI to sign in (${e instanceof Error ? e.message : String(e)}).`, 'transient');
   }
   let j: TokenReply = {};
   try { j = (await res.json()) as TokenReply; } catch { /* not JSON */ }
@@ -160,14 +172,14 @@ const tokenSet = (j: TokenReply, prev?: TokenSet, now = Date.now()): TokenSet =>
   savedAt: now,
 });
 
-export async function exchange(code: string, clientId: string, a: Attempt, f: Fetch = fetch, now = Date.now()): Promise<TokenSet> {
+export async function exchange(code: string, clientId: string, a: Attempt, f: Fetch = authFetch, now = Date.now()): Promise<TokenSet> {
   const j = await tokenRequest({ grant_type: 'authorization_code', client_id: clientId, code, code_verifier: a.verifier, redirect_uri: a.redirectUri, resource: RESOURCE }, f);
   if (!j.id_token) throw new PlanError('OpenAI sent no ID token.', 'invalid');
   return tokenSet(j, undefined, now);
 }
 
 /** Refresh: the issued client id (never `dynamic_agent_client`), no scope, keeps the grant. */
-export async function refresh(set: TokenSet, clientId: string, f: Fetch = fetch, now = Date.now()): Promise<TokenSet> {
+export async function refresh(set: TokenSet, clientId: string, f: Fetch = authFetch, now = Date.now()): Promise<TokenSet> {
   if (!set.refresh) throw new PlanError('The ChatGPT session ended. Sign in again.', 'ended');
   const j = await tokenRequest({ grant_type: 'refresh_token', client_id: clientId, refresh_token: set.refresh, resource: RESOURCE }, f);
   return tokenSet(j, set, now);
@@ -177,7 +189,7 @@ export async function refresh(set: TokenSet, clientId: string, f: Fetch = fetch,
  * Revoke the refresh token. Resolves to whether OpenAI confirmed it (an empty 200, even for a token already dead).
  * Network failures and 5xx are retried with backoff a few times.
  */
-export async function revoke(set: TokenSet, clientId: string, f: Fetch = fetch, wait = (ms: number) => new Promise((r) => setTimeout(r, ms))): Promise<boolean> {
+export async function revoke(set: TokenSet, clientId: string, f: Fetch = authFetch, wait = (ms: number) => new Promise((r) => setTimeout(r, ms))): Promise<boolean> {
   if (!set.refresh) return true;
   let url = REVOKE_URL;
   try {
@@ -228,7 +240,7 @@ export async function verifyIdToken(token: string, o: { clientId: string; nonce:
   return { sub: claims.sub, email: typeof claims.email === 'string' ? claims.email : '' };
 }
 
-export async function fetchJwks(f: Fetch = fetch): Promise<{ keys: Jwk[] }> {
+export async function fetchJwks(f: Fetch = authFetch): Promise<{ keys: Jwk[] }> {
   const res = await f(JWKS_URL);
   if (!res.ok) throw new PlanError(`Could not read OpenAI's keys (${res.status}).`, 'transient');
   return (await res.json()) as { keys: Jwk[] };
@@ -255,7 +267,7 @@ export async function planModels(access: string, f: Fetch = fetch, signal?: Abor
  */
 export class PlanSession {
   private chain: Promise<unknown> = Promise.resolve();
-  constructor(public set: TokenSet, private readonly clientId: string, private readonly persist: (s: TokenSet) => Promise<void>, private readonly f: Fetch = fetch) {}
+  constructor(public set: TokenSet, private readonly clientId: string, private readonly persist: (s: TokenSet) => Promise<void>, private readonly f: Fetch = authFetch) {}
 
   /** A usable access token. `force`: refresh even if it looks valid (the API refused it). */
   token(force = false): Promise<string> {
@@ -284,6 +296,8 @@ export interface ChatGPTBridge {
   reopen(url: string): Promise<void>;
   cancel(): Promise<void>;
   usage(): Promise<void>;
+  /** OpenAI's sign-in endpoints, called by the main process (they send no CORS header for the page). */
+  auth?(req: { url: string; method?: 'GET' | 'POST'; body?: string }): Promise<{ status: number; body: string }>;
 }
 declare global { interface Window { wublChatGPT?: ChatGPTBridge } }
 

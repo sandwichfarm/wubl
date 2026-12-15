@@ -135,3 +135,21 @@ test('usage opens ChatGPT usage settings', async t => {
   assert.equal(USAGE, 'https://chatgpt.com/settings/usage');
   assert.deepEqual(opened, [USAGE]);
 });
+
+test('auth: only OpenAI sign-in endpoints, GET or POST with a string body', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'wubl-chatgpt-auth-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const host = chatgptHost(dir, { openExternal: async () => {} });
+  await assert.rejects(host.auth({ url: 'https://api.openai.com/v1/models' }), /Not an OpenAI sign-in endpoint/);
+  await assert.rejects(host.auth({ url: 'https://auth.openai.com.evil.test/x' }), /Not an OpenAI sign-in endpoint/);
+  await assert.rejects(host.auth({ url: 'https://auth.openai.com/x', method: 'DELETE' }), /Invalid method/);
+  await assert.rejects(host.auth({ url: 'https://auth.openai.com/x', method: 'POST', body: { a: 1 } }), /Invalid body/);
+  const real = globalThis.fetch;
+  let seen;
+  globalThis.fetch = async (url, init) => { seen = { url, init }; return new Response('{"ok":1}', { status: 200 }); };
+  t.after(() => { globalThis.fetch = real; });
+  const r = await host.auth({ url: 'https://auth.openai.com/api/accounts/oauth/token', method: 'POST', body: 'grant_type=refresh_token' });
+  assert.deepEqual(r, { status: 200, body: '{"ok":1}' });
+  assert.equal(seen.init.headers['Content-Type'], 'application/x-www-form-urlencoded');
+  assert.equal(seen.init.redirect, 'error');
+});
