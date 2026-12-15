@@ -78,6 +78,18 @@ sustain 0..1; gate(on); next(); kill(); .active), Smoother (new Smoother(value, 
 Noise (seeded; next() in [-1, 1)), DelayLine (new DelayLine(maxSamples); write(x); read(samplesAgo); clear()),
 VoiceAllocator (new VoiceAllocator(voices); take(note); find(note); .voices; a voice has note, age, active()),
 softclip(x), midiToHz(n), clamp(x, lo, hi), coef(seconds, sampleRate).
+More (build in create, then per sample): Biquad (new Biquad(sr, type, freq, q, gainDb); types lowpass highpass bandpass
+notch peak lowshelf highshelf allpass; set(...); process(x); response(hz) in dB), Ladder (24 dB/oct; set(cutoff, res 0..1);
+.drive; process(x)), Allpass1 (set(freq)), AllpassDelay (new AllpassDelay(samples, g)), Crossover (Linkwitz–Riley;
+process(x) then .low .high), EnvelopeFollower (new EnvelopeFollower(sr, attackMs, releaseMs, rms?); next(x)),
+compressorGain(levelDb, thresholdDb, ratio, kneeDb) → dB, dbToGain, gainToDb, Oversampler (new Oversampler(2|4);
+process(x, v => shape(v)); .latency), Fft (new Fft(n); transform(re, im, inverse?)), Convolver (new Convolver(ir, block);
+process(x); .latency), makeImpulse(sr, seconds, { predelayMs, damping, seed }) → [left, right] room responses,
+detectPitch(buffer, sr) → { hz, clarity } | null (allocates: not per sample), hermite, readStereo(pcm, pos, out),
+SamplePlayer (play(pcm, rate); next() → [l, r]), Grains (new Grains(sr, pcm); .size ms .density .position .pitch .spray
+.spread; next() → [l, r]), Wavetable (new Wavetable(sr, frames); next(freq, position)), Lfo (new Lfo(sr, shape);
+next(hz); sync(ctx.frame, ctx.bpm, '1/8') for tempo sync), syncHz(bpm, '1/4'), Pluck (Karplus–Strong; pluck(freq, vel);
+next(); .decay .brightness). Reuse these rather than writing filters, oversamplers or FFTs again.
 
 Rules the studio checks or depends on:
 - Deterministic: same input, same output. Use wubl.Noise, never Math.random().
@@ -89,10 +101,11 @@ Rules the studio checks or depends on:
   peak level it reached. A peak of 0 means it made no sound. Fix the code and call create_module again.
 
 Improving a module (the workbench): test_module runs the automatic checks (silence, DC, clicks, aliasing, tuning,
-response, MIX 0 dry, stability at every param's extremes, level, CPU, determinism, block-size invariance) and says how to
+polyphony and voice stealing, response, MIX 0 dry, stability at every param's extremes, level, CPU, determinism, block-size invariance) and says how to
 fix each failure. get_module_source reads the code back; patch_module applies exact edits, keeps the result as a new
 version in place of the old one on every track (params kept) and tests it against the version before. profile_module
-shows where the CPU goes; analyse_module looks at one note or tone closely. Loop: test → read → patch → test until it passes.
+shows where the CPU goes; analyse_module looks at one note or tone closely; compare_modules A/Bs two versions (or a
+draft, or another module) at matched loudness; patch_module fork: true copies a module into a new one of its own. Loop: test → read → patch → test until it passes.
 You can also test draft code (code argument) before installing it.
 
 Example (a complete instrument):

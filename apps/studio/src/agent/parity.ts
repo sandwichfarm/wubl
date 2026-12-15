@@ -144,6 +144,8 @@ export const PARITY: readonly ParityRow[] = [
   { area: 'Modules', action: 'Test a module (DC, clicks, aliasing, response, stability, CPU…)', human: 'BENCH › TEST', tool: 'test_module' },
   { area: 'Modules', action: 'Profile a module\'s CPU', human: 'BENCH › PROFILE', tool: 'profile_module' },
   { area: 'Modules', action: 'Analyse a note or a tone through a module', human: 'BENCH › ANALYSE', tool: 'analyse_module' },
+  { area: 'Modules', action: 'A/B two versions or modules at matched loudness', human: 'BENCH › A/B PREV', tool: 'compare_modules' },
+  { area: 'Modules', action: 'Fork a written module (a new module of its own)', human: 'BENCH › SOURCE › FORK', tool: 'patch_module' },
   // project
   { area: 'Project', action: 'New / demo / starter', human: 'FILE menu', tool: 'project.new' },
   { area: 'Project', action: 'Demo song', human: 'FILE › Demo song', tool: 'project.demo' },

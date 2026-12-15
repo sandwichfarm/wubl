@@ -4,7 +4,7 @@ Every action a person can take in wubl, and the agent tool that does the same. G
 `apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
 Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
 
-222 of 234 actions have a tool; the rest say why not.
+224 of 236 actions have a tool; the rest say why not.
 
 | Area | Action | A person | Agent tool | Note |
 |---|---|---|---|---|
@@ -137,6 +137,8 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Modules | Test a module (DC, clicks, aliasing, response, stability, CPU…) | BENCH › TEST | `test_module` |  |
 | Modules | Profile a module's CPU | BENCH › PROFILE | `profile_module` |  |
 | Modules | Analyse a note or a tone through a module | BENCH › ANALYSE | `analyse_module` |  |
+| Modules | A/B two versions or modules at matched loudness | BENCH › A/B PREV | `compare_modules` |  |
+| Modules | Fork a written module (a new module of its own) | BENCH › SOURCE › FORK | `patch_module` |  |
 | Project | New / demo / starter | FILE menu | `project.new` |  |
 | Project | Demo song | FILE › Demo song | `project.demo` |  |
 | Project | Starter groove | FILE › Starter groove | `project.starter` |  |
