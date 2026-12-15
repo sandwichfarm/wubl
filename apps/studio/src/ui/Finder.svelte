@@ -56,6 +56,7 @@
       { group: 'MIDI', label: 'MIDI learn: map a controller', run: () => setMidiLearn(true) },
       { group: 'TRANSPORT', label: 'Stop all clips', run: () => s.stopAll() },
       { group: 'TIMELINE', label: 'Back to timeline (every track)', run: () => s.backToTimeline() },
+      { group: 'TIMELINE', label: 'Bring the song in under GROOVE (groove only)', run: () => s.joinSong() },
       { group: 'TIMELINE', label: s.arrangement.loop.on ? 'Loop off' : 'Loop on', keys: 'L', run: () => s.toggleLoop() },
       { group: 'TIMELINE', label: 'Place selected scene at the position', keys: '⇧ENTER', run: () => { if (!s.placeScene(s.scene, s.cue)) s.flash('that scene is empty'); } },
       { group: 'TIMELINE', label: 'Place selected clip at the position', keys: 'ENTER', run: () => { if (!s.placeClip(s.track, s.scene, s.cue)) s.flash('that slot is empty'); } },

@@ -121,6 +121,8 @@ export class Store {
   xruns = $state(0);
   incPerSec = $state(0);
   playing = $state(false);
+  /** Started by a clip launch: only GROOVE clips sound and the song is parked at the cue (see `joinSong`). */
+  grooveOnly = $state(false);
   exportProgress = $state<number | null>(null);
   /** Live input (for sidechains): off until armed by a click, which asks for the microphone. */
   live = $state<LiveState>('off');
@@ -205,6 +207,8 @@ export class Store {
       this.burst.inst = inst; this.burst.at = now;
       this.editRef(inst, update, `surface:${inst}:${this.burst.start}`);
     };
+    // A groove-only run keeps going while an audio take records, even with no clip left playing.
+    this.studio.scheduler.hold = () => this.take !== null;
     this.studio.onTorusGesture = (instance, before, changes) => {
       if (!this.rec || !changes.length) return;
       const track = this.project.tracks.findIndex(t => t.instrument?.id === instance);
@@ -259,6 +263,7 @@ export class Store {
       this.audioRunning = this.studio.audio.running;
       const s = this.studio.scheduler;
       this.playing = s.playing;
+      this.grooveOnly = s.grooveOnly;
       this.tick = s.tickAtFrame(f);
       this.songTick = s.songTickAtFrame(f);
       this.tracks = this.project.tracks.map((t, i) => {
@@ -528,6 +533,9 @@ export class Store {
 
   /** ↩: every track a GROOVE launch took over plays its timeline again (or one track). */
   backToTimeline(track?: number): void { void this.studio.resume(); this.studio.scheduler.backToTimeline(track); }
+
+  /** Groove-only: bring the song in from the cue on the next launch quantum, under the clips playing. */
+  joinSong(): void { void this.studio.resume(); this.studio.scheduler.joinSong(); }
 
   get overridden(): number { return this.tracks.filter((t) => t.source === 'session' && !t.back).length; }
 

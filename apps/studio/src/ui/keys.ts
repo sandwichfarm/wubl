@@ -30,6 +30,7 @@ export const KEYMAP: readonly { group: string; keys: string; does: string }[] = 
   { group: 'ANYWHERE', keys: '⌘O / ⌘⇧S', does: 'Projects: open, search, duplicate, rename · save a named version' },
   { group: 'GROOVE', keys: 'ARROWS · ENTER', does: 'Move · launch the clip, or make one in an empty slot' },
   { group: 'GROOVE', keys: '⇧ENTER · BACKSPACE', does: 'Launch the scene · delete the clip' },
+  { group: 'GROOVE', keys: 'LAUNCH WHILE STOPPED', does: 'Plays only GROOVE (the song waits) · +SONG brings it in under the clip · stopping the last clip stops' },
   { group: 'GROOVE', keys: 'DOUBLE-CLICK · F2', does: 'Rename a track or scene · open a clip in the editor' },
   { group: 'GROOVE', keys: 'DRAG · ⌥DRAG', does: 'A clip onto a cell (swaps) · a scene or track header onto another · ⌥ copies' },
   { group: 'CHAIN', keys: 'DRAG TITLE · ⌥', does: 'Reorder effects, or carry a module to another track · ⌥ copies' },

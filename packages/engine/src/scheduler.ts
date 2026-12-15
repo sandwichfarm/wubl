@@ -123,6 +123,11 @@ export class Scheduler {
   ignoreLoop = false;
   /** ● armed: GROOVE launches become takes (and scene launches marks) while playing. */
   recording = false;
+  /**
+   * Transport tick from which the timeline sounds (its lanes, automation, tempo map and song position).
+   * Infinity: groove-only, a transport started by launching a clip while stopped, where only GROOVE plays.
+   */
+  private songFrom = 0;
   private takes: Take[] = [];
   private marks: SceneMark[] = [];
   private pendingScenes: { row: number; atTick: number }[] = [];
@@ -141,6 +146,8 @@ export class Scheduler {
    * p-lock. Return undefined for an unknown param: the lock is then skipped.
    */
   baseParam: (deviceId: string, paramId: string) => number | undefined = () => undefined;
+  /** True while something outside the scheduler needs the transport (an audio take): a groove-only run then outlives its last clip. */
+  hold: () => boolean = () => false;
 
   constructor(project: Project, sampleRate: number, blockFrames: number) {
     this.project = project;
@@ -165,6 +172,7 @@ export class Scheduler {
     this.pendingSeek = null;
     this.activeScene = null;
     this.autoLast.clear();
+    this.songFrom = 0;
     for (const ts of this.tracks) {
       ts.since = 0;
       ts.history.push({ frame: this.frontier, slot: null, startTick: 0, source: ts.source });
@@ -176,7 +184,10 @@ export class Scheduler {
   stop(): void {
     if (!this.playing) return;
     const X = firstTickAtOrAfter(this.seg, this.frontier, this.sampleRate);
+    // A groove-only run never touched the song: every track plays its timeline again on the next play.
+    const audition = this.songFrom === Infinity;
     this.tracks.forEach((ts, i) => {
+      if (audition) ts.source = 'timeline';
       if (ts.torus) {
         ts.live.push({ t: this.frontier, kind: 'torus', command: { action: 'stop' } });
         ts.torus = undefined;
@@ -201,7 +212,22 @@ export class Scheduler {
       if (base !== undefined && base !== v) this.param(device, param, base);
     }
     this.autoLast.clear();
+    this.songFrom = 0;
     this.playing = false;
+  }
+
+  /** Groove-only: started by a clip launch, only GROOVE clips sound and the song stays parked at the cue. */
+  get grooveOnly(): boolean { return this.playing && this.songFrom === Infinity; }
+
+  /**
+   * Bring the song in under a groove-only run: on the next launch quantum the
+   * timeline sounds from the cue, and the clips playing keep playing.
+   */
+  joinSong(): void {
+    if (!this.grooveOnly) return;
+    const at = quantizeUp(firstTickAtOrAfter(this.seg, this.frontier, this.sampleRate), this.project.launchQuantum);
+    this.songFrom = at;
+    this.pendingSeek = { atTick: at, pos: Math.max(0, Math.round(this.cue)) };
   }
 
   /** Silence everything at the frontier (all devices receive `panic`). */
@@ -255,7 +281,9 @@ export class Scheduler {
   /**
    * Launch a slot (null = stop the track). Quantised to the project's launch
    * quantum at or after the frontier. Launching while stopped starts the
-   * transport with this clip at tick 0.
+   * transport with this clip at tick 0, groove-only (see `grooveOnly`): the
+   * timeline stays silent and the transport stops once no clip plays. With ●
+   * armed the song plays along instead, so the launch is recorded in place.
    */
   launch(track: number, slot: number | null): void {
     const ts = this.tracks[track];
@@ -264,6 +292,7 @@ export class Scheduler {
       if (slot === null) return;
       ts.queued = { slot, atTick: 0 };
       this.play();
+      if (!this.recording) this.songFrom = Infinity;
       return;
     }
     const now = firstTickAtOrAfter(this.seg, this.frontier, this.sampleRate);
@@ -288,7 +317,8 @@ export class Scheduler {
 
   /**
    * Hand every track a GROOVE launch took over back to its timeline lane, on
-   * the next launch quantum (at once when stopped).
+   * the next launch quantum (at once when stopped). For every track during a
+   * groove-only run, the song comes in from the cue there too.
    */
   backToTimeline(track?: number): void {
     const all = this.tracks.filter((_, i) => track === undefined || i === track);
@@ -296,6 +326,7 @@ export class Scheduler {
       for (const ts of all) { ts.source = 'timeline'; ts.queued = null; ts.playing = null; }
       return;
     }
+    if (track === undefined) this.joinSong();
     if (track === undefined) this.activeScene = null;
     const at = quantizeUp(firstTickAtOrAfter(this.seg, this.frontier, this.sampleRate), this.project.launchQuantum);
     for (const ts of all) {
@@ -304,14 +335,15 @@ export class Scheduler {
   }
 
   /**
-   * Move the song position to `song` (stopped: set the cue). Playing, the jump
+   * Move the song position to `song` (stopped or groove-only: set the cue). Playing, the jump
    * lands on the next launch quantum, as a launch does, so the song's bar grid
    * stays on the transport's; timeline notes sounding are released there and
    * GROOVE clips keep running.
    */
   seek(song: number): void {
     const pos = Math.max(0, Math.round(song));
-    if (!this.playing) { this.cue = pos; return; }
+    // Groove-only: the song is parked, so a seek only moves the cue it comes in from.
+    if (!this.playing || this.grooveOnly) { this.cue = pos; return; }
     const now = firstTickAtOrAfter(this.seg, this.frontier, this.sampleRate);
     this.pendingSeek = { atTick: quantizeUp(now, this.project.launchQuantum), pos };
   }
@@ -325,7 +357,9 @@ export class Scheduler {
   setRecording(on: boolean): void {
     if (on === this.recording) return;
     this.recording = on;
-    if (on || !this.playing) return;
+    // Takes need a song position: arming during a groove-only run brings the song in.
+    if (on) { this.joinSong(); return; }
+    if (!this.playing) return;
     const X = firstTickAtOrAfter(this.seg, this.frontier, this.sampleRate);
     this.tracks.forEach((ts, i) => this.closeTake(i, ts, X));
   }
@@ -414,7 +448,10 @@ export class Scheduler {
     for (const [id, list] of this.autoOut) params.set(id, [...(params.get(id) ?? []), ...list].sort((a, b) => a.t - b.t));
     this.autoOut.clear();
     this.frontier = fb;
-    return { t0: fa, frames: this.blockFrames, bpm: this.seg.bpm, playing: this.playing, notes, params, beats };
+    const playing = this.playing;
+    // Groove-only and the last clip has stopped: nothing is left to hear, so the transport stops.
+    if (this.grooveOnly && !this.pendingScenes.length && !this.hold() && this.tracks.every((ts) => !ts.playing && !(ts.queued && ts.queued.slot !== null))) this.stop();
+    return { t0: fa, frames: this.blockFrames, bpm: this.seg.bpm, playing, notes, params, beats };
   }
 
   /** Plan transport ticks [ta, tb), all at the current tempo segment. */
@@ -433,7 +470,7 @@ export class Scheduler {
       this.pendingScenes = this.pendingScenes.filter((q) => {
         if (q.atTick >= tb) return true;
         const X = Math.max(q.atTick, ta);
-        if (this.recording) this.marks.push({ tick: this.songAt(X), row: q.row });
+        if (this.recording && X >= this.songFrom) this.marks.push({ tick: this.songAt(X), row: q.row });
         this.activeScene = { row: q.row, at: X };
         return false;
       });
@@ -460,6 +497,7 @@ export class Scheduler {
 
   /** Some track plays from the timeline at transport tick `t` (counting launches that land by then). */
   private timelineActive(t: number): boolean {
+    if (t < this.songFrom) return false;
     return this.tracks.some((ts) => (ts.queued && ts.queued.atTick <= t ? !!ts.queued.timeline : ts.source === 'timeline'));
   }
 
@@ -550,7 +588,8 @@ export class Scheduler {
   /** Automation param events for transport [ta, tb), for lanes on tracks playing their timeline. */
   private automate(ta: number, tb: number): void {
     const lanes = this.project.arrangement?.automation;
-    if (!lanes || lanes.length === 0) return;
+    if (!lanes || lanes.length === 0 || tb <= this.songFrom) return;
+    ta = Math.max(ta, this.songFrom);
     let pieces: Piece[] | undefined;
     for (const lane of lanes) {
       if (lane.points.length === 0) continue;
@@ -613,7 +652,8 @@ export class Scheduler {
       if (ts.history.length > 16) ts.history.shift();
       if (this.recording) {
         this.closeTake(i, ts, X);
-        if (ts.playing) this.openTake(ts, ts.playing.slot, X, 0);
+        // No take before the song sounds: a groove-only run has no song position to put it at.
+        if (ts.playing && X >= this.songFrom) this.openTake(ts, ts.playing.slot, X, 0);
       }
       cursor = X;
     }
@@ -701,6 +741,11 @@ export class Scheduler {
 
   /** Note-ons in [from, to) from whatever the track plays now. */
   private sourceOns(i: number, ts: TrackState, from: number, to: number, out: DeviceEvent[]): void {
+    if (ts.source !== 'session') {
+      // The timeline is silent until the song sounds (groove-only).
+      from = Math.max(from, this.songFrom);
+      if (from >= to) return;
+    }
     this.torusWindow(i, ts, from, to, out);
     if (ts.source === 'session') { if (ts.playing) this.emitOns(i, ts, ts.playing, from, to, out); }
     else this.timelineOns(i, ts, from, to, out);
@@ -934,7 +979,7 @@ export class Scheduler {
   /** Song tick sounding at an audible frame, or null when stopped. */
   songTickAtFrame(frame: number): number | null {
     const t = this.tickAtFrame(frame);
-    return t === null ? null : this.songAt(t);
+    return t === null || t < this.songFrom ? null : this.songAt(t);
   }
 
   /**
