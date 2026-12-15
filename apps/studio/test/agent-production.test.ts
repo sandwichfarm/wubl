@@ -31,6 +31,7 @@ function standIn(p: Project = { ...emptyProject('t'), arrangement: emptyArrangem
     removeReturn: (r: number) => apply(edit.removeReturn(s.project, r)),
     freezeAnswer: { ok: false, reason: 'KIT has no instrument to freeze' } as { ok: true; frames: number } | { ok: false; reason: string },
     async freeze(_i: number) { return s.freezeAnswer; },
+    chainLatency: (_chain: number) => 0,
     unfreeze: (i: number) => !!s.project.tracks[i]?.frozen,
     automatable: () => [],
     setAutomation(device: string, param: string, pts: readonly AutoPoint[]) { s.project = { ...s.project, arrangement: arr.setAutomation(s.arrangement, device, param, pts) }; },
@@ -195,7 +196,7 @@ describe('agent get_session', () => {
     await struct(s, 'group', { tracks: [1, 2] });
     RETURN_TOOLS[0]!.run(s as never, { action: 'add' });
     s.project = { ...s.project, tracks: s.project.tracks.map((t, i) => (i === 2 ? { ...t, frozen: { sample: 'x', frames: 10, at: 0 } } : t)) };
-    const store = { project: s.project, playing: false, track: 0, scene: 0, tracks: [], devices: [], loaded: [], hello: () => null, studio: { helloOfKind: () => null } };
+    const store = { project: s.project, playing: false, track: 0, scene: 0, tracks: [], devices: [], loaded: [], hello: () => null, chainLatency: () => 0, studio: { helloOfKind: () => null, mixLatency: 0 } };
     const out = tool('get_session').run(store as never, {}) as { tracks: Record<string, unknown>[]; returns: { track: string }[] };
     expect(out.tracks[0]).toMatchObject({ track: 1, group: true, members: [2, 3], output: 'master' });
     expect(out.tracks[1]).toMatchObject({ output: 1 });

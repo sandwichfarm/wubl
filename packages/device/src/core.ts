@@ -74,6 +74,12 @@ export interface DeviceDefinition {
   readonly sidechain?: boolean;
   /** Protocol 0.4: the device plays samples the shell loads (`sample.load`) and picks per note (`zone`). */
   readonly samples?: boolean;
+  /**
+   * The delay this device adds to its output, in frames (sent in `hello`; the shell aligns the rest of the mix).
+   * A device built on the SDK's `Oversampler` or `Convolver` sets it from their `.latency` (summed when chained,
+   * at the configured rate). Absent or 0: none. A whole number, at most 48000.
+   */
+  readonly latency?: number;
   readonly surface?: { readonly w: number; readonly h: number };
   /** Encodings this device can speak, best first. Default: both. */
   readonly encodings?: readonly Encoding[];
@@ -125,6 +131,7 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
     ...(def.noteFx && def.noteFx.length > 0 ? { noteFx: def.noteFx } : {}),
     ...(def.sidechain ? { sidechain: true as const } : {}),
     ...(def.samples ? { samples: true as const } : {}),
+    ...(def.latency && def.latency > 0 ? { latency: Math.min(48000, Math.round(def.latency)) } : {}),
   };
   /** Samples by id (protocol 0.4). Kept across reconfigures. */
   const samples = new Map<string, Float32Array>();

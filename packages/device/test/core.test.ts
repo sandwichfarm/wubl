@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkDevice, harness } from '../src/conformance.ts';
 import { createDeviceCore } from '../src/core.ts';
-import { decodePcm, encodePcm } from '@wubl/protocol';
+import { checkHello, decodePcm, encodePcm } from '@wubl/protocol';
 import type { DeviceDefinition } from '../src/core.ts';
 import { Adsr, Osc, midiToHz } from '../src/dsp.ts';
 
@@ -135,6 +135,14 @@ describe('sidechain (protocol 0.3)', () => {
   it('declares sidechain in hello only when the definition asks', () => {
     expect((harness(ring).out[0] as { sidechain?: boolean }).sidechain).toBe(true);
     expect('sidechain' in (harness(sine).out[0] as object)).toBe(false);
+  });
+
+  it('declares latency in hello only when the definition has some, and the hello checks', () => {
+    const h = harness({ ...ring, latency: 64 }).out[0] as { latency?: number };
+    expect(h.latency).toBe(64);
+    expect(typeof checkHello(h)).toBe('object');
+    expect('latency' in (harness(sine).out[0] as object)).toBe(false);
+    expect('latency' in (harness({ ...sine, latency: 0 }).out[0] as object)).toBe(false);
   });
 
   it('delivers the sidechain to the processor, indexed like out, across split spans', () => {
