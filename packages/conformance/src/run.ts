@@ -35,11 +35,12 @@ export interface RunOptions extends PageOptions {
   readonly browser?: Browser;
 }
 
-const here = dirname(fileURLToPath(import.meta.url));
-const require = createRequire(import.meta.url);
+// Resolved when first used, so importing this module works where `import.meta.url` is not a file.
+const here = (): string => dirname(fileURLToPath(import.meta.url));
+const resolveDep = (id: string): string => createRequire(import.meta.url).resolve(id);
 
 /** The in-page harness: `page.ts` from source (workspace, JSR), `page.js` from the compiled npm package. */
-const pageEntry = (): string => (existsSync(join(here, 'page.ts')) ? join(here, 'page.ts') : join(here, 'page.js'));
+const pageEntry = (): string => (existsSync(join(here(), 'page.ts')) ? join(here(), 'page.ts') : join(here(), 'page.js'));
 
 let pageBundle: Promise<string> | null = null;
 function bundle(): Promise<string> {
@@ -51,7 +52,7 @@ function bundle(): Promise<string> {
 
 /** Path to upstream's `napplet-conformance` CLI (@napplet/conformance-cli). */
 export function upstreamCli(): string {
-  return join(dirname(require.resolve('@napplet/conformance-cli/package.json')), 'dist/cli.js');
+  return join(dirname(resolveDep('@napplet/conformance-cli/package.json')), 'dist/cli.js');
 }
 
 /** Run upstream napplet-conformance on one HTML artifact (staged as index.html). */

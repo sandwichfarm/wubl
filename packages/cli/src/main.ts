@@ -13,11 +13,17 @@ import { scaffold } from './new.ts';
 import { findRepo, resolveModule } from './project.ts';
 import { installSkills, renderSkills } from './skills.ts';
 
-const VERSION = (JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../package.json'), 'utf8')) as { version: string }).version;
+/** This package's version, read when first needed (so importing the module works where `import.meta.url` is not a file). */
+let version: string | undefined;
+const VERSION = (): string => {
+  try { version ??= (JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../package.json'), 'utf8')) as { version: string }).version; }
+  catch { version = 'unknown'; }
+  return version;
+};
 
 const cmd = (name: string, args: string, what: string) => `   ${c.orange(name.padEnd(8))} ${c.blue(args.padEnd(22))} ${c.text(what)}`;
 
-export const HELP = () => `${banner('modules', VERSION)}
+export const HELP = () => `${banner('modules', VERSION())}
  ${c.text('Make instruments and effects for wubl, the music workstation.')}
 
  ${c.muted('MAKE')}
@@ -123,9 +129,9 @@ export async function main(argv: string[]): Promise<number> {
   const json = rest.includes('--json');
   try {
     if (!command || command === 'help' || command === '--help' || command === '-h') { console.log(HELP()); return 0; }
-    if (command === '--version' || command === '-v' || command === 'version') { console.log(`wubl ${VERSION} (napplet ${resolveNapplet()?.version ?? 'not found'})`); return 0; }
+    if (command === '--version' || command === '-v' || command === 'version') { console.log(`wubl ${VERSION()} (napplet ${resolveNapplet()?.version ?? 'not found'})`); return 0; }
     if (rest.includes('--help') || rest.includes('-h')) { console.log((COMMAND_HELP[command] ?? HELP)()); return 0; }
-    if (!json) console.log(banner(command, VERSION));
+    if (!json) console.log(banner(command, VERSION()));
     switch (command) {
       case 'about': console.log(about()); return 0;
       case 'doctor': return await doctor();
