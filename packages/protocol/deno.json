@@ -1,0 +1,19 @@
+{
+  "name": "@wubl/protocol",
+  "version": "0.1.0",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "publish": {
+    "include": [
+      "src/**/*.ts",
+      "bin/*",
+      "README.md",
+      "package.json"
+    ],
+    "exclude": [
+      "src/**/*.test.ts"
+    ]
+  },
+  "license": "MIT"
+}

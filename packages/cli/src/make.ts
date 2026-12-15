@@ -21,7 +21,7 @@ export interface MakeArgs {
   readonly fetch?: Parameters<typeof makeModule>[1]['fetch'];
 }
 
-export const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').split('-').slice(0, 3).join('-').replace(/^(\d)/, 'm$1') || 'module';
+export const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').split('-').slice(0, 3).join('-').replace(/^(\d)/, 'm$1') || 'module';
 
 function clientKey(path: string): string {
   if (existsSync(path)) return readFileSync(path, 'utf8').trim();

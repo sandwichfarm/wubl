@@ -1,0 +1,20 @@
+{
+  "name": "@wubl/device",
+  "version": "0.1.0",
+  "exports": {
+    ".": "./src/index.ts",
+    "./conformance": "./src/conformance.ts"
+  },
+  "publish": {
+    "include": [
+      "src/**/*.ts",
+      "bin/*",
+      "README.md",
+      "package.json"
+    ],
+    "exclude": [
+      "src/**/*.test.ts"
+    ]
+  },
+  "license": "MIT"
+}

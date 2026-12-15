@@ -50,6 +50,8 @@ The sidebar's **AGENT** view lets Claude work the studio and write new modules f
 | `skills/build-device` | **how to build a device for wubl**, plus a template that passes conformance |
 | `packages/cli` · `conformance` · `sdk` · `shim` · `cvm`, `skills/wubl-*` | **module tooling**: the `wubl` CLI (`pnpm wubl`), conformance, SDK, shim, skills and CVM generation, as thin wrappers over [napplet/napplet](https://github.com/napplet/napplet) (MIT). See [docs/tooling.md](docs/tooling.md) |
 
+**Packages:** the module toolchain (`protocol`, `device`, `sdk`, `shim`, `conformance`, `cvm`, `cli`) is published as `@wubl/*` on [JSR](https://jsr.io/@wubl) and `@wubl.one/*` on npm (`npm install -g @wubl.one/cli` for the `wubl` command). See [packages](https://docs.wubl.one/dev/tooling/packages) and [docs/releasing.md](docs/releasing.md).
+
 **Documentation: https://docs.wubl.one** ([user guide](https://docs.wubl.one/guide/) · [developer docs](https://docs.wubl.one/dev/)), built from `site/` (see [site/CONTENT.md](site/CONTENT.md)).
 
 Design notes: [MVP and roadmap](docs/00-mvp-and-roadmap.md) · [Architecture](docs/01-architecture.md) · [Spike report](docs/spike-report.md) · [Design philosophy](DESIGN.md) · [Mockups](docs/mockups/)

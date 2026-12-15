@@ -19,7 +19,13 @@ export function torusBody(slot = 0, shape: TorusBody['shape'] = 'sphere'): Torus
   return { slot, shape, instrument: shape === 'sphere' ? 'glass' : shape === 'triangle' ? 'mallet' : 'air',
     scale: 1, volume: 0.8, on: true, pinned: false, u: -Math.PI / 2 + slot * 0.55, v: Math.PI / 2, vx: 0, vy: 0, vz: 0 };
 }
-export function torusScene() {
+export interface TorusScene {
+  yaw: number; pitch: number; roll: number; vy: number; vp: number; locked: boolean; pattern: typeof TORUS_PATTERNS[number];
+  gx: number; gy: number; gz: number; zoom: number; grid: number; chord: number; a4: number; space: 'wide' | 'inside' | 'off';
+  enabled: boolean; lowFreq: number; lowGain: number; midFreq: number; midGain: number; midQ: number; highFreq: number; highGain: number;
+  muted: boolean;
+}
+export function torusScene(): TorusScene {
   return {
     yaw: 0.62, pitch: 0.92, roll: 0, vy: 0, vp: 0, locked: false, pattern: 'steady' as typeof TORUS_PATTERNS[number],
     gx: 0, gy: -9.2, gz: 0, zoom: 1, grid: 6, chord: 1, a4: 432, space: 'wide' as 'wide' | 'inside' | 'off',
@@ -27,7 +33,6 @@ export function torusScene() {
     muted: false,
   };
 }
-export type TorusScene = ReturnType<typeof torusScene>;
 export type TorusSnapshot = { action: 'snapshot'; bodies: TorusBody[]; scene: TorusScene };
 export type TorusAction = TorusSnapshot | { action: 'scene'; scene: TorusScene } |
   { action: typeof TORUS_ACTIONS[number]; body: TorusBody };
