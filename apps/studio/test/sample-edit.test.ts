@@ -54,4 +54,25 @@ describe('sample edits', () => {
     expect(b.hz! / a.hz!).toBeGreaterThan(1.97);
     expect(b.hz! / a.hz!).toBeLessThan(2.03);
   });
+
+  it('pitch-shifts a sustained tone keeping its length and its sustain to the end', async () => {
+    // 1.5 s of a steady A3 (220 Hz, a few harmonics), no fades.
+    const n = Math.round(SR * 1.5), src = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) {
+      const t = i / SR;
+      const s = 0.4 * (Math.sin(2 * Math.PI * 220 * t) + 0.5 * Math.sin(2 * Math.PI * 440 * t) + 0.25 * Math.sin(2 * Math.PI * 660 * t));
+      src[i * 2] = src[i * 2 + 1] = s;
+    }
+    const rmsDb = (m: Float32Array, a: number, b: number) => { let e = 0; for (let i = a; i < b; i++) e += m[i]! ** 2; return 10 * Math.log10(e / (b - a)); };
+    const last = (m: Float32Array) => rmsDb(m, m.length - Math.round(SR * 0.3), m.length);
+    const mono0 = toMono(src), f0 = pitch(mono0, SR).hz!;
+    for (const st of [5, -5]) {
+      const out = await applyEdits(src, { pitch_semis: st });
+      const m = toMono(out);
+      expect(Math.abs(m.length - n) / n).toBeLessThan(0.01);
+      expect(Math.abs(last(m) - last(mono0))).toBeLessThan(3);
+      const f = pitch(m, SR).hz!;
+      expect(Math.abs(f / f0 / Math.pow(2, st / 12) - 1)).toBeLessThan(0.01);
+    }
+  });
 });
