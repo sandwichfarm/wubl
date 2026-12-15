@@ -49,6 +49,84 @@ export function mixInto(dst: Float32Array, dstOff: number, src: Float32Array, sr
   return peak;
 }
 
+/** Peak of `frames` of interleaved stereo `src` after gain, without mixing it anywhere (a metered-only ring). */
+export function peakOf(src: Float32Array, srcOff: number, frames: number, gl: number, gr: number): number {
+  let peak = 0;
+  for (let i = 0; i < frames; i++) {
+    const l = src[(srcOff + i) * 2]! * gl;
+    const r = src[(srcOff + i) * 2 + 1]! * gr;
+    const a = l < 0 ? -l : l;
+    const b = r < 0 ? -r : r;
+    if (a > peak) peak = a;
+    if (b > peak) peak = b;
+  }
+  return peak;
+}
+
+// ---------------------------------------------------------------- routing
+
+/** Return buses (A, B). */
+export const RETURNS = 2;
+
+/** A track's send to one return: level in dB (≤ -70 is off), post-fader unless `pre`. */
+export interface SendLevel {
+  readonly db: number;
+  readonly pre?: boolean;
+}
+
+export interface RoutedStrip extends Strip {
+  /** One per return; missing means off. */
+  readonly sends?: readonly (SendLevel | null | undefined)[];
+}
+
+/**
+ * Gains for one routing state. The mixer has one ring per track, one per
+ * return and one for the master chain's output, in that order, so with `n`
+ * tracks: tracks 0..n-1, returns n..n+RETURNS-1, master chain n+RETURNS.
+ */
+export interface RoutingGains {
+  /** [left, right] per ring. The master chain ring is always unity. */
+  readonly rings: Float32Array;
+  /** Mono send gain per (track, return), at `track * RETURNS + return`. 0 = no send. */
+  readonly sends: Float32Array;
+}
+
+/**
+ * Strip and send gains, honouring mute and solo. Sends tap the chain output
+ * before pan; a post-fader send follows the track's volume. Mute or another
+ * track's solo silences a track's sends as well as its direct output. Returns
+ * are solo-safe: a track solo never silences them. Soloing a return plays
+ * only the soloed returns (every track still feeds them).
+ */
+export function routingGains(tracks: readonly RoutedStrip[], returns: readonly Strip[]): RoutingGains {
+  const n = tracks.length;
+  const rings = new Float32Array((n + RETURNS + 1) * 2);
+  const sends = new Float32Array(n * RETURNS);
+  const trackSolo = tracks.some((s) => s.solo);
+  const returnSolo = returns.some((s) => s.solo);
+  const pan = (out: Float32Array, i: number, g: number, p0: number) => {
+    const p = Math.min(1, Math.max(-1, p0));
+    out[i * 2] = g * Math.min(1, 1 - p);
+    out[i * 2 + 1] = g * Math.min(1, 1 + p);
+  };
+  tracks.forEach((s, i) => {
+    const feeds = !s.mute && (!trackSolo || s.solo);
+    pan(rings, i, feeds && !returnSolo ? dbToGain(s.volume) : 0, s.pan);
+    for (let r = 0; r < RETURNS; r++) {
+      const send = s.sends?.[r];
+      if (!feeds || !send || send.db <= -70) continue;
+      sends[i * RETURNS + r] = dbToGain(send.db) * (send.pre ? 1 : dbToGain(s.volume));
+    }
+  });
+  for (let r = 0; r < RETURNS; r++) {
+    const s = returns[r];
+    if (s) pan(rings, n + r, !s.mute && (!returnSolo || s.solo) ? dbToGain(s.volume) : 0, s.pan);
+  }
+  rings[(n + RETURNS) * 2] = 1;
+  rings[(n + RETURNS) * 2 + 1] = 1;
+  return { rings, sends };
+}
+
 export function gainToDb(g: number): number {
   return g <= 1e-6 ? -120 : 20 * Math.log10(g);
 }

@@ -70,6 +70,33 @@ export interface Track {
   readonly editor?: EditorKind;
   /** When true, the editor choice is not changed automatically. */
   readonly editorLocked?: boolean;
+  /** Sends to return A and return B (missing = off). */
+  readonly sends?: readonly (Send | null)[];
+}
+
+/** A send to a return bus: level in dB (≤ -70 is off), post-fader unless `pre`. */
+export interface Send { readonly db: number; readonly pre?: boolean }
+
+/** A return bus (A or B): effects only, fed by the tracks' sends, with its own strip. */
+export interface Bus {
+  readonly id: string;
+  readonly name: string;
+  readonly color: string;
+  readonly effects: readonly DeviceRef[];
+  /** dB; ≤ -70 is silence. */
+  readonly volume: number;
+  readonly pan: number;
+  readonly mute: boolean;
+  readonly solo: boolean;
+}
+
+export const RETURN_NAMES = ['A', 'B'] as const;
+export const RETURN_COLORS = ['#19D3E6', '#FF3DA8'] as const;
+/** Effects a return or the master chain may hold. */
+export const BUS_FX = 2;
+
+export function emptyReturns(): Bus[] {
+  return RETURN_NAMES.map((name, i) => ({ id: `ret-${name.toLowerCase()}`, name, color: RETURN_COLORS[i]!, effects: [], volume: 0, pan: 0, mute: false, solo: false }));
 }
 
 /** What a scene does after it has played `bars` bars (GROOVE follow actions). */
@@ -100,6 +127,10 @@ export interface Project {
   readonly masterVolume?: number;
   /** The timeline: regions per track, the loop brace and markers. Absent until something is placed. */
   readonly arrangement?: Arrangement;
+  /** Return buses A and B (absent in older files: two empty returns). */
+  readonly returns?: readonly Bus[];
+  /** Effects on the master, before the master fader (at most `BUS_FX`). */
+  readonly masterEffects?: readonly DeviceRef[];
 }
 
 export const TRACK_COLORS = ['#FF6B1A', '#3D7BFF', '#1FD18A', '#9B5CFF', '#FFD21F', '#19D3E6', '#FF3DA8', '#F4F4F4'] as const;
@@ -135,6 +166,8 @@ export function emptyProject(name = 'untitled'): Project {
       slots: Array.from({ length: SCENES }, () => null),
     })),
     scenes: Array.from({ length: SCENES }, (_, i) => ({ name: `${i + 1}` })),
+    returns: emptyReturns(),
+    masterEffects: [],
   };
 }
 
@@ -208,7 +241,22 @@ export function normalizeProject(p: Project): Project {
     swing: finite(p.swing) ? Math.min(1, Math.max(0, p.swing)) : 0,
     launchQuantum: finite(p.launchQuantum) && p.launchQuantum > 0 ? p.launchQuantum : TICKS_PER_BAR,
     masterVolume: finite(p.masterVolume) ? p.masterVolume : 0,
-    ...(p.arrangement ? { arrangement: dropOrphanAutomation(normalizeArrangement(p.arrangement)!, p.tracks) } : {}),
+    returns: emptyReturns().map((d, i) => {
+      const b = Array.isArray(p.returns) ? p.returns[i] : undefined;
+      if (!b || typeof b !== 'object') return d;
+      return {
+        id: typeof b.id === 'string' && b.id ? b.id : d.id,
+        name: typeof b.name === 'string' && b.name ? b.name.slice(0, 12) : d.name,
+        color: typeof b.color === 'string' ? b.color : d.color,
+        effects: Array.isArray(b.effects) ? b.effects.slice(0, BUS_FX).map(normalizeRef) : [],
+        volume: typeof b.volume === 'number' && !Number.isNaN(b.volume) ? Math.min(6, Math.max(-70, b.volume)) : (b.volume as unknown) === null ? -70 : 0,
+        pan: finite(b.pan) ? Math.min(1, Math.max(-1, b.pan)) : 0,
+        mute: b.mute === true,
+        solo: b.solo === true,
+      };
+    }),
+    masterEffects: Array.isArray(p.masterEffects) ? p.masterEffects.slice(0, BUS_FX).map(normalizeRef) : [],
+    ...(p.arrangement ? { arrangement: dropOrphanAutomation(normalizeArrangement(p.arrangement)!, p.tracks, p) } : {}),
     scenes: p.scenes.map((s, i) => {
       const { follow, ...rest } = s ?? {};
       return {
@@ -218,7 +266,8 @@ export function normalizeProject(p: Project): Project {
       };
     }),
     tracks: p.tracks.map((t, i) => {
-      const { editor, editorLocked, ...rest } = t;
+      const { editor, editorLocked, sends, ...rest } = t;
+      const sendList = Array.isArray(sends) ? normalizeSends(sends) : [];
       return {
         ...rest,
         name: typeof t.name === 'string' ? t.name : `${i + 1}`,
@@ -233,19 +282,31 @@ export function normalizeProject(p: Project): Project {
         slots: t.slots.map((c) => (c ? { ...c, notes: c.notes.map(normalizeNote) } : null)),
         ...(editor !== undefined && EDITORS.includes(editor) ? { editor } : {}),
         ...(editorLocked !== undefined ? { editorLocked: editorLocked === true } : {}),
+        ...(sendList.some((x) => x) ? { sends: sendList } : {}),
       };
     }),
   };
 }
 
-/** Automation lanes whose device is on no track go. */
-function dropOrphanAutomation(a: Arrangement, tracks: readonly Track[]): Arrangement {
+/** Two sends (A, B): a malformed or silent one becomes null. JSON turns -Infinity into null. */
+function normalizeSends(sends: readonly unknown[]): (Send | null)[] {
+  return RETURN_NAMES.map((_, r) => {
+    const x = sends[r] as Record<string, unknown> | null | undefined;
+    if (!x || typeof x !== 'object' || typeof x.db !== 'number' || !Number.isFinite(x.db) || x.db <= -70) return null;
+    return { db: Math.min(6, x.db), ...(x.pre === true ? { pre: true } : {}) };
+  });
+}
+
+/** Automation lanes whose device is in no chain go. */
+function dropOrphanAutomation(a: Arrangement, tracks: readonly Track[], p?: Project): Arrangement {
   if (!a.automation) return a;
   const ids = new Set<string>();
   for (const t of tracks ?? []) {
     if (t?.instrument?.id) ids.add(t.instrument.id);
     for (const fx of Array.isArray(t?.effects) ? t.effects : []) if (fx?.id) ids.add(fx.id);
   }
+  for (const b of Array.isArray(p?.returns) ? p.returns : []) for (const fx of Array.isArray(b?.effects) ? b.effects : []) if (fx?.id) ids.add(fx.id);
+  for (const fx of Array.isArray(p?.masterEffects) ? p.masterEffects : []) if (fx?.id) ids.add(fx.id);
   const automation = a.automation.filter((l) => ids.has(l.device));
   const { automation: _drop, ...rest } = a;
   return automation.length ? { ...rest, automation } : rest;
@@ -262,6 +323,17 @@ export function checkProject(p: unknown): Project | string {
   if (o.masterVolume !== undefined && typeof o.masterVolume !== 'number') return 'bad master volume';
   const arr = checkArrangement(o.arrangement);
   if (arr) return arr;
+  if (o.returns !== undefined && (!Array.isArray(o.returns) || o.returns.length > RETURN_NAMES.length)) return 'bad returns';
+  if (o.masterEffects !== undefined && (!Array.isArray(o.masterEffects) || o.masterEffects.length > BUS_FX)) return 'bad master chain';
+  const busFx = [...(Array.isArray(o.returns) ? o.returns : []).flatMap((b: Record<string, unknown> | null) => {
+    if (b !== null && typeof b !== 'object') return [1 as unknown];
+    const fx = b?.effects;
+    return fx === undefined ? [] : Array.isArray(fx) && fx.length <= BUS_FX ? fx : [1 as unknown];
+  }), ...((o.masterEffects as unknown[] | undefined) ?? [])];
+  for (const r of busFx as (Record<string, unknown> | null)[]) {
+    if (typeof r !== 'object' || r === null || typeof r.id !== 'string' || typeof r.kind !== 'string') return 'bad bus device';
+    if (r.bypass !== undefined && typeof r.bypass !== 'boolean') return 'bad bypass';
+  }
   for (const s of o.scenes as Record<string, unknown>[]) {
     if (s && typeof s === 'object' && s.follow !== undefined && !validFollow(s.follow)) return 'bad scene follow';
   }
@@ -270,6 +342,7 @@ export function checkProject(p: unknown): Project | string {
     if (!Array.isArray(t.slots) || t.slots.length !== SCENES) return 'bad slots';
     if (t.editor !== undefined && !EDITORS.includes(t.editor as string)) return 'bad editor';
     if (t.editorLocked !== undefined && typeof t.editorLocked !== 'boolean') return 'bad editor lock';
+    if (t.sends !== undefined && !Array.isArray(t.sends)) return 'bad sends';
     for (const r of [t.instrument, ...(Array.isArray(t.effects) ? t.effects : [])] as (Record<string, unknown> | null | undefined)[]) {
       if (r == null) continue;
       if (typeof r !== 'object' || typeof r.id !== 'string' || typeof r.kind !== 'string') return 'bad device';

@@ -10,7 +10,7 @@
 
   /** Every parameter of every module in the chain, as bar rows. The current page's four rows carry Q W E R. */
   let { store, surface = true }: { store: Store; surface?: boolean } = $props();
-  const t = $derived(store.selectedTrack);
+  const t = $derived(store.chainView());
   const chain = $derived([t.instrument, ...t.effects]);
   const sel = $derived(store.selectedDevice);
   // The small preview only when the interface isn't already open in its window or its chain card.
@@ -108,7 +108,7 @@
             <button class:on={store.deviceSlot === slot && store.page === i} onclick={() => { store.selectModule(slot); store.page = i; }}>{pg.name}</button>
           {/each}
         </span>
-        <button class="x" aria-label={`Remove ${hello?.name ?? ref.kind}`} title="Remove" onclick={() => store.removeDevice(store.track, slot)}>×</button>
+        <button class="x" aria-label={`Remove ${hello?.name ?? ref.kind}`} title="Remove" onclick={() => store.removeDevice(t.index, slot)}>×</button>
       </div>
       {#if hello && hello.params.length}
         {@const list = presetsOf(ref)}
@@ -145,7 +145,7 @@
             {@const v = store.paramValue(ref, r.p)}
             {@const li = live(slot, r.p.id)}
             {@const fi = flat.findIndex((x) => x.ref === ref && x.spec.id === r.p.id)}
-            <div class="row" data-midi-target={`param:${store.track}:${slot}:${r.p.id}`} class:live={li >= 0} class:cur={store.focus === 'right' && curRow === fi} role="slider" tabindex="-1"
+            <div class="row" data-midi-target={t.bus ? undefined : `param:${store.track}:${slot}:${r.p.id}`} class:live={li >= 0} class:cur={store.focus === 'right' && curRow === fi} role="slider" tabindex="-1"
               aria-label={r.p.name} aria-valuemin={r.p.min} aria-valuemax={r.p.max} aria-valuenow={v} aria-valuetext={formatParam(r.p, v)}
               data-menu oncontextmenu={(e) => openMenu(store, e, `${hello.name} · ${r.p.name}`, paramMenu(store, ref, r.p))}
               ondblclick={() => store.setParam(ref.id, r.p.id, r.p.default)} onwheel={(e) => wheel(ref, r.p, e)}>

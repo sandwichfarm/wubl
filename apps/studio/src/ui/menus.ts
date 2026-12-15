@@ -29,7 +29,7 @@ export function trackMenu(store: Store, i: number, rename?: () => void): MenuEnt
 
 export function moduleMenu(store: Store, track: number, slot: number, ref: DeviceRef): MenuEntry[] {
   const hello = store.hello(ref);
-  const t = store.project.tracks[track]!;
+  const t = store.chainView(track);
   const n = t.effects.length;
   const win = store.windows.some((w) => w.id === ref.id);
   const pc = store.paramClipboard;
@@ -55,8 +55,8 @@ export function trackTarget(store: Store, el: Element | null, from: number): Dro
   const h = dropEl(el, 'drop-track');
   if (!h) return null;
   const i = Number(h.dataset.dropTrack);
-  if (i === from) return null;
-  const t = store.project.tracks[i]!;
+  const t = store.project.tracks[i];
+  if (i === from || !t) return null;
   return {
     rect: h.getBoundingClientRect(),
     label: `track ${i + 1}${/^\d+$/.test(t.name) ? '' : ` (${t.name})`}`,
@@ -74,11 +74,12 @@ export function moduleTarget(store: Store, el: Element | null, x: number, y: num
     const [ts, ss] = card.dataset.dropChain!.split(':');
     const track = Number(ts);
     const slot = Number(ss);
-    const t = store.project.tracks[track]!;
+    const t = store.chainView(track);
     const r = card.getBoundingClientRect();
     const vertical = card.dataset.dropAxis === 'y';
     if (role === 'instrument') {
-      if (slot !== 0 || (from && from.track === track)) return null;
+      // Returns and the master take effects only.
+      if (t.bus || slot !== 0 || (from && from.track === track)) return null;
       return { rect: r, label: `${t.name} instrument`, verb: (copy) => (t.instrument ? (copy || !from ? 'REPLACE' : 'SWAP') : copy ? '⌥ COPY' : from ? 'MOVE' : 'ADD'), apply: (copy) => place({ track, slot: 0 }, copy) };
     }
     const after = vertical ? y > r.top + r.height / 2 : x > r.left + r.width / 2;
@@ -93,7 +94,8 @@ export function moduleTarget(store: Store, el: Element | null, x: number, y: num
   if (!h) return null;
   const track = Number(h.dataset.dropTrack);
   if (from && from.track === track) return null;
-  const t = store.project.tracks[track]!;
+  const t = store.chainView(track);
+  if (role === 'instrument' && t.bus) return null;
   if (role === 'instrument') return { rect: h.getBoundingClientRect(), label: `${t.name} instrument`, verb: (copy) => (t.instrument ? (copy || !from ? 'REPLACE' : 'SWAP') : copy ? '⌥ COPY' : from ? 'MOVE' : 'ADD'), apply: (copy) => place({ track, slot: 0 }, copy) };
   return { rect: h.getBoundingClientRect(), label: `${t.name} · end of chain`, verb: from ? undefined : () => 'ADD', apply: (copy) => place({ track, slot: 0 }, copy) };
 }
