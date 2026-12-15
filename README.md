@@ -33,7 +33,7 @@ sha256sum -c SHA256SUMS --ignore-missing        # Linux
 
 It should print `OK` (or `True`). With the [GitHub CLI](https://cli.github.com) you can also check where the archive was built: `gh attestation verify wubl-macos-arm64.zip --repo sandwichfarm/wubl`.
 
-The apps are not signed by a publisher or notarized yet. On macOS, move `Wubl.app` to Applications and run `xattr -dr com.apple.quarantine /Applications/Wubl.app` once (or right-click → Open). On Windows, SmartScreen asks first: **More info → Run anyway**.
+The apps are not signed by a publisher or notarized yet. On macOS, move `Wubl.app` to Applications and run `xattr -dr com.apple.quarantine /Applications/Wubl.app` once (or open it, then allow it under System Settings → Privacy & Security → **Open Anyway**). On Windows, SmartScreen asks first: **More info → Run anyway**.
 
 The packages for building modules are on JSR as [`@wubl/*`](https://jsr.io/@wubl) and on npm as [`@wubl.one/*`](https://www.npmjs.com/org/wubl.one), at the same version. Versions and changelogs come from [changesets](.changeset/README.md); see [docs/releasing.md](docs/releasing.md).
 
