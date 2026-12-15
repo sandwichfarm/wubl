@@ -142,7 +142,8 @@ export function characterise(pcmIn: Float32Array, sr = 48000): Traits {
   let first = 0; while (first < env.length && env[first]! < silent) first++;
   let last = env.length - 1; while (last > 0 && env[last]! < silent) last--;
   const lead = first >= env.length ? seconds * 1000 : first * ENV_MS;
-  const tail = first >= env.length ? 0 : Math.max(0, seconds * 1000 - (last + 1) * ENV_MS);
+  // Against the analysed window: past the 30 s cap the tail is unknown, not silent.
+  const tail = first >= env.length ? 0 : Math.max(0, ((pcm.length >> 1) / sr) * 1000 - (last + 1) * ENV_MS);
   // Sound: −40 dB of the peak.
   const th = pk * 0.01;
   let s0 = 0; while (s0 < env.length && env[s0]! < th) s0++;

@@ -74,7 +74,7 @@ Deferred, with the reason:
 
 - Group buses, more than two effects per track, more than two returns, mid/side, latency compensation, freeze/flatten: the engine, worklet and desktop audio backend assume the current chain shape (`chainCapacity`, `RINGS`); a change of its own.
 - New bundled modules (parametric and dynamic EQ, multiband, transparent compressor, transient shaper, imager, convolution reverb, true-peak limiter): modules of their own.
-- A searchable sample library with metadata and similarity: the reference analysis is the start; indexing and search come next.
+- A searchable sample library with metadata and similarity: now in [samples.md](samples.md) (measured traits, search, edits, multisampling, granular playback, and production objectives).
 - A module workbench (read and patch a written module's source, test its frequency and impulse response, clicks, DC, CPU) and a larger DSP SDK.
 - Proposed changes shown before they apply, with per-change accept and reject: variants plus "undo this turn" cover it for now.
 - Not measured with a real model: the scenarios are scripted. Whether a model uses the loop well is the next thing to measure.
