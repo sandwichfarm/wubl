@@ -4,7 +4,7 @@ Every action a person can take in wubl, and the agent tool that does the same. G
 `apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
 Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
 
-109 of 114 actions have a tool; the rest say why not.
+121 of 126 actions have a tool; the rest say why not.
 
 | Area | Action | A person | Agent tool | Note |
 |---|---|---|---|---|
@@ -115,6 +115,18 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | History | Redo | ⌘⇧Z, ↷ | `history.redo` |  |
 | History | Browse history | HISTORY | `history.list` |  |
 | History | Jump to a step | click a HISTORY row | `history.goto` |  |
+| Arrangement | Read tempo points | TEMPO row | `tempo.list` |  |
+| Arrangement | Add a tempo point | click the TEMPO row | `tempo.add` |  |
+| Arrangement | Move a tempo point | drag it | `tempo.move` |  |
+| Arrangement | Type a tempo point's BPM | double-click it | `tempo.set` |  |
+| Arrangement | Ramp or jump to a tempo | right-click › RAMP 1/2/4/8 BARS, JUMP | `tempo.ramp` |  |
+| Arrangement | Remove a tempo point | ⌥-click, right-click › Remove | `tempo.remove` |  |
+| Arrangement | Show a track's automation lane, pick its param | track ▸, right-click › Show automation, lane picker | `automation.add_lane` |  |
+| Arrangement | Read automation | looking at the lanes | `automation.list` |  |
+| Arrangement | Add, move, delete automation points | click, drag, ⌫ / ⌥-click | `automation.set_points` |  |
+| Arrangement | Clear a lane | delete its points | `automation.clear` |  |
+| Arrangement | Set a scene's follow action | scene right-click › FOLLOW | `scene_follow.set` |  |
+| Arrangement | Turn a follow action off | scene right-click › THEN OFF | `scene_follow.clear` |  |
 | Layout | Centre / bottom / right view | 1–4, pane tabs | `layout` |  |
 | Layout | Open, close, maximise panes; focus | rails, —, ⤢, ` | `layout` |  |
 | Layout | Use, save, delete a layout | ⇧1–⇧9, LAYOUT menu | `layout` |  |

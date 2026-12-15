@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { SCENES, TICKS_PER_BAR, TRACKS } from '@wubl/engine';
+  import { SCENES, TICKS_PER_BAR, TRACKS, type FollowAction, type SceneFollow } from '@wubl/engine';
+  import { followBadge } from '../arrange.ts';
   import type { Store } from '../state.svelte.ts';
   import Meter from './Meter.svelte';
-  import { dragGesture, dragJustEnded, dropEl, openMenu, SEP } from './gesture.ts';
+  import { dragGesture, dragJustEnded, dropEl, openMenu, SEP, type MenuEntry } from './gesture.ts';
   import { trackMenu, trackTarget } from './menus.ts';
 
   let { store }: { store: Store } = $props();
@@ -65,6 +66,20 @@
     ]);
   }
 
+  /** FOLLOW: after N bars, then launch another scene (or stop). A row choice closes the menu, so each has a default. */
+  function followItems(r: number): MenuEntry[] {
+    const f = store.project.scenes[r]?.follow;
+    const set = (x: Partial<SceneFollow>) => store.setSceneFollow(r, { bars: f?.bars ?? 4, action: f?.action ?? 'next', ...(f?.chance !== undefined ? { chance: f.chance } : {}), ...x });
+    const then = (a: FollowAction | null) => ({ label: a ? a.toUpperCase() : 'OFF', title: a ? `then ${a}` : 'no follow action', on: a ? f?.action === a : !f, run: () => (a ? set({ action: a }) : store.setSceneFollow(r, null)) });
+    return [
+      { label: `Follow${f ? ` · ${followBadge(f)}${f.chance !== undefined ? ` ${Math.round(f.chance * 100)}%` : ''}` : ' · off'}`, disabled: true },
+      { label: 'After', row: [1, 2, 4, 8, 16].map((n) => ({ label: `${n}`, title: `after ${n} bar${n === 1 ? '' : 's'}`, on: f?.bars === n, run: () => set({ bars: n }) })) },
+      { label: 'Then', row: (['next', 'prev', 'first'] as const).map(then) },
+      { label: 'or', row: [...(['any', 'again', 'stop'] as const).map(then), then(null)] },
+      { label: 'Chance', row: [0.5, 0.75, 1].map((c) => ({ label: `${c * 100}%`, title: `${c * 100}% chance`, on: !!f && (f.chance ?? 1) === c, run: () => set({ chance: c }) })) },
+    ];
+  }
+
   function sceneMenu(e: MouseEvent, r: number) {
     store.scene = r;
     const empty = store.project.tracks.every((t) => !t.slots[r]);
@@ -75,6 +90,8 @@
       { label: 'Duplicate scene', hint: '⌥-drag', run: empty ? undefined : () => store.duplicateScene(r) },
       { label: 'Insert empty scene below', run: () => store.insertScene(r) },
       { label: 'Place on timeline at the cue', run: empty ? undefined : () => { if (store.placeScene(r, store.cue)) store.flash(`placed ${sceneName(r)}`); } },
+      SEP,
+      ...followItems(r),
       SEP,
       { label: 'Delete scene', danger: true, run: () => store.deleteScene(r) },
     ]);
@@ -219,7 +236,8 @@
         <button class="scene" class:cursor={store.scene === r} title="Launch scene · double-click to rename · drag to move · ⌥-drag to copy"
           data-drop-scene={r} data-menu onpointerdown={(e) => sceneDrag(e, r)} oncontextmenu={(e) => sceneMenu(e, r)}
           onclick={() => { if (dragJustEnded()) return; store.scene = r; store.launchScene(r); }} ondblclick={() => (renaming = { kind: 'scene', i: r })}>
-          <span class="stri"></span>{scene.name}
+          <span class="stri"></span><span class="sn">{scene.name}</span>
+          {#if scene.follow}<span class="fb" data-follow-badge={r} title={`follow: after ${scene.follow.bars} bar${scene.follow.bars === 1 ? '' : 's'}, ${scene.follow.action}${scene.follow.chance !== undefined ? ` (${Math.round(scene.follow.chance * 100)}%)` : ''}`}>{followBadge(scene.follow)}</span>{/if}
         </button>
       {/if}
     {/each}
@@ -280,6 +298,8 @@
   .bars { margin-left: auto; font-size: 9px; opacity: 0.6; }
   .prog { position: absolute; left: 0; bottom: 0; width: 100%; height: 2px; background: var(--ground); opacity: 0.4; transform-origin: 0 0; }
   .scene { display: flex; align-items: center; gap: 6px; padding: 0 6px; border: 0; border-radius: 2px; background: var(--card); font: 700 10.5px var(--mono); min-width: 0; overflow: hidden; white-space: nowrap; }
+  .sn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .fb { flex-shrink: 0; margin-left: auto; padding: 0 3px; border: 1px solid var(--yellow); border-radius: 2px; color: var(--yellow); font: 800 9px/12px var(--mono); }
   .scene.cursor { box-shadow: inset 0 0 0 1px var(--text); }
   .stri { width: 0; height: 0; border-left: 6px solid var(--text); border-top: 4px solid transparent; border-bottom: 4px solid transparent; flex-shrink: 0; }
   .stop { border: 0; border-radius: 2px; background: var(--cell); display: flex; align-items: center; justify-content: center; }

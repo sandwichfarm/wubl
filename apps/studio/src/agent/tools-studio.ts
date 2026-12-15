@@ -198,7 +198,7 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'get_timeline',
-    description: 'Read the timeline: each track\'s regions (id, slot, start bar, length in bars, offset into the clip in beats), markers, the loop brace and the cue. Bars count from 1.',
+    description: 'Read the timeline: each track\'s regions (id, slot, start bar, length in bars, offset into the clip in beats), markers, the loop brace, the cue, tempo points, automation lanes (the automation tool has their points) and scene follow actions. Bars count from 1.',
     inputSchema: obj({}),
     readOnly: true,
     run(store) {
@@ -208,6 +208,9 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
         loop: { on: a.loop.on, start_bar: toBar(a.loop.startTick), end_bar: toBar(a.loop.endTick) },
         markers: a.markers.map((m) => ({ bar: toBar(m.tick), name: m.name })),
         lanes: a.lanes.map((l, i) => ({ track: i + 1, plays_from: store.tracks[i]?.source ?? 'timeline', regions: l.map(regionOut) })),
+        tempo: (a.tempo ?? []).map((p) => ({ bar: toBar(p.tick), bpm: p.bpm, ...(p.ramp ? { ramp_bars: p.ramp / TICKS_PER_BAR } : {}) })),
+        automation: (a.automation ?? []).map((l) => ({ module: l.device, param: l.param, points: l.points.length })),
+        scene_follow: store.project.scenes.flatMap((s, r) => (s.follow ? [{ scene: r + 1, bars: s.follow.bars, then: s.follow.action, chance_percent: Math.round((s.follow.chance ?? 1) * 100) }] : [])),
       };
     },
   },

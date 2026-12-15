@@ -1,4 +1,4 @@
-import { emptyArrangement, emptyClip, hasRegions, LIVE, newId, resolveSidechains, sidechainChoices, type SidechainSource, newRegion, placeRegion, PPQ, recordNote, regionEnd, SCENES, songEnd, TICKS_PER_BAR, TICKS_PER_STEP, TRACKS, type Arrangement, type Clip, type DeviceRef, type Loop, type Note, type Project, type Region, type Source, type Take, type Track } from '@wubl/engine';
+import { emptyArrangement, emptyClip, hasRegions, LIVE, newId, resolveSidechains, sidechainChoices, type SidechainSource, newRegion, placeRegion, PPQ, recordNote, regionEnd, SCENES, songEnd, TICKS_PER_BAR, TICKS_PER_STEP, TRACKS, type Arrangement, type AutoPoint, type Clip, type DeviceRef, type Loop, type Note, type Project, type Region, type SceneFollow, type Source, type Take, type Track } from '@wubl/engine';
 import type { Hello, ParamSpec } from '@wubl/protocol';
 import { BLOCK, SAMPLE_RATE, Studio, type DeviceInfo, type LiveState, type Meters } from './audio/studio.ts';
 import { BUNDLED_DEVICES } from './generated/devices.ts';
@@ -7,6 +7,7 @@ import { sha256Hex } from '@wubl/host';
 import { LOCAL_PREFIX, saveLocalModule } from './modules.ts';
 import { clearTrack, deleteScene, dropClip, dropModule, dropScene, dropTrack, insertModule, insertScene, splitRegion, type ChainPos } from './edit.ts';
 import type { CtxMenu, DragView } from './ui/gesture.ts';
+import * as arr from './arrange.ts';
 import { describeChange, historyRows, type Actor, type HistoryRow, type Step } from './history.ts';
 
 // ------------------------------------------------------------------ layout
@@ -407,6 +408,45 @@ export class Store {
     this.editArrangement((a) => ({ ...a, markers: [...a.markers.filter((m) => m.tick !== tick), { tick, name }].sort((x, y) => x.tick - y.tick) }));
   }
   removeMarker(tick: number): void { this.editArrangement((a) => ({ ...a, markers: a.markers.filter((m) => m.tick !== tick) })); }
+
+  // Tempo points, automation lanes, scene follow (the pure edits are in arrange.ts).
+  tempoAt(tick: number): number { return arr.tempoAtTick(this.project.arrangement, this.project.bpm, tick); }
+  addTempo(tick: number, bpm = this.tempoAt(tick)): void { this.editArrangement((a) => arr.addTempo(a, tick, bpm)); }
+  moveTempo(from: number, to: number): void { this.editArrangement((a) => arr.moveTempo(a, from, to)); }
+  setTempo(tick: number, bpm: number): void { this.editArrangement((a) => arr.setTempo(a, tick, bpm)); }
+  setTempoRamp(tick: number, ramp: number): void { this.editArrangement((a) => arr.setTempoRamp(a, tick, ramp)); }
+  removeTempo(tick: number): void { this.editArrangement((a) => arr.removeTempo(a, tick)); }
+  setAutomation(device: string, param: string, points: readonly AutoPoint[]): void { this.editArrangement((a) => arr.setAutomation(a, device, param, points)); }
+  addAutoPoint(device: string, param: string, p: AutoPoint): void { this.editArrangement((a) => arr.addAutoPoint(a, device, param, p)); }
+  moveAutoPoint(device: string, param: string, from: number, to: AutoPoint): void { this.editArrangement((a) => arr.moveAutoPoint(a, device, param, from, to)); }
+  removeAutoPoint(device: string, param: string, tick: number): void { this.editArrangement((a) => arr.removeAutoPoint(a, device, param, tick)); }
+  clearAutomation(device: string, param: string): void { this.editArrangement((a) => arr.clearAutomation(a, device, param)); }
+  setSceneFollow(row: number, follow: SceneFollow | null): void { this.edit((p) => arr.setSceneFollow(p, row, follow)); }
+
+  /** UI only: the automation lane each track shows (by track id), and which (module, param) it draws. */
+  autoShown = $state.raw<Record<string, { device: string; param: string }>>({});
+  /** Every param a track's modules declare, for the lane picker. */
+  automatable(i: number): { device: string; param: string; module: string; name: string; min: number; max: number; def: number }[] {
+    const t = this.project.tracks[i];
+    if (!t) return [];
+    return [t.instrument, ...t.effects].filter((d): d is DeviceRef => !!d).flatMap((d) => {
+      const h = this.hello(d);
+      const module = (h?.name ?? BUNDLED_DEVICES.find((x) => x.id === d.kind)?.title ?? 'module').toLowerCase();
+      return (h?.params ?? []).map((s) => ({ device: d.id, param: s.id, module, name: s.name, min: s.min, max: s.max, def: s.default }));
+    });
+  }
+  /** Open (or close) a track's automation lane; opening picks its first lane with points, else its first param. */
+  showAutomation(i: number, on = !this.autoShown[this.project.tracks[i]?.id ?? ''], pick?: { device: string; param: string }): void {
+    const t = this.project.tracks[i];
+    if (!t) return;
+    const { [t.id]: _, ...rest } = this.autoShown;
+    if (!on) { this.autoShown = rest; return; }
+    const lane = arr.trackLanes(this.project, i)[0];
+    const first = this.automatable(i)[0];
+    const sel = pick ?? (lane ? { device: lane.device, param: lane.param } : first ? { device: first.device, param: first.param } : null);
+    if (!sel) { this.flash(`${t.name} has no module to automate`); return; }
+    this.autoShown = { ...rest, [t.id]: sel };
+  }
 
   /** Set where play starts, without moving playback. */
   setCue(song: number): void {

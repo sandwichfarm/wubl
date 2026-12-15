@@ -3,7 +3,7 @@
  * (you or the agent) and when. The label is worked out from the two projects, so no call site has to remember to
  * write one; a caller that knows better (an agent tool, a drag) can pass its own.
  */
-import { TICKS_PER_BAR, type Clip, type DeviceRef, type Project, type Track } from '@wubl/engine';
+import { TICKS_PER_BAR, type AutoLane, type Clip, type DeviceRef, type Project, type SceneFollow, type TempoPoint, type Track } from '@wubl/engine';
 
 export type Actor = 'you' | 'agent';
 
@@ -73,6 +73,41 @@ function trackChange(a: Track, b: Track, name: (d: DeviceRef) => string): string
   return null;
 }
 
+const bars = (t: number) => { const n = Math.round((t / TICKS_PER_BAR) * 100) / 100; return `${n} bar${n === 1 ? '' : 's'}`; };
+
+function tempoChange(x: readonly TempoPoint[], y: readonly TempoPoint[]): string {
+  const added = y.filter((p) => !x.some((q) => q.tick === p.tick));
+  const gone = x.filter((p) => !y.some((q) => q.tick === p.tick));
+  if (added.length === 1 && gone.length === 1) return `move tempo point ${bar(gone[0]!.tick)} → ${bar(added[0]!.tick).slice(4)}`;
+  if (added.length && !gone.length) return `tempo point ${bar(added[0]!.tick)} · ${added[0]!.bpm} BPM`;
+  if (gone.length && !added.length) return `remove tempo point ${bar(gone[0]!.tick)}`;
+  const p = y.find((q) => !x.includes(q));
+  const o = p && x.find((q) => q.tick === p.tick);
+  if (p && o && (p.ramp ?? 0) !== (o.ramp ?? 0)) return p.ramp ? `tempo ramp ${bars(p.ramp)} · ${bar(p.tick)}` : `tempo jump · ${bar(p.tick)}`;
+  if (p) return `tempo point ${bar(p.tick)} · ${p.bpm} BPM`;
+  return 'tempo points';
+}
+
+function autoChange(x: readonly AutoLane[], y: readonly AutoLane[], p: Project, name: (d: DeviceRef) => string): string {
+  const l = y.find((k) => !x.includes(k)) ?? x.find((k) => !y.includes(k));
+  if (!l) return 'automation';
+  const ref = p.tracks.flatMap(devs).find((d) => d.id === l.device);
+  const what = `${ref ? name(ref) : 'module'} · ${l.param.toUpperCase()}`;
+  const before = x.find((k) => k.device === l.device && k.param === l.param);
+  const after = y.find((k) => k.device === l.device && k.param === l.param);
+  if (!after) return `clear automation ${what}`;
+  const d = after.points.length - (before?.points.length ?? 0);
+  if (d > 0) return `automation ${what} · add point`;
+  if (d < 0) return `automation ${what} · remove point`;
+  return `automation ${what}`;
+}
+
+const FOLLOW_WORD = { next: 'next', prev: 'previous', first: 'first', any: 'any', again: 'again', stop: 'stop' } as const;
+function followChange(f: SceneFollow | undefined, scene: string): string {
+  if (!f) return `follow off · scene ${scene}`;
+  return `follow scene ${scene} · ${bars(f.bars * TICKS_PER_BAR)} → ${FOLLOW_WORD[f.action]}${f.chance !== undefined ? ` ${Math.round(f.chance * 100)}%` : ''}`;
+}
+
 /** A short label for the change from `a` to `b`. `name` gives a module its display name. */
 export function describeChange(a: Project, b: Project, name: (d: DeviceRef) => string = (d) => kindName(d.kind)): string {
   if (a.name !== b.name) return `rename project ${b.name}`;
@@ -103,11 +138,15 @@ export function describeChange(a: Project, b: Project, name: (d: DeviceRef) => s
     if (s) return s;
   }
   if (a.scenes !== b.scenes) {
+    const f = b.scenes.findIndex((s, i) => a.scenes[i] && a.scenes[i]!.name === s.name && a.scenes[i]!.follow !== s.follow);
+    if (f >= 0) return followChange(b.scenes[f]!.follow, b.scenes[f]!.name);
     const r = b.scenes.findIndex((s, i) => a.scenes[i]?.name !== s.name);
     return r >= 0 ? `rename scene ${b.scenes[r]!.name}` : 'scenes';
   }
   if (a.arrangement !== b.arrangement) {
     const x = a.arrangement, y = b.arrangement;
+    if (x?.tempo !== y?.tempo) return tempoChange(x?.tempo ?? [], y?.tempo ?? []);
+    if (x?.automation !== y?.automation) return autoChange(x?.automation ?? [], y?.automation ?? [], b, name);
     if (x?.loop !== y?.loop && y) return y.loop.on !== x?.loop.on ? `loop ${y.loop.on ? 'on' : 'off'}` : `loop ${bar(y.loop.startTick)}–${bar(y.loop.endTick).slice(4)}`;
     if (x?.markers !== y?.markers && y) return (y.markers.length > (x?.markers.length ?? 0)) ? `add marker` : y.markers.length < (x?.markers.length ?? 0) ? 'remove marker' : 'markers';
     const ra = x?.lanes.reduce((n, l) => n + l.length, 0) ?? 0, rb = y?.lanes.reduce((n, l) => n + l.length, 0) ?? 0;
