@@ -9,6 +9,7 @@ quarantine as **LOAD**.
 | **Built-in agent** (Claude, AGENT tab in the sidebar) | yes | yes |
 | **Connect an outside agent** | WebMCP, experimental, off by default | local MCP endpoint, off by default |
 | **Agent-written modules** | yes | yes |
+| **ChatGPT plan** (Sign in with ChatGPT) | no: use a ChatGPT API key | yes |
 
 ## The built-in agent
 
@@ -19,12 +20,37 @@ model, and optionally an endpoint and (Claude) an effort.
 |---|---|---|
 | Claude | Anthropic Messages (`@anthropic-ai/sdk`), effort selectable | `claude-opus-5-5` |
 | OpenRouter | OpenAI chat completions, `openrouter.ai/api/v1` | `openrouter/auto` |
+| ChatGPT plan (desktop app) | Sign in with ChatGPT; OpenAI Responses API, `api.openai.com/v1/responses`, billed to your ChatGPT plan | the first model in your account's list |
 | ChatGPT | OpenAI, `api.openai.com/v1` | `gpt-5` |
 | Gemini | Gemini's OpenAI-compatible endpoint, with tool schemas reduced to what it accepts | `gemini-2.5-pro` |
 | Grok | xAI, `api.x.ai/v1` | `grok-4` |
 | Groq · Mistral · DeepSeek | their OpenAI-compatible APIs | see the picker |
 | Ollama (local) | `localhost:11434/v1`, no key; set `OLLAMA_ORIGINS` to allow the studio's origin | `qwen3` |
 | Custom | any OpenAI-compatible server: set ENDPOINT and MODEL | |
+
+### ChatGPT plan (desktop app)
+
+The **ChatGPT plan** provider runs the agent on the usage included in your ChatGPT plan, through OpenAI's
+[Sign in with ChatGPT, ChatGPT plan usage](https://developers.openai.com/siwc/token-sharing-open-source) route for
+open-source, locally hosted apps. It sits beside the API-key **ChatGPT** provider, which is unchanged.
+
+- **Sign in:** NEW CONNECTION → ChatGPT plan → **Continue with ChatGPT**. Your browser opens at OpenAI; choose the
+  account and workspace, name the app and allow plan usage. The reply comes back to the app on `127.0.0.1`
+  (port 1455, or another free port). The first sign-in registers wubl with your account (an `oaiapp_…` client id,
+  bound to that account and workspace); later sign-ins reuse it.
+- **Keys first:** the sign-in is encrypted with your other keys (the passphrase, or a passkey), and the desktop app
+  keeps the encrypted record in a file only your user can read. Tokens never go into the page's storage.
+- **Models:** the MODEL list is your account's catalog (`GET /v1/models`). It is not a promise of access: a model is
+  confirmed when a reply completes.
+- **Requests:** `POST /v1/responses`, streamed, with nothing stored at OpenAI (`store: false`), so the whole
+  conversation is sent each time. wubl's tools go in as function tools in one `wubl` namespace.
+- **Limits:** when the plan's limit (or one you set for wubl) is reached, requests pause and the panel shows
+  **Manage usage**, which opens ChatGPT settings → Usage. wubl doesn't retry and doesn't guess a reset time. If a
+  model isn't on your plan, pick another from the list and resend.
+- **Sign out** (in the connection's edit form) revokes the session with OpenAI and deletes the tokens; signing in
+  again reuses the registration. To cut wubl off from elsewhere, disconnect it in ChatGPT settings.
+- **Not on wubl.one:** OpenAI's rules cover open-source, locally hosted apps; the sign-in needs a `127.0.0.1`
+  callback; and tokens must stay out of browser storage. In the browser, use a ChatGPT API key.
 
 ### Connections
 

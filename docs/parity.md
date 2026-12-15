@@ -4,7 +4,7 @@ Every action a person can take in wubl, and the agent tool that does the same. G
 `apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
 Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
 
-222 of 234 actions have a tool; the rest say why not.
+222 of 235 actions have a tool; the rest say why not.
 
 | Area | Action | A person | Agent tool | Note |
 |---|---|---|---|---|
@@ -168,6 +168,7 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Layout | Use, save, delete a layout | ⇧1–⇧9, LAYOUT menu | `layout` |  |
 | Layout | Resize the bottom pane | drag the divider | — | pixel height kept in this browser only; changes nothing an agent needs |
 | Agent | Add, edit or delete a connection (provider, key, model) | AGENT › CONNECTIONS | — | credentials and connections stay the person's to set |
+| Agent | Sign in or out with ChatGPT (ChatGPT plan connection, desktop app) | AGENT › CONNECTIONS › Continue with ChatGPT, SIGN OUT | — | it spends the person's ChatGPT plan: only they can authorize it, in their own browser |
 | Agent | Switch the connection a conversation uses | connection chip, ⌥1–9, FIND | — | which model and whose key to spend is the person's choice |
 | Agent | Encrypt, lock or unlock the keys | AGENT › KEYS, 🔓 menu | — | an agent never handles the passphrase or the keys |
 | Agent | Open, rename, pin or delete a saved conversation | AGENT ☰ list | — | the conversation is the agent's own context; the person manages it |
