@@ -48,6 +48,10 @@ jobs:
   plan:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    # Write only because a draft release is invisible to a read-only token. This job checks out
+    # nothing and runs only the script below.
+    permissions:
+      contents: write
     outputs:
       targets: ${{ steps.plan.outputs.targets }}
       ref: ${{ steps.plan.outputs.ref }}
@@ -228,7 +232,7 @@ jobs:
   # out and fails this job, so the run says what to backfill.
   attach:
     needs: [plan, package]
-    if: ${{ !cancelled() && inputs.release && needs.plan.outputs.targets != '[]' }}
+    if: ${{ !cancelled() && inputs.release && needs.plan.result == 'success' && needs.plan.outputs.targets != '[]' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
