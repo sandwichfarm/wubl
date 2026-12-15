@@ -71,7 +71,7 @@ async function open() {
     const p = calls.get(m.id);
     if (!p) return;
     calls.delete(m.id);
-    p.resolve(m.ok === true ? { ok: true, result: m.result } : { ok: false, error: String(m.error ?? 'failed') });
+    p.resolve(m.ok === true ? { ok: true, result: m.result, ...(Array.isArray(m.media) ? { media: m.media } : {}) } : { ok: false, error: String(m.error ?? 'failed') });
   });
   // The page's clipboard API goes through the permission handler, which refuses everything: copy from here instead.
   ipcMain.handle('agent:copy',(e,text) => {

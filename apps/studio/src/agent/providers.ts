@@ -103,9 +103,16 @@ export async function listModels(p: Provider, key: string, baseURL?: string, sig
   return (j.data ?? []).map((m) => m.id.replace(/^models\//, '')).sort();
 }
 
+/** A part of a user message: text, a picture or a sound (OpenAI-style content parts). */
+export type ChatPart =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string } }
+  | { type: 'input_audio'; input_audio: { data: string; format: string } };
+
 export interface ChatToolCall { id: string; type: 'function'; function: { name: string; arguments: string } }
 export type ChatMessage =
   | { role: 'system' | 'user'; content: string }
+  | { role: 'user'; content: ChatPart[] }
   | { role: 'assistant'; content: string | null; tool_calls?: ChatToolCall[] }
   | { role: 'tool'; tool_call_id: string; content: string };
 

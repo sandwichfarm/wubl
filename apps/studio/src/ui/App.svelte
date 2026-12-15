@@ -19,6 +19,8 @@
   import Params from './Params.svelte';
   import Inspect from './Inspect.svelte';
   import Agent from './Agent.svelte';
+  import Ears from './Ears.svelte';
+  import Brief from './Brief.svelte';
   import { agentPanel } from '../agent/state.svelte.ts';
   import SurfaceSlot from './SurfaceSlot.svelte';
   import ModuleWindows from './ModuleWindows.svelte';
@@ -60,7 +62,7 @@
   const BOTTOM_ALL: [BottomView, string][] = [['wave', 'WAVE'], ['roll', 'ROLL'], ['steps', 'STEPS'], ['tracker', 'TRACKER'], ['chain', 'CHAIN'], ['surface', 'SURFACE'], ['deck', 'DECK']];
   /** WAVE is offered for audio clips (or while it is the pinned view). */
   const BOTTOM = $derived(BOTTOM_ALL.filter(([v]) => v !== 'wave' || !!clip?.audio || store.bottomView === 'wave'));
-  const RIGHT: [RightView, string][] = [['params', 'PARAMS'], ['inspect', 'INSPECT'], ['surface', 'SURFACE'], ['agent', 'AGENT']];
+  const RIGHT: [RightView, string][] = [['params', 'PARAMS'], ['inspect', 'INSPECT'], ['surface', 'SURFACE'], ['agent', 'AGENT'], ['ears', 'EARS'], ['brief', 'BRIEF']];
   /** The AGENT tab pulses while a conversation has a turn running, whichever view is open. */
   const agent = agentPanel(store);
   const agentBusy = $derived(agent.working ? ['agent'] : []);
@@ -434,13 +436,15 @@
 
     {#if L.right.open}
       <div class="right">
-        <Pane {store} id="right" title={store.rightView === 'agent' ? '' : cv.name} color={store.rightView === 'agent' ? undefined : cv.color} views={RIGHT} active={store.rightView} busy={agentBusy} auto={L.right.view === null}
+        <Pane {store} id="right" title={store.rightView === 'agent' || store.rightView === 'ears' || store.rightView === 'brief' ? '' : cv.name} color={store.rightView === 'agent' || store.rightView === 'ears' || store.rightView === 'brief' ? undefined : cv.color} views={RIGHT} active={store.rightView} busy={agentBusy} auto={L.right.view === null}
           onview={(v) => store.setLayout((l) => ({ ...l, right: { ...l.right, view: v as RightView } }))}
           onauto={() => store.setLayout((l) => ({ ...l, right: { ...l.right, view: l.right.view === null ? store.rightView : null } }))}
           oncollapse={() => store.setLayout((l) => ({ ...l, right: { ...l.right, open: false } }))}>
           {#if store.rightView === 'params'}<Params {store} surface={!(L.bottom.open && store.bottomView === 'surface')} />
           {:else if store.rightView === 'inspect'}<Inspect {store} />
           {:else if store.rightView === 'agent'}<Agent {store} />
+          {:else if store.rightView === 'ears'}<Ears {store} />
+          {:else if store.rightView === 'brief'}<Brief {store} />
           {:else}<div class="surf"><SurfaceSlot {store} pri={2} height="calc(100% - 12px)" /></div>{/if}
         </Pane>
       </div>

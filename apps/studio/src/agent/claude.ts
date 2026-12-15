@@ -54,7 +54,11 @@ export class Conversation {
   get id(): string { return this.meta.id; }
   get busy(): boolean { return this.abort !== null; }
   stop(): void { this.abort?.abort(); }
-  body(): ConvBody { return { id: this.meta.id, entries: this.entries, history: this.history, requests: this.requests }; }
+  /** What is saved: media (renders, spectrograms) is left out, it was for the model's eyes once. */
+  body(): ConvBody {
+    const history = this.history.map((t) => (t.role === 'tool' && t.results.some((r) => r.media) ? { ...t, results: t.results.map(({ media: _m, ...r }) => r) } : t));
+    return { id: this.meta.id, entries: this.entries, history, requests: this.requests };
+  }
 
   /** Send a message with a connection; `key` is opened by the caller just before. */
   async send(text: string, conn: Connection, key: string): Promise<void> {
@@ -95,7 +99,7 @@ export class Conversation {
           const tokens = estimate(JSON.stringify(call.input ?? {})) + estimate(content);
           this.entries[at] = { kind: 'tool', name: call.name, input: call.input, done: true, tokens, ...(r.ok ? { result: r.result } : { error: r.error }) };
           this.onChange(this);
-          results.push({ id: call.id, content, ...(r.ok ? {} : { error: true }) });
+          results.push({ id: call.id, content, ...(r.ok ? {} : { error: true }), ...(r.ok && r.media?.length ? { media: r.media } : {}) });
         }
         this.history.push({ role: 'tool', results });
       }

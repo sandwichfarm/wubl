@@ -8,3 +8,4 @@ export * from './wav.ts';
 export * from './sidechain.ts';
 export * from './audio.ts';
 export * from './routing.ts';
+export * from './context.ts';

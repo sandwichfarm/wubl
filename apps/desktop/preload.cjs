@@ -30,7 +30,8 @@ if (process.isMainFrame) {
         try { r = await run(m.name, m.input); } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
         let result = r.ok ? r.result : undefined;
         try { result = JSON.parse(JSON.stringify(result ?? null)); } catch { r = { ok: false, error: 'result is not JSON' }; }
-        ipcRenderer.send('agent:result', { id: m.id, ok: r.ok, result, error: r.error });
+        const media = r.ok && Array.isArray(r.media) ? r.media.filter((x) => x && typeof x.data === 'string').map((x) => ({ type: x.type, mime: x.mime, data: x.data })) : undefined;
+        ipcRenderer.send('agent:result', { id: m.id, ok: r.ok, result, error: r.error, ...(media && media.length ? { media } : {}) });
       });
     },
   });

@@ -11,15 +11,19 @@ import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import { isLocalKind, moduleHtml } from '../modules.ts';
 import type { Store } from '../state.svelte.ts';
 import { MODULE_GUIDE } from './prompt.ts';
-import { beats, bool, intIn, numIn, obj, opt, slot0, str, ToolError, track0, type AgentTool } from './args.ts';
+import { beats, bool, DryRun, intIn, mediaOf, numIn, obj, opt, slot0, str, ToolError, track0, type AgentTool, type Media } from './args.ts';
 import { LIBRARY_TOOLS } from './tools-library.ts';
 import { STUDIO_TOOLS } from './tools-studio.ts';
 import { ARRANGE_TOOLS } from './tools-arrange.ts';
 import { AUDIO_TOOLS, audioOut } from './tools-audio.ts';
 import { LEVEL_TOOLS } from './tools-levels.ts';
+import { BATCH_TOOLS } from './tools-batch.ts';
+import { CONTEXT_TOOLS } from './tools-context.ts';
+import { EARS_TOOLS } from './tools-ears.ts';
+import { COMPOSE_TOOLS } from './tools-compose.ts';
 import { busesOut, CHAIN_ARG, chain0, chainLabel, chainWords, moduleIn, sendsOut, setStrip, STRIP_ARG } from './routing.ts';
 
-export { ToolError, type AgentTool, type JsonSchema } from './args.ts';
+export { ToolError, type AgentTool, type JsonSchema, type Media } from './args.ts';
 
 function titleOf(store: Store, kind: string): string {
   return BUNDLED_DEVICES.find((d) => d.id === kind)?.title ?? store.loaded.find((m) => m.address === kind)?.title ?? kind;
@@ -273,19 +277,39 @@ export const TOOLS: readonly AgentTool[] = [
   ...LIBRARY_TOOLS,
   ...AUDIO_TOOLS,
   ...LEVEL_TOOLS,
+  ...BATCH_TOOLS,
+  ...CONTEXT_TOOLS,
+  ...EARS_TOOLS,
+  ...COMPOSE_TOOLS,
 ];
 
 /** Run a tool by name; errors come back as `{ error }` so every adapter can hand them to the agent. */
-export async function runTool(store: Store, name: string, input: unknown): Promise<{ ok: true; result: unknown } | { ok: false; error: string }> {
+export type ToolOutcome = { ok: true; result: unknown; media?: readonly Media[] } | { ok: false; error: string };
+
+/** Tools that change nothing in the project but aren't read-only (they play, select or arrange panes): fine in SUGGEST mode. */
+const SUGGEST_OK = new Set(['transport', 'select', 'layout']);
+/** Read actions of tools that also edit: fine in SUGGEST mode (the guard still refuses any edit). */
+const READ_ACTIONS: Readonly<Record<string, readonly string[]>> = {
+  brief: ['get'], sections: ['list'], variant: ['list', 'diff'], history: ['list'], automation: ['list'], tempo: ['list'],
+  sample: ['list'], projects: ['list', 'list_versions'], presets: ['list', 'search'], midi_map: ['list'],
+};
+
+export async function runTool(store: Store, name: string, input: unknown): Promise<ToolOutcome> {
   const tool = TOOLS.find((t) => t.name === name);
   if (!tool) return { ok: false, error: `no tool "${name}"` };
   if (input !== undefined && (typeof input !== 'object' || input === null || Array.isArray(input))) return { ok: false, error: 'input must be an object' };
+  const action = (input as { action?: unknown } | undefined)?.action;
+  if (!tool.readOnly && store.agentMode === 'suggest' && !SUGGEST_OK.has(name) && !(typeof action === 'string' && READ_ACTIONS[name]?.includes(action))) {
+    return { ok: false, error: `the musician has the agent in SUGGEST mode: ${name} would change the project. Analyse, listen and recommend instead; they can switch the mode in the AGENT panel.` };
+  }
   try {
     const args = (input ?? {}) as Record<string, unknown>;
-    // One call is one undo step, marked as the agent's, whatever it changes.
-    const result = tool.readOnly ? await tool.run(store, args) : await store.transact(() => tool.run(store, args), { actor: 'agent' });
-    return { ok: true, result };
+    // One call is one undo step, marked as the agent's, whatever it changes; a call that fails changes nothing.
+    const result = tool.readOnly ? await tool.run(store, args) : await store.transact(() => tool.run(store, args), { actor: 'agent', atomic: true });
+    const media = mediaOf(result);
+    return media ? { ok: true, result, media } : { ok: true, result };
   } catch (e) {
+    if (e instanceof DryRun) return { ok: true, result: e.result };
     if (e instanceof ToolError) return { ok: false, error: e.message };
     console.warn('[wubl] agent tool failed', name, e);
     return { ok: false, error: `${name} failed: ${e instanceof Error ? e.message : String(e)}` };
