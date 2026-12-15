@@ -11,14 +11,37 @@ import type { Project } from './project.ts';
 export const MAX_OBJECTIVES = 6;
 export const MAX_ITERATIONS = 12;
 
+/**
+ * What a criterion asks of its measure. increase / decrease: move that way by more than the threshold (or the
+ * metric's noise floor); preserve: stay within the tolerance of the baseline; target: land within the tolerance of
+ * `target`; min / max / range: end at or above `min`, at or below `max`, or between them.
+ */
+export type Direction = 'increase' | 'decrease' | 'preserve' | 'target' | 'min' | 'max' | 'range';
+export const DIRECTIONS: readonly Direction[] = ['increase', 'decrease', 'preserve', 'target', 'min', 'max', 'range'];
+
 /** What a criterion or a preserve item was measured by (`judged`: the agent listens and says). */
 export interface Probe {
   readonly text: string;
   readonly probe: string;
-  /** For criteria: which way the measure moves when it gets better (in the goal's sense). */
+  /** Legacy (before directions): which way the measure moves when it gets better. Read as increase / decrease. */
   readonly better?: 'up' | 'down';
   readonly unit?: string;
+  readonly direction?: Direction;
+  readonly target?: number;
+  readonly min?: number;
+  readonly max?: number;
+  /** preserve / target: how far from the baseline or target still counts (metric units; % for relative metrics). */
+  readonly tolerance?: number;
+  /** increase / decrease: the smallest change that counts as a real improvement (default: the metric's noise floor). */
+  readonly threshold?: number;
+  /** How much this criterion counts against the others (default 1). */
+  readonly weight?: number;
+  /** Where the direction came from: given explicitly, read from the wording, or the metric's default. */
+  readonly from?: 'given' | 'wording' | 'default';
 }
+
+/** The direction a probe asks for, legacy `better` included. */
+export const directionOf = (p: Probe): Direction | undefined => p.direction ?? (p.better === 'up' ? 'increase' : p.better === 'down' ? 'decrease' : undefined);
 
 export interface Measures {
   /** Probe values by criterion / preserve text (null: not measurable here, or judged). */
@@ -53,6 +76,8 @@ export interface Objective {
   readonly keep: readonly Probe[];
   readonly baseline: { readonly measures: Readonly<Record<string, number | null>>; readonly project?: Project };
   readonly iterations: readonly Iteration[];
+  /** Advise stopping once this many iterations in a row bring no meaningful change (default 2; 0: never). */
+  readonly patience?: number;
   /** At the end: which was kept (0 = the baseline) and why. */
   readonly chosen?: number;
   readonly outcome?: string;
@@ -68,7 +93,13 @@ const nums = (v: unknown): Record<string, number | null> => {
 };
 const probes = (v: unknown): Probe[] => (Array.isArray(v) ? v.flatMap((p: Record<string, unknown> | null) => {
   if (!p || typeof p !== 'object' || !str(p.text, 200) || !str(p.probe, 40)) return [];
-  return [{ text: str(p.text, 200)!, probe: str(p.probe, 40)!, ...(p.better === 'up' || p.better === 'down' ? { better: p.better as 'up' | 'down' } : {}), ...(str(p.unit, 12) ? { unit: str(p.unit, 12) } : {}) }];
+  const num = (k: string) => (finite(p[k]) ? { [k]: p[k] as number } : {});
+  return [{
+    text: str(p.text, 200)!, probe: str(p.probe, 40)!, ...(p.better === 'up' || p.better === 'down' ? { better: p.better as 'up' | 'down' } : {}), ...(str(p.unit, 12) ? { unit: str(p.unit, 12) } : {}),
+    ...(DIRECTIONS.includes(p.direction as Direction) ? { direction: p.direction as Direction } : {}),
+    ...num('target'), ...num('min'), ...num('max'), ...num('tolerance'), ...num('threshold'), ...num('weight'),
+    ...(p.from === 'given' || p.from === 'wording' || p.from === 'default' ? { from: p.from as 'given' | 'wording' | 'default' } : {}),
+  }];
 }).slice(0, 16) : []);
 
 /** Validate an untrusted objective; snapshots go through `checkProject` (dropped if bad). */
@@ -103,6 +134,7 @@ export function normalizeObjective(o: unknown, checkProject: (p: unknown) => Pro
     criteria: probes(x.criteria), keep: probes(x.keep),
     baseline: { measures: nums(b.measures), ...(base ? { project: base } : {}) },
     iterations,
+    ...(finite(x.patience) ? { patience: Math.max(0, Math.min(MAX_ITERATIONS, Math.round(x.patience))) } : {}),
     ...(finite(x.chosen) ? { chosen: x.chosen } : {}), ...(str(x.outcome, 600) ? { outcome: str(x.outcome, 600) } : {}),
   };
 }
