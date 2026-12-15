@@ -36,7 +36,7 @@ test('reject invalid IPC before touching the native process',()=>{
   const block={t:'blk',track:0,t0:512,data:new Float32Array(1024)};
   assert.equal(encode(block).length,4110);
   for(const m of [{t:'input',arm:true},{t:'custom'},{t:'gains',gains:[],master:5},
-    {...block,t0:1},{...block,track:11},{t:"gains",gains:new Float32Array(16),master:1},{...block,data:new Float32Array(512)},
+    {...block,t0:1},{...block,track:41},{t:"gains",gains:new Float32Array(16),master:1},{...block,data:new Float32Array(512)},
     {...block,data:new Float32Array(1024).fill(NaN)},{t:'click',at:-1},{t:'quiet',until:Infinity}])
     assert.equal(encode(m),undefined);
 });
@@ -53,8 +53,8 @@ test('binary round trip, native impulse at its timestamp, gap detection and exit
         at=e.target+2048;
         const data=new Float32Array(1024);
         data[60]=0.5;
-        audio.send({t:'gains',gains:new Float32Array(22).fill(1),master:1});
-        audio.send({t:'expectTracks',mask:[1,0,0,0,0,0,0,0,0,0,0]});
+        audio.send({t:'gains',gains:new Float32Array(82).fill(1),master:1});
+        audio.send({t:'expectTracks',mask:[1,...Array(40).fill(0)]});
         audio.send({t:'quiet',until:at,reset:true});
         audio.send({t:'blk',track:0,t0:at,data});
       }

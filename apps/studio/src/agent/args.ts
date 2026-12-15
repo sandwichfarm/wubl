@@ -1,5 +1,5 @@
 /** Shared by the tool files: the tool shape and input checks. Numbers the musician sees start at 1. */
-import { PPQ, SCENES, TRACKS } from '@wubl/engine';
+import { MAX_TRACKS, PPQ, SCENES, TRACK_FX, type Project } from '@wubl/engine';
 import type { Store } from '../state.svelte.ts';
 
 export interface JsonSchema { readonly type: 'object'; readonly properties: Record<string, unknown>; readonly required?: readonly string[]; readonly additionalProperties?: boolean }
@@ -47,7 +47,14 @@ export const str = (v: unknown, what: string, max = 200_000): string => {
   return v;
 };
 export const opt = <T>(v: unknown, f: (v: unknown) => T): T | undefined => (v === undefined || v === null ? undefined : f(v));
-export const track0 = (v: unknown) => intIn(v, 1, TRACKS, 'track') - 1;
+/** The project the running tool works on (bound by runTool; tracks may come and go inside one call). */
+let current: (() => Project) | null = null;
+export function bindProject(fn: (() => Project) | null): void { current = fn; }
+/** Tracks in the project the tool works on (the capacity when none is bound). */
+/** The highest chain slot: 0 is the instrument, 1.. the effects (tracks and buses hold the same number). */
+export const MAX_CHAIN = TRACK_FX;
+export const trackCount = (): number => current?.().tracks.length ?? MAX_TRACKS;
+export const track0 = (v: unknown) => intIn(v, 1, trackCount(), 'track') - 1;
 export const slot0 = (v: unknown) => intIn(v, 1, SCENES, 'slot') - 1;
 export const beats = (ticks: number) => Math.round((ticks / PPQ) * 1000) / 1000;
 

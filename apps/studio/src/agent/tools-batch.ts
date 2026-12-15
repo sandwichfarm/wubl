@@ -3,7 +3,7 @@
  * what an earlier one returned ("$bass.chain", "$2.track"). set_params sets many params of one module at once.
  */
 import type { Store } from '../state.svelte.ts';
-import { DryRun, intIn, numIn, obj, ToolError, type AgentTool } from './args.ts';
+import { MAX_CHAIN, DryRun, intIn, numIn, obj, ToolError, type AgentTool } from './args.ts';
 import { CHAIN_ARG, chain0, moduleIn } from './routing.ts';
 
 /** Tools a batch may not hold: ones that run unshipped code (the musician's yes), move history, or swap the project. */
@@ -91,10 +91,10 @@ export const BATCH_TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'set_params',
-    description: 'Set several parameters of one module at once, in their own units (clamped to range): values is { param id: value }. track is 1–8, "A" / "B" (a return) or "master"; chain 0 is the instrument, 1–2 the effects. Unknown ids fail the whole call (nothing is set) and list the ids the module has. Answers with the values as set.',
-    inputSchema: obj({ track: CHAIN_ARG, chain: { type: 'integer', minimum: 0, maximum: 2 }, values: { type: 'object', additionalProperties: { type: 'number' } } }, ['track', 'chain', 'values']),
+    description: 'Set several parameters of one module at once, in their own units (clamped to range): values is { param id: value }. track is a track from 1, a return "A".."H" or "master"; chain 0 is the instrument, 1–8 the effects. Unknown ids fail the whole call (nothing is set) and list the ids the module has. Answers with the values as set.',
+    inputSchema: obj({ track: CHAIN_ARG, chain: { type: 'integer', minimum: 0, maximum: MAX_CHAIN }, values: { type: 'object', additionalProperties: { type: 'number' } } }, ['track', 'chain', 'values']),
     run(store: Store, a) {
-      const ref = moduleIn(store.project, chain0(a.track), intIn(a.chain, 0, 2, 'chain'));
+      const ref = moduleIn(store.project, chain0(a.track), intIn(a.chain, 0, MAX_CHAIN, 'chain'));
       const h = store.hello(ref) ?? store.studio.helloOfKind(ref.kind);
       if (!h) throw new ToolError('the module has not started yet: try again in a moment');
       if (!a.values || typeof a.values !== 'object' || Array.isArray(a.values)) throw new ToolError('values must be { param id: number }');

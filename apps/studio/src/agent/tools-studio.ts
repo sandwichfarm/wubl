@@ -2,7 +2,7 @@
  * The rest of the studio for agents: everything a person can do with the mouse and keys, so an agent can too.
  * docs/parity.md (checked by apps/studio/test/parity.test.ts) maps every human action to the tool that does it.
  */
-import { checkProject, emptyProject, LIVE, normalizeProject, PPQ, regionEnd, SCENES, TICKS_PER_BAR, TRACK_COLORS, TRACKS, type Region } from '@wubl/engine';
+import { chainCapacity, isTrackChain, checkProject, emptyProject, LIVE, normalizeProject, PPQ, regionEnd, SCENES, TICKS_PER_BAR, TRACK_COLORS, MAX_TRACKS, type Region } from '@wubl/engine';
 import { validTorusPattern } from '@wubl/protocol';
 import { demoProject } from '../demo.ts';
 import { downloadBlob } from '../persist.ts';
@@ -10,11 +10,12 @@ import { starterProject } from '../starter.ts';
 import { BUILTIN_PRESETS, LAUNCH_QUANTA, PRESETS, type BottomView, type CentreView, type RightView, type Store } from '../state.svelte.ts';
 import { clipAudio, trackBounce } from './tools-audio.ts';
 import { CHAIN_ARG, chain0, chainLabel, chainWords, moduleIn } from './routing.ts';
-import { barTicks, beats, bool, intIn, numIn, obj, oneOf, opt, slot0, str, toBar, ToolError, track0, type AgentTool } from './args.ts';
+import { STRUCTURE_ACTIONS, trackStructure, type StructureAction } from './tools-structure.ts';
+import { MAX_CHAIN, barTicks, beats, bool, intIn, numIn, obj, oneOf, opt, slot0, str, toBar, ToolError, track0, type AgentTool } from './args.ts';
 
-const T = { type: 'integer', minimum: 1, maximum: TRACKS };
+const T = { type: 'integer', minimum: 1, maximum: MAX_TRACKS };
 const S = { type: 'integer', minimum: 1, maximum: SCENES };
-const CHAIN = { type: 'integer', minimum: 0, maximum: 2 };
+const CHAIN = { type: 'integer', minimum: 0, maximum: MAX_CHAIN };
 const enumOf = (xs: readonly string[]) => ({ type: 'string', enum: xs });
 
 function clipAt(store: Store, track: number, slot: number) {
@@ -33,7 +34,7 @@ const fileName = (store: Store) => store.project.name.replace(/\W+/g, '-') || 'w
 
 const CLIP_ACTIONS = ['create', 'delete', 'duplicate', 'rename', 'length', 'copy', 'cut', 'paste', 'move', 'launch', 'stop', 'quantise', 'legato', 'transpose', 'audio'] as const;
 const SCENE_ACTIONS = ['launch', 'rename', 'duplicate', 'insert', 'delete', 'move', 'place'] as const;
-const TRACK_ACTIONS = ['rename', 'color', 'editor', 'duplicate', 'move', 'clear', 'stop', 'back_to_timeline', 'bounce'] as const;
+const TRACK_ACTIONS = ['rename', 'color', 'editor', 'duplicate', 'move', 'clear', 'stop', 'back_to_timeline', 'bounce', ...STRUCTURE_ACTIONS] as const;
 const MODULE_ACTIONS = ['move', 'duplicate', 'bypass', 'reload', 'copy_settings', 'paste_settings', 'reset_param', 'sidechain', 'arm_live', 'disarm_live', 'open_window', 'close_window', 'move_window', 'show_in_card'] as const;
 const TIMELINE_ACTIONS = ['place_clip', 'place_scene', 'move_region', 'trim_region', 'duplicate_region', 'delete_region', 'split_region', 'make_unique', 'copy_region', 'cut_region', 'paste_region', 'loop', 'loop_region', 'add_marker', 'remove_marker', 'cue', 'seek', 'back_to_timeline'] as const;
 const PROJECT_ACTIONS = ['new', 'demo', 'starter', 'open', 'save', 'export_audio'] as const;
@@ -60,13 +61,13 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'select',
-    description: 'Select what the editors and panes follow, as a click does: a track, a clip slot (scene row), a chain module (0 instrument, 1–2 effects) and a param page. track "A" / "B" / "master" selects a return or the master chain (as clicking its strip in MIX does; chain 1–2).',
+    description: 'Select what the editors and panes follow, as a click does: a track, a clip slot (scene row), a chain module (0 instrument, 1–8 effects) and a param page. track "A".."H" / "master" selects a return or the master chain (as clicking its strip in MIX does; chain 1–8).',
     inputSchema: obj({ track: CHAIN_ARG, slot: S, chain: CHAIN, page: { type: 'integer', minimum: 1 } }),
     run(store, a) {
       const chain = opt(a.track, chain0);
-      const mod = opt(a.chain, (v) => intIn(v, 0, 2, 'chain'));
-      if (chain !== undefined && chain >= TRACKS) {
-        if (mod === 0) throw new ToolError(`${chainWords(chain)} takes effects only: chain 1–2`);
+      const mod = opt(a.chain, (v) => intIn(v, 0, MAX_CHAIN, 'chain'));
+      if (chain !== undefined && !isTrackChain(chain)) {
+        if (mod === 0) throw new ToolError(`${chainWords(chain)} takes effects only: chain 1–${MAX_CHAIN}`);
         store.selectBus(chain, mod ?? 1);
         if (a.slot !== undefined || a.page !== undefined) store.select({ scene: opt(a.slot, slot0), page: opt(a.page, (v) => intIn(v, 1, 64, 'page') - 1) });
       } else {
@@ -140,11 +141,12 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'track',
-    description: 'Work on a track: rename, color (1–8 or #rrggbb), editor (auto, roll, steps, tracker; lock: true keeps it), duplicate, move (to; copy: true for a copy), clear (everything on it), stop (its clip), back_to_timeline (hand it back from GROOVE), bounce (render to a new audio clip with the export renderer: what clip (track + slot), scene (the row `scene`, default the selected one) or loop (the timeline loop brace); for scene and loop only `track`, or every track with all_tracks: true; tap post-fx or post-fader; tail_seconds 0–30; into_track + into_slot: an empty slot, default the first empty track in the same row; stops playback while it renders). Volume, pan, mute and solo are set_track.',
-    inputSchema: obj({ action: enumOf(TRACK_ACTIONS), track: T, name: { type: 'string', maxLength: 12 }, color: { type: ['string', 'integer'] }, editor: enumOf(['auto', 'roll', 'steps', 'tracker']), lock: { type: 'boolean' }, to: T, copy: { type: 'boolean' }, what: enumOf(['clip', 'scene', 'loop']), slot: S, scene: S, all_tracks: { type: 'boolean' }, tap: enumOf(['post-fx', 'post-fader']), tail_seconds: { type: 'number', minimum: 0, maximum: 30 }, into_track: T, into_slot: S }, ['action']),
+    description: `Work on a track: rename, color (1–8 or #rrggbb), editor (auto, roll, steps, tracker; lock: true keeps it), duplicate, move (to; copy: true for a copy), clear (everything on it), stop (its clip), back_to_timeline (hand it back from GROOVE), bounce (render to a new audio clip with the export renderer: what clip (track + slot), scene (the row \`scene\`, default the selected one) or loop (the timeline loop brace); for scene and loop only \`track\`, or every track with all_tracks: true; tap post-fx or post-fader; tail_seconds 0–30; into_track + into_slot: an empty slot, default the first empty track in the same row; stops playback while it renders). Volume, pan, mute and solo are set_track. Structure (up to ${MAX_TRACKS} tracks; a group is a track and counts): add (a new empty track; at: its position from 1, default after the selected one; name), add_group (the same, a group: a bus strip with no instrument or clips that its tracks play through), delete (track; a group's tracks stay and go where it went), group (tracks: a list of track numbers → a new group before the first, holding them; name), ungroup (track: a group; its tracks go where it went), output (track, output: a group's track number or "master": where its strip goes), freeze (renders the track's timeline through its modules and plays that instead: lighter on the CPU; refused when it has no instrument or nothing on the timeline; its modules and clips can't change until unfreeze), unfreeze. These answer with every track: {track, name, group?, output, frozen?}.`,
+    inputSchema: obj({ action: enumOf(TRACK_ACTIONS), track: T, at: T, tracks: { type: 'array', minItems: 1, maxItems: MAX_TRACKS, items: T }, output: { type: ['integer', 'string'], description: 'the track number of a group, or "master"' }, name: { type: 'string', maxLength: 12 }, color: { type: ['string', 'integer'] }, editor: enumOf(['auto', 'roll', 'steps', 'tracker']), lock: { type: 'boolean' }, to: T, copy: { type: 'boolean' }, what: enumOf(['clip', 'scene', 'loop']), slot: S, scene: S, all_tracks: { type: 'boolean' }, tap: enumOf(['post-fx', 'post-fader']), tail_seconds: { type: 'number', minimum: 0, maximum: 30 }, into_track: T, into_slot: S }, ['action']),
     run(store, a) {
       const act = oneOf(a.action, TRACK_ACTIONS, 'action');
       if (act === 'bounce') return trackBounce(store, a);
+      if ((STRUCTURE_ACTIONS as readonly string[]).includes(act)) return trackStructure(store, act as StructureAction, a);
       const i = track0(a.track);
       switch (act) {
         case 'rename': store.renameTrack(i, str(a.name, 'name', 12)); break;
@@ -171,26 +173,26 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'module',
-    description: 'Work on a module in a chain (chain 0 instrument, 1–2 effects). track (and to_track) is 1–8, or "A" / "B" (a return) or "master" (the master chain); returns and the master hold effects only, at chain 1–2. Actions: move (to_track, to_chain; copy: true for a copy), duplicate, bypass (on: true bypasses), reload, copy_settings / paste_settings (onto the same kind), reset_param (param), sidechain (from: a track number, "live" or "none"), arm_live / disarm_live (the live input; arming asks the person for the microphone), open_window / close_window / move_window (x, y, w, h in px) / show_in_card (its own interface).',
+    description: 'Work on a module in a chain (chain 0 instrument, 1–8 effects). track (and to_track) is a track from 1, a return "A".."H" or "master" (the master chain); returns and the master hold effects only, at chain 1–8. Actions: move (to_track, to_chain; copy: true for a copy), duplicate, bypass (on: true bypasses), reload, copy_settings / paste_settings (onto the same kind), reset_param (param), sidechain (from: a track number, "live" or "none"), arm_live / disarm_live (the live input; arming asks the person for the microphone), open_window / close_window / move_window (x, y, w, h in px) / show_in_card (its own interface).',
     inputSchema: obj({ action: enumOf(MODULE_ACTIONS), track: CHAIN_ARG, chain: CHAIN, to_track: CHAIN_ARG, to_chain: CHAIN, copy: { type: 'boolean' }, on: { type: 'boolean' }, param: { type: 'string' }, from: { type: ['string', 'integer'] }, x: { type: 'number' }, y: { type: 'number' }, w: { type: 'number' }, h: { type: 'number' } }, ['action']),
     async run(store, a) {
       const act = oneOf(a.action, MODULE_ACTIONS, 'action');
       if (act === 'arm_live') return { ok: await store.armLive(), live: store.studio.live, note: 'the browser may ask the person to allow the microphone' };
       if (act === 'disarm_live') { store.disarmLive(); return { ok: true }; }
-      const track = chain0(a.track), chain = intIn(a.chain, 0, 2, 'chain');
+      const track = chain0(a.track), chain = intIn(a.chain, 0, MAX_CHAIN, 'chain');
       const ref = moduleIn(store.project, track, chain);
       switch (act) {
         case 'move': {
           const to = opt(a.to_track, (v) => chain0(v, 'to_track')) ?? track;
-          const toChain = intIn(a.to_chain ?? (chain === 0 ? 0 : 1), 0, 2, 'to_chain');
-          if (to >= TRACKS && (chain === 0 || toChain === 0)) throw new ToolError(`${chainWords(to)} takes effects only: move an effect to chain 1–2`);
-          if (to < TRACKS && chain !== 0 && toChain === 0) throw new ToolError('an effect goes to chain 1–2; chain 0 is the instrument');
+          const toChain = intIn(a.to_chain ?? (chain === 0 ? 0 : 1), 0, MAX_CHAIN, 'to_chain');
+          if (!isTrackChain(to) && (chain === 0 || toChain === 0)) throw new ToolError(`${chainWords(to)} takes effects only: move an effect to chain 1–${MAX_CHAIN}`);
+          if (isTrackChain(to) && chain !== 0 && toChain === 0) throw new ToolError('an effect goes to chain 1–8; chain 0 is the instrument');
           const before = JSON.stringify(store.project);
           store.dropModule({ track, slot: chain }, { track: to, slot: toChain }, opt(a.copy, (v) => bool(v, 'copy')) ?? false);
           if (JSON.stringify(store.project) === before && (to !== track || toChain !== chain)) throw new ToolError(store.status || `could not move it to ${chainWords(to)} chain ${toChain}`);
           break;
         }
-        case 'duplicate': if (track >= TRACKS && (store.chainView(track).effects.length >= 2)) throw new ToolError(`${chainWords(track)} already has 2 effects`); store.duplicateModule(track, chain); break;
+        case 'duplicate': if (store.chainView(track).effects.length >= chainCapacity(track)) throw new ToolError(`${chainWords(track)} already has ${chainCapacity(track)} effects`); store.duplicateModule(track, chain); break;
         case 'bypass': if (!!ref.bypass !== (opt(a.on, (v) => bool(v, 'on')) ?? !ref.bypass)) store.toggleBypass(ref.id); break;
         case 'reload': await store.studio.reload(ref.id); break;
         case 'copy_settings': store.copyParams(ref); break;

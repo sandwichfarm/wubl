@@ -4,7 +4,7 @@ Every action a person can take in wubl, and the agent tool that does the same. G
 `apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
 Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
 
-196 of 208 actions have a tool; the rest say why not.
+209 of 221 actions have a tool; the rest say why not.
 
 | Area | Action | A person | Agent tool | Note |
 |---|---|---|---|---|
@@ -82,9 +82,22 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Tracks | Duplicate | menu, ⌥-drag | `track.duplicate` |  |
 | Tracks | Move / ⌥-copy | drag a header | `track.move` |  |
 | Tracks | Clear | menu | `track.clear` |  |
-| Routing | Send level to return A / B | MIX send knobs, ⌥-drag | `set_track` |  |
+| Tracks | Add a track | + TRACK (MIX, GROOVE, TIMELINE) | `track.add` |  |
+| Tracks | Add a group | + GROUP (MIX, GROOVE, TIMELINE) | `track.add_group` |  |
+| Tracks | Delete a track or group | track menu DELETE TRACK / DELETE GROUP | `track.delete` |  |
+| Tracks | Group tracks | track menu PUT IN NEW GROUP (one track at a time) | `track.group` |  |
+| Tracks | Ungroup | group menu UNGROUP | `track.ungroup` |  |
+| Tracks | Route a track into a group or the master | MIX strip OUT selector | `track.output` |  |
+| Tracks | Freeze a track | track menu FREEZE | `track.freeze` |  |
+| Tracks | Unfreeze a track | track menu UNFREEZE | `track.unfreeze` |  |
+| Routing | Send level to a return (A–H) | MIX send knobs (one per return) | `set_track` |  |
+| Routing | Add a return | MIX + RETURN | `returns.add` |  |
+| Routing | Remove a return | return menu REMOVE RETURN | `returns.remove` |  |
+| Routing | List the returns | looking at the MIX view | `returns.list` |  |
+| Routing | Automate a strip's volume, pan or send | lane picker VOLUME / PAN / SEND, draw in the lane | `automation.set_points` |  |
+| Routing | Automate a return's volume or pan | (agent only: a return has no timeline row yet) | `automation.curve` |  |
 | Routing | Send pre / post fader | MIX PRE toggle | `set_track` |  |
-| Routing | Return volume, pan, mute, solo | RETURN A / B strip faders, M / S | `set_track` |  |
+| Routing | Return volume, pan, mute, solo | RETURN strip faders, M / S | `set_track` |  |
 | Routing | Select a return or the master chain | click its MIX strip | `select` |  |
 | Routing | Add an effect to a return or the master | BROWSER drag onto its chain | `add_module` |  |
 | Routing | Move / ⌥-copy an effect to or from a return or the master | drag a card | `module.move` |  |

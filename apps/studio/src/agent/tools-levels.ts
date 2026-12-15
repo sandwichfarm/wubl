@@ -2,7 +2,7 @@
  * get_levels: the agent's ears. Listens for a stretch and reports, per chain, how loud each module's output was,
  * the chain's level before and after its fader, the master, and in words where the sound stops.
  */
-import { chainEffects, chainInstrument, chainName, isReturn, MASTER_CHAIN, RETURN_A, returnsOf, TRACKS, type DeviceRef, type Project } from '@wubl/engine';
+import { isTrackChain, chainEffects, chainInstrument, chainName, isReturn, MASTER_CHAIN, RETURN_A, returnsOf, MAX_TRACKS, type DeviceRef, type Project } from '@wubl/engine';
 import { diagnose, toDb, type ChainLevels, type LevelWindow, type StageLevel } from '../audio/levels.ts';
 import type { DeviceInfo } from '../audio/studio.ts';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
@@ -32,7 +32,7 @@ function chainLevels(store: Store, p: Project, infos: readonly DeviceInfo[], w: 
     ...(chainEffects(p, chain) ?? []).map((e, j) => stage(store, infos, w, chain, j + 1, e)),
   ];
   let fader: ChainLevels['fader'];
-  if (chain < TRACKS) {
+  if (isTrackChain(chain)) {
     const t = p.tracks[chain]!;
     fader = { mute: t.mute, soloedElsewhere: !t.solo && p.tracks.some((x) => x.solo), volume_db: t.volume };
   } else if (isReturn(chain)) {
@@ -41,7 +41,7 @@ function chainLevels(store: Store, p: Project, infos: readonly DeviceInfo[], w: 
     fader = { mute: b.mute, soloedElsewhere: !b.solo && rs.some((x) => x.solo), volume_db: b.volume };
   }
   return {
-    ...(chain < TRACKS ? { notes: w.notes.get(chain) ?? 0 } : { input_db: toDb(w.inputs.get(chain) ?? 0) }),
+    ...(isTrackChain(chain) ? { notes: w.notes.get(chain) ?? 0 } : { input_db: toDb(w.inputs.get(chain) ?? 0) }),
     stages,
     pre_fader_db: toDb(w.outputs.get(chain) ?? 0),
     post_fader_db: toDb(w.strips[chain] ?? 0),
@@ -66,7 +66,7 @@ export const LEVEL_TOOLS: readonly AgentTool[] = [
     description: 'Listen for `seconds` (default 2) and report how loud everything actually was: for each track, the notes that reached its instrument, the peak (dBFS, null = silence) out of each module in its chain (chain 0 = instrument, then each effect), the level before and after its fader, and a `problem` sentence saying where the sound stops (for example a filter that lets nothing through, a muted track, an instrument that got notes but made no sound). Also the returns, the master chain and the master output. Use it after building or changing a track, and whenever something is silent, too quiet or clipping. Something must be playing: start the transport with a clip launched, or pass `audition` (a pitch) with `track` to hold that note on the track while listening.',
     inputSchema: obj({
       seconds: { type: 'number', minimum: 0.25, maximum: 10 },
-      track: { type: 'integer', minimum: 1, maximum: TRACKS },
+      track: { type: 'integer', minimum: 1, maximum: MAX_TRACKS },
       audition: { type: 'integer', minimum: 0, maximum: 127 },
       velocity: { type: 'number', minimum: 0.05, maximum: 1 },
     }),

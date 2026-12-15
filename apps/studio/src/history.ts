@@ -4,7 +4,7 @@
  * write one; a caller that knows better (an agent tool, a drag) can pass its own.
  */
 import { describeAudio } from './audio-clips.ts';
-import { TICKS_PER_BAR, type AutoLane, type Clip, type DeviceRef, type Project, type SceneFollow, type TempoPoint, type Track } from '@wubl/engine';
+import { mixStrip, returnsOf, TICKS_PER_BAR, type AutoLane, type Clip, type DeviceRef, type Project, type SceneFollow, type TempoPoint, type Track } from '@wubl/engine';
 
 export type Actor = 'you' | 'agent';
 
@@ -93,11 +93,23 @@ function tempoChange(x: readonly TempoPoint[], y: readonly TempoPoint[]): string
   return 'tempo points';
 }
 
+/** A lane as history names it: `<module> · PARAM`, or `<strip> mix · VOLUME` / `· SEND A` for a strip lane. */
+function autoWhat(l: AutoLane, p: Project, name: (d: DeviceRef) => string): string {
+  const strip = mixStrip(l.device);
+  if (strip !== null) {
+    const rets = returnsOf(p);
+    const owner = p.tracks.find((t) => t.id === strip)?.name ?? rets.find((b) => b.id === strip)?.name ?? 'strip';
+    const k = l.param.startsWith('send:') ? rets.findIndex((b) => b.id === l.param.slice(5)) : -1;
+    return `${owner} mix · ${k >= 0 ? `SEND ${String.fromCharCode(65 + k)}` : l.param.toUpperCase()}`;
+  }
+  const ref = p.tracks.flatMap(devs).find((d) => d.id === l.device);
+  return `${ref ? name(ref) : 'module'} · ${l.param.toUpperCase()}`;
+}
+
 function autoChange(x: readonly AutoLane[], y: readonly AutoLane[], p: Project, name: (d: DeviceRef) => string): string {
   const l = y.find((k) => !x.includes(k)) ?? x.find((k) => !y.includes(k));
   if (!l) return 'automation';
-  const ref = p.tracks.flatMap(devs).find((d) => d.id === l.device);
-  const what = `${ref ? name(ref) : 'module'} · ${l.param.toUpperCase()}`;
+  const what = autoWhat(l, p, name);
   const before = x.find((k) => k.device === l.device && k.param === l.param);
   const after = y.find((k) => k.device === l.device && k.param === l.param);
   if (!after) return `clear automation ${what}`;
@@ -119,6 +131,15 @@ export function describeChange(a: Project, b: Project, name: (d: DeviceRef) => s
   if (a.tracks.length === b.tracks.length && a.tracks.every((t, i) => t.id === b.tracks[i]!.id) === false) {
     const sameSet = a.tracks.every((t) => b.tracks.some((x) => x.id === t.id));
     if (sameSet) return 'move track';
+  }
+  if (b.tracks.length > a.tracks.length) {
+    const added = b.tracks.filter((t) => !a.tracks.some((x) => x.id === t.id));
+    if (added.length === 1) return added[0]!.group ? `add group ${added[0]!.name}` : `add track ${added[0]!.name}`;
+    return 'add tracks';
+  }
+  if (b.tracks.length < a.tracks.length) {
+    const gone = a.tracks.find((t) => !b.tracks.some((x) => x.id === t.id));
+    return gone ? `delete ${gone.group ? 'group' : 'track'} ${gone.name}` : 'delete track';
   }
   if (a.bpm !== b.bpm) return `tempo ${b.bpm} BPM`;
   if (a.swing !== b.swing) return `swing ${Math.round(b.swing * 100)}%`;

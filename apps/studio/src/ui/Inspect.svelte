@@ -76,7 +76,7 @@
         <div class="kv"><span>TRANSPOSE</span><span class="seg"><button onclick={() => store.transpose(-12)}>-12</button><button onclick={() => store.transpose(-1)}>-1</button><button onclick={() => store.transpose(1)}>+1</button><button onclick={() => store.transpose(12)}>+12</button></span></div>
         <div class="kv"><span>CLIPBOARD</span><span class="seg"><button onclick={() => store.copyClip()}>COPY</button><button onclick={() => store.cutClip()}>CUT</button><button disabled={!store.clipboard} onclick={() => store.pasteClip()}>PASTE</button></span></div>
       {:else}
-        <button class="wide" onclick={() => store.createClip()}>NEW 1-BAR CLIP</button>
+        {#if !store.project.tracks[store.track]?.group}<button class="wide" onclick={() => store.createClip()}>NEW 1-BAR CLIP</button>{/if}
         {#if store.clipboard}<button class="wide" onclick={() => store.pasteClip()}>PASTE {store.clipboard.name}</button>{/if}
       {/if}
     </div>

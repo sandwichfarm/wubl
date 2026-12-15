@@ -5,7 +5,7 @@
  * reads the notes (key, chords, ranges, density, repetition, observations). A render can come back as a
  * spectrogram picture (for models that see) or a WAV (for models that hear).
  */
-import { contextOf, TICKS_PER_BAR, TRACKS, withoutContext, type Project } from '@wubl/engine';
+import { isTrackChain, contextOf, TICKS_PER_BAR, MAX_TRACKS, withoutContext, type Project } from '@wubl/engine';
 import { encodeWav } from '@wubl/engine';
 import type { Store } from '../state.svelte.ts';
 import { compare, groove, keyOf, chroma, loudness, onsets, pitch, segments, spectrum, stereo, BANDS, type Spectrum } from '../analysis/audio.ts';
@@ -125,7 +125,7 @@ async function mediaFor(r: Render, want: readonly string[]): Promise<Media[]> {
 function stemOf(r: Render, track: unknown) {
   const t = track0(track);
   const s = r.stems.find((x) => x.chain === t);
-  if (!s) throw new ToolError(`render ${r.id} has no stem for track ${t + 1} (it has ${r.stems.filter((x) => x.chain < TRACKS).map((x) => x.chain + 1).join(', ') || 'none'})`);
+  if (!s) throw new ToolError(`render ${r.id} has no stem for track ${t + 1} (it has ${r.stems.filter((x) => isTrackChain(x.chain)).map((x) => x.chain + 1).join(', ') || 'none'})`);
   return s;
 }
 
@@ -216,7 +216,7 @@ export const EARS_TOOLS: readonly AgentTool[] = [
           bands_db: topBands(s.spectrum), centroid_hz: s.spectrum.centroid_hz,
         },
         lufs_per_bar: s.perBar.map((b) => b.lufs),
-        tracks: s.stems.map((t) => ({ track: t.chain < TRACKS ? t.chain + 1 : t.name, name: t.name, lufs: t.lufs, peak_dbfs: t.peak_dbfs, centroid_hz: t.spectrum.centroid_hz })),
+        tracks: s.stems.map((t) => ({ track: isTrackChain(t.chain) ? t.chain + 1 : t.name, name: t.name, lufs: t.lufs, peak_dbfs: t.peak_dbfs, centroid_hz: t.spectrum.centroid_hz })),
         masking: s.masking.slice(0, 4).map((m) => ({ a: m.a, b: m.b, band: m.band, bars: runs(m.segments.map((i) => r.firstBar + i)), severity: r2(m.severity) })),
         assessment: assessmentOut(s.assessment),
       };
@@ -228,7 +228,7 @@ export const EARS_TOOLS: readonly AgentTool[] = [
     description: 'Look closer at a render (render: its id, default the last) or at a stored sample used as a reference (sample: id or name). what: mix (all the master numbers, per bar loudness and bands); spectrum (bands, centroid, rolloff, tilt; of the master or, with track, one stem); masking (every clash between tracks: band and bars); groove (onsets of the master or a track\'s stem: timing against the 1/16 grid in ms, swing, onsets per bar; relative_to: another track, to hear whether e.g. the bass sits late on the kick); dynamics (loudness per bar and per section, crest, range; is the chorus louder than the verse?); stem (everything for one track; no mix-balance readings, a stem is not a mix); reference (for a sample: loudness, balance, stereo, tempo, key, pitch, length: the character of a reference recording, and as_targets: ranges measured on it, which brief action targets from_sample stores as the musician\'s targets). mix, dynamics and stem carry an assessment as in render_preview. bars: [from, to] narrows a render. attach as in render_preview.',
     inputSchema: obj({
       what: enumOf(['mix', 'spectrum', 'masking', 'groove', 'dynamics', 'stem', 'reference']), render: { type: 'string' }, sample: { type: 'string' },
-      track: { type: 'integer', minimum: 1, maximum: TRACKS }, relative_to: { type: 'integer', minimum: 1, maximum: TRACKS }, bars: { type: 'array', items: { type: 'integer' }, minItems: 2, maxItems: 2 },
+      track: { type: 'integer', minimum: 1, maximum: MAX_TRACKS }, relative_to: { type: 'integer', minimum: 1, maximum: MAX_TRACKS }, bars: { type: 'array', items: { type: 'integer' }, minItems: 2, maxItems: 2 },
       attach: { type: 'array', items: enumOf(ATTACH), maxItems: 2 },
     }, ['what']),
     readOnly: true,

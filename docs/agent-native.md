@@ -73,7 +73,7 @@ Analysis accuracy, from `apps/studio/test/analysis-audio.test.ts` (synthetic sig
 
 Deferred, with the reason:
 
-- Group buses, more than two effects per track, more than two returns, mid/side, latency compensation, freeze/flatten: the engine, worklet and desktop audio backend assume the current chain shape (`chainCapacity`, `RINGS`); a change of its own.
+- Mid/side, latency compensation, flatten: still deferred. (Groups, up to 32 tracks, 8 effects per chain, returns A–H, strip automation and freeze have since landed; the agent drives them with track add / add_group / delete / group / ungroup / output / freeze / unfreeze, the returns tool, set_track sends and automation chain "mix".)
 - New bundled modules (parametric and dynamic EQ, multiband, transparent compressor, transient shaper, imager, convolution reverb, true-peak limiter): modules of their own.
 - A searchable sample library with metadata and similarity: the reference analysis is the start; indexing and search come next.
 - A module workbench (read and patch a written module's source, test its frequency and impulse response, clicks, DC, CPU) and a larger DSP SDK.

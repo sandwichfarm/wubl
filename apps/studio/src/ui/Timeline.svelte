@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { autoValue, PPQ, regionEnd, songEnd, TICKS_PER_BAR, TICKS_PER_STEP, TRACKS, type AutoPoint, type Region, type TempoPoint } from '@wubl/engine';
+  import { autoValue, PPQ, regionEnd, songEnd, TICKS_PER_BAR, TICKS_PER_STEP, MAX_TRACKS, type AutoPoint, type Region, type TempoPoint } from '@wubl/engine';
   import { autoLane } from '../arrange.ts';
   import { snapTick, type Store } from '../state.svelte.ts';
   import { dragGesture, openMenu, SEP } from './gesture.ts';
   import { automationMenu, trackMenu, trackTarget } from './menus.ts';
   import ParamPicker from './ParamPicker.svelte';
-  import { paramLabel } from './param-label.ts';
+  import { fmtAutoValue, paramLabel } from './param-label.ts';
   import type { AutoSel } from '../state.svelte.ts';
   import { audioFiles, carriesFiles, importFiles } from './audio-ui.ts';
 
@@ -216,7 +216,7 @@
       }
       if (k === 'ArrowLeft' || k === 'ArrowRight') { store.seek(Math.max(0, snapTick(store.cue, fine) + (k === 'ArrowRight' ? step : -step))); return true; }
       if (k === 'ArrowUp' || k === 'ArrowDown') {
-        const t = (store.track + (k === 'ArrowDown' ? 1 : -1) + TRACKS) % TRACKS;
+        const t = (store.track + (k === 'ArrowDown' ? 1 : -1) + store.project.tracks.length) % store.project.tracks.length;
         store.deviceSlot = 0; store.page = 0; store.track = t;
         const under = arr.lanes[t]?.find((r) => r.startTick <= store.cue && regionEnd(r) > store.cue);
         if (under) store.selectRegion(t, under.id); else store.region = null;
@@ -320,6 +320,9 @@
   const AUTO_ROW = 64;
   const allShown = $derived(store.allAutoShown);
   const everyShown = $derived(store.everyAutomatedShown);
+  /** The + TRACK / + GROUP row under the last track, while there is room for one. */
+  const addRow = $derived(store.project.tracks.length < MAX_TRACKS ? ' 24px' : '');
+  const groupColor = (i: number) => { const o = store.project.tracks[i]?.output; return o ? store.project.tracks.find((x) => x.id === o && x.group)?.color : undefined; };
   const trackRows = $derived(store.project.tracks.map((t) => `minmax(26px, 1fr)${(store.autoShown[t.id] ?? []).map(() => ` ${AUTO_ROW}px`).join('')}`).join(' '));
   /** The open lane picker: which track, which lane it re-points (null: it adds one), and the button it hangs from. */
   let picker = $state<{ track: number; lane: AutoSel | null; anchor: DOMRect } | null>(null);
@@ -328,7 +331,7 @@
     const anchor = (e.currentTarget as HTMLElement).getBoundingClientRect();
     picker = picker && picker.track === track && picker.lane?.device === lane?.device && picker.lane?.param === lane?.param ? null : { track, lane, anchor };
   }
-  const specOf = (i: number, sel: AutoSel) => { const l = store.automatable(i); const o = l.find((x) => x.device === sel.device && x.param === sel.param); return o ? { ...o, name: paramLabel(l, o) } : undefined; };
+  const specOf = (i: number, sel: AutoSel) => { const l = store.automatable(i, true); const o = l.find((x) => x.device === sel.device && x.param === sel.param); return o ? { ...o, name: paramLabel(l, o) } : undefined; };
 
   function laneInfo(i: number, sel: AutoSel) {
     const spec = specOf(i, sel);
@@ -393,11 +396,11 @@
     const t = store.project.tracks[i]!;
     store.track = i;
     if (p) autoSel = { device: L.device, param: L.param, tick: p.tick };
-    const all = store.automatable(i);
+    const all = store.automatable(i, true);
     const others = all.filter((o) => !store.laneShown(i, o) && (autoLane(arr, o.device, o.param)?.points.length ?? 0) > 0);
     const many = store.lanesOf(i).length > 1;
     openMenu(store, e, `automation · ${t.name} · ${L.spec ? `${L.spec.module} · ${L.spec.name}` : L.param}`, [
-      p ? { label: `Delete point (${fmtVal(p.value)})`, hint: '⌥CLICK', danger: true, run: () => { store.removeAutoPoint(L.device, L.param, p.tick); autoSel = null; } } : null,
+      p ? { label: `Delete point (${fmtVal(p.value, L)})`, hint: '⌥CLICK', danger: true, run: () => { store.removeAutoPoint(L.device, L.param, p.tick); autoSel = null; } } : null,
       p ? SEP : null,
       ...others.slice(0, 6).map((o) => ({ label: `Also show ${o.module} · ${paramLabel(all, o)}`, hint: '●', run: () => { store.showAutomation(i, true, { device: o.device, param: o.param }); autoSel = null; } })),
       others.length > 1 ? { label: `Show all ${t.name}'s automated lanes`, run: () => store.showAutomated(i, true) } : null,
@@ -410,14 +413,14 @@
     ]);
   }
 
-  const fmtVal = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));
+  const fmtVal = (v: number, sel: AutoSel) => fmtAutoValue(sel.device, sel.param, v);
 
   const playhead = $derived(store.songTick);
   const loopShown = $derived(loopDrag ? { startTick: loopDrag.a, endTick: loopDrag.b, on: true } : loop);
 </script>
 
 <div class="tl">
-  <div class="heads" style:grid-template-rows={`22px 18px 18px ${trackRows}`}>
+  <div class="heads" style:grid-template-rows={`22px 18px 18px ${trackRows}${addRow}`}>
     <div class="corner">
       <button class="back" class:hot={store.overridden > 0 || store.grooveOnly} disabled={store.overridden === 0 && !store.grooveOnly} title={store.grooveOnly ? 'Only GROOVE is playing: bring the song in from POS, every track on its timeline' : 'Every track a GROOVE launch took over plays the timeline again'} onclick={() => store.backToTimeline()}>↩ BACK TO TIMELINE</button>
     </div>
@@ -435,9 +438,10 @@
       {@const tv = store.tracks[i]}
       {@const groove = tv?.source === 'session'}
       {@const autoN = store.autoCount(i)}
-      <div class="head" class:sel={store.track === i} data-drop-track={i}>
+      {@const gc = groupColor(i)}
+      <div class="head" class:sel={store.track === i} class:group={t.group} class:member={!!gc} style:--g={gc} data-drop-track={i}>
         <button class="hname" data-menu onpointerdown={(e) => headDrag(e, i)} oncontextmenu={(e) => { store.track = i; openMenu(store, e, `track · ${t.name}`, trackMenu(store, i)); }} onclick={() => { store.track = i; store.region = null; store.deviceSlot = 0; store.page = 0; }}>
-          <span class="bar" style:background={t.color}></span><b>{t.name}</b>{#if store.armed === i}<span class="arm" data-armed={i}>●</span>{/if}
+          <span class="bar" style:background={t.color}></span>{#if t.group}<span class="fold" title="Group: its tracks' strips mix into it">▸▤</span>{/if}<b>{t.name}</b>{#if store.freezing === t.id}<span class="frz" data-freezing={i}>FREEZING {Math.round((store.exportProgress ?? 0) * 100)}%</span>{:else if t.frozen}<span class="frz" data-frozen={i} title="Frozen: plays its rendered audio; unfreeze to change it">❄</span>{/if}{#if store.armed === i}<span class="arm" data-armed={i}>●</span>{/if}
         </button>
         <button class="src" class:groove class:back={tv?.back} title={groove ? 'Plays from GROOVE: click to hand it back to the timeline' : 'Plays from the timeline'} aria-label={`${t.name} plays from ${groove ? 'GROOVE' : 'timeline'}`}
           onclick={() => { if (groove) store.backToTimeline(i); }}>{groove ? 'GROOVE' : 'TL'}</button>
@@ -464,9 +468,12 @@
         </div>
       {/each}
     {/each}
+    {#if addRow}
+      <div class="addrow"><button class="add" title="Add a track after the selected one" onclick={() => store.addTrack()}>+ TRACK</button><button class="add" title="Add a group: tracks routed into it mix together" onclick={() => store.addTrack({ group: true })}>+ GROUP</button></div>
+    {/if}
   </div>
 
-  <div class="area" bind:this={area} style:--bars={bars} data-total={total} style:grid-template-rows={`22px 18px 18px ${trackRows}`}>
+  <div class="area" bind:this={area} style:--bars={bars} data-total={total} style:grid-template-rows={`22px 18px 18px ${trackRows}${addRow}`}>
     <div class="ruler" role="slider" tabindex="-1" aria-label="Song position: click to move, drag to set the loop" aria-valuemin={0} aria-valuemax={total} aria-valuenow={store.cue} onpointerdown={rulerPointer}>
       {#each Array.from({ length: bars / rulerStep }, (_, i) => i * rulerStep) as b (b)}
         <span class="bn" class:major={b % 4 === 0} style:left={pct(b * BAR)}>{b + 1}</span>
@@ -501,7 +508,10 @@
     {#each store.project.tracks as t, i (t.id)}
       {@const tv = store.tracks[i]}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <div class="lane" class:dim={tv?.source === 'session'} class:sel={store.track === i} style:--c={t.color} data-lane={i} class:filedrop={fileLane === i} onclick={(e) => laneClick(e, i)} oncontextmenu={(e) => laneMenu(e, i)}
+      {#if t.group}
+        <div class="lane grp" class:sel={store.track === i} style:--c={t.color} data-lane={i} aria-label={`${t.name}: a group has no regions`}></div>
+      {:else}
+      <div class="lane" class:dim={tv?.source === 'session'} class:sel={store.track === i} class:frozen={!!t.frozen} style:--c={t.color} data-lane={i} class:filedrop={fileLane === i} onclick={(e) => laneClick(e, i)} oncontextmenu={(e) => laneMenu(e, i)}
         ondragover={(e) => { if (carriesFiles(e)) { e.preventDefault(); e.stopPropagation(); fileLane = i; } }} ondragleave={() => { if (fileLane === i) fileLane = null; }} ondrop={(e) => void laneFileDrop(e, i)}>
         {#each arr.lanes[i] ?? [] as r (r.id)}
           {@const d = drag?.id === r.id && !(drag.move && (drag.copy || drag.lane !== i)) ? drag : null}
@@ -532,6 +542,7 @@
           <span class="take" style:left={pct(k.startTick)} style:width={pct(k.lengthTicks)}>● {t.slots[k.slot]?.name ?? ''}</span>
         {/each}
       </div>
+      {/if}
       {#each store.autoShown[t.id] ?? [] as sel (sel.device + sel.param)}
         {@const L = laneInfo(i, sel)}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -542,12 +553,13 @@
           </svg>
           {#each L.shown as p (p.tick)}
             <button class="ap" class:sel={autoSel?.device === L.device && autoSel.param === L.param && autoSel.tick === p.tick} style:left={pct(p.tick)} style:top={`${L.y(p.value) * 100}%`}
-              data-auto-point={p.tick} aria-label={`${L.spec?.name ?? L.param} ${fmtVal(p.value)} at bar ${Math.round((p.tick / BAR + 1) * 100) / 100}`} title={`${fmtVal(p.value)} · ⌥click: remove`}
+              data-auto-point={p.tick} aria-label={`${L.spec?.name ?? L.param} ${fmtVal(p.value, L)} at bar ${Math.round((p.tick / BAR + 1) * 100) / 100}`} title={`${fmtVal(p.value, L)} · ⌥click: remove`}
               data-menu onpointerdown={(e) => autoPointPointer(e, i, sel, p)} oncontextmenu={(e) => autoLaneMenu(e, i, sel, p)}></button>
           {/each}
         </div>
       {/each}
     {/each}
+    {#if addRow}<div class="lane addpad" aria-hidden="true"></div>{/if}
     {#if loopShown.on}<span class="loopzone" style:left={pct(loopShown.startTick)} style:width={pct(loopShown.endTick - loopShown.startTick)}></span>{/if}
     <span class="cue" style:left={pct(store.cue)}></span>
     {#if playhead !== null}<span class="playhead" style:left={pct(playhead)}></span>{/if}
@@ -614,6 +626,15 @@
   .head { display: flex; align-items: center; gap: 3px; padding: 0 5px 0 0; border-bottom: 1px solid #17171C; background: #0F0F12; min-width: 0; }
   .head.sel { background: #16161B; }
   .hname { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; align-self: stretch; border: 0; background: none; padding: 0 0 0 6px; text-align: left; }
+  .head.group { background: color-mix(in srgb, var(--c, #22222A) 10%, #0F0F12); }
+  .head.member .hname { padding-left: 14px; box-shadow: inset 3px 0 0 var(--g); }
+  .fold { flex-shrink: 0; font: 800 10px var(--mono); color: var(--muted); }
+  .frz { flex-shrink: 0; padding: 0 3px; border-radius: 2px; background: var(--ground); color: var(--cyan, #3DD6F5); font: 800 9px/13px var(--mono); white-space: nowrap; }
+  .addrow { display: flex; gap: 3px; align-items: center; padding: 2px 5px; border-bottom: 1px solid #17171C; }
+  .add { flex: 1; height: 18px; border: 1px dashed var(--line2); border-radius: 2px; background: none; color: var(--muted); font: 800 8.5px var(--mono); letter-spacing: 0.08em; }
+  .add:hover { color: var(--text); border-color: var(--text); }
+  .lane.grp { background: repeating-linear-gradient(135deg, transparent 0 6px, #121216 6px 7px); }
+  .lane.frozen { box-shadow: inset 0 0 0 1px rgba(61, 214, 245, 0.35); }
   .hname .bar { width: 4px; align-self: stretch; margin: 4px 0; border-radius: 1px; flex-shrink: 0; }
   .hname b { font-family: var(--sans); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .src, .m { border: 0; border-radius: 2px; padding: 1px 4px; font: 800 8.5px var(--mono); background: #22222A; color: var(--muted); flex-shrink: 0; }

@@ -1,7 +1,8 @@
 const { spawn } = require('node:child_process');
 
-// Mixer rings: 8 tracks, return A, return B, the master chain (apps/desktop/audio/src/mixer.rs RINGS).
-const RINGS = 11;
+// Mixer rings by capacity: 32 tracks, 8 returns, the master chain (apps/desktop/audio/src/mixer.rs RINGS,
+// @wubl/engine mix.ts RINGS).
+const RINGS = 41;
 const frame = n => Number.isSafeInteger(n) && n >= 0;
 const gain = n => Number.isFinite(n) && Math.abs(n) <= 64;
 function control(m) {
@@ -29,8 +30,10 @@ function encode(m) {
       return bytes;
     }
     case 'gains':
-      if (gain(m.master) && m.gains instanceof Float32Array && m.gains.length === RINGS * 2 && m.gains.every(gain))
-        return control({t,master:m.master,gains:[...m.gains],bus:m.bus===true});
+      if (gain(m.master) && m.gains instanceof Float32Array && m.gains.length === RINGS * 2 && m.gains.every(gain)) {
+        const direct = m.direct === undefined ? Array(RINGS).fill(1) : Array.from(m.direct, (x) => (x ? 1 : 0));
+        if (direct.length === RINGS) return control({t,master:m.master,gains:[...m.gains],direct});
+      }
       break;
     case 'expectTracks':
       if (Array.isArray(m.mask) && m.mask.length === RINGS && m.mask.every(x => x === 0 || x === 1)) return control({t,mask:m.mask});

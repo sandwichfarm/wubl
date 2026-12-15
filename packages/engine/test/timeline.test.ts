@@ -65,7 +65,10 @@ describe('placeRegion', () => {
     expect(n.markers).toEqual([{ tick: 0, name: 'INTRO' }]);
     const old = emptyProject();
     expect(normalizeProject(checkProject(JSON.parse(JSON.stringify(old))) as Project).arrangement).toBeUndefined();
-    expect(checkProject({ ...old, arrangement: { lanes: [] } })).toBe('bad lanes');
+    expect(checkProject({ ...old, arrangement: { lanes: 'x' } })).toBe('bad lanes');
+    expect(checkProject({ ...old, arrangement: { lanes: Array(33).fill([]) } })).toBe('bad lanes');
+    // Lanes follow the tracks: missing ones are added, extra ones dropped.
+    expect(normalizeProject(checkProject({ ...old, arrangement: { lanes: [], loop: { startTick: 0, endTick: BAR, on: false }, markers: [] } }) as Project).arrangement!.lanes).toHaveLength(old.tracks.length);
   });
 });
 

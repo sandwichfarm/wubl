@@ -1,55 +1,72 @@
 /**
  * Return buses, sends and the master chain for the agent tools (issue #26). Tracks count from 1; the returns are
- * "A" and "B" and the master chain is "master", as the MIX view labels them. Only types come from the store, so the
+ * "A".."H" (as many as exist) and the master chain is "master", as the MIX view labels them. Only types come from the store, so the
  * tests run these against a stand-in.
  */
-import { chainEffects, chainInstrument, isBus, isReturn, MASTER_CHAIN, RETURN_A, RETURN_B, RETURN_NAMES, returnsOf, sendOf, TRACKS, type DeviceRef, type Project, type Track } from '@wubl/engine';
+import { chainCapacity, chainEffects, chainInstrument, isBus, isReturn, isTrackChain, MASTER_CHAIN, MAX_RETURNS, RETURN_A, RETURN_NAMES, returnsOf, sendOf, MAX_TRACKS, type DeviceRef, type Project, type Track } from '@wubl/engine';
 import type { Store } from '../state.svelte.ts';
-import { bool, intIn, numIn, opt, str, ToolError } from './args.ts';
+import { bool, intIn, numIn, opt, str, ToolError, trackCount } from './args.ts';
 
 type RoutingStore = Pick<Store, 'project' | 'setSend' | 'setReturn' | 'renameTrack' | 'setMix'>;
 
-/** A track (1–8), a return ("A", "B") or the master chain ("master") in a tool's schema. */
-export const CHAIN_ARG = { type: ['integer', 'string'], description: `a track 1–${TRACKS}, a return "A" or "B", or "master"` } as const;
-/** A track (1–8) or a return ("A", "B"). */
-export const STRIP_ARG = { type: ['integer', 'string'], description: `a track 1–${TRACKS}, or a return "A" or "B"` } as const;
+/** A track (from 1), a return ("A".."H") or the master chain ("master") in a tool's schema. */
+export const CHAIN_ARG = { type: ['integer', 'string'], description: `a track from 1 (up to ${MAX_TRACKS}), a return "A".."${RETURN_NAMES[MAX_RETURNS - 1]}", or "master"` } as const;
+/** A track (from 1) or a return ("A".."H"). */
+export const STRIP_ARG = { type: ['integer', 'string'], description: `a track from 1 (up to ${MAX_TRACKS}), or a return "A".."${RETURN_NAMES[MAX_RETURNS - 1]}"` } as const;
 
-/** A tool's track argument → chain index: tracks 0..7, return A 8, return B 9, master 10. */
-export function chain0(v: unknown, what = 'track', master = true): number {
-  if (typeof v === 'string') {
-    const s = v.trim();
-    if (/^a$/i.test(s)) return RETURN_A;
-    if (/^b$/i.test(s)) return RETURN_B;
-    if (master && /^master$/i.test(s)) return MASTER_CHAIN;
-    if (/^\d+$/.test(s)) return intIn(Number(s), 1, TRACKS, what) - 1;
-  }
-  if (typeof v === 'number') return intIn(v, 1, TRACKS, what) - 1;
-  throw new ToolError(`${what} must be a track 1–${TRACKS}, "A" or "B"${master ? ' or "master"' : ''}`);
+/** The return a letter names, if the project has it. */
+function returnIndex(letter: string): number {
+  const r = RETURN_NAMES.findIndex((n) => n === letter.trim().toUpperCase());
+  return r;
 }
 
-/** A chain index as the tools name it: 1–8, "A", "B" or "master". */
+/** A tool's track argument → chain index: tracks from 0, returns from RETURN_A, then the master. */
+export function chain0(v: unknown, what = 'track', master = true): number {
+  const n = trackCount();
+  if (typeof v === 'string') {
+    const s = v.trim();
+    if (/^[a-h]$/i.test(s)) {
+      const r = returnIndex(s);
+      if (r >= returnCount()) throw new ToolError(`there is no return ${s.toUpperCase()}: the returns are ${returnLetters()} (returns add makes another)`);
+      return RETURN_A + r;
+    }
+    if (master && /^master$/i.test(s)) return MASTER_CHAIN;
+    if (/^\d+$/.test(s)) return intIn(Number(s), 1, n, what) - 1;
+  }
+  if (typeof v === 'number') return intIn(v, 1, n, what) - 1;
+  throw new ToolError(`${what} must be a track 1–${n}, a return ${returnLetters()}${master ? ' or "master"' : ''}`);
+}
+
+let returns: () => number = () => 2;
+/** Returns in the project the tool works on (bound by runTool with the project). */
+export function bindReturns(fn: () => number): void { returns = fn; }
+const returnCount = () => returns();
+const returnLetters = () => RETURN_NAMES.slice(0, returnCount()).map((x) => `"${x}"`).join(', ');
+
+/** A chain index as the tools name it: 1.., "A".. or "master". */
 export function chainLabel(i: number): number | string {
-  if (i < TRACKS) return i + 1;
+  if (isTrackChain(i)) return i + 1;
   if (isReturn(i)) return RETURN_NAMES[i - RETURN_A]!;
   return 'master';
 }
 
 /** How the tools' messages name a chain. */
 export function chainWords(i: number): string {
-  return i < TRACKS ? `track ${i + 1}` : i === MASTER_CHAIN ? 'the master chain' : `return ${RETURN_NAMES[i - RETURN_A]}`;
+  return isTrackChain(i) ? `track ${i + 1}` : i === MASTER_CHAIN ? 'the master chain' : `return ${RETURN_NAMES[i - RETURN_A]}`;
 }
 
-/** The module at chain `i`, slot `slot` (0 = instrument, 1–2 = effects), or a ToolError saying what is there. */
+/** The module at chain `i`, slot `slot` (0 = instrument, 1.. = effects), or a ToolError saying what is there. */
 export function moduleIn(p: Project, i: number, slot: number): DeviceRef {
-  if (isBus(i) && slot === 0) throw new ToolError(`${chainWords(i)} takes effects only: its chain slots are 1–2`);
+  if (isBus(i) && slot === 0) throw new ToolError(`${chainWords(i)} takes effects only: its chain slots are 1–${chainCapacity(i)}`);
   const ref = slot === 0 ? chainInstrument(p, i) : chainEffects(p, i)?.[slot - 1];
   if (!ref) throw new ToolError(`${chainWords(i)} has no module in chain slot ${slot}${slot === 0 ? ' (no instrument)' : ''}`);
   return ref;
 }
 
-/** A track's sends: `{ A, B }`, each `{ db, pre }` or null when off. */
-export function sendsOut(t: Track): Record<string, { db: number; pre: boolean } | null> {
-  return Object.fromEntries(RETURN_NAMES.map((n, r) => { const s = sendOf(t, r); return [n, s ? { db: s.db, pre: !!s.pre } : null]; }));
+/** A track's sends: `{ A, B, … }` (one per return), each `{ db, pre }` or null when off. */
+export function sendsOut(t: Track, p?: Project): Record<string, { db: number; pre: boolean } | null> {
+  const n = p ? returnsOf(p).length : Math.max(2, t.sends?.length ?? 0);
+  return Object.fromEntries(RETURN_NAMES.slice(0, n).map((name, r) => { const s = sendOf(t, r); return [name, s ? { db: s.db, pre: !!s.pre } : null]; }));
 }
 
 /** The returns' and master's strips and chains, with each effect described by `fx` (chain slot from 1). */
@@ -69,8 +86,8 @@ export function parseSends(v: unknown): { r: number; db?: number; pre?: boolean 
   if (typeof v !== 'object' || v === null || Array.isArray(v)) throw new ToolError('sends must be an object like { "A": { "db": -12 }, "B": null }');
   const out: { r: number; db?: number; pre?: boolean }[] = [];
   for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
-    const r = RETURN_NAMES.findIndex((n) => n === k.trim().toUpperCase());
-    if (r < 0) throw new ToolError(`sends has no return "${k}": use A or B`);
+    const r = returnIndex(k);
+    if (r < 0 || r >= returnCount()) throw new ToolError(`sends has no return "${k}": the returns are ${returnLetters()}`);
     if (x === null || x === false) { out.push({ r, db: -70 }); continue; }
     if (typeof x !== 'object' || Array.isArray(x)) throw new ToolError(`sends.${RETURN_NAMES[r]} must be { db?, pre? } or null (off)`);
     const s = x as Record<string, unknown>;
@@ -103,5 +120,5 @@ export function setStrip(store: RoutingStore, a: Record<string, unknown>) {
   store.setMix(i, { volume, pan, mute, solo });
   for (const s of sends) store.setSend(i, s.r, { ...(s.db !== undefined ? { db: s.db } : {}), ...(s.pre !== undefined ? { pre: s.pre } : {}) });
   const t = store.project.tracks[i]!;
-  return { ok: true, track: i + 1, name: t.name, volume_db: t.volume, pan: t.pan, mute: t.mute, solo: t.solo, sends: sendsOut(t) };
+  return { ok: true, track: i + 1, name: t.name, volume_db: t.volume, pan: t.pan, mute: t.mute, solo: t.solo, sends: sendsOut(t, store.project) };
 }
