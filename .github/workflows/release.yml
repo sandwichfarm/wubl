@@ -1,9 +1,15 @@
-# Release a version tag: publish the packages to JSR (@wubl/*) and npm (@wubl.one/*), build the
-# desktop apps (desktop.yml) and create the GitHub release with their archives and SHA256SUMS.
+# Release a version tag: publish the packages to JSR (@wubl/*) and npm (@wubl.one/*), create the
+# GitHub release, and attach the desktop app for each system to it.
 #
 # version.yml starts it when a "Version packages" pull request from changesets is merged (it tags
 # the merge commit and dispatches this workflow on the tag). Pushing a vX.Y.Z tag by hand also
-# starts it. Nothing is published unless the checks, the tests and all three desktop builds pass.
+# starts it. Nothing is published unless verify (versions, type-check, tests, package builds)
+# passes.
+#
+# The desktop builds do not hold anything up: the packages and the GitHub release go out once verify
+# passes, and desktop.yml runs once per system, each attaching its archive when its own build
+# passes. A system that fails, or whose runner never comes, leaves its archive missing; backfill it
+# later with `gh workflow run desktop.yml -f release=vX.Y.Z -f targets=missing`.
 #
 # Both registries authenticate with GitHub OIDC (no tokens). npm's trusted publisher for each
 # @wubl.one package and JSR's repository link for each @wubl package must name this repository
@@ -11,8 +17,8 @@
 # publishing. See docs/releasing.md.
 #
 # Run it by hand (Actions → release → Run workflow) on a branch to check everything, desktop builds
-# and release notes included, without publishing, or on a tag with "dry run" off to retry a release; versions already published are
-# skipped on both registries.
+# and release notes included, without publishing, or on a tag with "dry run" off to retry a release;
+# versions already published are skipped on both registries.
 name: release
 
 on:
@@ -61,6 +67,8 @@ jobs:
         run: pnpm test
       - name: JSR dry run
         run: deno publish --dry-run
+      - name: JSR packages linked to this repository
+        run: node scripts/release/jsr-links.mjs
       - name: Build and pack for npm
         run: node scripts/release/npm.mjs --pack
       - name: Install the tarballs and use them
@@ -71,55 +79,11 @@ jobs:
           path: .release/npm
           include-hidden-files: true
           if-no-files-found: error
-
-  # The three desktop builds, each booted and smoke-tested, with a .sha256 per archive.
-  desktop:
-    uses: ./.github/workflows/desktop.yml
-
-  # Everything the GitHub release will carry, checked: the archives against the digests desktop.yml
-  # wrote, SHA256SUMS over them, and the notes from CHANGELOG.md. Runs on dry runs too.
-  assets:
-    needs: [verify, desktop]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 26
-          # Plain node scripts only: no pnpm here, so no package manager cache.
-          package-manager-cache: false
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: wubl-*-${{ github.sha }}
-          path: desktop
-      - name: Gather and check the archives
-        env:
-          SHA: ${{ github.sha }}
-        run: |
-          mkdir release
-          for target in linux-x64 macos-arm64 windows-x64; do
-            dir="desktop/wubl-$target-$SHA"
-            archive=$(node -p "require('./$dir/manifest.json').archive")
-            [ "$archive" = "wubl-$target.zip" ] || [ "$archive" = "wubl-$target.tar.gz" ] || { echo "unexpected archive $archive"; exit 1; }
-            (cd "$dir" && sha256sum -c "$archive.sha256")
-            cp "$dir/$archive" "$dir/$archive.sha256" release/
-            cp "$dir/manifest.json" "release/wubl-$target.manifest.json"
-          done
-          (cd release && sha256sum wubl-*.zip wubl-*.tar.gz > SHA256SUMS && sha256sum -c SHA256SUMS)
-          version=$(node -p "require('./packages/protocol/package.json').version")
-          node scripts/release/notes.mjs "$version" > release/notes.md
-          ls -l release
-          cat release/notes.md >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-assets
-          path: release
-          if-no-files-found: error
+      - name: Release notes
+        run: node scripts/release/notes.mjs "$(node -p "require('./packages/protocol/package.json').version")" >> "$GITHUB_STEP_SUMMARY"
 
   jsr:
-    needs: [verify, assets]
+    needs: verify
     if: needs.verify.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -136,13 +100,15 @@ jobs:
         with:
           deno-version: v2.x
       - run: pnpm install --frozen-lockfile
+      - name: JSR packages linked to this repository
+        run: node scripts/release/jsr-links.mjs --strict
       # Publishes every member of the root deno.json workspace (packages/*/deno.json), rewriting
       # imports between them to jsr:@wubl/<id>. Versions already on JSR are skipped.
       - name: Publish to JSR
         run: deno publish
 
   npm:
-    needs: [verify, assets]
+    needs: verify
     if: needs.verify.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -169,40 +135,71 @@ jobs:
       - name: Publish to npm
         run: node scripts/release/publish-npm.mjs
 
+  # The release itself, with its notes, as soon as verify passes. It does not wait for the
+  # registries or the desktop builds; the archives arrive as each system's build finishes.
   github-release:
-    needs: [jsr, npm, assets]
+    needs: verify
+    if: needs.verify.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      id-token: write
-      attestations: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v5
         with:
-          name: release-assets
-          path: release
-      # `gh attestation verify <archive> --repo sandwichfarm/wubl` checks these.
-      - uses: actions/attest-build-provenance@v3
+          persist-credentials: false
+      - uses: actions/setup-node@v5
         with:
-          subject-path: |
-            release/wubl-*.zip
-            release/wubl-*.tar.gz
-      # Created as a draft and published once every file is attached, so the latest release
-      # never lacks its downloads. Re-running updates the files and notes of an existing release.
+          node-version: 26
+          package-manager-cache: false
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          cd release
-          files=(wubl-*.zip wubl-*.tar.gz wubl-*.sha256 wubl-*.manifest.json SHA256SUMS)
+          node scripts/release/notes.mjs "$TAG" > notes.md
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}"
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md --draft=false
           else
-            flags=(--draft --verify-tag --title "$TAG" --notes-file notes.md)
+            flags=(--verify-tag --title "$TAG" --notes-file notes.md)
             [[ "$TAG" == *-* ]] && flags+=(--prerelease)
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" "${flags[@]}" "${files[@]}"
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" "${flags[@]}"
           fi
           echo "https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"
+
+  # One desktop.yml call per system, so each attaches on its own and none waits for another.
+  # On a dry run they build and smoke-test without attaching.
+  linux:
+    needs: [verify, github-release]
+    if: ${{ !cancelled() && needs.verify.result == 'success' && (needs.github-release.result == 'success' || needs.verify.outputs.publish != 'true') }}
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/desktop.yml
+    with:
+      targets: linux-x64
+      release: ${{ needs.verify.outputs.publish == 'true' && github.ref_name || '' }}
+
+  macos:
+    needs: [verify, github-release]
+    if: ${{ !cancelled() && needs.verify.result == 'success' && (needs.github-release.result == 'success' || needs.verify.outputs.publish != 'true') }}
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/desktop.yml
+    with:
+      targets: macos-arm64
+      release: ${{ needs.verify.outputs.publish == 'true' && github.ref_name || '' }}
+
+  windows:
+    needs: [verify, github-release]
+    if: ${{ !cancelled() && needs.verify.result == 'success' && (needs.github-release.result == 'success' || needs.verify.outputs.publish != 'true') }}
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/desktop.yml
+    with:
+      targets: windows-x64
+      release: ${{ needs.verify.outputs.publish == 'true' && github.ref_name || '' }}

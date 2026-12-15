@@ -26,7 +26,8 @@ verify();
 if(process.argv.includes('--manifest')){
   const smoke=JSON.parse(readFileSync(join(out,'desktop/smoke.json'),'utf8'));
   const manifest={
-    revision:process.env.GITHUB_SHA ?? execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),
+    // The commit built, which is the release's tag when desktop.yml backfills one from another branch.
+    revision:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),
     platform,arch:process.arch,archive,bytes:statSync(bundle).size,sha256:digest(bundle),
     studio,helper:digest(join(resources,platform==='windows'?'wubl-audio.exe':'wubl-audio')),
     node:process.version,rust:execFileSync('rustc',['--version'],{encoding:'utf8'}).trim(),smoke,
