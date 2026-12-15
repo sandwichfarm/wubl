@@ -151,10 +151,12 @@ before guessing when something is silent.
 ## Tests
 
 `node tests/e2e/levels.mjs` (headless) closes the starter's SUB filter (low-pass at 20 Hz). A scripted agent
-then finds it with `get_levels`, opens the cutoff with `set_param` and measures again. The screenshot below
-comes from that run (`WUBL_SHOTS=1`).
+then finds it with `get_levels`, opens the cutoff with `set_param` and measures again. Next it silences the
+instrument itself (POLY's oscillator mix at 0), and `get_levels` must blame POLY's own settings. The screenshots
+below come from that run (`WUBL_SHOTS=1`).
 
 ![get_levels finding a closed filter](screenshots/agent-levels.png)
+![get_levels blaming a silent instrument](screenshots/agent-levels-instrument.png)
 
 `node tests/e2e/agent.mjs` (headless, part of `pnpm test:e2e`) stubs the Messages API in the page, so it needs no
 key and makes no network requests. It covers:

@@ -44,14 +44,20 @@ export class LevelWindow {
   readonly notes = new Map<number, number>();
   /** Meter reports from the mixer: zero means the audio engine is not running. */
   ticks = 0;
+  /**
+   * Set when the listening time is over. The chain taps see blocks rendered ahead of playback, and the strip meters
+   * see them a horizon plus the output latency later, so the meters keep collecting for that long after this.
+   */
+  chainsDone = false;
 
   stage(chain: number, slot: number, pcm: Float32Array): void {
+    if (this.chainsDone) return;
     const k = `${chain}:${slot}`;
     this.stages.set(k, Math.max(this.stages.get(k) ?? 0, peakOf(pcm)));
   }
-  input(chain: number, pcm: Float32Array): void { this.inputs.set(chain, Math.max(this.inputs.get(chain) ?? 0, peakOf(pcm))); }
-  output(chain: number, pcm: Float32Array): void { this.outputs.set(chain, Math.max(this.outputs.get(chain) ?? 0, peakOf(pcm))); }
-  noteOns(track: number, n: number): void { if (n > 0) this.notes.set(track, (this.notes.get(track) ?? 0) + n); }
+  input(chain: number, pcm: Float32Array): void { if (!this.chainsDone) this.inputs.set(chain, Math.max(this.inputs.get(chain) ?? 0, peakOf(pcm))); }
+  output(chain: number, pcm: Float32Array): void { if (!this.chainsDone) this.outputs.set(chain, Math.max(this.outputs.get(chain) ?? 0, peakOf(pcm))); }
+  noteOns(track: number, n: number): void { if (n > 0 && !this.chainsDone) this.notes.set(track, (this.notes.get(track) ?? 0) + n); }
   meters(peaks: readonly number[], master: readonly [number, number]): void {
     this.ticks++;
     peaks.forEach((p, i) => { this.strips[i] = Math.max(this.strips[i] ?? 0, p); });
@@ -83,6 +89,7 @@ export interface ChainLevels {
   readonly fader?: { readonly mute: boolean; readonly soloedElsewhere: boolean; readonly volume_db: number };
 }
 
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const fmt = (db: number | null) => (db === null ? 'silence' : `${db > 0 ? '+' : ''}${db} dB`);
 
 /**
@@ -100,7 +107,10 @@ export function diagnose(c: ChainLevels, isTrack: boolean): string | null {
     if (inst.db === null) {
       return (c.notes ?? 0) === 0
         ? 'no notes reached the instrument and it made no sound: launch a clip with notes and start the transport, or measure with audition'
-        : `${c.notes} notes reached ${inst.title} but it put out silence: check its own settings (level, envelope attack/sustain, oscillator or sample, its own filter cutoff)`;
+        : `${plural(c.notes ?? 0, 'note')} reached ${inst.title} but it put out silence: check its own settings (level, envelope attack/sustain, oscillator or sample, its own filter cutoff)`;
+    }
+    if ((c.notes ?? 0) > 0 && inst.db < QUIET_DB) {
+      return `${plural(c.notes ?? 0, 'note')} reached ${inst.title} but it put out only ${fmt(inst.db)}, too quiet to hear: check its own settings (its filter cutoff, envelope, level, oscillator or sample) with describe_module`;
     }
     level = inst.db;
     from = inst.title;
@@ -112,7 +122,7 @@ export function diagnose(c: ChainLevels, isTrack: boolean): string | null {
   let worst: { s: StageLevel; drop: number; in: number | null } | null = null;
   for (const s of effects) {
     if (s.bypassed) continue;
-    if (!s.running) { notes.push(`${s.title} (chain ${s.chain}) is ${s.status ?? 'stopped'} and passes nothing through`); continue; }
+    if (!s.running) { notes.push(`${s.title} (chain ${s.chain}) is ${s.status ?? 'stopped'} and skipped: the sound goes around it unprocessed`); continue; }
     if (s.db === null) return `lost at chain ${s.chain} (${s.title}): ${fmt(level)} in from ${from}, silence out: check its settings (filter cutoff and type, mix, gain, threshold) with describe_module`;
     const drop = (level ?? 0) - s.db;
     if (drop >= LOST_DB) return `lost at chain ${s.chain} (${s.title}): ${fmt(level)} in, ${fmt(s.db)} out (${Math.round(drop)} dB down): check its settings (filter cutoff and type, mix, gain) with describe_module`;
@@ -122,9 +132,10 @@ export function diagnose(c: ChainLevels, isTrack: boolean): string | null {
     from = s.title;
   }
   if (c.pre_fader_db !== null && c.post_fader_db === null) {
+    // Only with a cause in hand: the strip meters run behind the chain, so a late or short sound can miss them.
     const f = c.fader;
-    const why = f?.mute ? 'it is muted' : f?.soloedElsewhere ? 'another track is soloed' : f && f.volume_db <= -60 ? `its volume is ${f.volume_db} dB` : 'its fader or pan';
-    return `the chain makes sound (${fmt(c.pre_fader_db)} before the fader) but none comes out of the strip: ${why}`;
+    const why = f?.mute ? 'it is muted' : f?.soloedElsewhere ? 'another track is soloed' : f && f.volume_db <= -60 ? `its volume is ${f.volume_db} dB` : null;
+    if (why) return `the chain makes sound (${fmt(c.pre_fader_db)} before the fader) but none comes out of the strip: ${why}`;
   }
   if (c.post_fader_db !== null && c.post_fader_db > 0) notes.push(`peaks at ${fmt(c.post_fader_db)} after the fader: it clips, turn it down`);
   else if (c.post_fader_db !== null && c.post_fader_db < QUIET_DB) {

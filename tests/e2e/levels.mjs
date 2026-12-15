@@ -41,6 +41,8 @@ function reply(body) {
     return msg([{ type: 'text', text: `${t?.problem ?? 'no problem reported'}. Its cutoff is at the bottom of its range, so I’ll open it.` }, use('p1', 'set_param', { track: 2, chain: 1, param: 'cutoff', value: 1200 })], 'tool_use');
   }
   if (turn === 3) return msg([use('l3', 'get_levels', { track: 2, audition: 48, seconds: 1.5 })], 'tool_use');
+  if (turn === 5) return msg([use('l4', 'get_levels', { track: 2, audition: 48, seconds: 1.5 })], 'tool_use');
+  if (turn === 6) return msg([{ type: 'text', text: `Found it: ${res[0]?.tracks?.[0]?.problem ?? 'no problem reported'}.` }], 'end_turn');
   const t = res[0]?.tracks?.[0];
   const stages = (t?.stages ?? []).map((s) => `${s.title} ${s.peak_db ?? 'silence'}`).join(' → ');
   return msg([{ type: 'text', text: `Fixed: track 2 is audible again (${stages} dB, ${t?.post_fader_db} dB after the fader). fx-filter was low-pass at 20 Hz; it is at 1.2 kHz now.` }], 'end_turn');
@@ -110,6 +112,22 @@ try {
     await page.waitForTimeout(300);
     await page.screenshot({ path: join(root, 'docs/screenshots/agent-levels.png'), clip: { x: 760, y: 0, width: 680, height: 900 } });
   }
+  // The instrument silenced by its own settings (oscillator mix all at 0, the effect left open): get_levels must blame
+  // the instrument and its own settings, not the effect or the fader.
+  await ev(() => { const s = window.__wubl; const id = s.project.tracks[1].instrument.id; for (const [k, v] of Object.entries({ osc1: 0, osc2: 0, sub: 0, noise: 0 })) s.setParam(id, k, v); });
+  await page.locator('[data-agent] textarea').fill('Track 2 went quiet again.');
+  await page.locator('[data-agent] textarea').press('Enter');
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-agent] .t')].at(-1)?.textContent?.startsWith('Found it'), null, { timeout: 60000 })
+    .then(() => check('second turn finished', true), () => check('second turn finished', false));
+  const inst = results[4]?.tracks?.[0];
+  console.log('INFO  silent instrument:', JSON.stringify(inst));
+  if (shots) {
+    await page.locator('[data-agent] .t').last().scrollIntoViewIfNeeded();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: join(root, 'docs/screenshots/agent-levels-instrument.png'), clip: { x: 760, y: 0, width: 680, height: 900 } });
+  }
+  check('silent instrument: the problem names the instrument and its own settings', /notes? reached poly but it put out (only|silence)/.test(inst?.problem ?? '') && /filter cutoff/.test(inst?.problem ?? ''), inst?.problem);
+
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await browser.close();
 } catch (e) {

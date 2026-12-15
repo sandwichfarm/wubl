@@ -18,6 +18,11 @@ describe('levels', () => {
     expect(w.strips).toEqual([0.4, 0.3]);
     expect(w.master).toEqual([0.1, 0.5]);
     expect(w.ticks).toBe(2);
+    w.chainsDone = true;
+    w.stage(2, 0, new Float32Array([0.9]));
+    w.meters([0.6], [0, 0]);
+    expect(w.stages.get('2:0')).toBe(0.5);
+    expect(w.strips[0]).toBe(0.6);
     expect(toDb(1)).toBe(0);
     expect(toDb(0.5)).toBe(-6);
     expect(toDb(0)).toBeNull();
@@ -37,17 +42,18 @@ describe('levels', () => {
   it('blames the module that cut the most when the track ends up too quiet to hear', () => {
     const d = diagnose(track([st(0, 'POLY', -13.9), st(1, 'FILTER', -36.7)], { post_fader_db: -44.7 }), true);
     expect(d).toMatch(/too quiet to hear \(-44.7 dB after the fader\), mostly because of chain 1 \(FILTER\): -13.9 dB in, -36.7 dB out \(23 dB down\)/);
-    expect(diagnose(track([st(0, 'POLY', -50)], { post_fader_db: -58 }), true)).toMatch(/very quiet after the fader.*raise/);
+    expect(diagnose(track([st(0, 'POLY', -30)], { post_fader_db: -58 }), true)).toMatch(/very quiet after the fader.*raise/);
   });
 
   it('skips bypassed effects and flags stopped ones', () => {
     expect(diagnose(track([st(0, 'POLY', -6), st(1, 'FILTER', null, { bypassed: true }), st(2, 'DELAY', -7)]), true)).toBeNull();
-    expect(diagnose(track([st(0, 'POLY', -6), st(1, 'FILTER', null, { running: false, status: 'stopped' }), st(2, 'DELAY', -7)]), true)).toMatch(/FILTER \(chain 1\) is stopped/);
+    expect(diagnose(track([st(0, 'POLY', -6), st(1, 'FILTER', null, { running: false, status: 'stopped' }), st(2, 'DELAY', -7)]), true)).toMatch(/FILTER \(chain 1\) is stopped and skipped/);
   });
 
   it('tells an instrument that got no notes from one that got notes and stayed silent', () => {
     expect(diagnose(track([st(0, 'POLY', null)], { notes: 0 }), true)).toMatch(/no notes reached/);
     expect(diagnose(track([st(0, 'POLY', null)], { notes: 3 }), true)).toMatch(/3 notes reached POLY but it put out silence/);
+    expect(diagnose(track([st(0, 'POLY', -52)], { notes: 2 }), true)).toMatch(/2 notes reached POLY but it put out only -52 dB, too quiet to hear: check its own settings \(its filter cutoff/);
     expect(diagnose(track([st(0, 'POLY', null, { running: false, status: 'stopped' })]), true)).toMatch(/not running \(stopped\)/);
   });
 
@@ -56,6 +62,8 @@ describe('levels', () => {
     expect(diagnose(track(loud, { post_fader_db: null, fader: { mute: true, soloedElsewhere: false, volume_db: 0 } }), true)).toMatch(/muted/);
     expect(diagnose(track(loud, { post_fader_db: null, fader: { mute: false, soloedElsewhere: true, volume_db: 0 } }), true)).toMatch(/another track is soloed/);
     expect(diagnose(track(loud, { post_fader_db: null, fader: { mute: false, soloedElsewhere: false, volume_db: -70 } }), true)).toMatch(/volume is -70 dB/);
+    // No cause: the meters may simply not have caught up, so no verdict.
+    expect(diagnose(track(loud, { post_fader_db: null }), true)).toBeNull();
   });
 
   it('warns about clipping and is quiet when all is well', () => {

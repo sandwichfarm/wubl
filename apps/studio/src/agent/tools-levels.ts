@@ -91,6 +91,9 @@ export const LEVEL_TOOLS: readonly AgentTool[] = [
         } else {
           await new Promise((r) => setTimeout(r, ms));
         }
+        // Let the strip meters catch up with what the chains rendered ahead.
+        tap.window.chainsDone = true;
+        await new Promise((r) => setTimeout(r, studio.horizonMs + studio.audio.latency * 1000 + 60));
       } finally {
         tap.close();
       }
