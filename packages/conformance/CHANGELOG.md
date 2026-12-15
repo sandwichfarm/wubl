@@ -1,5 +1,14 @@
 # @wubl/conformance
 
+## 0.5.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/device@0.5.0
+  - @wubl/protocol@0.5.0
+  - @wubl/sdk@0.5.0
+
 ## 0.4.0
 
 ### Patch Changes
