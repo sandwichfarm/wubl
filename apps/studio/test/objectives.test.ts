@@ -99,3 +99,16 @@ describe('objectives: finding the melody', () => {
   });
 });
 
+describe('objectives: judgements', () => {
+  it('reports by-ear judgements on measured criteria and preserve items too', async () => {
+    const { report } = await import('../src/objectives.ts');
+    const o = { id: 'o', goal: 'g', preserve: ['main melody'], evaluate: ['transient clarity'], max_iterations: 4, by: 'agent', at: 0, status: 'open',
+      criteria: [{ text: 'transient clarity', probe: 'crest_db', better: 'up' }], keep: [{ text: 'main melody', probe: 'notes:lead' }],
+      baseline: { measures: { 'transient clarity': 9 } },
+      iterations: [{ n: 1, at: 0, note: 'x', measures: { 'transient clarity': 10 }, drift: { 'main melody': 0 }, judged: { 'transient clarity': 'better: snappier', 'main melody': 'same' } }] } as unknown as Objective;
+    const r = report(o);
+    expect(r.criteria[0]).toMatchObject({ judgements: ['better: snappier'] });
+    expect(r.preserve[0]).toMatchObject({ judgements: ['same'] });
+  });
+});
+

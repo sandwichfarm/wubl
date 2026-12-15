@@ -206,11 +206,13 @@ export function report(o: Objective) {
         criterion: c.text, measured_by: `${c.probe}${c.unit ? ` (${c.unit})` : ''}, better ${c.better}`, baseline: base,
         per_iteration: o.iterations.map((it) => it.measures[c.text] ?? null),
         vs_baseline: vsBase, vs_previous: vsPrev, reading: movement(c.better, vsBase),
+        ...(o.iterations.some((it) => it.judged?.[c.text]) ? { judgements: o.iterations.map((it) => it.judged?.[c.text] ?? null) } : {}),
       };
     }),
     preserve: o.keep.map((k) => {
       const d = last ? last.drift[k.text] ?? null : 0;
-      return { item: k.text, watched_by: k.probe === 'judged' ? 'your ears (judged)' : k.probe, drift: d, kept: k.probe === 'judged' ? null : kept(k.probe.split(':')[0]!, d) };
+      const judgements = o.iterations.some((it) => it.judged?.[k.text]) ? { judgements: o.iterations.map((it) => it.judged?.[k.text] ?? null) } : {};
+      return { item: k.text, watched_by: k.probe === 'judged' ? 'your ears (judged)' : k.probe, drift: d, kept: k.probe === 'judged' ? null : kept(k.probe.split(':')[0]!, d), ...judgements };
     }),
     notes: o.iterations.map((it) => ({ n: it.n, note: it.note })),
     ...(o.chosen !== undefined ? { chosen: o.chosen === 0 ? 'baseline' : o.chosen, outcome: o.outcome ?? null } : {}),
