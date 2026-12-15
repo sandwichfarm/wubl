@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wubl docs: make music, or build modules</title>
+<meta name="description" content="Documentation for wubl, the music workstation that runs in your browser. Musicians start with the guide; module authors and integrators start with the developer docs.">
+<link rel="canonical" href="https://docs.wubl.one/">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="alternate" type="text/markdown" href="https://docs.wubl.one/index.md" title="This page as Markdown">
+<link rel="alternate" type="text/plain" href="https://docs.wubl.one/llms.txt" title="llms.txt">
+<link rel="sitemap" type="application/xml" href="/sitemap.xml">
+<meta name="theme-color" content="#0A0A0C">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="wubl docs">
+<meta property="og:url" content="https://docs.wubl.one/">
+<meta property="og:title" content="wubl docs">
+<meta property="og:description" content="Documentation for wubl, the music workstation that runs in your browser: a guide for musicians and docs for developers.">
+<meta name="twitter:card" content="summary">
+<link rel="preload" href="/fonts/space-grotesk-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+<script type="application/ld+json">{{JSONLD}}</script>
+<style>
+@font-face{font-family:'Space Grotesk';font-weight:400;font-display:swap;src:url(/fonts/space-grotesk-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Space Grotesk';font-weight:700;font-display:swap;src:url(/fonts/space-grotesk-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:'JetBrains Mono';font-weight:400;font-display:swap;src:url(/fonts/jetbrains-mono-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'JetBrains Mono';font-weight:700;font-display:swap;src:url(/fonts/jetbrains-mono-latin-700-normal.woff2) format('woff2')}
+:root{--ground:#0A0A0C;--panel:#0F0F12;--line:#22222A;--text:#EDEDF0;--muted:#9A9AA6;--q:#3D7BFF;--r:#FF6B1A;--mono:'JetBrains Mono',ui-monospace,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--text);font-family:'Space Grotesk',ui-sans-serif,system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column}
+a{color:var(--text);text-decoration:none}
+a:focus-visible{outline:2px solid var(--r);outline-offset:3px}
+.skip{position:absolute;left:-999px}.skip:focus{left:16px;top:16px;background:var(--r);color:var(--ground);padding:8px 12px;z-index:9}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:20px 40px;border-bottom:1px solid var(--line)}
+.mark{display:flex;align-items:baseline;gap:10px}.mark b{font-size:26px;letter-spacing:-.03em}.mark span,.label{font:500 12px var(--mono);letter-spacing:.12em;color:var(--muted)}
+header nav ul{display:flex;gap:28px;flex-wrap:wrap;list-style:none;margin:0;padding:0;font:500 12px var(--mono);letter-spacing:.12em}
+header nav a:hover{color:var(--r)}
+main{flex-grow:1;width:100%;max-width:1200px;margin:0 auto;padding:72px 40px 48px;display:flex;flex-direction:column;gap:48px}
+h1{margin:0;font-size:clamp(44px,7vw,64px);line-height:1;letter-spacing:-.04em}
+.lede{margin:16px 0 0;max-width:760px;font-size:20px;line-height:1.5;color:var(--muted)}
+.fork{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:24px}
+.road{display:flex;flex-direction:column;gap:20px;padding:36px;min-height:340px;color:var(--ground)}
+.road.guide{background:var(--r)}.road.dev{background:var(--q)}
+.road:hover{outline:3px solid var(--text);outline-offset:-3px}
+.road .top{display:flex;justify-content:space-between;font:700 13px var(--mono);letter-spacing:.12em}
+.road h2{margin:0;font-size:48px;line-height:1;letter-spacing:-.03em}.road.dev h2{font-family:var(--mono);letter-spacing:-.04em}
+.road p{margin:0;font-size:18px;line-height:1.45;max-width:460px}
+.road ul{margin:auto 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:8px;font:500 12px var(--mono);letter-spacing:.08em}
+.road li{border:1.5px solid var(--ground);padding:6px 10px}
+.agents{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1px;background:var(--line);border:1px solid var(--line)}
+.agents>*{background:var(--panel);padding:20px 24px;display:flex;flex-direction:column;gap:6px}
+.agents h2{margin:0}.agents p{margin:0;font-size:15px;line-height:1.45}
+.agents a code{font:500 15px var(--mono)}.agents a span{font-size:14px;color:var(--muted)}.agents a:hover code{color:var(--r)}
+footer{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between;padding:10px 40px;border-top:1px solid var(--line);background:var(--panel);font:500 11px var(--mono);letter-spacing:.12em;color:var(--muted)}
+footer .dot{color:#1FD18A}footer a{color:var(--muted);text-decoration:underline;text-underline-offset:3px}
+@media (max-width:640px){header,main,footer{padding-left:20px;padding-right:20px}main{padding-top:40px}.road{padding:24px;min-height:0}.road h2{font-size:36px}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the two paths</a>
+<header>
+  <a class="mark" href="/" aria-label="wubl docs home"><b>wubl</b><span>DOCS</span></a>
+  <nav aria-label="Site">
+    <ul>
+      <li><a href="/guide/">GUIDE</a></li>
+      <li><a href="/dev/">DEVELOPERS</a></li>
+      <li><a href="https://wubl.one">OPEN THE STUDIO ↗</a></li>
+      <li><a href="https://github.com/sandwichfarm/wubl">GITHUB ↗</a></li>
+    </ul>
+  </nav>
+</header>
+<main id="main">
+  <div>
+    <h1>Two ways in.</h1>
+    <p class="lede">wubl is a music workstation that runs in your browser. Its instruments and effects are modules that anyone can build. Choose the path that matches what you came to do.</p>
+  </div>
+  <div class="fork">
+    <a class="road guide" href="/guide/">
+      <span class="top"><span>R · GUIDE</span><span>/guide/</span></span>
+      <h2>Make music</h2>
+      <p>Learn the studio: your first track, clips and scenes, the timeline, mixing, loading modules and working with the agent.</p>
+      <ul aria-label="In the guide"><li>TUTORIALS</li><li>HOW-TO</li><li>EXPLAINERS</li><li>EVERY KEY</li></ul>
+    </a>
+    <a class="road dev" href="/dev/">
+      <span class="top"><span>Q · DEVELOPERS</span><span>/dev/</span></span>
+      <h2>Build modules</h2>
+      <p>The device protocol over NAP-INC, message schemas, the SDK, the wubl CLI, conformance, publishing, and driving wubl from an agent.</p>
+      <ul aria-label="In the developer docs"><li>PROTOCOL {{PROTOCOL}}</li><li>SCHEMAS</li><li>CLI</li><li>AGENT TOOLS</li></ul>
+    </a>
+  </div>
+  <section class="agents" aria-labelledby="for-agents">
+    <div>
+      <h2 id="for-agents" class="label">FOR AGENTS</h2>
+      <p>Every page has a Markdown twin at the same address ending in <code>.md</code>.</p>
+    </div>
+    <a href="/llms.txt"><code>/llms.txt</code><span>An index of both suites</span></a>
+    <a href="/guide/llms-full.txt"><code>/guide/llms-full.txt</code><span>The whole guide in one file</span></a>
+    <a href="/dev/llms-full.txt"><code>/dev/llms-full.txt</code><span>The whole developer docs in one file</span></a>
+  </section>
+</main>
+<footer>
+  <span><span class="dot" aria-hidden="true">●</span> DOCS BUILT FROM main @ {{SHA}}</span>
+  <span>PROTOCOL {{PROTOCOL}}</span>
+  <span><a href="/sitemap.xml">SITEMAP</a> · <a href="https://github.com/sandwichfarm/wubl">SANDWICHFARM/WUBL</a></span>
+</footer>
+</body>
+</html>

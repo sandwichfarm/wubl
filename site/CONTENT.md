@@ -1,0 +1,56 @@
+# Content strategy for docs.wubl.one
+
+This file is the brief for anyone, person or agent, who writes or edits the docs. Read it before you add a page.
+
+## One domain, three sites
+
+| Path | Site | Reader | Accent |
+|---|---|---|---|
+| `/` | portal (`site/portal`) | anyone; sends them to one of the two suites | both |
+| `/guide/` | user guide (`site/guide`, VitePress) | musicians, and the agents that help them | orange `#FF6B1A` (R) |
+| `/dev/` | developer docs (`site/dev`, VitePress) | module authors, integrators, and coding agents | blue `#3D7BFF` (Q) |
+
+Both suites share one theme (`site/shared`): the wubl black ground, Space Grotesk and JetBrains Mono, no gradients and no shadows, and a status-bar footer. A suite is recognisable by its accent, its badge (GUIDE or DEV), and its density. The guide is roomy prose, and the developer docs set navigation and headings in mono and pack more onto a page.
+
+## The guide (`/guide/`)
+
+**Reader:** someone who wants to make music in wubl. They may never have used a DAW, or they may know Live well. Some are agents helping a musician, and they need the same facts in the same words.
+
+**Tone:** second person, present tense and short sentences. Lead with what the reader is about to do. Name keys and on-screen labels exactly as the studio shows them (`SPACE`, `FILE → New`, `LOAD`). Be friendly without being chatty: no exclamation marks and no "simply" or "just".
+
+**Words:** an instrument or effect is a **module**. Never write "napplet", "NIP-5D", "NAP-INC", "kehto" or "kernl" in the guide; the check fails the build if you do. Use "studio" for the app, and "track", "clip", "scene", "region", "timeline" and "encoder" as the studio uses them.
+
+**Shape (Diátaxis):**
+- **Start:** a tutorial that takes the reader from nothing to a result, with numbered steps. Each tutorial says how long it takes and what the reader will have at the end.
+- **Guides:** how-to pages, one task each, titled with a verb ("Arrange on the timeline").
+- **Concepts:** explainers that answer "why does it work like this?", with no steps.
+- **Reference:** generated from the studio's source (every key, every bundled module). Don't edit these pages by hand.
+
+## The developer docs (`/dev/`)
+
+**Reader:** someone building a module, a tool or an agent integration, or reading the protocol to implement it elsewhere. Many readers are coding agents, so every claim must be exact and checkable.
+
+**Tone:** precise, neutral and dense. State contracts with MUST, SHOULD and MAY when they are normative. Show types, message shapes and commands before prose about them. Name the source file that defines each thing.
+
+**Words:** "module" is the product word, and "device" is the code word (`@wubl/device`, `DeviceDefinition`, `runDevice`). "napplet", NIP-5D and NAP-INC are fine here, because they are the implementation.
+
+**Shape:**
+- **Start:** build, check and publish a first module.
+- **Protocol:** overview, lifecycle, timing and the render horizon, encodings, versioning. Written by hand, and it links to the reference for exact fields.
+- **SDK, CLI and tooling, agents, architecture:** written pages.
+- **Reference:** generated at build time from `packages/protocol`, `packages/cli`, `apps/studio/src/agent/tools.ts` and `devices/*`: messages, events, JSON Schemas, CLI help and agent tools. Don't edit these pages by hand.
+
+## No drift
+
+- **Reference pages are generated on every build** (`site/scripts/generate.mjs`) and never committed. A change to the protocol, the CLI, the agent tools, the keymap or a bundled module changes the docs in the same deploy.
+- **Prose is checked against the source** (`site/scripts/check.mjs`, run in CI on every PR). Backticked agent tool names, protocol message types, `wubl` subcommands and bundled module names must exist in the code. The guide must not use implementation words. Every page needs a title, a description, one `<h1>`, a canonical URL, JSON-LD and a Markdown twin. VitePress fails the build on dead links.
+- **Shared facts come from one place:** the protocol version, module count and key list are imported from source, never typed into prose.
+- **Document `main` only.** Features on open branches get their pages in the PR that merges them.
+
+## Agent-ready and SEO
+
+- Every page has a Markdown twin at the same path with `.md` (served as `text/markdown`).
+- `/llms.txt` indexes both suites. `/guide/llms.txt`, `/dev/llms.txt`, `/guide/llms-full.txt` and `/dev/llms-full.txt` hold each suite, as an index and in full.
+- `/robots.txt` allows search and AI agents by name and points to `/sitemap.xml`, a sitemap index of the three sites.
+- Each page has `<link rel="canonical">`, Open Graph tags and JSON-LD (`TechArticle` or `HowTo` and a `BreadcrumbList`, plus `WebSite` and `SoftwareApplication` on the homes). The HTML is semantic: landmarks, one `<h1>`, a heading order and real links.
+- The page `description` in frontmatter is a full sentence of up to 160 characters that says what the reader will get.
