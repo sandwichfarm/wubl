@@ -139,11 +139,11 @@ export function driftOf(keep: readonly Probe[], base: Project, now: Project, bas
   return out;
 }
 
-/** Whether a drift still keeps the thing: notes and sound untouched, tone within 10%, loudness within 1 LU, tempo the same. */
+/** Whether a drift still keeps the thing: notes and sound untouched, tone no more than 10% brighter (darker keeps darkness), loudness within 1 LU, tempo the same. */
 export function kept(probe: string, drift: number | null): boolean | null {
   if (drift === null) return null;
   if (probe.startsWith('notes') || probe.startsWith('sound') || probe === 'tempo') return drift === 0;
-  if (probe === 'centroid') return Math.abs(drift) <= 10;
+  if (probe === 'centroid') return drift <= 10;
   if (probe === 'loudness') return Math.abs(drift) <= 1;
   return null;
 }

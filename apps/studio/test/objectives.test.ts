@@ -49,7 +49,8 @@ describe('objectives: drift and keeping', () => {
     expect(kept('notes', 0)).toBe(true);
     expect(kept('notes', 0.25)).toBe(false);
     expect(kept('centroid', 8)).toBe(true);
-    expect(kept('centroid', -12)).toBe(false);
+    expect(kept('centroid', -12)).toBe(true); // darker still keeps darkness
+    expect(kept('centroid', 12)).toBe(false);
     expect(kept('loudness', 0.5)).toBe(true);
     expect(kept('loudness', 1.5)).toBe(false);
     expect(kept('tempo', 0)).toBe(true);

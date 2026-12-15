@@ -113,10 +113,13 @@ export const OBJECTIVE_TOOLS: readonly AgentTool[] = [
           if (!evaluate.length) throw new ToolError('evaluate: what to listen for, e.g. ["contrast with preceding section", "transient clarity"]');
           const preserve = strList(a.preserve, 'preserve');
           const r = a.range as { section?: unknown; bars?: unknown } | undefined;
-          const range = r && typeof r === 'object'
+          const given = r && typeof r === 'object'
             ? (r.section !== undefined ? { section: str(r.section, 'range.section', 40) }
               : Array.isArray(r.bars) && r.bars.length === 2 ? { bars: [intIn(r.bars[0], 1, 4096, 'range.bars'), intIn(r.bars[1], 1, 4096, 'range.bars')] as const } : undefined)
             : undefined;
+          // No range: pin the default (loop or song bars) so every iteration renders the same stretch.
+          const dflt = given ? null : rangeOf(store, undefined);
+          const range = given ?? (dflt?.kind === 'bars' ? { bars: [dflt.from, dflt.to] as const } : undefined);
           if (range?.section && !(contextOf(p).sections ?? []).some((s) => s.name.toLowerCase() === range.section!.toLowerCase())) throw new ToolError(`no section "${range.section}": sections list`);
           const criteria = evaluate.map(criterionProbe), keep = preserve.map(preserveProbe);
           const base = { range, criteria };
