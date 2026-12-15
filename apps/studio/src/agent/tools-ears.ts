@@ -83,6 +83,9 @@ export function runs(xs: readonly number[]): string {
  * An assessment as the model reads it: what it was judged against, the measurements too short or too repetitive to
  * read (with why), and the readings, each with a confidence, a stance and its basis.
  */
+/** Readings less sure than this are counted, not spelled out: they cost tokens and invite action on a hunch. */
+const MIN_CONFIDENCE = 0.2;
+
 export function assessmentOut(a: Assessment): object {
   const c = a.context;
   const caveats = Object.fromEntries(a.measured.filter((m) => m.caveat && m.value !== null).map((m) => [m.id, `${m.reliability < 0.5 ? 'not read: ' : ''}${m.caveat}`]));
@@ -91,7 +94,8 @@ export function assessmentOut(a: Assessment): object {
     passage: `${c.seconds} s${c.bars ? `, ${c.bars} bars` : ''}${c.repeating ? `, repeating (${c.repeating_why})` : ''}`,
     ...(Object.keys(c.intent.wants).length || Object.keys(c.intent.avoids).length ? { brief_intent: { ...(Object.keys(c.intent.wants).length ? { wants: Object.keys(c.intent.wants) } : {}), ...(Object.keys(c.intent.avoids).length ? { avoids: Object.keys(c.intent.avoids) } : {}) } } : {}),
     ...(Object.keys(caveats).length ? { caveats } : {}),
-    readings: a.readings.map((r) => ({ says: r.text, confidence: r.confidence, stance: r.stance, basis: r.basis })),
+    readings: a.readings.filter((r) => r.confidence >= MIN_CONFIDENCE).map((r) => ({ says: r.text, confidence: r.confidence, stance: r.stance, basis: r.basis })),
+    ...(a.readings.some((r) => r.confidence < MIN_CONFIDENCE) ? { unsure: a.readings.filter((r) => r.confidence < MIN_CONFIDENCE).length } : {}),
   };
 }
 

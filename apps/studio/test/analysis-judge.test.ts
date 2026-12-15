@@ -24,7 +24,7 @@ describe('minimum durations', () => {
     const lra = a.measured.find((m) => m.id === 'lra')!;
     expect(lra.value).toBe(1.4);
     expect(lra.reliability).toBe(0);
-    expect(lra.caveat).toMatch(/30 s or more of music that changes; this is 1\.5 s$/);
+    expect(lra.caveat).toBe('loudness range needs 30 s or more of music that changes; this is 1.5 s');
     expect(a.measured.find((m) => m.id === 'tilt')!.reliability).toBe(0);
     expect(a.readings.some((r) => r.about.includes('tilt') || r.about.includes('lra'))).toBe(false);
   });
@@ -88,7 +88,8 @@ describe('a deliberately dark, sub-heavy production', () => {
     expect(a.readings.filter((r) => r.stance === 'outside')).toEqual([]);
     const tilt = a.readings.find((r) => r.about.includes('tilt'))!;
     expect(tilt.stance).toBe('intended');
-    expect(tilt.text).toMatch(/the brief asks for this \("dark"\)/);
+    expect(tilt.text).toMatch(/consistent with the brief's "dark"$/);
+    expect(tilt.confidence).toBeLessThanOrEqual(0.7);
   });
 
   it('when the brief warns against darkness, the reading says so', () => {
@@ -138,11 +139,13 @@ describe('profiles and intent', () => {
   });
 
   it('reads wants and avoids from every part of the brief, with negation', () => {
-    const i = intentOf(brief({ mood: ['intimate', 'nocturnal'], production: { low_end: 'warm and controlled' }, constraints: ['Avoid overly bright leads'], text: 'Wide but never harsh. Not too loud.' }));
-    expect([...i.wants.dark!].sort()).toEqual(['nocturnal', 'warm']);
+    const i = intentOf(brief({ mood: ['intimate', 'warm'], production: { low_end: 'warm and controlled, sub heavy', top: 'dusty' }, constraints: ['Avoid overly bright leads'], text: 'Wide but never harsh. Not too compressed.' }));
+    // "warm" under low_end is about the low end, not the top: only the mood's "warm" and the top's "dusty" count as dark.
+    expect([...i.wants.dark!].sort()).toEqual(['dusty', 'warm']);
+    expect(i.wants.heavy_low).toEqual(['sub heavy']);
     expect(i.avoids.bright).toEqual(['bright']);
     expect(i.wants.wide).toEqual(['wide']);
-    expect(i.avoids.dense).toEqual(['loud']);
+    expect(i.avoids.dense).toEqual(['compressed']);
     expect(intentOf(undefined)).toEqual({ wants: {}, avoids: {} });
   });
 });

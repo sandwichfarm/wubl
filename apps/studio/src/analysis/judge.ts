@@ -23,7 +23,7 @@ import type { Loudness, Masking, Spectrum, Stereo } from './audio.ts';
  */
 export const MIN_SECONDS: Readonly<Record<string, { readonly min: number; readonly full: number; readonly why: string }>> = {
   lufs: { min: 3, full: 10, why: 'integrated loudness needs at least 3 s (several 400 ms blocks)' },
-  lra: { min: 30, full: 90, why: 'loudness range describes how a whole piece moves, and needs 30 s or more of music that changes' },
+  lra: { min: 30, full: 90, why: 'loudness range needs 30 s or more of music that changes' },
   crest: { min: 1, full: 4, why: 'crest factor needs at least 1 s' },
   spectrum: { min: 2, full: 8, why: 'the spectrum needs at least 2 s to average out single notes' },
   stereo: { min: 1, full: 4, why: 'stereo image needs at least 1 s' },
@@ -96,16 +96,24 @@ function hasWord(text: string, w: string): boolean {
 
 /** Character traits a brief can ask for, and the words that say so. */
 export const TRAITS: Readonly<Record<string, readonly string[]>> = {
-  dark: ['dark', 'darker', 'warm', 'warmer', 'mellow', 'muffled', 'murky', 'dusty', 'lo-fi', 'lofi', 'lo fi', 'vintage', 'tape', 'muted', 'underwater', 'smoky', 'hazy', 'dull', 'soft top', 'rolled off', 'rolled-off', 'subdued', 'nocturnal', 'gloomy'],
-  bright: ['bright', 'brighter', 'crisp', 'airy', 'sparkly', 'sparkling', 'shimmering', 'shiny', 'brilliant', 'glassy', 'crystalline', 'open top', 'sizzle'],
-  heavy_low: ['sub-heavy', 'sub heavy', 'bass-heavy', 'bass heavy', 'heavy bass', 'deep bass', 'big low end', 'heavy low end', 'subby', 'rumble', 'rumbling', '808', '808s', 'wobble', 'boomy', 'weighty', 'chest', 'massive low end', 'sub bass', 'subs'],
+  dark: ['dark', 'darker', 'warm', 'warmer', 'mellow', 'muffled', 'murky', 'dusty', 'lo-fi', 'lofi', 'lo fi', 'underwater', 'dull', 'rolled off', 'rolled-off', 'gloomy'],
+  bright: ['bright', 'brighter', 'crisp', 'airy', 'sparkly', 'sparkling', 'shimmering', 'shiny', 'brilliant', 'glassy', 'crystalline', 'sizzle'],
+  heavy_low: ['sub-heavy', 'sub heavy', 'bass-heavy', 'bass heavy', 'heavy bass', 'deep bass', 'big low end', 'heavy low end', 'subby', 'rumble', 'rumbling', '808', '808s', 'wobble', 'boomy', 'weighty', 'massive low end'],
   light_low: ['thin', 'lean low end', 'light low end', 'no bass', 'bassless', 'tinny'],
-  dense: ['compressed', 'squashed', 'crushed', 'pumping', 'pump', 'slammed', 'loud', 'wall of sound', 'dense', 'saturated', 'distorted', 'aggressive', 'in your face', 'brickwalled', 'limited', 'sidechained', 'relentless'],
-  dynamic: ['dynamic', 'dynamics', 'breathing', 'breathe', 'natural', 'cinematic', 'quiet', 'delicate', 'gentle', 'soft', 'sparse', 'open', 'uncompressed', 'transient', 'punchy'],
-  steady: ['hypnotic', 'repetitive', 'loop', 'loop-based', 'droning', 'drone', 'static', 'steady', 'constant', 'minimal', 'trance-like'],
-  wide: ['wide', 'wider', 'spacious', 'immersive', 'expansive', 'panoramic', 'huge', 'enveloping'],
-  narrow: ['mono', 'narrow', 'centred', 'centered', 'focused', 'tight stereo', 'mono-compatible', 'mono compatible', 'club mono'],
+  dense: ['compressed', 'squashed', 'crushed', 'pumping', 'slammed', 'wall of sound', 'dense', 'saturated', 'distorted', 'brickwalled', 'brick-walled', 'sidechained', 'relentless'],
+  dynamic: ['dynamic', 'breathing', 'breathe', 'cinematic', 'delicate', 'uncompressed', 'transient'],
+  steady: ['hypnotic', 'repetitive', 'loop-based', 'droning', 'drone', 'steady', 'constant', 'trance-like'],
+  wide: ['wide', 'wider', 'spacious', 'immersive', 'expansive', 'panoramic', 'enveloping'],
+  narrow: ['mono', 'narrow', 'centred', 'centered', 'mono-compatible', 'mono compatible', 'club mono'],
 };
+
+/** Production notes are about an area: words there only count for that area's traits ("low end: warm" says nothing about the top). */
+const AREAS: readonly { readonly key: RegExp; readonly traits: readonly string[] }[] = [
+  { key: /low|bass|sub|kick|bottom/, traits: ['heavy_low', 'light_low'] },
+  { key: /top|high|air|treble|cymbal|hat/, traits: ['dark', 'bright'] },
+  { key: /dynamic|compress|loud|master|level/, traits: ['dense', 'dynamic', 'steady'] },
+  { key: /space|stereo|width|wide|image|pan/, traits: ['wide', 'narrow'] },
+];
 
 const NEGATORS = ['not', 'no', 'never', 'avoid', 'avoiding', 'without', 'less', "don't", 'dont', 'nothing', 'too', 'overly', 'excessive', 'excessively'];
 
@@ -120,13 +128,14 @@ export interface Intent {
 export function intentOf(brief: Brief | undefined): Intent {
   const wants: Record<string, string[]> = {}, avoids: Record<string, string[]> = {};
   if (!brief) return { wants, avoids };
-  const phrases = [
-    ...(brief.genre ?? []), ...(brief.mood ?? []), ...Object.entries(brief.production ?? {}).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`),
-    ...(brief.constraints ?? []), ...(brief.text ? brief.text.split(/[.;\n!?]+/) : []),
+  const phrases: { text: string; only?: readonly string[] }[] = [
+    ...[...(brief.genre ?? []), ...(brief.mood ?? []), ...(brief.constraints ?? []), ...(brief.text ? brief.text.split(/[.;\n!?]+/) : [])].map((text) => ({ text })),
+    ...Object.entries(brief.production ?? {}).map(([k, v]) => ({ text: v, only: AREAS.find((a) => a.key.test(k.toLowerCase()))?.traits })),
   ];
-  for (const raw of phrases) {
+  for (const { text: raw, only } of phrases) {
     const s = raw.toLowerCase();
     for (const [trait, words] of Object.entries(TRAITS)) {
+      if (only && !only.includes(trait)) continue;
       for (const w of words) {
         const esc = w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         const re = new RegExp(`(^|[^a-z0-9])${esc}($|[^a-z0-9])`, 'g');
@@ -296,7 +305,7 @@ export function assess(input: AssessInput): Assessment {
   if (L) {
     put('lufs', L.integrated_lufs, 'LUFS', 'lufs', repeating && of === 'mix' ? { cap: 0.8, why: 'the loudness of this passage; a whole song can differ' } : undefined);
     put('true_peak', L.true_peak_dbtp, 'dBTP', null);
-    put('lra', L.range_lu, 'LU', 'lra', repeating ? { cap: 0.2, why: `this passage repeats (${repeating_why}), so its loudness range says nothing about compression` } : undefined);
+    put('lra', L.range_lu, 'LU', 'lra', repeating ? { cap: 0.2, why: `this passage repeats (${repeating_why}): its loudness range says nothing about compression` } : undefined);
     put('crest', L.crest_db, 'dB', 'crest');
   }
   if (S) {
@@ -331,7 +340,7 @@ export function assess(input: AssessInput): Assessment {
     else if (S.correlation !== null && S.correlation < 0 && r > 0) say({ text: `correlation ${fmt(S.correlation)}: more out of phase than in; check it in mono${intent.wants.wide ? ' (the brief asks for width, but this costs mono playback)' : ''}`, confidence: 0.75 * r, stance: 'technical', about: ['correlation'], basis: 'technical' });
     if (S.balance_db !== null && Math.abs(S.balance_db) > 1.5 && r > 0) say({ text: `${S.balance_db > 0 ? 'left' : 'right'} is ${Math.abs(S.balance_db).toFixed(1)} dB louder overall`, confidence: 0.5 * r, stance: 'info', about: ['balance'], basis: 'technical' });
   }
-  if (L && of === 'mix' && L.integrated_lufs !== null && L.integrated_lufs > -14 && (rel.lufs ?? 0) > 0) {
+  if (L && of === 'mix' && L.integrated_lufs !== null && L.integrated_lufs > -11 && (rel.lufs ?? 0) > 0) {
     say({ text: `at ${fmt(L.integrated_lufs, ' LUFS')}, services that normalise to −14 LUFS play it about ${(L.integrated_lufs + 14).toFixed(0)} dB quieter`, confidence: 0.9 * (rel.lufs ?? 0), stance: 'info', about: ['lufs'], basis: 'technical' });
   }
 
@@ -357,7 +366,8 @@ export function assess(input: AssessInput): Assessment {
       if (wanted?.length && warned?.length && !ro.own) {
         say({ text: `${base}; the brief both asks for it (${wanted.map((w) => `"${w}"`).join(', ')}) and warns against too much (${warned.map((w) => `"${w}"`).join(', ')}): your call`, confidence: reliability * margin * sourceWeight(false), stance: 'outside', about: [id], basis: `brief: ${trait}, within limits` });
       } else if (wanted?.length && !ro.own) {
-        say({ text: `${base}; the brief asks for this (${wanted.map((w) => `"${w}"`).join(', ')}), so it reads as intended`, confidence: reliability * 0.8, stance: 'intended', about: [id], basis: `brief: ${trait}` });
+        // As sure as the departure itself, no surer: a keyword match is not proof of intent.
+        say({ text: `${base}; consistent with the brief's ${wanted.map((w) => `"${w}"`).join(', ')}`, confidence: reliability * margin * sourceWeight(false) * extraWeight, stance: 'intended', about: [id], basis: `brief: ${trait}` });
       } else if (warned?.length) {
         say({ text: `${base}; the brief warns against this (${warned.map((w) => `"${w}"`).join(', ')})`, confidence: reliability * margin * Math.min(1, sourceWeight(ro.own) + 0.2), stance: 'warned', about: [id], basis: `brief: avoid ${trait}` });
       } else {
@@ -435,6 +445,7 @@ export function targetsFrom(name: string, m: { loudness: Loudness; stereo: Stere
     tilt: around(m.spectrum.tilt_db_per_oct, 1),
     width: m.stereo.width === null ? undefined : { max: Math.round((m.stereo.width + 0.3) * 100) / 100 },
   };
-  for (const g of Object.keys(GROUPS) as (keyof typeof GROUPS)[]) out[g] = around(groupShare(m.spectrum, g), g === 'high' ? 3 : 2);
+  // A group's share of the whole can't pass 0 dB.
+  for (const g of Object.keys(GROUPS) as (keyof typeof GROUPS)[]) { const r = around(groupShare(m.spectrum, g), g === 'high' ? 3 : 2); out[g] = r && { min: r.min, max: Math.min(0, r.max!) }; }
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined)) as Targets;
 }

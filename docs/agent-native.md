@@ -101,7 +101,13 @@ Analysis informs the musician's judgement; it does not replace it. `analysis/aud
 
 - **Context**: what the readings were judged against. In order: your targets (`brief.targets`, set in the BRIEF pane or with `brief targets`, typed or measured on a reference recording), a profile you picked, a profile the brief's genre picks (lo-fi, house/techno, bass music, hip-hop, pop, rock, ambient, acoustic/jazz/classical), or a general one. The built-in profiles are rough ranges for finished masters, not calibrated against a measured corpus, so confidence from them is capped (0.7 for a genre match, 0.5 for the general profile). Intent is read from the brief's genre, mood, production notes, constraints and prose, and a negation before a word ("avoid overly bright", "not too dark") turns it into a warning.
 
-Confidence = reliability of the measurement × how far outside the range it is × trust in what it was judged against. A shortfall in loudness or an excess of crest against a profile of finished masters gets 0.6 of that, because an unmastered mix normally reads that way.
+Confidence:
+
+- `outside`, `warned` and `intended` = reliability of the measurement × how far outside the range it is (0.4 at the edge, 1 at a clear miss) × trust in what it was judged against (your targets 1, measured on a reference 0.9, a genre profile 0.7, the general profile 0.5). A shortfall in loudness or an excess of crest against a profile of finished masters gets a further 0.6, because an unmastered mix normally reads that way. An `intended` reading is never surer than the departure itself: a keyword in the brief is a hint about intent, not proof of it.
+- `technical` is fixed per fact (clipping 0.95, mono cancellation 0.9, phase 0.75) × the measurement's reliability.
+- Tools list readings at 0.2 or above and count the rest as `unsure`; the EARS pane shows them all.
+
+Intent words in `production` notes count only for their area: "low end: warm" says something about the low end, not that the top should be dark.
 
 Two more rules remove readings that used to be wrong. Band shares are zero-sum: a sub-heavy or dark mix is short of mids and highs *because* of its lean. The lean is reported once (tilt, the low end or the top end), and deficits on the far side of it are not reported again as "muffled", "dull", "scooped" or "no air". Low loudness range alone reads as "little change in loudness" and suggests compression only when crest is also low. A single stem and a reference recording get measurements and technical facts, never mix-balance readings.
 
@@ -111,4 +117,6 @@ The same dark, sub-heavy render of a four-bar loop under a dark dubstep brief, b
 |---|---|
 | "loudness range 0.7 LU: dynamics are very compressed" · "muffled: high_mid is 22.3 dB below a typical mix's share" · "dull: presence is 24.6 dB below a typical mix's share" | caveat: LRA not read (a 7.7 s loop) · outside 0.34: quieter than usual, as a mix before mastering often is · outside 0.24: crest above the profile, likewise · intended 0.78: little top end, which the brief asks for |
 
-Tests: `apps/studio/test/analysis-judge.test.ts` (both cases above, targets, profiles, negation, stems, technical facts) and the context checks in `tests/e2e/ears.mjs`.
+Cost, measured by `tests/e2e/ears.mjs` as above: tool definitions grew from 13,644 to 14,059 tokens; hearing a scene (`render_preview`) from 387 to 563 tokens per result, for the caveats, the context and the readings' confidence, stance and basis.
+
+Tests: `apps/studio/test/analysis-judge.test.ts` (both cases above, targets, profiles, negation, stems, technical facts) and the context checks in `tests/e2e/ears.mjs` (targets by the agent, typed in the BRIEF pane, picked in EARS and measured on a reference recording; EARS re-reads the last render without rendering again).

@@ -82,6 +82,18 @@ const SCENARIOS = [
   },
 ];
 
+/** A 2 s stereo 16-bit WAV of bright noise (first differences of white noise), as base64: a stand-in reference recording. */
+function brightWav() {
+  const sr = 48000, n = sr * 2, data = Buffer.alloc(44 + n * 4);
+  let seed = 7, prev = 0;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) >>> 0; return seed / 2 ** 31 - 1; };
+  data.write('RIFF', 0); data.writeUInt32LE(36 + n * 4, 4); data.write('WAVE', 8); data.write('fmt ', 12);
+  data.writeUInt32LE(16, 16); data.writeUInt16LE(1, 20); data.writeUInt16LE(2, 22); data.writeUInt32LE(sr, 24); data.writeUInt32LE(sr * 4, 28); data.writeUInt16LE(4, 32); data.writeUInt16LE(16, 34);
+  data.write('data', 36); data.writeUInt32LE(n * 4, 40);
+  for (let i = 0; i < n; i++) { const x = rnd(), v = Math.round(((x - prev) / 2) * 0.4 * 32767); prev = x; data.writeInt16LE(v, 44 + i * 4); data.writeInt16LE(v, 46 + i * 4); }
+  return data.toString('base64');
+}
+
 // ---------------------------------------------------------------- the stubbed model
 let queue = [];
 const seen = [];
@@ -232,9 +244,32 @@ try {
       const st = await say('a stem', [['analyse_audio', { what: 'stem', track: 5 }]]);
       const S = JSON.parse(st.calls[0]?.result ?? '{}');
       check('a stem (the bass) is not judged against mix norms', /^nothing/.test(S.assessment?.judged_against ?? '') && typeof S.loudness?.integrated_lufs === 'number' && S.assessment.readings.every((r) => r.stance === 'technical' || r.stance === 'info'), JSON.stringify(S.assessment));
+
+      // Targets measured on a reference recording, by the agent: a bright 2 s noise burst stands in for one.
+      const ref = await say('measure a reference', [['sample', { action: 'import', data: brightWav(), name: 'ref-bright', track: 8, slot: 8 }], ['brief', { action: 'targets', from_sample: 'ref-bright' }]]);
+      const RT = JSON.parse(ref.calls[1]?.result ?? '{}').brief?.targets;
+      check('brief targets from_sample measures a reference recording', !ref.calls.some((c) => c.error) && RT?.from === 'ref-bright' && typeof RT?.tilt?.min === 'number' && RT?.profile === 'bass', `${ref.calls.map((c) => c.error ? c.result : '').join(' ')} ${JSON.stringify(RT)}`);
+      const keep = await say('replace the brief words', [['brief', { action: 'set', replace: true, fields: { genre: ['dubstep'], mood: ['dark'] } }]]);
+      check('replacing the brief keeps the musician\'s targets', JSON.parse(keep.calls[0]?.result ?? '{}').brief?.targets?.from === 'ref-bright');
+
+      // The musician's own path: type a range in the BRIEF pane, pick a profile in EARS; EARS re-reads the last render.
+      const lastRender = await ev(() => window.__wubl.ears?.id);
+      await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'brief' } })));
+      await page.locator('[data-brief-targets] button', { hasText: 'CLEAR' }).click();
+      for (const [label, v] of [['LOUDNESS min', '-16'], ['LOUDNESS max', '-10'], ['TILT min', '-14'], ['TILT max', '-6']]) {
+        const box = page.locator(`[data-brief-targets] input[aria-label="${label}"]`);
+        await box.fill(v);
+        await box.press('Tab');
+      }
+      await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'ears' } })));
+      await page.locator('[data-ears-against] select').selectOption('bass');
+      await page.waitForTimeout(200);
+      const ui = await ev(() => ({ targets: window.__wubl.project.context?.brief?.targets, against: document.querySelector('[data-ears-against]')?.textContent ?? '', render: window.__wubl.ears?.id }));
+      check('targets typed in the BRIEF pane are saved in the brief', ui.targets?.lufs?.min === -16 && ui.targets?.lufs?.max === -10 && ui.targets?.tilt?.min === -14 && !ui.targets?.from, JSON.stringify(ui.targets));
+      check('the EARS profile picker saves a profile in the targets', ui.targets?.profile === 'bass');
+      check('EARS re-reads the last render against them without rendering again', /your targets/.test(ui.against) && ui.render === lastRender, `${ui.against.trim()} · ${ui.render} vs ${lastRender}`);
     }
     if (shots && newAnalysis) {
-      await say('listen with the targets', [['render_preview', { range: { scene: 1 } }]]);
       await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'brief' } })));
       await page.waitForTimeout(400);
       await page.screenshot({ path: join(here, 'docs/screenshots/analysis-targets.png'), clip: { x: 760, y: 0, width: 680, height: 900 } });
@@ -244,7 +279,19 @@ try {
       await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'agent' } })));
       await page.waitForTimeout(300);
     }
-    await say('put it back', [['variant', { action: 'restore', variant: 'before dark' }], ['variant', { action: 'delete', variant: 'before dark' }], ['brief', { action: 'set', replace: true, fields: BRIEF0 }]]);
+    if (newAnalysis) {
+      // And from a reference, in the pane.
+      await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'brief' } })));
+      const id = await ev(() => window.__wubl.samples.find((x) => x.name === 'ref-bright')?.id);
+      await page.locator('[data-brief-targets] select').selectOption(id ?? '');
+      await page.locator('[data-brief-targets] button', { hasText: 'USE AS TARGETS' }).click();
+      await page.waitForFunction(() => window.__wubl.project.context?.brief?.targets?.from === 'ref-bright', null, { timeout: 10000 }).catch(() => {});
+      const fromUi = await ev(() => window.__wubl.project.context?.brief?.targets);
+      check('USE AS TARGETS in the BRIEF pane measures the reference and keeps the profile', fromUi?.from === 'ref-bright' && fromUi?.profile === 'bass' && typeof fromUi?.high?.min === 'number', JSON.stringify(fromUi));
+      await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'agent' } })));
+      await page.waitForTimeout(300);
+    }
+    await say('put it back', [['variant', { action: 'restore', variant: 'before dark' }], ['variant', { action: 'delete', variant: 'before dark' }], ['brief', { action: 'set', replace: true, fields: { ...BRIEF0, targets: {} } }]]);
 
     if (shots) {
       await say('listen for the pane', [['render_preview', { range: { scene: 2 } }]]);
