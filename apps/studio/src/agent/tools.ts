@@ -21,6 +21,7 @@ import { BATCH_TOOLS } from './tools-batch.ts';
 import { CONTEXT_TOOLS } from './tools-context.ts';
 import { EARS_TOOLS } from './tools-ears.ts';
 import { COMPOSE_TOOLS } from './tools-compose.ts';
+import { WORKBENCH_TOOLS } from './tools-workbench.ts';
 import { busesOut, CHAIN_ARG, chain0, chainLabel, chainWords, moduleIn, sendsOut, setStrip, STRIP_ARG } from './routing.ts';
 
 export { ToolError, type AgentTool, type JsonSchema, type Media } from './args.ts';
@@ -281,6 +282,7 @@ export const TOOLS: readonly AgentTool[] = [
   ...CONTEXT_TOOLS,
   ...EARS_TOOLS,
   ...COMPOSE_TOOLS,
+  ...WORKBENCH_TOOLS,
 ];
 
 /** Run a tool by name; errors come back as `{ error }` so every adapter can hand them to the agent. */

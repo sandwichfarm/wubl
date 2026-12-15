@@ -13,6 +13,7 @@ import { validTorusAction, type TorusSnapshot, type TorusAction, checkHello, dec
 import { audioBackend, SAMPLE_RATE, BLOCK, type AudioEvent } from './backend.ts';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import { QuietPeriods } from './quiet.ts';
+import type { Driver } from '../bench/driver.ts';
 import { isLocalKind, loadLocalModule } from '../modules.ts';
 import { getSample } from '../samples.ts';
 import { trackSamples } from '../audio-clips.ts';
@@ -475,7 +476,12 @@ export class Studio {
     for (const id of this.failed.keys()) if (!wanted.has(id)) this.failed.delete(id);
     const mounts: Promise<void>[] = [];
     for (const [id, w] of wanted) {
-      const existing = this.devices.get(id);
+      let existing = this.devices.get(id);
+      // Same instance, other code (a patched module, or the undo of a patch): start the new code in its place.
+      if (existing && existing.info.kind !== w.ref.kind) {
+        existing.handle.close(); this.devices.delete(id); this.sidechains.failTrack(existing.info.track);
+        existing = undefined;
+      }
       if (existing) {
         if (existing.info.track !== w.track) existing.seenSlots = undefined;
         (existing.info as { track: number }).track = w.track; (existing.info as { slot: number }).slot = w.slot;
@@ -558,54 +564,16 @@ export class Studio {
    * it was, so a module that never makes a sound can be told apart from one that works.
    */
   async probeSource(src: { address: string; html: string; title: string; hash: string }, opts: { exercise?: boolean } = {}): Promise<ProbeResult> {
-    const id = newId('probe');
-    const helloDeadline = performance.now() + PROBE_HELLO_MS;
-    let done = false;
-    let handle: DeviceHandle | null = null;
-    const inbox: Record<string, unknown>[] = [];
-    let wake: (() => void) | null = null;
-    let closedReason: string | null = null;
-    const mounting = this.host.mount(id, src.html, { title: src.title, hash: src.hash, timeoutMs: PROBE_HELLO_MS }).then(
-      (h) => {
-        if (done) { h.close(); return null; }
-        handle = h;
-        return h;
-      },
-      () => null,
-    );
-    // The frame is appended synchronously by mount: keep it out of sight.
-    const frame = this.frameContainer.querySelector<HTMLIFrameElement>(`iframe[data-instance="${id}"]`);
-    if (frame) frame.style.cssText = 'position:absolute;left:-10000px;top:0;width:1px;height:1px;border:0;visibility:hidden;pointer-events:none';
-    /** Wait for a message matching `pred` until `deadline` (performance.now ms); null on timeout, fault or close. */
-    const waitFor = async (pred: (m: Record<string, unknown>) => boolean, deadline: number): Promise<Record<string, unknown> | null> => {
-      for (;;) {
-        const i = inbox.findIndex(pred);
-        if (i >= 0) return inbox.splice(i, 1)[0]!;
-        if (closedReason !== null || inbox.some((m) => m.type === 'fault')) return null;
-        const left = deadline - performance.now();
-        if (left <= 0) return null;
-        await new Promise<void>((r) => { wake = r; setTimeout(r, left); });
-        wake = null;
-      }
-    };
+    const q = await this.quarantine(src);
+    if (!q.ok) return { ok: false, reason: q.reason, ...(q.hello ? { hello: q.hello } : {}) };
+    const { hello, enc, send, waitFor, inbox } = q;
     try {
-      const h = await Promise.race([mounting, sleep(PROBE_HELLO_MS).then(() => null)]);
-      if (!h) return { ok: false, reason: 'no handshake in 8 s' };
-      h.onClosed((r) => { closedReason = r; wake?.(); });
-      h.onMessage((p) => { if (typeof p === 'object' && p !== null) { inbox.push(p as Record<string, unknown>); wake?.(); } });
-      const raw = await waitFor((m) => m.type === 'hello', helloDeadline);
-      if (!raw) return { ok: false, reason: 'no handshake in 8 s' };
-      const hello = checkHello(raw);
-      if (typeof hello === 'string') return { ok: false, reason: hello };
-      this.kindHellos.set(src.address, hello);
-      const enc = negotiateEncoding(hello.encodings);
-      if (!enc) return { ok: false, reason: 'no common encoding', hello };
       const renderDeadline = performance.now() + PROBE_RENDER_MS;
-      h.send({ type: 'configure', protocol: PROTOCOL_VERSION, sampleRate: SAMPLE_RATE, blockFrames: BLOCK, channels: 2, encoding: enc });
+      send({ type: 'configure', protocol: PROTOCOL_VERSION, sampleRate: SAMPLE_RATE, blockFrames: BLOCK, channels: 2, encoding: enc });
       const bad = { ok: false, reason: 'bad test render', hello } as const;
       if (!(await waitFor((m) => m.type === 'ready', renderDeadline))) return bad;
       const input = hello.role === 'effect' ? { input: encodePcm(new Float32Array(BLOCK * 2), enc) } : {};
-      h.send({ type: 'render', t0: 0, frames: BLOCK, events: [], bpm: this.project.bpm, playing: false, ...input });
+      send({ type: 'render', t0: 0, frames: BLOCK, events: [], bpm: this.project.bpm, playing: false, ...input });
       const blk = await waitFor((m) => m.type === 'block', renderDeadline);
       if (!blk || blk.t0 !== 0 || blk.frames !== BLOCK || !decodePcm(blk.pcm, BLOCK)) return bad;
       // Exactly one block per render: a second reply in a short grace window fails the probe.
@@ -624,7 +592,7 @@ export class Studio {
           extra = { input: encodePcm(tone, enc) };
         }
         const events = hello.role === 'instrument' && b === 1 ? [{ t: t0, kind: 'on', note: 60, vel: 0.8 }] : [];
-        h.send({ type: 'render', t0, frames: BLOCK, events, bpm: this.project.bpm, playing: true, ...extra });
+        send({ type: 'render', t0, frames: BLOCK, events, bpm: this.project.bpm, playing: true, ...extra });
         const out = await waitFor((m) => m.type === 'block' && m.t0 === t0, deadline);
         const pcm = out && out.frames === BLOCK ? decodePcm(out.pcm, BLOCK) : null;
         if (!pcm) return { ok: false, reason: `no block for a played render (t0 ${t0})`, hello };
@@ -636,10 +604,106 @@ export class Studio {
       }
       return { ok: true, hello, title: src.title, hash: src.hash, peak };
     } finally {
+      q.close();
+    }
+  }
+
+  /**
+   * Start a module in a quarantine frame: mounted on no track (never routed to the mixer), out of sight, and
+   * waited on for a valid hello. The caller talks to it with `send` / `waitFor` and must `close` it.
+   */
+  private async quarantine(src: { address: string; html: string; title: string; hash: string }): Promise<
+    | { ok: true; hello: Hello; enc: Encoding; inbox: Record<string, unknown>[]; send(m: unknown): void; waitFor(pred: (m: Record<string, unknown>) => boolean, deadline: number): Promise<Record<string, unknown> | null>; fault(): string | null; close(): void }
+    | { ok: false; reason: string; hello?: Hello }
+  > {
+    const id = newId('probe');
+    const helloDeadline = performance.now() + PROBE_HELLO_MS;
+    let done = false;
+    let handle: DeviceHandle | null = null;
+    const inbox: Record<string, unknown>[] = [];
+    const wakers = new Set<() => void>();
+    const wake = () => { for (const w of [...wakers]) w(); };
+    let closedReason: string | null = null;
+    const mounting = this.host.mount(id, src.html, { title: src.title, hash: src.hash, timeoutMs: PROBE_HELLO_MS }).then(
+      (h) => {
+        if (done) { h.close(); return null; }
+        handle = h;
+        return h;
+      },
+      () => null,
+    );
+    // The frame is appended synchronously by mount: keep it out of sight.
+    const frame = this.frameContainer.querySelector<HTMLIFrameElement>(`iframe[data-instance="${id}"]`);
+    if (frame) frame.style.cssText = 'position:absolute;left:-10000px;top:0;width:1px;height:1px;border:0;visibility:hidden;pointer-events:none';
+    const close = () => {
       done = true;
       (handle as DeviceHandle | null)?.close();
       if (!handle) this.frameContainer.querySelector(`iframe[data-instance="${id}"]`)?.remove();
-    }
+    };
+    const fault = () => {
+      const f = inbox.find((m) => m.type === 'fault');
+      return f ? `fault: ${String(f.message ?? 'device fault')}` : closedReason !== null ? `closed: ${closedReason}` : null;
+    };
+    /** Wait for a message matching `pred` until `deadline` (performance.now ms); null on timeout, fault or close. */
+    const waitFor = async (pred: (m: Record<string, unknown>) => boolean, deadline: number): Promise<Record<string, unknown> | null> => {
+      for (;;) {
+        const i = inbox.findIndex(pred);
+        if (i >= 0) return inbox.splice(i, 1)[0]!;
+        if (fault() !== null) return null;
+        const left = deadline - performance.now();
+        if (left <= 0) return null;
+        await new Promise<void>((r) => { const w = () => { wakers.delete(w); r(); }; wakers.add(w); setTimeout(w, left); });
+      }
+    };
+    const h = await Promise.race([mounting, sleep(PROBE_HELLO_MS).then(() => null)]);
+    if (!h) { close(); return { ok: false, reason: 'no handshake in 8 s' }; }
+    h.onClosed((r) => { closedReason = r; wake(); });
+    h.onMessage((p) => { if (typeof p === 'object' && p !== null) { inbox.push(p as Record<string, unknown>); wake(); } });
+    const raw = await waitFor((m) => m.type === 'hello', helloDeadline);
+    if (!raw) { close(); return { ok: false, reason: 'no handshake in 8 s' }; }
+    const hello = checkHello(raw);
+    if (typeof hello === 'string') { close(); return { ok: false, reason: hello }; }
+    this.kindHellos.set(src.address, hello);
+    const enc = negotiateEncoding(hello.encodings);
+    if (!enc) { close(); return { ok: false, reason: 'no common encoding', hello }; }
+    return { ok: true, hello, enc, inbox, send: (m) => h.send(m), waitFor, fault, close };
+  }
+
+  /**
+   * The module workbench's way in: a module in quarantine, driven render by render (see bench/driver.ts). Renders
+   * may be in flight together; each reply is matched by its t0. While it runs, underruns are not reported (the
+   * module shares the main thread with playback).
+   */
+  async benchDriver(src: { address: string; html: string; title: string; hash: string }): Promise<Driver> {
+    const q = await this.quarantine(src);
+    if (!q.ok) throw new Error(q.reason);
+    const enc: Encoding = q.hello.encodings.includes('f32') ? 'f32' : q.enc;
+    this.quiet.begin();
+    let open = true;
+    const fail = (what: string) => new Error(q.fault() ?? what);
+    return {
+      hello: q.hello,
+      async reset() {
+        // A fault from the last run (the module threw) is cleared: configure starts a fresh processor.
+        for (let i = q.inbox.length - 1; i >= 0; i--) if (q.inbox[i]!.type === 'fault' || q.inbox[i]!.type === 'block') q.inbox.splice(i, 1);
+        q.send({ type: 'configure', protocol: PROTOCOL_VERSION, sampleRate: SAMPLE_RATE, blockFrames: BLOCK, channels: 2, encoding: enc });
+        if (!(await q.waitFor((m) => m.type === 'ready', performance.now() + 5000))) throw fail('no ready after configure');
+      },
+      async render(t0, frames, events, input) {
+        q.send({ type: 'render', t0, frames, events, bpm: 120, playing: true, ...(input ? { input: encodePcm(input.slice(), enc) } : {}) });
+        const b = await q.waitFor((m) => m.type === 'block' && m.t0 === t0, performance.now() + 10000);
+        if (!b) throw fail(`no block for the render at frame ${t0} within 10 s`);
+        const pcm = b.frames === frames ? decodePcm(b.pcm, frames) : null;
+        if (!pcm) throw fail(`a malformed block at frame ${t0}`);
+        return { pcm, ms: typeof b.ms === 'number' && Number.isFinite(b.ms) ? b.ms : null };
+      },
+      close: () => {
+        if (!open) return;
+        open = false;
+        q.close();
+        this.quiet.end(this.audibleFrame + SAMPLE_RATE);
+      },
+    };
   }
 
   private async mountDevice(ref: DeviceRef, track: number, slot: number): Promise<void> {
@@ -664,8 +728,11 @@ export class Studio {
       return;
     }
     this.failed.delete(ref.id);
-    // Removed (an undo, a delete) while it was loading: don't keep an orphan running.
-    if (!this.currentRef(ref.id)) { handle.close(); return; }
+    // Removed (an undo, a delete) while it was loading: don't keep an orphan running. Patched while it was
+    // loading: drop the old code and mount the new.
+    const now = this.currentRef(ref.id);
+    if (!now) { handle.close(); return; }
+    if (now.kind !== ref.kind) { handle.close(); setTimeout(() => void this.syncDevices(), 0); return; }
     const s: Session = { info, handle, encoding: 'f32', ready: false, outstanding: 0, lastReply: performance.now(), sent: new Set() };
     this.devices.set(ref.id, s);
     this.emit();

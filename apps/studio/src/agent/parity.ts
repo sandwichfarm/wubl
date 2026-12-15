@@ -126,6 +126,11 @@ export const PARITY: readonly ParityRow[] = [
   { area: 'Modules', action: 'Play with a module\'s own interface', human: 'its surface', tool: 'set_param', why: 'a surface\'s own drawing is the module\'s; its params are reachable' },
   { area: 'Modules', action: 'LOAD a module by address', human: 'BROWSER LOAD', tool: 'load_module' },
   { area: 'Modules', action: 'Write a new module', human: '(agent only)', tool: 'create_module' },
+  { area: 'Modules', action: 'Read a written module\'s source and versions', human: 'BENCH › SOURCE', tool: 'get_module_source' },
+  { area: 'Modules', action: 'Patch a written module (new version, on every track)', human: 'BENCH › SOURCE, edit, APPLY', tool: 'patch_module' },
+  { area: 'Modules', action: 'Test a module (DC, clicks, aliasing, response, stability, CPU…)', human: 'BENCH › TEST', tool: 'test_module' },
+  { area: 'Modules', action: 'Profile a module\'s CPU', human: 'BENCH › PROFILE', tool: 'profile_module' },
+  { area: 'Modules', action: 'Analyse a note or a tone through a module', human: 'BENCH › ANALYSE', tool: 'analyse_module' },
   // project
   { area: 'Project', action: 'New / demo / starter', human: 'FILE menu', tool: 'project.new' },
   { area: 'Project', action: 'Demo song', human: 'FILE › Demo song', tool: 'project.demo' },
