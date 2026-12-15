@@ -5,7 +5,7 @@
  *
  * Rendering stops live playback, as exporting does.
  */
-import { isTrackChain, compileTempo, contextOf, MASTER_CHAIN, RETURN_A, returnsOf, songFrame, TICKS_PER_BAR, type Project } from '@wubl/engine';
+import { isTrackChain, compileTempo, resolveSidechains, contextOf, MASTER_CHAIN, RETURN_A, returnsOf, songFrame, TICKS_PER_BAR, type Project } from '@wubl/engine';
 import { SAMPLE_RATE, type RenderOut, type RenderWhat } from './audio/studio.ts';
 import type { Store } from './state.svelte.ts';
 import { BANDS, loudness, masking, maskingInTime, segments, spectrum, stereo, stereoBands, stereoByStem, type BandStereo, type Loudness, type Masking, type MaskingInTime, type Spectrum, type StemImage, type Stereo } from './analysis/audio.ts';
@@ -42,6 +42,8 @@ export interface Render {
   readonly loop: boolean;
   /** Tracks whose module was stopped or still loading when this rendered: their stems are silence, not music. */
   readonly notRunning: readonly string[];
+  /** Reused from an identical earlier render (same music, range, modules): no audio was rendered again. */
+  readonly cached?: boolean;
 }
 
 /** The numbers the pane shows and the tools start from. */
@@ -124,8 +126,25 @@ export function plan(store: Store, range: Range, sampleRate: number): { what: Re
   }
 }
 
+/**
+ * Renders kept by what produced them: the project without its context (brief, notes and objectives do not change
+ * the audio), the range as frames and ticks, the tail, whether stems were taken, and every module's kind (a patched
+ * module is a new kind). Never reused when anything live feeds the render (a live sidechain) or a module was not
+ * running. A stale reuse is worse than a render, so the key is the whole project, not a guess at what changed.
+ */
+const reuse = new Map<string, Render>();
+const REUSE_MAX = 8;
+let reused = 0;
+export const cacheStats = () => ({ entries: reuse.size, reused });
+export function clearRenderCache(): void { reuse.clear(); }
+
+function keyOf(p: Project, what: unknown, tail: number, stems: boolean, sr: number): string {
+  const { context: _c, ...music } = p;
+  return JSON.stringify([music, what, tail, stems, sr]);
+}
+
 /** Render a range: the master mix and every track (and live return) as a post-fader stem. */
-export async function render(store: Store, range: Range, opts: { tail?: number; stems?: boolean; label?: string } = {}): Promise<Render> {
+export async function render(store: Store, range: Range, opts: { tail?: number; stems?: boolean; label?: string; fresh?: boolean } = {}): Promise<Render> {
   const studio = store.studio;
   if (studio.exporting) throw new Error('busy rendering');
   await settled(store);
@@ -142,6 +161,17 @@ export async function render(store: Store, range: Range, opts: { tail?: number; 
   if (opts.stems !== false) {
     p.tracks.forEach((t, i) => { if (t.instrument) chains.push({ chain: i, name: t.name }); });
     returnsOf(p).forEach((b, r) => { if (b.effects.length) chains.push({ chain: RETURN_A + r, name: `return ${b.name}` }); });
+  }
+  const live = resolveSidechains(p).some((x) => x?.kind === 'live') || store.studio.health().some((h) => h.state === 'stopped' || h.state === 'loading');
+  const key = keyOf(p, pl.what, opts.tail ?? 0, opts.stems !== false, sr);
+  const hit = !opts.fresh && !live ? reuse.get(key) : undefined;
+  if (hit) {
+    reused++;
+    // Same audio, this project (its brief and notes may be newer): a new id so the pane and tools see a new render.
+    const out: Render = { ...hit, id: `r${++seq}`, label: opts.label ?? pl.label, at: Date.now(), project: p, ms: 0, cached: true };
+    renders.push(out);
+    while (renders.length > KEEP) renders.shift();
+    return out;
   }
   const outs: RenderOut[] = [{ only: null }, ...chains.map((c) => ({ only: new Set([c.chain]), tap: 'post-fader' as const }))];
   const t0 = performance.now();
@@ -161,13 +191,28 @@ export async function render(store: Store, range: Range, opts: { tail?: number; 
   };
   renders.push(out);
   while (renders.length > KEEP) renders.shift();
+  if (!live && !notRunning.length) {
+    reuse.set(key, out);
+    while (reuse.size > REUSE_MAX) reuse.delete(reuse.keys().next().value!);
+  }
   return out;
 }
 
 const r2 = (x: number | null) => (x === null ? null : Math.round(x * 10) / 10);
 
+/** Analyses kept by the audio they were made from (the same buffers when a render is reused); the assessment is redone, it reads the brief. */
+const analysed = new WeakMap<Float32Array, Summary>();
+
 /** The analysis every render gets: loudness, stereo, spectrum, per bar, per stem, masking, and an assessment in the context of the brief. */
 export function summarise(r: Render): Summary {
+  const prior = analysed.get(r.master);
+  if (prior) return { ...prior, id: r.id, label: r.label, renderMs: r.ms, assessment: assess({ ...prior.assessInput, brief: contextOf(r.project).brief }) };
+  const s = summariseFresh(r);
+  analysed.set(r.master, s);
+  return s;
+}
+
+function summariseFresh(r: Render): Summary {
   const sr = r.sampleRate;
   const L = loudness(r.master, sr);
   const st = stereo(r.master);
