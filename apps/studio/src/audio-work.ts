@@ -11,7 +11,11 @@
 import { audioBars, guessBpm, MAX_SAMPLE_FRAMES, PPQ, resample, SAMPLE_RATE as STORE_RATE, SCENES, TICKS_PER_BAR, type Clip, type Project } from '@wubl/engine';
 import type { Store } from './state.svelte.ts';
 import { bounceTarget, clipName, findClip, needsStretch, stretchReady, newAudioClip, patchAudio, placeAudioClip, samplesUsed, sliceClip, slicePoints, stretchRatio, withStretched, type AudioPatch, type BounceWhat, type SliceMode } from './audio-clips.ts';
-import { decodeAudioFile, deleteSampleBytes, getSample, listSamples, onSamplesChanged, putSample, regionMono, sampleInfo, sampleUsage, type SampleInfo } from './samples.ts';
+import { autoKeymap, normalizeKeymap, type AutoSample, type Keymap } from '@wubl/engine';
+import { decodeAudioFile, deleteSampleBytes, evictSample, getSample, listSamples, onSamplesChanged, putSample, regionMono, sampleInfo, sampleUsage, updateSampleInfo, type SampleInfo, type SampleTags } from './samples.ts';
+import { characterise, TRAITS_VERSION, type Traits } from './analysis/sample.ts';
+import { applyEdits, describeOps, tidyRegion, zeroCrossing, type EditOps } from './sample-edit.ts';
+import { SAMPLER, withSampler } from './audio-clips.ts';
 import { stretchPcm } from './audio/stretcher.ts';
 import { SAMPLE_RATE } from './audio/studio.ts';
 import type { RenderWhat } from './audio/studio.ts';
@@ -21,6 +25,10 @@ export type PlaceResult = { readonly ok: true; readonly track: number; readonly 
 export type StretchResult = { readonly ok: true; readonly sample: string; readonly bpm: number; readonly lengthTicks: number } | Fail;
 export type SliceResult = { readonly ok: true; readonly slices: number } | Fail;
 export type BounceResult = (PlaceResult & { readonly ok: true; readonly frames: number; readonly seconds: number }) | Fail;
+export type EditResult = { readonly ok: true; readonly id: string; readonly info: SampleInfo; readonly existed: boolean } | Fail;
+export type MapResult = { readonly ok: true; readonly track: number; readonly keymap: Keymap; readonly sampler: 'keep' | 'add' | 'replace' } | Fail;
+/** How `mapSamples` lays samples out: by detected pitch (an instrument), one key each (a kit), or one sample over every key. */
+export type MapMode = 'pitched' | 'kit' | 'single';
 
 /** A take being recorded: `waiting` for the launch quantum, `recording`, then `finishing` until the stop quantum. */
 export interface TakeState {
@@ -69,10 +77,14 @@ export class AudioWork {
   } | null = null;
   private takeCount = 0;
 
+  private measuring: Promise<void> | null = null;
+  private readonly measureQueue = new Set<string>();
+  private measureTimer = 0;
+
   constructor(private readonly s: Store) {
-    onSamplesChanged(() => void this.refreshSamples());
+    onSamplesChanged(() => void this.refreshSamples().then(() => this.measureSoon()));
     // A loaded song may have warped clips waiting for a stretch: look once the store is read.
-    void this.refreshSamples().then(() => { this.samplesLoaded = true; this.projectChanged(); });
+    void this.refreshSamples().then(() => { this.samplesLoaded = true; this.projectChanged(); this.measureSoon(2000); });
   }
 
   /** Whether a sample's bytes are stored (true until the store has been read). */
@@ -126,7 +138,8 @@ export class AudioWork {
     const used = samplesUsed(this.s.project);
     if (used.has(id)) {
       const c = this.s.project.tracks.flatMap((t) => t.slots).find((x) => x?.audio?.sample === id || x?.audio?.stretched?.sample === id);
-      return this.refuse(`${c?.name ?? 'a clip'} uses this sample`);
+      const k = this.s.project.tracks.find((t) => t.instrument?.keymap?.zones.some((z) => z.sample === id));
+      return this.refuse(c ? `${c.name} uses this sample` : k ? `the keymap on ${k.name} uses this sample` : 'the project uses this sample');
     }
     for (const x of this.infos.values()) if (x.derived?.from === id && !used.has(x.id)) { await deleteSampleBytes(x.id); this.s.studio.dropSample(x.id); }
     for (const [k] of this.stretches) if (k.startsWith(id + '|')) this.stretches.delete(k);
@@ -147,17 +160,20 @@ export class AudioWork {
     return { ok: true };
   }
 
-  async sliceClip(track: number, slot: number, mode: SliceMode): Promise<SliceResult> {
+  /** Slice an audio clip; with `snap`, every cut moves back to the nearest zero crossing (within 5 ms) so slices start without a click. */
+  async sliceClip(track: number, slot: number, mode: SliceMode, snap = false): Promise<SliceResult> {
     const c = this.s.project.tracks[track]?.slots[slot];
     if (!c?.audio) return fail('not an audio clip');
     let mono: Float32Array | undefined;
-    if (mode === 'transients') {
-      const pcm = await getSample(c.audio.sample);
+    let pcm: Float32Array | null = null;
+    if (mode === 'transients' || snap) {
+      pcm = await getSample(c.audio.sample);
       if (!pcm) return this.refuse('the sample is not on this machine');
-      mono = regionMono(pcm, c.audio.start, c.audio.frames);
+      if (mode === 'transients') mono = regionMono(pcm, c.audio.start, c.audio.frames);
     }
-    const pts = slicePoints(c, mode, mono);
+    let pts = slicePoints(c, mode, mono);
     if (typeof pts === 'string') return this.refuse(pts);
+    if (snap && pcm) { const a = c.audio.start; pts = pts.map((x, i) => (i === 0 ? x : Math.max(0, zeroCrossing(pcm!, a + x, 240, -1) - a))); }
     const now = findClip(this.s.project, c.id);
     if (!now?.clip.audio || now.clip.audio.sample !== c.audio.sample || now.clip.audio.frames !== c.audio.frames) return fail('the clip changed while slicing');
     const next = sliceClip(now.clip, pts, this.s.project.bpm);
@@ -468,5 +484,153 @@ export class AudioWork {
     if (typeof again === 'string') return this.refuse(`${again}: the bounce is in the BROWSER`);
     const res = this.commit(again.track, again.slot, clip, label);
     return res.ok ? { ...res, frames, seconds: frames / STORE_RATE } : res;
+  }
+
+  // ------------------------------------------------------------ characterise, edit, keymaps (issue #47)
+
+  /** Measure, after `delay` ms, every listed sample with no traits or old ones (one at a time, yielding between). */
+  measureSoon(delay = 300): void {
+    if (typeof window === 'undefined') return;
+    clearTimeout(this.measureTimer);
+    this.measureTimer = window.setTimeout(() => void this.measureMissing(), delay);
+  }
+
+  /** Measure every sample still unmeasured; resolves when all are done. Search awaits this. */
+  measureMissing(): Promise<void> {
+    for (const x of this.infos.values()) if (!x.derived && x.traits?.version !== TRAITS_VERSION) this.measureQueue.add(x.id);
+    if (this.measuring) return this.measuring;
+    if (!this.measureQueue.size) return Promise.resolve();
+    this.measuring = (async () => {
+      while (this.measureQueue.size) {
+        const id = this.measureQueue.values().next().value as string;
+        this.measureQueue.delete(id);
+        try { await this.measure(id); } catch (e) { console.warn('[wubl] could not measure sample', e); }
+        await new Promise((r) => setTimeout(r, 0));
+      }
+    })().finally(() => { this.measuring = null; });
+    return this.measuring;
+  }
+
+  /** Measure one sample now (again, even if it has traits). Null when its audio is not in this browser. */
+  async measure(id: string): Promise<Traits | null> {
+    const used = samplesUsed(this.s.project).has(id);
+    const pcm = await getSample(id);
+    if (!pcm) return null;
+    const traits = characterise(pcm);
+    // Unused samples were loaded only to be measured: let their PCM go.
+    if (!used) evictSample(id);
+    const info = await updateSampleInfo(id, { traits });
+    if (info) this.infos.set(id, info);
+    return traits;
+  }
+
+  /** Traits of a sample, measuring it first if needed. */
+  async traits(id: string): Promise<Traits | null> {
+    const t = this.infos.get(id)?.traits;
+    return t && t.version === TRAITS_VERSION ? t : this.measure(id);
+  }
+
+  /** Set what people say about a sample (tags, licence, attribution, source, category) and/or rename it. */
+  async describeSample(id: string, about: SampleTags | null, name?: string): Promise<{ ok: true; info: SampleInfo } | Fail> {
+    const info = await updateSampleInfo(id, { about, ...(name ? { name } : {}) });
+    if (!info) return this.refuse('no such sample in this browser');
+    this.infos.set(id, info);
+    return { ok: true, info };
+  }
+
+  /**
+   * An edited copy of a stored sample (trim, snap, fades, normalise, pitch shift keeping the length, reverse), stored
+   * and measured like an import; the source is kept. With `into`, the audio clip there switches to the copy.
+   */
+  async editSample(id: string, ops: EditOps, opts: { name?: string; into?: { track: number; slot: number } } = {}): Promise<EditResult> {
+    const src = await getSample(id);
+    if (!src) return this.refuse('the sample is not on this machine');
+    const how = describeOps(ops);
+    let out: Float32Array;
+    try { out = await applyEdits(src, ops, async (pcm, r) => (await stretchPcm(pcm, r)).pcm); } catch (e) { return this.refuse(`edit failed: ${errText(e)}`); }
+    if (out.length < 2) return this.refuse('the edit left nothing (all silence?)');
+    const from = this.infos.get(id);
+    const put = await putSample(out, opts.name ?? `${from?.name ?? 'sample'} (${how})`.slice(0, 64), { editOf: { from: id, how }, ...(from?.about ? { about: from.about } : {}) });
+    if (!put.ok) return this.refuse(put.reason);
+    this.infos.set(put.id, put.info);
+    await this.measure(put.id);
+    if (opts.into) {
+      const c = this.s.project.tracks[opts.into.track]?.slots[opts.into.slot];
+      if (c?.audio) {
+        const frames = out.length >> 1;
+        const next = { ...c, audio: { ...c.audio, sample: put.id, start: 0, frames } };
+        const { stretched: _s, ...audio } = next.audio;
+        this.s.setClip(opts.into.track, opts.into.slot, patchAudio({ ...next, audio }, {}, this.s.project.bpm, frames));
+      }
+    }
+    return { ok: true, id: put.id, info: this.infos.get(put.id) ?? put.info, existed: put.existed };
+  }
+
+  /** Move an audio clip's region off silence and/or onto zero crossings (nothing is copied). */
+  async tidyClip(track: number, slot: number, opts: { silence?: boolean; snap?: boolean }): Promise<{ ok: true; start: number; frames: number } | Fail> {
+    const c = this.s.project.tracks[track]?.slots[slot];
+    if (!c?.audio) return fail('not an audio clip');
+    const pcm = await getSample(c.audio.sample);
+    if (!pcm) return this.refuse('the sample is not on this machine');
+    const r = tidyRegion(pcm, c.audio.start, c.audio.frames, opts);
+    const res = this.setAudio(track, slot, { start: r.start, frames: r.frames });
+    return res.ok ? { ok: true, ...r } : res;
+  }
+
+  /**
+   * Give a track's instrument a keymap (null clears it). A track with no instrument gets the sampler; another
+   * instrument is replaced only with `replace` (its notes then play the samples).
+   */
+  setKeymap(track: number, keymap: Keymap | null, opts: { replace?: boolean; label?: string } = {}): MapResult {
+    const t = this.s.project.tracks[track];
+    if (!t) return this.refuse(`there is no track ${track + 1}`);
+    let sampler: 'keep' | 'add' | 'replace' = 'keep';
+    if (!t.instrument) sampler = 'add';
+    else if (t.instrument.kind !== SAMPLER && !this.s.studio.helloOfKind(t.instrument.kind)?.samples) {
+      if (!opts.replace) return this.refuse(`${t.name} plays ${t.instrument.kind}, which does not play samples: pass replace to swap in the sampler`);
+      sampler = 'replace';
+    }
+    if (keymap && keymap.zones.length === 0) keymap = null;
+    const km = keymap ? normalizeKeymap(keymap) : null;
+    this.s.edit((p) => {
+      const q = sampler === 'keep' ? p : withSampler(p, track);
+      return { ...q, tracks: q.tracks.map((x, i) => {
+        if (i !== track || !x.instrument) return x;
+        const { keymap: _k, ...ref } = x.instrument;
+        return { ...x, instrument: km ? { ...ref, keymap: km } : ref };
+      }) };
+    }, { devices: sampler !== 'keep', label: opts.label ?? (km ? `keymap ${t.name} · ${km.zones.length} zones` : `clear keymap ${t.name}`) });
+    return { ok: true, track, keymap: km ?? { zones: [] }, sampler };
+  }
+
+  /**
+   * Build a keymap from stored samples and give it to a track: `pitched` by detected root (velocity layers by
+   * loudness, round robin within a layer), `kit` one key each from `base`, `single` one sample over every key.
+   */
+  async mapSamples(track: number, ids: readonly string[], mode: MapMode, opts: { base?: number; spread?: number; layerDb?: number; layers?: boolean; root?: number; replace?: boolean; add?: boolean } = {}): Promise<MapResult> {
+    if (!ids.length) return this.refuse('no samples to map');
+    const items: AutoSample[] = [];
+    const unpitched: string[] = [];
+    for (const id of ids) {
+      const info = this.infos.get(id) ?? (await sampleInfo(id));
+      if (!info) return this.refuse(`no sample ${id.slice(7, 19)} in this browser`);
+      const t = await this.traits(id);
+      const level = t?.lufs ?? t?.peak_dbfs ?? null;
+      let root: number | null = null;
+      if (mode === 'single') root = opts.root ?? (t?.pitch_confidence !== undefined && t.pitch_confidence >= 0.8 ? t.root : null) ?? 60;
+      else if (mode === 'pitched') { root = t && t.root !== null && t.pitch_confidence >= 0.6 ? t.root : null; if (root === null) unpitched.push(info.name); }
+      items.push({ sample: id, frames: info.frames, root, level, ...(mode !== 'kit' && t?.cents ? { tune: t.cents } : {}) });
+    }
+    if (mode === 'pitched' && unpitched.length) return this.refuse(`no clear pitch in ${unpitched.join(', ')}: map them as a kit, or set root yourself`);
+    let km: Keymap;
+    if (mode === 'single') {
+      const x = items[0]!;
+      km = normalizeKeymap({ zones: items.map((s) => ({ sample: s.sample, frames: s.frames, root: x.root!, lo: 0, hi: 127, ...(s.tune ? { tune: s.tune } : {}) })) });
+    } else km = autoKeymap(items, { base: opts.base, spread: opts.spread, layerDb: opts.layerDb, layers: opts.layers });
+    if (opts.add) {
+      const have = this.s.project.tracks[track]?.instrument?.keymap?.zones ?? [];
+      km = { ...km, zones: [...have, ...km.zones] };
+    }
+    return this.setKeymap(track, km, { replace: opts.replace, label: `map ${ids.length} sample${ids.length === 1 ? '' : 's'} · ${mode}` });
   }
 }

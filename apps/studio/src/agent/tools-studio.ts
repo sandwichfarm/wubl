@@ -39,7 +39,7 @@ const TIMELINE_ACTIONS = ['place_clip', 'place_scene', 'move_region', 'trim_regi
 const PROJECT_ACTIONS = ['new', 'demo', 'starter', 'open', 'save', 'export_audio'] as const;
 const CENTRE: readonly CentreView[] = ['groove', 'timeline', 'mix', 'tracker'];
 const BOTTOM: readonly BottomView[] = ['roll', 'steps', 'tracker', 'chain', 'surface', 'deck', 'wave'];
-const RIGHT: readonly RightView[] = ['params', 'inspect', 'surface', 'agent', 'ears', 'brief'];
+const RIGHT: readonly RightView[] = ['params', 'inspect', 'surface', 'agent', 'ears', 'brief', 'samples'];
 
 export const STUDIO_TOOLS: readonly AgentTool[] = [
   {

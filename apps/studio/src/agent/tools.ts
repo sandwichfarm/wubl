@@ -291,7 +291,7 @@ const SUGGEST_OK = new Set(['transport', 'select', 'layout']);
 /** Read actions of tools that also edit: fine in SUGGEST mode (the guard still refuses any edit). */
 const READ_ACTIONS: Readonly<Record<string, readonly string[]>> = {
   brief: ['get'], sections: ['list'], variant: ['list', 'diff'], history: ['list'], automation: ['list'], tempo: ['list'],
-  sample: ['list'], projects: ['list', 'list_versions'], presets: ['list', 'search'], midi_map: ['list'],
+  sample: ['list', 'search', 'info'], projects: ['list', 'list_versions'], presets: ['list', 'search'], midi_map: ['list'],
 };
 
 export async function runTool(store: Store, name: string, input: unknown): Promise<ToolOutcome> {

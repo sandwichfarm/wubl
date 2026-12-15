@@ -44,7 +44,7 @@
       ...(['wave', 'roll', 'steps', 'tracker', 'chain', 'surface', 'deck'] as const).map(bottom),
       { group: 'EDITOR', label: 'Editor: AUTO', run: () => s.setLayout((l) => ({ ...l, bottom: { ...l.bottom, open: true, view: null } })) },
       { group: 'EDITOR', label: 'Maximise editor', run: () => s.setLayout((l) => ({ ...l, bottom: { ...l.bottom, open: true, max: !l.bottom.max } })) },
-      ...(['params', 'inspect', 'surface', 'agent', 'ears', 'brief'] as const).map(right),
+      ...(['params', 'inspect', 'surface', 'agent', 'ears', 'brief', 'samples'] as const).map(right),
       ...agentCommands(),
       { group: 'PANE', label: 'Toggle browser', run: () => s.setLayout((l) => ({ ...l, left: { open: !l.left.open } })) },
       { group: 'PANE', label: 'Toggle sidebar', run: () => s.setLayout((l) => ({ ...l, right: { ...l.right, open: !l.right.open } })) },
