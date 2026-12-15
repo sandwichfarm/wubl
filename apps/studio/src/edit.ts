@@ -4,7 +4,7 @@
  * uses up an empty one; tracks (groups included) grow up to MAX_TRACKS and returns up to MAX_RETURNS. Nothing is
  * ever silently lost.
  */
-import { chainEffects, chainName, childrenOf, emptyArrangement, MAX_RETURNS, MAX_TRACKS, mixDevice, mixStrip, newId, newReturn, newTrack, normalizeOutputs, outputOf, RETURN_NAMES, returnsOf, withChainEffects, MASTER_CHAIN, type Arrangement, type Bus, type Clip, type DeviceRef, type Project, type Region, type Track } from '@wubl/engine';
+import { TRACK_FX, chainEffects, chainName, childrenOf, emptyArrangement, MAX_RETURNS, MAX_TRACKS, mixDevice, mixStrip, newId, newReturn, newTrack, normalizeOutputs, outputOf, RETURN_NAMES, returnsOf, withChainEffects, MASTER_CHAIN, type Arrangement, type Bus, type Clip, type DeviceRef, type Project, type Region, type Track } from '@wubl/engine';
 
 export const copyClip = (c: Clip): Clip => ({ ...c, id: newId('clip') });
 export const copyDevice = (d: DeviceRef): DeviceRef => ({ ...d, id: newId(/^[a-z0-9-]{1,24}$/.test(d.kind) ? d.kind : 'mod'), params: { ...d.params } });
@@ -290,7 +290,7 @@ export interface ChainPos {
   readonly slot: number;
 }
 
-const MAX_FX = 2;
+const MAX_FX = TRACK_FX;
 
 /**
  * Drag a module somewhere in a chain (its own, another track's, a return's or the master's). An instrument only

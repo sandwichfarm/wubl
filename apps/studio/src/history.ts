@@ -132,6 +132,15 @@ export function describeChange(a: Project, b: Project, name: (d: DeviceRef) => s
     const sameSet = a.tracks.every((t) => b.tracks.some((x) => x.id === t.id));
     if (sameSet) return 'move track';
   }
+  if (b.tracks.length > a.tracks.length) {
+    const added = b.tracks.filter((t) => !a.tracks.some((x) => x.id === t.id));
+    if (added.length === 1) return added[0]!.group ? `add group ${added[0]!.name}` : `add track ${added[0]!.name}`;
+    return 'add tracks';
+  }
+  if (b.tracks.length < a.tracks.length) {
+    const gone = a.tracks.find((t) => !b.tracks.some((x) => x.id === t.id));
+    return gone ? `delete ${gone.group ? 'group' : 'track'} ${gone.name}` : 'delete track';
+  }
   if (a.bpm !== b.bpm) return `tempo ${b.bpm} BPM`;
   if (a.swing !== b.swing) return `swing ${Math.round(b.swing * 100)}%`;
   if (a.launchQuantum !== b.launchQuantum) return 'launch quantise';

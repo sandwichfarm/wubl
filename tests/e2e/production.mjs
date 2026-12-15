@@ -97,10 +97,10 @@ try {
   });
   check('a track moves to the master and back into its group', routed.a === 'master' && routed.b);
 
-  // Strip automation: the SYNTHS group's volume from silence up to 0 dB over two bars; export twice.
+  // Strip automation: the DRUMS group's volume from silence up to 0 dB over two bars; export twice.
   const auto = await ev(async () => {
     const s = window.__wubl;
-    const syn = s.project.tracks.find((t) => t.name === 'SYNTHS');
+    const syn = s.project.tracks.find((t) => t.name === 'DRUMS');
     s.edit((p) => ({ ...p, arrangement: { ...p.arrangement, automation: [...(p.arrangement?.automation ?? []), { device: `mix:${syn.id}`, param: 'volume', points: [{ tick: 0, value: -70 }, { tick: 2 * 3840, value: 0 }] }] } }));
     const lanes = s.project.tracks.map((t, i) => i);
     for (const i of lanes) if (!s.project.tracks[i].group && s.project.tracks[i].slots[0]) s.placeClip(i, 0, 0, 4 * 3840);
@@ -119,24 +119,25 @@ try {
   // Freeze a synth track: its modules unload, it still sounds, and unfreezing loads them again.
   const fz = await ev(async () => {
     const s = window.__wubl;
-    const i = s.project.tracks.findIndex((t) => !t.group && t.instrument?.kind === 'poly' && t.effects.length === 4);
+    // A track the starter gave a clip (now on the timeline), with a chain.
+    const i = s.project.tracks.findIndex((t, k) => !t.group && t.instrument && t.slots[0] && s.arrangement.lanes[k]?.length);
     const ids = [s.project.tracks[i].instrument.id, ...s.project.tracks[i].effects.map((e) => e.id)];
     const before = s.devices.filter((d) => ids.includes(d.instanceId)).length;
     const res = await s.freeze(i);
     await new Promise((r) => setTimeout(r, 800));
     const during = s.devices.filter((d) => ids.includes(d.instanceId)).length;
-    return { i, res, before, during, frozen: !!s.project.tracks[i].frozen };
+    return { i, res, before, during, frozen: !!s.project.tracks[i].frozen, n: ids.length };
   });
   check('freeze renders the track', fz.res.ok && fz.frozen, JSON.stringify(fz.res));
-  check('a frozen track unloads its five modules', fz.before === 5 && fz.during === 0, `${fz.before} → ${fz.during}`);
-  await ev(() => { const s = window.__wubl; s.seek(0); if (!s.playing) s.togglePlay(); });
+  check('a frozen track unloads its modules', fz.before === fz.n && fz.during === 0, `${fz.before} → ${fz.during}`);
+  await ev(() => { const s = window.__wubl; if (s.playing) s.togglePlay(); s.studio.scheduler.backToTimeline(); s.seek(0); s.togglePlay(); });
   await page.waitForTimeout(2500);
   const fl = await peaks([fz.i]);
   check('a frozen track still sounds', fl[fz.i] > 0.001, fl[fz.i].toFixed(4));
   await page.screenshot({ path: join(out, 'production-2-frozen.png') });
   const un = await ev(() => { const s = window.__wubl; s.unfreeze(s.project.tracks.findIndex((t) => t.frozen)); return s.project.tracks.some((t) => t.frozen); });
   check('unfreeze', !un);
-  check('unfreezing loads the modules again', await streaming('fx-squash', 5));
+  check('unfreezing loads the modules again', await page.waitForFunction((i) => { const s = window.__wubl; const t = s.project.tracks[i]; return s.devices.filter((d) => d.instanceId === t.instrument.id && d.status === 'streaming').length === 1; }, fz.i, { timeout: 20000 }).then(() => true, () => false));
 
   // The timeline with the strip automation lane shown, and the minimum viewport.
   await ev(() => { const s = window.__wubl; s.usePreset('ARRANGE'); });

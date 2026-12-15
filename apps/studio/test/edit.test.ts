@@ -110,12 +110,15 @@ describe('tracks', () => {
 });
 
 describe('modules', () => {
-  it('reorders and copies effects, two at most', () => {
+  it('reorders and copies effects, eight at most', () => {
     let p = ok(insertModule(song(), { id: 'fx-b', kind: 'fx-filter', params: {} }, 'effect', { track: 0, slot: 0 }));
     expect(p.tracks[0]!.effects.map((e) => e.id)).toEqual(['fx-a', 'fx-b']);
     p = ok(dropModule(p, { track: 0, slot: 2 }, { track: 0, slot: 1 }, false));
     expect(p.tracks[0]!.effects.map((e) => e.id)).toEqual(['fx-b', 'fx-a']);
-    expect(typeof dropModule(p, { track: 0, slot: 1 }, { track: 0, slot: 3 }, true)).toBe('string');
+    // A copy into the same chain fits while it has room; at eight effects it is refused.
+    let full = p;
+    while (full.tracks[0]!.effects.length < 8) full = ok(dropModule(full, { track: 0, slot: 1 }, { track: 0, slot: 3 }, true));
+    expect(typeof dropModule(full, { track: 0, slot: 1 }, { track: 0, slot: 3 }, true)).toBe('string');
     const c = ok(dropModule(p, { track: 0, slot: 1 }, { track: 1, slot: 0 }, true));
     expect(c.tracks[1]!.effects[0]!.kind).toBe('fx-filter');
     expect(c.tracks[0]!.effects).toHaveLength(2);
