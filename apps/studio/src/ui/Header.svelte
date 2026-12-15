@@ -11,7 +11,7 @@
   import History from './History.svelte';
   import Menu, { type MenuItem } from './Menu.svelte';
 
-  let { store, onopen, onsave, onexport, onprojects, onexportdialog }: { store: Store; onopen: () => void; onsave: () => void; onexport: (mode: 'song' | 'scene' | 'scenes') => void; onprojects: () => void; onexportdialog: () => void } = $props();
+  let { store, onopen, onsave, onexport, onprojects, onexportdialog, onimport }: { store: Store; onopen: () => void; onsave: () => void; onexport: (mode: 'song' | 'scene' | 'scenes') => void; onprojects: () => void; onexportdialog: () => void; onimport: () => void } = $props();
 
   const VIEWS: [CentreView, string][] = [['groove', '1 GROOVE'], ['timeline', '2 TIMELINE'], ['mix', '3 MIX'], ['tracker', '4 TRACKER']];
   const loop = $derived(store.arrangement.loop);
@@ -36,6 +36,9 @@
       { label: 'Projects…', hint: '⌘O', run: onprojects },
       { label: 'Open file…', run: onopen },
       { label: 'Save', hint: '⌘S', run: onsave },
+      { label: 'Import sample…', hint: '⌘I', run: onimport },
+      { label: store.take ? 'Stop the take' : 'Record a take', run: () => void (store.take ? store.stopTake() : store.recordTake()) },
+      { label: 'Bounce to audio…', hint: '⌘B', run: () => store.openBounce() },
       { label: 'Export… (mix or stems)', hint: '⌘E', run: onexportdialog },
       { label: store.hasTimeline ? 'Export song (timeline)' : 'Export song (scenes)', run: () => onexport('song') },
       ...(store.hasTimeline ? [{ label: 'Export scene sequence', run: () => onexport('scenes') }] : []),

@@ -167,6 +167,12 @@ export class Store {
   take = $state.raw<TakeState | null>(null);
   /** Clip id → 'rendering' while its stretch renders, or why it failed. Absent: idle. */
   stretching = $state.raw<Record<string, string>>({});
+  /** The BOUNCE TO AUDIO dialog: what it opened on (⌘B, right-click › Bounce to audio…), or null when closed. */
+  bounceDialog = $state.raw<{ what: 'clip' | 'scene' | 'loop'; track: number; slot: number } | null>(null);
+  /** Open the BOUNCE TO AUDIO dialog on a clip (default: the selection), or on its scene row / the loop. */
+  openBounce(track = this.track, slot = this.scene, what?: 'clip' | 'scene' | 'loop'): void {
+    this.bounceDialog = { what: what ?? (this.project.tracks[track]?.slots[slot] ? 'clip' : 'scene'), track, slot };
+  }
 
   readonly studio: Studio;
   readonly audioWork: AudioWork;

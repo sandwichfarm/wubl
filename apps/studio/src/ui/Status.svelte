@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Store } from '../state.svelte.ts';
   let { store, hint }: { store: Store; hint: string } = $props();
+  const db = (x: number) => (x > 1e-4 ? `${Math.round(20 * Math.log10(x))} dB` : '-inf');
+  const mss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const NAMES = { left: 'BROWSER', centre: 'CENTRE', bottom: 'EDITOR', right: 'SIDEBAR' } as const;
 </script>
 
@@ -20,6 +22,11 @@
   {:else if store.studio.audio.native}
     <b class="g" title={store.studio.audio.driver}>{store.audioRunning ? store.studio.audio.driver === 'simulated' ? 'TEST CLOCK' : 'NATIVE' : 'STARTING'}</b>
   {/if}
+  {#if store.take}
+    <span class="in" data-take-status={store.take.phase}>IN ● {db(store.liveLevel)} · TAKE {mss(store.take.seconds)}{store.take.phase === 'waiting' ? ' · WAITING' : store.take.phase === 'finishing' ? ' · ENDING' : ''}</span>
+  {:else if store.armed !== null}
+    <span class="in armed" data-armed-status={store.armed} title="With ● on, launching an empty cell on this track records a take">IN ● {store.live === 'on' ? db(store.liveLevel) : store.live === 'pending' ? 'ASKING' : store.live === 'denied' ? 'DENIED' : 'OFF'} · ARMED {store.project.tracks[store.armed]?.name ?? ''}</span>
+  {/if}
   <span class="hint">{hint}</span>
   {#if store.status}<span class="st">{store.status}</span>{/if}
 </footer>
@@ -32,6 +39,8 @@
   b.y { color: var(--yellow); }
   b.p { color: var(--pink); }
   button { border: 1px solid var(--line2); border-radius: 2px; background: transparent; color: var(--text); padding: 0 4px; font: 700 9px var(--mono); }
+  .in { color: var(--pink); font-weight: 800; }
+  .in.armed { font-weight: 700; }
   .hint { margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
   .st { color: var(--text); }
 </style>
