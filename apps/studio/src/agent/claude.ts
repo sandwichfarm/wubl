@@ -7,7 +7,9 @@ import Anthropic from '@anthropic-ai/sdk';
 import type { Store } from '../state.svelte.ts';
 import { SYSTEM_PROMPT } from './prompt.ts';
 import { runTool, TOOLS } from './tools.ts';
-import { chat, provider, ProviderError, type ChatMessage, type ProviderId } from './providers.ts';
+import { chat, failureOf, provider, ProviderError, settleChat, type ChatMessage, type ProviderId } from './providers.ts';
+import { parseRetryAfter, withRetry, type Failure, type Waiting } from './retry.ts';
+import { estimate, fromAnthropic, type RequestUsage } from './usage.ts';
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
@@ -30,7 +32,8 @@ export const modelOf = (s: AgentSettings): string => s.models[s.provider] || pro
 export type AgentEntry =
   | { readonly kind: 'user'; readonly text: string }
   | { readonly kind: 'text'; readonly text: string }
-  | { readonly kind: 'tool'; readonly name: string; readonly input: unknown; readonly result?: unknown; readonly error?: string; readonly done: boolean }
+  /** `tokens`: about how many tokens the result adds to every later request (an estimate from its length). */
+  | { readonly kind: 'tool'; readonly name: string; readonly input: unknown; readonly result?: unknown; readonly error?: string; readonly done: boolean; readonly tokens?: number }
   | { readonly kind: 'error'; readonly text: string };
 
 const SETTINGS_KEY = 'wubl.agent';
@@ -52,6 +55,10 @@ const tools: Anthropic.Beta.BetaTool[] = TOOLS.map((t) => ({ name: t.name, descr
 /** One conversation. `send` runs the tool loop until Claude ends its turn, reporting each step through `onChange`. */
 export class AgentSession {
   readonly entries: AgentEntry[] = [];
+  /** Every model request in this conversation, with the entry index its reply starts at. */
+  readonly requests: (RequestUsage & { readonly at: number })[] = [];
+  /** Set while a request waits to be retried, so the panel can say why. */
+  waiting: Waiting | null = null;
   private readonly history: Anthropic.Beta.BetaMessageParam[] = [];
   private abort: AbortController | null = null;
   /**
@@ -78,13 +85,17 @@ export class AgentSession {
       baseURL: settings.baseURL || undefined,
       // The key is the user's own, typed into their own studio, and the request goes from their machine.
       dangerouslyAllowBrowser: true,
+      // Retries happen in withRetry, where the panel can show them and STOP ends the wait.
+      maxRetries: 0,
     });
     this.abort = new AbortController();
     this.push({ kind: 'user', text });
     this.history.push({ role: 'user', content: text });
     try {
       for (let turn = 0; turn < 40; turn++) {
-        const res = await client.beta.messages.create({
+        const t0 = performance.now();
+        let retries = 0;
+        const res = await withRetry(() => client.beta.messages.create({
           model: modelOf(settings),
           max_tokens: 16000,
           system: SYSTEM_PROMPT,
@@ -95,7 +106,8 @@ export class AgentSession {
           // On a policy decline, the API retries on a fallback model it picks by category.
           betas: ['server-side-fallback-2026-07-01'],
           fallbacks: 'default',
-        }, { signal: this.abort.signal });
+        }, { signal: this.abort!.signal }), this.retrying(anthropicFailure, () => retries++));
+        this.requests.push({ at: this.entries.length, usage: fromAnthropic(res.usage), model: res.model || modelOf(settings), ms: performance.now() - t0, retries });
         this.history.push({ role: 'assistant', content: res.content as Anthropic.Beta.BetaContentBlockParam[] });
         for (const b of res.content) if (b.type === 'text' && b.text.trim()) this.push({ kind: 'text', text: b.text });
         if (res.stop_reason === 'refusal') { this.push({ kind: 'error', text: 'Claude declined this request.' }); return; }
@@ -107,10 +119,11 @@ export class AgentSession {
           const at = this.entries.length;
           this.push({ kind: 'tool', name: call.name, input: call.input, done: false });
           const r = await runTool(this.store, call.name, call.input);
+          const content = JSON.stringify(r.ok ? r.result : { error: r.error });
           // A new object, so the panel sees the call finish.
-          this.entries[at] = { kind: 'tool', name: call.name, input: call.input, done: true, ...(r.ok ? { result: r.result } : { error: r.error }) };
+          this.entries[at] = { kind: 'tool', name: call.name, input: call.input, done: true, tokens: estimate(content), ...(r.ok ? { result: r.result } : { error: r.error }) };
           this.onChange();
-          results.push({ type: 'tool_result', tool_use_id: call.id, content: JSON.stringify(r.ok ? r.result : { error: r.error }), ...(r.ok ? {} : { is_error: true }) });
+          results.push({ type: 'tool_result', tool_use_id: call.id, content, ...(r.ok ? {} : { is_error: true }) });
         }
         this.history.push({ role: 'user', content: results });
       }
@@ -118,9 +131,9 @@ export class AgentSession {
     } catch (e) {
       if (e instanceof Anthropic.APIUserAbortError) this.push({ kind: 'error', text: 'Stopped.' });
       else if (e instanceof Anthropic.AuthenticationError) this.push({ kind: 'error', text: 'The API key was refused.' });
-      else if (e instanceof Anthropic.RateLimitError) this.push({ kind: 'error', text: 'Rate limited: try again in a moment.' });
-      else if (e instanceof Anthropic.APIError) this.push({ kind: 'error', text: `API error ${e.status ?? ''}: ${e.message}` });
-      else this.push({ kind: 'error', text: e instanceof Error ? e.message : String(e) });
+      else if (e instanceof Anthropic.RateLimitError) this.push({ kind: 'error', text: `Still rate limited after retrying.${this.resumable()}` });
+      else if (e instanceof Anthropic.APIError) this.push({ kind: 'error', text: `API error ${e.status ?? ''}: ${e.message}${this.resumable()}` });
+      else this.push({ kind: 'error', text: (e instanceof Error ? e.message : String(e)) + this.resumable() });
       // Keep the history valid: a turn that ended mid-tool-loop must not leave dangling tool calls.
       this.trimDangling();
     } finally {
@@ -143,7 +156,10 @@ export class AgentSession {
     h.push({ role: 'user', content: text });
     try {
       for (let turn = 0; turn < 40; turn++) {
-        const c = await chat(p, keyOf(settings), settings.baseURL, modelOf(settings), [{ role: 'system', content: SYSTEM_PROMPT }, ...h], TOOLS, this.abort.signal);
+        const t0 = performance.now();
+        let retries = 0;
+        const c = await withRetry(() => chat(p, keyOf(settings), settings.baseURL, modelOf(settings), [{ role: 'system', content: SYSTEM_PROMPT }, ...h], TOOLS, this.abort!.signal), this.retrying(failureOf, () => retries++));
+        this.requests.push({ at: this.entries.length, usage: c.usage, model: modelOf(settings), ms: performance.now() - t0, retries });
         const calls = c.message.tool_calls ?? [];
         h.push({ role: 'assistant', content: c.message.content ?? null, ...(calls.length ? { tool_calls: calls } : {}) });
         if (c.message.content?.trim()) this.push({ kind: 'text', text: c.message.content });
@@ -156,24 +172,41 @@ export class AgentSession {
           try { input = JSON.parse(call.function.arguments || '{}'); } catch { input = undefined; }
           this.push({ kind: 'tool', name: call.function.name, input, done: false });
           const r = input === undefined ? { ok: false as const, error: 'arguments were not valid JSON' } : await runTool(this.store, call.function.name, input);
-          this.entries[at] = { kind: 'tool', name: call.function.name, input, done: true, ...(r.ok ? { result: r.result } : { error: r.error }) };
+          const content = JSON.stringify(r.ok ? r.result : { error: r.error });
+          this.entries[at] = { kind: 'tool', name: call.function.name, input, done: true, tokens: estimate(content), ...(r.ok ? { result: r.result } : { error: r.error }) };
           this.onChange();
-          h.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(r.ok ? r.result : { error: r.error }) });
+          h.push({ role: 'tool', tool_call_id: call.id, content });
         }
       }
       this.push({ kind: 'error', text: 'Stopped after 40 steps. Ask again to continue.' });
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') this.push({ kind: 'error', text: 'Stopped.' });
       else if (e instanceof ProviderError && (e.status === 401 || e.status === 403)) this.push({ kind: 'error', text: `${p.label} refused the API key (${e.message}).` });
-      else if (e instanceof ProviderError && e.status === 429) this.push({ kind: 'error', text: 'Rate limited: try again in a moment.' });
-      else this.push({ kind: 'error', text: `${p.label}: ${e instanceof Error ? e.message : String(e)}` });
-      // Drop the unfinished exchange so the next message starts from a valid history.
-      h.length = mark;
+      else if (e instanceof ProviderError && e.status === 429) this.push({ kind: 'error', text: `Still rate limited after retrying.${this.resumable()}` });
+      else if (e instanceof ProviderError && e.status === 402) this.push({ kind: 'error', text: `${p.label}: ${e.message}${e.detail.reason === 'weight_exceeds_budget' ? ' (this one request is larger than the credit budget)' : ''}${this.resumable()}` });
+      else this.push({ kind: 'error', text: `${p.label}: ${e instanceof Error ? e.message : String(e)}${this.resumable()}` });
+      // Keep what the turn already did (its tool calls changed the song), dropping only an unanswered tail.
+      settleChat(h, mark);
     } finally {
       this.abort = null;
       if (this.turn) this.turn.after = this.store.undoCount;
       this.onChange();
     }
+  }
+
+  /** Options for withRetry: report waits to the panel and count them for the request's usage line. */
+  private retrying(toFailure: (e: unknown) => Failure | null, count: () => void) {
+    return {
+      signal: this.abort!.signal,
+      toFailure,
+      onWait: (w: Waiting | null) => { if (w) count(); this.waiting = w; this.onChange(); },
+    };
+  }
+
+  /** When a failed turn already ran tools, say that asking again picks up from there. */
+  private resumable(): string {
+    const ran = this.turn ? this.entries.slice(this.turn.start).some((e) => e.kind === 'tool' && e.done) : false;
+    return ran ? ' What already ran is kept: ask again (or say "continue") to carry on.' : '';
   }
 
   private trimDangling(): void {
@@ -184,3 +217,15 @@ export class AgentSession {
 
   private push(e: AgentEntry): void { this.entries.push(e); this.onChange(); }
 }
+
+/** The Anthropic SDK's errors, in the shape the retry logic reads. */
+function anthropicFailure(e: unknown): Failure | null {
+  if (e instanceof Anthropic.APIUserAbortError) return null;
+  if (e instanceof Anthropic.APIConnectionError) return { message: `network: ${e.message}` };
+  if (e instanceof Anthropic.APIError) {
+    const after = parseRetryAfter(e.headers?.get?.('retry-after') ?? null);
+    return { status: e.status, message: e.message, ...(after !== undefined ? { retryAfter: after } : {}) };
+  }
+  return null;
+}
+

@@ -7,6 +7,7 @@
   import { TOOLS } from '../agent/tools.ts';
   import { turnState } from '../history-view.ts';
   import { historyUi } from './history-ui.svelte.ts';
+  import { line as usageLine, tokens, total, usd, type Totals } from '../agent/usage.ts';
 
   let { store }: { store: Store } = $props();
   const a = $derived(agentPanel(store));
@@ -18,6 +19,20 @@
 
   const entries = $derived.by(() => { void a.version; return [...a.session.entries]; });
   const busy = $derived.by(() => { void a.version; return a.session.busy; });
+  /** Token use: each request's meter (shown before the entries its reply wrote), the current turn, the whole conversation. */
+  const usage = $derived.by(() => {
+    void a.version;
+    const reqs = [...a.session.requests];
+    const at = new Map<number, typeof reqs>();
+    for (const r of reqs) at.set(r.at, [...(at.get(r.at) ?? []), r]);
+    const start = a.session.turn?.start;
+    return { at, tail: reqs.filter((r) => r.at >= entries.length), turn: start === undefined ? null : total(reqs.filter((r) => r.at >= start)), all: total(reqs), waiting: a.session.waiting };
+  });
+  const secs = (ms: number) => `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)}s`;
+  const reqTitle = (r: { model: string; ms: number; retries: number; usage: { input: number; output: number; cacheRead: number; cacheWrite: number; reasoning: number; cost?: number } | null }) => r.usage
+    ? `${r.model} · prompt ${r.usage.input} tokens (${r.usage.cacheRead} read from cache, ${r.usage.cacheWrite} written to cache) · reply ${r.usage.output} tokens${r.usage.reasoning ? ` (${r.usage.reasoning} thinking)` : ''}${r.usage.cost !== undefined ? ` · ${usd(r.usage.cost)}` : ''} · ${secs(r.ms)}${r.retries ? ` · ${r.retries} retr${r.retries === 1 ? 'y' : 'ies'}` : ''}`
+    : `${r.model} · the provider reported no token counts · ${secs(r.ms)}`;
+  const totalTitle = (t: Totals, what: string) => `${what}: ${t.requests} request${t.requests === 1 ? '' : 's'} · ${t.input} prompt tokens (${t.cacheRead} from cache) · ${t.output} reply tokens${t.cost !== undefined ? ` · ${usd(t.cost)}` : ''}${t.unknown ? ` · ${t.unknown} without counts` : ''}${t.retries ? ` · ${t.retries} retries` : ''} · latest prompt ${t.context} tokens`;
   const ready = $derived(isReady(a.settings));
   // Open on first use only: it must not snap shut as soon as the key is typed in.
   let modelOpen = $state(untrack(() => !isReady(agentPanel(store).settings)));
@@ -98,17 +113,23 @@
         {#if !ready}<p class="hint">Pick a provider and add its API key under MODEL below.</p>{/if}
       </div>
     {/if}
+    {#snippet meter(rs: typeof usage.tail)}
+      {#each rs as r, j (j)}<div class="req" data-req title={reqTitle(r)}>{r.usage ? usageLine(r.usage) : '↑? ↓?'} · {secs(r.ms)}{r.retries ? ` · ↻${r.retries}` : ''}</div>{/each}
+    {/snippet}
     {#each entries as e, i (i)}
+      {#if usage.at.has(i)}{@render meter(usage.at.get(i)!)}{/if}
       {#if e.kind === 'user'}<div class="u">{e.text}</div>
       {:else if e.kind === 'text'}<div class="t">{e.text}</div>
       {:else if e.kind === 'error'}<div class="err">{e.text}</div>
       {:else}
         <details class="tool" class:fail={failed(e)}>
-          <summary><span class="st">{!e.done ? '···' : failed(e) ? '!' : '✓'}</span><span class="tl">{line(e)}</span></summary>
+          <summary><span class="st">{!e.done ? '···' : failed(e) ? '!' : '✓'}</span><span class="tl">{line(e)}</span>{#if e.tokens !== undefined}<span class="tk" data-tool-tokens title="About {e.tokens} tokens: the result's size, carried in every later request of this conversation">~{tokens(e.tokens)}</span>{/if}</summary>
           <pre>{JSON.stringify(e.error ? { error: e.error } : e.result, null, 1)}</pre>
         </details>
       {/if}
     {/each}
+    {@render meter(usage.tail)}
+    {#if usage.waiting}<div class="wait" data-waiting>waiting {secs(usage.waiting.ms)} · {usage.waiting.why} · try {usage.waiting.attempt} of {usage.waiting.of}</div>{/if}
     {#if turn}
       <div class="turn" data-turn>
         <div class="th"><span>AGENT · {turn.calls.length} TOOL CALL{turn.calls.length === 1 ? '' : 'S'}</span><span class="n">{turn.after - turn.before} STEP{turn.after - turn.before === 1 ? '' : 'S'}</span></div>
@@ -122,6 +143,12 @@
     {/if}
   </div>
 
+  {#if usage.all.requests}
+    <div class="meter" data-usage>
+      {#if usage.turn}<span data-usage-turn title={totalTitle(usage.turn, 'This turn')}>TURN {usageLine(usage.turn, false)}</span>{/if}
+      <span data-usage-all title={totalTitle(usage.all, 'This conversation')}>ALL {usageLine(usage.all, false)} · ctx {tokens(usage.all.context)}</span>
+    </div>
+  {/if}
   <div class="compose">
     <textarea aria-label="Message the agent" rows="3" placeholder={ready ? 'Ask the agent…  (⏎ send · ⇧⏎ new line)' : 'Add an API key below first'} bind:value={draft} disabled={!ready}
       onkeydown={(e) => { stop(e); if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } if (e.key === 'Escape') (e.currentTarget as HTMLTextAreaElement).blur(); }}
@@ -207,6 +234,11 @@
   .ta { display: flex; gap: 3px; margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
   .ta button { border: 1px solid var(--line2); border-radius: 3px; background: var(--panel); padding: 4px 7px; font: 700 10px var(--mono); }
   .ta button:disabled { opacity: 0.45; cursor: default; }
+  .tk { margin-left: auto; flex-shrink: 0; color: var(--muted); font-size: 9.5px; }
+  .req { align-self: flex-end; color: #5C5C68; font-size: 9px; cursor: default; }
+  .wait { color: var(--yellow); font-size: 10px; }
+  .meter { flex-shrink: 0; display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 8px; padding: 3px 8px; border-top: 1px solid var(--line); color: var(--muted); font-size: 9.5px; white-space: nowrap; overflow: hidden; }
+  .meter span { overflow: hidden; text-overflow: ellipsis; cursor: default; }
   .compose { flex-shrink: 0; display: flex; gap: 4px; padding: 6px 8px; border-top: 1px solid var(--line); }
   textarea { flex: 1; min-width: 0; resize: none; background: var(--ground); border: 1px solid var(--line2); border-radius: 3px; color: var(--text); font: 11px/1.4 var(--mono); padding: 5px 6px; }
   textarea:focus-visible { outline: 2px solid var(--orange); outline-offset: 0; }

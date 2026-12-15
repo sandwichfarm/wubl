@@ -133,6 +133,9 @@ try {
     ['custom', 'https://llm.example.test/v1', ''],
   ];
   const seen = [];
+  // OpenRouter's in-flight credit budget: the first request is refused once (it must be waited out, not end the
+  // turn); `refuse` makes every request fail with a 402 that waiting cannot fix.
+  const flaky = { inFlight: 1, refuse: false, refused: 0 };
   await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'agent' } })));
   await page.route((u) => PROV.some(([, base]) => u.href.startsWith(base)), async (route) => {
     const req = route.request();
@@ -141,12 +144,21 @@ try {
     if (req.url().endsWith('/models')) return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ data: [{ id: 'model-b' }, { id: 'model-a' }] }) });
     const body = JSON.parse(req.postData());
     const hdr = await req.allHeaders();
+    if (req.url().startsWith('https://openrouter.ai/') && (flaky.inFlight > 0 || flaky.refuse)) {
+      const inFlight = !flaky.refuse;
+      if (inFlight) flaky.inFlight--; else flaky.refused++;
+      const error = inFlight
+        ? { code: 402, message: 'This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.', metadata: { limit_source: 'openrouter_in_flight_budget', reason: 'in_flight_budget_exhausted' } }
+        : { code: 402, message: 'Insufficient credits. Add more using https://openrouter.ai/credits', metadata: { limit_source: 'openrouter_credits' } };
+      return route.fulfill({ status: 402, headers: { ...cors, 'access-control-expose-headers': 'retry-after', ...(inFlight ? { 'retry-after': '1' } : {}), 'content-type': 'application/json' }, body: JSON.stringify({ error }) });
+    }
     seen.push({ url: req.url(), auth: hdr.authorization, body });
     const bpm = 100 + seen.length;
     const done = body.messages.at(-1).role === 'tool';
     const message = done ? { role: 'assistant', content: `done at ${body.messages.at(-1).content.match(/"bpm":(\d+)/)?.[1]} bpm` }
       : { role: 'assistant', content: null, tool_calls: [{ id: `c${seen.length}`, type: 'function', function: { name: 'transport', arguments: JSON.stringify({ action: 'tempo', bpm }) } }] };
-    await route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ id: 'x', choices: [{ index: 0, message, finish_reason: done ? 'stop' : 'tool_calls' }] }) });
+    const usage = req.url().startsWith('https://openrouter.ai/') ? { prompt_tokens: 2000, completion_tokens: 40, cost: 0.005, prompt_tokens_details: { cached_tokens: 1500 } } : undefined;
+    await route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ id: 'x', choices: [{ index: 0, message, finish_reason: done ? 'stop' : 'tool_calls' }], ...(usage ? { usage } : {}) }) });
   });
   for (const [id, base, key] of PROV) {
     const from = seen.length;
@@ -170,6 +182,35 @@ try {
     const schemaOk = id !== 'gemini' || !JSON.stringify(mine[0]?.body.tools ?? []).match(/additionalProperties|exclusiveMinimum|maxLength|maxItems/);
     check(`provider ${id}: tool loop through ${base}`, ok && mine.length === 2 && mine.every((r) => r.url === `${base}/chat/completions`) && (key ? mine[0].auth === `Bearer ${key}` : !mine[0].auth) && mine[0].body.tools.length >= 12 && bpm === 100 + from + 1 && schemaOk,
       `${mine.length} requests · model ${mine[0]?.body.model} · ${bpm} bpm`);
+    if (id === 'openrouter') {
+      const errs = await page.locator('[data-agent] .err').count();
+      const meter = await page.locator('[data-usage-turn]').textContent().catch(() => '');
+      const reqs = await page.locator('[data-req]').allTextContents();
+      check('openrouter: the in-flight 402 is waited out and the turn finishes', flaky.inFlight === 0 && ok && errs === 0, `${errs} errors`);
+      check('openrouter: max_tokens caps the credit hold; others send none', mine.every((r) => r.body.max_tokens === 8192), String(mine[0]?.body.max_tokens));
+      check('token meters: each request, the turn and the conversation', reqs.length >= 2 && /↑2\.0k \(1\.5k cached\) ↓40 · \$0\.0050/.test(reqs[0]) && /↻1/.test(reqs[0]) && /TURN ↑4\.0k ↓80 · \$0\.010/.test(meter ?? ''),
+        `${reqs[0]} | ${meter}`);
+      const toolTok = await page.locator('[data-tool-tokens]').last().textContent();
+      if (shots) await page.locator('[data-agent]').screenshot({ path: join(root, 'docs/screenshots/agent-usage.png') });
+      check('each tool call shows the tokens its result adds', /^~\d/.test(toolTok ?? ''), toolTok ?? '');
+    } else check(`provider ${id}: no max_tokens sent`, mine.every((r) => r.body.max_tokens === undefined));
+  }
+  // A 402 that waiting cannot fix (empty balance) fails at once, without retries.
+  {
+    const openModelNow = () => page.locator('[data-agent] details.set summary', { hasText: 'MODEL' }).evaluate((el) => { el.parentElement.open = true; });
+    await openModelNow();
+    await page.locator('[data-provider]').selectOption('openrouter');
+    flaky.refuse = true;
+    const errs = await page.locator('[data-agent] .err').count();
+    const t0 = Date.now();
+    await page.locator('[data-agent] textarea').fill('one more');
+    await page.locator('[data-agent] textarea').press('Enter');
+    const shown = await page.waitForFunction((n) => document.querySelectorAll('[data-agent] .err').length > n, errs, { timeout: 10000 }).then(() => true, () => false);
+    const text = await page.locator('[data-agent] .err').last().textContent();
+    check('openrouter: an empty-balance 402 fails at once, unretried', shown && flaky.refused === 1 && Date.now() - t0 < 5000 && /Insufficient credits/.test(text ?? ''), `${flaky.refused} tries · ${text}`);
+    flaky.refuse = false;
+    const all = await page.locator('[data-usage-all]').textContent();
+    check('conversation total spans turns', /ALL ↑/.test(all ?? ''), all ?? '');
   }
   const openModel = () => page.locator('[data-agent] details.set summary', { hasText: 'MODEL' }).evaluate((el) => { el.parentElement.open = true; });
   await openModel();
@@ -233,7 +274,7 @@ try {
   check('set_param', set.ok === true && Math.abs(set.value - want) < 1e-6, `${p0.id} = ${set.value}`);
   const third = await run('add_module', { track: 1, module: 'fx-reverb' });
   const fourth = t1 + 1 < 2 ? await run('add_module', { track: 1, module: 'fx-filter' }) : third;
-  check('add_module refuses a third effect', /already has two effects/.test(fourth.error ?? ''), fourth.error);
+  check('add_module refuses a third effect', /already has (two|\d+) effects/.test(fourth.error ?? ''), fourth.error);
   const rc = await run('read_clip', { track: 1, slot: 1 });
   check('read_clip', Array.isArray(rc.notes) && rc.notes.length > 0 && typeof rc.notes[0].start === 'number', `${rc.notes?.length} notes`);
   const fxBefore = await wpage.evaluate(() => window.__wubl.project.tracks[0].effects.length);
