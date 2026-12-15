@@ -252,14 +252,15 @@ jobs:
         id: files
         env:
           TARGETS: ${{ needs.plan.outputs.targets }}
-          SHA: ${{ github.sha }}
         run: |
           mkdir -p release
           missing=""
           subjects=""
           for target in $(jq -r '.[]' <<<"$TARGETS"); do
-            dir="desktop/wubl-$target-$SHA"
-            if [ ! -f "$dir/manifest.json" ]; then
+            # One artifact is extracted straight into desktop/, several each into desktop/<name>/.
+            digest=$(find desktop -maxdepth 2 -name "wubl-$target.*.sha256" | head -n 1)
+            dir=$(dirname "${digest:-desktop/none/x}")
+            if [ -z "$digest" ] || [ ! -f "$dir/manifest.json" ]; then
               missing="$missing $target"
               continue
             fi
