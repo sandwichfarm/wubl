@@ -3,6 +3,7 @@
  * and/or one stem per track, with a tail. Stems come from one render (studio.exportStems), so every
  * file has the same length and starts at the same moment.
  */
+import { RETURN_A, busesLive, returnsOf } from '@wubl/engine';
 import { SCENES, songEnd, TICKS_PER_BAR } from '@wubl/engine';
 import { downloadBlob } from './persist.ts';
 import { fileName } from './library.ts';
@@ -15,7 +16,11 @@ export interface ExportOptions { readonly what: ExportWhat; readonly as: ExportA
 export interface ExportFile { readonly name: string; readonly blob: Blob; readonly track?: number }
 
 /** Tracks that can have a stem: the ones with an instrument. */
-export const stemTracks = (store: Store): number[] => store.project.tracks.flatMap((t, i) => (t.instrument ? [i] : []));
+/** Rings that can be a stem: tracks with an instrument, then returns A and B while they run (sends or an effect). */
+export const stemTracks = (store: Store): number[] => {
+  const live = busesLive(store.project);
+  return [...store.project.tracks.flatMap((t, i) => (t.instrument ? [i] : [])), ...live.returns.flatMap((on, r) => (on ? [RETURN_A + r] : []))];
+};
 
 export const loopRange = (store: Store): { startTick: number; endTick: number } | null => {
   const l = store.arrangement.loop;
@@ -56,7 +61,7 @@ export async function render(store: Store, o: ExportOptions): Promise<ExportFile
       // Stems (and the mix) come from one render.
       const outs = await store.studio.exportStems(job, tail, tracks, progress, o.as === 'mix+stems');
       if (o.as === 'mix+stems') files.push({ name: `${base}.wav`, blob: outs.shift()! });
-      tracks.forEach((t, i) => files.push({ name: `${base}-${String(t + 1).padStart(2, '0')}-${fileName(p.tracks[t]!.name)}.wav`, blob: outs[i]!, track: t }));
+      tracks.forEach((t, i) => files.push({ name: t >= RETURN_A ? `${base}-return-${returnsOf(p)[t - RETURN_A]!.name}.wav` : `${base}-${String(t + 1).padStart(2, '0')}-${fileName(p.tracks[t]!.name)}.wav`, blob: outs[i]!, track: t }));
     }
     return files;
   } finally {

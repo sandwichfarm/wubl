@@ -9,14 +9,14 @@
 
   /** The chain as encoder cards: the OP-1 view of the same parameters the sidebar lists. */
   let { store, pane }: { store: Store; pane: PaneId } = $props();
-  const t = $derived(store.selectedTrack);
+  const t = $derived(store.chainView());
   const chain = $derived<(DeviceRef | null)[]>([t.instrument, ...t.effects]);
   const STATUS: Record<string, string> = { loading: '#3D7BFF', streaming: '#1FD18A', starved: '#FFD21F', stopped: '#FF3DA8' };
 
   /** Drag a card by its title bar: reorder effects, or carry it to another track's header or chain (⌥ copies). */
   function cardDrag(e: PointerEvent, slot: number, ref: DeviceRef) {
     if ((e.target as HTMLElement).closest('button')) return;
-    const track = store.track;
+    const track = store.chain;
     const from = { track, slot };
     dragGesture(store, e, {
       ghost: { label: store.hello(ref)?.name ?? ref.kind, color: slot === 0 ? t.color : 'var(--green)' },
@@ -45,8 +45,8 @@
       {@const ui = !!hello?.surface && store.cardSurface.includes(ref.id)}
       {@const win = store.windows.some((w) => w.id === ref.id)}
       <div class="card" class:sel={selected} class:ui class:bypass={ref.bypass} style:--c={slot === 0 ? t.color : 'var(--line2)'}
-        role="button" tabindex="-1" data-drop-chain="{store.track}:{slot}" data-menu
-        oncontextmenu={(e) => { store.selectModule(slot); openMenu(store, e, `module · ${hello?.name ?? ref.kind}`, moduleMenu(store, store.track, slot, ref)); }}
+        role="button" tabindex="-1" data-drop-chain="{t.index}:{slot}" data-menu
+        oncontextmenu={(e) => { store.selectModule(slot); openMenu(store, e, `module · ${hello?.name ?? ref.kind}`, moduleMenu(store, t.index, slot, ref)); }}
         onclick={() => { if (!dragJustEnded()) store.selectModule(slot); }} onkeydown={() => {}}>
         <div class="top" role="presentation" title="Drag to move · ⌥-drag to copy · right-click for more" onpointerdown={(e) => cardDrag(e, slot, ref)}>
           <button class="dot" style:background={ref.bypass ? 'transparent' : STATUS[info?.status ?? 'loading']} title={ref.bypass ? 'Bypassed' : say(info?.error ?? info?.status ?? 'loading')} aria-label="Bypass" onclick={(e) => { e.stopPropagation(); store.toggleBypass(ref.id); }}></button>
@@ -89,7 +89,13 @@
       </div>
     {/if}
   {/each}
-  {#if !t.instrument}<div class="empty">Pick an instrument in the browser to play {t.name}.</div>{/if}
+  {#if t.bus}
+    {#each Array.from({ length: Math.max(0, 2 - t.effects.length) }, (_, k) => t.effects.length + 1 + k) as slot (slot)}
+      <div class="card free" data-drop-chain="{t.index}:{slot}" data-bus-slot={slot} style:--c={t.color}>
+        <span>Drop an effect for {t.name}</span><span class="label">slot {slot} / 2 · effects only</span>
+      </div>
+    {/each}
+  {:else if !t.instrument}<div class="empty">Pick an instrument in the browser to play {t.name}.</div>{/if}
 </section>
 
 <style>
@@ -118,5 +124,7 @@
   .stopped { padding: 6px; display: flex; flex-direction: column; gap: 4px; color: var(--pink); font-size: 11px; }
   .stopped button { align-self: flex-start; border: 0; border-radius: 2px; padding: 2px 6px; background: var(--pink); color: var(--ground); font: 800 10px var(--mono); }
   .loading { padding: 6px; color: var(--blue); font-size: 11px; }
+  .card.free { cursor: default; border: 1px dashed var(--c); background: transparent; align-items: center; justify-content: center; gap: 6px; color: var(--c); font: 700 12px var(--sans); }
+  .card.free:first-child { border-color: var(--c); }
   .empty { align-self: center; color: var(--muted); font-size: 12px; padding: 0 12px; }
 </style>
