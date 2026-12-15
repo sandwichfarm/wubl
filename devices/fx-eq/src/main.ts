@@ -162,23 +162,33 @@ function surface(root: HTMLElement, api: SurfaceApi): void {
       g.fillStyle = h.on ? C.ground : b.color; g.textAlign = 'center'; g.font = '700 8px ui-monospace,Menlo,monospace';
       g.fillText(b.key === 'lc' ? 'L' : b.key === 'hc' ? 'H' : b.key === 'ls' ? 'S' : b.key === 'hs' ? 'S' : b.key.slice(1), h.x, h.y + 0.5);
     });
-    // Header: name and readout of the band under the pointer.
-    g.font = '600 11px ui-monospace,Menlo,monospace'; g.textAlign = 'left';
+    // Header: name, readout of the band under the pointer (shrunk to fit), OUT and MIX on the right.
+    const FONT = (px: number): string => `600 ${px}px ui-monospace,Menlo,monospace`;
+    g.font = FONT(11); g.textAlign = 'left';
     g.fillStyle = C.cyan; g.fillText('EQ', 10, 15);
+    const right = `OUT ${fmtDb(value('out'))}  MIX ${Math.round(value('mix'))}%`;
+    g.textAlign = 'right'; g.fillStyle = C.muted; g.fillText(right, W - 10, 15);
+    const room = W - 10 - g.measureText(right).width - 16 - 40;
     const i = drag >= 0 ? drag : hover;
+    let t = 'drag: freq/gain  wheel: Q  double-click: reset';
+    g.fillStyle = C.muted;
     if (i >= 0) {
       const b = BANDS[i]!;
-      let t = `${b.name}  ${fmtHz(value(`${b.key}_f`))}`;
+      t = `${b.name} ${fmtHz(value(`${b.key}_f`))}`;
       if (isCut(i)) t += `  Q ${value(`${b.key}_q`).toFixed(2)}  ${value(`${b.key}_on`) >= 0.5 ? 'ON' : 'OFF'}`;
       else {
         t += `  ${fmtDb(value(`${b.key}_g`))}  Q ${value(`${b.key}_q`).toFixed(2)}`;
         const dyn = value(`${b.key}_dyn`);
-        if (dyn !== 0) t += `  DYN ${fmtDb(dyn)} > ${value(`${b.key}_thr`).toFixed(0)} dB (now ${fmtDb(meters.dyn[i]!)})`;
+        if (dyn !== 0) t += `  DYN ${fmtDb(dyn)} > ${value(`${b.key}_thr`).toFixed(0)} (now ${fmtDb(meters.dyn[i]!)})`;
       }
-      g.fillStyle = b.color; g.fillText(t, 40, 15);
-    } else { g.fillStyle = C.muted; g.fillText('drag: freq / gain   wheel: Q   double-click: reset / cut on-off', 40, 15); }
-    g.textAlign = 'right'; g.fillStyle = C.muted;
-    g.fillText(`OUT ${fmtDb(value('out'))}  MIX ${Math.round(value('mix'))}%`, W - 10, 15);
+      g.fillStyle = b.color;
+    }
+    let px = 11;
+    g.font = FONT(px);
+    while (px > 8 && g.measureText(t).width > room) g.font = FONT(--px);
+    g.textAlign = 'left';
+    while (t.length > 4 && g.measureText(t).width > room) t = `${t.slice(0, -2)}…`;
+    g.fillText(t, 40, 15);
   };
 
   let visible = true;
