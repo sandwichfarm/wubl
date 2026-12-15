@@ -224,7 +224,7 @@
 <div class="ed">
   <EditorSide {store} {selected} />
   {#if !clip}
-    <div class="empty"><p>No clip in {t.name} slot {store.scene + 1}.</p><button onclick={() => store.createClip()}>ENTER · NEW 1-BAR CLIP</button></div>
+    {#if t.group}<div class="empty"><p>{t.name} is a group: it mixes the tracks inside it and holds no clips.</p></div>{:else}<div class="empty"><p>No clip in {t.name} slot {store.scene + 1}.</p><button onclick={() => store.createClip()}>ENTER · NEW 1-BAR CLIP</button></div>{/if}
   {:else}
     <div class="main" style:--steps={steps}>
       <div class="roll" bind:this={rollEl}>

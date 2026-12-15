@@ -183,7 +183,7 @@
     <span class="corner"></span>
     {#each cols as c (`${c.t}:${c.lane}`)}
       {@const tr = store.project.tracks[c.t]!}
-      <span class="th" style:color={tr.color} class:first={c.first}>{c.first ? tr.name : ''}{#if c.first && tr.instrument?.kind === 'torus' && pane === 'centre'}
+      <span class="th" style:color={tr.color} class:first={c.first}>{c.first ? tr.name : ''}{#if c.first && tr.frozen}<b class="frz" title="Frozen: unfreeze it to change it">❄</b>{/if}{#if c.first && tr.instrument?.kind === 'torus' && pane === 'centre'}
           <button class="shape-link" title="Edit Torus events in the clip tracker" onclick={() => {
             store.track = c.t;
             store.setLayout(l => ({ ...l, bottom: { ...l.bottom, open: true, view: 'tracker' } }));
@@ -225,6 +225,7 @@
   .tk { flex: 1; min-height: 0; position: relative; display: flex; background: #050507; font-family: var(--mono); font-size: 11px; }
   .grid { flex: 1; min-width: 0; overflow: auto; display: grid; grid-template-columns: 26px repeat(var(--cols), minmax(108px, 150px)); grid-auto-rows: 19px; align-content: start; padding: 0 4px 8px; }
   .corner, .th { position: sticky; top: 0; z-index: 2; background: #050507; border-bottom: 1px solid #1C1C22; }
+  .frz { color: var(--cyan, #3DD6F5); font-size: 10px; }
   .th { padding-left: 6px; font-weight: 800; white-space: nowrap; overflow: hidden; display: flex; gap: 6px; align-items: center; }
   .shape-link { border:0; background:#15302d; color:#42e4da; font:700 10px var(--mono); }
   .th i { font-style: normal; font-weight: 400; color: #5A5A66; }

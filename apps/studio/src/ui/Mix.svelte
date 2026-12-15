@@ -2,7 +2,7 @@
   import type { DeviceRef } from '@wubl/engine';
   import { dragGesture, dragJustEnded, openMenu, primary, SEP } from './gesture.ts';
   import { moduleMenu, moduleTarget, trackMenu, trackTarget } from './menus.ts';
-  import { MASTER_CHAIN, RETURN_A, TRACKS, chainEffects, sendOf } from '@wubl/engine';
+  import { MASTER_CHAIN, MAX_RETURNS, MAX_TRACKS, RETURN_A, chainCapacity, chainEffects, returnsOf, sendOf } from '@wubl/engine';
   import type { Store } from '../state.svelte.ts';
 
   let { store }: { store: Store } = $props();
@@ -40,7 +40,7 @@
     el.onpointerup = () => { el.onpointermove = null; };
   }
 
-  const RET_COLORS = ['#19D3E6', '#FF3DA8'];
+  const rets = $derived(returnsOf(store.project));
   const mfx = $derived(store.project.masterEffects ?? []);
   const knobDeg = (db: number) => Math.round(pos(db) * 270 - 135);
 
@@ -90,6 +90,7 @@
       ]),
       SEP,
       { label: 'Clear chain', danger: true, run: fx.length ? () => store.clearChain(chain) : undefined },
+      ...(chain === MASTER_CHAIN ? [] : [{ label: 'Remove return', danger: true, run: rets.length > 1 ? () => store.removeReturn(r) : undefined }]),
     ]);
   }
   function retPanDrag(e: PointerEvent, r: number) {
@@ -105,15 +106,20 @@
     };
     el.onpointerup = () => { el.onpointermove = null; };
   }
-  /** Strips in key order: tracks 1–8, return A, return B, master. */
-  const STRIPS = TRACKS + 3;
+  /** Strips in key order: every track (and group), every return, then the master. */
+  const order = $derived([...store.project.tracks.map((_, i) => i), ...rets.map((_, r) => RETURN_A + r), MASTER_CHAIN]);
+  /** The group a track's strip goes into, if any. */
+  const groupOf = (i: number) => { const o = store.project.tracks[i]?.output; return o ? store.project.tracks.find((g) => g.id === o && g.group) ?? null : null; };
+  /** Clicking a module on a frozen track says why it can't change instead. */
+  const thawed = (i: number) => !store.frozenGuard(i);
 
   $effect(() => {
     store.keyHandlers.centre = (e) => {
       const k = e.key;
       if (k === 'ArrowLeft' || k === 'ArrowRight') {
-        const at = (store.chain + (k === 'ArrowRight' ? 1 : -1) + STRIPS) % STRIPS;
-        if (at < TRACKS) { store.track = at; store.deviceSlot = 0; store.page = 0; } else store.selectBus(at);
+        const n = order.length;
+        const at = order[(Math.max(0, order.indexOf(store.chain)) + (k === 'ArrowRight' ? 1 : -1) + n) % n]!;
+        if (at < RETURN_A) { store.track = at; store.deviceSlot = 0; store.page = 0; } else store.selectBus(at);
         return true;
       }
       if (k === 'ArrowUp' || k === 'ArrowDown') {
@@ -155,25 +161,38 @@
 <div class="mix">
   {#each store.project.tracks as t, i (t.id)}
     {@const sel = store.chain === i}
-    <div class="ch" class:sel style:--c={t.color}>
-      <button class="hd" data-drop-track={i} data-menu title="Drag to move · ⌥-drag to copy · right-click for more" onpointerdown={(e) => stripDrag(e, i)} oncontextmenu={(e) => stripMenu(e, i)} onclick={() => { if (dragJustEnded()) return; store.track = i; store.deviceSlot = 0; store.page = 0; }}><b>{t.name}</b><span>{store.hello(t.instrument)?.name ?? ''}</span></button>
+    {@const grp = groupOf(i)}
+    {@const outs = store.outputChoices(i)}
+    <div class="ch" class:sel class:group={t.group} class:frozen={!!t.frozen} style:--c={t.color} style:--g={grp?.color} data-strip={i}>
+      <button class="hd" data-drop-track={i} data-menu title="Drag to move · ⌥-drag to copy · right-click for more" onpointerdown={(e) => stripDrag(e, i)} oncontextmenu={(e) => stripMenu(e, i)} onclick={() => { if (dragJustEnded()) return; store.track = i; store.deviceSlot = 0; store.page = 0; }}>{#if t.group}<i class="fold" aria-hidden="true"></i>{/if}<b>{t.name}</b><span>{t.group ? 'GROUP' : store.hello(t.instrument)?.name ?? ''}</span></button>
+      {#if grp}<div class="member" title={`In group ${grp.name}`}></div>{/if}
+      {#if store.freezing === t.id}<div class="frz busy">FREEZING…</div>{:else if t.frozen}<div class="frz" title="Frozen: plays its rendered audio · unfreeze to change its modules">❄ FROZEN</div>{/if}
       <div class="chain">
         {#each [t.instrument, ...t.effects] as d, slot (d?.id ?? `e${slot}`)}
           {#if d}
             {@const info = store.info(d)}
-            <button class="mod" class:bypass={d.bypass} data-drop-chain="{i}:{slot}" data-drop-axis="y" data-menu
-              onpointerdown={(e) => modDrag(e, i, slot, d)} oncontextmenu={(e) => { store.track = i; store.selectModule(slot); openMenu(store, e, `module · ${store.hello(d)?.name ?? d.kind}`, moduleMenu(store, i, slot, d)); }}
-              onclick={() => { if (dragJustEnded()) return; store.track = i; store.selectModule(slot); store.setLayout((l) => ({ ...l, right: { ...l.right, open: true } })); }}>
+            <button class="mod" class:bypass={d.bypass} class:off={!!t.frozen} data-drop-chain="{i}:{slot}" data-drop-axis="y" data-menu
+              onpointerdown={(e) => { if (!t.frozen) modDrag(e, i, slot, d); }} oncontextmenu={(e) => { store.track = i; store.selectModule(slot); if (thawed(i)) openMenu(store, e, `module · ${store.hello(d)?.name ?? d.kind}`, moduleMenu(store, i, slot, d)); else e.preventDefault(); }}
+              onclick={() => { if (dragJustEnded() || !thawed(i)) return; store.track = i; store.selectModule(slot); store.setLayout((l) => ({ ...l, right: { ...l.right, open: true } })); }}>
               <span class="dot" class:ok={info?.status === 'streaming'} class:bad={info?.status === 'stopped'}></span>{store.hello(d)?.name ?? d.kind.slice(0, 10)}
             </button>
           {/if}
         {/each}
+        {#if t.group && t.effects.length < chainCapacity(i)}
+          <button class="mod free" data-drop-chain="{i}:{t.effects.length + 1}" data-drop-axis="y" title="Drop an effect here, or select and pick one in the browser · groups take effects only" onclick={() => { store.track = i; store.selectModule(t.effects.length + 1); }}>+ effect</button>
+        {/if}
       </div>
+      <label class="out"><span class="label">OUT</span>
+        <select aria-label={`${t.name} output`} value={grp?.id ?? ''} onchange={(e) => store.setOutput(i, (e.currentTarget as HTMLSelectElement).value || null)}>
+          <option value="">MASTER</option>
+          {#each outs as o (o.id)}<option value={o.id}>{o.name.toUpperCase()}</option>{/each}
+        </select>
+      </label>
       <div class="sends">
-        {#each [0, 1] as r (r)}
+        {#each rets as rb, r (rb.id)}
           {@const s = sendOf(t, r)}
-          {@const name = store.returnBus(r).name}
-          <button class="send" data-send={`${i}:${r}`} style:--rc={RET_COLORS[r]} aria-label={`Send ${name} ${s ? `${s.db.toFixed(1)} dB${s.pre ? ' pre-fader' : ''}` : 'off'}`} title="Drag up or down · ⇧ fine · double-click: off · right-click: pre / post" data-menu
+          {@const name = rb.name}
+          <button class="send" data-send={`${i}:${r}`} style:--rc={rb.color} aria-label={`Send ${name} ${s ? `${s.db.toFixed(1)} dB${s.pre ? ' pre-fader' : ''}` : 'off'}`} title="Drag up or down · ⇧ fine · double-click: off · right-click: pre / post" data-menu
             onpointerdown={(e) => sendDrag(e, i, r)} ondblclick={() => store.setSend(i, r, { db: -70 })} oncontextmenu={(e) => sendMenu(e, i, r)}>
             <span class="knob" class:on={!!s} style:transform={s ? `rotate(${knobDeg(s.db)}deg)` : undefined}></span>
             <span class="sv"><b class:on={!!s}>{name}{#if s?.pre}<i>·PRE</i>{/if}</b><span>{s ? fmtVol(s.db) : 'off'}</span></span>
@@ -198,14 +217,19 @@
       </div>
     </div>
   {/each}
-  {#each [0, 1] as r (r)}
-    {@const b = store.returnBus(r)}
+  {#if store.project.tracks.length < MAX_TRACKS}
+    <div class="add">
+      <button title="A new empty track after the selected one" onclick={() => store.addTrack()}>+ TRACK</button>
+      <button title="A new group: route tracks into it with OUT" onclick={() => store.addTrack({ group: true })}>+ GROUP</button>
+    </div>
+  {/if}
+  {#each rets as b, r (b.id)}
     {@const chain = RETURN_A + r}
     {@const feeds = store.project.tracks.filter((t) => sendOf(t, r)).length}
     <div class="ch ret" class:sel={store.chain === chain} style:--c={b.color} data-return={b.name}>
       <button class="hd" data-drop-track={chain} data-menu title="Select · right-click for more" onclick={() => openBus(chain)} oncontextmenu={(e) => busMenu(e, chain)}><b>{b.name}</b><span>RETURN</span></button>
       <div class="chain">
-        {#each [0, 1] as k (k)}
+        {#each Array.from({ length: Math.min(chainCapacity(chain), b.effects.length + 1) }, (_, k) => k) as k (k)}
           {@const d = b.effects[k]}
           {#if d}
             {@const info = store.info(d)}
@@ -236,11 +260,14 @@
       </div>
     </div>
   {/each}
+  {#if rets.length < MAX_RETURNS}
+    <div class="add"><button title="A new return at the end" onclick={() => store.addReturn()}>+ RETURN</button></div>
+  {/if}
   <div class="ch master" class:sel={store.chain === MASTER_CHAIN}>
     <button class="mh" data-drop-track={MASTER_CHAIN} data-menu title="Select · right-click for more" onclick={() => openBus(MASTER_CHAIN)} oncontextmenu={(e) => busMenu(e, MASTER_CHAIN)}>MASTER</button>
     <div class="mchain">
-      <span class="label">CHAIN {mfx.length}/2</span>
-      {#each [0, 1] as k (k)}
+      <span class="label">CHAIN {mfx.length}/{chainCapacity(MASTER_CHAIN)}</span>
+      {#each Array.from({ length: Math.min(chainCapacity(MASTER_CHAIN), mfx.length + 1) }, (_, k) => k) as k (k)}
         {@const d = mfx[k]}
         {#if d}
           {@const info = store.info(d)}
@@ -269,14 +296,33 @@
 </div>
 
 <style>
-  .mix { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)) 86px 86px 118px; gap: 1px; background: var(--line); font-family: var(--mono); font-size: 10px; }
-  .ch { background: var(--panel); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  .mix { flex: 1; min-height: 0; display: flex; gap: 1px; background: var(--line); font-family: var(--mono); font-size: 10px; overflow-x: auto; overflow-y: hidden; }
+  .ch { position: relative; background: var(--panel); display: flex; flex-direction: column; min-height: 0; min-width: 0; flex: 1 0 92px; }
+  .ch.ret { flex: 0 0 86px; }
+  .ch.master { flex: 0 0 118px; position: sticky; right: 0; z-index: 1; box-shadow: -1px 0 0 var(--line); }
+  .add { flex: 0 0 auto; background: var(--panel); display: flex; flex-direction: column; gap: 2px; padding: 5px 4px; }
+  .add button { border: 1px dashed var(--line2); background: transparent; color: var(--muted); border-radius: 2px; padding: 3px 5px; font: 700 9px var(--mono); letter-spacing: 0.12em; white-space: nowrap; }
+  .add button:hover { color: var(--text); border-color: var(--text); }
+  .ch.group { background: #0D0D11; }
+  .ch.group .hd { border-top: 2px solid var(--c); }
+  .ch.group .hd b { color: var(--c); }
+  .ch.group.sel .hd b { color: var(--ground); }
+  .fold { width: 11px; height: 8px; flex-shrink: 0; border: 1.5px solid currentColor; border-radius: 0 1px 1px 1px; position: relative; color: var(--c); }
+  .fold::before { content: ''; position: absolute; left: -1.5px; top: -4px; width: 5px; height: 2px; border: 1.5px solid currentColor; border-bottom: 0; border-radius: 1px 1px 0 0; }
+  .sel .fold { color: var(--ground); }
+  /* Overlays below the header, so a member or frozen strip keeps the same rows as its neighbours. */
+  .member { position: absolute; left: 0; right: 0; top: 24px; height: 3px; background: var(--g); z-index: 2; pointer-events: none; }
+  .frz { position: absolute; right: 0; top: 27px; z-index: 2; padding: 2px 6px; font: 800 9px var(--mono); letter-spacing: 0.12em; color: var(--ground); background: var(--blue); }
+  .frz.busy { background: var(--yellow); }
+  .mod.off { opacity: 0.4; filter: grayscale(1); cursor: not-allowed; }
+  .out { display: flex; align-items: center; gap: 4px; padding: 3px 6px; border-bottom: 1px solid #1C1C22; }
+  .out select { flex: 1; min-width: 0; height: 18px; background: var(--card); color: var(--text); border: 1px solid var(--line2); border-radius: 2px; font: 700 9px var(--mono); }
   .ch.sel { background: #141419; }
   .hd { height: 24px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border: 0; background: var(--card); text-align: left; }
   .sel .hd { background: var(--c); color: var(--ground); }
   .hd b { font-family: var(--sans); font-size: 13px; }
   .hd span { margin-left: auto; font-size: 9px; opacity: 0.75; }
-  .chain { padding: 5px 6px; display: flex; flex-direction: column; gap: 2px; border-bottom: 1px solid #1C1C22; min-height: 50px; }
+  .chain { padding: 5px 6px; display: flex; flex-direction: column; gap: 2px; border-bottom: 1px solid #1C1C22; min-height: 50px; max-height: 86px; overflow-y: auto; flex-shrink: 0; }
   .mod { height: 18px; display: flex; align-items: center; gap: 5px; padding: 0 5px; border: 0; background: var(--card); border-radius: 2px; font: 600 10px var(--mono); text-align: left; white-space: nowrap; overflow: hidden; }
   .mod.bypass { opacity: 0.45; text-decoration: line-through; }
   .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--blue); flex-shrink: 0; }
@@ -295,7 +341,7 @@
   .ms button { height: 20px; border: 0; border-radius: 2px; background: var(--line2); font: 800 9px var(--mono); }
   .ms .mute { background: var(--yellow); color: var(--ground); }
   .ms .solo { background: var(--blue); color: var(--ground); }
-  .sends { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 4px 6px; border-bottom: 1px solid #1C1C22; min-height: 31px; align-items: center; }
+  .sends { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 4px 6px; border-bottom: 1px solid #1C1C22; min-height: 31px; max-height: 62px; overflow-y: auto; flex-shrink: 0; align-items: center; }
   .sends.in { display: flex; }
   .sends.in .label { font-size: 8px; }
   .send { display: flex; align-items: center; gap: 3px; border: 0; background: none; padding: 0; min-width: 0; cursor: ns-resize; touch-action: none; text-align: left; }
@@ -315,7 +361,7 @@
   .master { padding: 0 7px 8px; }
   .master.sel { background: #141419; }
   .mh { padding: 6px 0 4px; border: 0; background: none; text-align: left; font: 800 9px var(--mono); letter-spacing: 0.12em; color: var(--orange); }
-  .mchain { background: var(--card); border: 1px solid var(--line2); border-radius: 3px; padding: 4px; display: flex; flex-direction: column; gap: 2px; margin-bottom: 4px; }
+  .mchain { max-height: 120px; overflow-y: auto; flex-shrink: 0; background: var(--card); border: 1px solid var(--line2); border-radius: 3px; padding: 4px; display: flex; flex-direction: column; gap: 2px; margin-bottom: 4px; }
   .mchain .label { font-size: 8px; }
   .mchain .mod { background: var(--panel); }
   .master .fader { grid-template-columns: 1fr 22px; padding: 4px 0 0; }

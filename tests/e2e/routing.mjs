@@ -37,17 +37,17 @@ try {
     const s = window.__wubl;
     s.usePreset('MIX');
     s.setSend(0, 0, { db: -8 }); s.setSend(2, 0, { db: -6 }); s.setSend(3, 1, { db: -4, pre: true });
-    s.addModuleAt('fx-reverb', { track: 8, slot: 0 });
-    s.addModuleAt('fx-delay', { track: 9, slot: 0 });
+    s.addModuleAt('fx-reverb', { track: 32, slot: 0 });
+    s.addModuleAt('fx-delay', { track: 33, slot: 0 });
     if (!s.playing) s.launchScene(0);
   });
   check('return effects stream', await streaming('fx-reverb') && await streaming('fx-delay'));
-  const instrument = await ev(() => { try { window.__wubl.addModuleAt('poly', { track: 8, slot: 0 }); } catch {} return window.__wubl.project.returns[0].effects.map((e) => e.kind); });
+  const instrument = await ev(() => { try { window.__wubl.addModuleAt('poly', { track: 32, slot: 0 }); } catch {} return window.__wubl.project.returns[0].effects.map((e) => e.kind); });
   check('a return takes effects only', instrument.length === 1 && instrument[0] === 'fx-reverb', instrument.join());
   await page.waitForTimeout(2500);
   const rets = await ev(async () => {
     let a = 0, b = 0;
-    for (let i = 0; i < 60; i++) { const p = window.__wubl.meters.peaks; a = Math.max(a, p[8] ?? 0); b = Math.max(b, p[9] ?? 0); await new Promise((r) => setTimeout(r, 30)); }
+    for (let i = 0; i < 60; i++) { const p = window.__wubl.meters.peaks; a = Math.max(a, p[32] ?? 0); b = Math.max(b, p[33] ?? 0); await new Promise((r) => setTimeout(r, 30)); }
     return { a, b };
   });
   check('return A sounds', rets.a > 0.001, rets.a.toFixed(4));
@@ -63,17 +63,17 @@ try {
   await page.click('[data-return="A"] .hd');
   await page.waitForTimeout(400);
   const sel = await ev(() => ({ bus: window.__wubl.bus, view: window.__wubl.bottomView }));
-  check('clicking return A selects it and shows its chain', sel.bus === 8 && sel.view === 'chain', JSON.stringify(sel));
+  check('clicking return A selects it and shows its chain', sel.bus === 32 && sel.view === 'chain', JSON.stringify(sel));
   await page.screenshot({ path: join(out, 'routing-3-return-chain.png') });
 
   // Master chain: the shell sums the mix, the mixer plays its ring; meters keep moving.
   const x0 = await ev(() => window.__wubl.xruns);
-  await ev(() => window.__wubl.addModuleAt('fx-squash', { track: 10, slot: 0 }));
+  await ev(() => window.__wubl.addModuleAt('fx-squash', { track: 40, slot: 0 }));
   check('master effect streams', await streaming('fx-squash'));
   await page.waitForTimeout(2500);
   const m = await ev(async () => {
     let master = 0, track = 0, ring = 0;
-    for (let i = 0; i < 60; i++) { const s = window.__wubl; master = Math.max(master, s.meters.master[0]); track = Math.max(track, ...s.meters.peaks.slice(0, 8)); ring = Math.max(ring, s.meters.starved[10] ?? 0); await new Promise((r) => setTimeout(r, 30)); }
+    for (let i = 0; i < 60; i++) { const s = window.__wubl; master = Math.max(master, s.meters.master[0]); track = Math.max(track, ...s.meters.peaks.slice(0, 8)); ring = Math.max(ring, s.meters.starved[40] ?? 0); await new Promise((r) => setTimeout(r, 30)); }
     return { master, track, ring };
   });
   check('mix plays through the master chain', m.master > 0.001, m.master.toFixed(4));

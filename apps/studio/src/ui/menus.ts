@@ -2,7 +2,7 @@
  * Menus and drop targets several views share: a track (GROOVE, TIMELINE, MIX headers) and a module (chain cards,
  * mixer chain buttons, browser rows dropped on a track).
  */
-import { TRACK_COLORS, type DeviceRef } from '@wubl/engine';
+import { MAX_TRACKS, TRACK_COLORS, type DeviceRef } from '@wubl/engine';
 import { formatParam, unitFromParam, paramFromUnit, type ParamSpec } from '@wubl/protocol';
 import type { Store } from '../state.svelte.ts';
 import { dropEl, SEP, type DropTarget, type MenuEntry } from './gesture.ts';
@@ -11,6 +11,7 @@ export function trackMenu(store: Store, i: number, rename?: () => void): MenuEnt
   const t = store.project.tracks[i]!;
   const tv = store.tracks[i];
   const ed = t.editor;
+  const canAdd = store.project.tracks.length < MAX_TRACKS;
   return [
     ...(rename ? [{ label: 'Rename', hint: 'dbl-click', run: rename }] : []),
     { label: 'Colour', row: TRACK_COLORS.map((c) => ({ label: c, color: c, title: `colour ${c}`, on: t.color === c, run: () => store.setTrackColor(i, c) })) },
@@ -25,7 +26,15 @@ export function trackMenu(store: Store, i: number, rename?: () => void): MenuEnt
     { label: 'Bounce to audio…', hint: '⌘B', run: () => store.openBounce(i, store.scene) },
     ...automationMenu(store, i),
     SEP,
-    { label: 'Clear track', danger: true, run: () => store.clearTrack(i) },
+    ...(t.group
+      ? [{ label: 'Ungroup', run: () => store.ungroup(i) }]
+      : [{ label: 'Put in new group', run: canAdd ? () => store.groupTracks([i]) : undefined }]),
+    ...(t.group ? [] : [t.frozen
+      ? { label: 'Unfreeze', run: () => store.unfreeze(i) }
+      : { label: store.freezing === t.id ? 'Freezing…' : 'Freeze', run: store.freezing ? undefined : () => void store.freeze(i) }]),
+    SEP,
+    ...(t.group ? [] : [{ label: 'Clear track', danger: true, run: t.frozen ? undefined : () => store.clearTrack(i) }]),
+    { label: t.group ? 'Delete group' : 'Delete track', danger: true, run: store.project.tracks.length > 1 ? () => store.deleteTrack(i) : undefined },
   ];
 }
 

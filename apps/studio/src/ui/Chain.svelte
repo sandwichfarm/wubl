@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { DeviceRef } from '@wubl/engine';
+  import { chainCapacity, type DeviceRef } from '@wubl/engine';
   import { say, type PaneId, type Store } from '../state.svelte.ts';
   import Encoder from './Encoder.svelte';
   import { ENCODER_COLORS, ENCODER_KEYS } from './keys.ts';
@@ -11,11 +11,16 @@
   let { store, pane }: { store: Store; pane: PaneId } = $props();
   const t = $derived(store.chainView());
   const chain = $derived<(DeviceRef | null)[]>([t.instrument, ...t.effects]);
+  /** Buses and groups take effects only: they show a drop card for the next free slot. */
+  const fxOnly = $derived(t.bus || !!store.project.tracks[t.index]?.group);
+  const cap = $derived(chainCapacity(t.index));
+  const frozen = $derived(!t.bus && !!store.project.tracks[t.index]?.frozen);
   const STATUS: Record<string, string> = { loading: '#3D7BFF', streaming: '#1FD18A', starved: '#FFD21F', stopped: '#FF3DA8' };
 
   /** Drag a card by its title bar: reorder effects, or carry it to another track's header or chain (⌥ copies). */
   function cardDrag(e: PointerEvent, slot: number, ref: DeviceRef) {
     if ((e.target as HTMLElement).closest('button')) return;
+    if (frozen && store.frozenGuard(t.index)) return;
     const track = store.chain;
     const from = { track, slot };
     dragGesture(store, e, {
@@ -36,6 +41,7 @@
 </script>
 
 <section class="chain" aria-label="Module chain">
+  {#if frozen}<div class="frz" title="Unfreeze the track to change its modules">❄ FROZEN</div>{/if}
   {#each chain as ref, slot (ref?.id ?? `empty-${slot}`)}
     {#if ref}
       {@const info = store.info(ref)}
@@ -44,9 +50,9 @@
       {@const page = selected ? store.page : 0}
       {@const ui = !!hello?.surface && store.cardSurface.includes(ref.id)}
       {@const win = store.windows.some((w) => w.id === ref.id)}
-      <div class="card" class:sel={selected} class:ui class:bypass={ref.bypass} style:--c={slot === 0 ? t.color : 'var(--line2)'}
+      <div class="card" class:sel={selected} class:ui class:bypass={ref.bypass} class:frozen style:--c={slot === 0 ? t.color : 'var(--line2)'}
         role="button" tabindex="-1" data-drop-chain="{t.index}:{slot}" data-menu
-        oncontextmenu={(e) => { store.selectModule(slot); openMenu(store, e, `module · ${hello?.name ?? ref.kind}`, moduleMenu(store, t.index, slot, ref)); }}
+        oncontextmenu={(e) => { store.selectModule(slot); if (frozen && store.frozenGuard(t.index)) { e.preventDefault(); return; } openMenu(store, e, `module · ${hello?.name ?? ref.kind}`, moduleMenu(store, t.index, slot, ref)); }}
         onclick={() => { if (!dragJustEnded()) store.selectModule(slot); }} onkeydown={() => {}}>
         <div class="top" role="presentation" title="Drag to move · ⌥-drag to copy · right-click for more" onpointerdown={(e) => cardDrag(e, slot, ref)}>
           <button class="dot" style:background={ref.bypass ? 'transparent' : STATUS[info?.status ?? 'loading']} title={ref.bypass ? 'Bypassed' : say(info?.error ?? info?.status ?? 'loading')} aria-label="Bypass" onclick={(e) => { e.stopPropagation(); store.toggleBypass(ref.id); }}></button>
@@ -89,12 +95,13 @@
       </div>
     {/if}
   {/each}
-  {#if t.bus}
-    {#each Array.from({ length: Math.max(0, 2 - t.effects.length) }, (_, k) => t.effects.length + 1 + k) as slot (slot)}
+  {#if fxOnly}
+    {#if t.effects.length < cap}
+      {@const slot = t.effects.length + 1}
       <div class="card free" data-drop-chain="{t.index}:{slot}" data-bus-slot={slot} style:--c={t.color}>
-        <span>Drop an effect for {t.name}</span><span class="label">slot {slot} / 2 · effects only</span>
+        <span>Drop an effect for {t.name}</span><span class="label">slot {slot} / {cap} · effects only</span>
       </div>
-    {/each}
+    {/if}
   {:else if !t.instrument}<div class="empty">Pick an instrument in the browser to play {t.name}.</div>{/if}
 </section>
 
@@ -104,6 +111,8 @@
   .card:first-child { border-color: var(--c); }
   .card.sel { box-shadow: inset 0 0 0 1px var(--text); }
   .card.bypass { opacity: 0.5; }
+  .card.frozen { opacity: 0.4; filter: grayscale(1); }
+  .frz { align-self: flex-start; flex-shrink: 0; padding: 2px 6px; border-radius: 2px; background: var(--blue); color: var(--ground); font: 800 9px var(--mono); letter-spacing: 0.12em; }
   .top { cursor: grab; touch-action: none; height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 6px; border-bottom: 1px solid var(--line); }
   .dot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--muted); padding: 0; }
   .dname { font-family: var(--sans); font-weight: 700; font-size: 12px; flex-shrink: 0; }

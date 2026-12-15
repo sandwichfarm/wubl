@@ -231,7 +231,7 @@ try {
   const rows = await page.$$eval('[data-param-picker] [data-param-row]', (os) => os.map((o) => ({ name: o.dataset.paramRow, n: Number(o.dataset.automated ?? 0) })));
   const firstPlain = rows.findIndex((r) => !r.n);
   check('automated params float to the top of the picker, marked with their point count', rows.filter((r) => r.n).length === 2 && firstPlain === 2 && rows.slice(0, 2).every((r) => r.n >= 4), JSON.stringify(rows.slice(0, 3)));
-  check('…every param is still listed', rows.length === (await ev(() => window.__wubl.automatable(0).length)));
+  check('…every param is still listed', rows.length === (await ev(() => window.__wubl.automatable(0, true).length)));
   await page.keyboard.press('Shift+A');
   await page.keyboard.press('Backspace');
   await page.waitForTimeout(80);

@@ -22,7 +22,7 @@
   const arr = $derived(store.arrangement);
   type Row = AutoSel & { module: string; name: string; pts: number; shown: boolean; here: boolean; missing?: boolean };
   const rows = $derived.by(() => {
-    const list = store.automatable(track);
+    const list = store.automatable(track, true);
     const all: Row[] = list.map((o) => ({
       device: o.device, param: o.param, module: o.module, name: paramLabel(list, o),
       pts: autoLane(arr, o.device, o.param)?.points.length ?? 0,

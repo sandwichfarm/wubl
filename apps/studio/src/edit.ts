@@ -246,7 +246,7 @@ export function removeReturn(p: Project, r: number): Project | string {
   return dropLanes({ ...p, returns, tracks }, (device, param) => !gone.has(device) && !(mixStrip(device) !== null && param === `send:${b.id}`));
 }
 
-/** Clear a track (the grid keeps 8): modules, clips and its timeline lane go; name, colour and mix stay. */
+/** Clear a track (it stays in place): modules, clips and its timeline lane go; name, colour and mix stay. */
 export function clearTrack(p: Project, i: number): Project {
   const a = arrOf(p);
   return {
@@ -284,7 +284,7 @@ export function dropClip(p: Project, from: { track: number; slot: number }, to: 
 // ------------------------------------------------------------------ modules
 
 export interface ChainPos {
-  /** Chain index: a track (0..7), return A (8), return B (9) or the master chain (10). */
+  /** Chain index: a track (0..MAX_TRACKS-1), a return (RETURN_A + r) or the master chain (MASTER_CHAIN). */
   readonly track: number;
   /** 0 = instrument; 1.. = before that effect (effects.length + 1 = the end). */
   readonly slot: number;

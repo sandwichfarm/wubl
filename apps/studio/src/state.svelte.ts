@@ -10,6 +10,7 @@ import { LOCAL_PREFIX, saveLocalModule } from './modules.ts';
 import { addReturn, addTrack, clearTrack, deleteScene, deleteTrack, dropClip, dropModule, dropScene, dropTrack, groupTracks, insertModule, insertScene, removeReturn, setOutput, splitRegion, type ChainPos } from './edit.ts';
 import { putSample } from './samples.ts';
 import type { CtxMenu, DragView } from './ui/gesture.ts';
+import { stripParams, type AutoParam } from './ui/param-label.ts';
 import * as arr from './arrange.ts';
 import { quantiseNotes, type QuantiseOptions } from './quantise.ts';
 import { describeChange, historyRows, type Actor, type HistoryRow, type Step } from './history.ts';
@@ -348,6 +349,7 @@ export class Store {
   }
 
   private editLane(track: number, fn: (lane: readonly Region[]) => Region[], coalesce?: string): void {
+    if (this.frozenGuard(track)) return;
     this.editArrangement((a) => ({ ...a, lanes: a.lanes.map((l, i) => (i === track ? fn(l) : l)) }), coalesce);
   }
 
@@ -375,6 +377,7 @@ export class Store {
    * (default: the clip's own length). Selects the new region.
    */
   placeClip(track: number, slot: number, at: number, length?: number): boolean {
+    if (this.frozenGuard(track)) return false;
     const clip = this.project.tracks[track]?.slots[slot];
     if (!clip) return false;
     const r = newRegion(slot, Math.max(0, at), Math.max(PPQ, length ?? clip.lengthTicks));
@@ -481,15 +484,15 @@ export class Store {
   /** UI only: the automation lanes each track shows (by track id), top to bottom, each a (module, param). A track
    * with no lane open has no key (never an empty list). */
   autoShown = $state.raw<Record<string, AutoSel[]>>({});
-  /** Every param a track's modules declare, for the lane picker. */
-  automatable(i: number): { device: string; param: string; module: string; name: string; min: number; max: number; def: number }[] {
+  /** Every param a track's modules declare, then (with `strip`) its strip's (fader, pan, a send per return), for the lane picker. */
+  automatable(i: number, strip = false): AutoParam[] {
     const t = this.project.tracks[i];
     if (!t) return [];
-    return [t.instrument, ...t.effects].filter((d): d is DeviceRef => !!d).flatMap((d) => {
+    return [...[t.instrument, ...t.effects].filter((d): d is DeviceRef => !!d).flatMap((d) => {
       const h = this.hello(d);
       const module = (h?.name ?? BUNDLED_DEVICES.find((x) => x.id === d.kind)?.title ?? 'module').toLowerCase();
       return (h?.params ?? []).map((s) => ({ device: d.id, param: s.id, module, name: s.name, min: s.min, max: s.max, def: s.default }));
-    });
+    }), ...(strip ? stripParams(t.id, t, returnsOf(this.project), t.sends ?? []) : [])];
   }
   /** A track's lanes with points, in the order the arrangement keeps them. */
   private automatedOf(i: number): AutoSel[] {
@@ -498,7 +501,7 @@ export class Store {
   /** The lane a track opens on: its first automated param, else its first param. */
   private firstLane(i: number): AutoSel | null {
     const lane = this.automatedOf(i)[0];
-    const first = this.automatable(i)[0];
+    const first = this.automatable(i, true)[0];
     return lane ?? (first ? { device: first.device, param: first.param } : null);
   }
   private setLanes(i: number, lanes: readonly AutoSel[]): void {
@@ -849,6 +852,8 @@ export class Store {
   }
 
   setClip(track: number, slot: number, clip: Clip | null, coalesce?: string): void {
+    if (this.frozenGuard(track)) return;
+    if (clip && this.project.tracks[track]?.group) { this.flash('a group has no clips: it mixes the tracks inside it'); return; }
     if (clip?.torus && clip.torus.events.some(e => e.tick >= clip!.lengthTicks)) {
       const length = clip.lengthTicks;
       clip = { ...clip, torus: { ...clip.torus, events: clip.torus.events.filter(e => e.tick < length) } };
@@ -1137,6 +1142,7 @@ export class Store {
   }
 
   private placeModule(ref: DeviceRef, role: 'instrument' | 'effect', track = role === 'effect' ? this.chain : this.track): void {
+    if (this.frozenGuard(track)) return;
     if (isBus(track)) {
       // A return or the master takes effects only; a full chain swaps its last effect, as a track's does.
       if (role !== 'effect') { this.flash(`${chainName(this.project, track).toLowerCase()} takes effects only`); return; }
@@ -1219,6 +1225,7 @@ export class Store {
   addLoaded(m: LoadedModule): void { this.placeModule({ id: newId('mod'), kind: m.address, params: {} }, m.role); }
 
   removeDevice(track: number, slot: number): void {
+    if (this.frozenGuard(track)) return;
     if (isBus(track)) {
       const fx = chainEffects(this.project, track) ?? [];
       if (slot < 1 || slot > fx.length) return;
@@ -1231,10 +1238,12 @@ export class Store {
   }
 
   private editRef(instanceId: string, fn: (d: DeviceRef) => DeviceRef, coalesce?: string): void {
+    if (this.frozenModule(instanceId)) return;
     this.edit((p) => editModule(p, instanceId, fn), { coalesce });
   }
 
   setParam(instanceId: string, id: string, value: number): void {
+    if (this.frozenModule(instanceId)) return;
     this.editRef(instanceId, (d) => ({ ...d, params: { ...d.params, [id]: value } }), `param:${instanceId}:${id}`);
     this.studio.scheduler.param(instanceId, id, value);
   }
@@ -1302,6 +1311,7 @@ export class Store {
 
   /** Move (or copy) a clip onto a cell. A move swaps with what is there; a copy replaces it. */
   dropClip(from: { track: number; slot: number }, to: { track: number; slot: number }, copy: boolean): void {
+    if (this.frozenGuard(to.track) || (!copy && this.frozenGuard(from.track))) return;
     if (this.restructure(dropClip(this.project, from, to, copy))) this.pick(to.track, to.slot);
   }
 
@@ -1389,6 +1399,12 @@ export class Store {
     return true;
   }
 
+  /** The module sits on a frozen track: flashes and answers true. */
+  private frozenModule(instanceId: string): boolean {
+    const f = this.findDevice(instanceId);
+    return !!f && isTrackChain(f.track) && this.frozenGuard(f.track);
+  }
+
   /** Freezing: the track id being rendered, if any. */
   freezing: string | null = $state(null);
 
@@ -1438,11 +1454,12 @@ export class Store {
     return true;
   }
 
-  clearTrack(i: number): void { if (this.restructure(clearTrack(this.project, i), { panic: true }) && this.track === i) { this.deviceSlot = 0; this.region = null; } }
+  clearTrack(i: number): void { if (this.frozenGuard(i)) return; if (this.restructure(clearTrack(this.project, i), { panic: true }) && this.track === i) { this.deviceSlot = 0; this.region = null; } }
 
   dropModule(from: ChainPos, to: ChainPos, copy: boolean): void {
+    if (this.frozenGuard(to.track) || (!copy && this.frozenGuard(from.track))) return;
     const src = from.slot === 0 ? chainInstrument(this.project, from.track) : chainEffects(this.project, from.track)?.[from.slot - 1];
-    const before = new Set([...this.project.tracks.flatMap((t) => [t.instrument?.id, ...t.effects.map((e) => e.id)]), ...[RETURN_A, RETURN_A + 1, MASTER_CHAIN].flatMap((c) => (chainEffects(this.project, c) ?? []).map((e) => e.id))]);
+    const before = new Set([...this.project.tracks.flatMap((t) => [t.instrument?.id, ...t.effects.map((e) => e.id)]), ...[...returnsOf(this.project).map((_, k) => RETURN_A + k), MASTER_CHAIN].flatMap((c) => (chainEffects(this.project, c) ?? []).map((e) => e.id))]);
     // An instrument changing tracks leaves notes sounding on the old track's state: silence them.
     if (!src || !this.restructure(dropModule(this.project, from, to, copy), { panic: from.slot === 0 && !copy })) return;
     const t = this.chainView(to.track);
@@ -1463,6 +1480,7 @@ export class Store {
   }
   /** Add a module from the browser at a chain position. */
   addModuleAt(kind: string, to: ChainPos): void {
+    if (this.frozenGuard(to.track)) return;
     const bundled = BUNDLED_DEVICES.find((d) => d.id === kind);
     const loaded = this.loaded.find((m) => m.address === kind);
     const role = bundled?.role ?? loaded?.role;
@@ -1487,6 +1505,7 @@ export class Store {
 
   /** Move a region (to a time and maybe another track), or put a copy there. Another track gets the clip too. */
   dropRegion(track: number, id: string, to: { track: number; start: number }, copy: boolean): void {
+    if (this.frozenGuard(to.track) || (!copy && this.frozenGuard(track))) return;
     const r = this.arrangement.lanes[track]?.find((x) => x.id === id);
     if (!r) return;
     const start = Math.max(0, to.start);
@@ -1515,6 +1534,7 @@ export class Store {
 
   /** Cut the selected region at the playhead (or the cue when stopped). */
   splitRegion(track = this.region?.track, id = this.region?.id): void {
+    if (track !== undefined && this.frozenGuard(track)) return;
     if (track === undefined || !id) return;
     const r = this.arrangement.lanes[track]?.find((x) => x.id === id);
     if (!r) return;
@@ -1526,6 +1546,7 @@ export class Store {
 
   /** Give a region its own copy of its clip, in the track's first empty slot, so editing it changes only this region. */
   makeRegionUnique(track: number, id: string): void {
+    if (this.frozenGuard(track)) return;
     const r = this.arrangement.lanes[track]?.find((x) => x.id === id);
     const clip = r && this.project.tracks[track]?.slots[r.slot];
     if (!r || !clip) return;

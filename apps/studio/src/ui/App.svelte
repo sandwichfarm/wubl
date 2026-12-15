@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { songEnd, TICKS_PER_BAR, TRACKS } from '@wubl/engine';
+  import { songEnd, TICKS_PER_BAR } from '@wubl/engine';
   import { paramFromUnit, unitFromParam } from '@wubl/protocol';
   import { BUILTIN_PRESETS, type BottomView, type CentreView, type RightView, type Store } from '../state.svelte.ts';
   import { downloadBlob, readProjectFile } from '../persist.ts';
@@ -49,7 +49,8 @@
   let bottomH = $state(Number(localStorage.getItem('wubl.bottomH')) || 300);
   const held = new Set<string>();
   const sounding = new Map<string, number>();
-  const ALL_TRACKS = [...Array(TRACKS).keys()];
+  /** The scene tracker's tracks: every one but groups, which have no clips. */
+  const ALL_TRACKS = $derived(store.project.tracks.flatMap((t, i) => (t.group ? [] : [i])));
 
   const L = $derived(store.layout);
   const narrow = $derived(width < 1280);
