@@ -1,5 +1,6 @@
 <script lang="ts">
   // EARS: what the last render measured (the agent's or the musician's), in numbers and bars a person can read.
+  import { widthStory } from '../analysis/audio.ts';
   import { contextOf, normalizeBrief, normalizeTargets } from '@wubl/engine';
   import type { Store } from '../state.svelte.ts';
   import { BANDS, reassess, render, summarise } from '../ears.ts';
@@ -94,10 +95,27 @@
     <ul class="stems">
       {#each s.stems as t (t.chain)}<li><span>{t.name}</span><span class="meter"><span style:width="{bar(t.lufs, -48, -6) * 100}%"></span></span><b>{fmt(t.lufs)}</b></li>{/each}
     </ul>
-    {#if s.masking.length}
+    {#if s.stereoBands?.length}
+      <h4>STEREO BY BAND <small>width (side ÷ mid) · correlation</small></h4>
+      <div class="bands sb" data-ears-stereo>
+        {#each s.stereoBands as b (b.band)}
+          <div class="band" title="{b.band}: width {fmt(b.width)} · correlation {fmt(b.correlation)} · mono loss {fmt(b.mono_loss_db)} dB · {fmt(b.share_db)} dB of the energy"><span class="fill" class:neg={(b.correlation ?? 1) < 0} style:height="{Math.min(1, (b.width ?? 0) / 1) * 100}%" style:opacity={0.35 + 0.65 * Math.min(1, 10 ** ((b.share_db ?? -60) / 10) * 3)}></span><em>{b.band.replace('_', ' ')}</em><small>{fmt(b.width)}</small></div>
+        {/each}
+      </div>
+      <p class="story">{widthStory(s.stereo.width, s.stereoBands, s.image)}</p>
+      {#if s.image.length}
+        <ul class="stems img">{#each s.image.slice(0, 5) as t (t.name)}<li><span>{t.name}</span><span class="meter two"><span class="side" style:width="{t.side_share * 100}%"></span><span class="mid" style:width="{t.mid_share * 100}%"></span></span><b>{Math.round(t.side_share * 100)}/{Math.round(t.mid_share * 100)}</b></li>{/each}</ul>
+        <p class="hint">share of the side / mid energy, %</p>
+      {/if}
+    {/if}
+    {#if s.maskingInTime?.length}
+      <h4>MASKING OVER TIME <small>perceptual estimate, uncalibrated</small></h4>
+      <ul class="mit" data-ears-masking>{#each s.maskingInTime.slice(0, 4) as m (m.a + m.b + m.band)}<li><span class="kind" class:bur={m.kind === 'buries'}>{m.kind === 'buries' ? 'BURIES' : 'COMPETE'}</span><b>{m.a}</b> × <b>{m.b}</b> · {m.band.replace('_', ' ')}<span class="meter"><span style:width="{m.perceptual * 100}%"></span></span><small>{m.why}</small></li>{/each}</ul>
+    {:else if s.masking.length}
       <h4>CLASHES</h4>
       <ul class="obs">{#each s.masking.slice(0, 4) as m (m.a + m.b + m.band)}<li><b>{m.a}</b> × <b>{m.b}</b> in {m.band.replace('_', ' ')} · {m.segments.length} bars</li>{/each}</ul>
     {/if}
+    {#if s.notRunning?.length}<p class="warn">Not running while this rendered: {s.notRunning.join(', ')}. Their stems are silence, not music.</p>{/if}
   {/if}
 </div>
 
@@ -146,4 +164,18 @@
   .conf { height: 4px; background: var(--cell); border-radius: 2px; overflow: hidden; margin-top: 6px; }
   .conf span { display: block; height: 100%; background: var(--soft); }
   .dim { color: var(--muted); font-size: 10px; margin: 6px 0 0; }
+  h4 small { letter-spacing: 0; color: var(--muted); font-weight: 400; margin-left: 6px; }
+  .sb { height: 64px; }
+  .sb .fill.neg { background: var(--orange); }
+  .story { margin: 6px 0; color: var(--soft); line-height: 1.45; }
+  .meter.two { display: flex; gap: 2px; background: none; }
+  .meter.two .side { background: var(--blue); height: 100%; }
+  .meter.two .mid { background: var(--muted); height: 100%; opacity: 0.5; }
+  .mit { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+  .mit li { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: center; }
+  .mit .meter { grid-column: 1 / -1; height: 3px; }
+  .mit small { grid-column: 1 / -1; color: var(--soft); line-height: 1.4; }
+  .mit .kind { font-size: 9px; letter-spacing: 0.1em; color: var(--yellow); border: 1px solid currentColor; padding: 0 4px; }
+  .mit .kind.bur { color: var(--orange); }
+  .warn { color: var(--orange); margin: 8px 0; }
 </style>
