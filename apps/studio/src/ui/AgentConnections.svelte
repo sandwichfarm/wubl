@@ -120,8 +120,10 @@
     <div class="kv"><span>PLAN USE</span><span class="tag {account.planUse ? 'ready' : 'noplan'}" data-plan-use>{account.planUse ? 'ALLOWED' : 'NOT ALLOWED'}</span></div>
     {#if account.planUse}
       <label class="kv"><span>MODEL</span><select data-plan-model value={form?.model ?? ''} onkeydown={stop} onchange={(e) => form && (form.model = (e.currentTarget as HTMLSelectElement).value)}>
+        {#if !form?.model && !a.planModelList.length}<option value="" disabled>{a.planModelsError ? 'no models' : 'loading models…'}</option>{/if}
         {#if form?.model && !a.planModelList.some((m) => m.slug === form?.model)}<option value={form.model}>{form.model}</option>{/if}
         {#each a.planModelList as m (m.slug)}<option value={m.slug}>{m.name}</option>{/each}</select></label>
+      {#if a.planModelsError}<p class="bad" data-plan-models-error>{a.planModelsError} <button class="lnk" data-plan-models-retry onclick={() => saved && void a.loadPlanModels(saved).catch(() => {})}>Try again</button></p>{/if}
       <p class="note">The list is what this account may pick from; a model is confirmed only when a reply completes. Plan limits are shared with ChatGPT and other apps.</p>
       <button class="lnk" data-manage-usage onclick={openUsage}>Manage usage in ChatGPT ↗</button>
     {:else}

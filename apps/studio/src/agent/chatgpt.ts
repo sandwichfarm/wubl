@@ -253,9 +253,18 @@ export interface PlanModel { readonly slug: string; readonly name: string }
 /** The account's model catalog, in OpenAI's order: the ones meant for a picker. A catalog, not a promise of access. */
 export async function planModels(access: string, f: Fetch = fetch, signal?: AbortSignal): Promise<PlanModel[]> {
   const res = await f(`${API}/models`, { headers: { Authorization: `Bearer ${access}` }, signal });
-  if (!res.ok) throw new PlanError(`Could not list models (${res.status}).`, res.status >= 500 ? 'transient' : 'invalid');
+  if (!res.ok) {
+    // Say what OpenAI said: an empty picker with no reason gives the person nothing to act on.
+    const text = await res.text().catch(() => '');
+    let why = '';
+    try { const b = JSON.parse(text) as { error?: { message?: string; code?: string } | string; detail?: unknown }; why = typeof b.error === 'string' ? b.error : b.error?.message || b.error?.code || (typeof b.detail === 'string' ? b.detail : ''); } catch { why = text.slice(0, 200); }
+    throw new PlanError(`Could not list models (${res.status}${why ? `: ${why}` : ''}).`, res.status >= 500 ? 'transient' : 'invalid');
+  }
   const j = (await res.json()) as { models?: { slug?: string; display_name?: string; visibility?: string }[] };
-  return (j.models ?? []).filter((m) => m.visibility === 'list' && typeof m.slug === 'string').map((m) => ({ slug: m.slug!, name: m.display_name || m.slug! }));
+  const all = Array.isArray(j.models) ? j.models : [];
+  const list = all.filter((m) => m.visibility === 'list' && typeof m.slug === 'string').map((m) => ({ slug: m.slug!, name: m.display_name || m.slug! }));
+  if (!list.length) throw new PlanError(Array.isArray(j.models) ? `OpenAI listed ${all.length} model${all.length === 1 ? '' : 's'} for this account, none for display.` : `OpenAI's model list came back in an unexpected shape (${Object.keys(j ?? {}).slice(0, 5).join(', ') || 'empty'}).`, 'invalid');
+  return list;
 }
 
 // ------------------------------------------------------------ one sign-in's tokens while the app runs

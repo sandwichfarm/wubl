@@ -562,7 +562,9 @@ describe('planModels', () => {
   it('fails as transient on 5xx and invalid on 4xx', async () => {
     await expect(planModels('a', fakeFetch(() => json({}, 502)).f)).rejects.toMatchObject({ kind: 'transient' });
     await expect(planModels('a', fakeFetch(() => json({}, 401)).f)).rejects.toMatchObject({ kind: 'invalid' });
-    expect(await planModels('a', fakeFetch(() => json({})).f)).toEqual([]);
+    await expect(planModels('a', fakeFetch(() => json({})).f)).rejects.toThrow(/unexpected shape \(empty\)/);
+    await expect(planModels('a', fakeFetch(() => json({ models: [{ slug: 'x', visibility: 'hide' }] })).f)).rejects.toThrow(/listed 1 model for this account, none for display/);
+    await expect(planModels('a', fakeFetch(() => json({ error: { message: 'Missing scope' } }, 403)).f)).rejects.toThrow('Could not list models (403: Missing scope).');
   });
 });
 

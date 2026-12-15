@@ -74,6 +74,8 @@ export class AgentPanel {
   /** The last sign-out: whether OpenAI confirmed the revoke. */
   signedOut = $state<{ conn: string; confirmed: boolean } | null>(null);
   planModelList = $state<PlanModel[]>([]);
+  /** Why the model list is empty, when loading it failed. */
+  planModelsError = $state('');
 
   // ---- the panel
   view = $state<View>('chat');
@@ -435,7 +437,7 @@ export class AgentPanel {
       const account: PlanAccount = { clientId, sub: claims.sub, email: claims.email, signedIn: true, planUse };
       let model = c.model;
       if (planUse) {
-        try { this.planModelList = await planModels(set.access); } catch { this.planModelList = []; }
+        try { this.planModelList = await planModels(set.access); this.planModelsError = ''; } catch (e) { this.planModelList = []; this.planModelsError = e instanceof Error ? e.message : String(e); }
         if (!model || !this.planModelList.some((m) => m.slug === model)) model = this.planModelList[0]?.slug ?? model;
       }
       const saved = { ...c, model, account };
@@ -470,8 +472,14 @@ export class AgentPanel {
 
   /** The account's models for the picker (a catalog: a model is only confirmed when a reply completes). */
   async loadPlanModels(c: Connection): Promise<PlanModel[]> {
-    const auth = await this.planAuth(c);
-    this.planModelList = await planModels(await auth.token());
+    try {
+      const auth = await this.planAuth(c);
+      this.planModelList = await planModels(await auth.token());
+      this.planModelsError = '';
+    } catch (e) {
+      this.planModelsError = e instanceof Error ? e.message : String(e);
+      throw e;
+    }
     return this.planModelList;
   }
 
