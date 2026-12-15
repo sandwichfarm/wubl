@@ -138,8 +138,8 @@ export async function trackBounce(store: AudioStore, a: Record<string, unknown>)
   const row = what === 'scene' ? opt(a.scene, (v) => intIn(v, 1, SCENES, 'scene') - 1) : undefined;
   const tap = opt(a.tap, (v) => oneOf(v, ['post-fx', 'post-fader'] as const, 'tap'));
   const tail = opt(a.tail_seconds, (v) => numIn(v, 0, 30, 'tail_seconds'));
-  if ((a.into_track === undefined) !== (a.into_slot === undefined)) throw new ToolError('into_track and into_slot go together');
-  const into = a.into_track !== undefined ? { track: track0(a.into_track), slot: slot0(a.into_slot) } : undefined;
+  if ((a.into_track == null) !== (a.into_slot == null)) throw new ToolError('into_track and into_slot go together');
+  const into = a.into_track != null ? { track: track0(a.into_track), slot: slot0(a.into_slot) } : undefined;
   if (into && store.project.tracks[into.track]!.slots[into.slot]) throw new ToolError(`track ${into.track + 1} slot ${into.slot + 1} is not empty`);
   const r = await store.bounce({ what, ...(track !== undefined ? { track } : {}), ...(slot !== undefined ? { slot } : {}), ...(row !== undefined ? { row } : {}), ...(tap ? { tap } : {}), ...(tail !== undefined ? { tail } : {}), ...(into ? { into } : {}) });
   if (!r.ok) return failed(r);
@@ -159,9 +159,9 @@ export const AUDIO_TOOLS: readonly AgentTool[] = [
       const act = oneOf(a.action, SAMPLE_ACTIONS, 'action');
       switch (act) {
         case 'import': {
-          if ((a.data === undefined) === (a.url === undefined)) throw new ToolError('pass either data (base64) or url');
-          const target = a.track !== undefined || a.slot !== undefined ? { track: opt(a.track, track0) ?? store.track, slot: opt(a.slot, slot0) ?? store.scene } : undefined;
-          const got = a.url !== undefined ? await fetchBytes(a.url) : { bytes: fromBase64(a.data), name: 'sample' };
+          if ((a.data == null) === (a.url == null)) throw new ToolError('pass either data (base64) or url');
+          const target = a.track != null || a.slot != null ? { track: opt(a.track, track0) ?? store.track, slot: opt(a.slot, slot0) ?? store.scene } : undefined;
+          const got = a.url != null ? await fetchBytes(a.url) : { bytes: fromBase64(a.data), name: 'sample' };
           const name = opt(a.name, (v) => str(v, 'name', 80).trim()) ?? got.name;
           const r = await store.importSampleBytes(got.bytes, name, target);
           if (!r.ok) return failed(r);
@@ -183,8 +183,8 @@ export const AUDIO_TOOLS: readonly AgentTool[] = [
         case 'slice': {
           const track = track0(a.track), slot = slot0(a.slot);
           audioClipAt(store, track, slot);
-          if (a.mode !== undefined && a.count !== undefined) throw new ToolError('pass mode or count, not both');
-          const mode = a.count !== undefined ? intIn(a.count, 2, 64, 'count') : oneOf(a.mode ?? 'transients', SLICE_MODES, 'mode');
+          if (a.mode != null && a.count != null) throw new ToolError('pass mode or count, not both');
+          const mode = a.count != null ? intIn(a.count, 2, 64, 'count') : oneOf(a.mode ?? 'transients', SLICE_MODES, 'mode');
           const r = await store.sliceClip(track, slot, mode);
           if (!r.ok) return failed(r);
           const c = store.project.tracks[track]!.slots[slot]!;
