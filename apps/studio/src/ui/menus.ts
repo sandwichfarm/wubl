@@ -21,6 +21,7 @@ export function trackMenu(store: Store, i: number, rename?: () => void): MenuEnt
     { label: 'Editor', row: ([['AUTO', undefined], ['ROLL', 'roll'], ['STEPS', 'steps'], ['TRK', 'tracker']] as const).map(([l, v]) => ({ label: l, on: ed === v, run: () => store.setTrackEditor(i, v) })) },
     ...(tv?.source === 'session' ? [{ label: 'Back to the timeline', run: () => store.backToTimeline(i) }] : []),
     { label: 'Stop its clip', run: () => store.stopTrack(i) },
+    { label: store.autoShown[t.id] ? 'Hide automation' : 'Show automation', hint: '▸', on: !!store.autoShown[t.id], run: () => { const open = !store.autoShown[t.id]; store.showAutomation(i); if (open && store.layout.centre.view !== 'timeline') store.setLayout((l) => ({ ...l, centre: { view: 'timeline' } })); } },
     SEP,
     { label: 'Clear track', danger: true, run: () => store.clearTrack(i) },
   ];

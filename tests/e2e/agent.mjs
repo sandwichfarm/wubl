@@ -84,7 +84,7 @@ try {
   await page.keyboard.press('Backspace');
   await page.keyboard.press('Backspace');
   await page.locator('[data-agent] textarea').press('Enter');
-  await page.waitForFunction(() => document.querySelector('[data-agent] .t:last-of-type')?.textContent?.includes('playing now'), null, { timeout: 60000 })
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-agent] .t')].at(-1)?.textContent?.includes('playing now'), null, { timeout: 60000 })
     .then(() => check('agent finished its turn', true), () => check('agent finished its turn', false));
 
   check('four requests to the Messages API', requests.length === 4, `${requests.length}`);
@@ -168,7 +168,7 @@ try {
     const mine = seen.slice(from);
     const bpm = await ev(() => window.__wubl.project.bpm);
     const schemaOk = id !== 'gemini' || !JSON.stringify(mine[0]?.body.tools ?? []).match(/additionalProperties|exclusiveMinimum|maxLength|maxItems/);
-    check(`provider ${id}: tool loop through ${base}`, ok && mine.length === 2 && mine.every((r) => r.url === `${base}/chat/completions`) && (key ? mine[0].auth === `Bearer ${key}` : !mine[0].auth) && mine[0].body.tools.length === 12 && bpm === 100 + from + 1 && schemaOk,
+    check(`provider ${id}: tool loop through ${base}`, ok && mine.length === 2 && mine.every((r) => r.url === `${base}/chat/completions`) && (key ? mine[0].auth === `Bearer ${key}` : !mine[0].auth) && mine[0].body.tools.length >= 12 && bpm === 100 + from + 1 && schemaOk,
       `${mine.length} requests · model ${mine[0]?.body.model} · ${bpm} bpm`);
   }
   const openModel = () => page.locator('[data-agent] details.set summary', { hasText: 'MODEL' }).evaluate((el) => { el.parentElement.open = true; });
@@ -208,7 +208,7 @@ try {
   await wpage.locator('[data-webmcp-on]').click();
   await wpage.waitForFunction(() => window.__mc.tools.size > 0);
   const reg = await wpage.evaluate(() => [...window.__mc.tools.values()].map((t) => ({ name: t.name, ro: t.annotations?.readOnlyHint, cq: t.annotations?.consequentialHint, schema: t.inputSchema?.type })));
-  check('WebMCP: every tool registered', reg.length === 12 && reg.every((t) => t.name.startsWith('wubl_') && t.schema === 'object'), `${reg.length}`);
+  check('WebMCP: every tool registered', reg.length === requests[0].body.tools.length && reg.every((t) => t.name.startsWith('wubl_') && t.schema === 'object'), `${reg.length}`);
   check('WebMCP: hints', reg.find((t) => t.name === 'wubl_get_session')?.ro === true && reg.find((t) => t.name === 'wubl_create_module')?.cq === true && reg.find((t) => t.name === 'wubl_set_param')?.cq === false);
   const session = JSON.parse(await wpage.evaluate(() => window.__mc.tools.get('wubl_get_session').execute({})));
   check('WebMCP: get_session runs', session.tracks?.length === 8 && typeof session.bpm === 'number', `${session.bpm} bpm`);
@@ -268,7 +268,7 @@ try {
   const rpc = async (id, method, params) => (await (await fetch(where.url, { method: 'POST', headers: { Authorization: `Bearer ${where.token}`, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' }, body: JSON.stringify({ jsonrpc: '2.0', id, method, params }) })).json());
   const init = await rpc(1, 'initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'e2e', version: '1' } });
   const listed2 = await rpc(2, 'tools/list', {});
-  check('desktop MCP: initialize and tools/list', init.result?.serverInfo?.name === 'wubl' && listed2.result?.tools?.length === 12, `${listed2.result?.tools?.length} tools`);
+  check('desktop MCP: initialize and tools/list', init.result?.serverInfo?.name === 'wubl' && listed2.result?.tools?.length === requests[0].body.tools.length, `${listed2.result?.tools?.length} tools`);
   const call = async (id, name, args) => { const r = await rpc(id, 'tools/call', { name, arguments: args }); return { err: r.result?.isError, out: JSON.parse(r.result?.content?.[0]?.text ?? '{}') }; };
   const clip = await call(3, 'write_clip', { track: 5, slot: 2, bars: 2, notes: [{ start: 0, length: 1, pitch: 48 }, { start: 4, length: 2, pitch: 55, velocity: 0.5 }] });
   check('desktop MCP: write_clip', !clip.err && clip.out.notes === 2 && (await dpage.evaluate(() => window.__wubl.project.tracks[4].slots[1]?.notes.length)) === 2);

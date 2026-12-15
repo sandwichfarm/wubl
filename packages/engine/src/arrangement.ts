@@ -1,4 +1,5 @@
 import { newId, SCENES, TRACKS } from './project.ts';
+import { MAX_BPM, MIN_BPM, type TempoPoint } from './tempo.ts';
 
 /**
  * A clip placed on the timeline. It plays the clip in slot `slot` of its own
@@ -23,11 +24,31 @@ export interface Marker { readonly tick: number; readonly name: string }
 /** The loop brace, in song ticks. While `on`, the transport cycles [startTick, endTick). */
 export interface Loop { readonly startTick: number; readonly endTick: number; readonly on: boolean }
 
+/** A point of an automation lane: at song tick `tick`, the param is `value` (native units, like p-locks). */
+export interface AutoPoint { readonly tick: number; readonly value: number }
+
+/**
+ * Automation of one device param on the timeline. The lane belongs to the
+ * track holding `device` (its instrument or an effect). Between points the
+ * value moves linearly; before the first and after the last it holds.
+ */
+export interface AutoLane {
+  /** DeviceRef.id */
+  readonly device: string;
+  readonly param: string;
+  /** Sorted by tick, unique ticks. */
+  readonly points: readonly AutoPoint[];
+}
+
 export interface Arrangement {
   /** One lane per track; regions in a lane never overlap (see `placeRegion`). Sorted by start. */
   readonly lanes: readonly (readonly Region[])[];
   readonly loop: Loop;
   readonly markers: readonly Marker[];
+  /** Tempo points, sorted by tick, unique ticks. Absent: the project bpm throughout. */
+  readonly tempo?: readonly TempoPoint[];
+  /** Param automation lanes, at most one per (device, param). */
+  readonly automation?: readonly AutoLane[];
 }
 
 export function emptyArrangement(): Arrangement {
@@ -82,6 +103,8 @@ export function checkArrangement(a: unknown): string | null {
   const o = a as Record<string, unknown>;
   if (!Array.isArray(o.lanes) || o.lanes.length !== TRACKS) return 'bad lanes';
   for (const lane of o.lanes) if (!Array.isArray(lane)) return 'bad lane';
+  if (o.tempo !== undefined && !Array.isArray(o.tempo)) return 'bad tempo';
+  if (o.automation !== undefined && !Array.isArray(o.automation)) return 'bad automation';
   return null;
 }
 
@@ -110,5 +133,44 @@ export function normalizeArrangement(a: Arrangement | undefined): Arrangement | 
     .filter((m) => m && int(m.tick, 0) && typeof m.name === 'string')
     .map((m) => ({ tick: m.tick, name: m.name.slice(0, 16) }))
     .sort((x, y) => x.tick - y.tick);
-  return { lanes, loop, markers };
+  const tempo = normalizeTempo(a.tempo);
+  const automation = normalizeAutomation(a.automation);
+  return { lanes, loop, markers, ...(tempo.length ? { tempo } : {}), ...(automation.length ? { automation } : {}) };
+}
+
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/** Sort by tick, keeping the last entry for a tick. */
+function uniqueByTick<T extends { tick: number }>(xs: T[]): T[] {
+  const m = new Map<number, T>();
+  for (const x of xs) m.set(x.tick, x);
+  return [...m.values()].sort((p, q) => p.tick - q.tick);
+}
+
+/** Drop malformed tempo points, clamp bpm, sort, last wins on a tick. */
+export function normalizeTempo(t: unknown): TempoPoint[] {
+  if (!Array.isArray(t)) return [];
+  const pts: TempoPoint[] = [];
+  for (const p of t as Partial<TempoPoint>[]) {
+    if (!p || typeof p !== 'object' || !int(p.tick, 0) || !finite(p.bpm)) continue;
+    const bpm = Math.min(MAX_BPM, Math.max(MIN_BPM, p.bpm));
+    pts.push(int(p.ramp, 1) ? { tick: p.tick, bpm, ramp: p.ramp } : { tick: p.tick, bpm });
+  }
+  return uniqueByTick(pts);
+}
+
+/** Drop malformed lanes and points, sort points, last wins on a tick and on a (device, param). Lanes without points go. */
+export function normalizeAutomation(a: unknown): AutoLane[] {
+  if (!Array.isArray(a)) return [];
+  const lanes = new Map<string, AutoLane>();
+  for (const l of a as Partial<AutoLane>[]) {
+    if (!l || typeof l !== 'object' || typeof l.device !== 'string' || !l.device || typeof l.param !== 'string' || !l.param) continue;
+    const points = uniqueByTick((Array.isArray(l.points) ? l.points : [])
+      .filter((p) => p && typeof p === 'object' && int(p.tick, 0) && finite(p.value))
+      .map((p) => ({ tick: p.tick, value: p.value })));
+    const key = `${l.device}\u0000${l.param}`;
+    lanes.delete(key);
+    if (points.length) lanes.set(key, { device: l.device, param: l.param, points });
+  }
+  return [...lanes.values()];
 }

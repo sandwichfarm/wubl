@@ -25,12 +25,18 @@
   import Help from './Help.svelte';
   import ContextMenu from './ContextMenu.svelte';
   import DragLayer from './DragLayer.svelte';
+  import Projects from './Projects.svelte';
+  import Export from './Export.svelte';
+  import { saveVersion } from '../library.ts';
   import { openMenu, SEP } from './gesture.ts';
   import { ENCODER_KEYS, PIANO } from './keys.ts';
+  import { historyUi } from './history-ui.svelte.ts';
 
   let { store }: { store: Store } = $props();
   let audioOn = $state(false);
   let fileInput: HTMLInputElement;
+  let projectsOpen = $state(false);
+  let exportOpen = $state(false);
   let width = $state(window.innerWidth);
   let bottomH = $state(Number(localStorage.getItem('wubl.bottomH')) || 300);
   const held = new Set<string>();
@@ -162,9 +168,12 @@
         store.keyHandlers.centre?.(e, null);
         return;
       }
-      if (k === 's') { e.preventDefault(); saveFile(); }
-      else if (k === 'e') { e.preventDefault(); void exportWav('song'); }
+      if (k === 's' && e.shiftKey) { e.preventDefault(); void saveVersion(store).catch((err) => store.flash(String(err))); }
+      else if (k === 's') { e.preventDefault(); saveFile(); }
+      else if (k === 'o') { e.preventDefault(); projectsOpen = true; }
+      else if (k === 'e') { e.preventDefault(); exportOpen = true; }
       else if (k === 'z') { e.preventDefault(); if (e.shiftKey) store.redo(); else store.undo(); }
+      else if (k === 'h' && e.shiftKey) { e.preventDefault(); historyUi.open = !historyUi.open; }
       else if (k === 'y') { e.preventDefault(); store.redo(); }
       else if (k === 'd') { e.preventDefault(); store.duplicateClip(); }
       else if (k === 'c' && !window.getSelection()?.toString()) { e.preventDefault(); store.copyClip(); }
@@ -358,7 +367,7 @@
 {/snippet}
 
 <div class="shell">
-  <Header {store} onopen={() => fileInput.click()} onsave={saveFile} onexport={(m) => void exportWav(m)} />
+  <Header {store} onopen={() => fileInput.click()} onsave={saveFile} onexport={(m) => void exportWav(m)} onprojects={() => (projectsOpen = true)} onexportdialog={() => (exportOpen = true)} />
   <input bind:this={fileInput} type="file" accept=".json,application/json" hidden onchange={openFile} />
 
   <div class="work" class:narrow>
@@ -422,10 +431,15 @@
   {#if store.finder}<Finder {store} extra={[
     { group: 'FILE', label: 'Save project file', keys: '⌘S', run: saveFile },
     { group: 'FILE', label: 'Open project file', run: () => fileInput.click() },
-    { group: 'FILE', label: 'Export song', keys: '⌘E', run: () => void exportWav('song') },
+    { group: 'FILE', label: 'Projects…', keys: '⌘O', run: () => (projectsOpen = true) },
+    { group: 'FILE', label: 'Save version', keys: '⌘⇧S', run: () => void saveVersion(store).catch((err) => store.flash(String(err))) },
+    { group: 'FILE', label: 'Export… (mix or stems)', keys: '⌘E', run: () => (exportOpen = true) },
+    { group: 'FILE', label: 'Export song', run: () => void exportWav('song') },
     { group: 'FILE', label: 'Export selected scene', run: () => void exportWav('scene') },
     ...(store.hello(store.selectedDevice)?.surface ? [{ group: 'MODULE', label: `Open ${store.hello(store.selectedDevice)!.name} in a window`, run: () => store.openWindow(store.selectedDevice!.id) }] : []),
   ]} />{/if}
+  {#if projectsOpen}<Projects {store} onclose={() => (projectsOpen = false)} onopenfile={() => fileInput.click()} />{/if}
+  {#if exportOpen}<Export {store} onclose={() => (exportOpen = false)} />{/if}
   {#if store.help}<Help onclose={() => (store.help = false)} {store} />{/if}
 </div>
 

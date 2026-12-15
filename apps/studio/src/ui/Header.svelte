@@ -5,9 +5,13 @@
   import { starterProject } from '../starter.ts';
   import { downloadBlob } from '../persist.ts';
   import Chip from './Chip.svelte';
+  import MidiLearn from './MidiLearn.svelte';
+  import { midiUi, setMidiLearn } from './midi-ui.svelte.ts';
+  import { midiMap } from '../midi-map.ts';
+  import History from './History.svelte';
   import Menu, { type MenuItem } from './Menu.svelte';
 
-  let { store, onopen, onsave, onexport }: { store: Store; onopen: () => void; onsave: () => void; onexport: (mode: 'song' | 'scene' | 'scenes') => void } = $props();
+  let { store, onopen, onsave, onexport, onprojects, onexportdialog }: { store: Store; onopen: () => void; onsave: () => void; onexport: (mode: 'song' | 'scene' | 'scenes') => void; onprojects: () => void; onexportdialog: () => void } = $props();
 
   const VIEWS: [CentreView, string][] = [['groove', '1 GROOVE'], ['timeline', '2 TIMELINE'], ['mix', '3 MIX'], ['tracker', '4 TRACKER']];
   const loop = $derived(store.arrangement.loop);
@@ -29,9 +33,11 @@
       { label: 'New', run: () => store.replaceProject(emptyProject()) },
       { label: 'Demo song', run: () => { store.replaceProject(demoProject()); store.usePreset('ARRANGE'); } },
       { label: 'Starter groove', run: () => { store.replaceProject(starterProject()); store.usePreset('COMPOSE'); } },
-      { label: 'Open…', run: onopen },
+      { label: 'Projects…', hint: '⌘O', run: onprojects },
+      { label: 'Open file…', run: onopen },
       { label: 'Save', hint: '⌘S', run: onsave },
-      { label: store.hasTimeline ? 'Export song (timeline)' : 'Export song (scenes)', hint: '⌘E', run: () => onexport('song') },
+      { label: 'Export… (mix or stems)', hint: '⌘E', run: onexportdialog },
+      { label: store.hasTimeline ? 'Export song (timeline)' : 'Export song (scenes)', run: () => onexport('song') },
       ...(store.hasTimeline ? [{ label: 'Export scene sequence', run: () => onexport('scenes') }] : []),
       { label: 'Export selected scene', run: () => onexport('scene') },
       { label: 'Save layout as file', run: () => downloadBlob(new Blob([JSON.stringify(store.layout, null, 1)], { type: 'application/json' }), 'wubl-layout.json') },
@@ -49,12 +55,12 @@
     {/each}
   </nav>
   <div class="transport">
-    <button class="play" class:on={store.playing} aria-label={store.playing ? 'Stop' : 'Play'} onclick={() => store.togglePlay()}>
+    <button class="play" class:on={store.playing} data-midi-target="transport:play" aria-label={store.playing ? 'Stop' : 'Play'} onclick={() => store.togglePlay()}>
       {#if store.playing}<svg width="9" height="9" viewBox="0 0 12 12" aria-hidden="true"><rect width="12" height="12" rx="1" fill="#0A0A0C" /></svg>
       {:else}<svg width="10" height="11" viewBox="0 0 14 16" aria-hidden="true"><path d="M2 1 L13 8 L2 15 Z" fill="#0A0A0C" /></svg>{/if}
     </button>
-    <button class="tb" aria-label="Stop all clips" title="Stop all clips" onclick={() => store.stopAll()}><svg width="9" height="9" viewBox="0 0 12 12" aria-hidden="true"><rect width="12" height="12" rx="1" fill="#EDEDF0" /></svg></button>
-    <button class="tb" class:rec={store.rec} aria-label="Record" aria-pressed={store.rec} title="Record (live notes into the playing clip; step entry in editors)" onclick={() => (store.rec = !store.rec)}><span class="dot"></span></button>
+    <button class="tb" data-midi-target="transport:stop" aria-label="Stop all clips" title="Stop all clips" onclick={() => store.stopAll()}><svg width="9" height="9" viewBox="0 0 12 12" aria-hidden="true"><rect width="12" height="12" rx="1" fill="#EDEDF0" /></svg></button>
+    <button class="tb" data-midi-target="transport:record" class:rec={store.rec} aria-label="Record" aria-pressed={store.rec} title="Record (live notes into the playing clip; step entry in editors)" onclick={() => (store.rec = !store.rec)}><span class="dot"></span></button>
     <button class="tb" class:loop={loop.on} aria-label="Loop" aria-pressed={loop.on} title={`Loop the timeline brace, bars ${loop.startTick / 3840 + 1}–${loop.endTick / 3840 + 1}`} onclick={() => store.toggleLoop()}>
       <svg width="13" height="12" viewBox="0 0 13 12" aria-hidden="true"><path d="M2 7 V5 a3 3 0 0 1 3 -3 H10 M8 0 L10.5 2 L8 4 M11 5 V7 a3 3 0 0 1 -3 3 H3 M5 12 L2.5 10 L5 8" fill="none" stroke="currentColor" stroke-width="1.4" /></svg>
     </button>
@@ -77,15 +83,17 @@
     onstep={(d, fine) => store.setVelocity(store.velocity + d * (fine ? 0.01 : 0.05))} onedit={(t) => { const n = Number(t); if (Number.isFinite(n)) store.setVelocity(n / 100); }} onreset={() => store.setVelocity(0.8)} />
   <div class="beats" aria-label="Beat">{#each [0, 1, 2, 3] as b (b)}<span class:lit={beat === b}></span>{/each}</div>
   {#if store.rec}<span class="edit" title="Record is on: live notes are recorded; in an editor the Z row writes at the cursor">REC</span>{/if}
-  {#if store.midiInputs}<span class="midi">MIDI {store.midiInputs}</span>{/if}
+  <button class="midi" class:on={midiUi.open} data-midi-chip aria-pressed={midiUi.open} title={`MIDI learn: map a controller's knobs and pads to controls${store.midiInputs ? ` · ${store.midiInputs} input${store.midiInputs > 1 ? 's' : ''}` : ''}`} onclick={() => setMidiLearn(!midiUi.open)}>MIDI{store.midiInputs ? ` ${store.midiInputs}` : ''}{midiMap.mappings.length && midiUi.rev >= 0 ? ` · ${midiMap.mappings.length}` : ''}</button>
+  {#if midiUi.open}<MidiLearn {store} />{/if}
 
   <div class="right">
     <Menu {store} label={store.preset ? `LAYOUT ${store.preset}` : 'LAYOUT —'} items={layoutItems} align="right" aria="Layout presets" />
     <button class="icon" aria-label="Undo" title="Undo (⌘Z)" disabled={store.undoCount === 0} onclick={() => store.undo()}>↶</button>
     <button class="icon" aria-label="Redo" title="Redo (⌘⇧Z)" disabled={store.redoCount === 0} onclick={() => store.redo()}>↷</button>
-    <button class="btn" onclick={() => (store.finder = true)}>/ FIND</button>
+    <History {store} />
+    <button class="btn" onclick={() => (store.finder = true)}>/<span class="fw">&nbsp;FIND</span></button>
     <Menu {store} label="FILE" items={fileItems} align="right" />
-    <button class="btn hot" disabled={store.exportProgress !== null} onclick={() => onexport('song')}>
+    <button class="btn hot" disabled={store.exportProgress !== null} onclick={onexportdialog}>
       {store.exportProgress === null ? 'EXPORT' : `${Math.round(store.exportProgress * 100)}%`}
     </button>
     <button class="icon" aria-label="Keyboard help" onclick={() => (store.help = !store.help)}>?</button>
@@ -111,15 +119,17 @@
   .beats span { width: 8px; height: 8px; border-radius: 1px; background: var(--line2); }
   .beats span.lit { background: var(--orange); }
   .edit { align-self: center; padding: 2px 6px; border-radius: 2px; background: var(--pink); color: var(--ground); font-size: 9px; font-weight: 800; letter-spacing: 0.1em; }
-  .midi { align-self: center; margin-left: 6px; font-size: 9px; color: var(--muted); letter-spacing: 0.1em; }
+  .midi { align-self: center; margin-left: 6px; height: 22px; padding: 0 7px; font: inherit; font-family: var(--mono); font-size: 9px; color: var(--muted); letter-spacing: 0.1em; background: none; border: 1px solid var(--line, #22222A); cursor: pointer; white-space: nowrap; }
+  .midi:hover { color: var(--text); }
+  .midi.on { color: #0A0A0C; background: var(--orange); border-color: var(--orange); }
   .right { margin-left: auto; display: flex; align-items: center; gap: 3px; padding: 0 6px; }
   .btn { border: 1px solid var(--line2); border-radius: 3px; background: var(--card); padding: 4px 8px; font: 700 10px var(--mono); }
   .btn.hot { background: var(--orange); color: var(--ground); border-color: var(--orange); font-weight: 800; }
   .btn:disabled { opacity: 0.7; }
   .icon { border: 0; background: transparent; color: var(--soft); padding: 4px 6px; font: 800 12px var(--mono); }
   .icon:disabled { color: #4A4A55; }
-  /* Measured: the full header needs ~1450 px, the first compaction ~1325, the second ~1185, the third fits the 1180 minimum. */
-  @media (max-width: 1460px) { header :global(.chip) { padding: 0 6px; } nav button { padding: 0 7px; } .beats, .midi { display: none; } }
-  @media (max-width: 1340px) { header :global(.chip .k) { font-size: 8px; letter-spacing: 0.04em; } header :global(.chip) { padding: 0 4px; gap: 3px; } .transport { padding: 4px 3px; } .play, .tb { width: 24px; } .right { gap: 1px; padding: 0 3px; } }
-  @media (max-width: 1200px) { header :global(.chip.tap) { display: none; } nav button { padding: 0 5px; } }
+  /* Measured (with HISTORY and the MIDI chip): the full header needs ~1600 px, the first compaction ~1440, the second ~1294; the third (FIND and HISTORY as icons) fits the 1180 minimum. */
+  @media (max-width: 1600px) { header :global(.chip) { padding: 0 6px; } nav button { padding: 0 7px; } .beats { display: none; } }
+  @media (max-width: 1439px) { header :global(.chip .k) { font-size: 8px; letter-spacing: 0.04em; } header :global(.chip) { padding: 0 4px; gap: 3px; } .transport { padding: 4px 3px; } .play, .tb { width: 24px; } .right { gap: 1px; padding: 0 3px; } }
+  @media (max-width: 1299px) { header :global(.chip.tap) { display: none; } .fw { display: none; } nav button { padding: 0 5px; } }
 </style>

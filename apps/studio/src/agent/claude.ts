@@ -54,6 +54,11 @@ export class AgentSession {
   readonly entries: AgentEntry[] = [];
   private readonly history: Anthropic.Beta.BetaMessageParam[] = [];
   private abort: AbortController | null = null;
+  /**
+   * The latest turn: the first entry it wrote, and how many undo steps were applied before it began and when it
+   * ended (`after` is null while it runs). Each tool call is one step, so the span is exactly what the turn did.
+   */
+  turn: { readonly start: number; readonly before: number; after: number | null } | null = null;
 
   constructor(private readonly store: Store, private readonly onChange: () => void) {}
 
@@ -66,6 +71,7 @@ export class AgentSession {
     // A conversation stays with the provider it started on: switching starts a new one.
     if (this.provider && this.provider !== settings.provider) { this.history.length = 0; this.chatHistory.length = 0; }
     this.provider = settings.provider;
+    this.turn = { start: this.entries.length, before: this.store.undoCount, after: null };
     if (settings.provider !== 'anthropic') return this.sendChat(text, settings);
     const client = new Anthropic({
       apiKey: keyOf(settings) || 'none',
@@ -119,6 +125,7 @@ export class AgentSession {
       this.trimDangling();
     } finally {
       this.abort = null;
+      if (this.turn) this.turn.after = this.store.undoCount;
       this.onChange();
     }
   }
@@ -164,6 +171,7 @@ export class AgentSession {
       h.length = mark;
     } finally {
       this.abort = null;
+      if (this.turn) this.turn.after = this.store.undoCount;
       this.onChange();
     }
   }

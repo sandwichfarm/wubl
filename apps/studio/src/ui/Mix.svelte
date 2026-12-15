@@ -97,7 +97,7 @@
       <div class="row"><span class="label">PAN</span><button class="pan" title="Drag sideways · double-click centres" onpointerdown={(e) => panDrag(e, i)} ondblclick={() => store.editTrack(i, (x) => ({ ...x, pan: 0 }))}>{fmtPan(t.pan)}</button></div>
       <div class="fader">
         <div class="scale">{#each SCALE as s (s)}<span>{s}</span>{/each}</div>
-        <div class="track" role="slider" tabindex="-1" aria-label={`${t.name} volume`} aria-valuenow={t.volume} aria-valuemin={-70} aria-valuemax={6}
+        <div class="track" data-midi-target={`volume:${i}`} role="slider" tabindex="-1" aria-label={`${t.name} volume`} aria-valuenow={t.volume} aria-valuemin={-70} aria-valuemax={6}
           onpointerdown={(e) => drag(e, (db) => store.editTrack(i, (x) => ({ ...x, volume: db }), { coalesce: `vol:${i}` }))}
           ondblclick={() => store.editTrack(i, (x) => ({ ...x, volume: -6 }))}>
           <div class="lvl" style:height={`${meterPct(store.meters.peaks[i] ?? 0)}%`}></div>

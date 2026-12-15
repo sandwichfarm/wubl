@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { PPQ, regionEnd, songEnd, TICKS_PER_BAR, TRACKS, type Region } from '@wubl/engine';
+  import { autoValue, PPQ, regionEnd, songEnd, TICKS_PER_BAR, TICKS_PER_STEP, TRACKS, type AutoPoint, type Region, type TempoPoint } from '@wubl/engine';
+  import { autoLane } from '../arrange.ts';
   import { snapTick, type Store } from '../state.svelte.ts';
   import { dragGesture, openMenu, SEP } from './gesture.ts';
   import { trackMenu, trackTarget } from './menus.ts';
@@ -209,6 +210,7 @@
         else store.flash(`${t.name}: slot ${store.scene + 1} is empty`);
         return true;
       }
+      if ((k === 'Backspace' || k === 'Delete') && autoSel) { store.removeAutoPoint(autoSel.device, autoSel.param, autoSel.tick); autoSel = null; return true; }
       if (k === 'Backspace' || k === 'Delete') { store.deleteRegion(); return true; }
       if (k.toLowerCase() === 'l' && !e.altKey) { store.loopSelection(); return true; }
       if (e.metaKey || e.ctrlKey) {
@@ -223,14 +225,146 @@
     return () => { delete store.keyHandlers.centre; };
   });
 
+  // ---------------------------------------------------------------- tempo row
+
+  const tempo = $derived(arr.tempo ?? []);
+  /** A tempo point being dragged (preview), written on release. */
+  let tempoDrag = $state<{ from: number; to: number } | null>(null);
+  let tempoEdit = $state<number | null>(null);
+  const tempoShown = $derived(tempoDrag ? tempo.map((p) => (p.tick === tempoDrag!.from ? { ...p, tick: tempoDrag!.to } : p)).sort((a, b) => a.tick - b.tick) : tempo);
+  const barOf = (t: number) => Math.floor(t / BAR) + 1;
+  const rampLabel = (p: TempoPoint) => (p.ramp ? ` · RAMP ${Math.round((p.ramp / BAR) * 100) / 100} BAR${p.ramp === BAR ? '' : 'S'}` : '');
+
+  function tempoRowClick(e: MouseEvent) {
+    if (e.button !== 0 || e.altKey) return;
+    const at = Math.floor(tickAt(e.clientX) / BAR) * BAR;
+    if (tempo.some((p) => p.tick === at)) return;
+    store.addTempo(at);
+  }
+
+  function tempoPointer(e: PointerEvent, p: TempoPoint) {
+    if (e.button !== 0 || e.ctrlKey) return;
+    e.stopPropagation();
+    if (e.altKey) { store.removeTempo(p.tick); return; }
+    // Window listeners: the point's element is re-keyed by tick while it moves.
+    const t0 = tickAt(e.clientX);
+    let moved = false;
+    const move = (ev: PointerEvent) => {
+      if (!ev.buttons) return;
+      if (!moved && Math.abs(ev.clientX - e.clientX) < 4) return;
+      moved = true;
+      tempoDrag = { from: p.tick, to: snapTick(p.tick + tickAt(ev.clientX) - t0, ev.shiftKey) };
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', () => {
+      window.removeEventListener('pointermove', move);
+      const d = tempoDrag;
+      tempoDrag = null;
+      if (moved && d && d.to !== d.from) store.moveTempo(d.from, d.to);
+    }, { once: true });
+  }
+
+  function tempoMenu(e: MouseEvent, p: TempoPoint) {
+    openMenu(store, e, `tempo · bar ${barOf(p.tick)} · ♩ ${p.bpm}`, [
+      { label: 'Jump', on: !p.ramp, run: () => store.setTempoRamp(p.tick, 0) },
+      { label: 'Ramp', row: [1, 2, 4, 8].map((n) => ({ label: `${n}`, title: `ramp over ${n} bar${n === 1 ? '' : 's'}`, on: p.ramp === n * BAR, run: () => store.setTempoRamp(p.tick, n * BAR) })) },
+      { label: 'Type BPM', hint: 'dbl-click', run: () => (tempoEdit = p.tick) },
+      SEP,
+      { label: 'Remove', hint: '⌥-click', danger: true, run: () => store.removeTempo(p.tick) },
+    ]);
+  }
+
+  function tempoRowMenu(e: MouseEvent) {
+    const at = Math.floor(tickAt(e.clientX) / BAR) * BAR;
+    openMenu(store, e, `tempo · bar ${barOf(at)}`, [
+      { label: `Add tempo point (♩ ${store.tempoAt(at)})`, hint: 'click', run: () => store.addTempo(at) },
+    ]);
+  }
+
+  function tempoTyped(tick: number, v: string) {
+    tempoEdit = null;
+    const n = Number(v);
+    if (v.trim() && Number.isFinite(n)) store.setTempo(tick, n);
+  }
+
+  // ---------------------------------------------------------------- automation lanes
+
+  /** The selected automation point (⌫ deletes it). */
+  let autoSel = $state<{ device: string; param: string; tick: number } | null>(null);
+  let autoDrag = $state<{ device: string; param: string; from: number; to: AutoPoint } | null>(null);
+  const shownLane = (i: number) => store.autoShown[store.project.tracks[i]?.id ?? ''] ?? null;
+  const AUTO_ROW = 64;
+  const trackRows = $derived(store.project.tracks.map((t) => `minmax(26px, 1fr)${store.autoShown[t.id] ? ` ${AUTO_ROW}px` : ''}`).join(' '));
+
+  function laneInfo(i: number) {
+    const sel = shownLane(i);
+    if (!sel) return null;
+    const spec = store.automatable(i).find((x) => x.device === sel.device && x.param === sel.param);
+    const pts = autoLane(arr, sel.device, sel.param)?.points ?? [];
+    const d = autoDrag && autoDrag.device === sel.device && autoDrag.param === sel.param ? autoDrag : null;
+    const shown = d ? [...pts.filter((p) => p.tick !== d.from && p.tick !== d.to.tick), d.to].sort((a, b) => a.tick - b.tick) : pts;
+    const min = spec?.min ?? Math.min(0, ...pts.map((p) => p.value));
+    const max = spec && spec.max > spec.min ? spec.max : Math.max(min + 1, ...pts.map((p) => p.value));
+    const y = (v: number) => 0.1 + 0.8 * (1 - (v - min) / (max - min));
+    const line = shown.length ? [`0,${y(autoValue(shown, 0))}`, ...shown.map((p) => `${p.tick},${y(p.value)}`), `${total},${y(shown[shown.length - 1]!.value)}`].join(' ') : '';
+    return { ...sel, spec, min, max, y, shown, line };
+  }
+
+  function autoAt(e: { clientX: number; clientY: number }, el: HTMLElement, min: number, max: number, fine: boolean): AutoPoint {
+    const r = el.getBoundingClientRect();
+    const g = fine ? TICKS_PER_STEP / 4 : TICKS_PER_STEP;
+    const tick = Math.max(0, Math.round(tickAt(e.clientX) / g) * g);
+    const u = Math.min(1, Math.max(0, (0.9 - (e.clientY - r.top) / r.height) / 0.8));
+    const v = min + u * (max - min);
+    return { tick, value: Math.round(v * 1000) / 1000 };
+  }
+
+  function autoLanePointer(e: PointerEvent, i: number) {
+    const L = laneInfo(i);
+    if (!L || e.button !== 0 || e.ctrlKey) return;
+    const p = autoAt(e, e.currentTarget as HTMLElement, L.min, L.max, e.shiftKey);
+    store.track = i;
+    store.addAutoPoint(L.device, L.param, p);
+    autoSel = { device: L.device, param: L.param, tick: p.tick };
+  }
+
+  function autoPointPointer(e: PointerEvent, i: number, p: AutoPoint) {
+    const L = laneInfo(i);
+    if (!L || e.button !== 0 || e.ctrlKey) return;
+    e.stopPropagation();
+    store.track = i;
+    if (e.altKey) { store.removeAutoPoint(L.device, L.param, p.tick); autoSel = null; return; }
+    autoSel = { device: L.device, param: L.param, tick: p.tick };
+    const lane = (e.currentTarget as HTMLElement).parentElement as HTMLElement;
+    let moved = false;
+    const move = (ev: PointerEvent) => {
+      if (!ev.buttons) return;
+      if (!moved && Math.abs(ev.clientX - e.clientX) < 3 && Math.abs(ev.clientY - e.clientY) < 3) return;
+      moved = true;
+      autoDrag = { device: L.device, param: L.param, from: p.tick, to: autoAt(ev, lane, L.min, L.max, ev.shiftKey) };
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', () => {
+      window.removeEventListener('pointermove', move);
+      const d = autoDrag;
+      autoDrag = null;
+      if (moved && d) { store.moveAutoPoint(d.device, d.param, d.from, d.to); autoSel = { device: d.device, param: d.param, tick: d.to.tick }; }
+    }, { once: true });
+  }
+
+  const fmtVal = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));
+
   const playhead = $derived(store.songTick);
   const loopShown = $derived(loopDrag ? { startTick: loopDrag.a, endTick: loopDrag.b, on: true } : loop);
 </script>
 
 <div class="tl">
-  <div class="heads">
+  <div class="heads" style:grid-template-rows={`22px 18px 18px ${trackRows}`}>
     <div class="corner">
       <button class="back" class:hot={store.overridden > 0} disabled={store.overridden === 0} title="Every track a GROOVE launch took over plays the timeline again" onclick={() => store.backToTimeline()}>↩ BACK TO TIMELINE</button>
+    </div>
+    <div class="tlabel" title="Tempo changes: click the row to add one">TEMPO</div>
+    <div class="corner">
       <button class="loopbtn" class:on={loop.on} aria-pressed={loop.on} title="Loop the brace (L loops the selected region)" onclick={() => store.toggleLoop()}>⟲ LOOP {Math.floor(loop.startTick / BAR) + 1}–{Math.floor(loop.endTick / BAR) + 1}</button>
     </div>
     {#each store.project.tracks as t, i (t.id)}
@@ -243,17 +377,49 @@
         <button class="src" class:groove class:back={tv?.back} title={groove ? 'Plays from GROOVE: click to hand it back to the timeline' : 'Plays from the timeline'} aria-label={`${t.name} plays from ${groove ? 'GROOVE' : 'timeline'}`}
           onclick={() => { if (groove) store.backToTimeline(i); }}>{groove ? 'GROOVE' : 'TL'}</button>
         <button class="m" class:on={t.mute} aria-pressed={t.mute} aria-label={`Mute ${t.name}`} onclick={() => store.editTrack(i, (x) => ({ ...x, mute: !x.mute }))}>M</button>
+        <button class="at" class:open={!!store.autoShown[t.id]} aria-pressed={!!store.autoShown[t.id]} aria-label={`${t.name} automation`} title="Show automation" data-auto-toggle={i} onclick={() => store.showAutomation(i)}>▸</button>
       </div>
+      {#if store.autoShown[t.id]}
+        {@const sel = store.autoShown[t.id]!}
+        {@const opts = store.automatable(i)}
+        <div class="ahead" style:--c={t.color} data-auto-head={i}>
+          <b>↳ {t.name} AUTOMATION</b>
+          <select aria-label={`${t.name} automation param`} value={`${sel.device}\u0000${sel.param}`} onchange={(e) => { const [device, param] = (e.currentTarget as HTMLSelectElement).value.split('\u0000'); store.showAutomation(i, true, { device: device!, param: param! }); autoSel = null; }}>
+            {#each opts as o (o.device + o.param)}<option value={`${o.device}\u0000${o.param}`}>{o.module} · {o.name}</option>{/each}
+            {#if !opts.some((o) => o.device === sel.device && o.param === sel.param)}<option value={`${sel.device}\u0000${sel.param}`}>{sel.param}</option>{/if}
+          </select>
+          <span class="hint">click add · drag move · ⌫ delete</span>
+        </div>
+      {/if}
     {/each}
   </div>
 
-  <div class="area" bind:this={area} style:--bars={bars} data-total={total}>
+  <div class="area" bind:this={area} style:--bars={bars} data-total={total} style:grid-template-rows={`22px 18px 18px ${trackRows}`}>
     <div class="ruler" role="slider" tabindex="-1" aria-label="Song position: click to move, drag to set the loop" aria-valuemin={0} aria-valuemax={total} aria-valuenow={store.cue} onpointerdown={rulerPointer}>
       {#each Array.from({ length: bars / rulerStep }, (_, i) => i * rulerStep) as b (b)}
         <span class="bn" class:major={b % 4 === 0} style:left={pct(b * BAR)}>{b + 1}</span>
       {/each}
       <button class="brace" class:off={!loopShown.on} style:left={pct(loopShown.startTick)} style:width={pct(loopShown.endTick - loopShown.startTick)}
         aria-label={`Loop ${loop.on ? 'on' : 'off'}`} title="Click: loop on/off · drag the ruler to set it" onpointerdown={(e) => e.stopPropagation()} onclick={() => store.toggleLoop()}></button>
+    </div>
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div class="tempo" data-tempo-row onclick={tempoRowClick} oncontextmenu={tempoRowMenu}>
+      {#if !tempoShown.length || tempoShown[0]!.tick > 0}<span class="tbase" title="The project tempo (BPM chip)">♩ {store.project.bpm}</span>{/if}
+      {#each tempoShown as p, j (p.tick)}
+        {@const next = tempoShown[j + 1]?.tick ?? total}
+        {#if tempoEdit === p.tick}
+          <!-- svelte-ignore a11y_autofocus -->
+          <input class="tin" style:left={pct(p.tick)} type="number" min="20" max="300" step="0.01" value={p.bpm} autofocus aria-label="Tempo BPM"
+            onclick={(e) => e.stopPropagation()} onpointerdown={(e) => e.stopPropagation()}
+            onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Enter') tempoTyped(p.tick, e.currentTarget.value); if (e.key === 'Escape') tempoEdit = null; }}
+            onblur={(e) => { if (tempoEdit === p.tick) tempoTyped(p.tick, e.currentTarget.value); }} />
+        {:else}
+          <span class="tsec" class:ramp={!!p.ramp} style:left={pct(p.tick)} style:width={pct(next - p.tick)}></span>
+          <button class="tp" class:dragging={tempoDrag?.to === p.tick} style:left={pct(p.tick)}
+            data-tempo-point={p.tick} data-menu title="Drag: move · double-click: type BPM · ⌥click: remove · right-click: ramp"
+            onpointerdown={(e) => tempoPointer(e, p)} onclick={(e) => e.stopPropagation()} ondblclick={(e) => { e.stopPropagation(); tempoEdit = p.tick; }} oncontextmenu={(e) => tempoMenu(e, p)}>♩ {p.bpm}{rampLabel(p)}</button>
+        {/if}
+      {/each}
     </div>
     <div class="markers">
       {#each arr.markers as m (m.tick)}
@@ -293,6 +459,20 @@
           <span class="take" style:left={pct(k.startTick)} style:width={pct(k.lengthTicks)}>● {t.slots[k.slot]?.name ?? ''}</span>
         {/each}
       </div>
+      {#if store.autoShown[t.id]}
+        {@const L = laneInfo(i)!}
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div class="alane" style:--c={t.color} data-auto-lane={i} onpointerdown={(e) => autoLanePointer(e, i)} oncontextmenu={(e) => e.preventDefault()}>
+          <svg viewBox={`0 0 ${total} 1`} preserveAspectRatio="none" aria-hidden="true">
+            {#if L.line}<polyline points={L.line} vector-effect="non-scaling-stroke" />{/if}
+          </svg>
+          {#each L.shown as p (p.tick)}
+            <button class="ap" class:sel={autoSel?.device === L.device && autoSel.param === L.param && autoSel.tick === p.tick} style:left={pct(p.tick)} style:top={`${L.y(p.value) * 100}%`}
+              data-auto-point={p.tick} aria-label={`${L.spec?.name ?? L.param} ${fmtVal(p.value)} at bar ${Math.round((p.tick / BAR + 1) * 100) / 100}`} title={`${fmtVal(p.value)} · ⌥click: remove`}
+              onpointerdown={(e) => autoPointPointer(e, i, p)}></button>
+          {/each}
+        </div>
+      {/if}
     {/each}
     {#if loopShown.on}<span class="loopzone" style:left={pct(loopShown.startTick)} style:width={pct(loopShown.endTick - loopShown.startTick)}></span>{/if}
     <span class="cue" style:left={pct(store.cue)}></span>
@@ -302,9 +482,29 @@
 
 <style>
   .tl { flex: 1; min-height: 0; display: flex; font-family: var(--mono); font-size: 11px; user-select: none; }
-  .heads { width: 132px; flex-shrink: 0; display: grid; grid-template-rows: 40px repeat(8, minmax(26px, 1fr)); border-right: 1px solid var(--line); }
-  .area { position: relative; flex: 1; min-width: 0; display: grid; grid-template-rows: 22px 18px repeat(8, minmax(26px, 1fr)); overflow: hidden; }
-  .corner { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 0 6px; border-bottom: 1px solid var(--line); }
+  .heads { width: 132px; flex-shrink: 0; display: grid; border-right: 1px solid var(--line); }
+  .area { position: relative; flex: 1; min-width: 0; display: grid; overflow: hidden; }
+  .corner { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: 0 6px; border-bottom: 1px solid #1C1C22; }
+  .tlabel { display: flex; align-items: center; padding: 0 8px; font: 800 9px var(--mono); letter-spacing: 0.12em; color: var(--yellow); background: #0F0F12; border-bottom: 1px solid #1C1C22; }
+  .tempo { position: relative; background: #0F0F12; border-bottom: 1px solid #1C1C22; overflow: hidden; cursor: copy; }
+  .tbase { position: absolute; left: 3px; top: 2px; height: 14px; font: 700 9px/14px var(--mono); color: #5A5A66; pointer-events: none; }
+  .tsec { position: absolute; top: 1px; height: 16px; border-left: 2px solid var(--yellow); background: rgba(255, 210, 31, 0.05); pointer-events: none; }
+  .tsec.ramp { border: 1px solid var(--yellow); border-left-width: 2px; background: rgba(255, 210, 31, 0.12); }
+  .tp { position: absolute; top: 1px; height: 16px; padding: 0 5px 0 7px; border: 0; border-radius: 0; background: transparent; font: 800 9px var(--mono); color: var(--yellow); white-space: nowrap; text-align: left; cursor: grab; z-index: 1; }
+  .tp:hover { background: rgba(255, 210, 31, 0.24); }
+  .tp.dragging { cursor: grabbing; outline: 1px dashed var(--yellow); }
+  .tin { position: absolute; top: 1px; height: 16px; width: 64px; z-index: 3; border: 1px solid var(--yellow); border-radius: 2px; background: var(--ground); color: var(--yellow); font: 800 10px var(--mono); padding: 0 4px; }
+  .at { border: 0; border-radius: 2px; padding: 1px 3px; font: 800 9px var(--mono); background: none; color: var(--muted); flex-shrink: 0; transition: transform 0.1s; }
+  .at.open { transform: rotate(90deg); color: var(--text); }
+  .ahead { display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 0 6px; min-width: 0; overflow: hidden; background: #0C0C0F; border-bottom: 1px solid #17171C; }
+  .ahead b { font: 800 9px var(--mono); letter-spacing: 0.08em; color: var(--c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ahead select { width: 100%; height: 18px; border: 1px solid var(--line2); border-radius: 2px; background: var(--cell); color: var(--text); font: 700 9.5px var(--mono); padding: 0 2px; }
+  .ahead .hint { font: 9px var(--mono); color: #5A5A66; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .alane { position: relative; border-bottom: 1px solid #17171C; background: #0A0A0C; background-image: linear-gradient(90deg, #17171C 1px, transparent 1px); background-size: calc(100% / var(--bars)) 100%; cursor: crosshair; }
+  .alane svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .alane polyline { fill: none; stroke: var(--c); stroke-width: 2; }
+  .ap { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; padding: 0; border: 2px solid var(--c); border-radius: 0; background: var(--ground); cursor: grab; z-index: 2; }
+  .ap.sel { background: var(--c); box-shadow: 0 0 0 1px var(--text); }
   .corner button { height: 16px; border: 0; border-radius: 2px; font: 800 8.5px var(--mono); letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; }
   .back { background: #1C1C22; color: var(--muted); }
   .back.hot { background: var(--orange); color: var(--ground); }

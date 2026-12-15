@@ -72,7 +72,19 @@ export interface Track {
   readonly editorLocked?: boolean;
 }
 
-export interface Scene { readonly name: string }
+/** What a scene does after it has played `bars` bars (GROOVE follow actions). */
+export type FollowAction = 'next' | 'prev' | 'first' | 'any' | 'again' | 'stop';
+export const FOLLOW_ACTIONS: readonly FollowAction[] = ['next', 'prev', 'first', 'any', 'again', 'stop'];
+
+/**
+ * A follow action: `bars` (1..64) after the scene lands, with probability
+ * `chance` (0..1, default 1), launch the next/previous/first/any other
+ * non-empty scene, the same one again, or stop every track. When the roll
+ * fails it is tried again `bars` later.
+ */
+export interface SceneFollow { readonly bars: number; readonly action: FollowAction; readonly chance?: number }
+
+export interface Scene { readonly name: string; readonly follow?: SceneFollow }
 
 export interface Project {
   readonly format: typeof PROJECT_FORMAT;
@@ -155,6 +167,15 @@ export function recordNote(clip: Clip, n: { startTick: number; endTick: number; 
 }
 
 const EDITORS: readonly string[] = ['roll', 'steps', 'tracker'];
+
+/** A follow action is well-formed (see `SceneFollow`). */
+export function validFollow(f: unknown): f is SceneFollow {
+  if (typeof f !== 'object' || f === null) return false;
+  const o = f as Record<string, unknown>;
+  return typeof o.bars === 'number' && Number.isInteger(o.bars) && o.bars >= 1 && o.bars <= 64
+    && FOLLOW_ACTIONS.includes(o.action as FollowAction)
+    && (o.chance === undefined || (typeof o.chance === 'number' && o.chance >= 0 && o.chance <= 1));
+}
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 function normalizeRef(r: DeviceRef): DeviceRef {
@@ -187,8 +208,15 @@ export function normalizeProject(p: Project): Project {
     swing: finite(p.swing) ? Math.min(1, Math.max(0, p.swing)) : 0,
     launchQuantum: finite(p.launchQuantum) && p.launchQuantum > 0 ? p.launchQuantum : TICKS_PER_BAR,
     masterVolume: finite(p.masterVolume) ? p.masterVolume : 0,
-    ...(p.arrangement ? { arrangement: normalizeArrangement(p.arrangement)! } : {}),
-    scenes: p.scenes.map((s, i) => ({ ...s, name: typeof s?.name === 'string' ? s.name : `${i + 1}` })),
+    ...(p.arrangement ? { arrangement: dropOrphanAutomation(normalizeArrangement(p.arrangement)!, p.tracks) } : {}),
+    scenes: p.scenes.map((s, i) => {
+      const { follow, ...rest } = s ?? {};
+      return {
+        ...rest,
+        name: typeof s?.name === 'string' ? s.name : `${i + 1}`,
+        ...(validFollow(follow) ? { follow: { bars: follow.bars, action: follow.action, ...(follow.chance !== undefined ? { chance: follow.chance } : {}) } } : {}),
+      };
+    }),
     tracks: p.tracks.map((t, i) => {
       const { editor, editorLocked, ...rest } = t;
       return {
@@ -210,6 +238,19 @@ export function normalizeProject(p: Project): Project {
   };
 }
 
+/** Automation lanes whose device is on no track go. */
+function dropOrphanAutomation(a: Arrangement, tracks: readonly Track[]): Arrangement {
+  if (!a.automation) return a;
+  const ids = new Set<string>();
+  for (const t of tracks ?? []) {
+    if (t?.instrument?.id) ids.add(t.instrument.id);
+    for (const fx of Array.isArray(t?.effects) ? t.effects : []) if (fx?.id) ids.add(fx.id);
+  }
+  const automation = a.automation.filter((l) => ids.has(l.device));
+  const { automation: _drop, ...rest } = a;
+  return automation.length ? { ...rest, automation } : rest;
+}
+
 /** Validate an untrusted project (from a file or storage). Returns a reason on failure. */
 export function checkProject(p: unknown): Project | string {
   if (typeof p !== 'object' || p === null) return 'not an object';
@@ -221,6 +262,9 @@ export function checkProject(p: unknown): Project | string {
   if (o.masterVolume !== undefined && typeof o.masterVolume !== 'number') return 'bad master volume';
   const arr = checkArrangement(o.arrangement);
   if (arr) return arr;
+  for (const s of o.scenes as Record<string, unknown>[]) {
+    if (s && typeof s === 'object' && s.follow !== undefined && !validFollow(s.follow)) return 'bad scene follow';
+  }
   for (const t of o.tracks as Record<string, unknown>[]) {
     if (typeof t !== 'object' || t === null) return 'bad track';
     if (!Array.isArray(t.slots) || t.slots.length !== SCENES) return 'bad slots';
