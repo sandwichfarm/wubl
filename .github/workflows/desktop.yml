@@ -1,22 +1,101 @@
+# Build, boot and smoke-test the desktop app, and optionally attach it to a GitHub release.
+#
+# On pull requests and main it checks all three systems. release.yml calls it once per system with
+# `release: <tag>`, so each archive lands on the release as soon as its own build passes, and a
+# system whose runner is slow to come (macOS) never holds up the others or the packages.
+#
+# Backfill a release that lacks a system: Actions → desktop → Run workflow, set *release* to the tag
+# and *targets* to `missing` (or one system), or
+#   gh workflow run desktop.yml -f release=v0.2.0 -f targets=missing
+# The tag is built, whichever branch the workflow runs from.
 name: desktop
 
 on:
-  # release.yml calls this for the archives it attaches to a GitHub release.
+  # release.yml calls this once per system to attach the archives to a GitHub release.
   workflow_call:
+    inputs:
+      targets:
+        description: all, missing (systems the release lacks), or a comma list of linux-x64, macos-arm64, windows-x64
+        type: string
+        default: all
+      release:
+        description: Tag of an existing GitHub release to build and attach the archives to (empty builds the current ref and attaches nothing)
+        type: string
+        default: ''
   pull_request:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      targets:
+        description: all, missing (systems the release lacks), or a comma list of linux-x64, macos-arm64, windows-x64
+        type: string
+        default: all
+      release:
+        description: Tag of an existing GitHub release to build and attach the archives to (empty builds the current ref and attaches nothing)
+        type: string
+        default: ''
 
 permissions:
   contents: read
 
 concurrency:
-  group: desktop-${{ github.event.pull_request.number || github.run_id }}
+  group: desktop-${{ github.event.pull_request.number || github.run_id }}-${{ inputs.targets }}-${{ inputs.release }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Which systems to build, and which commit: the release's tag when attaching to one.
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      targets: ${{ steps.plan.outputs.targets }}
+      ref: ${{ steps.plan.outputs.ref }}
+      key: ${{ steps.plan.outputs.key }}
+    steps:
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGETS: ${{ inputs.targets || 'all' }}
+          RELEASE: ${{ inputs.release }}
+          SHA: ${{ github.sha }}
+        run: |
+          all="linux-x64 macos-arm64 windows-x64"
+          ref=""
+          if [ -n "$RELEASE" ]; then
+            target=$(gh release view "$RELEASE" --repo "$GITHUB_REPOSITORY" --json targetCommitish -q .targetCommitish) || { echo "::error::no GitHub release $RELEASE"; exit 1; }
+            if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE" --silent 2>/dev/null; then
+              ref="refs/tags/$RELEASE"
+            else
+              # A draft release has no tag until it is published: build the commit it targets.
+              ref="$target"
+            fi
+          fi
+          case "$TARGETS" in
+            all) want="$all" ;;
+            missing)
+              [ -n "$RELEASE" ] || { echo "::error::targets=missing needs a release"; exit 1; }
+              have=$(gh release view "$RELEASE" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name')
+              want=""
+              for t in $all; do
+                grep -qxE "wubl-$t\.(zip|tar\.gz)" <<<"$have" || want="$want $t"
+              done ;;
+            *)
+              want=$(tr ',' ' ' <<<"$TARGETS")
+              for t in $want; do
+                [[ " $all " == *" $t "* ]] || { echo "::error::unknown target $t (use: $all)"; exit 1; }
+              done ;;
+          esac
+          targets=$(printf '%s\n' $want | jq -Rcs 'split("\n") | map(select(length > 0)) | unique')
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          # Keeps this call's artifact names apart from other calls in the same run (release.yml calls once per system).
+          echo "key=$SHA-$(jq -r 'join("+")' <<<"$targets")" >> "$GITHUB_OUTPUT"
+          echo "Building $targets at ${ref:-$GITHUB_REF}${RELEASE:+, attaching to $RELEASE}" | tee -a "$GITHUB_STEP_SUMMARY"
+
   studio:
+    needs: plan
+    if: needs.plan.outputs.targets != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
@@ -25,6 +104,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: ${{ needs.plan.outputs.ref }}
           persist-credentials: false
       - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -45,36 +125,31 @@ jobs:
           echo "wav=$(node -p "require('./test-results/native/web/smoke.json').export.sha")" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: studio-${{ github.sha }}
+          name: studio-${{ needs.plan.outputs.key }}
           path: studio.tar.gz
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
-          name: browser-evidence-${{ github.sha }}
+          name: browser-evidence-${{ needs.plan.outputs.key }}
           path: test-results/native/web/
           retention-days: 14
 
   package:
-    needs: studio
+    needs: [plan, studio]
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-24.04
-            target: linux-x64
-          - os: macos-15
-            target: macos-arm64
-          - os: windows-2025
-            target: windows-x64
-    runs-on: ${{ matrix.os }}
+        target: ${{ fromJSON(needs.plan.outputs.targets) }}
+    runs-on: ${{ matrix.target == 'macos-arm64' && 'macos-15' || matrix.target == 'windows-x64' && 'windows-2025' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     env:
       RUSTUP_TOOLCHAIN: 1.99.1
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: ${{ needs.plan.outputs.ref }}
           persist-credentials: false
       - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa # v4
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -92,7 +167,7 @@ jobs:
       - run: npm ci --prefix apps/desktop --ignore-scripts --no-audit
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
-          name: studio-${{ github.sha }}
+          name: studio-${{ needs.plan.outputs.key }}
       - name: Check and extract the tested studio
         env:
           SHA: ${{ needs.studio.outputs.digest }}
@@ -146,3 +221,82 @@ jobs:
           name: failed-${{ matrix.target }}-${{ github.sha }}
           path: test-results/native/desktop/
           retention-days: 7
+
+  # Attach what passed to the release: each archive with its .sha256 and manifest, a build
+  # provenance attestation, and SHA256SUMS rebuilt from every .sha256 on the release (so archives
+  # attached by other runs, earlier or at the same time, stay listed). A system that failed is left
+  # out and fails this job, so the run says what to backfill.
+  attach:
+    needs: [plan, package]
+    if: ${{ !cancelled() && inputs.release && needs.plan.outputs.targets != '[]' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.release }}
+    steps:
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        continue-on-error: true
+        with:
+          pattern: wubl-*-${{ github.sha }}
+          path: desktop
+      - name: Check the archives
+        id: files
+        env:
+          TARGETS: ${{ needs.plan.outputs.targets }}
+          SHA: ${{ github.sha }}
+        run: |
+          mkdir -p release
+          missing=""
+          subjects=""
+          for target in $(jq -r '.[]' <<<"$TARGETS"); do
+            dir="desktop/wubl-$target-$SHA"
+            if [ ! -f "$dir/manifest.json" ]; then
+              missing="$missing $target"
+              continue
+            fi
+            archive=$(jq -r .archive "$dir/manifest.json")
+            [ "$archive" = "wubl-$target.zip" ] || [ "$archive" = "wubl-$target.tar.gz" ] || { echo "::error::unexpected archive $archive"; exit 1; }
+            (cd "$dir" && sha256sum -c "$archive.sha256")
+            cp "$dir/$archive" "$dir/$archive.sha256" release/
+            cp "$dir/manifest.json" "release/wubl-$target.manifest.json"
+            subjects="$subjects release/$archive"
+          done
+          ls -l release
+          echo "missing=${missing# }" >> "$GITHUB_OUTPUT"
+          { echo 'subjects<<EOF'; [ -z "$subjects" ] || tr ' ' '\n' <<<"${subjects# }"; echo EOF; } >> "$GITHUB_OUTPUT"
+      # `gh attestation verify <archive> --repo sandwichfarm/wubl` checks these.
+      - if: steps.files.outputs.subjects != ''
+        uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: ${{ steps.files.outputs.subjects }}
+      - name: Attach to the release
+        if: steps.files.outputs.subjects != ''
+        run: |
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber release/*
+          # Rebuild SHA256SUMS until it covers every .sha256 on the release, so runs attaching at
+          # the same time cannot leave one another out.
+          for _ in 1 2 3 4 5 6; do
+            rm -rf sums && mkdir sums
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'wubl-*.sha256' --dir sums
+            listed=$(ls sums | sort | paste -sd, -)
+            cat sums/wubl-*.sha256 | sort -k2 > SHA256SUMS
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber SHA256SUMS
+            now=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets -q '[.assets[].name | select(endswith(".sha256"))] | sort | join(",")')
+            [ "$now" = "$listed" ] && break
+            sleep $((5 + RANDOM % 10))
+          done
+          { echo "### Attached to [$TAG](https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG)"; echo '```'; cat SHA256SUMS; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Name the systems that did not build
+        if: steps.files.outputs.missing != ''
+        env:
+          MISSING: ${{ steps.files.outputs.missing }}
+        run: |
+          for t in $MISSING; do
+            echo "::error::$t did not build. Backfill it once it can: gh workflow run desktop.yml -f release=$TAG -f targets=$t"
+          done
+          exit 1
