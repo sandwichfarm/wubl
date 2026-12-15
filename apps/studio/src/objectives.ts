@@ -56,7 +56,21 @@ export function trackFor(p: Project, words: string): Track | null {
   const byRole = p.tracks.find((t) => ws.some((w) => (c.roles?.[t.id] ?? '').toLowerCase().includes(w)));
   if (byRole) return byRole;
   if (ws.includes('melody')) { const m = c.motifs?.[0]; const t = m && p.tracks.find((x) => x.id === m.track); if (t) return t; }
-  return p.tracks.find((t) => ws.some((w) => t.name.toLowerCase().includes(w)) || ws.some((w) => (t.instrument?.kind ?? '').includes(w))) ?? null;
+  const named = p.tracks.find((t) => ws.some((w) => t.name.toLowerCase().includes(w)) || ws.some((w) => (t.instrument?.kind ?? '').includes(w)));
+  if (named) return named;
+  // A melody with no role, motif or name: the monophonic-leaning pitched track that sits highest.
+  if (ws.includes('melody')) {
+    let best: Track | null = null, top = -1;
+    for (const t of p.tracks) {
+      if (!t.instrument || t.instrument.kind === 'drums' || /drum|kit|perc|beat/i.test(t.name)) continue;
+      const ns = t.slots.flatMap((c) => (c && !c.audio ? c.notes : []));
+      if (ns.length < 4) continue;
+      const mean = ns.reduce((a, n) => a + n.pitch, 0) / ns.length;
+      if (mean > top) { top = mean; best = t; }
+    }
+    return best;
+  }
+  return null;
 }
 
 const notesKey = (t: Track) => t.slots.map((c) => (c ? c.notes.map((n) => `${n.tick}:${n.pitch}:${n.dur}`).join(',') : '')).join('|');

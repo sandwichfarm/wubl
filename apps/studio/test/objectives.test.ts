@@ -87,3 +87,15 @@ describe('objectives: report', () => {
     expect(r.iterations_used).toBe(2);
   });
 });
+
+describe('objectives: finding the melody', () => {
+  it('falls back to the highest pitched track when nothing is named lead or melody', async () => {
+    const { trackFor } = await import('../src/objectives.ts');
+    const p = emptyProject();
+    const notes = (base: number) => [0, 1, 2, 3, 4].map((i) => ({ tick: i * 960, dur: 480, pitch: base + i, vel: 0.8 }));
+    const tracks = p.tracks.map((t, i) => (i === 0 ? { ...t, name: 'A', instrument: { id: 'a', kind: 'poly', params: {} }, slots: t.slots.map((c, j) => (j ? c : { ...emptyClip('x', 1), notes: notes(40) })) }
+      : i === 1 ? { ...t, name: 'B', instrument: { id: 'b', kind: 'poly', params: {} }, slots: t.slots.map((c, j) => (j ? c : { ...emptyClip('y', 1), notes: notes(72) })) } : t));
+    expect(trackFor({ ...p, tracks } as Project, 'lead melody hook motif topline')?.name).toBe('B');
+  });
+});
+
