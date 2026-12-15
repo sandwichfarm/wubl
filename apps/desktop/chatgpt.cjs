@@ -91,8 +91,9 @@ function chatgptHost(dir, { openExternal, port = PORT, timeoutMs = TIMEOUT_MS } 
       };
       server.once('error', (e) => {
         if (e.code !== 'EADDRINUSE' || port === 0) { reject(e); return; }
-        // 1455 is taken: only the port may vary in the redirect URI.
-        server.listen(0, '127.0.0.1', ready);
+        // 1455 is taken: only the port may vary in the redirect URI. The first listen's `ready` is still waiting
+        // for 'listening': passing it again would run it twice and leave a second, never-cleared timeout.
+        server.listen(0, '127.0.0.1');
       });
       server.listen(port, '127.0.0.1', ready);
     });
