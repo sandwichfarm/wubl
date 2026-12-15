@@ -5,8 +5,20 @@
   import Meter from './Meter.svelte';
   import { dragGesture, dragJustEnded, dropEl, openMenu, SEP, type MenuEntry } from './gesture.ts';
   import { trackMenu, trackTarget } from './menus.ts';
+  import { audioFiles, carriesFiles, importFiles, pickSample } from './audio-ui.ts';
 
   let { store }: { store: Store } = $props();
+  /** The cell a desktop file is dragged over ("track:slot"). */
+  let fileOver = $state<string | null>(null);
+  function fileDrop(e: DragEvent, track: number, slot: number) {
+    if (!carriesFiles(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    fileOver = null;
+    select(track, slot);
+    void importFiles(store, audioFiles(e.dataTransfer?.files), { track, slot });
+  }
+  const mss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   let renaming = $state<{ kind: 'track' | 'scene' | 'clip'; i: number; r?: number } | null>(null);
 
   const fmtVol = (v: number) => (v <= -70 ? '-inf' : v.toFixed(1));
@@ -32,8 +44,10 @@
       store.focus = 'bottom';
       return;
     }
-    if (has) store.launch(track, slot);
+    // ● on and the track armed (or a take running on it): launching an empty cell records / ends the take.
+    if (has || takes(track)) store.launch(track, slot);
   }
+  const takes = (track: number) => store.take?.track === track || (store.rec && store.armed === track);
 
   const sceneName = (r: number) => store.project.scenes[r]?.name ?? `${r + 1}`;
 
@@ -45,6 +59,11 @@
       openMenu(store, e, `empty · ${t.name} · ${sceneName(r)}`, [
         { label: 'New clip', hint: 'ENTER', run: () => store.createClip(i, r) },
         { label: 'Paste', hint: '⌘V', run: store.clipboard ? () => store.pasteClip() : undefined },
+        SEP,
+        { label: 'Import sample here…', hint: '⌘I', run: () => pickSample({ track: i, slot: r }) },
+        { label: 'Record a take here', run: store.take ? undefined : () => void store.recordTake(i, r) },
+        { label: store.armed === i ? 'Disarm recording' : 'Arm for recording', hint: '⇧R', on: store.armed === i, run: () => store.toggleArm(i) },
+        { label: 'Bounce scene row to audio…', hint: '⌘B', run: () => store.openBounce(i, r, 'scene') },
       ]);
       return;
     }
@@ -61,6 +80,9 @@
       SEP,
       { label: 'Length', row: [1, 2, 4, 8].map((b) => ({ label: `${b}`, title: `${b} bar${b > 1 ? 's' : ''}`, on: bars === b, run: () => store.setClipBarsAt(i, r, b) })) },
       { label: 'Place on timeline at the cue', run: () => store.placeClip(i, r, store.cue) },
+      SEP,
+      { label: 'Bounce to audio…', hint: '⌘B', run: () => store.openBounce(i, r, 'clip') },
+      { label: store.armed === i ? 'Disarm recording' : 'Arm for recording', hint: '⇧R', on: store.armed === i, run: () => store.toggleArm(i) },
       SEP,
       { label: 'Delete', hint: 'BKSP', danger: true, run: () => store.setClip(i, r, null) },
     ]);
@@ -165,7 +187,7 @@
       if (k === 'ArrowUp' || k === 'ArrowDown') { select(store.track, (store.scene + (k === 'ArrowDown' ? 1 : -1) + SCENES) % SCENES); return true; }
       if (k === 'Enter') {
         if (e.shiftKey) store.launchScene(store.scene);
-        else if (!store.selectedClip) store.createClip();
+        else if (!store.selectedClip && !takes(store.track)) store.createClip();
         else store.launch(store.track, store.scene);
         return true;
       }
@@ -201,7 +223,7 @@
           data-drop-track={i} data-menu onpointerdown={(e) => trackDrag(e, i)}
           oncontextmenu={(e) => { select(i, store.scene); openMenu(store, e, `track · ${t.name}`, trackMenu(store, i, () => (renaming = { kind: 'track', i }))); }}
           onclick={() => { if (!dragJustEnded()) select(i, store.scene); }} ondblclick={() => (renaming = { kind: 'track', i })}>
-          <span class="tn">{t.name}</span><span class="kind">{kindOf(i)}{t.editorLocked ? ' ⊠' : ''}</span>
+          <span class="tn">{t.name}</span>{#if store.armed === i}<span class="arm" data-armed={i} title="Armed: with ● on, launching an empty cell records a take">● ARM</span>{/if}<span class="kind">{kindOf(i)}{t.editorLocked ? ' ⊠' : ''}</span>
         </button>
       {/if}
     {/each}
@@ -216,17 +238,23 @@
         {#if renaming?.kind === 'clip' && renaming.i === i && renaming.r === r && clip}
           {@render renamer(clip.name)}
         {:else}
-        <button class="cell" class:filled={!!clip} class:playing class:queued class:cursor={store.track === i && store.scene === r}
+        {@const taking = store.take?.track === i && store.take.slot === r}
+        <button class="cell" class:filled={!!clip} class:playing class:queued class:taking class:filedrop={fileOver === `${i}:${r}`} class:cursor={store.track === i && store.scene === r}
           style:--c={t.color}
           aria-label={clip ? `${t.name} ${clip.name}${playing ? ' playing' : ''}` : `${t.name} empty slot ${r + 1}`}
-          data-drop-cell="{i}:{r}" data-menu onpointerdown={(e) => clipDrag(e, i, r)} oncontextmenu={(e) => cellMenu(e, i, r)}
+          data-drop-cell="{i}:{r}" data-audio-clip={clip?.audio ? '' : undefined} data-take-cell={taking ? store.take?.phase : undefined}
+          ondragover={(e) => { if (carriesFiles(e)) { e.preventDefault(); e.stopPropagation(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; fileOver = `${i}:${r}`; } }}
+          ondragleave={() => { if (fileOver === `${i}:${r}`) fileOver = null; }} ondrop={(e) => fileDrop(e, i, r)}
+          data-menu onpointerdown={(e) => clipDrag(e, i, r)} oncontextmenu={(e) => cellMenu(e, i, r)}
           onclick={(e) => cellClick(i, r, e)}>
           {#if clip}
             <span class="tri"></span>
-            <span class="cn">{clip.name}</span>
+            <span class="cn">{clip.name}</span>{#if clip.audio}<span class="wv" title={clip.audio.slices ? `audio · ${clip.audio.slices.length} slices` : 'audio'}>∿</span>{/if}
             <span class="bars">{Math.round(clip.lengthTicks / TICKS_PER_BAR)}</span>
             {#if playing}<span class="prog" style:transform={`scaleX(${tv?.progress ?? 0})`}></span>{/if}
           {/if}
+          {#if taking && store.take}<span class="tk">● {store.take.phase === 'waiting' ? 'WAIT' : 'REC'} {mss(store.take.seconds)}</span>{/if}
+          {#if fileOver === `${i}:${r}`}<span class="droptip">DROP → {t.name} · slot {r + 1}</span>{/if}
         </button>
         {/if}
       {/each}
@@ -291,6 +319,12 @@
   .cell.playing { background: var(--c); color: var(--ground); box-shadow: none; }
   .cell.queued { box-shadow: inset 0 0 0 1px var(--c); animation: blink 0.5s steps(2) infinite; }
   .cell.cursor { box-shadow: inset 0 0 0 2px var(--text); }
+  .cell.taking { background: var(--pink); color: var(--ground); box-shadow: none; }
+  .cell.filedrop { outline: 2px dashed var(--orange); outline-offset: -2px; background: color-mix(in srgb, var(--orange) 14%, #101013); }
+  .tk { margin-left: auto; font: 800 9.5px var(--mono); white-space: nowrap; }
+  .droptip { font: 700 9px var(--mono); color: var(--orange); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wv { font-size: 11px; opacity: 0.7; }
+  .arm { flex-shrink: 0; padding: 0 3px; border-radius: 2px; background: var(--ground); color: var(--pink); font: 800 9px/13px var(--mono); }
   @keyframes blink { 50% { box-shadow: none; } }
   .tri { width: 0; height: 0; border-left: 6px solid var(--c); border-top: 4px solid transparent; border-bottom: 4px solid transparent; flex-shrink: 0; }
   .playing .tri { border-left-color: var(--ground); }

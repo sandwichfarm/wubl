@@ -4,6 +4,7 @@
   import { snapTick, type Store } from '../state.svelte.ts';
   import { dragGesture, openMenu, SEP } from './gesture.ts';
   import { trackMenu, trackTarget } from './menus.ts';
+  import { audioFiles, carriesFiles, importFiles } from './audio-ui.ts';
 
   let { store }: { store: Store } = $props();
 
@@ -113,6 +114,23 @@
   function headDrag(e: PointerEvent, i: number) {
     const t = store.project.tracks[i]!;
     dragGesture(store, e, { ghost: { label: t.name, color: t.color }, resolve: (el) => trackTarget(store, el, i) });
+  }
+
+  /** A desktop audio file dropped on a lane: into the track's first empty slot (from the selected row), placed at the bar. */
+  let fileLane = $state<number | null>(null);
+  async function laneFileDrop(e: DragEvent, track: number) {
+    if (!carriesFiles(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    fileLane = null;
+    const at = Math.max(0, Math.floor(tickAt(e.clientX) / BAR) * BAR);
+    const t = store.project.tracks[track]!;
+    const n = t.slots.length;
+    let slot = -1;
+    for (let k = 0; k < n && slot < 0; k++) { const r = (store.scene + k) % n; if (!t.slots[r]) slot = r; }
+    if (slot < 0) { store.flash(`${t.name} has no empty clip slot`); return; }
+    const got = await importFiles(store, audioFiles(e.dataTransfer?.files).slice(0, 1), { track, slot });
+    if (got) store.placeClip(got.track, got.slot, at);
   }
 
   function laneClick(e: MouseEvent, track: number) {
@@ -372,7 +390,7 @@
       {@const groove = tv?.source === 'session'}
       <div class="head" class:sel={store.track === i} data-drop-track={i}>
         <button class="hname" data-menu onpointerdown={(e) => headDrag(e, i)} oncontextmenu={(e) => { store.track = i; openMenu(store, e, `track · ${t.name}`, trackMenu(store, i)); }} onclick={() => { store.track = i; store.region = null; store.deviceSlot = 0; store.page = 0; }}>
-          <span class="bar" style:background={t.color}></span><b>{t.name}</b>
+          <span class="bar" style:background={t.color}></span><b>{t.name}</b>{#if store.armed === i}<span class="arm" data-armed={i}>●</span>{/if}
         </button>
         <button class="src" class:groove class:back={tv?.back} title={groove ? 'Plays from GROOVE: click to hand it back to the timeline' : 'Plays from the timeline'} aria-label={`${t.name} plays from ${groove ? 'GROOVE' : 'timeline'}`}
           onclick={() => { if (groove) store.backToTimeline(i); }}>{groove ? 'GROOVE' : 'TL'}</button>
@@ -429,7 +447,8 @@
     {#each store.project.tracks as t, i (t.id)}
       {@const tv = store.tracks[i]}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <div class="lane" class:dim={tv?.source === 'session'} class:sel={store.track === i} style:--c={t.color} data-lane={i} onclick={(e) => laneClick(e, i)} oncontextmenu={(e) => laneMenu(e, i)}>
+      <div class="lane" class:dim={tv?.source === 'session'} class:sel={store.track === i} style:--c={t.color} data-lane={i} class:filedrop={fileLane === i} onclick={(e) => laneClick(e, i)} oncontextmenu={(e) => laneMenu(e, i)}
+        ondragover={(e) => { if (carriesFiles(e)) { e.preventDefault(); e.stopPropagation(); fileLane = i; } }} ondragleave={() => { if (fileLane === i) fileLane = null; }} ondrop={(e) => void laneFileDrop(e, i)}>
         {#each arr.lanes[i] ?? [] as r (r.id)}
           {@const d = drag?.id === r.id && !(drag.move && (drag.copy || drag.lane !== i)) ? drag : null}
           {@const shown = d ? { ...r, startTick: d.start, lengthTicks: d.length, offsetTicks: d.offset } : r}
@@ -549,4 +568,6 @@
   .loopzone { position: absolute; top: 22px; bottom: 0; background: rgba(255, 107, 26, 0.05); border-left: 1px solid rgba(255, 107, 26, 0.35); border-right: 1px solid rgba(255, 107, 26, 0.35); pointer-events: none; }
   .cue { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed #6A6A76; pointer-events: none; }
   .playhead { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--text); opacity: 0.85; pointer-events: none; }
+  .lane.filedrop { outline: 2px dashed var(--orange); outline-offset: -2px; }
+  .arm { margin-left: 4px; color: var(--pink); font-size: 10px; }
 </style>

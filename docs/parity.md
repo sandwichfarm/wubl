@@ -4,7 +4,7 @@ Every action a person can take in wubl, and the agent tool that does the same. G
 `apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
 Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
 
-153 of 163 actions have a tool; the rest say why not.
+162 of 172 actions have a tool; the rest say why not.
 
 | Area | Action | A person | Agent tool | Note |
 |---|---|---|---|---|
@@ -171,3 +171,12 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | MIDI | Clear a MIDI mapping | MIDI LEARN › clear | `midi_map.clear` |  |
 | Notes | Quantise with options | QUANTISE popover | `clip.quantise` |  |
 | History | Undo an agent turn | agent UNDO THIS TURN | `history.goto` |  |
+| Audio | Import a sample | drop a file, FILE › Import sample | `sample.import` | bytes as base64 WAV/FLAC/MP3, or a URL |
+| Audio | List samples | BROWSER › SAMPLES | `sample.list` |  |
+| Audio | Delete a sample | SAMPLES › right-click › Delete | `sample.delete` | refused while a clip uses it |
+| Audio | Put a sample in a slot | drag a sample onto a cell | `clip.audio` |  |
+| Audio | Trim / gain / reverse | WAVE edges, GAIN chip | `clip.audio` |  |
+| Audio | Slice to steps | WAVE › SLICE → STEPS | `sample.slice` | transients or a grid |
+| Audio | Warp / stretch | WAVE or INSPECT › WARP | `sample.stretch` |  |
+| Audio | Bounce to audio | right-click › Bounce to audio | `track.bounce` |  |
+| Audio | Arm / record a take | ARM, ● and launch | `record.arm` | the agent arms; the browser asks the person for the mic |

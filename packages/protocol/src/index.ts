@@ -23,7 +23,7 @@
 export * from './torus.ts';
 import type { TorusCommand } from './torus.ts';
 
-export const PROTOCOL_VERSION = '0.3.0';
+export const PROTOCOL_VERSION = '0.4.0';
 
 export type Role = 'instrument' | 'effect';
 /** `f32`: interleaved stereo Float32Array (structured clone). `i16b64`: base64 Int16 fallback for runtimes that do not preserve typed arrays. */
@@ -91,7 +91,28 @@ export interface Hello {
   readonly noteFx?: readonly NoteFxSpec[];
   /** Protocol 0.3: the device takes a sidechain (modulator) input, delivered as `render.sidechain`. */
   readonly sidechain?: true;
+  /** Protocol 0.4: the device plays samples. The shell sends `sample.load` for each sample it needs and a `zone` event before each note-on that should play one. */
+  readonly samples?: true;
 }
+
+/**
+ * Protocol 0.4: which part of a stored sample the note-on of `note` at the
+ * same `t` plays (always sent before that `on`). `start` and `frames` are in
+ * frames of the sample; `semis` transposes it; `gain` is linear.
+ */
+export interface Zone {
+  readonly sample: string;
+  readonly start: number;
+  readonly frames: number;
+  readonly semis: number;
+  readonly gain: number;
+  readonly reverse?: boolean;
+}
+
+/** Protocol 0.4: the shell hands a sample to a device that declared `samples`. `pcm` is interleaved stereo at the configured rate. */
+export interface SampleLoad { readonly type: 'sample.load'; readonly id: string; readonly frames: number; readonly pcm: Float32Array }
+/** Protocol 0.4: the device may forget a sample. */
+export interface SampleDrop { readonly type: 'sample.drop'; readonly id: string }
 
 export interface Configure {
   readonly type: 'configure';
@@ -112,6 +133,8 @@ export type DeviceEvent =
   | { readonly t: number; readonly kind: 'param'; readonly id: string; readonly value: number }
   /** Protocol 0.2: a per-note effect for the note-on of `note` at the same `t` (always sent before that `on`). */
   | { readonly t: number; readonly kind: 'fx'; readonly note: number; readonly id: string; readonly value: number }
+  /** Protocol 0.4: the sample zone for the note-on of `note` at the same `t` (always sent before that `on`). */
+  | ({ readonly t: number; readonly kind: 'zone'; readonly note: number } & Zone)
   | { readonly t: number; readonly kind: 'panic' };
 
 export interface Render {
@@ -147,7 +170,7 @@ export interface StateSet { readonly type: 'state.set'; readonly state: unknown 
 /** Device → shell: a fatal device-side error. */
 export interface Fault { readonly type: 'fault'; readonly message: string }
 
-export type ShellToDevice = { type: 'capture'; id: string } | Configure | Render | StateGet | StateSet;
+export type ShellToDevice = { type: 'capture'; id: string } | Configure | Render | StateGet | StateSet | SampleLoad | SampleDrop;
 export type DeviceToShell = Hello | Ready | Block | ParamReport | State | Fault;
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
@@ -195,6 +218,7 @@ export function checkHello(m: unknown): Hello | string {
     if (new Set((m.noteFx as NoteFxSpec[]).map((f) => f.id)).size !== m.noteFx.length) return 'duplicate noteFx ids';
   }
   if (m.sidechain !== undefined && m.sidechain !== true) return 'bad sidechain';
+  if (m.samples !== undefined && m.samples !== true) return 'bad samples';
   return m as unknown as Hello;
 }
 

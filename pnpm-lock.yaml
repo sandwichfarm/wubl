@@ -355,6 +355,12 @@ importers:
         specifier: workspace:*
         version: link:../../packages/device
 
+  devices/sampler:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+
   devices/torus:
     dependencies:
       '@dimforge/rapier3d-compat':

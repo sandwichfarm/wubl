@@ -15,6 +15,7 @@ import { beats, bool, intIn, numIn, obj, opt, slot0, str, ToolError, track0, typ
 import { LIBRARY_TOOLS } from './tools-library.ts';
 import { STUDIO_TOOLS } from './tools-studio.ts';
 import { ARRANGE_TOOLS } from './tools-arrange.ts';
+import { AUDIO_TOOLS, audioOut } from './tools-audio.ts';
 import { busesOut, CHAIN_ARG, chain0, chainLabel, chainWords, moduleIn, sendsOut, setStrip, STRIP_ARG } from './routing.ts';
 
 export { ToolError, type AgentTool, type JsonSchema } from './args.ts';
@@ -81,7 +82,7 @@ export const TOOLS: readonly AgentTool[] = [
           instrument: t.instrument ? moduleSummary(store, t.instrument, 0) : null,
           effects: t.effects.map((e, j) => moduleSummary(store, e, j + 1)),
           sends: sendsOut(t),
-          clips: t.slots.flatMap((c, s) => (c ? [{ slot: s + 1, name: c.name, bars: c.lengthTicks / TICKS_PER_BAR, notes: c.notes.length }] : [])),
+          clips: t.slots.flatMap((c, s) => (c ? [{ slot: s + 1, name: c.name, bars: c.lengthTicks / TICKS_PER_BAR, notes: c.notes.length, ...(c.audio ? { audio: true } : {}) }] : [])),
         })),
         ...busesOut(p, (e, chain) => moduleSummary(store, e, chain)),
         scenes: p.scenes.map((s, i) => ({ scene: i + 1, name: s.name })),
@@ -198,13 +199,13 @@ export const TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'read_clip',
-    description: 'Read the notes of the clip in a track\'s slot, in beats.',
+    description: 'Read the notes of the clip in a track\'s slot, in beats; for an audio clip also its sample, region, gain, warp and slices.',
     inputSchema: obj({ track: { type: 'integer', minimum: 1, maximum: TRACKS }, slot: { type: 'integer', minimum: 1, maximum: SCENES } }, ['track', 'slot']),
     readOnly: true,
     run(store, a) {
       const c = store.project.tracks[track0(a.track)]!.slots[slot0(a.slot)];
       if (!c) return { empty: true };
-      return { name: c.name, bars: c.lengthTicks / TICKS_PER_BAR, notes: c.notes.map((n) => ({ start: beats(n.tick), length: beats(n.dur), pitch: n.pitch, velocity: n.vel })) };
+      return { name: c.name, bars: c.lengthTicks / TICKS_PER_BAR, notes: c.notes.map((n) => ({ start: beats(n.tick), length: beats(n.dur), pitch: n.pitch, velocity: n.vel })), ...(c.audio ? { audio: audioOut(store, c) } : {}) };
     },
   },
   {
@@ -268,6 +269,7 @@ export const TOOLS: readonly AgentTool[] = [
   ...STUDIO_TOOLS,
   ...ARRANGE_TOOLS,
   ...LIBRARY_TOOLS,
+  ...AUDIO_TOOLS,
 ];
 
 /** Run a tool by name; errors come back as `{ error }` so every adapter can hand them to the agent. */

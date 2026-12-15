@@ -19,6 +19,11 @@
   const scOk = $derived(takesSidechain ? store.sidechainChoices(store.track) : []);
   /** The stored choice names something, but it resolves to none (a removed track, or a loop). */
   const scIgnored = $derived(takesSidechain && !!ref?.sidechain && !scNow);
+  const audio = $derived(clip?.audio ?? null);
+  const stretch = $derived(store.stretchStatus(clip));
+  const srcSeconds = $derived(audio ? (store.samples.find((x) => x.id === audio.sample)?.seconds ?? store.audioWork.info(audio.sample)?.seconds ?? audio.frames / 48000) : 0);
+  const shortId = (id: string) => `${id.slice(0, 11)}…${id.slice(-3)}`;
+  const setBpm = (b: number) => store.setAudio(store.track, store.scene, { bpm: Math.round(Math.min(999, Math.max(20, b)) * 10) / 10 });
   /** "bars.beats" for a length in ticks. */
   const fmtLen = (t: number) => { const b = Math.floor(t / TICKS_PER_BAR); const q = Math.round((t % TICKS_PER_BAR) / PPQ); return q ? `${b}.${q}` : `${b}`; };
   function nudge(field: 'start' | 'length' | 'offset', dir: number, e: MouseEvent) {
@@ -76,6 +81,30 @@
       {/if}
     </div>
   </details>
+
+  {#if audio && clip}
+    <details open data-inspect-audio>
+      <summary>AUDIO</summary>
+      <div class="sec">
+        <div class="kv"><span>SAMPLE</span><b title={audio.sample} data-sample-id={audio.sample}>{shortId(audio.sample)} · {srcSeconds.toFixed(1)} s</b></div>
+        <div class="kv"><span>START · LENGTH</span><b>{(audio.start / 48000).toFixed(3)} s · {Math.round(clip.lengthTicks / TICKS_PER_BAR)} BAR{clip.lengthTicks > TICKS_PER_BAR ? 'S' : ''}</b></div>
+        <div class="kv"><span>GAIN</span><b>{audio.gain > 0 ? '+' : ''}{audio.gain.toFixed(1)} dB</b></div>
+        {#if audio.slices}<div class="kv"><span>SLICES</span><b>{audio.slices.length} · NOTES 36–{35 + audio.slices.length}</b></div>{/if}
+        <div class="kv"><span>WARP</span><span class="seg" data-inspect-warp>
+          <button class:on={!audio.warp} onclick={() => audio.warp && store.setAudio(store.track, store.scene, { warp: false })}>OFF</button>
+          <button class:on={!!audio.warp} onclick={() => !audio.warp && void store.stretchClip(store.track, store.scene)}>BEATS</button>
+        </span></div>
+        <div class="kv"><span>SOURCE BPM</span><span class="seg">
+          <b class="rv" data-inspect-bpm>{audio.bpm.toFixed(1)}</b>
+          <button title="Double the source tempo" onclick={() => setBpm(audio.bpm * 2)}>×2</button>
+          <button title="Halve the source tempo" onclick={() => setBpm(audio.bpm / 2)}>÷2</button>
+        </span></div>
+        <div class="kv"><span>STRETCH</span><b data-inspect-stretch={stretch} class:ok={stretch === 'ready'} class:warn={stretch === 'rendering' || stretch === 'waiting'} class:bad={!['off', 'ready', 'rendering', 'waiting'].includes(stretch)}
+          title={stretch}>{stretch === 'off' ? 'off · plays at its own speed' : `${+audio.bpm.toFixed(1)} → ${+store.project.bpm.toFixed(1)} · ×${(audio.bpm / store.project.bpm).toFixed(2)} · ${stretch}`}</b></div>
+        <div class="kv"><span></span><span class="seg"><button data-inspect-bounce onclick={() => store.openBounce(store.track, store.scene, 'clip')}>BOUNCE</button></span></div>
+      </div>
+    </details>
+  {/if}
 
   {#if region}
     <details open>

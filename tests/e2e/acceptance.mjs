@@ -7,7 +7,8 @@ import { nip19 } from 'nostr-tools';
 import { chromium } from 'playwright';
 
 const ROOT = new URL('../..', import.meta.url).pathname;
-const URL_ = 'http://127.0.0.1:4317/?starter'; // the starter groove (the demo song is checked in demo.mjs)
+const PORT = process.env.WUBL_PORT ?? '4317';
+const URL_ = `http://127.0.0.1:${PORT}/?starter`; // the starter groove (the demo song is checked in demo.mjs)
 const skipNetwork = process.argv.includes('--skip-network');
 let failures = 0;
 const results = [];
@@ -17,7 +18,7 @@ const check = (name, ok, detail = '') => {
   if (!ok) failures++;
 };
 
-const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview'], { cwd: ROOT, stdio: 'ignore' });
+const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview', ...(process.env.WUBL_PORT ? ['--port', PORT, '--strictPort'] : [])], { cwd: ROOT, stdio: 'ignore' });
 for (let i = 0; i < 200; i++) { try { if ((await fetch(URL_)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
 
 /** Pull an Int16 WAV (after the 44-byte header) out of the page as a plain array of samples. */
@@ -198,7 +199,7 @@ try {
     await page.getByRole('button', { name: /^FILE/ }).click();
     await page.getByRole('menuitem', { name: /^New/ }).click();
     await page.waitForTimeout(500);
-    await page.locator('input[type=file]').setInputFiles(file);
+    await page.locator('input[type=file]:not([data-import-sample])').setInputFiles(file);
     await page.waitForTimeout(1500);
     const reopened = await page.evaluate(() => window.__wubl.project.tracks[0].slots[1]?.name ?? null);
     check('8 project file round-trips through SAVE → OPEN', saved.format === 'wubl.project/1' && reopened === 'KEEP', `format ${saved.format}, reopened ${reopened}`);

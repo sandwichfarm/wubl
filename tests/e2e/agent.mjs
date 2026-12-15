@@ -21,7 +21,8 @@ import { EXAMPLE_MODULE } from '../../apps/studio/src/agent/prompt.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const shots = process.env.WUBL_SHOTS === '1';
-const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+const PORT = process.env.WUBL_PORT ?? '4317';
+const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview', ...(process.env.WUBL_PORT ? ['--port', PORT, '--strictPort'] : [])], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
 let failures = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; };
 
@@ -64,7 +65,7 @@ function reply(body) {
 }
 
 try {
-  for (let i = 0; i < 200; i++) { try { if ((await fetch('http://127.0.0.1:4317/')).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
+  for (let i = 0; i < 200; i++) { try { if ((await fetch(`http://127.0.0.1:${PORT}/`)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
   const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required'] });
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   page = await context.newPage();
@@ -81,7 +82,7 @@ try {
   });
 
   // Real Chromium: is WebMCP there without a flag? (Reported, not required.)
-  await page.goto('http://127.0.0.1:4317/?starter');
+  await page.goto(`http://127.0.0.1:${PORT}/?starter`);
   const native = await page.evaluate(() => ({ doc: 'modelContext' in document, nav: 'modelContext' in navigator }));
   console.log(`INFO  native WebMCP in this Chromium: document.modelContext ${native.doc}, navigator.modelContext ${native.nav}`);
   await page.evaluate(() => { indexedDB.deleteDatabase('wubl'); indexedDB.deleteDatabase('wubl-modules'); localStorage.clear(); });
@@ -312,7 +313,7 @@ try {
       },
     };
   });
-  await wpage.goto('http://127.0.0.1:4317/?starter');
+  await wpage.goto(`http://127.0.0.1:${PORT}/?starter`);
   await wpage.mouse.click(700, 450);
   await wpage.waitForFunction(() => window.__wubl?.devices.length >= 7, null, { timeout: 20000 });
   await wpage.evaluate(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'agent' } })));
@@ -368,7 +369,7 @@ try {
   let where = null;
   await dpage.exposeFunction('__mcpSwitch', async (on, tools) => { if (!on) { ep.stop(); return null; } where = await ep.start(tools); return where; });
   await dpage.addInitScript(() => { window.wublAgent = { mcp: (on, tools) => window.__mcpSwitch(on, tools), serve(run) { window.__agentServe = run; } }; });
-  await dpage.goto('http://127.0.0.1:4317/?starter');
+  await dpage.goto(`http://127.0.0.1:${PORT}/?starter`);
   await dpage.mouse.click(700, 450);
   await dpage.waitForFunction(() => window.__wubl?.devices.length >= 7, null, { timeout: 20000 });
   await dpage.evaluate(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'agent' } })));

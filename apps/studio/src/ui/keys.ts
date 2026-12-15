@@ -23,6 +23,9 @@ export const KEYMAP: readonly { group: string; keys: string; does: string }[] = 
   { group: 'ANYWHERE', keys: 'RIGHT-CLICK · ⇧F10', does: 'Menu for what is under the pointer · for the selection' },
   { group: 'ANYWHERE', keys: 'DRAG · ⌥DRAG · ESC', does: 'Move clips, scenes, tracks, regions, modules, notes · copy them · cancel' },
   { group: 'ANYWHERE', keys: '⌘S / ⌘E', does: 'Save project file / export (mix or stems)' },
+  { group: 'ANYWHERE', keys: '⌘I', does: 'Import a sample (WAV AIFF FLAC MP3 OGG) into the selected slot · or drop files on a cell' },
+  { group: 'ANYWHERE', keys: '⌘B', does: 'Bounce to audio: a clip, scene row or the loop into a new audio clip' },
+  { group: 'ANYWHERE', keys: '⇧R', does: 'Arm / disarm the selected track; then ● + launch an empty cell records a take' },
   { group: 'ANYWHERE', keys: '⌘O / ⌘⇧S', does: 'Projects: open, search, duplicate, rename · save a named version' },
   { group: 'GROOVE', keys: 'ARROWS · ENTER', does: 'Move · launch the clip, or make one in an empty slot' },
   { group: 'GROOVE', keys: '⇧ENTER · BACKSPACE', does: 'Launch the scene · delete the clip' },
@@ -45,6 +48,8 @@ export const KEYMAP: readonly { group: string; keys: string; does: string }[] = 
   { group: 'TRACKER', keys: 'ARROWS · TAB', does: 'Move through NOTE / VEL / FX · next track' },
   { group: 'TRACKER', keys: '0 · ⇧↑↓ · ⌥⇧↑↓', does: 'OFF (with REC) · change value · by 16 / an octave' },
   { group: 'TRACKER', keys: 'ENTER on FX', does: 'Pick a note FX or a parameter lock the module declared' },
+  { group: 'WAVE', keys: 'DRAG EDGES · DRAG', does: 'Trim the region · shift it inside the sample' },
+  { group: 'WAVE', keys: 'SLICE → STEPS', does: 'Cut at the markers: slice n plays on note 36 + n in STEPS' },
   { group: 'PANES', keys: '○ AUTO / ● PIN · ⤢ · —', does: 'Follow the selection or keep a view · maximise · collapse' },
   { group: 'PANES', keys: 'ESC', does: 'Restore a maximised pane · focus the centre' },
 ];

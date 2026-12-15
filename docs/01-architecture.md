@@ -143,18 +143,19 @@ On kehto (now): `@wubl/host` mounts bundled device bytes as `srcdoc` directly th
 
 `wubl.project/1` JSON. Devices are referenced by napplet address plus verified artifact hash; bundled devices use a built-in id plus hash. Device state is an opaque blob obtained through `state.get`/`state.set`. Projects are stored in IndexedDB and can be exported and imported as files. WAV export uses the same deterministic render path as playback, faster than realtime where devices allow (devices render on receipt).
 
-## 4. Device protocol v0.3 (over NAP-INC)
+## 4. Device protocol v0.4 (over NAP-INC)
 
 There is one channel per device, opened by the shell to the device's endpoint (the shell mounted it, so it knows the endpoint id). No topics are used.
 
 | Message | Dir | Fields |
 |---|---|---|
-| `hello` | device → shell | `protocol` (semver), `role` (instrument/effect), `params`, `pages`, `surface?`, `voices`, `encodings`, `latency`, `noteFx?` (0.2), `sidechain?` (0.3) |
+| `hello` | device → shell | `protocol` (semver), `role` (instrument/effect), `params`, `pages`, `surface?`, `voices`, `encodings`, `latency`, `noteFx?` (0.2), `sidechain?` (0.3), `samples?` (0.4) |
 | `configure` | shell → device | `sampleRate`, `blockFrames`, `channels`, `encoding`, `lead` |
-| `render` | shell → device | `t0`, `frames`, `events[]` (`{ t, kind, … }` absolute sample frames: `on`, `off`, `param`, `fx` (0.2), `panic`), for effects `input` (PCM), and for devices that declared one `sidechain` (PCM, 0.3) |
+| `render` | shell → device | `t0`, `frames`, `events[]` (`{ t, kind, … }` absolute sample frames: `on`, `off`, `param`, `fx` (0.2), `zone` (0.4), `panic`), for effects `input` (PCM), and for devices that declared one `sidechain` (PCM, 0.3) |
 | `block` | device → shell | `t0`, `frames`, `pcm` |
 | `param` | both | `id`, `value`, `t?`. A surface edit flows back; the shell owns the value. |
 | `state.get` / `state.set` | shell ↔ device | project save and load |
+| `sample.load` / `sample.drop` | shell → device | (0.4) a sample's interleaved stereo PCM by content address, or permission to forget it |
 | `meter` | device → shell | optional readouts for the surface |
 
 The shell sends each device one `render` per block and the device replies with exactly one `block`. That makes backpressure implicit, the watchdog trivial (an unanswered render means the device is starved), and timers irrelevant. Effects are the same contract with `input`.
@@ -173,6 +174,13 @@ The shell sends each device one `render` per block and the device replies with e
 - It is the **same block**, with no added latency. The sidechained instrument's `render` for `t0` is sent once the source track's last stage has replied for `t0`; a `SidechainRouter` holds those renders until then. Every waiting render is sent exactly once: with the block, or with no `sidechain` (silence) when the block will never come. That covers a source device that stopped or was removed, a block already late at the audible frame, and the start or end of an export. Chains of sidechains work (A → B → C). The added cost is one extra hop of the horizon, not a block of latency.
 - `render.sidechain` is the same encoding and length as `block.pcm`, frame-aligned with the render. No field means silence. Only devices that declared `sidechain` receive it. In 0.3 the shell delivers it to instruments; the field is role-agnostic so effects can follow without a protocol change.
 - **Live input.** Picking `LIVE` asks for the microphone, from that click. Capture runs in a second worklet (`packages/worklet/src/capture.ts`), which posts 512-frame chunks into a jitter buffer (`LiveFifo`). The buffer fills to 4 blocks before giving audio, refills after an underflow, and drops the oldest audio past 16 blocks. Live audio reaches the instrument about the lead plus about 43 ms late, and it is silence in an export, which stays deterministic. A project saved with a `LIVE` sidechain never asks for the mic on load: the inspector shows ARM.
+
+**0.4: samples.** Protocol 0.4 is backward compatible: a device that does not declare `samples` never receives a sample or a zone.
+
+- `hello.samples?: true` says the device plays samples (the bundled `sampler` is the first). Any other value fails `checkHello`.
+- `sample.load {id, frames, pcm}` hands over a sample by content address (`sha256:…`): interleaved stereo `Float32Array` at the configured rate. The shell sends each sample the device's track uses once per instance, before any render that needs it. `sample.drop {id}` lets the device forget one.
+- The render event `{ t, kind: 'zone', note, sample, start, frames, semis, gain, reverse? }` says which part of a loaded sample the note-on of `note` at the same `t` plays; it always comes right before that `on`.
+- Sample bytes never enter the project, `state.set` or the undo history. NAP-RESOURCE is the planned route for delivering them. See [audio.md](audio.md).
 
 Per-note values live in the project as `Note.fx`. The shell side has three more parts:
 

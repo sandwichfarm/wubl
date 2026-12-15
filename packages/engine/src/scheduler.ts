@@ -1,6 +1,7 @@
 import type { DeviceEvent, TorusCommand } from '@wubl/protocol';
 import { regionEnd, type Region } from './arrangement.ts';
 import type { Clip, FollowAction, Note, Project } from './project.ts';
+import { zoneFor } from './audio.ts';
 import { PPQ, TICKS_PER_BAR, firstTickAtOrAfter, frameAt, quantizeUp, swingTick, tickAt, type TempoSegment } from './time.ts';
 import type { AutoPoint } from './arrangement.ts';
 import { MAX_BPM, MIN_BPM, compileTempo, nextTempoStep, tempoAt, type TempoPoint, type TempoStep } from './tempo.ts';
@@ -781,7 +782,7 @@ export class Scheduler {
     const lane = this.project.arrangement?.lanes[i];
     if (!lane || lane.length === 0 || to <= from) return;
     const swing = this.project.swing;
-    const hits: { T: number; n: Note; off: number; r: Region }[] = [];
+    const hits: { T: number; n: Note; off: number; r: Region; clip: Clip }[] = [];
     for (const pc of this.pieces(Math.max(ts.since, from - SWING_MAX), to)) {
       const sEnd = pc.s0 + (pc.t1 - pc.t0);
       for (const r of lane) {
@@ -803,13 +804,13 @@ export class Scheduler {
             if (sw >= cap) sw = s;
             const T = pc.t0 + (sw - pc.s0);
             if (T < from || T >= to) continue;
-            hits.push({ T, n, off: T + Math.min(n.dur, cap - sw), r });
+            hits.push({ T, n, off: T + Math.min(n.dur, cap - sw), r, clip });
           }
         }
       }
     }
     hits.sort((a, b) => a.T - b.T || a.n.pitch - b.n.pitch);
-    for (const h of hits) this.noteOn(i, ts, h.n, h.T, h.off, out, h.r.id);
+    for (const h of hits) this.noteOn(i, ts, h.n, h.T, h.off, out, h.r.id, h.clip);
   }
 
   /** Note-ons of a looping clip with start tick in [from, to). */
@@ -826,19 +827,23 @@ export class Scheduler {
         if (n.tick < 0 || n.tick >= L || n.dur <= 0) continue;
         const s = swingTick(base + n.tick, swing);
         if (s < from || s >= to || s < p.startTick) continue;
-        this.noteOn(i, ts, n, s, s + n.dur, out);
+        this.noteOn(i, ts, n, s, s + n.dur, out, undefined, clip);
       }
     }
   }
 
   /** Sound note `n` at tick `s` until `offTick`. */
-  private noteOn(i: number, ts: TrackState, n: Note, s: number, offTick: number, out: DeviceEvent[], region?: string): void {
+  private noteOn(i: number, ts: TrackState, n: Note, s: number, offTick: number, out: DeviceEvent[], region?: string, clip?: Clip): void {
     const t = frameAt(this.seg, s, this.sampleRate);
     // Retriggering a sounding pitch releases it first, at the same frame.
     const idx = ts.sounding.findIndex((x) => x.pitch === n.pitch);
     let prev: Sounding | undefined;
     if (idx >= 0) { out.push({ t, kind: 'off', note: n.pitch }); prev = ts.sounding.splice(idx, 1)[0]; }
     const locks = this.emitNoteFx(i, n, t, out);
+    if (clip?.audio) {
+      const z = zoneFor(clip.audio, n.pitch, this.project.bpm, this.sampleRate);
+      if (z) out.push({ t, kind: 'zone', note: n.pitch, ...z });
+    }
     out.push({ t, kind: 'on', note: n.pitch, vel: n.vel });
     ts.sounding.push({ pitch: n.pitch, offTick, on: t, ...(locks ? { locks } : {}), ...(region ? { region } : {}) });
     // After the new note is sounding, so a lock it re-takes is not restored.
@@ -989,7 +994,7 @@ function byTime(a: DeviceEvent, b: DeviceEvent): number {
 /** Release the old world before a same-frame relaunch, even if stop came from the live queue. */
 export function eventRank(e: DeviceEvent): number {
   if (e.kind === 'torus' && e.command.action === 'stop') return 1;
-  return e.kind === 'panic' ? 0 : e.kind === 'off' ? 1 : e.kind === 'param' ? 2 : e.kind === 'fx' ? 3 : 4;
+  return e.kind === 'panic' ? 0 : e.kind === 'off' ? 1 : e.kind === 'param' ? 2 : e.kind === 'fx' || e.kind === 'zone' ? 3 : 4;
 }
 
 /** Merge two event lists into one sorted by frame then `eventRank` (stable). */

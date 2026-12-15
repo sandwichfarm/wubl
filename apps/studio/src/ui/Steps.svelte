@@ -6,7 +6,9 @@
   let { store, pane }: { store: Store; pane: PaneId } = $props();
   const t = $derived(store.selectedTrack);
   const clip = $derived(store.selectedClip);
-  const voices = $derived(store.hello(t.instrument)?.voices ?? ['KICK', 'SNARE', 'CH', 'OH', 'CLAP', 'RIM', 'TOM', 'PERC']);
+  /** A sliced audio clip: one row per slice (note 36 + i plays slice i). */
+  const sliced = $derived(clip?.audio?.slices && clip.audio.slices.length > 1 ? clip.audio.slices.length : 0);
+  const voices = $derived(sliced ? Array.from({ length: sliced }, (_, i) => `SLICE ${i + 1} · ${36 + i}`) : (store.hello(t.instrument)?.voices ?? ['KICK', 'SNARE', 'CH', 'OH', 'CLAP', 'RIM', 'TOM', 'PERC']));
   const steps = $derived(clip ? Math.round(clip.lengthTicks / TICKS_PER_STEP) : 16);
   const bars = $derived(clip ? Math.round(clip.lengthTicks / TICKS_PER_BAR) : 1);
   const tv = $derived(store.tracks[store.track]);
@@ -19,7 +21,8 @@
   $effect(() => { if (playStep >= 0 && store.focus !== pane) bar = Math.floor(playStep / 16); });
 
   function stepAt(voice: number, step: number): Note | undefined {
-    return clip?.notes.find((n) => n.pitch === 36 + voice && n.tick === step * TICKS_PER_STEP);
+    // Slice notes (transients) can sit between steps: a step shows the note that starts within it.
+    return clip?.notes.find((n) => n.pitch === 36 + voice && (sliced ? Math.floor(n.tick / TICKS_PER_STEP) === step : n.tick === step * TICKS_PER_STEP));
   }
   function toggle(voice: number, step: number, cycle = false) {
     const existing = stepAt(voice, step);
@@ -71,7 +74,7 @@
       {#if bars > 1}
         <nav class="bartabs" aria-label="Bar">{#each Array(bars) as _, b (b)}<button class:on={bar === b} onclick={() => (bar = b)}>BAR {b + 1}</button>{/each}</nav>
       {/if}
-      <div class="steps">
+      <div class="steps" class:sliced={!!sliced} data-steps-slices={sliced || undefined}>
         <span></span>
         {#each Array(16) as _, i (i)}
           {@const s = bar * 16 + i}
@@ -104,10 +107,11 @@
   .bartabs button { border: 0; border-radius: 2px; padding: 2px 8px; background: #1C1C22; color: var(--muted); font: 700 9.5px var(--mono); }
   .bartabs button.on { background: var(--text); color: var(--ground); }
   .steps { flex: 1; display: grid; grid-template-columns: 70px repeat(16, minmax(0, 1fr)); grid-auto-rows: minmax(16px, 1fr); gap: 2px; }
+  .steps.sliced { grid-template-columns: 104px repeat(16, minmax(0, 1fr)); }
   .num { text-align: center; font-size: 9.5px; font-weight: 800; color: #5A5A66; }
   .num.beat { color: var(--text); }
   .num.now { color: var(--orange); }
-  .voice { display: flex; align-items: center; gap: 5px; font-size: 10px; font-weight: 800; }
+  .voice { display: flex; align-items: center; gap: 5px; font-size: 10px; font-weight: 800; white-space: nowrap; overflow: hidden; }
   .voice i { width: 6px; height: 6px; }
   .step { border: 0; border-radius: 2px; background: var(--cell); display: flex; align-items: flex-end; overflow: hidden; padding: 0; }
   .step.alt { background: #0E0E11; }

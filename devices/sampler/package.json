@@ -1,0 +1,7 @@
+{
+  "name": "@wubl/device-sampler",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@wubl/device": "workspace:*" },
+  "wubl": { "title": "sampler", "role": "instrument" }
+}

@@ -27,6 +27,9 @@
   import DragLayer from './DragLayer.svelte';
   import Projects from './Projects.svelte';
   import Export from './Export.svelte';
+  import Wave from './Wave.svelte';
+  import Bounce from './Bounce.svelte';
+  import { carriesFiles, picked, pickSample, registerPicker } from './audio-ui.ts';
   import { saveVersion } from '../library.ts';
   import { openMenu, SEP } from './gesture.ts';
   import { ENCODER_KEYS, PIANO } from './keys.ts';
@@ -35,6 +38,8 @@
   let { store }: { store: Store } = $props();
   let audioOn = $state(false);
   let fileInput: HTMLInputElement;
+  let sampleInput: HTMLInputElement;
+  $effect(() => { if (sampleInput) registerPicker(sampleInput); });
   let projectsOpen = $state(false);
   let exportOpen = $state(false);
   let width = $state(window.innerWidth);
@@ -51,7 +56,9 @@
   const clip = $derived(store.selectedClip);
 
   const CENTRE: [CentreView, string][] = [['groove', 'GROOVE'], ['timeline', 'TIMELINE'], ['mix', 'MIX'], ['tracker', 'TRACKER']];
-  const BOTTOM: [BottomView, string][] = [['roll', 'ROLL'], ['steps', 'STEPS'], ['tracker', 'TRACKER'], ['chain', 'CHAIN'], ['surface', 'SURFACE'], ['deck', 'DECK']];
+  const BOTTOM_ALL: [BottomView, string][] = [['wave', 'WAVE'], ['roll', 'ROLL'], ['steps', 'STEPS'], ['tracker', 'TRACKER'], ['chain', 'CHAIN'], ['surface', 'SURFACE'], ['deck', 'DECK']];
+  /** WAVE is offered for audio clips (or while it is the pinned view). */
+  const BOTTOM = $derived(BOTTOM_ALL.filter(([v]) => v !== 'wave' || !!clip?.audio || store.bottomView === 'wave'));
   const RIGHT: [RightView, string][] = [['params', 'PARAMS'], ['inspect', 'INSPECT'], ['surface', 'SURFACE'], ['agent', 'AGENT']];
 
   // Below 1100 px the browser folds to a rail by itself.
@@ -182,10 +189,14 @@
       else if (k === 'x') { e.preventDefault(); store.cutClip(); }
       else if (k === 'v') { e.preventDefault(); store.pasteClip(); }
       else if (k === 'k') { e.preventDefault(); store.finder = true; }
+      else if (k === 'i' && !e.shiftKey && !e.altKey) { e.preventDefault(); pickSample(); }
+      else if (k === 'b' && !e.shiftKey && !e.altKey) { e.preventDefault(); store.openBounce(); }
       else if ((k === 'ArrowUp' || k === 'ArrowDown') && store.keyHandlers[store.focus]?.(e, null)) e.preventDefault();
       return;
     }
 
+    // ⇧R arms the selected track for takes (before the encoder keys: R is one).
+    if (k === 'r' && e.shiftKey && !e.altKey && !held.size) { e.preventDefault(); if (!e.repeat) store.toggleArm(); return; }
     if ((ENCODER_KEYS as readonly string[]).includes(k)) { held.add(k); e.preventDefault(); return; }
     const enc = ENCODER_KEYS.findIndex((x) => held.has(x));
     if (enc >= 0 && (k === 'ArrowUp' || k === 'ArrowDown')) { e.preventDefault(); encoderTurn(enc, k === 'ArrowUp' ? 1 : -1, e.shiftKey); return; }
@@ -242,6 +253,13 @@
       else if (L.bottom.max) store.setLayout((l) => ({ ...l, bottom: { ...l.bottom, max: false } }));
       else store.focus = 'centre';
     }
+  }
+
+  /** A file dropped where nothing takes it (the targets stop the event): never let the browser open it (that would leave the studio). */
+  function windowDrop(e: DragEvent) {
+    if (!carriesFiles(e)) return;
+    e.preventDefault();
+    store.flash('drop audio on a GROOVE cell, a timeline lane or the BROWSER');
   }
 
   function onKeyUp(e: KeyboardEvent) {
@@ -324,6 +342,7 @@
       if (v === 'tracker') return store.rec ? 'REC: Z row writes · 0 OFF · ⇧↑↓ value · ENTER on FX picks' : '● to write · ↑↓←→ · ⇧↑↓ value · ENTER FX';
       if (v === 'roll') return store.rec ? 'REC: Z row writes at the cursor' : 'click add · drag length · drag note move · ⌥drag copy · right-click menu';
       if (v === 'steps') return 'ENTER toggle · ⇧ENTER velocity · ⌥↑↓ velocity';
+      if (v === 'wave') return 'drag the orange edges to trim · drag inside to shift · SLICE → STEPS cuts at the markers';
       if (v === 'deck') return 'pads launch the selected scene · encoders follow the selected track';
       return '←→ module · Q W E R + ↑↓ · drag a title to reorder · ⌥ copies';
     }
@@ -334,7 +353,7 @@
   });
 </script>
 
-<svelte:window oncontextmenu={onContextMenu} ondragstart={(e) => { if (!isText(e.target)) e.preventDefault(); }} onkeydowncapture={menuKey} onkeydown={onKeyDown} onkeyup={onKeyUp} onblur={onBlur} onpointerdown={wake} onresize={() => (width = window.innerWidth)} />
+<svelte:window ondragover={(e) => { if (carriesFiles(e)) e.preventDefault(); }} ondrop={windowDrop} oncontextmenu={onContextMenu} ondragstart={(e) => { if (!isText(e.target)) e.preventDefault(); }} onkeydowncapture={menuKey} onkeydown={onKeyDown} onkeyup={onKeyUp} onblur={onBlur} onpointerdown={wake} onresize={() => (width = window.innerWidth)} />
 
 {#snippet rail(label: string, open: () => void)}
   <button class="rail" onclick={open} aria-label={`Open ${label}`}><span>{label}</span></button>
@@ -364,13 +383,15 @@
     {:else if store.bottomView === 'tracker'}<Tracker {store} pane="bottom" tracks={[store.track]} />
     {:else if store.bottomView === 'chain'}<Chain {store} pane="bottom" />
     {:else if store.bottomView === 'deck'}<Deck {store} />
+    {:else if store.bottomView === 'wave'}<Wave {store} />
     {:else}<div class="surf"><SurfaceSlot {store} pri={3} height="calc(100% - 12px)" /></div>{/if}
   </Pane>
 {/snippet}
 
 <div class="shell">
-  <Header {store} onopen={() => fileInput.click()} onsave={saveFile} onexport={(m) => void exportWav(m)} onprojects={() => (projectsOpen = true)} onexportdialog={() => (exportOpen = true)} />
+  <Header {store} onopen={() => fileInput.click()} onsave={saveFile} onexport={(m) => void exportWav(m)} onprojects={() => (projectsOpen = true)} onexportdialog={() => (exportOpen = true)} onimport={() => pickSample()} />
   <input bind:this={fileInput} type="file" accept=".json,application/json" hidden onchange={openFile} />
+  <input bind:this={sampleInput} type="file" accept="audio/*,.wav,.aif,.aiff,.flac,.mp3,.ogg" multiple hidden data-import-sample onchange={(e) => picked(store, e.currentTarget as HTMLInputElement)} />
 
   <div class="work" class:narrow>
     {#if L.left.open && !L.bottom.max}
@@ -436,12 +457,17 @@
     { group: 'FILE', label: 'Projects…', keys: '⌘O', run: () => (projectsOpen = true) },
     { group: 'FILE', label: 'Save version', keys: '⌘⇧S', run: () => void saveVersion(store).catch((err) => store.flash(String(err))) },
     { group: 'FILE', label: 'Export… (mix or stems)', keys: '⌘E', run: () => (exportOpen = true) },
+    { group: 'FILE', label: 'Import sample…', keys: '⌘I', run: () => pickSample() },
+    { group: 'FILE', label: store.take ? 'Stop the take' : 'Record a take', run: () => void (store.take ? store.stopTake() : store.recordTake()) },
+    { group: 'FILE', label: 'Bounce to audio…', keys: '⌘B', run: () => store.openBounce() },
+    { group: 'FILE', label: store.armed === store.track ? `Disarm ${t.name}` : `Arm ${t.name} for recording`, keys: '⇧R', run: () => store.toggleArm() },
     { group: 'FILE', label: 'Export song', run: () => void exportWav('song') },
     { group: 'FILE', label: 'Export selected scene', run: () => void exportWav('scene') },
     ...(store.hello(store.selectedDevice)?.surface ? [{ group: 'MODULE', label: `Open ${store.hello(store.selectedDevice)!.name} in a window`, run: () => store.openWindow(store.selectedDevice!.id) }] : []),
   ]} />{/if}
   {#if projectsOpen}<Projects {store} onclose={() => (projectsOpen = false)} onopenfile={() => fileInput.click()} />{/if}
   {#if exportOpen}<Export {store} onclose={() => (exportOpen = false)} />{/if}
+  {#if store.bounceDialog}<Bounce {store} />{/if}
   {#if store.help}<Help onclose={() => (store.help = false)} {store} />{/if}
 </div>
 
