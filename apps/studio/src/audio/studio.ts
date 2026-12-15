@@ -1021,6 +1021,24 @@ export class Studio {
 
   /** Set by the store while a take records: every live input chunk (interleaved stereo at the studio rate). */
   liveTap: ((data: Float32Array) => void) | null = null;
+  /** The last ~11 s of input as one peak per chunk (a ring; `scopeAt` is the next write), for the RECORD view. */
+  readonly scope = new Float32Array(1024);
+  scopeAt = 0;
+  /** The input device to arm (a deviceId), or null for the default. Browser only. */
+  inputDevice: string | null = null;
+  /** Hear the input through the outputs while armed. Browser only. */
+  monitoring = false;
+
+  /** Pick the input device; re-arms when the input is on. */
+  async setInputDevice(id: string | null): Promise<boolean> {
+    if (id === this.inputDevice) return this.live === 'on';
+    this.inputDevice = id;
+    if (this.live !== 'on') return false;
+    this.disableLive();
+    return this.enableLive();
+  }
+
+  setMonitoring(on: boolean): void { this.monitoring = on; this.audio.monitor(on); }
 
   /**
    * Arm the live input (call from a user gesture: it asks for the microphone).
@@ -1036,13 +1054,16 @@ export class Studio {
     const id = ++this.captureId;
     try {
       const fifo = new LiveFifo(LIVE_TARGET, LIVE_MAX);
+      this.audio.monitor(this.monitoring);
       await this.audio.arm((data, peak) => {
         if (id !== this.captureId) return;
         fifo.push(data);
         this.liveTap?.(data);
+        this.scope[this.scopeAt] = peak;
+        this.scopeAt = (this.scopeAt + 1) % this.scope.length;
         // Peak meter with a fall-off (about 12 dB in 0.4 s at 512-frame chunks), so short sounds stay readable.
         this.liveLevel = Math.min(1, Math.max(peak, this.liveLevel * 0.97));
-      });
+      }, this.inputDevice);
       if (id !== this.captureId) { this.audio.disarm(); return false; }
       this.liveFifo = fifo;
       this.live = 'on';
@@ -1063,6 +1084,7 @@ export class Studio {
     this.audio.disarm();
     this.liveFifo = null;
     this.liveLevel = 0;
+    this.scope.fill(0);
     this.live = 'off';
     this.emit();
   }

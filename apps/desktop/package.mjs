@@ -20,7 +20,7 @@ try {
     name:'Wubl',dir:staging,out,overwrite:true,prune:false,asar:false,
     electronVersion:devDependencies.electron,appBundleId:'one.wubl.studio',osxSign:false,
     extraResource:[join(root,'audio','target','release',binary)],
-    extendInfo:{ NSMicrophoneUsageDescription:'Use microphone input for live sidechains when you arm input.' },
+    extendInfo:{ NSMicrophoneUsageDescription:'Use microphone input to record takes and for live sidechains when you arm input.' },
   });
   if (process.platform === 'darwin') {
     const bundle = join(dir,'Wubl.app');
