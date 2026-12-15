@@ -1,5 +1,12 @@
 # @wubl/worklet
 
+## 0.3.0
+
+### Patch Changes
+
+- Updated dependencies [[`dbb1361`](https://github.com/sandwichfarm/wubl/commit/dbb1361a453a231e4e6b62c2738907ee65b11847)]:
+  - @wubl/engine@0.3.0
+
 ## 0.2.0
 
 ### Patch Changes
