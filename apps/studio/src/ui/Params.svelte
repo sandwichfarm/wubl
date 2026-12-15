@@ -6,6 +6,7 @@
   import SurfaceSlot from './SurfaceSlot.svelte';
   import { openMenu, primary } from './gesture.ts';
   import { paramMenu } from './menus.ts';
+  import { applyPreset, currentPreset, deletePreset, effective, listPresets, savePreset, stepPreset, type Preset } from '../presets.ts';
 
   /** Every parameter of every module in the chain, as bar rows. The current page's four rows carry Q W E R. */
   let { store, surface = true }: { store: Store; surface?: boolean } = $props();
@@ -15,6 +16,18 @@
   // The small preview only when the interface isn't already open in its window or its chain card.
   const hasSurface = $derived(!!store.hello(sel)?.surface && !!sel && !store.windows.some((w) => w.id === sel.id) && !(store.cardSurface.includes(sel.id) && store.layout.bottom.open && store.bottomView === 'chain'));
   let curRow = $state(0);
+
+  // Presets live in localStorage, so bump `rev` after a save or delete to re-read them.
+  let rev = $state(0);
+  let presetOpen = $state<string | null>(null);
+  let saveAsName = $state('');
+  const presetsOf = (ref: DeviceRef) => { void rev; return listPresets(ref.kind, store.hello(ref)?.params ?? []); };
+  const presetNow = (ref: DeviceRef) => { void rev; return currentPreset(ref, store.hello(ref)?.params ?? []); };
+  const usePreset = (ref: DeviceRef, p: Preset | undefined) => { if (p) applyPreset(store, ref, store.hello(ref)?.params ?? [], p); };
+  function savePresetAs(ref: DeviceRef, name: string) {
+    const n = savePreset(ref.kind, name, effective(ref, store.hello(ref)?.params ?? []));
+    if (n) { rev++; saveAsName = ''; store.flash(`saved preset ${n}`); }
+  }
 
   /** Rows in page order, each page under its own name; colour = position on the page, so each page reads Q W E R. */
   function rowsOf(ref: DeviceRef) {
@@ -97,6 +110,30 @@
         </span>
         <button class="x" aria-label={`Remove ${hello?.name ?? ref.kind}`} title="Remove" onclick={() => store.removeDevice(store.track, slot)}>×</button>
       </div>
+      {#if hello && hello.params.length}
+        {@const list = presetsOf(ref)}
+        {@const now = presetNow(ref)}
+        <div class="preset" data-preset={ref.kind}>
+          <span class="pl">PRESET</span>
+          <button class="pn" title="Presets: pick, save, save as, delete" aria-expanded={presetOpen === ref.id} onclick={() => { presetOpen = presetOpen === ref.id ? null : ref.id; saveAsName = ''; }}>{now ?? 'EDITED'}</button>
+          <button class="ps" title="Previous preset" aria-label="Previous preset" onclick={() => usePreset(ref, stepPreset(list, now, -1))}>◀</button>
+          <button class="ps" title="Next preset" aria-label="Next preset" onclick={() => usePreset(ref, stepPreset(list, now, 1))}>▶</button>
+        </div>
+        {#if presetOpen === ref.id}
+          <div class="pmenu" role="menu" aria-label={`Presets · ${hello.name}`}>
+            <div class="ph">PRESET · {hello.name.toUpperCase()}</div>
+            {#each list as p (p.name)}
+              <button class="pi" class:on={now === p.name} role="menuitem" onclick={() => usePreset(ref, p)}><span class="dot"></span>{p.name}<span class="yours">{p.user ? 'yours' : ''}</span></button>
+            {/each}
+            <div class="pacts">
+              <button disabled={!now || now === 'INIT' || !list.find((p) => p.name === now)?.user} title="Overwrite the current preset with these values" onclick={() => now && savePresetAs(ref, now)}>SAVE</button>
+              <input bind:value={saveAsName} placeholder="name" maxlength="16" aria-label="New preset name" onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Enter') savePresetAs(ref, saveAsName); }} />
+              <button disabled={!saveAsName.trim()} onclick={() => savePresetAs(ref, saveAsName)}>SAVE AS</button>
+              <button disabled={!list.find((p) => p.name === now)?.user} onclick={() => { if (now && deletePreset(ref.kind, now)) { rev++; store.flash(`deleted preset ${now}`); } }}>DELETE</button>
+            </div>
+          </div>
+        {/if}
+      {/if}
       {#if info?.status === 'stopped'}
         <div class="stopped">Stopped: {say(info.error ?? '')}. Track muted; the song continues. <button onclick={() => void store.studio.reload(ref.id)}>RELOAD</button></div>
       {:else if !hello}
@@ -108,7 +145,7 @@
             {@const v = store.paramValue(ref, r.p)}
             {@const li = live(slot, r.p.id)}
             {@const fi = flat.findIndex((x) => x.ref === ref && x.spec.id === r.p.id)}
-            <div class="row" class:live={li >= 0} class:cur={store.focus === 'right' && curRow === fi} role="slider" tabindex="-1"
+            <div class="row" data-midi-target={`param:${store.track}:${slot}:${r.p.id}`} class:live={li >= 0} class:cur={store.focus === 'right' && curRow === fi} role="slider" tabindex="-1"
               aria-label={r.p.name} aria-valuemin={r.p.min} aria-valuemax={r.p.max} aria-valuenow={v} aria-valuetext={formatParam(r.p, v)}
               data-menu oncontextmenu={(e) => openMenu(store, e, `${hello.name} · ${r.p.name}`, paramMenu(store, ref, r.p))}
               ondblclick={() => store.setParam(ref.id, r.p.id, r.p.default)} onwheel={(e) => wheel(ref, r.p, e)}>
@@ -126,6 +163,21 @@
 </div>
 
 <style>
+  .preset { display: flex; align-items: center; gap: 4px; padding: 2px 8px 3px 26px; }
+  .pl { font: 700 9px var(--mono); letter-spacing: 0.12em; color: var(--muted); }
+  .pn { flex: 1; min-width: 0; text-align: left; height: 18px; padding: 0 6px; border: 1px solid var(--line); border-radius: 2px; background: var(--card); color: var(--text); font: 700 10px var(--mono); overflow: hidden; white-space: nowrap; }
+  .ps { width: 18px; height: 18px; border: 0; border-radius: 2px; background: #1C1C22; color: var(--soft); font-size: 8px; }
+  .pmenu { margin: 0 8px 4px 26px; border: 1px solid var(--line2); border-radius: 3px; background: var(--panel); padding: 6px; display: flex; flex-direction: column; gap: 1px; }
+  .ph { font: 700 9px var(--mono); letter-spacing: 0.12em; color: var(--muted); padding-bottom: 3px; }
+  .pi { display: flex; align-items: center; gap: 6px; height: 20px; border: 0; background: none; color: var(--text); font: 700 10.5px var(--mono); text-align: left; padding: 0 2px; }
+  .pi .dot { width: 6px; height: 6px; border-radius: 50%; }
+  .pi.on { color: #FF6B1A; }
+  .pi.on .dot { background: #FF6B1A; }
+  .yours { margin-left: auto; color: var(--muted); font-weight: 400; }
+  .pacts { display: flex; gap: 2px; border-top: 1px solid var(--line); padding-top: 5px; margin-top: 3px; }
+  .pacts button { height: 18px; padding: 0 5px; border: 1px solid var(--line); border-radius: 2px; background: var(--card); color: var(--soft); font: 700 9px var(--mono); white-space: nowrap; }
+  .pacts button:disabled { opacity: 0.4; }
+  .pacts input { flex: 1; min-width: 0; height: 18px; border: 1px solid var(--line); border-radius: 2px; background: var(--ground); color: var(--text); font: 10px var(--mono); padding: 0 4px; text-transform: uppercase; }
   .sfix { flex-shrink: 0; padding-bottom: 2px; background: #050507; }
   .params { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; background: #050507; font-family: var(--mono); font-size: 11.5px; padding-bottom: 8px; }
   .mh { height: 24px; flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding: 0 8px; margin-top: 6px; border-top: 1px solid #1C1C22; border-bottom: 1px solid #1C1C22; }

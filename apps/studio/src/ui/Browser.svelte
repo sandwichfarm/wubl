@@ -4,7 +4,27 @@
   import { dragGesture, dragJustEnded, openMenu } from './gesture.ts';
   import { moduleTarget } from './menus.ts';
 
+  import { applyPreset, listPresets, preview, search, userPresets, type Hit } from '../presets.ts';
+
   let { store }: { store: Store } = $props();
+  let query = $state('');
+  const catalogue = $derived([
+    ...BUNDLED_DEVICES.map((d) => ({ kind: d.id, title: d.title.replace('fx-', ''), role: d.role })),
+    ...store.loaded.map((m) => ({ kind: m.address, title: m.title, role: m.role })),
+  ]);
+  const hits = $derived(search(query, catalogue, (k) => Object.keys(userPresets(k))));
+  function play(h: Hit) {
+    if (preview(store, h.kind, h.preset) === null) store.flash(`add ${h.title} to a track to preview it`);
+  }
+  function pick(h: Hit) {
+    if (!h.preset) { const b = BUNDLED_DEVICES.find((d) => d.id === h.kind); const m = store.loaded.find((x) => x.address === h.kind); if (b) store.addDevice(b.id); else if (m) store.addLoaded(m); return; }
+    const t = store.selectedTrack;
+    const ref = [t.instrument, ...t.effects].find((d) => d?.kind === h.kind);
+    if (!ref) { store.flash(`${t.name} has no ${h.title}: add it first`); return; }
+    const specs = store.hello(ref)?.params ?? [];
+    const p = listPresets(h.kind, specs).find((x) => x.name === h.preset);
+    if (p) applyPreset(store, ref, specs, p);
+  }
   let address = $state('');
   let cur = $state(0);
 
@@ -57,6 +77,24 @@
 </script>
 
 <div class="br">
+  <div class="search">
+    <input type="search" bind:value={query} placeholder="search" aria-label="Search modules and presets" onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Escape') query = ''; }} />
+    {#if query.trim()}
+      <div class="hits" role="listbox" aria-label="Search results">
+        {#each hits as h (h.kind + (h.preset ?? ''))}
+          <div class="hit" role="option" aria-selected="false">
+            <button class="pv" title="Preview: plays a short phrase live on a track that has this module (the selected one first). The song is not changed." aria-label={`Preview ${h.title}${h.preset ? ` ${h.preset}` : ''}`} onclick={() => play(h)}>▶</button>
+            <button class="hn" title={h.preset ? `Apply ${h.preset} to ${h.title} on the selected track` : `Add ${h.title} to the selected track`} onclick={() => pick(h)}>
+              <span class="g2" style:color={h.role === 'effect' ? '#1FD18A' : '#3D7BFF'}>{glyph(h.kind)}</span>{h.title}{#if h.preset}<span class="arrow">›</span>{h.preset}{/if}
+            </button>
+            <span class="ht">{h.preset ? 'preset' : h.role}</span>
+          </div>
+        {:else}
+          <div class="nohit">nothing matches</div>
+        {/each}
+      </div>
+    {/if}
+  </div>
   {#snippet group(name: string, list: Row[], offset: number)}
     <div class="label h">{name}</div>
     {#each list as d, i (d.key)}
@@ -93,6 +131,18 @@
 </div>
 
 <style>
+  .search { position: relative; padding: 4px 6px 2px; }
+  .search input { width: 100%; box-sizing: border-box; height: 22px; border: 1px solid var(--line2); border-radius: 2px; background: var(--ground); color: var(--text); font: 11px var(--mono); padding: 0 6px; }
+  .hits { position: absolute; z-index: 30; left: 6px; top: 28px; width: 250px; background: var(--panel); border: 1px solid var(--line2); border-radius: 3px; padding: 3px; display: flex; flex-direction: column; max-height: 360px; overflow: auto; }
+  .hit { display: flex; align-items: center; gap: 4px; height: 22px; }
+  .pv { width: 18px; height: 18px; border: 0; background: none; color: var(--text); font-size: 9px; flex-shrink: 0; }
+  .pv:hover { color: #1FD18A; }
+  .hn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--text); font: 700 11px var(--mono); text-align: left; white-space: nowrap; overflow: hidden; padding: 0; }
+  .g2 { font-size: 10px; width: 16px; }
+  .arrow { color: var(--muted); }
+  .ht { font: 10px var(--mono); color: var(--muted); padding-right: 4px; }
+  .nohit { font: 10px var(--mono); color: var(--muted); padding: 4px; }
+
   .br { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--panel); overflow: auto; font-family: var(--mono); font-size: 11px; }
   .h { padding: 7px 8px 2px; font-size: 9px; }
   .row { height: 22px; flex-shrink: 0; display: flex; align-items: center; gap: 7px; padding: 0 8px; border: 0; background: transparent; text-align: left; font: 600 11px var(--mono); }

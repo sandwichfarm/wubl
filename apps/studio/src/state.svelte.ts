@@ -1,12 +1,15 @@
 import { emptyArrangement, emptyClip, hasRegions, LIVE, newId, resolveSidechains, sidechainChoices, type SidechainSource, newRegion, placeRegion, PPQ, recordNote, regionEnd, SCENES, songEnd, TICKS_PER_BAR, TICKS_PER_STEP, TRACKS, type Arrangement, type Clip, type DeviceRef, type Loop, type Note, type Project, type Region, type Source, type Take, type Track } from '@wubl/engine';
+import { midiMap } from './midi-map.ts';
 import type { Hello, ParamSpec } from '@wubl/protocol';
 import { BLOCK, SAMPLE_RATE, Studio, type DeviceInfo, type LiveState, type Meters } from './audio/studio.ts';
 import { BUNDLED_DEVICES } from './generated/devices.ts';
 import { saveProject } from './persist.ts';
+import { syncOpen } from './library.ts';
 import { sha256Hex } from '@wubl/host';
 import { LOCAL_PREFIX, saveLocalModule } from './modules.ts';
 import { clearTrack, deleteScene, dropClip, dropModule, dropScene, dropTrack, insertModule, insertScene, splitRegion, type ChainPos } from './edit.ts';
 import type { CtxMenu, DragView } from './ui/gesture.ts';
+import { quantiseNotes, type QuantiseOptions } from './quantise.ts';
 import { describeChange, historyRows, type Actor, type HistoryRow, type Step } from './history.ts';
 
 // ------------------------------------------------------------------ layout
@@ -198,6 +201,7 @@ export class Store {
       this.studio.scheduler.param(inst, id, v);
     };
     this.studio.onMidi = (note, velocity, frame) => {
+      if (this.midiIn([velocity > 0 ? 0x90 : 0x80, note, velocity])) return; // desktop: notes only, channel 1
       if (velocity > 0) this.noteOn(note, velocity / 127, frame);
       else this.noteOff(note, frame);
     };
@@ -253,6 +257,9 @@ export class Store {
     if (!this.studio.audio.native) void this.startMidi();
   }
 
+  /** One raw MIDI message through MIDI learn and the person's mappings: true when it was used, so it isn't also played. */
+  midiIn(data: ArrayLike<number>): boolean { return midiMap.handle(this, data); }
+
   /** Web MIDI input, if the browser has it: notes play the selected track. */
   private async startMidi(): Promise<void> {
     const nav = navigator as Navigator & { requestMIDIAccess?: () => Promise<MIDIAccess> };
@@ -265,7 +272,7 @@ export class Store {
           n++;
           input.onmidimessage = (e) => {
             const d = e.data;
-            if (!d || d.length < 3) return;
+            if (!d || d.length < 3 || this.midiIn(d)) return;
             const cmd = d[0]! & 0xf0;
             if (cmd === 0x90 && d[2]! > 0) this.noteOn(d[1]!, d[2]! / 127);
             else if (cmd === 0x80 || (cmd === 0x90 && d[2] === 0)) this.noteOff(d[1]!);
@@ -516,7 +523,7 @@ export class Store {
     this.studio.setProject(next);
     if (devices) void this.studio.syncDevices();
     clearTimeout(this.saveTimer);
-    this.saveTimer = window.setTimeout(() => void saveProject(this.project), 400);
+    this.saveTimer = window.setTimeout(() => { void saveProject(this.project); void syncOpen(this.project); }, 400);
   }
 
   /**
@@ -807,10 +814,9 @@ export class Store {
   transpose(semis: number, only?: readonly Note[]): void {
     this.setNotes((ns) => ns.map((n) => (!only || only.includes(n) ? { ...n, pitch: Math.min(127, Math.max(0, n.pitch + semis)) } : n)), 'transpose');
   }
-  quantise(grid = TICKS_PER_STEP): void {
+  quantise(grid = TICKS_PER_STEP, o: Omit<QuantiseOptions, 'grid'> = {}): void {
     const c = this.selectedClip;
-    if (!c) return;
-    this.setNotes((ns) => ns.map((n) => ({ ...n, tick: Math.min(c.lengthTicks - grid, Math.round(n.tick / grid) * grid) })));
+    if (c) this.setNotes((ns) => quantiseNotes(ns, c.lengthTicks, { ...o, grid }));
   }
   /** Each note lasts until the next note starts (per pitch-independent order), like a tracker column. */
   legato(): void {

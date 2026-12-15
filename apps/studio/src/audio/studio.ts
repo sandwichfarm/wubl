@@ -774,10 +774,23 @@ export class Studio {
    * quantisation places the change exactly on the bar line), or the timeline
    * from song tick 0 to `endTick`, every track on its lane, the loop ignored.
    */
-  async exportWav(what: readonly { row: number; bars: number }[] | { readonly endTick: number }, tailSeconds = 2, onProgress?: (p: number) => void): Promise<Blob> {
+  async exportWav(what: readonly { row: number; bars: number }[] | { readonly startTick?: number; readonly endTick: number }, tailSeconds = 2, onProgress?: (p: number) => void, opts: { only?: ReadonlySet<number> } = {}): Promise<Blob> {
+    return (await this.exportMany(what, tailSeconds, onProgress, [opts.only ?? null]))[0]!;
+  }
+
+  /**
+   * Stems: one render, one WAV per entry of `tracks` (that track alone, post-fader, through the master),
+   * every file the same length and starting at the same moment. `withMix` puts the full mix first, from the same render. A solo elsewhere silences a stem as it would the mix.
+   */
+  async exportStems(what: readonly { row: number; bars: number }[] | { readonly startTick?: number; readonly endTick: number }, tailSeconds: number, tracks: readonly number[], onProgress?: (p: number) => void, withMix = false): Promise<Blob[]> {
+    return this.exportMany(what, tailSeconds, onProgress, [...(withMix ? [null] : []), ...tracks.map((t) => new Set([t]))]);
+  }
+
+  private async exportMany(what: readonly { row: number; bars: number }[] | { readonly startTick?: number; readonly endTick: number }, tailSeconds: number, onProgress: ((p: number) => void) | undefined, outs: readonly (ReadonlySet<number> | null)[]): Promise<Blob[]> {
     const sequence = Array.isArray(what) ? what : [];
     const endTick = Array.isArray(what) ? 0 : (what as { endTick: number }).endTick;
-    if (sequence.length === 0 && endTick <= 0) throw new Error('nothing to export');
+    const startTick = Array.isArray(what) ? 0 : Math.max(0, (what as { startTick?: number }).startTick ?? 0);
+    if (sequence.length === 0 && endTick <= startTick) throw new Error('nothing to export');
     this.scheduler.stop();
     this.scheduler.panic();
     const horizonBefore = this.horizonMs;
@@ -788,7 +801,7 @@ export class Studio {
     this.audio.send({ t: 'flush' });
     const live = this.scheduler;
     try {
-      return await this.renderOffline(sequence, endTick, tailSeconds, onProgress);
+      return await this.renderOffline(sequence, startTick, endTick, tailSeconds, onProgress, outs);
     } finally {
       this.scheduler = live;
       this.exportSink = null;
@@ -803,7 +816,7 @@ export class Studio {
     }
   }
 
-  private async renderOffline(sequence: readonly { row: number; bars: number }[], endTick: number, tailSeconds: number, onProgress?: (p: number) => void): Promise<Blob> {
+  private async renderOffline(sequence: readonly { row: number; bars: number }[], startTick: number, endTick: number, tailSeconds: number, onProgress: ((p: number) => void) | undefined, outs: readonly (ReadonlySet<number> | null)[]): Promise<Blob[]> {
     await this.freshDevices();
     const project = this.project;
     const live = this.scheduler;
@@ -818,15 +831,14 @@ export class Studio {
     let bars = 0;
     for (const s of sequence) { starts.push(base + Math.round(bars * framesPerBar)); bars += s.bars; }
     // The song ends on the frame of its last tick, as the scheduler maps every tick.
-    const songEnd = frameAt({ tick0: 0, frame0: base, bpm: project.bpm }, endTick > 0 ? endTick : bars * TICKS_PER_BAR, SAMPLE_RATE);
+    const songEnd = frameAt({ tick0: endTick > 0 ? startTick : 0, frame0: base, bpm: project.bpm }, endTick > 0 ? endTick : bars * TICKS_PER_BAR, SAMPLE_RATE);
     const total = songEnd - base + Math.round(tailSeconds * SAMPLE_RATE);
     const blocks = Math.ceil(total / BLOCK);
-    const out = new Float32Array(blocks * BLOCK * 2);
+    const bufs = outs.map(() => new Float32Array(blocks * BLOCK * 2));
     const gains = stripGains(strips(project.tracks));
     const master = dbToGain(project.masterVolume ?? 0);
     const perBlock = project.tracks.filter((t, i) => t.instrument && this.isReady(i, 0)).length;
     let received = 0;
-    let wav: Blob | undefined;
     // Blocks arrive in any order across tracks; sum each block in track order (as the worklet does),
     // so float rounding, and therefore the bytes, never depend on arrival order.
     const pending = new Map<number, { pcm: (Float32Array | undefined)[]; n: number }>();
@@ -834,7 +846,7 @@ export class Studio {
       const row = pending.get(idx);
       if (!row) return;
       pending.delete(idx);
-      row.pcm.forEach((pcm, track) => { if (pcm) mixInto(out, idx * BLOCK, pcm, 0, BLOCK, gains[track * 2]!, gains[track * 2 + 1]!); });
+      row.pcm.forEach((pcm, track) => { if (pcm) outs.forEach((only, o) => { if (!only || only.has(track)) mixInto(bufs[o]!, idx * BLOCK, pcm, 0, BLOCK, gains[track * 2]!, gains[track * 2 + 1]!); }); });
     };
     this.exportSink = (track, t0, pcm) => {
       const idx = (t0 - base) / BLOCK;
@@ -852,7 +864,7 @@ export class Studio {
     let next = 0;
     for (let b = 0; b < blocks; b++) {
       const f = offline.frontier;
-      if (endTick > 0) { if (b === 0) offline.play(0); }
+      if (endTick > 0) { if (b === 0) offline.play(startTick); }
       else if (next === 0) { offline.launchScene(sequence[0]!.row); next = 1; }
       else if (next < sequence.length && f >= starts[next]! - framesPerBar / 2) { offline.launchScene(sequence[next]!.row); next++; }
       else if (next === sequence.length && f >= songEnd - framesPerBar / 2) {
@@ -874,12 +886,11 @@ export class Studio {
     while (received < blocks * perBlock && performance.now() < deadline) await new Promise((r) => setTimeout(r, 5));
     for (const idx of [...pending.keys()].sort((x, y) => x - y)) flush(idx);
     // Master gain after the strip sum, as the worklet applies it (same float32 rounding).
-    if (master !== 1) for (let i = 0; i < out.length; i++) out[i] = out[i]! * master;
+    if (master !== 1) for (const out of bufs) for (let i = 0; i < out.length; i++) out[i] = out[i]! * master;
     // Encode while still quiet: it is a long main-thread task.
-    const bytes = encodeWav(out.subarray(0, total * 2), SAMPLE_RATE, 's16');
-    wav = new Blob([bytes.buffer as ArrayBuffer], { type: 'audio/wav' });
+    const wavs = bufs.map((out) => new Blob([encodeWav(out.subarray(0, total * 2), SAMPLE_RATE, 's16').buffer as ArrayBuffer], { type: 'audio/wav' }));
     onProgress?.(1);
-    return wav!;
+    return wavs;
   }
 }
 
