@@ -114,6 +114,9 @@ export const PARITY: readonly ParityRow[] = [
   { area: 'Routing', action: 'Read sends, returns and the master chain', human: 'looking at MIX', tool: 'get_session' },
   { area: 'Routing', action: 'Read levels: strip, return and master meters', human: 'watching the MIX meters', tool: 'get_levels' },
   { area: 'Routing', action: 'Find where a track goes silent', human: 'listening, bypassing modules one by one', tool: 'get_levels', why: 'get_levels reports the peak out of every module in the chain and names the one where the sound stops' },
+  { area: 'Modules', action: 'See whether every module is really running', human: 'the module health strip in the status bar (red when one stopped)', tool: 'module_health.check' },
+  { area: 'Modules', action: 'Recover stopped modules, one at a time, verified', human: 'RECOVER in the module health panel', tool: 'module_health.recover' },
+  { area: 'Modules', action: 'Tell a broken module from silent music', human: 'listening while notes play, then reloading', tool: 'module_health.listen', why: 'listen compares the notes that reached each instrument with what came out, and can play a silent one in quarantine' },
   // modules
   { area: 'Modules', action: 'List modules', human: 'BROWSER', tool: 'list_modules' },
   { area: 'Modules', action: 'Read the session', human: 'looking at the studio', tool: 'get_session' },
@@ -232,6 +235,7 @@ export const PARITY: readonly ParityRow[] = [
   { area: 'Objectives', action: 'Keep one attempt (or the baseline) with a reason', human: 'BRIEF › OBJECTIVES › KEEP n', tool: 'objective.finish' },
   { area: 'Objectives', action: 'Abandon an objective', human: 'BRIEF › OBJECTIVES › ABANDON', tool: 'objective.abandon' },
   { area: 'Objectives', action: 'List objectives', human: 'BRIEF › OBJECTIVES', tool: 'objective.list' },
+  { area: 'Objectives', action: 'See which criteria can be measured (ids, aliases, units, directions)', human: 'BRIEF › OBJECTIVES › METRICS', tool: 'objective.metrics' },
   { area: 'Audio', action: 'Bounce to audio', human: 'right-click › Bounce to audio', tool: 'track.bounce' },
   { area: 'Audio', action: 'Arm / record a take', human: 'ARM, ● and launch', tool: 'record.arm', why: 'the agent arms; the browser asks the person for the mic' },
   // listening, composing and context (agent-native workstation)

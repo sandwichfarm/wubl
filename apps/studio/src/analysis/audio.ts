@@ -219,6 +219,111 @@ export function stereo(pcm: Float32Array): Stereo {
   };
 }
 
+// ---------------------------------------------------------------- stereo by band and by track
+
+export interface BandStereo {
+  readonly band: string;
+  readonly lo: number;
+  readonly hi: number;
+  /** Side over mid energy in this band (0 mono). */
+  readonly width: number | null;
+  /** L/R correlation in this band, −1..1. */
+  readonly correlation: number | null;
+  /** Level of the mono fold-down against the average channel, in this band (0 mono, about −3 uncorrelated, very negative: cancels). */
+  readonly mono_loss_db: number | null;
+  /** This band's share of the mix energy (dB): how much it weighs in the full-band width. */
+  readonly share_db: number | null;
+}
+
+const ST_N = 4096;
+
+/**
+ * The stereo image per frequency band, from the averaged cross-spectrum of L and R (4096-point Hann, 50 % overlap).
+ * Full-band width is an energy ratio, so it is dominated by the loudest bands (usually a mono kick and bass): this
+ * shows the width each band actually has and how much each band weighs.
+ */
+export function stereoBands(pcm: Float32Array, sr: number): BandStereo[] {
+  const frames = pcm.length >> 1;
+  const ll = new Float64Array((ST_N >> 1) + 1), rr = new Float64Array(ll.length), lr = new Float64Array(ll.length);
+  const w = hann(ST_N);
+  const lre = new Float64Array(ST_N), lim = new Float64Array(ST_N), rre = new Float64Array(ST_N), rim = new Float64Array(ST_N);
+  for (let s = 0; s + ST_N <= Math.max(frames, ST_N); s += ST_N >> 1) {
+    lre.fill(0); lim.fill(0); rre.fill(0); rim.fill(0);
+    for (let i = 0; i < ST_N && s + i < frames; i++) { lre[i] = pcm[(s + i) * 2]! * w[i]!; rre[i] = pcm[(s + i) * 2 + 1]! * w[i]!; }
+    fft(lre, lim); fft(rre, rim);
+    for (let k = 0; k <= ST_N >> 1; k++) {
+      ll[k] = ll[k]! + lre[k]! * lre[k]! + lim[k]! * lim[k]!;
+      rr[k] = rr[k]! + rre[k]! * rre[k]! + rim[k]! * rim[k]!;
+      lr[k] = lr[k]! + lre[k]! * rre[k]! + lim[k]! * rim[k]!;
+    }
+    if (frames < ST_N) break;
+  }
+  const bin = sr / ST_N;
+  const sum = (a: Float64Array, lo: number, hi: number) => { let t = 0; for (let k = 1; k < a.length; k++) { const f = k * bin; if (f >= lo && f < hi) t += a[k]!; } return t; };
+  const total = sum(ll, LO_HZ, HI_HZ) + sum(rr, LO_HZ, HI_HZ);
+  return BANDS.map((b) => {
+    const L = sum(ll, b.lo, b.hi), R = sum(rr, b.lo, b.hi), X = sum(lr, b.lo, b.hi);
+    if (L + R <= 1e-12) return { band: b.name, lo: b.lo, hi: b.hi, width: null, correlation: null, mono_loss_db: null, share_db: null };
+    const mid = (L + R + 2 * X) / 4, side = Math.max(0, (L + R - 2 * X) / 4);
+    return {
+      band: b.name, lo: b.lo, hi: b.hi,
+      width: round(mid > 0 ? Math.min(WIDTH_CAP, side / mid) : WIDTH_CAP, 0.01),
+      correlation: L > 0 && R > 0 ? round(Math.max(-1, Math.min(1, X / Math.sqrt(L * R))), 0.01) : null,
+      mono_loss_db: round(powDb(mid / ((L + R) / 2))),
+      share_db: total > 0 ? round(powDb((L + R) / total)) : null,
+    };
+  });
+}
+
+export interface StemImage {
+  readonly name: string;
+  readonly width: number | null;
+  readonly balance_db: number | null;
+  /** Share of all the tracks' side (stereo) energy that comes from this track, 0..1. */
+  readonly side_share: number;
+  /** Share of all the tracks' mid (centre) energy that comes from this track, 0..1. */
+  readonly mid_share: number;
+}
+
+/**
+ * Who makes the stereo image: each stem's own width and its share of the side and mid energy summed over the
+ * stems. Moving a pan on a track with a small mid share barely moves the full-band width when other tracks own
+ * the centre, and this says so.
+ */
+export function stereoByStem(stems: readonly { name: string; pcm: Float32Array }[]): StemImage[] {
+  const parts = stems.map((s) => {
+    let ll = 0, rr = 0, lr = 0;
+    for (let i = 0; i + 1 < s.pcm.length; i += 2) { const l = s.pcm[i]!, r = s.pcm[i + 1]!; ll += l * l; rr += r * r; lr += l * r; }
+    return { s, mid: (ll + rr + 2 * lr) / 4, side: Math.max(0, (ll + rr - 2 * lr) / 4), st: stereo(s.pcm) };
+  });
+  const M = parts.reduce((a, p) => a + p.mid, 0), S = parts.reduce((a, p) => a + p.side, 0);
+  return parts.map((p) => ({ name: p.s.name, width: p.st.width, balance_db: p.st.balance_db, side_share: S > 0 ? round(p.side / S, 0.01) : 0, mid_share: M > 0 ? round(p.mid / M, 0.01) : 0 }))
+    .sort((a, b) => b.side_share - a.side_share);
+}
+
+/**
+ * The stereo image in words: which bands set the full-band width (by their weight), how wide each region is, who
+ * makes the side energy and who holds the centre. Moving pans on tracks that hold little of the mid energy, under
+ * a loud mono low end, barely moves the full-band number: this says so instead of leaving 0.01 unexplained.
+ */
+export function widthStory(full: number | null, bands: readonly BandStereo[], image: readonly StemImage[]): string {
+  const share = (names: string[]) => bands.filter((b) => names.includes(b.band)).reduce((a, b) => a + 10 ** ((b.share_db ?? -120) / 10), 0);
+  const wOf = (names: string[]) => {
+    const bs = bands.filter((b) => names.includes(b.band) && b.width !== null);
+    const w = bs.map((b) => 10 ** ((b.share_db ?? -120) / 10)), W = w.reduce((a, x) => a + x, 0);
+    return W > 0 ? bs.reduce((a, b, i) => a + b.width! * w[i]!, 0) / W : null;
+  };
+  const f = (x: number | null) => (x === null ? 'n/a' : x.toFixed(2));
+  const lowShare = share(['sub', 'bass']);
+  const parts = [`full-band width ${f(full)}`];
+  parts.push(`below 250 Hz ${f(wOf(['sub', 'bass']))} (${Math.round(lowShare * 100)} % of the energy), 250 Hz–4 kHz ${f(wOf(['low_mid', 'mid', 'high_mid']))}, above 4 kHz ${f(wOf(['presence', 'air']))}`);
+  if (lowShare > 0.5) parts.push('the low end carries most of the energy, so the full-band number mostly reflects it: judge panning by the mid and high widths');
+  const side = image.filter((i) => i.side_share >= 0.1).slice(0, 3), mid = [...image].sort((a, b) => b.mid_share - a.mid_share).filter((i) => i.mid_share >= 0.15).slice(0, 3);
+  if (side.length) parts.push(`side energy from ${side.map((i) => `${i.name} ${Math.round(i.side_share * 100)} %`).join(', ')}`);
+  if (mid.length) parts.push(`the centre held by ${mid.map((i) => `${i.name} ${Math.round(i.mid_share * 100)} %`).join(', ')}`);
+  return parts.join('; ');
+}
+
 // ---------------------------------------------------------------- spectrum
 
 export interface Spectrum {
@@ -466,6 +571,107 @@ export function masking(stems: readonly { name: string; pcm: Float32Array; bus?:
     }
   }
   return out.sort((p, q) => q.severity - p.severity).slice(0, 12);
+}
+
+// ---------------------------------------------------------------- masking in time
+
+/**
+ * A pair of tracks over time in one band, read the way listening works rather than as spectral likeness:
+ * how much of the time both actually sound there together, how far apart their levels are while they do
+ * (within ~6 dB they compete; a track 6–20 dB under another in its own main band is buried there), whether
+ * their attacks land together (a kick and a bass note starting at once smear each other's attack; a bass that
+ * plays between kicks is separated in time even when the spectra match), and how sensitive hearing is in that band.
+ */
+export interface MaskingInTime {
+  readonly a: string;
+  readonly b: string;
+  readonly band: string;
+  /** compete: similar levels fight for the band; buries: `quieter` sits well under `louder` in a band that matters to it. */
+  readonly kind: 'compete' | 'buries';
+  readonly louder: string;
+  readonly quieter: string;
+  /** Share of the time either sounds in the band that both do (0..1). */
+  readonly simultaneous: number;
+  /** Median level gap while both sound (dB, louder minus quieter). */
+  readonly gap_db: number;
+  /** Share of the quieter track's onsets that land within 30 ms of the louder's (0..1; null: too few onsets to tell). */
+  readonly attacks_together: number | null;
+  /** Share of the quieter track's energy that is in this band (0..1): how much of it is at stake. */
+  readonly at_stake: number;
+  /** 0..1 estimate of how much this affects what is heard. Uncalibrated: compare pairs and versions, not against a fixed line. */
+  readonly perceptual: number;
+  readonly confidence: number;
+  /** Bars (0-based segments) where it happens most. */
+  readonly segments: number[];
+  readonly why: string;
+}
+
+const MT_WIN = 4096, MT_HOP = 2048;
+/** How much a band matters to hearing, roughly (equal-loudness and critical-band spread), uncalibrated. */
+const EAR: Readonly<Record<string, number>> = { sub: 0.55, bass: 0.8, low_mid: 0.95, mid: 1, high_mid: 1, presence: 0.9, air: 0.6 };
+
+export function maskingInTime(stems: readonly { name: string; pcm: Float32Array; bus?: boolean }[], sr: number, bounds: readonly number[], seconds: number): MaskingInTime[] {
+  const use = stems.filter((s) => !s.bus);
+  if (use.length < 2) return [];
+  const frames = Math.max(...stems.map((s) => s.pcm.length >> 1));
+  const b = cleanBounds(bounds, frames);
+  const monos = stems.map((s) => toMono(s.pcm));
+  const starts: number[] = [];
+  for (let s = 0; s + MT_WIN <= frames; s += MT_HOP) starts.push(s);
+  if (!starts.length) return [];
+  // lv[stem][window][band] dB; mix per window per band.
+  const lv = monos.map((m) => starts.map((s) => bandPower(powerSpectrum(m, s, s + MT_WIN, MT_WIN), sr, MT_WIN).ms));
+  const tot = monos.map((m) => bandPower(powerSpectrum(m, 0, frames, FFT_N), sr));
+  const mixDb = starts.map((_, w) => BANDS.map((_, k) => powDb(lv.reduce((a, st) => a + st[w]![k]!, 0))));
+  const ons = stems.map((s) => onsets(s.pcm, sr).filter((o) => o.strength > 0.15).map((o) => o.frame));
+  const segOf = (frame: number) => { let i = 0; while (i + 2 < b.length && frame >= b[i + 1]!) i++; return i; };
+  const out: MaskingInTime[] = [];
+  const idx = stems.map((s, i) => (s.bus ? -1 : i)).filter((i) => i >= 0);
+  for (let xi = 0; xi < idx.length; xi++) for (let yi = xi + 1; yi < idx.length; yi++) {
+    const x = idx[xi]!, y = idx[yi]!;
+    BANDS.forEach((band, k) => {
+      const shX = tot[x]!.total > 0 ? tot[x]!.ms[k]! / tot[x]!.total : 0, shY = tot[y]!.total > 0 ? tot[y]!.ms[k]! / tot[y]!.total : 0;
+      if (shX < 0.05 && shY < 0.05) return;
+      let either = 0; const gaps: number[] = [], segs = new Map<number, number>(), louderVotes = [0, 0];
+      starts.forEach((s, w) => {
+        const a = powDb(lv[x]![w]![k]!), c = powDb(lv[y]![w]![k]!), m = mixDb[w]![k]!;
+        const on = (d: number) => d >= MASK_FLOOR_DB - 10 && d >= m - 24;
+        const ax = on(a), ay = on(c);
+        if (ax || ay) either++;
+        if (!(ax && ay)) return;
+        gaps.push(Math.abs(a - c));
+        louderVotes[a >= c ? 0 : 1]!++;
+        const sg = segOf(s); segs.set(sg, (segs.get(sg) ?? 0) + 1);
+      });
+      if (gaps.length < 2 || !either) return;
+      const simultaneous = gaps.length / either;
+      gaps.sort((p, q) => p - q);
+      const gap = gaps[gaps.length >> 1]!;
+      const [L, Q] = louderVotes[0]! >= louderVotes[1]! ? [x, y] : [y, x];
+      const atStake = L === x ? shY : shX;
+      const kind: 'compete' | 'buries' | null = gap <= 6 ? 'compete' : gap <= 20 && atStake >= 0.25 ? 'buries' : null;
+      if (!kind) return;
+      // Attacks: of the quieter track's onsets, how many land within 30 ms of the louder's.
+      const tol = Math.round(0.03 * sr), qo = ons[Q]!, lo = ons[L]!;
+      const together = qo.length >= 3 && lo.length >= 3 ? qo.filter((f) => lo.some((g) => Math.abs(g - f) <= tol)).length / qo.length : null;
+      const closeness = kind === 'compete' ? 1 - gap / 12 : Math.min(1, (gap - 6) / 14) * atStake * 1.5;
+      // Sustained overlap counts fully; attacks that never coincide in a low band leave room (the bass plays between kicks).
+      const timing = together === null ? 1 : MASK_LOW.has(band.name) ? 0.55 + 0.45 * together : 0.8 + 0.2 * together;
+      const perceptual = Math.min(1, simultaneous * closeness * timing * (EAR[band.name] ?? 1));
+      if (perceptual < 0.05) return;
+      const confidence = Math.min(1, seconds / 16) * Math.min(1, gaps.length / 20);
+      const nm = (i: number) => stems[i]!.name;
+      const why = kind === 'compete'
+        ? `${nm(x)} and ${nm(y)} sound together in ${band.name} ${Math.round(simultaneous * 100)} % of the time, ${gap.toFixed(1)} dB apart${together === null ? '' : together > 0.5 ? `, and ${Math.round(together * 100)} % of ${nm(Q)}'s attacks land on ${nm(L)}'s` : `, but their attacks mostly fall apart (${Math.round(together * 100)} % together)`}`
+        : `${nm(Q)} sits ${gap.toFixed(1)} dB under ${nm(L)} in ${band.name}, where ${Math.round(atStake * 100)} % of its energy is, ${Math.round(simultaneous * 100)} % of the time they overlap`;
+      out.push({
+        a: nm(x), b: nm(y), band: band.name, kind, louder: nm(L), quieter: nm(Q), simultaneous: round(simultaneous, 0.01), gap_db: round(gap),
+        attacks_together: together === null ? null : round(together, 0.01), at_stake: round(atStake, 0.01), perceptual: round(perceptual, 0.01), confidence: round(confidence, 0.01),
+        segments: [...segs.entries()].sort((p, q) => q[1] - p[1]).slice(0, 8).map(([sg]) => sg).sort((p, q) => p - q), why,
+      });
+    });
+  }
+  return out.sort((p, q) => q.perceptual - p.perceptual).slice(0, 12);
 }
 
 // ---------------------------------------------------------------- onsets

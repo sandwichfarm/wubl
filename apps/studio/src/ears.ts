@@ -8,7 +8,7 @@
 import { isTrackChain, compileTempo, contextOf, MASTER_CHAIN, RETURN_A, returnsOf, songFrame, TICKS_PER_BAR, type Project } from '@wubl/engine';
 import { SAMPLE_RATE, type RenderOut, type RenderWhat } from './audio/studio.ts';
 import type { Store } from './state.svelte.ts';
-import { BANDS, loudness, masking, segments, spectrum, stereo, type Loudness, type Masking, type Spectrum, type Stereo } from './analysis/audio.ts';
+import { BANDS, loudness, masking, maskingInTime, segments, spectrum, stereo, stereoBands, stereoByStem, type BandStereo, type Loudness, type Masking, type MaskingInTime, type Spectrum, type StemImage, type Stereo } from './analysis/audio.ts';
 import { assess, type AssessInput, type Assessment } from './analysis/judge.ts';
 import type { Brief } from '@wubl/engine';
 
@@ -40,6 +40,8 @@ export interface Render {
   readonly project: Project;
   /** A loop, scene or clip: material that repeats by construction. */
   readonly loop: boolean;
+  /** Tracks whose module was stopped or still loading when this rendered: their stems are silence, not music. */
+  readonly notRunning: readonly string[];
 }
 
 /** The numbers the pane shows and the tools start from. */
@@ -53,6 +55,14 @@ export interface Summary {
   readonly perBar: readonly { bar: number; lufs: number | null; peak_dbfs: number | null }[];
   readonly stems: readonly { chain: number; name: string; lufs: number | null; peak_dbfs: number | null; spectrum: Spectrum }[];
   readonly masking: readonly Masking[];
+  /** Width, correlation and mono loss per band of the master, and how much each band weighs. */
+  readonly stereoBands: readonly BandStereo[];
+  /** Which tracks make the stereo image: each one's width and share of the side and mid energy. */
+  readonly image: readonly StemImage[];
+  /** Clashes read over time: simultaneous activity, level gap, attacks together, how much is at stake. */
+  readonly maskingInTime: readonly MaskingInTime[];
+  /** Tracks that should sound here but whose module was not running when this rendered (their stems are silence). */
+  readonly notRunning: readonly string[];
   /** Measurements with their reliability, and readings of them in context (the brief, a profile, your targets). */
   readonly assessment: Assessment;
   /** What the assessment was made from, less the brief: re-read it when the brief or targets change. */
@@ -119,6 +129,8 @@ export async function render(store: Store, range: Range, opts: { tail?: number; 
   const studio = store.studio;
   if (studio.exporting) throw new Error('busy rendering');
   await settled(store);
+  // A stopped module renders as silence, which reads as music. Try to bring it back first (one at a time, verified).
+  if (studio.health().some((h) => h.state === 'stopped')) { await studio.recover(); await settled(store); }
   const p = store.project;
   const sr = SAMPLE_RATE;
   const pl = plan(store, range, sr);
@@ -137,7 +149,12 @@ export async function render(store: Store, range: Range, opts: { tail?: number; 
   const ms = Math.round(performance.now() - t0);
   const base = frameOf(pl.ticks[0]!);
   const bars = pl.ticks.map((t) => Math.min(r.frames, Math.round(((frameOf(t) - base) * r.sampleRate) / sr)));
+  const notRunning = p.tracks.flatMap((t, i) => {
+    const ids = [t.instrument?.id, ...t.effects.map((e) => e.id)].filter((x): x is string => !!x);
+    return ids.some((id) => { const st = store.devices.find((d) => d.instanceId === id)?.status; return st === 'stopped' || st === 'loading'; }) ? [`${i + 1} ${t.name}`] : [];
+  });
   const out: Render = {
+    notRunning,
     id: `r${++seq}`, label: opts.label ?? pl.label, at: Date.now(), sampleRate: r.sampleRate, bpm: p.bpm,
     master: r.pcm[0]!, stems: chains.map((c, i) => ({ ...c, pcm: r.pcm[i + 1]! })), bars, firstBar: pl.firstBar, ms, project: p,
     loop: range.kind === 'loop' || range.kind === 'scene' || range.kind === 'clip',
@@ -163,10 +180,15 @@ export function summarise(r: Render): Summary {
   const audible = r.stems.filter((s, i) => stems[i]!.lufs !== null && s.chain !== MASTER_CHAIN);
   const mask = masking(audible.map((s) => ({ name: isTrackChain(s.chain) ? `${s.chain + 1} ${s.name}` : s.name, pcm: s.pcm, bus: !isTrackChain(s.chain) || !!r.project.tracks[s.chain]?.group })), sr, r.bars);
   const seconds = r.master.length / 2 / sr;
+  const named = audible.map((s) => ({ name: isTrackChain(s.chain) ? `${s.chain + 1} ${s.name}` : s.name, pcm: s.pcm, bus: !isTrackChain(s.chain) || !!r.project.tracks[s.chain]?.group }));
   const input: Omit<AssessInput, 'brief'> = { loudness: L, stereo: st, spectrum: sp, masking: mask, seconds, bars: r.bars.length - 1, perBarLufs: perBar.map((b) => b.lufs), loop: r.loop };
   return {
     id: r.id, label: r.label, seconds: Math.round(seconds * 100) / 100, loudness: L, stereo: st, spectrum: sp, perBar, stems,
     masking: mask,
+    stereoBands: stereoBands(r.master, sr),
+    image: stereoByStem(named.filter((s) => !s.bus)),
+    maskingInTime: maskingInTime(named, sr, r.bars, seconds),
+    notRunning: r.notRunning,
     assessment: assess({ ...input, brief: contextOf(r.project).brief }), assessInput: input,
     renderMs: r.ms,
   };

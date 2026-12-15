@@ -55,6 +55,25 @@ export type RenderWhat = readonly { row: number; bars: number }[] | { readonly s
 
 export type DeviceStatus = 'loading' | 'streaming' | 'starved' | 'stopped';
 
+/**
+ * A module's health. running: blocks are coming back; not answering: ready but no block in the last second while
+ * the engine asks; idle: ready, but the engine is not asking (audio off), so it cannot be told; stopped: with the
+ * error; loading; missing: not in the project.
+ */
+export interface ModuleHealth {
+  readonly id: string;
+  readonly kind: string;
+  readonly track: number;
+  readonly slot: number;
+  readonly title: string;
+  readonly state: 'running' | 'not answering' | 'idle' | 'stopped' | 'loading' | 'missing';
+  readonly error?: string;
+  readonly blocks: number;
+  readonly last_block_ms: number | null;
+  readonly answering: boolean | null;
+  readonly restarts: number;
+}
+
 export interface DeviceInfo {
   readonly instanceId: string;
   readonly kind: string;
@@ -73,6 +92,9 @@ interface Session {
   ready: boolean;
   outstanding: number;
   lastReply: number;
+  /** Blocks this instance has returned, and when the last came (health checks). */
+  blocks: number;
+  lastBlockAt: number;
   /** Samples sent to this instance (`sample.load`), kept across configure, gone with the session on reload. */
   sent: Set<string>;
   /** The track's slots last checked for samples. */
@@ -111,8 +133,14 @@ export class Studio {
   readonly devices = new Map<string, Session>();
   /** Devices that could not be mounted (unknown, unresolvable, failed to start), shown as Stopped. */
   readonly failed = new Map<string, DeviceInfo>();
-  /** Instances whose frame is mounting right now; a second sync must not mount them again. */
-  private readonly mounting = new Set<string>();
+  /** Instances whose frame is mounting right now; a second sync must not mount them again, but waits for it. */
+  private readonly mounting = new Map<string, Promise<void>>();
+  /** Automatic restarts per instance (times), so a module that keeps failing is left stopped. */
+  private readonly restarts = new Map<string, number[]>();
+  /** What happened to modules lately: stops, automatic restarts and their outcome (newest last, at most 24). */
+  readonly healthLog: { at: number; id: string; kind: string; track: number; slot: number; what: 'stopped' | 'restarted' | 'gave up' | 'recovered'; reason: string }[] = [];
+  /** When the watchdog last ran (to tell our own stalls from a module's). */
+  private lastWatch = 0;
   meters: Meters = { peaks: Array(RINGS).fill(0), master: [0, 0], starved: Array(RINGS).fill(0) };
   horizonMs = H_MIN;
   /** Locked horizon (ms) or null for adaptive. */
@@ -485,6 +513,8 @@ export class Studio {
   private onBlock(s: Session, m: Record<string, unknown>): void {
     s.outstanding = Math.max(0, s.outstanding - 1);
     s.lastReply = performance.now();
+    s.blocks++;
+    s.lastBlockAt = s.lastReply;
     this.incCount++;
     const t0 = Number(m.t0);
     const frames = Number(m.frames);
@@ -531,10 +561,16 @@ export class Studio {
   }
 
   private watchdog(now: number): void {
+    // Our own stall (mounting frames, a long task) delays every reply alike: not the modules' fault.
+    const stall = this.lastWatch ? now - this.lastWatch : 0;
+    this.lastWatch = now;
+    if (stall > 250) for (const s of this.devices.values()) s.lastReply = Math.max(s.lastReply, now - 100);
+    // While frames are mounting the page is busy: give modules longer before calling them dead.
+    const limit = this.mounting.size ? WATCHDOG_MS * 4 : WATCHDOG_MS;
     for (const s of this.devices.values()) {
       if (!s.ready || s.info.status === 'stopped' || s.outstanding === 0) continue;
       const silentFor = now - s.lastReply;
-      if (silentFor > WATCHDOG_MS) this.stopDevice(s, `no audio for ${Math.round(silentFor)} ms`);
+      if (silentFor > limit) this.stopDevice(s, `no audio for ${Math.round(silentFor)} ms`);
       else if (silentFor > (this.horizonLock ?? this.horizonMs)) s.info.status = 'starved';
     }
     // Drop chain jobs that can never complete (older than the audible frame).
@@ -556,6 +592,7 @@ export class Studio {
     console.warn(`[wubl] ${s.info.kind} on track ${s.info.track + 1} stopped: ${reason}`);
     this.pushGains();
     this.emit();
+    if (!this.exporting) this.autoRecover(s, reason);
   }
 
   // ---------------------------------------------------------------- devices
@@ -568,7 +605,7 @@ export class Studio {
       c.effects.forEach((fx, i) => wanted.set(fx.id, { ref: fx, track: c.chain, slot: i + 1 }));
     }
     for (const [id, s] of this.devices) {
-      if (!wanted.has(id)) { s.handle.close(); this.devices.delete(id); this.sidechains.failTrack(s.info.track); }
+      if (!wanted.has(id)) { this.devices.delete(id); s.handle.close(); this.sidechains.failTrack(s.info.track); }
     }
     for (const id of this.failed.keys()) if (!wanted.has(id)) this.failed.delete(id);
     const mounts: Promise<void>[] = [];
@@ -576,7 +613,7 @@ export class Studio {
       let existing = this.devices.get(id);
       // Same instance, other code (a patched module, or the undo of a patch): start the new code in its place.
       if (existing && existing.info.kind !== w.ref.kind) {
-        existing.handle.close(); this.devices.delete(id); this.sidechains.failTrack(existing.info.track);
+        this.devices.delete(id); existing.handle.close(); this.sidechains.failTrack(existing.info.track);
         existing = undefined;
       }
       if (existing) {
@@ -584,9 +621,12 @@ export class Studio {
         (existing.info as { track: number }).track = w.track; (existing.info as { slot: number }).slot = w.slot;
         continue;
       }
-      if (this.mounting.has(id)) continue;
-      this.mounting.add(id);
-      mounts.push(this.mountDevice(w.ref, w.track, w.slot).finally(() => this.mounting.delete(id)));
+      const inflight = this.mounting.get(id);
+      // Mounting already (another sync, a reload): wait for that one rather than reporting done before it is.
+      if (inflight) { mounts.push(inflight); continue; }
+      const m = this.mountDevice(w.ref, w.track, w.slot).finally(() => this.mounting.delete(id));
+      this.mounting.set(id, m);
+      mounts.push(m);
     }
     this.emit();
     // A sampler that moved to another track needs that track's samples.
@@ -607,8 +647,97 @@ export class Studio {
   async reload(instanceId: string): Promise<void> {
     this.failed.delete(instanceId);
     const s = this.devices.get(instanceId);
-    if (s) { s.handle.close(); this.devices.delete(instanceId); this.sidechains.failTrack(s.info.track); }
+    if (s) { this.devices.delete(instanceId); s.handle.close(); this.sidechains.failTrack(s.info.track); }
     await this.syncDevices();
+  }
+
+  /**
+   * Reload a module and check it really runs again: it must reach ready and then answer render requests (blocks
+   * coming back), not just mount. `answering` is null when the audio engine is not asking for blocks (audio off),
+   * so it cannot be told.
+   */
+  async reloadVerified(instanceId: string, ms = 8000): Promise<ModuleHealth> {
+    await this.reload(instanceId);
+    return this.verify(instanceId, ms);
+  }
+
+  /** Wait for a module to be ready, then for blocks to come back from it. */
+  async verify(instanceId: string, ms = 4000): Promise<ModuleHealth> {
+    const end = performance.now() + ms;
+    for (;;) {
+      const s = this.devices.get(instanceId);
+      if (s?.ready || s?.info.status === 'stopped' || this.failed.has(instanceId) || performance.now() > end) break;
+      await sleep(40);
+    }
+    const s = this.devices.get(instanceId);
+    if (s?.ready && s.info.status !== 'stopped') {
+      const from = s.blocks;
+      const until = Math.min(end, performance.now() + 1200);
+      while (performance.now() < until && s.blocks === from && (s.info.status as DeviceStatus) !== 'stopped' && this.devices.get(instanceId) === s) await sleep(40);
+    }
+    return this.healthOf(instanceId);
+  }
+
+  /** One module's state as the agent and the health panel read it. */
+  healthOf(instanceId: string): ModuleHealth {
+    const s = this.devices.get(instanceId), f = this.failed.get(instanceId);
+    const info = s?.info ?? f;
+    const ticking = performance.now() - this.lastWatch < 1000;
+    const since = s ? Math.round(performance.now() - s.lastBlockAt) : null;
+    const state: ModuleHealth['state'] = !info ? 'missing' : info.status === 'stopped' ? 'stopped' : !s?.ready ? 'loading'
+      : !ticking ? 'idle' : s.blocks > 0 && since !== null && since < 1000 ? 'running' : 'not answering';
+    return {
+      id: instanceId, kind: info?.kind ?? '', track: info?.track ?? -1, slot: info?.slot ?? -1, title: info?.hello?.name ?? info?.kind ?? '',
+      state, ...(info?.error ? { error: info.error } : {}), blocks: s?.blocks ?? 0, last_block_ms: since,
+      answering: state === 'idle' || state === 'loading' ? null : state === 'running',
+      restarts: (this.restarts.get(instanceId) ?? []).length,
+    };
+  }
+
+  /** Every module in the project, mounted or not. */
+  health(): ModuleHealth[] {
+    const ids: string[] = [];
+    for (const c of allChains(this.project)) { if (c.instrument) ids.push(c.instrument.id); c.effects.forEach((e) => ids.push(e.id)); }
+    return ids.map((id) => this.healthOf(id));
+  }
+
+  /**
+   * Reload modules one at a time (all stopped ones by default) and verify each: loading many frames at once stalls
+   * the page, and the stall itself used to stop the modules that were fine. Sequential is slower and reliable.
+   */
+  async recover(ids?: readonly string[]): Promise<ModuleHealth[]> {
+    const want = ids ?? this.health().filter((h) => h.state === 'stopped' || h.state === 'not answering').map((h) => h.id);
+    const out: ModuleHealth[] = [];
+    for (const id of want) {
+      const h = await this.reloadVerified(id);
+      this.log(id, h.state === 'running' || h.state === 'idle' ? 'recovered' : 'gave up', h.error ?? h.state);
+      out.push(h);
+    }
+    return out;
+  }
+
+  private log(id: string, what: Studio['healthLog'][number]['what'], reason: string): void {
+    const info = this.devices.get(id)?.info ?? this.failed.get(id);
+    this.healthLog.push({ at: Date.now(), id, kind: info?.kind ?? '', track: info?.track ?? -1, slot: info?.slot ?? -1, what, reason });
+    while (this.healthLog.length > 24) this.healthLog.shift();
+  }
+
+  /**
+   * A module stopped: restart it once on its own after a moment, unless it already restarted twice in the last
+   * minute (a module that keeps throwing stays stopped with its error, for a person or the agent to look at).
+   */
+  private autoRecover(s: Session, reason: string): void {
+    const id = s.info.instanceId;
+    this.log(id, 'stopped', reason);
+    if (/bad hello|not allowed in this slot|no common encoding|unknown device/.test(reason)) return; // will fail the same way
+    const now = performance.now();
+    const recent = (this.restarts.get(id) ?? []).filter((t) => now - t < 60000);
+    if (recent.length >= 2) { this.log(id, 'gave up', `stopped ${recent.length + 1} times in a minute: ${reason}`); return; }
+    this.restarts.set(id, [...recent, now]);
+    setTimeout(() => {
+      if (this.exporting || this.devices.get(id) !== s || s.info.status !== 'stopped' || !this.currentRef(id)) return;
+      void this.reloadVerified(id).then((h) => this.log(id, h.state === 'running' || h.state === 'idle' ? 'restarted' : 'gave up', h.error ?? h.state));
+    }, 400);
   }
 
   /** Devices resolved from napplet addresses this session (address → verified bytes). */
@@ -830,7 +959,7 @@ export class Studio {
     const now = this.currentRef(ref.id);
     if (!now) { handle.close(); return; }
     if (now.kind !== ref.kind) { handle.close(); setTimeout(() => void this.syncDevices(), 0); return; }
-    const s: Session = { info, handle, encoding: 'f32', ready: false, outstanding: 0, lastReply: performance.now(), sent: new Set() };
+    const s: Session = { info, handle, encoding: 'f32', ready: false, outstanding: 0, lastReply: performance.now(), blocks: 0, lastBlockAt: 0, sent: new Set() };
     this.devices.set(ref.id, s);
     this.emit();
     handle.onClosed((reason) => { if (this.devices.get(ref.id) === s) this.stopDevice(s, `channel closed: ${reason}`); });
