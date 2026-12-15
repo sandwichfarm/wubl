@@ -6,6 +6,7 @@
  * Pacing is driven by audio clock messages, never by device or page timers,
  * so background-tab timer throttling stays out of the audio path.
  */
+import { LevelWindow } from './levels.ts';
 import { BusRouter, LiveFifo, MASTER_CHAIN, RETURN_A, RINGS, Scheduler, SidechainRouter, TICKS_PER_BAR, TRACKS, allChains, busesLive, chainEffects, compileTempo, dbToGain, encodeWav, findModule, frameAt, isReturn, mergeEvents, mixInto, newId, projectGains, resample, SAMPLE_RATE as STORE_RATE, resolveSidechains, songFrame, type BlockPlan, type DeviceRef, type Project, type Track } from '@wubl/engine';
 import { DeviceHost, isNappletAddress, resolveDevice, type DeviceHandle, type ResolvedDevice } from '@wubl/host';
 import { validTorusAction, type TorusSnapshot, type TorusAction, checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type DeviceEvent, type Encoding, type Hello } from '@wubl/protocol';
@@ -127,6 +128,8 @@ export class Studio {
   /** Metronome on/off: clicks are mixed in the worklet after the master gain while the transport plays. Never in export. */
   metronome = false;
   private jobs = new Map<string, ChainJob>();
+  /** Open level windows (agent `get_levels` calls): fed while open, never during an export. */
+  private readonly levelTaps = new Set<LevelWindow>();
   private lastStarved: number[] = Array(RINGS).fill(0);
   private lastStarveAt = 0;
   private incCount = 0;
@@ -249,6 +252,7 @@ export class Studio {
     }
     if (m.t === 'meters' && m.peaks && m.master && m.starved) {
       this.meters = { peaks: m.peaks, master: m.master, starved: m.starved };
+      if (!this.exporting) for (const w of this.levelTaps) w.meters(m.peaks, m.master);
       let delta = 0;
       m.starved.forEach((v, i) => { delta += v - (this.lastStarved[i] ?? 0); });
       this.lastStarved = m.starved;
@@ -287,6 +291,13 @@ export class Studio {
     }
   }
 
+  /** Measure levels until the returned window is closed: every module's output, each chain's, the strips, the notes. */
+  openLevels(): { readonly window: LevelWindow; close(): void } {
+    const w = new LevelWindow();
+    this.levelTaps.add(w);
+    return { window: w, close: () => { this.levelTaps.delete(w); } };
+  }
+
   private sessionAt(track: number, slot: number): Session | undefined {
     for (const s of this.devices.values()) if (s.info.track === track && s.info.slot === slot) return s;
     return undefined;
@@ -311,6 +322,10 @@ export class Studio {
       }
       const events = mergeEvents(notes, plan.params.get(t.instrument.id));
       const fxEvents = t.effects.map((fx) => plan.params.get(fx.id) ?? []);
+      if (this.levelTaps.size && !this.exporting) {
+        const ons = events.reduce((n, e) => n + (e.kind === 'on' ? 1 : 0), 0);
+        for (const w of this.levelTaps) w.noteOns(track, ons);
+      }
       this.jobs.set(`${track}:${plan.t0}`, { track, t0: plan.t0, frames: plan.frames, bpm: plan.bpm, playing: plan.playing, fxEvents, stage: 0 });
       const render = { t0: plan.t0, frames: plan.frames, events, bpm: plan.bpm, playing: plan.playing };
       // Sidechains go only to an instrument that declared one.
@@ -344,6 +359,7 @@ export class Studio {
     const plan = this.busPlans.get(key);
     this.busPlans.delete(key);
     const frames = plan?.frames ?? pcm.length / 2;
+    if (!this.exporting) for (const w of this.levelTaps) w.input(chain, pcm);
     const job: ChainJob = { track: chain, t0, frames, bpm: plan?.bpm ?? this.project.bpm, playing: plan?.playing ?? false, fxEvents: plan?.fxEvents ?? [], stage: 0 };
     const next = this.nextStage(chain, 0);
     if (!next) { this.chainDone(job, pcm); return; }
@@ -377,6 +393,7 @@ export class Studio {
     const key = `${s.info.track}:${t0}`;
     const job = this.jobs.get(key);
     if (!job || job.stage !== s.info.slot) return; // stale (chain changed mid-flight)
+    if (!this.exporting) for (const w of this.levelTaps) w.stage(job.track, job.stage, pcm);
     const next = this.nextStage(job.track, job.stage);
     if (next) {
       job.stage = next.info.slot;
@@ -390,6 +407,7 @@ export class Studio {
   /** A chain's output for a block: to its listeners (sidechains, buses) and to its mixer ring. */
   private chainDone(job: ChainJob, pcm: Float32Array): void {
     const t0 = job.t0;
+    if (!this.exporting) for (const w of this.levelTaps) w.output(job.track, pcm);
     if (job.track < TRACKS) {
       // The chain output, pre-fader, to the instruments sidechained to this track (a copy: the block is transferred below).
       if (this.sidechains.wants(job.track, t0)) this.sidechains.deliver(job.track, t0, pcm.slice());
