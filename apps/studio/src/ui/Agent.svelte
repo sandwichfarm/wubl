@@ -4,6 +4,7 @@
   import type { AgentEntry } from '../agent/claude.ts';
   import { modelOf, STATUS_LABEL, usable, type Connection } from '../agent/connections.ts';
   import { roughTokens } from '../agent/history.ts';
+  import { line as usageLine, tokens, total, usd, type RequestRecord, type Totals } from '../agent/usage.ts';
   import { when } from '../projects.ts';
   import { TOOLS } from '../agent/tools.ts';
   import { turnState } from '../history-view.ts';
@@ -31,6 +32,20 @@
   const blocked = $derived.by(() => { void a.version; void a.vaultState; return a.blocked; });
   const ready = $derived(!blocked);
   const ctx = $derived.by(() => { void a.version; const t = roughTokens(a.current.history); return t ? `~${t < 1000 ? t : `${Math.round(t / 1000)}k`} tokens` : ''; });
+  /** Token use: each request's meter (shown before the entries its reply wrote), the current turn, the whole conversation. */
+  const usage = $derived.by(() => {
+    void a.version;
+    const reqs = [...a.current.requests];
+    const at = new Map<number, RequestRecord[]>();
+    for (const r of reqs) at.set(r.at, [...(at.get(r.at) ?? []), r]);
+    const start = a.current.turn?.start;
+    return { at, tail: reqs.filter((r) => r.at >= entries.length), turn: start === undefined ? null : total(reqs.filter((r) => r.at >= start)), all: total(reqs), waiting: a.current.waiting };
+  });
+  const secs = (ms: number) => `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)}s`;
+  const reqTitle = (r: RequestRecord) => r.usage
+    ? `${r.model} · prompt ${r.usage.input} tokens (${r.usage.cacheRead} read from cache, ${r.usage.cacheWrite} written to cache) · reply ${r.usage.output} tokens${r.usage.reasoning ? ` (${r.usage.reasoning} thinking)` : ''}${r.usage.cost !== undefined ? ` · ${usd(r.usage.cost)}` : ''} · ${secs(r.ms)}${r.retries ? ` · ${r.retries} retr${r.retries === 1 ? 'y' : 'ies'}` : ''}`
+    : `${r.model} · the provider reported no token counts · ${secs(r.ms)}`;
+  const totalTitle = (t: Totals, what: string) => `${what}: ${t.requests} request${t.requests === 1 ? '' : 's'} · ${t.input} prompt tokens (${t.cacheRead} from cache) · ${t.output} reply tokens${t.cost !== undefined ? ` · ${usd(t.cost)}` : ''}${t.unknown ? ` · ${t.unknown} without counts` : ''}${t.retries ? ` · ${t.retries} retries` : ''} · latest prompt ${t.context} tokens`;
   /** A usable connection to offer while the keys are locked (a local one, say). */
   const fallback = $derived.by(() => { void a.version; return a.connections.find((c) => c.id !== active?.id && usable(a.status(c))); });
   const IDEAS = [
@@ -153,7 +168,11 @@
           {#if a.unprotected && a.vaultState === 'off'}<p class="note">{a.unprotected} key{a.unprotected === 1 ? ' is' : 's are'} stored unencrypted in this {a.desktop ? 'app' : 'browser'}. <button class="btn" data-protect onclick={() => (a.view = 'setup')}>PROTECT KEYS</button></p>{/if}
         </div>
       {/if}
+      {#snippet meter(rs: RequestRecord[])}
+        {#each rs as r, j (j)}<div class="req" data-req title={reqTitle(r)}>{r.usage ? usageLine(r.usage) : '↑? ↓?'} · {secs(r.ms)}{r.retries ? ` · ↻${r.retries}` : ''}</div>{/each}
+      {/snippet}
       {#each entries as e, i (i)}
+        {#if usage.at.has(i)}{@render meter(usage.at.get(i)!)}{/if}
         {#if conv.resumedAt !== null && i === conv.resumedAt}<div class="div" data-resumed>{conv.resumedFrom ? when(conv.resumedFrom).toUpperCase() : ''} · RESUMED · {kept} MESSAGE{kept === 1 ? '' : 'S'} KEPT</div>{/if}
         {#if e.kind === 'user'}<div class="u">{e.text}</div>
         {:else if e.kind === 'text'}<div class="t">{e.text}</div>
@@ -161,12 +180,14 @@
         {:else if e.kind === 'note'}<div class="div b" data-switched>{e.text.toUpperCase()}</div>
         {:else}
           <details class="tool" class:fail={failed(e)}>
-            <summary><span class="st">{!e.done ? '···' : failed(e) ? '!' : '✓'}</span><span class="tl">{line(e)}</span></summary>
+            <summary><span class="st">{!e.done ? '···' : failed(e) ? '!' : '✓'}</span><span class="tl">{line(e)}</span>{#if e.tokens !== undefined}<span class="tk" data-tool-tokens title="About {e.tokens} tokens: this call's arguments and result, carried in every later request of this conversation">~{tokens(e.tokens)}</span>{/if}</summary>
             <pre>{JSON.stringify(e.error ? { error: e.error } : e.result, null, 1)}</pre>
           </details>
         {/if}
       {/each}
       {#if conv.resumedAt !== null && conv.resumedAt === entries.length}<div class="div" data-resumed>{conv.resumedFrom ? when(conv.resumedFrom).toUpperCase() : ''} · RESUMED · {kept} MESSAGE{kept === 1 ? '' : 'S'} KEPT</div>{/if}
+      {@render meter(usage.tail)}
+      {#if usage.waiting}<div class="wait" data-waiting>waiting {secs(usage.waiting.ms)} · {usage.waiting.why} · try {usage.waiting.attempt} of {usage.waiting.of}</div>{/if}
       {#if a.orphaned}<div class="warn" data-orphaned><b>{a.orphaned}</b>, which this conversation used, was deleted. It continues on the connection below.</div>{/if}
       {#if turn}
         <div class="turn" data-turn>
@@ -221,7 +242,12 @@
           {#if active}<span class="dot" style:background={active.color}></span>{active.name}<span class="m">{modelOf(active)}</span>{#if a.status(active) === 'locked'}<span class="tag locked">🔒</span>{/if}
           {:else}<span class="m">no connection</span>{/if}<span class="m">{picker ? '▴' : '▾'}</span>
         </button>
-        <span class="ctx" title="Rough size of what the model sees">{ctx}</span>
+        {#if usage.all.requests && usage.all.requests > usage.all.unknown}
+          <span class="ctx use" data-usage>
+            {#if usage.turn}<span data-usage-turn title={totalTitle(usage.turn, 'This turn')}>TURN {usageLine(usage.turn, false)}</span>{/if}
+            <span data-usage-all title={totalTitle(usage.all, 'This conversation')}>ALL {usageLine(usage.all, false)} · ctx {tokens(usage.all.context)}</span>
+          </span>
+        {:else}<span class="ctx" title="Rough size of what the model sees">{ctx}</span>{/if}
       </div>
     </div>
   {/if}
@@ -313,6 +339,11 @@
   .chip.open { border-color: var(--text); }
   .chip .m { color: var(--muted); font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
   .ctx { margin-left: auto; color: var(--muted); font-size: 9px; white-space: nowrap; }
+  .ctx.use { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; overflow: hidden; }
+  .ctx.use span { overflow: hidden; text-overflow: ellipsis; max-width: 100%; cursor: default; }
+  .tk { margin-left: auto; flex-shrink: 0; color: var(--muted); font-size: 9.5px; }
+  .req { align-self: flex-end; color: #5C5C68; font-size: 9px; cursor: default; }
+  .wait { color: var(--yellow); font-size: 10px; }
   .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; display: inline-block; }
   .pop { position: absolute; left: 8px; right: 8px; bottom: calc(100% + 4px); background: var(--card); border: 1px solid var(--line2); border-radius: 4px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.7); padding: 3px; z-index: 5; display: flex; flex-direction: column; }
   .ph { display: flex; justify-content: space-between; padding: 6px 7px 4px; font: 700 8.5px var(--mono); letter-spacing: 0.12em; color: var(--muted); }

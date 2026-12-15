@@ -22,13 +22,31 @@ Tempo points play when the timeline plays. When you play from GROOVE, the **BPM*
 
 ## Automate a parameter
 
-Each track can show an automation lane on the TIMELINE, under its own lane.
+Each track can show automation lanes on the TIMELINE, under its own lane: one, or several stacked so you can compare them.
 
-1. Click **▸** on the track's header, or right-click the header and choose **Show automation**.
-2. In the lane header, **↳ TRACK AUTOMATION**, pick the parameter from the list. It lists every parameter of the track's modules.
+1. Click **A** on the track's header. Or right-click the track's header, its lane or one of its regions and choose **Show automation**.
+2. In the lane header, click the parameter button (**module PARAM ▾**). A list opens with a filter: type a few letters of the module or parameter name, use **↑ ↓** to move and **ENTER** to choose. Parameters that already have points are listed first, under **AUTOMATED**, with a dot in the track's colour and their point count. Where a module repeats a name, such as the drum voices' TUNE, the name says which one: **KICK TUNE**, **SNARE TUNE**.
 3. Click in the lane to add points. They snap to sixteenths; hold **⇧** for finer steps.
 
 Drag a point to move it. **⌥-click** it to remove it, or select it and press **BACKSPACE**. Between points the value moves in a straight line, and it holds before the first point and after the last.
+
+### Several lanes on one track
+
+- In the list, the circle at the end of each row shows that parameter as a lane of its own, under the others, and hides it again. **⇧ENTER** does the same for the highlighted row. The list stays open so you can pick several.
+- **+** in the lane header opens the list to add another lane. **×** hides just that lane.
+- **SHOW ALL** at the top of the list opens a lane for every automated parameter on the track. **HIDE ALL** hides every lane on the track.
+- Each lane names its parameter in its top-left corner.
+
+### Show and hide lanes
+
+- **▸ AUTOMATION**, at the top left of the TIMELINE beside the loop button, opens a lane on every track. Click it again to hide them all. **⇧A** does the same from any view, and opens the TIMELINE if it isn't showing.
+- **≡**, next to it, shows every automated parameter on every track as its own lane. **⌥⇧A** does the same, and pressed again hides them.
+- **✕** hides every lane on every track.
+- **Show all automation**, **Show every automated lane** and **Hide all automation** are in the right-click menus of track headers, lanes and regions. When a track automates more than one parameter, they also offer **Show all N automated lanes** for that track.
+- Right-click an automation lane to hide it, keep only it, clear its points, or also show another of the track's parameters that has points. Right-click a point to delete it.
+- A track's **A** button is underlined in the track's colour when it has automation, even while its lanes are hidden. Its tooltip says how many parameters are automated.
+
+When the lanes don't fit, the TIMELINE scrolls up and down. The ruler, the TEMPO row and the markers stay in place.
 
 Automation plays only while the track plays from the timeline. If you launch a clip on the track in GROOVE, the track leaves the timeline, and its automation with it, until you hand it back.
 

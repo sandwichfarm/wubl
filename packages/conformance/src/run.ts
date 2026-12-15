@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -35,20 +35,24 @@ export interface RunOptions extends PageOptions {
   readonly browser?: Browser;
 }
 
-const here = dirname(fileURLToPath(import.meta.url));
-const require = createRequire(import.meta.url);
+// Resolved when first used, so importing this module works where `import.meta.url` is not a file.
+const here = (): string => dirname(fileURLToPath(import.meta.url));
+const resolveDep = (id: string): string => createRequire(import.meta.url).resolve(id);
+
+/** The in-page harness: `page.ts` from source (workspace, JSR), `page.js` from the compiled npm package. */
+const pageEntry = (): string => (existsSync(join(here(), 'page.ts')) ? join(here(), 'page.ts') : join(here(), 'page.js'));
 
 let pageBundle: Promise<string> | null = null;
 function bundle(): Promise<string> {
   pageBundle ??= build({
-    entryPoints: [join(here, 'page.ts')], bundle: true, write: false, format: 'iife', target: 'es2022', legalComments: 'none',
+    entryPoints: [pageEntry()], bundle: true, write: false, format: 'iife', target: 'es2022', legalComments: 'none',
   }).then((r) => r.outputFiles[0]!.text);
   return pageBundle;
 }
 
 /** Path to upstream's `napplet-conformance` CLI (@napplet/conformance-cli). */
 export function upstreamCli(): string {
-  return join(dirname(require.resolve('@napplet/conformance-cli/package.json')), 'dist/cli.js');
+  return join(dirname(resolveDep('@napplet/conformance-cli/package.json')), 'dist/cli.js');
 }
 
 /** Run upstream napplet-conformance on one HTML artifact (staged as index.html). */

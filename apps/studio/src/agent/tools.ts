@@ -211,9 +211,9 @@ export const TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'transport',
-    description: 'Run the transport: play or stop, launch a clip (track + slot) or a scene, stop every clip, or set the tempo.',
+    description: 'Run the transport: play or stop, launch a clip (track + slot) or a scene, stop every clip, or set the tempo. A clip launched while stopped plays groove-only: the timeline stays silent and the song parked, and the transport stops when the last clip stops; play_song brings the song in under it (record on: the song plays along from the start).',
     inputSchema: obj({
-      action: { type: 'string', enum: ['play', 'stop', 'launch_clip', 'launch_scene', 'stop_clips', 'tempo'] },
+      action: { type: 'string', enum: ['play', 'stop', 'launch_clip', 'launch_scene', 'stop_clips', 'play_song', 'tempo'] },
       track: { type: 'integer', minimum: 1, maximum: TRACKS }, slot: { type: 'integer', minimum: 1, maximum: SCENES },
       scene: { type: 'integer', minimum: 1, maximum: SCENES }, bpm: { type: 'number', minimum: 20, maximum: 300 },
     }, ['action']),
@@ -231,8 +231,9 @@ export const TOOLS: readonly AgentTool[] = [
         }
         case 'launch_scene': store.launchScene(intIn(a.scene, 1, SCENES, 'scene') - 1); break;
         case 'stop_clips': store.stopAll(); break;
+        case 'play_song': store.joinSong(); break;
         case 'tempo': store.setBpm(numIn(a.bpm, 20, 300, 'bpm')); break;
-        default: throw new ToolError('action must be play, stop, launch_clip, launch_scene, stop_clips or tempo');
+        default: throw new ToolError('action must be play, stop, launch_clip, launch_scene, stop_clips, play_song or tempo');
       }
       return { ok: true, bpm: store.project.bpm, playing: store.studio.scheduler.playing };
     },

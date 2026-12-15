@@ -18,6 +18,8 @@ import type { SampleInfo } from './samples.ts';
 
 // ------------------------------------------------------------------ layout
 
+/** One automation lane: a module (by device id) and one of its params. */
+export type AutoSel = { device: string; param: string };
 export type CentreView = 'groove' | 'timeline' | 'mix' | 'tracker';
 export type BottomView = 'roll' | 'steps' | 'tracker' | 'chain' | 'surface' | 'deck' | 'wave';
 export type RightView = 'params' | 'inspect' | 'surface' | 'agent';
@@ -121,6 +123,8 @@ export class Store {
   xruns = $state(0);
   incPerSec = $state(0);
   playing = $state(false);
+  /** Started by a clip launch: only GROOVE clips sound and the song is parked at the cue (see `joinSong`). */
+  grooveOnly = $state(false);
   exportProgress = $state<number | null>(null);
   /** Live input (for sidechains): off until armed by a click, which asks for the microphone. */
   live = $state<LiveState>('off');
@@ -205,6 +209,8 @@ export class Store {
       this.burst.inst = inst; this.burst.at = now;
       this.editRef(inst, update, `surface:${inst}:${this.burst.start}`);
     };
+    // A groove-only run keeps going while an audio take records, even with no clip left playing.
+    this.studio.scheduler.hold = () => this.take !== null;
     this.studio.onTorusGesture = (instance, before, changes) => {
       if (!this.rec || !changes.length) return;
       const track = this.project.tracks.findIndex(t => t.instrument?.id === instance);
@@ -259,6 +265,7 @@ export class Store {
       this.audioRunning = this.studio.audio.running;
       const s = this.studio.scheduler;
       this.playing = s.playing;
+      this.grooveOnly = s.grooveOnly;
       this.tick = s.tickAtFrame(f);
       this.songTick = s.songTickAtFrame(f);
       this.tracks = this.project.tracks.map((t, i) => {
@@ -460,8 +467,9 @@ export class Store {
   clearAutomation(device: string, param: string): void { this.editArrangement((a) => arr.clearAutomation(a, device, param)); }
   setSceneFollow(row: number, follow: SceneFollow | null): void { this.edit((p) => arr.setSceneFollow(p, row, follow)); }
 
-  /** UI only: the automation lane each track shows (by track id), and which (module, param) it draws. */
-  autoShown = $state.raw<Record<string, { device: string; param: string }>>({});
+  /** UI only: the automation lanes each track shows (by track id), top to bottom, each a (module, param). A track
+   * with no lane open has no key (never an empty list). */
+  autoShown = $state.raw<Record<string, AutoSel[]>>({});
   /** Every param a track's modules declare, for the lane picker. */
   automatable(i: number): { device: string; param: string; module: string; name: string; min: number; max: number; def: number }[] {
     const t = this.project.tracks[i];
@@ -472,17 +480,101 @@ export class Store {
       return (h?.params ?? []).map((s) => ({ device: d.id, param: s.id, module, name: s.name, min: s.min, max: s.max, def: s.default }));
     });
   }
-  /** Open (or close) a track's automation lane; opening picks its first lane with points, else its first param. */
-  showAutomation(i: number, on = !this.autoShown[this.project.tracks[i]?.id ?? ''], pick?: { device: string; param: string }): void {
+  /** A track's lanes with points, in the order the arrangement keeps them. */
+  private automatedOf(i: number): AutoSel[] {
+    return arr.trackLanes(this.project, i).filter((l) => l.points.length > 0).map((l) => ({ device: l.device, param: l.param }));
+  }
+  /** The lane a track opens on: its first automated param, else its first param. */
+  private firstLane(i: number): AutoSel | null {
+    const lane = this.automatedOf(i)[0];
+    const first = this.automatable(i)[0];
+    return lane ?? (first ? { device: first.device, param: first.param } : null);
+  }
+  private setLanes(i: number, lanes: readonly AutoSel[]): void {
     const t = this.project.tracks[i];
     if (!t) return;
+    const seen = new Set<string>();
+    const list = lanes.filter((l) => { const k = `${l.device}\u0000${l.param}`; if (seen.has(k)) return false; seen.add(k); return true; });
     const { [t.id]: _, ...rest } = this.autoShown;
-    if (!on) { this.autoShown = rest; return; }
-    const lane = arr.trackLanes(this.project, i)[0];
-    const first = this.automatable(i)[0];
-    const sel = pick ?? (lane ? { device: lane.device, param: lane.param } : first ? { device: first.device, param: first.param } : null);
-    if (!sel) { this.flash(`${t.name} has no module to automate`); return; }
-    this.autoShown = { ...rest, [t.id]: sel };
+    this.autoShown = list.length ? { ...rest, [t.id]: list } : rest;
+  }
+  /** The lanes a track shows (empty when none). */
+  lanesOf(i: number): readonly AutoSel[] { return this.autoShown[this.project.tracks[i]?.id ?? ''] ?? []; }
+  /** Whether a track shows the lane for (module, param). */
+  laneShown(i: number, sel: AutoSel): boolean { return this.lanesOf(i).some((l) => l.device === sel.device && l.param === sel.param); }
+  /** Open (or close) a track's automation. With no pick, opening shows its first automated param (else its first
+   * param) and closing hides every lane it shows. With a pick, opening adds that lane under the ones already open. */
+  showAutomation(i: number, on = !this.autoShown[this.project.tracks[i]?.id ?? ''], pick?: AutoSel): void {
+    const t = this.project.tracks[i];
+    if (!t) return;
+    if (!on) { this.setLanes(i, []); return; }
+    const cur = this.lanesOf(i);
+    const sel = pick ?? (cur.length ? null : this.firstLane(i));
+    if (!sel) { if (!cur.length) this.flash(`${t.name} has no module to automate`); return; }
+    this.setLanes(i, [...cur, sel]);
+  }
+  /** Point one lane at another param (the picker): it keeps its place; if that param already has a lane, the two merge. */
+  swapAutoLane(i: number, from: AutoSel, to: AutoSel): void {
+    const cur = this.lanesOf(i);
+    const at = cur.findIndex((l) => l.device === from.device && l.param === from.param);
+    if (at < 0) { this.setLanes(i, [...cur, to]); return; }
+    this.setLanes(i, cur.map((l, k) => (k === at ? to : l)));
+  }
+  /** Hide one lane (the others stay). */
+  hideAutoLane(i: number, sel: AutoSel): void { this.setLanes(i, this.lanesOf(i).filter((l) => !(l.device === sel.device && l.param === sel.param))); }
+  /** Show or hide one lane. */
+  toggleAutoLane(i: number, sel: AutoSel): void { if (this.laneShown(i, sel)) this.hideAutoLane(i, sel); else this.setLanes(i, [...this.lanesOf(i), sel]); }
+  /** Keep only this lane on its track. */
+  onlyAutoLane(i: number, sel: AutoSel): void { this.setLanes(i, [sel]); }
+  /** How many of a track's params have automation points (shown or not). */
+  autoCount(i: number): number { return arr.trackLanes(this.project, i).filter((l) => l.points.length > 0).length; }
+  /** Whether a track shows a lane for every param it automates (and at least one). */
+  allAutomatedShown(i: number): boolean {
+    const a = this.automatedOf(i);
+    return a.length > 0 && a.every((l) => this.laneShown(i, l));
+  }
+  /** Show a lane for every param a track automates, under the lanes it already shows; or hide all its lanes.
+   * With no track: every track (tracks with no automation keep what they show). */
+  showAutomated(i: number | null, on = true): void {
+    if (i === null) {
+      if (!on) { this.autoShown = {}; return; }
+      let any = false;
+      this.project.tracks.forEach((_, k) => { const a = this.automatedOf(k); if (a.length) { any = true; this.setLanes(k, [...this.lanesOf(k), ...a]); } });
+      if (!any) this.flash('nothing is automated yet');
+      return;
+    }
+    if (!on) { this.setLanes(i, []); return; }
+    const a = this.automatedOf(i);
+    if (!a.length) { this.flash(`${this.project.tracks[i]?.name ?? 'this track'} has no automation yet`); return; }
+    this.setLanes(i, [...this.lanesOf(i), ...a]);
+  }
+  /** Whether every automated param on every track has its lane shown (and something is automated). */
+  get everyAutomatedShown(): boolean {
+    const ts = this.project.tracks.map((_, i) => i).filter((i) => this.autoCount(i) > 0);
+    return ts.length > 0 && ts.every((i) => this.allAutomatedShown(i));
+  }
+  /** Whether any track shows an automation lane. */
+  get anyAutoShown(): boolean { return this.project.tracks.some((t) => !!this.autoShown[t.id]); }
+  /** Whether every track with a module shows a lane (cheap: no module lookups, it is read while drawing). */
+  get allAutoShown(): boolean {
+    const can = this.project.tracks.filter((t) => !!t.instrument || t.effects.some(Boolean));
+    return can.length > 0 && can.every((t) => !!this.autoShown[t.id]);
+  }
+  /** Open a lane on every track (each keeps the lanes it shows, else opens its first automated param, else its first
+   * param), or close them all. Tracks with nothing to automate are skipped quietly. With no argument it toggles: all
+   * shown → hide them all, otherwise show them all (and if that would open nothing new, hide them all). */
+  showAllAutomation(on?: boolean): void {
+    if (on === false || (on === undefined && this.allAutoShown)) { this.autoShown = {}; return; }
+    const next: Record<string, AutoSel[]> = {};
+    this.project.tracks.forEach((t, i) => {
+      const cur = this.autoShown[t.id];
+      const sel = cur ? null : this.firstLane(i);
+      if (cur) next[t.id] = cur;
+      else if (sel) next[t.id] = [sel];
+    });
+    if (!Object.keys(next).length) { this.flash('no track has a module to automate'); return; }
+    if (on === undefined && Object.keys(next).length === Object.keys(this.autoShown).length) { this.autoShown = {}; return; }
+    this.autoShown = next;
   }
 
   /** Set where play starts, without moving playback. */
@@ -502,6 +594,9 @@ export class Store {
 
   /** ↩: every track a GROOVE launch took over plays its timeline again (or one track). */
   backToTimeline(track?: number): void { void this.studio.resume(); this.studio.scheduler.backToTimeline(track); }
+
+  /** Groove-only: bring the song in from the cue on the next launch quantum, under the clips playing. */
+  joinSong(): void { void this.studio.resume(); this.studio.scheduler.joinSong(); }
 
   get overridden(): number { return this.tracks.filter((t) => t.source === 'session' && !t.back).length; }
 

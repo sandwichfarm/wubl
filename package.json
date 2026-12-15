@@ -14,7 +14,9 @@
     "desktop": "node apps/desktop/start.mjs",
     "wubl": "node packages/cli/bin/wubl.mjs",
     "desktop:build": "npm ci --prefix apps/desktop --ignore-scripts --no-audit && pnpm build && cargo build --manifest-path apps/desktop/audio/Cargo.toml --release --locked && node apps/desktop/package.mjs",
-    "desktop:bench": "node apps/desktop/test/benchmark.mjs"
+    "desktop:bench": "node apps/desktop/test/benchmark.mjs",
+    "release:check": "node scripts/release/check.mjs && deno publish --dry-run --allow-dirty && node scripts/release/npm.mjs --pack && node scripts/release/smoke.mjs",
+    "release:version": "node scripts/release/version.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

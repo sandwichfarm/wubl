@@ -7,12 +7,14 @@
  * are cleared: never a pinned one and never one that is open. A cleared conversation leaves its title behind so
  * the list can say what went. Modules, projects and samples live in other databases and are never touched here.
  */
+import type { RequestRecord } from './usage.ts';
 import type { Turn } from './history.ts';
 
 export type Entry =
   | { readonly kind: 'user'; readonly text: string }
   | { readonly kind: 'text'; readonly text: string }
-  | { readonly kind: 'tool'; readonly name: string; readonly input: unknown; readonly result?: unknown; readonly error?: string; readonly done: boolean }
+  /** `tokens`: about how many tokens the call's arguments and result add to every later request (estimated from their length). */
+  | { readonly kind: 'tool'; readonly name: string; readonly input: unknown; readonly result?: unknown; readonly error?: string; readonly done: boolean; readonly tokens?: number }
   | { readonly kind: 'error'; readonly text: string }
   /** A line across the log: the conversation moved to another connection. */
   | { readonly kind: 'note'; readonly text: string };
@@ -41,7 +43,13 @@ export interface ConvMeta {
   /** When it was cleared for space (its body is gone). */
   readonly cleared?: number;
 }
-export interface ConvBody { readonly id: string; readonly entries: readonly Entry[]; readonly history: readonly Turn[] }
+export interface ConvBody {
+  readonly id: string;
+  readonly entries: readonly Entry[];
+  readonly history: readonly Turn[];
+  /** Every model request, with the entry its reply starts at: the token meters. Absent in conversations saved before them. */
+  readonly requests?: readonly RequestRecord[];
+}
 
 export interface ConvDB {
   metas(): Promise<ConvMeta[]>;

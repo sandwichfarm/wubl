@@ -1,0 +1,20 @@
+{
+  "name": "@wubl/cli",
+  "version": "0.1.0",
+  "exports": {
+    ".": "./src/index.ts",
+    "./build": "./src/build.ts"
+  },
+  "publish": {
+    "include": [
+      "src/**/*.ts",
+      "bin/*",
+      "README.md",
+      "package.json"
+    ],
+    "exclude": [
+      "src/**/*.test.ts"
+    ]
+  },
+  "license": "MIT"
+}

@@ -106,7 +106,9 @@ function stub(): any {
     removeTempo: (t: number) => s.editA((a: Arrangement) => A.removeTempo(a, t)),
     setAutomation: (d: string, p: string, pts: AutoPoint[]) => s.editA((a: Arrangement) => A.setAutomation(a, d, p, pts)),
     clearAutomation: (d: string, p: string) => s.editA((a: Arrangement) => A.clearAutomation(a, d, p)),
-    showAutomation: (i: number, _on: boolean, pick: { device: string; param: string }) => { s.autoShown = { ...s.autoShown, [s.project.tracks[i].id]: pick }; },
+    showAutomation: (i: number, _on: boolean, pick: { device: string; param: string }) => { const id = s.project.tracks[i].id; s.autoShown = { ...s.autoShown, [id]: [...(s.autoShown[id] ?? []), pick] }; },
+    hideAutoLane: (i: number, sel: { device: string; param: string }) => { const id = s.project.tracks[i].id; const rest = (s.autoShown[id] ?? []).filter((l: any) => !(l.device === sel.device && l.param === sel.param)); const { [id]: _, ...o } = s.autoShown; s.autoShown = rest.length ? { ...o, [id]: rest } : o; },
+    showAutomated: () => {},
     setSceneFollow: (r: number, f: SceneFollow | null) => { s.project = A.setSceneFollow(s.project, r, f); },
     automatable: (i: number) => (i === 0 ? [{ device: 'd1', param: 'tone', module: 'drums', name: 'TONE', min: 0, max: 1, def: 0.5 }, { device: 'f1', param: 'drive', module: 'tape', name: 'DRIVE', min: 0, max: 1, def: 0 }] : []),
   };
@@ -132,7 +134,12 @@ describe('arrange tools', () => {
   it('automation: lanes by track + chain, values inside the param range', () => {
     const s = stub();
     tool('automation').run(s, { action: 'add_lane', track: 1, chain: 1, param: 'drive' });
-    expect(s.autoShown[s.project.tracks[0].id]).toEqual({ device: 'f1', param: 'drive' });
+    expect(s.autoShown[s.project.tracks[0].id]).toEqual([{ device: 'f1', param: 'drive' }]);
+    tool('automation').run(s, { action: 'add_lane', track: 1, chain: 0, param: 'tone' });
+    expect(s.autoShown[s.project.tracks[0].id]).toEqual([{ device: 'f1', param: 'drive' }, { device: 'd1', param: 'tone' }]);
+    tool('automation').run(s, { action: 'hide_lane', track: 1, chain: 1, param: 'drive' });
+    expect(s.autoShown[s.project.tracks[0].id]).toEqual([{ device: 'd1', param: 'tone' }]);
+    expect(() => tool('automation').run(s, { action: 'hide_track' })).toThrow(/needs a track/);
     const r: any = tool('automation').run(s, { action: 'set_points', track: 1, param: 'tone', points: [{ bar: 3, value: 1 }, { bar: 1, value: 0 }] });
     expect(r.lane).toMatchObject({ track: 1, chain: 0, module: 'drums', param: 'tone', points: [{ bar: 1, value: 0 }, { bar: 3, value: 1 }] });
     expect(() => tool('automation').run(s, { action: 'set_points', track: 1, param: 'tone', points: [{ bar: 1, value: 2 }] })).toThrow(/TONE/);

@@ -1,0 +1,19 @@
+{
+  "workspace": [
+    "./packages/protocol",
+    "./packages/sdk",
+    "./packages/shim",
+    "./packages/device",
+    "./packages/conformance",
+    "./packages/cvm",
+    "./packages/cli"
+  ],
+  "compilerOptions": {
+    "lib": [
+      "deno.ns",
+      "esnext",
+      "dom",
+      "dom.iterable"
+    ]
+  }
+}

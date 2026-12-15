@@ -49,6 +49,29 @@ jobs:
       - name: Test (wubl conformance, deploy dry run)
         run: pnpm test:tooling
 
+  # The published packages (JSR @wubl/*, npm @wubl.one/*), as release.yml checks them before a
+  # tag publishes: versions agree, the JSR dry run passes, and the npm build installs and works
+  # from tarballs. Nothing is published.
+  packages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: pnpm
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: pnpm install --frozen-lockfile
+      - name: Versions agree
+        run: node scripts/release/check.mjs
+      - name: JSR dry run
+        run: deno publish --dry-run
+      - name: Build, pack and use the npm packages
+        run: node scripts/release/npm.mjs --pack && node scripts/release/smoke.mjs
+
   # docs.wubl.one: generate the reference from the code, build the portal and
   # both VitePress suites, and check them (site/scripts/check.mjs). The same
   # steps as docs.yml up to its upload, so a merged PR deploys.

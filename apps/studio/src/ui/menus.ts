@@ -23,10 +23,26 @@ export function trackMenu(store: Store, i: number, rename?: () => void): MenuEnt
     { label: 'Stop its clip', run: () => store.stopTrack(i) },
     { label: store.armed === i ? 'Disarm recording' : 'Arm for recording', hint: '⇧R', on: store.armed === i, run: () => store.toggleArm(i) },
     { label: 'Bounce to audio…', hint: '⌘B', run: () => store.openBounce(i, store.scene) },
-    { label: store.autoShown[t.id] ? 'Hide automation' : 'Show automation', hint: '▸', on: !!store.autoShown[t.id], run: () => { const open = !store.autoShown[t.id]; store.showAutomation(i); if (open && store.layout.centre.view !== 'timeline') store.setLayout((l) => ({ ...l, centre: { view: 'timeline' } })); } },
+    ...automationMenu(store, i),
     SEP,
     { label: 'Clear track', danger: true, run: () => store.clearTrack(i) },
   ];
+}
+
+/** Show / hide a track's automation lane, and every track's. Opening one also brings the TIMELINE into the centre. */
+export function automationMenu(store: Store, i: number): MenuEntry[] {
+  const t = store.project.tracks[i]!;
+  const shown = !!store.autoShown[t.id];
+  const n = store.autoCount(i);
+  const toTimeline = () => { if (store.layout.centre.view !== 'timeline') store.setLayout((l) => ({ ...l, centre: { view: 'timeline' } })); };
+  const items: (MenuEntry | null)[] = [
+    { label: shown ? 'Hide automation' : `Show automation${n ? ` (${n} automated)` : ''}`, on: shown, run: () => { store.showAutomation(i); if (!shown) toTimeline(); } },
+    n > 1 && !store.allAutomatedShown(i) ? { label: `Show all ${n} automated lanes`, run: () => { store.showAutomated(i, true); toTimeline(); } } : null,
+    store.allAutoShown ? null : { label: 'Show all automation', hint: '⇧A', run: () => { store.showAllAutomation(true); toTimeline(); } },
+    store.anyAutoShown ? { label: 'Hide all automation', hint: store.allAutoShown ? '⇧A' : undefined, run: () => store.showAllAutomation(false) } : null,
+    store.everyAutomatedShown ? null : { label: 'Show every automated lane', hint: '⌥⇧A', run: () => { store.showAutomated(null, true); toTimeline(); } },
+  ];
+  return items.filter((x): x is MenuEntry => !!x);
 }
 
 export function moduleMenu(store: Store, track: number, slot: number, ref: DeviceRef): MenuEntry[] {

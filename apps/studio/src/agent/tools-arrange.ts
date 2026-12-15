@@ -13,12 +13,12 @@ const enumOf = (xs: readonly string[]) => ({ type: 'string', enum: xs });
 const BAR = { type: 'number', minimum: 1 };
 
 const TEMPO_ACTIONS = ['list', 'add', 'move', 'set', 'ramp', 'remove'] as const;
-const AUTO_ACTIONS = ['list', 'add_lane', 'set_points', 'clear'] as const;
+const AUTO_ACTIONS = ['list', 'add_lane', 'hide_lane', 'show_automated', 'hide_track', 'show_all', 'hide_all', 'set_points', 'clear'] as const;
 const FOLLOW_TOOL_ACTIONS = ['set', 'clear'] as const;
 
 /** The parts of the store these tools use. */
 type ArrangeStore = Pick<Store, 'project' | 'arrangement' | 'tempoAt' | 'addTempo' | 'moveTempo' | 'setTempo' | 'setTempoRamp' | 'removeTempo'
-  | 'automatable' | 'setAutomation' | 'clearAutomation' | 'showAutomation' | 'autoShown' | 'setSceneFollow'>;
+  | 'automatable' | 'setAutomation' | 'clearAutomation' | 'showAutomation' | 'showAllAutomation' | 'autoShown' | 'hideAutoLane' | 'showAutomated' | 'setSceneFollow'>;
 
 const bpmIn = (v: unknown) => numIn(v, MIN_BPM, MAX_BPM, 'bpm');
 
@@ -96,7 +96,7 @@ export const ARRANGE_TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'automation',
-    description: 'Param automation on the timeline: a lane per (module, param) whose value changes over the song (it plays while the track plays its timeline). A module is track + chain (0 instrument, 1–2 effects); param is its id (describe_module lists them); values are in the param\'s own units, inside its min..max. list (every lane; with track, also that track\'s params); add_lane (shows the lane under the track, as the ▸ toggle does); set_points (points: [{bar, value}], replaces the lane; the value holds before the first and after the last point and moves in straight lines between); clear (removes the lane\'s points).',
+    description: 'Param automation on the timeline: a lane per (module, param) whose value changes over the song (it plays while the track plays its timeline). A module is track + chain (0 instrument, 1–2 effects); param is its id (describe_module lists them); values are in the param\'s own units, inside its min..max. list (every lane; with track, also that track\'s params); add_lane (shows that param\'s lane under the track, below any lanes it already shows, as the lane picker\'s eye and + do); hide_lane (hides that one lane); show_automated (a lane for every automated param, side by side: on one track, or with no track on every track, as SHOW ALL in the picker, ≡ and ⌥⇧A do); hide_track (hides every lane on one track, as HIDE ALL in the picker does); show_all / hide_all (a lane on every track / none at all, as the AUTOMATION and ✕ buttons and ⇧A do; no track or param); the show/hide actions answer with shown: [{track, lanes: [{chain, param}]}]; set_points (points: [{bar, value}], replaces the lane; the value holds before the first and after the last point and moves in straight lines between); clear (removes the lane\'s points).',
     inputSchema: obj({
       action: enumOf(AUTO_ACTIONS), track: T, chain: { type: 'integer', minimum: 0, maximum: 2 }, param: { type: 'string' },
       points: { type: 'array', maxItems: 512, items: { type: 'object', properties: { bar: BAR, value: { type: 'number' } }, required: ['bar', 'value'], additionalProperties: false } },
@@ -110,8 +110,20 @@ export const ARRANGE_TOOLS: readonly AgentTool[] = [
           ...(track !== undefined ? { params: store.automatable(track).map((x) => ({ chain: placeOf(store, x.device)?.chain ?? 0, module: x.module, param: x.param, name: x.name, min: x.min, max: x.max })) } : {}),
         };
       }
+      const shownOut = () => store.project.tracks.flatMap((t, i) => (store.autoShown[t.id] ? [{ track: i + 1, lanes: store.autoShown[t.id]!.map((l) => ({ chain: placeOf(store, l.device)?.chain ?? 0, param: l.param })) }] : []));
+      if (act === 'show_automated' || act === 'hide_track') {
+        const track = opt(a.track, track0);
+        if (act === 'hide_track' && track === undefined) throw new ToolError('hide_track needs a track (hide_all hides every lane)');
+        store.showAutomated(track ?? null, act === 'show_automated');
+        return { ok: true, shown: shownOut() };
+      }
+      if (act === 'show_all' || act === 'hide_all') {
+        store.showAllAutomation(act === 'show_all');
+        return { ok: true, shown: shownOut() };
+      }
       const { track, ref, spec } = paramOf(store, a);
       if (act === 'add_lane') store.showAutomation(track, true, { device: ref.id, param: spec.param });
+      else if (act === 'hide_lane') { store.hideAutoLane(track, { device: ref.id, param: spec.param }); return { ok: true, shown: shownOut() }; }
       else if (act === 'clear') store.clearAutomation(ref.id, spec.param);
       else {
         if (!Array.isArray(a.points) || a.points.length > 512) throw new ToolError('points must be a list of up to 512 {bar, value}');

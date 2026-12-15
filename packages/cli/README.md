@@ -2,7 +2,16 @@
 
 wubl: create, build, check, deploy and generate wubl modules. Wraps the napplet CLI (napplet/napplet, MIT) for wubl's needs.
 
-Part of wubl's [module tooling](../../docs/tooling.md).
+## Install
+
+```sh
+npm install -g @wubl.one/cli      # the `wubl` command (Node 24+)
+npx @wubl.one/cli doctor          # or without installing
+```
+
+`build`, `check`, `deploy` and `doctor` take any module directory (one with `package.json` and `src/main.ts`); `new` and `make` write into a wubl checkout's `devices/`. The command runs on Node from npm. JSR (`jsr:@wubl/cli`) carries the same code for importing `buildModule` and friends.
+
+Docs: https://docs.wubl.one/dev/reference/cli · every package: https://docs.wubl.one/dev/tooling/packages
 
 ## Credits
 

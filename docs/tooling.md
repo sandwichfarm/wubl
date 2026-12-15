@@ -14,6 +14,8 @@ fixes arrive with a version bump; nothing is forked.
 | skills (`skills/wubl-*`) | `napplet/web` skills | `wubl-module`, `wubl-check`, `wubl-deploy` over `build-wubl-device`; reuses `napplet-icon`, says which upstream skills don't apply |
 | `@wubl/cvm` | napplet/cvm (ContextVM) | the wubl device contract in the idea, fetch + sha256 check, wubl conformance on the result |
 
+The packages are published as `@wubl/*` on JSR and `@wubl.one/*` on npm (the npm `@wubl` scope is taken): protocol, sdk, shim, device, conformance, cvm and cli. See [releasing.md](releasing.md) for the names, the release workflow and the OIDC setup.
+
 NAPs a module gets: NAP-INC and NAP-THEME (napplet/naps@005a70f, merged), NAP-RESOURCE (napplet/naps#80@ae5b9c6, draft, reserved for remote samples).
 
 ## Shell detection

@@ -4,13 +4,14 @@ Every action a person can take in wubl, and the agent tool that does the same. G
 `apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
 Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
 
-164 of 174 actions have a tool; the rest say why not.
+166 of 176 actions have a tool; the rest say why not.
 
 | Area | Action | A person | Agent tool | Note |
 |---|---|---|---|---|
 | Transport | Play / stop | SPACE, ▶ | `transport.play` |  |
 | Transport | Stop | SPACE, ▶ | `transport.stop` |  |
 | Transport | Stop all clips | header ■, STOP ALL | `transport.stop_clips` |  |
+| Transport | Bring the song in under a groove-only run | +SONG chip | `transport.play_song` |  |
 | Transport | Stop one track | track ■, deck pad | `track.stop` |  |
 | Transport | Set tempo | BPM chip | `transport.tempo` |  |
 | Transport | Tap tempo | TAP | `transport.tempo` | tapping is a timing gesture; the agent sets the tempo it means |
@@ -134,7 +135,11 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Arrangement | Type a tempo point's BPM | double-click it | `tempo.set` |  |
 | Arrangement | Ramp or jump to a tempo | right-click › RAMP 1/2/4/8 BARS, JUMP | `tempo.ramp` |  |
 | Arrangement | Remove a tempo point | ⌥-click, right-click › Remove | `tempo.remove` |  |
-| Arrangement | Show a track's automation lane, pick its param | track ▸, right-click › Show automation, lane picker | `automation.add_lane` |  |
+| Arrangement | Show a track's automation lane, pick its param | track A chip, right-click a track, lane or region › Show automation, the filterable lane picker (eye, +) | `automation.add_lane` |  |
+| Arrangement | Hide one automation lane | lane × button, the picker's eye, right-click a lane › Hide this lane | `automation.hide_lane` |  |
+| Arrangement | Show every automated param as its own lane, side by side | picker SHOW ALL (one track), ≡ button, ⌥⇧A, right-click › Show every automated lane | `automation.show_automated` |  |
+| Arrangement | Hide every lane on one track | picker HIDE ALL, A chip, right-click › Hide automation | `automation.hide_track` |  |
+| Arrangement | Show or hide every track's automation lane | ▸ AUTOMATION button, ✕ button, ⇧A, right-click › Show / Hide all automation | `automation.show_all` |  |
 | Arrangement | Read automation | looking at the lanes | `automation.list` |  |
 | Arrangement | Add, move, delete automation points | click, drag, ⌫ / ⌥-click | `automation.set_points` |  |
 | Arrangement | Clear a lane | delete its points | `automation.clear` |  |

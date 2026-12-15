@@ -1,8 +1,9 @@
 // Headless check of tempo points, automation lanes and scene follow actions in the built studio: the TEMPO row
-// (click, drag, double-click to type, right-click ramp, ⌥-click), a track's automation lane (▸, the param
-// picker, click / drag / ⌫), the scene FOLLOW menu and its badge, and the agent tools (through a stand-in WebMCP
-// model context). Every edit is one labelled undo step. Writes docs/screenshots/arrange-*.png. Never opens a
-// visible window.
+// (click, drag, double-click to type, right-click ramp, ⌥-click), a track's automation lane (the A chip, the filterable
+// param picker with automated params first, lanes side by side, click / drag / ⌫), showing lanes from the lane, region and automation-lane menus, the AUTOMATION button
+// and ⇧A, the scene FOLLOW menu and its badge, and the agent tools (through a stand-in WebMCP model context). Every
+// edit is one labelled undo step. Writes docs/screenshots/arrange-*.png and automation-*.png. Never opens a visible
+// window.
 //
 //   node tests/e2e/arrange.mjs      (expects apps/studio/dist to be built)
 import { spawn } from 'node:child_process';
@@ -99,10 +100,19 @@ try {
   // ---------------------------------------------------------------- automation lane
   await page.click('[data-auto-toggle="0"]');
   await page.waitForSelector('[data-auto-lane="0"]');
-  const opts = await page.$$eval('[data-auto-head="0"] select option', (os) => os.map((o) => o.textContent));
-  check('▸ opens a lane under the track with a param picker', opts.length > 2 && opts.every((o) => o.includes(' · ')), opts.slice(0, 3).join(', '));
+  await page.click('[data-auto-pick="0"]');
+  await page.waitForSelector('[data-param-picker="0"]');
+  const opts = await page.$$eval('[data-param-picker] [data-param-row]', (os) => os.map((o) => o.dataset.paramRow));
+  check('A opens a lane under the track with a param picker', opts.length > 2 && opts.every((o) => o.includes(' · ')), opts.slice(0, 3).join(', '));
+  check('…whose filter has the keys', await ev(() => document.activeElement?.hasAttribute('data-param-filter')));
   const want = await ev(() => { const s = window.__wubl; const l = s.automatable(0); return l.find((x) => /tone/i.test(x.param)) ?? l[0]; });
-  await page.selectOption('[data-auto-head="0"] select', `${want.device}\u0000${want.param}`);
+  await page.keyboard.type(want.name);
+  await page.waitForTimeout(80);
+  const filtered = await page.$$eval('[data-param-picker] [data-param-row]', (os) => os.map((o) => o.dataset.paramRow));
+  check('typing filters the list', filtered.length >= 1 && filtered.length < opts.length && filtered.every((o) => o.toLowerCase().includes(want.name.toLowerCase())), filtered.join(', '));
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(80);
+  check('⏎ points the lane at the first match and closes the picker', !(await page.$('[data-param-picker]')) && await ev((w) => { const s = window.__wubl; const a = s.autoShown[s.project.tracks[0].id]; return a?.length === 1 && a[0].device === w.device && a[0].param === w.param; }, want));
   const lb = await (await page.$('[data-auto-lane="0"]')).boundingBox();
   const lx = (bar) => lb.x + (((bar - 1) * BAR) / total) * lb.width;
   const ly = (u01) => lb.y + lb.height * (0.9 - 0.8 * u01);
@@ -137,11 +147,169 @@ try {
   check('track menu › Show automation opens a lane', !!(await page.$('[data-auto-lane="1"]')));
   await page.click('[data-auto-toggle="1"]');
   await page.waitForTimeout(150);
-  check('▸ again closes it', !(await page.$('[data-auto-lane="1"]')));
+  check('A again closes it', !(await page.$('[data-auto-lane="1"]')));
+
+  // ---------------------------------------------------------------- showing automation: chips, menus, all at once
+  const shownN = () => ev(() => Object.keys(window.__wubl.autoShown).length);
+  const tracksN = await ev(() => window.__wubl.project.tracks.filter((_, i) => window.__wubl.automatable(i).length).length);
+  await page.click('[data-auto-toggle="0"]');
+  await page.waitForTimeout(100);
+  check('track 0\'s A chip marks it as automated while its lane is hidden', await page.$eval('[data-auto-toggle="0"]', (b) => b.classList.contains('has') && b.dataset.autoCount === '1')
+    && await page.$eval('[data-auto-toggle="1"]', (b) => !b.classList.contains('has')));
+  u = await undo();
+  const laneBox = await (await page.$('[data-lane="0"]')).boundingBox();
+  await page.mouse.click(laneBox.x + ((1.5 * BAR) / total) * laneBox.width, laneBox.y + laneBox.height / 2, { button: 'right' });
+  check('lane menu › Show automation (1 automated) and Show all automation', await menuItem('Show automation (1 automated)').isVisible() && await menuItem('Show all automation').isVisible() && !(await menuItem('Hide all automation').count()));
+  await page.waitForTimeout(100);
+  await page.screenshot({ path: join(shots, 'automation-lane-menu.png'), clip: { x: 170, y: 30, width: 970, height: 548 } });
+  await menuItem('Show automation (1 automated)').click();
+  await page.waitForTimeout(100);
+  check('…opens that track\'s lane, on its automated param', await ev((w) => { const s = window.__wubl; const a = s.autoShown[s.project.tracks[0].id]; return a?.[0]?.device === w.device && a[0].param === w.param; }, want));
+  const rb = await (await page.$('[data-lane="1"] button.rg')).boundingBox();
+  await page.mouse.click(rb.x + 6, rb.y + rb.height / 2, { button: 'right' });
+  check('with one lane open, the region menu offers both Show all and Hide all', await menuItem('Show all automation').isVisible() && await menuItem('Hide all automation').isVisible());
+  await menuItem('Show all automation').click();
+  await page.waitForTimeout(150);
+  check('region menu › Show all automation opens every track\'s lane', (await shownN()) === tracksN && tracksN > 2, `${await shownN()} / ${tracksN}`);
+  check('the track 0 lane kept its param', await ev((w) => { const s = window.__wubl; return s.autoShown[s.project.tracks[0].id]?.[0]?.param === w.param; }, want));
+  check('the AUTOMATION button reads as on', await page.$eval('[data-auto-all]', (b) => b.getAttribute('aria-pressed') === 'true' && b.textContent.includes('▾')));
+  const scroll = await ev(() => { const t = document.querySelector('.tl'); return { sh: t.scrollHeight, ch: t.clientHeight }; });
+  check('the timeline scrolls when the lanes outgrow it', scroll.sh > scroll.ch, JSON.stringify(scroll));
+  await ev(() => { document.querySelector('.tl').scrollTop = 9999; });
+  await page.waitForTimeout(100);
+  const pinned = await ev(() => { const t = document.querySelector('.tl').getBoundingClientRect().top; return Math.abs(document.querySelector('.ruler').getBoundingClientRect().top - t) < 1 && Math.abs(document.querySelector('[data-auto-all]').getBoundingClientRect().top - t) < 60; });
+  check('…with the ruler, tempo and markers rows pinned', pinned);
+  await ev(() => { document.querySelector('.tl').scrollTop = 0; });
+  await page.waitForTimeout(100);
+  await page.screenshot({ path: join(shots, 'automation-all.png'), clip: { x: 170, y: 30, width: 970, height: 548 } });
+  const al1 = await (await page.$('[data-auto-lane="1"]')).boundingBox();
+  await page.mouse.click(al1.x + al1.width * 0.5, al1.y + al1.height / 2, { button: 'right' });
+  check('an automation lane has its own menu', await menuItem('Clear this lane').isVisible() && await menuItem('Hide automation').isVisible() && await menuItem('Hide all automation').isVisible() && !(await menuItem('Show all automation').count()));
+  await page.waitForTimeout(100);
+  await page.screenshot({ path: join(shots, 'automation-lane-own-menu.png'), clip: { x: 170, y: 30, width: 970, height: 548 } });
+  await menuItem('Hide automation').click();
+  await page.waitForTimeout(100);
+  check('…Hide automation closes just that lane', (await shownN()) === tracksN - 1 && !(await page.$('[data-auto-lane="1"]')));
+  await page.click(`[data-auto-lane="0"] [data-auto-point="${8 * BAR}"]`);
+  const ptsBefore = await ev((w) => window.__wubl.arrangement.automation.find((l) => l.device === w.device && l.param === w.param).points.length, want);
+  check('with one lane hidden, the AUTOMATION button is not on', await page.$eval('[data-auto-all]', (b) => b.getAttribute('aria-pressed') === 'false'));
+  await page.keyboard.press('Shift+A');
+  await page.waitForTimeout(100);
+  check('⇧A then shows them all again', (await shownN()) === tracksN);
+  await page.click('[data-auto-all]');
+  await page.waitForTimeout(100);
+  check('the AUTOMATION button hides every lane', (await shownN()) === 0 && !(await page.$('[data-auto-lane]')));
+  await ev(() => { window.__wubl.region = null; });
+  await page.keyboard.press('Backspace');
+  await page.waitForTimeout(80);
+  check('⌫ leaves a hidden lane\'s selected point alone', (await ev((w) => window.__wubl.arrangement.automation.find((l) => l.device === w.device && l.param === w.param).points.length, want)) === ptsBefore);
+  await page.keyboard.press('Escape');
+  await ev(() => document.activeElement?.blur());
+  await page.mouse.move(1000, 880);
+  await page.waitForTimeout(100);
+  await page.screenshot({ path: join(shots, 'automation-hidden.png'), clip: { x: 170, y: 30, width: 970, height: 548 } });
+  await page.keyboard.press('Shift+A');
+  await page.waitForTimeout(100);
+  check('⇧A shows them all', (await shownN()) === tracksN);
+  await page.keyboard.press('Shift+A');
+  await page.waitForTimeout(100);
+  check('⇧A again hides them all', (await shownN()) === 0);
+  check('showing and hiding lanes is not an undo step', (await undo()) === u, `${u} → ${await undo()} ${await lastLabel()}`);
+  await ev((w) => window.__wubl.showAutomation(0, true, { device: w.device, param: w.param }), want);
+  await page.waitForTimeout(100);
   await ev(() => { const s = window.__wubl; s.select({ track: 0, scene: 0 }); s.status = ''; });
   await page.waitForTimeout(200);
   await page.mouse.move(1000, 880);
   await page.screenshot({ path: join(shots, 'arrange-tempo-automation.png') });
+
+  // ---------------------------------------------------------------- the picker: automated params first, lanes side by side
+  const other = await ev((w) => { const s = window.__wubl; return s.automatable(0).filter((x) => !(x.device === w.device && x.param === w.param)).reverse().find((x) => /cut|freq|decay|drive|pitch/i.test(x.param)) ?? s.automatable(0).at(-1); }, want);
+  await ev((o) => { const s = window.__wubl; const B = 3840; s.setAutomation(o.device, o.param, [{ tick: 0, value: o.min + (o.max - o.min) * 0.2 }, { tick: 16 * B, value: o.max }, { tick: 32 * B, value: o.min + (o.max - o.min) * 0.35 }, { tick: 48 * B, value: o.min + (o.max - o.min) * 0.9 }]); }, other);
+  await page.waitForTimeout(100);
+  await page.click('[data-auto-pick="0"]');
+  await page.waitForSelector('[data-param-picker="0"]');
+  const rows = await page.$$eval('[data-param-picker] [data-param-row]', (os) => os.map((o) => ({ name: o.dataset.paramRow, n: Number(o.dataset.automated ?? 0) })));
+  const firstPlain = rows.findIndex((r) => !r.n);
+  check('automated params float to the top of the picker, marked with their point count', rows.filter((r) => r.n).length === 2 && firstPlain === 2 && rows.slice(0, 2).every((r) => r.n >= 4), JSON.stringify(rows.slice(0, 3)));
+  check('…every param is still listed', rows.length === (await ev(() => window.__wubl.automatable(0).length)));
+  await page.keyboard.press('Shift+A');
+  await page.keyboard.press('Backspace');
+  await page.waitForTimeout(80);
+  check('keys typed in the filter never reach the studio (⇧A, ⌫)', (await shownN()) === 1 && await ev(() => document.querySelector('[data-param-filter]')?.value === ''));
+  await page.mouse.move(10, 10);
+  await page.waitForTimeout(80);
+  await page.screenshot({ path: join(shots, 'automation-picker.png'), clip: { x: 0, y: 30, width: 900, height: 520 } });
+  await page.keyboard.type(other.name.slice(0, 3).toLowerCase());
+  await page.waitForTimeout(80);
+  await page.screenshot({ path: join(shots, 'automation-picker-filter.png'), clip: { x: 0, y: 30, width: 900, height: 520 } });
+  await page.fill('[data-param-filter]', '');
+  await page.locator('[data-param-picker] [data-param-row]', { hasText: other.name }).first().locator('[data-param-eye]').click();
+  await page.waitForTimeout(80);
+  check('the eye adds that param as a second lane, side by side', await ev(() => { const s = window.__wubl; return s.autoShown[s.project.tracks[0].id]?.length === 2; }) && (await page.$$('[data-auto-lane="0"]')).length === 2);
+  check('…and the picker stays open to pick more, the filter keeping the keys', !!(await page.$('[data-param-picker]')) && await ev(() => document.activeElement?.hasAttribute('data-param-filter')));
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(80);
+  check('esc closes it', !(await page.$('[data-param-picker]')));
+  await page.click('[data-auto-pick="0"]');
+  await page.waitForSelector('[data-param-picker]');
+  await page.click('[data-auto-pick="0"]');
+  await page.waitForTimeout(80);
+  check('a second click on the param button closes the picker', !(await page.$('[data-param-picker]')));
+  const heads = await page.$$eval('[data-auto-head="0"]', (hs) => hs.map((h) => h.getBoundingClientRect().top));
+  const lanes = await page.$$eval('[data-auto-lane="0"]', (ls) => ls.map((l) => l.getBoundingClientRect().top));
+  check('each lane head lines up with its lane', heads.length === 2 && heads.every((t, k) => Math.abs(t - lanes[k]) < 1), `${heads} / ${lanes}`);
+  await page.click('[data-auto-head="0"] [data-auto-close] >> nth=0');
+  await page.waitForTimeout(80);
+  check('× hides just that lane', await ev((o) => { const s = window.__wubl; const a = s.autoShown[s.project.tracks[0].id]; return a?.length === 1 && a[0].param === o.param; }, other));
+  await page.click('[data-auto-pick="0"]');
+  await page.click('[data-show-automated]');
+  await page.waitForTimeout(80);
+  check('picker SHOW ALL shows every automated param on the track', await ev(() => { const s = window.__wubl; return s.autoShown[s.project.tracks[0].id]?.length === 2; }) && await page.$eval('[data-show-automated]', (b) => b.disabled));
+  await page.keyboard.press('Escape');
+  await ev(() => { const s = window.__wubl; const o = s.automatable(2)[0]; s.setAutomation(o.device, o.param, [{ tick: 0, value: o.min }, { tick: 3840 * 24, value: o.max }]); });
+  await page.click('[data-auto-every]');
+  await page.waitForTimeout(100);
+  check('≡ shows every automated lane on every track', await ev(() => window.__wubl.everyAutomatedShown) && (await shownN()) === 2 && await page.$eval('[data-auto-every]', (b) => b.getAttribute('aria-pressed') === 'true'));
+  await page.mouse.move(1000, 880);
+  await page.waitForTimeout(80);
+  await page.screenshot({ path: join(shots, 'automation-stacked.png'), clip: { x: 170, y: 30, width: 970, height: 548 } });
+  const sl = (await page.$$('[data-auto-lane="0"]'))[1];
+  const slb = await sl.boundingBox();
+  await page.mouse.click(slb.x + slb.width * 0.3, slb.y + slb.height / 2, { button: 'right' });
+  check('a lane menu offers Hide this lane and Only this lane', await menuItem('Hide this lane').isVisible() && await menuItem('Only this lane').isVisible());
+  await menuItem('Only this lane').click();
+  await page.waitForTimeout(80);
+  check('…Only this lane leaves one', await ev(() => { const s = window.__wubl; return s.autoShown[s.project.tracks[0].id]?.length === 1; }));
+  await page.click('[data-auto-pick="0"]');
+  await page.click('[data-hide-automated]');
+  await page.waitForTimeout(80);
+  check('picker HIDE ALL hides that track\'s lanes (the inverse of SHOW ALL)', !(await page.$('[data-auto-lane="0"]')) && !!(await page.$('[data-auto-lane="2"]')) && !(await page.$('[data-param-picker]')));
+  await page.keyboard.press('Alt+Shift+A');
+  await page.waitForTimeout(80);
+  check('⌥⇧A shows every automated lane', await ev(() => window.__wubl.everyAutomatedShown));
+  await page.click('[data-auto-none]');
+  await page.waitForTimeout(80);
+  check('✕ hides every lane (the inverse of ≡ and AUTOMATION)', (await shownN()) === 0 && await page.$eval('[data-auto-none]', (b) => b.disabled));
+  // + adds a lane from the lowest track: the picker opens upward when there is no room below, inside the window
+  const lastT = await ev(() => window.__wubl.project.tracks.length - 1);
+  await ev((i) => window.__wubl.showAutomation(i), lastT);
+  await ev(() => { document.querySelector('.tl').scrollTop = 9999; });
+  await page.waitForTimeout(100);
+  const before = await ev((i) => window.__wubl.lanesOf(i).length, lastT);
+  await page.click(`[data-auto-add="${lastT}"]`);
+  await page.waitForSelector('[data-param-picker]');
+  const pr = await ev(() => { const r = document.querySelector('[data-param-picker]').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, h: innerHeight }; });
+  check('the picker stays inside the window from the lowest lane', pr.top >= 0 && pr.bottom <= pr.h, JSON.stringify(pr));
+  await page.screenshot({ path: join(shots, 'automation-picker-add.png') });
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(80);
+  check('+ then ⏎ adds a lane under the others', (await ev((i) => window.__wubl.lanesOf(i).length, lastT)) === before + 1);
+  await ev(() => { window.__wubl.showAllAutomation(false); document.querySelector('.tl').scrollTop = 0; });
+  await page.waitForTimeout(80);
+  await ev(() => { const s = window.__wubl; s.undo(); s.undo(); });
+  await ev((w) => window.__wubl.showAutomation(0, true, { device: w.device, param: w.param }), want);
+  await page.waitForTimeout(100);
 
   // ---------------------------------------------------------------- scene follow
   await ev(() => window.__wubl.usePreset('COMPOSE'));
@@ -192,7 +360,19 @@ try {
   check('agent automation.set_points', a1?.ok === true && a1.lane.points.length === 2, JSON.stringify(a1).slice(0, 120));
   const a2 = await run('automation', { action: 'add_lane', track: 2, chain: prm.chain, param: prm.param });
   check('agent automation.add_lane shows the lane', a2.ok === true && !!(await ev(() => { const s = window.__wubl; return s.autoShown[s.project.tracks[1].id]; })));
+  const a2b = await run('automation', { action: 'show_automated', track: 2 });
+  check('agent automation.show_automated on a track', a2b.ok === true && a2b.shown?.some((x) => x.track === 2 && x.lanes.length >= 1), JSON.stringify(a2b.shown));
+  const a2c = await run('automation', { action: 'hide_lane', track: 2, chain: prm.chain, param: prm.param });
+  check('agent automation.hide_lane', a2c.ok === true && !a2c.shown?.some((x) => x.track === 2), JSON.stringify(a2c.shown));
+  await run('automation', { action: 'add_lane', track: 2, chain: prm.chain, param: prm.param });
+  const a2d = await run('automation', { action: 'hide_track', track: 2 });
+  check('agent automation.hide_track', a2d.ok === true && !a2d.shown?.some((x) => x.track === 2));
   const a3 = await run('automation', { action: 'clear', track: 2, chain: prm.chain, param: prm.param });
+  const a4 = await run('automation', { action: 'show_all' });
+  check('agent automation.show_all', a4.ok === true && a4.shown?.length === tracksN && a4.shown.every((x) => x.track >= 1 && x.lanes.length >= 1) && (await shownN()) === tracksN, JSON.stringify(a4.shown));
+  const a5 = await run('automation', { action: 'hide_all' });
+  check('agent automation.hide_all', a5.ok === true && a5.shown?.length === 0 && (await shownN()) === 0);
+  await ev((w) => window.__wubl.showAutomation(0, true, { device: w.device, param: w.param }), want);
   check('agent automation.clear', a3.lane.points.length === 0);
   const f1 = await run('scene_follow', { action: 'set', scene: 4, bars: 8, then: 'first', chance_percent: 50 });
   check('agent scene_follow.set', f1.follow?.then === 'first' && f1.follow.chance_percent === 50);
