@@ -97,7 +97,25 @@ importers:
         specifier: workspace:*
         version: link:../../packages/device
 
+  devices/fx-comp:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+
+  devices/fx-convolve:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+
   devices/fx-delay:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+
+  devices/fx-eq:
     dependencies:
       '@wubl/device':
         specifier: workspace:*
@@ -109,7 +127,25 @@ importers:
         specifier: workspace:*
         version: link:../../packages/device
 
+  devices/fx-imager:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+
+  devices/fx-limit:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+
   devices/fx-reverb:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+
+  devices/fx-saturate:
     dependencies:
       '@wubl/device':
         specifier: workspace:*
@@ -122,6 +158,12 @@ importers:
         version: link:../../packages/device
 
   devices/fx-tape:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+
+  devices/fx-transient:
     dependencies:
       '@wubl/device':
         specifier: workspace:*
