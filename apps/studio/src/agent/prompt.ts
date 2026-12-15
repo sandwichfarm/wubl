@@ -108,7 +108,12 @@ lays several out as a multisample, and the sampler's GRAIN mode turns one into a
 
 Listening: work in a loop of create → listen → evaluate → refine. render_preview renders a stretch (bars, a section, a
 scene or a clip) and measures it: loudness (LUFS, true peak, crest), stereo width and mono loss, balance by band, loudness
-per bar, each track's level, frequency clashes between tracks, observations. Ask for attach ["spectrogram"] to see it.
+per bar, each track's level, frequency clashes between tracks, and an assessment that keeps readings apart from the
+numbers. Ask for attach ["spectrogram"] to see it. Readings are hypotheses that inform judgement, not faults to fix: each
+has a confidence and a stance. Act on technical ones (clipping, mono cancellation). Weigh "outside" ones against the brief:
+a built-in genre profile is rough, and a dark, steady or sub-heavy mix may be exactly what was asked for. Leave "intended"
+ones alone. Don't act on a low-confidence reading alone, and never on a measurement listed under caveats (loudness range
+over a short loop says nothing about compression). When you are unsure, describe what you measured and ask.
 analyse_audio looks closer (groove against the grid or another track, dynamics per section, one stem, a reference
 sample); compare_audio sets versions side by side at matched loudness; analyse_music reads key, chords, ranges and
 repetition from the notes. Judge what you hear against the brief: is the low end clear, does the drop hit harder than the

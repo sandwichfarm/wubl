@@ -1,16 +1,49 @@
 <script lang="ts">
   // BRIEF: the project's creative context, where musician and agent meet. The brief, sections, roles, locks (the
   // musician's to set), notes and decisions with their reasons, and saved variants to restore.
-  import { contextOf, TICKS_PER_BAR, withoutContext } from '@wubl/engine';
+  import { contextOf, normalizeBrief, normalizeTargets, TICKS_PER_BAR, withoutContext, type TargetKey, type Targets } from '@wubl/engine';
   import type { Store } from '../state.svelte.ts';
   import { projectDiff } from '../agent/tools-context.ts';
   import { OBJECTIVE_TOOLS, report } from '../agent/tools-objective.ts';
+  import { loudness, spectrum, stereo } from '../analysis/audio.ts';
+  import { PROFILES, profileById, profileForGenres, targetsFrom } from '../analysis/judge.ts';
+  import { getSample } from '../samples.ts';
 
   let { store }: { store: Store } = $props();
   const c = $derived(contextOf(store.project));
   const b = $derived(c.brief);
   const bar = (t: number) => Math.round((t / TICKS_PER_BAR) * 100) / 100 + 1;
   let note = $state('');
+
+  // Reference targets: the musician's own ranges, or ones measured on a reference recording. Blank = the profile's.
+  const TARGET_ROWS: readonly [TargetKey, string, string][] = [
+    ['lufs', 'LOUDNESS', 'LUFS'], ['true_peak', 'TRUE PEAK', 'dBTP'], ['lra', 'RANGE', 'LU'], ['crest', 'CREST', 'dB'], ['tilt', 'TILT', 'dB/oct'],
+    ['width', 'WIDTH', '× mid'], ['low', 'LOW 20–250', 'dB'], ['low_mid', 'LOW MID', 'dB'], ['mid', 'MID', 'dB'], ['high', 'HIGH 2k+', 'dB'],
+  ];
+  const t = $derived(b?.targets);
+  const prof = $derived((t?.profile && profileById(t.profile)) || profileForGenres(b?.genre ?? [])?.profile || PROFILES[0]!);
+  let fromSample = $state('');
+  let measuring = $state(false);
+  function setTargets(fn: (t: Targets) => Record<string, unknown>, label = 'targets') {
+    store.editContext((c) => ({ ...c, brief: normalizeBrief({ ...(c.brief ?? {}), targets: normalizeTargets(fn(c.brief?.targets ?? {})) }) }), label);
+  }
+  function setEnd(k: TargetKey, end: 'min' | 'max', raw: string) {
+    const v = raw.trim() === '' ? undefined : Number(raw);
+    if (v !== undefined && !Number.isFinite(v)) return;
+    setTargets((x) => ({ ...x, [k]: { ...(x[k] ?? {}), [end]: v } }));
+  }
+  async function measure() {
+    if (!fromSample) return;
+    measuring = true;
+    try {
+      const pcm = await getSample(fromSample);
+      if (pcm) {
+        const name = store.samples.find((x) => x.id === fromSample)?.name ?? fromSample;
+        const m = targetsFrom(name, { loudness: loudness(pcm, 48000), stereo: stereo(pcm), spectrum: spectrum(pcm, 48000) });
+        setTargets((x) => ({ ...(x.profile ? { profile: x.profile } : {}), ...m }), `targets from ${name}`);
+      }
+    } finally { measuring = false; }
+  }
 
   function lockName(id: string): string {
     const p = store.project;
@@ -52,6 +85,29 @@
     {#if b.production}<dl>{#each Object.entries(b.production) as [k, v] (k)}<dt>{k.replace('_', ' ')}</dt><dd>{v}</dd>{/each}</dl>{/if}
     {#if b.constraints?.length}<ul class="con">{#each b.constraints as x (x)}<li>{x}</li>{/each}</ul>{/if}
   {:else}<p class="dim">No brief yet: ask the agent to write one with you, or describe the song below.</p>{/if}
+
+  <h4>REFERENCE TARGETS</h4>
+  <div class="tgt" data-brief-targets>
+    <p class="dim">{t && Object.keys(t).some((k) => k !== 'profile') ? `Yours${t.from ? `, measured on ${t.from}` : ''}; blanks use ${prof.name}.` : `Mixes are read against ${prof.name} (rough ranges). Set your own, or measure a reference.`}</p>
+    <div class="grid">
+      {#each TARGET_ROWS as [k, label, unit] (k)}
+        {@const own = t?.[k]}
+        {@const p = prof.ranges[k]}
+        <span class="k">{label}</span>
+        <input class:own={own?.min !== undefined} placeholder={p?.min !== undefined ? String(p.min) : '—'} value={own?.min ?? ''} onchange={(e) => setEnd(k, 'min', (e.currentTarget as HTMLInputElement).value)} onkeydown={(e) => e.stopPropagation()} aria-label="{label} min" />
+        <input class:own={own?.max !== undefined} placeholder={p?.max !== undefined ? String(p.max) : '—'} value={own?.max ?? ''} onchange={(e) => setEnd(k, 'max', (e.currentTarget as HTMLInputElement).value)} onkeydown={(e) => e.stopPropagation()} aria-label="{label} max" />
+        <span class="u">{unit}</span>
+      {/each}
+    </div>
+    <div class="row">
+      <select bind:value={fromSample} aria-label="Reference recording">
+        <option value="">measure a reference…</option>
+        {#each store.samples as x (x.id)}<option value={x.id}>{x.name}</option>{/each}
+      </select>
+      <button disabled={!fromSample || measuring} onclick={measure}>{measuring ? 'MEASURING…' : 'USE AS TARGETS'}</button>
+      {#if t}<button onclick={() => setTargets(() => ({}), 'clear targets')}>CLEAR</button>{/if}
+    </div>
+  </div>
 
   {#if c.sections?.length}
     <h4>SECTIONS</h4>
@@ -185,6 +241,16 @@
   .ostart { display: flex; flex-direction: column; gap: 3px; }
   .orow button { font: 600 9px var(--mono); background: var(--cell); color: var(--text); border: 1px solid var(--line2); border-radius: 3px; padding: 2px 6px; cursor: pointer; }
   .oerr { color: var(--orange); font-size: 10px; }
+  .tgt .dim { margin: 0 0 6px; font-size: 10px; }
+  .tgt .grid { display: grid; grid-template-columns: 78px 1fr 1fr 44px; gap: 3px 6px; align-items: center; }
+  .tgt .k { color: var(--muted); font-size: 9px; }
+  .tgt .u { color: var(--muted); font-size: 9px; }
+  .tgt input { padding: 2px 5px; font-size: 10px; }
+  .tgt input.own { border-color: var(--blue); }
+  .tgt input::placeholder { color: var(--muted); opacity: 0.6; }
+  .tgt .row { display: flex; gap: 6px; margin-top: 6px; }
+  .tgt select { flex: 1; font: 10px var(--mono); background: var(--card); color: var(--text); border: 1px solid var(--line2); border-radius: 3px; padding: 2px 4px; }
+  .tgt button { font: 600 9px var(--mono); background: var(--cell); color: var(--text); border: 1px solid var(--line2); border-radius: 3px; padding: 2px 6px; cursor: pointer; }
   .vars { list-style: none; margin: 0; padding: 0; }
   .vars li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; padding: 3px 0; }
   .vars span { color: var(--muted); font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -8,7 +8,9 @@
 import { compileTempo, contextOf, MASTER_CHAIN, RETURN_A, returnsOf, songFrame, TICKS_PER_BAR, TRACKS, type Project } from '@wubl/engine';
 import { SAMPLE_RATE, type RenderOut, type RenderWhat } from './audio/studio.ts';
 import type { Store } from './state.svelte.ts';
-import { BANDS, loudness, masking, segments, spectrum, stereo, observations, type Loudness, type Masking, type Spectrum, type Stereo } from './analysis/audio.ts';
+import { BANDS, loudness, masking, segments, spectrum, stereo, type Loudness, type Masking, type Spectrum, type Stereo } from './analysis/audio.ts';
+import { assess, type AssessInput, type Assessment } from './analysis/judge.ts';
+import type { Brief } from '@wubl/engine';
 
 /** What to render, as the agent or the pane names it. */
 export type Range =
@@ -36,6 +38,8 @@ export interface Render {
   readonly ms: number;
   /** The project that was rendered (for compare: which variant). */
   readonly project: Project;
+  /** A loop, scene or clip: material that repeats by construction. */
+  readonly loop: boolean;
 }
 
 /** The numbers the pane shows and the tools start from. */
@@ -49,7 +53,10 @@ export interface Summary {
   readonly perBar: readonly { bar: number; lufs: number | null; peak_dbfs: number | null }[];
   readonly stems: readonly { chain: number; name: string; lufs: number | null; peak_dbfs: number | null; spectrum: Spectrum }[];
   readonly masking: readonly Masking[];
-  readonly observations: readonly string[];
+  /** Measurements with their reliability, and readings of them in context (the brief, a profile, your targets). */
+  readonly assessment: Assessment;
+  /** What the assessment was made from, less the brief: re-read it when the brief or targets change. */
+  readonly assessInput: Omit<AssessInput, 'brief'>;
   readonly renderMs: number;
 }
 
@@ -133,6 +140,7 @@ export async function render(store: Store, range: Range, opts: { tail?: number; 
   const out: Render = {
     id: `r${++seq}`, label: opts.label ?? pl.label, at: Date.now(), sampleRate: r.sampleRate, bpm: p.bpm,
     master: r.pcm[0]!, stems: chains.map((c, i) => ({ ...c, pcm: r.pcm[i + 1]! })), bars, firstBar: pl.firstBar, ms, project: p,
+    loop: range.kind === 'loop' || range.kind === 'scene' || range.kind === 'clip',
   };
   renders.push(out);
   while (renders.length > KEEP) renders.shift();
@@ -141,7 +149,7 @@ export async function render(store: Store, range: Range, opts: { tail?: number; 
 
 const r2 = (x: number | null) => (x === null ? null : Math.round(x * 10) / 10);
 
-/** The analysis every render gets: loudness, stereo, spectrum, per bar, per stem, masking, observations. */
+/** The analysis every render gets: loudness, stereo, spectrum, per bar, per stem, masking, and an assessment in the context of the brief. */
 export function summarise(r: Render): Summary {
   const sr = r.sampleRate;
   const L = loudness(r.master, sr);
@@ -154,10 +162,17 @@ export function summarise(r: Render): Summary {
   });
   const audible = r.stems.filter((s, i) => stems[i]!.lufs !== null && s.chain !== MASTER_CHAIN);
   const mask = masking(audible.map((s) => ({ name: s.chain < TRACKS ? `${s.chain + 1} ${s.name}` : s.name, pcm: s.pcm })), sr, r.bars);
+  const seconds = r.master.length / 2 / sr;
+  const input: Omit<AssessInput, 'brief'> = { loudness: L, stereo: st, spectrum: sp, masking: mask, seconds, bars: r.bars.length - 1, perBarLufs: perBar.map((b) => b.lufs), loop: r.loop };
   return {
-    id: r.id, label: r.label, seconds: Math.round((r.master.length / 2 / sr) * 100) / 100, loudness: L, stereo: st, spectrum: sp, perBar, stems,
-    masking: mask, observations: observations({ loudness: L, stereo: st, spectrum: sp, masking: mask }), renderMs: r.ms,
+    id: r.id, label: r.label, seconds: Math.round(seconds * 100) / 100, loudness: L, stereo: st, spectrum: sp, perBar, stems,
+    masking: mask,
+    assessment: assess({ ...input, brief: contextOf(r.project).brief }), assessInput: input,
+    renderMs: r.ms,
   };
 }
 
 export { BANDS };
+
+/** A summary's assessment against another brief (the musician changed the brief or the targets since it rendered). */
+export const reassess = (s: Summary, brief: Brief | undefined): Assessment => assess({ ...s.assessInput, brief });
