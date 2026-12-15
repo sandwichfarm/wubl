@@ -168,6 +168,16 @@ export const PARITY: readonly ParityRow[] = [
   { area: 'MIDI', action: 'Clear a MIDI mapping', human: 'MIDI LEARN › clear', tool: 'midi_map.clear' },
   { area: 'Notes', action: 'Quantise with options', human: 'QUANTISE popover', tool: 'clip.quantise' },
   { area: 'History', action: 'Undo an agent turn', human: 'agent UNDO THIS TURN', tool: 'history.goto' },
+  // audio (issue #25)
+  { area: 'Audio', action: 'Import a sample', human: 'drop a file, FILE › Import sample', tool: 'sample.import', why: 'bytes as base64 WAV/FLAC/MP3, or a URL' },
+  { area: 'Audio', action: 'List samples', human: 'BROWSER › SAMPLES', tool: 'sample.list' },
+  { area: 'Audio', action: 'Delete a sample', human: 'SAMPLES › right-click › Delete', tool: 'sample.delete', why: 'refused while a clip uses it' },
+  { area: 'Audio', action: 'Put a sample in a slot', human: 'drag a sample onto a cell', tool: 'clip.audio' },
+  { area: 'Audio', action: 'Trim / gain / reverse', human: 'WAVE edges, GAIN chip', tool: 'clip.audio' },
+  { area: 'Audio', action: 'Slice to steps', human: 'WAVE › SLICE → STEPS', tool: 'sample.slice', why: 'transients or a grid' },
+  { area: 'Audio', action: 'Warp / stretch', human: 'WAVE or INSPECT › WARP', tool: 'sample.stretch' },
+  { area: 'Audio', action: 'Bounce to audio', human: 'right-click › Bounce to audio', tool: 'track.bounce' },
+  { area: 'Audio', action: 'Arm / record a take', human: 'ARM, ● and launch', tool: 'record.arm', why: 'the agent arms; the browser asks the person for the mic' },
 ];
 
 /** The table as markdown (docs/parity.md). */

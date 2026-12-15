@@ -8,6 +8,7 @@ import { demoProject } from '../demo.ts';
 import { downloadBlob } from '../persist.ts';
 import { starterProject } from '../starter.ts';
 import { BUILTIN_PRESETS, LAUNCH_QUANTA, PRESETS, type BottomView, type CentreView, type RightView, type Store } from '../state.svelte.ts';
+import { clipAudio, trackBounce } from './tools-audio.ts';
 import { barTicks, beats, bool, intIn, numIn, obj, oneOf, opt, slot0, str, toBar, ToolError, track0, type AgentTool } from './args.ts';
 
 const T = { type: 'integer', minimum: 1, maximum: TRACKS };
@@ -29,14 +30,14 @@ function regionAt(store: Store, track: number, id: unknown): Region {
 const regionOut = (r: Region) => ({ region: r.id, slot: r.slot + 1, start_bar: toBar(r.startTick), length_bars: r.lengthTicks / TICKS_PER_BAR, offset_beats: beats(r.offsetTicks), end_bar: toBar(regionEnd(r)) });
 const fileName = (store: Store) => store.project.name.replace(/\W+/g, '-') || 'wubl';
 
-const CLIP_ACTIONS = ['create', 'delete', 'duplicate', 'rename', 'length', 'copy', 'cut', 'paste', 'move', 'launch', 'stop', 'quantise', 'legato', 'transpose'] as const;
+const CLIP_ACTIONS = ['create', 'delete', 'duplicate', 'rename', 'length', 'copy', 'cut', 'paste', 'move', 'launch', 'stop', 'quantise', 'legato', 'transpose', 'audio'] as const;
 const SCENE_ACTIONS = ['launch', 'rename', 'duplicate', 'insert', 'delete', 'move', 'place'] as const;
-const TRACK_ACTIONS = ['rename', 'color', 'editor', 'duplicate', 'move', 'clear', 'stop', 'back_to_timeline'] as const;
+const TRACK_ACTIONS = ['rename', 'color', 'editor', 'duplicate', 'move', 'clear', 'stop', 'back_to_timeline', 'bounce'] as const;
 const MODULE_ACTIONS = ['move', 'duplicate', 'bypass', 'reload', 'copy_settings', 'paste_settings', 'reset_param', 'sidechain', 'arm_live', 'disarm_live', 'open_window', 'close_window', 'move_window', 'show_in_card'] as const;
 const TIMELINE_ACTIONS = ['place_clip', 'place_scene', 'move_region', 'trim_region', 'duplicate_region', 'delete_region', 'split_region', 'make_unique', 'copy_region', 'cut_region', 'paste_region', 'loop', 'loop_region', 'add_marker', 'remove_marker', 'cue', 'seek', 'back_to_timeline'] as const;
 const PROJECT_ACTIONS = ['new', 'demo', 'starter', 'open', 'save', 'export_audio'] as const;
 const CENTRE: readonly CentreView[] = ['groove', 'timeline', 'mix', 'tracker'];
-const BOTTOM: readonly BottomView[] = ['roll', 'steps', 'tracker', 'chain', 'surface', 'deck'];
+const BOTTOM: readonly BottomView[] = ['roll', 'steps', 'tracker', 'chain', 'surface', 'deck', 'wave'];
 const RIGHT: readonly RightView[] = ['params', 'inspect', 'surface', 'agent'];
 
 export const STUDIO_TOOLS: readonly AgentTool[] = [
@@ -67,11 +68,12 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'clip',
-    description: 'Work on the clip in a track\'s slot: create (bars), delete, duplicate (into the next free slot), rename, length (bars), copy / cut / paste (paste goes into track+slot), move (to_track, to_slot; copy: true keeps the original; a move swaps), launch, stop (the track), quantise (grid 4, 8, 16 or 32 = 1/N notes, default 16; triplet: true for the triplet grid; strength 1–100 %, default 100; ends keep (default) or snap), legato, transpose (semitones).',
-    inputSchema: obj({ action: enumOf(CLIP_ACTIONS), track: T, slot: S, to_track: T, to_slot: S, copy: { type: 'boolean' }, name: { type: 'string', maxLength: 24 }, bars: { type: 'integer', minimum: 1, maximum: 16 }, semitones: { type: 'integer', minimum: -48, maximum: 48 }, grid: { type: 'integer', enum: [4, 8, 16, 32] }, triplet: { type: 'boolean' }, strength: { type: 'integer', minimum: 1, maximum: 100 }, ends: { type: 'string', enum: ['keep', 'snap'] } }, ['action', 'track', 'slot']),
+    description: 'Work on the clip in a track\'s slot: create (bars), delete, duplicate (into the next free slot), rename, length (bars), copy / cut / paste (paste goes into track+slot), move (to_track, to_slot; copy: true keeps the original; a move swaps), launch, stop (the track), quantise (grid 4, 8, 16 or 32 = 1/N notes, default 16; triplet: true for the triplet grid; strength 1–100 %, default 100; ends keep (default) or snap), legato, transpose (semitones), audio (an audio clip: sample puts a stored sample (sample list) in the slot, which may be empty; start_seconds and length_seconds trim the region of the source; gain_db −70..24; reverse; bpm: the source tempo; warp: stretch to the song tempo (sample stretch renders it now)).',
+    inputSchema: obj({ action: enumOf(CLIP_ACTIONS), track: T, slot: S, to_track: T, to_slot: S, copy: { type: 'boolean' }, name: { type: 'string', maxLength: 24 }, bars: { type: 'integer', minimum: 1, maximum: 16 }, semitones: { type: 'integer', minimum: -48, maximum: 48 }, grid: { type: 'integer', enum: [4, 8, 16, 32] }, triplet: { type: 'boolean' }, strength: { type: 'integer', minimum: 1, maximum: 100 }, ends: { type: 'string', enum: ['keep', 'snap'] }, sample: { type: 'string' }, start_seconds: { type: 'number', minimum: 0 }, length_seconds: { type: 'number', exclusiveMinimum: 0 }, gain_db: { type: 'number', minimum: -70, maximum: 24 }, reverse: { type: 'boolean' }, bpm: { type: 'number', minimum: 20, maximum: 999 }, warp: { type: 'boolean' } }, ['action', 'track', 'slot']),
     run(store, a) {
       const act = oneOf(a.action, CLIP_ACTIONS, 'action');
       const track = track0(a.track), slot = slot0(a.slot);
+      if (act === 'audio') return clipAudio(store, track, slot, a);
       if (act !== 'create' && act !== 'paste') clipAt(store, track, slot);
       store.select({ track, scene: slot });
       switch (act) {
@@ -128,10 +130,11 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'track',
-    description: 'Work on a track: rename, color (1–8 or #rrggbb), editor (auto, roll, steps, tracker; lock: true keeps it), duplicate, move (to; copy: true for a copy), clear (everything on it), stop (its clip), back_to_timeline (hand it back from GROOVE). Volume, pan, mute and solo are set_track.',
-    inputSchema: obj({ action: enumOf(TRACK_ACTIONS), track: T, name: { type: 'string', maxLength: 12 }, color: { type: ['string', 'integer'] }, editor: enumOf(['auto', 'roll', 'steps', 'tracker']), lock: { type: 'boolean' }, to: T, copy: { type: 'boolean' } }, ['action', 'track']),
+    description: 'Work on a track: rename, color (1–8 or #rrggbb), editor (auto, roll, steps, tracker; lock: true keeps it), duplicate, move (to; copy: true for a copy), clear (everything on it), stop (its clip), back_to_timeline (hand it back from GROOVE), bounce (render to a new audio clip with the export renderer: what clip (track + slot), scene (the row `scene`, default the selected one) or loop (the timeline loop brace); for scene and loop only `track`, or every track with all_tracks: true; tap post-fx or post-fader; tail_seconds 0–30; into_track + into_slot: an empty slot, default the first empty track in the same row; stops playback while it renders). Volume, pan, mute and solo are set_track.',
+    inputSchema: obj({ action: enumOf(TRACK_ACTIONS), track: T, name: { type: 'string', maxLength: 12 }, color: { type: ['string', 'integer'] }, editor: enumOf(['auto', 'roll', 'steps', 'tracker']), lock: { type: 'boolean' }, to: T, copy: { type: 'boolean' }, what: enumOf(['clip', 'scene', 'loop']), slot: S, scene: S, all_tracks: { type: 'boolean' }, tap: enumOf(['post-fx', 'post-fader']), tail_seconds: { type: 'number', minimum: 0, maximum: 30 }, into_track: T, into_slot: S }, ['action']),
     run(store, a) {
       const act = oneOf(a.action, TRACK_ACTIONS, 'action');
+      if (act === 'bounce') return trackBounce(store, a);
       const i = track0(a.track);
       switch (act) {
         case 'rename': store.renameTrack(i, str(a.name, 'name', 12)); break;
