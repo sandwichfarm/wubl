@@ -135,7 +135,9 @@ function chatgptHost(dir, { openExternal, port = PORT, timeoutMs = TIMEOUT_MS, f
     } catch (e) {
       // Say why: 'fetch failed' alone hides the DNS, proxy or certificate error underneath.
       const why = e && e.cause ? (e.cause.code || e.cause.message || String(e.cause)) : (e && e.message) || String(e);
-      throw new Error(`OpenAI sign-in request failed: ${why}`);
+      // A refused or dropped socket on a reachable host is usually a firewall or VPN rule for this app.
+      const blocked = /ERR_INVALID_HANDLE|ERR_NETWORK_ACCESS_DENIED|ERR_CONNECTION_(REFUSED|TIMED_OUT)|EBADF|ETIMEDOUT|EHOSTUNREACH|ECONNREFUSED/.test(why);
+      throw new Error(`OpenAI sign-in request failed: ${why}${blocked ? '. Check that a firewall or VPN lets Wubl reach auth.openai.com and api.openai.com.' : ''}`);
     }
     return { status: res.status, body: await res.text() };
   }

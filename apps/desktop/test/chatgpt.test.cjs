@@ -153,5 +153,8 @@ test('auth: only OpenAI sign-in endpoints, GET or POST with a string body', asyn
   assert.equal(seen.init.headers['Content-Type'], 'application/x-www-form-urlencoded');
   assert.equal(seen.init.redirect, 'error');
   globalThis.fetch = async () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } }); };
-  await assert.rejects(host.auth({ url: 'https://auth.openai.com/x' }), /OpenAI sign-in request failed: ENOTFOUND/);
+  await assert.rejects(host.auth({ url: 'https://auth.openai.com/x' }), /OpenAI sign-in request failed: ENOTFOUND$/);
+  // Electron's net.fetch has no cause: the Chromium error is the message.
+  globalThis.fetch = async () => { throw new Error('net::ERR_INVALID_HANDLE'); };
+  await assert.rejects(host.auth({ url: 'https://auth.openai.com/x' }), /request failed: net::ERR_INVALID_HANDLE\. Check that a firewall or VPN lets Wubl reach/);
 });
