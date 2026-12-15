@@ -1,15 +1,17 @@
-# Publish wubl's packages to JSR (@wubl/*) and npm (@wubl.one/*) when a version tag is pushed.
+# Release a version tag: publish the packages to JSR (@wubl/*) and npm (@wubl.one/*), build the
+# desktop apps (desktop.yml) and create the GitHub release with their archives and SHA256SUMS.
 #
-#   node scripts/release/version.mjs 0.2.0   # bump all seven packages
-#   git commit -am "Release 0.2.0" && git tag v0.2.0 && git push origin main v0.2.0
+# version.yml starts it when a "Version packages" pull request from changesets is merged (it tags
+# the merge commit and dispatches this workflow on the tag). Pushing a vX.Y.Z tag by hand also
+# starts it. Nothing is published unless the checks, the tests and all three desktop builds pass.
 #
 # Both registries authenticate with GitHub OIDC (no tokens). npm's trusted publisher for each
 # @wubl.one package and JSR's repository link for each @wubl package must name this repository
 # (sandwichfarm/wubl) and, for npm, this file (release.yml); renaming the file breaks npm
 # publishing. See docs/releasing.md.
 #
-# Run it by hand (Actions → release → Run workflow) on a branch to check everything without
-# publishing, or on a tag with "dry run" off to retry a release; versions already published are
+# Run it by hand (Actions → release → Run workflow) on a branch to check everything, desktop builds
+# and release notes included, without publishing, or on a tag with "dry run" off to retry a release; versions already published are
 # skipped on both registries.
 name: release
 
@@ -70,8 +72,54 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
 
+  # The three desktop builds, each booted and smoke-tested, with a .sha256 per archive.
+  desktop:
+    uses: ./.github/workflows/desktop.yml
+
+  # Everything the GitHub release will carry, checked: the archives against the digests desktop.yml
+  # wrote, SHA256SUMS over them, and the notes from CHANGELOG.md. Runs on dry runs too.
+  assets:
+    needs: [verify, desktop]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          # Plain node scripts only: no pnpm here, so no package manager cache.
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: wubl-*-${{ github.sha }}
+          path: desktop
+      - name: Gather and check the archives
+        env:
+          SHA: ${{ github.sha }}
+        run: |
+          mkdir release
+          for target in linux-x64 macos-arm64 windows-x64; do
+            dir="desktop/wubl-$target-$SHA"
+            archive=$(node -p "require('./$dir/manifest.json').archive")
+            [ "$archive" = "wubl-$target.zip" ] || [ "$archive" = "wubl-$target.tar.gz" ] || { echo "unexpected archive $archive"; exit 1; }
+            (cd "$dir" && sha256sum -c "$archive.sha256")
+            cp "$dir/$archive" "$dir/$archive.sha256" release/
+            cp "$dir/manifest.json" "release/wubl-$target.manifest.json"
+          done
+          (cd release && sha256sum wubl-*.zip wubl-*.tar.gz > SHA256SUMS && sha256sum -c SHA256SUMS)
+          version=$(node -p "require('./packages/protocol/package.json').version")
+          node scripts/release/notes.mjs "$version" > release/notes.md
+          ls -l release
+          cat release/notes.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-assets
+          path: release
+          if-no-files-found: error
+
   jsr:
-    needs: verify
+    needs: [verify, assets]
     if: needs.verify.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -94,7 +142,7 @@ jobs:
         run: deno publish
 
   npm:
-    needs: verify
+    needs: [verify, assets]
     if: needs.verify.outputs.publish == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -106,6 +154,8 @@ jobs:
         with:
           node-version: 26
           registry-url: https://registry.npmjs.org
+          # This job uses npm only; without this, setup-node looks for pnpm (packageManager) and fails.
+          package-manager-cache: false
       # Trusted publishing needs npm 11.5.1 or later.
       - name: npm version
         run: |
@@ -120,17 +170,39 @@ jobs:
         run: node scripts/release/publish-npm.mjs
 
   github-release:
-    needs: [jsr, npm]
+    needs: [jsr, npm, assets]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-assets
+          path: release
+      # `gh attestation verify <archive> --repo sandwichfarm/wubl` checks these.
+      - uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: |
+            release/wubl-*.zip
+            release/wubl-*.tar.gz
+      # Created as a draft and published once every file is attached, so the latest release
+      # never lacks its downloads. Re-running updates the files and notes of an existing release.
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && exit 0
-          flags=(--generate-notes)
-          [[ "$TAG" == *-* ]] && flags+=(--prerelease)
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" "${flags[@]}"
+          cd release
+          files=(wubl-*.zip wubl-*.tar.gz wubl-*.sha256 wubl-*.manifest.json SHA256SUMS)
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "${files[@]}"
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md --draft=false
+          else
+            flags=(--draft --verify-tag --title "$TAG" --notes-file notes.md)
+            [[ "$TAG" == *-* ]] && flags+=(--prerelease)
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" "${flags[@]}" "${files[@]}"
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+          fi
+          echo "https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"

@@ -7,7 +7,35 @@ a cursor that goes everywhere.
 
 Status: **MVP**. It runs in Chromium-based browsers. Firefox and Safari are not tested yet.
 
-**Desktop preview** for Linux, macOS and Windows uses this same studio with a native Rust audio engine. After installing dependencies, run `pnpm desktop:build` and `pnpm desktop`. See [platform prerequisites and packaging](docs/native/README.md) and [web versus native benchmarks](docs/native/benchmarks.md).
+**Desktop preview** for Linux, macOS and Windows uses this same studio with a native Rust audio engine. Download it below, or build it yourself: after installing dependencies, run `pnpm desktop:build` and `pnpm desktop`. See [platform prerequisites and packaging](docs/native/README.md) and [web versus native benchmarks](docs/native/benchmarks.md).
+
+## Download
+
+The desktop app for every system is attached to the **[latest release](https://github.com/sandwichfarm/wubl/releases/latest)**, along with its changelog:
+
+| System | Download |
+|---|---|
+| macOS (Apple silicon) | [wubl-macos-arm64.zip](https://github.com/sandwichfarm/wubl/releases/latest/download/wubl-macos-arm64.zip) |
+| Windows (x64) | [wubl-windows-x64.zip](https://github.com/sandwichfarm/wubl/releases/latest/download/wubl-windows-x64.zip) |
+| Linux (x64) | [wubl-linux-x64.tar.gz](https://github.com/sandwichfarm/wubl/releases/latest/download/wubl-linux-x64.tar.gz) |
+
+Check the download before opening it. Put it in one folder with [SHA256SUMS](https://github.com/sandwichfarm/wubl/releases/latest/download/SHA256SUMS) from the same release and run:
+
+```sh
+shasum -a 256 -c SHA256SUMS --ignore-missing    # macOS
+sha256sum -c SHA256SUMS --ignore-missing        # Linux
+```
+
+```powershell
+# Windows (PowerShell): prints True when the hash matches
+(Get-FileHash .\wubl-windows-x64.zip -Algorithm SHA256).Hash -eq (Select-String wubl-windows-x64.zip .\SHA256SUMS).Line.Split(' ')[0]
+```
+
+It should print `OK` (or `True`). With the [GitHub CLI](https://cli.github.com) you can also check where the archive was built: `gh attestation verify wubl-macos-arm64.zip --repo sandwichfarm/wubl`.
+
+The apps are not signed by a publisher or notarized yet. On macOS, move `Wubl.app` to Applications and run `xattr -dr com.apple.quarantine /Applications/Wubl.app` once (or open it, then allow it under System Settings → Privacy & Security → **Open Anyway**). On Windows, SmartScreen asks first: **More info → Run anyway**.
+
+The packages for building modules are on JSR as [`@wubl/*`](https://jsr.io/@wubl) and on npm as [`@wubl.one/*`](https://www.npmjs.com/org/wubl.one), at the same version. Versions and changelogs come from [changesets](.changeset/README.md); see [docs/releasing.md](docs/releasing.md).
 
 ## Run it
 

@@ -1,6 +1,8 @@
 name: desktop
 
 on:
+  # release.yml calls this for the archives it attaches to a GitHub release.
+  workflow_call:
   pull_request:
   push:
     branches: [main]

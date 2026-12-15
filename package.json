@@ -16,9 +16,13 @@
     "desktop:build": "npm ci --prefix apps/desktop --ignore-scripts --no-audit && pnpm build && cargo build --manifest-path apps/desktop/audio/Cargo.toml --release --locked && node apps/desktop/package.mjs",
     "desktop:bench": "node apps/desktop/test/benchmark.mjs",
     "release:check": "node scripts/release/check.mjs && deno publish --dry-run --allow-dirty && node scripts/release/npm.mjs --pack && node scripts/release/smoke.mjs",
-    "release:version": "node scripts/release/version.mjs"
+    "release:version": "changeset version && node scripts/release/version.mjs",
+    "changeset": "changeset",
+    "release:notes": "node scripts/release/notes.mjs"
   },
   "devDependencies": {
+    "@changesets/changelog-github": "^2.0.1",
+    "@changesets/cli": "^3.2.0",
     "@types/node": "^26.6.11",
     "esbuild": "^0.28.2",
     "nostr-tools": "^2.26.1",
