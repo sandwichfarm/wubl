@@ -458,7 +458,8 @@ export function compilePattern(spec: unknown, ctx: PatternContext = {}): Pattern
   }
   if (spec.swing !== undefined) {
     const amount = num(spec.swing, 'swing (percent: 50 straight, 66 triplet feel)', 50, 75);
-    const sub = kind !== 'chords' && spec.grid === 8 ? TICKS_PER_BAR / 8 : TICKS_PER_BAR / 16;
+    const grid = kind === 'melody' ? (spec.grid ?? 8) : kind === 'drums' ? (spec.grid ?? 16) : 16;
+    const sub = grid === 8 ? TICKS_PER_BAR / 8 : TICKS_PER_BAR / 16;
     const d = swingDelay(amount, sub);
     for (const n of notes) if (n.tick % (2 * sub) === sub) n.tick += d;
   }

@@ -18,7 +18,7 @@ export interface Selection {
   readonly pitch_range?: readonly [number, number];
   /** 1-based bars, inclusive. */
   readonly bars?: readonly [number, number];
-  /** Beat within the bar, 1-based: a note starting at from ≤ beat < to + 1 (2.5 = the "and" of 2). */
+  /** Beat within the bar, 1-based (2.5 = the "and" of 2): from ≤ beat, and beat < to + 1 for a whole `to` (all of that beat) or beat ≤ to for a fractional one. */
   readonly beats?: readonly [number, number];
   /** 1-based 16th steps within the bar (the nearest 16th to the note's start). */
   readonly step_of_bar?: readonly number[];
@@ -119,7 +119,7 @@ export function selectNotes(notes: readonly Note[], sel: Selection | undefined, 
     const [a, b] = pair(s.beats, 'beats', 1, 4.999);
     tests.push((n) => {
       const beat = (n.tick % TICKS_PER_BAR) / PPQ + 1;
-      return beat >= a - 1e-9 && beat < b + 1;
+      return beat >= a - 1e-9 && (Number.isInteger(b) ? beat < b + 1 : beat <= b + 1e-9);
     });
   }
   if (s.step_of_bar !== undefined) {
@@ -558,7 +558,7 @@ export function transformNotes(notes: readonly Note[], spec: TransformSpec, ctx:
     changed++;
     out.push(c);
   }
-  // Selected notes that no longer exist were deleted (or merged away).
+  // Selected notes that no longer exist were deleted. Edited notes are not merged: a shift or duplicate may stack two notes on one tick and pitch.
   for (let i = 0; i < notes.length; i++) if (mask[i] && !kept.has(i)) changed++;
   out.sort(byTime);
   return { notes: out, changed, summary: `${selected} note${selected === 1 ? '' : 's'}: ${labels.join(', ')}` };

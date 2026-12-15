@@ -96,18 +96,18 @@ describe('theory', () => {
 
 describe('drum grid', () => {
   it('compiles the house groove', () => {
-    const r = compilePattern({ grid: 16, pattern: { KICK: 'X... ..x. X... ..x.', snare: '.... X... .... X...', CH: 'x.x. x.x. x.x. x.x.' } }, { voices: VOICES });
+    const r = compilePattern({ grid: 16, pattern: { KICK: 'X... ..x. X... ..x.', snare: '.... X... .... X...', CH: 'x.x. x.x. x.x. x.x.', OH: '..o. ..o. ..o. ..o.' } }, { voices: VOICES });
     expect(r.bars).toBe(1);
     expect(r.warnings).toEqual([]);
     expect(r.notes).toEqual([
       n(0, 240, 36, 1), n(0, 240, 38, 0.8),
-      n(480, 240, 38, 0.8),
+      n(480, 240, 38, 0.8), n(480, 240, 39, 0.35),
       n(960, 240, 37, 1), n(960, 240, 38, 0.8),
-      n(1440, 240, 36, 0.8), n(1440, 240, 38, 0.8),
+      n(1440, 240, 36, 0.8), n(1440, 240, 38, 0.8), n(1440, 240, 39, 0.35),
       n(1920, 240, 36, 1), n(1920, 240, 38, 0.8),
-      n(2400, 240, 38, 0.8),
+      n(2400, 240, 38, 0.8), n(2400, 240, 39, 0.35),
       n(2880, 240, 37, 1), n(2880, 240, 38, 0.8),
-      n(3360, 240, 36, 0.8), n(3360, 240, 38, 0.8),
+      n(3360, 240, 36, 0.8), n(3360, 240, 38, 0.8), n(3360, 240, 39, 0.35),
     ]);
   });
 
@@ -158,6 +158,11 @@ describe('drum grid', () => {
     const r = compilePattern({ pattern: { CH: 'xxxx' }, swing: 66 }, { voices: VOICES, bars: 1 });
     // 66%: the off 16th sits at 0.66 of the 480-tick pair = 240 + 76.8.
     expect(r.notes.slice(0, 4).map((x) => x.tick)).toEqual([0, 317, 480, 797]);
+  });
+
+  it('swings a melody on its own 8th grid', () => {
+    const r = compilePattern({ melody: '1 2 3 4', key: 'C major', swing: 66 });
+    expect(r.notes.map((x) => x.tick)).toEqual([0, 634, 960, 1594, 1920, 2554, 2880, 3514]);
   });
 });
 

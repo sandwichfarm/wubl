@@ -19,6 +19,7 @@ describe('selectNotes', () => {
     const hats = selectNotes(groove, { pitch: 'CH', every: 2 }, ctx);
     expect(groove.filter((_, i) => hats[i]).map((x) => x.tick)).toEqual([480, 1440, 2400, 3360]);
     expect(groove.filter((_, i) => selectNotes(groove, { pitch: 'ch', every: 2, offset: 1 }, ctx)[i]).map((x) => x.tick)).toEqual([0, 960, 1920, 2880]);
+    expect(selectNotes(groove, { beats: [1, 1.5] }, ctx).filter(Boolean).length).toBe(3); // kick + hat at 0, hat at 480
     expect(selectNotes(groove, { beats: [2, 2] }, ctx).filter(Boolean).length).toBe(4); // beat 2: snare + hat at 960, kick + hat at 1440
     expect(groove.filter((_, i) => selectNotes(groove, { step_of_bar: [7, 15] }, ctx)[i]).map((x) => [x.tick, x.pitch])).toEqual([[1440, 36], [1440, 38], [3360, 36], [3360, 38]]);
     expect(groove.filter((_, i) => selectNotes(groove, { offbeat: true, pitch: 36 }, ctx)[i]).map((x) => x.tick)).toEqual([1440, 3360]);
@@ -83,8 +84,10 @@ describe('transformNotes', () => {
     expect(q.notes.map((x) => x.tick)).toEqual([245, 475]);
     const s = transformNotes([n(0, 100, 60), n(240, 100, 60), n(480, 100, 60)], { ops: [{ op: 'swing', amount: 75 }] }, ctx);
     expect(s.notes.map((x) => x.tick)).toEqual([0, 360, 480]);
-    // Swinging again doesn't add up.
-    expect(transformNotes(s.notes, { ops: [{ op: 'swing', amount: 66 }] }, ctx).notes.map((x) => x.tick)).toEqual([0, 360, 480]);
+    // Swinging again sets the position rather than adding: 60% then 66% lands at 317, not 365.
+    const s60 = transformNotes([n(240, 100, 60)], { ops: [{ op: 'swing', amount: 60 }] }, ctx).notes;
+    expect(s60.map((x) => x.tick)).toEqual([288]);
+    expect(transformNotes(s60, { ops: [{ op: 'swing', amount: 66 }] }, ctx).notes.map((x) => x.tick)).toEqual([317]);
   });
 
   it('humanises deterministically', () => {
