@@ -163,12 +163,13 @@ export function harmonics(spec: Float64Array, sr: number, n: number, f0: number,
 
 /**
  * Aliasing of a sine of `f` Hz pushed through a nonlinearity: the level of the strongest component at a place a
- * harmonic k·f (k ≤ kmax) above Nyquist folds back to, relative to the fundamental. Components near f or any
+ * harmonic k·f (k ≤ kmax) above Nyquist folds back to, relative to the fundamental (or to `ref`). Components near f or any
  * in-band harmonic are skipped (modulation sidebands of a chorus sit there, not aliases).
  */
-export function foldedAliases(spec: Float64Array, sr: number, n: number, f: number, kmax = 48): { db: number; hz: number } {
+export function foldedAliases(spec: Float64Array, sr: number, n: number, f: number, kmax = 48, ref?: number): { db: number; hz: number } {
   const bin = sr / n, nyq = sr / 2;
-  const fund = Math.sqrt(bandPower(spec, sr, n, f, 3 * bin));
+  // Relative to `ref` (the input tone's amplitude) when given: a filter after the shaper may remove the tone itself.
+  const fund = ref ?? Math.sqrt(bandPower(spec, sr, n, f, 3 * bin));
   if (!(fund > 0)) return { db: -200, hz: 0 };
   let best = { db: -200, hz: 0 };
   for (let k = 2; k <= kmax; k++) {

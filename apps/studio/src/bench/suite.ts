@@ -250,7 +250,7 @@ async function instrumentClicks(runs: Runs, h: Hello, main: Played, x: Float64Ar
     for (const c of clicksAt(y, marks).clicks) found.push({ scenario: 'params', c });
     if (!drum) found.push(...steps(y, h, marks));
   }
-  return clickCheck(found, main);
+  return clickCheck(found, main, new Set(h.params.filter((p) => p.options).map((p) => p.name)));
 }
 
 /** Parameter jumps the module applies instantly (a level step within ~7 ms): zipper noise and clicks on smooth sounds. */
@@ -266,14 +266,17 @@ function steps(y: Float64Array, h: Hello, marks: readonly Mark[]): { scenario: s
   return out;
 }
 
-function clickCheck(found: { scenario: string; c: Click }[], _main: Played): Check {
+function clickCheck(found: { scenario: string; c: Click }[], _main: Played, optionNames: ReadonlySet<string> = new Set()): Check {
   if (!found.length) return pass('clicks', '0', 'no clicks at note-on, note-off, voice steals or parameter jumps');
   const seen = new Set<string>();
   found = found.filter((f) => { const k = `${f.scenario}:${f.c.at}`; if (seen.has(k)) return false; seen.add(k); return true; });
   const at = found.slice(0, 8).map(({ scenario, c }) => ({ ms: ms(c.at), what: `${scenario}: ${c.label}${c.ratio ? ` (×${c.ratio} the sound's own sharpest edge)` : ''}` }));
   const kinds = new Set(found.map((f) => f.scenario));
   const hints: string[] = [];
-  if (kinds.has('params')) hints.push(`smooth ${[...new Set(found.filter((f) => f.scenario === 'params').map((f) => f.c.label.split(' ')[0]))].join(', ')} with Smoother (or ramp over a block)`);
+  const jumped = [...new Set(found.filter((f) => f.scenario === 'params').map((f) => f.c.label.split(' ')[0]!))];
+  const modes = jumped.filter((n) => /^[A-Z0-9]+$/.test(n) && optionNames.has(n)), smooth = jumped.filter((n) => !modes.includes(n));
+  if (smooth.length) hints.push(`smooth ${smooth.join(', ')} with Smoother (or ramp over a block)`);
+  if (modes.length) hints.push(`crossfade over a few ms when ${modes.join(', ')} switches mode`);
   if (found.some((f) => /note-off/.test(f.c.label))) hints.push('release with an envelope instead of cutting the voice');
   if (found.some((f) => /note-on/.test(f.c.label) && f.scenario === 'note')) hints.push('give the attack at least ~1 ms, or start oscillators at a zero crossing');
   if (kinds.has('steal')) hints.push('fade a stolen voice out over a few ms before reusing it');
@@ -301,14 +304,14 @@ async function instrumentAliasing(runs: Runs, h: Hello, c4: Harmonics | null): P
     for (const n of [84, 96]) {
       const hm = await measure(n);
       if (!hm) continue;
-      rows.push({ at: `${noteName(n)} (${label})`, db: hm.inharmonicDb, hz: hm.worst?.hz, excess: hm.inharmonicDb - low.inharmonicDb });
+      rows.push({ at: `${noteName(n)}${label === 'defaults' ? '' : ` · ${label}`}`, db: hm.inharmonicDb, hz: hm.worst?.hz, excess: hm.inharmonicDb - low.inharmonicDb });
     }
   }
   if (!rows.length) return { check: { id: 'aliasing', status: 'info', value: 'not pitched', detail: 'no clear fundamental at C4–G7, so harmonics and aliases cannot be told apart' }, rows: [] };
   const worst = rows.reduce((a, b) => (b.db > a.db ? b : a));
   const st: Status = worst.db > -30 && worst.excess > 10 ? 'fail' : worst.db > -45 && worst.excess > 6 ? 'warn' : 'pass';
   const out = rows.map(({ excess: _e, ...r }) => r);
-  const detail = `energy off the harmonic series: ${fmt(worst.db)} at ${worst.at}${worst.hz ? `, strongest stray component ${worst.hz} Hz` : ''} (${fmt(worst.excess)} over C4)`;
+  const detail = `energy off the harmonic series: ${fmt(worst.db)} at ${worst.at}${worst.hz ? `, strongest stray component ${worst.hz} Hz` : ''}${st === 'pass' ? '' : ` (${fmt(worst.excess)} more than at C4)`}`;
   return {
     check: st === 'pass' ? pass('aliasing', fmt(worst.db), detail) : { id: 'aliasing', status: st, value: fmt(worst.db), detail, hint: 'Oscillators: use band-limited shapes (wubl Osc saw/square use polyBLEP). Waveshapers, FM and sync: oversample 2–4× and filter before decimating; keep the shaper smooth (tanh/softclip, not hard clipping).' },
     rows: out,
@@ -375,7 +378,7 @@ async function effectChecks(runs: Runs, h: Hello, want: (id: CheckId) => boolean
     const r = await runs.play('params', { frames: len, events: ev, input: sine(len, 220, 0.5) });
     const y = mono(r.pcm);
     const found = [...clicksAt(y, marks).clicks.map((c) => ({ scenario: 'params', c })), ...steps(y, h, marks)];
-    checks.push(found.length ? clickCheck(found, r) : pass('clicks', '0', 'no clicks when any parameter jumps'));
+    checks.push(found.length ? clickCheck(found, r, new Set(h.params.filter((p) => p.options).map((p) => p.name))) : pass('clicks', '0', 'no clicks when any parameter jumps'));
   }
 
   if (want('aliasing')) {
@@ -389,14 +392,14 @@ async function effectChecks(runs: Runs, h: Hello, want: (id: CheckId) => boolean
         const f = onBin(hz, SR, N);
         const r = await runs.play('aliasing', { frames: S(0.6), input: sine(S(0.6), f, 0.9), params });
         const y = mono(r.pcm);
-        const a = foldedAliases(amplitudeSpectrum(y, y.length - N, N), SR, N, f);
-        rows.push({ at: `${Math.round(f)} Hz at −1 dBFS (${label})`, db: a.db, ...(a.db > -200 ? { hz: a.hz } : {}) });
+        const a = foldedAliases(amplitudeSpectrum(y, y.length - N, N), SR, N, f, 48, 0.9);
+        rows.push({ at: `${Math.round(f)} Hz${label === 'defaults' ? '' : ` · ${label}`}`, db: a.db, ...(a.db > -200 ? { hz: a.hz } : {}) });
       }
     }
     out.aliasing = rows;
     const worst = rows.reduce((a, b) => (b.db > a.db ? b : a));
     const st: Status = worst.db > -40 ? 'fail' : worst.db > -60 ? 'warn' : 'pass';
-    const detail = worst.db <= -200 ? 'no folded harmonics: linear at these levels' : `strongest folded harmonic ${fmt(worst.db)} below the tone, at ${worst.hz} Hz, from ${worst.at}`;
+    const detail = worst.db <= -200 ? 'no folded harmonics: linear at these levels' : `strongest folded harmonic ${fmt(worst.db)} relative to a −1 dBFS tone in, at ${worst.hz} Hz, from ${worst.at}`;
     checks.push(st === 'pass' ? pass('aliasing', worst.db <= -200 ? 'none' : fmt(worst.db), detail) : { id: 'aliasing', status: st, value: fmt(worst.db), detail, hint: 'Oversample the nonlinearity 2–4× (upsample, shape, low-pass, decimate), or use a smoother curve (softclip/tanh instead of hard clipping or folding).' });
   }
 

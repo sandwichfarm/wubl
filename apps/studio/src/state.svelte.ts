@@ -86,7 +86,8 @@ export const LAUNCH_QUANTA: readonly { ticks: number; label: string }[] = [
 /** Text that reaches the musician never says napplet: to them it is a module. */
 export const say = (s: string) => s.replace(/napplets?/gi, (m) => (m.toLowerCase().endsWith('s') ? 'modules' : 'module'));
 
-const deviceSig = (p: Project) => p.tracks.map((t) => [t.instrument?.id, ...t.effects.map((e) => e.id)].join(',')).join('|');
+/** Which module instances run where, and which code each runs (a patched module keeps its id but changes kind). */
+const deviceSig = (p: Project) => allChains(p).map((c) => [c.instrument, ...c.effects].map((d) => (d ? `${d.id}:${d.kind}` : '')).join(',')).join('|');
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
 /** The one store. Project edits are immutable replacements, so the scheduler always sees a consistent snapshot. */

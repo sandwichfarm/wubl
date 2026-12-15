@@ -176,7 +176,8 @@
 
 <style>
   .bench { padding: 10px 12px; overflow: auto; height: 100%; box-sizing: border-box; font: 11px var(--mono); color: var(--text); display: flex; flex-direction: column; }
-  .bar { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .bench > :global(*) { flex-shrink: 0; }
+  .bar { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; white-space: nowrap; }
   .t { font: 700 12px var(--sans); letter-spacing: 0.06em; }
   .v { color: var(--blue); font-weight: 600; }
   .m { color: var(--muted); font-size: 10px; }
@@ -213,11 +214,11 @@
   .plot .c { fill: none; stroke: var(--green); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
   .plot .w { stroke: var(--orange); stroke-width: 1; vector-effect: non-scaling-stroke; }
   .rows { list-style: none; padding: 0; margin: 0; }
-  .rows li { display: grid; grid-template-columns: 130px 1fr 52px; gap: 6px; align-items: center; padding: 2px 0; }
+  .rows li { display: grid; grid-template-columns: 130px 1fr 64px; gap: 6px; align-items: center; padding: 2px 0; }
   .rows li span:first-child { color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .meter { background: var(--cell); height: 6px; border-radius: 3px; overflow: hidden; }
   .meter span { display: block; height: 100%; background: var(--blue); }
-  .rows b { text-align: right; font-weight: 500; }
+  .rows b { text-align: right; font-weight: 500; white-space: nowrap; }
   .obs { margin: 6px 0 0; padding-left: 14px; color: var(--soft); line-height: 1.5; }
   .big { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 6px; }
   .big div { background: var(--card); border: 1px solid var(--line); border-radius: 4px; padding: 5px 8px; }
