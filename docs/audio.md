@@ -71,18 +71,38 @@ slices, WARP, SOURCE BPM, the stretch status, and a **BOUNCE** button.
 
 ## Record a take
 
-![A take recording, with the status bar](screenshots/audio-record.png)
+![The RECORD view recording a two-bar take](screenshots/record-recording.png)
 
-1. Arm a track: **⇧R** toggles arm on the selected track, or right-click a track header or a cell › **Arm for
-   recording**. Arming asks for the microphone. The track header shows **● ARM**.
-2. Turn on **●** (REC) and launch an empty cell on the armed track (click it or press ENTER). **FILE › Record a
-   take** does the same for the selected cell.
-3. Recording starts at the next launch quantum. If the transport is stopped, it starts the transport and records
-   from its first frame. The cell turns pink and shows `● REC m:ss`. The status bar shows `IN ● <level> · TAKE
-   m:ss`.
-4. Launch the cell (or any cell on that track) again, or stop, to end the take at the next quantum. The take
-   becomes an audio clip named `TAKE n`, in whole bars at the song tempo, with a sampler added if the track needs
-   one. If the transport is playing, the new clip is launched so it loops.
+Press **5**, choose **FILE › Record…**, or right-click an empty cell and choose **Record a take here…** to open
+**RECORD**. Nothing records until you press **REC** or ENTER.
+
+1. **Input.** The view turns the input on when it opens, so the browser asks for the microphone the first time.
+   While it asks, the view says so. If you block it, the view tells you how to allow it, with **TRY AGAIN** and
+   **IMPORT A FILE INSTEAD**. Once the input is on, the meter and the scope show the last few seconds of input.
+   In the browser you can pick the input device and turn **MONITOR** on (use headphones). The desktop app records
+   from the system default input and has no monitoring yet. Takes are mono.
+2. **Into.** Pick a track and a slot. The view shows where the take will land before you record, and why. A
+   track that plays notes keeps its instrument, so the take goes on the next empty track. A track without note
+   clips gets a sampler.
+3. **Start.** **WITH SONG** records from the next launch quantum, in time with the song, and starts the
+   transport if it is stopped. **COUNT-IN 1 BAR** clicks the metronome for one bar first. **NOW** records at once
+   and leaves the song as it is. **LENGTH** stops the take by itself after 1, 2, 4 or 8 bars. **OPEN** records
+   until you stop it.
+4. **While recording**, the waveform grows over the bars and the clock counts up. The RECORD tab in the header
+   turns pink and shows the time in every view. **STOP** or ENTER ends the take at the next launch quantum;
+   ENTER twice ends it at once. ESC throws the take away.
+5. **Review.** The take is already in its slot, as one undo step, and named `TAKE n`. Silence at the end is left
+   out of the region, and at the start too for a **NOW** take. The sample keeps the silence, so you can drag the
+   orange edges back. **PLAY TAKE** auditions it, **OPEN IN WAVE** and **SLICE → STEPS** go on from there, and
+   **DISCARD** removes the clip. The sample stays in SAMPLES, so undo brings the clip back. The take does not
+   start looping by itself. When you leave RECORD the microphone is released, unless a track is armed or a
+   sidechain listens to the input.
+
+![Reviewing a take](screenshots/record-review.png)
+
+The older flow still works: arm a track (**⇧R**, or right-click › **Arm for recording**), turn on **●** and
+launch an empty cell on it. That take starts at the next launch quantum, shows `● REC m:ss` in the cell it will
+land in, and loops once it lands, like a looper.
 
 ## Bounce to audio
 
@@ -154,7 +174,7 @@ modules, especially remote samples.
 - A bounce, like an export, stops live playback.
 - Deleting a sample checks only the current project. Undoing back to a clip whose sample was deleted plays
   silence. A project opened on another machine has no samples and plays silence too (the console warns).
-- Not built yet: the record popover from the mockups (input, channels, count-in, monitor), INSPECT's SAVE AS
+- Not built yet: stereo takes, input latency compensation and monitoring in the desktop app; INSPECT's SAVE AS
   SAMPLE, the DRY bounce tap, the slices picker beside STEPS, click a slice row to hear it, and a notice when a
   tempo change re-stretches clips. WAVE draws the waveform unreversed (with a REVERSED tag) and shows the source
   rather than the stretched copy.

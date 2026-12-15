@@ -38,7 +38,7 @@
     const bottom = (v: BottomView): Command => ({ group: 'EDITOR', label: `Editor: ${v.toUpperCase()}`, run: () => { s.setLayout((l) => ({ ...l, bottom: { ...l.bottom, open: true, view: v } })); s.focus = 'bottom'; } });
     const right = (v: RightView): Command => ({ group: 'SIDEBAR', label: `Sidebar: ${v.toUpperCase()}`, run: () => { s.setLayout((l) => ({ ...l, right: { open: true, view: v } })); s.focus = 'right'; } });
     return [
-      centre('groove', 'Groove', '1'), centre('timeline', 'Timeline', '2'), centre('mix', 'Mix', '3'), centre('tracker', 'Scene tracker', '4'),
+      centre('groove', 'Groove', '1'), centre('timeline', 'Timeline', '2'), centre('mix', 'Mix', '3'), centre('tracker', 'Scene tracker', '4'), { group: 'VIEW', label: 'Record', keys: '5', run: () => s.openRecord() },
       ...BUILTIN_PRESETS.map((p, i) => ({ group: 'LAYOUT', label: `Layout ${p}`, keys: `⇧${i + 1}`, run: () => s.usePreset(p) })),
       ...Object.keys(s.userPresets).map((p) => ({ group: 'LAYOUT', label: `Layout ${p}`, run: () => s.usePreset(p) })),
       ...(['wave', 'roll', 'steps', 'tracker', 'chain', 'surface', 'deck'] as const).map(bottom),

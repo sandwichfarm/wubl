@@ -32,6 +32,7 @@
   import Projects from './Projects.svelte';
   import Export from './Export.svelte';
   import Wave from './Wave.svelte';
+  import Record from './Record.svelte';
   import Bounce from './Bounce.svelte';
   import { carriesFiles, picked, pickSample, registerPicker } from './audio-ui.ts';
   import { saveVersion } from '../library.ts';
@@ -60,7 +61,7 @@
   const cv = $derived(store.chainView());
   const clip = $derived(store.selectedClip);
 
-  const CENTRE: [CentreView, string][] = [['groove', 'GROOVE'], ['timeline', 'TIMELINE'], ['mix', 'MIX'], ['tracker', 'TRACKER']];
+  const CENTRE: [CentreView, string][] = [['groove', 'GROOVE'], ['timeline', 'TIMELINE'], ['mix', 'MIX'], ['tracker', 'TRACKER'], ['record', 'RECORD']];
   const BOTTOM_ALL: [BottomView, string][] = [['wave', 'WAVE'], ['roll', 'ROLL'], ['steps', 'STEPS'], ['tracker', 'TRACKER'], ['chain', 'CHAIN'], ['surface', 'SURFACE'], ['deck', 'DECK']];
   /** WAVE is offered for audio clips (or while it is the pinned view). */
   const BOTTOM = $derived(BOTTOM_ALL.filter(([v]) => v !== 'wave' || !!clip?.audio || store.bottomView === 'wave'));
@@ -227,6 +228,7 @@
       case ']': store.setOctave(store.octave + 1); return;
       case '-': store.setVelocity(store.velocity - 0.05); return;
       case '=': store.setVelocity(store.velocity + 0.05); return;
+      case '5': e.preventDefault(); store.openRecord(); return;
       case '1': case '2': case '3': case '4': {
         const v = CENTRE[Number(k) - 1]![0];
         store.setLayout((l) => ({ ...l, centre: { view: v }, bottom: { ...l.bottom, max: false } }));
@@ -340,6 +342,7 @@
   const centreSub = $derived.by(() => {
     const v = L.centre.view;
     if (v === 'tracker') return `${store.project.scenes[store.scene]?.name ?? ''} · every track`;
+    if (v === 'record') return store.take ? `● ${store.project.tracks[store.take.track]?.name ?? ''} slot ${store.take.slot + 1}` : 'a take from the live input';
     if (v !== 'timeline') return '';
     const end = Math.ceil(songEnd(store.project.arrangement) / TICKS_PER_BAR);
     const lp = store.arrangement.loop;
@@ -363,6 +366,7 @@
     if (L.centre.view === 'timeline') return store.rec ? 'REC: launches in GROOVE write regions · scenes write markers' : 'ENTER place clip · ⇧ENTER place scene · drag move/trim · ⌥drag copy · right-click menu · L loop';
     if (L.centre.view === 'tracker') return store.rec ? 'REC: Z row writes · TAB next track · 0 OFF' : 'TAB track · ● to write · ENTER on FX picks';
     if (L.centre.view === 'mix') return '←→ strip · drag faders · drag modules between strips · right-click menu';
+    if (L.centre.view === 'record') return store.take ? 'ENTER stop · ENTER twice stops at once · ESC throw the take away' : 'ENTER record · drag the orange edges to trim a take · 1–4 back to the other views';
     return 'ENTER launch / new · drag move · ⌥drag copy · right-click menu · double-click rename · / find';
   });
 </script>
@@ -379,6 +383,7 @@
     {#if L.centre.view === 'groove'}<Groove {store} />
     {:else if L.centre.view === 'timeline'}<Timeline {store} />
     {:else if L.centre.view === 'mix'}<Mix {store} />
+    {:else if L.centre.view === 'record'}<Record {store} />
     {:else}<Tracker {store} pane="centre" tracks={ALL_TRACKS} />{/if}
   </Pane>
 {/snippet}
@@ -475,7 +480,7 @@
     { group: 'FILE', label: 'Save version', keys: '⌘⇧S', run: () => void saveVersion(store).catch((err) => store.flash(String(err))) },
     { group: 'FILE', label: 'Export… (mix or stems)', keys: '⌘E', run: () => (exportOpen = true) },
     { group: 'FILE', label: 'Import sample…', keys: '⌘I', run: () => pickSample() },
-    { group: 'FILE', label: store.take ? 'Stop the take' : 'Record a take', run: () => void (store.take ? store.stopTake() : store.recordTake()) },
+    { group: 'FILE', label: store.take ? 'Stop the take' : 'Record…', keys: '5', run: () => { if (store.take) void store.stopTake(); else store.openRecord(); } },
     { group: 'FILE', label: 'Bounce to audio…', keys: '⌘B', run: () => store.openBounce() },
     { group: 'FILE', label: store.armed === store.track ? `Disarm ${t.name}` : `Arm ${t.name} for recording`, keys: '⇧R', run: () => store.toggleArm() },
     { group: 'FILE', label: 'Export song', run: () => void exportWav('song') },

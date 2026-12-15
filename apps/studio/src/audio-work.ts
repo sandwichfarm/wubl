@@ -10,7 +10,7 @@
  */
 import { audioBars, guessBpm, MAX_SAMPLE_FRAMES, PPQ, resample, SAMPLE_RATE as STORE_RATE, SCENES, TICKS_PER_BAR, type Clip, type Project } from '@wubl/engine';
 import type { Store } from './state.svelte.ts';
-import { bounceTarget, clipName, findClip, needsStretch, stretchReady, newAudioClip, patchAudio, placeAudioClip, samplesUsed, sliceClip, slicePoints, stretchRatio, withStretched, type AudioPatch, type BounceWhat, type SliceMode } from './audio-clips.ts';
+import { bounceTarget, clipName, findClip, takePlacement, trimSilence, type TakePlace, needsStretch, stretchReady, newAudioClip, patchAudio, placeAudioClip, samplesUsed, sliceClip, slicePoints, stretchRatio, withStretched, type AudioPatch, type BounceWhat, type SliceMode } from './audio-clips.ts';
 import { decodeAudioFile, deleteSampleBytes, getSample, listSamples, onSamplesChanged, putSample, regionMono, sampleInfo, sampleUsage, type SampleInfo } from './samples.ts';
 import { stretchPcm } from './audio/stretcher.ts';
 import { SAMPLE_RATE } from './audio/studio.ts';
@@ -29,7 +29,28 @@ export interface TakeState {
   readonly phase: 'waiting' | 'recording' | 'finishing';
   /** Seconds recorded so far (from the start quantum). */
   readonly seconds: number;
+  /** The audible frame recording starts at (after any count-in). */
+  readonly startFrame: number;
+  /** Where it will stop, once known (a fixed length, or after stop). */
+  readonly stopFrame: number | null;
+  /** A fixed length in bars, or null (open). */
+  readonly bars: number | null;
+  readonly mode: 'song' | 'now';
 }
+
+export interface TakeOptions {
+  /** 'song' (default): from the next launch quantum, starting the transport when stopped. 'now': at once. */
+  readonly start?: 'song' | 'now';
+  /** Bars of count-in (song start only): the metronome clicks through them. */
+  readonly countIn?: number;
+  /** Stop by itself after this many bars; absent or null: open. */
+  readonly bars?: number | null;
+  /** Launch the new clip when it lands (the armed-cell flow). Default true. */
+  readonly launch?: boolean;
+}
+
+/** A take recorded this session, for the RECORD view's list. */
+export interface TakeRecord { readonly clip: string; readonly sample: string; readonly name: string; readonly seconds: number }
 
 export interface BounceOptions {
   readonly what: BounceWhat;
@@ -64,8 +85,9 @@ export class AudioWork {
   private readonly inflight = new Map<string, Promise<StretchResult>>();
   private stretchTimer = 0;
   private rec: {
-    track: number; slot: number; startFrame: number; stopFrame: number | null; base: number | null; frames: number;
-    chunks: Float32Array[]; done: Promise<PlaceResult>; resolve: (r: PlaceResult) => void; timer: number;
+    track: number; slot: number; startFrame: number; stopFrame: number | null; stopping: boolean; base: number | null; frames: number;
+    chunks: Float32Array[]; peaks: number[]; done: Promise<PlaceResult>; resolve: (r: PlaceResult) => void; timer: number;
+    mode: 'song' | 'now'; launch: boolean; click: boolean | null;
   } | null = null;
   private takeCount = 0;
 
@@ -292,6 +314,9 @@ export class AudioWork {
 
   get takeDone(): Promise<PlaceResult> | null { return this.rec?.done ?? null; }
 
+  /** Peak per input chunk of the take so far (from its start frame), for drawing it as it grows. */
+  takePeaks(): readonly number[] { return this.rec?.peaks ?? []; }
+
   /** Frames per tick at the song tempo now (tempo changes during a take are not followed). */
   private framesPerTick(): number { return (SAMPLE_RATE * 60) / (this.s.studio.scheduler.bpm * PPQ); }
 
@@ -307,34 +332,56 @@ export class AudioWork {
   }
 
   /**
-   * Record the live input into an empty slot (default: the armed or selected track, the first empty slot from
-   * the selected row). Playing: starts at the next launch quantum. Stopped: starts the transport and records from
-   * its first frame. Resolves once capture is set up; `takeDone` resolves with the new clip after `stopTake`.
+   * Where a take asked for at (track, slot) lands, decided before it records: the sampler rules may move it to
+   * another track (one that plays notes keeps its instrument). `slot` is kept if empty there, else the first empty
+   * slot from it; with no slot, the first empty one from the selected row. `why` says why it moved, if it did.
+   */
+  takeTarget(track = this.s.armed ?? this.s.track, slot?: number): TakePlace | Fail {
+    const r = takePlacement(this.s.project, track, slot, this.s.scene);
+    return typeof r === 'string' ? fail(r) : r;
+  }
+
+  /**
+   * Record the live input into an empty slot, decided up front by `takeTarget` (default: the armed or selected
+   * track). `start: 'song'` (default): from the next launch quantum, plus `countIn` bars with the metronome; starts
+   * the transport when stopped. `start: 'now'`: at once, the transport left as it is. `bars`: stop by itself after
+   * that many bars (at the song tempo). Resolves once capture is set up; `takeDone` resolves with the new clip.
    *
    * Timing: chunks are placed by the audible frame when the first one arrives, then counted; input latency is
    * not compensated (a take can sit a few ms late).
    */
-  async recordTake(track = this.s.armed ?? this.s.track, slot?: number): Promise<{ ok: true; track: number; slot: number } | Fail> {
+  async recordTake(track = this.s.armed ?? this.s.track, slot?: number, o: TakeOptions = {}): Promise<{ ok: true; track: number; slot: number } | Fail> {
     if (this.rec) return this.refuse('already recording a take');
     if (this.s.studio.exporting) return this.refuse('busy rendering');
-    const t = this.s.project.tracks[track];
-    if (!t) return fail(`there is no track ${track + 1}`);
-    let at = slot ?? -1;
-    if (slot === undefined) for (let k = 0; k < SCENES && at < 0; k++) { const r = (this.s.scene + k) % SCENES; if (!t.slots[r]) at = r; }
-    if (at < 0) return this.refuse(`${t.name} has no empty clip slot`);
-    if (t.slots[at]) return this.refuse(`slot ${at + 1} of ${t.name} is not empty`);
+    if (this.s.live === 'pending') return this.refuse('waiting for the microphone: answer the browser\'s prompt');
+    const target = this.takeTarget(track, slot);
+    if (!target.ok) return this.refuse(target.reason);
     if (this.s.live !== 'on' && !(await this.s.armLive())) return this.refuse(this.s.liveError || 'no live input: allow the microphone');
     if (this.rec) return this.refuse('already recording a take');
+    // The project may have changed while the microphone was asked for.
+    const again = this.takeTarget(track, slot);
+    if (!again.ok) return this.refuse(again.reason);
+    void this.s.studio.resume();
     const sch = this.s.studio.scheduler;
+    const mode = o.start ?? 'song';
+    const bar = TICKS_PER_BAR * this.framesPerTick();
+    const countIn = mode === 'song' ? Math.max(0, Math.min(4, Math.round(o.countIn ?? 0))) : 0;
     let startFrame: number;
-    if (sch.playing) startFrame = this.quantumFrame();
-    else { startFrame = sch.frontier; this.s.togglePlay(); }
+    if (mode === 'now') startFrame = this.s.studio.audio.position();
+    else if (sch.playing) startFrame = this.quantumFrame() + Math.round(countIn * bar);
+    else { startFrame = sch.frontier + Math.round(countIn * bar); this.s.togglePlay(); }
+    const clickWas = this.s.studio.metronome;
+    if (countIn > 0) this.s.studio.metronome = true;
+    const bars = o.bars && o.bars > 0 ? Math.min(64, Math.round(o.bars)) : null;
     let resolve!: (r: PlaceResult) => void;
     const done = new Promise<PlaceResult>((r) => { resolve = r; });
-    this.rec = { track, slot: at, startFrame, stopFrame: null, base: null, frames: 0, chunks: [], done, resolve, timer: 0 };
-    this.s.take = { track, slot: at, phase: 'waiting', seconds: 0 };
+    this.rec = {
+      track: again.track, slot: again.slot, startFrame, stopFrame: bars ? startFrame + Math.round(bars * bar) : null, stopping: false,
+      base: null, frames: 0, chunks: [], peaks: [], done, resolve, timer: 0, mode, launch: o.launch ?? true, click: countIn > 0 ? clickWas : null,
+    };
+    this.s.take = { track: again.track, slot: again.slot, phase: 'waiting', seconds: 0, startFrame, stopFrame: this.rec.stopFrame, bars, mode };
     this.s.studio.liveTap = (data) => this.onChunk(data);
-    return { ok: true, track, slot: at };
+    return { ok: true, track: again.track, slot: again.slot };
   }
 
   private onChunk(data: Float32Array): void {
@@ -343,11 +390,20 @@ export class AudioWork {
     const n = data.length >> 1;
     if (r.base === null) r.base = this.s.studio.audio.position() - n;
     r.chunks.push(data.slice());
+    const from = r.base + r.frames;
     r.frames += n;
     const end = r.base + r.frames;
+    if (end > r.startFrame) {
+      let pk = 0;
+      for (let i = Math.max(0, r.startFrame - from) * 2; i < data.length; i++) { const x = Math.abs(data[i]!); if (x > pk) pk = x; }
+      r.peaks.push(pk);
+    }
+    // The count-in is over: the metronome goes back to how it was.
+    if (r.click !== null && end > r.startFrame) { this.s.studio.metronome = r.click; r.click = null; }
     const secs = Math.max(0, end - r.startFrame) / SAMPLE_RATE;
-    const phase = r.stopFrame !== null ? 'finishing' : end > r.startFrame ? 'recording' : 'waiting';
-    if (Math.floor(secs * 10) !== Math.floor((this.s.take?.seconds ?? 0) * 10) || phase !== this.s.take?.phase) this.s.take = { track: r.track, slot: r.slot, phase, seconds: secs };
+    const phase = end <= r.startFrame ? 'waiting' : r.stopping ? 'finishing' : 'recording';
+    const t = this.s.take;
+    if (Math.floor(secs * 10) !== Math.floor((t?.seconds ?? 0) * 10) || phase !== t?.phase) this.s.take = { ...t!, phase, seconds: secs };
     if (r.stopFrame !== null ? end >= r.stopFrame : end - r.startFrame >= MAX_SAMPLE_FRAMES * (SAMPLE_RATE / STORE_RATE)) {
       if (r.stopFrame === null) r.stopFrame = end;
       void this.finishTake();
@@ -355,21 +411,37 @@ export class AudioWork {
   }
 
   /**
-   * Stop the take at the next launch quantum (`now`: at once, e.g. the transport stopped). Stopped before it
-   * started, nothing is kept. Resolves with the new clip.
+   * Stop the take at the next launch quantum (`now`: at once, e.g. the transport stopped; a take started 'now'
+   * always stops at once). Stopped before it started, nothing is kept. Resolves with the new clip.
    */
   stopTake(now = false): Promise<PlaceResult> {
     const r = this.rec;
     if (!r) return Promise.resolve(fail('not recording'));
-    if (r.stopFrame !== null) return r.done;
     const playing = this.s.studio.scheduler.playing;
-    r.stopFrame = Math.max(r.startFrame, now || !playing ? this.s.studio.audio.position() : this.quantumFrame());
-    this.s.take = { track: r.track, slot: r.slot, phase: 'finishing', seconds: this.s.take?.seconds ?? 0 };
+    const at = Math.max(r.startFrame, now || !playing || r.mode === 'now' ? this.s.studio.audio.position() : this.quantumFrame());
+    if (r.stopping && r.stopFrame !== null && at >= r.stopFrame) return r.done;
+    r.stopFrame = r.stopFrame === null ? at : Math.min(r.stopFrame, at);
+    r.stopping = true;
+    if (this.s.take) this.s.take = { ...this.s.take, phase: 'finishing', stopFrame: r.stopFrame };
     // If the input stalls, finish with what arrived.
+    clearTimeout(r.timer);
     const wait = Math.max(0, (r.stopFrame - this.s.studio.audio.position()) / SAMPLE_RATE) * 1000 + 1500;
     r.timer = window.setTimeout(() => void this.finishTake(), wait);
     if (r.base !== null && r.base + r.frames >= r.stopFrame) void this.finishTake();
     return r.done;
+  }
+
+  /** Throw the take away (ESC): nothing is stored. */
+  cancelTake(): boolean {
+    const r = this.rec;
+    if (!r) return false;
+    this.rec = null;
+    clearTimeout(r.timer);
+    if (r.click !== null) this.s.studio.metronome = r.click;
+    this.s.studio.liveTap = null;
+    this.s.take = null;
+    r.resolve(fail('the take was thrown away'));
+    return true;
   }
 
   private async finishTake(): Promise<void> {
@@ -377,12 +449,13 @@ export class AudioWork {
     if (!r) return;
     this.rec = null;
     clearTimeout(r.timer);
+    if (r.click !== null) this.s.studio.metronome = r.click;
     this.s.studio.liveTap = null;
     this.s.take = null;
     const stop = r.stopFrame ?? (r.base ?? 0) + r.frames;
     const from = Math.max(0, r.startFrame - (r.base ?? r.startFrame));
     const to = Math.min(r.frames, stop - (r.base ?? r.startFrame));
-    if (to - from < SAMPLE_RATE * 0.05) { r.resolve(fail('the take was too short (or no input arrived)')); return; }
+    if (to - from < SAMPLE_RATE * 0.05) { r.resolve(this.refuse('the take was too short (or no input arrived)')); return; }
     const pcm = new Float32Array((to - from) * 2);
     let at = 0;
     let off = 0;
@@ -397,13 +470,31 @@ export class AudioWork {
     const put = await putSample(out, name);
     if (!put.ok) { r.resolve(this.refuse(put.reason)); return; }
     this.infos.set(put.id, put.info);
-    if (this.s.project.tracks[r.track]?.slots[r.slot]) { r.resolve(this.refuse(`slot ${r.slot + 1} filled while recording: the take is in the BROWSER`)); return; }
+    const frames = out.length >> 1;
+    // Silence at the ends is left out of the region (the sample keeps it, so the edges can be dragged back). A take
+    // on the song's grid keeps its start, so it stays in time; a fixed length is kept whole.
+    const region = r.stopping || r.stopFrame === null ? trimSilence(out, r.mode === 'now') : { start: 0, frames };
     const bpm = this.s.project.bpm;
-    const clip = newAudioClip(name, { sample: put.id, start: 0, frames: out.length >> 1, gain: 0, bpm }, bpm);
-    const res = this.commit(r.track, r.slot, clip, `record ${name}`);
-    // Like a looper: the take plays on from the next quantum when the transport runs.
-    if (res.ok && this.s.studio.scheduler.playing) this.s.studio.scheduler.launch(res.track, res.slot);
+    const clip = newAudioClip(name, { sample: put.id, start: region.start, frames: region.frames, gain: 0, bpm }, bpm);
+    const target = this.s.project.tracks[r.track]?.slots[r.slot] ? this.takeTarget(r.track, r.slot) : { ok: true as const, track: r.track, slot: r.slot };
+    if (!target.ok) { r.resolve(this.refuse(`${target.reason}: the take is in SAMPLES`)); return; }
+    const res = this.commit(target.track, target.slot, clip, `record ${name}`);
+    if (res.ok) this.s.takes = [...this.s.takes, { clip: res.clip, sample: put.id, name, seconds: region.frames / STORE_RATE }];
+    // Launched from an armed track's cell, like a looper: the take plays on from the next quantum. From RECORD it waits.
+    if (res.ok && r.launch && this.s.studio.scheduler.playing) this.s.studio.scheduler.launch(res.track, res.slot);
     r.resolve(res);
+  }
+
+  /**
+   * Remove a recorded take's clip (one undo step). Its sample stays in SAMPLES, so undo brings the clip back whole;
+   * delete it there to free the space.
+   */
+  discardTake(clipId: string): { ok: true } | Fail {
+    const at = findClip(this.s.project, clipId);
+    this.s.takes = this.s.takes.filter((k) => k.clip !== clipId);
+    if (!at) return fail('that take is not in a slot any more');
+    this.s.edit((p) => setSlot(p, at.track, at.slot, null), { label: `discard ${at.clip.name}` });
+    return { ok: true };
   }
 
   // ------------------------------------------------------------ bounce

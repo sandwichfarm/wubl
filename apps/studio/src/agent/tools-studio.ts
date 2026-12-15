@@ -38,7 +38,7 @@ const TRACK_ACTIONS = ['rename', 'color', 'editor', 'duplicate', 'move', 'clear'
 const MODULE_ACTIONS = ['move', 'duplicate', 'bypass', 'reload', 'copy_settings', 'paste_settings', 'reset_param', 'sidechain', 'arm_live', 'disarm_live', 'open_window', 'close_window', 'move_window', 'show_in_card'] as const;
 const TIMELINE_ACTIONS = ['place_clip', 'place_scene', 'move_region', 'trim_region', 'duplicate_region', 'delete_region', 'split_region', 'make_unique', 'copy_region', 'cut_region', 'paste_region', 'loop', 'loop_region', 'add_marker', 'remove_marker', 'cue', 'seek', 'back_to_timeline'] as const;
 const PROJECT_ACTIONS = ['new', 'demo', 'starter', 'open', 'save', 'export_audio'] as const;
-const CENTRE: readonly CentreView[] = ['groove', 'timeline', 'mix', 'tracker'];
+const CENTRE: readonly CentreView[] = ['groove', 'timeline', 'mix', 'tracker', 'record'];
 const BOTTOM: readonly BottomView[] = ['roll', 'steps', 'tracker', 'chain', 'surface', 'deck', 'wave'];
 const RIGHT: readonly RightView[] = ['params', 'inspect', 'surface', 'agent', 'ears', 'brief'];
 
