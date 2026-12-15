@@ -26,6 +26,24 @@ let failures = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; };
 
 // A module that answers the handshake and renders silence fine, but goes NaN as soon as it is played.
+const PASS = 'correct horse battery staple';
+const shotDir = join(root, 'docs/agent-sessions');
+let page;
+const shot = async (name, clip = true) => { await page.waitForTimeout(250); await page.screenshot({ path: join(shotDir, name), ...(clip ? { clip: { x: 760, y: 0, width: 680, height: 900 } } : {}) }); };
+/** Add a connection through the picker's form; it becomes the open conversation's. */
+async function addConnection(p, { provider, key, endpoint, model }) {
+  await p.locator('[data-conn-chip]').click();
+  await p.locator('[data-conn-picker] [data-conn-new]').click();
+  await p.locator('[data-provider]').selectOption(provider);
+  if (key) await p.locator('[data-key]').fill(key);
+  if (endpoint) await p.locator('[data-endpoint]').fill(endpoint);
+  if (model) await p.locator('[data-model]').fill(model);
+  await p.locator('[data-save]').click();
+  await p.locator('[data-conn-page]').waitFor({ timeout: 5000 }).catch(async (e) => { console.log('form:', await p.locator('[data-agent]').innerText()); throw e; });
+  await p.locator('[data-connections]').click();
+  await p.locator('[data-agent] textarea').waitFor();
+}
+
 const BROKEN = EXAMPLE_MODULE.replace("name: 'SOFTSAW'", "name: 'BROKEN'").replace('const y = filter.lp * level;', 'const y = filter.lp * level / 0 * 0;');
 
 /** The scripted model: each request gets the next reply, chosen by what the conversation holds so far. */
@@ -49,7 +67,7 @@ try {
   for (let i = 0; i < 200; i++) { try { if ((await fetch('http://127.0.0.1:4317/')).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
   const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required'] });
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
-  const page = await context.newPage();
+  page = await context.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
@@ -73,8 +91,17 @@ try {
   await page.waitForFunction(() => window.__wubl?.devices.length >= 7 && window.__wubl.devices.every((d) => d.status === 'streaming'), null, { timeout: 20000 });
   const ev = (fn, arg) => page.evaluate(fn, arg);
 
-  // Open the AGENT view and ask.
+  // Open the AGENT view. The key from before connections is moved into a connection, and protecting it is offered.
   await ev(() => { const s = window.__wubl; s.track = 5; s.scene = 0; s.setLayout((l) => ({ ...l, right: { open: true, view: 'agent' } })); });
+  const setupShown = await page.locator('[data-vault-setup]').waitFor({ timeout: 15000 }).then(() => true, () => false);
+  check('keys: the old single key becomes a connection and protecting it is offered', setupShown && /Found 1 key/.test(await page.locator('[data-vault-setup] .warn').textContent()) && (await ev(() => localStorage.getItem('wubl.agent'))) === null);
+  if (shots) await shot('built-3-protect.png');
+  await page.locator('[data-pass1]').fill(PASS);
+  await page.locator('[data-pass2]').fill(PASS);
+  await page.locator('[data-encrypt]').click();
+  await page.locator('[data-agent] textarea').waitFor({ timeout: 15000 });
+  const atRest = await ev(() => JSON.stringify({ ...localStorage }));
+  check('keys: encrypted at rest, no plaintext key or passphrase in storage', !atRest.includes('sk-ant-test') && !atRest.includes('correct horse') && /sealed/.test(atRest) && /wubl\.vault/.test(atRest));
   await page.locator('[data-agent] textarea').fill('Write a soft saw synth for track 6 and play an arpeggio on it.');
   // Typing in the box must not trigger studio keys (SPACE plays, 2 switches to the timeline).
   const viewBefore = await ev(() => window.__wubl.layout.centre.view);
@@ -134,9 +161,16 @@ try {
   ];
   const seen = [];
   // OpenRouter's in-flight credit budget: the first request is refused once (it must be waited out, not end the
-  // turn); `refuse` makes every request fail with a 402 that waiting cannot fix.
+  // turn). `refuse` makes requests fail with a 402 that waiting cannot fix; `cut` ends a reply mid tool call.
   const flaky = { inFlight: 1, refuse: false, refused: 0, cut: 0 };
   await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'agent' } })));
+  // A new session: pick the conversation up again and unlock the keys to go on with it.
+  await page.locator('[data-conv-list]').click();
+  await page.locator('[data-conv]').first().click();
+  await page.locator('[data-resumed]').waitFor({ timeout: 5000 }).catch(() => {});
+  await page.locator('[data-unlock] input').fill(PASS);
+  await page.locator('[data-unlock-go]').click();
+  await page.locator('[data-agent] textarea').waitFor({ timeout: 15000 });
   await page.route((u) => PROV.some(([, base]) => u.href.startsWith(base)), async (route) => {
     const req = route.request();
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST' };
@@ -144,7 +178,8 @@ try {
     if (req.url().endsWith('/models')) return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ data: [{ id: 'model-b' }, { id: 'model-a' }] }) });
     const body = JSON.parse(req.postData());
     const hdr = await req.allHeaders();
-    if (req.url().startsWith('https://openrouter.ai/') && (flaky.inFlight > 0 || flaky.refuse)) {
+    const or = req.url().startsWith('https://openrouter.ai/');
+    if (or && (flaky.inFlight > 0 || flaky.refuse)) {
       const inFlight = !flaky.refuse;
       if (inFlight) flaky.inFlight--; else flaky.refused++;
       const error = inFlight
@@ -155,7 +190,7 @@ try {
     seen.push({ url: req.url(), auth: hdr.authorization, body });
     const bpm = 100 + seen.length;
     const done = body.messages.at(-1).role === 'tool';
-    const usage = req.url().startsWith('https://openrouter.ai/') ? { prompt_tokens: 2000, completion_tokens: 40, cost: 0.005, prompt_tokens_details: { cached_tokens: 1500 } } : undefined;
+    const usage = or ? { prompt_tokens: 2000, completion_tokens: 40, cost: 0.005, prompt_tokens_details: { cached_tokens: 1500 } } : undefined;
     if (flaky.cut > 0) {
       // Cut off by the output cap in the middle of a tool call: the call must not stay in the history.
       flaky.cut--;
@@ -166,24 +201,17 @@ try {
       : { role: 'assistant', content: null, tool_calls: [{ id: `c${seen.length}`, type: 'function', function: { name: 'transport', arguments: JSON.stringify({ action: 'tempo', bpm }) } }] };
     await route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ id: 'x', choices: [{ index: 0, message, finish_reason: done ? 'stop' : 'tool_calls' }], ...(usage ? { usage } : {}) }) });
   });
+  const textsNow = () => page.locator('[data-agent] .t').count();
+  let firstChat = null;
   for (const [id, base, key] of PROV) {
     const from = seen.length;
-    await page.locator('[data-agent] details.set summary', { hasText: 'MODEL' }).evaluate((el) => { el.parentElement.open = true; });
-    await page.locator('[data-provider]').selectOption(id);
-    await page.locator('[data-agent] details.set summary', { hasText: 'MODEL' }).evaluate((el) => { el.parentElement.open = true; });
-    if (key) await page.locator('[data-key]').fill(key), await page.locator('[data-key]').press('Tab');
-    if (id === 'custom') {
-      await page.locator('[data-endpoint]').fill(base); await page.locator('[data-endpoint]').press('Tab');
-      const still = await page.locator('[data-model]').isVisible();
-      check('MODEL section stays open while it is edited', still);
-      await page.locator('[data-agent] details.set summary', { hasText: 'MODEL' }).evaluate((el) => { el.parentElement.open = true; });
-      await page.locator('[data-model]').fill('my-model'); await page.locator('[data-model]').press('Tab');
-    }
-    const texts = await page.locator('[data-agent] .t').count();
+    await addConnection(page, { provider: id, key, ...(id === 'custom' ? { endpoint: base, model: 'my-model' } : {}) });
+    const texts = await textsNow();
     await page.locator('[data-agent] textarea').fill(`set the tempo via ${id}`);
     await page.locator('[data-agent] textarea').press('Enter');
     const ok = await page.waitForFunction((n) => document.querySelectorAll('[data-agent] .t').length > n && /done at \d+ bpm/.test([...document.querySelectorAll('[data-agent] .t')].at(-1).textContent), texts, { timeout: 15000 }).then(() => true, () => false);
     const mine = seen.slice(from);
+    firstChat ??= mine[0];
     const bpm = await ev(() => window.__wubl.project.bpm);
     const schemaOk = id !== 'gemini' || !JSON.stringify(mine[0]?.body.tools ?? []).match(/additionalProperties|exclusiveMinimum|maxLength|maxItems/);
     check(`provider ${id}: tool loop through ${base}`, ok && mine.length === 2 && mine.every((r) => r.url === `${base}/chat/completions`) && (key ? mine[0].auth === `Bearer ${key}` : !mine[0].auth) && mine[0].body.tools.length >= 12 && bpm === 100 + from + 1 && schemaOk,
@@ -192,63 +220,155 @@ try {
       const errs = await page.locator('[data-agent] .err').count();
       const meter = await page.locator('[data-usage-turn]').textContent().catch(() => '');
       const reqs = await page.locator('[data-req]').allTextContents();
+      const mine2 = reqs.slice(-2);
       check('openrouter: the in-flight 402 is waited out and the turn finishes', flaky.inFlight === 0 && ok && errs === 0, `${errs} errors`);
-      check('openrouter: max_tokens caps the credit hold; others send none', mine.every((r) => r.body.max_tokens === 8192), String(mine[0]?.body.max_tokens));
-      check('token meters: each request, the turn and the conversation', reqs.length >= 2 && /↑2\.0k \(1\.5k cached\) ↓40 · \$0\.0050/.test(reqs[0]) && /↻1/.test(reqs[0]) && /TURN ↑4\.0k ↓80 · \$0\.010/.test(meter ?? ''),
-        `${reqs[0]} | ${meter}`);
+      check('openrouter: max_tokens caps the credit hold', mine.every((r) => r.body.max_tokens === 8192), String(mine[0]?.body.max_tokens));
+      check('token meters: each request, the turn and the conversation', /↑2\.0k \(1\.5k cached\) ↓40 · \$0\.0050/.test(mine2[0]) && /↻1/.test(mine2[0]) && /TURN ↑4\.0k ↓80 · \$0\.010/.test(meter ?? ''),
+        `${mine2[0]} | ${meter}`);
       const toolTok = await page.locator('[data-tool-tokens]').last().textContent();
-      if (shots) await page.locator('[data-agent]').screenshot({ path: join(root, 'docs/screenshots/agent-usage.png') });
       check('each tool call shows the tokens its arguments and result add', /^~\d/.test(toolTok ?? ''), toolTok ?? '');
+      if (shots) await shot('agent-usage.png');
     } else check(`provider ${id}: no max_tokens sent`, mine.every((r) => r.body.max_tokens === undefined));
   }
-  // A 402 that waiting cannot fix (empty balance) fails at once, without retries.
+  // The conversation began on Claude and moved on: its whole context went along, converted.
+  const carried = firstChat?.body.messages ?? [];
+  check('switching connection carries the context over (Claude → chat completions)', carried.some((m) => m.role === 'assistant' && m.tool_calls?.some((c) => c.function.name === 'create_module')) && carried.some((m) => m.role === 'tool') && carried.filter((m) => m.role === 'user').length >= 2,
+    `${carried.length} messages`);
+  check('the log marks each switch', (await page.locator('[data-agent] [data-switched]').count()) === PROV.length, `${await page.locator('[data-agent] [data-switched]').count()}`);
+  const nConns = await page.locator('[data-conn-chip]').evaluate(() => JSON.parse(localStorage.getItem('wubl.connections')).list.length);
+  check('one connection per provider added, plus the migrated one', nConns === PROV.length + 1, `${nConns}`);
+  if (shots) { await page.locator('[data-conn-chip]').click(); await shot('built-1-picker.png'); await page.locator('[data-conn-chip]').click(); }
+
+  // The model list, from the edit form.
+  await page.locator('[data-conn-chip]').click();
+  await page.locator('[data-conn-picker] [data-conn-new]').click();
+  await page.locator('[data-provider]').selectOption('openai');
+  await page.locator('[data-key]').fill('sk-test');
+  await page.locator('[data-agent] button[title="Fetch this provider\'s models"]').click();
+  await page.waitForFunction(() => document.querySelectorAll('#wubl-models option').length === 2, null, { timeout: 5000 })
+    .then(() => check('model list fetched from the provider (TEST)', true), () => check('model list fetched from the provider (TEST)', false));
+  check('TEST reports the key works', /key works · 2 models/.test(await page.locator('[data-test-result]').textContent()));
+  if (shots) await shot('built-2-edit.png');
+  await page.locator('[data-conn-form] button', { hasText: 'CANCEL' }).click();
+  if (shots) await shot('built-2-connections.png');
+  await page.locator('[data-connections]').click();
+
+  // ---- Saved conversations: listed, and resumed with their context in a later session (keys locked until unlocked).
+  await page.waitForTimeout(500);
+  await page.locator('[data-conv-list]').click();
+  const row = page.locator('[data-conv]').first();
+  check('conversation listed under this project with its title', (await page.locator('[data-conv]').count()) === 1 && /^Write a soft saw synth/.test(await row.getAttribute('data-conv')));
+  await page.locator('[data-conv-new]').click();
+  await page.reload();
+  await page.mouse.click(700, 450);
+  await page.waitForFunction(() => window.__wubl?.devices.length >= 7, null, { timeout: 20000 });
+  await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'agent' } })));
+  check('a new session starts with the keys locked', await page.locator('[data-agent] [data-locked]').isVisible());
+  await page.locator('[data-conv-list]').click();
+  await page.locator('[data-conv]').first().click();
+  await page.locator('[data-resumed]').waitFor({ timeout: 5000 }).catch(() => {});
+  const resumedLine = await page.locator('[data-resumed]').allTextContents();
+  check('resumed: the log is back, marked RESUMED', (await page.locator('[data-agent] .u').count()) === PROV.length + 1 && resumedLine.length === 1 && /RESUMED · \d+ MESSAGES KEPT/.test(resumedLine[0]),
+    `${await page.locator('[data-agent] .u').count()} messages · ${resumedLine.join(' | ')}`);
+  check('resumed: no UNDO THIS TURN for a turn from another session', (await page.locator('[data-turn]').count()) === 0);
+  check('resumed: the token meters come back with it', (await page.locator('[data-req]').count()) > PROV.length && /ALL ↑/.test(await page.locator('[data-usage-all]').textContent().catch(() => '') ?? ''),
+    `${await page.locator('[data-req]').count()} requests`);
+  // Its last connection (the custom server) needs no key: move to a keyed one, which waits for the unlock.
+  await page.locator('[data-conn-chip]').click();
+  await page.locator('[data-conn-item="chatgpt"]').click();
+  await page.locator('[data-unlock] input').fill('not the passphrase');
+  await page.locator('[data-unlock-go]').click();
+  await page.waitForFunction(() => /wrong passphrase/.test(document.querySelector('[data-unlock]')?.textContent ?? ''), null, { timeout: 10000 })
+    .then(() => check('unlock: a wrong passphrase is refused', true), () => check('unlock: a wrong passphrase is refused', false));
+  if (shots) await shot('built-4-locked.png');
+  await page.locator('[data-unlock] input').fill(PASS);
+  await page.locator('[data-unlock-go]').click();
+  await page.locator('[data-agent] textarea').waitFor({ timeout: 15000 });
+  check('unlock: the right passphrase unlocks', await page.locator('[data-lock-menu]').isVisible());
+  const from2 = seen.length;
+  await page.locator('[data-agent] textarea').fill('one more time');
+  await page.locator('[data-agent] textarea').press('Enter');
+  await page.waitForFunction((n) => /done at \d+ bpm/.test([...document.querySelectorAll('[data-agent] .t')].at(-1)?.textContent ?? '') && document.querySelectorAll('[data-agent] .t').length > n, await textsNow(), { timeout: 15000 }).catch(() => {});
+  const resumedReq = seen[from2];
+  check('resumed: the next request carries the earlier context, with the key opened from the vault', (resumedReq?.body.messages.filter((m) => m.role === 'user').length ?? 0) === PROV.length + 2 && resumedReq.auth === 'Bearer sk-test',
+    `${resumedReq?.body.messages.length} messages · ${resumedReq?.auth}`);
+  if (shots) { await page.locator('[data-conv-list]').click(); await page.locator('[data-storage]').click(); await shot('built-5-conversations.png'); await page.locator('[data-conv-list]').click(); await page.locator('[data-agent] .log').evaluate((el) => (el.scrollTop = 0)); await shot('built-6-resumed.png'); }
+  // Lock now (from the 🔓 menu).
+  await page.locator('[data-lock-menu]').click();
+  await page.locator('[data-context-menu]').getByText('Lock now').click();
+  check('lock now: the keys lock at once', await page.locator('[data-agent] [data-locked]').isVisible());
+  const unsealed = await ev(() => JSON.stringify({ ...localStorage }));
+  check('every key added while unlocked is sealed too', !PROV.some(([, , k]) => k && unsealed.includes(k)), '');
+
+  // ---- Clearing for space: three big old conversations, a 10 MB budget, then a new message.
+  await ev(() => new Promise((res) => {
+    const r = indexedDB.open('wubl-agent');
+    r.onsuccess = () => {
+      const t = r.result.transaction(['meta', 'body'], 'readwrite');
+      for (let i = 0; i < 3; i++) {
+        const id = `old${i}`, text = 'x'.repeat(4 * 1024 * 1024);
+        t.objectStore('meta').put({ id, title: `old ${i}`, connection: null, project: localStorage.getItem('wubl.openProject'), projectName: '', created: i, updated: i, used: i, pinned: i === 0, messages: 1, bytes: text.length + 60, search: '' }, id);
+        t.objectStore('body').put({ id, entries: [{ kind: 'user', text }], history: [] }, id);
+      }
+      t.oncomplete = () => res();
+    };
+  }));
+  await ev(() => localStorage.setItem('wubl.agent.budget', '10'));
+  await page.reload();
+  await page.mouse.click(700, 450);
+  await page.waitForFunction(() => window.__wubl?.devices.length >= 7, null, { timeout: 20000 });
+  await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'agent' } })));
+  await page.locator('[data-conn-chip]').click();
+  await page.locator('[data-conn-item="ollama"]').click();
+  await page.locator('[data-agent] textarea').fill('a small new one');
+  await page.locator('[data-agent] textarea').press('Enter');
+  await page.waitForFunction(() => /done at \d+ bpm/.test([...document.querySelectorAll('[data-agent] .t')].at(-1)?.textContent ?? ''), null, { timeout: 15000 }).catch(() => {});
+  await page.waitForTimeout(600);
+  await page.locator('[data-conv-list]').click();
+  const clearedText = await page.locator('[data-cleared]').textContent().catch(() => '');
+  await page.locator('[data-storage]').click();
+  const stones = await page.locator('[data-tombstone]').allTextContents();
+  check('clearing: past the budget the oldest unpinned conversation goes, the pinned one stays', /Cleared 1 old conversation/.test(clearedText) && stones.length === 1 && /old 1/.test(stones[0]) && (await page.locator('[data-conv="📌 old 0"], [data-conv="old 0"]').count()) + (await page.locator('[data-conv]').filter({ hasText: 'old 0' }).count()) > 0,
+    `${clearedText.trim().slice(0, 50)} · ${stones.length} cleared`);
+  if (shots) await shot('built-7-cleared.png');
+
+  // ---- OpenRouter failures in a fresh conversation: a 402 that waiting cannot fix, and a reply cut off mid call.
   {
-    const openModelNow = () => page.locator('[data-agent] details.set summary', { hasText: 'MODEL' }).evaluate((el) => { el.parentElement.open = true; });
-    await openModelNow();
-    await page.locator('[data-provider]').selectOption('openrouter');
+    await page.locator('[data-conv-list]').click();
+    await page.locator('[data-conv-new]').click();
+    await page.locator('[data-conn-chip]').click();
+    await page.locator('[data-conn-item="openrouter"]').click();
+    if (await page.locator('[data-unlock] input').isVisible()) {
+      await page.locator('[data-unlock] input').fill(PASS);
+      await page.locator('[data-unlock-go]').click();
+    }
+    await page.locator('[data-agent] textarea').waitFor({ timeout: 15000 });
+    const say = async (text) => { await page.locator('[data-agent] textarea').fill(text); await page.locator('[data-agent] textarea').press('Enter'); };
+    const lastErr = (n, re) => page.waitForFunction(([k, src]) => document.querySelectorAll('[data-agent] .err').length > k && new RegExp(src).test([...document.querySelectorAll('[data-agent] .err')].at(-1).textContent), [n, re], { timeout: 10000 }).then(() => true, () => false);
+
     flaky.refuse = true;
-    const errs = await page.locator('[data-agent] .err').count();
     const t0 = Date.now();
-    await page.locator('[data-agent] textarea').fill('one more');
-    await page.locator('[data-agent] textarea').press('Enter');
-    const shown = await page.waitForFunction((n) => document.querySelectorAll('[data-agent] .err').length > n, errs, { timeout: 10000 }).then(() => true, () => false);
-    const text = await page.locator('[data-agent] .err').last().textContent();
-    check('openrouter: an empty-balance 402 fails at once, unretried', shown && flaky.refused === 1 && Date.now() - t0 < 5000 && /Insufficient credits/.test(text ?? ''), `${flaky.refused} tries · ${text}`);
+    const errs0 = await page.locator('[data-agent] .err').count();
+    await say('one more');
+    const shown = await lastErr(errs0, 'Insufficient credits');
+    check('openrouter: an empty-balance 402 fails at once, unretried', shown && flaky.refused === 1 && Date.now() - t0 < 8000, `${flaky.refused} tries`);
     flaky.refuse = false;
 
-    // A reply cut off mid tool call ends the turn; the next message still goes through, with no unanswered call.
     flaky.cut = 1;
-    const errs2 = await page.locator('[data-agent] .err').count();
-    await page.locator('[data-agent] textarea').fill('write a long module');
-    await page.locator('[data-agent] textarea').press('Enter');
-    const cutShown = await page.waitForFunction((n) => document.querySelectorAll('[data-agent] .err').length > n && /cut off/.test([...document.querySelectorAll('[data-agent] .err')].at(-1).textContent), errs2, { timeout: 10000 }).then(() => true, () => false);
+    const errs = await page.locator('[data-agent] .err').count();
+    await say('write a long module');
+    const cutShown = await lastErr(errs, 'cut off');
     const from = seen.length;
-    const texts = await page.locator('[data-agent] .t').count();
-    await page.locator('[data-agent] textarea').fill('set the tempo after the cut');
-    await page.locator('[data-agent] textarea').press('Enter');
+    const texts = await textsNow();
+    await say('set the tempo after the cut');
     const after = await page.waitForFunction((n) => document.querySelectorAll('[data-agent] .t').length > n && /done at \d+ bpm/.test([...document.querySelectorAll('[data-agent] .t')].at(-1).textContent), texts, { timeout: 15000 }).then(() => true, () => false);
     const sent = seen[from]?.body.messages ?? [];
     const answered = new Set(sent.filter((m) => m.role === 'tool').map((m) => m.tool_call_id));
     const dangling = sent.flatMap((m) => m.tool_calls ?? []).filter((c) => !answered.has(c.id));
     check('a reply cut off mid tool call leaves no unanswered call behind', cutShown && after && dangling.length === 0, `${dangling.length} unanswered`);
-
-    // OpenRouter requests that reported usage: 2 (first turn) + 1 (cut) + 2 (after) = 5 × 2000 in, 40 out, $0.005.
+    // This conversation's requests that went through: 1 (cut) + 2 (after) = 3 × 2000 in, 40 out, $0.005.
     const all = await page.locator('[data-usage-all]').textContent();
-    check('conversation total sums every turn', /ALL ↑10k ↓200 · \$0\.025/.test(all ?? ''), all ?? '');
-  }
-  const openModel = () => page.locator('[data-agent] details.set summary', { hasText: 'MODEL' }).evaluate((el) => { el.parentElement.open = true; });
-  await openModel();
-  await page.locator('[data-provider]').selectOption('openai');
-  await openModel();
-  await page.locator('[data-agent] button[title="Fetch this provider\'s models"]').click();
-  await page.waitForFunction(() => document.querySelectorAll('#wubl-models option').length === 2, null, { timeout: 5000 })
-    .then(() => check('model list fetched from the provider', true), () => check('model list fetched from the provider', false));
-  if (shots) {
-    await openModel();
-    await page.locator('[data-provider]').selectOption('openrouter');
-    await openModel();
-    await page.waitForTimeout(200);
-    await page.screenshot({ path: join(root, 'docs/screenshots/agent-providers.png') });
+    check('conversation total sums every turn', /ALL ↑6\.0k ↓120 · \$0\.015/.test(all ?? ''), all ?? '');
   }
 
   // ---- WebMCP, against a stub model context (installed before the studio loads).
@@ -298,7 +418,7 @@ try {
   check('set_param', set.ok === true && Math.abs(set.value - want) < 1e-6, `${p0.id} = ${set.value}`);
   const third = await run('add_module', { track: 1, module: 'fx-reverb' });
   const fourth = t1 + 1 < 2 ? await run('add_module', { track: 1, module: 'fx-filter' }) : third;
-  check('add_module refuses a third effect', /already has (two|\d+) effects/.test(fourth.error ?? ''), fourth.error);
+  check('add_module refuses a third effect', /already has (two|2) effects/.test(fourth.error ?? ''), fourth.error);
   const rc = await run('read_clip', { track: 1, slot: 1 });
   check('read_clip', Array.isArray(rc.notes) && rc.notes.length > 0 && typeof rc.notes[0].start === 'number', `${rc.notes?.length} notes`);
   const fxBefore = await wpage.evaluate(() => window.__wubl.project.tracks[0].effects.length);

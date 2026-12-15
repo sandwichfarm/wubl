@@ -4,7 +4,7 @@ Every action a person can take in wubl, and the agent tool that does the same. G
 `apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
 Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
 
-153 of 159 actions have a tool; the rest say why not.
+153 of 163 actions have a tool; the rest say why not.
 
 | Area | Action | A person | Agent tool | Note |
 |---|---|---|---|---|
@@ -142,7 +142,11 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Layout | Open, close, maximise panes; focus | rails, —, ⤢, ` | `layout` |  |
 | Layout | Use, save, delete a layout | ⇧1–⇧9, LAYOUT menu | `layout` |  |
 | Layout | Resize the bottom pane | drag the divider | — | pixel height kept in this browser only; changes nothing an agent needs |
-| Agent | Provider, key, model, connections | AGENT › MODEL / CONNECT | — | credentials and connections stay the person's to set |
+| Agent | Add, edit or delete a connection (provider, key, model) | AGENT › CONNECTIONS | — | credentials and connections stay the person's to set |
+| Agent | Switch the connection a conversation uses | connection chip, ⌥1–9, FIND | — | which model and whose key to spend is the person's choice |
+| Agent | Encrypt, lock or unlock the keys | AGENT › KEYS, 🔓 menu | — | an agent never handles the passphrase or the keys |
+| Agent | Open, rename, pin or delete a saved conversation | AGENT ☰ list | — | the conversation is the agent's own context; the person manages it |
+| Agent | Connect an outside agent (WebMCP, MCP endpoint) | AGENT › CONNECT AN AGENT | — | opening the studio to another agent is the person's decision |
 | Misc | Finder, keyboard help | /, ⌘K, ? | — | ways to find actions; agents get the tool list |
 | Misc | Plug in MIDI hardware | a controller | — | hardware; play_notes covers what it plays |
 | Projects | List and search saved projects | PROJECTS panel list, search | `projects.list` |  |

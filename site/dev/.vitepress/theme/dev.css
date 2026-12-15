@@ -1,0 +1,11 @@
+/* The developer docs: blue (encoder Q), mono-forward and denser. */
+:root, .dark { --wubl-accent: var(--wubl-q); }
+.vp-doc { font-size: 15px; line-height: 1.6; }
+.vp-doc h1, .vp-doc h2, .vp-doc h3, .VPNavBarMenuLink, .VPSidebarItem .text, .VPDocAsideOutline .outline-link, .VPHero .text {
+  font-family: var(--vp-font-family-mono) !important;
+}
+.vp-doc h1 { font-size: 34px; letter-spacing: -0.02em; }
+.vp-doc h2 { font-size: 21px; }
+.VPNavBarMenuLink { font-size: 13px !important; letter-spacing: 0.04em; }
+.VPSidebarItem.level-1 .text { font-size: 13px; }
+.vp-doc table { font-size: 13px; }

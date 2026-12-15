@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { classify, delayFor, DEFAULT_POLICY, parseRetryAfter, withRetry, type Failure, type Waiting } from '../src/agent/retry.ts';
 import { estimate, fromAnthropic, fromChat, line, tokens, total, type RequestUsage } from '../src/agent/usage.ts';
-import { failureOf, ProviderError, settleChat, type ChatMessage } from '../src/agent/providers.ts';
+import { failureOf, ProviderError } from '../src/agent/providers.ts';
 
 const IN_FLIGHT = 'This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.';
 
@@ -94,24 +94,3 @@ describe('usage', () => {
   });
 });
 
-describe('settleChat', () => {
-  const user: ChatMessage = { role: 'user', content: 'go' };
-  const ask = (...ids: string[]): ChatMessage => ({ role: 'assistant', content: null, tool_calls: ids.map((id) => ({ id, type: 'function' as const, function: { name: 't', arguments: '{}' } })) });
-  const res = (id: string): ChatMessage => ({ role: 'tool', tool_call_id: id, content: '{}' });
-
-  it('keeps finished tool exchanges so the work is not forgotten', () => {
-    const h = [user, ask('a'), res('a'), ask('b'), res('b')];
-    settleChat(h, 0);
-    expect(h).toHaveLength(5);
-  });
-  it('drops a call that never got its result', () => {
-    const h = [user, ask('a'), res('a'), ask('b', 'c'), res('b')];
-    settleChat(h, 0);
-    expect(h).toHaveLength(3);
-  });
-  it('drops the message when nothing came back for it', () => {
-    const h: ChatMessage[] = [{ role: 'user', content: 'earlier' }, { role: 'assistant', content: 'hi' }, user];
-    settleChat(h, 2);
-    expect(h).toHaveLength(2);
-  });
-});

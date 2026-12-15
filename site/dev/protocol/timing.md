@@ -1,0 +1,87 @@
+---
+title: "Timing and the horizon"
+description: "Absolute sample frames, blocks, the render horizon, event order within a frame, and how effects, sidechains and export fit the same clock."
+---
+
+# Timing and the horizon
+
+```json
+{ "type": "render", "t0": 96256, "frames": 512, "bpm": 120, "playing": true,
+  "events": [
+    { "t": 96300, "kind": "param", "id": "cutoff", "value": 800 },
+    { "t": 96300, "kind": "fx", "note": 48, "id": "slide", "value": 1 },
+    { "t": 96300, "kind": "on", "note": 48, "vel": 0.9 },
+    { "t": 96600, "kind": "off", "note": 36 }
+  ] }
+```
+
+## Absolute frames
+
+Every time in the protocol is an absolute sample frame on the shell's clock (`Render.t0`, `DeviceEvent.t`), at the `sampleRate` from `configure`. Frames are integers and never wrap. A block covers `[t0, t0 + frames)`, and the mixer plays it starting at frame `t0` exactly.
+
+- Every event in a `render` MUST satisfy `t0 ≤ t < t0 + frames`, and events MUST be sorted by `t` (`Render.events` in `packages/protocol/src/index.ts`).
+- The device MUST apply an event at sample offset `t − t0` of the block. The SDK does this by calling `DeviceProcessor.render(out, offset, frames, ctx)` for each span between events, with `ctx.frame` set to the absolute frame of `out[offset]` (`createDeviceCore` in `packages/device/src/core.ts`).
+- Consecutive renders to one device are normally contiguous (`t0` advances by `frames`), but a device MUST NOT assume it: after a long stall the studio skips the frontier ahead instead of rendering the past (`Studio.pump`), and before an export it starts a separate offline timeline.
+
+## Blocks
+
+`configure.blockFrames` fixes the block size. The studio uses 512 frames at 48000 Hz (`BLOCK`, `SAMPLE_RATE` in `apps/studio/src/audio/backend.ts`) and stops a device whose `block.frames` differs. The SDK refuses (sends no block for) a render with `frames` that is not an integer from 1 to 8192.
+
+## The horizon
+
+The shell renders ahead of playback. The studio requests blocks until its frontier is `leadFrames` past the audible frame:
+
+```ts
+// apps/studio/src/audio/studio.ts
+get leadFrames(): number { return Math.round(((this.horizonLock ?? this.horizonMs) * SAMPLE_RATE) / 1000) + BLOCK; }
+```
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `H_MIN` | 40 ms | starting and lowest horizon |
+| `H_MAX` | 150 ms | highest adaptive horizon |
+| on starvation | `min(150, h × 1.5 + 10)` | after any starved quantum |
+| decay | −10 ms per ~2 s | after 10 s without starvation |
+| `WATCHDOG_MS` | 1500 ms | no reply for this long: the device is stopped |
+
+The user can lock the horizon. In the desktop app the native engine supplies the horizon with its clock and the adaptive step is off.
+
+A device sees the horizon only as renders arriving early: a `render` for `t0` arrives roughly one lead before frame `t0` plays. Consequences for a device:
+
+- It MUST NOT use wall-clock time for anything audible. `performance.now()` is fine for drawing a surface, never for DSP.
+- `render.playing` and `render.bpm` describe the block being rendered, not the moment the message arrives.
+- A device that replies late is shown as starved when its silence exceeds the current horizon; its late audio is not played, because the mixer has already passed that frame.
+
+Live input (keyboard, MIDI, a turned encoder) enters at the frontier, so it sounds about one lead late. Sequenced events are scheduled at their exact frame regardless of the horizon.
+
+## Event order
+
+Several events can share a frame. The shell sorts by `t`, then by rank (`eventRank` in `packages/engine/src/scheduler.ts`):
+
+| Rank | Kind |
+|---|---|
+| 0 | `panic` |
+| 1 | `off` (and Torus `stop`) |
+| 2 | `param` |
+| 3 | `fx` |
+| 4 | `on` (and other Torus commands) |
+
+So at one frame a note's parameter locks (`param`) come first, then its note FX (`fx`), then its `on`. The SDK applies events in the order received, so `noteFx(note, id, value)` is always called before the `noteOn(note, …)` it modifies (protocol 0.2). A note without a value for a declared fx gets no `fx` event; the device uses the spec's `default`.
+
+Parameter locks need no device code: the scheduler sends a lock as a plain `param` event at the note-on frame and sends the base value back at the note's release, unless another sounding note still holds a lock on that param.
+
+The `torus` event kind is private to the bundled Torus module and is sent on the same clock as notes. Other devices never receive it.
+
+## Effects
+
+An effect's `render` for `t0` carries the previous stage's `block` for `t0` as `render.input`, and the param events for that effect. Effects get no note events. The studio sends it once the previous stage has replied (`Studio.onBlock`), so a chain of N stages costs N round trips inside the same horizon, not N blocks of latency. In the SDK, `ctx.input` is indexed like `out` (`ctx.input[(offset + i) * 2]` is the left sample).
+
+## Sidechain
+
+A device that declared `hello.sidechain: true` (protocol 0.3) may receive `render.sidechain`: the source track's chain output for the same `t0`, pre-fader, in the same encoding and length as `block.pcm`. The instrument's render waits for that block (`SidechainRouter` in `packages/engine/src/sidechain.ts`), so no latency is added. No `sidechain` field means silence: no source picked, a source that stopped, a block already late at the audible frame, or the edges of an export. Live input as a sidechain arrives about one lead plus a jitter buffer late and is silence in an export. The studio delivers sidechains to instruments in this version.
+
+## Offline rendering
+
+Export (`Studio.exportWav`) sends the same devices `configure` again, then renders a separate timeline as fast as they answer, with `render.offline: true`. A device MUST render the same bytes offline as live for the same events (conformance checks determinism) and MUST treat live inputs as silent when `offline` is set. The studio keeps at most 32 blocks in flight per track and fails the export if a device stops answering for 5 s.
+
+`render.recording: true` is set only for the bundled Torus while the transport records.

@@ -28,6 +28,9 @@ export interface RequestUsage {
   readonly retries: number;
 }
 
+/** A request as a conversation keeps it: `at` is the index of the first entry its reply wrote. */
+export type RequestRecord = RequestUsage & { readonly at: number };
+
 export interface Totals {
   readonly requests: number;
   /** Requests without usage: the totals leave them out. */

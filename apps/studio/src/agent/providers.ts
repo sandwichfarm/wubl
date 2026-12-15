@@ -139,17 +139,3 @@ export function failureOf(e: unknown): Failure | null {
   return null;
 }
 
-/**
- * After a chat turn failed: keep every completed exchange, drop an assistant message whose tool calls did not all
- * get results (and what follows it), and drop the user's message if nothing at all came back for it.
- */
-export function settleChat(h: ChatMessage[], mark: number): void {
-  for (let i = h.length - 1; i >= mark; i--) {
-    const m = h[i]!;
-    if (m.role !== 'assistant' || !m.tool_calls?.length) continue;
-    const answered = new Set(h.slice(i + 1).flatMap((x) => (x.role === 'tool' ? [x.tool_call_id] : [])));
-    if (!m.tool_calls.every((c) => answered.has(c.id))) h.length = i;
-    break;
-  }
-  if (h.length === mark + 1 && h[mark]?.role === 'user') h.length = mark;
-}
