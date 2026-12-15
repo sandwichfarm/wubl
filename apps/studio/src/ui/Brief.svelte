@@ -92,7 +92,7 @@
               <td title={cr.measured_by}>{cr.criterion}</td>
               {#if 'baseline' in cr}
                 <td>{fmtv(cr.baseline)}</td>
-                {#each cr.per_iteration as v, i (i)}{@const d = v === null || cr.baseline === null ? 0 : v - cr.baseline}{@const up = o.criteria.find((x) => x.text === cr.criterion)?.better === 'up'}<td class:good={Math.abs(d) > 0.05 && (d > 0) === up} class:bad={Math.abs(d) > 0.05 && (d > 0) !== up}>{fmtv(v)}</td>{/each}
+                {#each cr.per_iteration as v, i (i)}{@const d = v == null || cr.baseline == null ? 0 : v - cr.baseline}{@const up = o.criteria.find((x) => x.text === cr.criterion)?.better === 'up'}<td class:good={Math.abs(d) > 0.05 && (d > 0) === up} class:bad={Math.abs(d) > 0.05 && (d > 0) !== up}>{fmtv(v)}</td>{/each}
               {:else}
                 <td class="j">ear</td>{#each cr.judgements as j, i (i)}<td class="j" title={j ?? ''}>{j ? j.split(/[:\s]/)[0] : '—'}</td>{/each}
               {/if}
