@@ -13,7 +13,7 @@ const {version,main,devDependencies} = JSON.parse(readFileSync(join(root,'packag
 try {
   mkdirSync(out,{recursive:true});
   writeFileSync(join(staging,'package.json'),JSON.stringify({name:'wubl',version,main}));
-  for (const name of [main,'preload.cjs','server.cjs','bridge.cjs','mcp.cjs'])
+  for (const name of [main,'preload.cjs','server.cjs','bridge.cjs','mcp.cjs','chatgpt.cjs'])
     copyFileSync(join(root,name),join(staging,name));
   cpSync(resolve(root,'../studio/dist'),join(staging,'studio'),{recursive:true});
   const [dir] = await packager({
