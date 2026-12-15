@@ -262,8 +262,8 @@ export const WORKBENCH_TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'profile_module',
-    description: 'Measure where a module\'s render time goes, in quarantine: ms per 512-frame block (the studio\'s block; the budget is 1.5 ms per module) idle, with 1, 4 and 16 notes (instruments) or with silence, noise and the silence after it (effects); the cost per extra voice; params whose extremes change the cost; and what to do about it. Give module, track and chain, or code.',
-    inputSchema: obj({ ...TARGET, ...DRAFT, params: PARAMS }),
+    description: 'Measure where a module\'s render time goes, in quarantine, with statistics you can trust: each scenario runs once to warm up (thrown away), then reps rounds (default 5) in rotated order; every row gives the median ms per 512-frame block (the studio\'s block; the budget is 1.5 ms per module), p10, p90 and a 95 % interval of the median. Instruments: idle, 1, 2, 4, 8 and 16 notes held around the same pitch, and the tail after release; per_voice is a slope fitted over every run with its interval, reported as per_voice_ms only when the interval excludes zero, and a cost that stops rising (a voice limit) is called out. Effects: silence, noise and the silence after it. Modules that do not report their own render time are timed by round trip less the measured messaging overhead. Params whose extremes change the cost beyond the noise. Differences inside the intervals are noise: do not act on them. Give module, track and chain, or code; reps for more runs.',
+    inputSchema: obj({ ...TARGET, ...DRAFT, params: PARAMS, reps: { type: 'integer', minimum: 1, maximum: 20 } }),
     readOnly: true,
     // Draft code runs (sandboxed, in quarantine) as with create_module.
     consequential: true,
@@ -272,7 +272,7 @@ export const WORKBENCH_TOOLS: readonly AgentTool[] = [
       const role = store.studio.helloOfKind(t.src.address)?.role ?? 'instrument';
       await show(store, t, role, { running: 'profiling' });
       try {
-        const p = await profileModule(opener(store, t), { ...(a.params !== undefined ? { params: paramsOf(a.params) } : {}) });
+        const p = await profileModule(opener(store, t), { ...(a.params !== undefined ? { params: paramsOf(a.params) } : {}), ...(a.reps !== undefined ? { reps: intIn(a.reps, 1, 20, 'reps') } : {}) });
         await show(store, t, p.role, { profile: p });
         return { ...p, title: p.module, module: t.kind };
       } catch (e) {
