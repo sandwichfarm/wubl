@@ -41,15 +41,17 @@
     // A signed-in plan connection lists the account's models when its form opens.
     if (prov?.signIn && saved && account?.signedIn && account.planUse && a.vaultState === 'unlocked') void a.loadPlanModels(saved).catch(() => {});
   });
+  /** The passphrase field sits above the button and may be scrolled out of view: bring it back and focus it. */
+  function focusPass() { const el = document.querySelector<HTMLInputElement>('[data-plan-pass]'); el?.scrollIntoView({ block: 'center' }); el?.focus(); }
   async function signIn(consent = false) {
     if (!form) return;
     // The sign-in is sealed with the key vault: set it up or unlock it right here, then go on to sign in.
     if (a.vaultState === 'off') {
-      if (pass.length < 8) { a.planError = 'Choose a passphrase of at least 8 characters first.'; return; }
+      if (pass.length < 8) { a.planError = 'Choose a passphrase of at least 8 characters first.'; focusPass(); return; }
       if (!(await a.setup(pass, 'tab', false, true))) { a.planError = a.vaultError; return; }
       pass = '';
     } else if (a.vaultState === 'locked') {
-      if (!pass) { a.planError = 'Enter your passphrase to unlock your keys first.'; return; }
+      if (!pass) { a.planError = 'Enter your passphrase to unlock your keys first.'; focusPass(); return; }
       if (!(await a.unlock(pass))) { a.planError = a.vaultError || 'wrong passphrase'; return; }
       pass = '';
     }
