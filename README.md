@@ -39,7 +39,7 @@ The sidebar's **AGENT** view lets Claude work the studio and write new modules f
 |---|---|
 | `packages/engine` | musical time (exact integer ticks↔frames), scheduler, clip/scene model, mixer math, WAV |
 | `packages/protocol` | the device protocol over NAP-INC, versioned and validated |
-| `packages/device` | the device SDK: `defineDevice`-style definitions, DSP building blocks, the conformance harness |
+| `packages/device` | the device SDK: `DeviceDefinition` objects run by `runDevice`, DSP building blocks, the conformance harness |
 | `packages/worklet` | the browser AudioWorklet mixer and sample clock |
 | `packages/host` | the only code that touches kehto: mounting sandboxed devices, channels, resolving devices by napplet address |
 | `apps/studio` | shared shell UI (Svelte 5) and audio adapters |
@@ -50,7 +50,9 @@ The sidebar's **AGENT** view lets Claude work the studio and write new modules f
 | `skills/build-device` | **how to build a device for wubl**, plus a template that passes conformance |
 | `packages/cli` · `conformance` · `sdk` · `shim` · `cvm`, `skills/wubl-*` | **module tooling**: the `wubl` CLI (`pnpm wubl`), conformance, SDK, shim, skills and CVM generation, as thin wrappers over [napplet/napplet](https://github.com/napplet/napplet) (MIT). See [docs/tooling.md](docs/tooling.md) |
 
-Docs: [MVP and roadmap](docs/00-mvp-and-roadmap.md) · [Architecture](docs/01-architecture.md) · [Spike report](docs/spike-report.md) · [Design philosophy](DESIGN.md) · [Mockups](docs/mockups/)
+**Documentation: https://docs.wubl.one** ([user guide](https://docs.wubl.one/guide/) · [developer docs](https://docs.wubl.one/dev/)), built from `site/` (see [site/CONTENT.md](site/CONTENT.md)).
+
+Design notes: [MVP and roadmap](docs/00-mvp-and-roadmap.md) · [Architecture](docs/01-architecture.md) · [Spike report](docs/spike-report.md) · [Design philosophy](DESIGN.md) · [Mockups](docs/mockups/)
 
 ## Check it
 
@@ -73,4 +75,4 @@ block `t0` exactly at frame `t0`.
 
 ## Deploys
 
-Every push to `main` (every merged PR) builds the modules and the studio, runs the type-check and tests, and deploys `apps/studio/dist` to **https://wubl.one** (bunny.net site `wubl`; `www.wubl.one` serves it too). See `.github/workflows/deploy.yml`. Each deploy is the commit's short sha and goes live at once. To roll back, run `bunny sites deployments publish --previous --force --site wubl`, or run the workflow by hand from the Actions tab to redeploy `main`.
+Every push to `main` (every merged PR) builds the modules and the studio, runs the type-check and tests, and deploys `apps/studio/dist` to **https://wubl.one** (bunny.net site `wubl`; `www.wubl.one` serves it too). See `.github/workflows/deploy.yml`. Each deploy is the commit's short sha and goes live at once. The docs deploy the same way to **https://docs.wubl.one** (bunny.net site `wubl-docs`, `.github/workflows/docs.yml`) whenever `site/` or the code their reference pages are generated from changes; roll back with `bunny sites deployments publish --previous --force --site wubl-docs`. To roll back, run `bunny sites deployments publish --previous --force --site wubl`, or run the workflow by hand from the Actions tab to redeploy `main`.

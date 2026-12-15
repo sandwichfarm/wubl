@@ -10,6 +10,7 @@ const timed = [
   'devices/*/test/conformance.test.ts',
   'devices/prism/test/behaviour.test.ts',
   'packages/device/test/{budget,core}.test.ts',
+  'packages/engine/test/bus-budget.test.ts',
   'skills/*/template/test/conformance.test.ts',
 ];
 

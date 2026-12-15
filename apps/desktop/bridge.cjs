@@ -1,5 +1,7 @@
 const { spawn } = require('node:child_process');
 
+// Mixer rings: 8 tracks, return A, return B, the master chain (apps/desktop/audio/src/mixer.rs RINGS).
+const RINGS = 11;
 const frame = n => Number.isSafeInteger(n) && n >= 0;
 const gain = n => Number.isFinite(n) && Math.abs(n) <= 64;
 function control(m) {
@@ -16,7 +18,7 @@ function encode(m) {
   const { t } = m;
   switch (t) {
     case 'blk': {
-      if (!frame(m.track) || m.track >= 8 || !frame(m.t0) || m.t0 % 512 ||
+      if (!frame(m.track) || m.track >= RINGS || !frame(m.t0) || m.t0 % 512 ||
           !(m.data instanceof Float32Array) || m.data.length !== 1024 || !m.data.every(Number.isFinite)) return;
       const bytes = Buffer.allocUnsafe(4110);
       bytes.writeUInt32LE(4106);
@@ -27,11 +29,11 @@ function encode(m) {
       return bytes;
     }
     case 'gains':
-      if (gain(m.master) && m.gains instanceof Float32Array && m.gains.length === 16 && m.gains.every(gain))
-        return control({t,master:m.master,gains:[...m.gains]});
+      if (gain(m.master) && m.gains instanceof Float32Array && m.gains.length === RINGS * 2 && m.gains.every(gain))
+        return control({t,master:m.master,gains:[...m.gains],bus:m.bus===true});
       break;
     case 'expectTracks':
-      if (Array.isArray(m.mask) && m.mask.length === 8 && m.mask.every(x => x === 0 || x === 1)) return control({t,mask:m.mask});
+      if (Array.isArray(m.mask) && m.mask.length === RINGS && m.mask.every(x => x === 0 || x === 1)) return control({t,mask:m.mask});
       break;
     case 'click':
       if (frame(m.at)) return control({t,at:m.at,accent:m.accent===true});

@@ -51,6 +51,8 @@
   const L = $derived(store.layout);
   const narrow = $derived(width < 1280);
   const t = $derived(store.selectedTrack);
+  /** The selected chain: a return or the master chain selected in MIX titles the panes instead of the track. */
+  const cv = $derived(store.chainView());
   const clip = $derived(store.selectedClip);
 
   const CENTRE: [CentreView, string][] = [['groove', 'GROOVE'], ['timeline', 'TIMELINE'], ['mix', 'MIX'], ['tracker', 'TRACKER']];
@@ -368,7 +370,7 @@
 {/snippet}
 
 {#snippet bottomPane()}
-  <Pane {store} id="bottom" title={t.name} color={t.color} sub={clip ? `${clip.name} · ${Math.round(clip.lengthTicks / 3840)} BAR${clip.lengthTicks > 3840 ? 'S' : ''}` : `slot ${store.scene + 1} empty`}
+  <Pane {store} id="bottom" title={cv.name} color={cv.color} sub={cv.bus ? `effects only · ${cv.effects.length}/2` : clip ? `${clip.name} · ${Math.round(clip.lengthTicks / 3840)} BAR${clip.lengthTicks > 3840 ? 'S' : ''}` : `slot ${store.scene + 1} empty`}
     views={BOTTOM} active={store.bottomView} auto={L.bottom.view === null}
     onview={(v) => store.setLayout((l) => ({ ...l, bottom: { ...l.bottom, view: v as BottomView } }))}
     onauto={() => store.setLayout((l) => ({ ...l, bottom: { ...l.bottom, view: l.bottom.view === null ? store.bottomView : null } }))}
@@ -422,7 +424,7 @@
 
     {#if L.right.open}
       <div class="right">
-        <Pane {store} id="right" title={store.rightView === 'agent' ? '' : t.name} color={store.rightView === 'agent' ? undefined : t.color} views={RIGHT} active={store.rightView} auto={L.right.view === null}
+        <Pane {store} id="right" title={store.rightView === 'agent' ? '' : cv.name} color={store.rightView === 'agent' ? undefined : cv.color} views={RIGHT} active={store.rightView} auto={L.right.view === null}
           onview={(v) => store.setLayout((l) => ({ ...l, right: { ...l.right, view: v as RightView } }))}
           onauto={() => store.setLayout((l) => ({ ...l, right: { ...l.right, view: l.right.view === null ? store.rightView : null } }))}
           oncollapse={() => store.setLayout((l) => ({ ...l, right: { ...l.right, open: false } }))}>

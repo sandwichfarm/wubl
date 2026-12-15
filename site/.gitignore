@@ -1,0 +1,8 @@
+# Generated on every build by scripts/generate.mjs (never edit, never commit)
+guide/reference/
+dev/reference/
+dev/public/schemas/
+.generated/
+# VitePress output and cache
+dist/
+.cache/

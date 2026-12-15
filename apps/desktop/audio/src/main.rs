@@ -1,7 +1,7 @@
 mod device;
 mod mixer;
 
-use mixer::{Block, Command, Pipes, B, TRACKS};
+use mixer::{Block, Command, Pipes, B, RINGS};
 use serde_json::json;
 use std::{
     io::{self, Read, Write},
@@ -70,7 +70,7 @@ fn telemetry(p: Arc<Pipes>) {
 }
 
 fn decode(data: &[u8], epoch: u64) -> Option<Block> {
-    if data.len() != 10 + B * 8 || data[0] != 1 || data[1] as usize >= TRACKS {
+    if data.len() != 10 + B * 8 || data[0] != 1 || data[1] as usize >= RINGS {
         return None;
     }
     let at = u64::from_le_bytes(data[2..10].try_into().ok()?);
@@ -151,7 +151,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         continue;
                     }
                     Command::Flush => epoch += 1,
-                    Command::Gains { gains, master }
+                    Command::Gains { gains, master, .. }
                         if gains
                             .iter()
                             .chain([&master])
@@ -187,7 +187,9 @@ mod tests {
         p[0] = 1;
         assert!(super::decode(&p, 0).is_some());
         assert!(super::decode(&p[1..], 0).is_none());
-        p[1] = 8;
+        p[1] = 10; // the master chain's ring
+        assert!(super::decode(&p, 0).is_some());
+        p[1] = 11;
         assert!(super::decode(&p, 0).is_none());
         p[1] = 1;
         p[10..14].copy_from_slice(&f32::NAN.to_le_bytes());

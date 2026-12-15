@@ -3,7 +3,7 @@
  * a new one, or a sentence saying why it can't (the studio flashes it). The grid is fixed (8 tracks × 8 scenes,
  * two effects per chain), so copying a track or a scene uses up an empty one; nothing is ever silently lost.
  */
-import { emptyArrangement, newId, type Arrangement, type Clip, type DeviceRef, type Project, type Region, type Track } from '@wubl/engine';
+import { chainEffects, chainName, emptyArrangement, newId, withChainEffects, type Arrangement, type Clip, type DeviceRef, type Project, type Region, type Track } from '@wubl/engine';
 
 export const copyClip = (c: Clip): Clip => ({ ...c, id: newId('clip') });
 export const copyDevice = (d: DeviceRef): DeviceRef => ({ ...d, id: newId(/^[a-z0-9-]{1,24}$/.test(d.kind) ? d.kind : 'mod'), params: { ...d.params } });
@@ -151,21 +151,30 @@ export function dropClip(p: Project, from: { track: number; slot: number }, to: 
 
 // ------------------------------------------------------------------ modules
 
-export interface ChainPos { readonly track: number; /** 0 = instrument; 1.. = before that effect (effects.length + 1 = the end). */ readonly slot: number }
+export interface ChainPos {
+  /** Chain index: a track (0..7), return A (8), return B (9) or the master chain (10). */
+  readonly track: number;
+  /** 0 = instrument; 1.. = before that effect (effects.length + 1 = the end). */
+  readonly slot: number;
+}
 
 const MAX_FX = 2;
 
 /**
- * Drag a module somewhere in a chain (its own or another track's). An instrument only goes to an instrument
- * place: a move swaps the two tracks' instruments, a copy replaces the one there. An effect goes between effects.
+ * Drag a module somewhere in a chain (its own, another track's, a return's or the master's). An instrument only
+ * goes to a track's instrument place: a move swaps the two tracks' instruments, a copy replaces the one there.
+ * An effect goes between effects, on any chain.
  */
 export function dropModule(p: Project, from: ChainPos, to: ChainPos, copy: boolean): Project | string {
-  const ft = p.tracks[from.track];
-  const tt = p.tracks[to.track];
-  if (!ft || !tt) return p;
+  const fromFx = chainEffects(p, from.track);
+  const toFx = chainEffects(p, to.track);
+  if (!fromFx || !toFx) return p;
   if (from.slot === 0) {
-    const inst = ft.instrument;
+    const ft = p.tracks[from.track];
+    const tt = p.tracks[to.track];
+    const inst = ft?.instrument;
     if (!inst) return p;
+    if (!tt) return `${chainName(p, to.track).toLowerCase()} takes effects only`;
     if (to.track === from.track) return copy ? 'a track has one instrument: copy it onto another track' : p;
     return {
       ...p,
@@ -176,37 +185,35 @@ export function dropModule(p: Project, from: ChainPos, to: ChainPos, copy: boole
       }),
     };
   }
-  const fx = ft.effects[from.slot - 1];
+  const fx = fromFx[from.slot - 1];
   if (!fx) return p;
   const moved = copy ? copyDevice(fx) : fx;
-  const base = to.track === from.track && !copy ? tt.effects.filter((e) => e !== fx) : [...tt.effects];
-  if (base.length >= MAX_FX) return `${tt.name} already has ${MAX_FX} effects`;
+  const same = to.track === from.track;
+  const base = same && !copy ? toFx.filter((e) => e !== fx) : [...toFx];
+  if (base.length >= MAX_FX) return `${chainName(p, to.track)} already has ${MAX_FX} effects`;
   let at = to.slot <= 0 ? base.length : to.slot - 1;
-  if (to.track === from.track && !copy && to.slot - 1 > from.slot - 1) at -= 1;
+  if (same && !copy && to.slot - 1 > from.slot - 1) at -= 1;
   at = Math.max(0, Math.min(base.length, at));
   const next = [...base];
   next.splice(at, 0, moved);
-  if (to.track === from.track && !copy && next.every((e, i) => e === tt.effects[i])) return p;
-  return {
-    ...p,
-    tracks: p.tracks.map((t, i) => {
-      if (i === to.track) return { ...t, effects: next };
-      if (i === from.track && !copy) return { ...t, effects: t.effects.filter((e) => e !== fx) };
-      return t;
-    }),
-  };
+  if (same && !copy && next.every((e, i) => e === toFx[i])) return p;
+  const left = same || copy ? p : withChainEffects(p, from.track, fromFx.filter((e) => e !== fx));
+  return withChainEffects(left, to.track, next);
 }
 
 /** Put a new module (from the browser) at a chain position. */
 export function insertModule(p: Project, ref: DeviceRef, role: 'instrument' | 'effect', to: ChainPos): Project | string {
-  const t = p.tracks[to.track];
-  if (!t) return p;
-  if (role === 'instrument') return { ...p, tracks: p.tracks.map((x, i) => (i === to.track ? { ...x, instrument: ref } : x)) };
-  if (t.effects.length >= MAX_FX) return `${t.name} already has ${MAX_FX} effects`;
-  const at = to.slot <= 0 ? t.effects.length : Math.min(t.effects.length, to.slot - 1);
-  const effects = [...t.effects];
+  const fx = chainEffects(p, to.track);
+  if (!fx) return p;
+  if (role === 'instrument') {
+    if (!p.tracks[to.track]) return `${chainName(p, to.track).toLowerCase()} takes effects only`;
+    return { ...p, tracks: p.tracks.map((x, i) => (i === to.track ? { ...x, instrument: ref } : x)) };
+  }
+  if (fx.length >= MAX_FX) return `${chainName(p, to.track)} already has ${MAX_FX} effects`;
+  const at = to.slot <= 0 ? fx.length : Math.min(fx.length, to.slot - 1);
+  const effects = [...fx];
   effects.splice(at, 0, ref);
-  return { ...p, tracks: p.tracks.map((x, i) => (i === to.track ? { ...x, effects } : x)) };
+  return withChainEffects(p, to.track, effects);
 }
 
 // ------------------------------------------------------------------ regions

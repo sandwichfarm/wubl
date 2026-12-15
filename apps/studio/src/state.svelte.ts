@@ -1,4 +1,4 @@
-import { emptyArrangement, emptyClip, hasRegions, LIVE, newId, resolveSidechains, sidechainChoices, type SidechainSource, newRegion, placeRegion, PPQ, recordNote, regionEnd, SCENES, songEnd, TICKS_PER_BAR, TICKS_PER_STEP, TRACKS, type Arrangement, type AutoPoint, type Clip, type DeviceRef, type Loop, type Note, type Project, type Region, type SceneFollow, type Source, type Take, type Track } from '@wubl/engine';
+import { BUS_FX, MASTER_CHAIN, RETURN_A, RINGS, chainEffects, chainInstrument, chainName, editModule, findModule, isBus, isReturn, returnsOf, withChainEffects, withSend, type Bus, type Send, emptyArrangement, emptyClip, hasRegions, LIVE, newId, resolveSidechains, sidechainChoices, type SidechainSource, newRegion, placeRegion, PPQ, recordNote, regionEnd, SCENES, songEnd, TICKS_PER_BAR, TICKS_PER_STEP, TRACKS, type Arrangement, type AutoPoint, type Clip, type DeviceRef, type Loop, type Note, type Project, type Region, type SceneFollow, type Source, type Take, type Track } from '@wubl/engine';
 import { midiMap } from './midi-map.ts';
 import type { Hello, ParamSpec } from '@wubl/protocol';
 import { BLOCK, SAMPLE_RATE, Studio, type DeviceInfo, type LiveState, type Meters } from './audio/studio.ts';
@@ -85,7 +85,12 @@ const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 /** The one store. Project edits are immutable replacements, so the scheduler always sees a consistent snapshot. */
 export class Store {
   project = $state.raw<Project>(null as unknown as Project);
-  track = $state(0);
+  #track = $state(0);
+  /** The selected track (0..7). Selecting one leaves a bus selected in MIX. */
+  get track(): number { return this.#track; }
+  set track(v: number) { this.#track = v; this.bus = null; }
+  /** A bus selected in MIX (return A 8, return B 9, the master chain 10), or null when a track is. */
+  bus = $state<number | null>(null);
   scene = $state(0);
   deviceSlot = $state(0);
   page = $state(0);
@@ -98,7 +103,7 @@ export class Store {
   status = $state('');
   /** Frame currently heard (output latency compensated), updated every animation frame. */
   frame = $state(0);
-  meters = $state.raw<Meters>({ peaks: Array(8).fill(0), master: [0, 0], starved: Array(8).fill(0) });
+  meters = $state.raw<Meters>({ peaks: Array(RINGS).fill(0), master: [0, 0], starved: Array(RINGS).fill(0) });
   devices = $state.raw<DeviceInfo[]>([]);
   tracks = $state.raw<TrackView[]>([]);
   tick = $state<number | null>(null);
@@ -685,8 +690,58 @@ export class Store {
 
   /** The module at the selected chain position (0 = instrument). */
   get selectedDevice(): DeviceRef | null {
-    const t = this.selectedTrack;
-    return this.deviceSlot === 0 ? t.instrument : t.effects[this.deviceSlot - 1] ?? null;
+    const c = this.chainView();
+    return this.deviceSlot === 0 ? c.instrument : c.effects[this.deviceSlot - 1] ?? null;
+  }
+
+  /** The selected chain: the bus selected in MIX, else the selected track. */
+  get chain(): number { return this.bus ?? this.track; }
+
+  /** A chain (a track, a return or the master) as the chain views draw it. */
+  chainView(i = this.chain): { readonly index: number; readonly name: string; readonly color: string; readonly bus: boolean; readonly instrument: DeviceRef | null; readonly effects: readonly DeviceRef[] } {
+    const p = this.project;
+    const color = i < TRACKS ? p.tracks[i]?.color ?? 'var(--line2)' : isReturn(i) ? returnsOf(p)[i - RETURN_A]!.color : 'var(--orange)';
+    return { index: i, name: chainName(p, i), color, bus: isBus(i), instrument: chainInstrument(p, i), effects: chainEffects(p, i) ?? [] };
+  }
+
+  /** Select a return or the master chain (MIX strips), or go back to the selected track with null. */
+  selectBus(chain: number | null, slot = 1): void {
+    this.bus = chain !== null && isBus(chain) ? chain : null;
+    this.deviceSlot = this.bus === null ? 0 : slot;
+    this.page = 0;
+  }
+
+  /** Return A (0) or B (1). */
+  returnBus(r: number): Bus { return returnsOf(this.project)[r]!; }
+
+  /** A track's send to return `r`: level (dB, ≤ -70 is off) and pre-fader. One drag is one step. */
+  setSend(track: number, r: number, m: { db?: number; pre?: boolean }, coalesce?: string): void {
+    this.editTrack(track, (t) => {
+      const now = t.sends?.[r] ?? null;
+      const db = m.db === undefined ? now?.db ?? -70 : Math.round(Math.min(6, Math.max(-70, m.db)) * 10) / 10;
+      const pre = m.pre ?? now?.pre ?? false;
+      // Choosing pre or post on a send that is off turns it on at -12 dB, so the choice is heard.
+      const level = m.db === undefined && m.pre !== undefined && db <= -70 ? -12 : db;
+      const send: Send | null = level <= -70 ? null : { db: level, ...(pre ? { pre: true } : {}) };
+      return withSend(t, r, send);
+    }, { coalesce });
+  }
+
+  /** Volume (dB), pan, mute or solo of return A (0) or B (1). */
+  setReturn(r: number, m: { volume?: number; pan?: number; mute?: boolean; solo?: boolean }, coalesce?: string): void {
+    const v = m.volume === undefined ? undefined : Math.round(Math.min(6, Math.max(-70, m.volume)) * 10) / 10;
+    const pan = m.pan === undefined ? undefined : Math.round(Math.min(1, Math.max(-1, m.pan)) * 100) / 100;
+    this.edit((p) => ({
+      ...p,
+      returns: returnsOf(p).map((b, k) => (k !== r ? b : { ...b, ...(v !== undefined ? { volume: v } : {}), ...(pan !== undefined ? { pan } : {}), ...(m.mute !== undefined ? { mute: m.mute } : {}), ...(m.solo !== undefined ? { solo: m.solo } : {}) })),
+    }), { coalesce });
+  }
+
+  /** Empty a return's or the master's chain. */
+  clearChain(chain: number): void {
+    if (!isBus(chain) || !(chainEffects(this.project, chain)?.length)) return;
+    this.edit((p) => withChainEffects(p, chain, []), { devices: true });
+    if (this.bus === chain) this.deviceSlot = 1;
   }
 
   info(ref: DeviceRef | null): DeviceInfo | undefined {
@@ -709,6 +764,8 @@ export class Store {
   // ---------------------------------------------------------------- layout
 
   get bottomView(): BottomView {
+    // A bus has no clips: its chain (or a module's interface) is what the editor pane shows.
+    if (this.bus !== null) return this.layout.bottom.view === 'surface' ? 'surface' : 'chain';
     const t = this.selectedTrack;
     // AUTO opens WAVE on an audio clip (sliced too: STEPS is a pick away).
     if (this.layout.bottom.view === null && this.selectedClip?.audio) return 'wave';
@@ -717,6 +774,7 @@ export class Store {
   }
   get rightView(): RightView {
     if (this.layout.right.view) return this.layout.right.view;
+    if (this.bus !== null) return 'params';
     if (this.layout.centre.view === 'timeline' && this.selectedRegion) return 'inspect';
     return this.selectedTrack.instrument ? 'params' : 'inspect';
   }
@@ -778,8 +836,8 @@ export class Store {
 
   /** A module anywhere in the project, with its track. */
   findDevice(id: string): { ref: DeviceRef; track: number } | null {
-    for (const [track, t] of this.project.tracks.entries()) for (const ref of [t.instrument, ...t.effects]) if (ref?.id === id) return { ref, track };
-    return null;
+    const m = findModule(this.project, id);
+    return m ? { ref: m.ref, track: m.chain } : null;
   }
   /** Open a module's own window, or bring it to the front. */
   openWindow(id: string): void {
@@ -900,13 +958,22 @@ export class Store {
 
   // ---------------------------------------------------------------- modules
 
-  addDevice(kind: string, track = this.track): void {
+  /** Add a bundled module: an instrument to `track` (the selected one), an effect to `track` or the selected chain (a bus selected in MIX). */
+  addDevice(kind: string, track?: number): void {
     const bundled = BUNDLED_DEVICES.find((d) => d.id === kind);
     if (!bundled) return;
     this.placeModule({ id: newId(kind), kind, params: {} }, bundled.role, track);
   }
 
-  private placeModule(ref: DeviceRef, role: 'instrument' | 'effect', track = this.track): void {
+  private placeModule(ref: DeviceRef, role: 'instrument' | 'effect', track = role === 'effect' ? this.chain : this.track): void {
+    if (isBus(track)) {
+      // A return or the master takes effects only; a full chain swaps its last effect, as a track's does.
+      if (role !== 'effect') { this.flash(`${chainName(this.project, track).toLowerCase()} takes effects only`); return; }
+      const fx = chainEffects(this.project, track) ?? [];
+      this.edit((p) => withChainEffects(p, track, fx.length >= BUS_FX ? [...fx.slice(0, BUS_FX - 1), ref] : [...fx, ref]), { devices: true });
+      this.selectBus(track, Math.min(BUS_FX, fx.length + 1));
+      return;
+    }
     this.editTrack(track, (t) => {
       if (role === 'instrument') return { ...t, instrument: ref, name: /^\d+$/.test(t.name) ? (BUNDLED_DEVICES.find((d) => d.id === ref.kind)?.title ?? this.loaded.find((m) => m.address === ref.kind)?.title ?? ref.kind).toUpperCase().slice(0, 6) : t.name };
       if (t.effects.length >= 2) return { ...t, effects: [t.effects[0]!, ref] };
@@ -981,18 +1048,19 @@ export class Store {
   addLoaded(m: LoadedModule): void { this.placeModule({ id: newId('mod'), kind: m.address, params: {} }, m.role); }
 
   removeDevice(track: number, slot: number): void {
+    if (isBus(track)) {
+      const fx = chainEffects(this.project, track) ?? [];
+      if (slot < 1 || slot > fx.length) return;
+      this.edit((p) => withChainEffects(p, track, fx.filter((_, i) => i !== slot - 1)), { devices: true });
+      if (this.bus === track) this.deviceSlot = 1;
+      return;
+    }
     this.editTrack(track, (t) => (slot === 0 ? { ...t, instrument: null } : { ...t, effects: t.effects.filter((_, i) => i !== slot - 1) }), { devices: true });
     this.deviceSlot = 0;
   }
 
   private editRef(instanceId: string, fn: (d: DeviceRef) => DeviceRef, coalesce?: string): void {
-    this.edit((p) => ({
-      ...p,
-      tracks: p.tracks.map((t) => {
-        const upd = (d: DeviceRef | null) => (d && d.id === instanceId ? fn(d) : d);
-        return { ...t, instrument: upd(t.instrument), effects: t.effects.map((e) => upd(e)!) };
-      }),
-    }), { coalesce });
+    this.edit((p) => editModule(p, instanceId, fn), { coalesce });
   }
 
   setParam(instanceId: string, id: string, value: number): void {
@@ -1055,7 +1123,8 @@ export class Store {
   }
 
   private pick(track: number, scene = this.scene): void {
-    if (this.track !== track) { this.deviceSlot = 0; this.page = 0; }
+    if (isBus(track)) { this.selectBus(track); return; }
+    if (this.track !== track || this.bus !== null) { this.deviceSlot = 0; this.page = 0; }
     this.track = track;
     this.scene = scene;
   }
@@ -1092,15 +1161,15 @@ export class Store {
   clearTrack(i: number): void { if (this.restructure(clearTrack(this.project, i), { panic: true }) && this.track === i) { this.deviceSlot = 0; this.region = null; } }
 
   dropModule(from: ChainPos, to: ChainPos, copy: boolean): void {
-    const src = from.slot === 0 ? this.project.tracks[from.track]?.instrument : this.project.tracks[from.track]?.effects[from.slot - 1];
-    const before = new Set(this.project.tracks.flatMap((t) => [t.instrument?.id, ...t.effects.map((e) => e.id)]));
+    const src = from.slot === 0 ? chainInstrument(this.project, from.track) : chainEffects(this.project, from.track)?.[from.slot - 1];
+    const before = new Set([...this.project.tracks.flatMap((t) => [t.instrument?.id, ...t.effects.map((e) => e.id)]), ...[RETURN_A, RETURN_A + 1, MASTER_CHAIN].flatMap((c) => (chainEffects(this.project, c) ?? []).map((e) => e.id))]);
     // An instrument changing tracks leaves notes sounding on the old track's state: silence them.
     if (!src || !this.restructure(dropModule(this.project, from, to, copy), { panic: from.slot === 0 && !copy })) return;
-    const t = this.project.tracks[to.track]!;
+    const t = this.chainView(to.track);
     const chain = [t.instrument, ...t.effects];
     const at = chain.findIndex((d) => d && (copy ? !before.has(d.id) : d.id === src.id));
     this.pick(to.track);
-    this.selectModule(Math.max(0, at));
+    this.selectModule(Math.max(isBus(to.track) ? 1 : 0, at));
   }
   /** A copy of a module right after it (an instrument: onto the first track without one). */
   duplicateModule(track: number, slot: number): void {
@@ -1121,8 +1190,7 @@ export class Store {
     const ref = { id: newId(bundled ? kind : 'mod'), kind, params: {} };
     if (!this.restructure(insertModule(this.project, ref, role, to))) return;
     this.pick(to.track);
-    const t = this.project.tracks[to.track]!;
-    this.selectModule(role === 'instrument' ? 0 : t.effects.findIndex((e) => e.id === ref.id) + 1);
+    this.selectModule(role === 'instrument' ? 0 : (chainEffects(this.project, to.track) ?? []).findIndex((e) => e.id === ref.id) + 1);
   }
   copyParams(ref: DeviceRef): void { this.paramClipboard = { kind: ref.kind, params: { ...ref.params } }; this.flash(`copied ${this.hello(ref)?.name ?? ref.kind} settings`); }
   pasteParams(ref: DeviceRef): void {

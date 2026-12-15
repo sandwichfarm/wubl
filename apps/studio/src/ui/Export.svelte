@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { Store } from '../state.svelte.ts';
+  import { RETURN_A } from '@wubl/engine';
   import { exportAndDownload, loopRange, stemTracks, TAILS, type ExportAs, type ExportWhat } from '../export.ts';
 
   let { store, onclose }: { store: Store; onclose: () => void } = $props();
@@ -56,6 +57,14 @@
         <span class="sw" style:background={tr.color}></span>
         <span class="nm">{tr.name}</span>
         <span class="meta">{can ? (picked.has(i) ? '✓ post-fader' : '— skip') : 'no instrument'}</span>
+      </button>
+    {/each}
+    {#each eligible.filter((t) => t >= RETURN_A) as ring (ring)}
+      {@const b = store.returnBus(ring - RETURN_A)}
+      <button class="tr" disabled={!stems} onclick={() => toggle(ring)} data-stem={`RETURN ${b.name}`}>
+        <span class="sw" style:background={b.color}></span>
+        <span class="nm">RETURN {b.name}</span>
+        <span class="meta">{picked.has(ring) ? '✓ post-fader' : '— skip'}</span>
       </button>
     {/each}
   </div>

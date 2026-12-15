@@ -9,6 +9,7 @@ import { downloadBlob } from '../persist.ts';
 import { starterProject } from '../starter.ts';
 import { BUILTIN_PRESETS, LAUNCH_QUANTA, PRESETS, type BottomView, type CentreView, type RightView, type Store } from '../state.svelte.ts';
 import { clipAudio, trackBounce } from './tools-audio.ts';
+import { CHAIN_ARG, chain0, chainLabel, chainWords, moduleIn } from './routing.ts';
 import { barTicks, beats, bool, intIn, numIn, obj, oneOf, opt, slot0, str, toBar, ToolError, track0, type AgentTool } from './args.ts';
 
 const T = { type: 'integer', minimum: 1, maximum: TRACKS };
@@ -59,11 +60,20 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'select',
-    description: 'Select what the editors and panes follow, as a click does: a track, a clip slot (scene row), a chain module (0 instrument, 1–2 effects) and a param page.',
-    inputSchema: obj({ track: T, slot: S, chain: CHAIN, page: { type: 'integer', minimum: 1 } }),
+    description: 'Select what the editors and panes follow, as a click does: a track, a clip slot (scene row), a chain module (0 instrument, 1–2 effects) and a param page. track "A" / "B" / "master" selects a return or the master chain (as clicking its strip in MIX does; chain 1–2).',
+    inputSchema: obj({ track: CHAIN_ARG, slot: S, chain: CHAIN, page: { type: 'integer', minimum: 1 } }),
     run(store, a) {
-      store.select({ track: opt(a.track, track0), scene: opt(a.slot, slot0), module: opt(a.chain, (v) => intIn(v, 0, 2, 'chain')), page: opt(a.page, (v) => intIn(v, 1, 64, 'page') - 1) });
-      return { track: store.track + 1, slot: store.scene + 1, chain: store.deviceSlot, page: store.page + 1 };
+      const chain = opt(a.track, chain0);
+      const mod = opt(a.chain, (v) => intIn(v, 0, 2, 'chain'));
+      if (chain !== undefined && chain >= TRACKS) {
+        if (mod === 0) throw new ToolError(`${chainWords(chain)} takes effects only: chain 1–2`);
+        store.selectBus(chain, mod ?? 1);
+        if (a.slot !== undefined || a.page !== undefined) store.select({ scene: opt(a.slot, slot0), page: opt(a.page, (v) => intIn(v, 1, 64, 'page') - 1) });
+      } else {
+        if (chain !== undefined) store.selectBus(null);
+        store.select({ track: chain, scene: opt(a.slot, slot0), module: mod, page: opt(a.page, (v) => intIn(v, 1, 64, 'page') - 1) });
+      }
+      return { track: chainLabel(store.chain), slot: store.scene + 1, chain: store.deviceSlot, page: store.page + 1 };
     },
   },
   {
@@ -161,19 +171,26 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'module',
-    description: 'Work on a module in a chain (chain 0 instrument, 1–2 effects): move (to_track, to_chain; copy: true for a copy), duplicate, bypass (on: true bypasses), reload, copy_settings / paste_settings (onto the same kind), reset_param (param), sidechain (from: a track number, "live" or "none"), arm_live / disarm_live (the live input; arming asks the person for the microphone), open_window / close_window / move_window (x, y, w, h in px) / show_in_card (its own interface).',
-    inputSchema: obj({ action: enumOf(MODULE_ACTIONS), track: T, chain: CHAIN, to_track: T, to_chain: CHAIN, copy: { type: 'boolean' }, on: { type: 'boolean' }, param: { type: 'string' }, from: { type: ['string', 'integer'] }, x: { type: 'number' }, y: { type: 'number' }, w: { type: 'number' }, h: { type: 'number' } }, ['action']),
+    description: 'Work on a module in a chain (chain 0 instrument, 1–2 effects). track (and to_track) is 1–8, or "A" / "B" (a return) or "master" (the master chain); returns and the master hold effects only, at chain 1–2. Actions: move (to_track, to_chain; copy: true for a copy), duplicate, bypass (on: true bypasses), reload, copy_settings / paste_settings (onto the same kind), reset_param (param), sidechain (from: a track number, "live" or "none"), arm_live / disarm_live (the live input; arming asks the person for the microphone), open_window / close_window / move_window (x, y, w, h in px) / show_in_card (its own interface).',
+    inputSchema: obj({ action: enumOf(MODULE_ACTIONS), track: CHAIN_ARG, chain: CHAIN, to_track: CHAIN_ARG, to_chain: CHAIN, copy: { type: 'boolean' }, on: { type: 'boolean' }, param: { type: 'string' }, from: { type: ['string', 'integer'] }, x: { type: 'number' }, y: { type: 'number' }, w: { type: 'number' }, h: { type: 'number' } }, ['action']),
     async run(store, a) {
       const act = oneOf(a.action, MODULE_ACTIONS, 'action');
       if (act === 'arm_live') return { ok: await store.armLive(), live: store.studio.live, note: 'the browser may ask the person to allow the microphone' };
       if (act === 'disarm_live') { store.disarmLive(); return { ok: true }; }
-      const track = track0(a.track), chain = intIn(a.chain, 0, 2, 'chain');
-      const t = store.project.tracks[track]!;
-      const ref = chain === 0 ? t.instrument : t.effects[chain - 1];
-      if (!ref) throw new ToolError(`track ${track + 1} has no module in chain slot ${chain}`);
+      const track = chain0(a.track), chain = intIn(a.chain, 0, 2, 'chain');
+      const ref = moduleIn(store.project, track, chain);
       switch (act) {
-        case 'move': store.dropModule({ track, slot: chain }, { track: track0(a.to_track), slot: intIn(a.to_chain, 0, 2, 'to_chain') }, opt(a.copy, (v) => bool(v, 'copy')) ?? false); break;
-        case 'duplicate': store.duplicateModule(track, chain); break;
+        case 'move': {
+          const to = opt(a.to_track, (v) => chain0(v, 'to_track')) ?? track;
+          const toChain = intIn(a.to_chain ?? (chain === 0 ? 0 : 1), 0, 2, 'to_chain');
+          if (to >= TRACKS && (chain === 0 || toChain === 0)) throw new ToolError(`${chainWords(to)} takes effects only: move an effect to chain 1–2`);
+          if (to < TRACKS && chain !== 0 && toChain === 0) throw new ToolError('an effect goes to chain 1–2; chain 0 is the instrument');
+          const before = JSON.stringify(store.project);
+          store.dropModule({ track, slot: chain }, { track: to, slot: toChain }, opt(a.copy, (v) => bool(v, 'copy')) ?? false);
+          if (JSON.stringify(store.project) === before && (to !== track || toChain !== chain)) throw new ToolError(store.status || `could not move it to ${chainWords(to)} chain ${toChain}`);
+          break;
+        }
+        case 'duplicate': if (track >= TRACKS && (store.chainView(track).effects.length >= 2)) throw new ToolError(`${chainWords(track)} already has 2 effects`); store.duplicateModule(track, chain); break;
         case 'bypass': if (!!ref.bypass !== (opt(a.on, (v) => bool(v, 'on')) ?? !ref.bypass)) store.toggleBypass(ref.id); break;
         case 'reload': await store.studio.reload(ref.id); break;
         case 'copy_settings': store.copyParams(ref); break;

@@ -4,7 +4,7 @@ Every action a person can take in wubl, and the agent tool that does the same. G
 `apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
 Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
 
-151 of 157 actions have a tool; the rest say why not.
+162 of 168 actions have a tool; the rest say why not.
 
 | Area | Action | A person | Agent tool | Note |
 |---|---|---|---|---|
@@ -81,6 +81,17 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Tracks | Duplicate | menu, ⌥-drag | `track.duplicate` |  |
 | Tracks | Move / ⌥-copy | drag a header | `track.move` |  |
 | Tracks | Clear | menu | `track.clear` |  |
+| Routing | Send level to return A / B | MIX send knobs, ⌥-drag | `set_track` |  |
+| Routing | Send pre / post fader | MIX PRE toggle | `set_track` |  |
+| Routing | Return volume, pan, mute, solo | RETURN A / B strip faders, M / S | `set_track` |  |
+| Routing | Select a return or the master chain | click its MIX strip | `select` |  |
+| Routing | Add an effect to a return or the master | BROWSER drag onto its chain | `add_module` |  |
+| Routing | Move / ⌥-copy an effect to or from a return or the master | drag a card | `module.move` |  |
+| Routing | Remove a return or master effect | ×, menu | `remove_module` |  |
+| Routing | Clear a return or master chain | CLEAR | `remove_module` | remove_module on each of its effects |
+| Routing | Bypass a return or master effect | status dot, BYPASS | `module.bypass` |  |
+| Routing | Turn a return or master effect's params | PARAMS, encoders | `set_param` |  |
+| Routing | Read sends, returns and the master chain | looking at MIX | `get_session` |  |
 | Modules | List modules | BROWSER | `list_modules` |  |
 | Modules | Read the session | looking at the studio | `get_session` |  |
 | Modules | Add a module | BROWSER click or drag, Finder | `add_module` |  |

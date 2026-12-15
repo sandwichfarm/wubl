@@ -7,7 +7,7 @@
  * which is counted as a starved quantum for that track. The worklet's
  * `currentFrame` is the shell's only clock; it is posted every CLOCK_QUANTA.
  */
-import { clickFrames, clickSample, mixInto } from '@wubl/engine/mix';
+import { clickFrames, clickSample, mixInto, peakOf, RETURNS } from '@wubl/engine/mix';
 
 declare const currentFrame: number;
 declare const sampleRate: number;
@@ -18,10 +18,13 @@ const Q = 128;
 const RING = 1 << 16;
 const CLOCK_QUANTA = 4; // clock every 512 frames
 const METER_QUANTA = 8; // meters every 1024 frames (~47 Hz at 48 kHz)
+/** 8 tracks, return A, return B, then the master chain's output (see @wubl/engine routing). */
+const RINGS = 8 + RETURNS + 1;
 
 type InMsg =
   | { t: 'blk'; track: number; t0: number; data: Float32Array }
-  | { t: 'gains'; gains: Float32Array; master: number }
+  /** `bus`: the master chain is live, so only its ring is summed; the others are metered only. */
+  | { t: 'gains'; gains: Float32Array; master: number; bus?: boolean }
   | { t: 'flush' }
   | { t: 'tracks'; n: number }
   | { t: 'expect'; on: boolean }
@@ -30,7 +33,8 @@ type InMsg =
   | { t: 'click'; at: number; accent: boolean };
 
 class Mixer extends AudioWorkletProcessor {
-  private n = 8;
+  private n = RINGS;
+  private bus = false;
   private rings: Float32Array[] = [];
   private front: Float64Array = new Float64Array(0);
   private gains: Float32Array = new Float32Array(0);
@@ -51,7 +55,7 @@ class Mixer extends AudioWorkletProcessor {
 
   constructor() {
     super();
-    this.alloc(8);
+    this.alloc(RINGS);
     this.port.onmessage = (e: MessageEvent<InMsg | { t: 'expectTracks'; mask: number[] }>) => this.onMsg(e.data);
   }
 
@@ -73,7 +77,7 @@ class Mixer extends AudioWorkletProcessor {
         this.clicks.length = 0;
         break;
       case 'tracks': this.alloc(m.n); break;
-      case 'gains': this.gains = m.gains; this.master = m.master; break;
+      case 'gains': this.gains = m.gains; this.master = m.master; this.bus = m.bus === true; break;
       case 'expectTracks': m.mask.forEach((v, i) => { if (i < this.n) this.expecting[i] = v ? 1 : 0; }); break;
       case 'blk': this.write(m.track, m.t0, m.data); break;
       // Quiet windows only extend, unless explicitly reset (end of an export), so overlapping callers cannot cut each other short.
@@ -141,14 +145,16 @@ class Mixer extends AudioWorkletProcessor {
       if (covered < Q && this.expecting[t] && f >= 0 && now >= this.quietUntil) this.starved[t]!++;
       if (covered === 0) continue;
       let pk: number;
-      if (off + covered <= RING) {
-        pk = mixInto(mix, 0, ring, off, covered, this.gains[t * 2]!, this.gains[t * 2 + 1]!);
+      const gl = this.gains[t * 2] ?? 0; const gr = this.gains[t * 2 + 1] ?? 0;
+      // With the master chain live, the shell has already summed every strip into the last ring.
+      if (this.bus && t < this.n - 1) {
+        pk = off + covered <= RING ? peakOf(ring, off, covered, gl, gr)
+          : Math.max(peakOf(ring, off, RING - off, gl, gr), peakOf(ring, 0, covered - (RING - off), gl, gr));
+      } else if (off + covered <= RING) {
+        pk = mixInto(mix, 0, ring, off, covered, gl, gr);
       } else {
         const k = RING - off;
-        pk = Math.max(
-          mixInto(mix, 0, ring, off, k, this.gains[t * 2]!, this.gains[t * 2 + 1]!),
-          mixInto(mix, k, ring, 0, covered - k, this.gains[t * 2]!, this.gains[t * 2 + 1]!),
-        );
+        pk = Math.max(mixInto(mix, 0, ring, off, k, gl, gr), mixInto(mix, k, ring, 0, covered - k, gl, gr));
       }
       if (pk > this.peaks[t]!) this.peaks[t] = pk;
     }

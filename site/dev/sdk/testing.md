@@ -1,0 +1,114 @@
+---
+title: "Testing a module"
+description: "Test a module with checkDevice and harness in vitest, then gate the built file with wubl check: every check, its failure messages and their usual causes."
+---
+
+# Testing a module
+
+```ts
+// skills/build-device/template/test/conformance.test.ts
+import { describe, expect, it } from 'vitest';
+import { checkDevice } from '@wubl/device/conformance';
+import { definition } from '../src/device.ts';
+
+describe(definition.name, () => {
+  it('passes wubl device conformance', () => {
+    const r = checkDevice(definition);
+    expect(r.checks.filter((c) => !c.ok)).toEqual([]);
+  });
+});
+```
+
+There are two layers. `checkDevice` runs the conformance suite on a `DeviceDefinition` in Node, in milliseconds: the inner loop. [`wubl check`](/reference/cli#wubl-check) runs the same suite on the built HTML file over a real NAP-INC channel in headless Chromium, plus upstream napplet-conformance: the gate.
+
+## @wubl/device/conformance
+
+```ts
+// packages/device/src/conformance.ts
+export const SR = 48000;
+export const B = 512;
+
+export function checkDevice(def: DeviceDefinition, opts?: { note?: number; budgetMs?: number }): ConformanceResult;
+export function harness(def: DeviceDefinition): Harness & { readonly core: ReturnType<typeof createDeviceCore> };
+export function harnessOver(out: DeviceToShell[], deliver: (msg: unknown) => void): Harness;
+export function runChecks(def: DeviceShape, make: () => Harness, opts?: { note?: number; budgetMs?: number }): ConformanceResult;
+
+export interface ConformanceResult {
+  readonly ok: boolean;
+  readonly checks: readonly { readonly name: string; readonly ok: boolean; readonly detail?: string }[];
+  readonly msPerBlock: number;   // best of 10 runs of 20 blocks
+}
+
+export interface Harness {
+  readonly out: DeviceToShell[];
+  send(msg: unknown): DeviceToShell[];
+  render(events?: DeviceEvent[], input?: Float32Array, playing?: boolean, sidechain?: Float32Array): Float32Array;
+  readonly t: number;
+}
+```
+
+- `checkDevice(def)` runs every check on fresh instances at 48000 Hz and 512-frame blocks with the `f32` encoding. `note` defaults to 36 for a device with `voices`, else 60. `budgetMs` defaults to 1.5. Run `pnpm vitest run devices/<id>`, and log `msPerBlock` to see your render cost.
+- `harness(def)` gives one configured instance for behaviour tests. `render(events, input?, playing?, sidechain?)` renders one block and returns its PCM; it throws unless exactly one well-formed `block` came back. Events use absolute frames, so use `h.t` (the next block's `t0`).
+- `harnessOver` and `runChecks` run the same suite over any synchronous transport. `@wubl/conformance` uses them against a module frame in a browser.
+
+```ts
+import { harness } from '@wubl/device/conformance';
+import { definition } from '../src/device.ts';
+
+const h = harness(definition);
+h.render();                                                     // block at t0 = 0
+const pcm = h.render([{ t: h.t + 100, kind: 'on', note: 60, vel: 1 }]);
+// the note starts at frame 100 of this block: pcm[200] (L), pcm[201] (R)
+```
+
+## The checks
+
+From `runChecks` in `packages/device/src/conformance.ts`. Every device runs the first block; the others depend on what it declares.
+
+| Check | Runs for | Fails when |
+|---|---|---|
+| hello is valid | all | `checkHello` returns a reason |
+| configure is answered with ready | all | the second reply is not `ready` |
+| one block per render, right shape | all | not exactly one `block`, wrong `t0`/`frames`, or PCM not `B × 2` Float32 |
+| note-on lands on its exact sample | instruments | the first non-zero sample is not at offset 137 |
+| silent before any note | instruments | any non-zero sample in the first block |
+| panic silences within one block | instruments | peak ≥ 0.001 in the block after `panic` |
+| passes signal (impulse in → something out) | effects | no energy from an impulse over 21 blocks |
+| output is finite and bounded (\|x\| ≤ 4) | all | any non-finite sample or \|x\| > 4 over 40 blocks of eight notes or a sine |
+| deterministic: same input, same bytes | all | two fresh instances differ |
+| note fx are accepted; deterministic with note fx | `noteFx` declared | every fx at min, default and max before a note-on: a bad sample, a missing block, or a difference; an undeclared fx id must be ignored |
+| sidechain: finite and bounded, with and without one; deterministic | `sidechain` declared | a bad sample, or a difference between runs |
+| sidechain: silent before any note, even with a sidechain; panic silences within one block | `sidechain` instruments | as above, with a sidechain playing |
+| sidechain: a malformed sidechain is ignored, not a fault | `sidechain` declared | a 3-sample sidechain gives anything but one `block` |
+| render budget (≤ 1.5 ms/block with 8 voices) | all | the best of 10 runs of 20 blocks is slower than `budgetMs` |
+
+## wubl check
+
+```sh
+pnpm wubl check wobble                 # build, then both passes
+pnpm wubl check wobble --json          # the ConformanceReport as JSON
+pnpm wubl check wobble --no-upstream   # the wubl pass only
+pnpm wubl check dist/device.html       # a built file, no build step
+```
+
+`wubl check` (`packages/cli/src/main.ts`) builds `dist/device.html` unless `--no-build` is given, then calls `runConformance` from `@wubl/conformance` (`packages/conformance/src/run.ts`). The standalone binary `wubl-conformance <module.html | dir>` runs the same report; it exits 0 when conformant, 1 when not, and 2 on a usage or runtime error.
+
+**Pass 1, wubl protocol over NAP-INC** (`packages/conformance/src/page.ts`). The page mounts the file in frames with a fake NAP-INC runtime, opens the channel by hand, and requires a `hello` within 5 s and a valid hello. It then boots a pool of fresh instances and runs `runChecks` over them, so the table above applies to the shipped artifact, with the budget measured in Chromium. Last, it mounts the file with no runtime and checks that the outside-wubl notice appears: a warning, not a failure.
+
+**Pass 2, napplet conformance, upstream and unchanged** (`@napplet/conformance-cli`): the sandbox without same-origin, boot after the injected `window.napplet`, no forbidden globals, well-formed envelopes, no navigation. Manifest checks are skipped until a manifest exists.
+
+The report passes when every wubl error check passes and upstream passes (or was skipped with `--no-upstream`).
+
+## Reading failures
+
+| Failure | Usual cause |
+|---|---|
+| no hello | the module awaits something before `runDevice`, or throws at boot |
+| `first sound at N, wanted 137` | an oscillator starts at phase 0, where saw and square output 0: start at 0.25 |
+| `output without a note` | DC offset, noise, or a sidechain passed straight through |
+| `two fresh instances differ` | `Math.random`, the time, or state shared between instances |
+| render budget | too many voices, or allocation per sample; the budget is per 512-frame block |
+
+## End to end in the studio
+
+`pnpm test:e2e` builds the studio and drives it headless with real module frames, kehto routing and the worklet (`tests/e2e/*.mjs`). To check a module there, put it on a track in a test project and assert its status is `streaming` through `window.__wubl.devices`. Never open a visible browser for this; every runner here is headless.

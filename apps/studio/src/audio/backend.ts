@@ -5,7 +5,8 @@ export const SAMPLE_RATE = 48000;
 export const BLOCK = 512;
 
 export type Command =
-  | { t: 'gains'; gains: Float32Array; master: number }
+  /** `bus`: the master chain is live; only its ring (the last) is mixed, the rest are metered. */
+  | { t: 'gains'; gains: Float32Array; master: number; bus?: boolean }
   | { t: 'expectTracks'; mask: number[] }
   | { t: 'quiet'; until: number; reset?: boolean }
   | { t: 'click'; at: number; accent: boolean }

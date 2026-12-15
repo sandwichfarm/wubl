@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { signedFixture } from './resolve.mjs';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join,resolve } from 'node:path';
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname,join,resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { profileDir,launch,ready,starter,exportScene } from './session.mjs';
 
 const mode=process.argv.includes('--web')?'web':'desktop';
@@ -56,7 +57,11 @@ try {
     const url=(await page.locator('[data-agent] code',{hasText:'/mcp'}).first().textContent()).trim();
     const rpc=async(id,method,params)=>(await fetch(url,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json',Accept:'application/json, text/event-stream'},body:JSON.stringify({jsonrpc:'2.0',id,method,params})})).json();
     assert.equal((await rpc(1,'initialize',{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'smoke',version:'1'}})).result.serverInfo.name,'wubl');
-    assert.equal((await rpc(2,'tools/list',{})).result.tools.length,12);
+    // Every tool the studio defines (apps/studio/src/agent/tools*.ts), no more and no fewer.
+    const src=resolve(dirname(fileURLToPath(import.meta.url)),'../../studio/src/agent');
+    const defined=readdirSync(src).filter(f=>/^tools.*\.ts$/.test(f)).flatMap(f=>[...readFileSync(join(src,f),'utf8').matchAll(/^\s{4}name: '([a-z_]+)',$/gm)].map(m=>m[1]));
+    assert.ok(defined.length>=12);
+    assert.deepEqual((await rpc(2,'tools/list',{})).result.tools.map(t=>t.name).sort(),[...new Set(defined)].sort());
     const got=await rpc(3,'tools/call',{name:'get_session',arguments:{}});
     assert.equal(got.result.isError,false);
     assert.equal(JSON.parse(got.result.content[0].text).tracks.length,8);

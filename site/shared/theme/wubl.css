@@ -1,0 +1,131 @@
+/* wubl docs: DESIGN.md's visual language on VitePress. Loud, flat, fast: a black
+   ground, saturated colour, no gradients, no shadows, square corners. */
+:root, .dark {
+  --wubl-ground: #0A0A0C;
+  --wubl-panel: #0F0F12;
+  --wubl-cell: #121216;
+  --wubl-card: #16161B;
+  --wubl-line: #22222A;
+  --wubl-line-2: #2A2A32;
+  --wubl-text: #EDEDF0;
+  --wubl-muted: #9A9AA6;
+  --wubl-q: #3D7BFF;
+  --wubl-w: #1FD18A;
+  --wubl-e: #F4F4F4;
+  --wubl-r: #FF6B1A;
+  --wubl-accent: var(--wubl-r);
+
+  --vp-c-bg: var(--wubl-ground);
+  --vp-c-bg-alt: var(--wubl-panel);
+  --vp-c-bg-soft: var(--wubl-card);
+  --vp-c-bg-elv: var(--wubl-cell);
+  --vp-c-divider: var(--wubl-line);
+  --vp-c-border: var(--wubl-line-2);
+  --vp-c-gutter: var(--wubl-ground);
+  --vp-c-text-1: var(--wubl-text);
+  --vp-c-text-2: #C9C9D1;
+  --vp-c-text-3: var(--wubl-muted);
+  --vp-c-brand-1: var(--wubl-accent);
+  --vp-c-brand-2: var(--wubl-accent);
+  --vp-c-brand-3: var(--wubl-accent);
+  --vp-c-brand-soft: color-mix(in srgb, var(--wubl-accent) 16%, transparent);
+  --vp-c-tip-1: var(--wubl-w);
+  --vp-c-tip-soft: color-mix(in srgb, var(--wubl-w) 12%, transparent);
+  --vp-c-note-1: var(--wubl-q);
+  --vp-c-warning-1: #FFD23F;
+  --vp-c-danger-1: #FF4F9A;
+  --vp-button-brand-bg: var(--wubl-accent);
+  --vp-button-brand-hover-bg: var(--wubl-text);
+  --vp-button-brand-active-bg: var(--wubl-text);
+  --vp-button-brand-text: var(--wubl-ground);
+  --vp-button-brand-hover-text: var(--wubl-ground);
+  --vp-button-brand-active-text: var(--wubl-ground);
+  --vp-button-alt-bg: transparent;
+  --vp-button-alt-border: var(--wubl-line-2);
+  --vp-font-family-base: 'Space Grotesk', ui-sans-serif, system-ui, sans-serif;
+  --vp-font-family-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --vp-code-font-size: 0.9em;
+  --vp-code-bg: var(--wubl-card);
+  --vp-code-color: var(--wubl-text);
+  --vp-code-block-bg: var(--wubl-panel);
+  --vp-code-copy-code-bg: var(--wubl-card);
+  --vp-shadow-1: none; --vp-shadow-2: none; --vp-shadow-3: none; --vp-shadow-4: none; --vp-shadow-5: none;
+  --vp-home-hero-name-color: var(--wubl-text);
+  --vp-home-hero-name-background: none;
+  --vp-home-hero-image-background-image: none;
+  --vp-nav-bg-color: var(--wubl-ground);
+  --vp-sidebar-bg-color: var(--wubl-ground);
+  --vp-local-search-bg: var(--wubl-panel);
+  --vp-local-search-result-bg: var(--wubl-card);
+  --vp-local-search-highlight-bg: var(--wubl-accent);
+  --vp-local-search-highlight-text: var(--wubl-ground);
+  --docsearch-modal-shadow: none;
+}
+
+/* Square everything: the studio has no rounded corners. */
+.VPButton, .VPFeature, .vp-doc div[class*='language-'], .custom-block, .vp-doc table, .VPLocalSearchBox .shell,
+.VPLocalSearchBox .result, .DocSearch-Button, .VPNavBarSearchButton, .vp-doc :not(pre) > code, .VPSocialLink, .VPFlyout .menu, .VPMenu,
+.VPDocFooter .pager-link, .vp-doc details, .vp-code-group .tabs, .wubl-badge { border-radius: 0 !important; }
+
+/* The accent line on top marks the suite; the nav is flat black with one rule. */
+.VPNav { border-top: 3px solid var(--wubl-accent); }
+.VPNavBar, .VPNavBar.has-sidebar .content-body, .VPNavBar:not(.home) .divider-line { background: var(--wubl-ground) !important; }
+.VPNavBar .title { border-bottom: 0 !important; }
+.VPNavBarTitle .title { font-weight: 700; font-size: 22px; letter-spacing: -0.03em; }
+.wubl-badge {
+  display: inline-block; margin-left: 10px; padding: 3px 7px; background: var(--wubl-accent); color: var(--wubl-ground);
+  font: 700 11px/1 var(--vp-font-family-mono); letter-spacing: 0.12em; align-self: center;
+}
+.VPNavBarTitle { display: flex; align-items: center; }
+
+/* Headings: bold and tight, as in the studio. */
+.vp-doc h1 { font-size: 44px; line-height: 1.05; letter-spacing: -0.03em; font-weight: 700; }
+.vp-doc h2 { border-top: 1px solid var(--wubl-line); letter-spacing: -0.02em; font-weight: 700; }
+.vp-doc h3 { font-weight: 700; }
+.vp-doc a { color: var(--wubl-accent); text-decoration: underline; text-underline-offset: 3px; }
+.vp-doc a:hover { color: var(--wubl-text); }
+.vp-doc table { display: table; width: 100%; font-size: 14px; }
+.vp-doc th { font: 500 11px var(--vp-font-family-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--wubl-muted); background: var(--wubl-panel); }
+.vp-doc tr:nth-child(2n) { background: transparent; }
+.vp-doc td, .vp-doc th { border-color: var(--wubl-line); }
+.vp-doc kbd, .vp-doc strong > code { font-family: var(--vp-font-family-mono); }
+.vp-doc details { border: 1px solid var(--wubl-line); padding: 6px 14px; margin: 12px 0; }
+.vp-doc details > summary { cursor: pointer; font: 500 12px var(--vp-font-family-mono); letter-spacing: 0.08em; color: var(--wubl-muted); }
+.custom-block { border: 0; }
+.custom-block .custom-block-title { font: 700 11px var(--vp-font-family-mono); letter-spacing: 0.12em; text-transform: uppercase; }
+
+/* Sidebar group labels: uppercase mono at 0.12em, like the studio's labels. */
+.VPSidebarItem.level-0 > .item > .text, .VPSidebarItem.level-0 > .item h2.text {
+  font: 500 11px var(--vp-font-family-mono) !important; letter-spacing: 0.12em; text-transform: uppercase; color: var(--wubl-muted);
+}
+.VPSidebarItem .link.active .text, .VPSidebarItem.is-active > .item .link > .text { color: var(--wubl-accent); font-weight: 700; }
+.outline-title, .VPDocAsideOutline .outline-title { font: 500 11px var(--vp-font-family-mono) !important; letter-spacing: 0.12em; text-transform: uppercase; }
+
+/* Home: flat colour blocks, no gradients. */
+.VPHero .name { display: block; margin-bottom: 18px; font: 500 13px/1.4 var(--vp-font-family-mono) !important; letter-spacing: 0.12em !important; text-transform: uppercase; color: var(--wubl-accent) !important; -webkit-text-fill-color: var(--wubl-accent); background: none !important; }
+.VPHero .text { max-width: 760px; }
+.VPHero .text { letter-spacing: -0.035em; }
+.VPHero .tagline { color: var(--wubl-muted); }
+.VPFeature { background: var(--wubl-card) !important; border: 0 !important; border-top: 3px solid var(--wubl-line-2) !important; }
+.VPFeatures .item:nth-child(4n+1) .VPFeature { border-top-color: var(--wubl-q) !important; }
+.VPFeatures .item:nth-child(4n+2) .VPFeature { border-top-color: var(--wubl-w) !important; }
+.VPFeatures .item:nth-child(4n+3) .VPFeature { border-top-color: var(--wubl-e) !important; }
+.VPFeatures .item:nth-child(4n+4) .VPFeature { border-top-color: var(--wubl-r) !important; }
+.VPFeature .title { font-weight: 700; }
+.VPFeature .details { color: var(--wubl-muted); }
+.VPFeature .link-text-value { color: var(--wubl-accent); }
+
+.wubl-crumb { margin: 0 0 12px; font: 500 12px var(--vp-font-family-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--wubl-muted); }
+
+/* The status bar, as in the studio. */
+.wubl-status {
+  display: flex; flex-wrap: wrap; gap: 8px 24px; justify-content: space-between; position: relative; z-index: 30;
+  padding: 10px 32px; border-top: 1px solid var(--wubl-line); background: var(--wubl-panel);
+  font: 500 11px var(--vp-font-family-mono); letter-spacing: 0.12em; color: var(--wubl-muted);
+}
+.wubl-status .dot { color: var(--wubl-accent); }
+.wubl-status a { color: var(--wubl-muted); text-decoration: underline; text-underline-offset: 3px; }
+.wubl-status a:hover { color: var(--wubl-text); }
+@media (min-width: 960px) { .Layout:has(.VPSidebar) .wubl-status { padding-left: calc(var(--vp-sidebar-width) + 32px); } }
+
+:focus-visible { outline: 2px solid var(--wubl-accent); outline-offset: 2px; }
