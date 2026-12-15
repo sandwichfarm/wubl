@@ -59,7 +59,7 @@ Right-click a region for:
 - **Loop it:** set the loop brace to the region.
 - **Edit clip:** open its clip in the editor.
 - **Make unique:** copy its clip to a free slot on the track, so you can change this region without changing the others that use the same clip.
-- **Show automation** / **Show all automation:** open this track's automation lane, or every track's. See [Show and hide lanes](/guides/automation-and-follow-actions#show-and-hide-lanes).
+- **Show automation** / **Show all automation:** open this track's automation lane, or a lane on every track. **Show every automated lane** opens every automated parameter as its own lane. See [Show and hide lanes](/guides/automation-and-follow-actions#show-and-hide-lanes).
 
 ## Loop a section
 

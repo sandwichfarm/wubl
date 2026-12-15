@@ -228,8 +228,9 @@
     }
     if (e.shiftKey && k === 'm') { store.editTrack(store.track, (tr) => ({ ...tr, mute: !tr.mute })); return; }
     if (e.shiftKey && k === 's') { store.editTrack(store.track, (tr) => ({ ...tr, solo: !tr.solo })); return; }
-    if (e.shiftKey && k === 'a' && !e.metaKey && !e.ctrlKey && !e.altKey) {
-      store.showAllAutomation();
+    if (e.shiftKey && (k === 'a' || (e.altKey && e.code === 'KeyA')) && !e.metaKey && !e.ctrlKey) {
+      if (e.altKey) store.showAutomated(null, !store.everyAutomatedShown);
+      else store.showAllAutomation();
       if (store.anyAutoShown && store.layout.centre.view !== 'timeline') store.setLayout((l) => ({ ...l, centre: { view: 'timeline' } }));
       return;
     }

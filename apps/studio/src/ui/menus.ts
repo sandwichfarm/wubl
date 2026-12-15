@@ -37,8 +37,10 @@ export function automationMenu(store: Store, i: number): MenuEntry[] {
   const toTimeline = () => { if (store.layout.centre.view !== 'timeline') store.setLayout((l) => ({ ...l, centre: { view: 'timeline' } })); };
   const items: (MenuEntry | null)[] = [
     { label: shown ? 'Hide automation' : `Show automation${n ? ` (${n} automated)` : ''}`, on: shown, run: () => { store.showAutomation(i); if (!shown) toTimeline(); } },
+    n > 1 && !store.allAutomatedShown(i) ? { label: `Show all ${n} automated lanes`, run: () => { store.showAutomated(i, true); toTimeline(); } } : null,
     store.allAutoShown ? null : { label: 'Show all automation', hint: '⇧A', run: () => { store.showAllAutomation(true); toTimeline(); } },
     store.anyAutoShown ? { label: 'Hide all automation', hint: store.allAutoShown ? '⇧A' : undefined, run: () => store.showAllAutomation(false) } : null,
+    store.everyAutomatedShown ? null : { label: 'Show every automated lane', hint: '⌥⇧A', run: () => { store.showAutomated(null, true); toTimeline(); } },
   ];
   return items.filter((x): x is MenuEntry => !!x);
 }
