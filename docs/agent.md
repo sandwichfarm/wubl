@@ -12,7 +12,8 @@ quarantine as **LOAD**.
 
 ## The built-in agent
 
-Open the sidebar's **AGENT** view (or FIND → "Sidebar: AGENT"), open **MODEL**, pick a provider and paste its key.
+Open the sidebar's **AGENT** view (or FIND → "Sidebar: AGENT") and add a **connection**: a provider, its key, a
+model, and optionally an endpoint and (Claude) an effort.
 
 | Provider | API | Default model |
 |---|---|---|
@@ -25,11 +26,65 @@ Open the sidebar's **AGENT** view (or FIND → "Sidebar: AGENT"), open **MODEL**
 | Ollama (local) | `localhost:11434/v1`, no key; set `OLLAMA_ORIGINS` to allow the studio's origin | `qwen3` |
 | Custom | any OpenAI-compatible server: set ENDPOINT and MODEL | |
 
-The ↻ button next to MODEL lists the provider's own models (`GET /models`). Each provider keeps its own key and
-model, and switching providers starts a new conversation. **ENDPOINT** overrides the provider's URL, for a
-gateway or proxy that speaks the same API. The key is stored in this browser's (or app's) local storage and is sent only to that
-endpoint; requests go straight from the page and are billed to the key. The agent reads the session and then acts:
-it places modules, sets parameters, writes and launches clips, and writes modules.
+### Connections
+
+You can have any number of connections, several per provider too (two Claude keys, a work gateway, a local Ollama).
+The **connection chip** under the message box shows which one the next message goes to. Click it, press **⌥1–9**
+while typing, or use FIND "Agent: use connection …" to switch. Each conversation keeps its own connection, and
+a new one starts on the default (★). **CONNECTIONS** at the foot of the view lists them: right-click or ⋯ to edit,
+make default, duplicate, reorder (the ⌥ order) or delete. In the edit form, **TEST** (or ↻ next to MODEL) lists
+the provider's models (`GET /models`), which also checks the key. Once a key is saved it is shown as `•••• 8f3Q` and
+can be replaced, never read back. **ENDPOINT** overrides the provider's URL, for a gateway or proxy that speaks the
+same API. Requests go straight from the page to that endpoint and are billed to the key.
+
+Settings from before connections (`wubl.agent`: one key per provider and a shared endpoint) are moved into
+connections on first load, and the old entry is deleted.
+
+### Keys: encrypted, unlocked once per session
+
+The first time keys exist, the view offers to protect them (**SKIP** keeps them unencrypted, as before).
+
+- **Sealing:** each key is sealed with AES-256-GCM under a random 256-bit vault key. The connection id is the
+  additional data, so a sealed key can't be moved to another connection.
+- **Unwrapping:** the vault key is stored only wrapped. A passphrase unwraps it through Argon2id (64 MiB, 3 passes,
+  `@noble/hashes`, since WebCrypto has no Argon2). Where the browser has WebAuthn PRF, a passkey can unwrap it too,
+  through HKDF-SHA-256. The passkey's secret never leaves the authenticator.
+- **Quantum resistance:** only symmetric 256-bit primitives are used, no RSA and no elliptic curves. Against
+  Grover's algorithm that still leaves 128-bit strength. There is no public-key step that ML-KEM could protect.
+- **Per session:** a new session starts locked. Past conversations can be read, and local keyless connections
+  still work, but nothing is sent with a key until it is unlocked.
+  - Once unlocked, the vault key is held in this tab's memory as a non-extractable `CryptoKey`.
+  - Each key is opened just before its request.
+  - Keys never go into projects, exports, history, conversations or tool results.
+  - **🔓 → Lock now** drops the key at once, after stopping any running turn.
+  - **LOCK AFTER** can also lock after 15 minutes or an hour without input.
+- **Forgot the passphrase:** **RESET KEYS** deletes only the sealed keys. Connections, models and conversations stay.
+- **Not protected:** code that runs inside the page while it is unlocked, such as a malicious extension.
+
+The desktop app uses the same code in its window.
+
+### Conversations
+
+Every conversation is saved in IndexedDB `wubl-agent`. Each one has a small `meta` record for the list, with its
+`body` (the log and the model's history) stored apart.
+
+- **The list:** **☰** lists conversations for this project (or **ALL**), pinned first, then by day. Search covers
+  titles and your messages. Rows open on click and rename on double-click. Right-click or ⋯ to pin, export as JSON
+  or delete. **+ NEW** starts a conversation. A conversation still running keeps going when you open another.
+- **Resuming:** the history is kept in one neutral form (`apps/studio/src/agent/history.ts`), tool calls and
+  results included, and converted for whichever API the next message goes to. A resumed conversation goes on with
+  its context, and the log marks where it was picked up (`RESUMED · N MESSAGES KEPT`). Claude's own blocks,
+  thinking included, are sent back verbatim while it stays on Claude. Switching connection mid-conversation
+  carries the context over and draws a line in the log. UNDO THIS TURN is offered only for turns of this session.
+- **Clearing:** conversations have a **BUDGET** (10, 50 or 200 MB, or AUTO; 50 MB by default). The least recently
+  used ones are cleared:
+  - when the conversations go past the budget;
+  - when a write fails with `QuotaExceededError` (cleared, then the write is retried);
+  - when `navigator.storage.estimate()` reports wubl's storage over 90% full.
+
+  The open, running and pinned conversations are never cleared, and neither are modules, projects or samples. A
+  cleared conversation leaves its title under STORAGE › CLEARED (the newest 20). The view asks
+  `navigator.storage.persist()` once, so the browser doesn't clear wubl's data on its own.
 
 ## Modules written at runtime
 
@@ -76,6 +131,21 @@ key and makes no network requests. It covers:
 
 - **Built-in agent:** a refused module and the reason sent back, then a working module placed and heard, a clip
   written and launched, and the module mounting again after a reload.
+- **Connections, keys and conversations:**
+  - the old single key is moved into a connection and encrypted;
+  - every provider is added as a connection in one conversation, which switches connection with its context
+    carried over;
+  - a reload starts locked, a wrong passphrase is refused, and the resumed conversation's next request carries the
+    earlier context with the key opened from the vault;
+  - Lock now works;
+  - past a 10 MB budget, the oldest unpinned conversation is cleared.
+- `tests/e2e/agent-passkey.mjs`: unlocking with a passkey, against Chromium's virtual WebAuthn authenticator with
+  PRF.
+- `apps/studio/test/agent-vault.test.ts` and `agent-conversations.test.ts` (unit) cover:
+  - the vault: sealing, binding to a connection, lock and unlock, passphrase change, passkeys, reset;
+  - migration and connection status;
+  - history conversion both ways;
+  - clearing by budget, by quota and by the storage estimate.
 - **WebMCP:** against a stub `document.modelContext`, the tools register with the right hints, run, report errors
   and are withdrawn when it is turned off.
 - **Desktop endpoint:** the real `apps/desktop/mcp.cjs` with the page standing in for the window, driven by an MCP

@@ -1,49 +1,55 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
   import type { Store } from '../state.svelte.ts';
   import { agentPanel } from '../agent/state.svelte.ts';
-  import { isReady, keyOf, modelOf, type AgentEntry, type Effort } from '../agent/claude.ts';
-  import { listModels, provider, PROVIDERS, type ProviderId } from '../agent/providers.ts';
+  import type { AgentEntry } from '../agent/claude.ts';
+  import { modelOf, STATUS_LABEL, usable, type Connection } from '../agent/connections.ts';
+  import { roughTokens } from '../agent/history.ts';
+  import { when } from '../projects.ts';
   import { TOOLS } from '../agent/tools.ts';
   import { turnState } from '../history-view.ts';
   import { historyUi } from './history-ui.svelte.ts';
+  import { openMenu, SEP } from './gesture.ts';
+  import AgentConnections from './AgentConnections.svelte';
+  import AgentConversations from './AgentConversations.svelte';
+  import AgentKeys from './AgentKeys.svelte';
 
   let { store }: { store: Store } = $props();
   const a = $derived(agentPanel(store));
   let draft = $state('');
   let log: HTMLDivElement | undefined = $state();
-  let showKey = $state(false);
+  let box: HTMLTextAreaElement | undefined = $state();
   let showToken = $state(false);
   let copied = $state('');
+  let picker = $state(false);
+  let pass = $state('');
+  let renaming = $state(false);
 
-  const entries = $derived.by(() => { void a.version; return [...a.session.entries]; });
-  const busy = $derived.by(() => { void a.version; return a.session.busy; });
-  const ready = $derived(isReady(a.settings));
-  // Open on first use only: it must not snap shut as soon as the key is typed in.
-  let modelOpen = $state(untrack(() => !isReady(agentPanel(store).settings)));
-  const prov = $derived(provider(a.settings.provider));
-  const model = $derived(modelOf(a.settings));
-  let models = $state<string[]>([]);
-  let modelError = $state('');
-  async function fetchModels() {
-    modelError = '';
-    try { models = await listModels(prov, keyOf(a.settings), a.settings.baseURL); if (!models.length) modelError = 'no models listed'; }
-    catch (e) { models = []; modelError = `could not list models: ${e instanceof Error ? e.message : String(e)}`; }
-  }
-  const EFFORTS: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
+  const conv = $derived.by(() => { void a.version; return a.current; });
+  const entries = $derived.by(() => { void a.version; return [...a.current.entries]; });
+  const busy = $derived.by(() => { void a.version; return a.current.busy; });
+  const active = $derived.by(() => { void a.version; return a.active; });
+  const blocked = $derived.by(() => { void a.version; void a.vaultState; return a.blocked; });
+  const ready = $derived(!blocked);
+  const ctx = $derived.by(() => { void a.version; const t = roughTokens(a.current.history); return t ? `~${t < 1000 ? t : `${Math.round(t / 1000)}k`} tokens` : ''; });
+  /** A usable connection to offer while the keys are locked (a local one, say). */
+  const fallback = $derived.by(() => { void a.version; return a.connections.find((c) => c.id !== active?.id && usable(a.status(c))); });
   const IDEAS = [
     'Write a soft bell instrument and put it on track 6',
     'Make a four-bar bassline in A minor on track 2, slot 1',
     'Write a tape-stop style effect for track 1',
   ];
 
+  // First run with keys from before connections: offer to protect them.
+  $effect(() => { if (a.migrated && a.vaultState === 'off' && !a.skipVault && a.view === 'chat') a.view = 'setup'; });
   $effect(() => { void entries.length; if (log) queueMicrotask(() => log && (log.scrollTop = log.scrollHeight)); });
 
   function send(text = draft) {
-    if (!text.trim() || busy) return;
+    if (!text.trim() || busy || !ready) return;
     draft = '';
-    void a.session.send(text, a.settings);
+    void a.send(text);
   }
+
+  function pick(c: Connection) { a.use(c.id); picker = false; box?.focus(); }
 
   /** One line per tool call: what it did, in the musician's words. */
   function line(e: Extract<AgentEntry, { kind: 'tool' }>): string {
@@ -61,10 +67,10 @@
   }
   const failed = (e: Extract<AgentEntry, { kind: 'tool' }>) => !!e.error || (e.result as { ok?: boolean } | undefined)?.ok === false;
 
-  /** The last finished turn, when it changed the song: its tool calls, its steps, and what the card can do. */
+  /** The last finished turn of this session, when it changed the song: its tool calls, its steps, and what the card can do. */
   const turn = $derived.by(() => {
     void a.version;
-    const t = a.session.turn;
+    const t = a.current.turn;
     if (busy || !t || t.after === null) return null;
     const span = { before: t.before, after: t.after };
     const state = turnState(span, store.undoCount, store.undoCount + store.redoCount);
@@ -75,6 +81,7 @@
     const labels = calls.map((c, i) => (steps.length === calls.length ? steps[i]!.label : line(c)));
     return { ...span, state, calls, labels };
   });
+  const kept = $derived(conv.resumedAt === null ? 0 : entries.slice(0, conv.resumedAt).filter((e) => e.kind === 'user' || e.kind === 'text').length);
 
   async function copy(text: string, what: string) {
     try {
@@ -85,75 +92,143 @@
   }
   const claudeCmd = $derived(a.mcp ? `claude mcp add --transport http wubl ${a.mcp.url} --header "Authorization: Bearer ${a.mcp.token}"` : '');
   const stop = (e: KeyboardEvent) => e.stopPropagation();
+
+  function keys(e: KeyboardEvent) {
+    stop(e);
+    // ⌥1–9: switch connection while typing.
+    if (e.altKey && !e.metaKey && !e.ctrlKey && /^Digit[1-9]$/.test(e.code)) {
+      const c = a.connections[Number(e.code.slice(5)) - 1];
+      if (c) { e.preventDefault(); pick(c); }
+      return;
+    }
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+    if (e.key === 'Escape') { if (picker) picker = false; else (e.currentTarget as HTMLTextAreaElement).blur(); }
+  }
+
+  function lockMenu(e: MouseEvent) {
+    openMenu(store, e, 'KEYS · UNLOCKED', [
+      { label: 'Lock now', run: () => a.lock() },
+      { label: 'Lock after', row: (['tab', '15m', '1h'] as const).map((l) => ({ label: l === 'tab' ? 'TAB CLOSES' : l.toUpperCase().replace('M', ' MIN').replace('H', ' H'), on: a.lockAfter === l, run: () => a.setLockAfter(l) })) },
+      a.passkeyAvailable ? { label: 'Add a passkey…', run: () => (a.view = 'keys') } : null,
+      { label: 'Change passphrase…', run: () => (a.view = 'keys') },
+      SEP,
+      { label: 'Forgot passphrase: reset keys…', danger: true, run: () => (a.view = 'keys') },
+    ]);
+  }
+
+  async function unlock() { if (await a.unlock(pass)) { pass = ''; box?.focus(); } }
+  function rename(e: Event) { const v = (e.currentTarget as HTMLInputElement).value; renaming = false; void a.rename(conv.id, v); }
 </script>
 
 <div class="ag" data-agent>
-  <div class="log" bind:this={log} aria-live="polite">
-    {#if !entries.length}
-      <div class="empty">
-        <p>Ask for changes in plain words. The agent reads the session, places modules, turns parameters and writes clips, and can <b>write new modules</b>. Each new module is checked in quarantine before it plays.</p>
-        {#each IDEAS as idea (idea)}
-          <button class="idea" disabled={!ready || busy} onclick={() => send(idea)}>{idea}</button>
-        {/each}
-        {#if !ready}<p class="hint">Pick a provider and add its API key under MODEL below.</p>{/if}
-      </div>
+  <div class="cbar">
+    <button class="list" class:on={a.view === 'list'} title="Conversations" data-conv-list onclick={() => { a.view = a.view === 'list' ? 'chat' : 'list'; void a.refresh(); }}>☰</button>
+    {#if renaming}
+      <!-- svelte-ignore a11y_autofocus -->
+      <input class="ren" value={conv.meta.title} autofocus onkeydown={(e) => { stop(e); if (e.key === 'Enter') rename(e); if (e.key === 'Escape') renaming = false; }} onblur={rename} />
+    {:else}
+      <span class="ti" data-conv-title title="Double-click to rename" ondblclick={() => { if (conv.entries.length) renaming = true; }} role="heading" aria-level="2">{conv.meta.title}</span>
     {/if}
-    {#each entries as e, i (i)}
-      {#if e.kind === 'user'}<div class="u">{e.text}</div>
-      {:else if e.kind === 'text'}<div class="t">{e.text}</div>
-      {:else if e.kind === 'error'}<div class="err">{e.text}</div>
-      {:else}
-        <details class="tool" class:fail={failed(e)}>
-          <summary><span class="st">{!e.done ? '···' : failed(e) ? '!' : '✓'}</span><span class="tl">{line(e)}</span></summary>
-          <pre>{JSON.stringify(e.error ? { error: e.error } : e.result, null, 1)}</pre>
-        </details>
-      {/if}
-    {/each}
-    {#if turn}
-      <div class="turn" data-turn>
-        <div class="th"><span>AGENT · {turn.calls.length} TOOL CALL{turn.calls.length === 1 ? '' : 'S'}</span><span class="n">{turn.after - turn.before} STEP{turn.after - turn.before === 1 ? '' : 'S'}</span></div>
-        {#each turn.calls as c, i (i)}<div class="tc"><span class="tl">{c.name} · {turn.labels[i]}</span><span class="ok">✓</span></div>{/each}
-        <div class="ta">
-          {#if turn.state === 'undone'}<button data-redo-turn onclick={() => store.goto(turn.after)}>REDO THIS TURN</button>
-          {:else}<button data-undo-turn disabled={turn.state !== 'ready'} title={turn.state === 'stale' ? 'The history has moved on since this turn: use HISTORY to jump' : 'Back to before this turn, in one jump'} onclick={() => store.goto(turn.before)}>UNDO THIS TURN</button>{/if}
-          <button data-history-open onclick={() => (historyUi.open = true)}>HISTORY</button>
+    {#if a.vaultState === 'unlocked'}<button class="lock open" title="Keys unlocked for this session" data-lock-menu onclick={lockMenu}>🔓</button>
+    {:else if a.vaultState === 'locked'}<button class="lock shut" data-locked onclick={() => { a.view = 'chat'; queueMicrotask(() => document.querySelector<HTMLInputElement>('[data-unlock] input')?.focus()); }}>🔒 LOCKED</button>{/if}
+    <button class="btn" data-conv-new onclick={() => a.newConversation()}>+ NEW</button>
+  </div>
+
+  {#if a.view === 'list'}
+    <AgentConversations {store} />
+  {:else if a.view === 'connections' || a.view === 'edit'}
+    <AgentConnections {store} />
+  {:else if a.view === 'keys' || a.view === 'setup'}
+    <AgentKeys {store} />
+  {:else}
+    <div class="log" bind:this={log} aria-live="polite">
+      {#if !entries.length}
+        <div class="empty">
+          <p>Ask for changes in plain words. The agent reads the session, places modules, turns parameters and writes clips, and can <b>write new modules</b>. Each new module is checked in quarantine before it plays.</p>
+          {#each IDEAS as idea (idea)}
+            <button class="idea" disabled={!ready || busy} onclick={() => send(idea)}>{idea}</button>
+          {/each}
+          {#if !a.connections.length}<p class="hint">Add a connection (a provider and its API key) to start. <button class="btn" data-conn-add onclick={() => a.newConnection()}>+ CONNECTION</button></p>
+          {:else if blocked && blocked !== 'locked'}<p class="hint">{blocked} <button class="btn" onclick={() => active && a.edit(active.id)}>SET UP</button></p>{/if}
+          {#if a.unprotected && a.vaultState === 'off'}<p class="note">{a.unprotected} key{a.unprotected === 1 ? ' is' : 's are'} stored unencrypted in this {a.desktop ? 'app' : 'browser'}. <button class="btn" data-protect onclick={() => (a.view = 'setup')}>PROTECT KEYS</button></p>{/if}
         </div>
-      </div>
-    {/if}
-  </div>
-
-  <div class="compose">
-    <textarea aria-label="Message the agent" rows="3" placeholder={ready ? 'Ask the agent…  (⏎ send · ⇧⏎ new line)' : 'Add an API key below first'} bind:value={draft} disabled={!ready}
-      onkeydown={(e) => { stop(e); if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } if (e.key === 'Escape') (e.currentTarget as HTMLTextAreaElement).blur(); }}
-      onkeyup={stop}></textarea>
-    {#if busy}<button class="go stop" onclick={() => a.session.stop()}>STOP</button>
-    {:else}<button class="go" disabled={!ready || !draft.trim()} onclick={() => send()}>SEND</button>{/if}
-  </div>
-
-  <details class="set" bind:open={modelOpen}>
-    <summary>MODEL <span class="state" class:on={ready}>{ready ? `${prov.label} · ${model}` : 'not set up'}</span></summary>
-    <div class="sec">
-      <label class="kv"><span>PROVIDER</span><select data-provider value={a.settings.provider} onkeydown={stop}
-        onchange={(e) => { a.save({ provider: (e.currentTarget as HTMLSelectElement).value as ProviderId, baseURL: '' }); models = []; modelError = ''; }}>
-        {#each PROVIDERS as p (p.id)}<option value={p.id}>{p.label}</option>{/each}</select></label>
-      <label class="kv"><span>API KEY</span><span class="row">
-        <input data-key type={showKey ? 'text' : 'password'} autocomplete="off" spellcheck="false" placeholder={prov.keyHint} value={a.settings.keys[a.settings.provider] ?? ''}
-          onkeydown={stop} onchange={(e) => a.save({ keys: { ...a.settings.keys, [a.settings.provider]: (e.currentTarget as HTMLInputElement).value.trim() } })} />
-        <button class="mini" onclick={() => (showKey = !showKey)}>{showKey ? 'HIDE' : 'SHOW'}</button></span></label>
-      <label class="kv"><span>MODEL</span><span class="row">
-        <input data-model list="wubl-models" value={model} spellcheck="false" onkeydown={stop}
-          onchange={(e) => a.save({ models: { ...a.settings.models, [a.settings.provider]: (e.currentTarget as HTMLInputElement).value.trim() } })} />
-        <button class="mini" title="Fetch this provider's models" onclick={fetchModels}>{models.length ? models.length : '↻'}</button></span></label>
-      <datalist id="wubl-models">{#each models as m (m)}<option value={m}></option>{/each}</datalist>
-      {#if modelError}<p class="err">{modelError}</p>{/if}
-      {#if a.settings.provider === 'anthropic'}
-        <div class="kv"><span>EFFORT</span><span class="seg">{#each EFFORTS as ef (ef)}<button class:on={a.settings.effort === ef} onclick={() => a.save({ effort: ef })}>{ef.toUpperCase()}</button>{/each}</span></div>
       {/if}
-      <label class="kv"><span>ENDPOINT</span><input data-endpoint placeholder={prov.baseURL.replace(/^https?:\/\//, '') || 'https://your-server/v1'} value={a.settings.baseURL} spellcheck="false" onkeydown={stop} onchange={(e) => a.save({ baseURL: (e.currentTarget as HTMLInputElement).value.trim() })} /></label>
-      <p class="note">{#if prov.keyUrl}Get a key at {prov.keyUrl.replace(/^https:\/\//, '')}.{' '}{/if}The key stays in this {a.desktop ? 'app' : 'browser'}'s storage and is sent only to {a.settings.baseURL || prov.baseURL || 'your endpoint'}. Requests are billed to the key.{#if a.settings.provider === 'ollama'} Ollama must allow this origin (OLLAMA_ORIGINS).{/if}</p>
+      {#each entries as e, i (i)}
+        {#if conv.resumedAt !== null && i === conv.resumedAt}<div class="div" data-resumed>{conv.resumedFrom ? when(conv.resumedFrom).toUpperCase() : ''} · RESUMED · {kept} MESSAGE{kept === 1 ? '' : 'S'} KEPT</div>{/if}
+        {#if e.kind === 'user'}<div class="u">{e.text}</div>
+        {:else if e.kind === 'text'}<div class="t">{e.text}</div>
+        {:else if e.kind === 'error'}<div class="err">{e.text}</div>
+        {:else if e.kind === 'note'}<div class="div b" data-switched>{e.text.toUpperCase()}</div>
+        {:else}
+          <details class="tool" class:fail={failed(e)}>
+            <summary><span class="st">{!e.done ? '···' : failed(e) ? '!' : '✓'}</span><span class="tl">{line(e)}</span></summary>
+            <pre>{JSON.stringify(e.error ? { error: e.error } : e.result, null, 1)}</pre>
+          </details>
+        {/if}
+      {/each}
+      {#if conv.resumedAt !== null && conv.resumedAt === entries.length}<div class="div" data-resumed>{conv.resumedFrom ? when(conv.resumedFrom).toUpperCase() : ''} · RESUMED · {kept} MESSAGE{kept === 1 ? '' : 'S'} KEPT</div>{/if}
+      {#if a.orphaned}<div class="warn" data-orphaned><b>{a.orphaned}</b>, which this conversation used, was deleted. It continues on the connection below.</div>{/if}
+      {#if turn}
+        <div class="turn" data-turn>
+          <div class="th"><span>AGENT · {turn.calls.length} TOOL CALL{turn.calls.length === 1 ? '' : 'S'}</span><span class="n">{turn.after - turn.before} STEP{turn.after - turn.before === 1 ? '' : 'S'}</span></div>
+          {#each turn.calls as c, i (i)}<div class="tc"><span class="tl">{c.name} · {turn.labels[i]}</span><span class="ok">✓</span></div>{/each}
+          <div class="ta">
+            {#if turn.state === 'undone'}<button data-redo-turn onclick={() => store.goto(turn.after)}>REDO THIS TURN</button>
+            {:else}<button data-undo-turn disabled={turn.state !== 'ready'} title={turn.state === 'stale' ? 'The history has moved on since this turn: use HISTORY to jump' : 'Back to before this turn, in one jump'} onclick={() => store.goto(turn.before)}>UNDO THIS TURN</button>{/if}
+            <button data-history-open onclick={() => (historyUi.open = true)}>HISTORY</button>
+          </div>
+        </div>
+      {/if}
     </div>
-  </details>
 
+    <div class="compose">
+      {#if picker}
+        <div class="pop" data-conn-picker role="listbox">
+          <div class="ph"><span>CONNECTIONS</span><span>⌥1–9</span></div>
+          {#each a.connections as c, i (c.id)}
+            {@const s = a.status(c)}
+            <button class="pi" class:h={c.id === active?.id} class:dim={s === 'nokey' || s === 'setup'} data-conn-item={c.name} role="option" aria-selected={c.id === active?.id} onclick={() => pick(c)}>
+              <span class="dot" style:background={c.color}></span><span class="nm">{c.name}</span><span class="sub">{modelOf(c)}</span>
+              {#if s !== 'ready'}<span class="tag {s}">{STATUS_LABEL[s]}</span>{/if}
+              <span class="k">{c.id === a.conns.def ? '★ ' : ''}{i < 9 ? `⌥${i + 1}` : ''}{c.id === active?.id ? ' ✓' : ''}</span>
+            </button>
+          {/each}
+          {#if a.connections.length}<div class="sep"></div>{/if}
+          <button class="pi" data-conn-new onclick={() => { picker = false; a.newConnection(); }}>+ New connection…</button>
+          <button class="pi" data-conn-manage onclick={() => { picker = false; a.view = 'connections'; }}>⚙ Manage connections…</button>
+        </div>
+      {/if}
+      {#if blocked === 'locked'}
+        <div class="warn unlock" data-unlock>
+          <span><b>🔒 Keys are locked.</b> Unlock to send with {active?.name}.</span>
+          <span class="row"><input type="password" placeholder="passphrase" aria-label="Passphrase" bind:value={pass} autocomplete="current-password" onkeydown={(e) => { stop(e); if (e.key === 'Enter') void unlock(); }} onkeyup={stop} /><button class="btn wh" data-unlock-go disabled={!pass || a.vaultBusy} onclick={unlock}>{a.vaultBusy ? '…' : 'UNLOCK'}</button></span>
+          <span class="row">
+            {#if a.passkeys && a.passkeyAvailable}<button class="btn" data-unlock-passkey onclick={() => void a.unlockWithPasskey()}>🔑 USE PASSKEY</button>{/if}
+            {#if fallback}<button class="lnk" onclick={() => pick(fallback)}>or switch to {fallback.name}</button>{/if}
+          </span>
+          {#if a.vaultError}<span class="err">{a.vaultError}</span>{/if}
+        </div>
+      {:else}
+        <div class="ta">
+          <textarea bind:this={box} aria-label="Message the agent" rows="3" placeholder={ready ? 'Ask the agent…  (⏎ send · ⇧⏎ new line)' : (blocked ?? '')} bind:value={draft} disabled={!ready}
+            onkeydown={keys} onkeyup={stop}></textarea>
+          {#if busy}<button class="go stop" onclick={() => a.current.stop()}>STOP</button>
+          {:else}<button class="go" disabled={!ready || !draft.trim()} onclick={() => send()}>SEND</button>{/if}
+        </div>
+      {/if}
+      <div class="crow">
+        <button class="chip" class:open={picker} data-conn-chip title="Connection for this conversation (⌥1–9)" onclick={() => (picker = !picker)}>
+          {#if active}<span class="dot" style:background={active.color}></span>{active.name}<span class="m">{modelOf(active)}</span>{#if a.status(active) === 'locked'}<span class="tag locked">🔒</span>{/if}
+          {:else}<span class="m">no connection</span>{/if}<span class="m">{picker ? '▴' : '▾'}</span>
+        </button>
+        <span class="ctx" title="Rough size of what the model sees">{ctx}</span>
+      </div>
+    </div>
+  {/if}
+
+  <button class="set" data-connections onclick={() => (a.view = a.view === 'connections' ? 'chat' : 'connections')}>
+    {a.view === 'connections' || a.view === 'edit' ? '▾' : '▸'} CONNECTIONS <span class="state" class:on={!!active && ready}>{a.connections.length}{active ? ` · ${active.name}` : ''}</span>
+  </button>
   <details class="set">
     <summary>CONNECT AN AGENT <span class="state" class:on={a.webMcp || !!a.mcp}>{a.webMcp ? 'WebMCP on' : a.mcp ? 'MCP on' : 'off'}</span></summary>
     <div class="sec">
@@ -180,7 +255,18 @@
 </div>
 
 <style>
-  .ag { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--panel); font-family: var(--mono); font-size: 11px; }
+  .ag { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--panel); font-family: var(--mono); font-size: 11px; position: relative; }
+  .cbar { height: 30px; flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding: 0 6px 0 8px; border-bottom: 1px solid var(--line); }
+  .cbar .list { width: 22px; height: 20px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line2); border-radius: 2px; background: none; color: var(--soft); font-size: 11px; padding: 0; }
+  .cbar .list.on { background: var(--text); color: var(--ground); border-color: var(--text); }
+  .ti { flex: 1; min-width: 0; font: 700 11px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
+  .ren { flex: 1; min-width: 0; height: 20px; background: var(--ground); border: 1px solid var(--orange); border-radius: 2px; color: var(--text); font: 700 11px var(--mono); padding: 0 4px; }
+  .btn { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border: 1px solid var(--line2); border-radius: 2px; background: var(--cell); font: 700 9.5px var(--mono); letter-spacing: 0.05em; color: var(--soft); white-space: nowrap; }
+  .btn.wh { background: var(--text); border-color: var(--text); color: var(--ground); }
+  .btn:disabled { opacity: 0.45; cursor: default; }
+  .lock { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 6px; border-radius: 2px; font: 700 9px var(--mono); letter-spacing: 0.06em; background: none; border: 0; }
+  .lock.open { color: var(--green); border: 1px solid color-mix(in srgb, var(--green) 45%, transparent); }
+  .lock.shut { color: #000; background: var(--yellow); }
   .log { flex: 1; min-height: 60px; overflow: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; user-select: text; -webkit-user-select: text; }
   .empty { display: flex; flex-direction: column; gap: 5px; color: var(--muted); line-height: 1.45; }
   .empty p { margin: 0 0 4px; }
@@ -191,6 +277,14 @@
   .u { align-self: flex-end; max-width: 90%; background: #1C1C22; border-radius: 6px 6px 1px 6px; padding: 5px 8px; white-space: pre-wrap; color: var(--text); }
   .t { white-space: pre-wrap; line-height: 1.5; color: #D6D6DE; font-family: var(--sans); font-size: 12px; }
   .err { color: var(--pink); font-size: 10.5px; margin: 0; }
+  .div { display: flex; align-items: center; gap: 6px; color: var(--muted); font: 700 8.5px var(--mono); letter-spacing: 0.1em; margin: 4px 0; text-align: center; }
+  .div::before, .div::after { content: ''; flex: 1; min-width: 10px; height: 1px; background: var(--line2); }
+  .div.b { color: var(--blue); }
+  .warn { border: 1px solid color-mix(in srgb, var(--yellow) 50%, transparent); background: color-mix(in srgb, var(--yellow) 8%, transparent); border-radius: 3px; padding: 7px 8px; font-size: 10px; line-height: 1.45; color: var(--text); }
+  .unlock { display: flex; flex-direction: column; gap: 5px; }
+  .unlock input { flex: 1; min-width: 0; height: 22px; background: var(--ground); border: 1px solid var(--line2); border-radius: 2px; color: var(--text); font: 600 10.5px var(--mono); padding: 0 6px; }
+  .unlock input:focus-visible { outline: 2px solid var(--orange); }
+  .lnk { margin-left: auto; background: none; border: 0; color: var(--muted); font: 9.5px var(--mono); text-decoration: underline; padding: 0; }
   .tool { border-left: 2px solid var(--green); background: #0B0B0E; border-radius: 0 3px 3px 0; }
   .tool.fail { border-left-color: var(--yellow); }
   .tool summary { display: flex; gap: 6px; padding: 3px 6px; cursor: pointer; list-style: none; color: var(--soft); font-size: 10.5px; }
@@ -204,29 +298,47 @@
   .th .n { color: var(--green); border: 1px solid color-mix(in srgb, var(--green) 45%, transparent); border-radius: 2px; padding: 1px 4px; font-size: 8px; }
   .tc { display: flex; justify-content: space-between; gap: 6px; padding: 2px 0; color: var(--text); font-size: 10.5px; }
   .tc .ok { color: var(--muted); }
-  .ta { display: flex; gap: 3px; margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
-  .ta button { border: 1px solid var(--line2); border-radius: 3px; background: var(--panel); padding: 4px 7px; font: 700 10px var(--mono); }
-  .ta button:disabled { opacity: 0.45; cursor: default; }
-  .compose { flex-shrink: 0; display: flex; gap: 4px; padding: 6px 8px; border-top: 1px solid var(--line); }
+  .turn .ta { display: flex; gap: 3px; margin-top: 4px; padding-top: 6px; border-top: 1px solid var(--line); }
+  .turn .ta button { border: 1px solid var(--line2); border-radius: 3px; background: var(--panel); padding: 4px 7px; font: 700 10px var(--mono); }
+  .turn .ta button:disabled { opacity: 0.45; cursor: default; }
+  .compose { flex-shrink: 0; display: flex; flex-direction: column; gap: 5px; padding: 6px 8px; border-top: 1px solid var(--line); position: relative; }
+  .compose > .ta { display: flex; gap: 4px; }
   textarea { flex: 1; min-width: 0; resize: none; background: var(--ground); border: 1px solid var(--line2); border-radius: 3px; color: var(--text); font: 11px/1.4 var(--mono); padding: 5px 6px; }
   textarea:focus-visible { outline: 2px solid var(--orange); outline-offset: 0; }
   .go { align-self: stretch; border: 0; border-radius: 3px; background: var(--text); color: var(--ground); padding: 0 9px; font: 800 10px var(--mono); }
   .go:disabled { background: #4A4A55; cursor: default; }
   .go.stop { background: var(--pink); }
+  .crow { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border: 1px solid var(--line2); border-radius: 11px; background: var(--card); color: var(--text); font: 700 10px var(--mono); max-width: 78%; min-width: 0; overflow: hidden; white-space: nowrap; }
+  .chip.open { border-color: var(--text); }
+  .chip .m { color: var(--muted); font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+  .ctx { margin-left: auto; color: var(--muted); font-size: 9px; white-space: nowrap; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; display: inline-block; }
+  .pop { position: absolute; left: 8px; right: 8px; bottom: calc(100% + 4px); background: var(--card); border: 1px solid var(--line2); border-radius: 4px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.7); padding: 3px; z-index: 5; display: flex; flex-direction: column; }
+  .ph { display: flex; justify-content: space-between; padding: 6px 7px 4px; font: 700 8.5px var(--mono); letter-spacing: 0.12em; color: var(--muted); }
+  .pi { display: flex; align-items: center; gap: 7px; padding: 5px 7px; border: 0; border-radius: 2px; background: none; color: var(--text); font: 600 10.5px var(--mono); white-space: nowrap; text-align: left; min-width: 0; }
+  .pi:hover, .pi.h { background: var(--line2); }
+  .pi.dim { opacity: 0.55; }
+  .pi .nm { overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; }
+  .pi .sub { color: var(--muted); font-weight: 500; overflow: hidden; text-overflow: ellipsis; flex-shrink: 2; }
+  .pi .k { margin-left: auto; color: var(--muted); font-size: 9.5px; flex-shrink: 0; }
+  .sep { height: 1px; background: var(--line2); margin: 3px 4px; }
+  .tag { font: 700 8px var(--mono); letter-spacing: 0.08em; padding: 1px 4px; border-radius: 2px; flex-shrink: 0; }
+  .tag.local { color: var(--blue); border: 1px solid color-mix(in srgb, var(--blue) 50%, transparent); }
+  .tag.locked { color: #000; background: var(--yellow); }
+  .tag.nokey, .tag.setup { color: var(--pink); border: 1px solid color-mix(in srgb, var(--pink) 50%, transparent); }
   .set { flex-shrink: 0; border-top: 1px solid var(--line); }
-  .set > summary { height: 24px; display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 9px; letter-spacing: 0.12em; color: var(--muted); cursor: pointer; list-style: none; }
-  .set > summary::before { content: '▸'; }
-  .set[open] > summary::before { content: '▾'; }
-  .set > summary::-webkit-details-marker { display: none; }
-  .state { margin-left: auto; letter-spacing: 0; text-transform: none; color: var(--yellow); }
+  button.set { height: 24px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border-left: 0; border-right: 0; border-bottom: 0; background: none; font: 9px var(--mono); letter-spacing: 0.12em; color: var(--muted); text-align: left; }
+  details.set > summary { height: 24px; display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 9px; letter-spacing: 0.12em; color: var(--muted); cursor: pointer; list-style: none; }
+  details.set > summary::before { content: '▸'; }
+  details.set[open] > summary::before { content: '▾'; }
+  details.set > summary::-webkit-details-marker { display: none; }
+  .state { margin-left: auto; letter-spacing: 0; text-transform: none; color: var(--yellow); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .state.on { color: var(--green); }
   .sec { padding: 4px 8px 8px; display: flex; flex-direction: column; gap: 4px; }
   .kv { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 20px; }
   .kv > span:first-child { color: var(--muted); font-size: 10px; white-space: nowrap; }
-  .kv input { width: 150px; min-width: 0; height: 20px; background: var(--ground); border: 1px solid var(--line2); border-radius: 2px; color: var(--text); font: 600 10.5px var(--mono); padding: 0 5px; }
   .row { display: flex; gap: 3px; align-items: center; }
-  .row input { width: 112px; }
-  select { width: 150px; height: 20px; background: var(--ground); border: 1px solid var(--line2); border-radius: 2px; color: var(--text); font: 600 10.5px var(--mono); }
   code { font-size: 10px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px; user-select: text; -webkit-user-select: text; }
   code.full { max-width: none; white-space: pre-wrap; word-break: break-all; background: #050507; padding: 4px 6px; border-radius: 2px; }
   .seg { display: flex; gap: 1px; }
