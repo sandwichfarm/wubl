@@ -161,7 +161,7 @@ export function summarise(r: Render): Summary {
     return { chain: s.chain, name: s.name, lufs: l.integrated_lufs, peak_dbfs: l.sample_peak_dbfs, spectrum: spectrum(s.pcm, sr) };
   });
   const audible = r.stems.filter((s, i) => stems[i]!.lufs !== null && s.chain !== MASTER_CHAIN);
-  const mask = masking(audible.map((s) => ({ name: s.chain < TRACKS ? `${s.chain + 1} ${s.name}` : s.name, pcm: s.pcm })), sr, r.bars);
+  const mask = masking(audible.map((s) => ({ name: s.chain < TRACKS ? `${s.chain + 1} ${s.name}` : s.name, pcm: s.pcm, bus: s.chain >= TRACKS })), sr, r.bars);
   const seconds = r.master.length / 2 / sr;
   const input: Omit<AssessInput, 'brief'> = { loudness: L, stereo: st, spectrum: sp, masking: mask, seconds, bars: r.bars.length - 1, perBarLufs: perBar.map((b) => b.lufs), loop: r.loop };
   return {
