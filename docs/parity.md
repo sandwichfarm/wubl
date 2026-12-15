@@ -4,13 +4,14 @@ Every action a person can take in wubl, and the agent tool that does the same. G
 `apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
 Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
 
-162 of 172 actions have a tool; the rest say why not.
+163 of 173 actions have a tool; the rest say why not.
 
 | Area | Action | A person | Agent tool | Note |
 |---|---|---|---|---|
 | Transport | Play / stop | SPACE, ▶ | `transport.play` |  |
 | Transport | Stop | SPACE, ▶ | `transport.stop` |  |
 | Transport | Stop all clips | header ■, STOP ALL | `transport.stop_clips` |  |
+| Transport | Bring the song in under a groove-only run | GROOVE ONLY chip, ↩ | `transport.play_song` |  |
 | Transport | Stop one track | track ■, deck pad | `track.stop` |  |
 | Transport | Set tempo | BPM chip | `transport.tempo` |  |
 | Transport | Tap tempo | TAP | `transport.tempo` | tapping is a timing gesture; the agent sets the tempo it means |

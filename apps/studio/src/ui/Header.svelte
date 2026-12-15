@@ -74,7 +74,12 @@
   <Chip label="BPM" value={store.project.bpm.toFixed(2)} color="var(--orange)" title="Drag, scroll or type · SHIFT fine"
     onstep={(d, fine) => store.setBpm(store.project.bpm + d * (fine ? 0.1 : 1))} onedit={(t) => { const n = Number(t); if (Number.isFinite(n)) store.setBpm(n); }} onreset={() => store.setBpm(120)} />
   <Chip label="TAP" value="●" title="Tap tempo" class="tap" onclick={() => store.tap()} />
-  <Chip label="POS" value={formatPosition(store.songTick ?? store.cue)} color={store.tick === null ? 'var(--muted)' : 'var(--text)'} title="Song position (the timeline); stopped, where play starts" />
+  {#if store.grooveOnly}
+    <!-- Groove-only: the song is parked here; the chip brings it in (same width as POS, so the header never grows). -->
+    <Chip label="+SONG" class="song-in" value={formatPosition(store.cue)} color="var(--muted)" title="Only GROOVE clips are playing and the song waits here. Click (or ↩) to bring it in on the next launch; stopping the last clip stops." onclick={() => store.joinSong()} />
+  {:else}
+    <Chip label="POS" value={formatPosition(store.songTick ?? store.cue)} color={store.songTick === null ? 'var(--muted)' : 'var(--text)'} title="Song position (the timeline); stopped, where play starts" />
+  {/if}
   <Chip label="SWING" value={`${Math.round(store.project.swing * 100)}%`} title="Drag, scroll or type · double-click resets"
     onstep={(d, fine) => store.setSwing(store.project.swing + d * (fine ? 0.01 : 0.05))} onedit={(t) => { const n = parseFloat(t); if (Number.isFinite(n)) store.setSwing(n / 100); }} onreset={() => store.setSwing(0)} />
   <Chip label="LAUNCH" value={lqLabel} title="Launch quantise: drag, scroll or click to cycle"
@@ -121,6 +126,10 @@
   .beats { display: flex; align-items: center; gap: 3px; padding: 0 9px; }
   .beats span { width: 8px; height: 8px; border-radius: 1px; background: var(--line2); }
   .beats span.lit { background: var(--orange); }
+  header :global(.song-in) { box-shadow: inset 0 -2px 0 var(--orange); cursor: pointer; }
+  header :global(.song-in) { gap: 4px; }
+  header :global(.song-in .k) { color: var(--orange); font-weight: 800; letter-spacing: 0; }
+  header :global(.song-in:hover) { background: color-mix(in srgb, var(--orange) 16%, transparent); }
   .edit { align-self: center; padding: 2px 6px; border-radius: 2px; background: var(--pink); color: var(--ground); font-size: 9px; font-weight: 800; letter-spacing: 0.1em; }
   .midi { align-self: center; margin-left: 6px; height: 22px; padding: 0 7px; font: inherit; font-family: var(--mono); font-size: 9px; color: var(--muted); letter-spacing: 0.1em; background: none; border: 1px solid var(--line, #22222A); cursor: pointer; white-space: nowrap; }
   .midi:hover { color: var(--text); }
