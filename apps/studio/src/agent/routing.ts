@@ -1,6 +1,6 @@
 /**
  * Return buses, sends and the master chain for the agent tools (issue #26). Tracks count from 1; the returns are
- * "A" and "B" and the master chain is "master", as the MIX view labels them. Only types come from the store, so the
+ * "A".."H" (as many as exist) and the master chain is "master", as the MIX view labels them. Only types come from the store, so the
  * tests run these against a stand-in.
  */
 import { chainCapacity, chainEffects, chainInstrument, isBus, isReturn, isTrackChain, MASTER_CHAIN, MAX_RETURNS, RETURN_A, RETURN_NAMES, returnsOf, sendOf, MAX_TRACKS, type DeviceRef, type Project, type Track } from '@wubl/engine';
@@ -27,7 +27,7 @@ export function chain0(v: unknown, what = 'track', master = true): number {
     const s = v.trim();
     if (/^[a-h]$/i.test(s)) {
       const r = returnIndex(s);
-      if (r >= returnCount()) throw new ToolError(`there is no return ${s.toUpperCase()}: the returns are ${returnLetters()} (add_return makes another)`);
+      if (r >= returnCount()) throw new ToolError(`there is no return ${s.toUpperCase()}: the returns are ${returnLetters()} (returns add makes another)`);
       return RETURN_A + r;
     }
     if (master && /^master$/i.test(s)) return MASTER_CHAIN;

@@ -126,10 +126,16 @@ to the studio window over the preload bridge, and only the window runs them.
 
 `get_session`, `list_modules`, `describe_module`, `read_clip` (read only) · `add_module`, `remove_module`,
 `set_param`, `set_track`, `write_clip`, `transport` · `create_module`, `load_module` · `sample`, `record`, and the `clip` `audio` and `track` `bounce` actions for audio (see [audio.md](audio.md#agent-tools)). Tracks, chain slots, clip
-slots and scenes count from 1, and clip times are in beats. Returns are `"A"` and `"B"` and the master chain is `"master"`: `add_module`, `remove_module`,
-`describe_module`, `set_param`, `select`, `presets` and `module` take them as `track` (effects only), `set_track`
-sets a return's strip and a track's `sends`, and `get_session` reads the sends, returns and master chain. Every handler validates its own input, and errors go
-back to the agent as text.
+slots and scenes count from 1, and clip times are in beats. A session holds up to 32 tracks (a group is a track with no
+instrument or clips, and counts), each with up to 8 effects (chain slots 1–8). Returns are `"A"` to `"H"` (up to 8, as many
+as exist) and the master chain is `"master"`: `add_module`, `remove_module`, `describe_module`, `set_param`, `select`,
+`presets` and `module` take them as `track` (effects only), `set_track` sets a return's strip and a track's `sends` (to any
+return), and `get_session` reads each track's group, output, frozen state and sends, every return and the master chain.
+Structure is `track` `add`, `add_group`, `delete`, `group` (a list of tracks into a new group), `ungroup`, `output` (a
+group's track number or `"master"`), `freeze` and `unfreeze`; returns are `returns` `list` / `add` / `remove`. Strip
+automation is the `automation` tool with `chain: "mix"` on a track or return and `param` `volume` (dB), `pan` (-1..1) or
+`send:A`…`send:H` (dB); its values are clamped to the range. Every handler validates its own input, and errors go back to
+the agent as text.
 
 ### Levels: `get_levels`
 

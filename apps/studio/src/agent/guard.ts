@@ -9,7 +9,7 @@
  *
  * Locks hold in every mode.
  */
-import { allChains, contextOf, type DeviceRef, type Project } from '@wubl/engine';
+import { allChains, contextOf, mixDevice, type DeviceRef, type Project } from '@wubl/engine';
 
 export type AgentMode = 'suggest' | 'assist' | 'collaborate' | 'autopilot';
 export const AGENT_MODES: readonly AgentMode[] = ['suggest', 'assist', 'collaborate', 'autopilot'];
@@ -72,7 +72,7 @@ function lockViolation(prev: Project, next: Project, locks: readonly string[]): 
       const now = next.tracks.find((t) => t.id === lock);
       const i = prev.tracks.indexOf(track);
       const j = now ? next.tracks.indexOf(now) : -1;
-      const ids = [track.instrument?.id, ...track.effects.map((e) => e.id)].filter((x): x is string => !!x);
+      const ids = [track.instrument?.id, ...track.effects.map((e) => e.id), mixDevice(track.id)].filter((x): x is string => !!x);
       if (!now || !same(track, now) || !same(prev.arrangement?.lanes[i], next.arrangement?.lanes[j]) || ids.some((id) => !same(lanesOf(prev, id), lanesOf(next, id)))) {
         return `track "${track.name}" is locked`;
       }
@@ -104,7 +104,7 @@ function scopeViolation(prev: Project, next: Project, scope: ReadonlySet<string>
   if (!scope.size) return 'the agent is in ASSIST mode with no tracks picked: the musician picks the tracks it may change in the AGENT panel';
   const outside = (p: Project) => {
     const keep = p.tracks.map((t, i) => ({ t, i })).filter(({ t }) => scope.has(t.id));
-    const ids = new Set(keep.flatMap(({ t }) => [t.instrument?.id, ...t.effects.map((e) => e.id)]).filter(Boolean));
+    const ids = new Set(keep.flatMap(({ t }) => [t.instrument?.id, ...t.effects.map((e) => e.id), mixDevice(t.id)]).filter(Boolean));
     const { context, arrangement, tracks, ...rest } = p;
     return {
       ...rest,
@@ -112,7 +112,7 @@ function scopeViolation(prev: Project, next: Project, scope: ReadonlySet<string>
       arrangement: arrangement && {
         ...arrangement,
         lanes: arrangement.lanes.map((l, i) => (keep.some((k) => k.i === i) ? null : l)),
-        automation: arrangement.automation?.filter((l) => !ids.has(l.device)),
+        automation: arrangement.automation?.filter((l) => !ids.has(l.device)) ?? [], // no lanes and an empty list are the same
       },
       context: context && { ...context, notes: undefined },
     };
