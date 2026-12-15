@@ -19,6 +19,8 @@ The module toolchain is published to two registries under two scopes:
 
 The `@wubl` scope on npm belongs to someone else, so npm gets `@wubl.one` (after the domain). JSR, the repository and these docs use `@wubl/*`. The code is the same: npm gets it compiled to JavaScript with declarations, and JSR gets the TypeScript source.
 
+`cli` and `conformance` drive esbuild, Chromium and the napplet tools from local files, so their commands and `runConformance` run on Node from npm. From JSR they import, and the pure parts (`buildModule`'s helpers, `renderReport`, the deploy tag helpers) work, but use npm to run them.
+
 All seven share one version and are released together ([releasing](https://github.com/sandwichfarm/wubl/blob/main/docs/releasing.md)).
 
 ## Install
