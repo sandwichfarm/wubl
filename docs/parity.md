@@ -11,6 +11,7 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Transport | Play / stop | SPACE, ▶ | `transport.play` |  |
 | Transport | Stop | SPACE, ▶ | `transport.stop` |  |
 | Transport | Stop all clips | header ■, STOP ALL | `transport.stop_clips` |  |
+| Transport | Bring the song in under a groove-only run | +SONG chip | `transport.play_song` |  |
 | Transport | Stop one track | track ■, deck pad | `track.stop` |  |
 | Transport | Set tempo | BPM chip | `transport.tempo` |  |
 | Transport | Tap tempo | TAP | `transport.tempo` | tapping is a timing gesture; the agent sets the tempo it means |

@@ -419,7 +419,7 @@
 <div class="tl">
   <div class="heads" style:grid-template-rows={`22px 18px 18px ${trackRows}`}>
     <div class="corner">
-      <button class="back" class:hot={store.overridden > 0} disabled={store.overridden === 0} title="Every track a GROOVE launch took over plays the timeline again" onclick={() => store.backToTimeline()}>↩ BACK TO TIMELINE</button>
+      <button class="back" class:hot={store.overridden > 0 || store.grooveOnly} disabled={store.overridden === 0 && !store.grooveOnly} title={store.grooveOnly ? 'Only GROOVE is playing: bring the song in from POS, every track on its timeline' : 'Every track a GROOVE launch took over plays the timeline again'} onclick={() => store.backToTimeline()}>↩ BACK TO TIMELINE</button>
     </div>
     <div class="tlabel" title="Tempo changes: click the row to add one">TEMPO</div>
     <div class="corner row">

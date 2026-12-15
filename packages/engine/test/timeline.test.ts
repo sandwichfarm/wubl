@@ -213,8 +213,9 @@ describe('GROOVE overrides the timeline', () => {
 
   it('a stop keeps the override; stopped, back-to-timeline is immediate', () => {
     const s = new Scheduler(project({ 0: beats(), 1: clip([note(0, 90)]) }, [newRegion(0, 0, 4 * BAR)]), SR, B);
+    s.play();
     s.launch(0, 1);
-    run(s, BAR);
+    run(s, 2 * BAR);
     s.stop();
     let F = s.frontier;
     s.play();
@@ -225,6 +226,107 @@ describe('GROOVE overrides the timeline', () => {
     F = s.frontier;
     s.play();
     expect(ons(run(s, PPQ + B, F))[0]).toEqual([F, 60]);
+  });
+});
+
+describe('a launch while stopped is groove-only', () => {
+  /** Track 0: a timeline region of beats. Track 1: a GROOVE clip, launched from stop. Events of both tracks. */
+  const setup = (slots: Partial<Record<number, Clip>> = {}) => {
+    const p = project({ 0: beats() }, [newRegion(0, 0, 8 * BAR)]);
+    const g = clip([note(0, 90)], 1, 'G');
+    p.tracks = p.tracks.map((t, i) => (i === 1 ? { ...t, slots: t.slots.map((c, j) => (j === 0 ? g : slots[j] ?? c)) } : t));
+    return new Scheduler(p, SR, B);
+  };
+  const both = (s: Scheduler, untilTick: number, origin = 0) => {
+    const end = frameAt({ tick0: 0, frame0: origin, bpm: s.bpm }, untilTick, SR);
+    const out: [number, DeviceEvent][] = [];
+    while (s.frontier + B <= end) { const plan = s.next(); plan.notes.forEach((list, i) => list.forEach((e) => out.push([i, e]))); }
+    return out.filter(([, e]) => e.kind === 'on').map(([i, e]) => [i, e.t, (e as { note: number }).note]);
+  };
+
+  it('only the clip sounds: the timeline stays silent and the song position stays parked', () => {
+    const s = setup();
+    s.cue = 2 * BAR;
+    s.launch(1, 0);
+    expect(s.grooveOnly).toBe(true);
+    expect(both(s, 2 * BAR)).toEqual([[1, at(0), 90], [1, at(BAR), 90]]);
+    expect(s.songTickAtFrame(s.frontier - 1)).toBe(null);
+    expect(s.tickAtFrame(s.frontier - 1)).not.toBe(null);
+    expect(s.trackAt(0, s.frontier).source).toBe('timeline');
+  });
+
+  it('stopping the last clip stops the transport, and the next play is the song', () => {
+    const s = setup();
+    s.launch(1, 0);
+    both(s, BAR / 2);
+    s.launch(1, null); // lands on bar 2
+    both(s, 2 * BAR);
+    expect(s.playing).toBe(false);
+    expect(s.trackAt(1, s.frontier).source).toBe('timeline');
+    const F = s.frontier;
+    s.play();
+    expect(both(s, PPQ + B, F)[0]).toEqual([0, F, 60]);
+  });
+
+  it('hold keeps a groove-only run going with no clip left (an audio take records)', () => {
+    const s = setup();
+    let taking = true;
+    s.hold = () => taking;
+    s.launch(1, 0);
+    both(s, BAR / 2);
+    s.launch(1, null);
+    both(s, 2 * BAR);
+    expect(s.playing).toBe(true);
+    taking = false;
+    both(s, 2 * BAR + PPQ);
+    expect(s.playing).toBe(false);
+  });
+
+  it('stop hands every track back to the timeline', () => {
+    const s = setup();
+    s.launch(1, 0);
+    both(s, BAR);
+    s.stop();
+    expect(s.trackAt(1, s.frontier).source).toBe('timeline');
+  });
+
+  it('joinSong brings the timeline in from the cue on the next quantum, the clip keeps playing', () => {
+    const s = setup();
+    s.cue = BAR; // song bar 2
+    s.launch(1, 0);
+    both(s, BAR / 2);
+    s.joinSong(); // lands on transport bar 2
+    expect(s.grooveOnly).toBe(false);
+    const got = both(s, 2 * BAR).sort((x, y) => x[1]! - y[1]! || x[0]! - y[0]!);
+    expect(got).toEqual([[0, at(BAR), 60], [1, at(BAR), 90], ...[1, 2, 3].map((k) => [0, at(BAR + k * PPQ), 60 + k])]);
+    expect(s.songTickAtFrame(at(BAR))).toBe(BAR);
+    expect(s.songTickAtFrame(at(BAR) - 1)).toBe(null);
+  });
+
+  it('a seek while groove-only moves the cue the song comes in from', () => {
+    const s = setup();
+    s.launch(1, 0);
+    s.seek(3 * BAR);
+    expect(s.cue).toBe(3 * BAR);
+    expect(s.grooveOnly).toBe(true);
+  });
+
+  it('with ● armed the song plays along, so the launch records in place', () => {
+    const s = setup();
+    s.setRecording(true);
+    s.launch(1, 0);
+    expect(s.grooveOnly).toBe(false);
+    expect(both(s, PPQ)).toEqual([[0, at(0), 60], [1, at(0), 90]]);
+  });
+
+  it('arming ● during a groove-only run brings the song in, so takes have a place', () => {
+    const s = setup();
+    s.launch(1, 0);
+    both(s, BAR / 2);
+    s.setRecording(true);
+    expect(s.grooveOnly).toBe(false);
+    both(s, 2 * BAR);
+    expect(s.songTickAtFrame(at(BAR))).toBe(0);
   });
 });
 
@@ -264,6 +366,7 @@ describe('record the jam', () => {
 
   it('arming while a clip plays records nothing until a launch; disarming ends the take there', () => {
     const s = new Scheduler(project({ 0: beats(2), 1: beats() }, []), SR, B);
+    s.play();
     s.launch(0, 0);
     run(s, BAR + PPQ);
     s.setRecording(true);
