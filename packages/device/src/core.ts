@@ -162,15 +162,17 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
     else scratch.fill(0);
     const ctx = { sampleRate, bpm: Number(m.bpm) || 120, playing: m.playing === true, offline: m.offline === true, recording: m.recording === true, input, sidechain };
     let cursor = 0;
+    const c0 = clock();
     for (const e of events) {
       const at = Math.min(frames, Math.max(cursor, e.t - t0));
       if (at > cursor) { proc.render(scratch, cursor, at - cursor, { ...ctx, frame: t0 + cursor }); cursor = at; }
       apply(e);
     }
     if (cursor < frames) proc.render(scratch, cursor, frames - cursor, { ...ctx, frame: t0 + cursor });
+    const ms = clock() - c0;
     // f32 is sent by structured clone; hand over a copy so the scratch buffer can be reused.
     const pcm = encoding === 'f32' ? scratch.slice() : encodePcm(scratch, encoding);
-    send({ type: 'block', t0, frames, pcm });
+    send({ type: 'block', t0, frames, pcm, ms });
   }
 
   return {

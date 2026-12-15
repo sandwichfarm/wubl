@@ -10,7 +10,18 @@ import { DEVICE_RUNTIME } from './generated/device-runtime.ts';
 
 export const LOCAL_PREFIX = 'sha256:';
 export const isLocalKind = (kind: string): boolean => /^sha256:[0-9a-f]{64}$/.test(kind);
-export interface LocalModule { readonly html: string; readonly title: string }
+export interface LocalModule {
+  readonly html: string;
+  readonly title: string;
+  /** The module's own JavaScript (what `moduleHtml` wrapped), kept so it can be read and patched. */
+  readonly source?: string;
+  /** The version this one was patched from (`sha256:` kind). */
+  readonly parent?: string;
+  /** What the patch changed, in a few words. */
+  readonly note?: string;
+  /** When it was kept (ms since epoch). */
+  readonly at?: number;
+}
 
 const DB = 'wubl-modules';
 const STORE = 'bytes';
@@ -31,7 +42,7 @@ export async function saveLocalModule(kind: string, m: LocalModule): Promise<voi
     const db = await open();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE, 'readwrite');
-      tx.objectStore(STORE).put({ html: m.html, title: m.title }, kind);
+      tx.objectStore(STORE).put({ ...m }, kind);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
@@ -62,4 +73,34 @@ const escapeHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '
 export function moduleHtml(name: string, code: string): string {
   const js = code.replace(/<\/script/gi, '<\\/script');
   return `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>${escapeHtml(name)}</title></head><body><script>${DEVICE_RUNTIME}</script><script>${js}</script></body></html>\n`;
+}
+
+const HEAD = '<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><title>';
+
+/**
+ * A module's own JavaScript: kept with it, or read back out of HTML that `moduleHtml` built (the runtime script,
+ * then the module's). Null for anything else (bundled modules, HTML built elsewhere).
+ */
+export function moduleSource(m: LocalModule): string | null {
+  if (typeof m.source === 'string') return m.source;
+  if (!m.html.startsWith(HEAD)) return null;
+  // Both scripts have every `</script` escaped, so this boundary and the closing tag occur once each.
+  const start = m.html.indexOf('</script><script>');
+  const end = m.html.lastIndexOf('</script></body>');
+  if (start < 0 || end < start) return null;
+  const last = m.html.slice(start + 17, end);
+  return last.replace(/<\\\/script/gi, '</script');
+}
+
+/** The versions a module was patched from, newest first, starting with `kind` itself (at most 50). */
+export async function lineage(kind: string): Promise<{ kind: string; module: LocalModule }[]> {
+  const out: { kind: string; module: LocalModule }[] = [];
+  let k: string | undefined = kind;
+  while (k && out.length < 50 && !out.some((v) => v.kind === k)) {
+    const m = await loadLocalModule(k);
+    if (!m) break;
+    out.push({ kind: k, module: m });
+    k = m.parent;
+  }
+  return out;
 }
