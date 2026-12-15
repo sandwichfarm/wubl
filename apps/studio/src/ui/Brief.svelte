@@ -4,6 +4,7 @@
   import { contextOf, normalizeBrief, normalizeTargets, TICKS_PER_BAR, withoutContext, type TargetKey, type Targets } from '@wubl/engine';
   import type { Store } from '../state.svelte.ts';
   import { projectDiff } from '../agent/tools-context.ts';
+  import { OBJECTIVE_TOOLS, report } from '../agent/tools-objective.ts';
   import { loudness, spectrum, stereo } from '../analysis/audio.ts';
   import { PROFILES, profileById, profileForGenres, targetsFrom } from '../analysis/judge.ts';
   import { getSample } from '../samples.ts';
@@ -58,6 +59,16 @@
     store.editContext((x) => ({ ...x, notes: [...(x.notes ?? []), { id: `note-${Date.now()}`, at: Date.now(), by: 'you', kind: 'note', text }] }), 'note');
     note = '';
   }
+  // OBJECTIVES: the same tool the agent uses, run as the musician.
+  const objs = $derived([...(c.objectives ?? [])].reverse().slice(0, 3));
+  let goal = $state(''), evaluate = $state(''), preserve = $state(''), section = $state(''), itNote = $state(''), busyObj = $state(false), objErr = $state('');
+  const list = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
+  async function objective(args: Record<string, unknown>) {
+    busyObj = true; objErr = '';
+    try { await OBJECTIVE_TOOLS[0]!.run(store, args); } catch (e) { objErr = e instanceof Error ? e.message : String(e); }
+    busyObj = false;
+  }
+  const fmtv = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${Math.round(v * 100) / 100}`);
   function restore(id: string) {
     const v = (c.variants ?? []).find((x) => x.id === id);
     if (v) store.swapProject((cur) => ({ ...v.project, ...(cur.context ? { context: cur.context } : {}) }), { label: `restore variant ${v.name}` });
@@ -124,6 +135,58 @@
   </ul>
   <input placeholder="Add a note for the agent…" bind:value={note} onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Enter') addNote(); }} />
 
+  <h4>OBJECTIVES</h4>
+  {#each objs as o (o.id)}
+    {@const r = report(o)}
+    <div class="obj" data-objective={o.status}>
+      <div class="og"><b>{o.goal}</b><span>{o.status === 'open' ? `${o.iterations.length} of ${o.max_iterations}` : o.status}{o.range?.section ? ` · ${o.range.section}` : o.range?.bars ? ` · bars ${o.range.bars[0]}–${o.range.bars[1]}` : ''}</span></div>
+      <table>
+        <thead><tr><th></th><th>BASE</th>{#each o.iterations as it (it.n)}<th class:chosen={o.chosen === it.n} title={it.note}>{it.n}</th>{/each}</tr></thead>
+        <tbody>
+          {#each r.criteria as cr (cr.criterion)}
+            <tr>
+              <td title={cr.measured_by}>{cr.criterion}</td>
+              {#if 'baseline' in cr}
+                <td>{fmtv(cr.baseline)}</td>
+                {#each cr.per_iteration as v, i (i)}{@const d = v == null || cr.baseline == null ? 0 : v - cr.baseline}{@const up = o.criteria.find((x) => x.text === cr.criterion)?.better === 'up'}<td class:good={Math.abs(d) > 0.05 && (d > 0) === up} class:bad={Math.abs(d) > 0.05 && (d > 0) !== up}>{fmtv(v)}</td>{/each}
+              {:else}
+                <td class="j">ear</td>{#each cr.judgements as j, i (i)}<td class="j" title={j ?? ''}>{j ? j.split(/[:\s]/)[0] : '—'}</td>{/each}
+              {/if}
+            </tr>
+          {/each}
+          {#each r.preserve as k (k.item)}
+            <tr class="keep"><td title={k.watched_by}>keep {k.item}</td><td></td>{#each o.iterations as it (it.n)}{@const d = it.drift[k.item]}<td class:bad={k.kept === false && it === o.iterations.at(-1)}>{d === null || d === undefined ? '—' : d === 0 ? '✓' : fmtv(d)}</td>{/each}</tr>
+          {/each}
+        </tbody>
+      </table>
+      {#if o.iterations.length}<ol class="itn">{#each o.iterations as it (it.n)}<li value={it.n}>{it.note}</li>{/each}</ol>{/if}
+      {#if o.outcome}<p class="out">kept {o.chosen === 0 ? 'the baseline' : `iteration ${o.chosen}`}: {o.outcome}</p>{/if}
+      {#if o.status === 'open'}
+        <div class="orow">
+          <input placeholder="what you changed" bind:value={itNote} onkeydown={(e) => e.stopPropagation()} />
+          <button disabled={busyObj || !itNote.trim() || o.iterations.length >= o.max_iterations} onclick={() => objective({ action: 'iterate', note: itNote }).then(() => (itNote = ''))}>{busyObj ? 'LISTENING…' : 'ITERATE'}</button>
+        </div>
+        <div class="orow">
+          <button disabled={busyObj} onclick={() => objective({ action: 'finish', choose: 'baseline', reason: 'chosen by the musician' })}>KEEP BASE</button>
+          {#each o.iterations as it (it.n)}<button disabled={busyObj} onclick={() => objective({ action: 'finish', choose: it.n, reason: 'chosen by the musician' })}>KEEP {it.n}</button>{/each}
+          <button disabled={busyObj} onclick={() => objective({ action: 'abandon' })}>ABANDON</button>
+        </div>
+      {/if}
+    </div>
+  {/each}
+  {#if !objs.some((o) => o.status === 'open')}
+    <div class="ostart">
+      <input placeholder="goal: improve the impact of the drop" bind:value={goal} onkeydown={(e) => e.stopPropagation()} />
+      <input placeholder="evaluate: contrast with preceding section, transient clarity" bind:value={evaluate} onkeydown={(e) => e.stopPropagation()} />
+      <input placeholder="preserve: main melody, bass character" bind:value={preserve} onkeydown={(e) => e.stopPropagation()} />
+      <div class="orow">
+        <select bind:value={section}><option value="">default range</option>{#each c.sections ?? [] as s (s.id)}<option value={s.name}>{s.name}</option>{/each}</select>
+        <button disabled={busyObj || !goal.trim() || !evaluate.trim()} onclick={() => objective({ action: 'start', goal, evaluate: list(evaluate), preserve: list(preserve), ...(section ? { range: { section } } : {}) }).then(() => { if (!objErr) goal = evaluate = preserve = ''; })}>{busyObj ? 'LISTENING…' : 'START'}</button>
+      </div>
+    </div>
+  {/if}
+  {#if objErr}<p class="oerr">{objErr}</p>{/if}
+
   {#if c.variants?.length}
     <h4>VARIANTS</h4>
     <ul class="vars">
@@ -159,6 +222,25 @@
   .notes li.you b { color: var(--green); }
   .notes i { color: var(--muted); }
   input { width: 100%; box-sizing: border-box; background: var(--cell); border: 1px solid var(--line2); color: var(--text); font: 11px var(--mono); padding: 5px 7px; border-radius: 3px; }
+  .obj { border: 1px solid var(--line); border-radius: 4px; padding: 6px; margin-bottom: 6px; background: var(--card); }
+  .og { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+  .og span { color: var(--muted); font-size: 10px; white-space: nowrap; }
+  table { width: 100%; border-collapse: collapse; font-size: 10px; }
+  th { color: var(--muted); font-weight: 600; font-size: 9px; text-align: right; padding: 1px 3px; }
+  th.chosen { color: var(--green); }
+  td { padding: 1px 3px; text-align: right; color: var(--soft); white-space: nowrap; }
+  td:first-child { text-align: left; color: var(--text); max-width: 130px; overflow: hidden; text-overflow: ellipsis; }
+  td.good { color: var(--green); }
+  td.bad { color: var(--orange); }
+  td.j { color: var(--blue); }
+  tr.keep td:first-child { color: var(--muted); }
+  .itn { margin: 4px 0; padding-left: 18px; color: var(--soft); font-size: 10px; }
+  .out { margin: 4px 0; color: var(--green); font-size: 10px; }
+  .orow { display: flex; gap: 4px; margin-top: 4px; flex-wrap: wrap; }
+  .orow input, .ostart input, .orow select { flex: 1; min-width: 0; height: 20px; box-sizing: border-box; background: var(--ground); border: 1px solid var(--line2); border-radius: 2px; color: var(--text); font: 10px var(--mono); padding: 0 5px; }
+  .ostart { display: flex; flex-direction: column; gap: 3px; }
+  .orow button { font: 600 9px var(--mono); background: var(--cell); color: var(--text); border: 1px solid var(--line2); border-radius: 3px; padding: 2px 6px; cursor: pointer; }
+  .oerr { color: var(--orange); font-size: 10px; }
   .tgt .dim { margin: 0 0 6px; font-size: 10px; }
   .tgt .grid { display: grid; grid-template-columns: 78px 1fr 1fr 44px; gap: 3px 6px; align-items: center; }
   .tgt .k { color: var(--muted); font-size: 9px; }

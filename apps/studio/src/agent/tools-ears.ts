@@ -8,7 +8,7 @@
 import { isTrackChain, contextOf, TICKS_PER_BAR, MAX_TRACKS, withoutContext, type Project } from '@wubl/engine';
 import { encodeWav } from '@wubl/engine';
 import type { Store } from '../state.svelte.ts';
-import { compare, groove, keyOf, chroma, loudness, onsets, pitch, segments, spectrum, stereo, BANDS, type Spectrum } from '../analysis/audio.ts';
+import { compare, groove, tempoFromOnsets, keyOf, chroma, loudness, onsets, pitch, segments, spectrum, stereo, BANDS, type Spectrum } from '../analysis/audio.ts';
 import { assess, targetsFrom, type Assessment } from '../analysis/judge.ts';
 import { toMono } from '../analysis/dsp.ts';
 import { spectrogramPng, toBase64 } from '../analysis/png.ts';
@@ -146,23 +146,6 @@ function slice(r: Render, bars: unknown): { pcm: Float32Array; first: number; bo
   return { pcm: r.master.subarray(f0 * 2, f1 * 2), first: r.firstBar + a, bounds: r.bars.slice(a, b + 2).map((f) => f - f0) };
 }
 
-/** Song tempo from onsets: the inter-onset interval histogram, folded into 70–180 BPM. */
-function tempoOf(ons: readonly { frame: number }[], sr: number): number | null {
-  if (ons.length < 4) return null;
-  const votes = new Map<number, number>();
-  for (let i = 0; i < ons.length; i++) for (let j = i + 1; j < Math.min(ons.length, i + 8); j++) {
-    let bpm = 60 / ((ons[j]!.frame - ons[i]!.frame) / sr);
-    if (!Number.isFinite(bpm) || bpm <= 0) continue;
-    while (bpm < 70) bpm *= 2;
-    while (bpm > 180) bpm /= 2;
-    const k = Math.round(bpm);
-    votes.set(k, (votes.get(k) ?? 0) + 1 / (j - i));
-  }
-  let best = 0, at = 0;
-  for (const [k, v] of votes) { const s = v + (votes.get(k - 1) ?? 0) * 0.5 + (votes.get(k + 1) ?? 0) * 0.5; if (s > best) { best = s; at = k; } }
-  return at || null;
-}
-
 function drumKinds(store: Store): Set<string> {
   const out = new Set<string>(['drums']);
   for (const t of store.project.tracks) if (t.instrument && store.studio.helloOfKind(t.instrument.kind)?.voices?.length) out.add(t.instrument.kind);
@@ -247,7 +230,7 @@ export const EARS_TOOLS: readonly AgentTool[] = [
         return {
           sample: id, name: store.audioWork.info(id)?.name ?? null, seconds: r2(pcm.length / 2 / sr),
           loudness: L, stereo: st, spectrum: { ...sp, bands: topBands(sp) },
-          tempo_bpm: tempoOf(ons, sr), onsets: ons.length, key: k.key, key_confidence: r2(k.confidence),
+          tempo_bpm: tempoFromOnsets(ons, sr), onsets: ons.length, key: k.key, key_confidence: r2(k.confidence),
           pitch: f0.confidence > 0.6 ? f0 : null,
           assessment: assessmentOut(assess({ loudness: L, stereo: st, spectrum: sp, seconds: pcm.length / 2 / sr, of: 'reference' })),
           as_targets: targetsFrom(store.audioWork.info(id)?.name ?? id, { loudness: L, stereo: st, spectrum: sp }),

@@ -98,3 +98,28 @@ export function peaksOf(id: string): Promise<Float32Array | null> {
   }
   return p;
 }
+
+// ---------------------------------------------------------------- sample preview (SAMPLES pane)
+
+let previewCtx: AudioContext | null = null;
+let previewing: AudioBufferSourceNode | null = null;
+
+/** Play a stored sample once on its own (not through a track); a second call stops the first. */
+export async function previewSample(id: string): Promise<boolean> {
+  const pcm = await getSample(id);
+  if (!pcm) return false;
+  try { previewing?.stop(); } catch { /* already ended */ }
+  previewCtx ??= new AudioContext({ sampleRate: 48000 });
+  void previewCtx.resume();
+  const n = pcm.length >> 1, buf = previewCtx.createBuffer(2, n, 48000);
+  const l = buf.getChannelData(0), r = buf.getChannelData(1);
+  for (let i = 0; i < n; i++) { l[i] = pcm[i * 2]!; r[i] = pcm[i * 2 + 1]!; }
+  const src = previewCtx.createBufferSource();
+  src.buffer = buf;
+  src.connect(previewCtx.destination);
+  src.start();
+  previewing = src;
+  return true;
+}
+
+export function stopPreview(): void { try { previewing?.stop(); } catch { /* ended */ } previewing = null; }

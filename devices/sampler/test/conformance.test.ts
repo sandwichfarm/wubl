@@ -75,4 +75,48 @@ describe('sampler', () => {
     const ev: DeviceEvent[] = [zone(3, 60), { t: 3, kind: 'on', note: 60, vel: 0.7 }, { t: 900, kind: 'off', note: 60 }];
     expect(run(ev, 6, { filter: 800, drive: 40 }).L).toEqual(run(ev, 6, { filter: 800, drive: 40 }).L);
   });
+
+  describe('GRAIN', () => {
+    const G = { mode: 2, grain: 40, density: 60, spray: 0, spread: 0 };
+    const held = (blocks: number): DeviceEvent[] => [zone(0, 60, { frames: 1000 }), { t: 0, kind: 'on', note: 60, vel: 1 }, { t: blocks * B - 1, kind: 'off', note: 60 }];
+    const rms = (xs: number[]) => Math.sqrt(xs.reduce((a, v) => a + v * v, 0) / Math.max(1, xs.length));
+
+    it('keeps sounding while the key is held, past the end of a short zone (time is free of the sample length)', () => {
+      const { L } = run(held(40), 40, { ...G, speed: 0 });
+      // The zone is 1000 frames; a frozen head still makes grains 18 000 frames later.
+      expect(rms(L.slice(18000, 20000))).toBeGreaterThan(0.05);
+    });
+
+    it('frozen at SCAN reads around that point', () => {
+      const { L } = run(held(10), 10, { ...G, speed: 0, scan: 50, spray: 0 });
+      const mid = L.slice(2000, 4000).filter((v) => Math.abs(v) > 1e-3);
+      // A ramp read at frame ~500 of 4096 (scan 50% of a 1000-frame zone), windowed: never above the ramp there.
+      expect(Math.max(...mid)).toBeLessThan((560 / 4096) * 1.5);
+      expect(Math.max(...mid)).toBeGreaterThan(0);
+    });
+
+    it('releases on note-off', () => {
+      const ev: DeviceEvent[] = [zone(0, 60, { frames: 1000 }), { t: 0, kind: 'on', note: 60, vel: 1 }, { t: 2048, kind: 'off', note: 60 }];
+      const { L } = run(ev, 20, { ...G, release: 5 });
+      expect(rms(L.slice(6000, 10000))).toBe(0);
+    });
+
+    it('is deterministic (seeded spray, jitter and spread)', () => {
+      const set = { mode: 2, grain: 60, density: 80, spray: 200, jitter: 300, spread: 80 };
+      expect(run(held(12), 12, set).L).toEqual(run(held(12), 12, set).L);
+    });
+
+    it('passes conformance in GRAIN mode and stays inside the block budget', () => {
+      const h = harness(definition);
+      h.send({ type: 'sample.load', id: ID, frames: 4096, pcm: ramp(4096) });
+      h.send({ type: 'state.set', state: { params: { mode: 2, density: 200, grain: 500 } } });
+      const ev: DeviceEvent[] = [];
+      for (let k = 0; k < 8; k++) ev.push(zone(0, 60 + k), { t: 0, kind: 'on', note: 60 + k, vel: 1 });
+      const t0 = performance.now();
+      for (let b = 0; b < 40; b++) h.render(b === 0 ? ev : []);
+      const ms = (performance.now() - t0) / 40;
+      console.log(`sampler GRAIN 8 voices × dense ${ms.toFixed(3)} ms/block`);
+      expect(ms).toBeLessThan(5);
+    });
+  });
 });

@@ -4,7 +4,7 @@ Every action a person can take in wubl, and the agent tool that does the same. G
 `apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
 Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
 
-209 of 221 actions have a tool; the rest say why not.
+222 of 234 actions have a tool; the rest say why not.
 
 | Area | Action | A person | Agent tool | Note |
 |---|---|---|---|---|
@@ -203,6 +203,19 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Audio | Trim / gain / reverse | WAVE edges, GAIN chip | `clip.audio` |  |
 | Audio | Slice to steps | WAVE › SLICE → STEPS | `sample.slice` | transients or a grid |
 | Audio | Warp / stretch | WAVE or INSPECT › WARP | `sample.stretch` |  |
+| Samples | Search samples by words, filters and similarity | SAMPLES pane › search, chips, Find similar | `sample.search` |  |
+| Samples | See what a sample measured (pitch, category, transients, brightness, noise floor, key, tempo) | SAMPLES › select a sample | `sample.info` |  |
+| Samples | Tag a sample, set its licence, attribution, source, category | SAMPLES › ABOUT › SAVE | `sample.describe` |  |
+| Samples | Edited copy: trim silence, zero-cross, fades, normalise, pitch keeping length, reverse | SAMPLES › EDIT › MAKE COPY | `sample.edit` |  |
+| Samples | Trim a clip off silence onto zero crossings | SAMPLES › EDIT (copy), WAVE trim handles | `sample.tidy` |  |
+| Samples | Multisample: key ranges, velocity layers, round robin | SAMPLES › KEYMAP › PITCHED / KIT / SINGLE, drag a sample onto a key, RR | `sample.map` |  |
+| Samples | Granular playback | sampler PARAMS › MODE GRAIN, GRAIN and CLOUD pages | `set_params` |  |
+| Objectives | Start a production objective (goal, preserve, evaluate, iterations) | BRIEF › OBJECTIVES › START | `objective.start` |  |
+| Objectives | Measure an attempt against the baseline | BRIEF › OBJECTIVES › ITERATE | `objective.iterate` |  |
+| Objectives | See progress | BRIEF › OBJECTIVES table | `objective.status` |  |
+| Objectives | Keep one attempt (or the baseline) with a reason | BRIEF › OBJECTIVES › KEEP n | `objective.finish` |  |
+| Objectives | Abandon an objective | BRIEF › OBJECTIVES › ABANDON | `objective.abandon` |  |
+| Objectives | List objectives | BRIEF › OBJECTIVES | `objective.list` |  |
 | Audio | Bounce to audio | right-click › Bounce to audio | `track.bounce` |  |
 | Audio | Arm / record a take | ARM, ● and launch | `record.arm` | the agent arms; the browser asks the person for the mic |
 | Listening | Render a stretch and measure it (loudness, peak, balance, masking) | EARS › RENDER | `render_preview` |  |

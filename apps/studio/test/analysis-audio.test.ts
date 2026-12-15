@@ -28,6 +28,15 @@ function rng(seed: number): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 2 ** 31 - 1;
   };
 }
+/** 12 dB/oct RBJ high-pass (Q 0.707). */
+function highpass(x: Float64Array, hz: number): Float64Array {
+  const w = (2 * Math.PI * hz) / SR, al = Math.sin(w) / (2 * Math.SQRT1_2), c = Math.cos(w), a0 = 1 + al;
+  const b0 = (1 + c) / 2 / a0, b1 = -(1 + c) / a0, b2 = b0, a1 = (-2 * c) / a0, a2 = (1 - al) / a0;
+  const y = new Float64Array(x.length);
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let i = 0; i < x.length; i++) { const y0 = b0 * x[i]! + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = x[i]!; y2 = y1; y1 = y0; y[i] = y0; }
+  return y;
+}
 function concat(...xs: Float32Array[]): Float32Array {
   const out = new Float32Array(xs.reduce((s, x) => s + x.length, 0));
   let o = 0;
@@ -197,6 +206,45 @@ describe('masking', () => {
   it('ignores stems more than 6 dB apart', () => {
     const m = masking([{ name: 'a', pcm: stereoOf(2, sine(55, 0.5)) }, { name: 'b', pcm: stereoOf(2, sine(55, 0.1)) }], SR, []);
     expect(m).toEqual([]);
+  });
+
+  it('does not count a high-passed keys part and a quiet bright percussion layer as fighting in the bass (a)', () => {
+    // Keys: C3 E3 G3 C4 through a 12 dB/oct high-pass at 280 Hz. Percussion: quiet decaying 200 Hz knocks over hiss.
+    // Bass: a 65 Hz line that owns the band. Keys and percussion leak into 60–250 Hz within 6 dB of each other,
+    // but 18–20 dB under the bass there, so neither masks anything.
+    const keysDry = new Float64Array(8 * SR);
+    for (let i = 0; i < keysDry.length; i++) keysDry[i] = [130.8, 164.8, 196, 261.6].reduce((a, f) => a + 0.1 * Math.sin((2 * Math.PI * f * i) / SR), 0);
+    const keysHp = highpass(keysDry, 280);
+    const keys = stereoOf(8, (i) => keysHp[i]!);
+    const r = rng(9), beat = SR / 2;
+    const perc = stereoOf(8, (i) => { const t = (i % beat) / SR; return 0.3 * Math.exp(-t / 0.05) * Math.sin(2 * Math.PI * 200 * t) + 0.1 * r(); });
+    const bass = stereoOf(8, sine(65, 0.5));
+    const bounds = [0, 2 * SR, 4 * SR, 6 * SR, 8 * SR];
+    const m = masking([{ name: 'keys', pcm: keys }, { name: 'perc', pcm: perc }, { name: 'bass', pcm: bass }], SR, bounds);
+    expect(m.filter((x) => x.band === 'sub' || x.band === 'bass')).toEqual([]);
+    // Without the bass the two leaks are all there is in the band (and above the −40 dBFS floor), so they are compared.
+    expect(masking([{ name: 'keys', pcm: keys }, { name: 'perc', pcm: perc }], SR, bounds).some((x) => x.band === 'bass')).toBe(true);
+  });
+
+  it('never pairs a return (bus) with the track that feeds it (b)', () => {
+    const track = stereoOf(8, sine(55, 0.4)), verb = stereoOf(8, sine(55, 0.3, 1));
+    const bounds = [0, 2 * SR, 4 * SR, 6 * SR, 8 * SR];
+    expect(masking([{ name: '1 bass', pcm: track }, { name: 'return A', pcm: verb }], SR, bounds).length).toBeGreaterThan(0);
+    expect(masking([{ name: '1 bass', pcm: track }, { name: 'return A', pcm: verb, bus: true }], SR, bounds)).toEqual([]);
+  });
+
+  it('reports a kick landing on a sustained bass note even when the bar means are more than 6 dB apart (c)', () => {
+    const beat = SR / 2;
+    const kick = stereoOf(8, (i) => { const t = (i % beat) / SR; return 0.9 * Math.exp(-t / 0.06) * Math.sin(2 * Math.PI * 55 * t); });
+    const bass = stereoOf(8, sine(55, 0.5));
+    const hat = stereoOf(8, (i) => ((i % beat) < 0.02 * SR ? 0.3 * Math.sin((2 * Math.PI * 8000 * i) / SR) : 0));
+    const bounds = [0, 2 * SR, 4 * SR, 6 * SR, 8 * SR];
+    const m = masking([{ name: 'kick', pcm: kick }, { name: 'bass', pcm: bass }, { name: 'hat', pcm: hat }], SR, bounds);
+    expect(m.find((x) => x.band === 'sub')).toMatchObject({ a: 'kick', b: 'bass', segments: [0, 1, 2, 3] });
+    expect(m.some((x) => x.a === 'hat' || x.b === 'hat')).toBe(false);
+    // The same kick against a bass an octave and a half up, in a different band, is not a sub clash.
+    const high = masking([{ name: 'kick', pcm: kick }, { name: 'bass', pcm: stereoOf(8, sine(160, 0.5)) }], SR, bounds);
+    expect(high.some((x) => x.band === 'sub')).toBe(false);
   });
 });
 

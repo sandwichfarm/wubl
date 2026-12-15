@@ -3,6 +3,7 @@ import { checkArrangement, mixStrip, normalizeArrangement, type Arrangement } fr
 import { TICKS_PER_BAR, TICKS_PER_STEP } from './time.ts';
 import { checkAudio, normalizeAudio, type AudioClip } from './audio.ts';
 import { normalizeContext, type ProjectContext } from './context.ts';
+import { checkKeymap, normalizeKeymap, type Keymap } from './keymap.ts';
 import { RING_RETURNS, RING_TRACKS } from './mix.ts';
 
 export const PROJECT_FORMAT = 'wubl.project/1';
@@ -59,6 +60,8 @@ export interface DeviceRef {
    * Self, dangling and cyclic choices are ignored: see `resolveSidechains`.
    */
   readonly sidechain?: string;
+  /** Multisampling (issue #47), for an instrument that declares `samples`: which sample each key and velocity plays. */
+  readonly keymap?: Keymap;
 }
 
 export type EditorKind = 'roll' | 'steps' | 'tracker';
@@ -267,10 +270,11 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 function normalizeRef(r: DeviceRef): DeviceRef {
   const params: Record<string, number> = {};
   if (r.params && typeof r.params === 'object') for (const [k, v] of Object.entries(r.params)) if (finite(v)) params[k] = v;
-  const { sidechain, ...rest } = r;
+  const { sidechain, keymap, ...rest } = r;
   return {
     ...rest,
     params,
+    ...(keymap && checkKeymap(keymap) === null && keymap.zones.length ? { keymap: normalizeKeymap(keymap) } : {}),
     ...(r.bypass !== undefined ? { bypass: r.bypass === true } : {}),
     ...(typeof sidechain === 'string' && sidechain.length > 0 && sidechain.length <= 64 ? { sidechain } : {}),
   };
@@ -459,6 +463,7 @@ export function checkProject(p: unknown): Project | string {
       if (typeof r !== 'object' || typeof r.id !== 'string' || typeof r.kind !== 'string') return 'bad device';
       if (r.bypass !== undefined && typeof r.bypass !== 'boolean') return 'bad bypass';
       if (r.sidechain !== undefined && typeof r.sidechain !== 'string') return 'bad sidechain';
+      if (r.keymap !== undefined) { const why = checkKeymap(r.keymap); if (why) return why; }
     }
     for (const c of t.slots as (Record<string, unknown> | null)[]) {
       if (c === null) continue;

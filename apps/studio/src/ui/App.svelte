@@ -22,6 +22,7 @@
   import Ears from './Ears.svelte';
   import Bench from './Bench.svelte';
   import Brief from './Brief.svelte';
+  import Samples from './Samples.svelte';
   import { agentPanel } from '../agent/state.svelte.ts';
   import SurfaceSlot from './SurfaceSlot.svelte';
   import ModuleWindows from './ModuleWindows.svelte';
@@ -64,7 +65,7 @@
   const BOTTOM_ALL: [BottomView, string][] = [['wave', 'WAVE'], ['roll', 'ROLL'], ['steps', 'STEPS'], ['tracker', 'TRACKER'], ['chain', 'CHAIN'], ['surface', 'SURFACE'], ['deck', 'DECK']];
   /** WAVE is offered for audio clips (or while it is the pinned view). */
   const BOTTOM = $derived(BOTTOM_ALL.filter(([v]) => v !== 'wave' || !!clip?.audio || store.bottomView === 'wave'));
-  const RIGHT: [RightView, string][] = [['params', 'PARAMS'], ['inspect', 'INSPECT'], ['surface', 'SURFACE'], ['agent', 'AGENT'], ['ears', 'EARS'], ['brief', 'BRIEF'], ['bench', 'BENCH']];
+  const RIGHT: [RightView, string][] = [['params', 'PARAMS'], ['inspect', 'INSPECT'], ['surface', 'SURFACE'], ['agent', 'AGENT'], ['ears', 'EARS'], ['brief', 'BRIEF'], ['bench', 'BENCH'], ['samples', 'SAMPLES']];
   /** The AGENT tab pulses while a conversation has a turn running, whichever view is open. */
   const agent = agentPanel(store);
   const agentBusy = $derived(agent.working ? ['agent'] : []);
@@ -438,7 +439,7 @@
 
     {#if L.right.open}
       <div class="right">
-        <Pane {store} id="right" title={store.rightView === 'agent' || store.rightView === 'ears' || store.rightView === 'brief' || store.rightView === 'bench' ? '' : cv.name} color={store.rightView === 'agent' || store.rightView === 'ears' || store.rightView === 'brief' || store.rightView === 'bench' ? undefined : cv.color} views={RIGHT} active={store.rightView} busy={agentBusy} auto={L.right.view === null}
+        <Pane {store} id="right" title={store.rightView === 'agent' || store.rightView === 'ears' || store.rightView === 'brief' || store.rightView === 'bench' || store.rightView === 'samples' ? '' : cv.name} color={store.rightView === 'agent' || store.rightView === 'ears' || store.rightView === 'brief' || store.rightView === 'bench' || store.rightView === 'samples' ? undefined : cv.color} views={RIGHT} active={store.rightView} busy={agentBusy} auto={L.right.view === null}
           onview={(v) => store.setLayout((l) => ({ ...l, right: { ...l.right, view: v as RightView } }))}
           onauto={() => store.setLayout((l) => ({ ...l, right: { ...l.right, view: l.right.view === null ? store.rightView : null } }))}
           oncollapse={() => store.setLayout((l) => ({ ...l, right: { ...l.right, open: false } }))}>
@@ -448,6 +449,7 @@
           {:else if store.rightView === 'ears'}<Ears {store} />
           {:else if store.rightView === 'brief'}<Brief {store} />
           {:else if store.rightView === 'bench'}<Bench {store} />
+          {:else if store.rightView === 'samples'}<Samples {store} />
           {:else}<div class="surf"><SurfaceSlot {store} pri={2} height="calc(100% - 12px)" /></div>{/if}
         </Pane>
       </div>
