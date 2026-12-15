@@ -10,6 +10,7 @@ import {
   type PageSpec,
   type ParamSpec,
   type Role,
+  type Zone,
 } from '@wubl/protocol';
 
 export interface RenderContext {
@@ -48,6 +49,12 @@ export interface DeviceProcessor {
    * consumed by the next `noteOn(note)`, and use the spec's `default` otherwise.
    */
   noteFx?(note: number, id: string, value: number): void;
+  /**
+   * Protocol 0.4, devices that declared `samples`: the zone the note-on of
+   * `note` that follows at the same sample plays. `pcm` is the stored sample
+   * (interleaved stereo), or null when it has not arrived yet.
+   */
+  zone?(note: number, zone: Zone, pcm: Float32Array | null): void;
   /** Release everything now. */
   panic?(): void;
   getState?(): unknown;
@@ -65,10 +72,13 @@ export interface DeviceDefinition {
   readonly noteFx?: readonly NoteFxSpec[];
   /** Protocol 0.3: take a sidechain (modulator) input, delivered as `RenderContext.sidechain`. */
   readonly sidechain?: boolean;
+  /** Protocol 0.4: the device plays samples the shell loads (`sample.load`) and picks per note (`zone`). */
+  readonly samples?: boolean;
   readonly surface?: { readonly w: number; readonly h: number };
   /** Encodings this device can speak, best first. Default: both. */
   readonly encodings?: readonly Encoding[];
-  create(env: { sampleRate: number; blockFrames: number }): DeviceProcessor;
+  /** `samples` (protocol 0.4): every sample the shell loaded, by id, interleaved stereo. */
+  create(env: { sampleRate: number; blockFrames: number; samples: ReadonlyMap<string, Float32Array> }): DeviceProcessor;
 }
 
 /** Live values the surface reads: current params and recent note activity. */
@@ -104,7 +114,13 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
     ...(def.voices ? { voices: def.voices } : {}),
     ...(def.noteFx && def.noteFx.length > 0 ? { noteFx: def.noteFx } : {}),
     ...(def.sidechain ? { sidechain: true as const } : {}),
+    ...(def.samples ? { samples: true as const } : {}),
   };
+  /** Samples by id (protocol 0.4). Kept across reconfigures. */
+  const samples = new Map<string, Float32Array>();
+  /** At most this many frames across all samples (about 256 MB of stereo f32). */
+  const SAMPLE_BUDGET = 32 * 1024 * 1024;
+  let sampleFrames = 0;
   const fxIds = new Set((def.noteFx ?? []).map((f) => f.id));
 
   function apply(e: DeviceEvent): void {
@@ -115,6 +131,11 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
       case 'off': proc.noteOff?.(e.note); break;
       case 'param': if (e.id in values) { values[e.id] = e.value; proc.param?.(e.id, e.value); } break;
       case 'fx': if (fxIds.has(e.id) && Number.isFinite(e.value)) proc.noteFx?.(e.note, e.id, e.value); break;
+      case 'zone':
+        if (def.samples && typeof e.sample === 'string' && Number.isFinite(e.start) && Number.isFinite(e.frames) && Number.isFinite(e.semis) && Number.isFinite(e.gain)) {
+          proc.zone?.(e.note, { sample: e.sample, start: e.start, frames: e.frames, semis: e.semis, gain: e.gain, ...(e.reverse ? { reverse: true } : {}) }, samples.get(e.sample) ?? null);
+        }
+        break;
       case 'panic': proc.panic?.(); break;
     }
   }
@@ -157,11 +178,24 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
             sampleRate = Number(m.sampleRate) || 48000;
             encoding = m.encoding === 'i16b64' ? 'i16b64' : 'f32';
             proc?.dispose?.();
-            proc = def.create({ sampleRate, blockFrames: Number(m.blockFrames) || 512 });
+            proc = def.create({ sampleRate, blockFrames: Number(m.blockFrames) || 512, samples });
             for (const p of def.params) proc.param?.(p.id, values[p.id]!);
             send({ type: 'ready' });
             break;
           case 'render': render(m); break;
+          case 'sample.load': {
+            if (!def.samples || typeof m.id !== 'string' || !(m.pcm instanceof Float32Array)) break;
+            const frames = m.pcm.length >> 1;
+            if (frames !== m.frames || samples.has(m.id) || sampleFrames + frames > SAMPLE_BUDGET) break;
+            samples.set(m.id, m.pcm);
+            sampleFrames += frames;
+            break;
+          }
+          case 'sample.drop': {
+            const pcm = typeof m.id === 'string' ? samples.get(m.id) : undefined;
+            if (pcm) { samples.delete(m.id as string); sampleFrames -= pcm.length >> 1; }
+            break;
+          }
           case 'state.get': send({ type: 'state', id: String(m.id), state: { params: { ...values }, device: proc?.getState?.() ?? null } }); break;
           case 'state.set': {
             const s = m.state as { params?: Record<string, number>; device?: unknown } | null;

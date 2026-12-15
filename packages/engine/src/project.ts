@@ -1,6 +1,7 @@
 import { validTorusPattern, type TorusPattern } from '@wubl/protocol';
 import { checkArrangement, normalizeArrangement, type Arrangement } from './arrangement.ts';
 import { TICKS_PER_BAR, TICKS_PER_STEP } from './time.ts';
+import { checkAudio, normalizeAudio, type AudioClip } from './audio.ts';
 
 export const PROJECT_FORMAT = 'wubl.project/1';
 export const TRACKS = 8;
@@ -32,6 +33,8 @@ export interface Clip {
   readonly lengthTicks: number;
   readonly notes: readonly Note[];
   readonly torus?: TorusPattern;
+  /** An audio clip: its notes play zones of a stored sample through the track's sampler (see `audio.ts`). */
+  readonly audio?: AudioClip;
 }
 
 export interface DeviceRef {
@@ -230,7 +233,7 @@ export function normalizeProject(p: Project): Project {
         pan: finite(t.pan) ? Math.min(1, Math.max(-1, t.pan)) : 0,
         mute: t.mute === true,
         solo: t.solo === true,
-        slots: t.slots.map((c) => (c ? { ...c, notes: c.notes.map(normalizeNote) } : null)),
+        slots: t.slots.map((c) => (c ? { ...c, notes: c.notes.map(normalizeNote), ...(c.audio ? { audio: normalizeAudio(c.audio) } : {}) } : null)),
         ...(editor !== undefined && EDITORS.includes(editor) ? { editor } : {}),
         ...(editorLocked !== undefined ? { editorLocked: editorLocked === true } : {}),
       };
@@ -280,6 +283,7 @@ export function checkProject(p: unknown): Project | string {
       if (c === null) continue;
       if (typeof c.lengthTicks !== 'number' || c.lengthTicks <= 0 || !Array.isArray(c.notes)) return 'bad clip';
       if (c.torus !== undefined && !validTorusPattern(c.torus, c.lengthTicks)) return 'bad Torus performance';
+      if (c.audio !== undefined) { const why = checkAudio(c.audio); if (why) return why; }
       for (const n of c.notes as Record<string, unknown>[]) {
         if (typeof n !== 'object' || n === null) return 'bad note';
         if (n.fx !== undefined && !Array.isArray(n.fx)) return 'bad note fx';

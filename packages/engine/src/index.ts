@@ -6,3 +6,4 @@ export * from './scheduler.ts';
 export * from './mix.ts';
 export * from './wav.ts';
 export * from './sidechain.ts';
+export * from './audio.ts';

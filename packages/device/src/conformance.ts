@@ -17,6 +17,7 @@ export interface DeviceShape {
   readonly voices?: readonly string[];
   readonly noteFx?: DeviceDefinition['noteFx'];
   readonly sidechain?: boolean;
+  readonly samples?: boolean;
 }
 
 /**
@@ -190,6 +191,36 @@ export function runChecks(def: DeviceShape, make: () => Harness, opts: { note?: 
     check('deterministic with note fx', () => {
       const a = fxRun(); const b = fxRun();
       return a.every((v, i) => v === b[i]) ? true : 'two fresh instances differ with note fx';
+    });
+  }
+
+  if (def.samples) {
+    // Protocol 0.4: a sample device plays what it is loaded with, and shrugs off a zone for a sample it has not got.
+    const N = B * 4;
+    const load = (h: Harness, id: string, v: number) => h.send({ type: 'sample.load', id, frames: N, pcm: Float32Array.from({ length: N * 2 }, (_, i) => (v ? v * Math.sin(0.3 + (i >> 1) * 0.05) : 0)) });
+    const zone = (t: number, sample: string): DeviceEvent => ({ t, kind: 'zone', note, sample, start: 0, frames: N, semis: 0, gain: 1 });
+    check('a zone plays its loaded sample from the exact sample', () => {
+      const h = make();
+      load(h, 'sha256:' + 'a'.repeat(64), 0.5);
+      h.render();
+      const k = 211;
+      const pcm = h.render([zone(h.t + k, 'sha256:' + 'a'.repeat(64)), { t: h.t + k, kind: 'on', note, vel: 1 }]);
+      const first = firstNonZero(pcm);
+      if (first === -1) return 'no sound from a loaded sample';
+      return first === k ? true : `first sound at ${first}, wanted ${k}`;
+    });
+    check('a zone of a silent sample is silent', () => {
+      const h = make();
+      load(h, 'sha256:' + 'b'.repeat(64), 0);
+      const outs: number[] = [];
+      for (let b = 0; b < 4; b++) outs.push(...h.render(b === 0 ? [zone(5, 'sha256:' + 'b'.repeat(64)), { t: 5, kind: 'on', note, vel: 1 }] : []));
+      const peak = outs.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+      return peak < 1e-6 ? true : `peak ${peak.toFixed(4)}: the device did not play the sample it was given`;
+    });
+    check('a zone for a sample never loaded is not a fault', () => {
+      const h = make();
+      h.render([zone(3, 'sha256:' + 'c'.repeat(64)), { t: 3, kind: 'on', note, vel: 1 }]);
+      return h.out.some((m) => m.type === 'fault') ? 'faulted' : true;
     });
   }
 

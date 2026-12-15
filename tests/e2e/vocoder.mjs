@@ -76,7 +76,7 @@ try {
   }, chord);
   check('vocoder module streams', await streaming('op1-vocoder'));
   const hello = await ev(() => window.__wubl.devices.find((d) => d.kind === 'op1-vocoder')?.hello);
-  check('vocoder declares a sidechain (protocol 0.3)', hello?.sidechain === true && hello?.protocol === '0.3.0', `${hello?.protocol} sidechain=${hello?.sidechain}`);
+  check('vocoder declares a sidechain (protocol 0.3)', hello?.sidechain === true && hello?.protocol === '0.4.0', `${hello?.protocol} sidechain=${hello?.sidechain}`);
   const vocId = await ev(() => window.__wubl.project.tracks[4].instrument.id);
   await ev((id) => window.__wubl.setParam(id, 'mix', 99), vocId);
   await ev(() => window.__wubl.launchScene(1));
