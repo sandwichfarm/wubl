@@ -4,7 +4,7 @@ Every action a person can take in wubl, and the agent tool that does the same. G
 `apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
 Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
 
-162 of 172 actions have a tool; the rest say why not.
+164 of 174 actions have a tool; the rest say why not.
 
 | Area | Action | A person | Agent tool | Note |
 |---|---|---|---|---|
@@ -92,6 +92,8 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Routing | Bypass a return or master effect | status dot, BYPASS | `module.bypass` |  |
 | Routing | Turn a return or master effect's params | PARAMS, encoders | `set_param` |  |
 | Routing | Read sends, returns and the master chain | looking at MIX | `get_session` |  |
+| Routing | Read levels: strip, return and master meters | watching the MIX meters | `get_levels` |  |
+| Routing | Find where a track goes silent | listening, bypassing modules one by one | `get_levels` | get_levels reports the peak out of every module in the chain and names the one where the sound stops |
 | Modules | List modules | BROWSER | `list_modules` |  |
 | Modules | Read the session | looking at the studio | `get_session` |  |
 | Modules | Add a module | BROWSER click or drag, Finder | `add_module` |  |

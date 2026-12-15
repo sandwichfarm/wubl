@@ -8,7 +8,7 @@
     "dev": "node scripts/build-devices.mjs && pnpm --filter @wubl/studio dev",
     "build": "node scripts/build-devices.mjs && pnpm --filter @wubl/studio build",
     "test": "vitest run --project unit && vitest run --project timed --no-file-parallelism",
-    "test:e2e": "node scripts/build-devices.mjs && pnpm --filter @wubl/studio build && node tests/e2e/run.mjs && node tests/e2e/acceptance.mjs && node tests/e2e/demo.mjs && node tests/e2e/squash.mjs && node tests/e2e/routing.mjs && node tests/e2e/vocoder.mjs && node tests/e2e/prism.mjs && node tests/e2e/torus.mjs && node tests/e2e/interactions.mjs && node tests/e2e/viewport.mjs && node tests/e2e/agent.mjs && node tests/e2e/agent-passkey.mjs && node tests/e2e/arrange.mjs && node tests/e2e/library.mjs && node tests/e2e/audio.mjs",
+    "test:e2e": "node scripts/build-devices.mjs && pnpm --filter @wubl/studio build && node tests/e2e/run.mjs && node tests/e2e/acceptance.mjs && node tests/e2e/demo.mjs && node tests/e2e/squash.mjs && node tests/e2e/routing.mjs && node tests/e2e/vocoder.mjs && node tests/e2e/prism.mjs && node tests/e2e/torus.mjs && node tests/e2e/interactions.mjs && node tests/e2e/viewport.mjs && node tests/e2e/agent.mjs && node tests/e2e/levels.mjs && node tests/e2e/agent-passkey.mjs && node tests/e2e/arrange.mjs && node tests/e2e/library.mjs && node tests/e2e/audio.mjs",
     "test:tooling": "node scripts/build-devices.mjs && vitest run --project tooling --no-file-parallelism",
     "type-check": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit",
     "desktop": "node apps/desktop/start.mjs",

@@ -124,7 +124,37 @@ slots and scenes count from 1, and clip times are in beats. Returns are `"A"` an
 sets a return's strip and a track's `sends`, and `get_session` reads the sends, returns and master chain. Every handler validates its own input, and errors go
 back to the agent as text.
 
+### Levels: `get_levels`
+
+The agent can't hear, so `get_levels` measures for it. It listens for `seconds` (default 2, at most 10) and
+reports, per track:
+
+- the notes that reached the instrument;
+- the peak in dBFS out of every module in the chain (chain 0 is the instrument, then each effect; `null` is
+  silence);
+- the level before and after the fader;
+- a `problem` sentence naming where the sound stops.
+
+The returns, the master chain and the master output come back the same way. Typical problems: a module that
+turns sound into silence or takes most of the level off (`lost at chain 1 (fx-filter)…`, or `too quiet to hear …
+mostly because of chain 1 (fx-filter)`), an instrument that got notes but made no sound, and a chain that is
+loud before the fader but silent after it (muted, another track soloed, volume at -70). If nothing played, it
+says so rather than reporting a fault. `audition` (a pitch) with `track` holds a note on that track while it
+listens, so a track can be checked with the transport stopped.
+
+The levels come from taps in the studio's chain runner (`Studio.openLevels`, `apps/studio/src/audio/levels.ts`).
+They see every block a module returns and each chain's input and output, so they work the same in the browser
+and in the desktop app. The post-fader figures are the mixer's own meters, held at their peak for the window.
+Exports are never measured. The system prompt tells the agent to check a track it has built, and to measure
+before guessing when something is silent.
+
 ## Tests
+
+`node tests/e2e/levels.mjs` (headless) closes the starter's SUB filter (low-pass at 20 Hz). A scripted agent
+then finds it with `get_levels`, opens the cutoff with `set_param` and measures again. The screenshot below
+comes from that run (`WUBL_SHOTS=1`).
+
+![get_levels finding a closed filter](screenshots/agent-levels.png)
 
 `node tests/e2e/agent.mjs` (headless, part of `pnpm test:e2e`) stubs the Messages API in the page, so it needs no
 key and makes no network requests. It covers:
