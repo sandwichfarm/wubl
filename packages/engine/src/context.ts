@@ -21,7 +21,36 @@ export interface Brief {
   readonly references?: readonly string[];
   /** Anything else, in prose. */
   readonly text?: string;
+  /** What the musician wants the mix measured against, instead of a genre's rough norms. */
+  readonly targets?: Targets;
 }
+
+/** A range a measurement should fall in; either end may be open. */
+export interface TargetRange { readonly min?: number; readonly max?: number }
+
+/**
+ * The musician's own reference targets for the master. `profile` names a built-in genre profile to judge against
+ * (instead of guessing one from the genre); every range set here overrides that profile's. `from` says where the
+ * numbers came from (e.g. the reference recording they were measured on). Band groups are each one's share of the
+ * whole spectrum in dB: low 20–250 Hz, low_mid 250–500, mid 500–2k, high 2k–20k.
+ */
+export interface Targets {
+  readonly profile?: string;
+  readonly from?: string;
+  readonly lufs?: TargetRange;
+  readonly true_peak?: TargetRange;
+  readonly lra?: TargetRange;
+  readonly crest?: TargetRange;
+  readonly tilt?: TargetRange;
+  readonly width?: TargetRange;
+  readonly low?: TargetRange;
+  readonly low_mid?: TargetRange;
+  readonly mid?: TargetRange;
+  readonly high?: TargetRange;
+}
+
+export const TARGET_KEYS = ['lufs', 'true_peak', 'lra', 'crest', 'tilt', 'width', 'low', 'low_mid', 'mid', 'high'] as const;
+export type TargetKey = (typeof TARGET_KEYS)[number];
 
 export type Author = 'you' | 'agent';
 
@@ -87,6 +116,23 @@ function clean<T extends object>(o: T): T {
   return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && !(Array.isArray(v) && v.length === 0))) as T;
 }
 
+function normalizeRange(v: unknown): TargetRange | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const o = v as Record<string, unknown>;
+  let min = finite(o.min) ? o.min : undefined, max = finite(o.max) ? o.max : undefined;
+  if (min !== undefined && max !== undefined && min > max) [min, max] = [max, min];
+  return min === undefined && max === undefined ? undefined : clean<TargetRange>({ min, max });
+}
+
+export function normalizeTargets(t: unknown): Targets | undefined {
+  if (!t || typeof t !== 'object') return undefined;
+  const o = t as Record<string, unknown>;
+  const out: Record<string, unknown> = { profile: text(o.profile, 40), from: text(o.from, 200) };
+  for (const k of TARGET_KEYS) out[k] = normalizeRange(o[k]);
+  const c = clean(out) as Targets;
+  return Object.keys(c).length ? c : undefined;
+}
+
 export function normalizeBrief(b: unknown): Brief | undefined {
   if (!b || typeof b !== 'object') return undefined;
   const o = b as Record<string, unknown>;
@@ -97,6 +143,7 @@ export function normalizeBrief(b: unknown): Brief | undefined {
     title: text(o.title, 120), genre: strs(o.genre, 8, 60), key: text(o.key, 40), bpm: finite(o.bpm) ? Math.min(300, Math.max(20, o.bpm)) : undefined,
     mood: strs(o.mood, 12, 60), production: production && Object.keys(production).length ? production : undefined,
     constraints: strs(o.constraints, 40, 300), references: strs(o.references, 20, 400), text: text(o.text),
+    targets: normalizeTargets(o.targets),
   });
   return Object.keys(out).length ? out : undefined;
 }

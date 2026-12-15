@@ -2,10 +2,11 @@ import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { SAMPLE_RATE } from '@wubl/engine';
 import {
-  BANDS, chroma, compare, groove, keyOf, loudness, masking, observations, onsets, pitch, segments, spectrum, stereo, type Onset,
+  BANDS, chroma, compare, groove, keyOf, loudness, masking, onsets, pitch, segments, spectrum, stereo, type Onset,
 } from '../src/analysis/audio.ts';
 import { biquadDb, fft, kWeighting, toMono } from '../src/analysis/dsp.ts';
 import { spectrogramPng, toBase64, zlib } from '../src/analysis/png.ts';
+import { assess } from '../src/analysis/judge.ts';
 
 const SR = SAMPLE_RATE;
 
@@ -190,7 +191,7 @@ describe('masking', () => {
     expect(m.some((x) => x.a === 'hat' || x.b === 'hat')).toBe(false);
     expect(m.some((x) => x.band === 'bass')).toBe(false);
     expect(m[0]).toBe(sub);
-    expect(observations({ masking: m })).toContain('kick and bass share sub in segments 1–4 (severity ' + sub!.severity.toFixed(2) + ')');
+    expect(assess({ masking: m, seconds: 8 }).readings.map((r) => r.text)).toContain(`kick and bass both carry sub in segments 1–4 (overlap ${sub!.severity.toFixed(2)}); fine if one is meant to sit under the other`);
   });
 
   it('ignores stems more than 6 dB apart', () => {
@@ -312,17 +313,17 @@ describe('pitch, chroma, key', () => {
   });
 });
 
-describe('observations', () => {
-  it('says what was measured, and stays quiet about ordinary values', () => {
+describe('assessment of real signals', () => {
+  it('states technical facts plainly, and stays quiet about ordinary values', () => {
     const hot = loudness(stereoOf(5, (i) => 1.1 * sine(SR / 4, 1, Math.PI / 4)(i)), SR);
-    const o = observations({ loudness: hot, stereo: stereo(stereoOf(1, sine(100, 0.5), (i) => -sine(100, 0.5)(i))) });
-    expect(o.some((x) => /^true peak \+\d\.\d dBTP: it will clip after encoding$/.test(x))).toBe(true);
-    expect(o).toContain('it cancels in mono (−120.0 dB)');
-    expect(o).toContain('correlation −1.0: parts of the mix are out of phase');
+    const a = assess({ loudness: hot, stereo: stereo(stereoOf(5, sine(100, 0.5), (i) => -sine(100, 0.5)(i))), seconds: 5 });
+    const tp = a.readings.find((r) => /^true peak \+\d\.\d dBTP: it clips/.test(r.text));
+    expect(tp?.stance).toBe('technical');
+    expect(tp!.confidence).toBeGreaterThanOrEqual(0.9);
+    expect(a.readings.some((r) => r.stance === 'technical' && /cancels in mono \(−120\.0 dB\)/.test(r.text))).toBe(true);
     const r = rng(5);
     const plain = stereoOf(4, () => r() * 0.1);
-    expect(observations({ stereo: stereo(toStereoMono(plain)) })).toEqual([]);
-    expect(observations({ spectrum: spectrum(stereoOf(2, sine(3000, 0.3)), SR) })).toContainEqual(expect.stringMatching(/^harsh: high_mid is \d+\.\d dB above a typical mix's share$/));
+    expect(assess({ stereo: stereo(toStereoMono(plain)), seconds: 4 }).readings).toEqual([]);
   });
 });
 

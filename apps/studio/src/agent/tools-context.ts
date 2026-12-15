@@ -3,16 +3,20 @@
  * the musician's locks (brief); named sections of the song and bar surgery across every track (sections); saved
  * variants of the whole project to try ideas side by side and keep only the parts that win (variant).
  */
-import { allChains, contextOf, MAX_VARIANTS, newId, normalizeBrief, TICKS_PER_BAR, TRACKS, withoutContext, type ContextNote, type Project, type Section, type Variant } from '@wubl/engine';
+import { allChains, contextOf, MAX_VARIANTS, newId, normalizeBrief, normalizeTargets, TARGET_KEYS, TICKS_PER_BAR, TRACKS, withoutContext, type ContextNote, type Project, type Section, type Variant } from '@wubl/engine';
 import type { Store } from '../state.svelte.ts';
 import { copyTime, insertTime, layoutSections, removeTime } from '../music/sections.ts';
+import { loudness, spectrum, stereo } from '../analysis/audio.ts';
+import { PROFILES, targetsFrom } from '../analysis/judge.ts';
+import { getSample } from '../samples.ts';
+import { resolveSample } from './tools-audio.ts';
 import { barTicks, intIn, numIn, obj, oneOf, opt, str, toBar, ToolError, track0, type AgentTool } from './args.ts';
 
 const T = { type: 'integer', minimum: 1, maximum: TRACKS };
 const enumOf = (xs: readonly string[]) => ({ type: 'string', enum: xs });
 const BAR = { type: 'number', minimum: 1 };
 
-const BRIEF_ACTIONS = ['get', 'set', 'role', 'note', 'motif', 'forget_motif'] as const;
+const BRIEF_ACTIONS = ['get', 'set', 'role', 'note', 'motif', 'forget_motif', 'targets'] as const;
 const SECTION_ACTIONS = ['list', 'set', 'edit', 'insert_bars', 'remove_bars', 'duplicate', 'remove', 'move_to'] as const;
 const VARIANT_ACTIONS = ['save', 'list', 'diff', 'restore', 'adopt', 'delete'] as const;
 const ADOPT = ['track', 'clip', 'module', 'mix', 'arrangement', 'tempo'] as const;
@@ -88,22 +92,25 @@ function addNote(store: Store, n: Omit<ContextNote, 'id' | 'at' | 'by'>) {
 export const CONTEXT_TOOLS: readonly AgentTool[] = [
   {
     name: 'brief',
-    description: 'The project\'s creative context, saved with it: read it at the start of a session and keep it current. get: the brief (title, genre, key, bpm, mood, production intentions, constraints, references, text), track roles, recent notes and decisions, sections, motifs, and what the musician has LOCKED (you can\'t change those; only they can lock or unlock). set: brief fields to change (fields: {…}; replace: true starts from empty). role: track + role (bass, lead, drums, pad…; empty removes). note: text, kind note | decision | preference, why (the reason, for decisions), about (what it concerns): record creative decisions with their reasons so the musician (and your next session) can see why. motif: name, track, slot, description: name a musical idea to preserve. forget_motif: name.',
+    description: 'The project\'s creative context, saved with it: read it at the start of a session and keep it current. get: the brief (title, genre, key, bpm, mood, production intentions, constraints, references, text), track roles, recent notes and decisions, sections, motifs, and what the musician has LOCKED (you can\'t change those; only they can lock or unlock). set: brief fields to change (fields: {…}; replace: true starts from empty, keeping targets unless fields has them). role: track + role (bass, lead, drums, pad…; empty removes). note: text, kind note | decision | preference, why (the reason, for decisions), about (what it concerns): record creative decisions with their reasons so the musician (and your next session) can see why. motif: name, track, slot, description: name a musical idea to preserve. forget_motif: name. targets (only when the musician asks): what the mix is measured against instead of a genre\'s rough norms; targets: { lufs, true_peak, lra, crest, tilt, width, low, low_mid, mid, high } each { min?, max? } (band groups are dB shares: low 20–250 Hz, low_mid 250–500, mid 500–2k, high 2k–20k), profile: a built-in profile id (' + PROFILES.map((p) => p.id).join(', ') + ') to use instead of the one the genre picks, from_sample: a stored sample to measure the ranges on (a reference recording), clear: true removes them.',
     inputSchema: obj({
       action: enumOf(BRIEF_ACTIONS), fields: { type: 'object' }, replace: { type: 'boolean' }, track: T, role: { type: 'string', maxLength: 40 },
       text: { type: 'string', maxLength: 2000 }, kind: enumOf(['note', 'decision', 'preference']), why: { type: 'string', maxLength: 2000 }, about: { type: 'string', maxLength: 120 },
       name: { type: 'string', maxLength: 40 }, slot: { type: 'integer', minimum: 1, maximum: 8 }, description: { type: 'string', maxLength: 400 }, notes: { type: 'integer', minimum: 0, maximum: 200 },
+      targets: { type: 'object' }, profile: enumOf(PROFILES.map((p) => p.id)), from_sample: { type: 'string' }, clear: { type: 'boolean' },
     }, ['action']),
-    run(store, a) {
+    async run(store, a) {
       const act = oneOf(a.action, BRIEF_ACTIONS, 'action');
       const p = store.project;
       switch (act) {
         case 'set': {
           if (!a.fields || typeof a.fields !== 'object' || Array.isArray(a.fields)) throw new ToolError('fields must be an object: title, genre, key, bpm, mood, production, constraints, references, text');
-          const allowed = ['title', 'genre', 'key', 'bpm', 'mood', 'production', 'constraints', 'references', 'text'];
+          const allowed = ['title', 'genre', 'key', 'bpm', 'mood', 'production', 'constraints', 'references', 'text', 'targets'];
           const bad = Object.keys(a.fields).filter((k) => !allowed.includes(k));
           if (bad.length) throw new ToolError(`unknown brief field ${bad.join(', ')}; fields are ${allowed.join(', ')}`);
-          const merged = normalizeBrief({ ...(a.replace === true ? {} : contextOf(p).brief), ...(a.fields as object) });
+          // Targets are the musician's measuring stick: replacing the brief's words keeps them unless they are given.
+          const keep = a.replace === true ? { targets: contextOf(p).brief?.targets } : contextOf(p).brief;
+          const merged = normalizeBrief({ ...keep, ...(a.fields as object) });
           store.editContext((c) => ({ ...c, brief: merged }), 'brief');
           break;
         }
@@ -133,6 +140,27 @@ export const CONTEXT_TOOLS: readonly AgentTool[] = [
         case 'forget_motif': {
           const name = str(a.name, 'name', 40).trim().toLowerCase();
           store.editContext((c) => ({ ...c, motifs: (c.motifs ?? []).filter((m) => m.name.toLowerCase() !== name) }), 'forget motif');
+          break;
+        }
+        case 'targets': {
+          let next: Record<string, unknown> = a.clear === true ? {} : { ...(contextOf(p).brief?.targets ?? {}) };
+          if (a.from_sample !== undefined) {
+            const id = resolveSample(store, a.from_sample);
+            const pcm = await getSample(id);
+            if (!pcm) throw new ToolError('that sample\'s audio is not in this browser');
+            const sr = 48000;
+            next = { ...(next.profile ? { profile: next.profile } : {}), ...targetsFrom(store.audioWork.info(id)?.name ?? id, { loudness: loudness(pcm, sr), stereo: stereo(pcm), spectrum: spectrum(pcm, sr) }) };
+          }
+          if (a.targets !== undefined) {
+            if (!a.targets || typeof a.targets !== 'object' || Array.isArray(a.targets)) throw new ToolError(`targets is an object of { min?, max? } ranges: ${TARGET_KEYS.join(', ')}`);
+            const bad = Object.keys(a.targets).filter((k) => !(TARGET_KEYS as readonly string[]).includes(k) && k !== 'from');
+            if (bad.length) throw new ToolError(`unknown target ${bad.join(', ')}; targets are ${TARGET_KEYS.join(', ')}`);
+            next = { ...next, ...(a.targets as object) };
+          }
+          if (a.profile !== undefined) next.profile = oneOf(a.profile, PROFILES.map((x) => x.id), 'profile');
+          const targets = normalizeTargets(next);
+          const brief = normalizeBrief({ ...(contextOf(p).brief ?? {}), targets });
+          store.editContext((c) => ({ ...c, brief }), 'targets');
           break;
         }
         case 'get': break;
