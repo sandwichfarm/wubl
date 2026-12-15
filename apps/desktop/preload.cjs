@@ -15,6 +15,21 @@ if (process.isMainFrame) {
     send(message) { ipcRenderer.send('audio:command',message); },
     input(arm) { return ipcRenderer.invoke('audio:input',arm); },
   });
+  contextBridge.exposeInMainWorld('wublChatGPT', {
+    /** This install's `ext_agent_host_id`, made once before the first sign-in. */
+    host() { return ipcRenderer.invoke('chatgpt:host'); },
+    /** A connection's sealed sign-in record (or null), kept in a 0600 file. */
+    read(id) { return ipcRenderer.invoke('chatgpt:read', id); },
+    write(id, data) { return ipcRenderer.invoke('chatgpt:write', id, data); },
+    /** Start the 127.0.0.1 callback listener; resolves to its port. */
+    listen() { return ipcRenderer.invoke('chatgpt:listen'); },
+    /** Open the system browser at OpenAI's authorize URL; resolves to the callback's query. */
+    open(url) { return ipcRenderer.invoke('chatgpt:open', url); },
+    reopen(url) { return ipcRenderer.invoke('chatgpt:reopen', url); },
+    cancel() { return ipcRenderer.invoke('chatgpt:cancel'); },
+    /** Open ChatGPT's usage settings in the system browser. */
+    usage() { return ipcRenderer.invoke('chatgpt:usage'); },
+  });
   let answering = false;
   contextBridge.exposeInMainWorld('wublAgent', {
     /** Turn the local MCP endpoint on (with the studio's tool list) or off. Resolves to { url, token } or null. */

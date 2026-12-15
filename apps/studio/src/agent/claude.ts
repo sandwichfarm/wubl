@@ -1,6 +1,7 @@
 /**
  * The studio's own agent: one conversation's tool loop. Claude goes through the Anthropic SDK (Messages API);
- * every other provider through the OpenAI chat-completions loop in providers.ts. The history is kept in the
+ * the ChatGPT plan through the Responses API (responses.ts); every other provider through the OpenAI
+ * chat-completions loop in providers.ts. The history is kept in the
  * neutral form of history.ts, so a conversation can be saved, resumed later and continued on another connection.
  * The same code runs in the browser and in the desktop app's window. Requests go straight from the page to the
  * connection's endpoint, with the key opened from the vault just before each one.
@@ -13,8 +14,13 @@ import { chat, failureOf, provider, ProviderError } from './providers.ts';
 import { parseRetryAfter, withRetry, type Failure, type Waiting } from './retry.ts';
 import { estimate, fromAnthropic, type RequestRecord, type Usage } from './usage.ts';
 import { modelOf, type Connection } from './connections.ts';
-import { settle, toAnthropic, toChat, type Call, type Result, type Turn } from './history.ts';
+import { settle, toAnthropic, toChat, toResponses, type Call, type Result, type Turn } from './history.ts';
 import type { ConvBody, ConvMeta, Entry } from './conversations.ts';
+import { body as respBody, respond } from './responses.ts';
+import { PlanError } from './chatgpt.ts';
+
+/** How a ChatGPT plan connection authenticates: a fresh access token, refreshed when asked (`force`) or when it is about to run out. */
+export interface PlanAuth { token(force?: boolean): Promise<string> }
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
 export type { Entry as AgentEntry } from './conversations.ts';
@@ -60,8 +66,8 @@ export class Conversation {
     return { id: this.meta.id, entries: this.entries, history, requests: this.requests };
   }
 
-  /** Send a message with a connection; `key` is opened by the caller just before. */
-  async send(text: string, conn: Connection, key: string): Promise<void> {
+  /** Send a message with a connection; `key` is opened by the caller just before (a ChatGPT plan connection gets its token source). */
+  async send(text: string, conn: Connection, key: string | PlanAuth): Promise<void> {
     if (this.abort || !text.trim()) return;
     // Moving to another connection mid-conversation: say so in the log; the history carries over as it is.
     const last = [...this.entries].reverse().find((e) => e.kind === 'user');
@@ -80,8 +86,8 @@ export class Conversation {
         let retries = 0;
         const signal = this.abort.signal;
         const reply = await withRetry(
-          () => (conn.provider === 'anthropic' ? this.askClaude(conn, key, signal) : this.askChat(conn, key, signal)),
-          { signal, toFailure: (e) => anthropicFailure(e) ?? failureOf(e), onWait: (w) => { if (w) retries++; this.waiting = w; this.onChange(this); } },
+          () => (typeof key !== 'string' ? this.askPlan(conn, key, signal) : conn.provider === 'anthropic' ? this.askClaude(conn, key, signal) : this.askChat(conn, key, signal)),
+          { signal, toFailure: (e) => anthropicFailure(e) ?? planFailure(e) ?? failureOf(e), onWait: (w) => { if (w) retries++; this.waiting = w; this.onChange(this); } },
         );
         this.requests.push({ at: this.entries.length, usage: reply.usage, model: reply.model || modelOf(conn), ms: Math.round(performance.now() - t0), retries });
         this.history.push({ role: 'assistant', text: reply.text, calls: reply.calls, ...(reply.native ? { native: reply.native } : {}) });
@@ -105,7 +111,8 @@ export class Conversation {
       }
       this.push({ kind: 'error', text: `Stopped after ${MAX_STEPS} steps. Ask again to continue.` });
     } catch (e) {
-      this.push({ kind: 'error', text: describe(e, p.label) + this.resumable() });
+      const plan = planEntry(e, modelOf(conn));
+      this.push(plan ? { ...plan, text: plan.text + this.resumable() } : { kind: 'error', text: describe(e, p.label) + this.resumable() });
       // Keep the history valid: a turn that ended mid-loop must not leave dangling tool calls.
       settle(this.history);
     } finally {
@@ -157,6 +164,16 @@ export class Conversation {
     return { text: c.message.content ?? '', calls: stop === 'tools' ? calls : [], stop, usage: c.usage, model: modelOf(conn) };
   }
 
+  /** ChatGPT plan: the Responses API, the whole history resent. An access token refused early is refreshed once and the request sent again. */
+  private async askPlan(conn: Connection, auth: PlanAuth, signal: AbortSignal): Promise<Reply> {
+    const b = respBody(modelOf(conn), SYSTEM_PROMPT, toResponses(this.history), TOOLS);
+    try { return await respond(await auth.token(), b, signal); }
+    catch (e) {
+      if (e instanceof ProviderError && e.status === 401 && !e.detail.code) return respond(await auth.token(true), b, signal);
+      throw e;
+    }
+  }
+
   /** When a failed turn already ran tools, say that asking again picks up from there. */
   private resumable(): string {
     const ran = this.turn ? this.entries.slice(this.turn.start).some((e) => e.kind === 'tool' && e.done) : false;
@@ -176,6 +193,38 @@ function describe(e: unknown, label: string): string {
   if (e instanceof Anthropic.APIError) return `API error ${e.status ?? ''}: ${e.message}`;
   if (e instanceof ProviderError && (e.status === 401 || e.status === 403)) return `${label} refused the API key (${e.message}).`;
   return `${label}: ${e instanceof Error ? e.message : String(e)}`;
+}
+
+/** ChatGPT plan failures that need the person, as the cards the panel shows. Null: an ordinary error line. */
+export function planEntry(e: unknown, model: string): Extract<Entry, { kind: 'error' }> | null {
+  if (e instanceof PlanError) {
+    if (e.kind === 'ended') return { kind: 'error', plan: 'signin', text: 'The ChatGPT session ended. Sign in again to continue.' };
+    return { kind: 'error', text: `ChatGPT plan: ${e.message}` };
+  }
+  if (!(e instanceof ProviderError) || !e.detail.code) {
+    if (e instanceof ProviderError && e.status === 401 && /chatgpt|plan|subscription/i.test(e.message)) return { kind: 'error', text: `ChatGPT did not accept this sign-in (${e.message}). Check that plan usage is allowed for this account.` };
+    return null;
+  }
+  const { code, param } = e.detail;
+  switch (code) {
+    case 'subscription_sharing_usage_limit_exceeded':
+      return { kind: 'error', plan: 'limit', text: 'Usage limit reached. This is your ChatGPT plan\'s limit, or one set for wubl in ChatGPT settings.' };
+    case 'subscription_sharing_user_not_eligible':
+      return { kind: 'error', plan: 'ineligible', text: 'ChatGPT plan usage isn\'t offered for this account or workspace.' };
+    case 'subscription_sharing_unsupported_capability':
+      if (param && /model/i.test(param)) return { kind: 'error', plan: 'model', model, text: `${model} isn't available on your plan. Your message wasn't sent.` };
+      return { kind: 'error', text: `The ChatGPT plan route doesn't support part of this request${param ? ` (${param})` : ''}.` };
+    case 'subscription_sharing_usage_unavailable':
+    case 'subscription_sharing_user_unavailable':
+      return { kind: 'error', text: 'ChatGPT is unavailable right now (still after retrying). Try again later.' };
+    default:
+      return { kind: 'error', text: `ChatGPT plan: ${e.message}` };
+  }
+}
+
+/** A refresh that could not reach OpenAI is waited out like a network failure. */
+function planFailure(e: unknown): Failure | null {
+  return e instanceof PlanError && e.kind === 'transient' ? { message: `network: ${e.message}` } : null;
 }
 
 /** The Anthropic SDK's errors, in the shape the retry logic reads. */

@@ -5,6 +5,7 @@
  */
 import { provider, type ProviderId } from './providers.ts';
 import type { Sealed, Vault, VaultState } from './vault.ts';
+import { planAvailable, type PlanAccount } from './chatgpt.ts';
 
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 export const EFFORTS: readonly Effort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -23,19 +24,28 @@ export interface Connection {
   readonly effort: Effort;
   readonly color: string;
   readonly secret?: Secret;
+  /** ChatGPT plan only: who signed in (no tokens: those are sealed in the desktop app's file). */
+  readonly account?: PlanAccount;
 }
 export interface ConnectionsFile { readonly list: readonly Connection[]; readonly def: string | null }
 
-export type Status = 'ready' | 'local' | 'locked' | 'nokey' | 'setup';
-export const STATUS_LABEL: Record<Status, string> = { ready: 'READY', local: 'LOCAL', locked: 'LOCKED', nokey: 'NO KEY', setup: 'SET UP' };
+export type Status = 'ready' | 'local' | 'locked' | 'nokey' | 'setup' | 'signin' | 'noplan' | 'desktop';
+export const STATUS_LABEL: Record<Status, string> = { ready: 'READY', local: 'LOCAL', locked: 'LOCKED', nokey: 'NO KEY', setup: 'SET UP', signin: 'SIGN IN', noplan: 'NOT ALLOWED', desktop: 'DESKTOP APP' };
 
 export const modelOf = (c: Connection): string => c.model || provider(c.provider).defaultModel;
 export const hostOf = (c: Connection): string => (c.baseURL || provider(c.provider).baseURL).replace(/^https?:\/\//, '').replace(/\/.*$/, '');
 const isLocalHost = (h: string): boolean => /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1\]?)/.test(h);
 
 /** Whether a connection can be used now, and if not, why. */
-export function statusOf(c: Connection, vault: VaultState): Status {
+export function statusOf(c: Connection, vault: VaultState, plan: boolean = planAvailable()): Status {
   const p = provider(c.provider);
+  if (p.signIn) {
+    if (!plan) return 'desktop';
+    if (!c.account?.signedIn) return 'signin';
+    if (vault !== 'unlocked') return 'locked';
+    if (!c.account.planUse) return 'noplan';
+    return modelOf(c) ? 'ready' : 'setup';
+  }
   if ((p.needsEndpoint && !c.baseURL) || !modelOf(c)) return 'setup';
   if (c.secret && 'sealed' in c.secret && vault !== 'unlocked') return 'locked';
   const needsKey = !p.keyless && !c.baseURL;

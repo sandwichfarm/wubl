@@ -4,7 +4,13 @@
  */
 import type { Store } from '../state.svelte.ts';
 import { openId } from '../library.ts';
-import { Conversation } from './claude.ts';
+import { Conversation, type PlanAuth } from './claude.ts';
+import {
+  authorizeUrl, chatgptBridge, exchange, fetchJwks, newAttempt, PlanError, planAllowed, planModels, PlanSession, readCallback, revoke, verifyIdToken,
+  type PlanAccount, type PlanModel, type TokenSet,
+} from './chatgpt.ts';
+import { provider } from './providers.ts';
+import type { Sealed } from './vault.ts';
 import {
   blank, dropSealed, keyFor, loadConnections, saveConnections, sealAll, statusOf, usable,
   type Connection, type ConnectionsFile, type Status,
@@ -16,6 +22,10 @@ import { modelContext, setWebMcp, webMcpWanted } from './webmcp.ts';
 
 export type View = 'chat' | 'list' | 'connections' | 'edit' | 'keys' | 'setup';
 const BUDGET_KEY = 'wubl.agent.budget';
+/** The one-time "You're using your ChatGPT plan" confirmation was seen. */
+const WELCOMED_KEY = 'wubl.chatgpt.welcomed';
+/** Sealed with this additional data, so a sealed sign-in cannot pass for an API key or move to another connection. */
+const planAad = (id: string): string => `${id}:chatgpt-plan`;
 const SKIP_KEY = 'wubl.vault.skip';
 const IDLE: Record<LockAfter, number> = { tab: Infinity, '15m': 15 * 60_000, '1h': 60 * 60_000 };
 
@@ -50,6 +60,20 @@ export class AgentPanel {
   usage = $state<{ usage: number; quota: number } | null>(null);
   private readonly live = new Map<string, Conversation>();
   private readonly saveTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  // ---- ChatGPT plan (desktop only)
+  /** Live tokens per connection, opened from the sealed file; dropped on lock. */
+  private readonly sessions = new Map<string, PlanSession>();
+  /** A sign-in in progress: its authorize URL (OPEN AGAIN, COPY LINK) and connection. */
+  signing = $state<{ conn: string; url: string } | null>(null);
+  planError = $state('');
+  /** Shown once, the first time plan usage is on. */
+  welcome = $state(false);
+  /** Connections whose plan usage limit was reached: paused until the person sends again. */
+  paused = $state<string[]>([]);
+  /** The last sign-out: whether OpenAI confirmed the revoke. */
+  signedOut = $state<{ conn: string; confirmed: boolean } | null>(null);
+  planModelList = $state<PlanModel[]>([]);
 
   // ---- the panel
   view = $state<View>('chat');
@@ -117,6 +141,8 @@ export class AgentPanel {
   }
 
   deleteConnection(id: string): void {
+    const gone = this.conn(id);
+    if (gone?.account?.signedIn) void this.signOut(gone);
     const list = this.conns.list.filter((c) => c.id !== id);
     this.writeConns({ list, def: this.conns.def === id ? (list[0]?.id ?? null) : this.conns.def });
     this.version++;
@@ -126,6 +152,8 @@ export class AgentPanel {
     const c = this.conn(id);
     if (!c) return;
     const copy = { ...blank(c.provider, this.conns.list), ...c, id: blank().id, name: `${c.name} copy` };
+    // A ChatGPT sign-in belongs to its connection: the copy signs in on its own.
+    if (c.account) { const { account: _a, ...rest } = copy; this.writeConns({ ...this.conns, list: [...this.conns.list, rest] }); return; }
     // A sealed key is bound to its connection id: the copy is re-sealed when unlocked, else starts without one.
     const sealed = c.secret && 'sealed' in c.secret;
     const add = (x: Connection) => this.writeConns({ ...this.conns, list: [...this.conns.list, x] });
@@ -178,6 +206,7 @@ export class AgentPanel {
   lock(): void {
     for (const c of [this.current, ...this.live.values()]) c.stop();
     this.vault.lock();
+    this.sessions.clear();
     this.syncVault();
     this.version++;
   }
@@ -186,7 +215,9 @@ export class AgentPanel {
   reset(): void {
     for (const c of [this.current, ...this.live.values()]) c.stop();
     this.vault.reset();
-    this.writeConns(dropSealed(this.conns));
+    this.sessions.clear();
+    for (const c of this.conns.list) if (c.account?.signedIn) void chatgptBridge()?.write(c.id, null);
+    this.writeConns({ ...dropSealed(this.conns), list: dropSealed(this.conns).list.map((c) => (c.account ? { ...c, account: { ...c.account, signedIn: false } } : c)) });
     this.syncVault();
     this.version++;
   }
@@ -317,16 +348,137 @@ export class AgentPanel {
     const s = this.status(c);
     if (s === 'locked') return 'locked';
     if (s === 'nokey') return `${c.name} has no API key yet.`;
-    if (s === 'setup') return `${c.name} needs an endpoint and a model.`;
+    if (s === 'setup') return `${c.name} needs ${provider(c.provider).signIn ? 'a model' : 'an endpoint and a model'}.`;
+    if (s === 'signin') return `${c.name}: sign in with ChatGPT first.`;
+    if (s === 'noplan') return `${c.name}: plan usage isn't allowed for this sign-in.`;
+    if (s === 'desktop') return 'ChatGPT plan works in the wubl desktop app.';
     return null;
   }
 
   async send(text: string): Promise<void> {
     const c = this.active;
     if (!c || !usable(this.status(c)) || this.current.busy || !text.trim()) return;
-    let key: string;
-    try { key = await this.keyOf(c); } catch (e) { this.store.flash(e instanceof Error ? e.message : String(e)); return; }
-    await this.current.send(text, c, key);
+    let key: string | PlanAuth;
+    try { key = provider(c.provider).signIn ? await this.planAuth(c) : await this.keyOf(c); } catch (e) { this.store.flash(e instanceof Error ? e.message : String(e)); return; }
+    this.paused = this.paused.filter((x) => x !== c.id);
+    const conv = this.current;
+    await conv.send(text, c, key);
+    const last = conv.entries.at(-1);
+    if (last?.kind === 'error' && last.plan === 'limit') this.paused = [...this.paused, c.id];
+    if (last?.kind === 'error' && last.plan === 'signin') await this.endSession(c);
+  }
+
+  // ------------------------------------------------------------ ChatGPT plan
+
+  /** The connection's live tokens: opened from its sealed file the first time after an unlock. */
+  async planAuth(c: Connection): Promise<PlanAuth> {
+    const live = this.sessions.get(c.id);
+    if (live) return live;
+    const bridge = chatgptBridge();
+    if (!bridge) throw new Error('ChatGPT plan works in the wubl desktop app.');
+    if (!c.account?.signedIn) throw new Error(`${c.name}: sign in with ChatGPT first.`);
+    const rec = (await bridge.read(c.id)) as { v?: number; sealed?: Sealed } | null;
+    if (!rec?.sealed) { await this.endSession(c); throw new Error(`${c.name}: the ChatGPT sign-in is missing. Sign in again.`); }
+    const set = JSON.parse(await this.vault.open(planAad(c.id), rec.sealed)) as TokenSet;
+    const s = new PlanSession(set, c.account.clientId, (next) => this.persistTokens(c.id, next));
+    this.sessions.set(c.id, s);
+    return s;
+  }
+
+  private async persistTokens(id: string, set: TokenSet): Promise<void> {
+    const bridge = chatgptBridge();
+    if (!bridge) throw new Error('no desktop bridge');
+    await bridge.write(id, { v: 1, sealed: await this.vault.seal(planAad(id), JSON.stringify(set)) });
+  }
+
+  private setAccount(id: string, account: PlanAccount | undefined, patch: Partial<Connection> = {}): void {
+    const list = this.conns.list.map((x) => (x.id === id ? { ...x, ...patch, ...(account ? { account } : {}) } : x));
+    this.writeConns({ ...this.conns, list });
+    this.version++;
+  }
+
+  /** The tokens are no longer usable (refresh refused, file gone): forget them, keep the account and its client id. */
+  async endSession(c: Connection): Promise<void> {
+    this.sessions.delete(c.id);
+    await chatgptBridge()?.write(c.id, null);
+    const now = this.conn(c.id);
+    if (now?.account) this.setAccount(c.id, { ...now.account, signedIn: false });
+  }
+
+  /**
+   * Continue with ChatGPT: register (first time) or reauthorize in the system browser, check the reply and the ID
+   * token, keep the tokens sealed, and pick the first model of the account's catalog when none is set. `c` may be a
+   * connection not saved yet (the NEW CONNECTION form): it is saved on success. `consent` asks for plan usage again.
+   */
+  async signIn(c: Connection, opts: { consent?: boolean } = {}): Promise<boolean> {
+    this.planError = '';
+    this.signedOut = null;
+    const bridge = chatgptBridge();
+    if (!bridge) { this.planError = 'ChatGPT plan works in the wubl desktop app.'; return false; }
+    if (this.vaultState === 'off') { this.planError = 'Protect your keys first: the ChatGPT sign-in is encrypted with them.'; this.view = 'setup'; return false; }
+    if (this.vaultState !== 'unlocked') { this.planError = 'Unlock your keys first.'; return false; }
+    const prev = c.account;
+    try {
+      const host = await bridge.host();
+      const port = await bridge.listen();
+      const attempt = await newAttempt(port, prev?.clientId ?? null);
+      const url = authorizeUrl(attempt, host, { ...(prev?.email ? { loginHint: prev.email } : {}), ...(opts.consent ? { consent: true } : {}) });
+      this.signing = { conn: c.id, url };
+      const q = await bridge.open(url);
+      const { code, clientId } = readCallback(q, attempt);
+      const set = await exchange(code, clientId, attempt);
+      const claims = await verifyIdToken(set.idToken, { clientId, nonce: attempt.nonce, jwks: await fetchJwks() });
+      if (prev?.sub && prev.sub !== claims.sub) throw new PlanError(`That is a different ChatGPT account than ${prev.email || 'this connection\'s'}. Add another connection for it.`, 'invalid');
+      const planUse = planAllowed(set.scopes);
+      await this.persistTokens(c.id, set);
+      this.sessions.set(c.id, new PlanSession(set, clientId, (next) => this.persistTokens(c.id, next)));
+      const account: PlanAccount = { clientId, sub: claims.sub, email: claims.email, signedIn: true, planUse };
+      let model = c.model;
+      if (planUse) {
+        try { this.planModelList = await planModels(set.access); } catch { this.planModelList = []; }
+        if (!model || !this.planModelList.some((m) => m.slug === model)) model = this.planModelList[0]?.slug ?? model;
+      }
+      const saved = { ...c, model, account };
+      if (this.conn(c.id)) this.setAccount(c.id, account, { model });
+      else await this.saveConnection(saved, undefined);
+      if (planUse && localStorage.getItem(WELCOMED_KEY) !== '1') this.welcome = true;
+      return true;
+    } catch (e) {
+      this.planError = e instanceof Error ? e.message : String(e);
+      return false;
+    } finally {
+      this.signing = null;
+    }
+  }
+
+  cancelSignIn(): void { void chatgptBridge()?.cancel(); }
+  reopenSignIn(): void { if (this.signing) void chatgptBridge()?.reopen(this.signing.url); }
+  dismissWelcome(): void { this.welcome = false; localStorage.setItem(WELCOMED_KEY, '1'); }
+
+  /** Sign out: stop its requests, revoke the refresh token with OpenAI, forget the tokens. The registration stays for next time. */
+  async signOut(c: Connection): Promise<boolean> {
+    for (const x of [this.current, ...this.live.values()]) if (x.meta.sentWith === c.id) x.stop();
+    let confirmed = false;
+    try {
+      const s = this.sessions.get(c.id) ?? (this.vaultState === 'unlocked' && c.account?.signedIn ? ((await this.planAuth(c).catch(() => null)) as PlanSession | null) : null);
+      confirmed = s ? await revoke(s.set, c.account!.clientId) : false;
+    } catch { confirmed = false; }
+    await this.endSession(c);
+    this.signedOut = { conn: c.id, confirmed };
+    return confirmed;
+  }
+
+  /** The account's models for the picker (a catalog: a model is only confirmed when a reply completes). */
+  async loadPlanModels(c: Connection): Promise<PlanModel[]> {
+    const auth = await this.planAuth(c);
+    this.planModelList = await planModels(await auth.token());
+    return this.planModelList;
+  }
+
+  /** Pick another model for a connection (the "model not on your plan" card). */
+  setModel(id: string, model: string): void {
+    const c = this.conn(id);
+    if (c) this.setAccount(id, undefined, { model });
   }
 
   // ------------------------------------------------------------ outside agents

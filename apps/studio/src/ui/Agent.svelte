@@ -14,6 +14,10 @@
   import AgentConnections from './AgentConnections.svelte';
   import AgentConversations from './AgentConversations.svelte';
   import AgentKeys from './AgentKeys.svelte';
+  import ChatGPTButton from './ChatGPTButton.svelte';
+  import { openUsage } from '../agent/chatgpt.ts';
+  import { provider } from '../agent/providers.ts';
+  import { blank } from '../agent/connections.ts';
 
   let { store }: { store: Store } = $props();
   const a = $derived(agentPanel(store));
@@ -104,6 +108,23 @@
   }
 
   function pick(c: Connection) { a.use(c.id); picker = false; box?.focus(); }
+
+  // ---- ChatGPT plan
+  const onPlan = $derived(!!active && !!provider(active.provider).signIn);
+  const planPaused = $derived(!!active && a.paused.includes(active.id));
+  let pickModel = $state('');
+  /** The "model not on your plan" card lists the account's models. */
+  $effect(() => {
+    const last = entries.at(-1);
+    if (last?.kind === 'error' && last.plan === 'model' && active && !a.planModelList.length) void a.loadPlanModels(active).catch(() => {});
+  });
+  function resend(model: string) {
+    if (!active || !model) return;
+    a.setModel(active.id, model);
+    const lastUser = [...entries].reverse().find((e) => e.kind === 'user');
+    if (lastUser && lastUser.kind === 'user') send(lastUser.text);
+  }
+  function useKey() { a.editing = blank('openai', a.connections); a.view = 'edit'; }
 
   /** One line per tool call: what it did, in the musician's words. */
   function line(e: Extract<AgentEntry, { kind: 'tool' }>): string {
@@ -218,6 +239,31 @@
         {#if conv.resumedAt !== null && i === conv.resumedAt}<div class="div" data-resumed>{conv.resumedFrom ? when(conv.resumedFrom).toUpperCase() : ''} · RESUMED · {kept} MESSAGE{kept === 1 ? '' : 'S'} KEPT</div>{/if}
         {#if e.kind === 'user'}<div class="u">{e.text}</div>
         {:else if e.kind === 'text'}<div class="t" data-reply={i === replyAt ? '' : undefined}>{e.text}</div>
+        {:else if e.kind === 'error' && e.plan}
+          <div class="ccard" data-plan-card={e.plan} data-reply={i === replyAt ? '' : undefined}>
+            <div class="hd"><span class="lg" aria-hidden="true"></span>ChatGPT</div>
+            {#if e.plan === 'limit'}
+              <b class="h2">Usage limit reached</b>
+              <p class="note">This is your ChatGPT plan's limit, or one you set for wubl. Review it in ChatGPT settings, or continue on another connection.</p>
+              <span class="row"><button class="btn wh" data-plan-manage onclick={openUsage}>MANAGE USAGE ↗</button><button class="btn" onclick={() => (picker = true)}>SWITCH CONNECTION</button></span>
+            {:else if e.plan === 'model'}
+              <b class="h2">{e.model} isn't available on your plan</b>
+              <p class="note">Your message wasn't sent. Choose a model this account can use.</p>
+              <span class="row"><select data-plan-pick bind:value={pickModel} onkeydown={stop}>
+                <option value="" disabled>{a.planModelList.length ? 'choose a model' : 'loading models…'}</option>
+                {#each a.planModelList.filter((m) => m.slug !== e.model) as m (m.slug)}<option value={m.slug}>{m.name}</option>{/each}
+              </select><button class="btn wh" data-plan-resend disabled={!pickModel || busy} onclick={() => resend(pickModel)}>RESEND</button></span>
+            {:else if e.plan === 'signin'}
+              <b class="h2">Sign in again to continue</b>
+              <p class="note">The ChatGPT session{active?.account?.email ? ` for ${active.account.email}` : ''} ended. Your conversation is kept.</p>
+              <span class="row"><ChatGPTButton small onclick={() => active && void a.signIn(active)} /><button class="btn" onclick={() => (picker = true)}>SWITCH CONNECTION</button></span>
+              {#if a.planError}<p class="err">{a.planError}</p>{/if}
+            {:else}
+              <b class="h2">Not available for this account</b>
+              <p class="note">ChatGPT plan usage isn't offered for this account or workspace. Use an API key instead.</p>
+              <span class="row"><button class="btn" data-plan-usekey onclick={useKey}>USE AN API KEY INSTEAD</button></span>
+            {/if}
+          </div>
         {:else if e.kind === 'error'}<div class="err" data-reply={i === replyAt ? '' : undefined}>{e.text}</div>
         {:else if e.kind === 'note'}<div class="div b" data-switched>{e.text.toUpperCase()}</div>
         {:else}
@@ -287,6 +333,12 @@
           {:else}<button class="go" disabled={!ready || !draft.trim()} onclick={() => send()}>SEND</button>{/if}
         </div>
       {/if}
+      {#if onPlan}
+        <div class="planrow" class:paused={planPaused} data-plan-row>
+          <span class="lg" aria-hidden="true"></span>{planPaused ? 'ChatGPT plan paused · limit reached' : 'Using ChatGPT plan'}
+          <button class="lnk" data-plan-usage onclick={openUsage}>Manage usage ↗</button>
+        </div>
+      {/if}
       <div class="crow">
         <button class="chip" class:open={picker} data-conn-chip title="Connection for this conversation (⌥1–9)" onclick={() => (picker = !picker)}>
           {#if active}<span class="dot" style:background={active.color}></span>{active.name}<span class="m">{modelOf(active)}</span>{#if a.status(active) === 'locked'}<span class="tag locked">🔒</span>{/if}
@@ -302,6 +354,16 @@
     </div>
   {/if}
 
+  {#if a.welcome}
+    <div class="modal-bg" data-plan-welcome>
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="plan-welcome">
+        <span class="big" aria-hidden="true"></span>
+        <b class="h2" id="plan-welcome">You're using your ChatGPT plan</b>
+        <p class="note">Agent requests on <b>{active?.name ?? 'this connection'}</b> use your ChatGPT plan. You can review and limit wubl's usage in ChatGPT settings.</p>
+        <button class="btn wh got" data-plan-gotit onclick={() => a.dismissWelcome()}>GOT IT</button>
+      </div>
+    </div>
+  {/if}
   <button class="set" data-connections onclick={() => (a.view = a.view === 'connections' ? 'chat' : 'connections')}>
     {a.view === 'connections' || a.view === 'edit' ? '▾' : '▸'} CONNECTIONS <span class="state" class:on={!!active && ready}>{a.connections.length}{active ? ` · ${active.name}` : ''}</span>
   </button>
@@ -451,4 +513,19 @@
   .wide { border: 0; border-radius: 2px; padding: 4px; background: #1C1C22; font: 700 10px var(--mono); color: var(--soft); }
   .exp { font-style: normal; color: var(--orange); font-size: 8.5px; letter-spacing: 0.06em; }
   .note { margin: 0; color: var(--muted); font-size: 9.5px; line-height: 1.45; }
+  .ccard { margin: 4px 0; border: 1px solid var(--line2); border-radius: 4px; background: var(--card); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .ccard .hd { display: flex; align-items: center; gap: 6px; font: 700 10px var(--mono); color: var(--soft); }
+  .ccard .lg, .planrow .lg { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--text); display: inline-block; box-sizing: border-box; flex-shrink: 0; }
+  .ccard .h2, .modal .h2 { font: 700 12.5px var(--sans); color: var(--text); }
+  .ccard .note, .modal .note { margin: 0; color: var(--muted); font-size: 9.5px; line-height: 1.45; }
+  .ccard select { height: 22px; max-width: 140px; background: var(--ground); border: 1px solid var(--line2); border-radius: 2px; color: var(--text); font: 600 10.5px var(--mono); }
+  .planrow { display: flex; align-items: center; gap: 6px; font: 600 9.5px var(--mono); color: var(--blue); }
+  .planrow .lg { border-color: var(--blue); width: 9px; height: 9px; border-width: 1.5px; }
+  .planrow.paused { color: var(--yellow); }
+  .planrow.paused .lg { border-color: var(--yellow); }
+  .planrow .lnk { margin-left: auto; color: var(--text); text-decoration: underline; font-weight: 700; }
+  .modal-bg { position: absolute; inset: 0; background: rgba(5, 5, 7, 0.7); display: flex; align-items: flex-start; justify-content: center; z-index: 20; }
+  .modal { margin-top: 160px; width: calc(100% - 28px); background: var(--card); border: 1px solid var(--line2); border-radius: 6px; padding: 14px 12px 12px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.8); display: flex; flex-direction: column; gap: 8px; align-items: center; text-align: center; }
+  .modal .big { width: 26px; height: 26px; border-radius: 50%; border: 3px solid var(--text); box-sizing: border-box; }
+  .modal .got { height: 26px; padding: 0 22px; }
 </style>
