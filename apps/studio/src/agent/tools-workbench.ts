@@ -8,6 +8,7 @@ import { sha256Hex } from '@wubl/host';
 import type { Store } from '../state.svelte.ts';
 import { testModule, CHECK_IDS, type CheckId, type Expect, type Report } from '../bench/suite.ts';
 import { profileModule } from '../bench/profile.ts';
+import { regression } from '../bench/regress.ts';
 import { analyseModule, type AnalyseOptions, type Signal } from '../bench/analyse.ts';
 import { compareModules } from '../bench/compare.ts';
 import { encodeWav } from '@wubl/engine';
@@ -327,19 +328,20 @@ export const WORKBENCH_TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'compare_modules',
-    description: 'A/B two modules at matched loudness, in quarantine: two versions of one written module (version_b, or version and version_b), a draft against the installed one (code), or two different modules (module_b, or track_b and chain_b). The same material goes through both (instruments: a chord and a run, or notes; effects: a beat, noise or a sine), B is gain-matched to A by integrated loudness (DC offset taken out), and the result says the level offset taken out, B − A by band, crest and width changes, and a null test (B − A relative to A). attach ["audio"] for the matched renders, A then B.',
+    description: 'A/B two modules at matched loudness, in quarantine: two versions of one written module (version_b, or version and version_b), a draft against the installed one (code), or two different modules (module_b, or track_b and chain_b). The same material goes through both (instruments: a chord and a run, or notes; effects: a beat, noise or a sine), B is gain-matched to A by integrated loudness (DC offset taken out), and the result says the level offset taken out, B − A by band, crest and width changes, and a null test (B − A relative to A). preserve: true (or tolerances: loudness_db 1, tone_db 1.5, crest_db 1, width 0.05, envelope_pct 20, cpu_pct 25) turns it into a regression test between revisions: it also measures one note\'s attack and release and the CPU cost of both, and says for each aspect whether B kept A within tolerance. attach ["audio"] for the matched renders, A then B.',
     inputSchema: obj({
       ...TARGET, version: { type: 'integer', minimum: 1, description: 'A is this version of module' },
       module_b: { type: 'string' }, track_b: CHAIN_ARG, chain_b: { type: 'integer', minimum: 0, maximum: 8 }, version_b: { type: 'integer', minimum: 1, description: 'B is this version of module (A\'s module when module_b is left out)' },
       ...DRAFT, params: PARAMS, params_b: PARAMS,
       notes: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 127 }, maxItems: 16 }, input: { type: 'string', enum: ['mix', 'noise', 'sine'] }, seconds: { type: 'number', minimum: 0.5, maximum: 8 },
       attach: { type: 'array', items: { type: 'string', enum: ['audio'] } },
+      preserve: { type: 'object', description: 'regression check: tolerances B must keep against A (true for the defaults)', properties: { loudness_db: { type: 'number', minimum: 0 }, tone_db: { type: 'number', minimum: 0 }, crest_db: { type: 'number', minimum: 0 }, width: { type: 'number', minimum: 0 }, envelope_pct: { type: 'number', minimum: 0 }, cpu_pct: { type: 'number', minimum: 0 } }, additionalProperties: false },
     }),
     readOnly: true,
     // Draft code runs (sandboxed, in quarantine) as with create_module.
     consequential: true,
     async run(store, a) {
-      const { code, name, ...rest } = a;
+      const { code, name, preserve: _p, ...rest } = a;
       const A = await versioned(store, await target(store, rest, false), a.version);
       let B: Target & { v?: number | null };
       if (code !== undefined) B = await target(store, { code, name }, true);
@@ -366,7 +368,21 @@ export const WORKBENCH_TOOLS: readonly AgentTool[] = [
         await show(store, A.base, role, { error: msg });
         throw new ToolError(`compare failed: ${msg}`);
       }
-      const { audio, ...view } = c;
+      const { audio, ...base } = c;
+      let view: typeof base & { regression?: ReturnType<typeof regression> } = base;
+      if (a.preserve !== undefined) {
+        // Regression: also the envelope of one note (instruments) and the CPU cost, each against a tolerance.
+        const tol = a.preserve === true || typeof a.preserve !== 'object' ? {} : Object.fromEntries(Object.entries(a.preserve as Record<string, unknown>).map(([k, v]) => [k, numIn(v, 0, 1000, `preserve.${k}`)]));
+        const env = role === 'instrument'
+          ? await Promise.all([analyseModule(opener(store, A.t), { notes: [60], hold_s: 0.5 }), analyseModule(opener(store, B), { notes: [60], hold_s: 0.5 })]).then(([x, y]) => (x.envelope && y.envelope ? { a: x.envelope, b: y.envelope } : null)).catch(() => null)
+          : null;
+        const loadedRow = role === 'instrument' ? '4 notes held' : 'noise in';
+        const cpu = await Promise.all([profileModule(opener(store, A.t), { reps: 3 }), profileModule(opener(store, B), { reps: 3 })]).then(([x, y]) => {
+          const ra = x.rows.find((r) => r.scenario === loadedRow), rb = y.rows.find((r) => r.scenario === loadedRow);
+          return ra && rb ? { a: { ms: ra.ms_per_block, ci95: ra.ci95 }, b: { ms: rb.ms_per_block, ci95: rb.ci95 } } : null;
+        }).catch(() => null);
+        view = { ...view, regression: regression(c, env, cpu, tol) };
+      }
       await show(store, A.base, role, { compare: view });
       const want = Array.isArray(a.attach) ? a.attach : [];
       const media: Media[] = [];

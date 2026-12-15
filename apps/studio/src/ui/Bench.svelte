@@ -189,6 +189,12 @@
         <div><b>{c.a.peak_dbfs} → {c.b.peak_dbfs}</b><i>PEAK dBFS</i></div>
       </div>
       <p class="hint">{c.verdict}</p>
+      {#if c.regression}
+        <h4>REGRESSION <small>{c.regression.kept ? 'B keeps A within tolerance' : 'B changed something it should keep'}</small></h4>
+        <ul class="rows reg" data-bench-regression>
+          {#each c.regression.checks as k (k.aspect)}<li><span>{k.aspect}</span><span class="pill" class:ok={k.kept === true} class:bad={k.kept === false}>{k.kept === true ? 'KEPT' : k.kept === false ? 'CHANGED' : '—'}</span><b>{k.change}<small> / {k.tolerance}</small></b></li>{/each}
+        </ul>
+      {/if}
     {/if}
     {#if shown.versions.length > 1}
       <h4>VERSIONS</h4>
@@ -263,4 +269,7 @@
   .meter { position: relative; }
   .meter .spread { position: absolute; top: 50%; height: 2px; margin-top: -1px; background: var(--text); opacity: 0.7; }
   b small { font-weight: 400; opacity: 0.6; }
+  .reg .pill { font-size: 10px; letter-spacing: 0.08em; padding: 1px 6px; border: 1px solid var(--line); color: var(--muted); justify-self: start; }
+  .reg .pill.ok { color: var(--green); border-color: var(--green); }
+  .reg .pill.bad { color: var(--orange); border-color: var(--orange); }
 </style>

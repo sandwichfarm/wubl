@@ -1,6 +1,7 @@
 // What the BENCH pane shows: the module workbench's last result for one module.
 import type { Analysis } from './analyse.ts';
 import type { Profile } from './profile.ts';
+import type { Regression } from './regress.ts';
 import type { Report } from './suite.ts';
 import type { Comparison } from './compare.ts';
 
@@ -23,7 +24,7 @@ export interface BenchView {
   readonly profile?: Profile;
   readonly analysis?: Analysis;
   /** An A/B at matched loudness against another module or version (audio left out). */
-  readonly compare?: Omit<Comparison, 'audio'>;
+  readonly compare?: Omit<Comparison, 'audio'> & { readonly regression?: Regression };
   readonly patch?: { readonly from: string; readonly fromVersion: number | null; readonly added: number; readonly removed: number; readonly note?: string; readonly swapped: number };
   readonly error?: string;
 }

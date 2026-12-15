@@ -69,3 +69,20 @@ describe('profile_module, statistically', () => {
     expect(p.findings.join(' ')).toMatch(/stops rising after 8 notes/);
   });
 });
+
+describe('regression between module revisions', async () => {
+  const { regression } = await import('../src/bench/regress.ts');
+  const same = { matched_gain_db: 0.2, tone_db: [{ band: 'low', db: 0.3 }], crest_change_db: 0.1, width_change: 0, null_db: -45 };
+  it('a revision that only changes code style keeps everything', () => {
+    const r = regression(same, { a: { attack_ms: 5, release_ms: 300 }, b: { attack_ms: 5.2, release_ms: 310 } }, { a: { ms: 0.2, ci95: [0.18, 0.22] }, b: { ms: 0.21, ci95: [0.19, 0.23] } });
+    expect(r.kept).toBe(true);
+  });
+  it('flags timbre, loudness, envelope and CPU changes against configurable tolerances', () => {
+    const r = regression({ matched_gain_db: -2.5, tone_db: [{ band: 'high', db: 3 }], crest_change_db: 0.2, width_change: 0, null_db: -12 },
+      { a: { attack_ms: 5, release_ms: 300 }, b: { attack_ms: 5, release_ms: 600 } }, { a: { ms: 0.2, ci95: [0.19, 0.21] }, b: { ms: 0.5, ci95: [0.48, 0.52] } });
+    expect(r.kept).toBe(false);
+    const changed = r.checks.filter((c) => c.kept === false).map((c) => c.aspect);
+    expect(changed).toEqual(['perceived loudness', 'timbre (tone by band, matched)', 'envelope release', 'CPU (ms per block)']);
+    expect(regression({ ...same, tone_db: [{ band: 'high', db: 3 }], null_db: -12 }, null, null, { tone_db: 4 }).kept).toBe(true);
+  });
+});
