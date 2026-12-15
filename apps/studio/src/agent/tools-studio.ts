@@ -67,8 +67,8 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'clip',
-    description: 'Work on the clip in a track\'s slot: create (bars), delete, duplicate (into the next free slot), rename, length (bars), copy / cut / paste (paste goes into track+slot), move (to_track, to_slot; copy: true keeps the original; a move swaps), launch, stop (the track), quantise (grid 4, 8, 16 or 32 = 1/N notes, default 16), legato, transpose (semitones).',
-    inputSchema: obj({ action: enumOf(CLIP_ACTIONS), track: T, slot: S, to_track: T, to_slot: S, copy: { type: 'boolean' }, name: { type: 'string', maxLength: 24 }, bars: { type: 'integer', minimum: 1, maximum: 16 }, semitones: { type: 'integer', minimum: -48, maximum: 48 }, grid: { type: 'integer', enum: [4, 8, 16, 32] } }, ['action', 'track', 'slot']),
+    description: 'Work on the clip in a track\'s slot: create (bars), delete, duplicate (into the next free slot), rename, length (bars), copy / cut / paste (paste goes into track+slot), move (to_track, to_slot; copy: true keeps the original; a move swaps), launch, stop (the track), quantise (grid 4, 8, 16 or 32 = 1/N notes, default 16; triplet: true for the triplet grid; strength 1–100 %, default 100; ends keep (default) or snap), legato, transpose (semitones).',
+    inputSchema: obj({ action: enumOf(CLIP_ACTIONS), track: T, slot: S, to_track: T, to_slot: S, copy: { type: 'boolean' }, name: { type: 'string', maxLength: 24 }, bars: { type: 'integer', minimum: 1, maximum: 16 }, semitones: { type: 'integer', minimum: -48, maximum: 48 }, grid: { type: 'integer', enum: [4, 8, 16, 32] }, triplet: { type: 'boolean' }, strength: { type: 'integer', minimum: 1, maximum: 100 }, ends: { type: 'string', enum: ['keep', 'snap'] } }, ['action', 'track', 'slot']),
     run(store, a) {
       const act = oneOf(a.action, CLIP_ACTIONS, 'action');
       const track = track0(a.track), slot = slot0(a.slot);
@@ -86,7 +86,7 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
         case 'move': store.dropClip({ track, slot }, { track: track0(a.to_track), slot: slot0(a.to_slot) }, opt(a.copy, (v) => bool(v, 'copy')) ?? false); break;
         case 'launch': void store.studio.resume(); store.studio.scheduler.launch(track, slot); break;
         case 'stop': store.stopTrack(track); break;
-        case 'quantise': store.quantise(TICKS_PER_BAR / (opt(a.grid, (v) => intIn(v, 4, 32, 'grid')) ?? 16)); break;
+        case 'quantise': store.quantise(TICKS_PER_BAR / Number(opt(a.grid, (v) => oneOf(String(v), ['4', '8', '16', '32'], 'grid')) ?? 16), { triplet: opt(a.triplet, (v) => bool(v, 'triplet')), strength: (opt(a.strength, (v) => intIn(v, 1, 100, 'strength')) ?? 100) / 100, ends: opt(a.ends, (v) => oneOf(v, ['keep', 'snap'], 'ends')) }); break;
         case 'legato': store.legato(); break;
         case 'transpose': store.transpose(intIn(a.semitones, -48, 48, 'semitones')); break;
       }

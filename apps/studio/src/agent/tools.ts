@@ -12,6 +12,7 @@ import { isLocalKind, moduleHtml } from '../modules.ts';
 import type { Store } from '../state.svelte.ts';
 import { MODULE_GUIDE } from './prompt.ts';
 import { beats, bool, intIn, numIn, obj, opt, slot0, str, ToolError, track0, type AgentTool } from './args.ts';
+import { LIBRARY_TOOLS } from './tools-library.ts';
 import { STUDIO_TOOLS } from './tools-studio.ts';
 import { ARRANGE_TOOLS } from './tools-arrange.ts';
 
@@ -271,6 +272,7 @@ export const TOOLS: readonly AgentTool[] = [
   },
   ...STUDIO_TOOLS,
   ...ARRANGE_TOOLS,
+  ...LIBRARY_TOOLS,
 ];
 
 /** Run a tool by name; errors come back as `{ error }` so every adapter can hand them to the agent. */

@@ -4,7 +4,7 @@ Every action a person can take in wubl, and the agent tool that does the same. G
 `apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
 Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
 
-121 of 126 actions have a tool; the rest say why not.
+142 of 148 actions have a tool; the rest say why not.
 
 | Area | Action | A person | Agent tool | Note |
 |---|---|---|---|---|
@@ -134,3 +134,25 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Agent | Provider, key, model, connections | AGENT › MODEL / CONNECT | — | credentials and connections stay the person's to set |
 | Misc | Finder, keyboard help | /, ⌘K, ? | — | ways to find actions; agents get the tool list |
 | Misc | Plug in MIDI hardware | a controller | — | hardware; play_notes covers what it plays |
+| Projects | List and search saved projects | PROJECTS panel list, search | `projects.list` |  |
+| Projects | New project | PROJECTS › NEW | `projects.new` |  |
+| Projects | Open a saved project | PROJECTS › OPEN | `projects.open` |  |
+| Projects | Duplicate a project | PROJECTS › DUPLICATE | `projects.duplicate` |  |
+| Projects | Rename a project | PROJECTS › RENAME | `projects.rename` |  |
+| Projects | Delete a project | PROJECTS › DELETE | `projects.delete` |  |
+| Projects | Save a version | PROJECTS › SAVE VERSION | `projects.save_version` |  |
+| Projects | List versions | PROJECTS versions list | `projects.list_versions` |  |
+| Projects | Restore a version | PROJECTS versions › restore | `projects.restore_version` |  |
+| Projects | Share a project | SHARE (clipboard) | — | copies to the person's clipboard; project.save returns the same text |
+| Export | Export stems | EXPORT dialog › stems | `export_stems` |  |
+| Discovery | Search modules and presets | browser search | `presets.search` |  |
+| Discovery | Preview a module or preset | browser ▶ | `preview` |  |
+| Discovery | List presets | preset list | `presets.list` |  |
+| Discovery | Apply a preset | preset ◀ ▶, click a preset | `presets.apply` |  |
+| Discovery | Save a preset | preset SAVE | `presets.save` |  |
+| Discovery | Delete a preset | preset DELETE | `presets.delete` |  |
+| MIDI | MIDI learn a control | MIDI LEARN, move a controller | `midi_map.map` |  |
+| MIDI | List MIDI mappings | MIDI LEARN panel | `midi_map.list` |  |
+| MIDI | Clear a MIDI mapping | MIDI LEARN › clear | `midi_map.clear` |  |
+| Notes | Quantise with options | QUANTISE popover | `clip.quantise` |  |
+| History | Undo an agent turn | agent UNDO THIS TURN | `history.goto` |  |
