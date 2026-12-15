@@ -28,7 +28,8 @@ function writeAtomic(file, text) {
 }
 
 /** `dir`: where the files go (the app's profile folder, `chatgpt/` inside it). `openExternal`: the system browser. */
-function chatgptHost(dir, { openExternal, port = PORT, timeoutMs = TIMEOUT_MS } = {}) {
+/** `fetch`: Electron's net.fetch in the app (Chromium's network stack: system proxy and certificates); Node's in tests. */
+function chatgptHost(dir, { openExternal, port = PORT, timeoutMs = TIMEOUT_MS, fetch: fetchImpl = globalThis.fetch } = {}) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   let pending = null;
 
@@ -124,11 +125,18 @@ function chatgptHost(dir, { openExternal, port = PORT, timeoutMs = TIMEOUT_MS } 
     if (typeof url !== 'string' || !url.startsWith('https://auth.openai.com/') || url.length > 2048) throw new Error('Not an OpenAI sign-in endpoint');
     if (method !== 'GET' && method !== 'POST') throw new Error('Invalid method');
     if (body !== undefined && (typeof body !== 'string' || body.length > 16384)) throw new Error('Invalid body');
-    const res = await fetch(url, {
+    let res;
+    try {
+      res = await fetchImpl(url, {
       method, redirect: 'error', signal: AbortSignal.timeout(20_000),
       headers: { Accept: 'application/json', ...(body !== undefined ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}) },
       ...(body !== undefined ? { body } : {}),
-    });
+      });
+    } catch (e) {
+      // Say why: 'fetch failed' alone hides the DNS, proxy or certificate error underneath.
+      const why = e && e.cause ? (e.cause.code || e.cause.message || String(e.cause)) : (e && e.message) || String(e);
+      throw new Error(`OpenAI sign-in request failed: ${why}`);
+    }
     return { status: res.status, body: await res.text() };
   }
 

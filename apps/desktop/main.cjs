@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, systemPreferences, clipboard, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, systemPreferences, clipboard, shell, net } = require('electron');
 const { join } = require('node:path');
 const { serve } = require('./server.cjs');
 const { engine } = require('./bridge.cjs');
@@ -80,7 +80,7 @@ async function open() {
     clipboard.writeText(text);
   });
   // Sign in with ChatGPT: the host id, the sealed sign-in files (0600) and the loopback callback (chatgpt.cjs).
-  chatgpt = chatgptHost(join(profile,'chatgpt'),{openExternal:u => shell.openExternal(u)});
+  chatgpt = chatgptHost(join(profile,'chatgpt'),{openExternal:u => shell.openExternal(u),fetch:(u,o) => net.fetch(u,o)});
   const cg = (name,fn) => ipcMain.handle(`chatgpt:${name}`,(e,...a) => { if (!trusted(e)) throw new Error('Invalid ChatGPT request'); return fn(...a); });
   cg('host',() => chatgpt.hostId());
   cg('read',id => chatgpt.read(id));

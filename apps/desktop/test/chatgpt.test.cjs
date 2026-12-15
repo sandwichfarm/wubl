@@ -139,7 +139,7 @@ test('usage opens ChatGPT usage settings', async t => {
 test('auth: only OpenAI sign-in endpoints, GET or POST with a string body', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'wubl-chatgpt-auth-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const host = chatgptHost(dir, { openExternal: async () => {} });
+  const host = chatgptHost(dir, { openExternal: async () => {}, fetch: (...x) => globalThis.fetch(...x) });
   await assert.rejects(host.auth({ url: 'https://api.openai.com/v1/models' }), /Not an OpenAI sign-in endpoint/);
   await assert.rejects(host.auth({ url: 'https://auth.openai.com.evil.test/x' }), /Not an OpenAI sign-in endpoint/);
   await assert.rejects(host.auth({ url: 'https://auth.openai.com/x', method: 'DELETE' }), /Invalid method/);
@@ -152,4 +152,6 @@ test('auth: only OpenAI sign-in endpoints, GET or POST with a string body', asyn
   assert.deepEqual(r, { status: 200, body: '{"ok":1}' });
   assert.equal(seen.init.headers['Content-Type'], 'application/x-www-form-urlencoded');
   assert.equal(seen.init.redirect, 'error');
+  globalThis.fetch = async () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } }); };
+  await assert.rejects(host.auth({ url: 'https://auth.openai.com/x' }), /OpenAI sign-in request failed: ENOTFOUND/);
 });
