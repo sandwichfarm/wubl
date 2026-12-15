@@ -76,6 +76,13 @@ Every conversation is saved in IndexedDB `wubl-agent`. Each one has a small `met
   its context, and the log marks where it was picked up (`RESUMED · N MESSAGES KEPT`). Claude's own blocks,
   thinking included, are sent back verbatim while it stays on Claude. Switching connection mid-conversation
   carries the context over and draws a line in the log. UNDO THIS TURN is offered only for turns of this session.
+- **While it works:** the last row of the log shows what the agent is doing (`thinking…`, or the tool it is
+  running) and for how long, with an animated level meter. The header and the **AGENT** tab show a smaller meter or
+  a pulsing dot, so a turn running behind another view is still visible. Animations stop under
+  `prefers-reduced-motion`.
+- **When a turn ends:** the log scrolls down only as far as the top of the agent's last reply (or error), so a long
+  reply or a big turn card never hides it. The turn card lists up to four calls and folds the rest behind
+  **+ N MORE**. Scrolling up while the agent works stops the log from following; sending a message starts it again.
 - **Clearing:** conversations have a **BUDGET** (10, 50 or 200 MB, or AUTO; 50 MB by default). The least recently
   used ones are cleared:
   - when the conversations go past the budget;

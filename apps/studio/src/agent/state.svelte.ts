@@ -235,6 +235,8 @@ export class AgentPanel {
       this.store.flash(`could not save the conversation: ${e instanceof Error ? e.message : String(e)}`);
     }
     await this.refresh();
+    // The title may have just been taken from the first message: redraw the header.
+    this.version++;
   }
 
   async refresh(): Promise<void> {
@@ -251,6 +253,8 @@ export class AgentPanel {
   get tombstones(): ConvMeta[] { return this.list.filter((m) => m.cleared).sort((a, b) => b.cleared! - a.cleared!); }
   get bytesUsed(): number { return this.list.filter((m) => !m.cleared).reduce((s, m) => s + m.bytes, 0); }
   running(id: string): boolean { void this.version; return (this.live.get(id) ?? (this.current.id === id ? this.current : null))?.busy ?? false; }
+  /** Some conversation, open or in the background, has a turn running. */
+  get working(): boolean { void this.version; return this.current.busy || [...this.live.values()].some((c) => c.busy); }
 
   newConversation(): void {
     this.park();
