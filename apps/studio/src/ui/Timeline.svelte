@@ -4,6 +4,9 @@
   import { snapTick, type Store } from '../state.svelte.ts';
   import { dragGesture, openMenu, SEP } from './gesture.ts';
   import { automationMenu, trackMenu, trackTarget } from './menus.ts';
+  import ParamPicker from './ParamPicker.svelte';
+  import { paramLabel } from './param-label.ts';
+  import type { AutoSel } from '../state.svelte.ts';
   import { audioFiles, carriesFiles, importFiles } from './audio-ui.ts';
 
   let { store }: { store: Store } = $props();
@@ -314,15 +317,21 @@
   /** The selected automation point (⌫ deletes it). */
   let autoSel = $state<{ device: string; param: string; tick: number } | null>(null);
   let autoDrag = $state<{ device: string; param: string; from: number; to: AutoPoint } | null>(null);
-  const shownLane = (i: number) => store.autoShown[store.project.tracks[i]?.id ?? ''] ?? null;
   const AUTO_ROW = 64;
   const allShown = $derived(store.allAutoShown);
-  const trackRows = $derived(store.project.tracks.map((t) => `minmax(26px, 1fr)${store.autoShown[t.id] ? ` ${AUTO_ROW}px` : ''}`).join(' '));
+  const everyShown = $derived(store.everyAutomatedShown);
+  const trackRows = $derived(store.project.tracks.map((t) => `minmax(26px, 1fr)${(store.autoShown[t.id] ?? []).map(() => ` ${AUTO_ROW}px`).join('')}`).join(' '));
+  /** The open lane picker: which track, which lane it re-points (null: it adds one), and the button it hangs from. */
+  let picker = $state<{ track: number; lane: AutoSel | null; anchor: DOMRect } | null>(null);
+  function openPicker(e: MouseEvent, track: number, lane: AutoSel | null) {
+    e.stopPropagation();
+    const anchor = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    picker = picker && picker.track === track && picker.lane?.device === lane?.device && picker.lane?.param === lane?.param ? null : { track, lane, anchor };
+  }
+  const specOf = (i: number, sel: AutoSel) => { const l = store.automatable(i); const o = l.find((x) => x.device === sel.device && x.param === sel.param); return o ? { ...o, name: paramLabel(l, o) } : undefined; };
 
-  function laneInfo(i: number) {
-    const sel = shownLane(i);
-    if (!sel) return null;
-    const spec = store.automatable(i).find((x) => x.device === sel.device && x.param === sel.param);
+  function laneInfo(i: number, sel: AutoSel) {
+    const spec = specOf(i, sel);
     const pts = autoLane(arr, sel.device, sel.param)?.points ?? [];
     const d = autoDrag && autoDrag.device === sel.device && autoDrag.param === sel.param ? autoDrag : null;
     const shown = d ? [...pts.filter((p) => p.tick !== d.from && p.tick !== d.to.tick), d.to].sort((a, b) => a.tick - b.tick) : pts;
@@ -342,8 +351,8 @@
     return { tick, value: Math.round(v * 1000) / 1000 };
   }
 
-  function autoLanePointer(e: PointerEvent, i: number) {
-    const L = laneInfo(i);
+  function autoLanePointer(e: PointerEvent, i: number, sel: AutoSel) {
+    const L = laneInfo(i, sel);
     if (!L || e.button !== 0 || e.ctrlKey) return;
     const p = autoAt(e, e.currentTarget as HTMLElement, L.min, L.max, e.shiftKey);
     store.track = i;
@@ -351,8 +360,8 @@
     autoSel = { device: L.device, param: L.param, tick: p.tick };
   }
 
-  function autoPointPointer(e: PointerEvent, i: number, p: AutoPoint) {
-    const L = laneInfo(i);
+  function autoPointPointer(e: PointerEvent, i: number, sel: AutoSel, p: AutoPoint) {
+    const L = laneInfo(i, sel);
     if (!L || e.button !== 0 || e.ctrlKey) return;
     e.stopPropagation();
     store.track = i;
@@ -376,21 +385,25 @@
   }
 
   /** Whether a (module, param) lane is on screen: a hidden lane's selected point is never deleted by ⌫. */
-  const autoVisible = (x: { device: string; param: string }) => Object.values(store.autoShown).some((s) => s.device === x.device && s.param === x.param);
+  const autoVisible = (x: AutoSel) => Object.values(store.autoShown).some((ls) => ls.some((s) => s.device === x.device && s.param === x.param));
 
   /** Right-click on an automation lane (or one of its points). */
-  function autoLaneMenu(e: MouseEvent, i: number, p?: AutoPoint) {
-    const L = laneInfo(i);
-    if (!L) { e.preventDefault(); return; }
+  function autoLaneMenu(e: MouseEvent, i: number, sel: AutoSel, p?: AutoPoint) {
+    const L = laneInfo(i, sel);
     const t = store.project.tracks[i]!;
     store.track = i;
     if (p) autoSel = { device: L.device, param: L.param, tick: p.tick };
-    const others = store.automatable(i).filter((o) => !(o.device === L.device && o.param === L.param) && (autoLane(arr, o.device, o.param)?.points.length ?? 0) > 0);
+    const all = store.automatable(i);
+    const others = all.filter((o) => !store.laneShown(i, o) && (autoLane(arr, o.device, o.param)?.points.length ?? 0) > 0);
+    const many = store.lanesOf(i).length > 1;
     openMenu(store, e, `automation · ${t.name} · ${L.spec ? `${L.spec.module} · ${L.spec.name}` : L.param}`, [
       p ? { label: `Delete point (${fmtVal(p.value)})`, hint: '⌥CLICK', danger: true, run: () => { store.removeAutoPoint(L.device, L.param, p.tick); autoSel = null; } } : null,
       p ? SEP : null,
-      ...others.slice(0, 6).map((o) => ({ label: `Show ${o.module} · ${o.name}`, hint: '●', run: () => { store.showAutomation(i, true, { device: o.device, param: o.param }); autoSel = null; } })),
+      ...others.slice(0, 6).map((o) => ({ label: `Also show ${o.module} · ${paramLabel(all, o)}`, hint: '●', run: () => { store.showAutomation(i, true, { device: o.device, param: o.param }); autoSel = null; } })),
+      others.length > 1 ? { label: `Show all ${t.name}'s automated lanes`, run: () => store.showAutomated(i, true) } : null,
       others.length ? SEP : null,
+      { label: 'Hide this lane', hint: '×', run: () => { store.hideAutoLane(i, sel); autoSel = null; } },
+      many ? { label: 'Only this lane', run: () => { store.onlyAutoLane(i, sel); autoSel = null; } } : null,
       { label: 'Clear this lane', danger: true, run: L.shown.length ? () => { store.clearAutomation(L.device, L.param); autoSel = null; } : undefined },
       SEP,
       ...automationMenu(store, i),
@@ -411,8 +424,11 @@
     <div class="tlabel" title="Tempo changes: click the row to add one">TEMPO</div>
     <div class="corner row">
       <button class="autoall" class:on={allShown} class:some={!allShown && Object.keys(store.autoShown).length > 0} aria-pressed={allShown} data-auto-all
-        title={allShown ? 'Hide every automation lane (⇧A)' : 'Show every track’s automation lane (⇧A)'}
+        title={allShown ? 'Hide every automation lane (⇧A)' : 'Show a lane on every track (⇧A)'}
         onclick={() => store.showAllAutomation()}>{allShown ? '▾' : '▸'} AUTOMATION</button>
+      <button class="autox every" class:on={everyShown} aria-pressed={everyShown} data-auto-every disabled={!(arr.automation ?? []).some((l) => l.points.length > 0)}
+        title="Show every automated param as its own lane, side by side (⌥⇧A)" aria-label="Show every automated lane" onclick={() => store.showAutomated(null, true)}>≡</button>
+      <button class="autox" data-auto-none disabled={!store.anyAutoShown} title="Hide every automation lane" aria-label="Hide every automation lane" onclick={() => store.showAllAutomation(false)}>✕</button>
       <button class="loopbtn" class:on={loop.on} aria-pressed={loop.on} title="Loop the brace (L loops the selected region)" onclick={() => store.toggleLoop()}>⟲ LOOP {Math.floor(loop.startTick / BAR) + 1}–{Math.floor(loop.endTick / BAR) + 1}</button>
     </div>
     {#each store.project.tracks as t, i (t.id)}
@@ -429,18 +445,24 @@
         <button class="at" class:open={!!store.autoShown[t.id]} class:has={autoN > 0} style:--c={t.color} aria-pressed={!!store.autoShown[t.id]} aria-label={`${t.name} automation`}
           title={`${store.autoShown[t.id] ? 'Hide' : 'Show'} automation${autoN ? ` · ${autoN} param${autoN > 1 ? 's' : ''} automated` : ''}`} data-auto-toggle={i} data-auto-count={autoN} onclick={() => store.showAutomation(i)}>A</button>
       </div>
-      {#if store.autoShown[t.id]}
-        {@const sel = store.autoShown[t.id]!}
-        {@const opts = store.automatable(i)}
-        <div class="ahead" style:--c={t.color} data-auto-head={i}>
-          <b>↳ {t.name} AUTOMATION</b>
-          <select aria-label={`${t.name} automation param`} value={`${sel.device}\u0000${sel.param}`} onchange={(e) => { const [device, param] = (e.currentTarget as HTMLSelectElement).value.split('\u0000'); store.showAutomation(i, true, { device: device!, param: param! }); autoSel = null; }}>
-            {#each opts as o (o.device + o.param)}<option value={`${o.device}\u0000${o.param}`}>{o.module} · {o.name}</option>{/each}
-            {#if !opts.some((o) => o.device === sel.device && o.param === sel.param)}<option value={`${sel.device}\u0000${sel.param}`}>{sel.param}</option>{/if}
-          </select>
-          <span class="hint">click add · drag move · ⌫ delete · right-click</span>
+      {#each store.autoShown[t.id] ?? [] as sel, k (sel.device + sel.param)}
+        {@const spec = specOf(i, sel)}
+        {@const n = autoLane(arr, sel.device, sel.param)?.points.length ?? 0}
+        {@const lanes = store.lanesOf(i).length}
+        <div class="ahead" class:first={k === 0} style:--c={t.color} data-auto-head={i} data-auto-param={sel.param}>
+          <div class="arow">
+            <b>{k === 0 ? `↳ ${t.name}` : '↳'}</b>
+            <span class="acount">{n ? `${n} pt${n > 1 ? 's' : ''}` : 'empty'}</span>
+            {#if k === lanes - 1}<button class="ax" title="Add another lane under this one" aria-label={`Add a ${t.name} automation lane`} data-auto-add={i} onclick={(e) => openPicker(e, i, null)}>+</button>{/if}
+            <button class="ax" title="Hide this lane" aria-label={`Hide the ${spec?.name ?? sel.param} lane`} data-auto-close onclick={() => { store.hideAutoLane(i, sel); autoSel = null; }}>×</button>
+          </div>
+          <button class="apick" class:auto={n > 0} class:open={picker?.track === i && picker.lane?.device === sel.device && picker.lane?.param === sel.param}
+            aria-label={`${t.name} automation param`} aria-haspopup="listbox" data-auto-pick={i} title="Pick the param this lane draws (type to filter)"
+            onclick={(e) => openPicker(e, i, sel)}>
+            <span class="pm">{spec?.module ?? '?'}</span><span class="pn">{spec?.name ?? sel.param}</span><span class="caret">▾</span>
+          </button>
         </div>
-      {/if}
+      {/each}
     {/each}
   </div>
 
@@ -510,31 +532,35 @@
           <span class="take" style:left={pct(k.startTick)} style:width={pct(k.lengthTicks)}>● {t.slots[k.slot]?.name ?? ''}</span>
         {/each}
       </div>
-      {#if store.autoShown[t.id]}
-        {@const L = laneInfo(i)!}
+      {#each store.autoShown[t.id] ?? [] as sel (sel.device + sel.param)}
+        {@const L = laneInfo(i, sel)}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div class="alane" style:--c={t.color} data-auto-lane={i} onpointerdown={(e) => autoLanePointer(e, i)} oncontextmenu={(e) => autoLaneMenu(e, i)}>
+        <div class="alane" style:--c={t.color} data-auto-lane={i} data-auto-param={sel.param} onpointerdown={(e) => autoLanePointer(e, i, sel)} oncontextmenu={(e) => autoLaneMenu(e, i, sel)}>
+          <span class="atag">{L.spec ? `${L.spec.module} · ${L.spec.name}` : L.param}</span>
           <svg viewBox={`0 0 ${total} 1`} preserveAspectRatio="none" aria-hidden="true">
             {#if L.line}<polyline points={L.line} vector-effect="non-scaling-stroke" />{/if}
           </svg>
           {#each L.shown as p (p.tick)}
             <button class="ap" class:sel={autoSel?.device === L.device && autoSel.param === L.param && autoSel.tick === p.tick} style:left={pct(p.tick)} style:top={`${L.y(p.value) * 100}%`}
               data-auto-point={p.tick} aria-label={`${L.spec?.name ?? L.param} ${fmtVal(p.value)} at bar ${Math.round((p.tick / BAR + 1) * 100) / 100}`} title={`${fmtVal(p.value)} · ⌥click: remove`}
-              data-menu onpointerdown={(e) => autoPointPointer(e, i, p)} oncontextmenu={(e) => autoLaneMenu(e, i, p)}></button>
+              data-menu onpointerdown={(e) => autoPointPointer(e, i, sel, p)} oncontextmenu={(e) => autoLaneMenu(e, i, sel, p)}></button>
           {/each}
         </div>
-      {/if}
+      {/each}
     {/each}
     {#if loopShown.on}<span class="loopzone" style:left={pct(loopShown.startTick)} style:width={pct(loopShown.endTick - loopShown.startTick)}></span>{/if}
     <span class="cue" style:left={pct(store.cue)}></span>
     {#if playhead !== null}<span class="playhead" style:left={pct(playhead)}></span>{/if}
   </div>
 </div>
+{#if picker}
+  <ParamPicker {store} track={picker.track} lane={picker.lane} anchor={picker.anchor} onclose={() => { picker = null; autoSel = null; }} />
+{/if}
 
 <style>
   /* Scrolls up and down when automation lanes make it taller than the pane; ruler, tempo and markers stay pinned. */
   .tl { flex: 1; min-height: 0; display: flex; align-items: flex-start; overflow: hidden auto; overscroll-behavior: contain; font-family: var(--mono); font-size: 11px; user-select: none; }
-  .heads { width: 150px; flex-shrink: 0; display: grid; min-height: 100%; border-right: 1px solid var(--line); }
+  .heads { width: 190px; flex-shrink: 0; display: grid; grid-template-columns: minmax(0, 1fr); min-height: 100%; border-right: 1px solid var(--line); }
   .area { position: relative; flex: 1; min-width: 0; display: grid; min-height: 100%; overflow: clip; }
   .heads > :nth-child(1), .ruler { position: sticky; top: 0; z-index: 5; }
   .heads > :nth-child(2), .tempo { position: sticky; top: 22px; z-index: 5; }
@@ -552,10 +578,20 @@
   .at { position: relative; border: 0; border-radius: 2px; padding: 1px 4px; font: 800 8.5px var(--mono); background: #22222A; color: var(--muted); flex-shrink: 0; }
   .at.has { color: var(--text); box-shadow: inset 0 -2px 0 var(--c); }
   .at.open { background: var(--c); color: var(--ground); box-shadow: none; }
-  .ahead { display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 0 6px; min-width: 0; overflow: hidden; background: #0C0C0F; border-bottom: 1px solid #17171C; }
-  .ahead b { font: 800 9px var(--mono); letter-spacing: 0.08em; color: var(--c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .ahead select { width: 100%; height: 18px; border: 1px solid var(--line2); border-radius: 2px; background: var(--cell); color: var(--text); font: 700 9.5px var(--mono); padding: 0 2px; }
-  .ahead .hint { font: 9px var(--mono); color: #5A5A66; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ahead { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 0 6px 0 10px; min-width: 0; overflow: hidden; background: #0C0C0F; border-bottom: 1px solid #17171C; box-shadow: inset 3px 0 0 color-mix(in srgb, var(--c) 45%, transparent); }
+  .arow { display: flex; align-items: center; gap: 4px; min-width: 0; }
+  .arow b { flex: 1; min-width: 0; font: 800 9px var(--mono); letter-spacing: 0.08em; color: var(--c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .acount { font: 700 8.5px var(--mono); color: #5A5A66; white-space: nowrap; }
+  .ax { width: 15px; height: 15px; flex-shrink: 0; border: 0; border-radius: 2px; padding: 0; background: #1C1C22; color: var(--muted); font: 800 11px/15px var(--mono); }
+  .ax:hover { background: var(--c); color: var(--ground); }
+  .apick { display: flex; align-items: center; gap: 5px; width: 100%; height: 20px; border: 1px solid var(--line2); border-radius: 2px; background: var(--cell); color: var(--text); padding: 0 4px 0 6px; text-align: left; font: 700 9.5px var(--mono); min-width: 0; }
+  .apick:hover, .apick.open { border-color: var(--c); }
+  .apick.auto { border-left: 3px solid var(--c); }
+  .apick .pm { flex-shrink: 0; max-width: 52px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #6A6A76; }
+  .apick.auto .pm { color: var(--c); }
+  .apick .pn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .apick .caret { color: #6A6A76; font-size: 8px; }
+  .atag { position: absolute; left: 4px; top: 3px; z-index: 1; padding: 0 4px; border-radius: 2px; background: rgba(10, 10, 12, 0.8); color: var(--c); font: 800 8.5px/13px var(--mono); pointer-events: none; white-space: nowrap; }
   .alane { position: relative; border-bottom: 1px solid #17171C; background: #0A0A0C; background-image: linear-gradient(90deg, #17171C 1px, transparent 1px); background-size: calc(100% / var(--bars)) 100%; cursor: crosshair; }
   .alane svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   .alane polyline { fill: none; stroke: var(--c); stroke-width: 2; }
@@ -570,6 +606,10 @@
   .autoall { background: #1C1C22; color: var(--muted); }
   .autoall.on { color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
   .autoall.some { color: var(--text); }
+  .corner.row .autox { flex: 0 0 auto; width: 16px; padding: 0; background: #1C1C22; color: var(--muted); font-size: 10px; }
+  .corner.row .autox:hover:not(:disabled) { color: var(--text); background: #2A2A33; }
+  .corner.row .autox:disabled { color: #3A3A44; }
+  .autox.every.on { color: var(--text); box-shadow: inset 0 0 0 1px var(--text); }
   .loopbtn.on { color: var(--orange); box-shadow: inset 0 0 0 1px var(--orange); }
   .head { display: flex; align-items: center; gap: 3px; padding: 0 5px 0 0; border-bottom: 1px solid #17171C; background: #0F0F12; min-width: 0; }
   .head.sel { background: #16161B; }
