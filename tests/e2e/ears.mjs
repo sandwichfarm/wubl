@@ -1,0 +1,236 @@
+// Headless e2e and benchmark for the agent-native tools (listen, compose, transform, batch, context, variants, modes).
+// Never opens a visible window.
+//
+// The integrated agent (Claude Messages API, stubbed: no key, no network) replays fixed scenarios of tool calls; the
+// studio runs them for real. Every request the stub receives is measured: tool-definition bytes, each call's input
+// and each result, so the same scenarios give the cost of a task with the classic tools and with the new ones.
+// Run against any build: on a build without the new tools only the classic scenarios run (the "before" numbers).
+//
+//   node tests/e2e/ears.mjs                         (expects apps/studio/dist to be built)
+//   WUBL_ROOT=../wubl-baseline node tests/e2e/ears.mjs   the same scenarios against another checkout (before)
+//   WUBL_BENCH_OUT=bench.json                        write the measurements
+//   WUBL_SHOTS=1                                     also write docs/screenshots/agent-ears-*.png
+import { spawn } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const here = join(dirname(fileURLToPath(import.meta.url)), '../..');
+const root = process.env.WUBL_ROOT ? resolve(process.env.WUBL_ROOT) : here;
+const shots = process.env.WUBL_SHOTS === '1';
+const PORT = process.env.WUBL_PORT ?? '4317';
+const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview', ...(process.env.WUBL_PORT ? ['--port', PORT, '--strictPort'] : [])], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+let failures = 0;
+const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; };
+const tok = (s) => Math.ceil(s.length / 4);
+
+// ---------------------------------------------------------------- scenarios
+// A 2-bar groove: what an agent has to say with write_clip, and what it says with write_pattern.
+const GROOVE = { KICK: 'X... ..x. X... ..x. X... ..x. X..x ..x.', SNARE: '.... X... .... X... .... X... .... X..o', CH: 'x.x. x.xx x.x. x.xx x.x. x.xx x.x. xxxx', OH: '.... ..X. .... ..X. .... ..X. .... ..X.' };
+const VOICE = { KICK: 36, SNARE: 37, CH: 38, OH: 39 };
+const VEL = { X: 1, x: 0.8, o: 0.35 };
+function grooveNotes() {
+  const out = [];
+  for (const [row, s] of Object.entries(GROOVE)) {
+    [...s.replace(/\s/g, '')].forEach((ch, i) => { if (VEL[ch]) out.push({ start: i / 4, length: 0.25, pitch: VOICE[row], velocity: VEL[ch] }); });
+  }
+  return out.sort((a, b) => a.start - b.start || a.pitch - b.pitch);
+}
+// F#m9 Dmaj7 Aadd9 E6, voiced by hand the way an agent would have to.
+const CHORDS = [[54, 57, 61, 64, 68], [54, 57, 61, 62], [57, 59, 61, 64], [56, 59, 61, 64]];
+const chordNotes = () => CHORDS.flatMap((c, i) => c.map((pitch) => ({ start: i * 4, length: 4, pitch, velocity: 0.7 })));
+const BASS = [{ start: 0, length: 0.5, pitch: 42 }, { start: 0.75, length: 0.25, pitch: 42 }, { start: 1.5, length: 0.5, pitch: 45 }, { start: 2.5, length: 0.5, pitch: 42 }, { start: 4, length: 0.5, pitch: 38 }, { start: 5.5, length: 0.5, pitch: 38 }, { start: 6.5, length: 0.5, pitch: 40 }, { start: 7.5, length: 0.25, pitch: 40 }];
+
+const SCENARIOS = [
+  {
+    id: 'groove', task: 'Write a 2-bar house groove (kick, snare, closed and open hats, accents and a ghost)',
+    classic: [['write_clip', { track: 1, slot: 7, bars: 2, notes: grooveNotes() }]],
+    new: [['write_pattern', { track: 1, slot: 8, grid: 16, bars: 2, pattern: GROOVE }]],
+  },
+  {
+    id: 'chords', task: 'Write F#m9 – Dmaj7 – Aadd9 – E6, one bar each, voiced in a register',
+    classic: [['write_clip', { track: 3, slot: 7, bars: 4, notes: chordNotes() }]],
+    new: [['write_pattern', { track: 3, slot: 8, chords: ['F#m9', 'Dmaj7', 'Aadd9', 'E6'], duration: '1 bar', register: [52, 72], voicing: 'close', velocity: 0.7 }]],
+  },
+  {
+    id: 'build', task: 'Build a bass track: instrument, four params, name, volume, a send, a 2-bar clip',
+    classic: [
+      ['add_module', { track: 5, module: 'poly' }],
+      ['set_param', { track: 5, chain: 0, param: 'cutoff', value: 420 }], ['set_param', { track: 5, chain: 0, param: 'detune', value: 0.1 }],
+      ['set_param', { track: 5, chain: 0, param: 'tune2', value: 0 }], ['set_param', { track: 5, chain: 0, param: 'unison', value: 1 }],
+      ['set_track', { track: 5, name: 'BASS', volume_db: -8, sends: { A: { db: -18 } } }],
+      ['write_clip', { track: 5, slot: 1, bars: 2, notes: BASS }],
+    ],
+    new: [['batch_edit', { label: 'warm bass', quiet: true, operations: [
+      { tool: 'add_module', input: { track: 6, module: 'poly' }, as: 'bass' },
+      { tool: 'set_params', input: { track: '$bass.track', chain: 0, values: { cutoff: 420, detune: 0.1, tune2: 0, unison: 1 } } },
+      { tool: 'set_track', input: { track: 6, name: 'BASS', volume_db: -8, sends: { A: { db: -18 } } } },
+      { tool: 'write_clip', input: { track: 6, slot: 1, bars: 2, notes: BASS } },
+    ] }]],
+  },
+  {
+    id: 'refine', task: 'Make every second closed hat softer (×0.75)',
+    classic: [['read_clip', { track: 1, slot: 7 }], ['write_clip', { track: 1, slot: 7, bars: 2, notes: (() => { let k = 0; return grooveNotes().map((n) => (n.pitch === 38 && (k++ % 2 === 1) ? { ...n, velocity: Math.round(n.velocity * 0.75 * 1000) / 1000 } : n)); })() }]],
+    new: [['transform_notes', { track: 1, slot: 8, select: { pitch: 'CH', every: 2, offset: 2 }, ops: [{ op: 'velocity', multiply: 0.75 }] }]],
+  },
+  {
+    id: 'listen', task: 'Hear the groove scene: how loud, how it is balanced, what clashes',
+    classic: [['transport', { action: 'launch_scene', scene: 1 }], ['get_levels', { seconds: 2 }], ['transport', { action: 'stop' }]],
+    new: [['render_preview', { range: { scene: 1 } }]],
+  },
+];
+
+// ---------------------------------------------------------------- the stubbed model
+let queue = [];
+const seen = [];
+let toolsBytes = 0, toolNames = [];
+function reply(body) {
+  if (!toolsBytes) { toolsBytes = JSON.stringify(body.tools ?? []).length; toolNames = (body.tools ?? []).map((t) => t.name); }
+  const last = body.messages.at(-1);
+  if (Array.isArray(last.content)) for (const b of last.content) if (b.type === 'tool_result') {
+    const text = typeof b.content === 'string' ? b.content : (b.content.find((x) => x.type === 'text')?.text ?? '');
+    const images = typeof b.content === 'string' ? 0 : b.content.filter((x) => x.type === 'image').length;
+    const call = seen.find((s) => s.id === b.tool_use_id);
+    if (call) { call.result = text; call.images = images; call.error = !!b.is_error; }
+  }
+  const turn = body.messages.filter((m) => m.role === 'assistant').length;
+  const msg = (content, stop) => ({ id: `msg_${turn}`, type: 'message', role: 'assistant', model: body.model, content, stop_reason: stop, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 10 } });
+  const next = queue.shift();
+  if (!next) return msg([{ type: 'text', text: 'Done.' }], 'end_turn');
+  const id = `c${seen.length + 1}`;
+  seen.push({ id, name: next[0], input: JSON.stringify(next[1]), scenario: next[2] });
+  return msg([{ type: 'tool_use', id, name: next[0], input: next[1] }], 'tool_use');
+}
+
+try {
+  for (let i = 0; i < 300; i++) { try { if ((await fetch(`http://127.0.0.1:${PORT}/`)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
+  const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required'] });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await page.route('https://stub.wubl.test/**', async (route) => {
+    const req = route.request();
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'POST' } });
+    await route.fulfill({ status: 200, headers: { 'content-type': 'application/json', 'access-control-allow-origin': '*', 'request-id': 'req_stub' }, body: JSON.stringify(reply(JSON.parse(req.postData()))) });
+  });
+  await page.goto(`http://127.0.0.1:${PORT}/?starter`);
+  await page.evaluate(() => { indexedDB.deleteDatabase('wubl'); indexedDB.deleteDatabase('wubl-modules'); localStorage.clear(); });
+  await page.evaluate(() => localStorage.setItem('wubl.agent', JSON.stringify({ apiKey: 'sk-ant-test', model: 'claude-opus-5-5', effort: 'medium', baseURL: 'https://stub.wubl.test' })));
+  await page.reload();
+  await page.mouse.click(700, 450);
+  await page.waitForFunction(() => window.__wubl?.devices.length >= 7 && window.__wubl.devices.every((d) => d.status === 'streaming'), null, { timeout: 30000 });
+  const ev = (fn, arg) => page.evaluate(fn, arg);
+  await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'agent' } })));
+  await page.locator('[data-vault-setup], [data-agent] textarea').first().waitFor({ timeout: 20000 }).catch(async () => { await page.screenshot({ path: '/tmp/wubl-ears-fail.png' }); throw new Error('no agent panel: see /tmp/wubl-ears-fail.png'); });
+  if (await page.locator('[data-vault-setup]').isVisible()) {
+    await page.locator('[data-pass1]').fill('correct horse battery staple');
+    await page.locator('[data-pass2]').fill('correct horse battery staple');
+    await page.locator('[data-encrypt]').click();
+  }
+  const box = page.locator('[data-agent] textarea');
+  await box.waitFor({ timeout: 15000 });
+  const say = async (text, calls) => {
+    queue = calls;
+    const before = seen.length;
+    const t0 = Date.now();
+    await box.fill(text);
+    await box.press('Enter');
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-agent] .t')].at(-1)?.textContent === 'Done.' && !document.querySelector('[data-busy]'), null, { timeout: 180000 });
+    await page.waitForFunction(() => { const t = [...document.querySelectorAll('[data-agent] .t')]; return t.length > 0; });
+    return { calls: seen.slice(before), ms: Date.now() - t0 };
+  };
+  await say('warm up', []);
+  const hasNew = toolNames.includes('write_pattern');
+  console.log(`INFO  ${toolNames.length} tools, ${toolsBytes} bytes of definitions (~${tok(JSON.stringify({ x: 'x'.repeat(toolsBytes) }))} tokens) · new tools: ${hasNew}`);
+
+  const bench = { build: process.env.WUBL_LABEL ?? (hasNew ? 'after' : 'before'), tools: toolNames.length, tool_definition_tokens: Math.round(toolsBytes / 4), scenarios: [] };
+  for (const s of SCENARIOS) {
+    for (const kind of hasNew ? ['classic', 'new'] : ['classic']) {
+      const r = await say(`${s.task} (${kind})`, s[kind].map((c) => [...c, s.id]));
+      const inTok = r.calls.reduce((n, c) => n + tok(c.input), 0), outTok = r.calls.reduce((n, c) => n + tok(c.result ?? ''), 0);
+      const errs = r.calls.filter((c) => c.error).map((c) => `${c.name}: ${c.result}`);
+      bench.scenarios.push({ id: s.id, task: s.task, tools: kind, calls: r.calls.length, input_tokens: inTok, result_tokens: outTok, total_tokens: inTok + outTok, ms: r.ms, errors: errs.length });
+      check(`${s.id} (${kind}) ran without tool errors`, errs.length === 0, errs.join(' | ').slice(0, 300));
+      console.log(`INFO  ${s.id.padEnd(7)} ${kind.padEnd(7)} calls ${r.calls.length}  in ${inTok}  out ${outTok}  total ${inTok + outTok} tokens  ${r.ms} ms`);
+    }
+  }
+
+  if (hasNew) {
+    // Equivalence: the compact forms wrote what the long forms wrote.
+    const same = await ev(() => {
+      const t = window.__wubl.project.tracks;
+      const sig = (c) => JSON.stringify((c?.notes ?? []).map((n) => [n.tick, n.dur, n.pitch, Math.round(n.vel * 1000)]));
+      const kit = sig(t[0].slots[6]) === sig(t[0].slots[7]);
+      const b5 = t[4], b6 = t[5];
+      const strip = (x) => JSON.stringify({ n: x.name, v: x.volume, s: x.sends, p: x.instrument?.params, c: sig(x.slots[0]) });
+      return { kit, bass: strip(b5) === strip(b6), chords: t[2].slots[7]?.notes.length, undo: window.__wubl.history.at(-1)?.label };
+    });
+    check('write_pattern + transform_notes wrote the same groove as write_clip + read/write', same.kit);
+    check('batch_edit built the same track as seven classic calls', same.bass);
+    check('write_pattern voiced four chords', same.chords >= 14, String(same.chords));
+
+    // Ears on a planted defect: the master pushed into clipping, and the starter's kick and sub.
+    const listen = seen.filter((c) => c.name === 'render_preview').at(-1);
+    const L = JSON.parse(listen?.result ?? '{}');
+    check('render_preview measured loudness, true peak and balance', typeof L.master?.lufs === 'number' && typeof L.master?.true_peak_dbtp === 'number' && Object.keys(L.master?.bands_db ?? {}).length >= 5, JSON.stringify(L.master));
+    check('render_preview gave per-bar loudness and per-track levels', L.lufs_per_bar?.length >= 1 && L.tracks?.length >= 3);
+    const r2 = await say('push the master and listen', [['batch_edit', { label: 'plant a clipping mix', operations: [1, 2, 3, 4].map((track) => ({ tool: 'set_track', input: { track, volume_db: 6 } })).concat([{ tool: 'set_studio', input: { master_db: 6 } }]) }], ['render_preview', { range: { scene: 2 }, attach: ['spectrogram'] }], ['analyse_audio', { what: 'groove', track: 2, relative_to: 1 }], ['analyse_music', { scope: { scene: 1 } }]]);
+    const hot = JSON.parse(r2.calls[1]?.result ?? '{}');
+    check('a clipping master is heard as clipping', (hot.master?.true_peak_dbtp ?? -99) > 0 && hot.observations?.some((o) => /peak|clip/i.test(o)), `${hot.master?.true_peak_dbtp} dBTP · ${hot.observations?.join(' / ')}`);
+    check('the spectrogram went to the model as an image', r2.calls[1]?.images === 1);
+    const groove = JSON.parse(r2.calls[2]?.result ?? '{}');
+    check('groove of the sub against the kick', groove.onsets > 0 && groove.relative?.to_track === 1 && groove.relative?.of > 0, JSON.stringify(groove.relative));
+    const music = JSON.parse(r2.calls[3]?.result ?? '{}');
+    check('analyse_music estimated a key and read the tracks', typeof music.estimated_key === 'string' && music.tracks?.length >= 3, music.estimated_key);
+    bench.perception = { planted_clip_tp_dbtp: hot.master?.true_peak_dbtp, masking: hot.masking, observations: hot.observations, render_ms: hot.render_ms, seconds: hot.seconds };
+
+    // Context, variants, locks and modes.
+    await say('brief and sections', [
+      ['history', { action: 'undo' }],
+      ['brief', { action: 'set', fields: { title: 'After Midnight', genre: ['deep house', 'UK garage'], key: 'D minor', bpm: 124, mood: ['intimate', 'nocturnal'], production: { low_end: 'warm and controlled', drums: 'loose and punchy', space: 'wide but intimate' }, constraints: ['Keep the original bass motif', 'Avoid overly bright leads'] } }],
+      ['sections', { action: 'set', sections: [{ name: 'Intro', bars: 8, energy: 0.2 }, { name: 'Verse', bars: 16, energy: 0.45 }, { name: 'Build', bars: 8, energy: 0.7 }, { name: 'Drop', bars: 16, energy: 1 }, { name: 'Outro', bars: 8, energy: 0.25 }] }],
+      ['brief', { action: 'note', kind: 'decision', text: 'Kept the sub under the kick, cut 60 Hz on the pad', why: 'render_preview showed the pad and sub sharing the sub band in every bar' }],
+      ['variant', { action: 'save', name: 'A', note: 'before the darker bass' }],
+      ['set_params', { track: 2, chain: 1, values: { cutoff: 300 } }],
+      ['variant', { action: 'save', name: 'B darker' }],
+      ['compare_audio', { variants: ['A'], range: { scene: 2 } }],
+    ]);
+    const cmp = JSON.parse(seen.filter((c) => c.name === 'compare_audio').at(-1)?.result ?? '{}');
+    check('compare_audio rendered now and variant A at matched loudness', cmp.versions?.length === 2 && typeof cmp.versus?.[0]?.gain_match_db === 'number', cmp.versus?.[0]?.summary);
+    bench.compare = cmp.versus?.[0]?.summary;
+    await ev(() => window.__wubl.setLock(window.__wubl.project.tracks[0].id, true));
+    const locked = await say('try the locked kit', [['transform_notes', { track: 1, slot: 8, ops: [{ op: 'delete' }] }]]);
+    check('a locked track refuses the agent and nothing changes', locked.calls[0]?.error && /locked/.test(locked.calls[0]?.result ?? ''), locked.calls[0]?.result);
+    const failing = await say('a batch that fails half way', [['batch_edit', { operations: [{ tool: 'set_track', input: { track: 4, name: 'CHANGED' } }, { tool: 'set_param', input: { track: 4, chain: 0, param: 'nope', value: 1 } }] }]]);
+    const kept = await ev(() => window.__wubl.project.tracks[3].name);
+    check('a failed batch changes nothing (atomic)', failing.calls[0]?.error && kept === 'PAD', `${kept} · ${failing.calls[0]?.result?.slice(0, 120)}`);
+    await ev(() => window.__wubl.setAgentMode('suggest'));
+    const sug = await say('suggest mode', [['set_track', { track: 4, name: 'NOPE' }], ['render_preview', { range: { scene: 2 } }]]);
+    check('SUGGEST refuses edits but still listens', sug.calls[0]?.error && !sug.calls[1]?.error);
+    await ev(() => { window.__wubl.setAgentMode('assist'); });
+
+    if (shots) {
+      await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'agent' } })));
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: join(here, 'docs/screenshots/agent-ears-mode.png'), clip: { x: 760, y: 0, width: 680, height: 900 } });
+      await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'ears' } })));
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: join(here, 'docs/screenshots/agent-ears-pane.png'), clip: { x: 760, y: 0, width: 680, height: 900 } });
+      await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'brief' } })));
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: join(here, 'docs/screenshots/agent-ears-brief.png'), clip: { x: 760, y: 0, width: 680, height: 900 } });
+    }
+  }
+  check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+  if (process.env.WUBL_BENCH_OUT) writeFileSync(process.env.WUBL_BENCH_OUT, JSON.stringify(bench, null, 2));
+  await browser.close();
+} catch (e) {
+  console.error(e);
+  failures++;
+} finally {
+  server.kill();
+}
+console.log(failures ? `${failures} FAILED` : 'ALL PASS');
+process.exit(failures ? 1 : 0);

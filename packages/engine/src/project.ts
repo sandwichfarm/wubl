@@ -2,6 +2,7 @@ import { validTorusPattern, type TorusPattern } from '@wubl/protocol';
 import { checkArrangement, normalizeArrangement, type Arrangement } from './arrangement.ts';
 import { TICKS_PER_BAR, TICKS_PER_STEP } from './time.ts';
 import { checkAudio, normalizeAudio, type AudioClip } from './audio.ts';
+import { normalizeContext, type ProjectContext } from './context.ts';
 
 export const PROJECT_FORMAT = 'wubl.project/1';
 export const TRACKS = 8;
@@ -134,6 +135,8 @@ export interface Project {
   readonly returns?: readonly Bus[];
   /** Effects on the master, before the master fader (at most `BUS_FX`). */
   readonly masterEffects?: readonly DeviceRef[];
+  /** The creative context: brief, roles, notes and decisions, sections, motifs, locks, variants (`context.ts`). */
+  readonly context?: ProjectContext;
 }
 
 export const TRACK_COLORS = ['#FF6B1A', '#3D7BFF', '#1FD18A', '#9B5CFF', '#FFD21F', '#19D3E6', '#FF3DA8', '#F4F4F4'] as const;
@@ -260,6 +263,7 @@ export function normalizeProject(p: Project): Project {
     }),
     masterEffects: Array.isArray(p.masterEffects) ? p.masterEffects.slice(0, BUS_FX).map(normalizeRef) : [],
     ...(p.arrangement ? { arrangement: dropOrphanAutomation(normalizeArrangement(p.arrangement)!, p.tracks, p) } : {}),
+    ...contextField(p.context),
     scenes: p.scenes.map((s, i) => {
       const { follow, ...rest } = s ?? {};
       return {
@@ -287,6 +291,16 @@ export function normalizeProject(p: Project): Project {
         ...(editorLocked !== undefined ? { editorLocked: editorLocked === true } : {}),
         ...(sendList.some((x) => x) ? { sends: sendList } : {}),
       };
+    }),
+  };
+}
+
+/** The context, cleaned; saved variants must themselves be projects. Undefined (no context) when nothing is left. */
+function contextField(c: unknown): { context: ProjectContext | undefined } {
+  return {
+    context: normalizeContext(c, (v) => {
+      const r = checkProject(v);
+      return typeof r === 'string' ? null : normalizeProject({ ...r, context: undefined });
     }),
   };
 }

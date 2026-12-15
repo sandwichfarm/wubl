@@ -84,7 +84,9 @@ function mcpEndpoint({ profile, call }) {
         if (typeof input !== 'object' || Array.isArray(input)) return fail(-32602, 'arguments must be an object');
         let r;
         try { r = await call(p.name, input); } catch (e) { r = { ok: false, error: e.message || 'Studio did not answer' }; }
-        return reply({ content: [{ type: 'text', text: JSON.stringify(r.ok ? r.result : { error: r.error }) }], isError: !r.ok });
+        // Media (a spectrogram, a render) goes as MCP image / audio content after the JSON.
+        const media = r.ok && Array.isArray(r.media) ? r.media.filter((m) => m && (m.type === 'image' || m.type === 'audio') && typeof m.data === 'string').map((m) => ({ type: m.type, data: m.data, mimeType: m.mime })) : [];
+        return reply({ content: [{ type: 'text', text: JSON.stringify(r.ok ? r.result : { error: r.error }) }, ...media], isError: !r.ok });
       }
       default: return fail(-32601, `Method not found: ${msg.method}`);
     }

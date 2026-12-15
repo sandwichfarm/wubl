@@ -3,9 +3,11 @@
  * actions. Bars count from 1 (fractions allowed), tracks and scenes from 1, chain slots 0 (instrument) to 2.
  * Only types come from the store, so the tests run these against a stand-in.
  */
-import { FOLLOW_ACTIONS, MAX_BPM, MIN_BPM, SCENES, TICKS_PER_BAR, TRACKS, type AutoPoint, type DeviceRef, type FollowAction } from '@wubl/engine';
+import { FOLLOW_ACTIONS, MAX_BPM, MIN_BPM, PPQ as PPQ_, SCENES, TICKS_PER_BAR, TRACKS, type AutoPoint, type DeviceRef, type FollowAction } from '@wubl/engine';
 import type { Store } from '../state.svelte.ts';
 import { autoLane } from '../arrange.ts';
+import { CURVE_SHAPES, curvePoints, mergeCurve, type LfoWave } from '../music/sections.ts';
+import { sectionSpan } from './tools-context.ts';
 import { barTicks, intIn, numIn, obj, oneOf, opt, toBar, ToolError, track0, type AgentTool } from './args.ts';
 
 const T = { type: 'integer', minimum: 1, maximum: TRACKS };
@@ -13,7 +15,7 @@ const enumOf = (xs: readonly string[]) => ({ type: 'string', enum: xs });
 const BAR = { type: 'number', minimum: 1 };
 
 const TEMPO_ACTIONS = ['list', 'add', 'move', 'set', 'ramp', 'remove'] as const;
-const AUTO_ACTIONS = ['list', 'add_lane', 'hide_lane', 'show_automated', 'hide_track', 'show_all', 'hide_all', 'set_points', 'clear'] as const;
+const AUTO_ACTIONS = ['list', 'add_lane', 'hide_lane', 'show_automated', 'hide_track', 'show_all', 'hide_all', 'set_points', 'curve', 'clear'] as const;
 const FOLLOW_TOOL_ACTIONS = ['set', 'clear'] as const;
 
 /** The parts of the store these tools use. */
@@ -96,9 +98,12 @@ export const ARRANGE_TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'automation',
-    description: 'Param automation on the timeline: a lane per (module, param) whose value changes over the song (it plays while the track plays its timeline). A module is track + chain (0 instrument, 1–2 effects); param is its id (describe_module lists them); values are in the param\'s own units, inside its min..max. list (every lane; with track, also that track\'s params); add_lane (shows that param\'s lane under the track, below any lanes it already shows, as the lane picker\'s eye and + do); hide_lane (hides that one lane); show_automated (a lane for every automated param, side by side: on one track, or with no track on every track, as SHOW ALL in the picker, ≡ and ⌥⇧A do); hide_track (hides every lane on one track, as HIDE ALL in the picker does); show_all / hide_all (a lane on every track / none at all, as the AUTOMATION and ✕ buttons and ⇧A do; no track or param); the show/hide actions answer with shown: [{track, lanes: [{chain, param}]}]; set_points (points: [{bar, value}], replaces the lane; the value holds before the first and after the last point and moves in straight lines between); clear (removes the lane\'s points).',
+    description: 'Param automation on the timeline: a lane per (module, param) whose value changes over the song (it plays while the track plays its timeline). A module is track + chain (0 instrument, 1–2 effects); param is its id (describe_module lists them); values are in the param\'s own units, inside its min..max. list (every lane; with track, also that track\'s params); add_lane (shows that param\'s lane under the track, below any lanes it already shows, as the lane picker\'s eye and + do); hide_lane (hides that one lane); show_automated (a lane for every automated param, side by side: on one track, or with no track on every track, as SHOW ALL in the picker, ≡ and ⌥⇧A do); hide_track (hides every lane on one track, as HIDE ALL in the picker does); show_all / hide_all (a lane on every track / none at all, as the AUTOMATION and ✕ buttons and ⇧A do; no track or param); the show/hide actions answer with shown: [{track, lanes: [{chain, param}]}]; set_points (points: [{bar, value}], replaces the lane; the value holds before the first and after the last point and moves in straight lines between); curve (a shaped move written as points into the lane, replacing what was there in its span: from_bar + to_bar, or section (a name from sections, with offset_bars / length_bars inside it); from → to values; shape linear | exponential | logarithmic | s_curve | step (resolution = steps) | hold | lfo (period_beats, wave sine | triangle | square | saw | ramp_down, ranging from..to); power 0.5–8 for exponential/logarithmic; resolution points per bar); clear (removes the lane\'s points).',
     inputSchema: obj({
       action: enumOf(AUTO_ACTIONS), track: T, chain: { type: 'integer', minimum: 0, maximum: 2 }, param: { type: 'string' },
+      from_bar: BAR, to_bar: BAR, section: { type: 'string' }, offset_bars: { type: 'number', minimum: 0 }, length_bars: { type: 'number', exclusiveMinimum: 0 },
+      from: { type: 'number' }, to: { type: 'number' }, shape: enumOf(CURVE_SHAPES), resolution: { type: 'integer', minimum: 1, maximum: 64 }, power: { type: 'number', minimum: 0.5, maximum: 8 },
+      period_beats: { type: 'number', minimum: 0.0625, maximum: 256 }, wave: enumOf(['sine', 'triangle', 'square', 'saw', 'ramp_down']),
       points: { type: 'array', maxItems: 512, items: { type: 'object', properties: { bar: BAR, value: { type: 'number' } }, required: ['bar', 'value'], additionalProperties: false } },
     }, ['action']),
     run(store, a) {
@@ -125,6 +130,29 @@ export const ARRANGE_TOOLS: readonly AgentTool[] = [
       if (act === 'add_lane') store.showAutomation(track, true, { device: ref.id, param: spec.param });
       else if (act === 'hide_lane') { store.hideAutoLane(track, { device: ref.id, param: spec.param }); return { ok: true, shown: shownOut() }; }
       else if (act === 'clear') store.clearAutomation(ref.id, spec.param);
+      else if (act === 'curve') {
+        let start: number, end: number;
+        if (a.section !== undefined) {
+          const s = sectionSpan(store.project, a.section);
+          start = s.startTick + Math.round((opt(a.offset_bars, (v) => numIn(v, 0, 1024, 'offset_bars')) ?? 0) * TICKS_PER_BAR);
+          end = a.length_bars !== undefined ? start + Math.round(numIn(a.length_bars, 1 / 64, 1024, 'length_bars') * TICKS_PER_BAR) : s.endTick;
+        } else {
+          start = barTicks(a.from_bar, 'from_bar');
+          end = barTicks(a.to_bar, 'to_bar');
+        }
+        if (end <= start) throw new ToolError('the curve must end after it starts');
+        const val = (v: unknown, w: string) => numIn(v, spec.min, spec.max, `${w} (${spec.name}: ${spec.min}..${spec.max})`);
+        const shape = oneOf(a.shape ?? 'linear', CURVE_SHAPES, 'shape');
+        const pts = curvePoints({
+          from: val(a.from, 'from'), to: val(a.to, 'to'), startTick: start, endTick: end, shape,
+          ...(a.resolution !== undefined ? { resolution: intIn(a.resolution, 1, 64, 'resolution') } : {}),
+          ...(a.power !== undefined ? { power: numIn(a.power, 0.5, 8, 'power') } : {}),
+          ...(a.period_beats !== undefined ? { periodTicks: Math.round(numIn(a.period_beats, 1 / 16, 256, 'period_beats') * PPQ_) } : {}),
+          ...(a.wave !== undefined ? { wave: oneOf(a.wave, ['sine', 'triangle', 'square', 'saw', 'ramp_down'] as const, 'wave') as LfoWave } : {}),
+        });
+        const lane = (store.arrangement.automation ?? []).find((l) => l.device === ref.id && l.param === spec.param);
+        store.setAutomation(ref.id, spec.param, mergeCurve(lane?.points ?? [], pts));
+      }
       else {
         if (!Array.isArray(a.points) || a.points.length > 512) throw new ToolError('points must be a list of up to 512 {bar, value}');
         const pts: AutoPoint[] = a.points.map((p: unknown, i: number) => {

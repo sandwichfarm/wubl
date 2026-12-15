@@ -12,6 +12,10 @@ import type { CtxMenu, DragView } from './ui/gesture.ts';
 import * as arr from './arrange.ts';
 import { quantiseNotes, type QuantiseOptions } from './quantise.ts';
 import { describeChange, historyRows, type Actor, type HistoryRow, type Step } from './history.ts';
+import { AGENT_MODES, guardViolation, type AgentMode } from './agent/guard.ts';
+import { ToolError } from './agent/args.ts';
+import type { Summary as EarsSummary } from './ears.ts';
+import { withContext, type ProjectContext } from '@wubl/engine';
 import { AudioWork, type BounceOptions, type BounceResult, type Fail, type PlaceResult, type SliceResult, type StretchResult, type TakeState } from './audio-work.ts';
 import { stretchReady, type AudioPatch, type SliceMode } from './audio-clips.ts';
 import type { SampleInfo } from './samples.ts';
@@ -22,7 +26,7 @@ import type { SampleInfo } from './samples.ts';
 export type AutoSel = { device: string; param: string };
 export type CentreView = 'groove' | 'timeline' | 'mix' | 'tracker';
 export type BottomView = 'roll' | 'steps' | 'tracker' | 'chain' | 'surface' | 'deck' | 'wave';
-export type RightView = 'params' | 'inspect' | 'surface' | 'agent';
+export type RightView = 'params' | 'inspect' | 'surface' | 'agent' | 'ears' | 'brief';
 export type PaneId = 'left' | 'centre' | 'bottom' | 'right';
 
 export interface Layout {
@@ -190,6 +194,12 @@ export class Store {
   private redoStack: Step[] = [];
   /** Who makes the edits now: the agent while one of its tools runs. */
   private actor: Actor = 'you';
+  /** What the agent may change (agent/guard.ts): the musician's choice, kept in this browser. */
+  agentMode = $state<AgentMode>(AGENT_MODES.find((m) => m === localStorage.getItem('wubl.agentMode')) ?? 'collaborate');
+  /** The last render the agent (or the EARS pane) measured: what the EARS pane shows. */
+  ears = $state.raw<EarsSummary | null>(null);
+  /** Track ids the agent may change in assist mode. */
+  agentScope = $state.raw<string[]>([]);
   /** An open transaction: every edit inside it is one step (an agent tool call, a multi-part action). */
   private txn: { label?: string; step: Step | null } | null = null;
   private coalesceKey = '';
@@ -629,6 +639,10 @@ export class Store {
     const prev = this.project;
     const next = fn(prev);
     if (next === prev) return;
+    if (this.actor === 'agent') {
+      const why = guardViolation(prev, next, { mode: this.agentMode, scope: this.agentScope });
+      if (why) throw new ToolError(why);
+    }
     if (opts.history !== false) {
       const now = performance.now();
       const last = this.undoStack[this.undoStack.length - 1];
@@ -667,13 +681,25 @@ export class Store {
    * Run `fn` as one undo step, made by `actor`. An agent's tool call goes through here, so one call is one step
    * however many edits it makes. Nested calls join the outer one.
    */
-  async transact<T>(fn: () => T | Promise<T>, opts: { actor?: Actor; label?: string } = {}): Promise<T> {
+  async transact<T>(fn: () => T | Promise<T>, opts: { actor?: Actor; label?: string; atomic?: boolean } = {}): Promise<T> {
     if (this.txn) return await fn();
     const actor = this.actor;
-    this.txn = { label: opts.label, step: null };
+    const txn: { label?: string; step: Step | null } = { label: opts.label, step: null };
+    const redo = this.redoStack;
+    this.txn = txn;
     this.actor = opts.actor ?? actor;
     try {
       return await fn();
+    } catch (e) {
+      // Atomic: a call that fails leaves no trace, its partial edits gone and the redo history as it was.
+      if (opts.atomic && txn.step && this.undoStack.at(-1) === txn.step) {
+        this.undoStack.pop();
+        this.redoStack = redo;
+        const prev = this.project;
+        this.settle(prev, txn.step.before);
+        this.syncHistory();
+      }
+      throw e;
     } finally {
       this.txn = null;
       this.actor = actor;
@@ -742,6 +768,42 @@ export class Store {
     this.settle(prev, p);
     this.syncHistory();
   }
+
+  /** Name the open transaction's undo step (a batch's label). Outside a transaction it does nothing. */
+  labelStep(label: string): void {
+    if (!this.txn) return;
+    this.txn.label = label;
+    if (this.txn.step) { this.txn.step.label = label; this.syncHistory(); }
+  }
+
+  /** Pick what the agent may do (agent/guard.ts). Assist starts on the selected track when none is picked. */
+  setAgentMode(mode: AgentMode): void {
+    this.agentMode = mode;
+    localStorage.setItem('wubl.agentMode', mode);
+    if (mode === 'assist' && !this.agentScope.length) {
+      const t = this.project.tracks[this.track];
+      if (t) this.agentScope = [t.id];
+    }
+  }
+
+  /** Add or remove a track from what the agent may change in assist mode. */
+  toggleAgentScope(trackId: string): void {
+    this.agentScope = this.agentScope.includes(trackId) ? this.agentScope.filter((x) => x !== trackId) : [...this.agentScope, trackId];
+  }
+
+  /** Change the creative context (brief, notes, sections, locks, variants) as one undo step. */
+  editContext(fn: (c: ProjectContext) => ProjectContext, label: string): void {
+    this.edit((p) => withContext(p, fn), { label });
+  }
+
+  /** Lock (or unlock) a track, clip, module, `<module>:<param>`, or tempo / arrangement / brief from agents. */
+  setLock(id: string, on: boolean): void {
+    const has = (this.project.context?.locks ?? []).includes(id);
+    if (has === on) return;
+    this.editContext((c) => ({ ...c, locks: on ? [...(c.locks ?? []), id] : (c.locks ?? []).filter((x) => x !== id) }), on ? 'lock from agents' : 'unlock');
+  }
+
+  isLocked(id: string | null | undefined): boolean { return !!id && (this.project.context?.locks ?? []).includes(id); }
 
   /** Forget the history (a fresh session); the project stays. */
   clearHistory(): void { this.undoStack = []; this.redoStack = []; this.coalesceKey = ''; this.syncHistory(); }

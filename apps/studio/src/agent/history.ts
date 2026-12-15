@@ -6,9 +6,11 @@
  */
 import type Anthropic from '@anthropic-ai/sdk';
 import type { ChatMessage } from './providers.ts';
+import type { Media } from './args.ts';
 
 export interface Call { readonly id: string; readonly name: string; readonly input: unknown }
-export interface Result { readonly id: string; readonly content: string; readonly error?: boolean }
+/** `media` (a spectrogram, a render) goes to the model once, with the turn that made it, and is never saved. */
+export interface Result { readonly id: string; readonly content: string; readonly error?: boolean; readonly media?: readonly Media[] }
 export type Turn =
   | { readonly role: 'user'; readonly text: string }
   | { readonly role: 'assistant'; readonly text: string; readonly calls: readonly Call[]; readonly native?: readonly unknown[] }
@@ -26,9 +28,10 @@ export function toAnthropic(turns: readonly Turn[]): Anthropic.Beta.BetaMessageP
     if (last && last.role === role) last.content = [...(last.content as Anthropic.Beta.BetaContentBlockParam[]), ...blocks];
     else out.push({ role, content: blocks });
   };
+  const last = lastToolTurn(turns);
   for (const t of turns) {
     if (t.role === 'user') add('user', [{ type: 'text', text: t.text }]);
-    else if (t.role === 'tool') add('user', t.results.map((r) => ({ type: 'tool_result' as const, tool_use_id: safeId(r.id), content: r.content, ...(r.error ? { is_error: true } : {}) })));
+    else if (t.role === 'tool') add('user', t.results.map((r) => ({ type: 'tool_result' as const, tool_use_id: safeId(r.id), content: t === last && r.media?.length ? claudeContent(r) : r.content, ...(r.error ? { is_error: true } : {}) })));
     else if (t.native?.length) add('assistant', t.native as Anthropic.Beta.BetaContentBlockParam[]);
     else add('assistant', [
       ...(t.text.trim() ? [{ type: 'text' as const, text: t.text }] : []),
@@ -38,12 +41,41 @@ export function toAnthropic(turns: readonly Turn[]): Anthropic.Beta.BetaMessageP
   return out;
 }
 
-/** OpenAI chat completions: one `tool` message per result. */
+/** The latest tool turn, while it is the end of the history: only its media is sent (once, when it is new). */
+function lastToolTurn(turns: readonly Turn[]): Turn | undefined {
+  const t = turns.at(-1);
+  return t?.role === 'tool' ? t : undefined;
+}
+
+/** Claude reads images in a tool result; it cannot hear, so audio is named, not sent. */
+function claudeContent(r: Result): Anthropic.Beta.BetaToolResultBlockParam['content'] {
+  return [
+    { type: 'text', text: r.content },
+    ...(r.media ?? []).flatMap((m) => (m.type === 'image'
+      ? [{ type: 'image' as const, source: { type: 'base64' as const, media_type: m.mime as 'image/png', data: m.data } }, ...(m.caption ? [{ type: 'text' as const, text: m.caption }] : [])]
+      : [{ type: 'text' as const, text: `(${m.caption ?? 'audio'}: not sent, this model takes no audio)` }])),
+  ];
+}
+
+/** OpenAI chat completions: one `tool` message per result. Media rides in a user message after them (tool messages are text). */
 export function toChat(turns: readonly Turn[]): ChatMessage[] {
   const out: ChatMessage[] = [];
+  const last = lastToolTurn(turns);
   for (const t of turns) {
     if (t.role === 'user') out.push({ role: 'user', content: t.text });
-    else if (t.role === 'tool') for (const r of t.results) out.push({ role: 'tool', tool_call_id: safeId(r.id), content: r.content });
+    else if (t.role === 'tool') {
+      for (const r of t.results) out.push({ role: 'tool', tool_call_id: safeId(r.id), content: r.content });
+      const media = t === last ? t.results.flatMap((r) => r.media ?? []) : [];
+      if (media.length) out.push({
+        role: 'user',
+        content: [
+          { type: 'text', text: `Attached by the tools above: ${media.map((m) => m.caption ?? m.type).join('; ')}` },
+          ...media.map((m) => (m.type === 'image'
+            ? { type: 'image_url' as const, image_url: { url: `data:${m.mime};base64,${m.data}` } }
+            : { type: 'input_audio' as const, input_audio: { data: m.data, format: m.mime === 'audio/mpeg' ? 'mp3' : 'wav' } })),
+        ],
+      });
+    }
     else out.push({
       role: 'assistant', content: t.text || null,
       ...(t.calls.length ? { tool_calls: t.calls.map((c) => ({ id: safeId(c.id), type: 'function' as const, function: { name: c.name, arguments: JSON.stringify(c.input ?? {}) } })) } : {}),

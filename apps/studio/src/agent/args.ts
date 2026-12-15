@@ -15,6 +15,20 @@ export interface AgentTool {
   run(store: Store, input: Record<string, unknown>): Promise<unknown> | unknown;
 }
 
+/** Something a tool hands the model beside its JSON: a picture (a spectrogram) or a sound (a render). Base64. */
+export interface Media { readonly type: 'image' | 'audio'; readonly mime: string; readonly data: string; readonly caption?: string }
+const MEDIA = Symbol('media');
+/** Attach media to a tool's result. It never enters the JSON (symbol keys don't serialise); runTool lifts it out. */
+export function attach<T extends object>(result: T, media: readonly Media[]): T {
+  if (media.length) Object.defineProperty(result, MEDIA, { value: media, enumerable: false });
+  return result;
+}
+export const mediaOf = (result: unknown): readonly Media[] | undefined =>
+  result && typeof result === 'object' ? (result as Record<symbol, readonly Media[] | undefined>)[MEDIA] : undefined;
+
+/** A dry run's answer: thrown so the transaction rolls back, then returned as the result (runTool). */
+export class DryRun extends Error { constructor(readonly result: unknown) { super('dry run'); } }
+
 /** A tool's input was wrong: the message goes back to the agent so it can fix the call. */
 export class ToolError extends Error {}
 

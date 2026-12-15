@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Store } from '../state.svelte.ts';
+  import AgentMode from './AgentMode.svelte';
   import { agentPanel } from '../agent/state.svelte.ts';
   import type { AgentEntry } from '../agent/claude.ts';
   import { modelOf, STATUS_LABEL, usable, type Connection } from '../agent/connections.ts';
@@ -188,6 +189,7 @@
     {:else if a.vaultState === 'locked'}<button class="lock shut" data-locked onclick={() => { a.view = 'chat'; queueMicrotask(() => document.querySelector<HTMLInputElement>('[data-unlock] input')?.focus()); }}>🔒 LOCKED</button>{/if}
     <button class="btn" data-conv-new onclick={() => a.newConversation()}>+ NEW</button>
   </div>
+  <AgentMode {store} />
 
   {#if a.view === 'list'}
     <AgentConversations {store} />

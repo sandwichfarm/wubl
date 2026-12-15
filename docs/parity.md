@@ -4,7 +4,7 @@ Every action a person can take in wubl, and the agent tool that does the same. G
 `apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
 Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
 
-169 of 179 actions have a tool; the rest say why not.
+191 of 203 actions have a tool; the rest say why not.
 
 | Area | Action | A person | Agent tool | Note |
 |---|---|---|---|---|
@@ -187,3 +187,27 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Audio | Warp / stretch | WAVE or INSPECT › WARP | `sample.stretch` |  |
 | Audio | Bounce to audio | right-click › Bounce to audio | `track.bounce` |  |
 | Audio | Arm / record a take | ARM, ● and launch | `record.arm` | the agent arms; the browser asks the person for the mic |
+| Listening | Render a stretch and measure it (loudness, peak, balance, masking) | EARS › RENDER | `render_preview` |  |
+| Listening | Look closer: spectrum, masking, groove, dynamics, one stem, a reference sample | EARS pane | `analyse_audio` |  |
+| Listening | Compare versions at matched loudness | EARS › COMPARE | `compare_audio` |  |
+| Listening | Read what happens musically (key, chords, ranges, repetition) | reading the clips | `analyse_music` |  |
+| Composing | Write a clip from a drum grid, chords, a progression or a melody | step and roll editors | `write_pattern` |  |
+| Composing | Edit selected notes (velocity, timing, scale, strum, thin, variation…) | select notes in ROLL and drag / nudge | `transform_notes` |  |
+| Composing | Many edits as one undo step | a run of edits | `batch_edit` |  |
+| Composing | Set several params of a module | encoders | `set_params` |  |
+| Arrangement | Draw a shaped automation move or an LFO | draw points | `automation.curve` |  |
+| Arrangement | Name sections of the song | BRIEF › SECTIONS | `sections.set` |  |
+| Arrangement | Insert or remove bars across every track | timeline edits per track | `sections.insert_bars` |  |
+| Arrangement | Remove bars across every track | timeline edits per track | `sections.remove_bars` |  |
+| Arrangement | Duplicate a section | copy and paste its regions | `sections.duplicate` |  |
+| Context | Write the brief | BRIEF pane | `brief.set` |  |
+| Context | Read the brief, roles, notes, sections and locks | BRIEF pane | `brief.get` |  |
+| Context | Give a track a role | BRIEF › roles | `brief.role` |  |
+| Context | Note a decision and its reason | BRIEF › NOTE | `brief.note` |  |
+| Context | Name a motif to keep | BRIEF › motifs | `brief.motif` |  |
+| Context | Lock a track, clip, module or param from agents | right-click › Lock from agents, BRIEF › LOCKS | — | locks are the musician's; an agent reads them (brief get) and can't change them |
+| Context | Pick what the agent may do (suggest, assist, collaborate, autopilot) | AGENT › mode | — | the musician's permission to give |
+| Variants | Save a variant | BRIEF › VARIANTS › SAVE | `variant.save` |  |
+| Variants | Restore a variant | BRIEF › VARIANTS › RESTORE | `variant.restore` |  |
+| Variants | Take one part from a variant | BRIEF › VARIANTS | `variant.adopt` |  |
+| Variants | See what a variant changes | BRIEF › VARIANTS | `variant.diff` |  |

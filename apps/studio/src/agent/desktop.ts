@@ -8,7 +8,7 @@ import { runTool, TOOLS } from './tools.ts';
 interface AgentBridge {
   mcp(on: boolean, tools?: unknown): Promise<{ url: string; token: string } | null>;
   copy?(text: string): Promise<void>;
-  serve(run: (name: string, input: unknown) => Promise<{ ok: boolean; result?: unknown; error?: string }>): void;
+  serve(run: (name: string, input: unknown) => Promise<{ ok: boolean; result?: unknown; error?: string; media?: readonly unknown[] }>): void;
 }
 declare global { interface Window { wublAgent?: AgentBridge } }
 
