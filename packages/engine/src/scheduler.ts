@@ -502,10 +502,14 @@ export class Scheduler {
     let due = a.at + len;
     while (due < ta) due += len; // the follow was edited to something shorter: the next due bar from here
     if (due >= tb) { a.at = due - len; return; }
+    // A scene launched by hand that lands by then wins (it becomes the active scene).
+    if (this.pendingScenes.some((q) => q.atTick <= due)) return;
+    // A track with its own launch (or stop) landing by then keeps it.
+    const free = (ts: TrackState | undefined) => !!ts && !(ts.queued && ts.queued.atTick <= due);
     const rnd = mulberry32(((a.row * 73856093) ^ due) >>> 0);
     if (rnd() >= (f.chance ?? 1)) { a.at = due; return; }
     if (f.action === 'stop') {
-      for (const ts of this.tracks) ts.queued = { slot: null, atTick: due };
+      for (const ts of this.tracks) if (free(ts)) ts.queued = { slot: null, atTick: due };
       this.activeScene = null;
       return;
     }
@@ -514,7 +518,7 @@ export class Scheduler {
     this.pendingScenes.push({ row, atTick: due });
     this.project.tracks.forEach((t, i) => {
       const ts = this.tracks[i];
-      if (ts) ts.queued = { slot: t.slots[row] != null ? row : null, atTick: due };
+      if (free(ts)) ts!.queued = { slot: t.slots[row] != null ? row : null, atTick: due };
     });
   }
 

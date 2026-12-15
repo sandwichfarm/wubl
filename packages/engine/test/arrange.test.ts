@@ -225,6 +225,21 @@ describe('scene follow actions', () => {
     expect(new Set(firsts.map((e) => e[1])).size).toBe(3);
   });
 
+  it('a scene or a stop launched by hand on the due bar wins over the follow action', () => {
+    const s = new Scheduler(project({ slots: two, follow: { 0: { bars: 1, action: 'again' } } }), SR, B);
+    s.launchScene(0);
+    let ps = plans(s, Math.ceil(at(BAR / 2) / B));
+    s.launchScene(1);
+    ps = [...ps, ...plans(s, blocksFor(2, BPM) - ps.length)];
+    expect(ons(track0(ps)).filter((e) => e[0] === at(BAR)).map((e) => e[1])).toEqual([80]);
+
+    const q = new Scheduler(project({ slots: two, follow: { 0: { bars: 1, action: 'next' } } }), SR, B);
+    q.launchScene(0);
+    plans(q, Math.ceil(at(BAR / 2) / B));
+    q.launch(0, null);
+    expect(ons(track0(plans(q, blocksFor(2, BPM)))).every((e) => e[0]! < at(BAR))).toBe(true);
+  });
+
   it('chance 0 never fires; STOP stops every track on the bar', () => {
     const never = new Scheduler(project({ slots: two, follow: { 0: { bars: 1, action: 'next', chance: 0 } } }), SR, B);
     never.launchScene(0);
