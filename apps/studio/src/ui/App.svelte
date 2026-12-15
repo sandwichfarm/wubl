@@ -19,6 +19,7 @@
   import Params from './Params.svelte';
   import Inspect from './Inspect.svelte';
   import Agent from './Agent.svelte';
+  import { agentPanel } from '../agent/state.svelte.ts';
   import SurfaceSlot from './SurfaceSlot.svelte';
   import ModuleWindows from './ModuleWindows.svelte';
   import Finder from './Finder.svelte';
@@ -60,6 +61,9 @@
   /** WAVE is offered for audio clips (or while it is the pinned view). */
   const BOTTOM = $derived(BOTTOM_ALL.filter(([v]) => v !== 'wave' || !!clip?.audio || store.bottomView === 'wave'));
   const RIGHT: [RightView, string][] = [['params', 'PARAMS'], ['inspect', 'INSPECT'], ['surface', 'SURFACE'], ['agent', 'AGENT']];
+  /** The AGENT tab pulses while a conversation has a turn running, whichever view is open. */
+  const agent = agentPanel(store);
+  const agentBusy = $derived(agent.working ? ['agent'] : []);
 
   // Below 1100 px the browser folds to a rail by itself.
   let wasNarrow = false;
@@ -430,7 +434,7 @@
 
     {#if L.right.open}
       <div class="right">
-        <Pane {store} id="right" title={store.rightView === 'agent' ? '' : cv.name} color={store.rightView === 'agent' ? undefined : cv.color} views={RIGHT} active={store.rightView} auto={L.right.view === null}
+        <Pane {store} id="right" title={store.rightView === 'agent' ? '' : cv.name} color={store.rightView === 'agent' ? undefined : cv.color} views={RIGHT} active={store.rightView} busy={agentBusy} auto={L.right.view === null}
           onview={(v) => store.setLayout((l) => ({ ...l, right: { ...l.right, view: v as RightView } }))}
           onauto={() => store.setLayout((l) => ({ ...l, right: { ...l.right, view: l.right.view === null ? store.rightView : null } }))}
           oncollapse={() => store.setLayout((l) => ({ ...l, right: { ...l.right, open: false } }))}>

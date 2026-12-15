@@ -26,6 +26,8 @@
   let renaming = $state(false);
 
   const conv = $derived.by(() => { void a.version; return a.current; });
+  /** Read through version: `conv` stays the same object when its title is set from the first message. */
+  const title = $derived.by(() => { void a.version; return a.current.meta.title; });
   const entries = $derived.by(() => { void a.version; return [...a.current.entries]; });
   const busy = $derived.by(() => { void a.version; return a.current.busy; });
   const active = $derived.by(() => { void a.version; return a.active; });
@@ -56,11 +58,47 @@
 
   // First run with keys from before connections: offer to protect them.
   $effect(() => { if (a.migrated && a.vaultState === 'off' && !a.skipVault && a.view === 'chat') a.view = 'setup'; });
-  $effect(() => { void entries.length; if (log) queueMicrotask(() => log && (log.scrollTop = log.scrollHeight)); });
+  /**
+   * Follow the conversation while the reader is at the bottom of the log (scrolling up to read stops it; sending
+   * starts it again). When a turn ends, stay at the bottom only as far as the top of its last reply: a long reply,
+   * or a turn card taller than the log, must not push what the agent said out of view.
+   */
+  let follow = true;
+  const replyAt = $derived.by(() => {
+    const start = conv.turn?.start;
+    if (start === undefined) return -1;
+    for (let i = entries.length - 1; i >= start; i--) if (entries[i]!.kind === 'text' || entries[i]!.kind === 'error') return i;
+    return -1;
+  });
+  function atBottom() { if (log) follow = log.scrollHeight - log.scrollTop - log.clientHeight < 24; }
+  function scroll() {
+    if (!log || !follow) return;
+    let top = log.scrollHeight - log.clientHeight;
+    const reply = busy ? null : log.querySelector<HTMLElement>('[data-reply]');
+    if (reply) top = Math.min(top, log.scrollTop + reply.getBoundingClientRect().top - log.getBoundingClientRect().top - 8);
+    log.scrollTop = top;
+  }
+  $effect(() => { void entries; void busy; void turn; void usage.waiting; if (log) queueMicrotask(scroll); });
+
+  // While a turn runs: what it is doing, and for how long.
+  let now = $state(Date.now());
+  $effect(() => { if (!busy) return; now = Date.now(); const t = setInterval(() => (now = Date.now()), 250); return () => clearInterval(t); });
+  const doing = $derived.by(() => {
+    if (!busy) return null;
+    const last = entries.at(-1);
+    const what = last?.kind === 'tool' && !last.done ? `running ${line(last)}` : 'thinking';
+    const s = Math.max(0, Math.floor((now - (conv.turn?.t0 ?? now)) / 1000));
+    return { what, time: s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s` };
+  });
+
+  /** The finished turn's card lists its calls; a long list folds after the first few. */
+  const FOLD = 4;
+  let unfolded = $state(-1);
 
   function send(text = draft) {
     if (!text.trim() || busy || !ready) return;
     draft = '';
+    follow = true;
     void a.send(text);
   }
 
@@ -94,8 +132,9 @@
     // Each changing call is one step, in order: label it the way the history does when the two line up.
     const steps = store.history.slice(span.before, span.after);
     const labels = calls.map((c, i) => (steps.length === calls.length ? steps[i]!.label : line(c)));
-    return { ...span, state, calls, labels };
+    return { ...span, t0: t.t0, state, calls, labels };
   });
+  const folded = $derived(!!turn && turn.calls.length > FOLD && unfolded !== turn.t0);
   const kept = $derived(conv.resumedAt === null ? 0 : entries.slice(0, conv.resumedAt).filter((e) => e.kind === 'user' || e.kind === 'text').length);
 
   async function copy(text: string, what: string) {
@@ -140,10 +179,11 @@
     <button class="list" class:on={a.view === 'list'} title="Conversations" data-conv-list onclick={() => { a.view = a.view === 'list' ? 'chat' : 'list'; void a.refresh(); }}>☰</button>
     {#if renaming}
       <!-- svelte-ignore a11y_autofocus -->
-      <input class="ren" value={conv.meta.title} autofocus onkeydown={(e) => { stop(e); if (e.key === 'Enter') rename(e); if (e.key === 'Escape') renaming = false; }} onblur={rename} />
+      <input class="ren" value={title} autofocus onkeydown={(e) => { stop(e); if (e.key === 'Enter') rename(e); if (e.key === 'Escape') renaming = false; }} onblur={rename} />
     {:else}
-      <span class="ti" data-conv-title title="Double-click to rename" ondblclick={() => { if (conv.entries.length) renaming = true; }} role="heading" aria-level="2">{conv.meta.title}</span>
+      <span class="ti" data-conv-title title="Double-click to rename" ondblclick={() => { if (conv.entries.length) renaming = true; }} role="heading" aria-level="2">{title}</span>
     {/if}
+    {#if busy}<span class="eq sm" data-busy title="The agent is working" aria-label="The agent is working"><i></i><i></i><i></i></span>{/if}
     {#if a.vaultState === 'unlocked'}<button class="lock open" title="Keys unlocked for this session" data-lock-menu onclick={lockMenu}>🔓</button>
     {:else if a.vaultState === 'locked'}<button class="lock shut" data-locked onclick={() => { a.view = 'chat'; queueMicrotask(() => document.querySelector<HTMLInputElement>('[data-unlock] input')?.focus()); }}>🔒 LOCKED</button>{/if}
     <button class="btn" data-conv-new onclick={() => a.newConversation()}>+ NEW</button>
@@ -156,7 +196,7 @@
   {:else if a.view === 'keys' || a.view === 'setup'}
     <AgentKeys {store} />
   {:else}
-    <div class="log" bind:this={log} aria-live="polite">
+    <div class="log" bind:this={log} aria-live="polite" onscroll={atBottom}>
       {#if !entries.length}
         <div class="empty">
           <p>Ask for changes in plain words. The agent reads the session, places modules, turns parameters and writes clips, and can <b>write new modules</b>. Each new module is checked in quarantine before it plays.</p>
@@ -175,24 +215,32 @@
         {#if usage.at.has(i)}{@render meter(usage.at.get(i)!)}{/if}
         {#if conv.resumedAt !== null && i === conv.resumedAt}<div class="div" data-resumed>{conv.resumedFrom ? when(conv.resumedFrom).toUpperCase() : ''} · RESUMED · {kept} MESSAGE{kept === 1 ? '' : 'S'} KEPT</div>{/if}
         {#if e.kind === 'user'}<div class="u">{e.text}</div>
-        {:else if e.kind === 'text'}<div class="t">{e.text}</div>
-        {:else if e.kind === 'error'}<div class="err">{e.text}</div>
+        {:else if e.kind === 'text'}<div class="t" data-reply={i === replyAt ? '' : undefined}>{e.text}</div>
+        {:else if e.kind === 'error'}<div class="err" data-reply={i === replyAt ? '' : undefined}>{e.text}</div>
         {:else if e.kind === 'note'}<div class="div b" data-switched>{e.text.toUpperCase()}</div>
         {:else}
           <details class="tool" class:fail={failed(e)}>
-            <summary><span class="st">{!e.done ? '···' : failed(e) ? '!' : '✓'}</span><span class="tl">{line(e)}</span>{#if e.tokens !== undefined}<span class="tk" data-tool-tokens title="About {e.tokens} tokens: this call's arguments and result, carried in every later request of this conversation">~{tokens(e.tokens)}</span>{/if}</summary>
+            <summary><span class="st" class:run={!e.done}>{!e.done ? '···' : failed(e) ? '!' : '✓'}</span><span class="tl">{line(e)}</span>{#if e.tokens !== undefined}<span class="tk" data-tool-tokens title="About {e.tokens} tokens: this call's arguments and result, carried in every later request of this conversation">~{tokens(e.tokens)}</span>{/if}</summary>
             <pre>{JSON.stringify(e.error ? { error: e.error } : e.result, null, 1)}</pre>
           </details>
         {/if}
       {/each}
       {#if conv.resumedAt !== null && conv.resumedAt === entries.length}<div class="div" data-resumed>{conv.resumedFrom ? when(conv.resumedFrom).toUpperCase() : ''} · RESUMED · {kept} MESSAGE{kept === 1 ? '' : 'S'} KEPT</div>{/if}
       {@render meter(usage.tail)}
-      {#if usage.waiting}<div class="wait" data-waiting>waiting {secs(usage.waiting.ms)} · {usage.waiting.why} · try {usage.waiting.attempt} of {usage.waiting.of}</div>{/if}
+      {#if doing}
+        <div class="working" data-working aria-live="off">
+          <span class="eq" class:hold={!!usage.waiting} aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+          {#if usage.waiting}<span class="wait" data-waiting>waiting {secs(usage.waiting.ms)} · {usage.waiting.why} · try {usage.waiting.attempt} of {usage.waiting.of}</span>
+          {:else}<span class="what" data-working-what>{doing.what}</span>{/if}
+          <span class="time" data-working-time>{doing.time}</span>
+        </div>
+      {/if}
       {#if a.orphaned}<div class="warn" data-orphaned><b>{a.orphaned}</b>, which this conversation used, was deleted. It continues on the connection below.</div>{/if}
       {#if turn}
         <div class="turn" data-turn>
           <div class="th"><span>AGENT · {turn.calls.length} TOOL CALL{turn.calls.length === 1 ? '' : 'S'}</span><span class="n">{turn.after - turn.before} STEP{turn.after - turn.before === 1 ? '' : 'S'}</span></div>
-          {#each turn.calls as c, i (i)}<div class="tc"><span class="tl">{c.name} · {turn.labels[i]}</span><span class="ok">✓</span></div>{/each}
+          {#each folded ? turn.calls.slice(0, FOLD - 1) : turn.calls as c, i (i)}<div class="tc"><span class="tl">{c.name} · {turn.labels[i]}</span><span class="ok">✓</span></div>{/each}
+          {#if folded}<button class="more" data-turn-more onclick={() => (unfolded = turn.t0)}>+ {turn.calls.length - FOLD + 1} MORE</button>{/if}
           <div class="ta">
             {#if turn.state === 'undone'}<button data-redo-turn onclick={() => store.goto(turn.after)}>REDO THIS TURN</button>
             {:else}<button data-undo-turn disabled={turn.state !== 'ready'} title={turn.state === 'stale' ? 'The history has moved on since this turn: use HISTORY to jump' : 'Back to before this turn, in one jump'} onclick={() => store.goto(turn.before)}>UNDO THIS TURN</button>{/if}
@@ -231,7 +279,7 @@
         </div>
       {:else}
         <div class="ta">
-          <textarea bind:this={box} aria-label="Message the agent" rows="3" placeholder={ready ? 'Ask the agent…  (⏎ send · ⇧⏎ new line)' : (blocked ?? '')} bind:value={draft} disabled={!ready}
+          <textarea bind:this={box} aria-label="Message the agent" rows="3" placeholder={!ready ? (blocked ?? '') : busy ? 'The agent is working…  (STOP ends the turn)' : 'Ask the agent…  (⏎ send · ⇧⏎ new line)'} bind:value={draft} disabled={!ready}
             onkeydown={keys} onkeyup={stop}></textarea>
           {#if busy}<button class="go stop" onclick={() => a.current.stop()}>STOP</button>
           {:else}<button class="go" disabled={!ready || !draft.trim()} onclick={() => send()}>SEND</button>{/if}
@@ -344,6 +392,28 @@
   .tk { margin-left: auto; flex-shrink: 0; color: var(--muted); font-size: 9.5px; }
   .req { align-self: flex-end; color: #5C5C68; font-size: 9px; cursor: default; }
   .wait { color: var(--yellow); font-size: 10px; }
+  .working { display: flex; align-items: center; gap: 7px; padding: 2px 0 2px 2px; color: var(--soft); font-size: 10px; min-width: 0; }
+  .working .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .working .what::after { content: '…'; }
+  .working .time { margin-left: auto; flex-shrink: 0; color: var(--muted); font-size: 9.5px; font-variant-numeric: tabular-nums; }
+  /* Working: four bars bouncing like a level meter (transforms only, so it stays off the main thread). */
+  .eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; flex-shrink: 0; }
+  .eq i { width: 3px; height: 100%; background: var(--orange); transform-origin: bottom; animation: eq 0.9s ease-in-out infinite; }
+  .eq i:nth-child(2) { animation-delay: -0.6s; }
+  .eq i:nth-child(3) { animation-delay: -0.3s; }
+  .eq i:nth-child(4) { animation-delay: -0.75s; }
+  .eq.hold i { background: var(--yellow); animation-duration: 2.4s; }
+  .eq.sm { height: 10px; gap: 1.5px; }
+  .eq.sm i { width: 2px; }
+  @keyframes eq { 0%, 100% { transform: scaleY(0.25); } 50% { transform: scaleY(1); } }
+  .st.run { animation: blink 1s steps(2, start) infinite; }
+  @keyframes blink { 50% { opacity: 0.35; } }
+  @media (prefers-reduced-motion: reduce) {
+    .eq i, .st.run { animation: none; }
+    .eq i { transform: scaleY(0.6); }
+  }
+  .more { align-self: flex-start; border: 0; background: none; padding: 2px 0; color: var(--muted); font: 700 9.5px var(--mono); letter-spacing: 0.06em; }
+  .more:hover { color: var(--text); }
   .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; display: inline-block; }
   .pop { position: absolute; left: 8px; right: 8px; bottom: calc(100% + 4px); background: var(--card); border: 1px solid var(--line2); border-radius: 4px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.7); padding: 3px; z-index: 5; display: flex; flex-direction: column; }
   .ph { display: flex; justify-content: space-between; padding: 6px 7px 4px; font: 700 8.5px var(--mono); letter-spacing: 0.12em; color: var(--muted); }

@@ -2,9 +2,11 @@
   import type { Snippet } from 'svelte';
   import type { PaneId, Store } from '../state.svelte.ts';
 
-  let { store, id, title, sub = '', color = 'var(--text)', views, active, auto = null, onview, onauto, oncollapse, onmax, maxed = false, tools, children }: {
+  let { store, id, title, sub = '', color = 'var(--text)', views, active, busy = [], auto = null, onview, onauto, oncollapse, onmax, maxed = false, tools, children }: {
     store: Store; id: PaneId; title: string; sub?: string; color?: string;
     views: readonly (readonly [string, string])[]; active: string;
+    /** Views with something running in them (the agent mid-turn): their tab shows a pulsing dot. */
+    busy?: readonly string[];
     /** null: the pane has no AUTO mode. true/false: AUTO on/off. */
     auto?: boolean | null;
     onview: (v: string) => void; onauto?: () => void; oncollapse?: () => void; onmax?: () => void; maxed?: boolean;
@@ -19,7 +21,7 @@
     <span class="title" style:color>{title}{#if sub}<span class="sub">{sub}</span>{/if}</span>
     <span class="tabs" role="tablist" aria-label={`${title} view`}>
       {#each views as [v, label] (v)}
-        <button role="tab" aria-selected={active === v} class:on={active === v} onclick={() => onview(v)}>{label}</button>
+        <button role="tab" aria-selected={active === v} class:on={active === v} onclick={() => onview(v)}>{label}{#if busy.includes(v)}<span class="busy" data-tab-busy={v} title="Working"></span>{/if}</button>
       {/each}
     </span>
     {#if tools}<span class="tools">{@render tools()}</span>{/if}
@@ -43,6 +45,9 @@
   .tabs { display: flex; align-items: center; gap: 1px; padding: 0 4px; }
   .tabs button { border: 0; border-radius: 2px; padding: 2px 6px; background: transparent; color: var(--muted); font: 700 9.5px var(--mono); letter-spacing: 0.06em; }
   .tabs button.on { background: var(--text); color: var(--ground); }
+  .tabs .busy { display: inline-block; width: 5px; height: 5px; margin-left: 4px; vertical-align: 1px; border-radius: 50%; background: var(--orange); animation: busy 1s ease-in-out infinite; }
+  @keyframes busy { 50% { transform: scale(0.5); opacity: 0.4; } }
+  @media (prefers-reduced-motion: reduce) { .tabs .busy { animation: none; } }
   .tools { display: flex; align-items: center; gap: 2px; padding: 0 4px; overflow: hidden; }
   .ctl { margin-left: auto; display: flex; align-items: center; gap: 1px; padding: 0 4px; }
   .ctl button { border: 0; background: transparent; color: var(--muted); padding: 2px 5px; font: 800 10px var(--mono); }

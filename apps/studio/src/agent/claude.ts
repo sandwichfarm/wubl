@@ -38,9 +38,9 @@ export class Conversation {
   private abort: AbortController | null = null;
   /**
    * The latest turn of this session: the first entry it wrote, and how many undo steps were applied before it
-   * began and when it ended (`after` is null while it runs). Never restored: undo positions don't outlive a reload.
+   * began and when it ended (`after` is null while it runs), and when it began. Never restored: undo positions don't outlive a reload.
    */
-  turn: { readonly start: number; readonly before: number; after: number | null } | null = null;
+  turn: { readonly start: number; readonly before: number; after: number | null; readonly t0: number } | null = null;
 
   constructor(private readonly store: Store, meta: ConvMeta, body: ConvBody | null, private readonly onChange: (c: Conversation) => void) {
     this.meta = meta;
@@ -63,7 +63,7 @@ export class Conversation {
     const last = [...this.entries].reverse().find((e) => e.kind === 'user');
     if (last && this.meta.sentWith && this.meta.sentWith !== conn.id) this.push({ kind: 'note', text: `switched to ${conn.name} · context carried over` });
     this.meta = { ...this.meta, connection: conn.id, sentWith: conn.id };
-    this.turn = { start: this.entries.length, before: this.store.undoCount, after: null };
+    this.turn = { start: this.entries.length, before: this.store.undoCount, after: null, t0: Date.now() };
     this.abort = new AbortController();
     this.push({ kind: 'user', text });
     this.history.push({ role: 'user', text });

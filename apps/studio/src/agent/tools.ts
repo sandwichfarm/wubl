@@ -16,6 +16,7 @@ import { LIBRARY_TOOLS } from './tools-library.ts';
 import { STUDIO_TOOLS } from './tools-studio.ts';
 import { ARRANGE_TOOLS } from './tools-arrange.ts';
 import { AUDIO_TOOLS, audioOut } from './tools-audio.ts';
+import { LEVEL_TOOLS } from './tools-levels.ts';
 import { busesOut, CHAIN_ARG, chain0, chainLabel, chainWords, moduleIn, sendsOut, setStrip, STRIP_ARG } from './routing.ts';
 
 export { ToolError, type AgentTool, type JsonSchema } from './args.ts';
@@ -271,6 +272,7 @@ export const TOOLS: readonly AgentTool[] = [
   ...ARRANGE_TOOLS,
   ...LIBRARY_TOOLS,
   ...AUDIO_TOOLS,
+  ...LEVEL_TOOLS,
 ];
 
 /** Run a tool by name; errors come back as `{ error }` so every adapter can hand them to the agent. */

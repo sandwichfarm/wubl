@@ -99,6 +99,8 @@ export const PARITY: readonly ParityRow[] = [
   { area: 'Routing', action: 'Bypass a return or master effect', human: 'status dot, BYPASS', tool: 'module.bypass' },
   { area: 'Routing', action: 'Turn a return or master effect\'s params', human: 'PARAMS, encoders', tool: 'set_param' },
   { area: 'Routing', action: 'Read sends, returns and the master chain', human: 'looking at MIX', tool: 'get_session' },
+  { area: 'Routing', action: 'Read levels: strip, return and master meters', human: 'watching the MIX meters', tool: 'get_levels' },
+  { area: 'Routing', action: 'Find where a track goes silent', human: 'listening, bypassing modules one by one', tool: 'get_levels', why: 'get_levels reports the peak out of every module in the chain and names the one where the sound stops' },
   // modules
   { area: 'Modules', action: 'List modules', human: 'BROWSER', tool: 'list_modules' },
   { area: 'Modules', action: 'Read the session', human: 'looking at the studio', tool: 'get_session' },
