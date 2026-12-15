@@ -1,5 +1,19 @@
 # @wubl/studio
 
+## 0.3.0
+
+### Minor Changes
+
+- [#51](https://github.com/sandwichfarm/wubl/pull/51) [`dbb1361`](https://github.com/sandwichfarm/wubl/commit/dbb1361a453a231e4e6b62c2738907ee65b11847) Thanks [@dskvr](https://github.com/dskvr)! - Audio analysis now reads measurements in context instead of passing verdicts. Measurements carry a reliability for the length and kind of audio they came from: a loop's loudness range is reported, not read. Readings carry a confidence, a stance (technical, outside, warned, intended, info) and a basis. They are judged against the musician's own reference targets (`brief.targets`, typed or measured on a reference recording), a genre profile picked from the brief, or a general one, and read against the brief's intent, so a deliberately dark, sub-heavy mix is no longer called muffled. The EARS pane shows the measurements and the readings apart, and the BRIEF pane gains reference targets.
+
+### Patch Changes
+
+- Updated dependencies [[`dbb1361`](https://github.com/sandwichfarm/wubl/commit/dbb1361a453a231e4e6b62c2738907ee65b11847)]:
+  - @wubl/engine@0.3.0
+  - @wubl/worklet@0.3.0
+  - @wubl/host@0.3.0
+  - @wubl/protocol@0.3.0
+
 ## 0.2.0
 
 ### Minor Changes
