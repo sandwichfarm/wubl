@@ -21,7 +21,7 @@ If the audio engine fails, the status bar shows **AUDIO OFF · RETRY** in yellow
 
 ## Play from a MIDI keyboard
 
-The app listens to note messages from every connected MIDI input, and they play the selected track. The header shows **MIDI** and the number of inputs.
+The app listens to note messages from every connected MIDI input, and they play the selected track. The header shows **MIDI** and the number of inputs. Mapping a controller's knobs to controls, with MIDI learn, uses the browser's MIDI, so it's for the web studio. See [Use a MIDI controller](/guides/midi-controllers).
 
 ## Use the live input
 

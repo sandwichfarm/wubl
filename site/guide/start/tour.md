@@ -20,10 +20,11 @@ The bar along the top holds the controls that work everywhere.
 - **OCT** and **VEL** are the octave and velocity of the notes you play from the keyboard.
 - The four beat lights blink on each beat while the song plays.
 - **LAYOUT** switches between saved layouts.
-- **↶ ↷** undo and redo.
+- **↶ ↷** undo and redo, and **HISTORY** lists every step. See [Undo and the history](/guides/undo-and-history).
+- **MIDI** shows when a MIDI controller is connected. Click it to map the controller's knobs. See [Use a MIDI controller](/guides/midi-controllers).
 - **/ FIND** opens the finder. Type part of a command, module, track, clip or view and press ENTER.
-- **FILE** holds New, Demo song, Starter groove, Open…, Save, the export choices and Save layout as file.
-- **EXPORT** renders the song to a WAV.
+- **FILE** holds New, Demo song, Starter groove, Projects…, Open file…, Save, the export choices and Save layout as file.
+- **EXPORT** opens the export dialog, for a WAV mix or stems.
 - **?** shows every key.
 
 You change BPM, SWING, LAUNCH, OCT and VEL the same way: drag up or down, or scroll over them, and double-click to reset. Click BPM, SWING or VEL to type a value, and click LAUNCH to step through its choices.
@@ -41,13 +42,13 @@ Under the header, the screen splits into four panes. Each pane has a bar along i
 
 ### BROWSER
 
-The BROWSER lists every module, in two groups: INSTRUMENTS and EFFECTS. Click one to add it to the selected track, or drag it onto a track header. Below the modules are the LAYOUTS, and at the foot is a field where you paste a module's address and press **LOAD**.
+The BROWSER lists every module, in two groups: INSTRUMENTS and EFFECTS. Click one to add it to the selected track, or drag it onto a track header. The **search** field at the top finds modules and [presets](/guides/presets). Below the modules are the LAYOUTS, and at the foot is a field where you paste a module's address and press **LOAD**.
 
 ### The centre
 
 - **GROOVE** is the grid of clips: one column per track, one row per scene. The scene buttons at the end of each row launch the whole row. Under the grid, each track has a meter, its volume and pan, and **M** and **S** for mute and solo.
 - **TIMELINE** is the arrangement: one lane per track, with regions placed along the bars.
-- **MIX** is the mixer: a strip per track with its chain, pan, fader and meter, and a MASTER strip.
+- **MIX** is the mixer: a strip per track with its chain, sends, pan, fader and meter, then the two returns and the MASTER strip. See [Use returns, sends and the master chain](/guides/routing-returns-sends).
 - **TRACKER** is the scene tracker: every track's clip in the selected scene, side by side, in tracker columns.
 
 ### The editor
@@ -67,7 +68,7 @@ Drag the top edge of the editor to make it taller or shorter.
 
 ### The sidebar
 
-- **PARAMS** lists every parameter of every module on the selected track. The four rows the encoders turn are marked Q, W, E and R.
+- **PARAMS** lists every parameter of every module on the selected track, with a **PRESET** row for each module. The four rows the encoders turn are marked Q, W, E and R.
 - **INSPECT** shows the selected track, clip, region and module: names, colour, editor, length, status and more.
 - **SURFACE** shows the selected module's own interface.
 - **AGENT** is where you talk to an AI agent. See [Work with the agent](/guides/work-with-the-agent).

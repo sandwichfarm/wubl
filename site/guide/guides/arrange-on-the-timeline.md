@@ -91,9 +91,13 @@ Each track plays its lane until you launch a clip on it in GROOVE. The launch ta
 - Click a track's **GROOVE** label to hand back that one track.
 - Or use **PLAYS FROM** in INSPECT.
 
+## Tempo changes and automation
+
+The **TEMPO** row above the lanes holds tempo changes, and each track can show an automation lane. See [Automate tempo, parameters and scenes](/guides/automation-and-follow-actions).
+
 ## Export the arrangement
 
-When the timeline has regions, **EXPORT** renders the timeline from the start to the end of the last region. See [Mix and export](/guides/mix-and-export).
+When the timeline has regions, exporting the SONG renders the timeline. You can also export only the part inside the loop brace, with LOOP. See [Mix and export](/guides/mix-and-export).
 
 ## Related
 

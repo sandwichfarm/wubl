@@ -40,6 +40,7 @@ export default suiteConfig({
     { text: 'Agents', items: [
       { text: 'driving the studio', link: '/agents/' },
       { text: 'modules written at runtime', link: '/agents/runtime-modules' },
+      { text: 'human and agent parity', link: '/agents/parity' },
     ] },
     { text: 'Reference', items: [
       { text: 'messages', link: '/reference/messages' },

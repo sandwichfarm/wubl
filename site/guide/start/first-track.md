@@ -103,9 +103,10 @@ To go back to acid's encoders, click its name in PARAMS.
 
 ## 12. Export a WAV
 
-1. Click **EXPORT** at the top right, or press **⌘E**.
+1. Click **EXPORT** at the top right, or press **⌘E**. The EXPORT dialog opens, set to **SONG** as a **MIX**.
+2. Click **EXPORT** in the dialog.
 
-Playback stops, the button counts up to 100 %, and the browser downloads **untitled.wav**. This song has nothing on the timeline yet, so export plays the scenes in order: each scene with clips in it plays for twice the length of its longest clip, with a short tail at the end.
+Playback stops, the button counts up to 100 %, and the browser downloads **untitled.wav**. This song has nothing on the timeline yet, so export plays the scenes in order: each scene with clips in it plays for twice the length of its longest clip, with a two-second tail at the end.
 
 To hear the loop again, click a clip, or click the scene button at the end of its row to launch the whole row.
 

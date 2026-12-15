@@ -1,6 +1,6 @@
 ---
 title: "Mix and export"
-description: "Set each track's volume and pan, mute and solo, watch the meters, then export the song, the scene sequence or one scene as a WAV file."
+description: "Set each track's volume and pan, mute and solo, then export the song, a scene or the loop as a WAV mix or as one stem per track."
 ---
 
 # Mix and export
@@ -18,9 +18,9 @@ Each track has a strip, from top to bottom:
 - the fader and meter. Drag the fader to set the volume, from -inf to +6 dB. Double-click it to go back to -6 dB. If a track's audio arrived late, a count of late blocks shows under it.
 - the volume in dB, and **M** and **S** to mute and solo.
 
-The **MASTER** strip on the right sets the level of the whole mix. Double-click its fader to go back to 0 dB.
+After the tracks come the two returns, **A** and **B**, and the **MASTER** strip, which sets the level of the whole mix. Double-click the master fader to go back to 0 dB. Each track strip also has two send knobs, **A** and **B**. See [Use returns, sends and the master chain](/guides/routing-returns-sends).
 
-With MIX focused, **←** and **→** select a strip, and **↑** and **↓** change its volume by 1 dB, or 0.1 dB with **SHIFT**.
+With MIX focused, **←** and **→** select a strip, returns and master included, and **↑** and **↓** change its volume by 1 dB, or 0.1 dB with **SHIFT**.
 
 ## Mute and solo
 
@@ -40,24 +40,46 @@ Drag a strip's name onto another to move the track, and **⌥-drag** to copy it.
 
 ## Export a WAV
 
-Click **EXPORT** at the top right, or press **⌘E**. Playback stops, the button counts up to 100 %, and the browser downloads the file. The file is named after the song, for example **late-tram-home.wav**.
+Click **EXPORT** at the top right, or press **⌘E**. The **EXPORT** dialog opens.
 
-What **EXPORT** renders depends on the song:
+1. Under **WHAT**, pick **SONG**, **SCENE** or **LOOP**.
+2. Under **AS**, pick **MIX**, **STEMS** or **MIX + STEMS**.
+3. Under **TAIL**, pick how long to let echoes and reverbs ring out after the end: **0s**, **2s** or **4s**.
+4. Click **EXPORT**, or press **ENTER**. **ESC** closes the dialog.
 
-- **When the timeline has regions,** it renders the timeline from the start to the end of the last region.
-- **When it has none,** it renders the scene sequence: each scene row that has clips, in order, each for twice the length of its longest clip.
+Playback stops, the header's **EXPORT** button counts up to 100 %, and the browser downloads the files. Each file is a stereo, 16-bit WAV.
 
-Every export ends with a two-second tail so echoes and reverbs can ring out. The file is a stereo, 16-bit WAV.
+## What each choice renders
 
-If there's nothing to export, the status bar says so.
+- **SONG:** when the timeline has regions, the timeline from the start to the end of the song. When it has none, every scene row that has clips, in order, each played twice through.
+- **SCENE:** the selected scene row, played four times through.
+- **LOOP:** the part of the timeline inside the loop brace. It's available once you've drawn the brace on the ruler.
 
-## Choose what to export
+The dialog's footer says what you'll get and the bar it starts at. If there's nothing to export, the status bar says so.
 
-**FILE** has more choices:
+## Export stems
 
-- **Export song (timeline)** or **Export song (scenes)**: the same as **EXPORT**. The label tells you which one you'll get.
+**STEMS** gives you one WAV per track, all the same length and starting at the same point, so they line up in another program. Each stem is taken after the track's fader. **MIX + STEMS** adds the full mix as well.
+
+With STEMS chosen, the dialog lists the tracks. Each row shows **✓ post-fader** when it will be exported, **— skip** when it won't, or **no instrument**. Click a row to include or skip it. The returns appear in the list while they're in use, so you can export a reverb return as its own stem.
+
+## File names
+
+Files are named after the song. For a song called late tram home:
+
+- the mix: **late-tram-home.wav**
+- a track stem: **late-tram-home-01-DRUMS.wav**, with the track's number and name
+- a return stem: **late-tram-home-return-A.wav**
+
+A SCENE export adds the scene's name, and a LOOP export adds **-loop**. Stems download one file after another, not as a zip.
+
+## The quick ways
+
+**FILE** also has one-click exports of the mix, without the dialog:
+
+- **Export song (timeline)** or **Export song (scenes)**, the same as SONG.
 - **Export scene sequence:** the scene rows in order. It's listed when the timeline has regions, so you can still export the scenes.
-- **Export selected scene:** the selected scene row, looped for four times its longest clip. The file name ends with the scene's name.
+- **Export selected scene:** the same as SCENE.
 
 ## The same song, every time
 
@@ -65,6 +87,7 @@ Export uses the same modules and the same mixer as playback, so the file sounds 
 
 ## Related
 
+- [Use returns, sends and the master chain](/guides/routing-returns-sends).
 - [Arrange on the timeline](/guides/arrange-on-the-timeline).
 - [Shape the sound](/guides/shape-the-sound) to add effects to a track.
 - [Save and open projects](/guides/save-and-open) to keep the song itself.

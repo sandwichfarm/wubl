@@ -31,7 +31,7 @@ The device introduces itself with the `hello` message (name, role, params, pages
 | `role` | Receives | Placed |
 |---|---|---|
 | `instrument` | note events (`on`, `off`, `fx`), `param`, `panic`; `render.sidechain` if it declared `sidechain` | chain slot 0 |
-| `effect` | `render.input` (the previous stage's block) and its own `param` events | chain slots 1–2 |
+| `effect` | `render.input` (the previous stage's block, or a return's or the master's summed input) and its own `param` events | chain slots 1–2 of a track, a return or the master chain |
 
 A drum instrument declares `voices`; voice *i* is note `36 + i`.
 

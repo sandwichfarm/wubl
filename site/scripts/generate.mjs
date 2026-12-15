@@ -275,8 +275,8 @@ const schemaLine = (s) => {
 };
 out('dev/reference/agent-tools.md', fm('Agent tools', `The ${TOOLS.length} tools an agent uses to drive the wubl studio, over the built-in agent, WebMCP and the desktop's local MCP endpoint.`) +
   `# Agent tools\n\n${GENERATED.replace('the source named above', 'apps/studio/src/agent/tools.ts')}\n\n` +
-  `One tool set serves every agent path: the studio's built-in agent, WebMCP in the browser (experimental, off by default) and the desktop app's local MCP endpoint (off by default). Tracks, chain slots, clip slots and scenes count from 1. See [Agents](../agents/) for how to connect.\n\n` +
-  `| Tool | Reads only | Needs a yes |\n|---|---|---|\n${TOOLS.map((t) => `| [${code(t.name)}](#${slug(t.name)}) | ${t.readOnly ? 'yes' : '—'} | ${t.consequential ? 'yes' : '—'} |`).join('\n')}\n\n` +
+  `One tool set serves every agent path: the studio's built-in agent, WebMCP in the browser (experimental, off by default) and the desktop app's local MCP endpoint (off by default). Tracks, chain slots, clip slots and scenes count from 1. *Consequential* tools run code the studio didn't ship (still sandboxed and checked in quarantine); WebMCP passes this on as \`consequentialHint\` so the browser can ask first. See [Agents](../agents/) for how to connect.\n\n` +
+  `| Tool | Reads only | Consequential |\n|---|---|---|\n${TOOLS.map((t) => `| [${code(t.name)}](#${slug(t.name)}) | ${t.readOnly ? 'yes' : '—'} | ${t.consequential ? 'yes' : '—'} |`).join('\n')}\n\n` +
   TOOLS.map((t) => `## ${t.name}\n\n${t.description.split('\n\n')[0]}\n\n${schemaLine(t.inputSchema)}\n<details><summary>Input JSON Schema</summary>\n\n\`\`\`json\n${JSON.stringify(t.inputSchema, null, 2)}\n\`\`\`\n\n</details>\n`).join('\n'));
 
 // ------------------------------------------------------------------ facts

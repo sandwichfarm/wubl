@@ -23,7 +23,7 @@ The two bottom letter rows are a piano, as in a tracker. **Z** is C, and the Z r
 - **-** and **=** change the velocity.
 - You can also drag the **OCT** and **VEL** chips in the header.
 
-Notes play on the selected track. If your browser supports Web MIDI and a controller is connected, its keys play the selected track too, and the header shows **MIDI** with the number of inputs.
+Notes play on the selected track. If your browser supports Web MIDI and a controller is connected, its keys play the selected track too. See [Use a MIDI controller](/guides/midi-controllers).
 
 ## ROLL
 
@@ -102,7 +102,7 @@ Each note is written into the playing clip, snapped to the nearest sixteenth, as
 The strip on the left of ROLL and STEPS has tools for the clip:
 
 - **-1** and **+1** transpose by a semitone, **-12** and **+12** by an octave. In ROLL they move only the selected notes, if you selected any.
-- **QUANT** moves every note to the nearest sixteenth.
+- **QUANT** opens the **QUANTISE** box: pick a **GRID** (1/4, 1/8, 1/16 or 1/32, and **T** for triplets), a **STRENGTH** (50, 75 or 100) and whether note **ENDS** **KEEP** their length or **SNAP** to the grid, then click **APPLY**.
 - **LEGATO** makes each note last until the next one.
 
 ## Related
