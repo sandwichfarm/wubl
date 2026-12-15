@@ -11,6 +11,7 @@ import { SCENES as MIDI_SCENES } from '@wubl/engine';
 import { midiMap, sourceLabel, targetLabel, type MidiTarget } from '../midi-map.ts';
 import { TRACKS } from '@wubl/engine';
 import { intIn, obj, oneOf, opt, str, ToolError, track0 } from './args.ts';
+import { CHAIN_ARG, chain0, moduleIn } from './routing.ts';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import type { Store } from '../state.svelte.ts';
 import { applyPreset, currentPreset, deletePreset, effective, listPresets, preview, presetName, savePreset, search, userPresets } from '../presets.ts';
@@ -92,8 +93,8 @@ const PROJECT_TOOLS: AgentTool[] = [
 const PRESET_TOOLS: AgentTool[] = [
   {
     name: 'presets',
-    description: 'Module presets (PARAMS › PRESET, BROWSER search). list: the presets of the module at track + module (1 = instrument, 2–3 = effects); apply / save (as name; INIT is bundled and cannot be overwritten) / delete a preset by name; search: modules and presets whose names match query. Applying is one undo step.',
-    inputSchema: obj({ action: { type: 'string', enum: ['list', 'apply', 'save', 'delete', 'search'] }, track: { type: 'integer', minimum: 1, maximum: TRACKS }, module: { type: 'integer', minimum: 1, maximum: 3 }, name: { type: 'string', maxLength: 16 }, query: { type: 'string', maxLength: 80 } }, ['action']),
+    description: 'Module presets (PARAMS › PRESET, BROWSER search). list: the presets of the module at track + module (1 = instrument, 2–3 = effects; track "A" / "B" / "master" for a return\'s or the master\'s effects); apply / save (as name; INIT is bundled and cannot be overwritten) / delete a preset by name; search: modules and presets whose names match query. Applying is one undo step.',
+    inputSchema: obj({ action: { type: 'string', enum: ['list', 'apply', 'save', 'delete', 'search'] }, track: CHAIN_ARG, module: { type: 'integer', minimum: 1, maximum: 3 }, name: { type: 'string', maxLength: 16 }, query: { type: 'string', maxLength: 80 } }, ['action']),
     run(store, a) {
       const action = oneOf(a.action, ['list', 'apply', 'save', 'delete', 'search'], 'action');
       if (action === 'search') return { results: search(str(a.query, 'query', 80), moduleCatalogue(store), (k) => Object.keys(userPresets(k))).map((h) => ({ kind: h.kind, module: h.title, role: h.role, ...(h.preset ? { preset: h.preset } : {}) })) };
@@ -139,10 +140,8 @@ function moduleCatalogue(store: Store) {
   ];
 }
 function moduleAt(store: Store, track: unknown, module: unknown) {
-  const t = store.project.tracks[track0(track ?? store.track + 1)]!;
-  const slot = intIn(module ?? 1, 1, 3, 'module') - 1;
-  const ref = [t.instrument, ...t.effects][slot];
-  if (!ref) throw new ToolError(`track ${t.name} has no module ${slot + 1}`);
+  // module 1 = instrument, 2–3 = effects; a return ("A" / "B") or "master" holds effects only, at 2–3.
+  const ref = moduleIn(store.project, chain0(track ?? store.track + 1), intIn(module ?? 1, 1, 3, 'module') - 1);
   const specs = store.hello(ref)?.params;
   if (!specs) throw new ToolError('that module is still loading');
   return { ref, specs };

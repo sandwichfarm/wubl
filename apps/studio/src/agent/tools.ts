@@ -5,7 +5,7 @@
  * Every handler validates its own input: a connected agent is not the UI, and Store methods trust their callers.
  * Tracks, chain slots, clip slots and scenes are numbered from 1 here, as the musician sees them.
  */
-import { PPQ, SCENES, TICKS_PER_BAR, TRACKS, type DeviceRef, type Note } from '@wubl/engine';
+import { chainCapacity, chainEffects, chainInstrument, isBus, PPQ, SCENES, TICKS_PER_BAR, TRACKS, type DeviceRef, type Note } from '@wubl/engine';
 import type { Hello } from '@wubl/protocol';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import { isLocalKind, moduleHtml } from '../modules.ts';
@@ -15,6 +15,7 @@ import { beats, bool, intIn, numIn, obj, opt, slot0, str, ToolError, track0, typ
 import { LIBRARY_TOOLS } from './tools-library.ts';
 import { STUDIO_TOOLS } from './tools-studio.ts';
 import { ARRANGE_TOOLS } from './tools-arrange.ts';
+import { busesOut, CHAIN_ARG, chain0, chainLabel, chainWords, moduleIn, sendsOut, setStrip, STRIP_ARG } from './routing.ts';
 
 export { ToolError, type AgentTool, type JsonSchema } from './args.ts';
 
@@ -26,11 +27,9 @@ function helloOf(store: Store, ref: DeviceRef): Hello | null {
   return store.hello(ref) ?? store.studio.helloOfKind(ref.kind) ?? null;
 }
 
+/** `track` is a chain index: a track 0–7, return A 8, return B 9 or the master chain 10. */
 function moduleAt(store: Store, track: number, chain: number): DeviceRef {
-  const t = store.project.tracks[track]!;
-  const ref = chain === 0 ? t.instrument : t.effects[chain - 1];
-  if (!ref) throw new ToolError(`track ${track + 1} has no module in chain slot ${chain}${chain === 0 ? ' (no instrument)' : ''}`);
-  return ref;
+  return moduleIn(store.project, track, chain);
 }
 
 function moduleSummary(store: Store, ref: DeviceRef, chain: number) {
@@ -53,13 +52,14 @@ function availableModules(store: Store) {
 async function waitStreaming(store: Store, track: number, chain: number, ms = 6000): Promise<string> {
   const end = performance.now() + ms;
   for (;;) {
-    const ref = store.project.tracks[track]?.[chain === 0 ? 'instrument' : 'effects'];
-    const r = chain === 0 ? (ref as DeviceRef | null) : (ref as readonly DeviceRef[])[chain - 1];
+    const r = chain === 0 ? chainInstrument(store.project, track) : chainEffects(store.project, track)?.[chain - 1];
     const st = r ? store.devices.find((d) => d.instanceId === r.id)?.status : undefined;
     if (st === 'streaming' || st === 'stopped' || performance.now() > end) return st ?? 'loading';
     await new Promise((res) => setTimeout(res, 50));
   }
 }
+
+const SEND = { type: ['object', 'null'], properties: { db: { type: ['number', 'null'], minimum: -70, maximum: 6 }, pre: { type: 'boolean' } }, additionalProperties: false };
 
 const installed = (store: Store, r: Awaited<ReturnType<Store['loadBytes']>>) => (r.ok
   ? { ok: true, module: r.kind, title: r.title, role: r.role, track: r.track + 1, peak: Math.round((r.peak ?? 0) * 1000) / 1000, params: r.params, note: r.peak === 0 ? 'it made no sound when played: check it' : undefined }
@@ -68,7 +68,7 @@ const installed = (store: Store, r: Awaited<ReturnType<Store['loadBytes']>>) => 
 export const TOOLS: readonly AgentTool[] = [
   {
     name: 'get_session',
-    description: 'Read the session: tempo, transport, each track with its modules (instrument at chain slot 0, effects at 1–2), mix settings and clips, and what is selected.',
+    description: 'Read the session: tempo, transport, each track with its modules (instrument at chain slot 0, effects at 1–2), mix settings, sends to returns A and B (dB, pre or post fader; null = off) and clips; the two returns (volume, pan, mute, solo, effects, which tracks feed them); the master chain (volume and effects); and what is selected.',
     inputSchema: obj({}),
     readOnly: true,
     run(store) {
@@ -80,8 +80,10 @@ export const TOOLS: readonly AgentTool[] = [
           playing_slot: store.tracks[i]?.slot != null ? store.tracks[i]!.slot! + 1 : null,
           instrument: t.instrument ? moduleSummary(store, t.instrument, 0) : null,
           effects: t.effects.map((e, j) => moduleSummary(store, e, j + 1)),
+          sends: sendsOut(t),
           clips: t.slots.flatMap((c, s) => (c ? [{ slot: s + 1, name: c.name, bars: c.lengthTicks / TICKS_PER_BAR, notes: c.notes.length }] : [])),
         })),
+        ...busesOut(p, (e, chain) => moduleSummary(store, e, chain)),
         scenes: p.scenes.map((s, i) => ({ scene: i + 1, name: s.name })),
       };
     },
@@ -95,11 +97,11 @@ export const TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'describe_module',
-    description: 'List a module\'s parameters (id, range, unit, options, current value) and pages. chain 0 is the instrument, 1–2 the effects.',
-    inputSchema: obj({ track: { type: 'integer', minimum: 1, maximum: TRACKS }, chain: { type: 'integer', minimum: 0, maximum: 2 } }, ['track', 'chain']),
+    description: 'List a module\'s parameters (id, range, unit, options, current value) and pages. chain 0 is the instrument, 1–2 the effects. track is 1–8, or "A" / "B" (a return) or "master" (effects only: chain 1–2).',
+    inputSchema: obj({ track: CHAIN_ARG, chain: { type: 'integer', minimum: 0, maximum: 2 } }, ['track', 'chain']),
     readOnly: true,
     run(store, a) {
-      const ref = moduleAt(store, track0(a.track), intIn(a.chain, 0, 2, 'chain'));
+      const ref = moduleAt(store, chain0(a.track), intIn(a.chain, 0, 2, 'chain'));
       const h = helloOf(store, ref);
       if (!h) throw new ToolError('the module has not started yet: try again in a moment');
       return {
@@ -111,30 +113,31 @@ export const TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'add_module',
-    description: 'Put a module on a track. An instrument replaces the track\'s instrument; an effect is added after the others (two at most). `module` is a value from list_modules.',
-    inputSchema: obj({ track: { type: 'integer', minimum: 1, maximum: TRACKS }, module: { type: 'string' } }, ['track', 'module']),
+    description: 'Put a module on a track, a return ("A" / "B") or the master chain ("master"). An instrument replaces the track\'s instrument; an effect is added after the others (two at most). Returns and the master take effects only. `module` is a value from list_modules.',
+    inputSchema: obj({ track: CHAIN_ARG, module: { type: 'string' } }, ['track', 'module']),
     async run(store, a) {
-      const track = track0(a.track);
+      const track = chain0(a.track);
       const kind = str(a.module, 'module', 400).trim();
       const m = availableModules(store).find((x) => x.module === kind);
       if (!m) throw new ToolError(`no module "${kind}": call list_modules`);
-      const t = store.project.tracks[track]!;
-      if (m.role === 'effect' && t.effects.length >= 2) throw new ToolError(`track ${track + 1} already has two effects: remove one first`);
-      const chain = m.role === 'instrument' ? 0 : t.effects.length + 1;
-      const before = new Set([t.instrument, ...t.effects].filter(Boolean).map((d) => d!.id));
+      if (m.role === 'instrument' && isBus(track)) throw new ToolError(`${chainWords(track)} takes effects only: ${m.title} is an instrument`);
+      const fx = chainEffects(store.project, track) ?? [];
+      if (m.role === 'effect' && fx.length >= chainCapacity(track)) throw new ToolError(`${chainWords(track)} already has ${chainCapacity(track)} effects: remove one first`);
+      const chain = m.role === 'instrument' ? 0 : fx.length + 1;
+      const ids = () => [chainInstrument(store.project, track), ...(chainEffects(store.project, track) ?? [])].filter((d): d is DeviceRef => !!d);
+      const before = new Set(ids().map((d) => d.id));
       store.addModuleAt(kind, { track, slot: chain });
-      const after = store.project.tracks[track]!;
-      const added = [after.instrument, ...after.effects].find((d) => d && !before.has(d.id) && d.kind === kind);
-      if (!added) throw new ToolError(`could not put ${m.title} on track ${track + 1}`);
-      return { ok: true, track: track + 1, chain, title: m.title, status: await waitStreaming(store, track, chain) };
+      const added = ids().find((d) => !before.has(d.id) && d.kind === kind);
+      if (!added) throw new ToolError(`could not put ${m.title} on ${chainWords(track)}${store.status ? `: ${store.status}` : ''}`);
+      return { ok: true, track: chainLabel(track), chain, title: m.title, status: await waitStreaming(store, track, chain) };
     },
   },
   {
     name: 'remove_module',
-    description: 'Remove a module from a track. chain 0 is the instrument, 1–2 the effects.',
-    inputSchema: obj({ track: { type: 'integer', minimum: 1, maximum: TRACKS }, chain: { type: 'integer', minimum: 0, maximum: 2 } }, ['track', 'chain']),
+    description: 'Remove a module from a track, a return ("A" / "B") or the master chain ("master"). chain 0 is the instrument, 1–2 the effects.',
+    inputSchema: obj({ track: CHAIN_ARG, chain: { type: 'integer', minimum: 0, maximum: 2 } }, ['track', 'chain']),
     run(store, a) {
-      const track = track0(a.track);
+      const track = chain0(a.track);
       const chain = intIn(a.chain, 0, 2, 'chain');
       moduleAt(store, track, chain);
       store.removeDevice(track, chain);
@@ -143,10 +146,10 @@ export const TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'set_param',
-    description: 'Set a module parameter in its own units (Hz, ms, an option index…). The value is clamped to the parameter\'s range. Use describe_module for ids and ranges.',
-    inputSchema: obj({ track: { type: 'integer', minimum: 1, maximum: TRACKS }, chain: { type: 'integer', minimum: 0, maximum: 2 }, param: { type: 'string' }, value: { type: 'number' } }, ['track', 'chain', 'param', 'value']),
+    description: 'Set a module parameter in its own units (Hz, ms, an option index…). The value is clamped to the parameter\'s range. Use describe_module for ids and ranges. track is 1–8, "A" / "B" (a return) or "master".',
+    inputSchema: obj({ track: CHAIN_ARG, chain: { type: 'integer', minimum: 0, maximum: 2 }, param: { type: 'string' }, value: { type: 'number' } }, ['track', 'chain', 'param', 'value']),
     run(store, a) {
-      const ref = moduleAt(store, track0(a.track), intIn(a.chain, 0, 2, 'chain'));
+      const ref = moduleAt(store, chain0(a.track), intIn(a.chain, 0, 2, 'chain'));
       const h = helloOf(store, ref);
       const spec = h?.params.find((p) => p.id === a.param);
       if (!spec) throw new ToolError(`no param "${String(a.param)}"${h ? `; it has ${h.params.map((p) => p.id).join(', ')}` : ' (the module has not started yet)'}`);
@@ -157,20 +160,12 @@ export const TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'set_track',
-    description: 'Change a track\'s name, volume (dB, -70 to 6), pan (-1 left to 1 right), mute or solo.',
-    inputSchema: obj({ track: { type: 'integer', minimum: 1, maximum: TRACKS }, name: { type: 'string' }, volume_db: { type: 'number' }, pan: { type: 'number' }, mute: { type: 'boolean' }, solo: { type: 'boolean' } }, ['track']),
-    run(store, a) {
-      const track = track0(a.track);
-      const name = opt(a.name, (v) => str(v, 'name', 12));
-      const volume = opt(a.volume_db, (v) => numIn(v, -70, 6, 'volume_db'));
-      const pan = opt(a.pan, (v) => numIn(v, -1, 1, 'pan'));
-      const mute = opt(a.mute, (v) => bool(v, 'mute'));
-      const solo = opt(a.solo, (v) => bool(v, 'solo'));
-      if (name) store.renameTrack(track, name);
-      store.setMix(track, { volume, pan, mute, solo });
-      const t = store.project.tracks[track]!;
-      return { ok: true, name: t.name, volume_db: t.volume, pan: t.pan, mute: t.mute, solo: t.solo };
-    },
+    description: 'Change a track\'s name, volume (dB, -70 to 6), pan (-1 left to 1 right), mute, solo or sends: sends.A / sends.B are { db (-70 to 6; null or -70 = off), pre (true = pre-fader, default post) }, or null to turn the send off; pre alone on a send that is off turns it on at -12 dB. track "A" or "B" is a return: volume_db, pan, mute and solo only. The master volume is set_studio master_db.',
+    inputSchema: obj({
+      track: STRIP_ARG, name: { type: 'string' }, volume_db: { type: 'number' }, pan: { type: 'number' }, mute: { type: 'boolean' }, solo: { type: 'boolean' },
+      sends: { type: 'object', properties: { A: SEND, B: SEND }, additionalProperties: false },
+    }, ['track']),
+    run: (store, a) => setStrip(store, a),
   },
   {
     name: 'write_clip',

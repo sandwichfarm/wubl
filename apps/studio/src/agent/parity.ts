@@ -86,6 +86,18 @@ export const PARITY: readonly ParityRow[] = [
   { area: 'Tracks', action: 'Duplicate', human: 'menu, ⌥-drag', tool: 'track.duplicate' },
   { area: 'Tracks', action: 'Move / ⌥-copy', human: 'drag a header', tool: 'track.move' },
   { area: 'Tracks', action: 'Clear', human: 'menu', tool: 'track.clear' },
+  // routing: returns A and B, sends, the master chain
+  { area: 'Routing', action: 'Send level to return A / B', human: 'MIX send knobs, ⌥-drag', tool: 'set_track' },
+  { area: 'Routing', action: 'Send pre / post fader', human: 'MIX PRE toggle', tool: 'set_track' },
+  { area: 'Routing', action: 'Return volume, pan, mute, solo', human: 'RETURN A / B strip faders, M / S', tool: 'set_track' },
+  { area: 'Routing', action: 'Select a return or the master chain', human: 'click its MIX strip', tool: 'select' },
+  { area: 'Routing', action: 'Add an effect to a return or the master', human: 'BROWSER drag onto its chain', tool: 'add_module' },
+  { area: 'Routing', action: 'Move / ⌥-copy an effect to or from a return or the master', human: 'drag a card', tool: 'module.move' },
+  { area: 'Routing', action: 'Remove a return or master effect', human: '×, menu', tool: 'remove_module' },
+  { area: 'Routing', action: 'Clear a return or master chain', human: 'CLEAR', tool: 'remove_module', why: 'remove_module on each of its effects' },
+  { area: 'Routing', action: 'Bypass a return or master effect', human: 'status dot, BYPASS', tool: 'module.bypass' },
+  { area: 'Routing', action: 'Turn a return or master effect\'s params', human: 'PARAMS, encoders', tool: 'set_param' },
+  { area: 'Routing', action: 'Read sends, returns and the master chain', human: 'looking at MIX', tool: 'get_session' },
   // modules
   { area: 'Modules', action: 'List modules', human: 'BROWSER', tool: 'list_modules' },
   { area: 'Modules', action: 'Read the session', human: 'looking at the studio', tool: 'get_session' },
