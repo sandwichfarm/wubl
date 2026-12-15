@@ -1,5 +1,12 @@
 # @wubl/op1
 
+## 0.7.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/device@0.7.0
+
 ## 0.6.0
 
 ### Patch Changes

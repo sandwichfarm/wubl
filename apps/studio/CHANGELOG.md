@@ -1,5 +1,19 @@
 # @wubl/studio
 
+## 0.7.0
+
+### Minor Changes
+
+- [#63](https://github.com/sandwichfarm/wubl/pull/63) [`e422555`](https://github.com/sandwichfarm/wubl/commit/e422555b60aa77b15f0e093d1f35809be86fc0ed) Thanks [@dskvr](https://github.com/dskvr)! - RECORD view (5): see the input before you record, see where the take will land, choose start (now or with the song), count-in and length, then review the take (trim, play, open in WAVE, slice, discard). The microphone prompt and a blocked microphone now say what to do.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/engine@0.7.0
+  - @wubl/host@0.7.0
+  - @wubl/protocol@0.7.0
+  - @wubl/worklet@0.7.0
+
 ## 0.6.0
 
 ### Minor Changes
