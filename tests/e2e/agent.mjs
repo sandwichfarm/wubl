@@ -161,6 +161,9 @@ try {
     ['custom', 'https://llm.example.test/v1', ''],
   ];
   const seen = [];
+  // OpenRouter's in-flight credit budget: the first request is refused once (it must be waited out, not end the
+  // turn). `refuse` makes requests fail with a 402 that waiting cannot fix; `cut` ends a reply mid tool call.
+  const flaky = { inFlight: 1, refuse: false, refused: 0, cut: 0 };
   await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'agent' } })));
   // A new session: pick the conversation up again and unlock the keys to go on with it.
   await page.locator('[data-conv-list]').click();
@@ -176,12 +179,28 @@ try {
     if (req.url().endsWith('/models')) return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ data: [{ id: 'model-b' }, { id: 'model-a' }] }) });
     const body = JSON.parse(req.postData());
     const hdr = await req.allHeaders();
+    const or = req.url().startsWith('https://openrouter.ai/');
+    if (or && (flaky.inFlight > 0 || flaky.refuse)) {
+      const inFlight = !flaky.refuse;
+      if (inFlight) flaky.inFlight--; else flaky.refused++;
+      const error = inFlight
+        ? { code: 402, message: 'This request would exceed your available credits given your current in-flight requests. Retry after in-flight requests settle, or add credits.', metadata: { limit_source: 'openrouter_in_flight_budget', reason: 'in_flight_budget_exhausted' } }
+        : { code: 402, message: 'Insufficient credits. Add more using https://openrouter.ai/credits', metadata: { limit_source: 'openrouter_credits' } };
+      return route.fulfill({ status: 402, headers: { ...cors, 'access-control-expose-headers': 'retry-after', ...(inFlight ? { 'retry-after': '1' } : {}), 'content-type': 'application/json' }, body: JSON.stringify({ error }) });
+    }
     seen.push({ url: req.url(), auth: hdr.authorization, body });
     const bpm = 100 + seen.length;
     const done = body.messages.at(-1).role === 'tool';
+    const usage = or ? { prompt_tokens: 2000, completion_tokens: 40, cost: 0.005, prompt_tokens_details: { cached_tokens: 1500 } } : undefined;
+    if (flaky.cut > 0) {
+      // Cut off by the output cap in the middle of a tool call: the call must not stay in the history.
+      flaky.cut--;
+      const message = { role: 'assistant', content: 'Writing it now', tool_calls: [{ id: 'cut1', type: 'function', function: { name: 'create_module', arguments: '{"name":"HALF","code":"export def' } }] };
+      return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ id: 'x', choices: [{ index: 0, message, finish_reason: 'length' }], usage }) });
+    }
     const message = done ? { role: 'assistant', content: `done at ${body.messages.at(-1).content.match(/"bpm":(\d+)/)?.[1]} bpm` }
       : { role: 'assistant', content: null, tool_calls: [{ id: `c${seen.length}`, type: 'function', function: { name: 'transport', arguments: JSON.stringify({ action: 'tempo', bpm }) } }] };
-    await route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ id: 'x', choices: [{ index: 0, message, finish_reason: done ? 'stop' : 'tool_calls' }] }) });
+    await route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ id: 'x', choices: [{ index: 0, message, finish_reason: done ? 'stop' : 'tool_calls' }], ...(usage ? { usage } : {}) }) });
   });
   const textsNow = () => page.locator('[data-agent] .t').count();
   let firstChat = null;
@@ -198,6 +217,19 @@ try {
     const schemaOk = id !== 'gemini' || !JSON.stringify(mine[0]?.body.tools ?? []).match(/additionalProperties|exclusiveMinimum|maxLength|maxItems/);
     check(`provider ${id}: tool loop through ${base}`, ok && mine.length === 2 && mine.every((r) => r.url === `${base}/chat/completions`) && (key ? mine[0].auth === `Bearer ${key}` : !mine[0].auth) && mine[0].body.tools.length >= 12 && bpm === 100 + from + 1 && schemaOk,
       `${mine.length} requests · model ${mine[0]?.body.model} · ${bpm} bpm`);
+    if (id === 'openrouter') {
+      const errs = await page.locator('[data-agent] .err').count();
+      const meter = await page.locator('[data-usage-turn]').textContent().catch(() => '');
+      const reqs = await page.locator('[data-req]').allTextContents();
+      const mine2 = reqs.slice(-2);
+      check('openrouter: the in-flight 402 is waited out and the turn finishes', flaky.inFlight === 0 && ok && errs === 0, `${errs} errors`);
+      check('openrouter: max_tokens caps the credit hold', mine.every((r) => r.body.max_tokens === 8192), String(mine[0]?.body.max_tokens));
+      check('token meters: each request, the turn and the conversation', /↑2\.0k \(1\.5k cached\) ↓40 · \$0\.0050/.test(mine2[0]) && /↻1/.test(mine2[0]) && /TURN ↑4\.0k ↓80 · \$0\.010/.test(meter ?? ''),
+        `${mine2[0]} | ${meter}`);
+      const toolTok = await page.locator('[data-tool-tokens]').last().textContent();
+      check('each tool call shows the tokens its arguments and result add', /^~\d/.test(toolTok ?? ''), toolTok ?? '');
+      if (shots) await shot('agent-usage.png');
+    } else check(`provider ${id}: no max_tokens sent`, mine.every((r) => r.body.max_tokens === undefined));
   }
   // The conversation began on Claude and moved on: its whole context went along, converted.
   const carried = firstChat?.body.messages ?? [];
@@ -240,6 +272,8 @@ try {
   check('resumed: the log is back, marked RESUMED', (await page.locator('[data-agent] .u').count()) === PROV.length + 1 && resumedLine.length === 1 && /RESUMED · \d+ MESSAGES KEPT/.test(resumedLine[0]),
     `${await page.locator('[data-agent] .u').count()} messages · ${resumedLine.join(' | ')}`);
   check('resumed: no UNDO THIS TURN for a turn from another session', (await page.locator('[data-turn]').count()) === 0);
+  check('resumed: the token meters come back with it', (await page.locator('[data-req]').count()) > PROV.length && /ALL ↑/.test(await page.locator('[data-usage-all]').textContent().catch(() => '') ?? ''),
+    `${await page.locator('[data-req]').count()} requests`);
   // Its last connection (the custom server) needs no key: move to a keyed one, which waits for the unlock.
   await page.locator('[data-conn-chip]').click();
   await page.locator('[data-conn-item="chatgpt"]').click();
@@ -298,6 +332,45 @@ try {
   check('clearing: past the budget the oldest unpinned conversation goes, the pinned one stays', /Cleared 1 old conversation/.test(clearedText) && stones.length === 1 && /old 1/.test(stones[0]) && (await page.locator('[data-conv="📌 old 0"], [data-conv="old 0"]').count()) + (await page.locator('[data-conv]').filter({ hasText: 'old 0' }).count()) > 0,
     `${clearedText.trim().slice(0, 50)} · ${stones.length} cleared`);
   if (shots) await shot('built-7-cleared.png');
+
+  // ---- OpenRouter failures in a fresh conversation: a 402 that waiting cannot fix, and a reply cut off mid call.
+  {
+    await page.locator('[data-conv-list]').click();
+    await page.locator('[data-conv-new]').click();
+    await page.locator('[data-conn-chip]').click();
+    await page.locator('[data-conn-item="openrouter"]').click();
+    if (await page.locator('[data-unlock] input').isVisible()) {
+      await page.locator('[data-unlock] input').fill(PASS);
+      await page.locator('[data-unlock-go]').click();
+    }
+    await page.locator('[data-agent] textarea').waitFor({ timeout: 15000 });
+    const say = async (text) => { await page.locator('[data-agent] textarea').fill(text); await page.locator('[data-agent] textarea').press('Enter'); };
+    const lastErr = (n, re) => page.waitForFunction(([k, src]) => document.querySelectorAll('[data-agent] .err').length > k && new RegExp(src).test([...document.querySelectorAll('[data-agent] .err')].at(-1).textContent), [n, re], { timeout: 10000 }).then(() => true, () => false);
+
+    flaky.refuse = true;
+    const t0 = Date.now();
+    const errs0 = await page.locator('[data-agent] .err').count();
+    await say('one more');
+    const shown = await lastErr(errs0, 'Insufficient credits');
+    check('openrouter: an empty-balance 402 fails at once, unretried', shown && flaky.refused === 1 && Date.now() - t0 < 8000, `${flaky.refused} tries`);
+    flaky.refuse = false;
+
+    flaky.cut = 1;
+    const errs = await page.locator('[data-agent] .err').count();
+    await say('write a long module');
+    const cutShown = await lastErr(errs, 'cut off');
+    const from = seen.length;
+    const texts = await textsNow();
+    await say('set the tempo after the cut');
+    const after = await page.waitForFunction((n) => document.querySelectorAll('[data-agent] .t').length > n && /done at \d+ bpm/.test([...document.querySelectorAll('[data-agent] .t')].at(-1).textContent), texts, { timeout: 15000 }).then(() => true, () => false);
+    const sent = seen[from]?.body.messages ?? [];
+    const answered = new Set(sent.filter((m) => m.role === 'tool').map((m) => m.tool_call_id));
+    const dangling = sent.flatMap((m) => m.tool_calls ?? []).filter((c) => !answered.has(c.id));
+    check('a reply cut off mid tool call leaves no unanswered call behind', cutShown && after && dangling.length === 0, `${dangling.length} unanswered`);
+    // This conversation's requests that went through: 1 (cut) + 2 (after) = 3 × 2000 in, 40 out, $0.005.
+    const all = await page.locator('[data-usage-all]').textContent();
+    check('conversation total sums every turn', /ALL ↑6\.0k ↓120 · \$0\.015/.test(all ?? ''), all ?? '');
+  }
 
   // ---- WebMCP, against a stub model context (installed before the studio loads).
   const wpage = await context.newPage();
