@@ -218,7 +218,7 @@
   .none { padding: 2px 8px; color: var(--muted); font-size: 10px; }
   .use { height: 4px; margin: 4px 8px 0; background: var(--line2); border-radius: 1px; overflow: hidden; }
   .use i { display: block; height: 100%; background: var(--green); }
-  .ut { padding: 2px 8px 4px; font-size: 9px; color: var(--muted); letter-spacing: 0.06em; }
+  .ut { padding: 2px 8px 4px; font-size: 9px; color: var(--muted); letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .load { margin-top: auto; position: sticky; bottom: 0; background: var(--panel); padding: 8px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
   .field { display: flex; gap: 3px; }
   input { flex: 1; min-width: 0; height: 22px; box-sizing: border-box; background: var(--ground); border: 1px solid var(--line2); border-radius: 3px; color: var(--text); font: 11px var(--mono); padding: 0 6px; }

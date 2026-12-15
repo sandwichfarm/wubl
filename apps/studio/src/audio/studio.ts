@@ -817,7 +817,8 @@ export class Studio {
         if (id !== this.captureId) return;
         fifo.push(data);
         this.liveTap?.(data);
-        this.liveLevel = Math.min(1, peak);
+        // Peak meter with a fall-off (about 12 dB in 0.4 s at 512-frame chunks), so short sounds stay readable.
+        this.liveLevel = Math.min(1, Math.max(peak, this.liveLevel * 0.97));
       });
       if (id !== this.captureId) { this.audio.disarm(); return false; }
       this.liveFifo = fifo;
