@@ -20,6 +20,7 @@ export const KEYMAP: readonly { group: string; keys: string; does: string }[] = 
   { group: 'ANYWHERE', keys: '⌘⇧H', does: 'History: every step, YOU or AGENT; click one to jump there' },
   { group: 'ANYWHERE', keys: '⌘C ⌘X ⌘V ⌘D', does: 'Copy · cut · paste · duplicate the selected clip' },
   { group: 'ANYWHERE', keys: '⇧M / ⇧S', does: 'Mute / solo the selected track' },
+  { group: 'ANYWHERE', keys: '⇧A', does: 'Show / hide every track’s automation lane on the TIMELINE (A on a track: just that one)' },
   { group: 'ANYWHERE', keys: 'RIGHT-CLICK · ⇧F10', does: 'Menu for what is under the pointer · for the selection' },
   { group: 'ANYWHERE', keys: 'DRAG · ⌥DRAG · ESC', does: 'Move clips, scenes, tracks, regions, modules, notes · copy them · cancel' },
   { group: 'ANYWHERE', keys: '⌘S / ⌘E', does: 'Save project file / export (mix or stems)' },

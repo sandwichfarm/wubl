@@ -5,6 +5,8 @@
  * of JSON Schema it accepts.
  */
 import type { JsonSchema } from './tools.ts';
+import { parseRetryAfter, type Failure } from './retry.ts';
+import { fromChat } from './usage.ts';
 
 export type ProviderId = 'anthropic' | 'openrouter' | 'openai' | 'gemini' | 'xai' | 'groq' | 'mistral' | 'deepseek' | 'ollama' | 'custom';
 
@@ -24,6 +26,11 @@ export interface Provider {
   readonly keyless?: boolean;
   /** Needs the user's own endpoint. */
   readonly needsEndpoint?: boolean;
+  /**
+   * Cap each reply at this many tokens. OpenRouter holds credits for every request in flight, sized by
+   * `max_tokens` (or a large fixed cap when unset), so an uncapped tool loop fills that budget and gets a 402.
+   */
+  readonly maxTokens?: number;
 }
 
 /** Gemini's function declarations take an OpenAPI subset: no additionalProperties, exclusive bounds or length limits. */
@@ -43,7 +50,7 @@ function geminiSchema(s: unknown): unknown {
 
 export const PROVIDERS: readonly Provider[] = [
   { id: 'anthropic', label: 'Claude', keyUrl: 'https://console.anthropic.com/settings/keys', keyHint: 'sk-ant-…', baseURL: 'https://api.anthropic.com', defaultModel: 'claude-opus-5-5' },
-  { id: 'openrouter', label: 'OpenRouter', keyUrl: 'https://openrouter.ai/keys', keyHint: 'sk-or-…', baseURL: 'https://openrouter.ai/api/v1', defaultModel: 'openrouter/auto', headers: { 'X-Title': 'wubl' } },
+  { id: 'openrouter', label: 'OpenRouter', keyUrl: 'https://openrouter.ai/keys', keyHint: 'sk-or-…', baseURL: 'https://openrouter.ai/api/v1', defaultModel: 'openrouter/auto', headers: { 'X-Title': 'wubl' }, maxTokens: 8192 },
   { id: 'openai', label: 'ChatGPT', keyUrl: 'https://platform.openai.com/api-keys', keyHint: 'sk-…', baseURL: 'https://api.openai.com/v1', defaultModel: 'gpt-5' },
   { id: 'gemini', label: 'Gemini', keyUrl: 'https://aistudio.google.com/apikey', keyHint: 'AIza…', baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai', defaultModel: 'gemini-2.5-pro', schema: geminiSchema },
   { id: 'xai', label: 'Grok', keyUrl: 'https://console.x.ai', keyHint: 'xai-…', baseURL: 'https://api.x.ai/v1', defaultModel: 'grok-4' },
@@ -57,7 +64,7 @@ export const PROVIDERS: readonly Provider[] = [
 export const provider = (id: string): Provider => PROVIDERS.find((p) => p.id === id) ?? PROVIDERS[0]!;
 
 export class ProviderError extends Error {
-  constructor(message: string, readonly status?: number) { super(message); }
+  constructor(message: string, readonly status?: number, readonly detail: { limitSource?: string; reason?: string; retryAfter?: number } = {}) { super(message); }
 }
 
 function headers(p: Provider, key: string): Record<string, string> {
@@ -66,14 +73,21 @@ function headers(p: Provider, key: string): Record<string, string> {
 
 async function failure(res: Response): Promise<ProviderError> {
   let msg = `${res.status} ${res.statusText}`;
+  const detail: { limitSource?: string; reason?: string; retryAfter?: number } = {};
+  const after = parseRetryAfter(res.headers.get('retry-after'));
+  if (after !== undefined) detail.retryAfter = after;
   try {
     const j = (await res.json()) as unknown;
     const first = (Array.isArray(j) ? j[0] : j) as { error?: unknown; message?: unknown } | undefined;
     const e = first?.error;
     const m = typeof e === 'string' ? e : typeof (e as { message?: unknown })?.message === 'string' ? (e as { message: string }).message : typeof first?.message === 'string' ? first.message : '';
     if (m) msg = `${res.status}: ${m}`;
+    // OpenRouter says which limit refused the request (in-flight budget, credits, key limit).
+    const meta = (e as { metadata?: Record<string, unknown> } | undefined)?.metadata;
+    if (typeof meta?.limit_source === 'string') detail.limitSource = meta.limit_source;
+    if (typeof meta?.reason === 'string') detail.reason = meta.reason;
   } catch { /* not JSON */ }
-  return new ProviderError(msg, res.status);
+  return new ProviderError(msg, res.status, detail);
 }
 
 /** The provider's model ids (OpenAI-compatible `GET /models`), for the picker. */
@@ -105,12 +119,23 @@ export async function chat(p: Provider, key: string, baseURL: string, model: str
     signal,
     body: JSON.stringify({
       model, messages, tool_choice: 'auto',
+      ...(p.maxTokens ? { max_tokens: p.maxTokens } : {}),
       tools: tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: p.schema ? p.schema(t.inputSchema) : t.inputSchema } })),
     }),
   });
   if (!res.ok) throw await failure(res);
-  const j = (await res.json()) as { choices?: { message: { content: string | null; tool_calls?: ChatToolCall[] }; finish_reason: string }[] };
+  const j = (await res.json()) as { choices?: { message: { content: string | null; tool_calls?: ChatToolCall[] }; finish_reason: string }[]; usage?: unknown; error?: { message?: string; code?: number } };
   const c = j.choices?.[0];
-  if (!c) throw new ProviderError('the provider sent no reply');
-  return c;
+  // OpenRouter can answer 200 with an error body when the upstream provider fails mid-request.
+  if (!c) throw new ProviderError(j.error?.message ? `${j.error.code ?? ''}: ${j.error.message}`.replace(/^: /, '') : 'the provider sent no reply', j.error?.code);
+  return { ...c, usage: fromChat(j.usage) };
 }
+
+/** What the retry logic needs from any error the providers throw (fetch's network TypeError included). */
+export function failureOf(e: unknown): Failure | null {
+  if (e instanceof DOMException && e.name === 'AbortError') return null;
+  if (e instanceof ProviderError) return { status: e.status, message: e.message, ...e.detail };
+  if (e instanceof TypeError) return { message: e.message };
+  return null;
+}
+
