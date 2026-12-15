@@ -725,6 +725,21 @@ export class Store {
     this.closeWindow(id);
   }
 
+  /** Volume (dB), pan, mute or solo of a track: one call, one step. */
+  setMix(i: number, m: { volume?: number; pan?: number; mute?: boolean; solo?: boolean }, coalesce?: string): void {
+    const v = m.volume === undefined ? undefined : Math.round(Math.min(6, Math.max(-70, m.volume)) * 10) / 10;
+    const pan = m.pan === undefined ? undefined : Math.round(Math.min(1, Math.max(-1, m.pan)) * 100) / 100;
+    this.editTrack(i, (t) => ({ ...t, ...(v !== undefined ? { volume: v } : {}), ...(pan !== undefined ? { pan } : {}), ...(m.mute !== undefined ? { mute: m.mute } : {}), ...(m.solo !== undefined ? { solo: m.solo } : {}) }), { coalesce });
+  }
+
+  /** Select a track, clip slot (scene row), chain module or param page: what the editors and panes follow. */
+  select(s: { track?: number; scene?: number; module?: number; page?: number }): void {
+    if (s.track !== undefined) this.pick(Math.max(0, Math.min(TRACKS - 1, s.track)), s.scene ?? this.scene);
+    else if (s.scene !== undefined) this.scene = Math.max(0, Math.min(SCENES - 1, s.scene));
+    if (s.module !== undefined) this.selectModule(Math.max(0, Math.min(2, s.module)));
+    if (s.page !== undefined) this.page = Math.max(0, s.page);
+  }
+
   // ---------------------------------------------------------------- clips
 
   createClip(track = this.track, slot = this.scene, bars = 1): void {
@@ -743,6 +758,8 @@ export class Store {
     this.track = track;
     this.scene = to;
   }
+
+  deleteClip(track = this.track, slot = this.scene): void { if (this.project.tracks[track]?.slots[slot]) this.setClip(track, slot, null); }
 
   copyClip(): void { this.clipboard = this.selectedClip; if (this.clipboard) this.flash(`copied ${this.clipboard.name}`); }
   cutClip(): void { this.copyClip(); if (this.clipboard) this.setClip(this.track, this.scene, null); }

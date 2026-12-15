@@ -11,41 +11,10 @@ import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import { isLocalKind, moduleHtml } from '../modules.ts';
 import type { Store } from '../state.svelte.ts';
 import { MODULE_GUIDE } from './prompt.ts';
+import { beats, bool, intIn, numIn, obj, opt, slot0, str, ToolError, track0, type AgentTool } from './args.ts';
+import { STUDIO_TOOLS } from './tools-studio.ts';
 
-export interface JsonSchema { readonly type: 'object'; readonly properties: Record<string, unknown>; readonly required?: readonly string[]; readonly additionalProperties?: boolean }
-
-export interface AgentTool {
-  readonly name: string;
-  readonly description: string;
-  readonly inputSchema: JsonSchema;
-  /** Only reads the session. */
-  readonly readOnly?: boolean;
-  /** Runs code the studio didn't ship (sandboxed and quarantined, but still worth a human's yes). */
-  readonly consequential?: boolean;
-  run(store: Store, input: Record<string, unknown>): Promise<unknown> | unknown;
-}
-
-/** A tool's input was wrong: the message goes back to the agent so it can fix the call. */
-export class ToolError extends Error {}
-
-const obj = (properties: Record<string, unknown>, required: string[] = []): JsonSchema => ({ type: 'object', properties, required, additionalProperties: false });
-const intIn = (v: unknown, lo: number, hi: number, what: string): number => {
-  if (typeof v !== 'number' || !Number.isInteger(v) || v < lo || v > hi) throw new ToolError(`${what} must be a whole number from ${lo} to ${hi}`);
-  return v;
-};
-const numIn = (v: unknown, lo: number, hi: number, what: string): number => {
-  if (typeof v !== 'number' || !Number.isFinite(v) || v < lo || v > hi) throw new ToolError(`${what} must be a number from ${lo} to ${hi}`);
-  return v;
-};
-const str = (v: unknown, what: string, max = 200_000): string => {
-  if (typeof v !== 'string' || !v.trim()) throw new ToolError(`${what} must be a non-empty string`);
-  if (v.length > max) throw new ToolError(`${what} is too long (${v.length} > ${max} characters)`);
-  return v;
-};
-const opt = <T>(v: unknown, f: (v: unknown) => T): T | undefined => (v === undefined || v === null ? undefined : f(v));
-const track0 = (v: unknown) => intIn(v, 1, TRACKS, 'track') - 1;
-const slot0 = (v: unknown) => intIn(v, 1, SCENES, 'slot') - 1;
-const beats = (ticks: number) => Math.round((ticks / PPQ) * 1000) / 1000;
+export { ToolError, type AgentTool, type JsonSchema } from './args.ts';
 
 function titleOf(store: Store, kind: string): string {
   return BUNDLED_DEVICES.find((d) => d.id === kind)?.title ?? store.loaded.find((m) => m.address === kind)?.title ?? kind;
@@ -193,11 +162,10 @@ export const TOOLS: readonly AgentTool[] = [
       const name = opt(a.name, (v) => str(v, 'name', 12));
       const volume = opt(a.volume_db, (v) => numIn(v, -70, 6, 'volume_db'));
       const pan = opt(a.pan, (v) => numIn(v, -1, 1, 'pan'));
-      const bool = (v: unknown, w: string) => { if (typeof v !== 'boolean') throw new ToolError(`${w} must be true or false`); return v; };
       const mute = opt(a.mute, (v) => bool(v, 'mute'));
       const solo = opt(a.solo, (v) => bool(v, 'solo'));
       if (name) store.renameTrack(track, name);
-      store.editTrack(track, (t) => ({ ...t, ...(volume !== undefined ? { volume } : {}), ...(pan !== undefined ? { pan } : {}), ...(mute !== undefined ? { mute } : {}), ...(solo !== undefined ? { solo } : {}) }));
+      store.setMix(track, { volume, pan, mute, solo });
       const t = store.project.tracks[track]!;
       return { ok: true, name: t.name, volume_db: t.volume, pan: t.pan, mute: t.mute, solo: t.solo };
     },
@@ -300,6 +268,7 @@ export const TOOLS: readonly AgentTool[] = [
       return ok ? { ok: true, message: store.load?.msg, detail: store.load?.sub } : { ok: false, reason: store.load?.sub ?? 'refused', verdict: store.load?.msg };
     },
   },
+  ...STUDIO_TOOLS,
 ];
 
 /** Run a tool by name; errors come back as `{ error }` so every adapter can hand them to the agent. */
