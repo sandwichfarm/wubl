@@ -53,7 +53,7 @@ function centroid(x: Float64Array, t0: number): number {
   return s / w;
 }
 
-describe('grand: strings', () => {
+describe('piano: strings', () => {
   // Reference B (Steinway): C2 2.0e-4, C4 3.2e-4, C6 2.7e-3.
   for (const [note, ref, ks] of [[36, 2.0e-4, [2, 3, 4, 6, 8, 10, 12]], [60, 3.2e-4, [2, 3, 4, 5, 6, 8]], [84, 2.7e-3, [2, 3, 4]]] as const) {
     it(`partials are stretched like a stiff string's (B at MIDI ${note} within 40% of a real grand's)`, () => {
@@ -108,7 +108,7 @@ describe('grand: strings', () => {
   });
 });
 
-describe('grand: hammer', () => {
+describe('piano: hammer', () => {
   it('velocity changes the timbre, not just the level (centroid ff/mf ≥ 1.2; real grand 1.25–1.46)', () => {
     for (const note of [48, 60, 72]) {
       const mf = centroid(play([on(0, note, 0.55)], 0.3).mono, 0);
@@ -151,7 +151,7 @@ describe('grand: hammer', () => {
   });
 });
 
-describe('grand: dampers and pedals', () => {
+describe('piano: dampers and pedals', () => {
   const tail = (x: Float64Array) => rms(x, at(1.6), at(2));
   it('a released key is damped within the damper time; the top keys have no dampers', () => {
     const held = play([on(0, 60, 0.7)], 2).mono; const rel = play([on(0, 60, 0.7), off(1, 60)], 2).mono;
@@ -190,7 +190,7 @@ describe('grand: dampers and pedals', () => {
   });
 });
 
-describe('grand: identity, variation and silence', () => {
+describe('piano: identity, variation and silence', () => {
   it('per-key imperfections are deterministic, and SERIAL NO makes another instrument', () => {
     const a = play([on(0, 60, 0.7)], 0.5).mono; const b = play([on(0, 60, 0.7)], 0.5).mono;
     expect(a.every((v, i) => v === b[i])).toBe(true);

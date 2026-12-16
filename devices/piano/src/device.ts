@@ -11,7 +11,7 @@ import { hammerPulse, refDuration, resample } from './hammer.ts';
 import { designString, fitDispersion, sectionsFor, type Dispersion, type StringDesign } from './string.ts';
 
 /**
- * grand: a physically modelled acoustic piano.
+ * piano: a physically modelled acoustic piano.
  *
  * Each key is one to three waveguide strings (two polarisations on the single-string bass keys),
  * stiff (dispersion allpasses fitted to the key's inharmonicity), losing highs faster than lows,
@@ -75,7 +75,7 @@ const db = (x: number): number => Math.pow(10, x / 20);
 const smooth = (x: number): number => x * x * (3 - 2 * x);
 
 export const definition: DeviceDefinition = {
-  name: 'grand',
+  name: 'piano',
   role: 'instrument',
   color: '#E8DCC4',
   params,
@@ -92,7 +92,7 @@ export const definition: DeviceDefinition = {
     // ---- scale and per-note designs (cached; rebuilt when what they depend on moves) ----
     let keys: KeyData[] = [];
     let scaleDirty = true;
-    const disp = new Map<number, Dispersion>();
+    const disp = new Map<string, Dispersion>();
     const rebuild = (): void => {
       keys = buildScale(p.size! / 100, p.tune!, p.stretch! / 100, p.temper!, p.root!, p.stiff! / 100);
       scaleDirty = false;

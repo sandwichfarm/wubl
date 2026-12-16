@@ -3,5 +3,5 @@
   "private": true,
   "type": "module",
   "dependencies": { "@wubl/device": "workspace:*" },
-  "wubl": { "title": "grand", "role": "instrument" }
+  "wubl": { "title": "piano", "role": "instrument" }
 }

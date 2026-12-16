@@ -3,11 +3,11 @@ import { checkDevice } from '@wubl/device/conformance';
 import { definition } from '../src/device.ts';
 import { withDefaults } from './util.ts';
 
-describe('grand: conformance', () => {
+describe('piano: conformance', () => {
   for (const [name, set] of [['concert', {}], ['upright, felt', { size: 0, felt: 100 }], ['pedal down, far mics', { pedal: 100, distance: 100, air: 100 }]] as const) {
     it(`passes (${name})`, () => {
       const r = checkDevice(withDefaults(set));
-      console.log(`grand ${name} ${r.msPerBlock.toFixed(3)} ms/block`);
+      console.log(`piano ${name} ${r.msPerBlock.toFixed(3)} ms/block`);
       expect(r.checks.filter((c) => !c.ok)).toEqual([]);
     });
   }
