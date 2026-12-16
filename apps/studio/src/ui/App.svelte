@@ -35,8 +35,8 @@
   import Wave from './Wave.svelte';
   import Record from './Record.svelte';
   import Bounce from './Bounce.svelte';
-  import { carriesFiles, picked, pickSample, registerPicker } from './audio-ui.ts';
-  import { downloadProject, newProject, openSongFile, savedNote, saveVersion, shareProject } from '../library.ts';
+  import { carriesFiles, dropFiles, openSong, picked, pickSample, registerPicker } from './audio-ui.ts';
+  import { downloadProject, newProject, savedNote, saveVersion, shareProject } from '../library.ts';
   import ProjectInfoCard from './ProjectInfo.svelte';
   import { openMenu, SEP } from './gesture.ts';
   import { ENCODER_KEYS, PIANO } from './keys.ts';
@@ -130,11 +130,7 @@
     const input = e.currentTarget as HTMLInputElement;
     const f = input.files?.[0];
     input.value = ''; // the same file again opens again
-    if (!f) return;
-    try {
-      const r = await openSongFile(store, f);
-      store.flash(`opened ${store.project.name} as a new project${r.modules ? ` with ${r.modules} module${r.modules === 1 ? '' : 's'}` : ''}${r.skipped ? ` · ${r.skipped} module${r.skipped === 1 ? ' was' : 's were'} not in the file` : ''}`);
-    } catch (err) { store.flash(err instanceof Error ? err.message : String(err)); }
+    if (f) await openSong(store, f);
   }
 
   const isText = (el: EventTarget | null) => {
@@ -287,11 +283,14 @@
     }
   }
 
-  /** A file dropped where nothing takes it (the targets stop the event): never let the browser open it (that would leave the studio). */
+  /**
+   * A file dropped where nothing takes it (the targets stop the event): never let the browser open it (that would
+   * leave the studio). A song file (.wubl.zip, .wubl.json) opens from anywhere; audio needs a target.
+   */
   function windowDrop(e: DragEvent) {
     if (!carriesFiles(e)) return;
     e.preventDefault();
-    store.flash('drop audio on a GROOVE cell, a timeline lane or the BROWSER');
+    void dropFiles(store, e.dataTransfer?.files, () => store.flash('drop audio on a GROOVE cell, a timeline lane or the BROWSER'));
   }
 
   function onKeyUp(e: KeyboardEvent) {
@@ -495,7 +494,7 @@
     { group: 'FILE', label: 'Projects…', keys: '⌘O', run: () => (projectsOpen = true) },
     { group: 'FILE', label: 'Project info…', keys: '⌘⇧I', run: () => (infoOpen = true) },
     { group: 'FILE', label: 'Save version', keys: '⌘S', run: keepVersion },
-    { group: 'FILE', label: 'Import song file (.wubl)…', run: () => fileInput.click() },
+    { group: 'FILE', label: 'Import song file (.wubl.zip, .wubl.json)…', run: () => fileInput.click() },
     { group: 'FILE', label: 'Export song file (.wubl)', keys: '⌘⇧S', run: saveFile },
     { group: 'FILE', label: 'Copy song to clipboard', run: () => void copySong() },
     { group: 'FILE', label: 'Export… (mix or stems)', keys: '⌘E', run: () => (exportOpen = true) },

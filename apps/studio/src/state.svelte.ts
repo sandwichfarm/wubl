@@ -1,12 +1,13 @@
 import { allChains, BUS_FX, MASTER_CHAIN, RETURN_A, RINGS, chainEffects, chainInstrument, chainName, editModule, findModule, isBus, isReturn, returnsOf, withChainEffects, withSend, type Bus, type Send, emptyArrangement, emptyClip, hasRegions, LIVE, newId, resolveSidechains, sidechainChoices, type SidechainSource, newRegion, placeRegion, PPQ, recordNote, regionEnd, SCENES, songEnd, TICKS_PER_BAR, TICKS_PER_STEP, type Arrangement, type AutoPoint, type Clip, type DeviceRef, type Loop, type Note, type Project, type Region, type SceneFollow, type Source, type Take, type Track, TRACK_FX, sendParam, mixDevice, outputOf, outputChoices, isTrackChain, MAX_SAMPLE_FRAMES, MAX_TRACKS } from '@wubl/engine';
 import { midiMap } from './midi-map.ts';
 import type { Hello, ParamSpec } from '@wubl/protocol';
-import { BLOCK, SAMPLE_RATE, Studio, type DeviceInfo, type LiveState, type Meters } from './audio/studio.ts';
+import { BLOCK, FROM_COPY_NOTE, SAMPLE_RATE, Studio, type DeviceInfo, type LiveState, type Meters } from './audio/studio.ts';
 import { BUNDLED_DEVICES } from './generated/devices.ts';
 import { saveProject } from './persist.ts';
 import { syncOpen } from './library.ts';
-import { isNappletAddress, sha256Hex } from '@wubl/host';
-import { isLocalKind, LOCAL_PREFIX, loadLocalModule, saveLocalModule, type LocalModule } from './modules.ts';
+import { isNappletAddress, sha256Hex, verifyDevice } from '@wubl/host';
+import { isLocalKind, LOCAL_PREFIX, loadAddressCopy, loadLocalModule, saveAddressCopy, saveLocalModule, type LocalModule } from './modules.ts';
+import type { AddressCopy, SampleBytes } from './song-file.ts';
 import type { BenchView } from './bench/view.ts';
 import { clearTrack, deleteScene, dropClip, dropModule, dropScene, dropTrack, insertModule, insertScene, splitRegion, type ChainPos, addReturn, addTrack, deleteTrack, groupTracks, removeReturn, setOutput } from './edit.ts';
 import { getSample, putSample } from './samples.ts';
@@ -34,7 +35,7 @@ export interface RecordSetup {
 }
 import { flattenTrack, stretchReady, type AudioPatch, type SliceMode } from './audio-clips.ts';
 import { SoundWork } from './sound/studio.svelte.ts';
-import type { SampleInfo, SampleTags } from './samples.ts';
+import type { Provenance, SampleInfo, SampleTags } from './samples.ts';
 
 // ------------------------------------------------------------------ layout
 
@@ -285,6 +286,7 @@ export class Store {
       surfaceEdit(inst, (d) => ({ ...d, params: { ...d.params, [id]: v } }));
       this.studio.scheduler.param(inst, id, v);
     };
+    this.studio.onFromCopy = (title) => this.flash(`${title} ${FROM_COPY_NOTE}`);
     this.studio.onMidi = (note, velocity, frame) => {
       if (this.midiIn([velocity > 0 ? 0x90 : 0x80, note, velocity])) return; // desktop: notes only, channel 1
       if (velocity > 0) this.noteOn(note, velocity / 127, frame);
@@ -341,7 +343,8 @@ export class Store {
     this.started = true;
     this.status = 'loading modules';
     await this.studio.syncDevices();
-    this.status = '';
+    // A flash that came meanwhile (a song file opened while the modules load) stays up.
+    if (this.status === 'loading modules') this.status = '';
     if (!this.studio.audio.native) void this.startMidi();
   }
 
@@ -796,16 +799,28 @@ export class Store {
   }
 
   /**
-   * Open a song file's project with the modules that came with it: their bytes are kept first (mounting reads
-   * them from the store) and they join the LOAD list, then the project goes on screen.
+   * Keep what came with a song file, before the song goes on screen (mounting and the sampler read from the
+   * stores): modules written here join the LOAD list; samples go into the sample store, and any it refuses (it is
+   * full) are returned; copies of modules loaded by address are kept for when the address can't be reached.
    */
-  /** Keep a song file's modules here (their bytes first: mounting reads them) and add them to the LOAD list. */
-  async keepModules(p: Project, modules: ReadonlyMap<string, LocalModule>): Promise<void> {
+  async keepSongParts(p: Project, parts: { modules?: ReadonlyMap<string, LocalModule>; samples?: ReadonlyMap<string, SampleBytes>; addresses?: ReadonlyMap<string, AddressCopy> } = {}): Promise<{ refused: string[] }> {
     const instruments = new Set(allChains(p, { frozen: true }).map((c) => c.instrument?.kind));
-    for (const [kind, m] of modules) {
+    for (const [kind, m] of parts.modules ?? []) {
       await saveLocalModule(kind, m);
       this.remember({ address: kind, title: m.title, role: instruments.has(kind) ? 'instrument' : 'effect', local: true }, m.parent);
     }
+    const refused: string[] = [];
+    for (const [id, x] of parts.samples ?? []) {
+      const r = await putSample(x.pcm, x.name, { id, ...(x.about ? { about: x.about as SampleTags } : {}), ...(x.generated ? { generated: x.generated as Provenance } : {}), ...(x.editOf ? { editOf: x.editOf } : {}) });
+      if (!r.ok) refused.push(r.reason);
+    }
+    for (const [address, c] of parts.addresses ?? []) {
+      // A copy that does not verify never replaces a kept one (it is kept only when there is none, so the module
+      // can say why it was refused); it is verified again before it is ever mounted or saved.
+      const ok = await verifyDevice(address, c).then(() => true, () => false);
+      if (ok || !(await loadAddressCopy(address))) await saveAddressCopy(address, c);
+    }
+    return { refused };
   }
 
   undo(): void { this.goto(this.undoStack.length - 1); }

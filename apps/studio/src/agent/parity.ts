@@ -159,7 +159,7 @@ export const PARITY: readonly ParityRow[] = [
   { area: 'Project', action: 'New project (an empty song)', human: 'FILE › New project, ⌘⌥N, FILE › New from › Empty song', tool: 'project.new' },
   { area: 'Project', action: 'New project from the demo song', human: 'FILE › New from › Demo song, PROJECTS › + NEW', tool: 'project.demo' },
   { area: 'Project', action: 'New project from the starter groove', human: 'FILE › New from › Starter groove, PROJECTS › + NEW', tool: 'project.starter' },
-  { area: 'Project', action: 'Open a song file as a new project', human: 'FILE › Import › Song file (.wubl)…, PROJECTS › OPEN FILE', tool: 'project.open' },
+  { area: 'Project', action: 'Open a song file as a new project', human: 'FILE › Import › Song file (.wubl.zip, .wubl.json)…, drop it on the studio, PROJECTS › OPEN FILE', tool: 'project.open' },
   { area: 'Project', action: 'Save the song file', human: 'FILE › Export › Song file (.wubl), ⌘⇧S', tool: 'project.save' },
   { area: 'Project', action: 'Export WAV', human: '⌘E, EXPORT, FILE › Export', tool: 'project.export_audio' },
   { area: 'Project', action: 'Read the project info (title, authors, tags, about, and the song\'s bpm, key, length, tracks…)', human: 'FILE › Project info…, ⌘⇧I, PROJECTS info panel', tool: 'project_info.get' },

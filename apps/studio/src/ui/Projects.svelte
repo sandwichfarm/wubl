@@ -130,7 +130,7 @@
       <select id="proj-sort" class="in sel" bind:value={sort}>
         <option value="updated">UPDATED</option><option value="created">CREATED</option><option value="name">NAME</option><option value="bpm">BPM</option><option value="length">LENGTH</option>
       </select>
-      <button onclick={() => { onopenfile(); onclose(); }} title="open a .wubl.json or .wubl.zip file as a new project">⤒ OPEN FILE</button>
+      <button onclick={() => { onopenfile(); onclose(); }} title="open a song file (.wubl.zip or .wubl.json) as a new project; dropping one on the studio does the same">⤒ OPEN FILE</button>
       <div class="newwrap">
         <button class="hot" aria-haspopup="menu" aria-expanded={newMenu} onclick={() => (newMenu = !newMenu)}>+ NEW ▾</button>
         {#if newMenu}
