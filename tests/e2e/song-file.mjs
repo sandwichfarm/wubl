@@ -227,6 +227,12 @@ try {
   await c.page.keyboard.press('Escape');
   await c.page.waitForSelector('.projects', { state: 'detached' });
   const openBefore = await c.page.evaluate(() => localStorage.getItem('wubl.openProject'));
+  // FILE names the formats it opens.
+  await c.page.getByRole('button', { name: /^FILE/ }).click();
+  const openItem = c.page.getByText('Open song file… (.wubl.zip, .wubl.json)');
+  check('C: FILE offers to open a .wubl.zip', await openItem.isVisible().catch(() => false));
+  await shot(c.page, 'file-menu-open');
+  await c.page.keyboard.press('Escape');
   // The view for the screenshot, set before opening so it is taken while the flash is up.
   await c.page.evaluate(() => window.__wubl.setLayout((l) => ({ ...l, left: { ...l.left, open: true }, centre: { view: 'groove' }, bottom: { ...l.bottom, open: true, view: 'wave' } })));
   await openFile(c.page, zipPath);
