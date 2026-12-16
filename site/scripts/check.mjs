@@ -47,6 +47,12 @@ for (const suite of ['guide', 'dev']) {
     for (const [, tool] of prose.matchAll(/`((?:get|list|describe|add|remove|set|write|read|create|load)_[a-z_]+)`/g)) {
       if (!facts.agentTools.includes(tool)) fail(rel, `\`${tool}\` is not an agent tool (apps/studio/src/agent/tools.ts)`);
     }
+    // Images: alt text says what the picture shows (agents read the twin), and the file exists.
+    for (const [, alt, src] of prose.matchAll(/!\[([^\]]*)\]\(([^)\s]+)\)/g)) {
+      if (alt.trim().length < 12) fail(rel, `image ${src} needs alt text that says what it shows`);
+      if (/^https?:/.test(src)) fail(rel, `image ${src} is remote: keep images in ${suite}/public`);
+      else if (src.startsWith('/') && !existsSync(join(site, suite, 'public', src))) fail(rel, `image ${src} is not in ${suite}/public`);
+    }
     const shell = (body.match(/```(?:sh|bash|shell)[\s\S]*?```/g) ?? []).join('\n');
     const cmds = [...prose.matchAll(/`(?:pnpm )?wubl ([a-z][a-z-]+)[^`]*`/g), ...shell.matchAll(/^\s*(?:pnpm )?wubl ([a-z][a-z-]+)/gm)];
     for (const [, cmd] of cmds) {

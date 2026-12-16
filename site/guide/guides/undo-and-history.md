@@ -18,6 +18,8 @@ One drag is one step, however long you hold it, and a quick run of encoder turns
 
 Click **HISTORY** in the header, or press **⌘⇧H**. On a narrow window the button shows only **◷**. You can also find **History** with **/**.
 
+![The HISTORY panel open under the header: HISTORY · 6 STEPS, then rows OPEN first wubl, YOU tempo 118 BPM, YOU rename clip, YOU rename track, YOU new clip B5 on ACID, YOU add 2 notes, and YOU swing 20% marked NOW, with CLEAR at the foot.](/img/history.webp)
+
 The panel is headed **HISTORY** and the number of steps. Each row is one step:
 
 - the first column says who made it: **YOU** or **AGENT**. The top row, **OPEN**, is the song as it was opened.

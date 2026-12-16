@@ -16,6 +16,10 @@ The studio doesn't have fixed screens. It has four panes, and each pane shows on
 | editor | below the centre | ROLL · STEPS · TRACKER · CHAIN · SURFACE · DECK |
 | sidebar | right | PARAMS · INSPECT · SURFACE · AGENT |
 
+[![The studio with its six parts outlined and numbered: 1 the header, 2 the BROWSER on the left, 3 the centre pane, 4 the editor below it, 5 the sidebar on the right, and 6 the status bar.](/img/tour-map.webp)](/img/tour-map.webp)
+
+*① header ② BROWSER ③ centre ④ editor ⑤ sidebar ⑥ status bar.*
+
 One pane has focus at a time. It has an orange line on its bar, and the status bar names it under **FOCUS**. The arrow keys, **ENTER** and **BACKSPACE** go to the focused pane. Everything else, such as **SPACE**, the encoders, the piano keys, **1** to **4** and **/**, works whichever pane has focus.
 
 ## Views of the same song
@@ -55,6 +59,8 @@ The panes slim down when the window is narrower than 1280 pixels. The studio nee
 ## Layouts
 
 A **layout** is a saved state of all four panes: which are open, and which view each shows. wubl comes with five.
+
+![The open LAYOUT menu in the header: COMPOSE ⇧1, TRACK ⇧2, ARRANGE ⇧3 (highlighted), MIX + DECK ⇧4, MIX ⇧5, save current as new, and Save layout as file.](/img/layout-menu.webp)
 
 | Layout | Key | What it's for |
 |---|---|---|

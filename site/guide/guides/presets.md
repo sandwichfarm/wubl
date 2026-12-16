@@ -16,6 +16,8 @@ In PARAMS, each module has a **PRESET** row with the current preset's name. It r
 - Click **◀** or **▶** to step through the module's presets.
 - Click the name to open the preset menu and pick one.
 
+![The PRESET menu for the piano in PARAMS: INIT, then CONCERT GRAND (current, with an orange dot), STUDIO POP, JAZZ CLUB, BALLAD HALL and more, each tagged factory, and SAVE, a NAME field, SAVE AS and DELETE at the foot.](/img/preset-menu.webp)
+
 Every module starts with **INIT**, which puts every parameter back to its default. Next come the module's factory presets, if it has any (piano, prism and squash do), marked **factory**. Your own presets follow, in alphabetical order, marked **yours** in the menu.
 
 Applying a preset is one undo step, so **⌘Z** brings back the sound you had.
@@ -35,6 +37,8 @@ Presets are kept in this browser. They aren't part of a song file, and other bro
 ## Find a module or a preset
 
 The BROWSER has a **search** field at the top. Type part of a name to find modules and your presets. Each result is tagged **instrument**, **effect** or **preset**. Press **ESC** to clear the search.
+
+![The BROWSER search field with "hall" typed in, and one result under it: piano › BALLAD HALL, with a ▶ button to preview it.](/img/browser-search.webp)
 
 - Click a module to add it to the selected track, as usual.
 - Click a preset to apply it to the selected track. The track needs that module already. If it doesn't have it, the status bar tells you to add it first.

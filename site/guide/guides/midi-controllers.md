@@ -25,6 +25,8 @@ Keys on the controller play the selected track, like the computer keyboard. With
 
 The mapping appears in the panel, with its source, such as "CC 74 · ch 1" or "NOTE 36 · any ch", and its target. Map as many controls as you like, then click **DONE** or press **ESC**.
 
+![The MIDI · LEARN panel under the header: "click a control, then move a knob or hit a pad", "No mappings yet", CLEAR and DONE buttons, and NO MIDI INPUT on the right.](/img/midi-learn.webp)
+
 While the panel is open, clicking a control picks it for mapping instead of using it.
 
 ## What you can map

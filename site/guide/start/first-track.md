@@ -18,13 +18,17 @@ The first time, wubl opens its demo song, **late tram home**, on the TIMELINE. P
 
 ## 2. Start an empty song
 
-1. Click **FILE** at the top right, then **New**.
+1. Click **FILE** at the top right (it shows the song's name), then **New project**.
 2. Press **⇧1** to switch to the COMPOSE layout.
 
 The song is empty now. On the left is the BROWSER, the list of modules. In the centre is GROOVE, a grid of slots: one column per track and one row per scene. Below it is the editor, and on the right is the sidebar.
 
+[![The studio after New project in the COMPOSE layout: an empty GROOVE grid with eight numbered track columns, the BROWSER on the left, an empty editor below and the sidebar on the right.](/img/first-empty.webp)](/img/first-empty.webp)
+
+*An empty song in COMPOSE.*
+
 ::: tip
-**FILE → New project** starts a new song and keeps the one you were in as its own project. Open it again from **FILE → Recent** or **PROJECTS** (**⌘O**).
+**New project** keeps the song you were in as its own project. Open it again from **FILE → Recent** or **PROJECTS** (**⌘O**).
 :::
 
 ## 3. Give track 1 a drum kit
@@ -50,6 +54,10 @@ Click steps in the editor to turn them on. Click a lit step to turn it off.
 
 **⇧-click** a lit step to cycle its velocity, so some hits are softer.
 
+![The STEPS editor for the DRUMS clip A1: KICK lit on steps 1, 5, 9 and 13, CLAP on 5 and 13, and CH on every odd step, the off-beat hats drawn shorter because they are softer.](/img/first-steps.webp)
+
+*The beat in STEPS. Shorter bars are softer hits.*
+
 ## 6. Launch it
 
 1. In GROOVE, click the clip A1.
@@ -64,6 +72,10 @@ The transport starts and the clip loops. Leave it playing. While the song plays,
 
 The editor shows ROLL, a piano roll, because acid plays pitches rather than drum voices.
 
+![The ROLL editor for the ACID clip A2: eight blue notes around A2 and C3 across one bar, with their velocities drawn as bars along the bottom.](/img/first-roll.webp)
+
+*A bassline in ROLL.*
+
 ## 8. Write the bassline
 
 1. In ROLL, click to add a note. Drag right to make it longer. **⌥-click** a note to delete it.
@@ -71,6 +83,10 @@ The editor shows ROLL, a piano roll, because acid plays pitches rather than drum
 3. Click the clip in GROOVE to launch it.
 
 Both clips now play together. To hear a note before you write it, play the bottom letter row of your keyboard: **Z** is C, **X** is D, **C** is E, and the row above holds the sharps. **[** and **]** change the octave.
+
+![GROOVE with two playing clips in the top row: A1 under DRUMS in orange and A2 under ACID in blue, each with a progress line.](/img/first-groove.webp)
+
+*Both clips playing in GROOVE.*
 
 ::: tip
 You can also write notes from the keyboard. Turn on **REC** (the pink dot in the transport, at the top), press the backtick key `` ` `` until the editor has focus, and play the Z row. Each note is written at the cursor, and the cursor moves on. Turn **REC** off when you're done.
@@ -87,6 +103,10 @@ Track 2 is selected, so the encoders turn acid's parameters. The sidebar's PARAM
 
 Hold **SHIFT** as well for fine steps. You can also drag a row in PARAMS, or scroll over it. Double-click a row to reset it.
 
+![PARAMS for ACID: the FILTER page's CUTOFF, RESO, ENV MOD and DECAY rows marked Q, W, E and R in blue, green, white and orange, then the VOICE and OUTPUT pages.](/img/first-params.webp)
+
+*The four rows marked Q W E R are the ones the encoders turn.*
+
 ## 10. Add an echo
 
 1. With track 2 still selected, click **delay** under EFFECTS in the BROWSER.
@@ -95,16 +115,24 @@ The delay joins track 2's chain after acid, and PARAMS lists its rows under the 
 
 To go back to acid's encoders, click its name in PARAMS.
 
+![PARAMS with ACID above and FX-DELAY below it. The Q, W, E and R marks have moved to the delay's TIME, FDBK, TONE and MIX rows.](/img/first-delay.webp)
+
+*With the delay added, the encoders turn its TIME, FDBK, TONE and MIX.*
+
 ## 11. Balance the two tracks
 
 1. Press **3** to open the MIX view.
 2. Drag each track's fader up or down. Double-click a fader to put it back at -6 dB.
 3. Press **1** to go back to GROOVE.
 
+![The MIX view: a strip per track with its modules, sends, pan, fader and meter. DRUMS and ACID show their levels; empty tracks 3 to 8 sit at -6 dB, and the returns and MASTER follow at the right edge.](/img/first-mix.webp)
+
 ## 12. Export a WAV
 
 1. Click **EXPORT** at the top right, or press **⌘E**. The EXPORT dialog opens, set to **SONG** as a **MIX**.
 2. Click **EXPORT** in the dialog.
+
+![The EXPORT dialog: WHAT set to SONG, AS set to MIX, TAIL set to 2s, the tracks DRUMS and ACID listed as post-fader, and an orange EXPORT button.](/img/first-export.webp)
 
 Playback stops, the button counts up to 100 %, and the browser downloads **untitled.wav**. This song has nothing on the timeline yet, so export plays the scenes in order: each scene with clips in it plays for twice the length of its longest clip, with a two-second tail at the end.
 

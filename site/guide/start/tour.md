@@ -7,11 +7,21 @@ description: "A walk round the wubl studio: the header, the four panes and their
 
 This page names every part of the studio screen, from top to bottom, so you know what the other pages mean when they say "the sidebar" or "the editor".
 
+[![The whole studio with six numbered outlines: 1 the header along the top, 2 the BROWSER on the left, 3 the centre pane showing GROOVE, 4 the editor below it showing ROLL, 5 the sidebar on the right showing PARAMS, and 6 the status bar along the bottom.](/img/tour-map.webp)](/img/tour-map.webp)
+
+*The studio in the COMPOSE layout: ① the header, ② BROWSER, ③ the centre, ④ the editor, ⑤ the sidebar, ⑥ the status bar.*
+
 ## The header
 
 The bar along the top holds the controls that work everywhere.
 
-- **1 GROOVE · 2 TIMELINE · 3 MIX · 4 TRACKER** pick what the centre pane shows. The keys **1** to **4** do the same.
+![The left half of the header: the view tabs 1 GROOVE, 2 TIMELINE, 3 MIX, 4 TRACKER and 5 ● for RECORD, the transport buttons, then the BPM, TAP, POS, SWING, LAUNCH, OCT and VEL chips and the MIDI chip.](/img/tour-header-left.webp)
+
+![The right end of the header: the layout menu showing COMPOSE, undo and redo arrows, HISTORY, / FIND, the FILE button showing the song name, EXPORT and ?.](/img/tour-header-right.webp)
+
+*The header, left half and right end.*
+
+- **1 GROOVE · 2 TIMELINE · 3 MIX · 4 TRACKER** pick what the centre pane shows. The keys **1** to **4** do the same. **5 ●** is RECORD, the view for recording audio takes.
 - **The transport:** play and stop, stop all clips, **REC** (the pink dot), loop, and the metronome.
 - **BPM** is the tempo. Drag it up or down, scroll over it, or click to type a value. **TAP** sets the tempo from your taps.
 - **POS** is the song position as bar, beat and sixteenth, for example 005.3.1.
@@ -23,7 +33,7 @@ The bar along the top holds the controls that work everywhere.
 - **↶ ↷** undo and redo, and **HISTORY** lists every step. See [Undo and the history](/guides/undo-and-history).
 - **MIDI** shows when a MIDI controller is connected. Click it to map the controller's knobs. See [Use a MIDI controller](/guides/midi-controllers).
 - **/ FIND** opens the finder. Type part of a command, module, track, clip or view and press ENTER.
-- **FILE** holds New, Demo song, Starter groove, Projects…, Open song file…, Save, the export choices and Save layout as file.
+- **FILE** shows the song's name, with a dot that says whether it's saved. It holds New project, New from (an empty song, the demo song, the starter groove or a copy of this one), Projects…, Recent, Project info…, Save version, Import and Export. See [Save and open projects](/guides/save-and-open).
 - **EXPORT** opens the export dialog, for a WAV mix or stems.
 - **?** shows every key.
 
@@ -43,6 +53,8 @@ Under the header, the screen splits into four panes. Each pane has a bar along i
 ### BROWSER
 
 The BROWSER lists every module, in two groups: INSTRUMENTS and EFFECTS. Click one to add it to the selected track, or drag it onto a track header. The **search** field at the top finds modules and [presets](/guides/presets). Below the modules are the LAYOUTS, and at the foot is a field where you paste a module's address and press **LOAD**.
+
+![The BROWSER pane: a search field, then the INSTRUMENTS list (acid, drums, dust, keys and more, each with a two-letter tag), the EFFECTS list, SAMPLES, and the paste address field with LOAD at the foot.](/img/tour-browser.webp)
 
 ### The centre
 
@@ -82,6 +94,8 @@ The editor also has **⤢** to fill the screen with it (ESC restores it), and ev
 ## The status bar
 
 The bar along the bottom shows how the studio is doing.
+
+![The left of the status bar: FOCUS CENTRE, HORIZON 40ms with an AUTO button, LIVE 75ms, XRUN 0 in green, INC with a message rate, and MODULES 7.](/img/tour-status.webp)
 
 - **FOCUS** names the focused pane.
 - **HORIZON** is how far ahead the studio asks modules to render. Click its button to switch between AUTO, SAFE 150 and TIGHT 20.
