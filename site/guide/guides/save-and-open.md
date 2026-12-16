@@ -75,14 +75,35 @@ Choose **FILE → Export → Song file (.wubl)**, or press **⌘⇧S**. The brow
 
 The file holds the whole song: tempo, swing, tracks, modules and their settings, sends, returns, clips, scenes, the timeline and the project info.
 
-If the song uses modules written in this studio (by the agent or in the BENCH), their code lives only in this browser, so a plain file would open elsewhere with those modules stopped. Such a song saves as **late-tram-home.wubl.zip** instead: the song plus each of those modules. Opening the zip on another machine brings the modules with it: they run, and they appear in the LOAD list. **SHARE** downloads the zip too, because the clipboard can't carry modules. Modules loaded by address, and the built-in ones, aren't put in the file: the studio fetches them again when the song opens. Imported samples aren't in the file yet either.
+Some of what a song uses lives only in this browser, so a plain file would open elsewhere without it. A song like that saves as **late-tram-home.wubl.zip** instead: the song plus
+
+- each module written in this studio (by the agent or in the BENCH),
+- each imported, recorded or generated sample the song plays, with its name, licence and where it came from,
+- a copy of each module loaded by address: the author's signed manifest and the module's files.
+
+**SHARE** downloads the zip too, because the clipboard can't carry modules or samples. Built-in modules don't go in the file: every studio has them. If something the song uses is missing from this browser, the save still goes ahead and the status bar says how many things stayed out.
+
+When the song opens, wubl still fetches a [module loaded by address](/guides/load-a-module) from its address first. If the address can't be reached (you're offline, or it's gone), wubl checks the copy instead: it must be the module that address names, signed by its author, with every byte unchanged. Only then does it play. The module shows a **COPY** mark on its card, and the inspector says it "plays the copy saved with the song". A copy that fails the check is refused, and the module stays stopped. Each time a module loads from its address, the studio keeps a copy in this browser, so the next save can include it.
 
 ## Open a file
 
-1. Choose **FILE → Import → Song file (.wubl)…**, or click **OPEN FILE** in PROJECTS.
-2. Pick a **.wubl.json** or **.wubl.zip** file.
+A **.wubl.zip** or **.wubl.json** opens in any of three ways:
 
-The song opens as a new project. If the file isn't a wubl project, the status bar says so and nothing changes. A zip whose modules were changed after saving is refused.
+- Choose **FILE → Import → Song file (.wubl.zip, .wubl.json)…**, or click **OPEN FILE** in PROJECTS, and pick the file.
+- Drop the file anywhere on the studio. Audio files dropped the same way still import as samples.
+- Ask the agent to open it: it can take the file's bytes or a link to it.
+
+The song goes on screen and becomes a new project in **PROJECTS**. The project that was open keeps what it had. The status bar says what came with the file, for example "opened late tram as a new project with 2 modules and 3 samples".
+
+What the zip carries is kept in this browser:
+
+- Modules written in a studio run, and they appear in the LOAD list.
+- Samples appear in SAMPLES and play in their clips.
+- Copies of modules loaded by address are kept for when the address can't be reached. Before such a copy runs, the studio checks the author's signature, the address and every file, as it does for a module it fetches.
+
+Anything the song uses that isn't in the file stays as it was. A module written elsewhere shows as stopped, a clip whose sample isn't here plays silence, and a module loaded by address is fetched from its address. The status bar counts the modules and samples that are missing, for example "1 module or sample it uses is not on this machine". If this browser's sample storage is full, the samples that don't fit are left out and their clips stay silent.
+
+If the file isn't a wubl project, the status bar says so and nothing changes. A zip whose modules or samples were changed after saving is refused.
 
 ## Undo and redo
 
@@ -91,8 +112,8 @@ The song opens as a new project. If the file isn't a wubl project, the status ba
 ## What a song file doesn't hold
 
 - **Layouts.** Layouts belong to you, not the song, and stay in this browser. **LAYOUT → Save layout as file** downloads the current layout as **wubl-layout.json**.
-- **Loaded modules.** The song refers to a [loaded module](/guides/load-a-module) by its address, so the studio fetches it again when you open the song.
-- **Modules the agent wrote.** Their code stays in the browser where they were written. On another machine, they show as stopped until the same module is there too.
+- **Built-in modules.** Every studio has them, so the file only names them.
+- **Samples and modules, in a .wubl.json.** Only a .wubl.zip carries them. A song that uses any always saves as a zip.
 - **The agent's key.** It stays in this browser.
 - **Presets.** [Presets](/guides/presets) belong to the module and stay in this browser.
 

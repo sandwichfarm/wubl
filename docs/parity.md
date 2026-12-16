@@ -151,7 +151,7 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Project | New project (an empty song) | FILE › New project, ⌘⌥N, FILE › New from › Empty song | `project.new` |  |
 | Project | New project from the demo song | FILE › New from › Demo song, PROJECTS › + NEW | `project.demo` |  |
 | Project | New project from the starter groove | FILE › New from › Starter groove, PROJECTS › + NEW | `project.starter` |  |
-| Project | Open a song file as a new project | FILE › Import › Song file (.wubl)…, PROJECTS › OPEN FILE | `project.open` |  |
+| Project | Open a song file as a new project | FILE › Import › Song file (.wubl.zip, .wubl.json)…, drop it on the studio, PROJECTS › OPEN FILE | `project.open` |  |
 | Project | Save the song file | FILE › Export › Song file (.wubl), ⌘⇧S | `project.save` |  |
 | Project | Export WAV | ⌘E, EXPORT, FILE › Export | `project.export_audio` |  |
 | Project | Read the project info (title, authors, tags, about, and the song's bpm, key, length, tracks…) | FILE › Project info…, ⌘⇧I, PROJECTS info panel | `project_info.get` |  |

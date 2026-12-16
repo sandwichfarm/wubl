@@ -5,7 +5,7 @@
   import Meter from './Meter.svelte';
   import { dragGesture, dragJustEnded, dropEl, openMenu, SEP, type MenuEntry } from './gesture.ts';
   import { trackMenu, trackTarget } from './menus.ts';
-  import { audioFiles, carriesFiles, importFiles, pickSample } from './audio-ui.ts';
+  import { carriesFiles, dropFiles, importFiles, pickSample } from './audio-ui.ts';
 
   let { store }: { store: Store } = $props();
   /** Tracks the agent's pending proposals touch (COLLABORATE mode). */
@@ -18,7 +18,7 @@
     e.stopPropagation();
     fileOver = null;
     select(track, slot);
-    void importFiles(store, audioFiles(e.dataTransfer?.files), { track, slot });
+    void dropFiles(store, e.dataTransfer?.files, (files) => importFiles(store, files, { track, slot }));
   }
   const mss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   let renaming = $state<{ kind: 'track' | 'scene' | 'clip'; i: number; r?: number } | null>(null);

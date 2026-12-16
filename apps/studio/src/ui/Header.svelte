@@ -68,7 +68,7 @@
       { label: '', sep: true },
       { label: 'Import', sub: () => [
         { label: 'Sample…', hint: '⌘I', run: onimport },
-        { label: 'Song file (.wubl)…', title: 'open a .wubl.json or .wubl.zip as a new project', run: onopen },
+        { label: 'Song file (.wubl.zip, .wubl.json)…', title: 'open a song file as a new project: what the zip carries (modules, samples) comes with it; dropping one on the studio does the same', run: onopen },
       ] },
       { label: 'Export', sub: () => [
         { label: 'EXPORT · AUDIO', header: true },

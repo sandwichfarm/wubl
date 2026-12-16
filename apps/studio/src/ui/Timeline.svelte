@@ -7,7 +7,7 @@
   import ParamPicker from './ParamPicker.svelte';
   import { fmtAutoValue, paramLabel } from './param-label.ts';
   import type { AutoSel } from '../state.svelte.ts';
-  import { audioFiles, carriesFiles, importFiles } from './audio-ui.ts';
+  import { carriesFiles, dropFiles, importFiles } from './audio-ui.ts';
 
   let { store }: { store: Store } = $props();
 
@@ -125,19 +125,22 @@
 
   /** A desktop audio file dropped on a lane: into the track's first empty slot (from the selected row), placed at the bar. */
   let fileLane = $state<number | null>(null);
-  async function laneFileDrop(e: DragEvent, track: number) {
+  function laneFileDrop(e: DragEvent, track: number) {
     if (!carriesFiles(e)) return;
     e.preventDefault();
     e.stopPropagation();
     fileLane = null;
     const at = Math.max(0, Math.floor(tickAt(e.clientX) / BAR) * BAR);
-    const t = store.project.tracks[track]!;
-    const n = t.slots.length;
-    let slot = -1;
-    for (let k = 0; k < n && slot < 0; k++) { const r = (store.scene + k) % n; if (!t.slots[r]) slot = r; }
-    if (slot < 0) { store.flash(`${t.name} has no empty clip slot`); return; }
-    const got = await importFiles(store, audioFiles(e.dataTransfer?.files).slice(0, 1), { track, slot });
-    if (got) store.placeClip(got.track, got.slot, at);
+    // A song file opens instead (dropFiles); audio goes on the lane.
+    void dropFiles(store, e.dataTransfer?.files, async (files) => {
+      const t = store.project.tracks[track]!;
+      const n = t.slots.length;
+      let slot = -1;
+      for (let k = 0; k < n && slot < 0; k++) { const r = (store.scene + k) % n; if (!t.slots[r]) slot = r; }
+      if (slot < 0) { store.flash(`${t.name} has no empty clip slot`); return; }
+      const got = await importFiles(store, files.slice(0, 1), { track, slot });
+      if (got) store.placeClip(got.track, got.slot, at);
+    });
   }
 
   function laneClick(e: MouseEvent, track: number) {
@@ -512,7 +515,7 @@
         <div class="lane grp" class:sel={store.track === i} style:--c={t.color} data-lane={i} aria-label={`${t.name}: a group has no regions`}></div>
       {:else}
       <div class="lane" class:dim={tv?.source === 'session'} class:sel={store.track === i} class:frozen={!!t.frozen} style:--c={t.color} data-lane={i} class:filedrop={fileLane === i} onclick={(e) => laneClick(e, i)} oncontextmenu={(e) => laneMenu(e, i)}
-        ondragover={(e) => { if (carriesFiles(e)) { e.preventDefault(); e.stopPropagation(); fileLane = i; } }} ondragleave={() => { if (fileLane === i) fileLane = null; }} ondrop={(e) => void laneFileDrop(e, i)}>
+        ondragover={(e) => { if (carriesFiles(e)) { e.preventDefault(); e.stopPropagation(); fileLane = i; } }} ondragleave={() => { if (fileLane === i) fileLane = null; }} ondrop={(e) => laneFileDrop(e, i)}>
         {#each arr.lanes[i] ?? [] as r (r.id)}
           {@const d = drag?.id === r.id && !(drag.move && (drag.copy || drag.lane !== i)) ? drag : null}
           {@const shown = d ? { ...r, startTick: d.start, lengthTicks: d.length, offsetTicks: d.offset } : r}

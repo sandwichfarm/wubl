@@ -9,13 +9,14 @@
 import { LevelWindow } from './levels.ts';
 import { DelayBank, isReturn, mixLatency, NO_LATENCY, returnsOf, slotActive, slotInput, slotOutput, StripBank, type MixLatency, type SlotMs, type StripSettings,
   LiveFifo, MASTER_CHAIN, MixGraph, RETURN_A, RINGS, Scheduler, SidechainRouter, TICKS_PER_BAR, allChains, chainEffects, compileTempo, dbToGain, encodeWav, findModule, frameAt, isTrackChain, mergeEvents, mixDirect, mixAutoKey, mixPlan, mixInto, mixRamp, mixStrip, newId, projectGains, resample, SAMPLE_RATE as STORE_RATE, resolveSidechains, songFrame, type BlockPlan, type DeviceRef, type MixPlan, type Project, type RoutingGains, type SongAnchor, type Track } from '@wubl/engine';
-import { DeviceHost, isNappletAddress, resolveDevice, type DeviceHandle, type ResolvedDevice } from '@wubl/host';
+import { DeviceHost, isNappletAddress, resolveDevice, verifyDevice, type DeviceHandle, type ResolvedDevice } from '@wubl/host';
 import { validTorusAction, type TorusSnapshot, type TorusAction, checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type DeviceEvent, type Encoding, type Hello } from '@wubl/protocol';
 import { audioBackend, SAMPLE_RATE, BLOCK, type AudioEvent } from './backend.ts';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import { QuietPeriods } from './quiet.ts';
 import type { Driver } from '../bench/driver.ts';
-import { isLocalKind, loadLocalModule } from '../modules.ts';
+import { isLocalKind, loadAddressCopy, loadLocalModule, saveAddressCopy, type AddressCopy } from '../modules.ts';
+import { MAX_MODULE_BYTES } from '../song-file.ts';
 import { getSample } from '../samples.ts';
 import { trackSamples } from '../audio-clips.ts';
 
@@ -103,7 +104,17 @@ export interface DeviceInfo {
   status: DeviceStatus;
   hello: Hello | null;
   error?: string;
+  /** Something to know about a running module: it plays the copy saved with the song (its address was unreachable). */
+  note?: string;
 }
+
+/** A module loaded by address, verified; `fromCopy` when its bytes came from the kept copy, not the network. */
+export type AddressDevice = ResolvedDevice & { readonly fromCopy?: boolean };
+
+/** What a running module loaded from its copy says, on its card and in the status bar. */
+export const FROM_COPY_NOTE = 'plays the copy saved with the song: its address could not be reached';
+
+const blobBytes = (blobs: ReadonlyMap<string, Uint8Array>) => [...blobs.values()].reduce((n, b) => n + b.byteLength, 0);
 
 interface Session {
   info: DeviceInfo;
@@ -918,18 +929,68 @@ export class Studio {
   }
 
   /** Devices resolved from napplet addresses this session (address → verified bytes). */
-  private readonly resolved = new Map<string, Promise<ResolvedDevice>>();
+  private readonly resolved = new Map<string, Promise<AddressDevice>>();
 
-  /** Resolve (once) and verify a device published as a napplet. Cached by normalised address. */
-  resolveAddress(address: string): Promise<ResolvedDevice> {
+  /** A module loaded by address started from its kept copy (once per address per session): the store flashes it. */
+  onFromCopy?: (title: string) => void;
+  private readonly toldCopy = new Set<string>();
+
+  /**
+   * Resolve (once) and verify a device published as a napplet. Cached by normalised address for the session.
+   *
+   * Policy for modules loaded by address:
+   *  1. The address comes first: the manifest from relays, the blobs from its servers, verified by kehto.
+   *     Every success keeps a copy here (signed event + blobs, `saveAddressCopy`) when its blobs fit under
+   *     MAX_MODULE_BYTES, so a later save can bundle it in the song file.
+   *  2. If that fails (offline, relays or blob servers gone, bytes that don't verify), the kept copy (from an
+   *     earlier resolve or from a song file) is verified offline with `verifyDevice`: the event must be the one
+   *     the address names, signed by its author, and every blob must match. Only then is it mounted, marked
+   *     `fromCopy`, and the module says it plays "the copy saved with the song".
+   *  3. With no copy, or a copy that fails, the module stays stopped with the network error (and why the copy
+   *     was refused).
+   * A result from the copy is cached for the session like any other: the address is tried again next session.
+   */
+  resolveAddress(address: string): Promise<AddressDevice> {
     const a = normalizeAddress(address);
     let p = this.resolved.get(a);
     if (!p) {
-      p = resolveDevice(a);
+      p = resolveDevice(a).then(
+        (r) => {
+          if (blobBytes(r.blobs) <= MAX_MODULE_BYTES) void saveAddressCopy(a, { title: r.title, event: { ...r.event }, blobs: r.blobs });
+          return r;
+        },
+        async (e: unknown) => {
+          const copy = await loadAddressCopy(a);
+          if (!copy) throw e;
+          try {
+            return { ...(await verifyDevice(a, copy)), fromCopy: true };
+          } catch (why) {
+            throw new Error(`${e instanceof Error ? e.message : String(e)}; the copy saved with the song was refused: ${why instanceof Error ? why.message : String(why)}`);
+          }
+        },
+      );
       this.resolved.set(a, p);
       p.catch(() => this.resolved.delete(a));
     }
     return p;
+  }
+
+  /**
+   * A copy of a module loaded by address for a song file to carry: the one resolved this session, else the one
+   * kept here, verified again (a copy kept from an opened song file is stored as it came). Null when there is none
+   * that verifies, or its blobs are over MAX_MODULE_BYTES.
+   */
+  async addressCopy(address: string): Promise<AddressCopy | null> {
+    const a = normalizeAddress(address);
+    let r: ResolvedDevice | null = null;
+    const session = this.resolved.get(a);
+    if (session) r = await session.catch(() => null);
+    if (!r) {
+      const kept = await loadAddressCopy(a);
+      if (kept) r = await verifyDevice(a, kept).catch(() => null);
+    }
+    if (!r || blobBytes(r.blobs) > MAX_MODULE_BYTES) return null;
+    return { title: r.title, event: { ...r.event }, blobs: r.blobs };
   }
 
   /** Last valid hello seen per device kind (bundled id or normalised address). */
@@ -1111,7 +1172,7 @@ export class Studio {
 
   private async mountDevice(ref: DeviceRef, track: number, slot: number): Promise<void> {
     const info: DeviceInfo = { instanceId: ref.id, kind: ref.kind, track, slot, status: 'loading', hello: null };
-    let source: { html: string; title: string; hash: string };
+    let source: { html: string; title: string; hash: string; fromCopy?: boolean };
     let handle: DeviceHandle;
     try {
       const bundled = BUNDLED_DEVICES.find((d) => d.id === ref.kind);
@@ -1131,6 +1192,11 @@ export class Studio {
       return;
     }
     this.failed.delete(ref.id);
+    if (source.fromCopy) {
+      info.note = FROM_COPY_NOTE;
+      const a = normalizeAddress(ref.kind);
+      if (!this.toldCopy.has(a)) { this.toldCopy.add(a); this.onFromCopy?.(source.title); }
+    }
     // Removed (an undo, a delete) while it was loading: don't keep an orphan running. Patched while it was
     // loading: drop the old code and mount the new.
     const now = this.currentRef(ref.id);
