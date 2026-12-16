@@ -108,7 +108,8 @@ export class Conversation {
     this.abort = new AbortController();
     this.push({ kind: 'user', text });
     // What the musician decided on the agent's proposals since its last turn goes with the message (COLLABORATE).
-    const decided = this.store.takeDecisionsNote();
+    // A sub-agent must not take them: they are for the chat agent.
+    const decided = this.sub ? null : this.store.takeDecisionsNote();
     this.history.push({ role: 'user', text: decided ? `${decided}\n\n${text}` : text });
     if (decided) this.push({ kind: 'note', text: 'told the agent which proposals you accepted and rejected' });
     const p = provider(conn.provider);
