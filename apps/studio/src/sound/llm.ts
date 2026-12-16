@@ -100,7 +100,7 @@ export class LlmSoundProvider implements SoundProvider {
 
   /** The request body (exported for tests and the preview). */
   bodyOf(req: SoundRequest): Record<string, unknown> {
-    if (this.o.kind === 'speech') return { model: this.o.info.id, input: this.promptOf(req), voice: this.o.voice ?? 'alloy', response_format: 'mp3' };
+    if (this.o.kind === 'speech') return { model: this.o.info.id, input: this.promptOf(req), ...(this.o.voice ?? this.speech?.voice ? { voice: this.o.voice ?? this.speech!.voice } : {}), response_format: this.speech?.format ?? 'mp3' };
     return {
       model: this.o.info.id, stream: true, modalities: ['text', 'audio'],
       audio: { voice: this.o.voice ?? 'alloy', format: 'pcm16' },
@@ -119,8 +119,30 @@ export class LlmSoundProvider implements SoundProvider {
     return { id, estimated_seconds: (await this.estimate(req)).seconds ?? undefined };
   }
 
+  /**
+   * Text-to-speech models differ in voices and formats (Gemini: pcm/wav and named voices; Voxtral and ElevenLabs:
+   * mp3/pcm and their own voices). OpenRouter lists both per model at `GET /audio/speech/models/{model}` (`supported_parameters.voice.values`): the first
+   * voice is used, and wav, then mp3, then pcm (24 kHz assumed: the rate isn't documented).
+   */
+  private speech: { voice: string | null; format: string } | null = null;
+  private async speechSetup(key: string, signal: AbortSignal): Promise<void> {
+    if (this.speech) return;
+    let voices: unknown[] = [], formats: unknown[] = [];
+    try {
+      const res = await this.f(`${this.base}/audio/speech/models/${this.o.info.id}`, { signal, headers: key ? { authorization: `Bearer ${key}` } : {} });
+      if (res.ok) {
+        const find = (o: unknown, k: string): unknown[] => { if (!o || typeof o !== 'object') return []; const v = (o as Record<string, unknown>)[k]; if (v && typeof v === 'object') { const e = (v as { enum?: unknown; values?: unknown }).values ?? (v as { enum?: unknown }).enum; if (Array.isArray(e)) return e; } if (Array.isArray(v)) return v; for (const x of Object.values(o)) { const f = find(x, k); if (f.length) return f; } return []; };
+        const j = (await res.json()) as unknown;
+        voices = find(j, 'voice'); formats = find(j, 'response_format');
+      }
+    } catch { /* unknown: defaults */ }
+    const fs = formats.filter((x): x is string => typeof x === 'string');
+    this.speech = { voice: typeof voices[0] === 'string' ? voices[0] : (typeof voices[0] === 'object' && voices[0] && typeof (voices[0] as { id?: unknown }).id === 'string' ? (voices[0] as { id: string }).id : null), format: ['wav', 'mp3', 'pcm'].find((x) => fs.includes(x)) ?? 'mp3' };
+  }
+
   private async one(key: string, req: SoundRequest, signal: AbortSignal): Promise<{ bytes: Uint8Array; format: string }> {
     const speech = this.o.kind === 'speech';
+    if (speech) await this.speechSetup(key, signal);
     const res = await this.f(`${this.base}/${speech ? 'audio/speech' : 'chat/completions'}`, {
       method: 'POST', signal, body: JSON.stringify(this.bodyOf(req)),
       headers: { 'content-type': 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}), 'x-title': 'wubl' },
@@ -130,7 +152,7 @@ export class LlmSoundProvider implements SoundProvider {
       try { body = (await res.text()).replace(/\s+/g, ' ').slice(0, 240); } catch { /* none */ }
       throw new Error(scrub(`${this.o.name}: HTTP ${res.status}${res.status === 402 ? ' (out of credits?)' : res.status === 401 || res.status === 403 ? ' (check the key)' : ''}${body ? ` ${body}` : ''}`, key));
     }
-    if (speech) { const bytes = new Uint8Array(await res.arrayBuffer()); return { bytes, format: sniff(bytes) ?? 'mp3' }; }
+    if (speech) { const bytes = new Uint8Array(await res.arrayBuffer()); return { bytes, format: sniff(bytes) ?? (this.speech?.format === 'pcm' ? `pcm_s16_${PCM_RATE}_1` : 'mp3') }; }
     return readAudio(res);
   }
 
