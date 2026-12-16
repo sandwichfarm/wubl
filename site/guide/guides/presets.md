@@ -16,7 +16,7 @@ In PARAMS, each module has a **PRESET** row with the current preset's name. It r
 - Click **◀** or **▶** to step through the module's presets.
 - Click the name to open the preset menu and pick one.
 
-Every module starts with **INIT**, which puts every parameter back to its default. Your own presets follow, in alphabetical order, marked **yours** in the menu.
+Every module starts with **INIT**, which puts every parameter back to its default. Next come the module's factory presets, if it has any (piano, prism and squash do), marked **factory**. Your own presets follow, in alphabetical order, marked **yours** in the menu.
 
 Applying a preset is one undo step, so **⌘Z** brings back the sound you had.
 
@@ -26,7 +26,7 @@ Applying a preset is one undo step, so **⌘Z** brings back the sound you had.
 2. Click the preset name in PARAMS to open the menu.
 3. Type a name, then click **SAVE AS**.
 
-Names are in capitals and up to 16 characters long. To update a preset of your own after you change it, open the menu and click **SAVE**. To remove one, click **DELETE**. INIT can't be changed or deleted.
+Names are in capitals and up to 16 characters long. To update a preset of your own after you change it, open the menu and click **SAVE**. To remove one, click **DELETE**. INIT and factory presets can't be changed or deleted.
 
 ::: tip
 Presets are kept in this browser. They aren't part of a song file, and other browsers don't see them.

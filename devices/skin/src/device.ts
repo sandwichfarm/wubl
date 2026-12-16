@@ -7,6 +7,7 @@ import { Cymbal, HiHat } from './metal.ts';
 import { Mics, Src } from './mics.ts';
 import { Brush, Claps, Particles, Wood } from './objects.ts';
 import { ARTICULATIONS, BASE, DEFAULTS, IMPLEMENTS, V, VOICES, noteFx, pages, params } from './params.ts';
+import { PRESETS } from './presets.ts';
 
 /**
  * SKIN: acoustic percussion and the drummer (LI-001 chapter 11).
@@ -54,6 +55,27 @@ export function createSkin(sampleRate: number) {
   const objects = [kick, snare, toms[0]!, toms[1]!, toms[2]!, conga, frame, tamb, jingles, hat, ride, crash, sus, wood, shaker, claps, brush, pedal];
   const awake = new Uint8Array(objects.length);
   const O = { kick: 0, snare: 1, t0: 2, t1: 3, t2: 4, conga: 5, frame: 6, tamb: 7, jingles: 8, hat: 9, ride: 10, crash: 11, sus: 12, wood: 13, shaker: 14, claps: 15, brush: 16, pedal: 17 };
+  /**
+   * Each object's loudest output over the current 64 samples. A struck object that has decayed below
+   * about −115 dBFS with nothing touching it is cleared to exact zero and sleeps: inaudible, and it
+   * spares the CPU the seconds a lightly damped mode takes to reach the resonators' own floor.
+   */
+  const peak = new Float64Array(objects.length);
+  const SLEEP_LEVEL = 2e-6;
+  const calm = (k: number): boolean => { const o = objects[k] as { calm?: boolean }; return o.calm === true; };
+  /** Samples since each object woke, counted per object so the decision never depends on the clock. */
+  const since = new Int32Array(objects.length);
+  /** Wake object k (a sleeping one starts counting its quiet windows afresh). */
+  function rouse(k: number): void { if (!awake[k]) { since[k] = 0; peak[k] = 0; } awake[k] = 1; }
+  /** After object k made `y` this sample: every 64 of its samples, let it sleep if it is inaudible. */
+  function track(k: number, y: number): void {
+    const a = Math.abs(y); if (a > peak[k]!) peak[k] = a;
+    if (++since[k]! >= 64) {
+      since[k] = 0;
+      if (peak[k]! < SLEEP_LEVEL && calm(k)) { objects[k]!.clear(); awake[k] = 0; }
+      peak[k] = 0;
+    }
+  }
   let anyAwake = false;
   let idleRun = 0;
   let tick = 0;
@@ -87,9 +109,9 @@ export function createSkin(sampleRate: number) {
     identity = new AcousticIdentity(Math.round(p.identity!), `skin:${kit.name}`);
     implement = p.sticks! >= 1 ? (IMPLEMENTS[Math.round(p.sticks!)] as Implement) : kit.implement;
     const tier = qualityTier(p.quality!);
-    const dm = qualityDetail(tier, { sketch: 9, play: 16, render: 24 });
-    const cm = qualityDetail(tier, { sketch: 24, play: 44, render: 96 });
-    const hm = qualityDetail(tier, { sketch: 20, play: 36, render: 72 });
+    const dm = qualityDetail(tier, { sketch: 7, play: 10, render: 24 });
+    const cm = qualityDetail(tier, { sketch: 20, play: 40, render: 96 });
+    const hm = qualityDetail(tier, { sketch: 16, play: 32, render: 72 });
     const warmth = p.warmth! / 100; const age = p.age! / 100;
     kick.configure(drumCfg(kit.kick, { tune: (p.kick_tune! / 100) * 0.6, depth: p.kick_depth! / 100, damp: (p.kick_damp! / 100) * 0.6 }, dm));
     snare.configure(drumCfg(kit.snare, { tune: (p.sn_tune! / 100) * 0.7, metal: p.sn_shell! / 100 }, dm, { wires: clamp01((p.sn_wires! / 65) * kit.snare.wires), rim: 1 }));
@@ -104,7 +126,7 @@ export function createSkin(sampleRate: number) {
     const decay = p.cym_decay! / 100;
     ride.configure({ inch: kit.ride.inch * csize, bright: bright(kit.ride.bright), t60: kit.ride.t60 * (1 - 0.25 * age), bell: kit.ride.bell, trash: clamp01(kit.ride.trash + 0.4 * age), modes: cm }, decay);
     crash.configure({ inch: kit.crash.inch * csize, bright: bright(kit.crash.bright), t60: kit.crash.t60 * (1 - 0.25 * age), bell: kit.crash.bell, trash: clamp01(kit.crash.trash + 0.4 * age), modes: cm }, decay);
-    sus.configure({ inch: 18 * csize, bright: bright(0.7), t60: 6, bell: 0.25, trash: 0, modes: cm }, decay);
+    sus.configure({ inch: 18 * csize, bright: bright(0.7), t60: 6, bell: 0.25, trash: 0, modes: Math.round(cm * 0.7) }, decay);
     hat.configure({ inch: kit.hat.inch * Math.pow(2, (p.hat_size! / 100) * 0.2), weight: Math.max(-1, Math.min(1, kit.hat.weight + p.hat_weight! / 100)), bright: bright(kit.hat.bright), modes: hm, pressure: p.hat_press! / 100 });
     wood.configure(kit.wood.hz * (1 - 0.1 * warmth), kit.wood.t60 * (1 + 0.3 * age), kit.wood.hollow);
     shaker.configure({ grains: p.sh_grains! / 100, size: kit.shaker.size, shell: clamp01(kit.shaker.shell + (p.sh_shell! - 40) / 100) });
@@ -153,7 +175,7 @@ export function createSkin(sampleRate: number) {
     queue.splice(i, 0, q);
   }
 
-  function wake(i: number): void { awake[i] = 1; anyAwake = true; idleRun = 0; }
+  function wake(i: number): void { rouse(i); anyAwake = true; idleRun = 0; }
 
   /** Play one stroke on its object. */
   function fire(st: Stroke): void {
@@ -357,13 +379,14 @@ export function createSkin(sampleRate: number) {
           kickHead = kick.head;
           close[Src.Kick] = (kick.head * (1.1 - 0.5 * position) + (kick.resoOut + kick.shellOut) * (0.4 + 0.8 * position)) * trims.kick;
           full[Src.Kick] = y;
+          track(O.kick, Math.abs(y));
         }
         const pressure = awake[O.kick] ? kick.resoMotion * 0.4 + kickHead * 0.002 : 0;
         // Snare, with the brush and the wires.
         if (awake[O.brush]) brush.process();
         // The kick's air reaches the snare's bottom head and buzzes its wires even when it is not played.
         if (awake[O.snare] || awake[O.brush] || coup * Math.abs(pressure) > 1e-6) {
-          if (!awake[O.snare]) awake[O.snare] = 1;
+          if (!awake[O.snare]) rouse(O.snare);
           const y = snare.process(awake[O.brush] ? brush.drive * 2.5 : 0, coup * pressure * 0.5);
           const w = snare.wiresProcess(coup * pressure * 0.3);
           const bd = awake[O.brush] ? brush.direct * trims.brush : 0;
@@ -372,6 +395,7 @@ export function createSkin(sampleRate: number) {
           close[Src.SnareBottom] = (2.5 * w + 0.3 * snare.resoOut) * trims.snare;
           full[Src.SnareTop] = (y + bd) * trims.snare;
           full[Src.SnareBottom] = w * trims.snare * 1.8;
+          track(O.snare, Math.abs(y * trims.snare) + Math.abs(w * trims.snare));
         }
         // Toms, pushed by the kick's air and by the larger toms (floor → mid → high: a chain with no
         // loop, so the coupling cannot feed back on itself; each drum's head-to-head air is bounded inside).
@@ -379,24 +403,27 @@ export function createSkin(sampleRate: number) {
         for (let t = 0; t < 3; t++) {
           const ti = O.t0 + t;
           const tom = toms[t]!;
+          // The kick's air reaches the floor tom; the smaller toms answer the floor tom and the kick only
+          // once something there is loud enough to move them (a sleeping tom is not woken for less).
           const air = coup * (pressure * (t === 0 ? 0.4 : 0.15) + 0.0004 * below);
           if (awake[ti]) below += tom.head;
-          if (!awake[ti] && air === 0) continue;
-          if (!awake[ti]) awake[ti] = 1;
+          if (!awake[ti] && (t === 0 ? air === 0 : Math.abs(air) < 2e-4)) continue;
+          if (!awake[ti]) rouse(ti);
           const y = tom.process(0, air) * trims.tom;
+          track(ti, Math.abs(y));
           close[Src.FloorTom + t] = (tom.head * (1.05 - 0.4 * position) + (tom.shellOut + tom.resoOut) * (0.3 + 0.8 * position)) * trims.tom;
           full[Src.FloorTom + t] = y;
         }
-        if (awake[O.hat]) { const y = hat.process() * trims.hat; close[Src.Hat] = y; full[Src.Hat] = y; }
-        if (awake[O.ride]) full[Src.Ride] = ride.process() * trims.ride;
+        if (awake[O.hat]) { const y = hat.process() * trims.hat; close[Src.Hat] = y; full[Src.Hat] = y; track(O.hat, Math.abs(y)); }
+        if (awake[O.ride]) { const y = ride.process() * trims.ride; full[Src.Ride] = y; track(O.ride, Math.abs(y)); }
         let cy = 0;
-        if (awake[O.crash]) cy += crash.process() * trims.crash;
-        if (awake[O.sus]) cy += sus.process() * trims.sus;
+        if (awake[O.crash]) { const y = crash.process() * trims.crash; cy += y; track(O.crash, Math.abs(y)); }
+        if (awake[O.sus]) { const y = sus.process() * trims.sus; cy += y; track(O.sus, Math.abs(y)); }
         if (cy !== 0) full[Src.Crash] = cy;
         let pc = 0;
-        if (awake[O.conga]) pc += conga.process(0, 0) * 1.2;
-        if (awake[O.frame]) pc += frame.process(0, 0) * 0.6;
-        if (awake[O.tamb]) pc += tamb.process(0, 0) * 0.07;
+        if (awake[O.conga]) { const y = conga.process(0, 0) * 1.2; pc += y; track(O.conga, Math.abs(y)); }
+        if (awake[O.frame]) { const y = frame.process(0, 0) * 0.6; pc += y; track(O.frame, Math.abs(y)); }
+        if (awake[O.tamb]) { const y = tamb.process(0, 0) * 0.07; pc += y; track(O.tamb, Math.abs(y)); }
         if (awake[O.jingles]) pc += jingles.process() * 0.04;
         if (awake[O.wood]) pc += wood.process() * 0.4;
         if (awake[O.shaker]) pc += shaker.process() * 0.025;
@@ -414,7 +441,10 @@ export function createSkin(sampleRate: number) {
         if (++tick >= 64) {
           tick = 0;
           let any = false;
-          for (let k = 0; k < objects.length; k++) { if (awake[k] && !objects[k]!.active) awake[k] = 0; if (awake[k]) any = true; }
+          for (let k = 0; k < objects.length; k++) {
+            if (awake[k] && !objects[k]!.active) awake[k] = 0;
+            if (awake[k]) any = true;
+          }
           if (!any) {
             idleRun += 64;
             if (!mics.active && idleRun > 0.05 * sr) { mics.clear(); anyAwake = false; }
@@ -434,6 +464,8 @@ export const definition: DeviceDefinition = {
   pages,
   noteFx,
   voices: VOICES,
+  // The factory kits, so PARAMS › PRESET, BROWSER and agents list what the surface shows.
+  presets: PRESETS,
   // Protocol 0.5 (LI-001 §13.1): a kit played by one drummer (two hands, two feet) and a second player
   // for the hand percussion. FREE and ASSIST let a pattern exceed the limbs (reported); HUMAN never does.
   performance: {

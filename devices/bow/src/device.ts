@@ -5,6 +5,7 @@ import {
 } from '@wubl/device';
 import { FAMILIES, MODELS, physicalPlayers, sections, type Family, type Model } from './models.ts';
 import { ARTICULATIONS, ARTICULATION_NAMES, DEFAULTS, noteFx, pages, params } from './params.ts';
+import { PRESETS } from './presets.ts';
 
 /**
  * BOW: bowed strings and string sections (LI-001 chapter 8).
@@ -172,6 +173,8 @@ export const definition: DeviceDefinition = {
   params,
   pages,
   noteFx,
+  // The factory instruments, so PARAMS › PRESET, BROWSER and agents list what the surface shows.
+  presets: PRESETS,
   surface: { w: 720, h: 300 },
   // §13.1: what an agent needs before writing a part.
   performance: {
