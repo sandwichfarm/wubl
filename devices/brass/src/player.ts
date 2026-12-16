@@ -63,10 +63,12 @@ export interface Style {
 interface Tunable { capacity: number; inhale: number; stability: number }
 
 const SOFT = 0.1;
+/** How much of the lips' slow displacement the embouchure takes up. */
+const HOLD = 0.85;
 /** Seconds of silence after which a player is rested. */
 export const REST = 1.5;
 /** Steepening: samples of shift per unit of internal pressure at full cylinder. */
-const STEEP = 120;
+const STEEP = 40;
 const clamp = (x: number, lo: number, hi: number): number => (x < lo ? lo : x > hi ? hi : x);
 
 export class Player {
@@ -109,6 +111,8 @@ export class Player {
    * in an awkward slot take a moment, §12.6); remembered, half, into the next note. Bad periods in a row
    * (the note has cracked to another partial). */
   private support = 1; private bad = 0;
+  /** The lips' slow displacement and its smoothing coefficient (about 15 ms). */
+  private xdc = 0; private readonly xdcK: number;
   /** Samples silent. */
   private idle = 0;
   /** The player's own tendency for this note (cents), and the section's (tuning + drift) now. */
@@ -127,8 +131,6 @@ export class Player {
   level = 0;
   /** This sample's outputs: radiated (through mute and radiator), mouthpiece sound, internal pressure. */
   out = 0; mouth = 0; inner = 0;
-  /** Highest internal pressure so far (diagnostics). */
-  innerPeak = 0;
   /** Seat pan (−1…1), gain (folded players), the per-player angle offset. */
   pan = 0; gain = 1;
   /** Hand added for this note (natural horn). */
@@ -139,6 +141,7 @@ export class Player {
   private lastChange: Change = 'same';
 
   constructor(readonly sampleRate: number, inst: Instrument, identity: AcousticIdentity, style: Style) {
+    this.xdcK = 1 - Math.exp(-1 / (0.015 * sampleRate));
     this.inst = inst; this.identity = identity; this.style = style;
     this.bore = new Bore(sampleRate, 12);
     this.lips = new Lips(sampleRate);
@@ -184,7 +187,9 @@ export class Player {
     if (lp > 0) this.lp.lowpass(lp, 0.75, sr); else this.lp.lowpass(0.45 * sr, 0.7, sr);
     this.muteGain = L.gain * (1 - 0.5 * hand * hand);
     this.steep.os = style.os;
-    this.steepAmt = clamp(i.cylinder + style.cylinder, 0, 1) * style.steep * (1 + 1.5 * Math.max(0, hand - 0.8));
+    // Long cylindrical tubing steepens soonest (trombone, trumpet); a conical bore needs more level, but
+    // at fff it too turns brassy (cuivré), and a stopped horn sooner.
+    this.steepAmt = (0.3 + 0.7 * clamp(i.cylinder + style.cylinder, 0, 1)) * style.steep * (1 + 1.5 * Math.max(0, hand - 0.8));
     const t = this.breath as unknown as Tunable;
     t.stability = clamp(style.stable + id.spread('breath-stability', 0, 0.05), 0, 1);
     this.x0 = i.lip.x0 * style.aperture * (1 + id.spread('aperture', 0, 0.06));
@@ -344,16 +349,21 @@ export class Player {
   /** Forget the performer's state (a project load): rested, no slot memory, intonation reset. */
   /** A silent sample. After a long enough silence the player has their breath back and has forgotten the
    * last note's lip setting, so a note far from the last starts from scratch (§15.1). */
-  rest(): void { if (++this.idle === Math.round(REST * this.sampleRate)) this.forget(); }
+  rest(): void {
+    if (this.forgetAtRest) { this.forgetAtRest = false; this.forget(); }
+    if (++this.idle === Math.round(REST * this.sampleRate)) this.forget();
+  }
+  /** Forget at the next silent sample (after a state restore). */
+  forgetAtRest = false;
 
   forget(): void {
     this.breath.reset(); this.fatigue = 0; this.corr = 0; this.centre = 0; this.support = 1; this.bad = 0; this.fing = null; this.lastCross = -1; this.amp = 0; this.xm = 0; this.prevX = 0; this.clock = 0;
-    this.tendency = 0; this.hold = 0;
+    this.tendency = 0; this.hold = 0; this.xdc = 0;
     if (this.noteHand !== 0) { this.noteHand = 0; this.configure(this.style); }
   }
 
   silence(): void {
-    this.bore.clear(); this.lips.clear(); this.steep.clear(); this.rad.reset(); this.hp.clear(); this.pk.clear(); this.lp.clear();
+    this.bore.clear(); this.lips.clear(); this.xdc = 0; this.steep.clear(); this.rad.reset(); this.hp.clear(); this.pk.clear(); this.lp.clear();
     this.breath.reset(); this.phase = 0; this.note = -1; this.wait = 0; this.level = 0; this.delta = 0; this.gate = 1; this.accent = 0;
     this.corr = 0; this.centre = 0; this.support = 1; this.bad = 0; this.xm = 0; this.prevX = 0; this.lastCross = -1; this.clock = 0; this.amp = 0; this.airLp = 0; this.dcIn = 0; this.dcOut = 0;
     this.out = this.mouth = this.inner = 0; this.fatigue = 0; this.valveT = 0; this.vibEnv = 0;
@@ -413,9 +423,13 @@ export class Player {
     // The lips and the bore, coupled both ways.
     const pr = this.bore.arrive();
     const x = this.lips.process(this.delta);
+    // The embouchure holds the aperture against the breath: the muscles take up most of the lips' slow
+    // (blown-open) displacement, so louder playing means a wider swing about the same small opening, not a
+    // wider opening; the lips close for longer each cycle and the buzz grows brighter (§12.5).
+    this.xdc += (x - this.xdc) * this.xdcK;
     // Opening: rest aperture plus displacement, closed by the tongue; the lips meet softly (tissue, not
     // edges: within ±SOFT of closing the opening narrows smoothly), and stretch only so far.
-    let h = (this.x0 + x) * this.gate;
+    let h = (this.x0 + x - HOLD * this.xdc) * this.gate;
     h = h <= -SOFT ? 0 : h >= SOFT ? h : ((h + SOFT) * (h + SOFT)) / (4 * SOFT);
     if (h > 2) h = 2;
     const d0 = pm - 2 * pr;
@@ -468,13 +482,12 @@ export class Player {
     this.airLp += (white * u - this.airLp) * 0.5;
     this.mouth = (0.04 * u * (0.5 + 0.5 * this.gate) + (white * u - this.airLp) * (0.02 + 0.2 * s.air)) * this.gain;
     this.inner = this.bore.atBell;
-    if (this.inner > this.innerPeak) this.innerPeak = this.inner;
     const a = (this.out < 0 ? -this.out : this.out) + (this.mouth < 0 ? -this.mouth : this.mouth);
     this.level += (a - this.level) * 0.001;
     // Once the air has stopped the lips part from the mouthpiece and the tube rings down quickly.
     this.bore.damp = this.phase === 3 && !this.breath.blowing && this.breath.pressure === 0 ? 0.02 : 0;
     if (this.phase === 3 && !this.breath.blowing && this.breath.pressure === 0 && (this.bore.idle || this.level < 1e-6)) {
-      if (this.level < 1e-6) { this.bore.clear(); this.rad.reset(); this.hp.clear(); this.pk.clear(); this.lp.clear(); this.level = 0; this.phase = 0; this.lips.clear(); this.delta = 0; this.steep.clear(); this.dcIn = this.dcOut = 0; this.airLp = 0; }
+      if (this.level < 1e-6) { this.bore.clear(); this.rad.reset(); this.hp.clear(); this.pk.clear(); this.lp.clear(); this.level = 0; this.phase = 0; this.lips.clear(); this.xdc = 0; this.delta = 0; this.steep.clear(); this.dcIn = this.dcOut = 0; this.airLp = 0; }
     }
   }
 }

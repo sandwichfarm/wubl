@@ -112,6 +112,8 @@ export interface BoreShape {
 /** The air column: a tuned loop with a bell and a mouthpiece cup. */
 /** Corner of the bore's DC trap (Hz): well under the lowest pedal note. */
 const DC_HZ = 4;
+/** How close to a shock (a vertical front) steepening may bring the wave. */
+const SHOCK = 0.95;
 
 export class Bore {
   private readonly line: FractionalDelay;
@@ -256,18 +258,25 @@ const H1 = 0.30683; const H3 = -0.06958; const H5 = 0.01275;
  * samples (×2) or 8 samples (×1) whatever `amount` is.
  */
 export class Steepen {
-  private readonly buf = new Float64Array(128);
+  private readonly buf = new Float64Array(256);
   private w = 0;
   private readonly hx = new Float64Array(8);
   private readonly hu = new Float64Array(16);
   amount = 0;
   os = 2;
+  private slope = 0;
   /** Write `x`, then read the wave whose own pressure `y` puts it `center - k*y` samples back (each part
    * of the wave travels at a speed set by its own amplitude); two fixed-point steps solve for `y`. */
   private read(x: number, center: number, k: number): number {
     const b = this.buf; const L = b.length; const w = this.w;
     b[w] = x;
     this.w = w + 1 >= L ? 0 : w + 1;
+    // A shock is as steep as the wave gets: past it the wave would overturn (fold over itself). The
+    // steepness σ = k·(peak slope) approaches the shock smoothly, σ = S·tanh(k·slope/S), never past it.
+    const sl = x - b[(w - 1 + L) % L]!;
+    const as = sl < 0 ? -sl : sl;
+    this.slope = as > this.slope ? as : this.slope * 0.9998;
+    if (this.slope > 1e-12) { const sg = k * this.slope; k = (SHOCK * Math.tanh(sg / SHOCK)) / this.slope; }
     const hi = 2 * center - 1;
     let y = b[(w - center + L) % L]!;
     for (let it = 0; it < 2; it++) {
@@ -284,15 +293,15 @@ export class Steepen {
     const h = this.hx;
     for (let i = 7; i > 0; i--) h[i] = h[i - 1]!;
     h[0] = x;
-    if (this.os <= 1) return this.read(h[3]!, 24, this.amount);
+    if (this.os <= 1) return this.read(h[3]!, 48, this.amount);
     // Interpolate: the sample h[3] and the point halfway to h[2].
     const mid = 2 * (H1 * (h[3]! + h[2]!) + H3 * (h[4]! + h[1]!) + H5 * (h[5]! + h[0]));
     const u = this.hu;
     for (let i = 15; i > 1; i--) u[i] = u[i - 2]!;
-    u[1] = this.read(h[3]!, 48, 2 * this.amount);
-    u[0] = this.read(mid, 48, 2 * this.amount);
+    u[1] = this.read(h[3]!, 96, 2 * this.amount);
+    u[0] = this.read(mid, 96, 2 * this.amount);
     // Decimate around u[5].
     return 0.5 * u[5]! + H1 * (u[4]! + u[6]!) + H3 * (u[2]! + u[8]!) + H5 * (u[0] + u[10]!);
   }
-  clear(): void { this.buf.fill(0); this.hx.fill(0); this.hu.fill(0); this.w = 0; }
+  clear(): void { this.buf.fill(0); this.hx.fill(0); this.hu.fill(0); this.w = 0; this.slope = 0; }
 }

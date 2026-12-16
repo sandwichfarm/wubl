@@ -34,7 +34,7 @@ export const noteName = (n: number): string => `${NAMES[((n % 12) + 12) % 12]}${
 const MUTE_LOADS: Readonly<Record<(typeof MUTES)[number], BellLoad>> = {
   OPEN: OPEN_BELL,
   // Metal cone, corks: a small opening that blocks the lows, reflects more, rings near 1.8 kHz.
-  STRAIGHT: { cutoff: 1.35, reflect: 0.008, flare: 0.15, resistance: 1.1, hp: 900, peakHz: 1800, peakDb: 8, peakQ: 1.5, lp: 9000, gain: db(-7) },
+  STRAIGHT: { cutoff: 1.35, reflect: 0.008, flare: 0.15, resistance: 1.1, hp: 900, peakHz: 1800, peakDb: 6, peakQ: 1.5, lp: 9000, gain: db(-10) },
   // A cup over the cone: a second cavity, dark and covered.
   CUP: { cutoff: 0.85, reflect: 0.004, flare: 0.1, resistance: 1.06, hp: 250, peakHz: 700, peakDb: 5, peakQ: 1.2, lp: 2200, gain: db(-9) },
   // Sealed in the bell, the sound only through its tube: a strong, buzzing resonance, almost no lows.
@@ -202,7 +202,7 @@ export const definition: DeviceDefinition = {
       style.os = tier === 'SKETCH' ? 1 : 2;
       style.steep = 1.1 - 0.6 * w;
       for (const pl of players) { pl.configure(style); pl.lungs(eff('reserve') / 100, eff('inhale') / 100); }
-      outGain = 1.1 * db(p.volume!);
+      outGain = 0.4 * db(p.volume!);
       for (let i = 0; i < players.length; i++) players[i]!.gain = db(players[i]!.inst.level) * (fold[i] || 1);
       // The wall behind the players (§12.10 capture): a bell pointing away is heard mostly through it.
       const axis = eff('axis') / 100;
@@ -211,7 +211,7 @@ export const definition: DeviceDefinition = {
       wallMs = 5 + 8 * (eff('distance') / 100);
       const bodyAmt = eff('body') / 100;
       body.configure({ identity, modes: [{ hz: 430, t60: 0.5, gain: 0.5 }, { hz: 1180, t60: 0.4, gain: 0.35 }, { hz: 2240, t60: 0.3, gain: 0.25 }, { hz: 3420, t60: 0.2, gain: 0.15 }], diffuse: { ms: 11, t60: 0.22, level: 0.6 } });
-      bodyGain = 0.06 * bodyAmt * bodyAmt;
+      bodyGain = 0.004 * bodyAmt * bodyAmt;
       for (const pl of players) pl.rad.set({ size: pl.inst.bell, beaming: pl.inst.beaming, angle: clamp(axis + pl.identity.spread('axis', 0, 0.05), 0, 1) });
     }
     let bodyGain = 0.01;
@@ -508,7 +508,8 @@ export const definition: DeviceDefinition = {
       setState() {
         batch = []; variation.reset();
         dirtyEns = true; sync();
-        for (const pl of players) if (!pl.speaking) pl.forget();
+        // A restored instance starts rested; a player still sounding forgets once it falls silent.
+        for (const pl of players) { if (pl.phase === 0) pl.forget(); else pl.forgetAtRest = true; }
       },
     };
     sync();
