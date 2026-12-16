@@ -29,6 +29,7 @@ code { font: 0.88em var(--mono); color: var(--t); }
 .top li a { display: inline-block; padding: 8px 0; }
 .top li a:hover { color: var(--r); }
 .soon { color: var(--m); }
+.top li.soon { padding: 8px 0; }
 .soon i { font: 500 9px var(--mono); font-style: normal; border: 1px solid var(--l2); padding: 1px 4px; margin-left: 5px; vertical-align: 1px; }
 #sound { font: 700 12px var(--mono); background: var(--g); color: var(--t); border: 1.5px solid var(--l2); padding: 0 14px; min-height: 44px; cursor: pointer; }
 #sound b { color: var(--m); }

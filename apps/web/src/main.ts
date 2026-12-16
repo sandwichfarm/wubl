@@ -142,7 +142,7 @@ function stage(): void {
     (i, u) => [690 + u * 864, RULER_Y + 62 + (i - 1.5) * 2.5],
     (i, u) => [700 + u * [290, 380, 420, 250][i]!, 262 + i * 72 + 14],
     (i, u) => bez(...BRACE[i]!, u),
-    (i, u, t, br) => ringPt(1140, 430, 230, i, u, t, br),
+    (i, u, t, br) => ringPt(1210, 440, 215, i, u, t, br),
   ];
   const WIDTH = [18, 9, 3, 5, 3, 2, 3, 7, 16];
   const body = layer('body');
@@ -372,7 +372,7 @@ function stage(): void {
     .to(TILE, { sc: 1, rot: 0, duration: 0.5, ease: 'back.out(1.6)' }, L(7) - 0.3);
   // OPEN: the tile flies into the ring, which closes
   tl.to(bG, { attr: { opacity: 0 }, duration: 0.3 }, L(8) - 1.2)
-    .to(TILE, { x: 1140, y: 430, sc: 0.2, rot: 180, duration: 1.0, ease: 'power3.inOut' }, L(8) - 1.9)
+    .to(TILE, { x: 1210, y: 440, sc: 0.2, rot: 180, duration: 1.0, ease: 'power3.inOut' }, L(8) - 1.9)
     .to(TILE, { op: 0, duration: 0.3 }, L(8) - 1.0);
   tl.to({}, { duration: 0.6 }, L(8));
 
