@@ -264,6 +264,8 @@ export class Studio {
   /** Peak of the live input over the last capture chunk, 0..1. */
   liveLevel = 0;
   liveError = '';
+  /** The failure's DOMException name (NotAllowedError, NotFoundError, …), or '' (see input-problem.ts). */
+  liveErrorName = '';
   private liveFifo: LiveFifo | null = null;
   private captureId = 0;
 
@@ -1486,6 +1488,7 @@ export class Studio {
     if (this.live === 'on' || this.live === 'pending') return this.live === 'on';
     this.live = 'pending';
     this.liveError = '';
+    this.liveErrorName = '';
     this.emit();
     const id = ++this.captureId;
     try {
@@ -1509,6 +1512,7 @@ export class Studio {
       if (id !== this.captureId) return false;
       this.live = 'denied';
       this.liveError = e instanceof Error ? e.message : String(e);
+      this.liveErrorName = e instanceof Error ? e.name : '';
       this.emit();
       return false;
     }

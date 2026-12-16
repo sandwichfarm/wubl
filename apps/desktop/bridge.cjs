@@ -53,7 +53,7 @@ function encode(m) {
 function engine(binary, simulated, deliver) {
   const child = spawn(binary, simulated ? ['--test-clock'] : [], { windowsHide:true,stdio:['pipe','pipe','inherit'] });
   const ready = Promise.withResolvers();
-  let stopped = false, pendingInput, buffered = Buffer.alloc(0), blocked = false, latest;
+  let stopped = false, pendingInput, inputs = Promise.resolve(), buffered = Buffer.alloc(0), blocked = false, latest;
   const timer = setTimeout(() => fail(new Error('Audio driver startup timed out')), 10000);
 
   function stop() {
@@ -124,12 +124,19 @@ function engine(binary, simulated, deliver) {
       else blocked = false;
     },
     send(m) { write(encode(m)); },
-    async input(arm) {
-      if (stopped || pendingInput) throw new Error('Audio input unavailable');
-      const req = pendingInput = Promise.withResolvers();
-      write(control({t:'input',arm}));
-      const active = await req.promise;
-      if (arm !== active) throw new Error('Microphone unavailable');
+    // One request at a time, in order: a disarm sent while an arm is still opening the device waits for it.
+    input(arm) {
+      const run = async () => {
+        if (stopped) throw new Error('Audio input unavailable');
+        const req = pendingInput = Promise.withResolvers();
+        write(control({t:'input',arm}));
+        try {
+          if (arm !== await req.promise) throw new Error('Microphone unavailable');
+        } finally { if (pendingInput === req) pendingInput = undefined; }
+      };
+      const next = inputs.then(run,run);
+      inputs = next.catch(() => {});
+      return next;
     },
   };
 }
