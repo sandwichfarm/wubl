@@ -142,24 +142,37 @@ export function monoOf(r: Rendered): Float64Array { const m = new Float64Array(r
 /** Third-octave band centres from 50 Hz to 16 kHz. */
 export const BANDS: readonly number[] = Array.from({ length: 26 }, (_, i) => 50 * Math.pow(2, i / 3));
 
-/** Mean power per third-octave band of x[from, to) (Hann-windowed 2048-point frames, hop 1024). */
+/**
+ * Mean-square level per third-octave band of x[from, to). Every analysis frame lies inside the segment and is
+ * Hann-tapered over the samples it covers (a segment shorter than 2048 samples is one frame), so the segment's
+ * edges leak nothing into high bands; power is normalised by the window's energy, so a band holding a sine of
+ * amplitude A reads A²/2 whatever the segment's length.
+ */
 export function bandPower(x: ArrayLike<number>, sampleRate: number, from: number, to: number): Float64Array {
   const N = 2048; const fft = new Fft(N);
   const re = new Float64Array(N); const im = new Float64Array(N);
   const out = new Float64Array(BANDS.length);
-  let frames = 0;
-  for (let s = Math.max(0, from); s < to; s += 1024) {
-    for (let i = 0; i < N; i++) { const j = s + i; const w = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N); re[i] = (j < to && j < x.length ? x[j]! : 0) * w; im[i] = 0; }
+  const a = Math.max(0, Math.floor(from)); const z = Math.min(x.length, Math.floor(to));
+  const len = z - a;
+  if (len < 16) return out;
+  const L = Math.min(N, len);
+  const count = len <= N ? 1 : Math.ceil((len - N) / (N / 2)) + 1;
+  let we = 0; for (let i = 0; i < L; i++) { const w = 0.5 - 0.5 * Math.cos((2 * Math.PI * (i + 0.5)) / L); we += w * w; }
+  const norm = 2 / (N * we);
+  for (let f = 0; f < count; f++) {
+    const s = a + (count === 1 ? 0 : Math.round((f * (len - L)) / (count - 1)));
+    for (let i = 0; i < N; i++) {
+      re[i] = i < L ? x[s + i]! * (0.5 - 0.5 * Math.cos((2 * Math.PI * (i + 0.5)) / L)) : 0; im[i] = 0;
+    }
     fft.transform(re, im);
     for (let b = 0; b < BANDS.length; b++) {
-      const lo = Math.max(1, Math.floor((BANDS[b]! / Math.pow(2, 1 / 6) / sampleRate) * N));
-      const hi = Math.min(N / 2, Math.ceil((BANDS[b]! * Math.pow(2, 1 / 6) / sampleRate) * N));
+      const lo = Math.max(1, Math.round((BANDS[b]! / Math.pow(2, 1 / 6) / sampleRate) * N));
+      const hi = Math.min(N / 2, Math.round((BANDS[b]! * Math.pow(2, 1 / 6) / sampleRate) * N));
       let p = 0; for (let k = lo; k < hi; k++) p += re[k]! * re[k]! + im[k]! * im[k]!;
-      out[b] = out[b]! + p;
+      out[b] = out[b]! + p * norm;
     }
-    frames++;
   }
-  for (let b = 0; b < out.length; b++) out[b] = out[b]! / Math.max(1, frames);
+  for (let b = 0; b < out.length; b++) out[b] = out[b]! / count;
   return out;
 }
 
@@ -167,7 +180,7 @@ export function bandPower(x: ArrayLike<number>, sampleRate: number, from: number
 export const CHARACTER_WINDOWS: readonly (readonly [number, number])[] = [[0, 0.03], [0.03, 0.1], [0.1, 0.3], [0.3, 0.7], [0.7, 1.5]];
 
 export interface Character {
-  /** dB per window per band, after loudness matching (whole-sound RMS = 0 dB). */
+  /** Band level per window, dB relative to the whole sound's mean square (loudness-matched: whole-sound RMS = 0 dB). */
   readonly cells: readonly Float64Array[];
   /** Spectral centroid of the whole sound, Hz. */
   readonly centroid: number;

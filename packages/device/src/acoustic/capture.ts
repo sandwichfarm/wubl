@@ -100,10 +100,12 @@ export class MicPair {
   private readonly lp: Float64Array; private readonly aT: Float64Array; private readonly a: Float64Array;
   private readonly x: Float64Array; private readonly spread: Float64Array; private readonly mech: Uint8Array;
   private readonly er: Float64Array; private erW = 0;
-  private readonly taps = new Int32Array(8);
+  /** Early-reflection taps: times at scale 1 (samples) and gains; the scale follows DISTANCE smoothly (no jumps). */
+  private readonly tapT = new Float64Array(8);
   private readonly tapG = new Float64Array(8);
+  private erScale = 1; private erScaleT = 1;
   private erLevel = 0; private erLevelT = 0;
-  private airK = 0; private airA = 0; private airL = 0; private airR = 0;
+  private airK = 0; private airKT = 0; private airA = 0; private airL = 0; private airR = 0;
   private readonly smooth: number;
   private p: Perspective = { distance: 0.3, position: 0.5, width: 0.5, air: 0.3 };
   private first = true;
@@ -123,6 +125,8 @@ export class MicPair {
     this.x = new Float64Array(n).fill(0.5); this.spread = new Float64Array(n); this.mech = new Uint8Array(n);
     this.er = new Float64Array(Math.ceil(0.05 * sampleRate) + 4);
     this.smooth = 1 - Math.exp(-1 / (0.03 * sampleRate));
+    const ms = [2.3, 3.9, 5.6, 8.1, 11.7, 14.3, 19.1, 23.9];
+    for (let t = 0; t < 8; t++) { this.tapT[t] = (ms[t]! * sampleRate) / 1000; this.tapG[t] = Math.pow(0.78, t) * (t % 2 ? -1 : 1) * 0.5; }
     this.update();
   }
 
@@ -170,15 +174,13 @@ export class MicPair {
       for (let m = 0; m < 2; m++) this.dT[i * 2 + m] = Math.min(this.ringLen - 3, ((dist[m]! - dMin) / C) * sr);
     }
     this.erLevelT = this.refl ? (0.05 + 0.3 * distance) * (0.6 + 0.8 * air) : 0;
-    const scale = 0.5 + D / 3;
-    const ms = [2.3, 3.9, 5.6, 8.1, 11.7, 14.3, 19.1, 23.9];
-    for (let t = 0; t < 8; t++) {
-      this.taps[t] = Math.min(this.er.length - 2, Math.max(1, Math.round((ms[t]! * scale * sr) / 1000)));
-      this.tapG[t] = Math.pow(0.78, t) * (t % 2 ? -1 : 1) * 0.5;
-    }
-    this.airK = 0.35 * air;
+    this.erScaleT = 0.5 + D / 3;
+    this.airKT = 0.35 * air;
     this.airA = 1 - Math.exp((-2 * Math.PI * 7000) / sr);
-    if (this.first) { this.g.set(this.gT); this.d.set(this.dT); this.a.set(this.aT); this.erLevel = this.erLevelT; this.first = false; }
+    if (this.first) {
+      this.g.set(this.gT); this.d.set(this.dT); this.a.set(this.aT);
+      this.erLevel = this.erLevelT; this.erScale = this.erScaleT; this.airK = this.airKT; this.first = false;
+    }
   }
 
   /** Add `x` to source i for this sample. */
@@ -207,15 +209,23 @@ export class MicPair {
     }
     this.w = w + 1 >= L ? 0 : w + 1;
     // AIR: a touch of top (a gentle shelf from a one-pole split), nothing added when silent.
+    this.airK += (this.airKT - this.airK) * sm;
     this.airL = flush(this.airL + this.airA * (l - this.airL)); this.airR = flush(this.airR + this.airA * (r - this.airR));
     l += (l - this.airL) * this.airK; r += (r - this.airR) * this.airK;
     // Early reflections (no feedback, so they end exactly).
     this.erLevel += (this.erLevelT - this.erLevel) * sm;
+    this.erScale += (this.erScaleT - this.erScale) * sm;
     if (this.erLevel > 1e-6) {
-      const E = this.er; const n = E.length;
+      const E = this.er; const n = E.length; const sc = this.erScale;
       E[this.erW] = 0.5 * (l + r);
       let el = 0; let erR = 0;
-      for (let t = 0; t < 8; t++) { let p = this.erW - this.taps[t]!; if (p < 0) p += n; const v = E[p]! * this.tapG[t]!; if (t & 1) erR += v; else el += v; }
+      for (let t = 0; t < 8; t++) {
+        const d = Math.min(n - 3, Math.max(1, this.tapT[t]! * sc)); const k = Math.floor(d); const f = d - k;
+        let p = this.erW - k; if (p < 0) p += n;
+        let q = p - 1; if (q < 0) q += n;
+        const v = (E[p]! + (E[q]! - E[p]!) * f) * this.tapG[t]!;
+        if (t & 1) erR += v; else el += v;
+      }
       this.erW = this.erW + 1 >= n ? 0 : this.erW + 1;
       l += el * this.erLevel; r += erR * this.erLevel;
     }

@@ -85,8 +85,8 @@ export async function run({ browser, check, open }) {
   const there = await blank.evaluate(`(${fingerprint.toString()})()`);
   await blank.close();
   // Identity is integer hashing: bit-exact everywhere. Audio is deterministic within one engine; across engines
-  // (Node's V8 and Chromium's) a transcendental may differ in its last bit, which the dispersion fit can carry
-  // to ~1e-8 in a coefficient: the same sound, not the same bits.
+  // (Node's V8 and Chromium's) the dispersion fit's golden-section search resolved a near-tie differently
+  // (4e-9 in the coefficient, ~5e-7 in the output): the same sound, not the same bits.
   check('identity traits are bit-identical in the browser and in Node', there.hashes.length === 176 && there.hashes.every((h, i) => h === node.hashes[i]));
   let diff = 0; for (let i = 0; i < node.audio.length; i++) diff = Math.max(diff, Math.abs(node.audio[i] - there.audio[i]));
   check('the library sounds the same in the browser as in Node (within 1e-5, −100 dB)', diff < 1e-5 && there.audio.some((v) => v !== 0), `max difference ${diff.toExponential(2)}`);

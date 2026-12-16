@@ -93,7 +93,7 @@ const figures: [string, string][] = [];
   const nums = `<text x="80" y="470" font-size="12" fill="${INK}">Loudness-matched distance (spectral and temporal, dB): 0.2↔0.5 ${m['total 0.2-0.5']?.toFixed(1)}, 0.5↔0.9 ${m['total 0.5-0.9']?.toFixed(1)}, 0.2↔0.9 ${m['total 0.2-0.9']?.toFixed(1)} (kit threshold 1.0). Check: ${r.ok ? 'pass' : 'FAIL'}.</text>`;
   const [a0, a1] = CHARACTER_WINDOWS[0]!; const [b0, b1] = CHARACTER_WINDOWS[3]!;
   const body = win(0, `Attack (${a0 * 1000}–${a1 * 1000} ms)`, 80) + win(3, `Body (${b0 * 1000}–${b1 * 1000} ms)`, 650) + legend + nums;
-  figures.push(['velocity-character.png', svg(510, body, 'checkVelocityCharacter on the reference string fixture (D3): each note normalised to the same RMS, then compared per window and band.')]);
+  figures.push(['velocity-character.png', svg(510, body, 'checkVelocityCharacter on the reference string fixture (D3): each note normalised to the same RMS, then compared per window and band. Bands below −90 dB are drawn at the floor.')]);
 }
 
 // 3. ModalBank strike: spectrogram and sound.

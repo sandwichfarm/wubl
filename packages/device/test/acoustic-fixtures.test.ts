@@ -18,7 +18,6 @@ describe('acoustic library: fixture instruments', () => {
     });
     it(`${def.name} passes the verification kit`, () => {
       const r = verifyInstrument(def, { note: 57, ...OPTS[def.name] });
-      for (const c of r.checks) console.log(`${def.name}: ${c.ok ? 'ok  ' : 'FAIL'} ${c.name}${c.detail ? ` — ${c.detail}` : ''}${c.metrics ? ` ${JSON.stringify(c.metrics, (_k, v) => (typeof v === 'number' ? Number(v.toPrecision(3)) : v))}` : ''}`);
       expect(r.checks.filter((c) => !c.ok)).toEqual([]);
     }, 120_000);
   }

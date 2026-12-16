@@ -123,6 +123,20 @@ describe('Radiator and MicPair', () => {
     expect(last).toBe(0);
   });
 
+  it('moving the microphones while a sound plays glides: no click (DISTANCE, POSITION, WIDTH, AIR all at once)', () => {
+    const mic = new MicPair(SR, 2, { size: 1.5 });
+    mic.setSource(0, { x: 0.2 }); mic.setSource(1, { x: 0.6, spread: 1 });
+    const o = new Float64Array(2); const y: number[] = [];
+    for (let i = 0; i < SR; i++) {
+      if (i === SR / 2) mic.setPerspective({ distance: 1, position: 0.9, width: 1, air: 1 });
+      const x = Math.sin((2 * Math.PI * 220 * i) / SR); mic.input(0, x); mic.input(1, 0.5 * x); mic.process(o); y.push(o[0]!);
+    }
+    // A click is a jump: the largest second difference after the move stays near the steady sound's.
+    const d2 = (a: number, b: number) => { let m = 0; for (let i = a; i < b; i++) m = Math.max(m, Math.abs(y[i + 1]! - 2 * y[i]! + y[i - 1]!)); return m; };
+    const before = d2(SR / 4, SR / 2 - 1); const after = d2(SR / 2, SR / 2 + 4800);
+    expect(after).toBeLessThan(before * 2);
+  });
+
   it('WIDTH makes the channels differ by geometry; DISTANCE moves point sources behind the body; POSITION favours the near end', () => {
     const run = (p: { distance?: number; width?: number; position?: number }, src: number) => {
       const mic = new MicPair(SR, 2, { size: 1.5, reflections: false });

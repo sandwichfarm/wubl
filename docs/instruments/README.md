@@ -44,7 +44,7 @@ All of it is plain TypeScript with no dependencies. Per-sample methods allocate 
 - **Sound on the note-on sample.** `checkDevice` requires the first non-zero output on the exact note-on frame. A waveguide's first output arrives one travel time later, so mix in a little of the excitation itself, as the fixtures do (`wg.process(e) + 0.2 * e`). That is the contact sound of the hammer, pluck or bow.
 - **`at(frame)` hook.** `DeviceProcessor.at?(frame)` is new in 0a. The core calls it with the absolute frame of the events about to be applied, just before each one. Use it to give `StableVariation` (or anything else) event times that do not depend on the block size.
 - **Pages hold at most four params.** The protocol rejects bigger pages, so split `RECORDING_PARAMS` and the like across pages.
-- **Determinism across engines.** Identity hashing is bit-exact everywhere. Audio is bit-exact within one JavaScript engine. Between Node and Chromium, a transcendental can differ in its last bit, and a fitted coefficient can then differ by about 1e-8: the same sound, not the same bits. The e2e smoke test checks that the difference stays below −100 dB.
+- **Determinism across engines.** Identity hashing is integer arithmetic and bit-exact everywhere. Audio is bit-exact within one JavaScript engine. Between Node and Chromium it is not: `Dispersion.fit` is a golden-section search, and a near-tie in one of its comparisons resolved differently, moving the fitted coefficient by 4e-9 (the final bracket width) and a waveguide's output by about 5e-7. That is the same sound, but not the same bits. The e2e smoke test checks that the difference stays below 1e-5 (−100 dB).
 
 ### Stable variation
 
