@@ -29,6 +29,8 @@ Notes play on the selected track. If your browser supports Web MIDI and a contro
 
 ROLL is a piano roll: pitch goes up, time goes right, and each column is a sixteenth.
 
+![ROLL for the KEYS clip COMP, four bars long: green chord notes laid out by pitch and time, velocities along the bottom, and the strip on the left with the chain (keys, fx-tape, fx-reverb), LAUNCH, the length buttons, transpose, QUANT and LEGATO.](/img/editor-roll.webp)
+
 | To | Do |
 |---|---|
 | Add a note | Click an empty cell |
@@ -57,6 +59,8 @@ STEPS is a step sequencer for drum modules. Each row is one voice of the kit, an
 
 TRACKER shows the clip as tracker rows, one row per sixteenth from top to bottom. Each lane has three columns: **NOTE**, **VEL** and **FX**. If notes overlap, the tracker gives them extra lanes, so every note shows once.
 
+![TRACKER for the BASS clip ROOTS: numbered rows 00, 01, 02 and on, with notes such as A#1 in the NOTE column, velocities like 6C in VEL, an OFF row, and dashes in the empty FX column.](/img/editor-tracker.webp)
+
 | To | Do |
 |---|---|
 | Move | Arrow keys, through NOTE, VEL and FX |
@@ -68,6 +72,10 @@ TRACKER shows the clip as tracker rows, one row per sixteenth from top to bottom
 The FX list holds the note effects the instrument declares, such as slide and accent on [acid](/reference/modules#acid), and a **parameter lock** for each of its parameters. A lock sets that parameter for that one note.
 
 Press **4** to open the scene tracker in the centre pane. It shows every track's clip in the selected scene side by side, and works the same way. There, **TAB** jumps to the next track.
+
+![The scene TRACKER in the centre pane: DRUMS, BASS and KEYS side by side for the VERSE scene, each with NOTE, VEL and FX columns, rows numbered in hexadecimal.](/img/scene-tracker.webp)
+
+*The scene tracker shows every track in one scene.*
 
 ## Enter notes step by step
 
@@ -104,6 +112,8 @@ The strip on the left of ROLL and STEPS has tools for the clip:
 - **-1** and **+1** transpose by a semitone, **-12** and **+12** by an octave. In ROLL they move only the selected notes, if you selected any.
 - **QUANT** opens the **QUANTISE** box: pick a **GRID** (1/4, 1/8, 1/16 or 1/32, and **T** for triplets), a **STRENGTH** (50, 75 or 100) and whether note **ENDS** **KEEP** their length or **SNAP** to the grid, then click **APPLY**.
 - **LEGATO** makes each note last until the next one.
+
+![The QUANTISE box open over the editor strip: GRID 1/4, 1/8, 1/16 (picked), 1/32 and T, STRENGTH 50, 75 or 100 (picked), ENDS KEEP (picked) or SNAP, and an orange APPLY button.](/img/editor-quantise.webp)
 
 ## Related
 

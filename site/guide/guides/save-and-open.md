@@ -34,11 +34,15 @@ Everything on this page except files lives in this browser's storage, in this pr
 | **Import →** | **Sample…** (**⌘I**), or **Song file (.wubl)…**, which opens a file as a new project. |
 | **Export →** | **Mix or stems…** (**⌘E**), the song or a scene as a WAV, **Bounce to a clip…** (**⌘B**), **Song file (.wubl)** (**⌘⇧S**) and **Copy song to clipboard**. |
 
+![The open FILE menu: PROJECT · late tram home, New project ⌘⌥N, New from, Projects… ⌘O, Recent, Project info… ⌘⇧I, Save version ⌘S, Import, Export, and "saved · autosave on" at the foot.](/img/file-menu.webp)
+
 Anything that puts a new song on screen makes it a new project, so the project you were in keeps what it had.
 
 ## Keep songs in PROJECTS
 
 Open PROJECTS with **FILE → Projects…** or **⌘O**. It lists your songs in a table with their tags, tempo, key, length, tracks, versions and when they last changed. The open one has an orange dot.
+
+![The PROJECTS window: a search field and a table with one song, late tram home, with its tempo, length, tracks and update time; on the right, PROJECT INFO with title, authors, tags and about fields, facts read from the song, and buttons OPEN NOW, SAVE VERSION, DUPLICATE, FILE, SHARE and DELETE.](/img/projects.webp)
 
 - Type in the search field to find a song by name, tag, author, about text or version label.
 - Click a tag above the table to show only songs with that tag. Click more tags to narrow it further.

@@ -11,6 +11,8 @@ In wubl, every instrument and every effect is a **module**. The drum kit, the ac
 
 A module is a small program that makes or changes sound. It runs on its own, sealed off from the studio and from the other modules. It can't see your song, your files or your other tracks. It hears one thing from the studio, again and again: "render this block of audio", with the notes and parameter changes that fall inside it. It answers with the audio, and that's all.
 
+![Diagram: the STUDIO box holds the clock, your song and files, the mixer and every track and clip. Arrows go to sealed module boxes (acid, delay) saying "render block + notes" and come back as "audio". A third module has crashed: it is marked STOPPED, its track is muted, and the song plays on.](/img/module-sealed.svg)
+
 Because a module only ever renders the block it's asked for, the studio stays in charge of time. See [How wubl keeps time](/concepts/time).
 
 ## Why modules are kept apart

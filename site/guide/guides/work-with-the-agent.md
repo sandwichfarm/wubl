@@ -11,14 +11,18 @@ The AGENT view lets an AI agent work the studio with you. You ask in plain words
 
 Click **AGENT** on the sidebar's bar. Or press **/**, type "agent" and choose **Sidebar: AGENT**.
 
+![The AGENT view in the sidebar: a New conversation bar, MODE buttons SUGGEST, ASSIST, COLLAB (picked) and AUTO, a short explanation, three example requests, and a note asking you to add a connection to start.](/img/agent.webp)
+
 ## Pick a provider and add a key
 
-The first time, the **MODEL** section is open at the foot of the view.
+The first time, the view asks you to add a connection: a provider and its key. Click **+ CONNECTION** to open the form.
 
 1. Under **PROVIDER**, pick one: Claude, OpenRouter, ChatGPT, Gemini, Grok, Groq, Mistral, DeepSeek, Ollama (local), or Custom (OpenAI-compatible).
 2. Paste your key for that provider into **API KEY**. The note under the fields says where to get one. Ollama needs no key.
 3. Leave **MODEL** as it is, or type another model name. Click **↻** to fetch the provider's list of models.
 4. For Claude, you can also pick an **EFFORT**, from LOW to MAX.
+
+![The NEW CONNECTION form: NAME, PROVIDER set to Claude, an empty API KEY field with SHOW, MODEL, EFFORT from LOW to MAX, MEDIA, ENDPOINT, COLOUR, a TEST button, a note on where the key is kept, and CANCEL and SAVE.](/img/agent-connection.webp)
 
 When the agent is ready, MODEL's summary shows the provider and model.
 

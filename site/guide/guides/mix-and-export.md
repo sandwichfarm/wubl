@@ -11,6 +11,8 @@ When the parts are written, you balance the tracks and render the song to a WAV 
 
 Press **3** to show MIX in the centre pane. For a bigger mixer, press **⇧5** for the MIX layout, or **⇧4** for MIX + DECK.
 
+[![MIX with the demo song playing: eight track strips with their modules, OUT, sends, filters, pan, fader and meter, then return A and MASTER on the right.](/img/mix.webp)](/img/mix.webp)
+
 Each track has a strip, from top to bottom:
 
 - its name, then a button for each module in its chain. Click one to select it and open the sidebar.
@@ -41,6 +43,8 @@ Drag a strip's name onto another to move the track, and **⌥-drag** to copy it.
 ## Export a WAV
 
 Click **EXPORT** at the top right, or press **⌘E**. The **EXPORT** dialog opens.
+
+![The EXPORT dialog set to SONG and STEMS, with TAIL 2s, the eight tracks listed as post-fader stems, a note reading "one WAV per track, same length, start at bar 1", and the EXPORT button.](/img/export-dialog.webp)
 
 1. Under **WHAT**, pick **SONG**, **SCENE** or **LOOP**.
 2. Under **AS**, pick **MIX**, **STEMS** or **MIX + STEMS**.
