@@ -2,7 +2,7 @@
   import type { DeviceRef } from '@wubl/engine';
   import { dragGesture, dragJustEnded, openMenu, primary, SEP } from './gesture.ts';
   import { moduleMenu, moduleTarget, trackMenu, trackTarget } from './menus.ts';
-  import { MASTER_CHAIN, MAX_RETURNS, MAX_TRACKS, RETURN_A, chainCapacity, chainEffects, returnsOf, sendOf } from '@wubl/engine';
+  import { FILTER_MAX, FILTER_MIN, MASTER_CHAIN, MAX_RETURNS, MAX_TRACKS, RETURN_A, WIDTH_MAX, chainCapacity, chainEffects, returnsOf, sendOf, type StripSettings } from '@wubl/engine';
   import type { Store } from '../state.svelte.ts';
 
   let { store }: { store: Store } = $props();
@@ -39,6 +39,39 @@
     };
     el.onpointerup = () => { el.onpointermove = null; };
   }
+
+  // ---- strip tone and width (HP, LP, W): drag up or down (⇧ fine), double-click resets.
+  type Tone = 'hpf' | 'lpf' | 'width';
+  /** A cutoff's place on a log scale, 20 Hz → 0 .. 20 kHz → 1. */
+  const hzU = (hz: number) => Math.log(hz / FILTER_MIN) / Math.log(FILTER_MAX / FILTER_MIN);
+  const uHz = (u: number) => Math.round(FILTER_MIN * (FILTER_MAX / FILTER_MIN) ** u);
+  const fmtHz = (hz: number) => (hz >= 1000 ? `${(hz / 1000).toFixed(hz >= 10000 ? 0 : 1)}k` : String(Math.round(hz)));
+  const toneText = (k: Tone, s: StripSettings) => (k === 'width' ? `${Math.round((s.width ?? 1) * 100)}%` : s[k] === undefined ? 'off' : fmtHz(s[k]!));
+  const TONE_TITLE: Record<Tone, string> = {
+    hpf: 'High-pass (12 dB/oct): drag up · ⇧ fine · double-click: off',
+    lpf: 'Low-pass (12 dB/oct): drag down · ⇧ fine · double-click: off',
+    width: 'Stereo width: 0% mono · 100% as is · 200% wide · drag · double-click: 100%',
+  };
+  const stripOf = (chain: number): StripSettings => (chain >= RETURN_A ? store.returnBus(chain - RETURN_A) : store.project.tracks[chain]!) ?? {};
+  function toneDrag(e: PointerEvent, chain: number, k: Tone) {
+    if (!primary(e)) return;
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    const s0 = stripOf(chain);
+    let u = k === 'width' ? (s0.width ?? 1) / WIDTH_MAX : k === 'hpf' ? (s0.hpf === undefined ? 0 : hzU(s0.hpf)) : (s0.lpf === undefined ? 1 : hzU(s0.lpf));
+    let y = e.clientY;
+    el.onpointermove = (ev) => {
+      if (!ev.buttons) return;
+      u = Math.min(1, Math.max(0, u + (y - ev.clientY) / (ev.shiftKey ? 800 : 200)));
+      y = ev.clientY;
+      const v = k === 'width' ? Math.round(u * WIDTH_MAX * 100) / 100 : k === 'hpf' ? (u <= 0 ? null : uHz(u)) : u >= 1 ? null : uHz(u);
+      store.setStrip(chain, { [k]: v }, `tone:${k}:${chain}`);
+    };
+    el.onpointerup = () => { el.onpointermove = null; };
+  }
+  /** A chain's latency (frames), recomputed when the modules or the project change. */
+  const latOf = (chain: number) => { void store.devices; void store.project; return store.chainLatency(chain); };
+  const fmtLat = (f: number) => `${(f / 48).toFixed(1)} ms`;
 
   const rets = $derived(returnsOf(store.project));
   const mfx = $derived(store.project.masterEffects ?? []);
@@ -203,7 +236,7 @@
             <button class="mod" use:marquee class:bypass={d.bypass} class:off={!!t.frozen} data-drop-chain="{i}:{slot}" data-drop-axis="y" data-menu title={name}
               onpointerdown={(e) => { if (!t.frozen) modDrag(e, i, slot, d); }} oncontextmenu={(e) => { store.track = i; store.selectModule(slot); if (thawed(i)) openMenu(store, e, `module · ${name}`, moduleMenu(store, i, slot, d)); else e.preventDefault(); }}
               onclick={() => { if (dragJustEnded() || !thawed(i)) return; store.track = i; store.selectModule(slot); store.setLayout((l) => ({ ...l, right: { ...l.right, open: true } })); }}>
-              <span class="dot" class:ok={info?.status === 'streaming'} class:bad={info?.status === 'stopped'}></span><span class="nm">{name}</span>
+              <span class="dot" class:ok={info?.status === 'streaming'} class:bad={info?.status === 'stopped'}></span><span class="nm">{name}</span>{#if slot > 0}{#if d.ms || d.mix !== undefined}<i class="shape" title={`${d.ms ? `${d.ms} only` : 'stereo'} · ${Math.round((d.mix ?? 1) * 100)}% wet`}>{d.ms ? (d.ms === 'mid' ? 'M' : 'S') : ''}{d.mix !== undefined ? ` ${Math.round(d.mix * 100)}%` : ''}</i>{/if}{/if}
             </button>
           {/if}
         {/each}
@@ -228,7 +261,16 @@
           </button>
         {/each}
       </div>
-      <div class="row"><span class="label">PAN</span><button class="pan" title="Drag sideways · double-click centres" onpointerdown={(e) => panDrag(e, i)} ondblclick={() => store.editTrack(i, (x) => ({ ...x, pan: 0 }))}>{fmtPan(t.pan)}</button></div>
+      <div class="tone" data-tone-strip={i}>
+        {#each (['hpf', 'lpf', 'width'] as const) as k (k)}
+          {@const st = stripOf(i)}
+          <button class="tn" class:on={k === 'width' ? st.width !== undefined : st[k] !== undefined} data-tone={`${k}:${i}`} title={TONE_TITLE[k]} aria-label={`${k === 'hpf' ? 'High-pass' : k === 'lpf' ? 'Low-pass' : 'Width'} ${toneText(k, st)}`}
+            onpointerdown={(e) => toneDrag(e, i, k)} ondblclick={() => store.setStrip(i, { [k]: null })}>
+            <span>{k === 'hpf' ? 'HP' : k === 'lpf' ? 'LP' : 'W'}</span><b>{toneText(k, st)}</b>
+          </button>
+        {/each}
+      </div>
+      <div class="row"><span class="label">PAN</span>{#if latOf(i) > 0}<span class="lat" data-lat={i} title={`Its modules delay it ${latOf(i)} frames: the studio delays the other strips to match`}>LAT {fmtLat(latOf(i))}</span>{/if}<button class="pan" title="Drag sideways · double-click centres" onpointerdown={(e) => panDrag(e, i)} ondblclick={() => store.editTrack(i, (x) => ({ ...x, pan: 0 }))}>{fmtPan(t.pan)}</button></div>
       <div class="fader">
         <div class="scale">{#each SCALE as s (s)}<span>{s}</span>{/each}</div>
         <div class="track" data-midi-target={`volume:${i}`} role="slider" tabindex="-1" aria-label={`${t.name} volume`} aria-valuenow={t.volume} aria-valuemin={-70} aria-valuemax={6}
@@ -262,7 +304,7 @@
           <button class="mod" use:marquee class:bypass={d.bypass} data-drop-chain="{chain}:{k + 1}" data-drop-axis="y" data-menu title={name}
             onpointerdown={(e) => modDrag(e, chain, k + 1, d)} oncontextmenu={(e) => { openBus(chain, k + 1); openMenu(store, e, `module · ${name}`, moduleMenu(store, chain, k + 1, d)); }}
             onclick={() => { if (!dragJustEnded()) openBus(chain, k + 1); }}>
-            <span class="dot" class:ok={info?.status === 'streaming'} class:bad={info?.status === 'stopped'}></span><span class="nm">{name}</span>
+            <span class="dot" class:ok={info?.status === 'streaming'} class:bad={info?.status === 'stopped'}></span><span class="nm">{name}</span>{#if d.ms || d.mix !== undefined}<i class="shape" title={`${d.ms ? `${d.ms} only` : 'stereo'} · ${Math.round((d.mix ?? 1) * 100)}% wet`}>{d.ms ? (d.ms === 'mid' ? 'M' : 'S') : ''}{d.mix !== undefined ? ` ${Math.round(d.mix * 100)}%` : ''}</i>{/if}
           </button>
         {:else}
           <button class="mod free" data-drop-chain="{chain}:{k + 1}" data-drop-axis="y" title="Drop an effect here, or select and pick one in the browser" onclick={() => openBus(chain, k + 1)}>+ effect</button>
@@ -278,7 +320,16 @@
       {@render busChain(chain, b.effects)}
       <div class="out"><span class="label">OUT</span><span class="fixed">MASTER</span></div>
       <div class="sends in"><span class="label">IN ← {feeds} SEND{feeds === 1 ? '' : 'S'}</span></div>
-      <div class="row"><span class="label">PAN</span><button class="pan" title="Drag sideways · double-click centres" onpointerdown={(e) => retPanDrag(e, r)} ondblclick={() => store.setReturn(r, { pan: 0 })}>{fmtPan(b.pan)}</button></div>
+      <div class="tone" data-tone-strip={chain}>
+        {#each (['hpf', 'lpf', 'width'] as const) as k (k)}
+          {@const st = stripOf(chain)}
+          <button class="tn" class:on={k === 'width' ? st.width !== undefined : st[k] !== undefined} data-tone={`${k}:${chain}`} title={TONE_TITLE[k]} aria-label={`${k === 'hpf' ? 'High-pass' : k === 'lpf' ? 'Low-pass' : 'Width'} ${toneText(k, st)}`}
+            onpointerdown={(e) => toneDrag(e, chain, k)} ondblclick={() => store.setStrip(chain, { [k]: null })}>
+            <span>{k === 'hpf' ? 'HP' : k === 'lpf' ? 'LP' : 'W'}</span><b>{toneText(k, st)}</b>
+          </button>
+        {/each}
+      </div>
+      <div class="row"><span class="label">PAN</span>{#if latOf(chain) > 0}<span class="lat" data-lat={chain} title={`Its effects delay it ${latOf(chain)} frames: the studio delays the other strips to match`}>LAT {fmtLat(latOf(chain))}</span>{/if}<button class="pan" title="Drag sideways · double-click centres" onpointerdown={(e) => retPanDrag(e, r)} ondblclick={() => store.setReturn(r, { pan: 0 })}>{fmtPan(b.pan)}</button></div>
       <div class="fader">
         <div class="scale">{#each SCALE as s (s)}<span>{s}</span>{/each}</div>
         <div class="track" role="slider" tabindex="-1" aria-label={`Return ${b.name} volume`} aria-valuenow={b.volume} aria-valuemin={-70} aria-valuemax={6}
@@ -303,6 +354,7 @@
     {@render busChain(MASTER_CHAIN, mfx)}
     <div class="out"><span class="label">OUT</span><span class="fixed">STEREO</span></div>
     <div class="sends in"></div>
+    <div class="tone"></div>
     <div class="row"><span class="label">L · R</span></div>
     <div class="fader">
       <div class="scale">{#each SCALE as s (s)}<span>{s}</span>{/each}</div>
@@ -325,7 +377,7 @@
      chains, sends, pans, faders and buttons line up across the whole mixer. */
   /* When the pane is short the chain and sends rows give way (one line each, then they scroll) before the
      fader does; below that the mixer scrolls. Every strip has the same height, so they shrink alike. */
-  .ch { position: relative; background: var(--panel); display: grid; grid-template-rows: 24px minmax(29px, var(--fx-h)) 25px minmax(31px, var(--send-h)) 27px minmax(100px, 1fr) 20px 30px; min-height: 286px; min-width: 0; flex: 1 0 92px; }
+  .ch { position: relative; background: var(--panel); display: grid; grid-template-rows: 24px minmax(29px, var(--fx-h)) 25px minmax(31px, var(--send-h)) 26px 27px minmax(100px, 1fr) 20px 30px; min-height: 286px; min-width: 0; flex: 1 0 92px; }
   .ch.ret, .ch.master { flex: 0 0 92px; background: #0D0D11; }
   .ch.master { position: sticky; right: 0; z-index: 1; box-shadow: -1px 0 0 var(--line); }
   .ch.sel { background: #141419; }
@@ -373,6 +425,14 @@
 
   .sends { min-height: 0; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 22px; gap: 3px; padding: 4px 6px; border-bottom: 1px solid #1C1C22; overflow-y: auto; scrollbar-width: thin; align-content: start; }
   .sends.in { display: flex; align-items: center; }
+  .tone { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 2px; padding: 3px 5px; border-bottom: 1px solid #1C1C22; flex-shrink: 0; }
+  .tn { display: flex; flex-direction: column; align-items: center; line-height: 1.1; min-width: 0; padding: 1px 0; border: 0; border-radius: 2px; background: #0B0B0E; cursor: ns-resize; touch-action: none; }
+  .tn span { font-size: 8px; font-weight: 800; letter-spacing: 0.08em; color: #5A5A66; }
+  .tn b { font-size: 9px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+  .tn.on span { color: var(--c); }
+  .tn.on b { color: var(--text); }
+  .lat { font-size: 8px; font-weight: 800; color: var(--yellow); white-space: nowrap; }
+  .shape { margin-left: auto; padding-left: 3px; font-style: normal; font-size: 8px; font-weight: 800; color: var(--yellow); }
   .sends.in .label { font-size: 8px; }
   .send { display: flex; align-items: center; gap: 3px; border: 0; background: none; padding: 0; min-width: 0; cursor: ns-resize; touch-action: none; text-align: left; }
   .knob { width: 16px; height: 16px; flex-shrink: 0; border-radius: 50%; border: 2px solid var(--line2); }

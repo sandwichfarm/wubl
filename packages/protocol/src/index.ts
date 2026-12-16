@@ -93,7 +93,16 @@ export interface Hello {
   readonly sidechain?: true;
   /** Protocol 0.4: the device plays samples. The shell sends `sample.load` for each sample it needs and a `zone` event before each note-on that should play one. */
   readonly samples?: true;
+  /**
+   * Optional (additive, no version bump): the delay this device adds to its output, in frames at the configured
+   * rate (lookahead, oversampling filters, FFT blocks). The shell delays the other paths of the mix by as much, so
+   * everything stays aligned. Absent = 0. A whole number of frames, at most `MAX_LATENCY`.
+   */
+  readonly latency?: number;
 }
+
+/** The most latency a device may declare (frames): one second at 48 kHz. */
+export const MAX_LATENCY = 48000;
 
 /**
  * Protocol 0.4: which part of a stored sample the note-on of `note` at the
@@ -221,6 +230,7 @@ export function checkHello(m: unknown): Hello | string {
   }
   if (m.sidechain !== undefined && m.sidechain !== true) return 'bad sidechain';
   if (m.samples !== undefined && m.samples !== true) return 'bad samples';
+  if (m.latency !== undefined && (typeof m.latency !== 'number' || !Number.isInteger(m.latency) || m.latency < 0 || m.latency > MAX_LATENCY)) return 'bad latency';
   return m as unknown as Hello;
 }
 

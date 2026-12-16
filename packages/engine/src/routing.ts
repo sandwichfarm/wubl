@@ -17,7 +17,8 @@
  */
 import { mixDevice, sendParam, type Arrangement } from './arrangement.ts';
 import { dbToGain, MASTER_RING, mixInto, mixRamp, RING_RETURNS, RING_TRACKS, RINGS, routingGains, type RoutingGains } from './mix.ts';
-import { BUS_FX, emptyReturns, MAX_RETURNS, RETURN_NAMES, TRACK_FX, type Bus, type DeviceRef, type Project, type Send, type Track } from './project.ts';
+import { DelayBank } from './strip.ts';
+import { BUS_FX, emptyReturns, MAX_RETURNS, RETURN_NAMES, stripFields, TRACK_FX, type Bus, type DeviceRef, type Project, type Send, type Track } from './project.ts';
 
 export const RETURN_A = RING_TRACKS;
 export const RETURN_B = RING_TRACKS + 1;
@@ -112,6 +113,63 @@ export function withSend(t: Track, r: number, send: Send | null): Track {
   while (list.length && !list[list.length - 1]) list.pop();
   const { sends: _old, ...rest } = t;
   return list.some((x) => x) ? { ...rest, sends: list } : rest;
+}
+
+// ---------------------------------------------------------------- strip tone and slot shape
+
+/** What `withStrip` changes: a cutoff (null or 0 turns the filter off) or the width (1 is unchanged). */
+export interface StripPatch { readonly hpf?: number | null; readonly lpf?: number | null; readonly width?: number | null }
+
+/**
+ * A project with strip `chain`'s (a track, a group or a return) high-pass, low-pass or width changed, clamped
+ * (cutoffs 20 Hz..20 kHz, a low-pass at 20 kHz is off; width 0..2). The master has no strip: `p` unchanged.
+ */
+export function withStrip(p: Project, chain: number, patch: StripPatch): Project {
+  const apply = <T extends Track | Bus>(x: T): T => {
+    const { hpf, lpf, width, ...rest } = x;
+    const merged = {
+      hpf: patch.hpf === undefined ? hpf : patch.hpf ?? undefined,
+      lpf: patch.lpf === undefined ? lpf : patch.lpf ?? undefined,
+      width: patch.width === undefined ? width : patch.width ?? undefined,
+    };
+    const next = { ...rest, ...stripFields(merged) } as T;
+    return next.hpf === hpf && next.lpf === lpf && next.width === width ? x : next;
+  };
+  if (isTrackChain(chain)) {
+    const t = p.tracks[chain];
+    if (!t) return p;
+    const n = apply(t);
+    return n === t ? p : { ...p, tracks: p.tracks.map((x, j) => (j === chain ? n : x)) };
+  }
+  if (isReturn(chain)) {
+    const rets = returnsOf(p);
+    const b = rets[chain - RETURN_A];
+    if (!b) return p;
+    const n = apply(b);
+    return n === b ? p : { ...p, returns: rets.map((x, r) => (r === chain - RETURN_A ? n : x)) };
+  }
+  return p;
+}
+
+/** What `withSlotShape` changes: the dry/wet blend (1 = wet only, the default) and the mid/side mode (null = stereo). */
+export interface SlotPatch { readonly mix?: number; readonly ms?: 'mid' | 'side' | null }
+
+/**
+ * A project with effect `id`'s slot blend or mid/side mode changed (an instrument has no input: unchanged).
+ * `mix` is clamped to 0..1; 1 and stereo are left out of the file.
+ */
+export function withSlotShape(p: Project, id: string, patch: SlotPatch): Project {
+  const at = findModule(p, id);
+  if (!at || at.slot === 0) return p;
+  const d = at.ref;
+  const m = patch.mix === undefined ? d.mix : Number.isFinite(patch.mix) ? Math.min(1, Math.max(0, patch.mix)) : d.mix;
+  const mix = m !== undefined && m < 1 ? m : undefined;
+  const ms = patch.ms === undefined ? d.ms : patch.ms === 'mid' || patch.ms === 'side' ? patch.ms : undefined;
+  if (mix === d.mix && ms === d.ms) return p;
+  return editModule(p, id, (r) => {
+    const { mix: _m, ms: _s, ...rest } = r;
+    return { ...rest, ...(mix !== undefined ? { mix } : {}), ...(ms ? { ms } : {}) };
+  });
 }
 
 // ---------------------------------------------------------------- output routing
@@ -262,6 +320,78 @@ export function busesLive(p: Project): { readonly returns: readonly boolean[]; r
   return { returns: plan.returns, master: plan.masterFx };
 }
 
+// ---------------------------------------------------------------- latency compensation
+
+/**
+ * Where latency is compensated (frames). A chain's output comes `C(chain)` frames late (the sum of the latencies
+ * its live devices declare). A strip's output time is `A + C`, where `A` (arrival) is 0 for a track and, for a
+ * sum (a group, a return, the master), the latest of its inputs' output times. Each edge into a sum is delayed by
+ * the sum's arrival minus its input's output time, so everything meets in time at every sum.
+ */
+export interface MixLatency {
+  /** Per ring: its chain's own latency (`C`). */
+  readonly chain: Int32Array;
+  /** Per ring: when its input arrives (`A`): 0 for a track, the latest input for a group, a return or the master. */
+  readonly arrival: Int32Array;
+  /** Per ring (tracks, groups, returns): the delay on its strip's edge to where it goes (its group, or the master). */
+  readonly out: Int32Array;
+  /** Per track ring × return (`i * RING_RETURNS + r`): the delay on its send. */
+  readonly sends: Int32Array;
+  /** The whole mix's latency at the master's input (`A(master)`). */
+  readonly total: number;
+  /** Whether any edge is delayed (false: the mix runs exactly as without compensation). */
+  readonly any: boolean;
+}
+
+/** No latency anywhere. */
+export const NO_LATENCY: MixLatency = {
+  chain: new Int32Array(RINGS), arrival: new Int32Array(RINGS), out: new Int32Array(RINGS), sends: new Int32Array(RING_TRACKS * RING_RETURNS), total: 0, any: false,
+};
+
+/**
+ * The delays that line up every sum, for chain latencies `chainLatency(chain)` (frames, ≥ 0; a frozen track's is
+ * 0). Pure: the shell calls it with its devices' declared latencies.
+ */
+export function mixLatency(p: Project, chainLatency: (chain: number) => number): MixLatency {
+  const C = new Int32Array(RINGS);
+  let some = false;
+  for (const c of allChains(p, { frozen: true })) {
+    const v = Math.max(0, Math.round(chainLatency(c.chain) || 0));
+    C[c.chain] = v;
+    if (v > 0) some = true;
+  }
+  if (!some) return NO_LATENCY;
+  const n = p.tracks.length;
+  const A = new Int32Array(RINGS);
+  const out = new Int32Array(RINGS);
+  const sends = new Int32Array(RING_TRACKS * RING_RETURNS);
+  const done = (x: number) => A[x]! + C[x]!;
+  // Groups, deepest first: a group's children (tracks or deeper groups) are known before it.
+  const groups = p.tracks.flatMap((t, i) => (t.group ? [i] : [])).sort((a, b) => depthOf(p, b) - depthOf(p, a) || a - b);
+  for (const g of groups) {
+    const kids = childrenOf(p, g);
+    A[g] = kids.reduce((m, k) => Math.max(m, done(k)), 0);
+    for (const k of kids) out[k] = A[g]! - done(k);
+  }
+  // Returns: their senders (a send that is on, or automated).
+  const rets = returnsOf(p);
+  const sendAuto = new Set<string>();
+  for (const l of p.arrangement?.automation ?? []) if (l.device.startsWith('mix:') && l.param.startsWith('send:') && l.points.length) sendAuto.add(`${l.device.slice(4)}\u0000${l.param.slice(5)}`);
+  rets.forEach((b, r) => {
+    const senders = p.tracks.flatMap((t, i) => (sendOf(t, r) !== null || sendAuto.has(`${t.id}\u0000${b.id}`) ? [i] : []));
+    const ring = RETURN_A + r;
+    A[ring] = senders.reduce((m, k) => Math.max(m, done(k)), 0);
+    for (const k of senders) sends[k * RING_RETURNS + r] = A[ring]! - done(k);
+  });
+  // The master: every strip that goes to it, and the returns.
+  const toMaster = [...Array.from({ length: n }, (_, i) => i).filter((i) => outputOf(p, i) === MASTER_CHAIN), ...rets.map((_, r) => RETURN_A + r)];
+  const total = toMaster.reduce((m, k) => Math.max(m, done(k)), 0);
+  A[MASTER_CHAIN] = total;
+  for (const k of toMaster) out[k] = total - done(k);
+  const any = out.some((v) => v > 0) || sends.some((v) => v > 0);
+  return { chain: C, arrival: A, out, sends, total, any };
+}
+
 // ---------------------------------------------------------------- the graph
 
 interface Entry {
@@ -279,6 +409,8 @@ interface Entry {
   readonly pending: Set<number>;
   /** Track rings that render from devices (or a freeze) this block. */
   readonly sources: Set<number>;
+  /** Latency compensation for this block. */
+  readonly lat: MixLatency;
 }
 
 /**
@@ -290,6 +422,8 @@ interface Entry {
  */
 export class MixGraph {
   private readonly entries = new Map<number, Entry>();
+  /** Latency compensation: one delay line per delayed edge. */
+  private readonly delays = new DelayBank();
 
   constructor(private readonly out: {
     /** Bus `chain` (a group, a return or the master chain)'s input for block `t0`, to run through its chain. */
@@ -301,7 +435,7 @@ export class MixGraph {
    * the gains at the start and the end of the block (equal unless a strip is
    * automated). Nothing is opened when no strip is summed in the shell.
    */
-  open(t0: number, frames: number, sources: readonly number[], plan: MixPlan, g0: RoutingGains, g1: RoutingGains = g0): void {
+  open(t0: number, frames: number, sources: readonly number[], plan: MixPlan, g0: RoutingGains, g1: RoutingGains = g0, lat: MixLatency = NO_LATENCY): void {
     if (!plan.busy) return;
     const consumers: number[] = [...plan.groups];
     plan.returns.forEach((live, r) => { if (live) consumers.push(RETURN_A + r); });
@@ -321,7 +455,7 @@ export class MixGraph {
       }
     }
     for (const list of feeds.values()) list.sort((a, b) => a - b);
-    const e: Entry = { frames, g0, g1, plan, pcm: [], waits: new Map([...feeds].map(([c, list]) => [c, new Set(list)])), feeds, pending: new Set([...sources, ...consumers]), sources: new Set(sources) };
+    const e: Entry = { frames, g0, g1, plan, pcm: [], waits: new Map([...feeds].map(([c, list]) => [c, new Set(list)])), feeds, pending: new Set([...sources, ...consumers]), sources: new Set(sources), lat };
     this.entries.set(t0, e);
     // Buses with nothing to wait for start now (a group of empty tracks, a return with only a tail).
     for (const c of consumers) if (e.waits.get(c)!.size === 0) this.fire(t0, e, c);
@@ -352,7 +486,16 @@ export class MixGraph {
     for (const t0 of this.entries.keys()) if (t0 < frame) this.entries.delete(t0);
   }
 
-  clear(): void { this.entries.clear(); }
+  clear(): void { this.entries.clear(); this.delays.clear(); }
+
+  /**
+   * A strip the mixer sums itself (a direct ring): its block delayed by its edge to the master (`lat.out`), so it
+   * lines up with the rest of the mix. `pcm` itself when there is no delay. The exporter goes through here too.
+   */
+  delayDirect(ring: number, t0: number, pcm: Float32Array, frames: number, lat: MixLatency): Float32Array {
+    if (!lat.any) return pcm;
+    return this.delays.process(`${ring}>out`, t0, pcm, frames, lat.out[ring]!) ?? pcm;
+  }
 
   get size(): number { return this.entries.size; }
 
@@ -360,9 +503,11 @@ export class MixGraph {
   private fire(t0: number, e: Entry, c: number): void {
     e.waits.delete(c);
     const input = new Float32Array(e.frames * 2);
-    const { g0, g1 } = e;
+    const { g0, g1, lat } = e;
     for (const p of e.feeds.get(c)!) {
-      const pcm = e.pcm[p];
+      let pcm = e.pcm[p] ?? null;
+      // Latency compensation: this edge's delay (the line keeps time through a failed block, as silence).
+      if (lat.any) pcm = this.delays.process(`${p}>${c}`, t0, pcm, e.frames, isReturn(c) ? lat.sends[p * RING_RETURNS + (c - RETURN_A)]! : lat.out[p]!);
       if (!pcm) continue;
       if (isReturn(c)) {
         const k = p * RING_RETURNS + (c - RETURN_A);

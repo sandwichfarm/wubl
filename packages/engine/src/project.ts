@@ -5,6 +5,7 @@ import { checkAudio, normalizeAudio, type AudioClip } from './audio.ts';
 import { normalizeContext, type ProjectContext } from './context.ts';
 import { checkKeymap, normalizeKeymap, type Keymap } from './keymap.ts';
 import { RING_RETURNS, RING_TRACKS } from './mix.ts';
+import { normalHpf, normalLpf, normalWidth, type SlotMs, type StripSettings } from './strip.ts';
 
 export const PROJECT_FORMAT = 'wubl.project/1';
 /** Tracks in a new project. */
@@ -62,11 +63,22 @@ export interface DeviceRef {
   readonly sidechain?: string;
   /** Multisampling (issue #47), for an instrument that declares `samples`: which sample each key and velocity plays. */
   readonly keymap?: Keymap;
+  /**
+   * An effect slot's dry/wet blend, done by the shell (parallel processing): 0 = dry only .. 1 = wet only
+   * (default; absent). The dry path is delayed by the effect's declared latency, so the two line up.
+   */
+  readonly mix?: number;
+  /** An effect slot's mid/side mode: the effect processes only the mid or only the side. Absent: stereo. */
+  readonly ms?: SlotMs;
 }
 
 export type EditorKind = 'roll' | 'steps' | 'tracker';
 
-export interface Track {
+/**
+ * Strip tone and width (tracks, groups, returns), applied by the shell to the chain's output before the fader:
+ * `hpf` / `lpf` in Hz (12 dB/oct; absent = off), `width` 0..2 (absent = 1). See `strip.ts`.
+ */
+export interface Track extends StripSettings {
   readonly id: string;
   readonly name: string;
   readonly color: string;
@@ -115,8 +127,8 @@ export interface Frozen {
 /** A send to a return bus: level in dB (≤ -70 is off), post-fader unless `pre`. */
 export interface Send { readonly db: number; readonly pre?: boolean }
 
-/** A return bus (A or B): effects only, fed by the tracks' sends, with its own strip. */
-export interface Bus {
+/** A return bus (A or B): effects only, fed by the tracks' sends, with its own strip (tone and width too). */
+export interface Bus extends StripSettings {
   readonly id: string;
   readonly name: string;
   readonly color: string;
@@ -270,10 +282,12 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
 function normalizeRef(r: DeviceRef): DeviceRef {
   const params: Record<string, number> = {};
   if (r.params && typeof r.params === 'object') for (const [k, v] of Object.entries(r.params)) if (finite(v)) params[k] = v;
-  const { sidechain, keymap, ...rest } = r;
+  const { sidechain, keymap, mix, ms, ...rest } = r;
   return {
     ...rest,
     params,
+    ...(finite(mix) && mix < 1 ? { mix: Math.max(0, mix) } : {}),
+    ...(ms === 'mid' || ms === 'side' ? { ms } : {}),
     ...(keymap && checkKeymap(keymap) === null && keymap.zones.length ? { keymap: normalizeKeymap(keymap) } : {}),
     ...(r.bypass !== undefined ? { bypass: r.bypass === true } : {}),
     ...(typeof sidechain === 'string' && sidechain.length > 0 && sidechain.length <= 64 ? { sidechain } : {}),
@@ -310,6 +324,7 @@ export function normalizeProject(p: Project): Project {
         pan: finite(b.pan) ? Math.min(1, Math.max(-1, b.pan)) : 0,
         mute: b.mute === true,
         solo: b.solo === true,
+        ...stripFields(b),
       };
     }),
     masterEffects: Array.isArray(p.masterEffects) ? p.masterEffects.slice(0, BUS_FX).map(normalizeRef) : [],
@@ -324,7 +339,7 @@ export function normalizeProject(p: Project): Project {
       };
     }),
     tracks: normalizeOutputs(p.tracks.map((t, i) => {
-      const { editor, editorLocked, sends, group, output, frozen, ...rest } = t;
+      const { editor, editorLocked, sends, group, output, frozen, hpf: _h, lpf: _l, width: _w, ...rest } = t;
       const sendList = Array.isArray(sends) ? normalizeSends(sends, Array.isArray(p.returns) ? Math.max(1, Math.min(MAX_RETURNS, p.returns.length)) : 2) : [];
       const isGroup = group === true;
       return {
@@ -344,10 +359,19 @@ export function normalizeProject(p: Project): Project {
         ...(sendList.some((x) => x) ? { sends: sendList } : {}),
         ...(isGroup ? { group: true as const } : {}),
         ...(typeof output === 'string' && output ? { output } : {}),
+        ...stripFields(t),
         ...(!isGroup && validFrozen(frozen) ? { frozen: { sample: frozen.sample, frames: frozen.frames, ...(finite(frozen.at) ? { at: frozen.at } : {}) } } : {}),
       };
     })),
   };
+}
+
+/** A strip's tone and width, clamped; settings that do nothing are left out (old files round-trip). */
+export function stripFields(s: StripSettings): StripSettings {
+  const hpf = normalHpf(s.hpf);
+  const lpf = normalLpf(s.lpf);
+  const width = normalWidth(s.width);
+  return { ...(hpf !== undefined ? { hpf } : {}), ...(lpf !== undefined ? { lpf } : {}), ...(width !== undefined ? { width } : {}) };
 }
 
 function validFrozen(f: unknown): f is Frozen {

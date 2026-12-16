@@ -74,7 +74,7 @@ try {
     check(`${label}: names stay on one line`, names.length > 0 && names.every((h) => h <= 18), names.join(','));
   };
   await lineUp('3 returns');
-  const mix = page.locator('.mix');
+  const mix = page.locator('div.mix');
   await mix.screenshot({ path: join(out, `mixer-${suffix}.png`) });
   await page.screenshot({ path: join(out, `mixer-full-${suffix}.png`) });
   // Marquee: a cut name scrolls to its end on hover and snaps back on mouse out; a name that fits stays put.

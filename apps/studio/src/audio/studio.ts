@@ -7,7 +7,8 @@
  * so background-tab timer throttling stays out of the audio path.
  */
 import { LevelWindow } from './levels.ts';
-import { LiveFifo, MASTER_CHAIN, MixGraph, RETURN_A, RINGS, Scheduler, SidechainRouter, TICKS_PER_BAR, allChains, chainEffects, compileTempo, dbToGain, encodeWav, findModule, frameAt, isTrackChain, mergeEvents, mixDirect, mixAutoKey, mixPlan, mixInto, mixRamp, mixStrip, newId, projectGains, resample, SAMPLE_RATE as STORE_RATE, resolveSidechains, songFrame, type BlockPlan, type DeviceRef, type MixPlan, type Project, type RoutingGains, type SongAnchor, type Track } from '@wubl/engine';
+import { DelayBank, isReturn, mixLatency, NO_LATENCY, returnsOf, slotActive, slotInput, slotOutput, StripBank, type MixLatency, type SlotMs, type StripSettings,
+  LiveFifo, MASTER_CHAIN, MixGraph, RETURN_A, RINGS, Scheduler, SidechainRouter, TICKS_PER_BAR, allChains, chainEffects, compileTempo, dbToGain, encodeWav, findModule, frameAt, isTrackChain, mergeEvents, mixDirect, mixAutoKey, mixPlan, mixInto, mixRamp, mixStrip, newId, projectGains, resample, SAMPLE_RATE as STORE_RATE, resolveSidechains, songFrame, type BlockPlan, type DeviceRef, type MixPlan, type Project, type RoutingGains, type SongAnchor, type Track } from '@wubl/engine';
 import { DeviceHost, isNappletAddress, resolveDevice, type DeviceHandle, type ResolvedDevice } from '@wubl/host';
 import { validTorusAction, type TorusSnapshot, type TorusAction, checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type DeviceEvent, type Encoding, type Hello } from '@wubl/protocol';
 import { audioBackend, SAMPLE_RATE, BLOCK, type AudioEvent } from './backend.ts';
@@ -88,6 +89,10 @@ interface ChainJob {
   readonly playing: boolean;
   readonly fxEvents: DeviceEvent[][];
   stage: number;
+  /** Latency compensation in force when the block was dispatched. */
+  readonly lat: MixLatency;
+  /** The current stage's slot is shaped by the shell (mid/side, blend): its dry input and settings. */
+  slot?: { readonly dry: Float32Array; readonly ms?: SlotMs; readonly mix?: number } | null;
 }
 
 export interface Meters {
@@ -136,7 +141,14 @@ export class Studio {
   private incCount = 0;
   private incWindowStart = 0;
   private readonly listeners = new Set<Listener>();
-  private exportSink: ((track: number, t0: number, pcm: Float32Array) => void) | null = null;
+  /** While exporting: each chain's block as the mixer would get it (`pcm`), and its chain output before the strip (`raw`). */
+  private exportSink: ((track: number, t0: number, pcm: Float32Array, raw: Float32Array) => void) | null = null;
+  /** Strip filters and width, per strip id (applied to a chain's output before the mixer and the bus sums). */
+  private readonly strips = new StripBank(SAMPLE_RATE);
+  /** Dry paths of shaped effect slots (mid/side, blend), delayed by their effect's latency, per instance. */
+  private readonly slotDry = new DelayBank();
+  /** Latency compensation for the current project and devices (recomputed with the gains). */
+  private latency: MixLatency = NO_LATENCY;
   /** Renders of sidechained instruments waiting for their source track's block. */
   private readonly sidechains = new SidechainRouter();
   /** Sums the tracks into the returns and, with a live master chain, the whole mix (render-ahead, like the effects). */
@@ -155,7 +167,7 @@ export class Studio {
   /** The song anchor in force at the end of the last block (a frozen track plays on from it). */
   private songCarry: SongAnchor | null = null;
   /** Per (bus chain, t0): the param events its effects get, and the block's transport. */
-  private readonly busPlans = new Map<string, { readonly frames: number; readonly bpm: number; readonly playing: boolean; readonly fxEvents: DeviceEvent[][] }>();
+  private readonly busPlans = new Map<string, { readonly frames: number; readonly bpm: number; readonly playing: boolean; readonly fxEvents: DeviceEvent[][]; readonly lat: MixLatency }>();
   live: LiveState = 'off';
   /** Peak of the live input over the last capture chunk, 0..1. */
   liveLevel = 0;
@@ -235,6 +247,7 @@ export class Studio {
 
   pushGains(): void {
     const plan = this.plan;
+    this.latency = mixLatency(this.project, (c) => this.chainLatency(c));
     this.audio.send({ t: 'gains', gains: this.gains.rings, master: dbToGain(this.project.masterVolume ?? 0), direct: plan.direct });
     const sources = new Set(this.sources());
     const mask = Array.from({ length: RINGS }, (_, i) => {
@@ -243,6 +256,43 @@ export class Studio {
       return plan.returns[i - RETURN_A] ? 1 : 0;
     });
     this.audio.send({ t: 'expectTracks', mask });
+  }
+
+  /**
+   * The latency of chain `chain` (frames): the sum of the latencies declared by its live devices (the instrument
+   * and the effects that are not bypassed, mounted and ready). A frozen track has none (its audio is aligned when
+   * it is rendered), nor has a track that does not play.
+   */
+  chainLatency(chain: number): number {
+    const p = this.project;
+    let first = 1;
+    if (isTrackChain(chain)) {
+      const t = p.tracks[chain];
+      if (!t || t.frozen) return 0;
+      if (!t.group) {
+        if (!t.instrument || !this.isReady(chain, 0)) return 0;
+        first = 0;
+      }
+    }
+    const effects = chainEffects(p, chain);
+    if (!effects) return 0;
+    let sum = 0;
+    for (let k = first; k <= effects.length; k++) {
+      if (k > 0 && effects[k - 1]!.bypass) continue;
+      const s = this.sessionAt(chain, k);
+      if (s && s.ready && s.info.status !== 'stopped') sum += s.info.hello?.latency ?? 0;
+    }
+    return sum;
+  }
+
+  /** The whole mix's latency at the master (frames): what compensation delays the earliest strips by. */
+  get mixLatency(): number { return this.latency.total; }
+
+  /** A strip's tone and width settings (tracks, groups, returns; the master chain has none). */
+  private stripOf(ring: number): { readonly id: string; readonly s?: StripSettings } {
+    if (isTrackChain(ring)) { const t = this.project.tracks[ring]; return { id: t?.id ?? `t${ring}`, s: t }; }
+    if (isReturn(ring)) { const b = returnsOf(this.project)[ring - RETURN_A]; return { id: b?.id ?? `r${ring}`, s: b }; }
+    return { id: 'master' };
   }
 
   /** Track rings that deliver a chain output each block: an instrument that is ready, or a frozen track's audio. */
@@ -408,18 +458,19 @@ export class Studio {
     });
     const sources = resolveSidechains(this.project);
     const graph = this.plan;
+    const lat = this.latency;
     const delivering = this.project.tracks.flatMap((t, i) => (t.frozen && !t.group ? [i] : insts[i] ? [i] : []));
     if (graph.busy) {
       for (const chain of [...graph.groups, ...graph.returns.flatMap((on, r) => (on ? [RETURN_A + r] : [])), ...(graph.masterRing ? [MASTER_CHAIN] : [])]) {
         const fx = chainEffects(this.project, chain) ?? [];
-        this.busPlans.set(`${chain}:${plan.t0}`, { frames: plan.frames, bpm: plan.bpm, playing: plan.playing, fxEvents: fx.map((e) => plan.params.get(e.id) ?? []) });
+        this.busPlans.set(`${chain}:${plan.t0}`, { frames: plan.frames, bpm: plan.bpm, playing: plan.playing, fxEvents: fx.map((e) => plan.params.get(e.id) ?? []), lat });
       }
-      this.buses.open(plan.t0, plan.frames, delivering, graph, g0, g1);
+      this.buses.open(plan.t0, plan.frames, delivering, graph, g0, g1, lat);
     }
     this.project.tracks.forEach((t, track) => {
       if (t.frozen && !t.group) {
         // A frozen track plays its rendered audio: no module renders. Its chain output is ready now.
-        this.chainDone({ track, t0: plan.t0, frames: plan.frames, bpm: plan.bpm, playing: plan.playing, fxEvents: [], stage: 0 }, this.frozenBlock(track, plan, carry));
+        this.chainDone({ track, t0: plan.t0, frames: plan.frames, bpm: plan.bpm, playing: plan.playing, fxEvents: [], stage: 0, lat }, this.frozenBlock(track, plan, carry));
         return;
       }
       const inst = insts[track];
@@ -436,7 +487,7 @@ export class Studio {
         const ons = events.reduce((n, e) => n + (e.kind === 'on' ? 1 : 0), 0);
         for (const w of this.levelTaps) w.noteOns(track, ons);
       }
-      this.jobs.set(`${track}:${plan.t0}`, { track, t0: plan.t0, frames: plan.frames, bpm: plan.bpm, playing: plan.playing, fxEvents, stage: 0 });
+      this.jobs.set(`${track}:${plan.t0}`, { track, t0: plan.t0, frames: plan.frames, bpm: plan.bpm, playing: plan.playing, fxEvents, stage: 0, lat });
       const render = { t0: plan.t0, frames: plan.frames, events, bpm: plan.bpm, playing: plan.playing };
       // Sidechains go only to an instrument that declared one.
       const src = inst.info.hello?.sidechain ? sources[track] : null;
@@ -462,12 +513,24 @@ export class Studio {
     this.busPlans.delete(key);
     const frames = plan?.frames ?? pcm.length / 2;
     if (!this.exporting) for (const w of this.levelTaps) w.input(chain, pcm);
-    const job: ChainJob = { track: chain, t0, frames, bpm: plan?.bpm ?? this.project.bpm, playing: plan?.playing ?? false, fxEvents: plan?.fxEvents ?? [], stage: 0 };
+    const job: ChainJob = { track: chain, t0, frames, bpm: plan?.bpm ?? this.project.bpm, playing: plan?.playing ?? false, fxEvents: plan?.fxEvents ?? [], stage: 0, lat: plan?.lat ?? this.latency };
     const next = this.nextStage(chain, 0);
     if (!next) { this.chainDone(job, pcm); return; }
     this.jobs.set(key, job);
-    job.stage = next.info.slot;
-    this.sendRender(next, { t0, frames, events: job.fxEvents[job.stage - 1] ?? [], bpm: job.bpm, playing: job.playing, input: pcm });
+    this.sendStage(next, job, pcm);
+  }
+
+  /**
+   * Send effect `s` its input for `job`'s block. A slot in mid/side mode gets only the mid (or the side) on both
+   * channels; a shaped slot (mid/side, blend) keeps its dry input in the job for `onBlock`. Any other slot gets
+   * `input` as it is.
+   */
+  private sendStage(s: Session, job: ChainJob, input: Float32Array): void {
+    job.stage = s.info.slot;
+    const ref = chainEffects(this.project, job.track)?.[job.stage - 1];
+    const shaped = !!ref && slotActive(ref.ms, ref.mix);
+    job.slot = shaped ? { dry: input, ...(ref.ms ? { ms: ref.ms } : {}), ...(ref.mix !== undefined ? { mix: ref.mix } : {}) } : null;
+    this.sendRender(s, { t0: job.t0, frames: job.frames, events: job.fxEvents[job.stage - 1] ?? [], bpm: job.bpm, playing: job.playing, input: shaped ? slotInput(input, job.frames, ref.ms) : input });
   }
 
   private sendRender(s: Session, r: { t0: number; frames: number; events: readonly DeviceEvent[]; bpm: number; playing: boolean; input?: Float32Array; sidechain?: Float32Array }): void {
@@ -495,26 +558,40 @@ export class Studio {
     const key = `${s.info.track}:${t0}`;
     const job = this.jobs.get(key);
     if (!job || job.stage !== s.info.slot) return; // stale (chain changed mid-flight)
-    if (!this.exporting) for (const w of this.levelTaps) w.stage(job.track, job.stage, pcm);
+    let out: Float32Array = pcm;
+    if (job.slot) {
+      // A shaped slot: decode mid/side against the dry (delayed by the effect's latency), then blend.
+      const dry = this.slotDry.process(s.info.instanceId, t0, job.slot.dry, frames, s.info.hello?.latency ?? 0) ?? job.slot.dry;
+      out = slotOutput(pcm, dry, frames, job.slot.ms, job.slot.mix);
+      job.slot = null;
+    }
+    if (!this.exporting) for (const w of this.levelTaps) w.stage(job.track, job.stage, out);
     const next = this.nextStage(job.track, job.stage);
     if (next) {
-      job.stage = next.info.slot;
-      this.sendRender(next, { t0, frames, events: job.fxEvents[job.stage - 1] ?? [], bpm: job.bpm, playing: job.playing, input: pcm });
+      this.sendStage(next, job, out);
       return;
     }
     this.jobs.delete(key);
-    this.chainDone(job, pcm);
+    this.chainDone(job, out);
   }
 
-  /** A chain's output for a block: to its listeners (sidechains, buses) and to its mixer ring. */
+  /**
+   * A chain's output for a block: to its listeners (sidechains, buses) and to its mixer ring. The chain output
+   * (`pcm`) goes to the level taps, the sidechains and the export's post-fx tap; the strip's filters and width
+   * then apply, and that goes to the bus sums and (delayed by its edge to the master, for a strip the mixer sums
+   * itself) to the mixer ring.
+   */
   private chainDone(job: ChainJob, pcm: Float32Array): void {
     const t0 = job.t0;
     if (!this.exporting) for (const w of this.levelTaps) w.output(job.track, pcm);
     // The chain output, pre-fader, to the instruments sidechained to this track (a copy: the block is transferred below).
     if (isTrackChain(job.track) && this.sidechains.wants(job.track, t0)) this.sidechains.deliver(job.track, t0, pcm.slice());
-    if (this.buses.wants(job.track, t0)) this.buses.done(job.track, t0, pcm.slice());
-    if (this.exportSink) { this.exportSink(job.track, t0, pcm); return; }
-    const data = pcm.buffer.byteLength === pcm.byteLength ? pcm : pcm.slice();
+    const strip = this.stripOf(job.track);
+    const out = this.strips.process(strip.id, t0, pcm, job.frames, strip.s);
+    if (this.buses.wants(job.track, t0)) this.buses.done(job.track, t0, out.slice());
+    const ring = this.plan.direct[job.track] ? this.buses.delayDirect(job.track, t0, out, job.frames, job.lat) : out;
+    if (this.exportSink) { this.exportSink(job.track, t0, ring, pcm); return; }
+    const data = ring.buffer.byteLength === ring.byteLength ? ring : ring.slice();
     this.audio.send({ t: 'blk', track: job.track, t0, data });
   }
 
@@ -1144,6 +1221,9 @@ export class Studio {
     this.sidechains.failAll();
     this.buses.clear();
     this.busPlans.clear();
+    // The strips' and slots' state starts from silence, so a render is the same from the same start.
+    this.strips.clear();
+    this.slotDry.clear();
     this.quiet.begin();
     this.audio.send({ t: 'flush' });
     const live = this.scheduler;
@@ -1164,6 +1244,8 @@ export class Studio {
       this.sidechains.failAll();
       this.buses.clear();
       this.busPlans.clear();
+      this.strips.clear();
+      this.slotDry.clear();
       this.liveFifo?.clear();
       live.frontier = Math.max(live.frontier, Math.ceil((this.audibleFrame + this.leadFrames) / BLOCK) * BLOCK);
       this.quiet.end(live.frontier + this.leadFrames + SAMPLE_RATE);
@@ -1208,7 +1290,7 @@ export class Studio {
     // Blocks arrive in any order across rings; sum each block in ring order (as the worklet does),
     // so float rounding, and therefore the bytes, never depend on arrival order. The full mix with a
     // live master chain is that chain's ring alone, as the worklet plays it; stems never pass through it.
-    const pending = new Map<number, { pcm: (Float32Array | undefined)[]; n: number }>();
+    const pending = new Map<number, { pcm: (Float32Array | undefined)[]; raw: (Float32Array | undefined)[]; n: number }>();
     const flush = (idx: number) => {
       const row = pending.get(idx);
       if (!row) return;
@@ -1221,19 +1303,21 @@ export class Studio {
         row.pcm.forEach((pcm, ring) => {
           if (!pcm || !only.has(ring) || ring === MASTER_CHAIN) return;
           // A post-fx bounce taps the chain before the fader: unity gain. Post-fader follows the strip's automation.
-          if (tap === 'post-fx') mixInto(bufs[o]!, idx * BLOCK, pcm, 0, BLOCK, 1, 1);
+          // Post-fx is the chain output before the strip's filters and width (a frozen track gets those live).
+          if (tap === 'post-fx') mixInto(bufs[o]!, idx * BLOCK, row.raw[ring] ?? pcm, 0, BLOCK, 1, 1);
           else if (g) mixRamp(bufs[o]!, idx * BLOCK, pcm, 0, BLOCK, g[0].rings[ring * 2]!, g[0].rings[ring * 2 + 1]!, g[1].rings[ring * 2]!, g[1].rings[ring * 2 + 1]!);
           else mixInto(bufs[o]!, idx * BLOCK, pcm, 0, BLOCK, gains[ring * 2]!, gains[ring * 2 + 1]!);
         });
       });
     };
-    this.exportSink = (ring, t0, pcm) => {
+    this.exportSink = (ring, t0, pcm, raw) => {
       const idx = (t0 - base) / BLOCK;
       if (Number.isInteger(idx) && idx >= 0 && idx < blocks) {
         let row = pending.get(idx);
-        if (!row) { row = { pcm: [], n: 0 }; pending.set(idx, row); }
+        if (!row) { row = { pcm: [], raw: [], n: 0 }; pending.set(idx, row); }
         if (!row.pcm[ring]) row.n++;
         row.pcm[ring] = pcm;
+        row.raw[ring] = raw;
         if (row.n >= perBlock) flush(idx);
       }
       received++;

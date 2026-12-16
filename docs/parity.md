@@ -4,7 +4,7 @@ Every action a person can take in wubl, and the agent tool that does the same. G
 `apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
 Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
 
-224 of 236 actions have a tool; the rest say why not.
+232 of 244 actions have a tool; the rest say why not.
 
 | Area | Action | A person | Agent tool | Note |
 |---|---|---|---|---|
@@ -90,6 +90,7 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Tracks | Route a track into a group or the master | MIX strip OUT selector | `track.output` |  |
 | Tracks | Freeze a track | track menu FREEZE | `track.freeze` |  |
 | Tracks | Unfreeze a track | track menu UNFREEZE | `track.unfreeze` |  |
+| Tracks | Flatten a frozen track to audio | track menu FLATTEN TO AUDIO | `track.flatten` |  |
 | Routing | Send level to a return (A–H) | MIX send knobs (one per return) | `set_track` |  |
 | Routing | Add a return | MIX + RETURN | `returns.add` |  |
 | Routing | Remove a return | return menu REMOVE RETURN | `returns.remove` |  |
@@ -98,6 +99,11 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Routing | Automate a return's volume or pan | (agent only: a return has no timeline row yet) | `automation.curve` |  |
 | Routing | Send pre / post fader | MIX PRE toggle | `set_track` |  |
 | Routing | Return volume, pan, mute, solo | RETURN strip faders, M / S | `set_track` |  |
+| Routing | Strip high-pass / low-pass (track, group, return) | MIX strip HP / LP fields | `set_track` |  |
+| Routing | Strip stereo width (track, group, return) | MIX strip W field | `set_track` |  |
+| Routing | Effect slot dry/wet mix | chain card MIX field | `module.blend` |  |
+| Routing | Effect slot stereo / mid / side | chain card ST / M / S, module menu | `module.blend` |  |
+| Routing | Read chain and mix latency | LAT on the MIX strip and chain card | `get_session` |  |
 | Routing | Select a return or the master chain | click its MIX strip | `select` |  |
 | Routing | Add an effect to a return or the master | BROWSER drag onto its chain | `add_module` |  |
 | Routing | Move / ⌥-copy an effect to or from a return or the master | drag a card | `module.move` |  |
