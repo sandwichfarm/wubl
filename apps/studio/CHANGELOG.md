@@ -1,5 +1,20 @@
 # @wubl/studio
 
+## 0.10.0
+
+### Minor Changes
+
+- [#76](https://github.com/sandwichfarm/wubl/pull/76) [`750ce9f`](https://github.com/sandwichfarm/wubl/commit/750ce9f906c901fe0033124653ec094a6d58f156) Thanks [@dskvr](https://github.com/dskvr)! - Sound commissioning (issue [#69](https://github.com/sandwichfarm/wubl/issues/69)): the agent (or the musician, in SAMPLES › GENERATE) can commission sounds it cannot make itself from a sound generator, then measure, audition (alone and in the song), refine, correct, adopt and map them onto a sampler. A new `sound` tool covers providers, estimate, commission, status, list, preview, analyse, validate, compare, refine, correct, adopt, map, cancel and reject. Generated candidates live in the sample store, hidden until adopted, with provenance kept through edits; nothing changes the song until a sound is mapped (one undoable step, or a new layer track that leaves the original untouched). Providers: wubl's own procedural generator (local, free, pitch-accurate), ElevenLabs sound effects and any server speaking the wubl sound server protocol, behind the musician's permissions, cost limits and approvals; an agent can never approve a paid request.
+
+### Patch Changes
+
+- [#74](https://github.com/sandwichfarm/wubl/pull/74) [`17dccdc`](https://github.com/sandwichfarm/wubl/commit/17dccdc21fcbf562167a0332a59b1d2cab3c237f) Thanks [@dskvr](https://github.com/dskvr)! - The agent sends spectrogram images and rendered audio only to models that take them. A model that refuses media (a text-only Ollama model answers 400 "model does not support multimodal requests") no longer ends the turn: the same request goes once more with a short text note in place of each attachment, the AGENT panel says so, and that model is not sent that kind again this session. Claude still gets images and a note instead of audio. A connection's new MEDIA setting (AUTO, TEXT, IMAGES, IMG+AUDIO) overrides the choice.
+- Updated dependencies []:
+  - @wubl/engine@0.10.0
+  - @wubl/host@0.10.0
+  - @wubl/protocol@0.10.0
+  - @wubl/worklet@0.10.0
+
 ## 0.9.0
 
 ### Minor Changes
