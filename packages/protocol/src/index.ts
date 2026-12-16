@@ -1,5 +1,5 @@
 /**
- * wubl device protocol v0.3, carried as NAP-INC channel payloads
+ * wubl device protocol v0.5, carried as NAP-INC channel payloads
  * (napplet/naps@377bf93). One channel per device, opened by the shell.
  *
  * Flow: shell opens channel → device `hello` → shell `configure` → device `ready`
@@ -18,12 +18,28 @@
  * `render.sidechain`, same encoding and length as `block.pcm`, aligned to the
  * same frames. No `sidechain` in a render means silence. Only devices that
  * declared it ever receive it. The shell delivers it to instruments today.
+ *
+ * 0.4 (backward compatible with 0.1–0.3 devices): `hello.samples: true`
+ * declares a sample player. The shell sends `sample.load` / `sample.drop` and a
+ * `{ kind: 'zone', … }` event before each note-on that plays a sample. Only
+ * devices that declared it ever receive them.
+ *
+ * 0.5 (backward compatible with 0.1–0.4 devices; LI-001 §13, §14.3):
+ * `hello.performance` describes what an instrument can play (range, comfortable
+ * range, articulations, expression controls, performer modes, physical
+ * polyphony, optionally per model), for agents writing for it. `hello.reports:
+ * true` declares performance reports: the device may send `{ type: 'report',
+ * t0, frames, entries, summary, dropped }` for a render, before that render's
+ * `block`, carrying what it inferred, adjusted, played although infeasible, or
+ * limited (§13.2). A report is never a reply on its own: every render still gets
+ * exactly one `block`. The shell ignores reports from devices that did not
+ * declare them, and a device that declares neither field behaves as before.
  */
 
 export * from './torus.ts';
 import type { TorusCommand } from './torus.ts';
 
-export const PROTOCOL_VERSION = '0.4.0';
+export const PROTOCOL_VERSION = '0.5.0';
 
 export type Role = 'instrument' | 'effect';
 /** `f32`: interleaved stereo Float32Array (structured clone). `i16b64`: base64 Int16 fallback for runtimes that do not preserve typed arrays. */
@@ -99,7 +115,104 @@ export interface Hello {
    * everything stays aligned. Absent = 0. A whole number of frames, at most `MAX_LATENCY`.
    */
   readonly latency?: number;
+  /** Protocol 0.5: what this instrument can play, for an agent writing for it (LI-001 §13.1). Descriptive only: the shell never enforces it. */
+  readonly performance?: PerformanceSpec;
+  /** Protocol 0.5: the device sends `report` messages (LI-001 §13.2). Absent: it never does, and the shell ignores any it sends. */
+  readonly reports?: true;
 }
+
+// ---------------------------------------------------------------- performance (0.5)
+
+/** How a player interprets what is written (LI-001 §11.11, §13.2). FREE plays everything as written. */
+export type PerformerMode = 'FREE' | 'ASSIST' | 'HUMAN';
+export const PERFORMER_MODES: readonly PerformerMode[] = ['FREE', 'ASSIST', 'HUMAN'];
+
+/** Notes an instrument can play, as MIDI numbers. `comfortable` is where it plays easily (within lowest..highest). */
+export interface NoteRange {
+  readonly lowest: number;
+  readonly highest: number;
+  readonly comfortable?: readonly [number, number];
+}
+
+/** What can differ from one model of an instrument to the next (a cello and a double bass). */
+export interface PerformanceShape {
+  readonly range?: NoteRange;
+  /** Articulation names it understands ("legato", "pizzicato"…). */
+  readonly articulations?: readonly string[];
+  /** Expression controls it responds to (param or noteFx ids, or names: "expression", "vibrato"). */
+  readonly expression?: readonly string[];
+  /** Voices a real player can sound at once (`physical`), and whether the instrument lets you exceed it (`unconstrained`). */
+  readonly polyphony?: { readonly physical: number; readonly unconstrained?: boolean };
+}
+
+/**
+ * Protocol 0.5, `hello.performance` (LI-001 §13.1): a compact description of what the instrument can play.
+ * Fields that depend on the selected model go in `models`, keyed by the option label of the `model` param;
+ * a reader takes the base fields and lays the current model's over them. Current values (model, identity,
+ * performer mode) live in params, which `model`, `identity` and `performer.param` name.
+ */
+export interface PerformanceSpec extends PerformanceShape {
+  /** Id of the options param that picks the model ("Solo Cello", "Double Bass"). */
+  readonly model?: string;
+  /** Per-model overrides, keyed by the `model` param's option labels. */
+  readonly models?: Readonly<Record<string, PerformanceShape>>;
+  /** Id of the param that picks the individual instrument (its identity). */
+  readonly identity?: string;
+  /** Id of the noteFx whose `options` are the articulations: how a written note asks for one (protocol 0.2 `fx`). */
+  readonly articulationFx?: string;
+  /** Performer modes it offers; `param` is the options param that picks one; `constraints` what the player respects ("bowTravel", "fingering"). */
+  readonly performer?: { readonly modes: readonly PerformerMode[]; readonly param?: string; readonly constraints?: readonly string[] };
+}
+
+/** Report entry kinds (LI-001 §13.2). */
+export type ReportKind = 'inferred' | 'adjusted' | 'infeasible' | 'limited';
+export const REPORT_KINDS: readonly ReportKind[] = ['inferred', 'adjusted', 'infeasible', 'limited'];
+
+/** One thing a module inferred or changed in a written performance (LI-001 §13.2). JSON-safe. */
+export interface ReportEntry {
+  readonly kind: ReportKind;
+  /** What happened, for a person or an agent: "ride stroke moved to left hand during tom fill". */
+  readonly detail: string;
+  /** The event's id (note identity) when the host sends one; otherwise omitted. */
+  readonly event?: number;
+  readonly note?: number;
+  /** Absolute frame of the event (the render clock). The shell turns it into bar and beat. */
+  readonly frame?: number;
+  readonly bar?: number;
+  readonly beat?: number;
+  /** The performer mode that made an `adjusted` decision. */
+  readonly mode?: PerformerMode;
+  /** What the writer could do instead (for `infeasible`). */
+  readonly suggestion?: string;
+}
+
+/** Counts per kind. */
+export interface ReportSummary {
+  readonly inferred: number;
+  readonly adjusted: number;
+  readonly infeasible: number;
+  readonly limited: number;
+}
+
+/**
+ * Protocol 0.5, device → shell, devices that declared `hello.reports` only: what the device reported while
+ * rendering the block at `t0` (sent just before that block). `entries` lists every kind, `inferred` included
+ * (the shell summarises them); `summary` counts every entry made in that render, including any the device
+ * dropped (`dropped`) to stay within its bound.
+ */
+export interface ReportMessage {
+  readonly type: 'report';
+  readonly t0: number;
+  readonly frames: number;
+  readonly entries: readonly ReportEntry[];
+  readonly summary: ReportSummary;
+  readonly dropped: number;
+}
+
+/** At most this many entries in one report message; a longer list is cut (and the cut counted as dropped). */
+export const MAX_REPORT_ENTRIES = 256;
+/** Longest `detail` or `suggestion`, in characters. */
+export const MAX_REPORT_TEXT = 240;
 
 /** The most latency a device may declare (frames): one second at 48 kHz. */
 export const MAX_LATENCY = 48000;
@@ -182,7 +295,7 @@ export interface StateSet { readonly type: 'state.set'; readonly state: unknown 
 export interface Fault { readonly type: 'fault'; readonly message: string }
 
 export type ShellToDevice = { type: 'capture'; id: string } | Configure | Render | StateGet | StateSet | SampleLoad | SampleDrop;
-export type DeviceToShell = Hello | Ready | Block | ParamReport | State | Fault;
+export type DeviceToShell = Hello | Ready | Block | ParamReport | State | Fault | ReportMessage;
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -231,7 +344,112 @@ export function checkHello(m: unknown): Hello | string {
   if (m.sidechain !== undefined && m.sidechain !== true) return 'bad sidechain';
   if (m.samples !== undefined && m.samples !== true) return 'bad samples';
   if (m.latency !== undefined && (typeof m.latency !== 'number' || !Number.isInteger(m.latency) || m.latency < 0 || m.latency > MAX_LATENCY)) return 'bad latency';
+  if (m.reports !== undefined && m.reports !== true) return 'bad reports';
+  if (m.performance !== undefined) {
+    const why = performanceProblem(m.performance, m.params as ParamSpec[], (m.noteFx as NoteFxSpec[] | undefined) ?? []);
+    if (why) return `bad performance: ${why}`;
+  }
   return m as unknown as Hello;
+}
+
+const isMidi = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 127;
+const shortStrings = (v: unknown, max: number, len = 32): boolean => Array.isArray(v) && v.length <= max && v.every((x) => isStr(x) && x.length > 0 && x.length <= len);
+
+function shapeProblem(p: Record<string, unknown>): string | null {
+  if (p.range !== undefined) {
+    const r = p.range;
+    if (!isObj(r) || !isMidi(r.lowest) || !isMidi(r.highest) || r.lowest > r.highest) return 'range is { lowest, highest } MIDI notes, lowest ≤ highest';
+    if (r.comfortable !== undefined) {
+      const c = r.comfortable;
+      if (!Array.isArray(c) || c.length !== 2 || !isMidi(c[0]) || !isMidi(c[1]) || c[0] > c[1] || c[0] < r.lowest || c[1] > r.highest) return 'range.comfortable is [lo, hi] inside the range';
+    }
+  }
+  if (p.articulations !== undefined && !shortStrings(p.articulations, 64)) return 'articulations is at most 64 names of 1–32 characters';
+  if (p.expression !== undefined && !shortStrings(p.expression, 32)) return 'expression is at most 32 names of 1–32 characters';
+  if (p.polyphony !== undefined) {
+    const y = p.polyphony;
+    if (!isObj(y) || typeof y.physical !== 'number' || !Number.isInteger(y.physical) || y.physical < 1 || y.physical > 256) return 'polyphony.physical is a whole number from 1 to 256';
+    if (y.unconstrained !== undefined && typeof y.unconstrained !== 'boolean') return 'polyphony.unconstrained is true or false';
+  }
+  return null;
+}
+
+/** Why a `hello.performance` is malformed, or null. Ids it names must exist among the hello's params / noteFx. */
+function performanceProblem(v: unknown, params: readonly ParamSpec[], noteFx: readonly NoteFxSpec[]): string | null {
+  if (!isObj(v)) return 'not an object';
+  const base = shapeProblem(v);
+  if (base) return base;
+  const param = (id: unknown) => (isStr(id) ? params.find((p) => p.id === id) : undefined);
+  if (v.model !== undefined) {
+    const mp = param(v.model);
+    if (!mp?.options?.length) return 'model names an options param';
+  }
+  if (v.models !== undefined) {
+    if (!isObj(v.models) || v.model === undefined) return 'models needs model (the param whose options are its keys)';
+    const labels = param(v.model)!.options!;
+    const keys = Object.keys(v.models);
+    if (keys.length > 64) return 'at most 64 models';
+    for (const k of keys) {
+      if (!labels.includes(k)) return `models.${k} is not an option of ${String(v.model)}`;
+      const m = (v.models as Record<string, unknown>)[k];
+      if (!isObj(m)) return `models.${k} is not an object`;
+      const why = shapeProblem(m);
+      if (why) return `models.${k}: ${why}`;
+    }
+  }
+  if (v.identity !== undefined && !param(v.identity)) return 'identity names no param';
+  if (v.articulationFx !== undefined) {
+    const f = isStr(v.articulationFx) ? noteFx.find((x) => x.id === v.articulationFx) : undefined;
+    if (!f?.options?.length) return 'articulationFx names a noteFx with options';
+  }
+  if (v.performer !== undefined) {
+    const pf = v.performer;
+    if (!isObj(pf) || !Array.isArray(pf.modes) || pf.modes.length === 0 || pf.modes.length > 3 || !pf.modes.every((x) => PERFORMER_MODES.includes(x as PerformerMode))) return 'performer.modes is a list of FREE, ASSIST, HUMAN';
+    if (pf.param !== undefined && !param(pf.param)?.options?.length) return 'performer.param names an options param';
+    if (pf.constraints !== undefined && !shortStrings(pf.constraints, 16)) return 'performer.constraints is at most 16 names';
+  }
+  return null;
+}
+
+const finiteOr = (v: unknown): number | undefined => (isNum(v) ? v : undefined);
+
+/**
+ * Validate and normalise a device's `report` (protocol 0.5). The shell never trusts device input: entries of an
+ * unknown kind or without a detail are dropped (and counted as dropped), text is cut to `MAX_REPORT_TEXT`, the
+ * list to `MAX_REPORT_ENTRIES`. Returns a reason string when the message itself is unusable.
+ */
+export function checkReport(m: unknown): ReportMessage | string {
+  if (!isObj(m) || m.type !== 'report') return 'not a report';
+  if (!isNum(m.t0) || !Number.isInteger(m.t0) || !isNum(m.frames) || !Number.isInteger(m.frames) || m.frames <= 0) return 'bad t0 or frames';
+  if (!Array.isArray(m.entries)) return 'entries is not a list';
+  let lost = isNum(m.dropped) && m.dropped > 0 ? Math.floor(m.dropped) : 0;
+  const entries: ReportEntry[] = [];
+  const counts: Record<ReportKind, number> = { inferred: 0, adjusted: 0, infeasible: 0, limited: 0 };
+  for (const e of m.entries as unknown[]) {
+    if (!isObj(e) || !REPORT_KINDS.includes(e.kind as ReportKind) || !isStr(e.detail) || !e.detail.trim()) { lost++; continue; }
+    if (entries.length >= MAX_REPORT_ENTRIES) { lost++; counts[e.kind as ReportKind]++; continue; }
+    const kind = e.kind as ReportKind;
+    counts[kind]++;
+    const event = finiteOr(e.event), note = finiteOr(e.note), frame = finiteOr(e.frame), bar = finiteOr(e.bar), beat = finiteOr(e.beat);
+    entries.push({
+      kind,
+      detail: e.detail.slice(0, MAX_REPORT_TEXT),
+      ...(event !== undefined ? { event } : {}),
+      ...(note !== undefined ? { note } : {}),
+      ...(frame !== undefined ? { frame } : {}),
+      ...(bar !== undefined ? { bar } : {}),
+      ...(beat !== undefined ? { beat } : {}),
+      ...(kind === 'adjusted' && PERFORMER_MODES.includes(e.mode as PerformerMode) ? { mode: e.mode as PerformerMode } : {}),
+      ...(isStr(e.suggestion) && e.suggestion.trim() ? { suggestion: e.suggestion.slice(0, MAX_REPORT_TEXT) } : {}),
+    });
+  }
+  // The device's own counts when they are sane (they include what it dropped), else what arrived.
+  const s = isObj(m.summary) ? m.summary : {};
+  const summary = Object.fromEntries(REPORT_KINDS.map((k) => {
+    const v = s[k];
+    return [k, isNum(v) && Number.isInteger(v) && v >= counts[k] ? v : counts[k]];
+  })) as unknown as ReportSummary;
+  return { type: 'report', t0: m.t0, frames: m.frames, entries, summary, dropped: lost };
 }
 
 /** Pick the encoding: Float32 when both sides support it (cheapest, bit-exact on kehto), else base64 Int16. */
