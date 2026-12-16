@@ -1,0 +1,16 @@
+# Drives plugged in over USB or into an SD slot mount themselves under /media/<label> for the
+# performer, so wubl's save and export dialogs can reach them. A drive labelled WUBLDATA mounts
+# wherever it is attached: wubl keeps its projects there (see /usr/lib/wubl/session). The wubl boot
+# drive itself (an iso9660 filesystem) is left alone.
+ACTION!="add", GOTO="wubl_automount_end"
+SUBSYSTEM!="block", GOTO="wubl_automount_end"
+ENV{ID_FS_USAGE}!="filesystem", GOTO="wubl_automount_end"
+ENV{ID_FS_TYPE}=="iso9660|squashfs|swap", GOTO="wubl_automount_end"
+# EFI system partitions, including the one inside the wubl image.
+ENV{ID_PART_ENTRY_TYPE}=="0xef|c12a7328-f81f-11d2-ba4b-00a0c93ec93b", GOTO="wubl_automount_end"
+ENV{ID_FS_LABEL}=="WUBLDATA", GOTO="wubl_automount_run"
+SUBSYSTEMS=="usb|mmc", GOTO="wubl_automount_run"
+GOTO="wubl_automount_end"
+LABEL="wubl_automount_run"
+RUN{program}+="/usr/lib/wubl/automount $devnode"
+LABEL="wubl_automount_end"

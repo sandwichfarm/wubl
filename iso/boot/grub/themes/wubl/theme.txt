@@ -1,0 +1,65 @@
+# wubl boot menu. Colours are the wubl design tokens (DESIGN.md); images come from
+# iso/boot/render-assets.mjs.
+title-text: ""
+desktop-color: "#0A0A0C"
+terminal-font: "JetBrains Mono Regular 14"
+terminal-left: "10%"
+terminal-top: "10%"
+terminal-width: "80%"
+terminal-height: "80%"
+
++ image {
+	left = 50%-260
+	top = 14%
+	file = "logo.png"
+}
+
++ label {
+	left = 50%-260
+	top = 14%+150
+	width = 520
+	align = "left"
+	color = "#9A9AA6"
+	font = "JetBrains Mono Regular 14"
+	text = "live  ·  v@VERSION@  ·  boot menu"
+}
+
++ boot_menu {
+	left = 50%-320
+	top = 14%+210
+	width = 640
+	height = 340
+	item_font = "JetBrains Mono Regular 18"
+	item_color = "#9A9AA6"
+	selected_item_font = "JetBrains Mono Regular 18"
+	selected_item_color = "#EDEDF0"
+	item_height = 36
+	item_padding = 14
+	item_spacing = 6
+	icon_width = 14
+	icon_height = 14
+	item_icon_space = 18
+	selected_item_pixmap_style = "select_*.png"
+	scrollbar = false
+}
+
++ label {
+	id = "__timeout__"
+	left = 50%-320
+	top = 14%+570
+	width = 640
+	align = "left"
+	color = "#9A9AA6"
+	font = "JetBrains Mono Regular 14"
+	text = "starting in %d s"
+}
+
++ label {
+	left = 50%-320
+	top = 14%+570
+	width = 640
+	align = "right"
+	color = "#9A9AA6"
+	font = "JetBrains Mono Regular 14"
+	text = "↑ ↓ choose   enter start   e edit"
+}

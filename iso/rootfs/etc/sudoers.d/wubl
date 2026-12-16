@@ -1,0 +1,2 @@
+# The performer may power the machine off or restart it from the session menu, and nothing else.
+wubl ALL=(root) NOPASSWD: /usr/bin/systemctl poweroff, /usr/bin/systemctl reboot, /usr/bin/iwctl

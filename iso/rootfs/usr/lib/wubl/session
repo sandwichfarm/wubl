@@ -1,0 +1,109 @@
+#!/bin/bash
+# The performer's session on the first console: wubl full screen in cage (a Wayland compositor that
+# shows one application and nothing else), and a small menu whenever wubl closes.
+. /etc/wubl-release
+W_TTY=/dev/tty
+. /usr/lib/wubl/screen.sh
+
+param() {
+	local word
+	for word in $(< /proc/cmdline); do
+		case "$word" in "$1="*) printf '%s' "${word#*=}"; return ;; "$1") printf 1; return ;; esac
+	done
+}
+
+# Where the system runs from, for the menu.
+if [ -s /run/wubl-toram ]; then
+	read -r ram_mb _ < /run/wubl-toram
+	running="running in memory (${ram_mb} MB): the boot drive can go"
+else
+	running="running from the boot drive: keep it plugged in"
+fi
+
+# Keyboard layout from the boot menu (wubl.keymap=de, fr, gb, ...).
+export XKB_DEFAULT_LAYOUT="$(param wubl.keymap)"
+[ -n "$XKB_DEFAULT_LAYOUT" ] || export XKB_DEFAULT_LAYOUT=us
+
+# Projects: a drive labelled WUBLDATA keeps them across boots. Without one they live in memory.
+data=/media/WUBLDATA
+for _ in $(seq 20); do mountpoint -q "$data" && break; sleep 0.1; done
+mkdir -p ~/.config
+if mountpoint -q "$data" && mkdir -p "$data/wubl/profile" 2>/dev/null; then
+	ln -sfn "$data/wubl/profile" ~/.config/wubl
+	keeping="projects are kept on the WUBLDATA drive"
+else
+	[ -L ~/.config/wubl ] && rm ~/.config/wubl
+	keeping="save projects to a USB stick (in /media) before power off"
+fi
+
+# Scale for dense screens: wubl is laid out for about 1440 x 900 points.
+scale() {
+	local status width
+	for status in /sys/class/drm/card*-*/status; do
+		[ "$(< "$status")" = connected ] || continue
+		width=$(head -n1 "${status%/status}/modes" 2>/dev/null); width=${width%%x*}
+		[ -n "$width" ] || continue
+		if [ "$width" -ge 3200 ]; then echo 2; elif [ "$width" -ge 2400 ]; then echo 1.5; else echo 1; fi
+		return
+	done
+	echo 1
+}
+
+studio() {
+	w_init; w_logo
+	w_status 1 "$W_GREEN" "■" "starting the studio"
+	w_note 3 "$running"
+	w_note 4 "$keeping"
+	mkdir -p ~/.cache
+	# WLR_RENDERER_ALLOW_SOFTWARE: machines whose GPU has no driver here (and virtual machines)
+	# still get a picture, drawn by the CPU; everything else renders on the GPU.
+	XDG_SESSION_TYPE=wayland ELECTRON_OZONE_PLATFORM_HINT=wayland WLR_RENDERER_ALLOW_SOFTWARE=1 \
+		cage -d -s -- /opt/wubl/Wubl --ozone-platform=wayland --force-device-scale-factor="$(scale)" \
+		> ~/.cache/wubl.log 2>&1
+}
+
+wifi() {
+	printf '\033[?25h\033[2J\033[H'
+	local station ssid
+	station=$(sudo iwctl station list 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | awk '$1 ~ /^wl/ {print $1; exit}')
+	if [ -z "$station" ]; then
+		printf '\n  no wi-fi adapter found. a wired network connects by itself.\n\n  press a key '
+		read -rsn1; return
+	fi
+	sudo iwctl station "$station" scan; sleep 3
+	sudo iwctl station "$station" get-networks
+	printf '\n  network name (empty to go back): '; read -r ssid
+	[ -n "$ssid" ] || return
+	sudo iwctl station "$station" connect "$ssid"
+	sleep 3
+	sudo iwctl station "$station" show | grep -E 'State|Connected network|IPv4'
+	printf '\n  press a key '; read -rsn1
+}
+
+menu() {
+	local code=$1 address
+	w_init; w_logo
+	if [ "$code" -eq 0 ]; then
+		w_status 1 "$W_MUTED" "■" "wubl is closed"
+	else
+		w_status 1 "$W_ORANGE" "▲" "wubl stopped (exit $code): log in ~/.cache/wubl.log"
+	fi
+	address=$(ip -4 -o addr show scope global 2>/dev/null | awk '{print $2 " " $4; exit}')
+	w_note 2 "$running"
+	w_note 3 "network: ${address:-not connected}"
+	w_center "$(w_row 5)" 61 "${W_WHITE}enter${W_MUTED} open wubl   ${W_WHITE}w${W_MUTED} wi-fi   ${W_WHITE}p${W_MUTED} power off   ${W_WHITE}r${W_MUTED} restart   ${W_WHITE}s${W_MUTED} shell"
+	local key
+	read -rsn1 key
+	case "$key" in
+		p|P) sudo systemctl poweroff ;;
+		r|R) sudo systemctl reboot ;;
+		w|W) wifi ;;
+		s|S) printf '\033[0m\033[?25h\033[2J\033[H  type exit to go back to wubl\n\n'; bash -i ;;
+	esac
+}
+
+trap '' INT
+while true; do
+	studio
+	menu $?
+done

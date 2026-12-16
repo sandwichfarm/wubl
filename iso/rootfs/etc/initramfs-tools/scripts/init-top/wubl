@@ -1,0 +1,10 @@
+#!/bin/sh
+# First thing on screen after the boot menu: the wubl logo on the wubl ground.
+PREREQ=""
+prereqs() { echo "$PREREQ"; }
+case "$1" in prereqs) prereqs; exit 0 ;; esac
+. /usr/lib/wubl/wubl-release
+. /usr/lib/wubl/screen.sh
+w_init
+w_logo
+w_status 1 "$W_BLUE" "►" "looking for the wubl drive..."
