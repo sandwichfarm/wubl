@@ -6,7 +6,7 @@
   "scripts": {
     "generate": "node scripts/generate.mjs",
     "build": "node scripts/build.mjs",
-    "check": "node scripts/check.mjs",
+    "check": "node scripts/check.mjs && node scripts/check-nostr.mjs",
     "dev:guide": "node scripts/generate.mjs && vitepress dev guide",
     "dev:dev": "node scripts/generate.mjs && vitepress dev dev",
     "preview": "node scripts/serve.mjs"

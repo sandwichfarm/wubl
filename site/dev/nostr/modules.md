@@ -1,0 +1,181 @@
+---
+title: "Modules and presets"
+description: "Sharing modules in a format-agnostic way: NIP-5D manifests today, the kind 33570 module listing for future formats, the parameter interface hash, and kind 33571 presets."
+---
+
+# Modules and presets
+
+::: warning Status: proposed design
+Kind `35129` with `["t","wubl"]` ships today ([Publishing](/tooling/publishing)). Kinds `33570` and `33571` are proposed and not implemented.
+:::
+
+A module is code, an instrument or an effect, and today every module is a NIP-5D napplet. A preset is a set of values for a module's parameters. The design has to keep two promises:
+
+- **Today's modules keep working.** A NIP-5D manifest tagged `["t","wubl"]` is a module, with or without anything on this page.
+- **A module outlives its format.** The same instrument might later ship as a Web Audio Module, a CLAP plugin for the desktop app, or Faust source. Presets, compositions, comments and zaps should point at *the module*, not at one build of it in one format.
+
+## Module identity
+
+A wubl project names a module in one of three ways (`DeviceRef.kind` in `packages/engine/src/project.ts`). Events use the matching tag:
+
+| In a project | Meaning | Tag that refers to it | Filter |
+|---|---|---|---|
+| `drums`, `poly`, … | a bundled module | `["i","wubl:device:<id>"]` with `["k","wubl:device"]` | `#i` |
+| `sha256:<hex>` | a module written in this studio, named by its bytes | `["i","wubl:sha256:<hex>"]` with `["k","wubl:sha256"]` | `#i` |
+| `naddr1…` / `nevent1…` | a published napplet | `["a","35129:<pubkey>:<d>",<relay>,"module"]` | `#a` |
+| (new) | a module listing | `["a","33570:<pubkey>:<d>",<relay>,"module"]` | `#a` |
+
+The `i`/`k` pairs follow NIP-73's pattern for external ids, so NIP-22 comments and NIP-25 reactions can be scoped to a bundled module that has no event of its own.
+
+## Napplet manifest (kind 35129) — ships today
+
+Unchanged, and owned by NIP-5D. wubl adds only topics: `["t","wubl"]` (MUST) and `["t","wubl-instrument"]` or `["t","wubl-effect"]` (SHOULD), as written by `wubl deploy`. NIP-5D allows exactly one `x` (the `/index.html` artifact) and Blossom `server` hints, so wubl's other transports do **not** go on the manifest. They go on the listing, or in availability events that name the artifact's `x`.
+
+## Module listing (kind 33570)
+
+A format-agnostic card for one module: what it is, which implementations of it exist, and the parameter interface its presets bind to.
+
+```jsonc
+{
+  "kind": 33570,
+  "content": "Tape wow and flutter. Slow drift, fast flutter, and a dropout you can play.",
+  "tags": [
+    ["d", "wobble"],
+    ["title", "Wobble"],
+    ["impl", "nip5d", "35129:<pubkey>:wobble", "wss://relay.example"],
+    ["a", "35129:<pubkey>:wobble", "wss://relay.example", "impl"],
+    ["impl", "clap", "sha256:9e1c…", "os macos", "arch arm64"],
+    ["file", "x 9e1c…", "size 1843200", "m application/octet-stream", "path clap/wobble-macos-arm64.clap", "role module"],
+    ["x", "9e1c…"],
+    ["params", "5be0c3…"],
+    ["protocol", "0.6"],
+    ["L", "wubl"],
+    ["l", "role:effect", "wubl"],
+    ["l", "rid:9b10e2f6c3a5", "wubl"],
+    ["t", "wubl"], ["t", "wubl-effect"], ["t", "tape"], ["t", "lofi"],
+    ["license", "MIT"],
+    ["source", "https://github.com/example/wobble"],
+    ["image", "blossom:ae7a…png?xs=blossom.example", "ae7a…"],
+    ["alt", "wubl module: Wobble (effect)"]
+  ]
+}
+```
+
+| Tag | Cardinality | Value |
+|---|---|---|
+| `d` | 1 | stable identifier. SHOULD equal the NIP-5D `d` of its `nip5d` implementation. |
+| `title` | 1 | display name |
+| `impl` | 1+ | `["impl", "<format>", "<ref>", "<key value>"…]`: one implementation. `<ref>` is an event address (`<kind>:<pubkey>:<d>`), a 64-hex event id, or `sha256:<hex>` naming one of this event's `file` tags. Keys are format-specific (`os`, `arch`, `min-host`). |
+| `a` | 0+ | the address of each address-referenced implementation, with marker `impl`, so a manifest's listing can be found by `#a` |
+| `file`, `x`, `server`, `via` | 0+ | files for file-based implementations ([Files and transports](/nostr/files)) |
+| `params` | 0-1 | the [parameter interface hash](#parameter-interface-hash) shared by every implementation |
+| `protocol` | 0-1 | the wubl device protocol version the module speaks (`hello.protocol`) |
+| `l` `role:<role>` | 1 | `instrument` or `effect`, as in `hello.role` (namespace `wubl`) |
+| `l` `rid:<rid>` | 1 | [release id](/nostr/naming#release-ids) |
+| `t` | 1+ | MUST include `wubl` and `wubl-<role>`, then free topics |
+| `license` | 0-1 | SPDX identifier, or a URL |
+| `source`, `image`, `screenshot`, `preview` | 0+ | as NIP-5D defines them |
+| `p`, `zap` | 0+ | contributors and NIP-57 zap splits |
+| `alt` | 1 | NIP-31 summary |
+
+### Formats
+
+| Format | Meaning | Status |
+|---|---|---|
+| `nip5d` | a NIP-5D napplet speaking the wubl device protocol over NAP-INC | runs today |
+| `wam2` | a Web Audio Module 2.0 bundle | reserved |
+| `clap`, `vst3`, `au`, `lv2` | a native plugin binary, for the desktop app | reserved |
+| `faust` | Faust DSP source that the host compiles | reserved |
+| `wasm` | a bare WebAssembly device on the wubl protocol | reserved |
+
+A client MUST skip `impl` tags whose format it cannot run, and shows the listing anyway. When it can run none of them, it says "not a wubl module" for this host ([no "napplet" in the UI](/nostr/social#words-in-the-ui)). New formats are new format names: no new kind, no new tag.
+
+### Who may list a module
+
+Anyone. A curator can list someone else's napplet, or a porter can add a CLAP build of it. A listing is **first-party** when its author is also the author of every address-referenced implementation. Clients SHOULD prefer first-party listings, and MUST show who published a third-party one. Running any implementation still goes through that implementation's own checks, such as NIP-5D signature and hash verification and the studio's quarantine. A listing grants nothing.
+
+### Finding modules
+
+| Want | Filter |
+|---|---|
+| every wubl module, either form | `{"kinds":[33570,35129], "#t":["wubl"]}` |
+| instruments only | `{"kinds":[33570], "#l":["role:instrument"]}` and `{"kinds":[35129], "#t":["wubl-instrument"]}` |
+| the listing for a manifest | `{"kinds":[33570], "#a":["35129:<pubkey>:<d>"]}` |
+
+## Parameter interface hash
+
+Presets bind to a module's parameters, which can change between versions. The interface hash says whether a preset was made for exactly this set of parameters.
+
+```ts
+// from the module's hello.params (ParamSpec in packages/protocol/src/index.ts)
+const tuples = params
+  .map((p) => [p.id, p.min, p.max, p.unit ?? '', p.options?.length ?? 0])
+  .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+const iface = sha256hex(utf8(JSON.stringify(tuples)));
+```
+
+Defaults, labels, curves and steps are left out, because they don't change what a stored value means. Ids, ranges, units and enum sizes are in, because they do. Every implementation of one listing MUST have the same interface. A version that changes it SHOULD bump its `params` tag, and MAY keep the old ids working.
+
+## Preset (kind 33571)
+
+```jsonc
+{
+  "kind": 33571,
+  "content": "Warm, slow wow for keys. Sits under a vinyl crackle.",
+  "tags": [
+    ["d", "warm-wow"],
+    ["title", "WARM WOW"],
+    ["a", "33570:<pubkey>:wobble", "wss://relay.example", "module"],
+    ["a", "35129:<pubkey>:wobble", "wss://relay.example", "module"],
+    ["params", "5be0c3…"],
+    ["file", "x 41d2…", "size 133", "m application/vnd.wubl.preset+json", "path preset.json"],
+    ["x", "41d2…"],
+    ["inline", "41d2…", "utf8", "{\"format\":\"wubl.preset/1\",\"module\":\"33570:<pubkey>:wobble\",\"params\":{\"depth\":0.42,\"rate\":0.8}}"],
+    ["L", "wubl"],
+    ["l", "role:effect", "wubl"],
+    ["l", "rid:77c3a0e1b9d4", "wubl"],
+    ["t", "wubl"], ["t", "wubl-preset"], ["t", "keys"],
+    ["license", "CC0-1.0"],
+    ["alt", "wubl preset WARM WOW for the module Wobble"]
+  ]
+}
+```
+
+| Tag | Cardinality | Value |
+|---|---|---|
+| `d`, `title` | 1 each | identifier, and the preset name. The studio shows names as `presetName(title)`: upper case, at most 16 characters (`apps/studio/src/presets.ts`). |
+| `a` (`module`) or `i` (`wubl:device:` / `wubl:sha256:`) | 1+ | the module, in every form the author knows. A listing address SHOULD come first. |
+| `params` | 1 | the interface hash it was saved against |
+| `file`, `x`, `inline` | 1 each | `preset.json`, inline |
+| `l` `role:<role>` | 1 | the module's role, so preset browsers can filter without fetching the module |
+| `t` | 1+ | `wubl`, `wubl-preset`, then free topics (`bass`, `pad`, `keys`) |
+
+`preset.json`:
+
+```ts
+interface PresetFile {
+  format: 'wubl.preset/1';
+  /** The module it was made for: a listing or manifest address, `wubl:device:<id>`, or `sha256:<hex>`. */
+  module: string;
+  /** Param id → value, in the param's native units (as PresetSpec.values in @wubl/protocol). */
+  params: Record<string, number>;
+  /** ≤ 120 characters, like PresetSpec.note. */
+  note?: string;
+}
+```
+
+### Applying a preset to a different version
+
+1. Same `params` hash: apply as is.
+2. Different hash, or none known: apply every id the module still has, clamped to its range. Ignore ids it no longer has, and leave the rest at their defaults. The client SHOULD tell the musician that the preset was "made for another version".
+3. Module not loaded and not loadable: show the preset, greyed, with the module's name.
+
+A **preset bank** is a [pack](/nostr/works#pack-kind-33576) labelled `["l","type:preset-bank","wubl"]` whose members are presets. Factory presets travel inside the module (`hello.presets`) and need no events.
+
+### Finding presets
+
+| Want | Filter |
+|---|---|
+| presets for a published module | `{"kinds":[33571], "#a":["33570:<pubkey>:wobble"]}` (add the `35129` address too) |
+| presets for a bundled module | `{"kinds":[33571], "#i":["wubl:device:poly"]}` |
+| presets for any effect | `{"kinds":[33571], "#l":["role:effect"]}` |
