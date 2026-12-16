@@ -103,7 +103,7 @@ export function diagnose(c: ChainLevels, isTrack: boolean): string | null {
   if (isTrack) {
     const inst = c.stages[0];
     if (!inst) return 'no instrument: add one with add_module';
-    if (!inst.running) return `the instrument (${inst.title}) is not running (${inst.status ?? 'stopped'}): remove it and add it again, or pick another`;
+    if (!inst.running) return `the instrument (${inst.title}) is not running (${inst.status ?? 'stopped'}): module_health recover restarts it and checks it renders (module_health check shows why it stopped)`;
     if (inst.db === null) {
       return (c.notes ?? 0) === 0
         ? 'no notes reached the instrument and it made no sound: launch a clip with notes and start the transport, or measure with audition'
@@ -122,7 +122,7 @@ export function diagnose(c: ChainLevels, isTrack: boolean): string | null {
   let worst: { s: StageLevel; drop: number; in: number | null } | null = null;
   for (const s of effects) {
     if (s.bypassed) continue;
-    if (!s.running) { notes.push(`${s.title} (chain ${s.chain}) is ${s.status ?? 'stopped'} and skipped: the sound goes around it unprocessed`); continue; }
+    if (!s.running) { notes.push(`${s.title} (chain ${s.chain}) is ${s.status ?? 'stopped'} and skipped: the sound goes around it unprocessed (module_health recover)`); continue; }
     if (s.db === null) return `lost at chain ${s.chain} (${s.title}): ${fmt(level)} in from ${from}, silence out: check its settings (filter cutoff and type, mix, gain, threshold) with describe_module`;
     const drop = (level ?? 0) - s.db;
     if (drop >= LOST_DB) return `lost at chain ${s.chain} (${s.title}): ${fmt(level)} in, ${fmt(s.db)} out (${Math.round(drop)} dB down): check its settings (filter cutoff and type, mix, gain) with describe_module`;

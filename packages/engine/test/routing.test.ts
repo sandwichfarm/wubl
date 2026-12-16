@@ -210,6 +210,44 @@ describe('groups and output routing', () => {
     expect(graph.size).toBe(0);
   });
 
+  it('goes on when a bus with nothing to wait for answers at once (a stopped chain) and that completes the master', () => {
+    // Issue #75: a bus whose chain has no running stage hands its output back inside `start`. When that was the
+    // master ring's last input, the master fired (and was forgotten) before `open` reached it, and `open` threw.
+    let p = withChainEffects(grouped(), RETURN_A, [fx('verb')]);
+    p = withChainEffects(p, MASTER_CHAIN, [fx('lim')]);
+    const plan = mixPlan(p);
+    const g = projectGains(p);
+    const order: number[] = [];
+    const graph: MixGraph = new MixGraph({ start: (c, t0, pcm) => { order.push(c); graph.done(c, t0, pcm); } });
+    // No track renders this block (every instrument stopped, or a freeze rendering only frozen audio).
+    expect(() => graph.open(0, 4, [], plan, g)).not.toThrow();
+    expect(order).toEqual([2, RETURN_A, MASTER_CHAIN]);
+    expect(graph.size).toBe(0);
+    // With a track still to come, the master waits for it and fires once.
+    order.length = 0;
+    expect(() => graph.open(512, 4, [3], plan, g)).not.toThrow();
+    expect(order).toEqual([2, RETURN_A]);
+    graph.done(3, 512, block(0.1));
+    expect(order).toEqual([2, RETURN_A, MASTER_CHAIN]);
+    expect(graph.size).toBe(0);
+  });
+
+  it('goes on when an empty group answering at once completes its parent group', () => {
+    const base = grouped();
+    const outer = newTrack(4, { group: true, name: 'ALL' });
+    const tracks = [...base.tracks.slice(0, 4).map((t, i) => (i === 2 ? { ...t, output: outer.id } : t)), outer];
+    const p = withChainEffects(normalizeProject({ ...base, tracks, arrangement: { ...base.arrangement!, lanes: [[], [], [], [], []] } }), MASTER_CHAIN, [fx('lim')]);
+    const plan = mixPlan(p);
+    expect(plan.groups).toEqual([2, 4]);
+    const order: number[] = [];
+    const graph: MixGraph = new MixGraph({ start: (c, t0, pcm) => { order.push(c); graph.done(c, t0, pcm); } });
+    expect(() => graph.open(0, 4, [3], plan, projectGains(p))).not.toThrow();
+    expect(order).toEqual([2, 4]);
+    graph.done(3, 0, block(0.1));
+    expect(order).toEqual([2, 4, MASTER_CHAIN]);
+    expect(graph.size).toBe(0);
+  });
+
   it('opens nothing when every strip is summed by the mixer', () => {
     const graph = new MixGraph({ start: () => {} });
     const p = emptyProject();

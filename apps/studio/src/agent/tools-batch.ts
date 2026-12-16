@@ -3,7 +3,7 @@
  * what an earlier one returned ("$bass.chain", "$2.track"). set_params sets many params of one module at once.
  */
 import type { Store } from '../state.svelte.ts';
-import { MAX_CHAIN, DryRun, intIn, numIn, obj, ToolError, type AgentTool } from './args.ts';
+import { MAX_CHAIN, DryRun, dry, intIn, numIn, obj, ToolError, type AgentTool } from './args.ts';
 import { CHAIN_ARG, chain0, moduleIn } from './routing.ts';
 
 /** Tools a batch may not hold: ones that run unshipped code (the musician's yes), move history, or swap the project. */
@@ -46,7 +46,7 @@ function brief(r: unknown): unknown {
 export const BATCH_TOOLS: readonly AgentTool[] = [
   {
     name: 'batch_edit',
-    description: 'Run many tool calls as one: one undo step with your `label`, all or nothing (if any operation fails, none of them happened and the error says which). Each operation is { tool, input, as? }: any tool except batch_edit, history, project(s), create_module, load_module, variant, render_preview, compare_audio and record. An input string "$name.field" (or "$3.field", operations counted from 1) is replaced by that field of an earlier operation\'s result, keeping its type; "${name.field}" works inside longer text. dry_run: true checks everything and returns the results, then undoes it all. quiet: true answers only ok and the count. Use it to build a track (module, params, name, mix, sends, clip) or apply a set of related edits in one call.',
+    description: 'Run many tool calls as one: one undo step with your `label`, all or nothing (if any operation fails, none of them happened and the error says which). Each operation is { tool, input, as? }: any tool except batch_edit, history, project(s), create_module, load_module, variant, render_preview, compare_audio and record. An input string "$name.field" (or "$3.field", operations counted from 1) is replaced by that field of an earlier operation\'s result, keeping its type; "${name.field}" works inside longer text. dry_run: true checks everything and returns the results, then undoes it all; in a dry run track freeze and flatten are checked, not rendered (checked_only), and transport or module_health recover/listen are refused, since the running studio is not rolled back. quiet: true answers only ok and the count. Use it to build a track (module, params, name, mix, sends, clip) or apply a set of related edits in one call.',
     inputSchema: obj({
       label: { type: 'string', maxLength: 80 },
       operations: { type: 'array', minItems: 1, maxItems: MAX_OPS, items: obj({ tool: { type: 'string' }, input: { type: 'object' }, as: { type: 'string', pattern: '^[A-Za-z_][A-Za-z0-9_]*$' } }, ['tool']) },
@@ -60,11 +60,16 @@ export const BATCH_TOOLS: readonly AgentTool[] = [
       store.labelStep(label);
       const results = new Map<string, unknown>();
       const out: unknown[] = [];
-      for (const [i, raw] of a.operations.entries()) {
+      const ops = a.operations as unknown[];
+      const each = async () => { for (const [i, raw] of ops.entries()) {
         const op = raw as { tool?: unknown; input?: unknown; as?: unknown };
         const where = `operation ${i + 1}${typeof op.tool === 'string' ? ` (${op.tool})` : ''}`;
         if (!op || typeof op !== 'object' || typeof op.tool !== 'string') throw new ToolError(`${where}: needs { tool, input }`);
         if (NOT_IN_BATCH.has(op.tool)) throw new ToolError(`${where}: ${op.tool} can't go in a batch; call it on its own`);
+        const action = (op.input as { action?: unknown } | undefined)?.action;
+        if (a.dry_run === true && (op.tool === 'transport' || (op.tool === 'module_health' && action !== undefined && action !== 'check'))) {
+          throw new ToolError(`${where}: ${op.tool} changes the running studio, which a dry run can't undo; leave it out of the dry run`);
+        }
         const tool = TOOLS.find((t) => t.name === op.tool);
         if (!tool) throw new ToolError(`${where}: no tool "${op.tool}"`);
         if (op.input !== undefined && (typeof op.input !== 'object' || op.input === null || Array.isArray(op.input))) throw new ToolError(`${where}: input must be an object`);
@@ -81,7 +86,9 @@ export const BATCH_TOOLS: readonly AgentTool[] = [
         results.set(String(i + 1), result);
         if (typeof op.as === 'string') results.set(op.as, result);
         out.push(brief(result));
-      }
+      } };
+      // A dry run rolls the project back; `dry` keeps actions that change the running studio to checks meanwhile.
+      if (a.dry_run === true) await dry.run(each); else await each();
       const answer = a.quiet === true
         ? { ok: true, label, operations: out.length }
         : { ok: true, label, operations: out.length, results: out };

@@ -5,7 +5,7 @@
  */
 import { findModule, isReturn, isTrackChain, MAX_RETURNS, MAX_TRACKS, mixDevice, mixStrip, RETURN_A, RETURN_NAMES, returnsOf, sendParam, TICKS_PER_BAR, type DeviceRef, type Project } from '@wubl/engine';
 import type { Store } from '../state.svelte.ts';
-import { intIn, numIn, obj, oneOf, opt, str, ToolError, track0, trackCount, type AgentTool } from './args.ts';
+import { dry, intIn, numIn, obj, oneOf, opt, str, ToolError, track0, trackCount, type AgentTool } from './args.ts';
 import { chain0, chainLabel } from './routing.ts';
 
 /** Where a track's strip goes, as the tools name it: a group's track number or "master". */
@@ -26,7 +26,7 @@ export function tracksBrief(p: Project) {
 export const STRUCTURE_ACTIONS = ['add', 'add_group', 'delete', 'group', 'ungroup', 'output', 'freeze', 'unfreeze', 'flatten'] as const;
 export type StructureAction = (typeof STRUCTURE_ACTIONS)[number];
 
-type StructureStore = Pick<Store, 'project' | 'status' | 'addTrack' | 'deleteTrack' | 'groupTracks' | 'ungroup' | 'setOutput' | 'outputChoices' | 'freeze' | 'unfreeze' | 'flatten'>;
+type StructureStore = Pick<Store, 'project' | 'status' | 'addTrack' | 'deleteTrack' | 'groupTracks' | 'ungroup' | 'setOutput' | 'outputChoices' | 'freeze' | 'freezeBlocker' | 'unfreeze' | 'flatten'>;
 
 const why = (store: { status: string }, fallback: string) => store.status || fallback;
 
@@ -81,6 +81,13 @@ export async function trackStructure(store: StructureStore, act: StructureAction
     }
     case 'freeze': {
       const i = track0(a.track);
+      if (dry.active) {
+        // Checked, not rendered: a freeze renders through every module and unloads the track's, none of which a dry run could undo.
+        const blocked = store.freezeBlocker(i);
+        if (blocked) throw new ToolError(`could not freeze track ${i + 1}: ${blocked}`);
+        dry.frozen.add(i);
+        return { ok: true, track: i + 1, frozen: true, checked_only: true, note: 'dry run: checked, not rendered' };
+      }
       const r = await store.freeze(i);
       if (!r.ok) throw new ToolError(`could not freeze track ${i + 1}: ${r.reason}`);
       return { ok: true, track: i + 1, frozen: true, frames: r.frames };
@@ -92,7 +99,8 @@ export async function trackStructure(store: StructureStore, act: StructureAction
     }
     case 'flatten': {
       const i = track0(a.track);
-      if (!p().tracks[i]!.frozen) throw new ToolError(`track ${i + 1} is not frozen: freeze it first, then flatten`);
+      if (!p().tracks[i]!.frozen && !(dry.active && dry.frozen.has(i))) throw new ToolError(`track ${i + 1} is not frozen: freeze it first, then flatten`);
+      if (dry.active) return { ok: true, track: i + 1, frozen: false, checked_only: true, note: 'dry run: checked, not rendered' };
       const r = await store.flatten(i);
       if (!r.ok) throw new ToolError(`could not flatten track ${i + 1}: ${r.reason}`);
       const t = p().tracks[r.track]!;

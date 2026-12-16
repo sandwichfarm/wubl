@@ -6,7 +6,7 @@
  * Rendering stops live playback, as exporting does.
  */
 import { isTrackChain, compileTempo, resolveSidechains, contextOf, MASTER_CHAIN, RETURN_A, returnsOf, songFrame, TICKS_PER_BAR, type Project } from '@wubl/engine';
-import { SAMPLE_RATE, type RenderOut, type RenderWhat } from './audio/studio.ts';
+import { SAMPLE_RATE, chainLabel, type RenderOut, type RenderWhat } from './audio/studio.ts';
 import type { Store } from './state.svelte.ts';
 import { BANDS, loudness, masking, maskingInTime, segments, spectrum, stereo, stereoBands, stereoByStem, type BandStereo, type Loudness, type Masking, type MaskingInTime, type Spectrum, type StemImage, type Stereo } from './analysis/audio.ts';
 import { assess, type AssessInput, type Assessment } from './analysis/judge.ts';
@@ -179,10 +179,14 @@ export async function render(store: Store, range: Range, opts: { tail?: number; 
   const ms = Math.round(performance.now() - t0);
   const base = frameOf(pl.ticks[0]!);
   const bars = pl.ticks.map((t) => Math.min(r.frames, Math.round(((frameOf(t) - base) * r.sampleRate) / sr)));
-  const notRunning = p.tracks.flatMap((t, i) => {
+  // Every chain the render went without a module on, by what the render itself saw (tracks, returns, the master
+  // chain), plus any module stopped by the end.
+  const down = new Set(r.skipped.map((m) => m.track));
+  p.tracks.forEach((t, i) => {
     const ids = [t.instrument?.id, ...t.effects.map((e) => e.id)].filter((x): x is string => !!x);
-    return ids.some((id) => { const st = store.devices.find((d) => d.instanceId === id)?.status; return st === 'stopped' || st === 'loading'; }) ? [`${i + 1} ${t.name}`] : [];
+    if (ids.some((id) => { const st = store.devices.find((d) => d.instanceId === id)?.status; return st === 'stopped' || st === 'loading'; })) down.add(i);
   });
+  const notRunning = [...down].sort((a, b) => a - b).map((c) => (isTrackChain(c) ? `${c + 1} ${p.tracks[c]?.name ?? ''}`.trim() : chainLabel(c)));
   const out: Render = {
     notRunning,
     id: `r${++seq}`, label: opts.label ?? pl.label, at: Date.now(), sampleRate: r.sampleRate, bpm: p.bpm,

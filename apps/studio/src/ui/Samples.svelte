@@ -170,12 +170,12 @@
           <div><b>{categoryOf(info) ?? '—'}</b><i>{info.about?.category ? 'CATEGORY' : `GUESS ${pct(t.category_confidence)}%`}</i></div>
           <div><b>{t.kind}</b><i>KIND</i></div>
           <div><b>{secs(t.sound_ms / 1000)}</b><i>SOUNDS</i></div>
-          <div><b>{t.attack_ms} ms</b><i>ATTACK</i></div>
+          <div title="rise time of the first sound, −20 dB to its peak; time to the loudest point: {t.peak_ms ?? '—'} ms"><b>{t.attack_ms} ms</b><i>{t.kind === 'loop' ? 'FIRST ATTACK' : 'ATTACK'}</i></div>
           <div><b>{pct(t.transient)}</b><i>TRANSIENT</i></div>
           <div><b>{pct(t.brightness)}</b><i>BRIGHTNESS</i></div>
           <div><b>{pct(t.noise_floor)}</b><i>NOISE FLOOR</i></div>
           <div><b>{n1(t.lufs)}</b><i>LUFS</i></div>
-          <div><b>{t.bpm ?? '—'}</b><i>BPM</i></div>
+          <div><b>{t.bpm ?? '—'}</b><i>{t.bpm && t.bpm_confidence !== null && t.bpm_confidence !== undefined ? `BPM ${pct(t.bpm_confidence)}%` : 'BPM'}</i></div>
           <div><b>{t.key ?? '—'}</b><i>KEY</i></div>
         </div>
         <div class="tags">{#each t.character as c (c)}<span>{c}</span>{/each}</div>

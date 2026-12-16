@@ -93,13 +93,16 @@ export function traitsOut(t: Traits | undefined) {
   return { ...rest, bands };
 }
 
+/** How to read a hit's numbers; sent with every search so a threshold can be set without guessing. */
+const SEARCH_SCALE = 'relevance 0..1 = score / the most this query can score (1: everything asked matched; compare across queries, e.g. keep ≥ 0.5). score: raw points for ranking within this query (category 3, kind 1.5, character word up to 1, note up to 2, other word 2, like up to 4).';
+
 /** One search hit, compact. */
 function hitOut(h: Hit) {
   const t = h.info.traits;
   return {
-    sample: h.info.id, name: h.info.name, score: h.score, why: h.why, ...(h.distance !== undefined ? { distance: h.distance } : {}),
+    sample: h.info.id, name: h.info.name, relevance: h.relevance, score: h.score, why: h.why, ...(h.distance !== undefined ? { distance: h.distance } : {}),
     seconds: Math.round(h.info.seconds * 1000) / 1000, category: categoryOf(h.info), kind: t?.kind ?? null,
-    root_note: t?.root_note ?? null, fundamental_hz: t?.fundamental_hz ?? null, bpm: t?.bpm ?? null, key: t?.key ?? null,
+    root_note: t?.root_note ?? null, fundamental_hz: t?.fundamental_hz ?? null, bpm: t?.bpm ?? null, ...(t?.bpm ? { bpm_confidence: t.bpm_confidence } : {}), key: t?.key ?? null,
     character: t?.character ?? [], license: h.info.about?.license ?? null,
   };
 }
@@ -311,7 +314,7 @@ export const AUDIO_TOOLS: readonly AgentTool[] = [
           await store.audioWork.measureMissing();
           const hits = searchSamples(store.samples, q);
           const unmeasured = store.samples.filter((x) => !x.traits).length;
-          return { results: hits.map(hitOut), of: store.samples.length, ...(unmeasured ? { unmeasured } : {}), ...(hits.length ? {} : { hint: 'nothing matched: loosen the filters, or import samples (sample import)' }) };
+          return { results: hits.map(hitOut), scale: SEARCH_SCALE, of: store.samples.length, ...(unmeasured ? { unmeasured } : {}), ...(hits.length ? {} : { hint: 'nothing matched: loosen the filters, or import samples (sample import)' }) };
         }
         case 'info': {
           const id = resolveSample(store, a.sample);
