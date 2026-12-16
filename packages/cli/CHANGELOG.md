@@ -1,5 +1,68 @@
 # @wubl/cli
 
+## 0.16.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/conformance@0.16.1
+  - @wubl/cvm@0.16.1
+  - @wubl/sdk@0.16.1
+
+## 0.16.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/conformance@0.16.0
+  - @wubl/cvm@0.16.0
+  - @wubl/sdk@0.16.0
+
+## 0.15.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/conformance@0.15.0
+  - @wubl/cvm@0.15.0
+  - @wubl/sdk@0.15.0
+
+## 0.14.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/conformance@0.14.0
+  - @wubl/cvm@0.14.0
+  - @wubl/sdk@0.14.0
+
+## 0.13.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/conformance@0.13.0
+  - @wubl/cvm@0.13.0
+  - @wubl/sdk@0.13.0
+
+## 0.12.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/conformance@0.12.0
+  - @wubl/cvm@0.12.0
+  - @wubl/sdk@0.12.0
+
+## 0.11.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/conformance@0.11.0
+  - @wubl/cvm@0.11.0
+  - @wubl/sdk@0.11.0
+
 ## 0.10.0
 
 ### Patch Changes

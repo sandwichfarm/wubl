@@ -1,5 +1,63 @@
 # @wubl/engine
 
+## 0.16.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/protocol@0.16.1
+
+## 0.16.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/protocol@0.16.0
+
+## 0.15.0
+
+### Minor Changes
+
+- [#97](https://github.com/sandwichfarm/wubl/pull/97) [`9ab5b02`](https://github.com/sandwichfarm/wubl/commit/9ab5b023c27d6be412dc4b5b71a7c009bce73e9f) Thanks [@dskvr](https://github.com/dskvr)! - File management. The song on screen is always a project, and the FILE button shows its name and whether it is saved. FILE is reorganised into submenus: New project, New from (empty, demo, starter, a copy), Projects…, Recent, Project info…, Save version, Import and Export. ⌘S now saves a version; ⌘⇧S downloads the song file. PROJECTS (⌘O) is a manager with a sortable table (tags, bpm, key, length, tracks, versions), tag filters, the selected project's info and versions, and a PERSIST button for the browser's storage. Songs carry project info (`Project.meta`: authors, tags, about, created) that travels in song files, and PROJECT INFO (⌘⇧I) shows it next to what the song says about itself (bpm, length, tracks, modules…). Agents read and write it with the new project_info tool, which refuses song fields and the removal of authors; the musician can lock it with the `info` lock. Fixed: New, Demo song, Starter groove and opening a file used to overwrite the open project; each now starts a new project.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/protocol@0.15.0
+
+## 0.14.0
+
+### Patch Changes
+
+- Updated dependencies [[`3571602`](https://github.com/sandwichfarm/wubl/commit/3571602aa79b22745bace103690dcd19dc67d1e2)]:
+  - @wubl/protocol@0.14.0
+
+## 0.13.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/protocol@0.13.0
+
+## 0.12.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/protocol@0.12.0
+
+## 0.11.0
+
+### Minor Changes
+
+- [#62](https://github.com/sandwichfarm/wubl/pull/62) [`7a3d931`](https://github.com/sandwichfarm/wubl/commit/7a3d9312defaf9bac1e01241567897c5dfa3b20e) Thanks [@dskvr](https://github.com/dskvr)! - Objectives take explicit directions (increase, decrease, preserve, target, min, max, range) with tolerances, thresholds and weights, read through a canonical metric registry; module health with verified reloads and automatic recovery; stereo by band and by track; masking read over time; statistical CPU profiling; regression checks between module revisions; reuse of identical renders.
+
+### Patch Changes
+
+- [#77](https://github.com/sandwichfarm/wubl/pull/77) [`c803a04`](https://github.com/sandwichfarm/wubl/commit/c803a040606ece27fedf5abd81bf14d091f15528) Thanks [@dskvr](https://github.com/dskvr)! - Playback, freeze and renders no longer crash when a bus answers at once (a group or return with nothing to wait for, or whose effects are stopped): the cause of "can't access property size, waits.get(...) is undefined" and of sound stopping until a reload. A block that can't be dispatched is now a gap, not a dead engine. Offline renders no longer stop slow modules, recover stopped modules first, end at once naming any module that stops mid-render, report the modules they went without (including returns and the master chain) and never return audio with holes; modules that stop during a render restart when it ends. Freeze refuses to freeze a chain that rendered without one of its modules. A batch dry run checks freeze and flatten without rendering and refuses actions it can't undo. Sample metadata: tempo with a confidence, attack measured on the first hit (plus time to the loudest point), and search relevance on a stated 0..1 scale.
+- Updated dependencies []:
+  - @wubl/protocol@0.11.0
+
 ## 0.10.0
 
 ### Patch Changes

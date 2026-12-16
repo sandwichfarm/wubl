@@ -2,6 +2,52 @@
 
 One version for the whole of wubl: the studio, the desktop app and the packages on JSR (`@wubl/*`) and npm (`@wubl.one/*`). Each package also keeps its own CHANGELOG.md.
 
+## 0.16.1
+
+### Patch Changes
+
+- [#102](https://github.com/sandwichfarm/wubl/pull/102) [`1d93892`](https://github.com/sandwichfarm/wubl/commit/1d93892ea550c229d451ecbcda07597f2b038dc6) Thanks [@dskvr](https://github.com/dskvr)! - Freezing a track no longer fails with "a module stopped answering during the render (no block back for 5 s)" on renders slower than real time. A freeze now renders only the track and the tracks it hears as a sidechain, up to its last region plus a tail, instead of the whole song through every module. It waits for the track's modules after an unfreeze, retries a stall once, and can be cancelled from the FREEZING badge. A failed freeze answers with what failed: the module, the stage, how far it got, and whether the engine is whole again.
+
+## 0.16.0
+
+### Minor Changes
+
+- [#98](https://github.com/sandwichfarm/wubl/pull/98) [`ca22a65`](https://github.com/sandwichfarm/wubl/commit/ca22a652bfce44a4802022675c28417c2d302ad6) Thanks [@dskvr](https://github.com/dskvr)! - A **.wubl.zip** now also carries the samples a song plays (with their names, licences and where they came from) and copies of the modules it loads by address, so it opens complete on another machine. Opening a song file keeps it as a new project in PROJECTS instead of writing over the open one. Drop a **.wubl.zip** or **.wubl.json** anywhere on the studio to open it, or use **FILE → Open song file…**. The agent's `project` tool opens song files from their bytes (`data`, base64) or a link (`url`) as well as JSON text, says what came in and what was skipped, and `save` returns the zip as base64.
+
+## 0.15.0
+
+### Minor Changes
+
+- [#97](https://github.com/sandwichfarm/wubl/pull/97) [`9ab5b02`](https://github.com/sandwichfarm/wubl/commit/9ab5b023c27d6be412dc4b5b71a7c009bce73e9f) Thanks [@dskvr](https://github.com/dskvr)! - File management. The song on screen is always a project, and the FILE button shows its name and whether it is saved. FILE is reorganised into submenus: New project, New from (empty, demo, starter, a copy), Projects…, Recent, Project info…, Save version, Import and Export. ⌘S now saves a version; ⌘⇧S downloads the song file. PROJECTS (⌘O) is a manager with a sortable table (tags, bpm, key, length, tracks, versions), tag filters, the selected project's info and versions, and a PERSIST button for the browser's storage. Songs carry project info (`Project.meta`: authors, tags, about, created) that travels in song files, and PROJECT INFO (⌘⇧I) shows it next to what the song says about itself (bpm, length, tracks, modules…). Agents read and write it with the new project_info tool, which refuses song fields and the removal of authors; the musician can lock it with the `info` lock. Fixed: New, Demo song, Starter groove and opening a file used to overwrite the open project; each now starts a new project.
+
+## 0.14.0
+
+### Minor Changes
+
+- [#96](https://github.com/sandwichfarm/wubl/pull/96) [`3571602`](https://github.com/sandwichfarm/wubl/commit/3571602aa79b22745bace103690dcd19dc67d1e2) Thanks [@dskvr](https://github.com/dskvr)! - Modules can declare factory presets in `hello.presets`. The field is optional and additive, so the protocol version does not change. The studio now lists them after INIT in PARAMS › PRESET, in BROWSER search, and in the agent `presets` tool. Before this, piano's twelve pianos, prism's patches and squash's LIGHT/MEDIUM/HEAVY lived only inside each module's own surface, so agents (and the PARAMS menu) saw nothing but INIT. Factory presets can't be overwritten. `checkHello` validates them: names must be upper case and unique, and every value must name a param and be in its range.
+
+## 0.13.0
+
+### Minor Changes
+
+- [#80](https://github.com/sandwichfarm/wubl/pull/80) [`afef1fa`](https://github.com/sandwichfarm/wubl/commit/afef1fabaaf6f9d7459e2a5e3a29b3526114767c) Thanks [@dskvr](https://github.com/dskvr)! - New instrument: **piano**, a physically modelled acoustic piano from upright to concert grand. It has stiff, coupled waveguide strings and a nonlinear felt hammer, plus dampers, sustain (with half pedalling), sostenuto and una corda, sympathetic resonance, the soundboard, mechanical noises and microphone placement. Twelve factory pianos are included, and every nuance is an automatable parameter.
+
+## 0.12.0
+
+### Minor Changes
+
+- [#81](https://github.com/sandwichfarm/wubl/pull/81) [`c3b5f9b`](https://github.com/sandwichfarm/wubl/commit/c3b5f9b85c199e2e89bb61279b3c04d5609ebe0d) Thanks [@dskvr](https://github.com/dskvr)! - Saving a song that uses modules written in the studio (by the agent or in the BENCH) now downloads a .wubl.zip holding the song and those modules, so it opens with them running on another machine or browser. Songs without such modules still save as .wubl.json. Opening accepts either file; a zip's modules are checked against their hashes, kept, and added to the LOAD list. SHARE downloads the zip for such songs, and the agent's project save does the same.
+
+## 0.11.0
+
+### Minor Changes
+
+- [#62](https://github.com/sandwichfarm/wubl/pull/62) [`7a3d931`](https://github.com/sandwichfarm/wubl/commit/7a3d9312defaf9bac1e01241567897c5dfa3b20e) Thanks [@dskvr](https://github.com/dskvr)! - Objectives take explicit directions (increase, decrease, preserve, target, min, max, range) with tolerances, thresholds and weights, read through a canonical metric registry; module health with verified reloads and automatic recovery; stereo by band and by track; masking read over time; statistical CPU profiling; regression checks between module revisions; reuse of identical renders.
+
+### Patch Changes
+
+- [#77](https://github.com/sandwichfarm/wubl/pull/77) [`c803a04`](https://github.com/sandwichfarm/wubl/commit/c803a040606ece27fedf5abd81bf14d091f15528) Thanks [@dskvr](https://github.com/dskvr)! - Playback, freeze and renders no longer crash when a bus answers at once (a group or return with nothing to wait for, or whose effects are stopped): the cause of "can't access property size, waits.get(...) is undefined" and of sound stopping until a reload. A block that can't be dispatched is now a gap, not a dead engine. Offline renders no longer stop slow modules, recover stopped modules first, end at once naming any module that stops mid-render, report the modules they went without (including returns and the master chain) and never return audio with holes; modules that stop during a render restart when it ends. Freeze refuses to freeze a chain that rendered without one of its modules. A batch dry run checks freeze and flatten without rendering and refuses actions it can't undo. Sample metadata: tempo with a confidence, attack measured on the first hit (plus time to the loudest point), and search relevance on a stated 0..1 scale.
+
 ## 0.10.0
 
 ### Minor Changes

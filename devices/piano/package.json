@@ -1,0 +1,7 @@
+{
+  "name": "@wubl/device-piano",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@wubl/device": "workspace:*" },
+  "wubl": { "title": "piano", "role": "instrument" }
+}

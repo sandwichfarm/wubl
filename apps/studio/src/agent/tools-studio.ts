@@ -3,13 +3,15 @@
  * docs/parity.md (checked by apps/studio/test/parity.test.ts) maps every human action to the tool that does it.
  */
 import { healthOut } from './tools-health.ts';
-import { chainCapacity, isTrackChain, checkProject, emptyProject, LIVE, normalizeProject, PPQ, regionEnd, SCENES, TICKS_PER_BAR, TRACK_COLORS, MAX_TRACKS, type Region } from '@wubl/engine';
+import { chainCapacity, isTrackChain, emptyProject, LIVE, PPQ, regionEnd, SCENES, TICKS_PER_BAR, TRACK_COLORS, MAX_TRACKS, type Region } from '@wubl/engine';
 import { validTorusPattern } from '@wubl/device-torus/performance';
 import { demoProject } from '../demo.ts';
 import { downloadBlob } from '../persist.ts';
+import { openedNote, openSongFile, songFile, startProject, type OpenedNote } from '../library.ts';
 import { starterProject } from '../starter.ts';
 import { BUILTIN_PRESETS, LAUNCH_QUANTA, PRESETS, type BottomView, type CentreView, type RightView, type Store } from '../state.svelte.ts';
 import { clipAudio, trackBounce } from './tools-audio.ts';
+import { base64Length, fetchBytes, fromBase64, MAX_BASE64, toBase64 } from './bytes.ts';
 import { CHAIN_ARG, chain0, chainLabel, chainWords, moduleIn } from './routing.ts';
 import { slotBlend, STRUCTURE_ACTIONS, trackStructure, type StructureAction } from './tools-structure.ts';
 import { MAX_CHAIN, barTicks, beats, bool, intIn, numIn, obj, oneOf, opt, slot0, str, toBar, ToolError, track0, type AgentTool } from './args.ts';
@@ -142,7 +144,7 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'track',
-    description: `Work on a track: rename, color (1–8 or #rrggbb), editor (auto, roll, steps, tracker; lock: true keeps it), duplicate, move (to; copy: true for a copy), clear (everything on it), stop (its clip), back_to_timeline (hand it back from GROOVE), bounce (render to a new audio clip with the export renderer: what clip (track + slot), scene (the row \`scene\`, default the selected one) or loop (the timeline loop brace); for scene and loop only \`track\`, or every track with all_tracks: true; tap post-fx or post-fader; tail_seconds 0–30; into_track + into_slot: an empty slot, default the first empty track in the same row; stops playback while it renders). Volume, pan, mute and solo are set_track. Structure (up to ${MAX_TRACKS} tracks; a group is a track and counts): add (a new empty track; at: its position from 1, default after the selected one; name), add_group (the same, a group: a bus strip with no instrument or clips that its tracks play through), delete (track; a group's tracks stay and go where it went), group (tracks: a list of track numbers → a new group before the first, holding them; name), ungroup (track: a group; its tracks go where it went), output (track, output: a group's track number or "master": where its strip goes), freeze (renders the track's timeline through its modules and plays that instead: lighter on the CPU; refused when it has no instrument or nothing on the timeline; its modules and clips can't change until unfreeze), unfreeze, flatten (a frozen track becomes an audio track for good: the sampler plays the frozen audio as one clip from bar 1; its modules, clips and their automation go; name, fader, pan, sends, output, strip tone and width stay; one undo step; it sounds when playback starts at or before bar 1). These answer with every track: {track, name, group?, output, frozen?}.`,
+    description: `Work on a track: rename, color (1–8 or #rrggbb), editor (auto, roll, steps, tracker; lock: true keeps it), duplicate, move (to; copy: true for a copy), clear (everything on it), stop (its clip), back_to_timeline (hand it back from GROOVE), bounce (render to a new audio clip with the export renderer: what clip (track + slot), scene (the row \`scene\`, default the selected one) or loop (the timeline loop brace); for scene and loop only \`track\`, or every track with all_tracks: true; tap post-fx or post-fader; tail_seconds 0–30; into_track + into_slot: an empty slot, default the first empty track in the same row; stops playback while it renders). Volume, pan, mute and solo are set_track. Structure (up to ${MAX_TRACKS} tracks; a group is a track and counts): add (a new empty track; at: its position from 1, default after the selected one; name), add_group (the same, a group: a bus strip with no instrument or clips that its tracks play through), delete (track; a group's tracks stay and go where it went), group (tracks: a list of track numbers → a new group before the first, holding them; name), ungroup (track: a group; its tracks go where it went), output (track, output: a group's track number or "master": where its strip goes), freeze (renders the track's timeline through its modules and plays that instead: lighter on the CPU; only the track and the tracks it hears as a sidechain render, up to the end of its last region plus a tail, so it is quick even in a long song; stops playback while it renders; refused when it has no instrument or nothing on the timeline; its modules and clips can't change until unfreeze; a render that fails answers ok: false with error (render_timeout, module_stopped, module_not_ready, cancelled), stage, module, progress, retryable and recovery, and leaves the track as it was), unfreeze, flatten (a frozen track becomes an audio track for good: the sampler plays the frozen audio as one clip from bar 1; its modules, clips and their automation go; name, fader, pan, sends, output, strip tone and width stay; one undo step; it sounds when playback starts at or before bar 1). These answer with every track: {track, name, group?, output, frozen?}.`,
     inputSchema: obj({ action: enumOf(TRACK_ACTIONS), track: T, at: T, tracks: { type: 'array', minItems: 1, maxItems: MAX_TRACKS, items: T }, output: { type: ['integer', 'string'], description: 'the track number of a group, or "master"' }, name: { type: 'string', maxLength: 12 }, color: { type: ['string', 'integer'] }, editor: enumOf(['auto', 'roll', 'steps', 'tracker']), lock: { type: 'boolean' }, to: T, copy: { type: 'boolean' }, what: enumOf(['clip', 'scene', 'loop']), slot: S, scene: S, all_tracks: { type: 'boolean' }, tap: enumOf(['post-fx', 'post-fader']), tail_seconds: { type: 'number', minimum: 0, maximum: 30 }, into_track: T, into_slot: S }, ['action']),
     run(store, a) {
       const act = oneOf(a.action, TRACK_ACTIONS, 'action');
@@ -366,26 +368,38 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'project',
-    description: 'The project as a whole: new (empty), demo (the demo song), starter (a small groove), open (json: a wubl project file\'s text), save (returns the project file\'s text and downloads it for the person), export_audio (mode: song, scene, scenes or timeline; renders a WAV and downloads it). Replacing the project is one undo step.',
-    inputSchema: obj({ action: enumOf(PROJECT_ACTIONS), json: { type: 'string' }, mode: enumOf(['song', 'scene', 'scenes', 'timeline']), download: { type: 'boolean' } }, ['action']),
+    description: 'The project as a whole: new (empty), demo (the demo song), starter (a small groove); each of these keeps the song as a new project, so the open one stays as it was; '
+      + 'open (exactly one of json: a .wubl.json file\'s text; data: a .wubl.zip or .wubl.json file\'s bytes as base64, up to ~11 MB; url: http(s), fetched by the page, so the server must allow CORS; use it for bigger files): '
+      + 'the modules written here, samples and copies of modules loaded by address that the file carries are kept in this browser, the song goes on screen as a new project in PROJECTS (the one that was open keeps what it had), and it returns what came in (modules, samples) and what did not (skipped: used but not in the file, they stay stopped or silent; refused: samples the full store would not keep). '
+      + 'save (downloads the song file for the person: a .wubl.zip carrying the modules written here, copies of modules loaded by address and the samples when it uses any, else a .wubl.json; returns the project\'s JSON; with_data: true also returns data, the zip\'s bytes as base64, when it is under ~11 MB: ask for it only to hand the file on, it is large), '
+      + 'export_audio (mode: song, scene, scenes or timeline; renders a WAV and downloads it). Replacing the project is one undo step.',
+    inputSchema: obj({ action: enumOf(PROJECT_ACTIONS), json: { type: 'string' }, data: { type: 'string' }, url: { type: 'string' }, mode: enumOf(['song', 'scene', 'scenes', 'timeline']), download: { type: 'boolean' }, with_data: { type: 'boolean' } }, ['action']),
     async run(store, a) {
       const act = oneOf(a.action, PROJECT_ACTIONS, 'action');
       switch (act) {
-        case 'new': store.replaceProject(emptyProject()); break;
-        case 'demo': store.replaceProject(demoProject()); store.usePreset('ARRANGE'); break;
-        case 'starter': store.replaceProject(starterProject()); store.usePreset('COMPOSE'); break;
+        // Each starts a new project: the one that was open keeps what it had.
+        case 'new': await startProject(store, emptyProject()); break;
+        case 'demo': await startProject(store, demoProject()); store.usePreset('ARRANGE'); break;
+        case 'starter': await startProject(store, starterProject()); store.usePreset('COMPOSE'); break;
         case 'open': {
-          let raw: unknown;
-          try { raw = JSON.parse(str(a.json, 'json', 16 * 1024 * 1024)); } catch { throw new ToolError('json is not valid JSON'); }
-          const p = checkProject(raw);
-          if (typeof p === 'string') throw new ToolError(`not a wubl project: ${p}`);
-          store.replaceProject(normalizeProject(p));
-          break;
+          const given = (['json', 'data', 'url'] as const).filter((k) => a[k] != null);
+          if (given.length !== 1) throw new ToolError(given.length ? `open takes one of json, data or url, not ${given.join(' and ')}` : 'open needs json (a .wubl.json file\'s text), data (a song file\'s bytes as base64) or url');
+          const bytes = a.json != null ? new TextEncoder().encode(str(a.json, 'json', 16 * 1024 * 1024))
+            : a.data != null ? new Uint8Array(fromBase64(a.data))
+            : new Uint8Array((await fetchBytes(a.url, 'song')).bytes);
+          let r: OpenedNote;
+          try { r = await openSongFile(store, bytes); } catch (e) { throw e instanceof ToolError ? e : new ToolError(e instanceof Error ? e.message : String(e)); }
+          return { ok: true, name: store.project.name, tracks: store.project.tracks.filter((t) => t.instrument).length, modules: r.modules, samples: r.samples, skipped: r.skipped, refused: r.refused, note: openedNote(r) };
         }
         case 'save': {
           const text = JSON.stringify(store.project, null, 1);
-          if (a.download !== false) downloadBlob(new Blob([text], { type: 'application/json' }), `${fileName(store)}.wubl.json`);
-          return { ok: true, file: `${fileName(store)}.wubl.json`, json: text };
+          const f = await songFile(store.project);
+          if (a.download !== false) downloadBlob(new Blob([f.bytes as BlobPart], { type: f.type }), f.name);
+          const zip = f.name.endsWith('.zip');
+          // The whole answer (the json too) stays under the MCP body cap.
+          const fits = base64Length(f.bytes.length) + text.length <= MAX_BASE64;
+          const data = !zip || a.with_data !== true ? {} : fits ? { data: toBase64(f.bytes) } : { data_left_out: `the zip is ${Math.round(f.bytes.length / 104857.6) / 10} MB, over the ~11 MB that fits as base64${a.download !== false ? ': the person has the download' : ''}` };
+          return { ok: true, file: f.name, bytes: f.bytes.length, json: text, modules: f.modules, samples: f.samples, ...data, ...(f.missing.length ? { missing: f.missing } : {}) };
         }
         case 'export_audio': {
           const mode = opt(a.mode, (v) => oneOf(v, ['song', 'scene', 'scenes', 'timeline'] as const, 'mode')) ?? 'song';

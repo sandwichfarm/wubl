@@ -90,6 +90,7 @@ const moduleSection = (m, forDevs) => {
   if (d.voices?.length) facts.push(`${d.voices.length} voices (${d.voices.join(', ')})`);
   if (d.noteFx?.length) facts.push(`note FX: ${d.noteFx.map((f) => f.name).join(', ')}`);
   if (d.sidechain) facts.push('takes a sidechain input');
+  if (d.presets?.length) facts.push(`${d.presets.length} factory presets (${d.presets.map((p) => p.name).join(', ')})`);
   if (d.surface) facts.push(forDevs ? `surface ${d.surface.w}×${d.surface.h}` : 'draws its own screen');
   let s = `## ${m.title}\n\n`;
   if (m.blurb) s += `${forDevs ? m.blurb : plain(m.blurb)}\n\n`;

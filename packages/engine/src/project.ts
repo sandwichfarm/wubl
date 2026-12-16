@@ -3,6 +3,7 @@ import { checkArrangement, mixStrip, normalizeArrangement, type Arrangement } fr
 import { TICKS_PER_BAR, TICKS_PER_STEP } from './time.ts';
 import { checkAudio, normalizeAudio, type AudioClip } from './audio.ts';
 import { normalizeContext, type ProjectContext } from './context.ts';
+import { normalizeMeta, type ProjectMeta } from './meta.ts';
 import { checkKeymap, normalizeKeymap, type Keymap } from './keymap.ts';
 import { RING_RETURNS, RING_TRACKS } from './mix.ts';
 import { normalHpf, normalLpf, normalWidth, type SlotMs, type StripSettings } from './strip.ts';
@@ -210,6 +211,8 @@ export interface Project {
   readonly masterEffects?: readonly DeviceRef[];
   /** The creative context: brief, roles, notes and decisions, sections, motifs, locks, variants (`context.ts`). */
   readonly context?: ProjectContext;
+  /** Who made it, tags, a few words (meta.ts). The title is `name`. */
+  readonly meta?: ProjectMeta;
 }
 
 export const TRACK_COLORS = ['#FF6B1A', '#3D7BFF', '#1FD18A', '#9B5CFF', '#FFD21F', '#19D3E6', '#FF3DA8', '#F4F4F4'] as const;
@@ -330,6 +333,7 @@ export function normalizeProject(p: Project): Project {
     masterEffects: Array.isArray(p.masterEffects) ? p.masterEffects.slice(0, BUS_FX).map(normalizeRef) : [],
     ...(p.arrangement ? { arrangement: dropOrphanAutomation(normalizeArrangement(p.arrangement, p.tracks.length)!, p.tracks, p) } : {}),
     ...contextField(p.context),
+    meta: normalizeMeta(p.meta),
     scenes: p.scenes.map((s, i) => {
       const { follow, ...rest } = s ?? {};
       return {
