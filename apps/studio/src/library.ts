@@ -6,6 +6,7 @@ import { emptyProject, type Project } from '@wubl/engine';
 import { downloadBlob, idbKV } from './persist.ts';
 import { loadLocalModule, type LocalModule } from './modules.ts';
 import { addressKinds, localKinds, needsZip, packSong, songSamples, unpackSong, type AddressCopy, type SampleBytes } from './song-file.ts';
+import type { ConvFile, Imported } from './agent/conversation-file.ts';
 import { getSample, sampleInfo } from './samples.ts';
 import { Library, type ProjectInfo, type VersionInfo } from './projects.ts';
 import { stampCreated, withInfo, type InfoFields } from './project-info.ts';
@@ -127,6 +128,8 @@ export interface SavedSong {
   /** Modules that went in (written here or loaded by address). */
   readonly modules: number;
   readonly samples: number;
+  /** Agent conversations that went in (only when asked for). */
+  readonly conversations: number;
   /** Modules and samples the song uses that could not go in. */
   readonly missing: readonly string[];
 }
@@ -140,11 +143,27 @@ let addressCopies: AddressCopies = async () => null;
 /** The studio says where address copies come from (see modules.ts). */
 export function setAddressCopies(f: AddressCopies): void { addressCopies = f; }
 
+/** Where a song file's agent conversations come from and go to (the AGENT panel, see App.svelte). */
+export interface SongConversations {
+  /** The conversations of a project, as files. */
+  collect(project: string | null): Promise<ConvFile[]>;
+  /** Keep conversations that came with a song file in that project; returns how many were kept. */
+  keep(list: readonly Imported[], project: { id: string; name: string }): Promise<number>;
+}
+let songConversations: SongConversations | null = null;
+export function setSongConversations(c: SongConversations | null): void { songConversations = c; }
+
+export interface SongFileOptions {
+  /** Put this project's agent conversations in the file (it is then a .wubl.zip); null: an unsaved song's. Left out (off) unless the person asks. */
+  readonly conversationsOf?: string | null;
+}
+
 /**
  * The song as a file: `.wubl.json` when it needs nothing from this browser profile, `.wubl.zip` with the modules
- * (written here or loaded by address) and the samples it uses inside otherwise (see song-file.ts).
+ * (written here or loaded by address) and the samples it uses inside otherwise (see song-file.ts). With
+ * `conversationsOf`, that project's agent conversations go in too.
  */
-export async function songFile(p: Project): Promise<SavedSong> {
+export async function songFile(p: Project, opts: SongFileOptions = {}): Promise<SavedSong> {
   const modules = new Map<string, LocalModule>();
   const samples = new Map<string, SampleBytes>();
   const addresses = new Map<string, AddressCopy>();
@@ -163,12 +182,13 @@ export async function songFile(p: Project): Promise<SavedSong> {
     const c = await addressCopies(a).catch(() => null);
     if (c) addresses.set(a, c); else missing.push(a);
   }
-  return { ...packSong(p, { modules, samples, addresses }, fileName(p.name)), missing };
+  const conversations = opts.conversationsOf !== undefined && songConversations ? await songConversations.collect(opts.conversationsOf) : [];
+  return { ...packSong(p, { modules, samples, addresses, conversations }, fileName(p.name)), missing };
 }
 
 /** Download the song (see songFile). */
-export async function downloadProject(p: Project): Promise<SavedSong> {
-  const f = await songFile(p);
+export async function downloadProject(p: Project, opts: SongFileOptions = {}): Promise<SavedSong> {
+  const f = await songFile(p, opts);
   downloadBlob(new Blob([f.bytes as BlobPart], { type: f.type }), f.name);
   return f;
 }
@@ -178,7 +198,7 @@ const list = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} a
 
 /** One line for the flash after a save. */
 export function savedNote(f: SavedSong): string {
-  const parts = [f.modules ? count(f.modules, 'module') : '', f.samples ? count(f.samples, 'sample') : ''].filter(Boolean);
+  const parts = [f.modules ? count(f.modules, 'module') : '', f.samples ? count(f.samples, 'sample') : '', f.conversations ? count(f.conversations, 'agent conversation') : ''].filter(Boolean);
   const gone = f.missing.length ? ` · ${f.missing.length} ${f.missing.length === 1 ? 'is' : 'are'} not on this machine and stayed out` : '';
   return `saved ${f.name}${parts.length ? ` with ${list(parts)}` : ''}${gone}`;
 }
@@ -188,6 +208,8 @@ export interface OpenedNote {
   readonly name: string;
   readonly modules: number;
   readonly samples: number;
+  /** Agent conversations that came with it, kept in the new project. */
+  readonly conversations: number;
   /** Modules written elsewhere and samples the song uses that neither came with it nor are here: they stay stopped or silent. */
   readonly skipped: number;
   /** Samples the store refused (it is full): the clips that use them stay silent. */
@@ -198,7 +220,7 @@ export interface OpenedNote {
 
 /** One line for the flash after an open. */
 export function openedNote(r: OpenedNote): string {
-  const parts = [r.modules ? count(r.modules, 'module') : '', r.samples ? count(r.samples, 'sample') : ''].filter(Boolean);
+  const parts = [r.modules ? count(r.modules, 'module') : '', r.samples ? count(r.samples, 'sample') : '', r.conversations ? count(r.conversations, 'agent conversation') : ''].filter(Boolean);
   const skipped = r.skipped ? ` · ${count(r.skipped, 'module or sample', 'modules or samples')} it uses ${r.skipped === 1 ? 'is' : 'are'} not on this machine` : '';
   const refused = r.refused.length ? ` · ${count(r.refused.length, 'sample')} not kept: ${r.refused[0]}` : '';
   return `opened ${r.name} as a new project${parts.length ? ` with ${list(parts)}` : ''}${skipped}${refused}`;
@@ -218,7 +240,12 @@ export async function openSongFile(store: Store, file: Blob | Uint8Array): Promi
   let skipped = 0;
   for (const k of localKinds(s.project)) if (!s.modules.has(k) && !(await loadLocalModule(k))) skipped++;
   for (const id of songSamples(s.project)) if (!s.samples.has(id) && !(await getSample(id))) skipped++;
-  return { name: store.project.name, modules: s.modules.size + s.addresses.size, samples: s.samples.size - refused.length, skipped, refused, project };
+  // Conversations that came with it belong to the new project (a failure to keep them doesn't undo the open).
+  let conversations = 0;
+  if (s.conversations.length && songConversations) {
+    try { conversations = await songConversations.keep(s.conversations, { id: project.id, name: project.name }); } catch { /* the song is open; its conversations are not */ }
+  }
+  return { name: store.project.name, modules: s.modules.size + s.addresses.size, samples: s.samples.size - refused.length, conversations, skipped, refused, project };
 }
 
 /**

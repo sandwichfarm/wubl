@@ -14,7 +14,7 @@
   import Menu, { type MenuItem } from './Menu.svelte';
 
   let { store, onopen, onsavefile, onsaveversion, oncopy, onexport, onprojects, onexportdialog, onimport, oninfo }: {
-    store: Store; onopen: () => void; onsavefile: () => void; onsaveversion: () => void; oncopy: () => void; onexport: (mode: 'song' | 'scene' | 'scenes') => void;
+    store: Store; onopen: () => void; onsavefile: (o?: { conversations?: boolean }) => void; onsaveversion: () => void; oncopy: () => void; onexport: (mode: 'song' | 'scene' | 'scenes') => void;
     onprojects: () => void; onexportdialog: () => void; onimport: () => void; oninfo: () => void;
   } = $props();
 
@@ -78,7 +78,8 @@
         { label: 'Selected scene', run: () => onexport('scene') },
         { label: 'Bounce to a clip…', hint: '⌘B', run: () => store.openBounce() },
         { label: 'EXPORT · FILE', header: true },
-        { label: 'Song file (.wubl)', hint: '⌘⇧S', run: onsavefile },
+        { label: 'Song file (.wubl)', hint: '⌘⇧S', run: () => onsavefile() },
+        { label: 'Song file with agent conversations', title: 'a .wubl.zip that also carries this project\'s agent conversations (plain text: read them before you share the file); opening it brings them into the new project', run: () => onsavefile({ conversations: true }) },
         { label: 'Copy song to clipboard', run: oncopy },
       ] },
       { label: store.saveState === 'off' ? '○ not kept as a project' : store.saveState === 'pending' ? '● saving…' : '● saved · autosave on', note: true },

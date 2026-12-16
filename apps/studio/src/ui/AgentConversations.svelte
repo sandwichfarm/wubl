@@ -5,6 +5,7 @@
   import { when } from '../projects.ts';
   import { downloadBlob } from '../persist.ts';
   import { openMenu, SEP } from './gesture.ts';
+  import { fileNameOf } from '../agent/conversation-file.ts';
 
   let { store }: { store: Store } = $props();
   const a = $derived(agentPanel(store));
@@ -34,10 +35,26 @@
       { label: 'Open', run: () => void a.open(m.id) },
       { label: 'Rename', hint: 'dbl-click', run: () => (renaming = m.id) },
       { label: m.pinned ? 'Unpin' : 'Pin', hint: 'never cleared', on: m.pinned, run: () => void a.pin(m.id, !m.pinned) },
-      { label: 'Export as JSON', run: () => void a.exportJson(m.id).then((j) => downloadBlob(new Blob([j], { type: 'application/json' }), `${m.title.replace(/[^\w -]+/g, '').trim() || 'conversation'}.json`)) },
+      { label: 'Export as JSON', run: () => void a.exportJson(m.id).then((j) => downloadBlob(new Blob([j], { type: 'application/json' }), fileNameOf(m.title))) },
       SEP,
       { label: 'Delete', danger: true, run: () => void a.remove(m.id) },
     ]);
+  }
+  let picker: HTMLInputElement;
+  async function importPicked(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const files = [...(input.files ?? [])];
+    input.value = '';
+    if (!files.length) return;
+    const r = await a.importFiles(files);
+    store.flash([r.kept ? `imported ${r.kept} conversation${r.kept === 1 ? '' : 's'} into ${projectName || 'this song'}` : '', ...r.failed].filter(Boolean).join(' · ') || 'nothing imported');
+  }
+  async function exportShown() {
+    const { json, count } = await a.exportMany(shown.map((m) => m.id));
+    if (!count) { store.flash('no conversations to export'); return; }
+    const name = a.scope === 'all' ? 'all' : projectName || 'song';
+    downloadBlob(new Blob([json], { type: 'application/json' }), fileNameOf(`${name} conversations`));
+    store.flash(`exported ${count} conversation${count === 1 ? '' : 's'}`);
   }
   function rename(e: Event, id: string) { const v = (e.currentTarget as HTMLInputElement).value; renaming = null; void a.rename(id, v); }
 </script>
@@ -47,7 +64,9 @@
     <div class="warn" data-cleared>Cleared <b>{a.cleared.count} old conversation{a.cleared.count === 1 ? '' : 's'}</b> ({size(a.cleared.bytes)}) to stay inside the budget. Oldest first; pinned ones are kept. <button class="btn" onclick={() => (a.cleared = null)}>OK</button></div>
   {/if}
   <div class="search"><input placeholder="search conversations" aria-label="Search conversations" bind:value={q} onkeydown={stop} /></div>
-  <div class="kv pad"><span class="seg"><button class:on={a.scope === 'project'} data-scope-project onclick={() => (a.scope = 'project')}>THIS PROJECT</button><button class:on={a.scope === 'all'} data-scope-all onclick={() => (a.scope = 'all')}>ALL</button></span><span class="note pn">{a.scope === 'project' ? projectName : ''}</span></div>
+  <div class="kv pad"><span class="seg"><button class:on={a.scope === 'project'} data-scope-project onclick={() => (a.scope = 'project')}>THIS PROJECT</button><button class:on={a.scope === 'all'} data-scope-all onclick={() => (a.scope = 'all')}>ALL</button></span><span class="note pn">{a.scope === 'project' ? projectName : ''}</span>
+    <span class="seg io"><button data-conv-import title="import conversation files (.json, exported here or from another wubl) into this project" onclick={() => picker.click()}>IMPORT</button><button data-conv-export disabled={!shown.length} title={`download the ${shown.length} conversation${shown.length === 1 ? '' : 's'} listed as one .json file`} onclick={() => void exportShown()}>EXPORT</button></span>
+    <input bind:this={picker} type="file" accept=".json,application/json" multiple hidden data-conv-file onchange={(e) => void importPicked(e)} /></div>
   <div class="rows">
     {#if !shown.length}<p class="note pad">{q ? 'Nothing matches.' : a.scope === 'project' ? 'No conversations in this project yet.' : 'No conversations yet.'}</p>{/if}
     {#each groups as [g, list] (g)}
@@ -104,6 +123,8 @@
   .seg { display: flex; gap: 1px; }
   .seg button, .mini { border: 0; border-radius: 2px; padding: 3px 5px; background: #1C1C22; color: var(--muted); font: 700 9px var(--mono); }
   .seg button.on { background: var(--text); color: var(--ground); }
+  .seg button:disabled { opacity: 0.4; }
+  .io { margin-left: auto; }
   .grp { padding: 8px 8px 3px; font: 700 8.5px var(--mono); letter-spacing: 0.12em; color: var(--muted); }
   .cv { padding: 5px 8px 6px; display: flex; flex-direction: column; gap: 2px; border-left: 2px solid transparent; cursor: default; }
   .cv:hover { background: #121217; }
