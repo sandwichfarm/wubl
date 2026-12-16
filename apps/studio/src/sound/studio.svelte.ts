@@ -31,6 +31,8 @@ import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Actor, type SoundSet
 import { ProceduralProvider, PROCEDURAL_ID } from './procedural.ts';
 import { ELEVENLABS_ID, ElevenLabsProvider, HttpSoundProvider } from './remote.ts';
 import type { SoundCapabilities, SoundProvider } from './provider.ts';
+import { LlmSoundProvider } from './llm.ts';
+import type { SoundKind } from '../agent/capabilities.ts';
 import { measureExtra, validate } from './validate.ts';
 
 export { SoundError, BriefError };
@@ -67,13 +69,15 @@ export class SoundWork {
   readonly jobs: Commissions;
   private readonly procedural = new ProceduralProvider();
   private remote: SoundProvider[] = [];
+  /** Models on the agent's connections that make sound (set by the agent panel, which holds the connections). */
+  private fromConnections: LlmSoundProvider[] = [];
 
   constructor(private readonly s: Store) {
     this.settings = loadSettings();
     this.configs = read<ProviderConfig[]>(PROVIDERS, []);
     this.buildProviders();
     this.jobs = new Commissions({
-      providers: () => [this.procedural, ...this.remote],
+      providers: () => [this.procedural, ...this.remote, ...this.fromConnections],
       settings: () => this.settings,
       mode: () => this.s.agentMode,
       project: () => openId() ?? 'unsaved',
@@ -112,6 +116,18 @@ export class SoundWork {
     this.jobs?.forgetCaps();
   }
 
+  /**
+   * The connections whose model makes sound and that the musician uses as a sound provider. A newly offered one starts
+   * enabled (choosing SOUND on the connection was the decision); remote and paid rules still apply to it.
+   */
+  setConnectionProviders(list: readonly LlmSoundProvider[]): void {
+    const fresh = list.filter((p) => !this.fromConnections.some((x) => x.id === p.id) && this.settings.enabled[p.id] === undefined);
+    this.fromConnections = [...list];
+    this.jobs?.forgetCaps();
+    if (fresh.length) this.setSettings({ enabled: { ...this.settings.enabled, ...Object.fromEntries(fresh.map((p) => [p.id, true])) } });
+    else this.version++;
+  }
+
   setSettings(patch: Partial<SoundSettings>): void {
     this.settings = { ...this.settings, ...patch };
     saveSettings(this.settings);
@@ -143,9 +159,9 @@ export class SoundWork {
   }
 
   /** Every provider, its capabilities and whether it can be used now. Never includes keys. */
-  async providers(): Promise<{ id: string; name: string; enabled: boolean; ready: boolean; why?: string; capabilities: SoundCapabilities | null }[]> {
+  async providers(): Promise<{ id: string; name: string; enabled: boolean; ready: boolean; why?: string; capabilities: SoundCapabilities | null; group: 'builtin' | 'service' | 'connection'; kind?: SoundKind; model?: string }[]> {
     const out = [];
-    for (const p of [this.procedural, ...this.remote]) {
+    for (const p of [this.procedural, ...this.remote, ...this.fromConnections]) {
       const cfg = this.configs.find((c) => c.id === p.id || (c.kind === 'elevenlabs' && p.id === ELEVENLABS_ID));
       let caps: SoundCapabilities | null = null, why: string | undefined;
       try { caps = await this.jobs.providerCaps(p.id); } catch (e) { why = e instanceof Error ? e.message : String(e); }
@@ -155,7 +171,8 @@ export class SoundWork {
       if (!why && needsKey) why = 'no key';
       if (!why && locked) why = 'keys are locked (AGENT › KEYS)';
       if (!why && caps?.execution === 'remote' && (this.settings.local_only || !this.settings.allow_remote)) why = 'remote generation is not allowed';
-      out.push({ id: p.id, name: p.name, enabled, ready: enabled && !why && !!caps, ...(why ? { why } : {}), capabilities: caps });
+      const group = p === this.procedural ? 'builtin' as const : p instanceof LlmSoundProvider ? 'connection' as const : 'service' as const;
+      out.push({ id: p.id, name: p.name, enabled, ready: enabled && !why && !!caps, ...(why ? { why } : {}), capabilities: caps, group, ...(p instanceof LlmSoundProvider ? { kind: p.kind, model: p.model } : {}) });
     }
     return out;
   }

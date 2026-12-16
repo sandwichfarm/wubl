@@ -7,6 +7,7 @@
 import type { JsonSchema } from './tools.ts';
 import { parseRetryAfter, type Failure } from './retry.ts';
 import { fromChat } from './usage.ts';
+import { parseModelInfo, type ModelInfo } from './capabilities.ts';
 
 export type ProviderId = 'anthropic' | 'openrouter' | 'openai' | 'chatgpt-plan' | 'gemini' | 'xai' | 'groq' | 'mistral' | 'deepseek' | 'ollama' | 'custom';
 
@@ -104,6 +105,19 @@ export async function listModels(p: Provider, key: string, baseURL?: string, sig
   if (!res.ok) throw await failure(res);
   const j = (await res.json()) as { data?: { id: string }[] };
   return (j.data ?? []).map((m) => m.id.replace(/^models\//, '')).sort();
+}
+
+/**
+ * The provider's models with what it says about each. OpenRouter describes modalities and tool support, and its default
+ * list holds only text-output models, so `output_modalities=all` asks for the music, voice and speech models too. Every
+ * other provider gives ids only (capabilities then come from agent/capabilities.ts's other sources).
+ */
+export async function listModelInfo(p: Provider, key: string, baseURL?: string, signal?: AbortSignal): Promise<ModelInfo[]> {
+  if (p.id !== 'openrouter') return (await listModels(p, key, baseURL, signal)).map((id) => ({ id, input: [], output: [], tools: null }));
+  const res = await fetch(`${(baseURL || p.baseURL).replace(/\/+$/, '')}/models?output_modalities=all`, { headers: headers(p, key), signal });
+  if (!res.ok) throw await failure(res);
+  const j = (await res.json()) as { data?: unknown[] };
+  return (Array.isArray(j.data) ? j.data : []).map(parseModelInfo).filter((m): m is ModelInfo => m !== null).sort((a, b) => a.id.localeCompare(b.id));
 }
 
 /** A part of a user message: text, a picture or a sound (OpenAI-style content parts). */

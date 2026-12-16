@@ -9,7 +9,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { Store } from '../state.svelte.ts';
 import { SYSTEM_PROMPT } from './prompt.ts';
-import { runTool, TOOLS } from './tools.ts';
+import { runTool, TOOLS, type AgentTool, type ToolOutcome } from './tools.ts';
 import { chat, failureOf, provider, ProviderError } from './providers.ts';
 import { parseRetryAfter, withRetry, type Failure, type Waiting } from './retry.ts';
 import { estimate, fromAnthropic, type RequestRecord, type Usage } from './usage.ts';
@@ -27,8 +27,21 @@ export interface PlanAuth { token(force?: boolean): Promise<string> }
 export const DEFAULT_MODEL = 'claude-opus-5-5';
 export type { Entry as AgentEntry } from './conversations.ts';
 
-const tools: Anthropic.Beta.BetaTool[] = TOOLS.map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema as Anthropic.Beta.BetaTool.InputSchema }));
+const anthropicTools = (list: readonly AgentTool[]): Anthropic.Beta.BetaTool[] => list.map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema as Anthropic.Beta.BetaTool.InputSchema }));
 const READS = new Set(TOOLS.filter((t) => t.readOnly).map((t) => t.name));
+
+/**
+ * How a conversation differs when it is a sub-agent's (agent/delegate.ts): its own tools (no delegate, maybe read-only),
+ * its own instructions, and a tool runner that waits its turn to write. The chat agent's conversation uses the defaults.
+ */
+export interface ConvOptions {
+  readonly tools?: readonly AgentTool[];
+  readonly system?: string;
+  readonly run?: (name: string, input: unknown) => Promise<ToolOutcome>;
+}
+
+/** Called when a chat agent's conversation is stopped: running sub-agents stop with it. */
+export const stopHooks = new Set<() => void>();
 
 /** One conversation. `send` runs the tool loop until the model ends its turn, reporting each step through `onChange`. */
 export class Conversation {
@@ -52,7 +65,18 @@ export class Conversation {
    */
   turn: { readonly start: number; readonly before: number; after: number | null; readonly t0: number } | null = null;
 
-  constructor(private readonly store: Store, meta: ConvMeta, body: ConvBody | null, private readonly onChange: (c: Conversation) => void) {
+  private readonly toolList: readonly AgentTool[];
+  private readonly claudeTools: Anthropic.Beta.BetaTool[];
+  private readonly system: string;
+  private readonly runner: (name: string, input: unknown) => Promise<ToolOutcome>;
+  private readonly sub: boolean;
+
+  constructor(private readonly store: Store, meta: ConvMeta, body: ConvBody | null, private readonly onChange: (c: Conversation) => void, opts: ConvOptions = {}) {
+    this.toolList = opts.tools ?? TOOLS;
+    this.claudeTools = anthropicTools(this.toolList);
+    this.system = opts.system ?? SYSTEM_PROMPT;
+    this.runner = opts.run ?? ((name, input) => runTool(store, name, input));
+    this.sub = !!opts.tools;
     this.meta = meta;
     this.entries = [...(body?.entries ?? [])];
     this.history = [...(body?.history ?? [])];
@@ -63,7 +87,10 @@ export class Conversation {
 
   get id(): string { return this.meta.id; }
   get busy(): boolean { return this.abort !== null; }
-  stop(): void { this.abort?.abort(); }
+  stop(): void {
+    this.abort?.abort();
+    if (!this.sub) for (const h of stopHooks) h();
+  }
   /** What is saved: media (renders, spectrograms) is left out, it was for the model's eyes once. */
   body(): ConvBody {
     const history = this.history.map((t) => (t.role === 'tool' && t.results.some((r) => r.media) ? { ...t, results: t.results.map(({ media: _m, ...r }) => r) } : t));
@@ -116,7 +143,7 @@ export class Conversation {
         for (const call of reply.calls) {
           const at = this.entries.length;
           this.push({ kind: 'tool', name: call.name, input: call.input, done: false });
-          const r = call.input === undefined ? { ok: false as const, error: 'arguments were not valid JSON' } : await runTool(this.store, call.name, call.input);
+          const r = call.input === undefined ? { ok: false as const, error: 'arguments were not valid JSON' } : await this.runner(call.name, call.input);
           // A new object, so the panel sees the call finish.
           const content = JSON.stringify(r.ok ? r.result : { error: r.error });
           const tokens = estimate(JSON.stringify(call.input ?? {})) + estimate(content);
@@ -182,8 +209,8 @@ export class Conversation {
     const res = await client.beta.messages.create({
       model: modelOf(conn),
       max_tokens: 16000,
-      system: SYSTEM_PROMPT,
-      tools,
+      system: this.system,
+      tools: this.claudeTools,
       messages: toAnthropic(this.history, ok),
       cache_control: { type: 'ephemeral' },
       output_config: { effort: conn.effort },
@@ -200,7 +227,7 @@ export class Conversation {
   }
 
   private async askChat(conn: Connection, key: string, signal: AbortSignal, ok: Accepts): Promise<Reply> {
-    const c = await chat(provider(conn.provider), key, conn.baseURL, modelOf(conn), [{ role: 'system', content: SYSTEM_PROMPT }, ...toChat(this.history, ok)], TOOLS, signal);
+    const c = await chat(provider(conn.provider), key, conn.baseURL, modelOf(conn), [{ role: 'system', content: this.system }, ...toChat(this.history, ok)], this.toolList, signal);
     const calls: Call[] = (c.message.tool_calls ?? []).map((t) => {
       let input: unknown;
       try { input = JSON.parse(t.function.arguments || '{}'); } catch { input = undefined; }
@@ -214,7 +241,7 @@ export class Conversation {
 
   /** ChatGPT plan: the Responses API, the whole history resent. An access token refused early is refreshed once and the request sent again. */
   private async askPlan(conn: Connection, auth: PlanAuth, signal: AbortSignal): Promise<Reply> {
-    const b = respBody(modelOf(conn), SYSTEM_PROMPT, toResponses(this.history), TOOLS);
+    const b = respBody(modelOf(conn), this.system, toResponses(this.history), this.toolList);
     try { return await respond(await auth.token(), b, signal); }
     catch (e) {
       if (e instanceof ProviderError && e.status === 401 && !e.detail.code) return respond(await auth.token(true), b, signal);

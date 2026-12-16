@@ -27,6 +27,7 @@ import { COMPOSE_TOOLS } from './tools-compose.ts';
 import { outputLabel, RETURN_TOOLS } from './tools-structure.ts';
 import { WORKBENCH_TOOLS } from './tools-workbench.ts';
 import { SOUND_READ, SOUND_TOOLS } from './tools-sound.ts';
+import { DELEGATE_TOOLS } from './tools-delegate.ts';
 import { PERFORMANCE_TOOLS, performanceOut } from './tools-performance.ts';
 import { bindReturns, busesOut, CHAIN_ARG, chain0, chainLabel, chainWords, latencyMs, moduleIn, sendsOut, setStrip, STRIP_ARG, stripOut } from './routing.ts';
 
@@ -321,6 +322,7 @@ export const TOOLS: readonly AgentTool[] = [
   ...WORKBENCH_TOOLS,
   ...PROPOSAL_TOOLS,
   ...SOUND_TOOLS,
+  ...DELEGATE_TOOLS,
   ...PERFORMANCE_TOOLS,
 ];
 
@@ -328,7 +330,7 @@ export const TOOLS: readonly AgentTool[] = [
 export type ToolOutcome = { ok: true; result: unknown; media?: readonly Media[] } | { ok: false; error: string };
 
 /** Tools that change nothing in the project but aren't read-only (they play, select or arrange panes): fine in SUGGEST mode. */
-const SUGGEST_OK = new Set(['transport', 'select', 'layout']);
+const SUGGEST_OK = new Set(['transport', 'select', 'layout', 'delegate']);
 /** Read actions of tools that also edit: fine in SUGGEST mode (the guard still refuses any edit). */
 const READ_ACTIONS: Readonly<Record<string, readonly string[]>> = {
   brief: ['get'], sections: ['list'], variant: ['list', 'diff'], history: ['list'], automation: ['list'], tempo: ['list'],
@@ -373,7 +375,8 @@ async function runToolInner(store: Store, name: string, input: unknown): Promise
     const blocked = tool.readOnly ? null : store.proposalBlock();
     if (blocked && !SUGGEST_OK.has(name) && !(typeof action === 'string' && READ_ACTIONS[name]?.includes(action))) return { ok: false, error: blocked };
     const before = store.project;
-    const readish = tool.readOnly || (typeof action === 'string' && !!NO_TXN[name]?.includes(action));
+    // delegate runs other agents' calls, each its own undo step: it must not wrap them in one transaction.
+    const readish = tool.readOnly || name === 'delegate' || (typeof action === 'string' && !!NO_TXN[name]?.includes(action));
     const result = readish ? await tool.run(store, args) : await store.transact(() => tool.run(store, args), { actor: 'agent', atomic: true });
     if (!readish) {
       const p = store.recordProposal(name, args, before);
