@@ -2,6 +2,18 @@
 
 One version for the whole of wubl: the studio, the desktop app and the packages on JSR (`@wubl/*`) and npm (`@wubl.one/*`). Each package also keeps its own CHANGELOG.md.
 
+## 0.7.1
+
+### Patch Changes
+
+- [#64](https://github.com/sandwichfarm/wubl/pull/64) [`12b503c`](https://github.com/sandwichfarm/wubl/commit/12b503cb213a808c19f141c4a3889f84e49e489e) Thanks [@dskvr](https://github.com/dskvr)! - A tidier mixer: every strip (tracks, groups, returns and the master) shares one row layout, so headers, effect chains, outputs, sends, pans, faders and mute/solo line up across the whole mixer. The chain and sends rows are as tall as the busiest strip needs, capped, and scroll past that. Names stay on one line with an ellipsis and scroll to their end while hovered, snapping back when the pointer leaves.
+
+## 0.7.0
+
+### Minor Changes
+
+- [#63](https://github.com/sandwichfarm/wubl/pull/63) [`e422555`](https://github.com/sandwichfarm/wubl/commit/e422555b60aa77b15f0e093d1f35809be86fc0ed) Thanks [@dskvr](https://github.com/dskvr)! - RECORD view (5): see the input before you record, see where the take will land, choose start (now or with the song), count-in and length, then review the take (trim, play, open in WAVE, slice, discard). The microphone prompt and a blocked microphone now say what to do.
+
 ## 0.6.0
 
 ### Minor Changes

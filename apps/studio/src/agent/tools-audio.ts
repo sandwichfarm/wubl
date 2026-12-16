@@ -383,8 +383,8 @@ export const AUDIO_TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'record',
-    description: 'Record takes from the live input (microphone or audio interface). arm (track): arms the track; the browser asks the person to allow the microphone, so it may fail until they do. disarm. start (track?, slot?: an empty slot, default the first empty one): records from the next launch quantum (starts the transport if stopped). stop (now?: true ends at once, else at the next launch quantum): resolves with the new audio clip. With ● REC on, launching an empty slot on the armed track records too.',
-    inputSchema: obj({ action: enumOf(RECORD_ACTIONS), track: T, slot: S, now: { type: 'boolean' } }, ['action']),
+    description: 'Record takes from the live input (microphone or audio interface). arm (track): arms the track; the browser asks the person to allow the microphone, so it may fail until they do. disarm. start (track?, slot?: an empty slot, default the first empty one; a track that plays notes sends the take to another track, as the result says; start: "song" (default) from the next launch quantum, starting the transport if stopped, or "now" at once; count_in: bars of metronome before a "song" start; bars: stop by itself after that many bars). stop (now?: true ends at once, else at the next launch quantum): resolves with the new audio clip. With ● REC on, launching an empty slot on the armed track records too.',
+    inputSchema: obj({ action: enumOf(RECORD_ACTIONS), track: T, slot: S, now: { type: 'boolean' }, start: enumOf(['song', 'now']), count_in: { type: 'integer', minimum: 0, maximum: 4 }, bars: { type: 'integer', minimum: 1, maximum: 64 } }, ['action']),
     async run(store, a) {
       const act = oneOf(a.action, RECORD_ACTIONS, 'action');
       switch (act) {
@@ -399,7 +399,9 @@ export const AUDIO_TOOLS: readonly AgentTool[] = [
           if (store.armed !== null) store.toggleArm(store.armed);
           return { ok: true, armed: null };
         case 'start': {
-          const r = await store.recordTake(opt(a.track, track0), opt(a.slot, slot0));
+          const start = a.start === undefined ? undefined : oneOf(a.start, ['song', 'now'] as const, 'start');
+          const num = (v: unknown, name: string, lo: number, hi: number) => { if (typeof v !== 'number' || !Number.isInteger(v) || v < lo || v > hi) throw new ToolError(`${name} must be a whole number ${lo}–${hi}`); return v; };
+          const r = await store.recordTake(opt(a.track, track0), opt(a.slot, slot0), { start, countIn: opt(a.count_in, (v) => num(v, 'count_in', 0, 4)), bars: opt(a.bars, (v) => num(v, 'bars', 1, 64)) });
           return r.ok ? { ok: true, track: r.track + 1, slot: r.slot + 1, phase: store.take?.phase ?? null } : failed(r);
         }
         case 'stop': {

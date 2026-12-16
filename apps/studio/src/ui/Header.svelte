@@ -13,7 +13,7 @@
 
   let { store, onopen, onsave, onexport, onprojects, onexportdialog, onimport }: { store: Store; onopen: () => void; onsave: () => void; onexport: (mode: 'song' | 'scene' | 'scenes') => void; onprojects: () => void; onexportdialog: () => void; onimport: () => void } = $props();
 
-  const VIEWS: [CentreView, string][] = [['groove', '1 GROOVE'], ['timeline', '2 TIMELINE'], ['mix', '3 MIX'], ['tracker', '4 TRACKER']];
+  const VIEWS: [CentreView, string][] = [['groove', '1 GROOVE'], ['timeline', '2 TIMELINE'], ['mix', '3 MIX'], ['tracker', '4 TRACKER'], ['record', '5 RECORD']];
   const loop = $derived(store.arrangement.loop);
   const beat = $derived(store.tick === null ? -1 : Math.floor(store.tick / PPQ) % 4);
   const lq = $derived(LAUNCH_QUANTA.findIndex((q) => q.ticks === store.project.launchQuantum));
@@ -37,7 +37,7 @@
       { label: 'Open file…', run: onopen },
       { label: 'Save', hint: '⌘S', run: onsave },
       { label: 'Import sample…', hint: '⌘I', run: onimport },
-      { label: store.take ? 'Stop the take' : 'Record a take', run: () => void (store.take ? store.stopTake() : store.recordTake()) },
+      { label: store.take ? 'Stop the take' : 'Record…', hint: '5', run: () => { if (store.take) void store.stopTake(); else store.openRecord(); } },
       { label: 'Bounce to audio…', hint: '⌘B', run: () => store.openBounce() },
       { label: 'Export… (mix or stems)', hint: '⌘E', run: onexportdialog },
       { label: store.hasTimeline ? 'Export song (timeline)' : 'Export song (scenes)', run: () => onexport('song') },
@@ -48,13 +48,21 @@
   }
 </script>
 
-<header>
+<header class:taking={!!store.take}>
   <div class="logo" aria-hidden="true">
     <svg width="16" height="10" viewBox="0 0 20 14"><path d="M1 7 Q4 0 7 7 T13 7 T19 7" fill="none" stroke="#0A0A0C" stroke-width="3" stroke-linecap="round" /></svg>
   </div>
   <nav aria-label="Centre view">
     {#each VIEWS as [v, label] (v)}
-      <button class:on={store.layout.centre.view === v && !store.layout.bottom.max} data-view-tab={v} onclick={() => { store.setLayout((l) => ({ ...l, centre: { view: v }, bottom: { ...l.bottom, max: false } })); store.focus = 'centre'; }}>{label}</button>
+      {#if v === 'record'}
+        {@const tk = store.take}
+        <!-- RECORD: while a take records, the tab shows it in every view (the time; click for RECORD). -->
+        <button class="rectab" class:on={store.layout.centre.view === v && !store.layout.bottom.max} class:taking={!!tk} data-view-tab={v} data-take-chip={tk?.phase}
+          title={tk ? `Recording into ${store.project.tracks[tk.track]?.name ?? ''} slot ${tk.slot + 1}: click for RECORD` : 'Record a take from the live input (5)'}
+          onclick={() => store.openRecord()}>{#if tk}●{tk.phase === 'waiting' ? ' IN' : `${Math.floor(tk.seconds / 60)}:${String(Math.floor(tk.seconds % 60)).padStart(2, '0')}`}{:else}5 <span class="long">RECORD</span><span class="short">●</span>{/if}</button>
+      {:else}
+        <button class:on={store.layout.centre.view === v && !store.layout.bottom.max} data-view-tab={v} onclick={() => { store.setLayout((l) => ({ ...l, centre: { view: v }, bottom: { ...l.bottom, max: false } })); store.focus = 'centre'; }}>{label}</button>
+      {/if}
     {/each}
   </nav>
   <div class="transport">
@@ -142,9 +150,14 @@
   .icon { border: 0; background: transparent; color: var(--soft); padding: 4px 6px; font: 800 12px var(--mono); }
   .icon:disabled { color: #4A4A55; }
   /* Measured (with HISTORY and the MIDI chip): the full header needs ~1600 px, the first compaction ~1440, the second ~1294; the third (FIND and HISTORY as icons) fits the 1180 minimum. */
-  @media (max-width: 1600px) { header :global(.chip) { padding: 0 6px; } nav button { padding: 0 7px; } .beats { display: none; } }
+  @media (max-width: 1600px) { header :global(.chip) { padding: 0 6px; } nav button { padding: 0 6px; } .beats { display: none; } }
   /* Narrow: the + goes, so +SONG takes no more room than POS. */
   @media (max-width: 1439px) { header :global(.song-in .k)::before { content: none; } }
   @media (max-width: 1439px) { header :global(.chip .k) { font-size: 8px; letter-spacing: 0.04em; } header :global(.chip) { padding: 0 4px; gap: 3px; } .transport { padding: 4px 3px; } .play, .tb { width: 24px; } .right { gap: 1px; padding: 0 3px; } }
-  @media (max-width: 1299px) { header :global(.chip.tap) { display: none; } .fw { display: none; } nav button { padding: 0 5px; } }
+  @media (max-width: 1299px) { header :global(.chip.tap) { display: none; } .fw { display: none; } nav button { padding: 0 4px; } }
+  nav .rectab.taking { background: var(--pink); color: #000; font-weight: 800; }
+  nav .rectab .short { display: none; color: var(--pink); }
+  /* While a take records the RECORD tab shows its time: TAP makes room (it fits again once the take ends). */
+  header.taking :global(.chip.tap) { display: none; }
+  @media (max-width: 1600px) { nav .long { display: none; } nav .rectab .short { display: inline; } }
 </style>

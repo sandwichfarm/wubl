@@ -19,9 +19,18 @@ import { AGENT_MODES, guardViolation, type AgentMode } from './agent/guard.ts';
 import { ToolError } from './agent/args.ts';
 import type { Summary as EarsSummary } from './ears.ts';
 import { withContext, withSlotShape, withStrip, resample, SAMPLE_RATE as STORE_RATE, type ProjectContext, type SlotPatch, type StripPatch } from '@wubl/engine';
-import { AudioWork, type BounceOptions, type BounceResult, type EditResult, type Fail, type MapMode, type MapResult, type PlaceResult, type SliceResult, type StretchResult, type TakeState } from './audio-work.ts';
+import { AudioWork, type BounceOptions, type BounceResult, type EditResult, type Fail, type MapMode, type MapResult, type PlaceResult, type SliceResult, type StretchResult, type TakeOptions, type TakeRecord, type TakeState } from './audio-work.ts';
 import type { EditOps } from './sample-edit.ts';
 import type { Keymap } from '@wubl/engine';
+
+/** The RECORD view's choices. */
+export interface RecordSetup {
+  readonly track: number | null;
+  readonly slot: number | null;
+  readonly start: 'song' | 'now';
+  readonly countIn: number;
+  readonly bars: number | null;
+}
 import { flattenTrack, stretchReady, type AudioPatch, type SliceMode } from './audio-clips.ts';
 import type { SampleInfo, SampleTags } from './samples.ts';
 
@@ -29,7 +38,7 @@ import type { SampleInfo, SampleTags } from './samples.ts';
 
 /** One automation lane: a module (by device id) and one of its params. */
 export type AutoSel = { device: string; param: string };
-export type CentreView = 'groove' | 'timeline' | 'mix' | 'tracker';
+export type CentreView = 'groove' | 'timeline' | 'mix' | 'tracker' | 'record';
 export type BottomView = 'roll' | 'steps' | 'tracker' | 'chain' | 'surface' | 'deck' | 'wave';
 export type RightView = 'params' | 'inspect' | 'surface' | 'agent' | 'ears' | 'brief' | 'bench' | 'samples';
 export type PaneId = 'left' | 'centre' | 'bottom' | 'right';
@@ -184,6 +193,12 @@ export class Store {
   armed = $state<number | null>(null);
   /** The take being recorded, or null. */
   take = $state.raw<TakeState | null>(null);
+  /** Takes recorded this session (the RECORD view's list), oldest first. */
+  takes = $state.raw<TakeRecord[]>([]);
+  /** The RECORD view's choices: where to record (null: the armed or selected track), how to start, count-in, length. */
+  recordSetup = $state.raw<RecordSetup>({ track: null, slot: null, start: 'song', countIn: 1, bars: null });
+  /** The take the RECORD view shows after recording (a clip id), or null. */
+  reviewTake = $state<string | null>(null);
   /** Clip id → 'rendering' while its stretch renders, or why it failed. Absent: idle. */
   stretching = $state.raw<Record<string, string>>({});
   /** The BOUNCE TO AUDIO dialog: what it opened on (⌘B, right-click › Bounce to audio…), or null when closed. */
@@ -1750,9 +1765,48 @@ export class Store {
     void this.armLive();
   }
   /** Record the live input into an empty slot (from the next launch quantum). See AudioWork.recordTake. */
-  recordTake(track?: number, slot?: number): Promise<{ ok: true; track: number; slot: number } | Fail> { return this.audioWork.recordTake(track, slot); }
+  recordTake(track?: number, slot?: number, o?: TakeOptions): Promise<{ ok: true; track: number; slot: number } | Fail> { return this.audioWork.recordTake(track, slot, o); }
   /** End the take at the next launch quantum (`now`: at once); resolves with the new clip. */
   stopTake(now = false): Promise<PlaceResult> { return this.audioWork.stopTake(now); }
+  /** Throw the recording take away (nothing is stored). */
+  cancelTake(): boolean { return this.audioWork.cancelTake(); }
+  /** Where a take would land, decided before recording (see AudioWork.takeTarget). */
+  takeTarget(track?: number, slot?: number) { return this.audioWork.takeTarget(track, slot); }
+  /** Peaks of the take recording now, one per input chunk. */
+  takePeaks(): readonly number[] { return this.audioWork.takePeaks(); }
+  /** Remove a recorded take's clip (its sample stays in SAMPLES). */
+  discardTake(clipId: string): { ok: true } | Fail {
+    if (this.reviewTake === clipId) this.reviewTake = null;
+    return this.audioWork.discardTake(clipId);
+  }
+
+  /**
+   * Open the RECORD view (FILE › Record…, 5, a cell's Record a take here), aimed at (track, slot) when given.
+   * Opening it turns the input on (which asks for the microphone); nothing records until REC.
+   */
+  openRecord(target?: { track: number; slot: number }): void {
+    if (target) this.recordSetup = { ...this.recordSetup, track: target.track, slot: target.slot };
+    if (this.layout.centre.view !== 'record') this.setLayout((l) => ({ ...l, centre: { view: 'record' }, bottom: { ...l.bottom, max: false } }));
+    this.focus = 'centre';
+    if (this.live === 'off' || this.live === 'denied') void this.armLive();
+  }
+
+  /** Leaving RECORD: let the microphone go unless a track is armed, a take records or a sidechain listens. */
+  leftRecord(): void {
+    if (this.armed !== null || this.take || this.project.tracks.some((t) => t.instrument?.sidechain === LIVE)) return;
+    if (this.live === 'on' || this.live === 'pending') this.disarmLive();
+  }
+
+  /** REC in the RECORD view: record with its choices (or stop the take, or at once when stopping already). */
+  async recordFromView(): Promise<void> {
+    if (this.take) { if (this.take.phase === 'waiting') this.cancelTake(); else void this.stopTake(this.take.phase === 'finishing'); return; }
+    const o = this.recordSetup;
+    const r = await this.recordTake(o.track ?? undefined, o.slot ?? undefined, { start: o.start, countIn: o.start === 'song' ? o.countIn : 0, bars: o.bars, launch: false });
+    if (!r.ok) return;
+    this.reviewTake = null;
+    const done = await this.audioWork.takeDone;
+    if (done?.ok) { this.reviewTake = done.clip; this.recordSetup = { ...this.recordSetup, track: null, slot: null }; }
+  }
   /** Bounce a clip, a scene row or the timeline loop to a new audio clip. */
   bounce(o: BounceOptions): Promise<BounceResult> { return this.audioWork.bounce(o); }
   /** An edited copy of a sample (trim, snap, fades, normalise, pitch shift keeping the length, reverse). */

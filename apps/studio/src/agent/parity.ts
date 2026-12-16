@@ -240,6 +240,8 @@ export const PARITY: readonly ParityRow[] = [
   { area: 'Objectives', action: 'List objectives', human: 'BRIEF › OBJECTIVES', tool: 'objective.list' },
   { area: 'Audio', action: 'Bounce to audio', human: 'right-click › Bounce to audio', tool: 'track.bounce' },
   { area: 'Audio', action: 'Arm / record a take', human: 'ARM, ● and launch', tool: 'record.arm', why: 'the agent arms; the browser asks the person for the mic' },
+  { area: 'Audio', action: 'Record a take: start now or with the song, count-in, fixed length', human: 'RECORD (5) › REC', tool: 'record.start' },
+  { area: 'Audio', action: 'Discard a take', human: 'RECORD › DISCARD', tool: 'clip.delete', why: 'the sample stays in SAMPLES' },
   // listening, composing and context (agent-native workstation)
   { area: 'Listening', action: 'Render a stretch and measure it (loudness, peak, balance, masking)', human: 'EARS › RENDER', tool: 'render_preview' },
   { area: 'Listening', action: 'Look closer: spectrum, masking, groove, dynamics, one stem, a reference sample', human: 'EARS pane', tool: 'analyse_audio' },
