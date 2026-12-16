@@ -1,43 +1,17 @@
 /**
  * Performance reports (LI-001 §13.2): every inference or change a module makes to a written
- * performance, as structured entries. Phase 0b carries them over the protocol; until then a device
- * keeps them in a `ReportCollector` (and tests read them there).
+ * performance, as structured entries kept in a `ReportCollector`. A device that declares `reports`
+ * and exposes its collector as `DeviceProcessor.reports` has the device core send them to the shell
+ * (protocol 0.5 `report`) after every render that added any, then clear it.
  *
  * Two rules: a module never drops or rewrites a note without an entry (`adjusted` for a performer's
  * decision, `limited` for a technical limit), and in FREE mode nothing is adjusted: infeasible
  * passages are played as written and reported `infeasible`. `PlayerModel.resolve` enforces both.
  */
 
-export type ReportKind = 'inferred' | 'adjusted' | 'infeasible' | 'limited';
-export const REPORT_KINDS: readonly ReportKind[] = ['inferred', 'adjusted', 'infeasible', 'limited'];
-
-export type PerformerMode = 'FREE' | 'ASSIST' | 'HUMAN';
-export const PERFORMER_MODES: readonly PerformerMode[] = ['FREE', 'ASSIST', 'HUMAN'];
-
-/** One entry: the shape of §13.2. JSON-safe. */
-export interface ReportEntry {
-  readonly kind: ReportKind;
-  /** What happened, for a person or an agent: "ride stroke moved to left hand during tom fill". */
-  readonly detail: string;
-  /** The event's id (note identity) when the host sends one; otherwise omitted. */
-  readonly event?: number;
-  readonly note?: number;
-  /** Absolute frame of the event (the render clock). */
-  readonly frame?: number;
-  readonly bar?: number;
-  readonly beat?: number;
-  /** The performer mode that made an `adjusted` decision. */
-  readonly mode?: PerformerMode;
-  /** What the writer could do instead (for `infeasible`). */
-  readonly suggestion?: string;
-}
-
-export interface ReportSummary {
-  readonly inferred: number;
-  readonly adjusted: number;
-  readonly infeasible: number;
-  readonly limited: number;
-}
+// The entry types are the wire types of protocol 0.5 (`report`), shared with the shell.
+import { MAX_REPORT_TEXT, PERFORMER_MODES, REPORT_KINDS, type PerformerMode, type ReportEntry, type ReportKind, type ReportSummary } from '@wubl/protocol';
+export { PERFORMER_MODES, REPORT_KINDS, type PerformerMode, type ReportEntry, type ReportKind, type ReportSummary };
 
 export interface PerformanceReport {
   readonly module: string;
@@ -49,7 +23,7 @@ export interface PerformanceReport {
   readonly dropped: number;
 }
 
-const MAX_DETAIL = 240;
+const MAX_DETAIL = MAX_REPORT_TEXT;
 
 /**
  * A bounded, allocation-light store of report entries. Adding is cheap enough for note-on time (never
@@ -59,7 +33,15 @@ export class ReportCollector {
   private readonly items: ReportEntry[] = [];
   private readonly counts: Record<ReportKind, number> = { inferred: 0, adjusted: 0, infeasible: 0, limited: 0 };
   private lost = 0;
+  private where: number | undefined = undefined;
   constructor(readonly module: string, readonly capacity = 256) {}
+
+  /**
+   * The frame given to entries added without one, until the next call (undefined: none). The device core
+   * sets it to the frame of each event it applies and of each stretch it renders, so an entry made in
+   * `noteOn` lands on that note's frame without the device passing it.
+   */
+  stamp(frame: number | undefined): void { this.where = frame; }
 
   add(e: ReportEntry): void {
     if (!REPORT_KINDS.includes(e.kind)) return;
@@ -68,7 +50,7 @@ export class ReportCollector {
       detail: String(e.detail ?? '').slice(0, MAX_DETAIL),
       ...(num(e.event) !== undefined ? { event: num(e.event)! } : {}),
       ...(num(e.note) !== undefined ? { note: num(e.note)! } : {}),
-      ...(num(e.frame) !== undefined ? { frame: num(e.frame)! } : {}),
+      ...((num(e.frame) ?? this.where) !== undefined ? { frame: num(e.frame) ?? this.where! } : {}),
       ...(num(e.bar) !== undefined ? { bar: num(e.bar)! } : {}),
       ...(num(e.beat) !== undefined ? { beat: num(e.beat)! } : {}),
       ...(e.mode && e.kind === 'adjusted' ? { mode: e.mode } : {}),

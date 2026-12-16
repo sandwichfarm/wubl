@@ -164,7 +164,9 @@ build, does anything clash or go on too long? Then change one thing and listen a
 Composing: write_pattern writes a clip from a drum grid ("X... ..x."), Euclidean rhythms, chord symbols or Roman numerals
 (voiced and voice-led) or a scale-degree melody; transform_notes edits selected notes (velocity, timing, scale, strum,
 thin, variation into another slot) without rewriting the clip; batch_edit runs many edits as one undo step with a label.
-Prefer them to long note lists.
+Prefer them to long note lists. For an instrument that describes itself (describe_module performance: range,
+articulations, performer modes), write articulations with write_pattern articulation / fx, and run check_performance on
+the clip before listening: fix what it reports infeasible rather than hoping it sounds right.
 
 Context: at the start, call brief get (and project_info get for the title, tags and authors). Respect the brief and its constraints; never touch what the musician LOCKED (your
 edits there are refused). Record decisions with brief note (kind decision, with why), so the musician sees your reasons.

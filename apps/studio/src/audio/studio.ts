@@ -10,7 +10,8 @@ import { LevelWindow } from './levels.ts';
 import { DelayBank, isReturn, mixLatency, NO_LATENCY, returnsOf, slotActive, slotInput, slotOutput, StripBank, type MixLatency, type SlotMs, type StripSettings,
   LiveFifo, MASTER_CHAIN, MixGraph, RETURN_A, RINGS, Scheduler, SidechainRouter, TICKS_PER_BAR, allChains, chainEffects, compileTempo, dbToGain, encodeWav, findModule, frameAt, isTrackChain, mergeEvents, mixDirect, mixAutoKey, mixPlan, mixInto, mixRamp, mixStrip, newId, projectGains, resample, SAMPLE_RATE as STORE_RATE, resolveSidechains, songFrame, type BlockPlan, type DeviceRef, type MixPlan, type Project, type RoutingGains, type SongAnchor, type Track } from '@wubl/engine';
 import { DeviceHost, isNappletAddress, resolveDevice, verifyDevice, type DeviceHandle, type ResolvedDevice } from '@wubl/host';
-import { validTorusAction, type TorusSnapshot, type TorusAction, checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type DeviceEvent, type Encoding, type Hello } from '@wubl/protocol';
+import { validTorusAction, type TorusSnapshot, type TorusAction, checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type DeviceEvent, type Encoding, type Hello, type ReportMessage } from '@wubl/protocol';
+import { acceptReport, barBeat, PerformanceLog, type KeptEntry } from './reports.ts';
 import { audioBackend, SAMPLE_RATE, BLOCK, type AudioEvent } from './backend.ts';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import { QuietPeriods } from './quiet.ts';
@@ -63,7 +64,14 @@ export interface Rendered {
   readonly sampleRate: number;
   /** Modules the render went without (stopped, not ready, or never loaded): their chain is silence or passes dry. */
   readonly skipped: readonly SkippedModule[];
+  /**
+   * Protocol 0.5: what modules that declared reports reported while rendering, per module. Each entry's `frame`
+   * is relative to the render's first frame (frame 0 of `pcm`).
+   */
+  readonly reports: readonly RenderReport[];
 }
+/** One module's report over an offline render. */
+export interface RenderReport { readonly id: string; readonly kind: string; readonly track: number; readonly slot: number; readonly entries: readonly KeptEntry[]; readonly summary: { inferred: number; adjusted: number; infeasible: number; limited: number }; readonly dropped: number }
 /** A module an offline render could not use, and why. `track` is the chain (tracks, then returns, then the master chain). */
 export interface SkippedModule { readonly id: string; readonly kind: string; readonly track: number; readonly slot: number; readonly why: 'stopped' | 'not ready' | 'not loaded'; readonly error?: string }
 export type RenderWhat = readonly { row: number; bars: number }[] | { readonly startTick?: number; readonly endTick: number };
@@ -205,6 +213,15 @@ export class Studio {
   private renderSeq = 0;
   /** The id of the render running now, or of the last one. */
   renderId = '';
+  /** Protocol 0.5: the latest performance report of every module that declared reports (played, rendered or checked). */
+  readonly reports = new PerformanceLog(() => {
+    // Reports can come every block: redraw at most five times a second.
+    this.reportEmit ??= setTimeout(() => { this.reportEmit = null; this.emit(); }, 200);
+  });
+  /** While exporting: each reporting module's report over the render, and the render's first frame. */
+  private renderReports: Map<string, { -readonly [K in keyof RenderReport]: RenderReport[K] } & { entries: KeptEntry[] }> | null = null;
+  private exportBase = 0;
+  private reportEmit: ReturnType<typeof setTimeout> | null = null;
   /** Metronome on/off: clicks are mixed in the worklet after the master gain while the transport plays. Never in export. */
   metronome = false;
   private jobs = new Map<string, ChainJob>();
@@ -1077,7 +1094,7 @@ export class Studio {
    * waited on for a valid hello. The caller talks to it with `send` / `waitFor` and must `close` it.
    */
   private async quarantine(src: { address: string; html: string; title: string; hash: string }): Promise<
-    | { ok: true; hello: Hello; enc: Encoding; inbox: Record<string, unknown>[]; send(m: unknown): void; waitFor(pred: (m: Record<string, unknown>) => boolean, deadline: number): Promise<Record<string, unknown> | null>; fault(): string | null; close(): void }
+    | { ok: true; hello: Hello; enc: Encoding; inbox: Record<string, unknown>[]; reports: unknown[]; send(m: unknown): void; waitFor(pred: (m: Record<string, unknown>) => boolean, deadline: number): Promise<Record<string, unknown> | null>; fault(): string | null; close(): void }
     | { ok: false; reason: string; hello?: Hello }
   > {
     const id = newId('probe');
@@ -1085,6 +1102,7 @@ export class Studio {
     let done = false;
     let handle: DeviceHandle | null = null;
     const inbox: Record<string, unknown>[] = [];
+    const reports: unknown[] = [];
     const wakers = new Set<() => void>();
     const wake = () => { for (const w of [...wakers]) w(); };
     let closedReason: string | null = null;
@@ -1122,7 +1140,12 @@ export class Studio {
     const h = await Promise.race([mounting, sleep(PROBE_HELLO_MS).then(() => null)]);
     if (!h) { close(); return { ok: false, reason: 'no handshake in 8 s' }; }
     h.onClosed((r) => { closedReason = r; wake(); });
-    h.onMessage((p) => { if (typeof p === 'object' && p !== null) { inbox.push(p as Record<string, unknown>); wake(); } });
+    h.onMessage((p) => {
+      if (typeof p !== 'object' || p === null) return;
+      // Protocol 0.5 reports are kept apart (never mistaken for a reply), bounded.
+      if ((p as { type?: unknown }).type === 'report') { if (reports.length < 4096) reports.push(p); return; }
+      inbox.push(p as Record<string, unknown>); wake();
+    });
     const raw = await waitFor((m) => m.type === 'hello', helloDeadline);
     if (!raw) { close(); return { ok: false, reason: 'no handshake in 8 s' }; }
     const hello = checkHello(raw);
@@ -1130,7 +1153,7 @@ export class Studio {
     this.kindHellos.set(src.address, hello);
     const enc = negotiateEncoding(hello.encodings);
     if (!enc) { close(); return { ok: false, reason: 'no common encoding', hello }; }
-    return { ok: true, hello, enc, inbox, send: (m) => h.send(m), waitFor, fault, close };
+    return { ok: true, hello, enc, inbox, reports, send: (m) => h.send(m), waitFor, fault, close };
   }
 
   /**
@@ -1160,6 +1183,10 @@ export class Studio {
         const pcm = b.frames === frames ? decodePcm(b.pcm, frames) : null;
         if (!pcm) throw fail(`a malformed block at frame ${t0}`);
         return { pcm, ms: typeof b.ms === 'number' && Number.isFinite(b.ms) ? b.ms : null };
+      },
+      reports(): ReportMessage[] {
+        // Protocol 0.5: only a module that declared reports is listened to.
+        return q.reports.splice(0).map((m) => acceptReport(q.hello, m)).filter((r): r is ReportMessage => r !== null);
       },
       close: () => {
         if (!open) return;
@@ -1267,6 +1294,41 @@ export class Studio {
         return;
       }
       case 'fault': this.stopDevice(s, `device fault: ${String(m.message)}`); return;
+      case 'report': {
+        // Protocol 0.5: only from a device that declared reports; anything else is ignored, never a fault.
+        const r = this.devices.get(ref.id) === s ? acceptReport(s.info.hello, m) : null;
+        if (r) this.onReport(s, r);
+        return;
+      }
+    }
+  }
+
+  /** Keep a module's report: placed in the song (bar and beat) by the scheduler that planned the block. */
+  private onReport(s: Session, r: ReportMessage): void {
+    const sched = this.scheduler;
+    const placed: KeptEntry[] = r.entries.map((e) => {
+      if (e.bar !== undefined) return e;
+      const pos = sched.positionAt(e.frame ?? r.t0);
+      return pos ? { ...e, ...barBeat(pos.song ?? pos.transport) } : e;
+    });
+    // Only blocks of the render itself count as the render's (a late playback report is not part of it).
+    const ofRender = this.exporting && r.t0 >= this.exportBase;
+    const source = ofRender ? 'render' : 'play';
+    // Each render is a run of its own: its first report for a module starts that module's kept report afresh.
+    const fresh = ofRender && !!this.renderReports && !this.renderReports.has(s.info.instanceId);
+    this.reports.add(s.info.instanceId, s.info.track, source, placed, r.summary, r.dropped, { fresh });
+    if (ofRender && this.renderReports) {
+      let rr = this.renderReports.get(s.info.instanceId);
+      if (!rr) {
+        rr = { id: s.info.instanceId, kind: s.info.kind, track: s.info.track, slot: s.info.slot, entries: [], summary: { inferred: 0, adjusted: 0, infeasible: 0, limited: 0 }, dropped: 0 };
+        this.renderReports.set(s.info.instanceId, rr);
+      }
+      for (const k of ['inferred', 'adjusted', 'infeasible', 'limited'] as const) rr.summary[k] += r.summary[k];
+      rr.dropped += r.dropped;
+      for (const e of r.entries) {
+        if (rr.entries.length >= 1000) { rr.dropped++; continue; }
+        rr.entries.push({ ...e, frame: (e.frame ?? r.t0) - this.exportBase });
+      }
     }
   }
 
@@ -1522,6 +1584,8 @@ export class Studio {
     this.renderOnly = only;
     this.renderId = `render_${++this.renderSeq}`;
     this.renderSkipped = new Map();
+    this.renderReports = new Map();
+    this.exportBase = Infinity;
     this.stoppedWhileExporting = [];
     this.exportAbort = null;
     this.jobs.clear();
@@ -1547,6 +1611,7 @@ export class Studio {
       this.mixAuto.clear();
       this.songCarry = null;
       this.exporting = false;
+      this.renderReports = null;
       this.renderOnly = null;
       this.renderWatch = null;
       this.exportAbort = null;
@@ -1635,6 +1700,7 @@ export class Studio {
     offline.ignoreLoop = true;
     const base = Math.ceil((live.frontier + SAMPLE_RATE * 10) / BLOCK) * BLOCK;
     offline.frontier = base;
+    this.exportBase = base;
     const framesPerBar = (SAMPLE_RATE * 60 * 4) / project.bpm;
     const starts: number[] = [];
     let bars = 0;
@@ -1728,7 +1794,7 @@ export class Studio {
     // Master gain after the strip sum, as the worklet applies it (same float32 rounding).
     // Bounce taps (post-fader, post-fx) leave the master out.
     if (master !== 1) bufs.forEach((out, o) => { if ((outs[o]!.tap ?? 'master') === 'master') for (let i = 0; i < out.length; i++) out[i] = out[i]! * master; });
-    return { pcm: bufs.map((out) => out.subarray(0, total * 2)), frames: total, bodyFrames: songEnd - base, sampleRate: SAMPLE_RATE, skipped: [...this.renderSkipped.values()] };
+    return { pcm: bufs.map((out) => out.subarray(0, total * 2)), frames: total, bodyFrames: songEnd - base, sampleRate: SAMPLE_RATE, skipped: [...this.renderSkipped.values()], reports: [...(this.renderReports?.values() ?? [])] };
   }
 }
 

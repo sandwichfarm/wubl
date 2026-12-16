@@ -7,6 +7,8 @@
  */
 import { isTrackChain, compileTempo, resolveSidechains, contextOf, MASTER_CHAIN, RETURN_A, returnsOf, songFrame, TICKS_PER_BAR, type Project } from '@wubl/engine';
 import { SAMPLE_RATE, chainLabel, type RenderOut, type RenderWhat } from './audio/studio.ts';
+import { placeByBars, type KeptEntry } from './audio/reports.ts';
+import type { ReportSummary } from '@wubl/protocol';
 import type { Store } from './state.svelte.ts';
 import { BANDS, loudness, masking, maskingInTime, segments, spectrum, stereo, stereoBands, stereoByStem, type BandStereo, type Loudness, type Masking, type MaskingInTime, type Spectrum, type StemImage, type Stereo } from './analysis/audio.ts';
 import { assess, type AssessInput, type Assessment } from './analysis/judge.ts';
@@ -44,6 +46,22 @@ export interface Render {
   readonly notRunning: readonly string[];
   /** Reused from an identical earlier render (same music, range, modules): no audio was rendered again. */
   readonly cached?: boolean;
+  /**
+   * Protocol 0.5: what modules that declared reports reported while this rendered, per module, entries placed by
+   * this render's bars (LI-001 §13.2). Empty when none did.
+   */
+  readonly performance: readonly RenderPerformance[];
+}
+
+/** One module's report over a render. `chain` is the track (or bus chain) it sits on, `slot` 0 the instrument. */
+export interface RenderPerformance {
+  readonly chain: number;
+  readonly slot: number;
+  readonly name: string;
+  readonly module: string;
+  readonly summary: ReportSummary;
+  readonly dropped: number;
+  readonly entries: readonly KeptEntry[];
 }
 
 /** The numbers the pane shows and the tools start from. */
@@ -187,8 +205,12 @@ export async function render(store: Store, range: Range, opts: { tail?: number; 
     if (ids.some((id) => { const st = store.devices.find((d) => d.instanceId === id)?.status; return st === 'stopped' || st === 'loading'; })) down.add(i);
   });
   const notRunning = [...down].sort((a, b) => a - b).map((c) => (isTrackChain(c) ? `${c + 1} ${p.tracks[c]?.name ?? ''}`.trim() : chainLabel(c)));
+  const perfs: RenderPerformance[] = r.reports.map((x) => ({
+    chain: x.track, slot: x.slot, name: isTrackChain(x.track) ? p.tracks[x.track]?.name ?? '' : chainLabel(x.track), module: x.kind,
+    summary: x.summary, dropped: x.dropped, entries: placeByBars(x.entries, bars, pl.firstBar),
+  }));
   const out: Render = {
-    notRunning,
+    notRunning, performance: perfs,
     id: `r${++seq}`, label: opts.label ?? pl.label, at: Date.now(), sampleRate: r.sampleRate, bpm: p.bpm,
     master: r.pcm[0]!, stems: chains.map((c, i) => ({ ...c, pcm: r.pcm[i + 1]! })), bars, firstBar: pl.firstBar, ms, project: p,
     loop: range.kind === 'loop' || range.kind === 'scene' || range.kind === 'clip',

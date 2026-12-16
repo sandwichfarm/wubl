@@ -1,4 +1,4 @@
-import { Biquad, Noise, clamp, softclip, type DeviceDefinition, type DeviceProcessor } from '@wubl/device';
+import { AcousticIdentity, Biquad, ReportCollector, StableVariation, Variation, clamp, hash32, qualityTier, softclip, type DeviceDefinition, type DeviceProcessor, type PerformanceReport, type QualityTier } from '@wubl/device';
 import { Early, Fdn, Sympathetic } from './body.ts';
 import { DEFAULTS, noteFx, pages, params } from './params.ts';
 import { PRESETS } from './presets.ts';
@@ -28,12 +28,22 @@ import { designString, fitDispersion, sectionsFor, type Dispersion, type StringD
  * all (half-pedalling leaves them touching), sostenuto holds the ones already up, una corda moves
  * the hammers onto fewer strings and softer felt. Open strings answer what is played (sympathetic
  * resonance), the soundboard gives the body, and the recording chain places the microphones.
+ *
+ * Determinism (LI-001 §3.5, §15): every noise burst is seeded by its own event (the note's place in
+ * its phrase, or its VAR), never by a running stream; voices end, steal and hand the body its tail at
+ * exact samples, so the output does not depend on block size. QUALITY (§16.1) changes only how many
+ * dispersion sections and sympathetic strings are computed. Stolen voices and reduced detail are
+ * reported `limited` (§13.2, §16.2).
  */
 
 const TAU = 2 * Math.PI;
 const MAX_SEC = 16;
 const POOL = 72;
 const EXC = 8192;
+/** A voice ends after this long below the silence threshold (s). */
+const QUIET_S = 0.03;
+/** The body (soundboard, open strings, room) keeps ringing this long after the last voice (s). */
+const TAIL_S = 12;
 
 class Str {
   buf: Float64Array;
@@ -64,9 +74,15 @@ class Voice {
   th = 0; thk = 0; thPh = 0; thInc = 0;
   rn = 0; rnk = 0; rnLp = 0; rnA = 0.05;
   pl = 1; pr = 1;
-  /** Running level, to free the voice once it is inaudible. */
-  peak = 0; quiet = 0;
+  /** Peak-following level (per sample, so it is the same in any block size): steal order, damper noise. */
+  env = 0;
+  /** Samples in a row below the silence threshold, to free the voice once it is inaudible. */
+  quiet = 0;
   fade = 1; fading = false;
+  /** This strike's seed and the voice's own noise generator (xorshift32), seeded from it. */
+  seed = 0; rs = 1;
+  /** DC blocker on what the strings give the bridge (x₁, y₁): the hammer's push leaves a net offset in the loop. */
+  dx = 0; dy = 0;
   constructor(size: number) { this.s = [new Str(size), new Str(size), new Str(size)]; this.mask = size - 1; }
   active(): boolean { return this.on; }
 }
@@ -74,6 +90,15 @@ class Voice {
 const pow2 = (x: number): number => { let p = 1; while (p < x) p <<= 1; return p; };
 const db = (x: number): number => Math.pow(10, x / 20);
 const smooth = (x: number): number => x * x * (3 - 2 * x);
+/** The voice's own white noise in [−1, 1). */
+const rnd = (v: Voice): number => { let s = v.rs; s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; v.rs = s; return s / 2147483648 - 1; };
+const seedOf = (h: number): number => (h >>> 0) || 1;
+
+/** What the piano can tell a host or an agent beyond the protocol (tests read it; phase 0b carries it). */
+export interface PianoProcessor extends DeviceProcessor {
+  /** Performance report (LI-001 §13.2): `limited` entries for stolen voices and reduced QUALITY. */
+  report(opts?: { clip?: string; inferred?: boolean }): PerformanceReport;
+}
 
 export const definition: DeviceDefinition = {
   name: 'piano',
@@ -84,12 +109,39 @@ export const definition: DeviceDefinition = {
   noteFx,
   presets: PRESETS,
   surface: { w: 720, h: 300 },
+  // Protocol 0.5 (LI-001 §13.1): what it can play. No articulations or performer: a piano is played as written.
+  performance: {
+    range: { lowest: LOWEST, highest: HIGHEST, comfortable: [LOWEST, HIGHEST] },
+    expression: ['pedal', 'halfp', 'soft', 'sost', 'hrd', 'tun', 'pos'],
+    polyphony: { physical: 10, unconstrained: true },
+    identity: 'serial',
+  },
+  // Protocol 0.5 (§13.2): `limited` entries for stolen voices and QUALITY SKETCH, from `reports` below.
+  reports: true,
   create({ sampleRate: sr }) {
     const p: Record<string, number> = { ...DEFAULTS };
     const size = pow2(Math.ceil(sr / 24) + 64);
     const voices = Array.from({ length: POOL }, () => new Voice(size));
-    const noise = new Noise(0x70696e6f);
     let clock = 0;
+    /** Samples rendered since creation (only differences are used: independent of the render clock). */
+    let now = 0;
+    /** The body runs until this sample. */
+    let tailUntil = 0; let bodyLive = false;
+    const quietN = Math.round(QUIET_S * sr); const tailN = Math.round(TAIL_S * sr);
+    const envK = Math.exp(-1 / (0.05 * sr));
+    /** DC blocker pole (10 Hz): a string's motion at the bridge has no DC; the hammer's net push otherwise lingers as an offset. */
+    const dcR = Math.exp((-TAU * 10) / sr);
+    // ---- identity, stable per-event variation (§15.1), reports, QUALITY ----
+    const stable = new StableVariation(new AcousticIdentity(0, 'felt'), sr);
+    const vr = new Variation();
+    const reports = new ReportCollector('piano');
+    let evFrame = 0;
+    let tier: QualityTier = qualityTier(p.quality!);
+    const sections = (f1: number): number => {
+      const base = sectionsFor(f1);
+      return tier === 'PLAY' ? base : tier === 'SKETCH' ? Math.max(1, Math.ceil(base / 2)) : Math.min(MAX_SEC, Math.ceil(base * 1.5));
+    };
+    const sympRange = (): [number, number] => (tier === 'SKETCH' ? [12, 24] : tier === 'RENDER' ? [0, Sympathetic.MAX] : [0, Sympathetic.COUNT]);
 
     // ---- scale and per-note designs (cached; rebuilt when what they depend on moves) ----
     let keys: KeyData[] = [];
@@ -114,22 +166,31 @@ export const definition: DeviceDefinition = {
     const proxL = new Biquad(sr, 'lowshelf', 180, 0.7, 0); const proxR = new Biquad(sr, 'lowshelf', 180, 0.7, 0);
     const distL = new Biquad(sr, 'lowpass', 18000, 0.6); const distR = new Biquad(sr, 'lowpass', 18000, 0.6);
     const roomInLp = { y: 0 };
+    /** Pedal mechanism noise: its own generator, seeded per press (down) or release (up). */
+    let pedalRs = 1;
     const o2 = new Float64Array(2);
     let mix = { dry: 1, board: 0.5, symp: 0.5, early: 0.2, room: 0.2, gain: 1, preN: 0 };
     let globalNoise = { lvl: 0, k: 0, lp: 0, ph: 0, inc: 0, thump: 0, thk: 0 };
 
     function retuneSymp(): void {
-      for (let i = 0; i < Sympathetic.COUNT; i++) {
+      // AGE: worn damper felt sits on the strings less firmly, so closed strings still ring a little.
+      const age = p.age! / 100;
+      for (let i = 0; i < Sympathetic.MAX; i++) {
         const k = keys[Sympathetic.FIRST + i]!;
-        symp.tune(i, k.f1, 10 * (p.decay! / 100));
+        symp.tune(i, k.f1, 10 * (p.decay! / 100), 0.08 * (1 + 3 * age * age));
       }
     }
     const setBody = (): void => {
       const b = bodyAt(p.size! / 100);
-      const wood = p.wood! / 100;
-      eq.l = b.peaks.map(([f, g, q]) => new Biquad(sr, 'peak', f, q, g * (0.4 + 1.2 * wood)));
-      eq.r = b.peaks.map(([f, g, q]) => new Biquad(sr, 'peak', f * 1.04, q, g * (0.4 + 1.2 * wood)));
-      board.set(1 + 0.5 * (p.size! / 100), b.decay * (0.7 + 0.6 * (p.bloom! / 100)) * (0.6 + 0.8 * wood), 0.35);
+      const wood = p.wood! / 100; const age = p.age! / 100;
+      // The coloration filters are retuned in place: automation moves them without a click.
+      if (eq.l.length !== b.peaks.length) {
+        eq.l = b.peaks.map(() => new Biquad(sr, 'peak', 1000, 1, 0));
+        eq.r = b.peaks.map(() => new Biquad(sr, 'peak', 1000, 1, 0));
+      }
+      b.peaks.forEach(([f, g, q], i) => { eq.l[i]!.set('peak', f, q, g * (0.4 + 1.2 * wood)); eq.r[i]!.set('peak', f * 1.04, q, g * (0.4 + 1.2 * wood)); });
+      // AGE: an old soundboard (dry, loosened) rings on longer: more resonant, not brighter.
+      board.set(1 + 0.5 * (p.size! / 100), b.decay * (0.7 + 0.6 * (p.bloom! / 100)) * (0.6 + 0.8 * wood) * (1 + 0.8 * age * age), 0.35);
       const lid = p.lid! / 100;
       lidL.set('highshelf', 2200, 0.7, -12 * (1 - lid)); lidR.set('highshelf', 2200, 0.7, -12 * (1 - lid));
       const dist = p.distance! / 100; const air = p.air! / 100; const inti = p.intimacy! / 100;
@@ -141,7 +202,7 @@ export const definition: DeviceDefinition = {
       mix = {
         dry: (1 - 0.55 * dist) * db(b.trim) * (1 - 0.25 * (1 - lid)),
         board: 0.55 * wood,
-        symp: (p.res! / 100) * 0.9,
+        symp: (p.res! / 100) * 0.9 * (1 + 1.5 * (p.age! / 100) * (p.age! / 100)),
         early: (0.12 + 0.5 * dist) * (1 - 0.5 * inti),
         room: (0.04 + 0.5 * air) * (0.4 + 0.9 * dist) * (1 - 0.5 * inti),
         gain: db(p.volume!) * 0.78,
@@ -161,12 +222,15 @@ export const definition: DeviceDefinition = {
 
     // ---- note-level state ----
     const pending = new Map<number, Record<string, number>>();
-    const strikes = new Int32Array(128);
-    const queue: { at: number; on: boolean; note: number; vel: number; fx: Record<string, number> | null }[] = [];
+    const queue: { at: number; on: boolean; note: number; vel: number; fx: Record<string, number> | null; seed: number }[] = [];
+    /** Keys down, and keys whose dampers sostenuto holds: what opens the sympathetic strings (event-driven). */
+    const down = new Uint8Array(128); const sostKey = new Uint8Array(128);
 
     function dampedGain(v: Voice): number {
       // Per-pass loop gain once the damper sits on the string: −60 dB in DAMPER TIME (lower strings take longer).
-      const t = (p.damper! / 1000) * (1 + 1.5 * clamp((60 - v.note) / 40, 0, 1));
+      // AGE: worn, hardened damper felt stops some strings more slowly than others.
+      const age = p.age! / 100;
+      const t = (p.damper! / 1000) * (1 + 1.5 * clamp((60 - v.note) / 40, 0, 1)) * (1 + age * age * (1 + keyHash(v.note, 54 + p.serial! * 97) + 1));
       return Math.pow(10, -3 / (t * v.f1));
     }
     function updateDamper(v: Voice): void {
@@ -178,23 +242,27 @@ export const definition: DeviceDefinition = {
       v.gdTarget = db(gdB);
     }
 
-    function strike(v: Voice, note: number, velIn: number, fx: Record<string, number> | null): void {
+    function strike(v: Voice, note: number, velIn: number, fx: Record<string, number> | null, seed: number): void {
       const kd = keyOf(note);
       const fresh = !v.on || v.note !== note;
       const serial = p.serial!;
-      const age = p.age! / 100;
+      const age = p.age! / 100; const age2 = age * age;
       const hx = (salt: number) => keyHash(note, salt + serial * 97);
-      strikes[note] = (strikes[note]! + 1) | 0;
-      // Velocity: VARIATION nudges it deterministically per key and per strike; TOUCH bends the curve.
+      vr.set(seed);
+      v.seed = seed;
+      // Velocity: VARIATION nudges it per strike (seeded by the strike itself, §15.1); TOUCH bends the curve.
       let vel = clamp(velIn, 0.001, 1);
-      if (p.vary! > 0) vel = clamp(vel * (1 + 0.18 * (p.vary! / 100) * keyHash(note * 131 + strikes[note]!, 7 + serial)), 0.001, 1);
-      const vc = Math.pow(vel, Math.pow(2, -p.touch! / 100));
+      if (p.vary! > 0) vel = clamp(vel * (1 + 0.18 * (p.vary! / 100) * vr.bipolar('vel')), 0.001, 1);
+      // AGE: a tired action delivers less of the hardest blows (softer), and some keys more than others (uneven).
+      const vc = Math.pow(vel, Math.pow(2, -p.touch! / 100)) * (1 - 0.22 * age2 * (0.6 + 0.4 * hx(51)));
       const felt = p.felt! / 100; const soft = p.soft! / 100; const warmth = p.warmth! / 100; const inti = p.intimacy! / 100;
-      const H = clamp(1 - 0.9 * warmth + 0.35 * age * hx(3) + 0.15 * age + (fx?.hrd ?? 0) / 100 * 0.6 - 0.3 * soft, 0, 1.2);
-      const f1 = kd.f1 * Math.pow(2, ((p.detune! * hx(11)) + (fx?.tun ?? 0)) / 1200);
+      // AGE: hammers worn unevenly (grooved here, compacted there), on average a little softer.
+      const H = clamp(1 - 0.9 * warmth + 0.35 * age * hx(3) + 0.15 * age - 0.3 * age2 + (fx?.hrd ?? 0) / 100 * 0.6 - 0.3 * soft, 0, 1.2);
+      // AGE: an old piano has drifted out of tune key by key (a few cents at most).
+      const f1 = kd.f1 * Math.pow(2, ((p.detune! * hx(11)) + 6 * age2 * hx(52) + (fx?.tun ?? 0)) / 1200);
       v.f1 = f1;
       if (fresh) {
-        v.note = note; v.on = true; v.fading = false; v.fade = 1; v.peak = 0; v.quiet = 0;
+        v.note = note; v.on = true; v.fading = false; v.fade = 1; v.env = 0; v.quiet = 0;
         v.ns = kd.strings === 1 ? 2 : kd.strings;
         // Two or three strings, mistuned by UNISON (and a little by AGE), each its own loop.
         const t60 = kd.t60 * (p.decay! / 100) * (1 + 0.2 * age * hx(5));
@@ -203,14 +271,17 @@ export const definition: DeviceDefinition = {
         const fh = Math.max(4000, f1 * 2.5);
         const bloom = p.bloom! / 100;
         const tFast = Math.min(t60, 60 / (kd.prompt * (1.35 - 0.85 * bloom)));
-        const aft = db(lerpCurve(AFTER, note) + 12 * (bloom - 0.5));
+        // AGE: more of the sound rings on as aftersound (a more resonant, less focused instrument).
+        const aft = db(lerpCurve(AFTER, note) + 12 * (bloom - 0.5) + 4 * age2);
         const offs = v.ns === 2 && kd.strings === 1 ? [0, 0.25] : v.ns === 2 ? [-0.5, 0.5] : [0, 0.8, -0.7];
         if (scaleDirty) rebuild();
         // The dispersion fit includes the loss filter's own dispersion (a low-pass sharpens partials too); cached.
         const fit = (b: number): Dispersion => {
-          const key = `${Math.round(f1 * 4)}:${Math.round(kd.B * 1e7)}:${Math.round(b * 200)}`;
+          // Fitted from the rounded values it is cached under, so a fit never depends on which note asked first.
+          const fq = Math.round(f1 * 4) / 4; const bq = Math.round(kd.B * 1e7) / 1e7; const lq = Math.round(b * 200) / 200; const m = sections(f1);
+          const key = `${fq}:${bq}:${lq}:${m}`;
           let d = disp.get(key);
-          if (!d) { d = fitDispersion(f1, kd.B, sr, Math.round(b * 200) / 200, sectionsFor(f1)); if (disp.size > 1500) disp.clear(); disp.set(key, d); }
+          if (!d) { d = fitDispersion(fq, bq, sr, lq, m); if (disp.size > 1500) disp.clear(); disp.set(key, d); }
           return d;
         };
         for (let i = 0; i < v.ns; i++) {
@@ -222,6 +293,7 @@ export const definition: DeviceDefinition = {
           const des = designString(fi, kd.B, sr, tl, Math.min(tl, hf), fh, fit);
           const s = v.s[i]!;
           s.reset(); s.load(des);
+          v.dx = 0; v.dy = 0;
           s.rw = i === 0 ? 1 : aft * (v.ns === 3 ? 0.75 : 1);
         }
         // The bridge drains the strings' in-phase motion: the prompt sound (BLOOM lets more ring on).
@@ -245,8 +317,9 @@ export const definition: DeviceDefinition = {
       const V = 0.06 + vc;
       const pf = (2.0 + 1.7 * H) * (1 - 0.3 * felt);
       const z = 0.6;
+      const ref = refDuration(pf, z); // first: it shares the pulse buffer
       const pulse = hammerPulse(V, pf, z);
-      const contactMs = kd.contact * (pulse.t / refDuration(pf, z)) * (1.38 - 0.7 * vc) * (1.25 - 0.5 * H) * (1 + 2.2 * felt) * (1 + 0.2 * soft);
+      const contactMs = kd.contact * (pulse.t / ref) * (1.38 - 0.7 * vc) * (1.25 - 0.5 * H) * (1 + 2.2 * felt) * (1 + 0.2 * soft);
       const tc = Math.max(2, Math.round((contactMs / 1000) * sr));
       const beta = clamp(kd.strike * (1 + (p.strike! / 100) * 0.8 + ((fx?.pos ?? 0) / 100) * 0.8 + 0.1 * age * hx(9)), 0.02, 0.45);
       const P = Math.max(1, Math.round((beta * sr) / f1));
@@ -256,7 +329,8 @@ export const definition: DeviceDefinition = {
       const len = Math.min(EXC, tc + P + Math.ceil(sr * 0.002));
       // Loudness: DYNAMICS dB from the softest blow to the hardest (INTIMACY narrows it a little); FELT and una corda quieten.
       const range = p.dyn! * (1 - 0.25 * inti);
-      const amp = db(-range * (1 - vc)) * db(-9 * felt - 2.5 * soft) * norm(note) * 0.5;
+      // AGE: uneven key to key (a few dB), and a tired soundboard radiates a little less overall.
+      const amp = db(-range * (1 - vc)) * db(-9 * felt - 2.5 * soft + 3.5 * age2 * hx(53) - 2 * age2) * norm(note) * 0.5;
       const e = v.exc; e.fill(0, 0, len);
       resample(pulse, tc, e);
       let y1 = 0;
@@ -265,8 +339,11 @@ export const definition: DeviceDefinition = {
       for (let i = len - 1; i >= P; i--) e[i] = e[i]! - 0.9 * e[i - P]!;
       v.excLen = len; v.excPos = 0;
       // ---- noises: the hammer's knock on the board, the key landing on the keybed ----
-      const mech = 1 + 1.2 * inti + 0.5 * age;
-      v.kn = (p.hnoise! / 100) * 0.05 * Math.pow(vc, 1.6) * mech * (1 - 0.6 * felt); v.knk = Math.exp(-1 / (0.006 * sr));
+      // AGE: a worn action is noisier, and loose keys rattle on longer than the rest.
+      const mech = 1 + 1.2 * inti + 0.5 * age + 1.5 * age2;
+      v.rs = seedOf(hash32(seed, 0x6b6e6f63));
+      v.knLp = 0;
+      v.kn = (p.hnoise! / 100) * 0.05 * Math.pow(vc, 1.6) * mech * (1 - 0.6 * felt); v.knk = Math.exp(-1 / (0.006 * (1 + 4 * age2 * Math.max(0, hx(55))) * sr));
       v.knA = 1 - Math.exp((-TAU * (500 + 2500 * H) * (1 - 0.75 * felt)) / sr);
       v.th = (p.knoise! / 100) * 0.06 * Math.pow(vc, 1.3) * mech; v.thk = Math.exp(-1 / (0.018 * sr));
       v.thPh = 0; v.thInc = (70 + 40 * hx(13)) / sr;
@@ -278,9 +355,11 @@ export const definition: DeviceDefinition = {
       updateDamper(v);
       if (v.note < NO_DAMPER && v.gdTarget < 0.999) {
         // The damper lands: a soft felt thud, louder the more the string is moving.
-        const lvl = Math.min(1, v.peak * 6);
-        v.rn = (p.rnoise! / 100) * 0.02 * (0.3 + lvl) * (1 + p.intimacy! / 100 + 0.5 * (p.age! / 100));
+        const lvl = Math.min(1, v.env * 6);
+        const age = p.age! / 100;
+        v.rn = (p.rnoise! / 100) * 0.02 * (0.3 + lvl) * (1 + p.intimacy! / 100 + 0.5 * age + 1.5 * age * age);
         v.rnk = Math.exp(-1 / (0.03 * sr)); v.rnA = 1 - Math.exp((-TAU * 450) / sr);
+        v.rs = seedOf(hash32(v.seed, 0x72656c73)); v.rnLp = 0;
       }
     }
 
@@ -294,22 +373,30 @@ export const definition: DeviceDefinition = {
       if (live >= p.poly!) {
         // Steal the quietest released voice, else the oldest; it fades over 5 ms rather than clicking.
         let victim: Voice | null = null; let best = Infinity;
-        for (const v of voices) if (v.on && !v.fading) { const score = (v.held ? 1e6 : 0) + v.peak * 1e3 + v.age * 1e-3; if (score < best) { best = score; victim = v; } }
-        if (victim) victim.fading = true;
+        for (const v of voices) if (v.on && !v.fading) { const score = (v.held ? 1e6 : 0) + v.env * 1e3 + v.age * 1e-3; if (score < best) { best = score; victim = v; } }
+        if (victim) {
+          victim.fading = true;
+          reports.limited(`VOICES ${p.poly}: ${victim.held ? 'held' : 'ringing'} note ${victim.note} faded out to play note ${note}`, { note, frame: evFrame });
+        }
       }
       for (const v of voices) if (!v.on) return v;
       let old = voices[0]!;
       for (const v of voices) if (v.age < old.age) old = v;
+      reports.limited(`all ${POOL} voices busy: note ${old.note} cut to play note ${note}`, { note, frame: evFrame });
       old.on = false;
       return old;
     }
 
-    function noteOn(note: number, vel: number, fx: Record<string, number> | null): void {
+    function noteOn(note: number, vel: number, fx: Record<string, number> | null, seed: number): void {
       if (note < LOWEST - 12 || note > HIGHEST + 12) return;
-      strike(take(note), note, vel, fx);
+      strike(take(note), note, vel, fx, seed);
+      down[note] = 1;
+      updateSympathetic();
     }
     function noteOff(note: number): void {
       for (const v of voices) if (v.on && v.note === note && v.held) release(v);
+      if (note >= 0 && note < 128) down[note] = 0;
+      updateSympathetic();
     }
 
     function setPedal(x: number): void {
@@ -319,46 +406,61 @@ export const definition: DeviceDefinition = {
       // Pedal noise: the mechanism's thump going down, a quieter one coming up, and on the way
       // down the dampers leaving the strings brush them (the open-string swoosh).
       // (Not when the patch is first loaded: a pedal already down at load made no sound.)
-      const amt = started ? (p.pnoise! / 100) * (1 + p.intimacy! / 100) : 0;
-      if (was < 0.5 && x >= 0.5) { globalNoise.lvl = 0.012 * amt; globalNoise.thump = 0.03 * amt; }
-      else if (was >= 0.5 && x < 0.5) { globalNoise.lvl = 0.005 * amt; globalNoise.thump = 0.015 * amt; }
+      const age = p.age! / 100;
+      const amt = started ? (p.pnoise! / 100) * (1 + p.intimacy! / 100) * (1 + 1.2 * age) : 0;
+      const down = was < 0.5 && x >= 0.5; const up = was >= 0.5 && x < 0.5;
+      if (down) { globalNoise.lvl = 0.012 * amt; globalNoise.thump = 0.03 * amt; }
+      else if (up) { globalNoise.lvl = 0.005 * amt; globalNoise.thump = 0.015 * amt; }
+      if ((down || up) && amt > 0) { pedalRs = seedOf(hash32(0x706564, down ? 1 : 2, p.serial!)); tailUntil = Math.max(tailUntil, now + tailN); }
       globalNoise.k = Math.exp(-1 / (0.09 * sr)); globalNoise.thk = Math.exp(-1 / (0.04 * sr)); globalNoise.inc = 55 / sr; globalNoise.ph = 0;
+      updateSympathetic();
     }
+    /** Which open strings may answer: all of them with the pedal, else the pitch classes of keys held down (or by sostenuto). */
     function updateSympathetic(): void {
-      for (let i = 0; i < Sympathetic.COUNT; i++) {
+      symp.base = lift;
+      for (let i = 0; i < Sympathetic.MAX; i++) {
         const pc = (Sympathetic.FIRST + i) % 12;
         let o = lift;
-        for (const v of voices) if (v.on && (v.held || v.sost) && v.note < NO_DAMPER && v.note % 12 === pc) { o = 1; break; }
+        for (let n = pc; n < NO_DAMPER; n += 12) if (down[n] || sostKey[n]) { o = 1; break; }
         symp.open[i] = o;
       }
     }
 
-    const BODY = new Set(['size', 'wood', 'bloom', 'lid', 'distance', 'air', 'intimacy', 'volume']);
+    const BODY = new Set(['size', 'wood', 'bloom', 'lid', 'distance', 'air', 'intimacy', 'volume', 'res', 'age']);
     const SCALE = new Set(['size', 'tune', 'stretch', 'temper', 'root', 'stiff']);
     setBody();
+    { const [lo, hi] = sympRange(); symp.setRange(lo, hi); }
 
     // ---- render ----
+    const L = new Float64Array(8192); const R = new Float64Array(8192); const bridge = new Float64Array(8192);
+    function clearBody(): void {
+      symp.clear(); board.clear(); room.clear(); early.clear(); pre.fill(0); prePos = 0; roomInLp.y = 0;
+      for (const b of [...eq.l, ...eq.r, lidL, lidR, airL, airR, proxL, proxR, distL, distR]) b.reset();
+      globalNoise.lvl = 0; globalNoise.thump = 0; globalNoise.lp = 0;
+    }
     function renderChunk(out: Float32Array, off: number, frames: number): void {
-      updateSympathetic();
-      let any = globalNoise.lvl > 1e-7 || globalNoise.thump > 1e-7;
-      for (const v of voices) if (v.on) { any = true; break; }
-      const busy = any || tailLeft > 0;
-      if (!busy) return;
+      let anyVoice = false;
+      for (const v of voices) if (v.on) { anyVoice = true; break; }
+      if (!anyVoice && now >= tailUntil) { now += frames; return; }
       L.fill(0, 0, frames); R.fill(0, 0, frames); bridge.fill(0, 0, frames);
+      // Each voice renders until it ends (at an exact sample); the body rings on for TAIL_S after the last.
+      let act = 0;
       for (const v of voices) {
         if (!v.on) continue;
-        renderVoice(v, L, R, bridge, frames);
+        const n = renderVoice(v, L, R, bridge, frames);
+        if (n > act) act = n;
       }
-      if (any) tailLeft = Math.round(sr * 12);
-      else tailLeft -= frames;
+      if (act > 0) tailUntil = Math.max(tailUntil, now + act + tailN);
+      const n = Math.min(frames, Math.max(0, tailUntil - now));
       const dry = mix.dry; const bm = mix.board; const sm = mix.symp; const em = mix.early; const rm = mix.room; const g = mix.gain;
       const pmask = pre.length - 1;
-      for (let i = 0; i < frames; i++) {
+      for (let i = 0; i < n; i++) {
         let l = L[i]!; let r = R[i]!;
         const br = bridge[i]!;
         // Pedal mechanism.
         if (globalNoise.lvl > 1e-7 || globalNoise.thump > 1e-7) {
-          const nz = noise.next() * globalNoise.lvl; globalNoise.lp += (nz - globalNoise.lp) * 0.08; globalNoise.lvl *= globalNoise.k;
+          let s = pedalRs; s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; pedalRs = s;
+          const nz = (s / 2147483648 - 1) * globalNoise.lvl; globalNoise.lp += (nz - globalNoise.lp) * 0.08; globalNoise.lvl *= globalNoise.k;
           const th = Math.sin(TAU * globalNoise.ph) * globalNoise.thump; globalNoise.ph += globalNoise.inc; globalNoise.thump *= globalNoise.thk;
           l += globalNoise.lp + th; r += globalNoise.lp * 0.8 + th;
           symp.tick(br * 0.02 + globalNoise.lp * 0.5, o2);
@@ -387,17 +489,21 @@ export const definition: DeviceDefinition = {
         out[j] = softclip(ol * g);
         out[j + 1] = softclip(or * g);
       }
+      if (n > 0) bodyLive = true;
+      // The tail is over: empty the body so the next note starts from a clean, known state.
+      if (bodyLive && now + n >= tailUntil) { clearBody(); bodyLive = false; }
+      now += frames;
     }
-    let tailLeft = 0;
-    const L = new Float64Array(8192); const R = new Float64Array(8192); const bridge = new Float64Array(8192);
 
-    function renderVoice(v: Voice, L: Float64Array, R: Float64Array, bridge: Float64Array, frames: number): void {
+    /** Render one voice into the buses; returns how many samples it sounded (fewer than `frames` if it ended). */
+    function renderVoice(v: Voice, L: Float64Array, R: Float64Array, bridge: Float64Array, frames: number): number {
       const ns = v.ns; const mask = v.mask; const kk = v.k / ns;
       const s0 = v.s[0]!; const s1 = v.s[1]!; const s2 = v.s[2]!;
       let w = v.w; let gd = v.gd; const gdt = v.gdTarget; const gda = 1 - Math.exp(-1 / (0.012 * sr));
-      let peak = 0;
+      let env = v.env; let quiet = v.quiet;
       const fadeK = Math.exp(-1 / (0.0015 * sr));
-      for (let i = 0; i < frames; i++) {
+      let i = 0;
+      for (; i < frames; i++) {
         const e = v.excPos < v.excLen ? v.exc[v.excPos++]! : 0;
         gd += (gdt - gd) * gda;
         let sum = 0;
@@ -423,25 +529,36 @@ export const definition: DeviceDefinition = {
           outv += val * s.rw;
         }
         w = (w + 1) & mask;
+        const ob = outv - v.dx + dcR * v.dy; v.dx = outv; v.dy = ob;
         // Noises.
         let nz = 0;
-        if (v.kn > 1e-7) { v.knLp += (noise.next() - v.knLp) * v.knA; nz += v.knLp * v.kn; v.kn *= v.knk; }
+        if (v.kn > 1e-7) { v.knLp += (rnd(v) - v.knLp) * v.knA; nz += v.knLp * v.kn; v.kn *= v.knk; }
         if (v.th > 1e-7) { nz += Math.sin(TAU * v.thPh) * v.th * (1 - Math.exp(-v.thPh * 400)); v.thPh += v.thInc; v.th *= v.thk; }
-        if (v.rn > 1e-7) { v.rnLp += (noise.next() - v.rnLp) * v.rnA; nz += v.rnLp * v.rn; v.rn *= v.rnk; }
-        let y = outv * 0.12 + nz;
+        if (v.rn > 1e-7) { v.rnLp += (rnd(v) - v.rnLp) * v.rnA; nz += v.rnLp * v.rn; v.rn *= v.rnk; }
+        let y = ob * 0.12 + nz;
         if (v.fading) { v.fade *= fadeK; y *= v.fade; }
         L[i] = L[i]! + y * v.pl; R[i] = R[i]! + y * v.pr;
-        bridge[i] = bridge[i]! + outv * 0.12;
-        const ay = y < 0 ? -y : y; if (ay > peak) peak = ay;
+        bridge[i] = bridge[i]! + ob * 0.12;
+        const ay = y < 0 ? -y : y;
+        env = ay > env ? ay : env * envK;
+        // The voice ends at an exact sample: faded out, or silent (and its noises spent) for QUIET_S.
+        if (v.fading && v.fade < 1e-3) { v.on = false; i++; break; }
+        if (v.excPos >= v.excLen && ay < 2e-6 && v.kn < 1e-7 && v.th < 1e-7 && v.rn < 1e-7) { if (++quiet >= quietN) { v.on = false; i++; break; } }
+        else quiet = 0;
       }
-      v.w = w; v.gd = gd;
-      v.peak = peak;
-      if (v.fading && v.fade < 1e-3) { v.on = false; return; }
-      if (v.excPos >= v.excLen && peak < 2e-6 && v.kn < 1e-7 && v.th < 1e-7 && v.rn < 1e-7) { if (++v.quiet > 2) v.on = false; }
-      else v.quiet = 0;
+      v.w = w; v.gd = gd; v.env = env; v.quiet = quiet;
+      return i;
     }
 
-    const proc: DeviceProcessor = {
+    function onNote(note: number, vel: number, fx: Record<string, number> | null, seed: number): void {
+      const delay = p.timing! > 0 ? Math.round(((p.timing! / 1000) * sr) * (0.5 + 0.5 * vr.set(seed).bipolar('timing'))) : 0;
+      if (delay > 0) { queue.push({ at: delay, on: true, note, vel, fx, seed }); return; }
+      noteOn(note, vel, fx, seed);
+    }
+
+    const proc: PianoProcessor = {
+      reports,
+      at(frame) { evFrame = frame; stable.at(frame); },
       noteFx(note, id, value) {
         const m = pending.get(note) ?? {};
         m[id] = value; pending.set(note, m);
@@ -449,38 +566,50 @@ export const definition: DeviceDefinition = {
       noteOn(note, vel) {
         if (!(vel > 0)) { proc.noteOff!(note); return; }
         const fx = pending.get(note) ?? null; pending.delete(note);
-        const delay = p.timing! > 0 ? Math.round(((p.timing! / 1000) * sr) * (0.5 + 0.5 * keyHash(note * 977 + strikes[note]!, 41 + p.serial!))) : 0;
-        if (delay > 0) { queue.push({ at: delay, on: true, note, vel, fx }); return; }
-        noteOn(note, vel, fx);
+        // The strike's seed: its place in the phrase (or its VAR), and which piano this is (SERIAL NO).
+        const seed = hash32(stable.onset(note, fx?.var), p.serial!);
+        onNote(note, vel, fx, seed);
       },
       noteOff(note) {
         // An off for a note still waiting in the humanise queue waits as long.
         const q = queue.find((e) => e.on && e.note === note);
-        if (q) { queue.push({ at: q.at, on: false, note, vel: 0, fx: null }); return; }
+        if (q) { queue.push({ at: q.at, on: false, note, vel: 0, fx: null, seed: 0 }); return; }
         noteOff(note);
       },
       panic() {
         for (const v of voices) { v.on = false; v.held = false; v.sost = false; v.kn = v.th = v.rn = 0; }
-        queue.length = 0; pending.clear();
-        symp.clear(); board.clear(); room.clear(); early.clear(); pre.fill(0); roomInLp.y = 0;
-        for (const b of [...eq.l, ...eq.r, lidL, lidR, airL, airR, proxL, proxR, distL, distR]) b.reset();
+        queue.length = 0; pending.clear(); down.fill(0); sostKey.fill(0);
+        clearBody(); bodyLive = false; tailUntil = now;
         globalNoise = { lvl: 0, k: 0, lp: 0, ph: 0, inc: 0, thump: 0, thk: 0 };
-        tailLeft = 0;
+        stable.reset();
+        updateSympathetic();
       },
       param(id, x) {
         const spec = params.find((s) => s.id === id);
         if (!spec || !Number.isFinite(x)) return;
-        p[id] = clamp(x, spec.min, spec.max);
+        // Stepped parameters (temperament, key, voices, serial, QUALITY) take whole steps only.
+        p[id] = clamp(spec.step ? spec.min + Math.round((x - spec.min) / spec.step) * spec.step : x, spec.min, spec.max);
         if (SCALE.has(id)) { scaleDirty = true; disp.clear(); }
         if (id === 'decay') scaleDirty = true;
+        if (id === 'age' && !scaleDirty) retuneSymp();
         if (BODY.has(id)) setBody();
         if (id === 'pedal' || id === 'halfp') setPedal(p.pedal! / 100);
         if (id === 'sost') {
           // Sostenuto catches the dampers of keys held at the moment it goes down, and only those.
-          const down = p.sost! >= 0.5;
-          for (const v of voices) { if (!v.on) continue; v.sost = down ? v.held || v.sost : false; updateDamper(v); }
+          const isDown = p.sost! >= 0.5;
+          for (let n = 0; n < 128; n++) sostKey[n] = isDown && (down[n] || sostKey[n]) ? 1 : 0;
+          for (const v of voices) { if (!v.on) continue; v.sost = isDown ? v.held || v.sost : false; updateDamper(v); }
+          updateSympathetic();
         }
-        if (id === 'damper') for (const v of voices) if (v.on) { v.gdDamped = dampedGain(v); updateDamper(v); }
+        if (id === 'damper' || id === 'age' || id === 'serial') for (const v of voices) if (v.on) { v.gdDamped = dampedGain(v); updateDamper(v); }
+        if (id === 'quality') {
+          const was = tier; tier = qualityTier(p.quality!);
+          if (tier !== was) {
+            const [lo, hi] = sympRange(); symp.setRange(lo, hi);
+            disp.clear();
+            if (tier === 'SKETCH') reports.limited('QUALITY SKETCH: half the dispersion sections per string and 12 sympathetic strings instead of 24 (new notes)', { frame: evFrame });
+          }
+        }
       },
       render(out, off, frames) {
         started = true;
@@ -491,11 +620,12 @@ export const definition: DeviceDefinition = {
           if (step > 0) { renderChunk(out, off + done, step); done += step; for (const e of queue) e.at -= step; }
           for (let i = 0; i < queue.length;) {
             const e = queue[i]!;
-            if (e.at <= 0) { queue.splice(i, 1); if (e.on) noteOn(e.note, e.vel, e.fx); else noteOff(e.note); }
+            if (e.at <= 0) { queue.splice(i, 1); if (e.on) noteOn(e.note, e.vel, e.fx, e.seed); else noteOff(e.note); }
             else i++;
           }
         }
       },
+      report(opts) { return reports.report(opts); },
     };
     return proc;
   },

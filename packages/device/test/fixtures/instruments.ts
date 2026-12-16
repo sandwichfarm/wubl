@@ -216,15 +216,15 @@ export const bowed: DeviceDefinition = {
  * A reed on a closed pipe: a `Waveguide` with reflection −1 driven at its end by a reed table, blown by a
  * `BreathPerformer` that reports, through a `PlayerModel`, phrases longer than its breath.
  */
-export const wind: DeviceDefinition & { readonly reports: PlayerModel[] } = {
-  name: 'wind', role: 'instrument', reports: [],
+export const wind: DeviceDefinition & { readonly players: PlayerModel[] } = {
+  name: 'wind', role: 'instrument', players: [],
   params: [{ id: 'stability', name: 'STABLE', min: 0, max: 1, default: 0.7 }, ...shared, PERFORMER_PARAM],
   pages: pages(['stability']), noteFx: [VARIATION_FX],
   create({ sampleRate: sr }) {
     const c = new Common(sr, 'wind', 1, 0.7);
     c.mic.setSource(0, { x: 0.9 });
     const player = new PlayerModel('wind');
-    wind.reports.push(player);
+    wind.players.push(player);
     let breath = new BreathPerformer(sr, c.identity, { capacity: 6 }, player);
     const bore = new Waveguide(sr, 40, 1);
     const tongue = new Exciter(sr, 30);

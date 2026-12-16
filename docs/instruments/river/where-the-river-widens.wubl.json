@@ -1,0 +1,3783 @@
+{
+ "format": "wubl.project/1",
+ "name": "Where the River Widens",
+ "bpm": 72,
+ "swing": 0,
+ "launchQuantum": 3840,
+ "tracks": [
+  {
+   "id": "trk-piano",
+   "name": "FELT",
+   "color": "#F4F4F4",
+   "instrument": {
+    "id": "dev-piano",
+    "kind": "piano",
+    "params": {
+     "volume": 6
+    }
+   },
+   "effects": [],
+   "volume": 6,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "slots": [
+    {
+     "id": "clip-piano-source",
+     "name": "SOURCE",
+     "lengthTicks": 30720,
+     "notes": [
+      {
+       "tick": 0,
+       "dur": 4147,
+       "pitch": 38,
+       "vel": 0.22
+      },
+      {
+       "tick": 4838,
+       "dur": 3917,
+       "pitch": 69,
+       "vel": 0.2
+      },
+      {
+       "tick": 9562,
+       "dur": 3686,
+       "pitch": 74,
+       "vel": 0.2
+      },
+      {
+       "tick": 14170,
+       "dur": 3686,
+       "pitch": 76,
+       "vel": 0.19
+      },
+      {
+       "tick": 18778,
+       "dur": 3686,
+       "pitch": 77,
+       "vel": 0.21
+      },
+      {
+       "tick": 23386,
+       "dur": 5299,
+       "pitch": 76,
+       "vel": 0.18
+      }
+     ]
+    },
+    {
+     "id": "clip-piano-current",
+     "name": "CURRENT",
+     "lengthTicks": 30720,
+     "notes": [
+      {
+       "tick": 480,
+       "dur": 3264,
+       "pitch": 62,
+       "vel": 0.24
+      },
+      {
+       "tick": 480,
+       "dur": 3264,
+       "pitch": 65,
+       "vel": 0.24
+      },
+      {
+       "tick": 480,
+       "dur": 3264,
+       "pitch": 69,
+       "vel": 0.24
+      },
+      {
+       "tick": 4320,
+       "dur": 3264,
+       "pitch": 62,
+       "vel": 0.26
+      },
+      {
+       "tick": 4320,
+       "dur": 3264,
+       "pitch": 65,
+       "vel": 0.26
+      },
+      {
+       "tick": 4320,
+       "dur": 3264,
+       "pitch": 70,
+       "vel": 0.26
+      },
+      {
+       "tick": 8160,
+       "dur": 3264,
+       "pitch": 60,
+       "vel": 0.24
+      },
+      {
+       "tick": 8160,
+       "dur": 3264,
+       "pitch": 64,
+       "vel": 0.24
+      },
+      {
+       "tick": 8160,
+       "dur": 3264,
+       "pitch": 69,
+       "vel": 0.24
+      },
+      {
+       "tick": 12000,
+       "dur": 3264,
+       "pitch": 60,
+       "vel": 0.26
+      },
+      {
+       "tick": 12000,
+       "dur": 3264,
+       "pitch": 64,
+       "vel": 0.26
+      },
+      {
+       "tick": 12000,
+       "dur": 3264,
+       "pitch": 67,
+       "vel": 0.26
+      },
+      {
+       "tick": 15840,
+       "dur": 3264,
+       "pitch": 62,
+       "vel": 0.24
+      },
+      {
+       "tick": 15840,
+       "dur": 3264,
+       "pitch": 65,
+       "vel": 0.24
+      },
+      {
+       "tick": 15840,
+       "dur": 3264,
+       "pitch": 69,
+       "vel": 0.24
+      },
+      {
+       "tick": 17280,
+       "dur": 960,
+       "pitch": 69,
+       "vel": 0.26
+      },
+      {
+       "tick": 18240,
+       "dur": 960,
+       "pitch": 74,
+       "vel": 0.27
+      },
+      {
+       "tick": 19680,
+       "dur": 3264,
+       "pitch": 62,
+       "vel": 0.26
+      },
+      {
+       "tick": 19680,
+       "dur": 3264,
+       "pitch": 65,
+       "vel": 0.26
+      },
+      {
+       "tick": 19680,
+       "dur": 3264,
+       "pitch": 70,
+       "vel": 0.26
+      },
+      {
+       "tick": 21120,
+       "dur": 1920,
+       "pitch": 77,
+       "vel": 0.28
+      },
+      {
+       "tick": 23520,
+       "dur": 3264,
+       "pitch": 60,
+       "vel": 0.24
+      },
+      {
+       "tick": 23520,
+       "dur": 3264,
+       "pitch": 64,
+       "vel": 0.24
+      },
+      {
+       "tick": 23520,
+       "dur": 3264,
+       "pitch": 69,
+       "vel": 0.24
+      },
+      {
+       "tick": 24960,
+       "dur": 960,
+       "pitch": 76,
+       "vel": 0.27
+      },
+      {
+       "tick": 25920,
+       "dur": 960,
+       "pitch": 72,
+       "vel": 0.24
+      },
+      {
+       "tick": 27360,
+       "dur": 3264,
+       "pitch": 60,
+       "vel": 0.26
+      },
+      {
+       "tick": 27360,
+       "dur": 3264,
+       "pitch": 64,
+       "vel": 0.26
+      },
+      {
+       "tick": 27360,
+       "dur": 3264,
+       "pitch": 67,
+       "vel": 0.26
+      },
+      {
+       "tick": 28800,
+       "dur": 1920,
+       "pitch": 76,
+       "vel": 0.25
+      }
+     ]
+    },
+    null,
+    {
+     "id": "clip-piano-widening",
+     "name": "WIDENING",
+     "lengthTicks": 122880,
+     "notes": [
+      {
+       "tick": 480,
+       "dur": 3168,
+       "pitch": 62,
+       "vel": 0.3
+      },
+      {
+       "tick": 480,
+       "dur": 3168,
+       "pitch": 65,
+       "vel": 0.3
+      },
+      {
+       "tick": 480,
+       "dur": 3168,
+       "pitch": 69,
+       "vel": 0.3
+      },
+      {
+       "tick": 4320,
+       "dur": 3168,
+       "pitch": 62,
+       "vel": 0.3
+      },
+      {
+       "tick": 4320,
+       "dur": 3168,
+       "pitch": 65,
+       "vel": 0.3
+      },
+      {
+       "tick": 4320,
+       "dur": 3168,
+       "pitch": 70,
+       "vel": 0.3
+      },
+      {
+       "tick": 8160,
+       "dur": 3168,
+       "pitch": 60,
+       "vel": 0.3
+      },
+      {
+       "tick": 8160,
+       "dur": 3168,
+       "pitch": 64,
+       "vel": 0.3
+      },
+      {
+       "tick": 8160,
+       "dur": 3168,
+       "pitch": 69,
+       "vel": 0.3
+      },
+      {
+       "tick": 12000,
+       "dur": 3168,
+       "pitch": 60,
+       "vel": 0.3
+      },
+      {
+       "tick": 12000,
+       "dur": 3168,
+       "pitch": 64,
+       "vel": 0.3
+      },
+      {
+       "tick": 12000,
+       "dur": 3168,
+       "pitch": 67,
+       "vel": 0.3
+      },
+      {
+       "tick": 15840,
+       "dur": 3168,
+       "pitch": 62,
+       "vel": 0.3
+      },
+      {
+       "tick": 15840,
+       "dur": 3168,
+       "pitch": 65,
+       "vel": 0.3
+      },
+      {
+       "tick": 15840,
+       "dur": 3168,
+       "pitch": 69,
+       "vel": 0.3
+      },
+      {
+       "tick": 17280,
+       "dur": 960,
+       "pitch": 69,
+       "vel": 0.32
+      },
+      {
+       "tick": 18240,
+       "dur": 960,
+       "pitch": 74,
+       "vel": 0.33
+      },
+      {
+       "tick": 19680,
+       "dur": 3168,
+       "pitch": 62,
+       "vel": 0.3
+      },
+      {
+       "tick": 19680,
+       "dur": 3168,
+       "pitch": 65,
+       "vel": 0.3
+      },
+      {
+       "tick": 19680,
+       "dur": 3168,
+       "pitch": 70,
+       "vel": 0.3
+      },
+      {
+       "tick": 21120,
+       "dur": 1920,
+       "pitch": 77,
+       "vel": 0.34
+      },
+      {
+       "tick": 23520,
+       "dur": 3168,
+       "pitch": 60,
+       "vel": 0.3
+      },
+      {
+       "tick": 23520,
+       "dur": 3168,
+       "pitch": 64,
+       "vel": 0.3
+      },
+      {
+       "tick": 23520,
+       "dur": 3168,
+       "pitch": 69,
+       "vel": 0.3
+      },
+      {
+       "tick": 24960,
+       "dur": 960,
+       "pitch": 76,
+       "vel": 0.33
+      },
+      {
+       "tick": 25920,
+       "dur": 960,
+       "pitch": 72,
+       "vel": 0.3
+      },
+      {
+       "tick": 27360,
+       "dur": 3168,
+       "pitch": 60,
+       "vel": 0.3
+      },
+      {
+       "tick": 27360,
+       "dur": 3168,
+       "pitch": 64,
+       "vel": 0.3
+      },
+      {
+       "tick": 27360,
+       "dur": 3168,
+       "pitch": 67,
+       "vel": 0.3
+      },
+      {
+       "tick": 28800,
+       "dur": 1920,
+       "pitch": 76,
+       "vel": 0.3
+      },
+      {
+       "tick": 30720,
+       "dur": 5760,
+       "pitch": 74,
+       "vel": 0.2
+      },
+      {
+       "tick": 38400,
+       "dur": 5760,
+       "pitch": 69,
+       "vel": 0.19
+      },
+      {
+       "tick": 48000,
+       "dur": 3840,
+       "pitch": 77,
+       "vel": 0.2
+      },
+      {
+       "tick": 53760,
+       "dur": 5760,
+       "pitch": 76,
+       "vel": 0.19
+      },
+      {
+       "tick": 61920,
+       "dur": 3168,
+       "pitch": 62,
+       "vel": 0.3
+      },
+      {
+       "tick": 61920,
+       "dur": 3168,
+       "pitch": 65,
+       "vel": 0.3
+      },
+      {
+       "tick": 61920,
+       "dur": 3168,
+       "pitch": 69,
+       "vel": 0.3
+      },
+      {
+       "tick": 65760,
+       "dur": 3168,
+       "pitch": 62,
+       "vel": 0.3
+      },
+      {
+       "tick": 65760,
+       "dur": 3168,
+       "pitch": 65,
+       "vel": 0.3
+      },
+      {
+       "tick": 65760,
+       "dur": 3168,
+       "pitch": 70,
+       "vel": 0.3
+      },
+      {
+       "tick": 69600,
+       "dur": 3168,
+       "pitch": 60,
+       "vel": 0.3
+      },
+      {
+       "tick": 69600,
+       "dur": 3168,
+       "pitch": 64,
+       "vel": 0.3
+      },
+      {
+       "tick": 69600,
+       "dur": 3168,
+       "pitch": 69,
+       "vel": 0.3
+      },
+      {
+       "tick": 73440,
+       "dur": 3168,
+       "pitch": 60,
+       "vel": 0.3
+      },
+      {
+       "tick": 73440,
+       "dur": 3168,
+       "pitch": 64,
+       "vel": 0.3
+      },
+      {
+       "tick": 73440,
+       "dur": 3168,
+       "pitch": 67,
+       "vel": 0.3
+      },
+      {
+       "tick": 77280,
+       "dur": 3168,
+       "pitch": 62,
+       "vel": 0.3
+      },
+      {
+       "tick": 77280,
+       "dur": 3168,
+       "pitch": 65,
+       "vel": 0.3
+      },
+      {
+       "tick": 77280,
+       "dur": 3168,
+       "pitch": 69,
+       "vel": 0.3
+      },
+      {
+       "tick": 78720,
+       "dur": 960,
+       "pitch": 69,
+       "vel": 0.32
+      },
+      {
+       "tick": 79680,
+       "dur": 960,
+       "pitch": 74,
+       "vel": 0.33
+      },
+      {
+       "tick": 81120,
+       "dur": 3168,
+       "pitch": 62,
+       "vel": 0.3
+      },
+      {
+       "tick": 81120,
+       "dur": 3168,
+       "pitch": 65,
+       "vel": 0.3
+      },
+      {
+       "tick": 81120,
+       "dur": 3168,
+       "pitch": 70,
+       "vel": 0.3
+      },
+      {
+       "tick": 82560,
+       "dur": 1920,
+       "pitch": 77,
+       "vel": 0.34
+      },
+      {
+       "tick": 84960,
+       "dur": 3168,
+       "pitch": 60,
+       "vel": 0.3
+      },
+      {
+       "tick": 84960,
+       "dur": 3168,
+       "pitch": 64,
+       "vel": 0.3
+      },
+      {
+       "tick": 84960,
+       "dur": 3168,
+       "pitch": 69,
+       "vel": 0.3
+      },
+      {
+       "tick": 86400,
+       "dur": 960,
+       "pitch": 76,
+       "vel": 0.33
+      },
+      {
+       "tick": 87360,
+       "dur": 960,
+       "pitch": 72,
+       "vel": 0.3
+      },
+      {
+       "tick": 88800,
+       "dur": 3168,
+       "pitch": 60,
+       "vel": 0.3
+      },
+      {
+       "tick": 88800,
+       "dur": 3168,
+       "pitch": 64,
+       "vel": 0.3
+      },
+      {
+       "tick": 88800,
+       "dur": 3168,
+       "pitch": 67,
+       "vel": 0.3
+      },
+      {
+       "tick": 90240,
+       "dur": 1920,
+       "pitch": 76,
+       "vel": 0.3
+      },
+      {
+       "tick": 92640,
+       "dur": 3168,
+       "pitch": 62,
+       "vel": 0.34
+      },
+      {
+       "tick": 92640,
+       "dur": 3168,
+       "pitch": 65,
+       "vel": 0.34
+      },
+      {
+       "tick": 92640,
+       "dur": 3168,
+       "pitch": 69,
+       "vel": 0.34
+      },
+      {
+       "tick": 96480,
+       "dur": 3168,
+       "pitch": 62,
+       "vel": 0.34
+      },
+      {
+       "tick": 96480,
+       "dur": 3168,
+       "pitch": 65,
+       "vel": 0.34
+      },
+      {
+       "tick": 96480,
+       "dur": 3168,
+       "pitch": 70,
+       "vel": 0.34
+      },
+      {
+       "tick": 100320,
+       "dur": 3168,
+       "pitch": 60,
+       "vel": 0.34
+      },
+      {
+       "tick": 100320,
+       "dur": 3168,
+       "pitch": 64,
+       "vel": 0.34
+      },
+      {
+       "tick": 100320,
+       "dur": 3168,
+       "pitch": 69,
+       "vel": 0.34
+      },
+      {
+       "tick": 104160,
+       "dur": 3168,
+       "pitch": 60,
+       "vel": 0.34
+      },
+      {
+       "tick": 104160,
+       "dur": 3168,
+       "pitch": 64,
+       "vel": 0.34
+      },
+      {
+       "tick": 104160,
+       "dur": 3168,
+       "pitch": 67,
+       "vel": 0.34
+      },
+      {
+       "tick": 108000,
+       "dur": 3168,
+       "pitch": 62,
+       "vel": 0.34
+      },
+      {
+       "tick": 108000,
+       "dur": 3168,
+       "pitch": 65,
+       "vel": 0.34
+      },
+      {
+       "tick": 108000,
+       "dur": 3168,
+       "pitch": 69,
+       "vel": 0.34
+      },
+      {
+       "tick": 109440,
+       "dur": 960,
+       "pitch": 69,
+       "vel": 0.32
+      },
+      {
+       "tick": 110400,
+       "dur": 960,
+       "pitch": 74,
+       "vel": 0.33
+      },
+      {
+       "tick": 111840,
+       "dur": 3168,
+       "pitch": 62,
+       "vel": 0.34
+      },
+      {
+       "tick": 111840,
+       "dur": 3168,
+       "pitch": 65,
+       "vel": 0.34
+      },
+      {
+       "tick": 111840,
+       "dur": 3168,
+       "pitch": 70,
+       "vel": 0.34
+      },
+      {
+       "tick": 113280,
+       "dur": 1920,
+       "pitch": 77,
+       "vel": 0.34
+      },
+      {
+       "tick": 115680,
+       "dur": 3168,
+       "pitch": 60,
+       "vel": 0.34
+      },
+      {
+       "tick": 115680,
+       "dur": 3168,
+       "pitch": 64,
+       "vel": 0.34
+      },
+      {
+       "tick": 115680,
+       "dur": 3168,
+       "pitch": 69,
+       "vel": 0.34
+      },
+      {
+       "tick": 117120,
+       "dur": 960,
+       "pitch": 76,
+       "vel": 0.33
+      },
+      {
+       "tick": 118080,
+       "dur": 960,
+       "pitch": 72,
+       "vel": 0.3
+      },
+      {
+       "tick": 119520,
+       "dur": 3168,
+       "pitch": 60,
+       "vel": 0.34
+      },
+      {
+       "tick": 119520,
+       "dur": 3168,
+       "pitch": 64,
+       "vel": 0.34
+      },
+      {
+       "tick": 119520,
+       "dur": 3168,
+       "pitch": 67,
+       "vel": 0.34
+      },
+      {
+       "tick": 120960,
+       "dur": 1920,
+       "pitch": 74,
+       "vel": 0.3
+      }
+     ]
+    },
+    {
+     "id": "clip-piano-mouth",
+     "name": "MOUTH",
+     "lengthTicks": 38400,
+     "notes": [
+      {
+       "tick": 0,
+       "dur": 3360,
+       "pitch": 38,
+       "vel": 0.2
+      },
+      {
+       "tick": 3840,
+       "dur": 3360,
+       "pitch": 69,
+       "vel": 0.19
+      },
+      {
+       "tick": 7680,
+       "dur": 3360,
+       "pitch": 74,
+       "vel": 0.19
+      },
+      {
+       "tick": 11520,
+       "dur": 3360,
+       "pitch": 76,
+       "vel": 0.18
+      },
+      {
+       "tick": 15360,
+       "dur": 3360,
+       "pitch": 77,
+       "vel": 0.19
+      },
+      {
+       "tick": 19200,
+       "dur": 5760,
+       "pitch": 76,
+       "vel": 0.17
+      },
+      {
+       "tick": 26880,
+       "dur": 7200,
+       "pitch": 38,
+       "vel": 0.16
+      },
+      {
+       "tick": 26880,
+       "dur": 7200,
+       "pitch": 45,
+       "vel": 0.16
+      },
+      {
+       "tick": 26880,
+       "dur": 7200,
+       "pitch": 53,
+       "vel": 0.16
+      },
+      {
+       "tick": 26880,
+       "dur": 7200,
+       "pitch": 62,
+       "vel": 0.16
+      }
+     ]
+    },
+    null,
+    null,
+    null
+   ],
+   "editor": "roll"
+  },
+  {
+   "id": "trk-bass",
+   "name": "BASS",
+   "color": "#FF6B1A",
+   "instrument": {
+    "id": "dev-bass",
+    "kind": "gut",
+    "params": {
+     "model": 5
+    }
+   },
+   "effects": [],
+   "volume": -7,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "slots": [
+    null,
+    {
+     "id": "clip-bass-current",
+     "name": "CURRENT",
+     "lengthTicks": 30720,
+     "notes": [
+      {
+       "tick": 0,
+       "dur": 1325,
+       "pitch": 38,
+       "vel": 0.68
+      },
+      {
+       "tick": 1440,
+       "dur": 442,
+       "pitch": 33,
+       "vel": 0.54
+      },
+      {
+       "tick": 1920,
+       "dur": 442,
+       "pitch": 36,
+       "vel": 0.6
+      },
+      {
+       "tick": 2400,
+       "dur": 1325,
+       "pitch": 38,
+       "vel": 0.46
+      },
+      {
+       "tick": 3840,
+       "dur": 1104,
+       "pitch": 34,
+       "vel": 0.76
+      },
+      {
+       "tick": 5040,
+       "dur": 1104,
+       "pitch": 41,
+       "vel": 0.6
+      },
+      {
+       "tick": 6240,
+       "dur": 1325,
+       "pitch": 38,
+       "vel": 0.46
+      },
+      {
+       "tick": 7680,
+       "dur": 1325,
+       "pitch": 33,
+       "vel": 0.76
+      },
+      {
+       "tick": 9120,
+       "dur": 442,
+       "pitch": 36,
+       "vel": 0.5
+      },
+      {
+       "tick": 9600,
+       "dur": 442,
+       "pitch": 40,
+       "vel": 0.56
+      },
+      {
+       "tick": 10080,
+       "dur": 1325,
+       "pitch": 41,
+       "vel": 0.54
+      },
+      {
+       "tick": 11520,
+       "dur": 1325,
+       "pitch": 36,
+       "vel": 0.72
+      },
+      {
+       "tick": 12960,
+       "dur": 883,
+       "pitch": 31,
+       "vel": 0.46
+      },
+      {
+       "tick": 13920,
+       "dur": 1325,
+       "pitch": 36,
+       "vel": 0.54
+      },
+      {
+       "tick": 15360,
+       "dur": 1325,
+       "pitch": 38,
+       "vel": 0.72
+      },
+      {
+       "tick": 16800,
+       "dur": 442,
+       "pitch": 33,
+       "vel": 0.46
+      },
+      {
+       "tick": 17280,
+       "dur": 442,
+       "pitch": 36,
+       "vel": 0.64
+      },
+      {
+       "tick": 17760,
+       "dur": 1325,
+       "pitch": 38,
+       "vel": 0.5
+      },
+      {
+       "tick": 19200,
+       "dur": 1104,
+       "pitch": 34,
+       "vel": 0.68
+      },
+      {
+       "tick": 20400,
+       "dur": 1104,
+       "pitch": 41,
+       "vel": 0.64
+      },
+      {
+       "tick": 21600,
+       "dur": 1325,
+       "pitch": 38,
+       "vel": 0.5
+      },
+      {
+       "tick": 23040,
+       "dur": 1325,
+       "pitch": 33,
+       "vel": 0.68
+      },
+      {
+       "tick": 24480,
+       "dur": 442,
+       "pitch": 36,
+       "vel": 0.54
+      },
+      {
+       "tick": 24960,
+       "dur": 442,
+       "pitch": 40,
+       "vel": 0.6
+      },
+      {
+       "tick": 25440,
+       "dur": 1325,
+       "pitch": 41,
+       "vel": 0.46
+      },
+      {
+       "tick": 26880,
+       "dur": 1325,
+       "pitch": 36,
+       "vel": 0.76
+      },
+      {
+       "tick": 28320,
+       "dur": 883,
+       "pitch": 31,
+       "vel": 0.5
+      },
+      {
+       "tick": 29280,
+       "dur": 1325,
+       "pitch": 36,
+       "vel": 0.46
+      }
+     ]
+    },
+    null,
+    {
+     "id": "clip-bass-widening",
+     "name": "WIDENING",
+     "lengthTicks": 122880,
+     "notes": [
+      {
+       "tick": 0,
+       "dur": 1325,
+       "pitch": 38,
+       "vel": 0.68
+      },
+      {
+       "tick": 1440,
+       "dur": 442,
+       "pitch": 33,
+       "vel": 0.54
+      },
+      {
+       "tick": 1920,
+       "dur": 442,
+       "pitch": 36,
+       "vel": 0.6
+      },
+      {
+       "tick": 2400,
+       "dur": 1325,
+       "pitch": 38,
+       "vel": 0.46
+      },
+      {
+       "tick": 3840,
+       "dur": 1104,
+       "pitch": 34,
+       "vel": 0.76
+      },
+      {
+       "tick": 5120,
+       "dur": 1030,
+       "pitch": 41,
+       "vel": 0.6
+      },
+      {
+       "tick": 6240,
+       "dur": 1325,
+       "pitch": 38,
+       "vel": 0.46
+      },
+      {
+       "tick": 7680,
+       "dur": 1325,
+       "pitch": 33,
+       "vel": 0.76
+      },
+      {
+       "tick": 9120,
+       "dur": 442,
+       "pitch": 36,
+       "vel": 0.5
+      },
+      {
+       "tick": 9600,
+       "dur": 442,
+       "pitch": 40,
+       "vel": 0.56
+      },
+      {
+       "tick": 10080,
+       "dur": 1325,
+       "pitch": 41,
+       "vel": 0.54
+      },
+      {
+       "tick": 11520,
+       "dur": 1325,
+       "pitch": 36,
+       "vel": 0.72
+      },
+      {
+       "tick": 12960,
+       "dur": 883,
+       "pitch": 31,
+       "vel": 0.46
+      },
+      {
+       "tick": 13920,
+       "dur": 1325,
+       "pitch": 36,
+       "vel": 0.54
+      },
+      {
+       "tick": 15360,
+       "dur": 1325,
+       "pitch": 38,
+       "vel": 0.72
+      },
+      {
+       "tick": 16800,
+       "dur": 442,
+       "pitch": 33,
+       "vel": 0.46
+      },
+      {
+       "tick": 17280,
+       "dur": 442,
+       "pitch": 36,
+       "vel": 0.64
+      },
+      {
+       "tick": 17760,
+       "dur": 1325,
+       "pitch": 38,
+       "vel": 0.5
+      },
+      {
+       "tick": 19200,
+       "dur": 1104,
+       "pitch": 34,
+       "vel": 0.68
+      },
+      {
+       "tick": 20480,
+       "dur": 1030,
+       "pitch": 41,
+       "vel": 0.64
+      },
+      {
+       "tick": 21600,
+       "dur": 1325,
+       "pitch": 38,
+       "vel": 0.5
+      },
+      {
+       "tick": 23040,
+       "dur": 1325,
+       "pitch": 33,
+       "vel": 0.68
+      },
+      {
+       "tick": 24480,
+       "dur": 442,
+       "pitch": 36,
+       "vel": 0.54
+      },
+      {
+       "tick": 24960,
+       "dur": 442,
+       "pitch": 40,
+       "vel": 0.6
+      },
+      {
+       "tick": 25440,
+       "dur": 1325,
+       "pitch": 41,
+       "vel": 0.46
+      },
+      {
+       "tick": 26880,
+       "dur": 1325,
+       "pitch": 36,
+       "vel": 0.76
+      },
+      {
+       "tick": 28320,
+       "dur": 883,
+       "pitch": 31,
+       "vel": 0.5
+      },
+      {
+       "tick": 29280,
+       "dur": 1325,
+       "pitch": 36,
+       "vel": 0.46
+      },
+      {
+       "tick": 30720,
+       "dur": 1325,
+       "pitch": 38,
+       "vel": 0.76
+      },
+      {
+       "tick": 32160,
+       "dur": 442,
+       "pitch": 33,
+       "vel": 0.5
+      },
+      {
+       "tick": 32640,
+       "dur": 442,
+       "pitch": 36,
+       "vel": 0.56
+      },
+      {
+       "tick": 33120,
+       "dur": 1325,
+       "pitch": 38,
+       "vel": 0.54
+      },
+      {
+       "tick": 34560,
+       "dur": 1104,
+       "pitch": 34,
+       "vel": 0.72
+      },
+      {
+       "tick": 35840,
+       "dur": 1030,
+       "pitch": 41,
+       "vel": 0.56
+      },
+      {
+       "tick": 36960,
+       "dur": 1325,
+       "pitch": 38,
+       "vel": 0.54
+      },
+      {
+       "tick": 38400,
+       "dur": 1325,
+       "pitch": 33,
+       "vel": 0.72
+      },
+      {
+       "tick": 39840,
+       "dur": 442,
+       "pitch": 36,
+       "vel": 0.46
+      },
+      {
+       "tick": 40320,
+       "dur": 442,
+       "pitch": 40,
+       "vel": 0.64
+      },
+      {
+       "tick": 40800,
+       "dur": 1325,
+       "pitch": 41,
+       "vel": 0.5
+      },
+      {
+       "tick": 42240,
+       "dur": 1325,
+       "pitch": 36,
+       "vel": 0.68
+      },
+      {
+       "tick": 43680,
+       "dur": 883,
+       "pitch": 31,
+       "vel": 0.54
+      },
+      {
+       "tick": 44640,
+       "dur": 1325,
+       "pitch": 36,
+       "vel": 0.5
+      },
+      {
+       "tick": 46080,
+       "dur": 1325,
+       "pitch": 38,
+       "vel": 0.68
+      },
+      {
+       "tick": 47520,
+       "dur": 442,
+       "pitch": 33,
+       "vel": 0.54
+      },
+      {
+       "tick": 48000,
+       "dur": 442,
+       "pitch": 36,
+       "vel": 0.6
+      },
+      {
+       "tick": 48480,
+       "dur": 1325,
+       "pitch": 38,
+       "vel": 0.46
+      },
+      {
+       "tick": 49920,
+       "dur": 1104,
+       "pitch": 34,
+       "vel": 0.76
+      },
+      {
+       "tick": 51200,
+       "dur": 1030,
+       "pitch": 41,
+       "vel": 0.6
+      },
+      {
+       "tick": 52320,
+       "dur": 1325,
+       "pitch": 38,
+       "vel": 0.46
+      },
+      {
+       "tick": 53760,
+       "dur": 1325,
+       "pitch": 33,
+       "vel": 0.76
+      },
+      {
+       "tick": 55200,
+       "dur": 442,
+       "pitch": 36,
+       "vel": 0.5
+      },
+      {
+       "tick": 55680,
+       "dur": 442,
+       "pitch": 40,
+       "vel": 0.56
+      },
+      {
+       "tick": 56160,
+       "dur": 1325,
+       "pitch": 41,
+       "vel": 0.54
+      },
+      {
+       "tick": 57600,
+       "dur": 1325,
+       "pitch": 36,
+       "vel": 0.72
+      },
+      {
+       "tick": 59040,
+       "dur": 883,
+       "pitch": 31,
+       "vel": 0.46
+      },
+      {
+       "tick": 60000,
+       "dur": 1325,
+       "pitch": 36,
+       "vel": 0.54
+      },
+      {
+       "tick": 61440,
+       "dur": 1325,
+       "pitch": 38,
+       "vel": 0.72
+      },
+      {
+       "tick": 62880,
+       "dur": 442,
+       "pitch": 33,
+       "vel": 0.46
+      },
+      {
+       "tick": 63360,
+       "dur": 442,
+       "pitch": 36,
+       "vel": 0.64
+      },
+      {
+       "tick": 63840,
+       "dur": 1325,
+       "pitch": 38,
+       "vel": 0.5
+      },
+      {
+       "tick": 65280,
+       "dur": 1104,
+       "pitch": 34,
+       "vel": 0.68
+      },
+      {
+       "tick": 66560,
+       "dur": 1030,
+       "pitch": 41,
+       "vel": 0.64
+      },
+      {
+       "tick": 67680,
+       "dur": 1325,
+       "pitch": 38,
+       "vel": 0.5
+      },
+      {
+       "tick": 69120,
+       "dur": 1325,
+       "pitch": 33,
+       "vel": 0.68
+      },
+      {
+       "tick": 70560,
+       "dur": 442,
+       "pitch": 36,
+       "vel": 0.54
+      },
+      {
+       "tick": 71040,
+       "dur": 442,
+       "pitch": 40,
+       "vel": 0.6
+      },
+      {
+       "tick": 71520,
+       "dur": 1325,
+       "pitch": 41,
+       "vel": 0.46
+      },
+      {
+       "tick": 72960,
+       "dur": 1325,
+       "pitch": 36,
+       "vel": 0.76
+      },
+      {
+       "tick": 74400,
+       "dur": 883,
+       "pitch": 31,
+       "vel": 0.5
+      },
+      {
+       "tick": 75360,
+       "dur": 1325,
+       "pitch": 36,
+       "vel": 0.46
+      },
+      {
+       "tick": 76800,
+       "dur": 1325,
+       "pitch": 38,
+       "vel": 0.76
+      },
+      {
+       "tick": 78240,
+       "dur": 442,
+       "pitch": 33,
+       "vel": 0.5
+      },
+      {
+       "tick": 78720,
+       "dur": 442,
+       "pitch": 36,
+       "vel": 0.56
+      },
+      {
+       "tick": 79200,
+       "dur": 1325,
+       "pitch": 38,
+       "vel": 0.54
+      },
+      {
+       "tick": 80640,
+       "dur": 1104,
+       "pitch": 34,
+       "vel": 0.72
+      },
+      {
+       "tick": 81920,
+       "dur": 1030,
+       "pitch": 41,
+       "vel": 0.56
+      },
+      {
+       "tick": 83040,
+       "dur": 1325,
+       "pitch": 38,
+       "vel": 0.54
+      },
+      {
+       "tick": 84480,
+       "dur": 1325,
+       "pitch": 33,
+       "vel": 0.72
+      },
+      {
+       "tick": 85920,
+       "dur": 442,
+       "pitch": 36,
+       "vel": 0.46
+      },
+      {
+       "tick": 86400,
+       "dur": 442,
+       "pitch": 40,
+       "vel": 0.64
+      },
+      {
+       "tick": 86880,
+       "dur": 1325,
+       "pitch": 41,
+       "vel": 0.5
+      },
+      {
+       "tick": 88320,
+       "dur": 1325,
+       "pitch": 36,
+       "vel": 0.68
+      },
+      {
+       "tick": 89760,
+       "dur": 883,
+       "pitch": 31,
+       "vel": 0.54
+      },
+      {
+       "tick": 90720,
+       "dur": 1325,
+       "pitch": 36,
+       "vel": 0.5
+      },
+      {
+       "tick": 92160,
+       "dur": 1325,
+       "pitch": 38,
+       "vel": 0.68
+      },
+      {
+       "tick": 93600,
+       "dur": 442,
+       "pitch": 33,
+       "vel": 0.54
+      },
+      {
+       "tick": 94080,
+       "dur": 442,
+       "pitch": 36,
+       "vel": 0.6
+      },
+      {
+       "tick": 94560,
+       "dur": 1325,
+       "pitch": 38,
+       "vel": 0.46
+      },
+      {
+       "tick": 96000,
+       "dur": 1104,
+       "pitch": 34,
+       "vel": 0.76
+      },
+      {
+       "tick": 97280,
+       "dur": 1030,
+       "pitch": 41,
+       "vel": 0.6
+      },
+      {
+       "tick": 98400,
+       "dur": 1325,
+       "pitch": 38,
+       "vel": 0.46
+      },
+      {
+       "tick": 99840,
+       "dur": 1325,
+       "pitch": 33,
+       "vel": 0.76
+      },
+      {
+       "tick": 101280,
+       "dur": 442,
+       "pitch": 36,
+       "vel": 0.5
+      },
+      {
+       "tick": 101760,
+       "dur": 442,
+       "pitch": 40,
+       "vel": 0.56
+      },
+      {
+       "tick": 102240,
+       "dur": 1325,
+       "pitch": 41,
+       "vel": 0.54
+      },
+      {
+       "tick": 103680,
+       "dur": 1325,
+       "pitch": 36,
+       "vel": 0.72
+      },
+      {
+       "tick": 105120,
+       "dur": 883,
+       "pitch": 31,
+       "vel": 0.46
+      },
+      {
+       "tick": 106080,
+       "dur": 1325,
+       "pitch": 36,
+       "vel": 0.54
+      },
+      {
+       "tick": 107520,
+       "dur": 1325,
+       "pitch": 38,
+       "vel": 0.72
+      },
+      {
+       "tick": 108960,
+       "dur": 442,
+       "pitch": 33,
+       "vel": 0.46
+      },
+      {
+       "tick": 109440,
+       "dur": 442,
+       "pitch": 36,
+       "vel": 0.64
+      },
+      {
+       "tick": 109920,
+       "dur": 1325,
+       "pitch": 38,
+       "vel": 0.5
+      },
+      {
+       "tick": 111360,
+       "dur": 1104,
+       "pitch": 34,
+       "vel": 0.68
+      },
+      {
+       "tick": 112640,
+       "dur": 1030,
+       "pitch": 41,
+       "vel": 0.64
+      },
+      {
+       "tick": 113760,
+       "dur": 1325,
+       "pitch": 38,
+       "vel": 0.5
+      },
+      {
+       "tick": 115200,
+       "dur": 1325,
+       "pitch": 33,
+       "vel": 0.68
+      },
+      {
+       "tick": 116640,
+       "dur": 442,
+       "pitch": 36,
+       "vel": 0.54
+      },
+      {
+       "tick": 117120,
+       "dur": 442,
+       "pitch": 40,
+       "vel": 0.6
+      },
+      {
+       "tick": 117600,
+       "dur": 1325,
+       "pitch": 41,
+       "vel": 0.46
+      },
+      {
+       "tick": 119040,
+       "dur": 1325,
+       "pitch": 36,
+       "vel": 0.76
+      },
+      {
+       "tick": 120480,
+       "dur": 883,
+       "pitch": 31,
+       "vel": 0.5
+      },
+      {
+       "tick": 121440,
+       "dur": 1325,
+       "pitch": 36,
+       "vel": 0.46
+      }
+     ]
+    },
+    null,
+    null,
+    null,
+    null
+   ],
+   "editor": "roll"
+  },
+  {
+   "id": "trk-drums",
+   "name": "DRUMS",
+   "color": "#FFD21F",
+   "instrument": {
+    "id": "dev-drums",
+    "kind": "skin",
+    "params": {}
+   },
+   "effects": [],
+   "volume": -12,
+   "pan": 0,
+   "mute": false,
+   "solo": false,
+   "slots": [
+    null,
+    {
+     "id": "clip-drums-current",
+     "name": "CURRENT",
+     "lengthTicks": 7680,
+     "notes": [
+      {
+       "tick": 0,
+       "dur": 115,
+       "pitch": 36,
+       "vel": 0.4
+      },
+      {
+       "tick": 0,
+       "dur": 3763,
+       "pitch": 51,
+       "vel": 0.55,
+       "fx": [
+        {
+         "id": "pth",
+         "value": 0
+        }
+       ]
+      },
+      {
+       "tick": 960,
+       "dur": 115,
+       "pitch": 44,
+       "vel": 0.45
+      },
+      {
+       "tick": 960,
+       "dur": 115,
+       "pitch": 50,
+       "vel": 0.62
+      },
+      {
+       "tick": 1920,
+       "dur": 115,
+       "pitch": 36,
+       "vel": 0.32
+      },
+      {
+       "tick": 2560,
+       "dur": 115,
+       "pitch": 50,
+       "vel": 0.25
+      },
+      {
+       "tick": 2880,
+       "dur": 115,
+       "pitch": 44,
+       "vel": 0.45
+      },
+      {
+       "tick": 2880,
+       "dur": 115,
+       "pitch": 50,
+       "vel": 0.66
+      },
+      {
+       "tick": 3840,
+       "dur": 115,
+       "pitch": 36,
+       "vel": 0.4
+      },
+      {
+       "tick": 3840,
+       "dur": 3763,
+       "pitch": 51,
+       "vel": 0.65,
+       "fx": [
+        {
+         "id": "pth",
+         "value": 1
+        }
+       ]
+      },
+      {
+       "tick": 4800,
+       "dur": 115,
+       "pitch": 44,
+       "vel": 0.45
+      },
+      {
+       "tick": 4800,
+       "dur": 115,
+       "pitch": 50,
+       "vel": 0.62
+      },
+      {
+       "tick": 5760,
+       "dur": 115,
+       "pitch": 36,
+       "vel": 0.32
+      },
+      {
+       "tick": 6400,
+       "dur": 115,
+       "pitch": 50,
+       "vel": 0.25
+      },
+      {
+       "tick": 6720,
+       "dur": 115,
+       "pitch": 44,
+       "vel": 0.45
+      },
+      {
+       "tick": 6720,
+       "dur": 115,
+       "pitch": 50,
+       "vel": 0.66
+      }
+     ]
+    },
+    null,
+    {
+     "id": "clip-drums-widening",
+     "name": "WIDENING",
+     "lengthTicks": 3840,
+     "notes": [
+      {
+       "tick": 0,
+       "dur": 115,
+       "pitch": 36,
+       "vel": 0.86
+      },
+      {
+       "tick": 0,
+       "dur": 115,
+       "pitch": 49,
+       "vel": 0.55
+      },
+      {
+       "tick": 320,
+       "dur": 115,
+       "pitch": 49,
+       "vel": 0.55
+      },
+      {
+       "tick": 640,
+       "dur": 115,
+       "pitch": 37,
+       "vel": 0.2
+      },
+      {
+       "tick": 640,
+       "dur": 115,
+       "pitch": 49,
+       "vel": 0.55
+      },
+      {
+       "tick": 800,
+       "dur": 115,
+       "pitch": 49,
+       "vel": 0.55
+      },
+      {
+       "tick": 800,
+       "dur": 115,
+       "pitch": 53,
+       "vel": 0.5
+      },
+      {
+       "tick": 960,
+       "dur": 115,
+       "pitch": 37,
+       "vel": 0.82
+      },
+      {
+       "tick": 960,
+       "dur": 115,
+       "pitch": 49,
+       "vel": 0.55
+      },
+      {
+       "tick": 1280,
+       "dur": 115,
+       "pitch": 49,
+       "vel": 0.55
+      },
+      {
+       "tick": 1600,
+       "dur": 115,
+       "pitch": 37,
+       "vel": 0.2
+      },
+      {
+       "tick": 1600,
+       "dur": 115,
+       "pitch": 49,
+       "vel": 0.55
+      },
+      {
+       "tick": 1920,
+       "dur": 115,
+       "pitch": 36,
+       "vel": 0.86
+      },
+      {
+       "tick": 1920,
+       "dur": 115,
+       "pitch": 49,
+       "vel": 0.55
+      },
+      {
+       "tick": 2240,
+       "dur": 115,
+       "pitch": 49,
+       "vel": 0.55
+      },
+      {
+       "tick": 2240,
+       "dur": 115,
+       "pitch": 53,
+       "vel": 0.5
+      },
+      {
+       "tick": 2400,
+       "dur": 115,
+       "pitch": 37,
+       "vel": 0.2
+      },
+      {
+       "tick": 2560,
+       "dur": 115,
+       "pitch": 49,
+       "vel": 0.55
+      },
+      {
+       "tick": 2720,
+       "dur": 115,
+       "pitch": 49,
+       "vel": 0.55
+      },
+      {
+       "tick": 2880,
+       "dur": 115,
+       "pitch": 37,
+       "vel": 0.82
+      },
+      {
+       "tick": 2880,
+       "dur": 115,
+       "pitch": 49,
+       "vel": 0.55
+      },
+      {
+       "tick": 3200,
+       "dur": 115,
+       "pitch": 36,
+       "vel": 0.5
+      },
+      {
+       "tick": 3200,
+       "dur": 115,
+       "pitch": 49,
+       "vel": 0.55
+      },
+      {
+       "tick": 3520,
+       "dur": 115,
+       "pitch": 37,
+       "vel": 0.2
+      },
+      {
+       "tick": 3520,
+       "dur": 115,
+       "pitch": 49,
+       "vel": 0.55
+      }
+     ]
+    },
+    null,
+    null,
+    null,
+    null
+   ],
+   "editor": "steps"
+  },
+  {
+   "id": "trk-cello",
+   "name": "CELLO",
+   "color": "#C9895B",
+   "instrument": {
+    "id": "dev-cello",
+    "kind": "bow",
+    "params": {
+     "dynamic": 30,
+     "vibrato": 5
+    }
+   },
+   "effects": [],
+   "volume": -7,
+   "pan": -0.2,
+   "mute": false,
+   "solo": false,
+   "slots": [
+    null,
+    null,
+    {
+     "id": "clip-cello-bend",
+     "name": "BEND",
+     "lengthTicks": 30720,
+     "notes": [
+      {
+       "tick": 0,
+       "dur": 9274,
+       "pitch": 50,
+       "vel": 0.45,
+       "fx": [
+        {
+         "id": "str",
+         "value": 3
+        }
+       ]
+      },
+      {
+       "tick": 9216,
+       "dur": 1786,
+       "pitch": 53,
+       "vel": 0.55
+      },
+      {
+       "tick": 10944,
+       "dur": 2304,
+       "pitch": 52,
+       "vel": 0.5
+      },
+      {
+       "tick": 23040,
+       "dur": 7680,
+       "pitch": 38,
+       "vel": 0.36
+      }
+     ]
+    },
+    null,
+    null,
+    null,
+    null,
+    null
+   ],
+   "editor": "roll"
+  },
+  {
+   "id": "trk-strings",
+   "name": "STRINGS",
+   "color": "#9B5CFF",
+   "instrument": {
+    "id": "dev-strings",
+    "kind": "bow",
+    "params": {
+     "model": 7,
+     "identity": 37,
+     "distance": 55,
+     "air": 50,
+     "spread": 75,
+     "dynamic": 30
+    }
+   },
+   "effects": [],
+   "volume": -6,
+   "pan": 0.1,
+   "mute": false,
+   "solo": false,
+   "slots": [
+    null,
+    null,
+    null,
+    {
+     "id": "clip-strings-widening",
+     "name": "WIDENING",
+     "lengthTicks": 122880,
+     "notes": [
+      {
+       "tick": 15360,
+       "dur": 38458,
+       "pitch": 50,
+       "vel": 0.5
+      },
+      {
+       "tick": 15360,
+       "dur": 34618,
+       "pitch": 57,
+       "vel": 0.5
+      },
+      {
+       "tick": 15360,
+       "dur": 38458,
+       "pitch": 62,
+       "vel": 0.5
+      },
+      {
+       "tick": 15360,
+       "dur": 38458,
+       "pitch": 65,
+       "vel": 0.5
+      },
+      {
+       "tick": 15360,
+       "dur": 34618,
+       "pitch": 69,
+       "vel": 0.5
+      },
+      {
+       "tick": 49920,
+       "dur": 3898,
+       "pitch": 58,
+       "vel": 0.5
+      },
+      {
+       "tick": 49920,
+       "dur": 3898,
+       "pitch": 70,
+       "vel": 0.5
+      },
+      {
+       "tick": 53760,
+       "dur": 7738,
+       "pitch": 52,
+       "vel": 0.5
+      },
+      {
+       "tick": 53760,
+       "dur": 3898,
+       "pitch": 57,
+       "vel": 0.5
+      },
+      {
+       "tick": 53760,
+       "dur": 7738,
+       "pitch": 60,
+       "vel": 0.5
+      },
+      {
+       "tick": 53760,
+       "dur": 7738,
+       "pitch": 64,
+       "vel": 0.5
+      },
+      {
+       "tick": 53760,
+       "dur": 3898,
+       "pitch": 69,
+       "vel": 0.5
+      },
+      {
+       "tick": 57600,
+       "dur": 3898,
+       "pitch": 55,
+       "vel": 0.5
+      },
+      {
+       "tick": 57600,
+       "dur": 3898,
+       "pitch": 67,
+       "vel": 0.5
+      },
+      {
+       "tick": 61440,
+       "dur": 7738,
+       "pitch": 50,
+       "vel": 0.5
+      },
+      {
+       "tick": 61440,
+       "dur": 3898,
+       "pitch": 57,
+       "vel": 0.5
+      },
+      {
+       "tick": 61440,
+       "dur": 7738,
+       "pitch": 62,
+       "vel": 0.5
+      },
+      {
+       "tick": 61440,
+       "dur": 7738,
+       "pitch": 65,
+       "vel": 0.5
+      },
+      {
+       "tick": 61440,
+       "dur": 3898,
+       "pitch": 69,
+       "vel": 0.5
+      },
+      {
+       "tick": 65280,
+       "dur": 3898,
+       "pitch": 58,
+       "vel": 0.5
+      },
+      {
+       "tick": 65280,
+       "dur": 3898,
+       "pitch": 70,
+       "vel": 0.5
+      },
+      {
+       "tick": 69120,
+       "dur": 7738,
+       "pitch": 52,
+       "vel": 0.5
+      },
+      {
+       "tick": 69120,
+       "dur": 3898,
+       "pitch": 57,
+       "vel": 0.5
+      },
+      {
+       "tick": 69120,
+       "dur": 7738,
+       "pitch": 60,
+       "vel": 0.5
+      },
+      {
+       "tick": 69120,
+       "dur": 7738,
+       "pitch": 64,
+       "vel": 0.5
+      },
+      {
+       "tick": 69120,
+       "dur": 3898,
+       "pitch": 69,
+       "vel": 0.5
+      },
+      {
+       "tick": 72960,
+       "dur": 3898,
+       "pitch": 55,
+       "vel": 0.5
+      },
+      {
+       "tick": 72960,
+       "dur": 3898,
+       "pitch": 67,
+       "vel": 0.5
+      },
+      {
+       "tick": 76800,
+       "dur": 7738,
+       "pitch": 50,
+       "vel": 0.5
+      },
+      {
+       "tick": 76800,
+       "dur": 3898,
+       "pitch": 57,
+       "vel": 0.5
+      },
+      {
+       "tick": 76800,
+       "dur": 7738,
+       "pitch": 62,
+       "vel": 0.5
+      },
+      {
+       "tick": 76800,
+       "dur": 7738,
+       "pitch": 65,
+       "vel": 0.5
+      },
+      {
+       "tick": 76800,
+       "dur": 3898,
+       "pitch": 69,
+       "vel": 0.5
+      },
+      {
+       "tick": 80640,
+       "dur": 3898,
+       "pitch": 58,
+       "vel": 0.5
+      },
+      {
+       "tick": 80640,
+       "dur": 3898,
+       "pitch": 70,
+       "vel": 0.5
+      },
+      {
+       "tick": 84480,
+       "dur": 7738,
+       "pitch": 52,
+       "vel": 0.5
+      },
+      {
+       "tick": 84480,
+       "dur": 3898,
+       "pitch": 57,
+       "vel": 0.5
+      },
+      {
+       "tick": 84480,
+       "dur": 7738,
+       "pitch": 60,
+       "vel": 0.5
+      },
+      {
+       "tick": 84480,
+       "dur": 7738,
+       "pitch": 64,
+       "vel": 0.5
+      },
+      {
+       "tick": 84480,
+       "dur": 3898,
+       "pitch": 69,
+       "vel": 0.5
+      },
+      {
+       "tick": 88320,
+       "dur": 3898,
+       "pitch": 55,
+       "vel": 0.5
+      },
+      {
+       "tick": 88320,
+       "dur": 3898,
+       "pitch": 67,
+       "vel": 0.5
+      },
+      {
+       "tick": 92160,
+       "dur": 7738,
+       "pitch": 50,
+       "vel": 0.5
+      },
+      {
+       "tick": 92160,
+       "dur": 3898,
+       "pitch": 57,
+       "vel": 0.5
+      },
+      {
+       "tick": 92160,
+       "dur": 7738,
+       "pitch": 62,
+       "vel": 0.5
+      },
+      {
+       "tick": 92160,
+       "dur": 7738,
+       "pitch": 65,
+       "vel": 0.5
+      },
+      {
+       "tick": 92160,
+       "dur": 3898,
+       "pitch": 69,
+       "vel": 0.5
+      },
+      {
+       "tick": 96000,
+       "dur": 3898,
+       "pitch": 58,
+       "vel": 0.5
+      },
+      {
+       "tick": 96000,
+       "dur": 3898,
+       "pitch": 70,
+       "vel": 0.5
+      },
+      {
+       "tick": 99840,
+       "dur": 7738,
+       "pitch": 52,
+       "vel": 0.5
+      },
+      {
+       "tick": 99840,
+       "dur": 3898,
+       "pitch": 57,
+       "vel": 0.5
+      },
+      {
+       "tick": 99840,
+       "dur": 7738,
+       "pitch": 60,
+       "vel": 0.5
+      },
+      {
+       "tick": 99840,
+       "dur": 7738,
+       "pitch": 64,
+       "vel": 0.5
+      },
+      {
+       "tick": 99840,
+       "dur": 3898,
+       "pitch": 69,
+       "vel": 0.5
+      },
+      {
+       "tick": 103680,
+       "dur": 3898,
+       "pitch": 55,
+       "vel": 0.5
+      },
+      {
+       "tick": 103680,
+       "dur": 3898,
+       "pitch": 67,
+       "vel": 0.5
+      },
+      {
+       "tick": 107520,
+       "dur": 7738,
+       "pitch": 50,
+       "vel": 0.5
+      },
+      {
+       "tick": 107520,
+       "dur": 3898,
+       "pitch": 57,
+       "vel": 0.5
+      },
+      {
+       "tick": 107520,
+       "dur": 7738,
+       "pitch": 62,
+       "vel": 0.5
+      },
+      {
+       "tick": 107520,
+       "dur": 7738,
+       "pitch": 65,
+       "vel": 0.5
+      },
+      {
+       "tick": 107520,
+       "dur": 3898,
+       "pitch": 69,
+       "vel": 0.5
+      },
+      {
+       "tick": 111360,
+       "dur": 3898,
+       "pitch": 58,
+       "vel": 0.5
+      },
+      {
+       "tick": 111360,
+       "dur": 3898,
+       "pitch": 70,
+       "vel": 0.5
+      },
+      {
+       "tick": 115200,
+       "dur": 7680,
+       "pitch": 52,
+       "vel": 0.5
+      },
+      {
+       "tick": 115200,
+       "dur": 3898,
+       "pitch": 57,
+       "vel": 0.5
+      },
+      {
+       "tick": 115200,
+       "dur": 7680,
+       "pitch": 60,
+       "vel": 0.5
+      },
+      {
+       "tick": 115200,
+       "dur": 7680,
+       "pitch": 64,
+       "vel": 0.5
+      },
+      {
+       "tick": 115200,
+       "dur": 3898,
+       "pitch": 69,
+       "vel": 0.5
+      },
+      {
+       "tick": 119040,
+       "dur": 3840,
+       "pitch": 55,
+       "vel": 0.5
+      },
+      {
+       "tick": 119040,
+       "dur": 3840,
+       "pitch": 67,
+       "vel": 0.5
+      }
+     ]
+    },
+    null,
+    null,
+    null,
+    null
+   ],
+   "editor": "roll"
+  },
+  {
+   "id": "trk-clarinet",
+   "name": "BASS CL",
+   "color": "#1FD18A",
+   "instrument": {
+    "id": "dev-clarinet",
+    "kind": "breath",
+    "params": {
+     "model": 3
+    }
+   },
+   "effects": [],
+   "volume": -12,
+   "pan": 0.25,
+   "mute": false,
+   "solo": false,
+   "slots": [
+    null,
+    null,
+    {
+     "id": "clip-clarinet-bend",
+     "name": "BEND",
+     "lengthTicks": 30720,
+     "notes": [
+      {
+       "tick": 15360,
+       "dur": 2016,
+       "pitch": 62,
+       "vel": 0.62
+      },
+      {
+       "tick": 17318,
+       "dur": 2534,
+       "pitch": 60,
+       "vel": 0.6
+      },
+      {
+       "tick": 20141,
+       "dur": 1555,
+       "pitch": 58,
+       "vel": 0.6
+      },
+      {
+       "tick": 21696,
+       "dur": 2074,
+       "pitch": 57,
+       "vel": 0.58
+      }
+     ]
+    },
+    {
+     "id": "clip-clarinet-widening",
+     "name": "WIDENING",
+     "lengthTicks": 122880,
+     "notes": [
+      {
+       "tick": 61440,
+       "dur": 1968,
+       "pitch": 57,
+       "vel": 0.3
+      },
+      {
+       "tick": 63360,
+       "dur": 1968,
+       "pitch": 62,
+       "vel": 0.3
+      },
+      {
+       "tick": 65280,
+       "dur": 2160,
+       "pitch": 65,
+       "vel": 0.3
+      },
+      {
+       "tick": 68160,
+       "dur": 1008,
+       "pitch": 62,
+       "vel": 0.3
+      },
+      {
+       "tick": 69120,
+       "dur": 1968,
+       "pitch": 64,
+       "vel": 0.3
+      },
+      {
+       "tick": 71040,
+       "dur": 1200,
+       "pitch": 60,
+       "vel": 0.3
+      },
+      {
+       "tick": 72960,
+       "dur": 1968,
+       "pitch": 60,
+       "vel": 0.3
+      },
+      {
+       "tick": 74880,
+       "dur": 1008,
+       "pitch": 55,
+       "vel": 0.3
+      },
+      {
+       "tick": 75840,
+       "dur": 480,
+       "pitch": 57,
+       "vel": 0.3
+      },
+      {
+       "tick": 76800,
+       "dur": 1968,
+       "pitch": 57,
+       "vel": 0.3
+      },
+      {
+       "tick": 78720,
+       "dur": 1968,
+       "pitch": 62,
+       "vel": 0.3
+      },
+      {
+       "tick": 80640,
+       "dur": 1968,
+       "pitch": 65,
+       "vel": 0.3
+      },
+      {
+       "tick": 82560,
+       "dur": 1200,
+       "pitch": 67,
+       "vel": 0.3
+      },
+      {
+       "tick": 84480,
+       "dur": 2928,
+       "pitch": 64,
+       "vel": 0.3
+      },
+      {
+       "tick": 87360,
+       "dur": 1008,
+       "pitch": 60,
+       "vel": 0.3
+      },
+      {
+       "tick": 88320,
+       "dur": 2880,
+       "pitch": 62,
+       "vel": 0.3
+      }
+     ]
+    },
+    null,
+    null,
+    null,
+    null
+   ],
+   "editor": "roll"
+  },
+  {
+   "id": "trk-horns",
+   "name": "HORNS",
+   "color": "#3D7BFF",
+   "instrument": {
+    "id": "dev-horns",
+    "kind": "brass",
+    "params": {
+     "model": 1,
+     "dynamic": 5
+    }
+   },
+   "effects": [],
+   "volume": -24,
+   "pan": -0.15,
+   "mute": false,
+   "solo": false,
+   "slots": [
+    null,
+    null,
+    null,
+    {
+     "id": "clip-horns-widening",
+     "name": "WIDENING",
+     "lengthTicks": 122880,
+     "notes": [
+      {
+       "tick": 30720,
+       "dur": 13824,
+       "pitch": 50,
+       "vel": 1
+      },
+      {
+       "tick": 30720,
+       "dur": 13824,
+       "pitch": 57,
+       "vel": 1
+      },
+      {
+       "tick": 30720,
+       "dur": 13824,
+       "pitch": 62,
+       "vel": 1
+      },
+      {
+       "tick": 30720,
+       "dur": 13824,
+       "pitch": 65,
+       "vel": 1
+      },
+      {
+       "tick": 92160,
+       "dur": 7738,
+       "pitch": 50,
+       "vel": 0.3
+      },
+      {
+       "tick": 92160,
+       "dur": 3898,
+       "pitch": 57,
+       "vel": 0.3
+      },
+      {
+       "tick": 92160,
+       "dur": 7738,
+       "pitch": 62,
+       "vel": 0.3
+      },
+      {
+       "tick": 92160,
+       "dur": 7738,
+       "pitch": 65,
+       "vel": 0.3
+      },
+      {
+       "tick": 96000,
+       "dur": 3898,
+       "pitch": 58,
+       "vel": 0.3
+      },
+      {
+       "tick": 99840,
+       "dur": 7738,
+       "pitch": 52,
+       "vel": 0.3
+      },
+      {
+       "tick": 99840,
+       "dur": 3898,
+       "pitch": 57,
+       "vel": 0.3
+      },
+      {
+       "tick": 99840,
+       "dur": 7738,
+       "pitch": 60,
+       "vel": 0.3
+      },
+      {
+       "tick": 99840,
+       "dur": 7738,
+       "pitch": 64,
+       "vel": 0.3
+      },
+      {
+       "tick": 103680,
+       "dur": 3898,
+       "pitch": 55,
+       "vel": 0.3
+      },
+      {
+       "tick": 107520,
+       "dur": 7738,
+       "pitch": 50,
+       "vel": 0.3
+      },
+      {
+       "tick": 107520,
+       "dur": 3898,
+       "pitch": 57,
+       "vel": 0.3
+      },
+      {
+       "tick": 107520,
+       "dur": 7738,
+       "pitch": 62,
+       "vel": 0.3
+      },
+      {
+       "tick": 107520,
+       "dur": 7738,
+       "pitch": 65,
+       "vel": 0.3
+      },
+      {
+       "tick": 111360,
+       "dur": 3898,
+       "pitch": 58,
+       "vel": 0.3
+      },
+      {
+       "tick": 115200,
+       "dur": 7680,
+       "pitch": 52,
+       "vel": 0.3
+      },
+      {
+       "tick": 115200,
+       "dur": 3898,
+       "pitch": 57,
+       "vel": 0.3
+      },
+      {
+       "tick": 115200,
+       "dur": 7680,
+       "pitch": 60,
+       "vel": 0.3
+      },
+      {
+       "tick": 115200,
+       "dur": 7680,
+       "pitch": 64,
+       "vel": 0.3
+      },
+      {
+       "tick": 119040,
+       "dur": 3840,
+       "pitch": 55,
+       "vel": 0.3
+      }
+     ]
+    },
+    null,
+    null,
+    null,
+    null
+   ],
+   "editor": "roll"
+  },
+  {
+   "id": "trk-horn",
+   "name": "HORN",
+   "color": "#19D3E6",
+   "instrument": {
+    "id": "dev-horn",
+    "kind": "brass",
+    "params": {
+     "model": 0,
+     "dynamic": 55
+    }
+   },
+   "effects": [],
+   "volume": -6,
+   "pan": -0.25,
+   "mute": false,
+   "solo": false,
+   "slots": [
+    null,
+    null,
+    null,
+    null,
+    {
+     "id": "clip-horn-mouth",
+     "name": "MOUTH",
+     "lengthTicks": 38400,
+     "notes": [
+      {
+       "tick": 5760,
+       "dur": 1920,
+       "pitch": 57,
+       "vel": 0.4
+      },
+      {
+       "tick": 7680,
+       "dur": 2880,
+       "pitch": 62,
+       "vel": 0.42
+      },
+      {
+       "tick": 13440,
+       "dur": 1920,
+       "pitch": 65,
+       "vel": 0.4
+      },
+      {
+       "tick": 15360,
+       "dur": 1920,
+       "pitch": 64,
+       "vel": 0.38
+      },
+      {
+       "tick": 17280,
+       "dur": 5760,
+       "pitch": 62,
+       "vel": 0.36
+      }
+     ]
+    },
+    null,
+    null,
+    null
+   ],
+   "editor": "roll"
+  }
+ ],
+ "scenes": [
+  {
+   "name": "SOURCE"
+  },
+  {
+   "name": "CURRENT"
+  },
+  {
+   "name": "BEND"
+  },
+  {
+   "name": "WIDENING"
+  },
+  {
+   "name": "MOUTH"
+  },
+  {
+   "name": "6"
+  },
+  {
+   "name": "7"
+  },
+  {
+   "name": "8"
+  }
+ ],
+ "masterVolume": 0,
+ "returns": [],
+ "masterEffects": [],
+ "arrangement": {
+  "lanes": [
+   [
+    {
+     "id": "rgn-piano-source",
+     "slot": 0,
+     "startTick": 0,
+     "lengthTicks": 30720,
+     "offsetTicks": 0
+    },
+    {
+     "id": "rgn-piano-current",
+     "slot": 1,
+     "startTick": 30720,
+     "lengthTicks": 30720,
+     "offsetTicks": 0
+    },
+    {
+     "id": "rgn-piano-widening",
+     "slot": 3,
+     "startTick": 92160,
+     "lengthTicks": 122880,
+     "offsetTicks": 0
+    },
+    {
+     "id": "rgn-piano-mouth",
+     "slot": 4,
+     "startTick": 215040,
+     "lengthTicks": 38400,
+     "offsetTicks": 0
+    }
+   ],
+   [
+    {
+     "id": "rgn-bass-current",
+     "slot": 1,
+     "startTick": 30720,
+     "lengthTicks": 30720,
+     "offsetTicks": 0
+    },
+    {
+     "id": "rgn-bass-widening",
+     "slot": 3,
+     "startTick": 92160,
+     "lengthTicks": 122880,
+     "offsetTicks": 0
+    }
+   ],
+   [
+    {
+     "id": "rgn-drums-current",
+     "slot": 1,
+     "startTick": 30720,
+     "lengthTicks": 30720,
+     "offsetTicks": 0
+    },
+    {
+     "id": "rgn-drums-widening",
+     "slot": 3,
+     "startTick": 92160,
+     "lengthTicks": 122880,
+     "offsetTicks": 0
+    }
+   ],
+   [
+    {
+     "id": "rgn-cello-bend",
+     "slot": 2,
+     "startTick": 61440,
+     "lengthTicks": 30720,
+     "offsetTicks": 0
+    }
+   ],
+   [
+    {
+     "id": "rgn-strings-widening",
+     "slot": 3,
+     "startTick": 92160,
+     "lengthTicks": 122880,
+     "offsetTicks": 0
+    }
+   ],
+   [
+    {
+     "id": "rgn-clarinet-bend",
+     "slot": 2,
+     "startTick": 61440,
+     "lengthTicks": 30720,
+     "offsetTicks": 0
+    },
+    {
+     "id": "rgn-clarinet-widening",
+     "slot": 3,
+     "startTick": 92160,
+     "lengthTicks": 122880,
+     "offsetTicks": 0
+    }
+   ],
+   [
+    {
+     "id": "rgn-horns-widening",
+     "slot": 3,
+     "startTick": 92160,
+     "lengthTicks": 122880,
+     "offsetTicks": 0
+    }
+   ],
+   [
+    {
+     "id": "rgn-horn-mouth",
+     "slot": 4,
+     "startTick": 215040,
+     "lengthTicks": 38400,
+     "offsetTicks": 0
+    }
+   ]
+  ],
+  "loop": {
+   "startTick": 0,
+   "endTick": 253440,
+   "on": false
+  },
+  "markers": [
+   {
+    "tick": 0,
+    "name": "SOURCE"
+   },
+   {
+    "tick": 30720,
+    "name": "CURRENT"
+   },
+   {
+    "tick": 61440,
+    "name": "BEND"
+   },
+   {
+    "tick": 92160,
+    "name": "WIDENING"
+   },
+   {
+    "tick": 215040,
+    "name": "MOUTH"
+   }
+  ],
+  "automation": [
+   {
+    "device": "dev-piano",
+    "param": "pedal",
+    "points": [
+     {
+      "tick": 0,
+      "value": 0
+     },
+     {
+      "tick": 30672,
+      "value": 0
+     },
+     {
+      "tick": 30912,
+      "value": 100
+     },
+     {
+      "tick": 34512,
+      "value": 100
+     },
+     {
+      "tick": 34560,
+      "value": 0
+     },
+     {
+      "tick": 34752,
+      "value": 100
+     },
+     {
+      "tick": 38352,
+      "value": 100
+     },
+     {
+      "tick": 38400,
+      "value": 0
+     },
+     {
+      "tick": 38592,
+      "value": 100
+     },
+     {
+      "tick": 42192,
+      "value": 100
+     },
+     {
+      "tick": 42240,
+      "value": 0
+     },
+     {
+      "tick": 42432,
+      "value": 100
+     },
+     {
+      "tick": 46032,
+      "value": 100
+     },
+     {
+      "tick": 46080,
+      "value": 0
+     },
+     {
+      "tick": 46272,
+      "value": 100
+     },
+     {
+      "tick": 49872,
+      "value": 100
+     },
+     {
+      "tick": 49920,
+      "value": 0
+     },
+     {
+      "tick": 50112,
+      "value": 100
+     },
+     {
+      "tick": 53712,
+      "value": 100
+     },
+     {
+      "tick": 53760,
+      "value": 0
+     },
+     {
+      "tick": 53952,
+      "value": 100
+     },
+     {
+      "tick": 57552,
+      "value": 100
+     },
+     {
+      "tick": 57600,
+      "value": 0
+     },
+     {
+      "tick": 57792,
+      "value": 100
+     },
+     {
+      "tick": 60960,
+      "value": 100
+     },
+     {
+      "tick": 61440,
+      "value": 0
+     },
+     {
+      "tick": 92112,
+      "value": 0
+     },
+     {
+      "tick": 92352,
+      "value": 100
+     },
+     {
+      "tick": 95952,
+      "value": 100
+     },
+     {
+      "tick": 96000,
+      "value": 0
+     },
+     {
+      "tick": 96192,
+      "value": 100
+     },
+     {
+      "tick": 99792,
+      "value": 100
+     },
+     {
+      "tick": 99840,
+      "value": 0
+     },
+     {
+      "tick": 100032,
+      "value": 100
+     },
+     {
+      "tick": 103632,
+      "value": 100
+     },
+     {
+      "tick": 103680,
+      "value": 0
+     },
+     {
+      "tick": 103872,
+      "value": 100
+     },
+     {
+      "tick": 107472,
+      "value": 100
+     },
+     {
+      "tick": 107520,
+      "value": 0
+     },
+     {
+      "tick": 107712,
+      "value": 100
+     },
+     {
+      "tick": 111312,
+      "value": 100
+     },
+     {
+      "tick": 111360,
+      "value": 0
+     },
+     {
+      "tick": 111552,
+      "value": 100
+     },
+     {
+      "tick": 115152,
+      "value": 100
+     },
+     {
+      "tick": 115200,
+      "value": 0
+     },
+     {
+      "tick": 115392,
+      "value": 100
+     },
+     {
+      "tick": 118992,
+      "value": 100
+     },
+     {
+      "tick": 119040,
+      "value": 0
+     },
+     {
+      "tick": 119232,
+      "value": 100
+     },
+     {
+      "tick": 122832,
+      "value": 100
+     },
+     {
+      "tick": 122880,
+      "value": 0
+     },
+     {
+      "tick": 123072,
+      "value": 100
+     },
+     {
+      "tick": 126672,
+      "value": 100
+     },
+     {
+      "tick": 126720,
+      "value": 0
+     },
+     {
+      "tick": 126912,
+      "value": 100
+     },
+     {
+      "tick": 130512,
+      "value": 100
+     },
+     {
+      "tick": 130560,
+      "value": 0
+     },
+     {
+      "tick": 130752,
+      "value": 100
+     },
+     {
+      "tick": 134352,
+      "value": 100
+     },
+     {
+      "tick": 134400,
+      "value": 0
+     },
+     {
+      "tick": 134592,
+      "value": 100
+     },
+     {
+      "tick": 138192,
+      "value": 100
+     },
+     {
+      "tick": 138240,
+      "value": 0
+     },
+     {
+      "tick": 138432,
+      "value": 100
+     },
+     {
+      "tick": 142032,
+      "value": 100
+     },
+     {
+      "tick": 142080,
+      "value": 0
+     },
+     {
+      "tick": 142272,
+      "value": 100
+     },
+     {
+      "tick": 145872,
+      "value": 100
+     },
+     {
+      "tick": 145920,
+      "value": 0
+     },
+     {
+      "tick": 146112,
+      "value": 100
+     },
+     {
+      "tick": 149712,
+      "value": 100
+     },
+     {
+      "tick": 149760,
+      "value": 0
+     },
+     {
+      "tick": 149952,
+      "value": 100
+     },
+     {
+      "tick": 153552,
+      "value": 100
+     },
+     {
+      "tick": 153600,
+      "value": 0
+     },
+     {
+      "tick": 153792,
+      "value": 100
+     },
+     {
+      "tick": 157392,
+      "value": 100
+     },
+     {
+      "tick": 157440,
+      "value": 0
+     },
+     {
+      "tick": 157632,
+      "value": 100
+     },
+     {
+      "tick": 161232,
+      "value": 100
+     },
+     {
+      "tick": 161280,
+      "value": 0
+     },
+     {
+      "tick": 161472,
+      "value": 100
+     },
+     {
+      "tick": 165072,
+      "value": 100
+     },
+     {
+      "tick": 165120,
+      "value": 0
+     },
+     {
+      "tick": 165312,
+      "value": 100
+     },
+     {
+      "tick": 168912,
+      "value": 100
+     },
+     {
+      "tick": 168960,
+      "value": 0
+     },
+     {
+      "tick": 169152,
+      "value": 100
+     },
+     {
+      "tick": 172752,
+      "value": 100
+     },
+     {
+      "tick": 172800,
+      "value": 0
+     },
+     {
+      "tick": 172992,
+      "value": 100
+     },
+     {
+      "tick": 176592,
+      "value": 100
+     },
+     {
+      "tick": 176640,
+      "value": 0
+     },
+     {
+      "tick": 176832,
+      "value": 100
+     },
+     {
+      "tick": 180432,
+      "value": 100
+     },
+     {
+      "tick": 180480,
+      "value": 0
+     },
+     {
+      "tick": 180672,
+      "value": 100
+     },
+     {
+      "tick": 184272,
+      "value": 100
+     },
+     {
+      "tick": 184320,
+      "value": 0
+     },
+     {
+      "tick": 184512,
+      "value": 100
+     },
+     {
+      "tick": 188112,
+      "value": 100
+     },
+     {
+      "tick": 188160,
+      "value": 0
+     },
+     {
+      "tick": 188352,
+      "value": 100
+     },
+     {
+      "tick": 191952,
+      "value": 100
+     },
+     {
+      "tick": 192000,
+      "value": 0
+     },
+     {
+      "tick": 192192,
+      "value": 100
+     },
+     {
+      "tick": 195792,
+      "value": 100
+     },
+     {
+      "tick": 195840,
+      "value": 0
+     },
+     {
+      "tick": 196032,
+      "value": 100
+     },
+     {
+      "tick": 199632,
+      "value": 100
+     },
+     {
+      "tick": 199680,
+      "value": 0
+     },
+     {
+      "tick": 199872,
+      "value": 100
+     },
+     {
+      "tick": 203472,
+      "value": 100
+     },
+     {
+      "tick": 203520,
+      "value": 0
+     },
+     {
+      "tick": 203712,
+      "value": 100
+     },
+     {
+      "tick": 207312,
+      "value": 100
+     },
+     {
+      "tick": 207360,
+      "value": 0
+     },
+     {
+      "tick": 207552,
+      "value": 100
+     },
+     {
+      "tick": 211152,
+      "value": 100
+     },
+     {
+      "tick": 211200,
+      "value": 0
+     },
+     {
+      "tick": 211392,
+      "value": 100
+     },
+     {
+      "tick": 214992,
+      "value": 100
+     },
+     {
+      "tick": 215040,
+      "value": 0
+     },
+     {
+      "tick": 215232,
+      "value": 100
+     }
+    ]
+   },
+   {
+    "device": "dev-cello",
+    "param": "dynamic",
+    "points": [
+     {
+      "tick": 61440,
+      "value": 30
+     },
+     {
+      "tick": 70080,
+      "value": 92
+     },
+     {
+      "tick": 72384,
+      "value": 92
+     },
+     {
+      "tick": 74688,
+      "value": 55
+     }
+    ]
+   },
+   {
+    "device": "dev-cello",
+    "param": "vibrato",
+    "points": [
+     {
+      "tick": 62246,
+      "value": 5
+     },
+     {
+      "tick": 70080,
+      "value": 75
+     }
+    ]
+   },
+   {
+    "device": "dev-strings",
+    "param": "dynamic",
+    "points": [
+     {
+      "tick": 107520,
+      "value": 30
+     },
+     {
+      "tick": 115200,
+      "value": 40
+     },
+     {
+      "tick": 138240,
+      "value": 40
+     },
+     {
+      "tick": 184320,
+      "value": 72
+     },
+     {
+      "tick": 199680,
+      "value": 72
+     },
+     {
+      "tick": 215040,
+      "value": 45
+     }
+    ]
+   },
+   {
+    "device": "dev-horns",
+    "param": "dynamic",
+    "points": [
+     {
+      "tick": 122880,
+      "value": 5
+     },
+     {
+      "tick": 129792,
+      "value": 55
+     },
+     {
+      "tick": 136704,
+      "value": 25
+     },
+     {
+      "tick": 184320,
+      "value": 25
+     },
+     {
+      "tick": 199680,
+      "value": 85
+     },
+     {
+      "tick": 207360,
+      "value": 85
+     },
+     {
+      "tick": 215040,
+      "value": 45
+     }
+    ]
+   }
+  ]
+ }
+}

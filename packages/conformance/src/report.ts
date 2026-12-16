@@ -10,7 +10,7 @@ export function renderReport(r: ConformanceReport): string {
   if (m) {
     L.push(field('kind', m.role === 'instrument' ? c.blue('instrument') : c.green('effect')));
     L.push(field('protocol', c.text(m.protocol)));
-    const extras = [m.voices ? `${m.voices.length} voices` : '', m.noteFx?.length ? `${m.noteFx.length} note fx` : '', m.sidechain ? 'sidechain' : '', m.surface ? `surface ${m.surface.w}×${m.surface.h}` : ''].filter(Boolean);
+    const extras = [m.voices ? `${m.voices.length} voices` : '', m.noteFx?.length ? `${m.noteFx.length} note fx` : '', m.sidechain ? 'sidechain' : '', m.samples ? 'samples' : '', m.performance ? 'performance' : '', m.reports ? 'reports' : '', m.surface ? `surface ${m.surface.w}×${m.surface.h}` : ''].filter(Boolean);
     L.push(field('declares', c.text(`${m.params.length} params · ${m.pages.length} pages${extras.length ? ' · ' + extras.join(' · ') : ''}`)));
   }
   L.push(field('artifact', `${c.text(r.artifact.path)} ${c.muted(`${(r.artifact.bytes / 1024).toFixed(1)} KiB · sha256 ${r.artifact.sha256.slice(0, 12)}…`)}`));

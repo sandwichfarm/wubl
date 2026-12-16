@@ -3,6 +3,7 @@ import { midiMap } from './midi-map.ts';
 import type { Hello, ParamSpec } from '@wubl/protocol';
 import { BLOCK, FROM_COPY_NOTE, SAMPLE_RATE, Studio, RenderError, chainLabel, type DeviceInfo, type LiveState, type Meters, type RenderDiagnostic } from './audio/studio.ts';
 import { freezeTracks, laneEnd, trimSilence } from './audio/render-watch.ts';
+import type { ModuleReport } from './audio/reports.ts';
 import { BUNDLED_DEVICES } from './generated/devices.ts';
 import { saveProject } from './persist.ts';
 import { syncOpen } from './library.ts';
@@ -147,6 +148,8 @@ export class Store {
   frame = $state(0);
   meters = $state.raw<Meters>({ peaks: Array(RINGS).fill(0), master: [0, 0], starved: Array(RINGS).fill(0) });
   devices = $state.raw<DeviceInfo[]>([]);
+  /** Changes when a module's performance report does (protocol 0.5): the module windows redraw from it. */
+  reportsSeq = $state(0);
   tracks = $state.raw<TrackView[]>([]);
   tick = $state<number | null>(null);
   /** Song position heard (timeline), or null when stopped. */
@@ -315,6 +318,7 @@ export class Store {
       if (this.studio.audio.native) this.midiInputs = this.studio.midiInputs;
       this.meters = this.studio.meters;
       this.devices = this.studio.deviceInfos().map((d) => ({ ...d }));
+      this.reportsSeq = this.studio.reports.seq;
       this.horizon = this.studio.horizonLock ?? this.studio.horizonMs;
       this.liveMs = this.studio.liveLatencyMs;
       this.xruns = this.studio.xruns;
@@ -1141,6 +1145,8 @@ export class Store {
   }
 
   hello(ref: DeviceRef | null): Hello | null { return this.info(ref)?.hello ?? null; }
+  /** A module's latest performance report (protocol 0.5), reactive. */
+  reportOf(instanceId: string): ModuleReport | undefined { void this.reportsSeq; return this.studio.reports.get(instanceId); }
 
   isDrumTrack(i = this.track): boolean {
     const inst = this.project.tracks[i]?.instrument;

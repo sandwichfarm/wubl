@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { Store } from '../state.svelte.ts';
+  import Reports from './Reports.svelte';
   /**
    * A place a module's own interface can appear: one module (`id`) or whichever is selected.
    * Each module has one frame; it goes into its highest-priority slot on screen.
@@ -15,7 +16,10 @@
 </script>
 
 <div class="slot" class:bare bind:this={el} style:height style:border-color={hello?.color ?? 'var(--line2)'}>
-  {#if !hello?.surface}
+  {#if !hello?.surface && hello?.reports && ref}
+    <!-- Protocol 0.5: a module with no surface of its own that reports on performances shows its report here. -->
+    <div class="rep"><Reports {store} id={ref.id} /></div>
+  {:else if !hello?.surface}
     <span class="label">{hello ? `${hello.name.toUpperCase()} HAS NO SURFACE` : 'NO MODULE'}</span>
   {:else if shownIn?.el !== el}
     {#if inWindow && ref}
@@ -28,6 +32,7 @@
 
 <style>
   .slot { flex-shrink: 0; margin: 6px 8px 0; border: 1px solid; border-radius: 3px; background: #050507; display: flex; align-items: center; justify-content: center; min-height: 60px; }
+  .rep { align-self: stretch; width: 100%; overflow: auto; }
   .slot.bare { margin: 0; border: 0; border-radius: 0; min-height: 0; }
   .back { background: none; border: 1px solid var(--line2); border-radius: 2px; padding: 6px 10px; font: inherit; color: var(--muted); cursor: pointer; }
   .back:hover { color: var(--text); border-color: var(--text); }
