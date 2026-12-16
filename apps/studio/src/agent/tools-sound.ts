@@ -105,6 +105,7 @@ export const SOUND_TOOLS: readonly AgentTool[] = [
     async run(store, a) {
       const act = oneOf(a.action, ACTIONS, 'action');
       const sw = store.sound;
+      sw.rehome();
       return wrap(async () => {
         switch (act) {
           case 'providers': {

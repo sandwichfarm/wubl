@@ -159,11 +159,33 @@ Candidates are ordinary content-addressed samples, so a duplicate delivery is st
 
 ## Implementation report
 
-DEMO_RESULTS
+The §18 scenario runs headless in `tests/e2e/sound.mjs` (38 checks, all passing; transcript `docs/sound/demo.json`). It builds a throwaway project in a fresh browser profile: 112 BPM, D# minor brief, wood kit, sub, felt piano, pad and a prism pluck. Then it drives the `sound` tool exactly as an agent would, over the stub WebMCP:
+
+| Step | Result |
+|---|---|
+| 1–2 providers, estimate | `wubl-procedural` ready, local, free; the estimate cost 0 and made no job |
+| 3–4 commission, keep working | answered in 1 ms with `generating`; `get_session` ran meanwhile |
+| 5 receive | 4 of 4 candidates ready |
+| 6 measure | all detected D#4, tuning 0 / +2 / 0 / 0 cents, attack 5 ms, decay 285–295 ms, peak −1.9 dBFS, no issues |
+| 7 unsuitable | none failed validation, so the largest tuning error (+2 cents) was rejected: a weak test of judgement |
+| 8 audition | isolated, loudness-matched (≈ −17.5 LUFS each); in the song layered on the pluck (bars 1–4): −8.1 to −8.3 dB relative to the pluck, +0.2 to +0.4 LU on the mix; project JSON identical afterwards (`project_restored: true`) |
+| 9 refine | `seeded-regeneration`; 2 candidates at +3 / +4 cents, decay ≈ 180 ms, nested under their parent |
+| 10–12 adopt, map, layer | new track 6 "PLUCK + porcelain wood D#4" plays the adopted sample; the pluck track is unchanged |
+| 13 measure in the song | `render_preview`: master −17.7 LUFS, −4.7 dBTP; the layer stem −29.9 LUFS |
+| 14 retain or revert | undo removes the layer track, redo brings it back |
+| 15 reopen | after saving and reloading the page: the layer, the commissions, the lineage and `sample info` provenance (provider, commission, seed, licence own) |
+| approval | with a remote provider allowed and a dummy key, the agent's request waited for approval (≈ 33 credits); cancelled without being sent |
+| credentials | the key appears in none of the 60 tool results |
+
+![COMMISSIONS: candidates with measurements, a rejected one, and a refinement nested under its parent](sound/commissions.png)
+
 
 ### Completed and verified
 
-VERIFIED
+- The workflow end to end on real synthesised audio, as above: commission, background generation, measuring, validation, isolated and in-song comparison with the project restored, refinement with lineage, adoption with provenance, mapping as a layer track, undo and redo, and recovery after a reload.
+- Unit tests (`apps/studio/test/sound*.test.ts`, 68): briefs, capabilities and feasibility, procedural pitch (±10 cents under `characterise`), the WAV decoder, the job lifecycle (partial completion, provider failure, timeout, cancellation, retries, no repeated paid submit, duplicates, recovery, project association, cleanup that never deletes used audio), the policy rules (SUGGEST, paid approval even in AUTOPILOT, unknown cost, remote and audio sharing, limits, no self-approval), validation verdicts, and key scrubbing and origin checks.
+- Parity: every action has a row in `docs/parity.md`; approving a paid request is the musician's alone.
+
 
 ### Implemented, not verified against a real external service
 
@@ -174,7 +196,8 @@ VERIFIED
 ### Known limitations
 
 - The procedural generator's timbres are limited (modal, additive, shaped noise), and its description reading is word matching.
-- Commissions started before a song is first kept as a project belong to `unsaved`; keeping the song later does not move them.
+- Commissions started before a song is first kept as a project move to it when it is kept, but only those made in the same page.
+- Nobody has listened to the sounds yet: the demo measures them, it does not hear them. `preview` with attached audio was not exercised (the stub passes JSON only).
 - Measuring runs on the main thread, one candidate at a time (as for imported samples). Large multisamples take a while.
 - The ElevenLabs cost is the published rate with a set duration. Without one the cost is unknown, so the request always waits for approval. The actual charge is not read back.
 - Cancelling a running remote request cannot refund work already done; the reply says so.

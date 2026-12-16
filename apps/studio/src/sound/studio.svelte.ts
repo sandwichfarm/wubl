@@ -94,6 +94,8 @@ export class SoundWork {
     }, read<Commission[]>(COMMISSIONS, []));
     void this.jobs.recover();
     if (typeof window !== 'undefined') window.setTimeout(() => void this.cleanup(), 5000);
+    // A reload right after the first save must not leave this page's commissions behind as 'unsaved'.
+    if (typeof window !== 'undefined') window.addEventListener('pagehide', () => this.rehome());
   }
 
   // ------------------------------------------------------------ providers and settings
@@ -393,6 +395,7 @@ export class SoundWork {
    * samples instead, so the original is untouched. One undoable step.
    */
   async map(ids: readonly string[], o: { track?: number; layout?: 'pitched' | 'kit' | 'single'; layerWith?: number; replace?: boolean; gainDb?: number; root?: number }): Promise<{ track: number; adopted: string[]; zones: number; layout: string; layer?: { from: number } }> {
+    this.rehome();
     const adopted: string[] = [];
     const samples: string[] = [];
     let project: string | null = null;
@@ -550,8 +553,22 @@ export class SoundWork {
     return this.jobs.cleanup((id) => this.s.audioWork.info(id)?.bytes ?? 0);
   }
 
+  private readonly since = Date.now();
+  /**
+   * A song commissioned for before it was first saved becomes a project when it is saved: commissions made in this
+   * page while it was unsaved move to that project (older unsaved ones may belong to another song, so they stay).
+   */
+  rehome(): void {
+    const here = openId();
+    if (!here) return;
+    let moved = false;
+    for (const c of this.jobs.list) if (c.project === 'unsaved' && c.created >= this.since) { (c as { project: string }).project = here; moved = true; }
+    if (moved) { try { ls?.setItem(COMMISSIONS, JSON.stringify(slim(this.jobs.list))); } catch { /* full */ } }
+  }
+
   /** The commissions of the open project (or all), newest first. */
   listFor(all = false): Commission[] {
+    this.rehome();
     const here = openId() ?? 'unsaved';
     return this.jobs.list.filter((c) => all || c.project === here);
   }

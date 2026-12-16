@@ -230,7 +230,8 @@ export class Commissions {
       const dup = this.list.find((c) => c.fingerprint === fingerprint && c.project === project && (ACTIVE.has(c.status) || ((c.status === 'ready' || c.status === 'partially_completed') && this.d.now() - c.created < DUPLICATE_MS)));
       if (dup) return { commission: dup, duplicate: true };
     }
-    const id = `snd_${pad(++this.seq).padStart(4, '0')}`;
+    // A draft (an estimate) never takes a job number.
+    const id = o.draft ? 'snd_draft' : `snd_${pad(++this.seq).padStart(4, '0')}`;
     const key = `${id}-${fingerprint}-${this.d.now().toString(36)}`;
     const req = this.requestOf(brief, key, { ...(o.refineSeed !== undefined && o.parent ? { refine: { seed: o.refineSeed, instruction: o.parent.instruction, preserve: o.parent.preserve } } : {}), ...(o.conditioning ? { conditioning: o.conditioning } : {}), ...(o.promptExtra ? { promptExtra: o.promptExtra } : {}) });
     const p = this.provider(providerId);
