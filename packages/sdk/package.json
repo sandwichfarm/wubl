@@ -1,6 +1,6 @@
 {
   "name": "@wubl/sdk",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "private": true,
   "description": "The napplet SDK, cut down to what a wubl module needs: NAP-INC, NAP-THEME and NAP-RESOURCE, plus wubl shell detection.",
   "type": "module",
