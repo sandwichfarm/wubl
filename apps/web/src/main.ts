@@ -78,7 +78,7 @@ function updateStatus(time: number): void {
   queuedEl.textContent = sound.on && sound.wanted !== sound.active && sound.active >= 0 ? `· ${NAMES[sound.wanted]} QUEUED` : '';
   status.classList.toggle('lit', scene === 5);
   machineEl.textContent = scene === 5
-    ? `48 KHZ · BLOCK 512 · LATENCY ${sound.on ? Math.round(sound.latency()) + ' MS' : '—'} · UNDERRUNS 0`
+    ? (sound.on && sound.ctx ? `${Math.round(sound.ctx.sampleRate / 100) / 10} KHZ · LATENCY ${Math.round(sound.latency())} MS` : 'AUDIO CLOCK · SOUND OFF')
     : machineText;
 }
 function setScene(s: number): void {
@@ -307,7 +307,7 @@ function stage(): void {
     el('text', { x: 772, y: 298 + i * 60, fill: i < 2 ? '#EDEDF0' : MUTED, 'font-family': 'JetBrains Mono', 'font-size': 24, 'clip-path': `url(#cd${i})` }, bG, txt);
     return r;
   });
-  const term = el('text', { x: 700, y: 742, fill: C[1], 'font-family': 'JetBrains Mono', 'font-size': 16, opacity: 0, style: 'white-space:pre' }, bG, '$ wubl check  ✓ conformance   $ wubl publish  ✓');
+  const term = el('text', { x: 700, y: 742, fill: C[1], 'font-family': 'JetBrains Mono', 'font-size': 16, opacity: 0, style: 'white-space:pre' }, bG, '$ wubl check  ✓ conformance   $ wubl deploy  ✓ published');
   const tile = el('g', {}, bG);
   el('polygon', { points: Array.from({ length: 6 }, (_, k) => { const a = -Math.PI / 2 + (k * Math.PI) / 3; return `${(70 * Math.cos(a)).toFixed(1)},${(70 * Math.sin(a)).toFixed(1)}`; }).join(' '), fill: PINK }, tile);
   el('text', { y: 8, fill: GROUND, 'font-family': 'JetBrains Mono', 'font-size': 16, 'font-weight': 700, 'text-anchor': 'middle' }, tile, 'YOURS');
@@ -339,10 +339,10 @@ function stage(): void {
   clips.forEach((c, n) => tl.to(c, { x: hexX(c.t) - c.w * 27, y: HEX_Y - CH / 2, sc: 0.12, rot: 60, op: 0, duration: 0.9, ease: 'power3.in' }, L(3) - 1.8 + n * 0.03));
   tl.to(sndG, { attr: { opacity: 1 }, duration: 0.3 }, L(3) - 0.8);
   glyphs.forEach((gl, i) => tl.fromTo(gl.inner, { scale: 0, rotation: -90, svgOrigin: '0 0' }, { scale: 1, rotation: 0, svgOrigin: '0 0', duration: 0.5, ease: 'back.out(2)' }, L(3) - 0.7 + i * 0.08));
-  tl.to(loadField, { attr: { opacity: 1 }, duration: 0.2 }, L(3) + 0.1)
-    .to({ n: 0 }, { n: LOAD_ADDR.length, duration: 0.4, onUpdate() { loadText.textContent = LOAD_ADDR.slice(0, Math.round((this.targets()[0] as { n: number }).n)); } }, L(3) + 0.1)
-    .to(newHex, { attr: { opacity: 1 }, duration: 0.1 }, L(3) + 0.45)
-    .to(NEW, { x: hexX(4) - 10, y: HEX_Y, rot: 0, sc: 1, duration: 0.5, ease: 'back.out(1.4)' }, L(3) + 0.45);
+  tl.to(loadField, { attr: { opacity: 1 }, duration: 0.15 }, L(3) - 0.6)
+    .to({ n: 0 }, { n: LOAD_ADDR.length, duration: 0.3, onUpdate() { loadText.textContent = LOAD_ADDR.slice(0, Math.round((this.targets()[0] as { n: number }).n)); } }, L(3) - 0.6)
+    .to(newHex, { attr: { opacity: 1 }, duration: 0.05 }, L(3) - 0.35)
+    .to(NEW, { x: hexX(4) - 10, y: HEX_Y, rot: 0, sc: 1, duration: 0.35, ease: 'back.out(1.4)' }, L(3) - 0.35);
   // MIX: tiles collapse into nodes, the lines converge on the master
   tl.to(sndG, { attr: { opacity: 0 }, duration: 0.4 }, L(4) - 1.9);
   tl.to(mixG, { attr: { opacity: 1 }, duration: 0.3 }, L(4) - 1.0);
@@ -351,7 +351,7 @@ function stage(): void {
     .from(retB, { y: 500, duration: 0.6, ease: 'back.out(1.3)' }, L(4) - 0.7)
     .from(master, { x: 400, duration: 0.6, ease: 'back.out(1.3)' }, L(4) - 0.6);
   const SEND = { v: 0 };
-  tl.to(SEND, { v: 1, duration: 0.6 }, L(4) + 0.05).to(SEND, { v: 0.35, duration: 0.3 }, L(4) + 0.66);
+  tl.to(SEND, { v: 0.7, duration: 0.5 }, L(4) - 0.5).to(SEND, { v: 1, duration: 0.4 }, L(4) + 0.05);
   // ENGINE: everything collapses into one clock
   tl.to(mixG, { attr: { opacity: 0 }, duration: 0.4 }, L(5) - 1.9);
   tl.to(engG, { attr: { opacity: 1 }, duration: 0.3 }, L(5) - 1.0)
@@ -363,6 +363,7 @@ function stage(): void {
   notes.forEach((n, i) => tl.to(n, { attr: { opacity: 1 }, duration: 0.1 }, L(6) - 0.6 + i * 0.05));
   tl.to(AG, { knob: 1, duration: 0.4, ease: 'power2.inOut' }, L(6) - 0.35)
     .to(parityBar, { attr: { width: (380 * FACTS.tools) / Math.max(1, FACTS.actions) }, duration: 0.5 }, L(6) - 0.6)
+    .to(undo, { attr: { opacity: 1 }, duration: 0.2 }, L(6) - 0.2)
     .to(AG, { undo: 1, duration: 0.5 }, L(6) + 0.3);
   // BUILD: a definition is typed and folds into a tile
   tl.to(agG, { attr: { opacity: 0 }, duration: 0.4 }, L(7) - 1.9);
@@ -449,10 +450,9 @@ function stage(): void {
       b.setAttribute('x', x.toFixed(1));
       b.setAttribute('fill', ahead ? CYAN : x < HEAD_X ? '#16161B' : GROUND);
     });
-    readout.textContent = `48 KHZ · 512 FRAMES · LATENCY ${sound.on ? Math.round(sound.latency()) + ' MS' : '— (TURN SOUND ON)'} · UNDERRUNS 0`;
+    readout.textContent = sound.on && sound.ctx ? `THIS PAGE: ${Math.round(sound.ctx.sampleRate / 100) / 10} KHZ · OUTPUT LATENCY ${Math.round(sound.latency())} MS` : 'TURN SOUND ON TO READ THIS PAGE\'S AUDIO CLOCK';
     // AGENT: the fader moves, the turn can fold back
     knob.setAttribute('x', (1180 + AG.knob * 0.38 * 346).toFixed(1));
-    undo.setAttribute('opacity', AG.undo.toFixed(2));
     notes.forEach((n, i) => n.setAttribute('transform', AG.undo > 0 ? `translate(0 ${(-AG.undo * (i % 3 + 1) * 40).toFixed(1)})` : ''));
     notes.forEach((n) => n.setAttribute('fill-opacity', (1 - AG.undo * 0.85).toFixed(2)));
     // BUILD: the tile

@@ -89,7 +89,7 @@ html:not(.js) .status, .static .status { position: static; }
 .js:not(.static) #art { position: absolute; inset: 0; width: 100%; height: 100%; }
 .js:not(.static) .scene { position: absolute; left: var(--gut); top: 50%; transform: translateY(-50%); width: min(560px, 38vw); margin: 0; padding: 0; border: 0; visibility: hidden; }
 .js:not(.static) .hero { visibility: visible; width: min(720px, 46vw); }
-.js:not(.static) .hint { display: block; position: absolute; left: 0; top: calc(50vh - 40px); font: 500 11px var(--mono); color: var(--m); }
+.js:not(.static) .hint { display: block; position: absolute; left: 50%; bottom: 52px; transform: translateX(-50%); font: 500 11px var(--mono); color: var(--m); margin: 0; }
 .js:not(.static) .foot { width: min(780px, 52vw); }
 .js:not(.static) .foot h2 { margin-bottom: 18px; }
 .js:not(.static) .dest a, .js:not(.static) .dest .soon { padding: 12px 16px; gap: 3px; }
