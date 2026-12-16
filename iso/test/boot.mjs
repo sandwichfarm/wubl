@@ -72,6 +72,7 @@ async function qmpConnect() {
   for (let i = 0; i < 100 && !existsSync(qmpPath); i++) await sleep(100);
   sock = createConnection(qmpPath);
   sock.setEncoding('utf8');
+  sock.on('error', () => {}); // QEMU drops the socket when it quits
   sock.on('data', d => {
     buf += d;
     let n;
