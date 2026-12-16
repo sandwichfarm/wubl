@@ -74,7 +74,7 @@ export function renderMarkdown(rep) {
   for (const r of rep.runs) {
     const served = (r.servedModels ?? []).filter((m) => m !== r.model);
     const notes = [r.error, served.length ? `served by ${served.join(', ')}` : '', r.media.rejected ? `${r.media.rejected} media refused` : '', r.score?.stale ? 'stale render' : '', r.variantHonoured ? '' : 'variant not followed', ...(r.providerErrors ?? []).map((e) => `${e.status}: ${e.message}`)].filter(Boolean).join('; ');
-    L.push(`| ${r.order} | ${r.task} | ${esc(`${r.provider}:${r.model}`)} | ${r.variant} | ${r.ok ? 'yes' : 'no'} | ${r.score ? `${f(r.score.score, 2)} (${r.score.met}/${r.score.of})` : '–'} | ${r.tokens.input} | ${r.tokens.output} | ${r.tokens.cacheRead}/${r.tokens.cacheWrite} | ${r.cost ? `${usd(r.cost.usd)}${r.cost.source === 'reported' ? ' (reported)' : ''}` : '–'} | ${r.toolCalls} | ${r.renders} | ${r.media.images} | ${r.media.audio}${r.media.audioWithheld ? ` (+${r.media.audioWithheld} withheld)` : ''} | ${f(r.ms / 1000, 1)} | ${esc(notes)} |`);
+    L.push(`| ${r.order} | ${r.task} | ${esc(`${r.provider}:${r.model}`)} | ${r.variant} | ${r.ok ? 'yes' : 'no'} | ${r.score ? `${f(r.score.score, 2)} (${r.score.met}/${r.score.of})` : '–'} | ${r.tokens.input} | ${r.tokens.output} | ${r.tokens.cacheRead}/${r.tokens.cacheWrite} | ${r.cost ? `${usd(r.cost.usd)}${r.cost.source === 'reported' ? ' (reported)' : ''}` : '–'} | ${r.toolCalls} | ${r.renders} | ${r.media.images}${r.media.imagesWithheld ? ` (+${r.media.imagesWithheld} withheld)` : ''} | ${r.media.audio}${r.media.audioWithheld ? ` (+${r.media.audioWithheld} withheld)` : ''} | ${f(r.ms / 1000, 1)} | ${esc(notes)} |`);
   }
   L.push('', '## Criteria', '');
   for (const r of rep.runs) {

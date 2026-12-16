@@ -13,7 +13,8 @@ import { chat, failureOf, provider, ProviderError } from './providers.ts';
 import { parseRetryAfter, withRetry, type Failure, type Waiting } from './retry.ts';
 import { estimate, fromAnthropic, type RequestRecord, type Usage } from './usage.ts';
 import { modelOf, type Connection } from './connections.ts';
-import { settle, toAnthropic, toChat, type Call, type Result, type Turn } from './history.ts';
+import { pendingMedia, settle, toAnthropic, toChat, type Call, type Result, type Turn } from './history.ts';
+import { accepts, refusedKinds, rememberRefused, type Accepts, type MediaKind } from './media.ts';
 import type { ConvBody, ConvMeta, Entry } from './conversations.ts';
 import { autopilotNudge, stepBudget } from './modes.ts';
 
@@ -36,6 +37,8 @@ export class Conversation {
   requests: RequestRecord[];
   /** Set while a request waits to be retried, so the panel can say why. */
   waiting: Waiting | null = null;
+  /** The history length when withheld media was last noted in the log. */
+  private heldNoted = -1;
   private abort: AbortController | null = null;
   /**
    * The latest turn of this session: the first entry it wrote, and how many undo steps were applied before it
@@ -86,7 +89,7 @@ export class Conversation {
         let retries = 0;
         const signal = this.abort.signal;
         const reply = await withRetry(
-          () => (conn.provider === 'anthropic' ? this.askClaude(conn, key, signal) : this.askChat(conn, key, signal)),
+          () => this.ask(conn, key, signal),
           { signal, toFailure: (e) => anthropicFailure(e) ?? failureOf(e), onWait: (w) => { if (w) retries++; this.waiting = w; this.onChange(this); } },
         );
         this.requests.push({ at: this.entries.length, usage: reply.usage, model: reply.model || modelOf(conn), ms: Math.round(performance.now() - t0), retries });
@@ -129,7 +132,35 @@ export class Conversation {
     }
   }
 
-  private async askClaude(conn: Connection, key: string, signal: AbortSignal): Promise<Reply> {
+  /**
+   * One request, with only the media this model takes. When the provider refuses the media it was sent (Ollama:
+   * "model does not support multimodal requests"), the same request goes once more with a text note in its place,
+   * and the model is not sent that kind again this session.
+   */
+  private async ask(conn: Connection, key: string, signal: AbortSignal): Promise<Reply> {
+    const model = modelOf(conn);
+    const once = (ok: Accepts) => (conn.provider === 'anthropic' ? this.askClaude(conn, key, signal, ok) : this.askChat(conn, key, signal, ok));
+    const ok = accepts(conn.provider, conn.baseURL, model, conn.media);
+    const pending = pendingMedia(this.history);
+    const carried = new Set([...pending].filter((k) => ok[k]));
+    const held = [...pending].filter((k) => !ok[k]);
+    // Said once per tool turn, not again on a retried request.
+    if (held.length && this.heldNoted !== this.history.length) this.push({ kind: 'note', text: `${kindsText(held)} not sent: ${model} takes none · described in text instead` });
+    if (held.length) this.heldNoted = this.history.length;
+    try {
+      return await once(ok);
+    } catch (e) {
+      const f = anthropicFailure(e) ?? failureOf(e);
+      const kinds = f ? refusedKinds(f, carried) : null;
+      if (!kinds) throw e;
+      rememberRefused(conn.provider, conn.baseURL, model, kinds);
+      this.heldNoted = this.history.length;
+      this.push({ kind: 'note', text: `${model} refused ${kindsText([...kinds])} · sent again with a text note in place` });
+      return once({ image: ok.image && !kinds.has('image'), audio: ok.audio && !kinds.has('audio') });
+    }
+  }
+
+  private async askClaude(conn: Connection, key: string, signal: AbortSignal, ok: Accepts): Promise<Reply> {
     const client = new Anthropic({
       apiKey: key || 'none',
       baseURL: conn.baseURL || undefined,
@@ -143,7 +174,7 @@ export class Conversation {
       max_tokens: 16000,
       system: SYSTEM_PROMPT,
       tools,
-      messages: toAnthropic(this.history),
+      messages: toAnthropic(this.history, ok),
       cache_control: { type: 'ephemeral' },
       output_config: { effort: conn.effort },
       // On a policy decline, the API retries on a fallback model it picks by category.
@@ -158,8 +189,8 @@ export class Conversation {
     return { text, calls: stop === 'tools' ? calls : [], native: native as unknown[], stop, usage: fromAnthropic(res.usage), model: res.model };
   }
 
-  private async askChat(conn: Connection, key: string, signal: AbortSignal): Promise<Reply> {
-    const c = await chat(provider(conn.provider), key, conn.baseURL, modelOf(conn), [{ role: 'system', content: SYSTEM_PROMPT }, ...toChat(this.history)], TOOLS, signal);
+  private async askChat(conn: Connection, key: string, signal: AbortSignal, ok: Accepts): Promise<Reply> {
+    const c = await chat(provider(conn.provider), key, conn.baseURL, modelOf(conn), [{ role: 'system', content: SYSTEM_PROMPT }, ...toChat(this.history, ok)], TOOLS, signal);
     const calls: Call[] = (c.message.tool_calls ?? []).map((t) => {
       let input: unknown;
       try { input = JSON.parse(t.function.arguments || '{}'); } catch { input = undefined; }
@@ -179,6 +210,8 @@ export class Conversation {
 
   private push(e: Entry): void { this.entries.push(e); this.onChange(this); }
 }
+
+const kindsText = (kinds: readonly MediaKind[]): string => kinds.map((k) => (k === 'image' ? 'images' : 'audio')).join(' and ');
 
 interface Reply { text: string; calls: Call[]; native?: unknown[]; stop: 'end' | 'tools' | 'refusal' | 'length'; usage: Usage | null; model: string }
 

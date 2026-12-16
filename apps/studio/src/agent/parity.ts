@@ -187,7 +187,7 @@ export const PARITY: readonly ParityRow[] = [
   { area: 'Layout', action: 'Use, save, delete a layout', human: '⇧1–⇧9, LAYOUT menu', tool: 'layout' },
   { area: 'Layout', action: 'Resize the bottom pane', human: 'drag the divider', why: 'pixel height kept in this browser only; changes nothing an agent needs' },
   // agent + misc
-  { area: 'Agent', action: 'Add, edit or delete a connection (provider, key, model)', human: 'AGENT › CONNECTIONS', why: 'credentials and connections stay the person\'s to set' },
+  { area: 'Agent', action: 'Add, edit or delete a connection (provider, key, model, media it may be sent)', human: 'AGENT › CONNECTIONS', why: 'credentials and connections stay the person\'s to set' },
   { area: 'Agent', action: 'Switch the connection a conversation uses', human: 'connection chip, ⌥1–9, FIND', why: 'which model and whose key to spend is the person\'s choice' },
   { area: 'Agent', action: 'Encrypt, lock or unlock the keys', human: 'AGENT › KEYS, 🔓 menu', why: 'an agent never handles the passphrase or the keys' },
   { area: 'Agent', action: 'Open, rename, pin or delete a saved conversation', human: 'AGENT ☰ list', why: 'the conversation is the agent\'s own context; the person manages it' },

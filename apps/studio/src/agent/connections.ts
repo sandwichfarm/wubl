@@ -5,6 +5,7 @@
  */
 import { provider, type ProviderId } from './providers.ts';
 import type { Sealed, Vault, VaultState } from './vault.ts';
+import type { MediaSetting } from './media.ts';
 
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 export const EFFORTS: readonly Effort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -23,6 +24,8 @@ export interface Connection {
   readonly effort: Effort;
   readonly color: string;
   readonly secret?: Secret;
+  /** Which media the model may be sent (spectrograms, renders). Unset is `auto`: decided per model (agent/media.ts). */
+  readonly media?: MediaSetting;
 }
 export interface ConnectionsFile { readonly list: readonly Connection[]; readonly def: string | null }
 
