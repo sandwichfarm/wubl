@@ -4,6 +4,8 @@
  */
 import { emptyProject, type Project } from '@wubl/engine';
 import { downloadBlob, idbKV } from './persist.ts';
+import { loadLocalModule, type LocalModule } from './modules.ts';
+import { localKinds, packSong, unpackSong } from './song-file.ts';
 import { Library, type ProjectInfo, type VersionInfo } from './projects.ts';
 import type { Store } from './state.svelte.ts';
 
@@ -85,20 +87,59 @@ export async function deleteProject(id: string): Promise<void> {
 
 export const fileName = (name: string): string => name.replace(/\W+/g, '-').replace(/^-|-$/g, '') || 'wubl';
 
-export function downloadProject(p: Project): void {
-  downloadBlob(new Blob([JSON.stringify(p, null, 1)], { type: 'application/json' }), `${fileName(p.name)}.wubl.json`);
+/** What a save wrote: the file, how many modules went with it, and modules the song uses whose bytes are not here. */
+export interface SavedSong { readonly name: string; readonly bytes: Uint8Array; readonly type: string; readonly modules: number; readonly missing: readonly string[] }
+
+/**
+ * The song as a file: `.wubl.json` when every module comes from an address or is bundled, `.wubl.zip` with
+ * the modules written here inside when it uses any (see song-file.ts).
+ */
+export async function songFile(p: Project): Promise<SavedSong> {
+  const modules = new Map<string, LocalModule>();
+  const missing: string[] = [];
+  for (const k of localKinds(p)) {
+    const m = await loadLocalModule(k);
+    if (m) modules.set(k, m); else missing.push(k);
+  }
+  return { ...packSong(p, modules, fileName(p.name)), missing };
+}
+
+/** Download the song (see songFile). */
+export async function downloadProject(p: Project): Promise<SavedSong> {
+  const f = await songFile(p);
+  downloadBlob(new Blob([f.bytes as BlobPart], { type: f.type }), f.name);
+  return f;
+}
+
+/** One line for the flash after a save. */
+export function savedNote(f: SavedSong): string {
+  const mods = f.modules ? ` with ${f.modules} module${f.modules === 1 ? '' : 's'}` : '';
+  const gone = f.missing.length ? ` · ${f.missing.length} module${f.missing.length === 1 ? ' is' : 's are'} not on this machine and stayed out` : '';
+  return `saved ${f.name}${mods}${gone}`;
+}
+
+/** Open a .wubl.json or .wubl.zip: the modules inside are kept here, then the song goes on screen. */
+export async function openSongFile(store: Store, file: Blob): Promise<{ modules: number; skipped: number }> {
+  const s = unpackSong(new Uint8Array(await file.arrayBuffer()));
+  await store.openSong(s.project, s.modules);
+  return { modules: s.modules.size, skipped: s.skipped.length };
 }
 
 /**
  * Sharing without a server: the project file's text goes to the clipboard (paste it anywhere,
- * OPEN FILE or the agent's project open reads it back). If the browser refuses, it downloads instead.
+ * OPEN FILE or the agent's project open reads it back). Text can't carry modules written here: a song
+ * that uses any downloads as a .wubl.zip instead, as it does when the browser refuses the clipboard.
  */
-export async function shareProject(p: Project): Promise<'clipboard' | 'download'> {
+export async function shareProject(p: Project): Promise<'clipboard' | 'download' | 'modules'> {
+  if (localKinds(p).length) {
+    await downloadProject(p);
+    return 'modules';
+  }
   try {
     await navigator.clipboard.writeText(JSON.stringify(p));
     return 'clipboard';
   } catch {
-    downloadProject(p);
+    await downloadProject(p);
     return 'download';
   }
 }

@@ -7,6 +7,7 @@ import { chainCapacity, isTrackChain, checkProject, emptyProject, LIVE, normaliz
 import { validTorusPattern } from '@wubl/protocol';
 import { demoProject } from '../demo.ts';
 import { downloadBlob } from '../persist.ts';
+import { songFile } from '../library.ts';
 import { starterProject } from '../starter.ts';
 import { BUILTIN_PRESETS, LAUNCH_QUANTA, PRESETS, type BottomView, type CentreView, type RightView, type Store } from '../state.svelte.ts';
 import { clipAudio, trackBounce } from './tools-audio.ts';
@@ -366,7 +367,7 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'project',
-    description: 'The project as a whole: new (empty), demo (the demo song), starter (a small groove), open (json: a wubl project file\'s text), save (returns the project file\'s text and downloads it for the person), export_audio (mode: song, scene, scenes or timeline; renders a WAV and downloads it). Replacing the project is one undo step.',
+    description: 'The project as a whole: new (empty), demo (the demo song), starter (a small groove), open (json: a wubl project file\'s text), save (returns the project\'s JSON and downloads the song file for the person: a .wubl.zip with the modules written here inside when it uses any, else a .wubl.json), export_audio (mode: song, scene, scenes or timeline; renders a WAV and downloads it). Replacing the project is one undo step.',
     inputSchema: obj({ action: enumOf(PROJECT_ACTIONS), json: { type: 'string' }, mode: enumOf(['song', 'scene', 'scenes', 'timeline']), download: { type: 'boolean' } }, ['action']),
     async run(store, a) {
       const act = oneOf(a.action, PROJECT_ACTIONS, 'action');
@@ -384,8 +385,9 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
         }
         case 'save': {
           const text = JSON.stringify(store.project, null, 1);
-          if (a.download !== false) downloadBlob(new Blob([text], { type: 'application/json' }), `${fileName(store)}.wubl.json`);
-          return { ok: true, file: `${fileName(store)}.wubl.json`, json: text };
+          const f = await songFile(store.project);
+          if (a.download !== false) downloadBlob(new Blob([f.bytes as BlobPart], { type: f.type }), f.name);
+          return { ok: true, file: f.name, json: text, ...(f.modules ? { modules: f.modules } : {}), ...(f.missing.length ? { missing: f.missing } : {}) };
         }
         case 'export_audio': {
           const mode = opt(a.mode, (v) => oneOf(v, ['song', 'scene', 'scenes', 'timeline'] as const, 'mode')) ?? 'song';
