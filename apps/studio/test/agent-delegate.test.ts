@@ -71,6 +71,12 @@ describe('a connection model as a sound provider', () => {
     expect(a.format).toBe('pcm_s16_24000_1');
   });
 
+  it('reads Lyria\'s live shape: one streamed chunk holding an MP3', async () => {
+    const mp3 = btoa(String.fromCharCode(0x49, 0x44, 0x33, 4, 0, 0, 0, 0));
+    const res = new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: '<instrumental>', role: 'assistant' } }] })}\n\n: OPENROUTER PROCESSING\n\ndata: ${JSON.stringify({ choices: [{ delta: { content: '', role: 'assistant', audio: { data: mp3 } } }] })}\n\ndata: [DONE]\n\n`, { headers: { 'content-type': 'text/event-stream' } });
+    expect((await readAudio(res)).format).toBe('mp3');
+  });
+
   it('reads a whole answer too, and sniffs a container', async () => {
     const wav = btoa('RIFF....WAVEfmt ');
     const a = await readAudio(new Response(JSON.stringify({ choices: [{ message: { audio: { data: wav } } }] }), { headers: { 'content-type': 'application/json' } }));

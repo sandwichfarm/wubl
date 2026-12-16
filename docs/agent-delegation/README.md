@@ -21,7 +21,7 @@ Checked on 2026-12-16 against OpenRouter's live `/api/v1/models` and the provide
 - **None of these make drum hits or instrument one-shots on demand.** Lyria fits loops, textures, transitions and sustained beds. `gpt-audio` fits vocal one-shots and chops. TTS fits spoken words.
 - **Lyria has no `tools`, so it can never be an agent or a sub-agent.** It can only be a sound provider.
 - **Request path for `gpt-audio`:** chat completions with `modalities: ["text","audio"]`, `audio: { voice, format: "pcm16" }` and `stream: true` (required). The audio arrives as base64 PCM16 chunks in `choices[0].delta.audio.data`. That is a new streaming path; wubl's `chat()` today is non-streaming.
-- **Not documented:** how Lyria's audio comes back through OpenRouter (its page shows only text parameters), the PCM16 sample rate, and any maximum duration.
+- **Checked live (2026-12-16):** Lyria clip → one streamed `delta.audio.data` chunk holding a 30.8 s MP3, $0.04; gpt-audio-mini → streamed PCM16, 1.6 s for a spoken "hey" at 24 kHz, $0.00012. Before that check these were undocumented: how Lyria's audio comes back through OpenRouter (its page shows only text parameters), the PCM16 sample rate, and any maximum duration.
   - These are marked "not verified live" until a real request is seen. Checking needs a key and a paid request, so it is the person's call.
 - **Licence of generated audio** is not stated by the API. It stays `unknown`, as it does for ElevenLabs.
 

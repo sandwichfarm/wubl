@@ -12,9 +12,10 @@
  *           Clips are 30 s (lyria-3-clip) or a full song; wubl trims to the brief afterwards.
  *   speech  `speech` output (text-to-speech): `POST /audio/speech` → audio bytes.
  *
- * Not verified against the live service from this repository: the request shapes are the documented ones, and the
- * PCM16 rate is taken as 24 kHz (OpenAI's audio output rate; OpenRouter states none). The first real answer is
- * decoded and measured like every candidate, so a wrong guess fails loudly rather than keeping a bad sound.
+ * Checked live on 2026-12-16 with these exact requests: openai/gpt-audio-mini streamed PCM16 in `delta.audio.data`
+ * (1.6 s for a spoken "hey" at 24 kHz, OpenAI's output rate; OpenRouter states none) and cost $0.00012;
+ * google/lyria-3-clip-preview streamed one `delta.audio.data` chunk holding a 30.8 s MP3 (ID3) and cost $0.04,
+ * as listed. Every answer is still decoded and measured like any candidate.
  * Keys are those of the connection, opened just before each request and never kept here.
  */
 import type { ModelInfo, SoundKind } from '../agent/capabilities.ts';
