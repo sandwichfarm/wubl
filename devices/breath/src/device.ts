@@ -96,6 +96,8 @@ export const definition: DeviceDefinition = {
     const formants = [new Biquad(sr, 'peak', 1000, 2, 0), new Biquad(sr, 'peak', 2500, 2, 0)];
     let nFormants = 0;
     const mouthHp = new Biquad(sr, 'highpass', 120, 0.7);
+    /** Radiation passes no steady flow: what leaves the bell and holes has no DC and little below the lowest note. */
+    const radHp = [new Biquad(sr, 'highpass', 40, 0.7), new Biquad(sr, 'highpass', 40, 0.7)];
     const body = new BodyResonator(sr, 6, 30);
     const mech = new MechanicalNoise(sr, 8);
     const o2 = new Float64Array(2);
@@ -166,6 +168,7 @@ export const definition: DeviceDefinition = {
       const fc = model.cutoff * (1 + 0.45 * rel('bell')) * (1 - 0.25 * warm);
       cutoffHz = fc * model.loop;
       cutLp.set('lowpass', Math.min(0.42 * sr, fc * 2.2), 0.6);
+      for (const h of radHp) h.set('highpass', 0.6 * midiToHz(model.lowest), 0.7);
       cutPk.set('peak', Math.min(0.42 * sr, fc), 0.9, 2.5 + 2 * rel('bell'));
       nFormants = model.formants.length;
       model.formants.forEach(([hz, g, fq], k) => formants[k]!.set('peak', hz * (1 + identity.spread('formant', k, 0.04)), fq, g * (1 - 0.3 * warm)));
@@ -410,7 +413,7 @@ export const definition: DeviceDefinition = {
             player.infer(`${noteName(b.note)} opens a phrase: ${ART_NAMES[art as Exclude<Art, 'AUT'>]} attack`, where(b.note));
           } else {
             art = 'TNG';
-            player.infer(`${noteName(b.note)} ${L.note === b.note ? 'repeated' : 'after a short rest'}: tongued`, where(b.note));
+            player.infer(`${noteName(b.note)} ${L.note === b.note ? 'repeated' : gap < 0.02 ? 'joined to the last note' : 'after a short rest'}: tongued`, where(b.note));
           }
         }
         // Breath management (§9.4): a slur the player has no air left for.
@@ -420,11 +423,12 @@ export const definition: DeviceDefinition = {
         }
         // A breath snatched in a short rest (the inhale still going): the next note hesitates (§9.9).
         let hesitant = 0;
-        if (inLeft > 0 || inWait >= 0) {
-          hesitant = inLeft > 0 ? clamp(inLeft / Math.max(1, inDur), 0.3, 1) : 0.3;
+        if (inLeft > 0) {
+          hesitant = clamp(inLeft / Math.max(1, inDur), 0.3, 1);
           player.infer(`a breath taken in the short rest before ${noteName(b.note)}: it speaks a little late`, where(b.note));
-          inWait = -1; inK = Math.exp(-1 / (0.012 * sr)); inLeft = 0; inRise = 0;
+          inK = Math.exp(-1 / (0.012 * sr)); inLeft = 0; inRise = 0;
         }
+        inWait = -1; // no time to breathe before this note: the player carries on
         if (overlap) { slurFrom = L.note; slurAt = batchFrame; slurTo = b.note; } else slurFrom = -1;
         sound(L, b, art, !overlap, hesitant);
         leadArt = art;
@@ -470,7 +474,7 @@ export const definition: DeviceDefinition = {
     let quiet = true;
     function quietChain(): void {
       mech.clear(); mic.clear(); radiator.reset(); body.clear();
-      for (const b of [cutLp, cutPk, mouthHp, inBand, ...formants]) b.reset();
+      for (const b of [cutLp, cutPk, mouthHp, inBand, ...radHp, ...formants]) b.reset();
       inLvl = 0; inEnv = 0; inLeft = 0; inWait = -1;
     }
     /** Back to a rested player and a silent instrument (panic, and a restored state). */
@@ -510,7 +514,7 @@ export const definition: DeviceDefinition = {
           mouth += inBand.process((s / 2147483648 - 1) * inLvl * inEnv);
         }
         // Radiation: the tone-hole lattice's cutoff and the formants shape what leaves the holes and bell.
-        let r = radiator.process(rad);
+        let r = radHp[1]!.process(radHp[0]!.process(radiator.process(rad)));
         r = cutPk.process(cutLp.process(r));
         for (let k = 0; k < nFormants; k++) r = formants[k]!.process(r);
         holeShare += (holeShareT - holeShare) * 0.0005;
