@@ -1,4 +1,4 @@
-import type { NoteFxSpec, PageSpec, ParamSpec } from '@wubl/device';
+import { QUALITY_PARAM, VARIATION_FX, type NoteFxSpec, type PageSpec, type ParamSpec } from '@wubl/device';
 import { ROOTS, TEMPERAMENTS } from './scale.ts';
 
 /**
@@ -59,6 +59,8 @@ export const params: readonly ParamSpec[] = [
   { id: 'volume', name: 'VOLUME', min: -24, max: 12, default: 0, unit: 'dB' },
   { id: 'poly', name: 'VOICES', min: 8, max: 64, default: 48, step: 1 },
   { id: 'serial', name: 'SERIAL NO', min: 0, max: 99, default: 0, step: 1 },
+  // QUALITY (LI-001 §16.1): how much acoustic detail is computed, never what is played. Not part of a preset.
+  { ...QUALITY_PARAM },
 ];
 
 export const pages: readonly PageSpec[] = [
@@ -71,7 +73,7 @@ export const pages: readonly PageSpec[] = [
   { name: 'PEDALS', params: ['soft', 'sost', 'damper', 'halfp'] },
   { name: 'TUNING', params: ['tune', 'temper', 'root', 'stiff'] },
   { name: 'VOICING', params: ['lid', 'strike', 'hfdamp', 'timing'] },
-  { name: 'OUTPUT', params: ['volume', 'poly', 'serial'] },
+  { name: 'OUTPUT', params: ['volume', 'poly', 'serial', 'quality'] },
 ];
 
 /** Per-note variation a sequence can program note by note (tracker columns, step lanes). */
@@ -79,6 +81,11 @@ export const noteFx: readonly NoteFxSpec[] = [
   { id: 'hrd', name: 'HRD', min: -100, max: 100, default: 0, unit: '%' },
   { id: 'tun', name: 'TUN', min: -100, max: 100, default: 0, unit: 'ct' },
   { id: 'pos', name: 'POS', min: -50, max: 50, default: 0, unit: '%' },
+  // An explicit variation seed for this note (0: derived from its place in the phrase).
+  { ...VARIATION_FX },
 ];
+
+/** Parameters a factory piano does not set: they describe the session, not the instrument. */
+export const NOT_IN_PRESETS: ReadonlySet<string> = new Set(['quality']);
 
 export const DEFAULTS: Readonly<Record<string, number>> = Object.fromEntries(params.map((p) => [p.id, p.default]));
