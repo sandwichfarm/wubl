@@ -1,0 +1,219 @@
+{
+  "song": "where-the-river-widens.wubl.json",
+  "bpm": 72,
+  "seconds": 226,
+  "tail": 6,
+  "note": "dBFS of each strip after its fader and pan, before the mix is normalised for listening; null is silence",
+  "mix": {
+    "whole": {
+      "peak": -8.5,
+      "rms": -33.9
+    },
+    "sections": {
+      "SOURCE": {
+        "peak": -19.1,
+        "rms": -45.2
+      },
+      "CURRENT": {
+        "peak": -13.4,
+        "rms": -32.9
+      },
+      "BEND": {
+        "peak": -8.5,
+        "rms": -32.4
+      },
+      "WIDENING": {
+        "peak": -10.7,
+        "rms": -32.5
+      },
+      "MOUTH": {
+        "peak": -13.7,
+        "rms": -43.2
+      }
+    }
+  },
+  "tracks": [
+    {
+      "track": 1,
+      "name": "FELT",
+      "notes": 140,
+      "whole": {
+        "peak": -13.7,
+        "rms": -40.3
+      },
+      "sections": {
+        "SOURCE": {
+          "peak": -19.1,
+          "rms": -45.2
+        },
+        "CURRENT": {
+          "peak": -18.2,
+          "rms": -39.9
+        },
+        "BEND": {
+          "peak": -49.1,
+          "rms": -90.4
+        },
+        "WIDENING": {
+          "peak": -14.1,
+          "rms": -38.3
+        },
+        "MOUTH": {
+          "peak": -13.7,
+          "rms": -43.2
+        }
+      }
+    },
+    {
+      "track": 2,
+      "name": "BASS",
+      "notes": 140,
+      "whole": {
+        "peak": -17.9,
+        "rms": -38.9
+      },
+      "sections": {
+        "SOURCE": {
+          "peak": null,
+          "rms": null
+        },
+        "CURRENT": {
+          "peak": -19,
+          "rms": -36.5
+        },
+        "BEND": {
+          "peak": -84.4,
+          "rms": -125.1
+        },
+        "WIDENING": {
+          "peak": -17.9,
+          "rms": -36.6
+        },
+        "MOUTH": {
+          "peak": -84.6,
+          "rms": -126.9
+        }
+      }
+    },
+    {
+      "track": 3,
+      "name": "DRUMS",
+      "notes": 864,
+      "whole": {
+        "peak": -12,
+        "rms": -42.4
+      },
+      "sections": {
+        "SOURCE": {
+          "peak": null,
+          "rms": null
+        },
+        "CURRENT": {
+          "peak": -12.8,
+          "rms": -37.5
+        },
+        "BEND": {
+          "peak": -46.1,
+          "rms": -85
+        },
+        "WIDENING": {
+          "peak": -12,
+          "rms": -41.2
+        },
+        "MOUTH": {
+          "peak": -46.8,
+          "rms": -90.9
+        }
+      }
+    },
+    {
+      "track": 4,
+      "name": "CELLO",
+      "notes": 4,
+      "whole": {
+        "peak": -8.5,
+        "rms": -41.7
+      },
+      "sections": {
+        "SOURCE": {
+          "peak": null,
+          "rms": null
+        },
+        "CURRENT": {
+          "peak": null,
+          "rms": null
+        },
+        "BEND": {
+          "peak": -8.5,
+          "rms": -32.4
+        },
+        "WIDENING": {
+          "peak": -18.9,
+          "rms": -66.2
+        },
+        "MOUTH": {
+          "peak": null,
+          "rms": null
+        }
+      }
+    },
+    {
+      "track": 5,
+      "name": "STRINGS",
+      "notes": 70,
+      "whole": {
+        "peak": -19.7,
+        "rms": -43.2
+      },
+      "sections": {
+        "SOURCE": {
+          "peak": null,
+          "rms": null
+        },
+        "CURRENT": {
+          "peak": null,
+          "rms": null
+        },
+        "BEND": {
+          "peak": null,
+          "rms": null
+        },
+        "WIDENING": {
+          "peak": -19.7,
+          "rms": -39.9
+        },
+        "MOUTH": {
+          "peak": -30,
+          "rms": -71
+        }
+      }
+    }
+  ],
+  "sections": [
+    {
+      "name": "SOURCE",
+      "from": 0,
+      "to": 26.7
+    },
+    {
+      "name": "CURRENT",
+      "from": 26.7,
+      "to": 53.3
+    },
+    {
+      "name": "BEND",
+      "from": 53.3,
+      "to": 80
+    },
+    {
+      "name": "WIDENING",
+      "from": 80,
+      "to": 186.7
+    },
+    {
+      "name": "MOUTH",
+      "from": 186.7,
+      "to": 226
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "note": "what each instrument reported during the offline render: adjusted entries should be none (§18.2)",
+  "tracks": [
+    {
+      "track": 1,
+      "name": "FELT",
+      "summary": {
+        "inferred": 0,
+        "adjusted": 0,
+        "infeasible": 0,
+        "limited": 0
+      },
+      "entries": []
+    },
+    {
+      "track": 2,
+      "name": "BASS",
+      "summary": {
+        "inferred": 0,
+        "adjusted": 0,
+        "infeasible": 0,
+        "limited": 0
+      },
+      "entries": []
+    },
+    {
+      "track": 3,
+      "name": "DRUMS",
+      "summary": {
+        "inferred": 2,
+        "adjusted": 0,
+        "infeasible": 0,
+        "limited": 0
+      },
+      "entries": []
+    },
+    {
+      "track": 4,
+      "name": "CELLO",
+      "summary": {
+        "inferred": 7,
+        "adjusted": 0,
+        "infeasible": 0,
+        "limited": 0
+      },
+      "entries": []
+    },
+    {
+      "track": 5,
+      "name": "STRINGS",
+      "summary": {
+        "inferred": 45,
+        "adjusted": 0,
+        "infeasible": 0,
+        "limited": 1
+      },
+      "entries": [
+        {
+          "kind": "limited",
+          "detail": "4 of 12 players approximated at QUALITY PLAY",
+          "second": 93.33
+        }
+      ]
+    }
+  ]
+}
