@@ -4,7 +4,7 @@ Every action a person can take in wubl, and the agent tool that does the same. G
 `apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
 Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
 
-261 of 280 actions have a tool; the rest say why not.
+263 of 284 actions have a tool; the rest say why not.
 
 | Area | Action | A person | Agent tool | Note |
 |---|---|---|---|---|
@@ -231,6 +231,10 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Samples | Trim a clip off silence onto zero crossings | SAMPLES › EDIT (copy), WAVE trim handles | `sample.tidy` |  |
 | Samples | Multisample: key ranges, velocity layers, round robin | SAMPLES › KEYMAP › PITCHED / KIT / SINGLE, drag a sample onto a key, RR | `sample.map` |  |
 | Samples | Granular playback | sampler PARAMS › MODE GRAIN, GRAIN and CLOUD pages | `set_params` |  |
+| Agents | See who the agent may hand work to, and what each can do | AGENT › ⑂ TEAM popover | `delegate.team` |  |
+| Agents | Hand parts of a job to sub-agents that work at once | ask the agent; watch the DELEGATED block (STOP per row, STOP ALL) | `delegate.run` |  |
+| Agents | Put a connection on the TEAM, set AT ONCE and what sub-agents may change | AGENT › ⑂ TEAM popover | — | the musician decides who the agent may spend their keys and plan usage on |
+| Agents | Offer a connection's model as a sound provider | AGENT › CONNECTIONS › edit › USE IT AS SOUND | — | the musician decides which keys may be spent on sound |
 | Sound | See which generators can make sounds, and how (native, prompt-only, none) | SAMPLES › GENERATE › PROVIDERS | `sound.providers` |  |
 | Sound | Estimate a sound commission (feasibility, cost, time) | SAMPLES › GENERATE (estimate under the form) | `sound.estimate` |  |
 | Sound | Commission sounds from a brief | SAMPLES › GENERATE › GENERATE | `sound.commission` |  |
