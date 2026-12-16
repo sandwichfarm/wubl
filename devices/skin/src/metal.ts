@@ -80,14 +80,16 @@ export class Cymbal {
     const fLo = 4300 / inch; // a 20" ride's lowest modes near 200 Hz
     const fHi = 11000 + 6000 * c.bright;
     const nb = Math.max(2, Math.round(3 + 5 * c.bell));
+    let bellN = 0;
     for (let k = 0; k < this.maxModes; k++) {
       // Plate modes crowd together upwards; spacing jittered per instrument.
       const u = (k + 0.5 + 0.45 * id.bipolar(`${this.name}-f`, k)) / this.maxModes;
       let hz = fLo + (fHi - fLo) * Math.pow(Math.max(0, u), 1.45);
       const isBell = k % Math.max(2, Math.floor(this.maxModes / nb)) === 1;
-      if (isBell) hz = 640 * (1 + 4 * (k / this.maxModes)) * Math.sqrt(16 / inch) * (1 + 0.3 * c.bell);
+      // The bell: a thick dome with its own few, inharmonic partials.
+      if (isBell) { const j = bellN++; hz = 640 * (BELL[j % BELL.length]! + 0.04 * id.bipolar(`${this.name}-b`, j)) * Math.sqrt(16 / inch) * (1 + 0.3 * c.bell); }
       const t = c.t60 * decay * Math.pow(fLo / hz, 0.16 + 0.16 * (1 - c.bright)) * (isBell ? 1.8 : 1) * (1 + id.spread(`${this.name}-t`, k, 0.12));
-      const g = Math.pow(hz / fLo, -0.15 + 0.25 * c.bright) * radiation(hz, 2200 + 1000 * c.bright) * (isBell ? 3 : 1) * (0.8 + 0.4 * id.unit(`${this.name}-g`, k));
+      const g = Math.pow(hz / fLo, -0.15 + 0.25 * c.bright) * radiation(hz, 2200 + 1000 * c.bright) * (isBell ? 1.8 : 1) * (0.8 + 0.4 * id.unit(`${this.name}-g`, k));
       this.hz[k] = hz; this.t60[k] = Math.max(0.03, t); this.gain[k] = k < n ? g : 0;
       this.wave[k] = 1.2 + 9 * Math.sqrt(hz / fHi) * (1 + 0.2 * id.bipolar(`${this.name}-w`, k));
       this.phase[k] = id.unit(`${this.name}-p`, k);
@@ -111,7 +113,7 @@ export class Cymbal {
       const shape = Math.sin(Math.PI * (r * this.wave[k]! + this.phase[k]!));
       // The edge reaches the low, flexible modes most; the bow is balanced; the bell its own.
       const lowBoost = 1 + 1.2 * r * Math.max(0, 1 - k / (0.35 * this.n));
-      this.bank.setDrive(k, (1 - bellness) * shape * lowBoost * (this.bellW[k]! ? 0.35 : 1) + bellness * (this.bellW[k]! ? 2.2 : 0.12 * shape));
+      this.bank.setDrive(k, (1 - bellness) * shape * lowBoost * (this.bellW[k]! ? 0.2 : 1) + bellness * (this.bellW[k]! ? 2.2 : 0.12 * shape));
     }
   }
 
@@ -196,6 +198,9 @@ export interface HatConfig {
  * poorly: the low modes ring in the metal but are quiet in the room, which is why a cymbal sounds
  * bright though its lowest modes sit near 200 Hz.
  */
+/** A cymbal bell's partials relative to its lowest (inharmonic, after measured bell spectra). */
+const BELL = [1, 1.71, 2.39, 3.12, 3.86, 4.67, 5.41, 6.3];
+
 export function radiation(hz: number, fc: number): number { const q = Math.pow(hz / fc, 1.5); return q / (1 + q); }
 
 /** The hi-hat: one pair of cymbals with a continuous opening (§11.9). */

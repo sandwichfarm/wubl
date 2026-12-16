@@ -278,7 +278,7 @@ export class Drum {
     if (ex > 0 || this.wireEnv > 0) {
       this.wireEnv = Math.max(this.wireEnv * this.wireK, ex);
       if (this.wireEnv < 1e-7) this.wireEnv = 0;
-      const n = this.wRng.bipolar() * (0.6 * ex + 0.4 * this.wireEnv) * 14;
+      const n = this.wRng.bipolar() * (0.6 * ex + 0.4 * this.wireEnv) * 60;
       y = this.w1.process(n) + 0.8 * this.w2.process(n) + 0.5 * this.w3.process(n);
       this.wireQuiet = 0;
     } else if (!this.w1.quiet) {
