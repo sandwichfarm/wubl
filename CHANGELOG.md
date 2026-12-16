@@ -2,6 +2,12 @@
 
 One version for the whole of wubl: the studio, the desktop app and the packages on JSR (`@wubl/*`) and npm (`@wubl.one/*`). Each package also keeps its own CHANGELOG.md.
 
+## 0.18.0
+
+### Minor Changes
+
+- [#118](https://github.com/sandwichfarm/wubl/pull/118) [`d5c351c`](https://github.com/sandwichfarm/wubl/commit/d5c351ceb99949d0a6cc5d90bbd5ee49dd3f5b68) Thanks [@dskvr](https://github.com/dskvr)! - Agent conversations can be exported and imported. The AGENT conversation list has IMPORT (one or more `.json` conversation files go into this project, each checked field by field and given a new id and this profile's connection) and EXPORT (every listed conversation in one file), beside ⋯ › Export as JSON, which now carries the token meters too. FILE › Export › Song file with agent conversations saves a `.wubl.zip` with `conversations.json` next to the project. Opening that file brings the conversations into the new project. The plain song file (⌘⇧S) still leaves them out. The agent's `project save` takes `with_conversations`.
+
 ## 0.17.0
 
 ### Minor Changes
