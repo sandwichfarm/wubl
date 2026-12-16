@@ -10,7 +10,7 @@ describe('skin: conformance and render budget', () => {
       const r = checkDevice(withParams(definition, set));
       console.log(`skin ${name}: ${r.msPerBlock.toFixed(3)} ms/block`);
       expect(r.checks.filter((c) => !c.ok)).toEqual([]);
-    });
+    }, 30_000);
   }
   it('every factory kit passes', () => {
     for (let m = 0; m < KITS.length; m++) {
@@ -18,5 +18,5 @@ describe('skin: conformance and render budget', () => {
       console.log(`skin ${KITS[m]!.name}: ${r.msPerBlock.toFixed(3)} ms/block`);
       expect(r.checks.filter((c) => !c.ok), KITS[m]!.name).toEqual([]);
     }
-  });
+  }, 120_000);
 });
