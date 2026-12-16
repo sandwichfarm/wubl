@@ -4,7 +4,8 @@ import { definition } from '../src/device.ts';
 import { withDefaults } from './util.ts';
 
 describe('piano: conformance', () => {
-  for (const [name, set] of [['concert', {}], ['upright, felt', { size: 0, felt: 100 }], ['pedal down, far mics', { pedal: 100, distance: 100, air: 100 }]] as const) {
+  // The default budget (1.5 ms per block with 8 voices) at every QUALITY, RENDER included.
+  for (const [name, set] of [['concert', {}], ['upright, felt', { size: 0, felt: 100 }], ['pedal down, far mics', { pedal: 100, distance: 100, air: 100 }], ['QUALITY SKETCH', { quality: 0 }], ['QUALITY RENDER, pedal down, old', { quality: 2, pedal: 100, age: 100 }]] as const) {
     it(`passes (${name})`, () => {
       const r = checkDevice(withDefaults(set));
       console.log(`piano ${name} ${r.msPerBlock.toFixed(3)} ms/block`);
