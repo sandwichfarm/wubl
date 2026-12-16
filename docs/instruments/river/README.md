@@ -74,8 +74,8 @@ These figures are from `levels.json` and are RMS in dBFS.
 | Source | −45.2 | | | | | | | | −45.2 / −19.1 |
 | Current | −39.9 | −36.5 | −37.5 | | | | | | −32.9 / −13.4 |
 | Bend | | | | −32.4 | | −36.1 | | | −30.9 / −8.5 |
-| Widening | −38.3 | −36.6 | −41.2 | | −38.6 | −40.5 | −51.8 | | −31.6 / −10.9 |
-| Mouth | −43.2 | | | | | | | −52.0 | −42.7 / −13.7 |
+| Widening | −38.3 | −36.6 | −41.2 | | −38.6 | −40.5 | −52.3 | | −31.6 / −10.9 |
+| Mouth | −43.2 | | | | | | | −52.3 | −42.7 / −13.7 |
 
 A section's figure is averaged over the whole section, so parts that play in only some of its bars read low: the bass clarinet plays 8 of Widening's 32 bars, the horns 12 s plus the last 8 bars, and the horn about half of the Mouth. The listening files are normalised to a −1 dBFS peak, and the 150 Hz version gets the same gain. Rendering 226 s of the piece in Node takes about 40 s.
 

@@ -224,8 +224,8 @@
       "name": "HORNS",
       "notes": 24,
       "whole": {
-        "peak": -24.7,
-        "rms": -55.1
+        "peak": -25.2,
+        "rms": -55.6
       },
       "sections": {
         "SOURCE": {
@@ -241,12 +241,12 @@
           "rms": null
         },
         "WIDENING": {
-          "peak": -24.7,
-          "rms": -51.8
+          "peak": -25.2,
+          "rms": -52.3
         },
         "MOUTH": {
-          "peak": -49.4,
-          "rms": -86.5
+          "peak": -49.6,
+          "rms": -87.1
         }
       }
     },
@@ -256,7 +256,7 @@
       "notes": 5,
       "whole": {
         "peak": -34.7,
-        "rms": -59.5
+        "rms": -59.9
       },
       "sections": {
         "SOURCE": {
@@ -277,7 +277,7 @@
         },
         "MOUTH": {
           "peak": -34.7,
-          "rms": -52
+          "rms": -52.3
         }
       }
     }
