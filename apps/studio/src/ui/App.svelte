@@ -36,7 +36,7 @@
   import Record from './Record.svelte';
   import Bounce from './Bounce.svelte';
   import { carriesFiles, picked, pickSample, registerPicker } from './audio-ui.ts';
-  import { downloadProject, openSongFile, savedNote, saveVersion } from '../library.ts';
+  import { downloadProject, openedNote, openSongFile, savedNote, saveVersion } from '../library.ts';
   import { openMenu, SEP } from './gesture.ts';
   import { ENCODER_KEYS, PIANO } from './keys.ts';
   import { historyUi } from './history-ui.svelte.ts';
@@ -123,10 +123,7 @@
     const f = input.files?.[0];
     input.value = ''; // the same file again opens again
     if (!f) return;
-    try {
-      const r = await openSongFile(store, f);
-      if (r.modules || r.skipped) store.flash(`opened ${store.project.name}${r.modules ? ` with ${r.modules} module${r.modules === 1 ? '' : 's'}` : ''}${r.skipped ? ` · ${r.skipped} module${r.skipped === 1 ? ' was' : 's were'} not in the file` : ''}`);
-    } catch (err) { store.flash(err instanceof Error ? err.message : String(err)); }
+    try { store.flash(openedNote(await openSongFile(store, f))); } catch (err) { store.flash(err instanceof Error ? err.message : String(err)); }
   }
 
   const isText = (el: EventTarget | null) => {

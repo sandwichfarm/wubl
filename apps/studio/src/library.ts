@@ -5,7 +5,8 @@
 import { emptyProject, type Project } from '@wubl/engine';
 import { downloadBlob, idbKV } from './persist.ts';
 import { loadLocalModule, type LocalModule } from './modules.ts';
-import { localKinds, packSong, unpackSong } from './song-file.ts';
+import { addressKinds, localKinds, needsZip, packSong, songSamples, unpackSong, type AddressCopy, type SampleBytes } from './song-file.ts';
+import { getSample, sampleInfo } from './samples.ts';
 import { Library, type ProjectInfo, type VersionInfo } from './projects.ts';
 import type { Store } from './state.svelte.ts';
 
@@ -87,21 +88,51 @@ export async function deleteProject(id: string): Promise<void> {
 
 export const fileName = (name: string): string => name.replace(/\W+/g, '-').replace(/^-|-$/g, '') || 'wubl';
 
-/** What a save wrote: the file, how many modules went with it, and modules the song uses whose bytes are not here. */
-export interface SavedSong { readonly name: string; readonly bytes: Uint8Array; readonly type: string; readonly modules: number; readonly missing: readonly string[] }
+/** What a save wrote: the file, what went with it, and what the song uses whose bytes are not here. */
+export interface SavedSong {
+  readonly name: string;
+  readonly bytes: Uint8Array;
+  readonly type: string;
+  /** Modules that went in (written here or loaded by address). */
+  readonly modules: number;
+  readonly samples: number;
+  /** Modules and samples the song uses that could not go in. */
+  readonly missing: readonly string[];
+}
 
 /**
- * The song as a file: `.wubl.json` when every module comes from an address or is bundled, `.wubl.zip` with
- * the modules written here inside when it uses any (see song-file.ts).
+ * Where a save finds copies of the modules the song loads by address: the signed manifest and its blobs, as
+ * resolved this session or kept from a song file. Null when there is none (the address is then left to the network).
+ */
+export type AddressCopies = (address: string) => Promise<AddressCopy | null>;
+let addressCopies: AddressCopies = async () => null;
+/** The studio says where address copies come from (see modules.ts). */
+export function setAddressCopies(f: AddressCopies): void { addressCopies = f; }
+
+/**
+ * The song as a file: `.wubl.json` when it needs nothing from this browser profile, `.wubl.zip` with the modules
+ * (written here or loaded by address) and the samples it uses inside otherwise (see song-file.ts).
  */
 export async function songFile(p: Project): Promise<SavedSong> {
   const modules = new Map<string, LocalModule>();
+  const samples = new Map<string, SampleBytes>();
+  const addresses = new Map<string, AddressCopy>();
   const missing: string[] = [];
   for (const k of localKinds(p)) {
     const m = await loadLocalModule(k);
     if (m) modules.set(k, m); else missing.push(k);
   }
-  return { ...packSong(p, modules, fileName(p.name)), missing };
+  for (const id of songSamples(p)) {
+    const pcm = await getSample(id);
+    const info = pcm && (await sampleInfo(id));
+    if (!pcm) { missing.push(id); continue; }
+    samples.set(id, { pcm, name: info?.name ?? 'sample', ...(info?.about ? { about: info.about } : {}), ...(info?.generated ? { generated: info.generated } : {}), ...(info?.editOf ? { editOf: info.editOf } : {}) });
+  }
+  for (const a of addressKinds(p)) {
+    const c = await addressCopies(a).catch(() => null);
+    if (c) addresses.set(a, c); else missing.push(a);
+  }
+  return { ...packSong(p, { modules, samples, addresses }, fileName(p.name)), missing };
 }
 
 /** Download the song (see songFile). */
@@ -111,27 +142,57 @@ export async function downloadProject(p: Project): Promise<SavedSong> {
   return f;
 }
 
+const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
+const list = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0] ?? '');
+
 /** One line for the flash after a save. */
 export function savedNote(f: SavedSong): string {
-  const mods = f.modules ? ` with ${f.modules} module${f.modules === 1 ? '' : 's'}` : '';
-  const gone = f.missing.length ? ` · ${f.missing.length} module${f.missing.length === 1 ? ' is' : 's are'} not on this machine and stayed out` : '';
-  return `saved ${f.name}${mods}${gone}`;
+  const parts = [f.modules ? count(f.modules, 'module') : '', f.samples ? count(f.samples, 'sample') : ''].filter(Boolean);
+  const gone = f.missing.length ? ` · ${f.missing.length} ${f.missing.length === 1 ? 'is' : 'are'} not on this machine and stayed out` : '';
+  return `saved ${f.name}${parts.length ? ` with ${list(parts)}` : ''}${gone}`;
 }
 
-/** Open a .wubl.json or .wubl.zip: the modules inside are kept here, then the song goes on screen. */
-export async function openSongFile(store: Store, file: Blob): Promise<{ modules: number; skipped: number }> {
-  const s = unpackSong(new Uint8Array(await file.arrayBuffer()));
-  await store.openSong(s.project, s.modules);
-  return { modules: s.modules.size, skipped: s.skipped.length };
+/** What opening a song file brought in, and what it could not. */
+export interface OpenedNote {
+  readonly name: string;
+  readonly modules: number;
+  readonly samples: number;
+  /** Things the song uses that neither came with it nor are here: they stay stopped or silent. */
+  readonly skipped: number;
+  /** Samples the store refused (it is full): the clips that use them stay silent. */
+  readonly refused: readonly string[];
+}
+
+/** One line for the flash after an open. */
+export function openedNote(r: OpenedNote): string {
+  const parts = [r.modules ? count(r.modules, 'module') : '', r.samples ? count(r.samples, 'sample') : ''].filter(Boolean);
+  const skipped = r.skipped ? ` · ${r.skipped} ${r.skipped === 1 ? 'thing was' : 'things were'} not in the file` : '';
+  const refused = r.refused.length ? ` · ${count(r.refused.length, 'sample')} not kept: ${r.refused[0]}` : '';
+  return `opened ${r.name}${parts.length ? ` with ${list(parts)}` : ''}${skipped}${refused}`;
+}
+
+/**
+ * Open a song file (.wubl.json or .wubl.zip, told apart by its bytes): what came with it is kept here, the song
+ * goes on screen and becomes a project of its own in PROJECTS (the project that was open keeps what it had).
+ */
+export async function openSongFile(store: Store, file: Blob | Uint8Array): Promise<OpenedNote> {
+  const bytes = file instanceof Uint8Array ? file : new Uint8Array(await file.arrayBuffer());
+  const s = unpackSong(bytes);
+  await syncOpen(store.project);
+  setOpen(null);
+  const { refused } = await store.openSong(s.project, s);
+  try { setOpen((await library.create(store.project)).id); } catch { /* storage unavailable: the song is still on screen */ }
+  const skipped = s.skipped.modules.length + s.skipped.samples.length + s.skipped.addresses.length;
+  return { name: store.project.name, modules: s.modules.size + s.addresses.size, samples: s.samples.size - refused.length, skipped, refused };
 }
 
 /**
  * Sharing without a server: the project file's text goes to the clipboard (paste it anywhere,
- * OPEN FILE or the agent's project open reads it back). Text can't carry modules written here: a song
+ * OPEN FILE or the agent's project open reads it back). Text can't carry modules or samples: a song
  * that uses any downloads as a .wubl.zip instead, as it does when the browser refuses the clipboard.
  */
 export async function shareProject(p: Project): Promise<'clipboard' | 'download' | 'modules'> {
-  if (localKinds(p).length) {
+  if (needsZip(p)) {
     await downloadProject(p);
     return 'modules';
   }

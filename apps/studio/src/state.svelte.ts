@@ -6,7 +6,8 @@ import { BUNDLED_DEVICES } from './generated/devices.ts';
 import { saveProject } from './persist.ts';
 import { syncOpen } from './library.ts';
 import { isNappletAddress, sha256Hex } from '@wubl/host';
-import { isLocalKind, LOCAL_PREFIX, loadLocalModule, saveLocalModule, type LocalModule } from './modules.ts';
+import { isLocalKind, LOCAL_PREFIX, loadLocalModule, saveAddressCopy, saveLocalModule, type LocalModule } from './modules.ts';
+import type { AddressCopy, SampleBytes } from './song-file.ts';
 import type { BenchView } from './bench/view.ts';
 import { clearTrack, deleteScene, dropClip, dropModule, dropScene, dropTrack, insertModule, insertScene, splitRegion, type ChainPos, addReturn, addTrack, deleteTrack, groupTracks, removeReturn, setOutput } from './edit.ts';
 import { getSample, putSample } from './samples.ts';
@@ -34,7 +35,7 @@ export interface RecordSetup {
 }
 import { flattenTrack, stretchReady, type AudioPatch, type SliceMode } from './audio-clips.ts';
 import { SoundWork } from './sound/studio.svelte.ts';
-import type { SampleInfo, SampleTags } from './samples.ts';
+import type { Provenance, SampleInfo, SampleTags } from './samples.ts';
 
 // ------------------------------------------------------------------ layout
 
@@ -790,16 +791,25 @@ export class Store {
   }
 
   /**
-   * Open a song file's project with the modules that came with it: their bytes are kept first (mounting reads
-   * them from the store) and they join the LOAD list, then the project goes on screen.
+   * Open a song file's project with what came with it. Everything is kept first (mounting and the sampler read
+   * from the stores): modules written here join the LOAD list; samples go into the sample store, and any it
+   * refuses (it is full) are returned; copies of modules loaded by address are kept for when the address can't be
+   * reached. Then the project goes on screen.
    */
-  async openSong(p: Project, modules: ReadonlyMap<string, LocalModule> = new Map()): Promise<void> {
+  async openSong(p: Project, parts: { modules?: ReadonlyMap<string, LocalModule>; samples?: ReadonlyMap<string, SampleBytes>; addresses?: ReadonlyMap<string, AddressCopy> } = {}): Promise<{ refused: string[] }> {
     const instruments = new Set(allChains(p, { frozen: true }).map((c) => c.instrument?.kind));
-    for (const [kind, m] of modules) {
+    for (const [kind, m] of parts.modules ?? []) {
       await saveLocalModule(kind, m);
       this.remember({ address: kind, title: m.title, role: instruments.has(kind) ? 'instrument' : 'effect', local: true }, m.parent);
     }
+    const refused: string[] = [];
+    for (const [id, x] of parts.samples ?? []) {
+      const r = await putSample(x.pcm, x.name, { id, ...(x.about ? { about: x.about as SampleTags } : {}), ...(x.generated ? { generated: x.generated as Provenance } : {}), ...(x.editOf ? { editOf: x.editOf } : {}) });
+      if (!r.ok) refused.push(r.reason);
+    }
+    for (const [address, c] of parts.addresses ?? []) await saveAddressCopy(address, c);
     this.replaceProject(p);
+    return { refused };
   }
 
   undo(): void { this.goto(this.undoStack.length - 1); }
