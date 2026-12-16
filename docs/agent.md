@@ -44,6 +44,8 @@ open-source, locally hosted apps. It sits beside the API-key **ChatGPT** provide
   confirmed when a reply completes.
 - **Requests:** `POST /v1/responses`, streamed, with nothing stored at OpenAI (`store: false`), so the whole
   conversation is sent each time. wubl's tools go in as function tools in one `wubl` namespace.
+- **Through the app, not the page:** the desktop app's main process makes the sign-in calls and the two API calls (the
+  model list and replies) and streams each reply back to the panel. Stop cancels the request there.
 - **Limits:** when the plan's limit (or one you set for wubl) is reached, requests pause and the panel shows
   **Manage usage**, which opens ChatGPT settings → Usage. wubl doesn't retry and doesn't guess a reset time. If a
   model isn't on your plan, pick another from the list and resend.
