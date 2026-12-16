@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { characterise, distance } from '../src/analysis/sample.ts';
-import { drumLoop, hat, kick, snare, SR, tone } from './fixtures-samples.ts';
+import { tempoEstimate } from '../src/analysis/audio.ts';
+import { drumLoop, hat, kick, rng, snare, SR, tone } from './fixtures-samples.ts';
 
 describe('characterise (synthetic samples with known answers)', () => {
   it('a 50 Hz kick is a dark, punchy kick near 50 Hz', () => {
@@ -45,6 +46,41 @@ describe('characterise (synthetic samples with known answers)', () => {
     expect(t.bpm).toBeGreaterThanOrEqual(119);
     expect(t.bpm).toBeLessThanOrEqual(121);
     expect(t.category).toBe('drum-loop');
+  });
+
+  it('a drum loop states how sure its tempo is; loose hits are less sure (#75)', () => {
+    const t = characterise(drumLoop(120));
+    expect(t.bpm_confidence).not.toBeNull();
+    expect(t.bpm_confidence!).toBeGreaterThanOrEqual(0.7);
+    // Onsets on a grid against onsets at random: same count, far less agreement.
+    const beat = (60 / 120) * SR;
+    const even = Array.from({ length: 16 }, (_, i) => ({ frame: Math.round((i * beat) / 2) }));
+    const r = rng(7);
+    const loose = Array.from({ length: 16 }, () => ({ frame: Math.round(r() * 8 * beat) })).sort((a, b) => a.frame - b.frame);
+    const a = tempoEstimate(even, SR)!, b = tempoEstimate(loose, SR)!;
+    expect(a.bpm).toBe(120);
+    expect(a.confidence).toBeGreaterThanOrEqual(0.9);
+    expect(b.confidence).toBeLessThan(a.confidence * 0.6);
+    expect(characterise(kick()).bpm_confidence).toBeNull();
+  });
+
+  it('a loop\'s attack is its first hit\'s, not the climb to the loudest hit (#75)', () => {
+    // A pad under the beat keeps the envelope above −20 dB between hits, and the loudest hit is the last one: the old
+    // measure walked back from it across the whole loop.
+    const loop = drumLoop(120);
+    const pad = tone(110, loop.length / 2 / SR, { amp: 0.6 });
+    const n = loop.length;
+    const mix = new Float32Array(n);
+    for (let i = 0; i < n; i++) mix[i] = loop[i]! + (pad[i] ?? 0);
+    const last = Math.round(7 * (60 / 120) * SR) * 2;
+    for (let i = last; i < Math.min(n, last + 2 * 4800); i++) mix[i] = mix[i]! * 1.3;
+    const t = characterise(mix);
+    // The old measure read 3500 ms here.
+    expect(t.attack_ms).toBeLessThanOrEqual(40);
+    expect(t.peak_ms).toBeGreaterThan(3000);
+    // A one-shot: attack and time to peak agree.
+    const k = characterise(kick());
+    expect(Math.abs(k.peak_ms - k.attack_ms)).toBeLessThanOrEqual(10);
   });
 
   it('hiss under a tone reads as dusty; the same tone without it does not', () => {

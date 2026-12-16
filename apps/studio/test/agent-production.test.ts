@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyArrangement, emptyProject, MAX_RETURNS, MAX_TRACKS, mixDevice, outputChoices, returnsOf, sendParam, withContext, type Arrangement, type AutoPoint, type Project } from '@wubl/engine';
-import { bindProject, ToolError } from '../src/agent/args.ts';
+import { bindProject, dry, ToolError } from '../src/agent/args.ts';
 import { bindReturns } from '../src/agent/routing.ts';
 import { outputLabel, RETURN_TOOLS, stripLane, trackStructure, tracksBrief } from '../src/agent/tools-structure.ts';
 import { ARRANGE_TOOLS } from '../src/agent/tools-arrange.ts';
@@ -30,7 +30,10 @@ function standIn(p: Project = { ...emptyProject('t'), arrangement: emptyArrangem
     addReturn: () => (apply(edit.addReturn(s.project)) ? returnsOf(s.project).length - 1 : null),
     removeReturn: (r: number) => apply(edit.removeReturn(s.project, r)),
     freezeAnswer: { ok: false, reason: 'KIT has no instrument to freeze' } as { ok: true; frames: number } | { ok: false; reason: string },
-    async freeze(_i: number) { return s.freezeAnswer; },
+    freezes: 0,
+    blocker: null as string | null,
+    async freeze(_i: number) { s.freezes++; return s.freezeAnswer; },
+    freezeBlocker: (_i: number) => s.blocker,
     chainLatency: (_chain: number) => 0,
     unfreeze: (i: number) => !!s.project.tracks[i]?.frozen,
     automatable: () => [],
@@ -108,6 +111,25 @@ describe('agent tracks and groups', () => {
     s.freezeAnswer = { ok: true, frames: 480 };
     expect(await struct(s, 'freeze', { track: 1 })).toMatchObject({ ok: true, frozen: true, frames: 480 });
     await expect(struct(s, 'unfreeze', { track: 1 })).rejects.toThrow(/not frozen/);
+  });
+
+  it('in a dry run, freeze and flatten only check: nothing renders and the running studio is left alone (#75)', async () => {
+    const s = standIn();
+    s.freezeAnswer = { ok: true, frames: 480 };
+    const r = await dry.run(async () => {
+      const f = await struct(s, 'freeze', { track: 1 });
+      const fl = await struct(s, 'flatten', { track: 1 });
+      return { f, fl };
+    });
+    expect(r.f).toMatchObject({ ok: true, checked_only: true });
+    expect(r.fl).toMatchObject({ ok: true, checked_only: true });
+    expect(s.freezes).toBe(0);
+    s.blocker = 'busy rendering';
+    await expect(dry.run(() => struct(s, 'freeze', { track: 1 }))).rejects.toThrow(/could not freeze track 1: busy rendering/);
+    expect(s.freezes).toBe(0);
+    // Outside a dry run, flatten still needs a frozen track (the dry run's "frozen" tracks are forgotten).
+    expect(dry.active).toBe(false);
+    await expect(struct(s, 'flatten', { track: 1 })).rejects.toThrow(/not frozen/);
   });
 });
 

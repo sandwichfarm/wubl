@@ -769,6 +769,16 @@ export function onsets(pcm: Float32Array, sr: number, stereoInput = true): Onset
 
 /** Song tempo from onsets: the inter-onset interval histogram, folded into 70–180 BPM. */
 export function tempoFromOnsets(ons: readonly { frame: number }[], sr: number): number | null {
+  return tempoEstimate(ons, sr)?.bpm ?? null;
+}
+
+/**
+ * The tempo the onsets suggest, with a confidence (0..1). The confidence is how much the onsets agree, not
+ * whether the octave is right (70–180 BPM is assumed, so 90 and 180 can't be told apart): the share of the
+ * intervals between nearby onsets that are whole 16ths at this tempo, times the share of onsets within a fifth of
+ * a 16th of its grid, times a factor that grows with the onset count (8 or more for full weight).
+ */
+export function tempoEstimate(ons: readonly { frame: number }[], sr: number): { bpm: number; confidence: number } | null {
   if (ons.length < 4) return null;
   const votes = new Map<number, number>();
   for (let i = 0; i < ons.length; i++) for (let j = i + 1; j < Math.min(ons.length, i + 8); j++) {
@@ -781,7 +791,25 @@ export function tempoFromOnsets(ons: readonly { frame: number }[], sr: number): 
   }
   let best = 0, at = 0;
   for (const [k, v] of votes) { const s = v + (votes.get(k - 1) ?? 0) * 0.5 + (votes.get(k + 1) ?? 0) * 0.5; if (s > best) { best = s; at = k; } }
-  return at || null;
+  if (!at) return null;
+  const step = (60 / at / 4) * sr;
+  // Agreement: the share of the intervals (weighted as they voted) that are a whole number of 16ths at this tempo.
+  let agree = 0, all = 0;
+  for (let i = 0; i < ons.length; i++) for (let j = i + 1; j < Math.min(ons.length, i + 8); j++) {
+    const r = (ons[j]!.frame - ons[i]!.frame) / step, w = 1 / (j - i);
+    all += w;
+    if (Math.round(r) >= 1 && Math.abs(r - Math.round(r)) <= 0.12) agree += w;
+  }
+  const share = all > 0 ? agree / all : 0;
+  // Fit: onsets on a 16th grid at this tempo, phased to the onset that puts the most on it.
+  let fit = 0;
+  for (const o of ons) {
+    let n = 0;
+    for (const x of ons) { const r = (((x.frame - o.frame) / step) % 1 + 1) % 1; if (Math.min(r, 1 - r) <= 0.2) n++; }
+    fit = Math.max(fit, n / ons.length);
+  }
+  const count = Math.min(1, ons.length / 8);
+  return { bpm: at, confidence: Math.round(share * fit * count * 100) / 100 };
 }
 
 // ---------------------------------------------------------------- groove

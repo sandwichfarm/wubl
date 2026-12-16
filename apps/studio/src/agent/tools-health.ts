@@ -54,6 +54,8 @@ export const HEALTH_TOOLS: readonly AgentTool[] = [
           modules: all.map(healthOut), ...(recent().length ? { recent: recent() } : {}),
           summary: bad.length ? `${bad.length} of ${all.length} not running: ${bad.map((h) => `${h.title} (${where(h)}: ${h.state})`).join(', ')}` : all.some((h) => h.state === 'idle') ? 'all loaded; audio is off, so whether they answer cannot be told' : `all ${all.length} running`,
           ...(bad.some((h) => h.state === 'stopped' || h.state === 'not answering') ? { next: 'module_health recover' } : {}),
+          // Blocks live playback could not dispatch this session (each a gap in the sound); should stay 0.
+          ...(studio.lostBlocks ? { lost_blocks: studio.lostBlocks, lost_note: 'blocks playback could not dispatch (heard as gaps); the browser console has the error' } : {}),
         };
       }
       if (act === 'recover') {

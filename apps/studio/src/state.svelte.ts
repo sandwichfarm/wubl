@@ -1616,15 +1616,23 @@ export class Store {
    * instead of its modules, which unload. Only the timeline is frozen: the track's GROOVE clips don't play while
    * it is. Answers why not when it can't.
    */
+  /** Why track `i` can't be frozen now, or null when it can. Changes nothing (a dry run checks with this). */
+  freezeBlocker(i: number): string | null {
+    const t = this.project.tracks[i];
+    if (!t) return 'no such track';
+    if (t.group) return 'a group has no modules to freeze';
+    if (t.frozen) return `${t.name} is already frozen`;
+    if (!t.instrument) return `${t.name} has no instrument to freeze`;
+    if (!(this.arrangement.lanes[i]?.length)) return `${t.name} has nothing on the timeline to freeze`;
+    if (this.studio.exporting || this.freezing) return 'busy rendering';
+    return null;
+  }
+
   async freeze(i: number, tailSeconds = 4): Promise<{ ok: true; frames: number } | { ok: false; reason: string }> {
     const t = this.project.tracks[i];
     const no = (reason: string) => { this.flash(reason); return { ok: false as const, reason }; };
-    if (!t) return no('no such track');
-    if (t.group) return no('a group has no modules to freeze');
-    if (t.frozen) return no(`${t.name} is already frozen`);
-    if (!t.instrument) return no(`${t.name} has no instrument to freeze`);
-    if (!(this.arrangement.lanes[i]?.length)) return no(`${t.name} has nothing on the timeline to freeze`);
-    if (this.studio.exporting || this.freezing) return no('busy rendering');
+    const blocked = this.freezeBlocker(i);
+    if (blocked || !t) return no(blocked ?? 'no such track');
     const end = songEnd(this.project.arrangement);
     this.freezing = t.id;
     this.exportProgress = 0;
@@ -1633,6 +1641,9 @@ export class Store {
     const latency = this.studio.chainLatency(i);
     try {
       const r = await this.studio.renderBuffers({ startTick: 0, endTick: end }, tailSeconds, [{ only: new Set([i]), tap: 'post-fx' }], (x) => { this.exportProgress = x; });
+      // Frozen audio stands in for the modules: never freeze a chain that rendered without one of them.
+      const own = r.skipped.filter((m) => m.track === i);
+      if (own.length) return no(`freeze failed: ${own.map((m) => `${m.slot === 0 ? 'the instrument' : `effect ${m.slot}`} (${m.kind}) was ${m.why}${m.error ? `: ${m.error}` : ''}`).join('; ')}. Nothing was frozen: module_health recover, then freeze again`);
       pcm = r.pcm[0]!.slice(Math.min(latency, (r.pcm[0]!.length >> 1) - 1) * 2);
     } catch (e) {
       return no(`freeze failed: ${e instanceof Error ? e.message : String(e)}`);

@@ -29,6 +29,22 @@ export const mediaOf = (result: unknown): readonly Media[] | undefined =>
 /** A dry run's answer: thrown so the transaction rolls back, then returned as the result (runTool). */
 export class DryRun extends Error { constructor(readonly result: unknown) { super('dry run'); } }
 
+/**
+ * A dry run in progress (batch_edit dry_run). The project is rolled back afterwards, but the running studio is not
+ * part of the project: actions that change it (freeze renders and unloads modules) only check while this is on.
+ */
+let dryDepth = 0;
+const dryFrozen = new Set<number>();
+export const dry = {
+  get active(): boolean { return dryDepth > 0; },
+  /** Tracks a dry run has "frozen" so far, so a later flatten in the same dry run checks out. */
+  frozen: dryFrozen,
+  async run<T>(fn: () => Promise<T>): Promise<T> {
+    dryDepth++;
+    try { return await fn(); } finally { if (--dryDepth === 0) dryFrozen.clear(); }
+  },
+};
+
 /** A tool's input was wrong: the message goes back to the agent so it can fix the call. */
 export class ToolError extends Error {}
 

@@ -51,7 +51,16 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export type Tap = 'master' | 'post-fader' | 'post-fx';
 export interface RenderOut { readonly only: ReadonlySet<number> | null; readonly tap?: Tap }
 /** Raw output of an offline render, at the studio rate: `pcm[i]` is interleaved stereo for `outs[i]`, `frames` long; the first `bodyFrames` are the song, the rest the tail. */
-export interface Rendered { readonly pcm: Float32Array[]; readonly frames: number; readonly bodyFrames: number; readonly sampleRate: number }
+export interface Rendered {
+  readonly pcm: Float32Array[];
+  readonly frames: number;
+  readonly bodyFrames: number;
+  readonly sampleRate: number;
+  /** Modules the render went without (stopped, not ready, or never loaded): their chain is silence or passes dry. */
+  readonly skipped: readonly SkippedModule[];
+}
+/** A module an offline render could not use, and why. `track` is the chain (tracks, then returns, then the master chain). */
+export interface SkippedModule { readonly id: string; readonly kind: string; readonly track: number; readonly slot: number; readonly why: 'stopped' | 'not ready' | 'not loaded'; readonly error?: string }
 export type RenderWhat = readonly { row: number; bars: number }[] | { readonly startTick?: number; readonly endTick: number };
 
 export type DeviceStatus = 'loading' | 'streaming' | 'starved' | 'stopped';
@@ -159,6 +168,15 @@ export class Studio {
   xruns = 0;
   incPerSec = 0;
   exporting = false;
+  /** Blocks live playback could not dispatch (each is a gap, not a stop), and when the last error was logged. */
+  lostBlocks = 0;
+  private lastDispatchError = 0;
+  /** While exporting: the modules the render had to go without (by instance id). */
+  private renderSkipped = new Map<string, SkippedModule>();
+  /** While exporting: modules that stopped during the render; they get their automatic restart once it ends. */
+  private stoppedWhileExporting: { s: Session; reason: string }[] = [];
+  /** While exporting: set when a module stops, so the render ends at once with that reason. */
+  private exportAbort: Error | null = null;
   /** Metronome on/off: clicks are mixed in the worklet after the master gain while the transport plays. Never in export. */
   metronome = false;
   private jobs = new Map<string, ChainJob>();
@@ -441,7 +459,17 @@ export class Studio {
     let guard = 0;
     while (this.scheduler.frontier < target && guard++ < 64) {
       const plan = this.scheduler.next();
-      this.dispatch(plan);
+      try {
+        this.dispatch(plan);
+      } catch (e) {
+        // One block that can't be dispatched is lost (a gap), never the engine: the next block tries afresh. Said
+        // once a second at most, so a fault that repeats is visible without flooding the console.
+        this.lostBlocks++;
+        const now = performance.now();
+        if (now - this.lastDispatchError > 1000) { this.lastDispatchError = now; console.error(`[wubl] a block could not be dispatched (${this.lostBlocks} lost so far)`, e); }
+        this.jobs.forEach((j, k) => { if (j.t0 === plan.t0) this.jobs.delete(k); });
+        continue;
+      }
       // The worklet drops duplicates (same frame) and clicks already in the past.
       if (this.metronome && plan.playing) for (const b of plan.beats) this.audio.send({ t: 'click', at: b.frame, accent: b.accent });
     }
@@ -482,7 +510,9 @@ export class Studio {
     const insts = this.project.tracks.map((t, track) => {
       if (!t.instrument || t.frozen || t.group) return undefined;
       const s = this.sessionAt(track, 0);
-      return s && s.ready && s.info.status !== 'stopped' ? s : undefined;
+      if (s && s.ready && s.info.status !== 'stopped') return s;
+      if (this.exporting) this.skip(t.instrument.id, t.instrument.kind, track, 0, s);
+      return undefined;
     });
     const sources = resolveSidechains(this.project);
     const graph = this.plan;
@@ -633,8 +663,25 @@ export class Studio {
       if (effects[k - 1]!.bypass) continue;
       const s = this.sessionAt(track, k);
       if (s && s.ready && s.info.status !== 'stopped') return s;
+      if (this.exporting) this.skip(effects[k - 1]!.id, effects[k - 1]!.kind, track, k, s);
     }
     return undefined;
+  }
+
+  /** The module asked for blocks that has answered least recently ("KIND on track N"), if any is waited on. */
+  private slowest(): string | null {
+    let worst: Session | null = null;
+    for (const s of this.devices.values()) if (s.outstanding > 0 && (!worst || s.lastReply < worst.lastReply)) worst = s;
+    return worst ? `${worst.info.hello?.name ?? worst.info.kind} on ${chainLabel(worst.info.track)}` : null;
+  }
+
+  /** While exporting: note a module the render goes without (once per module). */
+  private skip(id: string, kind: string, track: number, slot: number, s: Session | undefined): void {
+    if (this.renderSkipped.has(id)) return;
+    const f = this.failed.get(id);
+    const why: SkippedModule['why'] = !s ? 'not loaded' : s.info.status === 'stopped' ? 'stopped' : 'not ready';
+    const error = s?.info.error ?? f?.error;
+    this.renderSkipped.set(id, { id, kind, track, slot, why, ...(error ? { error } : {}) });
   }
 
   private watchdog(now: number): void {
@@ -647,6 +694,9 @@ export class Studio {
     for (const s of this.devices.values()) {
       if (!s.ready || s.info.status === 'stopped' || s.outstanding === 0) continue;
       const silentFor = now - s.lastReply;
+      // An offline render queues many blocks on every module at once, and a slow module takes a while to work
+      // through them: that is not a dead module. The render keeps its own deadlines and says which part is late.
+      if (this.exporting) continue;
       if (silentFor > limit) this.stopDevice(s, `no audio for ${Math.round(silentFor)} ms`);
       else if (silentFor > (this.horizonLock ?? this.horizonMs)) s.info.status = 'starved';
     }
@@ -670,6 +720,12 @@ export class Studio {
     this.pushGains();
     this.emit();
     if (!this.exporting) this.autoRecover(s, reason);
+    else {
+      this.stoppedWhileExporting.push({ s, reason });
+      // The rest of the render would be missing this module's sound: stop it now and say which, rather than hand back
+      // audio that looks whole.
+      this.exportAbort ??= new Error(`${s.info.hello?.name ?? s.info.kind} on ${chainLabel(s.info.track)} stopped during the render (${reason}); nothing was rendered`);
+    }
   }
 
   // ---------------------------------------------------------------- devices
@@ -1344,10 +1400,17 @@ export class Studio {
     const endTick = Array.isArray(what) ? 0 : (what as { endTick: number }).endTick;
     const startTick = Array.isArray(what) ? 0 : Math.max(0, (what as { startTick?: number }).startTick ?? 0);
     if (sequence.length === 0 && endTick <= startTick) throw new Error('nothing to export');
+    if (this.exporting) throw new Error('busy rendering');
+    // A stopped module would render as silence: restart the stopped ones first (each verified). Any still not
+    // running is listed in the result's `skipped`.
+    if (this.health().some((h) => h.state === 'stopped')) await this.recover();
     this.scheduler.stop();
     this.scheduler.panic();
     const horizonBefore = this.horizonMs;
     this.exporting = true;
+    this.renderSkipped = new Map();
+    this.stoppedWhileExporting = [];
+    this.exportAbort = null;
     this.jobs.clear();
     this.sidechains.failAll();
     this.buses.clear();
@@ -1382,6 +1445,21 @@ export class Studio {
       this.quiet.end(live.frontier + this.leadFrames + SAMPLE_RATE);
       this.horizonMs = horizonBefore;
       this.lastStarveAt = performance.now();
+      // The render is over, failed or not: the live engine goes on as before. Modules that stopped meanwhile get
+      // the automatic restart they would have had in playback, and the others start the watchdog afresh.
+      const now = performance.now();
+      for (const s of this.devices.values()) { s.lastReply = Math.max(s.lastReply, now); s.outstanding = 0; }
+      const stopped = this.stoppedWhileExporting;
+      this.stoppedWhileExporting = [];
+      for (const { s, reason } of stopped) if (this.devices.get(s.info.instanceId) === s && s.info.status === 'stopped') this.autoRecover(s, reason);
+      // A module that never answered the render's fresh configure would sit unready (never asked for blocks, never
+      // watched) while looking alive: stop it, so it gets its restart like any other.
+      for (const [id, s] of this.devices) {
+        if (s.info.hello && !s.ready && s.info.status !== 'stopped' && !this.mounting.has(id)) {
+          this.readyWaiters.delete(id);
+          this.stopDevice(s, 'not ready again after a render');
+        }
+      }
     }
   }
 
@@ -1471,18 +1549,26 @@ export class Studio {
       if (b % 32 === 0) onProgress?.(b / blocks);
       // Keep the devices' queues short: at most 32 blocks in flight per track.
       const deadline = performance.now() + 5000;
+      if (this.exportAbort) throw this.exportAbort;
       while ((b + 1) * perBlock - received > 32 * Math.max(1, perBlock)) {
-        if (performance.now() > deadline) throw new Error('a device stopped answering during export');
+        if (this.exportAbort) throw this.exportAbort;
+        if (performance.now() > deadline) throw new Error(`a module stopped answering during the render (no block back for 5 s${this.slowest() ? `; waiting longest on ${this.slowest()}` : ''})`);
         await new Promise((r) => setTimeout(r, 0));
       }
     }
     const deadline = performance.now() + 10000;
-    while (received < blocks * perBlock && performance.now() < deadline) await new Promise((r) => setTimeout(r, 5));
+    while (received < blocks * perBlock && performance.now() < deadline && !this.exportAbort) await new Promise((r) => setTimeout(r, 5));
+    if (this.exportAbort) throw this.exportAbort;
+    // Never hand back a render with holes in it as if it were whole: say which chains did not come back.
+    if (received < blocks * perBlock) {
+      const missing = this.sources().filter((i) => ![...pending.values()].every((row) => row.pcm[i])).map((i) => `${i + 1} ${project.tracks[i]?.name ?? ''}`.trim());
+      throw new Error(`the render is incomplete: ${blocks * perBlock - received} of ${blocks * perBlock} blocks never came back${missing.length ? ` (from ${missing.join(', ')})` : ''}; a module stopped answering`);
+    }
     for (const idx of [...pending.keys()].sort((x, y) => x - y)) flush(idx);
     // Master gain after the strip sum, as the worklet applies it (same float32 rounding).
     // Bounce taps (post-fader, post-fx) leave the master out.
     if (master !== 1) bufs.forEach((out, o) => { if ((outs[o]!.tap ?? 'master') === 'master') for (let i = 0; i < out.length; i++) out[i] = out[i]! * master; });
-    return { pcm: bufs.map((out) => out.subarray(0, total * 2)), frames: total, bodyFrames: songEnd - base, sampleRate: SAMPLE_RATE };
+    return { pcm: bufs.map((out) => out.subarray(0, total * 2)), frames: total, bodyFrames: songEnd - base, sampleRate: SAMPLE_RATE, skipped: [...this.renderSkipped.values()] };
   }
 }
 
@@ -1493,4 +1579,11 @@ function encodeI16(pcm: Float32Array): string {
   let s = '';
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
+}
+
+/** A chain as people name it: "track 3", "return A", "the master chain". */
+export function chainLabel(chain: number): string {
+  if (chain === MASTER_CHAIN) return 'the master chain';
+  if (isTrackChain(chain)) return `track ${chain + 1}`;
+  return `return ${String.fromCharCode(65 + chain - RETURN_A)}`;
 }
