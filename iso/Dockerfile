@@ -24,7 +24,7 @@ RUN mkdir -p /etc/initramfs-tools/conf.d && printf 'COMPRESS=zstd\nMODULES=most\
       libgtk-3-0t64 libnss3 libasound2t64 libcups2t64 libxss1 libxtst6 libatk-bridge2.0-0t64 libdrm2 libxkbcommon0 \
       libsecret-1-0 libnotify4 xdg-utils \
       fonts-dejavu-core fonts-jetbrains-mono ca-certificates \
-      iwd exfatprogs dosfstools \
+      iwd iproute2 exfatprogs dosfstools \
  && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 # The performer. Audio and realtime groups, no password, sudo only for power.

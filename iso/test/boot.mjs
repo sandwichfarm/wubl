@@ -208,7 +208,16 @@ try {
   let peak = 0;
   for (let i = Math.max(44, before & ~1); i + 1 < wav.length; i += 2) peak = Math.max(peak, Math.abs(wav.readInt16LE(i)));
   result.checks.sound = { bytes: wav.length - before, peak_dbfs: peak ? +(20 * Math.log10(peak / 32768)).toFixed(1) : null };
-  if (!peak) throw new Error('no sound reached the sound card');
+  // Under TCG the modules cannot render in real time (they report STARVED), so silence there says
+  // nothing about the audio path; with KVM it is a failure.
+  if (!peak && kvm) throw new Error('no sound reached the sound card');
+  if (!peak) result.checks.sound.note = 'not measured: software emulation is too slow for real-time rendering';
+
+  // Close wubl (Ctrl+Q): the session menu takes over the screen.
+  await keys(['ctrl', 'q']);
+  await until('wubl closed', r => !r.studio, 1000);
+  await sleep(3000);
+  result.menu_after = await screenshot('session-menu');
 } catch (e) {
   result.error = String(e.stack || e);
   console.error(e);
