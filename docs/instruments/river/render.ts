@@ -13,7 +13,7 @@
  *   river-hpf150.mp3 / .jpg    the same through a 150 Hz high-pass (a small speaker), at the same gain
  *   levels.json                per track and per section: peak and RMS (dBFS, before normalising), notes played
  *   render-reports.json        what each instrument reported while rendering (inferred / adjusted / infeasible / limited)
- * and the WAVs to the wav dir (default .spike/river, gitignored).
+ * and the WAVs (the two mixes and one stem per track) to the wav dir (default .spike/river, gitignored).
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -161,4 +161,6 @@ const hpf = join(wavDir, 'river-hpf150.wav');
 writeWav(hpf, small, false);
 toMp3(hpf, join(out, 'river-hpf150.mp3'));
 spectrogram(hpf, join(out, 'river-hpf150.jpg'), { width: 1600, height: 480 });
+// Each strip alone (after fader and pan), at the mix's gain, for checking one part: WAVs only, not committed.
+voices.forEach((v, k) => writeWav(join(wavDir, `stem-${v.track + 1}-${v.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.wav`), stems[k]!.map((x) => x * g), false));
 console.log(`gain ${g.toFixed(2)} (${(20 * Math.log10(g)).toFixed(1)} dB) on both versions`);

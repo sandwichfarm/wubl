@@ -17,6 +17,7 @@ const LISTEN = [
   { section: 'BEND', bar: 16, tracks: ['CELLO'] },
   { section: 'BEND', bar: 20, tracks: ['BASS CL'] },
   { section: 'WIDENING', bar: 36, tracks: ['FELT', 'BASS', 'DRUMS', 'STRINGS'] },
+  { section: 'WIDENING', bar: 52, tracks: ['FELT', 'BASS', 'DRUMS', 'STRINGS'] },
   { section: 'WIDENING', bar: 32, tracks: ['HORNS'] },
   { section: 'WIDENING', bar: 40, tracks: ['BASS CL'] },
   { section: 'MOUTH', bar: 56, tracks: ['FELT'] },

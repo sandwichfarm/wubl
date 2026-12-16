@@ -273,7 +273,7 @@ function skinParts(): Parts {
 
 function celloParts(): Parts {
   const bend = CELLO_GESTURE.map(([s, n, v, d], i) => note(S(s), S(d), n, v, i === 0 ? { str: 3 } : undefined));
-  // After the answer: an open low D under the clarinet's A3, into Widening.
+  // After the answer: a low D2 (stopped on the C string) under the clarinet's A3, into Widening.
   bend.push(note(at(6), B(8), 38, 0.36));
   return { BEND: bend };
 }
