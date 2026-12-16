@@ -11,7 +11,7 @@ You need a Chromium-based browser and a window at least 1180 × 600 pixels.
 
 ## 1. Open the studio
 
-1. Open [wubl.one](https://wubl.one).
+1. Open the studio at [wubl.one/app](https://wubl.one/app/).
 2. Click anywhere, or press any key, to start the sound.
 
 The first time, wubl opens its demo song, **late tram home**, on the TIMELINE. Press **SPACE** to hear it, and **SPACE** again to stop. You can open it again later with **FILE → New from → Demo song**.

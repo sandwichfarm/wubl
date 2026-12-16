@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wubl: malleable music</title>
+<meta name="description" content="wubl is a music workstation that runs in your browser and on your desktop. Launch clips on the bar, play four encoders, arrange a song, and build the instruments yourself.">
+<link rel="canonical" href="https://wubl.one/">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<meta name="theme-color" content="#0A0A0C">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="wubl">
+<meta property="og:url" content="https://wubl.one/">
+<meta property="og:title" content="wubl: malleable music">
+<meta property="og:description" content="A music workstation in your browser and on your desktop. Launch clips on the bar, arrange a song, and build the instruments yourself.">
+<meta name="twitter:card" content="summary">
+<script>
+  // The studio used to live at the root, and its old links carry ?starter: send those on to /app/.
+  if (new URLSearchParams(location.search).has('starter')) location.replace('/app/' + location.search + location.hash);
+  document.documentElement.classList.add('js');
+</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","@id":"https://wubl.one/#app","name":"wubl","url":"https://wubl.one/app/","applicationCategory":"MultimediaApplication","operatingSystem":"Web browser (Chromium), Linux, macOS, Windows","softwareVersion":"%VERSION%","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"license":"https://opensource.org/licenses/MIT","codeRepository":"https://github.com/sandwichfarm/wubl"}</script>
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="top">
+  <a class="mark" href="/" aria-label="wubl home">wubl</a>
+  <nav aria-label="Main">
+    <ul>
+      <li><a class="r" href="/app/">STUDIO ↗</a></li>
+      <li><a class="dl" href="https://github.com/sandwichfarm/wubl/releases/latest">DOWNLOAD</a></li>
+      <li><a href="https://docs.wubl.one/">DOCS</a></li>
+      <li class="soon" aria-label="Features, coming soon">FEATURES<i>SOON</i></li>
+      <li class="soon" aria-label="Tour, coming soon">TOUR<i>SOON</i></li>
+      <li><a href="https://github.com/sandwichfarm/wubl">GITHUB</a></li>
+    </ul>
+  </nav>
+  <button id="sound" type="button" aria-pressed="false" hidden>SOUND <b>OFF</b></button>
+</header>
+
+<main id="main">
+  <div class="story" id="story">
+    <div class="stage" aria-hidden="true">
+      <svg id="art" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid meet"></svg>
+    </div>
+
+    <section class="scene hero" id="top" data-scene="0" aria-labelledby="h-top">
+      <h1 id="h-top">Malleable music.</h1>
+      <p class="lede">Launch clips on the bar, play four encoders, arrange a song, and build the instruments yourself. In your browser, on your desktop, and with an agent if you want one.</p>
+      <p class="cta">
+        <a class="r" href="/app/">OPEN THE STUDIO ↗</a>
+        <a class="q dl" href="https://github.com/sandwichfarm/wubl/releases/latest">DOWNLOAD</a>
+        <a class="w" href="https://docs.wubl.one/">READ THE DOCS</a>
+      </p>
+      <p class="fine">Free and open source. The studio runs in Chromium browsers on a screen at least 1180 × 600; the desktop app is a preview for macOS, Windows and Linux.</p>
+      <p class="hint">SCROLL</p>
+    </section>
+
+    <section class="scene" id="play" data-scene="1" aria-labelledby="h-play">
+      <p class="lab">1 · PLAY</p>
+      <h2 id="h-play">Launch it on the bar.</h2>
+      <ul>
+        <li data-k="Q"><b>Clips and scenes.</b> Loops sit in slots. A launch waits for the next bar, so everything lands in time.</li>
+        <li data-k="W"><b>Four encoders, four colours.</b> Q W E R are always blue, green, white and orange. Hold a key and press ↑ or ↓ to turn it.</li>
+        <li data-k="E"><b>Keyboard first.</b> Every action has a key, and the mouse works everywhere too.</li>
+      </ul>
+      <a class="more" href="https://docs.wubl.one/guide/guides/clips-and-scenes.html">CLIPS AND SCENES ↗</a>
+    </section>
+
+    <section class="scene" id="arrange" data-scene="2" aria-labelledby="h-arrange">
+      <p class="lab">2 · ARRANGE</p>
+      <h2 id="h-arrange">Jam it, then make it a song.</h2>
+      <ul>
+        <li data-k="Q"><b>The timeline.</b> The clips you launch become regions in lanes. Move them, trim them and loop them.</li>
+        <li data-k="W"><b>Record your launches.</b> With ● armed, a jam is written straight onto the timeline.</li>
+        <li data-k="E"><b>Tempo and automation.</b> Ramps, jumps and drawn parameter curves, and scenes that launch the next one.</li>
+      </ul>
+      <a class="more" href="https://docs.wubl.one/guide/guides/arrange-on-the-timeline.html">ARRANGE ON THE TIMELINE ↗</a>
+    </section>
+
+    <section class="scene" id="sound-scene" data-scene="3" aria-labelledby="h-sound">
+      <p class="lab">3 · SOUND</p>
+      <h2 id="h-sound">Every instrument is a module.</h2>
+      <ul>
+        <li data-k="Q"><b>%MODULES% come with wubl:</b> %INSTRUMENTS% instruments and %EFFECTS% effects, among them a wavetable synth, a modelled piano, a 3D spatial synth and two dozen engines in the spirit of the OP-1.</li>
+        <li data-k="W"><b>Each one runs sealed off.</b> If a module crashes, the song keeps playing and its track tells you.</li>
+        <li data-k="E"><b>Load more by address.</b> wubl checks a module before it plays, and draws the same controls for every one.</li>
+      </ul>
+      <a class="more" href="https://docs.wubl.one/guide/concepts/modules.html">WHAT IS A MODULE? ↗</a>
+    </section>
+
+    <section class="scene" id="mix" data-scene="4" aria-labelledby="h-mix">
+      <p class="lab">4 · MIX</p>
+      <h2 id="h-mix">Route it, mix it, export it.</h2>
+      <ul>
+        <li data-k="Q"><b>Returns, sends and a master chain.</b> Share one reverb between every track.</li>
+        <li data-k="W"><b>A mixer that shows its levels,</b> track by track, as the song plays.</li>
+        <li data-k="E"><b>Export the song, a scene, the loop or stems.</b> The export sounds exactly like playback.</li>
+      </ul>
+      <a class="more" href="https://docs.wubl.one/guide/guides/routing-returns-sends.html">RETURNS AND SENDS ↗</a>
+    </section>
+
+    <section class="scene" id="engine" data-scene="5" aria-labelledby="h-engine">
+      <p class="lab">5 · ENGINE</p>
+      <h2 id="h-engine">Same song, same bytes.</h2>
+      <ul>
+        <li data-k="Q"><b>One sample clock.</b> Every note carries a sample time. Nothing plays "when a message arrives".</li>
+        <li data-k="W"><b>It tells you when it's late.</b> The horizon, latency, underruns and module health are always on screen.</li>
+        <li data-k="E"><b>Browser or native.</b> On desktop, the same studio runs on a native Rust audio engine.</li>
+      </ul>
+      <p class="aside">The music on this page is eight bars of the demo song, <i>late tram home</i>, rendered by wubl's own stem export.</p>
+      <a class="more" href="https://docs.wubl.one/guide/concepts/time.html">HOW TIME WORKS ↗</a>
+    </section>
+
+    <section class="scene" id="agent" data-scene="6" aria-labelledby="h-agent">
+      <p class="lab">6 · AGENT</p>
+      <h2 id="h-agent">An agent can play it too.</h2>
+      <ul>
+        <li data-k="Q"><b>%TOOLS% of %ACTIONS% actions have an agent tool.</b> An agent places modules, writes clips and mixes, the way you do.</li>
+        <li data-k="W"><b>It listens.</b> It reads levels and analysis, and you can undo everything it did in one turn.</li>
+        <li data-k="E"><b>Any agent.</b> The built-in one, a browser agent through WebMCP, or a local one over MCP on desktop.</li>
+      </ul>
+      <a class="more" href="https://docs.wubl.one/guide/guides/work-with-the-agent.html">WORK WITH THE AGENT ↗</a>
+    </section>
+
+    <section class="scene" id="build" data-scene="7" aria-labelledby="h-build">
+      <p class="lab">7 · BUILD</p>
+      <h2 id="h-build">Make your own instruments.</h2>
+      <ul>
+        <li data-k="Q"><b>An SDK, a CLI and conformance checks.</b> <code>wubl</code> builds a module, checks it and publishes it.</li>
+        <li data-k="W"><b>Packages on JSR and npm,</b> as <code>@wubl/*</code> and <code>@wubl.one/*</code>.</li>
+        <li data-k="E"><b>Publish it, and anyone can load it</b> by its address.</li>
+      </ul>
+      <a class="more" href="https://docs.wubl.one/dev/start/first-module.html">BUILD A FIRST MODULE ↗</a>
+    </section>
+
+    <section class="scene foot" id="open" data-scene="8" aria-labelledby="h-open">
+      <h2 id="h-open">Open it.</h2>
+      <ul class="dest">
+        <li><a class="r" href="/app/"><b>STUDIO ↗</b><span>Runs in Chromium browsers. Nothing to install, no account.</span></a></li>
+        <li><a class="q dl" href="https://github.com/sandwichfarm/wubl/releases/latest"><b>DOWNLOAD</b><span>Desktop preview for macOS, Windows and Linux, unsigned. <span class="v">v%VERSION%</span></span></a></li>
+        <li><a class="w" href="https://docs.wubl.one/guide/"><b>GUIDE ↗</b><span>Make music: a first track in ten minutes.</span></a></li>
+        <li><a class="e" href="https://docs.wubl.one/dev/"><b>DEVELOPERS ↗</b><span>Build modules, read the protocol, connect agents.</span></a></li>
+        <li class="soon"><b>FEATURES</b><span>Everything wubl does, grouped. Soon.</span></li>
+        <li class="soon"><b>TOUR</b><span>A walk through the studio, picture by picture. Soon.</span></li>
+      </ul>
+      <p class="fine">Downloads: <a href="https://github.com/sandwichfarm/wubl/releases/latest/download/wubl-macos-arm64.zip">macOS (Apple silicon)</a> · <a href="https://github.com/sandwichfarm/wubl/releases/latest/download/wubl-windows-x64.zip">Windows (x64)</a> · <a href="https://github.com/sandwichfarm/wubl/releases/latest/download/wubl-linux-x64.tar.gz">Linux (x64)</a> · <a href="https://docs.wubl.one/guide/guides/desktop-app.html">how to open an unsigned app</a></p>
+      <p class="fine"><a href="https://github.com/sandwichfarm/wubl">Source on GitHub</a> · MIT licence</p>
+    </section>
+  </div>
+</main>
+
+<footer class="status" aria-label="Status">
+  <span><span class="dot">●</span> <b id="pos">1.1</b> <span id="bpm">· 88 BPM</span></span>
+  <span>SCENE <b id="scn">RING</b> <span id="queued"></span></span>
+  <span id="machine">v%VERSION% · %MODULES% MODULES</span>
+</footer>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

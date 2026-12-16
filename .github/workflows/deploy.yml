@@ -1,7 +1,7 @@
-# Builds the studio and every bundled module, tests them, and deploys
-# apps/studio/dist to bunny.net (bunny sites: storage zone + pull zone) on
-# every push to main, i.e. on every merged PR. Every deploy goes live at
-# https://wubl.one. Roll back with:
+# Builds the studio, every bundled module and the homepage, tests them, and
+# deploys dist-site (the homepage at /, the studio at /app/; scripts/build-site.mjs)
+# to bunny.net (bunny sites: storage zone + pull zone) on every push to main,
+# i.e. on every merged PR. Every deploy goes live at https://wubl.one. Roll back with:
 #   bunny sites deployments publish --previous --force --site wubl
 #
 # Repository settings:
@@ -54,20 +54,25 @@ jobs:
         run: pnpm type-check
       - name: Test (unit, device conformance)
         run: pnpm test
-      - name: Build (modules, then the studio)
-        run: pnpm build
+      - name: Build (modules, the studio, the homepage; composed into dist-site)
+        run: pnpm build:site
       - id: deploy
         uses: BunnyWay/actions/deploy-site@deploy-site_0.1.2
         with:
           site: ${{ vars.BUNNY_SITE }}
-          directory: apps/studio/dist
+          directory: dist-site
           api_key: ${{ secrets.BUNNYNET_API_KEY }}
-      - name: Check the live site serves this build
+      - name: Check the live site serves this build (homepage at /, studio at /app/)
         run: |
-          html_local=$(grep -o 'assets/index-[A-Za-z0-9_-]*\.js' apps/studio/dist/index.html | head -1)
+          home_local=$(grep -o 'assets/index-[A-Za-z0-9_-]*\.js' dist-site/index.html | head -1)
+          app_local=$(grep -o 'assets/index-[A-Za-z0-9_-]*\.js' dist-site/app/index.html | head -1)
           for i in $(seq 1 30); do
-            live=$(curl -fsSL "$SITE_URL/" | grep -o 'assets/index-[A-Za-z0-9_-]*\.js' | head -1 || true)
-            if [ -n "$live" ] && [ "$live" = "$html_local" ]; then echo "live: $SITE_URL serves $live (deploy ${{ steps.deploy.outputs.deploy-id }})"; exit 0; fi
+            home=$(curl -fsSL "$SITE_URL/" | grep -o 'assets/index-[A-Za-z0-9_-]*\.js' | head -1 || true)
+            app=$(curl -fsSL "$SITE_URL/app/" | grep -o 'assets/index-[A-Za-z0-9_-]*\.js' | head -1 || true)
+            if [ "$home" = "$home_local" ] && [ "$app" = "$app_local" ]; then
+              curl -fsS -o /dev/null "$SITE_URL/app/$app_local" || { echo "::error::$SITE_URL/app/$app_local does not load"; exit 1; }
+              echo "live: $SITE_URL serves $home and /app/ serves $app (deploy ${{ steps.deploy.outputs.deploy-id }})"; exit 0
+            fi
             sleep 10
           done
-          echo "::error::$SITE_URL does not serve this build (expected $html_local, got ${live:-nothing})"; exit 1
+          echo "::error::$SITE_URL does not serve this build (expected $home_local and app/$app_local, got ${home:-nothing} and ${app:-nothing})"; exit 1

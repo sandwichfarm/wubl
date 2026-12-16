@@ -5,7 +5,7 @@ description: "What the wubl desktop preview adds on Linux, macOS and Windows: na
 
 # The desktop app
 
-The desktop app is the same studio as [wubl.one](https://wubl.one), with a native audio engine in place of the browser's. Everything in this guide works in it the same way. This page covers what's different.
+The desktop app is the same studio as [wubl.one/app](https://wubl.one/app/), with a native audio engine in place of the browser's. Everything in this guide works in it the same way. This page covers what's different.
 
 ::: warning
 The desktop app is a preview for Linux, macOS and Windows. There is no public download yet: you build it from the source code. The steps are in the project's [desktop README](https://github.com/sandwichfarm/wubl/blob/main/docs/native/README.md).

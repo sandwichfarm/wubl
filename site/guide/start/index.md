@@ -5,7 +5,7 @@ description: "What wubl is, what you need to run it, and how its clips, scenes, 
 
 # What is wubl?
 
-wubl is a music workstation that runs in your browser at [wubl.one](https://wubl.one). You launch clips in time, shape sound with four encoders, arrange a song on a timeline and export it as a WAV. There is nothing to install and no account to make.
+wubl is a music workstation that runs in your browser at [wubl.one/app](https://wubl.one/app/). You launch clips in time, shape sound with four encoders, arrange a song on a timeline and export it as a WAV. There is nothing to install and no account to make.
 
 If you know the OP-1, the M8 or Ableton Live, wubl will feel familiar: session clips you launch on the bar, four coloured encoders on Q W E R, and a keyboard cursor that goes everywhere.
 

@@ -44,7 +44,7 @@ pnpm install
 pnpm dev            # builds the devices, then serves http://localhost:4317
 ```
 
-Click (or press any key) to start the sound. On first run the studio opens the demo song, **late tram home**: an 80-bar downtempo piece arranged on the TIMELINE. Press **SPACE** to hear it. **FILE → Demo song** brings it back, and **FILE → Starter groove** loads the small session groove from earlier versions. See [docs/demo-song.md](docs/demo-song.md) for how it is built.
+The web studio lives at **https://wubl.one/app/**. Click (or press any key) to start the sound. On first run the studio opens the demo song, **late tram home**: an 80-bar downtempo piece arranged on the TIMELINE. Press **SPACE** to hear it. **FILE → Demo song** brings it back, and **FILE → Starter groove** loads the small session groove from earlier versions. See [docs/demo-song.md](docs/demo-song.md) for how it is built.
 
 ![The demo song on the timeline](docs/screenshots/demo-song.png)
 
@@ -105,4 +105,4 @@ block `t0` exactly at frame `t0`.
 
 ## Deploys
 
-Every push to `main` (every merged PR) builds the modules and the studio, runs the type-check and tests, and deploys `apps/studio/dist` to **https://wubl.one** (bunny.net site `wubl`; `www.wubl.one` serves it too). See `.github/workflows/deploy.yml`. Each deploy is the commit's short sha and goes live at once. The docs deploy the same way to **https://docs.wubl.one** (bunny.net site `wubl-docs`, `.github/workflows/docs.yml`) whenever `site/` or the code their reference pages are generated from changes; roll back with `bunny sites deployments publish --previous --force --site wubl-docs`. To roll back, run `bunny sites deployments publish --previous --force --site wubl`, or run the workflow by hand from the Actions tab to redeploy `main`.
+Every push to `main` (every merged PR) builds the modules, the studio and the homepage, runs the type-check and tests, and deploys `dist-site` to **https://wubl.one** (bunny.net site `wubl`; `www.wubl.one` serves it too). `pnpm build:site` composes it: the homepage (`apps/web`) at `/` and the studio (`apps/studio/dist`, unchanged) at **`/app/`**; `pnpm check:site` checks it headless. The homepage's music is eight bars of the demo song rendered by wubl's own stem export (`node scripts/homepage-stems.mjs`); its strategy is in [docs/homepage](docs/homepage/01-content-strategy.md). See `.github/workflows/deploy.yml`. Each deploy is the commit's short sha and goes live at once. The docs deploy the same way to **https://docs.wubl.one** (bunny.net site `wubl-docs`, `.github/workflows/docs.yml`) whenever `site/` or the code their reference pages are generated from changes; roll back with `bunny sites deployments publish --previous --force --site wubl-docs`. To roll back, run `bunny sites deployments publish --previous --force --site wubl`, or run the workflow by hand from the Actions tab to redeploy `main`.
