@@ -68,7 +68,7 @@ Change any pane and the header shows **LAYOUT —**, because the screen no longe
 
 ## Why layouts belong to you
 
-Layouts aren't part of the song. They're kept in your browser, so the way you like to work comes with you to every song you open, and a song someone sends you doesn't rearrange your screen. **FILE → Save layout as file** downloads the current layout if you want a copy.
+Layouts aren't part of the song. They're kept in your browser, so the way you like to work comes with you to every song you open, and a song someone sends you doesn't rearrange your screen. **LAYOUT → Save layout as file** downloads the current layout if you want a copy.
 
 ## Related
 

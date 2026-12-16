@@ -64,6 +64,7 @@ export async function ready(page,n) {
 
 export async function starter(page) {
   await page.getByRole('button',{name:/^FILE/}).click();
+  await page.getByRole('menuitem',{name:/^New from/}).hover();
   await page.getByRole('menuitem',{name:'Starter groove'}).click();
   await ready(page,7);
 }

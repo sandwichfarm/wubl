@@ -120,6 +120,9 @@ export class Drum {
     for (let k = 0; k < MEMBRANE.length; k++) { if (MEMBRANE[k]!.m === 0) { this.bank[k] = 0; this.slot[k] = a++; } else { this.bank[k] = 1; this.slot[k] = b++; } }
   }
 
+  /** Nothing is touching it (no contact in progress): safe to let it sleep once it is inaudible. */
+  get calm(): boolean { return !this.exc.active && !this.rimExc.active; }
+
   get active(): boolean {
     return this.axi.ringing || this.asym.ringing || this.resoBank.ringing || this.shell.ringing || this.rimBank.ringing || this.exc.active || this.rimExc.active || this.wireEnv > 0 || !this.w1.quiet;
   }
@@ -162,7 +165,7 @@ export class Drum {
       const hz = fr * (md.j / j01) * (1 - c.air * 0.18 / md.n + (k === 0 ? c.air * 0.18 : 0));
       this.resoBank.setMode(k, hz, c.t60 * 0.8 * Math.pow(c.f01 / hz, 0.5) * (1 - 0.7 * damp), [1, -0.5, 0.3, -0.2][k]!);
     }
-    this.resoBank.active = reso > 0 ? 4 : 0;
+    this.resoBank.active = reso > 0 ? (c.modes >= 20 ? 4 : 3) : 0;
     this.resoGain = 0.6 * reso;
     // Shell: wood is lossy and low-Q, metal rings. Plus the air column between the heads (c / 2L).
     const depthM = Math.max(0.03, c.depth * 0.0254);
@@ -170,11 +173,14 @@ export class Drum {
     const shellHz = (900 + 600 * c.metal) * Math.pow(0.36 / diaM, 0.8);
     const shellT = (0.04 + 0.28 * c.metal * c.metal) * (1 - 0.5 * damp);
     const ratios = [1, 1.47, 2.09, 2.83];
-    for (let k = 0; k < 4; k++) this.shell.setMode(k, shellHz * ratios[k]! * (1 + id.spread(`${this.name}-shell`, k, 0.03)), shellT * Math.pow(0.8, k), 0.5 / (k + 1));
+    // Slots: the two lowest shell modes, the air column and its octave, then the upper shell modes
+    // (heard only at RENDER quality).
+    const slot = [0, 1, 4, 5];
+    for (let k = 0; k < 4; k++) this.shell.setMode(slot[k]!, shellHz * ratios[k]! * (1 + id.spread(`${this.name}-shell`, k, 0.03)), shellT * Math.pow(0.8, k), 0.5 / (k + 1));
     const col = 343 / (2 * depthM);
-    this.shell.setMode(4, col, 0.05 + 0.08 * reso, 0.6);
-    this.shell.setMode(5, col * 2, 0.04 + 0.05 * reso, 0.25);
-    this.shell.active = 6;
+    this.shell.setMode(2, col, 0.05 + 0.08 * reso, 0.6);
+    this.shell.setMode(3, col * 2, 0.04 + 0.05 * reso, 0.25);
+    this.shell.active = c.modes >= 20 ? 6 : 4;
     this.shellGain = c.body * 0.9;
     this.shellDrive = 0.0025 * (0.4 + 0.6 * Math.min(2, c.depth / 6));
     // Rim and stick modes (cross-stick, rimshot): a steel hoop and a hickory stick.

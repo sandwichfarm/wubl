@@ -2,9 +2,12 @@
  * Projects and named versions kept in the studio (IndexedDB in the browser, any key-value store in tests).
  * A project's song lives in the `projects` store under its id (as older keyed saves already did);
  * its name, times and version list live in `meta`; each version's song in `versions` under `id@n`.
- * Nothing here adds fields to the Project, so saved songs keep loading.
+ * Next to each project's name the meta store keeps a copy of its info (authors, tags, about) and of its song facts
+ * (bpm, length, tracks…: project-info.ts), refreshed on every save, so the list sorts and filters without opening
+ * every song. The song stays the truth: an entry without the copy (saved before there was one) gets it on read.
  */
 import { checkProject, normalizeProject, type Project } from '@wubl/engine';
+import { songFacts, stampCreated, type SongFacts } from './project-info.ts';
 
 export type StoreName = 'projects' | 'meta' | 'versions';
 export interface KV {
@@ -15,7 +18,45 @@ export interface KV {
 }
 
 export interface VersionInfo { readonly n: number; readonly label: string; readonly at: number }
-export interface ProjectInfo { readonly id: string; readonly name: string; readonly created: number; readonly updated: number; readonly versions: readonly VersionInfo[] }
+export interface ProjectInfo {
+  readonly id: string;
+  readonly name: string;
+  readonly created: number;
+  readonly updated: number;
+  readonly versions: readonly VersionInfo[];
+  readonly authors?: readonly string[];
+  readonly tags?: readonly string[];
+  readonly about?: string;
+  readonly facts?: SongFacts;
+}
+
+/** What `list` keeps: a text query (name, tag, author, about, version label), tags (all of them) and a bpm range. */
+export interface ListFilter { readonly query?: string; readonly tags?: readonly string[]; readonly bpm?: readonly [number, number] }
+export type SortKey = 'updated' | 'created' | 'name' | 'bpm' | 'length';
+
+/** The info the meta store keeps for a song. */
+function imprint(p: Project): Pick<ProjectInfo, 'authors' | 'tags' | 'about' | 'facts'> {
+  return { authors: p.meta?.authors ?? [], tags: p.meta?.tags ?? [], about: p.meta?.about ?? '', facts: songFacts(p) };
+}
+
+/** Every tag in use, most used first. */
+export function tagCounts(list: readonly ProjectInfo[]): { tag: string; count: number }[] {
+  const n = new Map<string, number>();
+  for (const p of list) for (const t of p.tags ?? []) n.set(t, (n.get(t) ?? 0) + 1);
+  return [...n].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+}
+
+export function sortProjects(list: readonly ProjectInfo[], by: SortKey): ProjectInfo[] {
+  const key: Record<SortKey, (p: ProjectInfo) => number | string> = {
+    updated: (p) => -p.updated,
+    created: (p) => -p.created,
+    name: (p) => p.name.toLowerCase(),
+    bpm: (p) => p.facts?.bpm ?? 0,
+    length: (p) => -(p.facts?.seconds ?? 0),
+  };
+  const k = key[by];
+  return [...list].sort((a, b) => { const x = k(a), y = k(b); return x < y ? -1 : x > y ? 1 : a.name.localeCompare(b.name); });
+}
 
 const AUTOSAVE = 'current';
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -41,25 +82,32 @@ export class Library {
 
   private async meta(id: string): Promise<ProjectInfo | null> {
     const m = (await this.kv.get('meta', id)) as ProjectInfo | undefined;
-    if (m) return m;
-    // A song saved under a key before projects had metadata: adopt it.
+    if (m?.facts) return m;
+    // A song saved under a key before projects had metadata, or an entry from before the info copy: fill it in.
     const p = asProject(await this.kv.get('projects', id));
-    if (!p) return null;
+    if (!p) return m ?? null;
     const t = this.now();
-    const info: ProjectInfo = { id, name: cleanName(p.name) || id, created: t, updated: t, versions: [] };
+    const info: ProjectInfo = m ? { ...m, ...imprint(p) } : { id, name: cleanName(p.name) || id, created: p.meta?.created ?? t, updated: t, versions: [], ...imprint(p) };
     await this.kv.put('meta', id, info);
     return info;
   }
 
-  /** Every project, most recently changed first; `query` matches a name or a version label. */
-  async list(query = ''): Promise<ProjectInfo[]> {
+  /**
+   * Every project, most recently changed first. A string is a text query (name, tag, author, about, version
+   * label); a filter also takes tags (a project must have all of them) and a bpm range.
+   */
+  async list(filter: string | ListFilter = ''): Promise<ProjectInfo[]> {
+    const f: ListFilter = typeof filter === 'string' ? { query: filter } : filter;
     const ids = new Set([...(await this.kv.keys('projects')), ...(await this.kv.keys('meta'))]);
     ids.delete(AUTOSAVE);
     const all = (await Promise.all([...ids].map((id) => this.meta(id)))).filter((m): m is ProjectInfo => !!m);
-    const q = query.trim().toLowerCase();
-    return all
-      .filter((m) => !q || m.name.toLowerCase().includes(q) || m.versions.some((v) => v.label.toLowerCase().includes(q)))
-      .sort((a, b) => b.updated - a.updated || a.name.localeCompare(b.name));
+    const q = (f.query ?? '').trim().toLowerCase();
+    const tags = (f.tags ?? []).map((t) => t.toLowerCase());
+    const has = (s: string | undefined) => !!s && s.toLowerCase().includes(q);
+    return sortProjects(all.filter((m) =>
+      (!q || has(m.name) || (m.tags ?? []).some(has) || (m.authors ?? []).some(has) || has(m.about) || m.versions.some((v) => has(v.label)))
+      && tags.every((t) => (m.tags ?? []).includes(t))
+      && (!f.bpm || (!!m.facts && m.facts.bpm >= f.bpm[0] && m.facts.bpm <= f.bpm[1]))), 'updated');
   }
 
   async get(id: string): Promise<ProjectInfo | null> { return id === AUTOSAVE ? null : this.meta(id); }
@@ -71,8 +119,9 @@ export class Library {
     const id = this.newId();
     const n = cleanName(name ?? p.name) || 'untitled';
     const t = this.now();
-    const info: ProjectInfo = { id, name: n, created: t, updated: t, versions: [] };
-    await this.kv.put('projects', id, clone({ ...p, name: n }));
+    const song = stampCreated({ ...p, name: n }, t);
+    const info: ProjectInfo = { id, name: n, created: song.meta?.created ?? t, updated: t, versions: [], ...imprint(song) };
+    await this.kv.put('projects', id, clone(song));
     await this.kv.put('meta', id, info);
     return info;
   }
@@ -80,8 +129,9 @@ export class Library {
   /** Write the song into its project (the autosave of an open project). */
   async save(id: string, p: Project): Promise<ProjectInfo> {
     const m = await this.need(id);
-    const info: ProjectInfo = { ...m, name: cleanName(p.name) || m.name, updated: this.now() };
-    await this.kv.put('projects', id, clone(p));
+    const song = stampCreated(p, m.created);
+    const info: ProjectInfo = { ...m, name: cleanName(p.name) || m.name, updated: this.now(), ...imprint(song) };
+    await this.kv.put('projects', id, clone(song));
     await this.kv.put('meta', id, info);
     return info;
   }
@@ -90,9 +140,10 @@ export class Library {
     const m = await this.need(id);
     const n = Math.max(0, ...m.versions.map((v) => v.n)) + 1;
     const v: VersionInfo = { n, label: cleanName(label ?? '') || `version ${n}`, at: this.now() };
-    await this.kv.put('versions', `${id}@${n}`, clone(p));
-    await this.kv.put('projects', id, clone(p));
-    await this.kv.put('meta', id, { ...m, updated: v.at, versions: [v, ...m.versions] });
+    const song = stampCreated(p, m.created);
+    await this.kv.put('versions', `${id}@${n}`, clone(song));
+    await this.kv.put('projects', id, clone(song));
+    await this.kv.put('meta', id, { ...m, name: cleanName(p.name) || m.name, updated: v.at, versions: [v, ...m.versions], ...imprint(song) });
     return v;
   }
 
@@ -110,7 +161,10 @@ export class Library {
     const taken = new Set((await this.list()).map((x) => x.name));
     let n = cleanName(name ?? '') || `${m.name} copy`;
     for (let i = 2; !name && taken.has(n); i++) n = `${m.name} copy ${i}`;
-    return this.create(p, n);
+    // A fork is a new song: it gets its own birth date.
+    const { meta, ...rest } = p;
+    const { created: _c, ...keep } = meta ?? {};
+    return this.create({ ...rest, ...(Object.keys(keep).length ? { meta: keep } : {}) }, n);
   }
 
   async rename(id: string, name: string): Promise<ProjectInfo> {

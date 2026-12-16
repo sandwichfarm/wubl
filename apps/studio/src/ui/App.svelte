@@ -35,8 +35,9 @@
   import Wave from './Wave.svelte';
   import Record from './Record.svelte';
   import Bounce from './Bounce.svelte';
-  import { carriesFiles, picked, pickSample, registerPicker } from './audio-ui.ts';
-  import { downloadProject, openSongFile, savedNote, saveVersion } from '../library.ts';
+  import { carriesFiles, dropFiles, openSong, picked, pickSample, registerPicker } from './audio-ui.ts';
+  import { downloadProject, newProject, savedNote, saveVersion, shareProject } from '../library.ts';
+  import ProjectInfoCard from './ProjectInfo.svelte';
   import { openMenu, SEP } from './gesture.ts';
   import { ENCODER_KEYS, PIANO } from './keys.ts';
   import { historyUi } from './history-ui.svelte.ts';
@@ -47,6 +48,7 @@
   let sampleInput: HTMLInputElement;
   $effect(() => { if (sampleInput) registerPicker(sampleInput); });
   let projectsOpen = $state(false);
+  let infoOpen = $state(false);
   let exportOpen = $state(false);
   let width = $state(window.innerWidth);
   let bottomH = $state(Number(localStorage.getItem('wubl.bottomH')) || 300);
@@ -115,6 +117,12 @@
     if (blob) downloadBlob(blob, `${store.project.name.replace(/\W+/g, '-')}${mode === 'scene' ? `-${store.project.scenes[store.scene]?.name ?? store.scene + 1}` : ''}.wav`);
     else store.flash('nothing to export: the song has no clips');
   }
+  const keepVersion = () => void saveVersion(store).catch((err) => store.flash(err instanceof Error ? err.message : String(err)));
+  const startNew = () => void newProject(store).then((p) => store.flash(`new project · ${p.name}`), (err) => store.flash(String(err)));
+  async function copySong() {
+    const how = await shareProject(store.project);
+    store.flash(how === 'clipboard' ? 'song copied: paste it into IMPORT › SONG FILE or a message' : how === 'modules' ? 'it uses modules written here, which text can\'t carry: downloaded a .wubl.zip instead' : 'the clipboard is blocked: downloaded the file instead');
+  }
   async function saveFile() {
     try { store.flash(savedNote(await downloadProject(store.project))); } catch (err) { store.flash(`could not save: ${err instanceof Error ? err.message : err}`); }
   }
@@ -122,11 +130,7 @@
     const input = e.currentTarget as HTMLInputElement;
     const f = input.files?.[0];
     input.value = ''; // the same file again opens again
-    if (!f) return;
-    try {
-      const r = await openSongFile(store, f);
-      if (r.modules || r.skipped) store.flash(`opened ${store.project.name}${r.modules ? ` with ${r.modules} module${r.modules === 1 ? '' : 's'}` : ''}${r.skipped ? ` · ${r.skipped} module${r.skipped === 1 ? ' was' : 's were'} not in the file` : ''}`);
-    } catch (err) { store.flash(err instanceof Error ? err.message : String(err)); }
+    if (f) await openSong(store, f);
   }
 
   const isText = (el: EventTarget | null) => {
@@ -192,8 +196,10 @@
         store.keyHandlers.centre?.(e, null);
         return;
       }
-      if (k === 's' && e.shiftKey) { e.preventDefault(); void saveVersion(store).catch((err) => store.flash(String(err))); }
-      else if (k === 's') { e.preventDefault(); void saveFile(); }
+      if (k === 's' && e.shiftKey) { e.preventDefault(); void saveFile(); }
+      else if (k === 's') { e.preventDefault(); keepVersion(); }
+      else if (e.code === 'KeyN' && e.altKey) { e.preventDefault(); startNew(); } // ⌘⇧N belongs to the browser (a private window)
+      else if (k === 'i' && e.shiftKey && !e.altKey) { e.preventDefault(); infoOpen = !infoOpen; }
       else if (k === 'o') { e.preventDefault(); projectsOpen = true; }
       else if (k === 'e') { e.preventDefault(); exportOpen = true; }
       else if (k === 'z') { e.preventDefault(); if (e.shiftKey) store.redo(); else store.undo(); }
@@ -277,11 +283,14 @@
     }
   }
 
-  /** A file dropped where nothing takes it (the targets stop the event): never let the browser open it (that would leave the studio). */
+  /**
+   * A file dropped where nothing takes it (the targets stop the event): never let the browser open it (that would
+   * leave the studio). A song file (.wubl.zip, .wubl.json) opens from anywhere; audio needs a target.
+   */
   function windowDrop(e: DragEvent) {
     if (!carriesFiles(e)) return;
     e.preventDefault();
-    store.flash('drop audio on a GROOVE cell, a timeline lane or the BROWSER');
+    void dropFiles(store, e.dataTransfer?.files, () => store.flash('drop audio on a GROOVE cell, a timeline lane or the BROWSER'));
   }
 
   function onKeyUp(e: KeyboardEvent) {
@@ -414,7 +423,7 @@
 {/snippet}
 
 <div class="shell">
-  <Header {store} onopen={() => fileInput.click()} onsave={saveFile} onexport={(m) => void exportWav(m)} onprojects={() => (projectsOpen = true)} onexportdialog={() => (exportOpen = true)} onimport={() => pickSample()} />
+  <Header {store} onopen={() => fileInput.click()} onsavefile={saveFile} onsaveversion={keepVersion} oncopy={() => void copySong()} onexport={(m) => void exportWav(m)} onprojects={() => (projectsOpen = true)} onexportdialog={() => (exportOpen = true)} onimport={() => pickSample()} oninfo={() => (infoOpen = true)} />
   <input bind:this={fileInput} type="file" accept=".json,.zip,application/json,application/zip" hidden onchange={openFile} />
   <input bind:this={sampleInput} type="file" accept="audio/*,.wav,.aif,.aiff,.flac,.mp3,.ogg" multiple hidden data-import-sample onchange={(e) => picked(store, e.currentTarget as HTMLInputElement)} />
 
@@ -481,19 +490,23 @@
     </button>
   {/if}
   {#if store.finder}<Finder {store} extra={[
-    { group: 'FILE', label: 'Save project file', keys: '⌘S', run: saveFile },
-    { group: 'FILE', label: 'Open project file', run: () => fileInput.click() },
+    { group: 'FILE', label: 'New project', keys: '⌘⌥N', run: startNew },
     { group: 'FILE', label: 'Projects…', keys: '⌘O', run: () => (projectsOpen = true) },
-    { group: 'FILE', label: 'Save version', keys: '⌘⇧S', run: () => void saveVersion(store).catch((err) => store.flash(String(err))) },
+    { group: 'FILE', label: 'Project info…', keys: '⌘⇧I', run: () => (infoOpen = true) },
+    { group: 'FILE', label: 'Save version', keys: '⌘S', run: keepVersion },
+    { group: 'FILE', label: 'Import song file (.wubl.zip, .wubl.json)…', run: () => fileInput.click() },
+    { group: 'FILE', label: 'Export song file (.wubl)', keys: '⌘⇧S', run: saveFile },
+    { group: 'FILE', label: 'Copy song to clipboard', run: () => void copySong() },
     { group: 'FILE', label: 'Export… (mix or stems)', keys: '⌘E', run: () => (exportOpen = true) },
     { group: 'FILE', label: 'Import sample…', keys: '⌘I', run: () => pickSample() },
     { group: 'FILE', label: store.take ? 'Stop the take' : 'Record…', keys: '5', run: () => { if (store.take) void store.stopTake(); else store.openRecord(); } },
-    { group: 'FILE', label: 'Bounce to audio…', keys: '⌘B', run: () => store.openBounce() },
+    { group: 'FILE', label: 'Bounce to a clip…', keys: '⌘B', run: () => store.openBounce() },
     { group: 'FILE', label: store.armed === store.track ? `Disarm ${t.name}` : `Arm ${t.name} for recording`, keys: '⇧R', run: () => store.toggleArm() },
-    { group: 'FILE', label: 'Export song', run: () => void exportWav('song') },
+    { group: 'FILE', label: 'Export song as WAV', run: () => void exportWav('song') },
     { group: 'FILE', label: 'Export selected scene', run: () => void exportWav('scene') },
     ...(store.hello(store.selectedDevice)?.surface ? [{ group: 'MODULE', label: `Open ${store.hello(store.selectedDevice)!.name} in a window`, run: () => store.openWindow(store.selectedDevice!.id) }] : []),
   ]} />{/if}
+  {#if infoOpen}<ProjectInfoCard {store} onclose={() => (infoOpen = false)} onprojects={() => { infoOpen = false; projectsOpen = true; }} />{/if}
   {#if projectsOpen}<Projects {store} onclose={() => (projectsOpen = false)} onopenfile={() => fileInput.click()} />{/if}
   {#if exportOpen}<Export {store} onclose={() => (exportOpen = false)} />{/if}
   {#if store.bounceDialog}<Bounce {store} />{/if}

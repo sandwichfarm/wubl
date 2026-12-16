@@ -1,6 +1,6 @@
 import { formatParam, type ParamSpec, type SurfaceApi } from '@wubl/device';
 import { definition } from './device.ts';
-import { PRESETS, matchPreset } from './presets.ts';
+import { matchPreset } from './presets.ts';
 import { HIGHEST, LOWEST, NO_DAMPER } from './scale.ts';
 
 /**
@@ -83,10 +83,11 @@ export function surface(root: HTMLElement, api: SurfaceApi): void {
   const pre = el('span', 'pre'); const note = el('span', 'note');
   top.append(pre, note);
 
-  // Factory pianos: a click sets every parameter (a complete instrument).
+  // Factory pianos: a click sets every parameter (a complete instrument). The same list the shell gets in hello.
+  const PRESETS = definition.presets ?? [];
   const grid = el('div', 'presets'); gp.append(grid);
   const buttons = PRESETS.map((pr) => {
-    const b = el('button', '', pr.name); b.type = 'button'; b.dataset.preset = pr.name; b.title = pr.note;
+    const b = el('button', '', pr.name); b.type = 'button'; b.dataset.preset = pr.name; b.title = pr.note ?? '';
     b.addEventListener('click', () => { for (const [id, v] of Object.entries(pr.values)) if (v !== value(id)) api.setParam(id, v); });
     grid.append(b); return b;
   });
@@ -176,7 +177,7 @@ export function surface(root: HTMLElement, api: SurfaceApi): void {
     }
     const values = api.view().params;
     const m = matchPreset(values);
-    PRESETS.forEach((pr, i) => buttons[i]!.classList.toggle('on', pr === m));
+    PRESETS.forEach((pr, i) => buttons[i]!.classList.toggle('on', pr.name === m?.name));
     pre.textContent = m ? m.name : 'EDITED';
     note.textContent = m ? m.note : 'Changed from a factory piano. Save it as a preset in the module header.';
     drawKeys(now);

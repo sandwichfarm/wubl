@@ -13,6 +13,14 @@ export const SOURCES = 10;
 export const Src = { Kick: 0, SnareTop: 1, SnareBottom: 2, Hat: 3, FloorTom: 4, MidTom: 5, HighTom: 6, Ride: 7, Crash: 8, Perc: 9 } as const;
 /** Where each source sits across the kit, 0 (drummer's left) … 1 (right). */
 export const KIT_X: readonly number[] = [0.5, 0.38, 0.38, 0.18, 0.78, 0.6, 0.45, 0.85, 0.25, 0.68];
+/**
+ * The overheads hear the kit as three places (from 1.5 m up, neighbours merge): the hat side (hats,
+ * crash, high tom), the middle (kick, snare) and the ride side (floor and mid toms, ride, hand
+ * percussion). The close mics keep all ten, so the image stays as wide as WIDTH asks.
+ */
+const OH_OF: readonly number[] = [1, 1, 1, 0, 2, 2, 0, 2, 0, 2];
+const OH_X: readonly number[] = [0.22, 0.45, 0.76];
+const OH_SPREAD: readonly number[] = [0.25, 0.3, 0.3];
 
 /** A small stereo room: four delay lines, Householder feedback, damping in the loop. */
 export class Room {
@@ -90,8 +98,8 @@ export class Mics {
   private tilt = 0;
   readonly out = new Float64Array(2);
   constructor(readonly sampleRate: number) {
-    this.oh = new MicPair(sampleRate, SOURCES, { size: 1.6, reflections: true });
-    for (let i = 0; i < SOURCES; i++) this.oh.setSource(i, { x: KIT_X[i]!, spread: i === Src.Kick ? 0.4 : i === Src.Ride || i === Src.Crash ? 0.3 : 0.1 });
+    this.oh = new MicPair(sampleRate, OH_X.length, { size: 1.6, reflections: true });
+    for (let i = 0; i < OH_X.length; i++) this.oh.setSource(i, { x: OH_X[i]!, spread: OH_SPREAD[i]! });
     this.room = new Room(sampleRate);
   }
   configure(m: MixSettings): void {
@@ -145,7 +153,7 @@ export class Mics {
       const x = c[i]!;
       if (x !== 0) { l += x * this.panL[i]!; r += x * this.panR[i]!; }
       const y = f[i]!;
-      if (y !== 0) { this.oh.input(i, y); mono += y * (i === Src.Kick ? 0.6 : 1); }
+      if (y !== 0) { this.oh.input(OH_OF[i]!, y); mono += y * (i === Src.Kick ? 0.6 : 1); }
       c[i] = 0; f[i] = 0;
     }
     this.oh.process(this.ohOut);
