@@ -125,7 +125,7 @@ To go back to acid's encoders, click its name in PARAMS.
 2. Drag each track's fader up or down. Double-click a fader to put it back at -6 dB.
 3. Press **1** to go back to GROOVE.
 
-![The MIX view: a strip per track with its modules, sends, pan, fader and meter. DRUMS and ACID show their levels; empty tracks 3 to 8 sit at -6 dB, then return A and MASTER.](/img/first-mix.webp)
+![The MIX view: a strip per track with its modules, sends, pan, fader and meter. DRUMS and ACID show their levels; empty tracks 3 to 8 sit at -6 dB, and the returns and MASTER follow at the right edge.](/img/first-mix.webp)
 
 ## 12. Export a WAV
 

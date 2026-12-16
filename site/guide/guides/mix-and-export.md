@@ -11,7 +11,7 @@ When the parts are written, you balance the tracks and render the song to a WAV 
 
 Press **3** to show MIX in the centre pane. For a bigger mixer, press **⇧5** for the MIX layout, or **⇧4** for MIX + DECK.
 
-[![MIX with the demo song playing: eight track strips with their modules, OUT, sends, filters, pan, fader and meter, then return A and MASTER on the right.](/img/mix.webp)](/img/mix.webp)
+[![MIX with the demo song playing: eight track strips with their modules, OUT, sends, filters, pan, fader and meter, then the returns and MASTER at the right edge.](/img/mix.webp)](/img/mix.webp)
 
 Each track has a strip, from top to bottom:
 

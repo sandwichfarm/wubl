@@ -112,8 +112,10 @@ sections.tour = async () => {
   await ev(() => { const s = window.__wubl; s.launchScene(1); s.track = 1; s.scene = 1; s.focus = 'centre'; });
   await wait(1500);
   const header = await rectOf('header'), footer = await rectOf('footer');
+  const midiChip = await rectOf('header [data-midi-chip]'), rightGroup = await rectOf('header .right');
+  const gap = ((midiChip.x + midiChip.width + rightGroup.x) / 2 - 11) / header.width; // badge between MIDI and the layout menu
   await mark([
-    { r: header, n: 1, at: 0.7 },
+    { r: header, n: 1, at: gap },
     { r: await pane('left'), n: 2, at: 'tr' },
     { r: await pane('centre'), n: 3, at: 'tr' },
     { r: await pane('bottom'), n: 4, at: 'tr' },
@@ -266,9 +268,8 @@ sections.automation = async () => {
   await ev(() => {
     const s = window.__wubl;
     const a = s.automatable(1).find((p) => /cutoff/i.test(p.param ?? p.id ?? ''));
-    window.__docsAuto = JSON.stringify(a);
     const dev = a.device, param = a.param;
-    const lo = a.spec?.min ?? a.min ?? 0, hi = a.spec?.max ?? a.max ?? 1;
+    const lo = a.min, hi = a.max;
     const v = (f) => lo * Math.pow(hi / Math.max(lo, 1e-6), f);
     const T = 3840;
     s.setAutomation(dev, param, [[4, 0.25], [12, 0.6], [16, 0.35], [24, 0.5], [28, 0.8], [36, 0.3]].map(([b, f]) => ({ tick: b * T, value: lo > 0 ? v(f) : lo + f * (hi - lo) })));

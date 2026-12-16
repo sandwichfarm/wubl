@@ -132,4 +132,4 @@
 
 /* Screenshots and diagrams: framed like a pane, never wider than the text column. */
 .vp-doc img { display: block; max-width: 100%; height: auto; margin: 20px 0 8px; border: 1px solid var(--wubl-line); background: #0A0A0C; }
-.vp-doc p:has(> img) + p > em:only-child { display: block; margin-top: -4px; color: var(--wubl-muted); font-size: 13px; line-height: 1.5; font-style: normal; }
+.vp-doc p:has(img) + p > em:only-child { display: block; margin-top: -4px; color: var(--wubl-muted); font-size: 13px; line-height: 1.5; font-style: normal; }

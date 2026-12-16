@@ -24,7 +24,7 @@ The first time, the view asks you to add a connection: a provider and its key. C
 
 ![The NEW CONNECTION form: NAME, PROVIDER set to Claude, an empty API KEY field with SHOW, MODEL, EFFORT from LOW to MAX, MEDIA, ENDPOINT, COLOUR, a TEST button, a note on where the key is kept, and CANCEL and SAVE.](/img/agent-connection.webp)
 
-When the agent is ready, MODEL's summary shows the provider and model.
+Click **SAVE**. The agent is ready when **CONNECTIONS**, at the foot of the view, shows the connection as on.
 
 - **ENDPOINT** replaces the provider's address. Use it for a gateway or proxy that speaks the same API, and for **Custom**, where it's required.
 - For **Ollama**, Ollama must allow the studio's address. Set the OLLAMA_ORIGINS setting on the machine that runs Ollama.
@@ -68,7 +68,7 @@ A written module shows in the BROWSER with **✦**, and comes back after a reloa
 
 ## Connect an outside agent
 
-You can also let an agent that runs outside the studio use the same tools. Open **CONNECT AN AGENT** under MODEL.
+You can also let an agent that runs outside the studio use the same tools. Open **CONNECT AN AGENT** at the foot of the view.
 
 - **In the browser:** turn **WEBMCP** on. This is experimental, and needs a Chrome with WebMCP turned on, behind its flag or an origin trial. Elsewhere the switch is off. Where the browser supports it, it asks you before the agent writes or loads a module.
 - **In the desktop app:** turn **MCP ENDPOINT** on. The studio serves the tools on this computer only, at the **URL** shown, and the agent needs the **TOKEN**. Click **COPY claude mcp add …** to copy the command that connects Claude Code. See [The desktop app](/guides/desktop-app).
