@@ -2,6 +2,12 @@
 
 One version for the whole of wubl: the studio, the desktop app and the packages on JSR (`@wubl/*`) and npm (`@wubl.one/*`). Each package also keeps its own CHANGELOG.md.
 
+## 0.8.0
+
+### Minor Changes
+
+- [#60](https://github.com/sandwichfarm/wubl/pull/60) [`cfa0669`](https://github.com/sandwichfarm/wubl/commit/cfa0669455acb44adff1f354e27c63020338c622) Thanks [@dskvr](https://github.com/dskvr)! - A bigger DSP SDK for modules: biquads with their response, a ladder filter, all-passes, a Linkwitz–Riley crossover, envelope followers and a compressor curve, 2×/4× oversampling, an FFT, partitioned convolution with synthetic rooms, YIN pitch detection, Hermite sample playback, seeded granular playback, wavetables, tempo-synced LFOs and a plucked string. The workbench adds a polyphony and voice-stealing check, `compare_modules` (A/B at matched loudness) and `patch_module fork`.
+
 ## 0.7.1
 
 ### Patch Changes

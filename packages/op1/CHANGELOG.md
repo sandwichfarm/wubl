@@ -1,5 +1,12 @@
 # @wubl/op1
 
+## 0.8.0
+
+### Patch Changes
+
+- Updated dependencies [[`cfa0669`](https://github.com/sandwichfarm/wubl/commit/cfa0669455acb44adff1f354e27c63020338c622)]:
+  - @wubl/device@0.8.0
+
 ## 0.7.1
 
 ### Patch Changes

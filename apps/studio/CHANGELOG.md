@@ -1,5 +1,19 @@
 # @wubl/studio
 
+## 0.8.0
+
+### Minor Changes
+
+- [#60](https://github.com/sandwichfarm/wubl/pull/60) [`cfa0669`](https://github.com/sandwichfarm/wubl/commit/cfa0669455acb44adff1f354e27c63020338c622) Thanks [@dskvr](https://github.com/dskvr)! - A bigger DSP SDK for modules: biquads with their response, a ladder filter, all-passes, a Linkwitz–Riley crossover, envelope followers and a compressor curve, 2×/4× oversampling, an FFT, partitioned convolution with synthetic rooms, YIN pitch detection, Hermite sample playback, seeded granular playback, wavetables, tempo-synced LFOs and a plucked string. The workbench adds a polyphony and voice-stealing check, `compare_modules` (A/B at matched loudness) and `patch_module fork`.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/engine@0.8.0
+  - @wubl/host@0.8.0
+  - @wubl/protocol@0.8.0
+  - @wubl/worklet@0.8.0
+
 ## 0.7.1
 
 ### Patch Changes
