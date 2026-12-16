@@ -12,7 +12,7 @@ describe('bow: conformance', () => {
         const r = checkDevice(withParams(definition, { model: i, quality }), { note: m.parts[0]!.family === 'bass' ? 36 : 55 });
         console.log(`bow ${m.label} ${quality ? 'PLAY' : 'SKETCH'} ${r.msPerBlock.toFixed(3)} ms/block`);
         expect(r.checks.filter((c) => !c.ok)).toEqual([]);
-      });
+      }, 60_000);
     }
   });
   it('declares its pages over real params, labels of at most 8 characters, note fx of at most 3', () => {

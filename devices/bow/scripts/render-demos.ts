@@ -21,10 +21,12 @@ const line = (start: number, bpm: number, notes: readonly (readonly [number, num
   notes.map(([b, n, d]) => [start + (b * 60) / bpm, n, vel, (d * 60) / bpm + (legato ? 0.04 : -0.03)] as NoteSpec);
 
 // §8.10 success test: a solo cello holds D3 for 8 s with rising expression and vibrato (automation of
-// DYNAMIC and VIBRATO), slurs to F3, back to E3, and is released.
+// DYNAMIC and VIBRATO), slurs to F3, back to E3, and is released. The D3 is written sul G (STR III, a
+// stopped note): on the open D string the vibrato could only reach it sympathetically.
 const success: Demo = {
   name: '01-success-cello', seconds: 13.5, set: { ...preset('SOLO CELLO'), dynamic: 30, vibrato: 5 },
   notes: [[0.3, 50, 0.45, 8.05], [8.3, 53, 0.55, 1.55], [9.8, 52, 0.5, 2.0]],
+  fx: [[0.3, 50, 'str', 3]],
   params: [...ramp('dynamic', 0.3, 7.8, 30, 92, 0.1), ...ramp('vibrato', 1.0, 7.8, 5, 75, 0.1), ...ramp('dynamic', 9.8, 11.8, 92, 55, 0.1)],
 };
 
