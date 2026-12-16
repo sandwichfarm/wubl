@@ -113,7 +113,7 @@ async function runOne(browser, target, task, variant, { order, repeat }) {
   const origin = new URL(target.baseURL || BENCH_PROVIDERS.find((p) => p.id === target.provider).baseURL).origin;
   const requests = [];
   const providerErrors = [];
-  const media = { images: 0, audio: 0, audioWithheld: 0, rejected: 0 };
+  const media = { images: 0, audio: 0, audioWithheld: 0, imagesWithheld: 0, rejected: 0 };
   const stubQueue = [];
   const stubState = {};
   const run = {
@@ -134,7 +134,7 @@ async function runOne(browser, target, task, variant, { order, repeat }) {
       const m = isModel && body ? requestMedia(api, body) : null;
       const settle = (ok) => {
         if (!m) return;
-        if (ok) { media.images += m.images; media.audio += m.audio; media.audioWithheld += m.audioWithheld; } else media.rejected += m.images + m.audio;
+        if (ok) { media.images += m.images; media.audio += m.audio; media.audioWithheld += m.audioWithheld; media.imagesWithheld += m.imagesWithheld; } else media.rejected += m.images + m.audio;
       };
       const t0 = Date.now();
       if (cfg.stub) {

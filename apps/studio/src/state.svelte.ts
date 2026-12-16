@@ -6,7 +6,7 @@ import { BUNDLED_DEVICES } from './generated/devices.ts';
 import { saveProject } from './persist.ts';
 import { syncOpen } from './library.ts';
 import { isNappletAddress, sha256Hex } from '@wubl/host';
-import { isLocalKind, LOCAL_PREFIX, loadLocalModule, saveLocalModule } from './modules.ts';
+import { isLocalKind, LOCAL_PREFIX, loadLocalModule, saveLocalModule, type LocalModule } from './modules.ts';
 import type { BenchView } from './bench/view.ts';
 import { clearTrack, deleteScene, dropClip, dropModule, dropScene, dropTrack, insertModule, insertScene, splitRegion, type ChainPos, addReturn, addTrack, deleteTrack, groupTracks, removeReturn, setOutput } from './edit.ts';
 import { getSample, putSample } from './samples.ts';
@@ -33,6 +33,7 @@ export interface RecordSetup {
   readonly bars: number | null;
 }
 import { flattenTrack, stretchReady, type AudioPatch, type SliceMode } from './audio-clips.ts';
+import { SoundWork } from './sound/studio.svelte.ts';
 import type { SampleInfo, SampleTags } from './samples.ts';
 
 // ------------------------------------------------------------------ layout
@@ -211,6 +212,8 @@ export class Store {
 
   readonly studio: Studio;
   readonly audioWork: AudioWork;
+  /** Sound commissioning (issue #69): generated candidates, providers, settings. */
+  readonly sound: SoundWork;
   private saveTimer = 0;
   private undoStack: Step[] = [];
   private redoStack: Step[] = [];
@@ -246,6 +249,7 @@ export class Store {
     this.project = project;
     this.studio = new Studio(project, frames);
     this.audioWork = new AudioWork(this);
+    this.sound = new SoundWork(this);
     // A module's own controls: everything it reports in one burst (a drag, a preset load) is one undo step.
     const surfaceEdit = (inst: string, update: (d: DeviceRef) => DeviceRef) => {
       const now = performance.now();
@@ -785,6 +789,19 @@ export class Store {
     this.seek(0);
   }
 
+  /**
+   * Open a song file's project with the modules that came with it: their bytes are kept first (mounting reads
+   * them from the store) and they join the LOAD list, then the project goes on screen.
+   */
+  async openSong(p: Project, modules: ReadonlyMap<string, LocalModule> = new Map()): Promise<void> {
+    const instruments = new Set(allChains(p, { frozen: true }).map((c) => c.instrument?.kind));
+    for (const [kind, m] of modules) {
+      await saveLocalModule(kind, m);
+      this.remember({ address: kind, title: m.title, role: instruments.has(kind) ? 'instrument' : 'effect', local: true }, m.parent);
+    }
+    this.replaceProject(p);
+  }
+
   undo(): void { this.goto(this.undoStack.length - 1); }
   redo(): void { this.goto(this.undoStack.length + 1); }
 
@@ -809,6 +826,13 @@ export class Store {
     this.coalesceKey = '';
     this.settle(prev, p);
     this.syncHistory();
+  }
+
+  /** Every project the undo and redo history holds (their samples count as in use). */
+  historyProjects(): Project[] {
+    const out = new Set<Project>();
+    for (const st of [...this.undoStack, ...this.redoStack]) { out.add(st.before); out.add(st.after); }
+    return [...out];
   }
 
   /** Replace the whole project (a variant) as one step, as undo does: the modules hear every param that changed. */
@@ -1605,15 +1629,23 @@ export class Store {
    * instead of its modules, which unload. Only the timeline is frozen: the track's GROOVE clips don't play while
    * it is. Answers why not when it can't.
    */
+  /** Why track `i` can't be frozen now, or null when it can. Changes nothing (a dry run checks with this). */
+  freezeBlocker(i: number): string | null {
+    const t = this.project.tracks[i];
+    if (!t) return 'no such track';
+    if (t.group) return 'a group has no modules to freeze';
+    if (t.frozen) return `${t.name} is already frozen`;
+    if (!t.instrument) return `${t.name} has no instrument to freeze`;
+    if (!(this.arrangement.lanes[i]?.length)) return `${t.name} has nothing on the timeline to freeze`;
+    if (this.studio.exporting || this.freezing) return 'busy rendering';
+    return null;
+  }
+
   async freeze(i: number, tailSeconds = 4): Promise<{ ok: true; frames: number } | { ok: false; reason: string }> {
     const t = this.project.tracks[i];
     const no = (reason: string) => { this.flash(reason); return { ok: false as const, reason }; };
-    if (!t) return no('no such track');
-    if (t.group) return no('a group has no modules to freeze');
-    if (t.frozen) return no(`${t.name} is already frozen`);
-    if (!t.instrument) return no(`${t.name} has no instrument to freeze`);
-    if (!(this.arrangement.lanes[i]?.length)) return no(`${t.name} has nothing on the timeline to freeze`);
-    if (this.studio.exporting || this.freezing) return no('busy rendering');
+    const blocked = this.freezeBlocker(i);
+    if (blocked || !t) return no(blocked ?? 'no such track');
     const end = songEnd(this.project.arrangement);
     this.freezing = t.id;
     this.exportProgress = 0;
@@ -1622,6 +1654,9 @@ export class Store {
     const latency = this.studio.chainLatency(i);
     try {
       const r = await this.studio.renderBuffers({ startTick: 0, endTick: end }, tailSeconds, [{ only: new Set([i]), tap: 'post-fx' }], (x) => { this.exportProgress = x; });
+      // Frozen audio stands in for the modules: never freeze a chain that rendered without one of them.
+      const own = r.skipped.filter((m) => m.track === i);
+      if (own.length) return no(`freeze failed: ${own.map((m) => `${m.slot === 0 ? 'the instrument' : `effect ${m.slot}`} (${m.kind}) was ${m.why}${m.error ? `: ${m.error}` : ''}`).join('; ')}. Nothing was frozen: module_health recover, then freeze again`);
       pcm = r.pcm[0]!.slice(Math.min(latency, (r.pcm[0]!.length >> 1) - 1) * 2);
     } catch (e) {
       return no(`freeze failed: ${e instanceof Error ? e.message : String(e)}`);

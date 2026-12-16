@@ -59,6 +59,9 @@ importers:
       '@wubl/worklet':
         specifier: workspace:*
         version: link:../../packages/worklet
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
       three:
         specifier: ^0.187.0
         version: 0.187.0

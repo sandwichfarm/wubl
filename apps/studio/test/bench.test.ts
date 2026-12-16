@@ -79,11 +79,11 @@ describe('test_module', () => {
 
 describe('profile_module and analyse_module', () => {
   it('profiles voices and finds the heavy one over budget', async () => {
-    const p = await profileModule(codeOpener(F.HEAVY), { reps: 1 });
+    const p = await profileModule(codeOpener(F.HEAVY), { reps: 3 });
     expect(p.measured_in_module).toBe(true);
     expect(p.per_voice_ms!).toBeGreaterThan(0.05);
     expect(p.findings.join(' ')).toMatch(/over the 1.5 ms budget/);
-    const light = await profileModule(codeOpener(EXAMPLE_MODULE), { reps: 1 });
+    const light = await profileModule(codeOpener(EXAMPLE_MODULE), { reps: 2 });
     expect(Math.max(...light.rows.map((r) => r.ms_per_block))).toBeLessThan(1.5);
   }, 120_000);
 

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Store } from '../state.svelte.ts';
+  let recovering = $state(false);
   let { store, hint }: { store: Store; hint: string } = $props();
   const db = (x: number) => (x > 1e-4 ? `${Math.round(20 * Math.log10(x))} dB` : '-inf');
   const mss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -16,7 +17,7 @@
   <span>LIVE <b>{store.liveMs}ms</b></span>
   <span>XRUN <b class:g={store.xruns === 0} class:y={store.xruns > 0}>{store.xruns}</b></span>
   <span>INC <b>{store.incPerSec}/s</b></span>
-  <span>MODULES <b>{store.devices.filter((d) => d.status !== 'stopped').length}</b>{#if store.devices.some((d) => d.status === 'stopped')} <b class="p">{store.devices.filter((d) => d.status === 'stopped').length} STOPPED</b>{/if}</span>
+  <span data-module-health title={store.studio.healthLog.slice(-6).map((e) => `${new Date(e.at).toLocaleTimeString()} ${e.kind} (track ${e.track + 1}): ${e.what}, ${e.reason}`).join('\n') || 'every module running'}>MODULES <b>{store.devices.filter((d) => d.status !== 'stopped').length}</b>{#if store.devices.some((d) => d.status === 'stopped')} <b class="p">{store.devices.filter((d) => d.status === 'stopped').length} STOPPED</b> <button class="p" disabled={recovering} onclick={async () => { recovering = true; try { const r = await store.studio.recover(); store.status = r.map((h) => `${h.title}: ${h.state}`).join(' · '); } finally { recovering = false; } }}>{recovering ? 'RECOVERING…' : 'RECOVER'}</button>{:else if store.studio.healthLog.some((e) => e.what === 'restarted' && Date.now() - e.at < 60000)} <b class="y">RESTARTED</b>{/if}</span>
   {#if store.audioError}
     <button class="y" title={store.audioError} onclick={() => location.reload()}>AUDIO OFF · RETRY</button>
   {:else if store.studio.audio.native}

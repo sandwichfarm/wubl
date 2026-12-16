@@ -108,6 +108,11 @@ let previewing: AudioBufferSourceNode | null = null;
 export async function previewSample(id: string): Promise<boolean> {
   const pcm = await getSample(id);
   if (!pcm) return false;
+  return previewPcm(pcm);
+}
+
+/** Play interleaved stereo 48 kHz PCM once (stops the last preview). */
+export async function previewPcm(pcm: Float32Array): Promise<boolean> {
   try { previewing?.stop(); } catch { /* already ended */ }
   previewCtx ??= new AudioContext({ sampleRate: 48000 });
   void previewCtx.resume();

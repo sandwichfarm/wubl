@@ -42,12 +42,14 @@ Choose **FILE → Save**, or press **⌘S**. The browser downloads the song as a
 
 The file holds the whole song: tempo, swing, tracks, modules and their settings, sends, returns, clips, scenes and the timeline.
 
+If the song uses modules written in this studio (by the agent or in the BENCH), their code lives only in this browser, so a plain file would open elsewhere with those modules stopped. Such a song saves as **late-tram-home.wubl.zip** instead: the song plus each of those modules. Opening the zip on another machine brings the modules with it: they run, and they appear in the LOAD list. **SHARE** downloads the zip too, because the clipboard can't carry modules. Modules loaded by address, and the built-in ones, don't go in the file: they're fetched again when the song opens. Imported samples aren't in the file yet either.
+
 ## Open a file
 
 1. Choose **FILE → Open file…**, or click **OPEN FILE** in the PROJECTS dialog.
-2. Pick a **.wubl.json** file.
+2. Pick a **.wubl.json** or **.wubl.zip** file.
 
-The song replaces the one in the studio. If the file isn't a wubl project, the status bar says so and nothing changes.
+The song replaces the one in the studio. If the file isn't a wubl project, the status bar says so and nothing changes. A zip whose modules were changed after saving is refused.
 
 ## Start a new song
 

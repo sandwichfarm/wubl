@@ -1,5 +1,49 @@
 # @wubl/studio
 
+## 0.12.0
+
+### Minor Changes
+
+- [#81](https://github.com/sandwichfarm/wubl/pull/81) [`c3b5f9b`](https://github.com/sandwichfarm/wubl/commit/c3b5f9b85c199e2e89bb61279b3c04d5609ebe0d) Thanks [@dskvr](https://github.com/dskvr)! - Saving a song that uses modules written in the studio (by the agent or in the BENCH) now downloads a .wubl.zip holding the song and those modules, so it opens with them running on another machine or browser. Songs without such modules still save as .wubl.json. Opening accepts either file; a zip's modules are checked against their hashes, kept, and added to the LOAD list. SHARE downloads the zip for such songs, and the agent's project save does the same.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/engine@0.12.0
+  - @wubl/host@0.12.0
+  - @wubl/protocol@0.12.0
+  - @wubl/worklet@0.12.0
+
+## 0.11.0
+
+### Minor Changes
+
+- [#62](https://github.com/sandwichfarm/wubl/pull/62) [`7a3d931`](https://github.com/sandwichfarm/wubl/commit/7a3d9312defaf9bac1e01241567897c5dfa3b20e) Thanks [@dskvr](https://github.com/dskvr)! - Objectives take explicit directions (increase, decrease, preserve, target, min, max, range) with tolerances, thresholds and weights, read through a canonical metric registry; module health with verified reloads and automatic recovery; stereo by band and by track; masking read over time; statistical CPU profiling; regression checks between module revisions; reuse of identical renders.
+
+### Patch Changes
+
+- [#77](https://github.com/sandwichfarm/wubl/pull/77) [`c803a04`](https://github.com/sandwichfarm/wubl/commit/c803a040606ece27fedf5abd81bf14d091f15528) Thanks [@dskvr](https://github.com/dskvr)! - Playback, freeze and renders no longer crash when a bus answers at once (a group or return with nothing to wait for, or whose effects are stopped): the cause of "can't access property size, waits.get(...) is undefined" and of sound stopping until a reload. A block that can't be dispatched is now a gap, not a dead engine. Offline renders no longer stop slow modules, recover stopped modules first, end at once naming any module that stops mid-render, report the modules they went without (including returns and the master chain) and never return audio with holes; modules that stop during a render restart when it ends. Freeze refuses to freeze a chain that rendered without one of its modules. A batch dry run checks freeze and flatten without rendering and refuses actions it can't undo. Sample metadata: tempo with a confidence, attack measured on the first hit (plus time to the loudest point), and search relevance on a stated 0..1 scale.
+- Updated dependencies [[`c803a04`](https://github.com/sandwichfarm/wubl/commit/c803a040606ece27fedf5abd81bf14d091f15528), [`7a3d931`](https://github.com/sandwichfarm/wubl/commit/7a3d9312defaf9bac1e01241567897c5dfa3b20e)]:
+  - @wubl/engine@0.11.0
+  - @wubl/worklet@0.11.0
+  - @wubl/host@0.11.0
+  - @wubl/protocol@0.11.0
+
+## 0.10.0
+
+### Minor Changes
+
+- [#76](https://github.com/sandwichfarm/wubl/pull/76) [`750ce9f`](https://github.com/sandwichfarm/wubl/commit/750ce9f906c901fe0033124653ec094a6d58f156) Thanks [@dskvr](https://github.com/dskvr)! - Sound commissioning (issue [#69](https://github.com/sandwichfarm/wubl/issues/69)): the agent (or the musician, in SAMPLES › GENERATE) can commission sounds it cannot make itself from a sound generator, then measure, audition (alone and in the song), refine, correct, adopt and map them onto a sampler. A new `sound` tool covers providers, estimate, commission, status, list, preview, analyse, validate, compare, refine, correct, adopt, map, cancel and reject. Generated candidates live in the sample store, hidden until adopted, with provenance kept through edits; nothing changes the song until a sound is mapped (one undoable step, or a new layer track that leaves the original untouched). Providers: wubl's own procedural generator (local, free, pitch-accurate), ElevenLabs sound effects and any server speaking the wubl sound server protocol, behind the musician's permissions, cost limits and approvals; an agent can never approve a paid request.
+
+### Patch Changes
+
+- [#74](https://github.com/sandwichfarm/wubl/pull/74) [`17dccdc`](https://github.com/sandwichfarm/wubl/commit/17dccdc21fcbf562167a0332a59b1d2cab3c237f) Thanks [@dskvr](https://github.com/dskvr)! - The agent sends spectrogram images and rendered audio only to models that take them. A model that refuses media (a text-only Ollama model answers 400 "model does not support multimodal requests") no longer ends the turn: the same request goes once more with a short text note in place of each attachment, the AGENT panel says so, and that model is not sent that kind again this session. Claude still gets images and a note instead of audio. A connection's new MEDIA setting (AUTO, TEXT, IMAGES, IMG+AUDIO) overrides the choice.
+- Updated dependencies []:
+  - @wubl/engine@0.10.0
+  - @wubl/host@0.10.0
+  - @wubl/protocol@0.10.0
+  - @wubl/worklet@0.10.0
+
 ## 0.9.0
 
 ### Minor Changes

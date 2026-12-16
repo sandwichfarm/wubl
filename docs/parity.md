@@ -4,7 +4,7 @@ Every action a person can take in wubl, and the agent tool that does the same. G
 `apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
 Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
 
-233 of 248 actions have a tool; the rest say why not.
+252 of 268 actions have a tool; the rest say why not.
 
 | Area | Action | A person | Agent tool | Note |
 |---|---|---|---|---|
@@ -114,6 +114,9 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Routing | Read sends, returns and the master chain | looking at MIX | `get_session` |  |
 | Routing | Read levels: strip, return and master meters | watching the MIX meters | `get_levels` |  |
 | Routing | Find where a track goes silent | listening, bypassing modules one by one | `get_levels` | get_levels reports the peak out of every module in the chain and names the one where the sound stops |
+| Modules | See whether every module is really running | the module health strip in the status bar (red when one stopped) | `module_health.check` |  |
+| Modules | Recover stopped modules, one at a time, verified | RECOVER in the module health panel | `module_health.recover` |  |
+| Modules | Tell a broken module from silent music | listening while notes play, then reloading | `module_health.listen` | listen compares the notes that reached each instrument with what came out, and can play a silent one in quarantine |
 | Modules | List modules | BROWSER | `list_modules` |  |
 | Modules | Read the session | looking at the studio | `get_session` |  |
 | Modules | Add a module | BROWSER click or drag, Finder | `add_module` |  |
@@ -175,7 +178,7 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Layout | Open, close, maximise panes; focus | rails, —, ⤢, ` | `layout` |  |
 | Layout | Use, save, delete a layout | ⇧1–⇧9, LAYOUT menu | `layout` |  |
 | Layout | Resize the bottom pane | drag the divider | — | pixel height kept in this browser only; changes nothing an agent needs |
-| Agent | Add, edit or delete a connection (provider, key, model) | AGENT › CONNECTIONS | — | credentials and connections stay the person's to set |
+| Agent | Add, edit or delete a connection (provider, key, model, media it may be sent) | AGENT › CONNECTIONS | — | credentials and connections stay the person's to set |
 | Agent | Switch the connection a conversation uses | connection chip, ⌥1–9, FIND | — | which model and whose key to spend is the person's choice |
 | Agent | Encrypt, lock or unlock the keys | AGENT › KEYS, 🔓 menu | — | an agent never handles the passphrase or the keys |
 | Agent | Open, rename, pin or delete a saved conversation | AGENT ☰ list | — | the conversation is the agent's own context; the person manages it |
@@ -218,12 +221,29 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Samples | Trim a clip off silence onto zero crossings | SAMPLES › EDIT (copy), WAVE trim handles | `sample.tidy` |  |
 | Samples | Multisample: key ranges, velocity layers, round robin | SAMPLES › KEYMAP › PITCHED / KIT / SINGLE, drag a sample onto a key, RR | `sample.map` |  |
 | Samples | Granular playback | sampler PARAMS › MODE GRAIN, GRAIN and CLOUD pages | `set_params` |  |
+| Sound | See which generators can make sounds, and how (native, prompt-only, none) | SAMPLES › GENERATE › PROVIDERS | `sound.providers` |  |
+| Sound | Estimate a sound commission (feasibility, cost, time) | SAMPLES › GENERATE (estimate under the form) | `sound.estimate` |  |
+| Sound | Commission sounds from a brief | SAMPLES › GENERATE › GENERATE | `sound.commission` |  |
+| Sound | Follow a commission and its candidates | SAMPLES › COMMISSIONS | `sound.status` |  |
+| Sound | List commissions and their lineage | SAMPLES › COMMISSIONS | `sound.list` |  |
+| Sound | Audition a candidate | SAMPLES › COMMISSIONS › ▶ | `sound.preview` |  |
+| Sound | See a candidate's measurements | SAMPLES › COMMISSIONS › select a candidate | `sound.analyse` |  |
+| Sound | Check a candidate against its brief | SAMPLES › COMMISSIONS › candidate checks | `sound.validate` |  |
+| Sound | Compare candidates alone or in the song | SAMPLES › COMMISSIONS › COMPARE IN SONG | `sound.compare` |  |
+| Sound | Refine a candidate | SAMPLES › COMMISSIONS › REFINE | `sound.refine` |  |
+| Sound | Correct a candidate (retune, trim, fade) as a copy | SAMPLES › COMMISSIONS › FIX | `sound.correct` |  |
+| Sound | Adopt candidates into the library | SAMPLES › COMMISSIONS › ADOPT | `sound.adopt` |  |
+| Sound | Map sounds to a sampler, or layer them with a track | SAMPLES › COMMISSIONS › MAP / LAYER | `sound.map` |  |
+| Sound | Cancel a commission | SAMPLES › COMMISSIONS › CANCEL | `sound.cancel` |  |
+| Sound | Reject candidates | SAMPLES › COMMISSIONS › REJECT | `sound.reject` |  |
+| Sound | Approve a paid commission (musician only) | SAMPLES › COMMISSIONS › APPROVE | — | spending money is the musician's decision: an agent cannot approve its own paid request |
 | Objectives | Start a production objective (goal, preserve, evaluate, iterations) | BRIEF › OBJECTIVES › START | `objective.start` |  |
 | Objectives | Measure an attempt against the baseline | BRIEF › OBJECTIVES › ITERATE | `objective.iterate` |  |
 | Objectives | See progress | BRIEF › OBJECTIVES table | `objective.status` |  |
 | Objectives | Keep one attempt (or the baseline) with a reason | BRIEF › OBJECTIVES › KEEP n | `objective.finish` |  |
 | Objectives | Abandon an objective | BRIEF › OBJECTIVES › ABANDON | `objective.abandon` |  |
 | Objectives | List objectives | BRIEF › OBJECTIVES | `objective.list` |  |
+| Objectives | See which criteria can be measured (ids, aliases, units, directions) | BRIEF › OBJECTIVES › METRICS | `objective.metrics` |  |
 | Audio | Bounce to audio | right-click › Bounce to audio | `track.bounce` |  |
 | Audio | Arm / record a take | ARM, ● and launch | `record.arm` | the agent arms; the browser asks the person for the mic |
 | Audio | Record a take: start now or with the song, count-in, fixed length | RECORD (5) › REC | `record.start` |  |
