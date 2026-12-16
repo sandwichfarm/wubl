@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { DeviceEvent } from '@wubl/device';
+import { checkHello, checkReport, createDeviceCore, type DeviceEvent, type DeviceToShell, type ReportMessage } from '@wubl/device';
 import { definition, type PianoProcessor } from '../src/device.ts';
 import { DEFAULTS, NOT_IN_PRESETS } from '../src/params.ts';
 import { PRESETS, matchPreset } from '../src/presets.ts';
@@ -82,6 +82,26 @@ describe('piano: reports (LI-001 §13.2, §16.2)', () => {
     expect(e).toHaveLength(3);
     expect(e.map((x) => x.note)).toEqual([56, 57, 58]);
     expect(e[0]!.detail).toMatch(/VOICES 8/);
+  });
+  it('over protocol 0.5: hello declares performance and reports, and a steal arrives as a `report` message', () => {
+    const out: DeviceToShell[] = [];
+    const core = createDeviceCore(definition, (m) => out.push(m));
+    core.start();
+    core.handle({ type: 'configure', protocol: '0.5.0', sampleRate: SR, blockFrames: 512, channels: 2, encoding: 'f32' });
+    const hello = checkHello(out[0]);
+    expect(hello).toMatchObject({ reports: true, performance: { identity: 'serial', range: { lowest: 21, highest: 108 } } });
+    core.handle({ type: 'param', id: 'poly', value: 8 } as never);
+    const events = Array.from({ length: 10 }, (_, i) => ({ t: 100 + i, kind: 'on', note: 48 + i, vel: 0.6 }));
+    const before = out.length;
+    core.handle({ type: 'render', t0: 0, frames: 512, events: [{ t: 0, kind: 'param', id: 'poly', value: 8 }, ...events], bpm: 120, playing: true });
+    const r = out.slice(before).filter((m) => m.type === 'report') as ReportMessage[];
+    expect(r).toHaveLength(1);
+    checkReport(r[0]);
+    expect(r[0]!.entries.map((e) => [e.kind, e.note, e.frame])).toEqual([['limited', 56, 108], ['limited', 57, 109]]);
+    // Drained: the next quiet block sends no report.
+    const next = out.length;
+    core.handle({ type: 'render', t0: 512, frames: 512, events: [], bpm: 120, playing: true });
+    expect(out.slice(next).map((m) => m.type)).toEqual(['block']);
   });
   it('plays within the voice limit without a report', () => {
     const { proc, run } = processor({ poly: 8 });

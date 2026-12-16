@@ -107,6 +107,15 @@ export const definition: DeviceDefinition = {
   pages,
   noteFx,
   surface: { w: 720, h: 300 },
+  // Protocol 0.5 (LI-001 §13.1): what it can play. No articulations or performer: a piano is played as written.
+  performance: {
+    range: { lowest: LOWEST, highest: HIGHEST, comfortable: [LOWEST, HIGHEST] },
+    expression: ['pedal', 'halfp', 'soft', 'sost', 'hrd', 'tun', 'pos'],
+    polyphony: { physical: 10, unconstrained: true },
+    identity: 'serial',
+  },
+  // Protocol 0.5 (§13.2): `limited` entries for stolen voices and QUALITY SKETCH, from `reports` below.
+  reports: true,
   create({ sampleRate: sr }) {
     const p: Record<string, number> = { ...DEFAULTS };
     const size = pow2(Math.ceil(sr / 24) + 64);
@@ -546,6 +555,7 @@ export const definition: DeviceDefinition = {
     }
 
     const proc: PianoProcessor = {
+      reports,
       at(frame) { evFrame = frame; stable.at(frame); },
       noteFx(note, id, value) {
         const m = pending.get(note) ?? {};
