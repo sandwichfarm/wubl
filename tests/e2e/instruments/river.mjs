@@ -17,9 +17,9 @@ const LISTEN = [
   { section: 'BEND', bar: 16, tracks: ['CELLO'] },
   { section: 'BEND', bar: 20, tracks: ['BASS CL'] },
   { section: 'WIDENING', bar: 36, tracks: ['FELT', 'BASS', 'DRUMS', 'STRINGS'] },
-  { section: 'WIDENING', bar: 52, tracks: ['FELT', 'BASS', 'DRUMS', 'STRINGS'] },
-  { section: 'WIDENING', bar: 32, tracks: ['HORNS'] },
-  { section: 'WIDENING', bar: 40, tracks: ['BASS CL'] },
+  { section: 'WIDENING', bar: 52, tracks: ['FELT', 'BASS', 'DRUMS', 'STRINGS', 'HORNS'] },
+  { section: 'WIDENING', bar: 32, tracks: ['HORNS', 'BASS', 'DRUMS'] },
+  { section: 'WIDENING', bar: 40, tracks: ['BASS CL', 'STRINGS'] },
   { section: 'MOUTH', bar: 56, tracks: ['FELT'] },
   { section: 'MOUTH', bar: 57, tracks: ['HORN'] },
 ];
@@ -55,11 +55,10 @@ export async function run({ url, root, browser, check }) {
       };
     });
     const kinds = shape.tracks.map((t) => t.kind).filter(Boolean);
-    check('only the six instruments (§18)', kinds.length > 0 && kinds.every((k) => SIX.includes(k)), [...new Set(kinds)].join(','));
+    check('the six instruments, and only them (§18)', kinds.every((k) => SIX.includes(k)) && SIX.every((k) => kinds.includes(k)), [...new Set(kinds)].join(','));
+    check('every track has its instrument', shape.tracks.every((t) => t.kind), shape.tracks.filter((t) => !t.kind).map((t) => t.name).join(', '));
     check('no effects on any track, return or the master (§18.2)', shape.tracks.every((t) => t.effects === 0) && shape.master === 0 && shape.returns === 0);
     check('five sections on the timeline', shape.markers === 'SOURCE CURRENT BEND WIDENING MOUTH', shape.markers);
-    const placeholders = shape.tracks.filter((t) => !t.kind).map((t) => t.name);
-    if (placeholders.length) console.log(`      placeholders (no instrument yet): ${placeholders.join(', ')}`);
     await page.waitForFunction((n) => window.__wubl.project.tracks.filter((t) => t.instrument).every((t) => window.__wubl.devices.some((d) => d.instanceId === t.instrument.id && d.status === 'streaming')), null, { timeout: 30000 })
       .then(() => check(`every instrument streams (${kinds.length})`, true), () => check(`every instrument streams (${kinds.length})`, false));
 
@@ -95,11 +94,9 @@ export async function run({ url, root, browser, check }) {
 
     // Listen, section by section.
     await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: false, view: null } })));
-    const present = new Set(shape.tracks.filter((t) => t.kind).map((t) => t.name));
     const x0 = await ev(() => window.__wubl.xruns);
     for (const w of LISTEN) {
-      const want = w.tracks.filter((n) => present.has(n));
-      if (!want.length) continue;
+      const want = w.tracks;
       await ev((tick) => { const s = window.__wubl; if (s.playing) s.togglePlay(); s.seek(tick); s.togglePlay(); }, w.bar * BAR);
       const r = await tool('module_health', { action: 'listen', seconds: 4 });
       const rows = (r.tracks ?? []).filter((x) => want.includes(x.name));

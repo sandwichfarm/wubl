@@ -168,6 +168,70 @@
           "detail": "4 of 12 players approximated at QUALITY PLAY"
         }
       ]
+    },
+    {
+      "track": 6,
+      "name": "BASS CL",
+      "module": "breath",
+      "slot": 3,
+      "clip": "BEND",
+      "reports": true,
+      "summary": {
+        "inferred": 5,
+        "adjusted": 0,
+        "infeasible": 0,
+        "limited": 0
+      },
+      "checked_seconds": 27.67,
+      "entries": []
+    },
+    {
+      "track": 6,
+      "name": "BASS CL",
+      "module": "breath",
+      "slot": 4,
+      "clip": "WIDENING",
+      "reports": true,
+      "summary": {
+        "inferred": 16,
+        "adjusted": 0,
+        "infeasible": 0,
+        "limited": 0
+      },
+      "checked_seconds": 107.67,
+      "entries": []
+    },
+    {
+      "track": 7,
+      "name": "HORNS",
+      "module": "brass",
+      "slot": 4,
+      "clip": "WIDENING",
+      "reports": true,
+      "summary": {
+        "inferred": 24,
+        "adjusted": 0,
+        "infeasible": 0,
+        "limited": 0
+      },
+      "checked_seconds": 107.67,
+      "entries": []
+    },
+    {
+      "track": 8,
+      "name": "HORN",
+      "module": "brass",
+      "slot": 5,
+      "clip": "MOUTH",
+      "reports": true,
+      "summary": {
+        "inferred": 5,
+        "adjusted": 0,
+        "infeasible": 0,
+        "limited": 0
+      },
+      "checked_seconds": 34.33,
+      "entries": []
     }
   ]
 }

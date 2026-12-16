@@ -15,8 +15,7 @@
  *   WIDENING  bars 25–56  all six: the §11.19 groove for 32 bars, a D minor string chord, the §12.13 horn chord behind it
  *   MOUTH     bars 57–66  FELT and a single horn: the sequence again, pedal held through the final release
  *
- * No effects on any track (§18.2): faders and pans only. BREATH and BRASS are not built yet: their parts are
- * written below but stay out of the file until `BREATH` / `BRASS` are switched on (search PLACEHOLDER).
+ * No effects on any track (§18.2): faders and pans only.
  */
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -26,13 +25,8 @@ import {
 } from '../../../packages/engine/src/index.ts';
 import { MODELS as GUT_MODELS } from '../../../devices/gut/src/models.ts';
 import { V } from '../../../devices/skin/src/params.ts';
-
-// ---------------------------------------------------------------- switches
-
-/** PLACEHOLDER: BREATH (devices/breath, phase 5). Switch on once the device is merged in, and fill the ids marked BREATH-ID. */
-export const BREATH = false;
-/** PLACEHOLDER: BRASS (devices/brass, phase 6). Switch on once the device is merged in, and fill the ids marked BRASS-ID. */
-export const BRASS = false;
+import { MODELS as BREATH_MODELS } from '../../../devices/breath/src/models.ts';
+import { MODELS as BRASS_MODELS } from '../../../devices/brass/src/models.ts';
 
 // ---------------------------------------------------------------- time
 
@@ -189,16 +183,25 @@ function brushBars(): Note[] {
 export const CELLO_GESTURE = [[0, 50, 0.45, 8.05], [8.0, 53, 0.55, 1.55], [9.5, 52, 0.5, 2.0]] as const;
 const CELLO_BASE = { dynamic: 30, vibrato: 5 };
 
-// ---------------------------------------------------------------- §9.9 BREATH: the bass clarinet answer (PLACEHOLDER)
+// ---------------------------------------------------------------- §9.9 BREATH: the bass clarinet answer
 
-/** §9.9: D4 — C4 — B♭3 — A3, with a hesitation (a breath) before the second phrase. [beat, note, velocity, beats]. */
-export const CLARINET_ANSWER = [[0, 62, 0.5, 1.6], [1.5, 60, 0.46, 2.0], [4.25, 58, 0.48, 1.6], [5.75, 57, 0.42, 3.25]] as const;
+/**
+ * §9.9, as rendered for the BREATH PR (devices/breath/scripts/render-demos.ts, SUCCESS), moved to start at 0:
+ * D4 C4 slurred, a rest too short to breathe in comfortably (the breath there makes the second phrase a
+ * little late), B♭3 A3. [seconds, note, velocity, seconds held].
+ */
+export const CLARINET_ANSWER = [[0, 62, 0.62, 1.75], [1.7, 60, 0.6, 2.2], [4.15, 58, 0.6, 1.35], [5.5, 57, 0.58, 1.8]] as const;
 
-// ---------------------------------------------------------------- §12.13 BRASS: the horn chord (PLACEHOLDER)
+// ---------------------------------------------------------------- §12.13 BRASS: the horn chord
 
-/** §12.13 on Four Horns, concert pitch: Horn 1 F4, Horn 3 D4, Horn 2 A3, Horn 4 D3, held twelve seconds. */
+/**
+ * §12.13 on Four Horns, concert pitch: Horn 1 F4, Horn 3 D4, Horn 2 A3, Horn 4 D3, held twelve seconds, as
+ * rendered for the BRASS PR (devices/brass/scripts/render-demos.ts, SUCCESS): velocity 1, DYNAMIC 5 (ppp)
+ * rising to 55 (mf) over six seconds and falling to 25 (p) over the next six.
+ */
 export const HORN_CHORD = [65, 62, 57, 50] as const;
 export const HORN_SECONDS = 12;
+const HORN_SWELL = [[0, 5], [6, 55], [12, 25]] as const;
 
 // ---------------------------------------------------------------- harmony (Widening)
 
@@ -294,39 +297,48 @@ function stringsParts(): Parts {
   return { WIDENING: voiceLed(chords, starts, at(32), () => 0.5) };
 }
 
+/** STRINGS' DYNAMIC: in at p, held at 40 (as behind the horns in the BRASS PR's §12.13 render) until bar 37, then the chorale grows. */
 function strings(): AutoLane[] {
   const w = section('WIDENING').bar;
   return [{
     device: 'dev-strings', param: 'dynamic',
-    points: [...ramp(at(w + 4), at(w + 6), 30, 55), ...ramp(at(w + 12), at(w + 24), 55, 72), ...ramp(at(w + 28), at(w + 32), 72, 45)],
+    points: [...ramp(at(w + 4), at(w + 6), 30, 40), ...ramp(at(w + 12), at(w + 24), 40, 72), ...ramp(at(w + 28), at(w + 32), 72, 45)],
   }];
 }
 
-/** PLACEHOLDER (BREATH): the §9.9 answer in Bend, a countermelody in Widening. */
+/** BREATH: the §9.9 answer in Bend (from bar 21), a countermelody in Widening. */
 function clarinetParts(): Parts {
-  const bend = CLARINET_ANSWER.map(([b, n, v, d]) => note(at(4, b), B(d), n, v));
-  const counter: [number, number, number][] = [[0, 57, 2], [2, 62, 2], [4, 65, 3], [7, 62, 1], [8, 64, 2], [10, 60, 2], [12, 60, 2], [14, 55, 1], [15, 57, 1],
-    [16, 57, 2], [18, 62, 2], [20, 65, 2], [22, 67, 2], [24, 64, 3], [27, 60, 1], [28, 62, 4]];
-  return { BEND: bend, WIDENING: counter.map(([b, n, d]) => note(at(16) + B(b), B(d) + B(0.05), n, 0.45)) };
+  const bend = CLARINET_ANSWER.map(([s, n, v, d]) => note(at(4) + S(s), S(d), n, v));
+  // Five short phrases, slurred within and with a breath between (a rest of half a beat or more).
+  const phrases: [number, number, number][][] = [
+    [[0, 57, 2], [2, 62, 2], [4, 65, 2.25]],
+    [[7, 62, 1], [8, 64, 2], [10, 60, 1.25]],
+    [[12, 60, 2], [14, 55, 1], [15, 57, 0.5]],
+    [[16, 57, 2], [18, 62, 2], [20, 65, 2], [22, 67, 1.25]],
+    [[24, 64, 3], [27, 60, 1], [28, 62, 3]],
+  ];
+  const counter = phrases.flatMap((ph) => ph.map(([b, n, d], i) => note(at(16) + B(b), B(d) + (i + 1 < ph.length ? B(0.05) : 0), n, 0.3)));
+  return { BEND: bend, WIDENING: counter };
 }
 
-/** PLACEHOLDER (BRASS, Four Horns): the §12.13 chord at bar 33, then the chorale's lower voices for the last eight bars. */
+/** BRASS, Four Horns: the §12.13 chord at bar 33, then the chorale's lower voices for the last eight bars. */
 function hornsParts(): Parts {
-  const entry = HORN_CHORD.map((p) => note(at(8), S(HORN_SECONDS), p, 0.2));
+  const entry = HORN_CHORD.map((p) => note(at(8), S(HORN_SECONDS), p, 1));
   const late: (readonly number[])[] = []; const starts: number[] = [];
   for (let b = 24; b < 32; b++) { late.push(CHORALE[b % 4]!.slice(0, 4)); starts.push(at(b)); }
   return { WIDENING: [...entry, ...voiceLed(late, starts, at(32), () => 0.3)] };
 }
 
-/** PLACEHOLDER (BRASS, Four Horns): ppp → mf → p over the twelve seconds. BRASS-ID: the expression param and its scale. */
+/** BRASS, Four Horns: DYNAMIC ppp → mf → p over the twelve seconds, then a little more for the last eight bars. */
 function horns(): AutoLane[] {
-  const t = at(section('WIDENING').bar + 8);
-  return [{ device: 'dev-horns', param: 'dynamic' /* BRASS-ID */, points: [...ramp(t, t + S(7), 10, 62), ...ramp(t + S(7.5), t + S(HORN_SECONDS), 62, 40)] }];
+  const w = section('WIDENING').bar;
+  const t = at(w + 8);
+  return [{ device: 'dev-horns', param: 'dynamic', points: [...HORN_SWELL.map(([s, v]) => ({ tick: t + S(s), value: v })), ...ramp(at(w + 24), at(w + 28), 25, 85), ...ramp(at(w + 30), at(w + 32), 85, 45)] }];
 }
 
-/** PLACEHOLDER (BRASS, one horn): a soft answer to the piano in the Mouth, ending on D4. */
+/** BRASS, one horn (DISTANT HORN): a soft answer to the piano in the Mouth, ending on D4. */
 function hornParts(): Parts {
-  return { MOUTH: [note(at(1, 2), B(2), 57, 0.3), note(at(2), B(3), 62, 0.32), note(at(3, 2), B(2), 65, 0.3), note(at(4), B(2), 64, 0.28), note(at(4, 2), B(6), 62, 0.26)] };
+  return { MOUTH: [note(at(1, 2), B(2), 57, 0.4), note(at(2), B(3), 62, 0.42), note(at(3, 2), B(2), 65, 0.4), note(at(4), B(2), 64, 0.38), note(at(4, 2), B(6), 62, 0.36)] };
 }
 
 // ---------------------------------------------------------------- tracks
@@ -335,8 +347,8 @@ interface Part {
   readonly id: string;
   readonly name: string;
   readonly color: string;
-  /** Bundled device id, or null while the device is a placeholder. */
-  readonly kind: string | null;
+  /** Bundled device id: one of the six. */
+  readonly kind: string;
   readonly params: Readonly<Record<string, number>>;
   readonly volume: number;
   readonly pan: number;
@@ -346,20 +358,21 @@ interface Part {
   readonly lanes?: AutoLane[];
 }
 
-const gutModel = GUT_MODELS.findIndex((m) => m.title === 'STUDIO FINGER');
-if (gutModel < 0) throw new Error('GUT has no STUDIO FINGER model');
+const find = (what: string, i: number): number => { if (i < 0) throw new Error(`no ${what} model`); return i; };
+const gutModel = find('GUT STUDIO FINGER', GUT_MODELS.findIndex((m) => m.title === 'STUDIO FINGER'));
+const bassClarinet = find('BREATH BASS CLARINET', BREATH_MODELS.findIndex((m) => m.title === 'BASS CLARINET'));
+const fourHorns = find('BRASS FOUR HORNS', BRASS_MODELS.findIndex((m) => m.name === 'FOUR HORNS'));
+const distantHorn = find('BRASS DISTANT HORN', BRASS_MODELS.findIndex((m) => m.name === 'DISTANT HORN'));
 
 export const PARTS: readonly Part[] = [
   { id: 'piano', name: 'FELT', color: '#F4F4F4', kind: 'piano', params: { volume: 6 }, volume: 6, pan: 0, parts: pianoParts(), lanes: [{ device: 'dev-piano', param: 'pedal', points: pianoPedal() }] },
   { id: 'bass', name: 'BASS', color: '#FF6B1A', kind: 'gut', params: { model: gutModel }, volume: -7, pan: 0, parts: gutParts() },
   { id: 'drums', name: 'DRUMS', color: '#FFD21F', kind: 'skin', params: {}, volume: -12, pan: 0, parts: skinParts(), loops: { CURRENT: 2, WIDENING: 1 } },
   { id: 'cello', name: 'CELLO', color: '#C9895B', kind: 'bow', params: CELLO_BASE, volume: -7, pan: -0.2, parts: celloParts(), lanes: cello() },
-  { id: 'strings', name: 'STRINGS', color: '#9B5CFF', kind: 'bow', params: { model: 7, identity: 37, distance: 55, air: 50, spread: 75, dynamic: 30 }, volume: -9, pan: 0.1, parts: stringsParts(), lanes: strings() },
-  // PLACEHOLDER (BREATH): BREATH-ID the kind and the bass clarinet model (param id and value).
-  { id: 'clarinet', name: 'BASS CL', color: '#1FD18A', kind: BREATH ? 'breath' : null, params: {}, volume: -6, pan: 0.25, parts: BREATH ? clarinetParts() : {} },
-  // PLACEHOLDER (BRASS): BRASS-ID the kind, the Four Horns model and the solo horn model (param ids and values).
-  { id: 'horns', name: 'HORNS', color: '#3D7BFF', kind: BRASS ? 'brass' : null, params: {}, volume: -9, pan: -0.15, parts: BRASS ? hornsParts() : {}, lanes: BRASS ? horns() : [] },
-  { id: 'horn', name: 'HORN', color: '#19D3E6', kind: BRASS ? 'brass' : null, params: {}, volume: -8, pan: -0.25, parts: BRASS ? hornParts() : {} },
+  { id: 'strings', name: 'STRINGS', color: '#9B5CFF', kind: 'bow', params: { model: 7, identity: 37, distance: 55, air: 50, spread: 75, dynamic: 30 }, volume: -6, pan: 0.1, parts: stringsParts(), lanes: strings() },
+  { id: 'clarinet', name: 'BASS CL', color: '#1FD18A', kind: 'breath', params: { model: bassClarinet }, volume: -12, pan: 0.25, parts: clarinetParts() },
+  { id: 'horns', name: 'HORNS', color: '#3D7BFF', kind: 'brass', params: { model: fourHorns, dynamic: 5 }, volume: -24, pan: -0.15, parts: hornsParts(), lanes: horns() },
+  { id: 'horn', name: 'HORN', color: '#19D3E6', kind: 'brass', params: { model: distantHorn, dynamic: 55 }, volume: -6, pan: -0.25, parts: hornParts() },
 ];
 
 // ---------------------------------------------------------------- the project
@@ -380,10 +393,10 @@ export function compose(): Project {
       lane.push({ id: `rgn-${p.id}-${s.name.toLowerCase()}`, slot: row, startTick: s.bar * BAR, lengthTicks: s.bars * BAR, offsetTicks: 0 });
     });
     lanes.push(lane);
-    const instrument: DeviceRef | null = p.kind ? { id: `dev-${p.id}`, kind: p.kind, params: p.params } : null;
+    const instrument: DeviceRef = { id: `dev-${p.id}`, kind: p.kind, params: p.params };
     return { id: `trk-${p.id}`, name: p.name, color: p.color, instrument, effects: [], volume: p.volume, pan: p.pan, mute: false, solo: false, slots, editor: p.kind === 'skin' ? 'steps' : 'roll' } satisfies Track;
   });
-  const automation = PARTS.flatMap((p) => (p.kind ? p.lanes ?? [] : []));
+  const automation = PARTS.flatMap((p) => p.lanes ?? []);
   const end = SECTIONS.at(-1)!.bar + SECTIONS.at(-1)!.bars;
   const project: Project = {
     format: PROJECT_FORMAT,
@@ -422,6 +435,13 @@ function assertPassages(p: Project): void {
   eq('§8.10 in Bend', pitches('cello', 2, (n) => n.tick < at(4)), '50 53 52');
   const cell = track('cello').slots[2]!.notes;
   if (Math.abs(cell[0]!.dur - S(8.05)) > 1) throw new Error('§8.10: D3 is held eight seconds');
+  eq('§9.9 in Bend', pitches('clarinet', 2), '62 60 58 57');
+  eq('§12.13 at bar 33', pitches('horns', 3, (n) => n.tick === at(8)), '50 57 62 65');
+  if (track('horns').slots[3]!.notes.filter((n) => n.tick === at(8)).some((n) => n.dur !== S(HORN_SECONDS))) throw new Error('§12.13: the chord is held twelve seconds');
+  const held = track('strings').slots[3]!.notes.filter((n) => n.tick <= at(8) && n.tick + n.dur >= at(8) + S(HORN_SECONDS)).map((n) => n.pitch).join(' ');
+  eq('§12.13: behind a sustained D minor string chord', held, '50 57 62 65 69');
+  const kinds = new Set(p.tracks.map((t) => t.instrument?.kind));
+  if (['piano', 'bow', 'breath', 'gut', 'skin', 'brass'].some((k) => !kinds.has(k)) || kinds.size !== 6) throw new Error(`§18: the six instruments, and only them: ${[...kinds].join(',')}`);
   const drums = track('drums').slots[3]!;
   if (drums.lengthTicks !== BAR || drums.notes.length !== 3 + 2 + 4 + 14 + 2) throw new Error(`§11.19: one bar of the pattern, ${drums.notes.length} strokes`);
   const reg = p.arrangement!.lanes[PARTS.findIndex((x) => x.id === 'drums')]!.find((r) => r.slot === 3)!;
@@ -433,5 +453,5 @@ function assertPassages(p: Project): void {
 if (process.argv[1]?.endsWith('compose.ts')) {
   const out = process.argv[2] ?? join('docs/instruments/river', 'where-the-river-widens.wubl.json');
   writeFileSync(out, `${JSON.stringify(compose(), null, 1)}\n`);
-  console.log(`wrote ${out}${BREATH ? '' : ' (BREATH placeholder)'}${BRASS ? '' : ' (BRASS placeholder)'}`);
+  console.log(`wrote ${out}`);
 }

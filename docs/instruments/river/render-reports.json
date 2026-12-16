@@ -49,7 +49,7 @@
       "track": 5,
       "name": "STRINGS",
       "summary": {
-        "inferred": 45,
+        "inferred": 41,
         "adjusted": 0,
         "infeasible": 0,
         "limited": 1
@@ -61,6 +61,39 @@
           "second": 93.33
         }
       ]
+    },
+    {
+      "track": 6,
+      "name": "BASS CL",
+      "summary": {
+        "inferred": 21,
+        "adjusted": 0,
+        "infeasible": 0,
+        "limited": 0
+      },
+      "entries": []
+    },
+    {
+      "track": 7,
+      "name": "HORNS",
+      "summary": {
+        "inferred": 24,
+        "adjusted": 0,
+        "infeasible": 0,
+        "limited": 0
+      },
+      "entries": []
+    },
+    {
+      "track": 8,
+      "name": "HORN",
+      "summary": {
+        "inferred": 5,
+        "adjusted": 0,
+        "infeasible": 0,
+        "limited": 0
+      },
+      "entries": []
     }
   ]
 }

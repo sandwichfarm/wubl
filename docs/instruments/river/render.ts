@@ -25,12 +25,11 @@ import { definition as piano } from '../../../devices/piano/src/device.ts';
 import { definition as gut } from '../../../devices/gut/src/device.ts';
 import { definition as skin } from '../../../devices/skin/src/device.ts';
 import { definition as bow } from '../../../devices/bow/src/device.ts';
-// PLACEHOLDER: BREATH and BRASS, once merged in.
-// import { definition as breath } from '../../../devices/breath/src/device.ts';
-// import { definition as brass } from '../../../devices/brass/src/device.ts';
+import { definition as breath } from '../../../devices/breath/src/device.ts';
+import { definition as brass } from '../../../devices/brass/src/device.ts';
 
 /** The six instruments, by bundled device id. Nothing else may play in this piece. */
-const DEVICES: Record<string, DeviceDefinition> = { piano, gut, skin, bow /* , breath, brass */ };
+const DEVICES: Record<string, DeviceDefinition> = { piano, gut, skin, bow, breath, brass };
 
 const SR = 48000;
 const BLOCK = 128;
@@ -51,7 +50,7 @@ interface Voice { readonly track: number; readonly name: string; readonly id: st
 const voices: Voice[] = [];
 project.tracks.forEach((t, i) => {
   const ref = t.instrument;
-  if (!ref) { console.log(`track ${i + 1} ${t.name}: no instrument (placeholder), silent`); return; }
+  if (!ref) throw new Error(`track ${i + 1} ${t.name}: no instrument`);
   const def = DEVICES[ref.kind];
   if (!def) throw new Error(`track ${i + 1} ${t.name}: ${ref.kind} is not one of the six instruments`);
   const replies: Voice['replies'] = [];

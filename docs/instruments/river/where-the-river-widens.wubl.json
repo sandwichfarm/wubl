@@ -2155,7 +2155,7 @@
     }
    },
    "effects": [],
-   "volume": -9,
+   "volume": -6,
    "pan": 0.1,
    "mute": false,
    "solo": false,
@@ -2601,17 +2601,155 @@
    "id": "trk-clarinet",
    "name": "BASS CL",
    "color": "#1FD18A",
-   "instrument": null,
+   "instrument": {
+    "id": "dev-clarinet",
+    "kind": "breath",
+    "params": {
+     "model": 3
+    }
+   },
    "effects": [],
-   "volume": -6,
+   "volume": -12,
    "pan": 0.25,
    "mute": false,
    "solo": false,
    "slots": [
     null,
     null,
-    null,
-    null,
+    {
+     "id": "clip-clarinet-bend",
+     "name": "BEND",
+     "lengthTicks": 30720,
+     "notes": [
+      {
+       "tick": 15360,
+       "dur": 2016,
+       "pitch": 62,
+       "vel": 0.62
+      },
+      {
+       "tick": 17318,
+       "dur": 2534,
+       "pitch": 60,
+       "vel": 0.6
+      },
+      {
+       "tick": 20141,
+       "dur": 1555,
+       "pitch": 58,
+       "vel": 0.6
+      },
+      {
+       "tick": 21696,
+       "dur": 2074,
+       "pitch": 57,
+       "vel": 0.58
+      }
+     ]
+    },
+    {
+     "id": "clip-clarinet-widening",
+     "name": "WIDENING",
+     "lengthTicks": 122880,
+     "notes": [
+      {
+       "tick": 61440,
+       "dur": 1968,
+       "pitch": 57,
+       "vel": 0.3
+      },
+      {
+       "tick": 63360,
+       "dur": 1968,
+       "pitch": 62,
+       "vel": 0.3
+      },
+      {
+       "tick": 65280,
+       "dur": 2160,
+       "pitch": 65,
+       "vel": 0.3
+      },
+      {
+       "tick": 68160,
+       "dur": 1008,
+       "pitch": 62,
+       "vel": 0.3
+      },
+      {
+       "tick": 69120,
+       "dur": 1968,
+       "pitch": 64,
+       "vel": 0.3
+      },
+      {
+       "tick": 71040,
+       "dur": 1200,
+       "pitch": 60,
+       "vel": 0.3
+      },
+      {
+       "tick": 72960,
+       "dur": 1968,
+       "pitch": 60,
+       "vel": 0.3
+      },
+      {
+       "tick": 74880,
+       "dur": 1008,
+       "pitch": 55,
+       "vel": 0.3
+      },
+      {
+       "tick": 75840,
+       "dur": 480,
+       "pitch": 57,
+       "vel": 0.3
+      },
+      {
+       "tick": 76800,
+       "dur": 1968,
+       "pitch": 57,
+       "vel": 0.3
+      },
+      {
+       "tick": 78720,
+       "dur": 1968,
+       "pitch": 62,
+       "vel": 0.3
+      },
+      {
+       "tick": 80640,
+       "dur": 1968,
+       "pitch": 65,
+       "vel": 0.3
+      },
+      {
+       "tick": 82560,
+       "dur": 1200,
+       "pitch": 67,
+       "vel": 0.3
+      },
+      {
+       "tick": 84480,
+       "dur": 2928,
+       "pitch": 64,
+       "vel": 0.3
+      },
+      {
+       "tick": 87360,
+       "dur": 1008,
+       "pitch": 60,
+       "vel": 0.3
+      },
+      {
+       "tick": 88320,
+       "dur": 2880,
+       "pitch": 62,
+       "vel": 0.3
+      }
+     ]
+    },
     null,
     null,
     null,
@@ -2623,9 +2761,16 @@
    "id": "trk-horns",
    "name": "HORNS",
    "color": "#3D7BFF",
-   "instrument": null,
+   "instrument": {
+    "id": "dev-horns",
+    "kind": "brass",
+    "params": {
+     "model": 1,
+     "dynamic": 5
+    }
+   },
    "effects": [],
-   "volume": -9,
+   "volume": -24,
    "pan": -0.15,
    "mute": false,
    "solo": false,
@@ -2633,7 +2778,157 @@
     null,
     null,
     null,
-    null,
+    {
+     "id": "clip-horns-widening",
+     "name": "WIDENING",
+     "lengthTicks": 122880,
+     "notes": [
+      {
+       "tick": 30720,
+       "dur": 13824,
+       "pitch": 50,
+       "vel": 1
+      },
+      {
+       "tick": 30720,
+       "dur": 13824,
+       "pitch": 57,
+       "vel": 1
+      },
+      {
+       "tick": 30720,
+       "dur": 13824,
+       "pitch": 62,
+       "vel": 1
+      },
+      {
+       "tick": 30720,
+       "dur": 13824,
+       "pitch": 65,
+       "vel": 1
+      },
+      {
+       "tick": 92160,
+       "dur": 7738,
+       "pitch": 50,
+       "vel": 0.3
+      },
+      {
+       "tick": 92160,
+       "dur": 3898,
+       "pitch": 57,
+       "vel": 0.3
+      },
+      {
+       "tick": 92160,
+       "dur": 7738,
+       "pitch": 62,
+       "vel": 0.3
+      },
+      {
+       "tick": 92160,
+       "dur": 7738,
+       "pitch": 65,
+       "vel": 0.3
+      },
+      {
+       "tick": 96000,
+       "dur": 3898,
+       "pitch": 58,
+       "vel": 0.3
+      },
+      {
+       "tick": 99840,
+       "dur": 7738,
+       "pitch": 52,
+       "vel": 0.3
+      },
+      {
+       "tick": 99840,
+       "dur": 3898,
+       "pitch": 57,
+       "vel": 0.3
+      },
+      {
+       "tick": 99840,
+       "dur": 7738,
+       "pitch": 60,
+       "vel": 0.3
+      },
+      {
+       "tick": 99840,
+       "dur": 7738,
+       "pitch": 64,
+       "vel": 0.3
+      },
+      {
+       "tick": 103680,
+       "dur": 3898,
+       "pitch": 55,
+       "vel": 0.3
+      },
+      {
+       "tick": 107520,
+       "dur": 7738,
+       "pitch": 50,
+       "vel": 0.3
+      },
+      {
+       "tick": 107520,
+       "dur": 3898,
+       "pitch": 57,
+       "vel": 0.3
+      },
+      {
+       "tick": 107520,
+       "dur": 7738,
+       "pitch": 62,
+       "vel": 0.3
+      },
+      {
+       "tick": 107520,
+       "dur": 7738,
+       "pitch": 65,
+       "vel": 0.3
+      },
+      {
+       "tick": 111360,
+       "dur": 3898,
+       "pitch": 58,
+       "vel": 0.3
+      },
+      {
+       "tick": 115200,
+       "dur": 7680,
+       "pitch": 52,
+       "vel": 0.3
+      },
+      {
+       "tick": 115200,
+       "dur": 3898,
+       "pitch": 57,
+       "vel": 0.3
+      },
+      {
+       "tick": 115200,
+       "dur": 7680,
+       "pitch": 60,
+       "vel": 0.3
+      },
+      {
+       "tick": 115200,
+       "dur": 7680,
+       "pitch": 64,
+       "vel": 0.3
+      },
+      {
+       "tick": 119040,
+       "dur": 3840,
+       "pitch": 55,
+       "vel": 0.3
+      }
+     ]
+    },
     null,
     null,
     null,
@@ -2645,9 +2940,16 @@
    "id": "trk-horn",
    "name": "HORN",
    "color": "#19D3E6",
-   "instrument": null,
+   "instrument": {
+    "id": "dev-horn",
+    "kind": "brass",
+    "params": {
+     "model": 0,
+     "dynamic": 55
+    }
+   },
    "effects": [],
-   "volume": -8,
+   "volume": -6,
    "pan": -0.25,
    "mute": false,
    "solo": false,
@@ -2656,7 +2958,43 @@
     null,
     null,
     null,
-    null,
+    {
+     "id": "clip-horn-mouth",
+     "name": "MOUTH",
+     "lengthTicks": 38400,
+     "notes": [
+      {
+       "tick": 5760,
+       "dur": 1920,
+       "pitch": 57,
+       "vel": 0.4
+      },
+      {
+       "tick": 7680,
+       "dur": 2880,
+       "pitch": 62,
+       "vel": 0.42
+      },
+      {
+       "tick": 13440,
+       "dur": 1920,
+       "pitch": 65,
+       "vel": 0.4
+      },
+      {
+       "tick": 15360,
+       "dur": 1920,
+       "pitch": 64,
+       "vel": 0.38
+      },
+      {
+       "tick": 17280,
+       "dur": 5760,
+       "pitch": 62,
+       "vel": 0.36
+      }
+     ]
+    },
     null,
     null,
     null
@@ -2775,9 +3113,40 @@
      "offsetTicks": 0
     }
    ],
-   [],
-   [],
-   []
+   [
+    {
+     "id": "rgn-clarinet-bend",
+     "slot": 2,
+     "startTick": 61440,
+     "lengthTicks": 30720,
+     "offsetTicks": 0
+    },
+    {
+     "id": "rgn-clarinet-widening",
+     "slot": 3,
+     "startTick": 92160,
+     "lengthTicks": 122880,
+     "offsetTicks": 0
+    }
+   ],
+   [
+    {
+     "id": "rgn-horns-widening",
+     "slot": 3,
+     "startTick": 92160,
+     "lengthTicks": 122880,
+     "offsetTicks": 0
+    }
+   ],
+   [
+    {
+     "id": "rgn-horn-mouth",
+     "slot": 4,
+     "startTick": 215040,
+     "lengthTicks": 38400,
+     "offsetTicks": 0
+    }
+   ]
   ],
   "loop": {
    "startTick": 0,
@@ -3355,11 +3724,11 @@
      },
      {
       "tick": 115200,
-      "value": 55
+      "value": 40
      },
      {
       "tick": 138240,
-      "value": 55
+      "value": 40
      },
      {
       "tick": 184320,
@@ -3368,6 +3737,40 @@
      {
       "tick": 199680,
       "value": 72
+     },
+     {
+      "tick": 215040,
+      "value": 45
+     }
+    ]
+   },
+   {
+    "device": "dev-horns",
+    "param": "dynamic",
+    "points": [
+     {
+      "tick": 122880,
+      "value": 5
+     },
+     {
+      "tick": 129792,
+      "value": 55
+     },
+     {
+      "tick": 136704,
+      "value": 25
+     },
+     {
+      "tick": 184320,
+      "value": 25
+     },
+     {
+      "tick": 199680,
+      "value": 85
+     },
+     {
+      "tick": 207360,
+      "value": 85
      },
      {
       "tick": 215040,

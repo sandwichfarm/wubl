@@ -7,7 +7,7 @@
   "mix": {
     "whole": {
       "peak": -8.5,
-      "rms": -33.9
+      "rms": -33
     },
     "sections": {
       "SOURCE": {
@@ -20,15 +20,15 @@
       },
       "BEND": {
         "peak": -8.5,
-        "rms": -32.4
+        "rms": -30.9
       },
       "WIDENING": {
-        "peak": -10.7,
-        "rms": -32.5
+        "peak": -10.9,
+        "rms": -31.6
       },
       "MOUTH": {
         "peak": -13.7,
-        "rms": -43.2
+        "rms": -42.7
       }
     }
   },
@@ -162,8 +162,8 @@
       "name": "STRINGS",
       "notes": 70,
       "whole": {
-        "peak": -19.7,
-        "rms": -43.2
+        "peak": -15.4,
+        "rms": -41.8
       },
       "sections": {
         "SOURCE": {
@@ -179,12 +179,105 @@
           "rms": null
         },
         "WIDENING": {
-          "peak": -19.7,
-          "rms": -39.9
+          "peak": -15.4,
+          "rms": -38.6
         },
         "MOUTH": {
-          "peak": -30,
-          "rms": -71
+          "peak": -27.2,
+          "rms": -67.5
+        }
+      }
+    },
+    {
+      "track": 6,
+      "name": "BASS CL",
+      "notes": 20,
+      "whole": {
+        "peak": -20.4,
+        "rms": -41.5
+      },
+      "sections": {
+        "SOURCE": {
+          "peak": null,
+          "rms": null
+        },
+        "CURRENT": {
+          "peak": null,
+          "rms": null
+        },
+        "BEND": {
+          "peak": -20.4,
+          "rms": -36.1
+        },
+        "WIDENING": {
+          "peak": -24.8,
+          "rms": -40.5
+        },
+        "MOUTH": {
+          "peak": null,
+          "rms": null
+        }
+      }
+    },
+    {
+      "track": 7,
+      "name": "HORNS",
+      "notes": 24,
+      "whole": {
+        "peak": -24.7,
+        "rms": -55.1
+      },
+      "sections": {
+        "SOURCE": {
+          "peak": null,
+          "rms": null
+        },
+        "CURRENT": {
+          "peak": null,
+          "rms": null
+        },
+        "BEND": {
+          "peak": null,
+          "rms": null
+        },
+        "WIDENING": {
+          "peak": -24.7,
+          "rms": -51.8
+        },
+        "MOUTH": {
+          "peak": -49.4,
+          "rms": -86.5
+        }
+      }
+    },
+    {
+      "track": 8,
+      "name": "HORN",
+      "notes": 5,
+      "whole": {
+        "peak": -34.7,
+        "rms": -59.5
+      },
+      "sections": {
+        "SOURCE": {
+          "peak": null,
+          "rms": null
+        },
+        "CURRENT": {
+          "peak": null,
+          "rms": null
+        },
+        "BEND": {
+          "peak": null,
+          "rms": null
+        },
+        "WIDENING": {
+          "peak": null,
+          "rms": null
+        },
+        "MOUTH": {
+          "peak": -34.7,
+          "rms": -52
         }
       }
     }
