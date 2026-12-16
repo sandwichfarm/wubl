@@ -317,7 +317,7 @@ export const AUDIO_TOOLS: readonly AgentTool[] = [
           const id = resolveSample(store, a.sample);
           const traits = await store.audioWork.traits(id);
           const info = store.audioWork.info(id);
-          return { sample: id, name: info?.name ?? null, seconds: info ? secs(info.frames) : null, traits: traitsOut(traits ?? undefined), about: info?.about ?? null, ...(info?.editOf ? { edit_of: info.editOf } : {}), used_by: usedBy(store, id) };
+          return { sample: id, name: info?.name ?? null, seconds: info ? secs(info.frames) : null, traits: traitsOut(traits ?? undefined), about: info?.about ?? null, ...(info?.editOf ? { edit_of: info.editOf } : {}), ...(info?.generated ? { generated: info.generated } : {}), used_by: usedBy(store, id) };
         }
         case 'describe': {
           const id = resolveSample(store, a.sample);
