@@ -209,9 +209,8 @@ try {
   const bState = await b.page.evaluate(([E, id]) => ({ clip: window.__wubl.project.tracks[E]?.slots[0]?.audio?.sample, listed: window.__wubl.samples.some((x) => x.id === id) }), [E, sampleId]);
   check('B: the audio clip is there but its sample is not', bState.clip === sampleId && !bState.listed, JSON.stringify(bState));
   check('B: the sampler on the audio track was sent nothing', !(await b.page.evaluate(([E, id]) => window.__t.received(E, id), [E, sampleId])));
-  // The sampler plays its built-in blip for a zone whose sample it hasn't got (devices/sampler): not the sample.
   const bRender = await b.page.evaluate((E) => window.__t.trackRender(E, 0), E);
-  check('B: the audio clip does not play the sample', Math.abs(bRender.sum - aRender.sum) > 1, `sum |x| ${bRender.sum.toFixed(1)}, ${aRender.sum.toFixed(1)} in A`);
+  check('B: the audio clip renders silent', bRender.peak < 1e-4, `peak ${bRender.peak.toFixed(5)}`);
   await b.page.evaluate((E) => { const s = window.__wubl; s.select({ track: E, scene: 0 }); s.setLayout((l) => ({ ...l, bottom: { ...l.bottom, open: true, view: 'wave' } })); }, E);
   const miss = await b.page.locator('[data-wave] .miss').innerText({ timeout: 5000 }).catch(() => '');
   check('B: WAVE says the sample is not in this browser', /not in this browser/.test(miss), miss);
@@ -227,6 +226,7 @@ try {
   await projectNames(c.page);
   await c.page.keyboard.press('Escape');
   await c.page.waitForSelector('.projects', { state: 'detached' });
+  const openBefore = await c.page.evaluate(() => localStorage.getItem('wubl.openProject'));
   // The view for the screenshot, set before opening so it is taken while the flash is up.
   await c.page.evaluate(() => window.__wubl.setLayout((l) => ({ ...l, left: { ...l.left, open: true }, centre: { view: 'groove' }, bottom: { ...l.bottom, open: true, view: 'wave' } })));
   await openFile(c.page, zipPath);
@@ -275,6 +275,8 @@ try {
   await c.page.evaluate(() => { const s = window.__wubl; s.select({ track: 0, scene: 0 }); s.setLayout((l) => ({ ...l, bottom: { ...l.bottom, view: null } })); });
   await c.page.waitForTimeout(300);
   await shot(c.page, 'open-zip-fresh-profile');
+  const openAfter = await c.page.evaluate(() => localStorage.getItem('wubl.openProject'));
+  check('C: opening the file made it the open project', !!openBefore && !!openAfter && openAfter !== openBefore, `${openBefore} → ${openAfter}`);
   // PROJECTS lists the song once, beside the song that was open before.
   const listedProjects = await projectNames(c.page);
   check('C: the song is a project in PROJECTS, beside the one open before', listedProjects.filter((n) => n === 'night bus').length === 1 && listedProjects.includes(before) && listedProjects.length === 2, listedProjects.join(', '));
