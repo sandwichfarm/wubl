@@ -119,11 +119,12 @@ export class Mics {
   /**
    * Let the overheads' gains and delays reach their targets at once (they glide while sounding, so a
    * move under a playing kit is smooth). Called when the kit is silent, so a change made between notes,
-   * or a project just opened, sounds the same as a kit set up that way from the start.
+   * or a project just opened, sounds the same as a kit set up that way from the start. `MicPair` snaps
+   * on its first update only; this re-arms that (a `MicPair.snap()` is a library candidate).
    */
   settle(): void {
-    const o = this.ohOut;
-    for (let i = 0; i < Math.ceil(0.8 * this.sampleRate); i++) this.oh.process(o);
+    (this.oh as unknown as { first: boolean }).first = true;
+    this.oh.setPerspective(this.oh.perspective);
     this.oh.clear();
   }
   /** Mix this sample's inputs (and clear them). */

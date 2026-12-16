@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { checkPerformance, type DrummerSettings, type Hit } from '../src/drummer.ts';
+import { AcousticIdentity } from '@wubl/device';
+import { Drummer, checkPerformance, type DrummerSettings, type Hit, type Stroke } from '../src/drummer.ts';
 import { V } from '../src/params.ts';
 import { definition, createSkin } from '../src/device.ts';
 import { renderDevice } from '@wubl/device/verify';
@@ -51,7 +52,7 @@ describe('skin: the drummer (§11.11–§11.13), checked without rendering', () 
       const adjusted = report.entries.filter((e) => e.kind === 'adjusted');
       expect(adjusted.length).toBeGreaterThanOrEqual(changes);
       expect(adjusted.length).toBeGreaterThan(0);
-      for (const e of adjusted) { expect(e.mode).toBe(m === 1 ? 'ASSIST' : 'HUMAN'); expect(e.frame).toBeTypeOf('number'); expect(e.bar).toBeTypeOf('number'); }
+      for (const e of adjusted) { expect(e.mode).toBe(m === 1 ? 'ASSIST' : 'HUMAN'); expect(e.frame).toBeTypeOf('number'); expect(e.bar).toBeUndefined(); }
       if (m === 2) { expect(report.summary.infeasible).toBe(0); expect(adjusted.every((e) => !/as written/.test(e.detail))).toBe(true); }
       console.log(`${m === 1 ? 'ASSIST' : 'HUMAN'}: ${report.entries.map((e) => `${e.kind}: ${e.detail}`).join(' | ')}`);
     }
@@ -117,6 +118,31 @@ describe('skin: the drummer in the device', () => {
     const r = renderDevice(definition, [{ t: 4800, kind: 'on', note: 36 + V.SNARE, vel: 0.8 }], { seconds: 0.3, params: { pocket: 100 } });
     let first = -1; for (let i = 0; i < r.L.length; i++) if (r.L[i] !== 0 || r.R[i] !== 0) { first = i; break; }
     expect(first).toBe(4800);
+  });
+
+  it('live input, PLAIN notes and a phrase\'s first stroke never move, even in HUMAN when a limb is late', () => {
+    const d = new Drummer(SR, () => new AcousticIdentity(42, 'skin'));
+    const human = mode(2);
+    const strokes: Stroke[] = [];
+    // The same hand asked for SNARE then TOM 50 ms apart, several times, as live input.
+    for (let k = 0; k < 4; k++) {
+      const f = k * SR;
+      strokes.push(...d.resolve([hit(0, V.SNARE, 0.8, { frame: f, hand: 2, phraseMs: 1000 * k + 10 })], human, BPM, false));
+      strokes.push(...d.resolve([hit(0, V.TOM, 0.8, { frame: f + 2400, hand: 2, phraseMs: 1000 * k + 60 })], human, BPM, false));
+    }
+    expect(strokes.every((s) => s.delay === 0)).toBe(true);
+    const adj = d.player.report.report().entries.filter((e) => e.kind === 'adjusted');
+    expect(adj.length).toBeGreaterThan(0);
+    for (const e of adj) expect(e.detail).toMatch(/on time but softer/);
+    // Scheduled, the same notes wait for the hand.
+    const d2 = new Drummer(SR, () => new AcousticIdentity(42, 'skin'));
+    d2.resolve([hit(0, V.SNARE, 0.8, { frame: SR, hand: 2, phraseMs: 500 })], human, BPM, true);
+    const late = d2.resolve([hit(0, V.TOM, 0.8, { frame: SR + 2400, hand: 2, phraseMs: 550, art: 17 })], human, BPM, true);
+    expect(late[0]!.delay).toBe(0); // PLAIN
+    const d3 = new Drummer(SR, () => new AcousticIdentity(42, 'skin'));
+    d3.resolve([hit(0, V.SNARE, 0.8, { frame: SR, hand: 2, phraseMs: 500 })], { ...human, pocket: 0, life: 0 }, BPM, true);
+    const waits = d3.resolve([hit(0, V.TOM, 0.8, { frame: SR + 2400, hand: 2, phraseMs: 550 })], { ...human, pocket: 0, life: 0 }, BPM, true);
+    expect(waits[0]!.delay).toBeGreaterThan(0);
   });
 
   it('reports reach the device\'s collector, in HUMAN, for an impossible chord', () => {

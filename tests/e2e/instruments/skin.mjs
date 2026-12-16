@@ -24,7 +24,7 @@ function notes() {
   return out;
 }
 
-export async function run({ root, check, open }) {
+export async function run({ url, root, browser, check, open }) {
   const shots = join(root, 'docs/instruments/skin');
   const { page, errors } = await open();
   const ev = (fn, arg) => page.evaluate(fn, arg);
@@ -97,4 +97,53 @@ export async function run({ root, check, open }) {
   console.log('INFO  wrote docs/instruments/skin/skin-surface.png, skin-params.png, skin-studio.png');
 
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
+
+  await agentCheck({ url, browser, check });
+}
+
+/**
+ * The agent checks a part with SKIN (protocol 0.5): a HUMAN drummer asked for four hand strokes at once on
+ * bar 2 beat 3 leaves some out, and the report places them there (bars and beats from the clip start).
+ */
+async function agentCheck({ url, browser, check }) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  try {
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    await page.addInitScript(() => { const tools = new Map(); window.__mc = { tools }; document.modelContext = { registerTool(t) { tools.set(t.name, t); return Promise.resolve(); } }; });
+    await page.goto(`${url}?starter`);
+    await page.evaluate(() => { indexedDB.deleteDatabase('wubl'); indexedDB.deleteDatabase('wubl-modules'); localStorage.clear(); });
+    await page.reload();
+    await page.mouse.click(700, 450);
+    await page.waitForFunction(() => window.__wubl?.devices.length > 0 && window.__wubl.devices.every((d) => d.status === 'streaming'), null, { timeout: 20000 });
+    const ev = (fn, arg) => page.evaluate(fn, arg);
+    await ev(() => { const s = window.__wubl; if (s.playing) s.togglePlay(); s.track = 4; while (s.selectedTrack.effects.length) s.removeDevice(4, 1); s.addDevice('skin', 4); });
+    await page.waitForFunction(() => window.__wubl.devices.some((d) => d.kind === 'skin' && d.status === 'streaming'), null, { timeout: 20000 });
+    await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'agent' } })));
+    await page.locator('[data-agent] details.set summary', { hasText: 'CONNECT AN AGENT' }).click();
+    await page.locator('[data-webmcp-on]').click();
+    await page.waitForFunction(() => window.__mc.tools.size > 0);
+    const tool = async (name, input) => {
+      const out = await ev(async ([n, i]) => { try { return await window.__mc.tools.get(`wubl_${n}`).execute(i); } catch (e) { return JSON.stringify({ thrown: String(e?.message ?? e) }); } }, [name, input]);
+      try { return JSON.parse(out); } catch { return { raw: String(out) }; }
+    };
+    const desc = await tool('describe_module', { track: 5, chain: 0 });
+    check('describe_module shows SKIN\'s performance', desc.performance?.reports === true && desc.performance?.performer?.mode === 'FREE', JSON.stringify(desc.performance ?? {}).slice(0, 160));
+    await tool('set_param', { track: 5, chain: 0, param: 'performer', value: 2 });
+    const part = [
+      { start: 1, length: 0.25, pitch: 36, velocity: 0.8 }, { start: 2, length: 0.25, pitch: 37, velocity: 0.8 },
+      ...[38, 37, 42, 46].map((pitch) => ({ start: 6, length: 0.25, pitch, velocity: 0.7 })),
+    ];
+    const wc = await tool('write_clip', { track: 5, slot: 2, bars: 2, notes: part });
+    check('write_clip writes the part', wc.ok === true, JSON.stringify(wc).slice(0, 120));
+    const r = await tool('check_performance', { track: 5, slot: 2 });
+    const adj = (r.entries ?? []).filter((e) => e.kind === 'adjusted');
+    console.log(`INFO  check_performance: ${JSON.stringify(r.summary)} ${adj.map((e) => `${e.bar}.${e.beat} ${e.note}: ${e.detail}`).join(' | ')}`);
+    check('HUMAN: the four-hand chord is adjusted, and each entry says so', adj.length > 0 && adj.every((e) => e.mode === 'HUMAN'), JSON.stringify(r.summary));
+    check('the entries sit where the chord was written (bar 2, beat 3)', adj.length > 0 && adj.every((e) => e.bar === 2 && e.beat === 3), adj.map((e) => `${e.bar}.${e.beat}`).join(' '));
+    check('no page errors (agent check)', errors.length === 0, errors.slice(0, 3).join(' | '));
+  } finally {
+    await context.close();
+  }
 }

@@ -114,9 +114,9 @@ export class Drummer {
     this.lastSnare = -1e12; this.lastTom = -1e12; this.fillN = 0; this.told.clear(); this.phraseFrame = -1;
   }
 
-  private where(h: Hit, bpm: number): EntryAt {
-    const beats = (h.phraseMs / 60000) * bpm;
-    return { note: 36 + h.voice, frame: h.frame, bar: Math.floor(beats / 4) + 1, beat: Math.round(((beats % 4) + 1) * 100) / 100 };
+  /** Where an entry happened: the note and its frame. The host places it by bar and beat in the clip. */
+  private where(h: Hit, _bpm: number): EntryAt {
+    return { note: 36 + h.voice, frame: h.frame };
   }
 
   private infer(key: string, detail: string, at: EntryAt): void {
@@ -193,7 +193,7 @@ export class Drummer {
           // Three or more hand strokes at once (or two forced onto one hand).
           const other = used.get(st.limb)!;
           const victim = TIMEKEEPING.has(st.voice) || (!TIMEKEEPING.has(other.voice) && st.energy <= other.energy) ? st : other;
-          const at = this.where(h, bpm);
+          const at = this.where(hits[strokes.indexOf(victim)] ?? h, bpm);
           if (this.player.resolve({ ...at, detail: `${VOICES[st.voice]} and ${VOICES[other.voice]} need the ${st.limb === 'RH' ? 'right' : 'left'} hand at once, the other hand is busy`, adjustment: `${VOICES[victim.voice]} stroke left out`, severity: TIMEKEEPING.has(victim.voice) ? 'minor' : 'major', suggestion: `move ${VOICES[victim.voice]} off this beat or write it for a foot` })) victim.dropped = true;
           if (victim === other) used.set(st.limb, st);
         } else used.set(st.limb, st);
@@ -227,10 +227,14 @@ export class Drummer {
         } else {
           // Nothing else is free: a person plays it as soon as the limb arrives, or, when that is too
           // late to still be this note, leaves it out.
+          // Timing never moves for live input, PLAIN notes or a phrase's first stroke: there the stroke
+          // comes from wherever the stick is, softer.
           const wait = need - dtMs;
-          const fix = wait <= 25 ? `${VOICES[st.voice]} played ${wait.toFixed(0)} ms late, when the ${foot ? 'foot' : 'hand'} gets there` : `${VOICES[st.voice]} stroke left out`;
+          const fixed = !playing || art(h.art) === 'PLAIN' || h.phraseMs === 0;
+          const fix = wait > 25 ? `${VOICES[st.voice]} stroke left out` : fixed ? `${VOICES[st.voice]} played on time but softer, from wherever the ${foot ? 'beater' : 'stick'} is` : `${VOICES[st.voice]} played ${wait.toFixed(0)} ms late, when the ${foot ? 'foot' : 'hand'} gets there`;
           if (this.player.resolve({ ...at, detail: `${VOICES[st.voice]} is ${dtMs.toFixed(0)} ms after ${VOICES[prevV] ?? 'the last stroke'} on the same ${foot ? 'foot' : 'hand'} (needs ${need.toFixed(0)} ms)`, adjustment: fix, severity: 'major', suggestion: 'space the notes or give one to the other hand' })) {
-            if (wait <= 25) late[i] = wait; else { st.dropped = true; continue; }
+            if (wait > 25) { st.dropped = true; continue; }
+            if (fixed) st.energy *= 0.6; else late[i] = wait;
           }
         }
       }
