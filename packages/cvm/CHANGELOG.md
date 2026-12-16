@@ -1,5 +1,13 @@
 # @wubl/cvm
 
+## 0.10.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/protocol@0.10.0
+  - @wubl/sdk@0.10.0
+
 ## 0.9.0
 
 ### Patch Changes
