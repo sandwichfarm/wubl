@@ -1,6 +1,6 @@
 <script lang="ts">
   import { TICKS_PER_BAR as BAR, TICKS_PER_STEP as STEP, newId, emptyClip } from '@wubl/engine';
-  import { TORUS_SHAPES, torusBody, torusScene, type TorusAction, type TorusEvent, type TorusPattern } from '@wubl/protocol';
+  import { TORUS_SHAPES, torusBody, torusScene, type TorusAction, type TorusEvent, type TorusPattern } from '@wubl/device-torus/performance';
   import type { Store } from '../state.svelte.ts';
   import TorusFields from './TorusFields.svelte';
   import Tracker from './Tracker.svelte';

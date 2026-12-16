@@ -44,10 +44,11 @@ From the header comment of `packages/protocol/src/index.ts`.
 | 0.1 | the base protocol: the handshake (`hello` → `configure` → `ready`), one `block` per `render`, events at absolute frames; everything not listed under 0.2 or 0.3 | — |
 | 0.2 | per-note effects: `hello.noteFx` and the `fx` render event, sent at the note-on's frame after `param` events and before the `on`. Parameter locks, handled by the shell with plain `param` events | `noteFx: NoteFxSpec[]` |
 | 0.3 | sidechain input: `render.sidechain`, the same encoding and length as `block.pcm`, frame-aligned; absent means silence. Delivered to instruments | `sidechain: true` |
+| 0.5 | the `data` render event: module-defined data on the note clock, opaque to the protocol. It replaces the Torus-only `torus` kind | — (the shell sends it only to modules whose format it knows) |
 
 0.2 is backward compatible with 0.1 devices, and 0.3 with 0.1 and 0.2 devices: a 0.1 device declares no note FX and no sidechain, and receives neither.
 
-The `capture` message and the `torus` event kind serve the bundled Torus module; the header comment does not assign them to a version.
+The `capture` message serves modules that draw a surface; the header comment does not assign it to a version.
 
 ## Changing the protocol
 

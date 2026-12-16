@@ -1,4 +1,4 @@
-import type { TorusBody, TorusScene } from '@wubl/device';
+import type { TorusBody, TorusScene } from './performance.ts';
 import { binauralMixForVoice, eqCoefficients, listenerForZoom, polyphonyHeadroom, VOICE_PROFILES } from './instrument/audio.ts';
 import { midiToHz } from './instrument/theory.ts';
 import { INSTRUMENTS, type InstrumentId } from './instrument/types.ts';

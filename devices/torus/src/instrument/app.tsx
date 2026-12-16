@@ -1,6 +1,7 @@
 import { changesBetween } from "../record";
 import type { TorusPlayer } from "../player";
-import type { SurfaceApi, TorusScene, TorusSnapshot } from "@wubl/device";
+import type { SurfaceApi } from "@wubl/device";
+import type { TorusScene, TorusSnapshot } from "../performance.ts";
 import { session, stage } from "../device";
 import { bindControls, readSetup, saveSetup } from "../session";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";

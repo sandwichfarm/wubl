@@ -1,4 +1,5 @@
-/** Serializable performance data shared by the two clip editors and Torus.
+/** Torus's own performance format: serializable data shared by the studio's Torus clip editors, the engine's
+ * clip scheduler and the module. Not part of the device protocol: it travels as opaque `data` events.
  * A slot is a stable target even after a different body leaves the ring. */
 export const TORUS_SHAPES = ['sphere', 'triangle', 'box'] as const;
 export const TORUS_VOICES = ['glass', 'mallet', 'air', 'bell', 'string', 'organ', 'synth', 'bass', 'harp', 'brass', 'reed', 'choir', 'kalimba', 'pad', 'pulse'] as const;
@@ -82,4 +83,12 @@ export function validTorusPattern(v: unknown, length: number): v is TorusPattern
     if (!validTorusAction(e)) return false;
   }
   return true;
+}
+/** The module validates what arrives in a `data` event: the protocol leaves the payload opaque. */
+export function validTorusCommand(v: unknown): v is TorusCommand {
+  if (!record(v)) return false;
+  if (v.action === 'stop') return true;
+  if (v.action === 'begin') return (v.mode === 'reset' || v.mode === 'free') && validScene(v.scene)
+    && (v.reserved === undefined || (Array.isArray(v.reserved) && v.reserved.every(s => Number.isInteger(s) && between(s, 0, TORUS_LIMIT - 1))));
+  return validTorusAction(v);
 }

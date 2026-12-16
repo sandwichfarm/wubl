@@ -1,4 +1,4 @@
-import { TORUS_LIMIT, torusScene, type TorusBody, type TorusAction, type TorusCommand, type TorusScene, type TorusSnapshot } from '@wubl/device';
+import { TORUS_LIMIT, torusScene, type TorusBody, type TorusAction, type TorusCommand, type TorusScene, type TorusSnapshot } from './performance.ts';
 import { CavityWorld } from './instrument/cavity.ts';
 import { cavityAnchor, coastPose, pointToTorus, posePoint, stepPatternPose, type Vec3 } from './instrument/motion.ts';
 import { clampMerge, gridFromDetail, mergedNotes } from './instrument/theory.ts';
