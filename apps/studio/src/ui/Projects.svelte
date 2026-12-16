@@ -116,7 +116,7 @@
     <button disabled={!sel} onclick={() => startName('rename')}>RENAME</button>
     <button disabled={!sel} onclick={remove}>DELETE</button>
     <span class="gap"></span>
-    <button onclick={() => { onopenfile(); onclose(); }} title="open a .wubl.json or .wubl.zip file">OPEN FILE</button>
+    <button onclick={() => { onopenfile(); onclose(); }} title="open a song file (.wubl.zip or .wubl.json) as a new project; dropping one on the studio does the same">OPEN FILE</button>
     <button disabled={!sel} onclick={file} title="download the project file">FILE ⤓</button>
     <button disabled={!sel} onclick={share} title="copy the project file's text to the clipboard">SHARE</button>
   </div>

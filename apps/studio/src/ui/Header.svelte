@@ -34,7 +34,7 @@
       { label: 'Demo song', run: () => { store.replaceProject(demoProject()); store.usePreset('ARRANGE'); } },
       { label: 'Starter groove', run: () => { store.replaceProject(starterProject()); store.usePreset('COMPOSE'); } },
       { label: 'Projects…', hint: '⌘O', run: onprojects },
-      { label: 'Open file…', run: onopen },
+      { label: 'Open song file… (.wubl.zip, .wubl.json)', run: onopen },
       { label: 'Save', hint: '⌘S', run: onsave },
       { label: 'Import sample…', hint: '⌘I', run: onimport },
       { label: store.take ? 'Stop the take' : 'Record…', hint: '5', run: () => { if (store.take) void store.stopTake(); else store.openRecord(); } },

@@ -3,7 +3,7 @@
   import { BUILTIN_PRESETS, type LoadedModule, type Store } from '../state.svelte.ts';
   import { dragGesture, dragJustEnded, dropEl, openMenu, SEP } from './gesture.ts';
   import { moduleTarget } from './menus.ts';
-  import { audioFiles, carriesFiles, importFiles, pickSample } from './audio-ui.ts';
+  import { carriesFiles, dropFiles, importFiles, pickSample } from './audio-ui.ts';
   import { mb, type SampleInfo } from '../samples.ts';
 
   import { applyPreset, listPresets, preview, search, userPresets, type Hit } from '../presets.ts';
@@ -105,7 +105,7 @@
     e.preventDefault();
     e.stopPropagation();
     fileOver = false;
-    void importFiles(store, audioFiles(e.dataTransfer?.files));
+    void dropFiles(store, e.dataTransfer?.files, (files) => importFiles(store, files));
   }
 
   async function load() {

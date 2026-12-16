@@ -151,7 +151,7 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Project | New / demo / starter | FILE menu | `project.new` |  |
 | Project | Demo song | FILE › Demo song | `project.demo` |  |
 | Project | Starter groove | FILE › Starter groove | `project.starter` |  |
-| Project | Open a project file | FILE › Open… | `project.open` |  |
+| Project | Open a project file | FILE › Open song file…, or drop a .wubl.zip / .wubl.json on the studio | `project.open` |  |
 | Project | Save the project file | ⌘S | `project.save` |  |
 | Project | Export WAV | ⌘E, EXPORT | `project.export_audio` |  |
 | History | Undo | ⌘Z, ↶ | `history.undo` |  |

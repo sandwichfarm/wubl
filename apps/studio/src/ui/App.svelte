@@ -35,8 +35,8 @@
   import Wave from './Wave.svelte';
   import Record from './Record.svelte';
   import Bounce from './Bounce.svelte';
-  import { carriesFiles, picked, pickSample, registerPicker } from './audio-ui.ts';
-  import { downloadProject, openedNote, openSongFile, savedNote, saveVersion } from '../library.ts';
+  import { carriesFiles, dropFiles, openSong, picked, pickSample, registerPicker } from './audio-ui.ts';
+  import { downloadProject, savedNote, saveVersion } from '../library.ts';
   import { openMenu, SEP } from './gesture.ts';
   import { ENCODER_KEYS, PIANO } from './keys.ts';
   import { historyUi } from './history-ui.svelte.ts';
@@ -122,8 +122,7 @@
     const input = e.currentTarget as HTMLInputElement;
     const f = input.files?.[0];
     input.value = ''; // the same file again opens again
-    if (!f) return;
-    try { store.flash(openedNote(await openSongFile(store, f))); } catch (err) { store.flash(err instanceof Error ? err.message : String(err)); }
+    if (f) await openSong(store, f);
   }
 
   const isText = (el: EventTarget | null) => {
@@ -274,11 +273,14 @@
     }
   }
 
-  /** A file dropped where nothing takes it (the targets stop the event): never let the browser open it (that would leave the studio). */
+  /**
+   * A file dropped where nothing takes it (the targets stop the event): never let the browser open it (that would
+   * leave the studio). A song file (.wubl.zip, .wubl.json) opens from anywhere; audio needs a target.
+   */
   function windowDrop(e: DragEvent) {
     if (!carriesFiles(e)) return;
     e.preventDefault();
-    store.flash('drop audio on a GROOVE cell, a timeline lane or the BROWSER');
+    void dropFiles(store, e.dataTransfer?.files, () => store.flash('drop audio on a GROOVE cell, a timeline lane or the BROWSER'));
   }
 
   function onKeyUp(e: KeyboardEvent) {
@@ -479,7 +481,7 @@
   {/if}
   {#if store.finder}<Finder {store} extra={[
     { group: 'FILE', label: 'Save project file', keys: '⌘S', run: saveFile },
-    { group: 'FILE', label: 'Open project file', run: () => fileInput.click() },
+    { group: 'FILE', label: 'Open song file (.wubl.zip, .wubl.json)', run: () => fileInput.click() },
     { group: 'FILE', label: 'Projects…', keys: '⌘O', run: () => (projectsOpen = true) },
     { group: 'FILE', label: 'Save version', keys: '⌘⇧S', run: () => void saveVersion(store).catch((err) => store.flash(String(err))) },
     { group: 'FILE', label: 'Export… (mix or stems)', keys: '⌘E', run: () => (exportOpen = true) },

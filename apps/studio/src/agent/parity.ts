@@ -159,7 +159,7 @@ export const PARITY: readonly ParityRow[] = [
   { area: 'Project', action: 'New / demo / starter', human: 'FILE menu', tool: 'project.new' },
   { area: 'Project', action: 'Demo song', human: 'FILE › Demo song', tool: 'project.demo' },
   { area: 'Project', action: 'Starter groove', human: 'FILE › Starter groove', tool: 'project.starter' },
-  { area: 'Project', action: 'Open a project file', human: 'FILE › Open…', tool: 'project.open' },
+  { area: 'Project', action: 'Open a project file', human: 'FILE › Open song file…, or drop a .wubl.zip / .wubl.json on the studio', tool: 'project.open' },
   { area: 'Project', action: 'Save the project file', human: '⌘S', tool: 'project.save' },
   { area: 'Project', action: 'Export WAV', human: '⌘E, EXPORT', tool: 'project.export_audio' },
   // history
