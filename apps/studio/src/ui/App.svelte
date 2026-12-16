@@ -41,6 +41,7 @@
   import { openMenu, SEP } from './gesture.ts';
   import { ENCODER_KEYS, PIANO } from './keys.ts';
   import { historyUi } from './history-ui.svelte.ts';
+  import { edit, hasSelection, MOD, saveSelection } from './clipboard.ts';
 
   let { store }: { store: Store } = $props();
   let audioOn = $state(false);
@@ -150,6 +151,7 @@
     if (t?.closest('[data-context-menu]')) return;
     if (isText(t)) { textMenu(e, t as HTMLInputElement); return; }
     openMenu(store, e, 'wubl', [
+      ...selectionItems(),
       { label: 'Undo', hint: '⌘Z', run: store.undoCount ? () => store.undo() : undefined },
       { label: 'Redo', hint: '⌘⇧Z', run: store.redoCount ? () => store.redo() : undefined },
       SEP,
@@ -159,20 +161,30 @@
     ]);
   }
 
+  /** Copy, while text is selected anywhere (the menu click may move the selection, so it is put back first). */
+  function selectionItems() {
+    if (!hasSelection()) return [];
+    const restore = saveSelection();
+    return [{ label: 'Copy', hint: `${MOD}C`, run: () => { restore(); void edit('copy').then((ok) => { if (!ok) store.flash(`could not copy: use ${MOD}C`); }); } }, SEP];
+  }
+
   function textMenu(e: MouseEvent, el: HTMLInputElement) {
     let sel = false;
     try { sel = (el.selectionEnd ?? 0) > (el.selectionStart ?? 0); } catch { /* not a text field */ }
     const put = (text: string) => { el.focus(); try { el.setRangeText(text, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length, 'end'); } catch { return; } el.dispatchEvent(new Event('input', { bubbles: true })); };
+    const run = (action: 'copy' | 'cut' | 'paste' | 'selectAll', hint: string) => () => {
+      el.focus();
+      void edit(action, put).then((ok) => { if (!ok) store.flash(`could not ${action === 'selectAll' ? 'select' : action}: use ${hint}`); });
+    };
     openMenu(store, e, 'text', [
-      { label: 'Cut', hint: '⌘X', run: sel ? () => { void navigator.clipboard?.writeText(el.value.slice(el.selectionStart!, el.selectionEnd!)); put(''); } : undefined },
-      { label: 'Copy', hint: '⌘C', run: sel ? () => void navigator.clipboard?.writeText(el.value.slice(el.selectionStart!, el.selectionEnd!)) : undefined },
-      { label: 'Paste', hint: '⌘V', run: () => void navigator.clipboard?.readText().then(put).catch(() => store.flash('the browser blocked reading the clipboard: use ⌘V')) },
+      { label: 'Cut', hint: `${MOD}X`, run: sel ? run('cut', `${MOD}X`) : undefined },
+      { label: 'Copy', hint: `${MOD}C`, run: sel ? run('copy', `${MOD}C`) : undefined },
+      { label: 'Paste', hint: `${MOD}V`, run: run('paste', `${MOD}V`) },
       SEP,
-      { label: 'Select all', hint: '⌘A', run: () => { el.focus(); el.select(); } },
+      { label: 'Select all', hint: `${MOD}A`, run: () => { el.focus(); el.select(); } },
     ]);
   }
 
-  /** ⇧F10 or the menu key: open the menu of whatever has focus (or is selected), as a right-click there would. */
   function menuKey(e: KeyboardEvent) {
     if (!(e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) return;
     e.preventDefault();
@@ -193,7 +205,7 @@
 
     if (mod) {
       // The timeline edits regions with the clip keys (⌘D ⌘C ⌘X ⌘V) when it has focus.
-      if (['d', 'c', 'x', 'v'].includes(k) && store.focus === 'centre' && L.centre.view === 'timeline' && !(k === 'c' && window.getSelection()?.toString())) {
+      if (['d', 'c', 'x', 'v'].includes(k) && store.focus === 'centre' && L.centre.view === 'timeline' && !(k === 'c' && hasSelection())) {
         e.preventDefault();
         store.keyHandlers.centre?.(e, null);
         return;
@@ -208,7 +220,7 @@
       else if (k === 'h' && e.shiftKey) { e.preventDefault(); historyUi.open = !historyUi.open; }
       else if (k === 'y') { e.preventDefault(); store.redo(); }
       else if (k === 'd') { e.preventDefault(); store.duplicateClip(); }
-      else if (k === 'c' && !window.getSelection()?.toString()) { e.preventDefault(); store.copyClip(); }
+      else if (k === 'c' && !hasSelection()) { e.preventDefault(); store.copyClip(); }
       else if (k === 'x') { e.preventDefault(); store.cutClip(); }
       else if (k === 'v') { e.preventDefault(); store.pasteClip(); }
       else if (k === 'k') { e.preventDefault(); store.finder = true; }

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, systemPreferences, clipboard, shell, net } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, dialog, systemPreferences, clipboard, shell, net } = require('electron');
 const { join } = require('node:path');
 const { serve } = require('./server.cjs');
 const { engine } = require('./bridge.cjs');
@@ -36,7 +36,11 @@ async function open() {
   const contents = win.webContents;
   const trusted = e => !contents.isDestroyed() && e.sender === contents &&
     e.senderFrame === contents.mainFrame && e.senderFrame.url === url;
-  contents.setWindowOpenHandler(() => ({action:'deny'}));
+  // No new windows. A link in an agent reply (http, https or mailto only) opens in the system browser instead.
+  contents.setWindowOpenHandler(({url:to}) => {
+    if (/^(https?:\/\/|mailto:)/i.test(to)) void shell.openExternal(to);
+    return {action:'deny'};
+  });
   contents.on('will-navigate',e => e.preventDefault());
   contents.on('will-attach-webview',e => e.preventDefault());
   contents.session.setPermissionRequestHandler((_wc,_permission,done) => done(false));
@@ -86,8 +90,15 @@ async function open() {
   });
   // The page's clipboard API goes through the permission handler, which refuses everything: copy from here instead.
   ipcMain.handle('agent:copy',(e,text) => {
-    if (!trusted(e) || typeof text !== 'string' || text.length > 4096) throw new Error('Invalid copy');
+    if (!trusted(e) || typeof text !== 'string' || text.length > 1 << 22) throw new Error('Invalid copy');
     clipboard.writeText(text);
+  });
+  // The studio's own right-click menu: the window's edit commands on the focused field or the selection, as the
+  // Edit menu runs them (the page itself cannot read or write the clipboard).
+  const EDIT = new Set(['copy','cut','paste','selectAll']);
+  ipcMain.handle('edit:run',(e,action) => {
+    if (!trusted(e) || !EDIT.has(action)) throw new Error('Invalid edit');
+    contents[action]();
   });
   // Sign in with ChatGPT: the host id, the sealed sign-in files (0600) and the loopback callback (chatgpt.cjs).
   chatgpt = chatgptHost(join(profile,'chatgpt'),{openExternal:u => shell.openExternal(u),fetch:(u,o) => net.fetch(u,o)});
@@ -120,7 +131,17 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance',() => { if (win) { win.restore(); win.focus(); } });
   app.on('before-quit',() => { stop(); server?.close(); mcp?.stop(); chatgpt?.close(); });
-  app.whenReady().then(open).catch(e => {
+  app.whenReady().then(() => {
+    // Set the menu rather than rely on a default: the Edit menu is what makes ⌘C ⌘X ⌘V ⌘A (and undo in text
+    // fields) work in the window. No File menu (its Close would quit) and no reload (it would drop the session).
+    Menu.setApplicationMenu(Menu.buildFromTemplate([
+      ...(process.platform === 'darwin' ? [{role:'appMenu'}] : []),
+      {role:'editMenu'},
+      {label:'View',submenu:[{role:'toggleDevTools'},{type:'separator'},{role:'resetZoom'},{role:'zoomIn'},{role:'zoomOut'},{type:'separator'},{role:'togglefullscreen'}]},
+      {role:'windowMenu'},
+    ]));
+    return open();
+  }).catch(e => {
     dialog.showErrorBox('Wubl could not start',e.code === 'EADDRINUSE' ?
       'The saved local studio port is busy. Close the other listener and retry to keep access to your projects.' : e.message);
     app.quit();
