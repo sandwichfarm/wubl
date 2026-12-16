@@ -68,6 +68,12 @@ export class Voice {
    * instrument, so a pianissimo is quieter and darker than the oscillation alone makes it.
    */
   level = 1; toneK = 1; private tz = 0;
+  /**
+   * The player's ear: for the first periods of a fresh note a little of the note itself is fed to the
+   * reed (the embouchure is set for the pitch it expects). A cone could otherwise start on its octave as
+   * readily as on its fundamental; players avoid that, and so does this. Amplitude, decay, phase.
+   */
+  private aim = 0; private aimK = 0.999; private aimPh = 0;
   /** Static pitch offset of this note (identity, tuning, LENGTH), cents. */
   cents = 0;
   // Reed state: the junction's last solution.
@@ -112,6 +118,8 @@ export class Voice {
     this.bubble = Math.max(this.bubble, disruption);
     this.bubbleK = Math.exp(-1 / (Math.max(0.002, seconds) * this.sampleRate));
   }
+  /** Lean the onset toward the note's own register (see `aim`). */
+  aimAt(amount: number, seconds: number): void { this.aim = amount; this.aimK = Math.exp(-1 / (Math.max(0.002, seconds) * this.sampleRate)); this.aimPh = 0; }
   setScoop(cents: number, seconds: number): void { this.scoop = cents; this.scoopK = Math.exp(-1 / (Math.max(0.005, seconds) * this.sampleRate)); }
 
   /** Is anything still sounding or due to (air, bore, a burst, a puff)? */
@@ -122,7 +130,7 @@ export class Voice {
     this.env = 0; this.envT = 0; this.over = 0; this.gate = 1; this.flutter = 0; this.bubble = 0; this.scoop = 0;
     this.vibAmt = 0; this.vibT = 0; this.vibWait = 0; this.vibPh = 0;
     this.u = 0; this.jl = 0; this.dcx = 0; this.dcy = 0; this.n1 = 0; this.n2 = 0; this.puff = 0;
-    this.rad = 0; this.mouth = 0; this.peak = 0; this.tz = 0;
+    this.rad = 0; this.mouth = 0; this.peak = 0; this.tz = 0; this.aim = 0;
   }
 
   /**
@@ -192,7 +200,9 @@ export class Voice {
       let o = 1 - B * dp; o = o < 0 ? 0 : o > 1.6 ? 1.6 : o;
       this.u = u;
       const x = K * o * u;
-      this.bore.inject(x + 0.04 * t);
+      let lean = 0;
+      if (this.aim > 0) { this.aimPh += this.hz / this.sampleRate; if (this.aimPh >= 1) this.aimPh -= 1; lean = this.aim * p * Math.sin(TAU * this.aimPh); this.aim *= this.aimK; if (this.aim < 1e-5) this.aim = 0; }
+      this.bore.inject(x + 0.04 * t + lean);
       out = this.bore.radiated;
       const flow = x < 0 ? -x : x;
       mouth = d.direct * x + noise * (flow * d.air + 0.4 * d.air * bub * p) + 0.25 * t;

@@ -40,11 +40,19 @@ export function play(events: DeviceEvent[], seconds: number, set: Record<string,
 export function rms(x: ArrayLike<number>, from: number, to: number): number { let s = 0; for (let i = from; i < to; i++) s += x[i]! * x[i]!; return Math.sqrt(s / Math.max(1, to - from)); }
 export const dB = (x: number): number => 20 * Math.log10(Math.max(1e-15, x));
 
-/** Magnitude of the Hann-windowed DFT of x[from, from+n) at f Hz. */
+/** Hann windows by length (cached: the analysis runs many bins over one window). */
+const hann = new Map<number, Float64Array>();
+function windowOf(n: number): Float64Array {
+  let w = hann.get(n);
+  if (!w) { w = new Float64Array(n); for (let i = 0; i < n; i++) w[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n); hann.set(n, w); }
+  return w;
+}
+/** Magnitude of the Hann-windowed DFT of x[from, from+n) at f Hz (Goertzel: no trigonometry per sample). */
 export function mag(x: ArrayLike<number>, from: number, n: number, f: number): number {
-  let re = 0; let im = 0; const w = (2 * Math.PI * f) / SR;
-  for (let i = 0; i < n; i++) { const h = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n); const v = x[from + i]! * h; re += v * Math.cos(w * i); im -= v * Math.sin(w * i); }
-  return Math.hypot(re, im);
+  const w = windowOf(n); const c = 2 * Math.cos((2 * Math.PI * f) / SR);
+  let s1 = 0; let s2 = 0;
+  for (let i = 0; i < n; i++) { const s0 = x[from + i]! * w[i]! + c * s1 - s2; s2 = s1; s1 = s0; }
+  return Math.sqrt(Math.max(0, s1 * s1 + s2 * s2 - c * s1 * s2));
 }
 /** Level (dB) of harmonic k of f (the strongest bin within ±1.5%). */
 export function harmonic(x: ArrayLike<number>, from: number, n: number, f: number, k: number): number {
@@ -61,6 +69,18 @@ export function cents(x: ArrayLike<number>, from: number, n: number, f: number):
   const a = cor(bl - 1); const b = bc; const c = cor(bl + 1);
   const d = (a - c) / (2 * (a - 2 * b + c) || 1);
   return 1200 * Math.log2(T / (bl + d));
+}
+/**
+ * Is the note sounding in its own register? A note an octave or a twelfth up (the bore's second or third
+ * mode) still repeats every period, so `cents` alone cannot tell: it also repeats every half or third of
+ * one. Returns the best normalised autocorrelation at T/2 and T/3 (near 1: the wrong register).
+ */
+export function upperRegister(x: ArrayLike<number>, from: number, n: number, f: number): number {
+  const T = SR / f;
+  const cor = (l: number): number => { let s = 0; let e0 = 0; let e1 = 0; for (let i = 0; i < n; i++) { const a = x[from + i]!; const b = x[from + i + l]!; s += a * b; e0 += a * a; e1 += b * b; } return s / Math.sqrt(e0 * e1 + 1e-30); };
+  let best = -1;
+  for (const k of [2, 3]) for (let l = Math.floor((T / k) * 0.97); l <= Math.ceil((T / k) * 1.03); l++) best = Math.max(best, cor(l));
+  return best;
 }
 /** Energy in [lo, hi) Hz by a band-limited DFT sum (step 10 Hz). */
 export function band(x: ArrayLike<number>, from: number, n: number, lo: number, hi: number): number {

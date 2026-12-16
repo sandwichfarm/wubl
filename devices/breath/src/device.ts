@@ -36,6 +36,8 @@ const LONG_OVERLAP = 0.25;
 const LIP_PP = 0.3;
 /** A double reed on a cone needs more of its opening to speak at all; held tighter it falls silent. */
 const LIP_PP_CONE = 0.75;
+/** How strongly a fresh double-reed note leans toward its own register (see `Voice.aimAt`). */
+const AIM = 0.1;
 const db = (x: number): number => Math.pow(10, x / 20);
 const pick = <T>(list: readonly T[], i: number): T => list[clamp(Math.round(i), 0, list.length - 1)]!;
 
@@ -327,6 +329,7 @@ export const definition: DeviceDefinition = {
       v.seedNoise(b.seed);
       v.breath.start(dyn, register(b.note), { note: b.note, frame }, b.seed);
       v.flutter = art === 'FLT' ? 0.35 : 0;
+      if (model.family === 'double' && !ringing) v.aimAt(AIM, 0.02);
       // Vibrato: delayed on a fresh breath, carried through a slur.
       const vd = unit('vibrato') > 0 ? 1 + b.vib / 100 : 0;
       v.vibHz = p.rate! * (1 + identity.spread('vib-rate', 0, 0.04) + 0.03 * life * vary.bipolar('vib-rate'));
