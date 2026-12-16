@@ -74,11 +74,21 @@ export function deletePreset(kind: string, name: string): boolean {
   return true;
 }
 
-/** The preset `dir` steps away from `current` (wrapping). */
-export function stepPreset(list: readonly Preset[], current: string | null, dir: 1 | -1): Preset | undefined {
+/**
+ * The preset `dir` steps away from `current` (wrapping). With `specs`, presets that sound the same as the current one
+ * are skipped: piano's CONCERT GRAND is its defaults, so INIT next to it would read back as CONCERT GRAND and ◀ would
+ * never get past it.
+ */
+export function stepPreset(list: readonly Preset[], current: string | null, dir: 1 | -1, specs: readonly ParamSpec[] = []): Preset | undefined {
   if (!list.length) return undefined;
   const i = list.findIndex((p) => p.name === current);
-  return list[i < 0 ? (dir > 0 ? 0 : list.length - 1) : (i + dir + list.length) % list.length];
+  if (i < 0) return list[dir > 0 ? 0 : list.length - 1];
+  const same = (a: Preset, b: Preset) => specs.length > 0 && specs.every((s) => Math.abs((a.params[s.id] ?? s.default) - (b.params[s.id] ?? s.default)) < 1e-9);
+  for (let k = 1; k < list.length; k++) {
+    const p = list[(i + dir * k + list.length * k) % list.length]!;
+    if (!same(p, list[i]!)) return p;
+  }
+  return list[(i + dir + list.length) % list.length];
 }
 
 /** Set every parameter of one module instance: one undo step, and the module hears each value. */

@@ -118,8 +118,8 @@
         <div class="preset" data-preset={ref.kind}>
           <span class="pl">PRESET</span>
           <button class="pn" title="Presets: pick, save, save as, delete" aria-expanded={presetOpen === ref.id} onclick={() => { presetOpen = presetOpen === ref.id ? null : ref.id; saveAsName = ''; }}>{now ?? 'EDITED'}</button>
-          <button class="ps" title="Previous preset" aria-label="Previous preset" onclick={() => usePreset(ref, stepPreset(list, now, -1))}>◀</button>
-          <button class="ps" title="Next preset" aria-label="Next preset" onclick={() => usePreset(ref, stepPreset(list, now, 1))}>▶</button>
+          <button class="ps" title="Previous preset" aria-label="Previous preset" onclick={() => usePreset(ref, stepPreset(list, now, -1, hello.params))}>◀</button>
+          <button class="ps" title="Next preset" aria-label="Next preset" onclick={() => usePreset(ref, stepPreset(list, now, 1, hello.params))}>▶</button>
         </div>
         {#if presetOpen === ref.id}
           <div class="pmenu" role="menu" aria-label={`Presets · ${hello.name}`}>

@@ -11,6 +11,7 @@ import { emptyProject, type DeviceRef, type Project } from '@wubl/engine';
 import { bindProject } from '../src/agent/args.ts';
 import { bindReturns } from '../src/agent/routing.ts';
 import { LIBRARY_TOOLS } from '../src/agent/tools-library.ts';
+import { currentPreset, listPresets, stepPreset } from '../src/presets.ts';
 import type { Store } from '../src/state.svelte.ts';
 import { definition as piano } from '../../../devices/piano/src/device.ts';
 import { PRESETS as PRISM_SURFACE } from '../../../devices/prism/src/presets.ts';
@@ -108,3 +109,24 @@ describe('the presets tool on piano', () => {
     expect(() => run({ action: 'save', track: 1, module: 1, name: 'jazz club' })).toThrow(/factory/);
   });
 });
+
+describe('stepping through piano\'s presets in PARAMS', () => {
+  const hello = helloOf(piano);
+  beforeEach(() => mem.clear());
+  // CONCERT GRAND is the defaults, the same values as INIT: stepping must not get stuck between the two.
+  for (const dir of [1, -1] as const) {
+    it(`${dir > 0 ? '▶' : '◀'} visits every distinct preset and comes back`, () => {
+      const list = listPresets('piano', hello.params, hello.presets);
+      const seen: string[] = [];
+      let now = currentPreset({ id: 'p', kind: 'piano', params: {} }, hello.params, hello.presets)!;
+      for (let k = 0; k < hello.presets!.length; k++) {
+        const next = stepPreset(list, now, dir, hello.params)!;
+        now = currentPreset({ id: 'p', kind: 'piano', params: next.params }, hello.params, hello.presets)!;
+        seen.push(now);
+      }
+      expect(new Set(seen)).toEqual(new Set(hello.presets!.map((p) => p.name)));
+      expect(seen.at(-1)).toBe('CONCERT GRAND');
+    });
+  }
+});
+
