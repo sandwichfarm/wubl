@@ -1,6 +1,6 @@
 # wubl.one homepage: content strategy
 
-Status: **draft for approval** (step 1 of 3: content strategy → mockups → implementation).
+Status: **approved 2026-12-16** (step 1 of 3: content strategy → mockups → implementation).
 
 ## What the page is for
 
@@ -155,7 +155,6 @@ Short, concrete, second person, present tense. Name things as the studio does (c
 - FEATURES and TOUR: muted **SOON** labels until the pages exist.
 - Sound: **stems of the demo song**, exported with wubl's STEMS export.
 
-## Still open
-
-1. **Phones**: the studio needs at least 1180 × 600. On a small screen, should OPEN THE STUDIO stay a link (the studio's own too-small screen takes over), or change to "Open on a computer" with a copy-link?
-2. **Seven scenes**: ENGINE is the most technical one. Keep it as its own scene, or fold it into MIX?
+- Phones: OPEN THE STUDIO stays a link with a short "needs a bigger screen" note; the studio's own too-small screen takes over.
+- Seven scenes, ENGINE kept.
+- **Strategy approved 2026-12-16.** Next: mockups.
