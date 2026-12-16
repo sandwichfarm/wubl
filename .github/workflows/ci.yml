@@ -29,6 +29,24 @@ jobs:
       - name: Test (unit, device conformance)
         run: pnpm test
 
+  # What wubl.one deploys: the homepage at / and the studio at /app/, composed into dist-site and checked
+  # headless (links, every scene of the scroll timeline, the sound, old URLs, the studio booting from /app/).
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: npx playwright install --with-deps chromium
+      - name: Build (modules, the studio, the homepage; composed into dist-site)
+        run: pnpm build:site
+      - name: Check the site
+        run: pnpm check:site
+
   # wubl's module tooling against its real upstreams: headless Chromium for
   # conformance, and the napplet CLI (pinned, from JSR through Deno) for a
   # dry-run deploy. Nothing is uploaded or published.

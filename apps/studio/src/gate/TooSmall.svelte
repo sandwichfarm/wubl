@@ -79,7 +79,7 @@
         </div>
       {/if}
       <p class="hint">
-        {#if noGl}Meanwhile, bookmark <b>wubl.one</b>.
+        {#if noGl}Meanwhile, bookmark <b>wubl.one/app</b>.
         {:else if phone}Meanwhile: tilt it, shake it, tap the bars.
           {#if motion === 'ask'}<button class="motion" onclick={enableMotion}>LET IT FEEL THE TILT</button>{/if}
         {:else}Meanwhile: move the mouse, click the bars.{/if}

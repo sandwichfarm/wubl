@@ -1,0 +1,18 @@
+{
+  "song": "late tram home",
+  "bars": [
+    57,
+    64
+  ],
+  "bpm": 88,
+  "sampleRate": 48000,
+  "loop": 21.8181875,
+  "pad": 0.5,
+  "layers": [
+    "air",
+    "drums",
+    "bass",
+    "keys",
+    "lead"
+  ]
+}

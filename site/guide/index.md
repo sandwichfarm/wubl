@@ -11,8 +11,8 @@ hero:
       text: Make your first track →
       link: /start/first-track
     - theme: alt
-      text: Open wubl.one ↗
-      link: https://wubl.one
+      text: Open the studio ↗
+      link: https://wubl.one/app/
 features:
   - title: Your first track
     details: Tutorial, 10 minutes. From an empty song to a looping groove you can export.

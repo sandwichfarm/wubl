@@ -15,7 +15,7 @@ The song on screen is always a project, and every change is saved into it a mome
 - **yellow**: a change is about to be saved.
 - **hollow**: the browser refused storage, so the song isn't kept.
 
-Close the tab, open [wubl.one](https://wubl.one) again, and the studio opens where you left off.
+Close the tab, open [wubl.one/app](https://wubl.one/app/) again, and the studio opens where you left off.
 
 ::: warning
 Everything on this page except files lives in this browser's storage, in this profile. Clearing your site data removes it, and other browsers and other machines don't see it. Save a file of anything you want to keep. **PERSIST** in PROJECTS asks the browser not to clear the storage when space runs low.

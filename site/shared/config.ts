@@ -14,7 +14,7 @@ import { defineConfig, type DefaultTheme, type HeadConfig, type SiteConfig } fro
 
 export const ORIGIN = 'https://docs.wubl.one';
 export const REPO = 'https://github.com/sandwichfarm/wubl';
-export const STUDIO = 'https://wubl.one';
+export const STUDIO = 'https://wubl.one/app/';
 
 const siteDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 const factsPath = join(siteDir, '.generated/facts.json');

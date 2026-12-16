@@ -12,7 +12,7 @@ export default suiteConfig({
     { text: 'Concepts', link: '/concepts/time', activeMatch: '/concepts/' },
     { text: 'Keys', link: '/reference/keys', activeMatch: '/reference/' },
     { text: 'Developers', link: 'https://docs.wubl.one/dev/', target: '_self', rel: '' },
-    { text: 'Open the studio', link: 'https://wubl.one' },
+    { text: 'Open the studio', link: 'https://wubl.one/app/' },
   ],
   sidebar: [
     { text: 'Start', items: [

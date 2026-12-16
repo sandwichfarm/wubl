@@ -12,7 +12,7 @@ may find them too. Those apps can't play a module, so it shows that card
 instead of a blank frame. Published modules carry the `wubl` topic (a `t` tag),
 so apps can filter them out, and wubl can find them.
 
-**To play one:** open [wubl.one](https://wubl.one), choose LOAD in the browser
+**To play one:** open the studio at [wubl.one/app](https://wubl.one/app/), choose LOAD in the browser
 pane, and paste the module's address.
 
 **To make one:** see [module tooling](tooling.md), or the `wubl-module` agent skill.

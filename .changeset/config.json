@@ -11,6 +11,6 @@
   "access": "public",
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
-  "ignore": ["@wubl/device-*", "@wubl/site"],
+  "ignore": ["@wubl/device-*", "@wubl/site", "@wubl/web"],
   "privatePackages": { "version": true, "tag": false }
 }
