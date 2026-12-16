@@ -39,11 +39,19 @@ export function play(events: DeviceEvent[], seconds: number, set: Record<string,
 export function rms(x: ArrayLike<number>, from: number, to: number): number { let s = 0; for (let i = from; i < to; i++) s += x[i]! * x[i]!; return Math.sqrt(s / Math.max(1, to - from)); }
 export const dB = (x: number): number => 20 * Math.log10(Math.max(1e-15, x));
 
-/** Magnitude of the Hann-windowed DFT of x[from, from+n) at f Hz. */
+/** Hann windows by length (cached: the analysis runs many bins over one window). */
+const hann = new Map<number, Float64Array>();
+function windowOf(n: number): Float64Array {
+  let w = hann.get(n);
+  if (!w) { w = new Float64Array(n); for (let i = 0; i < n; i++) w[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n); hann.set(n, w); }
+  return w;
+}
+/** Magnitude of the Hann-windowed DFT of x[from, from+n) at f Hz (Goertzel: no trigonometry per sample). */
 export function mag(x: ArrayLike<number>, from: number, n: number, f: number): number {
-  let re = 0; let im = 0; const w = (2 * Math.PI * f) / SR;
-  for (let i = 0; i < n; i++) { const h = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n); const v = x[from + i]! * h; re += v * Math.cos(w * i); im -= v * Math.sin(w * i); }
-  return Math.hypot(re, im);
+  const w = windowOf(n); const c = 2 * Math.cos((2 * Math.PI * f) / SR);
+  let s1 = 0; let s2 = 0;
+  for (let i = 0; i < n; i++) { const s0 = x[from + i]! * w[i]! + c * s1 - s2; s2 = s1; s1 = s0; }
+  return Math.sqrt(Math.max(0, s1 * s1 + s2 * s2 - c * s1 * s2));
 }
 /** Strongest frequency within ±tol (relative) of f. */
 export function peakHz(x: ArrayLike<number>, from: number, n: number, f: number, tol: number): number {

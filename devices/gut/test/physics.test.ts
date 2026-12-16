@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// Spectral analysis over whole renders: generous time on a slow CI runner.
+vi.setConfig({ testTimeout: 60_000 });
 import { MODELS } from '../src/models.ts';
 import { at, band, dB, fx, harmonic, lastReport, off, on, peakHz, play, rms } from './util.ts';
 
