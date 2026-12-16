@@ -78,6 +78,16 @@ Parameter locks (`p:<paramId>` on a note) need no code: the shell sends them as 
 
 An instrument MUST still be exactly silent before any note even while a sidechain plays, so never pass the sidechain straight through. Conformance adds checks with and without a sidechain and with a malformed one. `devices/op1-vocoder` is the worked example.
 
+## Presets
+
+`presets: [{ name: 'WARM', values: { cutoff: 800, res: 20 }, note: 'Round and dark.' }]` declares factory presets. They are sent in `hello.presets`, and the shell lists them after its own INIT in PARAMS › PRESET, in BROWSER search, and in the agent `presets` tool. Applying one sets the params it names and puts every other param back to its default, in one undo step.
+
+- Names are upper case, 1–16 characters, unique, and never `INIT`. Each value must name one of your params and be in its range. `checkHello`, and so conformance, rejects a hello that breaks these rules.
+- `note` is one line (≤ 120 characters) that helps people and agents choose a preset.
+- If your surface has its own preset buttons, build them from `definition.presets`. Don't keep a second list: presets that exist only in a surface are invisible to the shell and to agents. A repository test fails any bundled device that keeps a `PRESETS` list without declaring it here.
+
+`devices/piano` and `devices/fx-squash` show both sides: the definition declares the list and the surface reads it.
+
 ## Surfaces
 
 A surface is the module's own interface, drawn in its own frame. Declare its size in the definition and pass `surface` to `runDevice`:

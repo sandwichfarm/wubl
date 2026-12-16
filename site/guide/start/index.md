@@ -36,7 +36,7 @@ This guide writes keys as a Mac shows them. On Windows and Linux, use **Ctrl** f
 - The two bottom letter rows play notes, like a tracker.
 - **/** finds any command, module, track, clip or view, and **?** shows every key.
 
-The studio saves your song in the browser as you work. **FILE → Save** gives you a file to keep or move to another machine.
+The studio saves your song in the browser as you work. **FILE → Export → Song file (.wubl)** gives you a file to keep or move to another machine.
 
 ## Where to go next
 

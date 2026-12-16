@@ -21,12 +21,14 @@
   let rev = $state(0);
   let presetOpen = $state<string | null>(null);
   let saveAsName = $state('');
-  const presetsOf = (ref: DeviceRef) => { void rev; return listPresets(ref.kind, store.hello(ref)?.params ?? []); };
-  const presetNow = (ref: DeviceRef) => { void rev; return currentPreset(ref, store.hello(ref)?.params ?? []); };
+  const presetsOf = (ref: DeviceRef) => { void rev; const h = store.hello(ref); return listPresets(ref.kind, h?.params ?? [], h?.presets); };
+  const presetNow = (ref: DeviceRef) => { void rev; const h = store.hello(ref); return currentPreset(ref, h?.params ?? [], h?.presets); };
   const usePreset = (ref: DeviceRef, p: Preset | undefined) => { if (p) applyPreset(store, ref, store.hello(ref)?.params ?? [], p); };
   function savePresetAs(ref: DeviceRef, name: string) {
-    const n = savePreset(ref.kind, name, effective(ref, store.hello(ref)?.params ?? []));
+    const h = store.hello(ref);
+    const n = savePreset(ref.kind, name, effective(ref, h?.params ?? []), h?.presets);
     if (n) { rev++; saveAsName = ''; store.flash(`saved preset ${n}`); }
+    else store.flash(`${name.trim().toUpperCase() || 'that name'} is a factory preset: save under another name`);
   }
 
   /** Rows in page order, each page under its own name; colour = position on the page, so each page reads Q W E R. */
@@ -116,14 +118,14 @@
         <div class="preset" data-preset={ref.kind}>
           <span class="pl">PRESET</span>
           <button class="pn" title="Presets: pick, save, save as, delete" aria-expanded={presetOpen === ref.id} onclick={() => { presetOpen = presetOpen === ref.id ? null : ref.id; saveAsName = ''; }}>{now ?? 'EDITED'}</button>
-          <button class="ps" title="Previous preset" aria-label="Previous preset" onclick={() => usePreset(ref, stepPreset(list, now, -1))}>◀</button>
-          <button class="ps" title="Next preset" aria-label="Next preset" onclick={() => usePreset(ref, stepPreset(list, now, 1))}>▶</button>
+          <button class="ps" title="Previous preset" aria-label="Previous preset" onclick={() => usePreset(ref, stepPreset(list, now, -1, hello.params))}>◀</button>
+          <button class="ps" title="Next preset" aria-label="Next preset" onclick={() => usePreset(ref, stepPreset(list, now, 1, hello.params))}>▶</button>
         </div>
         {#if presetOpen === ref.id}
           <div class="pmenu" role="menu" aria-label={`Presets · ${hello.name}`}>
             <div class="ph">PRESET · {hello.name.toUpperCase()}</div>
             {#each list as p (p.name)}
-              <button class="pi" class:on={now === p.name} role="menuitem" onclick={() => usePreset(ref, p)}><span class="dot"></span>{p.name}<span class="yours">{p.user ? 'yours' : ''}</span></button>
+              <button class="pi" class:on={now === p.name} role="menuitem" onclick={() => usePreset(ref, p)}><span class="dot"></span>{p.name}<span class="yours">{p.user ? 'yours' : p.factory ? 'factory' : ''}</span></button>
             {/each}
             <div class="pacts">
               <button disabled={!now || now === 'INIT' || !list.find((p) => p.name === now)?.user} title="Overwrite the current preset with these values" onclick={() => now && savePresetAs(ref, now)}>SAVE</button>

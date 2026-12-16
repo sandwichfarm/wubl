@@ -16,7 +16,7 @@ Both suites share one theme (`site/shared`): the wubl black ground, Space Grotes
 
 **Reader:** someone who wants to make music in wubl. They may never have used a DAW, or they may know Live well. Some are agents helping a musician, and they need the same facts in the same words.
 
-**Tone:** second person, present tense and short sentences. Lead with what the reader is about to do. Name keys and on-screen labels exactly as the studio shows them (`SPACE`, `FILE → New`, `LOAD`). Be friendly without being chatty: no exclamation marks and no "simply" or "just".
+**Tone:** second person, present tense and short sentences. Lead with what the reader is about to do. Name keys and on-screen labels exactly as the studio shows them (`SPACE`, `FILE → New project`, `LOAD`). Be friendly without being chatty: no exclamation marks and no "simply" or "just".
 
 **Words:** an instrument or effect is a **module**. Never write "napplet", "NIP-5D", "NAP-INC", "kehto" or "kernl" in the guide; the check fails the build if you do. Use "studio" for the app, and "track", "clip", "scene", "region", "timeline" and "encoder" as the studio uses them.
 

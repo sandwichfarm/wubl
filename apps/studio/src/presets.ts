@@ -1,14 +1,16 @@
 /**
- * Module presets: a bundled INIT (every parameter at its default) plus the musician's own, kept in
- * localStorage per module kind. Applying one is a single undo step. Also: the BROWSER search over
+ * Module presets: a bundled INIT (every parameter at its default), the module's factory presets (declared in its
+ * `hello.presets`), plus the musician's own, kept in localStorage per module kind. Applying one is a single undo step. Also: the BROWSER search over
  * modules and presets, and preview (a short phrase played live, never written into the song).
  */
-import type { ParamSpec } from '@wubl/protocol';
+import type { ParamSpec, PresetSpec } from '@wubl/protocol';
 import type { DeviceRef } from '@wubl/engine';
 import type { Store } from './state.svelte.ts';
 
 export type Params = Record<string, number>;
-export interface Preset { readonly name: string; readonly params: Params; readonly user: boolean }
+export interface Preset { readonly name: string; readonly params: Params; readonly user: boolean; readonly factory?: true; readonly note?: string }
+/** A module's factory presets, as its hello declares them (none when it declares none or has not said hello). */
+export type Factory = readonly PresetSpec[] | undefined;
 
 const KEY = 'wubl.presets.';
 export const INIT = 'INIT';
@@ -30,28 +32,37 @@ function writeUser(kind: string, all: Record<string, Params>): void {
 /** Every parameter at its default. */
 export const initParams = (specs: readonly ParamSpec[]): Params => Object.fromEntries(specs.map((p) => [p.id, p.default]));
 
-/** INIT first, then the musician's presets by name. */
-export function listPresets(kind: string, specs: readonly ParamSpec[]): Preset[] {
+/** INIT first, then the module's factory presets in its order, then the musician's by name (a factory name wins). */
+export function listPresets(kind: string, specs: readonly ParamSpec[], factory: Factory): Preset[] {
   const mine = userPresets(kind);
-  return [{ name: INIT, params: initParams(specs), user: false }, ...Object.keys(mine).sort().map((name) => ({ name, params: mine[name]!, user: true }))];
+  const fac: Preset[] = (factory ?? []).filter((p) => p.name !== INIT).map((p) => ({ name: p.name, params: { ...p.values }, user: false, factory: true, ...(p.note ? { note: p.note } : {}) }));
+  const taken = new Set([INIT, ...fac.map((p) => p.name)]);
+  return [{ name: INIT, params: initParams(specs), user: false }, ...fac, ...Object.keys(mine).filter((n) => !taken.has(n)).sort().map((name) => ({ name, params: mine[name]!, user: true }))];
 }
 
 /** The values a module actually has: stored params over the defaults. */
 export const effective = (ref: DeviceRef, specs: readonly ParamSpec[]): Params => ({ ...initParams(specs), ...pick(ref.params, specs) });
 const pick = (p: Readonly<Params>, specs: readonly ParamSpec[]): Params => Object.fromEntries(specs.filter((s) => typeof p[s.id] === 'number').map((s) => [s.id, p[s.id]!]));
 
-/** The preset the module currently matches exactly, if any. */
-export function currentPreset(ref: DeviceRef, specs: readonly ParamSpec[]): string | null {
+/** The preset the module currently matches exactly, if any. A named preset wins over INIT when both match. */
+export function currentPreset(ref: DeviceRef, specs: readonly ParamSpec[], factory: Factory): string | null {
   const now = effective(ref, specs);
-  return listPresets(ref.kind, specs).find((p) => specs.every((s) => Math.abs((p.params[s.id] ?? s.default) - now[s.id]!) < 1e-9))?.name ?? null;
+  const matches = listPresets(ref.kind, specs, factory).filter((p) => specs.every((s) => Math.abs((p.params[s.id] ?? s.default) - now[s.id]!) < 1e-9));
+  return (matches.find((p) => p.name !== INIT) ?? matches[0])?.name ?? null;
 }
 
-/** Save under `name` (overwrites). INIT is bundled and cannot be overwritten. Returns the stored name or null. */
-export function savePreset(kind: string, name: string, params: Params): string | null {
+/** Save under `name` (overwrites). INIT and the module's factory presets cannot be overwritten. Returns the stored name or null. */
+export function savePreset(kind: string, name: string, params: Params, factory: Factory): string | null {
   const n = presetName(name);
-  if (!n || n === INIT) return null;
+  if (!n || n === INIT || factory?.some((p) => p.name === n)) return null;
   writeUser(kind, { ...userPresets(kind), [n]: { ...params } });
   return n;
+}
+
+/** Every preset name of a kind but INIT, for search: factory first, then the musician's. */
+export function presetNames(kind: string, factory: Factory): string[] {
+  const fac = (factory ?? []).map((p) => p.name).filter((n) => n !== INIT);
+  return [...fac, ...Object.keys(userPresets(kind)).filter((n) => !fac.includes(n))];
 }
 
 export function deletePreset(kind: string, name: string): boolean {
@@ -63,11 +74,21 @@ export function deletePreset(kind: string, name: string): boolean {
   return true;
 }
 
-/** The preset `dir` steps away from `current` (wrapping). */
-export function stepPreset(list: readonly Preset[], current: string | null, dir: 1 | -1): Preset | undefined {
+/**
+ * The preset `dir` steps away from `current` (wrapping). With `specs`, presets that sound the same as the current one
+ * are skipped: piano's CONCERT GRAND is its defaults, so INIT next to it would read back as CONCERT GRAND and ◀ would
+ * never get past it.
+ */
+export function stepPreset(list: readonly Preset[], current: string | null, dir: 1 | -1, specs: readonly ParamSpec[] = []): Preset | undefined {
   if (!list.length) return undefined;
   const i = list.findIndex((p) => p.name === current);
-  return list[i < 0 ? (dir > 0 ? 0 : list.length - 1) : (i + dir + list.length) % list.length];
+  if (i < 0) return list[dir > 0 ? 0 : list.length - 1];
+  const same = (a: Preset, b: Preset) => specs.length > 0 && specs.every((s) => Math.abs((a.params[s.id] ?? s.default) - (b.params[s.id] ?? s.default)) < 1e-9);
+  for (let k = 1; k < list.length; k++) {
+    const p = list[(i + dir * k + list.length * k) % list.length]!;
+    if (!same(p, list[i]!)) return p;
+  }
+  return list[(i + dir + list.length) % list.length];
 }
 
 /** Set every parameter of one module instance: one undo step, and the module hears each value. */
@@ -124,9 +145,10 @@ export function preview(store: Store, kind: string, preset?: string): number | n
   }
   if (!ref || track < 0) return null;
   const sched = store.studio.scheduler;
-  const specs = store.hello(ref)?.params ?? [];
+  const hello = store.hello(ref);
+  const specs = hello?.params ?? [];
   const restore = effective(ref, specs);
-  const p = preset ? listPresets(kind, specs).find((x) => x.name === presetName(preset)) : undefined;
+  const p = preset ? listPresets(kind, specs, hello?.presets).find((x) => x.name === presetName(preset)) : undefined;
   if (p) for (const [k, v] of Object.entries({ ...initParams(specs), ...pick(p.params, specs) })) sched.param(ref.id, k, v);
   void store.studio.resume();
   const phrase = store.hello(tracks[track]!.instrument)?.voices?.length ? DRUM_PHRASE : PHRASE;

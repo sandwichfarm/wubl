@@ -5,7 +5,7 @@
   import Meter from './Meter.svelte';
   import { dragGesture, dragJustEnded, dropEl, openMenu, SEP, type MenuEntry } from './gesture.ts';
   import { trackMenu, trackTarget } from './menus.ts';
-  import { audioFiles, carriesFiles, importFiles, pickSample } from './audio-ui.ts';
+  import { carriesFiles, dropFiles, importFiles, pickSample } from './audio-ui.ts';
 
   let { store }: { store: Store } = $props();
   /** Tracks the agent's pending proposals touch (COLLABORATE mode). */
@@ -18,7 +18,7 @@
     e.stopPropagation();
     fileOver = null;
     select(track, slot);
-    void importFiles(store, audioFiles(e.dataTransfer?.files), { track, slot });
+    void dropFiles(store, e.dataTransfer?.files, (files) => importFiles(store, files, { track, slot }));
   }
   const mss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   let renaming = $state<{ kind: 'track' | 'scene' | 'clip'; i: number; r?: number } | null>(null);
@@ -228,7 +228,7 @@
           data-drop-track={i} data-menu onpointerdown={(e) => trackDrag(e, i)}
           oncontextmenu={(e) => { select(i, store.scene); openMenu(store, e, `track · ${t.name}`, trackMenu(store, i, () => (renaming = { kind: 'track', i }))); }}
           onclick={() => { if (!dragJustEnded()) select(i, store.scene); }} ondblclick={() => (renaming = { kind: 'track', i })}>
-          {#if t.group}<span class="fold" title="Group: its tracks' strips mix into it">▸▤</span>{/if}<span class="tn">{t.name}</span>{#if store.freezing === t.id}<span class="frz" data-freezing={i}>FREEZING {Math.round((store.exportProgress ?? 0) * 100)}%</span>{:else if t.frozen}<span class="frz" data-frozen={i} title="Frozen: plays its rendered audio; unfreeze to change it">❄ FROZEN</span>{/if}{#if store.armed === i}<span class="arm" data-armed={i} title="Armed: with ● on, launching an empty cell records a take">● ARM</span>{/if}<span class="kind">{kindOf(i)}{t.editorLocked ? ' ⊠' : ''}</span>
+          {#if t.group}<span class="fold" title="Group: its tracks' strips mix into it">▸▤</span>{/if}<span class="tn">{t.name}</span>{#if store.freezing === t.id}<span class="frz" data-freezing={i}>FREEZING {Math.round((store.exportProgress ?? 0) * 100)}%<button class="frz-x" data-freeze-cancel title="Stop freezing: the track stays as it was" aria-label="Stop freezing" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { e.stopPropagation(); store.cancelRender(); }}>✕</button></span>{:else if t.frozen}<span class="frz" data-frozen={i} title="Frozen: plays its rendered audio; unfreeze to change it">❄ FROZEN</span>{/if}{#if store.armed === i}<span class="arm" data-armed={i} title="Armed: with ● on, launching an empty cell records a take">● ARM</span>{/if}<span class="kind">{kindOf(i)}{t.editorLocked ? ' ⊠' : ''}</span>
         </button>
       {/if}
     {/each}
@@ -327,6 +327,8 @@
   .head.member { box-shadow: inset 3px 0 0 var(--g); padding-left: 10px; }
   .head.frozen { background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(120, 200, 255, 0.10) 6px 8px); }
   .fold { flex-shrink: 0; font: 800 10px var(--mono); }
+  .frz-x { margin-left: 3px; padding: 0 2px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  .frz-x:hover { color: var(--text, #fff); }
   .frz { flex-shrink: 0; padding: 0 3px; border-radius: 2px; background: var(--ground); color: var(--cyan, #3DD6F5); font: 800 9px/13px var(--mono); }
   .adds { display: flex; gap: 2px; min-width: 0; }
   .add { flex: 1; min-width: 0; border: 1px dashed var(--line2); border-radius: 2px; background: none; color: var(--muted); font: 800 8.5px var(--mono); letter-spacing: 0.06em; padding: 0; white-space: nowrap; overflow: hidden; }
