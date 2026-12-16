@@ -136,12 +136,12 @@ describe('agent project open', () => {
 });
 
 describe('agent project save', () => {
-  it('returns the zip as base64 with its counts, and the json', async () => {
+  it('returns the zip as base64 when asked (with_data), with its counts and the json', async () => {
     here.modules.set(FUZZ, { html, title: 'fuzz' });
     here.samples.set(KICK, { pcm, name: 'kick' });
     const s = standIn();
     s.project = song();
-    const r = await run(s, { action: 'save', download: false });
+    const r = await run(s, { action: 'save', download: false, with_data: true });
     expect(r).toMatchObject({ ok: true, file: 'late-tram.wubl.zip', modules: 1, samples: 1 });
     expect(JSON.parse(r.json as string).name).toBe('late tram');
     const files = unzipSync(Uint8Array.from(atob(r.data as string), (c) => c.charCodeAt(0)));
@@ -151,7 +151,7 @@ describe('agent project save', () => {
     // …and it opens back.
     const t = standIn();
     expect(await run(t, { action: 'open', data: r.data })).toMatchObject({ modules: 1, samples: 1, skipped: 0 });
-    expect((await run(s, { action: 'save', download: false, with_data: false })).data).toBeUndefined();
+    expect((await run(s, { action: 'save', download: false, })).data).toBeUndefined();
   });
 
   it('a .wubl.json comes back as json only, and what is missing is named', async () => {

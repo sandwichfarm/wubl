@@ -371,7 +371,7 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
     description: 'The project as a whole: new (empty), demo (the demo song), starter (a small groove), '
       + 'open (exactly one of json: a .wubl.json file\'s text; data: a .wubl.zip or .wubl.json file\'s bytes as base64, up to ~11 MB; url: http(s), fetched by the page, so the server must allow CORS; use it for bigger files): '
       + 'the modules written here, samples and copies of modules loaded by address that the file carries are kept in this browser, the song goes on screen as a new project in PROJECTS (the one that was open keeps what it had), and it returns what came in (modules, samples) and what did not (skipped: used but not in the file, they stay stopped or silent; refused: samples the full store would not keep). '
-      + 'save (downloads the song file for the person: a .wubl.zip carrying the modules written here, copies of modules loaded by address and the samples when it uses any, else a .wubl.json; returns the project\'s JSON, and data: the zip\'s bytes as base64 when it is under ~11 MB, unless with_data is false), '
+      + 'save (downloads the song file for the person: a .wubl.zip carrying the modules written here, copies of modules loaded by address and the samples when it uses any, else a .wubl.json; returns the project\'s JSON; with_data: true also returns data, the zip\'s bytes as base64, when it is under ~11 MB: ask for it only to hand the file on, it is large), '
       + 'export_audio (mode: song, scene, scenes or timeline; renders a WAV and downloads it). Replacing the project is one undo step.',
     inputSchema: obj({ action: enumOf(PROJECT_ACTIONS), json: { type: 'string' }, data: { type: 'string' }, url: { type: 'string' }, mode: enumOf(['song', 'scene', 'scenes', 'timeline']), download: { type: 'boolean' }, with_data: { type: 'boolean' } }, ['action']),
     async run(store, a) {
@@ -397,7 +397,7 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
           const zip = f.name.endsWith('.zip');
           // The whole answer (the json too) stays under the MCP body cap.
           const fits = base64Length(f.bytes.length) + text.length <= MAX_BASE64;
-          const data = !zip || a.with_data === false ? {} : fits ? { data: toBase64(f.bytes) } : { data_left_out: `the zip is ${Math.round(f.bytes.length / 104857.6) / 10} MB, over the ~11 MB that fits as base64${a.download !== false ? ': the person has the download' : ''}` };
+          const data = !zip || a.with_data !== true ? {} : fits ? { data: toBase64(f.bytes) } : { data_left_out: `the zip is ${Math.round(f.bytes.length / 104857.6) / 10} MB, over the ~11 MB that fits as base64${a.download !== false ? ': the person has the download' : ''}` };
           return { ok: true, file: f.name, bytes: f.bytes.length, json: text, modules: f.modules, samples: f.samples, ...data, ...(f.missing.length ? { missing: f.missing } : {}) };
         }
         case 'export_audio': {
