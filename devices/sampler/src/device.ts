@@ -8,7 +8,9 @@ import { Svf, VoiceAllocator, clamp, softclip, type DeviceDefinition, type Param
  * which sample, which frames, how far to transpose it. A note-on without a
  * zone (the keyboard) replays the zone that note last had, or else the last
  * zone played, transposed from note 60; with no sample at all it plays a
- * short built-in blip, so the module is never silent when you test it.
+ * short built-in blip, so the module is never silent when you test it. A
+ * note-on whose zone names a sample it has not got (not on this machine) is
+ * silent: the clip's audio is missing, not a test.
  *
  * GATE releases on note-off; ONE-SHOT plays to the end of the zone. CHOKE ON
  * cuts every other voice on a new note, like a break played one slice at a
@@ -106,6 +108,8 @@ export const definition: DeviceDefinition = {
     const rand = rng(0x5eed);
     const pending = new Map<number, Bound>();
     const byNote = new Map<number, Bound>();
+    /** Notes whose zone named a sample this device has not got: their next note-on is silent. */
+    const missing = new Set<number>();
     let last: Bound | null = null;
     const setFilter = () => { fl.set(p.filter, 0.1); fr.set(p.filter, 0.1); };
     setFilter();
@@ -173,10 +177,11 @@ export const definition: DeviceDefinition = {
         }
       },
       zone(note, zone, pcm) {
-        if (pcm) pending.set(note, { zone, pcm });
-        else pending.delete(note);
+        if (pcm) { pending.set(note, { zone, pcm }); missing.delete(note); }
+        else { pending.delete(note); missing.add(note); }
       },
       noteOn(note, vel) {
+        if (missing.delete(note)) return;
         let b = pending.get(note);
         pending.delete(note);
         let semis = 0;
@@ -227,6 +232,7 @@ export const definition: DeviceDefinition = {
       panic() {
         for (const v of voices) { v.on = false; v.note = -1; }
         pending.clear();
+        missing.clear();
         fl.reset(); fr.reset();
       },
       render(out, offset, frames) {

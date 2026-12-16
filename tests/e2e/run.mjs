@@ -66,9 +66,9 @@ try {
   await page.waitForTimeout(3000);
   const s3 = await page.evaluate(() => ({ master: Math.max(...window.__wubl.meters.master), stopped: window.__wubl.devices.filter((d) => d.status === 'stopped').length }));
   check('playback resumes after export', s3.master > 0.01 && s3.stopped === 0, `peak ${s3.master.toFixed(3)}`);
-  // From scratch, the way a person would: FILE → New, pick drums, ENTER for a clip, ` to the editor, steps by keyboard, play.
+  // From scratch, the way a person would: FILE → New project, pick drums, ENTER for a clip, ` to the editor, steps by keyboard, play.
   await page.getByRole('button', { name: /^FILE/ }).click();
-  await page.getByRole('menuitem', { name: /^New/ }).click();
+  await page.getByRole('menuitem', { name: /^New project/ }).click();
   await page.waitForTimeout(500);
   await page.getByTitle(/^Add drums/).click();
   await page.waitForFunction(() => window.__wubl.devices.some((d) => d.kind === 'drums' && d.status === 'streaming'), null, { timeout: 10000 });

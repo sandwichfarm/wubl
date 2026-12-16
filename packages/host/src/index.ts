@@ -15,7 +15,7 @@
  */
 import { createShellBridge, originRegistry, prepareNappletSrcdoc, resolveShellEnvironment } from '@kehto/shell';
 
-export { resolveDevice, isNappletAddress, DEFAULT_RELAYS, type ResolvedDevice } from './resolve.ts';
+export { resolveDevice, verifyDevice, assertEventMatches, isNappletAddress, DEFAULT_RELAYS, type ResolvedDevice, type DeviceCopy } from './resolve.ts';
 
 const CHANNELS_PER_SINK = 30;
 

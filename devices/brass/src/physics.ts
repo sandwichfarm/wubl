@@ -89,7 +89,7 @@ export class Bq {
   delay(w: number): number { return biquadDelay(this.b0, this.b1, this.b2, this.a1, this.a2, w); }
   process(x: number): number {
     const y = this.b0 * x + this.b1 * this.x1 + this.b2 * this.x2 - this.a1 * this.y1 - this.a2 * this.y2;
-    this.x2 = this.x1; this.x1 = x; this.y2 = this.y1; this.y1 = flush(y);
+    this.x2 = this.x1; this.x1 = x; this.y2 = this.y1; this.y1 = y > -1e-18 && y < 1e-18 ? 0 : y;
     return this.y1;
   }
   get last(): number { return this.y1; }

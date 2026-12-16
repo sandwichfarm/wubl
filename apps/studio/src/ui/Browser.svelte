@@ -3,10 +3,10 @@
   import { BUILTIN_PRESETS, type LoadedModule, type Store } from '../state.svelte.ts';
   import { dragGesture, dragJustEnded, dropEl, openMenu, SEP } from './gesture.ts';
   import { moduleTarget } from './menus.ts';
-  import { audioFiles, carriesFiles, importFiles, pickSample } from './audio-ui.ts';
+  import { carriesFiles, dropFiles, importFiles, pickSample } from './audio-ui.ts';
   import { mb, type SampleInfo } from '../samples.ts';
 
-  import { applyPreset, listPresets, preview, search, userPresets, type Hit } from '../presets.ts';
+  import { applyPreset, listPresets, presetNames, preview, search, type Hit } from '../presets.ts';
 
   let { store }: { store: Store } = $props();
   let query = $state('');
@@ -14,7 +14,7 @@
     ...BUNDLED_DEVICES.map((d) => ({ kind: d.id, title: d.title.replace('fx-', ''), role: d.role })),
     ...store.loaded.map((m) => ({ kind: m.address, title: m.title, role: m.role })),
   ]);
-  const hits = $derived(search(query, catalogue, (k) => Object.keys(userPresets(k))));
+  const hits = $derived(search(query, catalogue, (k) => presetNames(k, store.studio.helloOfKind(k)?.presets)));
   function play(h: Hit) {
     if (preview(store, h.kind, h.preset) === null) store.flash(`add ${h.title} to a track to preview it`);
   }
@@ -23,8 +23,9 @@
     const t = store.selectedTrack;
     const ref = [t.instrument, ...t.effects].find((d) => d?.kind === h.kind);
     if (!ref) { store.flash(`${t.name} has no ${h.title}: add it first`); return; }
-    const specs = store.hello(ref)?.params ?? [];
-    const p = listPresets(h.kind, specs).find((x) => x.name === h.preset);
+    const hello = store.hello(ref);
+    const specs = hello?.params ?? [];
+    const p = listPresets(h.kind, specs, hello?.presets).find((x) => x.name === h.preset);
     if (p) applyPreset(store, ref, specs, p);
   }
   let address = $state('');
@@ -105,7 +106,7 @@
     e.preventDefault();
     e.stopPropagation();
     fileOver = false;
-    void importFiles(store, audioFiles(e.dataTransfer?.files));
+    void dropFiles(store, e.dataTransfer?.files, (files) => importFiles(store, files));
   }
 
   async function load() {
