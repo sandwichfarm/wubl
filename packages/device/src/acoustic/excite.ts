@@ -14,9 +14,9 @@ import { mix32 } from './identity.ts';
 function xs(s: number): number { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; return s >>> 0; }
 
 export interface HammerOptions {
-  /** Felt hardness 0 (soft, exponent 2) … 1 (hard, exponent 3.5). */
+  /** Felt hardness 0 (soft: longer contact, exponent 2) … 1 (hard: shorter, exponent 3.5, more velocity-dependent). */
   readonly hardness?: number;
-  /** Contact time of a medium blow (velocity 0.5), ms (default 2). */
+  /** Contact time of a medium blow (velocity 0.5) with medium felt (hardness 0.5), ms (default 2). */
   readonly contactMs?: number;
   /** How much the struck object gives way (string admittance, 0.1–2, default 0.6). */
   readonly admittance?: number;
@@ -90,7 +90,8 @@ export class Exciter {
    */
   hammer(velocity: number, o: HammerOptions = {}): void {
     const v = 0.02 + 0.98 * clamp01(velocity);
-    const p = 2 + 1.5 * clamp01(o.hardness ?? 0.5);
+    const h = clamp01(o.hardness ?? 0.5);
+    const p = 2 + 1.5 * h;
     const z = Math.max(0.1, Math.min(2, o.admittance ?? 0.6));
     const run = (speed: number, store: boolean): number => {
       let yh = 0; let vh = speed; let ys = 0; let n = 0; let started = false;
@@ -106,7 +107,7 @@ export class Exciter {
     };
     const ref = run(0.5, false);
     const n = run(v, true);
-    const ms = Math.max(0.05, (o.contactMs ?? 2) * (n / Math.max(1, ref)));
+    const ms = Math.max(0.05, (o.contactMs ?? 2) * (1.3 - 0.6 * h) * (n / Math.max(1, ref)));
     const len = Math.max(2, Math.min(this.buf.length - 1, Math.round((ms * this.sampleRate) / 1000)));
     this.begin();
     let area = 0;

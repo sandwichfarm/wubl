@@ -313,14 +313,17 @@ export const section: DeviceDefinition = {
           for (let k = 0; k < P; k++) {
             const p = ply[k]!;
             if (p.wait === 0) {
-              if (k < live) {
-                p.wg.tune({ frequency: p.hz, t60: 1.5, t60High: 0.2 });
-                p.wg.setDamping(0);
-                p.exc.pluck(p.vel, { width: 0.6, position: 0.2, period: sr / p.hz });
-              }
+              // Every player's onset happens at every QUALITY: a player without its own model (SKETCH)
+              // plucks one of the rendered strings instead (§16.2: fewer physical models, same decisions).
+              const host = k < live ? p : ply[k % live]!;
+              if (k < live) { p.wg.tune({ frequency: p.hz, t60: 1.5, t60High: 0.2 }); p.wg.setDamping(0); }
+              host.exc.pluck(p.vel, { width: 0.6, position: 0.2, period: sr / p.hz });
             }
             if (p.wait >= 0) p.wait--;
-            if (k >= live || (!p.wg.active && !p.exc.active)) continue;
+          }
+          for (let k = 0; k < live; k++) {
+            const p = ply[k]!;
+            if (!p.wg.active && !p.exc.active) continue;
             p.wg.setFrequency(p.hz * Math.pow(2, ens.cents(k) / 1200));
             const e = p.exc.next();
             c.mic.input(k, (p.wg.process(e) + 0.3 * e) * (P / live));
