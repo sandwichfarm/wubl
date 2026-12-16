@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { TORUS_ACTIONS, TORUS_VOICES, TORUS_SHAPES, TORUS_PATTERNS, type TorusBody, type TorusEvent, type TorusScene } from '@wubl/protocol';
+  import { TORUS_ACTIONS, TORUS_VOICES, TORUS_SHAPES, TORUS_PATTERNS, type TorusBody, type TorusEvent, type TorusScene } from '@wubl/device-torus/performance';
   import { TICKS_PER_STEP as STEP } from '@wubl/engine';
 
   let { event, initial, length, change, changeInitial, remove }: {

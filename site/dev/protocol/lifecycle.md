@@ -67,11 +67,11 @@ The shell owns parameter values and stores them in the project. Device-private s
 - The [`state.set`](/reference/messages#state-set) message carries `{ params, device }`: `params` maps every declared param id to a number (the project's value, else the declared default), and `device` is the instance's saved state or `null`. The studio sends it after every `ready` (`Studio.restoreState`). When an effect comes back from bypass, it sends `{ params, device: null }` with the project's stored values only, because a bypassed effect got no renders and missed its param events (`Studio.resyncUnbypassed`).
 - The [`state.get`](/reference/messages#state-get) message asks for the same shape back in a [`state`](/reference/messages#state) message with the request's `id`. The SDK answers with `{ params, device: getState() }`. The studio in this checkout does not send `state.get`: params are saved by the shell, and `getState` is not called on save yet.
 - A device MAY send the [`param`](/reference/messages#param) message when its own surface changes a value. The shell stores it and schedules it as a `param` event at its frontier, so the device hears its own change in a later render, like any other change. The SDK applies a value only when that event arrives.
-- Surfaces MAY send the `state` message unprompted with `id: 'surface'` (a string the shell stores with the instance, accepted only from bundled modules and at most 131072 characters) or `id: 'gesture'` (bundled Torus only). `SurfaceApi.saveState` and `SurfaceApi.gesture` send these.
+- Surfaces MAY send the `state` message unprompted with `id: 'surface'` (a string the shell stores with the instance, accepted only from bundled modules and at most 131072 characters) or `id: 'gesture'` (a recorded performance gesture, accepted only from bundled modules). `SurfaceApi.saveState` and `SurfaceApi.gesture` send these.
 
 ## Capture
 
-The `capture` message (`{ type: 'capture', id }`, shell → device) asks a device that draws a surface for a snapshot. `runDevice` answers with a `state` message carrying the same `id` and the return value of `RunOptions.capture()`, and ignores `capture` when no `capture` option is given. The studio sends it only to the bundled Torus, with a 1500 ms timeout. Devices without a surface MAY ignore it.
+The `capture` message (`{ type: 'capture', id }`, shell → device) asks a device that draws a surface for a snapshot. `runDevice` answers with a `state` message carrying the same `id` and the return value of `RunOptions.capture()`, and ignores `capture` when no `capture` option is given. The studio sends it only to bundled modules that record performances (today Torus), with a 1500 ms timeout. Devices without a surface MAY ignore it.
 
 ## Fault
 

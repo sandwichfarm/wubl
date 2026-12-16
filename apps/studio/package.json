@@ -1,6 +1,6 @@
 {
   "name": "@wubl/studio",
-  "version": "0.16.0",
+  "version": "0.16.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -13,6 +13,7 @@
     "@fontsource/jetbrains-mono": "^5.3.0",
     "@fontsource/space-grotesk": "^5.3.0",
     "@noble/hashes": "2.4.0",
+    "@wubl/device-torus": "workspace:*",
     "@wubl/engine": "workspace:*",
     "@wubl/host": "workspace:*",
     "@wubl/protocol": "workspace:*",

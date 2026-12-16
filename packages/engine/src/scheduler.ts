@@ -1,4 +1,5 @@
-import type { DeviceEvent, TorusCommand } from '@wubl/protocol';
+import type { DeviceEvent } from '@wubl/protocol';
+import type { TorusCommand } from '@wubl/device-torus/performance';
 import { mixStrip, regionEnd, type Region } from './arrangement.ts';
 import type { Clip, FollowAction, Note, Project } from './project.ts';
 import { zoneFor } from './audio.ts';
@@ -211,7 +212,7 @@ export class Scheduler {
     this.tracks.forEach((ts, i) => {
       if (audition) ts.source = 'timeline';
       if (ts.torus) {
-        ts.live.push({ t: this.frontier, kind: 'torus', command: { action: 'stop' } });
+        ts.live.push({ t: this.frontier, kind: 'data', data: { action: 'stop' } satisfies TorusCommand });
         ts.torus = undefined;
       }
       const rel: Released[] = [];
@@ -722,7 +723,7 @@ export class Scheduler {
     if (to <= from || (!ts.torus && this.project.tracks[i]?.instrument?.kind !== 'torus')) return;
     let cursor = from;
     const send = (tick: number, command: TorusCommand) => {
-      out.push({ kind: 'torus', t: frameAt(this.seg, tick, this.sampleRate), command });
+      out.push({ kind: 'data', t: frameAt(this.seg, tick, this.sampleRate), data: command });
     };
     const stop = () => {
       if (ts.torus) send(cursor, { action: 'stop' });
@@ -1085,7 +1086,7 @@ function byTime(a: DeviceEvent, b: DeviceEvent): number {
 
 /** Release the old world before a same-frame relaunch, even if stop came from the live queue. */
 export function eventRank(e: DeviceEvent): number {
-  if (e.kind === 'torus' && e.command.action === 'stop') return 1;
+  if (e.kind === 'data' && (e.data as TorusCommand | undefined)?.action === 'stop') return 1;
   return e.kind === 'panic' ? 0 : e.kind === 'off' ? 1 : e.kind === 'param' ? 2 : e.kind === 'fx' || e.kind === 'zone' ? 3 : 4;
 }
 

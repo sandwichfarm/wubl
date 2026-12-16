@@ -18,12 +18,14 @@
  * `render.sidechain`, same encoding and length as `block.pcm`, aligned to the
  * same frames. No `sidechain` in a render means silence. Only devices that
  * declared it ever receive it. The shell delivers it to instruments today.
+ *
+ * 0.5: render events gain `{ kind: 'data', data }`, module-defined data on the
+ * note clock. The protocol does not define any module's format: the shell sends
+ * it only to a module whose format it knows, and the module validates it.
  */
 
-export * from './torus.ts';
-import type { TorusCommand } from './torus.ts';
 
-export const PROTOCOL_VERSION = '0.4.0';
+export const PROTOCOL_VERSION = '0.5.0';
 
 export type Role = 'instrument' | 'effect';
 /** `f32`: interleaved stereo Float32Array (structured clone). `i16b64`: base64 Int16 fallback for runtimes that do not preserve typed arrays. */
@@ -157,8 +159,9 @@ export interface Configure {
 export interface Ready { readonly type: 'ready' }
 
 export type DeviceEvent =
-  /** Private to bundled Torus. Sent on the same clock as notes. */
-  | { readonly t: number; readonly kind: 'torus'; readonly command: TorusCommand }
+  /** Protocol 0.5: module-defined data on the same clock as notes. The payload's format belongs to the module, not
+   * the protocol; the shell sends it only to modules whose format it knows, and devices ignore what they don't. */
+  | { readonly t: number; readonly kind: 'data'; readonly data: unknown }
   | { readonly t: number; readonly kind: 'on'; readonly note: number; readonly vel: number }
   | { readonly t: number; readonly kind: 'off'; readonly note: number }
   | { readonly t: number; readonly kind: 'param'; readonly id: string; readonly value: number }

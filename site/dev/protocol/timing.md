@@ -61,16 +61,16 @@ Several events can share a frame. The shell sorts by `t`, then by rank (`eventRa
 | Rank | Kind |
 |---|---|
 | 0 | `panic` |
-| 1 | `off` (and Torus `stop`) |
+| 1 | `off` |
 | 2 | `param` |
 | 3 | `fx` |
-| 4 | `on` (and other Torus commands) |
+| 4 | `on`, `data` |
 
 So at one frame a note's parameter locks (`param`) come first, then its note FX (`fx`), then its `on`. The SDK applies events in the order received, so `noteFx(note, id, value)` is always called before the `noteOn(note, …)` it modifies (protocol 0.2). A note without a value for a declared fx gets no `fx` event; the device uses the spec's `default`.
 
 Parameter locks need no device code: the scheduler sends a lock as a plain `param` event at the note-on frame and sends the base value back at the note's release, unless another sounding note still holds a lock on that param.
 
-The `torus` event kind is private to the bundled Torus module and is sent on the same clock as notes. Other devices never receive it.
+The `data` event kind (protocol 0.5) carries module-defined data on the same clock as notes. The protocol does not define its payload: the format belongs to the module, the shell sends it only to a module whose format it knows, and the module validates it. Today only the bundled Torus receives `data` events; the shell orders a Torus stop command like an `off`.
 
 ## Effects
 
@@ -84,4 +84,4 @@ A device that declared `hello.sidechain: true` (protocol 0.3) may receive `rende
 
 Export (`Studio.exportWav`) sends the same devices `configure` again, then renders a separate timeline as fast as they answer, with `render.offline: true`. A device MUST render the same bytes offline as live for the same events (conformance checks determinism) and MUST treat live inputs as silent when `offline` is set. The studio keeps at most 32 blocks in flight per delivering ring (tracks, live returns, a live master chain) and fails the export if a device stops answering for 5 s.
 
-`render.recording: true` is set only for the bundled Torus while the transport records.
+`render.recording: true` is set only for interactive modules that record their own performance (today the bundled Torus) while the transport records.

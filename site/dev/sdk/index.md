@@ -61,7 +61,7 @@ export interface DeviceProcessor {
   getState?(): unknown;
   setState?(state: unknown): void;
   dispose?(): void;
-  torus?(command: TorusCommand): void;   // bundled Torus only
+  data?(data: unknown): void;           // protocol 0.5: module-defined data, opaque to the protocol
 }
 ```
 
@@ -75,6 +75,7 @@ export interface DeviceProcessor {
 | `panic()` | at the `panic` event's sample: release everything now. |
 | `getState()` / `setState(state)` | answer `state.get` and restore `state.set`'s `device` value (when not `null`). |
 | `dispose()` | before the processor is replaced by the next `configure`. |
+| `data(data)` | for a `data` event (protocol 0.5), at its frame. The payload is module-defined and not validated by the protocol: check it before use. Only modules the shell knows the format of receive these. |
 
 All methods run synchronously inside one `render` message. An exception from any of them is sent as the `fault` message, and the shell stops the device.
 
