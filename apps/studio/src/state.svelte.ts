@@ -9,27 +9,37 @@ import { isNappletAddress, sha256Hex } from '@wubl/host';
 import { isLocalKind, LOCAL_PREFIX, loadLocalModule, saveLocalModule } from './modules.ts';
 import type { BenchView } from './bench/view.ts';
 import { clearTrack, deleteScene, dropClip, dropModule, dropScene, dropTrack, insertModule, insertScene, splitRegion, type ChainPos, addReturn, addTrack, deleteTrack, groupTracks, removeReturn, setOutput } from './edit.ts';
-import { putSample } from './samples.ts';
+import { getSample, putSample } from './samples.ts';
 import type { CtxMenu, DragView } from './ui/gesture.ts';
 import { stripParams, type AutoParam } from './ui/param-label.ts';
 import * as arr from './arrange.ts';
 import { quantiseNotes, type QuantiseOptions } from './quantise.ts';
 import { describeChange, historyRows, type Actor, type HistoryRow, type Step } from './history.ts';
 import { AGENT_MODES, guardViolation, type AgentMode } from './agent/guard.ts';
+import { decisionsNote, MAX_PENDING, touched, tryRevert, type Proposal, type ProposalStatus } from './agent/proposals.ts';
 import { ToolError } from './agent/args.ts';
 import type { Summary as EarsSummary } from './ears.ts';
-import { withContext, type ProjectContext } from '@wubl/engine';
-import { AudioWork, type BounceOptions, type BounceResult, type EditResult, type Fail, type MapMode, type MapResult, type PlaceResult, type SliceResult, type StretchResult, type TakeState } from './audio-work.ts';
+import { withContext, withSlotShape, withStrip, resample, SAMPLE_RATE as STORE_RATE, type ProjectContext, type SlotPatch, type StripPatch } from '@wubl/engine';
+import { AudioWork, type BounceOptions, type BounceResult, type EditResult, type Fail, type MapMode, type MapResult, type PlaceResult, type SliceResult, type StretchResult, type TakeOptions, type TakeRecord, type TakeState } from './audio-work.ts';
 import type { EditOps } from './sample-edit.ts';
 import type { Keymap } from '@wubl/engine';
-import { stretchReady, type AudioPatch, type SliceMode } from './audio-clips.ts';
+
+/** The RECORD view's choices. */
+export interface RecordSetup {
+  readonly track: number | null;
+  readonly slot: number | null;
+  readonly start: 'song' | 'now';
+  readonly countIn: number;
+  readonly bars: number | null;
+}
+import { flattenTrack, stretchReady, type AudioPatch, type SliceMode } from './audio-clips.ts';
 import type { SampleInfo, SampleTags } from './samples.ts';
 
 // ------------------------------------------------------------------ layout
 
 /** One automation lane: a module (by device id) and one of its params. */
 export type AutoSel = { device: string; param: string };
-export type CentreView = 'groove' | 'timeline' | 'mix' | 'tracker';
+export type CentreView = 'groove' | 'timeline' | 'mix' | 'tracker' | 'record';
 export type BottomView = 'roll' | 'steps' | 'tracker' | 'chain' | 'surface' | 'deck' | 'wave';
 export type RightView = 'params' | 'inspect' | 'surface' | 'agent' | 'ears' | 'brief' | 'bench' | 'samples';
 export type PaneId = 'left' | 'centre' | 'bottom' | 'right';
@@ -184,6 +194,12 @@ export class Store {
   armed = $state<number | null>(null);
   /** The take being recorded, or null. */
   take = $state.raw<TakeState | null>(null);
+  /** Takes recorded this session (the RECORD view's list), oldest first. */
+  takes = $state.raw<TakeRecord[]>([]);
+  /** The RECORD view's choices: where to record (null: the armed or selected track), how to start, count-in, length. */
+  recordSetup = $state.raw<RecordSetup>({ track: null, slot: null, start: 'song', countIn: 1, bars: null });
+  /** The take the RECORD view shows after recording (a clip id), or null. */
+  reviewTake = $state<string | null>(null);
   /** Clip id → 'rendering' while its stretch renders, or why it failed. Absent: idle. */
   stretching = $state.raw<Record<string, string>>({});
   /** The BOUNCE TO AUDIO dialog: what it opened on (⌘B, right-click › Bounce to audio…), or null when closed. */
@@ -208,6 +224,16 @@ export class Store {
   bench = $state.raw<BenchView | null>(null);
   /** Track ids the agent may change in assist mode. */
   agentScope = $state.raw<string[]>([]);
+  /** COLLABORATE mode: the agent's changes, each heard at once but kept only when the musician accepts it (agent/proposals.ts). */
+  proposals = $state.raw<Proposal[]>([]);
+  /** A proposal being auditioned without its change (A/B): the project as it is with the change, to come back to. */
+  audition = $state.raw<{ id: number; withChange: Project } | null>(null);
+  private proposalSeq = 0;
+  /** Accept/reject decisions, newest last, so one click takes the last one back. */
+  private decisions: { ids: number[]; was: ProposalStatus[]; undoAt: number | null }[] = [];
+  decisionCount = $state(0);
+  /** The proposal under the musician's pointer in the AGENT panel: its tracks are the ones highlighted. */
+  proposalFocus = $state<number | null>(null);
   /** An open transaction: every edit inside it is one step (an agent tool call, a multi-part action). */
   private txn: { label?: string; step: Step | null } | null = null;
   private coalesceKey = '';
@@ -797,6 +823,127 @@ export class Store {
     if (!this.txn) return;
     this.txn.label = label;
     if (this.txn.step) { this.txn.step.label = label; this.syncHistory(); }
+  }
+
+  // ---------------------------------------------------------------- proposals (COLLABORATE mode)
+
+  /** Pending proposals: in COLLABORATE mode the agent stops and asks once MAX_PENDING wait. */
+  get pendingProposals(): Proposal[] { return this.proposals.filter((p) => p.status === 'pending'); }
+
+  /** Track ids to highlight: the focused proposal's, else every pending proposal's. */
+  get proposedTracks(): Set<string> {
+    const f = this.proposals.find((p) => p.id === this.proposalFocus && p.status === 'pending');
+    return new Set((f ? [f] : this.pendingProposals).flatMap((p) => p.tracks));
+  }
+
+  /** Why the agent may not make another change now, or null. */
+  proposalBlock(): string | null {
+    if (this.agentMode !== 'collaborate') return null;
+    if (this.audition) return 'the musician is auditioning one of your proposals (A/B): wait until they finish';
+    const n = this.pendingProposals.length;
+    return n >= MAX_PENDING ? `${n} of your changes wait for the musician to accept or reject (COLLABORATE mode). Stop here: summarise them and ask; carry on once they have decided.` : null;
+  }
+
+  /** Record what one agent tool call changed as a proposal (COLLABORATE mode). */
+  recordProposal(tool: string, input: unknown, before: Project): Proposal | null {
+    const after = this.project;
+    if (after === before || this.agentMode !== 'collaborate') return null;
+    const { tracks, parts } = touched(before, after);
+    const label = this.undoStack.at(-1)?.label ?? tool;
+    const p: Proposal = { id: ++this.proposalSeq, tool, input, label, before, after, tracks, parts, status: 'pending' };
+    this.proposals = [...this.proposals.slice(-99), p];
+    return p;
+  }
+
+  /** Keep proposals (they are already in the project). */
+  acceptProposals(ids: readonly number[]): void {
+    const list = this.proposals.filter((p) => ids.includes(p.id) && p.status === 'pending');
+    if (!list.length) return;
+    this.endAudition();
+    this.decisions.push({ ids: list.map((p) => p.id), was: list.map((p) => p.status), undoAt: null });
+    this.setStatus(list.map((p) => p.id), 'accepted');
+  }
+
+  /**
+   * Take proposals back out, newest first, as one undo step. A proposal a later pending change built on can't go on
+   * its own: the reason comes back and nothing changes.
+   */
+  async rejectProposals(ids: readonly number[]): Promise<string | null> {
+    const list = this.proposals.filter((p) => ids.includes(p.id) && p.status === 'pending').reverse();
+    if (!list.length) return null;
+    this.endAudition();
+    let project = this.project;
+    for (const p of list) {
+      const r = tryRevert(project, p);
+      if ('conflict' in r) return `can't reject "${p.label}" on its own: a later change builds on it (${r.conflict}); reject that one first`;
+      project = r.project;
+    }
+    const at = this.undoCount;
+    await this.transact(() => this.swapProject(() => project, { label: list.length > 1 ? `reject ${list.length} proposals` : `reject: ${list[0]!.label}` }), { actor: 'you' });
+    this.decisions.push({ ids: list.map((p) => p.id), was: list.map((p) => p.status), undoAt: this.undoCount > at ? this.undoCount : null });
+    this.setStatus(list.map((p) => p.id), 'rejected');
+    return null;
+  }
+
+  /** Take back the last accept or reject: a rejected change comes back into the project. */
+  undoDecision(): void {
+    const d = this.decisions.pop();
+    if (!d) return;
+    this.endAudition();
+    if (d.undoAt !== null && this.undoCount === d.undoAt) this.undo();
+    else if (d.undoAt !== null) {
+      // Edits came after the reject: put the changes back the same way they were taken out.
+      let project = this.project;
+      for (const id of [...d.ids].reverse()) {
+        const p = this.proposals.find((x) => x.id === id);
+        if (!p) continue;
+        const r = tryRevert(project, { before: p.after, after: p.before });
+        if ('conflict' in r) { this.decisions.push(d); return; }
+        project = r.project;
+      }
+      this.swapProject(() => project, { label: 'undo reject' });
+    }
+    this.proposals = this.proposals.map((p) => {
+      const i = d.ids.indexOf(p.id);
+      return i < 0 ? p : { ...p, status: d.was[i]!, told: false };
+    });
+    this.decisionCount = this.decisions.length;
+  }
+
+  /** A/B: hear the project without one pending proposal's change, then with it again. */
+  toggleAudition(id: number): string | null {
+    if (this.audition) {
+      const back = this.audition;
+      this.endAudition();
+      if (back.id === id) return null;
+    }
+    const p = this.proposals.find((x) => x.id === id && x.status === 'pending');
+    if (!p) return null;
+    const r = tryRevert(this.project, p);
+    if ('conflict' in r) return 'a later change builds on this one: audition that first';
+    const withChange = this.project;
+    this.swapProject(() => r.project, { history: false });
+    this.audition = { id, withChange };
+    return null;
+  }
+
+  endAudition(): void {
+    const a = this.audition;
+    if (!a) return;
+    this.audition = null;
+    this.swapProject(() => a.withChange, { history: false });
+  }
+
+  /** What the musician decided since the agent last heard, once (the next turn's context and the proposals tool). */
+  takeDecisionsNote(): string | null {
+    const note = decisionsNote(this.proposals);
+    if (note) this.proposals = this.proposals.map((p) => (p.status !== 'pending' && !p.told ? { ...p, told: true } : p));
+    return note;
+  }
+
+  private setStatus(ids: readonly number[], status: ProposalStatus): void {
+    this.proposals = this.proposals.map((p) => (ids.includes(p.id) ? { ...p, status, told: false } : p));
+    this.decisionCount = this.decisions.length;
   }
 
   /** Pick what the agent may do (agent/guard.ts). Assist starts on the selected track when none is picked. */
@@ -1471,9 +1618,11 @@ export class Store {
     this.freezing = t.id;
     this.exportProgress = 0;
     let pcm: Float32Array;
+    // The chain's latency, read while its modules are loaded: trimmed off the start, so the frozen audio has none.
+    const latency = this.studio.chainLatency(i);
     try {
       const r = await this.studio.renderBuffers({ startTick: 0, endTick: end }, tailSeconds, [{ only: new Set([i]), tap: 'post-fx' }], (x) => { this.exportProgress = x; });
-      pcm = r.pcm[0]!.slice();
+      pcm = r.pcm[0]!.slice(Math.min(latency, (r.pcm[0]!.length >> 1) - 1) * 2);
     } catch (e) {
       return no(`freeze failed: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -1498,6 +1647,65 @@ export class Store {
     this.edit((p) => ({ ...p, tracks: p.tracks.map((x, j) => { if (j !== i) return x; const { frozen: _f, ...rest } = x; return rest; }) }), { devices: true, label: `unfreeze ${t.name}` });
     return true;
   }
+
+  /**
+   * Flatten a frozen track: it becomes an audio track whose timeline plays the frozen audio as one audio clip from
+   * song start (the sampler, slot 1, one region from tick 0). Its modules and clips go; name, fader, pan, sends,
+   * output, strip tone and width and strip automation stay. One undo step.
+   */
+  async flatten(i: number): Promise<{ ok: true; track: number; slot: number; sample: string } | { ok: false; reason: string }> {
+    const t = this.project.tracks[i];
+    const no = (reason: string) => { this.flash(reason); return { ok: false as const, reason }; };
+    if (!t) return no('no such track');
+    if (!t.frozen) return no(`${t.name} is not frozen: freeze it first`);
+    let sample = t.frozen.sample;
+    let frames = t.frozen.frames;
+    // The frozen audio is at the studio rate; a clip's sample is at the store's rate.
+    if (SAMPLE_RATE !== STORE_RATE) {
+      const pcm = await getSample(sample);
+      if (!pcm) return no('the frozen audio is not on this machine');
+      const out = resample(pcm, SAMPLE_RATE, STORE_RATE);
+      const put = await putSample(out, `FLAT ${t.name}`, { derived: { from: t.id } });
+      if (!put.ok) return no(put.reason);
+      sample = put.id;
+      frames = out.length >> 1;
+    }
+    const k = this.project.tracks.findIndex((x) => x.id === t.id);
+    if (k < 0 || !this.project.tracks[k]!.frozen) return no('the track changed while it flattened');
+    const next = flattenTrack(this.project, k, { sample, frames });
+    if (typeof next === 'string') return no(next);
+    this.edit(() => next, { devices: true, label: `flatten ${t.name}` });
+    return { ok: true, track: k, slot: 0, sample };
+  }
+
+  /**
+   * A strip's high-pass and low-pass cutoffs (Hz; null or 0 turns one off, a low-pass at 20 kHz is off) and
+   * stereo width (0 mono .. 1 unchanged .. 2), for a track, a group (`chain` = its index) or a return
+   * (`RETURN_A + r`). Allowed on a frozen track: the strip applies live. One drag is one step.
+   */
+  setStrip(chain: number, m: StripPatch, coalesce?: string): void {
+    const name = chainName(this.project, chain);
+    const what = [m.hpf !== undefined ? 'high-pass' : '', m.lpf !== undefined ? 'low-pass' : '', m.width !== undefined ? 'width' : ''].filter(Boolean).join(', ');
+    this.edit((p) => withStrip(p, chain, m), { coalesce, label: `${what} · ${name.toLowerCase()}` });
+  }
+
+  /**
+   * An effect slot's dry/wet blend (`mix` 0 dry .. 1 wet, the default; the shell blends, so any effect can run
+   * in parallel) and mid/side mode (`ms`: 'mid' or 'side' processes only that, null is stereo). Not for an
+   * instrument. One drag is one step.
+   */
+  setSlot(instanceId: string, m: SlotPatch, coalesce?: string): boolean {
+    const at = findModule(this.project, instanceId);
+    if (!at) return false;
+    if (at.slot === 0) { this.flash('an instrument has no input to blend'); return false; }
+    if (this.frozenModule(instanceId)) return false;
+    const what = m.ms !== undefined ? (m.ms ? `${m.ms} only` : 'stereo') : `mix ${Math.round(Math.min(1, Math.max(0, m.mix ?? 1)) * 100)}%`;
+    this.edit((p) => withSlotShape(p, instanceId, m), { coalesce, label: `${what} · ${(this.hello(at.ref)?.name ?? at.ref.kind).toLowerCase()}` });
+    return true;
+  }
+
+  /** A chain's latency in frames (what its live modules declare; a frozen track has none), for the UI. */
+  chainLatency(chain: number): number { return this.studio.chainLatency(chain); }
 
   clearTrack(i: number): void { if (this.frozenGuard(i)) return; if (this.restructure(clearTrack(this.project, i), { panic: true }) && this.track === i) { this.deviceSlot = 0; this.region = null; } }
 
@@ -1689,9 +1897,48 @@ export class Store {
     void this.armLive();
   }
   /** Record the live input into an empty slot (from the next launch quantum). See AudioWork.recordTake. */
-  recordTake(track?: number, slot?: number): Promise<{ ok: true; track: number; slot: number } | Fail> { return this.audioWork.recordTake(track, slot); }
+  recordTake(track?: number, slot?: number, o?: TakeOptions): Promise<{ ok: true; track: number; slot: number } | Fail> { return this.audioWork.recordTake(track, slot, o); }
   /** End the take at the next launch quantum (`now`: at once); resolves with the new clip. */
   stopTake(now = false): Promise<PlaceResult> { return this.audioWork.stopTake(now); }
+  /** Throw the recording take away (nothing is stored). */
+  cancelTake(): boolean { return this.audioWork.cancelTake(); }
+  /** Where a take would land, decided before recording (see AudioWork.takeTarget). */
+  takeTarget(track?: number, slot?: number) { return this.audioWork.takeTarget(track, slot); }
+  /** Peaks of the take recording now, one per input chunk. */
+  takePeaks(): readonly number[] { return this.audioWork.takePeaks(); }
+  /** Remove a recorded take's clip (its sample stays in SAMPLES). */
+  discardTake(clipId: string): { ok: true } | Fail {
+    if (this.reviewTake === clipId) this.reviewTake = null;
+    return this.audioWork.discardTake(clipId);
+  }
+
+  /**
+   * Open the RECORD view (FILE › Record…, 5, a cell's Record a take here), aimed at (track, slot) when given.
+   * Opening it turns the input on (which asks for the microphone); nothing records until REC.
+   */
+  openRecord(target?: { track: number; slot: number }): void {
+    if (target) this.recordSetup = { ...this.recordSetup, track: target.track, slot: target.slot };
+    if (this.layout.centre.view !== 'record') this.setLayout((l) => ({ ...l, centre: { view: 'record' }, bottom: { ...l.bottom, max: false } }));
+    this.focus = 'centre';
+    if (this.live === 'off' || this.live === 'denied') void this.armLive();
+  }
+
+  /** Leaving RECORD: let the microphone go unless a track is armed, a take records or a sidechain listens. */
+  leftRecord(): void {
+    if (this.armed !== null || this.take || this.project.tracks.some((t) => t.instrument?.sidechain === LIVE)) return;
+    if (this.live === 'on' || this.live === 'pending') this.disarmLive();
+  }
+
+  /** REC in the RECORD view: record with its choices (or stop the take, or at once when stopping already). */
+  async recordFromView(): Promise<void> {
+    if (this.take) { if (this.take.phase === 'waiting') this.cancelTake(); else void this.stopTake(this.take.phase === 'finishing'); return; }
+    const o = this.recordSetup;
+    const r = await this.recordTake(o.track ?? undefined, o.slot ?? undefined, { start: o.start, countIn: o.start === 'song' ? o.countIn : 0, bars: o.bars, launch: false });
+    if (!r.ok) return;
+    this.reviewTake = null;
+    const done = await this.audioWork.takeDone;
+    if (done?.ok) { this.reviewTake = done.clip; this.recordSetup = { ...this.recordSetup, track: null, slot: null }; }
+  }
   /** Bounce a clip, a scene row or the timeline loop to a new audio clip. */
   bounce(o: BounceOptions): Promise<BounceResult> { return this.audioWork.bounce(o); }
   /** An edited copy of a sample (trim, snap, fades, normalise, pitch shift keeping the length, reverse). */

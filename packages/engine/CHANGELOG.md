@@ -1,5 +1,59 @@
 # @wubl/engine
 
+## 0.9.0
+
+### Minor Changes
+
+- [#61](https://github.com/sandwichfarm/wubl/pull/61) [`f4a1927`](https://github.com/sandwichfarm/wubl/commit/f4a1927f09d308e42b0eed4543d0c307aa9ceadc) Thanks [@dskvr](https://github.com/dskvr)! - Mix tools: a high-pass, a low-pass and a stereo width on every track, group and return strip; a dry/wet MIX and a STEREO / MID / SIDE mode on every effect slot; latency compensation for modules that declare `latency` (frames) in their hello, shown as LAT on the strip and the card; and FLATTEN TO AUDIO, which turns a frozen track into a sampler track playing its frozen audio as one clip. The agent gets the same through `set_track` (`hpf_hz`, `lpf_hz`, `width`), `module` action `blend`, `track` action `flatten` and latency in `get_session`.
+
+### Patch Changes
+
+- Updated dependencies [[`f4a1927`](https://github.com/sandwichfarm/wubl/commit/f4a1927f09d308e42b0eed4543d0c307aa9ceadc)]:
+  - @wubl/protocol@0.9.0
+
+## 0.8.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/protocol@0.8.0
+
+## 0.7.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/protocol@0.7.1
+
+## 0.7.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/protocol@0.7.0
+
+## 0.6.0
+
+### Minor Changes
+
+- [#54](https://github.com/sandwichfarm/wubl/pull/54) [`6f17c44`](https://github.com/sandwichfarm/wubl/commit/6f17c442affed119685cc90d3d0d0325ff5676af) Thanks [@dskvr](https://github.com/dskvr)! - Searchable, measured samples: pitch, category, character, tempo and key measured on import; search by words, filters and similarity; non-destructive edits; multisampling with velocity layers and round robin; a GRAIN mode on the sampler. An `objective` tool renders a baseline and measures each attempt against it.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/protocol@0.6.0
+
+## 0.5.0
+
+### Minor Changes
+
+- [#53](https://github.com/sandwichfarm/wubl/pull/53) [`afbed9a`](https://github.com/sandwichfarm/wubl/commit/afbed9ae494b7c85b84b1e2e7b0fc1260ee940ba) Thanks [@dskvr](https://github.com/dskvr)! - More room to produce: up to 32 tracks, group tracks (nestable) with their own effects, output routing into groups, up to 8 returns (A–H), up to 8 effects on every track, group, return and the master, volume, pan and send automation on the timeline, and freeze / unfreeze. The mixer's ring layout is now by capacity (32 tracks, 8 returns, the master), in the browser and the desktop app.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/protocol@0.5.0
+
 ## 0.4.0
 
 ### Patch Changes

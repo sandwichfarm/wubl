@@ -1,5 +1,47 @@
 # @wubl/op1
 
+## 0.9.0
+
+### Patch Changes
+
+- Updated dependencies [[`f4a1927`](https://github.com/sandwichfarm/wubl/commit/f4a1927f09d308e42b0eed4543d0c307aa9ceadc)]:
+  - @wubl/device@0.9.0
+
+## 0.8.0
+
+### Patch Changes
+
+- Updated dependencies [[`cfa0669`](https://github.com/sandwichfarm/wubl/commit/cfa0669455acb44adff1f354e27c63020338c622)]:
+  - @wubl/device@0.8.0
+
+## 0.7.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/device@0.7.1
+
+## 0.7.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/device@0.7.0
+
+## 0.6.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/device@0.6.0
+
+## 0.5.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/device@0.5.0
+
 ## 0.4.0
 
 ### Patch Changes

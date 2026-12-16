@@ -178,7 +178,8 @@ export function sincKernel(taps: number, cutoff: number): Float32Array {
 
 /**
  * Run a nonlinearity at 2× or 4× the rate: `process(x, fn)` upsamples x, applies `fn` to each oversampled value,
- * low-passes and decimates. `latency` is the delay it adds, in samples at the base rate (report it to the host).
+ * low-passes and decimates. `latency` is the delay it adds, in samples at the base rate: report it to the host by setting the device
+ * definition's `latency` (`DeviceDefinition.latency`, sent in `hello`), so the shell aligns the rest of the mix.
  */
 export class Oversampler {
   readonly latency: number;
@@ -243,7 +244,8 @@ export class Fft {
 
 /**
  * Uniformly partitioned FFT convolution (overlap-add) of a mono signal with an impulse response of any length.
- * Works per sample; `latency` = the block size. `load` replaces the impulse response (allocates).
+ * Works per sample; `latency` = the block size (set the device definition's `latency` from it, so the shell aligns
+ * the rest of the mix). `load` replaces the impulse response (allocates).
  */
 export class Convolver {
   readonly latency: number;

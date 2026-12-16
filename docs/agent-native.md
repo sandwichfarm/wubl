@@ -36,6 +36,24 @@ What [the feedback from an agent working inside wubl](https://github.com/sandwic
 | Variants | Save, list, diff, restore, adopt one part (track, clip, module, mix, arrangement, tempo), delete | `variant` | saved in the project; compare them with `compare_audio` |
 | Prompt | The create → listen → evaluate → refine loop, the brief, locks and modes | `agent/prompt.ts` | |
 
+## Modes: COLLAB vs AUTO, and proposals
+
+| Mode | What the agent may change | How changes land |
+| --- | --- | --- |
+| SUGGEST | nothing | refused; it listens, reads and recommends |
+| ASSIST | only the tracks the musician picked | applied directly |
+| COLLAB | anything not locked | each tool call's change is a **proposal**: it plays at once (so it can be heard and rendered) and waits for the musician; once 12 wait, every further edit is refused with "stop here and ask" |
+| AUTO | anything not locked | applied directly (plain undo); a 100-step budget instead of 40; a turn that changed the song without a render_preview / compare_audio / objective after its last change is sent back once to listen and refine |
+
+Proposals (`apps/studio/src/agent/proposals.ts`, the PROPOSALS block of the AGENT panel): a summary line, one row per change with
+the tracks and parts it touched (those track heads are outlined in GROOVE; hovering a row narrows the highlight), **A/B** (hear the
+project without that change, click again to hear it with), **ACCEPT** / **REJECT** per change, **ACCEPT ALL** / **REJECT ALL**, and
+**UNDO** for the last decision. Rejecting takes just that change out even when later changes followed, by a three-way revert over
+the project (lists with ids, such as tracks, clips and modules, are matched by id); when a later pending change wrote the same value,
+the reject is refused and names the reason, so the later one is rejected first. A batch_edit is one proposal. The agent learns the
+outcome in two ways: its next message starts with a note of what was accepted and rejected, and the `proposals` tool lists every
+status. Tested in `apps/studio/test/agent-proposals.test.ts` and `tests/e2e/agent-proposals.mjs` (screenshots in `docs/agent-proposals/`).
+
 ## Benchmarks
 
 `tests/e2e/ears.mjs` replays fixed tool-call scenarios through the integrated agent with a stubbed model (no network) against a real headless studio, and measures every request: tool definitions, each call's input and result (tokens ≈ characters ÷ 4, as the token meters count). **Before** is `main` at `5cb01ce`; **after** is this branch. The classic scenarios cost the same on both builds; the new tools exist only after.

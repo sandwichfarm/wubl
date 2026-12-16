@@ -4,7 +4,7 @@ Every action a person can take in wubl, and the agent tool that does the same. G
 `apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
 Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
 
-228 of 240 actions have a tool; the rest say why not.
+237 of 252 actions have a tool; the rest say why not.
 
 | Area | Action | A person | Agent tool | Note |
 |---|---|---|---|---|
@@ -90,6 +90,7 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Tracks | Route a track into a group or the master | MIX strip OUT selector | `track.output` |  |
 | Tracks | Freeze a track | track menu FREEZE | `track.freeze` |  |
 | Tracks | Unfreeze a track | track menu UNFREEZE | `track.unfreeze` |  |
+| Tracks | Flatten a frozen track to audio | track menu FLATTEN TO AUDIO | `track.flatten` |  |
 | Routing | Send level to a return (A–H) | MIX send knobs (one per return) | `set_track` |  |
 | Routing | Add a return | MIX + RETURN | `returns.add` |  |
 | Routing | Remove a return | return menu REMOVE RETURN | `returns.remove` |  |
@@ -98,6 +99,11 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Routing | Automate a return's volume or pan | (agent only: a return has no timeline row yet) | `automation.curve` |  |
 | Routing | Send pre / post fader | MIX PRE toggle | `set_track` |  |
 | Routing | Return volume, pan, mute, solo | RETURN strip faders, M / S | `set_track` |  |
+| Routing | Strip high-pass / low-pass (track, group, return) | MIX strip HP / LP fields | `set_track` |  |
+| Routing | Strip stereo width (track, group, return) | MIX strip W field | `set_track` |  |
+| Routing | Effect slot dry/wet mix | chain card MIX field | `module.blend` |  |
+| Routing | Effect slot stereo / mid / side | chain card ST / M / S, module menu | `module.blend` |  |
+| Routing | Read chain and mix latency | LAT on the MIX strip and chain card | `get_session` |  |
 | Routing | Select a return or the master chain | click its MIX strip | `select` |  |
 | Routing | Add an effect to a return or the master | BROWSER drag onto its chain | `add_module` |  |
 | Routing | Move / ⌥-copy an effect to or from a return or the master | drag a card | `module.move` |  |
@@ -224,7 +230,13 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Objectives | See which criteria can be measured (ids, aliases, units, directions) | BRIEF › OBJECTIVES › METRICS | `objective.metrics` |  |
 | Audio | Bounce to audio | right-click › Bounce to audio | `track.bounce` |  |
 | Audio | Arm / record a take | ARM, ● and launch | `record.arm` | the agent arms; the browser asks the person for the mic |
+| Audio | Record a take: start now or with the song, count-in, fixed length | RECORD (5) › REC | `record.start` |  |
+| Audio | Discard a take | RECORD › DISCARD | `clip.delete` | the sample stays in SAMPLES |
 | Listening | Render a stretch and measure it (loudness, peak, balance, masking) | EARS › RENDER | `render_preview` |  |
+| Proposals | See the agent's proposals and how each was decided | AGENT › PROPOSALS list | `proposals` |  |
+| Proposals | Accept / reject one proposal, or all | AGENT › PROPOSALS ✓ ✕, ACCEPT ALL, REJECT ALL | — | the musician's decision on the agent's own changes; the agent sees the outcome through proposals and the next turn |
+| Proposals | Take back the last accept or reject | AGENT › PROPOSALS UNDO | — | the musician's decision; the agent sees the outcome through proposals |
+| Proposals | A/B a proposal (hear the project without it) | AGENT › PROPOSALS A/B | — | an audition for the musician; the agent compares with render_preview and variant |
 | Listening | Look closer: spectrum, masking, groove, dynamics, one stem, a reference sample | EARS pane | `analyse_audio` |  |
 | Listening | Compare versions at matched loudness | listening to both, A/B | `compare_audio` |  |
 | Listening | Read what happens musically (key, chords, ranges, repetition) | reading the clips | `analyse_music` |  |

@@ -5,7 +5,7 @@
  *
  * Imports only the engine: no runes, no workers, no Web Audio.
  */
-import { audioBars, audioNotes, gridSlices, keymapSamples, MAX_SLICES, newId, normalizeAudio, ROOT_NOTE, SCENES, TICKS_PER_BAR, transientSlices, type AudioClip, type Clip, type DeviceRef, type Project, type Track } from '@wubl/engine';
+import { audioBars, audioNotes, compileTempo, emptyArrangement, gridSlices, keymapSamples, MAX_SLICES, newId, newRegion, normalizeAudio, ROOT_NOTE, SAMPLE_RATE, SCENES, songFrame, TICKS_PER_BAR, transientSlices, type AudioClip, type Clip, type DeviceRef, type Project, type Track } from '@wubl/engine';
 
 /** The bundled sampler's kind. */
 export const SAMPLER = 'sampler';
@@ -250,4 +250,95 @@ export function describeAudio(a: AudioClip, b: AudioClip, name: string): string 
   if (a.gain !== b.gain) return `gain ${name} ${b.gain.toFixed(1)} dB`;
   if (!!a.reverse !== !!b.reverse) return `${b.reverse ? 'reverse' : 'unreverse'} ${name}`;
   return `audio · ${name}`;
+}
+
+/**
+ * Whole bars (song ticks from 0) that cover `frames` frames of audio at `sampleRate`, following the project's
+ * tempo map: the length a flattened clip needs so its note lasts to the end of the frozen audio.
+ */
+export function barsCovering(p: Project, frames: number, sampleRate = SAMPLE_RATE): number {
+  const steps = compileTempo(p.arrangement?.tempo ?? [], p.bpm);
+  let bars = 1;
+  while (bars < 100000 && songFrame(steps, p.bpm, bars * TICKS_PER_BAR, sampleRate, 0) < frames) bars++;
+  return bars;
+}
+
+/**
+ * Flatten a frozen track (pure): it becomes an audio track that plays the frozen audio from song start. Its
+ * modules go (instrument and effects, with their automation lanes) and so do its clips and regions; it gets the
+ * sampler, one audio clip in slot 1 playing sample `sample` (`frames` long at 48 kHz) from its first frame at
+ * clip gain 0 dB, and one region from tick 0 covering the audio. Name, colour, fader, pan, mute, solo, sends,
+ * output, strip tone and width and strip automation stay (same track id). `frames` and the tempo map decide the
+ * clip's length in whole bars. Returns a reason when the track is not frozen.
+ */
+export function flattenTrack(p: Project, i: number, o: { readonly sample: string; readonly frames: number; readonly samplerId?: string; readonly clipId?: string; readonly regionId?: string }): Project | string {
+  const t = p.tracks[i];
+  if (!t) return `there is no track ${i + 1}`;
+  if (!t.frozen) return `${t.name} is not frozen: freeze it first`;
+  const lengthTicks = barsCovering(p, o.frames) * TICKS_PER_BAR;
+  const clip = newAudioClip(t.name, { sample: o.sample, start: 0, frames: o.frames, gain: 0, bpm: p.bpm }, p.bpm, { lengthTicks, ...(o.clipId ? { id: o.clipId } : {}) });
+  const gone = new Set([t.instrument?.id, ...t.effects.map((e) => e.id)].filter((x): x is string => !!x));
+  const { frozen: _f, ...rest } = t;
+  const track: Track = {
+    ...rest,
+    instrument: { id: o.samplerId ?? newId(SAMPLER), kind: SAMPLER, params: {} },
+    effects: [],
+    slots: Array.from({ length: SCENES }, (_, j) => (j === 0 ? clip : null)),
+  };
+  const a = p.arrangement ?? emptyArrangement(p.tracks.length);
+  const region = { ...newRegion(0, 0, lengthTicks), ...(o.regionId ? { id: o.regionId } : {}) };
+  const lanes = p.tracks.map((_, j) => (j === i ? [region] : a.lanes[j] ?? []));
+  const automation = a.automation?.filter((l) => !gone.has(l.device));
+  const { automation: _a, ...arr } = a;
+  return {
+    ...p,
+    tracks: p.tracks.map((x, j) => (j === i ? track : x)),
+    arrangement: { ...arr, lanes, ...(automation && automation.length ? { automation } : {}) },
+  };
+}
+
+/** Where a take lands, decided before it records. `why` says why it moved (or what happens to the track), if anything. */
+export type TakePlace = { readonly ok: true; readonly track: number; readonly slot: number; readonly sampler: 'keep' | 'add' | 'replace'; readonly why: string };
+
+/**
+ * Where a take asked for at (track, slot) lands: the sampler rules may move it to another track (one that plays
+ * notes keeps its instrument). `slot` is kept if empty there, else the first empty slot after it; with no slot, the
+ * first empty one from `scene`. A string says why it can't record.
+ */
+export function takePlacement(p: Project, track: number, slot: number | undefined, scene: number): TakePlace | string {
+  const asked = p.tracks[track];
+  if (!asked) return `there is no track ${track + 1}`;
+  const where = samplerPlacement(p, track);
+  if (!where.ok) return where.reason;
+  const t = p.tracks[where.track]!;
+  const from = slot ?? scene;
+  let at = -1;
+  for (let k = 0; k < SCENES && at < 0; k++) { const r = (from + k) % SCENES; if (!t.slots[r]) at = r; }
+  if (at < 0) return `${t.name} has no empty clip slot`;
+  const why = where.track !== track
+    ? `${asked.name} plays notes on its ${asked.instrument?.kind ?? 'instrument'}, so the take goes on track ${where.track + 1}`
+    : where.instrument === 'replace' ? `${t.name} has no note clips: its ${t.instrument?.kind ?? 'instrument'} becomes a sampler`
+    : where.instrument === 'add' ? `${t.name} gets a sampler`
+    : slot !== undefined && at !== slot ? `slot ${slot + 1} is taken, so slot ${at + 1}` : '';
+  return { ok: true, track: where.track, slot: at, sampler: where.instrument, why };
+}
+
+/**
+ * The region of a take without the silence at its ends: below 1/30 of its peak (about -30 dB), never below
+ * -60 dBFS. `head` false keeps the start (a take on the song's grid). A little lead-in and tail are kept.
+ */
+export function trimSilence(pcm: Float32Array, head: boolean, rate = SAMPLE_RATE): { start: number; frames: number } {
+  const frames = pcm.length >> 1;
+  let peak = 0;
+  for (let i = 0; i < pcm.length; i++) { const x = Math.abs(pcm[i]!); if (x > peak) peak = x; }
+  const thr = Math.max(0.001, peak / 30);
+  const loud = (f: number) => Math.abs(pcm[f * 2]!) > thr || Math.abs(pcm[f * 2 + 1]!) > thr;
+  let first = 0;
+  while (first < frames && !loud(first)) first++;
+  if (first >= frames) return { start: 0, frames };
+  let last = frames - 1;
+  while (last > first && !loud(last)) last--;
+  const start = head ? Math.max(0, first - Math.round(rate * 0.02)) : 0;
+  const end = Math.min(frames, last + 1 + Math.round(rate * 0.15));
+  return { start, frames: Math.max(1, end - start) };
 }

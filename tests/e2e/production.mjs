@@ -2,7 +2,7 @@
 // effects, output routing, more returns, longer chains, strip (volume/pan/send) automation and freeze/unfreeze,
 // plus the screenshots for docs/production. Never opens a visible window.
 //
-//   node tests/e2e/production.mjs            (expects apps/studio/dist to be built)
+//   node tests/e2e/production.mjs            (expects apps/studio/dist to be built; WUBL_PORT overrides 4317)
 import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -12,19 +12,20 @@ import { chromium } from 'playwright';
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const out = join(root, 'docs/production');
 mkdirSync(out, { recursive: true });
-const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+const PORT = process.env.WUBL_PORT ?? '4317';
+const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview', ...(process.env.WUBL_PORT ? ['--port', PORT, '--strictPort'] : [])], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
 let failures = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; };
 const RETURN_A = 32, MASTER = 40;
 
 try {
-  for (let i = 0; i < 200; i++) { try { if ((await fetch('http://127.0.0.1:4317/')).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
+  for (let i = 0; i < 200; i++) { try { if ((await fetch(`http://127.0.0.1:${PORT}/`)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
   const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.goto('http://127.0.0.1:4317/?starter');
+  await page.goto(`http://127.0.0.1:${PORT}/?starter`);
   await page.evaluate(() => { indexedDB.deleteDatabase('wubl'); localStorage.clear(); });
   await page.reload();
   await page.mouse.click(700, 450);

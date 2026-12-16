@@ -1,5 +1,90 @@
 # @wubl/studio
 
+## 0.9.0
+
+### Minor Changes
+
+- [#65](https://github.com/sandwichfarm/wubl/pull/65) [`6431222`](https://github.com/sandwichfarm/wubl/commit/6431222795dd7a8cde4594795d5a603ba05a6404) Thanks [@dskvr](https://github.com/dskvr)! - COLLAB and AUTO now differ. In COLLAB every change the agent makes is a proposal: it plays at once and waits in the AGENT panel's PROPOSALS list, where the musician accepts or rejects each one (or all), auditions it A/B, and takes back the last decision with UNDO; the tracks it touches are highlighted, the agent stops and asks once 12 wait, and it hears what was decided in its next message and through the new `proposals` tool. In AUTO changes apply directly, the turn may run longer (100 steps), and a turn that changed the song without listening back is sent back once to render_preview and refine. Adds a real-model benchmark harness (`pnpm bench:models`, docs/real-models.md) that skips cleanly without provider keys.
+
+- [#61](https://github.com/sandwichfarm/wubl/pull/61) [`f4a1927`](https://github.com/sandwichfarm/wubl/commit/f4a1927f09d308e42b0eed4543d0c307aa9ceadc) Thanks [@dskvr](https://github.com/dskvr)! - Mix tools: a high-pass, a low-pass and a stereo width on every track, group and return strip; a dry/wet MIX and a STEREO / MID / SIDE mode on every effect slot; latency compensation for modules that declare `latency` (frames) in their hello, shown as LAT on the strip and the card; and FLATTEN TO AUDIO, which turns a frozen track into a sampler track playing its frozen audio as one clip. The agent gets the same through `set_track` (`hpf_hz`, `lpf_hz`, `width`), `module` action `blend`, `track` action `flatten` and latency in `get_session`.
+
+- [#66](https://github.com/sandwichfarm/wubl/pull/66) [`44e6533`](https://github.com/sandwichfarm/wubl/commit/44e65333bb7cf8c8c34493489e038f49c9d6b965) Thanks [@dskvr](https://github.com/dskvr)! - Production modules: fx-eq (8-band parametric and dynamic EQ with a curve), fx-comp (compressor with a 3-band mode), fx-saturate (oversampled tape, console and tube saturation), fx-transient (transient shaper), fx-imager (stereo width with mono below a frequency), fx-convolve (convolution reverb on synthetic rooms, halls and plates) and fx-limit (true-peak limiter with LUFS metering), bundled in the browser. fx-saturate and fx-limit declare their latency. The agent is told to use them before writing its own.
+
+### Patch Changes
+
+- Updated dependencies [[`f4a1927`](https://github.com/sandwichfarm/wubl/commit/f4a1927f09d308e42b0eed4543d0c307aa9ceadc)]:
+  - @wubl/engine@0.9.0
+  - @wubl/protocol@0.9.0
+  - @wubl/worklet@0.9.0
+  - @wubl/host@0.9.0
+
+## 0.8.0
+
+### Minor Changes
+
+- [#60](https://github.com/sandwichfarm/wubl/pull/60) [`cfa0669`](https://github.com/sandwichfarm/wubl/commit/cfa0669455acb44adff1f354e27c63020338c622) Thanks [@dskvr](https://github.com/dskvr)! - A bigger DSP SDK for modules: biquads with their response, a ladder filter, all-passes, a Linkwitz–Riley crossover, envelope followers and a compressor curve, 2×/4× oversampling, an FFT, partitioned convolution with synthetic rooms, YIN pitch detection, Hermite sample playback, seeded granular playback, wavetables, tempo-synced LFOs and a plucked string. The workbench adds a polyphony and voice-stealing check, `compare_modules` (A/B at matched loudness) and `patch_module fork`.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/engine@0.8.0
+  - @wubl/host@0.8.0
+  - @wubl/protocol@0.8.0
+  - @wubl/worklet@0.8.0
+
+## 0.7.1
+
+### Patch Changes
+
+- [#64](https://github.com/sandwichfarm/wubl/pull/64) [`12b503c`](https://github.com/sandwichfarm/wubl/commit/12b503cb213a808c19f141c4a3889f84e49e489e) Thanks [@dskvr](https://github.com/dskvr)! - A tidier mixer: every strip (tracks, groups, returns and the master) shares one row layout, so headers, effect chains, outputs, sends, pans, faders and mute/solo line up across the whole mixer. The chain and sends rows are as tall as the busiest strip needs, capped, and scroll past that. Names stay on one line with an ellipsis and scroll to their end while hovered, snapping back when the pointer leaves.
+- Updated dependencies []:
+  - @wubl/engine@0.7.1
+  - @wubl/host@0.7.1
+  - @wubl/protocol@0.7.1
+  - @wubl/worklet@0.7.1
+
+## 0.7.0
+
+### Minor Changes
+
+- [#63](https://github.com/sandwichfarm/wubl/pull/63) [`e422555`](https://github.com/sandwichfarm/wubl/commit/e422555b60aa77b15f0e093d1f35809be86fc0ed) Thanks [@dskvr](https://github.com/dskvr)! - RECORD view (5): see the input before you record, see where the take will land, choose start (now or with the song), count-in and length, then review the take (trim, play, open in WAVE, slice, discard). The microphone prompt and a blocked microphone now say what to do.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/engine@0.7.0
+  - @wubl/host@0.7.0
+  - @wubl/protocol@0.7.0
+  - @wubl/worklet@0.7.0
+
+## 0.6.0
+
+### Minor Changes
+
+- [#54](https://github.com/sandwichfarm/wubl/pull/54) [`6f17c44`](https://github.com/sandwichfarm/wubl/commit/6f17c442affed119685cc90d3d0d0325ff5676af) Thanks [@dskvr](https://github.com/dskvr)! - Searchable, measured samples: pitch, category, character, tempo and key measured on import; search by words, filters and similarity; non-destructive edits; multisampling with velocity layers and round robin; a GRAIN mode on the sampler. An `objective` tool renders a baseline and measures each attempt against it.
+
+### Patch Changes
+
+- Updated dependencies [[`6f17c44`](https://github.com/sandwichfarm/wubl/commit/6f17c442affed119685cc90d3d0d0325ff5676af)]:
+  - @wubl/engine@0.6.0
+  - @wubl/worklet@0.6.0
+  - @wubl/host@0.6.0
+  - @wubl/protocol@0.6.0
+
+## 0.5.0
+
+### Minor Changes
+
+- [#53](https://github.com/sandwichfarm/wubl/pull/53) [`afbed9a`](https://github.com/sandwichfarm/wubl/commit/afbed9ae494b7c85b84b1e2e7b0fc1260ee940ba) Thanks [@dskvr](https://github.com/dskvr)! - More room to produce: up to 32 tracks, group tracks (nestable) with their own effects, output routing into groups, up to 8 returns (A–H), up to 8 effects on every track, group, return and the master, volume, pan and send automation on the timeline, and freeze / unfreeze. The mixer's ring layout is now by capacity (32 tracks, 8 returns, the master), in the browser and the desktop app.
+
+### Patch Changes
+
+- Updated dependencies [[`afbed9a`](https://github.com/sandwichfarm/wubl/commit/afbed9ae494b7c85b84b1e2e7b0fc1260ee940ba)]:
+  - @wubl/engine@0.5.0
+  - @wubl/worklet@0.5.0
+  - @wubl/host@0.5.0
+  - @wubl/protocol@0.5.0
+
 ## 0.4.0
 
 ### Minor Changes

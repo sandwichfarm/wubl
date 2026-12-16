@@ -4,8 +4,11 @@
  *
  *   suggest      read, listen and analyse; change nothing
  *   assist       change only the tracks the musician picked (their clips, modules, mix and timeline lanes)
- *   collaborate  change anything that is not locked
- *   autopilot    as collaborate; the agent is told to carry on without asking between steps
+ *   collaborate  change anything that is not locked, but every change is a PROPOSAL (agent/proposals.ts): it plays at
+ *                once and the musician accepts or rejects each one; once MAX_PENDING wait, the agent must stop and ask
+ *   autopilot    change anything that is not locked, directly (no proposals, plain undo), and keep going: a longer
+ *                step budget, and a turn that changed the song without listening back is sent back once to
+ *                render_preview and refine (agent/claude.ts)
  *
  * Locks hold in every mode.
  */

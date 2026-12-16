@@ -3,9 +3,9 @@
  * toward the MAX_TRACKS); returns are "A".."H"; a track's output is a group's track number or "master". Strip
  * automation (volume, pan and sends on a track's or return's mixer strip) is resolved here for the automation tool.
  */
-import { isReturn, isTrackChain, MAX_RETURNS, MAX_TRACKS, mixDevice, mixStrip, RETURN_A, RETURN_NAMES, returnsOf, sendParam, type Project } from '@wubl/engine';
+import { findModule, isReturn, isTrackChain, MAX_RETURNS, MAX_TRACKS, mixDevice, mixStrip, RETURN_A, RETURN_NAMES, returnsOf, sendParam, TICKS_PER_BAR, type DeviceRef, type Project } from '@wubl/engine';
 import type { Store } from '../state.svelte.ts';
-import { intIn, obj, oneOf, opt, str, ToolError, track0, trackCount, type AgentTool } from './args.ts';
+import { intIn, numIn, obj, oneOf, opt, str, ToolError, track0, trackCount, type AgentTool } from './args.ts';
 import { chain0, chainLabel } from './routing.ts';
 
 /** Where a track's strip goes, as the tools name it: a group's track number or "master". */
@@ -23,10 +23,10 @@ export function tracksBrief(p: Project) {
 }
 
 /** The structure actions of the track tool. */
-export const STRUCTURE_ACTIONS = ['add', 'add_group', 'delete', 'group', 'ungroup', 'output', 'freeze', 'unfreeze'] as const;
+export const STRUCTURE_ACTIONS = ['add', 'add_group', 'delete', 'group', 'ungroup', 'output', 'freeze', 'unfreeze', 'flatten'] as const;
 export type StructureAction = (typeof STRUCTURE_ACTIONS)[number];
 
-type StructureStore = Pick<Store, 'project' | 'status' | 'addTrack' | 'deleteTrack' | 'groupTracks' | 'ungroup' | 'setOutput' | 'outputChoices' | 'freeze' | 'unfreeze'>;
+type StructureStore = Pick<Store, 'project' | 'status' | 'addTrack' | 'deleteTrack' | 'groupTracks' | 'ungroup' | 'setOutput' | 'outputChoices' | 'freeze' | 'unfreeze' | 'flatten'>;
 
 const why = (store: { status: string }, fallback: string) => store.status || fallback;
 
@@ -90,7 +90,33 @@ export async function trackStructure(store: StructureStore, act: StructureAction
       if (!store.unfreeze(i)) throw new ToolError(`track ${i + 1} is not frozen`);
       return { ok: true, track: i + 1, frozen: false };
     }
+    case 'flatten': {
+      const i = track0(a.track);
+      if (!p().tracks[i]!.frozen) throw new ToolError(`track ${i + 1} is not frozen: freeze it first, then flatten`);
+      const r = await store.flatten(i);
+      if (!r.ok) throw new ToolError(`could not flatten track ${i + 1}: ${r.reason}`);
+      const t = p().tracks[r.track]!;
+      const clip = t.slots[r.slot];
+      return { ok: true, track: r.track + 1, frozen: false, instrument: t.instrument?.kind ?? null, clip: { slot: r.slot + 1, name: clip?.name, bars: clip ? clip.lengthTicks / TICKS_PER_BAR : 0, audio: true }, note: 'it plays from song start: start playback at or before bar 1 to hear it' };
+    }
   }
+}
+
+// ---------------------------------------------------------------- effect slot blend and mid/side
+
+const MODES = ['stereo', 'mid', 'side'] as const;
+
+/** module blend: an effect slot's dry/wet `mix` (0..1) and/or `mode` (stereo, mid, side). */
+export function slotBlend(store: Pick<Store, 'project' | 'status' | 'setSlot'>, ref: DeviceRef, chain: number, a: Record<string, unknown>) {
+  if (chain === 0) throw new ToolError('an instrument has no input to blend: blend is for effects (chain 1–8)');
+  const mix = opt(a.mix, (v) => numIn(v, 0, 1, 'mix'));
+  const mode = opt(a.mode, (v) => oneOf(v, MODES, 'mode'));
+  if (mix === undefined && mode === undefined) throw new ToolError('blend takes mix (0 dry .. 1 wet) and/or mode ("stereo", "mid" or "side")');
+  if (!store.setSlot(ref.id, { ...(mix !== undefined ? { mix } : {}), ...(mode !== undefined ? { ms: mode === 'stereo' ? null : mode } : {}) })) {
+    throw new ToolError(`could not change the slot: ${why(store, 'refused (is its track frozen?)')}`);
+  }
+  const now = findModule(store.project, ref.id)?.ref ?? ref;
+  return { ok: true, chain, mix: now.mix ?? 1, mode: now.ms ?? 'stereo' };
 }
 
 // ---------------------------------------------------------------- strip automation
