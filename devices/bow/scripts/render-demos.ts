@@ -90,7 +90,17 @@ const chamber: Demo = {
 const chorale: Demo = (() => {
   const chords = [[36, 55, 64, 72], [41, 57, 65, 72], [43, 55, 62, 71], [36, 52, 60, 67, 72]];
   const notes: NoteSpec[] = [];
-  chords.forEach((c, i) => { for (const n of c) notes.push([0.3 + i * 2.2, n, 0.55 + 0.05 * i, i === 3 ? 3.4 : 2.25]); });
+  // Voice by voice, overlapping into the next chord (legato); a common tone is held across.
+  for (let v = 0; v < 5; v++) {
+    let start = -1; let note = -1;
+    chords.forEach((c, i) => {
+      const n = c[v] ?? -1;
+      if (n === note) return;
+      if (note >= 0) notes.push([0.3 + start * 2.2, note, 0.55 + 0.05 * start, (i - start) * 2.2 + 0.05]);
+      start = i; note = n;
+    });
+    if (note >= 0) notes.push([0.3 + start * 2.2, note, 0.55 + 0.05 * start, (chords.length - 1 - start) * 2.2 + 3.4]);
+  }
   return { name: '07-strings-chorale', seconds: 13, set: preset('STRINGS'), notes, params: [...ramp('dynamic', 0.3, 6.6, 45, 85, 0.2), ...ramp('dynamic', 6.8, 9.5, 85, 50, 0.2)] };
 })();
 

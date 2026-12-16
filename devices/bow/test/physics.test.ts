@@ -155,6 +155,17 @@ describe('bow: articulations (§8.7)', () => {
 });
 
 describe('bow: sections (§8.8)', () => {
+  it('divides an 8-note chord so every note is played, at every QUALITY', () => {
+    const chord = [0, 3, 7, 10, 12, 15, 19, 22].map((i) => 55 + i);
+    for (const quality of [0, 1]) {
+      const s = new DeviceSession(definition, { params: { model: 7, quality } });
+      s.block(512, chord.map((note) => ({ t: 0, kind: 'on' as const, note, vel: 0.8 })));
+      for (let i = 0; i < 20; i++) s.block(512, []);
+      const played = new Set(Array.from(live.note).slice(0, live.players));
+      for (const n of chord) expect(played.has(n)).toBe(true);
+    }
+  }, 30_000);
+
   it('has independent players: staggered onsets loosen with SYNC, bows change at their own times', () => {
     // Tight players are all in within the first 20 ms; loose ones arrive over tens of ms.
     const early = (sync: number) => { const t = play([on(0.05, 67, 0.6), off(1.0, 67)], 1.2, { model: 4, sync }); return dB(rms(t.mono, at(0.05), at(0.07))) - dB(rms(t.mono, at(0.4), at(0.5))); };

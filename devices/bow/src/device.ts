@@ -126,12 +126,15 @@ class Player {
   /** Restored from a saved state: the next stroke starts the player afresh, keeping the saved bow. */
   restored = false;
   mc = 0; mc2 = 0; wobV = 0; vibV = 0; driftV = 0;
+  /** The left hand is updated every PITCH_STEP samples (vibrato and intonation move slowly): its last values. */
+  pc = 0; vibC = 0; rC = 1; r0C = 1;
+  desk = 0;
   readonly wob: OrganicModulator; readonly vibOrg: OrganicModulator; readonly drift: OrganicModulator;
   // A decision waiting for this player's onset (sections: players are not all on the same sample).
   pend = 0; wait = 0; pendW: Written | null = null;
   // Audio.
   awake = false; render = false; g = 0; gT = 0; ng = 1;
-  readonly bridge: Biquad; prev = 0; lp = 0; lpB = 0.5; lpA = 0.5; readonly rad: Radiator; readonly hiss: Biquad; rng = 1; hissOn = false;
+  lp = 0; lpB = 0.5; lpA = 0.5; rng = 1;
   readonly v1 = new Variation();
   constructor(sr: number) {
     this.s = Array.from({ length: NSTR }, () => new Str(sr));
@@ -139,9 +142,6 @@ class Player {
     this.wob = new OrganicModulator(sr / 16, { rate: 3, octaves: 3 });
     this.vibOrg = new OrganicModulator(sr / 16, { rate: 1.2, octaves: 2 });
     this.drift = new OrganicModulator(sr / 16, { rate: 0.35, octaves: 2, shared: 0.5 });
-    this.bridge = new Biquad(sr, 'peak', 2000, 1.1, 5);
-    this.rad = new Radiator(sr, { size: 0.3, beaming: 0.3, angle: 0.2 });
-    this.hiss = new Biquad(sr, 'bandpass', 3500, 0.8);
   }
   sounding(): boolean { for (const v of this.voice) if (v) return true; return false; }
 }
@@ -201,6 +201,12 @@ export const definition: DeviceDefinition = {
     const bodies = Array.from({ length: 4 }, () => new BodyResonator(sr, 16, 30));
     const famRad = Array.from({ length: 4 }, () => new Radiator(sr, { size: 0.3, beaming: 0.2, angle: 0.3 }));
     const bodyIn = new Float64Array(4);
+    const deskRad = Array.from({ length: MAXP }, () => new Radiator(sr, { size: 0.3, beaming: 0.3, angle: 0.25 }));
+    const deskIn = new Float64Array(MAXP); const deskN = new Float64Array(MAXP); const deskPrev = new Float64Array(MAXP);
+    const deskPart = new Int8Array(MAXP); const deskFirst = new Int8Array(4); const deskCount = new Int8Array(4);
+    const deskBridge = Array.from({ length: MAXP }, () => new Biquad(sr, 'peak', 2000, 1.1, 5));
+    const deskHiss = Array.from({ length: MAXP }, () => new Biquad(sr, 'bandpass', 3500, 0.8));
+    const resetDesks = (): void => { for (let d = 0; d < MAXP; d++) { deskRad[d]!.reset(); deskBridge[d]!.reset(); deskHiss[d]!.reset(); deskPrev[d] = 0; deskIn[d] = 0; deskN[d] = 0; } };
     const sym = new CouplingMatrix(NSTR, { bound: 0.6 });
     const symOut = new Float64Array(NSTR); const symFeed = new Float64Array(NSTR);
     const o2 = new Float64Array(2);
@@ -211,7 +217,7 @@ export const definition: DeviceDefinition = {
     let parts: { family: Family; players: number }[] = [];
     let ens: Ensemble[] = [];
     let P = 1; let desks = 1; let micSettle = 0;
-    let solo = true;
+    let solo = true; let cullLev = 3e-5;
     let players: Player[] = [];
     let mic = new MicPair(sr, 2, { size: 1.2 });
     let identity = new AcousticIdentity(42, 'bow');
@@ -229,7 +235,7 @@ export const definition: DeviceDefinition = {
       model = MODELS[clamp(Math.round(p.model!), 0, MODELS.length - 1)]!;
       parts = sections(model, p.players!);
       P = Math.min(MAXP, parts.reduce((s, x) => s + x.players, 0));
-      solo = P === 1;
+      solo = P === 1; cullLev = solo ? 3e-5 : 3e-4;
       identity = new AcousticIdentity(Math.round(p.identity!), `bow:${model.label}`);
       variation = new StableVariation(identity, sr, PHRASE);
       ens = parts.map((x, k) => new Ensemble(sr, identity.member(100 + k, 0.5), { players: x.players, kinship: 0.55, timingMs: 2, tightness: 1, tuningCents: 1, driftCents: 1 }));
@@ -243,8 +249,7 @@ export const definition: DeviceDefinition = {
           pl.pan = t.pan; pl.timing = t.timing; pl.tuning = t.tuning; pl.dyn = t.dynamics;
           pl.rateK = t.vibratoRate / 5.5; pl.depthK = t.vibratoDepth / 12;
           pl.invLen = 1 / (x.family.bow * (1 + t.identity.spread('bow-length', 0, 0.02)) * sr);
-          pl.bridge.reset(); pl.hiss.reset(); pl.lp = 0; pl.rad.reset();
-          pl.rad.set({ size: x.family.size, beaming: 0.3, angle: 0.25 });
+          pl.lp = 0;
           for (let k2 = 0; k2 < NSTR; k2++) {
             const s = pl.s[k2]!;
             s.open = x.family.strings[k2]!;
@@ -261,8 +266,20 @@ export const definition: DeviceDefinition = {
       });
       // Seats: each player a source; each family's body a source behind its players.
       // Desk partners share a seat (and a microphone source): two players per desk in sections.
-      desks = solo ? 1 : Math.ceil(P / 2);
-      mic = new MicPair(sr, desks + parts.length, { size: model.stage });
+      // Desks are within a family; each desk radiates through one Radiator (it is linear and the same for
+      // the family, so this equals one per player).
+      desks = 0;
+      parts.forEach((x, k) => {
+        const list = players.filter((pl) => pl.part === k);
+        list.forEach((pl, j) => { pl.desk = desks + (j >> 1); });
+        for (let d = 0; d < Math.ceil(list.length / 2); d++) deskRad[desks + d]!.set({ size: x.family.size, beaming: 0.3, angle: 0.25 });
+        deskFirst[k] = desks; deskCount[k] = Math.ceil(list.length / 2);
+        desks += Math.ceil(list.length / 2);
+      });
+      if (solo) { desks = 1; players[0]!.desk = 0; }
+      resetDesks();
+      // Solo: the player and the body are two sources. Sections: each family's body sounds from its desks.
+      mic = new MicPair(sr, solo ? 2 : desks, { size: model.stage });
       seat();
       for (let k = 0; k < 4; k++) { bodies[k]!.clear(); famRad[k]!.reset(); }
       voiceBodies();
@@ -281,14 +298,10 @@ export const definition: DeviceDefinition = {
         mic.setSource(1, { x: 0.55, spread: 0.8 });
       } else {
         for (let d = 0; d < desks; d++) {
-          const a = players[2 * d]!; const b = players[2 * d + 1] ?? a;
-          mic.setSource(d, { x: 0.5 + 0.23 * (a.pan + b.pan) * spread, spread: 0.3 });
-        }
-        parts.forEach((_, k) => {
           let m = 0; let n = 0;
-          for (const pl of players) if (pl.part === k) { m += pl.pan; n++; }
-          mic.setSource(desks + k, { x: 0.5 + 0.46 * (m / Math.max(1, n)) * spread, spread: 0.9 });
-        });
+          for (const pl of players) if (pl.desk === d) { m += pl.pan; n++; }
+          mic.setSource(d, { x: 0.5 + 0.46 * (m / Math.max(1, n)) * spread, spread: 0.45 });
+        }
       }
       mic.setPerspective({ distance: p.distance! / 100, position: p.position! / 100, width: p.width! / 100, air: p.air! / 100 });
       // The microphones glide to a new placement (30 ms); keep them gliding while silent, so the next note
@@ -299,7 +312,8 @@ export const definition: DeviceDefinition = {
     /** Body modes per family: identity-detuned, AGE makes them ring longer, WARMTH takes the top off; QUALITY sets how many. */
     function voiceBodies(): void {
       const age = p.age! / 100; const warm = p.warmth! / 100;
-      const n = qualityDetail(tier, { sketch: 6, play: 12, render: 16 });
+      // A section's body is the blur of several instruments': fewer distinct modes.
+      const n = qualityDetail(tier, solo ? { sketch: 6, play: 12, render: 16 } : { sketch: 4, play: 8, render: 16 });
       parts.forEach((x, k) => {
         const modes: BodyMode[] = x.family.body.slice(0, n).map((m, j) => {
           const t60 = m.t60 * (1 + 0.6 * age);
@@ -307,15 +321,19 @@ export const definition: DeviceDefinition = {
           const g = m.gain * (1 - (0.6 * warm * j) / 16) * 4 * (6.91 / (t60 * sr));
           return { hz: m.hz, t60, gain: g };
         });
-        bodies[k]!.configure({ modes, identity: identity.member(200 + k, 0.5), detune: 0.025 * (1 + age), spread: 1.5 + 1.5 * age, diffuse: tier === 'SKETCH' ? undefined : { ms: 4 + 6 * x.family.size, t60: 0.08 + 0.1 * age + 0.05 * x.family.size, damping: 0.25 + 0.4 * warm, level: 0.18 + 0.2 * age } });
+        bodies[k]!.configure({ modes, identity: identity.member(200 + k, 0.5), detune: 0.025 * (1 + age), spread: 1.5 + 1.5 * age, diffuse: tier === 'SKETCH' || (!solo && tier !== 'RENDER') ? undefined : { ms: 4 + 6 * x.family.size, t60: 0.08 + 0.1 * age + 0.05 * x.family.size, damping: 0.25 + 0.4 * warm, level: 0.18 + 0.2 * age } });
         famRad[k]!.set({ size: x.family.size * 1.3, beaming: 0.25, angle: 0.3 });
       });
+      const br = p.bridge! / 100;
       for (const pl of players) {
         const f = pl.family;
-        const br = p.bridge! / 100;
-        pl.bridge.set('peak', f.bridgeHz * Math.pow(2, 0.8 * (br - 0.5)) * (1 + pl.ident.spread('bridge', 0, 0.04)), 1.1, 2 + 7 * br);
         pl.lpA = 1 - Math.exp((-TAU * Math.min(0.45 * sr, f.topHz * Math.pow(2, 1.1 * (0.5 - warm)) * (1 - 0.15 * age))) / sr);
-        pl.hiss.set('bandpass', 2400 + 2600 * (1 - warm), 0.7);
+        // The bridge and the hair noise are per desk (the partners' instruments differ by the first one's).
+        if (pl.index === 0 || players[pl.index - 1]!.desk !== pl.desk) {
+          deskBridge[pl.desk]!.set('peak', f.bridgeHz * Math.pow(2, 0.8 * (br - 0.5)) * (1 + pl.ident.spread('bridge', 0, 0.04)), 1.1, 2 + 7 * br);
+          deskHiss[pl.desk]!.set('bandpass', 2400 + 2600 * (1 - warm), 0.7);
+          deskPart[pl.desk] = pl.part;
+        }
       }
     }
 
@@ -341,6 +359,12 @@ export const definition: DeviceDefinition = {
       return t60 * 0.4 * (1.25 - 0.5 * warm) * (1 - 0.25 * age);
     }
 
+    /** Stop a string with the hand: it decays with a T60 of `t60` s, and opens again afterwards. */
+    function damp(s: Str, t60: number): void {
+      const ls = Math.pow(10, -3 / (t60 * s.base)) / Math.pow(10, -3 / (s.t60 * s.base));
+      s.wg.setDamping(Math.min(1, (-0.05 + Math.sqrt(0.0025 + (1 - ls))) / 0.5));
+      s.reopen = Math.round(0.15 * sr);
+    }
     function openString(pl: Player, s: Str): void {
       s.fingered = false; s.base = s.from = s.to = s.openHz; s.gN = 0; s.vib = 0.1; s.harmonic = 1;
       s.t60 = stringT60(pl, s.openHz, false);
@@ -506,7 +530,7 @@ export const definition: DeviceDefinition = {
      * continuous fluctuation is reseeded from this note, so nothing before the rest leaks into it.
      */
     function fresh(pl: Player, seed: number, keepBow = false): void {
-      pl.mc = 0; pl.mc2 = 0; pl.wobV = 0; pl.vibV = 0; pl.driftV = 0;
+      pl.mc = 0; pl.mc2 = 0; pl.wobV = 0; pl.vibV = 0; pl.driftV = 0; pl.pc = 0;
       pl.wob.reseed(hash32(seed, pl.index, 1));
       pl.vibOrg.reseed(hash32(seed, pl.index, 2));
       pl.drift.configure({ seed: hash32(seed, pl.index, 3), rate: 0.35, octaves: 2, shared: 0.5, sharedSeed: hash32(seed, 99) });
@@ -531,7 +555,7 @@ export const definition: DeviceDefinition = {
         openString(pl, st);
       }
       // Nothing of this player still sounds: its filters start from rest too.
-      if (still) { pl.lp = 0; pl.prev = 0; pl.bridge.reset(); pl.hiss.reset(); pl.rad.reset(); }
+      if (still) pl.lp = 0;
       if (!keepBow) { pl.dir = 1; pl.pos = 0.04 + 0.03 * v.set(hash32(seed, pl.index)).unit('frog'); }
     }
 
@@ -544,8 +568,12 @@ export const definition: DeviceDefinition = {
       if (!retarget && !pl.bowing && !pl.releasing && (since >= RESET || pl.restored)) fresh(pl, w.seed, since < RESET);
       pl.restored = false;
       // Release the strings this player was sounding.
-      for (let k = 0; k < NSTR; k++) if (pl.voice[k]) { releaseString(pl, k, false); pl.voice[k] = null; }
+      let was = 0;
+      for (let k = 0; k < NSTR; k++) if (pl.voice[k]) { releaseString(pl, k, false); pl.voice[k] = null; was |= 1 << k; }
       const k = chooseStringFor(pl, w, 0, -1);
+      // Re-divided within a chord (the notes of a chord arrive one by one): the string it had only just
+      // started is stopped by the hand within a few tens of ms, rather than left ringing open.
+      if (retarget) for (let j = 0; j < NSTR; j++) if (j !== k && was & (1 << j)) damp(pl.s[j]!, 0.04);
       const art = w.art;
       pl.art = art; pl.w = w;
       v.set(hash32(w.seed, pl.index));
@@ -858,20 +886,39 @@ export const definition: DeviceDefinition = {
       // Divisi (§8.8): each family divides the notes in its range among its players, highest part first.
       target.fill(null);
       const lost: Written[] = [];
-      parts.forEach((x, k) => {
+      // What each family can take: the notes in its comfortable range (a note outside every range goes to
+      // the nearest family).
+      const cand = parts.map((x, k) => {
         const f = x.family;
         const lo = parts.length > 1 ? f.comfortable[0] : -1; const hi = parts.length > 1 ? f.comfortable[1] : 999;
-        let mine = S.filter((n) => (n.note >= lo && n.note <= hi) || (parts.length > 1 && !parts.some((y) => n.note >= y.family.comfortable[0] && n.note <= y.family.comfortable[1]) && nearest(n.note) === k));
-        const list = players.filter((pl) => pl.part === k);
-        if (mine.length === 0) return;
-        if (mine.length > list.length) {
-          // More notes than desks: the upper parts keep the top notes; the bass line (cellos, basses) keeps
-          // the lowest note and then the top ones. The rest are reported (limited).
-          const sorted = mine.slice().sort((a, b) => b.note - a.note);
-          const keep = parts.length > 1 && (f.id === 'cello' || f.id === 'bass') ? [sorted[sorted.length - 1]!, ...sorted.slice(0, list.length - 1)] : sorted.slice(0, list.length);
-          for (const n of mine) if (!keep.includes(n) && !parts.some((y, j) => j !== k && y.family.comfortable[0] <= n.note && n.note <= y.family.comfortable[1])) lost.push(n);
-          mine = keep;
+        return S.filter((n) => (n.note >= lo && n.note <= hi) || (parts.length > 1 && !parts.some((y) => n.note >= y.family.comfortable[0] && n.note <= y.family.comfortable[1]) && nearest(n.note) === k));
+      });
+      const keep = parts.map(() => new Set<Written>());
+      const cap = parts.map((_, k) => players.filter((pl) => pl.part === k).length);
+      if (parts.length > 1) {
+        // Every note first: from the top down, each note goes to the highest family that can take it and
+        // has a player left. Then the players left double: the bass line (cellos, basses) from the lowest
+        // note up, the upper parts from the top down. Notes no one can take are reported (limited).
+        for (const n of S.slice().sort((a, b) => b.note - a.note)) {
+          let k0 = -1;
+          for (let k = 0; k < parts.length; k++) if (cap[k]! > 0 && cand[k]!.includes(n)) { k0 = k; break; }
+          if (k0 < 0) { lost.push(n); continue; }
+          keep[k0]!.add(n); cap[k0]!--;
         }
+        parts.forEach((x, k) => {
+          const low = x.family.id === 'cello' || x.family.id === 'bass';
+          const rest = cand[k]!.filter((n) => !keep[k]!.has(n)).sort((a, b) => (low ? a.note - b.note : b.note - a.note));
+          for (const n of rest) { if (cap[k]! <= 0) break; keep[k]!.add(n); cap[k]!--; }
+        });
+      } else {
+        // One family: more notes than players keeps the top notes.
+        const sorted = cand[0]!.slice().sort((a, b) => b.note - a.note);
+        sorted.forEach((n, i) => { if (i < cap[0]!) keep[0]!.add(n); else lost.push(n); });
+      }
+      parts.forEach((x, k) => {
+        const list = players.filter((pl) => pl.part === k);
+        const mine = cand[k]!.filter((n) => keep[k]!.has(n));
+        if (mine.length === 0) return;
         ens[k]!.assign(mine.map((n) => n.note), assignBuf);
         for (const pl of list) { const i = assignBuf[pl.index - list[0]!.index]!; target[pl.index] = i >= 0 ? mine[i]! : null; }
       });
@@ -898,14 +945,19 @@ export const definition: DeviceDefinition = {
 
     /** Which players are modelled physically (QUALITY, §16.2): every note keeps at least its earliest player. */
     function chooseRendered(): void {
-      const R = physicalPlayers(model, P, tier);
       const want = new Uint8Array(MAXP); let n = 0;
       const notes = new Map<Written, Player[]>();
       for (const pl of players) { const t = target[pl.index] ?? pl.w; if (t && (pl.pend || pl.sounding() || pl.bowing)) { const l = notes.get(t) ?? []; l.push(pl); notes.set(t, l); } }
-      for (const l of notes.values()) {
+      // Every note sounds (up to 8, the polyphony the budget is for), whatever the tier.
+      const R = Math.max(physicalPlayers(model, P, tier), Math.min(8, notes.size));
+      // Held notes first, then the ones ringing out.
+      const order = [...notes.entries()].sort((a, b) => Number(b[0].held) - Number(a[0].held));
+      for (const [, l] of order) {
         l.sort((a, b) => delays[a.index]! - delays[b.index]! || a.index - b.index);
         if (n < R && !want[l[0]!.index]) { want[l[0]!.index] = 1; n++; }
       }
+      // Then continuity: players already sounding a held note, then those ringing out.
+      for (const pl of players) if (n < R && !want[pl.index] && pl.render && pl.awake && (pl.bowing || pl.pend)) { want[pl.index] = 1; n++; }
       for (const pl of players) if (n < R && !want[pl.index] && pl.render && pl.awake) { want[pl.index] = 1; n++; }
       for (const pl of players) if (n < R && !want[pl.index]) { want[pl.index] = 1; n++; }
       for (const [, l] of notes) {
@@ -942,6 +994,7 @@ export const definition: DeviceDefinition = {
           else { pl.voice[k0] = null; releaseString(pl, k0, false); }
         }
       }
+      if (!solo) { target.fill(null); for (const pl of players) target[pl.index] = pl.pend && pl.pendW ? pl.pendW : pl.w; chooseRendered(); }
     }
     function slurAll(from: Written, to: Written): void {
       for (const pl of players) { let has = false; for (const x of pl.voice) if (x === from) has = true; if (has) legato(pl, from, to); }
@@ -1006,29 +1059,32 @@ export const definition: DeviceDefinition = {
     const cross = 1 - Math.exp(-1 / (0.012 * sr));
     const tiltC = Math.exp(-TAU * 700 / sr); const tiltG = 1 / (1 - tiltC) * 0.25;
     const levK = Math.exp(-1 / (0.05 * sr));
+    // The left hand moves slowly: it is computed every PITCH_STEP samples (the string's tuning follows it then).
+    const PITCH_STEP = 4;
+    const dipStep = 1 - Math.pow(1 - 0.0004, PITCH_STEP);
     const pitchRatio = (pl: Player): number => {
       const life = p.life! / 100;
       // Vibrato (§8.6): delayed, growing with expression, rate and depth wavering, slightly asymmetric.
-      if ((pl.mc2++ & 15) === 0) { pl.vibV = pl.vibOrg.next(); pl.driftV = pl.drift.next(); }
+      if ((pl.mc2++ & 3) === 0) { pl.vibV = pl.vibOrg.next(); pl.driftV = pl.drift.next(); }
       const wob = pl.vibV;
       const expr = clamp(pl.d, 0, 1);
       const rate = p.vibrate! * pl.rateK * (pl.family.vibRate / 5.6) * (1 + 0.07 * (expr - 0.5)) * (1 + (0.02 + 0.05 * life) * wob);
-      pl.vibPh += rate * invSr; if (pl.vibPh >= 1) pl.vibPh -= 1;
-      const age = pl.vibAge++;
+      pl.vibPh += rate * PITCH_STEP * invSr; if (pl.vibPh >= 1) pl.vibPh -= 1;
+      const age = pl.vibAge; pl.vibAge += PITCH_STEP;
       const on = age < pl.vibDel ? 0.08 : smooth((age - pl.vibDel) / (0.45 * sr));
-      pl.vibDip += (1 - pl.vibDip) * 0.0004;
+      pl.vibDip += (1 - pl.vibDip) * dipStep;
       const depth = (p.vibrato! / 100) * pl.family.vibCents * pl.depthK * on * pl.vibDip * (0.45 + 0.55 * expr) * (1 + (0.1 + 0.2 * life) * wob);
       const ph = TAU * pl.vibPh;
       const vib = Math.sin(ph + 0.28 * Math.sin(ph)) - 0.12;
-      pl.err += (pl.errRes - pl.err) * pl.errK;
+      pl.err += (pl.errRes - pl.err) * (1 - Math.pow(1 - pl.errK, PITCH_STEP));
       const tune = p.tuning! / 100;
       return (pl.tuning * 6 * tune + pl.driftV * (0.5 + 3 * tune) + pl.err) * LN2C + depth * vib * LN2C;
     };
 
     function playerSample(pl: Player, abs: number): number {
-      const vibC = pitchRatio(pl);
-      const r = Math.exp(vibC);
-      const r0 = Math.exp((pl.tuning * 6 * (p.tuning! / 100)) * LN2C);
+      const step = pl.pc++ % PITCH_STEP === 0;
+      if (step) { pl.vibC = pitchRatio(pl); pl.rC = Math.exp(pl.vibC); pl.r0C = Math.exp((pl.tuning * 6 * (p.tuning! / 100)) * LN2C); }
+      const vibC = pl.vibC; const r = pl.rC; const r0 = pl.r0C;
       const vbs = pl.dir * pl.vb;
       const vbr = 1 / (Math.max(1e-4, pl.vb) * pl.kap);
       const grainAmt = (0.012 + 0.03 * (p.rosin! / 100) + pl.rough) * pl.vb;
@@ -1047,7 +1103,7 @@ export const definition: DeviceDefinition = {
           if (s.gI >= s.gN) s.gN = 0;
         }
         if (s.reopen > 0 && --s.reopen === 0) { s.reopen = -1; openString(pl, s); }
-        if (s.fingered && s.note >= 0) s.lastR = s.vib >= 1 ? r : Math.exp(vibC * s.vib);
+        if (step && s.fingered && s.note >= 0) s.lastR = s.vib >= 1 ? r : Math.exp(vibC * s.vib);
         const want = s.base * (s.fingered ? s.lastR : r0);
         if (want !== s.hz) { s.wg.setFrequency(want); s.hz = want; }
         let inj = 0;
@@ -1067,6 +1123,9 @@ export const definition: DeviceDefinition = {
         s.out = o;
         const ao = o < 0 ? -o : o; s.lev = ao > s.lev ? ao : s.lev * levK;
         y += o;
+        // A string left ringing on its own (unbowed, unplucked) stops being computed once it is inaudible
+        // under the rest (about −70 dB in a section, −90 dB solo, where it may still answer the others).
+        if (s.bowT === 0 && s.bow === 0 && s.lev < cullLev && s.plI >= s.plLen + s.plComb && fb === 0) s.wg.clear();
       }
       void abs;
       return y;
@@ -1106,46 +1165,58 @@ export const definition: DeviceDefinition = {
           if (pl.bowing) dynamicsLive(pl);
           bowTick(pl, abs);
           let y = 0;
+          if (pl.ag < 0) pl.ag = pl.agT; else pl.ag += (pl.agT - pl.ag) * agA;
           if (pl.render || pl.g > 0) {
             y = playerSample(pl, abs);
-            pl.g += (pl.gT - pl.g) * gA; if (pl.gT === 0 && pl.g < 1e-4) { pl.g = 0; pl.render = false; for (const s of pl.s) s.wg.clear(); }
-          } else { for (const s of pl.s) s.plI = s.plLen + s.plComb; }
-          if (pl.ag < 0) pl.ag = pl.agT; else pl.ag += (pl.agT - pl.ag) * agA;
-          // The body radiates the bridge force with an efficiency rising with frequency (a first-order
-          // tilt, +6 dB/octave above ~700 Hz), then the bridge's own resonance (the hill).
-          const yt = y * pl.ag; const tilted = yt - tiltC * pl.prev; pl.prev = yt;
-          const f = pl.bridge.process(tilted * tiltG);
-          pl.lp += (f - pl.lp) * pl.lpB;
-          let x = pl.lp * pl.ng * pl.g;
+            pl.g += (pl.gT - pl.g) * gA;
+            if (pl.gT === 0 && pl.g < 1e-4) { pl.g = 0; pl.render = false; for (const s of pl.s) s.wg.clear(); pl.lp = 0; }
+          } else {
+            // Not modelled at this QUALITY: the player follows the music (bow, decisions) but makes no sound.
+            for (const s of pl.s) s.plI = s.plLen + s.plComb;
+            if (!pl.bowing && !pl.releasing && pl.wait === 0 && pl.pend === 0) pl.awake = false;
+            else awake = true;
+            continue;
+          }
+          // The player's own brightness (the corner of the Helmholtz wave); the radiation tilt and the bridge
+          // are linear and shared by the desk, so they follow in the desk's chain.
+          pl.lp += (y * pl.ag - pl.lp) * pl.lpB;
+          deskIn[pl.desk] = deskIn[pl.desk]! + pl.lp * pl.ng * pl.g * pl.family.level;
           // Bow noise: rosin and hair on the string, more when the bow skates (surface sound).
-          if (pl.vb > 0 && pl.render) {
+          if (pl.vb > 0) {
             pl.rng ^= pl.rng << 13; pl.rng >>>= 0; pl.rng ^= pl.rng >>> 17; pl.rng ^= pl.rng << 5; pl.rng >>>= 0;
             const n = pl.rng / 2147483648 - 1;
             const lvl = pl.vb * (0.0015 + 0.004 * (p.rosin! / 100) + 0.01 * pl.surf) * (1 - 0.6 * dist) * pl.g;
-            x += pl.hiss.process(n * lvl);
-            pl.hissOn = true;
-          } else if (pl.hissOn) { pl.hiss.reset(); pl.hissOn = false; }
-          const src = solo ? 0 : pl.index >> 1;
-          mic.input(src, pl.rad.process(x * kFlat * pl.family.level));
-          bodyIn[pl.part] = bodyIn[pl.part]! + x * pl.family.level;
+            deskN[pl.desk] = deskN[pl.desk]! + n * lvl * pl.family.level;
+          }
           const quiet = !pl.bowing && !pl.releasing && pl.wait === 0 && pl.pend === 0;
           if (quiet) {
             let on = false; for (const s of pl.s) if (s.on) { on = true; break; }
-            if (!on && (!symOn || symQuiet())) { pl.awake = false; pl.lp = 0; pl.bridge.reset(); pl.rad.reset(); }
+            if (!on && (!symOn || symQuiet())) { pl.awake = false; pl.lp = 0; }
           }
           if (pl.awake) awake = true;
+        }
+        // Each desk: the body radiates the bridge force with an efficiency rising with frequency (a
+        // first-order tilt, +6 dB/octave above ~700 Hz), then the bridge's own resonance (the hill).
+        for (let d = 0; d < desks; d++) {
+          const yt = deskIn[d]!; const tilted = yt - tiltC * deskPrev[d]!; deskPrev[d] = yt;
+          const x = deskBridge[d]!.process(tilted * tiltG) + deskHiss[d]!.process(deskN[d]!);
+          mic.input(d, deskRad[d]!.process(x * kFlat));
+          bodyIn[deskPart[d]!] = bodyIn[deskPart[d]!]! + x;
+          deskIn[d] = 0; deskN[d] = 0;
         }
         let ringing = false;
         for (let k = 0; k < parts.length; k++) {
           const b = bodies[k]!.process(bodyIn[k]!);
-          mic.input(solo ? 1 : desks + k, famRad[k]!.process(b * kBody));
+          const rb = famRad[k]!.process(b * kBody);
+          if (solo) mic.input(1, rb);
+          else { const n = deskCount[k]!; for (let d = deskFirst[k]!; d < deskFirst[k]! + n; d++) mic.input(d, rb / n); }
           if (bodies[k]!.modes.ringing) ringing = true;
         }
         mic.process(o2);
         const j = (off + i) * 2;
         out[j] = softclip(o2[0]! * master);
         out[j + 1] = softclip(o2[1]! * master);
-        if (!awake && !ringing) { tail--; if (tail <= 0) any = false; } else tail = Math.round(0.25 * sr);
+        if (!awake && !ringing) { tail--; if (tail <= 0) { any = false; resetDesks(); } } else tail = Math.round(0.25 * sr);
       }
       clock = frame0 + frames;
       for (const pl of players) {
@@ -1193,7 +1264,8 @@ export const definition: DeviceDefinition = {
       },
       noteOff(note) { noteOff(note); },
       panic() {
-        for (const pl of players) { resetPerformer(pl); for (const s of pl.s) { s.wg.clear(); s.bow = 0; s.bowT = 0; s.plI = 0; s.plLen = 0; s.plComb = 0; s.note = -1; } pl.awake = false; pl.bridge.reset(); pl.hiss.reset(); pl.rad.reset(); pl.lp = 0; pl.g = pl.render ? 1 : 0; }
+        for (const pl of players) { resetPerformer(pl); for (const s of pl.s) { s.wg.clear(); s.bow = 0; s.bowT = 0; s.plI = 0; s.plLen = 0; s.plComb = 0; s.note = -1; } pl.awake = false; pl.lp = 0; pl.g = pl.render ? 1 : 0; }
+        resetDesks();
         for (const b of bodies) b.clear();
         for (const r of famRad) r.reset();
         mic.clear(); written.length = 0; fxPending.clear(); variation.reset(); lastOnset = -1e12; breakAt = -1; tail = 0;
