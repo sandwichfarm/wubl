@@ -54,6 +54,7 @@ Items point at the items they use or come from. Each link is an `a` tag (or `e` 
 | `member` | contains | pack → its items, in order |
 | `prev` | the previous version of this same item (on `e`) | composition → its older event id |
 | `impl` | is implemented by | module listing → NIP-5D manifest |
+| `repo` | has its source in | module listing → NIP-34 repository (kind `30617`) |
 
 ```jsonc
 ["a", "33572:<pubkey>:late-tram-home", "wss://relay.example", "source"]

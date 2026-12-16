@@ -77,7 +77,7 @@ These apply to kinds `33570`–`33577`. Each kind's page adds its own.
 
 ## Link markers
 
-`module`, `sample`, `preset`, `source`, `remix`, `fork`, `member`, `prev`, `impl` ([Works](/nostr/works#lineage)). A client MUST treat an unknown marker as a plain reference.
+`module`, `sample`, `preset`, `source`, `remix`, `fork`, `member`, `prev`, `impl`, `repo` ([Works](/nostr/works#lineage)). A client MUST treat an unknown marker as a plain reference.
 
 ## Facets (`l`, namespace `wubl`)
 
@@ -146,4 +146,5 @@ Any other name is skipped by clients that don't know it. Candidates for later: `
 - **Album kind.** wubl follows the de facto `34139` with `t=album` until a NIP settles one.
 - **BitTorrent ↔ Blossom.** A Blossom server can't act as a BEP 19 web seed, because it serves by hash, not by path. An HTTPS folder or a small gateway can.
 - **Numeric ranges** on relays are lists of values until intersection or range filters are common.
+- **Reproducible module builds.** A `source-commit` is not proof that the commit builds to the artifact. A deterministic build recipe would let anyone check it.
 - **Proposing upstream.** The new kinds should become a NIP (or two: generic content-addressed files and availability, which is useful beyond music, and the music item kinds), with numbers confirmed at that point.

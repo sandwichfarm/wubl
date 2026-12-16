@@ -55,7 +55,10 @@ A format-agnostic card for one module: what it is, which implementations of it e
     ["l", "rid:9b10e2f6c3a5", "wubl"],
     ["t", "wubl"], ["t", "wubl-module"], ["t", "wubl-effect"], ["t", "tape"], ["t", "lofi"],
     ["license", "MIT"],
-    ["source", "https://github.com/example/wobble"],
+    ["source", "nostr://naddr1qvzqqqrhnypzq…"],
+    ["source-commit", "4f1c9e…"],
+    ["a", "30617:<pubkey>:wobble", "wss://relay.example", "repo"],
+    ["r", "a0b1c2…", "euc"],
     ["image", "blossom:ae7a….png?xs=blossom.example", "ae7a…"],
     ["alt", "wubl module: Wobble (effect)"]
   ]
@@ -75,7 +78,10 @@ A format-agnostic card for one module: what it is, which implementations of it e
 | `l` `rid:<rid>` | 1 | [release id](/nostr/naming#release-ids) |
 | `t` | 3+ | MUST include `wubl`, `wubl-module` and `wubl-<role>` (as `wubl deploy` tags manifests), then free topics |
 | `license` | 0-1 | SPDX identifier, or a URL |
-| `source`, `image`, `screenshot`, `preview` | 0+ | as NIP-5D defines them |
+| `source`, `source-commit`, `source-archive` | 0-1 each | as NIP-5D defines them. A `nostr://` source names a NIP-34 repository ([Source on ngit](#source-on-ngit-optional)). |
+| `a` (`repo`) | 0-1 | the NIP-34 repository announcement (kind `30617`) the source lives in |
+| `r` (`euc`) | 0-1 | that repository's earliest unique commit, so one `#r` filter finds every module in a fork family |
+| `image`, `screenshot`, `preview` | 0+ | as NIP-5D defines them |
 | `p`, `zap` | 0+ | contributors and NIP-57 zap splits |
 | `alt` | 1 | NIP-31 summary |
 
@@ -102,6 +108,41 @@ Anyone. A curator can list someone else's napplet, or a porter can add a CLAP bu
 | every wubl module, either form | `{"kinds":[33570,35129], "#t":["wubl"]}` |
 | instruments only | `{"kinds":[33570], "#l":["role:instrument"]}` and `{"kinds":[35129], "#t":["wubl-instrument"]}` |
 | the listing for a manifest | `{"kinds":[33570], "#a":["35129:<pubkey>:<d>"]}` |
+
+## Source on ngit (optional)
+
+A module can keep its source in git on nostr: a NIP-34 repository (kind `30617`, with its state in `30618`), cloned through ngit and hosted on grasp servers or any git host. It is optional. A module without a repository is complete, and its bytes stay the only thing that is verified.
+
+It matters most for **modules written by agents**. Today such a module is a single built file named by its hash (`sha256:<hex>`, with a `parent` in the song file's `modules.json`). Forking it means starting from that built file. With a repository, another person or agent clones the history, reads the diffs and commit messages that explain each change, edits the source, and builds it again. That is cheaper and safer than re-deriving the source from the build, and it keeps credit attached.
+
+**Linking a module to its repository.** The listing (and the NIP-5D manifest, which already allows these tags) carries:
+
+| Tag | Meaning |
+|---|---|
+| `["source", "nostr://naddr1…"]` | the repository announcement, as NIP-5D allows (exactly one `source`) |
+| `["source-commit", "<commit id>"]` | the commit this version was built from |
+| `["a", "30617:<pubkey>:<repo d>", <relay>, "repo"]` | the same repository, as an indexed link |
+| `["r", "<earliest unique commit>", "euc"]` | copied from the repository's own `r … euc` tag |
+
+**Forking.**
+
+1. Clone the repository with ngit, or fork it with a `30617` of your own. Add `["t","personal-fork"]` when you don't intend to maintain it, as NIP-34 says.
+2. Change, commit and build. Publish a new manifest and listing with `source` and `source-commit` pointing at your repository, and `["a", "33570:<original author>:<d>", <relay>, "fork"]` pointing at the original.
+3. To offer the change upstream, send a NIP-34 patch or pull request (kinds `1617` and `1618`) to the original repository. The original author merges it, then publishes a new version with the new `source-commit`.
+
+**Agents** can do all of this through the same events: find the repository from the listing, clone, commit, publish a fork, and propose a patch. Publishing still follows the studio's rule: dry-run first, and publish only when the person asks.
+
+**Studio-written modules** MAY be kept in a local git repository from their first version. Each time the agent revises the module, the studio commits, so publishing the repository later carries the full history rather than one squashed commit.
+
+**What a commit does not prove.** As NIP-5D says, `source` is informational. It does not prove that the commit builds to the artifact's `x`. A reproducible build would let anyone check that, and it is listed as a gap.
+
+| Want | Filter |
+|---|---|
+| the repository of a module | read its `a … repo`, or `source` |
+| every module built from a repository | `{"kinds":[33570,35129], "#a":["30617:<pubkey>:<repo d>"]}` |
+| the whole fork family, including forks that never linked each other | `{"kinds":[33570,30617], "#r":["<earliest unique commit>"]}` |
+| forks of a module | `{"kinds":[33570], "#a":["33570:<pubkey>:wobble"]}`, keeping those marked `fork` |
+| patches and pull requests waiting on it | `{"kinds":[1617,1618], "#a":["30617:<pubkey>:<repo d>"]}` |
 
 ## Parameter interface hash
 

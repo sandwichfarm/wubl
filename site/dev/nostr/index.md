@@ -60,6 +60,7 @@ New kinds are in the `33570`–`33589` and `11570`–`11589` blocks. On 2026-12-
 | `31990`, `31989` | handler and recommendation | NIP-89, reused | [Social](/nostr/social#opening-wubl-items-elsewhere-nip-89) |
 | `2003` | torrent index | NIP-35, reused | [Files and transports](/nostr/files#bittorrent) |
 | `31234` | draft | NIP-37, reused | [Preferences](/nostr/preferences#unpublished-items) |
+| `30617`, `30618`, `1617`, `1618` | module source repositories, patches and pull requests (ngit) | NIP-34, reused, optional | [Modules and presets](/nostr/modules#source-on-ngit-optional) |
 
 Every tag and its cardinality is on the [Reference](/nostr/reference) page.
 

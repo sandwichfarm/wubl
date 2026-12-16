@@ -245,7 +245,7 @@ const m = re.exec(s); ok(m && parseName(m[1]) && m[4] === '01-drums.flac', `usen
 
 // ---------------------------------------------------------------- 4b. the documented example events follow the rules
 const TYPE_OF = { 33570: 'module', 33571: 'preset', 33572: 'song', 33573: 'stems', 33574: 'clip', 33575: 'sample', 33576: 'pack', 33577: 'asset' };
-const MARKERS = new Set(['module', 'sample', 'preset', 'source', 'remix', 'fork', 'member', 'prev', 'impl']);
+const MARKERS = new Set(['module', 'sample', 'preset', 'source', 'remix', 'fork', 'member', 'prev', 'impl', 'repo']);
 const tagv = (ev, n) => ev.tags.filter((t) => t[0] === n);
 let exCount = 0;
 for (const [f, ev] of examples) {
