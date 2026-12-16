@@ -3,6 +3,7 @@
   import { agentPanel } from '../agent/state.svelte.ts';
   import { COLORS, EFFORTS, hostOf, keyHint, modelOf, STATUS_LABEL, type Connection } from '../agent/connections.ts';
   import { listModels, provider, PROVIDERS, type ProviderId } from '../agent/providers.ts';
+  import { MEDIA_LABEL, MEDIA_SETTINGS } from '../agent/media.ts';
   import { openMenu, SEP } from './gesture.ts';
 
   let { store }: { store: Store } = $props();
@@ -69,7 +70,7 @@
       { label: 'Delete', danger: true, run: () => a.deleteConnection(c.id) },
     ]);
   }
-  const line2 = (c: Connection) => [provider(c.provider).label, modelOf(c), ...(c.provider === 'anthropic' ? [`effort ${c.effort}`] : []), ...(c.baseURL ? [hostOf(c)] : [])].join(' · ');
+  const line2 = (c: Connection) => [provider(c.provider).label, modelOf(c), ...(c.provider === 'anthropic' ? [`effort ${c.effort}`] : []), ...(c.baseURL ? [hostOf(c)] : []), ...(c.media && c.media !== 'auto' ? [`media ${MEDIA_LABEL[c.media].toLowerCase()}`] : [])].join(' · ');
 </script>
 
 {#if a.view === 'edit' && form && prov}
@@ -94,6 +95,7 @@
       {#if form.provider === 'anthropic'}
         <div class="kv"><span>EFFORT</span><span class="seg">{#each EFFORTS as ef (ef)}<button class:on={form.effort === ef} onclick={() => form && (form.effort = ef)}>{ef === 'medium' ? 'MED' : ef.toUpperCase()}</button>{/each}</span></div>
       {/if}
+      <div class="kv" title="What the agent may attach for this model: spectrogram images, rendered audio. AUTO sends what the model is known to take and, when a model refuses media, sends a text note instead for the rest of the session."><span>MEDIA</span><span class="seg" data-media>{#each MEDIA_SETTINGS as m (m)}<button class:on={(form.media ?? 'auto') === m} onclick={() => form && (form.media = m)}>{MEDIA_LABEL[m]}</button>{/each}</span></div>
       <label class="kv"><span>ENDPOINT</span><input data-endpoint placeholder={prov.baseURL.replace(/^https?:\/\//, '') || 'https://your-server/v1'} value={form.baseURL} spellcheck="false" onkeydown={stop} oninput={(e) => form && (form.baseURL = (e.currentTarget as HTMLInputElement).value.trim())} /></label>
       <div class="kv"><span>COLOUR</span><span class="seg sw">{#each COLORS as c (c)}<button class:on={form.color === c} style:background={c} aria-label={`colour ${c}`} onclick={() => form && (form.color = c)}></button>{/each}</span></div>
       <div class="kv"><span class={test ? (test.ok ? 'ok' : 'bad') : ''} data-test-result>{test ? (test.ok ? `✓ ${test.text}` : test.text) : ''}</span><button class="btn" data-test onclick={fetchModels}>TEST</button></div>
