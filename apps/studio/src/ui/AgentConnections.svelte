@@ -2,7 +2,10 @@
   import type { Store } from '../state.svelte.ts';
   import { agentPanel } from '../agent/state.svelte.ts';
   import { blank, COLORS, EFFORTS, hostOf, keyHint, modelOf, STATUS_LABEL, type Connection } from '../agent/connections.ts';
-  import { listModels, provider, PROVIDERS, type ProviderId } from '../agent/providers.ts';
+  import { listModelInfo, provider, PROVIDERS, type ProviderId } from '../agent/providers.ts';
+  import { CAP_LABEL, canSound, capsFromInfo, infoOf, soundKindOf, type Cap, type ModelInfo, type Tri } from '../agent/capabilities.ts';
+  import { KIND_LABEL } from '../sound/llm.ts';
+  import AgentCaps from './AgentCaps.svelte';
   import { MEDIA_LABEL, MEDIA_SETTINGS } from '../agent/media.ts';
   import { openMenu, SEP } from './gesture.ts';
   import { openUsage, planAvailable } from '../agent/chatgpt.ts';
@@ -20,14 +23,16 @@
   let key = $state<string | undefined>(undefined);
   let showKey = $state(false);
   let models = $state<string[]>([]);
-  let test = $state<{ ok: boolean; text: string } | null>(null);
+  /** What the provider said about each model (OpenRouter: modalities, tools, prices; others: ids only). */
+  let infos = $state<ModelInfo[]>([]);
+  let filter = $state<'all' | 'tools' | 'hears' | 'sound'>('all');  let test = $state<{ ok: boolean; text: string } | null>(null);
   let error = $state('');
   let confirmDelete = $state(false);
   let pass = $state('');
   $effect(() => {
     const e = a.editing;
     form = e ? { ...e } : null;
-    key = undefined; showKey = false; models = []; test = null; error = ''; confirmDelete = false;
+    key = undefined; showKey = false; models = []; infos = []; filter = 'all'; test = null; error = ''; confirmDelete = false;
   });
   const prov = $derived(form ? provider(form.provider) : null);
   const isNew = $derived(!!form && !a.conn(form.id));
@@ -71,7 +76,9 @@
     if (!form || !prov) return;
     test = null;
     try {
-      models = await listModels(prov, await currentKey(), form.baseURL);
+      infos = await listModelInfo(prov, await currentKey(), form.baseURL);
+      models = infos.map((i) => i.id);
+      if (infos.length) a.learned(form, infos);
       test = models.length ? { ok: true, text: `key works · ${models.length} model${models.length === 1 ? '' : 's'}` } : { ok: false, text: 'no models listed' };
     } catch (e) { models = []; test = { ok: false, text: `could not list models: ${e instanceof Error ? e.message : String(e)}` }; }
   }
@@ -88,7 +95,7 @@
     if (!form) return;
     const auto = PROVIDERS.some((p) => p.label.toLowerCase().replace(/ \(.*\)$/, '') === form!.name.replace(/ \d+$/, ''));
     form = { ...form, provider: id, model: '', baseURL: '', ...(auto ? { name: provider(id).label.toLowerCase().replace(/ \(.*\)$/, '') } : {}) };
-    models = []; test = null;
+    models = []; infos = []; test = null;
   }
   function rowMenu(e: MouseEvent, c: Connection) {
     const i = a.connections.findIndex((x) => x.id === c.id);
@@ -101,6 +108,38 @@
       SEP,
       { label: 'Delete', danger: true, run: () => a.deleteConnection(c.id) },
     ]);
+  }
+  // ---- what the model can do (agent/capabilities.ts)
+  const view = $derived.by(() => { void a.version; return form ? a.capsOf(form, modelOf(form)) : null; });
+  const info = $derived.by(() => { void a.version; return form ? infoOf(form.provider, form.baseURL, modelOf(form)) : null; });
+  const kind = $derived(soundKindOf(info));
+  const modal = $derived(infos.some((i) => i.output.length || i.input.length));
+  const fits = (i: ModelInfo): boolean => filter === 'all' || (filter === 'tools' ? i.tools === true : filter === 'hears' ? i.input.includes('audio') : soundKindOf(i) === 'music' || soundKindOf(i) === 'voice');
+  const shownModels = $derived(infos.filter(fits));
+  const speechCount = $derived(filter === 'sound' ? infos.filter((i) => soundKindOf(i) === 'speech').length : 0);
+  const capsOfInfo = (i: ModelInfo): Record<Cap, Tri> => ({ tools: 'unknown', sees: 'unknown', hears: 'unknown', speaks: 'unknown', music: 'unknown', ...capsFromInfo(i) });
+  const sourceNotes = $derived.by(() => {
+    if (!view) return '';
+    const bits: string[] = [];
+    for (const [k, f] of Object.entries(view.from) as [Cap, string][]) {
+      if (f === 'learned') bits.push(`${CAP_LABEL[k]}: refused in this session (learned).`);
+      else if (f === 'known') bits.push(`${CAP_LABEL[k]}: ${view.caps[k]} for every ${prov?.label ?? ''} model (known).`);
+      else if (f === 'set') bits.push(`${CAP_LABEL[k]}: set by you.`);
+    }
+    return bits.join(' ');
+  });
+  function setCap(k: Cap, v: 'auto' | 'yes' | 'no') {
+    if (!form) return;
+    const next = { ...(form.caps ?? {}) };
+    if (v === 'auto') delete next[k]; else next[k] = v;
+    form.caps = next;
+  }
+  function setRoleDraft(r: 'sub' | 'sound', on: boolean) { if (form) form.roles = { ...(form.roles ?? {}), [r]: on }; }
+  function toggleSub(slug: string, on: boolean) {
+    if (!form) return;
+    const cur = new Set(form.subModels ?? []);
+    if (on) cur.add(slug); else cur.delete(slug);
+    form.subModels = [...cur];
   }
   const line2 = (c: Connection) => [provider(c.provider).label, modelOf(c), ...(c.account?.email ? [c.account.email] : []), ...(c.provider === 'anthropic' ? [`effort ${c.effort}`] : []), ...(c.baseURL ? [hostOf(c)] : []), ...(c.media && c.media !== 'auto' ? [`media ${MEDIA_LABEL[c.media].toLowerCase()}`] : [])].join(' · ');
 </script>
@@ -127,6 +166,17 @@
       {#if a.planModelsError}<p class="bad" data-plan-models-error>{a.planModelsError} <button class="lnk" data-plan-models-retry onclick={() => saved && void a.loadPlanModels(saved).catch(() => {})}>Try again</button></p>{/if}
       <p class="note">The list is what this account may pick from; a model is confirmed only when a reply completes. Plan limits are shared with ChatGPT and other apps.</p>
       <button class="lnk" data-manage-usage onclick={openUsage}>Manage usage in ChatGPT ↗</button>
+      {#if a.planModelList.length}
+        <div class="lbl">ALSO FOR SUB-AGENTS</div>
+        <div class="chk" data-plan-submodels>
+          {#each a.planModelList as m (m.slug)}
+            {@const main = m.slug === form?.model}
+            <label class="ck" data-plan-submodel={m.slug}><input type="checkbox" checked={main || !!form?.subModels?.includes(m.slug)} disabled={main} onchange={(e) => toggleSub(m.slug, e.currentTarget.checked)} />{m.name}{#if main}<span class="mut">main</span>{/if}</label>
+          {/each}
+        </div>
+        <p class="note">Plan limits are shared by every request: the chat agent, its sub-agents, and ChatGPT itself. Parallel sub-agents use it up faster. OpenAI's own multi-agent mode isn't allowed on plan usage, so wubl runs the sub-agents itself. Put this connection on the TEAM (⑂ next to the connection picker) to offer them.</p>
+      {/if}
+      <div class="warn" data-plan-nosound>Plan usage is text and pictures only: it can't hear audio or make sound, so it is never a sound provider.</div>
     {:else}
       <div class="warn p" data-plan-notallowed>Plan usage wasn't allowed when you signed in, so wubl can't send requests on this connection.</div>
       <span class="row"><button class="btn wh" data-plan-allow onclick={() => signIn(true)}>ALLOW PLAN USE</button><button class="btn" data-plan-usekey onclick={useKeyInstead}>USE AN API KEY INSTEAD</button></span>
@@ -172,6 +222,39 @@
         <input data-model list="wubl-models" value={form.model || prov.defaultModel} spellcheck="false" onkeydown={stop} oninput={(e) => form && (form.model = (e.currentTarget as HTMLInputElement).value.trim())} />
         <button class="mini" title="Fetch this provider's models" onclick={fetchModels}>{models.length ? models.length : '↻'}</button></span></label>
       <datalist id="wubl-models">{#each models as m (m)}<option value={m}></option>{/each}</datalist>
+      {#if modal}
+        <div class="mlist" data-model-list>
+          <span class="seg" data-model-filter>{#each [['all', 'ALL'], ['tools', 'TOOLS'], ['hears', 'HEARS'], ['sound', 'MAKES SOUND']] as [f, l] (f)}<button class:on={filter === f} data-filter={f} onclick={() => (filter = f as typeof filter)}>{l}</button>{/each}</span>
+          <div class="ml">
+            {#each shownModels.filter((i) => filter !== 'sound' || soundKindOf(i) !== 'speech') as i (i.id)}
+              <button class="mi" class:on={form.model === i.id} data-model-item={i.id} onclick={() => form && (form.model = i.id)}><span class="mid">{i.id}</span><AgentCaps caps={capsOfInfo(i)} /></button>
+            {:else}<p class="note">No models match.</p>{/each}
+          </div>
+          {#if speechCount}<p class="note" data-speech-count>+ {speechCount} text-to-speech models</p>{/if}
+          {#if filter === 'sound'}<p class="note">MUSIC: songs and clips (Lyria, 30 s clip or a full song). SPEAKS: a voice. None of these make drum hits or instrument notes on demand.</p>{/if}
+        </div>
+      {/if}
+      {#if view}
+        <div class="kv" data-can><span>CAN</span><AgentCaps caps={view.caps} full /></div>
+        {#if view.reported && info}
+          <p class="note" data-caps-source>from <b>{prov.label}'s model list</b> · input {info.input.join(', ') || '?'} · output {info.output.join(', ') || '?'} · tools {info.tools === null ? '?' : info.tools ? '✓' : '✗'}</p>
+        {:else}
+          <p class="note" data-caps-source><b>{prov.label} doesn't report capabilities.</b> {sourceNotes}</p>
+          {#each [['tools', 'TOOLS'], ['hears', 'HEARS']] as [k, l] (k)}
+            {@const cur = form.caps?.[k as Cap] ?? 'auto'}
+            <div class="kv"><span>{l}</span><span class="seg" data-cap-set={k}>{#each ['auto', 'yes', 'no'] as v (v)}<button class:on={cur === v} onclick={() => setCap(k as Cap, v as 'auto')}>{v.toUpperCase()}</button>{/each}</span></div>
+          {/each}
+          <p class="note">AUTO tries and remembers a refusal. A sub-agent role needs TOOLS to be yes or unknown; a sound role needs SPEAKS or MUSIC to be yes.</p>
+        {/if}
+        <div class="lbl">USE IT AS</div>
+        <div class="roles" data-roles>
+          <label class="ck"><input type="checkbox" checked disabled />chat agent</label>
+          <label class="ck" class:dim={view.caps.tools === 'no'}><input type="checkbox" data-role-sub checked={!!form.roles?.sub} disabled={view.caps.tools === 'no'} onchange={(e) => setRoleDraft('sub', e.currentTarget.checked)} />sub-agent</label>
+          <label class="ck" class:dim={!canSound(view.caps)}><input type="checkbox" data-role-sound checked={!!form.roles?.sound} disabled={!canSound(view.caps)} onchange={(e) => setRoleDraft('sound', e.currentTarget.checked)} />sound</label>
+        </div>
+        {#if kind}<p class="note" data-sound-kind>Sound from this model is <b>{KIND_LABEL[kind]}</b>. It is offered in SAMPLES › GENERATE for that, not for drums or instruments.</p>
+        {:else}<p class="note">This model isn't known to make sound, so it can't be a sound provider.</p>{/if}
+      {/if}
       {#if form.provider === 'anthropic'}
         <div class="kv"><span>EFFORT</span><span class="seg">{#each EFFORTS as ef (ef)}<button class:on={form.effort === ef} onclick={() => form && (form.effort = ef)}>{ef === 'medium' ? 'MED' : ef.toUpperCase()}</button>{/each}</span></div>
       {/if}
@@ -207,6 +290,10 @@
           <div class="l1"><span class="dot" style:background={c.color}></span><span class="nm">{c.name}</span>
             <span class="r">{#if c.id === a.conns.def}<span title="Default for new conversations">★</span>{/if}<span class="tag {s}">{STATUS_LABEL[s]}</span>{#if i < 9}<span class="k">⌥{i + 1}</span>{/if}<button class="mini" aria-label={`${c.name} menu`} data-conn-menu onclick={(e) => rowMenu(e, c)}>⋯</button></span></div>
           <div class="l2">{line2(c)}</div>
+          {#if true}
+            {@const cv = a.capsOf(c)}
+            <div class="l3" data-conn-caps><AgentCaps caps={cv.caps} />{#if cv.caps.tools !== 'yes' && canSound(cv.caps)}<span class="mut">sound only</span>{:else if !cv.reported && Object.values(cv.from).includes('unknown')}<span class="mut">{s === 'local' ? 'local · ' : ''}unknown</span>{/if}</div>
+          {/if}
         </div>
       {/each}
     </div>
@@ -267,6 +354,19 @@
   .acts { margin-top: 6px; }
   .tag.signin, .tag.noplan { color: var(--pink); border: 1px solid color-mix(in srgb, var(--pink) 50%, transparent); }
   .tag.desktop { color: var(--muted); border: 1px solid var(--line2); }
+  .l3 { display: flex; align-items: center; gap: 6px; padding-left: 13px; flex-wrap: wrap; }
+  .mut { color: var(--muted); font-size: 9.5px; font-weight: 500; margin-left: 4px; }
+  .lbl { margin-top: 6px; font: 700 9px var(--mono); letter-spacing: 0.12em; color: var(--muted); }
+  .chk { display: flex; flex-direction: column; gap: 3px; }
+  .roles { display: flex; gap: 10px; flex-wrap: wrap; }
+  .ck { display: inline-flex; align-items: center; gap: 5px; font: 600 10.5px var(--mono); color: var(--text); }
+  .ck.dim { opacity: 0.45; }
+  .ck input { margin: 0; }
+  .mlist { display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--line2); border-radius: 3px; padding: 5px; background: var(--card); }
+  .ml { display: flex; flex-direction: column; max-height: 176px; overflow: auto; }
+  .mi { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 3px 4px; border: 0; border-radius: 2px; background: none; color: var(--text); font: 600 10px var(--mono); text-align: left; min-height: 22px; }
+  .mi:hover, .mi.on { background: var(--line2); }
+  .mid { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .h2 { font: 700 13px var(--sans); color: var(--text); margin-top: 6px; }
   .wait { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 9px; margin-top: 30px; font: 700 12px var(--sans); }
   .spin { width: 22px; height: 22px; border-radius: 50%; border: 3px solid var(--line2); border-top-color: var(--orange); animation: spin 0.9s linear infinite; }

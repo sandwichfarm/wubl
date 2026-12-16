@@ -4,6 +4,7 @@
   import type { Store } from '../state.svelte.ts';
   import { SOUND_TYPES } from '../sound/brief.ts';
   import { ACTIVE, type Commission } from '../sound/jobs.ts';
+  import { KIND_LABEL } from '../sound/llm.ts';
 
   let { store, ondone }: { store: Store; ondone?: () => void } = $props();
   const sw = $derived(store.sound);
@@ -70,6 +71,16 @@
     } catch (e) { addErr = e instanceof Error ? e.message : String(e); }
   }
   const stop = (e: KeyboardEvent) => e.stopPropagation();
+
+  const GROUPS = [['builtin', 'BUILT IN'], ['service', 'SOUND SERVICES'], ['connection', 'FROM YOUR CONNECTIONS']] as const;
+  const plural = (t: string) => `${t.replace(/-/g, ' ')}${/s$/.test(t) ? '' : 's'}`;
+  /** The chosen VIA provider can't make this TYPE: name the ones that can. */
+  const misfit = $derived.by(() => {
+    if (provider === 'auto') return null;
+    const p = provs.find((x) => x.id === provider);
+    if (!p?.capabilities || p.capabilities.types.includes(type)) return null;
+    return { p, can: provs.filter((x) => x.ready && x.capabilities?.types.includes(type)) };
+  });
 </script>
 
 <div class="gen" data-sound-generate>
@@ -101,6 +112,10 @@
     <label class="row">NOT <input class="grow" bind:value={negative} placeholder="reverb, hiss, low rumble" onkeydown={stop} /></label>
   </details>
   <div class="est" data-sound-estimate>
+    {#if misfit}
+      <div class="warn" data-sound-misfit><b>{misfit.p.name}</b> can't make <b>{type}</b>: it makes {misfit.p.kind ? KIND_LABEL[misfit.p.kind] : 'other types'} ({misfit.p.capabilities?.types.join(', ')}).</div>
+      <div class="m">{#if misfit.can.length}These can: {#each misfit.can as c, i (c.id)}{i ? ', ' : ''}<b>{c.name}</b>{c.capabilities ? ` (${c.capabilities.cost})` : ''}{/each}.{:else}No ready provider makes {type}.{/if}</div>
+    {/if}
     {#if estErr}<span class="bad">{estErr}</span>
     {:else if est}
       {est.provider} · {est.sent.count} × {est.sent.duration_seconds.toFixed(1)} s ·
@@ -119,13 +134,23 @@
 
   <div class="prov" data-sound-providers>
     <div class="h">PROVIDERS</div>
-    {#each provs as p (p.id)}
-      {@const cfg = sw.configs.find((c) => c.id === p.id)}
-      <div class="p">
-        <label><input type="checkbox" checked={p.enabled} onchange={() => toggle(p.id)} /> {p.name}</label>
-        <span class="m">{p.capabilities ? `${p.capabilities.execution} · ${p.capabilities.cost} · licence ${p.capabilities.licence.license}` : ''}{cfg ? ` · ${cfg.secret ? 'key set' : 'no key'}` : ''}{p.why ? ` · ${p.why}` : ''}</span>
-        {#if cfg}<button title="Remove this provider and its key" onclick={() => sw.removeProvider(p.id)}>×</button>{/if}
-      </div>
+    {#each GROUPS as [g, label] (g)}
+      {@const list = provs.filter((p) => (p.group ?? 'service') === g)}
+      {#if list.length || g === 'connection'}<div class="gh" data-sound-group={g}>{label}</div>{/if}
+      {#each list as p (p.id)}
+        {@const cfg = sw.configs.find((c) => c.id === p.id)}
+        <div class="p" data-sound-provider={p.id}>
+          <label><input type="checkbox" checked={p.enabled} onchange={() => toggle(p.id)} /> {p.name}</label>
+          {#if p.kind}<span class="kb" class:mu={p.kind === 'music'}>{p.kind === 'music' ? 'MUSIC' : 'SPEAKS'}</span>{/if}
+          {#if g === 'connection' && p.capabilities}
+            <span class="m">{p.capabilities.types.map(plural).join(', ')} · ≤ {p.capabilities.max_duration_seconds} s · {p.capabilities.cost === 'metered' ? 'per use (provider price)' : p.capabilities.cost}{p.why ? ` · ${p.why}` : ''}</span>
+          {:else}
+            <span class="m">{p.capabilities ? `${p.capabilities.execution} · ${p.capabilities.cost} · licence ${p.capabilities.licence.license}` : ''}{cfg ? ` · ${cfg.secret ? 'key set' : 'no key'}` : ''}{p.why ? ` · ${p.why}` : ''}</span>
+          {/if}
+          {#if cfg}<button title="Remove this provider and its key" onclick={() => sw.removeProvider(p.id)}>×</button>{/if}
+        </div>
+      {/each}
+      {#if g === 'connection'}<div class="m note" data-sound-conn-note>Only connections whose model makes sound and that you marked SOUND are listed (AGENT › CONNECTIONS › USE IT AS).</div>{/if}
     {/each}
     <div class="row">
       <label><input type="checkbox" checked={st.local_only} onchange={() => sw.setSettings({ local_only: !st.local_only })} /> local only</label>
@@ -171,5 +196,11 @@
   .prov { border-top: 1px solid var(--line2); padding-top: 6px; display: flex; flex-direction: column; gap: 5px; }
   .h { font-weight: 600; font-size: 10px; letter-spacing: 0.05em; }
   .p { display: flex; gap: 6px; align-items: center; }
+  .gh { margin-top: 4px; font: 700 9px var(--mono); letter-spacing: 0.12em; color: var(--muted); }
+  .kb { font: 700 8px var(--mono); letter-spacing: 0.07em; padding: 1px 4px; border-radius: 2px; color: #000; background: var(--blue); flex-shrink: 0; }
+  .kb.mu { background: var(--orange); }
+  .m { color: var(--soft); font-size: 10px; }
+  .m.note { white-space: normal; line-height: 1.45; }
+  .warn { border: 1px solid color-mix(in srgb, var(--pink) 55%, transparent); background: color-mix(in srgb, var(--pink) 8%, transparent); border-radius: 3px; padding: 6px 8px; font-size: 10.5px; line-height: 1.45; color: var(--text); margin-bottom: 4px; }
   .p .m { color: var(--soft); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

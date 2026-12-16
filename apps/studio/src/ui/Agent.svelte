@@ -19,6 +19,9 @@
   import { openUsage } from '../agent/chatgpt.ts';
   import { provider } from '../agent/providers.ts';
   import { blank } from '../agent/connections.ts';
+  import AgentDelegation from './AgentDelegation.svelte';
+  import AgentCaps from './AgentCaps.svelte';
+  import { TEAM_MAX } from '../agent/delegate.ts';
 
   let { store }: { store: Store } = $props();
   const a = $derived(agentPanel(store));
@@ -28,6 +31,8 @@
   let showToken = $state(false);
   let copied = $state('');
   let picker = $state(false);
+  let teamPop = $state(false);
+  const teamCount = $derived.by(() => { void a.version; return a.members.length; });
   let pass = $state('');
   let renaming = $state(false);
 
@@ -179,7 +184,7 @@
       return;
     }
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
-    if (e.key === 'Escape') { if (picker) picker = false; else (e.currentTarget as HTMLTextAreaElement).blur(); }
+    if (e.key === 'Escape') { if (picker || teamPop) { picker = false; teamPop = false; } else (e.currentTarget as HTMLTextAreaElement).blur(); }
   }
 
   function lockMenu(e: MouseEvent) {
@@ -267,6 +272,8 @@
           </div>
         {:else if e.kind === 'error'}<div class="err" data-reply={i === replyAt ? '' : undefined}>{e.text}</div>
         {:else if e.kind === 'note'}<div class="div b" data-switched>{e.text.toUpperCase()}</div>
+        {:else if e.name === 'delegate' && !(e.done && e.result && typeof e.result === 'object' && 'members' in e.result) && !e.error}
+          <AgentDelegation {a} done={e.done} result={e.result} {busy} onsend={(t) => send(t)} />
         {:else}
           <details class="tool" class:fail={failed(e)}>
             <summary><span class="st" class:run={!e.done}>{!e.done ? '···' : failed(e) ? '!' : '✓'}</span><span class="tl">{line(e)}</span>{#if e.tokens !== undefined}<span class="tk" data-tool-tokens title="About {e.tokens} tokens: this call's arguments and result, carried in every later request of this conversation">~{tokens(e.tokens)}</span>{/if}</summary>
@@ -318,6 +325,26 @@
           <button class="pi" data-conn-manage onclick={() => { picker = false; a.view = 'connections'; }}>⚙ Manage connections…</button>
         </div>
       {/if}
+      {#if teamPop}
+        <div class="pop tm" data-team-pop>
+          <div class="ph"><span>TEAM · THE AGENT MAY DELEGATE TO</span><button class="lnk" aria-label="Close" onclick={() => (teamPop = false)}>✕</button></div>
+          {#each a.connections as c (c.id)}
+            {@const cv = a.capsOf(c)}
+            {@const sound = cv.caps.tools !== 'yes' && (cv.caps.music === 'yes' || cv.caps.speaks === 'yes')}
+            <label class="pi tr" data-team-row={c.name}>
+              <input type="checkbox" checked={!!c.roles?.sub} onchange={(ev) => a.setRole(c.id, 'sub', ev.currentTarget.checked)} />
+              <span class="dot" style:background={c.color}></span><span class="nm">{c.name}</span>
+              <span class="sub">{sound ? 'sound' : [modelOf(c), ...(c.subModels ?? []).filter((m) => m !== modelOf(c))].join(', ')}</span>
+              <span class="k"><AgentCaps caps={cv.caps} /></span>
+            </label>
+          {/each}
+          {#if !a.connections.length}<p class="tnote">No connections yet.</p>{/if}
+          <div class="sep"></div>
+          <div class="trow"><span>AT ONCE</span><span class="seg">{#each TEAM_MAX as n (n)}<button class:on={a.team.max === n} data-team-max={n} onclick={() => a.setTeam({ max: n })}>{n}</button>{/each}</span></div>
+          <div class="trow"><span>SUB-AGENTS</span><span class="seg"><button class:on={a.team.mode === 'own'} data-team-mode="own" onclick={() => a.setTeam({ mode: 'own' })}>EDIT OWN TRACKS</button><button class:on={a.team.mode === 'read'} data-team-mode="read" onclick={() => a.setTeam({ mode: 'read' })}>READ ONLY</button></span></div>
+          <p class="tnote">Sub-agents can't delegate further or approve paid sound. Off: the agent works alone, as today.</p>
+        </div>
+      {/if}
       {#if blocked === 'locked'}
         <div class="warn unlock" data-unlock>
           <span><b>🔒 Keys are locked.</b> Unlock to send with {active?.name}.</span>
@@ -343,10 +370,11 @@
         </div>
       {/if}
       <div class="crow">
-        <button class="chip" class:open={picker} data-conn-chip title="Connection for this conversation (⌥1–9)" onclick={() => (picker = !picker)}>
+        <button class="chip" class:open={picker} data-conn-chip title="Connection for this conversation (⌥1–9)" onclick={() => { picker = !picker; teamPop = false; }}>
           {#if active}<span class="dot" style:background={active.color}></span>{active.name}<span class="m">{modelOf(active)}</span>{#if a.status(active) === 'locked'}<span class="tag locked">🔒</span>{/if}
           {:else}<span class="m">no connection</span>{/if}<span class="m">{picker ? '▴' : '▾'}</span>
         </button>
+        <button class="chip team" class:open={teamPop} data-team-chip title="TEAM: who the agent may hand work to" onclick={() => { teamPop = !teamPop; picker = false; }}>⑂ {teamCount}</button>
         {#if usage.all.requests && usage.all.requests > usage.all.unknown}
           <span class="ctx use" data-usage>
             {#if usage.turn}<span data-usage-turn title={totalTitle(usage.turn, 'This turn')}>TURN {usageLine(usage.turn, false)}</span>{/if}
@@ -452,6 +480,16 @@
   .crow { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .chip { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border: 1px solid var(--line2); border-radius: 11px; background: var(--card); color: var(--text); font: 700 10px var(--mono); max-width: 78%; min-width: 0; overflow: hidden; white-space: nowrap; }
   .chip.open { border-color: var(--text); }
+  .chip.team { flex-shrink: 0; color: var(--soft); }
+  .pop.tm { padding: 3px 4px 6px; }
+  .pop.tm .tr { cursor: pointer; }
+  .pop.tm .tr input { margin: 0; }
+  .pop.tm .ph .lnk { font-size: 9px; }
+  .trow { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 7px; font: 700 9px var(--mono); letter-spacing: 0.08em; color: var(--muted); }
+  .seg { display: inline-flex; gap: 2px; }
+  .seg button { height: 18px; padding: 0 6px; border: 1px solid var(--line2); border-radius: 2px; background: none; color: var(--muted); font: 700 9px var(--mono); letter-spacing: 0.05em; cursor: pointer; }
+  .seg button.on { background: var(--text); border-color: var(--text); color: var(--ground); }
+  .tnote { margin: 4px 7px 0; font: 9.5px/1.4 var(--mono); color: var(--muted); white-space: normal; }
   .chip .m { color: var(--muted); font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
   .ctx { margin-left: auto; color: var(--muted); font-size: 9px; white-space: nowrap; }
   .ctx.use { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; overflow: hidden; }
