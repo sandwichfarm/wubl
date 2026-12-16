@@ -53,6 +53,8 @@
   let exportOpen = $state(false);
   let width = $state(window.innerWidth);
   let bottomH = $state(Number(localStorage.getItem('wubl.bottomH')) || 300);
+  /** The sidebar's width when the musician dragged it; null keeps the default (300, or 252 on a narrow window). */
+  let rightW = $state<number | null>(Number(localStorage.getItem('wubl.rightW')) || null);
   const held = new Set<string>();
   const sounding = new Map<string, number>();
   /** The scene tracker's tracks: every one but groups, which have no clips. */
@@ -382,6 +384,18 @@
     el.onpointerup = () => { el.onpointermove = null; localStorage.setItem('wubl.bottomH', String(bottomH)); };
   }
 
+  /** Drag the sidebar's left edge to resize it; double-click puts the default back. */
+  function resizeRight(e: PointerEvent) {
+    if (e.button !== 0 || e.ctrlKey) return;
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    const x0 = e.clientX;
+    const w0 = (el.parentElement as HTMLElement).offsetWidth;
+    el.onpointermove = (ev) => { if (ev.buttons) rightW = Math.round(Math.max(220, Math.min(window.innerWidth - 560, w0 + (x0 - ev.clientX)))); };
+    el.onpointerup = () => { el.onpointermove = null; if (rightW) localStorage.setItem('wubl.rightW', String(rightW)); };
+  }
+  function resetRight() { rightW = null; localStorage.removeItem('wubl.rightW'); }
+
   const centreSub = $derived.by(() => {
     const v = L.centre.view;
     if (v === 'tracker') return `${store.project.scenes[store.scene]?.name ?? ''} · every track`;
@@ -485,7 +499,8 @@
     </div>
 
     {#if L.right.open}
-      <div class="right">
+      <div class="right" style:width={rightW ? `${rightW}px` : undefined}>
+        <div class="resize-x" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" title="Drag to resize · double-click for the default width" onpointerdown={resizeRight} ondblclick={resetRight}></div>
         <Pane {store} id="right" title={store.rightView === 'agent' || store.rightView === 'ears' || store.rightView === 'brief' || store.rightView === 'bench' || store.rightView === 'samples' ? '' : cv.name} color={store.rightView === 'agent' || store.rightView === 'ears' || store.rightView === 'brief' || store.rightView === 'bench' || store.rightView === 'samples' ? undefined : cv.color} views={RIGHT} active={store.rightView} busy={agentBusy} auto={L.right.view === null}
           onview={(v) => store.setLayout((l) => ({ ...l, right: { ...l.right, view: v as RightView } }))}
           onauto={() => store.setLayout((l) => ({ ...l, right: { ...l.right, view: l.right.view === null ? store.rightView : null } }))}
@@ -546,7 +561,9 @@
   .shell { height: 100%; display: flex; flex-direction: column; }
   .work { flex: 1; min-height: 0; display: flex; }
   .left { width: 172px; flex-shrink: 0; display: flex; border-right: 1px solid var(--line); }
-  .right { width: 300px; flex-shrink: 0; display: flex; border-left: 1px solid var(--line); }
+  .right { width: 300px; flex-shrink: 0; display: flex; border-left: 1px solid var(--line); position: relative; }
+  .resize-x { position: absolute; top: 0; bottom: 0; left: -3px; width: 6px; cursor: ew-resize; z-index: 3; }
+  .resize-x:hover { background: color-mix(in srgb, var(--orange) 40%, transparent); }
   .narrow .left { width: 150px; }
   .narrow .right { width: 252px; }
   .left > :global(.pane), .right > :global(.pane) { flex: 1; }

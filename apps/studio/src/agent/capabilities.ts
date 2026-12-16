@@ -77,6 +77,7 @@ export function soundKindOf(info: ModelInfo | null | undefined): SoundKind | nul
  * models speak through `/audio/speech`.
  */
 export function knownModelInfo(p: ProviderId, id: string): ModelInfo | null {
+  if (p === 'openrouter' && /^openai\/gpt-(4o(-mini)?-)?audio/.test(id)) return { id, input: ['text', 'audio'], output: ['text', 'audio'], tools: true };
   if (p !== 'openai') return null;
   if (/^gpt-(4o(-mini)?-)?audio/.test(id)) return { id, input: ['text', 'audio'], output: ['text', 'audio'], tools: true };
   if (/^(tts-1|gpt-4o(-mini)?-tts)/.test(id)) return { id, input: ['text'], output: ['speech'], tools: false };
