@@ -56,7 +56,7 @@ rep() { local s='' i; for (( i = 0; i < $2; i++ )); do s+=$1; done; printf '%s' 
 now() { perl -MTime::HiRes=time -e 'printf "%d", time * 100' 2>/dev/null || echo $(( $(date +%s) * 100 )); }
 human() { awk -v b="$1" 'BEGIN { split("B KB MB GB TB", u); i = 1; while (b >= 1000 && i < 5) { b /= 1000; i++ } printf (i > 2 ? "%.1f %s" : "%d %s"), b, u[i] }'; }
 sha256() { if command -v sha256sum >/dev/null; then sha256sum | cut -d' ' -f1; else shasum -a 256 | cut -d' ' -f1; fi; }
-filesize() { stat -f %z "$1" 2>/dev/null || stat -c %s "$1"; }
+filesize() { stat -c %s "$1" 2>/dev/null || stat -f %z "$1"; }
 
 # ── arguments ────────────────────────────────────────────────────────────────────────────────────
 image="" target=""
