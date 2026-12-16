@@ -1,5 +1,19 @@
 # @wubl/studio
 
+## 0.12.0
+
+### Minor Changes
+
+- [#81](https://github.com/sandwichfarm/wubl/pull/81) [`c3b5f9b`](https://github.com/sandwichfarm/wubl/commit/c3b5f9b85c199e2e89bb61279b3c04d5609ebe0d) Thanks [@dskvr](https://github.com/dskvr)! - Saving a song that uses modules written in the studio (by the agent or in the BENCH) now downloads a .wubl.zip holding the song and those modules, so it opens with them running on another machine or browser. Songs without such modules still save as .wubl.json. Opening accepts either file; a zip's modules are checked against their hashes, kept, and added to the LOAD list. SHARE downloads the zip for such songs, and the agent's project save does the same.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/engine@0.12.0
+  - @wubl/host@0.12.0
+  - @wubl/protocol@0.12.0
+  - @wubl/worklet@0.12.0
+
 ## 0.11.0
 
 ### Minor Changes
