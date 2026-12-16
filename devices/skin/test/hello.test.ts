@@ -8,6 +8,13 @@ import { VOICES } from '../src/params.ts';
 describe('skin: hello', () => {
   const hello = checkHello(harness(definition).out[0]) as Hello;
   it('is valid', () => expect(typeof hello).toBe('object'));
+  it('declares its performance and reports (protocol 0.5)', () => {
+    const h = hello as unknown as { performance: { range: { lowest: number; highest: number }; articulationFx: string; performer: { param: string } }; reports: boolean };
+    expect(h.reports).toBe(true);
+    expect(h.performance.range).toMatchObject({ lowest: 36, highest: 55 });
+    expect(h.performance.articulationFx).toBe('art');
+    expect(h.performance.performer.param).toBe('performer');
+  });
   it('maps voices from note 36, the first eight in the drums device order (§11.16, §14.1)', () => {
     expect(hello.voices).toEqual([...VOICES]);
     expect(hello.voices!.slice(0, 8)).toEqual([...drums.voices!]);

@@ -434,6 +434,19 @@ export const definition: DeviceDefinition = {
   pages,
   noteFx,
   voices: VOICES,
+  // Protocol 0.5 (LI-001 §13.1): a kit played by one drummer (two hands, two feet) and a second player
+  // for the hand percussion. FREE and ASSIST let a pattern exceed the limbs (reported); HUMAN never does.
+  performance: {
+    range: { lowest: BASE, highest: BASE + VOICES.length - 1, comfortable: [BASE, BASE + 11] },
+    articulations: ARTICULATIONS,
+    articulationFx: 'art',
+    expression: ['touch', 'energy', 'pocket', 'open', 'pos'],
+    polyphony: { physical: 4, unconstrained: true },
+    model: 'model',
+    identity: 'identity',
+    performer: { modes: ['FREE', 'ASSIST', 'HUMAN'], param: 'performer', constraints: ['two hands', 'two feet', 'stroke speed', 'reach'] },
+  },
+  reports: true,
   surface: { w: 720, h: 300 },
   create({ sampleRate }) { return createSkin(sampleRate); },
 };

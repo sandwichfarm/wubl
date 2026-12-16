@@ -129,3 +129,17 @@ describe('skin: the drummer in the device', () => {
     expect(rep.summary.adjusted).toBeGreaterThan(0);
   });
 });
+
+describe('skin: reports through the protocol', () => {
+  it('a HUMAN drummer\'s adjustments arrive as a report message with frames', async () => {
+    const { harness } = await import('@wubl/device/conformance');
+    const { withParams } = await import('@wubl/device/verify');
+    const h = harness(withParams(definition, { performer: 2 }));
+    h.render([{ t: 100, kind: 'on', note: 36 + V.CH, vel: 0.7 }, { t: 100, kind: 'on', note: 36 + V.SNARE, vel: 0.7 }, { t: 100, kind: 'on', note: 36 + V.TOM, vel: 0.7 }, { t: 100, kind: 'on', note: 36 + V.HTOM, vel: 0.7 }]);
+    const rep = h.out.find((m) => m.type === 'report') as unknown as { entries: { kind: string; frame?: number }[] } | undefined;
+    expect(rep).toBeTruthy();
+    const adj = rep!.entries.filter((e) => e.kind === 'adjusted');
+    expect(adj.length).toBeGreaterThan(0);
+    for (const e of adj) expect(e.frame).toBe(100);
+  });
+});
