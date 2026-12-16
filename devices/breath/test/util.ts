@@ -15,7 +15,7 @@ export const model = (title: string): number => { const i = MODELS.findIndex((m)
 export const withDefaults = (set: Record<string, number>): DeviceDefinition =>
   ({ ...definition, params: definition.params.map((p) => (p.id in set ? { ...p, default: set[p.id]! } : p)) });
 
-/** Report entries (protocol 0.5 `report` messages, inferred included) from the last `play`. */
+/** Report entries (protocol 0.6 `report` messages, inferred included) from the last `play`. */
 export let lastReport: ReportEntry[] = [];
 
 /** Render the events through the protocol in 512-frame blocks; mono (L+R)/2. Collects the reports sent. */

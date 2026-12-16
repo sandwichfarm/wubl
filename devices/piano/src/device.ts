@@ -109,14 +109,14 @@ export const definition: DeviceDefinition = {
   noteFx,
   presets: PRESETS,
   surface: { w: 720, h: 300 },
-  // Protocol 0.5 (LI-001 §13.1): what it can play. No articulations or performer: a piano is played as written.
+  // Protocol 0.6 (LI-001 §13.1): what it can play. No articulations or performer: a piano is played as written.
   performance: {
     range: { lowest: LOWEST, highest: HIGHEST, comfortable: [LOWEST, HIGHEST] },
     expression: ['pedal', 'halfp', 'soft', 'sost', 'hrd', 'tun', 'pos'],
     polyphony: { physical: 10, unconstrained: true },
     identity: 'serial',
   },
-  // Protocol 0.5 (§13.2): `limited` entries for stolen voices and QUALITY SKETCH, from `reports` below.
+  // Protocol 0.6 (§13.2): `limited` entries for stolen voices and QUALITY SKETCH, from `reports` below.
   reports: true,
   create({ sampleRate: sr }) {
     const p: Record<string, number> = { ...DEFAULTS };

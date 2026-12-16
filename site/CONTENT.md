@@ -40,6 +40,15 @@ Both suites share one theme (`site/shared`): the wubl black ground, Space Grotes
 - **SDK, CLI and tooling, agents, architecture:** written pages.
 - **Reference:** generated at build time from `packages/protocol`, `packages/cli`, `apps/studio/src/agent/tools.ts` and `devices/*`: messages, events, JSON Schemas, CLI help and agent tools. Don't edit these pages by hand.
 
+## Pictures
+
+Show the screen the steps talk about. A how-to page gets a picture of the view or dialog it names, a tutorial gets one after each step that changes the screen, and a concept page gets a diagram when a picture says it faster than prose.
+
+- **Screenshots** live in `guide/public/img` as WebP and come from `tests/e2e/docs-screenshots.mjs`, which drives the built studio headless, one section per page. Re-run a section when its screen changes (`pnpm build && node tests/e2e/docs-screenshots.mjs tour first`), and don't edit a shot by hand. Crop to the pane or dialog being discussed: a whole studio squeezed into the text column can't be read.
+- **Diagrams** are hand-written SVG in the same folder, on the wubl black ground with the studio's colours and mono type, with no gradients or shadows.
+- **Alt text** says what the picture shows, with the labels as the studio shows them, because agents reading the Markdown twin get only the alt text. The check fails an image with short alt text or a missing file.
+- **Captions** are an italic line straight after the image, and are optional. Link a whole-studio shot to itself so readers can open it full size: `[![alt](/img/x.webp)](/img/x.webp)`.
+
 ## No drift
 
 - **Reference pages are generated on every build** (`site/scripts/generate.mjs`) and never committed. A change to the protocol, the CLI, the agent tools, the keymap or a bundled module changes the docs in the same deploy.

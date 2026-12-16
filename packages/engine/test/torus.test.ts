@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { torusBody, torusScene, type DeviceEvent } from '@wubl/protocol';
+import { type DeviceEvent } from '@wubl/protocol';
+import { torusBody, torusScene, type TorusCommand } from '@wubl/device-torus/performance';
 import { checkProject, emptyClip, emptyProject, normalizeProject, type Clip } from '../src/project.ts';
 import { emptyArrangement, newRegion } from '../src/arrangement.ts';
 import { Scheduler } from '../src/scheduler.ts';
@@ -29,7 +30,7 @@ function run(s: Scheduler, end: number) {
       out.push(e);
     }
   }
-  return out.map(e => [e.t, e.kind === 'torus' ? e.command.action : e.kind]);
+  return out.map(e => [e.t, e.kind === 'data' ? (e.data as TorusCommand).action : e.kind]);
 }
 it('schedules exact ticks, stable simultaneous actions, restarts and stops', () => {
   const s = new Scheduler(project(), 48000, 512);
@@ -65,7 +66,7 @@ it('releases the previous world before an immediate stop and relaunch', () => {
   const s = new Scheduler(project(once), 48000, 512);
   s.launch(0, 0);
   const begin = s.next().notes[0]![0];
-  expect(begin).toMatchObject({ kind: 'torus', command: { action: 'begin', mode: 'free' } });
+  expect(begin).toMatchObject({ kind: 'data', data: { action: 'begin', mode: 'free' } });
   s.stop();
   s.launch(0, 0);
   expect(run(s, 1024)).toEqual([[512, 'stop'], [512, 'begin'], [512, 'spawn']]);

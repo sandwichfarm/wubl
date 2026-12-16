@@ -64,7 +64,7 @@ Per-note effects:
 
 ## Reports and hello.performance
 
-BRASS declares `hello.performance` (protocol 0.5):
+BRASS declares `hello.performance` (protocol 0.6):
 - range, articulations and polyphony per model;
 - the expression controls;
 - IDENTITY;

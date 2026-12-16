@@ -8,7 +8,7 @@ import type { JsonSchema } from './tools.ts';
 import { parseRetryAfter, type Failure } from './retry.ts';
 import { fromChat } from './usage.ts';
 
-export type ProviderId = 'anthropic' | 'openrouter' | 'openai' | 'gemini' | 'xai' | 'groq' | 'mistral' | 'deepseek' | 'ollama' | 'custom';
+export type ProviderId = 'anthropic' | 'openrouter' | 'openai' | 'chatgpt-plan' | 'gemini' | 'xai' | 'groq' | 'mistral' | 'deepseek' | 'ollama' | 'custom';
 
 export interface Provider {
   readonly id: ProviderId;
@@ -31,6 +31,8 @@ export interface Provider {
    * `max_tokens` (or a large fixed cap when unset), so an uncapped tool loop fills that budget and gets a 402.
    */
   readonly maxTokens?: number;
+  /** Signs in with ChatGPT (OAuth) instead of a key, and bills the ChatGPT plan (desktop app only). */
+  readonly signIn?: boolean;
 }
 
 /** Gemini's function declarations take an OpenAPI subset: no additionalProperties, exclusive bounds or length limits. */
@@ -51,6 +53,7 @@ function geminiSchema(s: unknown): unknown {
 export const PROVIDERS: readonly Provider[] = [
   { id: 'anthropic', label: 'Claude', keyUrl: 'https://console.anthropic.com/settings/keys', keyHint: 'sk-ant-…', baseURL: 'https://api.anthropic.com', defaultModel: 'claude-opus-5-5' },
   { id: 'openrouter', label: 'OpenRouter', keyUrl: 'https://openrouter.ai/keys', keyHint: 'sk-or-…', baseURL: 'https://openrouter.ai/api/v1', defaultModel: 'openrouter/auto', headers: { 'X-Title': 'wubl' }, maxTokens: 8192 },
+  { id: 'chatgpt-plan', label: 'ChatGPT plan', keyUrl: 'https://chatgpt.com/settings/usage', keyHint: 'sign in', baseURL: 'https://api.openai.com/v1', defaultModel: '', signIn: true },
   { id: 'openai', label: 'ChatGPT', keyUrl: 'https://platform.openai.com/api-keys', keyHint: 'sk-…', baseURL: 'https://api.openai.com/v1', defaultModel: 'gpt-5' },
   { id: 'gemini', label: 'Gemini', keyUrl: 'https://aistudio.google.com/apikey', keyHint: 'AIza…', baseURL: 'https://generativelanguage.googleapis.com/v1beta/openai', defaultModel: 'gemini-2.5-pro', schema: geminiSchema },
   { id: 'xai', label: 'Grok', keyUrl: 'https://console.x.ai', keyHint: 'xai-…', baseURL: 'https://api.x.ai/v1', defaultModel: 'grok-4' },
@@ -64,7 +67,7 @@ export const PROVIDERS: readonly Provider[] = [
 export const provider = (id: string): Provider => PROVIDERS.find((p) => p.id === id) ?? PROVIDERS[0]!;
 
 export class ProviderError extends Error {
-  constructor(message: string, readonly status?: number, readonly detail: { limitSource?: string; reason?: string; retryAfter?: number } = {}) { super(message); }
+  constructor(message: string, readonly status?: number, readonly detail: { limitSource?: string; reason?: string; retryAfter?: number; code?: string; param?: string } = {}) { super(message); }
 }
 
 function headers(p: Provider, key: string): Record<string, string> {

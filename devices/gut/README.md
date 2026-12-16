@@ -51,7 +51,7 @@ Per-note effects: ART (AUT FNG THM PCK NAL PIZ SLP POP PLM HRM HAM PUL SLD DED),
 
 ## Reports and hello.performance
 
-GUT declares `hello.performance` (protocol 0.5):
+GUT declares `hello.performance` (protocol 0.6):
 - **Range and polyphony per model**, from its open strings and frets: four strings on a bass, six on a guitar; STRINGS FREE lifts the limit.
 - **Articulations** through the ART note fx.
 - **Expression controls.**

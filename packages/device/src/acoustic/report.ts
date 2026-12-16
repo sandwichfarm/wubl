@@ -2,14 +2,14 @@
  * Performance reports (LI-001 §13.2): every inference or change a module makes to a written
  * performance, as structured entries kept in a `ReportCollector`. A device that declares `reports`
  * and exposes its collector as `DeviceProcessor.reports` has the device core send them to the shell
- * (protocol 0.5 `report`) after every render that added any, then clear it.
+ * (protocol 0.6 `report`) after every render that added any, then clear it.
  *
  * Two rules: a module never drops or rewrites a note without an entry (`adjusted` for a performer's
  * decision, `limited` for a technical limit), and in FREE mode nothing is adjusted: infeasible
  * passages are played as written and reported `infeasible`. `PlayerModel.resolve` enforces both.
  */
 
-// The entry types are the wire types of protocol 0.5 (`report`), shared with the shell.
+// The entry types are the wire types of protocol 0.6 (`report`), shared with the shell.
 import { MAX_REPORT_TEXT, PERFORMER_MODES, REPORT_KINDS, type PerformerMode, type ReportEntry, type ReportKind, type ReportSummary } from '@wubl/protocol';
 export { PERFORMER_MODES, REPORT_KINDS, type PerformerMode, type ReportEntry, type ReportKind, type ReportSummary };
 

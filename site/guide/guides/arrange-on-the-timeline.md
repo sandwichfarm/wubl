@@ -13,6 +13,10 @@ Press **2** to open the TIMELINE, or **⇧3** for the ARRANGE layout: TIMELINE i
 
 The **position** is where placing and playing start. It shows in the header as **POS** and on the timeline as a thin line.
 
+[![The TIMELINE with the demo song: a ruler of bars 1 to 85, a TEMPO row, markers INTRO, VERSE, LIFT, BREAK and OUTRO, the loop brace over bars 9 to 17, and one lane of coloured regions per track.](/img/timeline.webp)](/img/timeline.webp)
+
+*The TIMELINE: the ruler and loop brace on top, then markers, then one lane per track.*
+
 - Click the ruler to move the position to that bar.
 - With the TIMELINE focused, press **←** or **→** to move it by a bar, or with **SHIFT** by a beat.
 - Press **HOME** to go to the start of the song.
@@ -55,6 +59,8 @@ Trimming the left edge moves where the region starts in the clip. To set this ex
 
 Right-click a region for:
 
+![The right-click menu of a BASS region at bar 41: Duplicate, Copy, Cut, Split at playhead, Loop it, Edit clip, Make unique, Show automation, Show all automation, Show every automated lane and Delete.](/img/timeline-region-menu.webp)
+
 - **Split at playhead:** cut the region in two at the position.
 - **Loop it:** set the loop brace to the region.
 - **Edit clip:** open its clip in the editor.
@@ -87,6 +93,10 @@ Each launch is written into the timeline as a region, and each scene launch as a
 ## Hand tracks back to the timeline
 
 Each track plays its lane until you launch a clip on it in GROOVE. The launch takes the track off the timeline: its lane dims and its header says **GROOVE** instead of **TL**.
+
+![The TIMELINE while playing, after a clip was launched on KEYS in GROOVE: the KEYS lane is dimmed and its header shows an orange GROOVE label instead of TL, and ↩ BACK TO TIMELINE is lit at the top left.](/img/timeline-groove-override.webp)
+
+*KEYS plays from GROOVE: its lane dims and its header says GROOVE.*
 
 - Click **↩ BACK TO TIMELINE** to hand every track back. They return at the next launch quantum.
 - Click a track's **GROOVE** label to hand back that one track.

@@ -1,5 +1,5 @@
 /**
- * The agent interface of LI-001 §13 (protocol 0.5): what an instrument can play (`describe_module`'s performance
+ * The agent interface of LI-001 §13 (protocol 0.6): what an instrument can play (`describe_module`'s performance
  * section, from `hello.performance`) and what it reports about a written part (`check_performance`).
  *
  * check_performance runs a clip through a fresh copy of the track's instrument in quarantine (out of the mix, as

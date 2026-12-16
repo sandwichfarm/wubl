@@ -1,4 +1,4 @@
-// Scheduler.positionAt: where a frame of the current or last run falls (protocol 0.5 reports arrive after the
+// Scheduler.positionAt: where a frame of the current or last run falls (protocol 0.6 reports arrive after the
 // block they belong to, possibly after the transport stopped).
 import { describe, expect, it } from 'vitest';
 import { emptyProject } from '../src/project.ts';

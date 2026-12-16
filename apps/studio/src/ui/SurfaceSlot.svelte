@@ -17,7 +17,7 @@
 
 <div class="slot" class:bare bind:this={el} style:height style:border-color={hello?.color ?? 'var(--line2)'}>
   {#if !hello?.surface && hello?.reports && ref}
-    <!-- Protocol 0.5: a module with no surface of its own that reports on performances shows its report here. -->
+    <!-- Protocol 0.6: a module with no surface of its own that reports on performances shows its report here. -->
     <div class="rep"><Reports {store} id={ref.id} /></div>
   {:else if !hello?.surface}
     <span class="label">{hello ? `${hello.name.toUpperCase()} HAS NO SURFACE` : 'NO MODULE'}</span>

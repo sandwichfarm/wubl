@@ -466,7 +466,7 @@ export const definition: DeviceDefinition = {
   voices: VOICES,
   // The factory kits, so PARAMS › PRESET, BROWSER and agents list what the surface shows.
   presets: PRESETS,
-  // Protocol 0.5 (LI-001 §13.1): a kit played by one drummer (two hands, two feet) and a second player
+  // Protocol 0.6 (LI-001 §13.1): a kit played by one drummer (two hands, two feet) and a second player
   // for the hand percussion. FREE and ASSIST let a pattern exceed the limbs (reported); HUMAN never does.
   performance: {
     range: { lowest: BASE, highest: BASE + VOICES.length - 1, comfortable: [BASE, BASE + 11] },

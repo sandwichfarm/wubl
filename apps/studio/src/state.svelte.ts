@@ -148,7 +148,7 @@ export class Store {
   frame = $state(0);
   meters = $state.raw<Meters>({ peaks: Array(RINGS).fill(0), master: [0, 0], starved: Array(RINGS).fill(0) });
   devices = $state.raw<DeviceInfo[]>([]);
-  /** Changes when a module's performance report does (protocol 0.5): the module windows redraw from it. */
+  /** Changes when a module's performance report does (protocol 0.6): the module windows redraw from it. */
   reportsSeq = $state(0);
   tracks = $state.raw<TrackView[]>([]);
   tick = $state<number | null>(null);
@@ -1145,7 +1145,7 @@ export class Store {
   }
 
   hello(ref: DeviceRef | null): Hello | null { return this.info(ref)?.hello ?? null; }
-  /** A module's latest performance report (protocol 0.5), reactive. */
+  /** A module's latest performance report (protocol 0.6), reactive. */
   reportOf(instanceId: string): ModuleReport | undefined { void this.reportsSeq; return this.studio.reports.get(instanceId); }
 
   isDrumTrack(i = this.track): boolean {

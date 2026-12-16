@@ -27,6 +27,10 @@ A new clip is one bar long and named after its row and track, for example A1 or 
 - Click **■ STOP ALL** under the grid, or the stop button in the header, to stop every clip.
 - Press **SPACE** to stop the transport. Every clip stops with it.
 
+[![GROOVE with the demo song: eight track columns (DRUMS, BASS, KEYS, PIANO, PAD, ARP, LEAD, DUST) and eight scene rows from INTRO to OUTRO. The VERSE row is playing, its clips filled in colour, with a stop square under each column and STOP ALL at the end.](/img/groove-grid.webp)](/img/groove-grid.webp)
+
+*GROOVE: playing clips are filled; the scene buttons are on the right.*
+
 While the song plays, a launch waits for the launch quantum before it starts. Until then the clip shows a blinking dashed outline. A playing clip is filled and shows a progress bar.
 
 ## Set how long a launch waits
@@ -77,6 +81,8 @@ Press **ESC** during a drag to cancel it. **⌘Z** undoes any of these.
 ## Use the menus
 
 Right-click for everything else:
+
+![The right-click menu of the clip WALK on BASS: Launch, Edit, Rename, Duplicate, Copy, Cut, Paste over it, Length 1 2 4 8, Place on timeline at the cue, Bounce to audio…, Arm for recording and Delete, each with its key.](/img/groove-clip-menu.webp)
 
 - **A clip:** Launch, Edit, Rename, Duplicate, Copy, Cut, Paste over it, Length, Place on timeline at the cue, and Delete.
 - **A scene button:** Launch, Rename, Duplicate scene, Insert empty scene below, Place on timeline at the cue, the follow action, and Delete scene. A follow action launches another scene after a number of bars. See [Automate tempo, parameters and scenes](/guides/automation-and-follow-actions#make-scenes-follow-each-other).

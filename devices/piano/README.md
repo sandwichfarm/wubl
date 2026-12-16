@@ -33,7 +33,7 @@ Six expressive pages (CHARACTER, STRINGS, BODY, MECHANICS, PERFORMANCE, RECORDIN
 
 ## Reports
 
-The piano declares `hello.performance` (range A0–C8, the pedals and per-note fx as expression, ten fingers but not limited to them, SERIAL NO as identity) and `reports` (protocol 0.5). It sends a `limited` entry (LI-001 §13.2) for every voice stolen at the VOICES limit (and for the rare hard cut when all 72 voices are busy), and one when QUALITY drops to SKETCH. The piano has no performer model, so it never adjusts what is written and reports nothing as `inferred` or `infeasible`.
+The piano declares `hello.performance` (range A0–C8, the pedals and per-note fx as expression, ten fingers but not limited to them, SERIAL NO as identity) and `reports` (protocol 0.6). It sends a `limited` entry (LI-001 §13.2) for every voice stolen at the VOICES limit (and for the rare hard cut when all 72 voices are busy), and one when QUALITY drops to SKETCH. The piano has no performer model, so it never adjusts what is written and reports nothing as `inferred` or `infeasible`.
 
 ## Factory pianos
 

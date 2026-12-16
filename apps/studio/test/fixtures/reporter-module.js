@@ -1,4 +1,4 @@
-// REPORTER: a test fixture for protocol 0.5 (LI-001 §13), not a real instrument. A plain runtime module written
+// REPORTER: a test fixture for protocol 0.6 (LI-001 §13), not a real instrument. A plain runtime module written
 // against the `wubl` global (as the studio's agent writes one), so it runs in the unit tests (through the device
 // core) and in the e2e (loaded into the studio). It declares `performance` and `reports`, and every written note
 // can make it report one of the four kinds:
@@ -95,7 +95,7 @@ runDevice({
   surface(root, api) {
     root.style.cssText += ';background:#0A0A0C;color:#EDEDF0;font:11px ui-monospace,monospace;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 12px;box-sizing:border-box;white-space:nowrap';
     const label = document.createElement('div');
-    label.innerHTML = '<b style="color:#3D7BFF">REPORTER</b><br><span style="color:#9A9AA6">test fixture · protocol 0.5</span>';
+    label.innerHTML = '<b style="color:#3D7BFF">REPORTER</b><br><span style="color:#9A9AA6">test fixture · protocol 0.6</span>';
     const vals = document.createElement('div');
     vals.style.color = '#B4B4BE';
     root.append(label, vals);

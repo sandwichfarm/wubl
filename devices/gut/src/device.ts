@@ -36,10 +36,10 @@ const pick = <T>(list: readonly T[], i: number): T => list[clamp(Math.round(i), 
 /** The live performer state the surface (or a test) can read: which string and fret each voice is on. */
 export interface Live { readonly strings: number; readonly notes: Int16Array; readonly frets: Int16Array; hand: number }
 
-/** The last-created instance's live performer state (tests and a future surface read it). Reports go to the shell (protocol 0.5). */
+/** The last-created instance's live performer state (tests and a future surface read it). Reports go to the shell (protocol 0.6). */
 export const reports: { live: Live | null } = { live: null };
 
-/** What GUT can play (protocol 0.5 `hello.performance`), per model: range from the open strings and frets. */
+/** What GUT can play (protocol 0.6 `hello.performance`), per model: range from the open strings and frets. */
 function shapeOf(m: Model): PerformanceShape {
   const lo = m.open[0]!; const hi = m.open[m.open.length - 1]! + m.frets;
   return { range: { lowest: lo, highest: hi, comfortable: [lo, m.open[m.open.length - 1]! + Math.min(12, m.frets)] }, polyphony: { physical: m.open.length, unconstrained: true } };

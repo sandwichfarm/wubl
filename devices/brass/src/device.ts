@@ -54,7 +54,7 @@ function blendLoad(m: BellLoad, d: number): BellLoad {
   };
 }
 
-/** What a model can play (protocol 0.5 `hello.performance`): the union of its seats' ranges. */
+/** What a model can play (protocol 0.6 `hello.performance`): the union of its seats' ranges. */
 function shapeOf(m: Model): PerformanceShape {
   const insts = m.seats.map((s) => INSTRUMENTS[s]!);
   const lo = Math.min(...insts.map((i) => i.range[0])); const hi = Math.max(...insts.map((i) => i.range[1]));

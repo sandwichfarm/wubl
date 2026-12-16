@@ -12,6 +12,8 @@ export interface Failure {
   /** OpenRouter `error.metadata.limit_source` / `reason`, when the body had them. */
   readonly limitSource?: string;
   readonly reason?: string;
+  /** A documented error code (ChatGPT plan usage), when the body had one. */
+  readonly code?: string;
   /** Seconds, from a `Retry-After` header the page could read. */
   readonly retryAfter?: number;
   readonly message: string;
@@ -21,6 +23,10 @@ export type Verdict = { readonly retry: false } | { readonly retry: true; readon
 
 export function classify(f: Failure): Verdict {
   const s = f.status;
+  // ChatGPT plan usage limit: requests pause until the person acts; waiting it out here would only spend the turn.
+  if (f.code === 'subscription_sharing_usage_limit_exceeded') return { retry: false };
+  if (f.code === 'subscription_sharing_usage_unavailable' || f.code === 'subscription_sharing_user_unavailable') return { retry: true, why: 'ChatGPT busy' };
+  if (f.code) return s !== undefined && s >= 500 ? { retry: true, why: `provider error ${s}` } : { retry: false };
   if (s === 402) {
     if (f.reason === 'weight_exceeds_budget') return { retry: false };
     if (f.limitSource === 'openrouter_in_flight_budget' || f.reason === 'in_flight_budget_exhausted' || /in-flight/i.test(f.message))

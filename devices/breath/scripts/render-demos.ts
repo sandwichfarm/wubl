@@ -102,7 +102,7 @@ for (const d of demos) {
   const jpg = spectrogram(wav, join(docsDir, `${d.name}.jpg`));
   console.log(`${d.name}: gain ${g.toFixed(2)}${mp3 ? ', mp3' : ''}${jpg ? ', spectrogram' : ''}`);
   if (d === SUCCESS) {
-    // What the player said about it (protocol 0.5 reports, inferred decisions included).
+    // What the player said about it (protocol 0.6 reports, inferred decisions included).
     const s = new DeviceSession(definition, { params: d.set });
     const evs = eventsOf(d); const total = Math.round(d.seconds * 48000); let ei = 0;
     while (s.frame < total) {

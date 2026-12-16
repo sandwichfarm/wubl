@@ -47,7 +47,7 @@ export interface Render {
   /** Reused from an identical earlier render (same music, range, modules): no audio was rendered again. */
   readonly cached?: boolean;
   /**
-   * Protocol 0.5: what modules that declared reports reported while this rendered, per module, entries placed by
+   * Protocol 0.6: what modules that declared reports reported while this rendered, per module, entries placed by
    * this render's bars (LI-001 §13.2). Empty when none did.
    */
   readonly performance: readonly RenderPerformance[];

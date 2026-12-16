@@ -16,7 +16,7 @@ export interface Driver {
   reset(): Promise<void>;
   /** Render `frames` (≤ 8192) from absolute frame `t0`; event times are absolute. `input` is interleaved stereo for effects. */
   render(t0: number, frames: number, events: readonly DeviceEvent[], input?: Float32Array): Promise<Rendered>;
-  /** Protocol 0.5: the reports the module sent since the last call (validated; none unless it declared reports). */
+  /** Protocol 0.6: the reports the module sent since the last call (validated; none unless it declared reports). */
   reports?(): ReportMessage[];
   close(): void;
 }

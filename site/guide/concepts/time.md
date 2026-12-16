@@ -17,6 +17,8 @@ Musical time sits on top of that clock. A bar is four beats, a beat is four sixt
 
 When you launch a clip while the song plays, wubl doesn't start it at once. It waits for the next **launch quantum**, set by the **LAUNCH** chip in the header: 1 BAR unless you change it. Until then the clip blinks. Then it starts exactly on the boundary, on the same sample as the beat.
 
+![Diagram: four bars on a line. A click in the middle of bar 2 is marked; the clip waits until the start of bar 3, then plays from exactly that boundary.](/img/time-launch.svg)
+
 This is why you can launch clips by hand and still stay in time. It doesn't matter when in the bar you click.
 
 Scene launches and hand-backs to the timeline follow the same rule. Live notes are the exception: see below.
@@ -24,6 +26,8 @@ Scene launches and hand-backs to the timeline follow the same rule. Live notes a
 ## Why modules render ahead
 
 A module doesn't make its sound at the moment you hear it. The studio asks each one, a little ahead of time, to render the next short block of audio, and plays each block exactly when its time comes. How far ahead it asks is the **horizon**, shown in the status bar.
+
+![Diagram: a module's audio as a row of blocks. Blocks left of NOW have played; blocks between NOW and the horizon are rendered and waiting; blocks past the horizon have not been asked for yet.](/img/time-horizon.svg)
 
 - **AUTO** adapts the horizon to how the machine is coping.
 - **SAFE 150** fixes it at 150 ms, for a busy machine.

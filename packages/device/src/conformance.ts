@@ -18,7 +18,7 @@ export interface DeviceShape {
   readonly noteFx?: DeviceDefinition['noteFx'];
   readonly sidechain?: boolean;
   readonly samples?: boolean;
-  /** Protocol 0.5: the device sends `report` messages. */
+  /** Protocol 0.6: the device sends `report` messages. */
   readonly reports?: boolean;
 }
 
@@ -72,7 +72,7 @@ export function harness(def: DeviceDefinition): Harness & { readonly core: Devic
 }
 
 /**
- * A render's replies: exactly one `block`, last. Only a device that declared `reports` (protocol 0.5) may send
+ * A render's replies: exactly one `block`, last. Only a device that declared `reports` (protocol 0.6) may send
  * anything else, and then only `report`s, before the block.
  */
 export function onlyBlock(replies: readonly DeviceToShell[], reports: boolean): boolean {
@@ -280,7 +280,7 @@ export function runChecks(def: DeviceShape, make: () => Harness, opts: { note?: 
   }
 
   if (def.reports) {
-    // Protocol 0.5: a reporting device plays a busy passage; every report it sends is well formed, belongs to
+    // Protocol 0.6: a reporting device plays a busy passage; every report it sends is well formed, belongs to
     // the render it precedes, and the same passage gives the same reports.
     const reportRun = () => {
       const h = make();

@@ -45,11 +45,12 @@ From the header comment of `packages/protocol/src/index.ts`.
 | 0.2 | per-note effects: `hello.noteFx` and the `fx` render event, sent at the note-on's frame after `param` events and before the `on`. Parameter locks, handled by the shell with plain `param` events | `noteFx: NoteFxSpec[]` |
 | 0.3 | sidechain input: `render.sidechain`, the same encoding and length as `block.pcm`, frame-aligned; absent means silence. Delivered to instruments | `sidechain: true` |
 | 0.4 | samples: `sample.load` / `sample.drop` and the `zone` render event, sent before the note-on that plays one | `samples: true` |
-| 0.5 | performance descriptions and reports (LI-001 §13): `hello.performance` describes range, articulations, expression, performer modes and polyphony; the device→shell `report` message carries what the device inferred, adjusted, played although infeasible, or was limited in, sent before the `block` of its render | `performance: PerformanceSpec`, `reports: true` |
+| 0.5 | the `data` render event: module-defined data on the note clock, opaque to the protocol. It replaces the Torus-only `torus` kind | — (the shell sends it only to modules whose format it knows) |
+| 0.6 | performance descriptions and reports (LI-001 §13): `hello.performance` describes range, articulations, expression, performer modes and polyphony; the device→shell `report` message carries what the device inferred, adjusted, played although infeasible, or was limited in, sent before the `block` of its render | `performance: PerformanceSpec`, `reports: true` |
 
 Each minor is backward compatible with every earlier one: a device declares only what it knows, and receives (or may send) only what it declared. A 0.1 device declares no note FX, sidechain, samples or reports, and nothing changes for it.
 
-The `capture` message and the `torus` event kind serve the bundled Torus module; the header comment does not assign them to a version.
+The `capture` message serves modules that draw a surface; the header comment does not assign it to a version.
 
 ## Changing the protocol
 

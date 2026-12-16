@@ -22,6 +22,10 @@ Returns take effects only. If you try to add an instrument, the status bar says 
 
 Every track strip has two send knobs, one for **A** and one for **B**. A send starts off.
 
+![MIX with four tracks (KIT, SUB, KEYS, PAD), returns A with fx-reverb and B with fx-delay, and MASTER. KIT and KEYS have their A send turned up, and PAD sends to B pre-fader, marked B·PRE.](/img/mix-returns.webp)
+
+*Sends feed returns A and B; each return has its own chain and fader.*
+
 - Drag a knob up to turn the send on and raise it. Hold **⇧** for fine steps.
 - Drag it down to lower it. All the way down is off.
 - Double-click a knob to turn the send off.

@@ -1,4 +1,4 @@
-import { TORUS_LIMIT, TORUS_SHAPES, TORUS_VOICES } from '@wubl/device';
+import { TORUS_LIMIT, TORUS_SHAPES, TORUS_VOICES } from '../performance.ts';
 
 export const SHAPES = TORUS_SHAPES;
 export type ShapeId = (typeof SHAPES)[number];

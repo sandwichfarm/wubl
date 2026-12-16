@@ -3,7 +3,7 @@
   import { noteName } from '../music/theory.ts';
 
   /**
-   * A module's latest performance report (protocol 0.5, LI-001 §13.2): what it inferred, adjusted, played although
+   * A module's latest performance report (protocol 0.6, LI-001 §13.2): what it inferred, adjusted, played although
    * its player could not, or was limited in, while playing, rendering or being checked. Newest last. Inferred
    * entries are counted, and listed only on request (click their count), as the agent gets them.
    */

@@ -1,4 +1,4 @@
-// Protocol 0.5 in the device core: `hello.performance`, `hello.reports` and the `report` message (LI-001 §13).
+// Protocol 0.6 in the device core: `hello.performance`, `hello.reports` and the `report` message (LI-001 §13).
 import { describe, expect, it } from 'vitest';
 import { checkDevice, harness, onlyBlock } from '../src/conformance.ts';
 import { createDeviceCore, type DeviceDefinition } from '../src/core.ts';
@@ -43,12 +43,12 @@ function drive(def: DeviceDefinition) {
   const out: DeviceToShell[] = [];
   const core = createDeviceCore(def, (m) => out.push(m));
   core.start();
-  core.handle({ type: 'configure', protocol: '0.5.0', sampleRate: 48000, blockFrames: 512, channels: 2, encoding: 'f32' });
+  core.handle({ type: 'configure', protocol: '0.6.0', sampleRate: 48000, blockFrames: 512, channels: 2, encoding: 'f32' });
   const render = (t0: number, events: unknown[]) => { const before = out.length; core.handle({ type: 'render', t0, frames: 512, events, bpm: 120, playing: true }); return out.slice(before); };
   return { out, render };
 }
 
-describe('protocol 0.5 in the device core', () => {
+describe('protocol 0.6 in the device core', () => {
   it('a device that declares neither sends what it always did, even with a collector full of entries', () => {
     const d = drive(reporter(false));
     const hello = d.out[0]!;

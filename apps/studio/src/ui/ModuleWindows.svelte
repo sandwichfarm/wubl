@@ -8,7 +8,7 @@
   /**
    * Module windows: a module's own interface floating over the studio, the way a plugin opens its window.
    * Drag the title bar to move, the corner to resize; × closes. Clicking a window brings it to the front.
-   * A module that reports on performances (protocol 0.5) shows its latest report under its surface.
+   * A module that reports on performances (protocol 0.6) shows its latest report under its surface.
    */
   let { store }: { store: Store } = $props();
   const BAR = 24;
@@ -77,7 +77,7 @@
   .track { font: 700 10px var(--mono); letter-spacing: 0.08em; }
   .x { margin-left: auto; width: 20px; height: 18px; border: 0; border-radius: 2px; background: transparent; color: var(--muted); font: 700 14px/1 var(--mono); padding: 0; }
   .x:hover { background: var(--line2); color: var(--text); }
-  /* Protocol 0.5: the module's latest performance report, below its surface (the frame covers only the surface). */
+  /* Protocol 0.6: the module's latest performance report, below its surface (the frame covers only the surface). */
   .rep { flex-shrink: 0; border-top: 1px solid var(--line2); }
   /* The module's frame sits above the window, so the resize corner lives in a strip below it. */
   .foot { height: 12px; flex-shrink: 0; display: flex; justify-content: flex-end; background: var(--card); border-top: 1px solid var(--line2); }

@@ -23,7 +23,7 @@ describe('breath: conformance and budget', () => {
       expect(r.checks.filter((c) => !c.ok)).toEqual([]);
     });
   }
-  it('declares what it plays (protocol 0.5 hello.performance) and sends reports', () => {
+  it('declares what it plays (protocol 0.6 hello.performance) and sends reports', () => {
     const s = new DeviceSession(definition);
     const hello = s.replies.find((m) => m.type === 'hello') as Record<string, unknown> | undefined;
     expect(hello?.reports).toBe(true);

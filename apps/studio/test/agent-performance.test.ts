@@ -1,4 +1,4 @@
-// LI-001 §13 in the studio (protocol 0.5): describe_module's performance section, check_performance, reports kept
+// LI-001 §13 in the studio (protocol 0.6): describe_module's performance section, check_performance, reports kept
 // per module and placed by bar and beat, render_preview's note on infeasible and limited entries, and write_pattern's
 // per-note values. The REPORTER fixture (test/fixtures/reporter-module.js) emits every report kind.
 import { readFileSync } from 'node:fs';

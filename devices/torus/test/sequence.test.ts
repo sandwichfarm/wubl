@@ -1,5 +1,5 @@
 import { beforeAll, expect, it } from 'vitest';
-import { torusBody, torusScene, type TorusCommand, type TorusSnapshot } from '@wubl/device';
+import { torusBody, torusScene, type TorusCommand, type TorusSnapshot } from '../src/performance.ts';
 import { TorusPlayer } from '../src/player.ts';
 import { CavityWorld } from '../src/instrument/cavity.ts';
 import { changesBetween } from '../src/record.ts';

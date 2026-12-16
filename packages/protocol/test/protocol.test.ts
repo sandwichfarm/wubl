@@ -12,9 +12,9 @@ const base = {
 };
 
 describe('checkHello', () => {
-  it('is protocol 0.5 and still accepts 0.1–0.4 devices', () => {
-    expect(PROTOCOL_VERSION).toBe('0.5.0');
-    for (const v of ['0.1.0', '0.2.0', '0.3.0', '0.4.0']) expect(typeof checkHello({ ...base, protocol: v })).toBe('object');
+  it('is protocol 0.6 and still accepts 0.1–0.5 devices', () => {
+    expect(PROTOCOL_VERSION).toBe('0.6.0');
+    for (const v of ['0.1.0', '0.2.0', '0.3.0', '0.4.0', '0.5.0']) expect(typeof checkHello({ ...base, protocol: v })).toBe('object');
     expect(checkHello({ ...base, protocol: '2.0' })).toBe('protocol 2.0 unsupported');
   });
 
@@ -81,7 +81,7 @@ describe('checkHello', () => {
   });
 });
 
-describe('protocol 0.5: performance and reports', () => {
+describe('protocol 0.6: performance and reports', () => {
   const inst = {
     ...base,
     params: [

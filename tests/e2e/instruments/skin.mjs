@@ -43,7 +43,7 @@ export async function run({ url, root, browser, check, open }) {
     .then(() => check('skin streams', true), () => check('skin streams', false));
   const dev = await ev(() => { const d = window.__wubl.devices.find((x) => x.kind === 'skin'); return d && { id: d.instanceId, voices: d.hello?.voices, protocol: d.hello?.protocol, perf: !!d.hello?.performance, reports: d.hello?.reports }; });
   check('its hello maps twenty voices from note 36, the first eight as the drums device', dev?.voices?.length === 20 && dev.voices.slice(0, 8).join(' ') === 'KICK SNARE CH OH CLAP RIM TOM PERC', dev?.voices?.slice(0, 8).join(' '));
-  check('its hello declares performance and reports (protocol 0.5)', dev?.perf === true && dev?.reports === true, `${dev?.protocol}`);
+  check('its hello declares performance and reports (protocol 0.6)', dev?.perf === true && dev?.reports === true, `${dev?.protocol}`);
   const param = (pid) => ev(({ pid }) => window.__wubl.selectedTrack.instrument?.params[pid], { pid });
 
   // Its window.
@@ -102,7 +102,7 @@ export async function run({ url, root, browser, check, open }) {
 }
 
 /**
- * The agent checks a part with SKIN (protocol 0.5): a HUMAN drummer asked for four hand strokes at once on
+ * The agent checks a part with SKIN (protocol 0.6): a HUMAN drummer asked for four hand strokes at once on
  * bar 2 beat 3 leaves some out, and the report places them there (bars and beats from the clip start).
  */
 async function agentCheck({ url, browser, check }) {

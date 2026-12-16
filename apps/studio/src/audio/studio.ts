@@ -10,7 +10,8 @@ import { LevelWindow } from './levels.ts';
 import { DelayBank, isReturn, mixLatency, NO_LATENCY, returnsOf, slotActive, slotInput, slotOutput, StripBank, type MixLatency, type SlotMs, type StripSettings,
   LiveFifo, MASTER_CHAIN, MixGraph, RETURN_A, RINGS, Scheduler, SidechainRouter, TICKS_PER_BAR, allChains, chainEffects, compileTempo, dbToGain, encodeWav, findModule, frameAt, isTrackChain, mergeEvents, mixDirect, mixAutoKey, mixPlan, mixInto, mixRamp, mixStrip, newId, projectGains, resample, SAMPLE_RATE as STORE_RATE, resolveSidechains, songFrame, type BlockPlan, type DeviceRef, type MixPlan, type Project, type RoutingGains, type SongAnchor, type Track } from '@wubl/engine';
 import { DeviceHost, isNappletAddress, resolveDevice, verifyDevice, type DeviceHandle, type ResolvedDevice } from '@wubl/host';
-import { validTorusAction, type TorusSnapshot, type TorusAction, checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type DeviceEvent, type Encoding, type Hello, type ReportMessage } from '@wubl/protocol';
+import { checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type DeviceEvent, type Encoding, type Hello, type ReportMessage } from '@wubl/protocol';
+import { validTorusAction, type TorusSnapshot, type TorusAction } from '@wubl/device-torus/performance';
 import { acceptReport, barBeat, PerformanceLog, type KeptEntry } from './reports.ts';
 import { audioBackend, SAMPLE_RATE, BLOCK, type AudioEvent } from './backend.ts';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
@@ -65,7 +66,7 @@ export interface Rendered {
   /** Modules the render went without (stopped, not ready, or never loaded): their chain is silence or passes dry. */
   readonly skipped: readonly SkippedModule[];
   /**
-   * Protocol 0.5: what modules that declared reports reported while rendering, per module. Each entry's `frame`
+   * Protocol 0.6: what modules that declared reports reported while rendering, per module. Each entry's `frame`
    * is relative to the render's first frame (frame 0 of `pcm`).
    */
   readonly reports: readonly RenderReport[];
@@ -213,7 +214,7 @@ export class Studio {
   private renderSeq = 0;
   /** The id of the render running now, or of the last one. */
   renderId = '';
-  /** Protocol 0.5: the latest performance report of every module that declared reports (played, rendered or checked). */
+  /** Protocol 0.6: the latest performance report of every module that declared reports (played, rendered or checked). */
   readonly reports = new PerformanceLog(() => {
     // Reports can come every block: redraw at most five times a second.
     this.reportEmit ??= setTimeout(() => { this.reportEmit = null; this.emit(); }, 200);
@@ -1142,7 +1143,7 @@ export class Studio {
     h.onClosed((r) => { closedReason = r; wake(); });
     h.onMessage((p) => {
       if (typeof p !== 'object' || p === null) return;
-      // Protocol 0.5 reports are kept apart (never mistaken for a reply), bounded.
+      // Protocol 0.6 reports are kept apart (never mistaken for a reply), bounded.
       if ((p as { type?: unknown }).type === 'report') { if (reports.length < 4096) reports.push(p); return; }
       inbox.push(p as Record<string, unknown>); wake();
     });
@@ -1185,7 +1186,7 @@ export class Studio {
         return { pcm, ms: typeof b.ms === 'number' && Number.isFinite(b.ms) ? b.ms : null };
       },
       reports(): ReportMessage[] {
-        // Protocol 0.5: only a module that declared reports is listened to.
+        // Protocol 0.6: only a module that declared reports is listened to.
         return q.reports.splice(0).map((m) => acceptReport(q.hello, m)).filter((r): r is ReportMessage => r !== null);
       },
       close: () => {
@@ -1295,7 +1296,7 @@ export class Studio {
       }
       case 'fault': this.stopDevice(s, `device fault: ${String(m.message)}`); return;
       case 'report': {
-        // Protocol 0.5: only from a device that declared reports; anything else is ignored, never a fault.
+        // Protocol 0.6: only from a device that declared reports; anything else is ignored, never a fault.
         const r = this.devices.get(ref.id) === s ? acceptReport(s.info.hello, m) : null;
         if (r) this.onReport(s, r);
         return;

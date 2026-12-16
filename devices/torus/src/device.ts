@@ -1,4 +1,5 @@
-import { type DeviceDefinition, type TorusSnapshot } from '@wubl/device';
+import { type DeviceDefinition } from '@wubl/device';
+import { type TorusSnapshot, validTorusCommand } from './performance.ts';
 import { VOICE_PROFILES, SPATIAL_MODES } from './instrument/audio.ts';
 import { DEFAULT_A4_HZ, MIN_A4_HZ, MAX_A4_HZ, midiToHz } from './instrument/theory.ts';
 import { INSTRUMENTS } from './instrument/types.ts';
@@ -50,7 +51,8 @@ export const definition: DeviceDefinition = {
     };
     return {
       dispose() { player.stop(); },
-      torus(command) {
+      data(command) {
+        if (!validTorusCommand(command)) return;
         if (command.action === 'begin' || command.action === 'stop') stage.panic();
         player.command(command);
       },

@@ -86,7 +86,7 @@ export async function run({ url, root, browser, check }) {
     const line = (c) => `${c.name} ${c.clip}: ${c.summary ? Object.entries(c.summary).map(([k, v]) => `${k} ${v}`).join(', ') : c.error ?? 'no summary'}`;
     for (const c of checks) console.log(`      ${line(c)}`);
     check('check_performance ran on every clip', checks.length > 0 && checks.every((c) => c.summary && !c.error), `${checks.length} clips`);
-    check('every instrument reports (protocol 0.5)', checks.every((c) => c.reports));
+    check('every instrument reports (protocol 0.6)', checks.every((c) => c.reports));
     const adjusted = checks.filter((c) => (c.summary?.adjusted ?? 0) > 0);
     check('no clip needs an adjustment to be playable (§18.2)', adjusted.length === 0, adjusted.map(line).join(' | '));
     const infeasible = checks.filter((c) => (c.summary?.infeasible ?? 0) > 0);

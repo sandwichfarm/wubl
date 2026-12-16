@@ -15,9 +15,13 @@ export type Entry =
   | { readonly kind: 'text'; readonly text: string }
   /** `tokens`: about how many tokens the call's arguments and result add to every later request (estimated from their length). */
   | { readonly kind: 'tool'; readonly name: string; readonly input: unknown; readonly result?: unknown; readonly error?: string; readonly done: boolean; readonly tokens?: number }
-  | { readonly kind: 'error'; readonly text: string }
+  /** `plan`: a ChatGPT plan state the panel shows as a card with its own actions (`model`: the model refused). */
+  | { readonly kind: 'error'; readonly text: string; readonly plan?: PlanProblem; readonly model?: string }
   /** A line across the log: the conversation moved to another connection. */
   | { readonly kind: 'note'; readonly text: string };
+
+/** ChatGPT plan states that need the person: limit reached, model not on the plan, session ended, plan usage not offered. */
+export type PlanProblem = 'limit' | 'model' | 'signin' | 'ineligible';
 
 export interface ConvMeta {
   readonly id: string;

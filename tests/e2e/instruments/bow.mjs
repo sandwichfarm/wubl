@@ -1,7 +1,7 @@
 // BOW in the built studio: the module streams on a track, a slurred cello line sounds without underruns
 // or page errors, its surface loads a factory instrument with one click (one undo step) and shows the
 // bows, the full section plays, and a written note out of range reaches the studio as a performance
-// report (protocol 0.5). Writes screenshots for the PR to docs/instruments/bow/.
+// report (protocol 0.6). Writes screenshots for the PR to docs/instruments/bow/.
 import { join } from 'node:path';
 
 export const title = 'BOW: bowed strings and ensembles';

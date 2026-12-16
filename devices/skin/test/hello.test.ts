@@ -8,7 +8,7 @@ import { VOICES } from '../src/params.ts';
 describe('skin: hello', () => {
   const hello = checkHello(harness(definition).out[0]) as Hello;
   it('is valid', () => expect(typeof hello).toBe('object'));
-  it('declares its performance and reports (protocol 0.5)', () => {
+  it('declares its performance and reports (protocol 0.6)', () => {
     const h = hello as unknown as { performance: { range: { lowest: number; highest: number }; articulationFx: string; performer: { param: string } }; reports: boolean };
     expect(h.reports).toBe(true);
     expect(h.performance.range).toMatchObject({ lowest: 36, highest: 55 });

@@ -44,7 +44,7 @@ const pick = <T>(list: readonly T[], i: number): T => list[clamp(Math.round(i), 
 function shapeOf(m: Model): PerformanceShape {
   return { range: { lowest: m.lowest, highest: m.highest, comfortable: [m.comfortable[0], m.comfortable[1]] }, polyphony: { physical: 1, unconstrained: true } };
 }
-/** What BREATH can play (protocol 0.5 `hello.performance`). */
+/** What BREATH can play (protocol 0.6 `hello.performance`). */
 export const performance: PerformanceSpec = {
   ...shapeOf(MODELS[2]!),
   articulations: ['tongued', 'legato', 'staccato', 'breath', 'accent', 'flutter'],

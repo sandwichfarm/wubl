@@ -143,17 +143,17 @@ On kehto (now): `@wubl/host` mounts bundled device bytes as `srcdoc` directly th
 
 `wubl.project/1` JSON. Devices are referenced by napplet address plus verified artifact hash; bundled devices use a built-in id plus hash. Device state is an opaque blob obtained through `state.get`/`state.set`. Projects are stored in IndexedDB and can be exported and imported as files. WAV export uses the same deterministic render path as playback, faster than realtime where devices allow (devices render on receipt).
 
-## 4. Device protocol v0.5 (over NAP-INC)
+## 4. Device protocol v0.6 (over NAP-INC)
 
 There is one channel per device, opened by the shell to the device's endpoint (the shell mounted it, so it knows the endpoint id). No topics are used.
 
 | Message | Dir | Fields |
 |---|---|---|
-| `hello` | device → shell | `protocol` (semver), `role` (instrument/effect), `params`, `pages`, `surface?`, `voices`, `encodings`, `latency`, `noteFx?` (0.2), `sidechain?` (0.3), `samples?` (0.4), `performance?`, `reports?` (0.5) |
+| `hello` | device → shell | `protocol` (semver), `role` (instrument/effect), `params`, `pages`, `surface?`, `voices`, `encodings`, `latency`, `noteFx?` (0.2), `sidechain?` (0.3), `samples?` (0.4), `performance?`, `reports?` (0.6) |
 | `configure` | shell → device | `sampleRate`, `blockFrames`, `channels`, `encoding`, `lead` |
 | `render` | shell → device | `t0`, `frames`, `events[]` (`{ t, kind, … }` absolute sample frames: `on`, `off`, `param`, `fx` (0.2), `zone` (0.4), `panic`), for effects `input` (PCM), and for devices that declared one `sidechain` (PCM, 0.3) |
 | `block` | device → shell | `t0`, `frames`, `pcm` |
-| `report` | device → shell | (0.5) `t0`, `frames`, `entries`, `summary`, `dropped`: performance report entries for that render, sent before its `block` |
+| `report` | device → shell | (0.6) `t0`, `frames`, `entries`, `summary`, `dropped`: performance report entries for that render, sent before its `block` |
 | `param` | both | `id`, `value`, `t?`. A surface edit flows back; the shell owns the value. |
 | `state.get` / `state.set` | shell ↔ device | project save and load |
 | `sample.load` / `sample.drop` | shell → device | (0.4) a sample's interleaved stereo PCM by content address, or permission to forget it |
@@ -183,7 +183,7 @@ The shell sends each device one `render` per block and the device replies with e
 - The render event `{ t, kind: 'zone', note, sample, start, frames, semis, gain, reverse? }` says which part of a loaded sample the note-on of `note` at the same `t` plays; it always comes right before that `on`.
 - Sample bytes never enter the project, `state.set` or the undo history. NAP-RESOURCE is the planned route for delivering them. See [audio.md](audio.md).
 
-**0.5: performance descriptions and reports** (LI-001 §13, §14.3). Backward compatible: a device that declares neither field sends and receives exactly what it did before.
+**0.6: performance descriptions and reports** (LI-001 §13, §14.3). Backward compatible: a device that declares neither field sends and receives exactly what it did before.
 
 - `hello.performance?: PerformanceSpec` describes what an instrument can play, for an agent writing for it: `range` (`lowest`, `highest`, `comfortable`), `articulations`, `expression`, `polyphony` (`physical`, `unconstrained`), `performer` (`modes`, the options `param` that picks one, `constraints`), and `model`, `identity` and `articulationFx` naming the param or note FX that carry them. `models` overrides range, articulations, expression and polyphony per option of the `model` param. `checkHello` checks every id it names.
 - `hello.reports?: true` says the device sends `report` messages: what it `inferred`, `adjusted` (under an enabled performer mode), played although `infeasible`, or was `limited` in (polyphony, QUALITY), as entries with the event's frame, note, detail, mode and suggestion. A report precedes the `block` of the render it belongs to and is never a reply on its own; it is sent only when there is something to report. The shell validates it (`checkReport`), ignores reports from a device that did not declare them, places entries by bar and beat, and keeps the latest per module: the agent reads them with `check_performance`, `render_preview` mentions infeasible and limited ones, and the module window lists them.

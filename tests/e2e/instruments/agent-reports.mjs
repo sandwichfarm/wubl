@@ -1,4 +1,4 @@
-// Protocol 0.5 and the agent interface of LI-001 §13, in the studio: the REPORTER test fixture (a runtime module
+// Protocol 0.6 and the agent interface of LI-001 §13, in the studio: the REPORTER test fixture (a runtime module
 // that declares `performance` and `reports` and can emit every report kind) is loaded on a track; describe_module
 // shows its performance section and note FX; write_pattern writes articulations per note; check_performance
 // checks a clip offline with no audio; playing and rendering keep reports per track, and render_preview mentions
@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { DEVICE_RUNTIME } from '../../../apps/studio/src/generated/device-runtime.ts';
 import { wrapModule } from '../../../apps/studio/src/module-source.ts';
 
-export const title = 'performance reports and the agent interface (protocol 0.5)';
+export const title = 'performance reports and the agent interface (protocol 0.6)';
 
 // Two bars at the starter's tempo: a soft note, an overlap (legato), a note above the player's range (C6), a harmonic
 // below its comfortable range, and a four-note chord past its polyphony of three. Beats are quarter notes.
@@ -53,7 +53,7 @@ export async function run({ url, root, browser, check }) {
     const oldCheck = await tool('check_performance', { track: 1, slot: 1 });
     check('an old module: check_performance answers reports: false', oldCheck.reports === false, JSON.stringify(oldCheck).slice(0, 120));
     const hellos = await ev(() => window.__wubl.devices.map((d) => d.hello?.protocol));
-    check('bundled modules speak protocol 0.5', hellos.every((p) => p === '0.5.0'), [...new Set(hellos)].join(','));
+    check('bundled modules speak protocol 0.6', hellos.every((p) => p === '0.6.0'), [...new Set(hellos)].join(','));
 
     // REPORTER on track 5.
     const loaded = await ev(async (html) => {

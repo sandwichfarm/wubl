@@ -50,7 +50,8 @@ export interface RenderContext {
 export interface DeviceProcessor {
   /** Render `frames` interleaved stereo frames into `out` starting at frame index `offset`. `out` is zeroed. */
   render(out: Float32Array, offset: number, frames: number, ctx: RenderContext): void;
-  torus?(command: import('@wubl/protocol').TorusCommand): void;
+  /** Protocol 0.5: a module-defined `data` event, at its exact sample. The payload is opaque to the protocol: validate it. */
+  data?(data: unknown): void;
   dispose?(): void;
   noteOn?(note: number, vel: number): void;
   noteOff?(note: number): void;
@@ -80,7 +81,7 @@ export interface DeviceProcessor {
   getState?(): unknown;
   setState?(state: unknown): void;
   /**
-   * Protocol 0.5, devices whose definition declares `reports`: the collector holding this processor's
+   * Protocol 0.6, devices whose definition declares `reports`: the collector holding this processor's
    * performance report entries (a `PlayerModel`'s `.report`, or a `ReportCollector` of its own). After each
    * render that added entries, the core sends them to the shell as one `report` message (just before the
    * block) and clears the collector. Entries added without a frame get the frame of the event being applied
@@ -115,11 +116,11 @@ export interface DeviceDefinition {
   readonly presets?: readonly PresetSpec[];
   readonly surface?: { readonly w: number; readonly h: number };
   /**
-   * Protocol 0.5: what the instrument can play (range, articulations, expression, performer modes, polyphony),
+   * Protocol 0.6: what the instrument can play (range, articulations, expression, performer modes, polyphony),
    * sent in `hello` for agents writing for it (LI-001 §13.1). Ids it names must be params / noteFx of this device.
    */
   readonly performance?: PerformanceSpec;
-  /** Protocol 0.5: send performance reports from `DeviceProcessor.reports` (LI-001 §13.2). */
+  /** Protocol 0.6: send performance reports from `DeviceProcessor.reports` (LI-001 §13.2). */
   readonly reports?: boolean;
   /** Encodings this device can speak, best first. Default: both. */
   readonly encodings?: readonly Encoding[];
@@ -186,7 +187,7 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
   function apply(e: DeviceEvent): void {
     if (!proc) return;
     switch (e.kind) {
-      case 'torus': proc.torus?.(e.command); break;
+      case 'data': proc.data?.(e.data); break;
       case 'on': proc.noteOn?.(e.note, e.vel); activity.set(e.note, clock()); break;
       case 'off': proc.noteOff?.(e.note); break;
       case 'param': if (e.id in values) { values[e.id] = e.value; proc.param?.(e.id, e.value); } break;
@@ -213,7 +214,7 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
     const ctx = { sampleRate, bpm: Number(m.bpm) || 120, playing: m.playing === true, offline: m.offline === true, recording: m.recording === true, input, sidechain };
     let cursor = 0;
     const c0 = clock();
-    // Protocol 0.5: only a device that declared reports has its collector stamped and drained.
+    // Protocol 0.6: only a device that declared reports has its collector stamped and drained.
     const rc = def.reports === true ? proc.reports ?? null : null;
     for (const e of events) {
       const at = Math.min(frames, Math.max(cursor, e.t - t0));

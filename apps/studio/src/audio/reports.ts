@@ -1,5 +1,5 @@
 /**
- * Performance reports kept by the shell (protocol 0.5, LI-001 §13.2): what each module inferred, adjusted, played
+ * Performance reports kept by the shell (protocol 0.6, LI-001 §13.2): what each module inferred, adjusted, played
  * although infeasible, or was limited in, as it played, rendered or was checked. Kept per module instance (the
  * agent reads them per track), bounded, and placed in the song by bar and beat.
  *
@@ -87,7 +87,7 @@ export class PerformanceLog {
 }
 
 /**
- * The shell's gate for a device's `report` (protocol 0.5): kept only from a device whose hello declared
+ * The shell's gate for a device's `report` (protocol 0.6): kept only from a device whose hello declared
  * `reports`, and only once validated. Anything else is dropped silently, never a fault.
  */
 export function acceptReport(hello: Hello | null | undefined, payload: unknown): ReportMessage | null {

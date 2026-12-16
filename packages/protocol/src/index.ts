@@ -1,5 +1,5 @@
 /**
- * wubl device protocol v0.5, carried as NAP-INC channel payloads
+ * wubl device protocol v0.6, carried as NAP-INC channel payloads
  * (napplet/naps@377bf93). One channel per device, opened by the shell.
  *
  * Flow: shell opens channel → device `hello` → shell `configure` → device `ready`
@@ -24,7 +24,11 @@
  * `{ kind: 'zone', … }` event before each note-on that plays a sample. Only
  * devices that declared it ever receive them.
  *
- * 0.5 (backward compatible with 0.1–0.4 devices; LI-001 §13, §14.3):
+ * 0.5: render events gain `{ kind: 'data', data }`, module-defined data on the
+ * note clock. The protocol does not define any module's format: the shell sends
+ * it only to a module whose format it knows, and the module validates it.
+ *
+ * 0.6 (backward compatible with 0.1–0.5 devices; LI-001 §13, §14.3):
  * `hello.performance` describes what an instrument can play (range, comfortable
  * range, articulations, expression controls, performer modes, physical
  * polyphony, optionally per model), for agents writing for it. `hello.reports:
@@ -40,10 +44,8 @@
  * list, apply and search them. Devices that omit it behave as before.
  */
 
-export * from './torus.ts';
-import type { TorusCommand } from './torus.ts';
 
-export const PROTOCOL_VERSION = '0.5.0';
+export const PROTOCOL_VERSION = '0.6.0';
 
 export type Role = 'instrument' | 'effect';
 /** `f32`: interleaved stereo Float32Array (structured clone). `i16b64`: base64 Int16 fallback for runtimes that do not preserve typed arrays. */
@@ -126,13 +128,13 @@ export interface Hello {
    * out go to their defaults when it is applied. At most `MAX_PRESETS`.
    */
   readonly presets?: readonly PresetSpec[];
-  /** Protocol 0.5: what this instrument can play, for an agent writing for it (LI-001 §13.1). Descriptive only: the shell never enforces it. */
+  /** Protocol 0.6: what this instrument can play, for an agent writing for it (LI-001 §13.1). Descriptive only: the shell never enforces it. */
   readonly performance?: PerformanceSpec;
-  /** Protocol 0.5: the device sends `report` messages (LI-001 §13.2). Absent: it never does, and the shell ignores any it sends. */
+  /** Protocol 0.6: the device sends `report` messages (LI-001 §13.2). Absent: it never does, and the shell ignores any it sends. */
   readonly reports?: true;
 }
 
-// ---------------------------------------------------------------- performance (0.5)
+// ---------------------------------------------------------------- performance (0.6)
 
 /** How a player interprets what is written (LI-001 §11.11, §13.2). FREE plays everything as written. */
 export type PerformerMode = 'FREE' | 'ASSIST' | 'HUMAN';
@@ -157,7 +159,7 @@ export interface PerformanceShape {
 }
 
 /**
- * Protocol 0.5, `hello.performance` (LI-001 §13.1): a compact description of what the instrument can play.
+ * Protocol 0.6, `hello.performance` (LI-001 §13.1): a compact description of what the instrument can play.
  * Fields that depend on the selected model go in `models`, keyed by the option label of the `model` param;
  * a reader takes the base fields and lays the current model's over them. Current values (model, identity,
  * performer mode) live in params, which `model`, `identity` and `performer.param` name.
@@ -206,7 +208,7 @@ export interface ReportSummary {
 }
 
 /**
- * Protocol 0.5, device → shell, devices that declared `hello.reports` only: what the device reported while
+ * Protocol 0.6, device → shell, devices that declared `hello.reports` only: what the device reported while
  * rendering the block at `t0` (sent just before that block). `entries` lists every kind, `inferred` included
  * (the shell summarises them); `summary` counts every entry made in that render, including any the device
  * dropped (`dropped`) to stay within its bound.
@@ -274,8 +276,9 @@ export interface Configure {
 export interface Ready { readonly type: 'ready' }
 
 export type DeviceEvent =
-  /** Private to bundled Torus. Sent on the same clock as notes. */
-  | { readonly t: number; readonly kind: 'torus'; readonly command: TorusCommand }
+  /** Protocol 0.5: module-defined data on the same clock as notes. The payload's format belongs to the module, not
+   * the protocol; the shell sends it only to modules whose format it knows, and devices ignore what they don't. */
+  | { readonly t: number; readonly kind: 'data'; readonly data: unknown }
   | { readonly t: number; readonly kind: 'on'; readonly note: number; readonly vel: number }
   | { readonly t: number; readonly kind: 'off'; readonly note: number }
   | { readonly t: number; readonly kind: 'param'; readonly id: string; readonly value: number }
@@ -467,7 +470,7 @@ function performanceProblem(v: unknown, params: readonly ParamSpec[], noteFx: re
 const finiteOr = (v: unknown): number | undefined => (isNum(v) ? v : undefined);
 
 /**
- * Validate and normalise a device's `report` (protocol 0.5). The shell never trusts device input: entries of an
+ * Validate and normalise a device's `report` (protocol 0.6). The shell never trusts device input: entries of an
  * unknown kind or without a detail are dropped (and counted as dropped), text is cut to `MAX_REPORT_TEXT`, the
  * list to `MAX_REPORT_ENTRIES`. Returns a reason string when the message itself is unusable.
  */

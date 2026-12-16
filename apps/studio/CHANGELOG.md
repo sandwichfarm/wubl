@@ -1,5 +1,55 @@
 # @wubl/studio
 
+## 0.19.0
+
+### Minor Changes
+
+- [#68](https://github.com/sandwichfarm/wubl/pull/68) [`45ad555`](https://github.com/sandwichfarm/wubl/commit/45ad55535d237110c90483db394e32b9381ce40d) Thanks [@dskvr](https://github.com/dskvr)! - ChatGPT plan connection (desktop app): sign in with ChatGPT and run the agent on your ChatGPT plan's usage, through OpenAI's Sign in with ChatGPT plan-usage route and the Responses API. It sits beside the API-key ChatGPT provider. The sign-in is encrypted with your keys and kept in a file only you can read; usage limits pause requests and link to ChatGPT's usage settings. Not available on wubl.one.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/engine@0.19.0
+  - @wubl/host@0.19.0
+  - @wubl/protocol@0.19.0
+  - @wubl/worklet@0.19.0
+
+## 0.18.0
+
+### Minor Changes
+
+- [#118](https://github.com/sandwichfarm/wubl/pull/118) [`d5c351c`](https://github.com/sandwichfarm/wubl/commit/d5c351ceb99949d0a6cc5d90bbd5ee49dd3f5b68) Thanks [@dskvr](https://github.com/dskvr)! - Agent conversations can be exported and imported. The AGENT conversation list has IMPORT (one or more `.json` conversation files go into this project, each checked field by field and given a new id and this profile's connection) and EXPORT (every listed conversation in one file), beside ⋯ › Export as JSON, which now carries the token meters too. FILE › Export › Song file with agent conversations saves a `.wubl.zip` with `conversations.json` next to the project. Opening that file brings the conversations into the new project. The plain song file (⌘⇧S) still leaves them out. The agent's `project save` takes `with_conversations`.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/engine@0.18.0
+  - @wubl/host@0.18.0
+  - @wubl/protocol@0.18.0
+  - @wubl/worklet@0.18.0
+
+## 0.17.0
+
+### Patch Changes
+
+- [#112](https://github.com/sandwichfarm/wubl/pull/112) [`a72b394`](https://github.com/sandwichfarm/wubl/commit/a72b394c729e6c1cc0b475c2fb398ebec81c7eb5) Thanks [@dskvr](https://github.com/dskvr)! - Protocol 0.5: Torus is no longer defined in the protocol. Its performance types and validators (`TorusBody`, `TorusScene`, `TorusCommand`, `validTorusPattern`, …) move out of `@wubl/protocol` into the Torus module (`@wubl/device-torus/performance`). The Torus-only `torus` render event becomes a generic `{ kind: 'data', data }` event whose payload the module defines and validates, and the SDK's `DeviceProcessor.torus()` hook becomes `data(data: unknown)`. Saved projects are unchanged.
+- Updated dependencies [[`a72b394`](https://github.com/sandwichfarm/wubl/commit/a72b394c729e6c1cc0b475c2fb398ebec81c7eb5)]:
+  - @wubl/protocol@0.17.0
+  - @wubl/engine@0.17.0
+  - @wubl/worklet@0.17.0
+  - @wubl/host@0.17.0
+
+## 0.16.1
+
+### Patch Changes
+
+- [#102](https://github.com/sandwichfarm/wubl/pull/102) [`1d93892`](https://github.com/sandwichfarm/wubl/commit/1d93892ea550c229d451ecbcda07597f2b038dc6) Thanks [@dskvr](https://github.com/dskvr)! - Freezing a track no longer fails with "a module stopped answering during the render (no block back for 5 s)" on renders slower than real time. A freeze now renders only the track and the tracks it hears as a sidechain, up to its last region plus a tail, instead of the whole song through every module. It waits for the track's modules after an unfreeze, retries a stall once, and can be cancelled from the FREEZING badge. A failed freeze answers with what failed: the module, the stage, how far it got, and whether the engine is whole again.
+- Updated dependencies []:
+  - @wubl/engine@0.16.1
+  - @wubl/host@0.16.1
+  - @wubl/protocol@0.16.1
+  - @wubl/worklet@0.16.1
+
 ## 0.16.0
 
 ### Minor Changes

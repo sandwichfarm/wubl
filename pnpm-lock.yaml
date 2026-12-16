@@ -47,6 +47,9 @@ importers:
       '@noble/hashes':
         specifier: 2.4.0
         version: 2.4.0
+      '@wubl/device-torus':
+        specifier: workspace:*
+        version: link:../../devices/torus
       '@wubl/engine':
         specifier: workspace:*
         version: link:../../packages/engine
@@ -559,6 +562,9 @@ importers:
 
   packages/engine:
     dependencies:
+      '@wubl/device-torus':
+        specifier: workspace:*
+        version: link:../../devices/torus
       '@wubl/protocol':
         specifier: workspace:*
         version: link:../protocol

@@ -83,11 +83,11 @@ describe('piano: reports (LI-001 §13.2, §16.2)', () => {
     expect(e.map((x) => x.note)).toEqual([56, 57, 58]);
     expect(e[0]!.detail).toMatch(/VOICES 8/);
   });
-  it('over protocol 0.5: hello declares performance and reports, and a steal arrives as a `report` message', () => {
+  it('over protocol 0.6: hello declares performance and reports, and a steal arrives as a `report` message', () => {
     const out: DeviceToShell[] = [];
     const core = createDeviceCore(definition, (m) => out.push(m));
     core.start();
-    core.handle({ type: 'configure', protocol: '0.5.0', sampleRate: SR, blockFrames: 512, channels: 2, encoding: 'f32' });
+    core.handle({ type: 'configure', protocol: '0.6.0', sampleRate: SR, blockFrames: 512, channels: 2, encoding: 'f32' });
     const hello = checkHello(out[0]);
     expect(hello).toMatchObject({ reports: true, performance: { identity: 'serial', range: { lowest: 21, highest: 108 } } });
     core.handle({ type: 'param', id: 'poly', value: 8 } as never);
