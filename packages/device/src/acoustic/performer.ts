@@ -69,7 +69,8 @@ export interface BreathOptions {
  *
  * Long, loud, high notes cost more air and effort; effort shows only as a little more pressure
  * wavering. Running out never cuts or shortens a written note: it is played and reported `infeasible`
- * once per note. Rests of more than 0.15 s refill the reserve.
+ * once per note. Rests of more than 0.15 s refill the reserve; after a full breath and two seconds of
+ * rest the player is fully recovered (no trace of the phrase before).
  */
 export class BreathPerformer {
   reserve = 1;
@@ -145,8 +146,10 @@ export class BreathPerformer {
     } else {
       this.pressure += (0 - this.pressure) * this.aRel;
       if (this.pressure < 1e-9) this.pressure = 0;
-      this.effort += (0 - this.effort) * this.aEffort;
+      this.effort += (0 - this.effort) * this.aEffort * 3;
       if (++this.rest > 0.15 * sr && this.reserve < 1) this.reserve = Math.min(1, this.reserve + 1 / (this.inhale * sr));
+      // Fully rested: a full breath and two seconds of rest leave no trace of the phrase before.
+      if (this.reserve >= 1 && this.rest > 2 * sr) this.effort = 0;
     }
     this.fragile *= this.fragileK;
     if (this.pressure === 0) return 0;

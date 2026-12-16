@@ -221,6 +221,8 @@ export class Friction {
   stick = 0;
   private s: number;
   constructor(seed = 1) { this.s = mix32(seed >>> 0) || 1; }
+  /** Restart the rosin grain from an event's seed (call at note-on, so the grain never depends on history). */
+  reseed(seed: number): void { this.s = mix32(seed >>> 0) || 1; }
 
   process(bowVelocity: number, stringVelocity: number): number {
     const p = clamp01(this.pressure); const r = clamp01(this.rosin);

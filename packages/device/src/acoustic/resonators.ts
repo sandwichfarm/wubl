@@ -155,7 +155,7 @@ export interface WaveguideTuning {
  *
  * Two ways to drive it:
  * - **At the end** (default): `process(x)` adds `x` into the loop and returns what leaves it. Reeds and
- *   lips sit here: read `peek()` (the wave arriving now) before deciding what to inject.
+ *   lips sit here: read `peek()` (the reflected wave arriving now) before deciding what to inject.
  * - **At a contact point** (`setContact(β)`, 0 < β < 1, measured from the bridge): the loop is split
  *   into two rails like a real string with a bow, finger or hammer at β. `contactVelocity()` is the
  *   string's velocity there (what `Friction` needs) and `process(x)` injects `x` into both rails.
@@ -174,7 +174,7 @@ export class Waveguide {
   private quiet = 0;
   private idle = true;
   // Contact mode: reads of this sample, cached between contactVelocity() and process().
-  private read = false; private nutR = 0; private bridgeR = 0; private bridgeOut = 0;
+  private read = false; private nutR = 0; private bridgeR = 0; private bridgeOut = 0; private endOut = 0; private refl = 0;
   /** Fundamental the loop is tuned to, Hz. */
   frequency = 0;
   /** The last output sample. */
@@ -236,8 +236,23 @@ export class Waveguide {
   /** Loop gain ceiling (small-gain bound for `CouplingMatrix`): 1 / (1 − g). */
   peakGain(): number { return 1 / Math.max(1e-6, 1 - this.g * this.lossScale); }
 
-  /** The wave arriving at the end now, before `process` (end mode). */
-  peek(): number { return this.sign * this.line.read(this.delay); }
+  /**
+   * End mode: the wave arriving back at the driven end now, after the far end's reflection and the
+   * losses (what a reed or a pair of lips pushes against). `process(x)` then sends `peek() + x` back in.
+   */
+  peek(): number {
+    if (this.beta !== 0) return this.contactVelocity();
+    this.endReads();
+    return this.refl;
+  }
+
+  private endReads(): void {
+    if (this.read) return;
+    const y = this.line.read(this.delay);
+    this.endOut = y;
+    this.refl = this.sign * this.loss(this.dispersion.process(y));
+    this.read = true;
+  }
 
   private loss(x: number): number {
     const g = this.g * this.lossScale;
@@ -269,8 +284,10 @@ export class Waveguide {
     this.idle = false;
     let y: number;
     if (this.beta === 0) {
-      y = this.line.read(this.delay);
-      this.line.write(this.sign * this.loss(this.dispersion.process(y)) + x);
+      this.endReads();
+      this.read = false;
+      y = this.endOut;
+      this.line.write(this.refl + x);
     } else {
       this.contactReads();
       this.read = false;
