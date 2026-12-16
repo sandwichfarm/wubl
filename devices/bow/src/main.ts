@@ -1,4 +1,5 @@
 import { runDevice } from '@wubl/device';
 import { definition } from './device.ts';
+import { surface } from './surface.ts';
 
-runDevice(definition);
+runDevice(definition, { surface });

@@ -119,7 +119,7 @@ class Player {
   trem = 0; tremR = 12;
   strokeAt = -1e12; lastBow = -1e12;
   /** Friction: breakaway velocity relative to the bow speed (∝ bow force), grain, surface noise, level and brightness. */
-  ctl = 0; kap = 2; rough = 0; surf = 0; ag = 1; agT = 1; vb = 0; Fnow = 0; bright = 0.5;
+  x = 0.5; ctl = 0; kap = 2; rough = 0; surf = 0; ag = 1; agT = 1; vb = 0; Fnow = 0; bright = 0.5;
   // Left hand: vibrato and intonation.
   vibPh = 0; vibAge = 0; vibDel = 0; vibDip = 1; err = 0; errRes = 0; errK = 0;
   /** Restored from a saved state: the next stroke starts the player afresh, keeping the saved bow. */
@@ -130,7 +130,7 @@ class Player {
   pend = 0; wait = 0; pendW: Written | null = null;
   // Audio.
   awake = false; render = false; g = 0; gT = 0; ng = 1;
-  readonly bridge: Biquad; lp = 0; lpA = 0.5; readonly rad: Radiator; readonly hiss: Biquad; rng = 1; hissOn = false;
+  readonly bridge: Biquad; prev = 0; lp = 0; lpB = 0.5; lpA = 0.5; readonly rad: Radiator; readonly hiss: Biquad; rng = 1; hissOn = false;
   readonly v1 = new Variation();
   constructor(sr: number) {
     this.s = Array.from({ length: NSTR }, () => new Str(sr));
@@ -154,11 +154,13 @@ export const live = {
   bowing: new Uint8Array(MAXP),
   string: new Int8Array(MAXP),
   note: new Int16Array(MAXP),
+  family: new Array<string>(MAXP).fill('cello'),
 };
 
 /** The performance report of the most recently created instance (§13.2), for tests and, with 0b, the agent. */
 export const reports: { last: ReportCollector | null } = { last: null };
 
+const BETA_MAX = 0.1;
 const smooth = (x: number): number => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const db = (x: number): number => Math.pow(10, x / 20);
 
@@ -236,6 +238,7 @@ export const definition: DeviceDefinition = {
         for (let j = 0; j < x.players && i < MAXP; j++, i++) {
           const pl = pool[i]!; const t = ens[k]!.players[j]!;
           pl.index = i; pl.family = x.family; pl.part = k; pl.ident = t.identity;
+          live.family[i] = x.family.id;
           pl.pan = t.pan; pl.timing = t.timing; pl.tuning = t.tuning; pl.dyn = t.dynamics;
           pl.rateK = t.vibratoRate / 5.5; pl.depthK = t.vibratoDepth / 12;
           pl.invLen = 1 / (x.family.bow * (1 + t.identity.spread('bow-length', 0, 0.02)) * sr);
@@ -333,7 +336,8 @@ export const definition: DeviceDefinition = {
     }
     function t60High(t60: number): number {
       const warm = p.warmth! / 100; const age = p.age! / 100;
-      return Math.min(t60, 0.25 * (1.2 - 0.8 * warm) * (1 - 0.25 * age) * Math.pow(2, (40 - p.damping!) / 80));
+      // The highs die faster than the fundamental (hair, finger and bridge losses); WARMTH and AGE more so.
+      return t60 * 0.4 * (1.25 - 0.5 * warm) * (1 - 0.25 * age);
     }
 
     function openString(pl: Player, s: Str): void {
@@ -425,7 +429,10 @@ export const definition: DeviceDefinition = {
     function setContact(pl: Player, s: Str): void {
       // The bow stays a fixed distance from the bridge, so on a stopped (shorter) string it sits relatively
       // further away; players move it partly back (the 0.6). On a harmonic the node divides the string by n.
-      const rel = clamp(s.harmonic > 1 ? pl.beta * s.harmonic : pl.beta * Math.pow(s.base / s.openHz, 0.6), 0.02, 0.45);
+      // Beyond about 1/10 of the string the stick-slip of this model turns erratic (secondary slips line up
+      // at simple ratios); further out the contact stays there and the fingerboard sound comes from the
+      // force, the rounding and the level (pl.beta keeps the nominal distance for those).
+      const rel = clamp(s.harmonic > 1 ? pl.beta * s.harmonic : pl.beta * Math.pow(s.base / s.openHz, 0.6), 0.02, BETA_MAX);
       s.beta = rel; s.wg.setContact(rel);
     }
 
@@ -434,15 +441,17 @@ export const definition: DeviceDefinition = {
       const d = clamp(E * pl.vlev * pl.dyn, 0, 1.25);
       pl.d = d;
       const speed = Math.pow(2, (p.speed! - 50) / 50);
-      let vt = speed * (0.05 + 0.45 * Math.pow(d, 1.3));
+      let vt = speed * (0.02 + 0.5 * Math.pow(d, 1.5));
       if (pl.art === A.HARMONIC) vt *= 1.25;
       else if (pl.art === A.TASTO) vt *= 1.15;
       else if (pl.art === A.SPICC) vt *= 1.3;
       else if (pl.art === A.TREMOLO) vt *= 1.2;
       else if (pl.art === A.MARCATO && pl.vlev > 0) vt *= 1;
       pl.vT = vt;
-      const pres = Math.pow(2, 1.6 * (p.pressure! / 50 - 1));
-      let F = pres * (vt / 0.25) * (0.75 + 0.5 * d);
+      const pres = Math.pow(2, 2.6 * (p.pressure! / 50 - 1));
+      // A player follows the bow's distance from the bridge with the weight (lighter towards the
+      // fingerboard, where the window is lower), most of the way: Schelleng's F_min ∝ 1/β².
+      let F = pres * (vt / 0.25) * (0.75 + 0.5 * d) * Math.pow(pl.family.beta / Math.max(0.02, pl.beta), 1.5);
       if (pl.art === A.HARMONIC) F *= 0.45; else if (pl.art === A.TASTO) F *= 0.8; else if (pl.art === A.PONT) F *= 0.55;
       pl.F = F;
     }
@@ -460,13 +469,21 @@ export const definition: DeviceDefinition = {
       const lnMin = Math.log(0.01 * t * v) - 2 * Math.log(pl.beta);
       const lnMax = Math.log(1.6 * t * v) - Math.log(pl.beta);
       const x = (Math.log(F) - lnMin) / Math.max(0.3, lnMax - lnMin) + 0.4 * (p.rosin! / 100 - 0.5);
-      pl.kap = 0.42 * Math.exp(2.1 * clamp(x, -0.6, 1.8));
+      pl.x = x;
+      // Inside the window the string is captured in Helmholtz motion (κ ≈ 8–24: one stick and one slip
+      // per period); below it the breakaway falls, slips multiply and the bow skates (the surface
+      // sound); above it the slips turn irregular (grain in the relative velocity: raucous).
+      pl.kap = x < 0 ? 8 * Math.exp(5 * Math.max(-0.6, x)) : 8 * Math.pow(3, Math.min(1, x));
       pl.surf = x < 0.08 ? Math.min(1.5, 0.08 - x) : 0;
-      pl.rough = x > 1 ? Math.min(1.2, x - 1) * 0.35 : 0;
+      pl.rough = x > 0.95 ? Math.min(1, (x - 0.95) * 1.6) : 0;
       // The captured string's level grows with κ in this model; a real one's barely does. Level it off,
       // and let the contact point set level as Helmholtz motion does (∝ 1/β, partly).
-      pl.agT = Math.pow(pl.kap / 2, -0.4) * Math.pow(pl.family.beta / pl.beta, 0.3);
-      pl.bright = clamp(0.35 + 0.3 * x, 0.1, 1);
+      pl.agT = 0.4 * Math.pow(pl.kap / 12, -0.3) * Math.pow(pl.family.beta / pl.beta, 0.3);
+      // More force (and more bow) sharpens the Helmholtz corner: brighter.
+      // Further from the bridge the corner rounds (soft, hollow), nearer it the highs come up (glassy).
+      pl.bright = clamp((0.1 + 0.4 * x + 0.45 * pl.d) * Math.pow(pl.family.beta / pl.beta, 0.8), 0.05, 1.6);
+      // The top of the sound: the family's, an octave and a half either way with the brightness.
+      pl.lpB = Math.min(1, pl.lpA * Math.pow(2, 3 * (pl.bright - 0.5)));
     }
 
     function startVibrato(pl: Player, w: Written, legato: boolean): void {
@@ -513,7 +530,7 @@ export const definition: DeviceDefinition = {
         openString(pl, st);
       }
       // Nothing of this player still sounds: its filters start from rest too.
-      if (still) { pl.lp = 0; pl.bridge.reset(); pl.hiss.reset(); pl.rad.reset(); }
+      if (still) { pl.lp = 0; pl.prev = 0; pl.bridge.reset(); pl.hiss.reset(); pl.rad.reset(); }
       if (!keepBow) { pl.dir = 1; pl.pos = 0.04 + 0.03 * v.set(hash32(seed, pl.index)).unit('frog'); }
     }
 
@@ -521,7 +538,8 @@ export const definition: DeviceDefinition = {
     function stroke(pl: Player, w: Written, retarget: boolean): void {
       const life = p.life! / 100;
       const at = { note: w.note, frame: now };
-      const since = (now - pl.lastBow) / sr;
+      // Time since the bow left the string (0 while it is still on it, releasing).
+      const since = pl.bowing || pl.releasing ? 0 : (now - pl.lastBow) / sr;
       if (!retarget && !pl.bowing && !pl.releasing && (since >= RESET || pl.restored)) fresh(pl, w.seed, since < RESET);
       pl.restored = false;
       // Release the strings this player was sounding.
@@ -784,7 +802,7 @@ export const definition: DeviceDefinition = {
       checkRange(w);
       lastOnset = now;
       prevWritten = w;
-      if (solo) soloOn(players[0]!, w, chord, latest);
+      if (solo) soloOn(players[0]!, w, chord);
       else sectionOn(w, chord);
     }
     let prevWritten: Written | null = null;
@@ -800,7 +818,7 @@ export const definition: DeviceDefinition = {
       }
     }
 
-    function soloOn(pl: Player, w: Written, chord: boolean, latest0: Written | null): void {
+    function soloOn(pl: Player, w: Written, chord: boolean): void {
       delays.fill(0);
       if (pl.pend) fire(pl);
       if (chord && pl.bowing && (now - pl.strokeAt) / sr <= CHORD + 1e-9 || chord && pl.art === A.PIZZ && (now - pl.strokeAt) / sr <= CHORD + 1e-9) {
@@ -823,8 +841,6 @@ export const definition: DeviceDefinition = {
         let has = false; for (const x of pl.voice) if (x === w.from) has = true;
         if (has) { legato(pl, w.from, w); return; }
       }
-      // An overlapping note that takes nothing over (LEGATO at 0): a double stop entering late.
-      if (!w.from && latest0 && !latest0.by && latest0.held && (pl.bowing || pl.art === A.PIZZ) && latest0 !== w) { addVoice(pl, w); return; }
       stroke(pl, w, false);
     }
     let breakAt = -1;
@@ -967,6 +983,7 @@ export const definition: DeviceDefinition = {
     }
 
     const cross = 1 - Math.exp(-1 / (0.012 * sr));
+    const tiltC = Math.exp(-TAU * 700 / sr); const tiltG = 1 / (1 - tiltC) * 0.25;
     const levK = Math.exp(-1 / (0.05 * sr));
     const pitchRatio = (pl: Player): number => {
       const life = p.life! / 100;
@@ -993,7 +1010,7 @@ export const definition: DeviceDefinition = {
       const r0 = Math.exp((pl.tuning * 6 * (p.tuning! / 100)) * LN2C);
       const vbs = pl.dir * pl.vb;
       const vbr = 1 / (Math.max(1e-4, pl.vb) * pl.kap);
-      const grainAmt = (0.004 + 0.02 * (p.rosin! / 100) + pl.rough) * pl.vb;
+      const grainAmt = (0.012 + 0.03 * (p.rosin! / 100) + pl.rough) * pl.vb;
       const surfAmt = pl.surf * 0.25 * pl.vb;
       let y = 0;
       if (symOn) sym.apply(symOut, symFeed);
@@ -1073,9 +1090,11 @@ export const definition: DeviceDefinition = {
             pl.g += (pl.gT - pl.g) * gA; if (pl.gT === 0 && pl.g < 1e-4) { pl.g = 0; pl.render = false; for (const s of pl.s) s.wg.clear(); }
           } else { for (const s of pl.s) s.plI = s.plLen + s.plComb; }
           if (pl.ag < 0) pl.ag = pl.agT; else pl.ag += (pl.agT - pl.ag) * agA;
-          const f = pl.bridge.process(y * pl.ag);
-          const lpA = pl.lpA * (0.55 + 0.9 * pl.bright);
-          pl.lp += (f - pl.lp) * (lpA > 1 ? 1 : lpA);
+          // The body radiates the bridge force with an efficiency rising with frequency (a first-order
+          // tilt, +6 dB/octave above ~700 Hz), then the bridge's own resonance (the hill).
+          const yt = y * pl.ag; const tilted = yt - tiltC * pl.prev; pl.prev = yt;
+          const f = pl.bridge.process(tilted * tiltG);
+          pl.lp += (f - pl.lp) * pl.lpB;
           let x = pl.lp * pl.ng * pl.g;
           // Bow noise: rosin and hair on the string, more when the bow skates (surface sound).
           if (pl.vb > 0 && pl.render) {
