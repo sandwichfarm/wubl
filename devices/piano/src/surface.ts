@@ -26,7 +26,7 @@ const CSS = `
 .pre{color:${C.amber};white-space:nowrap}
 .note{color:${C.muted};font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .presets{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
-button{font:inherit;font-size:10px;color:${C.muted};background:${C.cell};border:1px solid ${C.line2};border-radius:3px;padding:0 4px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+button{font:inherit;font-size:9px;letter-spacing:-.04em;color:${C.muted};background:${C.cell};border:1px solid ${C.line2};border-radius:3px;padding:0 2px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 button:hover{color:${C.text}}
 button.on{color:${C.ground};background:${C.ivory};border-color:${C.ivory}}
 .knobs{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}

@@ -80,6 +80,8 @@ class Voice {
   fade = 1; fading = false;
   /** This strike's seed and the voice's own noise generator (xorshift32), seeded from it. */
   seed = 0; rs = 1;
+  /** DC blocker on what the strings give the bridge (x₁, y₁): the hammer's push leaves a net offset in the loop. */
+  dx = 0; dy = 0;
   constructor(size: number) { this.s = [new Str(size), new Str(size), new Str(size)]; this.mask = size - 1; }
   active(): boolean { return this.on; }
 }
@@ -116,6 +118,8 @@ export const definition: DeviceDefinition = {
     let tailUntil = 0; let bodyLive = false;
     const quietN = Math.round(QUIET_S * sr); const tailN = Math.round(TAIL_S * sr);
     const envK = Math.exp(-1 / (0.05 * sr));
+    /** DC blocker pole (10 Hz): a string's motion at the bridge has no DC; the hammer's net push otherwise lingers as an offset. */
+    const dcR = Math.exp((-TAU * 10) / sr);
     // ---- identity, stable per-event variation (§15.1), reports, QUALITY ----
     const stable = new StableVariation(new AcousticIdentity(0, 'felt'), sr);
     const vr = new Variation();
@@ -278,6 +282,7 @@ export const definition: DeviceDefinition = {
           const des = designString(fi, kd.B, sr, tl, Math.min(tl, hf), fh, fit);
           const s = v.s[i]!;
           s.reset(); s.load(des);
+          v.dx = 0; v.dy = 0;
           s.rw = i === 0 ? 1 : aft * (v.ns === 3 ? 0.75 : 1);
         }
         // The bridge drains the strings' in-phase motion: the prompt sound (BLOOM lets more ring on).
@@ -513,15 +518,16 @@ export const definition: DeviceDefinition = {
           outv += val * s.rw;
         }
         w = (w + 1) & mask;
+        const ob = outv - v.dx + dcR * v.dy; v.dx = outv; v.dy = ob;
         // Noises.
         let nz = 0;
         if (v.kn > 1e-7) { v.knLp += (rnd(v) - v.knLp) * v.knA; nz += v.knLp * v.kn; v.kn *= v.knk; }
         if (v.th > 1e-7) { nz += Math.sin(TAU * v.thPh) * v.th * (1 - Math.exp(-v.thPh * 400)); v.thPh += v.thInc; v.th *= v.thk; }
         if (v.rn > 1e-7) { v.rnLp += (rnd(v) - v.rnLp) * v.rnA; nz += v.rnLp * v.rn; v.rn *= v.rnk; }
-        let y = outv * 0.12 + nz;
+        let y = ob * 0.12 + nz;
         if (v.fading) { v.fade *= fadeK; y *= v.fade; }
         L[i] = L[i]! + y * v.pl; R[i] = R[i]! + y * v.pr;
-        bridge[i] = bridge[i]! + outv * 0.12;
+        bridge[i] = bridge[i]! + ob * 0.12;
         const ay = y < 0 ? -y : y;
         env = ay > env ? ay : env * envK;
         // The voice ends at an exact sample: faded out, or silent (and its noises spent) for QUIET_S.
