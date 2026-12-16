@@ -2,6 +2,12 @@
 
 One version for the whole of wubl: the studio, the desktop app and the packages on JSR (`@wubl/*`) and npm (`@wubl.one/*`). Each package also keeps its own CHANGELOG.md.
 
+## 0.16.0
+
+### Minor Changes
+
+- [#98](https://github.com/sandwichfarm/wubl/pull/98) [`ca22a65`](https://github.com/sandwichfarm/wubl/commit/ca22a652bfce44a4802022675c28417c2d302ad6) Thanks [@dskvr](https://github.com/dskvr)! - A **.wubl.zip** now also carries the samples a song plays (with their names, licences and where they came from) and copies of the modules it loads by address, so it opens complete on another machine. Opening a song file keeps it as a new project in PROJECTS instead of writing over the open one. Drop a **.wubl.zip** or **.wubl.json** anywhere on the studio to open it, or use **FILE → Open song file…**. The agent's `project` tool opens song files from their bytes (`data`, base64) or a link (`url`) as well as JSON text, says what came in and what was skipped, and `save` returns the zip as base64.
+
 ## 0.15.0
 
 ### Minor Changes
