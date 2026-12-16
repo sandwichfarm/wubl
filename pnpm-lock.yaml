@@ -394,6 +394,12 @@ importers:
         specifier: workspace:*
         version: link:../../packages/op1
 
+  devices/piano:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+
   devices/poly:
     dependencies:
       '@wubl/device':
