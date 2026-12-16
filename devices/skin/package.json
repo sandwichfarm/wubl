@@ -1,0 +1,7 @@
+{
+  "name": "@wubl/device-skin",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@wubl/device": "workspace:*" },
+  "wubl": { "title": "skin", "role": "instrument" }
+}

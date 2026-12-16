@@ -1,0 +1,7 @@
+{
+  "name": "@wubl/device-breath",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@wubl/device": "workspace:*" },
+  "wubl": { "title": "breath", "role": "instrument" }
+}

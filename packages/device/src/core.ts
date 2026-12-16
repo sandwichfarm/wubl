@@ -56,6 +56,12 @@ export interface DeviceProcessor {
    * (interleaved stereo), or null when it has not arrived yet.
    */
   zone?(note: number, zone: Zone, pcm: Float32Array | null): void;
+  /**
+   * The absolute frame (the render's `t0` clock) of the events applied next: called just before each
+   * `noteOn`, `noteOff`, `param`, `noteFx`, `zone` or `panic`, at the sample it lands on. A device uses
+   * it to place an event in time without depending on block size (`StableVariation.at`).
+   */
+  at?(frame: number): void;
   /** Release everything now. */
   panic?(): void;
   getState?(): unknown;
@@ -180,6 +186,7 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
     for (const e of events) {
       const at = Math.min(frames, Math.max(cursor, e.t - t0));
       if (at > cursor) { proc.render(scratch, cursor, at - cursor, { ...ctx, frame: t0 + cursor }); cursor = at; }
+      proc.at?.(t0 + at);
       apply(e);
     }
     if (cursor < frames) proc.render(scratch, cursor, frames - cursor, { ...ctx, frame: t0 + cursor });
