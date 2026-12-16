@@ -1,5 +1,6 @@
 <script lang="ts">
   import { formatParam, paramFromUnit, unitFromParam, type ParamSpec } from '@wubl/protocol';
+  import TabStrip from './TabStrip.svelte';
   import type { DeviceRef } from '@wubl/engine';
   import { say, type Store } from '../state.svelte.ts';
   import { ENCODER_COLORS, ENCODER_KEYS } from './keys.ts';
@@ -106,9 +107,10 @@
         <button class="mn" style:color={slot === 0 ? t.color : 'var(--green)'} onclick={() => store.selectModule(slot)}>{(hello?.name ?? ref.kind.slice(0, 10)).toUpperCase()}</button>
         <span class="kind">{slot === 0 ? 'INSTRUMENT' : 'EFFECT'}</span>
         <span class="pages">
-          {#each hello?.pages ?? [] as pg, i (pg.name)}
-            <button class:on={store.deviceSlot === slot && store.page === i} onclick={() => { store.selectModule(slot); store.page = i; }}>{pg.name}</button>
-          {/each}
+          <TabStrip {store} items={(hello?.pages ?? []).map((pg, i) => ({ name: pg.name, i }))} key={(x) => x.name} label={(x) => x.name} on={(x) => store.deviceSlot === slot && store.page === x.i} pick={(x) => { store.selectModule(slot); store.page = x.i; }} title={`${hello?.name ?? ref.kind} pages`} gap={2}>
+            {#snippet tab(x)}<button class:on={store.deviceSlot === slot && store.page === x.i} onclick={() => { store.selectModule(slot); store.page = x.i; }}>{x.name}</button>{/snippet}
+            {#snippet more(n, chosen, open)}<button class:on={!!chosen} title="More pages" aria-label={`${n} more pages`} onclick={open}>{chosen ? chosen.name : ''} ▾{chosen ? '' : ` ${n}`}</button>{/snippet}
+          </TabStrip>
         </span>
         <button class="x" aria-label={`Remove ${hello?.name ?? ref.kind}`} title="Remove" onclick={() => store.removeDevice(t.index, slot)}>×</button>
       </div>
@@ -188,10 +190,11 @@
   .byp.off { background: transparent; box-shadow: inset 0 0 0 1.5px var(--muted); }
   .mn { border: 0; background: none; padding: 0; font: 800 10px var(--mono); letter-spacing: 0.12em; }
   .kind { font-size: 9px; color: var(--muted); }
-  .pages { margin-left: auto; display: flex; gap: 2px; }
+  .pages { flex: 1 1 auto; min-width: 0; display: flex; }
+  .pages button { white-space: nowrap; }
   .pages button { border: 0; border-radius: 2px; padding: 1px 4px; background: #1C1C22; color: var(--muted); font: 800 8.5px var(--mono); }
   .pages button.on { background: var(--text); color: var(--ground); }
-  .x { border: 0; background: none; color: var(--muted); font-size: 14px; padding: 0 2px; }
+  .x { flex-shrink: 0; border: 0; background: none; color: var(--muted); font-size: 14px; padding: 0 2px; }
   .rows { padding: 3px 8px; display: flex; flex-direction: column; gap: 1px; }
   .rows.bypassed { opacity: 0.4; }
   .row { display: grid; grid-template-columns: 12px 64px 1fr 58px; align-items: center; gap: 6px; height: 19px; padding: 0 2px; }

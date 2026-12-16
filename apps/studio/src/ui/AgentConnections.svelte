@@ -113,6 +113,8 @@
   const view = $derived.by(() => { void a.version; return form ? a.capsOf(form, modelOf(form)) : null; });
   const info = $derived.by(() => { void a.version; return form ? infoOf(form.provider, form.baseURL, modelOf(form)) : null; });
   const kind = $derived(soundKindOf(info));
+  // A model OpenRouter hasn't described to us yet: ask its public list (no key), so the CAN row and the sound role are right.
+  $effect(() => { if (form?.provider === 'openrouter' && modelOf(form) && !info) void a.learnModels([{ ...form }]); });
   const modal = $derived(infos.some((i) => i.output.length || i.input.length));
   const fits = (i: ModelInfo): boolean => filter === 'all' || (filter === 'tools' ? i.tools === true : filter === 'hears' ? i.input.includes('audio') : soundKindOf(i) === 'music' || soundKindOf(i) === 'voice');
   const shownModels = $derived(infos.filter(fits));

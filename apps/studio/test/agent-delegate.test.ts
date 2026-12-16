@@ -151,6 +151,10 @@ describe('delegation', () => {
     expect(m.map(memberName)).toEqual(['openrouter', 'openrouter · m2']);
     const lyria = membersOf([conn({ model: 'lyria', roles: { sub: true } })], () => ({ tools: 'no', sees: 'no', hears: 'no', speaks: 'no', music: 'yes' }), () => 'music');
     expect(lyria[0]!.sound).toBe('music');
+    // A voice model that also calls tools (openai/gpt-audio) is still a sound commission, never a text agent.
+    const voice = membersOf([conn({ model: 'openai/gpt-audio', roles: { sub: true } })], () => ({ tools: 'yes', sees: 'no', hears: 'yes', speaks: 'yes', music: 'no' }), () => 'voice');
+    expect(voice[0]!.sound).toBe('voice');
+    expect(soundKindOf(knownModelInfo('openrouter', 'openai/gpt-audio'))).toBe('voice');
     expect(membersOf([conn({ roles: { sub: true } })], () => ({ tools: 'no', sees: 'no', hears: 'no', speaks: 'no', music: 'no' }), sound)).toEqual([]);
   });
 

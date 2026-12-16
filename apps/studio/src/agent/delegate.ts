@@ -238,7 +238,9 @@ export function membersOf(conns: readonly Connection[], capsFor: (c: Connection,
     for (const model of [...new Set([modelOf(c), ...(c.subModels ?? [])].filter(Boolean))]) {
       const caps = capsFor(c, model);
       const sound = soundOf(c, model);
-      if (sound ? canSound(caps) : canAgent(caps)) out.push({ conn: c, model, caps, sound: caps.tools === 'yes' ? null : sound });
+      // A model that makes sound is always a sound commission: as a text agent it is never asked for audio (a 400 from
+      // gpt-audio, which refuses requests with no audio in or out).
+      if (sound ? canSound(caps) : canAgent(caps)) out.push({ conn: c, model, caps, sound });
     }
   }
   return out;

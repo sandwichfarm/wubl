@@ -139,15 +139,27 @@ export class AgentPanel {
     for (const c of this.conns.list) {
       const info = infoOf(c.provider, c.baseURL, modelOf(c));
       const kind = soundKindOf(info);
-      if (!c.roles?.sound || !kind || !info || !canSound(capsOf(c, modelOf(c), info).caps)) continue;
+      if (!(c.roles?.sound || c.roles?.sub) || !kind || !info || !canSound(capsOf(c, modelOf(c), info).caps)) continue;
       list.push(new LlmSoundProvider({ connection: c.id, name: c.name, kind, info, baseURL: c.baseURL || provider(c.provider).baseURL, key: () => this.keyOf(c) }));
     }
     this.store.sound?.setConnectionProviders(list);
   }
 
-  /** OpenRouter's model list is public: read what it says about the models in use, once per visit, when not known yet. */
-  private async learnModels(): Promise<void> {
-    const or = this.conns.list.filter((c) => c.provider === 'openrouter' && [modelOf(c), ...(c.subModels ?? [])].some((m) => !infoOf(c.provider, c.baseURL, m)));
+  /**
+   * OpenRouter's model list is public: read what it says about the models in use when not known yet. Runs at start,
+   * after a connection is saved, and while a form shows a model it doesn't know (`extra`), so a model picked after
+   * the app started isn't left "not known to make sound".
+   */
+  private learning: Promise<void> | null = null;
+  private readonly asked = new Set<string>();
+  learnModels(extra: readonly Connection[] = []): Promise<void> {
+    return (this.learning ??= this.learnNow(extra).finally(() => { this.learning = null; }));
+  }
+  private async learnNow(extra: readonly Connection[]): Promise<void> {
+    // Each unknown model is asked about once per visit: one OpenRouter doesn't list (or a failed fetch) isn't retried in a loop.
+    const fresh = (c: Connection, m: string): boolean => !infoOf(c.provider, c.baseURL, m) && !this.asked.has(`${c.baseURL}|${m}`);
+    const or = [...this.conns.list, ...extra].filter((c) => c.provider === 'openrouter' && [modelOf(c), ...(c.subModels ?? [])].some((m) => fresh(c, m)));
+    for (const c of or) for (const m of [modelOf(c), ...(c.subModels ?? [])]) this.asked.add(`${c.baseURL}|${m}`);
     for (const base of new Set(or.map((c) => c.baseURL))) {
       try { rememberInfo('openrouter', base, await listModelInfo(provider('openrouter'), '', base)); } catch { /* offline: stays unknown */ }
     }
@@ -166,7 +178,7 @@ export class AgentPanel {
   /** The open conversation's connection was deleted. */
   get orphaned(): string | null { void this.version; const id = this.current.meta.connection; return id && !this.conn(id) ? (this.current.meta.connectionName ?? 'its connection') : null; }
 
-  private writeConns(f: ConnectionsFile): void { this.conns = f; saveConnections(f); this.syncSound(); }
+  private writeConns(f: ConnectionsFile): void { this.conns = f; saveConnections(f); this.syncSound(); void this.learnModels(); }
 
   use(id: string): void {
     const c = this.conn(id);

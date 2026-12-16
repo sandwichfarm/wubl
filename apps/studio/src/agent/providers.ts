@@ -85,9 +85,13 @@ async function failure(res: Response): Promise<ProviderError> {
     const first = (Array.isArray(j) ? j[0] : j) as { error?: unknown; message?: unknown } | undefined;
     const e = first?.error;
     const m = typeof e === 'string' ? e : typeof (e as { message?: unknown })?.message === 'string' ? (e as { message: string }).message : typeof first?.message === 'string' ? first.message : '';
-    if (m) msg = `${res.status}: ${m}`;
-    // OpenRouter says which limit refused the request (in-flight budget, credits, key limit).
+    // OpenRouter says which limit refused the request (in-flight budget, credits, key limit), and for a provider's
+    // refusal ("Provider returned error") which provider it was and what it said.
     const meta = (e as { metadata?: Record<string, unknown> } | undefined)?.metadata;
+    const raw = typeof meta?.raw === 'string' ? meta.raw : meta?.raw ? JSON.stringify(meta.raw) : '';
+    const upstream = raw ? ((): string => { try { const r = JSON.parse(raw) as { error?: { message?: unknown } }; return typeof r.error?.message === 'string' ? r.error.message : raw; } catch { return raw; } })() : '';
+    const who = typeof meta?.provider_name === 'string' ? `${meta.provider_name}: ` : '';
+    if (m) msg = `${res.status}: ${m}${upstream ? ` (${who}${upstream.slice(0, 300)})` : ''}`;
     if (typeof meta?.limit_source === 'string') detail.limitSource = meta.limit_source;
     if (typeof meta?.reason === 'string') detail.reason = meta.reason;
   } catch { /* not JSON */ }
