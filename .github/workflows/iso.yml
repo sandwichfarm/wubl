@@ -1,0 +1,115 @@
+# Build the wubl live image (iso/), boot it in QEMU under BIOS and UEFI from a virtual USB stick,
+# pull the stick out once wubl is in memory, and keep the screenshots and reports.
+#
+# It never gates a release. To attach the image to an existing release:
+#   gh workflow run iso.yml -f release=v0.17.0
+name: iso
+
+on:
+  pull_request:
+    paths: ['iso/**', '.github/workflows/iso.yml']
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Release tag whose linux-x64 bundle goes into the image; the image is attached to it (empty uses apps/desktop's version and attaches nothing)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iso-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      name: ${{ steps.build.outputs.name }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 26
+      - name: Shell scripts parse
+        run: |
+          bash -n iso/build.sh iso/make-iso.sh iso/flash/wubl-flash iso/rootfs/usr/lib/wubl/session iso/rootfs/usr/lib/wubl/test-report
+          for f in iso/rootfs/usr/lib/wubl/screen.sh iso/rootfs/usr/lib/live/boot/9995-wubl.sh iso/rootfs/etc/initramfs-tools/scripts/init-top/wubl iso/rootfs/usr/lib/wubl/automount; do sh -n "$f"; done
+      - id: build
+        env:
+          RELEASE: ${{ inputs.release }}
+        run: |
+          iso/build.sh ${RELEASE:+--release "$RELEASE"}
+          echo "name=$(cd iso/out && ls wubl-live-*.iso)" >> "$GITHUB_OUTPUT"
+          ls -l iso/out
+      - name: Flasher writes and verifies the image
+        run: |
+          image=$(ls iso/out/wubl-live-*.iso)
+          iso/flash/wubl-flash "$image" --to "$RUNNER_TEMP/stick.img"
+          cmp "$image" "$RUNNER_TEMP/stick.img"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: wubl-live-${{ github.sha }}
+          path: iso/out/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  boot:
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        firmware: [bios, uefi]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 26
+      - name: QEMU with KVM
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: wubl-live-${{ github.sha }}
+          path: iso/out
+      - run: node iso/test/boot.mjs --iso "iso/out/${{ needs.image.outputs.name }}" --firmware ${{ matrix.firmware }} --out test-results/iso/${{ matrix.firmware }}
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: iso-boot-${{ matrix.firmware }}-${{ github.sha }}
+          path: |
+            test-results/iso/${{ matrix.firmware }}/*.png
+            test-results/iso/${{ matrix.firmware }}/*.json
+            test-results/iso/${{ matrix.firmware }}/*.log
+          retention-days: 14
+
+  attach:
+    needs: [image, boot]
+    if: ${{ inputs.release }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE: ${{ inputs.release }}
+    steps:
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: wubl-live-${{ github.sha }}
+          path: out
+      - run: gh release upload "$RELEASE" out/*.iso out/*.iso.sha256 --clobber --repo "$GITHUB_REPOSITORY"

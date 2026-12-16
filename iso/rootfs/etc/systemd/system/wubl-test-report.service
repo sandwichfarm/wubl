@@ -1,0 +1,13 @@
+# Reports the live system's state on the second serial port every few seconds, for the automated
+# boot test (iso/test/boot.mjs). Inert unless the kernel command line carries wubl.test.
+[Unit]
+Description=wubl boot test reporter
+ConditionKernelCommandLine=wubl.test
+After=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/wubl/test-report
+
+[Install]
+WantedBy=multi-user.target
