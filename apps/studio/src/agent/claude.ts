@@ -15,12 +15,13 @@ import { estimate, fromAnthropic, type RequestRecord, type Usage } from './usage
 import { modelOf, type Connection } from './connections.ts';
 import { settle, toAnthropic, toChat, type Call, type Result, type Turn } from './history.ts';
 import type { ConvBody, ConvMeta, Entry } from './conversations.ts';
+import { autopilotNudge, stepBudget } from './modes.ts';
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
 export type { Entry as AgentEntry } from './conversations.ts';
 
 const tools: Anthropic.Beta.BetaTool[] = TOOLS.map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema as Anthropic.Beta.BetaTool.InputSchema }));
-const MAX_STEPS = 40;
+const READS = new Set(TOOLS.filter((t) => t.readOnly).map((t) => t.name));
 
 /** One conversation. `send` runs the tool loop until the model ends its turn, reporting each step through `onChange`. */
 export class Conversation {
@@ -70,10 +71,15 @@ export class Conversation {
     this.turn = { start: this.entries.length, before: this.store.undoCount, after: null, t0: Date.now() };
     this.abort = new AbortController();
     this.push({ kind: 'user', text });
-    this.history.push({ role: 'user', text });
+    // What the musician decided on the agent's proposals since its last turn goes with the message (COLLABORATE).
+    const decided = this.store.takeDecisionsNote();
+    this.history.push({ role: 'user', text: decided ? `${decided}\n\n${text}` : text });
+    if (decided) this.push({ kind: 'note', text: 'told the agent which proposals you accepted and rejected' });
     const p = provider(conn.provider);
     try {
-      for (let step = 0; step < MAX_STEPS; step++) {
+      const budget = stepBudget(this.store.agentMode);
+      let nudged = false;
+      for (let step = 0; step < budget; step++) {
         // Transient failures (OpenRouter's in-flight credit hold, rate limits, overload) are waited out here, so the
         // turn goes on instead of ending; the panel shows the wait and STOP ends it.
         const t0 = performance.now();
@@ -88,7 +94,15 @@ export class Conversation {
         if (reply.text.trim()) this.push({ kind: 'text', text: reply.text });
         if (reply.stop === 'refusal') { this.push({ kind: 'error', text: `${p.label} declined this request.` }); return; }
         if (reply.stop === 'length') { this.push({ kind: 'error', text: 'The reply was cut off (output limit). Ask again with a smaller step.' }); return; }
-        if (!reply.calls.length) return;
+        if (!reply.calls.length) {
+          // AUTOPILOT keeps going: a turn that changed the song but never listened after its last change is sent back once.
+          const nudge = !nudged && step + 1 < budget ? autopilotNudge(this.store.agentMode, this.history, READS) : null;
+          if (!nudge) return;
+          nudged = true;
+          this.push({ kind: 'note', text: 'autopilot: listening back before finishing' });
+          this.history.push({ role: 'user', text: nudge });
+          continue;
+        }
         const results: Result[] = [];
         for (const call of reply.calls) {
           const at = this.entries.length;
@@ -103,7 +117,7 @@ export class Conversation {
         }
         this.history.push({ role: 'tool', results });
       }
-      this.push({ kind: 'error', text: `Stopped after ${MAX_STEPS} steps. Ask again to continue.` });
+      this.push({ kind: 'error', text: `Stopped after ${budget} steps. Ask again to continue.` });
     } catch (e) {
       this.push({ kind: 'error', text: describe(e, p.label) + this.resumable() });
       // Keep the history valid: a turn that ended mid-loop must not leave dangling tool calls.

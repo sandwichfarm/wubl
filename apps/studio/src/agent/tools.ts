@@ -5,6 +5,7 @@
  * Every handler validates its own input: a connected agent is not the UI, and Store methods trust their callers.
  * Tracks, chain slots, clip slots and scenes are numbered from 1 here, as the musician sees them.
  */
+import { PROPOSAL_TOOLS } from './tools-proposals.ts';
 import { MAX_RETURNS, RETURN_NAMES, chainCapacity, chainEffects, chainInstrument, isBus, returnsOf, PPQ, SCENES, TICKS_PER_BAR, MAX_TRACKS, type DeviceRef, type Note } from '@wubl/engine';
 import type { Hello } from '@wubl/protocol';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
@@ -296,6 +297,7 @@ export const TOOLS: readonly AgentTool[] = [
   ...OBJECTIVE_TOOLS,
   ...COMPOSE_TOOLS,
   ...WORKBENCH_TOOLS,
+  ...PROPOSAL_TOOLS,
 ];
 
 /** Run a tool by name; errors come back as `{ error }` so every adapter can hand them to the agent. */
@@ -308,6 +310,11 @@ const READ_ACTIONS: Readonly<Record<string, readonly string[]>> = {
   brief: ['get'], sections: ['list'], variant: ['list', 'diff'], history: ['list'], automation: ['list'], tempo: ['list'],
   sample: ['list', 'search', 'info'], objective: ['status', 'list'], projects: ['list', 'list_versions'], presets: ['list', 'search'], midi_map: ['list'],
 };
+
+function withMedia(result: unknown): ToolOutcome {
+  const media = mediaOf(result);
+  return media ? { ok: true, result, media } : { ok: true, result };
+}
 
 export async function runTool(store: Store, name: string, input: unknown): Promise<ToolOutcome> {
   const tool = TOOLS.find((t) => t.name === name);
@@ -322,9 +329,19 @@ export async function runTool(store: Store, name: string, input: unknown): Promi
   try {
     const args = (input ?? {}) as Record<string, unknown>;
     // One call is one undo step, marked as the agent's, whatever it changes; a call that fails changes nothing.
+    // COLLABORATE: each call's change is a proposal the musician accepts or rejects; past MAX_PENDING the agent asks first.
+    const blocked = tool.readOnly ? null : store.proposalBlock();
+    if (blocked && !SUGGEST_OK.has(name) && !(typeof action === 'string' && READ_ACTIONS[name]?.includes(action))) return { ok: false, error: blocked };
+    const before = store.project;
     const result = tool.readOnly ? await tool.run(store, args) : await store.transact(() => tool.run(store, args), { actor: 'agent', atomic: true });
-    const media = mediaOf(result);
-    return media ? { ok: true, result, media } : { ok: true, result };
+    if (!tool.readOnly) {
+      const p = store.recordProposal(name, args, before);
+      if (p && result && typeof result === 'object' && !Array.isArray(result)) {
+        const proposal = { id: p.id, status: 'pending', note: 'COLLABORATE mode: this change is playing now and waits for the musician to accept or reject it' };
+        return withMedia({ ...(result as Record<string, unknown>), proposal });
+      }
+    }
+    return withMedia(result);
   } catch (e) {
     if (e instanceof DryRun) return { ok: true, result: e.result };
     if (e instanceof ToolError) return { ok: false, error: e.message };

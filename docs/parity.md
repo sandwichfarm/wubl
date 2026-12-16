@@ -4,7 +4,7 @@ Every action a person can take in wubl, and the agent tool that does the same. G
 `apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
 Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
 
-232 of 244 actions have a tool; the rest say why not.
+233 of 248 actions have a tool; the rest say why not.
 
 | Area | Action | A person | Agent tool | Note |
 |---|---|---|---|---|
@@ -229,6 +229,10 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Audio | Record a take: start now or with the song, count-in, fixed length | RECORD (5) › REC | `record.start` |  |
 | Audio | Discard a take | RECORD › DISCARD | `clip.delete` | the sample stays in SAMPLES |
 | Listening | Render a stretch and measure it (loudness, peak, balance, masking) | EARS › RENDER | `render_preview` |  |
+| Proposals | See the agent's proposals and how each was decided | AGENT › PROPOSALS list | `proposals` |  |
+| Proposals | Accept / reject one proposal, or all | AGENT › PROPOSALS ✓ ✕, ACCEPT ALL, REJECT ALL | — | the musician's decision on the agent's own changes; the agent sees the outcome through proposals and the next turn |
+| Proposals | Take back the last accept or reject | AGENT › PROPOSALS UNDO | — | the musician's decision; the agent sees the outcome through proposals |
+| Proposals | A/B a proposal (hear the project without it) | AGENT › PROPOSALS A/B | — | an audition for the musician; the agent compares with render_preview and variant |
 | Listening | Look closer: spectrum, masking, groove, dynamics, one stem, a reference sample | EARS pane | `analyse_audio` |  |
 | Listening | Compare versions at matched loudness | listening to both, A/B | `compare_audio` |  |
 | Listening | Read what happens musically (key, chords, ranges, repetition) | reading the clips | `analyse_music` |  |
