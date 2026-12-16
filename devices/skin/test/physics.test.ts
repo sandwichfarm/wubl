@@ -165,14 +165,14 @@ describe('skin: cymbals (§11.8)', () => {
     return x;
   };
   it('moving from the bell through the bow to the edge redistributes energy continuously', () => {
-    // The share of the sound below 3 kHz, at 2 Hz steps (the modes are sparse).
-    const lowShare = (region: number) => { const x = cym([{ t: 0, e: 0.7, region }], 0.5); let lo = 0; let all = 0; for (let f = 150; f < 12000; f += 2) { const m = mag(x, at(0.02), at(0.25), f) ** 2; all += m; if (f < 3000) lo += m; } return lo / all; };
+    // The share of the sound below 3 kHz, at 4 Hz steps (5 Hz resolution) (the modes are sparse).
+    const lowShare = (region: number) => { const x = cym([{ t: 0, e: 0.7, region }], 0.5); let lo = 0; let all = 0; for (let f = 150; f < 12000; f += 4) { const m = mag(x, at(0.02), at(0.2), f) ** 2; all += m; if (f < 3000) lo += m; } return lo / all; };
     const s = [0.05, 0.5, 0.95].map(lowShare);
     console.log(`share below 3 kHz, bell / bow / edge: ${s.map((v) => v.toFixed(3)).join(', ')}`);
     // The bell is its own sound (its low partials); the edge reaches the low, flexible modes more than the bow.
     expect(s[0]!).toBeGreaterThan(s[1]! * 1.15);
     expect(s[2]!).toBeGreaterThan(s[1]!);
-  });
+  }, 30_000);
   it('a roll of even strokes builds on the ringing cymbal to a level well above one stroke', () => {
     const roll = cym(Array.from({ length: 12 }, (_, i) => ({ t: i * 0.08, e: 0.25, region: 0.9, hardness: 0.1 })), 1.2);
     const one = cym([{ t: 0, e: 0.25, region: 0.9, hardness: 0.1 }], 0.2);

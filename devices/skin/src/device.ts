@@ -369,9 +369,9 @@ export function createSkin(sampleRate: number) {
           const bd = awake[O.brush] ? brush.direct * trims.brush : 0;
           const top = snare.head + snare.rimOut + bd;
           close[Src.SnareTop] = (top * (1.05 - 0.4 * position) + (snare.shellOut + snare.resoOut) * (0.3 + 0.8 * position)) * trims.snare;
-          close[Src.SnareBottom] = (w + 0.3 * snare.resoOut) * trims.snare;
+          close[Src.SnareBottom] = (2.5 * w + 0.3 * snare.resoOut) * trims.snare;
           full[Src.SnareTop] = (y + bd) * trims.snare;
-          full[Src.SnareBottom] = w * trims.snare * 0.7;
+          full[Src.SnareBottom] = w * trims.snare * 1.8;
         }
         // Toms, pushed by the kick's air and by the larger toms (floor → mid → high: a chain with no
         // loop, so the coupling cannot feed back on itself; each drum's head-to-head air is bounded inside).
