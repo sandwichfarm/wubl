@@ -1,5 +1,21 @@
 # @wubl/device
 
+## 0.20.0
+
+### Minor Changes
+
+- [#101](https://github.com/sandwichfarm/wubl/pull/101) [`d2ab62e`](https://github.com/sandwichfarm/wubl/commit/d2ab62ec133db9454d7c19482d86c1d712525756) Thanks [@dskvr](https://github.com/dskvr)! - New acoustic library in `@wubl/device` for physically modelled instruments: seeded instrument identities and stable per-note variation, organic modulation, stiff waveguides and modal resonators, bodies, coupling, exciters, friction, mechanical noise, radiation and a microphone pair, player and breath models, ensembles, quality tiers and performance reports. A verification kit, `@wubl/device/verify`, checks a device for determinism, block-size independence, velocity character, memory, idle silence, stable variation, stability and state round trips.
+
+- [#103](https://github.com/sandwichfarm/wubl/pull/103) [`0040e35`](https://github.com/sandwichfarm/wubl/commit/0040e358f22d03eaad737a8bca56883722bae6bc) Thanks [@dskvr](https://github.com/dskvr)! - Protocol 0.6: an instrument can describe what it plays (`hello.performance`: range, articulations, expression, performer modes, polyphony, per model) and report what it inferred, adjusted, played although infeasible, or was limited in (`hello.reports` and the device→shell `report` message, validated by `checkReport`). Devices that declare neither behave as before. `@wubl/device` sends a processor's `ReportCollector` after each render, and conformance checks reporting devices. In the studio, `describe_module` returns note FX and the performance section, the new `check_performance` tool checks a clip offline with no audio, reports are kept per module and listed under the module window, `render_preview` mentions infeasible and limited entries, and `write_pattern` sets note FX per note (`fx`, `articulation`).
+  
+  Fix: a panic no longer cuts the note-off of a note that starts in the same block. Every render panics before its first block, so a note on the render's first frame never got its off and held to the end of the render.
+
+### Patch Changes
+
+- Updated dependencies [[`0040e35`](https://github.com/sandwichfarm/wubl/commit/0040e358f22d03eaad737a8bca56883722bae6bc)]:
+  - @wubl/protocol@0.20.0
+  - @wubl/sdk@0.20.0
+
 ## 0.19.0
 
 ### Patch Changes

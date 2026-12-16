@@ -1,6 +1,6 @@
 {
   "name": "@wubl/device",
-  "version": "0.19.0",
+  "version": "0.20.0",
   "private": true,
   "type": "module",
   "exports": { ".": "./src/index.ts", "./conformance": "./src/conformance.ts", "./verify": "./src/verify.ts" },

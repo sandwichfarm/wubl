@@ -1,5 +1,39 @@
 # @wubl/studio
 
+## 0.20.0
+
+### Minor Changes
+
+- [#103](https://github.com/sandwichfarm/wubl/pull/103) [`0040e35`](https://github.com/sandwichfarm/wubl/commit/0040e358f22d03eaad737a8bca56883722bae6bc) Thanks [@dskvr](https://github.com/dskvr)! - Protocol 0.6: an instrument can describe what it plays (`hello.performance`: range, articulations, expression, performer modes, polyphony, per model) and report what it inferred, adjusted, played although infeasible, or was limited in (`hello.reports` and the device→shell `report` message, validated by `checkReport`). Devices that declare neither behave as before. `@wubl/device` sends a processor's `ReportCollector` after each render, and conformance checks reporting devices. In the studio, `describe_module` returns note FX and the performance section, the new `check_performance` tool checks a clip offline with no audio, reports are kept per module and listed under the module window, `render_preview` mentions infeasible and limited entries, and `write_pattern` sets note FX per note (`fx`, `articulation`).
+  
+  Fix: a panic no longer cuts the note-off of a note that starts in the same block. Every render panics before its first block, so a note on the render's first frame never got its off and held to the end of the render.
+
+- [#104](https://github.com/sandwichfarm/wubl/pull/104) [`f248be4`](https://github.com/sandwichfarm/wubl/commit/f248be43440f97a68d0bb0f2f10835be865eee23) Thanks [@dskvr](https://github.com/dskvr)! - The piano becomes FELT (LI-001 chapter 07) without renaming anything: a QUALITY parameter (SKETCH, PLAY, RENDER), AGE as physical wear, eight new factory pianos (MIDNIGHT UPRIGHT, FELT STUDIO, CHAMBER GRAND, CONCERT GRAND II, OLD IVORY, NORDIC GRAND, DARK WALNUT, PREPARED FELT) and a VAR note fx. Its output no longer depends on block size or on edits to other notes, it no longer carries a DC offset, and a fractional temperament key no longer produces NaN.
+
+- [#105](https://github.com/sandwichfarm/wubl/pull/105) [`304eef7`](https://github.com/sandwichfarm/wubl/commit/304eef7f6c65c1c37dc0248a3f4a2267bdd4ec97) Thanks [@dskvr](https://github.com/dskvr)! - New instrument: **gut**, physically modelled plucked strings, from upright and electric bass to nylon and steel guitar. Each string is modelled on its own, and a fingering engine chooses the string, fret and finger for every note. Overlaps play as hammer-ons, pull-offs and slides, and chords can be strummed. Voicings the instrument cannot play are reported rather than rewritten. It covers finger, thumb, pick, nail, pizzicato, slap, pop, palm-mute and harmonic techniques, string materials and age, bodies, piezo and magnetic pickups, sympathetic strings and event-tied mechanical noise. Eleven factory models are included.
+
+- [#107](https://github.com/sandwichfarm/wubl/pull/107) [`753d3d0`](https://github.com/sandwichfarm/wubl/commit/753d3d0aef727bdcab08916cf83d38cd809dcd75) Thanks [@dskvr](https://github.com/dskvr)! - New instrument: **skin**, acoustic percussion played by a modelled drummer (LI-001 phase 3). It has modal drum heads with strike position and hardness, snare wires driven by the resonant head, brushes (taps and held sweeps), dense inharmonic cymbals with regions, wash, chokes and swells, one continuous hi-hat, a particle shaker, hand percussion, kit coupling and an internal close / overhead / room mic mix. The drummer has four limbs with FREE / ASSIST / HUMAN modes, a per-limb pocket (delays only, never during live input), and reads ghosts and accents. It reports what it adjusts or cannot play. There are twenty voices from note 36 (the first eight in the drums order) and eleven factory kits.
+
+- [#108](https://github.com/sandwichfarm/wubl/pull/108) [`fe79a9a`](https://github.com/sandwichfarm/wubl/commit/fe79a9a154672751f13d29b4e582f97d508b9d45) Thanks [@dskvr](https://github.com/dskvr)! - New instrument: **bow**. It plays bowed strings and ensembles: solo violin, viola, cello and double bass, three chamber sections and a full string section. Each string is a waveguide driven by a stick-slip bow, and a modelled player bows it. The player keeps the bow's direction and travel, changes bow when it runs out, slurs without re-attacking, chooses fingerings, slides only when asked, and adds a delayed, living vibrato. There are eleven articulations as a per-note fx, from spiccato and tremolo to pizzicato and natural harmonics. Sections are independent players sharing one phrase. Range, articulations and performer modes are declared for agents, and inferences and adjustments are reported.
+
+- [#110](https://github.com/sandwichfarm/wubl/pull/110) [`6329691`](https://github.com/sandwichfarm/wubl/commit/63296915481c7b93add0af0b05c347bcbc7f9fa6) Thanks [@dskvr](https://github.com/dskvr)! - New instrument: **breath**, physically modelled woodwinds: flute, alto flute, clarinet, bass clarinet, oboe, English horn, bassoon and recorder, plus two experimental pipes, all on one bore.
+  
+  - **Exciters:** a jet, a single reed or a double reed. Breath pressure is the main control: a note needs enough pressure to speak, soft onsets are slow, and louder playing beats the reed and brightens the tone.
+  - **Tone:** clarinets have odd harmonics; the double reeds have every harmonic.
+  - **Articulations:** tongued, slurred, breath, accented, staccato and flutter-tongued attacks. Key clicks are sized by how many fingers move.
+  - **The player:** a breath model rests between phrases. It reports a phrase too long for one breath and keeps playing it, and it makes a note speak late after a breath snatched in a short rest. Chords and out-of-range notes are reported, or adjusted in HUMAN mode.
+
+- [#111](https://github.com/sandwichfarm/wubl/pull/111) [`b145111`](https://github.com/sandwichfarm/wubl/commit/b1451110a84d4c6fcc7fbd0a625994fd810d33cd) Thanks [@dskvr](https://github.com/dskvr)! - New instrument: **brass**, physically modelled brass, from a single distant horn to horn sections and a brass quintet. Each player is a lip reed coupled both ways to its bore. A fingering engine picks the valves, slide position and partial for every note, and a performer model tongues, slurs, changes valves and breathes. Dynamics open the harmonics from ppp to fff, and onsets range from air-led to immediate. Mutes and the horn player's hand act as loads on the bell. Sections divide chords by part order, blend in unison and stagger their breathing, and report what they inferred or could not play. Eleven factory models are included.
+
+### Patch Changes
+
+- [#113](https://github.com/sandwichfarm/wubl/pull/113) [`d662e1d`](https://github.com/sandwichfarm/wubl/commit/d662e1d5f0877cbecd07083bdcb7c5445175f6f3) Thanks [@dskvr](https://github.com/dskvr)! - Reference composition: *Where the River Widens* (`docs/instruments/river`), a song in D minor that plays all six living-instrument success tests together. Open it with FILE → Open. It uses only `piano`, `gut`, `skin`, `bow`, `breath` and `brass`, with no effects. It comes with an offline render (full range, and a 150 Hz small-speaker version), `check_performance` reports for every clip, and a listening checklist.
+- Updated dependencies [[`0040e35`](https://github.com/sandwichfarm/wubl/commit/0040e358f22d03eaad737a8bca56883722bae6bc)]:
+  - @wubl/protocol@0.20.0
+  - @wubl/engine@0.20.0
+  - @wubl/worklet@0.20.0
+  - @wubl/host@0.20.0
+
 ## 0.19.0
 
 ### Minor Changes
