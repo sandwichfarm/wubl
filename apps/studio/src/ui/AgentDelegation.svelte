@@ -54,7 +54,7 @@
     if (r.error && !running(r.state)) return r.error;
     if (r.waiting) return r.waiting;
     const bits = [r.steps ? `step ${r.steps}` : '', r.tools.length ? `${r.tools.length} tool${r.tools.length === 1 ? '' : 's'}` : '', !r.live || !running(r.state) ? `${r.seconds} s` : ''];
-    return bits.filter(Boolean).join(' · ');
+    return bits.filter(Boolean).join(' · ') || (r.live && running(r.state) ? 'starting…' : '');
   }
   function pickRetry(r: Row, name: string) { retry = -1; onsend(`Retry the task "${r.task}" on ${name}.`); }
 </script>

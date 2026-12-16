@@ -484,6 +484,8 @@
   .pop.tm { padding: 3px 4px 6px; }
   .pop.tm .tr { cursor: pointer; }
   .pop.tm .tr input { margin: 0; }
+  .pop.tm .tr .nm { flex-shrink: 0; max-width: 45%; }
+  .pop.tm .tr .sub { flex: 1 1 0; min-width: 0; }
   .pop.tm .ph .lnk { font-size: 9px; }
   .trow { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 7px; font: 700 9px var(--mono); letter-spacing: 0.08em; color: var(--muted); }
   .seg { display: inline-flex; gap: 2px; }

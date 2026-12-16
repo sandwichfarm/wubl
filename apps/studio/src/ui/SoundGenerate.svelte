@@ -116,13 +116,13 @@
       <div class="warn" data-sound-misfit><b>{misfit.p.name}</b> can't make <b>{type}</b>: it makes {misfit.p.kind ? KIND_LABEL[misfit.p.kind] : 'other types'} ({misfit.p.capabilities?.types.join(', ')}).</div>
       <div class="m">{#if misfit.can.length}These can: {#each misfit.can as c, i (c.id)}{i ? ', ' : ''}<b>{c.name}</b>{c.capabilities ? ` (${c.capabilities.cost})` : ''}{/each}.{:else}No ready provider makes {type}.{/if}</div>
     {/if}
-    {#if estErr}<span class="bad">{estErr}</span>
+    {#if estErr && !misfit}<span class="bad">{estErr}</span>
     {:else if est}
       {est.provider} · {est.sent.count} × {est.sent.duration_seconds.toFixed(1)} s ·
       {est.estimate ? (est.estimate.cost === null ? 'cost unknown' : est.estimate.cost === 0 ? 'free' : `≈ ${est.estimate.cost} ${est.estimate.unit}`) : 'free'}
       {#if est.estimate?.seconds != null} · ~{Math.round(est.estimate.seconds)} s{/if}
       {#each est.feasibility.items.filter((x) => x.outcome !== 'guaranteed' && x.outcome !== 'not-requested') as f (f.feature)}<span class="chip">{f.feature}: {f.outcome}</span>{/each}
-    {:else}describe the sound to see the estimate{/if}
+    {:else if !misfit}{description.trim() ? 'estimating…' : 'describe the sound to see the estimate'}{/if}
   </div>
   <div class="row">
     <button class="go" disabled={busy || !est} onclick={generate} data-sound-go>GENERATE</button>
