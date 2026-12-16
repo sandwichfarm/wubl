@@ -1,0 +1,312 @@
+{
+  "song": "where-the-river-widens.wubl.json",
+  "bpm": 72,
+  "seconds": 226,
+  "tail": 6,
+  "note": "dBFS of each strip after its fader and pan, before the mix is normalised for listening; null is silence",
+  "mix": {
+    "whole": {
+      "peak": -8.5,
+      "rms": -33
+    },
+    "sections": {
+      "SOURCE": {
+        "peak": -19.1,
+        "rms": -45.2
+      },
+      "CURRENT": {
+        "peak": -13.4,
+        "rms": -32.9
+      },
+      "BEND": {
+        "peak": -8.5,
+        "rms": -30.9
+      },
+      "WIDENING": {
+        "peak": -10.9,
+        "rms": -31.6
+      },
+      "MOUTH": {
+        "peak": -13.7,
+        "rms": -42.7
+      }
+    }
+  },
+  "tracks": [
+    {
+      "track": 1,
+      "name": "FELT",
+      "notes": 140,
+      "whole": {
+        "peak": -13.7,
+        "rms": -40.3
+      },
+      "sections": {
+        "SOURCE": {
+          "peak": -19.1,
+          "rms": -45.2
+        },
+        "CURRENT": {
+          "peak": -18.2,
+          "rms": -39.9
+        },
+        "BEND": {
+          "peak": -49.1,
+          "rms": -90.4
+        },
+        "WIDENING": {
+          "peak": -14.1,
+          "rms": -38.3
+        },
+        "MOUTH": {
+          "peak": -13.7,
+          "rms": -43.2
+        }
+      }
+    },
+    {
+      "track": 2,
+      "name": "BASS",
+      "notes": 140,
+      "whole": {
+        "peak": -17.9,
+        "rms": -38.9
+      },
+      "sections": {
+        "SOURCE": {
+          "peak": null,
+          "rms": null
+        },
+        "CURRENT": {
+          "peak": -19,
+          "rms": -36.5
+        },
+        "BEND": {
+          "peak": -84.4,
+          "rms": -125.1
+        },
+        "WIDENING": {
+          "peak": -17.9,
+          "rms": -36.6
+        },
+        "MOUTH": {
+          "peak": -84.6,
+          "rms": -126.9
+        }
+      }
+    },
+    {
+      "track": 3,
+      "name": "DRUMS",
+      "notes": 864,
+      "whole": {
+        "peak": -12,
+        "rms": -42.4
+      },
+      "sections": {
+        "SOURCE": {
+          "peak": null,
+          "rms": null
+        },
+        "CURRENT": {
+          "peak": -12.8,
+          "rms": -37.5
+        },
+        "BEND": {
+          "peak": -46.1,
+          "rms": -85
+        },
+        "WIDENING": {
+          "peak": -12,
+          "rms": -41.2
+        },
+        "MOUTH": {
+          "peak": -46.8,
+          "rms": -90.9
+        }
+      }
+    },
+    {
+      "track": 4,
+      "name": "CELLO",
+      "notes": 4,
+      "whole": {
+        "peak": -8.5,
+        "rms": -41.7
+      },
+      "sections": {
+        "SOURCE": {
+          "peak": null,
+          "rms": null
+        },
+        "CURRENT": {
+          "peak": null,
+          "rms": null
+        },
+        "BEND": {
+          "peak": -8.5,
+          "rms": -32.4
+        },
+        "WIDENING": {
+          "peak": -18.9,
+          "rms": -66.2
+        },
+        "MOUTH": {
+          "peak": null,
+          "rms": null
+        }
+      }
+    },
+    {
+      "track": 5,
+      "name": "STRINGS",
+      "notes": 70,
+      "whole": {
+        "peak": -15.4,
+        "rms": -41.8
+      },
+      "sections": {
+        "SOURCE": {
+          "peak": null,
+          "rms": null
+        },
+        "CURRENT": {
+          "peak": null,
+          "rms": null
+        },
+        "BEND": {
+          "peak": null,
+          "rms": null
+        },
+        "WIDENING": {
+          "peak": -15.4,
+          "rms": -38.6
+        },
+        "MOUTH": {
+          "peak": -27.2,
+          "rms": -67.5
+        }
+      }
+    },
+    {
+      "track": 6,
+      "name": "BASS CL",
+      "notes": 20,
+      "whole": {
+        "peak": -20.4,
+        "rms": -41.5
+      },
+      "sections": {
+        "SOURCE": {
+          "peak": null,
+          "rms": null
+        },
+        "CURRENT": {
+          "peak": null,
+          "rms": null
+        },
+        "BEND": {
+          "peak": -20.4,
+          "rms": -36.1
+        },
+        "WIDENING": {
+          "peak": -24.8,
+          "rms": -40.5
+        },
+        "MOUTH": {
+          "peak": null,
+          "rms": null
+        }
+      }
+    },
+    {
+      "track": 7,
+      "name": "HORNS",
+      "notes": 24,
+      "whole": {
+        "peak": -25.2,
+        "rms": -55.6
+      },
+      "sections": {
+        "SOURCE": {
+          "peak": null,
+          "rms": null
+        },
+        "CURRENT": {
+          "peak": null,
+          "rms": null
+        },
+        "BEND": {
+          "peak": null,
+          "rms": null
+        },
+        "WIDENING": {
+          "peak": -25.2,
+          "rms": -52.3
+        },
+        "MOUTH": {
+          "peak": -49.6,
+          "rms": -87.1
+        }
+      }
+    },
+    {
+      "track": 8,
+      "name": "HORN",
+      "notes": 5,
+      "whole": {
+        "peak": -34.7,
+        "rms": -59.9
+      },
+      "sections": {
+        "SOURCE": {
+          "peak": null,
+          "rms": null
+        },
+        "CURRENT": {
+          "peak": null,
+          "rms": null
+        },
+        "BEND": {
+          "peak": null,
+          "rms": null
+        },
+        "WIDENING": {
+          "peak": null,
+          "rms": null
+        },
+        "MOUTH": {
+          "peak": -34.7,
+          "rms": -52.3
+        }
+      }
+    }
+  ],
+  "sections": [
+    {
+      "name": "SOURCE",
+      "from": 0,
+      "to": 26.7
+    },
+    {
+      "name": "CURRENT",
+      "from": 26.7,
+      "to": 53.3
+    },
+    {
+      "name": "BEND",
+      "from": 53.3,
+      "to": 80
+    },
+    {
+      "name": "WIDENING",
+      "from": 80,
+      "to": 186.7
+    },
+    {
+      "name": "MOUTH",
+      "from": 186.7,
+      "to": 226
+    }
+  ]
+}
