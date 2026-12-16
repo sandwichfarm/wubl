@@ -33,6 +33,7 @@ export interface RecordSetup {
   readonly bars: number | null;
 }
 import { flattenTrack, stretchReady, type AudioPatch, type SliceMode } from './audio-clips.ts';
+import { SoundWork } from './sound/studio.svelte.ts';
 import type { SampleInfo, SampleTags } from './samples.ts';
 
 // ------------------------------------------------------------------ layout
@@ -211,6 +212,8 @@ export class Store {
 
   readonly studio: Studio;
   readonly audioWork: AudioWork;
+  /** Sound commissioning (issue #69): generated candidates, providers, settings. */
+  readonly sound: SoundWork;
   private saveTimer = 0;
   private undoStack: Step[] = [];
   private redoStack: Step[] = [];
@@ -246,6 +249,7 @@ export class Store {
     this.project = project;
     this.studio = new Studio(project, frames);
     this.audioWork = new AudioWork(this);
+    this.sound = new SoundWork(this);
     // A module's own controls: everything it reports in one burst (a drag, a preset load) is one undo step.
     const surfaceEdit = (inst: string, update: (d: DeviceRef) => DeviceRef) => {
       const now = performance.now();
@@ -809,6 +813,13 @@ export class Store {
     this.coalesceKey = '';
     this.settle(prev, p);
     this.syncHistory();
+  }
+
+  /** Every project the undo and redo history holds (their samples count as in use). */
+  historyProjects(): Project[] {
+    const out = new Set<Project>();
+    for (const st of [...this.undoStack, ...this.redoStack]) { out.add(st.before); out.add(st.after); }
+    return [...out];
   }
 
   /** Replace the whole project (a variant) as one step, as undo does: the modules hear every param that changed. */

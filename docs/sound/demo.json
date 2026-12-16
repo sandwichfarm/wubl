@@ -1,0 +1,2156 @@
+{
+ "issue": 69,
+ "scenario": "§18",
+ "at": "2026-12-16T09:19:18.738Z",
+ "checks": 38,
+ "failures": 0,
+ "steps": [
+  {
+   "step": "0 project",
+   "tracks": [
+    "WOOD KIT",
+    "SUB",
+    "FELT PIANO",
+    "PAD",
+    "PLUCK",
+    "6"
+   ],
+   "bpm": 112,
+   "key": "D# minor",
+   "pluck_module": "prism"
+  },
+  {
+   "step": "1 providers",
+   "tool": "sound",
+   "input": {
+    "action": "providers"
+   },
+   "result": {
+    "providers": [
+     {
+      "id": "wubl-procedural",
+      "name": "wubl procedural (this machine)",
+      "enabled": true,
+      "ready": true,
+      "execution": "local",
+      "cost": "free",
+      "max_duration_seconds": 30,
+      "max_candidates": 8,
+      "features": {
+       "text_to_audio": "prompt",
+       "audio_conditioning": "none",
+       "pitch": "native",
+       "duration": "native",
+       "seed": "native",
+       "negative_prompt": "none",
+       "variations": "native",
+       "multisample": "native",
+       "refinement": "native",
+       "cancellation": "native",
+       "loop": "native"
+      },
+      "types": [
+       "one-shot",
+       "pitched-one-shot",
+       "percussion",
+       "sustained",
+       "texture",
+       "foley",
+       "transition",
+       "loop",
+       "… 2 more"
+      ],
+      "licence": {
+       "license": "own",
+       "commercial_use": "yes",
+       "attribution_required": "no",
+       "basis": "synthesised on this machine by wubl's own code from your brief (no training data, no samples)"
+      }
+     }
+    ],
+    "permissions": {
+     "remote_allowed": false,
+     "audio_sharing": false,
+     "max_candidates": 8,
+     "max_duration_seconds": 30
+    }
+   }
+  },
+  {
+   "step": "2 estimate",
+   "tool": "sound",
+   "input": {
+    "action": "estimate",
+    "type": "pitched-one-shot",
+    "name": "porcelain wood",
+    "description": "A softly struck porcelain-and-wood percussion instrument with an intimate, warm character, a short natural decay and minimal low-frequency energy. It should complement the felt piano and be suitable for layering with a synthesised pluck.",
+    "character": [
+     "porcelain",
+     "wood",
+     "warm",
+     "intimate"
+    ],
+    "candidates": 4,
+    "root_note": "D#4",
+    "decay_ms": [
+     150,
+     600
+    ],
+    "isolated": true,
+    "dry": true,
+    "natural_decay": true,
+    "context": {
+     "include_key": true,
+     "include_tempo": true,
+     "complement_tracks": [
+      3
+     ],
+     "avoid_masking_tracks": [
+      2
+     ]
+    }
+   },
+   "result": {
+    "provider": "wubl-procedural",
+    "feasibility": [
+     {
+      "feature": "pitch",
+      "outcome": "guaranteed"
+     },
+     {
+      "feature": "duration",
+      "outcome": "guaranteed"
+     },
+     {
+      "feature": "envelope",
+      "outcome": "guaranteed",
+      "note": "attack and decay are measured afterwards and reported against the brief"
+     },
+     {
+      "feature": "constraints",
+      "outcome": "requested-only",
+      "note": "dry, isolated and the negative prompt are requested; wubl checks noise, silence and tails afterwards but cannot prove there is no reverb or background"
+     }
+    ],
+    "estimate": {
+     "cost": 0,
+     "unit": "free",
+     "seconds": 0.2,
+     "basis": "local synthesis: nothing is sent and nothing is charged"
+    },
+    "would_send": {
+     "prompt": "A softly struck porcelain-and-wood percussion instrument with an intimate, warm character, a short natural decay and minimal low-frequency energy. It should complement the felt piano and be suitable for layering with a synthesised pluck. po…",
+     "negative": "room reverb",
+     "count": 4,
+     "duration_seconds": 0.8200000000000001,
+     "seed": 237935327,
+     "audio": false
+    },
+    "licence": {
+     "license": "own",
+     "commercial_use": "yes",
+     "attribution_required": "no",
+     "basis": "synthesised on this machine by wubl's own code from your brief (no training data, no samples)"
+    },
+    "sounds": 4,
+    "note": "free: commissioning starts at once"
+   }
+  },
+  {
+   "step": "3 commission",
+   "tool": "sound",
+   "input": {
+    "action": "commission",
+    "provider": "auto",
+    "type": "pitched-one-shot",
+    "name": "porcelain wood",
+    "description": "A softly struck porcelain-and-wood percussion instrument with an intimate, warm character, a short natural decay and minimal low-frequency energy. It should complement the felt piano and be suitable for layering with a synthesised pluck.",
+    "character": [
+     "porcelain",
+     "wood",
+     "warm",
+     "intimate"
+    ],
+    "candidates": 4,
+    "root_note": "D#4",
+    "decay_ms": [
+     150,
+     600
+    ],
+    "isolated": true,
+    "dry": true,
+    "natural_decay": true,
+    "context": {
+     "include_key": true,
+     "include_tempo": true,
+     "complement_tracks": [
+      3
+     ],
+     "avoid_masking_tracks": [
+      2
+     ]
+    }
+   },
+   "result": {
+    "ok": true,
+    "job": "snd_0002",
+    "status": "generating",
+    "provider": "wubl-procedural",
+    "name": "porcelain wood",
+    "type": "pitched-one-shot",
+    "by": "agent",
+    "requested_candidates": 4,
+    "completed_candidates": 0,
+    "estimate": {
+     "cost": 0,
+     "unit": "free",
+     "seconds": 0
+    },
+    "licence": "own (commercial use: yes)",
+    "estimated_remaining_seconds": 0,
+    "feasibility": [
+     {
+      "feature": "constraints",
+      "outcome": "requested-only",
+      "note": "dry, isolated and the negative prompt are requested; wubl checks noise, silence and tails afterwards but cannot prove there is no reverb or background"
+     }
+    ]
+   }
+  },
+  {
+   "step": "4 meanwhile",
+   "tool": "get_session",
+   "commission_returned_status": "generating",
+   "commission_returned_ms": 1,
+   "job_status_after_get_session": "generating"
+  },
+  {
+   "step": "5 status",
+   "tool": "sound",
+   "input": {
+    "action": "status",
+    "job": "snd_0002",
+    "wait_seconds": 60
+   },
+   "result": {
+    "job": "snd_0002",
+    "status": "ready",
+    "provider": "wubl-procedural",
+    "name": "porcelain wood",
+    "type": "pitched-one-shot",
+    "by": "agent",
+    "requested_candidates": 4,
+    "completed_candidates": 4,
+    "estimate": {
+     "cost": 0,
+     "unit": "free",
+     "seconds": 0
+    },
+    "licence": "own (commercial use: yes)",
+    "candidates": [
+     {
+      "id": "snd_0002_01",
+      "status": "ready",
+      "duration_seconds": 0.82,
+      "detected_note": "D#4",
+      "tuning_error_cents": 0,
+      "pitch_confidence": 1,
+      "peak_dbfs": -1.9,
+      "attack_ms": 5,
+      "decay_ms": 290,
+      "true_peak_dbtp": -1.9,
+      "noise_floor_db": -113,
+      "brightness": 0.2,
+      "issues": []
+     },
+     {
+      "id": "snd_0002_02",
+      "status": "ready",
+      "duration_seconds": 0.82,
+      "detected_note": "D#4",
+      "tuning_error_cents": 0,
+      "pitch_confidence": 1,
+      "peak_dbfs": -1.9,
+      "attack_ms": 5,
+      "decay_ms": 290,
+      "true_peak_dbtp": -1.9,
+      "noise_floor_db": -113,
+      "brightness": 0.2,
+      "issues": []
+     },
+     {
+      "id": "snd_0002_03",
+      "status": "ready",
+      "duration_seconds": 0.82,
+      "detected_note": "D#4",
+      "tuning_error_cents": 0,
+      "pitch_confidence": 1,
+      "peak_dbfs": -1.9,
+      "attack_ms": 5,
+      "decay_ms": 285,
+      "true_peak_dbtp": -1.9,
+      "noise_floor_db": -113,
+      "brightness": 0.2,
+      "issues": []
+     },
+     {
+      "id": "snd_0002_04",
+      "status": "ready",
+      "duration_seconds": 0.82,
+      "detected_note": "D#4",
+      "tuning_error_cents": 0,
+      "pitch_confidence": 1,
+      "peak_dbfs": -1.9,
+      "attack_ms": 5,
+      "decay_ms": 290,
+      "true_peak_dbtp": -1.9,
+      "noise_floor_db": -113,
+      "brightness": 0.2,
+      "issues": []
+     }
+    ]
+   }
+  },
+  {
+   "step": "6 analyse",
+   "tool": "sound",
+   "input": {
+    "action": "analyse",
+    "candidate": "snd_0002_01"
+   },
+   "result": {
+    "candidate": "snd_0002_01",
+    "measurements": {
+     "seconds": 0.82,
+     "sound_ms": 300,
+     "lead_silence_ms": 0,
+     "tail_silence_ms": 425,
+     "peak_dbfs": -1.9,
+     "lufs": -17.2,
+     "attack_ms": 5,
+     "decay_ms": 290,
+     "transient": 0.76,
+     "centroid_hz": 313,
+     "brightness": 0.2,
+     "noisiness": 0,
+     "noise_floor": 0,
+     "bands": {
+      "sub": -97,
+      "bass": -64.3,
+      "low_mid": 0,
+      "mid": -22.7,
+      "high_mid": -45.7,
+      "presence": -103.4,
+      "air": -103.5
+     },
+     "width": 0,
+     "fundamental_hz": 311.1,
+     "root": 63,
+     "root_note": "D#4",
+     "cents": 0,
+     "pitch_confidence": 1,
+     "pitch_source": "yin",
+     "key": null,
+     "key_confidence": null,
+     "bpm": null,
+     "onsets": 1,
+     "tonal": 1,
+     "kind": "one-shot",
+     "category": "keys",
+     "category_confidence": 0.4,
+     "character": [
+      "dark",
+      "punchy",
+      "tonal",
+      "mono",
+      "clean"
+     ],
+     "true_peak_dbtp": -1.9,
+     "rms_dbfs": -19.7,
+     "dc_offset_db": -208,
+     "clipped_samples": 0,
+     "noise_floor_db": -113,
+     "pitch_stability_cents": 0,
+     "transient_count": 1,
+     "correlation": 1,
+     "truncated_tail": false,
+     "loop_points": [
+      0.568,
+      0.555,
+      0.564
+     ]
+    },
+    "headline": {
+     "duration_seconds": 0.82,
+     "detected_note": "D#4",
+     "tuning_error_cents": 0,
+     "pitch_confidence": 1,
+     "peak_dbfs": -1.9,
+     "attack_ms": 5,
+     "decay_ms": 290,
+     "true_peak_dbtp": -1.9,
+     "noise_floor_db": -113,
+     "brightness": 0.2
+    }
+   }
+  },
+  {
+   "step": "6 validate",
+   "tool": "sound",
+   "input": {
+    "action": "validate",
+    "candidate": "snd_0002_01"
+   },
+   "result": {
+    "candidate": "snd_0002_01",
+    "brief": {
+     "root_note": "D#4",
+     "duration_seconds": null,
+     "attack_ms": null,
+     "decay_ms": [
+      150,
+      600
+     ]
+    },
+    "validation": {
+     "pitch": {
+      "verdict": "pass",
+      "hard": true,
+      "why": "+0 cents"
+     },
+     "duration": {
+      "verdict": "pass",
+      "hard": false,
+      "why": "0.82 s"
+     },
+     "clipping": {
+      "verdict": "pass",
+      "hard": true
+     },
+     "dc_offset": {
+      "verdict": "pass",
+      "hard": false
+     },
+     "tail": {
+      "verdict": "pass",
+      "hard": true
+     },
+     "noise": {
+      "verdict": "not_applicable",
+      "hard": false,
+      "why": "-113 dBFS (noise was not ruled out by the brief)"
+     },
+     "decay": {
+      "verdict": "pass",
+      "hard": false,
+      "why": "290 ms"
+     }
+    },
+    "issues": [],
+    "suggested_fixes": [],
+    "artistic_character": "requires_judgement"
+   }
+  },
+  {
+   "step": "6 analyse",
+   "tool": "sound",
+   "input": {
+    "action": "analyse",
+    "candidate": "snd_0002_02"
+   },
+   "result": {
+    "candidate": "snd_0002_02",
+    "measurements": {
+     "seconds": 0.82,
+     "sound_ms": 300,
+     "lead_silence_ms": 0,
+     "tail_silence_ms": 425,
+     "peak_dbfs": -1.9,
+     "lufs": -17.5,
+     "attack_ms": 5,
+     "decay_ms": 290,
+     "transient": 0.77,
+     "centroid_hz": 315,
+     "brightness": 0.2,
+     "noisiness": 0,
+     "noise_floor": 0,
+     "bands": {
+      "sub": -99.6,
+      "bass": -64.3,
+      "low_mid": -0.1,
+      "mid": -19,
+      "high_mid": -41.3,
+      "presence": -100.6,
+      "air": -102.6
+     },
+     "width": 0,
+     "fundamental_hz": 311.1,
+     "root": 63,
+     "root_note": "D#4",
+     "cents": 0,
+     "pitch_confidence": 1,
+     "pitch_source": "yin",
+     "key": null,
+     "key_confidence": null,
+     "bpm": null,
+     "onsets": 1,
+     "tonal": 1,
+     "kind": "one-shot",
+     "category": "keys",
+     "category_confidence": 0.4,
+     "character": [
+      "dark",
+      "punchy",
+      "tonal",
+      "mono",
+      "clean"
+     ],
+     "true_peak_dbtp": -1.9,
+     "rms_dbfs": -20,
+     "dc_offset_db": -206,
+     "clipped_samples": 0,
+     "noise_floor_db": -113,
+     "pitch_stability_cents": 0,
+     "transient_count": 1,
+     "correlation": 1,
+     "truncated_tail": false,
+     "loop_points": [
+      0.817,
+      0.814,
+      0.804
+     ]
+    },
+    "headline": {
+     "duration_seconds": 0.82,
+     "detected_note": "D#4",
+     "tuning_error_cents": 0,
+     "pitch_confidence": 1,
+     "peak_dbfs": -1.9,
+     "attack_ms": 5,
+     "decay_ms": 290,
+     "true_peak_dbtp": -1.9,
+     "noise_floor_db": -113,
+     "brightness": 0.2
+    }
+   }
+  },
+  {
+   "step": "6 validate",
+   "tool": "sound",
+   "input": {
+    "action": "validate",
+    "candidate": "snd_0002_02"
+   },
+   "result": {
+    "candidate": "snd_0002_02",
+    "brief": {
+     "root_note": "D#4",
+     "duration_seconds": null,
+     "attack_ms": null,
+     "decay_ms": [
+      150,
+      600
+     ]
+    },
+    "validation": {
+     "pitch": {
+      "verdict": "pass",
+      "hard": true,
+      "why": "+0 cents"
+     },
+     "duration": {
+      "verdict": "pass",
+      "hard": false,
+      "why": "0.82 s"
+     },
+     "clipping": {
+      "verdict": "pass",
+      "hard": true
+     },
+     "dc_offset": {
+      "verdict": "pass",
+      "hard": false
+     },
+     "tail": {
+      "verdict": "pass",
+      "hard": true
+     },
+     "noise": {
+      "verdict": "not_applicable",
+      "hard": false,
+      "why": "-113 dBFS (noise was not ruled out by the brief)"
+     },
+     "decay": {
+      "verdict": "pass",
+      "hard": false,
+      "why": "290 ms"
+     }
+    },
+    "issues": [],
+    "suggested_fixes": [],
+    "artistic_character": "requires_judgement"
+   }
+  },
+  {
+   "step": "6 analyse",
+   "tool": "sound",
+   "input": {
+    "action": "analyse",
+    "candidate": "snd_0002_03"
+   },
+   "result": {
+    "candidate": "snd_0002_03",
+    "measurements": {
+     "seconds": 0.82,
+     "sound_ms": 295,
+     "lead_silence_ms": 0,
+     "tail_silence_ms": 425,
+     "peak_dbfs": -1.9,
+     "lufs": -17.2,
+     "attack_ms": 5,
+     "decay_ms": 285,
+     "transient": 0.77,
+     "centroid_hz": 315,
+     "brightness": 0.2,
+     "noisiness": 0,
+     "noise_floor": 0,
+     "bands": {
+      "sub": -98.3,
+      "bass": -64.4,
+      "low_mid": 0,
+      "mid": -20.2,
+      "high_mid": -45.1,
+      "presence": -100.1,
+      "air": -103.1
+     },
+     "width": 0,
+     "fundamental_hz": 311.1,
+     "root": 63,
+     "root_note": "D#4",
+     "cents": 0,
+     "pitch_confidence": 1,
+     "pitch_source": "yin",
+     "key": null,
+     "key_confidence": null,
+     "bpm": null,
+     "onsets": 1,
+     "tonal": 1,
+     "kind": "one-shot",
+     "category": "keys",
+     "category_confidence": 0.4,
+     "character": [
+      "dark",
+      "punchy",
+      "tonal",
+      "mono",
+      "clean"
+     ],
+     "true_peak_dbtp": -1.9,
+     "rms_dbfs": -19.8,
+     "dc_offset_db": -217,
+     "clipped_samples": 0,
+     "noise_floor_db": -113,
+     "pitch_stability_cents": 0,
+     "transient_count": 1,
+     "correlation": 1,
+     "truncated_tail": false,
+     "loop_points": [
+      0.819,
+      0.816,
+      0.813
+     ]
+    },
+    "headline": {
+     "duration_seconds": 0.82,
+     "detected_note": "D#4",
+     "tuning_error_cents": 0,
+     "pitch_confidence": 1,
+     "peak_dbfs": -1.9,
+     "attack_ms": 5,
+     "decay_ms": 285,
+     "true_peak_dbtp": -1.9,
+     "noise_floor_db": -113,
+     "brightness": 0.2
+    }
+   }
+  },
+  {
+   "step": "6 validate",
+   "tool": "sound",
+   "input": {
+    "action": "validate",
+    "candidate": "snd_0002_03"
+   },
+   "result": {
+    "candidate": "snd_0002_03",
+    "brief": {
+     "root_note": "D#4",
+     "duration_seconds": null,
+     "attack_ms": null,
+     "decay_ms": [
+      150,
+      600
+     ]
+    },
+    "validation": {
+     "pitch": {
+      "verdict": "pass",
+      "hard": true,
+      "why": "+0 cents"
+     },
+     "duration": {
+      "verdict": "pass",
+      "hard": false,
+      "why": "0.82 s"
+     },
+     "clipping": {
+      "verdict": "pass",
+      "hard": true
+     },
+     "dc_offset": {
+      "verdict": "pass",
+      "hard": false
+     },
+     "tail": {
+      "verdict": "pass",
+      "hard": true
+     },
+     "noise": {
+      "verdict": "not_applicable",
+      "hard": false,
+      "why": "-113 dBFS (noise was not ruled out by the brief)"
+     },
+     "decay": {
+      "verdict": "pass",
+      "hard": false,
+      "why": "285 ms"
+     }
+    },
+    "issues": [],
+    "suggested_fixes": [],
+    "artistic_character": "requires_judgement"
+   }
+  },
+  {
+   "step": "6 analyse",
+   "tool": "sound",
+   "input": {
+    "action": "analyse",
+    "candidate": "snd_0002_04"
+   },
+   "result": {
+    "candidate": "snd_0002_04",
+    "measurements": {
+     "seconds": 0.82,
+     "sound_ms": 300,
+     "lead_silence_ms": 0,
+     "tail_silence_ms": 420,
+     "peak_dbfs": -1.9,
+     "lufs": -16.7,
+     "attack_ms": 5,
+     "decay_ms": 290,
+     "transient": 0.76,
+     "centroid_hz": 314,
+     "brightness": 0.2,
+     "noisiness": 0,
+     "noise_floor": 0,
+     "bands": {
+      "sub": -99.8,
+      "bass": -64.3,
+      "low_mid": 0,
+      "mid": -20.7,
+      "high_mid": -46.4,
+      "presence": -101.9,
+      "air": -103.5
+     },
+     "width": 0,
+     "fundamental_hz": 311.2,
+     "root": 63,
+     "root_note": "D#4",
+     "cents": 0,
+     "pitch_confidence": 1,
+     "pitch_source": "yin",
+     "key": null,
+     "key_confidence": null,
+     "bpm": null,
+     "onsets": 1,
+     "tonal": 1,
+     "kind": "one-shot",
+     "category": "keys",
+     "category_confidence": 0.4,
+     "character": [
+      "dark",
+      "punchy",
+      "tonal",
+      "mono",
+      "clean"
+     ],
+     "true_peak_dbtp": -1.9,
+     "rms_dbfs": -19.3,
+     "dc_offset_db": -202,
+     "clipped_samples": 0,
+     "noise_floor_db": -113,
+     "pitch_stability_cents": 0,
+     "transient_count": 1,
+     "correlation": 1,
+     "truncated_tail": false,
+     "loop_points": [
+      0.625,
+      0.622,
+      0.635
+     ]
+    },
+    "headline": {
+     "duration_seconds": 0.82,
+     "detected_note": "D#4",
+     "tuning_error_cents": 0,
+     "pitch_confidence": 1,
+     "peak_dbfs": -1.9,
+     "attack_ms": 5,
+     "decay_ms": 290,
+     "true_peak_dbtp": -1.9,
+     "noise_floor_db": -113,
+     "brightness": 0.2
+    }
+   }
+  },
+  {
+   "step": "6 validate",
+   "tool": "sound",
+   "input": {
+    "action": "validate",
+    "candidate": "snd_0002_04"
+   },
+   "result": {
+    "candidate": "snd_0002_04",
+    "brief": {
+     "root_note": "D#4",
+     "duration_seconds": null,
+     "attack_ms": null,
+     "decay_ms": [
+      150,
+      600
+     ]
+    },
+    "validation": {
+     "pitch": {
+      "verdict": "pass",
+      "hard": true,
+      "why": "+0 cents"
+     },
+     "duration": {
+      "verdict": "pass",
+      "hard": false,
+      "why": "0.82 s"
+     },
+     "clipping": {
+      "verdict": "pass",
+      "hard": true
+     },
+     "dc_offset": {
+      "verdict": "pass",
+      "hard": false
+     },
+     "tail": {
+      "verdict": "pass",
+      "hard": true
+     },
+     "noise": {
+      "verdict": "not_applicable",
+      "hard": false,
+      "why": "-113 dBFS (noise was not ruled out by the brief)"
+     },
+     "decay": {
+      "verdict": "pass",
+      "hard": false,
+      "why": "290 ms"
+     }
+    },
+    "issues": [],
+    "suggested_fixes": [],
+    "artistic_character": "requires_judgement"
+   }
+  },
+  {
+   "step": "6 measurements",
+   "candidates": [
+    {
+     "id": "snd_0002_01",
+     "tuning_error_cents": 0,
+     "detected_note": "D#4",
+     "decay_ms": 290,
+     "attack_ms": 5,
+     "peak_dbfs": -1.9,
+     "issues": []
+    },
+    {
+     "id": "snd_0002_02",
+     "tuning_error_cents": 0,
+     "detected_note": "D#4",
+     "decay_ms": 290,
+     "attack_ms": 5,
+     "peak_dbfs": -1.9,
+     "issues": []
+    },
+    {
+     "id": "snd_0002_03",
+     "tuning_error_cents": 0,
+     "detected_note": "D#4",
+     "decay_ms": 285,
+     "attack_ms": 5,
+     "peak_dbfs": -1.9,
+     "issues": []
+    },
+    {
+     "id": "snd_0002_04",
+     "tuning_error_cents": 0,
+     "detected_note": "D#4",
+     "decay_ms": 290,
+     "attack_ms": 5,
+     "peak_dbfs": -1.9,
+     "issues": []
+    }
+   ]
+  },
+  {
+   "step": "7 reject",
+   "tool": "sound",
+   "input": {
+    "action": "reject",
+    "candidates_ids": [
+     "snd_0002_01"
+    ]
+   },
+   "result": {
+    "ok": true,
+    "rejected": [
+     "snd_0002_01"
+    ]
+   }
+  },
+  {
+   "step": "7 why",
+   "rejected": "snd_0002_01",
+   "why": "all passed validation; largest tuning error 0 cents"
+  },
+  {
+   "step": "8 preview",
+   "tool": "sound",
+   "input": {
+    "action": "preview",
+    "candidate": "snd_0002_02",
+    "notes": [
+     "D#4"
+    ],
+    "attach": [
+     "audio"
+    ]
+   },
+   "result": {
+    "candidate": "snd_0002_02",
+    "played": "D#4 at velocity 0.8",
+    "seconds": 0.82,
+    "duration_seconds": 0.82,
+    "detected_note": "D#4",
+    "tuning_error_cents": 0,
+    "pitch_confidence": 1,
+    "peak_dbfs": -1.9,
+    "attack_ms": 5,
+    "decay_ms": 290,
+    "true_peak_dbtp": -1.9,
+    "noise_floor_db": -113,
+    "brightness": 0.2
+   }
+  },
+  {
+   "step": "8 compare isolated",
+   "tool": "sound",
+   "input": {
+    "action": "compare",
+    "candidates_ids": [
+     "snd_0002_02",
+     "snd_0002_03",
+     "snd_0002_04"
+    ]
+   },
+   "result": {
+    "loudness_matched": true,
+    "results": [
+     {
+      "candidate": "snd_0002_02",
+      "lufs": -17.5,
+      "true_peak_dbtp": -1.9,
+      "centroid_hz": 315,
+      "onsets": 1
+     },
+     {
+      "candidate": "snd_0002_03",
+      "lufs": -17.2,
+      "true_peak_dbtp": -1.9,
+      "centroid_hz": 315,
+      "onsets": 1,
+      "versus_first": {
+       "gain_match_db": -0.2,
+       "bands_delta_db": {
+        "mid": -1.1,
+        "high_mid": -3.8
+       },
+       "difference_db": 1.8
+      }
+     },
+     {
+      "candidate": "snd_0002_04",
+      "lufs": -16.7,
+      "true_peak_dbtp": -1.9,
+      "centroid_hz": 314,
+      "onsets": 1,
+      "versus_first": {
+       "gain_match_db": -0.7,
+       "bands_delta_db": {
+        "mid": -1.6,
+        "high_mid": -5
+       },
+       "difference_db": 5.2
+      }
+     }
+    ]
+   }
+  },
+  {
+   "step": "8 compare in context",
+   "tool": "sound",
+   "input": {
+    "action": "compare",
+    "candidates_ids": [
+     "snd_0002_02",
+     "snd_0002_03",
+     "snd_0002_04"
+    ],
+    "range": {
+     "bars": [
+      1,
+      4
+     ]
+    },
+    "track": 5,
+    "mode": "layer"
+   },
+   "result": {
+    "range": "as it is",
+    "baseline": "r1",
+    "mode": "layer",
+    "reference_track": 5,
+    "results": [
+     {
+      "candidate": "snd_0002_02",
+      "render": "r2",
+      "relative_level_db": -8.2,
+      "true_peak_delta_db": 0,
+      "mix_lufs_delta": -0.1,
+      "balance_change_db": {
+       "sub": -0.6,
+       "bass": -0.5,
+       "air": -0.6
+      },
+      "width_delta": 0,
+      "crest_delta_db": 0.3,
+      "masking": [],
+      "rhythm": {
+       "onsets": 28,
+       "median_offset_ms": 0.3
+      },
+      "stereo_compatible": "yes"
+     },
+     {
+      "candidate": "snd_0002_03",
+      "render": "r3",
+      "relative_level_db": -8.3,
+      "true_peak_delta_db": 0.6,
+      "mix_lufs_delta": 0,
+      "balance_change_db": {
+       "sub": -0.6,
+       "bass": -0.6,
+       "high_mid": -0.6
+      },
+      "width_delta": 0,
+      "crest_delta_db": 1.1,
+      "masking": [],
+      "rhythm": {
+       "onsets": 27,
+       "median_offset_ms": 0.2
+      },
+      "stereo_compatible": "yes",
+      "matched_gain_db": -0.3
+     },
+     {
+      "candidate": "snd_0002_04",
+      "render": "r4",
+      "relative_level_db": -8.3,
+      "true_peak_delta_db": 0.2,
+      "mix_lufs_delta": 0.3,
+      "balance_change_db": {
+       "sub": -0.9,
+       "bass": -0.9,
+       "high_mid": -1,
+       "presence": -0.6,
+       "air": -0.7
+      },
+      "width_delta": -0.01,
+      "crest_delta_db": 0.7,
+      "masking": [],
+      "rhythm": {
+       "onsets": 27,
+       "median_offset_ms": 0.2
+      },
+      "stereo_compatible": "yes",
+      "matched_gain_db": -0.8
+     }
+    ],
+    "project_restored": true
+   }
+  },
+  {
+   "step": "9 refine",
+   "tool": "sound",
+   "input": {
+    "action": "refine",
+    "candidate": "snd_0002_02",
+    "instruction": "a little shorter and a touch brighter, same porcelain-and-wood body",
+    "preserve": [
+     "timbre",
+     "pitch"
+    ],
+    "changes": {
+     "decay_ms": [
+      120,
+      350
+     ],
+     "character": [
+      "porcelain",
+      "wood",
+      "warm",
+      "intimate",
+      "bright"
+     ]
+    },
+    "candidates": 2
+   },
+   "result": {
+    "ok": true,
+    "job": "snd_0003",
+    "status": "generating",
+    "provider": "wubl-procedural",
+    "name": "porcelain wood",
+    "type": "pitched-one-shot",
+    "by": "agent",
+    "requested_candidates": 2,
+    "completed_candidates": 0,
+    "estimate": {
+     "cost": 0,
+     "unit": "free",
+     "seconds": 0
+    },
+    "refines": "snd_0002_02",
+    "method": "seeded-regeneration",
+    "licence": "own (commercial use: yes)",
+    "preserves_timbre": "yes for this provider: same partials and material, changed only by the brief"
+   }
+  },
+  {
+   "step": "9 refine status",
+   "tool": "sound",
+   "input": {
+    "action": "status",
+    "job": "snd_0003",
+    "wait_seconds": 60
+   },
+   "result": {
+    "job": "snd_0003",
+    "status": "ready",
+    "provider": "wubl-procedural",
+    "name": "porcelain wood",
+    "type": "pitched-one-shot",
+    "by": "agent",
+    "requested_candidates": 2,
+    "completed_candidates": 2,
+    "estimate": {
+     "cost": 0,
+     "unit": "free",
+     "seconds": 0
+    },
+    "refines": "snd_0002_02",
+    "method": "seeded-regeneration",
+    "licence": "own (commercial use: yes)",
+    "candidates": [
+     {
+      "id": "snd_0003_01",
+      "status": "ready",
+      "parent": "snd_0002_02",
+      "method": "seeded-regeneration",
+      "change": "a little shorter and a touch brighter, same porcelain-and-wood body",
+      "duration_seconds": 0.57,
+      "detected_note": "D#4",
+      "tuning_error_cents": 4,
+      "pitch_confidence": 0.96,
+      "peak_dbfs": -1.9,
+      "attack_ms": 5,
+      "decay_ms": 180,
+      "true_peak_dbtp": -1.9,
+      "noise_floor_db": -124,
+      "brightness": 0.2,
+      "issues": []
+     },
+     {
+      "id": "snd_0003_02",
+      "status": "ready",
+      "parent": "snd_0002_02",
+      "method": "seeded-regeneration",
+      "change": "a little shorter and a touch brighter, same porcelain-and-wood body",
+      "duration_seconds": 0.57,
+      "detected_note": "D#4",
+      "tuning_error_cents": 3,
+      "pitch_confidence": 0.96,
+      "peak_dbfs": -1.9,
+      "attack_ms": 5,
+      "decay_ms": 180,
+      "true_peak_dbtp": -1.9,
+      "noise_floor_db": -125,
+      "brightness": 0.2,
+      "issues": []
+     }
+    ]
+   }
+  },
+  {
+   "step": "9 list (lineage)",
+   "tool": "sound",
+   "input": {
+    "action": "list"
+   },
+   "result": {
+    "commissions": [
+     {
+      "job": "snd_0003",
+      "status": "ready",
+      "name": "porcelain wood",
+      "provider": "wubl-procedural",
+      "candidates": 2,
+      "adopted": [],
+      "refines": "snd_0002_02"
+     },
+     {
+      "job": "snd_0002",
+      "status": "ready",
+      "name": "porcelain wood",
+      "provider": "wubl-procedural",
+      "candidates": 4,
+      "adopted": []
+     }
+    ],
+    "lineage": [
+     {
+      "job": "snd_0002",
+      "tree": [
+       {
+        "candidate": "snd_0002_01",
+        "status": "rejected",
+        "children": []
+       },
+       {
+        "candidate": "snd_0002_02",
+        "status": "ready",
+        "children": [
+         {
+          "candidate": "snd_0003_01",
+          "status": "ready",
+          "note": "a little shorter and a touch brighter, same porcelain-and-wood body",
+          "method": "seeded-regeneration",
+          "children": []
+         },
+         {
+          "candidate": "snd_0003_02",
+          "status": "ready",
+          "note": "a little shorter and a touch brighter, same porcelain-and-wood body",
+          "method": "seeded-regeneration",
+          "children": []
+         }
+        ]
+       },
+       {
+        "candidate": "snd_0002_03",
+        "status": "ready",
+        "children": []
+       },
+       {
+        "candidate": "snd_0002_04",
+        "status": "ready",
+        "children": []
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "step": "10 adopt",
+   "tool": "sound",
+   "input": {
+    "action": "adopt",
+    "candidates_ids": [
+     "snd_0003_01"
+    ],
+    "name": "porcelain wood D#4"
+   },
+   "result": {
+    "ok": true,
+    "adopted": [
+     {
+      "candidate": "snd_0003_01",
+      "sample": "sha256:476c72f9ced09f1896ad87ee6c35dab51ed443f891ecf9aec6bd078a9a06107f",
+      "name": "porcelain wood D#4"
+     }
+    ],
+    "note": "in the sample library now (sample info shows its provenance)"
+   }
+  },
+  {
+   "step": "11-12 map layer_with pluck",
+   "tool": "sound",
+   "input": {
+    "action": "map",
+    "candidates_ids": [
+     "snd_0003_01"
+    ],
+    "layer_with": 5,
+    "layout": "pitched"
+   },
+   "result": {
+    "ok": true,
+    "track": 6,
+    "layout": "pitched layer",
+    "zones": 1,
+    "layered_with": 5,
+    "note": "track 6 is new: it plays track 5's notes with the sound; track 5 is unchanged. Undo removes it."
+   }
+  },
+  {
+   "step": "13 render_preview",
+   "tool": "render_preview",
+   "input": {
+    "range": {
+     "bars": [
+      1,
+      4
+     ]
+    }
+   },
+   "result": {
+    "render": "r5",
+    "label": "bars 1–4",
+    "seconds": 8.57,
+    "render_ms": 377,
+    "first_bar": 1,
+    "master": {
+     "lufs": -17.8,
+     "short_term_max_lufs": -16.7,
+     "range_lu": 1,
+     "true_peak_dbtp": -3.7,
+     "crest_db": 15.8,
+     "correlation": 0.95,
+     "width": 0.03,
+     "mono_loss_db": -0.1,
+     "bands_db": {
+      "sub": -9.6,
+      "bass": -4.5,
+      "low_mid": -11.8,
+      "mid": -3.3,
+      "high_mid": -24,
+      "presence": -33.8,
+      "air": -30.1
+     },
+     "centroid_hz": 433
+    },
+    "lufs_per_bar": [
+     -16.7,
+     -17.8,
+     -17.8,
+     -18.9
+    ],
+    "tracks": [
+     {
+      "track": 1,
+      "name": "WOOD KIT",
+      "lufs": -20.5,
+      "peak_dbfs": -9.8,
+      "centroid_hz": 175
+     },
+     {
+      "track": 2,
+      "name": "SUB",
+      "lufs": -27.4,
+      "peak_dbfs": -19,
+      "centroid_hz": 134
+     },
+     {
+      "track": 3,
+      "name": "FELT PIANO",
+      "lufs": -32.7,
+      "peak_dbfs": -19.4,
+      "centroid_hz": 460
+     },
+     {
+      "track": 4,
+      "name": "PAD",
+      "lufs": -31.6,
+      "peak_dbfs": -22,
+      "centroid_hz": 292
+     },
+     {
+      "track": 5,
+      "name": "PLUCK",
+      "lufs": -20.8,
+      "peak_dbfs": -11.2,
+      "centroid_hz": 714
+     },
+     {
+      "track": 6,
+      "name": "PLUCK + porcelain wood D#4",
+      "lufs": -30.8,
+      "peak_dbfs": -14.2,
+      "centroid_hz": 742
+     }
+    ],
+    "masking": [
+     {
+      "a": "1 WOOD KIT",
+      "b": "2 SUB",
+      "band": "sub",
+      "bars": "1–4",
+      "severity": 0.79
+     },
+     {
+      "a": "1 WOOD KIT",
+      "b": "2 SUB",
+      "band": "bass",
+      "bars": "1–4",
+      "severity": 0.79
+     },
+     {
+      "a": "1 WOOD KIT",
+      "b": "4 PAD",
+      "band": "bass",
+      "bars": "1–3",
+      "severity": 0.58
+     },
+     {
+      "a": "2 SUB",
+      "b": "4 PAD",
+      "band": "bass",
+      "bars": "1–3",
+      "severity": 0.45
+     }
+    ],
+    "assessment": {
+     "judged_against": "general (no genre in the brief)",
+     "passage": "8.6 s, 4 bars",
+     "caveats": {
+      "lra": "not read: loudness range needs 30 s or more of music that changes; this is 8.6 s"
+     },
+     "readings": [
+      {
+       "says": "little top end: 2–20 kHz is −22.7 dB of the energy (usual: -16 to -5)",
+       "confidence": 0.4,
+       "stance": "outside",
+       "basis": "profile general (rough)"
+      },
+      {
+       "says": "500 Hz–2 kHz is −3.3 dB of the energy, more than usual: forward, or honky (usual: -11 to -4)",
+       "confidence": 0.22,
+       "stance": "outside",
+       "basis": "profile general (rough)"
+      },
+      {
+       "says": "1 WOOD KIT and 2 SUB both carry sub in segments 1–4 (overlap 0.79); fine if one is meant to sit under the other",
+       "confidence": 0.55,
+       "stance": "info",
+       "basis": "stems"
+      },
+      {
+       "says": "1 WOOD KIT and 2 SUB both carry bass in segments 1–4 (overlap 0.79); fine if one is meant to sit under the other",
+       "confidence": 0.55,
+       "stance": "info",
+       "basis": "stems"
+      },
+      {
+       "says": "1 WOOD KIT and 4 PAD both carry bass in segments 1–3 (overlap 0.58); fine if one is meant to sit under the other",
+       "confidence": 0.48,
+       "stance": "info",
+       "basis": "stems"
+      }
+     ]
+    },
+    "sound_events": [
+     {
+      "job": "snd_0002",
+      "status": "ready",
+      "summary": "4 of 4 ready"
+     },
+     {
+      "job": "snd_0003",
+      "status": "ready",
+      "summary": "2 of 2 ready"
+     }
+    ]
+   }
+  },
+  {
+   "step": "13 measured",
+   "master": {
+    "lufs": -17.8,
+    "short_term_max_lufs": -16.7,
+    "range_lu": 1,
+    "true_peak_dbtp": -3.7,
+    "crest_db": 15.8,
+    "correlation": 0.95,
+    "width": 0.03,
+    "mono_loss_db": -0.1,
+    "bands_db": {
+     "sub": -9.6,
+     "bass": -4.5,
+     "low_mid": -11.8,
+     "mid": -3.3,
+     "high_mid": -24,
+     "presence": -33.8,
+     "air": -30.1
+    },
+    "centroid_hz": 433
+   },
+   "layer": {
+    "track": 6,
+    "name": "PLUCK + porcelain wood D#4",
+    "lufs": -30.8,
+    "peak_dbfs": -14.2,
+    "centroid_hz": 742
+   },
+   "masking": [
+    {
+     "a": "1 WOOD KIT",
+     "b": "2 SUB",
+     "band": "sub",
+     "bars": "1–4",
+     "severity": 0.79
+    },
+    {
+     "a": "1 WOOD KIT",
+     "b": "2 SUB",
+     "band": "bass",
+     "bars": "1–4",
+     "severity": 0.79
+    },
+    {
+     "a": "1 WOOD KIT",
+     "b": "4 PAD",
+     "band": "bass",
+     "bars": "1–3",
+     "severity": 0.58
+    },
+    {
+     "a": "2 SUB",
+     "b": "4 PAD",
+     "band": "bass",
+     "bars": "1–3",
+     "severity": 0.45
+    }
+   ]
+  },
+  {
+   "step": "14 undo",
+   "tool": "history",
+   "input": {
+    "action": "undo"
+   },
+   "result": {
+    "applied": 25,
+    "redoable": 1,
+    "steps": [
+     {
+      "step": 1,
+      "label": "tempo 112 BPM",
+      "by": "agent",
+      "state": "past",
+      "seconds_ago": 6
+     },
+     {
+      "step": 2,
+      "label": "swap poly → keys · KEYS",
+      "by": "agent",
+      "state": "past",
+      "seconds_ago": 6
+     },
+     {
+      "step": 3,
+      "label": "add prism · 5",
+      "by": "agent",
+      "state": "past",
+      "seconds_ago": 6
+     },
+     {
+      "step": 4,
+      "label": "rename track KIT → WOOD KIT",
+      "by": "agent",
+      "state": "past",
+      "seconds_ago": 5
+     },
+     {
+      "step": 5,
+      "label": "rename track KEYS → FELT PIANO",
+      "by": "agent",
+      "state": "past",
+      "seconds_ago": 5
+     },
+     {
+      "step": 6,
+      "label": "rename track 5 → PLUCK",
+      "by": "agent",
+      "state": "past",
+      "seconds_ago": 5
+     },
+     {
+      "step": 7,
+      "label": "edit",
+      "by": "agent",
+      "state": "past",
+      "seconds_ago": 5
+     },
+     {
+      "step": 8,
+      "label": "edit",
+      "by": "agent",
+      "state": "past",
+      "seconds_ago": 5
+     },
+     "… 18 more"
+    ]
+   }
+  },
+  {
+   "step": "14 redo",
+   "tool": "history",
+   "input": {
+    "action": "redo"
+   },
+   "result": {
+    "applied": 26,
+    "redoable": 0,
+    "steps": [
+     {
+      "step": 1,
+      "label": "tempo 112 BPM",
+      "by": "agent",
+      "state": "past",
+      "seconds_ago": 6
+     },
+     {
+      "step": 2,
+      "label": "swap poly → keys · KEYS",
+      "by": "agent",
+      "state": "past",
+      "seconds_ago": 6
+     },
+     {
+      "step": 3,
+      "label": "add prism · 5",
+      "by": "agent",
+      "state": "past",
+      "seconds_ago": 6
+     },
+     {
+      "step": 4,
+      "label": "rename track KIT → WOOD KIT",
+      "by": "agent",
+      "state": "past",
+      "seconds_ago": 5
+     },
+     {
+      "step": 5,
+      "label": "rename track KEYS → FELT PIANO",
+      "by": "agent",
+      "state": "past",
+      "seconds_ago": 5
+     },
+     {
+      "step": 6,
+      "label": "rename track 5 → PLUCK",
+      "by": "agent",
+      "state": "past",
+      "seconds_ago": 5
+     },
+     {
+      "step": 7,
+      "label": "edit",
+      "by": "agent",
+      "state": "past",
+      "seconds_ago": 5
+     },
+     {
+      "step": 8,
+      "label": "edit",
+      "by": "agent",
+      "state": "past",
+      "seconds_ago": 5
+     },
+     "… 18 more"
+    ]
+   }
+  },
+  {
+   "step": "15 save_version",
+   "tool": "projects",
+   "input": {
+    "action": "save_version",
+    "label": "porcelain layer on the pluck"
+   },
+   "result": {
+    "project": "first wubl",
+    "id": "pmxpx58g9jqr7",
+    "saved": {
+     "version": 1,
+     "label": "porcelain layer on the pluck"
+    }
+   }
+  },
+  {
+   "step": "15 sample info",
+   "tool": "sample",
+   "input": {
+    "action": "info",
+    "sample": "sha256:476c72f9ced09f1896ad87ee6c35dab51ed443f891ecf9aec6bd078a9a06107f"
+   },
+   "result": {
+    "sample": "sha256:476c72f9ced09f1896ad87ee6c35dab51ed443f891ecf9aec6bd078a9a06107f",
+    "name": "porcelain wood D#4",
+    "seconds": 0.57,
+    "traits": {
+     "seconds": 0.57,
+     "sound_ms": 190,
+     "lead_silence_ms": 0,
+     "tail_silence_ms": 320,
+     "peak_dbfs": -1.9,
+     "lufs": -16.4,
+     "attack_ms": 5,
+     "decay_ms": 180,
+     "transient": 0.76,
+     "centroid_hz": 316,
+     "brightness": 0.2,
+     "noisiness": 0,
+     "noise_floor": 0,
+     "width": 0,
+     "fundamental_hz": 311.8,
+     "root": 63,
+     "root_note": "D#4",
+     "cents": 4,
+     "pitch_confidence": 0.96,
+     "pitch_source": "yin",
+     "key": null,
+     "key_confidence": null,
+     "bpm": null,
+     "onsets": 1,
+     "tonal": 0.96,
+     "kind": "one-shot",
+     "category": "keys",
+     "category_confidence": 0.4,
+     "character": [
+      "dark",
+      "punchy",
+      "short",
+      "tonal",
+      "mono",
+      "clean"
+     ],
+     "bands": {
+      "sub": -89.9,
+      "bass": -57,
+      "low_mid": -0.1,
+      "mid": -18.4,
+      "high_mid": -41,
+      "presence": -94.2,
+      "air": -93.8
+     }
+    },
+    "about": {
+     "source": "generated: wubl-procedural (snd_0003)",
+     "license": "own",
+     "tags": [
+      "generated",
+      "porcelain",
+      "wood",
+      "warm",
+      "intimate",
+      "bright"
+     ]
+    },
+    "generated": {
+     "origin": "generated",
+     "provider": "wubl-procedural",
+     "model": "wubl-procedural/1",
+     "commission_id": "snd_0003",
+     "candidate_id": "snd_0003_01",
+     "parent_candidate": "snd_0002_02",
+     "seed": 274274599,
+     "generated_at": "2026-12-16T09:19:11.528Z",
+     "license": "own",
+     "commercial_use": "yes",
+     "attribution_required": "no",
+     "license_basis": "synthesised on this machine by wubl's own code from your brief (no training data, no samples)",
+     "content_hash": "sha256:476c72f9ced09f1896ad87ee6c35dab51ed443f891ecf9aec6bd078a9a06107f",
+     "brief": {
+      "type": "pitched-one-shot",
+      "name": "porcelain wood",
+      "description": "A softly struck porcelain-and-wood percussion instrument with an intimate, warm character, a short natural decay and minimal low-frequency energy. It should complement the felt piano and be suitable for layering with a synthesised pluck. Re…",
+      "character": [
+       "porcelain",
+       "wood",
+       "warm",
+       "intimate",
+       "bright"
+      ],
+      "musical": {
+       "tuning_hz": 440,
+       "root": 63,
+       "root_note": "D#4",
+       "decay_ms": [
+        120,
+        350
+       ]
+      },
+      "constraints": {
+       "isolated": true,
+       "dry": true,
+       "natural_decay": true
+      },
+      "output": {
+       "sample_rate": 48000,
+       "channels": 1,
+       "format": "wav"
+      },
+      "candidates": 2
+     },
+     "prompt": "A softly struck porcelain-and-wood percussion instrument with an intimate, warm character, a short natural decay and minimal low-frequency energy. It should complement the felt piano and be suitable for layering with a synthesised pluck. Re…",
+     "processing_history": []
+    },
+    "used_by": [
+     {
+      "track": 6,
+      "keymap": true
+     }
+    ]
+   }
+  },
+  {
+   "step": "15 stored provenance",
+   "generated": {
+    "origin": "generated",
+    "provider": "wubl-procedural",
+    "model": "wubl-procedural/1",
+    "commission_id": "snd_0003",
+    "candidate_id": "snd_0003_01",
+    "parent_candidate": "snd_0002_02",
+    "seed": 274274599,
+    "generated_at": "2026-12-16T09:19:11.528Z",
+    "license": "own",
+    "commercial_use": "yes",
+    "attribution_required": "no",
+    "license_basis": "synthesised on this machine by wubl's own code from your brief (no training data, no samples)",
+    "content_hash": "sha256:476c72f9ced09f1896ad87ee6c35dab51ed443f891ecf9aec6bd078a9a06107f",
+    "brief": {
+     "type": "pitched-one-shot",
+     "name": "porcelain wood",
+     "description": "A softly struck porcelain-and-wood percussion instrument with an intimate, warm character, a short natural decay and minimal low-frequency energy. It should complement the felt piano and be suitable for layering with a synthesised pluck. Re…",
+     "character": [
+      "porcelain",
+      "wood",
+      "warm",
+      "intimate",
+      "bright"
+     ],
+     "musical": {
+      "tuning_hz": 440,
+      "root": 63,
+      "root_note": "D#4",
+      "decay_ms": [
+       120,
+       350
+      ]
+     },
+     "constraints": {
+      "isolated": true,
+      "dry": true,
+      "natural_decay": true
+     },
+     "output": {
+      "sample_rate": 48000,
+      "channels": 1,
+      "format": "wav"
+     },
+     "candidates": 2
+    },
+    "prompt": "A softly struck porcelain-and-wood percussion instrument with an intimate, warm character, a short natural decay and minimal low-frequency energy. It should complement the felt piano and be suitable for layering with a synthesised pluck. Re…",
+    "processing_history": []
+   }
+  },
+  {
+   "step": "15 list after reload",
+   "tool": "sound",
+   "input": {
+    "action": "list"
+   },
+   "result": {
+    "commissions": [
+     {
+      "job": "snd_0003",
+      "status": "ready",
+      "name": "porcelain wood",
+      "provider": "wubl-procedural",
+      "candidates": 2,
+      "adopted": [
+       "snd_0003_01"
+      ],
+      "refines": "snd_0002_02"
+     },
+     {
+      "job": "snd_0002",
+      "status": "ready",
+      "name": "porcelain wood",
+      "provider": "wubl-procedural",
+      "candidates": 4,
+      "adopted": []
+     }
+    ],
+    "lineage": [
+     {
+      "job": "snd_0002",
+      "tree": [
+       {
+        "candidate": "snd_0002_01",
+        "status": "rejected",
+        "children": []
+       },
+       {
+        "candidate": "snd_0002_02",
+        "status": "ready",
+        "children": [
+         {
+          "candidate": "snd_0003_01",
+          "status": "adopted",
+          "note": "a little shorter and a touch brighter, same porcelain-and-wood body",
+          "method": "seeded-regeneration",
+          "children": []
+         },
+         {
+          "candidate": "snd_0003_02",
+          "status": "ready",
+          "note": "a little shorter and a touch brighter, same porcelain-and-wood body",
+          "method": "seeded-regeneration",
+          "children": []
+         }
+        ]
+       },
+       {
+        "candidate": "snd_0002_03",
+        "status": "ready",
+        "children": []
+       },
+       {
+        "candidate": "snd_0002_04",
+        "status": "ready",
+        "children": []
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "step": "approval providers",
+   "tool": "sound",
+   "input": {
+    "action": "providers"
+   },
+   "result": {
+    "providers": [
+     {
+      "id": "wubl-procedural",
+      "name": "wubl procedural (this machine)",
+      "enabled": true,
+      "ready": true,
+      "execution": "local",
+      "cost": "free",
+      "max_duration_seconds": 30,
+      "max_candidates": 8,
+      "features": {
+       "text_to_audio": "prompt",
+       "audio_conditioning": "none",
+       "pitch": "native",
+       "duration": "native",
+       "seed": "native",
+       "negative_prompt": "none",
+       "variations": "native",
+       "multisample": "native",
+       "refinement": "native",
+       "cancellation": "native",
+       "loop": "native"
+      },
+      "types": [
+       "one-shot",
+       "pitched-one-shot",
+       "percussion",
+       "sustained",
+       "texture",
+       "foley",
+       "transition",
+       "loop",
+       "… 2 more"
+      ],
+      "licence": {
+       "license": "own",
+       "commercial_use": "yes",
+       "attribution_required": "no",
+       "basis": "synthesised on this machine by wubl's own code from your brief (no training data, no samples)"
+      }
+     },
+     {
+      "id": "elevenlabs",
+      "name": "ElevenLabs sound effects",
+      "enabled": true,
+      "ready": true,
+      "execution": "remote",
+      "cost": "metered",
+      "max_duration_seconds": 30,
+      "max_candidates": 8,
+      "features": {
+       "text_to_audio": "native",
+       "audio_conditioning": "none",
+       "pitch": "prompt",
+       "duration": "native",
+       "seed": "none",
+       "negative_prompt": "prompt",
+       "variations": "native",
+       "multisample": "none",
+       "refinement": "none",
+       "cancellation": "native",
+       "loop": "native"
+      },
+      "types": [
+       "one-shot",
+       "pitched-one-shot",
+       "percussion",
+       "sustained",
+       "texture",
+       "foley",
+       "transition",
+       "loop",
+       "… 1 more"
+      ],
+      "licence": {
+       "license": "unknown",
+       "commercial_use": "unknown",
+       "attribution_required": "unknown",
+       "basis": "the API response carries no licence; check ElevenLabs' terms for your plan"
+      }
+     }
+    ],
+    "permissions": {
+     "remote_allowed": true,
+     "audio_sharing": false,
+     "max_candidates": 8,
+     "max_duration_seconds": 30
+    }
+   }
+  },
+  {
+   "step": "approval commission elevenlabs",
+   "tool": "sound",
+   "input": {
+    "action": "commission",
+    "provider": "elevenlabs",
+    "type": "pitched-one-shot",
+    "name": "porcelain (remote)",
+    "description": "A softly struck porcelain-and-wood percussion instrument with an intimate, warm character, a short natural decay and minimal low-frequency energy. It should complement the felt piano and be suitable for layering with a synthesised pluck.",
+    "character": [
+     "porcelain",
+     "wood",
+     "warm",
+     "intimate"
+    ],
+    "candidates": 1,
+    "root_note": "D#4",
+    "decay_ms": [
+     150,
+     600
+    ],
+    "isolated": true,
+    "dry": true,
+    "natural_decay": true,
+    "context": {
+     "include_key": true,
+     "include_tempo": true,
+     "complement_tracks": [
+      3
+     ],
+     "avoid_masking_tracks": [
+      2
+     ]
+    }
+   },
+   "result": {
+    "ok": true,
+    "job": "snd_0004",
+    "status": "awaiting_approval",
+    "provider": "elevenlabs",
+    "name": "porcelain (remote)",
+    "type": "pitched-one-shot",
+    "by": "agent",
+    "requested_candidates": 1,
+    "completed_candidates": 0,
+    "estimate": {
+     "cost": 33,
+     "unit": "credits",
+     "seconds": 7
+    },
+    "waiting_for": "the musician to approve: costs about 33 credits (40 credits per second × 0.8 s × 1 (ElevenLabs' published rate with a set duration)) (SAMPLES › COMMISSIONS)",
+    "licence": "unknown",
+    "estimated_remaining_seconds": 7,
+    "feasibility": [
+     {
+      "feature": "pitch",
+      "outcome": "corrected-after",
+      "note": "asked for in words only; wubl measures the result and can retune a clearly pitched candidate (sound correct), but a sound with no clear pitch cannot be fixed"
+     },
+     {
+      "feature": "envelope",
+      "outcome": "requested-only",
+      "note": "attack and decay are measured afterwards and reported against the brief"
+     },
+     {
+      "feature": "constraints",
+      "outcome": "requested-only",
+      "note": "dry, isolated and the negative prompt are requested; wubl checks noise, silence and tails afterwards but cannot prove there is no reverb or background"
+     }
+    ]
+   }
+  },
+  {
+   "step": "approval cancel",
+   "tool": "sound",
+   "input": {
+    "action": "cancel",
+    "job": "snd_0004"
+   },
+   "result": {
+    "ok": true,
+    "job": "snd_0004",
+    "status": "cancelled"
+   }
+  }
+ ]
+}

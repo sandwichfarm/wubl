@@ -115,9 +115,26 @@ attachment `render_preview` returns as an `image_url` (spectrogram) or `input_au
 after the tool messages, whatever the model. Ollama refuses the whole request with **400 "Multimodal data provided,
 but model does not support multimodal requests"**, the turn stops with that error, and the run fails. All three audio
 runs and drums/spectrogram failed this way; bass/spectrogram and pad/spectrogram did not fail: the harness counted no
-image in any of their requests (their track stayed empty). So no image or audio ever reached either model (0 delivered, 7 refused). The
-studio does not yet check a model's capabilities (Ollama's `/api/show` lists `vision`) before attaching media; it
-should drop the attachment and say so in text, as it already does for Claude and audio.
+image in any of their requests (their track stayed empty). So no image or audio ever reached either model (0 delivered, 7 refused).
+
+**Fixed since** (`apps/studio/src/agent/media.ts`). The studio now sends media only where it is accepted: Claude gets
+images and a note for audio, and a model it knows nothing about is sent media once. When the
+provider refuses it (a 4xx naming multimodal, image, vision or audio input), the same request is sent again at once
+with a text note in place of each attachment (`(spectrogram of …: not sent, this model takes no images)`), the
+AGENT panel says so, and that model is sent notes from then on until the page reloads. A connection's MEDIA setting
+(AUTO, TEXT, IMAGES, IMG+AUDIO) overrides the choice. Rerun on 2026-12-16 with the same model and server
+([report](real-models/2026-12-16-ollama-qwen2.5-7b-media.md), [json](real-models/2026-12-16-ollama-qwen2.5-7b-media.json)):
+
+| model | task | variant | ok | score (harness) | in tok | out tok | tool calls | renders | images / audio sent | withheld as notes | 400s | s |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| qwen2.5:7b | drums | audio | yes | 0.60 | 395650 | 5311 | 33 | 20 | 0 / 0 | 20 audio | 1 (recovered) | 368.5 |
+| qwen2.5:7b | drums | spectrogram | yes | 1.00 | 213492 | 1286 | 7 | 4 | 0 / 0 | 4 images | 1 (recovered) | 86.3 |
+
+Both runs met the first refusal (each run is a fresh browser, so a fresh session), sent the request again without
+media and finished both turns; before the fix both ended on that 400 within seconds. One run each, so the scores
+say only that the turn now goes on, not how well this model does the task.
+
+![qwen2.5:7b asked to render with attach spectrogram and audio: Ollama refused the media, the AGENT panel notes that the request was sent again with a text note in place, and the model answers](real-models/2026-12-16-ollama-qwen2.5-7b-media-note.png)
 
 ![qwen2.5:7b after a drums/none run: the AGENT panel's last reply is a write_pattern call written as JSON text, and KIT slot 1 is empty](real-models/2026-12-15-ollama-qwen2.5-7b-drums-agent-panel.png)
 
@@ -137,7 +154,8 @@ messages. The goals are stated in the prompt in the same numbers the scorer read
 
 ## Variants
 
-The studio has no setting that controls media. `attach` is an argument the model passes to `render_preview` (and to
+The variant is not a studio setting. (The connection's MEDIA setting, AUTO by default, only says which kinds the model
+may be sent; see `apps/studio/src/agent/media.ts`.) `attach` is an argument the model passes to `render_preview` (and to
 `analyse_audio` / `compare_audio`): `["spectrogram"]` returns a PNG and `["audio"]` returns a WAV
 (`apps/studio/src/agent/tools-ears.ts`). A variant is therefore an instruction appended to both prompts:
 
@@ -157,10 +175,12 @@ The harness does not rewrite the model's calls. It checks what happened:
   delivered.
 - **served by**: the model that actually answered, when it differs from the target. `openrouter/auto` routes to
   another model, and Claude requests can fall back to another model.
-- **audio withheld**: Claude takes no audio, so the studio sends a text note in place of the WAV. Claude runs on the
-  `audio` variant are therefore not an audio measurement. A provider that rejects media shows up as a provider error
-  on the run (status and message, key redacted). This is how the "how do non-Claude providers handle media" question
-  gets answered.
+- **audio / images withheld**: media the model does not take goes as a text note in its place
+  (`(render of scene 1: not sent, this model takes no audio)`). Claude takes no audio, so Claude runs on the `audio`
+  variant are not an audio measurement. A chat model that refuses media (Ollama's 400 "model does not support
+  multimodal requests") shows up once as a provider error on the run (status and message, key redacted); the studio
+  sends that request again with notes in place of the media, so the turn goes on, and every later request of the
+  session carries the notes. The report shows these as `(+n withheld)` beside the image and audio counts.
 
 ## What is recorded per run
 
@@ -222,7 +242,7 @@ goal was met, not musical quality.
 
 - **Summary**: one row per provider · model · variant, with mean score, mean tokens, the cache-read share of input
   tokens, mean cost per run, tool calls and seconds. It also counts how many runs followed the variant, how many got
-  media through to the model, and how many had audio withheld.
+  media through to the model, and how many had audio withheld (the Runs table also counts withheld images).
 - **Runs**: one row per run, with errors, stale renders and variants not followed noted.
 - **Criteria**: each run's measured value against each target.
 

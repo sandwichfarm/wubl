@@ -118,11 +118,14 @@ describe('usage and media from wire bodies', () => {
   });
   it('counts media the request carried', () => {
     const claude = { messages: [{ role: 'user', content: [{ type: 'tool_result', tool_use_id: 'a', content: [{ type: 'text', text: '{}' }, { type: 'image', source: {} }, { type: 'text', text: '(render: not sent, this model takes no audio)' }] }] }] };
-    expect(requestMedia('anthropic', claude)).toEqual({ images: 1, audio: 0, audioWithheld: 1 });
+    expect(requestMedia('anthropic', claude)).toEqual({ images: 1, audio: 0, audioWithheld: 1, imagesWithheld: 0 });
     const chatBody = { messages: [{ role: 'assistant', content: null }, { role: 'tool', content: '{}' }, { role: 'user', content: [{ type: 'text', text: 'Attached' }, { type: 'image_url', image_url: { url: 'data:' } }, { type: 'input_audio', input_audio: { data: '', format: 'wav' } }] }] };
-    expect(requestMedia('chat', chatBody)).toEqual({ images: 1, audio: 1, audioWithheld: 0 });
+    expect(requestMedia('chat', chatBody)).toEqual({ images: 1, audio: 1, audioWithheld: 0, imagesWithheld: 0 });
     // Media from an older turn (before the last assistant message) is not counted again.
-    expect(requestMedia('chat', { messages: [...chatBody.messages, { role: 'assistant', content: 'ok' }, { role: 'user', content: 'next' }] })).toEqual({ images: 0, audio: 0, audioWithheld: 0 });
+    expect(requestMedia('chat', { messages: [...chatBody.messages, { role: 'assistant', content: 'ok' }, { role: 'user', content: 'next' }] })).toEqual({ images: 0, audio: 0, audioWithheld: 0, imagesWithheld: 0 });
+    // A text-only model gets notes in place of both kinds.
+    const held = { messages: [{ role: 'assistant', content: null }, { role: 'tool', content: '{}' }, { role: 'user', content: 'The tools above made media that was not attached:\n(spectrogram: not sent, this model takes no images)\n(render: not sent, this model takes no audio)' }] };
+    expect(requestMedia('chat', held)).toEqual({ images: 0, audio: 0, audioWithheld: 1, imagesWithheld: 1 });
   });
   it('variant followed, and a render made stale by a later edit', () => {
     const rp = (attach?: string[]) => ({ name: 'render_preview', input: attach ? { attach } : {} });
