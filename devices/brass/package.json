@@ -1,0 +1,7 @@
+{
+  "name": "@wubl/device-brass",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@wubl/device": "workspace:*" },
+  "wubl": { "title": "brass", "role": "instrument" }
+}

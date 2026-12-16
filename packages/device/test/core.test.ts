@@ -199,4 +199,27 @@ describe('sidechain (protocol 0.3)', () => {
     const failed = checkDevice(leaky).checks.filter((c) => !c.ok).map((c) => c.name);
     expect(failed).toContain('sidechain: silent before any note, even with a sidechain');
   });
+
+  it('tells the processor the absolute frame of each event before applying it (at)', () => {
+    const seen: string[] = [];
+    const def: DeviceDefinition = {
+      name: 'at', role: 'instrument', params: [{ id: 'p', name: 'P', min: 0, max: 1, default: 0 }], pages: [],
+      create: () => ({
+        at(f) { seen.push(`at ${f}`); },
+        noteOn(n) { seen.push(`on ${n}`); },
+        noteOff(n) { seen.push(`off ${n}`); },
+        param(id) { if (seen.length) seen.push(`param ${id}`); },
+        render(out, off, frames, ctx) { seen.push(`render ${ctx.frame}+${frames}`); },
+      }),
+    };
+    const out: unknown[] = [];
+    const core = createDeviceCore(def, (m) => out.push(m));
+    core.start();
+    core.handle({ type: 'configure', protocol: '0.4', sampleRate: 48000, blockFrames: 512, channels: 2, encoding: 'f32' });
+    seen.length = 0;
+    core.handle({ type: 'render', t0: 1000, frames: 512, bpm: 120, playing: true, events: [
+      { t: 1000, kind: 'on', note: 60, vel: 1 }, { t: 1100, kind: 'param', id: 'p', value: 1 }, { t: 1100, kind: 'off', note: 60 },
+    ] });
+    expect(seen).toEqual(['at 1000', 'on 60', 'render 1000+100', 'at 1100', 'param p', 'at 1100', 'off 60', 'render 1100+412']);
+  });
 });

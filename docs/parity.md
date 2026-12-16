@@ -4,7 +4,7 @@ Every action a person can take in wubl, and the agent tool that does the same. G
 `apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
 Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
 
-257 of 275 actions have a tool; the rest say why not.
+261 of 280 actions have a tool; the rest say why not.
 
 | Area | Action | A person | Agent tool | Note |
 |---|---|---|---|---|
@@ -123,6 +123,8 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Modules | Remove a module | ×, menu, INSPECT | `remove_module` |  |
 | Modules | Select a module / page | click a card, TAB | `select` |  |
 | Modules | Read params | PARAMS, encoders | `describe_module` |  |
+| Modules | Read what an instrument can play (range, articulations, performer modes, polyphony) | its pages and its documentation | `describe_module` |  |
+| Modules | Read an instrument's latest performance report (inferred, adjusted, infeasible, limited) | REPORT under the module window (or in its UI pane) | `check_performance` |  |
 | Modules | Turn a param | encoders, Q W E R, drag | `set_param` |  |
 | Modules | Reset a param | double-click, menu | `module.reset_param` |  |
 | Modules | Move / ⌥-copy / swap a module | drag a card, menu | `module.move` |  |
@@ -266,6 +268,8 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Listening | Read what happens musically (key, chords, ranges, repetition) | reading the clips | `analyse_music` |  |
 | Composing | Write a clip from a drum grid, chords, a progression or a melody | step and roll editors | `write_pattern` |  |
 | Composing | Edit selected notes (velocity, timing, scale, strum, thin, variation…) | select notes in ROLL and drag / nudge | `transform_notes` |  |
+| Composing | Write articulations and other note FX per note, compactly | TRACKER FX column, one note at a time | `write_pattern` |  |
+| Composing | Check a part against the instrument's player before listening | play it and read the REPORT under the module window | `check_performance` |  |
 | Composing | Many edits as one undo step | a run of edits | `batch_edit` |  |
 | Composing | Set several params of a module | encoders | `set_params` |  |
 | Arrangement | Draw a shaped automation move or an LFO | draw points | `automation.curve` |  |

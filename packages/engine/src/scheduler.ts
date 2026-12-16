@@ -150,6 +150,8 @@ export class Scheduler {
    * Infinity: groove-only, a transport started by launching a clip while stopped, where only GROOVE plays.
    */
   private songFrom = 0;
+  /** The transport has run at least once (positionAt answers from then on). */
+  private ran = false;
   private takes: Take[] = [];
   private marks: SceneMark[] = [];
   private pendingScenes: { row: number; atTick: number }[] = [];
@@ -188,6 +190,7 @@ export class Scheduler {
   play(from = this.cue): void {
     if (this.playing) return;
     this.playing = true;
+    this.ran = true;
     this.prevSegs = [];
     this.seg = { tick0: 0, frame0: this.frontier, bpm: this.project.bpm };
     this.anchors = [{ t: 0, pos: Math.max(0, Math.round(from)), loop: this.loop() }];
@@ -448,6 +451,17 @@ export class Scheduler {
     const notes: DeviceEvent[][] = this.tracks.map(() => []);
     const beats: Beat[] = [];
     this.songOut = [];
+    // A panic silences what sounded before this block, so it comes first: notes that start in this block are
+    // planned after it, and keep their offs.
+    if (this.panicPending) {
+      this.panicPending = false;
+      this.tracks.forEach((ts, i) => {
+        notes[i]!.push({ t: fa, kind: 'panic' });
+        const rel = ts.sounding.map((s) => ({ s, t: fa }));
+        ts.sounding = [];
+        this.restore(i, ts, rel, notes[i]!);
+      });
+    }
     if (this.playing) {
       // A block may hold tempo changes: plan it in sub-windows, each at one tempo.
       const steps = this.tempoSteps();
@@ -465,18 +479,10 @@ export class Scheduler {
         ta = X;
       }
     }
-    const panic = this.panicPending;
-    this.panicPending = false;
     this.tracks.forEach((ts, i) => {
       const out = notes[i]!;
       for (const e of ts.live) out.push({ ...e, t: fa });
       ts.live = [];
-      if (panic) {
-        out.push({ t: fa, kind: 'panic' });
-        const rel = ts.sounding.map((s) => ({ s, t: fa }));
-        ts.sounding = [];
-        this.restore(i, ts, rel, out);
-      }
       out.sort(byTime);
     });
     const params = new Map<string, DeviceEvent[]>();
@@ -1028,6 +1034,21 @@ export class Scheduler {
   songTickAtFrame(frame: number): number | null {
     const t = this.tickAtFrame(frame);
     return t === null || t < this.songFrom ? null : this.songAt(t);
+  }
+
+  /**
+   * Where a frame of the current run, or of the last one once stopped, falls: its transport tick and, when the
+   * song sounded there, its song tick. Unlike `tickAtFrame` it still answers after a stop, so a device reply that
+   * arrives late (a report for a block planned just before the stop) finds its place. Null before any run, or
+   * for a frame before the run started.
+   */
+  positionAt(frame: number): { transport: number; song: number | null } | null {
+    if (!this.ran) return null;
+    let seg = this.seg;
+    for (let i = this.prevSegs.length - 1; i >= 0 && frame < seg.frame0; i--) seg = this.prevSegs[i]!;
+    if (frame < seg.frame0) return null;
+    const t = tickAt(seg, frame, this.sampleRate);
+    return { transport: t, song: t < this.songFrom ? null : this.songAt(t) };
   }
 
   /**

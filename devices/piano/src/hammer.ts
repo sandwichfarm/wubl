@@ -11,7 +11,7 @@ export interface Pulse { readonly f: Float64Array; readonly n: number; readonly 
 const DT = 0.002;
 const scratch = new Float64Array(20000);
 
-/** Force against time for impact speed `v`, felt exponent `p`, string admittance `z` (dimensionless units). */
+/** Force against time for impact speed `v`, felt exponent `p`, string admittance `z` (dimensionless units). The pulse lives in a shared buffer until the next call. */
 export function hammerPulse(v: number, p: number, z: number): Pulse {
   let yh = 0; let vh = v; let ys = 0; let n = 0; let started = false;
   for (let i = 0; i < scratch.length; i++) {
@@ -28,11 +28,16 @@ export function hammerPulse(v: number, p: number, z: number): Pulse {
 }
 
 const refCache = new Map<string, number>();
-/** Contact duration of a reference blow (v = 0.5) for this felt, to scale the table's mf contact time. */
+/**
+ * Contact duration of a reference blow (v = 0.5) for this felt, to scale the table's mf contact time.
+ * Computed from the rounded felt it is cached under, so the answer never depends on which blow asked
+ * first. It overwrites the pulse `hammerPulse` returned last (they share a buffer): call it first.
+ */
 export function refDuration(p: number, z: number): number {
-  const k = `${p.toFixed(3)}:${z.toFixed(3)}`;
+  const pq = Math.round(p * 1000) / 1000; const zq = Math.round(z * 1000) / 1000;
+  const k = `${pq}:${zq}`;
   let d = refCache.get(k);
-  if (d === undefined) { d = hammerPulse(0.5, p, z).t; if (refCache.size > 512) refCache.clear(); refCache.set(k, d); }
+  if (d === undefined) { d = hammerPulse(0.5, pq, zq).t; if (refCache.size > 512) refCache.clear(); refCache.set(k, d); }
   return d;
 }
 

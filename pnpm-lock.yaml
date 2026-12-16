@@ -107,6 +107,24 @@ importers:
         specifier: workspace:*
         version: link:../../packages/device
 
+  devices/bow:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+
+  devices/brass:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+
+  devices/breath:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+
   devices/drums:
     dependencies:
       '@wubl/device':
@@ -186,6 +204,12 @@ importers:
         version: link:../../packages/device
 
   devices/fx-transient:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+
+  devices/gut:
     dependencies:
       '@wubl/device':
         specifier: workspace:*
@@ -432,6 +456,12 @@ importers:
         version: link:../../packages/device
 
   devices/sampler:
+    dependencies:
+      '@wubl/device':
+        specifier: workspace:*
+        version: link:../../packages/device
+
+  devices/skin:
     dependencies:
       '@wubl/device':
         specifier: workspace:*

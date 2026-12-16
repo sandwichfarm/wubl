@@ -1,4 +1,4 @@
-import { PROTOCOL_VERSION, checkHello, type Block, type DeviceEvent, type DeviceToShell } from '@wubl/protocol';
+import { PROTOCOL_VERSION, checkHello, checkReport, type Block, type DeviceEvent, type DeviceToShell, type ReportMessage } from '@wubl/protocol';
 import { createDeviceCore, type DeviceCore, type DeviceDefinition } from './core.ts';
 
 export interface ConformanceResult {
@@ -18,11 +18,14 @@ export interface DeviceShape {
   readonly noteFx?: DeviceDefinition['noteFx'];
   readonly sidechain?: boolean;
   readonly samples?: boolean;
+  /** Protocol 0.6: the device sends `report` messages. */
+  readonly reports?: boolean;
 }
 
 /**
  * One fresh, configured device instance, driven synchronously. `out` holds
- * every reply so far (`hello`, then `ready`, then one per message).
+ * every reply so far (`hello`, then `ready`, then one per message, plus the
+ * `report`s a device that declared them sends before a block).
  */
 export interface Harness {
   readonly out: DeviceToShell[];
@@ -39,6 +42,7 @@ export interface Harness {
  * device's `hello`; this sends `configure`.
  */
 export function harnessOver(out: DeviceToShell[], deliver: (msg: unknown) => void): Harness {
+  const reports = (out[0] as { reports?: unknown } | undefined)?.reports === true;
   const send = (msg: unknown) => { const before = out.length; deliver(msg); return out.slice(before); };
   send({ type: 'configure', protocol: PROTOCOL_VERSION, sampleRate: SR, blockFrames: B, channels: 2, encoding: 'f32' });
   let t = 0;
@@ -48,7 +52,8 @@ export function harnessOver(out: DeviceToShell[], deliver: (msg: unknown) => voi
     render(events: DeviceEvent[] = [], input?: Float32Array, playing = true, sidechain?: Float32Array): Float32Array {
       const replies = send({ type: 'render', t0: t, frames: B, events, bpm: 120, playing, ...(input ? { input } : {}), ...(sidechain ? { sidechain } : {}) });
       const block = replies.find((m): m is Block => m.type === 'block');
-      if (replies.length !== 1 || !block) throw new Error(`expected exactly one block reply, got ${replies.map((r) => r.type).join(',') || 'none'}`);
+      if (!onlyBlock(replies, reports)) throw new Error(`expected exactly one block reply${reports ? ' (after any reports)' : ''}, got ${replies.map((r) => r.type).join(',') || 'none'}`);
+      if (!block) throw new Error('no block');
       if (block.t0 !== t || block.frames !== B) throw new Error(`block t0/frames ${block.t0}/${block.frames}, wanted ${t}/${B}`);
       if (!(block.pcm instanceof Float32Array) || block.pcm.length !== B * 2) throw new Error('block pcm is not B×2 Float32');
       t += B;
@@ -64,6 +69,15 @@ export function harness(def: DeviceDefinition): Harness & { readonly core: Devic
   const core = createDeviceCore(def, (m) => out.push(m));
   core.start();
   return Object.assign(harnessOver(out, core.handle), { core });
+}
+
+/**
+ * A render's replies: exactly one `block`, last. Only a device that declared `reports` (protocol 0.6) may send
+ * anything else, and then only `report`s, before the block.
+ */
+export function onlyBlock(replies: readonly DeviceToShell[], reports: boolean): boolean {
+  if (replies.length === 0 || replies[replies.length - 1]!.type !== 'block') return false;
+  return replies.slice(0, -1).every((m) => reports && m.type === 'report');
 }
 
 function firstNonZero(pcm: Float32Array): number {
@@ -261,7 +275,40 @@ export function runChecks(def: DeviceShape, make: () => Harness, opts: { note?: 
     check('sidechain: a malformed sidechain is ignored, not a fault', () => {
       const h = make();
       const r = h.send({ type: 'render', t0: h.t, frames: B, events: [], bpm: 120, playing: true, sidechain: new Float32Array(3) });
-      return r.length === 1 && r[0]!.type === 'block' ? true : `got ${r.map((m) => m.type).join(',')}`;
+      return onlyBlock(r, !!def.reports) ? true : `got ${r.map((m) => m.type).join(',')}`;
+    });
+  }
+
+  if (def.reports) {
+    // Protocol 0.6: a reporting device plays a busy passage; every report it sends is well formed, belongs to
+    // the render it precedes, and the same passage gives the same reports.
+    const reportRun = () => {
+      const h = make();
+      const got: ReportMessage[] = [];
+      for (let b = 0; b < 24; b++) {
+        const evs: DeviceEvent[] = def.role === 'instrument' && b < 16
+          ? [...[0, 1, 2, 3].map((i): DeviceEvent => ({ t: h.t + i * 97, kind: 'on', note: note + ((b * 5 + i * 7) % 48), vel: 0.2 + 0.2 * i })),
+            ...(b > 0 ? [{ t: h.t + 400, kind: 'off', note: note + (((b - 1) * 5) % 48) } as DeviceEvent] : [])]
+          : [];
+        const x = def.role === 'effect' ? Float32Array.from({ length: B * 2 }, (_, i) => Math.sin(i * 0.05) * 0.5) : undefined;
+        const t0 = h.t;
+        const before = h.out.length;
+        h.render(evs.sort((a, c) => a.t - c.t), x);
+        for (const m of h.out.slice(before)) {
+          if (m.type !== 'report') continue;
+          const ok = checkReport(m);
+          if (typeof ok === 'string') throw new Error(`a malformed report: ${ok}`);
+          if (m.t0 !== t0 || m.frames !== B) throw new Error(`a report for t0 ${m.t0} came with the render at ${t0}`);
+          if (ok.entries.length !== m.entries.length) throw new Error(`a report has ${m.entries.length - ok.entries.length} malformed entries`);
+          got.push(m);
+        }
+      }
+      return got;
+    };
+    check('reports: well formed, each before its own block', () => { reportRun(); return true; });
+    check('reports: deterministic (same passage, same reports)', () => {
+      const a = JSON.stringify(reportRun()); const b = JSON.stringify(reportRun());
+      return a === b ? true : 'two fresh instances reported differently';
     });
   }
 

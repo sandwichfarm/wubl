@@ -17,6 +17,7 @@ import { getRender, render, summarise, type Range, type Render } from '../ears.t
 import { getSample } from '../samples.ts';
 import { attach, intIn, numIn, obj, oneOf, opt, str, ToolError, track0, type AgentTool, type Media } from './args.ts';
 import { resolveSample } from './tools-audio.ts';
+import { noteName } from '../music/theory.ts';
 
 const inTimeOut = (m: MaskingInTime, first: number) => ({
   pair: `${m.a} / ${m.b}`, band: m.band, kind: m.kind, louder: m.louder, quieter: m.quieter, simultaneous: m.simultaneous, gap_db: m.gap_db,
@@ -182,10 +183,30 @@ async function renderVariants(store: Store, names: readonly string[], withNow: b
   return out;
 }
 
+/**
+ * LI-001 §13.2: when a module reported infeasible passages or technical limits while this rendered, say so (the
+ * first few per track, by bar and beat), so the agent hears them as decisions, not as the music. Nothing otherwise.
+ */
+export function performanceNote(r: Pick<Render, 'performance'>): { performance?: unknown; performance_note?: string } {
+  const hit = r.performance.filter((m) => m.summary.infeasible + m.summary.limited > 0);
+  if (!hit.length) return {};
+  return {
+    performance: hit.map((m) => ({
+      track: isTrackChain(m.chain) ? m.chain + 1 : m.name, name: m.name, module: m.module,
+      infeasible: m.summary.infeasible, limited: m.summary.limited,
+      ...(m.summary.adjusted ? { adjusted: m.summary.adjusted } : {}),
+      first: m.entries.filter((e) => e.kind === 'infeasible' || e.kind === 'limited').slice(0, 3).map((e) => ({
+        kind: e.kind, ...(e.bar !== undefined ? { bar: e.bar, beat: e.beat } : {}), ...(e.note !== undefined ? { note: noteName(e.note) } : {}), detail: e.detail, ...(e.suggestion ? { suggestion: e.suggestion } : {}),
+      })),
+    })),
+    performance_note: 'played as written, but the module reports passages its player could not play (infeasible) or limits that changed the result (limited): check_performance on the track lists them all',
+  };
+}
+
 export const EARS_TOOLS: readonly AgentTool[] = [
   {
     name: 'render_preview',
-    description: 'Listen to the music: render a stretch of the song offline (the real modules and mix; live playback stops while it renders) and measure it. Returns a render id (for analyse_audio and compare_audio) and: master loudness (integrated LUFS, short-term max, loudness range, true peak dBTP, crest), stereo (correlation, width, mono loss), frequency balance by band (dB share of the total: sub 20–60 Hz, bass 60–250, low_mid 250–500, mid 500–2k, high_mid 2–4k, presence 4–6k, air 6–20k), loudness per bar, each track\'s level, the worst frequency clashes between tracks (masking), and an assessment kept apart from the numbers: what it was judged against (the musician\'s targets, a rough genre profile picked from the brief, or a general one), caveats for measurements the passage is too short or too repetitive to support (loudness range over a loop is not read), and readings, each with a confidence 0..1, a stance (technical: true for any style; outside: departs from the targets or profile; warned: the brief warns against it; intended: the brief asks for it; info) and its basis. Readings are hypotheses for your judgement and the musician\'s, not faults to fix: act on technical ones, weigh outside ones against the brief, leave intended ones alone. attach: ["spectrogram"] adds a picture of the sound (look at it: density, space, where energy sits over time); ["audio"] adds a WAV for models that can hear. Use it after every meaningful change: render, judge, refine, render again. Rendering the same music over the same range again reuses the earlier audio and analysis (reused says so; any change to notes, mix, modules or range renders anew; fresh: true forces a new render, e.g. for a module that is meant to be random).',
+    description: 'Listen to the music: render a stretch of the song offline (the real modules and mix; live playback stops while it renders) and measure it. Returns a render id (for analyse_audio and compare_audio) and: master loudness (integrated LUFS, short-term max, loudness range, true peak dBTP, crest), stereo (correlation, width, mono loss), frequency balance by band (dB share of the total: sub 20–60 Hz, bass 60–250, low_mid 250–500, mid 500–2k, high_mid 2–4k, presence 4–6k, air 6–20k), loudness per bar, each track\'s level, the worst frequency clashes between tracks (masking), and an assessment kept apart from the numbers: what it was judged against (the musician\'s targets, a rough genre profile picked from the brief, or a general one), caveats for measurements the passage is too short or too repetitive to support (loudness range over a loop is not read), and readings, each with a confidence 0..1, a stance (technical: true for any style; outside: departs from the targets or profile; warned: the brief warns against it; intended: the brief asks for it; info) and its basis. Readings are hypotheses for your judgement and the musician\'s, not faults to fix: act on technical ones, weigh outside ones against the brief, leave intended ones alone. attach: ["spectrogram"] adds a picture of the sound (look at it: density, space, where energy sits over time); ["audio"] adds a WAV for models that can hear. When a module that reports on performances (describe_module shows reports) played passages its player could not play, or hit a limit such as polyphony, performance lists them by track, bar and beat (the music was still played as written). Use it after every meaningful change: render, judge, refine, render again. Rendering the same music over the same range again reuses the earlier audio and analysis (reused says so; any change to notes, mix, modules or range renders anew; fresh: true forces a new render, e.g. for a module that is meant to be random).',
     inputSchema: obj({ range: RANGE, stems: { type: 'boolean' }, attach: { type: 'array', items: enumOf(ATTACH), maxItems: 2 }, tail_seconds: { type: 'number', minimum: 0, maximum: 10 }, fresh: { type: 'boolean' } }),
     readOnly: true,
     async run(store, a) {
@@ -209,6 +230,7 @@ export const EARS_TOOLS: readonly AgentTool[] = [
         masking: s.masking.slice(0, 4).map((m) => ({ a: m.a, b: m.b, band: m.band, bars: runs(m.segments.map((i) => r.firstBar + i)), severity: r2(m.severity) })),
         masking_in_time: s.maskingInTime.slice(0, 4).map((m) => inTimeOut(m, r.firstBar)),
         ...(s.notRunning.length ? { not_running: s.notRunning, warning: `these tracks' modules were not running, so their stems are silence, not music: module_health recover, then render again` } : {}),
+        ...performanceNote(r),
         assessment: assessmentOut(s.assessment),
       };
       return want.length ? attach(result, await mediaFor(r, want)) : result;

@@ -56,40 +56,59 @@ export class Fdn {
 }
 
 /**
- * The strings that are free to ring: two octaves of comb resonators (C1–B2), each tuned to its key.
- * Their harmonics cover every pitch above, so a played G sets the C strings' third partial ringing
+ * The strings that are free to ring: up to three octaves of comb resonators (C1–B3), each tuned to its
+ * key. Their harmonics cover every pitch above, so a played G sets the C strings' third partial ringing
  * when the C dampers are off. Each comb opens with the sustain pedal, or while its own key is held.
+ *
+ * QUALITY picks how many of them are computed (`setRange`): C2–B2 at SKETCH, C1–B2 at PLAY, C1–B3 at
+ * RENDER. A comb leaving the range is emptied, so coming back is deterministic.
  */
 export class Sympathetic {
+  /** Combs at PLAY. */
   static readonly COUNT = 24;
+  static readonly MAX = 36;
   static readonly FIRST = 24;
   private readonly buf: Float64Array[] = [];
-  private readonly len = new Float64Array(Sympathetic.COUNT);
-  private readonly pos = new Int32Array(Sympathetic.COUNT);
-  private readonly lp = new Float64Array(Sympathetic.COUNT);
+  private readonly len = new Float64Array(Sympathetic.MAX);
+  private readonly pos = new Int32Array(Sympathetic.MAX);
+  private readonly lp = new Float64Array(Sympathetic.MAX);
   /** Per-comb feedback now and target (open strings ring for seconds, damped ones die at once). */
-  private readonly fb = new Float64Array(Sympathetic.COUNT);
-  readonly open = new Float64Array(Sympathetic.COUNT);
-  private readonly pan = new Float64Array(Sympathetic.COUNT);
+  private readonly fb = new Float64Array(Sympathetic.MAX);
+  readonly open = new Float64Array(Sympathetic.MAX);
+  private readonly pan = new Float64Array(Sympathetic.MAX);
   private fbOpen = 0.999;
   private fbClosed = 0.5;
+  private lo = 0;
+  private hi = Sympathetic.COUNT;
+  /** Whether the feedback has been set yet: a fresh or emptied comb starts where an idle one rests. */
+  private primed = false;
+  /** How far the pedal alone lifts the dampers (0…1): where an idle comb's feedback rests. */
+  base = 0;
   constructor(private readonly sr: number) {
-    for (let i = 0; i < Sympathetic.COUNT; i++) { this.buf.push(new Float64Array(Math.ceil(sr / 28) + 4)); this.pan[i] = (i % 12) / 11 - 0.5; }
+    for (let i = 0; i < Sympathetic.MAX; i++) { this.buf.push(new Float64Array(Math.ceil(sr / 28) + 4)); this.pan[i] = (i % 12) / 11 - 0.5; }
   }
-  /** Tune comb i to f Hz with an open-string decay of t60 s. */
-  tune(i: number, f: number, t60: number): void {
+  /** Tune comb i to f Hz with an open-string decay of t60 s (and `closed` s with the damper on: worn felt damps slower). */
+  tune(i: number, f: number, t60: number, closed = 0.08): void {
     this.len[i] = Math.min(this.buf[i]!.length - 3, this.sr / f - 0.5);
     if (i === 0) {
       this.fbOpen = Math.pow(10, -3 / (t60 * f));
-      this.fbClosed = Math.pow(10, -3 / (0.08 * f));
+      this.fbClosed = Math.pow(10, -3 / (closed * f));
     }
   }
+  /** The combs computed: [lo, hi). */
+  setRange(lo: number, hi: number): void {
+    lo = Math.max(0, Math.min(Sympathetic.MAX, lo)); hi = Math.max(lo, Math.min(Sympathetic.MAX, hi));
+    for (let i = 0; i < Sympathetic.MAX; i++) if ((i < lo || i >= hi) && i >= this.lo && i < this.hi) this.clearOne(i);
+    this.lo = lo; this.hi = hi;
+  }
   setDecay(fOpen: number): void { this.fbOpen = fOpen; }
-  clear(): void { for (const b of this.buf) b.fill(0); this.lp.fill(0); }
+  private clearOne(i: number): void { this.buf[i]!.fill(0); this.lp[i] = 0; this.fb[i] = this.fbClosed + (this.fbOpen - this.fbClosed) * this.base; }
+  clear(): void { for (const b of this.buf) b.fill(0); this.lp.fill(0); this.primed = false; }
   /** One sample in; stereo out. `amt` is the resonance level. */
   tick(input: number, o: Float64Array): void {
     let L = 0; let R = 0;
-    for (let i = 0; i < Sympathetic.COUNT; i++) {
+    if (!this.primed) { for (let i = 0; i < Sympathetic.MAX; i++) this.fb[i] = this.fbClosed + (this.fbOpen - this.fbClosed) * this.base; this.primed = true; }
+    for (let i = this.lo; i < this.hi; i++) {
       const target = this.fbClosed + (this.fbOpen - this.fbClosed) * this.open[i]!;
       const fb = (this.fb[i] = this.fb[i]! + (target - this.fb[i]!) * 0.002);
       const b = this.buf[i]!; const p = this.pos[i]!;

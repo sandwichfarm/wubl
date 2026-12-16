@@ -9,17 +9,22 @@ import type { Store } from '../state.svelte.ts';
 import { compilePattern } from '../music/pattern.ts';
 import { PatternError, noteName } from '../music/theory.ts';
 import { transformNotes } from '../music/transform.ts';
+import { applyNoteFx } from '../music/notefx.ts';
 import { intIn, obj, oneOf, opt, slot0, ToolError, track0, type AgentTool } from './args.ts';
 
 const T = { type: 'integer', minimum: 1, maximum: MAX_TRACKS };
 const S = { type: 'integer', minimum: 1, maximum: SCENES };
-const OWN = new Set(['track', 'slot', 'mode', 'name']);
+const OWN = new Set(['track', 'slot', 'mode', 'name', 'fx', 'articulation']);
 const SPEC_KEYS = ['grid', 'bars', 'pattern', 'euclid', 'velocity', 'chords', 'roman', 'key', 'duration', 'durations', 'voicing', 'voice_leading', 'register', 'bass', 'strum_ms', 'rhythm', 'arp', 'melody', 'octave', 'notes', 'swing', 'humanise', 'probability', 'seed', 'transpose'];
 
-function voicesOf(store: Store, track: number): readonly string[] | undefined {
+function helloAt(store: Store, track: number) {
   const inst = store.project.tracks[track]?.instrument;
   if (!inst) return undefined;
-  return (store.hello(inst) ?? store.studio.helloOfKind(inst.kind))?.voices;
+  return store.hello(inst) ?? store.studio.helloOfKind(inst.kind);
+}
+
+function voicesOf(store: Store, track: number): readonly string[] | undefined {
+  return helloAt(store, track)?.voices;
 }
 
 /** A short picture of what was written: per pitch (or voice), how many notes. */
@@ -45,6 +50,7 @@ export const COMPOSE_TOOLS: readonly AgentTool[] = [
       'Chords: chords ["F#m9", "Dmaj7", "Aadd9", "E6", "C/E"] or roman ["ii7", "V7", "Imaj7", "bVII"] with key ("F# minor"); duration ("1 bar", "2 beats" or beats) or durations [beats…]; voicing close | open | drop2 | spread; voice_leading smooth (default) | none; register [lo, hi]; bass true adds the root below; strum_ms; rhythm "x.x. x..." re-strikes the chord on hits; arp { mode up | down | updown | random | chord, rate 8 | 16 | …, octaves, gate }.',
       'Melody: melody "1 2 3 5 | 6 - 5 3" (scale degrees with b/#, \' up an octave, , down; . rest, - hold; or note names like A4) with key, octave (4), grid (8).',
       'All kinds: swing 50–75 (%, baked into the notes; leave the project swing at 0 when using it), humanise { timing_ms, velocity, seed }, probability (keep chance), seed, transpose. The same seed gives the same notes.',
+      'Per-note values (any kind): fx { "NOTE FX ID or NAME": values, "p:PARAM": values } sets the instrument\'s note fx (describe_module note_fx, e.g. an articulation, a slide, an accent) or locks a param on the notes written; articulation "legato . staccato" is the same for the instrument\'s articulation note fx (describe_module performance.articulation_fx). A number sets every note; a string ("legato . staccato | pizz") or a list gives one value per onset (notes starting together share one), in time order, repeating when shorter; . or null leaves one without a value; option names stand for their index. read_clip shows them on each note.',
     ].join('\n'),
     inputSchema: {
       type: 'object',
@@ -55,6 +61,7 @@ export const COMPOSE_TOOLS: readonly AgentTool[] = [
         voicing: { type: 'string' }, voice_leading: { type: 'string' }, register: { type: 'array', items: { type: 'integer' } }, bass: { type: 'boolean' }, strum_ms: { type: 'number' }, rhythm: { type: 'string' }, arp: { type: 'object' },
         melody: { type: 'string' }, octave: { type: 'integer' }, notes: { type: 'string' },
         swing: { type: 'number' }, humanise: { type: 'object' }, probability: { type: 'number' }, seed: { type: 'integer' }, transpose: { type: 'integer' },
+        fx: { type: 'object', additionalProperties: { type: ['number', 'string', 'array'] } }, articulation: { type: ['string', 'array'] },
       },
       required: ['track', 'slot'],
       additionalProperties: false,
@@ -68,6 +75,15 @@ export const COMPOSE_TOOLS: readonly AgentTool[] = [
       const voices = voicesOf(store, track);
       const existing = store.project.tracks[track]!.slots[slot];
       const r = compileErr(() => compilePattern(spec, { voices, bpm: store.project.bpm, ...(existing && !a.bars && mode !== 'replace' ? { bars: Math.max(1, Math.round(existing.lengthTicks / TICKS_PER_BAR)) } : {}) }));
+      let fxSet: Record<string, number> | undefined;
+      let withFx = r.notes;
+      if (a.fx !== undefined || a.articulation !== undefined) {
+        const h = helloAt(store, track);
+        if (!store.project.tracks[track]!.instrument) throw new ToolError(`track ${track + 1} has no instrument to take note fx`);
+        if (!h) throw new ToolError('the instrument has not started yet: try again in a moment');
+        const done = compileErr(() => applyNoteFx(r.notes, { fx: a.fx, articulation: a.articulation }, { noteFx: h.noteFx ?? [], params: h.params, articulationFx: h.performance?.articulationFx, name: h.name }));
+        withFx = done.notes; fxSet = done.set;
+      }
       const barsNow = existing ? Math.round(existing.lengthTicks / TICKS_PER_BAR) : 0;
       const bars = mode === 'replace' ? r.bars : Math.max(barsNow, r.bars);
       if (!existing) store.createClip(track, slot, bars);
@@ -75,11 +91,11 @@ export const COMPOSE_TOOLS: readonly AgentTool[] = [
       const pitches = new Set(r.notes.map((n) => n.pitch));
       store.setClipNotes(track, slot, (old) => {
         const keep = mode === 'replace' ? [] : mode === 'merge' ? old : old.filter((n) => !pitches.has(n.pitch));
-        return [...keep, ...r.notes].sort((x, y) => x.tick - y.tick || x.pitch - y.pitch);
+        return [...keep, ...withFx].sort((x, y) => x.tick - y.tick || x.pitch - y.pitch);
       });
       if (typeof a.name === 'string' && a.name.trim()) { store.select({ track, scene: slot }); store.renameClip(a.name.trim().slice(0, 24)); }
       const c = store.project.tracks[track]!.slots[slot]!;
-      return { ok: true, track: track + 1, slot: slot + 1, clip: c.name, bars: c.lengthTicks / TICKS_PER_BAR, notes: c.notes.length, written: written(r.notes, voices), ...(r.warnings.length ? { warnings: r.warnings } : {}) };
+      return { ok: true, track: track + 1, slot: slot + 1, clip: c.name, bars: c.lengthTicks / TICKS_PER_BAR, notes: c.notes.length, written: written(r.notes, voices), ...(fxSet ? { fx: fxSet } : {}), ...(r.warnings.length ? { warnings: r.warnings } : {}) };
     },
   },
   {

@@ -1,0 +1,237 @@
+{
+  "song": "where-the-river-widens.wubl.json",
+  "note": "check_performance on every clip, in the built studio (tests/e2e/instruments/river.mjs)",
+  "clips": [
+    {
+      "track": 1,
+      "name": "FELT",
+      "module": "piano",
+      "slot": 1,
+      "clip": "SOURCE",
+      "reports": true,
+      "summary": {
+        "inferred": 0,
+        "adjusted": 0,
+        "infeasible": 0,
+        "limited": 0
+      },
+      "checked_seconds": 27.67,
+      "entries": []
+    },
+    {
+      "track": 1,
+      "name": "FELT",
+      "module": "piano",
+      "slot": 2,
+      "clip": "CURRENT",
+      "reports": true,
+      "summary": {
+        "inferred": 0,
+        "adjusted": 0,
+        "infeasible": 0,
+        "limited": 0
+      },
+      "checked_seconds": 27.67,
+      "entries": []
+    },
+    {
+      "track": 1,
+      "name": "FELT",
+      "module": "piano",
+      "slot": 4,
+      "clip": "WIDENING",
+      "reports": true,
+      "summary": {
+        "inferred": 0,
+        "adjusted": 0,
+        "infeasible": 0,
+        "limited": 0
+      },
+      "checked_seconds": 107.67,
+      "entries": []
+    },
+    {
+      "track": 1,
+      "name": "FELT",
+      "module": "piano",
+      "slot": 5,
+      "clip": "MOUTH",
+      "reports": true,
+      "summary": {
+        "inferred": 0,
+        "adjusted": 0,
+        "infeasible": 0,
+        "limited": 0
+      },
+      "checked_seconds": 34.33,
+      "entries": []
+    },
+    {
+      "track": 2,
+      "name": "BASS",
+      "module": "gut",
+      "slot": 2,
+      "clip": "CURRENT",
+      "reports": true,
+      "summary": {
+        "inferred": 0,
+        "adjusted": 0,
+        "infeasible": 0,
+        "limited": 0
+      },
+      "checked_seconds": 27.67,
+      "entries": []
+    },
+    {
+      "track": 2,
+      "name": "BASS",
+      "module": "gut",
+      "slot": 4,
+      "clip": "WIDENING",
+      "reports": true,
+      "summary": {
+        "inferred": 0,
+        "adjusted": 0,
+        "infeasible": 0,
+        "limited": 0
+      },
+      "checked_seconds": 107.67,
+      "entries": []
+    },
+    {
+      "track": 3,
+      "name": "DRUMS",
+      "module": "skin",
+      "slot": 2,
+      "clip": "CURRENT",
+      "reports": true,
+      "summary": {
+        "inferred": 1,
+        "adjusted": 0,
+        "infeasible": 0,
+        "limited": 0
+      },
+      "checked_seconds": 7.67,
+      "entries": []
+    },
+    {
+      "track": 3,
+      "name": "DRUMS",
+      "module": "skin",
+      "slot": 4,
+      "clip": "WIDENING",
+      "reports": true,
+      "summary": {
+        "inferred": 1,
+        "adjusted": 0,
+        "infeasible": 0,
+        "limited": 0
+      },
+      "checked_seconds": 4.33,
+      "entries": []
+    },
+    {
+      "track": 4,
+      "name": "CELLO",
+      "module": "bow",
+      "slot": 3,
+      "clip": "BEND",
+      "reports": true,
+      "summary": {
+        "inferred": 3,
+        "adjusted": 0,
+        "infeasible": 0,
+        "limited": 0
+      },
+      "checked_seconds": 27.67,
+      "entries": []
+    },
+    {
+      "track": 5,
+      "name": "STRINGS",
+      "module": "bow",
+      "slot": 4,
+      "clip": "WIDENING",
+      "reports": true,
+      "summary": {
+        "inferred": 29,
+        "adjusted": 0,
+        "infeasible": 0,
+        "limited": 1
+      },
+      "checked_seconds": 107.67,
+      "entries": [
+        {
+          "kind": "limited",
+          "bar": 5,
+          "beat": 1,
+          "detail": "4 of 12 players approximated at QUALITY PLAY"
+        }
+      ]
+    },
+    {
+      "track": 6,
+      "name": "BASS CL",
+      "module": "breath",
+      "slot": 3,
+      "clip": "BEND",
+      "reports": true,
+      "summary": {
+        "inferred": 5,
+        "adjusted": 0,
+        "infeasible": 0,
+        "limited": 0
+      },
+      "checked_seconds": 27.67,
+      "entries": []
+    },
+    {
+      "track": 6,
+      "name": "BASS CL",
+      "module": "breath",
+      "slot": 4,
+      "clip": "WIDENING",
+      "reports": true,
+      "summary": {
+        "inferred": 16,
+        "adjusted": 0,
+        "infeasible": 0,
+        "limited": 0
+      },
+      "checked_seconds": 107.67,
+      "entries": []
+    },
+    {
+      "track": 7,
+      "name": "HORNS",
+      "module": "brass",
+      "slot": 4,
+      "clip": "WIDENING",
+      "reports": true,
+      "summary": {
+        "inferred": 24,
+        "adjusted": 0,
+        "infeasible": 0,
+        "limited": 0
+      },
+      "checked_seconds": 107.67,
+      "entries": []
+    },
+    {
+      "track": 8,
+      "name": "HORN",
+      "module": "brass",
+      "slot": 5,
+      "clip": "MOUTH",
+      "reports": true,
+      "summary": {
+        "inferred": 5,
+        "adjusted": 0,
+        "infeasible": 0,
+        "limited": 0
+      },
+      "checked_seconds": 34.33,
+      "entries": []
+    }
+  ]
+}

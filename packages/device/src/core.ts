@@ -9,10 +9,23 @@ import {
   type NoteFxSpec,
   type PageSpec,
   type ParamSpec,
+  type PerformanceSpec,
+  type ReportEntry,
+  type ReportSummary,
   type PresetSpec,
   type Role,
   type Zone,
+  MAX_REPORT_ENTRIES,
 } from '@wubl/protocol';
+
+/** What the core needs of a report collector: a `ReportCollector` (or a `PlayerModel`'s `.report`) is one. */
+export interface ReportSource {
+  readonly summary: ReportSummary;
+  report(opts: { inferred: true }): { readonly entries: readonly ReportEntry[]; readonly summary: ReportSummary; readonly dropped: number };
+  /** The frame for entries added without one (undefined: none). */
+  stamp(frame: number | undefined): void;
+  clear(): void;
+}
 
 export interface RenderContext {
   readonly sampleRate: number;
@@ -57,10 +70,24 @@ export interface DeviceProcessor {
    * (interleaved stereo), or null when it has not arrived yet.
    */
   zone?(note: number, zone: Zone, pcm: Float32Array | null): void;
+  /**
+   * The absolute frame (the render's `t0` clock) of the events applied next: called just before each
+   * `noteOn`, `noteOff`, `param`, `noteFx`, `zone` or `panic`, at the sample it lands on. A device uses
+   * it to place an event in time without depending on block size (`StableVariation.at`).
+   */
+  at?(frame: number): void;
   /** Release everything now. */
   panic?(): void;
   getState?(): unknown;
   setState?(state: unknown): void;
+  /**
+   * Protocol 0.6, devices whose definition declares `reports`: the collector holding this processor's
+   * performance report entries (a `PlayerModel`'s `.report`, or a `ReportCollector` of its own). After each
+   * render that added entries, the core sends them to the shell as one `report` message (just before the
+   * block) and clears the collector. Entries added without a frame get the frame of the event being applied
+   * (or of the stretch being rendered). Ignored unless the definition declares `reports`.
+   */
+  readonly reports?: ReportSource | null;
 }
 
 export interface DeviceDefinition {
@@ -88,6 +115,13 @@ export interface DeviceDefinition {
    */
   readonly presets?: readonly PresetSpec[];
   readonly surface?: { readonly w: number; readonly h: number };
+  /**
+   * Protocol 0.6: what the instrument can play (range, articulations, expression, performer modes, polyphony),
+   * sent in `hello` for agents writing for it (LI-001 §13.1). Ids it names must be params / noteFx of this device.
+   */
+  readonly performance?: PerformanceSpec;
+  /** Protocol 0.6: send performance reports from `DeviceProcessor.reports` (LI-001 §13.2). */
+  readonly reports?: boolean;
   /** Encodings this device can speak, best first. Default: both. */
   readonly encodings?: readonly Encoding[];
   /** `samples` (protocol 0.4): every sample the shell loaded, by id, interleaved stereo. */
@@ -139,6 +173,8 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
     ...(def.sidechain ? { sidechain: true as const } : {}),
     ...(def.samples ? { samples: true as const } : {}),
     ...(def.latency && def.latency > 0 ? { latency: Math.min(48000, Math.round(def.latency)) } : {}),
+    ...(def.performance ? { performance: def.performance } : {}),
+    ...(def.reports === true ? { reports: true as const } : {}),
     ...(def.presets && def.presets.length > 0 ? { presets: def.presets } : {}),
   };
   /** Samples by id (protocol 0.4). Kept across reconfigures. */
@@ -178,13 +214,27 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
     const ctx = { sampleRate, bpm: Number(m.bpm) || 120, playing: m.playing === true, offline: m.offline === true, recording: m.recording === true, input, sidechain };
     let cursor = 0;
     const c0 = clock();
+    // Protocol 0.6: only a device that declared reports has its collector stamped and drained.
+    const rc = def.reports === true ? proc.reports ?? null : null;
     for (const e of events) {
       const at = Math.min(frames, Math.max(cursor, e.t - t0));
-      if (at > cursor) { proc.render(scratch, cursor, at - cursor, { ...ctx, frame: t0 + cursor }); cursor = at; }
+      if (at > cursor) { rc?.stamp(t0 + cursor); proc.render(scratch, cursor, at - cursor, { ...ctx, frame: t0 + cursor }); cursor = at; }
+      proc.at?.(t0 + at);
+      rc?.stamp(t0 + at);
       apply(e);
     }
-    if (cursor < frames) proc.render(scratch, cursor, frames - cursor, { ...ctx, frame: t0 + cursor });
+    if (cursor < frames) { rc?.stamp(t0 + cursor); proc.render(scratch, cursor, frames - cursor, { ...ctx, frame: t0 + cursor }); }
     const ms = clock() - c0;
+    if (rc) {
+      rc.stamp(undefined);
+      const s = rc.summary;
+      if (s.inferred + s.adjusted + s.infeasible + s.limited > 0) {
+        const r = rc.report({ inferred: true });
+        const cut = Math.max(0, r.entries.length - MAX_REPORT_ENTRIES);
+        send({ type: 'report', t0, frames, entries: cut ? r.entries.slice(cut) : r.entries, summary: r.summary, dropped: r.dropped + cut });
+        rc.clear();
+      }
+    }
     // f32 is sent by structured clone; hand over a copy so the scratch buffer can be reused.
     const pcm = encoding === 'f32' ? scratch.slice() : encodePcm(scratch, encoding);
     send({ type: 'block', t0, frames, pcm, ms });
