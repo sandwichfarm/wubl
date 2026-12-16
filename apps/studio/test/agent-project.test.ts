@@ -94,6 +94,15 @@ describe('agent project open', () => {
     expect(r).toMatchObject({ ok: true, modules: 0, samples: 0, skipped: 1, refused: ['the sample store is full'] });
   });
 
+  it('a .wubl.json names what it uses that is not on this machine, and not what is', async () => {
+    const s = standIn();
+    const r = await run(s, { action: 'open', json: JSON.stringify(song()) });
+    expect(r).toMatchObject({ modules: 0, samples: 0, skipped: 2 });
+    expect(r.note).toBe('opened late tram · 2 modules or samples it uses are not on this machine');
+    here.modules.set(FUZZ, { html, title: 'fuzz' });
+    expect(await run(standIn(), { action: 'open', json: JSON.stringify(song()) })).toMatchObject({ skipped: 1 });
+  });
+
   it('still opens json text, as a new project', async () => {
     const s = standIn();
     const r = await run(s, { action: 'open', json: JSON.stringify({ ...emptyProject('plain'), bpm: 97 }) });

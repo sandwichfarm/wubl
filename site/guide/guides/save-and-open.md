@@ -68,7 +68,7 @@ What the zip carries is kept in this browser:
 - Samples appear in SAMPLES and play in their clips.
 - Copies of modules loaded by address are kept for when the address can't be reached. Before such a copy runs, the studio checks the author's signature, the address and every file, as it does for a module it fetches.
 
-Anything the song uses that isn't in the file stays as it was. A module written elsewhere shows as stopped, a clip whose sample isn't here plays silence, and a module loaded by address is fetched from its address. The status bar counts these as "not in the file". If this browser's sample storage is full, the samples that don't fit are left out and their clips stay silent.
+Anything the song uses that isn't in the file stays as it was. A module written elsewhere shows as stopped, a clip whose sample isn't here plays silence, and a module loaded by address is fetched from its address. The status bar counts the modules and samples that are missing, for example "1 module or sample it uses is not on this machine". If this browser's sample storage is full, the samples that don't fit are left out and their clips stay silent.
 
 If the file isn't a wubl project, the status bar says so and nothing changes. A zip whose modules or samples were changed after saving is refused.
 

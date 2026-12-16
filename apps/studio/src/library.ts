@@ -142,7 +142,7 @@ export async function downloadProject(p: Project): Promise<SavedSong> {
   return f;
 }
 
-const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
+const count = (n: number, what: string, plural = `${what}s`) => `${n} ${n === 1 ? what : plural}`;
 const list = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : xs[0] ?? '');
 
 /** One line for the flash after a save. */
@@ -157,7 +157,7 @@ export interface OpenedNote {
   readonly name: string;
   readonly modules: number;
   readonly samples: number;
-  /** Things the song uses that neither came with it nor are here: they stay stopped or silent. */
+  /** Modules written elsewhere and samples the song uses that neither came with it nor are here: they stay stopped or silent. */
   readonly skipped: number;
   /** Samples the store refused (it is full): the clips that use them stay silent. */
   readonly refused: readonly string[];
@@ -166,7 +166,7 @@ export interface OpenedNote {
 /** One line for the flash after an open. */
 export function openedNote(r: OpenedNote): string {
   const parts = [r.modules ? count(r.modules, 'module') : '', r.samples ? count(r.samples, 'sample') : ''].filter(Boolean);
-  const skipped = r.skipped ? ` · ${r.skipped} ${r.skipped === 1 ? 'thing was' : 'things were'} not in the file` : '';
+  const skipped = r.skipped ? ` · ${count(r.skipped, 'module or sample', 'modules or samples')} it uses ${r.skipped === 1 ? 'is' : 'are'} not on this machine` : '';
   const refused = r.refused.length ? ` · ${count(r.refused.length, 'sample')} not kept: ${r.refused[0]}` : '';
   return `opened ${r.name}${parts.length ? ` with ${list(parts)}` : ''}${skipped}${refused}`;
 }
@@ -182,7 +182,11 @@ export async function openSongFile(store: Store, file: Blob | Uint8Array): Promi
   setOpen(null);
   const { refused } = await store.openSong(s.project, s);
   try { setOpen((await library.create(store.project)).id); } catch { /* storage unavailable: the song is still on screen */ }
-  const skipped = s.skipped.modules.length + s.skipped.samples.length + s.skipped.addresses.length;
+  // What the song needs that is neither in the file nor already here (a .wubl.json carries none of it).
+  // Modules loaded by address are left out: they are fetched from their address.
+  let skipped = 0;
+  for (const k of localKinds(s.project)) if (!s.modules.has(k) && !(await loadLocalModule(k))) skipped++;
+  for (const id of songSamples(s.project)) if (!s.samples.has(id) && !(await getSample(id))) skipped++;
   return { name: store.project.name, modules: s.modules.size + s.addresses.size, samples: s.samples.size - refused.length, skipped, refused };
 }
 
