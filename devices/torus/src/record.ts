@@ -1,4 +1,4 @@
-import type { TorusAction, TorusScene, TorusSnapshot } from '@wubl/device';
+import type { TorusAction, TorusScene, TorusSnapshot } from './performance.ts';
 
 const motion = new Set(['pitch', 'yaw', 'roll', 'vy', 'vp', 'zoom', 'gx', 'gy', 'gz']);
 

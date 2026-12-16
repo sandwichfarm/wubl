@@ -36,7 +36,8 @@ export interface RenderContext {
 export interface DeviceProcessor {
   /** Render `frames` interleaved stereo frames into `out` starting at frame index `offset`. `out` is zeroed. */
   render(out: Float32Array, offset: number, frames: number, ctx: RenderContext): void;
-  torus?(command: import('@wubl/protocol').TorusCommand): void;
+  /** Protocol 0.5: a module-defined `data` event, at its exact sample. The payload is opaque to the protocol: validate it. */
+  data?(data: unknown): void;
   dispose?(): void;
   noteOn?(note: number, vel: number): void;
   noteOff?(note: number): void;
@@ -143,7 +144,7 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
   function apply(e: DeviceEvent): void {
     if (!proc) return;
     switch (e.kind) {
-      case 'torus': proc.torus?.(e.command); break;
+      case 'data': proc.data?.(e.data); break;
       case 'on': proc.noteOn?.(e.note, e.vel); activity.set(e.note, clock()); break;
       case 'off': proc.noteOff?.(e.note); break;
       case 'param': if (e.id in values) { values[e.id] = e.value; proc.param?.(e.id, e.value); } break;

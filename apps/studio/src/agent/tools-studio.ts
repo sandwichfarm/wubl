@@ -4,7 +4,7 @@
  */
 import { healthOut } from './tools-health.ts';
 import { chainCapacity, isTrackChain, checkProject, emptyProject, LIVE, normalizeProject, PPQ, regionEnd, SCENES, TICKS_PER_BAR, TRACK_COLORS, MAX_TRACKS, type Region } from '@wubl/engine';
-import { validTorusPattern } from '@wubl/protocol';
+import { validTorusPattern } from '@wubl/device-torus/performance';
 import { demoProject } from '../demo.ts';
 import { downloadBlob } from '../persist.ts';
 import { starterProject } from '../starter.ts';

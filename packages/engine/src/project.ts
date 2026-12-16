@@ -1,4 +1,4 @@
-import { validTorusPattern, type TorusPattern } from '@wubl/protocol';
+import { validTorusPattern, type TorusPattern } from '@wubl/device-torus/performance';
 import { checkArrangement, mixStrip, normalizeArrangement, type Arrangement } from './arrangement.ts';
 import { TICKS_PER_BAR, TICKS_PER_STEP } from './time.ts';
 import { checkAudio, normalizeAudio, type AudioClip } from './audio.ts';

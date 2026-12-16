@@ -13,7 +13,7 @@ const base = {
 
 describe('checkHello', () => {
   it('is protocol 0.3 and still accepts 0.1 and 0.2 devices', () => {
-    expect(PROTOCOL_VERSION).toBe('0.4.0');
+    expect(PROTOCOL_VERSION).toBe('0.5.0');
     expect(typeof checkHello({ ...base, protocol: '0.1.0' })).toBe('object');
     expect(typeof checkHello({ ...base, protocol: '0.2.0' })).toBe('object');
     expect(checkHello({ ...base, protocol: '2.0' })).toBe('protocol 2.0 unsupported');
@@ -55,7 +55,7 @@ describe('checkHello', () => {
     }
     const none = checkHello(base);
     expect(typeof none === 'object' && none.latency).toBeUndefined();
-    expect(PROTOCOL_VERSION).toBe('0.4.0');
+    expect(PROTOCOL_VERSION).toBe('0.5.0');
   });
 
   it('rejects a malformed latency', () => {

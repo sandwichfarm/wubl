@@ -2,6 +2,7 @@
   "name": "@wubl/device-torus",
   "private": true,
   "type": "module",
+  "exports": { "./performance": "./src/performance.ts" },
   "wubl": { "title": "torus", "role": "instrument", "interactive": true },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",

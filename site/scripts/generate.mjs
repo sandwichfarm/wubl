@@ -210,7 +210,6 @@ function schemaOf(t) {
     case ts.SyntaxKind.TypeReference: {
       const n = t.typeName.getText(sf);
       if (n === 'Float32Array') return { description: 'Float32Array of interleaved stereo samples (structured clone; f32 encoding only)' };
-      if (n === 'TorusCommand') return { type: 'object', description: 'Private to the bundled torus module.' };
       if (decls.has(n)) { if (!defs[n]) { defs[n] = true; defs[n] = declSchema(n); } return { $ref: `#/$defs/${n}` }; }
       return {};
     }
