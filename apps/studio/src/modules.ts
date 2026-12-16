@@ -4,7 +4,8 @@
  * project refers to one as `sha256:<hex of its HTML>`, and the bytes live in
  * this browser profile (IndexedDB `wubl-modules`, kept apart from the projects
  * database so its schema never moves). A project that uses one plays on
- * another machine only once the same bytes are there too.
+ * another machine only once the same bytes are there too: saving such a song
+ * writes a .wubl.zip with them inside (song-file.ts).
  */
 import { DEVICE_RUNTIME } from './generated/device-runtime.ts';
 import { moduleSource, wrapModule } from './module-source.ts';

@@ -6,7 +6,7 @@ import { BUNDLED_DEVICES } from './generated/devices.ts';
 import { saveProject } from './persist.ts';
 import { syncOpen } from './library.ts';
 import { isNappletAddress, sha256Hex } from '@wubl/host';
-import { isLocalKind, LOCAL_PREFIX, loadLocalModule, saveLocalModule } from './modules.ts';
+import { isLocalKind, LOCAL_PREFIX, loadLocalModule, saveLocalModule, type LocalModule } from './modules.ts';
 import type { BenchView } from './bench/view.ts';
 import { clearTrack, deleteScene, dropClip, dropModule, dropScene, dropTrack, insertModule, insertScene, splitRegion, type ChainPos, addReturn, addTrack, deleteTrack, groupTracks, removeReturn, setOutput } from './edit.ts';
 import { getSample, putSample } from './samples.ts';
@@ -787,6 +787,19 @@ export class Store {
     this.track = 0; this.scene = 0; this.deviceSlot = 0; this.page = 0;
     this.region = null;
     this.seek(0);
+  }
+
+  /**
+   * Open a song file's project with the modules that came with it: their bytes are kept first (mounting reads
+   * them from the store) and they join the LOAD list, then the project goes on screen.
+   */
+  async openSong(p: Project, modules: ReadonlyMap<string, LocalModule> = new Map()): Promise<void> {
+    const instruments = new Set(allChains(p, { frozen: true }).map((c) => c.instrument?.kind));
+    for (const [kind, m] of modules) {
+      await saveLocalModule(kind, m);
+      this.remember({ address: kind, title: m.title, role: instruments.has(kind) ? 'instrument' : 'effect', local: true }, m.parent);
+    }
+    this.replaceProject(p);
   }
 
   undo(): void { this.goto(this.undoStack.length - 1); }

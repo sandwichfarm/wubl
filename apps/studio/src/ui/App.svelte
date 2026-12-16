@@ -2,7 +2,7 @@
   import { songEnd, TICKS_PER_BAR } from '@wubl/engine';
   import { paramFromUnit, unitFromParam } from '@wubl/protocol';
   import { BUILTIN_PRESETS, type BottomView, type CentreView, type RightView, type Store } from '../state.svelte.ts';
-  import { downloadBlob, readProjectFile } from '../persist.ts';
+  import { downloadBlob } from '../persist.ts';
   import Header from './Header.svelte';
   import Pane from './Pane.svelte';
   import Status from './Status.svelte';
@@ -36,7 +36,7 @@
   import Record from './Record.svelte';
   import Bounce from './Bounce.svelte';
   import { carriesFiles, picked, pickSample, registerPicker } from './audio-ui.ts';
-  import { saveVersion } from '../library.ts';
+  import { downloadProject, openSongFile, savedNote, saveVersion } from '../library.ts';
   import { openMenu, SEP } from './gesture.ts';
   import { ENCODER_KEYS, PIANO } from './keys.ts';
   import { historyUi } from './history-ui.svelte.ts';
@@ -115,13 +115,18 @@
     if (blob) downloadBlob(blob, `${store.project.name.replace(/\W+/g, '-')}${mode === 'scene' ? `-${store.project.scenes[store.scene]?.name ?? store.scene + 1}` : ''}.wav`);
     else store.flash('nothing to export: the song has no clips');
   }
-  function saveFile() {
-    downloadBlob(new Blob([JSON.stringify(store.project, null, 1)], { type: 'application/json' }), `${store.project.name.replace(/\W+/g, '-')}.wubl.json`);
+  async function saveFile() {
+    try { store.flash(savedNote(await downloadProject(store.project))); } catch (err) { store.flash(`could not save: ${err instanceof Error ? err.message : err}`); }
   }
   async function openFile(e: Event) {
-    const f = (e.currentTarget as HTMLInputElement).files?.[0];
+    const input = e.currentTarget as HTMLInputElement;
+    const f = input.files?.[0];
+    input.value = ''; // the same file again opens again
     if (!f) return;
-    try { store.replaceProject(await readProjectFile(f)); } catch (err) { store.flash(String(err)); }
+    try {
+      const r = await openSongFile(store, f);
+      if (r.modules || r.skipped) store.flash(`opened ${store.project.name}${r.modules ? ` with ${r.modules} module${r.modules === 1 ? '' : 's'}` : ''}${r.skipped ? ` · ${r.skipped} module${r.skipped === 1 ? ' was' : 's were'} not in the file` : ''}`);
+    } catch (err) { store.flash(err instanceof Error ? err.message : String(err)); }
   }
 
   const isText = (el: EventTarget | null) => {
@@ -188,7 +193,7 @@
         return;
       }
       if (k === 's' && e.shiftKey) { e.preventDefault(); void saveVersion(store).catch((err) => store.flash(String(err))); }
-      else if (k === 's') { e.preventDefault(); saveFile(); }
+      else if (k === 's') { e.preventDefault(); void saveFile(); }
       else if (k === 'o') { e.preventDefault(); projectsOpen = true; }
       else if (k === 'e') { e.preventDefault(); exportOpen = true; }
       else if (k === 'z') { e.preventDefault(); if (e.shiftKey) store.redo(); else store.undo(); }
@@ -410,7 +415,7 @@
 
 <div class="shell">
   <Header {store} onopen={() => fileInput.click()} onsave={saveFile} onexport={(m) => void exportWav(m)} onprojects={() => (projectsOpen = true)} onexportdialog={() => (exportOpen = true)} onimport={() => pickSample()} />
-  <input bind:this={fileInput} type="file" accept=".json,application/json" hidden onchange={openFile} />
+  <input bind:this={fileInput} type="file" accept=".json,.zip,application/json,application/zip" hidden onchange={openFile} />
   <input bind:this={sampleInput} type="file" accept="audio/*,.wav,.aif,.aiff,.flac,.mp3,.ogg" multiple hidden data-import-sample onchange={(e) => picked(store, e.currentTarget as HTMLInputElement)} />
 
   <div class="work" class:narrow>

@@ -2,7 +2,7 @@
   import { onMount, untrack } from 'svelte';
   import type { Store } from '../state.svelte.ts';
   import { when, type ProjectInfo } from '../projects.ts';
-  import { deleteProject, downloadProject, ensureOpen, library, newProject, openId, openProject, renameProject, restoreVersion, saveVersion, shareProject } from '../library.ts';
+  import { deleteProject, downloadProject, ensureOpen, library, newProject, openId, openProject, renameProject, restoreVersion, savedNote, saveVersion, shareProject } from '../library.ts';
 
   let { store, onclose, onopenfile }: { store: Store; onclose: () => void; onopenfile: () => void } = $props();
 
@@ -60,10 +60,10 @@
     sel = null;
   });
   const songOf = async () => (sel?.id === current ? store.project : await library.load(sel!.id));
-  const file = () => act(async () => { const p = await songOf(); if (p) downloadProject(p); });
+  const file = () => act(async () => { const p = await songOf(); if (p) store.flash(savedNote(await downloadProject(p))); });
   const share = () => act(async () => {
     const p = await songOf();
-    if (p) store.flash((await shareProject(p)) === 'clipboard' ? 'project copied: paste it into OPEN FILE or a message' : 'the clipboard is blocked: downloaded the file instead');
+    if (p) { const how = await shareProject(p); store.flash(how === 'clipboard' ? 'project copied: paste it into OPEN FILE or a message' : how === 'modules' ? 'it uses modules written here, which text can\'t carry: downloaded a .wubl.zip to send instead' : 'the clipboard is blocked: downloaded the file instead'); }
   });
 
   function onkey(e: KeyboardEvent) {
@@ -116,7 +116,7 @@
     <button disabled={!sel} onclick={() => startName('rename')}>RENAME</button>
     <button disabled={!sel} onclick={remove}>DELETE</button>
     <span class="gap"></span>
-    <button onclick={() => { onopenfile(); onclose(); }} title="open a .wubl.json file">OPEN FILE</button>
+    <button onclick={() => { onopenfile(); onclose(); }} title="open a .wubl.json or .wubl.zip file">OPEN FILE</button>
     <button disabled={!sel} onclick={file} title="download the project file">FILE ⤓</button>
     <button disabled={!sel} onclick={share} title="copy the project file's text to the clipboard">SHARE</button>
   </div>

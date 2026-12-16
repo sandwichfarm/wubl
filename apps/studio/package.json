@@ -17,6 +17,7 @@
     "@wubl/host": "workspace:*",
     "@wubl/protocol": "workspace:*",
     "@wubl/worklet": "workspace:*",
+    "fflate": "0.8.3",
     "three": "^0.187.0"
   },
   "devDependencies": {
