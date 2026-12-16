@@ -78,6 +78,56 @@ const authFetch: Fetch = (async (input: RequestInfo | URL, init?: RequestInit) =
   const r = await bridge.auth({ url: String(input), method: (init?.method as 'GET' | 'POST' | undefined) ?? 'GET', ...(body !== undefined ? { body } : {}) });
   return new Response([101, 204, 205, 304].includes(r.status) ? null : r.body, { status: r.status });
 }) as Fetch;
+
+let planSeq = 0;
+/**
+ * fetch for the plan's two API calls (GET /v1/models, POST /v1/responses): through the desktop main process when it
+ * offers it, because the page's own request is refused (net::ERR_FAILED) once a real plan token is sent. The reply is a
+ * normal streaming Response; aborting the signal stops the request in the main process. Else the page's own fetch.
+ */
+export const planFetch: Fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const bridge = typeof window !== 'undefined' ? window.wublChatGPT : undefined;
+  if (!bridge?.api || !bridge.apiAbort) return fetch(input, init);
+  const api = bridge.api.bind(bridge);
+  const abort = bridge.apiAbort.bind(bridge);
+  const url = new URL(String(input));
+  const token = (new Headers(init?.headers).get('Authorization') ?? '').replace(/^Bearer /, '');
+  const signal = init?.signal ?? undefined;
+  const aborted = () => new DOMException('Aborted', 'AbortError');
+  if (signal?.aborted) throw aborted();
+  const id = `p${++planSeq}-${random(9)}`;
+  let ctrl!: ReadableStreamDefaultController<Uint8Array>;
+  let open = true;
+  const finish = (err?: unknown) => {
+    if (!open) return;
+    open = false;
+    signal?.removeEventListener('abort', onAbort);
+    try { if (err === undefined) ctrl.close(); else ctrl.error(err); } catch { /* already settled */ }
+  };
+  const body = new ReadableStream<Uint8Array>({ start(c) { ctrl = c; }, cancel() { open = false; signal?.removeEventListener('abort', onAbort); void abort(id); } });
+  let rejectHead: ((e: unknown) => void) | undefined;
+  function onAbort() { void abort(id); finish(aborted()); rejectHead?.(aborted()); }
+  signal?.addEventListener('abort', onAbort, { once: true });
+  const req = { id, path: url.pathname, method: (init?.method ?? 'GET') as 'GET' | 'POST', token, ...(typeof init?.body === 'string' ? { body: init.body } : {}) };
+  let head: { status: number; headers: Record<string, string> };
+  try {
+    head = await new Promise((resolve, reject) => {
+      rejectHead = reject;
+      api(req, (ev) => {
+        if (ev.type === 'chunk') { if (open) try { ctrl.enqueue(ev.data); } catch { /* cancelled */ } }
+        else if (ev.type === 'end') finish();
+        else finish(signal?.aborted ? aborted() : new TypeError(ev.message));
+      }).then(resolve, reject);
+    });
+  } catch (e) {
+    finish(aborted());
+    if (signal?.aborted) throw aborted();
+    // Like fetch: a request that never got an answer is a TypeError (a network failure to retry).
+    throw new TypeError(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e));
+  }
+  return new Response([101, 204, 205, 304].includes(head.status) ? null : body, { status: head.status, headers: head.headers });
+}) as Fetch;
+
 const enc = new TextEncoder();
 const b64url = (b: Uint8Array): string => b64(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const unb64url = (s: string): Uint8Array<ArrayBuffer> => unb64(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4));
@@ -251,7 +301,7 @@ export async function fetchJwks(f: Fetch = authFetch): Promise<{ keys: Jwk[] }> 
 export interface PlanModel { readonly slug: string; readonly name: string }
 
 /** The account's model catalog, in OpenAI's order: the ones meant for a picker. A catalog, not a promise of access. */
-export async function planModels(access: string, f: Fetch = fetch, signal?: AbortSignal): Promise<PlanModel[]> {
+export async function planModels(access: string, f: Fetch = planFetch, signal?: AbortSignal): Promise<PlanModel[]> {
   const res = await f(`${API}/models`, { headers: { Authorization: `Bearer ${access}` }, signal });
   if (!res.ok) {
     // Say what OpenAI said: an empty picker with no reason gives the person nothing to act on.
@@ -307,7 +357,11 @@ export interface ChatGPTBridge {
   usage(): Promise<void>;
   /** OpenAI's sign-in endpoints, called by the main process (they send no CORS header for the page). */
   auth?(req: { url: string; method?: 'GET' | 'POST'; body?: string }): Promise<{ status: number; body: string }>;
+  /** The plan's API calls, made by the main process; the body streams back through `onEvent`. */
+  api?(req: { id: string; path: string; method: 'GET' | 'POST'; token: string; body?: string }, onEvent: (ev: PlanApiEvent) => void): Promise<{ status: number; headers: Record<string, string> }>;
+  apiAbort?(id: string): Promise<void>;
 }
+export type PlanApiEvent = { type: 'chunk'; data: Uint8Array } | { type: 'end' } | { type: 'error'; message: string };
 declare global { interface Window { wublChatGPT?: ChatGPTBridge } }
 
 export const chatgptBridge = (): ChatGPTBridge | null => (typeof window !== 'undefined' ? window.wublChatGPT ?? null : null);

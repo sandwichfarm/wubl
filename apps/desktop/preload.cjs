@@ -15,6 +15,14 @@ if (process.isMainFrame) {
     send(message) { ipcRenderer.send('audio:command',message); },
     input(arm) { return ipcRenderer.invoke('audio:input',arm); },
   });
+  // Plan API replies stream back by request id; each request's listener is registered before it is sent.
+  const apiListeners = new Map();
+  ipcRenderer.on('chatgpt:api:event', (_e, id, ev) => {
+    const fn = apiListeners.get(id);
+    if (!fn) return;
+    if (ev?.type !== 'chunk') apiListeners.delete(id);
+    fn(ev);
+  });
   contextBridge.exposeInMainWorld('wublChatGPT', {
     /** This install's `ext_agent_host_id`, made once before the first sign-in. */
     host() { return ipcRenderer.invoke('chatgpt:host'); },
@@ -31,6 +39,16 @@ if (process.isMainFrame) {
     usage() { return ipcRenderer.invoke('chatgpt:usage'); },
     /** A request to OpenAI's sign-in endpoints, made by the main process: { url, method, body } → { status, body }. */
     auth(req) { return ipcRenderer.invoke('chatgpt:auth', req); },
+    /**
+     * A ChatGPT plan API call (GET /v1/models or POST /v1/responses), made by the main process:
+     * { id, path, method, token, body } → { status, headers }; the body arrives as onEvent({ type: 'chunk', data }), then 'end' or 'error'.
+     */
+    api(req, onEvent) {
+      const id = req?.id;
+      apiListeners.set(id, onEvent);
+      return ipcRenderer.invoke('chatgpt:api', req).catch(e => { apiListeners.delete(id); throw e; });
+    },
+    apiAbort(id) { apiListeners.delete(id); return ipcRenderer.invoke('chatgpt:api-abort', id); },
   });
   let answering = false;
   contextBridge.exposeInMainWorld('wublAgent', {

@@ -158,3 +158,51 @@ test('auth: only OpenAI sign-in endpoints, GET or POST with a string body', asyn
   globalThis.fetch = async () => { throw new Error('net::ERR_INVALID_HANDLE'); };
   await assert.rejects(host.auth({ url: 'https://auth.openai.com/x' }), /request failed: net::ERR_INVALID_HANDLE\. Check that a firewall or VPN lets Wubl reach/);
 });
+
+test('api: only the plan\'s two calls; the reply streams back by id and Stop aborts it', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'wubl-chatgpt-api-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  let seen;
+  let fetchImpl = async (url, init) => { seen = { url, init }; return new Response('{"models":[]}', { status: 200, headers: { 'Content-Type': 'application/json', 'Set-Cookie': 'x=1' } }); };
+  const host = chatgptHost(dir, { openExternal: async () => {}, fetch: (...x) => fetchImpl(...x) });
+  const none = () => {};
+  await assert.rejects(host.api({ id: 'a', path: '/v1/files', method: 'GET', token: 't' }, none), /Not an allowed OpenAI API request/);
+  await assert.rejects(host.api({ id: 'a', path: '/v1/models', method: 'POST', token: 't', body: '{}' }, none), /Not an allowed/);
+  await assert.rejects(host.api({ id: 'a', path: '/v1/responses', method: 'POST', token: 't' }, none), /Not an allowed/);
+  await assert.rejects(host.api({ id: 'a', path: '/v1/models', method: 'GET', token: 'a\r\nX: y' }, none), /Invalid token/);
+  await assert.rejects(host.api({ id: '', path: '/v1/models', method: 'GET', token: 't' }, none), /Invalid request id/);
+
+  // The model list: headers as the docs ask, a few response headers back, the body as chunks then end.
+  const evs = [];
+  const done = new Promise((r) => { var emit = (id, ev) => { evs.push([id, ev]); if (ev.type !== 'chunk') r(); }; host.api({ id: 'm1', path: '/v1/models', method: 'GET', token: 'tok' }, emit).then((h) => evs.push(['head', h])); });
+  await done;
+  assert.equal(seen.url, 'https://api.openai.com/v1/models');
+  assert.equal(seen.init.headers.Authorization, 'Bearer tok');
+  assert.equal(seen.init.redirect, 'error');
+  assert.equal(seen.init.body, undefined);
+  const head = evs.find(([k]) => k === 'head')?.[1];
+  assert.deepEqual(head, { status: 200, headers: { 'content-type': 'application/json' } });
+  const text = Buffer.concat(evs.filter(([, e]) => e && e.type === 'chunk').map(([, e]) => Buffer.from(e.data))).toString();
+  assert.equal(text, '{"models":[]}');
+  assert.equal(evs.filter(([, e]) => e && e.type === 'end').length, 1);
+
+  // A streamed reply that Stop aborts: the request's signal fires and the page hears 'Aborted'.
+  let pull;
+  fetchImpl = async (url, init) => { seen = { url, init }; return new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('data: {}\n\n')); pull = c; init.signal.addEventListener('abort', () => c.error(new Error('aborted'))); } }), { status: 200 }); };
+  const evs2 = [];
+  const ended = new Promise((r) => host.api({ id: 'r1', path: '/v1/responses', method: 'POST', token: 'tok', body: '{"stream":true}' }, (id, ev) => { evs2.push(ev); if (ev.type !== 'chunk') r(); }));
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(seen.init.headers.Accept, 'text/event-stream');
+  assert.equal(seen.init.headers['Content-Type'], 'application/json');
+  assert.equal(seen.init.body, '{"stream":true}');
+  host.abortApi('r1');
+  await ended;
+  assert.ok(seen.init.signal.aborted);
+  assert.deepEqual(evs2.at(-1), { type: 'error', message: 'Aborted' });
+  assert.ok(pull);
+
+  // No answer at all: the cause, and the firewall hint when it looks blocked.
+  fetchImpl = async () => { throw new Error('net::ERR_CONNECTION_TIMED_OUT'); };
+  await assert.rejects(host.api({ id: 'x1', path: '/v1/models', method: 'GET', token: 't' }, none), /OpenAI request failed: net::ERR_CONNECTION_TIMED_OUT\. Check that a firewall/);
+  try { await host.close(); } catch { /* nothing waiting */ }
+});

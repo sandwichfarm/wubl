@@ -13,6 +13,16 @@ let callSeq = 0;
 function stop() { audio?.stop(); audio = undefined; }
 
 async function open() {
+  if (process.env.WUBL_NET_LOG === '1') {
+    // Diagnostics: how each OpenAI API request ends (no headers, no query, no bodies).
+    const { appendFileSync } = require('node:fs');
+    const file = join(profile,'net.log');
+    const log = (kind,d,extra) => appendFileSync(file,`${new Date().toISOString()} ${kind} ${d.method} ${new URL(d.url).host}${new URL(d.url).pathname} ${extra}\n`);
+    const f = { urls:['https://api.openai.com/*','https://auth.openai.com/*'] };
+    const wr = require('electron').session.defaultSession.webRequest;
+    wr.onCompleted(f,d => log('done',d,`status=${d.statusCode} acao=${Object.keys(d.responseHeaders || {}).some(k => k.toLowerCase() === 'access-control-allow-origin')} from=${d.webContentsId ? 'page' : 'main'}`));
+    wr.onErrorOccurred(f,d => log('error',d,`err=${d.error} from=${d.webContentsId ? 'page' : 'main'}`));
+  }
   server = await serve(join(__dirname, 'studio'), profile);
   const url = server.origin + '/';
   win = new BrowserWindow({
@@ -91,6 +101,13 @@ async function open() {
   cg('cancel',() => chatgpt.cancel());
   cg('usage',() => chatgpt.usage());
   cg('auth',r => chatgpt.auth(r));
+  // Plan API calls: the reply streams back to the page that asked, as chatgpt:api:event messages.
+  ipcMain.handle('chatgpt:api',(e,req) => {
+    if (!trusted(e)) throw new Error('Invalid ChatGPT request');
+    const wc = e.sender;
+    return chatgpt.api(req,(id,ev) => { if (!wc.isDestroyed()) wc.send('chatgpt:api:event',id,ev); });
+  });
+  cg('api-abort',id => chatgpt.abortApi(id));
   ipcMain.handle('agent:mcp',async(e,on,tools) => {
     if (!trusted(e) || typeof on !== 'boolean') throw new Error('Invalid agent request');
     if (!on) { mcp.stop(); failCalls('Endpoint turned off'); return null; }

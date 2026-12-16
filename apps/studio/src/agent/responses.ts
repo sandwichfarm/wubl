@@ -6,7 +6,7 @@
  * when `response.completed` arrives.
  */
 import type { JsonSchema } from './tools.ts';
-import { API } from './chatgpt.ts';
+import { API, planFetch } from './chatgpt.ts';
 import { ProviderError } from './providers.ts';
 import { parseRetryAfter } from './retry.ts';
 import { fromResponses, type Usage } from './usage.ts';
@@ -107,7 +107,7 @@ async function failure(res: Response): Promise<ProviderError> {
 }
 
 /** One streamed request, read to its terminal event. */
-export async function respond(token: string, b: Record<string, unknown>, signal: AbortSignal, f: typeof fetch = fetch): Promise<RespReply> {
+export async function respond(token: string, b: Record<string, unknown>, signal: AbortSignal, f: typeof fetch = planFetch): Promise<RespReply> {
   const res = await f(`${API}/responses`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'text/event-stream' },

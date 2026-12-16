@@ -3,7 +3,7 @@ import { body, events, FORBIDDEN, NAMESPACE, PLAN_CODES, respond, type RespTool 
 import { toResponses, type Turn } from '../src/agent/history.ts';
 import {
   API, authorizeUrl, AUTHORIZE_URL, DISCOVERY_URL, exchange, ISSUER, newAttempt, PLAN_SCOPE, PlanError, planModels, PlanSession,
-  readCallback, refresh, REGISTER_CLIENT, RESOURCE, revoke, REVOKE_URL, TOKEN_URL, verifyIdToken, type TokenSet,
+  readCallback, refresh, REGISTER_CLIENT, RESOURCE, revoke, REVOKE_URL, TOKEN_URL, verifyIdToken, planFetch, type PlanApiEvent, type TokenSet,
 } from '../src/agent/chatgpt.ts';
 import { classify } from '../src/agent/retry.ts';
 import { planEntry } from '../src/agent/claude.ts';
@@ -627,5 +627,50 @@ describe('PlanSession', () => {
     expect(await s.token(true)).toBe('new-r0');
     expect(await s.token()).toBe('new-r0');
     expect(seen).toHaveLength(2);
+  });
+});
+
+describe('planFetch (the desktop bridge for the plan API)', () => {
+  function withBridge(api: (req: { id: string; path: string; method: string; token: string; body?: string }, on: (ev: PlanApiEvent) => void) => Promise<{ status: number; headers: Record<string, string> }>) {
+    const aborts: string[] = [];
+    (globalThis as unknown as { window: unknown }).window = { wublChatGPT: { api, apiAbort: async (id: string) => { aborts.push(id); } } };
+    return { aborts, done: () => { delete (globalThis as unknown as { window?: unknown }).window; } };
+  }
+  const enc = new TextEncoder();
+
+  it('sends the path, method, token and body, and streams the reply back as a Response', async () => {
+    let seen: { path: string; method: string; token: string; body?: string } | undefined;
+    const b = withBridge(async (req, on) => {
+      seen = req;
+      setTimeout(() => { on({ type: 'chunk', data: enc.encode('data: {"a":') }); on({ type: 'chunk', data: enc.encode('1}\n\n') }); on({ type: 'end' }); }, 0);
+      return { status: 200, headers: { 'content-type': 'text/event-stream' } };
+    });
+    try {
+      const res = await planFetch(`${API}/responses`, { method: 'POST', headers: { Authorization: 'Bearer tok' }, body: '{"x":1}' });
+      expect(seen).toMatchObject({ path: '/v1/responses', method: 'POST', token: 'tok', body: '{"x":1}' });
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe('text/event-stream');
+      expect(await res.text()).toBe('data: {"a":1}\n\n');
+    } finally { b.done(); }
+  });
+
+  it('Stop aborts the request in the main process and the stream ends as an AbortError', async () => {
+    const b = withBridge(async (_req, on) => { on({ type: 'chunk', data: enc.encode('data: {}\n\n') }); return { status: 200, headers: {} }; });
+    try {
+      const ac = new AbortController();
+      const res = await planFetch(`${API}/responses`, { method: 'POST', headers: { Authorization: 'Bearer t' }, body: '{}', signal: ac.signal });
+      const reader = res.body!.getReader();
+      expect((await reader.read()).done).toBe(false);
+      ac.abort();
+      await expect(reader.read()).rejects.toMatchObject({ name: 'AbortError' });
+      expect(b.aborts).toHaveLength(1);
+    } finally { b.done(); }
+  });
+
+  it('a request the main process could not make is a TypeError (a network failure), with its reason', async () => {
+    const b = withBridge(async () => { throw new Error("Error invoking remote method 'chatgpt:api': Error: OpenAI request failed: net::ERR_NAME_NOT_RESOLVED"); });
+    try {
+      await expect(planFetch(`${API}/models`, { headers: { Authorization: 'Bearer t' } })).rejects.toThrow(new TypeError('OpenAI request failed: net::ERR_NAME_NOT_RESOLVED'));
+    } finally { b.done(); }
   });
 });

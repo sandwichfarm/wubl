@@ -120,6 +120,14 @@ function chatgptHost(dir, { openExternal, port = PORT, timeoutMs = TIMEOUT_MS, f
    * OpenAI's sign-in endpoints (token, revoke, keys, discovery), called from here: auth.openai.com does not send the
    * CORS header the page would need to read its keys. Only https://auth.openai.com/, GET or POST, a form body.
    */
+  /** Why a request failed, from the error underneath ('fetch failed' alone hides it), plus a hint when it looks blocked. */
+  function describe(e) {
+    const why = e && e.cause ? (e.cause.code || e.cause.message || String(e.cause)) : (e && e.message) || String(e);
+    // A refused or dropped socket on a reachable host is usually a firewall or VPN rule for this app.
+    const blocked = /ERR_INVALID_HANDLE|ERR_NETWORK_ACCESS_DENIED|ERR_CONNECTION_(REFUSED|TIMED_OUT)|EBADF|ETIMEDOUT|EHOSTUNREACH|ECONNREFUSED/.test(why);
+    return `${why}${blocked ? '. Check that a firewall or VPN lets Wubl reach auth.openai.com and api.openai.com.' : ''}`;
+  }
+
   async function auth(req) {
     const { url, method = 'GET', body } = req ?? {};
     if (typeof url !== 'string' || !url.startsWith('https://auth.openai.com/') || url.length > 2048) throw new Error('Not an OpenAI sign-in endpoint');
@@ -133,19 +141,75 @@ function chatgptHost(dir, { openExternal, port = PORT, timeoutMs = TIMEOUT_MS, f
       ...(body !== undefined ? { body } : {}),
       });
     } catch (e) {
-      // Say why: 'fetch failed' alone hides the DNS, proxy or certificate error underneath.
-      const why = e && e.cause ? (e.cause.code || e.cause.message || String(e.cause)) : (e && e.message) || String(e);
-      // A refused or dropped socket on a reachable host is usually a firewall or VPN rule for this app.
-      const blocked = /ERR_INVALID_HANDLE|ERR_NETWORK_ACCESS_DENIED|ERR_CONNECTION_(REFUSED|TIMED_OUT)|EBADF|ETIMEDOUT|EHOSTUNREACH|ECONNREFUSED/.test(why);
-      throw new Error(`OpenAI sign-in request failed: ${why}${blocked ? '. Check that a firewall or VPN lets Wubl reach auth.openai.com and api.openai.com.' : ''}`);
+      throw new Error(`OpenAI sign-in request failed: ${describe(e)}`);
     }
     return { status: res.status, body: await res.text() };
+  }
+
+  /** Plan requests in flight, by the page's request id: Stop aborts one. */
+  const inflight = new Map();
+
+  /**
+   * The two ChatGPT plan API calls, made from here: the page's own fetch of api.openai.com is refused (net::ERR_FAILED)
+   * once a real plan token is sent. Only GET /v1/models and POST /v1/responses (a JSON body). Resolves with the status and
+   * a few headers once they arrive; the body follows as `emit(id, { type: 'chunk', data })`, then `end` or `error`.
+   */
+  async function api(req, emit) {
+    const { id, path, method, token, body } = req ?? {};
+    if (typeof id !== 'string' || !id || id.length > 64 || inflight.has(id)) throw new Error('Invalid request id');
+    const allowed = (path === '/v1/models' && method === 'GET' && body === undefined)
+      || (path === '/v1/responses' && method === 'POST' && typeof body === 'string' && body.length <= 8_000_000);
+    if (!allowed) throw new Error('Not an allowed OpenAI API request');
+    if (typeof token !== 'string' || !token || token.length > 16384 || /[\r\n]/.test(token)) throw new Error('Invalid token');
+    const ctl = new AbortController();
+    inflight.set(id, ctl);
+    // The reply's headers must arrive within a minute; the stream after that runs until it ends or the page stops it.
+    const late = setTimeout(() => ctl.abort(new Error('OpenAI did not answer within a minute')), 60_000);
+    let res;
+    try {
+      res = await fetchImpl(`https://api.openai.com${path}`, {
+        method, redirect: 'error', signal: ctl.signal,
+        headers: { Authorization: `Bearer ${token}`, Accept: path === '/v1/responses' ? 'text/event-stream' : 'application/json', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+        ...(body !== undefined ? { body } : {}),
+      });
+    } catch (e) {
+      inflight.delete(id);
+      throw new Error(ctl.signal.aborted && !(ctl.signal.reason instanceof Error) ? 'Aborted' : `OpenAI request failed: ${describe(ctl.signal.reason instanceof Error ? ctl.signal.reason : e)}`);
+    } finally {
+      clearTimeout(late);
+    }
+    const headers = {};
+    for (const k of ['content-type', 'retry-after', 'x-request-id']) { const v = res.headers.get(k); if (v) headers[k] = v; }
+    void (async () => {
+      try {
+        if (res.body) {
+          const reader = res.body.getReader();
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            emit(id, { type: 'chunk', data: value });
+          }
+        }
+        emit(id, { type: 'end' });
+      } catch (e) {
+        emit(id, { type: 'error', message: ctl.signal.aborted ? 'Aborted' : `OpenAI reply was cut off: ${describe(e)}` });
+      } finally {
+        inflight.delete(id);
+      }
+    })();
+    return { status: res.status, headers };
+  }
+
+  /** Stop one plan request (the page aborted it). */
+  function abortApi(id) {
+    const ctl = inflight.get(id);
+    if (ctl) { ctl.abort(); inflight.delete(id); }
   }
 
   /** Manage usage: ChatGPT's usage settings, the only other page this opens. */
   const usage = () => openExternal(USAGE);
 
-  return { hostId, read, write, listen, open, reopen, cancel, usage, auth, close: () => cancel('Closing') };
+  return { hostId, read, write, listen, open, reopen, cancel, usage, auth, api, abortApi, close: () => { for (const c of inflight.values()) c.abort(); inflight.clear(); return cancel('Closing'); } };
 }
 
 module.exports = { chatgptHost, AUTHORIZE, USAGE, CALLBACK_PATH: PATH };

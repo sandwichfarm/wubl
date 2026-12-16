@@ -231,7 +231,26 @@ try {
   });
   await page.exposeFunction('__authorize', (url) => { bridgeOps.opened++; return authorize(url); });
   await page.addInitScript(() => {
+    // Like the main process's api(): only the plan's two calls, the body streamed back by id, Stop aborts.
+    const inflight = new Map();
+    window.__apiCalls = [];
     window.wublChatGPT = {
+      api: async (req, onEvent) => {
+        const ok = (req.path === '/v1/models' && req.method === 'GET' && req.body === undefined) || (req.path === '/v1/responses' && req.method === 'POST' && typeof req.body === 'string');
+        if (!ok) throw new Error('Not an allowed OpenAI API request');
+        window.__apiCalls.push(`${req.method} ${req.path}`);
+        const ac = new AbortController();
+        inflight.set(req.id, ac);
+        const res = await fetch('https://api.openai.com' + req.path, { method: req.method, signal: ac.signal, headers: { Authorization: 'Bearer ' + req.token, Accept: req.body !== undefined ? 'text/event-stream' : 'application/json', ...(req.body !== undefined ? { 'Content-Type': 'application/json' } : {}) }, ...(req.body !== undefined ? { body: req.body } : {}) });
+        void (async () => {
+          try {
+            if (res.body) { const r = res.body.getReader(); for (;;) { const { done, value } = await r.read(); if (done) break; onEvent({ type: 'chunk', data: value }); } }
+            onEvent({ type: 'end' });
+          } catch (e) { onEvent({ type: 'error', message: ac.signal.aborted ? 'Aborted' : String(e) }); } finally { inflight.delete(req.id); }
+        })();
+        return { status: res.status, headers: { 'content-type': res.headers.get('content-type') ?? '' } };
+      },
+      apiAbort: async (id) => { inflight.get(id)?.abort(); inflight.delete(id); },
       host: () => window.__bridge('host'),
       read: (id) => window.__bridge('read', id),
       write: (id, data) => window.__bridge('write', id, data ?? null),
@@ -363,6 +382,8 @@ try {
   check('9 sign out: the bridge file is deleted', fileBefore && !files.has(conn.id) && writes.at(-1)?.data === null);
   check('9 sign out: the form offers Continue with ChatGPT again', (await page.locator('[data-chatgpt-signin]').count()) === 1);
 
+  const apiCalls = await page.evaluate(() => window.__apiCalls);
+  check('plan API calls went through the desktop bridge (models and replies)', apiCalls.includes('GET /v1/models') && apiCalls.includes('POST /v1/responses'), apiCalls.join(', '));
   check('mocks saw nothing they refuse', violations.length === 0, violations.join(' | '));
   const real = errors.filter((e) => !/favicon|ERR_|Failed to load resource/.test(e));
   check('no page errors', real.length === 0, real.slice(0, 3).join(' | '));
