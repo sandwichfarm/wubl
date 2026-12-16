@@ -7,7 +7,7 @@ import { chainCapacity, isTrackChain, emptyProject, LIVE, PPQ, regionEnd, SCENES
 import { validTorusPattern } from '@wubl/device-torus/performance';
 import { demoProject } from '../demo.ts';
 import { downloadBlob } from '../persist.ts';
-import { openedNote, openSongFile, songFile, startProject, type OpenedNote } from '../library.ts';
+import { openedNote, openId, openSongFile, songFile, startProject, type OpenedNote } from '../library.ts';
 import { starterProject } from '../starter.ts';
 import { BUILTIN_PRESETS, LAUNCH_QUANTA, PRESETS, type BottomView, type CentreView, type RightView, type Store } from '../state.svelte.ts';
 import { clipAudio, trackBounce } from './tools-audio.ts';
@@ -370,10 +370,10 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
     name: 'project',
     description: 'The project as a whole: new (empty), demo (the demo song), starter (a small groove); each of these keeps the song as a new project, so the open one stays as it was; '
       + 'open (exactly one of json: a .wubl.json file\'s text; data: a .wubl.zip or .wubl.json file\'s bytes as base64, up to ~11 MB; url: http(s), fetched by the page, so the server must allow CORS; use it for bigger files): '
-      + 'the modules written here, samples and copies of modules loaded by address that the file carries are kept in this browser, the song goes on screen as a new project in PROJECTS (the one that was open keeps what it had), and it returns what came in (modules, samples) and what did not (skipped: used but not in the file, they stay stopped or silent; refused: samples the full store would not keep). '
-      + 'save (downloads the song file for the person: a .wubl.zip carrying the modules written here, copies of modules loaded by address and the samples when it uses any, else a .wubl.json; returns the project\'s JSON; with_data: true also returns data, the zip\'s bytes as base64, when it is under ~11 MB: ask for it only to hand the file on, it is large), '
+      + 'the modules written here, samples and copies of modules loaded by address that the file carries are kept in this browser, the song goes on screen as a new project in PROJECTS (the one that was open keeps what it had), and it returns what came in (modules, samples, conversations: agent conversations the zip carried, kept in the new project) and what did not (skipped: used but not in the file, they stay stopped or silent; refused: samples the full store would not keep). '
+      + 'save (downloads the song file for the person: a .wubl.zip carrying the modules written here, copies of modules loaded by address and the samples when it uses any, else a .wubl.json; with_conversations: true also puts this project\'s agent conversations in it (then always a .wubl.zip; only when the person asks: they are plain text and the file may be shared); returns the project\'s JSON; with_data: true also returns data, the zip\'s bytes as base64, when it is under ~11 MB: ask for it only to hand the file on, it is large), '
       + 'export_audio (mode: song, scene, scenes or timeline; renders a WAV and downloads it). Replacing the project is one undo step.',
-    inputSchema: obj({ action: enumOf(PROJECT_ACTIONS), json: { type: 'string' }, data: { type: 'string' }, url: { type: 'string' }, mode: enumOf(['song', 'scene', 'scenes', 'timeline']), download: { type: 'boolean' }, with_data: { type: 'boolean' } }, ['action']),
+    inputSchema: obj({ action: enumOf(PROJECT_ACTIONS), json: { type: 'string' }, data: { type: 'string' }, url: { type: 'string' }, mode: enumOf(['song', 'scene', 'scenes', 'timeline']), download: { type: 'boolean' }, with_data: { type: 'boolean' }, with_conversations: { type: 'boolean' } }, ['action']),
     async run(store, a) {
       const act = oneOf(a.action, PROJECT_ACTIONS, 'action');
       switch (act) {
@@ -389,17 +389,17 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
             : new Uint8Array((await fetchBytes(a.url, 'song')).bytes);
           let r: OpenedNote;
           try { r = await openSongFile(store, bytes); } catch (e) { throw e instanceof ToolError ? e : new ToolError(e instanceof Error ? e.message : String(e)); }
-          return { ok: true, name: store.project.name, tracks: store.project.tracks.filter((t) => t.instrument).length, modules: r.modules, samples: r.samples, skipped: r.skipped, refused: r.refused, note: openedNote(r) };
+          return { ok: true, name: store.project.name, tracks: store.project.tracks.filter((t) => t.instrument).length, modules: r.modules, samples: r.samples, ...(r.conversations ? { conversations: r.conversations } : {}), skipped: r.skipped, refused: r.refused, note: openedNote(r) };
         }
         case 'save': {
           const text = JSON.stringify(store.project, null, 1);
-          const f = await songFile(store.project);
+          const f = await songFile(store.project, a.with_conversations === true ? { conversationsOf: openId() } : {});
           if (a.download !== false) downloadBlob(new Blob([f.bytes as BlobPart], { type: f.type }), f.name);
           const zip = f.name.endsWith('.zip');
           // The whole answer (the json too) stays under the MCP body cap.
           const fits = base64Length(f.bytes.length) + text.length <= MAX_BASE64;
           const data = !zip || a.with_data !== true ? {} : fits ? { data: toBase64(f.bytes) } : { data_left_out: `the zip is ${Math.round(f.bytes.length / 104857.6) / 10} MB, over the ~11 MB that fits as base64${a.download !== false ? ': the person has the download' : ''}` };
-          return { ok: true, file: f.name, bytes: f.bytes.length, json: text, modules: f.modules, samples: f.samples, ...data, ...(f.missing.length ? { missing: f.missing } : {}) };
+          return { ok: true, file: f.name, bytes: f.bytes.length, json: text, modules: f.modules, samples: f.samples, ...(f.conversations ? { conversations: f.conversations } : {}), ...data, ...(f.missing.length ? { missing: f.missing } : {}) };
         }
         case 'export_audio': {
           const mode = opt(a.mode, (v) => oneOf(v, ['song', 'scene', 'scenes', 'timeline'] as const, 'mode')) ?? 'song';

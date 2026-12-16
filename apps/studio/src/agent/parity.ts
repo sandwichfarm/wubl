@@ -197,6 +197,7 @@ export const PARITY: readonly ParityRow[] = [
   { area: 'Agent', action: 'Switch the connection a conversation uses', human: 'connection chip, ⌥1–9, FIND', why: 'which model and whose key to spend is the person\'s choice' },
   { area: 'Agent', action: 'Encrypt, lock or unlock the keys', human: 'AGENT › KEYS, 🔓 menu', why: 'an agent never handles the passphrase or the keys' },
   { area: 'Agent', action: 'Open, rename, pin or delete a saved conversation', human: 'AGENT ☰ list', why: 'the conversation is the agent\'s own context; the person manages it' },
+  { area: 'Agent', action: 'Export or import conversations (.json), put them in a song file', human: 'AGENT ☰ list IMPORT / EXPORT / ⋯, FILE › Export › Song file with agent conversations', why: 'conversations are plain text the person may not want to hand on; project save has with_conversations when asked' },
   { area: 'Agent', action: 'Connect an outside agent (WebMCP, MCP endpoint)', human: 'AGENT › CONNECT AN AGENT', why: 'opening the studio to another agent is the person\'s decision' },
   { area: 'Misc', action: 'Finder, keyboard help', human: '/, ⌘K, ?', why: 'ways to find actions; agents get the tool list' },
   { area: 'Misc', action: 'Plug in MIDI hardware', human: 'a controller', why: 'hardware; play_notes covers what it plays' },

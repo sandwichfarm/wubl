@@ -103,7 +103,7 @@ export function suiteConfig(suite: Suite) {
       ['link', { rel: 'alternate', type: 'text/plain', href: `${base}llms.txt`, title: 'llms.txt' }],
       ['link', { rel: 'sitemap', type: 'application/xml', href: `${base}sitemap.xml` }],
     ],
-    markdown: { theme: 'github-dark', lineNumbers: false },
+    markdown: { theme: 'github-dark', lineNumbers: false, image: { lazyLoading: true } },
     themeConfig: {
       siteTitle: 'wubl',
       nav: suite.nav,
@@ -149,7 +149,7 @@ export function suiteConfig(suite: Suite) {
         if (data.layout === 'home') md = homeMarkdown(readFileSync(join(config.srcDir, rel), 'utf8')) + md;
         // Links inside a twin point at twins (agents read Markdown) and are absolute.
         md = md.replace(/\]\((?!https?:|#|mailto:)([^)\s]+?)(\.html|\/)?(#[^)\s]*)?\)/g, (_m, p: string, ext: string | undefined, hash: string | undefined) => {
-          if (/\.(json|txt|xml|svg|png)$/.test(p)) return `](${p.startsWith('/') ? ORIGIN + base + p.slice(1) : new URL(p, twinUrl(rel)).href})`;
+          if (/\.(json|txt|xml|svg|png|webp|jpe?g|gif)$/.test(p)) return `](${p.startsWith('/') ? ORIGIN + base + p.slice(1) : new URL(p, twinUrl(rel)).href})`;
           const target = ext === '/' || p.endsWith('/') ? `${p.replace(/\/$/, '')}/index.md` : `${p}.md`;
           const abs = target.startsWith('/') ? `${ORIGIN}${base}${target.slice(1)}` : new URL(target, twinUrl(rel)).href;
           return `](${abs}${hash ?? ''})`;

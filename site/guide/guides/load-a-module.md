@@ -31,6 +31,8 @@ The module joins the BROWSER list, under INSTRUMENTS or EFFECTS, marked with **â
 
 The box shows what went wrong on its first line and the reason under it. Nothing changes on your tracks: a module that fails is never placed.
 
+![The foot of the BROWSER after a failed load: a yellow box with a ! reading "not a wubl module" and "no handshake in 8 s", above the paste address field and the LOAD button.](/img/load-fail.webp)
+
 - **not a wubl module** means wubl couldn't use what the address points at. It may be an app made for somewhere else, or, if the reason starts with **could not fetch**, wubl couldn't get it from the network. Check the address and your connection.
 - **wubl module, â€¦** means it is a wubl module, but it failed one of the checks. The rest of the line says which.
 

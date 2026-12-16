@@ -28,6 +28,8 @@ The [module reference](/reference/modules) lists every bundled module's pages an
 
 PARAMS, in the sidebar, lists every parameter of every module on the track, page by page. The four rows the encoders turn right now are marked **Q**, **W**, **E** and **R**.
 
+![PARAMS for the SUB track: poly's drawing of its oscillator, filter and envelope at the top, then the PRESET row, and the OSC page rows WAVE1, WAVE2, DETUNE and TUNE2 marked Q, W, E and R, followed by MIX, FILTER and ENV rows with value bars.](/img/params.webp)
+
 - Drag along a row's bar to set it.
 - Scroll over a row to step it, with **SHIFT** for fine steps.
 - Double-click a row to reset it.
@@ -40,6 +42,8 @@ Click a module's name in PARAMS to select it, and **×** to remove it.
 ## Use CHAIN
 
 Pick **CHAIN** in the editor's bar to see the track's modules as cards, each with four encoders.
+
+![CHAIN for the SUB track: two cards side by side, poly with four coloured encoders (WAVE1, WAVE2, DETUNE, TUNE2) and its page tabs, then fx-filter with CUTOFF, RES, TYPE and DRIVE.](/img/chain.webp)
 
 - Drag an encoder up or down to turn it, with **SHIFT** for fine steps. You can scroll over it too.
 - Double-click an encoder to reset it.
@@ -82,6 +86,8 @@ A module that crashes or goes silent is marked **Stopped**, and its track is mut
 ## A module's own interface
 
 Some modules draw their own screen. For these:
+
+![The piano's own interface in the editor's SURFACE view: preset buttons from CONCERT GRAND to JUST CHORALE, eight knobs (WARMTH, FELT, SIZE, BLOOM, RESONANCE, DISTANCE, AIR, AGE), a keyboard and three pedals.](/img/surface.webp)
 
 - **SURFACE**, in the editor or the sidebar, shows the selected module's interface.
 - **UI** on a CHAIN card shows the interface inside the card. Click it again to get the encoders back.

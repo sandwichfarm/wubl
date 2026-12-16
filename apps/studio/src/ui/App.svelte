@@ -36,7 +36,7 @@
   import Record from './Record.svelte';
   import Bounce from './Bounce.svelte';
   import { carriesFiles, dropFiles, openSong, picked, pickSample, registerPicker } from './audio-ui.ts';
-  import { downloadProject, newProject, savedNote, saveVersion, shareProject } from '../library.ts';
+  import { downloadProject, newProject, openId, savedNote, saveVersion, setSongConversations, shareProject } from '../library.ts';
   import ProjectInfoCard from './ProjectInfo.svelte';
   import { openMenu, SEP } from './gesture.ts';
   import { ENCODER_KEYS, PIANO } from './keys.ts';
@@ -71,6 +71,8 @@
   const RIGHT: [RightView, string][] = [['params', 'PARAMS'], ['inspect', 'INSPECT'], ['surface', 'SURFACE'], ['agent', 'AGENT'], ['ears', 'EARS'], ['brief', 'BRIEF'], ['bench', 'BENCH'], ['samples', 'SAMPLES']];
   /** The AGENT tab pulses while a conversation has a turn running, whichever view is open. */
   const agent = agentPanel(store);
+  // A song file can carry the project's conversations (FILE › Export › Song file with agent conversations).
+  setSongConversations({ collect: (id) => agent.projectFiles(id), keep: (list, p) => agent.keep(list, p) });
   const agentBusy = $derived(agent.working ? ['agent'] : []);
 
   // Below 1100 px the browser folds to a rail by itself.
@@ -123,8 +125,8 @@
     const how = await shareProject(store.project);
     store.flash(how === 'clipboard' ? 'song copied: paste it into IMPORT › SONG FILE or a message' : how === 'modules' ? 'it uses modules written here, which text can\'t carry: downloaded a .wubl.zip instead' : 'the clipboard is blocked: downloaded the file instead');
   }
-  async function saveFile() {
-    try { store.flash(savedNote(await downloadProject(store.project))); } catch (err) { store.flash(`could not save: ${err instanceof Error ? err.message : err}`); }
+  async function saveFile(o: { conversations?: boolean } = {}) {
+    try { store.flash(savedNote(await downloadProject(store.project, o.conversations ? { conversationsOf: openId() } : {}))); } catch (err) { store.flash(`could not save: ${err instanceof Error ? err.message : err}`); }
   }
   async function openFile(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
@@ -423,7 +425,7 @@
 {/snippet}
 
 <div class="shell">
-  <Header {store} onopen={() => fileInput.click()} onsavefile={saveFile} onsaveversion={keepVersion} oncopy={() => void copySong()} onexport={(m) => void exportWav(m)} onprojects={() => (projectsOpen = true)} onexportdialog={() => (exportOpen = true)} onimport={() => pickSample()} oninfo={() => (infoOpen = true)} />
+  <Header {store} onopen={() => fileInput.click()} onsavefile={(o) => void saveFile(o)} onsaveversion={keepVersion} oncopy={() => void copySong()} onexport={(m) => void exportWav(m)} onprojects={() => (projectsOpen = true)} onexportdialog={() => (exportOpen = true)} onimport={() => pickSample()} oninfo={() => (infoOpen = true)} />
   <input bind:this={fileInput} type="file" accept=".json,.zip,application/json,application/zip" hidden onchange={openFile} />
   <input bind:this={sampleInput} type="file" accept="audio/*,.wav,.aif,.aiff,.flac,.mp3,.ogg" multiple hidden data-import-sample onchange={(e) => picked(store, e.currentTarget as HTMLInputElement)} />
 
@@ -496,6 +498,7 @@
     { group: 'FILE', label: 'Save version', keys: '⌘S', run: keepVersion },
     { group: 'FILE', label: 'Import song file (.wubl.zip, .wubl.json)…', run: () => fileInput.click() },
     { group: 'FILE', label: 'Export song file (.wubl)', keys: '⌘⇧S', run: saveFile },
+    { group: 'FILE', label: 'Export song file with agent conversations (.wubl.zip)', run: () => saveFile({ conversations: true }) },
     { group: 'FILE', label: 'Copy song to clipboard', run: () => void copySong() },
     { group: 'FILE', label: 'Export… (mix or stems)', keys: '⌘E', run: () => (exportOpen = true) },
     { group: 'FILE', label: 'Import sample…', keys: '⌘I', run: () => pickSample() },

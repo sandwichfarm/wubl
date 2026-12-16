@@ -4,7 +4,7 @@ Every action a person can take in wubl, and the agent tool that does the same. G
 `apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
 Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
 
-257 of 274 actions have a tool; the rest say why not.
+257 of 275 actions have a tool; the rest say why not.
 
 | Area | Action | A person | Agent tool | Note |
 |---|---|---|---|---|
@@ -185,6 +185,7 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Agent | Switch the connection a conversation uses | connection chip, ⌥1–9, FIND | — | which model and whose key to spend is the person's choice |
 | Agent | Encrypt, lock or unlock the keys | AGENT › KEYS, 🔓 menu | — | an agent never handles the passphrase or the keys |
 | Agent | Open, rename, pin or delete a saved conversation | AGENT ☰ list | — | the conversation is the agent's own context; the person manages it |
+| Agent | Export or import conversations (.json), put them in a song file | AGENT ☰ list IMPORT / EXPORT / ⋯, FILE › Export › Song file with agent conversations | — | conversations are plain text the person may not want to hand on; project save has with_conversations when asked |
 | Agent | Connect an outside agent (WebMCP, MCP endpoint) | AGENT › CONNECT AN AGENT | — | opening the studio to another agent is the person's decision |
 | Misc | Finder, keyboard help | /, ⌘K, ? | — | ways to find actions; agents get the tool list |
 | Misc | Plug in MIDI hardware | a controller | — | hardware; play_notes covers what it plays |

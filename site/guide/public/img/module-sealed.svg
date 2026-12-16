@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 300" font-family="JetBrains Mono, ui-monospace, Menlo, monospace" role="img" aria-labelledby="t d">
+  <title id="t">The studio and its modules</title>
+  <desc id="d">The studio holds the clock, the song and the mixer. Each module sits in its own sealed box. The studio sends each module "render this block" with the notes and parameter changes inside it, and gets audio back. One module has crashed: it is marked Stopped, its track is muted, and the others keep playing.</desc>
+  <defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#EDEDF0"/></marker></defs>
+  <rect width="760" height="300" fill="#0A0A0C"/>
+  <rect x="24" y="40" width="250" height="220" fill="#0F0F12" stroke="#FF6B1A" stroke-width="2"/>
+  <text x="40" y="66" fill="#FF6B1A" font-size="13" font-weight="800">STUDIO</text>
+  <g fill="#EDEDF0" font-size="12">
+    <text x="40" y="100">● the clock</text>
+    <text x="40" y="126">● your song and files</text>
+    <text x="40" y="152">● the mixer</text>
+    <text x="40" y="178">● every track and clip</text>
+  </g>
+  <text x="40" y="236" fill="#9A9AA6" font-size="11">never waits for a module</text>
+  <g font-size="12">
+    <rect x="470" y="40" width="266" height="58" fill="#0F0F12" stroke="#3D7BFF" stroke-width="2"/>
+    <text x="486" y="64" fill="#3D7BFF" font-weight="800">acid</text><text x="486" y="84" fill="#9A9AA6" font-size="11">instrument · sealed</text>
+    <rect x="470" y="121" width="266" height="58" fill="#0F0F12" stroke="#1FD18A" stroke-width="2"/>
+    <text x="486" y="145" fill="#1FD18A" font-weight="800">delay</text><text x="486" y="165" fill="#9A9AA6" font-size="11">effect · sealed</text>
+    <rect x="470" y="202" width="266" height="58" fill="#0F0F12" stroke="#FF3DA8" stroke-width="2" stroke-dasharray="6 4"/>
+    <text x="486" y="226" fill="#FF3DA8" font-weight="800">a module that crashed</text><text x="486" y="246" fill="#FF3DA8" font-size="11">STOPPED · its track muted</text>
+  </g>
+  <g stroke="#EDEDF0" font-size="11" fill="#EDEDF0">
+    <line x1="280" y1="60" x2="462" y2="60" marker-end="url(#a)"/>
+    <line x1="462" y1="80" x2="280" y2="80" marker-end="url(#a)"/>
+    <line x1="280" y1="141" x2="462" y2="141" marker-end="url(#a)"/>
+    <line x1="462" y1="161" x2="280" y2="161" marker-end="url(#a)"/>
+  </g>
+  <g font-size="11">
+    <text x="371" y="54" fill="#EDEDF0" text-anchor="middle">render block + notes</text>
+    <text x="371" y="96" fill="#1FD18A" text-anchor="middle">audio</text>
+    <text x="371" y="135" fill="#EDEDF0" text-anchor="middle">render block + audio in</text>
+    <text x="371" y="177" fill="#1FD18A" text-anchor="middle">audio</text>
+    <line x1="280" y1="231" x2="462" y2="231" stroke="#2A2A32" stroke-dasharray="4 3"/>
+    <text x="371" y="250" fill="#9A9AA6" text-anchor="middle">song plays on</text>
+  </g>
+  <text x="24" y="288" fill="#9A9AA6" font-size="11">A module can't see your song, your files or other tracks: only the block it is asked for.</text>
+</svg>
