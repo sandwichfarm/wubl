@@ -246,6 +246,8 @@ export function inline(s: string, depth = 0): Inline[] {
   const flush = () => { if (text) { out.push({ t: 'text', v: text }); text = ''; } };
   /** Per delimiter, the position from which no closing delimiter exists (searching is never repeated). */
   const noClose = new Map<string, number>();
+  /** Characters link parsing may still look at in this text: a reply full of "[" can't make it quadratic. */
+  const budget = { left: 4 * s.length + 4096 };
   let i = 0;
   while (i < s.length) {
     const ch = s[i]!;
@@ -270,7 +272,7 @@ export function inline(s: string, depth = 0): Inline[] {
     // [text](url) and ![alt](url): the image becomes a link to it (nothing loads).
     if (ch === '[' || (ch === '!' && s[i + 1] === '[')) {
       const open = ch === '!' ? i + 1 : i;
-      const link = linkAt(s, open);
+      const link = linkAt(s, open, budget);
       if (link) {
         const href = safeHref(link.url);
         const label = s.slice(open + 1, link.close);
@@ -372,7 +374,10 @@ function closer(s: string, d: Delim, from: number): number {
 }
 
 /** `[label](url "title")` starting at `open` (the "["): where the label closes and the whole link ends. */
-function linkAt(s: string, open: number): { close: number; url: string; end: number } | null {
+function linkAt(s: string, open: number, budget: { left: number }): { close: number; url: string; end: number } | null {
+  if (budget.left <= 0) return null;
+  const from = open;
+  const spent = (k: number) => { budget.left -= Math.max(1, k - from); };
   let depth = 0;
   let close = -1;
   const limit = Math.min(s.length, open + 2000);
@@ -383,7 +388,7 @@ function linkAt(s: string, open: number): { close: number; url: string; end: num
     if (c === '[') depth++;
     else if (c === ']' && --depth === 0) { close = k; break; }
   }
-  if (close < 0 || s[close + 1] !== '(') return null;
+  if (close < 0 || s[close + 1] !== '(') { spent(close < 0 ? limit : close); return null; }
   let k = close + 2;
   while (s[k] === ' ') k++;
   let url = '';
@@ -404,6 +409,7 @@ function linkAt(s: string, open: number): { close: number; url: string; end: num
     }
     url = s.slice(start, k);
   }
+  spent(k);
   while (s[k] === ' ') k++;
   // An optional title, which the chat does not show.
   if (s[k] === '"' || s[k] === "'") {

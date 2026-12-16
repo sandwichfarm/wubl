@@ -138,7 +138,7 @@
   }
   function latest() { if (!log) return; follow = true; log.scrollTo({ top: log.scrollHeight, behavior: smooth() }); }
   function navKeys(e: KeyboardEvent) {
-    // ⌥↑ / ⌥↓ step between prompts (in the log, and while typing).
+    // ⌥↑ / ⌥↓ step between prompts (in the log, and in the composer while it is empty).
     if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return false;
     if (e.key === 'ArrowUp') prevPrompt();
     else if (e.key === 'ArrowDown') nextPrompt();
@@ -300,7 +300,8 @@
 
   function keys(e: KeyboardEvent) {
     stop(e);
-    if (navKeys(e)) return;
+    // ⌥↑ / ⌥↓ move the caret by paragraph in a draft: they step between prompts only while it is empty.
+    if (!draft && navKeys(e)) return;
     // ⌥1–9: switch connection while typing.
     if (e.altKey && !e.metaKey && !e.ctrlKey && /^Digit[1-9]$/.test(e.code)) {
       const c = a.connections[Number(e.code.slice(5)) - 1];
@@ -439,8 +440,8 @@
     {/if}
     {#if nav.prev || nav.next || nav.away}
       <div class="nav" data-chat-nav>
-        <button data-nav-prev disabled={!nav.prev} title="Previous prompt (⌥↑)" aria-label="Previous prompt" onclick={prevPrompt}>▲</button>
-        <button data-nav-next disabled={!nav.next && !nav.away} title="Next prompt (⌥↓)" aria-label="Next prompt" onclick={nextPrompt}>▼</button>
+        <button data-nav-prev disabled={!nav.prev} title="Previous prompt (⌥↑ in the log)" aria-label="Previous prompt" onclick={prevPrompt}>▲</button>
+        <button data-nav-next disabled={!nav.next && !nav.away} title="Next prompt (⌥↓ in the log)" aria-label="Next prompt" onclick={nextPrompt}>▼</button>
         {#if nav.away}<button class="lt" data-nav-latest title="Back to the latest message" onclick={latest}>↓ LATEST</button>{/if}
       </div>
     {/if}

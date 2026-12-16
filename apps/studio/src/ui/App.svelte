@@ -161,6 +161,20 @@
     ]);
   }
 
+  /**
+   * With \`user-select: none\` on the page, pressing a clip or a button leaves an old text selection in place, and
+   * ⌘C would copy that text instead of the clip. A left press outside the selected text drops it, as it would on
+   * an ordinary page. (A right press keeps it, for the menu's Copy.)
+   */
+  function dropSelection(e: PointerEvent) {
+    if (e.button !== 0 || e.shiftKey || !hasSelection()) return;
+    const t = e.target as Node | null;
+    const sel = window.getSelection()!;
+    const host = sel.getRangeAt(0).commonAncestorContainer;
+    const box = host.nodeType === Node.ELEMENT_NODE ? host : host.parentNode;
+    if (t && box && !box.contains(t) && !isText(t)) sel.removeAllRanges();
+  }
+
   /** Copy, while text is selected anywhere (the menu click may move the selection, so it is put back first). */
   function selectionItems() {
     if (!hasSelection()) return [];
@@ -400,7 +414,7 @@
   });
 </script>
 
-<svelte:window ondragover={(e) => { if (carriesFiles(e)) e.preventDefault(); }} ondrop={windowDrop} oncontextmenu={onContextMenu} ondragstart={(e) => { if (!isText(e.target)) e.preventDefault(); }} onkeydowncapture={menuKey} onkeydown={onKeyDown} onkeyup={onKeyUp} onblur={onBlur} onpointerdown={wake} onresize={() => (width = window.innerWidth)} />
+<svelte:window ondragover={(e) => { if (carriesFiles(e)) e.preventDefault(); }} ondrop={windowDrop} oncontextmenu={onContextMenu} ondragstart={(e) => { if (!isText(e.target)) e.preventDefault(); }} onkeydowncapture={menuKey} onkeydown={onKeyDown} onkeyup={onKeyUp} onblur={onBlur} onpointerdown={wake} onpointerdowncapture={dropSelection} onresize={() => (width = window.innerWidth)} />
 
 {#snippet rail(label: string, open: () => void)}
   <button class="rail" onclick={open} aria-label={`Open ${label}`}><span>{label}</span></button>

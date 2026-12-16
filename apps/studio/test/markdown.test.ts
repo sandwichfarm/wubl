@@ -56,6 +56,15 @@ describe('markdown: safety', () => {
     }
   });
 
+  it('stays fast on hostile input at the length cap', () => {
+    for (const unit of ['[', '[a](', '*a ', '`a ', '> ', '<a ']) {
+      const c = unit.repeat(Math.floor(200_000 / unit.length));
+      const t0 = performance.now();
+      parse(c);
+      expect(performance.now() - t0, unit).toBeLessThan(400);
+    }
+  });
+
   it('caps nesting depth', () => {
     const deep = parse('> '.repeat(200) + 'deep');
     let d = 0;

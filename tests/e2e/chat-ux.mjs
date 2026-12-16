@@ -163,6 +163,17 @@ try {
       await page.waitForTimeout(100);
       check(`${at} ⌘V: pastes into the composer`, (await box.inputValue()) === selected, JSON.stringify(await box.inputValue()));
 
+      // A selection left in the chat doesn't take over ⌘C once a clip is clicked: that still copies the clip.
+      await show();
+      await page.waitForTimeout(100);
+      await dragSelect(para);
+      await page.locator('[data-drop-cell].filled').first().click();
+      const clipFlash = await ev(() => !window.__wubl.clipboard);
+      await page.keyboard.press('ControlOrMeta+c');
+      await page.waitForTimeout(100);
+      const clipped = await ev(() => !!window.__wubl.clipboard);
+      check(`${at} ⌘C after clicking a clip copies the clip, not old chat text`, clipFlash && clipped, String(clipped));
+
       // 4. Right-click: Copy on a selection, Paste in the composer.
       await ev(() => navigator.clipboard.writeText('-'));
       await show();
