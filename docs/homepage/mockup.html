@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wubl.one homepage: mockup</title>
+<meta name="claude:search" content="A scrollable mockup of the wubl.one homepage, the front page of a browser music workstation. Scrolling scrubs a timeline: a four-colour waveform ring splits into encoder knobs, clips fly into a launch grid, then the grid folds into timeline lanes, with an optional sound toggle. Below, storyboard frames sketch the later scenes. Dark, flat, vector, like a scroll-driven product landing page.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Space+Grotesk:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:dark;--g:#0A0A0C;--p:#0F0F12;--c:#16161B;--l:#22222A;--t:#EDEDF0;--m:#9A9AA6;--q:#3D7BFF;--w:#1FD18A;--e:#F4F4F4;--r:#FF6B1A;--y:#FFD23F;--pu:#A970FF;--cy:#22D3EE;--pk:#FF4D9D;--mono:'JetBrains Mono',ui-monospace,monospace}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--g);color:var(--t);font:17px/1.5 'Space Grotesk',system-ui,sans-serif;overflow-x:clip}
+a{color:inherit;text-decoration:none}
+header{position:fixed;top:0;left:0;right:0;z-index:10;display:flex;align-items:center;gap:28px;padding:18px clamp(16px,3vw,40px);font:500 12px var(--mono)}
+header .mark{font:700 24px 'Space Grotesk';letter-spacing:-.04em;margin-right:auto}
+header nav{display:flex;gap:22px;flex-wrap:wrap}
+header nav a:hover{color:var(--r)}
+header .soon{color:var(--m)}
+header .soon i{font-style:normal;font-size:10px;border:1px solid var(--l);padding:1px 4px;margin-left:4px}
+#snd{font:700 12px var(--mono);background:none;color:var(--t);border:1.5px solid var(--l);padding:9px 12px;min-height:40px;cursor:pointer}
+#snd[aria-pressed=true]{border-color:var(--w);color:var(--w)}
+#snd:focus-visible,header a:focus-visible{outline:2px solid var(--r);outline-offset:3px}
+#stage{position:relative;height:100vh;overflow:hidden}
+#stage svg{position:absolute;inset:0;width:100%;height:100%}
+.panel{position:absolute;left:clamp(16px,5vw,80px);top:50%;transform:translateY(-50%);width:min(520px,40vw);visibility:hidden}
+.panel .lab{font:500 12px var(--mono);color:var(--m);margin-bottom:14px}
+.panel h2{font-size:clamp(34px,4.2vw,58px);line-height:1.02;letter-spacing:-.035em;margin:0 0 22px}
+.panel ul{list-style:none;margin:0;padding:0}
+.panel li{padding:10px 0 10px 26px;border-top:1px solid var(--l);position:relative;font-size:16px;color:var(--m)}
+.panel li b{color:var(--t);font-weight:500}
+.panel li::before{content:attr(data-k);position:absolute;left:0;top:11px;font:700 11px var(--mono)}
+.panel li:nth-child(1)::before{color:var(--q)}.panel li:nth-child(2)::before{color:var(--w)}.panel li:nth-child(3)::before{color:var(--e)}
+#hero{visibility:visible}
+#hero h1{font-size:clamp(64px,9.5vw,148px);line-height:.9;letter-spacing:-.055em;margin:0 0 26px}
+#hero p{font-size:clamp(17px,1.5vw,21px);color:var(--m);margin:0 0 30px;max-width:30em}
+.cta{display:flex;flex-wrap:wrap;gap:12px 26px;font:700 13px var(--mono)}
+.cta a{white-space:nowrap;border-bottom:1.5px solid transparent;padding-bottom:3px}
+.cta a:hover{border-color:currentColor}
+.cta .note{flex-basis:100%;font-weight:400;font-size:11px;color:var(--m)}
+.hint{position:absolute;left:50%;bottom:52px;transform:translateX(-50%);font:500 11px var(--mono);color:var(--m)}
+.status{position:fixed;left:0;right:0;bottom:0;z-index:10;display:flex;gap:24px;justify-content:space-between;padding:7px clamp(16px,3vw,40px);background:var(--p);border-top:1px solid var(--l);font:500 11px var(--mono);color:var(--m)}
+.status b{font-weight:500;color:var(--t)}
+.status .dot{color:var(--w)}
+.status .qd{color:var(--y)}
+.board{max-width:1240px;margin:0 auto;padding:96px clamp(16px,4vw,40px) 120px}
+.board h2{font-size:clamp(30px,4vw,44px);letter-spacing:-.03em;line-height:1.05;margin:0 0 12px}
+.board>p{color:var(--m);max-width:68ch;margin:0 0 40px}
+.row{display:grid;grid-template-columns:240px repeat(3,minmax(0,1fr));gap:16px;padding:28px 0;border-top:1px solid var(--l);align-items:start}
+.row h3{margin:0 0 6px;font-size:22px;letter-spacing:-.02em}
+.row .lab{font:500 12px var(--mono);margin-bottom:8px}
+.row p{margin:0;font-size:14px;color:var(--m)}
+.f svg{display:block;width:100%;height:auto;background:var(--p);border:1px solid var(--l)}
+.f p{margin-top:8px;font-size:13px}
+.f p b{font:500 11px var(--mono);color:var(--t);margin-right:6px}
+.notes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:40px}
+.notes div{background:var(--c);padding:20px;font-size:14px;color:var(--m)}
+.notes b{display:block;color:var(--t);font-size:17px;margin-bottom:6px}
+@media(max-width:900px){header nav{display:none}.panel{left:16px;right:16px;width:auto;top:96px;transform:none}#hero h1{font-size:64px}.row{grid-template-columns:1fr}.notes{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header>
+  <a class="mark" href="#">wubl</a>
+  <nav aria-label="Main">
+    <a href="#" style="color:var(--r)">STUDIO ↗</a><a href="#">DOWNLOAD</a><a href="#">DOCS</a><span class="soon">FEATURES<i>SOON</i></span><span class="soon">TOUR<i>SOON</i></span><a href="#">GITHUB</a>
+  </nav>
+  <button id="snd" aria-pressed="false">♪ SOUND OFF</button>
+</header>
+
+<section id="stage" aria-label="wubl, scene by scene">
+  <svg id="sv" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+    <g id="ruler" opacity="0"></g>
+    <g id="slots" opacity="0"></g>
+    <g id="arcs"></g>
+    <g id="clips"></g>
+    <path id="brace" fill="none" stroke="#F4F4F4" stroke-width="3"/>
+    <polyline id="auto" fill="none" stroke="#FFD23F" stroke-width="3"/>
+    <line id="head" y1="170" y2="640" stroke="#F4F4F4" stroke-width="2" opacity="0"/>
+    <g id="keys" font-family="JetBrains Mono,monospace" font-size="18" font-weight="700" text-anchor="middle" opacity="0"></g>
+  </svg>
+
+  <div class="panel" id="hero">
+    <h1>Malleable music.</h1>
+    <p>Launch clips on the bar, play four encoders, arrange a song, and build the instruments yourself. In your browser, on your desktop, and with an agent if you want one.</p>
+    <div class="cta">
+      <a href="#" style="color:var(--r)">OPEN THE STUDIO ↗</a><a href="#" style="color:var(--q)">DOWNLOAD FOR MACOS</a><a href="#" style="color:var(--w)">READ THE DOCS</a>
+      <span class="note">Free and open source · Chromium browsers · desktop preview for macOS, Windows and Linux</span>
+    </div>
+  </div>
+
+  <div class="panel" id="play">
+    <div class="lab">1 · PLAY</div>
+    <h2>Launch it on the bar.</h2>
+    <ul>
+      <li data-k="Q"><b>Clips and scenes.</b> Loops in slots. A launch waits for the next bar, so everything lands in time.</li>
+      <li data-k="W"><b>Four encoders, four colours.</b> Q W E R are always blue, green, white and orange. Hold a key and turn.</li>
+      <li data-k="E"><b>Keyboard first.</b> Every action has a key, and the mouse works everywhere.</li>
+    </ul>
+  </div>
+
+  <div class="panel" id="arrange">
+    <div class="lab">2 · ARRANGE</div>
+    <h2>Jam it, then make it a song.</h2>
+    <ul>
+      <li data-k="Q"><b>The timeline.</b> The clips you launched become regions: move them, trim them, loop them.</li>
+      <li data-k="W"><b>Record your launches.</b> With ● armed, a jam is written straight onto the timeline.</li>
+      <li data-k="E"><b>Tempo and automation.</b> Ramps, jumps and drawn curves, and scenes that launch the next.</li>
+    </ul>
+  </div>
+  <div class="hint" id="hint">SCROLL ↓</div>
+</section>
+
+<section class="board" aria-label="Storyboard">
+  <h2>Storyboard: scenes 3 to 7</h2>
+  <p>The live prototype above covers the first screen and the PLAY → ARRANGE fold. In the build, each scene below works the same way: its shapes arrive from outside the frame, settle on the bar, and then become the raw material of the next scene.</p>
+  <div id="rows"></div>
+  <div class="notes">
+    <div><b>Sound in this mockup is a stand-in</b>Synthesised on the page so you can feel scenes launching on the bar (watch QUEUED in the status bar). The build plays demo-song stems exported by wubl.</div>
+    <div><b>Snapping</b>When you stop scrolling, the timeline settles on the nearest scene, so you never rest between two states.</div>
+    <div><b>Reduced motion and no JS</b>Each scene shows its settled frame with a cross-fade, and all words and links are plain HTML.</div>
+  </div>
+</section>
+
+<div class="status" aria-hidden="true"><span><span class="dot">●</span> <b id="pos">1.1</b> · 96 BPM</span><span>SCENE <b id="scn">RING</b> <span id="qd" class="qd"></span></span><span>v0.16.1 · 45 MODULES</span></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.13.0/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.13.0/ScrollTrigger.min.js"></script>
+<script>
+{
+const NS='http://www.w3.org/2000/svg';
+const C=['#3D7BFF','#1FD18A','#F4F4F4','#FF6B1A'];
+const KEYS=['Q','W','E','R'];
+const el=(t,a,p)=>{const n=document.createElementNS(NS,t);for(const k in a)n.setAttribute(k,a[k]);p&&p.appendChild(n);return n};
+const $=id=>document.getElementById(id);
+const lerp=(a,b,k)=>a+(b-a)*k;
+const ease=k=>k<.5?4*k*k*k:1-(-2*k+2)**3/2;
+const BPM=96, BAR=60/BPM*4;
+
+// ---------- geometry ----------
+const CX=1080, CY=440, R=250, N=48;
+const encX=i=>800+i*150, ENC_Y=770;
+const colX=i=>800+i*150, rowY=s=>140+s*74, CW=130, CH=58;
+const laneY=i=>212+i*110, barX=b=>660+b*55;
+const S={m1:0,m2:0};
+const arcs=C.map((c,i)=>el('path',{stroke:c,fill:'none','stroke-linecap':'round'},$('arcs')));
+const keys=KEYS.map((k,i)=>{const t=el('text',{x:encX(i),y:ENC_Y+8,fill:C[i]},$('keys'));t.textContent=k;return t});
+function pt(i,u,time,breath){
+  const th=-Math.PI/2+(i+.05+u*.9)*Math.PI/2;
+  const rr=R+(10+18*breath)*Math.sin(th*7+time*1.3+i);
+  const ring=[CX+rr*Math.cos(th),CY+rr*Math.sin(th)];
+  const ph=.75*Math.PI+u*1.5*Math.PI, er=46+2*Math.sin(time*2+i);
+  const enc=[encX(i)+er*Math.cos(ph),ENC_Y+er*Math.sin(ph)];
+  const env=Math.sin(u*Math.PI);
+  const lane=[barX(0)+u*880,laneY(i)+68+env*(5+4*Math.sin(time*5+i))*Math.sin(u*90+time*9+i)];
+  const a=ease(S.m1), b=ease(S.m2);
+  let x=lerp(lerp(ring[0],enc[0],a),lane[0],b), y=lerp(lerp(ring[1],enc[1],a),lane[1],b);
+  const bulge=Math.sin(Math.PI*S.m1)*40+Math.sin(Math.PI*S.m2)*55;
+  x+=bulge*Math.sin(u*Math.PI*2+i)*.6; y+=bulge*Math.sin(u*Math.PI+i*1.7);
+  return [x,y];
+}
+function smooth(p){let d=`M${p[0][0].toFixed(1)} ${p[0][1].toFixed(1)}`;for(let k=0;k<p.length-1;k++){const a=p[k-1]||p[k],b=p[k],c=p[k+1],e=p[k+2]||c;d+=`C${(b[0]+(c[0]-a[0])/6).toFixed(1)} ${(b[1]+(c[1]-a[1])/6).toFixed(1)} ${(c[0]-(e[0]-b[0])/6).toFixed(1)} ${(c[1]-(e[1]-b[1])/6).toFixed(1)} ${c[0].toFixed(1)} ${c[1].toFixed(1)}`}return d}
+
+// slots and ruler
+for(let i=0;i<4;i++)for(let s=0;s<4;s++)el('rect',{x:colX(i)-CW/2,y:rowY(s),width:CW,height:CH,fill:'none',stroke:'#2A2A32','stroke-width':2},$('slots'));
+for(let b=0;b<=16;b++){el('line',{x1:barX(b),x2:barX(b),y1:166,y2:b%4?174:180,stroke:'#2A2A32','stroke-width':2},$('ruler'));if(b%4==0&&b<16){const t=el('text',{x:barX(b)+4,y:160,fill:'#9A9AA6','font-family':'JetBrains Mono,monospace','font-size':13},$('ruler'));t.textContent=b+1}}
+el('line',{x1:barX(0),x2:barX(16),y1:180,y2:180,stroke:'#22222A','stroke-width':2},$('ruler'));
+
+// clips: track, scene row, arrangement bar and length
+const CL=[[0,0,0,4],[0,1,4,4],[0,2,8,8],[1,0,0,8],[1,2,8,8],[2,1,4,4],[2,3,12,4],[3,0,0,2],[3,1,2,6],[3,3,8,8]];
+const clips=CL.map(([t,s,b,w],n)=>{
+  const g=el('g',{},$('clips'));
+  const r=el('rect',{fill:C[t]},g);
+  const pr=el('rect',{fill:'#0A0A0C',opacity:.35},g);
+  const notes=el('g',{fill:'#0A0A0C',opacity:.45},g);
+  for(let k=0;k<w*2;k++){const v=(Math.sin((n+1)*(k+3)*1.7)+1)/2; if(v>.35) el('rect',{x:6+k*25.5,y:8+Math.round(v*5)*6,width:t===1?22:10,height:5},notes)}
+  const out=Math.random()*Math.PI*2;
+  const o={t,s,b,w,g,r,pr,playing:s==0,
+    x:CX+Math.cos(out)*1300-CW/2,y:CY+Math.sin(out)*900,W:CW,H:CH,rot:(Math.random()-.5)*160,sc:.5,op:0};
+  o.slot={x:colX(t)-CW/2,y:rowY(s),W:CW}; o.notes=notes;
+  o.reg={x:barX(b)+2,y:laneY(t)+10,W:w*55-4};
+  return o;
+});
+
+function render(time){
+  const breath=.5+.5*Math.sin(time*2*Math.PI/BAR);
+  arcs.forEach((a,i)=>{const p=[];for(let j=0;j<N;j++)p.push(pt(i,j/(N-1),time,breath));a.setAttribute('d',smooth(p));a.setAttribute('stroke-width',lerp(lerp(18,9,ease(S.m1)),3,ease(S.m2)).toFixed(1))});
+  const bars=time/BAR;
+  for(const c of clips){
+    c.g.setAttribute('transform',`translate(${c.x.toFixed(1)} ${c.y.toFixed(1)}) rotate(${c.rot.toFixed(1)} ${c.W/2} ${c.H/2}) scale(${c.sc.toFixed(3)})`);
+    c.g.setAttribute('opacity',c.op.toFixed(2));
+    c.r.setAttribute('width',c.W.toFixed(1));c.r.setAttribute('height',c.H);
+    c.notes.setAttribute('clip-path',`inset(0 ${Math.max(0,c.W- (c.W>CW+4? c.W: CW)).toFixed(0)}px 0 0)`); c.notes.setAttribute('transform',c.W>CW+4?'':`scale(${(CW/ (c.w*55)).toFixed(3)} 1)`);
+    const ph=c.playing&&S.m2<.5?(bars%1):0;
+    c.pr.setAttribute('y',c.H-6);c.pr.setAttribute('height',6);c.pr.setAttribute('width',(c.W*ph).toFixed(1));
+  }
+  const hx=barX(0)+((bars%16)/16)*880; $('head').setAttribute('x1',hx);$('head').setAttribute('x2',hx);
+}
+
+// brace + automation (drawn by dash offset)
+$('brace').setAttribute('d',`M${barX(4)} 196 v-14 H${barX(12)} v14`);
+const autoPts=[];for(let b=0;b<=16;b+=.5){autoPts.push(`${barX(b)},${660+40*Math.sin(b/2.2)-b*3}`)}
+$('auto').setAttribute('points',autoPts.join(' '));
+const dash=(n,len)=>{n.style.strokeDasharray=len;n.style.strokeDashoffset=len};
+dash($('brace'),900);dash($('auto'),1100);
+
+// ---------- the scroll timeline ----------
+gsap.registerPlugin(ScrollTrigger);
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const tl=gsap.timeline({defaults:{ease:'none'},scrollTrigger:{trigger:'#stage',pin:true,start:'top top',end:()=>'+='+innerHeight*6,scrub:reduce?false:.7,snap:location.hash==='#capture'?false:{snapTo:'labelsDirectional',duration:{min:.25,max:.9},delay:.08,ease:'power2.inOut'}}});
+tl.addLabel('ring',0)
+  .to('#hero',{autoAlpha:0,y:-80,duration:.8,ease:'power2.in'},.8)
+  .to('#hint',{autoAlpha:0,duration:.3},.4)
+  .to(S,{m1:1,duration:1.4},1.2)
+  .to('#keys',{attr:{opacity:1},duration:.4},2.3)
+  .to('#slots',{attr:{opacity:1},duration:.6},1.7);
+clips.forEach((c,n)=>tl.to(c,{x:c.slot.x,y:c.slot.y,rot:0,sc:1,op:1,duration:.7,ease:'back.out(1.5)'},1.9+n*.09));
+tl.fromTo('#play',{autoAlpha:0,y:60},{autoAlpha:1,y:0,duration:.6,ease:'power2.out'},2.3)
+  .addLabel('play',3.4)
+  .to('#play',{autoAlpha:0,y:-60,duration:.5,ease:'power2.in'},4.4)
+  .to('#keys',{attr:{opacity:0},duration:.3},4.4)
+  .to(S,{m2:1,duration:1.4},4.5)
+  .to('#slots',{attr:{opacity:0},duration:.5},4.5);
+clips.forEach((c,n)=>tl.to(c,{x:c.reg.x,y:c.reg.y,W:c.reg.W,duration:.9,ease:'power3.inOut'},4.6+n*.05));
+tl.to('#ruler',{attr:{opacity:1},duration:.5},5.3)
+  .to('#brace',{strokeDashoffset:0,duration:.6},5.7)
+  .to('#auto',{strokeDashoffset:0,duration:.9},5.9)
+  .to('#head',{attr:{opacity:1},duration:.3},6.1)
+  .fromTo('#arrange',{autoAlpha:0,y:60},{autoAlpha:1,y:0,duration:.6,ease:'power2.out'},5.9)
+  .addLabel('arrange',7)
+  .to({},{duration:.4},7);
+
+window.__tl=tl;
+// ---------- clock, status bar, quantised scenes ----------
+const NAMES=['RING','PLAY','ARRANGE'];
+let want=0, active=0, ac=null, master=null, t0=0, nextBar=0, step=0;
+const sceneAt=()=>tl.time()<2.6?0:tl.time()<5.6?1:2;
+function clock(){return ac?ac.currentTime-t0:performance.now()/1000}
+gsap.ticker.add(()=>{
+  const time=clock();
+  render(time);
+  want=sceneAt(); if(!ac) active=want;
+  const bars=time/BAR, beat=Math.floor((bars%1)*4)+1;
+  $('pos').textContent=`${Math.floor(bars)%64+1}.${beat}`;
+  $('scn').textContent=NAMES[active];
+  $('qd').textContent=want!==active?'· '+NAMES[want]+' QUEUED':'';
+});
+
+// ---------- stand-in sound (the build plays wubl-rendered stems) ----------
+function voice(f,type,t,dur,g,dest,fEnd){const o=ac.createOscillator(),v=ac.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(fEnd)o.frequency.exponentialRampToValueAtTime(fEnd,t+dur);v.gain.setValueAtTime(g,t);v.gain.exponentialRampToValueAtTime(.0001,t+dur);o.connect(v).connect(dest);o.start(t);o.stop(t+dur+.02)}
+let noiseBuf=null;
+function hat(t,g){const s=ac.createBufferSource();s.buffer=noiseBuf;const f=ac.createBiquadFilter();f.type='highpass';f.frequency.value=7000;const v=ac.createGain();v.gain.setValueAtTime(g,t);v.gain.exponentialRampToValueAtTime(.0001,t+.05);s.connect(f).connect(v).connect(master);s.start(t);s.stop(t+.06)}
+function snare(t){const s=ac.createBufferSource();s.buffer=noiseBuf;const f=ac.createBiquadFilter();f.type='bandpass';f.frequency.value=1800;const v=ac.createGain();v.gain.setValueAtTime(.35,t);v.gain.exponentialRampToValueAtTime(.0001,t+.18);s.connect(f).connect(v).connect(master);s.start(t);s.stop(t+.2);voice(190,'triangle',t,.12,.25,master)}
+const BASS=[45,0,0,45,0,0,52,0,48,0,0,48,0,55,0,0];
+function schedule(){
+  const s16=BAR/16;
+  while(nextBar<ac.currentTime-t0+.15){
+    const t=t0+nextBar, k=step%16;
+    if(k===0){ active=want; voice(55,'sine',t,BAR*.9,.22,master,40); }
+    if(active>=1){ if(k===0||k===10)voice(120,'sine',t,.35,.9,master,40); if(k===4||k===12)snare(t); if(k%2===0)hat(t,k%4?.06:.12); }
+    if(active>=2&&BASS[k]){ const f=ac.createBiquadFilter();f.type='lowpass';f.frequency.setValueAtTime(900,t);f.frequency.exponentialRampToValueAtTime(180,t+.25);f.connect(master);voice(440*2**((BASS[k]-69)/12),'sawtooth',t,.3,.18,f) }
+    nextBar+=s16; step++;
+  }
+}
+$('snd').addEventListener('click',async()=>{
+  try{
+    if(!ac){ac=new AudioContext();master=ac.createGain();master.gain.value=.5;master.connect(ac.destination);noiseBuf=ac.createBuffer(1,ac.sampleRate*.3,ac.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;t0=ac.currentTime+.05;nextBar=0;step=0;setInterval(schedule,25)}
+    if(ac.state==='running'){await ac.suspend();$('snd').textContent='♪ SOUND OFF';$('snd').setAttribute('aria-pressed','false')}
+    else{await ac.resume();$('snd').textContent='♪ SOUND ON';$('snd').setAttribute('aria-pressed','true')}
+  }catch(e){$('snd').textContent='♪ NO AUDIO'}
+});
+
+// ---------- storyboard frames ----------
+const F=(body)=>`<svg viewBox="0 0 320 180" role="img">${body}</svg>`;
+const hex=(x,y,r,c,w=3,f='none')=>{let p='';for(let k=0;k<6;k++){const a=Math.PI/3*k-Math.PI/2;p+=`${(x+r*Math.cos(a)).toFixed(1)},${(y+r*Math.sin(a)).toFixed(1)} `}return `<polygon points="${p}" fill="${f}" stroke="${c}" stroke-width="${w}"/>`};
+const txt=(x,y,s,c='#9A9AA6',z=11)=>`<text x="${x}" y="${y}" fill="${c}" font-family="JetBrains Mono,monospace" font-size="${z}">${s}</text>`;
+const wav=(x,y,w,a,c,ph=0)=>{let d=`M${x} ${y}`;for(let k=1;k<=40;k++)d+=` L${(x+w*k/40).toFixed(1)} ${(y+a*Math.sin(k/40*Math.PI*4+ph)).toFixed(1)}`;return `<path d="${d}" fill="none" stroke="${c}" stroke-width="1.5"/>`};
+const ROWS=[
+ {k:'3 · SOUND',c:'#1FD18A',h:'Every instrument is a module.',p:'Regions fold into sealed tiles that dock into a chain.',f:[
+  [F(`<rect x="30" y="50" width="120" height="26" fill="#3D7BFF"/><rect x="60" y="96" width="90" height="26" fill="#FF6B1A" transform="rotate(-14 105 109)"/>${hex(240,90,34,'#1FD18A')}`),'ARRIVE','The regions tilt off their lanes; the first tile closes around one of them.'],
+  [F(`${hex(70,90,40,'#1FD18A')}${wav(44,80,52,8,'#1FD18A')}${wav(44,92,52,11,'#1FD18A',1)}${wav(44,104,52,6,'#1FD18A',2)}<path d="M112 90h20M188 90h20" stroke="#F4F4F4" stroke-width="2"/>${hex(160,90,30,'#3D7BFF')}${hex(240,90,30,'#FF6B1A')}`+txt(30,160,'PRISM → FX-TAPE → FX-REVERB')),'SETTLE','Three modules dock in a chain on the bar. Wavetable frames stack inside the synth.'],
+  [F(`${hex(70,90,24,'#1FD18A',2)}<circle cx="160" cy="90" r="14" fill="none" stroke="#3D7BFF" stroke-width="3"/><circle cx="250" cy="90" r="10" fill="#FF6B1A"/><path d="M94 90 C120 90 130 60 160 60" stroke="#9A9AA6" fill="none" stroke-dasharray="4 4"/>`),'FOLD','Each tile collapses into a node: the start of MIX.']]},
+ {k:'4 · MIX',c:'#FFD23F',h:'Route it, mix it, export it.',p:'Many lines become one.',f:[
+  [F(['#3D7BFF','#1FD18A','#F4F4F4','#FF6B1A'].map((c,i)=>`<circle cx="40" cy="${36+i*36}" r="9" fill="none" stroke="${c}" stroke-width="3"/><path d="M52 ${36+i*36} C130 ${36+i*36} 140 90 220 90" stroke="${c}" fill="none" stroke-width="2"/>`).join('')+`<rect x="222" y="76" width="28" height="28" fill="#F4F4F4"/>`),'ARRIVE','Nodes route toward the master; signal lines draw themselves.'],
+  [F(`<rect x="120" y="30" width="30" height="24" fill="none" stroke="#A970FF" stroke-width="3"/>${txt(126,46,'A','#A970FF')}<rect x="120" y="126" width="30" height="24" fill="none" stroke="#A970FF" stroke-width="3"/>${txt(126,142,'B','#A970FF')}<path d="M40 90 C80 90 90 42 120 42M40 90 C80 90 90 138 120 138M150 42 C190 42 190 90 220 90M150 138 C190 138 190 90 220 90M40 90 H220" stroke="#9A9AA6" fill="none" stroke-width="2"/><rect x="222" y="76" width="28" height="28" fill="#F4F4F4"/>`+[0,1,2,3].map(i=>`<rect x="${264+i*12}" y="${60+i*14}" width="6" height="${100-i*14}" fill="#FFD23F"/>`).join('')),'SETTLE','A and B returns and the master; faders rise into place as the send opens.'],
+  [F(`<path d="M20 90 H300" stroke="#22D3EE" stroke-width="3"/>`+[0,1,2,3,4,5,6,7,8,9].map(i=>`<path d="M${30+i*28} 82v16" stroke="#2A2A32" stroke-width="2"/>`).join('')),'FOLD','Every line collapses into a single ruler: the sample clock.']]},
+ {k:'5 · ENGINE',c:'#22D3EE',h:'Same song, same bytes.',p:'One clock, and the page shows it.',f:[
+  [F([0,1,2,3,4,5,6,7].map(i=>`<rect x="${20+i*36+(i>4?(i-4)*20:0)}" y="70" width="32" height="40" fill="#16161B" stroke="#2A2A32"/>`).join('')+txt(20,150,'BLOCKS ARRIVE FROM THE RIGHT')),'ARRIVE','512-frame blocks slide in from the right edge and lock to a grid.'],
+  [F([0,1,2,3,4,5,6,7].map(i=>`<rect x="${20+i*36}" y="70" width="32" height="40" fill="${i<4?'#16161B':'#22D3EE'}" opacity="${i<4?1:1-(i-4)*.22}" stroke="#2A2A32"/>`).join('')+`<path d="M164 56v68" stroke="#F4F4F4" stroke-width="2"/><path d="M164 50h140" stroke="#22D3EE" stroke-width="2"/>`+txt(170,44,'HORIZON','#22D3EE')+txt(20,160,'● 4.2 · 18 MS · 0 UNDERRUNS','#1FD18A')),'SETTLE','The playhead, the horizon ahead of it, and the status bar lights up.'],
+  [F([0,1,2,3].map(i=>`<rect x="${20+i*36}" y="${70+i*8}" width="${32+i*30}" height="8" fill="#A970FF" opacity=".7"/>`).join('')),'FOLD','Blocks thin into lines of text: the agent starts typing.']]},
+ {k:'6 · AGENT',c:'#A970FF',h:'An agent can play it too.',p:'Words become the shapes they make.',f:[
+  [F(txt(20,50,'› clip.create','#A970FF',13)+txt(20,74,'› write_clip','#A970FF',13)+txt(20,98,'› get_levels ▌','#9A9AA6',13)),'ARRIVE','Tool calls type themselves in mono.'],
+  [F(txt(20,40,'› write_clip','#A970FF')+`<path d="M150 20v140M200 20v140M250 20v140" stroke="#22222A"/>`+[[152,40,40],[204,60,24],[230,50,40],[160,80,60],[256,100,30]].map(([x,y,w])=>`<rect x="${x}" y="${y}" width="${w}" height="10" fill="#A970FF"/>`).join('')+`<path d="M20 130h90" stroke="#2A2A32" stroke-width="10"/><path d="M20 130h58" stroke="#1FD18A" stroke-width="10"/>`),'SETTLE','Each call lands as notes in a roll or a moving fader, and its phrase plays.'],
+  [F(txt(20,60,'⟲ UNDO TURN','#F4F4F4',16)+`<path d="M200 50 C260 50 260 120 200 120" fill="none" stroke="#A970FF" stroke-width="3" stroke-dasharray="6 5"/>`),'FOLD','One undo folds the turn back into lines of code.']]},
+ {k:'7 · BUILD',c:'#FF4D9D',h:'Make your own instruments.',p:'Code folds into a tile that rejoins the ring.',f:[
+  [F(txt(20,44,'defineDevice({','#FF4D9D',13)+txt(36,68,"role: 'instrument',",'#9A9AA6',13)+txt(36,92,'params: […],','#9A9AA6',13)+txt(20,116,'})','#FF4D9D',13)),'ARRIVE','A few lines of a module definition.'],
+  [F(`${hex(160,86,46,'#FF4D9D')}`+txt(98,160,'$ wubl check ✓ publish','#1FD18A')),'SETTLE','The lines fold into a tile; it checks green.'],
+  [F(`<path d="M160 120 C180 60 250 40 290 60" stroke="#FF4D9D" fill="none" stroke-dasharray="5 5"/><circle cx="110" cy="96" r="56" fill="none" stroke="#3D7BFF" stroke-width="8" stroke-dasharray="80 8"/>`),'FOLD','The tile flies up into the ring, which closes: the foot, with every destination at rest.']]}
+];
+$('rows').innerHTML=ROWS.map(r=>`<div class="row"><div><div class="lab" style="color:${r.c}">${r.k}</div><h3>${r.h}</h3><p>${r.p}</p></div>${r.f.map(([s,l,t])=>`<div class="f">${s}<p><b>${l}</b>${t}</p></div>`).join('')}</div>`).join('');
+}
+</script>
+</body>
+</html>
