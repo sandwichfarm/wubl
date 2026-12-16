@@ -74,6 +74,16 @@ export function fromChat(u: unknown): Usage | null {
   };
 }
 
+/** OpenAI Responses `usage` (ChatGPT plan): input includes the cached part. */
+export function fromResponses(u: unknown): Usage | null {
+  if (!u || typeof u !== 'object') return null;
+  const o = u as Record<string, unknown>;
+  if (o.input_tokens === undefined && o.output_tokens === undefined) return null;
+  const id = (o.input_tokens_details ?? {}) as Record<string, unknown>;
+  const od = (o.output_tokens_details ?? {}) as Record<string, unknown>;
+  return { input: num(o.input_tokens), output: num(o.output_tokens), cacheRead: num(id.cached_tokens), cacheWrite: 0, reasoning: num(od.reasoning_tokens) };
+}
+
 export const EMPTY: Totals = { requests: 0, unknown: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, reasoning: 0, context: 0, ms: 0, retries: 0 };
 
 export function total(reqs: Iterable<RequestUsage>): Totals {

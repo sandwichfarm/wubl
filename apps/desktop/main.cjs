@@ -1,17 +1,28 @@
-const { app, BrowserWindow, ipcMain, dialog, systemPreferences, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, systemPreferences, clipboard, shell, net } = require('electron');
 const { join } = require('node:path');
 const { serve } = require('./server.cjs');
 const { engine } = require('./bridge.cjs');
 const { mcpEndpoint } = require('./mcp.cjs');
+const { chatgptHost } = require('./chatgpt.cjs');
 
 const testClock = process.env.WUBL_TEST_CLOCK === '1';
 const profile = app.getPath('userData');
-let win, server, audio, mcp;
+let win, server, audio, mcp, chatgpt;
 const calls = new Map();
 let callSeq = 0;
 function stop() { audio?.stop(); audio = undefined; }
 
 async function open() {
+  if (process.env.WUBL_NET_LOG === '1') {
+    // Diagnostics: how each OpenAI API request ends (no headers, no query, no bodies).
+    const { appendFileSync } = require('node:fs');
+    const file = join(profile,'net.log');
+    const log = (kind,d,extra) => appendFileSync(file,`${new Date().toISOString()} ${kind} ${d.method} ${new URL(d.url).host}${new URL(d.url).pathname} ${extra}\n`);
+    const f = { urls:['https://api.openai.com/*','https://auth.openai.com/*'] };
+    const wr = require('electron').session.defaultSession.webRequest;
+    wr.onCompleted(f,d => log('done',d,`status=${d.statusCode} acao=${Object.keys(d.responseHeaders || {}).some(k => k.toLowerCase() === 'access-control-allow-origin')} from=${d.webContentsId ? 'page' : 'main'}`));
+    wr.onErrorOccurred(f,d => log('error',d,`err=${d.error} from=${d.webContentsId ? 'page' : 'main'}`));
+  }
   server = await serve(join(__dirname, 'studio'), profile);
   const url = server.origin + '/';
   win = new BrowserWindow({
@@ -78,6 +89,25 @@ async function open() {
     if (!trusted(e) || typeof text !== 'string' || text.length > 4096) throw new Error('Invalid copy');
     clipboard.writeText(text);
   });
+  // Sign in with ChatGPT: the host id, the sealed sign-in files (0600) and the loopback callback (chatgpt.cjs).
+  chatgpt = chatgptHost(join(profile,'chatgpt'),{openExternal:u => shell.openExternal(u),fetch:(u,o) => net.fetch(u,o)});
+  const cg = (name,fn) => ipcMain.handle(`chatgpt:${name}`,(e,...a) => { if (!trusted(e)) throw new Error('Invalid ChatGPT request'); return fn(...a); });
+  cg('host',() => chatgpt.hostId());
+  cg('read',id => chatgpt.read(id));
+  cg('write',(id,data) => chatgpt.write(id,data === null ? null : JSON.parse(JSON.stringify(data))));
+  cg('listen',() => chatgpt.listen());
+  cg('open',url => chatgpt.open(url));
+  cg('reopen',url => chatgpt.reopen(url));
+  cg('cancel',() => chatgpt.cancel());
+  cg('usage',() => chatgpt.usage());
+  cg('auth',r => chatgpt.auth(r));
+  // Plan API calls: the reply streams back to the page that asked, as chatgpt:api:event messages.
+  ipcMain.handle('chatgpt:api',(e,req) => {
+    if (!trusted(e)) throw new Error('Invalid ChatGPT request');
+    const wc = e.sender;
+    return chatgpt.api(req,(id,ev) => { if (!wc.isDestroyed()) wc.send('chatgpt:api:event',id,ev); });
+  });
+  cg('api-abort',id => chatgpt.abortApi(id));
   ipcMain.handle('agent:mcp',async(e,on,tools) => {
     if (!trusted(e) || typeof on !== 'boolean') throw new Error('Invalid agent request');
     if (!on) { mcp.stop(); failCalls('Endpoint turned off'); return null; }
@@ -89,7 +119,7 @@ async function open() {
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance',() => { if (win) { win.restore(); win.focus(); } });
-  app.on('before-quit',() => { stop(); server?.close(); mcp?.stop(); });
+  app.on('before-quit',() => { stop(); server?.close(); mcp?.stop(); chatgpt?.close(); });
   app.whenReady().then(open).catch(e => {
     dialog.showErrorBox('Wubl could not start',e.code === 'EADDRINUSE' ?
       'The saved local studio port is busy. Close the other listener and retry to keep access to your projects.' : e.message);

@@ -6,6 +6,7 @@
  */
 import type Anthropic from '@anthropic-ai/sdk';
 import type { ChatMessage } from './providers.ts';
+import type { InputItem } from './responses.ts';
 import type { Media } from './args.ts';
 import { ALL, withheldNote, type Accepts } from './media.ts';
 
@@ -87,6 +88,35 @@ export function toChat(turns: readonly Turn[], ok: Accepts = ALL): ChatMessage[]
       role: 'assistant', content: t.text || null,
       ...(t.calls.length ? { tool_calls: t.calls.map((c) => ({ id: safeId(c.id), type: 'function' as const, function: { name: c.name, arguments: JSON.stringify(c.input ?? {}) } })) } : {}),
     });
+  }
+  return out;
+}
+
+/**
+ * OpenAI Responses (ChatGPT plan): the whole history as input items, every time (nothing is stored server side).
+ * Calls carry wubl's tool namespace. Media rides in a user message after the outputs; this route takes no audio.
+ */
+export function toResponses(turns: readonly Turn[], namespace = 'wubl'): InputItem[] {
+  const out: InputItem[] = [];
+  const last = lastToolTurn(turns);
+  for (const t of turns) {
+    if (t.role === 'user') out.push({ type: 'message', role: 'user', content: [{ type: 'input_text', text: t.text }] });
+    else if (t.role === 'tool') {
+      for (const r of t.results) out.push({ type: 'function_call_output', call_id: safeId(r.id), output: r.content });
+      const media = t === last ? t.results.flatMap((r) => r.media ?? []) : [];
+      if (media.length) out.push({
+        type: 'message', role: 'user',
+        content: [
+          { type: 'input_text', text: `Attached by the tools above: ${media.map((m) => m.caption ?? m.type).join('; ')}` },
+          ...media.map((m) => (m.type === 'image'
+            ? { type: 'input_image' as const, image_url: `data:${m.mime};base64,${m.data}` }
+            : { type: 'input_text' as const, text: `(${m.caption ?? 'audio'}: not sent, this route takes no audio)` })),
+        ],
+      });
+    } else {
+      if (t.text.trim()) out.push({ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: t.text }] });
+      for (const c of t.calls) out.push({ type: 'function_call', call_id: safeId(c.id), name: c.name, namespace, arguments: JSON.stringify(c.input ?? {}) });
+    }
   }
   return out;
 }

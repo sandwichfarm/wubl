@@ -199,7 +199,7 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
           cargo test --locked
           cargo build --locked --release
-      - run: node --test apps/desktop/test/host.test.cjs apps/desktop/test/mcp.test.cjs
+      - run: node --test apps/desktop/test/host.test.cjs apps/desktop/test/mcp.test.cjs apps/desktop/test/chatgpt.test.cjs
       - run: node apps/desktop/package.mjs
       - run: node apps/desktop/archive.mjs
       - name: Boot the extracted app and compare the exported scene

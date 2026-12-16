@@ -194,6 +194,7 @@ export const PARITY: readonly ParityRow[] = [
   { area: 'Layout', action: 'Resize the bottom pane', human: 'drag the divider', why: 'pixel height kept in this browser only; changes nothing an agent needs' },
   // agent + misc
   { area: 'Agent', action: 'Add, edit or delete a connection (provider, key, model, media it may be sent)', human: 'AGENT › CONNECTIONS', why: 'credentials and connections stay the person\'s to set' },
+  { area: 'Agent', action: 'Sign in or out with ChatGPT (ChatGPT plan connection, desktop app)', human: 'AGENT › CONNECTIONS › Continue with ChatGPT, SIGN OUT', why: 'it spends the person\'s ChatGPT plan: only they can authorize it, in their own browser' },
   { area: 'Agent', action: 'Switch the connection a conversation uses', human: 'connection chip, ⌥1–9, FIND', why: 'which model and whose key to spend is the person\'s choice' },
   { area: 'Agent', action: 'Encrypt, lock or unlock the keys', human: 'AGENT › KEYS, 🔓 menu', why: 'an agent never handles the passphrase or the keys' },
   { area: 'Agent', action: 'Open, rename, pin or delete a saved conversation', human: 'AGENT ☰ list', why: 'the conversation is the agent\'s own context; the person manages it' },
