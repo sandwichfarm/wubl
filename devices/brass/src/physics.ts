@@ -264,9 +264,9 @@ export class Steepen {
   private readonly hu = new Float64Array(16);
   amount = 0;
   os = 2;
-  private slope = 0;
+  private slope = 0; private yPrev = 0; private tick = 0; private kLast = -1; private kScale = 1;
   /** Write `x`, then read the wave whose own pressure `y` puts it `center - k*y` samples back (each part
-   * of the wave travels at a speed set by its own amplitude); two fixed-point steps solve for `y`. */
+   * of the wave travels at a speed set by its own amplitude), solved by a fixed-point step. */
   private read(x: number, center: number, k: number): number {
     const b = this.buf; const L = b.length; const w = this.w;
     b[w] = x;
@@ -276,10 +276,17 @@ export class Steepen {
     const sl = x - b[(w - 1 + L) % L]!;
     const as = sl < 0 ? -sl : sl;
     this.slope = as > this.slope ? as : this.slope * 0.9998;
-    if (this.slope > 1e-12) { const sg = k * this.slope; k = (SHOCK * Math.tanh(sg / SHOCK)) / this.slope; }
+    // (The tanh limit is worked out every 32 reads: the slope follower moves slowly.)
+    if (++this.tick >= 32 || k !== this.kLast) {
+      this.tick = 0; this.kLast = k;
+      const sg = k * this.slope;
+      this.kScale = sg > 1e-9 ? (SHOCK * Math.tanh(sg / SHOCK)) / sg : 1;
+    }
+    k *= this.kScale;
     const hi = 2 * center - 1;
-    let y = b[(w - center + L) % L]!;
-    for (let it = 0; it < 2; it++) {
+    // One fixed-point step from the previous output (the wave moves little between samples).
+    let y = this.yPrev;
+    for (let it = 0; it < 1; it++) {
       let d = center - k * y;
       d = d < 1 ? 1 : d > hi ? hi : d;
       const n = Math.floor(d); const f = d - n;
@@ -287,6 +294,7 @@ export class Steepen {
       let i1 = i0 - 1; if (i1 < 0) i1 += L;
       y = b[i0]! + (b[i1]! - b[i0]!) * f;
     }
+    this.yPrev = y;
     return y;
   }
   process(x: number): number {
@@ -303,5 +311,5 @@ export class Steepen {
     // Decimate around u[5].
     return 0.5 * u[5]! + H1 * (u[4]! + u[6]!) + H3 * (u[2]! + u[8]!) + H5 * (u[0] + u[10]!);
   }
-  clear(): void { this.buf.fill(0); this.hx.fill(0); this.hu.fill(0); this.w = 0; this.slope = 0; }
+  clear(): void { this.buf.fill(0); this.hx.fill(0); this.hu.fill(0); this.w = 0; this.slope = 0; this.yPrev = 0; this.tick = 0; this.kLast = -1; this.kScale = 1; }
 }

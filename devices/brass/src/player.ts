@@ -63,6 +63,8 @@ export interface Style {
 interface Tunable { capacity: number; inhale: number; stability: number }
 
 const SOFT = 0.1;
+/** The breath model's rate divider. */
+const BREATH_DIV = 4;
 /** How much of the lips' slow displacement the embouchure takes up. */
 const HOLD = 0.85;
 /** Seconds of silence after which a player is rested. */
@@ -112,6 +114,8 @@ export class Player {
    * (the note has cracked to another partial). */
   private support = 1; private bad = 0;
   /** The lips' slow displacement and its smoothing coefficient (about 15 ms). */
+  private useHp = false; private usePk = false; private useLp = false;
+  private bdiv = BREATH_DIV - 1; private bp = 0; private vibMul = 1;
   private xdc = 0; private readonly xdcK: number; private readonly dynK: number;
   /** Samples silent. */
   private idle = 0;
@@ -147,7 +151,8 @@ export class Player {
     this.bore = new Bore(sampleRate, 12);
     this.lips = new Lips(sampleRate);
     this.rad = new Radiator(sampleRate, { size: inst.bell, beaming: inst.beaming, angle: 0.5 });
-    this.breath = new BreathPerformer(sampleRate, identity, { capacity: inst.capacity, inhale: inst.inhale, stability: style.stable });
+    // The breath runs at a quarter of the sample rate (it moves slowly; its wobble is the costly part).
+    this.breath = new BreathPerformer(sampleRate / BREATH_DIV, identity, { capacity: inst.capacity, inhale: inst.inhale, stability: style.stable });
     this.noise = identity.hash('air') || 1;
     this.configure(style);
   }
@@ -182,9 +187,11 @@ export class Player {
     const sr = this.sampleRate;
     const handLp = hand > 0.02 ? 9000 * Math.pow(0.13, hand) : 0;
     const lp = L.lp > 0 ? (handLp > 0 ? Math.min(L.lp, handLp) : L.lp) : handLp;
-    this.muted = L.hp > 0 || L.peakDb !== 0 || lp > 0;
+    const pkDb = L.peakDb + (hand > 0.85 ? 10 * (hand - 0.85) / 0.15 : 0);
+    this.useHp = L.hp > 0; this.usePk = pkDb !== 0; this.useLp = lp > 0;
+    this.muted = this.useHp || this.usePk || this.useLp;
     if (L.hp > 0) this.hp.highpass(L.hp, 0.7, sr); else this.hp.highpass(5, 0.7, sr);
-    this.pk.peaking(L.peakHz, L.peakQ, L.peakDb + (hand > 0.85 ? 10 * (hand - 0.85) / 0.15 : 0), sr);
+    this.pk.peaking(L.peakHz, L.peakQ, pkDb, sr);
     if (lp > 0) this.lp.lowpass(lp, 0.75, sr); else this.lp.lowpass(0.45 * sr, 0.7, sr);
     this.muteGain = L.gain * (1 - 0.5 * hand * hand);
     this.steep.os = style.os;
@@ -194,6 +201,7 @@ export class Player {
     const t = this.breath as unknown as Tunable;
     t.stability = clamp(style.stable + id.spread('breath-stability', 0, 0.05), 0, 1);
     this.x0 = i.lip.x0 * style.aperture * (1 + id.spread('aperture', 0, 0.06));
+    this.vibMul = 1 + 0.05 * id.bipolar('vib-rate');
     this.leakBase = 0.004 * style.age * style.age;
     this.retuneLips();
     if (this.fing) this.bore.tune(this.boreHz(), this.fing.n);
@@ -273,6 +281,7 @@ export class Player {
     this.retuneLips();
     // Breath: a fresh onset or carrying on (legato).
     this.breath.start(p.dyn, p.reg, {}, p.seed);
+    this.bdiv = BREATH_DIV - 1;
     // Onset shape (§12.6): tongue gate, pressure shaping, accent.
     const tongue = s.tongue;
     const hard = clamp(0.2 + 0.8 * tongue, 0, 1);
@@ -360,7 +369,7 @@ export class Player {
   forgetAtRest = false;
 
   forget(): void {
-    this.breath.reset(); this.fatigue = 0; this.corr = 0; this.centre = 0; this.support = 1; this.bad = 0; this.fing = null; this.lastCross = -1; this.amp = 0; this.xm = 0; this.prevX = 0; this.clock = 0;
+    this.breath.reset(); this.bp = 0; this.bdiv = BREATH_DIV - 1; this.fatigue = 0; this.corr = 0; this.centre = 0; this.support = 1; this.bad = 0; this.fing = null; this.lastCross = -1; this.amp = 0; this.xm = 0; this.prevX = 0; this.clock = 0;
     this.tendency = 0; this.hold = 0; this.xdc = 0;
     if (this.noteHand !== 0) { this.noteHand = 0; this.configure(this.style); }
   }
@@ -410,7 +419,8 @@ export class Player {
       this.vibEnv = blowing && this.age > s.vibDelay * sr ? Math.min(1, this.vibEnv + 32 / (0.4 * sr)) : Math.max(0, this.vibEnv - 32 / (0.1 * sr));
     }
     this.age++;
-    let p = this.breath.next();
+    if (++this.bdiv >= BREATH_DIV) { this.bdiv = 0; this.bp = this.breath.next(); }
+    let p = this.bp;
     // Onset pressure shaping and accent.
     if (this.shape !== this.shapeTarget) { this.shape += (this.shapeTarget - this.shape) * this.shapeK; if (this.shapeTarget - this.shape < 1e-4) this.shape = this.shapeTarget; }
     if (this.accent > 1e-5) this.accent *= this.accentK; else this.accent = 0;
@@ -421,12 +431,14 @@ export class Player {
     // Pitch: the ear's correction (lipping the slot), the section's tuning and drift, vibrato.
     let cents = this.corr + this.sectionCents;
     if (this.vibEnv > 0) {
-      this.vib += s.vibRate * (1 + 0.05 * this.identity.bipolar('vib-rate')) / sr;
+      this.vib += (s.vibRate * this.vibMul) / sr;
       if (this.vib >= 1) this.vib -= 1;
       const v = this.vib; const tri = v < 0.5 ? 4 * v - 1 : 3 - 4 * v; // a smooth-enough lip vibrato: triangle, shaped
       cents += s.vibDepth * this.vibEnv * tri * (1.5 - 0.5 * tri * tri);
     }
-    this.bore.scale = Math.pow(2, -cents / 1200);
+    // 2^(−cents/1200) by its series (within 0.01 cent at ±100 cents).
+    const xc = cents * -5.776226504666211e-4;
+    this.bore.scale = 1 + xc * (1 + xc * (0.5 + xc * (1 / 6 + xc / 24)));
     if (this.valveT > 0) { this.valveT--; const u = 1 - this.valveT / this.valveLen; this.bore.leak = this.leakBase + 0.45 * Math.sin(Math.PI * u) * (0.6 + 0.6 * s.age); } else this.bore.leak = this.leakBase;
     // Air: turbulence at the lips, proportional to flow.
     let nz = this.noise; nz ^= nz << 13; nz >>>= 0; nz ^= nz >>> 17; nz ^= nz << 5; nz >>>= 0; this.noise = nz;
@@ -483,7 +495,7 @@ export class Player {
     let y: number;
     if (this.steepAmt > 0) { this.steep.amount = this.steepAmt * STEEP; y = this.bore.transmit(this.steep.process(this.bore.atBell)); }
     else y = this.bore.radiated();
-    if (this.muted) y = this.lp.process(this.pk.process(this.hp.process(y)));
+    if (this.muted) { if (this.useHp) y = this.hp.process(y); if (this.usePk) y = this.pk.process(y); if (this.useLp) y = this.lp.process(y); }
     y = this.rad.process(y) * this.muteGain;
     // DC: the radiated wave carries the mean flow; a bell does not radiate DC.
     this.dcOut = y - this.dcIn + 0.9985 * this.dcOut; this.dcIn = y;

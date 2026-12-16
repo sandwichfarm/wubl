@@ -22,6 +22,8 @@ import { ONSETS, OPEN_BELL, Player, type BellLoad, type Onset, type Style } from
  */
 
 const MAXV = 8;
+/** Ensemble (drift) rate divider. */
+const ENS = 16;
 /** The output stage: transparent below about 1, a smooth ceiling at 3.5 (a full section at fff with VOLUME up). */
 const safe = (x: number): number => { const a = x < 0 ? -x : x; return a < 1 ? x : (x < 0 ? -1 : 1) * (1 + 2.5 * Math.tanh((a - 1) / 2.5)); };
 const CTL = 256;
@@ -119,14 +121,18 @@ export const definition: DeviceDefinition = {
       const s = SPEC[id]!; const d = DEFAULTS[id]!;
       return clamp(p[id]! + ((model.values[id] ?? d) - d), s.min, s.max);
     };
-    const mic = new MicPair(sr, MAXV + 4, { size: 1.5 });
-    const SRC_MOUTH = MAXV; const SRC_WALL = MAXV + 1; const SRC_BODY = MAXV + 2; const SRC_MECH = MAXV + 3;
+    // Microphone sources: each section player's bell, up to three shared positions for extra players,
+    // then the mouthpiece (with the valve and slide mechanics) and the room behind (wall and body).
+    let NB = 0; let mic = new MicPair(sr, 2, { size: 1.5 });
+    const srcOf = new Int32Array(MAXV);
+    let SRC_MOUTH = 0; let SRC_WALL = 1;
     const body = new BodyResonator(sr, 6, 30);
     const mech = new MechanicalNoise(sr, 6);
     const wall = new FractionalDelay(Math.ceil(0.04 * sr));
     let wallLp = 0; let wallMs = 9; let wallGain = 0.3; let direct = 1;
     const o2 = new Float64Array(2);
     let outGain = 1;
+    let ens = ENS - 1;
     let dirtyModel = true; let dirtyStyle = true; let dirtyEns = true; let dirtyMic = true;
     let frame = 0; let now = 0; let ctl = 0;
     const held: Held[] = [];
@@ -161,8 +167,8 @@ export const definition: DeviceDefinition = {
         tuningCents: 6 * (eff('tuning') / 100), driftCents: 1 + 4 * (eff('tuning') / 100), vibrato: { rate: 5.2, depth: 0, spread: 0.15 },
       };
       const homo = model.seats.every((s) => s === model.seats[0]);
-      section = new Ensemble(sr, identity, { players: P, ...opts, ...(homo && model.order && model.order.length === P ? { order: model.order } : P === 4 && homo ? { order: [0, 2, 1, 3] } : {}) });
-      extras = new Ensemble(sr, identity.with(p.identity! + 7919), { players: Math.max(1, MAXV - P), ...opts });
+      section = new Ensemble(sr / ENS, identity, { players: P, ...opts, ...(homo && model.order && model.order.length === P ? { order: model.order } : P === 4 && homo ? { order: [0, 2, 1, 3] } : {}) });
+      extras = new Ensemble(sr / ENS, identity.with(p.identity! + 7919), { players: Math.max(1, MAXV - P), ...opts });
       for (let i = 0; i < MAXV; i++) {
         const inst = i < P ? seatInst[i]! : extraInst();
         const id = i < P ? section.players[i]!.identity : extras.players[i - P]!.identity;
@@ -222,15 +228,16 @@ export const definition: DeviceDefinition = {
       // MicPair's size is fixed at construction; positions are relative to it, so a section is spread
       // over the pair's length and a soloist's mouthpiece and bell sit at its two ends.
       const spread = eff('spread') / 100;
-      for (let i = 0; i < MAXV; i++) {
-        const pan = i < P ? section.players[i]!.pan : extras.players[i - P]!.pan;
-        const x = section_ || i >= P ? 0.5 + 0.45 * pan * (0.4 + 0.6 * spread) : 0.82;
-        mic.setSource(i, { x: clamp(x, 0, 1), spread: 0.15 });
+      const nb = Math.min(MAXV, P + 3);
+      if (nb !== NB) { NB = nb; mic = new MicPair(sr, NB + 2, { size: 1.5 }); SRC_MOUTH = NB; SRC_WALL = NB + 1; }
+      for (let i = 0; i < MAXV; i++) srcOf[i] = i < P ? i : P + ((i - P) % (NB - P));
+      for (let k = 0; k < NB; k++) {
+        const pan = k < P ? section.players[k]!.pan : extras.players[k - P]!.pan;
+        const x = section_ || k >= P ? 0.5 + 0.45 * pan * (0.4 + 0.6 * spread) : 0.82;
+        mic.setSource(k, { x: clamp(x, 0, 1), spread: 0.15 });
       }
-      mic.setSource(SRC_MOUTH, { x: section_ ? 0.5 : 0.12, mechanical: true });
-      mic.setSource(SRC_WALL, { x: 0.5, spread: 1 });
-      mic.setSource(SRC_BODY, { x: 0.5, spread: 0.8 });
-      mic.setSource(SRC_MECH, { x: section_ ? 0.5 : 0.3, mechanical: true });
+      mic.setSource(SRC_MOUTH, { x: section_ ? 0.5 : 0.2, mechanical: true });
+      mic.setSource(SRC_WALL, { x: 0.5, spread: 0.9 });
       mic.setPerspective({ distance: eff('distance') / 100, position: eff('position') / 100, width: eff('width') / 100, air: eff('air') / 100 });
       void size;
     }
@@ -478,7 +485,8 @@ export const definition: DeviceDefinition = {
         for (let j = 0; j < frames; j++) {
           now = ctx.frame + j;
           if (++ctl >= CTL) { ctl = 0; breaths(); }
-          section.next(); extras.next();
+          // The section's drift is slow: it moves every ENS samples.
+          if (++ens >= ENS) { ens = 0; section.next(); extras.next(); }
           let wallIn = 0; let inner = 0; let mouth = 0;
           for (let i = 0; i < live_; i++) {
             const pl = players[i]!;
@@ -486,7 +494,7 @@ export const definition: DeviceDefinition = {
             const dyn = pl.dyn;
             pl.sectionCents = (i < P ? section.cents(i) : extras.cents(i - P)) * (0.5 + 0.7 * dyn);
             pl.tick();
-            if (pl.out !== 0) { mic.input(i, pl.out * direct); wallIn += pl.out; }
+            if (pl.out !== 0) { mic.input(srcOf[i]!, pl.out * direct); wallIn += pl.out; }
             mouth += pl.mouth; inner += pl.inner;
           }
           mic.input(SRC_MOUTH, mouth);
@@ -496,8 +504,8 @@ export const definition: DeviceDefinition = {
           wallLp += (wv - wallLp) * 0.35;
           if (wallLp > -1e-20 && wallLp < 1e-20) wallLp = 0;
           if (wallLp !== 0) mic.input(SRC_WALL, wallLp * wallGain);
-          if (bodyGain > 0) { const b = body.process(inner * bodyGain); if (b !== 0) mic.input(SRC_BODY, b); }
-          const m = mech.next(); if (m !== 0) mic.input(SRC_MECH, m);
+          if (bodyGain > 0) { const b = body.process(inner * bodyGain); if (b !== 0) mic.input(SRC_WALL, b); }
+          const m = mech.next(); if (m !== 0) mic.input(SRC_MOUTH, m);
           mic.process(o2);
           out[(off_ + j) * 2] = safe(o2[0]! * outGain);
           out[(off_ + j) * 2 + 1] = safe(o2[1]! * outGain);

@@ -1,6 +1,6 @@
 # brass
 
-**BRASS**: brass instruments and horn sections (LI-001 phase 6, #92). It uses no samples. Every player is a lip reed coupled two ways to a bore, and a performer model breathes, tongues, slurs and changes valves for each one. The section is built with `Ensemble` and the breathing with `BreathPerformer`, both from `@wubl/device`. It costs about 1.2–1.3 ms per 512-frame block with the eight-note budget chord (the budget is 1.5 ms).
+**BRASS**: brass instruments and horn sections (LI-001 phase 6, #92). It uses no samples. Every player is a lip reed coupled two ways to a bore, and a performer model breathes, tongues, slurs and changes valves for each one. The section is built with `Ensemble` and the breathing with `BreathPerformer`, both from `@wubl/device`. It costs about 0.7–0.75 ms per 512-frame block with the eight-note budget chord (the budget is 1.5 ms).
 
 ![Four horns, F4 D4 A3 D3, ppp to mf and back to p](../../docs/instruments/brass/success-horns.jpg)
 
@@ -11,7 +11,7 @@
 | Lip reed, coupled both ways | Each player has a one-mass, outward-striking lip valve: a resonant low-pass driven by the pressure across the lips. The Bernoulli flow through the opening is solved exactly each sample, and it feeds a bore whose returning wave drives the lips again (`src/physics.ts`). The lips meet softly over a small range, not at a hard edge. |
 | No uncontrolled register jumps | The lips sit just under the slot (0.88 of the note, rising towards 0.97 high in the series where resonances crowd). The player listens to the lips' period and bends the slot towards the written pitch. If the note cracks onto another partial, the player hears it and re-centres the note with a quick re-attack. A soft note that will not speak gets a little more support. |
 | Bores | A loop delay through a bell reflection and a mouthpiece cup, tuned so that the chosen partial lands exactly on the note, with the filters' phase compensated. A DC trap stops mean flow building into a standing pressure. Each instrument has its own cutoff, flare, wall loss, cup and cylindrical share, so the impedance peaks and the radiation differ (`src/models.ts`). |
-| Dynamics open the harmonics | The mouth pressure range gives about 30 dB from ppp to fff. The lip source itself stays about the same shape at every level: the lips close for about half of each cycle whatever the pressure. The opening comes from the wave in the bore steepening on its way to the bell. The read position moves with the wave's own pressure, 2× oversampled with half-band filters, and approaches a shock smoothly without overturning. Cylindrical brass (trombone, trumpet) steepens most. The steepening is near its shock by about mf, so above that the level keeps rising but the colour changes little (see Known gaps). The embouchure takes up the lips' slow blown-open displacement, which keeps them in their small-opening range at high pressure. |
+| Dynamics open the harmonics | The mouth pressure range gives about 30 dB from ppp to fff. The lip source itself stays about the same shape at every level: the lips close for about half of each cycle whatever the pressure. The opening comes from the wave in the bore steepening on its way to the bell. The read position moves with the wave's own pressure, 2× oversampled with half-band filters, and approaches a shock smoothly without overturning. Cylindrical brass (trombone, trumpet) steepens most. Steepening grows with level up to its shock limit, so cylindrical brass opens most and conical horns least (see Known gaps). The embouchure takes up the lips' slow blown-open displacement, which keeps them in their small-opening range at high pressure. |
 | Onsets | Eleven articulations, from air-led to immediate: AIR, SOFT, TONGUED, ACCENT, BREATH, LEGATO, DELAYED, UNSTABLE, IMMED, GLISS, and AUTO, which infers the articulation and reports why. The tongue closes the lips for a moment and releases them, and the onset shapes the pressure rise. |
 | Valves, slurs, slides | `src/fingering.ts` chooses the tube (the F or B♭ side of a double horn), the valve combination or slide position, and the partial for each note. It weighs intonation, valve count, avoided partials and staying on the same tube. A valve change moves the bore length over the valve's travel and leaks a little; a slur moves only the lips; the trombone slide glides the bore through the pitches between. |
 | Repeated notes | A tongued repeat finds the air column still moving: the bore keeps its energy and the note speaks faster. |
@@ -91,8 +91,16 @@ It reports:
 
 ## Known gaps
 
-- **Dynamics open the harmonics only partly from mf to fff.** The lip source does not change shape with level, and the steepening reaches its shock limit by about mf. The level keeps rising to fff, but the colour levels off. This is clearest on the horn, where the hand also takes the top off (brightness about 455 Hz at mf and 447 Hz at fff), and on the tuba, whose brightness barely changes and even falls slightly (404 to 374 Hz from ppp to fff). Trumpet and trombone open more. A lip model that closes more abruptly at high pressure would fix it.
-- The models are not yet calibrated to one loudness. At the same velocity, LOW WARMTH is about 14 dB below DISTANT HORN.
+- **Above mf, conical brass opens less than cylindrical brass.** The lip source keeps about the same shape at every level, so all the opening comes from steepening, and the horn's hand takes some of the top off. Spectral centroid from ppp through mf to fff:
+
+  | | ppp | mf | fff |
+  |---|---|---|---|
+  | horn | 369 Hz | 489 Hz | 549 Hz |
+  | tuba | 231 Hz | 279 Hz | 297 Hz |
+  | trombone | 467 Hz | 809 Hz | 975 Hz |
+
+  A lip model that closes more abruptly at high pressure would open the top further.
+- The models are not yet calibrated to one loudness. At the same velocity, LOW WARMTH is about 13 dB below DISTANT HORN.
 - The top of the horn's range (above about C5) is less secure than the rest: the partials there are close together, and the player sometimes needs a re-attack.
 - The audio has not been heard by a person yet.
 
