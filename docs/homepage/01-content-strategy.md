@@ -23,10 +23,10 @@ The studio moves from `/` to **`/app/`**. The homepage takes `/`.
 
 ## The primary message
 
-> **wubl — music software you can reshape.**
+> **Malleable music.**
 > Launch clips on the bar, play four encoders, arrange a song, and build the instruments yourself. In your browser, on your desktop, and with an agent if you want one.
 
-Alternatives for the headline, to pick from in review: *"An instrument that runs anywhere."* · *"Malleable music."* · *"Play it. Arrange it. Rebuild it."*
+(Headline chosen in review, 2026-12-16.)
 
 Rule for every line: it has to be true on `main` today, and numbers come from the source at build time (module count from `devices/*/package.json`, agent parity from `apps/studio/src/agent/parity.ts`, latest version from the release). Nothing is typed in by hand.
 
@@ -111,7 +111,7 @@ The ring is whole again, with every destination at rest: Studio, Download (three
 ## Sound strategy
 
 wubl is a sound engine, so the page plays music, and **every sound on it is rendered by wubl**:
-- **Stems** of a short loop (e.g. 8 bars of the demo song *late tram home*: drums, bass, keys, texture), exported with wubl's own STEMS export and committed as small compressed files. That is literally "same song, same bytes".
+- **Stems** of a short loop (8 bars of the demo song *late tram home*: drums, bass, keys, texture), exported with wubl's own STEMS export and committed as small compressed files. That is literally "same song, same bytes".
 - The page runs a tiny Web Audio scheduler. Scenes bring stems in and out **on the bar**, like launches in the studio. Scroll position moves a few parameters (filter, send) between scenes.
 - **Off by default.** One SOUND toggle above the fold, which stays in the header. Hover tones on module tiles only play once sound is on.
 - Honest note: headless checks prove that signal plays and stays in sync, not that it sounds good. You will have to listen.
@@ -137,8 +137,8 @@ Short, concrete, second person, present tense. Name things as the studio does (c
 | OPEN THE STUDIO | `/app/` | — |
 | DOWNLOAD | latest GitHub release asset for the visitor's OS | — |
 | DOCS | `https://docs.wubl.one/` (+ guide/dev) | — |
-| FEATURES | *(open question)* | `/features/` |
-| TOUR | *(open question)* | `/tour/` |
+| FEATURES | muted **SOON** label, not a link | `/features/` |
+| TOUR | muted **SOON** label, not a link | `/tour/` |
 | GITHUB | `https://github.com/sandwichfarm/wubl` | — |
 
 ## Moving the studio to `/app/`
@@ -149,10 +149,13 @@ Short, concrete, second person, present tense. Name things as the studio does (c
 - **Old URLs:** the homepage forwards `/?starter` and any studio query or hash to `/app/` with the same query. `404.html` sends `/app` and unknown paths sensibly. Songs are stored per origin, so they stay where they are.
 - **Links that point at the studio** move to `/app/`: the docs (`site/shared/config.ts`, guide pages, portal), `packages/sdk/src/brand.ts` (the "open in wubl" card, with a changeset), the README, and the too-small gate's text.
 
-## Open questions for review
+## Decided in review (2026-12-16)
 
-1. **Headline**: the draft above, or one of the alternatives?
-2. **FEATURES and TOUR links** don't exist yet. Options: (a) show them as muted "SOON" labels, not links; (b) point them at the docs for now (the guide's tour page and the reference) and swap them later; (c) leave them out.
-3. **Phones**: the studio needs at least 1180 × 600. On a small screen, should OPEN THE STUDIO stay a link (the studio's own too-small screen takes over), or change to "Open on a computer" with a copy-link?
-4. **Sound source**: stems rendered from the demo song (recommended), or a new short loop written for the page?
-5. **Seven scenes**: ENGINE is the most technical one. Keep it as its own scene, or fold it into MIX?
+- Headline: **Malleable music.**
+- FEATURES and TOUR: muted **SOON** labels until the pages exist.
+- Sound: **stems of the demo song**, exported with wubl's STEMS export.
+
+## Still open
+
+1. **Phones**: the studio needs at least 1180 × 600. On a small screen, should OPEN THE STUDIO stay a link (the studio's own too-small screen takes over), or change to "Open on a computer" with a copy-link?
+2. **Seven scenes**: ENGINE is the most technical one. Keep it as its own scene, or fold it into MIX?
