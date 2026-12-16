@@ -227,7 +227,7 @@
     <div class="ch" class:sel class:group={t.group} class:frozen={!!t.frozen} style:--c={t.color} style:--g={grp?.color} data-strip={i}>
       <button class="hd" use:marquee data-drop-track={i} data-menu title={`${t.name}${t.group ? ' · group' : ''} · drag to move · ⌥-drag to copy · right-click for more`} onpointerdown={(e) => stripDrag(e, i)} oncontextmenu={(e) => stripMenu(e, i)} onclick={() => { if (dragJustEnded()) return; store.track = i; store.deviceSlot = 0; store.page = 0; }}>{#if t.group}<i class="fold" aria-hidden="true"></i>{/if}<b class="nm">{t.name}</b></button>
       {#if grp}<div class="member" title={`In group ${grp.name}`}></div>{/if}
-      {#if store.freezing === t.id}<div class="frz busy">FREEZING…</div>{:else if t.frozen}<div class="frz" title="Frozen: plays its rendered audio · unfreeze to change its modules">❄ FROZEN</div>{/if}
+      {#if store.freezing === t.id}<div class="frz busy">FREEZING…<button class="frz-x" data-freeze-cancel title="Stop freezing: the track stays as it was" aria-label="Stop freezing" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { e.stopPropagation(); store.cancelRender(); }}>✕</button></div>{:else if t.frozen}<div class="frz" title="Frozen: plays its rendered audio · unfreeze to change its modules">❄ FROZEN</div>{/if}
       <div class="chain">
         {#each [t.instrument, ...t.effects] as d, slot (d?.id ?? `e${slot}`)}
           {#if d}
@@ -393,6 +393,7 @@
   .member { position: absolute; left: 0; right: 0; top: 24px; height: 3px; background: var(--g); z-index: 2; pointer-events: none; }
   .frz { position: absolute; right: 0; top: 27px; z-index: 2; padding: 2px 6px; font: 800 9px var(--mono); letter-spacing: 0.12em; color: var(--ground); background: var(--blue); }
   .frz.busy { background: var(--yellow); }
+  .frz-x { margin-left: 4px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 
   /* Header: the name keeps one line and ellipsises; the tag gives way first. */
   .hd { min-width: 0; display: flex; align-items: center; gap: 6px; padding: 0 8px; border: 0; background: var(--card); text-align: left; overflow: hidden; }

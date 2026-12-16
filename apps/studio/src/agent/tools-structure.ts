@@ -89,8 +89,11 @@ export async function trackStructure(store: StructureStore, act: StructureAction
         return { ok: true, track: i + 1, frozen: true, checked_only: true, note: 'dry run: checked, not rendered' };
       }
       const r = await store.freeze(i);
+      // A render failure answers with its diagnostic (which module, which stage, how far it got, whether the live
+      // engine is whole again), not just a sentence.
+      if (!r.ok && r.diagnostic) return { ...r.diagnostic, message: `could not freeze track ${i + 1}: ${r.reason}` };
       if (!r.ok) throw new ToolError(`could not freeze track ${i + 1}: ${r.reason}`);
-      return { ok: true, track: i + 1, frozen: true, frames: r.frames };
+      return { ok: true, track: i + 1, frozen: true, frames: r.frames, rendered_tracks: r.rendered_tracks, ...(r.attempts > 1 ? { attempts: r.attempts } : {}) };
     }
     case 'unfreeze': {
       const i = track0(a.track);
