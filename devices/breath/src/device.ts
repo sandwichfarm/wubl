@@ -100,7 +100,7 @@ export const definition: DeviceDefinition = {
     // Inhalation (§9.6): an event-tied noise, never a loop.
     let inLvl = 0; let inEnv = 0; let inK = 0; let inRise = 0; let inLeft = 0; let inWait = -1; let inSeed = 1; let inDur = 0;
     const inBand = new Biquad(sr, 'bandpass', 1100, 0.8);
-    let holeShare = 0.5; let holeShareT = 0.5; let holeX = 0.5;
+    let holeShare = 0.5; let holeShareT = 0.5; let lastSeed = 1;
     let frame = 0; let batchFrame = -1;
     let lastOnset = -1e12;
     const batch: Pending[] = [];
@@ -196,18 +196,30 @@ export const definition: DeviceDefinition = {
         for (const v of voices) { v.clear(); v.on = false; v.held = false; v.note = -1; }
         mic = new MicPair(sr, 5, { size: model.length });
         radiator = new Radiator(sr, { size: model.radiator, beaming: 0.25, angle: 0.25 });
-        body.clear?.();
+        body.clear();
         perspective();
       }
       configure();
     }
     function perspective(): void {
       mic.setSource(0, { x: 0.02 });
-      mic.setSource(1, { x: holeX, spread: 0.15 });
+      // The open holes radiate from along the body (the lowest notes from the bell, source 2).
+      mic.setSource(1, { x: 0.55, spread: 0.2 });
       mic.setSource(2, { x: 1, spread: 0.1 });
       mic.setSource(3, { x: 0.45, mechanical: true });
       mic.setSource(4, { x: 0.5, spread: 0.8 });
       mic.setPerspective({ distance: unit('distance'), position: unit('position'), width: unit('width'), air: unit('air') });
+      settleMic();
+    }
+    /**
+     * Let the microphones' smoothed gains and delays reach their targets now (MicPair glides them while it
+     * processes, and it is not processed while BREATH is silent): otherwise the first note after a model
+     * change or a load would glide in, and a restored instance would differ from the one it was saved
+     * from. Then clear what it held. Half a second of silence: done on creation, model change and reset.
+     */
+    function settleMic(): void {
+      for (let i = 0; i < 24000; i++) mic.process(o2);
+      mic.clear();
     }
 
     // ---- per-note design ----
@@ -267,12 +279,13 @@ export const definition: DeviceDefinition = {
     }
 
     let onsets = 0;
+    /** The lip's hold on the reed for a dynamic (see `Voice.lip`). */
+    function lipOf(dyn: number): number { const s = clamp((dyn * unit('pressure') - 0.2) / 0.8, 0, 1.2); const pp = model.family === 'double' ? LIP_PP_CONE : LIP_PP; return drv.jet ? 1 : pp + (1 - pp) * Math.pow(s, 1.5); }
     /**
      * The extra pressure a player puts behind an onset so a quiet note speaks (§9.4): enough to start at
      * `margin` × the threshold, settling back to the written dynamic (an accent adds more). A soft note
      * held near the threshold is quiet and pure; it would take a second to build from there unaided.
      */
-    function lipOf(dyn: number): number { const s = clamp((dyn * unit('pressure') - 0.2) / 0.8, 0, 1.2); const pp = model.family === 'double' ? LIP_PP_CONE : LIP_PP; return drv.jet ? 1 : pp + (1 - pp) * Math.pow(s, 1.5); }
     function kick(v: Voice, margin: number): number {
       const th = gammaTh * (finger(model, v.note).throat ? 1.04 : 1) * unit('pressure');
       return v.gamma > 0 ? Math.max(0, (th * margin) / v.gamma - 1) : 0;
@@ -282,7 +295,10 @@ export const definition: DeviceDefinition = {
       const tongue = unit('tongue'); const life = unit('life');
       vary.set(b.seed);
       const dyn = dynamicOf(b.vel, b.prs / 100, b.seed) * (hesitant > 0 ? 1 - 0.08 * hesitant : 1);
-      const prevNote = v.note;
+      // From rest (the player has stopped and the instrument is silent), nothing of the last phrase is
+      // left: the fingers are lifted, so the key noise and the radiation do not depend on it.
+      const fromRest = !v.on;
+      const prevNote = fromRest ? -1 : v.note;
       const ringing = v.on && (v.env > 0 || !v.bore.idle);
       const slur = art === 'LEG' && v.on && v.env > 0;
       const glide = slur ? Math.round(sr * (0.004 + 0.03 * unit('legato')) * (1 + 0.12 * Math.min(12, Math.abs(b.note - prevNote)))) : ringing && prevNote !== b.note ? Math.round(sr * 0.002) : 0;
@@ -321,9 +337,11 @@ export const definition: DeviceDefinition = {
       if (!slur) v.setScoop(-(2 + 8 * (1 - dyn)) * life * (0.6 + 0.8 * vary.unit('scoop')) * (drv.jet ? 0.6 : 1), 0.05 + 0.05 * (1 - dyn));
       if (v === lead()) {
         holeShareT = v.holes;
-        if (Math.abs(holeX - f.x) > 0.02) { holeX = f.x; mic.setSource(1, { x: holeX, spread: 0.15 }); }
-        keyNoise(prevNote, b.note, b.seed, !ringing && prevNote < 0);
-        if (!ringing && prevNote >= 0 && prevNote !== b.note) keyNoise(prevNote, b.note, b.seed, false);
+        if (fromRest) holeShare = holeShareT;
+        // From rest the fingers go down on the keys; within a phrase the keys that change move.
+        if (prevNote < 0) keyNoise(-1, b.note, b.seed, true);
+        else if (prevNote !== b.note) keyNoise(prevNote, b.note, b.seed, false);
+        lastSeed = b.seed;
       }
     }
 
@@ -420,20 +438,37 @@ export const definition: DeviceDefinition = {
       inLeft = inDur; inEnv = 0; inRise = 1 - Math.exp(-1 / (0.07 * sr));
       inK = Math.exp(-1 / (0.1 * sr));
       inLvl = unit('inhale') * 0.03 * Math.sqrt(deficit) * (drv.jet ? 1.3 : 1);
-      inSeed = (inSeed * 1103515245 + 12345) >>> 0 || 1;
+      inSeed = ((lastSeed ^ 0x9e3779b9) >>> 0) || 1;
       inBand.reset();
     }
 
     // ---- render ----
+    let quiet = true;
+    function quietChain(): void {
+      mech.clear(); mic.clear(); radiator.reset(); body.clear();
+      for (const b of [cutLp, cutPk, mouthHp, inBand, ...formants]) b.reset();
+      inLvl = 0; inEnv = 0; inLeft = 0; inWait = -1;
+    }
+    /** Back to a rested player and a silent instrument (panic, and a restored state). */
+    function resetAll(): void {
+      batch.length = 0; batchFrame = -1; fxSet.fill(0);
+      for (const v of voices) { v.clear(); v.on = false; v.held = false; v.note = -1; v.offFrame = -1e12; v.onFrame = -1e12; v.breath.reset(); }
+      quietChain(); quiet = true; settleMic();
+      slurFrom = -1; leadArt = 'TNG'; lastSeed = 1; onsets = 0;
+      variation.reset();
+    }
     function renderChunk(out: Float32Array, off: number, frames: number): void {
       const d = drv; const sketch = tier === 'SKETCH';
       let any = mech.active || inLvl > 0 || inWait >= 0;
       for (const v of voices) if (v.on) { any = true; break; }
       if (!any) {
-        // Nothing sounding: the breath still recovers in the rest (exact silence).
+        // Nothing sounding: the breath still recovers in the rest (exact silence), and what little the
+        // filters still hold is let go, so the next phrase starts from the same place whatever came before.
+        if (!quiet) { quiet = true; quietChain(); }
         for (let i = 0; i < frames; i++) for (const v of voices) v.breath.next();
         return;
       }
+      quiet = false;
       for (const v of voices) v.peak = 0;
       const dirG = directMix; const bm = bodyMix; const hm = holeMix; const g = master;
       for (let i = 0; i < frames; i++) {
@@ -497,14 +532,7 @@ export const definition: DeviceDefinition = {
         flush();
         noteOff(clamp(Math.round(note), 0, 127));
       },
-      panic() {
-        batch.length = 0; batchFrame = -1; fxSet.fill(0);
-        for (const v of voices) { v.clear(); v.on = false; v.held = false; v.note = -1; v.breath.reset(); }
-        mech.clear(); mic.clear(); radiator.reset(); body.clear?.();
-        for (const b of [cutLp, cutPk, mouthHp, inBand, ...formants]) b.reset();
-        inLvl = 0; inEnv = 0; inLeft = 0; inWait = -1; slurFrom = -1;
-        variation.reset();
-      },
+      panic() { resetAll(); },
       param(id, x) {
         const spec = params.find((s) => s.id === id);
         if (!spec || !Number.isFinite(x)) return;
@@ -529,9 +557,7 @@ export const definition: DeviceDefinition = {
       getState: () => ({ breath: 1 }),
       setState() {
         // A restored project starts rested: full breath, no phrase in progress, fingers at rest.
-        batch.length = 0; batchFrame = -1;
-        for (const v of voices) { v.breath.reset(); v.offFrame = -1e12; }
-        variation.reset(); slurFrom = -1; inWait = -1; inLeft = 0;
+        resetAll();
       },
     };
     newModel();
