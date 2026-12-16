@@ -29,9 +29,9 @@ const MEDIA_TURNS: Turn[] = [
 beforeEach(() => forgetRefused());
 
 describe('which media a model may be sent', () => {
-  it('knows Claude reads images and cannot hear, DeepSeek reads neither, and sends the rest until refused', () => {
+  it('knows Claude reads images and cannot hear, and sends the rest until refused', () => {
     expect(accepts('anthropic', '', 'claude-opus-5-5')).toEqual({ image: true, audio: false });
-    expect(accepts('deepseek', '', 'deepseek-chat')).toEqual({ image: false, audio: false });
+    expect(accepts('deepseek', '', 'deepseek-chat')).toEqual({ image: true, audio: true });
     expect(accepts('ollama', '', 'qwen2.5:7b')).toEqual({ image: true, audio: true });
   });
 
@@ -60,6 +60,7 @@ describe('which media a model may be sent', () => {
     // Not a media refusal, nothing carried, or a status where sending again without media would not help.
     expect(refusedKinds({ status: 400, message: 'context length exceeded' }, both)).toBeNull();
     expect(refusedKinds(ollama, new Set())).toBeNull();
+    expect(refusedKinds({ status: 400, message: 'tool analyse_audio: arguments must be sent immediately' }, both)).toBeNull();
     expect(refusedKinds({ status: 429, message: 'image rate limit' }, both)).toBeNull();
     expect(refusedKinds({ status: 500, message: 'image decoder crashed' }, both)).toBeNull();
     expect(refusedKinds({ message: 'network: image' }, both)).toBeNull();
@@ -152,6 +153,24 @@ describe('a model that refuses media (Ollama, text-only)', () => {
     const c = new Conversation(store, { id: 'y', title: '', connection: null, project: null, projectName: '', created: 0, updated: 0, used: 0, pinned: false, messages: 0, bytes: 0, search: '' }, null, () => {});
     await c.send('render it', conn, '');
     expect(bodies).toHaveLength(2);
+    expect(c.entries.at(-1)).toMatchObject({ kind: 'error' });
+    expect(accepts('ollama', conn.baseURL, 'qwen2.5:7b')).toEqual({ image: true, audio: true });
+  });
+
+  it('forgets nothing and notes nothing when the request without media fails too', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)));
+      return bodies.length === 1
+        ? reply({ content: null, tool_calls: [{ id: 't1', type: 'function', function: { name: 'render_preview', arguments: '{}' } }] })
+        : new Response(JSON.stringify({ error: { message: 'bad image tag in message 3' } }), { status: 400 });
+    }));
+    const c = new Conversation(store, { id: 'z', title: '', connection: null, project: null, projectName: '', created: 0, updated: 0, used: 0, pinned: false, messages: 0, bytes: 0, search: '' }, null, () => {});
+    await c.send('render it', conn, '');
+    expect(bodies).toHaveLength(3);
+    // Only the kind the error named was taken out of the resend.
+    expect(JSON.stringify(bodies[2]!.messages)).not.toMatch(/image_url/);
+    expect(JSON.stringify(bodies[2]!.messages)).toMatch(/input_audio/);
+    expect(c.entries.filter((e) => e.kind === 'note')).toEqual([]);
     expect(c.entries.at(-1)).toMatchObject({ kind: 'error' });
     expect(accepts('ollama', conn.baseURL, 'qwen2.5:7b')).toEqual({ image: true, audio: true });
   });

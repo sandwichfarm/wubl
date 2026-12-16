@@ -118,7 +118,7 @@ runs and drums/spectrogram failed this way; bass/spectrogram and pad/spectrogram
 image in any of their requests (their track stayed empty). So no image or audio ever reached either model (0 delivered, 7 refused).
 
 **Fixed since** (`apps/studio/src/agent/media.ts`). The studio now sends media only where it is accepted: Claude gets
-images and a note for audio, DeepSeek gets notes, and a model it knows nothing about is sent media once. When the
+images and a note for audio, and a model it knows nothing about is sent media once. When the
 provider refuses it (a 4xx naming multimodal, image, vision or audio input), the same request is sent again at once
 with a text note in place of each attachment (`(spectrogram of …: not sent, this model takes no images)`), the
 AGENT panel says so, and that model is sent notes from then on until the page reloads. A connection's MEDIA setting

@@ -7,7 +7,8 @@
  * Three sources, strongest first:
  * 1. the connection's own setting (MEDIA in the connection form), when the user picked one;
  * 2. what this session learned: a model that refused media is not sent it again until the page reloads;
- * 3. what is known about the provider (Claude reads images and cannot hear; DeepSeek's chat models are text only).
+ * 3. what is known about the provider (Claude reads images and cannot hear). Only facts the studio relies on are listed:
+ *    a wrong "no" would never be corrected, a wrong "yes" costs one refused request.
  * Anything unknown is sent: a refusal is caught, the same request is sent once more with notes in place of the
  * media, and the refusal is remembered (see `refusedKinds`).
  */
@@ -27,7 +28,6 @@ export const ALL: Accepts = { image: true, audio: true };
 function known(p: ProviderId): Partial<Accepts> {
   switch (p) {
     case 'anthropic': return { image: true, audio: false };
-    case 'deepseek': return { image: false, audio: false };
     default: return {};
   }
 }
@@ -67,8 +67,8 @@ export function refusedKinds(f: { status?: number; message: string }, carried: R
   if (!carried.size || f.status === undefined || f.status < 400 || f.status >= 500 || f.status === 401 || f.status === 403 || f.status === 429) return null;
   const m = f.message.toLowerCase();
   const out = new Set<MediaKind>();
-  if (/multi-?modal|content part|media|attachment|must be a string/.test(m)) for (const k of carried) out.add(k);
-  if (/image|vision|picture|image_url/.test(m) && carried.has('image')) out.add('image');
-  if (/audio|input_audio|sound/.test(m) && carried.has('audio')) out.add('audio');
+  if (/multi-?modal|content part|\bmedia\b|attachment|must be a string/.test(m)) for (const k of carried) out.add(k);
+  if (/\bimages?\b|vision|picture|image_url/.test(m) && carried.has('image')) out.add('image');
+  if (/\baudio\b|input_audio/.test(m) && carried.has('audio')) out.add('audio');
   return out.size ? out : null;
 }

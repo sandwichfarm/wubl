@@ -153,10 +153,13 @@ export class Conversation {
       const f = anthropicFailure(e) ?? failureOf(e);
       const kinds = f ? refusedKinds(f, carried) : null;
       if (!kinds) throw e;
+      // Remembered only when the request without media went through: an error that merely looked like a media
+      // refusal must not switch media off for this model.
+      const reply = await once({ image: ok.image && !kinds.has('image'), audio: ok.audio && !kinds.has('audio') });
       rememberRefused(conn.provider, conn.baseURL, model, kinds);
       this.heldNoted = this.history.length;
       this.push({ kind: 'note', text: `${model} refused ${kindsText([...kinds])} · sent again with a text note in place` });
-      return once({ image: ok.image && !kinds.has('image'), audio: ok.audio && !kinds.has('audio') });
+      return reply;
     }
   }
 
