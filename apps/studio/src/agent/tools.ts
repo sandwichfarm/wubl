@@ -25,6 +25,7 @@ import { OBJECTIVE_TOOLS } from './tools-objective.ts';
 import { COMPOSE_TOOLS } from './tools-compose.ts';
 import { outputLabel, RETURN_TOOLS } from './tools-structure.ts';
 import { WORKBENCH_TOOLS } from './tools-workbench.ts';
+import { SOUND_READ, SOUND_TOOLS } from './tools-sound.ts';
 import { bindReturns, busesOut, CHAIN_ARG, chain0, chainLabel, chainWords, latencyMs, moduleIn, sendsOut, setStrip, STRIP_ARG, stripOut } from './routing.ts';
 
 export { ToolError, type AgentTool, type JsonSchema, type Media } from './args.ts';
@@ -298,6 +299,7 @@ export const TOOLS: readonly AgentTool[] = [
   ...COMPOSE_TOOLS,
   ...WORKBENCH_TOOLS,
   ...PROPOSAL_TOOLS,
+  ...SOUND_TOOLS,
 ];
 
 /** Run a tool by name; errors come back as `{ error }` so every adapter can hand them to the agent. */
@@ -309,14 +311,30 @@ const SUGGEST_OK = new Set(['transport', 'select', 'layout']);
 const READ_ACTIONS: Readonly<Record<string, readonly string[]>> = {
   brief: ['get'], sections: ['list'], variant: ['list', 'diff'], history: ['list'], automation: ['list'], tempo: ['list'],
   sample: ['list', 'search', 'info'], objective: ['status', 'list'], projects: ['list', 'list_versions'], presets: ['list', 'search'], midi_map: ['list'],
+  sound: SOUND_READ,
 };
+/** Read actions that may take a while (waiting, rendering): run outside the undo transaction, as read-only tools are. */
+const NO_TXN: Readonly<Record<string, readonly string[]>> = { sound: SOUND_READ };
 
 function withMedia(result: unknown): ToolOutcome {
   const media = mediaOf(result);
   return media ? { ok: true, result, media } : { ok: true, result };
 }
 
+/** Sound jobs that finished since the agent's last call ride along on its next result (no polling). */
+function withEvents(store: Store, out: ToolOutcome): ToolOutcome {
+  const ev = store.sound?.jobs.drainEvents() ?? [];
+  if (!ev.length || !out.ok || !out.result || typeof out.result !== 'object' || Array.isArray(out.result)) return out;
+  const result = Object.assign(Object.create(Object.getPrototypeOf(out.result)), out.result, { sound_events: ev.map((e) => ({ job: e.job, status: e.status, summary: e.summary })) });
+  return { ...out, result };
+}
+
 export async function runTool(store: Store, name: string, input: unknown): Promise<ToolOutcome> {
+  const out = await runToolInner(store, name, input);
+  return name === 'sound' ? out : withEvents(store, out);
+}
+
+async function runToolInner(store: Store, name: string, input: unknown): Promise<ToolOutcome> {
   const tool = TOOLS.find((t) => t.name === name);
   if (!tool) return { ok: false, error: `no tool "${name}"` };
   if (input !== undefined && (typeof input !== 'object' || input === null || Array.isArray(input))) return { ok: false, error: 'input must be an object' };
@@ -333,8 +351,9 @@ export async function runTool(store: Store, name: string, input: unknown): Promi
     const blocked = tool.readOnly ? null : store.proposalBlock();
     if (blocked && !SUGGEST_OK.has(name) && !(typeof action === 'string' && READ_ACTIONS[name]?.includes(action))) return { ok: false, error: blocked };
     const before = store.project;
-    const result = tool.readOnly ? await tool.run(store, args) : await store.transact(() => tool.run(store, args), { actor: 'agent', atomic: true });
-    if (!tool.readOnly) {
+    const readish = tool.readOnly || (typeof action === 'string' && !!NO_TXN[name]?.includes(action));
+    const result = readish ? await tool.run(store, args) : await store.transact(() => tool.run(store, args), { actor: 'agent', atomic: true });
+    if (!readish) {
       const p = store.recordProposal(name, args, before);
       if (p && result && typeof result === 'object' && !Array.isArray(result)) {
         const proposal = { id: p.id, status: 'pending', note: 'COLLABORATE mode: this change is playing now and waits for the musician to accept or reject it' };
