@@ -58,6 +58,7 @@ The `x` of an audio file is the hash of the file as stored (FLAC, WAV, OGG). The
 | a song file (`.wubl.zip`) | `application/vnd.wubl.song+zip` |
 | a clip | `application/vnd.wubl.clip+json` |
 | a preset | `application/vnd.wubl.preset+json` |
+| sample measurements | `application/vnd.wubl.traits+json` |
 | a keymap | `application/vnd.wubl.keymap+json` |
 | a device chain | `application/vnd.wubl.chain+json` |
 | a napplet artifact | `text/html` |

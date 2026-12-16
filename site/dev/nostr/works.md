@@ -30,7 +30,8 @@ These are labels in the `wubl` namespace (`["L","wubl"]`, then `["l","<facet>:<v
 | `key` | tonic in sharps, lowercase, `m` for minor | `key:am`, `key:c#`, `key:f#m` | compositions, stems, clips, samples |
 | `sig` | time signature | `sig:4/4` | compositions, clips |
 | `bars` | length in bars | `bars:8` | clips, loops |
-| `type` | the item's subtype | `type:loop`, `type:template` | samples, packs, assets, compositions |
+| `type` | the item's subtype | `type:loop`, `type:template` |
+| `cat`, `bright`, `attack`, `tone`, `len`, `width`, `pitch` | [how a sample sounds](#describing-the-sound) | `cat:kick`, `bright:dark` | samples, packs, assets, compositions |
 | `role` | module role | `role:instrument` | presets, module listings, chains |
 | `license` | SPDX id, lowercase | `license:cc-by-4.0` | everything |
 | `rid` | [release id](/nostr/naming#release-ids) | `rid:3f2a9c01d4e7` | everything |
@@ -194,9 +195,13 @@ One sound: a one-shot, a loop, a texture or a recording.
     ["d", "felt-chord-am9"],
     ["title", "Felt chord Am9"],
     ["file", "x 7be0…", "size 912345", "m audio/flac", "path felt-chord-am9.flac", "role sample", "pcm c41d…", "dur 4.0", "rate 48000", "ch 2", "bits 24"],
-    ["x", "7be0…"],
+    ["file", "x 9d8e…", "size 702", "m application/vnd.wubl.traits+json", "path traits.json", "role traits"],
+    ["x", "7be0…"], ["x", "9d8e…"],
+    ["inline", "9d8e…", "utf8", "{\"format\":\"wubl.traits/2\",\"sound_ms\":3870,\"attack_ms\":4,\"brightness\":0.41,\"noisiness\":0.12,…}"],
     ["server", "https://blossom.example"],
-    ["L", "wubl"], ["l", "type:one-shot", "wubl"], ["l", "key:am", "wubl"],
+    ["traits", "2"],
+    ["L", "wubl"], ["l", "type:one-shot", "wubl"], ["l", "cat:keys", "wubl"], ["l", "key:am", "wubl"],
+    ["l", "bright:mid", "wubl"], ["l", "attack:hard", "wubl"], ["l", "tone:tonal", "wubl"], ["l", "len:long", "wubl"], ["l", "width:wide", "wubl"], ["l", "pitch:57", "wubl"],
     ["l", "license:cc-by-4.0", "wubl"], ["l", "rid:6d5c4b3a2f1e", "wubl"],
     ["root", "57"],
     ["t", "wubl"], ["t", "wubl-sample"], ["t", "piano"], ["t", "chord"],
@@ -207,11 +212,42 @@ One sound: a one-shot, a loop, a texture or a recording.
 ```
 
 - The example is a recording, so its FLAC decodes back to the exact float PCM and can claim `pcm` ([Two hashes for audio](/nostr/files#two-hashes-for-audio)).
-- `type:one-shot`, `type:loop` (also `bpm` and `bars`), `type:texture` or `type:recording`.
+- `type:one-shot`, `type:loop` (also `bpm` and `bars`), `type:sustained` or `type:recording`. The first three are the studio's own kinds (`KINDS` in `apps/studio/src/analysis/sample.ts`). A texture is a category: `cat:texture`.
 - `root` is the MIDI note it plays at its recorded pitch, used when it is mapped onto a keyboard.
 - **Licence is expected.** Samples get reused more than anything else. An item without a `license` tag MUST be treated as all rights reserved.
 - Provenance (`samples.json` in the song file): `["generated", "<provider>", "<model or method>"]` for a commissioned or generated sound, and `a`/`e … source` with `["edit", "<how>"]` for an edit of another sample.
-- Searching by sound (characterisation, issue #47) needs no extra kind: descriptors such as brightness or attack can go in later as more `l` facets.
+- What it sounds like is described below, in [Describing the sound](#describing-the-sound).
+
+### Describing the sound
+
+A sample MAY describe how it sounds, and SHOULD when the publishing client can measure it. The measurements are the studio's sample characterisation (`Traits` in `apps/studio/src/analysis/sample.ts`, issue #47), published two ways:
+
+- **Facets for relays.** Coarse buckets as `l` facets, because relays match only exact values.
+- **Numbers for ranking.** The full measurement as an inline `traits.json` (role `traits`, `format: "wubl.traits/<TRAITS_VERSION>"`). A client narrows a search with facets on the relay, then ranks by the exact numbers locally. That ranking is "sounds like this one".
+
+| Facet | Values | From `Traits` (version 2) |
+|---|---|---|
+| `cat:` | `kick` `snare` `clap` `hat` `cymbal` `perc` `tom` `bass` `lead` `keys` `pad` `vocal` `fx` `drum-loop` `music-loop` `texture` | the category (`CATEGORIES`), only when its confidence is high |
+| `bright:` | `dark` `mid` `bright` | `brightness` < 0.33, < 0.66, else |
+| `attack:` | `soft` `medium` `hard` | `transient` < 0.33, < 0.66, else |
+| `tone:` | `tonal` `mixed` `noisy` | `noisiness` < 0.33, < 0.66, else |
+| `len:` | `short` `medium` `long` `very-long` | `sound_ms` < 250, < 1000, < 4000, else |
+| `width:` | `mono` `narrow` `wide` | `width` < 0.05, < 0.5, else |
+| `pitch:` | a MIDI note number | `root`, only when `pitch_confidence` ≥ 0.8 |
+| `key:`, `bpm:` | as in [Facets](#facets) | only when `key_confidence` ≥ 0.6, or `bpm_confidence` ≥ 0.7 |
+
+Rules:
+
+- Every measured facet is optional. A facet whose measurement is below its confidence threshold is left out, not guessed.
+- `["traits", "<version>"]` says which analyser version produced the facets and `traits.json`. Bucket boundaries belong to that version. A client compares numbers only between equal versions.
+- Others can measure too. A curator or a better analyser publishes the same facets as a kind `1985` label ([Social](/nostr/social#labels-kind-1985-nip-32)), and clients weigh it by trust in the labeller. Human `t` tags (genre, use) win over measured facets in the UI.
+- Loudness (`lufs`, `peak_dbfs`) is for ranking, not filtering, so it stays in `traits.json`.
+- Not now: embedding vectors for neural similarity (NKBIP-02 kind `1987`) could be added later without changing any of this.
+
+```jsonc
+{"kinds":[33575], "#l":["cat:kick"], "limit":200}     // then keep attack:hard + bright:bright locally, or use "&l" where supported
+{"kinds":[33576], "#l":["cat:clap"]}                  // packs that contain claps
+```
 
 ## Pack (kind 33576)
 
@@ -240,6 +276,7 @@ A collection that travels as one: a sample pack, a drum kit, a preset bank, or a
 }
 ```
 
+- A pack SHOULD repeat the union of its members' `cat:` facets, so a pack can be found by what it contains. Per-file measurements go in each file's own `traits` inline file, or in `index.json` (as a `traits` object per entry) for big packs.
 - `type:sample-pack`, `type:drum-kit` (with a `keymap.json`), `type:preset-bank` (members are presets), `type:module-bundle` or `type:mixed`.
 - Members are listed in order, with `member`. In the bundle, each member's files sit under a folder named by that member's release name.
 - **Big packs:** an event has to stay under 64 KiB, which is about 150 `file` tags with full audio keys. A bigger pack lists an `index.json` (role `index`: an array of `{ path, x, size, m, pcm?, dur? }`) as an ordinary file and puts only `index.json`'s hash in `x`. Its other files can then be found through the pack's own `via` locators, and through availability events, which do carry every `x`.

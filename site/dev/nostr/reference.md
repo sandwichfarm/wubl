@@ -66,7 +66,7 @@ These apply to kinds `33570`–`33577`. Each kind's page adds its own.
 | `size` | MUST | bytes |
 | `m` | MUST | MIME type |
 | `path` | MUST if more than one file | bundle path |
-| `role` | MAY | `project`, `bundle`, `render`, `preview`, `stem`, `midi`, `cover`, `module`, `sample`, `keymap`, `index`, `license` |
+| `role` | MAY | `project`, `bundle`, `render`, `preview`, `stem`, `midi`, `cover`, `module`, `sample`, `keymap`, `index`, `traits`, `license` |
 | `part` | MAY | stem part name |
 | `pcm` | MAY | wubl sample id (sha256 of 32-bit float stereo 48 kHz PCM) |
 | `dur`, `rate`, `ch`, `bits` | MAY | audio properties |
@@ -92,6 +92,7 @@ These apply to kinds `33570`–`33577`. Each kind's page adds its own.
 | `type` | per kind, below |
 | `license` | SPDX id, lowercase |
 | `genre` | lowercase, on kind `1985` labels by third parties. Authors use `t`. |
+| `cat`, `bright`, `attack`, `tone`, `len`, `width`, `pitch` | measured sound descriptors, three or four buckets each ([Describing the sound](/nostr/works#describing-the-sound)) |
 
 ## Types (`l` `type:…`)
 
@@ -99,7 +100,7 @@ These apply to kinds `33570`–`33577`. Each kind's page adds its own.
 |---|---|
 | `33572` composition | `song` (default when absent), `template` |
 | `33574` clip | `notes`, `drums`, `audio` |
-| `33575` sample | `one-shot`, `loop`, `texture`, `recording` |
+| `33575` sample | `one-shot`, `loop`, `sustained`, `recording` (a texture is `cat:texture`) |
 | `33576` pack | `sample-pack`, `drum-kit`, `preset-bank`, `module-bundle`, `mixed` |
 | `33577` asset | `wavetable`, `impulse-response`, `keymap`, `chain`, `groove`, `tuning`, `midi-map`, `theme`, `conversation` |
 
@@ -126,6 +127,7 @@ Any other name is skipped by clients that don't know it. Candidates for later: `
 | `wubl.project/1` | `project.json` | `application/vnd.wubl.project+json` |
 | `wubl.clip/1` | `clip.json` | `application/vnd.wubl.clip+json` |
 | `wubl.preset/1` | `preset.json` | `application/vnd.wubl.preset+json` |
+| `wubl.traits/2` | `traits.json` | `application/vnd.wubl.traits+json` |
 | `wubl.prefs.transports/1` | encrypted, in kind `30078` | — |
 
 ## Limits
