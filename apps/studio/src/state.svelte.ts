@@ -340,7 +340,8 @@ export class Store {
     this.started = true;
     this.status = 'loading modules';
     await this.studio.syncDevices();
-    this.status = '';
+    // A flash that came meanwhile (a song file opened while the modules load) stays up.
+    if (this.status === 'loading modules') this.status = '';
     if (!this.studio.audio.native) void this.startMidi();
   }
 
