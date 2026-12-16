@@ -1,6 +1,6 @@
 {
   "name": "@wubl/sdk",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "exports": {
     ".": "./src/index.ts",
     "./brand": "./src/brand.ts",
