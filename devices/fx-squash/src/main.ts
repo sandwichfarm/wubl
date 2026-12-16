@@ -22,11 +22,8 @@ const DB_HI = 0; const DB_LO = -72;
 const FADER_H = 150;
 const KNOBS = [{ id: 'depth', color: C.blue, key: 'Q' }, { id: 'time', color: C.green, key: 'W' }, { id: 'up', color: C.white, key: 'E' }, { id: 'down', color: C.orange, key: 'R' }];
 const BANDS = [{ id: 'low', name: 'LOW' }, { id: 'mid', name: 'MID' }, { id: 'high', name: 'HIGH' }];
-const PRESETS: { name: string; values: Record<string, number> }[] = [
-  { name: 'LIGHT', values: { depth: 25, time: 70, up: 50, down: 70 } },
-  { name: 'MEDIUM', values: { depth: 50, time: 50, up: 100, down: 100 } },
-  { name: 'HEAVY', values: { depth: 100, time: 25, up: 100, down: 100 } },
-];
+/** The factory presets the shell also lists (from hello): one list, so the buttons and the shell agree. */
+const PRESETS = definition.presets ?? [];
 
 const CSS = `
 *{box-sizing:border-box;margin:0;padding:0}

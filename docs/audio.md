@@ -173,7 +173,8 @@ modules, especially remote samples.
 - A take's input latency is not compensated, and a tempo change during a take is not followed.
 - A bounce, like an export, stops live playback.
 - Deleting a sample checks only the current project. Undoing back to a clip whose sample was deleted plays
-  silence. A project opened on another machine has no samples and plays silence too (the console warns).
+  silence. A .wubl.json opened on another machine has no samples and plays silence too (the console warns); a
+  .wubl.zip carries the samples the song uses.
 - Not built yet: stereo takes, input latency compensation and monitoring in the desktop app; INSPECT's SAVE AS
   SAMPLE, the DRY bounce tap, the slices picker beside STEPS, click a slice row to hear it, and a notice when a
   tempo change re-stretches clips. WAVE draws the waveform unreversed (with a REVERSED tag) and shows the source
