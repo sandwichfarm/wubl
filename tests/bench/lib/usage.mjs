@@ -40,10 +40,16 @@ export function parseReply(api, body) {
 /**
  * What media a request carried to the model. The studio sends a render's media once, with the tool turn that made
  * it: Claude gets images inside the tool_result and a text note instead of audio; chat providers get a user
- * message with image_url / input_audio parts after the tool messages (apps/studio/src/agent/history.ts).
+ * message with image_url / input_audio parts after the tool messages (apps/studio/src/agent/history.ts), or a text
+ * note in place of each kind the model does not take.
  */
 export function requestMedia(api, body) {
-  const out = { images: 0, audio: 0, audioWithheld: 0 };
+  const out = { images: 0, audio: 0, audioWithheld: 0, imagesWithheld: 0 };
+  // Media a model does not take goes as a text note instead (apps/studio/src/agent/media.ts withheldNote).
+  const notes = (text) => {
+    out.audioWithheld += (String(text ?? '').match(/not sent, this model takes no audio/g) ?? []).length;
+    out.imagesWithheld += (String(text ?? '').match(/not sent, this model takes no images/g) ?? []).length;
+  };
   const msgs = body?.messages ?? [];
   const last = api === 'anthropic' ? msgs.at(-1) : null;
   if (api === 'anthropic') {
@@ -51,7 +57,7 @@ export function requestMedia(api, body) {
       if (b.type !== 'tool_result' || !Array.isArray(b.content)) continue;
       for (const x of b.content) {
         if (x.type === 'image') out.images++;
-        if (x.type === 'text' && /not sent, this model takes no audio/.test(x.text ?? '')) out.audioWithheld++;
+        if (x.type === 'text') notes(x.text);
       }
     }
     return out;
@@ -60,9 +66,12 @@ export function requestMedia(api, body) {
   for (let i = msgs.length - 1; i >= 0; i--) {
     const m = msgs[i];
     if (m.role === 'assistant') break;
-    if (m.role === 'user' && Array.isArray(m.content)) for (const p of m.content) {
+    if (m.role !== 'user') continue;
+    if (typeof m.content === 'string') notes(m.content);
+    else if (Array.isArray(m.content)) for (const p of m.content) {
       if (p.type === 'image_url') out.images++;
       if (p.type === 'input_audio') out.audio++;
+      if (p.type === 'text') notes(p.text);
     }
   }
   return out;

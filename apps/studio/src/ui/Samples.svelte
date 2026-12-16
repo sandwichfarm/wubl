@@ -10,6 +10,8 @@
   import { dragGesture, dropEl, openMenu, SEP } from './gesture.ts';
   import { pickSample, previewSample } from './audio-ui.ts';
   import type { MapMode } from '../audio-work.ts';
+  import SoundGenerate from './SoundGenerate.svelte';
+  import SoundCommissions from './SoundCommissions.svelte';
 
   let { store }: { store: Store } = $props();
   let query = $state('');
@@ -19,6 +21,7 @@
   let sel = $state<string | null>(null);
   let picked = $state<string[]>([]);
   let busy = $state('');
+  let tab = $state<'library' | 'generate' | 'commissions'>('library');
 
   const CHIPS = ['kick', 'snare', 'hat', 'perc', 'bass', 'keys', 'pad', 'drum-loop', 'fx'] as const;
   const COLOR: Record<string, string> = {
@@ -131,6 +134,12 @@
 </script>
 
 <div class="smp" data-samples-pane>
+  <div class="tabs" role="tablist">
+    {#each [['library', 'LIBRARY'], ['generate', 'GENERATE'], ['commissions', 'COMMISSIONS']] as [k, l] (k)}<button role="tab" aria-selected={tab === k} class:on={tab === k} onclick={() => (tab = k as typeof tab)} data-sound-tab={k}>{l}</button>{/each}
+  </div>
+  {#if tab === 'generate'}<SoundGenerate {store} ondone={() => (tab = 'commissions')} />
+  {:else if tab === 'commissions'}<SoundCommissions {store} />
+  {:else}
   <div class="q">
     <input type="search" placeholder="short warm dusty kick" aria-label="Search samples" bind:value={query} data-sample-search onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Escape') query = ''; }} />
     <button class="imp" title="Import audio files (⌘I)" onclick={() => pickSample()}>IMPORT</button>
@@ -243,9 +252,13 @@
       <p class="muted">Tick samples and MAP, or drag one onto a key. {track.name}'s note clips will play them.</p>
     {/if}
   </div>
+  {/if}
 </div>
 
 <style>
+  .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line2); padding-bottom: 4px; }
+  .tabs button { border-color: transparent; background: none; color: var(--soft); }
+  .tabs button.on { color: var(--text); border-color: var(--line2); background: var(--card); }
   .smp { padding: 8px 10px; overflow: auto; height: 100%; box-sizing: border-box; font: 11px var(--mono); color: var(--text); display: flex; flex-direction: column; gap: 6px; }
   .q { display: flex; gap: 4px; }
   .q input { flex: 1; min-width: 0; height: 24px; box-sizing: border-box; border: 1px solid var(--line2); border-radius: 3px; background: var(--ground); color: var(--text); font: 11px var(--mono); padding: 0 7px; }
