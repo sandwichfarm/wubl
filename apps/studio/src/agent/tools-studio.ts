@@ -395,7 +395,8 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
           const f = await songFile(store.project);
           if (a.download !== false) downloadBlob(new Blob([f.bytes as BlobPart], { type: f.type }), f.name);
           const zip = f.name.endsWith('.zip');
-          const fits = base64Length(f.bytes.length) <= MAX_BASE64;
+          // The whole answer (the json too) stays under the MCP body cap.
+          const fits = base64Length(f.bytes.length) + text.length <= MAX_BASE64;
           const data = !zip || a.with_data === false ? {} : fits ? { data: toBase64(f.bytes) } : { data_left_out: `the zip is ${Math.round(f.bytes.length / 104857.6) / 10} MB, over the ~11 MB that fits as base64${a.download !== false ? ': the person has the download' : ''}` };
           return { ok: true, file: f.name, bytes: f.bytes.length, json: text, modules: f.modules, samples: f.samples, ...data, ...(f.missing.length ? { missing: f.missing } : {}) };
         }
