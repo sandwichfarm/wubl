@@ -4,7 +4,10 @@
  */
 import type { AgentTool } from './args.ts';
 import { bool as boolIn } from './args.ts';
-import { library, openId, openProject, newProject, saveVersion as saveVersionOf, restoreVersion, renameProject, deleteProject, ensureOpen } from '../library.ts';
+import { library, openId, openProject, newProject, saveVersion as saveVersionOf, restoreVersion, renameProject, deleteProject, ensureOpen, setInfo } from '../library.ts';
+import { INFO_FIELDS, SONG_FIELDS, songFacts, type InfoFields, type SongFacts } from '../project-info.ts';
+import type { ProjectInfo } from '../projects.ts';
+import { contextOf, META_LIMITS } from '@wubl/engine';
 import { render as renderExport, stemTracks, exportAndDownload } from '../export.ts';
 import * as midiArgs from './args.ts';
 import { SCENES as MIDI_SCENES } from '@wubl/engine';
@@ -14,21 +17,33 @@ import { intIn, MAX_CHAIN, obj, oneOf, opt, str, ToolError, track0 } from './arg
 import { CHAIN_ARG, chain0, moduleIn } from './routing.ts';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import type { Store } from '../state.svelte.ts';
-import { applyPreset, currentPreset, deletePreset, effective, listPresets, preview, presetName, savePreset, search, userPresets } from '../presets.ts';
+import { applyPreset, currentPreset, deletePreset, effective, listPresets, preview, presetName, presetNames, savePreset, search } from '../presets.ts';
 
 // ---- projects + export_stems (section: PROJECTS) ----
 const PROJECTS_ACTIONS = ['list', 'new', 'open', 'save_version', 'list_versions', 'restore_version', 'duplicate', 'rename', 'delete'] as const;
 const EXPORT_WHAT = ['song', 'scene', 'loop'] as const;
 const EXPORT_AS = ['mix', 'stems', 'mix+stems'] as const;
-const projectOut = (p: { id: string; name: string; updated: number; versions: readonly { n: number; label: string; at: number }[] }) => ({
+/** The song's facts as an agent reads them (seconds and bars null: the song is scenes only). */
+export const factsOut = (f: SongFacts) => ({
+  bpm: f.bpm, swing: f.swing, ...(f.key ? { key: f.key, key_from: f.keyFrom } : {}), seconds: f.seconds, bars: f.bars,
+  tracks: f.tracks, groups: f.groups, returns: f.returns, clips: f.clips, scenes: f.scenes, modules: f.modules, samples: f.samples,
+});
+const projectOut = (p: ProjectInfo) => ({
   id: p.id, name: p.name, open: p.id === openId(), updated: new Date(p.updated).toISOString(),
+  ...(p.tags?.length ? { tags: p.tags } : {}), ...(p.authors?.length ? { authors: p.authors } : {}),
+  ...(p.facts ? { bpm: p.facts.bpm, ...(p.facts.key ? { key: p.facts.key } : {}), seconds: p.facts.seconds, tracks: p.facts.tracks } : {}),
   versions: p.versions.map((v) => ({ version: v.n, label: v.label, at: new Date(v.at).toISOString() })),
 });
+const strList = (v: unknown, what: string, max: number, len: number): string[] => {
+  if (!Array.isArray(v) || v.some((x) => typeof x !== 'string')) throw new ToolError(`${what} must be a list of strings`);
+  if (v.length > max) throw new ToolError(`at most ${max} ${what}`);
+  return (v as string[]).map((x) => x.slice(0, len));
+};
 const PROJECT_TOOLS: AgentTool[] = [
   {
     name: 'projects',
-    description: 'The projects kept in this studio (FILE › Projects…, ⌘O) and their named versions. list (query filters names and version labels); new (an empty song, kept as a new project); open (id); save_version (label: what changed; saves the song on screen as the next version of the open project, making it a project if needed); list_versions (id, default the open one); restore_version (id, version: the number shown as v1, v2…; one undo brings back what was on screen); duplicate (id; a fork of its song as a new project); rename (id, name); delete (id; the song on screen stays). Opening, new and restoring replace the song: one undo step.',
-    inputSchema: { type: 'object', properties: { action: { type: 'string', enum: PROJECTS_ACTIONS }, id: { type: 'string' }, query: { type: 'string' }, label: { type: 'string' }, name: { type: 'string' }, version: { type: 'integer', minimum: 1 } }, required: ['action'], additionalProperties: false },
+    description: 'The projects kept in this studio (FILE › Projects…, ⌘O) and their named versions. list (query matches names, tags, authors, about and version labels; tag: one tag or a list, a project must have all; bpm: [min, max]); each project comes with its tags, authors, bpm, key, seconds and tracks; new (an empty song, kept as a new project); open (id); save_version (label: what changed; saves the song on screen as the next version of the open project, making it a project if needed); list_versions (id, default the open one); restore_version (id, version: the number shown as v1, v2…; one undo brings back what was on screen); duplicate (id; a fork of its song as a new project); rename (id, name); delete (id; the song on screen stays). Opening, new and restoring replace the song: one undo step.',
+    inputSchema: { type: 'object', properties: { action: { type: 'string', enum: PROJECTS_ACTIONS }, id: { type: 'string' }, query: { type: 'string' }, tag: { anyOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }] }, bpm: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 }, label: { type: 'string' }, name: { type: 'string' }, version: { type: 'integer', minimum: 1 } }, required: ['action'], additionalProperties: false },
     async run(store: Store, a) {
       const act = oneOf(a.action, PROJECTS_ACTIONS, 'action');
       const known = async (v: unknown) => {
@@ -39,7 +54,15 @@ const PROJECT_TOOLS: AgentTool[] = [
       };
       const name = (v: unknown) => { const n = str(v, 'name', 80).trim(); if (!n) throw new ToolError('name must not be blank'); return n; };
       switch (act) {
-        case 'list': return { projects: (await library.list(opt(a.query, (v) => (typeof v === 'string' ? v : '')) ?? '')).map(projectOut) };
+        case 'list': {
+          const query = opt(a.query, (v) => str(v, 'query', 200)) ?? '';
+          const tags = opt(a.tag, (v) => (typeof v === 'string' ? [v] : strList(v, 'tags', 24, 32))) ?? [];
+          const bpm = opt(a.bpm, (v) => {
+            if (!Array.isArray(v) || v.length !== 2 || !v.every((x) => typeof x === 'number' && Number.isFinite(x))) throw new ToolError('bpm must be [min, max]');
+            return [Math.min(v[0], v[1]), Math.max(v[0], v[1])] as const;
+          });
+          return { projects: (await library.list({ query, tags: tags.map((t) => t.trim().toLowerCase()), ...(bpm ? { bpm } : {}) })).map(projectOut) };
+        }
         case 'new': return { created: projectOut(await newProject(store, opt(a.name, name) ?? 'untitled')) };
         case 'open': return { opened: projectOut(await openProject(store, (await known(a.id)).id)) };
         case 'save_version': {
@@ -61,6 +84,46 @@ const PROJECT_TOOLS: AgentTool[] = [
         case 'rename': return { renamed: projectOut(await renameProject(store, (await known(a.id)).id, name(a.name))) };
         case 'delete': { const m = await known(a.id); await deleteProject(m.id); return { deleted: m.name }; }
       }
+    },
+  },
+  {
+    name: 'project_info',
+    description: 'The open project\'s info (FILE › Project info…, ⌘⇧I). get: what the musician says about the song (title, authors, tags, about) and what the song says about itself (song: bpm, swing, key from the brief, seconds and bars on the timeline, tracks, groups, returns, clips, scenes in use, modules, samples), with created, updated and the number of versions. set: fields { title?, authors?: [names], tags?: [words], about? }; each one given replaces that field. Keep tags short and lower case (genre, mood, state such as sketch or finished). You may add yourself to authors, never remove a person. The song fields can\'t be written here: change the song (transport for bpm and swing, brief for the key). One undo step; the musician can lock it (lock word info).',
+    inputSchema: obj({ action: { type: 'string', enum: ['get', 'set'] }, fields: { type: 'object' } }, ['action']),
+    async run(store: Store, a) {
+      const act = oneOf(a.action, ['get', 'set'] as const, 'action');
+      const out = async () => {
+        const p = store.project;
+        const m = await ensureOpen(store).catch(() => null);
+        return {
+          ...(m ? { id: m.id } : {}), title: p.name, authors: p.meta?.authors ?? [], tags: p.meta?.tags ?? [], about: p.meta?.about ?? '',
+          song: factsOut(songFacts(p)),
+          ...(m ? { created: new Date(m.created).toISOString(), updated: new Date(m.updated).toISOString(), versions: m.versions.length } : {}),
+          ...((contextOf(p).locks ?? []).includes('info') ? { locked: true } : {}),
+        };
+      };
+      if (act === 'get') return out();
+      const f = a.fields;
+      if (!f || typeof f !== 'object' || Array.isArray(f)) throw new ToolError('fields must be an object, e.g. {"tags":["lofi","night"]}');
+      const keys = Object.keys(f as object);
+      if (!keys.length) throw new ToolError(`fields is empty: give any of ${INFO_FIELDS.join(', ')}`);
+      for (const k of keys) {
+        if (k in SONG_FIELDS) throw new ToolError(`${k} comes from the song and can't be written here: change it with ${SONG_FIELDS[k]}`);
+        if (!(INFO_FIELDS as readonly string[]).includes(k)) throw new ToolError(`unknown field ${k}; the fields are ${INFO_FIELDS.join(', ')}`);
+      }
+      const r = f as Record<string, unknown>;
+      const fields: { -readonly [K in keyof InfoFields]: InfoFields[K] } = {};
+      if (r.title !== undefined) fields.title = str(r.title, 'title', 80);
+      if (r.about !== undefined) fields.about = str(r.about, 'about', META_LIMITS.about);
+      if (r.tags !== undefined) fields.tags = strList(r.tags, 'tags', META_LIMITS.tags, META_LIMITS.tag);
+      if (r.authors !== undefined) {
+        const next = strList(r.authors, 'authors', META_LIMITS.authors, META_LIMITS.author);
+        const gone = (store.project.meta?.authors ?? []).filter((x) => !next.some((y) => y.trim().toLowerCase() === x.toLowerCase()));
+        if (gone.length) throw new ToolError(`authors are people: an agent can add a name but not remove one (${gone.join(', ')} would go). Ask the musician to remove names in PROJECT INFO`);
+        fields.authors = next;
+      }
+      try { setInfo(store, fields); } catch (e) { throw new ToolError(e instanceof Error ? e.message : String(e)); }
+      return { changed: keys, ...(await out()) };
     },
   },
   {
@@ -93,14 +156,14 @@ const PROJECT_TOOLS: AgentTool[] = [
 const PRESET_TOOLS: AgentTool[] = [
   {
     name: 'presets',
-    description: 'Module presets (PARAMS › PRESET, BROWSER search). list: the presets of the module at track + module (1 = instrument, 2–9 = effects; track "A".."H" / "master" for a return\'s or the master\'s effects); apply / save (as name; INIT is bundled and cannot be overwritten) / delete a preset by name; search: modules and presets whose names match query. Applying is one undo step.',
+    description: 'Module presets (PARAMS › PRESET, BROWSER search). list: the presets of the module at track + module (1 = instrument, 2–9 = effects; track "A".."H" / "master" for a return\'s or the master\'s effects): INIT (every param at its default), the module\'s factory presets (with a note on each), then the musician\'s own (yours); apply / save (as name; INIT and factory presets cannot be overwritten) / delete one of yours by name; search: modules and presets whose names match query (a module\'s factory presets are searchable once it has been on a track this session). Applying is one undo step.',
     inputSchema: obj({ action: { type: 'string', enum: ['list', 'apply', 'save', 'delete', 'search'] }, track: CHAIN_ARG, module: { type: 'integer', minimum: 1, maximum: 3 }, name: { type: 'string', maxLength: 16 }, query: { type: 'string', maxLength: 80 } }, ['action']),
     run(store, a) {
       const action = oneOf(a.action, ['list', 'apply', 'save', 'delete', 'search'], 'action');
-      if (action === 'search') return { results: search(str(a.query, 'query', 80), moduleCatalogue(store), (k) => Object.keys(userPresets(k))).map((h) => ({ kind: h.kind, module: h.title, role: h.role, ...(h.preset ? { preset: h.preset } : {}) })) };
-      const { ref, specs } = moduleAt(store, a.track, a.module);
-      const list = listPresets(ref.kind, specs);
-      if (action === 'list') return { kind: ref.kind, current: currentPreset(ref, specs), presets: list.map((p) => ({ name: p.name, yours: p.user })) };
+      if (action === 'search') return { results: search(str(a.query, 'query', 80), moduleCatalogue(store), (k) => presetNames(k, store.studio.helloOfKind(k)?.presets)).map((h) => ({ kind: h.kind, module: h.title, role: h.role, ...(h.preset ? { preset: h.preset } : {}) })) };
+      const { ref, specs, factory } = moduleAt(store, a.track, a.module);
+      const list = listPresets(ref.kind, specs, factory);
+      if (action === 'list') return { kind: ref.kind, current: currentPreset(ref, specs, factory), presets: list.map((p) => ({ name: p.name, ...(p.user ? { yours: true } : {}), ...(p.factory ? { factory: true } : {}), ...(p.note ? { note: p.note } : {}) })) };
       const name = presetName(str(a.name, 'name', 16));
       if (action === 'apply') {
         const p = list.find((x) => x.name === name);
@@ -109,8 +172,8 @@ const PRESET_TOOLS: AgentTool[] = [
         return { applied: name };
       }
       if (action === 'save') {
-        const n = savePreset(ref.kind, name, effective(ref, specs));
-        if (!n) throw new ToolError(`can't save as ${name || 'an empty name'} (INIT is bundled)`);
+        const n = savePreset(ref.kind, name, effective(ref, specs), factory);
+        if (!n) throw new ToolError(`can't save as ${name || 'an empty name'} (INIT and factory presets are bundled: pick another name)`);
         return { saved: n };
       }
       if (!deletePreset(ref.kind, name)) throw new ToolError(`no preset of yours called ${name}`);
@@ -142,9 +205,9 @@ function moduleCatalogue(store: Store) {
 function moduleAt(store: Store, track: unknown, module: unknown) {
   // module 1 = instrument, 2.. = effects; a return ("A".."H") or "master" holds effects only, from 2.
   const ref = moduleIn(store.project, chain0(track ?? store.track + 1), intIn(module ?? 1, 1, MAX_CHAIN + 1, 'module') - 1);
-  const specs = store.hello(ref)?.params;
-  if (!specs) throw new ToolError('that module is still loading');
-  return { ref, specs };
+  const hello = store.hello(ref);
+  if (!hello) throw new ToolError('that module is still loading');
+  return { ref, specs: hello.params, factory: hello.presets };
 }
 // ---- end PRESETS ----
 

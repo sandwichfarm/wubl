@@ -9,6 +9,7 @@ export * from './sidechain.ts';
 export * from './audio.ts';
 export * from './routing.ts';
 export * from './context.ts';
+export * from './meta.ts';
 export * from './keymap.ts';
 export * from './objectives.ts';
 export * from './strip.ts';

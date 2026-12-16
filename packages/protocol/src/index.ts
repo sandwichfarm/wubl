@@ -34,6 +34,10 @@
  * limited (§13.2). A report is never a reply on its own: every render still gets
  * exactly one `block`. The shell ignores reports from devices that did not
  * declare them, and a device that declares neither field behaves as before.
+ *
+ * Additive, without a version bump: `hello.presets` lists the device's factory
+ * presets (at most `MAX_PRESETS`, checked by `checkPresets`) so the shell can
+ * list, apply and search them. Devices that omit it behave as before.
  */
 
 export * from './torus.ts';
@@ -115,6 +119,13 @@ export interface Hello {
    * everything stays aligned. Absent = 0. A whole number of frames, at most `MAX_LATENCY`.
    */
   readonly latency?: number;
+  /**
+   * Optional (additive, no version bump): the device's factory presets, so the shell can list, apply and search
+   * them (PARAMS › PRESET, BROWSER, agent tools) next to INIT and the musician's own. A device that draws its own
+   * preset picker should build it from this same list. Each is a complete or partial patch: params a preset leaves
+   * out go to their defaults when it is applied. At most `MAX_PRESETS`.
+   */
+  readonly presets?: readonly PresetSpec[];
   /** Protocol 0.5: what this instrument can play, for an agent writing for it (LI-001 §13.1). Descriptive only: the shell never enforces it. */
   readonly performance?: PerformanceSpec;
   /** Protocol 0.5: the device sends `report` messages (LI-001 §13.2). Absent: it never does, and the shell ignores any it sends. */
@@ -216,6 +227,21 @@ export const MAX_REPORT_TEXT = 240;
 
 /** The most latency a device may declare (frames): one second at 48 kHz. */
 export const MAX_LATENCY = 48000;
+
+/** A factory preset declared in `hello.presets`. */
+export interface PresetSpec {
+  /** Unique per device, 1–16 characters, upper case, not `INIT` (the shell's own all-defaults preset). */
+  readonly name: string;
+  /** Param id → value. Every id is one of the device's params; every value is within that param's range. */
+  readonly values: Readonly<Record<string, number>>;
+  /** One line for people and agents choosing between presets (≤ 120 characters). */
+  readonly note?: string;
+}
+
+/** The most factory presets a device may declare. */
+export const MAX_PRESETS = 128;
+/** The longest preset name: what the shell shows and stores. */
+export const PRESET_NAME_MAX = 16;
 
 /**
  * Protocol 0.4: which part of a stored sample the note-on of `note` at the
@@ -344,12 +370,39 @@ export function checkHello(m: unknown): Hello | string {
   if (m.sidechain !== undefined && m.sidechain !== true) return 'bad sidechain';
   if (m.samples !== undefined && m.samples !== true) return 'bad samples';
   if (m.latency !== undefined && (typeof m.latency !== 'number' || !Number.isInteger(m.latency) || m.latency < 0 || m.latency > MAX_LATENCY)) return 'bad latency';
+  if (m.presets !== undefined) {
+    const bad = checkPresets(m.presets, m.params as ParamSpec[]);
+    if (bad) return bad;
+  }
   if (m.reports !== undefined && m.reports !== true) return 'bad reports';
   if (m.performance !== undefined) {
     const why = performanceProblem(m.performance, m.params as ParamSpec[], (m.noteFx as NoteFxSpec[] | undefined) ?? []);
     if (why) return `bad performance: ${why}`;
   }
   return m as unknown as Hello;
+}
+
+/** Why `presets` is not a valid `hello.presets` for these params, or null when it is. */
+export function checkPresets(presets: unknown, params: readonly ParamSpec[]): string | null {
+  if (!Array.isArray(presets) || presets.length > MAX_PRESETS) return 'bad presets';
+  const specs = new Map(params.map((p) => [p.id, p]));
+  const names = new Set<string>();
+  for (const p of presets as unknown[]) {
+    if (!isObj(p) || !isStr(p.name)) return 'bad preset';
+    const name = p.name;
+    if (name.length === 0 || name.length > PRESET_NAME_MAX || name !== name.trim().toUpperCase().replace(/\s+/g, ' ')) return `bad preset name ${JSON.stringify(name.slice(0, 40))}`;
+    if (name === 'INIT') return 'preset INIT is the shell\'s own';
+    if (names.has(name)) return `duplicate preset ${name}`;
+    names.add(name);
+    if (p.note !== undefined && (!isStr(p.note) || p.note.length > 120)) return `preset ${name}: bad note`;
+    if (!isObj(p.values)) return `preset ${name}: bad values`;
+    for (const [id, v] of Object.entries(p.values)) {
+      const spec = specs.get(id);
+      if (!spec) return `preset ${name} names an unknown param ${id}`;
+      if (!isNum(v) || v < spec.min || v > spec.max) return `preset ${name}: ${id} out of range`;
+    }
+  }
+  return null;
 }
 
 const isMidi = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 127;
