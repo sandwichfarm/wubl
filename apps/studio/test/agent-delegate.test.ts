@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Connection } from '../src/agent/connections.ts';
 import type { Store } from '../src/state.svelte.ts';
-import { capsFromInfo, capsOf, knownCaps, parseModelInfo, soundKindOf, rememberInfo, forgetInfo, canAgent, canSound } from '../src/agent/capabilities.ts';
+import { knownModelInfo, capsFromInfo, capsOf, knownCaps, parseModelInfo, soundKindOf, rememberInfo, forgetInfo, canAgent, canSound } from '../src/agent/capabilities.ts';
 import { LlmSoundProvider, readAudio, sniff } from '../src/sound/llm.ts';
 import { feasibility } from '../src/sound/provider.ts';
 import { normaliseBrief } from '../src/sound/brief.ts';
@@ -42,6 +42,16 @@ describe('capabilities', () => {
     expect(capsFromInfo(voice)).toMatchObject({ tools: 'yes', speaks: 'yes', hears: 'yes', music: 'no' });
     expect(lyria.price?.request).toBe(0.04);
     expect(parseModelInfo({ nope: 1 })).toBeNull();
+  });
+
+  it('reads Mistral\'s capability booleans, DeepSeek\'s modalities and OpenAI\'s audio models by name', () => {
+    expect(soundKindOf(parseModelInfo({ id: 'voxtral-mini-tts', capabilities: { audio_speech: true, function_calling: false } }))).toBe('speech');
+    expect(parseModelInfo({ id: 'mistral-large', capabilities: { function_calling: true, vision: true } })).toMatchObject({ tools: true, input: ['text', 'image'], output: ['text'] });
+    expect(parseModelInfo({ id: 'deepseek-chat', input_modalities: ['text', 'image'], output_modalities: ['text'] })).toMatchObject({ input: ['text', 'image'], output: ['text'] });
+    expect(soundKindOf(knownModelInfo('openai', 'gpt-audio-1.5'))).toBe('voice');
+    expect(soundKindOf(knownModelInfo('openai', 'gpt-4o-mini-tts'))).toBe('speech');
+    expect(knownModelInfo('openai', 'gpt-5')).toBeNull();
+    expect(capsOf(conn({ provider: 'openai', model: 'gpt-audio-1.5' }), 'gpt-audio-1.5').caps).toMatchObject({ speaks: 'yes', tools: 'yes' });
   });
 
   it('keeps unknown as unknown, and the person\'s word over everything', () => {

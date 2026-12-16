@@ -7,7 +7,7 @@
 import type { JsonSchema } from './tools.ts';
 import { parseRetryAfter, type Failure } from './retry.ts';
 import { fromChat } from './usage.ts';
-import { parseModelInfo, type ModelInfo } from './capabilities.ts';
+import { knownModelInfo, parseModelInfo, type ModelInfo } from './capabilities.ts';
 
 export type ProviderId = 'anthropic' | 'openrouter' | 'openai' | 'chatgpt-plan' | 'gemini' | 'xai' | 'groq' | 'mistral' | 'deepseek' | 'ollama' | 'custom';
 
@@ -113,11 +113,12 @@ export async function listModels(p: Provider, key: string, baseURL?: string, sig
  * other provider gives ids only (capabilities then come from agent/capabilities.ts's other sources).
  */
 export async function listModelInfo(p: Provider, key: string, baseURL?: string, signal?: AbortSignal): Promise<ModelInfo[]> {
-  if (p.id !== 'openrouter') return (await listModels(p, key, baseURL, signal)).map((id) => ({ id, input: [], output: [], tools: null }));
-  const res = await fetch(`${(baseURL || p.baseURL).replace(/\/+$/, '')}/models?output_modalities=all`, { headers: headers(p, key), signal });
+  if (p.id === 'anthropic') return (await listModels(p, key, baseURL, signal)).map((id) => ({ id, input: [], output: [], tools: null }));
+  const res = await fetch(`${(baseURL || p.baseURL).replace(/\/+$/, '')}/models${p.id === 'openrouter' ? '?output_modalities=all' : ''}`, { headers: headers(p, key), signal });
   if (!res.ok) throw await failure(res);
   const j = (await res.json()) as { data?: unknown[] };
-  return (Array.isArray(j.data) ? j.data : []).map(parseModelInfo).filter((m): m is ModelInfo => m !== null).sort((a, b) => a.id.localeCompare(b.id));
+  // Ids only (OpenAI, Gemini…): what is known by name fills in; otherwise the modalities stay unknown (empty).
+  return (Array.isArray(j.data) ? j.data : []).map((v) => { const m = parseModelInfo(v); if (!m) return null; const k = m.input.length || m.output.length ? null : knownModelInfo(p.id, m.id.replace(/^models\//, '')); return k ?? { ...m, id: m.id.replace(/^models\//, '') }; }).filter((m): m is ModelInfo => m !== null).sort((a, b) => a.id.localeCompare(b.id));
 }
 
 /** A part of a user message: text, a picture or a sound (OpenAI-style content parts). */

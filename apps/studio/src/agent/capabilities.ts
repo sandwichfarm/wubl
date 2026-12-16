@@ -5,7 +5,9 @@
  * Sources, strongest first:
  * 1. what the person set on the connection (YES / NO), for providers that report nothing;
  * 2. what the provider reports: OpenRouter's `/models` gives each model's input and output modalities and its
- *    supported parameters (`tools`). It is the only provider wubl talks to that does (checked 2026-12-16);
+ *    supported parameters (`tools`); DeepSeek gives input/output modalities; Mistral gives `capabilities` booleans
+ *    (`audio_speech`, `function_calling`, `vision`). OpenAI's audio models are known by id (`knownModelInfo`).
+ *    Anthropic, Gemini, xAI and Groq report no audio output (checked 2026-12-16);
  * 3. what this session learned: a model that refused pictures or audio (agent/media.ts);
  * 4. a few facts that hold for a whole provider (Claude takes no audio; the ChatGPT plan route is text and
  *    pictures only, with no audio in or out).
@@ -40,15 +42,19 @@ export type SoundKind = 'music' | 'voice' | 'speech';
 export function parseModelInfo(v: unknown): ModelInfo | null {
   const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
   if (typeof o.id !== 'string' || !o.id) return null;
-  const arch = (o.architecture && typeof o.architecture === 'object' ? o.architecture : {}) as Record<string, unknown>;
+  // OpenRouter nests the modalities in `architecture`; DeepSeek puts them on the model; Mistral has `capabilities` booleans.
+  const arch = (o.architecture && typeof o.architecture === 'object' ? o.architecture : o) as Record<string, unknown>;
+  const mc = (o.capabilities && typeof o.capabilities === 'object' ? o.capabilities : null) as Record<string, unknown> | null;
   const strs = (x: unknown) => (Array.isArray(x) ? x.filter((s): s is string => typeof s === 'string').slice(0, 12) : []);
   const params = Array.isArray(o.supported_parameters) ? o.supported_parameters : null;
   const p = (o.pricing && typeof o.pricing === 'object' ? o.pricing : {}) as Record<string, unknown>;
   const num = (x: unknown) => { const n = typeof x === 'string' ? Number(x) : typeof x === 'number' ? x : NaN; return Number.isFinite(n) && n > 0 ? n : undefined; };
   const price = Object.fromEntries((['request', 'prompt', 'completion', 'audio_output'] as const).map((k) => [k, num(p[k])]).filter(([, x]) => x !== undefined));
   return {
-    id: o.id.slice(0, 120), input: strs(arch.input_modalities), output: strs(arch.output_modalities),
-    tools: params ? params.includes('tools') : null,
+    id: o.id.slice(0, 120),
+    input: mc && !arch.input_modalities ? ['text', ...(mc.vision === true ? ['image'] : []), ...(mc.audio === true || mc.audio_transcription === true ? ['audio'] : [])] : strs(arch.input_modalities),
+    output: mc && !arch.output_modalities ? (mc.audio_speech === true ? ['speech'] : ['text']) : strs(arch.output_modalities),
+    tools: params ? params.includes('tools') : typeof mc?.function_calling === 'boolean' ? mc.function_calling : null,
     ...(Object.keys(price).length ? { price } : {}),
     ...(typeof o.description === 'string' ? { description: o.description.slice(0, 300) } : {}),
   };
@@ -62,6 +68,18 @@ export function soundKindOf(info: ModelInfo | null | undefined): SoundKind | nul
   if (!info) return null;
   if (info.output.includes('audio')) return isMusic(info) ? 'music' : 'voice';
   if (info.output.includes('speech')) return 'speech';
+  return null;
+}
+
+/**
+ * OpenAI's model list carries ids only (checked 2026-12-16), but its audio models are known by name: gpt-audio and
+ * gpt-4o(-mini)-audio answer chat completions with `modalities: ["text","audio"]` (a voice, with tools), and the TTS
+ * models speak through `/audio/speech`.
+ */
+export function knownModelInfo(p: ProviderId, id: string): ModelInfo | null {
+  if (p !== 'openai') return null;
+  if (/^gpt-(4o(-mini)?-)?audio/.test(id)) return { id, input: ['text', 'audio'], output: ['text', 'audio'], tools: true };
+  if (/^(tts-1|gpt-4o(-mini)?-tts)/.test(id)) return { id, input: ['text'], output: ['speech'], tools: false };
   return null;
 }
 
@@ -103,7 +121,7 @@ export function rememberInfo(p: ProviderId, baseURL: string, list: readonly Mode
   // Only models someone could pick are worth keeping: a full OpenRouter list is ~800 entries.
   try { ls?.setItem(INFO_KEY, JSON.stringify(Object.fromEntries([...infos].map(([k, i]) => [k, { id: i.id, architecture: { input_modalities: i.input, output_modalities: i.output }, ...(i.tools !== null ? { supported_parameters: i.tools ? ['tools'] : [] } : {}), pricing: i.price ?? {}, description: i.description }])))); } catch { /* full */ }
 }
-export function infoOf(p: ProviderId, baseURL: string, model: string): ModelInfo | null { return infos.get(infoKey(p, baseURL, model)) ?? null; }
+export function infoOf(p: ProviderId, baseURL: string, model: string): ModelInfo | null { return infos.get(infoKey(p, baseURL, model)) ?? (baseURL ? null : knownModelInfo(p, model)); }
 export function forgetInfo(): void { infos.clear(); ls?.removeItem(INFO_KEY); }
 
 export interface CapsView {

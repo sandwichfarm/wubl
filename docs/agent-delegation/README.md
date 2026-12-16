@@ -6,6 +6,11 @@ Checked on 2026-12-16 against OpenRouter's live `/api/v1/models` and the provide
 
 - **OpenRouter: yes.** Each model has `architecture.input_modalities` and `output_modalities`, plus `supported_parameters`, where `tools` means it can call tools. The list can be filtered with `?output_modalities=audio|speech|all`.
   - The default list holds text-output models only, which is why sound models don't show up in a normal picker.
+- **Other providers (checked 2026-12-16, now read too):**
+  - Mistral's `/v1/models` has `capabilities` booleans (`audio_speech`, `function_calling`, `vision`).
+  - DeepSeek's has `input_modalities` / `output_modalities` (text output only today).
+  - OpenAI's lists ids only, but its `gpt-audio*` models take the same audio chat request directly, and its TTS models use `/audio/speech`. wubl knows them by id.
+  - Anthropic's `capabilities` have no audio key. Gemini's OpenAI-compatible endpoint documents no audio output. xAI and Groq report no modalities (Groq's TTS is a separate `/audio/speech` endpoint, not read).
 - **Everyone else wubl talks to** (Anthropic, OpenAI, Gemini's OpenAI-compatible endpoint, xAI, Groq, Mistral, DeepSeek, Ollama, custom servers) returns model ids only.
   - For these, capabilities come from three places, in order: what the person sets, what this session learned from a refusal, and a small table of known facts. That is the pattern `agent/media.ts` already uses.
   - Anything unknown is shown as unknown, never as yes.
