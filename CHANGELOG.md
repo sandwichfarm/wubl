@@ -2,6 +2,14 @@
 
 One version for the whole of wubl: the studio, the desktop app and the packages on JSR (`@wubl/*`) and npm (`@wubl.one/*`). Each package also keeps its own CHANGELOG.md.
 
+## 0.9.0
+
+### Minor Changes
+
+- [#61](https://github.com/sandwichfarm/wubl/pull/61) [`f4a1927`](https://github.com/sandwichfarm/wubl/commit/f4a1927f09d308e42b0eed4543d0c307aa9ceadc) Thanks [@dskvr](https://github.com/dskvr)! - Mix tools: a high-pass, a low-pass and a stereo width on every track, group and return strip; a dry/wet MIX and a STEREO / MID / SIDE mode on every effect slot; latency compensation for modules that declare `latency` (frames) in their hello, shown as LAT on the strip and the card; and FLATTEN TO AUDIO, which turns a frozen track into a sampler track playing its frozen audio as one clip. The agent gets the same through `set_track` (`hpf_hz`, `lpf_hz`, `width`), `module` action `blend`, `track` action `flatten` and latency in `get_session`.
+- [#65](https://github.com/sandwichfarm/wubl/pull/65) [`6431222`](https://github.com/sandwichfarm/wubl/commit/6431222795dd7a8cde4594795d5a603ba05a6404) Thanks [@dskvr](https://github.com/dskvr)! - COLLAB and AUTO now differ. In COLLAB every change the agent makes is a proposal: it plays at once and waits in the AGENT panel's PROPOSALS list, where the musician accepts or rejects each one (or all), auditions it A/B, and takes back the last decision with UNDO; the tracks it touches are highlighted, the agent stops and asks once 12 wait, and it hears what was decided in its next message and through the new `proposals` tool. In AUTO changes apply directly, the turn may run longer (100 steps), and a turn that changed the song without listening back is sent back once to render_preview and refine. Adds a real-model benchmark harness (`pnpm bench:models`, docs/real-models.md) that skips cleanly without provider keys.
+- [#66](https://github.com/sandwichfarm/wubl/pull/66) [`44e6533`](https://github.com/sandwichfarm/wubl/commit/44e65333bb7cf8c8c34493489e038f49c9d6b965) Thanks [@dskvr](https://github.com/dskvr)! - Production modules: fx-eq (8-band parametric and dynamic EQ with a curve), fx-comp (compressor with a 3-band mode), fx-saturate (oversampled tape, console and tube saturation), fx-transient (transient shaper), fx-imager (stereo width with mono below a frequency), fx-convolve (convolution reverb on synthetic rooms, halls and plates) and fx-limit (true-peak limiter with LUFS metering), bundled in the browser. fx-saturate and fx-limit declare their latency. The agent is told to use them before writing its own.
+
 ## 0.8.0
 
 ### Minor Changes
