@@ -85,3 +85,20 @@ export function harmonics(x: ArrayLike<number>, from: number, len: number, guess
   const h1 = mag(x, from, len, f0);
   return Array.from({ length: n }, (_, i) => dB(mag(x, from, len, (i + 1) * f0) / h1));
 }
+
+/** Fundamental by autocorrelation over x[from, from+len), searching lo…hi Hz (short windows, for glides). */
+export function acPitch(x: ArrayLike<number>, from: number, len: number, lo: number, hi: number): number {
+  let best = 0; let bl = 0;
+  const L0 = Math.floor(SR / hi); const L1 = Math.ceil(SR / lo);
+  const r = new Float64Array(L1 + 2);
+  for (let L = L0 - 1; L <= L1 + 1; L++) {
+    let s = 0; let e1 = 0; let e2 = 0;
+    for (let i = 0; i < len; i++) { const a = x[from + i]!; const b = x[from + i + L]!; s += a * b; e1 += a * a; e2 += b * b; }
+    r[L] = s / Math.sqrt(e1 * e2 + 1e-30);
+  }
+  for (let L = L0; L <= L1; L++) if (r[L]! > best && r[L]! >= r[L - 1]! && r[L]! >= r[L + 1]!) { best = r[L]!; bl = L; }
+  if (!bl) return 0;
+  const a = r[bl - 1]!; const b = r[bl]!; const c = r[bl + 1]!;
+  const d = (a - c) / (2 * (a - 2 * b + c) || 1);
+  return SR / (bl + d);
+}

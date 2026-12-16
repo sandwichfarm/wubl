@@ -675,6 +675,9 @@ export const definition: DeviceDefinition = {
         const s = pl.s[k]!;
         setContact(pl, s);
         s.bowT = 1; s.bow = 0.001;
+        // The hair catches the new string: the first slip, already at the bow's speed (seeds the corner).
+        s.plLen = Math.max(2, Math.round(0.0006 * sr)); s.plComb = 0; s.plI = 0;
+        s.plArea = 1.2 * pl.dir * pl.vb * (2 / s.plLen) * (sr / s.base) * pl.beta;
       }
       pl.art = w.art === A.LEGATO || w.art === A.AUTO ? pl.art : w.art;
       const vel = w.vel; const touch = p.touch! / 100;
@@ -709,6 +712,8 @@ export const definition: DeviceDefinition = {
       if (!pl.bowing) { for (let k = 0; k < NSTR; k++) if (pl.s[k]!.bowT > 0) releaseString(pl, k, false); return; }
       pl.bowing = false;
       pl.releasing = stopped ? 2 : 1;
+      // The bow leaves the string at the release (its last motion is the lift).
+      pl.lastBow = now;
       const life = p.life! / 100;
       const tv = stopped ? 0.012 : (0.06 + 0.06 * (1 - pl.d)) * (1 + 0.2 * life * pl.v1.set(hash32(pl.w?.seed ?? 0, pl.index, 9)).bipolar('release'));
       const tf = stopped ? 0.07 : 0.035;
@@ -975,7 +980,7 @@ export const definition: DeviceDefinition = {
         pl.v *= pl.relK; pl.Frel *= pl.relFK;
         pl.vb = pl.v; pl.Fnow = pl.F * pl.Frel;
         if (pl.v < 2e-4 && pl.Frel < 0.02) {
-          pl.releasing = 0; pl.vb = 0; pl.lastBow = abs;
+          pl.releasing = 0; pl.vb = 0;
           for (let k = 0; k < NSTR; k++) { const s = pl.s[k]!; if (s.bowT > 0 || s.bow > 0) { s.bow = 0; releaseString(pl, k, false); } }
         }
       } else pl.vb = 0;
