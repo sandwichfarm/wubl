@@ -9,6 +9,7 @@ import App from './ui/App.svelte';
 import { demoProject } from './demo.ts';
 import { starterProject } from './starter.ts';
 import { loadProject } from './persist.ts';
+import { ensureOpen } from './library.ts';
 import { Store } from './state.svelte.ts';
 import TooSmall from './gate/TooSmall.svelte';
 import { untilFits } from './viewport.ts';
@@ -32,6 +33,8 @@ const starter = new URLSearchParams(location.search).has('starter');
 const store = new Store(saved ?? (starter ? starterProject() : demoProject()), frames);
 if (!saved && !starter) store.usePreset('ARRANGE');
 (window as unknown as { __wubl: Store }).__wubl = store;
+// The song on screen is always a project: the first run's song becomes one, a later run writes into the open one.
+void ensureOpen(store).then(() => { store.saveState = 'saved'; }, () => { store.saveState = 'off'; });
 mount(App, { target: document.getElementById('app')!, props: { store } });
 void store.start().catch((e) => { store.status = `could not start audio: ${String(e)}`; });
 // Connections the user turned on last time (WebMCP in the browser, the local MCP endpoint on desktop).
