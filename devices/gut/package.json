@@ -1,0 +1,7 @@
+{
+  "name": "@wubl/device-gut",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@wubl/device": "workspace:*" },
+  "wubl": { "title": "gut", "role": "instrument" }
+}
