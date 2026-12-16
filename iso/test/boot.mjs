@@ -5,7 +5,7 @@
 //   node iso/test/boot.mjs --iso iso/out/wubl-live-0.17.0-amd64.iso --firmware uefi --out test-results/iso/uefi
 //
 // QEMU never opens a window (-display none); screenshots come from QMP screendump. The boot test
-// edits the default menu entry to add `wubl.test console=ttyS0`, which turns on a reporter
+// edits the default menu entry to add `wubl.test console=ttyS0,115200 console=tty0`, which turns on a reporter
 // (/usr/lib/wubl/test-report) that prints the system's state as JSON lines on the second serial port.
 import { spawn } from 'node:child_process';
 import { createConnection } from 'node:net';
@@ -16,7 +16,7 @@ import { parseArgs } from 'node:util';
 const { values: opt } = parseArgs({ options: {
   iso: { type: 'string' }, firmware: { type: 'string', default: 'uefi' }, out: { type: 'string', default: 'test-results/iso' },
   memory: { type: 'string', default: '4096' }, timeout: { type: 'string', default: '900' }, accel: { type: 'string' },
-  'keep-stick': { type: 'boolean', default: false },
+  'keep-stick': { type: 'boolean', default: false }, append: { type: 'string', default: '' },
 } });
 if (!opt.iso) throw new Error('--iso is required');
 const out = resolve(opt.out);
@@ -120,7 +120,7 @@ async function keys(...names) {
   }
 }
 async function type(text) {
-  const map = { ' ': 'spc', '=': 'equal', ',': 'comma', '.': 'dot', '-': 'minus', '/': 'slash' };
+  const map = { ' ': 'spc', '=': 'equal', ',': 'comma', '.': 'dot', '-': 'minus', '/': 'slash', ':': ['shift', 'semicolon'], '_': ['shift', 'minus'] };
   for (const ch of text) {
     if (/[a-z0-9]/.test(ch)) await keys(ch);
     else if (/[A-Z]/.test(ch)) await keys(['shift', ch.toLowerCase()]);
@@ -167,7 +167,8 @@ try {
   await keys('e'); await sleep(1500);
   // The editor shows setparams, a blank line, echo, then linux: go to the end of linux and append.
   await keys('down', 'down', 'down', ['ctrl', 'e']);
-  await type(' wubl.test console=tty0 console=ttyS0,115200');
+  // tty0 last: the last console= is /dev/console, where the loader draws.
+  await type(` wubl.test console=ttyS0,115200 console=tty0${opt.append ? ' ' + opt.append : ''}`);
   await sleep(500);
   result.edit = await screenshot('boot-menu-edit');
   await keys(['ctrl', 'x']);
