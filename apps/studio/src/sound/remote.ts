@@ -184,23 +184,25 @@ export class HttpSoundProvider implements SoundProvider {
 
   async status(id: string): Promise<ProviderJobStatus> {
     const o = (await this.call(`/jobs/${encodeURIComponent(id)}`)) as Record<string, unknown> | null;
+    const key = await this.o.key();
     const states = ['queued', 'generating', 'completed', 'partial', 'failed', 'cancelled'] as const;
     const state = states.find((s) => s === o?.state) ?? 'failed';
     const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? Math.max(0, Math.round(x)) : 0);
-    return { state, completed: n(o?.completed), requested: n(o?.requested), ...(typeof o?.progress === 'number' ? { progress: o.progress } : {}), ...(typeof o?.error === 'string' ? { error: o.error.slice(0, 300) } : {}) };
+    return { state, completed: n(o?.completed), requested: n(o?.requested), ...(typeof o?.progress === 'number' ? { progress: o.progress } : {}), ...(typeof o?.error === 'string' ? { error: scrub(o.error, key).slice(0, 300) } : {}) };
   }
 
   async results(id: string): Promise<GeneratedAudio[]> {
     const o = (await this.call(`/jobs/${encodeURIComponent(id)}/results`)) as { results?: unknown } | null;
     if (!Array.isArray(o?.results)) throw new Error(`${this.name}: results is not a list`);
     const origin = new URL(this.base).origin;
+    const secret = await this.o.key();
     const out: GeneratedAudio[] = [];
     for (const [i, r] of o.results.slice(0, 128).entries()) {
       const x = (r && typeof r === 'object' ? r : {}) as Record<string, unknown>;
       const index = typeof x.index === 'number' ? x.index : i;
       const format = typeof x.format === 'string' ? x.format.slice(0, 20) : 'wav';
       const meta = { index, format, ...(typeof x.model === 'string' ? { model: x.model.slice(0, 80) } : {}), ...(typeof x.seed === 'number' ? { seed: x.seed } : {}), ...(zoneOf(x.zone) ? { zone: zoneOf(x.zone)! } : {}) };
-      if (typeof x.error === 'string') { out.push({ ...meta, bytes: new Uint8Array(0), error: x.error.slice(0, 300) }); continue; }
+      if (typeof x.error === 'string') { out.push({ ...meta, bytes: new Uint8Array(0), error: scrub(x.error, secret).slice(0, 300) }); continue; }
       try {
         if (typeof x.data === 'string') out.push({ ...meta, bytes: unb64(x.data) });
         else if (typeof x.url === 'string') {
@@ -212,7 +214,7 @@ export class HttpSoundProvider implements SoundProvider {
           if (!res.ok) throw await httpError(res, key, `${this.name} download`);
           out.push({ ...meta, bytes: new Uint8Array(await res.arrayBuffer()) });
         } else throw new Error(`result ${index} has neither data nor url`);
-      } catch (e) { out.push({ ...meta, bytes: new Uint8Array(0), error: e instanceof Error ? e.message : String(e) }); }
+      } catch (e) { out.push({ ...meta, bytes: new Uint8Array(0), error: scrub(e instanceof Error ? e.message : String(e), secret) }); }
     }
     return out;
   }

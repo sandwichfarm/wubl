@@ -450,7 +450,11 @@ export class Commissions {
         const p = this.d.providers().find((x) => x.id === c.provider);
         const caps = p ? await this.providerCaps(p.id).catch(() => null) : null;
         if (p && c.provider_job && p.resumable) { c.status = 'queued'; this.enqueue(c.id); }
-        else if (p && caps?.cost === 'free') { c.status = 'queued'; delete c.provider_job; c.candidates = c.candidates.filter((x) => x.status !== 'failed'); this.enqueue(c.id); }
+        else if (p && caps?.cost === 'free') {
+          // Free and repeatable: run it again from the start; what was stored before the reload goes (unless used).
+          for (const x of c.candidates) if (x.sample && x.status !== 'adopted') await this.d.drop(x.sample).catch(() => false);
+          c.status = 'queued'; delete c.provider_job; c.candidates = c.candidates.filter((x) => x.status === 'adopted'); this.enqueue(c.id);
+        }
         else { c.status = 'failed'; c.error = { kind: 'interrupted', message: 'the page was closed while it ran; the provider may have charged for it. Commission again to retry' }; this.touch(c); }
       }
     }
@@ -512,7 +516,13 @@ export class Commissions {
     const gone = async (cand: Candidate) => { if (cand.sample && (await this.d.drop(cand.sample))) { dropped++; freed += sizeOf(cand.sample); delete cand.sample; } };
     for (const c of this.list) {
       if (now - c.created < s.keep_days * 86400000) continue;
-      for (const cand of c.candidates) if (cand.status === 'ready' || cand.status === 'shortlisted') { cand.status = 'expired'; await gone(cand); }
+      for (const cand of c.candidates) {
+        if (cand.status !== 'ready' && cand.status !== 'shortlisted') continue;
+        const before = dropped;
+        await gone(cand);
+        // Audio something still uses stays adoptable; only what was deleted expires.
+        if (dropped > before) cand.status = 'expired';
+      }
       if (c.candidates.every((x) => x.status !== 'adopted') && SETTLED.has(c.status) && c.status !== 'failed' && c.status !== 'cancelled') c.status = 'expired';
     }
     const limit = s.candidate_storage_mb * 1024 * 1024;
@@ -541,9 +551,9 @@ export class Commissions {
     const c = this.must(root);
     const kids = (candId: string): LineageNode[] => this.list
       .filter((x) => x.parent?.candidate === candId).flatMap((x) => x.candidates.map((k) => node(x, k)))
-      .concat(c.candidates.filter((k) => k.parent === candId && k.method === 'correction').map((k) => node(c, k)));
+      .concat(this.list.flatMap((x) => x.candidates.filter((k) => k.parent === candId && k.method === 'correction').map((k) => node(x, k))));
     const node = (cm: Commission, k: Candidate): LineageNode => ({ candidate: k.id, status: k.status, ...(k.note ? { note: k.note } : {}), ...(k.method ? { method: k.method } : {}), children: kids(k.id) });
-    return c.candidates.filter((k) => !k.parent || k.method !== 'correction').map((k) => node(c, k));
+    return c.candidates.filter((k) => k.method !== 'correction').map((k) => node(c, k));
   }
 }
 
