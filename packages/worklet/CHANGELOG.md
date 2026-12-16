@@ -1,5 +1,12 @@
 # @wubl/worklet
 
+## 0.21.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/engine@0.21.0
+
 ## 0.20.0
 
 ### Patch Changes
