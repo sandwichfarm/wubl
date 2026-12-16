@@ -36,7 +36,13 @@ export interface SampleQuery {
 
 export interface Hit {
   readonly info: SampleInfo;
+  /** Raw points (see `searchSamples`); depends on how many words were asked, so compare within one query only. */
   readonly score: number;
+  /**
+   * 0..1: the score over the most this query could score (every word fully matched, and with `like` an identical
+   * sample). Comparable across queries: 1 matches everything asked, 0.5 about half of it.
+   */
+  readonly relevance: number;
   /** Why it matched: the words and traits that counted. */
   readonly why: readonly string[];
   readonly distance?: number;
@@ -173,9 +179,11 @@ export function searchSamples(all: readonly SampleInfo[], q: SampleQuery): Hit[]
       why.push(`like ${likeOf.name}`);
     }
     const asked = words.categories.length + words.kinds.length + words.character.length + words.notes.length + words.free.length;
+    const most = 3 * words.categories.length + 1.5 * words.kinds.length + words.character.length + 2 * words.notes.length + 2 * words.free.length + (likeOf ? 4 : 0);
     // With words, a sample must match at least one; with only filters or `like`, everything that passed counts.
     if (asked > 0 && why.filter((w) => !w.startsWith('like ')).length === 0) continue;
-    hits.push({ info: x, score: Math.round(score * 100) / 100, why, ...(dist !== undefined ? { distance: Math.round(dist * 1000) / 1000 } : {}) });
+    const relevance = most > 0 ? Math.round(Math.min(1, score / most) * 100) / 100 : 1;
+    hits.push({ info: x, score: Math.round(score * 100) / 100, relevance, why, ...(dist !== undefined ? { distance: Math.round(dist * 1000) / 1000 } : {}) });
   }
   hits.sort((a, b) => b.score - a.score || (a.distance ?? 0) - (b.distance ?? 0) || b.info.created - a.info.created || a.info.id.localeCompare(b.info.id));
   return hits.slice(0, Math.max(1, Math.min(100, q.limit ?? 8)));

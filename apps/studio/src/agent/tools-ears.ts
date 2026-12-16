@@ -8,7 +8,7 @@
 import { isTrackChain, contextOf, TICKS_PER_BAR, MAX_TRACKS, withoutContext, type Project } from '@wubl/engine';
 import { encodeWav } from '@wubl/engine';
 import type { Store } from '../state.svelte.ts';
-import { compare, groove, tempoFromOnsets, keyOf, chroma, loudness, onsets, pitch, segments, spectrum, stereo, stereoBands, stereoByStem, widthStory, BANDS, type MaskingInTime, type Spectrum } from '../analysis/audio.ts';
+import { compare, groove, tempoEstimate, keyOf, chroma, loudness, onsets, pitch, segments, spectrum, stereo, stereoBands, stereoByStem, widthStory, BANDS, type MaskingInTime, type Spectrum } from '../analysis/audio.ts';
 import { assess, targetsFrom, type Assessment } from '../analysis/judge.ts';
 import { toMono } from '../analysis/dsp.ts';
 import { spectrogramPng, toBase64 } from '../analysis/png.ts';
@@ -235,10 +235,11 @@ export const EARS_TOOLS: readonly AgentTool[] = [
         const L = loudness(pcm, sr), st = stereo(pcm), sp = spectrum(pcm, sr);
         const k = keyOf(chroma(mono, sr));
         const f0 = pitch(mono, sr);
+        const tempo = tempoEstimate(ons, sr);
         return {
           sample: id, name: store.audioWork.info(id)?.name ?? null, seconds: r2(pcm.length / 2 / sr),
           loudness: L, stereo: st, spectrum: { ...sp, bands: topBands(sp) },
-          tempo_bpm: tempoFromOnsets(ons, sr), onsets: ons.length, key: k.key, key_confidence: r2(k.confidence),
+          tempo_bpm: tempo?.bpm ?? null, tempo_confidence: tempo?.confidence ?? null, onsets: ons.length, key: k.key, key_confidence: r2(k.confidence),
           pitch: f0.confidence > 0.6 ? f0 : null,
           assessment: assessmentOut(assess({ loudness: L, stereo: st, spectrum: sp, seconds: pcm.length / 2 / sr, of: 'reference' })),
           as_targets: targetsFrom(store.audioWork.info(id)?.name ?? id, { loudness: L, stereo: st, spectrum: sp }),

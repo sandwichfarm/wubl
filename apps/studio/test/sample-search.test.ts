@@ -21,6 +21,20 @@ const ALL = [KICK, KICK2, HAT, SNARE, BASS, DUSTY];
 const ids = (hs: ReturnType<typeof searchSamples>) => hs.map((h) => h.info.id);
 
 describe('sample search', () => {
+  it('relevance is on a fixed 0..1 scale: the score over the most the query could score (#75)', () => {
+    for (const q of ['warm soft', 'kick', 'short warm dusty kick', 'zzz crunchy']) {
+      for (const h of searchSamples(ALL, { query: q, limit: 20 })) {
+        expect(h.relevance).toBeGreaterThanOrEqual(0);
+        expect(h.relevance).toBeLessThanOrEqual(1);
+      }
+    }
+    // Two character words: at most 2 points, so relevance is score / 2.
+    const warm = searchSamples(ALL, { query: 'warm soft', limit: 20 });
+    for (const h of warm) expect(h.relevance).toBeCloseTo(Math.min(1, h.score / 2), 1);
+    // A tag word found counts fully.
+    expect(searchSamples(ALL, { query: 'crunchy' })[0]).toMatchObject({ relevance: 1 });
+  });
+
   it('words: "short warm dusty kick" puts a kick first', () => {
     const hits = searchSamples(ALL, { query: 'short warm dusty kick' });
     expect(hits[0]!.info.traits!.category).toBe('kick');

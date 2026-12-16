@@ -457,8 +457,10 @@ export class MixGraph {
     for (const list of feeds.values()) list.sort((a, b) => a - b);
     const e: Entry = { frames, g0, g1, plan, pcm: [], waits: new Map([...feeds].map(([c, list]) => [c, new Set(list)])), feeds, pending: new Set([...sources, ...consumers]), sources: new Set(sources), lat };
     this.entries.set(t0, e);
-    // Buses with nothing to wait for start now (a group of empty tracks, a return with only a tail).
-    for (const c of consumers) if (e.waits.get(c)!.size === 0) this.fire(t0, e, c);
+    // Buses with nothing to wait for start now (a group of empty tracks, a return with only a tail). `start` may
+    // answer at once (a bus with no running stage), which can fire a later consumer before this loop gets to it:
+    // a consumer with no entry left has fired already.
+    for (const c of consumers) if (e.waits.get(c)?.size === 0) this.fire(t0, e, c);
   }
 
   /** Whether block `t0` wants ring `i`'s chain output. */
