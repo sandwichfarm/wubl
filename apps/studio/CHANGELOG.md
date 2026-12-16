@@ -1,5 +1,19 @@
 # @wubl/studio
 
+## 0.13.0
+
+### Minor Changes
+
+- [#80](https://github.com/sandwichfarm/wubl/pull/80) [`afef1fa`](https://github.com/sandwichfarm/wubl/commit/afef1fabaaf6f9d7459e2a5e3a29b3526114767c) Thanks [@dskvr](https://github.com/dskvr)! - New instrument: **piano**, a physically modelled acoustic piano from upright to concert grand. It has stiff, coupled waveguide strings and a nonlinear felt hammer, plus dampers, sustain (with half pedalling), sostenuto and una corda, sympathetic resonance, the soundboard, mechanical noises and microphone placement. Twelve factory pianos are included, and every nuance is an automatable parameter.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/engine@0.13.0
+  - @wubl/host@0.13.0
+  - @wubl/protocol@0.13.0
+  - @wubl/worklet@0.13.0
+
 ## 0.12.0
 
 ### Minor Changes
