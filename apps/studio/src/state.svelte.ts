@@ -1,12 +1,12 @@
 import { allChains, BUS_FX, MASTER_CHAIN, RETURN_A, RINGS, chainEffects, chainInstrument, chainName, editModule, findModule, isBus, isReturn, returnsOf, withChainEffects, withSend, type Bus, type Send, emptyArrangement, emptyClip, hasRegions, LIVE, newId, resolveSidechains, sidechainChoices, type SidechainSource, newRegion, placeRegion, PPQ, recordNote, regionEnd, SCENES, songEnd, TICKS_PER_BAR, TICKS_PER_STEP, type Arrangement, type AutoPoint, type Clip, type DeviceRef, type Loop, type Note, type Project, type Region, type SceneFollow, type Source, type Take, type Track, TRACK_FX, sendParam, mixDevice, outputOf, outputChoices, isTrackChain, MAX_SAMPLE_FRAMES, MAX_TRACKS } from '@wubl/engine';
 import { midiMap } from './midi-map.ts';
 import type { Hello, ParamSpec } from '@wubl/protocol';
-import { BLOCK, SAMPLE_RATE, Studio, type DeviceInfo, type LiveState, type Meters } from './audio/studio.ts';
+import { BLOCK, FROM_COPY_NOTE, SAMPLE_RATE, Studio, type DeviceInfo, type LiveState, type Meters } from './audio/studio.ts';
 import { BUNDLED_DEVICES } from './generated/devices.ts';
 import { saveProject } from './persist.ts';
 import { syncOpen } from './library.ts';
-import { isNappletAddress, sha256Hex } from '@wubl/host';
-import { isLocalKind, LOCAL_PREFIX, loadLocalModule, saveAddressCopy, saveLocalModule, type LocalModule } from './modules.ts';
+import { isNappletAddress, sha256Hex, verifyDevice } from '@wubl/host';
+import { isLocalKind, LOCAL_PREFIX, loadAddressCopy, loadLocalModule, saveAddressCopy, saveLocalModule, type LocalModule } from './modules.ts';
 import type { AddressCopy, SampleBytes } from './song-file.ts';
 import type { BenchView } from './bench/view.ts';
 import { clearTrack, deleteScene, dropClip, dropModule, dropScene, dropTrack, insertModule, insertScene, splitRegion, type ChainPos, addReturn, addTrack, deleteTrack, groupTracks, removeReturn, setOutput } from './edit.ts';
@@ -284,6 +284,7 @@ export class Store {
       surfaceEdit(inst, (d) => ({ ...d, params: { ...d.params, [id]: v } }));
       this.studio.scheduler.param(inst, id, v);
     };
+    this.studio.onFromCopy = (title) => this.flash(`${title} ${FROM_COPY_NOTE}`);
     this.studio.onMidi = (note, velocity, frame) => {
       if (this.midiIn([velocity > 0 ? 0x90 : 0x80, note, velocity])) return; // desktop: notes only, channel 1
       if (velocity > 0) this.noteOn(note, velocity / 127, frame);
@@ -807,7 +808,12 @@ export class Store {
       const r = await putSample(x.pcm, x.name, { id, ...(x.about ? { about: x.about as SampleTags } : {}), ...(x.generated ? { generated: x.generated as Provenance } : {}), ...(x.editOf ? { editOf: x.editOf } : {}) });
       if (!r.ok) refused.push(r.reason);
     }
-    for (const [address, c] of parts.addresses ?? []) await saveAddressCopy(address, c);
+    for (const [address, c] of parts.addresses ?? []) {
+      // A copy that does not verify never replaces a kept one (it is kept only when there is none, so the module
+      // can say why it was refused); it is verified again before it is ever mounted or saved.
+      const ok = await verifyDevice(address, c).then(() => true, () => false);
+      if (ok || !(await loadAddressCopy(address))) await saveAddressCopy(address, c);
+    }
     this.replaceProject(p);
     return { refused };
   }

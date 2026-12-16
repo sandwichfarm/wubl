@@ -50,6 +50,8 @@ Some of what a song uses lives only in this browser, so a plain file would open 
 
 **SHARE** downloads the zip too, because the clipboard can't carry modules or samples. Built-in modules don't go in the file: every studio has them. If something the song uses is missing from this browser, the save still goes ahead and the status bar says how many things stayed out.
 
+When the song opens, wubl still fetches a [module loaded by address](/guides/load-a-module) from its address first. If the address can't be reached (you're offline, or it's gone), wubl checks the copy instead: it must be the module that address names, signed by its author, with every byte unchanged. Only then does it play. The module shows a **COPY** mark on its card, and the inspector says it "plays the copy saved with the song". A copy that fails the check is refused, and the module stays stopped. Each time a module loads from its address, the studio keeps a copy in this browser, so the next save can include it.
+
 ## Open a file
 
 A **.wubl.zip** or **.wubl.json** opens in any of three ways:
