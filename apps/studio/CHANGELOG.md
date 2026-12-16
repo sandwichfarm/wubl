@@ -1,5 +1,19 @@
 # @wubl/studio
 
+## 0.19.0
+
+### Minor Changes
+
+- [#68](https://github.com/sandwichfarm/wubl/pull/68) [`45ad555`](https://github.com/sandwichfarm/wubl/commit/45ad55535d237110c90483db394e32b9381ce40d) Thanks [@dskvr](https://github.com/dskvr)! - ChatGPT plan connection (desktop app): sign in with ChatGPT and run the agent on your ChatGPT plan's usage, through OpenAI's Sign in with ChatGPT plan-usage route and the Responses API. It sits beside the API-key ChatGPT provider. The sign-in is encrypted with your keys and kept in a file only you can read; usage limits pause requests and link to ChatGPT's usage settings. Not available on wubl.one.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/engine@0.19.0
+  - @wubl/host@0.19.0
+  - @wubl/protocol@0.19.0
+  - @wubl/worklet@0.19.0
+
 ## 0.18.0
 
 ### Minor Changes
