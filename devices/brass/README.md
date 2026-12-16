@@ -1,6 +1,6 @@
 # brass
 
-**BRASS**: brass instruments and horn sections (LI-001 phase 6, #92). It uses no samples. Every player is a lip reed coupled two ways to a bore, and a performer model breathes, tongues, slurs and changes valves for each one. The section is built with `Ensemble` and the breathing with `BreathPerformer`, both from `@wubl/device`. It costs about 0.7–0.75 ms per 512-frame block with the eight-note budget chord (the budget is 1.5 ms).
+**BRASS**: brass instruments and horn sections (LI-001 phase 6, #92). It uses no samples. Every player is a lip reed coupled two ways to a bore, and a performer model breathes, tongues, slurs and changes valves for each one. The section is built with `Ensemble` and the breathing with `BreathPerformer`, both from `@wubl/device`. It costs about 0.7 ms per 512-frame block on a laptop with the eight-note budget chord (PLAY is allowed up to 2.0 ms, SKETCH must stay under 1.5 ms; see Verification).
 
 ![Four horns, F4 D4 A3 D3, ppp to mf and back to p](../../docs/instruments/brass/success-horns.jpg)
 
@@ -86,8 +86,8 @@ It reports:
   - **Onsets.** Air-led onsets speak later than immediate ones; a tongued repeat speaks faster.
   - **Legato.** Slurs and valve changes have no gap, and the slide passes through the pitches between.
   - **Section.** The part order is 1 and 3 high, 2 and 4 low; the unison blends; breathing is staggered and reported, and a lone horn's forced break is reported.
-- `test/kit.test.ts`: every check of the LI-001 verification kit on five models, with `carriesState` (the performer carries air and lip state forward) and a 3.5 s spacing.
-- `test/conformance.test.ts` (timed): `checkDevice` on four models, one at SKETCH, plus page and label rules.
+- `test/kit.test.ts`: every check of the LI-001 verification kit on three models (a solo horn, the two-trombone LOW WARMTH, FOUR HORNS), with `carriesState` (the performer carries air and lip state forward) and a 3.5 s spacing.
+- `test/conformance.test.ts` (timed): `checkDevice` on three models at PLAY and two at SKETCH, plus page and label rules. Budget: eight full players with 2× oversampled steepening may take up to 2.0 ms per block at PLAY (the brief's allowance). They measure about 0.7 ms on a laptop and about twice that on a slow CI runner. SKETCH meets 1.5 ms (about 0.56–0.67 ms on a laptop).
 
 ## Known gaps
 
