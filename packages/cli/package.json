@@ -1,6 +1,6 @@
 {
   "name": "@wubl/cli",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "private": true,
   "description": "wubl: create, build, check, deploy and generate wubl modules. Wraps the napplet CLI (napplet/napplet, MIT) for wubl's needs.",
   "type": "module",
