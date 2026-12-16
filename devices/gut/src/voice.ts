@@ -40,7 +40,11 @@ export class StringVoice {
   slFrom = 0; slTo = 0; slT = 0; slDur = 0; slFretted = false; slLast = 0;
 
   /** Extra loss (Waveguide.setDamping), now and target; finger dashpot α now and target. */
-  damp = 0; dampT = 0; dampSet = -1;
+  damp = 0; dampT = 0;
+  /** The damping and dashpot actually applied, following `damp` and `alpha` sample by sample (no steps). */
+  dampSet = 0; alphaS = 0;
+  /** The contact velocity through the fingertip (lowpassed). */
+  cvl = 0;
   alpha = 0; alphaT = 0;
   /** Base damping while held (mutes, foam, palm). */
   dampBase = 0; alphaBase = 0;
@@ -108,9 +112,9 @@ export class StringVoice {
     const cents = this.glide + (this.wobCents !== 0 ? this.wobCents * this.wob.next() : 0);
     this.wg.setFrequency(cents === 0 ? f : f * Math.pow(2, cents / 1200));
     // Damping moves continuously toward its target (a mute is a gesture, never a cut).
-    this.damp += (this.dampT - this.damp) * 0.35;
-    if (Math.abs(this.damp - this.dampSet) > 1e-4) { this.wg.setDamping(this.damp); this.dampSet = this.damp; }
-    this.alpha += (this.alphaT - this.alpha) * 0.3;
+    // Settling onto the string takes a few milliseconds (time constant ≈ 4 ms); lifting off is quicker.
+    this.damp += (this.dampT - this.damp) * (this.dampT > this.damp ? 0.08 : 0.35);
+    this.alpha += (this.alphaT - this.alpha) * (this.alphaT > this.alpha ? 0.08 : 0.3);
     if (this.contact > 0) this.contact--;
     if (this.buzz > 0) { this.buzz *= this.buzzK; if (this.buzz < 1e-5) this.buzz = 0; }
     if (this.since >= 0) this.since++;
@@ -120,7 +124,7 @@ export class StringVoice {
   clear(): void {
     this.wg.clear(); this.exc.clear(); this.hist.fill(0); this.hw = 0; this.ei = 0; this.rl = 0;
     this.note = -1; this.held = false; this.wait = -1; this.glide = 0; this.slDur = 0; this.buzz = 0; this.peak = 0; this.dy = 0; this.dpk = 0; this.dov = 0;
-    this.damp = 0; this.dampT = 0; this.dampSet = -1; this.alpha = 0; this.alphaT = 0; this.contact = 0; this.since = -1; this.tick = 0;
+    this.damp = 0; this.dampT = 0; this.dampSet = 0; this.alphaS = 0; this.cvl = 0; this.alpha = 0; this.alphaT = 0; this.contact = 0; this.since = -1; this.tick = 0;
     this.wg.setDamping(0);
   }
 }

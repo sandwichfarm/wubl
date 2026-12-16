@@ -312,7 +312,7 @@ export const definition: DeviceDefinition = {
       v.dampBase = mute; v.alphaBase = tech === 'PALM' || art === 'DED' ? 0.12 : 0.04 * mute;
       v.dampT = v.dampBase; v.alphaT = v.alphaBase; v.since = -1;
       // A silent string is plucked from rest exactly; a ringing one is released from the hand's damping smoothly.
-      if (!v.wg.active) { v.damp = v.dampT; v.alpha = v.alphaT; v.wg.setDamping(v.damp); v.dampSet = v.damp; }
+      if (!v.wg.active) { v.damp = v.dampT; v.alpha = v.alphaS = v.alphaT; v.wg.setDamping(v.damp); v.dampSet = v.damp; }
       v.slDur = 0; v.tick = 0;
       // Fret buzz on hard plucks (low action, slack strings, slaps and pops).
       const th = 0.5 + 0.35 * model.action + 0.2 * T - (tech === 'SLAP' || tech === 'POP' ? 0.45 : 0);
@@ -498,13 +498,14 @@ export const definition: DeviceDefinition = {
     }
     function mute(v: StringVoice): void {
       // The finger lifts and the hand mutes: damping grows over a few ms, never a cut (§10.10).
-      v.dampT = Math.max(v.dampBase, 0.85); v.alphaT = 0.5; v.since = 0;
+      v.dampT = Math.max(v.dampBase, 0.85); v.alphaT = 0.15; v.since = 0;
       const r = unit('release') * model.mech;
       if (r > 0 && v.peak > 1e-5) mech.trigger({ level: r * (0.0015 + 0.02 * Math.min(0.2, v.peak)), hz: 700, q: 0.9, decay: 0.03, thumpHz: model.family === 'upright' ? 70 : 0 }, (v.seed + 7) | 0);
     }
 
     // ---- render ----
     const DCR = 1 - (2 * Math.PI * 8) / sr;
+    const FLESH = 1 - Math.exp((-2 * Math.PI * 1500) / sr);
     const dcB = { x: 0, y: 0 }; const dcD = { x: 0, y: 0 }; const dcP = { x: 0, y: 0 };
     let anyHeldNow = false;
     function renderFrames(out: Float32Array, off: number, frames: number): void {
@@ -534,7 +535,7 @@ export const definition: DeviceDefinition = {
             // A silent string woken by its neighbours starts from rest exactly: open, and as damped as the hand leaves it.
             if (v.f !== v.fOpen || v.since >= 0) lift(v, k);
             const d = anyHeldNow ? 0 : restDamp;
-            v.dampT = v.damp = d; v.alphaT = v.alpha = anyHeldNow ? 0 : 0.5; v.wg.setDamping(d); v.dampSet = d; v.tick = 0;
+            v.dampT = v.damp = d; v.alphaT = v.alpha = v.alphaS = anyHeldNow ? 0 : 0.5; v.wg.setDamping(d); v.dampSet = d; v.tick = 0;
           }
           if ((v.tick++ & (TICK - 1)) === 0) {
             const crossed = v.control();
@@ -550,9 +551,14 @@ export const definition: DeviceDefinition = {
           const ie = (v.ei = v.ei * v.rho + raw);
           let e = (v.rl += v.ra * (ie - v.rl));
           if (raw === 0 && ie < 1e-12 && ie > -1e-12 && e < 1e-12 && e > -1e-12) { v.ei = 0; v.rl = 0; e = 0; }
-          const a = v.contact > 0 ? 0.5 : v.alpha;
+          if (v.dampSet !== v.damp) { let d = v.dampSet + (v.damp - v.dampSet) * 0.0625; if (Math.abs(v.damp - d) < 1e-7) d = v.damp; v.dampSet = d; v.wg.setDamping(d); }
+          if (v.alphaS !== v.alpha) { let d = v.alphaS + (v.alpha - v.alphaS) * 0.0625; if (Math.abs(v.alpha - d) < 1e-7) d = v.alpha; v.alphaS = d; }
+          const a = v.contact > 0 ? 0.5 : v.alphaS;
+          // The finger is soft: it damps what it touches through its flesh (≈ 1.5 kHz), not as a hard point.
           const cv = a > 1e-4 ? v.wg.contactVelocity() : 0;
-          let y = v.wg.process(e + fd - a * cv);
+          let cl = (v.cvl += FLESH * (cv - v.cvl));
+          if (cv === 0 && cl < 1e-12 && cl > -1e-12) cl = v.cvl = 0;
+          let y = v.wg.process(e + fd - a * cl);
           if (v.buzz > 0) {
             // Fret buzz (§10.9): the string's widest swings strike the frets. Its displacement (the running
             // sum of what it sends the bridge) is clipped at the gap; the clipped corners, once a period with
