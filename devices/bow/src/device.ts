@@ -34,6 +34,7 @@ const LN2C = Math.LN2 / 1200;
 const TAU = 2 * Math.PI;
 const CHORD = 0.03; // notes this close together are one chord (seconds)
 const RESET = 1.0; // after this long off the string, a player starts afresh (seconds)
+const FINGER = 0.005; // a finger landing on a ringing string (seconds)
 const RETAKE = 0.25; // time to lift the bow and retake it (seconds)
 const PHRASE = 1.5; // a rest this long starts a new phrase (seconds)
 const SILENT = 1e-9;
@@ -403,7 +404,7 @@ export const definition: DeviceDefinition = {
       s.harmonic = harmonic;
       const stopped = harmonic > 1 ? false : hz > s.openHz * 1.01;
       s.t60 = stringT60(pl, hz, stopped);
-      if (s.wg.active && glide > 0 && s.fingered) {
+      if (s.wg.active && glide > 0) {
         s.from = s.base; s.to = hz; s.gN = Math.max(1, Math.round(glide * sr)); s.gI = 0;
       } else { s.from = s.to = s.base = hz; s.gN = 0; }
       s.fingered = true;
@@ -554,7 +555,8 @@ export const definition: DeviceDefinition = {
       dynamics(pl);
       pl.beta = contact(pl, w, art);
       const harm = art === A.HARMONIC ? naturalHarmonic(pl.family, w.note, k) : 0;
-      finger(pl, k, w.note, 0, harm > 1 ? harm : 1);
+      // The finger lands in a few milliseconds (a ringing string is not retuned in one sample: no click).
+      finger(pl, k, w.note, harm > 1 ? 0 : FINGER, harm > 1 ? harm : 1);
       const s = pl.s[k]!;
       pl.voice[k] = w;
       if (art === A.PIZZ) {
@@ -566,7 +568,7 @@ export const definition: DeviceDefinition = {
         const width = 0.55 + 0.35 * (1 - vel) + 0.1 * v.bipolar('pluck');
         s.plLen = Math.max(2, Math.round(((0.08 + 1.6 * width) * (1.25 - 0.5 * vel) * sr) / 1000));
         s.plComb = Math.round(0.2 * (sr / s.base));
-        s.plArea = (0.4 + 2.2 * vel * pl.vlev) * (2 / s.plLen) * Math.sqrt(s.openHz / s.base + 0.5);
+        s.plArea = 5 * (0.4 + 2.2 * vel * pl.vlev) * (2 / s.plLen) * Math.sqrt(s.openHz / s.base + 0.5);
         s.plI = 0;
         pl.awake = true;
         pl.strokeAt = now; pl.lastBow = now;
@@ -617,7 +619,8 @@ export const definition: DeviceDefinition = {
       if (art === A.TREMOLO) { pl.trem = 0; pl.tremR = (12 + 3 * vel) * (1 + pl.ident.spread('tremolo', 0, 0.06)) * (1 + 0.05 * life * v.bipolar('trem')); pl.pos = 0.72; }
       pl.vb = pl.v; pl.Fnow = pl.F * pl.Fenv; schelleng(pl);
       pl.bowing = true; pl.releasing = 0;
-      s.bowT = 1; s.bow = 1;
+      // A thrown bow (spiccato) lands over a few milliseconds; a placed one is on the string already.
+      s.bowT = 1; s.bow = art === A.SPICC ? 0.001 : 1;
       pl.ctl = 0; pl.strokeAt = now;
       pl.awake = true;
       startVibrato(pl, w, false);
@@ -638,11 +641,11 @@ export const definition: DeviceDefinition = {
       let used = 0; for (let k = 0; k < NSTR; k++) if (pl.voice[k]) used |= 1 << k;
       if (used === 0xf) return;
       const k = chooseStringFor(pl, w, used, -1);
-      finger(pl, k, w.note, 0, 1);
+      finger(pl, k, w.note, FINGER, 1);
       const s = pl.s[k]!;
       pl.voice[k] = w;
       if (pl.art === A.PIZZ) {
-        s.plLen = Math.max(2, Math.round(0.0012 * sr)); s.plComb = Math.round(0.2 * (sr / s.base)); s.plArea = (0.4 + 2.2 * w.vel) * (2 / s.plLen); s.plI = 0;
+        s.plLen = Math.max(2, Math.round(0.0012 * sr)); s.plComb = Math.round(0.2 * (sr / s.base)); s.plArea = 5 * (0.4 + 2.2 * w.vel) * (2 / s.plLen); s.plI = 0;
       } else { setContact(pl, s); s.bowT = 1; s.bow = 1; }
       pl.awake = true;
     }
@@ -670,7 +673,7 @@ export const definition: DeviceDefinition = {
       } else {
         // Another string: the bow crosses (the old string rings on under the finger).
         releaseString(pl, k0, true);
-        finger(pl, k, w.note, 0, 1);
+        finger(pl, k, w.note, FINGER, 1);
         pl.voice[k] = w;
         const s = pl.s[k]!;
         setContact(pl, s);
@@ -858,12 +861,19 @@ export const definition: DeviceDefinition = {
       parts.forEach((x, k) => {
         const f = x.family;
         const lo = parts.length > 1 ? f.comfortable[0] : -1; const hi = parts.length > 1 ? f.comfortable[1] : 999;
-        const mine = S.filter((n) => n.note >= lo && n.note <= hi || parts.length > 1 && !parts.some((y) => n.note >= y.family.comfortable[0] && n.note <= y.family.comfortable[1]) && nearest(n.note) === k);
+        let mine = S.filter((n) => (n.note >= lo && n.note <= hi) || (parts.length > 1 && !parts.some((y) => n.note >= y.family.comfortable[0] && n.note <= y.family.comfortable[1]) && nearest(n.note) === k));
         const list = players.filter((pl) => pl.part === k);
         if (mine.length === 0) return;
+        if (mine.length > list.length) {
+          // More notes than desks: the upper parts keep the top notes; the bass line (cellos, basses) keeps
+          // the lowest note and then the top ones. The rest are reported (limited).
+          const sorted = mine.slice().sort((a, b) => b.note - a.note);
+          const keep = parts.length > 1 && (f.id === 'cello' || f.id === 'bass') ? [sorted[sorted.length - 1]!, ...sorted.slice(0, list.length - 1)] : sorted.slice(0, list.length);
+          for (const n of mine) if (!keep.includes(n) && !parts.some((y, j) => j !== k && y.family.comfortable[0] <= n.note && n.note <= y.family.comfortable[1])) lost.push(n);
+          mine = keep;
+        }
         ens[k]!.assign(mine.map((n) => n.note), assignBuf);
         for (const pl of list) { const i = assignBuf[pl.index - list[0]!.index]!; target[pl.index] = i >= 0 ? mine[i]! : null; }
-        if (mine.length > list.length) for (let i = list.length; i < mine.length; i++) lost.push(mine[i]!);
       });
       for (const l of lost) if (l === w || l.frame === now) player.limited(`${noteName(l.note)}: more notes than players in the section`, { note: l.note, frame: now });
       const movers = players.filter((pl) => target[pl.index] !== pl.w || (pl.w && !pl.sounding() && target[pl.index]));
@@ -973,7 +983,13 @@ export const definition: DeviceDefinition = {
         let F = pl.F * pl.Fenv * (1 + pl.bite) * chgP;
         if (pl.spN > 0) {
           if (pl.sp < pl.spN) { F *= Math.sin((Math.PI * (pl.sp + 0.5)) / pl.spN); pl.sp++; }
-          else { pl.bowing = false; pl.releasing = 0; pl.vb = 0; pl.lastBow = abs; for (const s of pl.s) if (s.bowT > 0 || s.bow > 0) { s.bowT = 0; s.bow = 0; } return; }
+          else {
+            // The bow bounces off: it lifts within a few milliseconds and the string rings on.
+            pl.bowing = false; pl.releasing = 1; pl.lastBow = abs;
+            pl.relK = pl.relFK = Math.exp(-1 / (0.003 * sr)); pl.Frel = 1;
+            for (const s of pl.s) if (s.bowT > 0) s.bowT = 0;
+            return;
+          }
         }
         pl.vb = vv; pl.Fnow = F;
       } else if (pl.releasing) {
