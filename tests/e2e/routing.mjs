@@ -80,7 +80,7 @@ try {
   check('track meters still move with a master chain', m.track > 0.001, m.track.toFixed(4));
   const xruns = (await ev(() => window.__wubl.xruns)) - x0;
   console.log(`info  xruns after adding the master chain: ${xruns}; master ring starved quanta: ${m.ring}`);
-  await page.click('.ch.master .mh');
+  await page.click('.ch.master .hd');
   await page.waitForTimeout(400);
   await page.screenshot({ path: join(out, 'routing-4-master-chain.png') });
 

@@ -164,6 +164,35 @@ try {
   check('take → audio clip', take.ok && takeClip?.frames > 48000, JSON.stringify(takeClip));
   const tp = take.ok ? await ev((id) => window.__t.samplePeak(id), take.sample) : 0;
   check('the take holds the fake microphone signal', tp > 0.001, `peak ${tp.toFixed(4)}`);
+
+  // 6b · The RECORD view: input first, the target shown before recording, a 1-bar take that stops by itself, review, discard.
+  await ev(() => window.__wubl.openRecord());
+  await page.waitForSelector('[data-record-view]');
+  check('RECORD view opens with the input live', (await page.getAttribute('[data-record-live]', 'data-record-live')) === 'on');
+  const want = await page.getAttribute('[data-record-target]', 'data-record-target');
+  check('RECORD shows where the take will land', /^\d+:\d+$/.test(want ?? ''), want);
+  await page.click('[data-record-bars="1"]');
+  await page.click('[data-record-rec]');
+  await page.waitForFunction(() => !!window.__wubl.take, null, { timeout: 10000 }).catch(() => {});
+  const tab = await page.getAttribute('[data-view-tab="record"]', 'data-take-chip').catch(() => null);
+  check('the RECORD tab shows the take', tab === 'waiting' || tab === 'recording', String(tab));
+  await page.waitForFunction(() => !window.__wubl.take && !!window.__wubl.reviewTake, null, { timeout: 20000 }).catch(() => {});
+  const rv = await ev((want) => {
+    const s = window.__wubl, id = s.reviewTake;
+    const [t, r] = want.split(':').map(Number);
+    const c = s.project.tracks[t]?.slots[r];
+    return { id, landed: c?.id === id, len: c?.lengthTicks, takes: s.takes.length, launched: s.studio.scheduler.trackAt(t, s.frame).slot === r };
+  }, want);
+  check('a 1-bar take lands where RECORD said, 1 bar long', rv.landed && rv.len === 3840, JSON.stringify(rv));
+  check('the take waits for PLAY (no auto-loop) and is listed', !rv.launched && rv.takes >= 1, JSON.stringify(rv));
+  check('review shows the take', (await page.getAttribute('[data-record-review]', 'data-record-review')) === rv.id);
+  await page.click('[data-record-discard]');
+  check('DISCARD removes the clip', await ev((id) => !window.__wubl.project.tracks.some((t) => t.slots.some((c) => c?.id === id)), rv.id));
+  if (await ev(() => window.__wubl.playing)) await ev(() => window.__wubl.togglePlay());
+  await ev(() => { const s = window.__wubl; if (s.armed !== null) s.toggleArm(s.armed); s.openRecord(); });
+  await ev(() => window.__wubl.setLayout((l) => ({ ...l, centre: { view: 'groove' } })));
+  await page.waitForTimeout(300);
+  check('leaving RECORD releases the microphone (nothing armed)', (await ev(() => window.__wubl.live)) === 'off', await ev(() => window.__wubl.live));
   await ev(() => window.__wubl.toggleArm(window.__wubl.armed));
 
   // 7 · Every agent audio tool through WebMCP.

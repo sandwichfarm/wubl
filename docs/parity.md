@@ -4,7 +4,7 @@ Every action a person can take in wubl, and the agent tool that does the same. G
 `apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
 Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
 
-230 of 242 actions have a tool; the rest say why not.
+232 of 244 actions have a tool; the rest say why not.
 
 | Area | Action | A person | Agent tool | Note |
 |---|---|---|---|---|
@@ -226,6 +226,8 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Objectives | List objectives | BRIEF › OBJECTIVES | `objective.list` |  |
 | Audio | Bounce to audio | right-click › Bounce to audio | `track.bounce` |  |
 | Audio | Arm / record a take | ARM, ● and launch | `record.arm` | the agent arms; the browser asks the person for the mic |
+| Audio | Record a take: start now or with the song, count-in, fixed length | RECORD (5) › REC | `record.start` |  |
+| Audio | Discard a take | RECORD › DISCARD | `clip.delete` | the sample stays in SAMPLES |
 | Listening | Render a stretch and measure it (loudness, peak, balance, masking) | EARS › RENDER | `render_preview` |  |
 | Listening | Look closer: spectrum, masking, groove, dynamics, one stem, a reference sample | EARS pane | `analyse_audio` |  |
 | Listening | Compare versions at matched loudness | listening to both, A/B | `compare_audio` |  |
