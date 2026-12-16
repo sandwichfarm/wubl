@@ -4,7 +4,8 @@
 // flaws (an aliasing naive saw, a DC offset, a note-off that cuts the sound, an unsmoothed LEVEL), tests it, reads
 // its source back, patches it with exact edits, and tests, profiles and analyses the new version. Every number in a
 // tool result comes from the real studio: the module runs in a quarantine frame and is measured there. Then the
-// musician tests a bundled module from the BENCH pane, edits FUZZSAW by hand, and undoes it.
+// agent A/Bs v1 against v2 at matched loudness and writes an effect from the DSP SDK (shelves, oversampled drive);
+// the musician tests a bundled module from the BENCH pane, edits FUZZSAW by hand, undoes it, and forks it.
 //
 //   node tests/e2e/workbench.mjs                (expects apps/studio/dist to be built)
 //   WUBL_SHOTS=1 node tests/e2e/workbench.mjs   also writes docs/screenshots/workbench-*.png
@@ -26,6 +27,47 @@ const results = [];
 const media = [];
 let kind = null;
 
+/** Turn 4 writes this: a 4× oversampled drive (the SDK's Oversampler) into a tilt EQ and an air shelf (its Biquad). */
+const TILT = `const { runDevice, Biquad, Oversampler, Smoother, dbToGain } = wubl;
+runDevice({
+  name: 'TILT', role: 'effect', color: '#1FD18A',
+  params: [
+    { id: 'tilt', name: 'TILT', min: -6, max: 6, default: 3, unit: 'dB' },
+    { id: 'air', name: 'AIR', min: 0, max: 9, default: 4, unit: 'dB' },
+    { id: 'drive', name: 'DRIVE', min: 0, max: 0.5, default: 0.2 },
+    { id: 'mix', name: 'MIX', min: 0, max: 1, default: 1 },
+  ],
+  pages: [{ name: 'MAIN', params: ['tilt', 'air', 'drive', 'mix'] }],
+  create({ sampleRate }) {
+    const ch = [0, 1].map(() => ({ lo: new Biquad(sampleRate, 'lowshelf', 700), hi: new Biquad(sampleRate, 'highshelf', 700), air: new Biquad(sampleRate, 'highshelf', 11000), os: new Oversampler(4) }));
+    const tilt = new Smoother(3, 30, sampleRate), air = new Smoother(4, 30, sampleRate), drive = new Smoother(0.2, 20, sampleRate), mix = new Smoother(1, 20, sampleRate);
+    // Shelf gains glide: coefficients follow the smoothed values every 16 samples, so moving TILT or AIR never clicks.
+    const set = () => { const t = tilt.value, a = air.value; for (const c of ch) { c.lo.set('lowshelf', 700, 0.5, -t); c.hi.set('highshelf', 700, 0.5, t); c.air.set('highshelf', 11000, 0.707, a); } };
+    let tick = 0; set();
+    const lat = ch[0].os.latency, dry = [new Float32Array(lat + 1), new Float32Array(lat + 1)]; let w = 0;
+    return {
+      param(id, v) { if (id === 'tilt') tilt.target = v; else if (id === 'air') air.target = v; else if (id === 'drive') drive.target = v; else mix.target = v; },
+      panic() { for (const c of ch) { c.lo.reset(); c.hi.reset(); c.air.reset(); c.os.reset(); } for (const b of dry) b.fill(0); },
+      render(out, off, n, ctx) {
+        const x = ctx.input;
+        for (let i = 0; i < n; i++) {
+          tilt.next(); air.next(); if (++tick >= 16) { tick = 0; set(); }
+          const d = 1 + drive.next() * 4, m = mix.next(), g = 1 / Math.sqrt(d);
+          for (let k = 0; k < 2; k++) {
+            const j = (off + i) * 2 + k, v = x ? x[j] : 0, c = ch[k];
+            // Drive first (oversampled), then the shelves, so the boosts don't push the shaper harder.
+            const sat = c.os.process(v, (u) => Math.tanh(u * d) * g);
+            const wet = c.air.process(c.hi.process(c.lo.process(sat)));
+            dry[k][w] = v; const dv = dry[k][(w + 1) % (lat + 1)];
+            out[j] = mix.target === 0 && m < 1e-4 ? v : dv + m * (wet - dv);
+          }
+          w = (w + 1) % (lat + 1);
+        }
+      },
+    };
+  },
+});`;
+
 /** The scripted model. Turn 1: write and test. Turn 2: read, patch (which retests), profile, analyse. */
 function reply(body) {
   const msgs = body.messages;
@@ -44,9 +86,14 @@ function reply(body) {
     case 1: kind = r?.module; return msg([use('t1', 'test_module', { module: kind, attach: ['spectrum'] })], 'tool_use');
     case 2: return msg([{ type: "text", text: `Tested: ${results.find((x) => x.verdict)?.summary}.` }], "end_turn");
     case 3: return msg([use('s1', 'get_module_source', { track: 5, chain: 0 })], 'tool_use');
-    case 4: return msg([{ type: 'text', text: 'Band-limiting the saw, centring it, adding a release and smoothing LEVEL.' }, use('p1', 'patch_module', { track: 5, chain: 0, edits: FUZZSAW_FIXES, note: 'polyBLEP saw, centred, 80 ms release, smoothed LEVEL' })], 'tool_use');
+    case 4: return msg([{ type: 'text', text: 'Band-limiting the saw, centring it, adding a release, smoothing LEVEL and stealing the oldest voice.' }, use('p1', 'patch_module', { track: 5, chain: 0, edits: FUZZSAW_FIXES, note: 'polyBLEP saw, centred, 80 ms release, smoothed LEVEL, oldest-first stealing' })], 'tool_use');
     case 5: return msg([use('f1', 'profile_module', { track: 5, chain: 0 })], 'tool_use');
     case 6: return msg([use('a1', 'analyse_module', { track: 5, chain: 0, notes: [57], hold_s: 0.6, attach: ['spectrum', 'waveform'] })], 'tool_use');
+    case 8: return msg([use('ab', 'compare_modules', { track: 5, chain: 0, version: 1, version_b: 2, attach: ['audio'] })], 'tool_use');
+    case 9: return msg([{ type: 'text', text: `Compared: ${r?.verdict ?? 'no comparison'}.` }], 'end_turn');
+    case 10: return msg([use('w', 'create_module', { name: 'TILT', code: TILT, track: 2 })], 'tool_use');
+    case 11: return msg([use('wt', 'test_module', { module: r?.module, attach: ['response'], expect: [{ hz: [8000, 16000], min_db: 3 }] })], 'tool_use');
+    case 12: return msg([{ type: 'text', text: `TILT: ${r?.summary ?? 'no test'}.` }], 'end_turn');
     default: return msg([{ type: 'text', text: `Fixed: ${results.find((x) => x.test)?.test?.summary ?? 'no test'}.` }], 'end_turn');
   }
 }
@@ -126,6 +173,21 @@ try {
     await page.locator('[data-agent]').screenshot({ path: join(root, 'docs/screenshots/workbench-agent.png') });
   }
 
+  // ---- turn 3: A/B v1 against v2 at matched loudness
+  check('turn 3 finished', await say('How does v2 sound against v1?', '^Compared'));
+  const ab = results.find((x) => x.matched_gain_db !== undefined);
+  console.log('INFO  compare:', JSON.stringify({ ...ab, tone_db: ab?.tone_db?.map((t) => `${t.band} ${t.db}`) }));
+  check('compare_modules matched the loudness of v2 to v1 and measured the difference', typeof ab?.matched_gain_db === 'number' && ab.tone_db?.length >= 5 && typeof ab.null_db === 'number' && ab.a?.module?.includes('v1') && ab.b?.module?.includes('v2'), ab?.verdict);
+  check('compare_modules made the matched audio, A then B (named to Claude, which takes no audio)', results.some((x) => /v1 \(A\), then FUZZSAW v2 \(B\) gain-matched.*not sent/.test(x.raw ?? '')));
+  if (shots) { await view('bench'); await page.waitForTimeout(400); await page.locator('[data-bench-compare]').evaluate((e) => e.previousElementSibling.scrollIntoView({ block: 'start' })); await page.waitForTimeout(200); await page.locator('[data-bench]').screenshot({ path: join(root, 'docs/screenshots/workbench-compare.png') }); }
+
+  // ---- turn 4: a module built from the SDK (Biquad shelves, Oversampler) tested with a response assertion
+  check('turn 4 finished', await say('Write a tilt EQ with some air and test it.', '^TILT'));
+  const tiltTest = results.findLast((x) => x.verdict);
+  console.log('INFO  tilt:', JSON.stringify({ verdict: tiltTest?.verdict, summary: tiltTest?.summary, checks: tiltTest?.checks?.map((c) => `${c.check}:${c.status}`) }));
+  check('an SDK-built effect passes the checks, with its air band asserted', tiltTest?.verdict === 'pass', tiltTest?.summary);
+  if (shots) { await ev((k) => { const s = window.__wubl; s.track = 1; s.deviceSlot = s.project.tracks[1].effects.findIndex((e) => e?.kind === k) + 1; }, tiltTest?.module); await view('bench'); await page.waitForTimeout(400); await page.locator('[data-bench]').screenshot({ path: join(root, 'docs/screenshots/workbench-sdk.png') }); }
+
   // ---- the musician: test a bundled effect from the BENCH pane
   await ev(() => { const s = window.__wubl; s.track = 1; s.deviceSlot = 1; });
   await view('bench');
@@ -152,6 +214,16 @@ try {
   check('undo puts v2 back on the track', back === patched?.module && v3 !== back, `${v3.slice(0, 15)} → ${back.slice(0, 15)}`);
   await page.waitForFunction((k) => window.__wubl.devices.some((d) => d.kind === k && d.status === 'streaming'), back, { timeout: 15000 })
     .then(() => check('the studio restarted v2 after the undo', true), async () => check('the studio restarted v2 after the undo', false, JSON.stringify(await ev(() => window.__wubl.devices.filter((d) => d.track === 4).map((d) => [d.kind.slice(0, 15), d.status, d.error ?? ''])))));
+
+  // ---- the musician: FORK v2 into a module of its own; the track keeps v2
+  await page.locator('[data-bench-source]').click();
+  await page.waitForFunction(() => document.querySelector('[data-bench-code]')?.value.includes('FUZZSAW'), null, { timeout: 10000 });
+  const benchBefore = await ev(() => window.__wubl.bench?.kind);
+  await page.locator('[data-bench-fork]').click();
+  await page.waitForFunction((k) => window.__wubl.bench?.kind !== k && window.__wubl.bench?.version === 1 && !window.__wubl.bench?.running, benchBefore, { timeout: 60000 })
+    .then(() => check('FORK made a new module of its own', true), () => check('FORK made a new module of its own', false));
+  const forked = await ev(() => ({ kind: window.__wubl.bench?.kind, version: window.__wubl.bench?.version, note: window.__wubl.bench?.versions?.[0]?.note, onTrack: window.__wubl.project.tracks[4].instrument.kind }));
+  check('the fork is version 1 of its own line and the track still plays v2', forked.version === 1 && forked.kind !== back && forked.onTrack === back && /forked from FUZZSAW v2/.test(forked.note ?? ''), JSON.stringify(forked));
 
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await browser.close();

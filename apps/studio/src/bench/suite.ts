@@ -11,7 +11,7 @@ import {
 } from './measure.ts';
 
 export type Status = 'pass' | 'warn' | 'fail' | 'info';
-export const CHECK_IDS = ['silence', 'dc', 'clicks', 'aliasing', 'tuning', 'response', 'dry', 'stability', 'level', 'cpu', 'determinism', 'blocks'] as const;
+export const CHECK_IDS = ['silence', 'dc', 'clicks', 'aliasing', 'tuning', 'polyphony', 'response', 'dry', 'stability', 'level', 'cpu', 'determinism', 'blocks'] as const;
 export type CheckId = (typeof CHECK_IDS)[number];
 
 export interface Check {
@@ -91,6 +91,30 @@ class Runs {
 
 const pass = (id: CheckId, value: string, detail: string): Check => ({ id, status: 'pass', value, detail });
 
+/**
+ * Polyphony and voice stealing: the 12 notes of one octave (C5–B5, so no note's harmonics land on another's
+ * fundamental) start 80 ms apart and are all held. At the end, which fundamentals still sound says how many voices
+ * the module has and which notes it stole: the oldest should go first.
+ */
+async function polyphony(runs: Runs): Promise<Check> {
+  const notes = Array.from({ length: 12 }, (_, i) => 72 + i), step = S(0.08), hold = step * notes.length + S(0.4), N = 16384;
+  const r = await runs.play('polyphony', { frames: hold, events: notes.map((n, i) => ON(i * step, n, 0.6)) });
+  const x = mono(r.pcm);
+  const spec = amplitudeSpectrum(x, x.length - N, N);
+  const amps = notes.map((n) => peakNear(spec, SR, N, midiToHz(n) * 2 ** (-40 / 1200), midiToHz(n) * 2 ** (40 / 1200))?.amp ?? 0);
+  const top = Math.max(...amps);
+  if (top <= 0) return { id: 'polyphony', status: 'info', value: 'no pitch', detail: 'no clear fundamentals at C5–B5 with 12 notes held, so voices cannot be counted' };
+  const on = amps.map((a) => a > top * 10 ** (-30 / 20));
+  const count = on.filter(Boolean).length;
+  const names = (want: boolean) => notes.filter((_, i) => on[i] === want).map(noteName);
+  if (count === notes.length) return pass('polyphony', '12+ voices', 'all 12 notes of C5–B5 still sound when held together');
+  // Stealing oldest first leaves the newest `count` notes sounding.
+  const newest = on.every((v, i) => v === (i >= notes.length - count));
+  if (count === 1) return { id: 'polyphony', status: newest ? 'info' : 'warn', value: 'mono', detail: newest ? 'one voice: each new note takes over (a mono or legato module)' : `one voice, but the note left sounding is ${names(true)[0]}, not the newest (B5)`, ...(newest ? {} : { hint: 'A new note should take the voice: give the newest note priority.' }) };
+  if (newest) return { ...pass('polyphony', `${count} voices`, `${count} of 12 held notes sound; the ${12 - count} oldest (${names(false).slice(0, 3).join(' ')}${12 - count > 3 ? '…' : ''}) were stolen, oldest first`), ...(count < 4 ? { status: 'warn' as Status, hint: 'Fewer than 4 voices cuts chords short: allocate more voices if the CPU allows.' } : {}) };
+  return { id: 'polyphony', status: 'warn', value: `${count} voices`, detail: `${count} of 12 held notes sound, but newer notes were lost while older ones still play (silent: ${names(false).join(' ')})`, hint: 'Steal the oldest voice (VoiceAllocator.take does), not the newest, so the last notes played are heard.' };
+}
+
 /** Run the automatic tests on the module `open` gives. Opens at most two instances (one for determinism). */
 export async function testModule(open: Opener, opts: Options = {}): Promise<Report> {
   const t0 = performance.now();
@@ -168,6 +192,8 @@ async function instrumentChecks(runs: Runs, h: Hello, want: (id: CheckId) => boo
         ? pass('silence', `zero after ${ms(zeroAt)} ms`, `exact zeros before the first note, ${ms(zeroAt)} ms after panic and ${ms(released - off)} ms after the last note-off`)
         : { id: 'silence', status: 'warn', value: 'tail never ends', detail: `exact zeros before the first note and after panic, but still ${fmt(dbOf(peakOf(main.pcm, (len - S(0.1)) * 2)))} 1.4 s after the note-off`, hint: 'A release that only decays exponentially never reaches zero: snap the envelope to 0 below about −100 dB and stop the voice.' });
   }
+
+  if (want('polyphony') && !drum) checks.push(await polyphony(runs));
 
   // Sustain window for DC, tuning and spectrum.
   const s0 = at + S(0.3), s1 = off;

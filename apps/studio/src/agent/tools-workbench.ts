@@ -9,6 +9,8 @@ import type { Store } from '../state.svelte.ts';
 import { testModule, CHECK_IDS, type CheckId, type Expect, type Report } from '../bench/suite.ts';
 import { profileModule } from '../bench/profile.ts';
 import { analyseModule, type AnalyseOptions, type Signal } from '../bench/analyse.ts';
+import { compareModules } from '../bench/compare.ts';
+import { encodeWav } from '@wubl/engine';
 import { curvePng, wavePng } from '../bench/plot.ts';
 import { lineDiff, type BenchVersion, type BenchView } from '../bench/view.ts';
 import type { Opener } from '../bench/driver.ts';
@@ -20,7 +22,7 @@ import { CHAIN_ARG, chain0, moduleIn } from './routing.ts';
 const TARGET = {
   module: { type: 'string', description: 'a module value from list_modules (written modules are sha256:…)' },
   track: CHAIN_ARG,
-  chain: { type: 'integer', minimum: 0, maximum: 2, description: 'with track: 0 the instrument, 1–2 the effects' },
+  chain: { type: 'integer', minimum: 0, maximum: 8, description: 'with track: 0 the instrument, 1–8 the effects' },
 };
 const DRAFT = {
   code: { type: 'string', description: 'module JavaScript to try without installing it (as for create_module)' },
@@ -47,7 +49,7 @@ async function target(store: Store, a: Record<string, unknown>, draftOk: boolean
   }
   let kind: string, instanceId: string | undefined;
   if (a.track !== undefined) {
-    const ref = moduleIn(store.project, chain0(a.track), intIn(a.chain ?? 0, 0, 2, 'chain'));
+    const ref = moduleIn(store.project, chain0(a.track), intIn(a.chain ?? 0, 0, 8, 'chain'));
     kind = ref.kind; instanceId = ref.id;
   } else kind = str(a.module, 'module (or track and chain)', 2000).trim();
   const src = await store.moduleBytes(kind);
@@ -139,6 +141,19 @@ function applyEdits(code: string, edits: unknown): string {
   return out;
 }
 
+/** A target at one of its versions (`v` undefined: as named). */
+async function versioned(store: Store, t: Target, v: unknown): Promise<{ t: Target; base: Target; v: number | null } & Target> {
+  const vs = await versionsOf(t.kind);
+  if (v === undefined) return { ...t, t, base: t, v: vs.number };
+  if (!vs.number) throw new ToolError(`${t.src.title} has no versions here (bundled or loaded): version applies to modules written with create_module`);
+  const n = intIn(v, 1, vs.number, 'version');
+  const kind = vs.list.find((x) => x.version === n)!.module;
+  const src = await store.moduleBytes(kind);
+  if (!src) throw new ToolError(`version ${n} of ${t.src.title} is not stored here any more`);
+  const at: Target = { kind, src };
+  return { ...at, t: at, base: t, v: n };
+}
+
 export const WORKBENCH_TOOLS: readonly AgentTool[] = [
   {
     name: 'get_module_source',
@@ -173,13 +188,14 @@ export const WORKBENCH_TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'patch_module',
-    description: 'Change a written module: exact text replacements (each old_text must occur once, applied in order) or a whole new code. The result is checked in quarantine like create_module, kept as a new version, and takes the old version\'s place on every track that uses it (only_here: only the instance at track/chain), keeping params, automation and MIDI maps. Then it is tested (test: false to skip) and the result compared with the version before.',
+    description: 'Change a written module (fork: true keeps the result as a new module of its own and leaves this one alone; with no edits it copies it as is): exact text replacements (each old_text must occur once, applied in order) or a whole new code. The result is checked in quarantine like create_module, kept as a new version, and takes the old version\'s place on every track that uses it (only_here: only the instance at track/chain), keeping params, automation and MIDI maps. Then it is tested (test: false to skip) and the result compared with the version before.',
     inputSchema: obj({
       ...TARGET,
       edits: { type: 'array', maxItems: 64, items: obj({ old_text: { type: 'string' }, new_text: { type: 'string' } }, ['old_text', 'new_text']) },
       code: { type: 'string', description: 'the whole new source, instead of edits' },
       name: { type: 'string', maxLength: 24 }, note: { type: 'string', maxLength: 200, description: 'what this change does, kept with the version' },
       only_here: { type: 'boolean' }, test: { type: 'boolean' },
+      fork: { type: 'boolean', description: 'keep the result as a new module of its own (version 1 of a new line), installed but not put in place of this one' },
     }),
     consequential: true,
     async run(store, a) {
@@ -189,25 +205,28 @@ export const WORKBENCH_TOOLS: readonly AgentTool[] = [
       const m = await loadLocalModule(t.kind);
       const code = m ? moduleSource(m) : null;
       if (!m || code === null) throw new ToolError('no source to patch: this module was handed over as HTML');
-      if ((a.edits === undefined) === (newCode === undefined)) throw new ToolError('give either edits or code');
-      const next = newCode !== undefined ? str(newCode, 'code', 400_000) : applyEdits(code, a.edits);
-      if (next === code) throw new ToolError('the edits change nothing');
-      const name = opt(a.name, (v) => str(v, 'name', 24).trim()) ?? m.title;
+      const fork = opt(a.fork, (v) => bool(v, 'fork')) ?? false;
+      if (a.edits !== undefined && newCode !== undefined) throw new ToolError('give either edits or code, not both');
+      if (a.edits === undefined && newCode === undefined && !fork) throw new ToolError('give either edits or code');
+      const next = newCode !== undefined ? str(newCode, 'code', 400_000) : a.edits !== undefined ? applyEdits(code, a.edits) : code;
+      if (next === code && !fork) throw new ToolError('the edits change nothing');
+      const name = opt(a.name, (v) => str(v, 'name', 24).trim()) ?? (fork ? `${m.title.slice(0, 19)} FORK` : m.title);
       const note = opt(a.note, (v) => str(v, 'note', 200));
       const before = store.bench?.kind === t.kind ? store.bench.test : undefined;
       const fromVersion = (await versionsOf(t.kind)).number;
-      const r = await store.loadBytes(moduleHtml(name, next), { title: name, place: false, source: next, parent: t.kind, ...(note ? { note } : {}) });
+      if (fork && a.only_here !== undefined) throw new ToolError('fork keeps a new module and puts it nowhere: leave out only_here (place it with add_module or set_module)');
+      const r = await store.loadBytes(moduleHtml(name, next), { title: name, place: false, source: next, ...(fork ? {} : { parent: t.kind }), ...(note || fork ? { note: note ?? `forked from ${m.title} v${(await versionsOf(t.kind)).number ?? 1}` } : {}) });
       if (!r.ok) return { ok: false, reason: r.reason, verdict: r.compatible ? 'a wubl module, but it failed the check' : 'not a wubl module', fix: 'nothing was changed: fix the edit and patch again' };
       const hello = store.studio.helloOfKind(r.kind);
       const onlyHere = opt(a.only_here, (v) => bool(v, 'only_here')) ?? false;
       if (onlyHere && !t.instanceId) throw new ToolError('only_here needs track and chain');
-      const swap = r.kind === t.kind ? { swapped: 0, dropped: [] } : store.swapModule(t.kind, r.kind, hello?.params ?? [], onlyHere ? t.instanceId : undefined);
+      const swap = r.kind === t.kind || fork ? { swapped: 0, dropped: [] as string[] } : store.swapModule(t.kind, r.kind, hello?.params ?? [], onlyHere ? t.instanceId : undefined);
       const diff = lineDiff(code, next);
       const nt: Target = { kind: r.kind, src: (await store.moduleBytes(r.kind))! };
       const version = (await versionsOf(r.kind)).number;
       const patch = { from: t.kind, fromVersion, ...diff, ...(note ? { note } : {}), swapped: swap.swapped };
       const out = {
-        ok: true, module: r.kind, title: r.title, version, from_version: fromVersion, lines: `+${diff.added} −${diff.removed}`,
+        ok: true, module: r.kind, title: r.title, version, from_version: fromVersion, ...(fork ? { forked_from: t.kind } : {}), lines: `+${diff.added} −${diff.removed}`,
         swapped: swap.swapped, ...(swap.dropped.length ? { params_dropped: swap.dropped } : {}), peak: Math.round((r.peak ?? 0) * 1000) / 1000,
       };
       if (a.test === false) { await show(store, nt, r.role, { patch }); return out; }
@@ -304,6 +323,60 @@ export const WORKBENCH_TOOLS: readonly AgentTool[] = [
       if (want.includes('response') && an.response) media.push(await png(curvePng([an.response], -48, 24), `${an.module}: frequency response, −48..+24 dB`));
       if (want.includes('waveform')) media.push(await png(wavePng(curves.wave.min, curves.wave.max), `${an.module}: waveform of ${an.scenario}, ${curves.wave.seconds} s, ±1.2`));
       return attach(out, media);
+    },
+  },
+  {
+    name: 'compare_modules',
+    description: 'A/B two modules at matched loudness, in quarantine: two versions of one written module (version_b, or version and version_b), a draft against the installed one (code), or two different modules (module_b, or track_b and chain_b). The same material goes through both (instruments: a chord and a run, or notes; effects: a beat, noise or a sine), B is gain-matched to A by integrated loudness (DC offset taken out), and the result says the level offset taken out, B − A by band, crest and width changes, and a null test (B − A relative to A). attach ["audio"] for the matched renders, A then B.',
+    inputSchema: obj({
+      ...TARGET, version: { type: 'integer', minimum: 1, description: 'A is this version of module' },
+      module_b: { type: 'string' }, track_b: CHAIN_ARG, chain_b: { type: 'integer', minimum: 0, maximum: 8 }, version_b: { type: 'integer', minimum: 1, description: 'B is this version of module (A\'s module when module_b is left out)' },
+      ...DRAFT, params: PARAMS, params_b: PARAMS,
+      notes: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 127 }, maxItems: 16 }, input: { type: 'string', enum: ['mix', 'noise', 'sine'] }, seconds: { type: 'number', minimum: 0.5, maximum: 8 },
+      attach: { type: 'array', items: { type: 'string', enum: ['audio'] } },
+    }),
+    readOnly: true,
+    // Draft code runs (sandboxed, in quarantine) as with create_module.
+    consequential: true,
+    async run(store, a) {
+      const { code, name, ...rest } = a;
+      const A = await versioned(store, await target(store, rest, false), a.version);
+      let B: Target & { v?: number | null };
+      if (code !== undefined) B = await target(store, { code, name }, true);
+      else if (a.module_b !== undefined || a.track_b !== undefined) B = await versioned(store, await target(store, { module: a.module_b, track: a.track_b, chain: a.chain_b }, false), undefined);
+      else if (a.version_b !== undefined) B = await versioned(store, A.base, a.version_b);
+      else throw new ToolError('give B: version_b (another version of the same module), module_b, track_b and chain_b, or code (a draft)');
+      if (A.t.src.hash === B.src.hash && !a.params_b) throw new ToolError('A and B are the same module at the same params: nothing to compare');
+      const label = (x: Target, v: number | null) => `${x.src.title}${v ? ` v${v}` : ''}`;
+      const names: [string, string] = [label(A.t, A.v), label(B, B.v ?? null)];
+      if (names[0] === names[1]) names[1] += ' (B)';
+      const role = store.studio.helloOfKind(A.t.src.address)?.role ?? 'instrument';
+      await show(store, A.base, role, { running: 'comparing' });
+      let c;
+      try {
+        c = await compareModules(opener(store, A.t), opener(store, B), names, {
+          ...(a.notes !== undefined ? { notes: (a.notes as unknown[]).map((n) => intIn(n, 0, 127, 'note')) } : {}),
+          ...(a.input !== undefined ? { input: oneOf(a.input, ['mix', 'noise', 'sine'] as const, 'input') } : {}),
+          ...(a.seconds !== undefined ? { seconds: numIn(a.seconds, 0.5, 8, 'seconds') } : {}),
+          ...(a.params !== undefined ? { paramsA: paramsOf(a.params) } : {}),
+          ...(a.params_b !== undefined ? { paramsB: paramsOf(a.params_b) } : a.params !== undefined ? { paramsB: paramsOf(a.params) } : {}),
+        });
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        await show(store, A.base, role, { error: msg });
+        throw new ToolError(`compare failed: ${msg}`);
+      }
+      const { audio, ...view } = c;
+      await show(store, A.base, role, { compare: view });
+      const want = Array.isArray(a.attach) ? a.attach : [];
+      const media: Media[] = [];
+      if (want.includes('audio')) {
+        const gap = new Float32Array(Math.round(0.4 * 48000) * 2), both = new Float32Array(audio.a.length + gap.length + audio.b.length);
+        both.set(audio.a); both.set(audio.b, audio.a.length + gap.length);
+        media.push({ type: 'audio', mime: 'audio/wav', data: toBase64(encodeWav(both, 48000, 's16')), caption: `${names[0]} (A), then ${names[1]} (B) gain-matched, ${c.scenario}` });
+      }
+      const brief = (x: typeof view.a) => ({ module: x.name, rms_dbfs: x.rms_dbfs, peak_dbfs: x.peak_dbfs, crest_db: x.crest_db, width: x.width });
+      return attach({ ...view, a: brief(view.a), b: brief(view.b) }, media);
     },
   },
 ];

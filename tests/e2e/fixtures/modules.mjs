@@ -73,13 +73,13 @@ runDevice({
   },
 });`;
 
-/** The four patches that make FUZZSAW clean: band-limited saw, centred, an envelope release, a smoothed LEVEL. */
+/** The patches that make FUZZSAW clean: band-limited saw, centred, an envelope release, a smoothed LEVEL, oldest-first voice stealing. */
 export const FUZZSAW_FIXES = [
   { old_text: 'const { runDevice, Svf, Smoother } = wubl;', new_text: 'const { runDevice, Svf, Smoother, Osc, Adsr, midiToHz } = wubl;' },
-  { old_text: "({ note: -1, phase: 0, on: false, env: 0 })", new_text: "({ note: -1, osc: new Osc(), on: false, env: Object.assign(new Adsr(sampleRate), { attack: 0.003, release: 0.08, sustain: 1 }) })" },
+  { old_text: "({ note: -1, phase: 0, on: false, env: 0 })", new_text: "({ note: -1, age: 0, osc: new Osc(), on: false, env: Object.assign(new Adsr(sampleRate), { attack: 0.003, release: 0.08, sustain: 1 }) })" },
   { old_text: 'noteOn(note) { const v = voices.find((x) => !x.on) ?? voices[0]; v.note = note; v.on = true; v.env = 1; },\n      noteOff(note) { for (const v of voices) if (v.note === note) { v.on = false; v.env = 0; } },\n      panic() { for (const v of voices) { v.on = false; v.env = 0; } filter.reset(); },\n      param(id, value) { if (id === \'cutoff\') cutoff.target = value; else if (id === \'level\') level = value; },',
-    new_text: 'noteOn(note) { const v = voices.find((x) => !x.env.active) ?? voices[0]; v.note = note; v.on = true; v.env.gate(true); },\n      noteOff(note) { for (const v of voices) if (v.note === note && v.on) { v.on = false; v.env.gate(false); } },\n      panic() { for (const v of voices) { v.on = false; v.env.kill(); } filter.reset(); },\n      param(id, value) { if (id === \'cutoff\') cutoff.target = value; else if (id === \'level\') level.target = value; },' },
-  { old_text: 'let level = 0.5;', new_text: 'const level = new Smoother(0.5, 15, sampleRate);' },
+    new_text: 'noteOn(note) { const v = voices.find((x) => !x.env.active) ?? voices.reduce((a, b) => (a.age < b.age ? a : b)); v.note = note; v.age = ++clock; v.on = true; v.env.gate(true); },\n      noteOff(note) { for (const v of voices) if (v.note === note && v.on) { v.on = false; v.env.gate(false); } },\n      panic() { for (const v of voices) { v.on = false; v.env.kill(); } filter.reset(); },\n      param(id, value) { if (id === \'cutoff\') cutoff.target = value; else if (id === \'level\') level.target = value; },' },
+  { old_text: 'let level = 0.5;', new_text: 'const level = new Smoother(0.5, 15, sampleRate);\n    let clock = 0;' },
   { old_text: "            if (v.env <= 0) continue;\n            any = true;\n            v.phase += 440 * Math.pow(2, (v.note - 69) / 12) / sampleRate;\n            if (v.phase >= 1) v.phase -= 1;\n            s += v.phase * v.env;",
     new_text: "            if (!v.env.active) continue;\n            any = true;\n            s += v.osc.next(midiToHz(v.note), sampleRate, 0) * v.env.next();" },
   { old_text: 'if (!any) continue;', new_text: 'if (!any) { filter.reset(); continue; }' },
