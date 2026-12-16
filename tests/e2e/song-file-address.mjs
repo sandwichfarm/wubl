@@ -10,6 +10,7 @@
 //   B  offline: every relay WebSocket is closed and every blob fetch aborted. A fresh profile opens a .wubl.zip
 //      written here (fflate): the address is tried first and fails, the copy in the zip is verified and mounted, the
 //      module says it plays the copy saved with the song, and a note on track 1 reaches the master meter.
+//   B2 offline, the zip saved in A: plays from its copy the same way.
 //   C  offline, a zip whose blob was changed in place: refused on open (the blob does not match its name).
 //   D  offline, a zip whose manifest signature was changed (blobs intact): opens, but the module stays stopped.
 //   E  offline, a zip whose manifest is validly signed by someone else: opens, but the module stays stopped.
@@ -158,14 +159,26 @@ try {
   check('B: the status bar says so too', flashes.some((f) => /FUZZSAW plays the copy saved with the song/.test(f)), flashes.join(' | '));
   const peak = await notePeak(b.page);
   check('B: a note reaches the master meter', peak > 0.01, peak.toFixed(3));
-  await b.page.evaluate(() => { const s = window.__wubl; s.pick(0); s.selectModule(0); });
+  await b.page.evaluate(() => {
+    const s = window.__wubl;
+    s.pick(0); s.selectModule(0);
+    s.setLayout((l) => ({ ...l, bottom: { ...l.bottom, open: true, view: 'chain' } }));
+  });
   await b.page.waitForTimeout(300);
-  const badge = await b.page.locator('[data-from-copy]').count();
-  check('B: the module card and the inspector show it', badge > 0, `${badge} marks`);
+  check('B: the module card shows a COPY mark', (await b.page.locator('i.copy[data-from-copy]').count()) > 0);
+  check('B: the inspector says it plays the copy', (await b.page.locator('.note[data-from-copy]').count()) > 0);
   check('B: the module text never says napplet', !/napplet/i.test(`${bDev?.note} ${flashes.join(' ')}`));
   await shot(b.page, 'open-address-offline');
   check('B: no page errors', b.errors.length === 0, b.errors.slice(0, 2).join(' | '));
   await b.context.close();
+
+  // B2: offline, the zip the studio saved in A opens and plays from its copy too.
+  const b2 = await profile(browser, url, { online: false });
+  await openFile(b2.page, savedPath);
+  await waitStatus(b2.page, 'streaming');
+  const b2Dev = await deviceOf(b2.page);
+  check('B2: the zip saved in A plays offline from its copy', b2Dev?.name === 'FUZZSAW' && /copy saved with the song/.test(b2Dev?.note ?? ''), b2Dev?.note);
+  await b2.context.close();
 
   // C: a blob changed in place is refused when the file opens.
   const tampered = new Uint8Array(blob); tampered[tampered.length - 20] ^= 1;
