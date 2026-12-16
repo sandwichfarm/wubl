@@ -50,6 +50,10 @@ if (process.isMainFrame) {
     },
     apiAbort(id) { apiListeners.delete(id); return ipcRenderer.invoke('chatgpt:api-abort', id); },
   });
+  contextBridge.exposeInMainWorld('wublEdit', {
+    /** The window's own copy, cut, paste or select all, for the studio's right-click menu. */
+    run(action) { return ipcRenderer.invoke('edit:run', action); },
+  });
   let answering = false;
   contextBridge.exposeInMainWorld('wublAgent', {
     /** Turn the local MCP endpoint on (with the studio's tool list) or off. Resolves to { url, token } or null. */
