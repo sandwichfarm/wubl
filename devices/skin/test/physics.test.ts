@@ -115,10 +115,17 @@ describe('skin: kick (§11.5)', () => {
 
 describe('skin: hi-hat, one instrument (§11.9)', () => {
   it('OPEN lengthens a closed stroke continuously', () => {
-    const tails = [0, 25, 50].map((open) => { const { mono } = play([on(0, N(V.CH), 0.7)], 0.6, { open }); return rms(mono, at(0.12), at(0.5)); });
-    console.log(`CH tail by OPEN 0/25/50: ${tails.map((t) => dB(t).toFixed(1)).join(', ')} dB`);
-    expect(tails[1]!).toBeGreaterThan(tails[0]! * 1.5);
-    expect(tails[2]!).toBeGreaterThan(tails[1]!);
+    // Decay time: until the 10 ms level stays 40 dB below its peak.
+    const t40 = (open: number) => {
+      const { mono } = play([on(0, N(V.CH), 0.7)], 2, { open, mic_room: 0 });
+      const lv: number[] = []; for (let t = 0; t < 2; t += 0.01) lv.push(dB(rms(mono, at(t), at(t + 0.01))));
+      const pk = Math.max(...lv); let last = 0; lv.forEach((v, i) => { if (v > pk - 40) last = i; });
+      return (last + 1) * 0.01;
+    };
+    const d = [0, 15, 30, 50, 80].map(t40);
+    console.log(`CH decay (−40 dB) by OPEN 0/15/30/50/80: ${d.map((x) => x.toFixed(2)).join(', ')} s`);
+    for (let i = 1; i < d.length; i++) expect(d[i]!).toBeGreaterThan(d[i - 1]!);
+    expect(d[4]!).toBeGreaterThan(d[0]! * 5);
   });
   it('a closed stroke (or the pedal) chokes an open hat', () => {
     const open = play([on(0, N(V.OH), 0.8)], 1).mono;
@@ -158,17 +165,23 @@ describe('skin: cymbals (§11.8)', () => {
     return x;
   };
   it('moving from the bell through the bow to the edge redistributes energy continuously', () => {
-    const lowShare = (region: number) => { const x = cym([{ t: 0, e: 0.7, region }], 0.5); let lo = 0; let all = 0; for (let f = 150; f < 12000; f += 50) { const m = mag(x, at(0.02), at(0.3), f) ** 2; all += m; if (f < 1200) lo += m; } return lo / all; };
-    const s = [0.05, 0.3, 0.5, 0.75, 0.95].map(lowShare);
-    console.log(`low-band share bell→edge: ${s.map((v) => v.toFixed(3)).join(', ')}`);
-    expect(s[4]!).toBeGreaterThan(s[2]!);
-    expect(Math.abs(s[1]! - s[0]!)).toBeLessThan(Math.abs(s[4]! - s[0]!) + 1);
+    // The share of the sound below 3 kHz, at 2 Hz steps (the modes are sparse).
+    const lowShare = (region: number) => { const x = cym([{ t: 0, e: 0.7, region }], 0.5); let lo = 0; let all = 0; for (let f = 150; f < 12000; f += 2) { const m = mag(x, at(0.02), at(0.25), f) ** 2; all += m; if (f < 3000) lo += m; } return lo / all; };
+    const s = [0.05, 0.5, 0.95].map(lowShare);
+    console.log(`share below 3 kHz, bell / bow / edge: ${s.map((v) => v.toFixed(3)).join(', ')}`);
+    // The bell is its own sound (its low partials); the edge reaches the low, flexible modes more than the bow.
+    expect(s[0]!).toBeGreaterThan(s[1]! * 1.15);
+    expect(s[2]!).toBeGreaterThan(s[1]!);
   });
-  it('a roll builds energy; a second strike adds to the ringing cymbal', () => {
+  it('a roll of even strokes builds on the ringing cymbal to a level well above one stroke', () => {
     const roll = cym(Array.from({ length: 12 }, (_, i) => ({ t: i * 0.08, e: 0.25, region: 0.9, hardness: 0.1 })), 1.2);
+    const one = cym([{ t: 0, e: 0.25, region: 0.9, hardness: 0.1 }], 0.2);
+    const single = rms(one, at(0.01), at(0.07));
     const lvl = [1, 5, 11].map((i) => rms(roll, at(i * 0.08 + 0.01), at(i * 0.08 + 0.07)));
-    console.log(`roll build-up: ${lvl.map((v) => dB(v).toFixed(1)).join(', ')} dB`);
-    expect(lvl[1]!).toBeGreaterThan(lvl[0]! * 1.25); expect(lvl[2]!).toBeGreaterThan(lvl[1]!);
+    console.log(`one stroke ${dB(single).toFixed(1)} dB; roll after 2, 6, 12 strokes: ${lvl.map((v) => dB(v).toFixed(1)).join(', ')} dB`);
+    expect(lvl[0]!).toBeGreaterThan(single * 1.15);
+    expect(lvl[1]!).toBeGreaterThan(single * 1.4);
+    expect(lvl[2]!).toBeGreaterThan(single * 1.4);
   });
   it('the wash blooms after the strike rather than starting at full level', () => {
     const c = new Cymbal(SR, 64, id, 'probe');

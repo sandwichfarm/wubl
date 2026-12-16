@@ -61,7 +61,7 @@ export function createSkin(sampleRate: number) {
   // ---- configuration ----
   let implement: Implement = kit.implement;
   /** Output trims per source, measured so each voice at full velocity peaks near the same level. */
-  const trims = { kick: 0.25, snare: 0.185, brush: 0.6, tom: 0.145, hat: 0.24, ride: 1.6, crash: 2.2, sus: 8, perc: 1 };
+  const trims = { kick: 0.25, snare: 0.185, brush: 1.6, tom: 0.145, hat: 0.85, ride: 3.4, crash: 6, sus: 30, perc: 1 };
   let dirtyKit = true; let dirtyMix = true;
 
   const drumCfg = (d: DrumSpec, o: { tune?: number; depth?: number; metal?: number; ring?: number; damp?: number; size?: number }, modes: number, extra: Partial<DrumConfig> = {}): DrumConfig => {
@@ -104,7 +104,7 @@ export function createSkin(sampleRate: number) {
     const decay = p.cym_decay! / 100;
     ride.configure({ inch: kit.ride.inch * csize, bright: bright(kit.ride.bright), t60: kit.ride.t60 * (1 - 0.25 * age), bell: kit.ride.bell, trash: clamp01(kit.ride.trash + 0.4 * age), modes: cm }, decay);
     crash.configure({ inch: kit.crash.inch * csize, bright: bright(kit.crash.bright), t60: kit.crash.t60 * (1 - 0.25 * age), bell: kit.crash.bell, trash: clamp01(kit.crash.trash + 0.4 * age), modes: cm }, decay);
-    sus.configure({ inch: 18 * csize, bright: bright(0.4), t60: 6, bell: 0.25, trash: 0, modes: cm }, decay);
+    sus.configure({ inch: 18 * csize, bright: bright(0.7), t60: 6, bell: 0.25, trash: 0, modes: cm }, decay);
     hat.configure({ inch: kit.hat.inch * Math.pow(2, (p.hat_size! / 100) * 0.2), weight: Math.max(-1, Math.min(1, kit.hat.weight + p.hat_weight! / 100)), bright: bright(kit.hat.bright), modes: hm, pressure: p.hat_press! / 100 });
     wood.configure(kit.wood.hz * (1 - 0.1 * warmth), kit.wood.t60 * (1 + 0.3 * age), kit.wood.hollow);
     shaker.configure({ grains: p.sh_grains! / 100, size: kit.shaker.size, shell: clamp01(kit.shaker.shell + (p.sh_shell! - 40) / 100) });
@@ -131,7 +131,11 @@ export function createSkin(sampleRate: number) {
   // ---- the hi-hat foot ----
   /** Whether the foot is at the OPEN baseline (after a CH or a pedal), so OPEN moves it. */
   let hatAtBase = true;
-  function hatBase(): void { if (hatAtBase) hat.foot((p.open! / 100) * 0.8, 0.15); }
+  function hatBase(): void {
+    if (!hatAtBase) return;
+    // A silent hat is simply set where the foot rests; a sounding one glides there.
+    if (!awake[O.hat]) hat.place((p.open! / 100) * 0.8); else hat.foot((p.open! / 100) * 0.8, 0.15);
+  }
 
   // ---- events ----
   const fx = new Map<number, Record<string, number>>();
@@ -200,7 +204,8 @@ export function createSkin(sampleRate: number) {
         if (open) { hatAtBase = false; hat.foot(Math.max((p.open! / 100) * 0.8, 0.72), 0.7); }
         else { hatAtBase = true; hat.foot((p.open! / 100) * 0.8, 0.95); }
         const region = r >= 0 ? r : a === 'BELL' ? 0.05 : open || a === 'ACCENT' || a === 'EDGE' ? 0.92 : 0.38;
-        hat.strike(e * (implement === 'BRUSHES' ? 0.6 : 1), implement === 'BRUSHES' ? 0.3 : hard, region, st.seed);
+        // A pair of plates under the stick: the clash compresses the range a single head would have.
+        hat.strike(Math.pow(e, 0.75) * (implement === 'BRUSHES' ? 0.6 : 1), implement === 'BRUSHES' ? 0.3 : hard, region, st.seed);
         wake(O.hat);
         break;
       }
@@ -359,7 +364,7 @@ export function createSkin(sampleRate: number) {
         // The kick's air reaches the snare's bottom head and buzzes its wires even when it is not played.
         if (awake[O.snare] || awake[O.brush] || coup * Math.abs(pressure) > 1e-6) {
           if (!awake[O.snare]) awake[O.snare] = 1;
-          const y = snare.process(awake[O.brush] ? brush.drive : 0, coup * pressure * 0.5);
+          const y = snare.process(awake[O.brush] ? brush.drive * 2.5 : 0, coup * pressure * 0.5);
           const w = snare.wiresProcess(coup * pressure * 0.3);
           const bd = awake[O.brush] ? brush.direct * trims.brush : 0;
           const top = snare.head + snare.rimOut + bd;

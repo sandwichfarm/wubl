@@ -84,10 +84,10 @@ export class Cymbal {
       // Plate modes crowd together upwards; spacing jittered per instrument.
       const u = (k + 0.5 + 0.45 * id.bipolar(`${this.name}-f`, k)) / this.maxModes;
       let hz = fLo + (fHi - fLo) * Math.pow(Math.max(0, u), 1.45);
-      const isBell = k % Math.max(2, Math.floor(this.maxModes / nb)) === 1 && hz < 2600;
-      if (isBell) hz = (620 + 900 * (k / this.maxModes)) * (14 / inch) * (1 + 0.3 * c.bell);
-      const t = c.t60 * decay * Math.pow(fLo / hz, 0.32 + 0.25 * (1 - c.bright)) * (isBell ? 1.8 : 1) * (1 + id.spread(`${this.name}-t`, k, 0.12));
-      const g = Math.pow(hz / fLo, -0.35 + 0.25 * c.bright) * (0.8 + 0.4 * id.unit(`${this.name}-g`, k));
+      const isBell = k % Math.max(2, Math.floor(this.maxModes / nb)) === 1;
+      if (isBell) hz = 640 * (1 + 4 * (k / this.maxModes)) * Math.sqrt(16 / inch) * (1 + 0.3 * c.bell);
+      const t = c.t60 * decay * Math.pow(fLo / hz, 0.16 + 0.16 * (1 - c.bright)) * (isBell ? 1.8 : 1) * (1 + id.spread(`${this.name}-t`, k, 0.12));
+      const g = Math.pow(hz / fLo, -0.15 + 0.25 * c.bright) * radiation(hz, 2200 + 1000 * c.bright) * (isBell ? 3 : 1) * (0.8 + 0.4 * id.unit(`${this.name}-g`, k));
       this.hz[k] = hz; this.t60[k] = Math.max(0.03, t); this.gain[k] = k < n ? g : 0;
       this.wave[k] = 1.2 + 9 * Math.sqrt(hz / fHi) * (1 + 0.2 * id.bipolar(`${this.name}-w`, k));
       this.phase[k] = id.unit(`${this.name}-p`, k);
@@ -120,7 +120,7 @@ export class Cymbal {
     this.aim(s.region);
     const e = clamp01(s.energy);
     // A tip is short and bright; the shoulder of the stick on the edge is broader; a mallet is soft.
-    this.exc.strike(e, { hardness: clamp01(s.hardness), contactMs: 0.25 + 0.6 * (1 - clamp01(s.hardness)) + 0.25 * clamp01(s.region) });
+    this.exc.strike(e, { hardness: clamp01(s.hardness), contactMs: 0.1 + 0.25 * Math.pow(1 - e, 1.5) + 0.8 * Math.pow(1 - clamp01(s.hardness), 2) + 0.15 * clamp01(s.region) });
     this.rng.seed(s.seed);
   }
 
@@ -148,7 +148,7 @@ export class Cymbal {
         const u = valueNoise(this.rollSeed, k * 0.37);
         const prog = Math.min(1, this.rollT / (this.rollRise * this.sampleRate));
         const lvl = this.rollTarget * (0.04 + 0.96 * prog * prog) * (1 + 0.12 * u) * (k % 2 ? 0.93 : 1);
-        this.strike({ energy: lvl, hardness: 0.04, region: 0.86 + 0.06 * (k % 2), seed: this.rollSeed + k });
+        this.strike({ energy: lvl, hardness: 0.2, region: 0.86 + 0.06 * (k % 2), seed: this.rollSeed + k });
         this.rollNext += Math.round(this.sampleRate / (13.5 + 1.5 * u));
       }
       this.rollT++;
@@ -158,7 +158,7 @@ export class Cymbal {
     // Bloom: the wash follows the energy, rising slower than it falls.
     if (++this.tick >= 32) {
       this.tick = 0;
-      this.washT = this.choked ? 0 : this.washK * Math.sqrt(this.bank.energy()) * 0.02;
+      this.washT = this.choked ? 0 : this.washK * Math.sqrt(this.bank.energy()) * 0.05;
     }
     this.wash += (this.washT - this.wash) * (this.washT > this.wash ? this.washUp : this.washDn) / 32;
     if (this.wash < 1e-8 && this.washT === 0) this.wash = 0;
@@ -190,6 +190,13 @@ export interface HatConfig {
   /** Foot pressure when closed, 0–1. */
   readonly pressure: number;
 }
+
+/**
+ * How well a mode radiates. A thin bronze plate below its coincidence frequency (a few kHz) moves air
+ * poorly: the low modes ring in the metal but are quiet in the room, which is why a cymbal sounds
+ * bright though its lowest modes sit near 200 Hz.
+ */
+export function radiation(hz: number, fc: number): number { const q = Math.pow(hz / fc, 1.5); return q / (1 + q); }
 
 /** The hi-hat: one pair of cymbals with a continuous opening (§11.9). */
 export class HiHat {
@@ -232,10 +239,10 @@ export class HiHat {
       // Two cymbals: every other mode belongs to the bottom one, a few percent apart.
       const u = (k + 0.5 + 0.45 * id.bipolar('hat-f', k)) / this.maxModes;
       const hz = (fLo + (fHi - fLo) * Math.pow(Math.max(0, u), 1.3)) * (k % 2 ? 1.035 : 1);
-      const t = (1.6 + 0.6 * c.bright - 0.5 * c.weight) * Math.pow(fLo / hz, 0.3) * (1 + id.spread('hat-t', k, 0.1));
+      const t = (1.6 + 0.6 * c.bright - 0.5 * c.weight) * Math.pow(fLo / hz, 0.15) * (1 + id.spread('hat-t', k, 0.1));
       this.hz[k] = hz; this.t60[k] = Math.max(0.05, t);
       this.wave[k] = 1 + 8 * Math.sqrt(hz / fHi); this.phase[k] = id.unit('hat-p', k);
-      this.bank.setMode(k, hz, this.t60[k]!, k < n ? Math.pow(hz / fLo, -0.25 + 0.2 * c.bright) * (0.8 + 0.4 * id.unit('hat-g', k)) : 0);
+      this.bank.setMode(k, hz, this.t60[k]!, k < n ? Math.pow(hz / fLo, -0.1 + 0.2 * c.bright) * radiation(hz, 3000 + 1000 * c.bright) * (0.8 + 0.4 * id.unit('hat-g', k)) : 0);
     }
     this.bank.active = n;
     this.pressure = clamp01(c.pressure);
@@ -260,15 +267,21 @@ export class HiHat {
     this.foot(0, 0.25 + 0.75 * clamp01(speed));
   }
 
+  /** Set the opening at once (the hat is silent: nothing to hear of the move). */
+  place(opening: number): void { this.opening = this.target = clamp01(opening); this.updateDamp(true); }
+
   /** Close and reopen at once: the splash. */
   splash(speed: number): void { this.splashBack = this.opening > 0.25 ? this.opening : Math.max(0.6, this.target); this.foot(0, speed); }
 
   /** A stick on the top cymbal at `region` (0 bell … 1 edge, where the shank meets it). */
   strike(energy: number, hardness: number, region: number, seed: number): void {
     const r = clamp01(region);
-    for (let k = 0; k < this.n; k++) this.bank.setDrive(k, Math.sin(Math.PI * (r * this.wave[k]! + this.phase[k]!)) * (1 + 0.8 * r * Math.max(0, 1 - k / (0.4 * this.n))));
     const e = clamp01(energy);
-    this.exc.strike(e, { hardness: clamp01(hardness), contactMs: 0.45 + 2.5 * (1 - clamp01(hardness)) + 0.5 * r });
+    // A hard stroke flexes the whole cymbal (the low modes) and drives it into the bottom one; a light
+    // one only sets the top's surface ringing.
+    const flex = 0.8 * r + 2.5 * e * e;
+    for (let k = 0; k < this.n; k++) this.bank.setDrive(k, Math.sin(Math.PI * (r * this.wave[k]! + this.phase[k]!)) * (1 + flex * Math.max(0, 1 - k / (0.4 * this.n))));
+    this.exc.strike(e, { hardness: clamp01(hardness), contactMs: 0.12 + 0.25 * Math.pow(1 - e, 1.5) + 0.8 * Math.pow(1 - clamp01(hardness), 2) + 0.15 * r });
     this.rng.seed(seed);
   }
 
@@ -276,7 +289,7 @@ export class HiHat {
     // Closed and pressed: a few tens of ms; open: the cymbals ring on.
     const g = this.opening;
     const closed = 0.012 + 0.05 * (1 - this.pressure);
-    const d = closed + (1 - closed) * smoothstep(g / 0.7);
+    const x = Math.min(1, g / 0.7); const d = closed + (1 - closed) * (1 - (1 - x) * (1 - x));
     if (force || Math.abs(d - this.damp) > 0.03 * Math.max(0.05, this.damp)) { this.damp = d; this.bank.damp(d); }
   }
 
@@ -289,8 +302,8 @@ export class HiHat {
       if (this.opening === 0 && before > 0) {
         // The cymbals meet: the chick, as hard as the foot came down.
         const speed = Math.max(0, Math.min(1, (step * this.sampleRate - 12) / 50));
-        this.strike(0.35 * speed, 0.55, 0.95, (this.rng.unit() * 4294967296) >>> 0);
-        this.mech.trigger({ level: 0.05 * speed, hz: 1500, q: 0.9, decay: 0.03, click: 0.5, thumpHz: 0 }, 77);
+        this.strike(0.9 * speed, 0.55, 0.95, (this.rng.unit() * 4294967296) >>> 0);
+        this.mech.trigger({ level: 0.15 * speed, hz: 1500, q: 0.9, decay: 0.03, click: 0.5, thumpHz: 0 }, 77);
         if (this.splashBack >= 0) { this.foot(this.splashBack, 0.8); this.splashBack = -1; }
       }
     }
@@ -304,7 +317,8 @@ export class HiHat {
     if (ex > 0 || this.sizz > 0) {
       this.sizz = Math.max(this.sizz * 0.9985, ex);
       if (this.sizz < 1e-8) this.sizz = 0;
-      const nz = this.rng.bipolar() * this.sizz * 30 * (1 - this.opening);
+      // Pressed shut the plates mostly damp each other; half open they clash freely (the slosh).
+      const nz = this.rng.bipolar() * this.sizz * (1.2 + 6 * Math.sin(Math.PI * Math.min(1, this.opening / 0.6)));
       s = this.s1.process(nz) + 0.6 * this.s2.process(nz);
       this.quietN = 0;
     } else if (!this.s1.quiet) {
