@@ -27,6 +27,7 @@ import { COMPOSE_TOOLS } from './tools-compose.ts';
 import { outputLabel, RETURN_TOOLS } from './tools-structure.ts';
 import { WORKBENCH_TOOLS } from './tools-workbench.ts';
 import { SOUND_READ, SOUND_TOOLS } from './tools-sound.ts';
+import { PERFORMANCE_TOOLS, performanceOut } from './tools-performance.ts';
 import { bindReturns, busesOut, CHAIN_ARG, chain0, chainLabel, chainWords, latencyMs, moduleIn, sendsOut, setStrip, STRIP_ARG, stripOut } from './routing.ts';
 
 export { ToolError, type AgentTool, type JsonSchema, type Media } from './args.ts';
@@ -74,6 +75,19 @@ async function waitStreaming(store: Store, track: number, chain: number, ms = 60
   }
 }
 
+/** write_clip's per-note values: `{ id: value }` (note fx ids or `p:<param>`), as read_clip shows them. */
+function noteFxIn(v: unknown, i: number): { fx?: { id: string; value: number }[] } {
+  if (v === undefined || v === null) return {};
+  if (typeof v !== 'object' || Array.isArray(v)) throw new ToolError(`note ${i + 1} fx must be an object { id: value }`);
+  const fx = Object.entries(v as Record<string, unknown>).map(([id, value]) => {
+    if (!id || id.length > 64) throw new ToolError(`note ${i + 1} fx: bad id "${id}"`);
+    if (typeof value !== 'number' || !Number.isFinite(value)) throw new ToolError(`note ${i + 1} fx ${id} must be a number`);
+    return { id, value };
+  });
+  if (fx.length > 32) throw new ToolError(`note ${i + 1}: at most 32 fx`);
+  return fx.length ? { fx } : {};
+}
+
 const SEND = { type: ['object', 'null'], properties: { db: { type: ['number', 'null'], minimum: -70, maximum: 6 }, pre: { type: 'boolean' } }, additionalProperties: false };
 
 const installed = (store: Store, r: Awaited<ReturnType<Store['loadBytes']>>) => (r.ok
@@ -117,7 +131,7 @@ export const TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'describe_module',
-    description: `List a module's parameters (id, range, unit, options, current value) and pages. chain 0 is the instrument, 1–${MAX_CHAIN} the effects. track is a track from 1, a return "A".."H" or "master" (effects only: chain 1–${MAX_CHAIN}).`,
+    description: `List a module's parameters (id, range, unit, options, current value) and pages. chain 0 is the instrument, 1–${MAX_CHAIN} the effects. track is a track from 1, a return "A".."H" or "master" (effects only: chain 1–${MAX_CHAIN}). note_fx: per-note values the instrument takes (write_pattern fx sets them per note). performance (instruments that describe themselves): the current model and identity, range (comfortable part too), articulations (articulation_fx: the note fx that asks for one), expression controls, performer modes (and the current one), physical polyphony, and reports: true when it reports what it inferred, adjusted or could not play (check_performance).`,
     inputSchema: obj({ track: CHAIN_ARG, chain: { type: 'integer', minimum: 0, maximum: MAX_CHAIN } }, ['track', 'chain']),
     readOnly: true,
     run(store, a) {
@@ -128,6 +142,11 @@ export const TOOLS: readonly AgentTool[] = [
         module: ref.kind, title: h.name, role: h.role,
         params: h.params.map((p) => ({ id: p.id, name: p.name, min: p.min, max: p.max, value: store.paramValue(ref, p), ...(p.unit ? { unit: p.unit } : {}), ...(p.options ? { options: p.options } : {}) })),
         pages: h.pages.map((pg) => ({ name: pg.name, params: pg.params })),
+        ...(h.noteFx?.length ? { note_fx: h.noteFx.map((f) => ({ id: f.id, name: f.name, min: f.min, max: f.max, default: f.default, ...(f.options ? { options: f.options } : {}), ...(f.unit ? { unit: f.unit } : {}) })) } : {}),
+        ...((): { performance?: unknown } => {
+          const perf = performanceOut(h, (id) => { const p = h.params.find((x) => x.id === id); return p ? store.paramValue(ref, p) : undefined; });
+          return perf ? { performance: perf } : {};
+        })(),
       };
     },
   },
@@ -190,11 +209,11 @@ export const TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'write_clip',
-    description: 'Write the notes of a clip in a track\'s slot, making the clip if the slot is empty. Notes start and last in beats (quarter notes) from the clip start; pitch is MIDI 0–127 (drums: 36 + voice); velocity 0–1. Replaces the clip\'s notes.',
+    description: 'Write the notes of a clip in a track\'s slot, making the clip if the slot is empty. Notes start and last in beats (quarter notes) from the clip start; pitch is MIDI 0–127 (drums: 36 + voice); velocity 0–1; fx (optional) per-note values by id: the instrument\'s note fx (describe_module note_fx; an option\'s index) or p:PARAM to lock a param on that note, as read_clip shows them. Replaces the clip\'s notes.',
     inputSchema: obj({
       track: { type: 'integer', minimum: 1, maximum: MAX_TRACKS }, slot: { type: 'integer', minimum: 1, maximum: SCENES },
       bars: { type: 'integer', minimum: 1, maximum: 16 },
-      notes: { type: 'array', maxItems: 1024, items: obj({ start: { type: 'number', minimum: 0 }, length: { type: 'number', exclusiveMinimum: 0 }, pitch: { type: 'integer', minimum: 0, maximum: 127 }, velocity: { type: 'number', minimum: 0, maximum: 1 } }, ['start', 'length', 'pitch']) },
+      notes: { type: 'array', maxItems: 1024, items: obj({ start: { type: 'number', minimum: 0 }, length: { type: 'number', exclusiveMinimum: 0 }, pitch: { type: 'integer', minimum: 0, maximum: 127 }, velocity: { type: 'number', minimum: 0, maximum: 1 }, fx: { type: 'object', additionalProperties: { type: 'number' } } }, ['start', 'length', 'pitch']) },
     }, ['track', 'slot', 'bars', 'notes']),
     run(store, a) {
       const track = track0(a.track);
@@ -207,7 +226,7 @@ export const TOOLS: readonly AgentTool[] = [
         const tick = Math.round(numIn(n.start, 0, bars * 4, `note ${i + 1} start`) * PPQ);
         if (tick >= len) throw new ToolError(`note ${i + 1} starts at or after the clip's end (${bars * 4} beats)`);
         const dur = Math.max(1, Math.min(len - tick, Math.round(numIn(n.length, 0.001, 64, `note ${i + 1} length`) * PPQ)));
-        return { tick, dur, pitch: intIn(n.pitch, 0, 127, `note ${i + 1} pitch`), vel: n.velocity === undefined ? 0.8 : numIn(n.velocity, 0, 1, `note ${i + 1} velocity`) };
+        return { tick, dur, pitch: intIn(n.pitch, 0, 127, `note ${i + 1} pitch`), vel: n.velocity === undefined ? 0.8 : numIn(n.velocity, 0, 1, `note ${i + 1} velocity`), ...noteFxIn(n.fx, i) };
       });
       notes.sort((x, y) => x.tick - y.tick || x.pitch - y.pitch);
       if (!store.project.tracks[track]!.slots[slot]) store.createClip(track, slot, bars);
@@ -225,7 +244,7 @@ export const TOOLS: readonly AgentTool[] = [
     run(store, a) {
       const c = store.project.tracks[track0(a.track)]!.slots[slot0(a.slot)];
       if (!c) return { empty: true };
-      return { name: c.name, bars: c.lengthTicks / TICKS_PER_BAR, notes: c.notes.map((n) => ({ start: beats(n.tick), length: beats(n.dur), pitch: n.pitch, velocity: n.vel })), ...(c.audio ? { audio: audioOut(store, c) } : {}) };
+      return { name: c.name, bars: c.lengthTicks / TICKS_PER_BAR, notes: c.notes.map((n) => ({ start: beats(n.tick), length: beats(n.dur), pitch: n.pitch, velocity: n.vel, ...(n.fx?.length ? { fx: Object.fromEntries(n.fx.map((f) => [f.id, f.value])) } : {}) })), ...(c.audio ? { audio: audioOut(store, c) } : {}) };
     },
   },
   {
@@ -302,6 +321,7 @@ export const TOOLS: readonly AgentTool[] = [
   ...WORKBENCH_TOOLS,
   ...PROPOSAL_TOOLS,
   ...SOUND_TOOLS,
+  ...PERFORMANCE_TOOLS,
 ];
 
 /** Run a tool by name; errors come back as `{ error }` so every adapter can hand them to the agent. */

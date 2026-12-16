@@ -2,7 +2,7 @@
 // never routed to the mixer); in unit tests it is the device core in-process. Either way the module only sees the
 // protocol: configure, then render calls with events and (for effects) input.
 
-import type { DeviceEvent, Hello } from '@wubl/protocol';
+import type { DeviceEvent, Hello, ReportMessage } from '@wubl/protocol';
 
 export const SR = 48000;
 /** Frames per render call while testing (the protocol allows up to 8192): fewer round trips, steadier timing. */
@@ -16,6 +16,8 @@ export interface Driver {
   reset(): Promise<void>;
   /** Render `frames` (≤ 8192) from absolute frame `t0`; event times are absolute. `input` is interleaved stereo for effects. */
   render(t0: number, frames: number, events: readonly DeviceEvent[], input?: Float32Array): Promise<Rendered>;
+  /** Protocol 0.5: the reports the module sent since the last call (validated; none unless it declared reports). */
+  reports?(): ReportMessage[];
   close(): void;
 }
 

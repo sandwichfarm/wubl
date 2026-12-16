@@ -156,7 +156,7 @@ describe('QUALITY (§16.1)', () => {
 
   it('…and the wind reports the same performance at every tier', () => {
     const phrase = [{ t: 100, kind: 'on' as const, note: 62, vel: 0.95 }, { t: SR * 9, kind: 'off' as const, note: 62 }];
-    const reports = [0, 2].map((q) => { wind.reports.length = 0; renderDevice(wind, phrase, { seconds: 9.5, params: { quality: q } }); return wind.reports[0]!.report.report(); });
+    const reports = [0, 2].map((q) => { wind.players.length = 0; renderDevice(wind, phrase, { seconds: 9.5, params: { quality: q } }); return wind.players[0]!.report.report(); });
     expect(reports[0]!.entries.length).toBe(1);
     expect(reports[1]).toEqual(reports[0]);
   });
