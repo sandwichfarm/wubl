@@ -7,6 +7,7 @@ import { Cymbal, HiHat } from './metal.ts';
 import { Mics, Src } from './mics.ts';
 import { Brush, Claps, Particles, Wood } from './objects.ts';
 import { ARTICULATIONS, BASE, DEFAULTS, IMPLEMENTS, V, VOICES, noteFx, pages, params } from './params.ts';
+import { PRESETS } from './presets.ts';
 
 /**
  * SKIN: acoustic percussion and the drummer (LI-001 chapter 11).
@@ -463,6 +464,8 @@ export const definition: DeviceDefinition = {
   pages,
   noteFx,
   voices: VOICES,
+  // The factory kits, so PARAMS › PRESET, BROWSER and agents list what the surface shows.
+  presets: PRESETS,
   // Protocol 0.5 (LI-001 §13.1): a kit played by one drummer (two hands, two feet) and a second player
   // for the hand percussion. FREE and ASSIST let a pattern exceed the limbs (reported); HUMAN never does.
   performance: {
