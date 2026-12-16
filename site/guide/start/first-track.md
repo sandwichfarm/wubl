@@ -14,7 +14,7 @@ You need a Chromium-based browser and a window at least 1180 × 600 pixels.
 1. Open [wubl.one](https://wubl.one).
 2. Click anywhere, or press any key, to start the sound.
 
-The first time, wubl opens its demo song, **late tram home**, on the TIMELINE. Press **SPACE** to hear it, and **SPACE** again to stop. You can bring it back later with **FILE → Demo song**.
+The first time, wubl opens its demo song, **late tram home**, on the TIMELINE. Press **SPACE** to hear it, and **SPACE** again to stop. You can open it again later with **FILE → New from → Demo song**.
 
 ## 2. Start an empty song
 
@@ -24,7 +24,7 @@ The first time, wubl opens its demo song, **late tram home**, on the TIMELINE. P
 The song is empty now. On the left is the BROWSER, the list of modules. In the centre is GROOVE, a grid of slots: one column per track and one row per scene. Below it is the editor, and on the right is the sidebar.
 
 ::: tip
-**FILE → New** is one undo away. If you replaced a song by mistake, press **⌘Z**.
+**FILE → New project** starts a new song and keeps the one you were in as its own project. Open it again from **FILE → Recent** or **PROJECTS** (**⌘O**).
 :::
 
 ## 3. Give track 1 a drum kit
@@ -112,7 +112,7 @@ To hear the loop again, click a clip, or click the scene button at the end of it
 
 ## What you have now
 
-You have a two-track loop with a drum beat, an acid bassline with an echo, and a WAV of it. The song stays in your browser, and **FILE → Save** gives you a copy as a file.
+You have a two-track loop with a drum beat, an acid bassline with an echo, and a WAV of it. The song stays in your browser, and **FILE → Export → Song file (.wubl)** gives you a copy as a file.
 
 ## Next steps
 

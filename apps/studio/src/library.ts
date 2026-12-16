@@ -7,6 +7,7 @@ import { downloadBlob, idbKV } from './persist.ts';
 import { loadLocalModule, type LocalModule } from './modules.ts';
 import { localKinds, packSong, unpackSong } from './song-file.ts';
 import { Library, type ProjectInfo, type VersionInfo } from './projects.ts';
+import { stampCreated, withInfo, type InfoFields } from './project-info.ts';
 import type { Store } from './state.svelte.ts';
 
 export const library = new Library(idbKV);
@@ -17,11 +18,15 @@ function setOpen(id: string | null): void {
   try { if (id) localStorage.setItem(OPEN, id); else localStorage.removeItem(OPEN); } catch { /* private mode */ }
 }
 
-/** The autosave also writes the open project. */
-export async function syncOpen(p: Project): Promise<void> {
+/** The autosave also writes the open project. True when the song is now kept in one. */
+export async function syncOpen(p: Project): Promise<boolean> {
   const id = openId();
-  if (!id) return;
-  try { if (await library.get(id)) await library.save(id, p); else setOpen(null); } catch { /* storage unavailable */ }
+  if (!id) return false;
+  try {
+    if (await library.get(id)) { await library.save(id, p); return true; }
+    setOpen(null);
+  } catch { /* storage unavailable */ }
+  return false;
 }
 
 /** The project the song on screen belongs to; the first time, the song becomes a project. */
@@ -44,13 +49,39 @@ export async function openProject(store: Store, id: string): Promise<ProjectInfo
   return m;
 }
 
-export async function newProject(store: Store, name = 'untitled'): Promise<ProjectInfo> {
+/**
+ * Put a song on screen as a new project. The project that was open keeps what it had: its last changes are
+ * written first, and the new song is kept under its own id before it goes on screen, so the autosave can never
+ * write it over the old one. Every way of starting a song goes through here (New, New from, opening a file).
+ */
+export async function startProject(store: Store, p: Project, name?: string): Promise<ProjectInfo> {
   await syncOpen(store.project);
-  const p = emptyProject(name);
-  store.replaceProject(p);
-  const info = await library.create(p);
+  const info = await library.create(stampCreated(p, Date.now()), name);
   setOpen(info.id);
+  store.replaceProject((await library.load(info.id)) ?? p);
   return info;
+}
+
+export async function newProject(store: Store, name = 'untitled'): Promise<ProjectInfo> {
+  return startProject(store, emptyProject(name));
+}
+
+/** Change the open song's title, authors, tags or about: one undo step. */
+export function setInfo(store: Store, fields: InfoFields): Project {
+  const next = withInfo(store.project, fields);
+  if (typeof next === 'string') throw new Error(next);
+  store.edit(() => next, { label: 'project info' });
+  return store.project;
+}
+
+/** The same for a project in the list: the open one through the song on screen, any other in storage. */
+export async function setProjectInfo(store: Store, id: string, fields: InfoFields): Promise<ProjectInfo> {
+  if (openId() === id) { setInfo(store, fields); return library.save(id, store.project); }
+  const p = await library.load(id);
+  if (!p) throw new Error('that project is gone');
+  const next = withInfo(p, fields);
+  if (typeof next === 'string') throw new Error(next);
+  return library.save(id, next);
 }
 
 export async function saveVersion(store: Store, label?: string): Promise<{ project: ProjectInfo; version: VersionInfo }> {
@@ -118,11 +149,12 @@ export function savedNote(f: SavedSong): string {
   return `saved ${f.name}${mods}${gone}`;
 }
 
-/** Open a .wubl.json or .wubl.zip: the modules inside are kept here, then the song goes on screen. */
-export async function openSongFile(store: Store, file: Blob): Promise<{ modules: number; skipped: number }> {
+/** Open a .wubl.json or .wubl.zip as a new project: the modules inside are kept here, then the song goes on screen. */
+export async function openSongFile(store: Store, file: Blob): Promise<{ modules: number; skipped: number; project: ProjectInfo }> {
   const s = unpackSong(new Uint8Array(await file.arrayBuffer()));
-  await store.openSong(s.project, s.modules);
-  return { modules: s.modules.size, skipped: s.skipped.length };
+  await store.keepModules(s.project, s.modules);
+  const project = await startProject(store, s.project);
+  return { modules: s.modules.size, skipped: s.skipped.length, project };
 }
 
 /**

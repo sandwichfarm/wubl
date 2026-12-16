@@ -29,7 +29,7 @@ Instruments with a sidechain, such as [vocoder](/reference/modules#vocoder), can
 
 ## Your songs on desktop
 
-The app keeps its own saved song and layouts, separate from any browser's. To move a song between the web and the app, use **FILE → Save** in one and **FILE → Open…** in the other. See [Save and open projects](/guides/save-and-open).
+The app keeps its own saved song and layouts, separate from any browser's. To move a song between the web and the app, use **FILE → Export → Song file (.wubl)** in one and **FILE → Import → Song file (.wubl)…** in the other. See [Save and open projects](/guides/save-and-open).
 
 ## Connect an agent on this computer
 

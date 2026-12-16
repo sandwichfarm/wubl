@@ -70,12 +70,13 @@ try {
   check('EXPORT renders the whole song (80 bars + tail), peak under 0 dBFS, not quiet', wav.seconds > songSeconds && wav.seconds < songSeconds + 6 && wav.peak < 0.99 && wav.rms > 0.06,
     `${wav.seconds.toFixed(1)} s, peak ${(20 * Math.log10(wav.peak)).toFixed(2)} dBFS, rms ${(20 * Math.log10(wav.rms)).toFixed(1)} dBFS`);
 
-  // FILE → Starter groove still loads the session groove.
+  // FILE → New from → Starter groove still loads the session groove (as a new project).
   await page.getByRole('button', { name: /^FILE/ }).click();
-  await page.getByRole('menuitem', { name: 'Starter groove' }).click().catch(() => page.getByText('Starter groove').click());
+  await page.getByRole('menuitem', { name: /^New from/ }).hover();
+  await page.getByRole('menuitem', { name: 'Starter groove' }).click();
   await page.waitForFunction(() => window.__wubl.devices.length === 7 && window.__wubl.devices.every((d) => d.status === 'streaming'), null, { timeout: 20000 }).catch(() => {});
   const starter = await S(() => ({ name: window.__wubl.project.name, view: window.__wubl.layout.centre.view, n: window.__wubl.devices.length }));
-  check('FILE → Starter groove loads the session groove', starter.name === 'first wubl' && starter.view === 'groove' && starter.n === 7, JSON.stringify(starter));
+  check('FILE → New from → Starter groove loads the session groove', starter.name === 'first wubl' && starter.view === 'groove' && starter.n === 7, JSON.stringify(starter));
 
   const said = await S(() => /napplet/i.test(document.querySelector('#app').innerText));
   check('the UI never says napplet', !said);

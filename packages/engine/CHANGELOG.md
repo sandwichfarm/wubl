@@ -1,5 +1,19 @@
 # @wubl/engine
 
+## 0.14.0
+
+### Patch Changes
+
+- Updated dependencies [[`3571602`](https://github.com/sandwichfarm/wubl/commit/3571602aa79b22745bace103690dcd19dc67d1e2)]:
+  - @wubl/protocol@0.14.0
+
+## 0.13.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/protocol@0.13.0
+
 ## 0.12.0
 
 ### Patch Changes
