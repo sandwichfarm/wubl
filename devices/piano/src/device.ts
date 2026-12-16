@@ -142,7 +142,7 @@ export const definition: DeviceDefinition = {
         symp: (p.res! / 100) * 0.9,
         early: (0.12 + 0.5 * dist) * (1 - 0.5 * inti),
         room: (0.04 + 0.5 * air) * (0.4 + 0.9 * dist) * (1 - 0.5 * inti),
-        gain: db(p.volume!) * 0.55,
+        gain: db(p.volume!) * 0.78,
         preN: Math.round(sr * (0.002 + 0.025 * dist)),
       };
     };
