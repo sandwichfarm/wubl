@@ -257,7 +257,7 @@ export class HiHat {
   stamp(speed: number): void {
     const lift = 0.04 + 0.12 * clamp01(speed);
     if (this.opening < lift) this.opening = lift;
-    this.foot(0, 0.6 + 0.4 * clamp01(speed));
+    this.foot(0, 0.25 + 0.75 * clamp01(speed));
   }
 
   /** Close and reopen at once: the splash. */
@@ -288,7 +288,7 @@ export class HiHat {
       this.opening = this.target > before ? Math.min(this.target, before + step) : Math.max(this.target, before - step);
       if (this.opening === 0 && before > 0) {
         // The cymbals meet: the chick, as hard as the foot came down.
-        const speed = Math.max(0, Math.min(1, (step * this.sampleRate - 15) / 20));
+        const speed = Math.max(0, Math.min(1, (step * this.sampleRate - 12) / 50));
         this.strike(0.35 * speed, 0.55, 0.95, (this.rng.unit() * 4294967296) >>> 0);
         this.mech.trigger({ level: 0.05 * speed, hz: 1500, q: 0.9, decay: 0.03, click: 0.5, thumpHz: 0 }, 77);
         if (this.splashBack >= 0) { this.foot(this.splashBack, 0.8); this.splashBack = -1; }
@@ -299,7 +299,7 @@ export class HiHat {
     const y = this.bank.process(x);
     // Contact: the cymbals collide wherever their motion exceeds the gap.
     const gap = 0.0005 + 0.03 * this.opening;
-    const ex = this.opening < 0.6 ? Math.max(0, Math.abs(y) * 0.05 - gap) : 0;
+    const ex = this.opening < 0.6 ? Math.max(0, Math.abs(y) * 0.05 - gap) * (1 - smoothstep(this.opening / 0.6)) : 0;
     let s = 0;
     if (ex > 0 || this.sizz > 0) {
       this.sizz = Math.max(this.sizz * 0.9985, ex);

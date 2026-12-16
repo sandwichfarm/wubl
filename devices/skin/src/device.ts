@@ -122,7 +122,7 @@ export function createSkin(sampleRate: number) {
     mics.configure({
       close: clamp01((p.mic_close! / 70) * m.close), oh: clamp01((p.mic_oh! / 70) * m.oh), room: clamp01((p.mic_room! / 45) * m.room), bleed: p.mic_bleed! / 100,
       distance: p.distance! / 100, position: p.position! / 100, width: p.width! / 100, air: p.air! / 100, colour: m.colour,
-      gain: 0.9 * Math.pow(10, p.volume! / 20),
+      gain: 0.55 * Math.pow(10, p.volume! / 20),
     });
     if (!anyAwake) mics.settle();
     dirtyMix = false;
@@ -356,7 +356,8 @@ export function createSkin(sampleRate: number) {
         const pressure = awake[O.kick] ? kick.resoMotion * 0.4 + kickHead * 0.002 : 0;
         // Snare, with the brush and the wires.
         if (awake[O.brush]) brush.process();
-        if (awake[O.snare] || awake[O.brush]) {
+        // The kick's air reaches the snare's bottom head and buzzes its wires even when it is not played.
+        if (awake[O.snare] || awake[O.brush] || coup * Math.abs(pressure) > 1e-6) {
           if (!awake[O.snare]) awake[O.snare] = 1;
           const y = snare.process(awake[O.brush] ? brush.drive : 0, coup * pressure * 0.5);
           const w = snare.wiresProcess(coup * pressure * 0.3);
@@ -375,7 +376,6 @@ export function createSkin(sampleRate: number) {
           const tom = toms[t]!;
           const air = coup * (pressure * (t === 0 ? 0.4 : 0.15) + 0.0004 * below);
           if (awake[ti]) below += tom.head;
-          if (!awake[ti] && air === 0) continue;
           if (!awake[ti] && air === 0) continue;
           if (!awake[ti]) awake[ti] = 1;
           const y = tom.process(0, air) * trims.tom;

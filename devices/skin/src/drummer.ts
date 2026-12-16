@@ -201,6 +201,7 @@ export class Drummer {
     }
 
     // Feasibility over time, per limb, and rebounds.
+    const late = new Float64Array(strokes.length);
     for (let i = 0; i < strokes.length; i++) {
       const st = strokes[i]!; const h = hits[i]!;
       if (st.dropped || st.limb === 'AUX') continue;
@@ -224,7 +225,13 @@ export class Drummer {
         } else if (prevV === st.voice && dtMs >= (foot ? 30 : 18)) {
           if (this.player.resolve({ ...at, detail: `${foot ? 'a single pedal' : 'one hand'} cannot play two full ${VOICES[st.voice]} strokes ${dtMs.toFixed(0)} ms apart`, adjustment: 'second stroke played as a rebound', severity: 'major', suggestion: foot ? 'use a double pedal or space the kicks' : 'alternate hands' })) { st.rebound = true; st.energy *= 0.6; }
         } else {
-          this.player.resolve({ ...at, detail: `${VOICES[st.voice]} is ${dtMs.toFixed(0)} ms after ${VOICES[prevV] ?? 'the last stroke'} on the same ${foot ? 'foot' : 'hand'} (needs ${need.toFixed(0)} ms)`, adjustment: 'played as written', severity: 'major', suggestion: 'space the notes or give one to the other hand' });
+          // Nothing else is free: a person plays it as soon as the limb arrives, or, when that is too
+          // late to still be this note, leaves it out.
+          const wait = need - dtMs;
+          const fix = wait <= 25 ? `${VOICES[st.voice]} played ${wait.toFixed(0)} ms late, when the ${foot ? 'foot' : 'hand'} gets there` : `${VOICES[st.voice]} stroke left out`;
+          if (this.player.resolve({ ...at, detail: `${VOICES[st.voice]} is ${dtMs.toFixed(0)} ms after ${VOICES[prevV] ?? 'the last stroke'} on the same ${foot ? 'foot' : 'hand'} (needs ${need.toFixed(0)} ms)`, adjustment: fix, severity: 'major', suggestion: 'space the notes or give one to the other hand' })) {
+            if (wait <= 25) late[i] = wait; else { st.dropped = true; continue; }
+          }
         }
       }
       // A quick second stroke on the same hand and drum is a rebound: the stick bouncing.
@@ -242,6 +249,7 @@ export class Drummer {
     // Timing: delays only (§11.12), scheduled playback only, never the phrase's first stroke.
     for (let i = 0; i < strokes.length; i++) {
       const st = strokes[i]!; const h = hits[i]!;
+      if (late[i]! > 0) st.delay = Math.round((late[i]! * sr) / 1000);
       if (!playing || h.phraseMs === 0 || art(h.art) === 'PLAIN') continue;
       const vr = this.v.set(h.seed);
       const p = s.pocket / 50;
@@ -260,7 +268,7 @@ export class Drummer {
       ms += 2.5 * life * (0.5 + 0.5 * valueNoise(id.hash('phrase-drift'), (h.phraseMs / 60000) * bpm / 8));
       // Swing: the off sixteenths late, up to a triplet feel.
       if (s.swing > 0) { const g = h.phraseMs / sixteenth; const n = Math.round(g); if (Math.abs(g - n) < 0.2 && n % 2) ms += (s.swing / 100) * sixteenth / 3; }
-      st.delay = Math.max(0, Math.round((ms * sr) / 1000));
+      st.delay = Math.max(0, Math.round(((ms + late[i]!) * sr) / 1000));
     }
     // Remember (after the whole chord, so its members do not depend on their order).
     for (let i = 0; i < strokes.length; i++) {
