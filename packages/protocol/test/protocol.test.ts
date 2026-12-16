@@ -48,6 +48,26 @@ describe('checkHello', () => {
     for (const v of [false, 1, 'yes', {}, null]) expect(checkHello({ ...base, sidechain: v })).toBe('bad sidechain');
   });
 
+  it('accepts optional factory presets (additive: no version bump)', () => {
+    const presets = [{ name: 'SOFT', values: { [base.params[0]!.id]: base.params[0]!.default }, note: 'one line' }];
+    const h = checkHello({ ...base, presets });
+    expect(typeof h === 'object' && h.presets).toEqual(presets);
+    const none = checkHello(base);
+    expect(typeof none === 'object' && none.presets).toBeUndefined();
+  });
+  it('rejects malformed presets', () => {
+    const p0 = base.params[0]!;
+    const bad = (presets: unknown) => checkHello({ ...base, presets });
+    expect(bad('x')).toBe('bad presets');
+    expect(bad([{ name: 'INIT', values: {} }])).toMatch(/INIT/);
+    expect(bad([{ name: 'soft', values: {} }])).toMatch(/bad preset name/);
+    expect(bad([{ name: 'A NAME LONGER THAN 16', values: {} }])).toMatch(/bad preset name/);
+    expect(bad([{ name: 'A', values: {} }, { name: 'A', values: {} }])).toBe('duplicate preset A');
+    expect(bad([{ name: 'A', values: { nope: 1 } }])).toMatch(/unknown param nope/);
+    expect(bad([{ name: 'A', values: { [p0.id]: p0.max + 1 } }])).toMatch(/out of range/);
+    expect(bad([{ name: 'A', values: { [p0.id]: Number.NaN } }])).toMatch(/out of range/);
+    expect(bad(Array.from({ length: 129 }, (_, i) => ({ name: `P${i}`, values: {} })))).toBe('bad presets');
+  });
   it('accepts an optional latency in whole frames (additive: no version bump)', () => {
     for (const v of [0, 1, 100, 48000]) {
       const h = checkHello({ ...base, role: 'effect', latency: v });

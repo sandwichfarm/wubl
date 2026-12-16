@@ -14,7 +14,7 @@ import { intIn, MAX_CHAIN, obj, oneOf, opt, str, ToolError, track0 } from './arg
 import { CHAIN_ARG, chain0, moduleIn } from './routing.ts';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import type { Store } from '../state.svelte.ts';
-import { applyPreset, currentPreset, deletePreset, effective, listPresets, preview, presetName, savePreset, search, userPresets } from '../presets.ts';
+import { applyPreset, currentPreset, deletePreset, effective, listPresets, preview, presetName, presetNames, savePreset, search } from '../presets.ts';
 
 // ---- projects + export_stems (section: PROJECTS) ----
 const PROJECTS_ACTIONS = ['list', 'new', 'open', 'save_version', 'list_versions', 'restore_version', 'duplicate', 'rename', 'delete'] as const;
@@ -93,14 +93,14 @@ const PROJECT_TOOLS: AgentTool[] = [
 const PRESET_TOOLS: AgentTool[] = [
   {
     name: 'presets',
-    description: 'Module presets (PARAMS › PRESET, BROWSER search). list: the presets of the module at track + module (1 = instrument, 2–9 = effects; track "A".."H" / "master" for a return\'s or the master\'s effects); apply / save (as name; INIT is bundled and cannot be overwritten) / delete a preset by name; search: modules and presets whose names match query. Applying is one undo step.',
+    description: 'Module presets (PARAMS › PRESET, BROWSER search). list: the presets of the module at track + module (1 = instrument, 2–9 = effects; track "A".."H" / "master" for a return\'s or the master\'s effects): INIT (every param at its default), the module\'s factory presets (with a note on each), then the musician\'s own (yours); apply / save (as name; INIT and factory presets cannot be overwritten) / delete one of yours by name; search: modules and presets whose names match query (a module\'s factory presets are searchable once it has been on a track this session). Applying is one undo step.',
     inputSchema: obj({ action: { type: 'string', enum: ['list', 'apply', 'save', 'delete', 'search'] }, track: CHAIN_ARG, module: { type: 'integer', minimum: 1, maximum: 3 }, name: { type: 'string', maxLength: 16 }, query: { type: 'string', maxLength: 80 } }, ['action']),
     run(store, a) {
       const action = oneOf(a.action, ['list', 'apply', 'save', 'delete', 'search'], 'action');
-      if (action === 'search') return { results: search(str(a.query, 'query', 80), moduleCatalogue(store), (k) => Object.keys(userPresets(k))).map((h) => ({ kind: h.kind, module: h.title, role: h.role, ...(h.preset ? { preset: h.preset } : {}) })) };
-      const { ref, specs } = moduleAt(store, a.track, a.module);
-      const list = listPresets(ref.kind, specs);
-      if (action === 'list') return { kind: ref.kind, current: currentPreset(ref, specs), presets: list.map((p) => ({ name: p.name, yours: p.user })) };
+      if (action === 'search') return { results: search(str(a.query, 'query', 80), moduleCatalogue(store), (k) => presetNames(k, store.studio.helloOfKind(k)?.presets)).map((h) => ({ kind: h.kind, module: h.title, role: h.role, ...(h.preset ? { preset: h.preset } : {}) })) };
+      const { ref, specs, factory } = moduleAt(store, a.track, a.module);
+      const list = listPresets(ref.kind, specs, factory);
+      if (action === 'list') return { kind: ref.kind, current: currentPreset(ref, specs, factory), presets: list.map((p) => ({ name: p.name, ...(p.user ? { yours: true } : {}), ...(p.factory ? { factory: true } : {}), ...(p.note ? { note: p.note } : {}) })) };
       const name = presetName(str(a.name, 'name', 16));
       if (action === 'apply') {
         const p = list.find((x) => x.name === name);
@@ -109,8 +109,8 @@ const PRESET_TOOLS: AgentTool[] = [
         return { applied: name };
       }
       if (action === 'save') {
-        const n = savePreset(ref.kind, name, effective(ref, specs));
-        if (!n) throw new ToolError(`can't save as ${name || 'an empty name'} (INIT is bundled)`);
+        const n = savePreset(ref.kind, name, effective(ref, specs), factory);
+        if (!n) throw new ToolError(`can't save as ${name || 'an empty name'} (INIT and factory presets are bundled: pick another name)`);
         return { saved: n };
       }
       if (!deletePreset(ref.kind, name)) throw new ToolError(`no preset of yours called ${name}`);
@@ -142,9 +142,9 @@ function moduleCatalogue(store: Store) {
 function moduleAt(store: Store, track: unknown, module: unknown) {
   // module 1 = instrument, 2.. = effects; a return ("A".."H") or "master" holds effects only, from 2.
   const ref = moduleIn(store.project, chain0(track ?? store.track + 1), intIn(module ?? 1, 1, MAX_CHAIN + 1, 'module') - 1);
-  const specs = store.hello(ref)?.params;
-  if (!specs) throw new ToolError('that module is still loading');
-  return { ref, specs };
+  const hello = store.hello(ref);
+  if (!hello) throw new ToolError('that module is still loading');
+  return { ref, specs: hello.params, factory: hello.presets };
 }
 // ---- end PRESETS ----
 
