@@ -49,6 +49,10 @@ try {
   if(mode==='desktop'){
     // Connect an agent: the local MCP endpoint, through the real preload and IPC relay.
     assert.equal(await page.evaluate(()=>typeof window.wublAgent+':'+('modelContext' in document)),'object:false');
+    // Copy and paste: the Edit menu (⌘C ⌘V…) and the edit commands behind the studio's right-click menu.
+    const edit=await session.app.evaluate(({Menu})=>Menu.getApplicationMenu().items.find(i=>i.label==='Edit')?.submenu.items.map(i=>i.role).filter(Boolean));
+    for(const role of ['undo','redo','cut','copy','paste','selectall'])assert.ok(edit.includes(role),'Edit menu: '+role);
+    assert.equal(await page.evaluate(()=>window.wublEdit.run('reload').then(()=>'ran',()=>'refused')),'refused');
     await page.evaluate(()=>window.__wubl.setLayout(l=>({...l,right:{open:true,view:'agent'}})));
     await page.locator('[data-agent] details.set summary',{hasText:'CONNECT AN AGENT'}).click();
     await page.locator('[data-mcp-on]').click();
