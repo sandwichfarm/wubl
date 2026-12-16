@@ -87,6 +87,13 @@ These are factory presets for MODEL:
 - flute breaths;
 - the low reeds.
 
+## Deferred
+
+- **Tone holes:** a true tone-hole lattice and a conical waveguide. The bore is tuned directly to each sounding pitch, so register changes are designed rather than emergent, and there are no cross-fingering effects.
+- **Reed inertia:** the reed is quasi-static. Reed resonance and squeaks are not modelled, because reed dynamics made cones jump registers.
+- **Weak spots:** soft low notes on the double reeds are fragile, and the oboe's C4 at forte can still find its octave.
+- **Dynamic range:** part of it comes from per-family output shading as well as the exciter.
+
 ## Files
 
 - `src/bore.ts`: bore waveguide and linear-phase loss.
