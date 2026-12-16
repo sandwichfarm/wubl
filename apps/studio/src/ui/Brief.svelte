@@ -1,7 +1,7 @@
 <script lang="ts">
   // BRIEF: the project's creative context, where musician and agent meet. The brief, sections, roles, locks (the
   // musician's to set), notes and decisions with their reasons, and saved variants to restore.
-  import { contextOf, normalizeBrief, normalizeTargets, TICKS_PER_BAR, withoutContext, type TargetKey, type Targets } from '@wubl/engine';
+  import { contextOf, LOCK_WORDS, normalizeBrief, normalizeTargets, TICKS_PER_BAR, withoutContext, type TargetKey, type Targets } from '@wubl/engine';
   import type { Store } from '../state.svelte.ts';
   import { projectDiff } from '../agent/tools-context.ts';
   import { OBJECTIVE_TOOLS, report } from '../agent/tools-objective.ts';
@@ -130,7 +130,7 @@
   <div class="locks">
     {#each c.locks ?? [] as id (id)}<button title="Unlock" onclick={() => store.setLock(id, false)}>🔒 {lockName(id)} ✕</button>{/each}
     {#each store.project.tracks as t (t.id)}{#if t.instrument && !(c.locks ?? []).includes(t.id)}<button class="add" title="Lock {t.name} from agents" onclick={() => store.setLock(t.id, true)}>+ {t.name}</button>{/if}{/each}
-    {#each ['tempo', 'arrangement', 'brief'] as w (w)}{#if !(c.locks ?? []).includes(w)}<button class="add" onclick={() => store.setLock(w, true)}>+ {w.toUpperCase()}</button>{/if}{/each}
+    {#each LOCK_WORDS as w (w)}{#if !(c.locks ?? []).includes(w)}<button class="add" onclick={() => store.setLock(w, true)}>+ {w.toUpperCase()}</button>{/if}{/each}
   </div>
 
   <h4>NOTES & DECISIONS</h4>

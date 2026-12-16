@@ -4,7 +4,7 @@ Every action a person can take in wubl, and the agent tool that does the same. G
 `apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
 Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
 
-252 of 268 actions have a tool; the rest say why not.
+257 of 274 actions have a tool; the rest say why not.
 
 | Area | Action | A person | Agent tool | Note |
 |---|---|---|---|---|
@@ -148,12 +148,15 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Modules | Analyse a note or a tone through a module | BENCH › ANALYSE | `analyse_module` |  |
 | Modules | A/B two versions or modules at matched loudness | BENCH › A/B PREV | `compare_modules` |  |
 | Modules | Fork a written module (a new module of its own) | BENCH › SOURCE › FORK | `patch_module` |  |
-| Project | New / demo / starter | FILE menu | `project.new` |  |
-| Project | Demo song | FILE › Demo song | `project.demo` |  |
-| Project | Starter groove | FILE › Starter groove | `project.starter` |  |
-| Project | Open a project file | FILE › Open song file…, or drop a .wubl.zip / .wubl.json on the studio | `project.open` |  |
-| Project | Save the project file | ⌘S | `project.save` |  |
-| Project | Export WAV | ⌘E, EXPORT | `project.export_audio` |  |
+| Project | New project (an empty song) | FILE › New project, ⌘⌥N, FILE › New from › Empty song | `project.new` |  |
+| Project | New project from the demo song | FILE › New from › Demo song, PROJECTS › + NEW | `project.demo` |  |
+| Project | New project from the starter groove | FILE › New from › Starter groove, PROJECTS › + NEW | `project.starter` |  |
+| Project | Open a song file as a new project | FILE › Import › Song file (.wubl.zip, .wubl.json)…, drop it on the studio, PROJECTS › OPEN FILE | `project.open` |  |
+| Project | Save the song file | FILE › Export › Song file (.wubl), ⌘⇧S | `project.save` |  |
+| Project | Export WAV | ⌘E, EXPORT, FILE › Export | `project.export_audio` |  |
+| Project | Read the project info (title, authors, tags, about, and the song's bpm, key, length, tracks…) | FILE › Project info…, ⌘⇧I, PROJECTS info panel | `project_info.get` |  |
+| Project | Edit the title, authors, tags or about | PROJECT INFO fields, PROJECTS info panel | `project_info.set` |  |
+| Project | See whether the song is saved into its project | the dot on the FILE button | `project_info.get` |  |
 | History | Undo | ⌘Z, ↶ | `history.undo` |  |
 | History | Redo | ⌘⇧Z, ↷ | `history.redo` |  |
 | History | Browse history | HISTORY | `history.list` |  |
@@ -185,16 +188,19 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Agent | Connect an outside agent (WebMCP, MCP endpoint) | AGENT › CONNECT AN AGENT | — | opening the studio to another agent is the person's decision |
 | Misc | Finder, keyboard help | /, ⌘K, ? | — | ways to find actions; agents get the tool list |
 | Misc | Plug in MIDI hardware | a controller | — | hardware; play_notes covers what it plays |
-| Projects | List and search saved projects | PROJECTS panel list, search | `projects.list` |  |
+| Projects | List and search saved projects | PROJECTS table, search | `projects.list` |  |
+| Projects | Filter projects by tag or bpm; sort them | PROJECTS tag chips, SORT, column headers | `projects.list` |  |
+| Projects | Open a recent project | FILE › Recent | `projects.open` |  |
+| Projects | Ask the browser to keep the storage | PROJECTS › PERSIST | — | a browser permission for the person to grant |
 | Projects | New project | PROJECTS › NEW | `projects.new` |  |
 | Projects | Open a saved project | PROJECTS › OPEN | `projects.open` |  |
 | Projects | Duplicate a project | PROJECTS › DUPLICATE | `projects.duplicate` |  |
-| Projects | Rename a project | PROJECTS › RENAME | `projects.rename` |  |
+| Projects | Rename a project | PROJECTS info panel TITLE | `projects.rename` |  |
 | Projects | Delete a project | PROJECTS › DELETE | `projects.delete` |  |
-| Projects | Save a version | PROJECTS › SAVE VERSION | `projects.save_version` |  |
+| Projects | Save a version | FILE › Save version, ⌘S, PROJECTS › SAVE VERSION | `projects.save_version` |  |
 | Projects | List versions | PROJECTS versions list | `projects.list_versions` |  |
-| Projects | Restore a version | PROJECTS versions › restore | `projects.restore_version` |  |
-| Projects | Share a project | SHARE (clipboard) | — | copies to the person's clipboard; project.save returns the same text |
+| Projects | Restore a version | PROJECTS versions › RESTORE | `projects.restore_version` |  |
+| Projects | Share a project | SHARE, FILE › Export › Copy song to clipboard | — | copies to the person's clipboard; project.save returns the same text |
 | Export | Export stems | EXPORT dialog › stems | `export_stems` |  |
 | Discovery | Search modules and presets | browser search | `presets.search` |  |
 | Discovery | Preview a module or preset | browser ▶ | `preview` |  |

@@ -4,6 +4,8 @@
   import { demoProject } from '../demo.ts';
   import { starterProject } from '../starter.ts';
   import { downloadBlob } from '../persist.ts';
+  import { library, openId, openProject, startProject } from '../library.ts';
+  import { when, type ProjectInfo } from '../projects.ts';
   import Chip from './Chip.svelte';
   import MidiLearn from './MidiLearn.svelte';
   import { midiUi, setMidiLearn } from './midi-ui.svelte.ts';
@@ -11,13 +13,17 @@
   import History from './History.svelte';
   import Menu, { type MenuItem } from './Menu.svelte';
 
-  let { store, onopen, onsave, onexport, onprojects, onexportdialog, onimport }: { store: Store; onopen: () => void; onsave: () => void; onexport: (mode: 'song' | 'scene' | 'scenes') => void; onprojects: () => void; onexportdialog: () => void; onimport: () => void } = $props();
+  let { store, onopen, onsavefile, onsaveversion, oncopy, onexport, onprojects, onexportdialog, onimport, oninfo }: {
+    store: Store; onopen: () => void; onsavefile: () => void; onsaveversion: () => void; oncopy: () => void; onexport: (mode: 'song' | 'scene' | 'scenes') => void;
+    onprojects: () => void; onexportdialog: () => void; onimport: () => void; oninfo: () => void;
+  } = $props();
 
   const VIEWS: [CentreView, string][] = [['groove', '1 GROOVE'], ['timeline', '2 TIMELINE'], ['mix', '3 MIX'], ['tracker', '4 TRACKER'], ['record', '5 RECORD']];
   const loop = $derived(store.arrangement.loop);
   const beat = $derived(store.tick === null ? -1 : Math.floor(store.tick / PPQ) % 4);
   const lq = $derived(LAUNCH_QUANTA.findIndex((q) => q.ticks === store.project.launchQuantum));
   const lqLabel = $derived(LAUNCH_QUANTA[lq]?.label ?? `${store.project.launchQuantum}t`);
+  const SAVE_TITLE = { saved: 'saved into the project', pending: 'changes not yet written (the autosave runs in a moment)', off: 'not kept as a project: open PROJECTS (⌘O) to keep it' } as const;
 
   function layoutItems(): MenuItem[] {
     const user = Object.keys(store.userPresets);
@@ -26,24 +32,56 @@
       ...(user.length ? [{ label: 'YOURS', header: true }, ...user.map((n) => ({ label: n, on: store.preset === n, run: () => store.usePreset(n) }))] : []),
       { label: 'save current as new', run: () => { let i = 1; while (`MY ${i}` in store.userPresets) i++; store.savePreset(`MY ${i}`); } },
       ...user.map((n) => ({ label: `delete ${n}`, danger: true, run: () => store.deletePreset(n) })),
+      { label: '', sep: true },
+      { label: 'Save layout as file', run: () => downloadBlob(new Blob([JSON.stringify(store.layout, null, 1)], { type: 'application/json' }), 'wubl-layout.json') },
     ];
   }
+
+  /** Recent projects for FILE › Recent: read when the menu opens. */
+  let recent = $state<ProjectInfo[]>([]);
+  const loadRecent = () => { void library.list().then((l) => { recent = l; }, () => { recent = []; }); };
+  const fail = (e: unknown) => store.flash(e instanceof Error ? e.message : String(e));
+  /** Anything that puts a new song on screen keeps it as a new project (the open one stays as it was). */
+  const start = (p: Parameters<typeof startProject>[1], preset?: 'ARRANGE' | 'COMPOSE') => void startProject(store, p).then((info) => { if (preset) store.usePreset(preset); store.flash(`new project · ${info.name}`); }, fail);
+
   function fileItems(): MenuItem[] {
+    const current = openId();
+    const others = recent.filter((p) => p.id !== current).slice(0, 6);
     return [
-      { label: 'New', run: () => store.replaceProject(emptyProject()) },
-      { label: 'Demo song', run: () => { store.replaceProject(demoProject()); store.usePreset('ARRANGE'); } },
-      { label: 'Starter groove', run: () => { store.replaceProject(starterProject()); store.usePreset('COMPOSE'); } },
+      { label: `PROJECT · ${store.project.name}`, header: true },
+      { label: 'New project', hint: '⌘⌥N', run: () => start(emptyProject()) },
+      { label: 'New from', sub: () => [
+        { label: 'Empty song', run: () => start(emptyProject()) },
+        { label: 'Demo song', run: () => start(demoProject(), 'ARRANGE') },
+        { label: 'Starter groove', run: () => start(starterProject(), 'COMPOSE') },
+        { label: 'Copy of this project', run: () => start({ ...store.project, meta: store.project.meta && { ...store.project.meta, created: undefined } }, undefined) },
+      ] },
       { label: 'Projects…', hint: '⌘O', run: onprojects },
-      { label: 'Open song file… (.wubl.zip, .wubl.json)', run: onopen },
-      { label: 'Save', hint: '⌘S', run: onsave },
-      { label: 'Import sample…', hint: '⌘I', run: onimport },
-      { label: store.take ? 'Stop the take' : 'Record…', hint: '5', run: () => { if (store.take) void store.stopTake(); else store.openRecord(); } },
-      { label: 'Bounce to audio…', hint: '⌘B', run: () => store.openBounce() },
-      { label: 'Export… (mix or stems)', hint: '⌘E', run: onexportdialog },
-      { label: store.hasTimeline ? 'Export song (timeline)' : 'Export song (scenes)', run: () => onexport('song') },
-      ...(store.hasTimeline ? [{ label: 'Export scene sequence', run: () => onexport('scenes') }] : []),
-      { label: 'Export selected scene', run: () => onexport('scene') },
-      { label: 'Save layout as file', run: () => downloadBlob(new Blob([JSON.stringify(store.layout, null, 1)], { type: 'application/json' }), 'wubl-layout.json') },
+      { label: 'Recent', sub: () => [
+        ...(others.length ? others.map((p) => ({ label: p.name, hint: when(p.updated), run: () => void openProject(store, p.id).catch(fail) })) : [{ label: 'no other projects yet', note: true }]),
+        { label: '', sep: true },
+        { label: 'More…', hint: '⌘O', run: onprojects },
+      ] },
+      { label: 'Project info…', hint: '⌘⇧I', run: oninfo },
+      { label: '', sep: true },
+      { label: 'Save version', hint: '⌘S', title: 'keep the song as it is now as the next version of this project (the autosave keeps running)', run: onsaveversion },
+      { label: '', sep: true },
+      { label: 'Import', sub: () => [
+        { label: 'Sample…', hint: '⌘I', run: onimport },
+        { label: 'Song file (.wubl.zip, .wubl.json)…', title: 'open a song file as a new project: what the zip carries (modules, samples) comes with it; dropping one on the studio does the same', run: onopen },
+      ] },
+      { label: 'Export', sub: () => [
+        { label: 'EXPORT · AUDIO', header: true },
+        { label: 'Mix or stems…', hint: '⌘E', run: onexportdialog },
+        { label: store.hasTimeline ? 'Song as WAV (timeline)' : 'Song as WAV (scenes)', run: () => onexport('song') },
+        ...(store.hasTimeline ? [{ label: 'Scene sequence', run: () => onexport('scenes') }] : []),
+        { label: 'Selected scene', run: () => onexport('scene') },
+        { label: 'Bounce to a clip…', hint: '⌘B', run: () => store.openBounce() },
+        { label: 'EXPORT · FILE', header: true },
+        { label: 'Song file (.wubl)', hint: '⌘⇧S', run: onsavefile },
+        { label: 'Copy song to clipboard', run: oncopy },
+      ] },
+      { label: store.saveState === 'off' ? '○ not kept as a project' : store.saveState === 'pending' ? '● saving…' : '● saved · autosave on', note: true },
     ];
   }
 </script>
@@ -103,12 +141,17 @@
   {#if midiUi.open}<MidiLearn {store} />{/if}
 
   <div class="right">
-    <Menu {store} label={store.preset ? `LAYOUT ${store.preset}` : 'LAYOUT —'} items={layoutItems} align="right" aria="Layout presets" />
+    <Menu {store} label={store.preset ? `LAYOUT ${store.preset}` : 'LAYOUT —'} items={layoutItems} align="right" aria="Layout presets">
+      {#snippet trigger()}<span class="lw">LAYOUT&nbsp;</span>{store.preset ?? '—'}{/snippet}
+    </Menu>
     <button class="icon" aria-label="Undo" title="Undo (⌘Z)" disabled={store.undoCount === 0} onclick={() => store.undo()}>↶</button>
     <button class="icon" aria-label="Redo" title="Redo (⌘⇧Z)" disabled={store.redoCount === 0} onclick={() => store.redo()}>↷</button>
     <History {store} />
     <button class="btn" onclick={() => (store.finder = true)}>/<span class="fw">&nbsp;FIND</span></button>
-    <Menu {store} label="FILE" items={fileItems} align="right" />
+    <!-- FILE carries the open project's name and whether it is saved. -->
+    <Menu {store} id="file" label="FILE" items={fileItems} align="right" aria={`FILE · ${store.project.name}`} title={`${store.project.name} · ${SAVE_TITLE[store.saveState]}`} onopen={loadRecent}>
+      {#snippet trigger()}<span class="save {store.saveState}" data-save-state={store.saveState}></span><span class="pname">{store.project.name || 'untitled'}</span>{/snippet}
+    </Menu>
     <button class="btn hot" disabled={store.exportProgress !== null} onclick={onexportdialog}>
       {store.exportProgress === null ? 'EXPORT' : `${Math.round(store.exportProgress * 100)}%`}
     </button>
@@ -149,6 +192,10 @@
   .btn:disabled { opacity: 0.7; }
   .icon { border: 0; background: transparent; color: var(--soft); padding: 4px 6px; font: 800 12px var(--mono); }
   .icon:disabled { color: #4A4A55; }
+  .save { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; background: var(--green); }
+  .save.pending { background: var(--yellow); }
+  .save.off { background: transparent; box-shadow: inset 0 0 0 1px var(--muted); }
+  .pname { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; }
   /* Measured (with HISTORY and the MIDI chip): the full header needs ~1600 px, the first compaction ~1440, the second ~1294; the third (FIND and HISTORY as icons) fits the 1180 minimum. */
   @media (max-width: 1600px) { header :global(.chip) { padding: 0 6px; } nav button { padding: 0 6px; } .beats { display: none; } }
   /* Narrow: the + goes, so +SONG takes no more room than POS. */
@@ -160,4 +207,6 @@
   /* While a take records the RECORD tab shows its time: TAP makes room (it fits again once the take ends). */
   header.taking :global(.chip.tap) { display: none; }
   @media (max-width: 1600px) { nav .long { display: none; } nav .rectab .short { display: inline; } }
+  /* The project name on FILE: shorter as the header narrows (full name on hover and atop the menu); LAYOUT drops its word. */
+  @media (max-width: 1600px) { .lw { display: none; } .pname { max-width: 7ch; } header :global(.menu[data-menu='file'] .trig) { padding: 4px 5px; gap: 3px; } }
 </style>

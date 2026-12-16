@@ -5,7 +5,7 @@
 // one blob is its HTML. Relays and the blob server are Playwright routes: nothing leaves the machine.
 //
 //   A  online: relays answer with the manifest, the blob server serves the blob. A fresh profile opens the song as
-//      JSON (the address on track 1): the module resolves from the network and runs; ⌘S saves a .wubl.zip that
+//      JSON (the address on track 1): the module resolves from the network and runs; ⌘⇧S saves a .wubl.zip that
 //      carries the signed manifest and the blob (addresses.json + blobs/<hex>).
 //   B  offline: every relay WebSocket is closed and every blob fetch aborted. A fresh profile opens a .wubl.zip
 //      written here (fflate): the address is tried first and fails, the copy in the zip is verified and mounted, the
@@ -130,13 +130,13 @@ try {
   check('A: the module resolves from the network and runs', aDev?.name === 'FUZZSAW' && a.net.sockets > 0 && a.net.blobs > 0, `${aDev?.name} · sockets ${a.net.sockets} · blob fetches ${a.net.blobs}`);
   check('A: no copy note when the address answered', !aDev?.note, aDev?.note);
   const dl = a.page.waitForEvent('download');
-  await a.page.keyboard.press('Meta+s');
+  await a.page.keyboard.press('Meta+Shift+s');
   const download = await dl;
   const savedPath = join(OUT, 'saved.wubl.zip');
   await download.saveAs(savedPath);
   await a.page.waitForTimeout(150);
   console.log(`      flash: ${await a.page.evaluate(() => window.__wubl.status)}`);
-  check('A: ⌘S downloads a .wubl.zip', download.suggestedFilename() === 'tram-offline.wubl.zip', download.suggestedFilename());
+  check('A: ⌘⇧S downloads a .wubl.zip', download.suggestedFilename() === 'tram-offline.wubl.zip', download.suggestedFilename());
   const saved = unzipSync(new Uint8Array(await readFile(savedPath)));
   const savedMeta = saved['addresses.json'] ? JSON.parse(strFromU8(saved['addresses.json']))[address] : null;
   console.log(`      zip: ${Object.keys(saved).sort().map((n) => n.replace(/[0-9a-f]{64}/, (h) => `${h.slice(0, 8)}…`)).join(', ')}`);

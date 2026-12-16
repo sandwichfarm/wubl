@@ -8,6 +8,7 @@ import { loadLocalModule, type LocalModule } from './modules.ts';
 import { addressKinds, localKinds, needsZip, packSong, songSamples, unpackSong, type AddressCopy, type SampleBytes } from './song-file.ts';
 import { getSample, sampleInfo } from './samples.ts';
 import { Library, type ProjectInfo, type VersionInfo } from './projects.ts';
+import { stampCreated, withInfo, type InfoFields } from './project-info.ts';
 import type { Store } from './state.svelte.ts';
 
 export const library = new Library(idbKV);
@@ -18,11 +19,15 @@ function setOpen(id: string | null): void {
   try { if (id) localStorage.setItem(OPEN, id); else localStorage.removeItem(OPEN); } catch { /* private mode */ }
 }
 
-/** The autosave also writes the open project. */
-export async function syncOpen(p: Project): Promise<void> {
+/** The autosave also writes the open project. True when the song is now kept in one. */
+export async function syncOpen(p: Project): Promise<boolean> {
   const id = openId();
-  if (!id) return;
-  try { if (await library.get(id)) await library.save(id, p); else setOpen(null); } catch { /* storage unavailable */ }
+  if (!id) return false;
+  try {
+    if (await library.get(id)) { await library.save(id, p); return true; }
+    setOpen(null);
+  } catch { /* storage unavailable */ }
+  return false;
 }
 
 /** The project the song on screen belongs to; the first time, the song becomes a project. */
@@ -45,13 +50,39 @@ export async function openProject(store: Store, id: string): Promise<ProjectInfo
   return m;
 }
 
-export async function newProject(store: Store, name = 'untitled'): Promise<ProjectInfo> {
+/**
+ * Put a song on screen as a new project. The project that was open keeps what it had: its last changes are
+ * written first, and the new song is kept under its own id before it goes on screen, so the autosave can never
+ * write it over the old one. Every way of starting a song goes through here (New, New from, opening a file).
+ */
+export async function startProject(store: Store, p: Project, name?: string): Promise<ProjectInfo> {
   await syncOpen(store.project);
-  const p = emptyProject(name);
-  store.replaceProject(p);
-  const info = await library.create(p);
+  const info = await library.create(stampCreated(p, Date.now()), name);
   setOpen(info.id);
+  store.replaceProject((await library.load(info.id)) ?? p);
   return info;
+}
+
+export async function newProject(store: Store, name = 'untitled'): Promise<ProjectInfo> {
+  return startProject(store, emptyProject(name));
+}
+
+/** Change the open song's title, authors, tags or about: one undo step. */
+export function setInfo(store: Store, fields: InfoFields): Project {
+  const next = withInfo(store.project, fields);
+  if (typeof next === 'string') throw new Error(next);
+  store.edit(() => next, { label: 'project info' });
+  return store.project;
+}
+
+/** The same for a project in the list: the open one through the song on screen, any other in storage. */
+export async function setProjectInfo(store: Store, id: string, fields: InfoFields): Promise<ProjectInfo> {
+  if (openId() === id) { setInfo(store, fields); return library.save(id, store.project); }
+  const p = await library.load(id);
+  if (!p) throw new Error('that project is gone');
+  const next = withInfo(p, fields);
+  if (typeof next === 'string') throw new Error(next);
+  return library.save(id, next);
 }
 
 export async function saveVersion(store: Store, label?: string): Promise<{ project: ProjectInfo; version: VersionInfo }> {
@@ -161,6 +192,8 @@ export interface OpenedNote {
   readonly skipped: number;
   /** Samples the store refused (it is full): the clips that use them stay silent. */
   readonly refused: readonly string[];
+  /** The project the song became. */
+  readonly project: ProjectInfo;
 }
 
 /** One line for the flash after an open. */
@@ -168,7 +201,7 @@ export function openedNote(r: OpenedNote): string {
   const parts = [r.modules ? count(r.modules, 'module') : '', r.samples ? count(r.samples, 'sample') : ''].filter(Boolean);
   const skipped = r.skipped ? ` · ${count(r.skipped, 'module or sample', 'modules or samples')} it uses ${r.skipped === 1 ? 'is' : 'are'} not on this machine` : '';
   const refused = r.refused.length ? ` · ${count(r.refused.length, 'sample')} not kept: ${r.refused[0]}` : '';
-  return `opened ${r.name}${parts.length ? ` with ${list(parts)}` : ''}${skipped}${refused}`;
+  return `opened ${r.name} as a new project${parts.length ? ` with ${list(parts)}` : ''}${skipped}${refused}`;
 }
 
 /**
@@ -178,16 +211,14 @@ export function openedNote(r: OpenedNote): string {
 export async function openSongFile(store: Store, file: Blob | Uint8Array): Promise<OpenedNote> {
   const bytes = file instanceof Uint8Array ? file : new Uint8Array(await file.arrayBuffer());
   const s = unpackSong(bytes);
-  await syncOpen(store.project);
-  setOpen(null);
-  const { refused } = await store.openSong(s.project, s);
-  try { setOpen((await library.create(store.project)).id); } catch { /* storage unavailable: the song is still on screen */ }
+  const { refused } = await store.keepSongParts(s.project, s);
+  const project = await startProject(store, s.project);
   // What the song needs that is neither in the file nor already here (a .wubl.json carries none of it).
   // Modules loaded by address are left out: they are fetched from their address.
   let skipped = 0;
   for (const k of localKinds(s.project)) if (!s.modules.has(k) && !(await loadLocalModule(k))) skipped++;
   for (const id of songSamples(s.project)) if (!s.samples.has(id) && !(await getSample(id))) skipped++;
-  return { name: store.project.name, modules: s.modules.size + s.addresses.size, samples: s.samples.size - refused.length, skipped, refused };
+  return { name: store.project.name, modules: s.modules.size + s.addresses.size, samples: s.samples.size - refused.length, skipped, refused, project };
 }
 
 /**

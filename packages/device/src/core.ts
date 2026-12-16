@@ -9,6 +9,7 @@ import {
   type NoteFxSpec,
   type PageSpec,
   type ParamSpec,
+  type PresetSpec,
   type Role,
   type Zone,
 } from '@wubl/protocol';
@@ -80,6 +81,11 @@ export interface DeviceDefinition {
    * at the configured rate). Absent or 0: none. A whole number, at most 48000.
    */
   readonly latency?: number;
+  /**
+   * Factory presets, sent in `hello` so the shell lists them (PARAMS › PRESET, BROWSER, agent tools). Keep one
+   * list: a surface that draws its own preset picker should read this same array, so the two cannot drift.
+   */
+  readonly presets?: readonly PresetSpec[];
   readonly surface?: { readonly w: number; readonly h: number };
   /** Encodings this device can speak, best first. Default: both. */
   readonly encodings?: readonly Encoding[];
@@ -132,6 +138,7 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
     ...(def.sidechain ? { sidechain: true as const } : {}),
     ...(def.samples ? { samples: true as const } : {}),
     ...(def.latency && def.latency > 0 ? { latency: Math.min(48000, Math.round(def.latency)) } : {}),
+    ...(def.presets && def.presets.length > 0 ? { presets: def.presets } : {}),
   };
   /** Samples by id (protocol 0.4). Kept across reconfigures. */
   const samples = new Map<string, Float32Array>();

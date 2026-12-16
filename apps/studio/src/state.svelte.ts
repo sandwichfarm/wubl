@@ -216,6 +216,8 @@ export class Store {
   /** Sound commissioning (issue #69): generated candidates, providers, settings. */
   readonly sound: SoundWork;
   private saveTimer = 0;
+  /** Whether the song on screen is kept in its project: saved, waiting for the autosave, or not a project (off). */
+  saveState = $state<'saved' | 'pending' | 'off'>('pending');
   private undoStack: Step[] = [];
   private redoStack: Step[] = [];
   /** Who makes the edits now: the agent while one of its tools runs. */
@@ -759,7 +761,11 @@ export class Store {
     // Warped clips whose stretch is missing or for another tempo re-render (debounced, kept out of the history).
     this.audioWork?.projectChanged();
     clearTimeout(this.saveTimer);
-    this.saveTimer = window.setTimeout(() => { void saveProject(this.project); void syncOpen(this.project); }, 400);
+    if (this.saveState !== 'off') this.saveState = 'pending';
+    this.saveTimer = window.setTimeout(() => {
+      void saveProject(this.project);
+      void syncOpen(this.project).then((kept) => { this.saveState = kept ? 'saved' : 'off'; });
+    }, 400);
   }
 
   /**
@@ -793,12 +799,11 @@ export class Store {
   }
 
   /**
-   * Open a song file's project with what came with it. Everything is kept first (mounting and the sampler read
-   * from the stores): modules written here join the LOAD list; samples go into the sample store, and any it
-   * refuses (it is full) are returned; copies of modules loaded by address are kept for when the address can't be
-   * reached. Then the project goes on screen.
+   * Keep what came with a song file, before the song goes on screen (mounting and the sampler read from the
+   * stores): modules written here join the LOAD list; samples go into the sample store, and any it refuses (it is
+   * full) are returned; copies of modules loaded by address are kept for when the address can't be reached.
    */
-  async openSong(p: Project, parts: { modules?: ReadonlyMap<string, LocalModule>; samples?: ReadonlyMap<string, SampleBytes>; addresses?: ReadonlyMap<string, AddressCopy> } = {}): Promise<{ refused: string[] }> {
+  async keepSongParts(p: Project, parts: { modules?: ReadonlyMap<string, LocalModule>; samples?: ReadonlyMap<string, SampleBytes>; addresses?: ReadonlyMap<string, AddressCopy> } = {}): Promise<{ refused: string[] }> {
     const instruments = new Set(allChains(p, { frozen: true }).map((c) => c.instrument?.kind));
     for (const [kind, m] of parts.modules ?? []) {
       await saveLocalModule(kind, m);
@@ -815,7 +820,6 @@ export class Store {
       const ok = await verifyDevice(address, c).then(() => true, () => false);
       if (ok || !(await loadAddressCopy(address))) await saveAddressCopy(address, c);
     }
-    this.replaceProject(p);
     return { refused };
   }
 
@@ -1007,7 +1011,7 @@ export class Store {
     this.edit((p) => withContext(p, fn), { label });
   }
 
-  /** Lock (or unlock) a track, clip, module, `<module>:<param>`, or tempo / arrangement / brief from agents. */
+  /** Lock (or unlock) a track, clip, module, `<module>:<param>`, or tempo / arrangement / brief / info from agents. */
   setLock(id: string, on: boolean): void {
     const has = (this.project.context?.locks ?? []).includes(id);
     if (has === on) return;

@@ -48,16 +48,15 @@ const zip = () => packSong(song(), {
   samples: new Map<string, SampleBytes>([[KICK, { pcm, name: 'kick', about: { license: 'cc0' } }]]),
 }, 'late-tram');
 
-/** The store's side of opening a song: what openSong was handed, and the song on screen. */
+/** The store's side of opening a song: what keepSongParts was handed, and the song on screen. */
 function standIn() {
   const s = {
     project: emptyProject('before'),
     kept: { modules: [] as string[], samples: [] as string[] },
     refuse: false,
     replaceProject(p: Project) { s.project = p; },
-    async openSong(p: Project, parts: { modules?: ReadonlyMap<string, unknown>; samples?: ReadonlyMap<string, unknown> }) {
+    async keepSongParts(_p: Project, parts: { modules?: ReadonlyMap<string, unknown>; samples?: ReadonlyMap<string, unknown> }) {
       s.kept = { modules: [...(parts.modules ?? new Map()).keys()], samples: [...(parts.samples ?? new Map()).keys()] };
-      s.project = p;
       return { refused: s.refuse ? ['the sample store is full'] : [] };
     },
   };
@@ -78,7 +77,7 @@ describe('agent project open', () => {
     const s = standIn();
     const r = await run(s, { action: 'open', data: toBase64(zip().bytes) });
     expect(r).toMatchObject({ ok: true, name: 'late tram', modules: 1, samples: 1, skipped: 0, refused: [] });
-    expect(r.note).toBe('opened late tram with 1 module and 1 sample');
+    expect(r.note).toBe('opened late tram as a new project with 1 module and 1 sample');
     expect(s.kept).toEqual({ modules: [FUZZ], samples: [KICK] });
     expect(s.project.tracks[0]!.effects[0]!.kind).toBe(FUZZ);
     const list = await library.list();
@@ -98,7 +97,7 @@ describe('agent project open', () => {
     const s = standIn();
     const r = await run(s, { action: 'open', json: JSON.stringify(song()) });
     expect(r).toMatchObject({ modules: 0, samples: 0, skipped: 2 });
-    expect(r.note).toBe('opened late tram · 2 modules or samples it uses are not on this machine');
+    expect(r.note).toBe('opened late tram as a new project · 2 modules or samples it uses are not on this machine');
     here.modules.set(FUZZ, { html, title: 'fuzz' });
     expect(await run(standIn(), { action: 'open', json: JSON.stringify(song()) })).toMatchObject({ skipped: 1 });
   });
@@ -198,6 +197,6 @@ describe('dropping a song file on the studio', () => {
     audio.mockClear();
     await dropFiles(s as never, [new File(['RIFF'], 'kick.wav', { type: 'audio/wav' }), new File([zip().bytes as BlobPart], 'late-tram.wubl.zip')] as never, audio);
     expect(audio).not.toHaveBeenCalled();
-    expect(flashes).toEqual(['opened late tram with 1 module and 1 sample']);
+    expect(flashes).toEqual(['opened late tram as a new project with 1 module and 1 sample']);
   });
 });

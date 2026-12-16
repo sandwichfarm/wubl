@@ -1,7 +1,7 @@
 // Headless e2e: a song travels with what it uses from this browser profile. Never opens a visible window.
 //
 // Profile A writes two modules (FUZZSAW, an instrument, and SOFTLP, an effect), puts them on track 1, imports a
-// sample onto an empty track as an audio clip, gives it a licence and saves with ⌘S: the download is a .wubl.zip
+// sample onto an empty track as an audio clip, gives it a licence and saves the song file with ⌘⇧S: the download is a .wubl.zip
 // with the modules and the sample inside. Profile B (empty, a fresh browser profile) opens the project JSON alone,
 // the old way: both modules stay stopped ("module bytes are not on this machine") and the audio clip is silent.
 // Profile C (empty too) opens the zip: both modules are kept, run, join the LOAD list and play; the sample is kept
@@ -99,7 +99,7 @@ async function projectNames(page) {
   await page.keyboard.press('Meta+o');
   await page.waitForSelector('.projects');
   await page.waitForTimeout(300);
-  return page.$$eval('.projects .proj .nm', (els) => els.map((e) => e.textContent.trim()));
+  return page.$$eval('.projects tr[data-project]', (els) => els.map((e) => e.getAttribute('data-project')));
 }
 
 try {
@@ -156,7 +156,7 @@ try {
   const save = async () => {
     await a.page.evaluate(() => { window.__wubl.status = ''; });
     const dl = a.page.waitForEvent('download');
-    await a.page.keyboard.press('Meta+s');
+    await a.page.keyboard.press('Meta+Shift+s');
     const download = await dl;
     return { download, flash: await flashOf(a.page, /^saved /) };
   };
@@ -166,7 +166,7 @@ try {
   const { download, flash } = await save();
   const zipPath = join(OUT, 'night-bus.wubl.zip');
   await download.saveAs(zipPath);
-  check('A: ⌘S downloads a .wubl.zip', download.suggestedFilename() === 'night-bus.wubl.zip', download.suggestedFilename());
+  check('A: ⌘⇧S downloads a .wubl.zip', download.suggestedFilename() === 'night-bus.wubl.zip', download.suggestedFilename());
   check('A: the flash counts modules and samples', flash === 'saved night-bus.wubl.zip with 2 modules and 1 sample', flash);
   await shot(a.page, 'save-zip');
   // Saved again with the audio clip selected: its wave and the BROWSER's SAMPLES list beside the flash.
@@ -229,15 +229,16 @@ try {
   const openBefore = await c.page.evaluate(() => localStorage.getItem('wubl.openProject'));
   // FILE names the formats it opens.
   await c.page.getByRole('button', { name: /^FILE/ }).click();
-  const openItem = c.page.getByText('Open song file… (.wubl.zip, .wubl.json)');
-  check('C: FILE offers to open a .wubl.zip', await openItem.isVisible().catch(() => false));
+  await c.page.getByRole('menuitem', { name: /^Import/ }).click();
+  const openItem = c.page.getByText('Song file (.wubl.zip, .wubl.json)…');
+  check('C: FILE › Import offers to open a .wubl.zip', await openItem.isVisible().catch(() => false));
   await shot(c.page, 'file-menu-open');
   await c.page.keyboard.press('Escape');
   // The view for the screenshot, set before opening so it is taken while the flash is up.
   await c.page.evaluate(() => window.__wubl.setLayout((l) => ({ ...l, left: { ...l.left, open: true }, centre: { view: 'groove' }, bottom: { ...l.bottom, open: true, view: 'wave' } })));
   await openFile(c.page, zipPath);
   const cFlash = await flashOf(c.page, /^opened /);
-  check('C: the flash counts modules and samples', cFlash === 'opened night bus with 2 modules and 1 sample', cFlash);
+  check('C: the flash counts modules and samples', cFlash === 'opened night bus as a new project with 2 modules and 1 sample', cFlash);
   // The screenshot first, while the flash is up: the audio clip selected (its wave below), the sample in the BROWSER.
   const t0 = Date.now();
   await c.page.evaluate((E) => window.__wubl.select({ track: E, scene: 0 }), E);
