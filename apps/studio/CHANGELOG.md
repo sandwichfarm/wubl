@@ -1,5 +1,16 @@
 # @wubl/studio
 
+## 0.16.1
+
+### Patch Changes
+
+- [#102](https://github.com/sandwichfarm/wubl/pull/102) [`1d93892`](https://github.com/sandwichfarm/wubl/commit/1d93892ea550c229d451ecbcda07597f2b038dc6) Thanks [@dskvr](https://github.com/dskvr)! - Freezing a track no longer fails with "a module stopped answering during the render (no block back for 5 s)" on renders slower than real time. A freeze now renders only the track and the tracks it hears as a sidechain, up to its last region plus a tail, instead of the whole song through every module. It waits for the track's modules after an unfreeze, retries a stall once, and can be cancelled from the FREEZING badge. A failed freeze answers with what failed: the module, the stage, how far it got, and whether the engine is whole again.
+- Updated dependencies []:
+  - @wubl/engine@0.16.1
+  - @wubl/host@0.16.1
+  - @wubl/protocol@0.16.1
+  - @wubl/worklet@0.16.1
+
 ## 0.16.0
 
 ### Minor Changes

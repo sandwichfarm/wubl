@@ -2,6 +2,12 @@
 
 One version for the whole of wubl: the studio, the desktop app and the packages on JSR (`@wubl/*`) and npm (`@wubl.one/*`). Each package also keeps its own CHANGELOG.md.
 
+## 0.16.1
+
+### Patch Changes
+
+- [#102](https://github.com/sandwichfarm/wubl/pull/102) [`1d93892`](https://github.com/sandwichfarm/wubl/commit/1d93892ea550c229d451ecbcda07597f2b038dc6) Thanks [@dskvr](https://github.com/dskvr)! - Freezing a track no longer fails with "a module stopped answering during the render (no block back for 5 s)" on renders slower than real time. A freeze now renders only the track and the tracks it hears as a sidechain, up to its last region plus a tail, instead of the whole song through every module. It waits for the track's modules after an unfreeze, retries a stall once, and can be cancelled from the FREEZING badge. A failed freeze answers with what failed: the module, the stage, how far it got, and whether the engine is whole again.
+
 ## 0.16.0
 
 ### Minor Changes
