@@ -44,7 +44,7 @@ describe('breath: conformance and budget', () => {
     for (const pg of definition.pages) { expect(pg.params.length).toBeLessThanOrEqual(4); for (const id of pg.params) expect(ids.has(id)).toBe(true); }
     for (const p of definition.params) { expect(p.name).toBe(p.name.toUpperCase()); expect(p.name.length).toBeLessThanOrEqual(8); }
     for (const f of definition.noteFx ?? []) expect(f.name.length).toBeLessThanOrEqual(3);
-    for (const m of MODELS) expect(m.name.length).toBeLessThanOrEqual(9);
+    for (const m of MODELS) expect(m.name.length).toBeLessThanOrEqual(8);
     expect(definition.pages[0]!.params).toEqual(['warmth', 'touch', 'life', 'body']);
     expect(definition.pages.find((p) => p.name === 'RECORD')!.params).toEqual(['distance', 'position', 'width', 'air']);
     expect(definition.pages.find((p) => p.name === 'ADVANCED')!.params).toEqual(['model', 'identity', 'age', 'quality']);

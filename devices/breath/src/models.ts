@@ -141,13 +141,13 @@ export const MODELS: readonly Model[] = [
     vibrato: { cents: 4, pressure: 0.04, hz: 5 }, keys: { level: 0.15, hz: 2200, count: 0 }, body: [[1100, 0.03, 0.3], [2900, 0.03, 0.2]], level: -1,
   }),
   reed({
-    title: 'REED PIPE', name: 'REED PIPE', note: 'Experimental: a cane reed on a narrow wooden pipe, no register key (a chalumeau).', family: 'single',
+    title: 'REED PIPE', name: 'REEDPIPE', note: 'Experimental: a cane reed on a narrow wooden pipe, no register key (a chalumeau).', family: 'single',
     lowest: 53, highest: 74, comfortable: [53, 70], base: 53, overblow: 19, beta: 0.45, cutoff: 1700, t60: [0.4, 0.2], wall: 0.18,
     reed: { zeta: 0.6 }, gamma: [0.44, 0.8], noise: { level: 0.45, hz: 2000, q: 0.8 }, tendency: -4, length: 0.4, radiator: 0.02,
     breath: { capacity: 10, stability: 0.7 }, keys: { level: 0.12, hz: 1600, count: 0 }, body: [[600, 0.05, 0.35], [1600, 0.04, 0.25]], level: 12,
   }),
   flute({
-    title: 'WOOD PIPE', name: 'WOOD PIPE', note: 'Experimental: an end-blown open wooden pipe, all edge and breath.', lowest: 62, highest: 86, comfortable: [62, 81],
+    title: 'WOOD PIPE', name: 'WOODPIPE', note: 'Experimental: an end-blown open wooden pipe, all edge and breath.', lowest: 62, highest: 86, comfortable: [62, 81],
     cutoff: 1700, t60: [0.25, 0.1], wall: 0.16, jet: { ratio: 0.5, gain: 0.12, offset: 0.55, lp: 2.4, th0: 0.378, slope: 0.018 }, gamma: [0.4, 1],
     noise: { level: 1.6, hz: 1800, q: 0.6 }, tendency: 35, length: 0.55, radiator: 0.02, breath: { capacity: 7, stability: 0.62 },
     vibrato: { cents: 9, pressure: 0.07, hz: 4.6 }, keys: { level: 0.1, hz: 1800, count: 0 }, body: [[700, 0.05, 0.35], [1900, 0.04, 0.25]], level: 5,
