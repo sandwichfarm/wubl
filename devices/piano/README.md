@@ -54,7 +54,7 @@ Targets come from a Steinway recorded by the University of Iowa Electronic Music
 |---|---|---|
 | B at C2 / C4 / C6 | 2.0e-4 / 3.2e-4 / 2.7e-3 | 2.2e-4 / 3.9e-4 / 3.1e-3 |
 | C4 decay, first second / after 3 s | −27 / −1.5…−2 dB/s | −22 / −2.1 dB/s |
-| spectral centroid ff ÷ mf | 1.25–1.46 | 1.5–1.9 |
+| spectral centroid ff ÷ mf | 1.25–1.46 | 1.4–1.8 |
 | stretch, C7 relative to C4 | +11 ct | +9 ct |
 
 ## Files
