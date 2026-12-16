@@ -54,6 +54,7 @@ Normative:
 For each block the shell sends one [`render`](/reference/messages#render) message and the device answers with one [`block`](/reference/messages#block) message carrying the same `t0` and `frames`.
 
 - A device MUST reply to every `render` with exactly one `block`, with the same `t0`, the same `frames` and `frames × 2` interleaved stereo samples in the negotiated encoding.
+- A device that declared `hello.reports` (protocol 0.5) MAY send one `report` before a render's `block`, carrying what it inferred, adjusted, played although infeasible, or was limited in during that render. A report is never a reply: the `block` still comes, last. Any other device MUST NOT send one; the shell ignores it.
 - A device MUST NOT send a `block` the shell did not ask for. The shell routes blocks by `t0` and drops a block it no longer expects (a chain that changed mid-flight).
 - Effects receive the previous chain stage's output in `render.input`, for the same `t0`. The shell sends an effect's render only after the stage before it has replied. See [Timing and the horizon](/protocol/timing).
 - One reply per request is the backpressure: the shell counts renders outstanding per device, and a device with outstanding renders and no reply is starved.

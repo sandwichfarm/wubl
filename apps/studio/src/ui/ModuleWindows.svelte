@@ -1,12 +1,14 @@
 <script lang="ts">
   import type { Store } from '../state.svelte.ts';
   import SurfaceSlot from './SurfaceSlot.svelte';
+  import Reports from './Reports.svelte';
   import { openMenu, SEP } from './gesture.ts';
   import { firstPlacement } from '../windows.ts';
 
   /**
    * Module windows: a module's own interface floating over the studio, the way a plugin opens its window.
    * Drag the title bar to move, the corner to resize; × closes. Clicking a window brings it to the front.
+   * A module that reports on performances (protocol 0.5) shows its latest report under its surface.
    */
   let { store }: { store: Store } = $props();
   const BAR = 24;
@@ -59,6 +61,7 @@
         <div style:width="{hello.surface.w * w.scale}px" style:height="{hello.surface.h * w.scale}px">
           <SurfaceSlot {store} id={w.id} pri={100} z={31 + 2 * i} bare />
         </div>
+        {#if hello.reports}<div class="rep" style:width="{hello.surface.w * w.scale}px"><Reports {store} id={w.id} max={24} /></div>{/if}
         <div class="foot"><div class="grip" role="separator" aria-label="Resize" onpointerdown={(e) => drag(w.id, e, 'size')}></div></div>
       </div>
     {/if}
@@ -74,6 +77,8 @@
   .track { font: 700 10px var(--mono); letter-spacing: 0.08em; }
   .x { margin-left: auto; width: 20px; height: 18px; border: 0; border-radius: 2px; background: transparent; color: var(--muted); font: 700 14px/1 var(--mono); padding: 0; }
   .x:hover { background: var(--line2); color: var(--text); }
+  /* Protocol 0.5: the module's latest performance report, below its surface (the frame covers only the surface). */
+  .rep { flex-shrink: 0; border-top: 1px solid var(--line2); }
   /* The module's frame sits above the window, so the resize corner lives in a strip below it. */
   .foot { height: 12px; flex-shrink: 0; display: flex; justify-content: flex-end; background: var(--card); border-top: 1px solid var(--line2); }
   .grip { width: 16px; height: 11px; cursor: nwse-resize; touch-action: none; background: linear-gradient(135deg, transparent 55%, var(--muted) 55%, var(--muted) 62%, transparent 62%, transparent 75%, var(--muted) 75%, var(--muted) 82%, transparent 82%); }
