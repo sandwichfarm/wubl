@@ -200,13 +200,13 @@ export const definition: DeviceDefinition = {
     const pool = Array.from({ length: MAXP }, () => new Player(sr));
     const bodies = Array.from({ length: 4 }, () => new BodyResonator(sr, 16, 30));
     const famRad = Array.from({ length: 4 }, () => new Radiator(sr, { size: 0.3, beaming: 0.2, angle: 0.3 }));
-    const bodyIn = new Float64Array(4);
+    const bodyIn = new Float64Array(4); const bodyOut = new Float64Array(4);
     const deskRad = Array.from({ length: MAXP }, () => new Radiator(sr, { size: 0.3, beaming: 0.3, angle: 0.25 }));
     const deskIn = new Float64Array(MAXP); const deskN = new Float64Array(MAXP); const deskPrev = new Float64Array(MAXP);
     const deskPart = new Int8Array(MAXP); const deskFirst = new Int8Array(4); const deskCount = new Int8Array(4);
     const deskBridge = Array.from({ length: MAXP }, () => new Biquad(sr, 'peak', 2000, 1.1, 5));
     const deskHiss = Array.from({ length: MAXP }, () => new Biquad(sr, 'bandpass', 3500, 0.8));
-    const resetDesks = (): void => { for (let d = 0; d < MAXP; d++) { deskRad[d]!.reset(); deskBridge[d]!.reset(); deskHiss[d]!.reset(); deskPrev[d] = 0; deskIn[d] = 0; deskN[d] = 0; } };
+    const resetDesks = (): void => { for (let d = 0; d < MAXP; d++) { deskRad[d]!.reset(); deskBridge[d]!.reset(); deskHiss[d]!.reset(); deskPrev[d] = 0; deskIn[d] = 0; deskN[d] = 0; } bodyOut.fill(0); };
     const sym = new CouplingMatrix(NSTR, { bound: 0.6 });
     const symOut = new Float64Array(NSTR); const symFeed = new Float64Array(NSTR);
     const o2 = new Float64Array(2);
@@ -1053,7 +1053,7 @@ export const definition: DeviceDefinition = {
           for (let k = 0; k < NSTR; k++) { const s = pl.s[k]!; if (s.bowT > 0 || s.bow > 0) { s.bow = 0; releaseString(pl, k, false); } }
         }
       } else pl.vb = 0;
-      if (pl.vb > 0 && (pl.ctl++ & 31) === 0) schelleng(pl);
+      if (pl.vb > 0 && (pl.ctl++ & 31) === 0 && pl.render) schelleng(pl);
     }
 
     const cross = 1 - Math.exp(-1 / (0.012 * sr));
@@ -1162,7 +1162,7 @@ export const definition: DeviceDefinition = {
           if (!pl.awake) continue;
           now = abs;
           if (pl.wait > 0 && --pl.wait === 0) fire(pl);
-          if (pl.bowing) dynamicsLive(pl);
+          if (pl.bowing && pl.render) dynamicsLive(pl);
           bowTick(pl, abs);
           let y = 0;
           if (pl.ag < 0) pl.ag = pl.agT; else pl.ag += (pl.agT - pl.ag) * agA;
@@ -1200,16 +1200,16 @@ export const definition: DeviceDefinition = {
         for (let d = 0; d < desks; d++) {
           const yt = deskIn[d]!; const tilted = yt - tiltC * deskPrev[d]!; deskPrev[d] = yt;
           const x = deskBridge[d]!.process(tilted * tiltG) + deskHiss[d]!.process(deskN[d]!);
-          mic.input(d, deskRad[d]!.process(x * kFlat));
+          // In sections each family's body (from the previous sample) radiates through its desks.
+          mic.input(d, deskRad[d]!.process(x * kFlat + bodyOut[deskPart[d]!]!));
           bodyIn[deskPart[d]!] = bodyIn[deskPart[d]!]! + x;
           deskIn[d] = 0; deskN[d] = 0;
         }
         let ringing = false;
         for (let k = 0; k < parts.length; k++) {
           const b = bodies[k]!.process(bodyIn[k]!);
-          const rb = famRad[k]!.process(b * kBody);
-          if (solo) mic.input(1, rb);
-          else { const n = deskCount[k]!; for (let d = deskFirst[k]!; d < deskFirst[k]! + n; d++) mic.input(d, rb / n); }
+          if (solo) mic.input(1, famRad[k]!.process(b * kBody));
+          else bodyOut[k] = (b * kBody) / deskCount[k]!;
           if (bodies[k]!.modes.ringing) ringing = true;
         }
         mic.process(o2);
