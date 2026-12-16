@@ -1,6 +1,6 @@
 # skin
 
-**SKIN**: acoustic percussion and the drummer (LI-001 chapter 11, phase 3, #89). A kit built from the physics of heads, shells, bronze, wood and seeds, played by a modelled drummer with two hands and two feet. There are no samples. It sits beside `devices/drums`, which is unchanged, and maps its voices from note 36 in the same order for the first eight (KICK SNARE CH OH CLAP RIM TOM PERC). It costs about 0.6 ms per 512-frame block with eight voices sounding (budget 1.5 ms).
+**SKIN**: acoustic percussion and the drummer (LI-001 chapter 11, phase 3, #89). A kit built from the physics of heads, shells, bronze, wood and seeds, played by a modelled drummer with two hands and two feet. There are no samples. It sits beside `devices/drums`, which is unchanged, and maps its voices from note 36 in the same order for the first eight (KICK SNARE CH OH CLAP RIM TOM PERC). It costs about 0.3 ms per 512-frame block with eight voices sounding (0.27–0.43 across the kits; budget 1.5 ms). A struck object that has decayed below about −115 dBFS with nothing touching it is cleared and sleeps.
 
 ## Voices (note 36 up)
 
@@ -13,7 +13,7 @@
 
 | Nuance | How |
 |---|---|
-| Membranes | Modal heads with circular-membrane Bessel ratios (24 modes); each mode's drive is its shape at the strike point, J_m(j·r), times the stick's contact patch, 2J₁(ka)/ka. A centre stroke excites only the axisymmetric modes. Air loading pulls the modes towards harmonic. |
+| Membranes | Modal heads with circular-membrane Bessel ratios (10 modes at PLAY, 24 at RENDER); each mode's drive is its shape at the strike point, J_m(j·r), times the stick's contact patch, 2J₁(ka)/ka. A centre stroke excites only the axisymmetric modes. Air loading pulls the modes towards harmonic. |
 | Strike position and hardness | Per stroke from the implement, the articulation (CENTRE / OFFCTR / EDGE / RIMSHOT / XSTICK) or the per-note POS: the mode balance changes continuously. Contact time comes from the implement and velocity (stick, brush, felt, mallet, hand). |
 | Tension modulation | A hard stroke starts sharp and settles over its decay (pitch glide on the first modes). A soft one barely moves. |
 | Re-strikes | They add to the motion already ringing, never restart it. The stick meets the head wherever it is moving. |
@@ -21,12 +21,12 @@
 | Kick | Beater types (felt, wood, rubber, mallet, hand), buried or rebounding (REBOUND, or BURIED per note), and the resonant front head. |
 | Snare wires | Driven by the resonant head's motion through a contact threshold: almost nothing from a ghost, dense under a backbeat, continuous in between. The kick's air reaches them too (sympathetic buzz). |
 | Brushes | A tap is up to 32 bristle contacts spread over milliseconds plus a slide. A held SWEEP is continuous friction (pressure from velocity, the path from the PTH note fx: circle, counter-circle, arc, line) with direction-dependent colour. |
-| Cymbals | Dense inharmonic modal plates (up to 96 modes) with radiation efficiency below the coincidence frequency (low modes ring in the metal but are quiet in the air). Continuous regions from bell to bow to edge, inharmonic bell partials, a wash that blooms after the strike, CHOKE (hand damping plus the hand's own contact), and a mallet SWELL that builds until released. |
+| Cymbals | Dense inharmonic modal plates (40 modes at PLAY, 96 at RENDER) with radiation efficiency below the coincidence frequency (low modes ring in the metal but are quiet in the air). Continuous regions from bell to bow to edge, inharmonic bell partials, a wash that blooms after the strike, CHOKE (hand damping plus the hand's own contact), and a mallet SWELL that builds until released. |
 | One hi-hat | A single pair of plates with a continuous opening. OPEN is a parameter, so a pattern can open over eight bars. CH, OH and PH move the same foot: a closed stroke or the pedal chokes the open hat, the pedal alone is the chick (harder when stamped), and SPLASH closes and reopens it. Plate collisions (the sizzle) depend on the gap and on how hard it is hit. |
 | Particles | A shaker as many grains with momentum: the accent comes after the hand moves, the return differs from the push, and one movement carries into the next. Tambourine jingles are a jingle bank driven by the same particles. |
 | Hands and wood | Conga and frame drum played by hand (soft, broad contact), claps (several people, cavity and crack), a wood block (free-bar modes and cavity). |
 | Kit coupling | Kick → snare wires and toms, floor tom → mid → high (a chain with no loop, so it cannot feed back), set by COUPLING. |
-| Microphones | An internal mixer: close mics, overheads (a `MicPair` placed by the kit's geometry), a room (4-line FDN) and BLEED between close mics, plus DISTANCE / POSITION / WIDTH / AIR. |
+| Microphones | An internal mixer: close mics, overheads (a `MicPair` hearing the kit as three places: the hat side, the middle, the ride side), a room (4-line FDN) and BLEED between close mics, plus DISTANCE / POSITION / WIDTH / AIR. |
 | Identity and age | Every drum's imperfections are seeded by IDENTITY. AGE dulls heads and trashes cymbals. Variation per stroke is seeded by the note, its place in the phrase and the per-note VAR, so editing one note never changes another. |
 
 ## The drummer

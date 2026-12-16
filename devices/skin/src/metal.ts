@@ -71,6 +71,8 @@ export class Cymbal {
   }
 
   get active(): boolean { return this.bank.ringing || this.exc.active || this.wash > 0 || !this.r1.quiet || this.hand.active || this.rolling; }
+  /** No stick, hand or roll in progress. */
+  get calm(): boolean { return !this.exc.active && !this.rolling && !this.hand.active; }
 
   configure(c: CymbalConfig, decay = 1): void {
     const id = this.identity();
@@ -83,9 +85,10 @@ export class Cymbal {
     let bellN = 0;
     for (let k = 0; k < this.maxModes; k++) {
       // Plate modes crowd together upwards; spacing jittered per instrument.
-      const u = (k + 0.5 + 0.45 * id.bipolar(`${this.name}-f`, k)) / this.maxModes;
+      // Spread over the modes computed at this QUALITY, so fewer modes still reach the top of the range.
+      const u = (k + 0.5 + 0.45 * id.bipolar(`${this.name}-f`, k)) / n;
       let hz = fLo + (fHi - fLo) * Math.pow(Math.max(0, u), 1.45);
-      const isBell = k % Math.max(2, Math.floor(this.maxModes / nb)) === 1;
+      const isBell = k < n && k % Math.max(2, Math.floor(n / nb)) === 1;
       // The bell: a thick dome with its own few, inharmonic partials.
       if (isBell) { const j = bellN++; hz = 640 * (BELL[j % BELL.length]! + 0.04 * id.bipolar(`${this.name}-b`, j)) * Math.sqrt(16 / inch) * (1 + 0.3 * c.bell); }
       const t = c.t60 * decay * Math.pow(fLo / hz, 0.16 + 0.16 * (1 - c.bright)) * (isBell ? 1.8 : 1) * (1 + id.spread(`${this.name}-t`, k, 0.12));
@@ -233,6 +236,8 @@ export class HiHat {
   }
 
   get active(): boolean { return this.bank.ringing || this.exc.active || this.mech.active || this.sizz > 0 || !this.s1.quiet || this.opening !== this.target; }
+  /** No stick, no chick, the foot still. */
+  get calm(): boolean { return !this.exc.active && !this.mech.active && this.opening === this.target; }
 
   configure(c: HatConfig): void {
     const id = this.identity();
@@ -242,7 +247,7 @@ export class HiHat {
     const fHi = 13500 + 4000 * c.bright;
     for (let k = 0; k < this.maxModes; k++) {
       // Two cymbals: every other mode belongs to the bottom one, a few percent apart.
-      const u = (k + 0.5 + 0.45 * id.bipolar('hat-f', k)) / this.maxModes;
+      const u = (k + 0.5 + 0.45 * id.bipolar('hat-f', k)) / n;
       const hz = (fLo + (fHi - fLo) * Math.pow(Math.max(0, u), 1.3)) * (k % 2 ? 1.035 : 1);
       const t = (1.6 + 0.6 * c.bright - 0.5 * c.weight) * Math.pow(fLo / hz, 0.15) * (1 + id.spread('hat-t', k, 0.1));
       this.hz[k] = hz; this.t60[k] = Math.max(0.05, t);
