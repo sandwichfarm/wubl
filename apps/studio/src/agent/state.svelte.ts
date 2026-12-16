@@ -10,6 +10,7 @@ import {
   type Connection, type ConnectionsFile, type Status,
 } from './connections.ts';
 import { BUDGETS, ConvStore, idbConversations, titleOf, type Budget, type Cleared, type ConvMeta } from './conversations.ts';
+import { readConversations, summaryOf, toBundle, toFile, type ConvFile, type Imported } from './conversation-file.ts';
 import { desktopAgent, mcpWanted, setMcp } from './desktop.ts';
 import { localVaultStorage, passkeysAvailable, Vault, VaultError, webAuthn, type LockAfter, type VaultState } from './vault.ts';
 import { modelContext, setWebMcp, webMcpWanted } from './webmcp.ts';
@@ -300,10 +301,58 @@ export class AgentPanel {
     await this.refresh();
     this.version++;
   }
-  async exportJson(id: string): Promise<string> {
-    const m = this.list.find((x) => x.id === id);
-    const body = id === this.current.id ? this.current.body() : await this.convs.body(id);
-    return JSON.stringify({ format: 'wubl-agent-conversation/1', title: m?.title, created: m?.created, entries: body?.entries ?? [], history: body?.history ?? [] }, null, 1);
+  /** A conversation as a file: the open or running one as it is now, others as saved. */
+  async fileOf(id: string): Promise<ConvFile | null> {
+    const live = [this.current, ...this.live.values()].find((c) => c.id === id);
+    const m = live?.meta ?? this.list.find((x) => x.id === id);
+    if (!m || m.cleared) return null;
+    const body = live ? live.body() : await this.convs.body(id);
+    return body?.entries.length ? toFile(m, body) : null;
+  }
+  async exportJson(id: string): Promise<string> { return JSON.stringify(await this.fileOf(id), null, 1); }
+  /** Several conversations in one file (EXPORT in the list: the ones it shows). */
+  async exportMany(ids: readonly string[]): Promise<{ json: string; count: number }> {
+    const files = (await Promise.all(ids.map((id) => this.fileOf(id)))).filter((f): f is ConvFile => !!f);
+    return { json: JSON.stringify(toBundle(files), null, 1), count: files.length };
+  }
+  /** Every conversation of a project, for its song file. */
+  async projectFiles(project: string | null): Promise<ConvFile[]> {
+    await this.refresh();
+    const ids = new Set([...this.list.filter((m) => !m.cleared && m.project === project).map((m) => m.id), ...[this.current, ...this.live.values()].filter((c) => c.meta.project === project && c.entries.length).map((c) => c.id)]);
+    const files = (await Promise.all([...ids].map((id) => this.fileOf(id)))).filter((f): f is ConvFile => !!f);
+    return files.sort((a, b) => a.created - b.created);
+  }
+
+  /**
+   * Keep conversations read from a file (checked by readConversations) as new ones here: each gets a new id, this
+   * profile's default connection and the given project (the open one when none is given). Returns how many.
+   */
+  async keep(list: readonly Imported[], project: { id: string | null; name: string } = { id: openId(), name: this.store.project?.name ?? '' }): Promise<number> {
+    const def = this.defaultConn;
+    let kept = 0;
+    for (const c of list) {
+      const t = Date.now();
+      const meta: ConvMeta = {
+        id: newConvId(), title: c.title, connection: def?.id ?? null, connectionName: def?.name ?? c.connectionName,
+        project: project.id, projectName: project.name, created: c.created, updated: c.updated, used: t, pinned: false, bytes: 0, ...summaryOf(c.entries),
+      };
+      const keep = new Set([this.current.id, ...[...this.live.values()].filter((x) => x.busy).map((x) => x.id)]);
+      const cleared = await this.convs.save(meta, { id: meta.id, entries: c.entries, history: c.history, requests: c.requests }, keep);
+      if (cleared.count) this.cleared = { count: (this.cleared?.count ?? 0) + cleared.count, bytes: (this.cleared?.bytes ?? 0) + cleared.bytes, titles: [...(this.cleared?.titles ?? []), ...cleared.titles] };
+      kept++;
+    }
+    await this.refresh();
+    this.version++;
+    return kept;
+  }
+  /** IMPORT in the list: conversation files (one or several each) into this project. */
+  async importFiles(files: readonly Blob[]): Promise<{ kept: number; failed: string[] }> {
+    let kept = 0;
+    const failed: string[] = [];
+    for (const f of files) {
+      try { kept += await this.keep(readConversations(await f.text())); } catch (e) { failed.push(`${(f as File).name ?? 'file'}: ${e instanceof Error ? e.message : String(e)}`); }
+    }
+    return { kept, failed };
   }
   setBudget(b: Budget): void { this.budget = b; localStorage.setItem(BUDGET_KEY, String(b)); void this.save(); }
   async askPersist(): Promise<void> { this.persisted = (await navigator.storage?.persist?.().catch(() => false)) ?? false; }

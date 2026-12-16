@@ -11,6 +11,8 @@
  *   addresses.json        { "<address>": { title, event, blobs: [<hex>…] } } for each module loaded by address:
  *                         the author's signed manifest event and the blobs it names
  *   blobs/<hex>           one blob of those modules, by its sha256
+ *   conversations.json    { "format": "wubl-agent-conversations/1", conversations: [...] }: the project's agent
+ *                         conversations, only when the person asked for them (see agent/conversation-file.ts)
  *
  * Opening checks every hash against its name, so a file can't put other bytes under a kind or a sample id.
  * A module loaded by address is checked further by the studio before it runs (signature, address, every blob:
@@ -21,6 +23,7 @@ import { allChains, checkProject, contextOf, encodeWav, keymapSamples, normalize
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
+import { readConversations, toBundle, type ConvFile, type Imported } from './agent/conversation-file.ts';
 
 /** A module's bytes and what is kept with them (the stored `LocalModule`). */
 export interface ModuleBytes {
@@ -53,6 +56,8 @@ export interface SongParts {
   readonly modules?: ReadonlyMap<string, ModuleBytes>;
   readonly samples?: ReadonlyMap<string, SampleBytes>;
   readonly addresses?: ReadonlyMap<string, AddressCopy>;
+  /** The project's agent conversations: given only when the person chose to include them. A song file with any is a zip. */
+  readonly conversations?: readonly ConvFile[];
 }
 
 const LOCAL = /^sha256:([0-9a-f]{64})$/;
@@ -140,6 +145,7 @@ export interface PackedSong {
   /** How many modules went in: written here plus loaded by address. */
   readonly modules: number;
   readonly samples: number;
+  readonly conversations: number;
 }
 
 /** The song file's name and bytes: JSON when nothing needs to go with it, a zip otherwise. */
@@ -148,7 +154,8 @@ export function packSong(p: Project, parts: SongParts, base: string): PackedSong
   const local = localKinds(p).filter((k) => parts.modules?.has(k));
   const addrs = addressKinds(p).filter((a) => parts.addresses?.has(a));
   const samples = songSamples(p).filter((id) => parts.samples?.has(id));
-  if (!local.length && !addrs.length && !samples.length) return { name: `${base}.wubl.json`, bytes: strToU8(json), type: 'application/json', modules: 0, samples: 0 };
+  const convs = parts.conversations ?? [];
+  if (!local.length && !addrs.length && !samples.length && !convs.length) return { name: `${base}.wubl.json`, bytes: strToU8(json), type: 'application/json', modules: 0, samples: 0, conversations: 0 };
   const files: Zippable = { 'project.json': strToU8(json) };
   if (local.length) {
     const meta: Record<string, Omit<ModuleBytes, 'html'>> = {};
@@ -178,7 +185,8 @@ export function packSong(p: Project, parts: SongParts, base: string): PackedSong
     }
     files['addresses.json'] = strToU8(JSON.stringify(meta, null, 1));
   }
-  return { name: `${base}.wubl.zip`, bytes: zipSync(files, { level: 6 }), type: 'application/zip', modules: local.length + addrs.length, samples: samples.length };
+  if (convs.length) files['conversations.json'] = strToU8(JSON.stringify(toBundle(convs), null, 1));
+  return { name: `${base}.wubl.zip`, bytes: zipSync(files, { level: 6 }), type: 'application/zip', modules: local.length + addrs.length, samples: samples.length, conversations: convs.length };
 }
 
 export interface OpenedSong {
@@ -189,6 +197,8 @@ export interface OpenedSong {
   readonly samples: ReadonlyMap<string, SampleBytes>;
   /** Copies of modules loaded by address, blobs checked against their hashes (the signature is checked before mounting). */
   readonly addresses: ReadonlyMap<string, AddressCopy>;
+  /** Agent conversations that came with it, checked (none when the file has none or they can't be read). */
+  readonly conversations: readonly Imported[];
   /** What the song uses that the file did not carry: modules written here, samples, modules loaded by address. */
   readonly skipped: { readonly modules: readonly string[]; readonly samples: readonly string[]; readonly addresses: readonly string[] };
 }
@@ -225,7 +235,7 @@ function entryFilter(): (f: { name: string; originalSize: number }) => boolean {
 /** Read a song file: a .wubl.json or a .wubl.zip, told apart by its first bytes. */
 export function unpackSong(bytes: Uint8Array): OpenedSong {
   const none = { modules: [], samples: [], addresses: [] };
-  if (!isZip(bytes)) return { project: parseProject(strFromU8(bytes)), modules: new Map(), samples: new Map(), addresses: new Map(), skipped: none };
+  if (!isZip(bytes)) return { project: parseProject(strFromU8(bytes)), modules: new Map(), samples: new Map(), addresses: new Map(), conversations: [], skipped: none };
   let files: Record<string, Uint8Array>;
   try { files = unzipSync(bytes, { filter: entryFilter() }); } catch { throw new Error('not a wubl project: the zip is damaged'); }
   if (!files['project.json']) throw new Error('not a wubl project: the zip has no project.json');
@@ -293,5 +303,9 @@ export function unpackSong(bytes: Uint8Array): OpenedSong {
     addresses.set(a, { title: str(m!.title) || 'module', event, blobs });
   }
 
-  return { project, modules, samples, addresses, skipped: { modules: skippedModules, samples: skippedSamples, addresses: skippedAddresses } };
+  // Conversations are extra: a file whose conversations can't be read still opens as a song.
+  let conversations: Imported[] = [];
+  if (files['conversations.json']) try { conversations = readConversations(strFromU8(files['conversations.json'])); } catch { /* left out */ }
+
+  return { project, modules, samples, addresses, conversations, skipped: { modules: skippedModules, samples: skippedSamples, addresses: skippedAddresses } };
 }
