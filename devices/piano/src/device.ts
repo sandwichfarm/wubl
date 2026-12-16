@@ -1,6 +1,7 @@
 import { AcousticIdentity, Biquad, ReportCollector, StableVariation, Variation, clamp, hash32, qualityTier, softclip, type DeviceDefinition, type DeviceProcessor, type PerformanceReport, type QualityTier } from '@wubl/device';
 import { Early, Fdn, Sympathetic } from './body.ts';
 import { DEFAULTS, noteFx, pages, params } from './params.ts';
+import { PRESETS } from './presets.ts';
 import { HIGHEST, LOWEST, NO_DAMPER, bodyAt, buildScale, keyHash, lerpCurve, type KeyData } from './scale.ts';
 
 /** Level trim by key (dB), measured so a mf blow reads about as loud as a real grand's across the keyboard. */
@@ -106,6 +107,7 @@ export const definition: DeviceDefinition = {
   params,
   pages,
   noteFx,
+  presets: PRESETS,
   surface: { w: 720, h: 300 },
   // Protocol 0.5 (LI-001 §13.1): what it can play. No articulations or performer: a piano is played as written.
   performance: {

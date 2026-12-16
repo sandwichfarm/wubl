@@ -125,6 +125,7 @@
       {#if ref}
         <div class="kv"><span>STATUS</span><b class:ok={info?.status === 'streaming'} class:warn={info?.status === 'starved'} class:bad={info?.status === 'stopped'}>{(info?.status ?? 'loading').toUpperCase()}</b></div>
         {#if info?.error}<div class="err">{say(info.error ?? '')}</div>{/if}
+        {#if info?.note}<div class="note" data-from-copy>{say(info.note)}</div>{/if}
         <div class="kv"><span>KIND</span><b>{hello ? (hello.voices ? 'INSTRUMENT · VOICES' : hello.role.toUpperCase()) : '—'}</b></div>
         <div class="kv"><span>PROTOCOL</span><b>{hello?.protocol ?? '—'}</b></div>
         <div class="kv"><span>SHA256</span><b title={hash}>{hash.slice(0, 12)}…</b></div>
@@ -195,6 +196,7 @@
   b.warn { color: var(--yellow); }
   b.bad { color: var(--pink); }
   .err { color: var(--pink); font-size: 10px; }
+  .note { color: var(--yellow); font-size: 10px; }
   p { margin: 0; color: var(--muted); }
   .decl pre { margin: 0; padding: 8px; font-size: 10px; line-height: 1.45; color: #D6D6DE; white-space: pre-wrap; background: #050507; }
 </style>

@@ -2,6 +2,7 @@ import { Noise, clamp, type DeviceDefinition, type DeviceProcessor } from '@wubl
 import { FxVals, Rack } from './fx.ts';
 import { DESTS, DIV_BEATS, DL_OFFSET, FX, FX_ON, LFO_NODES, MATRIX_SLOTS, PARAM_INDEX, idx, pages, params } from './params.ts';
 import { Env, Filter, Lfo, NoiseGen, subWave } from './parts.ts';
+import { PRESETS } from './presets.ts';
 import { FRAMES, TABLE_COUNT, levelFor, prebuild, table, type Wavetable } from './tables.ts';
 
 /**
@@ -593,6 +594,8 @@ export const definition: DeviceDefinition = {
   surface: { w: 1040, h: 660 },
   params,
   pages,
+  // The surface's list starts with its own INIT; the shell has one already.
+  presets: PRESETS.filter((p) => p.name !== 'INIT'),
   create,
 };
 

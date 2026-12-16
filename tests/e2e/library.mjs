@@ -31,7 +31,8 @@ try {
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
     await page.goto(`${url}?starter`);
-    await page.evaluate(() => { indexedDB.deleteDatabase('wubl'); localStorage.clear(); });
+    // Wait for the delete: the studio holds the database open (it closes on versionchange), so it finishes a moment later.
+    await page.evaluate(() => new Promise((done) => { localStorage.clear(); const q = indexedDB.deleteDatabase('wubl'); q.onsuccess = q.onerror = () => done(); setTimeout(done, 5000); }));
     await page.reload();
     await page.mouse.click(700, 450);
     await page.waitForFunction(() => window.__wubl?.devices.length >= 7 && window.__wubl.devices.every((d) => d.status === 'streaming'), null, { timeout: 20000 });

@@ -98,7 +98,7 @@ export interface ProjectContext {
   readonly motifs?: readonly Motif[];
   /**
    * What agents may not change: a track id, a clip id, a module (device) id, `<device id>:<param>` for one
-   * parameter, or the words `tempo`, `arrangement` or `brief`. The musician sets locks; an agent can only read them.
+   * parameter, or the words `tempo`, `arrangement`, `brief` or `info` (the project info: title, authors, tags, about). The musician sets locks; an agent can only read them.
    */
   readonly locks?: readonly string[];
   readonly variants?: readonly Variant[];
@@ -108,7 +108,7 @@ export interface ProjectContext {
 
 export const MAX_NOTES = 500;
 export const MAX_VARIANTS = 12;
-export const LOCK_WORDS = ['tempo', 'arrangement', 'brief'] as const;
+export const LOCK_WORDS = ['tempo', 'arrangement', 'brief', 'info'] as const;
 
 const strs = (v: unknown, max = 40, len = 200): string[] | undefined =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x.trim()).slice(0, max).map((x) => x.slice(0, len)) : undefined;
