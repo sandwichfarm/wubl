@@ -1,0 +1,49 @@
+import type { DeviceDefinition, DeviceEvent } from '@wubl/device';
+import { renderDevice, monoOf } from '@wubl/device/verify';
+import { definition } from '../src/device.ts';
+
+export const SR = 48000;
+export const at = (s: number): number => Math.round(s * SR);
+export const on = (t: number, note: number, vel: number): DeviceEvent => ({ t: at(t), kind: 'on', note, vel });
+export const off = (t: number, note: number): DeviceEvent => ({ t: at(t), kind: 'off', note });
+export const fx = (t: number, note: number, id: string, value: number): DeviceEvent => ({ t: at(t), kind: 'fx', note, id, value });
+export const param = (t: number, id: string, value: number): DeviceEvent => ({ t: at(t), kind: 'param', id, value });
+
+/** GUT with some defaults changed (how a test sets a patch). */
+export const withDefaults = (set: Record<string, number>): DeviceDefinition =>
+  ({ ...definition, params: definition.params.map((p) => (p.id in set ? { ...p, default: set[p.id]! } : p)) });
+
+/** Render the events (sorted: params, fx, offs, ons at one frame); mono (L+R)/2. */
+export function play(events: DeviceEvent[], seconds: number, set: Record<string, number> = {}): Float64Array {
+  const order: Record<string, number> = { param: 0, fx: 1, off: 2, on: 3 };
+  const evs = events.slice().sort((a, b) => a.t - b.t || (order[a.kind] ?? 4) - (order[b.kind] ?? 4));
+  return monoOf(renderDevice(definition, evs, { seconds, params: set }));
+}
+
+export function rms(x: ArrayLike<number>, from: number, to: number): number { let s = 0; for (let i = from; i < to; i++) s += x[i]! * x[i]!; return Math.sqrt(s / Math.max(1, to - from)); }
+export const dB = (x: number): number => 20 * Math.log10(Math.max(1e-15, x));
+
+/** Magnitude of the Hann-windowed DFT of x[from, from+n) at f Hz. */
+export function mag(x: ArrayLike<number>, from: number, n: number, f: number): number {
+  let re = 0; let im = 0; const w = (2 * Math.PI * f) / SR;
+  for (let i = 0; i < n; i++) { const h = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n); const v = x[from + i]! * h; re += v * Math.cos(w * i); im -= v * Math.sin(w * i); }
+  return Math.hypot(re, im);
+}
+/** Strongest frequency within ±tol (relative) of f. */
+export function peakHz(x: ArrayLike<number>, from: number, n: number, f: number, tol: number): number {
+  let best = f; let bm = -1;
+  for (let k = -40; k <= 40; k++) { const g = f * (1 + (tol * k) / 40); const m = mag(x, from, n, g); if (m > bm) { bm = m; best = g; } }
+  let lo = best * (1 - tol / 40); let hi = best * (1 + tol / 40);
+  for (let i = 0; i < 30; i++) { const a = lo + (hi - lo) / 3; const b = hi - (hi - lo) / 3; if (mag(x, from, n, a) > mag(x, from, n, b)) hi = b; else lo = a; }
+  return (lo + hi) / 2;
+}
+/** Level (dB) of harmonic k of f (the strongest bin within ±1.5%). */
+export function harmonic(x: ArrayLike<number>, from: number, n: number, f: number, k: number): number {
+  let m = 0; for (let j = -6; j <= 6; j++) m = Math.max(m, mag(x, from, n, k * f * (1 + j * 0.0025)));
+  return dB(m);
+}
+/** Energy in [lo, hi) Hz by a band-limited DFT sum (step 5 Hz). */
+export function band(x: ArrayLike<number>, from: number, n: number, lo: number, hi: number): number {
+  let e = 0; for (let f = lo; f < hi; f += 5) { const m = mag(x, from, n, f); e += m * m; }
+  return e;
+}
