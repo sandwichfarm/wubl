@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkDevice } from '@wubl/device/conformance';
+import { checkHello } from '@wubl/device';
+import { DeviceSession } from '@wubl/device/verify';
 import { definition } from '../src/device.ts';
 import { MODELS } from '../src/models.ts';
 import { withDefaults } from './util.ts';
@@ -24,6 +26,20 @@ describe('gut: conformance and budget', () => {
       expect(r.checks.filter((c) => !c.ok)).toEqual([]);
     });
   }
+  it('declares what it plays (protocol 0.5 hello.performance) and sends reports', () => {
+    const s = new DeviceSession(definition);
+    const hello = s.replies.find((m) => m.type === 'hello') as Record<string, unknown> | undefined;
+    expect(hello?.reports).toBe(true);
+    expect(typeof checkHello(hello)).toBe('object'); // a string would be the reason it is malformed
+    const perf = hello!.performance as { models: Record<string, { polyphony: { physical: number } }> };
+    expect(perf.models.STUDIO!.polyphony.physical).toBe(4);
+    expect(perf.models.FOLK!.polyphony.physical).toBe(6);
+    // Five notes on four strings at frame 960: the report arrives before that block, stamped with the note's frame.
+    s.block(512); const n0 = s.replies.length;
+    s.block(1024, [28, 33, 38, 43, 45].map((note) => ({ t: 960, kind: 'on' as const, note, vel: 0.6 })));
+    const rep = s.replies.slice(n0).find((m) => m.type === 'report') as { entries: { kind: string; frame?: number }[] } | undefined;
+    expect(rep?.entries.some((e) => e.kind === 'infeasible' && e.frame === 960)).toBe(true);
+  });
   it('declares its pages over real params, with short labels', () => {
     const ids = new Set(definition.params.map((p) => p.id));
     for (const pg of definition.pages) { expect(pg.params.length).toBeLessThanOrEqual(4); for (const id of pg.params) expect(ids.has(id)).toBe(true); }

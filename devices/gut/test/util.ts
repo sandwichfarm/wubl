@@ -1,5 +1,6 @@
 import type { DeviceDefinition, DeviceEvent } from '@wubl/device';
-import { renderDevice, monoOf } from '@wubl/device/verify';
+import { DeviceSession } from '@wubl/device/verify';
+import type { ReportEntry } from '@wubl/device';
 import { definition } from '../src/device.ts';
 
 export const SR = 48000;
@@ -13,11 +14,26 @@ export const param = (t: number, id: string, value: number): DeviceEvent => ({ t
 export const withDefaults = (set: Record<string, number>): DeviceDefinition =>
   ({ ...definition, params: definition.params.map((p) => (p.id in set ? { ...p, default: set[p.id]! } : p)) });
 
-/** Render the events (sorted: params, fx, offs, ons at one frame); mono (L+R)/2. */
+/** Report entries (protocol 0.5 `report` messages, inferred included) from the last `play`. */
+export let lastReport: ReportEntry[] = [];
+
+/** Render the events through the protocol in 512-frame blocks; mono (L+R)/2. Collects the reports sent. */
 export function play(events: DeviceEvent[], seconds: number, set: Record<string, number> = {}): Float64Array {
   const order: Record<string, number> = { param: 0, fx: 1, off: 2, on: 3 };
   const evs = events.slice().sort((a, b) => a.t - b.t || (order[a.kind] ?? 4) - (order[b.kind] ?? 4));
-  return monoOf(renderDevice(definition, evs, { seconds, params: set }));
+  const s = new DeviceSession(definition, { params: set });
+  const total = Math.round(seconds * SR);
+  const out = new Float64Array(total);
+  let ei = 0;
+  while (s.frame < total) {
+    const from = s.frame; const n = Math.min(512, total - from);
+    const block: DeviceEvent[] = [];
+    while (ei < evs.length && evs[ei]!.t < from + n) block.push(evs[ei++]!);
+    const pcm = s.block(n, block);
+    for (let i = 0; i < n; i++) out[from + i] = (pcm[i * 2]! + pcm[i * 2 + 1]!) * 0.5;
+  }
+  lastReport = s.replies.flatMap((m) => (m.type === 'report' ? [...m.entries] : []));
+  return out;
 }
 
 export function rms(x: ArrayLike<number>, from: number, to: number): number { let s = 0; for (let i = from; i < to; i++) s += x[i]! * x[i]!; return Math.sqrt(s / Math.max(1, to - from)); }

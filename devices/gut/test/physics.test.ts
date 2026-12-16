@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { reports } from '../src/device.ts';
 import { MODELS } from '../src/models.ts';
-import { at, band, dB, fx, harmonic, off, on, peakHz, play, rms } from './util.ts';
+import { at, band, dB, fx, harmonic, lastReport, off, on, peakHz, play, rms } from './util.ts';
 
 /** Quiet everything that is not the string itself, so a measurement sees one mechanism. */
 const Q = { life: 0, sympathy: 0, squeak: 0, fret: 0, release: 0, contact: 0 };
@@ -9,7 +8,7 @@ const idx = (title: string): number => MODELS.findIndex((m) => m.title === title
 const STUDIO = idx('STUDIO FINGER');
 const FOLK = idx('STEEL FOLK');
 const hz = (n: number): number => 440 * Math.pow(2, (n - 69) / 12);
-const report = () => reports.current!.report.report({ inferred: true }).entries;
+const report = () => lastReport;
 
 /** Harmonic levels (dB) 1..k of f in a window. */
 const harmonics = (x: Float64Array, f: number, k = 12, from = at(0.05), n = at(0.4)): number[] => Array.from({ length: k }, (_, i) => harmonic(x, from, n, f, i + 1));

@@ -1,6 +1,6 @@
 import {
   AcousticIdentity, Biquad, Radiator, BodyResonator, CouplingMatrix, MechanicalNoise, MicPair, PlayerModel, ReportCollector, StableVariation, Variation,
-  clamp, midiToHz, performerMode, qualityDetail, qualityTier, softclip, type DeviceDefinition, type DeviceProcessor, type QualityTier,
+  clamp, midiToHz, performerMode, qualityDetail, qualityTier, softclip, type DeviceDefinition, type DeviceProcessor, type PerformanceShape, type PerformanceSpec, type QualityTier,
 } from '@wubl/device';
 import { CHORD, FINGER_NAMES, Fingering, type Assignment, type Finger, type Problem, type Request } from './fingering.ts';
 import { MATERIAL, MATERIAL_ORDER, MODELS, PICKUP_ORDER, TECHNIQUE_ORDER, noteName, stringName, type MaterialSpec, type Model, type Pickup, type Technique } from './models.ts';
@@ -36,8 +36,24 @@ const pick = <T>(list: readonly T[], i: number): T => list[clamp(Math.round(i), 
 /** The live performer state the surface (or a test) can read: which string and fret each voice is on. */
 export interface Live { readonly strings: number; readonly notes: Int16Array; readonly frets: Int16Array; hand: number }
 
-/** The last-created instance's performance reports (tests read them; phase 0b carries them to the agent). */
-export const reports: { current: PlayerModel | null; live: Live | null; voices: readonly StringVoice[] | null } = { current: null, live: null, voices: null };
+/** The last-created instance's live performer state (tests and a future surface read it). Reports go to the shell (protocol 0.5). */
+export const reports: { live: Live | null } = { live: null };
+
+/** What GUT can play (protocol 0.5 `hello.performance`), per model: range from the open strings and frets. */
+function shapeOf(m: Model): PerformanceShape {
+  const lo = m.open[0]!; const hi = m.open[m.open.length - 1]! + m.frets;
+  return { range: { lowest: lo, highest: hi, comfortable: [lo, m.open[m.open.length - 1]! + Math.min(12, m.frets)] }, polyphony: { physical: m.open.length, unconstrained: true } };
+}
+export const performance: PerformanceSpec = {
+  ...shapeOf(MODELS[0]!),
+  articulations: ['finger', 'thumb', 'pick', 'nail', 'pizzicato', 'slap', 'pop', 'palm', 'harmonic', 'hammer', 'pull', 'slide', 'dead'],
+  expression: ['art', 'str', 'pos', 'fgr', 'dir', 'var', 'touch', 'mute', 'legato', 'strum'],
+  model: 'model',
+  models: Object.fromEntries(MODELS.map((m) => [m.name, shapeOf(m)])),
+  identity: 'identity',
+  articulationFx: 'art',
+  performer: { modes: ['FREE', 'ASSIST', 'HUMAN'], param: 'performer', constraints: ['strings', 'fingering', 'stretch', 'range'] },
+};
 
 interface Pending { note: number; vel: number; art: number; str: number; pos: number; fgr: number; dir: number; seed: number }
 
@@ -48,6 +64,8 @@ export const definition: DeviceDefinition = {
   params,
   pages,
   noteFx,
+  performance,
+  reports: true,
   create({ sampleRate: sr }) {
     const p: Record<string, number> = { ...DEFAULTS };
     let model: Model = MODELS[0]!;
@@ -68,7 +86,7 @@ export const definition: DeviceDefinition = {
     const o2 = new Float64Array(2);
     const puRes = new Biquad(sr, 'lowpass', 4000, 1.5);
     const live: Live = { strings: PHYS, notes: new Int16Array(POOL).fill(-1), frets: new Int16Array(POOL).fill(-1), hand: 1 };
-    reports.current = player; reports.live = live; reports.voices = voices;
+    reports.live = live;
 
     // ---- derived settings ----
     let tier: QualityTier = 'PLAY';
@@ -613,6 +631,7 @@ export const definition: DeviceDefinition = {
     }
 
     const proc: DeviceProcessor = {
+      reports: player.report,
       at(f) {
         if (batch.length && f !== batchFrame) flush();
         frame = f;

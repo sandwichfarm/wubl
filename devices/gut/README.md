@@ -49,15 +49,21 @@ The shared pages come first and last: CHARACTER (WARMTH, TOUCH, LIFE, BODY), REC
 
 Per-note effects: ART (AUT FNG THM PCK NAL PIZ SLP POP PLM HRM HAM PUL SLD DED), STR (string, 1 = highest), POS (plucking point), FGR (P I M A), DIR (strum direction) and VAR (the variation seed).
 
-## Reports
+## Reports and hello.performance
 
-Every decision the device made for the player goes into a `PlayerModel` report (`reports.current` in `src/device.ts`):
+GUT declares `hello.performance` (protocol 0.5):
+- **Range and polyphony per model**, from its open strings and frets: four strings on a bass, six on a guitar; STRINGS FREE lifts the limit.
+- **Articulations** through the ART note fx.
+- **Expression controls.**
+- **Performer modes** FREE, ASSIST and HUMAN, with the constraints it respects: strings, fingering, stretch, range.
+
+It sends a report with each block in which something happened. Every entry carries the frame of its note:
 - inferred: legato readings and strums;
-- infeasible: voicings with no free string, stretches, impossible string overrides;
+- infeasible: voicings with no free string, stretches, string overrides it could not follow;
 - adjusted: HUMAN's fixes;
 - limited: a held note cut for want of a voice.
 
-When phase 0b's `hello.performance` transport lands, these become the device's performance reports.
+The agent's `check_performance` reads these entries, and the module window lists them.
 
 ## Measured
 
