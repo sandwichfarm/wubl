@@ -1,5 +1,16 @@
 # @wubl/studio
 
+## 0.21.1
+
+### Patch Changes
+
+- [#129](https://github.com/sandwichfarm/wubl/pull/129) [`86a5f78`](https://github.com/sandwichfarm/wubl/commit/86a5f78eff2e4a319689b8aab667105ce434892b) Thanks [@dskvr](https://github.com/dskvr)! - Audio models delegated to make sound now get a sound commission instead of a text request (no more 400 from openai/gpt-audio). OpenRouter models picked after start-up are looked up, so their SOUND role can be ticked; OpenRouter errors show the provider's own reason. Tabs that don't fit a pane (views, module pages) go into a ▾ menu instead of off the edge, and the sidebar can be dragged wider.
+- Updated dependencies []:
+  - @wubl/engine@0.21.1
+  - @wubl/host@0.21.1
+  - @wubl/protocol@0.21.1
+  - @wubl/worklet@0.21.1
+
 ## 0.21.0
 
 ### Minor Changes
