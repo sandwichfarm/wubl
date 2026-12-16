@@ -22,6 +22,7 @@ import { BATCH_TOOLS } from './tools-batch.ts';
 import { CONTEXT_TOOLS } from './tools-context.ts';
 import { EARS_TOOLS } from './tools-ears.ts';
 import { OBJECTIVE_TOOLS } from './tools-objective.ts';
+import { HEALTH_TOOLS } from './tools-health.ts';
 import { COMPOSE_TOOLS } from './tools-compose.ts';
 import { outputLabel, RETURN_TOOLS } from './tools-structure.ts';
 import { WORKBENCH_TOOLS } from './tools-workbench.ts';
@@ -292,6 +293,7 @@ export const TOOLS: readonly AgentTool[] = [
   ...LIBRARY_TOOLS,
   ...AUDIO_TOOLS,
   ...LEVEL_TOOLS,
+  ...HEALTH_TOOLS,
   ...BATCH_TOOLS,
   ...CONTEXT_TOOLS,
   ...EARS_TOOLS,

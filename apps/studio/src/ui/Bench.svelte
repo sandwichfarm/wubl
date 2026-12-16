@@ -149,9 +149,9 @@
     {/if}
     {#if shown.profile}
       {@const p = shown.profile}
-      <h4>PROFILE <small>ms per 512-frame block · budget {BUDGET_MS} ms{p.per_voice_ms !== undefined ? ` · ${p.per_voice_ms} ms per voice` : ''}</small></h4>
+      <h4>PROFILE <small>median ms per 512-frame block · bar p10–p90 · budget {BUDGET_MS} ms · {p.method?.reps ?? 1} runs after {p.method?.warmup_runs ?? 0} warm-up{p.per_voice ? ` · per voice ${p.per_voice.significant ? `${p.per_voice.ms} ms` : 'not measurable'} (${p.per_voice.ci95[0]}…${p.per_voice.ci95[1]})` : ''}</small></h4>
       <ul class="rows" data-bench-profile>
-        {#each p.rows as row (row.scenario)}<li><span>{row.scenario}</span><span class="meter"><span style:width="{pct(row.ms_per_block)}%" style:background={row.ms_per_block > BUDGET_MS ? 'var(--orange)' : 'var(--blue)'}></span></span><b>{row.ms_per_block}</b></li>{/each}
+        {#each p.rows as row (row.scenario)}<li title="median {row.ms_per_block} ms · p10 {row.p10 ?? row.ms_per_block} · p90 {row.p90 ?? row.ms_per_block} · 95% interval {row.ci95?.[0] ?? row.ms_per_block}…{row.ci95?.[1] ?? row.ms_per_block} · {row.runs ?? 1} runs"><span>{row.scenario}</span><span class="meter"><span style:width="{pct(row.ms_per_block)}%" style:background={row.ms_per_block > BUDGET_MS ? 'var(--orange)' : 'var(--blue)'}></span>{#if row.p10 !== undefined}<i class="spread" style:left="{pct(row.p10)}%" style:width="{Math.max(0.5, pct(row.p90) - pct(row.p10))}%"></i>{/if}</span><b>{row.ms_per_block}<small>{row.ci95 ? ` ±${Math.round(((row.ci95[1] - row.ci95[0]) / 2) * 1000) / 1000}` : ''}</small></b></li>{/each}
         {#each p.params as q (q.param + q.at)}<li><span>{q.param} at {q.at}</span><span class="meter"><span style:width="{pct(q.ms_per_block)}%"></span></span><b>{q.change_pct > 0 ? '+' : ''}{q.change_pct}%</b></li>{/each}
       </ul>
       <ul class="obs">{#each p.findings as f (f)}<li>{f}</li>{/each}</ul>
@@ -189,6 +189,12 @@
         <div><b>{c.a.peak_dbfs} → {c.b.peak_dbfs}</b><i>PEAK dBFS</i></div>
       </div>
       <p class="hint">{c.verdict}</p>
+      {#if c.regression}
+        <h4>REGRESSION <small>{c.regression.kept ? 'B keeps A within tolerance' : 'B changed something it should keep'}</small></h4>
+        <ul class="rows reg" data-bench-regression>
+          {#each c.regression.checks as k (k.aspect)}<li><span>{k.aspect}</span><span class="pill" class:ok={k.kept === true} class:bad={k.kept === false}>{k.kept === true ? 'KEPT' : k.kept === false ? 'CHANGED' : '—'}</span><b>{k.change}<small> / {k.tolerance}</small></b></li>{/each}
+        </ul>
+      {/if}
     {/if}
     {#if shown.versions.length > 1}
       <h4>VERSIONS</h4>
@@ -260,4 +266,10 @@
   .bar2 { position: relative; background: var(--cell); height: 8px; border-radius: 3px; overflow: hidden; }
   .bar2 .mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--muted); }
   .bar2 .fill { position: absolute; top: 0; bottom: 0; }
+  .meter { position: relative; }
+  .meter .spread { position: absolute; top: 50%; height: 2px; margin-top: -1px; background: var(--text); opacity: 0.7; }
+  b small { font-weight: 400; opacity: 0.6; }
+  .reg .pill { font-size: 10px; letter-spacing: 0.08em; padding: 1px 6px; border: 1px solid var(--line); color: var(--muted); justify-self: start; }
+  .reg .pill.ok { color: var(--green); border-color: var(--green); }
+  .reg .pill.bad { color: var(--orange); border-color: var(--orange); }
 </style>

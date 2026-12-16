@@ -13,17 +13,17 @@ function song(leadPitches = [60, 62, 64, 67]): Project {
 
 describe('objectives: probes', () => {
   it('criteria map to probes and directions', () => {
-    expect(criterionProbe('contrast with preceding section')).toMatchObject({ probe: 'contrast_lu', better: 'up' });
-    expect(criterionProbe('transient clarity')).toMatchObject({ probe: 'crest_db', better: 'up' });
-    expect(criterionProbe('low-frequency separation')).toMatchObject({ probe: 'low_masking', better: 'down' });
-    expect(criterionProbe('stereo expansion')).toMatchObject({ probe: 'width', better: 'up' });
+    expect(criterionProbe('contrast with preceding section')).toMatchObject({ probe: 'contrast', direction: 'increase' });
+    expect(criterionProbe('transient clarity')).toMatchObject({ probe: 'crest', direction: 'increase', from: 'wording' });
+    expect(criterionProbe('low-frequency separation')).toMatchObject({ probe: 'low_masking', direction: 'decrease' });
+    expect(criterionProbe('stereo expansion')).toMatchObject({ probe: 'width', direction: 'increase' });
     expect(criterionProbe('emotional honesty')).toEqual({ text: 'emotional honesty', probe: 'judged' });
   });
 
   it('preserve items map to watchers', () => {
     expect(preserveProbe('main melody').probe).toMatch(/^notes:/);
     expect(preserveProbe('bass character').probe).toMatch(/^sound:/);
-    expect(preserveProbe('overall darkness').probe).toBe('centroid');
+    expect(preserveProbe('overall darkness')).toMatchObject({ probe: 'centroid', direction: 'preserve', better: 'down' });
     expect(preserveProbe('the vibe').probe).toBe('judged');
   });
 });
@@ -80,9 +80,9 @@ describe('objectives: report', () => {
     const [tc, lf] = r.criteria as { vs_baseline: number; vs_previous: number; reading: string }[];
     expect(tc!.vs_baseline).toBe(2.5);
     expect(tc!.vs_previous).toBe(1.5);
-    expect(tc!.reading).toBe('moved the intended way');
+    expect(tc!.reading).toMatch(/^moved the asked way/);
     expect(lf!.vs_baseline).toBe(-0.2);
-    expect(lf!.reading).toBe('moved the intended way');
+    expect(lf!.reading).toMatch(/^moved the asked way/);
     expect(r.preserve[0]).toMatchObject({ item: 'main melody', drift: 0, kept: true });
     expect(r.iterations_used).toBe(2);
   });

@@ -7,11 +7,11 @@
 //
 // Input is interleaved stereo at 48 kHz (the sample store's rate).
 
-import { BANDS, chroma, keyOf, loudness, noteName, onsets, pitch, spectrum, stereo, tempoFromOnsets } from './audio.ts';
+import { BANDS, chroma, keyOf, loudness, noteName, onsets, pitch, spectrum, stereo, tempoEstimate } from './audio.ts';
 import { powerSpectrum, round, toMono } from './dsp.ts';
 
 /** Bump when the traits change shape or meaning: stored traits with another version are measured again. */
-export const TRAITS_VERSION = 1;
+export const TRAITS_VERSION = 2;
 /** At most this much of a sample is analysed (one-shots are far shorter; loops repeat). */
 export const ANALYSE_SECONDS = 30;
 
@@ -30,8 +30,15 @@ export interface Traits {
   readonly tail_silence_ms: number;
   readonly peak_dbfs: number | null;
   readonly lufs: number | null;
-  /** Envelope: start to peak, and peak down to −40 dB (or the end). */
+  /**
+   * Rise time of the first sound: from −20 dB of its own peak up to that peak (within 1 dB), where the first sound
+   * runs from where the sample starts sounding to the next onset (the whole sample when there is none). For a
+   * loop this is the first hit's attack, not the time to the loudest hit (that is `peak_ms`).
+   */
   readonly attack_ms: number;
+  /** From where the sound starts (−40 dB of the peak) to its loudest point. Equals `attack_ms` for most one-shots. */
+  readonly peak_ms: number;
+  /** From the loudest point down to −40 dB of it (or the end). */
   readonly decay_ms: number;
   /** 0 (soft swell) .. 1 (hard click): attack time and how much the peak stands above the body. */
   readonly transient: number;
@@ -58,6 +65,11 @@ export interface Traits {
   readonly key_confidence: number | null;
   /** Only for loops: the tempo the onsets suggest. */
   readonly bpm: number | null;
+  /**
+   * How much the onsets agree on `bpm`, 0..1 (null with no bpm): regular hits on a 16th grid score high, loose
+   * or sparse ones low. Half and double tempo can't be told apart (70–180 BPM is assumed).
+   */
+  readonly bpm_confidence: number | null;
   readonly onsets: number;
   /** 0 (noise) .. 1 (clearly pitched). */
   readonly tonal: number;
@@ -148,10 +160,22 @@ export function characterise(pcmIn: Float32Array, sr = 48000): Traits {
   const th = pk * 0.01;
   let s0 = 0; while (s0 < env.length && env[s0]! < th) s0++;
   let s1 = env.length - 1; while (s1 > s0 && env[s1]! < th) s1--;
-  // Attack: from −20 dB of the peak to the peak (a click's first hop counts as 0).
-  let a0 = pkAt; while (a0 > 0 && env[a0 - 1]! >= pk * 0.1) a0--;
-  let a1 = a0; while (a1 < pkAt && env[a1]! < pk * 0.89) a1++;
+  // Onsets the envelope agrees with (spectral flux alone finds ripples in steady tones).
+  const hop = Math.round((sr * ENV_MS) / 1000);
+  const ons = onsets(pcm, sr).filter((o) => {
+    const i = Math.floor(o.frame / hop), before = env[Math.max(0, i - 3)]!, after = Math.max(env[i + 1] ?? 0, env[i + 2] ?? 0, env[i + 3] ?? 0);
+    return o.strength >= 0.2 && after >= before * 1.41;
+  });
+  // Attack of the first sound: from where it starts sounding up to the next onset (20 ms on, so the first onset's
+  // own ripples don't count), its peak, and the rise from −20 dB of that peak to it (a click's first hop counts as 0).
+  const nextOn = ons.map((o) => Math.floor(o.frame / hop)).find((i) => i > s0 + Math.round(20 / ENV_MS));
+  const firstEnd = Math.min(env.length, nextOn ?? env.length);
+  let fp = 0, fpAt = s0;
+  for (let i = s0; i < firstEnd; i++) if (env[i]! > fp) { fp = env[i]!; fpAt = i; }
+  let a0 = fpAt; while (a0 > s0 && env[a0 - 1]! >= fp * 0.1) a0--;
+  let a1 = a0; while (a1 < fpAt && env[a1]! < fp * 0.89) a1++;
   const attack = (a1 - a0) * ENV_MS;
+  const peakMs = Math.max(0, pkAt - s0) * ENV_MS;
   let d1 = pkAt; while (d1 < env.length - 1 && env[d1]! >= th) d1++;
   const decay = (d1 - pkAt) * ENV_MS;
   let body = 0, bc = 0;
@@ -163,7 +187,6 @@ export function characterise(pcmIn: Float32Array, sr = 48000): Traits {
   const n = 8192;
   const ps = powerSpectrum(mono, s0 * Math.round((sr * ENV_MS) / 1000), (s1 + 1) * Math.round((sr * ENV_MS) / 1000), n);
   const noisiness = round(clamp01(flatness(ps, sr, n) / 0.55), 0.01);
-  const hop = Math.round((sr * ENV_MS) / 1000);
   // Noise floor: in the quietest fifth of the sound, hiss is flat above 4 kHz where tones are peaky; weighted by its level.
   const quiet: number[] = [];
   for (let i = s0; i <= s1; i++) if (env[i]! > silent) quiet.push(i);
@@ -193,15 +216,11 @@ export function characterise(pcmIn: Float32Array, sr = 48000): Traits {
   const root = midi === null ? null : Math.round(midi);
   const cents = midi === null || root === null ? null : Math.round((midi - root) * 100);
 
-  // Onsets the envelope agrees with (spectral flux alone finds ripples in steady tones).
-  const ons = onsets(pcm, sr).filter((o) => {
-    const i = Math.floor(o.frame / hop), before = env[Math.max(0, i - 3)]!, after = Math.max(env[i + 1] ?? 0, env[i + 2] ?? 0, env[i + 3] ?? 0);
-    return o.strength >= 0.2 && after >= before * 1.41;
-  });
   const tonal = round(clamp01(fundamental !== null && source === 'yin' ? confidence * (1 - noisiness * 0.8) : 0.3 * (1 - noisiness)), 0.01);
   const soundMs = Math.max(0, (s1 - s0 + 1) * ENV_MS);
   const loopish = seconds >= 1.2 && ons.length >= 4;
-  const bpm = loopish ? tempoFromOnsets(ons, sr) : null;
+  const tempo = loopish ? tempoEstimate(ons, sr) : null;
+  const bpm = tempo?.bpm ?? null;
   const kind: Kind = loopish && bpm !== null ? 'loop' : soundMs > 1500 && transient < 0.6 ? 'sustained' : 'one-shot';
   let key: string | null = null, keyConfidence: number | null = null;
   if ((kind === 'loop' || kind === 'sustained') && seconds >= 1.5 && noisiness < 0.5) {
@@ -250,10 +269,10 @@ export function characterise(pcmIn: Float32Array, sr = 48000): Traits {
     version: TRAITS_VERSION,
     seconds: round(seconds, 0.001), sound_ms: Math.round(soundMs), lead_silence_ms: Math.round(lead), tail_silence_ms: Math.round(tail),
     peak_dbfs: absPeak > 0 ? round(20 * Math.log10(absPeak)) : null, lufs: L.integrated_lufs,
-    attack_ms: Math.round(attack), decay_ms: Math.round(decay), transient,
+    attack_ms: Math.round(attack), peak_ms: Math.round(peakMs), decay_ms: Math.round(decay), transient,
     centroid_hz: centroid, brightness, noisiness, noise_floor: noiseFloor, bands, width: st.width,
     fundamental_hz: fundamental, root, root_note: root === null ? null : noteName(root), cents, pitch_confidence: round(fundamental === null ? f0.confidence : confidence, 0.01), pitch_source: source,
-    key, key_confidence: keyConfidence, bpm, onsets: ons.length, tonal, kind, category, category_confidence: catConf,
+    key, key_confidence: keyConfidence, bpm, bpm_confidence: tempo?.confidence ?? null, onsets: ons.length, tonal, kind, category, category_confidence: catConf,
     character, vector,
   };
 }

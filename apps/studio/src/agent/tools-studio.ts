@@ -2,6 +2,7 @@
  * The rest of the studio for agents: everything a person can do with the mouse and keys, so an agent can too.
  * docs/parity.md (checked by apps/studio/test/parity.test.ts) maps every human action to the tool that does it.
  */
+import { healthOut } from './tools-health.ts';
 import { chainCapacity, isTrackChain, checkProject, emptyProject, LIVE, normalizeProject, PPQ, regionEnd, SCENES, TICKS_PER_BAR, TRACK_COLORS, MAX_TRACKS, type Region } from '@wubl/engine';
 import { validTorusPattern } from '@wubl/protocol';
 import { demoProject } from '../demo.ts';
@@ -194,7 +195,12 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
         }
         case 'duplicate': if (store.chainView(track).effects.length >= chainCapacity(track)) throw new ToolError(`${chainWords(track)} already has ${chainCapacity(track)} effects`); store.duplicateModule(track, chain); break;
         case 'bypass': if (!!ref.bypass !== (opt(a.on, (v) => bool(v, 'on')) ?? !ref.bypass)) store.toggleBypass(ref.id); break;
-        case 'reload': await store.studio.reload(ref.id); break;
+        case 'reload': {
+          // Verified: ready is not enough, blocks must come back. Never report a reload that did not restore the module.
+          const h = await store.studio.reloadVerified(ref.id);
+          const ok = h.state === 'running' || h.state === 'idle';
+          return { ok, health: healthOut(h), ...(ok ? {} : { note: h.error ? `still stopped: ${h.error}` : `reloaded but ${h.state}: module_health listen tells a silent module from silent music` }) };
+        }
         case 'copy_settings': store.copyParams(ref); break;
         case 'paste_settings': if (!store.paramClipboard) throw new ToolError('nothing copied: copy_settings first'); store.pasteParams(ref); break;
         case 'reset_param': {
