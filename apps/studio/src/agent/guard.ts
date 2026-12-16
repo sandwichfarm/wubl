@@ -70,6 +70,10 @@ function lockViolation(prev: Project, next: Project, locks: readonly string[]): 
       if (!same(contextOf(prev).brief, contextOf(next).brief)) return 'the brief is locked';
       continue;
     }
+    if (lock === 'info') {
+      if (prev.name !== next.name || !same(prev.meta, next.meta)) return 'the project info is locked';
+      continue;
+    }
     const track = prev.tracks.find((t) => t.id === lock);
     if (track) {
       const now = next.tracks.find((t) => t.id === lock);

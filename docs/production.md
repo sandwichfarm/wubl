@@ -38,11 +38,19 @@ play; soloing a track keeps the groups it plays through open. Returns stay solo-
 its timeline; a return's while the song sounds). The shell applies them with a gain ramp across each 512-frame block,
 so moves are smooth and the export follows them, stems included.
 
-**Freeze.** Freezing renders the track's chain output (instrument and effects, before the fader) along the whole
-song with the export renderer, stores it as a hidden sample, and plays that wherever the song plays. The track's
+**Freeze.** Freezing renders the track's chain output (instrument and effects, before the fader) with the export
+renderer, stores it as a hidden sample, and plays that wherever the song plays. The track's
 modules unload, so their CPU and their frames are freed. Its fader, pan, sends, output and strip automation still
 apply. Only the timeline is frozen: a frozen track's GROOVE clips don't play, and its modules and clips can't be
 edited until it is unfrozen. Unfreezing drops the audio and loads the modules again.
+
+The render is isolated: only the track and the tracks its instrument hears as a sidechain play, from the song start
+to the end of the track's last region plus a 10 s tail (trimmed back to the last sound). No other track, group,
+return or the master chain runs, so a one-bar part in a six-minute song renders in moments. Playback stops while it
+renders; the ✕ on the FREEZING badge cancels it and leaves the track as it was. A render fails only when no module
+has handed back a block for 5 s (a slow render that keeps answering runs to the end); a stall, or a module still
+starting, is retried once. A failed freeze names the module and stage, says how far it got and whether every module
+is running again, and changes nothing.
 
 ## Measured
 

@@ -1,13 +1,15 @@
 import { allChains, BUS_FX, MASTER_CHAIN, RETURN_A, RINGS, chainEffects, chainInstrument, chainName, editModule, findModule, isBus, isReturn, returnsOf, withChainEffects, withSend, type Bus, type Send, emptyArrangement, emptyClip, hasRegions, LIVE, newId, resolveSidechains, sidechainChoices, type SidechainSource, newRegion, placeRegion, PPQ, recordNote, regionEnd, SCENES, songEnd, TICKS_PER_BAR, TICKS_PER_STEP, type Arrangement, type AutoPoint, type Clip, type DeviceRef, type Loop, type Note, type Project, type Region, type SceneFollow, type Source, type Take, type Track, TRACK_FX, sendParam, mixDevice, outputOf, outputChoices, isTrackChain, MAX_SAMPLE_FRAMES, MAX_TRACKS } from '@wubl/engine';
 import { midiMap } from './midi-map.ts';
 import type { Hello, ParamSpec } from '@wubl/protocol';
-import { BLOCK, SAMPLE_RATE, Studio, type DeviceInfo, type LiveState, type Meters } from './audio/studio.ts';
+import { BLOCK, FROM_COPY_NOTE, SAMPLE_RATE, Studio, RenderError, chainLabel, type DeviceInfo, type LiveState, type Meters, type RenderDiagnostic } from './audio/studio.ts';
+import { freezeTracks, laneEnd, trimSilence } from './audio/render-watch.ts';
 import type { ModuleReport } from './audio/reports.ts';
 import { BUNDLED_DEVICES } from './generated/devices.ts';
 import { saveProject } from './persist.ts';
 import { syncOpen } from './library.ts';
-import { isNappletAddress, sha256Hex } from '@wubl/host';
-import { isLocalKind, LOCAL_PREFIX, loadLocalModule, saveLocalModule, type LocalModule } from './modules.ts';
+import { isNappletAddress, sha256Hex, verifyDevice } from '@wubl/host';
+import { isLocalKind, LOCAL_PREFIX, loadAddressCopy, loadLocalModule, saveAddressCopy, saveLocalModule, type LocalModule } from './modules.ts';
+import type { AddressCopy, SampleBytes } from './song-file.ts';
 import type { BenchView } from './bench/view.ts';
 import { clearTrack, deleteScene, dropClip, dropModule, dropScene, dropTrack, insertModule, insertScene, splitRegion, type ChainPos, addReturn, addTrack, deleteTrack, groupTracks, removeReturn, setOutput } from './edit.ts';
 import { getSample, putSample } from './samples.ts';
@@ -35,7 +37,7 @@ export interface RecordSetup {
 }
 import { flattenTrack, stretchReady, type AudioPatch, type SliceMode } from './audio-clips.ts';
 import { SoundWork } from './sound/studio.svelte.ts';
-import type { SampleInfo, SampleTags } from './samples.ts';
+import type { Provenance, SampleInfo, SampleTags } from './samples.ts';
 
 // ------------------------------------------------------------------ layout
 
@@ -107,6 +109,23 @@ const deviceSig = (p: Project) => allChains(p).map((c) => [c.instrument, ...c.ef
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
 /** The one store. Project edits are immutable replacements, so the scheduler always sees a consistent snapshot. */
+
+/** A freeze's tail after the track's last region (seconds): long enough for releases and effect tails, trimmed back to the last sound. */
+const FREEZE_TAIL_S = 10;
+/** A freeze that stalls, or finds a module still starting, tries once more before it gives up. */
+const FREEZE_ATTEMPTS = 2;
+/** Why a freeze failed, with the render's diagnostic (which module, which stage, how far it got) when it rendered. */
+export type FreezeDiagnostic = RenderDiagnostic & {
+  readonly operation: 'freeze';
+  readonly track: number;
+  readonly rendered_tracks: readonly number[];
+  readonly attempts: number;
+  readonly recovery: { readonly attempted: boolean; readonly live_engine_healthy: boolean; readonly not_running?: readonly string[]; readonly project_restored: true };
+};
+export type FreezeResult =
+  | { ok: true; frames: number; rendered_tracks: number[]; attempts: number }
+  | { ok: false; reason: string; diagnostic?: FreezeDiagnostic };
+
 export class Store {
   project = $state.raw<Project>(null as unknown as Project);
   #track = $state(0);
@@ -218,6 +237,8 @@ export class Store {
   /** Sound commissioning (issue #69): generated candidates, providers, settings. */
   readonly sound: SoundWork;
   private saveTimer = 0;
+  /** Whether the song on screen is kept in its project: saved, waiting for the autosave, or not a project (off). */
+  saveState = $state<'saved' | 'pending' | 'off'>('pending');
   private undoStack: Step[] = [];
   private redoStack: Step[] = [];
   /** Who makes the edits now: the agent while one of its tools runs. */
@@ -286,6 +307,7 @@ export class Store {
       surfaceEdit(inst, (d) => ({ ...d, params: { ...d.params, [id]: v } }));
       this.studio.scheduler.param(inst, id, v);
     };
+    this.studio.onFromCopy = (title) => this.flash(`${title} ${FROM_COPY_NOTE}`);
     this.studio.onMidi = (note, velocity, frame) => {
       if (this.midiIn([velocity > 0 ? 0x90 : 0x80, note, velocity])) return; // desktop: notes only, channel 1
       if (velocity > 0) this.noteOn(note, velocity / 127, frame);
@@ -343,7 +365,8 @@ export class Store {
     this.started = true;
     this.status = 'loading modules';
     await this.studio.syncDevices();
-    this.status = '';
+    // A flash that came meanwhile (a song file opened while the modules load) stays up.
+    if (this.status === 'loading modules') this.status = '';
     if (!this.studio.audio.native) void this.startMidi();
   }
 
@@ -760,7 +783,11 @@ export class Store {
     // Warped clips whose stretch is missing or for another tempo re-render (debounced, kept out of the history).
     this.audioWork?.projectChanged();
     clearTimeout(this.saveTimer);
-    this.saveTimer = window.setTimeout(() => { void saveProject(this.project); void syncOpen(this.project); }, 400);
+    if (this.saveState !== 'off') this.saveState = 'pending';
+    this.saveTimer = window.setTimeout(() => {
+      void saveProject(this.project);
+      void syncOpen(this.project).then((kept) => { this.saveState = kept ? 'saved' : 'off'; });
+    }, 400);
   }
 
   /**
@@ -794,16 +821,28 @@ export class Store {
   }
 
   /**
-   * Open a song file's project with the modules that came with it: their bytes are kept first (mounting reads
-   * them from the store) and they join the LOAD list, then the project goes on screen.
+   * Keep what came with a song file, before the song goes on screen (mounting and the sampler read from the
+   * stores): modules written here join the LOAD list; samples go into the sample store, and any it refuses (it is
+   * full) are returned; copies of modules loaded by address are kept for when the address can't be reached.
    */
-  async openSong(p: Project, modules: ReadonlyMap<string, LocalModule> = new Map()): Promise<void> {
+  async keepSongParts(p: Project, parts: { modules?: ReadonlyMap<string, LocalModule>; samples?: ReadonlyMap<string, SampleBytes>; addresses?: ReadonlyMap<string, AddressCopy> } = {}): Promise<{ refused: string[] }> {
     const instruments = new Set(allChains(p, { frozen: true }).map((c) => c.instrument?.kind));
-    for (const [kind, m] of modules) {
+    for (const [kind, m] of parts.modules ?? []) {
       await saveLocalModule(kind, m);
       this.remember({ address: kind, title: m.title, role: instruments.has(kind) ? 'instrument' : 'effect', local: true }, m.parent);
     }
-    this.replaceProject(p);
+    const refused: string[] = [];
+    for (const [id, x] of parts.samples ?? []) {
+      const r = await putSample(x.pcm, x.name, { id, ...(x.about ? { about: x.about as SampleTags } : {}), ...(x.generated ? { generated: x.generated as Provenance } : {}), ...(x.editOf ? { editOf: x.editOf } : {}) });
+      if (!r.ok) refused.push(r.reason);
+    }
+    for (const [address, c] of parts.addresses ?? []) {
+      // A copy that does not verify never replaces a kept one (it is kept only when there is none, so the module
+      // can say why it was refused); it is verified again before it is ever mounted or saved.
+      const ok = await verifyDevice(address, c).then(() => true, () => false);
+      if (ok || !(await loadAddressCopy(address))) await saveAddressCopy(address, c);
+    }
+    return { refused };
   }
 
   undo(): void { this.goto(this.undoStack.length - 1); }
@@ -994,7 +1033,7 @@ export class Store {
     this.edit((p) => withContext(p, fn), { label });
   }
 
-  /** Lock (or unlock) a track, clip, module, `<module>:<param>`, or tempo / arrangement / brief from agents. */
+  /** Lock (or unlock) a track, clip, module, `<module>:<param>`, or tempo / arrangement / brief / info from agents. */
   setLock(id: string, on: boolean): void {
     const has = (this.project.context?.locks ?? []).includes(id);
     if (has === on) return;
@@ -1647,25 +1686,47 @@ export class Store {
     return null;
   }
 
-  async freeze(i: number, tailSeconds = 4): Promise<{ ok: true; frames: number } | { ok: false; reason: string }> {
+  async freeze(i: number, tailSeconds = FREEZE_TAIL_S): Promise<FreezeResult> {
     const t = this.project.tracks[i];
-    const no = (reason: string) => { this.flash(reason); return { ok: false as const, reason }; };
+    const no = (reason: string, diagnostic?: FreezeDiagnostic) => { this.flash(reason); return { ok: false as const, reason, ...(diagnostic ? { diagnostic } : {}) }; };
     const blocked = this.freezeBlocker(i);
     if (blocked || !t) return no(blocked ?? 'no such track');
-    const end = songEnd(this.project.arrangement);
     this.freezing = t.id;
     this.exportProgress = 0;
     let pcm: Float32Array;
-    // The chain's latency, read while its modules are loaded: trimmed off the start, so the frozen audio has none.
-    const latency = this.studio.chainLatency(i);
+    let attempts = 0;
+    let only: Set<number> = new Set([i]);
     try {
-      const r = await this.studio.renderBuffers({ startTick: 0, endTick: end }, tailSeconds, [{ only: new Set([i]), tap: 'post-fx' }], (x) => { this.exportProgress = x; });
-      // Frozen audio stands in for the modules: never freeze a chain that rendered without one of them.
-      const own = r.skipped.filter((m) => m.track === i);
-      if (own.length) return no(`freeze failed: ${own.map((m) => `${m.slot === 0 ? 'the instrument' : `effect ${m.slot}`} (${m.kind}) was ${m.why}${m.error ? `: ${m.error}` : ''}`).join('; ')}. Nothing was frozen: module_health recover, then freeze again`);
-      pcm = r.pcm[0]!.slice(Math.min(latency, (r.pcm[0]!.length >> 1) - 1) * 2);
+      // The track's modules must be loaded and running (an unfreeze, an undo or a fresh load mounts them anew):
+      // wait for that rather than render without them.
+      await this.studio.syncDevices();
+      // Only what the track's chain output depends on renders: the track and the tracks it hears as a sidechain,
+      // up to the end of its last region (plus the tail). Returns, groups, the master chain and the rest of the
+      // song don't play (issue #94: a one-bar track in a six-minute song rendered all of it).
+      only = freezeTracks(this.project, i);
+      const end = laneEnd(this.project.arrangement, i);
+      // The chain's latency, read while its modules are loaded: trimmed off the start, so the frozen audio has none.
+      const latency = this.studio.chainLatency(i);
+      for (;;) {
+        attempts++;
+        try {
+          const r = await this.studio.renderBuffers({ startTick: 0, endTick: end }, tailSeconds, [{ only: new Set([i]), tap: 'post-fx' }], (x) => { this.exportProgress = x; }, { isolate: only });
+          // Frozen audio stands in for the modules: never freeze a chain that rendered without one of them.
+          const own = r.skipped.filter((m) => m.track === i);
+          if (own.length) return no(`freeze failed: ${own.map((m) => `${m.slot === 0 ? 'the instrument' : `effect ${m.slot}`} (${m.kind}) was ${m.why}${m.error ? `: ${m.error}` : ''}`).join('; ')}. Nothing was frozen: module_health recover, then freeze again`);
+          const body = Math.max(0, r.bodyFrames - latency);
+          pcm = trimSilence(r.pcm[0]!.slice(Math.min(latency, (r.pcm[0]!.length >> 1) - 1) * 2), body);
+          break;
+        } catch (e) {
+          // A stall or a module still starting can pass: try once more. A stopped module or a cancel ends it.
+          if (e instanceof RenderError && e.diagnostic.retryable && e.diagnostic.error !== 'cancelled' && attempts < FREEZE_ATTEMPTS) continue;
+          throw e;
+        }
+      }
     } catch (e) {
-      return no(`freeze failed: ${e instanceof Error ? e.message : String(e)}`);
+      const message = `freeze failed: ${e instanceof Error ? e.message : String(e)}${attempts > 1 ? ` (tried ${attempts} times)` : ''}. Nothing was frozen: the track is as it was`;
+      if (!(e instanceof RenderError)) return no(message);
+      return no(message, { ...e.diagnostic, operation: 'freeze', track: i + 1, rendered_tracks: [...only].sort((a, b) => a - b).map((k) => k + 1), attempts, recovery: await this.renderRecovery() });
     } finally {
       this.exportProgress = null;
       this.freezing = null;
@@ -1678,7 +1739,22 @@ export class Store {
     const k = this.project.tracks.findIndex((x) => x.id === t.id);
     if (k < 0) return no('the track went away while it froze');
     this.edit((p) => ({ ...p, tracks: p.tracks.map((x, j) => (j === k ? { ...x, frozen: { sample: put.id, frames, at: Date.now() } } : x)) }), { devices: true, label: `freeze ${t.name}` });
-    return { ok: true, frames };
+    return { ok: true, frames, rendered_tracks: [...only].sort((a, b) => a - b).map((k) => k + 1), attempts };
+  }
+
+  /** Stop a freeze (or any render) that is running: the track stays as it was. */
+  cancelRender(): boolean { return this.studio.cancelRender(); }
+
+  /**
+   * After a failed render: the modules that stopped during it restart on their own (the render's cleanup asks
+   * for that); wait a moment for them and say whether the live engine is whole again.
+   */
+  private async renderRecovery(): Promise<FreezeDiagnostic['recovery']> {
+    const down = () => this.studio.health().filter((h) => h.state === 'stopped' || h.state === 'loading');
+    const was = down().length;
+    for (let k = 0; k < 40 && down().length; k++) await new Promise((r) => setTimeout(r, 100));
+    const still = down();
+    return { attempted: was > 0, live_engine_healthy: still.length === 0, ...(still.length ? { not_running: still.map((h) => `${h.kind} on ${chainLabel(h.track)} (${h.state})`) } : {}), project_restored: true };
   }
 
   /** Unfreeze: drop the rendered audio and load the track's modules again. */

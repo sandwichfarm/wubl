@@ -27,6 +27,7 @@ const bars = (ticks: number) => Math.round((ticks / TICKS_PER_BAR) * 1000) / 100
 /** A lock id in words: what it holds. */
 function lockOut(p: Project, id: string): string {
   if (id === 'tempo' || id === 'arrangement' || id === 'brief') return `the ${id}`;
+  if (id === 'info') return 'the project info';
   const ti = p.tracks.findIndex((t) => t.id === id);
   if (ti >= 0) return `track ${ti + 1} ${p.tracks[ti]!.name}`;
   for (const [i, t] of p.tracks.entries()) for (const [s, c] of t.slots.entries()) if (c?.id === id) return `clip ${c.name} (track ${i + 1} slot ${s + 1})`;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyProject } from '@wubl/engine';
-import { Library, memoryKV, when } from '../src/projects.ts';
+import { Library, memoryKV, sortProjects, tagCounts, when } from '../src/projects.ts';
 
 function lib() {
   let t = 1_000;
@@ -78,5 +78,51 @@ describe('projects library', () => {
     expect(when(new Date(2026, 11, 15, 10, 21).getTime(), now)).toBe('10:21');
     expect(when(new Date(2026, 11, 14, 23, 0).getTime(), now)).toBe('yesterday');
     expect(when(new Date(2026, 11, 12, 9, 0).getTime(), now)).toBe('dec 12');
+  });
+});
+
+describe('project info in the library', () => {
+  it('keeps a copy of the info and the song facts, refreshed on save', async () => {
+    const { lib: l } = lib();
+    const m = await l.create({ ...emptyProject('a'), meta: { tags: ['lofi'], authors: ['ana'] } });
+    expect(m.tags).toEqual(['lofi']);
+    expect(m.facts?.bpm).toBe(124);
+    const s = await l.save(m.id, { ...emptyProject('a'), bpm: 90, meta: { tags: ['dnb'] } });
+    expect([s.tags, s.facts?.bpm]).toEqual([['dnb'], 90]);
+    // The song is stamped with its birth, and a save keeps it.
+    expect((await l.load(m.id))!.meta?.created).toBe(m.created);
+  });
+
+  it('filters by query (tags, authors), tags and bpm', async () => {
+    const { lib: l } = lib();
+    const a = await l.create({ ...emptyProject('a'), bpm: 80, meta: { tags: ['lofi', 'night'], authors: ['ana'] } });
+    const b = await l.create({ ...emptyProject('b'), bpm: 170, meta: { tags: ['dnb'] } });
+    const c = await l.create({ ...emptyProject('c'), bpm: 84, meta: { tags: ['lofi'] } });
+    const ids = async (f: Parameters<typeof l.list>[0]) => (await l.list(f)).map((p) => p.id).sort();
+    expect(await ids('night')).toEqual([a.id]);
+    expect(await ids('ANA')).toEqual([a.id]);
+    expect(await ids({ tags: ['lofi'] })).toEqual([a.id, c.id].sort());
+    expect(await ids({ tags: ['lofi', 'night'] })).toEqual([a.id]);
+    expect(await ids({ bpm: [160, 180] })).toEqual([b.id]);
+    expect(tagCounts(await l.list())).toEqual([{ tag: 'lofi', count: 2 }, { tag: 'dnb', count: 1 }, { tag: 'night', count: 1 }]);
+    expect(sortProjects(await l.list(), 'bpm').map((p) => p.name)).toEqual(['a', 'c', 'b']);
+  });
+
+  it('fills in the copy for an entry saved before it existed', async () => {
+    const { kv, lib: l } = lib();
+    await kv.put('projects', 'old', { ...emptyProject('old'), bpm: 101 });
+    await kv.put('meta', 'old', { id: 'old', name: 'old', created: 1, updated: 2, versions: [] });
+    const m = await l.get('old');
+    expect([m?.facts?.bpm, m?.created]).toEqual([101, 1]);
+  });
+
+  it('a duplicate is a new song with its own birth date', async () => {
+    const { lib: l } = lib();
+    const m = await l.create({ ...emptyProject('a'), meta: { tags: ['x'] } });
+    const d = await l.duplicate(m.id);
+    const song = await l.load(d.id);
+    expect(song?.meta?.tags).toEqual(['x']);
+    expect(song?.meta?.created).toBe(d.created);
+    expect(d.created).not.toBe(m.created);
   });
 });

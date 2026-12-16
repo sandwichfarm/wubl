@@ -12,6 +12,7 @@ import {
   type PerformanceSpec,
   type ReportEntry,
   type ReportSummary,
+  type PresetSpec,
   type Role,
   type Zone,
   MAX_REPORT_ENTRIES,
@@ -107,6 +108,11 @@ export interface DeviceDefinition {
    * at the configured rate). Absent or 0: none. A whole number, at most 48000.
    */
   readonly latency?: number;
+  /**
+   * Factory presets, sent in `hello` so the shell lists them (PARAMS › PRESET, BROWSER, agent tools). Keep one
+   * list: a surface that draws its own preset picker should read this same array, so the two cannot drift.
+   */
+  readonly presets?: readonly PresetSpec[];
   readonly surface?: { readonly w: number; readonly h: number };
   /**
    * Protocol 0.5: what the instrument can play (range, articulations, expression, performer modes, polyphony),
@@ -168,6 +174,7 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
     ...(def.latency && def.latency > 0 ? { latency: Math.min(48000, Math.round(def.latency)) } : {}),
     ...(def.performance ? { performance: def.performance } : {}),
     ...(def.reports === true ? { reports: true as const } : {}),
+    ...(def.presets && def.presets.length > 0 ? { presets: def.presets } : {}),
   };
   /** Samples by id (protocol 0.4). Kept across reconfigures. */
   const samples = new Map<string, Float32Array>();
