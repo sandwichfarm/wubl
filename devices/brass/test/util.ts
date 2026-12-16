@@ -98,3 +98,15 @@ export function lowShare(x: Float64Array, from: number, to: number, near: number
   }
   return on / Math.max(1e-30, band);
 }
+
+/** Broadband spectral centroid (Hz) over 40 Hz–8 kHz, in 20 Hz steps (for mixes of slightly different pitches). */
+export function broadCentroid(x: Float64Array, from: number, to: number): number {
+  const n = to - from; let s = 0, w = 0;
+  const win = new Float64Array(n); for (let i = 0; i < n; i++) win[i] = (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n)) * x[from + i]!;
+  for (let f = 40; f <= 8000; f += 20) {
+    const k = (2 * Math.PI * f) / SR; let re = 0, im = 0;
+    for (let i = 0; i < n; i++) { re += win[i]! * Math.cos(k * i); im -= win[i]! * Math.sin(k * i); }
+    const p = re * re + im * im; s += p * f; w += p;
+  }
+  return s / Math.max(1e-30, w);
+}

@@ -158,7 +158,7 @@ export const definition: DeviceDefinition = {
       const sync = eff('sync') / 100; const spread = eff('spread') / 100;
       const opts = {
         kinship: 0.75 - 0.35 * spread, timingMs: 4 + 26 * (1 - sync), tightness: 0.3 + 0.6 * sync,
-        tuningCents: 12 * (eff('tuning') / 100), driftCents: 1 + 4 * (eff('tuning') / 100), vibrato: { rate: 5.2, depth: 0, spread: 0.15 },
+        tuningCents: 6 * (eff('tuning') / 100), driftCents: 1 + 4 * (eff('tuning') / 100), vibrato: { rate: 5.2, depth: 0, spread: 0.15 },
       };
       const homo = model.seats.every((s) => s === model.seats[0]);
       section = new Ensemble(sr, identity, { players: P, ...opts, ...(homo && model.order && model.order.length === P ? { order: model.order } : P === 4 && homo ? { order: [0, 2, 1, 3] } : {}) });

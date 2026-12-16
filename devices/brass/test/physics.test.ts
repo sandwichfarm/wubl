@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DeviceEvent } from '@wubl/device';
 import { MODELS } from '../src/models.ts';
 import { live } from '../src/device.ts';
-import { at, centroid, cents, dB, hzOf, lowShare, pitchNear, play, playReports, rms } from './util.ts';
+import { at, broadCentroid, centroid, cents, dB, hzOf, lowShare, pitchNear, play, playReports, rms } from './util.ts';
 
 const model = (name: string): number => MODELS.findIndex((m) => m.name === name);
 const note = (n: number, vel: number, from = 0.05, hold = 1.2): DeviceEvent[] => [{ t: at(from), kind: 'on', note: n, vel }, { t: at(from + hold), kind: 'off', note: n }];
@@ -117,12 +117,12 @@ describe('brass: the horn section', () => {
     play(ev, 0.3, { model: model('FOUR HORNS') });
     expect(live.players.slice(0, 4).map((p) => p.note)).toEqual([65, 57, 62, 50]);
   });
-  it('blends: four horns in unison at pp are not four times as bright as one', { timeout: 30_000 }, () => {
-    const one = play(note(62, 0.25), 1.0, { model: model('FOUR HORNS'), players: 1 }).mono;
-    const four = play(note(62, 0.25), 1.0, { model: model('FOUR HORNS') }).mono;
-    const f = hzOf(62);
-    expect(centroid(four, at(0.5), at(0.95), f)).toBeLessThan(centroid(one, at(0.5), at(0.95), f) * 1.15);
-    expect(lowShare(four, at(0.55), at(0.95), f)).toBeGreaterThan(0.8);
+  it('blends: four horns in unison at pp are not much brighter than one', { timeout: 60_000 }, () => {
+    // Over 2.4 s, so the slow beating between the players averages out.
+    const one = play(note(62, 0.25, 0.05, 3), 3.0, { model: model('FOUR HORNS'), players: 1 }).mono;
+    const four = play(note(62, 0.25, 0.05, 3), 3.0, { model: model('FOUR HORNS') }).mono;
+    expect(broadCentroid(four, at(0.5), at(2.9))).toBeLessThan(broadCentroid(one, at(0.5), at(2.9)) * 1.15);
+    expect(lowShare(four, at(0.5), at(2.9), hzOf(62))).toBeGreaterThan(0.8);
   });
   it('staggers breathing on a long unison note, and reports it; a lone player has to break', { timeout: 120_000 }, () => {
     const ev = note(62, 0.6, 0.05, 24);
