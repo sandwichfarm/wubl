@@ -71,6 +71,24 @@ try {
 
   // Music on the timeline, so there is something to freeze.
   await run('timeline', { action: 'place_scene', scene: 2, bar: 1, bars: 4 });
+
+  // ---- 0. What was reported alongside #75: every module stopped at once during playback (a return's effect too),
+  // sound gone until a reload. Now each restarts on its own, verified, and sound comes back without a reload.
+  const added = await run('add_module', { track: 'A', module: 'fx-reverb' });
+  check('a reverb on return A', added.ok !== false && !added.error && !added.thrown, JSON.stringify(added).slice(0, 160));
+  await allStreaming();
+  await ev(() => window.__wubl.togglePlay());
+  await page.waitForTimeout(800);
+  const n0 = await ev(() => window.__wubl.studio.devices.size);
+  await ev(() => { const st = window.__wubl.studio; for (const s of [...st.devices.values()]) st.stopDevice(s, 'test: simulated fault, all at once'); });
+  await page.waitForFunction(() => window.__wubl.studio.health().every((h) => h.state === 'running' || h.state === 'idle'), null, { timeout: 30000 })
+    .then(() => check(`all ${n0} modules stopped at once come back on their own, no reload`, true), async () => check(`all ${n0} modules stopped at once come back on their own, no reload`, false, JSON.stringify(await ev(() => window.__wubl.studio.health().filter((h) => h.state !== 'running' && h.state !== 'idle').map((h) => `${h.kind}:${h.state}`)))));
+  const lv = await run('get_levels', { seconds: 1 });
+  check('get_levels hears the master again', lv.master?.out_db?.left !== null && lv.master?.out_db?.left !== undefined, JSON.stringify(lv.master ?? lv).slice(0, 160));
+  await ev(() => window.__wubl.togglePlay());
+  // Each module has used one of its two restarts a minute: let the window pass before the faults below.
+  await page.waitForTimeout(61000);
+  await allStreaming();
   // Every render goes through renderBuffers: count them (a dry run must make none).
   await ev(() => { const st = window.__wubl.studio; const f = st.renderBuffers.bind(st); window.__renders = 0; st.renderBuffers = (...a) => { window.__renders++; return f(...a); }; });
 
@@ -164,7 +182,7 @@ try {
   check('the sample pane shows the tempo confidence and the first attack', /BPM \d+%/.test(detail) && /FIRST ATTACK/.test(detail), detail.replace(/\s+/g, ' ').slice(0, 200));
   await shot('stability-sample.png', { x: 760, y: 0, width: 680, height: 900 });
 
-  check('no page errors', errors.filter((e) => !/simulated fault/.test(e)).length === 0, errors.filter((e) => !/simulated fault/.test(e)).slice(0, 3).join(' | '));
+  check('no page errors', errors.filter((e) => !/simulated fault|test: /.test(e)).length === 0, errors.filter((e) => !/simulated fault|test: /.test(e)).slice(0, 3).join(' | '));
   await browser.close();
 } catch (e) {
   console.error(e);

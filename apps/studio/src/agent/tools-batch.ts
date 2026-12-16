@@ -43,6 +43,19 @@ function brief(r: unknown): unknown {
   return Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Array.isArray(v) && v.length > 16 ? `${v.length} items` : v]));
 }
 
+/**
+ * Run `fn` with every offline render refused: a render reconfigures every module and stops playback, which a dry
+ * run's rollback of the project can't undo. Tools that would render fail with that reason (freeze and flatten only
+ * check, before they would render).
+ */
+async function withoutRenders<T>(store: Store, fn: () => Promise<T>): Promise<T> {
+  const st = store.studio as unknown as Record<'renderBuffers' | 'exportWav' | 'exportStems', unknown>;
+  const keep = { renderBuffers: st.renderBuffers, exportWav: st.exportWav, exportStems: st.exportStems };
+  const refuse = () => Promise.reject(new ToolError('a dry run never renders (a render restarts every module, which a dry run could not undo): leave rendering tools out of the dry run'));
+  st.renderBuffers = refuse; st.exportWav = refuse; st.exportStems = refuse;
+  try { return await fn(); } finally { Object.assign(st, keep); }
+}
+
 export const BATCH_TOOLS: readonly AgentTool[] = [
   {
     name: 'batch_edit',
@@ -88,7 +101,7 @@ export const BATCH_TOOLS: readonly AgentTool[] = [
         out.push(brief(result));
       } };
       // A dry run rolls the project back; `dry` keeps actions that change the running studio to checks meanwhile.
-      if (a.dry_run === true) await dry.run(each); else await each();
+      if (a.dry_run === true) await dry.run(() => withoutRenders(store, each)); else await each();
       const answer = a.quiet === true
         ? { ok: true, label, operations: out.length }
         : { ok: true, label, operations: out.length, results: out };

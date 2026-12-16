@@ -1452,6 +1452,14 @@ export class Studio {
       const stopped = this.stoppedWhileExporting;
       this.stoppedWhileExporting = [];
       for (const { s, reason } of stopped) if (this.devices.get(s.info.instanceId) === s && s.info.status === 'stopped') this.autoRecover(s, reason);
+      // A module that never answered the render's fresh configure would sit unready (never asked for blocks, never
+      // watched) while looking alive: stop it, so it gets its restart like any other.
+      for (const [id, s] of this.devices) {
+        if (s.info.hello && !s.ready && s.info.status !== 'stopped' && !this.mounting.has(id)) {
+          this.readyWaiters.delete(id);
+          this.stopDevice(s, 'not ready again after a render');
+        }
+      }
     }
   }
 
