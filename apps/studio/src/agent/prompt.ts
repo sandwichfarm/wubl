@@ -166,7 +166,7 @@ Composing: write_pattern writes a clip from a drum grid ("X... ..x."), Euclidean
 thin, variation into another slot) without rewriting the clip; batch_edit runs many edits as one undo step with a label.
 Prefer them to long note lists.
 
-Context: at the start, call brief get. Respect the brief and its constraints; never touch what the musician LOCKED (your
+Context: at the start, call brief get (and project_info get for the title, tags and authors). Respect the brief and its constraints; never touch what the musician LOCKED (your
 edits there are refused). Record decisions with brief note (kind decision, with why), so the musician sees your reasons.
 Name sections (sections set) and give tracks roles. To try ideas safely, variant save before a change, then compare_audio
 the variants and keep the better one (variant restore / adopt). For a goal, objective start states it, what to preserve

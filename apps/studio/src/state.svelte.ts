@@ -215,6 +215,8 @@ export class Store {
   /** Sound commissioning (issue #69): generated candidates, providers, settings. */
   readonly sound: SoundWork;
   private saveTimer = 0;
+  /** Whether the song on screen is kept in its project: saved, waiting for the autosave, or not a project (off). */
+  saveState = $state<'saved' | 'pending' | 'off'>('pending');
   private undoStack: Step[] = [];
   private redoStack: Step[] = [];
   /** Who makes the edits now: the agent while one of its tools runs. */
@@ -756,7 +758,11 @@ export class Store {
     // Warped clips whose stretch is missing or for another tempo re-render (debounced, kept out of the history).
     this.audioWork?.projectChanged();
     clearTimeout(this.saveTimer);
-    this.saveTimer = window.setTimeout(() => { void saveProject(this.project); void syncOpen(this.project); }, 400);
+    if (this.saveState !== 'off') this.saveState = 'pending';
+    this.saveTimer = window.setTimeout(() => {
+      void saveProject(this.project);
+      void syncOpen(this.project).then((kept) => { this.saveState = kept ? 'saved' : 'off'; });
+    }, 400);
   }
 
   /**
@@ -793,13 +799,13 @@ export class Store {
    * Open a song file's project with the modules that came with it: their bytes are kept first (mounting reads
    * them from the store) and they join the LOAD list, then the project goes on screen.
    */
-  async openSong(p: Project, modules: ReadonlyMap<string, LocalModule> = new Map()): Promise<void> {
+  /** Keep a song file's modules here (their bytes first: mounting reads them) and add them to the LOAD list. */
+  async keepModules(p: Project, modules: ReadonlyMap<string, LocalModule>): Promise<void> {
     const instruments = new Set(allChains(p, { frozen: true }).map((c) => c.instrument?.kind));
     for (const [kind, m] of modules) {
       await saveLocalModule(kind, m);
       this.remember({ address: kind, title: m.title, role: instruments.has(kind) ? 'instrument' : 'effect', local: true }, m.parent);
     }
-    this.replaceProject(p);
   }
 
   undo(): void { this.goto(this.undoStack.length - 1); }
@@ -990,7 +996,7 @@ export class Store {
     this.edit((p) => withContext(p, fn), { label });
   }
 
-  /** Lock (or unlock) a track, clip, module, `<module>:<param>`, or tempo / arrangement / brief from agents. */
+  /** Lock (or unlock) a track, clip, module, `<module>:<param>`, or tempo / arrangement / brief / info from agents. */
   setLock(id: string, on: boolean): void {
     const has = (this.project.context?.locks ?? []).includes(id);
     if (has === on) return;

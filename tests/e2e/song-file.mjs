@@ -65,12 +65,12 @@ try {
   await a.page.waitForFunction((kinds) => kinds.every((k) => window.__wubl.devices.some((d) => d.kind === k && d.status === 'streaming')), kinds, { timeout: 20000 });
   const json = await a.page.evaluate(() => JSON.stringify(window.__wubl.project));
   const dl = a.page.waitForEvent('download');
-  await a.page.keyboard.press('Meta+s');
+  await a.page.keyboard.press('Meta+Shift+s');
   const download = await dl;
   const zipPath = join(root, 'test-results/song-file/night-bus.wubl.zip');
   await mkdir(dirname(zipPath), { recursive: true });
   await download.saveAs(zipPath);
-  check('A: ⌘S downloads a .wubl.zip', download.suggestedFilename() === 'night-bus.wubl.zip', download.suggestedFilename());
+  check('A: ⌘⇧S downloads a .wubl.zip', download.suggestedFilename() === 'night-bus.wubl.zip', download.suggestedFilename());
   await a.page.waitForTimeout(150);
   const flash = await a.page.evaluate(() => window.__wubl.status);
   console.log(`      flash: ${flash}`);
