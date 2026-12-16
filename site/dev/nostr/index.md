@@ -37,7 +37,7 @@ One thing: a module is published as a [NIP-5D](https://github.com/nostr-protocol
 
 ## The kinds
 
-New kinds are in the `33570`–`33589` and `11570`–`11589` blocks. On 2026-12-16 none of them appeared in the NIPs registry, in an open NIP pull request, or as events on eight public relays (damus, nos.lol, primal, nostr.band, nostr.wine, snort, purplepag.es, nostr.net).
+New kinds are in the `33570`–`33589` and `11570`–`11589` blocks. On 2026-12-16 none of them appeared in the NIPs registry, in an open NIP pull request, or as events on eight public relays, queried one kind at a time (damus, nos.lol, primal, nostr.band, nostr.wine, snort, purplepag.es, nostr.net).
 
 | Kind | Name | Type | Page |
 |---|---|---|---|

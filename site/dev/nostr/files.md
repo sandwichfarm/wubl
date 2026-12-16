@@ -42,7 +42,13 @@ Rules:
 
 ### Two hashes for audio
 
-The `x` of an audio file is the hash of the file as stored (FLAC, WAV, OGG). The studio names a sample by the hash of its decoded PCM (`pcm`), because the same audio can be stored as many files. `x` is what transports and verification use. `pcm` is what a composition's `project.json` refers to (`AudioClip.sample`, `samples/<hex>.wav`). A client that decodes a file whose `pcm` is given SHOULD check it before treating the sample as that id. Decoding is deterministic only for lossless formats at 48 kHz, so `pcm` MUST NOT be given for lossy files or for files at any other rate.
+The `x` of an audio file is the hash of the file as stored (FLAC, WAV, OGG). The studio names a sample by the hash of its decoded PCM (`pcm`), because the same audio can be stored as many files. `x` is what transports and verification use. `pcm` is what a composition's `project.json` refers to (`AudioClip.sample`, `samples/<hex>.wav`). A client that decodes a file whose `pcm` is given MUST check it before treating the sample as that id.
+
+`pcm` is a promise that decoding gives back exactly those float samples, and that only holds for some files:
+
+- **32-bit float WAV at 48 kHz** (the song file's own format): always. This is the canonical sample file.
+- **FLAC or integer WAV** (16 or 24 bit): only when the samples were integers to begin with, such as a recording, and decoding as `s / 2^(bits-1)` reproduces the float PCM bit for bit. A publisher MUST encode, decode and hash before claiming `pcm` on such a file. Audio the studio generated or processed is not integer-valued, so it fails this check and stays float WAV.
+- **Lossy files, or any rate other than 48 kHz:** never.
 
 ### MIME types
 

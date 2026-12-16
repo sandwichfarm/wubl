@@ -44,7 +44,7 @@ These apply to kinds `33570`–`33577`. Each kind's page adds its own.
 | `via` | 0+ | no | [locator](/nostr/files#locators) on another transport |
 | `L` | 1 | yes | `wubl` |
 | `l` | 1+ | yes | `<facet>:<value>` in namespace `wubl`. `rid:` is required. |
-| `t` | 2+ | yes | `wubl`, `wubl-<type>`, then free lowercase topics |
+| `t` | 2+ | yes | `wubl`, `wubl-<type>` (`module`, `preset`, `song`, `stems`, `clip`, `sample`, `pack`, `asset`), then free lowercase topics. Listings also carry `wubl-<role>`. |
 | `a` | 0+ | yes | link to an item: `[ "a", "<kind>:<pubkey>:<d>", "<relay>", "<marker>" ]` |
 | `e` | 0+ | yes | link to a version: `[ "e", "<id>", "<relay>", "<marker>" ]` |
 | `i` / `k` | 0+ | yes | external ids (NIP-73): `wubl:device:<id>`, `wubl:sha256:<hex>`, `isrc:<code>`, … |

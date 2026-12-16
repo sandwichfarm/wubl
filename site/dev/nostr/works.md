@@ -74,7 +74,7 @@ A whole song: the project and everything it needs to play.
     ["d", "late-tram-home"],
     ["title", "Late Tram Home"],
     ["file", "x 0a1b…", "size 48213", "m application/vnd.wubl.project+json", "path project.json", "role project"],
-    ["file", "x 7be0…", "size 9123456", "m audio/flac", "path samples/c41d….flac", "role sample", "pcm c41d…", "dur 4.0", "rate 48000", "ch 2"],
+    ["file", "x 7be0…", "size 3072044", "m audio/wav", "path samples/c41d….wav", "role sample", "pcm c41d…", "dur 4.0", "rate 48000", "ch 2"],
     ["file", "x 1f9a…", "size 81920", "m text/html", "path modules/1f9a….html", "role module"],
     ["file", "x 5d0e…", "size 1302", "m application/json", "path modules.json"],
     ["file", "x 6c2f…", "size 611", "m application/json", "path samples.json"],
@@ -96,7 +96,7 @@ A whole song: the project and everything it needs to play.
 }
 ```
 
-**Files and layout.** The [bundle](/nostr/naming#bundle-layout) is the unpacked song file (`apps/studio/src/song-file.ts`): `project.json` (MUST, role `project`), `modules.json` and `modules/<hex>.html`, `samples.json` and `samples/<pcm>.<ext>`, and `addresses.json` and `blobs/<hex>`. In a shared composition, samples SHOULD be FLAC rather than the song file's 32-bit float WAV, at `samples/<pcm>.flac` with the `pcm` key. A client that writes a `.wubl.zip` from them decodes them back to WAV. Optional extras are a packed `<rid>.wubl.zip` (role `bundle`), audio renders (`renders/…`, role `preview` or `render`) and a cover (role `cover`).
+**Files and layout.** The [bundle](/nostr/naming#bundle-layout) is the unpacked song file (`apps/studio/src/song-file.ts`): `project.json` (MUST, role `project`), `modules.json` and `modules/<hex>.html`, `samples.json` and `samples/<pcm>.<ext>`, and `addresses.json` and `blobs/<hex>`. Samples are the song file's 32-bit float WAV at `samples/<pcm>.wav`, with the `pcm` key, because `project.json` names them by the hash of that float PCM. A sample MAY instead be FLAC at `samples/<pcm>.flac` only when its float PCM round-trips exactly ([Two hashes for audio](/nostr/files#two-hashes-for-audio)). Most processed or generated audio doesn't, so it stays WAV. Optional extras are a packed `<rid>.wubl.zip` (role `bundle`), audio renders (`renders/…`, role `preview` or `render`) and a cover (role `cover`).
 
 **Never published by default:** the project's agent conversations (`conversations.json`). They go in only when the author chooses, as in the song file.
 
@@ -154,6 +154,7 @@ A pattern or region small enough to ride inline: the unit people swap ("here's m
     ["a", "33572:<pubkey>:late-tram-home", "wss://relay.example", "source"],
     ["L", "wubl"], ["l", "bpm:84", "wubl"], ["l", "key:am", "wubl"], ["l", "bars:2", "wubl"], ["l", "type:notes", "wubl"],
     ["l", "rid:2a3b4c5d6e7f", "wubl"],
+    ["l", "license:cc0-1.0", "wubl"],
     ["t", "wubl"], ["t", "wubl-clip"], ["t", "bass"],
     ["license", "CC0-1.0"],
     ["alt", "wubl clip: Tram bass A, 2 bars"]
@@ -204,6 +205,7 @@ One sound: a one-shot, a loop, a texture or a recording.
 }
 ```
 
+- The example is a recording, so its FLAC decodes back to the exact float PCM and can claim `pcm` ([Two hashes for audio](/nostr/files#two-hashes-for-audio)).
 - `type:one-shot`, `type:loop` (also `bpm` and `bars`), `type:texture` or `type:recording`.
 - `root` is the MIDI note it plays at its recorded pitch, used when it is mapped onto a keyboard.
 - **Licence is expected.** Samples get reused more than anything else. An item without a `license` tag MUST be treated as all rights reserved.
@@ -266,7 +268,7 @@ Everything else a studio uses, told apart by its `type` label. A new asset type 
     ["title", "Wood room"],
     ["file", "x c0de…", "size 345678", "m audio/wav", "path wood-room.wav", "dur 0.6", "rate 48000", "ch 2"],
     ["x", "c0de…"],
-    ["L", "wubl"], ["l", "type:impulse-response", "wubl"], ["l", "rid:a1b2c3d4e5f6", "wubl"],
+    ["L", "wubl"], ["l", "type:impulse-response", "wubl"], ["l", "license:cc0-1.0", "wubl"], ["l", "rid:a1b2c3d4e5f6", "wubl"],
     ["t", "wubl"], ["t", "wubl-asset"], ["t", "reverb"],
     ["license", "CC0-1.0"],
     ["alt", "wubl asset: impulse response, Wood room"]

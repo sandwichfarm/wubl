@@ -28,7 +28,7 @@ A sample of eight public relays on 2026-12-16 found **1,811 kind `36787` events 
 | `fallback`, `genre`, `bitrate` | 56–60% | |
 | `zap`, `license`, `language` | 3–5% | |
 
-Kind `34139` (playlists and albums): `d`, `title`, `t` (`playlist` or `album`), ordered `a` tags pointing at `36787` coordinates, `alt` ("Playlist: …"), `image`, and on albums `release_type` (`album`, `ep`, `single`, `compilation`), `released` and `total_tracks`.
+Kind `34139` (playlists and albums): `d`, `title`, `t` (`playlist` or `album`), ordered `a` tags pointing at `36787` coordinates, `alt` ("Playlist: …"), `image`, and on albums `release_type`, `released` and `total_tracks`. The sample had `release_type` values `single` (60) and `album` (35). #2442 also names `ep` and `compilation`.
 
 Two open NIP pull requests build on these kinds (nostr-protocol/nips #2149, paid access on `36787`; #2442, a track and release NIP aligning its tag names with `36787`). No album kind is settled, so wubl uses `34139` labelled `t=album`, the way those clients do.
 
@@ -94,6 +94,7 @@ Rules:
     ["a", "36787:<pubkey>:the-overpass"],
     ["a", "36787:<pubkey>:late-tram-home"],
     ["a", "36787:<pubkey>:depot"],
+    ["L", "wubl"], ["l", "rid:4b5c6d7e8f90", "wubl"],
     ["alt", "Playlist: Night Lines (EP)"]
   ]
 }

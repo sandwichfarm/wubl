@@ -37,7 +37,7 @@ Within one tag filter the values are OR, and across different tags they are AND 
 
 1. queries the most selective facet (usually key, or an author list);
 2. filters the rest locally, because the event carries all its `l` tags;
-3. MAY use a NIP-91 intersection filter (`"&l": ["bpm:84","key:am"]`) where a relay supports it (proposed in nostr-protocol/nips #2252), with the plain `#l` query as fallback, as NIP-5D does for `&R`.
+3. MAY use a NIP-91 AND filter (`"&l": ["bpm:84","key:am"]`) where a relay supports it, with the plain `#l` query as fallback, as NIP-5D does for `&R`. NIP-91 was merged upstream (#1365, March 2026) but is not in the NIPs repository today, and is proposed again in #2252, so treat it as optional.
 
 **Ranges** are lists. Tempo is a rounded integer, so 82–86 BPM is `"#l": ["bpm:82","bpm:83","bpm:84","bpm:85","bpm:86"]`. Keep such lists under about 50 values.
 
@@ -66,7 +66,7 @@ Within one tag filter the values are OR, and across different tags they are AND 
 {"kinds":[33572,33575,33576], "#x":["7be0…"]}
 
 // 7. A torrent called Sandwich-Late.Tram.Home-STEMS-…-WUBL-5e6f7a8b9c0d: what is it?
-{"kinds":[33570,33571,33572,33573,33574,33575,33576,33577,36787], "#l":["rid:5e6f7a8b9c0d"]}
+{"kinds":[33570,33571,33572,33573,33574,33575,33576,33577,36787,34139], "#l":["rid:5e6f7a8b9c0d"]}
 
 // 8. Reactions, reposts, comments and zaps on an item
 {"kinds":[7,16,1111,9735], "#a":["33572:<pubkey>:late-tram-home"]}

@@ -67,7 +67,7 @@ Comments on items use NIP-22, scoped to the item with uppercase root tags:
 }
 ```
 
-- **Timed comments.** `position` is seconds into the item's audio (a track, a stem set, a sample, a composition's preview), as music clients already write it on kind `36787` comments. `tick` is wubl's own, a song position at 960 ticks per quarter note, which stays correct if the tempo changes. Clients that don't know `tick` show the comment untimed.
+- **Timed comments.** `position` is seconds into the item's audio (a track, a stem set, a sample, a composition's preview), as at least one music client (2140wtf) already writes it on comments on kind `36787`. `tick` is wubl's own, a song position at 960 ticks per quarter note, which stays correct if the tempo changes. Clients that don't know `tick` show the comment untimed.
 - **Bundled modules** have no event. Comments about one are scoped to its external id: `["I","wubl:device:poly"]`, `["K","wubl:device"]`, as NIP-22 allows for NIP-73 ids.
 - Replies are NIP-22 comments whose parent is the comment.
 

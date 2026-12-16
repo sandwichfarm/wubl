@@ -51,11 +51,12 @@ A format-agnostic card for one module: what it is, which implementations of it e
     ["protocol", "0.6"],
     ["L", "wubl"],
     ["l", "role:effect", "wubl"],
+    ["l", "license:mit", "wubl"],
     ["l", "rid:9b10e2f6c3a5", "wubl"],
-    ["t", "wubl"], ["t", "wubl-effect"], ["t", "tape"], ["t", "lofi"],
+    ["t", "wubl"], ["t", "wubl-module"], ["t", "wubl-effect"], ["t", "tape"], ["t", "lofi"],
     ["license", "MIT"],
     ["source", "https://github.com/example/wobble"],
-    ["image", "blossom:ae7a…png?xs=blossom.example", "ae7a…"],
+    ["image", "blossom:ae7a….png?xs=blossom.example", "ae7a…"],
     ["alt", "wubl module: Wobble (effect)"]
   ]
 }
@@ -72,7 +73,7 @@ A format-agnostic card for one module: what it is, which implementations of it e
 | `protocol` | 0-1 | the wubl device protocol version the module speaks (`hello.protocol`) |
 | `l` `role:<role>` | 1 | `instrument` or `effect`, as in `hello.role` (namespace `wubl`) |
 | `l` `rid:<rid>` | 1 | [release id](/nostr/naming#release-ids) |
-| `t` | 1+ | MUST include `wubl` and `wubl-<role>`, then free topics |
+| `t` | 3+ | MUST include `wubl`, `wubl-module` and `wubl-<role>` (as `wubl deploy` tags manifests), then free topics |
 | `license` | 0-1 | SPDX identifier, or a URL |
 | `source`, `image`, `screenshot`, `preview` | 0+ | as NIP-5D defines them |
 | `p`, `zap` | 0+ | contributors and NIP-57 zap splits |
@@ -111,8 +112,10 @@ Presets bind to a module's parameters, which can change between versions. The in
 const tuples = params
   .map((p) => [p.id, p.min, p.max, p.unit ?? '', p.options?.length ?? 0])
   .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-const iface = sha256hex(utf8(JSON.stringify(tuples)));
+const iface = sha256hex(utf8(JSON.stringify(tuples)));   // = RFC 8785 (JCS) for this shape
 ```
+
+The serialization is RFC 8785 canonical JSON (JCS), so any language can reproduce it. For an array of strings and finite numbers, JCS output is exactly ECMAScript's `JSON.stringify`, numbers included (`0.1`, `1e-7`, `20000`). The protocol already refuses non-finite `min` and `max`, so a module whose params don't validate has no interface hash.
 
 Defaults, labels, curves and steps are left out, because they don't change what a stored value means. Ids, ranges, units and enum sizes are in, because they do. Every implementation of one listing MUST have the same interface. A version that changes it SHOULD bump its `params` tag, and MAY keep the old ids working.
 
@@ -133,6 +136,7 @@ Defaults, labels, curves and steps are left out, because they don't change what 
     ["inline", "41d2…", "utf8", "{\"format\":\"wubl.preset/1\",\"module\":\"33570:<pubkey>:wobble\",\"params\":{\"depth\":0.42,\"rate\":0.8}}"],
     ["L", "wubl"],
     ["l", "role:effect", "wubl"],
+    ["l", "license:cc0-1.0", "wubl"],
     ["l", "rid:77c3a0e1b9d4", "wubl"],
     ["t", "wubl"], ["t", "wubl-preset"], ["t", "keys"],
     ["license", "CC0-1.0"],
@@ -155,7 +159,7 @@ Defaults, labels, curves and steps are left out, because they don't change what 
 ```ts
 interface PresetFile {
   format: 'wubl.preset/1';
-  /** The module it was made for: a listing or manifest address, `wubl:device:<id>`, or `sha256:<hex>`. */
+  /** The module it was made for: a listing or manifest address (`<kind>:<pubkey>:<d>`), `wubl:device:<id>`, or `wubl:sha256:<hex>`: the same value as its tag. */
   module: string;
   /** Param id → value, in the param's native units (as PresetSpec.values in @wubl/protocol). */
   params: Record<string, number>;

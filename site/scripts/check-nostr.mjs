@@ -19,6 +19,7 @@ const enc = (s) => Buffer.from(s, 'utf8');
 // ---------------------------------------------------------------- 1. every JSON example parses
 const dir = join(wt, 'site/dev/nostr');
 let blocks = 0;
+const examples = [];
 for (const f of readdirSync(dir).filter((f) => f.endsWith('.md'))) {
   const md = readFileSync(join(dir, f), 'utf8');
   for (const [, body] of md.matchAll(/```jsonc?\n([\s\S]*?)```/g)) {
@@ -42,6 +43,7 @@ for (const f of readdirSync(dir).filter((f) => f.endsWith('.md'))) {
     if (err && !s2.startsWith('{')) err = s2.split('\n').filter((l) => l.trim()).map((l) => tryParse(`[${l.trim().replace(/,\s*$/, '')}]`)).find(Boolean) ?? null;
     if (err && s2.startsWith('{')) err = s2.split('\n').filter((l) => l.trim()).map((l) => tryParse(l.trim())).find(Boolean) ?? null;
     ok(!err, `${f}: example does not parse as JSON (${err}):\n${body.slice(0, 160)}`);
+    if (!err && s2.startsWith('{')) { try { const ev = JSON.parse(s2); if (typeof ev.kind === 'number' && Array.isArray(ev.tags)) examples.push([f, ev]); } catch {} }
   }
 }
 
@@ -240,6 +242,52 @@ const subj = (n, i, c, file, p, ps) => `${n} [${i}/${c}] - "${file}" yEnc (${p}/
 const re = /^(\S+) \[(\d+)\/(\d+)\] - "([^"\/]+)" yEnc \((\d+)\/(\d+)\)$/;
 const s = subj(formatName(cases[0]), 3, 9, '01-drums.flac', 1, 42);
 const m = re.exec(s); ok(m && parseName(m[1]) && m[4] === '01-drums.flac', `usenet subject parses: ${s}`);
+
+// ---------------------------------------------------------------- 4b. the documented example events follow the rules
+const TYPE_OF = { 33570: 'module', 33571: 'preset', 33572: 'song', 33573: 'stems', 33574: 'clip', 33575: 'sample', 33576: 'pack', 33577: 'asset' };
+const MARKERS = new Set(['module', 'sample', 'preset', 'source', 'remix', 'fork', 'member', 'prev', 'impl']);
+const tagv = (ev, n) => ev.tags.filter((t) => t[0] === n);
+let exCount = 0;
+for (const [f, ev] of examples) {
+  const L = `${f} example kind ${ev.kind}`;
+  const has1 = (n) => ok(tagv(ev, n).length >= 1, `${L}: needs ${n}`);
+  if (TYPE_OF[ev.kind]) {
+    exCount++;
+    for (const n of ['d', 'title', 'alt']) has1(n);
+    ok(tagv(ev, 'L').some((t) => t[1] === 'wubl'), `${L}: L wubl`);
+    ok(tagv(ev, 'l').some((t) => /^rid:[0-9a-f]{12}$/.test(t[1]) && t[2] === 'wubl'), `${L}: l rid`);
+    const ts = tagv(ev, 't').map((t) => t[1]);
+    ok(ts.includes('wubl') && ts.includes(`wubl-${TYPE_OF[ev.kind]}`), `${L}: t wubl and wubl-${TYPE_OF[ev.kind]}`);
+    if (ev.kind === 33570) { const role = tagv(ev, 'l').find((t) => t[1].startsWith('role:'))?.[1].slice(5); ok(role && ts.includes(`wubl-${role}`), `${L}: t wubl-<role>`); }
+    const lic = tagv(ev, 'license')[0]?.[1];
+    if (lic) ok(tagv(ev, 'l').some((t) => t[1] === `license:${lic.toLowerCase()}`), `${L}: license tag without l license:${lic.toLowerCase()}`);
+    const files = tagv(ev, 'file').map(parseFile);
+    for (const fl of files) ok(fl.x && fl.size && fl.m, `${L}: file tag needs x, size, m`);
+    const fx = new Set(files.map((fl) => fl.x)); const xs = tagv(ev, 'x').map((t) => t[1]);
+    ok(xs.length === fx.size && xs.every((x) => fx.has(x)), `${L}: x tags must equal the file tags' x`);
+    if (files.length > 1) ok(files.every((fl) => fl.path), `${L}: every file needs a path`);
+    for (const fl of files) if (fl.path) ok(validPath(fl.path.toLowerCase()), `${L}: bad path ${fl.path}`);
+    for (const t of tagv(ev, 'inline')) ok(fx.has(t[1]) && ['utf8', 'base64'].includes(t[2]), `${L}: inline must name a file x and an encoding`);
+    for (const t of [...tagv(ev, 'a'), ...tagv(ev, 'e')]) if (t[3]) ok(MARKERS.has(t[3]), `${L}: unknown marker ${t[3]}`);
+    for (const t of tagv(ev, 'l')) ok(t[2] === 'wubl' && /^[a-z]+:/.test(t[1]), `${L}: l tags are <facet>:<value> in wubl`);
+  } else if (ev.kind === 36787) {
+    exCount++;
+    for (const n of ['d', 'title', 'artist', 'url', 'duration', 'alt', 'x', 'm', 'size']) has1(n);
+    ok(/^\d+$/.test(tagv(ev, 'duration')[0]?.[1] ?? ''), `${L}: duration in whole seconds`);
+    ok(tagv(ev, 't').some((t) => t[1] === 'music') && tagv(ev, 't').some((t) => t[1] === 'wubl'), `${L}: t music and wubl`);
+    ok(tagv(ev, 'l').some((t) => t[1].startsWith('rid:')), `${L}: rid`);
+  } else if (ev.kind === 34139) {
+    exCount++;
+    for (const n of ['d', 'title', 'alt']) has1(n);
+    ok(tagv(ev, 't').some((t) => ['album', 'playlist'].includes(t[1])), `${L}: t album or playlist`);
+    ok(tagv(ev, 'l').some((t) => t[1].startsWith('rid:')), `${L}: rid`);
+  } else if (ev.kind === 33578) {
+    exCount++;
+    ok(/^(bittorrent|ipfs|usenet|blossom|https):/.test(tagv(ev, 'd')[0]?.[1] ?? ''), `${L}: d is <transport>:<id>`);
+    ok(tagv(ev, 'x').length >= 1 && (tagv(ev, 'via').length + tagv(ev, 'server').length) >= 1 && tagv(ev, 'alt').length === 1, `${L}: x, via/server, alt`);
+  }
+}
+ok(exCount >= 11, `expected at least 11 documented example events, found ${exCount}`);
 
 // ---------------------------------------------------------------- 5. IPFS derivable CID for raw single-block files
 const b32 = (buf) => { const A = 'abcdefghijklmnopqrstuvwxyz234567'; let bits = 0, val = 0, out = ''; for (const by of buf) { val = (val << 8) | by; bits += 8; while (bits >= 5) { out += A[(val >>> (bits - 5)) & 31]; bits -= 5; } } if (bits > 0) out += A[(val << (5 - bits)) & 31]; return out; };

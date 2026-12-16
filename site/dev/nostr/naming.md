@@ -28,7 +28,7 @@ The rid is derived from the item's address, so it stays the same across every ve
 ["l", "rid:3f2a9c01d4e7", "wubl"]
 ```
 
-To go from a name to an item, query `{"kinds":[33570,…,33577], "#l":["rid:3f2a9c01d4e7"]}` and keep only events whose address hashes to that rid. 48 bits is enough to find an item, not to prove it: the hash check and the event's signature do the proving.
+To go from a name to an item, query `{"kinds":[33570,…,33577,36787,34139], "#l":["rid:3f2a9c01d4e7"]}` and keep only events whose address hashes to that rid. 48 bits is enough to find an item, not to prove it: the hash check and the event's signature do the proving.
 
 ## Release names
 
