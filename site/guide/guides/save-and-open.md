@@ -42,7 +42,9 @@ Choose **FILE → Save**, or press **⌘S**. The browser downloads the song as a
 
 The file holds the whole song: tempo, swing, tracks, modules and their settings, sends, returns, clips, scenes and the timeline.
 
-If the song uses modules written in this studio (by the agent or in the BENCH), their code lives only in this browser, so a plain file would open elsewhere with those modules stopped. Such a song saves as **late-tram-home.wubl.zip** instead: the song plus each of those modules. Opening the zip on another machine brings the modules with it: they run, and they appear in the LOAD list. **SHARE** downloads the zip too, because the clipboard can't carry modules. Modules loaded by address, and the built-in ones, don't go in the file: they're fetched again when the song opens. Imported samples aren't in the file yet either.
+If the song uses modules written in this studio (by the agent or in the BENCH), their code lives only in this browser, so a plain file would open elsewhere with those modules stopped. Such a song saves as **late-tram-home.wubl.zip** instead: the song plus each of those modules. Opening the zip on another machine brings the modules with it: they run, and they appear in the LOAD list. **SHARE** downloads the zip too, because the clipboard can't carry modules. The built-in modules don't go in the file.
+
+A song that uses a [module loaded by address](/guides/load-a-module) also saves as a zip, with a copy of that module inside: the author's signed description of it and its code. When the song opens, wubl still fetches the module from its address first. If the address can't be reached (you're offline, or it's gone), wubl checks the copy instead: it must be the module that address names, signed by its author, with every byte unchanged. Only then does it play. The module shows a **COPY** mark on its card, and the inspector says it "plays the copy saved with the song". A copy that fails the check is refused, and the module stays stopped. Each time a module loads from its address, the studio keeps a copy in this browser, so the next save can include it.
 
 ## Open a file
 
@@ -66,7 +68,7 @@ Each of these replaces the current song, and stops playback. Press **⌘Z** stra
 ## What a song file doesn't hold
 
 - **Layouts.** Layouts belong to you, not the song, and stay in this browser. **FILE → Save layout as file** downloads the current layout as **wubl-layout.json**.
-- **Loaded modules.** The song refers to a [loaded module](/guides/load-a-module) by its address, so the studio fetches it again when you open the song.
+- **Loaded modules, unless it's a zip.** A .wubl.json refers to a [loaded module](/guides/load-a-module) by its address only, so the studio fetches it again when you open the song. A .wubl.zip also carries a copy, which is used when the address can't be reached.
 - **Modules the agent wrote.** Their code stays in the browser where they were written. On another machine, they show as stopped until the same module is there too.
 - **The agent's key.** It stays in this browser.
 - **Presets.** [Presets](/guides/presets) belong to the module and stay in this browser.

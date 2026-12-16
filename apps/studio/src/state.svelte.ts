@@ -1,7 +1,7 @@
 import { allChains, BUS_FX, MASTER_CHAIN, RETURN_A, RINGS, chainEffects, chainInstrument, chainName, editModule, findModule, isBus, isReturn, returnsOf, withChainEffects, withSend, type Bus, type Send, emptyArrangement, emptyClip, hasRegions, LIVE, newId, resolveSidechains, sidechainChoices, type SidechainSource, newRegion, placeRegion, PPQ, recordNote, regionEnd, SCENES, songEnd, TICKS_PER_BAR, TICKS_PER_STEP, type Arrangement, type AutoPoint, type Clip, type DeviceRef, type Loop, type Note, type Project, type Region, type SceneFollow, type Source, type Take, type Track, TRACK_FX, sendParam, mixDevice, outputOf, outputChoices, isTrackChain, MAX_SAMPLE_FRAMES, MAX_TRACKS } from '@wubl/engine';
 import { midiMap } from './midi-map.ts';
 import type { Hello, ParamSpec } from '@wubl/protocol';
-import { BLOCK, SAMPLE_RATE, Studio, type DeviceInfo, type LiveState, type Meters } from './audio/studio.ts';
+import { BLOCK, FROM_COPY_NOTE, SAMPLE_RATE, Studio, type DeviceInfo, type LiveState, type Meters } from './audio/studio.ts';
 import { BUNDLED_DEVICES } from './generated/devices.ts';
 import { saveProject } from './persist.ts';
 import { syncOpen } from './library.ts';
@@ -284,6 +284,7 @@ export class Store {
       surfaceEdit(inst, (d) => ({ ...d, params: { ...d.params, [id]: v } }));
       this.studio.scheduler.param(inst, id, v);
     };
+    this.studio.onFromCopy = (title) => this.flash(`${title} ${FROM_COPY_NOTE}`);
     this.studio.onMidi = (note, velocity, frame) => {
       if (this.midiIn([velocity > 0 ? 0x90 : 0x80, note, velocity])) return; // desktop: notes only, channel 1
       if (velocity > 0) this.noteOn(note, velocity / 127, frame);
