@@ -1,5 +1,17 @@
 # @wubl/engine
 
+## 0.11.0
+
+### Minor Changes
+
+- [#62](https://github.com/sandwichfarm/wubl/pull/62) [`7a3d931`](https://github.com/sandwichfarm/wubl/commit/7a3d9312defaf9bac1e01241567897c5dfa3b20e) Thanks [@dskvr](https://github.com/dskvr)! - Objectives take explicit directions (increase, decrease, preserve, target, min, max, range) with tolerances, thresholds and weights, read through a canonical metric registry; module health with verified reloads and automatic recovery; stereo by band and by track; masking read over time; statistical CPU profiling; regression checks between module revisions; reuse of identical renders.
+
+### Patch Changes
+
+- [#77](https://github.com/sandwichfarm/wubl/pull/77) [`c803a04`](https://github.com/sandwichfarm/wubl/commit/c803a040606ece27fedf5abd81bf14d091f15528) Thanks [@dskvr](https://github.com/dskvr)! - Playback, freeze and renders no longer crash when a bus answers at once (a group or return with nothing to wait for, or whose effects are stopped): the cause of "can't access property size, waits.get(...) is undefined" and of sound stopping until a reload. A block that can't be dispatched is now a gap, not a dead engine. Offline renders no longer stop slow modules, recover stopped modules first, end at once naming any module that stops mid-render, report the modules they went without (including returns and the master chain) and never return audio with holes; modules that stop during a render restart when it ends. Freeze refuses to freeze a chain that rendered without one of its modules. A batch dry run checks freeze and flatten without rendering and refuses actions it can't undo. Sample metadata: tempo with a confidence, attack measured on the first hit (plus time to the loudest point), and search relevance on a stated 0..1 scale.
+- Updated dependencies []:
+  - @wubl/protocol@0.11.0
+
 ## 0.10.0
 
 ### Patch Changes
