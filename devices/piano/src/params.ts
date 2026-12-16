@@ -32,7 +32,7 @@ export const params: readonly ParamSpec[] = [
   pct('rnoise', 'RELEASE', 30),
   // PERFORMANCE
   { id: 'touch', name: 'TOUCH', min: -100, max: 100, default: 0, unit: '%' },
-  { id: 'dyn', name: 'DYNAMICS', min: 12, max: 60, default: 36, unit: 'dB' },
+  { id: 'dyn', name: 'DYNAMICS', min: 12, max: 60, default: 30, unit: 'dB' },
   pct('vary', 'VARIATION', 0),
   pct('pedal', 'SUSTAIN', 0),
   // RECORDING

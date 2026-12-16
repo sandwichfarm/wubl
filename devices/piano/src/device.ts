@@ -5,7 +5,7 @@ import { HIGHEST, LOWEST, NO_DAMPER, bodyAt, buildScale, keyHash, lerpCurve, typ
 
 /** Level trim by key (dB), measured so a mf blow reads about as loud as a real grand's across the keyboard. */
 /** How far below the prompt sound the aftersound sits (dB), by key: the knee of the two-stage decay. */
-const AFTER: readonly (readonly [number, number])[] = [[21, -6], [36, -8], [48, -11], [60, -16], [72, -14], [84, -14], [96, -12], [108, -10]];
+const AFTER: readonly (readonly [number, number])[] = [[21, -6], [36, -8], [48, -11], [60, -16], [72, -14], [84, -14], [96, -15], [108, -16]];
 const LEVEL: readonly (readonly [number, number])[] = [[21, -6], [36, -5.4], [48, -2.6], [60, -0.3], [72, 6.5], [84, 11], [96, 11.8], [108, 11]];
 import { hammerPulse, refDuration, resample } from './hammer.ts';
 import { designString, fitDispersion, sectionsFor, type Dispersion, type StringDesign } from './string.ts';
@@ -172,7 +172,7 @@ export const definition: DeviceDefinition = {
       if (v.note >= NO_DAMPER || v.held || v.sost) l = 1;
       else l = lift;
       // A damper only partly lifted still drags: half pedal leaves a residue that rings and fades.
-      const gdB = 20 * Math.log10(v.gdDamped) * (1 - l) * (1 - l);
+      const gdB = 20 * Math.log10(v.gdDamped) * (1 - l) * Math.pow(10, -2.5 * l);
       v.gdTarget = db(gdB);
     }
 
@@ -249,7 +249,7 @@ export const definition: DeviceDefinition = {
       const beta = clamp(kd.strike * (1 + (p.strike! / 100) * 0.8 + ((fx?.pos ?? 0) / 100) * 0.8 + 0.1 * age * hx(9)), 0.02, 0.45);
       const P = Math.max(1, Math.round((beta * sr) / f1));
       // FELT (a moderator strip between hammer and string) also takes the edge off what gets through.
-      const fc = Math.min(0.42 * sr, 16000 / (1 + 6 * felt));
+      const fc = Math.min(0.42 * sr, (16000 * Math.pow(10, -1.1 * Math.max(0, warmth - 0.3) * (1 - 0.4 * vc))) / (1 + 6 * felt));
       const a1 = Math.exp((-TAU * fc) / sr);
       const len = Math.min(EXC, tc + P + Math.ceil(sr * 0.002));
       // Loudness: DYNAMICS dB from the softest blow to the hardest (INTIMACY narrows it a little); FELT and una corda quieten.
@@ -264,8 +264,8 @@ export const definition: DeviceDefinition = {
       v.excLen = len; v.excPos = 0;
       // ---- noises: the hammer's knock on the board, the key landing on the keybed ----
       const mech = 1 + 1.2 * inti + 0.5 * age;
-      v.kn = (p.hnoise! / 100) * 0.05 * Math.pow(vc, 1.6) * mech * (1 + felt); v.knk = Math.exp(-1 / (0.006 * sr));
-      v.knA = 1 - Math.exp((-TAU * (900 + 2500 * H * (1 - felt))) / sr);
+      v.kn = (p.hnoise! / 100) * 0.05 * Math.pow(vc, 1.6) * mech * (1 - 0.6 * felt); v.knk = Math.exp(-1 / (0.006 * sr));
+      v.knA = 1 - Math.exp((-TAU * (500 + 2500 * H) * (1 - 0.75 * felt)) / sr);
       v.th = (p.knoise! / 100) * 0.06 * Math.pow(vc, 1.3) * mech; v.thk = Math.exp(-1 / (0.018 * sr));
       v.thPh = 0; v.thInc = (70 + 40 * hx(13)) / sr;
       updateDamper(v);
@@ -326,7 +326,7 @@ export const definition: DeviceDefinition = {
       for (let i = 0; i < Sympathetic.COUNT; i++) {
         const pc = (Sympathetic.FIRST + i) % 12;
         let o = lift;
-        for (const v of voices) if (v.on && (v.held || v.sost) && v.note % 12 === pc) { o = 1; break; }
+        for (const v of voices) if (v.on && (v.held || v.sost) && v.note < NO_DAMPER && v.note % 12 === pc) { o = 1; break; }
         symp.open[i] = o;
       }
     }
