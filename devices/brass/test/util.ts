@@ -110,3 +110,11 @@ export function broadCentroid(x: Float64Array, from: number, to: number): number
   }
   return s / Math.max(1e-30, w);
 }
+
+/** Strongest odd harmonic (1, 3, 5) of the note against the strongest even one (2, 4, 6), in dB. A note
+ * that has jumped up an octave (partial n to 2n) has no odd harmonics of the written pitch left. */
+export function oddVsEven(x: Float64Array, from: number, to: number, near: number): number {
+  const f0 = pitchNear(x, from, to, near);
+  const h = (k: number) => harmonic(x, from, to, k * f0);
+  return dB(Math.max(h(1), h(3), h(5))) - dB(Math.max(h(2), h(4), h(6)));
+}

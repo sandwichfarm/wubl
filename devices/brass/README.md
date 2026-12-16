@@ -11,7 +11,7 @@
 | Lip reed, coupled both ways | Each player has a one-mass, outward-striking lip valve: a resonant low-pass driven by the pressure across the lips. The Bernoulli flow through the opening is solved exactly each sample, and it feeds a bore whose returning wave drives the lips again (`src/physics.ts`). The lips meet softly over a small range, not at a hard edge. |
 | No uncontrolled register jumps | The lips sit just under the slot (0.88 of the note, rising towards 0.97 high in the series where resonances crowd). The player listens to the lips' period and bends the slot towards the written pitch. If the note cracks onto another partial, the player hears it and re-centres the note with a quick re-attack. A soft note that will not speak gets a little more support. |
 | Bores | A loop delay through a bell reflection and a mouthpiece cup, tuned so that the chosen partial lands exactly on the note, with the filters' phase compensated. A DC trap stops mean flow building into a standing pressure. Each instrument has its own cutoff, flare, wall loss, cup and cylindrical share, so the impedance peaks and the radiation differ (`src/models.ts`). |
-| Dynamics open the harmonics | The mouth pressure range gives about 30 dB from ppp to fff. The wave inside a cylindrical bore steepens on its way to the bell: the read position moves with the wave's own pressure, 2× oversampled with half-band filters, and approaches a shock smoothly without overturning. The embouchure takes up the lips' slow blown-open displacement, so louder playing means a wider swing about the same small opening. |
+| Dynamics open the harmonics | The mouth pressure range gives about 30 dB from ppp to fff. The lip source itself stays about the same shape at every level: the lips close for about half of each cycle whatever the pressure. The opening comes from the wave in the bore steepening on its way to the bell. The read position moves with the wave's own pressure, 2× oversampled with half-band filters, and approaches a shock smoothly without overturning. Cylindrical brass (trombone, trumpet) steepens most. The steepening is near its shock by about mf, so above that the level keeps rising but the colour changes little (see Known gaps). The embouchure takes up the lips' slow blown-open displacement, which keeps them in their small-opening range at high pressure. |
 | Onsets | Eleven articulations, from air-led to immediate: AIR, SOFT, TONGUED, ACCENT, BREATH, LEGATO, DELAYED, UNSTABLE, IMMED, GLISS, and AUTO, which infers the articulation and reports why. The tongue closes the lips for a moment and releases them, and the onset shapes the pressure rise. |
 | Valves, slurs, slides | `src/fingering.ts` chooses the tube (the F or B♭ side of a double horn), the valve combination or slide position, and the partial for each note. It weighs intonation, valve count, avoided partials and staying on the same tube. A valve change moves the bore length over the valve's travel and leaks a little; a slur moves only the lips; the trombone slide glides the bore through the pitches between. |
 | Repeated notes | A tongued repeat finds the air column still moving: the bore keeps its energy and the note speaks faster. |
@@ -79,7 +79,7 @@ It reports:
 ## Verification
 
 - `test/physics.test.ts`:
-  - **Tuning and slots.** Seven models, p and f: each note within 15 cents, and more than 85% of the low-band energy on its harmonics, so no jump to another resonance.
+  - **Tuning and slots.** Seven models, p and f: each note within 15 cents, more than 90% of the low-band energy on its harmonics (no jump to another resonance), and odd harmonics present (no jump up an octave).
   - **Dynamics.** Brightness and level rise from ppp to fff (more than 25 dB) on horn, trumpet and trombone.
   - **Bores.** Trumpet is brighter than cornet, and cornet brighter than flugelhorn.
   - **Mutes and hand.** Every mute is quieter and changes the colour while the pitch holds; a deeper hand is darker.
@@ -91,7 +91,8 @@ It reports:
 
 ## Known gaps
 
-- Horns open less above mf than cylindrical brass. Their steepening is near its shock by then and the hand takes the top off, so the horn's brightness levels off from mf to fff while its level keeps rising.
+- **Dynamics open the harmonics only partly from mf to fff.** The lip source does not change shape with level, and the steepening reaches its shock limit by about mf. The level keeps rising to fff, but the colour levels off. This is clearest on the horn, where the hand also takes the top off (brightness about 455 Hz at mf and 447 Hz at fff), and on the tuba, whose brightness barely changes and even falls slightly (404 to 374 Hz from ppp to fff). Trumpet and trombone open more. A lip model that closes more abruptly at high pressure would fix it.
+- The models are not yet calibrated to one loudness. At the same velocity, LOW WARMTH is about 14 dB below DISTANT HORN.
 - The top of the horn's range (above about C5) is less secure than the rest: the partials there are close together, and the player sometimes needs a re-attack.
 - The audio has not been heard by a person yet.
 

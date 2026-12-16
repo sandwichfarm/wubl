@@ -112,7 +112,7 @@ export class Player {
    * (the note has cracked to another partial). */
   private support = 1; private bad = 0;
   /** The lips' slow displacement and its smoothing coefficient (about 15 ms). */
-  private xdc = 0; private readonly xdcK: number;
+  private xdc = 0; private readonly xdcK: number; private readonly dynK: number;
   /** Samples silent. */
   private idle = 0;
   /** The player's own tendency for this note (cents), and the section's (tuning + drift) now. */
@@ -142,6 +142,7 @@ export class Player {
 
   constructor(readonly sampleRate: number, inst: Instrument, identity: AcousticIdentity, style: Style) {
     this.xdcK = 1 - Math.exp(-1 / (0.015 * sampleRate));
+    this.dynK = 1 - Math.exp(-32 / (0.025 * sampleRate));
     this.inst = inst; this.identity = identity; this.style = style;
     this.bore = new Bore(sampleRate, 12);
     this.lips = new Lips(sampleRate);
@@ -241,7 +242,7 @@ export class Player {
     const wasBlowing = this.phase === 2 && this.breath.blowing;
     const f = finger(this.inst, p.hz, prev);
     this.lastChange = prev && wasBlowing ? change(prev, f, this.inst) : 'same';
-    this.hz = p.hz; this.fing = f; this.dyn = p.dyn;
+    this.hz = p.hz; this.fing = f; this.dyn = p.dyn; this.dynTarget = -1;
     // Natural horn: the hand lowers a partial onto the pitch (more hand, darker and more stopped).
     const needHand = this.inst.natural ? clamp(-f.cents / 100, 0, 1) * 0.6 : 0;
     if (needHand !== this.noteHand) { this.noteHand = needHand; this.configure(s); }
@@ -325,7 +326,9 @@ export class Player {
   }
 
   /** Expression while sounding (§6.3). */
-  express(dyn: number): void { this.dyn = dyn; if (this.phase === 2) this.breath.setDynamic(dyn); }
+  /** Expression while the note sounds: the player follows it over about 25 ms (no steps from automation). */
+  express(dyn: number): void { this.dynTarget = dyn; }
+  private dynTarget = -1;
 
   /** Let go (the air stops; the tube rings out). */
   release(): void {
@@ -387,6 +390,14 @@ export class Player {
       // correction (bounded, so they never leave the resonance they are on).
       if (this.phase === 2 && this.amp < 0.01 && this.age > 0.04 * sr && this.breath.pressure > 0.6 * this.dyn) this.support = Math.min(5, this.support * 1.004);
       if (this.phase === 2 && this.hold <= 0 && this.amp > 0.01) this.centre = clamp(this.centre + (this.corr > 30 ? 0.3 : this.corr < -30 ? -0.3 : 0), -60, 60);
+      if (this.dynTarget >= 0) {
+        if (this.phase !== 2) this.dynTarget = -1;
+        else {
+          this.dyn += (this.dynTarget - this.dyn) * this.dynK;
+          if (Math.abs(this.dynTarget - this.dyn) < 1e-4) { this.dyn = this.dynTarget; this.dynTarget = -1; }
+          this.breath.setDynamic(this.dyn);
+        }
+      }
       if (this.lipHz !== this.lipTarget || this.centre !== this.applied) {
         this.lipHz += (this.lipTarget - this.lipHz) * this.lipGlide;
         if (Math.abs(this.lipHz - this.lipTarget) < 1e-3 * this.lipTarget) this.lipHz = this.lipTarget;
@@ -424,8 +435,8 @@ export class Player {
     const pr = this.bore.arrive();
     const x = this.lips.process(this.delta);
     // The embouchure holds the aperture against the breath: the muscles take up most of the lips' slow
-    // (blown-open) displacement, so louder playing means a wider swing about the same small opening, not a
-    // wider opening; the lips close for longer each cycle and the buzz grows brighter (§12.5).
+    // (blown-open) displacement, which keeps the lips in their small-opening range at high pressure. (The
+    // buzz keeps about the same shape at every level; brightness with dynamics comes from steepening.)
     this.xdc += (x - this.xdc) * this.xdcK;
     // Opening: rest aperture plus displacement, closed by the tongue; the lips meet softly (tissue, not
     // edges: within ±SOFT of closing the opening narrows smoothly), and stretch only so far.

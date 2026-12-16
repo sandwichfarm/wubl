@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DeviceEvent } from '@wubl/device';
 import { MODELS } from '../src/models.ts';
 import { live } from '../src/device.ts';
-import { at, broadCentroid, centroid, cents, dB, hzOf, lowShare, pitchNear, play, playReports, rms } from './util.ts';
+import { at, broadCentroid, centroid, cents, dB, hzOf, lowShare, oddVsEven, pitchNear, play, playReports, rms } from './util.ts';
 
 const model = (name: string): number => MODELS.findIndex((m) => m.name === name);
 const note = (n: number, vel: number, from = 0.05, hold = 1.2): DeviceEvent[] => [{ t: at(from), kind: 'on', note: n, vel }, { t: at(from + hold), kind: 'off', note: n }];
@@ -20,6 +20,7 @@ describe('brass: pitch and slots', () => {
         const c = cents(pitchNear(mono, at(0.9), at(1.35), f), f);
         expect(per, `${name} ${n} vel ${vel}: periodic at the note`).toBeGreaterThan(0.9);
         expect(Math.abs(c), `${name} ${n} vel ${vel}: ${c.toFixed(1)} cents`).toBeLessThan(15);
+        expect(oddVsEven(mono, at(0.9), at(1.25), f), `${name} ${n} vel ${vel}: not an octave up`).toBeGreaterThan(-20);
       }
     });
   }
