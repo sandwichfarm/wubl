@@ -13,6 +13,7 @@ const W = 720; const H = 300;
 const C = { ground: '#0B0A09', panel: '#131210', cell: '#1A1815', line: '#26231F', line2: '#332F29', text: '#F1EBE0', muted: '#9C958A', wood: '#C9895B', amber: '#FFB36B', hair: '#E8DCC4' };
 const KNOBS = ['dynamic', 'vibrato', 'bowpos', 'pressure', 'speed', 'warmth', 'legato', 'distance'] as const;
 const STRINGS = ['I', 'II', 'III', 'IV'];
+const SHORT: Record<string, string> = { violin: 'VLN', viola: 'VLA', cello: 'VC', bass: 'CB' };
 
 const CSS = `
 *{box-sizing:border-box;margin:0;padding:0}
@@ -116,7 +117,7 @@ export function surface(root: HTMLElement, api: SurfaceApi): void {
       const bx = x0 + lab; const bw = cw - lab - tail - 8 * dpr;
       const fam = live.family[i] ?? 'cello';
       ctx.fillStyle = C.muted; ctx.textAlign = 'left';
-      ctx.fillText(`${fam.slice(0, 3).toUpperCase()} ${i + 1}`, x0 + 6 * dpr, y);
+      ctx.fillText(`${SHORT[fam] ?? fam} ${i + 1}`, x0 + 6 * dpr, y);
       const on = live.bowing[i] === 1;
       // The stick (wood) and the hair.
       ctx.fillStyle = C.line2; ctx.fillRect(bx, y - 1.5 * dpr, bw, 3 * dpr);
