@@ -145,7 +145,7 @@ export class Fingering {
     if (Number.isNaN(f)) return BIG;
     const span = this.board.span;
     let c: number;
-    if (f === 0) c = this.board.fretted ? (h > 5 ? 1.2 : 0.35) : (h > 5 ? 0.9 : 0.2);
+    if (f === 0) c = this.board.fretted ? (h > 5 ? 1.2 : 0.15) : (h > 5 ? 0.9 : 0.2);
     else {
       const lo = Math.max(1, h); const hi = lo + span;
       c = f >= lo && f <= hi ? 0 : 3 + 0.6 * (f < lo ? lo - f : f - hi);
@@ -211,9 +211,10 @@ export class Fingering {
     }
     // ---- assignments, and problems for what could not be placed ----
     const used = new Set<number>();
+    for (const s of best.pick) if (s >= 0) used.add(s);
     for (let i = 0; i < batch.length; i++) {
       const r = batch[i]!; const s = best.pick[i] ?? -1;
-      if (s >= 0) { used.add(s); out.push(this.make(r, s, false)); continue; }
+      if (s >= 0) { out.push(this.make(r, s, false)); continue; }
       // Out of range on every string?
       let any = false;
       for (let k = 0; k < n; k++) if (!Number.isNaN(this.fretOn(k, r.note))) any = true;
@@ -231,15 +232,16 @@ export class Fingering {
       // A conflict: every string that can play it is taken.
       let ghost = -1; let gc = Infinity;
       for (let k = 0; k < n; k++) { const c = this.cost(k, r.note, best.h); if (c < gc) { gc = c; ghost = k; } }
-      const holders = [...Array(n).keys()].filter((k) => !Number.isNaN(this.fretOn(k, r.note))).map((k) => (used.has(k) ? nm(batch[best.pick.indexOf(k)]?.note ?? -1) : nm(this.held[k]!)));
+      const holder = (k: number): string => nm(used.has(k) ? batch[best.pick.indexOf(k)]?.note ?? -1 : this.held[k]!);
+      const holders = [...Array(n).keys()].filter((k) => !Number.isNaN(this.fretOn(k, r.note))).map(holder);
       let alt: Problem['alternative'];
       for (const d of [12, -12, 24, -24]) {
         const m = r.note + d;
         for (let k = 0; k < n && !alt; k++) if (!used.has(k) && !(busy & (1 << k)) && !Number.isNaN(this.fretOn(k, m))) alt = { note: m, string: k, steal: false, detail: `${nm(r.note)} moved an octave ${d > 0 ? 'up' : 'down'} to ${nm(m)} on string ${n - k}` };
         if (alt) break;
       }
-      alt ??= { note: r.note, string: ghost, steal: true, detail: `${nm(r.note)} takes string ${n - ghost} from ${holders[0] ?? 'the note on it'}, which stops` };
-      problems.push({ kind: 'conflict', note: r.note, detail: `no free string for ${nm(r.note)}: ${holders.join(', ')} already hold every string that reaches it`, alternative: alt });
+      alt ??= { note: r.note, string: ghost, steal: true, detail: `${nm(r.note)} takes string ${n - ghost} from ${holder(ghost)}, which stops` };
+      problems.push({ kind: 'conflict', note: r.note, detail: `no free string for ${nm(r.note)}: ${holders.join(', ')} already ${holders.length === 1 ? 'holds the only string' : 'hold every string'} that reaches it`, alternative: alt });
       out.push(this.make(r, ghost, true));
     }
     // ---- a stretch the hand cannot make ----
@@ -291,15 +293,19 @@ export class Fingering {
       if (from < 0 || from === r.note) continue;
       const iv = r.note - from;
       if (Math.abs(iv) > reach) continue;
+      // A slide needs a finger on the string at both ends; an open string can only be hammered from or pulled to.
+      const fromFret = from - this.board.open[s]!;
+      const near = this.board.fretted ? 4 : 2;
+      const slide = r.art === 'SLD' || (r.art !== 'HAM' && r.art !== 'PUL' && Math.abs(iv) > near);
+      if (slide && (fromFret <= 0 || f <= 0)) continue;
+      if (r.art === 'HAM' && (iv < 0 || f <= 0)) continue;
+      if (r.art === 'PUL' && (iv > 0 || fromFret <= 0)) continue;
       const c = Math.abs(iv) + 0.1 * f;
       if (c < bc) {
         bc = c;
         let t: Transition;
         if (r.art === 'HAM') t = 'hammer'; else if (r.art === 'PUL') t = 'pull'; else if (r.art === 'SLD') t = 'slide';
-        else {
-          const near = this.board.fretted ? 4 : 2;
-          t = Math.abs(iv) <= near ? (iv > 0 ? 'hammer' : 'pull') : 'slide';
-        }
+        else t = slide ? 'slide' : iv > 0 ? 'hammer' : 'pull';
         best = { note: r.note, string: s, fret: f, ghost: false, transition: t, from, shift: 0, finger: this.lastFinger, explicit };
       }
     }

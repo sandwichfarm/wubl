@@ -48,12 +48,18 @@ export class StringVoice {
   contact = 0;
   /** Ticks since release (-1 while held), to lift the finger back to the open string. */
   since = -1;
-  /** Per-sample gain of the excitation. */
-  eg = 0;
+  /** Per-sample gain of the excitation, and the leaky integrator that turns the finger's pulse into the
+   * released displacement (harmonics falling about 6 dB per octave above `rho`'s corner, as a plucked
+   * string's bridge force does). */
+  eg = 0; ei = 0; rho = 0;
+  /** The release: how fast the string slips off the finger, a one-pole lowpass on the pulse (coefficient, state). */
+  ra = 1; rl = 0;
   /** Strum: samples until this string's pluck (-1 none). */
   wait = -1;
   /** Fret buzz level and its decay per tick; noise state. */
   buzz = 0; buzzK = 0; rs = 1;
+  /** Displacement, its peak and the clipped part last sample (the buzz's fret collision). */
+  dy = 0; dpk = 0; dov = 0;
   /** Pickup taps (samples behind the bridge wave), half-aperture, gains. */
   d1 = 0; d2 = 0; ap = 0; g1 = 0; g2 = 0;
   /** Bridge (body) and direct (mic) weights. */
@@ -69,7 +75,7 @@ export class StringVoice {
   }
 
   /** Whether it needs computing at all. */
-  busy(): boolean { return this.wait >= 0 || this.wg.active || this.exc.active || this.buzz > 0; }
+  busy(): boolean { return this.wait >= 0 || this.wg.active || this.exc.active || this.ei !== 0 || this.rl !== 0 || this.buzz > 0; }
 
   /** Read the bridge wave d samples ago (linear interpolation; d ≥ 1). */
   tap(d: number): number {
@@ -112,8 +118,8 @@ export class StringVoice {
   }
 
   clear(): void {
-    this.wg.clear(); this.exc.clear(); this.hist.fill(0); this.hw = 0;
-    this.note = -1; this.held = false; this.wait = -1; this.glide = 0; this.slDur = 0; this.buzz = 0; this.peak = 0;
+    this.wg.clear(); this.exc.clear(); this.hist.fill(0); this.hw = 0; this.ei = 0; this.rl = 0;
+    this.note = -1; this.held = false; this.wait = -1; this.glide = 0; this.slDur = 0; this.buzz = 0; this.peak = 0; this.dy = 0; this.dpk = 0; this.dov = 0;
     this.damp = 0; this.dampT = 0; this.dampSet = -1; this.alpha = 0; this.alphaT = 0; this.contact = 0; this.since = -1; this.tick = 0;
     this.wg.setDamping(0);
   }

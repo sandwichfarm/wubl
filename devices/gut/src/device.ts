@@ -1,5 +1,5 @@
 import {
-  AcousticIdentity, Biquad, BodyResonator, CouplingMatrix, MechanicalNoise, MicPair, PlayerModel, ReportCollector, StableVariation, Variation,
+  AcousticIdentity, Biquad, Radiator, BodyResonator, CouplingMatrix, MechanicalNoise, MicPair, PlayerModel, ReportCollector, StableVariation, Variation,
   clamp, midiToHz, performerMode, qualityDetail, qualityTier, softclip, type DeviceDefinition, type DeviceProcessor, type QualityTier,
 } from '@wubl/device';
 import { CHORD, FINGER_NAMES, Fingering, type Assignment, type Finger, type Problem, type Request } from './fingering.ts';
@@ -22,6 +22,8 @@ import { HIST, StringVoice, TICK } from './voice.ts';
  * position (a comb per pickup on the wave at the bridge), through a passive tone circuit.
  */
 
+/** Excitation scale: a mezzo-forte pluck reads about −18 dBFS RMS. */
+const GAIN = 40;
 const PHYS = 6;
 const EXTRA = 10;
 const POOL = PHYS + EXTRA;
@@ -56,6 +58,9 @@ export const definition: DeviceDefinition = {
     const player = new PlayerModel(new ReportCollector('GUT', 512));
     const voices = Array.from({ length: POOL }, () => new StringVoice(sr));
     const body = new BodyResonator(sr, 16, 40);
+    // Radiation (§10.6): a body radiates its lowest notes inefficiently, which is where a bass's midrange comes from.
+    let radiator = new Radiator(sr, { size: model.body.size * 0.35, beaming: 0.2, angle: 0.2 });
+    let stringRad = new Radiator(sr, { size: 0.08, beaming: 0, angle: 0 });
     const mech = new MechanicalNoise(sr, 12);
     const coupling = new CouplingMatrix(PHYS, { bound: 0.85 });
     const outs = new Float64Array(PHYS); const feed = new Float64Array(PHYS);
@@ -101,21 +106,24 @@ export const definition: DeviceDefinition = {
       const b = rel('blend');
       blend = pickup === 'NONE' ? 0 : clamp(b < 0 ? model.blend * (1 + b) : model.blend + (1 - model.blend) * b, 0, 1);
       // Hybrid capture keeps one loudness: the pickup's level is matched to the microphones'.
-      puGain = pickup === 'PIEZO' ? 0.9 : 1.6;
+      puGain = pickup === 'PIEZO' ? 2.7 : pickup === 'DUAL' ? 1.6 : 2.65;
       // BODY: the share of the instrument as an acoustic object (§5.1).
       const bm = unit('body');
       bodyMic = model.body.level * Math.pow(2, 2.2 * (bm - 0.5)) * 1.3;
       directMic = 0.55 * Math.pow(2, -0.8 * (bm - 0.5));
-      micGain = 1;
-      master = db(p.volume! + model.level) * 0.55;
+      micGain = 10;
+      master = db(p.volume! + model.level) * 0.85;
       sympathy = tier === 'SKETCH' ? 0 : unit('sympathy');
       // The body: modes per model, WOOD (density and damping), CAVITY (the air mode), identity detune.
       const wood = rel('wood'); const cav = rel('cavity');
-      const modes = model.body.modes.slice(0, qualityDetail(tier, { sketch: 5, play: 12, render: 16 })).map(([hz, t60, g], k) => ({
-        hz: k === model.body.air ? hz * (1 - 0.12 * cav) : hz,
-        t60: t60 * Math.pow(1.7, wood) * (k === model.body.air ? 1 + 0.3 * cav : 1),
-        gain: g * (k === model.body.air ? Math.max(0.05, 1 + 0.9 * cav) : 1) * (hz > 400 ? Math.pow(1.4, wood) : 1),
-      }));
+      // Each mode's gain is its peak response (a mode of decay T60 rings 1/(1 − r) times its drive at resonance).
+      const modes = model.body.modes.slice(0, qualityDetail(tier, { sketch: 5, play: 12, render: 16 })).map(([hz, t60, g], k) => {
+        const t = t60 * Math.pow(1.7, wood) * (k === model.body.air ? 1 + 0.3 * cav : 1);
+        return {
+          hz: k === model.body.air ? hz * (1 - 0.12 * cav) : hz, t60: t,
+          gain: 4 * (1 - Math.pow(10, -3 / (t * sr))) * g * (k === model.body.air ? Math.max(0.05, 1 + 0.9 * cav) : 1) * (hz > 400 ? Math.pow(1.4, wood) : 1),
+        };
+      });
       const d = model.body.diffuse;
       body.configure({ identity, modes, detune: 0.03 * (0.6 + unit('age')), spread: 1.5, ...(tier === 'SKETCH' ? {} : { diffuse: { ms: d.ms, t60: d.t60 * Math.pow(1.5, wood), level: d.level } }) });
       // Sympathetic coupling between the physical strings through the bridge (§10.3, §10.6).
@@ -137,6 +145,7 @@ export const definition: DeviceDefinition = {
         for (const v of voices) v.clear();
         board.setBoard(boardOf(model));
         mic = new MicPair(sr, 3, { size: model.body.size });
+        radiator = new Radiator(sr, { size: model.body.size * 0.35, beaming: 0.2, angle: 0.2 });
         perspective();
         body.clear();
         puRes.reset();
@@ -262,26 +271,36 @@ export const definition: DeviceDefinition = {
         case 'THUMB': width = 0.85; beta *= 1.15; break;
         case 'PICK': width = 0.06 + 0.12 * (1 - unit('grip')); beta *= 0.85; break;
         case 'NAIL': width = 0.22; break;
-        case 'PIZZ': width = 0.72; beta = Math.max(beta, 0.26); break;
+        case 'PIZZ': width = 0.6; break;
         case 'SLAP': width = 0.04; beta = 0.27 * model.scale / Math.max(0.6, model.scale); break;
         case 'POP': width = 0.03; beta = 0.29; break;
         case 'PALM': width = 0.5; break;
         case 'HARM': width = 0.75; break;
-        default: width = fi === 0 ? 0.8 : 0.55;
+        default: width = fi === 0 ? 0.8 : 0.48;
       }
       if (tech !== 'SLAP' && tech !== 'POP') width = width + fWid + mat.soft + 0.45 * (warmth - 0.5) + 0.25 * age - 0.2 * (force - 0.5) - 0.25 * rel('pick');
       width = clamp(width + 0.08 * life * vary.normal('width'), 0.01, 1);
       beta = beta * (1 + 0.12 * (warmth - 0.5)) * (1 + 0.06 * life * vary.normal('pos')) + 0.3 * model.pluck * posFx / 50;
       const fOpen = v.fOpen;
       v.wg.setContact(clamp(beta * (v.f / fOpen), 0.03, 0.5));
-      const amp = db(-range * (1 - fv)) * (1 + fF) * (tech === 'POP' ? 1.6 : tech === 'SLAP' ? 1.4 : tech === 'HARM' ? 0.55 : 1);
+      const amp = db(-range * (1 - fv)) * (1 + fF) * (tech === 'POP' ? 0.6 : tech === 'SLAP' ? 1.4 : tech === 'HARM' ? 0.55 : 1);
       // The plucking finger touches the string before it lets go: what was ringing there is stopped (§3.4),
       // for about half the time the wave takes to come back from the bridge (the pulse itself is not).
       const cb = clamp(beta * (v.f / fOpen), 0.03, 0.5);
       v.contact = Math.max(1, Math.round(Math.min(0.004 * sr, 0.6 * cb * (sr / v.f)) / TICK));
-      if (tech === 'SLAP') v.exc.strike(fv, { hardness: 0.95, contactMs: 0.45 });
-      else v.exc.pluck(fv, { width });
-      v.eg = amp * 0.9 * (sr / fOpen) / 260;
+      if (tech === 'SLAP') v.exc.strike(fv, { hardness: 0.9, contactMs: 0.7 });
+      // The width is how slowly the string slips off the finger: even a fleshy pluck lets go within half a millisecond.
+      // A harder pluck pulls the string further and it snaps off the finger faster: brighter, not just louder.
+      else v.exc.pluck(fv, { width: (0.04 + 0.6 * width) * (1.35 - 0.75 * fv) });
+      // A pluck releases a displacement (the pulse is integrated: harmonics fall away); a slap strikes, giving
+      // the string a velocity, so its harmonics stay up (§10.5).
+      // A pop pulls the string far and lets it snap: the release is sudden, its harmonics fall later.
+      const struck = tech === 'SLAP'; const corner = tech === 'POP' ? 4 : 1;
+      v.eg = amp * GAIN * (struck ? 0.2 : (2 * Math.PI * corner * v.f) / sr);
+      v.rho = struck ? 0 : Math.exp((-2 * Math.PI * corner * v.f) / sr);
+      // The release (§3.3): a gentle pluck rolls off a soft fingertip over milliseconds (dark), a hard one
+      // snaps off (bright). A pick or a nail lets go faster still.
+      v.ra = 1 - Math.exp((-2 * Math.PI * Math.min(0.4 * sr, struck ? 700 * Math.pow(2, 1.5 * fv) : 260 * Math.pow(2, 4.2 * fv) * (1.7 - width))) / sr);
       // Tension modulation (§10.3): a hard pluck starts sharp and settles as the vibration dies.
       v.glide = 16 * fv * fv * mat.glide * (1.35 - T) * (tech === 'SLAP' || tech === 'POP' ? 2.2 : 1) * (harmonic ? 0.3 : 1);
       v.glideK = Math.exp(-TICK / ((0.08 + 0.1 * T) * sr));
@@ -299,7 +318,7 @@ export const definition: DeviceDefinition = {
       const th = 0.5 + 0.35 * model.action + 0.2 * T - (tech === 'SLAP' || tech === 'POP' ? 0.45 : 0);
       v.buzz = model.fretted || tech === 'SLAP' || tech === 'POP' ? unit('fret') * Math.max(0, fv - th) * 0.9 * model.mech : 0;
       v.buzzK = Math.exp(-TICK / (0.09 * sr));
-      v.rs = (seed | 1) >>> 0; v.seed = seed;
+      v.rs = (seed | 1) >>> 0; v.seed = seed; v.dy = 0; v.dpk = 0; v.dov = 0;
       // Mechanical sound of the plucking hand (§10.9), tied to this event.
       const c = unit('contact') * model.mech;
       if (c > 0) {
@@ -335,7 +354,9 @@ export const definition: DeviceDefinition = {
         // Hammer: the fretting finger lands and adds energy; pull-off: it plucks the string as it leaves.
         const hammer = a.transition === 'hammer';
         v.exc.pluck(vc * (hammer ? 0.35 : 0.6), { width: hammer ? 0.95 : 0.4 });
-        v.eg = (hammer ? 0.6 : 0.8) * db(-(20 + 22 * unit('touch')) * (1 - vc)) * 0.9 * (sr / fOpen) / 260;
+        v.eg = (hammer ? 0.6 : 0.8) * db(-(20 + 22 * unit('touch')) * (1 - vc)) * GAIN * (2 * Math.PI * f) / sr;
+        v.rho = Math.exp((-2 * Math.PI * f) / sr);
+        v.ra = 1 - Math.exp((-2 * Math.PI * Math.min(0.4 * sr, 900 * Math.pow(2, 2 * vc))) / sr);
         v.wg.setContact(0.82);
         if (c > 0) mech.trigger({ level: c * (hammer ? 0.006 : 0.004) * vc, hz: hammer ? 900 : 1500, q: 1, decay: 0.012, click: hammer ? 0.5 : 0.3, thumpHz: hammer ? 140 : 0 }, seed + 3);
       }
@@ -483,6 +504,8 @@ export const definition: DeviceDefinition = {
     }
 
     // ---- render ----
+    const DCR = 1 - (2 * Math.PI * 8) / sr;
+    const dcB = { x: 0, y: 0 }; const dcD = { x: 0, y: 0 }; const dcP = { x: 0, y: 0 };
     let anyHeldNow = false;
     function renderFrames(out: Float32Array, off: number, frames: number): void {
       anyHeldNow = false;
@@ -506,7 +529,7 @@ export const definition: DeviceDefinition = {
           // Sympathetic drive below −180 dBFS does not wake a silent string (strings cannot trade dust forever).
           let fd = symp && k < nPhys ? feed[k]! : 0;
           if (fd < 1e-9 && fd > -1e-9 && !v.wg.active) fd = 0;
-          if (!v.wg.active && !v.exc.active && fd === 0 && v.buzz === 0) { if (k < PHYS) outs[k] = 0; continue; }
+          if (!v.wg.active && !v.exc.active && v.ei === 0 && v.rl === 0 && fd === 0 && v.buzz === 0) { if (k < PHYS) outs[k] = 0; continue; }
           if (!v.wg.active && !v.exc.active && !v.held && !v.ghost && k < nPhys) {
             // A silent string woken by its neighbours starts from rest exactly: open, and as damped as the hand leaves it.
             if (v.f !== v.fOpen || v.since >= 0) lift(v, k);
@@ -523,23 +546,35 @@ export const definition: DeviceDefinition = {
             } else if (!v.held && v.since < 0 && k < nPhys && !anyHeldNow && v.dampT < restDamp) { v.dampT = restDamp; v.alphaT = 0.5; }
             else if (!v.held && v.since < 0 && k < nPhys && anyHeldNow && v.note >= 0 && v.dampT > 0 && !v.ghost) { v.dampT = 0; v.alphaT = 0; }
           }
-          const e = v.exc.next() * v.eg;
+          const raw = v.exc.next() * v.eg;
+          const ie = (v.ei = v.ei * v.rho + raw);
+          let e = (v.rl += v.ra * (ie - v.rl));
+          if (raw === 0 && ie < 1e-12 && ie > -1e-12 && e < 1e-12 && e > -1e-12) { v.ei = 0; v.rl = 0; e = 0; }
           const a = v.contact > 0 ? 0.5 : v.alpha;
           const cv = a > 1e-4 ? v.wg.contactVelocity() : 0;
           let y = v.wg.process(e + fd - a * cv);
           if (v.buzz > 0) {
+            // Fret buzz (§10.9): the string's widest swings strike the frets. Its displacement (the running
+            // sum of what it sends the bridge) is clipped at the gap; the clipped corners, once a period with
+            // a little rattle, are broadband and gone as the swing narrows.
             let s = v.rs; s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; v.rs = s;
-            y += v.buzz * (s / 2147483648 - 1) * Math.abs(y);
-          }
+            const dy = (v.dy = v.dy * 0.999 + y);
+            const ad = dy < 0 ? -dy : dy;
+            v.dpk = ad > v.dpk ? ad : v.dpk * 0.9998;
+            const g = v.dpk * (1 - Math.min(0.6, v.buzz));
+            const over = dy > g ? dy - g : dy < -g ? dy + g : 0;
+            y += (over - v.dov) * 2.5 * Math.min(1, 2 * v.buzz) * (1 + 0.4 * (s / 2147483648 - 1));
+            v.dov = over;
+          } else if (v.dy !== 0) { v.dy = 0; v.dpk = 0; v.dov = 0; }
           if (k < PHYS) outs[k] = y;
           v.hist[v.hw] = y; v.hw = (v.hw + 1) & (HIST - 1);
-          direct += y * v.dg; bridge += y * v.bg; exc += e;
+          direct += y * v.dg; bridge += y * v.bg; exc += raw;
           if (pu) {
-            if (piezo) pickupSum += y * 1.4 + 0.2 * e;
+            if (piezo) pickupSum += y * 1.4 + 0.2 * raw;
             else {
               let t = v.g1 * (y - (v.ap > 0 ? 0.5 * (v.tap(v.d1 - v.ap) + v.tap(v.d1 + v.ap)) : v.tap(v.d1)));
               if (v.g2 > 0) t += v.g2 * (y - 0.5 * (v.tap(v.d2 - v.ap) + v.tap(v.d2 + v.ap)));
-              pickupSum += t + 0.25 * e;
+              pickupSum += t + 0.25 * raw;
             }
           }
           const ay = y < 0 ? -y : y;
@@ -547,11 +582,15 @@ export const definition: DeviceDefinition = {
           if (v.peak < 1e-9) v.peak = 0;
         }
         const m = mech.next();
+        // DC blockers (≈ 8 Hz): a released displacement leaves a slow offset on the string that nobody hears.
+        const bx = bridge; bridge = bridge - dcB.x + DCR * dcB.y; dcB.x = bx; dcB.y = bridge = Math.abs(bridge) < 1e-30 ? 0 : bridge;
+        const dx = direct; direct = direct - dcD.x + DCR * dcD.y; dcD.x = dx; dcD.y = direct = Math.abs(direct) < 1e-30 ? 0 : direct;
+        if (piezo) { const px = pickupSum; pickupSum = pickupSum - dcP.x + DCR * dcP.y; dcP.x = px; dcP.y = pickupSum = Math.abs(pickupSum) < 1e-30 ? 0 : pickupSum; }
         const b = body.process(bridge * 0.5);
         let l = 0; let r = 0;
         if (acoustic > 0) {
-          mic.input(0, (direct * directMic + 0.35 * exc) * micGain);
-          mic.input(1, b * bodyMic * micGain);
+          mic.input(0, (stringRad.process(direct * directMic) + 0.35 * exc) * micGain);
+          mic.input(1, radiator.process(b * bodyMic) * micGain);
           mic.input(2, m);
           mic.process(o2);
           l = o2[0]! * acoustic; r = o2[1]! * acoustic;
@@ -595,7 +634,8 @@ export const definition: DeviceDefinition = {
       panic() {
         batch.length = 0; batchFrame = -1; waiting.clear();
         for (const v of voices) v.clear();
-        body.clear(); mech.clear(); mic.clear(); puRes.reset();
+        body.clear(); mech.clear(); mic.clear(); puRes.reset(); radiator.reset(); stringRad.reset();
+        dcB.x = dcB.y = dcD.x = dcD.y = dcP.x = dcP.y = 0;
         board.reset(); variation.reset();
         fxSet.fill(0);
         outs.fill(0); feed.fill(0);
