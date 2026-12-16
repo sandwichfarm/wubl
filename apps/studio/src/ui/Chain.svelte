@@ -76,6 +76,7 @@
         <div class="top" role="presentation" title="Drag to move · ⌥-drag to copy · right-click for more" onpointerdown={(e) => cardDrag(e, slot, ref)}>
           <button class="dot" style:background={ref.bypass ? 'transparent' : STATUS[info?.status ?? 'loading']} title={ref.bypass ? 'Bypassed' : say(info?.error ?? info?.status ?? 'loading')} aria-label="Bypass" onclick={(e) => { e.stopPropagation(); store.toggleBypass(ref.id); }}></button>
           <span class="dname">{hello?.name ?? ref.kind.slice(0, 12)}</span>
+          {#if info?.note}<i class="copy" data-from-copy title={say(info.note)}>COPY</i>{/if}
           {#if slot === 0 && hello?.sidechain}
             {@const sc = store.sidechainOf(store.track)}
             <span class="sc" class:off={!sc} data-card-sc={sc ? (sc.kind === 'live' ? 'live' : sc.track) : 'none'}
@@ -170,6 +171,7 @@
   .sc { flex-shrink: 0; border: 1px solid var(--sc); border-radius: 2px; padding: 0 4px; color: var(--sc); font: 700 9px var(--mono); white-space: nowrap; }
   .sc.off { opacity: 0.6; }
   .encs { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: center; padding: 4px; }
+  .copy { flex: none; padding: 0 3px; border: 1px solid var(--line2); border-radius: 2px; font: 800 9px var(--mono); font-style: normal; color: var(--yellow); }
   .stopped { padding: 6px; display: flex; flex-direction: column; gap: 4px; color: var(--pink); font-size: 11px; }
   .stopped button { align-self: flex-start; border: 0; border-radius: 2px; padding: 2px 6px; background: var(--pink); color: var(--ground); font: 800 10px var(--mono); }
   .loading { padding: 6px; color: var(--blue); font-size: 11px; }

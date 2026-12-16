@@ -69,6 +69,49 @@ export async function loadLocalModule(kind: string): Promise<LocalModule | null>
 }
 
 /**
+ * Copies of modules loaded by address: the author's signed manifest event and the blobs it names, kept in the
+ * same store under `address:<address>`. A song file carries them, and the studio mounts one (after checking the
+ * signature, the address and every blob) when the address can't be reached.
+ */
+export interface AddressCopy {
+  readonly title: string;
+  readonly event: Record<string, unknown>;
+  readonly blobs: ReadonlyMap<string, Uint8Array>;
+}
+const copies = new Map<string, AddressCopy>();
+const copyKey = (address: string) => `address:${address.trim().replace(/^nostr:/, '')}`;
+
+export async function saveAddressCopy(address: string, c: AddressCopy): Promise<void> {
+  const key = copyKey(address);
+  copies.set(key, c);
+  try {
+    const db = await open();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).put({ title: c.title, event: c.event, blobs: new Map(c.blobs) }, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch (e) { console.warn('[wubl] could not keep a module copy', e); }
+}
+
+export async function loadAddressCopy(address: string): Promise<AddressCopy | null> {
+  const key = copyKey(address);
+  const hit = copies.get(key);
+  if (hit) return hit;
+  try {
+    const db = await open();
+    const c = await new Promise<AddressCopy | undefined>((resolve, reject) => {
+      const req = db.transaction(STORE, 'readonly').objectStore(STORE).get(key);
+      req.onsuccess = () => resolve(req.result as AddressCopy | undefined);
+      req.onerror = () => reject(req.error);
+    });
+    if (c && c.event && c.blobs instanceof Map) { copies.set(key, c); return c; }
+  } catch { /* no store yet */ }
+  return null;
+}
+
+/**
  * One single-file module from plain JavaScript: the device SDK (as the global
  * `wubl`) followed by the module's script, which must call `wubl.runDevice`.
  */
