@@ -20,7 +20,7 @@ const KNOBS: readonly { id: string; key?: string }[] = [
 
 const CSS = `
 *{box-sizing:border-box;margin:0;padding:0}
-.gp{width:${W}px;height:${H}px;background:${C.ground};color:${C.text};font:600 11px/1 ui-monospace,Menlo,monospace;user-select:none;-webkit-user-select:none;display:grid;grid-template-rows:26px 50px 78px 1fr;gap:6px;padding:6px 10px 8px}
+.gp{width:${W}px;height:${H}px;background:${C.ground};color:${C.text};font:600 11px/1 ui-monospace,Menlo,monospace;user-select:none;-webkit-user-select:none;display:grid;grid-template-rows:26px 50px 78px minmax(0,1fr);gap:6px;padding:6px 10px 8px}
 .top{display:flex;align-items:center;gap:10px;min-width:0}
 .name{color:${C.ivory};letter-spacing:.14em}
 .pre{color:${C.amber};white-space:nowrap}
@@ -33,8 +33,9 @@ button.on{color:${C.ground};background:${C.ivory};border-color:${C.ivory}}
 .knob{display:grid;grid-template-rows:44px 12px 12px;justify-items:center;align-items:center;background:${C.panel};border:1px solid ${C.line};border-radius:3px;cursor:ns-resize;touch-action:none;padding-top:3px}
 .knob .k{color:${C.muted};font-size:9.5px;letter-spacing:.04em}
 .knob .v{color:${C.text}}
-.bottom{display:grid;grid-template-columns:1fr 128px;gap:8px;min-height:0}
-canvas{display:block;width:100%;height:100%;background:${C.panel};border:1px solid ${C.line};border-radius:3px}
+.bottom{display:grid;grid-template-columns:1fr 128px;gap:8px;min-height:0;height:100%;overflow:hidden}
+.kb{position:relative;min-height:0;background:${C.panel};border:1px solid ${C.line};border-radius:3px;overflow:hidden}
+canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
 .pedals{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
 .pedal{display:grid;grid-template-rows:1fr 12px;gap:3px;cursor:ns-resize;touch-action:none;justify-items:center}
 .pedal .bar{position:relative;width:100%;background:${C.panel};border:1px solid ${C.line};border-radius:3px;overflow:hidden}
@@ -106,7 +107,8 @@ export function surface(root: HTMLElement, api: SurfaceApi): void {
   });
 
   const bottom = el('div', 'bottom'); gp.append(bottom);
-  const canvas = el('canvas'); bottom.append(canvas);
+  const kb = el('div', 'kb'); bottom.append(kb);
+  const canvas = el('canvas'); kb.append(canvas);
   const pedals = el('div', 'pedals'); bottom.append(pedals);
   const pedalUi = (['soft', 'sost', 'pedal'] as const).map((id) => {
     const box = el('div', 'pedal'); pedals.append(box);
@@ -131,7 +133,7 @@ export function surface(root: HTMLElement, api: SurfaceApi): void {
     const whites: number[] = []; for (let n = LOWEST; n <= HIGHEST; n++) if (!BLACK.has(n % 12)) whites.push(n);
     const kw = (w - 8 * dpr) / whites.length; const x0 = 4 * dpr; const y0 = 14 * dpr; const kh = h - y0 - 4 * dpr;
     const act = api.view().activity;
-    const glow = (n: number): number => { const t = act.get(n); return t === undefined ? 0 : Math.max(0, 1 - (now - t) / 700); };
+    const glow = (n: number): number => { const t = act.get(n); return t === undefined ? 0 : Math.max(0, 1 - (now - t) / 1900); };
     const sus = value('pedal') / 100;
     // Damper rail: lifted by the sustain pedal; the undamped top section always clear.
     ctx.fillStyle = C.line2; ctx.fillRect(x0, 4 * dpr, w - 8 * dpr, 4 * dpr);
@@ -148,7 +150,7 @@ export function surface(root: HTMLElement, api: SurfaceApi): void {
       const i = whites.findIndex((m) => m > n);
       const g = glow(n);
       ctx.fillStyle = g > 0 ? mixColor(C.ebony, C.amber, g) : C.ebony;
-      ctx.fillRect(x0 + i * kw - kw * 0.32, y0, kw * 0.64, kh * 0.62);
+      ctx.fillRect(x0 + i * kw - kw * 0.29, y0, kw * 0.58, kh * 0.6);
     }
   };
 
