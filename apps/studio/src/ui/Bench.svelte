@@ -30,11 +30,18 @@
     try { await tool(name).run(store, { module: kind }); } catch (e) { error = e instanceof Error ? e.message : String(e); }
     busy = '';
   }
-  async function apply() {
-    if (!kind || !dirty) return;
-    busy = 'applying'; error = '';
+  /** A/B the version before this one against this one, at matched loudness. */
+  async function compare() {
+    if (!kind || !shown?.version || shown.version < 2) return;
+    busy = 'comparing'; error = '';
+    try { await tool('compare_modules').run(store, { module: kind, version: shown.version - 1, version_b: shown.version }); } catch (e) { error = e instanceof Error ? e.message : String(e); }
+    busy = '';
+  }
+  async function apply(fork = false) {
+    if (!kind || (!dirty && !fork)) return;
+    busy = fork ? 'forking' : 'applying'; error = '';
     try {
-      const r = await store.transact(() => tool('patch_module').run(store, { module: kind, code, note: 'edited by hand in BENCH' }), { actor: 'you', atomic: true }) as { ok: boolean; reason?: string };
+      const r = await store.transact(() => tool('patch_module').run(store, { module: kind, ...(dirty || !fork ? { code } : {}), ...(fork ? {} : { note: 'edited by hand in BENCH' }), ...(fork ? { fork: true, name: `${title.slice(0, 19)} FORK` } : {}) }), { actor: 'you', atomic: true }) as { ok: boolean; reason?: string };
       if (!r.ok) error = r.reason ?? 'refused';
       else { dirty = false; tab = 'report'; }
     } catch (e) { error = e instanceof Error ? e.message : String(e); }
@@ -74,6 +81,7 @@
     <button disabled={!kind || !!busy} onclick={() => act('test_module', 'testing')} data-bench-test>{busy === 'testing' ? 'TESTING…' : 'TEST'}</button>
     <button disabled={!kind || !!busy} onclick={() => act('profile_module', 'profiling')}>{busy === 'profiling' ? 'PROFILING…' : 'PROFILE'}</button>
     <button disabled={!kind || !!busy} onclick={() => act('analyse_module', 'analysing')}>{busy === 'analysing' ? 'ANALYSING…' : 'ANALYSE'}</button>
+    <button disabled={!kind || !!busy || !shown?.version || shown.version < 2} onclick={compare} data-bench-compare-btn title="A/B the version before against this one at matched loudness">{busy === 'comparing' ? 'COMPARING…' : 'A/B PREV'}</button>
     {#if shown?.running && !busy}<span class="m run">{shown.running}…</span>{/if}
   </div>
   {#if error || shown?.error}<p class="err">{error || shown?.error}</p>{/if}
@@ -81,7 +89,8 @@
   {#if tab === 'source'}
     <textarea class="src" spellcheck="false" bind:value={code} oninput={() => (dirty = true)} data-bench-code></textarea>
     <div class="acts">
-      <button disabled={!dirty || !!busy} onclick={apply} data-bench-apply>{busy === 'applying' ? 'CHECKING…' : 'APPLY'}</button>
+      <button disabled={!dirty || !!busy} onclick={() => apply()} data-bench-apply>{busy === 'applying' ? 'CHECKING…' : 'APPLY'}</button>
+      <button disabled={!code || !!busy} onclick={() => apply(true)} data-bench-fork title="keep this code as a new module of its own, leaving this one as it is">{busy === 'forking' ? 'FORKING…' : 'FORK'}</button>
       {#if dirty}<button onclick={() => { dirty = false; loadedFor = ''; }}>REVERT</button>{/if}
       <span class="m">a new version replaces this one on every track; ⌘Z undoes it</span>
     </div>
@@ -140,9 +149,9 @@
     {/if}
     {#if shown.profile}
       {@const p = shown.profile}
-      <h4>PROFILE <small>ms per 512-frame block · budget {BUDGET_MS} ms{p.per_voice_ms !== undefined ? ` · ${p.per_voice_ms} ms per voice` : ''}</small></h4>
+      <h4>PROFILE <small>median ms per 512-frame block · bar p10–p90 · budget {BUDGET_MS} ms · {p.method?.reps ?? 1} runs after {p.method?.warmup_runs ?? 0} warm-up{p.per_voice ? ` · per voice ${p.per_voice.significant ? `${p.per_voice.ms} ms` : 'not measurable'} (${p.per_voice.ci95[0]}…${p.per_voice.ci95[1]})` : ''}</small></h4>
       <ul class="rows" data-bench-profile>
-        {#each p.rows as row (row.scenario)}<li><span>{row.scenario}</span><span class="meter"><span style:width="{pct(row.ms_per_block)}%" style:background={row.ms_per_block > BUDGET_MS ? 'var(--orange)' : 'var(--blue)'}></span></span><b>{row.ms_per_block}</b></li>{/each}
+        {#each p.rows as row (row.scenario)}<li title="median {row.ms_per_block} ms · p10 {row.p10 ?? row.ms_per_block} · p90 {row.p90 ?? row.ms_per_block} · 95% interval {row.ci95?.[0] ?? row.ms_per_block}…{row.ci95?.[1] ?? row.ms_per_block} · {row.runs ?? 1} runs"><span>{row.scenario}</span><span class="meter"><span style:width="{pct(row.ms_per_block)}%" style:background={row.ms_per_block > BUDGET_MS ? 'var(--orange)' : 'var(--blue)'}></span>{#if row.p10 !== undefined}<i class="spread" style:left="{pct(row.p10)}%" style:width="{Math.max(0.5, pct(row.p90) - pct(row.p10))}%"></i>{/if}</span><b>{row.ms_per_block}<small>{row.ci95 ? ` ±${Math.round(((row.ci95[1] - row.ci95[0]) / 2) * 1000) / 1000}` : ''}</small></b></li>{/each}
         {#each p.params as q (q.param + q.at)}<li><span>{q.param} at {q.at}</span><span class="meter"><span style:width="{pct(q.ms_per_block)}%"></span></span><b>{q.change_pct > 0 ? '+' : ''}{q.change_pct}%</b></li>{/each}
       </ul>
       <ul class="obs">{#each p.findings as f (f)}<li>{f}</li>{/each}</ul>
@@ -166,6 +175,26 @@
         <line x1="0" x2="480" y1="30" y2="30" class="g" />
         {#each a.curves.wave.max as hi, i}<line x1={i} x2={i} y1={30 - hi * 25} y2={30 - a.curves.wave.min[i]! * 25} class="w" />{/each}
       </svg>
+    {/if}
+    {#if shown.compare}
+      {@const c = shown.compare}
+      <h4>A/B <small>matched loudness · {c.scenario}</small></h4>
+      <p class="ab" data-bench-compare><b>A</b> {c.a.name} <b>B</b> {c.b.name} · B {c.matched_gain_db > 0 ? '+' : ''}{c.matched_gain_db} dB to match · null {c.null_db} dB</p>
+      <ul class="tone">
+        {#each c.tone_db as t (t.band)}<li><span>{t.band}</span><span class="bar2"><span class="mid"></span><span class="fill" style:left="{t.db < 0 ? 50 + Math.max(-12, t.db) / 24 * 100 : 50}%" style:width="{Math.min(12, Math.abs(t.db)) / 24 * 100}%" style:background={t.db < 0 ? 'var(--orange)' : 'var(--green)'}></span></span><b>{t.db > 0 ? '+' : ''}{t.db}</b></li>{/each}
+      </ul>
+      <div class="big">
+        <div><b>{c.a.crest_db} → {c.b.crest_db}</b><i>CREST dB</i></div>
+        <div><b>{c.a.width} → {c.b.width}</b><i>WIDTH S/M</i></div>
+        <div><b>{c.a.peak_dbfs} → {c.b.peak_dbfs}</b><i>PEAK dBFS</i></div>
+      </div>
+      <p class="hint">{c.verdict}</p>
+      {#if c.regression}
+        <h4>REGRESSION <small>{c.regression.kept ? 'B keeps A within tolerance' : 'B changed something it should keep'}</small></h4>
+        <ul class="rows reg" data-bench-regression>
+          {#each c.regression.checks as k (k.aspect)}<li><span>{k.aspect}</span><span class="pill" class:ok={k.kept === true} class:bad={k.kept === false}>{k.kept === true ? 'KEPT' : k.kept === false ? 'CHANGED' : '—'}</span><b>{k.change}<small> / {k.tolerance}</small></b></li>{/each}
+        </ul>
+      {/if}
     {/if}
     {#if shown.versions.length > 1}
       <h4>VERSIONS</h4>
@@ -229,4 +258,18 @@
   .vers li.cur { color: var(--text); }
   .vers b { color: var(--blue); }
   .src { flex: 1; min-height: 240px; width: 100%; box-sizing: border-box; background: var(--cell); color: var(--text); border: 1px solid var(--line2); border-radius: 4px; font: 11px/1.5 var(--mono); padding: 8px; resize: none; tab-size: 2; margin-bottom: 8px; }
+  .ab { color: var(--soft); margin: 0 0 6px; } .ab b { color: var(--blue); }
+  .tone { list-style: none; padding: 0; margin: 0 0 6px; }
+  .tone li { display: grid; grid-template-columns: 70px 1fr 48px; gap: 6px; align-items: center; padding: 2px 0; }
+  .tone li span:first-child { color: var(--soft); }
+  .tone b { text-align: right; font-weight: 500; }
+  .bar2 { position: relative; background: var(--cell); height: 8px; border-radius: 3px; overflow: hidden; }
+  .bar2 .mid { position: absolute; left: 50%; top: 0; bottom: 0; width: 1px; background: var(--muted); }
+  .bar2 .fill { position: absolute; top: 0; bottom: 0; }
+  .meter { position: relative; }
+  .meter .spread { position: absolute; top: 50%; height: 2px; margin-top: -1px; background: var(--text); opacity: 0.7; }
+  b small { font-weight: 400; opacity: 0.6; }
+  .reg .pill { font-size: 10px; letter-spacing: 0.08em; padding: 1px 6px; border: 1px solid var(--line); color: var(--muted); justify-self: start; }
+  .reg .pill.ok { color: var(--green); border-color: var(--green); }
+  .reg .pill.bad { color: var(--orange); border-color: var(--orange); }
 </style>

@@ -14,8 +14,10 @@ import { chat, failureOf, provider, ProviderError } from './providers.ts';
 import { parseRetryAfter, withRetry, type Failure, type Waiting } from './retry.ts';
 import { estimate, fromAnthropic, type RequestRecord, type Usage } from './usage.ts';
 import { modelOf, type Connection } from './connections.ts';
-import { settle, toAnthropic, toChat, toResponses, type Call, type Result, type Turn } from './history.ts';
+import { pendingMedia, settle, toAnthropic, toChat, toResponses, type Call, type Result, type Turn } from './history.ts';
+import { accepts, refusedKinds, rememberRefused, type Accepts, type MediaKind } from './media.ts';
 import type { ConvBody, ConvMeta, Entry } from './conversations.ts';
+import { autopilotNudge, stepBudget } from './modes.ts';
 import { body as respBody, respond } from './responses.ts';
 import { PlanError } from './chatgpt.ts';
 
@@ -26,7 +28,7 @@ export const DEFAULT_MODEL = 'claude-opus-5-5';
 export type { Entry as AgentEntry } from './conversations.ts';
 
 const tools: Anthropic.Beta.BetaTool[] = TOOLS.map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema as Anthropic.Beta.BetaTool.InputSchema }));
-const MAX_STEPS = 40;
+const READS = new Set(TOOLS.filter((t) => t.readOnly).map((t) => t.name));
 
 /** One conversation. `send` runs the tool loop until the model ends its turn, reporting each step through `onChange`. */
 export class Conversation {
@@ -41,6 +43,8 @@ export class Conversation {
   requests: RequestRecord[];
   /** Set while a request waits to be retried, so the panel can say why. */
   waiting: Waiting | null = null;
+  /** The history length when withheld media was last noted in the log. */
+  private heldNoted = -1;
   private abort: AbortController | null = null;
   /**
    * The latest turn of this session: the first entry it wrote, and how many undo steps were applied before it
@@ -76,17 +80,22 @@ export class Conversation {
     this.turn = { start: this.entries.length, before: this.store.undoCount, after: null, t0: Date.now() };
     this.abort = new AbortController();
     this.push({ kind: 'user', text });
-    this.history.push({ role: 'user', text });
+    // What the musician decided on the agent's proposals since its last turn goes with the message (COLLABORATE).
+    const decided = this.store.takeDecisionsNote();
+    this.history.push({ role: 'user', text: decided ? `${decided}\n\n${text}` : text });
+    if (decided) this.push({ kind: 'note', text: 'told the agent which proposals you accepted and rejected' });
     const p = provider(conn.provider);
     try {
-      for (let step = 0; step < MAX_STEPS; step++) {
+      const budget = stepBudget(this.store.agentMode);
+      let nudged = false;
+      for (let step = 0; step < budget; step++) {
         // Transient failures (OpenRouter's in-flight credit hold, rate limits, overload) are waited out here, so the
         // turn goes on instead of ending; the panel shows the wait and STOP ends it.
         const t0 = performance.now();
         let retries = 0;
         const signal = this.abort.signal;
         const reply = await withRetry(
-          () => (typeof key !== 'string' ? this.askPlan(conn, key, signal) : conn.provider === 'anthropic' ? this.askClaude(conn, key, signal) : this.askChat(conn, key, signal)),
+          () => (typeof key !== 'string' ? this.askPlan(conn, key, signal) : this.ask(conn, key, signal)),
           { signal, toFailure: (e) => anthropicFailure(e) ?? planFailure(e) ?? failureOf(e), onWait: (w) => { if (w) retries++; this.waiting = w; this.onChange(this); } },
         );
         this.requests.push({ at: this.entries.length, usage: reply.usage, model: reply.model || modelOf(conn), ms: Math.round(performance.now() - t0), retries });
@@ -94,7 +103,15 @@ export class Conversation {
         if (reply.text.trim()) this.push({ kind: 'text', text: reply.text });
         if (reply.stop === 'refusal') { this.push({ kind: 'error', text: `${p.label} declined this request.` }); return; }
         if (reply.stop === 'length') { this.push({ kind: 'error', text: 'The reply was cut off (output limit). Ask again with a smaller step.' }); return; }
-        if (!reply.calls.length) return;
+        if (!reply.calls.length) {
+          // AUTOPILOT keeps going: a turn that changed the song but never listened after its last change is sent back once.
+          const nudge = !nudged && step + 1 < budget ? autopilotNudge(this.store.agentMode, this.history, READS) : null;
+          if (!nudge) return;
+          nudged = true;
+          this.push({ kind: 'note', text: 'autopilot: listening back before finishing' });
+          this.history.push({ role: 'user', text: nudge });
+          continue;
+        }
         const results: Result[] = [];
         for (const call of reply.calls) {
           const at = this.entries.length;
@@ -109,7 +126,7 @@ export class Conversation {
         }
         this.history.push({ role: 'tool', results });
       }
-      this.push({ kind: 'error', text: `Stopped after ${MAX_STEPS} steps. Ask again to continue.` });
+      this.push({ kind: 'error', text: `Stopped after ${budget} steps. Ask again to continue.` });
     } catch (e) {
       const plan = planEntry(e, modelOf(conn));
       this.push(plan ? { ...plan, text: plan.text + this.resumable() } : { kind: 'error', text: describe(e, p.label) + this.resumable() });
@@ -122,7 +139,38 @@ export class Conversation {
     }
   }
 
-  private async askClaude(conn: Connection, key: string, signal: AbortSignal): Promise<Reply> {
+  /**
+   * One request, with only the media this model takes. When the provider refuses the media it was sent (Ollama:
+   * "model does not support multimodal requests"), the same request goes once more with a text note in its place,
+   * and the model is not sent that kind again this session.
+   */
+  private async ask(conn: Connection, key: string, signal: AbortSignal): Promise<Reply> {
+    const model = modelOf(conn);
+    const once = (ok: Accepts) => (conn.provider === 'anthropic' ? this.askClaude(conn, key, signal, ok) : this.askChat(conn, key, signal, ok));
+    const ok = accepts(conn.provider, conn.baseURL, model, conn.media);
+    const pending = pendingMedia(this.history);
+    const carried = new Set([...pending].filter((k) => ok[k]));
+    const held = [...pending].filter((k) => !ok[k]);
+    // Said once per tool turn, not again on a retried request.
+    if (held.length && this.heldNoted !== this.history.length) this.push({ kind: 'note', text: `${kindsText(held)} not sent: ${model} takes none · described in text instead` });
+    if (held.length) this.heldNoted = this.history.length;
+    try {
+      return await once(ok);
+    } catch (e) {
+      const f = anthropicFailure(e) ?? failureOf(e);
+      const kinds = f ? refusedKinds(f, carried) : null;
+      if (!kinds) throw e;
+      // Remembered only when the request without media went through: an error that merely looked like a media
+      // refusal must not switch media off for this model.
+      const reply = await once({ image: ok.image && !kinds.has('image'), audio: ok.audio && !kinds.has('audio') });
+      rememberRefused(conn.provider, conn.baseURL, model, kinds);
+      this.heldNoted = this.history.length;
+      this.push({ kind: 'note', text: `${model} refused ${kindsText([...kinds])} · sent again with a text note in place` });
+      return reply;
+    }
+  }
+
+  private async askClaude(conn: Connection, key: string, signal: AbortSignal, ok: Accepts): Promise<Reply> {
     const client = new Anthropic({
       apiKey: key || 'none',
       baseURL: conn.baseURL || undefined,
@@ -136,7 +184,7 @@ export class Conversation {
       max_tokens: 16000,
       system: SYSTEM_PROMPT,
       tools,
-      messages: toAnthropic(this.history),
+      messages: toAnthropic(this.history, ok),
       cache_control: { type: 'ephemeral' },
       output_config: { effort: conn.effort },
       // On a policy decline, the API retries on a fallback model it picks by category.
@@ -151,8 +199,8 @@ export class Conversation {
     return { text, calls: stop === 'tools' ? calls : [], native: native as unknown[], stop, usage: fromAnthropic(res.usage), model: res.model };
   }
 
-  private async askChat(conn: Connection, key: string, signal: AbortSignal): Promise<Reply> {
-    const c = await chat(provider(conn.provider), key, conn.baseURL, modelOf(conn), [{ role: 'system', content: SYSTEM_PROMPT }, ...toChat(this.history)], TOOLS, signal);
+  private async askChat(conn: Connection, key: string, signal: AbortSignal, ok: Accepts): Promise<Reply> {
+    const c = await chat(provider(conn.provider), key, conn.baseURL, modelOf(conn), [{ role: 'system', content: SYSTEM_PROMPT }, ...toChat(this.history, ok)], TOOLS, signal);
     const calls: Call[] = (c.message.tool_calls ?? []).map((t) => {
       let input: unknown;
       try { input = JSON.parse(t.function.arguments || '{}'); } catch { input = undefined; }
@@ -182,6 +230,8 @@ export class Conversation {
 
   private push(e: Entry): void { this.entries.push(e); this.onChange(this); }
 }
+
+const kindsText = (kinds: readonly MediaKind[]): string => kinds.map((k) => (k === 'image' ? 'images' : 'audio')).join(' and ');
 
 interface Reply { text: string; calls: Call[]; native?: unknown[]; stop: 'end' | 'tools' | 'refusal' | 'length'; usage: Usage | null; model: string }
 

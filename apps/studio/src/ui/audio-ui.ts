@@ -1,14 +1,52 @@
 /**
  * Audio workflows in the UI (issue #25): file drops and the FILE › Import sample… picker, and waveform peaks.
  * The work itself is the store's (importSample, placeSample…); this only gets files to it and draws.
+ * A song file (.wubl.zip, .wubl.json) dropped anywhere opens instead (dropFiles).
  */
+import { checkProject } from '@wubl/engine';
 import type { Store } from '../state.svelte.ts';
 import { getSample } from '../samples.ts';
+import { isZip } from '../song-file.ts';
+import { openedNote, openSongFile } from '../library.ts';
 
 const AUDIO_EXT = /\.(wav|wave|aif|aiff|aifc|flac|mp3|ogg|oga|opus|m4a|aac|webm)$/i;
 
 /** A drag that carries files from the desktop (their names are unknown until the drop). */
 export const carriesFiles = (e: DragEvent): boolean => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+
+const SONG_EXT = /\.wubl\.(zip|json)$/i;
+/** Largest .json read to see whether it is a project (a song file's project.json has the same cap). */
+const MAX_JSON = 64 * 1024 * 1024;
+
+/**
+ * Whether a file is a song file, by its bytes: a zip (opening then checks it has a project), or JSON that is a
+ * wubl project. A name ending .wubl.zip / .wubl.json counts too, so a damaged one says why it won't open.
+ */
+export async function isSongFile(f: File): Promise<boolean> {
+  if (SONG_EXT.test(f.name)) return true;
+  if (f.type.startsWith('audio/') || AUDIO_EXT.test(f.name)) return false;
+  const head = new Uint8Array(await f.slice(0, 4).arrayBuffer());
+  if (isZip(head)) return true;
+  if (f.size > MAX_JSON || !/^\s*\{/.test(await f.slice(0, 64).text())) return false;
+  try { return typeof checkProject(JSON.parse(await f.text())) !== 'string'; } catch { return false; }
+}
+
+/** Open a song file and say what came with it (or why it didn't open). */
+export async function openSong(store: Store, f: Blob): Promise<void> {
+  try { store.flash(openedNote(await openSongFile(store, f))); } catch (err) { store.flash(err instanceof Error ? err.message : String(err)); }
+}
+
+/**
+ * Files dropped on the studio: the first song file among them opens (it replaces the song, so the rest are left);
+ * otherwise `audio` gets the audio files, as before. Take the list during the drop event (it empties after).
+ */
+export async function dropFiles(store: Store, list: FileList | null | undefined, audio: (files: File[]) => unknown): Promise<void> {
+  const files = [...(list ?? [])];
+  for (const f of files) {
+    if (await isSongFile(f).catch(() => false)) { await openSong(store, f); return; }
+  }
+  await audio(audioFiles(files));
+}
 
 /** The audio files in a drop (by type or extension). */
 export function audioFiles(list: Iterable<File> | null | undefined): File[] {
@@ -108,6 +146,11 @@ let previewing: AudioBufferSourceNode | null = null;
 export async function previewSample(id: string): Promise<boolean> {
   const pcm = await getSample(id);
   if (!pcm) return false;
+  return previewPcm(pcm);
+}
+
+/** Play interleaved stereo 48 kHz PCM once (stops the last preview). */
+export async function previewPcm(pcm: Float32Array): Promise<boolean> {
   try { previewing?.stop(); } catch { /* already ended */ }
   previewCtx ??= new AudioContext({ sampleRate: 48000 });
   void previewCtx.resume();

@@ -1,5 +1,82 @@
 # @wubl/worklet
 
+## 0.16.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/engine@0.16.0
+
+## 0.15.0
+
+### Patch Changes
+
+- Updated dependencies [[`9ab5b02`](https://github.com/sandwichfarm/wubl/commit/9ab5b023c27d6be412dc4b5b71a7c009bce73e9f)]:
+  - @wubl/engine@0.15.0
+
+## 0.14.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/engine@0.14.0
+
+## 0.13.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/engine@0.13.0
+
+## 0.12.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/engine@0.12.0
+
+## 0.11.0
+
+### Patch Changes
+
+- Updated dependencies [[`c803a04`](https://github.com/sandwichfarm/wubl/commit/c803a040606ece27fedf5abd81bf14d091f15528), [`7a3d931`](https://github.com/sandwichfarm/wubl/commit/7a3d9312defaf9bac1e01241567897c5dfa3b20e)]:
+  - @wubl/engine@0.11.0
+
+## 0.10.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/engine@0.10.0
+
+## 0.9.0
+
+### Patch Changes
+
+- Updated dependencies [[`f4a1927`](https://github.com/sandwichfarm/wubl/commit/f4a1927f09d308e42b0eed4543d0c307aa9ceadc)]:
+  - @wubl/engine@0.9.0
+
+## 0.8.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/engine@0.8.0
+
+## 0.7.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/engine@0.7.1
+
+## 0.7.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/engine@0.7.0
+
 ## 0.6.0
 
 ### Patch Changes

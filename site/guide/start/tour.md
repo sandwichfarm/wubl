@@ -23,7 +23,7 @@ The bar along the top holds the controls that work everywhere.
 - **↶ ↷** undo and redo, and **HISTORY** lists every step. See [Undo and the history](/guides/undo-and-history).
 - **MIDI** shows when a MIDI controller is connected. Click it to map the controller's knobs. See [Use a MIDI controller](/guides/midi-controllers).
 - **/ FIND** opens the finder. Type part of a command, module, track, clip or view and press ENTER.
-- **FILE** holds New, Demo song, Starter groove, Projects…, Open file…, Save, the export choices and Save layout as file.
+- **FILE** holds New, Demo song, Starter groove, Projects…, Open song file…, Save, the export choices and Save layout as file.
 - **EXPORT** opens the export dialog, for a WAV mix or stems.
 - **?** shows every key.
 

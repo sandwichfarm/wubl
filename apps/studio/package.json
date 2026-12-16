@@ -1,6 +1,6 @@
 {
   "name": "@wubl/studio",
-  "version": "0.6.0",
+  "version": "0.16.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -17,6 +17,7 @@
     "@wubl/host": "workspace:*",
     "@wubl/protocol": "workspace:*",
     "@wubl/worklet": "workspace:*",
+    "fflate": "0.8.3",
     "three": "^0.187.0"
   },
   "devDependencies": {

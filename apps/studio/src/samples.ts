@@ -37,6 +37,31 @@ export interface SampleInfo {
   readonly about?: SampleTags;
   /** An edit of another sample (trim, fade, normalise, pitch): listed, unlike a derived copy. */
   readonly editOf?: { readonly from: string; readonly how: string };
+  /** A generated candidate not adopted yet (sound commissioning): kept out of the library until adopted. */
+  readonly candidate?: { readonly commission: string; readonly candidate: string };
+  /** Where a generated sound came from (sound commissioning): kept through edits. */
+  readonly generated?: Provenance;
+}
+
+/** Provenance of generated audio (issue #69). Licence fields hold only what the provider stated: unknown stays unknown. */
+export interface Provenance {
+  readonly origin: 'generated';
+  readonly provider: string;
+  readonly model: string | null;
+  readonly commission_id: string;
+  readonly candidate_id: string;
+  readonly parent_candidate: string | null;
+  readonly seed: number | null;
+  readonly generated_at: string;
+  readonly license: string;
+  readonly commercial_use: 'yes' | 'no' | 'unknown';
+  readonly attribution_required: 'yes' | 'no' | 'unknown';
+  readonly license_basis: string;
+  readonly content_hash: string;
+  /** The brief and the words sent (absent when the musician keeps prompts private). */
+  readonly brief?: unknown;
+  readonly prompt?: string;
+  readonly processing_history: readonly { readonly op: string; readonly at: string; readonly from: string }[];
 }
 
 export type PutResult = { readonly ok: true; readonly id: string; readonly info: SampleInfo; readonly existed: boolean } | { readonly ok: false; readonly reason: string };
@@ -118,7 +143,7 @@ export async function sampleInfo(id: string): Promise<SampleInfo | null> { retur
  * same bytes again is a no-op that returns the same id. Refused over ten
  * minutes or over the budget.
  */
-export async function putSample(pcm: Float32Array, name: string, opts: { derived?: { from: string }; id?: string; editOf?: { from: string; how: string }; about?: SampleTags } = {}): Promise<PutResult> {
+export async function putSample(pcm: Float32Array, name: string, opts: { derived?: { from: string }; id?: string; editOf?: { from: string; how: string }; about?: SampleTags; candidate?: { commission: string; candidate: string }; generated?: Provenance } = {}): Promise<PutResult> {
   const frames = pcm.length >> 1;
   if (frames < 1 || pcm.length !== frames * 2) return { ok: false, reason: 'empty sample' };
   if (frames > MAX_SAMPLE_FRAMES) return { ok: false, reason: `sample is ${(frames / SAMPLE_RATE / 60).toFixed(1)} min: at most 10 min` };
@@ -128,7 +153,7 @@ export async function putSample(pcm: Float32Array, name: string, opts: { derived
   if (have) { pcmCache.set(id, pcm); return { ok: true, id, info: have, existed: true }; }
   const { used } = await sampleUsage();
   if (used + frames * 8 > SAMPLE_BUDGET) return { ok: false, reason: `sample store full: ${mb(used)} of ${mb(SAMPLE_BUDGET)} used, this needs ${mb(frames * 8)}. Delete unused samples` };
-  const info: SampleInfo = { ...infoOf(id, name.slice(0, 64) || 'sample', frames, Date.now(), opts.derived), ...(opts.editOf ? { editOf: opts.editOf } : {}), ...(opts.about ? { about: opts.about } : {}) };
+  const info: SampleInfo = { ...infoOf(id, name.slice(0, 64) || 'sample', frames, Date.now(), opts.derived), ...(opts.editOf ? { editOf: opts.editOf } : {}), ...(opts.about ? { about: opts.about } : {}), ...(opts.candidate ? { candidate: opts.candidate } : {}), ...(opts.generated ? { generated: opts.generated } : {}) };
   pcmCache.set(id, pcm);
   m.set(id, info);
   if (hasIdb()) {
@@ -152,13 +177,14 @@ export async function putSample(pcm: Float32Array, name: string, opts: { derived
  * Change a stored sample's metadata (traits, what people said, its name). Only the small `meta` record is written,
  * never the PCM. Returns the new info, or null when there is no such sample.
  */
-export async function updateSampleInfo(id: string, patch: { traits?: Traits; about?: SampleTags | null; name?: string }, opts: { quiet?: boolean } = {}): Promise<SampleInfo | null> {
+export async function updateSampleInfo(id: string, patch: { traits?: Traits; about?: SampleTags | null; name?: string; candidate?: null; generated?: Provenance }, opts: { quiet?: boolean } = {}): Promise<SampleInfo | null> {
   const m = await loadMeta();
   const have = m.get(id);
   if (!have) return null;
-  const { about: _a, ...rest } = have;
+  const { about: _a, candidate: _c, ...rest } = have;
   const about = patch.about === null ? undefined : patch.about ?? have.about;
-  const info: SampleInfo = { ...rest, ...(patch.traits ? { traits: patch.traits } : {}), ...(patch.name ? { name: patch.name.slice(0, 64) } : {}), ...(about ? { about } : {}) };
+  const candidate = patch.candidate === null ? undefined : have.candidate;
+  const info: SampleInfo = { ...rest, ...(patch.traits ? { traits: patch.traits } : {}), ...(patch.name ? { name: patch.name.slice(0, 64) } : {}), ...(about ? { about } : {}), ...(candidate ? { candidate } : {}), ...(patch.generated ? { generated: patch.generated } : {}) };
   m.set(id, info);
   if (hasIdb()) {
     try { await tx([META], 'readwrite', (t) => { t.objectStore(META).put(info, id); }); } catch (e) { console.warn('[wubl] could not update sample info', e); }

@@ -6,6 +6,7 @@
 import { provider, type ProviderId } from './providers.ts';
 import type { Sealed, Vault, VaultState } from './vault.ts';
 import { planAvailable, type PlanAccount } from './chatgpt.ts';
+import type { MediaSetting } from './media.ts';
 
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 export const EFFORTS: readonly Effort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -26,6 +27,8 @@ export interface Connection {
   readonly secret?: Secret;
   /** ChatGPT plan only: who signed in (no tokens: those are sealed in the desktop app's file). */
   readonly account?: PlanAccount;
+  /** Which media the model may be sent (spectrograms, renders). Unset is `auto`: decided per model (agent/media.ts). */
+  readonly media?: MediaSetting;
 }
 export interface ConnectionsFile { readonly list: readonly Connection[]; readonly def: string | null }
 

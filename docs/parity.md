@@ -4,7 +4,7 @@ Every action a person can take in wubl, and the agent tool that does the same. G
 `apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
 Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
 
-224 of 237 actions have a tool; the rest say why not.
+257 of 275 actions have a tool; the rest say why not.
 
 | Area | Action | A person | Agent tool | Note |
 |---|---|---|---|---|
@@ -90,6 +90,7 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Tracks | Route a track into a group or the master | MIX strip OUT selector | `track.output` |  |
 | Tracks | Freeze a track | track menu FREEZE | `track.freeze` |  |
 | Tracks | Unfreeze a track | track menu UNFREEZE | `track.unfreeze` |  |
+| Tracks | Flatten a frozen track to audio | track menu FLATTEN TO AUDIO | `track.flatten` |  |
 | Routing | Send level to a return (A–H) | MIX send knobs (one per return) | `set_track` |  |
 | Routing | Add a return | MIX + RETURN | `returns.add` |  |
 | Routing | Remove a return | return menu REMOVE RETURN | `returns.remove` |  |
@@ -98,6 +99,11 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Routing | Automate a return's volume or pan | (agent only: a return has no timeline row yet) | `automation.curve` |  |
 | Routing | Send pre / post fader | MIX PRE toggle | `set_track` |  |
 | Routing | Return volume, pan, mute, solo | RETURN strip faders, M / S | `set_track` |  |
+| Routing | Strip high-pass / low-pass (track, group, return) | MIX strip HP / LP fields | `set_track` |  |
+| Routing | Strip stereo width (track, group, return) | MIX strip W field | `set_track` |  |
+| Routing | Effect slot dry/wet mix | chain card MIX field | `module.blend` |  |
+| Routing | Effect slot stereo / mid / side | chain card ST / M / S, module menu | `module.blend` |  |
+| Routing | Read chain and mix latency | LAT on the MIX strip and chain card | `get_session` |  |
 | Routing | Select a return or the master chain | click its MIX strip | `select` |  |
 | Routing | Add an effect to a return or the master | BROWSER drag onto its chain | `add_module` |  |
 | Routing | Move / ⌥-copy an effect to or from a return or the master | drag a card | `module.move` |  |
@@ -108,6 +114,9 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Routing | Read sends, returns and the master chain | looking at MIX | `get_session` |  |
 | Routing | Read levels: strip, return and master meters | watching the MIX meters | `get_levels` |  |
 | Routing | Find where a track goes silent | listening, bypassing modules one by one | `get_levels` | get_levels reports the peak out of every module in the chain and names the one where the sound stops |
+| Modules | See whether every module is really running | the module health strip in the status bar (red when one stopped) | `module_health.check` |  |
+| Modules | Recover stopped modules, one at a time, verified | RECOVER in the module health panel | `module_health.recover` |  |
+| Modules | Tell a broken module from silent music | listening while notes play, then reloading | `module_health.listen` | listen compares the notes that reached each instrument with what came out, and can play a silent one in quarantine |
 | Modules | List modules | BROWSER | `list_modules` |  |
 | Modules | Read the session | looking at the studio | `get_session` |  |
 | Modules | Add a module | BROWSER click or drag, Finder | `add_module` |  |
@@ -137,12 +146,17 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Modules | Test a module (DC, clicks, aliasing, response, stability, CPU…) | BENCH › TEST | `test_module` |  |
 | Modules | Profile a module's CPU | BENCH › PROFILE | `profile_module` |  |
 | Modules | Analyse a note or a tone through a module | BENCH › ANALYSE | `analyse_module` |  |
-| Project | New / demo / starter | FILE menu | `project.new` |  |
-| Project | Demo song | FILE › Demo song | `project.demo` |  |
-| Project | Starter groove | FILE › Starter groove | `project.starter` |  |
-| Project | Open a project file | FILE › Open… | `project.open` |  |
-| Project | Save the project file | ⌘S | `project.save` |  |
-| Project | Export WAV | ⌘E, EXPORT | `project.export_audio` |  |
+| Modules | A/B two versions or modules at matched loudness | BENCH › A/B PREV | `compare_modules` |  |
+| Modules | Fork a written module (a new module of its own) | BENCH › SOURCE › FORK | `patch_module` |  |
+| Project | New project (an empty song) | FILE › New project, ⌘⌥N, FILE › New from › Empty song | `project.new` |  |
+| Project | New project from the demo song | FILE › New from › Demo song, PROJECTS › + NEW | `project.demo` |  |
+| Project | New project from the starter groove | FILE › New from › Starter groove, PROJECTS › + NEW | `project.starter` |  |
+| Project | Open a song file as a new project | FILE › Import › Song file (.wubl.zip, .wubl.json)…, drop it on the studio, PROJECTS › OPEN FILE | `project.open` |  |
+| Project | Save the song file | FILE › Export › Song file (.wubl), ⌘⇧S | `project.save` |  |
+| Project | Export WAV | ⌘E, EXPORT, FILE › Export | `project.export_audio` |  |
+| Project | Read the project info (title, authors, tags, about, and the song's bpm, key, length, tracks…) | FILE › Project info…, ⌘⇧I, PROJECTS info panel | `project_info.get` |  |
+| Project | Edit the title, authors, tags or about | PROJECT INFO fields, PROJECTS info panel | `project_info.set` |  |
+| Project | See whether the song is saved into its project | the dot on the FILE button | `project_info.get` |  |
 | History | Undo | ⌘Z, ↶ | `history.undo` |  |
 | History | Redo | ⌘⇧Z, ↷ | `history.redo` |  |
 | History | Browse history | HISTORY | `history.list` |  |
@@ -167,7 +181,7 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Layout | Open, close, maximise panes; focus | rails, —, ⤢, ` | `layout` |  |
 | Layout | Use, save, delete a layout | ⇧1–⇧9, LAYOUT menu | `layout` |  |
 | Layout | Resize the bottom pane | drag the divider | — | pixel height kept in this browser only; changes nothing an agent needs |
-| Agent | Add, edit or delete a connection (provider, key, model) | AGENT › CONNECTIONS | — | credentials and connections stay the person's to set |
+| Agent | Add, edit or delete a connection (provider, key, model, media it may be sent) | AGENT › CONNECTIONS | — | credentials and connections stay the person's to set |
 | Agent | Sign in or out with ChatGPT (ChatGPT plan connection, desktop app) | AGENT › CONNECTIONS › Continue with ChatGPT, SIGN OUT | — | it spends the person's ChatGPT plan: only they can authorize it, in their own browser |
 | Agent | Switch the connection a conversation uses | connection chip, ⌥1–9, FIND | — | which model and whose key to spend is the person's choice |
 | Agent | Encrypt, lock or unlock the keys | AGENT › KEYS, 🔓 menu | — | an agent never handles the passphrase or the keys |
@@ -175,16 +189,19 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Agent | Connect an outside agent (WebMCP, MCP endpoint) | AGENT › CONNECT AN AGENT | — | opening the studio to another agent is the person's decision |
 | Misc | Finder, keyboard help | /, ⌘K, ? | — | ways to find actions; agents get the tool list |
 | Misc | Plug in MIDI hardware | a controller | — | hardware; play_notes covers what it plays |
-| Projects | List and search saved projects | PROJECTS panel list, search | `projects.list` |  |
+| Projects | List and search saved projects | PROJECTS table, search | `projects.list` |  |
+| Projects | Filter projects by tag or bpm; sort them | PROJECTS tag chips, SORT, column headers | `projects.list` |  |
+| Projects | Open a recent project | FILE › Recent | `projects.open` |  |
+| Projects | Ask the browser to keep the storage | PROJECTS › PERSIST | — | a browser permission for the person to grant |
 | Projects | New project | PROJECTS › NEW | `projects.new` |  |
 | Projects | Open a saved project | PROJECTS › OPEN | `projects.open` |  |
 | Projects | Duplicate a project | PROJECTS › DUPLICATE | `projects.duplicate` |  |
-| Projects | Rename a project | PROJECTS › RENAME | `projects.rename` |  |
+| Projects | Rename a project | PROJECTS info panel TITLE | `projects.rename` |  |
 | Projects | Delete a project | PROJECTS › DELETE | `projects.delete` |  |
-| Projects | Save a version | PROJECTS › SAVE VERSION | `projects.save_version` |  |
+| Projects | Save a version | FILE › Save version, ⌘S, PROJECTS › SAVE VERSION | `projects.save_version` |  |
 | Projects | List versions | PROJECTS versions list | `projects.list_versions` |  |
-| Projects | Restore a version | PROJECTS versions › restore | `projects.restore_version` |  |
-| Projects | Share a project | SHARE (clipboard) | — | copies to the person's clipboard; project.save returns the same text |
+| Projects | Restore a version | PROJECTS versions › RESTORE | `projects.restore_version` |  |
+| Projects | Share a project | SHARE, FILE › Export › Copy song to clipboard | — | copies to the person's clipboard; project.save returns the same text |
 | Export | Export stems | EXPORT dialog › stems | `export_stems` |  |
 | Discovery | Search modules and presets | browser search | `presets.search` |  |
 | Discovery | Preview a module or preset | browser ▶ | `preview` |  |
@@ -211,17 +228,38 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Samples | Trim a clip off silence onto zero crossings | SAMPLES › EDIT (copy), WAVE trim handles | `sample.tidy` |  |
 | Samples | Multisample: key ranges, velocity layers, round robin | SAMPLES › KEYMAP › PITCHED / KIT / SINGLE, drag a sample onto a key, RR | `sample.map` |  |
 | Samples | Granular playback | sampler PARAMS › MODE GRAIN, GRAIN and CLOUD pages | `set_params` |  |
+| Sound | See which generators can make sounds, and how (native, prompt-only, none) | SAMPLES › GENERATE › PROVIDERS | `sound.providers` |  |
+| Sound | Estimate a sound commission (feasibility, cost, time) | SAMPLES › GENERATE (estimate under the form) | `sound.estimate` |  |
+| Sound | Commission sounds from a brief | SAMPLES › GENERATE › GENERATE | `sound.commission` |  |
+| Sound | Follow a commission and its candidates | SAMPLES › COMMISSIONS | `sound.status` |  |
+| Sound | List commissions and their lineage | SAMPLES › COMMISSIONS | `sound.list` |  |
+| Sound | Audition a candidate | SAMPLES › COMMISSIONS › ▶ | `sound.preview` |  |
+| Sound | See a candidate's measurements | SAMPLES › COMMISSIONS › select a candidate | `sound.analyse` |  |
+| Sound | Check a candidate against its brief | SAMPLES › COMMISSIONS › candidate checks | `sound.validate` |  |
+| Sound | Compare candidates alone or in the song | SAMPLES › COMMISSIONS › COMPARE IN SONG | `sound.compare` |  |
+| Sound | Refine a candidate | SAMPLES › COMMISSIONS › REFINE | `sound.refine` |  |
+| Sound | Correct a candidate (retune, trim, fade) as a copy | SAMPLES › COMMISSIONS › FIX | `sound.correct` |  |
+| Sound | Adopt candidates into the library | SAMPLES › COMMISSIONS › ADOPT | `sound.adopt` |  |
+| Sound | Map sounds to a sampler, or layer them with a track | SAMPLES › COMMISSIONS › MAP / LAYER | `sound.map` |  |
+| Sound | Cancel a commission | SAMPLES › COMMISSIONS › CANCEL | `sound.cancel` |  |
+| Sound | Reject candidates | SAMPLES › COMMISSIONS › REJECT | `sound.reject` |  |
+| Sound | Approve a paid commission (musician only) | SAMPLES › COMMISSIONS › APPROVE | — | spending money is the musician's decision: an agent cannot approve its own paid request |
 | Objectives | Start a production objective (goal, preserve, evaluate, iterations) | BRIEF › OBJECTIVES › START | `objective.start` |  |
 | Objectives | Measure an attempt against the baseline | BRIEF › OBJECTIVES › ITERATE | `objective.iterate` |  |
 | Objectives | See progress | BRIEF › OBJECTIVES table | `objective.status` |  |
 | Objectives | Keep one attempt (or the baseline) with a reason | BRIEF › OBJECTIVES › KEEP n | `objective.finish` |  |
 | Objectives | Abandon an objective | BRIEF › OBJECTIVES › ABANDON | `objective.abandon` |  |
 | Objectives | List objectives | BRIEF › OBJECTIVES | `objective.list` |  |
+| Objectives | See which criteria can be measured (ids, aliases, units, directions) | BRIEF › OBJECTIVES › METRICS | `objective.metrics` |  |
 | Audio | Bounce to audio | right-click › Bounce to audio | `track.bounce` |  |
 | Audio | Arm / record a take | ARM, ● and launch | `record.arm` | the agent arms; the browser asks the person for the mic |
 | Audio | Record a take: start now or with the song, count-in, fixed length | RECORD (5) › REC | `record.start` |  |
 | Audio | Discard a take | RECORD › DISCARD | `clip.delete` | the sample stays in SAMPLES |
 | Listening | Render a stretch and measure it (loudness, peak, balance, masking) | EARS › RENDER | `render_preview` |  |
+| Proposals | See the agent's proposals and how each was decided | AGENT › PROPOSALS list | `proposals` |  |
+| Proposals | Accept / reject one proposal, or all | AGENT › PROPOSALS ✓ ✕, ACCEPT ALL, REJECT ALL | — | the musician's decision on the agent's own changes; the agent sees the outcome through proposals and the next turn |
+| Proposals | Take back the last accept or reject | AGENT › PROPOSALS UNDO | — | the musician's decision; the agent sees the outcome through proposals |
+| Proposals | A/B a proposal (hear the project without it) | AGENT › PROPOSALS A/B | — | an audition for the musician; the agent compares with render_preview and variant |
 | Listening | Look closer: spectrum, masking, groove, dynamics, one stem, a reference sample | EARS pane | `analyse_audio` |  |
 | Listening | Compare versions at matched loudness | listening to both, A/B | `compare_audio` |  |
 | Listening | Read what happens musically (key, chords, ranges, repetition) | reading the clips | `analyse_music` |  |

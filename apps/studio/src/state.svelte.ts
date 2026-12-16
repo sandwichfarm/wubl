@@ -1,24 +1,26 @@
 import { allChains, BUS_FX, MASTER_CHAIN, RETURN_A, RINGS, chainEffects, chainInstrument, chainName, editModule, findModule, isBus, isReturn, returnsOf, withChainEffects, withSend, type Bus, type Send, emptyArrangement, emptyClip, hasRegions, LIVE, newId, resolveSidechains, sidechainChoices, type SidechainSource, newRegion, placeRegion, PPQ, recordNote, regionEnd, SCENES, songEnd, TICKS_PER_BAR, TICKS_PER_STEP, type Arrangement, type AutoPoint, type Clip, type DeviceRef, type Loop, type Note, type Project, type Region, type SceneFollow, type Source, type Take, type Track, TRACK_FX, sendParam, mixDevice, outputOf, outputChoices, isTrackChain, MAX_SAMPLE_FRAMES, MAX_TRACKS } from '@wubl/engine';
 import { midiMap } from './midi-map.ts';
 import type { Hello, ParamSpec } from '@wubl/protocol';
-import { BLOCK, SAMPLE_RATE, Studio, type DeviceInfo, type LiveState, type Meters } from './audio/studio.ts';
+import { BLOCK, FROM_COPY_NOTE, SAMPLE_RATE, Studio, type DeviceInfo, type LiveState, type Meters } from './audio/studio.ts';
 import { BUNDLED_DEVICES } from './generated/devices.ts';
 import { saveProject } from './persist.ts';
 import { syncOpen } from './library.ts';
-import { isNappletAddress, sha256Hex } from '@wubl/host';
-import { isLocalKind, LOCAL_PREFIX, loadLocalModule, saveLocalModule } from './modules.ts';
+import { isNappletAddress, sha256Hex, verifyDevice } from '@wubl/host';
+import { isLocalKind, LOCAL_PREFIX, loadAddressCopy, loadLocalModule, saveAddressCopy, saveLocalModule, type LocalModule } from './modules.ts';
+import type { AddressCopy, SampleBytes } from './song-file.ts';
 import type { BenchView } from './bench/view.ts';
 import { clearTrack, deleteScene, dropClip, dropModule, dropScene, dropTrack, insertModule, insertScene, splitRegion, type ChainPos, addReturn, addTrack, deleteTrack, groupTracks, removeReturn, setOutput } from './edit.ts';
-import { putSample } from './samples.ts';
+import { getSample, putSample } from './samples.ts';
 import type { CtxMenu, DragView } from './ui/gesture.ts';
 import { stripParams, type AutoParam } from './ui/param-label.ts';
 import * as arr from './arrange.ts';
 import { quantiseNotes, type QuantiseOptions } from './quantise.ts';
 import { describeChange, historyRows, type Actor, type HistoryRow, type Step } from './history.ts';
 import { AGENT_MODES, guardViolation, type AgentMode } from './agent/guard.ts';
+import { decisionsNote, MAX_PENDING, touched, tryRevert, type Proposal, type ProposalStatus } from './agent/proposals.ts';
 import { ToolError } from './agent/args.ts';
 import type { Summary as EarsSummary } from './ears.ts';
-import { withContext, type ProjectContext } from '@wubl/engine';
+import { withContext, withSlotShape, withStrip, resample, SAMPLE_RATE as STORE_RATE, type ProjectContext, type SlotPatch, type StripPatch } from '@wubl/engine';
 import { AudioWork, type BounceOptions, type BounceResult, type EditResult, type Fail, type MapMode, type MapResult, type PlaceResult, type SliceResult, type StretchResult, type TakeOptions, type TakeRecord, type TakeState } from './audio-work.ts';
 import type { EditOps } from './sample-edit.ts';
 import type { Keymap } from '@wubl/engine';
@@ -31,8 +33,9 @@ export interface RecordSetup {
   readonly countIn: number;
   readonly bars: number | null;
 }
-import { stretchReady, type AudioPatch, type SliceMode } from './audio-clips.ts';
-import type { SampleInfo, SampleTags } from './samples.ts';
+import { flattenTrack, stretchReady, type AudioPatch, type SliceMode } from './audio-clips.ts';
+import { SoundWork } from './sound/studio.svelte.ts';
+import type { Provenance, SampleInfo, SampleTags } from './samples.ts';
 
 // ------------------------------------------------------------------ layout
 
@@ -210,7 +213,11 @@ export class Store {
 
   readonly studio: Studio;
   readonly audioWork: AudioWork;
+  /** Sound commissioning (issue #69): generated candidates, providers, settings. */
+  readonly sound: SoundWork;
   private saveTimer = 0;
+  /** Whether the song on screen is kept in its project: saved, waiting for the autosave, or not a project (off). */
+  saveState = $state<'saved' | 'pending' | 'off'>('pending');
   private undoStack: Step[] = [];
   private redoStack: Step[] = [];
   /** Who makes the edits now: the agent while one of its tools runs. */
@@ -223,6 +230,16 @@ export class Store {
   bench = $state.raw<BenchView | null>(null);
   /** Track ids the agent may change in assist mode. */
   agentScope = $state.raw<string[]>([]);
+  /** COLLABORATE mode: the agent's changes, each heard at once but kept only when the musician accepts it (agent/proposals.ts). */
+  proposals = $state.raw<Proposal[]>([]);
+  /** A proposal being auditioned without its change (A/B): the project as it is with the change, to come back to. */
+  audition = $state.raw<{ id: number; withChange: Project } | null>(null);
+  private proposalSeq = 0;
+  /** Accept/reject decisions, newest last, so one click takes the last one back. */
+  private decisions: { ids: number[]; was: ProposalStatus[]; undoAt: number | null }[] = [];
+  decisionCount = $state(0);
+  /** The proposal under the musician's pointer in the AGENT panel: its tracks are the ones highlighted. */
+  proposalFocus = $state<number | null>(null);
   /** An open transaction: every edit inside it is one step (an agent tool call, a multi-part action). */
   private txn: { label?: string; step: Step | null } | null = null;
   private coalesceKey = '';
@@ -235,6 +252,7 @@ export class Store {
     this.project = project;
     this.studio = new Studio(project, frames);
     this.audioWork = new AudioWork(this);
+    this.sound = new SoundWork(this);
     // A module's own controls: everything it reports in one burst (a drag, a preset load) is one undo step.
     const surfaceEdit = (inst: string, update: (d: DeviceRef) => DeviceRef) => {
       const now = performance.now();
@@ -268,6 +286,7 @@ export class Store {
       surfaceEdit(inst, (d) => ({ ...d, params: { ...d.params, [id]: v } }));
       this.studio.scheduler.param(inst, id, v);
     };
+    this.studio.onFromCopy = (title) => this.flash(`${title} ${FROM_COPY_NOTE}`);
     this.studio.onMidi = (note, velocity, frame) => {
       if (this.midiIn([velocity > 0 ? 0x90 : 0x80, note, velocity])) return; // desktop: notes only, channel 1
       if (velocity > 0) this.noteOn(note, velocity / 127, frame);
@@ -324,7 +343,8 @@ export class Store {
     this.started = true;
     this.status = 'loading modules';
     await this.studio.syncDevices();
-    this.status = '';
+    // A flash that came meanwhile (a song file opened while the modules load) stays up.
+    if (this.status === 'loading modules') this.status = '';
     if (!this.studio.audio.native) void this.startMidi();
   }
 
@@ -741,7 +761,11 @@ export class Store {
     // Warped clips whose stretch is missing or for another tempo re-render (debounced, kept out of the history).
     this.audioWork?.projectChanged();
     clearTimeout(this.saveTimer);
-    this.saveTimer = window.setTimeout(() => { void saveProject(this.project); void syncOpen(this.project); }, 400);
+    if (this.saveState !== 'off') this.saveState = 'pending';
+    this.saveTimer = window.setTimeout(() => {
+      void saveProject(this.project);
+      void syncOpen(this.project).then((kept) => { this.saveState = kept ? 'saved' : 'off'; });
+    }, 400);
   }
 
   /**
@@ -774,6 +798,31 @@ export class Store {
     this.seek(0);
   }
 
+  /**
+   * Keep what came with a song file, before the song goes on screen (mounting and the sampler read from the
+   * stores): modules written here join the LOAD list; samples go into the sample store, and any it refuses (it is
+   * full) are returned; copies of modules loaded by address are kept for when the address can't be reached.
+   */
+  async keepSongParts(p: Project, parts: { modules?: ReadonlyMap<string, LocalModule>; samples?: ReadonlyMap<string, SampleBytes>; addresses?: ReadonlyMap<string, AddressCopy> } = {}): Promise<{ refused: string[] }> {
+    const instruments = new Set(allChains(p, { frozen: true }).map((c) => c.instrument?.kind));
+    for (const [kind, m] of parts.modules ?? []) {
+      await saveLocalModule(kind, m);
+      this.remember({ address: kind, title: m.title, role: instruments.has(kind) ? 'instrument' : 'effect', local: true }, m.parent);
+    }
+    const refused: string[] = [];
+    for (const [id, x] of parts.samples ?? []) {
+      const r = await putSample(x.pcm, x.name, { id, ...(x.about ? { about: x.about as SampleTags } : {}), ...(x.generated ? { generated: x.generated as Provenance } : {}), ...(x.editOf ? { editOf: x.editOf } : {}) });
+      if (!r.ok) refused.push(r.reason);
+    }
+    for (const [address, c] of parts.addresses ?? []) {
+      // A copy that does not verify never replaces a kept one (it is kept only when there is none, so the module
+      // can say why it was refused); it is verified again before it is ever mounted or saved.
+      const ok = await verifyDevice(address, c).then(() => true, () => false);
+      if (ok || !(await loadAddressCopy(address))) await saveAddressCopy(address, c);
+    }
+    return { refused };
+  }
+
   undo(): void { this.goto(this.undoStack.length - 1); }
   redo(): void { this.goto(this.undoStack.length + 1); }
 
@@ -800,6 +849,13 @@ export class Store {
     this.syncHistory();
   }
 
+  /** Every project the undo and redo history holds (their samples count as in use). */
+  historyProjects(): Project[] {
+    const out = new Set<Project>();
+    for (const st of [...this.undoStack, ...this.redoStack]) { out.add(st.before); out.add(st.after); }
+    return [...out];
+  }
+
   /** Replace the whole project (a variant) as one step, as undo does: the modules hear every param that changed. */
   swapProject(fn: (p: Project) => Project, opts: { label?: string; history?: boolean } = {}): void {
     const prev = this.project;
@@ -812,6 +868,127 @@ export class Store {
     if (!this.txn) return;
     this.txn.label = label;
     if (this.txn.step) { this.txn.step.label = label; this.syncHistory(); }
+  }
+
+  // ---------------------------------------------------------------- proposals (COLLABORATE mode)
+
+  /** Pending proposals: in COLLABORATE mode the agent stops and asks once MAX_PENDING wait. */
+  get pendingProposals(): Proposal[] { return this.proposals.filter((p) => p.status === 'pending'); }
+
+  /** Track ids to highlight: the focused proposal's, else every pending proposal's. */
+  get proposedTracks(): Set<string> {
+    const f = this.proposals.find((p) => p.id === this.proposalFocus && p.status === 'pending');
+    return new Set((f ? [f] : this.pendingProposals).flatMap((p) => p.tracks));
+  }
+
+  /** Why the agent may not make another change now, or null. */
+  proposalBlock(): string | null {
+    if (this.agentMode !== 'collaborate') return null;
+    if (this.audition) return 'the musician is auditioning one of your proposals (A/B): wait until they finish';
+    const n = this.pendingProposals.length;
+    return n >= MAX_PENDING ? `${n} of your changes wait for the musician to accept or reject (COLLABORATE mode). Stop here: summarise them and ask; carry on once they have decided.` : null;
+  }
+
+  /** Record what one agent tool call changed as a proposal (COLLABORATE mode). */
+  recordProposal(tool: string, input: unknown, before: Project): Proposal | null {
+    const after = this.project;
+    if (after === before || this.agentMode !== 'collaborate') return null;
+    const { tracks, parts } = touched(before, after);
+    const label = this.undoStack.at(-1)?.label ?? tool;
+    const p: Proposal = { id: ++this.proposalSeq, tool, input, label, before, after, tracks, parts, status: 'pending' };
+    this.proposals = [...this.proposals.slice(-99), p];
+    return p;
+  }
+
+  /** Keep proposals (they are already in the project). */
+  acceptProposals(ids: readonly number[]): void {
+    const list = this.proposals.filter((p) => ids.includes(p.id) && p.status === 'pending');
+    if (!list.length) return;
+    this.endAudition();
+    this.decisions.push({ ids: list.map((p) => p.id), was: list.map((p) => p.status), undoAt: null });
+    this.setStatus(list.map((p) => p.id), 'accepted');
+  }
+
+  /**
+   * Take proposals back out, newest first, as one undo step. A proposal a later pending change built on can't go on
+   * its own: the reason comes back and nothing changes.
+   */
+  async rejectProposals(ids: readonly number[]): Promise<string | null> {
+    const list = this.proposals.filter((p) => ids.includes(p.id) && p.status === 'pending').reverse();
+    if (!list.length) return null;
+    this.endAudition();
+    let project = this.project;
+    for (const p of list) {
+      const r = tryRevert(project, p);
+      if ('conflict' in r) return `can't reject "${p.label}" on its own: a later change builds on it (${r.conflict}); reject that one first`;
+      project = r.project;
+    }
+    const at = this.undoCount;
+    await this.transact(() => this.swapProject(() => project, { label: list.length > 1 ? `reject ${list.length} proposals` : `reject: ${list[0]!.label}` }), { actor: 'you' });
+    this.decisions.push({ ids: list.map((p) => p.id), was: list.map((p) => p.status), undoAt: this.undoCount > at ? this.undoCount : null });
+    this.setStatus(list.map((p) => p.id), 'rejected');
+    return null;
+  }
+
+  /** Take back the last accept or reject: a rejected change comes back into the project. */
+  undoDecision(): void {
+    const d = this.decisions.pop();
+    if (!d) return;
+    this.endAudition();
+    if (d.undoAt !== null && this.undoCount === d.undoAt) this.undo();
+    else if (d.undoAt !== null) {
+      // Edits came after the reject: put the changes back the same way they were taken out.
+      let project = this.project;
+      for (const id of [...d.ids].reverse()) {
+        const p = this.proposals.find((x) => x.id === id);
+        if (!p) continue;
+        const r = tryRevert(project, { before: p.after, after: p.before });
+        if ('conflict' in r) { this.decisions.push(d); return; }
+        project = r.project;
+      }
+      this.swapProject(() => project, { label: 'undo reject' });
+    }
+    this.proposals = this.proposals.map((p) => {
+      const i = d.ids.indexOf(p.id);
+      return i < 0 ? p : { ...p, status: d.was[i]!, told: false };
+    });
+    this.decisionCount = this.decisions.length;
+  }
+
+  /** A/B: hear the project without one pending proposal's change, then with it again. */
+  toggleAudition(id: number): string | null {
+    if (this.audition) {
+      const back = this.audition;
+      this.endAudition();
+      if (back.id === id) return null;
+    }
+    const p = this.proposals.find((x) => x.id === id && x.status === 'pending');
+    if (!p) return null;
+    const r = tryRevert(this.project, p);
+    if ('conflict' in r) return 'a later change builds on this one: audition that first';
+    const withChange = this.project;
+    this.swapProject(() => r.project, { history: false });
+    this.audition = { id, withChange };
+    return null;
+  }
+
+  endAudition(): void {
+    const a = this.audition;
+    if (!a) return;
+    this.audition = null;
+    this.swapProject(() => a.withChange, { history: false });
+  }
+
+  /** What the musician decided since the agent last heard, once (the next turn's context and the proposals tool). */
+  takeDecisionsNote(): string | null {
+    const note = decisionsNote(this.proposals);
+    if (note) this.proposals = this.proposals.map((p) => (p.status !== 'pending' && !p.told ? { ...p, told: true } : p));
+    return note;
+  }
+
+  private setStatus(ids: readonly number[], status: ProposalStatus): void {
+    this.proposals = this.proposals.map((p) => (ids.includes(p.id) ? { ...p, status, told: false } : p));
+    this.decisionCount = this.decisions.length;
   }
 
   /** Pick what the agent may do (agent/guard.ts). Assist starts on the selected track when none is picked. */
@@ -834,7 +1011,7 @@ export class Store {
     this.edit((p) => withContext(p, fn), { label });
   }
 
-  /** Lock (or unlock) a track, clip, module, `<module>:<param>`, or tempo / arrangement / brief from agents. */
+  /** Lock (or unlock) a track, clip, module, `<module>:<param>`, or tempo / arrangement / brief / info from agents. */
   setLock(id: string, on: boolean): void {
     const has = (this.project.context?.locks ?? []).includes(id);
     if (has === on) return;
@@ -1473,22 +1650,35 @@ export class Store {
    * instead of its modules, which unload. Only the timeline is frozen: the track's GROOVE clips don't play while
    * it is. Answers why not when it can't.
    */
+  /** Why track `i` can't be frozen now, or null when it can. Changes nothing (a dry run checks with this). */
+  freezeBlocker(i: number): string | null {
+    const t = this.project.tracks[i];
+    if (!t) return 'no such track';
+    if (t.group) return 'a group has no modules to freeze';
+    if (t.frozen) return `${t.name} is already frozen`;
+    if (!t.instrument) return `${t.name} has no instrument to freeze`;
+    if (!(this.arrangement.lanes[i]?.length)) return `${t.name} has nothing on the timeline to freeze`;
+    if (this.studio.exporting || this.freezing) return 'busy rendering';
+    return null;
+  }
+
   async freeze(i: number, tailSeconds = 4): Promise<{ ok: true; frames: number } | { ok: false; reason: string }> {
     const t = this.project.tracks[i];
     const no = (reason: string) => { this.flash(reason); return { ok: false as const, reason }; };
-    if (!t) return no('no such track');
-    if (t.group) return no('a group has no modules to freeze');
-    if (t.frozen) return no(`${t.name} is already frozen`);
-    if (!t.instrument) return no(`${t.name} has no instrument to freeze`);
-    if (!(this.arrangement.lanes[i]?.length)) return no(`${t.name} has nothing on the timeline to freeze`);
-    if (this.studio.exporting || this.freezing) return no('busy rendering');
+    const blocked = this.freezeBlocker(i);
+    if (blocked || !t) return no(blocked ?? 'no such track');
     const end = songEnd(this.project.arrangement);
     this.freezing = t.id;
     this.exportProgress = 0;
     let pcm: Float32Array;
+    // The chain's latency, read while its modules are loaded: trimmed off the start, so the frozen audio has none.
+    const latency = this.studio.chainLatency(i);
     try {
       const r = await this.studio.renderBuffers({ startTick: 0, endTick: end }, tailSeconds, [{ only: new Set([i]), tap: 'post-fx' }], (x) => { this.exportProgress = x; });
-      pcm = r.pcm[0]!.slice();
+      // Frozen audio stands in for the modules: never freeze a chain that rendered without one of them.
+      const own = r.skipped.filter((m) => m.track === i);
+      if (own.length) return no(`freeze failed: ${own.map((m) => `${m.slot === 0 ? 'the instrument' : `effect ${m.slot}`} (${m.kind}) was ${m.why}${m.error ? `: ${m.error}` : ''}`).join('; ')}. Nothing was frozen: module_health recover, then freeze again`);
+      pcm = r.pcm[0]!.slice(Math.min(latency, (r.pcm[0]!.length >> 1) - 1) * 2);
     } catch (e) {
       return no(`freeze failed: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -1513,6 +1703,65 @@ export class Store {
     this.edit((p) => ({ ...p, tracks: p.tracks.map((x, j) => { if (j !== i) return x; const { frozen: _f, ...rest } = x; return rest; }) }), { devices: true, label: `unfreeze ${t.name}` });
     return true;
   }
+
+  /**
+   * Flatten a frozen track: it becomes an audio track whose timeline plays the frozen audio as one audio clip from
+   * song start (the sampler, slot 1, one region from tick 0). Its modules and clips go; name, fader, pan, sends,
+   * output, strip tone and width and strip automation stay. One undo step.
+   */
+  async flatten(i: number): Promise<{ ok: true; track: number; slot: number; sample: string } | { ok: false; reason: string }> {
+    const t = this.project.tracks[i];
+    const no = (reason: string) => { this.flash(reason); return { ok: false as const, reason }; };
+    if (!t) return no('no such track');
+    if (!t.frozen) return no(`${t.name} is not frozen: freeze it first`);
+    let sample = t.frozen.sample;
+    let frames = t.frozen.frames;
+    // The frozen audio is at the studio rate; a clip's sample is at the store's rate.
+    if (SAMPLE_RATE !== STORE_RATE) {
+      const pcm = await getSample(sample);
+      if (!pcm) return no('the frozen audio is not on this machine');
+      const out = resample(pcm, SAMPLE_RATE, STORE_RATE);
+      const put = await putSample(out, `FLAT ${t.name}`, { derived: { from: t.id } });
+      if (!put.ok) return no(put.reason);
+      sample = put.id;
+      frames = out.length >> 1;
+    }
+    const k = this.project.tracks.findIndex((x) => x.id === t.id);
+    if (k < 0 || !this.project.tracks[k]!.frozen) return no('the track changed while it flattened');
+    const next = flattenTrack(this.project, k, { sample, frames });
+    if (typeof next === 'string') return no(next);
+    this.edit(() => next, { devices: true, label: `flatten ${t.name}` });
+    return { ok: true, track: k, slot: 0, sample };
+  }
+
+  /**
+   * A strip's high-pass and low-pass cutoffs (Hz; null or 0 turns one off, a low-pass at 20 kHz is off) and
+   * stereo width (0 mono .. 1 unchanged .. 2), for a track, a group (`chain` = its index) or a return
+   * (`RETURN_A + r`). Allowed on a frozen track: the strip applies live. One drag is one step.
+   */
+  setStrip(chain: number, m: StripPatch, coalesce?: string): void {
+    const name = chainName(this.project, chain);
+    const what = [m.hpf !== undefined ? 'high-pass' : '', m.lpf !== undefined ? 'low-pass' : '', m.width !== undefined ? 'width' : ''].filter(Boolean).join(', ');
+    this.edit((p) => withStrip(p, chain, m), { coalesce, label: `${what} · ${name.toLowerCase()}` });
+  }
+
+  /**
+   * An effect slot's dry/wet blend (`mix` 0 dry .. 1 wet, the default; the shell blends, so any effect can run
+   * in parallel) and mid/side mode (`ms`: 'mid' or 'side' processes only that, null is stereo). Not for an
+   * instrument. One drag is one step.
+   */
+  setSlot(instanceId: string, m: SlotPatch, coalesce?: string): boolean {
+    const at = findModule(this.project, instanceId);
+    if (!at) return false;
+    if (at.slot === 0) { this.flash('an instrument has no input to blend'); return false; }
+    if (this.frozenModule(instanceId)) return false;
+    const what = m.ms !== undefined ? (m.ms ? `${m.ms} only` : 'stereo') : `mix ${Math.round(Math.min(1, Math.max(0, m.mix ?? 1)) * 100)}%`;
+    this.edit((p) => withSlotShape(p, instanceId, m), { coalesce, label: `${what} · ${(this.hello(at.ref)?.name ?? at.ref.kind).toLowerCase()}` });
+    return true;
+  }
+
+  /** A chain's latency in frames (what its live modules declare; a frozen track has none), for the UI. */
+  chainLatency(chain: number): number { return this.studio.chainLatency(chain); }
 
   clearTrack(i: number): void { if (this.frozenGuard(i)) return; if (this.restructure(clearTrack(this.project, i), { panic: true }) && this.track === i) { this.deviceSlot = 0; this.region = null; } }
 

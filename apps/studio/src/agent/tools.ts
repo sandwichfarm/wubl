@@ -5,6 +5,7 @@
  * Every handler validates its own input: a connected agent is not the UI, and Store methods trust their callers.
  * Tracks, chain slots, clip slots and scenes are numbered from 1 here, as the musician sees them.
  */
+import { PROPOSAL_TOOLS } from './tools-proposals.ts';
 import { MAX_RETURNS, RETURN_NAMES, chainCapacity, chainEffects, chainInstrument, isBus, returnsOf, PPQ, SCENES, TICKS_PER_BAR, MAX_TRACKS, type DeviceRef, type Note } from '@wubl/engine';
 import type { Hello } from '@wubl/protocol';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
@@ -21,10 +22,12 @@ import { BATCH_TOOLS } from './tools-batch.ts';
 import { CONTEXT_TOOLS } from './tools-context.ts';
 import { EARS_TOOLS } from './tools-ears.ts';
 import { OBJECTIVE_TOOLS } from './tools-objective.ts';
+import { HEALTH_TOOLS } from './tools-health.ts';
 import { COMPOSE_TOOLS } from './tools-compose.ts';
 import { outputLabel, RETURN_TOOLS } from './tools-structure.ts';
 import { WORKBENCH_TOOLS } from './tools-workbench.ts';
-import { bindReturns, busesOut, CHAIN_ARG, chain0, chainLabel, chainWords, moduleIn, sendsOut, setStrip, STRIP_ARG } from './routing.ts';
+import { SOUND_READ, SOUND_TOOLS } from './tools-sound.ts';
+import { bindReturns, busesOut, CHAIN_ARG, chain0, chainLabel, chainWords, latencyMs, moduleIn, sendsOut, setStrip, STRIP_ARG, stripOut } from './routing.ts';
 
 export { ToolError, type AgentTool, type JsonSchema, type Media } from './args.ts';
 
@@ -47,6 +50,9 @@ function moduleSummary(store: Store, ref: DeviceRef, chain: number) {
   return {
     chain, module: ref.kind, title: hello?.name ?? titleOf(store, ref.kind), status: info?.status ?? 'loading',
     ...(ref.bypass ? { bypassed: true } : {}),
+    ...(chain > 0 && ref.mix !== undefined ? { mix: ref.mix } : {}),
+    ...(chain > 0 && ref.ms ? { mode: ref.ms } : {}),
+    ...(hello?.latency ? { latency_frames: hello.latency } : {}),
     ...(hello?.voices ? { voices: hello.voices.map((v, i) => `${36 + i} ${v}`) } : {}),
   };
 }
@@ -77,24 +83,27 @@ const installed = (store: Store, r: Awaited<ReturnType<Store['loadBytes']>>) => 
 export const TOOLS: readonly AgentTool[] = [
   {
     name: 'get_session',
-    description: `Read the session: tempo, transport, each track (up to ${MAX_TRACKS}; a group is a track with group: true, no instrument and no clips) with its modules (instrument at chain slot 0, effects at 1–${MAX_CHAIN}), mix settings, output (a group's track number or "master"), frozen (when it plays a frozen render), sends to every return (dB, pre or post fader; null = off) and clips; for a group, the tracks in it; every return, "A".."${RETURN_NAMES[MAX_RETURNS - 1]}" (volume, pan, mute, solo, effects, which tracks feed them); the master chain (volume and effects); and what is selected.`,
+    description: `Read the session: tempo, transport, each track (up to ${MAX_TRACKS}; a group is a track with group: true, no instrument and no clips) with its modules (instrument at chain slot 0, effects at 1–${MAX_CHAIN}), mix settings, strip tone and width (hpf_hz, lpf_hz, width; shown only when set), output (a group's track number or "master"), frozen (when it plays a frozen render), sends to every return (dB, pre or post fader; null = off) and clips; for a group, the tracks in it; every return, "A".."${RETURN_NAMES[MAX_RETURNS - 1]}" (volume, pan, mute, solo, tone, effects, which tracks feed them); the master chain (volume and effects); and what is selected. An effect shows mix (dry/wet 0..1) and mode ("mid" / "side") when not full-wet stereo. latency_frames / latency_ms (at 48 kHz) appear on a module, a chain and the whole mix (mix_latency_*) when its modules declare latency: the studio delays the other strips to line them up.`,
     inputSchema: obj({}),
     readOnly: true,
     run(store) {
       const p = store.project;
+      const lat = (c: number) => store.chainLatency(c);
+      const ml = store.studio.mixLatency;
       return {
         bpm: p.bpm, playing: store.playing, selected: { track: store.track + 1, slot: store.scene + 1 },
+        ...(ml > 0 ? { mix_latency_frames: ml, mix_latency_ms: latencyMs(ml) } : {}),
         tracks: p.tracks.map((t, i) => ({
           track: i + 1, name: t.name, ...(t.group ? { group: true, members: p.tracks.flatMap((_, j) => (outputLabel(p, j) === i + 1 ? [j + 1] : [])) } : {}),
           output: outputLabel(p, i), ...(t.frozen ? { frozen: { frames: t.frozen.frames, ...(t.frozen.at ? { at: new Date(t.frozen.at).toISOString() } : {}) } } : {}),
-          volume_db: t.volume, pan: t.pan, mute: t.mute, solo: t.solo,
+          volume_db: t.volume, pan: t.pan, mute: t.mute, solo: t.solo, ...stripOut(t, lat(i)),
           playing_slot: store.tracks[i]?.slot != null ? store.tracks[i]!.slot! + 1 : null,
           instrument: t.instrument ? moduleSummary(store, t.instrument, 0) : null,
           effects: t.effects.map((e, j) => moduleSummary(store, e, j + 1)),
           sends: sendsOut(t, p),
           clips: t.slots.flatMap((c, s) => (c ? [{ slot: s + 1, name: c.name, bars: c.lengthTicks / TICKS_PER_BAR, notes: c.notes.length, ...(c.audio ? { audio: true } : {}) }] : [])),
         })),
-        ...busesOut(p, (e, chain) => moduleSummary(store, e, chain)),
+        ...busesOut(p, (e, chain) => moduleSummary(store, e, chain), lat),
         scenes: p.scenes.map((s, i) => ({ scene: i + 1, name: s.name })),
       };
     },
@@ -171,9 +180,10 @@ export const TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'set_track',
-    description: 'Change a track\'s name, volume (dB, -70 to 6), pan (-1 left to 1 right), mute, solo or sends: sends.A … sends.H (one per return that exists; returns adds one) are { db (-70 to 6; null or -70 = off), pre (true = pre-fader, default post) }, or null to turn the send off; pre alone on a send that is off turns it on at -12 dB. track "A".."H" is a return: volume_db, pan, mute and solo only. The master volume is set_studio master_db.',
+    description: 'Change a track\'s (or group\'s) name, volume (dB, -70 to 6), pan (-1 left to 1 right), mute, solo, strip tone and width, or sends: sends.A … sends.H (one per return that exists; returns adds one) are { db (-70 to 6; null or -70 = off), pre (true = pre-fader, default post) }, or null to turn the send off; pre alone on a send that is off turns it on at -12 dB. Strip tone: hpf_hz (high-pass, 20–20000 Hz, 12 dB/oct; null or 0 = off), lpf_hz (low-pass, 20–20000 Hz; null, 0 or 20000 = off), width (0 mono, 1 unchanged, 2 double the side; null = 1); they run after the chain, before the fader, and stay live on a frozen track. track "A".."H" is a return: volume_db, pan, mute, solo, hpf_hz, lpf_hz and width. The master volume is set_studio master_db (the master has no strip tone).',
     inputSchema: obj({
       track: STRIP_ARG, name: { type: 'string' }, volume_db: { type: 'number' }, pan: { type: 'number' }, mute: { type: 'boolean' }, solo: { type: 'boolean' },
+      hpf_hz: { type: ['number', 'null'], minimum: 0, maximum: 20000 }, lpf_hz: { type: ['number', 'null'], minimum: 0, maximum: 20000 }, width: { type: ['number', 'null'], minimum: 0, maximum: 2 },
       sends: { type: 'object', properties: Object.fromEntries(RETURN_NAMES.map((n) => [n, SEND])), additionalProperties: false },
     }, ['track']),
     run: (store, a) => setStrip(store, a),
@@ -283,12 +293,15 @@ export const TOOLS: readonly AgentTool[] = [
   ...LIBRARY_TOOLS,
   ...AUDIO_TOOLS,
   ...LEVEL_TOOLS,
+  ...HEALTH_TOOLS,
   ...BATCH_TOOLS,
   ...CONTEXT_TOOLS,
   ...EARS_TOOLS,
   ...OBJECTIVE_TOOLS,
   ...COMPOSE_TOOLS,
   ...WORKBENCH_TOOLS,
+  ...PROPOSAL_TOOLS,
+  ...SOUND_TOOLS,
 ];
 
 /** Run a tool by name; errors come back as `{ error }` so every adapter can hand them to the agent. */
@@ -300,9 +313,30 @@ const SUGGEST_OK = new Set(['transport', 'select', 'layout']);
 const READ_ACTIONS: Readonly<Record<string, readonly string[]>> = {
   brief: ['get'], sections: ['list'], variant: ['list', 'diff'], history: ['list'], automation: ['list'], tempo: ['list'],
   sample: ['list', 'search', 'info'], objective: ['status', 'list'], projects: ['list', 'list_versions'], presets: ['list', 'search'], midi_map: ['list'],
+  sound: SOUND_READ,
 };
+/** Read actions that may take a while (waiting, rendering): run outside the undo transaction, as read-only tools are. */
+const NO_TXN: Readonly<Record<string, readonly string[]>> = { sound: SOUND_READ };
+
+function withMedia(result: unknown): ToolOutcome {
+  const media = mediaOf(result);
+  return media ? { ok: true, result, media } : { ok: true, result };
+}
+
+/** Sound jobs that finished since the agent's last call ride along on its next result (no polling). */
+function withEvents(store: Store, out: ToolOutcome): ToolOutcome {
+  const ev = store.sound?.jobs.drainEvents() ?? [];
+  if (!ev.length || !out.ok || !out.result || typeof out.result !== 'object' || Array.isArray(out.result)) return out;
+  const result = Object.assign(Object.create(Object.getPrototypeOf(out.result)), out.result, { sound_events: ev.map((e) => ({ job: e.job, status: e.status, summary: e.summary })) });
+  return { ...out, result };
+}
 
 export async function runTool(store: Store, name: string, input: unknown): Promise<ToolOutcome> {
+  const out = await runToolInner(store, name, input);
+  return name === 'sound' ? out : withEvents(store, out);
+}
+
+async function runToolInner(store: Store, name: string, input: unknown): Promise<ToolOutcome> {
   const tool = TOOLS.find((t) => t.name === name);
   if (!tool) return { ok: false, error: `no tool "${name}"` };
   if (input !== undefined && (typeof input !== 'object' || input === null || Array.isArray(input))) return { ok: false, error: 'input must be an object' };
@@ -315,9 +349,20 @@ export async function runTool(store: Store, name: string, input: unknown): Promi
   try {
     const args = (input ?? {}) as Record<string, unknown>;
     // One call is one undo step, marked as the agent's, whatever it changes; a call that fails changes nothing.
-    const result = tool.readOnly ? await tool.run(store, args) : await store.transact(() => tool.run(store, args), { actor: 'agent', atomic: true });
-    const media = mediaOf(result);
-    return media ? { ok: true, result, media } : { ok: true, result };
+    // COLLABORATE: each call's change is a proposal the musician accepts or rejects; past MAX_PENDING the agent asks first.
+    const blocked = tool.readOnly ? null : store.proposalBlock();
+    if (blocked && !SUGGEST_OK.has(name) && !(typeof action === 'string' && READ_ACTIONS[name]?.includes(action))) return { ok: false, error: blocked };
+    const before = store.project;
+    const readish = tool.readOnly || (typeof action === 'string' && !!NO_TXN[name]?.includes(action));
+    const result = readish ? await tool.run(store, args) : await store.transact(() => tool.run(store, args), { actor: 'agent', atomic: true });
+    if (!readish) {
+      const p = store.recordProposal(name, args, before);
+      if (p && result && typeof result === 'object' && !Array.isArray(result)) {
+        const proposal = { id: p.id, status: 'pending', note: 'COLLABORATE mode: this change is playing now and waits for the musician to accept or reject it' };
+        return withMedia({ ...(result as Record<string, unknown>), proposal });
+      }
+    }
+    return withMedia(result);
   } catch (e) {
     if (e instanceof DryRun) return { ok: true, result: e.result };
     if (e instanceof ToolError) return { ok: false, error: e.message };

@@ -8,7 +8,7 @@
  * never a transaction held open across it, and finds its clip again by id
  * (slots move while a stretch or render runs).
  */
-import { audioBars, guessBpm, MAX_SAMPLE_FRAMES, PPQ, resample, SAMPLE_RATE as STORE_RATE, SCENES, TICKS_PER_BAR, type Clip, type Project } from '@wubl/engine';
+import { audioBars, guessBpm, MAX_SAMPLE_FRAMES, PPQ, resample, sampleId, SAMPLE_RATE as STORE_RATE, SCENES, TICKS_PER_BAR, type Clip, type Project } from '@wubl/engine';
 import type { Store } from './state.svelte.ts';
 import { bounceTarget, clipName, findClip, takePlacement, trimSilence, type TakePlace, needsStretch, stretchReady, newAudioClip, patchAudio, placeAudioClip, samplesUsed, sliceClip, slicePoints, stretchRatio, withStretched, type AudioPatch, type BounceWhat, type SliceMode } from './audio-clips.ts';
 import { autoKeymap, normalizeKeymap, type AutoSample, type Keymap } from '@wubl/engine';
@@ -115,7 +115,7 @@ export class AudioWork {
   async refreshSamples(): Promise<void> {
     const all = await listSamples();
     this.infos = new Map(all.map((x) => [x.id, x]));
-    this.s.samples = all.filter((x) => !x.derived);
+    this.s.samples = all.filter((x) => !x.derived && !x.candidate);
     this.s.sampleUsage = await sampleUsage();
   }
 
@@ -633,7 +633,7 @@ export class AudioWork {
    * An edited copy of a stored sample (trim, snap, fades, normalise, pitch shift keeping the length, reverse), stored
    * and measured like an import; the source is kept. With `into`, the audio clip there switches to the copy.
    */
-  async editSample(id: string, ops: EditOps, opts: { name?: string; into?: { track: number; slot: number } } = {}): Promise<EditResult> {
+  async editSample(id: string, ops: EditOps, opts: { name?: string; into?: { track: number; slot: number }; candidate?: { commission: string; candidate: string } } = {}): Promise<EditResult> {
     const src = await getSample(id);
     if (!src) return this.refuse('the sample is not on this machine');
     const how = describeOps(ops);
@@ -641,7 +641,9 @@ export class AudioWork {
     try { out = await applyEdits(src, ops, async (pcm, r) => (await stretchPcm(pcm, r)).pcm); } catch (e) { return this.refuse(`edit failed: ${errText(e)}`); }
     if (out.length < 2) return this.refuse('the edit left nothing (all silence?)');
     const from = this.infos.get(id);
-    const put = await putSample(out, opts.name ?? `${from?.name ?? 'sample'} (${how})`.slice(0, 64), { editOf: { from: id, how }, ...(from?.about ? { about: from.about } : {}) });
+    // Generated audio keeps its provenance through edits, with the edit added to its history.
+    const generated = from?.generated ? { ...from.generated, content_hash: await sampleId(out), processing_history: [...from.generated.processing_history, { op: how, at: new Date().toISOString(), from: id }] } : undefined;
+    const put = await putSample(out, opts.name ?? `${from?.name ?? 'sample'} (${how})`.slice(0, 64), { editOf: { from: id, how }, ...(from?.about ? { about: from.about } : {}), ...(generated ? { generated } : {}), ...(opts.candidate ? { candidate: opts.candidate } : {}) });
     if (!put.ok) return this.refuse(put.reason);
     this.infos.set(put.id, put.info);
     await this.measure(put.id);

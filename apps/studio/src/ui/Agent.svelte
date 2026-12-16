@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Store } from '../state.svelte.ts';
   import AgentMode from './AgentMode.svelte';
+  import Proposals from './Proposals.svelte';
   import { agentPanel } from '../agent/state.svelte.ts';
   import type { AgentEntry } from '../agent/claude.ts';
   import { modelOf, STATUS_LABEL, usable, type Connection } from '../agent/connections.ts';
@@ -297,6 +298,8 @@
         </div>
       {/if}
     </div>
+
+    <Proposals {store} />
 
     <div class="compose">
       {#if picker}

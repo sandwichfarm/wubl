@@ -7,14 +7,16 @@
  * so background-tab timer throttling stays out of the audio path.
  */
 import { LevelWindow } from './levels.ts';
-import { LiveFifo, MASTER_CHAIN, MixGraph, RETURN_A, RINGS, Scheduler, SidechainRouter, TICKS_PER_BAR, allChains, chainEffects, compileTempo, dbToGain, encodeWav, findModule, frameAt, isTrackChain, mergeEvents, mixDirect, mixAutoKey, mixPlan, mixInto, mixRamp, mixStrip, newId, projectGains, resample, SAMPLE_RATE as STORE_RATE, resolveSidechains, songFrame, type BlockPlan, type DeviceRef, type MixPlan, type Project, type RoutingGains, type SongAnchor, type Track } from '@wubl/engine';
-import { DeviceHost, isNappletAddress, resolveDevice, type DeviceHandle, type ResolvedDevice } from '@wubl/host';
+import { DelayBank, isReturn, mixLatency, NO_LATENCY, returnsOf, slotActive, slotInput, slotOutput, StripBank, type MixLatency, type SlotMs, type StripSettings,
+  LiveFifo, MASTER_CHAIN, MixGraph, RETURN_A, RINGS, Scheduler, SidechainRouter, TICKS_PER_BAR, allChains, chainEffects, compileTempo, dbToGain, encodeWav, findModule, frameAt, isTrackChain, mergeEvents, mixDirect, mixAutoKey, mixPlan, mixInto, mixRamp, mixStrip, newId, projectGains, resample, SAMPLE_RATE as STORE_RATE, resolveSidechains, songFrame, type BlockPlan, type DeviceRef, type MixPlan, type Project, type RoutingGains, type SongAnchor, type Track } from '@wubl/engine';
+import { DeviceHost, isNappletAddress, resolveDevice, verifyDevice, type DeviceHandle, type ResolvedDevice } from '@wubl/host';
 import { validTorusAction, type TorusSnapshot, type TorusAction, checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type DeviceEvent, type Encoding, type Hello } from '@wubl/protocol';
 import { audioBackend, SAMPLE_RATE, BLOCK, type AudioEvent } from './backend.ts';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import { QuietPeriods } from './quiet.ts';
 import type { Driver } from '../bench/driver.ts';
-import { isLocalKind, loadLocalModule } from '../modules.ts';
+import { isLocalKind, loadAddressCopy, loadLocalModule, saveAddressCopy, type AddressCopy } from '../modules.ts';
+import { MAX_MODULE_BYTES } from '../song-file.ts';
 import { getSample } from '../samples.ts';
 import { trackSamples } from '../audio-clips.ts';
 
@@ -50,10 +52,38 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export type Tap = 'master' | 'post-fader' | 'post-fx';
 export interface RenderOut { readonly only: ReadonlySet<number> | null; readonly tap?: Tap }
 /** Raw output of an offline render, at the studio rate: `pcm[i]` is interleaved stereo for `outs[i]`, `frames` long; the first `bodyFrames` are the song, the rest the tail. */
-export interface Rendered { readonly pcm: Float32Array[]; readonly frames: number; readonly bodyFrames: number; readonly sampleRate: number }
+export interface Rendered {
+  readonly pcm: Float32Array[];
+  readonly frames: number;
+  readonly bodyFrames: number;
+  readonly sampleRate: number;
+  /** Modules the render went without (stopped, not ready, or never loaded): their chain is silence or passes dry. */
+  readonly skipped: readonly SkippedModule[];
+}
+/** A module an offline render could not use, and why. `track` is the chain (tracks, then returns, then the master chain). */
+export interface SkippedModule { readonly id: string; readonly kind: string; readonly track: number; readonly slot: number; readonly why: 'stopped' | 'not ready' | 'not loaded'; readonly error?: string }
 export type RenderWhat = readonly { row: number; bars: number }[] | { readonly startTick?: number; readonly endTick: number };
 
 export type DeviceStatus = 'loading' | 'streaming' | 'starved' | 'stopped';
+
+/**
+ * A module's health. running: blocks are coming back; not answering: ready, asked for blocks, none in the last
+ * second; idle: ready, but nothing asks it for blocks (audio off, or an effect behind a stopped instrument); stopped: with the
+ * error; loading; missing: not in the project.
+ */
+export interface ModuleHealth {
+  readonly id: string;
+  readonly kind: string;
+  readonly track: number;
+  readonly slot: number;
+  readonly title: string;
+  readonly state: 'running' | 'not answering' | 'idle' | 'stopped' | 'loading' | 'missing';
+  readonly error?: string;
+  readonly blocks: number;
+  readonly last_block_ms: number | null;
+  readonly answering: boolean | null;
+  readonly restarts: number;
+}
 
 export interface DeviceInfo {
   readonly instanceId: string;
@@ -64,7 +94,17 @@ export interface DeviceInfo {
   status: DeviceStatus;
   hello: Hello | null;
   error?: string;
+  /** Something to know about a running module: it plays the copy saved with the song (its address was unreachable). */
+  note?: string;
 }
+
+/** A module loaded by address, verified; `fromCopy` when its bytes came from the kept copy, not the network. */
+export type AddressDevice = ResolvedDevice & { readonly fromCopy?: boolean };
+
+/** What a running module loaded from its copy says, on its card and in the status bar. */
+export const FROM_COPY_NOTE = 'plays the copy saved with the song: its address could not be reached';
+
+const blobBytes = (blobs: ReadonlyMap<string, Uint8Array>) => [...blobs.values()].reduce((n, b) => n + b.byteLength, 0);
 
 interface Session {
   info: DeviceInfo;
@@ -73,6 +113,9 @@ interface Session {
   ready: boolean;
   outstanding: number;
   lastReply: number;
+  /** Blocks this instance has returned, and when the last came (health checks). */
+  blocks: number;
+  lastBlockAt: number;
   /** Samples sent to this instance (`sample.load`), kept across configure, gone with the session on reload. */
   sent: Set<string>;
   /** The track's slots last checked for samples. */
@@ -88,6 +131,10 @@ interface ChainJob {
   readonly playing: boolean;
   readonly fxEvents: DeviceEvent[][];
   stage: number;
+  /** Latency compensation in force when the block was dispatched. */
+  readonly lat: MixLatency;
+  /** The current stage's slot is shaped by the shell (mid/side, blend): its dry input and settings. */
+  slot?: { readonly dry: Float32Array; readonly ms?: SlotMs; readonly mix?: number } | null;
 }
 
 export interface Meters {
@@ -111,8 +158,14 @@ export class Studio {
   readonly devices = new Map<string, Session>();
   /** Devices that could not be mounted (unknown, unresolvable, failed to start), shown as Stopped. */
   readonly failed = new Map<string, DeviceInfo>();
-  /** Instances whose frame is mounting right now; a second sync must not mount them again. */
-  private readonly mounting = new Set<string>();
+  /** Instances whose frame is mounting right now; a second sync must not mount them again, but waits for it. */
+  private readonly mounting = new Map<string, Promise<void>>();
+  /** Automatic restarts per instance (times), so a module that keeps failing is left stopped. */
+  private readonly restarts = new Map<string, number[]>();
+  /** What happened to modules lately: stops, automatic restarts and their outcome (newest last, at most 24). */
+  readonly healthLog: { at: number; id: string; kind: string; track: number; slot: number; what: 'stopped' | 'restarted' | 'gave up' | 'recovered'; reason: string }[] = [];
+  /** When the watchdog last ran (to tell our own stalls from a module's). */
+  private lastWatch = 0;
   meters: Meters = { peaks: Array(RINGS).fill(0), master: [0, 0], starved: Array(RINGS).fill(0) };
   horizonMs = H_MIN;
   /** Locked horizon (ms) or null for adaptive. */
@@ -126,6 +179,15 @@ export class Studio {
   xruns = 0;
   incPerSec = 0;
   exporting = false;
+  /** Blocks live playback could not dispatch (each is a gap, not a stop), and when the last error was logged. */
+  lostBlocks = 0;
+  private lastDispatchError = 0;
+  /** While exporting: the modules the render had to go without (by instance id). */
+  private renderSkipped = new Map<string, SkippedModule>();
+  /** While exporting: modules that stopped during the render; they get their automatic restart once it ends. */
+  private stoppedWhileExporting: { s: Session; reason: string }[] = [];
+  /** While exporting: set when a module stops, so the render ends at once with that reason. */
+  private exportAbort: Error | null = null;
   /** Metronome on/off: clicks are mixed in the worklet after the master gain while the transport plays. Never in export. */
   metronome = false;
   private jobs = new Map<string, ChainJob>();
@@ -136,7 +198,14 @@ export class Studio {
   private incCount = 0;
   private incWindowStart = 0;
   private readonly listeners = new Set<Listener>();
-  private exportSink: ((track: number, t0: number, pcm: Float32Array) => void) | null = null;
+  /** While exporting: each chain's block as the mixer would get it (`pcm`), and its chain output before the strip (`raw`). */
+  private exportSink: ((track: number, t0: number, pcm: Float32Array, raw: Float32Array) => void) | null = null;
+  /** Strip filters and width, per strip id (applied to a chain's output before the mixer and the bus sums). */
+  private readonly strips = new StripBank(SAMPLE_RATE);
+  /** Dry paths of shaped effect slots (mid/side, blend), delayed by their effect's latency, per instance. */
+  private readonly slotDry = new DelayBank();
+  /** Latency compensation for the current project and devices (recomputed with the gains). */
+  private latency: MixLatency = NO_LATENCY;
   /** Renders of sidechained instruments waiting for their source track's block. */
   private readonly sidechains = new SidechainRouter();
   /** Sums the tracks into the returns and, with a live master chain, the whole mix (render-ahead, like the effects). */
@@ -155,7 +224,7 @@ export class Studio {
   /** The song anchor in force at the end of the last block (a frozen track plays on from it). */
   private songCarry: SongAnchor | null = null;
   /** Per (bus chain, t0): the param events its effects get, and the block's transport. */
-  private readonly busPlans = new Map<string, { readonly frames: number; readonly bpm: number; readonly playing: boolean; readonly fxEvents: DeviceEvent[][] }>();
+  private readonly busPlans = new Map<string, { readonly frames: number; readonly bpm: number; readonly playing: boolean; readonly fxEvents: DeviceEvent[][]; readonly lat: MixLatency }>();
   live: LiveState = 'off';
   /** Peak of the live input over the last capture chunk, 0..1. */
   liveLevel = 0;
@@ -235,6 +304,7 @@ export class Studio {
 
   pushGains(): void {
     const plan = this.plan;
+    this.latency = mixLatency(this.project, (c) => this.chainLatency(c));
     this.audio.send({ t: 'gains', gains: this.gains.rings, master: dbToGain(this.project.masterVolume ?? 0), direct: plan.direct });
     const sources = new Set(this.sources());
     const mask = Array.from({ length: RINGS }, (_, i) => {
@@ -243,6 +313,43 @@ export class Studio {
       return plan.returns[i - RETURN_A] ? 1 : 0;
     });
     this.audio.send({ t: 'expectTracks', mask });
+  }
+
+  /**
+   * The latency of chain `chain` (frames): the sum of the latencies declared by its live devices (the instrument
+   * and the effects that are not bypassed, mounted and ready). A frozen track has none (its audio is aligned when
+   * it is rendered), nor has a track that does not play.
+   */
+  chainLatency(chain: number): number {
+    const p = this.project;
+    let first = 1;
+    if (isTrackChain(chain)) {
+      const t = p.tracks[chain];
+      if (!t || t.frozen) return 0;
+      if (!t.group) {
+        if (!t.instrument || !this.isReady(chain, 0)) return 0;
+        first = 0;
+      }
+    }
+    const effects = chainEffects(p, chain);
+    if (!effects) return 0;
+    let sum = 0;
+    for (let k = first; k <= effects.length; k++) {
+      if (k > 0 && effects[k - 1]!.bypass) continue;
+      const s = this.sessionAt(chain, k);
+      if (s && s.ready && s.info.status !== 'stopped') sum += s.info.hello?.latency ?? 0;
+    }
+    return sum;
+  }
+
+  /** The whole mix's latency at the master (frames): what compensation delays the earliest strips by. */
+  get mixLatency(): number { return this.latency.total; }
+
+  /** A strip's tone and width settings (tracks, groups, returns; the master chain has none). */
+  private stripOf(ring: number): { readonly id: string; readonly s?: StripSettings } {
+    if (isTrackChain(ring)) { const t = this.project.tracks[ring]; return { id: t?.id ?? `t${ring}`, s: t }; }
+    if (isReturn(ring)) { const b = returnsOf(this.project)[ring - RETURN_A]; return { id: b?.id ?? `r${ring}`, s: b }; }
+    return { id: 'master' };
   }
 
   /** Track rings that deliver a chain output each block: an instrument that is ready, or a frozen track's audio. */
@@ -363,7 +470,17 @@ export class Studio {
     let guard = 0;
     while (this.scheduler.frontier < target && guard++ < 64) {
       const plan = this.scheduler.next();
-      this.dispatch(plan);
+      try {
+        this.dispatch(plan);
+      } catch (e) {
+        // One block that can't be dispatched is lost (a gap), never the engine: the next block tries afresh. Said
+        // once a second at most, so a fault that repeats is visible without flooding the console.
+        this.lostBlocks++;
+        const now = performance.now();
+        if (now - this.lastDispatchError > 1000) { this.lastDispatchError = now; console.error(`[wubl] a block could not be dispatched (${this.lostBlocks} lost so far)`, e); }
+        this.jobs.forEach((j, k) => { if (j.t0 === plan.t0) this.jobs.delete(k); });
+        continue;
+      }
       // The worklet drops duplicates (same frame) and clicks already in the past.
       if (this.metronome && plan.playing) for (const b of plan.beats) this.audio.send({ t: 'click', at: b.frame, accent: b.accent });
     }
@@ -404,22 +521,25 @@ export class Studio {
     const insts = this.project.tracks.map((t, track) => {
       if (!t.instrument || t.frozen || t.group) return undefined;
       const s = this.sessionAt(track, 0);
-      return s && s.ready && s.info.status !== 'stopped' ? s : undefined;
+      if (s && s.ready && s.info.status !== 'stopped') return s;
+      if (this.exporting) this.skip(t.instrument.id, t.instrument.kind, track, 0, s);
+      return undefined;
     });
     const sources = resolveSidechains(this.project);
     const graph = this.plan;
+    const lat = this.latency;
     const delivering = this.project.tracks.flatMap((t, i) => (t.frozen && !t.group ? [i] : insts[i] ? [i] : []));
     if (graph.busy) {
       for (const chain of [...graph.groups, ...graph.returns.flatMap((on, r) => (on ? [RETURN_A + r] : [])), ...(graph.masterRing ? [MASTER_CHAIN] : [])]) {
         const fx = chainEffects(this.project, chain) ?? [];
-        this.busPlans.set(`${chain}:${plan.t0}`, { frames: plan.frames, bpm: plan.bpm, playing: plan.playing, fxEvents: fx.map((e) => plan.params.get(e.id) ?? []) });
+        this.busPlans.set(`${chain}:${plan.t0}`, { frames: plan.frames, bpm: plan.bpm, playing: plan.playing, fxEvents: fx.map((e) => plan.params.get(e.id) ?? []), lat });
       }
-      this.buses.open(plan.t0, plan.frames, delivering, graph, g0, g1);
+      this.buses.open(plan.t0, plan.frames, delivering, graph, g0, g1, lat);
     }
     this.project.tracks.forEach((t, track) => {
       if (t.frozen && !t.group) {
         // A frozen track plays its rendered audio: no module renders. Its chain output is ready now.
-        this.chainDone({ track, t0: plan.t0, frames: plan.frames, bpm: plan.bpm, playing: plan.playing, fxEvents: [], stage: 0 }, this.frozenBlock(track, plan, carry));
+        this.chainDone({ track, t0: plan.t0, frames: plan.frames, bpm: plan.bpm, playing: plan.playing, fxEvents: [], stage: 0, lat }, this.frozenBlock(track, plan, carry));
         return;
       }
       const inst = insts[track];
@@ -436,7 +556,7 @@ export class Studio {
         const ons = events.reduce((n, e) => n + (e.kind === 'on' ? 1 : 0), 0);
         for (const w of this.levelTaps) w.noteOns(track, ons);
       }
-      this.jobs.set(`${track}:${plan.t0}`, { track, t0: plan.t0, frames: plan.frames, bpm: plan.bpm, playing: plan.playing, fxEvents, stage: 0 });
+      this.jobs.set(`${track}:${plan.t0}`, { track, t0: plan.t0, frames: plan.frames, bpm: plan.bpm, playing: plan.playing, fxEvents, stage: 0, lat });
       const render = { t0: plan.t0, frames: plan.frames, events, bpm: plan.bpm, playing: plan.playing };
       // Sidechains go only to an instrument that declared one.
       const src = inst.info.hello?.sidechain ? sources[track] : null;
@@ -462,12 +582,24 @@ export class Studio {
     this.busPlans.delete(key);
     const frames = plan?.frames ?? pcm.length / 2;
     if (!this.exporting) for (const w of this.levelTaps) w.input(chain, pcm);
-    const job: ChainJob = { track: chain, t0, frames, bpm: plan?.bpm ?? this.project.bpm, playing: plan?.playing ?? false, fxEvents: plan?.fxEvents ?? [], stage: 0 };
+    const job: ChainJob = { track: chain, t0, frames, bpm: plan?.bpm ?? this.project.bpm, playing: plan?.playing ?? false, fxEvents: plan?.fxEvents ?? [], stage: 0, lat: plan?.lat ?? this.latency };
     const next = this.nextStage(chain, 0);
     if (!next) { this.chainDone(job, pcm); return; }
     this.jobs.set(key, job);
-    job.stage = next.info.slot;
-    this.sendRender(next, { t0, frames, events: job.fxEvents[job.stage - 1] ?? [], bpm: job.bpm, playing: job.playing, input: pcm });
+    this.sendStage(next, job, pcm);
+  }
+
+  /**
+   * Send effect `s` its input for `job`'s block. A slot in mid/side mode gets only the mid (or the side) on both
+   * channels; a shaped slot (mid/side, blend) keeps its dry input in the job for `onBlock`. Any other slot gets
+   * `input` as it is.
+   */
+  private sendStage(s: Session, job: ChainJob, input: Float32Array): void {
+    job.stage = s.info.slot;
+    const ref = chainEffects(this.project, job.track)?.[job.stage - 1];
+    const shaped = !!ref && slotActive(ref.ms, ref.mix);
+    job.slot = shaped ? { dry: input, ...(ref.ms ? { ms: ref.ms } : {}), ...(ref.mix !== undefined ? { mix: ref.mix } : {}) } : null;
+    this.sendRender(s, { t0: job.t0, frames: job.frames, events: job.fxEvents[job.stage - 1] ?? [], bpm: job.bpm, playing: job.playing, input: shaped ? slotInput(input, job.frames, ref.ms) : input });
   }
 
   private sendRender(s: Session, r: { t0: number; frames: number; events: readonly DeviceEvent[]; bpm: number; playing: boolean; input?: Float32Array; sidechain?: Float32Array }): void {
@@ -485,6 +617,8 @@ export class Studio {
   private onBlock(s: Session, m: Record<string, unknown>): void {
     s.outstanding = Math.max(0, s.outstanding - 1);
     s.lastReply = performance.now();
+    s.blocks++;
+    s.lastBlockAt = s.lastReply;
     this.incCount++;
     const t0 = Number(m.t0);
     const frames = Number(m.frames);
@@ -495,26 +629,40 @@ export class Studio {
     const key = `${s.info.track}:${t0}`;
     const job = this.jobs.get(key);
     if (!job || job.stage !== s.info.slot) return; // stale (chain changed mid-flight)
-    if (!this.exporting) for (const w of this.levelTaps) w.stage(job.track, job.stage, pcm);
+    let out: Float32Array = pcm;
+    if (job.slot) {
+      // A shaped slot: decode mid/side against the dry (delayed by the effect's latency), then blend.
+      const dry = this.slotDry.process(s.info.instanceId, t0, job.slot.dry, frames, s.info.hello?.latency ?? 0) ?? job.slot.dry;
+      out = slotOutput(pcm, dry, frames, job.slot.ms, job.slot.mix);
+      job.slot = null;
+    }
+    if (!this.exporting) for (const w of this.levelTaps) w.stage(job.track, job.stage, out);
     const next = this.nextStage(job.track, job.stage);
     if (next) {
-      job.stage = next.info.slot;
-      this.sendRender(next, { t0, frames, events: job.fxEvents[job.stage - 1] ?? [], bpm: job.bpm, playing: job.playing, input: pcm });
+      this.sendStage(next, job, out);
       return;
     }
     this.jobs.delete(key);
-    this.chainDone(job, pcm);
+    this.chainDone(job, out);
   }
 
-  /** A chain's output for a block: to its listeners (sidechains, buses) and to its mixer ring. */
+  /**
+   * A chain's output for a block: to its listeners (sidechains, buses) and to its mixer ring. The chain output
+   * (`pcm`) goes to the level taps, the sidechains and the export's post-fx tap; the strip's filters and width
+   * then apply, and that goes to the bus sums and (delayed by its edge to the master, for a strip the mixer sums
+   * itself) to the mixer ring.
+   */
   private chainDone(job: ChainJob, pcm: Float32Array): void {
     const t0 = job.t0;
     if (!this.exporting) for (const w of this.levelTaps) w.output(job.track, pcm);
     // The chain output, pre-fader, to the instruments sidechained to this track (a copy: the block is transferred below).
     if (isTrackChain(job.track) && this.sidechains.wants(job.track, t0)) this.sidechains.deliver(job.track, t0, pcm.slice());
-    if (this.buses.wants(job.track, t0)) this.buses.done(job.track, t0, pcm.slice());
-    if (this.exportSink) { this.exportSink(job.track, t0, pcm); return; }
-    const data = pcm.buffer.byteLength === pcm.byteLength ? pcm : pcm.slice();
+    const strip = this.stripOf(job.track);
+    const out = this.strips.process(strip.id, t0, pcm, job.frames, strip.s);
+    if (this.buses.wants(job.track, t0)) this.buses.done(job.track, t0, out.slice());
+    const ring = this.plan.direct[job.track] ? this.buses.delayDirect(job.track, t0, out, job.frames, job.lat) : out;
+    if (this.exportSink) { this.exportSink(job.track, t0, ring, pcm); return; }
+    const data = ring.buffer.byteLength === ring.byteLength ? ring : ring.slice();
     this.audio.send({ t: 'blk', track: job.track, t0, data });
   }
 
@@ -526,15 +674,41 @@ export class Studio {
       if (effects[k - 1]!.bypass) continue;
       const s = this.sessionAt(track, k);
       if (s && s.ready && s.info.status !== 'stopped') return s;
+      if (this.exporting) this.skip(effects[k - 1]!.id, effects[k - 1]!.kind, track, k, s);
     }
     return undefined;
   }
 
+  /** The module asked for blocks that has answered least recently ("KIND on track N"), if any is waited on. */
+  private slowest(): string | null {
+    let worst: Session | null = null;
+    for (const s of this.devices.values()) if (s.outstanding > 0 && (!worst || s.lastReply < worst.lastReply)) worst = s;
+    return worst ? `${worst.info.hello?.name ?? worst.info.kind} on ${chainLabel(worst.info.track)}` : null;
+  }
+
+  /** While exporting: note a module the render goes without (once per module). */
+  private skip(id: string, kind: string, track: number, slot: number, s: Session | undefined): void {
+    if (this.renderSkipped.has(id)) return;
+    const f = this.failed.get(id);
+    const why: SkippedModule['why'] = !s ? 'not loaded' : s.info.status === 'stopped' ? 'stopped' : 'not ready';
+    const error = s?.info.error ?? f?.error;
+    this.renderSkipped.set(id, { id, kind, track, slot, why, ...(error ? { error } : {}) });
+  }
+
   private watchdog(now: number): void {
+    // Our own stall (mounting frames, a long task) delays every reply alike: not the modules' fault.
+    const stall = this.lastWatch ? now - this.lastWatch : 0;
+    this.lastWatch = now;
+    if (stall > 250) for (const s of this.devices.values()) s.lastReply = Math.max(s.lastReply, now - 100);
+    // While frames are mounting the page is busy: give modules longer before calling them dead.
+    const limit = this.mounting.size ? WATCHDOG_MS * 4 : WATCHDOG_MS;
     for (const s of this.devices.values()) {
       if (!s.ready || s.info.status === 'stopped' || s.outstanding === 0) continue;
       const silentFor = now - s.lastReply;
-      if (silentFor > WATCHDOG_MS) this.stopDevice(s, `no audio for ${Math.round(silentFor)} ms`);
+      // An offline render queues many blocks on every module at once, and a slow module takes a while to work
+      // through them: that is not a dead module. The render keeps its own deadlines and says which part is late.
+      if (this.exporting) continue;
+      if (silentFor > limit) this.stopDevice(s, `no audio for ${Math.round(silentFor)} ms`);
       else if (silentFor > (this.horizonLock ?? this.horizonMs)) s.info.status = 'starved';
     }
     // Drop chain jobs that can never complete (older than the audible frame).
@@ -556,6 +730,13 @@ export class Studio {
     console.warn(`[wubl] ${s.info.kind} on track ${s.info.track + 1} stopped: ${reason}`);
     this.pushGains();
     this.emit();
+    if (!this.exporting) this.autoRecover(s, reason);
+    else {
+      this.stoppedWhileExporting.push({ s, reason });
+      // The rest of the render would be missing this module's sound: stop it now and say which, rather than hand back
+      // audio that looks whole.
+      this.exportAbort ??= new Error(`${s.info.hello?.name ?? s.info.kind} on ${chainLabel(s.info.track)} stopped during the render (${reason}); nothing was rendered`);
+    }
   }
 
   // ---------------------------------------------------------------- devices
@@ -568,7 +749,7 @@ export class Studio {
       c.effects.forEach((fx, i) => wanted.set(fx.id, { ref: fx, track: c.chain, slot: i + 1 }));
     }
     for (const [id, s] of this.devices) {
-      if (!wanted.has(id)) { s.handle.close(); this.devices.delete(id); this.sidechains.failTrack(s.info.track); }
+      if (!wanted.has(id)) { this.devices.delete(id); s.handle.close(); this.sidechains.failTrack(s.info.track); }
     }
     for (const id of this.failed.keys()) if (!wanted.has(id)) this.failed.delete(id);
     const mounts: Promise<void>[] = [];
@@ -576,7 +757,7 @@ export class Studio {
       let existing = this.devices.get(id);
       // Same instance, other code (a patched module, or the undo of a patch): start the new code in its place.
       if (existing && existing.info.kind !== w.ref.kind) {
-        existing.handle.close(); this.devices.delete(id); this.sidechains.failTrack(existing.info.track);
+        this.devices.delete(id); existing.handle.close(); this.sidechains.failTrack(existing.info.track);
         existing = undefined;
       }
       if (existing) {
@@ -584,9 +765,12 @@ export class Studio {
         (existing.info as { track: number }).track = w.track; (existing.info as { slot: number }).slot = w.slot;
         continue;
       }
-      if (this.mounting.has(id)) continue;
-      this.mounting.add(id);
-      mounts.push(this.mountDevice(w.ref, w.track, w.slot).finally(() => this.mounting.delete(id)));
+      const inflight = this.mounting.get(id);
+      // Mounting already (another sync, a reload): wait for that one rather than reporting done before it is.
+      if (inflight) { mounts.push(inflight); continue; }
+      const m = this.mountDevice(w.ref, w.track, w.slot).finally(() => this.mounting.delete(id));
+      this.mounting.set(id, m);
+      mounts.push(m);
     }
     this.emit();
     // A sampler that moved to another track needs that track's samples.
@@ -607,23 +791,164 @@ export class Studio {
   async reload(instanceId: string): Promise<void> {
     this.failed.delete(instanceId);
     const s = this.devices.get(instanceId);
-    if (s) { s.handle.close(); this.devices.delete(instanceId); this.sidechains.failTrack(s.info.track); }
+    if (s) { this.devices.delete(instanceId); s.handle.close(); this.sidechains.failTrack(s.info.track); }
     await this.syncDevices();
   }
 
-  /** Devices resolved from napplet addresses this session (address → verified bytes). */
-  private readonly resolved = new Map<string, Promise<ResolvedDevice>>();
+  /**
+   * Reload a module and check it really runs again: it must reach ready and then answer render requests (blocks
+   * coming back), not just mount. `answering` is null when the audio engine is not asking for blocks (audio off),
+   * so it cannot be told.
+   */
+  async reloadVerified(instanceId: string, ms = 8000): Promise<ModuleHealth> {
+    await this.reload(instanceId);
+    return this.verify(instanceId, ms);
+  }
 
-  /** Resolve (once) and verify a device published as a napplet. Cached by normalised address. */
-  resolveAddress(address: string): Promise<ResolvedDevice> {
+  /** Wait for a module to be ready, then for blocks to come back from it. */
+  async verify(instanceId: string, ms = 4000): Promise<ModuleHealth> {
+    const end = performance.now() + ms;
+    for (;;) {
+      const s = this.devices.get(instanceId);
+      if (s?.ready || s?.info.status === 'stopped' || this.failed.has(instanceId) || performance.now() > end) break;
+      await sleep(40);
+    }
+    const s = this.devices.get(instanceId);
+    if (s?.ready && s.info.status !== 'stopped') {
+      const from = s.blocks;
+      const until = Math.min(end, performance.now() + 1200);
+      while (performance.now() < until && s.blocks === from && (s.info.status as DeviceStatus) !== 'stopped' && this.devices.get(instanceId) === s) await sleep(40);
+    }
+    return this.healthOf(instanceId);
+  }
+
+  /** One module's state as the agent and the health panel read it. */
+  healthOf(instanceId: string): ModuleHealth {
+    const s = this.devices.get(instanceId), f = this.failed.get(instanceId);
+    const info = s?.info ?? f;
+    const ticking = performance.now() - this.lastWatch < 1000;
+    const since = s ? Math.round(performance.now() - s.lastBlockAt) : null;
+    const state: ModuleHealth['state'] = !info ? 'missing' : info.status === 'stopped' ? 'stopped' : !s?.ready ? 'loading'
+      : s.blocks > 0 && since !== null && since < 1000 ? 'running'
+      // Asked and silent is a fault; not asked (audio off, or nothing upstream feeds an effect) cannot be told.
+      : ticking && s.outstanding > 0 ? 'not answering' : 'idle';
+    return {
+      id: instanceId, kind: info?.kind ?? '', track: info?.track ?? -1, slot: info?.slot ?? -1, title: info?.hello?.name ?? info?.kind ?? '',
+      state, ...(info?.error ? { error: info.error } : {}), blocks: s?.blocks ?? 0, last_block_ms: since,
+      answering: state === 'idle' || state === 'loading' ? null : state === 'running',
+      restarts: (this.restarts.get(instanceId) ?? []).length,
+    };
+  }
+
+  /** Every module in the project, mounted or not. */
+  health(): ModuleHealth[] {
+    const ids: string[] = [];
+    for (const c of allChains(this.project)) { if (c.instrument) ids.push(c.instrument.id); c.effects.forEach((e) => ids.push(e.id)); }
+    return ids.map((id) => this.healthOf(id));
+  }
+
+  /**
+   * Reload modules one at a time (all stopped ones by default) and verify each: loading many frames at once stalls
+   * the page, and the stall itself used to stop the modules that were fine. Sequential is slower and reliable.
+   */
+  async recover(ids?: readonly string[]): Promise<ModuleHealth[]> {
+    const want = ids ?? this.health().filter((h) => h.state === 'stopped' || h.state === 'not answering').map((h) => h.id);
+    const out: ModuleHealth[] = [];
+    for (const id of want) {
+      const h = await this.reloadVerified(id);
+      this.log(id, h.state === 'running' || h.state === 'idle' ? 'recovered' : 'gave up', h.error ?? h.state);
+      out.push(h);
+    }
+    return out;
+  }
+
+  private log(id: string, what: Studio['healthLog'][number]['what'], reason: string): void {
+    const info = this.devices.get(id)?.info ?? this.failed.get(id);
+    this.healthLog.push({ at: Date.now(), id, kind: info?.kind ?? '', track: info?.track ?? -1, slot: info?.slot ?? -1, what, reason });
+    while (this.healthLog.length > 24) this.healthLog.shift();
+  }
+
+  /**
+   * A module stopped: restart it once on its own after a moment, unless it already restarted twice in the last
+   * minute (a module that keeps throwing stays stopped with its error, for a person or the agent to look at).
+   */
+  private autoRecover(s: Session, reason: string): void {
+    const id = s.info.instanceId;
+    this.log(id, 'stopped', reason);
+    if (/bad hello|not allowed in this slot|no common encoding|unknown device/.test(reason)) return; // will fail the same way
+    const now = performance.now();
+    const recent = (this.restarts.get(id) ?? []).filter((t) => now - t < 60000);
+    if (recent.length >= 2) { this.log(id, 'gave up', `stopped ${recent.length + 1} times in a minute: ${reason}`); return; }
+    this.restarts.set(id, [...recent, now]);
+    setTimeout(() => {
+      if (this.exporting || this.devices.get(id) !== s || s.info.status !== 'stopped' || !this.currentRef(id)) return;
+      void this.reloadVerified(id).then((h) => this.log(id, h.state === 'running' || h.state === 'idle' ? 'restarted' : 'gave up', h.error ?? h.state));
+    }, 400);
+  }
+
+  /** Devices resolved from napplet addresses this session (address → verified bytes). */
+  private readonly resolved = new Map<string, Promise<AddressDevice>>();
+
+  /** A module loaded by address started from its kept copy (once per address per session): the store flashes it. */
+  onFromCopy?: (title: string) => void;
+  private readonly toldCopy = new Set<string>();
+
+  /**
+   * Resolve (once) and verify a device published as a napplet. Cached by normalised address for the session.
+   *
+   * Policy for modules loaded by address:
+   *  1. The address comes first: the manifest from relays, the blobs from its servers, verified by kehto.
+   *     Every success keeps a copy here (signed event + blobs, `saveAddressCopy`) when its blobs fit under
+   *     MAX_MODULE_BYTES, so a later save can bundle it in the song file.
+   *  2. If that fails (offline, relays or blob servers gone, bytes that don't verify), the kept copy (from an
+   *     earlier resolve or from a song file) is verified offline with `verifyDevice`: the event must be the one
+   *     the address names, signed by its author, and every blob must match. Only then is it mounted, marked
+   *     `fromCopy`, and the module says it plays "the copy saved with the song".
+   *  3. With no copy, or a copy that fails, the module stays stopped with the network error (and why the copy
+   *     was refused).
+   * A result from the copy is cached for the session like any other: the address is tried again next session.
+   */
+  resolveAddress(address: string): Promise<AddressDevice> {
     const a = normalizeAddress(address);
     let p = this.resolved.get(a);
     if (!p) {
-      p = resolveDevice(a);
+      p = resolveDevice(a).then(
+        (r) => {
+          if (blobBytes(r.blobs) <= MAX_MODULE_BYTES) void saveAddressCopy(a, { title: r.title, event: { ...r.event }, blobs: r.blobs });
+          return r;
+        },
+        async (e: unknown) => {
+          const copy = await loadAddressCopy(a);
+          if (!copy) throw e;
+          try {
+            return { ...(await verifyDevice(a, copy)), fromCopy: true };
+          } catch (why) {
+            throw new Error(`${e instanceof Error ? e.message : String(e)}; the copy saved with the song was refused: ${why instanceof Error ? why.message : String(why)}`);
+          }
+        },
+      );
       this.resolved.set(a, p);
       p.catch(() => this.resolved.delete(a));
     }
     return p;
+  }
+
+  /**
+   * A copy of a module loaded by address for a song file to carry: the one resolved this session, else the one
+   * kept here, verified again (a copy kept from an opened song file is stored as it came). Null when there is none
+   * that verifies, or its blobs are over MAX_MODULE_BYTES.
+   */
+  async addressCopy(address: string): Promise<AddressCopy | null> {
+    const a = normalizeAddress(address);
+    let r: ResolvedDevice | null = null;
+    const session = this.resolved.get(a);
+    if (session) r = await session.catch(() => null);
+    if (!r) {
+      const kept = await loadAddressCopy(a);
+      if (kept) r = await verifyDevice(a, kept).catch(() => null);
+    }
+    if (!r || blobBytes(r.blobs) > MAX_MODULE_BYTES) return null;
+    return { title: r.title, event: { ...r.event }, blobs: r.blobs };
   }
 
   /** Last valid hello seen per device kind (bundled id or normalised address). */
@@ -805,7 +1130,7 @@ export class Studio {
 
   private async mountDevice(ref: DeviceRef, track: number, slot: number): Promise<void> {
     const info: DeviceInfo = { instanceId: ref.id, kind: ref.kind, track, slot, status: 'loading', hello: null };
-    let source: { html: string; title: string; hash: string };
+    let source: { html: string; title: string; hash: string; fromCopy?: boolean };
     let handle: DeviceHandle;
     try {
       const bundled = BUNDLED_DEVICES.find((d) => d.id === ref.kind);
@@ -825,12 +1150,17 @@ export class Studio {
       return;
     }
     this.failed.delete(ref.id);
+    if (source.fromCopy) {
+      info.note = FROM_COPY_NOTE;
+      const a = normalizeAddress(ref.kind);
+      if (!this.toldCopy.has(a)) { this.toldCopy.add(a); this.onFromCopy?.(source.title); }
+    }
     // Removed (an undo, a delete) while it was loading: don't keep an orphan running. Patched while it was
     // loading: drop the old code and mount the new.
     const now = this.currentRef(ref.id);
     if (!now) { handle.close(); return; }
     if (now.kind !== ref.kind) { handle.close(); setTimeout(() => void this.syncDevices(), 0); return; }
-    const s: Session = { info, handle, encoding: 'f32', ready: false, outstanding: 0, lastReply: performance.now(), sent: new Set() };
+    const s: Session = { info, handle, encoding: 'f32', ready: false, outstanding: 0, lastReply: performance.now(), blocks: 0, lastBlockAt: 0, sent: new Set() };
     this.devices.set(ref.id, s);
     this.emit();
     handle.onClosed((reason) => { if (this.devices.get(ref.id) === s) this.stopDevice(s, `channel closed: ${reason}`); });
@@ -1136,14 +1466,24 @@ export class Studio {
     const endTick = Array.isArray(what) ? 0 : (what as { endTick: number }).endTick;
     const startTick = Array.isArray(what) ? 0 : Math.max(0, (what as { startTick?: number }).startTick ?? 0);
     if (sequence.length === 0 && endTick <= startTick) throw new Error('nothing to export');
+    if (this.exporting) throw new Error('busy rendering');
+    // A stopped module would render as silence: restart the stopped ones first (each verified). Any still not
+    // running is listed in the result's `skipped`.
+    if (this.health().some((h) => h.state === 'stopped')) await this.recover();
     this.scheduler.stop();
     this.scheduler.panic();
     const horizonBefore = this.horizonMs;
     this.exporting = true;
+    this.renderSkipped = new Map();
+    this.stoppedWhileExporting = [];
+    this.exportAbort = null;
     this.jobs.clear();
     this.sidechains.failAll();
     this.buses.clear();
     this.busPlans.clear();
+    // The strips' and slots' state starts from silence, so a render is the same from the same start.
+    this.strips.clear();
+    this.slotDry.clear();
     this.quiet.begin();
     this.audio.send({ t: 'flush' });
     const live = this.scheduler;
@@ -1164,11 +1504,28 @@ export class Studio {
       this.sidechains.failAll();
       this.buses.clear();
       this.busPlans.clear();
+      this.strips.clear();
+      this.slotDry.clear();
       this.liveFifo?.clear();
       live.frontier = Math.max(live.frontier, Math.ceil((this.audibleFrame + this.leadFrames) / BLOCK) * BLOCK);
       this.quiet.end(live.frontier + this.leadFrames + SAMPLE_RATE);
       this.horizonMs = horizonBefore;
       this.lastStarveAt = performance.now();
+      // The render is over, failed or not: the live engine goes on as before. Modules that stopped meanwhile get
+      // the automatic restart they would have had in playback, and the others start the watchdog afresh.
+      const now = performance.now();
+      for (const s of this.devices.values()) { s.lastReply = Math.max(s.lastReply, now); s.outstanding = 0; }
+      const stopped = this.stoppedWhileExporting;
+      this.stoppedWhileExporting = [];
+      for (const { s, reason } of stopped) if (this.devices.get(s.info.instanceId) === s && s.info.status === 'stopped') this.autoRecover(s, reason);
+      // A module that never answered the render's fresh configure would sit unready (never asked for blocks, never
+      // watched) while looking alive: stop it, so it gets its restart like any other.
+      for (const [id, s] of this.devices) {
+        if (s.info.hello && !s.ready && s.info.status !== 'stopped' && !this.mounting.has(id)) {
+          this.readyWaiters.delete(id);
+          this.stopDevice(s, 'not ready again after a render');
+        }
+      }
     }
   }
 
@@ -1208,7 +1565,7 @@ export class Studio {
     // Blocks arrive in any order across rings; sum each block in ring order (as the worklet does),
     // so float rounding, and therefore the bytes, never depend on arrival order. The full mix with a
     // live master chain is that chain's ring alone, as the worklet plays it; stems never pass through it.
-    const pending = new Map<number, { pcm: (Float32Array | undefined)[]; n: number }>();
+    const pending = new Map<number, { pcm: (Float32Array | undefined)[]; raw: (Float32Array | undefined)[]; n: number }>();
     const flush = (idx: number) => {
       const row = pending.get(idx);
       if (!row) return;
@@ -1221,19 +1578,21 @@ export class Studio {
         row.pcm.forEach((pcm, ring) => {
           if (!pcm || !only.has(ring) || ring === MASTER_CHAIN) return;
           // A post-fx bounce taps the chain before the fader: unity gain. Post-fader follows the strip's automation.
-          if (tap === 'post-fx') mixInto(bufs[o]!, idx * BLOCK, pcm, 0, BLOCK, 1, 1);
+          // Post-fx is the chain output before the strip's filters and width (a frozen track gets those live).
+          if (tap === 'post-fx') mixInto(bufs[o]!, idx * BLOCK, row.raw[ring] ?? pcm, 0, BLOCK, 1, 1);
           else if (g) mixRamp(bufs[o]!, idx * BLOCK, pcm, 0, BLOCK, g[0].rings[ring * 2]!, g[0].rings[ring * 2 + 1]!, g[1].rings[ring * 2]!, g[1].rings[ring * 2 + 1]!);
           else mixInto(bufs[o]!, idx * BLOCK, pcm, 0, BLOCK, gains[ring * 2]!, gains[ring * 2 + 1]!);
         });
       });
     };
-    this.exportSink = (ring, t0, pcm) => {
+    this.exportSink = (ring, t0, pcm, raw) => {
       const idx = (t0 - base) / BLOCK;
       if (Number.isInteger(idx) && idx >= 0 && idx < blocks) {
         let row = pending.get(idx);
-        if (!row) { row = { pcm: [], n: 0 }; pending.set(idx, row); }
+        if (!row) { row = { pcm: [], raw: [], n: 0 }; pending.set(idx, row); }
         if (!row.pcm[ring]) row.n++;
         row.pcm[ring] = pcm;
+        row.raw[ring] = raw;
         if (row.n >= perBlock) flush(idx);
       }
       received++;
@@ -1256,18 +1615,26 @@ export class Studio {
       if (b % 32 === 0) onProgress?.(b / blocks);
       // Keep the devices' queues short: at most 32 blocks in flight per track.
       const deadline = performance.now() + 5000;
+      if (this.exportAbort) throw this.exportAbort;
       while ((b + 1) * perBlock - received > 32 * Math.max(1, perBlock)) {
-        if (performance.now() > deadline) throw new Error('a device stopped answering during export');
+        if (this.exportAbort) throw this.exportAbort;
+        if (performance.now() > deadline) throw new Error(`a module stopped answering during the render (no block back for 5 s${this.slowest() ? `; waiting longest on ${this.slowest()}` : ''})`);
         await new Promise((r) => setTimeout(r, 0));
       }
     }
     const deadline = performance.now() + 10000;
-    while (received < blocks * perBlock && performance.now() < deadline) await new Promise((r) => setTimeout(r, 5));
+    while (received < blocks * perBlock && performance.now() < deadline && !this.exportAbort) await new Promise((r) => setTimeout(r, 5));
+    if (this.exportAbort) throw this.exportAbort;
+    // Never hand back a render with holes in it as if it were whole: say which chains did not come back.
+    if (received < blocks * perBlock) {
+      const missing = this.sources().filter((i) => ![...pending.values()].every((row) => row.pcm[i])).map((i) => `${i + 1} ${project.tracks[i]?.name ?? ''}`.trim());
+      throw new Error(`the render is incomplete: ${blocks * perBlock - received} of ${blocks * perBlock} blocks never came back${missing.length ? ` (from ${missing.join(', ')})` : ''}; a module stopped answering`);
+    }
     for (const idx of [...pending.keys()].sort((x, y) => x - y)) flush(idx);
     // Master gain after the strip sum, as the worklet applies it (same float32 rounding).
     // Bounce taps (post-fader, post-fx) leave the master out.
     if (master !== 1) bufs.forEach((out, o) => { if ((outs[o]!.tap ?? 'master') === 'master') for (let i = 0; i < out.length; i++) out[i] = out[i]! * master; });
-    return { pcm: bufs.map((out) => out.subarray(0, total * 2)), frames: total, bodyFrames: songEnd - base, sampleRate: SAMPLE_RATE };
+    return { pcm: bufs.map((out) => out.subarray(0, total * 2)), frames: total, bodyFrames: songEnd - base, sampleRate: SAMPLE_RATE, skipped: [...this.renderSkipped.values()] };
   }
 }
 
@@ -1278,4 +1645,11 @@ function encodeI16(pcm: Float32Array): string {
   let s = '';
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
+}
+
+/** A chain as people name it: "track 3", "return A", "the master chain". */
+export function chainLabel(chain: number): string {
+  if (chain === MASTER_CHAIN) return 'the master chain';
+  if (isTrackChain(chain)) return `track ${chain + 1}`;
+  return `return ${String.fromCharCode(65 + chain - RETURN_A)}`;
 }

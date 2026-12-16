@@ -1,5 +1,159 @@
 # @wubl/studio
 
+## 0.16.0
+
+### Minor Changes
+
+- [#98](https://github.com/sandwichfarm/wubl/pull/98) [`ca22a65`](https://github.com/sandwichfarm/wubl/commit/ca22a652bfce44a4802022675c28417c2d302ad6) Thanks [@dskvr](https://github.com/dskvr)! - A **.wubl.zip** now also carries the samples a song plays (with their names, licences and where they came from) and copies of the modules it loads by address, so it opens complete on another machine. Opening a song file keeps it as a new project in PROJECTS instead of writing over the open one. Drop a **.wubl.zip** or **.wubl.json** anywhere on the studio to open it, or use **FILE → Open song file…**. The agent's `project` tool opens song files from their bytes (`data`, base64) or a link (`url`) as well as JSON text, says what came in and what was skipped, and `save` returns the zip as base64.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/engine@0.16.0
+  - @wubl/host@0.16.0
+  - @wubl/protocol@0.16.0
+  - @wubl/worklet@0.16.0
+
+## 0.15.0
+
+### Minor Changes
+
+- [#97](https://github.com/sandwichfarm/wubl/pull/97) [`9ab5b02`](https://github.com/sandwichfarm/wubl/commit/9ab5b023c27d6be412dc4b5b71a7c009bce73e9f) Thanks [@dskvr](https://github.com/dskvr)! - File management. The song on screen is always a project, and the FILE button shows its name and whether it is saved. FILE is reorganised into submenus: New project, New from (empty, demo, starter, a copy), Projects…, Recent, Project info…, Save version, Import and Export. ⌘S now saves a version; ⌘⇧S downloads the song file. PROJECTS (⌘O) is a manager with a sortable table (tags, bpm, key, length, tracks, versions), tag filters, the selected project's info and versions, and a PERSIST button for the browser's storage. Songs carry project info (`Project.meta`: authors, tags, about, created) that travels in song files, and PROJECT INFO (⌘⇧I) shows it next to what the song says about itself (bpm, length, tracks, modules…). Agents read and write it with the new project_info tool, which refuses song fields and the removal of authors; the musician can lock it with the `info` lock. Fixed: New, Demo song, Starter groove and opening a file used to overwrite the open project; each now starts a new project.
+
+### Patch Changes
+
+- Updated dependencies [[`9ab5b02`](https://github.com/sandwichfarm/wubl/commit/9ab5b023c27d6be412dc4b5b71a7c009bce73e9f)]:
+  - @wubl/engine@0.15.0
+  - @wubl/worklet@0.15.0
+  - @wubl/host@0.15.0
+  - @wubl/protocol@0.15.0
+
+## 0.14.0
+
+### Patch Changes
+
+- [#96](https://github.com/sandwichfarm/wubl/pull/96) [`3571602`](https://github.com/sandwichfarm/wubl/commit/3571602aa79b22745bace103690dcd19dc67d1e2) Thanks [@dskvr](https://github.com/dskvr)! - Modules can declare factory presets in `hello.presets`. The field is optional and additive, so the protocol version does not change. The studio now lists them after INIT in PARAMS › PRESET, in BROWSER search, and in the agent `presets` tool. Before this, piano's twelve pianos, prism's patches and squash's LIGHT/MEDIUM/HEAVY lived only inside each module's own surface, so agents (and the PARAMS menu) saw nothing but INIT. Factory presets can't be overwritten. `checkHello` validates them: names must be upper case and unique, and every value must name a param and be in its range.
+- Updated dependencies [[`3571602`](https://github.com/sandwichfarm/wubl/commit/3571602aa79b22745bace103690dcd19dc67d1e2)]:
+  - @wubl/protocol@0.14.0
+  - @wubl/engine@0.14.0
+  - @wubl/worklet@0.14.0
+  - @wubl/host@0.14.0
+
+## 0.13.0
+
+### Minor Changes
+
+- [#80](https://github.com/sandwichfarm/wubl/pull/80) [`afef1fa`](https://github.com/sandwichfarm/wubl/commit/afef1fabaaf6f9d7459e2a5e3a29b3526114767c) Thanks [@dskvr](https://github.com/dskvr)! - New instrument: **piano**, a physically modelled acoustic piano from upright to concert grand. It has stiff, coupled waveguide strings and a nonlinear felt hammer, plus dampers, sustain (with half pedalling), sostenuto and una corda, sympathetic resonance, the soundboard, mechanical noises and microphone placement. Twelve factory pianos are included, and every nuance is an automatable parameter.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/engine@0.13.0
+  - @wubl/host@0.13.0
+  - @wubl/protocol@0.13.0
+  - @wubl/worklet@0.13.0
+
+## 0.12.0
+
+### Minor Changes
+
+- [#81](https://github.com/sandwichfarm/wubl/pull/81) [`c3b5f9b`](https://github.com/sandwichfarm/wubl/commit/c3b5f9b85c199e2e89bb61279b3c04d5609ebe0d) Thanks [@dskvr](https://github.com/dskvr)! - Saving a song that uses modules written in the studio (by the agent or in the BENCH) now downloads a .wubl.zip holding the song and those modules, so it opens with them running on another machine or browser. Songs without such modules still save as .wubl.json. Opening accepts either file; a zip's modules are checked against their hashes, kept, and added to the LOAD list. SHARE downloads the zip for such songs, and the agent's project save does the same.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/engine@0.12.0
+  - @wubl/host@0.12.0
+  - @wubl/protocol@0.12.0
+  - @wubl/worklet@0.12.0
+
+## 0.11.0
+
+### Minor Changes
+
+- [#62](https://github.com/sandwichfarm/wubl/pull/62) [`7a3d931`](https://github.com/sandwichfarm/wubl/commit/7a3d9312defaf9bac1e01241567897c5dfa3b20e) Thanks [@dskvr](https://github.com/dskvr)! - Objectives take explicit directions (increase, decrease, preserve, target, min, max, range) with tolerances, thresholds and weights, read through a canonical metric registry; module health with verified reloads and automatic recovery; stereo by band and by track; masking read over time; statistical CPU profiling; regression checks between module revisions; reuse of identical renders.
+
+### Patch Changes
+
+- [#77](https://github.com/sandwichfarm/wubl/pull/77) [`c803a04`](https://github.com/sandwichfarm/wubl/commit/c803a040606ece27fedf5abd81bf14d091f15528) Thanks [@dskvr](https://github.com/dskvr)! - Playback, freeze and renders no longer crash when a bus answers at once (a group or return with nothing to wait for, or whose effects are stopped): the cause of "can't access property size, waits.get(...) is undefined" and of sound stopping until a reload. A block that can't be dispatched is now a gap, not a dead engine. Offline renders no longer stop slow modules, recover stopped modules first, end at once naming any module that stops mid-render, report the modules they went without (including returns and the master chain) and never return audio with holes; modules that stop during a render restart when it ends. Freeze refuses to freeze a chain that rendered without one of its modules. A batch dry run checks freeze and flatten without rendering and refuses actions it can't undo. Sample metadata: tempo with a confidence, attack measured on the first hit (plus time to the loudest point), and search relevance on a stated 0..1 scale.
+- Updated dependencies [[`c803a04`](https://github.com/sandwichfarm/wubl/commit/c803a040606ece27fedf5abd81bf14d091f15528), [`7a3d931`](https://github.com/sandwichfarm/wubl/commit/7a3d9312defaf9bac1e01241567897c5dfa3b20e)]:
+  - @wubl/engine@0.11.0
+  - @wubl/worklet@0.11.0
+  - @wubl/host@0.11.0
+  - @wubl/protocol@0.11.0
+
+## 0.10.0
+
+### Minor Changes
+
+- [#76](https://github.com/sandwichfarm/wubl/pull/76) [`750ce9f`](https://github.com/sandwichfarm/wubl/commit/750ce9f906c901fe0033124653ec094a6d58f156) Thanks [@dskvr](https://github.com/dskvr)! - Sound commissioning (issue [#69](https://github.com/sandwichfarm/wubl/issues/69)): the agent (or the musician, in SAMPLES › GENERATE) can commission sounds it cannot make itself from a sound generator, then measure, audition (alone and in the song), refine, correct, adopt and map them onto a sampler. A new `sound` tool covers providers, estimate, commission, status, list, preview, analyse, validate, compare, refine, correct, adopt, map, cancel and reject. Generated candidates live in the sample store, hidden until adopted, with provenance kept through edits; nothing changes the song until a sound is mapped (one undoable step, or a new layer track that leaves the original untouched). Providers: wubl's own procedural generator (local, free, pitch-accurate), ElevenLabs sound effects and any server speaking the wubl sound server protocol, behind the musician's permissions, cost limits and approvals; an agent can never approve a paid request.
+
+### Patch Changes
+
+- [#74](https://github.com/sandwichfarm/wubl/pull/74) [`17dccdc`](https://github.com/sandwichfarm/wubl/commit/17dccdc21fcbf562167a0332a59b1d2cab3c237f) Thanks [@dskvr](https://github.com/dskvr)! - The agent sends spectrogram images and rendered audio only to models that take them. A model that refuses media (a text-only Ollama model answers 400 "model does not support multimodal requests") no longer ends the turn: the same request goes once more with a short text note in place of each attachment, the AGENT panel says so, and that model is not sent that kind again this session. Claude still gets images and a note instead of audio. A connection's new MEDIA setting (AUTO, TEXT, IMAGES, IMG+AUDIO) overrides the choice.
+- Updated dependencies []:
+  - @wubl/engine@0.10.0
+  - @wubl/host@0.10.0
+  - @wubl/protocol@0.10.0
+  - @wubl/worklet@0.10.0
+
+## 0.9.0
+
+### Minor Changes
+
+- [#65](https://github.com/sandwichfarm/wubl/pull/65) [`6431222`](https://github.com/sandwichfarm/wubl/commit/6431222795dd7a8cde4594795d5a603ba05a6404) Thanks [@dskvr](https://github.com/dskvr)! - COLLAB and AUTO now differ. In COLLAB every change the agent makes is a proposal: it plays at once and waits in the AGENT panel's PROPOSALS list, where the musician accepts or rejects each one (or all), auditions it A/B, and takes back the last decision with UNDO; the tracks it touches are highlighted, the agent stops and asks once 12 wait, and it hears what was decided in its next message and through the new `proposals` tool. In AUTO changes apply directly, the turn may run longer (100 steps), and a turn that changed the song without listening back is sent back once to render_preview and refine. Adds a real-model benchmark harness (`pnpm bench:models`, docs/real-models.md) that skips cleanly without provider keys.
+
+- [#61](https://github.com/sandwichfarm/wubl/pull/61) [`f4a1927`](https://github.com/sandwichfarm/wubl/commit/f4a1927f09d308e42b0eed4543d0c307aa9ceadc) Thanks [@dskvr](https://github.com/dskvr)! - Mix tools: a high-pass, a low-pass and a stereo width on every track, group and return strip; a dry/wet MIX and a STEREO / MID / SIDE mode on every effect slot; latency compensation for modules that declare `latency` (frames) in their hello, shown as LAT on the strip and the card; and FLATTEN TO AUDIO, which turns a frozen track into a sampler track playing its frozen audio as one clip. The agent gets the same through `set_track` (`hpf_hz`, `lpf_hz`, `width`), `module` action `blend`, `track` action `flatten` and latency in `get_session`.
+
+- [#66](https://github.com/sandwichfarm/wubl/pull/66) [`44e6533`](https://github.com/sandwichfarm/wubl/commit/44e65333bb7cf8c8c34493489e038f49c9d6b965) Thanks [@dskvr](https://github.com/dskvr)! - Production modules: fx-eq (8-band parametric and dynamic EQ with a curve), fx-comp (compressor with a 3-band mode), fx-saturate (oversampled tape, console and tube saturation), fx-transient (transient shaper), fx-imager (stereo width with mono below a frequency), fx-convolve (convolution reverb on synthetic rooms, halls and plates) and fx-limit (true-peak limiter with LUFS metering), bundled in the browser. fx-saturate and fx-limit declare their latency. The agent is told to use them before writing its own.
+
+### Patch Changes
+
+- Updated dependencies [[`f4a1927`](https://github.com/sandwichfarm/wubl/commit/f4a1927f09d308e42b0eed4543d0c307aa9ceadc)]:
+  - @wubl/engine@0.9.0
+  - @wubl/protocol@0.9.0
+  - @wubl/worklet@0.9.0
+  - @wubl/host@0.9.0
+
+## 0.8.0
+
+### Minor Changes
+
+- [#60](https://github.com/sandwichfarm/wubl/pull/60) [`cfa0669`](https://github.com/sandwichfarm/wubl/commit/cfa0669455acb44adff1f354e27c63020338c622) Thanks [@dskvr](https://github.com/dskvr)! - A bigger DSP SDK for modules: biquads with their response, a ladder filter, all-passes, a Linkwitz–Riley crossover, envelope followers and a compressor curve, 2×/4× oversampling, an FFT, partitioned convolution with synthetic rooms, YIN pitch detection, Hermite sample playback, seeded granular playback, wavetables, tempo-synced LFOs and a plucked string. The workbench adds a polyphony and voice-stealing check, `compare_modules` (A/B at matched loudness) and `patch_module fork`.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/engine@0.8.0
+  - @wubl/host@0.8.0
+  - @wubl/protocol@0.8.0
+  - @wubl/worklet@0.8.0
+
+## 0.7.1
+
+### Patch Changes
+
+- [#64](https://github.com/sandwichfarm/wubl/pull/64) [`12b503c`](https://github.com/sandwichfarm/wubl/commit/12b503cb213a808c19f141c4a3889f84e49e489e) Thanks [@dskvr](https://github.com/dskvr)! - A tidier mixer: every strip (tracks, groups, returns and the master) shares one row layout, so headers, effect chains, outputs, sends, pans, faders and mute/solo line up across the whole mixer. The chain and sends rows are as tall as the busiest strip needs, capped, and scroll past that. Names stay on one line with an ellipsis and scroll to their end while hovered, snapping back when the pointer leaves.
+- Updated dependencies []:
+  - @wubl/engine@0.7.1
+  - @wubl/host@0.7.1
+  - @wubl/protocol@0.7.1
+  - @wubl/worklet@0.7.1
+
+## 0.7.0
+
+### Minor Changes
+
+- [#63](https://github.com/sandwichfarm/wubl/pull/63) [`e422555`](https://github.com/sandwichfarm/wubl/commit/e422555b60aa77b15f0e093d1f35809be86fc0ed) Thanks [@dskvr](https://github.com/dskvr)! - RECORD view (5): see the input before you record, see where the take will land, choose start (now or with the song), count-in and length, then review the take (trim, play, open in WAVE, slice, discard). The microphone prompt and a blocked microphone now say what to do.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/engine@0.7.0
+  - @wubl/host@0.7.0
+  - @wubl/protocol@0.7.0
+  - @wubl/worklet@0.7.0
+
 ## 0.6.0
 
 ### Minor Changes

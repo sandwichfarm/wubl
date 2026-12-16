@@ -1,0 +1,7 @@
+{
+  "name": "@wubl/device-fx-comp",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@wubl/device": "workspace:*" },
+  "wubl": { "title": "fx-comp", "role": "effect" }
+}

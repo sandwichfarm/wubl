@@ -10,6 +10,8 @@
   import { dragGesture, dropEl, openMenu, SEP } from './gesture.ts';
   import { pickSample, previewSample } from './audio-ui.ts';
   import type { MapMode } from '../audio-work.ts';
+  import SoundGenerate from './SoundGenerate.svelte';
+  import SoundCommissions from './SoundCommissions.svelte';
 
   let { store }: { store: Store } = $props();
   let query = $state('');
@@ -19,6 +21,7 @@
   let sel = $state<string | null>(null);
   let picked = $state<string[]>([]);
   let busy = $state('');
+  let tab = $state<'library' | 'generate' | 'commissions'>('library');
 
   const CHIPS = ['kick', 'snare', 'hat', 'perc', 'bass', 'keys', 'pad', 'drum-loop', 'fx'] as const;
   const COLOR: Record<string, string> = {
@@ -131,6 +134,12 @@
 </script>
 
 <div class="smp" data-samples-pane>
+  <div class="tabs" role="tablist">
+    {#each [['library', 'LIBRARY'], ['generate', 'GENERATE'], ['commissions', 'COMMISSIONS']] as [k, l] (k)}<button role="tab" aria-selected={tab === k} class:on={tab === k} onclick={() => (tab = k as typeof tab)} data-sound-tab={k}>{l}</button>{/each}
+  </div>
+  {#if tab === 'generate'}<SoundGenerate {store} ondone={() => (tab = 'commissions')} />
+  {:else if tab === 'commissions'}<SoundCommissions {store} />
+  {:else}
   <div class="q">
     <input type="search" placeholder="short warm dusty kick" aria-label="Search samples" bind:value={query} data-sample-search onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Escape') query = ''; }} />
     <button class="imp" title="Import audio files (⌘I)" onclick={() => pickSample()}>IMPORT</button>
@@ -170,12 +179,12 @@
           <div><b>{categoryOf(info) ?? '—'}</b><i>{info.about?.category ? 'CATEGORY' : `GUESS ${pct(t.category_confidence)}%`}</i></div>
           <div><b>{t.kind}</b><i>KIND</i></div>
           <div><b>{secs(t.sound_ms / 1000)}</b><i>SOUNDS</i></div>
-          <div><b>{t.attack_ms} ms</b><i>ATTACK</i></div>
+          <div title="rise time of the first sound, −20 dB to its peak; time to the loudest point: {t.peak_ms ?? '—'} ms"><b>{t.attack_ms} ms</b><i>{t.kind === 'loop' ? 'FIRST ATTACK' : 'ATTACK'}</i></div>
           <div><b>{pct(t.transient)}</b><i>TRANSIENT</i></div>
           <div><b>{pct(t.brightness)}</b><i>BRIGHTNESS</i></div>
           <div><b>{pct(t.noise_floor)}</b><i>NOISE FLOOR</i></div>
           <div><b>{n1(t.lufs)}</b><i>LUFS</i></div>
-          <div><b>{t.bpm ?? '—'}</b><i>BPM</i></div>
+          <div><b>{t.bpm ?? '—'}</b><i>{t.bpm && t.bpm_confidence !== null && t.bpm_confidence !== undefined ? `BPM ${pct(t.bpm_confidence)}%` : 'BPM'}</i></div>
           <div><b>{t.key ?? '—'}</b><i>KEY</i></div>
         </div>
         <div class="tags">{#each t.character as c (c)}<span>{c}</span>{/each}</div>
@@ -243,9 +252,13 @@
       <p class="muted">Tick samples and MAP, or drag one onto a key. {track.name}'s note clips will play them.</p>
     {/if}
   </div>
+  {/if}
 </div>
 
 <style>
+  .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line2); padding-bottom: 4px; }
+  .tabs button { border-color: transparent; background: none; color: var(--soft); }
+  .tabs button.on { color: var(--text); border-color: var(--line2); background: var(--card); }
   .smp { padding: 8px 10px; overflow: auto; height: 100%; box-sizing: border-box; font: 11px var(--mono); color: var(--text); display: flex; flex-direction: column; gap: 6px; }
   .q { display: flex; gap: 4px; }
   .q input { flex: 1; min-width: 0; height: 24px; box-sizing: border-box; border: 1px solid var(--line2); border-radius: 3px; background: var(--ground); color: var(--text); font: 11px var(--mono); padding: 0 7px; }

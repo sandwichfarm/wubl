@@ -5,9 +5,11 @@
   import Meter from './Meter.svelte';
   import { dragGesture, dragJustEnded, dropEl, openMenu, SEP, type MenuEntry } from './gesture.ts';
   import { trackMenu, trackTarget } from './menus.ts';
-  import { audioFiles, carriesFiles, importFiles, pickSample } from './audio-ui.ts';
+  import { carriesFiles, dropFiles, importFiles, pickSample } from './audio-ui.ts';
 
   let { store }: { store: Store } = $props();
+  /** Tracks the agent's pending proposals touch (COLLABORATE mode). */
+  const proposed = $derived(store.proposedTracks);
   /** The cell a desktop file is dragged over ("track:slot"). */
   let fileOver = $state<string | null>(null);
   function fileDrop(e: DragEvent, track: number, slot: number) {
@@ -16,7 +18,7 @@
     e.stopPropagation();
     fileOver = null;
     select(track, slot);
-    void importFiles(store, audioFiles(e.dataTransfer?.files), { track, slot });
+    void dropFiles(store, e.dataTransfer?.files, (files) => importFiles(store, files, { track, slot }));
   }
   const mss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   let renaming = $state<{ kind: 'track' | 'scene' | 'clip'; i: number; r?: number } | null>(null);
@@ -222,7 +224,7 @@
         {@render renamer(t.name)}
       {:else}
         {@const grp = groupOf(i)}
-        <button class="head" class:sel={store.track === i} class:group={t.group} class:member={!!grp} class:frozen={!!t.frozen} style:--c={t.color} style:--g={grp?.color} title="Double-click to rename · drag to move · ⌥-drag to copy · right-click for more"
+        <button class="head" class:sel={store.track === i} class:proposed={proposed.has(t.id)} data-proposed={proposed.has(t.id) ? '' : undefined} class:group={t.group} class:member={!!grp} class:frozen={!!t.frozen} style:--c={t.color} style:--g={grp?.color} title="Double-click to rename · drag to move · ⌥-drag to copy · right-click for more"
           data-drop-track={i} data-menu onpointerdown={(e) => trackDrag(e, i)}
           oncontextmenu={(e) => { select(i, store.scene); openMenu(store, e, `track · ${t.name}`, trackMenu(store, i, () => (renaming = { kind: 'track', i }))); }}
           onclick={() => { if (!dragJustEnded()) select(i, store.scene); }} ondblclick={() => (renaming = { kind: 'track', i })}>
@@ -318,6 +320,8 @@
   .grid { display: grid; grid-template-columns: repeat(var(--n), minmax(104px, 1fr)) 92px; grid-auto-rows: 24px; gap: 2px; padding: 4px; }
   .head { display: flex; align-items: center; gap: 6px; padding: 0 7px; border: 0; border-radius: 2px; background: var(--card); min-width: 0; }
   .head.sel { background: var(--c); color: var(--ground); }
+  .head.proposed { outline: 1px dashed var(--orange); outline-offset: -1px; }
+  .head.proposed::after { content: '◆'; color: var(--orange); font-size: 8px; margin-left: auto; }
   .head.group { background: color-mix(in srgb, var(--c) 18%, var(--card)); box-shadow: inset 0 2px 0 var(--c); }
   .head.group.sel { background: var(--c); }
   .head.member { box-shadow: inset 3px 0 0 var(--g); padding-left: 10px; }

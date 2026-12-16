@@ -63,11 +63,3 @@ export function downloadBlob(blob: Blob, name: string): void {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
-
-export function readProjectFile(file: File): Promise<Project> {
-  return file.text().then((t) => {
-    const p = checkProject(JSON.parse(t));
-    if (typeof p === 'string') throw new Error(`not a wubl project: ${p}`);
-    return normalizeProject(p);
-  });
-}

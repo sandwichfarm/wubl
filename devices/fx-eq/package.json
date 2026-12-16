@@ -1,0 +1,7 @@
+{
+  "name": "@wubl/device-fx-eq",
+  "private": true,
+  "type": "module",
+  "dependencies": { "@wubl/device": "workspace:*" },
+  "wubl": { "title": "fx-eq", "role": "effect" }
+}

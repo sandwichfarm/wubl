@@ -7,8 +7,8 @@
   const LABEL: Record<AgentMode, [string, string]> = {
     suggest: ['SUGGEST', 'Listens, analyses and recommends; changes nothing'],
     assist: ['ASSIST', 'Changes only the tracks you pick'],
-    collaborate: ['COLLAB', 'Works across the project, never on what you locked'],
-    autopilot: ['AUTO', 'Composes, arranges and refines without asking between steps; locks still hold'],
+    collaborate: ['COLLAB', 'Works across the project, never on what you locked; each change plays at once and waits for you to accept or reject it'],
+    autopilot: ['AUTO', 'Applies changes directly and keeps going: composes, listens back and refines without asking; locks still hold'],
   };
   const locks = $derived((store.project.context?.locks ?? []).length);
 </script>

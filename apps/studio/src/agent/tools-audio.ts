@@ -12,6 +12,9 @@ import { noteName } from '../analysis/audio.ts';
 import { categoryOf, searchSamples, type Hit, type SampleQuery, type Span } from '../sample-search.ts';
 import type { EditOps } from '../sample-edit.ts';
 import { beats, bool, intIn, numIn, obj, oneOf, opt, slot0, str, ToolError, track0, type AgentTool } from './args.ts';
+import { fetchBytes, fromBase64 } from './bytes.ts';
+
+export { fromBase64, MAX_BASE64 } from './bytes.ts';
 
 const T = { type: 'integer', minimum: 1, maximum: MAX_TRACKS };
 const S = { type: 'integer', minimum: 1, maximum: SCENES };
@@ -29,39 +32,11 @@ const FILTER_SPANS = ['duration_ms', 'fundamental_hz', 'root', 'bpm', 'brightnes
 const SLICE_MODES = ['transients', '1/4', '1/8', '1/16', 'off'] as const;
 const RECORD_ACTIONS = ['arm', 'disarm', 'start', 'stop'] as const;
 const BOUNCE_WHAT = ['clip', 'scene', 'loop'] as const;
-/** Largest base64 payload: under the desktop MCP endpoint's 16 MB body cap. Bigger files go by URL. */
-export const MAX_BASE64 = 15 * 1024 * 1024;
-const MAX_FETCH = 128 * 1024 * 1024;
 
 const secs = (frames: number) => Math.round((frames / SAMPLE_RATE) * 1000) / 1000;
 const mb = (bytes: number) => Math.round((bytes / (1024 * 1024)) * 10) / 10;
 type Fail = { readonly ok: false; readonly reason: string };
 const failed = (r: Fail) => ({ ok: false, reason: r.reason });
-
-/** Decode base64 (plain, URL-safe, or a data: URL) to bytes. */
-export function fromBase64(v: unknown): ArrayBuffer {
-  const s = str(v, 'data', MAX_BASE64 + 256).replace(/^data:[^,]*;base64,/, '').replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
-  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(s) || s.length % 4 === 1) throw new ToolError('data must be the file\'s bytes as base64');
-  const bin = atob(s.padEnd(Math.ceil(s.length / 4) * 4, '='));
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out.buffer;
-}
-
-async function fetchBytes(v: unknown): Promise<{ bytes: ArrayBuffer; name: string }> {
-  const raw = str(v, 'url', 4096).trim();
-  let url: URL;
-  try { url = new URL(raw); } catch { throw new ToolError('url must be an absolute http(s) URL'); }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new ToolError('url must be an absolute http(s) URL');
-  let res: Response;
-  try { res = await fetch(url); } catch (e) { throw new ToolError(`could not fetch ${url.host}: ${e instanceof Error ? e.message : String(e)} (the server may not let this page read it: CORS)`); }
-  if (!res.ok) throw new ToolError(`fetching the url answered HTTP ${res.status}`);
-  if (Number(res.headers.get('content-length') ?? 0) > MAX_FETCH) throw new ToolError('that file is too big (over 128 MB)');
-  const bytes = await res.arrayBuffer();
-  if (bytes.byteLength > MAX_FETCH) throw new ToolError('that file is too big (over 128 MB)');
-  const name = decodeURIComponent(url.pathname.split('/').filter(Boolean).at(-1) ?? '') || 'sample';
-  return { bytes, name };
-}
 
 /** A stored sample by its id (sha256:…), a unique start of the hex, or its name. */
 export function resolveSample(store: AudioStore, v: unknown): string {
@@ -93,13 +68,16 @@ export function traitsOut(t: Traits | undefined) {
   return { ...rest, bands };
 }
 
+/** How to read a hit's numbers; sent with every search so a threshold can be set without guessing. */
+const SEARCH_SCALE = 'relevance 0..1 = score / the most this query can score (1: everything asked matched; compare across queries, e.g. keep ≥ 0.5). score: raw points for ranking within this query (category 3, kind 1.5, character word up to 1, note up to 2, other word 2, like up to 4).';
+
 /** One search hit, compact. */
 function hitOut(h: Hit) {
   const t = h.info.traits;
   return {
-    sample: h.info.id, name: h.info.name, score: h.score, why: h.why, ...(h.distance !== undefined ? { distance: h.distance } : {}),
+    sample: h.info.id, name: h.info.name, relevance: h.relevance, score: h.score, why: h.why, ...(h.distance !== undefined ? { distance: h.distance } : {}),
     seconds: Math.round(h.info.seconds * 1000) / 1000, category: categoryOf(h.info), kind: t?.kind ?? null,
-    root_note: t?.root_note ?? null, fundamental_hz: t?.fundamental_hz ?? null, bpm: t?.bpm ?? null, key: t?.key ?? null,
+    root_note: t?.root_note ?? null, fundamental_hz: t?.fundamental_hz ?? null, bpm: t?.bpm ?? null, ...(t?.bpm ? { bpm_confidence: t.bpm_confidence } : {}), key: t?.key ?? null,
     character: t?.character ?? [], license: h.info.about?.license ?? null,
   };
 }
@@ -254,7 +232,7 @@ export const AUDIO_TOOLS: readonly AgentTool[] = [
   {
     name: 'sample',
     description: 'Audio samples, stored once in this browser by content hash (never in the project file). import: data (the file\'s bytes as base64: WAV, AIFF, FLAC, MP3, OGG; up to ~11 MB, use url for bigger) or url (http(s), fetched by the page, so the server must allow CORS), name, optional track + slot (default: the selection); it makes an audio clip there and adds the sampler instrument if the track has none. list: stored samples, what uses them, MB used. delete (sample: id, hex prefix or name): refused while a clip or keymap uses it. '
-      + 'search: query (words: categories kick snare clap hat cymbal perc tom bass lead keys pad vocal fx drum-loop music-loop texture; character warm bright dark dusty punchy soft short long tonal noisy wide mono sub airy clean; loop / one-shot; notes like A1; any other word is matched in names and tags), filters { duration_ms, fundamental_hz, root (MIDI), bpm, brightness, transient, tonal, noise_floor: [min, max] (null = open); category; kind; key; license ("commercial-use" = own, cc0, cc-by, cc-by-sa, royalty-free); tags }, like (a sample: rank by sound similarity), limit; every sample is measured on import (pitch by YIN, transients, brightness, noise floor, key and tempo for loops; category is a guess with a confidence). info (sample): every measurement plus tags and licence. describe (sample; tags, license, attribution, source, category, name): what people know, never guessed. '
+      + 'search: query (words: categories kick snare clap hat cymbal perc tom bass lead keys pad vocal fx drum-loop music-loop texture; character warm bright dark dusty punchy soft short long tonal noisy wide mono sub airy clean; loop / one-shot; notes like A1; any other word is matched in names and tags), filters { duration_ms, fundamental_hz, root (MIDI), bpm, brightness, transient, tonal, noise_floor: [min, max] (null = open); category; kind; key; license ("commercial-use" = own, cc0, cc-by, cc-by-sa, royalty-free); tags }, like (a sample: rank by sound similarity), limit; every sample is measured on import (pitch by YIN, transients, brightness, noise floor, key and tempo for loops; category is a guess with a confidence). In the traits: attack_ms is the rise of the first sound (−20 dB of its own peak to the peak; for a loop, the first hit), peak_ms the time from where it starts sounding to its loudest point, bpm_confidence 0..1 how much the onsets agree on bpm (half and double tempo look alike). Search hits carry relevance 0..1 (score over the most the query can score; comparable across queries). info (sample): every measurement plus tags and licence. describe (sample; tags, license, attribution, source, category, name): what people know, never guessed. '
       + 'edit (sample, ops { trim_silence, snap (zero crossings), start_seconds, length_seconds, fade_in_ms, fade_out_ms, fade_curve linear|smooth, normalize_db, pitch_semis (keeps the length), reverse }, name; track + slot: switch that audio clip to the result): stores an edited copy, the source stays. tidy (track, slot; trim_silence, snap: default both): moves an audio clip\'s region off silence and onto zero crossings, no copy. '
       + 'map (track; layout pitched: samples laid out by detected root, key ranges split between roots, samples at one root become velocity layers by loudness (more than layer_db apart, default 3) or round-robin alternatives; kit: one key each from base (default 36); single: one sample over every key from root; zones: your own [{ sample, root, lo, hi, vlo?, vhi? (velocity 0..1), tune? (cents), gain_db?, start_seconds?, length_seconds? }] with rr cycle|random; clear; add: keep the zones already there; replace: swap a non-sampler instrument for the sampler): multisampling for note clips, timeline regions and the keyboard on that track. The sampler\'s MODE GRAIN plays any of these as grains (params grain, density, scan, speed, spray, jitter, spread). '
       + 'slice (track, slot; mode transients, 1/4, 1/8, 1/16 or off, or count 2–64; snap: cut at zero crossings): writes the slices as notes (note 36 + i plays slice i). stretch (track, slot): WARP on and renders the time-stretch to the song tempo. Clip trim, gain, reverse, source bpm and warp are clip action audio; bouncing is track action bounce (then map layout single to play the bounce across the keys).',
@@ -277,7 +255,7 @@ export const AUDIO_TOOLS: readonly AgentTool[] = [
           const slots = store.project.tracks[tr]!.slots;
           const free = [store.scene, ...slots.keys()].find((i) => !slots[i]);
           const target = a.slot != null ? { track: tr, slot: slot0(a.slot) } : a.track != null || free !== undefined ? { track: tr, slot: free ?? store.scene } : undefined;
-          const got = a.url != null ? await fetchBytes(a.url) : { bytes: fromBase64(a.data), name: 'sample' };
+          const got = a.url != null ? await fetchBytes(a.url, 'sample') : { bytes: fromBase64(a.data), name: 'sample' };
           const name = opt(a.name, (v) => str(v, 'name', 80).trim()) ?? got.name;
           const r = await store.importSampleBytes(got.bytes, name, target);
           if (!r.ok) return failed(r);
@@ -311,13 +289,13 @@ export const AUDIO_TOOLS: readonly AgentTool[] = [
           await store.audioWork.measureMissing();
           const hits = searchSamples(store.samples, q);
           const unmeasured = store.samples.filter((x) => !x.traits).length;
-          return { results: hits.map(hitOut), of: store.samples.length, ...(unmeasured ? { unmeasured } : {}), ...(hits.length ? {} : { hint: 'nothing matched: loosen the filters, or import samples (sample import)' }) };
+          return { results: hits.map(hitOut), scale: SEARCH_SCALE, of: store.samples.length, ...(unmeasured ? { unmeasured } : {}), ...(hits.length ? {} : { hint: 'nothing matched: loosen the filters, or import samples (sample import)' }) };
         }
         case 'info': {
           const id = resolveSample(store, a.sample);
           const traits = await store.audioWork.traits(id);
           const info = store.audioWork.info(id);
-          return { sample: id, name: info?.name ?? null, seconds: info ? secs(info.frames) : null, traits: traitsOut(traits ?? undefined), about: info?.about ?? null, ...(info?.editOf ? { edit_of: info.editOf } : {}), used_by: usedBy(store, id) };
+          return { sample: id, name: info?.name ?? null, seconds: info ? secs(info.frames) : null, traits: traitsOut(traits ?? undefined), about: info?.about ?? null, ...(info?.editOf ? { edit_of: info.editOf } : {}), ...(info?.generated ? { generated: info.generated } : {}), used_by: usedBy(store, id) };
         }
         case 'describe': {
           const id = resolveSample(store, a.sample);

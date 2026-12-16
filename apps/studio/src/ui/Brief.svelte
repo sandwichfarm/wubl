@@ -1,10 +1,16 @@
 <script lang="ts">
   // BRIEF: the project's creative context, where musician and agent meet. The brief, sections, roles, locks (the
   // musician's to set), notes and decisions with their reasons, and saved variants to restore.
-  import { contextOf, normalizeBrief, normalizeTargets, TICKS_PER_BAR, withoutContext, type TargetKey, type Targets } from '@wubl/engine';
+  import { contextOf, LOCK_WORDS, normalizeBrief, normalizeTargets, TICKS_PER_BAR, withoutContext, type TargetKey, type Targets } from '@wubl/engine';
   import type { Store } from '../state.svelte.ts';
   import { projectDiff } from '../agent/tools-context.ts';
   import { OBJECTIVE_TOOLS, report } from '../agent/tools-objective.ts';
+  import { directionOf, type Probe } from '@wubl/engine';
+  /** A criterion's direction at a glance: ↑ increase, ↓ decrease, = preserve, → target, ≥ min, ≤ max, ↔ range. */
+  const arrow = (p: Probe): string => {
+    const d = directionOf(p);
+    return d === 'increase' ? '↑' : d === 'decrease' ? '↓' : d === 'preserve' ? `=±${p.tolerance ?? ''}`.replace(/±$/, '') : d === 'target' ? `→${p.target}` : d === 'min' ? `≥${p.min}` : d === 'max' ? `≤${p.max}` : d === 'range' ? `${p.min}…${p.max}` : '';
+  };
   import { loudness, spectrum, stereo } from '../analysis/audio.ts';
   import { PROFILES, profileById, profileForGenres, targetsFrom } from '../analysis/judge.ts';
   import { getSample } from '../samples.ts';
@@ -124,7 +130,7 @@
   <div class="locks">
     {#each c.locks ?? [] as id (id)}<button title="Unlock" onclick={() => store.setLock(id, false)}>🔒 {lockName(id)} ✕</button>{/each}
     {#each store.project.tracks as t (t.id)}{#if t.instrument && !(c.locks ?? []).includes(t.id)}<button class="add" title="Lock {t.name} from agents" onclick={() => store.setLock(t.id, true)}>+ {t.name}</button>{/if}{/each}
-    {#each ['tempo', 'arrangement', 'brief'] as w (w)}{#if !(c.locks ?? []).includes(w)}<button class="add" onclick={() => store.setLock(w, true)}>+ {w.toUpperCase()}</button>{/if}{/each}
+    {#each LOCK_WORDS as w (w)}{#if !(c.locks ?? []).includes(w)}<button class="add" onclick={() => store.setLock(w, true)}>+ {w.toUpperCase()}</button>{/if}{/each}
   </div>
 
   <h4>NOTES & DECISIONS</h4>
@@ -144,11 +150,12 @@
         <thead><tr><th></th><th>BASE</th>{#each o.iterations as it (it.n)}<th class:chosen={o.chosen === it.n} title={it.note}>{it.n}</th>{/each}</tr></thead>
         <tbody>
           {#each r.criteria as cr (cr.criterion)}
+            {@const pr = o.criteria.find((x) => x.text === cr.criterion)}
             <tr>
-              <td title={cr.measured_by}>{cr.criterion}</td>
+              <td title={cr.measured_by}>{cr.criterion}{#if pr && pr.probe !== 'judged'}<small class="dir" data-direction={directionOf(pr) ?? ''}>{arrow(pr)}</small>{/if}</td>
               {#if 'baseline' in cr}
                 <td>{fmtv(cr.baseline)}</td>
-                {#each cr.per_iteration as v, i (i)}{@const d = v == null || cr.baseline == null ? 0 : v - cr.baseline}{@const up = o.criteria.find((x) => x.text === cr.criterion)?.better === 'up'}<td class:good={Math.abs(d) > 0.05 && (d > 0) === up} class:bad={Math.abs(d) > 0.05 && (d > 0) !== up}>{fmtv(v)}</td>{/each}
+                {#each cr.per_iteration as v, i (i)}{@const vd = cr.verdicts?.[i]}<td title={vd} class:good={vd === 'improved' || vd === 'held' || vd === 'met' || vd === 'closer'} class:bad={vd === 'regressed' || vd === 'drifted' || vd === 'not met' || vd === 'further'} class:noise={vd === 'within noise'}>{fmtv(v)}</td>{/each}
               {:else}
                 <td class="j">ear</td>{#each cr.judgements as j, i (i)}<td class="j" title={j ?? ''}>{j ? j.split(/[:\s]/)[0] : '—'}</td>{/each}
               {/if}
@@ -159,6 +166,7 @@
           {/each}
         </tbody>
       </table>
+      {#if r.trade_offs?.length || r.advice?.length}<ul class="adv" data-objective-advice>{#each r.trade_offs ?? [] as t (t)}<li class="to">{t}</li>{/each}{#each r.advice as t (t)}<li>{t}</li>{/each}</ul>{/if}
       {#if o.iterations.length}<ol class="itn">{#each o.iterations as it (it.n)}<li value={it.n}>{it.note}</li>{/each}</ol>{/if}
       {#if o.outcome}<p class="out">kept {o.chosen === 0 ? 'the baseline' : `iteration ${o.chosen}`}: {o.outcome}</p>{/if}
       {#if o.status === 'open'}
@@ -255,4 +263,8 @@
   .vars li { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; padding: 3px 0; }
   .vars span { color: var(--muted); font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .vars button { font: 600 9px var(--mono); background: var(--cell); color: var(--text); border: 1px solid var(--line2); border-radius: 3px; padding: 2px 6px; cursor: pointer; }
+  .dir { margin-left: 5px; color: var(--blue); font-size: 9px; }
+  td.noise { color: var(--muted); }
+  .adv { margin: 6px 0; padding-left: 14px; color: var(--soft); line-height: 1.45; }
+  .adv .to { color: var(--yellow); }
 </style>
