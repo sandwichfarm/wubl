@@ -4,8 +4,8 @@ import { PRESETS, matchPreset } from './presets.ts';
 import { HIGHEST, LOWEST, NO_DAMPER } from './scale.ts';
 
 /**
- * The surface: twelve factory pianos, eight character knobs, the keyboard (keys light as they are
- * struck; the undamped top octave and a half is marked) and the three pedals. Every control goes
+ * The surface: twenty factory pianos (the eight FELT models of LI-001 §7.9 among them), eight
+ * character knobs, the keyboard (keys light as they are struck; the undamped top octave and a half is marked) and the three pedals. Every control goes
  * through `api.setParam`, so the shell schedules it, records it as automation when armed, and
  * echoes it back: these controls, the encoders and PARAMS stay in step. Controls take the pointer,
  * not the keyboard (the studio keeps the keyboard for shortcuts and note keys).
@@ -20,13 +20,13 @@ const KNOBS: readonly { id: string; key?: string }[] = [
 
 const CSS = `
 *{box-sizing:border-box;margin:0;padding:0}
-.gp{width:${W}px;height:${H}px;background:${C.ground};color:${C.text};font:600 11px/1 ui-monospace,Menlo,monospace;user-select:none;-webkit-user-select:none;display:grid;grid-template-rows:26px 50px 78px minmax(0,1fr);gap:6px;padding:6px 10px 8px}
+.gp{width:${W}px;height:${H}px;background:${C.ground};color:${C.text};font:600 11px/1 ui-monospace,Menlo,monospace;user-select:none;-webkit-user-select:none;display:grid;grid-template-rows:26px 72px 78px minmax(0,1fr);gap:6px;padding:6px 10px 8px}
 .top{display:flex;align-items:center;gap:10px;min-width:0}
 .name{color:${C.ivory};letter-spacing:.14em}
 .pre{color:${C.amber};white-space:nowrap}
 .note{color:${C.muted};font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.presets{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}
-button{font:inherit;font-size:10px;color:${C.muted};background:${C.cell};border:1px solid ${C.line2};border-radius:3px;padding:0 4px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.presets{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+button{font:inherit;font-size:9px;letter-spacing:-.04em;color:${C.muted};background:${C.cell};border:1px solid ${C.line2};border-radius:3px;padding:0 2px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 button:hover{color:${C.text}}
 button.on{color:${C.ground};background:${C.ivory};border-color:${C.ivory}}
 .knobs{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
