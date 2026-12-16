@@ -35,7 +35,7 @@ const LONG_OVERLAP = 0.25;
 /** The lip's hold at pianissimo, as a fraction of the reed's opening at forte (see `Voice.lip`). */
 const LIP_PP = 0.3;
 /** A double reed on a cone needs more of its opening to speak at all; held tighter it falls silent. */
-const LIP_PP_CONE = 0.6;
+const LIP_PP_CONE = 0.75;
 const db = (x: number): number => Math.pow(10, x / 20);
 const pick = <T>(list: readonly T[], i: number): T => list[clamp(Math.round(i), 0, list.length - 1)]!;
 
@@ -84,7 +84,7 @@ export const definition: DeviceDefinition = {
     // Per-model derived settings.
     let gammaTh = 0.36; let gammaFf = 0.78;
     let t60Lo = 0.5; let t60Hi = 0.2; let depth = 0.6; let cutoffHz = 1500; let beta = 0.5;
-    let master = 1; let directMix = 1; let bodyMix = 0.3; let holeMix = 1; let keyGain = 1;
+    let master = 1; let toneGain = 1; let directMix = 1; let bodyMix = 0.3; let holeMix = 1; let keyGain = 1;
     let capacity = 10; let stability = 0.7; let lastCap = -1; let lastStab = -1;
 
     // ---- the recording chain (shared by every voice) ----
@@ -180,7 +180,9 @@ export const definition: DeviceDefinition = {
         ...(tier === 'RENDER' ? { diffuse: { ms: 9, t60: 0.08 + 0.05 * age, damping: 0.4, level: 0.15 } } : {}),
       });
       keyGain = unit('keys') * model.keys.level * (1 + 0.8 * age);
-      master = db(p.volume! + model.level) * 0.5;
+      master = db(p.volume!) * 0.5;
+      // The models' own loudness (their oscillations differ in level): the sound, not the keys or the breath.
+      toneGain = db(model.level);
       if (capacity !== lastCap || stability !== lastStab) { lastCap = capacity; lastStab = stability; for (const v2 of voices) newBreath(v2); }
     }
 
@@ -236,8 +238,11 @@ export const definition: DeviceDefinition = {
       const f = finger(model, note);
       const th = gammaTh * (f.throat ? 1.04 : 1);
       const d = dyn * unit('pressure');
-      const g = d < 0.2 ? (th * 1.04 * d) / 0.2 : th * 1.04 + (gammaFf - th * 1.04) * ((d - 0.2) / 0.8);
-      return clamp(g, 0, drv.jet ? 1.6 : Math.min(0.97, gammaFf * (model.family === "double" ? 1.04 : 1.2)));
+      // A cone's upper notes jump to the octave if blown hard (a real player uses the octave key and
+      // less pressure up there): the forte pressure falls toward the threshold across the range.
+      const ff = model.family === 'double' ? th * 1.04 + (gammaFf - th * 1.04) * (1 - 0.75 * register(note)) : gammaFf;
+      const g = d < 0.2 ? (th * 1.04 * d) / 0.2 : th * 1.04 + (ff - th * 1.04) * ((d - 0.2) / 0.8);
+      return clamp(g, 0, drv.jet ? 1.6 : Math.min(0.97, ff * (model.family === 'double' ? 1.04 : 1.2)));
     }
     /** Tune a voice's bore for a note (`glide` samples > 0 for a slur). */
     function design(v: Voice, note: number, glide: number): Fingering {
@@ -249,7 +254,9 @@ export const definition: DeviceDefinition = {
       // Throat notes are short tubes vented by small holes: lossy and veiled. Old pads leak on some notes.
       if (f.throat) t60 *= 0.7;
       t60 *= 1 + identity.spread('stuffy', note, 0.12 * (0.3 + unit('age')));
-      v.bore.beta = beta;
+      // A cone is truncated: the missing tip x0 is fixed, so the shorter the sounding tube the larger its
+      // share (β = x0 / (x0 + L)). That is what keeps a cone's high notes on their fundamental.
+      v.bore.beta = beta >= 0.45 ? beta : Math.min(0.5, beta / (beta + (1 - beta) * Math.pow(2, -(note - model.lowest) / 12)));
       v.bore.tune(hz, t60, depth + (f.throat ? 0.08 : 0), cutoffHz * (f.throat ? 0.8 : 1), glide);
       v.cents = p.length! + identity.spread('tune', note, 2 + 5 * unit('age'));
       v.x = f.x;
@@ -279,6 +286,15 @@ export const definition: DeviceDefinition = {
     }
 
     let onsets = 0;
+    /** Range (dB, pp below ff) beyond what the oscillation itself gives, per family; and whether to darken. */
+    const SHADE: Record<Model['family'], [number, boolean]> = { single: [9, false], double: [15, true], jet: [7, false] };
+    /** A voice's output level and tone for its dynamic (see `Voice.level`). */
+    function shade(v: Voice): void {
+      const s = clamp((v.dyn * unit('pressure') - 0.2) / 0.8, 0, 1.2);
+      const [range, dark] = SHADE[model.family];
+      v.level = db(-range * (1 - Math.min(1, s)));
+      v.toneK = dark ? 1 - Math.exp((-2 * Math.PI * Math.min(0.45 * sr, v.hz * (3 + 25 * s * s))) / sr) : 1;
+    }
     /** The lip's hold on the reed for a dynamic (see `Voice.lip`). */
     function lipOf(dyn: number): number { const s = clamp((dyn * unit('pressure') - 0.2) / 0.8, 0, 1.2); const pp = model.family === 'double' ? LIP_PP_CONE : LIP_PP; return drv.jet ? 1 : pp + (1 - pp) * Math.pow(s, 1.5); }
     /**
@@ -288,6 +304,8 @@ export const definition: DeviceDefinition = {
      */
     function kick(v: Voice, margin: number): number {
       const th = gammaTh * (finger(model, v.note).throat ? 1.04 : 1) * unit('pressure');
+      // A cone speaks readily from just above its threshold, and a push sends it up a register: no kick.
+      if (model.family === 'double') return 0;
       return v.gamma > 0 ? Math.max(0, (th * margin) / v.gamma - 1) : 0;
     }
     /** Start (or re-articulate) a note on a voice. */
@@ -305,7 +323,7 @@ export const definition: DeviceDefinition = {
       if (!ringing) v.clear();
       const f = design(v, b.note, glide);
       v.note = b.note; v.held = true; v.on = true; v.age = ++onsets; v.onFrame = frame;
-      v.dyn = dyn; v.gamma = gammaOf(dyn, b.note); v.lip = lipOf(dyn);
+      v.dyn = dyn; v.gamma = gammaOf(dyn, b.note); v.lip = lipOf(dyn); shade(v);
       v.seedNoise(b.seed);
       v.breath.start(dyn, register(b.note), { note: b.note, frame }, b.seed);
       v.flutter = art === 'FLT' ? 0.35 : 0;
@@ -324,7 +342,10 @@ export const definition: DeviceDefinition = {
         v.attack(0.02, 0, 0);
       } else if (art === 'BRT') {
         // A breath attack: no tongue, the air builds until the reed or jet takes (§9.6).
-        v.attack((0.035 + 0.09 * (1 - dyn)) * jit * (1 + 1.2 * hesitant), kick(v, 1.15), 0, 0.1 + (0.035 + 0.09 * (1 - dyn)) * 1.5);
+        // A cone, brought up slowly, starts in its octave: the double reeds' breath attack is a quick,
+        // untongued start (the breath is heard in the air noise, not in a slow swell).
+        const slow = (0.035 + 0.09 * (1 - dyn)) * jit * (1 + 1.2 * hesitant);
+        v.attack(model.family === 'double' ? Math.min(slow, 0.008 + 0.01 * hesitant) : slow, kick(v, 1.15), 0, 0.1 + slow * 1.5);
       } else {
         // Tongued: the tongue leaves the reed (or the lips) with the pressure already behind it.
         const acc = art === 'ACC' ? 1 : art === 'STC' ? 0.4 : 0;
@@ -476,7 +497,7 @@ export const definition: DeviceDefinition = {
         for (let k = 0; k < POOL; k++) {
           const v = voices[k]!;
           v.tick(d);
-          if (v.on) { rad += v.rad; mouth += v.mouth; }
+          if (v.on) { rad += v.rad * toneGain; mouth += v.mouth * toneGain; }
         }
         // Inhalation between phrases.
         if (inWait >= 0) { if (--inWait < 0) startInhale(); }
@@ -544,7 +565,7 @@ export const definition: DeviceDefinition = {
         if (id === 'distance' || id === 'position' || id === 'width' || id === 'air') { mic.setPerspective({ [id]: v / 100 }); return; }
         if (id === 'pressure') {
           // The principal continuous control (§9.7): the air pressure of every sounding note follows it.
-          for (const vv of voices) if (vv.on && vv.held) { vv.gamma = gammaOf(vv.dyn, vv.note); vv.lip = lipOf(vv.dyn); vv.breath.setDynamic(clamp(vv.dyn * unit('pressure'), 0, 1)); }
+          for (const vv of voices) if (vv.on && vv.held) { vv.gamma = gammaOf(vv.dyn, vv.note); vv.lip = lipOf(vv.dyn); shade(vv); vv.breath.setDynamic(clamp(vv.dyn * unit('pressure'), 0, 1)); }
           return;
         }
         configure();

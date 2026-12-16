@@ -66,7 +66,12 @@ export class Bore {
     const period = this.sampleRate / f;
     // The kernel's first null sits 1.6× above the cutoff; never longer than a quarter of the period.
     const L = Math.max(1, Math.min(Math.floor(period / 4), Math.round(this.sampleRate / (1.6 * Math.max(200, cutoff))), 120));
-    if (L !== this.L) { this.L = L; this.hist.fill(0); this.hist2.fill(0); this.s1 = 0; this.s2 = 0; }
+    if (L !== this.L) {
+      // A new length mid-note (a slur across the throat, say): re-sum the kept history for it, no dropout.
+      this.L = L; const h = this.hist; const h2 = this.hist2; const n = h.length; let a = 0; let c = 0;
+      for (let k = 0; k < L; k++) { const i = (this.hp - 1 - k + 2 * n) % n; a += h[i]!; c += h2[i]!; }
+      this.s1 = a; this.s2 = c;
+    }
     this.depth = L > 1 ? Math.max(0, Math.min(0.95, depth)) : 0;
     this.Dt = Math.max(4, period - (L - 1));
     // The loss passes the fundamental at (1 − depth) + depth·(sin(Lω/2) / (L·sin(ω/2)))²; g makes the T60 there.
@@ -110,7 +115,8 @@ export class Bore {
   /** Reed mode: the pressure the two waves bring to the reed this sample. */
   incoming(): number {
     const D = this.advance();
-    const dA = Math.max(2, D * this.beta); const dB = Math.max(2, D - dA);
+    // β places the reed along the whole loop, the loss filter's delay included (it sits on the long side).
+    const dA = Math.max(2, (D + this.L - 1) * this.beta); const dB = Math.max(2, D - dA);
     // The short segment is lossless while playing (its losses are lumped into the long one's, which
     // keeps the threshold and tuning where the measurements put them), but not once the air stops.
     this.aIn = -this.a.read(dA) * this.damping;

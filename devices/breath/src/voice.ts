@@ -62,6 +62,12 @@ export class Voice {
    * beats and the spectrum fills in.
    */
   lip = 1;
+  /**
+   * How much of the bore's sound gets out at this dynamic, and how bright (a one-pole low-pass
+   * coefficient, 1 = open). The lips damp a softly blown reed and the player blows less air through the
+   * instrument, so a pianissimo is quieter and darker than the oscillation alone makes it.
+   */
+  level = 1; toneK = 1; private tz = 0;
   /** Static pitch offset of this note (identity, tuning, LENGTH), cents. */
   cents = 0;
   // Reed state: the junction's last solution.
@@ -116,7 +122,7 @@ export class Voice {
     this.env = 0; this.envT = 0; this.over = 0; this.gate = 1; this.flutter = 0; this.bubble = 0; this.scoop = 0;
     this.vibAmt = 0; this.vibT = 0; this.vibWait = 0; this.vibPh = 0;
     this.u = 0; this.jl = 0; this.dcx = 0; this.dcy = 0; this.n1 = 0; this.n2 = 0; this.puff = 0;
-    this.rad = 0; this.mouth = 0; this.peak = 0;
+    this.rad = 0; this.mouth = 0; this.peak = 0; this.tz = 0;
   }
 
   /**
@@ -169,7 +175,7 @@ export class Voice {
       // Δp + ζ·o(Δp)·√Δp = p − p_in is solved for this very sample (Newton in u = sgn(Δp)·√|Δp|,
       // warm-started): no artificial sample of lag, which would flatten the note.
       const h = this.bore.incoming();
-      const T = p - h + 0.5 * t;
+      const T = p * d.pc - h + 0.5 * t; // γ is the mouth pressure over the pressure that closes the reed
       const B = 1 / d.pc;
       const K = d.zeta * this.lip * this.gate * (1 - 0.6 * bub);
       let u = this.u;
@@ -209,6 +215,8 @@ export class Voice {
       mouth = d.direct * hpo + noise * p * d.air + 0.25 * t;
     }
     if (this.puff > 0) { mouth += noise * this.puff; this.puff *= this.puffK; if (this.puff < 1e-6) this.puff = 0; }
+    if (this.toneK < 1) { this.tz += this.toneK * (out - this.tz); out = this.tz; }
+    out *= this.level;
     this.rad = out; this.mouth = mouth;
     const a = (out < 0 ? -out : out) + (mouth < 0 ? -mouth : mouth);
     if (a > this.peak) this.peak = a;
