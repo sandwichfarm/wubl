@@ -8,7 +8,9 @@ export const ENCODER_COLORS = ['#3D7BFF', '#1FD18A', '#F4F4F4', '#FF6B1A'] as co
 
 export const KEYMAP: readonly { group: string; keys: string; does: string }[] = [
   { group: 'ANYWHERE', keys: 'SPACE', does: 'Play / stop' },
-  { group: 'ANYWHERE', keys: '1 2 3 4', does: 'Centre view: groove · timeline · mix · scene tracker' },
+  { group: 'ANYWHERE', keys: '1 2 3 4 5', does: 'Centre view: groove · timeline · mix · scene tracker · record' },
+  { group: 'RECORD', keys: 'ENTER', does: 'Record a take · again: stop (twice: at once)' },
+  { group: 'RECORD', keys: 'ESC', does: 'Throw the recording take away' },
   { group: 'ANYWHERE', keys: '⇧1 – ⇧5', does: 'Layout: compose · track · arrange · mix + deck · mix (then your own)' },
   { group: 'ANYWHERE', keys: '` / ⇧`', does: 'Next / previous pane (orange line = focus)' },
   { group: 'ANYWHERE', keys: '/  or ⌘K', does: 'Find any command, module, track, clip or view' },

@@ -64,8 +64,16 @@ class WebAudio {
     if (m.t !== 'horizon') this.node?.port.postMessage(m, m.t === 'blk' ? [m.data.buffer] : []);
   }
 
-  async arm(receive: Capture) {
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  /** Which inputs can be picked (the browser: any; desktop: the system default only). */
+  readonly pickInput = true;
+  /** Whether the input can be heard through the outputs while armed. */
+  readonly canMonitor = true;
+  private monitorGain?: GainNode;
+  private monitorOn = false;
+
+  /** Arm the input (`device`: a deviceId from enumerateDevices, or the default). */
+  async arm(receive: Capture, device?: string | null) {
+    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, ...(device ? { deviceId: { exact: device } } : {}) } });
     try {
       if (!this.captureLoaded) { await this.ctx.audioWorklet.addModule(captureUrl); this.captureLoaded = true; }
       const src = this.ctx.createMediaStreamSource(this.stream);
@@ -73,15 +81,27 @@ class WebAudio {
       const mute = this.ctx.createGain();
       mute.gain.value = 0;
       src.connect(node); node.connect(mute); mute.connect(this.ctx.destination);
+      // Monitoring: the input straight to the outputs (headphones advised), off unless asked for.
+      const mon = this.ctx.createGain();
+      mon.gain.value = this.monitorOn ? 1 : 0;
+      src.connect(mon); mon.connect(this.ctx.destination);
+      this.monitorGain = mon;
       this.capture = node;
-      this.nodes = [src, node, mute];
+      this.nodes = [src, node, mute, mon];
       node.port.onmessage = e => { if (e.data?.t === 'live') receive(e.data.data, e.data.peak); };
     } catch (e) { this.disarm(); throw e; }
+  }
+
+  /** Hear the input through the outputs (or not). */
+  monitor(on: boolean) {
+    this.monitorOn = on;
+    if (this.monitorGain) this.monitorGain.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.01);
   }
 
   disarm() {
     this.capture?.port.postMessage({ t: 'stop' });
     this.capture = undefined;
+    this.monitorGain = undefined;
     for (const n of this.nodes) n.disconnect();
     this.nodes = [];
     this.stream?.getTracks().forEach(t => t.stop());
@@ -123,6 +143,9 @@ class DesktopAudio {
   }
   async resume() {}
   send(m: Command) { this.bridge.send(m); }
-  async arm(receive: Capture) { await this.bridge.input(true); this.capture = receive; }
+  readonly pickInput = false;
+  readonly canMonitor = false;
+  async arm(receive: Capture, _device?: string | null) { await this.bridge.input(true); this.capture = receive; }
+  monitor(_on: boolean) {}
   disarm() { this.capture = undefined; void this.bridge.input(false).catch(() => {}); }
 }

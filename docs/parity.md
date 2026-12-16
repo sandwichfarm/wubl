@@ -4,7 +4,7 @@ Every action a person can take in wubl, and the agent tool that does the same. G
 `apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
 Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
 
-231 of 246 actions have a tool; the rest say why not.
+233 of 248 actions have a tool; the rest say why not.
 
 | Area | Action | A person | Agent tool | Note |
 |---|---|---|---|---|
@@ -226,6 +226,8 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Objectives | List objectives | BRIEF › OBJECTIVES | `objective.list` |  |
 | Audio | Bounce to audio | right-click › Bounce to audio | `track.bounce` |  |
 | Audio | Arm / record a take | ARM, ● and launch | `record.arm` | the agent arms; the browser asks the person for the mic |
+| Audio | Record a take: start now or with the song, count-in, fixed length | RECORD (5) › REC | `record.start` |  |
+| Audio | Discard a take | RECORD › DISCARD | `clip.delete` | the sample stays in SAMPLES |
 | Listening | Render a stretch and measure it (loudness, peak, balance, masking) | EARS › RENDER | `render_preview` |  |
 | Proposals | See the agent's proposals and how each was decided | AGENT › PROPOSALS list | `proposals` |  |
 | Proposals | Accept / reject one proposal, or all | AGENT › PROPOSALS ✓ ✕, ACCEPT ALL, REJECT ALL | — | the musician's decision on the agent's own changes; the agent sees the outcome through proposals and the next turn |
