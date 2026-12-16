@@ -150,14 +150,23 @@ try {
   check('no other module stopped', others.length === 0, others.join(', '));
 
   // ---- 5. Another module (an effect) stops mid-render: the render stops and says which (never a mix with a
-  // hole in it), and that module restarts afterwards instead of staying stopped until a reload.
+  // hole in it), and that module restarts afterwards instead of staying stopped until a reload. A whole-song render
+  // goes through the return; a freeze renders only its own track (#94), so a return stopping does not touch it.
   const fxId = await ev(() => { const p = window.__wubl.project; return (p.returns ?? [])[0]?.effects[0]?.id ?? p.tracks.find((t) => t.effects.length)?.effects[0]?.id; });
-  const pending2 = ev((a) => window.__wubl.freeze(a - 1), a);
-  await page.waitForFunction(() => window.__wubl.studio.exporting, null, { timeout: 10000 });
-  await page.waitForTimeout(150);
-  await ev((id) => { const st = window.__wubl.studio; st.stopDevice(st.devices.get(id), 'test: simulated fault mid-render'); }, fxId);
-  const res2 = await pending2;
-  check('a module stopping mid-render ends the render with its name', res2.ok === false && /^freeze failed: fx-\S+ on (track \d+|return [A-H]) stopped during the render/.test(res2.reason), JSON.stringify(res2).slice(0, 200));
+  const stopMidRender = async (start) => {
+    const pending = start();
+    await page.waitForFunction(() => window.__wubl.studio.exporting, null, { timeout: 10000 });
+    await page.waitForTimeout(150);
+    await ev((id) => { const st = window.__wubl.studio; st.stopDevice(st.devices.get(id), 'test: simulated fault mid-render'); }, fxId);
+    return pending;
+  };
+  const res2 = await stopMidRender(() => ev(() => window.__wubl.studio.renderBuffers({ endTick: 3840 * 4 }, 2, [{ only: null }]).then(() => ({ ok: true }), (e) => ({ ok: false, reason: e.message, error: e.diagnostic?.error }))));
+  check('a module stopping mid-render ends the render with its name', res2.ok === false && res2.error === 'module_stopped' && /^fx-\S+ on (track \d+|return [A-H]) stopped during the render/.test(res2.reason), JSON.stringify(res2).slice(0, 200));
+  await page.waitForFunction((id) => window.__wubl.studio.healthOf(id).state !== 'stopped', fxId, { timeout: 15000 }).catch(() => {});
+  await allStreaming().catch(() => {});
+  const res3 = await stopMidRender(() => ev((a) => window.__wubl.freeze(a - 1), a));
+  check('a freeze is not ended by a module it does not use (a return effect)', res3.ok === true, JSON.stringify(res3).slice(0, 200));
+  await run('track', { action: 'unfreeze', track: a });
   await page.waitForFunction((id) => window.__wubl.studio.healthOf(id).state !== 'stopped', fxId, { timeout: 15000 })
     .then(() => check('that module is restarted after the render', true), async () => check('that module is restarted after the render', false, JSON.stringify(await ev((id) => window.__wubl.studio.healthOf(id), fxId))));
   await allStreaming().then(() => check('every module streams after the failed renders, no reload', true), () => check('every module streams after the failed renders, no reload', false));

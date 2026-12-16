@@ -12,6 +12,9 @@ import { noteName } from '../analysis/audio.ts';
 import { categoryOf, searchSamples, type Hit, type SampleQuery, type Span } from '../sample-search.ts';
 import type { EditOps } from '../sample-edit.ts';
 import { beats, bool, intIn, numIn, obj, oneOf, opt, slot0, str, ToolError, track0, type AgentTool } from './args.ts';
+import { fetchBytes, fromBase64 } from './bytes.ts';
+
+export { fromBase64, MAX_BASE64 } from './bytes.ts';
 
 const T = { type: 'integer', minimum: 1, maximum: MAX_TRACKS };
 const S = { type: 'integer', minimum: 1, maximum: SCENES };
@@ -29,39 +32,11 @@ const FILTER_SPANS = ['duration_ms', 'fundamental_hz', 'root', 'bpm', 'brightnes
 const SLICE_MODES = ['transients', '1/4', '1/8', '1/16', 'off'] as const;
 const RECORD_ACTIONS = ['arm', 'disarm', 'start', 'stop'] as const;
 const BOUNCE_WHAT = ['clip', 'scene', 'loop'] as const;
-/** Largest base64 payload: under the desktop MCP endpoint's 16 MB body cap. Bigger files go by URL. */
-export const MAX_BASE64 = 15 * 1024 * 1024;
-const MAX_FETCH = 128 * 1024 * 1024;
 
 const secs = (frames: number) => Math.round((frames / SAMPLE_RATE) * 1000) / 1000;
 const mb = (bytes: number) => Math.round((bytes / (1024 * 1024)) * 10) / 10;
 type Fail = { readonly ok: false; readonly reason: string };
 const failed = (r: Fail) => ({ ok: false, reason: r.reason });
-
-/** Decode base64 (plain, URL-safe, or a data: URL) to bytes. */
-export function fromBase64(v: unknown): ArrayBuffer {
-  const s = str(v, 'data', MAX_BASE64 + 256).replace(/^data:[^,]*;base64,/, '').replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
-  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(s) || s.length % 4 === 1) throw new ToolError('data must be the file\'s bytes as base64');
-  const bin = atob(s.padEnd(Math.ceil(s.length / 4) * 4, '='));
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out.buffer;
-}
-
-async function fetchBytes(v: unknown): Promise<{ bytes: ArrayBuffer; name: string }> {
-  const raw = str(v, 'url', 4096).trim();
-  let url: URL;
-  try { url = new URL(raw); } catch { throw new ToolError('url must be an absolute http(s) URL'); }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new ToolError('url must be an absolute http(s) URL');
-  let res: Response;
-  try { res = await fetch(url); } catch (e) { throw new ToolError(`could not fetch ${url.host}: ${e instanceof Error ? e.message : String(e)} (the server may not let this page read it: CORS)`); }
-  if (!res.ok) throw new ToolError(`fetching the url answered HTTP ${res.status}`);
-  if (Number(res.headers.get('content-length') ?? 0) > MAX_FETCH) throw new ToolError('that file is too big (over 128 MB)');
-  const bytes = await res.arrayBuffer();
-  if (bytes.byteLength > MAX_FETCH) throw new ToolError('that file is too big (over 128 MB)');
-  const name = decodeURIComponent(url.pathname.split('/').filter(Boolean).at(-1) ?? '') || 'sample';
-  return { bytes, name };
-}
 
 /** A stored sample by its id (sha256:…), a unique start of the hex, or its name. */
 export function resolveSample(store: AudioStore, v: unknown): string {
@@ -280,7 +255,7 @@ export const AUDIO_TOOLS: readonly AgentTool[] = [
           const slots = store.project.tracks[tr]!.slots;
           const free = [store.scene, ...slots.keys()].find((i) => !slots[i]);
           const target = a.slot != null ? { track: tr, slot: slot0(a.slot) } : a.track != null || free !== undefined ? { track: tr, slot: free ?? store.scene } : undefined;
-          const got = a.url != null ? await fetchBytes(a.url) : { bytes: fromBase64(a.data), name: 'sample' };
+          const got = a.url != null ? await fetchBytes(a.url, 'sample') : { bytes: fromBase64(a.data), name: 'sample' };
           const name = opt(a.name, (v) => str(v, 'name', 80).trim()) ?? got.name;
           const r = await store.importSampleBytes(got.bytes, name, target);
           if (!r.ok) return failed(r);

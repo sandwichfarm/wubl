@@ -7,7 +7,7 @@
   import ParamPicker from './ParamPicker.svelte';
   import { fmtAutoValue, paramLabel } from './param-label.ts';
   import type { AutoSel } from '../state.svelte.ts';
-  import { audioFiles, carriesFiles, importFiles } from './audio-ui.ts';
+  import { carriesFiles, dropFiles, importFiles } from './audio-ui.ts';
 
   let { store }: { store: Store } = $props();
 
@@ -125,19 +125,22 @@
 
   /** A desktop audio file dropped on a lane: into the track's first empty slot (from the selected row), placed at the bar. */
   let fileLane = $state<number | null>(null);
-  async function laneFileDrop(e: DragEvent, track: number) {
+  function laneFileDrop(e: DragEvent, track: number) {
     if (!carriesFiles(e)) return;
     e.preventDefault();
     e.stopPropagation();
     fileLane = null;
     const at = Math.max(0, Math.floor(tickAt(e.clientX) / BAR) * BAR);
-    const t = store.project.tracks[track]!;
-    const n = t.slots.length;
-    let slot = -1;
-    for (let k = 0; k < n && slot < 0; k++) { const r = (store.scene + k) % n; if (!t.slots[r]) slot = r; }
-    if (slot < 0) { store.flash(`${t.name} has no empty clip slot`); return; }
-    const got = await importFiles(store, audioFiles(e.dataTransfer?.files).slice(0, 1), { track, slot });
-    if (got) store.placeClip(got.track, got.slot, at);
+    // A song file opens instead (dropFiles); audio goes on the lane.
+    void dropFiles(store, e.dataTransfer?.files, async (files) => {
+      const t = store.project.tracks[track]!;
+      const n = t.slots.length;
+      let slot = -1;
+      for (let k = 0; k < n && slot < 0; k++) { const r = (store.scene + k) % n; if (!t.slots[r]) slot = r; }
+      if (slot < 0) { store.flash(`${t.name} has no empty clip slot`); return; }
+      const got = await importFiles(store, files.slice(0, 1), { track, slot });
+      if (got) store.placeClip(got.track, got.slot, at);
+    });
   }
 
   function laneClick(e: MouseEvent, track: number) {
@@ -441,7 +444,7 @@
       {@const gc = groupColor(i)}
       <div class="head" class:sel={store.track === i} class:group={t.group} class:member={!!gc} style:--g={gc} data-drop-track={i}>
         <button class="hname" data-menu onpointerdown={(e) => headDrag(e, i)} oncontextmenu={(e) => { store.track = i; openMenu(store, e, `track · ${t.name}`, trackMenu(store, i)); }} onclick={() => { store.track = i; store.region = null; store.deviceSlot = 0; store.page = 0; }}>
-          <span class="bar" style:background={t.color}></span>{#if t.group}<span class="fold" title="Group: its tracks' strips mix into it">▸▤</span>{/if}<b>{t.name}</b>{#if store.freezing === t.id}<span class="frz" data-freezing={i}>FREEZING {Math.round((store.exportProgress ?? 0) * 100)}%</span>{:else if t.frozen}<span class="frz" data-frozen={i} title="Frozen: plays its rendered audio; unfreeze to change it">❄</span>{/if}{#if store.armed === i}<span class="arm" data-armed={i}>●</span>{/if}
+          <span class="bar" style:background={t.color}></span>{#if t.group}<span class="fold" title="Group: its tracks' strips mix into it">▸▤</span>{/if}<b>{t.name}</b>{#if store.freezing === t.id}<span class="frz" data-freezing={i}>FREEZING {Math.round((store.exportProgress ?? 0) * 100)}%<button class="frz-x" data-freeze-cancel title="Stop freezing: the track stays as it was" aria-label="Stop freezing" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { e.stopPropagation(); store.cancelRender(); }}>✕</button></span>{:else if t.frozen}<span class="frz" data-frozen={i} title="Frozen: plays its rendered audio; unfreeze to change it">❄</span>{/if}{#if store.armed === i}<span class="arm" data-armed={i}>●</span>{/if}
         </button>
         <button class="src" class:groove class:back={tv?.back} title={groove ? 'Plays from GROOVE: click to hand it back to the timeline' : 'Plays from the timeline'} aria-label={`${t.name} plays from ${groove ? 'GROOVE' : 'timeline'}`}
           onclick={() => { if (groove) store.backToTimeline(i); }}>{groove ? 'GROOVE' : 'TL'}</button>
@@ -512,7 +515,7 @@
         <div class="lane grp" class:sel={store.track === i} style:--c={t.color} data-lane={i} aria-label={`${t.name}: a group has no regions`}></div>
       {:else}
       <div class="lane" class:dim={tv?.source === 'session'} class:sel={store.track === i} class:frozen={!!t.frozen} style:--c={t.color} data-lane={i} class:filedrop={fileLane === i} onclick={(e) => laneClick(e, i)} oncontextmenu={(e) => laneMenu(e, i)}
-        ondragover={(e) => { if (carriesFiles(e)) { e.preventDefault(); e.stopPropagation(); fileLane = i; } }} ondragleave={() => { if (fileLane === i) fileLane = null; }} ondrop={(e) => void laneFileDrop(e, i)}>
+        ondragover={(e) => { if (carriesFiles(e)) { e.preventDefault(); e.stopPropagation(); fileLane = i; } }} ondragleave={() => { if (fileLane === i) fileLane = null; }} ondrop={(e) => laneFileDrop(e, i)}>
         {#each arr.lanes[i] ?? [] as r (r.id)}
           {@const d = drag?.id === r.id && !(drag.move && (drag.copy || drag.lane !== i)) ? drag : null}
           {@const shown = d ? { ...r, startTick: d.start, lengthTicks: d.length, offsetTicks: d.offset } : r}
@@ -629,6 +632,8 @@
   .head.group { background: color-mix(in srgb, var(--c, #22222A) 10%, #0F0F12); }
   .head.member .hname { padding-left: 14px; box-shadow: inset 3px 0 0 var(--g); }
   .fold { flex-shrink: 0; font: 800 10px var(--mono); color: var(--muted); }
+  .frz-x { margin-left: 3px; padding: 0 2px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  .frz-x:hover { color: var(--text, #fff); }
   .frz { flex-shrink: 0; padding: 0 3px; border-radius: 2px; background: var(--ground); color: var(--cyan, #3DD6F5); font: 800 9px/13px var(--mono); white-space: nowrap; }
   .addrow { display: flex; gap: 3px; align-items: center; padding: 2px 5px; border-bottom: 1px solid #17171C; }
   .add { flex: 1; height: 18px; border: 1px dashed var(--line2); border-radius: 2px; background: none; color: var(--muted); font: 800 8.5px var(--mono); letter-spacing: 0.08em; }

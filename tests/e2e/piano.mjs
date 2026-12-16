@@ -48,6 +48,22 @@ try {
   const id = await ev(() => window.__wubl.devices.find((d) => d.kind === 'piano')?.instanceId);
   const param = (pid) => ev(({ pid }) => window.__wubl.selectedTrack.instrument?.params[pid], { pid });
 
+  // The studio knows piano's factory pianos from its hello (agents and PARAMS once saw only INIT), and PARAMS › PRESET
+  // loads one: one undo step.
+  const factory = await ev(() => { const s = window.__wubl; return s.hello(s.project.tracks[4].instrument)?.presets?.map((p) => p.name) ?? []; });
+  check('the studio has piano\'s twelve factory pianos from its hello', factory.length === 12 && factory[0] === 'CONCERT GRAND', `${factory.length}: ${factory.slice(0, 3).join(', ')}`);
+  await ev(() => { const s = window.__wubl; s.track = 4; s.deviceSlot = 0; s.setLayout((l) => ({ ...l, right: { ...(l.right ?? {}), open: true, view: 'params' } })); });
+  await page.waitForTimeout(400);
+  await page.click('.preset[data-preset="piano"] .pn').catch(() => {});
+  const items = await page.$$eval('.pmenu .pi', (els) => els.map((e) => e.textContent?.trim() ?? ''));
+  check('PARAMS › PRESET lists INIT then the factory pianos', /^INIT/.test(items[0] ?? '') && items.some((t) => t.startsWith('FELT UPRIGHT') && t.endsWith('factory')), `${items.length} items`);
+  const p0 = await ev(() => window.__wubl.undoCount);
+  await page.locator('.pmenu .pi', { hasText: 'HONKY TONK' }).click().catch(() => {});
+  await page.waitForTimeout(300);
+  check('picking HONKY TONK in PARAMS loads it in one undo step', (await param('unison')) === 22 && (await ev(() => window.__wubl.undoCount)) === p0 + 1, `unison ${await param('unison')}`);
+  const shown = await page.$eval('.preset[data-preset="piano"] .pn', (e) => e.textContent?.trim()).catch(() => null);
+  check('PARAMS shows HONKY TONK as the current preset', shown === 'HONKY TONK', `${shown}`);
+
   // Open its window.
   await ev(() => { const s = window.__wubl; s.track = 4; s.deviceSlot = 0; s.setLayout((l) => ({ ...l, bottom: { open: true, view: 'chain', max: false } })); });
   await page.waitForTimeout(500);

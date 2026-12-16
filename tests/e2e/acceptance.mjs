@@ -193,11 +193,11 @@ try {
     });
     check('8 autosave survives a reload (clip + param)', kept.notes === 2 && kept.name === 'KEEP' && kept.cutoff === 777, JSON.stringify(kept));
 
-    const [dl] = await Promise.all([page.waitForEvent('download'), (async () => { await page.getByRole('button', { name: /^FILE/ }).click(); await page.getByRole('menuitem', { name: /^Save\s*⌘S/ }).click(); })()]);
+    const [dl] = await Promise.all([page.waitForEvent('download'), (async () => { await page.getByRole('button', { name: /^FILE/ }).click(); await page.getByRole('menuitem', { name: /^Export/ }).hover(); await page.getByRole('menuitem', { name: /^Song file \(\.wubl\)\s*⌘⇧S/ }).click(); })()]);
     const file = await dl.path();
     const saved = JSON.parse(readFileSync(file, 'utf8'));
     await page.getByRole('button', { name: /^FILE/ }).click();
-    await page.getByRole('menuitem', { name: /^New/ }).click();
+    await page.getByRole('menuitem', { name: /^New project/ }).click();
     await page.waitForTimeout(500);
     await page.locator('input[type=file]:not([data-import-sample])').setInputFiles(file);
     await page.waitForTimeout(1500);

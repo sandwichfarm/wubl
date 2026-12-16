@@ -167,6 +167,13 @@ export const definition: DeviceDefinition = {
     { name: 'BANDS', params: ['low', 'mid', 'high', 'out'] },
     { name: 'SPLIT', params: ['in', 'xlo', 'xhi'] },
   ],
+  // Factory presets: the four SQUASH controls. The surface's buttons set just those; the shell's preset
+  // menu (and agents) set those and put everything else back to its default.
+  presets: [
+    { name: 'LIGHT', values: { depth: 25, time: 70, up: 50, down: 70 } },
+    { name: 'MEDIUM', values: { depth: 50, time: 50, up: 100, down: 100 } },
+    { name: 'HEAVY', values: { depth: 100, time: 25, up: 100, down: 100 } },
+  ],
   surface: { w: 480, h: 240 },
   create({ sampleRate: sr }) {
     const sL = new Split(); const sR = new Split();
