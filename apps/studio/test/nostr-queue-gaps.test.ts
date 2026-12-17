@@ -229,4 +229,23 @@ describe('publish queue: RESEND on the phone prompt', () => {
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toHaveLength(2);
   });
+
+  it('asks again for a lost upload permit (the first request when there are files)', async () => {
+    const signer = slowSigner();
+    const asked: number[] = [];
+    const sign = signer.account.signEvent;
+    signer.account.signEvent = t => { asked.push(t.kind); return sign(t); };
+    const h = await harness({ signer });
+    const parts = [testAsset('preset', 'preset:a')];
+    const job = await h.queue.enqueue({ title: 'tram', projectKey: 'song:tram', assets: [...parts, song(parts.map(p => p.key))] });
+    await until(() => signer.waiting.length === 1, 'upload permit asked');
+    expect(asked).toEqual([24242]);
+    expect(h.queue.resend(job.id)).toBe(true); // the phone never saw the permit request: ask again
+    await until(() => signer.waiting.length === 2, 'permit asked again');
+    expect(asked).toEqual([24242, 24242]);
+    signer.fast();
+    signer.release();
+    await h.queue.settled(job.id);
+    expect(h.queue.job(job.id)!.stage).toBe('published');
+  });
 });

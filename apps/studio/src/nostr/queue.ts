@@ -317,10 +317,24 @@ export class PublishQueue implements Readable<QueueState> {
     for (const h of approved) this.approvedEvents.add(h);
     for (const h of request.permit?.hashes ?? []) this.approvedHashes.add(h);
     try {
+      // RESEND aborts only the request in flight and asks again; STOP aborts the job. The upload permit is a signature
+      // request too (it goes first when there are files), so a lost permit request is resent like an event's.
+      const ask = async <T>(request: (signal: AbortSignal) => Promise<T>, again?: () => void): Promise<T> => {
+        for (;;) {
+          const attempt = new AbortController();
+          this.attempts.set(job.id, attempt);
+          try { return await request(AbortSignal.any([signal, attempt.signal])); }
+          catch (error) {
+            if (!attempt.signal.aborted || signal.aborted) throw error;
+            again?.();
+          }
+          finally { if (this.attempts.get(job.id) === attempt) this.attempts.delete(job.id); }
+        }
+      };
       const hashes = request.permit?.hashes ?? [];
       for (let i = 0; i < hashes.length; i += 100) {
-        const permit = await signing.uploadPermit(hashes.slice(i, i + 100),
-          { server: request.permit!.servers, expiration: this.nowSeconds() + 600, signal });
+        const permit = await ask(s => signing.uploadPermit(hashes.slice(i, i + 100),
+          { server: request.permit!.servers, expiration: this.nowSeconds() + 600, signal: s }));
         signal.throwIfAborted();
         if (permit.pubkey !== job.owner) throw new Error('Signer belongs to another account');
         // Expired permits are dropped; permitFor() only ever picks a live one.
@@ -328,20 +342,12 @@ export class PublishQueue implements Readable<QueueState> {
       }
       for (const entry of job.entries) {
         if (entry.signed) continue;
-        let signed: NostrEvent;
-        // RESEND aborts only this request and asks again for the same template (same event id); STOP aborts the job.
-        for (;;) {
-          const attempt = new AbortController();
-          this.attempts.set(job.id, attempt);
-          try { signed = await signing.sign(entry.template, { signal: AbortSignal.any([signal, attempt.signal]) }); break; }
-          catch (error) {
-            if (!attempt.signal.aborted || signal.aborted) throw error;
-            // The batch approval covered this event and was spent on the first request: the same event is asked again.
-            const h = templateHash(entry.template);
-            if (approved.includes(h)) this.approvedEvents.add(h);
-          }
-          finally { if (this.attempts.get(job.id) === attempt) this.attempts.delete(job.id); }
-        }
+        // A resent request asks again for the same template (same event id).
+        const signed = await ask(s => signing.sign(entry.template, { signal: s }), () => {
+          // The batch approval covered this event and was spent on the first request: the same event is asked again.
+          const h = templateHash(entry.template);
+          if (approved.includes(h)) this.approvedEvents.add(h);
+        });
         // A signer may answer after STOP: drop that signature.
         signal.throwIfAborted();
         if (signed.pubkey !== job.owner) throw new Error('Signer belongs to another account');

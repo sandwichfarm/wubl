@@ -9,7 +9,8 @@
 // a fresh browser profile finds the published module in DISCOVER, ADDs it and loads it from the local Blossom server.
 // Also: kind 0 names and pictures (initials when one fails), the blur behind PUBLISH and its stacking over PROJECTS,
 // presets unticked apart from the song, the pairing QR decoded against its link, a fake phone signer (NIP-46) that
-// pairs from it and RESEND asking it again, DISCOVER opening a sample, a clip and a song, and uploads: the rate
+// pairs from it and RESEND asking it again, the same against `nak bunker` (a real NIP-46 signer, when nak is on PATH)
+// after a lost request and a dropped connection, DISCOVER opening a sample, a clip and a song, and uploads: the rate
 // mid-file and a Blossom server that never answers ending TIMEOUT. Kind 0 pictures (https) are fulfilled by page.route.
 // Any request or WebSocket off 127.0.0.1/localhost is aborted and fails the run. Never opens a visible window.
 // Screenshots: docs/screenshots/nostr/*.png at 1440 × 900 (DPR 2, or DPR 1 when a file would reach 600 KB).
@@ -24,7 +25,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent } from 'nostr-tools/pure';
-import { nsecEncode } from 'nostr-tools/nip19';
+import { npubEncode, nsecEncode } from 'nostr-tools/nip19';
 import * as nip44 from 'nostr-tools/nip44';
 import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
@@ -51,7 +52,7 @@ const addressOf = (e) => e.kind === 0 || e.kind === 3 || (e.kind >= 10000 && e.k
   : e.kind >= 30000 && e.kind < 40000 ? `${e.kind}:${e.pubkey}:${e.tags.find((t) => t[0] === 'd')?.[1] ?? ''}` : null;
 
 async function relay(name) {
-  const r = { name, events: [], refuse: null, rateLimitOnce: new Set(), received: [], unknown: [], reqs: [], connections: 0, hooks: [] };
+  const r = { name, events: [], refuse: null, swallow: null, swallowed: [], rateLimitOnce: new Set(), received: [], unknown: [], reqs: [], connections: 0, hooks: [] };
   r.store = (e) => {
     const a = addressOf(e);
     if (a) { const old = r.events.find((x) => addressOf(x) === a); if (old && old.created_at > e.created_at) return; r.events = r.events.filter((x) => addressOf(x) !== a); }
@@ -67,6 +68,7 @@ async function relay(name) {
   };
   wss.on('connection', (ws) => {
     r.connections++;
+    ws.filters = [];
     const mine = new Map();
     ws.on('close', () => { for (const s of mine.values()) subs.delete(s); });
     ws.on('message', (raw) => {
@@ -75,6 +77,7 @@ async function relay(name) {
       if (verb === 'REQ') {
         const [id, ...filters] = rest;
         r.reqs.push(...filters);
+        ws.filters.push(...filters);
         const found = r.events.filter((e) => filters.some((f) => matches(f, e))).sort((a, b) => b.created_at - a.created_at);
         const limit = Math.min(...filters.map((f) => f.limit ?? Infinity));
         for (const e of found.slice(0, limit)) ws.send(JSON.stringify(['EVENT', id, e]));
@@ -87,6 +90,8 @@ async function relay(name) {
         if (!verifyEvent(e)) return ws.send(JSON.stringify(['OK', e.id, false, 'invalid: bad signature']));
         if (r.rateLimitOnce.has(e.kind)) { r.rateLimitOnce.delete(e.kind); r.rateLimited = (r.rateLimited ?? 0) + 1; return ws.send(JSON.stringify(['OK', e.id, false, 'rate-limited: slow down'])); }
         if (r.refuse?.(e)) return ws.send(JSON.stringify(['OK', e.id, false, 'blocked: pow of 20 required']));
+        // Lost in transit: acknowledged, never forwarded to anyone subscribed.
+        if (r.swallow?.(e)) { r.swallowed.push(e); return ws.send(JSON.stringify(['OK', e.id, true, ''])); }
         ws.send(JSON.stringify(['OK', e.id, true, '']));
         r.publish(e);
         for (const h of r.hooks) h(e);
@@ -96,14 +101,14 @@ async function relay(name) {
   r.url = `ws://127.0.0.1:${wss.address().port}/`;
   r.close = () => { for (const c of wss.clients) c.terminate(); wss.close(); };
   /** Cut every open connection (a phone or laptop that slept: the sockets die without a close handshake). */
-  r.drop = () => { const n = wss.clients.size; for (const c of wss.clients) c.terminate(); return n; };
+  r.drop = (keep = () => false) => { let n = 0; for (const c of wss.clients) if (!keep(c)) { c.terminate(); n++; } return n; };
   return r;
 }
 
 // ---------------------------------------------------------------- a local Blossom server (BUD-01/02/11)
 // `slow`: read upload bodies at this many bytes per second. `silent`: take the whole upload body and never answer.
 async function blossom(name, owner, { slow = 0, silent = false } = {}) {
-  const b = { name, blobs: new Map(), puts: [], refused: [], hang: null, dropped: 0, gets: [], silentPuts: 0, bodyBytes: 0, open: 0 };
+  const b = { name, owners: new Set([owner]), blobs: new Map(), puts: [], refused: [], hang: null, dropped: 0, gets: [], silentPuts: 0, bodyBytes: 0, open: 0 };
   const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, HEAD, PUT, OPTIONS',
     'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-SHA-256', 'Access-Control-Expose-Headers': 'X-Reason' };
   const refuse = (res, status, reason) => { b.refused.push(reason); res.writeHead(status, { ...cors, 'X-Reason': reason }); res.end(); };
@@ -135,7 +140,7 @@ async function blossom(name, owner, { slow = 0, silent = false } = {}) {
       const tag = (k) => permit.tags?.filter((t) => t[0] === k).map((t) => t[1]) ?? [];
       if (!verifyEvent(permit)) return refuse(res, 401, 'permit: bad signature');
       if (permit.kind !== 24242 || !tag('t').includes('upload')) return refuse(res, 401, 'permit: not an upload permit');
-      if (permit.pubkey !== owner) return refuse(res, 403, 'permit: someone else');
+      if (!b.owners.has(permit.pubkey)) return refuse(res, 403, 'permit: someone else');
       if (!(Number(tag('expiration')[0]) > now())) return refuse(res, 401, 'permit: expired');
       if (!tag('x').includes(hash)) return refuse(res, 403, 'permit: file not in its x tags');
       if (req.headers['x-sha-256'] && req.headers['x-sha-256'] !== hash) return refuse(res, 400, 'X-SHA-256 differs from the body');
@@ -746,6 +751,99 @@ try {
     };
     await round('RESEND by hand', 900, 0);
     await round('RESEND by itself (quiet time 6 s in the e2e build)', 700, 6);
+  });
+
+  // ------------------------------------------------------------ RESEND against a real NIP-46 signer: `nak bunker`
+  // An independent signer implementation instead of the fake above. nak runs with a fresh key, on local relay A only
+  // (passed explicitly, never its defaults), and its bunker:// code is pasted into "Signer on your phone". Relay A
+  // swallows the studio's first request to it after SIGN (a lost request) and cuts the studio's sockets (not nak's);
+  // RESEND, by hand and then by itself, must reach nak again, and nak's signature must be published.
+  const nakFound = spawnSync('nak', ['--version'], { encoding: 'utf8' });
+  if (nakFound.error) console.log('SKIP  RESEND against nak bunker: nak is not on PATH (install github.com/fiatjaf/nak to run it)');
+  else await step('RESEND against nak bunker', async () => {
+    const sk = generateSecretKey(), pk = getPublicKey(sk);
+    const nak = spawn('nak', ['bunker', '--sec', Buffer.from(sk).toString('hex'), relayA.url], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const log = [];
+    try {
+      const bunkerUri = await new Promise((res, rej) => {
+        const timer = setTimeout(() => rej(new Error(`nak bunker printed no bunker:// in 15 s: ${log.join('').slice(-300)}`)), 15000);
+        const read = (d) => { log.push(String(d)); const m = /bunker:\/\/\S+/.exec(log.join('')); if (m) { clearTimeout(timer); res(m[0]); } };
+        nak.stdout.on('data', read); nak.stderr.on('data', read);
+        nak.on('exit', (code) => rej(new Error(`nak bunker exited (${code}): ${log.join('').slice(-300)}`)));
+      });
+      const u = new URL(bunkerUri);
+      check('nak bunker runs on local relay A only, with its fresh key', u.host === pk && u.searchParams.getAll('relay').every((r) => r.replace(/\/$/, '') === relayA.url.replace(/\/$/, '')),
+        `${u.searchParams.getAll('relay').join(' ')}`);
+      // nak's own account publishes to the local relays and servers, like the tester's (settings, 10002, 10063).
+      await ev((s) => localStorage.setItem(s.key, s.value), settingsFor(pk));
+      const nakUser = { sign: (e) => finalizeEvent({ created_at: now() - 60, ...e }, sk) };
+      for (const r of relays) for (const e of [writes(nakUser, [relayA.url, relayB.url]), nakUser.sign({ kind: 10063, tags: [['server', blossomA.url], ['server', blossomB.url]], content: '' })]) seed(r, e);
+      for (const b of [blossomA, blossomB]) b.owners.add(pk);
+      const toNak = (e) => e.kind === 24133 && e.pubkey !== pk && e.tags.some((t) => t[0] === 'p' && t[1] === pk);
+      const fromNak = (e) => e.kind === 24133 && e.pubkey === pk;
+      const isNak = (ws) => ws.filters.some((f) => f['#p']?.includes(pk));
+
+      if (await page.locator('[data-nostr-progress]').count()) await page.locator('[data-nostr-hide]').click();
+      await page.locator('[data-nostr-account-button]').click();
+      await page.locator('[data-nostr-switch]').click();
+      await page.locator('[data-nostr-adapter="remote"]').click();
+      await page.locator('[data-nostr-field="code"]').fill(bunkerUri);
+      await page.locator('[data-nostr-action="connect"]').click();
+      const npub = npubEncode(pk);
+      const paired = await until(page, (n) => /remote/.test(document.querySelector('[data-nostr-method]')?.textContent ?? '')
+        && document.querySelector('[data-nostr-npub]')?.getAttribute('title') === n, npub, 20000);
+      check('the bunker:// code from nak signs the studio in as nak\'s key (remote)', paired,
+        `${relayA.received.filter(toNak).length} requests to nak, ${relayA.received.filter(fromNak).length} answers`);
+      await page.locator('[data-nostr-close]').first().click().catch(() => {});
+
+      const round = async (label, cutoff, auto) => {
+        await ev(([kind, c]) => window.__wublE2E.savePreset({ kind, name: 'NAK', params: { cutoff: c, mix: 0.4 } }), [moduleKind, cutoff]);
+        const planned = await ev(() => window.__wublE2E.replan());
+        const t0 = now() - 1;
+        if (auto) await ev((s) => localStorage.setItem('wubl:e2e:auto-resend-s', String(s)), auto);
+        await page.keyboard.press('Meta+Shift+P');
+        await page.locator('[data-nostr-publish-window]').waitFor();
+        await until(page, () => document.querySelectorAll('[data-nostr-publish-row]').length >= 1);
+        await page.locator('[data-nostr-publish]').click();
+        await page.locator('[data-nostr-signer-prompt="batch"]').waitFor({ timeout: 20000 });
+        const signsBase = (log.join('').match(/"method": "sign_event"/g) ?? []).length;
+        const reqBase = relayA.received.filter(toNak).length, ansBase = relayA.received.filter(fromNak).length, lostBase = relayA.swallowed.length;
+        relayA.swallow = (e) => toNak(e) && relayA.swallowed.length === lostBase;
+        await page.locator('[data-nostr-sign]').click();
+        await page.locator('[data-nostr-remote-wait]').waitFor({ timeout: 15000 });
+        for (let i = 0; i < 50 && relayA.swallowed.length === lostBase; i++) await sleep(200);
+        await sleep(1500);
+        const lost = relayA.swallowed.length - lostBase;
+        const waiting = (await page.locator('[data-nostr-remote-wait]').count()) === 1 && (await page.locator('[data-nostr-remote-resend]').count()) === 1;
+        const answeredEarly = relayA.received.filter(fromNak).length - ansBase;
+        check(`nak ${label}: the request is lost on the relay and the job waits on the phone prompt with RESEND`, lost === 1 && waiting && answeredEarly === 0,
+          `swallowed ${lost}; nak answers meanwhile ${answeredEarly}; waiting ${waiting}`);
+        const connsBefore = relayA.connections;
+        const cut = relayA.drop(isNak);
+        await sleep(3000);
+        if (!auto) await page.locator('[data-nostr-remote-resend]').click();
+        const signedByNak = () => relayA.events.filter((e) => e.pubkey === pk && e.kind === kinds.preset && e.created_at >= t0 && verifyEvent(e));
+        for (let i = 0; i < (auto ? 200 : 120) && !signedByNak().length; i++) await sleep(200);
+        const cleared = await until(page, () => !document.querySelector('[data-nostr-to-publish]') || document.querySelector('[data-nostr-to-publish]').getAttribute('data-nostr-to-publish') === '0', null, 30000);
+        const nakSigns = () => (log.join('').match(/"method": "sign_event"/g) ?? []).length;
+        const reqs = relayA.received.filter(toNak).length - reqBase, answers = relayA.received.filter(fromNak).length - ansBase;
+        const ev2 = signedByNak()[0];
+        check(`nak ${label}: the resent sign_event reaches nak over a new connection, nak signs it and the preset is published under nak's pubkey`,
+          planned >= 1 && cut >= 1 && reqs >= 2 && answers >= 1 && !!ev2 && cleared,
+          `planned ${planned}; cut ${cut} studio sockets (nak's kept); reconnects ${relayA.connections - connsBefore}; studio→nak 24133 ${reqs} (1 swallowed); sign_event seen by nak ${nakSigns() - signsBase}; nak→studio 24133 ${answers}; preset ${ev2 ? `${ev2.id.slice(0, 8)} by ${ev2.pubkey.slice(0, 8)}… = nak ${ev2.pubkey === pk}` : 'not on A'}; cleared ${cleared}`);
+        relayA.swallow = null;
+        if (auto) await ev(() => localStorage.removeItem('wubl:e2e:auto-resend-s'));
+        await page.locator('[data-nostr-hide]').click().catch(() => {});
+      };
+      await round('RESEND by hand', 1500, 0);
+      await round('RESEND by itself (quiet time 6 s)', 1700, 6);
+    } finally {
+      relayA.swallow = null;
+      nak.kill();
+      // nak's account published its own copy of the song and module: take it off the relays so load-back below finds
+      // the tester's (it reads DISCOVER GLOBAL and the tester's presets for that module).
+      for (const r of relays) r.events = r.events.filter((e) => e.pubkey !== pk);
+    }
   });
 
   await ctx.close();
