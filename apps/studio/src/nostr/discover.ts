@@ -388,17 +388,15 @@ export function watchDetail(client: NostrClient, row: DiscoverRow, owner: string
   }));
   const coords = moduleCoordinates(row.entry);
   if (coords.length) {
-    // One read per source: the wubl relay set, and (signed in) your follows' and their follows' outboxes.
-    for (const source of owner ? ['global', 'network'] as const : ['global'] as const) {
-      subs.push(client.discover(presetsFor(...coords), { sources: [source] }).subscribe({
-        next: (c) => {
-          if (c.type === 'relay') return;
-          if (c.type === 'remove') presets.delete(c.key); else presets.set(c.row.key, c.row.entry);
-          emit();
-        },
-        error: () => {},
-      }));
-    }
+    // One read: the wubl relay set and (signed in) your follows' and their follows' own outboxes.
+    subs.push(client.discover(presetsFor(...coords), { sources: owner ? ['global', 'network'] : ['global'] }).subscribe({
+      next: (c) => {
+        if (c.type === 'relay') return;
+        if (c.type === 'remove') presets.delete(c.key); else presets.set(c.row.key, c.row.entry);
+        emit();
+      },
+      error: () => {},
+    }));
   }
   emit();
   return () => subs.forEach((s) => s.unsubscribe());

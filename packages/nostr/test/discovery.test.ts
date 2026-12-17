@@ -4,6 +4,7 @@ import {
   browse, Catalog, coordinate, crate, deletion, follows, kinds, NostrClient, parseEvent, reaction,
   relayList, relaySet, Settings, type ClientOptions, type FeedChange, type RelayIO,
 } from '../src/index.ts';
+import { planReads } from '../src/routing.ts';
 import { alice, bob, carol, dan, fakeRelay, hub, inbox, now, remote } from './fixtures.ts';
 
 const cleanups: (() => void)[] = [];
@@ -239,6 +240,44 @@ describe('outbox and curation', () => {
     expect(f.reads.some(q => q.url === inbox)).toBe(false);
     expect(f.reads.find(q => q.url === remote)?.filters[0]?.authors).toEqual([carol.pk]);
     expect(c.trust()(carol.pk)).toEqual(0.2);
+  });
+
+  describe('GLOBAL combined with the follow graph', () => {
+    const outbox = 'wss://b.example/';
+    const graph = () => {
+      const second = carol.sample('outbox-only'), open = dan.sample('on-hub');
+      const directory = [
+        alice.sign(follows(alice.pk, [bob.pk])), bob.sign(follows(bob.pk, [carol.pk])),
+        carol.sign(relayList(carol.pk, { read: [], write: [outbox] })),
+        // A followed author whose outbox is a bootstrap relay adds no narrower duplicate there.
+        bob.sign(relayList(bob.pk, { read: [], write: [hub] })),
+      ];
+      return { second, open, directory };
+    };
+
+    it('routes second-hop authors to their own write relays as well as the bootstrap relays', () => {
+      const { directory } = graph();
+      const c = client(fakeRelay().io, { owner: alice.pk });
+      for (const e of directory) c.catalog.ingest(e);
+      const plan = planReads(browse(), ['global', 'network'], c.settings, alice.pk, fs => c.catalog.query(fs));
+      expect(plan.routes.get(hub)).toEqual(browse().filters);
+      const scoped = plan.routes.get(outbox) ?? [];
+      expect(scoped.length).toBeGreaterThan(0);
+      expect(scoped.every(f => f.authors?.length === 1 && f.authors[0] === carol.pk)).toBe(true);
+      expect(plan.filters).toEqual(browse().filters);
+      // GLOBAL alone keeps reading only the bootstrap relays.
+      expect([...planReads(browse(), ['global'], c.settings, alice.pk, fs => c.catalog.query(fs)).routes.keys()]).toEqual([hub]);
+    });
+
+    it('shows a second-hop item served only by that author’s outbox', async () => {
+      const { second, open, directory } = graph();
+      const f = fakeRelay({ [hub]: [...directory, open], [outbox]: [second] });
+      const c = client(f.io, { owner: alice.pk });
+      const rows = arrivals(await collect(c.discover(browse(), { sources: ['global', 'network'] })));
+      expect(rows.map(r => r.entry.event.id).sort()).toEqual([second.id, open.id].sort());
+      expect(rows.find(r => r.entry.event.id === second.id)?.source).toBe(outbox);
+      expect(f.reads.filter(q => q.url === outbox).flatMap(q => q.filters).every(fl => fl.authors?.includes(carol.pk))).toBe(true);
+    });
   });
 
   it('finds remote-only contacts and media without waiting for a stalled bootstrap', async () => {

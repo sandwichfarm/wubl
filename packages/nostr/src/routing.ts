@@ -143,13 +143,16 @@ export function planReads(query: Query, sources: Source[], settings: NostrSettin
   }
   const global = sources.includes('global');
   const graph = trustGraph(lookup, owner, settings, sources.includes('network') ? 2 : 1);
-  const curatedSources = !global && sources.includes('curated') ? curated(lookup, settings) : undefined;
+  const curatedSources = sources.includes('curated') ? curated(lookup, settings) : undefined;
   const scope = new Set<string>();
   if (sources.includes('network') || sources.includes('following')) for (const pk of graph.authors) scope.add(pk);
   if (curatedSources) for (const author of settings.authors.slice(0, settings.maxAuthors)) scope.add(author);
   const search = query.filters.find(f => f.search)?.search;
   const members = (curatedSources?.members ?? []).map(f => search ? { ...f, search } : f);
-  const filters = global ? query.filters : [...authorGroups(query.filters, scope), ...members];
+  const scoped = [...authorGroups(query.filters, scope), ...members];
+  // GLOBAL reads bootstrap relays, but a followed or curated author may publish only to their own write relays.
+  const combined = global && (scope.size > 0 || members.length > 0);
+  const filters = global ? [...query.filters, ...members] : scoped;
   const includes = ({ event, key }: ParsedEvent) => !privatePublication(event) &&
     (global || scope.has(event.pubkey) || !!curatedSources?.keys.has(key) || !!curatedSources?.ids.has(event.id));
   const searching = query.filters.some(f => !!f.search);
@@ -157,19 +160,25 @@ export function planReads(query: Query, sources: Source[], settings: NostrSettin
   if (searching) {
     route([...settings.searchRelays, ...set], filters);
   } else {
-    const authors = distinct(filters.flatMap(f => f.authors ?? [])).slice(0, settings.maxAuthors);
+    const outboxFilters = combined ? [...query.filters, ...scoped] : filters;
+    const authors = distinct(outboxFilters.flatMap(f => f.authors ?? [])).slice(0, settings.maxAuthors);
     const lists = directory(lookup, [...query.inboxes ?? [], ...authors], settings);
     const pointers = authors.map(pubkey => ({ pubkey, relays: lists.get(pubkey)?.write ?? [] }));
     const outboxes = groupPubkeysByRelay(selectOptimalRelays(pointers, { maxConnections: settings.maxRelays, maxRelaysPerUser: 4 }));
     route([...query.hints ?? [], ...(query.inboxes ?? []).flatMap(pk => lists.get(pk)?.read ?? [])], filters);
+    // Combined reads keep the bootstrap slots first, so learned outboxes cannot crowd out the global firehose.
+    if (combined) route([...set, ...settings.relays], filters);
+    const full = new Set(routes.keys());
     for (const [url, group] of Object.entries(outboxes)) {
+      // A relay that already carries the unscoped filters would only receive a narrower duplicate.
+      if (combined && full.has(url)) continue;
       const pubkeys = new Set(group.map(p => p.pubkey));
-      route([url], filters.flatMap(f => {
+      route([url], outboxFilters.flatMap(f => {
         const authors = f.authors?.filter(a => pubkeys.has(a));
         return authors?.length ? [{ ...f, authors }] : [];
       }));
     }
-    route([...set, ...settings.relays], filters);
+    if (!combined) route([...set, ...settings.relays], filters);
   }
   return { filters, routes, trust: graph.trust, includes };
 }
