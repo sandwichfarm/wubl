@@ -53,6 +53,7 @@
   $effect(() => { untrack(() => box?.focus()); });
 
   const value = (id: string): Value => { void settingsRev.n; return settings.get(id); };
+  const byAgent = (id: string) => { void settingsRev.n; return settings.byAgent.get(id); };
   const label = (s: Setting, v: unknown): string => {
     const d = s.def;
     if (d.kind === 'choice') return d.labels?.[String(v)] ?? String(v).toUpperCase();
@@ -149,7 +150,7 @@
         {#each g.rows as s (s.id)}
           {@const d = s.def}
           {@const v = hasValue(d) ? value(s.id) : null}
-          {@const agent = settings.byAgent.get(s.id)}
+          {@const agent = byAgent(s.id)}
           <div class="row" class:lit={lit === s.id} data-setting-row={s.id}>
             <div class="what"><div class="lbl">{d.label}{#if hasValue(d) && !settings.isDefault(s.id)}<button class="dot" title="Changed from the default ({label(s, d.default)}): click to reset" aria-label={`Reset ${d.label}`} onclick={() => set(s.id, d.default)}>●</button>{/if}</div><div class="sub">{d.help}</div></div>
             <div class="val">

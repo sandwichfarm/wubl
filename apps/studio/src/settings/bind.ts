@@ -31,6 +31,8 @@ export function installSettings(store: Store): void {
   settings.bind('audio.input', {
     read: () => store.studio.inputDevice,
     write: (v) => store.studio.setInputDevice(v as string | null),
+    // Arming asks for this exact device: an interface unplugged since would make arming fail, so check first.
+    restore: false,
     available: () => !native(),
     async options() {
       try {
@@ -76,8 +78,9 @@ export function installSettings(store: Store): void {
   settings.bind('agent.connections', { run: () => showAgent('connections'), status: () => `${panel.connections.length} connection${panel.connections.length === 1 ? '' : 's'}` });
 
   // ---- connect
-  settings.bind('connect.webmcp', { read: () => panel.webMcp, write: (v) => panel.toggleWebMcp(v as boolean), available: () => panel.webMcpAvailable });
-  settings.bind('connect.mcp', { read: () => panel.mcp !== null, write: (v) => panel.toggleMcp(v as boolean), available: () => panel.desktop });
+  // agentPanel(store).restore() turns these back on at startup (main.ts): not restored here as well.
+  settings.bind('connect.webmcp', { read: () => panel.webMcp, write: (v) => panel.toggleWebMcp(v as boolean), available: () => panel.webMcpAvailable, restore: false });
+  settings.bind('connect.mcp', { read: () => panel.mcp !== null, write: (v) => panel.toggleMcp(v as boolean), available: () => panel.desktop, restore: false });
 
   // ---- sound: each setting is one field of the policy SoundWork keeps (and saves to the same key)
   const sw = store.sound;
@@ -92,4 +95,13 @@ export function installSettings(store: Store): void {
   }
 
   watchBound();
+
+  // The kept input goes back only while it is still connected; otherwise the default, and the kept one is forgotten.
+  const input = settings.kept('audio.input');
+  if (typeof input === 'string' && !native()) {
+    void Promise.resolve(settings.binding('audio.input')?.options?.() ?? []).then((list) => {
+      if (list.some((d) => d.id === input)) void store.studio.setInputDevice(input);
+      else settings.reset('audio.input');
+    });
+  }
 }

@@ -156,6 +156,7 @@ try {
   await shot('6-agent-changed');
   await row('audio.count_in').locator('[data-settings-byagent] button').click();
   check('REVERT puts it back', (await ev(() => window.__wubl.recordSetup.countIn)) === 2);
+  check('…and the agent line goes', !(await row('audio.count_in').locator('[data-settings-byagent]').isVisible()));
   await page.keyboard.press('Escape');
 
   // ---- kept across a reload

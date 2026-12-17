@@ -39,6 +39,7 @@ describe('settings registry', () => {
   it('validates by kind and says what would fit', () => {
     const r = new SettingsRegistry().register(demo());
     expect(validate(r.get('demo.size')!, 3)).toBe(3);
+    expect(validate(studioRegistry().get('keys.velocity')!, 0.85)).toBe(0.85);
     expect(() => validate(r.get('demo.size')!, 3.5)).toThrow(/whole number/);
     expect(() => validate(r.get('demo.size')!, 99)).toThrow(/from 1 to 8/);
     expect(() => validate(r.get('demo.mode')!, 'c')).toThrow(/one of "a", "b"/);
@@ -110,6 +111,14 @@ describe('settings store', () => {
     live = 7; // changed by a contextual control
     s.persist('demo.size');
     expect(new Settings(new SettingsRegistry().register(demo()), (s as unknown as { kv: ReturnType<typeof memoryKV> }).kv).get('demo.size')).toBe(7);
+  });
+
+  it('leaves a kept value alone at bind when the owner restores it itself', () => {
+    const { s } = setup({ [SETTINGS_KEY]: JSON.stringify({ 'demo.on': true }) });
+    const writes: Value[] = [];
+    s.bind('demo.on', { read: () => false, write: (v) => { writes.push(v); }, restore: false });
+    expect(writes).toEqual([]);
+    expect(s.kept('demo.on')).toBe(true);
   });
 
   it('hides a setting its binding says is unavailable, from the window, agents and set', () => {

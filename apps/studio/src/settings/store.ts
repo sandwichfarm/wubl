@@ -21,6 +21,11 @@ export interface Binding {
   available?(): boolean;
   /** Choices known only at run time: audio inputs (device), cost units (amounts). */
   options?(): Promise<readonly { id: string; label: string }[]> | readonly { id: string; label: string }[];
+  /**
+   * Hand a kept value to `write` at bind time (default). False when the owner restores it itself (the outside
+   * connections, agentPanel.restore) or must check it first (an input device that may be unplugged).
+   */
+  restore?: boolean;
   /** A link or action: what pressing its button does. */
   run?(): void;
   /** A link's one-line state ("3 connections"). */
@@ -57,12 +62,14 @@ export class Settings {
   bind(id: string, b: Binding): void {
     const s = this.need(id);
     this.bindings.set(id, b);
-    if (!hasValue(s.def) || !b.write) return;
+    if (!hasValue(s.def) || !b.write || b.restore === false) return;
     const kept = this.stored(s as Setting<ValueDef>);
     if (kept !== undefined && (!b.read || !same(b.read(), kept))) void b.write(kept);
   }
 
   binding(id: string): Binding | undefined { return this.bindings.get(id); }
+  /** The value kept from an earlier session, if any (valid for its declaration). */
+  kept(id: string): Value | undefined { const s = this.need(id); return hasValue(s.def) ? this.stored(s as Setting<ValueDef>) : undefined; }
   available(id: string): boolean { return this.bindings.get(id)?.available?.() ?? true; }
 
   /** The current value: the studio's when bound, else the kept one, else the default. */
@@ -133,6 +140,9 @@ export class Settings {
     if (kept !== undefined && same(kept, v)) return;
     if (kept === undefined && same(v, s.def.default)) return;
     this.keep(s as Setting<ValueDef>, v);
+    // Changed again by someone else: it is no longer the agent's change to put back.
+    const a = this.byAgent.get(id);
+    if (a && !same(a.now, v)) this.byAgent.delete(id);
   }
 
   subscribe(fn: (c: Change) => void): () => void { this.listeners.add(fn); return () => this.listeners.delete(fn); }

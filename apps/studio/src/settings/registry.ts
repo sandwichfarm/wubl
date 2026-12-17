@@ -27,7 +27,9 @@ export function validate(s: Setting, v: unknown): Value {
       if (typeof v !== 'number' || !Number.isFinite(v)) throw new SettingError(`${s.id} must be a number from ${d.min} to ${d.max}`);
       if (v < d.min || v > d.max) throw new SettingError(`${s.id} must be from ${d.min} to ${d.max}${d.unit ? ` ${d.unit}` : ''}`);
       if (d.integer && !Number.isInteger(v)) throw new SettingError(`${s.id} must be a whole number from ${d.min} to ${d.max}`);
-      return d.step ? Math.round(v / d.step) * d.step : v;
+      if (!d.step) return v;
+      const places = (String(d.step).split('.')[1] ?? '').length;
+      return Number((Math.round(v / d.step) * d.step).toFixed(places));
     }
     case 'text':
       if (typeof v !== 'string') throw new SettingError(`${s.id} must be text`);
