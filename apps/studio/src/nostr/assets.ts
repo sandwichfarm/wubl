@@ -149,7 +149,11 @@ export async function projectAssets(input: ProjectAssetsInput): Promise<Asset[]>
     const dep = parts.find(a => a.kind === 'module' && !a.builtIn && !a.fromOthers && p.preset.module === 'wubl:sha256:' + a.contentHash);
     parts.push({
       key: assetKey.preset(p.moduleKind, p.name), kind: 'preset', title: p.name, contentHash: presetHash(p), dependsOn: dep ? [dep.key] : [], files: [],
-      build: (owner, createdAt) => [item(owner, { type: 'preset', d: slug(p.moduleKind + '-' + p.name), title: p.name, role: p.role, params: p.params, preset: p.preset }, createdAt)],
+      // A module published with it is linked by its listing and manifest coordinates (works.md: preset → module), so a
+      // studio that loaded the module from the network finds and applies it. The `wubl:sha256:` id stays for this studio.
+      // Links come from build only: the content hash (MODIFIED) does not change.
+      build: (owner, createdAt) => [item(owner, { type: 'preset', d: slug(p.moduleKind + '-' + p.name), title: p.name, role: p.role, params: p.params, preset: p.preset,
+        ...(dep ? { links: moduleLinks(dep, owner) } : {}) }, createdAt)],
     });
   }
   const bundle = await Promise.all(input.song.filter(b => !isConversation(b.path)).map(fileOf));
@@ -185,6 +189,14 @@ export function partLinks(parts: readonly Asset[], owner: string): Link[] {
     if (e && d) out.push({ target: e.kind + ':' + owner + ':' + d, marker });
   }
   return out;
+}
+
+/** A published module's coordinates, listing and NIP-5D manifest, as `module` links (from its own events, like partLinks). */
+export function moduleLinks(module: Asset, owner: string): Link[] {
+  return module.build(owner).reverse().flatMap(e => {
+    const d = e.tags.find(t => t[0] === 'd')?.[1];
+    return d ? [{ target: e.kind + ':' + owner + ':' + d, marker: 'module' as Marker }] : [];
+  });
 }
 
 /** Dependency order (a part before anything that depends on it), the song always last. Unknown dependencies are ignored. */

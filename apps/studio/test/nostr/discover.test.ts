@@ -205,7 +205,7 @@ describe('actions', () => {
   it('a preset maps to its module and its params are clamped to the module\'s ranges', () => {
     const entry = { data: { preset: { module: 'wubl:device:keys', params: { cutoff: 9, res: 'x', gone: 1, q: -5 } }, external: ['wubl:device:keys'],
       links: [{ marker: 'module', target: `${kinds.module}:${alice.pk}:w` }] } } as never;
-    expect(presetModules(entry)).toEqual({ builtIn: ['keys'], coordinates: [`${kinds.module}:${alice.pk}:w`] });
+    expect(presetModules(entry)).toEqual({ builtIn: ['keys'], local: [], coordinates: [`${kinds.module}:${alice.pk}:w`] });
     expect(presetParams(entry, [{ id: 'cutoff', min: 0, max: 1 }, { id: 'res', min: 0, max: 1 }, { id: 'q', min: 0, max: 2 }])).toEqual({ cutoff: 1, q: 0 });
   });
 

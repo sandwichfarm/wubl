@@ -70,8 +70,8 @@
   }
   function presetInstances(entry: PresetLine['entry']): DeviceRef[] {
     if (!m.core || !m.client) return [];
-    const { builtIn, coordinates } = m.core.presetModules(entry);
-    return instances(m.core.manifestCoordinates(m.client, coordinates), builtIn);
+    const { builtIn, local, coordinates } = m.core.presetModules(entry);
+    return instances(m.core.manifestCoordinates(m.client, coordinates), [...builtIn, ...local]);
   }
   const loadedHere = $derived(row && row.group === 'modules' ? moduleInstances(row) : []);
 

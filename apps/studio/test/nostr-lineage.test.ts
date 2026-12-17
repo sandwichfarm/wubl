@@ -112,3 +112,29 @@ describe('signed-out glyphs', () => {
     expect(await Ledger.deviceKeys(old)).toEqual(new Set([assetKey.sample('s9')]));
   });
 });
+
+describe('a preset published with its module', () => {
+  it('links the module listing and manifest, keeps its local id, and is found by the module coordinate', async () => {
+    const { parseEvent } = await import('@wubl/nostr');
+    const signer = fakeSigner();
+    const { presetModules } = await import('../src/nostr/discover.ts');
+    const { orderAssets } = await import('../src/nostr/assets.ts');
+    const assets = await assetsOf(K1);
+    const mod = moduleOf(assets), preset = presetOf(assets);
+    const PK = signer.pubkey, now = Math.floor(Date.now() / 1000);
+    const [manifest, listing] = mod.build(PK, now);
+    const coord = (e: typeof manifest) => e.kind + ':' + PK + ':' + e.tags.find(t => t[0] === 'd')![1];
+    const ev = preset.build(PK, now)[0];
+    const links = ev.tags.filter(t => t[0] === 'a' && t[3] === 'module').map(t => t[1]);
+    expect(links).toEqual([coord(listing), coord(manifest)]);
+    expect(ev.tags).toContainEqual(['i', 'wubl:' + K1]);
+    const before = preset.contentHash;
+    expect(presetOf(await assetsOf(K1)).contentHash).toBe(before);
+    const { pubkey: _pk, ...unsigned } = ev;
+    const found = presetModules(parseEvent(await signer.account.signEvent(unsigned)));
+    expect(found.coordinates).toEqual(expect.arrayContaining([coord(listing), coord(manifest)]));
+    expect(found.local).toEqual([K1]);
+    const order = orderAssets(assets).map(a => a.key);
+    expect(order.indexOf(preset.key)).toBeGreaterThan(order.indexOf(mod.key));
+  });
+});

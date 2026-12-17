@@ -439,19 +439,23 @@ export function loadTarget(row: Pick<DiscoverRow, 'entry' | 'source'>, writeRela
   return { ok: false, reason: 'no implementation this studio can load' };
 }
 
-/** The studio module kinds a preset is for: built-ins by id (`wubl:device:keys` → `keys`), published ones by coordinate. */
-export function presetModules(entry: ParsedEvent): { builtIn: string[]; coordinates: string[] } {
+/**
+ * The studio module kinds a preset is for: built-ins by id (`wubl:device:keys` → `keys`), modules written in a studio
+ * by their version (`wubl:sha256:<hex>` → `sha256:<hex>`, matching only where that version is loaded), published ones by coordinate.
+ */
+export function presetModules(entry: ParsedEvent): { builtIn: string[]; local: string[]; coordinates: string[] } {
   const data = entry.data as { external?: string[]; links?: { marker?: string; target: string }[]; preset?: { module?: string } };
-  const builtIn = new Set<string>(), coordinates = new Set<string>();
+  const builtIn = new Set<string>(), local = new Set<string>(), coordinates = new Set<string>();
   const add = (m: string | undefined) => {
     if (!m) return;
     if (m.startsWith('wubl:device:')) builtIn.add(m.slice('wubl:device:'.length));
+    else if (/^wubl:sha256:[0-9a-f]{64}$/.test(m)) local.add(m.slice('wubl:'.length));
     else if (parseCoordinate(m)) coordinates.add(m);
   };
   add(data.preset?.module);
   for (const x of data.external ?? []) add(x);
   for (const l of data.links ?? []) if (l.marker === 'module') add(l.target);
-  return { builtIn: [...builtIn], coordinates: [...coordinates] };
+  return { builtIn: [...builtIn], local: [...local], coordinates: [...coordinates] };
 }
 
 /** A published preset's params, kept only for params the module declares and clamped to their ranges (untrusted input). */
