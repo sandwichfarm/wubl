@@ -4,7 +4,7 @@ Every action a person can take in wubl, and the agent tool that does the same. G
 `apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
 Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
 
-263 of 285 actions have a tool; the rest say why not.
+264 of 286 actions have a tool; the rest say why not.
 
 | Area | Action | A person | Agent tool | Note |
 |---|---|---|---|---|
@@ -116,6 +116,7 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Routing | Read levels: strip, return and master meters | watching the MIX meters | `get_levels` |  |
 | Routing | Find where a track goes silent | listening, bypassing modules one by one | `get_levels` | get_levels reports the peak out of every module in the chain and names the one where the sound stops |
 | Modules | See whether every module is really running | the module health strip in the status bar (red when one stopped) | `module_health.check` |  |
+| Modules | See whether playback keeps up (XRUNs), and whether one module or the whole studio is behind | the XRUN counter in the status bar, then muting tracks one by one | `module_health.check` | check reads live XRUNs per chain over the last seconds, names the pattern (one chain, buses, everything) and lists the slowest modules by live ms per block against the block budget |
 | Modules | Recover stopped modules, one at a time, verified | RECOVER in the module health panel | `module_health.recover` |  |
 | Modules | Tell a broken module from silent music | listening while notes play, then reloading | `module_health.listen` | listen compares the notes that reached each instrument with what came out, and can play a silent one in quarantine |
 | Modules | List modules | BROWSER | `list_modules` |  |
