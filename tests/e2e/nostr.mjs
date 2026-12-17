@@ -95,6 +95,8 @@ async function relay(name) {
   });
   r.url = `ws://127.0.0.1:${wss.address().port}/`;
   r.close = () => { for (const c of wss.clients) c.terminate(); wss.close(); };
+  /** Cut every open connection (a phone or laptop that slept: the sockets die without a close handshake). */
+  r.drop = () => { const n = wss.clients.size; for (const c of wss.clients) c.terminate(); return n; };
   return r;
 }
 
@@ -708,6 +710,42 @@ try {
     check('the answer to the resent request publishes it (nothing left to publish)', cleared
       && relayA.events.some((e) => e.kind === kinds.preset && phone.signed.includes(e.id)), `${phone.signed.length} signed by the phone; to publish ${await page.locator('[data-nostr-to-publish]').getAttribute('data-nostr-to-publish').catch(() => 'none')}; stage ${await page.locator('[data-nostr-stage]').first().getAttribute('data-nostr-stage').catch(() => '-')}; on A: ${relayA.events.filter((e) => phone.signed.includes(e.id)).length}, received ${relayA.received.filter((e) => phone.signed.includes(e.id)).map((e) => e.kind).join(',')}${phone.unknown.length ? `; unsupported: ${phone.unknown.join(',')}` : ''}`);
     await page.locator('[data-nostr-hide]').click().catch(() => {});
+
+    // A long silence: the request is out, the phone missed it, then the network drops every socket to the pairing relay
+    // (relay A cuts the studio's connections). RESEND (by hand, then by itself after the e2e build's shortened quiet
+    // time) must reach the phone again and its answer must come back over a new connection and be published.
+    const round = async (label, cutoff, auto) => {
+      await ev(([kind, c]) => window.__wublE2E.savePreset({ kind, name: 'DARK', params: { cutoff: c, mix: 0.5 } }), [moduleKind, cutoff]);
+      const planned = await ev(() => window.__wublE2E.replan());
+      const base = phone.signs.length, signedBefore = phone.signed.length;
+      phone.hold = (req, i) => i === base;
+      if (auto) await ev((s) => localStorage.setItem('wubl:e2e:auto-resend-s', String(s)), auto);
+      await page.keyboard.press('Meta+Shift+P');
+      await page.locator('[data-nostr-publish-window]').waitFor();
+      await until(page, () => document.querySelectorAll('[data-nostr-publish-row]').length >= 1);
+      await page.locator('[data-nostr-publish]').click();
+      await page.locator('[data-nostr-signer-prompt="batch"]').waitFor({ timeout: 20000 });
+      await page.locator('[data-nostr-sign]').click();
+      await page.locator('[data-nostr-remote-wait]').waitFor({ timeout: 15000 });
+      for (let i = 0; i < 50 && phone.signs.length <= base; i++) await sleep(200);
+      const connsBefore = relayA.connections;
+      const cut = relayA.drop();
+      await sleep(3000);
+      const sentBefore = phone.signs.length;
+      if (!auto) await page.locator('[data-nostr-remote-resend]').click();
+      for (let i = 0; i < (auto ? 150 : 75) && phone.signs.length <= sentBefore; i++) await sleep(200);
+      const reached = phone.signs.length > sentBefore && phone.signs.at(-1) === phone.signs[base];
+      for (let i = 0; i < 100 && !relayA.events.some((e) => e.kind === kinds.preset && phone.signed.slice(signedBefore).includes(e.id)); i++) await sleep(200);
+      const cleared = await until(page, () => !document.querySelector('[data-nostr-to-publish]') || document.querySelector('[data-nostr-to-publish]').getAttribute('data-nostr-to-publish') === '0', null, 30000);
+      const published = relayA.events.some((e) => e.kind === kinds.preset && phone.signed.slice(signedBefore).includes(e.id));
+      check(`${label}: after the relay dropped the studio's sockets, the resent sign_event reaches the phone (same event) and its signature is published`,
+        planned === 1 && cut >= 1 && reached && published && cleared,
+        `planned ${planned}; cut ${cut} sockets; reconnects ${relayA.connections - connsBefore}; sign requests ${base}→${phone.signs.length}; published ${published}; cleared ${cleared}`);
+      if (auto) await ev(() => localStorage.removeItem('wubl:e2e:auto-resend-s'));
+      await page.locator('[data-nostr-hide]').click().catch(() => {});
+    };
+    await round('RESEND by hand', 900, 0);
+    await round('RESEND by itself (quiet time 6 s in the e2e build)', 700, 6);
   });
 
   await ctx.close();
@@ -749,6 +787,23 @@ try {
       check('load-back: ADD loads it through the host (hello received, no error note)', settled && !bad && load.phase === 'ok', `${load.phase}: ${noteText.slice(0, 120)}`);
       const placed = await p2.evaluate(() => window.__wubl.project.tracks.some((t) => [t.instrument, ...t.effects].some((d) => d?.kind?.startsWith('naddr1'))));
       check('load-back: the module sits on a track by its naddr', placed);
+      // The author's own preset (DARK, written for the module in the first profile) links the module's listing and
+      // manifest, so "Presets for it" under the module finds it and APPLY sets the module loaded here by its naddr.
+      const myPreset = relayA.events.filter((e) => e.pubkey === me.pk && e.kind === kinds.preset).sort((a, b) => b.created_at - a.created_at)[0];
+      const myPresetKey = myPreset && `${kinds.preset}:${me.pk}:${myPreset.tags.find((t) => t[0] === 'd')?.[1]}`;
+      const presetLinks = myPreset?.tags.filter((t) => t[0] === 'a' && t[3] === 'module').map((t) => t[1]) ?? [];
+      check('the published user preset links its module listing (33570) and manifest (35129) with marker module, and keeps its wubl:sha256 id',
+        presetLinks.some((c) => c.startsWith(`${kinds.module}:${me.pk}:`)) && presetLinks.some((c) => c.startsWith(`${kinds.manifest}:${me.pk}:`))
+          && myPreset.tags.some((t) => t[0] === 'i' && t[1] === `wubl:${moduleKind}`), JSON.stringify(myPreset?.tags.filter((t) => ['a', 'i'].includes(t[0])) ?? []).slice(0, 240));
+      const forIt = p2.locator(`[data-nostr-discover-detail] [data-nostr-discover-preset-apply="${myPresetKey}"]`);
+      const listedForIt = await forIt.waitFor({ timeout: 15000 }).then(() => true, () => false);
+      const enabledForIt = listedForIt && await until(p2, (k) => document.querySelector(`[data-nostr-discover-detail] [data-nostr-discover-preset-apply="${k}"]`)?.disabled === false, myPresetKey, 10000);
+      if (enabledForIt) await forIt.click();
+      const appliedForIt = enabledForIt && await until(p2, () => / on /.test(document.querySelector('[data-nostr-discover-note]')?.textContent ?? ''), null, 10000);
+      const forItNote = await p2.locator('[data-nostr-discover-note]').first().innerText().catch(() => 'no note');
+      const forItBad = await p2.locator('[data-nostr-discover-note]').first().evaluate((n) => n.classList.contains('bad')).catch(() => true);
+      check('load-back: "Presets for it" lists the author\'s preset and APPLY sets the module loaded by naddr ("DARK on <module>")',
+        appliedForIt && !forItBad && /^DARK on /i.test(forItNote.trim()), `listed ${listedForIt}, enabled ${enabledForIt}: ${forItNote.slice(0, 120)}`);
       const manifest = relayA.events.find((e) => e.pubkey === me.pk && e.kind === kinds.manifest);
       const servers = manifest?.tags.filter((t) => t[0] === 'server').map((t) => t[1]) ?? [];
       check('load-back: the manifest is complete NIP-5D (one x, title, description, the job\'s Blossom servers)',
@@ -813,16 +868,13 @@ try {
       const mine = (k) => relayA.events.filter((e) => e.pubkey === me.pk && e.kind === k).sort((a, b) => b.created_at - a.created_at)[0];
       const coord = (e) => e && `${e.kind}:${e.pubkey}:${e.tags.find((t) => t[0] === 'd')?.[1] ?? ''}`;
       const mod = mine(kinds.module) ?? mine(kinds.manifest), smp = mine(kinds.sample);
-      // A preset for the published module, by its listing coordinate (the one published earlier names the local copy
-      // by hash, which a module loaded from the relay is not), with that preset's params.
-      const old = parseEvent(mine(kinds.preset));
-      const oldTag = (k) => mine(kinds.preset).tags.find((t) => t[0] === k)?.[1];
-      const pre = me.sign(item(me.pk, { type: 'preset', d: 'e2e-dark-room', title: 'Dark Room', role: 'effect', params: oldTag('params'),
-        preset: { format: 'wubl.preset/1', module: coord(mod), params: old.data.preset?.params ?? {} } }, now()));
+      // The preset member is the author's own published preset (DARK): it names the module by its local hash and links
+      // the module's published coordinates, which is what lets APPLY find the module loaded here from the relay.
+      const pre = mine(kinds.preset);
       const inner = me.sign(item(me.pk, { type: 'pack', subtype: 'sample-pack', d: 'e2e-inner', title: 'Inner Kit', members: [coord(smp)] }, now()));
       const outer = me.sign(item(me.pk, { type: 'pack', subtype: 'mixed', d: 'e2e-bundle', title: 'Starter Bundle', description: 'A module, a preset for it, a sample and a smaller kit.',
         members: [coord(mod), coord(pre), coord(smp), coord(inner)] }, now()));
-      for (const r of relays) seed(r, pre, inner, outer);
+      for (const r of relays) seed(r, inner, outer);
       if (await p2.locator('[data-nostr-discover]').count()) { await p2.locator('[data-nostr-discover]').focus(); await p2.keyboard.press('Escape'); }
       await p2.keyboard.press('Meta+Shift+D');
       await p2.locator('[data-nostr-discover]').waitFor();
@@ -842,6 +894,8 @@ try {
       };
       const devCount = () => p2.evaluate(() => window.__wubl.project.tracks.reduce((n, t) => n + [t.instrument, ...t.effects].filter(Boolean).length, 0));
       const applyBefore = await member(coord(pre), 'apply').isEnabled();
+      // The opened song may carry the module by its hash (modules/<hex>.html): then its own wubl:sha256 id already matches.
+      const songHasLocal = await p2.evaluate((k) => window.__wubl.project.tracks.some((t) => [t.instrument, ...t.effects].some((d) => d?.kind === k)), moduleKind);
       const devs0 = await devCount();
       await member(coord(mod), 'add').click();
       const added = await noteDone();
@@ -850,7 +904,7 @@ try {
       const applyOn = await until(p2, (c) => !document.querySelector(`[data-nostr-discover-member-open="${c}"][data-act="apply"]`)?.disabled, coord(pre), 10000);
       await member(coord(pre), 'apply').click();
       const applied = await noteDone();
-      check('DISCOVER pack: APPLY on the preset member is disabled until its module is in the song, then sets it', !applyBefore && applyOn && applied.ok && /on /.test(applied.text), `enabled before ADD: ${applyBefore}; ${applied.text}`);
+      check('DISCOVER pack: APPLY on the author\'s own preset member is enabled only once its module is in the song (by hash or by naddr), then sets it ("DARK on <module>")', applyBefore === songHasLocal && applyOn && applied.ok && /^DARK on /i.test(applied.text), `enabled before ADD: ${applyBefore} (song has it by hash: ${songHasLocal}); ${applied.text}`);
       await shot(p2, '23-discover-pack.png');
       await member(coord(inner), 'open').click();
       const innerShown = await until(p2, (c) => !!document.querySelector(`[data-nostr-discover-pack="${c}"]`) && document.querySelector('[data-nostr-discover-members]')?.getAttribute('data-nostr-discover-members') === '1', coord(inner), 15000);

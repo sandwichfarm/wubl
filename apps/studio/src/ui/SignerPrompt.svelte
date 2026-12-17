@@ -116,7 +116,13 @@
     if (!following) return;
     if (publishing.resend(following.id)) { resentFor = waitKey; resentAt = Date.now(); }
   }
-  $effect(() => { if (following && waitKey && quiet >= 30 && resentFor !== waitKey) untrack(resend); });
+  /** Seconds of silence before RESEND goes by itself: 30, or `wubl:e2e:auto-resend-s` in e2e builds only. */
+  const autoResendAfter = () => {
+    if (import.meta.env.MODE !== 'e2e') return 30;
+    const v = Number(localStorage.getItem('wubl:e2e:auto-resend-s'));
+    return v > 0 ? v : 30;
+  };
+  $effect(() => { if (following && waitKey && quiet >= autoResendAfter() && resentFor !== waitKey) untrack(resend); });
 </script>
 
 {#if modal && asking}
