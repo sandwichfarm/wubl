@@ -1,0 +1,221 @@
+/**
+ * The nostr account: a sigport session, its Signing and a NostrClient for the signed-in pubkey.
+ * Everything heavy (sigport, applesauce, @wubl/nostr) loads on first use, so the header can import
+ * this at startup without touching audio or boot time. The active account is remembered by sigport
+ * in localStorage; a keystore account stores only its pubkey and reopens its secret on demand.
+ */
+import type { Sigport, SigportState, Row, View } from '@sigport/core';
+import type { NostrClient, Settings, Signing, Review, ReviewDecision } from '@wubl/nostr';
+import type { KeyStore } from './signin.ts';
+
+declare global { interface Window { wublKeys?: KeyStore } }
+
+/** Desktop is detected like the agent bridge: by what its preload exposes. */
+export const isDesktop = (): boolean => typeof window !== 'undefined' && !!(window.wublAgent || window.wublKeys);
+
+export type Method = 'extension' | 'passkey' | 'remote' | 'key' | 'readonly' | 'other';
+
+export interface Profile { name?: string; picture?: string }
+
+export interface AccountState {
+  status: 'idle' | 'loading' | 'ready';
+  /** Hex pubkey of the active account, or null. */
+  pubkey: string | null;
+  npub: string | null;
+  method: Method | null;
+  /** Human label for how this account signs ("remote signer", "read-only", …). */
+  methodLabel: string;
+  readOnly: boolean;
+  /** A passphrase key restored after reload signs only after unlock(passphrase). */
+  locked: boolean;
+  desktop: boolean;
+  /** Ranked rows for the dialog (sigport's plan): shown first, then others. */
+  rows: Row[];
+  others: Row[];
+  /** sigport's current screen, pairing and error, for the dialog's sub-views. */
+  screen: SigportState['screen'];
+  pairing: SigportState['pairing'];
+  busy: boolean;
+  error: string | null;
+  profile: Profile;
+  writeRelays: string[];
+  servers: string[];
+}
+
+export const account: AccountState = $state({
+  status: 'idle', pubkey: null, npub: null, method: null, methodLabel: '', readOnly: false, locked: false,
+  desktop: false, rows: [], others: [], screen: { name: 'list' }, pairing: null, busy: false, error: null,
+  profile: {}, writeRelays: [], servers: [],
+});
+
+/** Whether the SignIn dialog is open. Header owns the dialog; anything may open it. */
+export const signInUi = $state({ open: false });
+export const openSignIn = () => { signInUi.open = true; void loadAccount(); };
+export const closeSignIn = () => { signInUi.open = false; session?.back(); };
+
+let session: Sigport | null = null;
+let loading: Promise<Sigport> | null = null;
+let client: NostrClient | null = null;
+let settings: Settings | null = null;
+let signing: Signing | null = null;
+let clientFor: string | null = null;
+let stopInfo: (() => void) | null = null;
+
+/** Reviews start declined until a prompt UI registers; the SignerPrompt calls setReview. */
+let reviewer: Review = () => ({ approved: false });
+export function setReview(review: Review) { reviewer = review; }
+const review: Review = (request, signal): ReviewDecision | Promise<ReviewDecision> => reviewer(request, signal);
+
+const METHOD_LABEL: Record<Method, string> = {
+  extension: 'browser extension', passkey: 'passkey', remote: 'remote signer', key: 'key on this device',
+  readonly: 'read-only', other: 'signer',
+};
+
+function methodOf(type: string | undefined): Method {
+  switch (type) {
+    case 'extension': return 'extension';
+    case 'nostr-connect': return 'remote';
+    case 'ncryptsec': case 'wubl-keystore': return 'key';
+    case 'readonly': return 'readonly';
+    default: return type?.includes('passkey') ? 'passkey' : 'other';
+  }
+}
+
+async function sync(s: Sigport, st: SigportState) {
+  const { describeRows } = await import('@sigport/core');
+  const rows = st.plan ? describeRows(s, st) : { shown: [], others: [] };
+  account.rows = [...rows.shown];
+  account.others = [...rows.others];
+  account.screen = st.screen;
+  account.pairing = st.pairing;
+  account.busy = st.busy;
+  account.error = st.error;
+  account.status = st.status === 'detecting' ? 'loading' : 'ready';
+  const active = st.active;
+  const pubkey = active?.pubkey ?? null;
+  const changed = pubkey !== account.pubkey;
+  account.pubkey = pubkey;
+  if (changed) {
+    resetClient();
+    account.profile = {}; account.writeRelays = []; account.servers = []; account.npub = null;
+    if (pubkey) {
+      const npub = (await import('nostr-tools/nip19')).npubEncode(pubkey);
+      if (account.pubkey === pubkey) account.npub = npub;
+    }
+  }
+  const type = (active?.constructor as { type?: string } | undefined)?.type;
+  account.method = active ? methodOf(type) : null;
+  account.methodLabel = account.method ? (account.method === 'key' && type === 'wubl-keystore' ? 'key on this computer' : METHOD_LABEL[account.method]) : '';
+  account.readOnly = account.method === 'readonly';
+  account.locked = !!active && 'unlocked' in active && !(active as { unlocked: boolean }).unlocked;
+  if (changed && pubkey) void info();
+}
+
+/** Create (once) and detect the sigport session. Restores the remembered account. */
+export function loadAccount(): Promise<Sigport> {
+  return loading ??= (async () => {
+    account.status = 'loading';
+    account.desktop = isDesktop();
+    const { createSession } = await import('./signin.ts');
+    const s = await createSession({ desktop: account.desktop, keys: window.wublKeys ?? null, storage: localStorage });
+    session = s;
+    s.subscribe(st => void sync(s, st));
+    await sync(s, s.getState());
+    await s.detect();
+    return s;
+  })();
+}
+
+/** Restore a remembered account at startup without loading anything when there is none. */
+export async function restoreAccount() {
+  const { hasStoredSession } = await import('./signin.ts');
+  if (hasStoredSession(localStorage)) await loadAccount();
+}
+
+/** Pick a dialog row: extensions sign in at once; others open their view (pairing, key, read-only). */
+export async function signIn(adapterId: string, opts: { autoPairing?: boolean } = {}) {
+  const s = await loadAccount();
+  await s.choose(adapterId, opts);
+}
+
+/** Run an action of the open view (e.g. 'save' on the key view, the bunker or read-only continue). */
+export async function runAction(actionId: string, values: Record<string, string> = {}) {
+  await (await loadAccount()).run(actionId, values);
+}
+
+export async function startPairing() { await (await loadAccount()).startPairing(); }
+export function back() { session?.back(); }
+export function dismissError() { session?.dismissError(); }
+export function viewOf(adapterId: string): View | undefined { return session?.viewOf(adapterId); }
+
+/** Unlock a restored passphrase key. */
+export async function unlock(passphrase: string) {
+  const active = session?.getState().active as { unlock?: (p: string) => Promise<void> } | null | undefined;
+  await active?.unlock?.(passphrase);
+  if (session) await sync(session, session.getState());
+}
+
+export function signOut() {
+  session?.signOut();
+  resetClient();
+}
+
+function resetClient() {
+  stopInfo?.(); stopInfo = null;
+  client?.close();
+  client = null; settings = null; signing = null; clientFor = null;
+}
+
+async function ensure(): Promise<{ client: NostrClient; settings: Settings; signing: Signing } | null> {
+  const s = await loadAccount();
+  const pubkey = account.pubkey;
+  if (!pubkey) return null;
+  if (clientFor !== pubkey || !client || !settings || !signing) {
+    resetClient();
+    const [{ NostrClient, Settings }, { sessionSigning }] = await Promise.all([import('@wubl/nostr'), import('@wubl/nostr/sigport')]);
+    settings = new Settings(pubkey, localStorage);
+    client = new NostrClient({ settings });
+    signing = sessionSigning(s, settings, review);
+    clientFor = pubkey;
+  }
+  return { client: client!, settings: settings!, signing: signing! };
+}
+
+/** The NostrClient for the active account (settings persisted per pubkey in localStorage), or null. */
+export async function nostrClient(): Promise<NostrClient | null> { return (await ensure())?.client ?? null; }
+/** The Signing for the active account; reviews go through setReview's callback. Null when signed out or read-only. */
+export async function nostrSigning(): Promise<Signing | null> {
+  const e = await ensure();
+  return e && !account.readOnly ? e.signing : null;
+}
+export async function nostrSettings(): Promise<Settings | null> { return (await ensure())?.settings ?? null; }
+
+/** Profile (kind 0), write relays (10002) and Blossom servers (10063) for the active account. */
+export async function info() {
+  const e = await ensure();
+  if (!e || stopInfo) return;
+  const pubkey = clientFor!;
+  const { authorInfo, kinds } = await import('@wubl/nostr');
+  const query = authorInfo([pubkey]);
+  const read = () => {
+    if (clientFor !== pubkey) return;
+    const events = e.client.catalog.query(query.filters).map(p => p.event).filter(ev => ev.pubkey === pubkey);
+    const latest = (k: number) => events.filter(ev => ev.kind === k).sort((a, b) => b.created_at - a.created_at)[0];
+    const p = latest(kinds.profile);
+    if (p) {
+      try {
+        const c = JSON.parse(p.content) as Record<string, unknown>;
+        const str = (v: unknown) => typeof v === 'string' && v.length <= 512 ? v : undefined;
+        const picture = str(c.picture);
+        account.profile = { name: str(c.display_name) || str(c.name), picture: picture && /^https:\/\//.test(picture) ? picture : undefined };
+      } catch { /* untrusted content */ }
+    }
+    const r = latest(kinds.relays);
+    if (r) account.writeRelays = r.tags.filter(t => t[0] === 'r' && t[1] && (!t[2] || t[2] === 'write')).map(t => t[1]!);
+    const b = latest(kinds.servers);
+    if (b) account.servers = b.tags.filter(t => t[0] === 'server' && t[1]).map(t => t[1]!);
+  };
+  read();
+  const sub = e.client.discover(query).subscribe({ next: read, error: () => {} });
+  stopInfo = () => sub.unsubscribe();
+}

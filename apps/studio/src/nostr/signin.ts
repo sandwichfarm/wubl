@@ -1,0 +1,198 @@
+/**
+ * Sign-in plumbing for the account (account.svelte.ts loads this lazily): which sigport adapters this
+ * runtime offers, the "key on this device" adapter (OS keystore on desktop, passphrase-sealed ncryptsec
+ * otherwise) and the keystore account type, which persists only the pubkey and reopens its secret
+ * through the desktop main process.
+ */
+import { createSigport, defineAdapter, type Adapter, type Sigport, type StorageLike } from '@sigport/core';
+import { extension } from '@sigport/core/adapters/extension';
+import { passkey } from '@sigport/core/adapters/passkey';
+import { remote } from '@sigport/core/adapters/remote';
+import { readonly } from '@sigport/core/adapters/readonly';
+import { BaseAccount, type SerializedAccount } from 'applesauce-accounts';
+import { PasswordAccount } from 'applesauce-accounts/accounts';
+import { PrivateKeySigner } from 'applesauce-signers/signers/private-key-signer';
+import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
+import { decode } from 'nostr-tools/nip19';
+import { encrypt as seal, decrypt as unseal } from 'nostr-tools/nip49';
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
+
+/** The desktop preload's sealed key store (apps/desktop/keystore.cjs). */
+export interface KeyStore {
+  available(): Promise<boolean>;
+  save(pubkey: string, secretHex: string): Promise<boolean>;
+  open(pubkey: string): Promise<string | null>;
+  remove(pubkey: string): Promise<boolean>;
+}
+
+export const NAMESPACE = 'wubl:nostr:sigport';
+export const KEY_ADAPTER = 'key';
+const WEB_ADAPTERS = ['extension', 'passkey', 'remote', KEY_ADAPTER, 'readonly'] as const;
+const DESKTOP_ADAPTERS = ['remote', KEY_ADAPTER, 'readonly'] as const;
+
+/** Passkeys need a real site (the desktop serves 127.0.0.1) and extensions or wallets need a browser. */
+export function adapterIds(desktop: boolean): readonly string[] {
+  return desktop ? DESKTOP_ADAPTERS : WEB_ADAPTERS;
+}
+
+/** A desktop with a real OS keystore seals the key there; anything else keeps it encrypted with a passphrase. */
+export function keyMode(desktop: boolean, keystoreAvailable: boolean): 'keystore' | 'passphrase' {
+  return desktop && keystoreAvailable ? 'keystore' : 'passphrase';
+}
+
+/** A pasted nsec or 64-hex secret as bytes; empty input generates a new key. ncryptsec needs `password`. */
+export function readSecret(input: string, password = ''): Uint8Array {
+  const text = input.trim();
+  if (!text) return generateSecretKey();
+  if (/^[0-9a-f]{64}$/i.test(text)) return hexToBytes(text.toLowerCase());
+  if (text.startsWith('ncryptsec1')) {
+    if (!password) throw new Error('This ncryptsec needs its passphrase');
+    return unseal(text, password);
+  }
+  if (text.startsWith('nsec1')) {
+    const d = decode(text);
+    if (d.type === 'nsec') return d.data;
+  }
+  throw new Error('Paste an nsec or ncryptsec, or leave it empty for a new key');
+}
+
+const MIN_PASSPHRASE = 8;
+
+/**
+ * A key sealed by the OS keystore. toJSON keeps only the pubkey; the secret is opened from the
+ * keystore on the first signature after a reload and held in memory until sign-out.
+ */
+export class KeystoreAccount<M = unknown> extends BaseAccount<PrivateKeySigner, Record<string, never>, M> {
+  static readonly type = 'wubl-keystore';
+  static keys: KeyStore | null = null;
+
+  constructor(pubkey: string, secret?: Uint8Array, keys: KeyStore | null = KeystoreAccount.keys) {
+    let inner: PrivateKeySigner | null = secret ? new PrivateKeySigner(secret) : null;
+    const open = async (): Promise<PrivateKeySigner> => {
+      if (inner) return inner;
+      if (!keys) throw new Error('No system keystore here');
+      const hex = await keys.open(pubkey);
+      if (!hex) throw new Error('This key is no longer on this computer');
+      const s = new PrivateKeySigner(hexToBytes(hex));
+      if (await s.getPublicKey() !== pubkey) throw new Error('The stored key does not match this account');
+      return (inner = s);
+    };
+    const lazy = {
+      getPublicKey: async () => pubkey,
+      signEvent: async (t: Parameters<PrivateKeySigner['signEvent']>[0]) => (await open()).signEvent(t),
+      nip04: {
+        encrypt: async (pk: string, text: string) => (await open()).nip04.encrypt(pk, text),
+        decrypt: async (pk: string, text: string) => (await open()).nip04.decrypt(pk, text),
+      },
+      nip44: {
+        encrypt: async (pk: string, text: string) => (await open()).nip44.encrypt(pk, text),
+        decrypt: async (pk: string, text: string) => (await open()).nip44.decrypt(pk, text),
+      },
+    };
+    super(pubkey, lazy as unknown as PrivateKeySigner);
+  }
+
+  override toJSON(): SerializedAccount<Record<string, never>, M> {
+    return this.saveCommonFields({ signer: {} });
+  }
+
+  static fromJSON<M = unknown>(json: SerializedAccount<Record<string, never>, M>): KeystoreAccount<M> {
+    return BaseAccount.loadCommonFields(new KeystoreAccount<M>(json.pubkey), json);
+  }
+}
+
+/** "Key on this computer": sealed by the OS keystore, no passphrase. */
+export function keystoreKey(keys: KeyStore): Adapter {
+  KeystoreAccount.keys = keys;
+  return defineAdapter({
+    id: KEY_ADAPTER, kind: 'create', label: 'Key on this computer',
+    note: 'Paste nsec or ncryptsec; kept in the system keystore',
+    accounts: [KeystoreAccount as never], accountTypes: [KeystoreAccount.type],
+    view: {
+      title: 'Key on this computer',
+      lede: 'The key is sealed by this computer\'s keystore (Keychain, Windows DPAPI or the Secret Service). Leave it empty to make a new key.',
+      fields: [
+        { name: 'key', label: 'nsec or ncryptsec (empty for a new key)', type: 'password', mono: true, autocomplete: 'off' },
+        { name: 'password', label: 'Passphrase (only for an ncryptsec)', type: 'password', autocomplete: 'off' },
+      ],
+      actions: [{
+        id: 'save', label: 'Keep and sign in', primary: true,
+        run: async ({ values }) => {
+          const sk = readSecret(values.key ?? '', values.password ?? '');
+          const pk = getPublicKey(sk);
+          await keys.save(pk, bytesToHex(sk));
+          return new KeystoreAccount(pk, sk, keys);
+        },
+      }],
+      note: 'The key file is readable only by you, and only this app on this computer can unseal it.',
+    },
+  });
+}
+
+/** "Key on this device": kept as an ncryptsec, unlocked with a passphrase after each reload. */
+export function passphraseKey(desktop: boolean): Adapter {
+  const label = desktop ? 'Key on this computer' : 'Key on this device';
+  return defineAdapter({
+    id: KEY_ADAPTER, kind: 'create', label,
+    note: 'Paste nsec or ncryptsec; kept encrypted with a passphrase',
+    accounts: [PasswordAccount as never], accountTypes: [PasswordAccount.type],
+    view: {
+      title: label,
+      lede: 'The key is kept encrypted with your passphrase. Leave the key empty to make a new one.',
+      fields: [
+        { name: 'key', label: 'nsec or ncryptsec (empty for a new key)', type: 'password', mono: true, autocomplete: 'off' },
+        { name: 'password', label: `Passphrase (at least ${MIN_PASSPHRASE} characters)`, type: 'password', autocomplete: 'new-password' },
+        { name: 'confirm', label: 'Repeat the passphrase', type: 'password', autocomplete: 'new-password' },
+      ],
+      actions: [{
+        id: 'save', label: 'Keep and sign in', primary: true, needs: ['password'],
+        run: async ({ values }) => {
+          const key = (values.key ?? '').trim(), password = values.password ?? '';
+          const pasted = key.startsWith('ncryptsec1');
+          if (!pasted) {
+            if (password.length < MIN_PASSPHRASE) throw new Error(`Use at least ${MIN_PASSPHRASE} characters`);
+            if (password !== (values.confirm ?? '')) throw new Error('The passphrases differ');
+          }
+          const sk = readSecret(key, password);
+          const account = PasswordAccount.fromNcryptsec(getPublicKey(sk), pasted ? key : seal(sk, password));
+          await account.unlock(password);
+          return account;
+        },
+      }],
+      note: 'Lose the passphrase and the key is gone; nobody can reset it.',
+    },
+  });
+}
+
+export interface SessionOptions {
+  desktop: boolean;
+  keys?: KeyStore | null;
+  storage?: StorageLike | null;
+}
+
+/** The adapters this runtime offers, in the order the dialog ranks them from. */
+export async function adaptersFor({ desktop, keys }: Pick<SessionOptions, 'desktop' | 'keys'>): Promise<Adapter[]> {
+  const mode = keyMode(desktop, !!keys && await keys.available().catch(() => false));
+  const all: Record<string, () => Adapter> = {
+    extension: () => extension(),
+    passkey: () => passkey(),
+    remote: () => remote({ label: 'Signer on your phone', note: 'Amber, Primal, nsec.app: scan a code or paste bunker://' }),
+    [KEY_ADAPTER]: () => mode === 'keystore' ? keystoreKey(keys!) : passphraseKey(desktop),
+    readonly: () => readonly(),
+  };
+  return adapterIds(desktop).map(id => all[id]!());
+}
+
+export async function createSession(options: SessionOptions): Promise<Sigport> {
+  return createSigport({
+    adapters: await adaptersFor(options),
+    namespace: NAMESPACE, app: { name: 'wubl', url: 'https://wubl.one' },
+    storage: options.storage ?? null,
+  });
+}
+
+/** Has a previous visit stored a sigport session? Cheap enough to call at startup. */
+export function hasStoredSession(storage: Pick<Storage, 'length' | 'key'>): boolean {
+  for (let i = 0; i < storage.length; i++) if (storage.key(i)?.startsWith(NAMESPACE)) return true;
+  return false;
+}

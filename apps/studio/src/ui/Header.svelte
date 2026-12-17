@@ -13,6 +13,8 @@
   import { midiMap } from '../midi-map.ts';
   import History from './History.svelte';
   import Menu, { type MenuItem } from './Menu.svelte';
+  import SignIn from './SignIn.svelte';
+  import { account, signInUi, openSignIn, closeSignIn, restoreAccount } from '../nostr/account.svelte.ts';
 
   let { store, onopen, onsavefile, onsaveversion, oncopy, onexport, onprojects, onexportdialog, onimport, oninfo }: {
     store: Store; onopen: () => void; onsavefile: (o?: { conversations?: boolean }) => void; onsaveversion: () => void; oncopy: () => void; onexport: (mode: 'song' | 'scene' | 'scenes') => void;
@@ -39,6 +41,11 @@
   }
 
   /** Recent projects for FILE › Recent: read when the menu opens. */
+  // A remembered nostr account comes back once the studio is idle; nothing loads when there is none.
+  $effect(() => {
+    const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 1500));
+    idle(() => { void restoreAccount().catch(() => {}); });
+  });
   let recent = $state<ProjectInfo[]>([]);
   const loadRecent = () => { void library.list().then((l) => { recent = l; }, () => { recent = []; }); };
   const fail = (e: unknown) => store.flash(e instanceof Error ? e.message : String(e));
@@ -159,8 +166,16 @@
     </button>
     <button class="icon gear" aria-label="Settings" title="Settings (⌘,)" data-settings-open onclick={() => openSettings()}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="3.2" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" /></svg></button>
     <button class="icon" aria-label="Keyboard help" onclick={() => (store.help = !store.help)}>?</button>
+    {#if account.pubkey}
+      <button class="acct" aria-label="Account" title={`${account.profile.name ?? account.npub ?? ''} · ${account.methodLabel}`} onclick={openSignIn} data-nostr-account-button>
+        {#if account.profile.picture}<img src={account.profile.picture} alt="" referrerpolicy="no-referrer" />{:else}{(account.profile.name ?? account.npub?.slice(5) ?? '?').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2).toUpperCase()}{/if}
+      </button>
+    {:else}
+      <button class="btn signin" onclick={openSignIn} data-nostr-signin-open>SIGN IN</button>
+    {/if}
   </div>
 </header>
+{#if signInUi.open}<SignIn onclose={closeSignIn} />{/if}
 
 <style>
   header { height: 32px; flex-shrink: 0; display: flex; align-items: stretch; background: var(--panel); border-bottom: 1px solid var(--line); white-space: nowrap; font-family: var(--mono); font-size: 11px; }
@@ -197,6 +212,9 @@
   .icon:disabled { color: #4A4A55; }
   .gear { display: inline-flex; align-items: center; }
   .gear:hover { color: var(--text); }
+  .acct { width: 22px; height: 22px; align-self: center; border-radius: 50%; overflow: hidden; border: 1px solid var(--line2); background: var(--card); color: var(--text); font: 700 9px var(--mono); padding: 0; display: grid; place-items: center; }
+  .acct:hover { border-color: var(--muted); }
+  .acct img { width: 100%; height: 100%; object-fit: cover; }
   .ds { display: contents; }
   .save { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; background: var(--green); }
   .save.pending { background: var(--yellow); }
