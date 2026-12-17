@@ -184,9 +184,12 @@ export function matrixOf(job: Job, ledger: LedgerState = {}): Matrix {
   const columns = [...job.servers.map(url => ({ kind: 'server' as const, url, host: host(url) })),
     ...job.relays.map(url => ({ kind: 'relay' as const, url, host: host(url) }))];
   const keys = [...new Set(job.entries.map(e => e.assetKey))];
+  const fin = isFinished(job.stage);
   const rows: MatrixRow[] = keys.map(key => {
     const entries = job.entries.filter(e => e.assetKey === key);
-    const cells = columns.map(c => c.kind === 'server' ? serverCell(job, key, c.url) : relayCell(job, key, c.url));
+    // A finished job never sends what is still pending (a song whose parts failed): those cells read "not sent".
+    const cells = columns.map(c => c.kind === 'server' ? serverCell(job, key, c.url) : relayCell(job, key, c.url))
+      .map(c => fin && (c.tone === 'wait' || c.tone === 'progress') ? { text: '—', tone: 'none' as const, detail: 'not sent' } : c);
     const done = cells.every(c => c.tone === 'ok' || c.tone === 'none' || c.tone === 'reason' || c.tone === 'timeout');
     const anyRelay = job.relays.some((_, i) => cells[job.servers.length + i]!.tone === 'ok');
     const filesOk = job.files.filter(f => f.assetKeys.includes(key)).every(f => Object.values(f.servers).some(s => serverOk(s.status)));

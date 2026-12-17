@@ -90,6 +90,8 @@ class Publishing {
 
   /** The batch prompt to show now. */
   get batch(): PendingBatch | null { return this.prompts[0] ?? null; }
+  /** Same as `batch` (the brief's name for the SignerPrompt's pending batch). */
+  get pending(): PendingBatch | null { return this.batch; }
   /** Transport playing or recording: show prompts as a toast, never steal focus. */
   get busy(): boolean { return this.ctx?.busy() ?? false; }
   get lanes(): Lanes { return lanesOf(this.queue); }
@@ -154,6 +156,7 @@ class Publishing {
         return review(request, signal);
       });
       this.signing = await nostrSigning();
+      if (gen !== this.gen) return;
       await queue.restore();
       if (gen !== this.gen) return;
       this.status = 'ready';
@@ -178,7 +181,12 @@ class Publishing {
     this.needsUnlock = false; this.skipUploadReview = false;
   }
 
-  private ask(request: BatchRequest): Promise<BatchDecision> {
+  private async ask(request: BatchRequest): Promise<BatchDecision> {
+    // A permit renewal (no events) under the session's "skip upload-permit review" goes through without a prompt.
+    if (!request.entries.length && request.permit && this.skipUploadReview) {
+      const signing = await nostrSigning();
+      if (signing) { this.signing = signing; return 'sign'; }
+    }
     return new Promise(resolve => { this.prompts = [...this.prompts, { request, resolve }]; });
   }
 
@@ -307,5 +315,5 @@ async function defaultSources(): Promise<ProjectSources> {
 export type { Publishing };
 /** The one publishing session. */
 export const publishing = new Publishing();
-/** Wire the session to the studio (App.svelte, once): `initPublishing({ project: () => store.project, busy: () => store.playing || store.rec })`. */
+/** Wire the session to the studio (App.svelte, once): `initPublishing({ project: () => store.project, busy: () => store.playing || store.openTakes.length > 0 })` (`rec` is the record mode switch, `openTakes` the takes being recorded). */
 export const initPublishing = (ctx: PublishingContext) => publishing.init(ctx);

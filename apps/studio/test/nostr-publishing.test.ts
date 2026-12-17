@@ -29,7 +29,10 @@ function song(): Project {
   const notes: Clip = { id: 'n', name: 'riff', lengthTicks: 3840, notes: [{ tick: 0, dur: 240, pitch: 60, vel: 0.8 }] };
   const tracks = p.tracks.map((t, i) => i === 0 ? { ...t, instrument: dev('a', SYNTH), effects: [dev('b', 'reverb')], slots: t.slots.map((c, j) => j === 0 ? notes : c) }
     : i === 1 ? { ...t, instrument: dev('c', 'drums'), effects: [dev('d', FUZZ)], slots: t.slots.map((c, j) => j === 0 ? audio : c) } : t);
-  return { ...p, tracks, masterEffects: [dev('e', FUZZ)] };
+  const empty: Clip = { id: 'e', name: '', lengthTicks: 960, notes: [] };
+  const warped: Clip = newAudioClip('w', { sample: KICK_ID, start: 0, frames: 480, gain: 1, bpm: 120, warp: true, stretched: { sample: GONE, bpm: 90 } }, 90, { id: 'w' });
+  const withMore = tracks.map((t, i) => i === 2 ? { ...t, slots: t.slots.map((c, j) => j === 0 ? empty : j === 1 ? warped : c) } : t);
+  return { ...p, tracks: withMore, masterEffects: [dev('e', FUZZ)] };
 }
 
 const sources = (over: Partial<ProjectSources> = {}): ProjectSources => ({
@@ -54,7 +57,7 @@ describe('project assets', () => {
     expect(local.map(m => [m.sha, m.role])).toEqual([[SYNTH.slice(7), 'instrument'], [FUZZ.slice(7), 'effect']].sort((a, b) => a[0]!.localeCompare(b[0]!)));
     expect(input.modules!.filter(m => m.source === 'built-in').map(m => m.id).sort()).toEqual(['drums', 'reverb']);
     expect(input.samples!.map(s => s.id)).toEqual([KICK_ID]);
-    expect(input.clips!.map(c => [c.id, c.subtype])).toEqual([['n', 'notes'], ['k', 'audio']]);
+    expect(input.clips!.map(c => [c.id, c.subtype])).toEqual([['n', 'notes'], ['k', 'audio'], ['e', 'notes'], ['w', 'audio']]);
     expect(input.presets!.map(x => [x.moduleKind, x.name, x.preset.module])).toEqual(expect.arrayContaining([
       ['reverb', 'HALL', 'wubl:device:reverb'], [SYNTH, 'WARM', 'wubl:' + SYNTH]]));
     expect(input.missing).toEqual([]);
@@ -172,6 +175,9 @@ describe('derived publishing state', () => {
     expect(m.failed).toBe(2);
     const noFiles = matrixOf(job({ files: [] }));
     expect(noFiles.rows[0]!.cells[0]).toEqual({ text: '—', tone: 'none' });
+    const failed = matrixOf(job({ stage: 'failed' }));
+    expect(failed.rows[1]!.cells.map(c => c.text)).toEqual(['OK', '—', 'TIMEOUT']);
+    expect(failed.rows[1]!.state).toBe('failed');
     expect(reasonWord('rate-limited: slow down')).toBe('WAIT');
     expect(reasonWord('invalid: bad sig')).toBe('INVALID');
     expect(reasonWord('')).toBe('REFUSED');
