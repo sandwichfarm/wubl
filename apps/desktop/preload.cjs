@@ -14,6 +14,8 @@ if (process.isMainFrame) {
     },
     send(message) { ipcRenderer.send('audio:command',message); },
     input(arm) { return ipcRenderer.invoke('audio:input',arm); },
+    /** Start the audio engine again now (RETRY): resolves to whether a restart began. */
+    restart() { return ipcRenderer.invoke('audio:restart'); },
   });
   // Plan API replies stream back by request id; each request's listener is registered before it is sent.
   const apiListeners = new Map();

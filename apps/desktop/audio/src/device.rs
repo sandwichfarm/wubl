@@ -59,12 +59,13 @@ fn play<T: cpal::SizedSample + cpal::FromSample<f32>>(
 pub fn simulated(pipes: Arc<Pipes>) {
     std::thread::spawn(move || {
         let start = std::time::Instant::now();
+        let first = pipes.frame.load(Relaxed);
         let mut m = Mixer::new(pipes.clone());
         let mut buf = [0f32; 256];
         loop {
             let at = start
                 + std::time::Duration::from_secs_f64(
-                    pipes.frame.load(Relaxed) as f64 / RATE as f64,
+                    (pipes.frame.load(Relaxed) - first) as f64 / RATE as f64,
                 );
             std::thread::sleep(at.saturating_duration_since(std::time::Instant::now()));
             m.render(&mut buf, 2, RATE, 0);

@@ -120,29 +120,62 @@ impl Default for Report {
 }
 
 pub struct Pipes {
+    /// Events in order (quiet, click, flush). A full queue drops the newest and counts it in `lost`.
     pub commands: ArrayQueue<Command>,
+    /// State: only the newest gains, expected tracks and horizon lock matter, so each kind keeps one slot and a
+    /// newer command replaces an older one the callback has not taken yet. A burst of edits (two state commands
+    /// each) can never fill a queue, and before this a full queue ended the audio process.
+    pub gains: ArrayQueue<Command>,
+    pub expect: ArrayQueue<Command>,
+    pub horizon: ArrayQueue<Command>,
     pub blocks: ArrayQueue<Block>,
     pub reports: ArrayQueue<Report>,
     pub capture: ArrayQueue<Samples>,
     pub midi: ArrayQueue<(u64, u8, u8)>,
     pub dropped: AtomicU64,
+    pub lost: AtomicU64,
     pub frame: AtomicU64,
     pub failed: AtomicBool,
     pub mic_failed: AtomicBool,
 }
 impl Pipes {
+    #[cfg(test)]
     pub fn new() -> Arc<Self> {
+        Self::starting(0)
+    }
+    /// Pipes for a clock that starts at `frame` (a restarted engine carries on where the last one stopped).
+    pub fn starting(frame: u64) -> Arc<Self> {
         Arc::new(Self {
             commands: ArrayQueue::new(256),
+            gains: ArrayQueue::new(1),
+            expect: ArrayQueue::new(1),
+            horizon: ArrayQueue::new(1),
             blocks: ArrayQueue::new(256),
             reports: ArrayQueue::new(32),
             capture: ArrayQueue::new(16),
             midi: ArrayQueue::new(256),
             dropped: AtomicU64::new(0),
-            frame: AtomicU64::new(0),
+            lost: AtomicU64::new(0),
+            frame: AtomicU64::new(aligned(frame)),
             failed: AtomicBool::new(false),
             mic_failed: AtomicBool::new(false),
         })
+    }
+    /// Queue a command for the callback. Never fails: state replaces state, and a full event queue loses the event.
+    pub fn command(&self, cmd: Command) {
+        let slot = match cmd {
+            Command::Gains { .. } => &self.gains,
+            Command::ExpectTracks { .. } => &self.expect,
+            Command::Horizon { .. } => &self.horizon,
+            _ => {
+                if self.commands.push(cmd).is_err() {
+                    self.lost.fetch_add(1, Relaxed);
+                }
+                return;
+            }
+        };
+        // The replaced command is dropped here, on the reader thread, not in the callback.
+        let _ = slot.force_push(cmd);
     }
 }
 
@@ -195,6 +228,8 @@ impl Mixer {
                 ((std::f64::consts::TAU * hz * t).sin() * (-t / 0.0035).exp() * gain) as f32
             })
         });
+        // A restarted engine carries the clock on from where the last one stopped (Pipes::starting).
+        let start = pipes.frame.load(Relaxed);
         Self {
             pipes,
             slots: (0..SLOTS * RINGS)
@@ -212,14 +247,15 @@ impl Mixer {
             quiet: 0,
             clicks: Vec::with_capacity(64),
             waves,
-            last_signal: 0,
+            last_signal: start,
             report: Report {
+                frame: start,
                 horizon: 40,
                 ..Default::default()
             },
             missed: [false; RINGS],
-            last_miss: 0,
-            last_raise: 0,
+            last_miss: start,
+            last_raise: start,
             lock: None,
             phase: 0,
             previous: [0.; 2],
@@ -348,6 +384,14 @@ impl Mixer {
         delay: u64,
     ) {
         let start = std::time::Instant::now();
+        let state = [
+            self.pipes.gains.pop(),
+            self.pipes.expect.pop(),
+            self.pipes.horizon.pop(),
+        ];
+        for cmd in state.into_iter().flatten() {
+            self.control(cmd);
+        }
         for _ in 0..256 {
             let Some(cmd) = self.pipes.commands.pop() else {
                 break;
@@ -623,5 +667,39 @@ mod tests {
         assert!(m.clicks.is_empty());
         assert_eq!(slots, m.slots.as_ptr());
         assert_eq!(clicks, m.clicks.as_ptr());
+    }
+    #[test]
+    fn command_bursts_never_overflow_and_state_keeps_the_newest() {
+        let p = Pipes::new();
+        for i in 0..10_000 {
+            p.command(Command::Gains {
+                gains: [i as f32 / 10_000.; RINGS * 2],
+                master: 1.,
+                direct: [1; RINGS],
+            });
+            p.command(Command::ExpectTracks {
+                mask: [(i % 2) as u8; RINGS],
+            });
+        }
+        for _ in 0..1000 {
+            p.command(Command::Click {
+                at: 0,
+                accent: false,
+            });
+        }
+        assert_eq!(p.lost.load(Relaxed), 1000 - 256);
+        let mut m = Mixer::new(p);
+        m.render(&mut [0f32; 256], 2, RATE, 0);
+        assert_eq!(m.gains[0], 9_999. / 10_000.);
+        assert_eq!(m.expected, [1; RINGS]);
+    }
+    #[test]
+    fn a_restarted_clock_carries_on() {
+        let mut m = Mixer::new(Pipes::starting(96_001));
+        assert_eq!(m.report.frame, 96_256);
+        m.render(&mut [0f32; 1024], 2, RATE, 0);
+        assert_eq!(m.report.frame, 96_768);
+        assert_eq!(m.pipes.frame.load(Relaxed), 96_768);
+        assert_eq!(m.report.starved, [0; RINGS]);
     }
 }
