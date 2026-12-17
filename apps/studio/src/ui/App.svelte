@@ -39,10 +39,12 @@
   import { downloadProject, newProject, openId, savedNote, saveVersion, setSongConversations, shareProject } from '../library.ts';
   import ProjectInfoCard from './ProjectInfo.svelte';
   import { openMenu, SEP } from './gesture.ts';
-  import { ENCODER_KEYS, PIANO } from './keys.ts';
+  import { ENCODER_KEYS, nostrChord, PIANO } from './keys.ts';
   import { historyUi } from './history-ui.svelte.ts';
   import { edit, hasSelection, MOD, saveSelection } from './clipboard.ts';
   import Settings from './Settings.svelte';
+  import { discoverUi, toggleDiscover } from '../nostr/discover.svelte.ts';
+  import { initPublishing, publishing } from '../nostr/publishing.svelte.ts';
   import { openSettings, settings, settingsRev } from '../settings/live.svelte.ts';
   import { setShellHooks } from '../settings/bind.ts';
   import { hasValue } from '../settings/types.ts';
@@ -52,6 +54,11 @@
   let fileInput: HTMLInputElement;
   let sampleInput: HTMLInputElement;
   $effect(() => { if (sampleInput) registerPicker(sampleInput); });
+  // Publishing: starts with a signed-in account; prompts turn into a toast while the transport plays or records.
+  $effect(() => initPublishing({ project: () => store.project, busy: () => store.playing || store.openTakes.length > 0 }));
+  // Headless header checks only: a `--mode e2e` build can fake a signed-in account (a production build drops this).
+  if (import.meta.env.MODE === 'e2e') void import('./e2e-hooks.ts').then((m) => m.install());
+  const togglePublish = () => { if (publishing.publishOpen) publishing.closePublish(); else publishing.openPublish(); };
   let projectsOpen = $state(false);
   let infoOpen = $state(false);
   let exportOpen = $state(false);
@@ -229,6 +236,21 @@
     e.preventDefault();
     e.stopPropagation();
     if (settingsRev.open) settingsRev.open = false; else openSettings();
+  }
+
+  /**
+   * ⌘⇧D DISCOVER, ⌘⇧P PUBLISH, ⌘⇧U the publish queue: from anywhere, a text field or / FIND included (captured, so the
+   * timeline's ⌘D and the browser's bookmark, print and private-window keys never see them).
+   */
+  function chordKey(e: KeyboardEvent) {
+    const c = nostrChord(e);
+    if (!c) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.repeat) return;
+    if (c === 'discover') toggleDiscover();
+    else if (c === 'publish') togglePublish();
+    else publishing.toggleQueue();
   }
 
   /** One dispatcher: global keys first, then the focused pane, then live notes. */
@@ -449,7 +471,7 @@
   });
 </script>
 
-<svelte:document onkeydowncapture={settingsKey} />
+<svelte:document onkeydowncapture={(e) => { settingsKey(e); chordKey(e); }} />
 <svelte:window ondragover={(e) => { if (carriesFiles(e)) e.preventDefault(); }} ondrop={windowDrop} oncontextmenu={onContextMenu} ondragstart={(e) => { if (!isText(e.target)) e.preventDefault(); }} onkeydowncapture={menuKey} onkeydown={onKeyDown} onkeyup={onKeyUp} onblur={onBlur} onpointerdown={wake} onpointerdowncapture={dropSelection} onresize={() => (width = window.innerWidth)} />
 
 {#snippet rail(label: string, open: () => void)}
@@ -577,6 +599,9 @@
     { group: 'FILE', label: store.armed === store.track ? `Disarm ${t.name}` : `Arm ${t.name} for recording`, keys: '⇧R', run: () => store.toggleArm() },
     { group: 'FILE', label: 'Export song as WAV', run: () => void exportWav('song') },
     { group: 'FILE', label: 'Export selected scene', run: () => void exportWav('scene') },
+    { group: 'FILE', label: 'Discover modules, presets and songs…', keys: '⌘⇧D', run: toggleDiscover },
+    { group: 'FILE', label: 'Publish… (review what isn’t out yet)', keys: '⌘⇧P', run: () => publishing.openPublish() },
+    { group: 'FILE', label: 'Publish queue (signing, uploading, sending)', keys: '⌘⇧U', run: () => publishing.toggleQueue() },
     { group: 'SETTINGS', label: 'Settings…', keys: '⌘,', run: () => openSettings() },
     ...settings.registry.all().filter((x) => settings.available(x.id)).map((x) => ({ group: 'SETTINGS', label: `${x.section.title} › ${x.def.label}`, run: () => openSettings(x.id) })),
     ...(store.hello(store.selectedDevice)?.surface ? [{ group: 'MODULE', label: `Open ${store.hello(store.selectedDevice)!.name} in a window`, run: () => store.openWindow(store.selectedDevice!.id) }] : []),
@@ -587,6 +612,10 @@
   {#if store.bounceDialog}<Bounce {store} />{/if}
   {#if store.help}<Help onclose={() => (store.help = false)} {store} />{/if}
   {#if settingsRev.open}<Settings {store} />{/if}
+  {#if discoverUi.open}{#await import('./Discover.svelte') then D}<D.default {store} />{/await}{/if}
+  {#if publishing.publishOpen}{#await import('./Publish.svelte') then P}<P.default />{/await}{/if}
+  {#if publishing.progressJobId}{#await import('./PublishProgress.svelte') then P}<P.default />{/await}{/if}
+  {#if publishing.batch || publishing.review || publishing.queue.jobs.some((j) => j.stage === 'signing')}{#await import('./SignerPrompt.svelte') then P}<P.default />{/await}{/if}
 </div>
 
 <style>

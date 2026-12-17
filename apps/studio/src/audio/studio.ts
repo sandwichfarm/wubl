@@ -6,6 +6,7 @@
  * Pacing is driven by audio clock messages, never by device or page timers,
  * so background-tab timer throttling stays out of the audio path.
  */
+import { rememberRole } from '../nostr/roles.ts';
 import { LevelWindow } from './levels.ts';
 import { DelayBank, isReturn, mixLatency, NO_LATENCY, returnsOf, slotActive, slotInput, slotOutput, StripBank, type MixLatency, type SlotMs, type StripSettings,
   LiveFifo, MASTER_CHAIN, MixGraph, RETURN_A, RINGS, Scheduler, SidechainRouter, TICKS_PER_BAR, allChains, chainEffects, compileTempo, dbToGain, encodeWav, findModule, frameAt, isTrackChain, mergeEvents, mixDirect, mixAutoKey, mixPlan, mixInto, mixRamp, mixStrip, newId, projectGains, resample, SAMPLE_RATE as STORE_RATE, resolveSidechains, songFrame, type BlockPlan, type DeviceRef, type MixPlan, type Project, type RoutingGains, type SongAnchor, type Track } from '@wubl/engine';
@@ -17,6 +18,7 @@ import { audioBackend, SAMPLE_RATE, BLOCK, type AudioEvent } from './backend.ts'
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import { QuietPeriods } from './quiet.ts';
 import type { Driver } from '../bench/driver.ts';
+import { addressRelays } from '../nostr/address-relays.ts';
 import { isLocalKind, loadAddressCopy, loadLocalModule, saveAddressCopy, type AddressCopy } from '../modules.ts';
 import { MAX_MODULE_BYTES } from '../song-file.ts';
 import { getSample } from '../samples.ts';
@@ -1117,7 +1119,7 @@ export class Studio {
     const a = normalizeAddress(address);
     let p = this.resolved.get(a);
     if (!p) {
-      p = resolveDevice(a).then(
+      p = resolveDevice(a, { relays: addressRelays() }).then(
         (r) => {
           if (blobBytes(r.blobs) <= MAX_MODULE_BYTES) void saveAddressCopy(a, { title: r.title, event: { ...r.event }, blobs: r.blobs });
           return r;
@@ -1398,6 +1400,7 @@ export class Studio {
         s.encoding = enc;
         s.info.hello = hello;
         this.kindHellos.set(s.info.kind, hello);
+        rememberRole(s.info.kind, hello.role);
         s.handle.send({ type: 'configure', protocol: PROTOCOL_VERSION, sampleRate: SAMPLE_RATE, blockFrames: BLOCK, channels: 2, encoding: enc });
         this.emit();
         return;

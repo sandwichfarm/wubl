@@ -1,9 +1,10 @@
-const { app, BrowserWindow, Menu, ipcMain, dialog, systemPreferences, clipboard, shell, net } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, dialog, systemPreferences, clipboard, shell, net, safeStorage } = require('electron');
 const { join } = require('node:path');
 const { serve } = require('./server.cjs');
 const { supervise } = require('./bridge.cjs');
 const { mcpEndpoint } = require('./mcp.cjs');
 const { chatgptHost } = require('./chatgpt.cjs');
+const { keystore } = require('./keystore.cjs');
 
 const testClock = process.env.WUBL_TEST_CLOCK === '1';
 const profile = app.getPath('userData');
@@ -114,6 +115,13 @@ async function open() {
     if (!trusted(e) || !EDIT.has(action)) throw new Error('Invalid edit');
     contents[action]();
   });
+  // Nostr keys sealed by the OS keystore (keystore.cjs): the secret never leaves the main process unsealed except to this window.
+  const keys = keystore(join(profile,'nostr-keys'),safeStorage);
+  const nk = (name,fn) => ipcMain.handle(`keys:${name}`,(e,...a) => { if (!trusted(e)) throw new Error('Invalid key request'); return fn(...a); });
+  nk('available',() => keys.available());
+  nk('save',(pubkey,secret) => keys.save(pubkey,secret));
+  nk('open',pubkey => keys.open(pubkey));
+  nk('remove',pubkey => keys.remove(pubkey));
   // Sign in with ChatGPT: the host id, the sealed sign-in files (0600) and the loopback callback (chatgpt.cjs).
   chatgpt = chatgptHost(join(profile,'chatgpt'),{openExternal:u => shell.openExternal(u),fetch:(u,o) => net.fetch(u,o)});
   const cg = (name,fn) => ipcMain.handle(`chatgpt:${name}`,(e,...a) => { if (!trusted(e)) throw new Error('Invalid ChatGPT request'); return fn(...a); });

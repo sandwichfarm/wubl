@@ -68,6 +68,21 @@ export async function loadLocalModule(kind: string): Promise<LocalModule | null>
   return null;
 }
 
+/** Every local module kind kept in this browser (every version; `address:` copies excluded). */
+export async function listLocalModules(): Promise<string[]> {
+  const kinds = new Set([...memory.keys()].filter(isLocalKind));
+  try {
+    const db = await open();
+    const keys = await new Promise<IDBValidKey[]>((resolve, reject) => {
+      const req = db.transaction(STORE, 'readonly').objectStore(STORE).getAllKeys();
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    for (const k of keys) if (typeof k === 'string' && isLocalKind(k)) kinds.add(k);
+  } catch { /* no store yet */ }
+  return [...kinds];
+}
+
 /**
  * Copies of modules loaded by address: the author's signed manifest event and the blobs it names, kept in the
  * same store under `address:<address>`. A song file carries them, and the studio mounts one (after checking the

@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 420" font-family="JetBrains Mono, ui-monospace, Menlo, monospace" role="img" aria-labelledby="t d">
+  <title id="t">Item, files and locators</title>
+  <desc id="d">An item event, an addressable kind 3357x, names its files by sha256 in file and x tags. Each file can be fetched from any of several locators: inline in the event, Blossom servers, a BitTorrent magnet, an IPFS CID, a Usenet NZB or an HTTPS folder. The author puts locators on the item. Anyone can add more with kind 33578 availability events, found by the x hash. Every file is checked against its sha256 before use.</desc>
+  <defs><marker id="a" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0 L8 4 L0 8 Z" fill="#EDEDF0"/></marker></defs>
+  <rect width="860" height="420" fill="#0A0A0C"/>
+
+  <text x="24" y="30" fill="#9A9AA6" font-size="11">WHAT IT IS</text>
+  <text x="330" y="30" fill="#9A9AA6" font-size="11">WHICH BYTES</text>
+  <text x="600" y="30" fill="#9A9AA6" font-size="11">WHERE FROM (hints)</text>
+
+  <rect x="24" y="44" width="270" height="250" fill="#0F0F12" stroke="#3D7BFF" stroke-width="2"/>
+  <text x="40" y="70" fill="#3D7BFF" font-size="13" font-weight="800">ITEM</text>
+  <text x="96" y="70" fill="#9A9AA6" font-size="11">kind 3357x · addressable</text>
+  <g fill="#EDEDF0" font-size="11">
+    <text x="40" y="98">d        late-tram-home-stems</text>
+    <text x="40" y="118">title    Late Tram Home (stems)</text>
+    <text x="40" y="142" fill="#3D7BFF">file     x 11aa… path stems/01…</text>
+    <text x="40" y="160" fill="#3D7BFF">file     x 22bb… path stems/02…</text>
+    <text x="40" y="178" fill="#3D7BFF">x        11aa…  x 22bb…</text>
+    <text x="40" y="202" fill="#1FD18A">server   https://blossom…</text>
+    <text x="40" y="220" fill="#1FD18A">via      bittorrent magnet:?…</text>
+    <text x="40" y="244">l        bpm:84 key:am rid:5e6f…</text>
+    <text x="40" y="262">a        33572:…:late-tram  source</text>
+    <text x="40" y="280">t        wubl wubl-stems lofi</text>
+  </g>
+
+  <g font-size="11">
+    <rect x="330" y="60" width="220" height="44" fill="#0F0F12" stroke="#3D7BFF" stroke-width="1.5"/>
+    <text x="344" y="79" fill="#EDEDF0">stems/01-drums.flac</text>
+    <text x="344" y="96" fill="#3D7BFF">sha256 11aa…</text>
+    <rect x="330" y="120" width="220" height="44" fill="#0F0F12" stroke="#3D7BFF" stroke-width="1.5"/>
+    <text x="344" y="139" fill="#EDEDF0">stems/02-bass.flac</text>
+    <text x="344" y="156" fill="#3D7BFF">sha256 22bb…</text>
+    <rect x="330" y="180" width="220" height="44" fill="#0F0F12" stroke="#3D7BFF" stroke-width="1.5" stroke-dasharray="5 4"/>
+    <text x="344" y="199" fill="#EDEDF0">preset.json (small)</text>
+    <text x="344" y="216" fill="#3D7BFF">sha256 41d2… · inline</text>
+  </g>
+  <g stroke="#EDEDF0" fill="none">
+    <line x1="294" y1="146" x2="324" y2="86" marker-end="url(#a)"/>
+    <line x1="294" y1="160" x2="324" y2="140" marker-end="url(#a)"/>
+  </g>
+
+  <g font-size="11">
+    <rect x="600" y="44" width="236" height="30" fill="#0F0F12" stroke="#1FD18A" stroke-width="1.5"/>
+    <text x="614" y="64" fill="#1FD18A" font-weight="800">inline</text><text x="680" y="64" fill="#9A9AA6">in the event itself</text>
+    <rect x="600" y="82" width="236" height="30" fill="#0F0F12" stroke="#1FD18A" stroke-width="1.5"/>
+    <text x="614" y="102" fill="#1FD18A" font-weight="800">blossom</text><text x="680" y="102" fill="#9A9AA6">GET /&lt;sha256&gt;</text>
+    <rect x="600" y="120" width="236" height="30" fill="#0F0F12" stroke="#1FD18A" stroke-width="1.5"/>
+    <text x="614" y="140" fill="#1FD18A" font-weight="800">bittorrent</text><text x="700" y="140" fill="#9A9AA6">magnet + path</text>
+    <rect x="600" y="158" width="236" height="30" fill="#0F0F12" stroke="#1FD18A" stroke-width="1.5"/>
+    <text x="614" y="178" fill="#1FD18A" font-weight="800">ipfs</text><text x="680" y="178" fill="#9A9AA6">root CID + path</text>
+    <rect x="600" y="196" width="236" height="30" fill="#0F0F12" stroke="#1FD18A" stroke-width="1.5"/>
+    <text x="614" y="216" fill="#1FD18A" font-weight="800">usenet</text><text x="680" y="216" fill="#9A9AA6">NZB (itself a blob)</text>
+    <rect x="600" y="234" width="236" height="30" fill="#0F0F12" stroke="#1FD18A" stroke-width="1.5"/>
+    <text x="614" y="254" fill="#1FD18A" font-weight="800">https</text><text x="680" y="254" fill="#9A9AA6">base URL + path</text>
+    <rect x="600" y="272" width="236" height="30" fill="#0F0F12" stroke="#9A9AA6" stroke-width="1.5" stroke-dasharray="5 4"/>
+    <text x="614" y="292" fill="#9A9AA6">… new transports: just a name</text>
+  </g>
+  <g stroke="#EDEDF0" fill="none">
+    <line x1="550" y1="82" x2="594" y2="104" marker-end="url(#a)"/>
+    <line x1="550" y1="142" x2="594" y2="142" marker-end="url(#a)"/>
+    <line x1="550" y1="200" x2="594" y2="62" marker-end="url(#a)"/>
+  </g>
+
+  <rect x="330" y="330" width="506" height="66" fill="#0F0F12" stroke="#FF6B1A" stroke-width="2"/>
+  <text x="346" y="354" fill="#FF6B1A" font-size="13" font-weight="800">AVAILABILITY</text>
+  <text x="460" y="354" fill="#9A9AA6" font-size="11">kind 33578 · published by anyone</text>
+  <text x="346" y="378" fill="#EDEDF0" font-size="11">"these x hashes are also here" · found by #x and #a</text>
+  <g stroke="#FF6B1A" fill="none"><line x1="718" y1="330" x2="718" y2="308" marker-end="url(#a)"/></g>
+
+  <rect x="24" y="330" width="270" height="66" fill="#0F0F12" stroke="#FF3DA8" stroke-width="2"/>
+  <text x="40" y="354" fill="#FF3DA8" font-size="13" font-weight="800">VERIFY</text>
+  <text x="40" y="378" fill="#EDEDF0" font-size="11">sha256(bytes) == x, or keep looking</text>
+</svg>

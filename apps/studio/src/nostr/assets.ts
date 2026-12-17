@@ -1,0 +1,216 @@
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
+import { item, kinds, tagManifest, type ClipInput, type FileRef, type Link, type Marker, type Preset, type Role, type UnsignedEvent } from '@wubl/nostr';
+import { assetKey } from './ledger.ts';
+
+export type AssetKind = 'song' | 'module' | 'sample' | 'preset' | 'clip';
+
+export interface AssetFile {
+  sha256: string;
+  size: number;
+  mime: string;
+  path?: string;
+  /** Read the bytes when they are uploaded; large files are not kept in memory by the plan. */
+  load(): Promise<Uint8Array>;
+}
+
+/** One publishable thing in a project. */
+export interface Asset {
+  key: string;
+  kind: AssetKind;
+  title: string;
+  /** sha256 of the canonical content; compared against the ledger to detect MODIFIED. */
+  contentHash: string;
+  /** Keys of assets that must be accepted before this one is sent. */
+  dependsOn: string[];
+  /** Older ledger keys for the same item (a module version's own hash key, from before lineage keys). */
+  aliases?: string[];
+  /** Files uploaded to Blossom (inline files are not listed). */
+  files: AssetFile[];
+  builtIn?: boolean;
+  fromOthers?: boolean;
+  /** Unsigned events in send order (a module is its manifest, then its listing). Empty for built-in and from-others. */
+  build(owner: string, createdAt?: number): UnsignedEvent[];
+}
+
+export const hex = (bytes: Uint8Array) => bytesToHex(sha256(bytes));
+const utf8 = (s: string) => new TextEncoder().encode(s);
+
+/** Stable JSON: object keys sorted, so equal content always hashes the same. */
+export function canonical(value: unknown): string {
+  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
+  if (value && typeof value === 'object') {
+    if (value instanceof Uint8Array) return JSON.stringify(hex(value));
+    return '{' + Object.keys(value).sort().map(k => JSON.stringify(k) + ':' + canonical((value as Record<string, unknown>)[k])).join(',') + '}';
+  }
+  return JSON.stringify(value ?? null);
+}
+export const contentHash = (value: unknown) => hex(utf8(canonical(value)));
+/**
+ * A preset's content: its name, module, parameter interface and values. Not its role, which only files it under
+ * instrument or effect and is guessed outside a song: a preset read in a song and in EVERYTHING OF MINE is the same preset.
+ */
+export const presetHash = ({ role: _role, ...rest }: { role?: unknown } & Record<string, unknown>) => contentHash(rest);
+
+/** Hash in ≤ 256 KiB slices, yielding between them, so a large WAV never blocks the main thread (DESIGN rule 5). */
+export async function hashChunked(bytes: Uint8Array, chunk = 256 * 1024): Promise<string> {
+  if (bytes.length <= chunk) return hex(bytes);
+  const h = sha256.create();
+  for (let i = 0; i < bytes.length; i += chunk) {
+    h.update(bytes.subarray(i, i + chunk));
+    await new Promise(r => setTimeout(r, 0));
+  }
+  return bytesToHex(h.digest());
+}
+
+/** A file given as bytes (hashed here, in chunks) or already hashed elsewhere (`sha256`, `size`, `load`). */
+export type BundleFile = { path: string; mime: string; role?: string } & (
+  | { bytes: Uint8Array }
+  | { sha256: string; size: number; load(): Promise<Uint8Array> });
+export interface ProjectAssetsInput {
+  projectId: string;
+  title: string;
+  /** The unpacked song bundle (packSong layout): project.json and friends. Conversations are dropped. */
+  song: BundleFile[];
+  modules?: (
+    | { source: 'built-in'; id: string; title?: string }
+    | { source: 'address'; address: string; title?: string }
+    | { source: 'local'; sha: string; /** Hex of the lineage's root version (default `sha`): the ledger key, so patches replace it. */ root?: string; /** Hex of every version (for older ledger keys). */ aliases?: string[]; title: string; role: Role; d: string; manifest: (owner: string) => UnsignedEvent; files?: BundleFile[] }
+  )[];
+  samples?: ({ id: string; title: string; mime?: string; subtype?: 'one-shot' | 'loop' | 'sustained' | 'recording' }
+    & ({ bytes: Uint8Array } | { sha256: string; size: number; load(): Promise<Uint8Array> }))[];
+  /** An audio clip carries its sample's WAV (`pcm` is the sample id's hex); it goes to Blossom like any file. */
+  clips?: { id: string; title: string; subtype: 'notes' | 'drums' | 'audio'; clip: ClipInput;
+    sample?: { id: string; sha256: string; size: number; load(): Promise<Uint8Array> } }[];
+  /** `params` is the sha256 hex of the module's parameter interface. */
+  presets?: { moduleKind: string; name: string; role: Role; params: string; preset: Preset }[];
+}
+
+async function fileOf(b: BundleFile): Promise<{ ref: FileRef; asset: AssetFile }> {
+  let sha: string, size: number, load: () => Promise<Uint8Array>;
+  if ('bytes' in b) { const bytes = b.bytes; sha = await hashChunked(bytes); size = bytes.byteLength; load = async () => bytes; }
+  else ({ sha256: sha, size, load } = b);
+  const ref: FileRef = { m: b.mime, path: b.path, ...(b.role ? { role: b.role } : {}), x: sha, size };
+  return { ref, asset: { sha256: sha, size, mime: b.mime, path: b.path, load } };
+}
+
+const isConversation = (path: string) => /(^|\/)conversations?(\.json|\/)/i.test(path);
+/** Item d tags are [a-z0-9-]{1,64}. Longer keys keep a readable prefix plus a hash of the whole key, so they never collide. */
+export function slug(s: string): string {
+  const out = s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'item';
+  return out.length <= 64 ? out : out.slice(0, 47).replace(/-$/, '') + '-' + hex(utf8(s)).slice(0, 16);
+}
+
+/** Every publishable asset of a project, parts first, the song last. Conversations are never included. */
+export async function projectAssets(input: ProjectAssetsInput): Promise<Asset[]> {
+  const parts: Asset[] = [];
+  for (const m of input.modules ?? []) {
+    if (m.source === 'built-in') {
+      parts.push({ key: 'builtin:' + m.id, kind: 'module', title: m.title ?? m.id, contentHash: '', dependsOn: [], files: [], builtIn: true, build: () => [] });
+    } else if (m.source === 'address') {
+      parts.push({ key: 'address:' + m.address, kind: 'module', title: m.title ?? m.address, contentHash: '', dependsOn: [], files: [], fromOthers: true, build: () => [] });
+    } else {
+      const files = await Promise.all((m.files ?? []).map(fileOf));
+      parts.push({
+        key: assetKey.module(m.root ?? m.sha), ...(m.aliases?.length ? { aliases: m.aliases.map(h => assetKey.module(h)).filter(k => k !== assetKey.module(m.root ?? m.sha)) } : {}),
+        kind: 'module', title: m.title, contentHash: m.sha, dependsOn: [], files: files.map(f => f.asset),
+        build(owner, createdAt) {
+          const manifest = tagManifest({ ...m.manifest(owner), ...(createdAt ? { created_at: createdAt } : {}) }, m.role);
+          const ref = kinds.manifest + ':' + owner + ':' + manifest.tags.find(t => t[0] === 'd')![1];
+          const listing = item(owner, { type: 'module', d: slug(m.d), title: m.title, role: m.role,
+            implementations: [{ format: 'nip5d', ref }] }, createdAt);
+          return [manifest, listing];
+        },
+      });
+    }
+  }
+  for (const s of input.samples ?? []) {
+    const f = await fileOf({ ...s, path: slug(s.title) + '.wav', mime: s.mime ?? 'audio/wav' });
+    parts.push({
+      key: assetKey.sample(s.id), kind: 'sample', title: s.title, contentHash: f.ref.x, dependsOn: [], files: [f.asset],
+      build: (owner, createdAt) => [item(owner, { type: 'sample', d: slug(s.id), title: s.title, subtype: s.subtype ?? 'one-shot', files: [f.ref] }, createdAt)],
+    });
+  }
+  const songD = slug(input.projectId);
+  for (const c of input.clips ?? []) {
+    const f = c.sample ? await fileOf({ ...c.sample, path: 'sample.wav', mime: 'audio/wav', role: 'sample' }) : undefined;
+    const ref = f ? { ...f.ref, pcm: c.sample!.id.replace(/^sha256:/, '') } : undefined;
+    const dep = c.sample ? parts.find(a => a.key === assetKey.sample(c.sample!.id)) : undefined;
+    const { sample: _s, ...hashed } = c;
+    parts.push({
+      key: assetKey.clip(input.projectId, c.id), kind: 'clip', title: c.title, contentHash: contentHash(f ? { ...hashed, sample: f.ref.x } : hashed),
+      dependsOn: dep ? [dep.key] : [], files: f ? [f.asset] : [],
+      // A clip made in a song points back at it (works.md lineage: clip → composition, marker source).
+      build: (owner, createdAt) => [item(owner, { type: 'clip', d: slug(input.projectId + '-' + c.id), title: c.title, subtype: c.subtype, clip: c.clip,
+        ...(ref ? { files: [ref] } : {}), links: [{ target: kinds.song + ':' + owner + ':' + songD, marker: 'source' }] }, createdAt)],
+    });
+  }
+  for (const p of input.presets ?? []) {
+    const dep = parts.find(a => a.kind === 'module' && !a.builtIn && !a.fromOthers && p.preset.module === 'wubl:sha256:' + a.contentHash);
+    parts.push({
+      key: assetKey.preset(p.moduleKind, p.name), kind: 'preset', title: p.name, contentHash: presetHash(p), dependsOn: dep ? [dep.key] : [], files: [],
+      // A module published with it is linked by its listing and manifest coordinates (works.md: preset → module), so a
+      // studio that loaded the module from the network finds and applies it. The `wubl:sha256:` id stays for this studio.
+      // Links come from build only: the content hash (MODIFIED) does not change.
+      build: (owner, createdAt) => [item(owner, { type: 'preset', d: slug(p.moduleKind + '-' + p.name), title: p.name, role: p.role, params: p.params, preset: p.preset,
+        ...(dep ? { links: moduleLinks(dep, owner) } : {}) }, createdAt)],
+    });
+  }
+  const bundle = await Promise.all(input.song.filter(b => !isConversation(b.path)).map(fileOf));
+  const builtIns = (input.modules ?? []).flatMap(m => m.source === 'built-in' ? ['wubl:device:' + m.id] : []);
+  const song: Asset = {
+    key: assetKey.song(input.projectId), kind: 'song', title: input.title,
+    contentHash: contentHash(bundle.map(b => [b.ref.path, b.ref.x])),
+    // The song names the parts it plays (modules, samples) and the clips made in it point back at it. The user's
+    // presets for its modules are theirs to publish or not: the song plays its own parameter values, never a preset.
+    dependsOn: parts.filter(p => !p.builtIn && !p.fromOthers && p.kind !== 'preset').map(p => p.key),
+    files: bundle.map(b => b.asset),
+    build(owner, createdAt) {
+      return [item(owner, { type: 'song', d: songD, title: input.title, files: bundle.map(b => b.ref),
+        ...(builtIns.length ? { external: builtIns } : {}), links: partLinks(parts, owner) }, createdAt)];
+    },
+  };
+  return [...parts, song];
+}
+
+const MARKER: Partial<Record<AssetKind, Marker>> = { module: 'module', sample: 'sample' };
+
+/**
+ * The song's `a` links to the parts it plays (works.md: `a … module`, `a … sample`; not the user's presets), taken from each
+ * part's own last event so the coordinate always matches what is published. Clips point the other way (`source`).
+ */
+export function partLinks(parts: readonly Asset[], owner: string): Link[] {
+  const out: Link[] = [];
+  for (const p of parts) {
+    const marker = MARKER[p.kind];
+    if (!marker || p.builtIn || p.fromOthers) continue;
+    const e = p.build(owner).at(-1);
+    const d = e?.tags.find(t => t[0] === 'd')?.[1];
+    if (e && d) out.push({ target: e.kind + ':' + owner + ':' + d, marker });
+  }
+  return out;
+}
+
+/** A published module's coordinates, listing and NIP-5D manifest, as `module` links (from its own events, like partLinks). */
+export function moduleLinks(module: Asset, owner: string): Link[] {
+  return module.build(owner).reverse().flatMap(e => {
+    const d = e.tags.find(t => t[0] === 'd')?.[1];
+    return d ? [{ target: e.kind + ':' + owner + ':' + d, marker: 'module' as Marker }] : [];
+  });
+}
+
+/** Dependency order (a part before anything that depends on it), the song always last. Unknown dependencies are ignored. */
+export function orderAssets(assets: readonly Asset[]): Asset[] {
+  const byKey = new Map(assets.map(a => [a.key, a]));
+  const out: Asset[] = [], seen = new Set<string>();
+  const visit = (a: Asset, path: Set<string>) => {
+    if (seen.has(a.key) || path.has(a.key)) return;
+    path.add(a.key);
+    for (const d of a.dependsOn) { const dep = byKey.get(d); if (dep) visit(dep, path); }
+    seen.add(a.key);
+    out.push(a);
+  };
+  for (const a of assets) if (a.kind !== 'song') visit(a, new Set());
+  for (const a of assets) if (a.kind === 'song') visit(a, new Set());
+  return out;
+}

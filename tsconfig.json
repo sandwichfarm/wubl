@@ -2,5 +2,5 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": { "jsx": "react-jsx", "resolveJsonModule": true },
   "include": ["packages/*/src/**/*.ts", "devices/*/src/**/*.ts"],
-  "exclude": ["packages/worklet/src/**", "packages/cli/src/**", "packages/conformance/src/**", "packages/cvm/src/**"]
+  "exclude": ["packages/nostr/src/native.ts", "packages/worklet/src/**", "packages/cli/src/**", "packages/conformance/src/**", "packages/cvm/src/**"]
 }

@@ -7,6 +7,8 @@
   import SurfaceSlot from './SurfaceSlot.svelte';
   import { openMenu, primary } from './gesture.ts';
   import { paramMenu } from './menus.ts';
+  import StateGlyph from './StateGlyph.svelte';
+  import { presetGlyph } from './nostr-state.ts';
   import { applyPreset, currentPreset, deletePreset, effective, listPresets, savePreset, stepPreset, type Preset } from '../presets.ts';
 
   /** Every parameter of every module in the chain, as bar rows. The current page's four rows carry Q W E R. */
@@ -127,7 +129,8 @@
           <div class="pmenu" role="menu" aria-label={`Presets · ${hello.name}`}>
             <div class="ph">PRESET · {hello.name.toUpperCase()}</div>
             {#each list as p (p.name)}
-              <button class="pi" class:on={now === p.name} role="menuitem" onclick={() => usePreset(ref, p)}><span class="dot"></span>{p.name}<span class="yours">{p.user ? 'yours' : p.factory ? 'factory' : ''}</span></button>
+              {@const g = presetGlyph(ref.kind, p)}
+              <button class="pi" class:on={now === p.name} role="menuitem" onclick={() => usePreset(ref, p)}><span class="dot"></span>{#if g}<StateGlyph state={g} size={10} />{/if}{p.name}<span class="yours">{p.user ? 'yours' : p.factory ? 'factory' : ''}</span></button>
             {/each}
             <div class="pacts">
               <button disabled={!now || now === 'INIT' || !list.find((p) => p.name === now)?.user} title="Overwrite the current preset with these values" onclick={() => now && savePresetAs(ref, now)}>SAVE</button>

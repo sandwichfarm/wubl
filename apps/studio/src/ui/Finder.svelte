@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  export interface Command { label: string; group: string; keys?: string; run: () => void }
+  export type { Command } from './finder.ts';
 </script>
 
 <script lang="ts">
@@ -10,6 +10,7 @@
   import { setMidiLearn } from './midi-ui.svelte.ts';
   import { agentPanel } from '../agent/state.svelte.ts';
   import { modelOf } from '../agent/connections.ts';
+  import { keyed, songCommands, type Command } from './finder.ts';
 
   let { store, extra }: { store: Store; extra: Command[] } = $props();
 
@@ -63,7 +64,6 @@
       { group: 'TIMELINE', label: 'Duplicate region', keys: '⌘D', run: () => s.duplicateRegion() },
       { group: 'TIMELINE', label: 'Delete region', run: () => s.deleteRegion() },
       { group: 'TIMELINE', label: 'Go to song start', keys: 'HOME', run: () => s.seek(0) },
-      ...s.arrangement.markers.map((m) => ({ group: 'MARKER', label: `Go to marker ${m.name}`, run: () => s.seek(m.tick) })),
       { group: 'EDIT', label: 'Undo', keys: '⌘Z', run: () => s.undo() },
       { group: 'EDIT', label: 'Redo', keys: '⌘⇧Z', run: () => s.redo() },
       { group: 'EDIT', label: 'History', keys: '⌘⇧H', run: () => (historyUi.open = true) },
@@ -79,9 +79,7 @@
       { group: 'EDIT', label: 'Legato clip', run: () => s.legato() },
       ...BUNDLED_DEVICES.map((d) => ({ group: 'MODULE', label: `Add ${d.title.replace('fx-', '')} (${d.role})`, run: () => s.addDevice(d.id) })),
       ...s.loaded.map((m) => ({ group: 'MODULE', label: `Add ${m.title} (${m.role})`, run: () => s.addLoaded(m) })),
-      ...s.project.tracks.map((t, i) => ({ group: 'TRACK', label: `Track ${t.name}`, run: () => { s.track = i; s.deviceSlot = 0; s.page = 0; } })),
-      ...s.project.tracks.flatMap((t, i) => t.slots.flatMap((c, r) => (c ? [{ group: 'CLIP', label: `Clip ${c.name} · ${t.name}`, run: () => { s.track = i; s.scene = r; } }] : []))),
-      ...s.project.scenes.map((sc, r) => ({ group: 'SCENE', label: `Launch scene ${sc.name}`, run: () => s.launchScene(r) })),
+      ...songCommands(s),
       { group: 'HELP', label: 'Keyboard', keys: '?', run: () => (s.help = true) },
       ...extra,
     ];
@@ -96,7 +94,7 @@
     for (const ch of l) if (ch === qq[i]) i++;
     return i === qq.length ? 10 : 0;
   }
-  const list = $derived(all().map((c) => ({ c, s: score(`${c.group} ${c.label}`, q) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 14).map((x) => x.c));
+  const list = $derived(keyed(all()).map((x) => ({ ...x, s: score(`${x.c.group} ${x.c.label}`, q) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 14));
   $effect(() => { void q; cur = 0; });
 
   function run(c: Command | undefined) {
@@ -114,10 +112,10 @@
         if (e.key === 'Escape') store.finder = false;
         else if (e.key === 'ArrowDown') { e.preventDefault(); cur = (cur + 1) % Math.max(1, list.length); }
         else if (e.key === 'ArrowUp') { e.preventDefault(); cur = (cur - 1 + list.length) % Math.max(1, list.length); }
-        else if (e.key === 'Enter') run(list[cur]);
+        else if (e.key === 'Enter') run(list[cur]?.c);
       }} />
     <div class="list" role="listbox">
-      {#each list as c, i (c.group + c.label)}
+      {#each list as { c, key }, i (key)}
         <button role="option" aria-selected={cur === i} class:on={cur === i} onpointerenter={() => (cur = i)} onclick={() => run(c)}>
           <span class="g">{c.group}</span><span class="l">{c.label}</span>{#if c.keys}<span class="k">{c.keys}</span>{/if}
         </button>

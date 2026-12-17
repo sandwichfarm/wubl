@@ -55,6 +55,7 @@ Show the screen the steps talk about. A how-to page gets a picture of the view o
 - **Prose is checked against the source** (`site/scripts/check.mjs`, run in CI on every PR). Backticked agent tool names, protocol message types, `wubl` subcommands and bundled module names must exist in the code. The guide must not use implementation words. Every page needs a title, a description, one `<h1>`, a canonical URL, JSON-LD and a Markdown twin. VitePress fails the build on dead links.
 - **Shared facts come from one place:** the protocol version, module count and key list are imported from source, never typed into prose.
 - **Document `main` only.** Features on open branches get their pages in the PR that merges them.
+- **Proposed designs are the exception.** A data design that is agreed before it is built (the [nostr section](dev/nostr/index.md)) is documented under its own sidebar group. Every page in it opens with a `Status: proposed design` warning and marks what ships today. `scripts/check-nostr.mjs` checks its examples mechanically, and runs as part of `pnpm check`.
 
 ## Agent-ready and SEO
 

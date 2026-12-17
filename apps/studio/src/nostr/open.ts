@@ -1,0 +1,358 @@
+/**
+ * Opening what DISCOVER found: a song as a new project, a sample into the sample store, a clip into the selected
+ * track's first empty slot, a pack's members (and a sample pack's WAVs). Loaded lazily with the action.
+ * Framework-free: the studio parts (open a song file, store a sample, the clip store) are injected.
+ *
+ * Every file comes through `resolveFiles`, which checks the declared size and the sha256 of the bytes; audio that
+ * declares a PCM hash is decoded and checked against it too. Every file is fetched and checked before anything is
+ * applied: a missing or tampered file fails the whole action, naming what was missing.
+ */
+import {
+  authorInfo, byCoordinate, filePath, httpBytes, kinds, payload, readPackIndex, resolveFiles, validateSettings, verifyFile, verifyPCM,
+  type ByteProvider, type FileRef, type FileResult, type NostrClient, type ParsedEvent, type Transport,
+} from '@wubl/nostr';
+import { checkAudio, newId, normalizeAudio, TICKS_PER_BAR, type Clip, type Note, type NoteFx, type Project } from '@wubl/engine';
+import { validTorusPattern } from '@wubl/device-torus/performance';
+import { zipSync } from 'fflate';
+import type { Observable } from 'rxjs';
+import { MAX_MODULE_BYTES, MAX_SAMPLE_BYTES, MAX_SONG_BYTES, wavPcm } from '../song-file.ts';
+
+export type Outcome = { ok: boolean; text: string };
+export class OpenError extends Error {}
+
+type PutResult = { readonly ok: true; readonly id: string } | { readonly ok: false; readonly reason: string };
+
+/** The part of the studio store a clip lands in: the selected track, its slots, one undo step per placement. */
+export interface ClipStore {
+  readonly track: number;
+  readonly project: Project;
+  setClip(track: number, slot: number, clip: Clip | null): void;
+  edit(fn: (p: Project) => Project, opts?: { devices?: boolean; label?: string }): void;
+  select(s: { track?: number; scene?: number }): void;
+}
+
+export interface OpenDeps {
+  client: Pick<NostrClient, 'catalog' | 'settings' | 'discover'>;
+  /** Byte providers by transport (default: Blossom GET and HTTPS). */
+  providers?: Partial<Record<Transport, ByteProvider>>;
+  signal?: AbortSignal;
+  progress?: (text: string) => void;
+  /** Open a `.wubl.zip` as a new project; returns the note to show. */
+  openSong?: (zip: Uint8Array) => Promise<string>;
+  putSample?: (pcm: Float32Array, name: string, opts?: { id?: string }) => Promise<PutResult>;
+  /** Decoder for WAVs that aren't the studio's own float stereo 48 kHz. */
+  decodeAudio?: (bytes: ArrayBuffer, name: string) => Promise<Float32Array>;
+  /** Where clips go. Its own place-audio-clip rule is injected for audio clips (the sampler rules). */
+  store?: ClipStore;
+  placeAudioClip?: (p: Project, track: number, slot: number, clip: Clip) => { project: Project; track: number; slot: number; sampler: string } | string;
+}
+
+/** Caps for untrusted input. */
+export const MAX_SONG_FILES = 4096;
+export const MAX_PACK_SAMPLES = 256;
+export const MAX_CLIP_NOTES = 4096;
+export const MAX_CLIP_BARS = 256;
+const MAX_JSON_BYTES = 32 * 1024 * 1024;
+
+const title = (e: ParsedEvent) => {
+  const d = e.data as { title?: unknown; d?: unknown };
+  const t = typeof d.title === 'string' && d.title.trim() ? d.title : typeof d.d === 'string' ? d.d : '';
+  return t.trim().slice(0, 64) || 'untitled';
+};
+const filesOf = (e: ParsedEvent): FileRef[] => (e.data as { files?: FileRef[] }).files ?? [];
+const isAudio = (f: FileRef) => f.m.startsWith('audio/') && f.role !== 'preview';
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+function drain<T>(o: Observable<T>, each: (v: T) => void = () => {}): Promise<void> {
+  return new Promise((resolve, reject) => { o.subscribe({ next: each, error: reject, complete: () => resolve() }); });
+}
+
+/** The author's relay list and Blossom server list (10002, 10063) into the catalogue, so file locations exist. */
+export async function loadAuthor(client: OpenDeps['client'], pubkey: string): Promise<void> {
+  try { await drain(client.discover(authorInfo([pubkey]))); } catch { /* a missing list only means fewer locations */ }
+}
+
+/** The cap for one file of an item, by what it is. */
+function capOf(f: FileRef): number {
+  const p = filePath(f);
+  if (f.m.startsWith('audio/')) return MAX_SAMPLE_BYTES;
+  if (/\.json$/i.test(p)) return MAX_JSON_BYTES;
+  return MAX_MODULE_BYTES;
+}
+
+/**
+ * Every file of `entry` (or those `want` picks), size-capped, hash-verified. Throws, naming what is missing,
+ * unless every one arrived.
+ */
+export async function fetchFiles(entry: ParsedEvent, deps: OpenDeps, want: (f: FileRef) => boolean = () => true): Promise<Map<string, { file: FileRef; bytes: Uint8Array; aliases: string[] }>> {
+  const files = filesOf(entry).filter(want);
+  if (!files.length) throw new OpenError('it lists no files to fetch');
+  if (files.length > MAX_SONG_FILES) throw new OpenError(`it lists ${files.length} files: at most ${MAX_SONG_FILES}`);
+  const big = files.find((f) => f.size > capOf(f));
+  if (big) throw new OpenError(`${filePath(big)} is ${(big.size / 1048576).toFixed(1)} MB: too big to open`);
+  const total = files.reduce((n, f) => n + f.size, 0);
+  if (total > MAX_SONG_BYTES) throw new OpenError(`its files add up to ${(total / 1048576).toFixed(0)} MB: at most ${MAX_SONG_BYTES / 1048576} MB`);
+  const xs = new Set(files.map((f) => f.x));
+  deps.progress?.(`fetching ${plural(xs.size, 'file')} · verifying hashes`);
+  await loadAuthor(deps.client, entry.event.pubkey);
+  const results: FileResult[] = [];
+  await drain(resolveFiles(entry, {
+    catalog: deps.client.catalog, settings: deps.client.settings, signal: deps.signal,
+    providers: deps.providers ?? { blossom: httpBytes, https: httpBytes }, maxBytes: MAX_SAMPLE_BYTES,
+  }), (r) => {
+    if (!xs.has(r.x)) return;
+    results.push(r);
+    deps.progress?.(`fetching ${plural(xs.size, 'file')} · ${results.filter((x) => x.status === 'verified').length} verified`);
+  });
+  if (deps.signal?.aborted) throw new OpenError('stopped');
+  const out = new Map<string, { file: FileRef; bytes: Uint8Array; aliases: string[] }>();
+  for (const r of results) if (r.status === 'verified') {
+    const file = files.find((f) => f.x === r.x)!;
+    out.set(r.x, { file, bytes: r.bytes, aliases: [r.path, ...r.aliases] });
+  }
+  const missing = files.filter((f) => !out.has(f.x)).map(filePath);
+  if (missing.length) {
+    const why = results.find((r) => r.status === 'missing' && r.reason === 'timeout') ? ' (timed out)' : '';
+    throw new OpenError(`could not fetch ${missing.length === 1 ? missing[0] : `${missing.length} files: ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? '…' : ''}`}${why}: no server had bytes matching the published hash`);
+  }
+  return out;
+}
+
+const pcmBytes = (pcm: Float32Array) => new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength);
+
+/** A WAV's PCM, checked against its published PCM hash when it carries one. */
+export async function decodeSample(file: FileRef, bytes: Uint8Array, deps: OpenDeps): Promise<Float32Array> {
+  let pcm = wavPcm(bytes);
+  if (typeof pcm === 'string') {
+    if (!deps.decodeAudio) throw new OpenError(`${filePath(file)}: ${pcm}`);
+    try { pcm = await deps.decodeAudio(bytes.slice().buffer, filePath(file)); } catch (e) { throw new OpenError(`${filePath(file)} could not be decoded: ${e instanceof Error ? e.message : String(e)}`); }
+  }
+  if (file.pcm && !verifyPCM(file, pcmBytes(pcm))) throw new OpenError(`${filePath(file)}: the decoded audio does not match its published hash`);
+  return pcm;
+}
+
+async function put(deps: OpenDeps, pcm: Float32Array, name: string): Promise<string> {
+  if (!deps.putSample) throw new OpenError('no sample store');
+  const r = await deps.putSample(pcm, name);
+  if (!r.ok) throw new OpenError(r.reason);
+  return r.id;
+}
+const stopped = (deps: OpenDeps) => { if (deps.signal?.aborted) throw new OpenError('stopped'); };
+
+const fail = (e: unknown): Outcome => ({ ok: false, text: e instanceof Error ? e.message : String(e) });
+
+// ---------------------------------------------------------------- song
+
+/** A published song (33572) as a `.wubl.zip`: every file at its path (and its aliases). */
+export async function songZip(entry: ParsedEvent, deps: OpenDeps): Promise<Uint8Array> {
+  if (entry.event.kind !== kinds.song) throw new OpenError('not a song');
+  const got = await fetchFiles(entry, deps);
+  const zip: Record<string, Uint8Array> = {};
+  for (const { file, bytes, aliases } of got.values()) for (const p of new Set([filePath(file), ...aliases])) zip[p] = bytes;
+  if (!zip['project.json']) throw new OpenError('it has no project.json');
+  return zipSync(zip, { level: 0 });
+}
+
+export async function openSong(entry: ParsedEvent, deps: OpenDeps): Promise<Outcome> {
+  try {
+    if (!deps.openSong) throw new OpenError('cannot open songs here');
+    const zip = await songZip(entry, deps);
+    stopped(deps);
+    deps.progress?.('opening it as a new project');
+    return { ok: true, text: await deps.openSong(zip) };
+  } catch (e) { return fail(e); }
+}
+
+// ---------------------------------------------------------------- sample
+
+export async function addSample(entry: ParsedEvent, deps: OpenDeps): Promise<Outcome> {
+  try {
+    if (entry.event.kind !== kinds.sample) throw new OpenError('not a sample');
+    const wav = filesOf(entry).filter(isAudio);
+    if (wav.length !== 1) throw new OpenError('it carries no audio file');
+    const got = await fetchFiles(entry, deps, (f) => f.x === wav[0]!.x);
+    const { file, bytes } = got.get(wav[0]!.x)!;
+    const name = title(entry);
+    await put(deps, await decodeSample(file, bytes, deps), name);
+    return { ok: true, text: `added ${name} to your samples` };
+  } catch (e) { return fail(e); }
+}
+
+// ---------------------------------------------------------------- clip
+
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** An untrusted published clip as a studio clip (new id, name = title): bounded, finite, clamped. */
+export function clipFrom(raw: unknown, name: string): Clip {
+  if (!raw || typeof raw !== 'object') throw new OpenError('it carries no clip data');
+  const c = raw as { lengthTicks?: unknown; notes?: unknown; audio?: unknown; torus?: unknown };
+  if (!finite(c.lengthTicks) || c.lengthTicks <= 0 || c.lengthTicks > MAX_CLIP_BARS * TICKS_PER_BAR) throw new OpenError('its length is out of range');
+  const lengthTicks = Math.round(c.lengthTicks);
+  if (!Array.isArray(c.notes) || c.notes.length > MAX_CLIP_NOTES) throw new OpenError(`its notes are missing or over ${MAX_CLIP_NOTES}`);
+  const notes: Note[] = [];
+  for (const n of c.notes as unknown[]) {
+    if (!n || typeof n !== 'object') continue;
+    const { tick, dur, pitch, vel, fx } = n as Record<string, unknown>;
+    if (!finite(tick) || !finite(dur) || !finite(pitch) || !finite(vel) || tick < 0 || tick >= lengthTicks || dur <= 0) continue;
+    const fxs: NoteFx[] = Array.isArray(fx) ? fx.filter((f): f is NoteFx => !!f && typeof f.id === 'string' && f.id.length <= 64 && finite(f.value)).slice(0, 16).map((f) => ({ id: f.id, value: f.value })) : [];
+    notes.push({ tick: Math.round(tick), dur: Math.max(1, Math.round(Math.min(dur, lengthTicks))), pitch: Math.round(clamp(pitch, 0, 127)), vel: clamp(vel, 0, 1), ...(fxs.length ? { fx: fxs } : {}) });
+  }
+  // Torus performance data stays opaque on the wire: kept only when the device's own validator accepts it.
+  let torus: Clip['torus'];
+  if (c.torus !== undefined) {
+    try { const t = JSON.parse(JSON.stringify(c.torus)) as unknown; if (validTorusPattern(t, lengthTicks)) torus = t as Clip['torus']; } catch { /* dropped */ }
+  }
+  const clip: Clip = { id: newId('clip'), name: name.slice(0, 32) || 'CLIP', lengthTicks, notes, ...(torus ? { torus } : {}) };
+  if (c.audio === undefined) return clip;
+  const why = checkAudio(c.audio);
+  if (why) throw new OpenError(why);
+  // A stretched copy is rendered locally for the song's tempo: never taken from the wire.
+  const { stretched: _s, ...audio } = normalizeAudio(c.audio as Parameters<typeof normalizeAudio>[0]);
+  return { ...clip, audio };
+}
+
+/** The first empty slot an audio clip can go to: the sampler rules may move it to another track (same slot), never over a clip. */
+function audioSpot(store: ClipStore, place: NonNullable<OpenDeps['placeAudioClip']>, t: number, clip: Clip): { track: number; slot: number } {
+  const first = (i: number) => store.project.tracks[i]?.slots.findIndex((s) => s === null) ?? -1;
+  let slot = first(t);
+  if (slot < 0) throw new OpenError(`${store.project.tracks[t]?.name ?? 'the track'} has no empty clip slot`);
+  let r = place(store.project, t, slot, clip);
+  if (typeof r === 'string') throw new OpenError(r);
+  if (store.project.tracks[r.track]?.slots[slot] !== null) {
+    const to = r.track;
+    slot = first(to);
+    if (slot < 0) throw new OpenError(`${store.project.tracks[to]?.name ?? 'the sampler track'} has no empty clip slot`);
+    r = place(store.project, t, slot, clip);
+    if (typeof r === 'string') throw new OpenError(r);
+    if (r.track !== to || store.project.tracks[to]?.slots[slot] !== null) throw new OpenError('no empty slot for it');
+  }
+  return { track: r.track, slot };
+}
+
+export async function addClip(entry: ParsedEvent, deps: OpenDeps): Promise<Outcome> {
+  try {
+    if (entry.event.kind !== kinds.clip) throw new OpenError('not a clip');
+    const store = deps.store;
+    if (!store) throw new OpenError('no track to add it to');
+    let raw = (entry.data as { clip?: unknown }).clip;
+    if (raw === undefined) {
+      // No inline copy on this event: fetch clip.json and check it like any file.
+      const ref = filesOf(entry).find((f) => f.path === 'clip.json' && f.m === 'application/vnd.wubl.clip+json');
+      if (!ref) throw new OpenError('it carries no clip data');
+      const got = await fetchFiles(entry, deps, (f) => f.x === ref.x);
+      try { raw = payload(ref, got.get(ref.x)!.bytes); } catch { throw new OpenError('its clip.json is invalid'); }
+    }
+    const clip = clipFrom(raw, title(entry));
+    const t = store.track;
+    const track = store.project.tracks[t];
+    if (!track) throw new OpenError('no track selected');
+    if ((track as { group?: unknown }).group) throw new OpenError('a group has no clips: pick a track inside it');
+    if (clip.audio) {
+      const place = deps.placeAudioClip;
+      if (!place) throw new OpenError('audio clips cannot be added here');
+      const want = clip.audio.sample.replace(/^sha256:/, '');
+      const file = filesOf(entry).find((f) => f.role === 'sample' && f.pcm === want);
+      if (!file) throw new OpenError('its audio file is not listed');
+      // Where it goes is checked before anything is fetched or stored.
+      audioSpot(store, place, t, clip);
+      const got = await fetchFiles(entry, deps, (f) => f.x === file.x);
+      const pcm = await decodeSample(file, got.get(file.x)!.bytes, deps);
+      if (clip.audio.start + clip.audio.frames > pcm.length / 2) throw new OpenError('its region runs past the end of its audio');
+      stopped(deps);
+      // The song may have changed while fetching: place again on the current project.
+      const spot = audioSpot(store, place, t, clip);
+      const id = await put(deps, pcm, title(entry));
+      if (id !== clip.audio.sample) throw new OpenError('its audio does not match the sample the clip names');
+      stopped(deps);
+      const r = place(store.project, t, spot.slot, clip);
+      if (typeof r === 'string') throw new OpenError(r);
+      store.edit(() => r.project, { devices: r.sampler !== 'keep', label: `add ${clip.name}` });
+      store.select({ track: r.track, scene: r.slot });
+      return { ok: true, text: `added ${clip.name} to ${store.project.tracks[r.track]?.name ?? 'the track'} · slot ${r.slot + 1}` };
+    }
+    const slot = track.slots.findIndex((s) => s === null);
+    if (slot < 0) throw new OpenError(`${track.name} has no empty clip slot`);
+    stopped(deps);
+    store.setClip(t, slot, clip);
+    if (store.project.tracks[t]?.slots[slot]?.id !== clip.id) throw new OpenError(`${track.name} would not take it`);
+    store.select({ track: t, scene: slot });
+    return { ok: true, text: `added ${clip.name} to ${track.name} · slot ${slot + 1}` };
+  } catch (e) { return fail(e); }
+}
+
+// ---------------------------------------------------------------- pack
+
+/** The pack's member items (`kind:pubkey:d`), looked up on relays and read from the catalogue. At most 64. */
+export async function packMembers(entry: ParsedEvent, client: OpenDeps['client']): Promise<ParsedEvent[]> {
+  const links = ((entry.data as { members?: { target: string }[] }).members ?? []).map((m) => m.target).filter((c) => /^\d+:[0-9a-f]{64}:/.test(c));
+  const coords = [...new Set(links)].slice(0, 64);
+  await Promise.all(coords.map(async (c) => { try { await drain(client.discover(byCoordinate(c))); } catch { /* listed as not found */ } }));
+  const out: ParsedEvent[] = [];
+  for (const c of coords) {
+    const found = client.catalog.query(byCoordinate(c).filters).filter((e) => e.key === c)
+      .reduce<ParsedEvent | undefined>((a, b) => !a || b.event.created_at > a.event.created_at ? b : a, undefined);
+    if (found) out.push(found);
+  }
+  return out;
+}
+
+/** Does it carry audio to add, directly or through an index? */
+export const packHasFiles = (entry: ParsedEvent) => filesOf(entry).some((f) => isAudio(f) || f.role === 'index');
+
+/** Bytes for an index entry: the author's Blossom servers (10063), checked against its hash. */
+async function indexBytes(entry: ParsedEvent, f: FileRef, deps: OpenDeps): Promise<Uint8Array | undefined> {
+  const servers = deps.client.catalog.query([{ kinds: [kinds.servers], authors: [entry.event.pubkey] }])
+    .flatMap((s) => (s.data as { locators?: { transport: Transport; uri: string }[] }).locators ?? []);
+  const { allowPrivateHints } = validateSettings(deps.client.settings ?? {});
+  const policy = { allowPrivateHints, maxBytes: MAX_SAMPLE_BYTES };
+  const providers = deps.providers ?? { blossom: httpBytes, https: httpBytes };
+  const signal = deps.signal ?? new AbortController().signal;
+  for (const s of servers) {
+    const provider = providers[s.transport];
+    if (!provider || s.transport !== 'blossom') continue;
+    try {
+      const b = await provider({ ...s, uri: `${s.uri}/${f.x}`, x: f.x, size: f.size, path: filePath(f), publisher: entry.event.pubkey }, signal, policy);
+      if (b && verifyFile(f, b)) return new Uint8Array(b);
+    } catch { /* next server */ }
+  }
+  return undefined;
+}
+
+/** Every audio file of a pack (on the event and in its index) into the sample store. All fetched and checked first. */
+export async function addPackSamples(entry: ParsedEvent, deps: OpenDeps): Promise<Outcome> {
+  try {
+    if (entry.event.kind !== kinds.pack) throw new OpenError('not a pack');
+    const got = await fetchFiles(entry, deps, (f) => isAudio(f) || f.role === 'index');
+    const wavs: { file: FileRef; bytes: Uint8Array }[] = [];
+    const extra: FileRef[] = [];
+    for (const { file, bytes } of got.values()) {
+      if (file.role === 'index') {
+        try { extra.push(...readPackIndex(file, bytes).filter(isAudio)); } catch (e) { throw new OpenError(`its index is invalid: ${e instanceof Error ? e.message : String(e)}`); }
+      } else wavs.push({ file, bytes });
+    }
+    const todo = [...new Map(extra.filter((f) => !got.has(f.x)).map((f) => [f.x, f])).values()];
+    if (wavs.length + todo.length > MAX_PACK_SAMPLES) throw new OpenError(`it has ${wavs.length + todo.length} samples: at most ${MAX_PACK_SAMPLES}`);
+    const big = todo.find((f) => f.size > MAX_SAMPLE_BYTES);
+    if (big) throw new OpenError(`${filePath(big)} is too big to add`);
+    if (todo.reduce((n, f) => n + f.size, 0) > MAX_SONG_BYTES) throw new OpenError('its samples are too big to add together');
+    const missing: string[] = [];
+    for (const f of todo) {
+      deps.progress?.(`fetching ${plural(todo.length, 'indexed file')} · ${wavs.length} verified`);
+      const b = await indexBytes(entry, f, deps);
+      if (b) wavs.push({ file: f, bytes: b }); else missing.push(filePath(f));
+      if (deps.signal?.aborted) throw new OpenError('stopped');
+    }
+    if (missing.length) throw new OpenError(`could not fetch ${missing.length === 1 ? missing[0] : `${missing.length} files: ${missing.slice(0, 3).join(', ')}`}: no server had bytes matching the published hash`);
+    if (!wavs.length) throw new OpenError('it has no samples');
+    const decoded: { name: string; pcm: Float32Array }[] = [];
+    for (const { file, bytes } of wavs) decoded.push({ name: filePath(file).split('/').pop()!.replace(/\.[a-z0-9]{1,5}$/i, ''), pcm: await decodeSample(file, bytes, deps) });
+    stopped(deps);
+    let added = 0;
+    for (const d of decoded) {
+      try { await put(deps, d.pcm, d.name); added++; }
+      catch (e) { return { ok: false, text: `added ${added} of ${decoded.length} samples: ${e instanceof Error ? e.message : String(e)}` }; }
+    }
+    return { ok: true, text: `added ${plural(added, 'sample')} from ${title(entry)} to your samples` };
+  } catch (e) { return fail(e); }
+}
