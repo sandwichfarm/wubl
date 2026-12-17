@@ -179,6 +179,72 @@ export async function projectInput(p: Project, projectId: string, src: ProjectSo
   return { projectId, title: p.name || 'untitled', song, modules, samples, clips, presets, missing };
 }
 
+/** What this browser keeps, for EVERYTHING OF MINE (the app passes modules.ts, samples.ts and presets.ts). */
+export interface LibraryLists {
+  /** Every local module kind (`sha256:` kinds), every version. */
+  modules: readonly string[];
+  /** Every stored sample id. */
+  samples: readonly string[];
+  /** Module kinds that have user presets. */
+  presetKinds: readonly string[];
+}
+
+/**
+ * Every own item kept in this browser, outside any song: local modules (the latest version of each lineage, filed
+ * under its root like in a song), samples and user presets. No song and no clips; built-in and address modules are
+ * never ours. Feed it to `projectAssets` and drop the song row.
+ */
+export async function libraryInput(src: ProjectSources, lists: LibraryLists): Promise<ProjectAssetsInput & { missing: string[] }> {
+  const missing: string[] = [];
+  const found: { kind: string; sha: string; m: LocalModuleLike; line: { hex: string; title: string }[] }[] = [];
+  for (const kind of new Set(lists.modules)) {
+    const sha = LOCAL.exec(kind)?.[1];
+    if (!sha) continue;
+    const m = await src.loadModule(kind);
+    if (!m) { missing.push(kind); continue; }
+    found.push({ kind, sha, m, line: await lineageOf(kind, m, src) });
+  }
+  const parents = new Set(found.map(f => f.m.parent).filter(Boolean));
+  const rootKind = new Map<string, string>();
+  const heads = new Map<string, (typeof found)[number]>();
+  for (const f of found) {
+    const root = f.line.at(-1)!.hex;
+    rootKind.set(f.kind, 'sha256:' + root);
+    if (parents.has(f.kind)) continue; // an older version: its newer one goes
+    const cur = heads.get(root);
+    if (!cur || (f.m.at ?? 0) > (cur.m.at ?? 0)) heads.set(root, f);
+  }
+  const modules: NonNullable<ProjectAssetsInput['modules']> = [];
+  for (const { sha, m, line } of heads.values()) {
+    const root = line.at(-1)!;
+    const d = slug(root.title + '-' + root.hex.slice(0, 8));
+    const bytes = utf8(m.html);
+    modules.push({
+      source: 'local', sha, root: root.hex, ...(line.length > 1 ? { aliases: line.map(v => v.hex) } : {}), title: m.title, role: 'effect', d,
+      manifest: (owner): UnsignedEvent => ({ pubkey: owner, kind: 35129, created_at: Math.floor(Date.now() / 1000), content: '',
+        tags: [['d', d], ['x', sha], ['title', m.title]] }),
+      files: [{ path: 'index.html', mime: 'text/html', bytes }],
+    });
+  }
+  const samples: NonNullable<ProjectAssetsInput['samples']> = [];
+  for (const id of new Set(lists.samples)) {
+    const f = await sampleFile(id, src);
+    if (!f) { missing.push(id); continue; }
+    const info = await src.sampleInfo(id);
+    samples.push({ id, title: info?.name ?? 'sample', mime: 'audio/wav', subtype: 'one-shot', ...f });
+  }
+  const presets: NonNullable<ProjectAssetsInput['presets']> = [];
+  for (const kind of new Set(lists.presetKinds)) {
+    if (ADDRESS.test(kind)) continue;
+    const module = LOCAL.test(kind) ? 'wubl:' + kind : 'wubl:device:' + kind;
+    for (const [name, params] of Object.entries(src.userPresets(kind))) {
+      const preset: Preset = { format: 'wubl.preset/1', module, params };
+      presets.push({ moduleKind: rootKind.get(kind) ?? kind, name, role: 'effect', params: src.paramsHash?.(kind) ?? contentHash(Object.keys(params).sort()), preset });
+    }
+  }
+  return { projectId: 'library', title: 'library', song: [], modules, samples, presets, missing };
+}
+
 /** A local module's versions, itself first then each parent, oldest (the root) last; stops at a missing or repeated parent (max 50). */
 export async function lineageOf(kind: string, m: LocalModuleLike, src: Pick<ProjectSources, 'loadModule'>): Promise<{ hex: string; title: string }[]> {
   const out = [{ hex: LOCAL.exec(kind)![1]!, title: m.title }];

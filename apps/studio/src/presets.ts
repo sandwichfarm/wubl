@@ -22,6 +22,14 @@ export const presetName = (s: string): string => s.trim().toUpperCase().replace(
 export function userPresets(kind: string): Record<string, Params> {
   try { return JSON.parse(storage()?.getItem(KEY + kind) ?? '{}') as Record<string, Params>; } catch { return {}; }
 }
+/** Module kinds that have user presets (for EVERYTHING OF MINE in the Publish window). */
+export function presetKinds(): string[] {
+  const s = storage();
+  if (!s) return [];
+  const out: string[] = [];
+  for (let i = 0; i < s.length; i++) { const k = s.key(i); if (k?.startsWith(KEY) && Object.keys(userPresets(k.slice(KEY.length))).length) out.push(k.slice(KEY.length)); }
+  return out;
+}
 function writeUser(kind: string, all: Record<string, Params>): void {
   const s = storage();
   if (!s) return;

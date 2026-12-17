@@ -15,7 +15,7 @@ import { account, nostrClient, nostrSettings, nostrSigning, setReview } from './
 import type { Asset } from './assets.ts';
 import { chipOf, lanesOf, matrixOf, moduleState, planOf, presetState, projectState, sampleState, wouldSend, type Lanes, type Matrix, type Plan } from './derive.ts';
 import { assetKey, type Ledger, type LedgerState } from './ledger.ts';
-import type { ProjectSources } from './project-assets.ts';
+import type { LibraryLists, ProjectSources } from './project-assets.ts';
 import type { BatchDecision, BatchRequest, Job, PublishQueue, QueueState, SigningLike } from './queue.ts';
 import type { ItemState } from './states.ts';
 import { formatRate } from './store.ts';
@@ -29,6 +29,8 @@ export interface PublishingContext {
   busy(): boolean;
   /** Where the project's modules, samples and presets live; default: the studio's own stores. */
   sources?: () => Promise<ProjectSources>;
+  /** Everything this browser keeps (EVERYTHING OF MINE); default: the studio's own stores. */
+  library?: () => Promise<LibraryLists>;
   /** Delay before re-planning after an edit (ms). */
   debounceMs?: number;
 }
@@ -46,6 +48,7 @@ const EMPTY: QueueState = { jobs: [], paused: false };
 type Heavy = {
   queue: PublishQueue; ledger: Ledger;
   projectInput: typeof import('./project-assets.ts').projectInput;
+  libraryInput: typeof import('./project-assets.ts').libraryInput;
   projectAssets: typeof import('./assets.ts').projectAssets;
   orderAssets: typeof import('./assets.ts').orderAssets;
   targets(): { relays: string[]; servers: string[] };
@@ -73,6 +76,11 @@ class Publishing {
   planning = $state(false);
   /** Modules or samples the project uses that this browser no longer has. */
   missing = $state.raw<string[]>([]);
+  /** The Publish window's scope: THIS SONG, or EVERYTHING OF MINE (every own draft / modified item in this browser). */
+  scope = $state<'song' | 'mine'>('song');
+  /** EVERYTHING OF MINE: the plan of every own item that would send (null until loaded). */
+  minePlan = $state.raw<Plan | null>(null);
+  loadingMine = $state(false);
   /** Last DRY RUN result, for the Publish window. */
   dry = $state.raw<DryRun | null>(null);
   /** UI flags. */
@@ -82,6 +90,7 @@ class Publishing {
 
   private heavy: Heavy | null = null;
   private assets: Asset[] = [];
+  private mineAssets: Asset[] = [];
   private ctx: PublishingContext | null = null;
   private stops: (() => void)[] = [];
   private signing: Signing | null = null;
@@ -106,8 +115,9 @@ class Publishing {
   get rateText(): string { return formatRate(this.queue.rate); }
   /** The plan's rows with what each depends on, for the Publish window's ticks (selection.ts). */
   get selectable(): SelectableItem[] {
-    const deps = new Map(this.assets.map(a => [a.key, a.dependsOn]));
-    return (this.plan?.items ?? []).map(i => ({ key: i.key, kind: i.kind, title: i.title, send: i.send, dependsOn: deps.get(i.key) ?? [], files: i.files, events: i.events }));
+    const mine = this.scope === 'mine';
+    const deps = new Map((mine ? this.mineAssets : this.assets).map(a => [a.key, a.dependsOn]));
+    return ((mine ? this.minePlan : this.plan)?.items ?? []).map(i => ({ key: i.key, kind: i.kind, title: i.title, send: i.send, dependsOn: deps.get(i.key) ?? [], files: i.files, events: i.events }));
   }
   /** The job the Progress window follows. */
   get progressJob(): Job | null { return this.queue.jobs.find(j => j.id === this.progressJobId) ?? null; }
@@ -170,7 +180,7 @@ class Publishing {
         prompt: request => this.ask(request),
         loadFile: sha => this.loadFile(sha),
       });
-      this.heavy = { queue, ledger, targets, projectInput: pa.projectInput, projectAssets: assets.projectAssets, orderAssets: assets.orderAssets };
+      this.heavy = { queue, ledger, targets, projectInput: pa.projectInput, libraryInput: pa.libraryInput, projectAssets: assets.projectAssets, orderAssets: assets.orderAssets };
       this.stops.push(queue.subscribe(s => { this.queue = s; this.replan(); }), ledger.subscribe(s => { this.ledger = s; this.replan(); }));
       const review = queue.review(this.uiReview);
       setReview((request, signal) => {
@@ -201,7 +211,7 @@ class Publishing {
     for (const s of this.stops.splice(0)) s();
     if (this.heavy) setReview(() => ({ approved: false }));
     if (this.timer) clearTimeout(this.timer);
-    this.heavy = null; this.signing = null; this.signingFor = null; this.assets = []; this.oneByOne.clear();
+    this.heavy = null; this.signing = null; this.signingFor = null; this.assets = []; this.mineAssets = []; this.minePlan = null; this.scope = 'song'; this.oneByOne.clear();
     this.status = 'off'; this.owner = null; this.queue = EMPTY; this.ledger = {}; this.plan = null; this.dry = null; this.missing = [];
     this.needsUnlock = false; this.skipUploadReview = false;
   }
@@ -234,7 +244,38 @@ class Publishing {
     return f?.load();
   }
 
-  private replan() { if (this.assets.length) this.plan = planOf(this.assets, this.ledger, this.queue); }
+  private replan() {
+    if (this.assets.length) this.plan = planOf(this.assets, this.ledger, this.queue);
+    if (this.mineAssets.length) this.minePlan = planOf(this.mineAssets, this.ledger, this.queue);
+  }
+
+  /**
+   * EVERYTHING OF MINE: the open song's items plus every local module (latest version per lineage), sample and user
+   * preset kept here, keeping only those that would send (draft, modified, partial, failed). Never built-in or
+   * someone else's.
+   */
+  async loadMine(): Promise<Plan | null> {
+    const h = this.heavy, ctx = this.ctx;
+    if (!h || !ctx) return null;
+    const gen = this.gen;
+    this.loadingMine = true;
+    try {
+      await this.refresh();
+      const [sources, lists] = await Promise.all([(ctx.sources ?? defaultSources)(), (ctx.library ?? defaultLibrary)()]);
+      const lib = (await h.projectAssets(await h.libraryInput(sources, lists))).filter(a => a.kind !== 'song');
+      if (gen !== this.gen) return null;
+      const byKey = new Map<string, Asset>();
+      for (const a of [...lib, ...this.assets]) byKey.set(a.key, a); // the song's own version wins
+      this.mineAssets = [...byKey.values()].filter(a => wouldSend(a, this.ledger));
+      this.minePlan = planOf(this.mineAssets, this.ledger, this.queue);
+      return this.minePlan;
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : String(e);
+      return null;
+    } finally { this.loadingMine = false; }
+  }
+
+  setScope(scope: 'song' | 'mine') { this.scope = scope; if (scope === 'mine') void this.loadMine(); }
 
   private schedule() {
     if (this.timer) clearTimeout(this.timer);
@@ -262,7 +303,7 @@ class Publishing {
   }
 
   /** Open the Publish review (⌘⇧P, FILE › Publish…, the header chip). Plans the project now. */
-  openPublish() { this.publishOpen = true; this.dry = null; void this.refresh(); }
+  openPublish() { this.publishOpen = true; this.dry = null; void (this.scope === 'mine' ? this.loadMine() : this.refresh()); }
   closePublish() { this.publishOpen = false; }
   openQueue() { this.queueOpen = true; }
   closeQueue() { this.queueOpen = false; }
@@ -277,7 +318,8 @@ class Publishing {
     const plan = await this.refresh();
     if (!h || !owner || !plan) return null;
     const createdAt = Math.floor(Date.now() / 1000);
-    const events = h.orderAssets(this.assets).filter(a => wouldSend(a, this.ledger) && (!keys || keys.has(a.key)))
+    const pool = this.scope === 'mine' ? this.mineAssets : this.assets;
+    const events = h.orderAssets(pool).filter(a => wouldSend(a, this.ledger) && (!keys || keys.has(a.key)))
       .flatMap(a => a.build(owner, createdAt).map(template => ({ key: a.key, title: a.title, template })));
     this.dry = { plan, events, targets: h.targets() };
     return this.dry;
@@ -291,11 +333,13 @@ class Publishing {
     const h = this.heavy, id = openId();
     if (!h || !id) return null;
     if (!(await this.refresh())) return null;
-    const assets = keys ? this.assets.filter(a => keys.has(a.key)) : this.assets;
+    const pool = this.scope === 'mine' ? this.mineAssets : this.assets;
+    const assets = keys ? pool.filter(a => keys.has(a.key)) : pool;
     if (!assets.length) return null;
     const songKey = assetKey.song(id);
     const name = this.ctx?.project().name || 'untitled';
-    const title = !keys || keys.has(songKey) ? name : `${name} · ${assets.length} part${assets.length === 1 ? '' : 's'}`;
+    const title = this.scope === 'mine' ? `everything of mine · ${assets.length} item${assets.length === 1 ? '' : 's'}`
+      : !keys || keys.has(songKey) ? name : `${name} · ${assets.length} part${assets.length === 1 ? '' : 's'}`;
     const job = await h.queue.enqueue({ title, projectKey: songKey, assets });
     this.progressJobId = job.id;
     return job;
@@ -341,6 +385,11 @@ class Publishing {
   remove(jobId: string) { this.heavy?.queue.remove(jobId); if (this.progressJobId === jobId) this.progressJobId = null; }
   pauseAll() { this.heavy?.queue.pauseAll(); }
   resumeAll() { this.heavy?.queue.resumeAll(); }
+}
+
+async function defaultLibrary(): Promise<LibraryLists> {
+  const [modules, samples, presets] = await Promise.all([import('../modules.ts'), import('../samples.ts'), import('../presets.ts')]);
+  return { modules: await modules.listLocalModules(), samples: (await samples.listSamples()).map(s => s.id), presetKinds: presets.presetKinds() };
 }
 
 async function defaultSources(): Promise<ProjectSources> {

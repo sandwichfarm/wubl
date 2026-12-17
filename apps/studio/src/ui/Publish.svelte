@@ -14,7 +14,8 @@
   let box = $state<HTMLDivElement>();
   $effect(() => { if (box) untrack(() => box!.focus()); });
 
-  const plan = $derived(publishing.plan);
+  const mine = $derived(publishing.scope === 'mine');
+  const plan = $derived(mine ? publishing.minePlan : publishing.plan);
   const items = $derived(plan ? [...(plan.song ? [plan.song] : []), ...plan.items.filter(i => i !== plan.song)] : []);
   const song = $derived(plan?.song);
 
@@ -67,8 +68,12 @@
 <div class="scrim" role="presentation" onpointerdown={() => publishing.closePublish()}></div>
 <div class="publish" role="dialog" aria-label="Publish" tabindex="-1" bind:this={box} onkeydown={onkey} data-nostr-publish-window>
   <div class="left">
-    <div class="bar"><b class="title">Publish · {song?.title ?? 'this song'}</b>
+    <div class="bar"><b class="title">Publish · {song?.title ?? (mine ? 'everything of mine' : 'this song')}</b>
       {#if plan}<span class="glyph" data-nostr-publish-rollup={plan.rollup.state}><StateGlyph state={plan.rollup.state} label /></span>{/if}
+      <span class="scope" role="group" aria-label="What to publish" data-nostr-publish-scope={publishing.scope}>
+        <button class:on={!mine} aria-pressed={!mine} onclick={() => publishing.setScope('song')} data-nostr-scope-song>THIS SONG</button>
+        <button class:on={mine} aria-pressed={mine} onclick={() => publishing.setScope('mine')} data-nostr-scope-mine>EVERYTHING OF MINE{publishing.minePlan ? ` · ${publishing.minePlan.items.length}` : ''}</button>
+      </span>
       {#if dryView}<button class="btn" onclick={() => (dryView = false)} data-nostr-dry-back>← ITEMS</button>{/if}
     </div>
     {#if publishing.status === 'off'}
@@ -76,7 +81,7 @@
         <p>Sign in to publish. Browsing needs no account; publishing signs with yours.</p>
         <button class="go" onclick={() => { publishing.closePublish(); openSignIn(); }} data-nostr-signin-open>SIGN IN</button>
       </div>
-    {:else if publishing.status === 'starting' || (!plan && publishing.planning)}
+    {:else if publishing.status === 'starting' || (!plan && (publishing.planning || (mine && publishing.loadingMine)))}
       <div class="empty">Looking at this project…</div>
     {:else if publishing.status === 'error' || !plan}
       <div class="empty err" role="alert">{publishing.error ?? 'Nothing to publish here yet: keep the song as a project first (⌘O).'}</div>
@@ -147,6 +152,9 @@
   .bar { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
   .title { font: 700 18px var(--sans); color: var(--text); }
   .glyph { display: inline-flex; font-size: 9px; }
+  .scope { display: inline-flex; border: 1px solid var(--line2); border-radius: 3px; overflow: hidden; }
+  .scope button { height: 22px; padding: 0 10px; border: 0; background: none; color: var(--muted); font: 700 9px var(--mono); letter-spacing: 0.08em; cursor: pointer; }
+  .scope button.on { background: var(--text); color: var(--ground); }
   .bar .btn { margin-left: auto; height: 24px; }
   .row { display: grid; grid-template-columns: 18px 16px 60px minmax(0, 1fr) 200px 70px; gap: 10px; align-items: center; padding: 0 16px; }
   .head { font-size: 9px; letter-spacing: 0.12em; color: var(--muted); padding: 8px 16px; border-bottom: 1px solid var(--line); }
