@@ -11,6 +11,7 @@
   import { findClip } from '../audio-clips.ts';
   import { SAMPLE_RATE } from '../audio/studio.ts';
   import { peaksOf, pickSample } from './audio-ui.ts';
+  import { inputProblem } from '../audio/input-problem.ts';
   import type { Store } from '../state.svelte.ts';
 
   let { store }: { store: Store } = $props();
@@ -24,6 +25,7 @@
   const native = $derived(store.studio.audio.native);
   const pickInput = $derived(store.studio.audio.pickInput);
   const canMonitor = $derived(store.studio.audio.canMonitor);
+  const problem = $derived(store.live === 'denied' ? inputProblem(store.liveErrorName, store.liveError, { native, userAgent: navigator.userAgent }) : null);
 
   // ---------------------------------------------------------------- input devices (browser)
 
@@ -280,11 +282,12 @@
     <div class="scope" role="presentation" bind:this={box} onpointerdown={trimDown} class:trim={!take && !!review}>
       <canvas bind:this={canvas} style:width="{w}px" style:height="{h}px"></canvas>
       {#if store.live === 'pending' && !take}
-        <div class="card" data-record-card="asking"><h3>ALLOW THE MICROPHONE</h3><p>The browser is asking whether wubl may use your microphone. Answer its prompt near the address bar. Nothing is recorded until you press REC.</p><div class="row"><span class="btn ghost">WAITING FOR THE BROWSER…</span></div></div>
-      {:else if store.live === 'denied' && !take}
-        <div class="card blocked" data-record-card="blocked"><h3>MICROPHONE BLOCKED</h3>
-          <p>{native ? 'wubl may not use the microphone.' : 'The browser said no.'} To record, allow the microphone{native ? '' : ' for this site: click the icon at the left of the address bar, set Microphone to Allow'}, then try again.</p>
-          <p class="small">{native ? 'System Settings › Privacy & Security › Microphone › wubl.' : 'In the desktop app: System Settings › Privacy & Security › Microphone › wubl.'}{store.liveError ? ` (${store.liveError})` : ''}</p>
+        <div class="card" data-record-card="asking"><h3>ALLOW THE MICROPHONE</h3><p>{native ? 'wubl is asking to use the microphone. Answer its dialog (the system may ask too).' : 'The browser is asking whether wubl may use your microphone. Answer its prompt near the address bar.'} Nothing is recorded until you press REC.</p><div class="row"><span class="btn ghost">{native ? 'WAITING FOR YOUR ANSWER…' : 'WAITING FOR THE BROWSER…'}</span></div></div>
+      {:else if problem && !take}
+        <div class="card blocked" data-record-card={problem.kind}><h3>{problem.title}</h3>
+          <p>{problem.body}</p>
+          <p>{problem.fix}</p>
+          {#if problem.detail}<p class="small" data-record-error>{problem.detail}</p>{/if}
           <div class="row"><button class="btn hot" data-record-retry onclick={() => void store.armLive()}>TRY AGAIN</button><button class="btn" onclick={() => pickSample()}>IMPORT A FILE INSTEAD</button></div></div>
       {:else if store.live === 'off' && !take}
         <div class="card" data-record-card="off"><h3>INPUT OFF</h3><p>Turn the input on to see its level. The browser asks for the microphone the first time.</p><div class="row"><button class="btn hot" onclick={() => void store.armLive()}>TURN ON INPUT</button></div></div>

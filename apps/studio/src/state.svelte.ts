@@ -173,6 +173,7 @@ export class Store {
   live = $state<LiveState>('off');
   liveLevel = $state(0);
   liveError = $state('');
+  liveErrorName = $state('');
 
   // shell
   layout = $state.raw<Layout>(clone(PRESETS.COMPOSE!));
@@ -333,6 +334,7 @@ export class Store {
       this.live = this.studio.live;
       this.liveLevel = this.studio.liveLevel;
       this.liveError = this.studio.liveError;
+      this.liveErrorName = this.studio.liveErrorName;
       // The input went away (an error, released) mid-take: keep what arrived.
       if (this.take && this.live !== 'on') void this.stopTake(true);
     });

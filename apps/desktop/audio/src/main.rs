@@ -5,7 +5,10 @@ use mixer::{Block, Command, Pipes, B, RINGS};
 use serde_json::json;
 use std::{
     io::{self, Read, Write},
-    sync::{atomic::Ordering::Relaxed, Arc},
+    sync::{
+        atomic::{AtomicBool, Ordering::Relaxed},
+        mpsc, Arc,
+    },
     time::Duration,
 };
 
@@ -69,6 +72,77 @@ fn telemetry(p: Arc<Pipes>) {
     }
 }
 
+// The input lives on its own thread. Opening a device can take a long time (a first macOS permission check, a
+// Bluetooth headset switching profile, a sample-rate change): the stdin loop must keep draining the studio's blocks
+// meanwhile, or the bridge's backlog watchdog takes the whole engine down. A cpal Stream is not Send, so this thread
+// opens, owns and drops it, and answers each request itself.
+enum Mic {
+    Device(#[allow(dead_code)] cpal::Stream),
+    Simulated(Arc<AtomicBool>),
+}
+impl Drop for Mic {
+    fn drop(&mut self) {
+        if let Mic::Simulated(stop) = self {
+            stop.store(true, Relaxed)
+        }
+    }
+}
+
+// --test-clock: an input that is slow to open (longer than the bridge's backlog allows a stalled reader) and then
+// plays a 440 Hz tone at -6 dBFS, so CI can arm the input end to end with no microphone.
+pub const SIMULATED_OPEN: Duration = Duration::from_millis(1500);
+fn simulated_input(p: Arc<Pipes>) -> Mic {
+    std::thread::sleep(SIMULATED_OPEN);
+    let stop = Arc::new(AtomicBool::new(false));
+    let done = stop.clone();
+    std::thread::spawn(move || {
+        let start = std::time::Instant::now();
+        let mut frame = 0u64;
+        while !done.load(Relaxed) {
+            let mut block = [0f32; B * 2];
+            for (i, s) in block.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+                let x = 0.5
+                    * (std::f64::consts::TAU * 440. * (frame + i as u64) as f64
+                        / mixer::RATE as f64)
+                        .sin();
+                s[0] = x as f32;
+                s[1] = x as f32;
+            }
+            frame += B as u64;
+            if p.capture.force_push(block).is_some() {
+                p.dropped.fetch_add(1, Relaxed);
+            }
+            let at = start + Duration::from_secs_f64(frame as f64 / mixer::RATE as f64);
+            std::thread::sleep(at.saturating_duration_since(std::time::Instant::now()));
+        }
+    });
+    Mic::Simulated(stop)
+}
+
+fn microphone(p: Arc<Pipes>, test: bool, requests: mpsc::Receiver<bool>) {
+    let mut mic = None;
+    while let Ok(arm) = requests.recv() {
+        if arm && mic.is_none() {
+            if test {
+                mic = Some(simulated_input(p.clone()));
+            } else {
+                match device::input(p.clone()) {
+                    Ok(stream) => mic = Some(Mic::Device(stream)),
+                    Err(e) => {
+                        send_json(json!({"t":"input","error":e.to_string()}));
+                        continue;
+                    }
+                }
+            }
+        }
+        if !arm {
+            mic = None;
+            while p.capture.pop().is_some() {}
+        }
+        send_json(json!({"t":"input","active":mic.is_some()}));
+    }
+}
+
 fn decode(data: &[u8], epoch: u64) -> Option<Block> {
     if data.len() != 10 + B * 8 || data[0] != 1 || data[1] as usize >= RINGS {
         return None;
@@ -112,7 +186,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     let reader = p.clone();
     std::thread::spawn(move || telemetry(reader));
-    let mut mic = None;
+    let (mic, requests) = mpsc::channel();
+    let input_pipes = p.clone();
+    let input_thread = std::thread::spawn(move || microphone(input_pipes, test, requests));
     let mut epoch = 0;
     let mut input = io::stdin().lock();
     let mut data = [0u8; 8192];
@@ -134,20 +210,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 let cmd: Command = serde_json::from_slice(&data[1..len])?;
                 match cmd {
                     Command::Input { arm } => {
-                        if arm && !test && mic.is_none() {
-                            match device::input(p.clone()) {
-                                Ok(stream) => mic = Some(stream),
-                                Err(e) => {
-                                    send_json(json!({"t":"input","error":e.to_string()}));
-                                    continue;
-                                }
-                            }
-                        }
-                        if !arm {
-                            mic = None;
-                            while p.capture.pop().is_some() {}
-                        }
-                        send_json(json!({"t":"input","active":mic.is_some()}));
+                        mic.send(arm).map_err(|_| "Audio input thread stopped")?;
                         continue;
                     }
                     Command::Flush => epoch += 1,
@@ -169,6 +232,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     drop(mic);
+    let _ = input_thread.join();
     Ok(())
 }
 
