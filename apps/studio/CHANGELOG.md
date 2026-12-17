@@ -1,5 +1,19 @@
 # @wubl/studio
 
+## 0.23.0
+
+### Minor Changes
+
+- [#135](https://github.com/sandwichfarm/wubl/pull/135) [`e345492`](https://github.com/sandwichfarm/wubl/commit/e3454928c04700ef5bdfd290e722ffb2add38787) Thanks [@dskvr](https://github.com/dskvr)! - SETTINGS (⚙ in the header, ⌘, anywhere): every preference in one window, by section, with a filter, export and import. Right-click a control that is also a setting to open it there. Count-in, metronome, audio horizon, keyboard octave and velocity, record input and monitoring are now kept across reloads. Agents get a `settings` tool: they may change the working defaults, may only read the agent's own limits, and never see the sound policy.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/engine@0.23.0
+  - @wubl/host@0.23.0
+  - @wubl/protocol@0.23.0
+  - @wubl/worklet@0.23.0
+
 ## 0.22.1
 
 ### Patch Changes
