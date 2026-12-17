@@ -4,7 +4,7 @@
  * otherwise) and the keystore account type, which persists only the pubkey and reopens its secret
  * through the desktop main process.
  */
-import { defineAdapter, planSignIn, type Adapter, type Plan, type Detected, type Sigport, type StorageLike } from '@sigport/core';
+import { defineAdapter, planSignIn, probeRelay, type Adapter, type Plan, type Detected, type Sigport, type StorageLike } from '@sigport/core';
 import { signIn } from '@wubl/nostr/sigport';
 import { extension } from '@sigport/core/adapters/extension';
 import { passkey } from '@sigport/core/adapters/passkey';
@@ -183,6 +183,44 @@ function e2ePairingRelays(): string[] | undefined {
   } catch { return undefined; }
 }
 
+/** sigport's own pairing relays, passed explicitly so the racing probe below knows the list. */
+export const PAIRING_RELAYS = ['wss://relay.nsec.app', 'wss://relay.damus.io', 'wss://nos.lol'];
+
+type Probe = (url: string, timeoutMs: number, signal: AbortSignal) => Promise<number>;
+
+/**
+ * sigport tries pairing relays one by one, each up to its timeout, so one slow relay held the QR back.
+ * This probe checks the whole list at once: asked about one relay, it answers as soon as that relay opens,
+ * or fails it at once when another relay of the list has already opened (sigport then moves on to that one,
+ * whose answer is ready). The QR shows at the speed of the fastest relay.
+ */
+export function racingProbe(list: (url: string) => readonly string[], base: Probe = probeRelay, now = () => Date.now()): Probe {
+  let round: { key: string; at: number; results: Map<string, Promise<number>>; first: Promise<string> } | null = null;
+  return (url, timeoutMs, signal) => {
+    const relays = list(url).includes(url) ? list(url) : [url];
+    const key = relays.join(' ');
+    if (!round || round.key !== key || now() - round.at > timeoutMs) {
+      const control = new AbortController();
+      const results = new Map(relays.map(r => [r, base(r, timeoutMs, control.signal)] as const));
+      for (const p of results.values()) p.catch(() => {});
+      const first = Promise.any([...results].map(([r, p]) => p.then(() => r)));
+      first.catch(() => {});
+      round = { key, at: now(), results, first };
+    }
+    const mine = round.results.get(url)!;
+    const other = round.first.then(winner => {
+      if (winner === url) return mine;
+      throw new Error('slower');
+    }, () => mine);
+    const aborted = new Promise<never>((_, reject) => {
+      if (signal.aborted) reject(new Error('aborted'));
+      signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+    });
+    aborted.catch(() => {});
+    return Promise.race([mine, other, aborted]);
+  };
+}
+
 /** The adapters this runtime offers, in the order the dialog ranks them from. */
 export async function adaptersFor({ desktop, keys }: Pick<SessionOptions, 'desktop' | 'keys'>): Promise<Adapter[]> {
   const mode = keyMode(desktop, !!keys && await keys.available().catch(() => false));
@@ -190,8 +228,7 @@ export async function adaptersFor({ desktop, keys }: Pick<SessionOptions, 'deskt
     extension: () => extension(),
     passkey: () => passkey(),
     remote: () => {
-      const relays = e2ePairingRelays();
-      return remote({ label: 'Signer on your phone', note: 'Amber, Primal, nsec.app: scan a code or paste bunker://', ...(relays ? { relays } : {}) });
+      return remote({ label: 'Signer on your phone', note: 'Amber, Primal, nsec.app: scan a code or paste bunker://', relays: e2ePairingRelays() ?? PAIRING_RELAYS });
     },
     [KEY_ADAPTER]: () => mode === 'keystore' ? keystoreKey(keys!) : passphraseKey(desktop),
     readonly: () => readonly(),
@@ -222,7 +259,17 @@ export async function createSession(options: SessionOptions): Promise<Sigport> {
     adapters: await adaptersFor(options),
     namespace: NAMESPACE, app: { name: 'wubl', url: 'https://wubl.one' },
     storage: options.storage ?? null,
+    probeRelay: racingProbe(() => pairingRelays(options.storage ?? null)),
   });
+}
+
+/** The pairing relays sigport will try: the ones the user chose (sigport stores them), else the defaults. */
+function pairingRelays(storage: StorageLike | null): readonly string[] {
+  try {
+    const v: unknown = JSON.parse(storage?.getItem(`${NAMESPACE}:pairing-relays:v1:remote`) ?? 'null');
+    if (Array.isArray(v) && v.length && v.every(x => typeof x === 'string')) return v;
+  } catch { /* fall through */ }
+  return e2ePairingRelays() ?? PAIRING_RELAYS;
 }
 
 /** Has a previous visit stored a sigport session? Cheap enough to call at startup. */

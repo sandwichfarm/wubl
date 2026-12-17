@@ -694,9 +694,9 @@ try {
     const npubBefore = await page.locator('[data-nostr-npub]').getAttribute('title');
     await page.locator('[data-nostr-switch]').click();
     await page.locator('[data-nostr-adapter="remote"]').click();
-    await until(page, () => !!document.querySelector('[data-nostr-pairing-uri], [data-nostr-pairing-start]'), null, 10000);
-    if (!(await page.locator('[data-nostr-pairing-uri]').count())) await page.locator('[data-nostr-pairing-start]').click();
+    const opened = Date.now();
     await page.locator('[data-nostr-pairing-qr] svg').waitFor({ timeout: 10000 });
+    check('the pairing QR shows by itself, with no button to press', !(await page.locator('[data-nostr-pairing-start]').count()), `${Date.now() - opened} ms`);
     const uri = (await page.locator('[data-nostr-pairing-uri]').innerText()).trim();
     const png = PNG.sync.read(await page.locator('[data-nostr-pairing-qr]').screenshot());
     const code = jsQR(new Uint8ClampedArray(png.data), png.width, png.height);

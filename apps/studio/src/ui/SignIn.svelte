@@ -157,8 +157,15 @@
               <button class="go" onclick={() => copy(account.pairing!.uri!)} data-nostr-pairing-copy>{copied ? 'COPIED' : 'COPY'}</button>
               <span class="dim">Waiting for the signer{account.pairing.relay ? ` on ${account.pairing.relay}` : ''}…</span>
             </div>
+          {:else if account.pairing || !error}
+            <!-- Pairing starts by itself when this view opens: show that it is working, not a button. -->
+            <div class="lb">Scan with your signer app, or copy the link</div>
+            <div class="qr loading" role="status" aria-label="Making the pairing code" data-nostr-pairing-loading>
+              <span class="spin" aria-hidden="true"></span>
+              <span class="dim">{account.pairing?.checks?.some(c => c.status === 'failed') ? 'Trying another relay…' : 'Finding a pairing relay…'}</span>
+            </div>
           {:else}
-            <button class="go" disabled={account.busy} onclick={() => attempt(startPairing)} data-nostr-pairing-start>{view.pairing.label.toUpperCase()}</button>
+            <button class="go" disabled={account.busy} onclick={() => attempt(startPairing)} data-nostr-pairing-start>TRY AGAIN</button>
           {/if}
         </div>
       {/if}
@@ -234,6 +241,10 @@
   .pair { display: flex; flex-direction: column; gap: 6px; }
   .qr { align-self: center; width: 208px; height: 208px; background: #fff; border-radius: 3px; }
   .qr :global(svg) { display: block; width: 100%; height: 100%; }
+  .qr.loading { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: rgba(255,255,255,0.04); border: 1px dashed rgba(255,255,255,0.18); }
+  .spin { width: 28px; height: 28px; border-radius: 50%; border: 3px solid rgba(255,255,255,0.15); border-top-color: #F4F4F4; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } }
   .uri { font-size: 10px; word-break: break-all; padding: 8px; background: var(--cell); border: 1px solid var(--line2); border-radius: 2px; color: var(--soft); max-height: 90px; overflow: auto; user-select: all; }
   .err { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: #ff4d4d; border: 1px solid #5a2020; background: #1f1010; border-radius: 2px; padding: 6px 8px; }
 </style>
