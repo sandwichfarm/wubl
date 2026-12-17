@@ -83,9 +83,27 @@ function engine(binary, simulated, deliver, { startFrame = 0, onClock } = {}) {
     deliver({t:'error',message:e.message});
     stop();
   }
+  // What the process has not read yet. A block is due within the horizon (tens of ms): one the process cannot take
+  // now is late anyway, so past DROP_AT blocks are dropped (the mixer plays the gap as starvation, and the horizon
+  // grows) while the small, latest-wins control packets still go. Whether the process is alive is judged by time
+  // (supervise() asks `backlog()`): a reader paused for a moment, by a build on every core, is not a dead engine.
+  // The byte limit this replaces (1 MiB, ~2.7 s / active rings: 170 ms at 16) killed healthy engines that way.
+  let total = 0, flushed = 0, progress = Date.now(), dropped = 0;
+  const rings = new Map();
+  function observe() {
+    const now = Date.now(), done = total - child.stdin.writableLength;
+    if (done > flushed || done === total) progress = now;
+    flushed = done;
+    return now;
+  }
   function write(packet) {
     if (!packet || stopped) return;
-    if (child.stdin.writableLength > 1024*1024) return fail(new Error('Audio process is unresponsive'));
+    const now = observe(), queued = child.stdin.writableLength, pcm = packet[4] === 1;
+    // Only control packets pass DROP_AT, so this needs a reader stopped for far longer than supervise() allows.
+    if (queued > GIVE_UP_AT) return fail(new Error(`Audio process is unresponsive (${kib(queued)} KiB unread)`));
+    if (pcm && queued > DROP_AT) { dropped++; return; }
+    if (pcm) rings.set(packet[5], now);
+    total += packet.length;
     child.stdin.write(packet);
   }
   function receive(packet) {
@@ -100,6 +118,8 @@ function engine(binary, simulated, deliver, { startFrame = 0, onClock } = {}) {
     const event = JSON.parse(packet.toString('utf8',1));
     if (event.t === 'ready') { clearTimeout(timer); ready.resolve(event.driver); return; }
     if (event.t === 'error') { fail(new Error(event.message)); return; }
+    // Blocks the bridge dropped count with the ones the process dropped (both cumulative).
+    if (event.t === 'meters' && dropped) event.dropped = (event.dropped ?? 0) + dropped;
     if (event.t === 'input') {
       if (event.error) pendingInput?.reject(new Error(event.error));
       else pendingInput?.resolve(event.active);
@@ -133,6 +153,13 @@ function engine(binary, simulated, deliver, { startFrame = 0, onClock } = {}) {
   return {
     pid:child.pid, ready:ready.promise, stop,
     stderr:() => stderr,
+    /** The unread input: its bytes, when the process last read any (ms), blocks dropped, rings sent in the last second. */
+    backlog() {
+      const now = observe();
+      let active = 0;
+      for (const [ring, at] of rings) if (now - at < 1000) active++; else rings.delete(ring);
+      return { bytes: child.stdin.writableLength, progress, dropped, rings: active };
+    },
     acknowledge() {
       if (latest) { deliver(latest); latest = undefined; }
       else blocked = false;
@@ -157,24 +184,41 @@ function engine(binary, simulated, deliver, { startFrame = 0, onClock } = {}) {
 
 const BLOCK = 512;
 const RATE = 48000;
+const DROP_AT = 4 * 1024 * 1024;
+const GIVE_UP_AT = 32 * 1024 * 1024;
+const kib = bytes => Math.round(bytes / 1024);
 
 /**
  * The audio engine, kept alive. If the process fails after it started (it exits, its output device goes away, its
- * pipe breaks) or its clock stops for `stallMs`, it is started again with its clock carried on from where it was,
- * so the studio's schedule stays valid: the renderer hears `restarting` then `restarted`. More than `restarts`
- * failures inside `windowMs` and it gives up with `error`, as before; `restart()` (RETRY) starts it again.
+ * pipe breaks), or its clock stops or its input goes unread for `stallMs`, it is started again with its clock carried
+ * on from where it was, so the studio's schedule stays valid: the renderer hears `restarting` then `restarted`.
+ * More than `restarts` failures inside `windowMs` and it gives up with `error`, as before; `restart()` (RETRY) starts
+ * it again.
  * Before this, one failure left the studio silent until the page was reloaded: every launch queued and never
  * started, on every project. `log(line)` records each failure, with the end of the process's stderr.
  */
 function supervise(binary, simulated, deliver, { log = () => {}, restarts = 3, windowMs = 60000, stallMs = 4000 } = {}) {
   let current, stopped = false, frame = 0, lastClock = 0, started = false, recent = [], lastTick = Date.now();
+  let resumed = 0, logged = { dropped: 0, at: 0 };
   const watchdog = setInterval(() => {
     const now = Date.now(), late = now - lastTick > 1500;
     lastTick = now;
     // A late tick means this process was not running either (the Mac slept, the main thread blocked): the clocks
-    // queued meanwhile have not been read yet, so judge from the next tick, not this one.
-    if (late) { lastClock = now; return; }
-    if (!stopped && started && current && now - lastClock > stallMs) failed(current, `Audio clock stopped for ${Math.round((now - lastClock) / 1000)} s`);
+    // queued meanwhile have not been read yet, and its writes have not been flushed, so judge from the next tick.
+    if (late) { lastClock = now; resumed = now; return; }
+    if (stopped || !started || !current) return;
+    if (now - lastClock > stallMs) { failed(current, `Audio clock stopped for ${Math.round((now - lastClock) / 1000)} s`); return; }
+    const b = current.backlog();
+    const unread = now - Math.max(b.progress, resumed);
+    if (b.bytes > 0 && unread > stallMs) {
+      failed(current, `Audio process is unresponsive (input unread for ${(unread / 1000).toFixed(1)} s, ${kib(b.bytes)} KiB queued, ${b.rings} rings)`);
+      return;
+    }
+    // Dropped blocks are audible: say so in the log, at most every 10 s.
+    if (b.dropped > logged.dropped && now - logged.at > 10000) {
+      log(`audio input backlog: dropped ${b.dropped - logged.dropped} late blocks (${kib(b.bytes)} KiB queued, ${b.rings} rings)`);
+      logged = { dropped: b.dropped, at: now };
+    }
   }, 500);
   watchdog.unref?.();
 
@@ -186,6 +230,7 @@ function supervise(binary, simulated, deliver, { log = () => {}, restarts = 3, w
     }, { startFrame, onClock: f => { if (e === current) { frame = Math.max(frame, f); lastClock = Date.now(); } } });
     current = e;
     lastClock = Date.now();
+    logged = { dropped: 0, at: 0 };
     e.ready.catch(() => {});
     return e;
   }

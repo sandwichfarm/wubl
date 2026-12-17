@@ -31,7 +31,24 @@ fn send_json(value: serde_json::Value) {
     send(&bytes)
 }
 
+// The stdin reader and the telemetry thread carry the studio's blocks in and its clocks out. At the default QoS a
+// build on every core can pause them for hundreds of ms while the device callback (real time) plays on, starving
+// the mixer: they run as user-interactive work instead.
+#[cfg(target_os = "macos")]
+fn interactive() {
+    extern "C" {
+        fn pthread_set_qos_class_self_np(qos: u32, relative: i32) -> i32;
+    }
+    const QOS_CLASS_USER_INTERACTIVE: u32 = 0x21;
+    unsafe {
+        pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+    }
+}
+#[cfg(not(target_os = "macos"))]
+fn interactive() {}
+
 fn telemetry(p: Arc<Pipes>) {
+    interactive();
     let mut last_meter = 0;
     loop {
         if p.failed.load(Relaxed) {
@@ -198,6 +215,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let (mic, requests) = mpsc::channel();
     let input_pipes = p.clone();
     let input_thread = std::thread::spawn(move || microphone(input_pipes, test, requests));
+    interactive();
     let mut epoch = 0;
     let mut input = io::stdin().lock();
     let mut data = [0u8; 8192];
