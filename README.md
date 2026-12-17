@@ -18,12 +18,12 @@
 
 <p align="center">
   <a href="https://github.com/sandwichfarm/wubl/releases/latest"><img src="https://img.shields.io/github/v/release/sandwichfarm/wubl?style=for-the-badge" alt="Latest release"></a>
-  <a href="https://github.com/sandwichfarm/wubl/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/sandwichfarm/wubl/ci.yml?branch=main&style=for-the-badge&label=ci" alt="CI"></a>
+  <a href="https://github.com/sandwichfarm/wubl/actions/workflows/deploy.yml"><img src="https://img.shields.io/github/actions/workflow/status/sandwichfarm/wubl/deploy.yml?branch=main&style=for-the-badge&label=build" alt="Build and deploy on main"></a>
   <a href="https://jsr.io/@wubl"><img src="https://img.shields.io/badge/jsr-%40wubl-f7df1e?style=for-the-badge" alt="JSR"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/sandwichfarm/wubl?style=for-the-badge" alt="MIT license"></a>
 </p>
 
-Think OP-1 × M8 × Ableton Live: session clips, an arrangement timeline, four encoders and a cursor that goes everywhere. wubl runs in the browser and as a desktop app with a native Rust audio engine.
+Think OP-1 × M8 × Ableton Live: session clips, an arrangement timeline, four encoders and a cursor that goes everywhere. wubl runs in the browser, and a desktop preview runs the same studio with a native Rust audio engine.
 
 Status: **MVP**. The web studio runs in Chromium-based browsers. Firefox and Safari are not tested yet.
 
@@ -52,13 +52,13 @@ Open **https://wubl.one/app/** and click (or press any key) to start the sound. 
 - Hold **Q W E R** and press **↑/↓** to turn the four encoders, or drag the rows in the PARAMS sidebar.
 - Play notes on the **Z S X D C V G B H N J M ,** row. **[ ]** changes octave and **- =** velocity. Turn on **REC** to record them.
 - **1 2 3 4** switch the centre view (groove, timeline, mix, scene tracker), **⇧1–⇧5** switch layouts (compose, track, arrange, mix + deck, mix), **/** finds anything, **?** shows every key.
-- **Arrange:** in TIMELINE, ENTER places the selected clip at the position and ⇧ENTER places the whole scene with a marker. Drag regions to move or trim them, ⌘D duplicates, and L loops the selection. With ● armed, launches in GROOVE are recorded as regions. A launch takes its track off the timeline, and **↩ BACK TO TIMELINE** hands it back.
+- **Arrange:** in TIMELINE, ENTER places the selected clip at the position and ⇧ENTER places the whole scene with a marker. Drag regions to move or trim them, ⌘D duplicates, and L loops the selection. With ● armed, launches in GROOVE are recorded as regions. A launch takes its track off the timeline, and **↩ BACK TO TIMELINE** hands it back. EXPORT renders the timeline when it has regions.
 
 To start your own track: FILE → New, click a module in the browser, press **ENTER** on an empty slot, **`** into the editor, then **ESC** and **ENTER** to launch it.
 
 ## Download
 
-The desktop app for each system is attached to the **[latest release](https://github.com/sandwichfarm/wubl/releases/latest)**, along with its changelog. Each system's build attaches itself when it finishes, so for a short while after a release one of these links may not work yet:
+The desktop preview for each system is attached to the **[latest release](https://github.com/sandwichfarm/wubl/releases/latest)**, along with its changelog. Each system's build attaches itself when it finishes, so for a short while after a release one of these links may not work yet:
 
 | System | Download |
 |---|---|
@@ -89,7 +89,7 @@ pnpm install
 pnpm dev            # builds the modules, then serves http://localhost:4317
 ```
 
-For the desktop app, run `pnpm desktop:build` and then `pnpm desktop`. See [platform prerequisites and packaging](docs/native/README.md) and [web versus native benchmarks](docs/native/benchmarks.md).
+For the desktop preview, run `pnpm desktop:build` and then `pnpm desktop`. See [platform prerequisites and packaging](docs/native/README.md) and [web versus native benchmarks](docs/native/benchmarks.md).
 
 ## Check it
 
@@ -151,7 +151,11 @@ skills/        how to build a module for wubl, plus a template
 
 ## Deploys
 
-Every push to `main` builds the modules, the studio and the homepage, runs the type-check and tests, and deploys `dist-site` to **https://wubl.one** (bunny.net site `wubl`). `pnpm build:site` puts the homepage (`apps/web`) at `/` and the studio at **`/app/`**; `pnpm check:site` checks it headless. The docs deploy the same way to **https://docs.wubl.one** (site `wubl-docs`). To roll back either, run `bunny sites deployments publish --previous --force --site <site>`. See `.github/workflows/deploy.yml` and `docs.yml`.
+Every push to `main` (every merged PR) builds the modules, the studio and the homepage, runs the type-check and tests, and deploys `dist-site` to **https://wubl.one** (bunny.net site `wubl`; `www.wubl.one` serves it too). `pnpm build:site` puts the homepage (`apps/web`) at `/` and the studio (`apps/studio/dist`, unchanged) at **`/app/`**; `pnpm check:site` checks it headless. The homepage's music is eight bars of the demo song rendered by wubl's own stem export (`node scripts/homepage-stems.mjs`); its strategy is in [docs/homepage](docs/homepage/01-content-strategy.md). Each deploy is the commit's short sha and goes live at once. See `.github/workflows/deploy.yml`.
+
+The docs deploy the same way to **https://docs.wubl.one** (bunny.net site `wubl-docs`, `.github/workflows/docs.yml`) whenever `site/` or the code their reference pages are generated from changes.
+
+To roll back, run `bunny sites deployments publish --previous --force --site wubl` (or `--site wubl-docs`), or run the deploy workflow by hand from the Actions tab to redeploy `main`.
 
 ## License
 
