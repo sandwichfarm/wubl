@@ -44,6 +44,7 @@ describe('account-local settings', () => {
     expect(settings.current.skipPrompts).toHaveLength(promptTypes.length);
     expect(new Set(promptTypes).size).toBe(promptTypes.length);
     expect(promptTypes).toContain('auth');
+    expect(promptTypes).toContain('upload');
     expect(promptTypes).toContain('preferences.transports.open');
     expect(promptTypes).not.toContain('receipt');
     settings.setSkip(promptTypes, false);

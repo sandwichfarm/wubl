@@ -15,7 +15,7 @@ export const kinds = {
   comment: 1111, zapRequest: 9734, receipt: 9735, label: 1985, report: 1984,
   bookmarks: 10003, interests: 10015, crate: 30004, relaySet: 30002, relays: 10002,
   searchRelays: 10007, servers: 10063, preferences: 30078, draft: 31234,
-  auth: 22242, handler: 31990, recommendation: 31989, torrent: 2003,
+  auth: 22242, upload: 24242, handler: 31990, recommendation: 31989, torrent: 2003,
   repository: 30617, state: 30618, patch: 1617, pullRequest: 1618,
 } as const;
 export type KindName = keyof typeof kinds;

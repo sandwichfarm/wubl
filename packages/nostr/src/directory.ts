@@ -1,8 +1,30 @@
 import {
-  address, check, distinct, isHash, isRecord, kinds, one, relayUrl, tag, tags, uint, unsigned, values, webUrl,
+  address, check, distinct, isHash, isRecord, kinds, limit, one, relayUrl, tag, tags, uint, unsigned, values, webUrl,
   type UnsignedEvent,
 } from './wire.ts';
 import { checkBundlePaths, readLocators } from './files.ts';
+
+const domain = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?::\d{1,5})?$/;
+
+/** Blossom (BUD-11) authorisation for uploading specific blobs. It is never sent to relays. */
+export function uploadPermit(pubkey: string, hashes: string[], expiration: number, servers: string[] = [], createdAt?: number) {
+  const x = distinct(hashes);
+  check(x.length > 0 && x.length <= limit.batch && x.every(h => isHash(h)), 'Invalid upload hashes');
+  check(servers.every(s => domain.test(s)), 'Invalid upload server');
+  check(Number.isSafeInteger(expiration) && expiration > 0, 'Invalid upload expiration');
+  return unsigned(pubkey, kinds.upload, [['t', 'upload'], ['expiration', String(expiration)],
+    ...x.map(h => ['x', h]), ...distinct(servers).map(s => ['server', s])], 'Upload wubl files', createdAt);
+}
+
+function readUploadPermit(e: UnsignedEvent) {
+  check(one(e, 't') === 'upload' && e.tags.every(t => t.length === 2 && ['t', 'expiration', 'x', 'server'].includes(t[0]!)),
+    'Invalid upload permit');
+  const hashes = values(e, 'x'), servers = values(e, 'server');
+  check(hashes.length > 0 && hashes.length <= limit.batch && hashes.every(h => isHash(h))
+    && new Set(hashes).size === hashes.length, 'Invalid upload hashes');
+  check(servers.every(s => domain.test(s)) && e.content.length <= 1024, 'Invalid upload permit');
+  return { family: 'upload' as const, hashes, servers, expiration: uint(one(e, 'expiration'), 'expiration') };
+}
 
 export interface RelayList { read: string[]; write: string[] }
 export const relays = (urls: Iterable<string>) => distinct(Array.from(urls, relayUrl).filter(u => u !== undefined));
@@ -65,6 +87,7 @@ export function readDirectory(e: UnsignedEvent, writing = false) {
       check(!e.content && e.tags.length === 2 && e.tags.every(t => t.length === 2)
         && relayUrl(one(e, 'relay')) && one(e, 'challenge').length <= 4096, 'Invalid authentication challenge');
       return { family: 'auth' as const };
+    case kinds.upload: return readUploadPermit(e);
     default: throw new Error('Unsupported directory event');
   }
 }

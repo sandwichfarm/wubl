@@ -270,3 +270,64 @@ describe('self-encryption and private scopes', () => {
     expect(settings.current.skipPrompts).toEqual([]);
   });
 });
+
+describe('Blossom upload permits', () => {
+  const a = 'a'.repeat(64), b = 'b'.repeat(64);
+
+  it('reviews the exact template, signs once and parses as an unpublishable upload permit', async () => {
+    const { signing, ask, signer, settings } = fixture(() => ({ approved: true }));
+    const permit = await signing.uploadPermit([a, b, a], { expiration: nowSeconds() + 60, server: ['cdn.example.com'] });
+    const request = ask.mock.calls[0]![0];
+    expect(request.type).toBe('upload');
+    expect(request.kind).toBe(kinds.upload);
+    expect(request.event).toMatchObject({ kind: 24242, content: 'Upload wubl files', tags: permit.tags });
+    expect(permit.tags.filter(t => t[0] === 'x').map(t => t[1])).toEqual([a, b]);
+    expect(permit.tags).toContainEqual(['t', 'upload']);
+    expect(permit.tags).toContainEqual(['server', 'cdn.example.com']);
+    expect(parseEvent(permit).data).toMatchObject({ family: 'upload', hashes: [a, b], servers: ['cdn.example.com'] });
+    expect(signer.signEvent).toHaveBeenCalledTimes(1);
+    expect(settings.current.skipPrompts).toEqual([]);
+    const expiration = Number(permit.tags.find(t => t[0] === 'expiration')![1]);
+    expect(expiration).toBeGreaterThan(nowSeconds());
+    const fallback = await signing.uploadPermit([a]);
+    expect(Number(fallback.tags.find(t => t[0] === 'expiration')![1])).toBeGreaterThanOrEqual(nowSeconds() + 590);
+  });
+
+  it('denies, skips, restores prompts and cancels before the signer is touched', async () => {
+    const denied = fixture(() => ({ approved: false }));
+    await expect(denied.signing.uploadPermit([a])).rejects.toMatchObject({ name: 'AbortError' });
+    expect(denied.signer.getPublicKey).not.toHaveBeenCalled();
+
+    const skipping = fixture(() => ({ approved: true, skipNext: true }));
+    await skipping.signing.uploadPermit([a]);
+    await skipping.signing.uploadPermit([b]);
+    expect(skipping.ask).toHaveBeenCalledTimes(1);
+    expect(skipping.settings.current.skipPrompts).toEqual(['upload']);
+    skipping.settings.setSkip(['upload'], false);
+    await skipping.signing.uploadPermit([b]);
+    expect(skipping.ask).toHaveBeenCalledTimes(2);
+
+    const controller = new AbortController();
+    const waiting = fixture((_, signal) => new Promise((_, reject) => signal?.addEventListener('abort', () => reject(signal.reason))));
+    const pending = waiting.signing.uploadPermit([a], { signal: controller.signal });
+    controller.abort();
+    await expect(pending).rejects.toBeDefined();
+    expect(waiting.signer.getPublicKey).not.toHaveBeenCalled();
+    expect(waiting.progress.at(-1)).toBe('upload.cancelled');
+  });
+
+  it('rejects malformed hashes, servers, sizes and tags', async () => {
+    const { signing, ask } = fixture();
+    await expect(signing.uploadPermit([])).rejects.toThrow(/hashes/);
+    await expect(signing.uploadPermit(['A'.repeat(64)])).rejects.toThrow(/hashes/);
+    await expect(signing.uploadPermit(Array.from({ length: 101 }, (_, i) => i.toString(16).padStart(64, '0')))).rejects.toThrow(/hashes/);
+    await expect(signing.uploadPermit([a], { server: ['https://cdn.example.com/'] })).rejects.toThrow(/server/);
+    await expect(signing.uploadPermit([a], { expiration: 1.5 })).rejects.toThrow(/expiration/);
+    await expect(signing.uploadPermit([a], { expiration: nowSeconds() - 5 })).rejects.toThrow(/Expired/);
+    expect(ask).not.toHaveBeenCalled();
+    const base = [['t', 'upload'], ['expiration', String(nowSeconds() + 60)], ['x', a]];
+    for (const bad of [[...base, ['x', a]], [...base, ['p', a]], [['t', 'other'], ...base.slice(1)], [...base, ['server', 'x y']], base.slice(0, 2)]) {
+      await expect(signing.sign(unsigned(pubkey, kinds.upload, bad, ''))).rejects.toThrow(/upload/i);
+    }
+  });
+});
