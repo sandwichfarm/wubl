@@ -8,6 +8,7 @@ import type { Sigport, SigportState, Row, View } from '@sigport/core';
 import type { NostrClient, Settings, Signing, Review, ReviewDecision } from '@wubl/nostr';
 import type { KeyStore } from './signin.ts';
 import { profileOf, type Profile } from './profile.ts';
+import { setAddressRelays } from './address-relays.ts';
 
 declare global { interface Window { wublKeys?: KeyStore } }
 
@@ -189,6 +190,8 @@ function ensure(): Promise<Live | null> {
         client = new NostrClient({ settings });
         signing = sessionSigning(s, settings, review);
         clientFor = pk;
+        // Module addresses are looked up on this account's relays (not the public defaults) from now on.
+        setAddressRelays(() => clientFor === pk ? settings?.current.relays : undefined);
       }
       return { client: client!, settings: settings!, signing: signing! };
     } finally { making = null; }

@@ -18,6 +18,7 @@ import { audioBackend, SAMPLE_RATE, BLOCK, type AudioEvent } from './backend.ts'
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import { QuietPeriods } from './quiet.ts';
 import type { Driver } from '../bench/driver.ts';
+import { addressRelays } from '../nostr/address-relays.ts';
 import { isLocalKind, loadAddressCopy, loadLocalModule, saveAddressCopy, type AddressCopy } from '../modules.ts';
 import { MAX_MODULE_BYTES } from '../song-file.ts';
 import { getSample } from '../samples.ts';
@@ -1073,7 +1074,7 @@ export class Studio {
     const a = normalizeAddress(address);
     let p = this.resolved.get(a);
     if (!p) {
-      p = resolveDevice(a).then(
+      p = resolveDevice(a, { relays: addressRelays() }).then(
         (r) => {
           if (blobBytes(r.blobs) <= MAX_MODULE_BYTES) void saveAddressCopy(a, { title: r.title, event: { ...r.event }, blobs: r.blobs });
           return r;

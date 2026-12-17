@@ -81,12 +81,11 @@ function moduleKinds(p: Project): string[] {
 /**
  * A local module's NIP-5D manifest (kind 35129, current artifact-hash form, as kehto's resolveNapplet reads it): one `d`,
  * one `x` (sha256 of index.html, the only file), `title`, and a non-empty plain-text description as content (kehto
- * rejects an empty one). Blossom `server` tags are added when the job's targets are known (queue.ts), and the `t` topics
+ * rejects an empty one; a module keeps no description of its own, only a patch note, so it is generated). Blossom `server` tags are added when the job's targets are known (queue.ts), and the `t` topics
  * by `tagManifest`.
  */
-export function moduleManifest(owner: string, d: string, sha: string, m: Pick<LocalModuleLike, 'title' | 'note'>, role: Role): UnsignedEvent {
-  const description = m.note?.trim() || `${m.title}: a wubl ${role} module.`;
-  return { pubkey: owner, kind: 35129, created_at: Math.floor(Date.now() / 1000), content: description,
+export function moduleManifest(owner: string, d: string, sha: string, m: Pick<LocalModuleLike, 'title'>, role: Role): UnsignedEvent {
+  return { pubkey: owner, kind: 35129, created_at: Math.floor(Date.now() / 1000), content: `${m.title}: a wubl ${role} module.`,
     tags: [['d', d], ['x', sha], ['title', m.title]] };
 }
 

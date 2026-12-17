@@ -23,8 +23,8 @@ describe('agent-written module manifests (NIP-5D, kind 35129)', () => {
     expect(manifest!.kind).toBe(35129);
     expect(manifest!.content).toBe('Wobble: a wubl effect module.');
     expect(manifest!.tags).toEqual([['d', expect.any(String)], ['x', SHA], ['title', 'Wobble'], ['t', 'wubl'], ['t', 'wubl-effect']]);
-    const [withNote] = (await moduleAsset('Tape wow and flutter.')).build('ab'.repeat(32));
-    expect(withNote!.content).toBe('Tape wow and flutter.');
+    const [patched] = (await moduleAsset('louder drift')).build('ab'.repeat(32));
+    expect(patched!.content).toBe('Wobble: a wubl effect module.'); // a patch note is not a description
   });
 
   it('load back through kehto once signed with the job servers', async () => {
