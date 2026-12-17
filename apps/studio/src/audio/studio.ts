@@ -32,9 +32,13 @@ const H_MAX = 150;
 const WATCHDOG_MS = 1500;
 /** Real time for one block (ms): what every module, the studio and the mixer share to render it. */
 export const BLOCK_MS = (BLOCK / SAMPLE_RATE) * 1000;
-/** One module may average at most this share of a block's real time; longer than SLOW_MS over it and it is stopped. */
-export const SLOW_SHARE = 0.5;
-const SLOW_MS = 3000;
+/**
+ * One module may average at most this share of a block's real time; longer than SLOW_MS over it and it is stopped.
+ * Deliberately high: the time is wall time (it grows when the machine is busy), and a module this slow cannot play
+ * alongside anything else anyway.
+ */
+export const SLOW_SHARE = 0.75;
+const SLOW_MS = 5000;
 /** XRUNs are read over this window (ms). */
 const XRUN_WINDOW_MS = 3000;
 const PROBE_HELLO_MS = 8000;
@@ -976,12 +980,18 @@ export class Studio {
       module: d.info.hello?.name ?? d.info.kind, where: `${chainLabel(d.info.track)} chain ${d.info.slot}`,
       ms_per_block: Math.round(d.msAvg * 100) / 100, share: Math.round((d.msAvg / BLOCK_MS) * 100) / 100,
     }));
+    // Module time per starving chain: only a real share of the budget makes the chain's modules the suspect. Otherwise
+    // the chains that starve first are the longest paths (effects in series, returns and master waiting on tracks).
+    const chainMs = new Map<number, number>();
+    for (const d of sessions) chainMs.set(d.info.track, (chainMs.get(d.info.track) ?? 0) + d.msAvg);
+    const suspects = starving.filter((r) => (chainMs.get(r.ring) ?? 0) > BLOCK_MS * 0.15);
     const top = slowest[0];
-    const heavy = top && top.share > SLOW_SHARE / 2 ? ` ${top.module} (${top.where}) alone takes ${Math.round(top.share * 100)}% of each block's real time: start there.` : '';
+    const heavy = top && top.share > 0.25 ? ` ${top.module} (${top.where}) alone takes ${Math.round(top.share * 100)}% of each block's real time: start there.` : '';
     const reading = pattern === 'none' ? 'no XRUNs in the last few seconds'
       : pattern === 'everything' ? `every chain starves at once: the studio as a whole cannot render ${BLOCK_MS.toFixed(1)} ms of audio in ${BLOCK_MS.toFixed(1)} ms right now. That is load, not one module: modules together report ${modulesMs.toFixed(1)} ms per block, the rest is the studio's own work (more tracks and modules mean more of it).${heavy || ' No module stands out.'} Freeze finished tracks (track freeze), remove modules that play nothing, or merge parts onto fewer tracks.`
       : pattern === 'buses' ? 'only the returns or the master chain starve: they wait for every track before their own effects run, so they are the first to be late when the studio is busy. Lighter effects there, or fewer tracks feeding them, help.'
-      : `${starving.map((r) => r.chain).join(', ')} starve${starving.length === 1 ? 's' : ''} while the rest keep up: look at the modules on ${starving.length === 1 ? 'that chain' : 'those chains'} (ms_per_block in module_health check, test_module for its cpu).${heavy}`;
+      : suspects.length ? `${suspects.map((r) => r.chain).join(', ')} starve${suspects.length === 1 ? 's' : ''} and ${suspects.length === 1 ? 'its' : 'their'} modules take a large share of each block (${suspects.map((r) => `${(chainMs.get(r.ring) ?? 0).toFixed(1)} ms`).join(', ')} of ${BLOCK_MS.toFixed(1)}): look at those modules (ms_per_block in module_health check, test_module for cpu).${heavy}`
+      : `${starving.map((r) => r.chain).join(', ')} starve${starving.length === 1 ? 's' : ''}, but ${starving.length === 1 ? 'its' : 'their'} modules are light (${modulesMs.toFixed(1)} ms per block for all modules together): ${starving.length === 1 ? 'it is' : 'they are'} the longest paths (effects in series, returns and master waiting on every track), so ${starving.length === 1 ? 'it shows' : 'they show'} the studio's load first. That is load, not a module: freeze finished tracks or use fewer tracks and effects.`;
     return {
       total: this.xruns, per_second: Math.round(perSecond), pattern, starving: starving.slice(0, 8).map(({ chain, per_second }) => ({ chain, per_second })), reading,
       budget_ms: Math.round(BLOCK_MS * 100) / 100, horizon_ms: this.horizonLock ?? this.horizonMs, modules_ms: Math.round(modulesMs * 100) / 100, slowest,

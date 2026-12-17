@@ -1,6 +1,6 @@
 // Headless e2e for live XRUN reporting and the slow-module guard. Never opens a visible window.
 //
-// A stubbed agent writes SLOWPOKE, an instrument that burns ~70% of every block's real time. The studio measures
+// A stubbed agent writes SLOWPOKE, an instrument that burns ~90% of every block's real time. The studio measures
 // each module's live render time, stops SLOWPOKE as too slow (the others keep playing), and module_health check
 // reports live XRUNs with their pattern; render_preview reports its render cost.
 //
@@ -74,16 +74,16 @@ try {
   await page.locator('[data-encrypt]').click();
 
 
-  // ---- A module that takes ~70% of every block's real time: the kernel stops it, the rest keep playing.
-  const SLOW = `wubl.runDevice({name:'SLOWPOKE',role:'instrument',params:[],pages:[],create({sampleRate:s}){let p=0;return{noteOn(){},noteOff(){},render(o,j,l){const t=performance.now(),w=7.5*l/512;while(performance.now()-t<w){}for(let i=j;i<j+l;i++){p+=440/s;o[2*i]=o[2*i+1]=0.05*Math.sin(6.283*p)}}}}})`;
+  // ---- A module that takes ~90% of every block's real time: the kernel stops it, the rest keep playing.
+  const SLOW = `wubl.runDevice({name:'SLOWPOKE',role:'instrument',params:[],pages:[],create({sampleRate:s}){let p=0;return{noteOn(){},noteOff(){},render(o,j,l){const t=performance.now(),w=9.5*l/512;while(performance.now()-t<w){}for(let i=j;i<j+l;i++){p+=440/s;o[2*i]=o[2*i+1]=0.05*Math.sin(6.283*p)}}}}})`;
   const [made] = await run([['create_module', { name: 'SLOWPOKE', code: SLOW, track: 6 }]]);
   check('the slow module loads (its code is valid)', made?.ok === true, JSON.stringify(made).slice(0, 200));
   await ev(() => { if (!window.__wubl.playing) window.__wubl.togglePlay(); });
   const id = await ev(() => window.__wubl.studio.health().find((h) => h.title === 'SLOWPOKE')?.id);
-  const slowMs = await page.waitForFunction((id) => { const h = window.__wubl.studio.healthOf(id); return h.ms_per_block !== null && h.ms_per_block > 5 ? h.ms_per_block : false; }, id, { timeout: 15000 }).then((h) => h.jsonValue(), () => null);
+  const slowMs = await page.waitForFunction((id) => { const h = window.__wubl.studio.healthOf(id); return h.ms_per_block !== null && h.ms_per_block > 8 ? h.ms_per_block : false; }, id, { timeout: 15000 }).then((h) => h.jsonValue(), () => null);
   check('live ms per block is measured for each module', slowMs !== null, String(slowMs));
-  const stopped = await page.waitForFunction((id) => window.__wubl.studio.healthLog.find((e) => e.id === id && e.what === 'stopped' && /too slow/.test(e.reason)), id, { timeout: 20000 }).then((h) => h.jsonValue(), () => null);
-  check('a module over half the block budget is stopped as too slow', !!stopped, stopped?.reason);
+  const stopped = await page.waitForFunction((id) => window.__wubl.studio.healthLog.find((e) => e.id === id && e.what === 'stopped' && /too slow/.test(e.reason)), id, { timeout: 30000 }).then((h) => h.jsonValue(), () => null);
+  check('a module over three quarters of the block budget is stopped as too slow', !!stopped, stopped?.reason);
   const others = await ev((id) => window.__wubl.studio.health().filter((h) => h.id !== id).every((h) => h.state === 'running' || h.state === 'idle'), id);
   check('the other modules keep running', others);
   const [health] = await run([['module_health', { action: 'check' }]]);
