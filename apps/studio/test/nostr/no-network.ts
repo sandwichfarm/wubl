@@ -2,14 +2,25 @@
  * Imported by every nostr test: any attempt to reach a non-local host throws, so a test can never
  * contact a real relay or Blossom server.
  */
+import { afterEach, expect } from 'vitest';
 import net from 'node:net';
 import tls from 'node:tls';
 
 const local = (host: string | undefined) => !host || /^(localhost|127\.\d+\.\d+\.\d+|::1|\[::1\])$/i.test(host);
 export class NetworkBlocked extends Error {}
-const block = (what: string): never => { throw new NetworkBlocked('Blocked non-local network access in a test: ' + what); };
+const g = globalThis as typeof globalThis & { __nostrNoNetwork?: boolean; __nostrBlocked?: string[] };
+/** Every blocked attempt, even if the code under test swallowed the error. Checked after each test. */
+export const blockedAttempts: string[] = (g.__nostrBlocked ??= []);
+const block = (what: string): never => {
+  blockedAttempts.push(what);
+  throw new NetworkBlocked('Blocked non-local network access in a test: ' + what);
+};
 
-const g = globalThis as typeof globalThis & { __nostrNoNetwork?: boolean };
+afterEach(() => {
+  const attempts = blockedAttempts.splice(0);
+  expect(attempts, 'non-local network access attempted').toEqual([]);
+});
+
 if (!g.__nostrNoNetwork) {
   g.__nostrNoNetwork = true;
   const realFetch = globalThis.fetch;

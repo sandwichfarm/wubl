@@ -7,7 +7,6 @@ import type { BlossomClient } from './blossom.ts';
 import { outcomeOf, type Ledger, type LedgerRecord, type RelayStatus, type ServerStatus } from './ledger.ts';
 import { isRateLimited, Pacer } from './pacer.ts';
 import { realClock, store, type Clock, type KV, type Readable } from './store.ts';
-import type { JobPhase } from './states.ts';
 
 /** The parts of `Signing` the queue uses. */
 export interface SigningLike {
@@ -79,27 +78,17 @@ export interface Job {
   servers: string[];
   entries: JobEntry[];
   files: JobFile[];
-  permit?: NostrEvent;
+  /** Blossom upload permits (kind 24242), at most 100 hashes each. */
+  permits: NostrEvent[];
   error?: string;
 }
 export interface QueueState { jobs: Job[]; paused: boolean }
 
-const finished = (s: JobStage) => s === 'published' || s === 'partial' || s === 'failed' || s === 'cancelled';
+export const finished = (s: JobStage) => s === 'published' || s === 'partial' || s === 'failed' || s === 'cancelled';
 const relayOk = (s: EntryRelayStatus) => s === 'accepted';
 const serverOk = (s: FileServerStatus) => s === 'present' || s === 'uploaded';
 const templateHash = (e: UnsignedEvent) => getEventHash({ ...e, tags: e.tags.map(t => [...t]) });
 const KIND_LABEL: Record<number, string> = { 33570: 'module', 33571: 'preset', 33572: 'song', 33574: 'clip', 33575: 'sample', 35129: 'manifest' };
-
-/** The phase an asset shows while an unfinished job holds it (for `stateOf`). */
-export function phaseOf(state: QueueState, assetKey: string): JobPhase | undefined {
-  for (const job of state.jobs) {
-    if (finished(job.stage) || !job.entries.some(e => e.assetKey === assetKey)) continue;
-    if (job.stage === 'needs-signature' || job.stage === 'signing') return 'needs-signature';
-    if (job.stage === 'uploading' || job.stage === 'sending') return 'sending';
-    return 'queued';
-  }
-  return undefined;
-}
 
 /**
  * Publish engine. Framework-free; the UI subscribes to `QueueState`.
@@ -117,6 +106,7 @@ export class PublishQueue implements Readable<QueueState> {
   private readonly approvedEvents = new Set<string>();
   private readonly approvedHashes = new Set<string>();
   private readonly wakers = new Set<() => void>();
+  private readonly renewing = new Map<string, Promise<boolean>>();
   private paused = false;
   private seq = 0;
   private saving: Promise<void> = Promise.resolve();
@@ -200,7 +190,7 @@ export class PublishQueue implements Readable<QueueState> {
     }
     entries.sort((a, b) => Number(a.role === 'song') - Number(b.role === 'song'));
     const job: Job = { id: 'job-' + createdAt + '-' + ++this.seq, title: input.title, projectKey: input.projectKey, createdAt,
-      stage: 'queued', paused: false, relays: [...targets.relays], servers: [...targets.servers], entries, files: [...files.values()] };
+      stage: 'queued', paused: false, relays: [...targets.relays], servers: [...targets.servers], entries, files: [...files.values()], permits: [] };
     this.jobs.set(job.id, job);
     this.change(job);
     if (input.start !== false) this.start(job.id);
@@ -231,7 +221,7 @@ export class PublishQueue implements Readable<QueueState> {
       jobId: job.id, title: job.title,
       entries: unsigned.map(e => ({ label: e.label, detail: KIND_LABEL[e.template.kind] ?? String(e.template.kind),
         kind: e.template.kind, template: structuredClone(e.template) })),
-      permit: hashes.length && !this.permitValid(job, hashes) ? { hashes, servers: job.servers.map(hostOf) } : undefined,
+      permit: hashes.some(h => !this.permitFor(job, h)) ? { hashes: hashes.filter(h => !this.permitFor(job, h)), servers: job.servers.map(hostOf) } : undefined,
     };
   }
 
@@ -239,12 +229,21 @@ export class PublishQueue implements Readable<QueueState> {
     return job.files.filter(f => job.servers.some(s => !serverOk(f.servers[s]?.status ?? 'pending')));
   }
 
-  private permitValid(job: Job, hashes: string[]) {
-    const p = job.permit;
-    if (!p) return false;
-    const exp = Number(p.tags.find(t => t[0] === 'expiration')?.[1] ?? 0);
-    const covered = new Set(p.tags.filter(t => t[0] === 'x').map(t => t[1]));
-    return exp > this.nowSeconds() + 30 && hashes.every(h => covered.has(h));
+  private permitFor(job: Job, sha: string) {
+    return job.permits.find(p => Number(p.tags.find(t => t[0] === 'expiration')?.[1] ?? 0) > this.nowSeconds() + 30
+      && p.tags.some(t => t[0] === 'x' && t[1] === sha));
+  }
+
+  /** One renewal at a time per job, through the batch prompt (permit only). */
+  private renew(job: Job, signal: AbortSignal) {
+    let pending = this.renewing.get(job.id);
+    if (!pending) {
+      pending = this.signAll(job, signal, true)
+        .then(ok => { if (ok) this.change(job, j => { j.stage = 'uploading'; }); return ok; })
+        .finally(() => this.renewing.delete(job.id));
+      this.renewing.set(job.id, pending);
+    }
+    return pending;
   }
 
   private async waitWhilePaused(job: Job, signal: AbortSignal) {
@@ -270,9 +269,12 @@ export class PublishQueue implements Readable<QueueState> {
     for (const h of approved) this.approvedEvents.add(h);
     for (const h of request.permit?.hashes ?? []) this.approvedHashes.add(h);
     try {
-      if (request.permit) {
-        const permit = await signing.uploadPermit(request.permit.hashes, { server: request.permit.servers, signal });
-        this.change(job, j => { j.permit = permit; });
+      const hashes = request.permit?.hashes ?? [];
+      for (let i = 0; i < hashes.length; i += 100) {
+        const permit = await signing.uploadPermit(hashes.slice(i, i + 100),
+          { server: request.permit!.servers, expiration: this.nowSeconds() + 600, signal });
+        // Expired permits are dropped; permitFor() only ever picks a live one.
+        this.change(job, j => { j.permits = [...j.permits.filter(p => Number(p.tags.find(t => t[0] === 'expiration')?.[1] ?? 0) > this.nowSeconds()), permit]; });
       }
       for (const entry of job.entries) {
         if (entry.signed) continue;
@@ -323,20 +325,11 @@ export class PublishQueue implements Readable<QueueState> {
       const load = this.loaders.get(f.sha) ?? (async () => (await this.deps.loadFile?.(f.sha)));
       const bytes = await load();
       if (!bytes) { set('failed', 'file is no longer available here'); return true; }
-      if (!this.permitValid(job, [f.sha])) {
-        const signing = this.deps.signing();
-        if (!signing) { set('failed', 'sign in to upload'); return true; }
-        this.approvedHashes.add(f.sha);
-        try {
-          const permit = await signing.uploadPermit(this.pendingUploads(job).map(p => p.sha), { server: job.servers.map(hostOf), signal });
-          this.change(job, j => { j.permit = permit; });
-        } catch (error) {
-          set('failed', error instanceof Error ? error.message : String(error));
-          return true;
-        } finally { this.approvedHashes.delete(f.sha); }
-      }
+      if (!this.permitFor(job, f.sha)) await this.renew(job, signal);
+      const permit = this.permitFor(job, f.sha);
+      if (!permit) { set('failed', 'upload not approved'); return true; }
       set('uploading');
-      const result = await blossom.upload(server, bytes, f.sha, f.mime, job.permit!, signal);
+      const result = await blossom.upload(server, bytes, f.sha, f.mime, permit, signal);
       if (result.ok) { set('uploaded'); return true; }
       set('failed', result.reason);
       return !isRateLimited(result.reason);
@@ -443,6 +436,7 @@ export class PublishQueue implements Readable<QueueState> {
     if (!Array.isArray(raw)) return;
     for (const job of raw as Job[]) {
       if (this.jobs.has(job.id)) continue;
+      job.permits ??= [];
       for (const e of job.entries) for (const r of Object.values(e.relays)) if (r.status === 'sending') r.status = 'pending';
       for (const f of job.files) for (const s of Object.values(f.servers)) if (s.status === 'checking' || s.status === 'uploading') s.status = 'pending';
       this.jobs.set(job.id, job);

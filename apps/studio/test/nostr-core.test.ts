@@ -4,10 +4,10 @@ import { GLYPH, itemStates, rollup, stateOf } from '../src/nostr/states.ts';
 import { assetKey, Ledger, outcomeOf, type LedgerRecord } from '../src/nostr/ledger.ts';
 import { Pacer, isRateLimited } from '../src/nostr/pacer.ts';
 import { Blossom, base64url } from '../src/nostr/blossom.ts';
-import { canonical, contentHash, hex, orderAssets, projectAssets } from '../src/nostr/assets.ts';
+import { canonical, contentHash, hashChunked, hex, orderAssets, projectAssets } from '../src/nostr/assets.ts';
 import { memoryKV, store } from '../src/nostr/store.ts';
 import { fakeBlossom, fakeClock, fakeSigner, bytes, SERVER_S } from './nostr/fakes.ts';
-import { NetworkBlocked } from './nostr/no-network.ts';
+import { blockedAttempts, NetworkBlocked } from './nostr/no-network.ts';
 
 const rec = (over: Partial<LedgerRecord> = {}): LedgerRecord => ({
   coordinate: '33575:x:y', eventId: 'e', contentHash: 'h', publishedAt: 1, ignored: [],
@@ -144,13 +144,15 @@ describe('blossom', () => {
     expect(() => new WebSocket('wss://nos.lol/')).toThrow(NetworkBlocked);
     const net = await import('node:net');
     expect(() => net.connect(443, 'example.com')).toThrow(NetworkBlocked);
+    // Even a swallowed attempt is recorded and fails the test in afterEach.
+    expect(blockedAttempts.splice(0)).toHaveLength(3);
   });
 });
 
 describe('assets', () => {
-  it('enumerates a project: parts first, song last, built-ins and addresses never built, no conversations', () => {
+  it('enumerates a project: parts first, song last, built-ins and addresses never built, no conversations', async () => {
     const { pubkey } = fakeSigner();
-    const assets = projectAssets({
+    const assets = await projectAssets({
       projectId: 'tram', title: 'late tram home',
       song: [
         { path: 'project.json', mime: 'application/vnd.wubl.project+json', role: 'project', bytes: bytes('{"bpm":82}') },
@@ -169,6 +171,33 @@ describe('assets', () => {
     for (const a of assets.slice(2)) expect(a.build(pubkey, 1_800_000_000)).toHaveLength(1);
     expect(assets[2]!.build(pubkey)[0]!.kind).toBe(33575);
     expect(orderAssets([song, ...assets.slice(0, 4)]).at(-1)).toBe(song);
+    expect(song.build(pubkey)[0]!.tags).toContainEqual(['i', 'wubl:device:keys']);
+  });
+
+  it('builds local modules (manifest, then listing) and clips; long keys never collide', async () => {
+    const { pubkey } = fakeSigner();
+    const html = bytes('<html>tape</html>');
+    const sha = hex(html);
+    const assets = await projectAssets({
+      projectId: 'p'.repeat(70), title: 'long', song: [{ path: 'project.json', mime: 'application/vnd.wubl.project+json', role: 'project', bytes: bytes('{}') }],
+      modules: [{ source: 'local', sha, title: 'Tape', role: 'effect', d: 'Tape Module',
+        manifest: owner => ({ pubkey: owner, kind: 35129, created_at: 1_700_000_000, content: '', tags: [['d', 'tape'], ['x', sha]] }) }],
+      clips: [{ id: 'c1', title: 'Riff', subtype: 'notes', clip: { format: 'wubl.clip/1', name: 'Riff', ppq: 960, lengthTicks: 3840, notes: [{ tick: 0, dur: 300, vel: 0.9, pitch: 60, fx: [] }], bpm: 82 } }],
+      presets: ['A', 'B'].map(name => ({ moduleKind: 'sha256:' + sha, name, role: 'effect' as const, params: 'c'.repeat(64),
+        preset: { format: 'wubl.preset/1' as const, module: 'wubl:sha256:' + sha, params: { drive: 1 } } })),
+    });
+    const [module, clip, a, b] = assets;
+    const [manifest, listing] = module!.build(pubkey);
+    expect([manifest!.kind, listing!.kind]).toEqual([35129, 33570]);
+    expect(listing!.tags).toContainEqual(['impl', 'nip5d', '35129:' + pubkey + ':tape']);
+    expect(clip!.build(pubkey)[0]!.kind).toBe(33574);
+    const d = (x: typeof a) => x!.build(pubkey)[0]!.tags.find(t => t[0] === 'd')![1]!;
+    expect(d(a)).not.toBe(d(b));
+    expect(d(a).length).toBeLessThanOrEqual(64);
+    expect(a!.dependsOn).toEqual([module!.key]);
+    expect(await hashChunked(new Uint8Array(600_000), 100_000)).toBe(hex(new Uint8Array(600_000)));
+    const pre = await projectAssets({ projectId: 'x', title: 'x', song: [{ path: 'project.json', mime: 'application/vnd.wubl.project+json', role: 'project', sha256: sha, size: 3, load: async () => html }] });
+    expect(pre[0]!.files[0]).toMatchObject({ sha256: sha, size: 3 });
   });
 
   it('hashes canonical content so key order does not matter', () => {

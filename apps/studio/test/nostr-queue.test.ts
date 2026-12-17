@@ -1,7 +1,6 @@
 import './nostr/no-network.ts';
 import { describe, expect, it } from 'vitest';
-import { phaseOf } from '../src/nostr/queue.ts';
-import { stateOf } from '../src/nostr/states.ts';
+import { phaseOf, stateOf } from '../src/nostr/states.ts';
 import { memoryKV } from '../src/nostr/store.ts';
 import { fakeBlossom, fakeSigner, harness, testAsset, timeline, until, RELAY_A, RELAY_B, RELAY_C, SERVER_S, SERVER_T } from './nostr/fakes.ts';
 
@@ -200,5 +199,54 @@ describe('publish queue', () => {
     expect(second.queue.job(unsigned.id)!.stage).toBe('needs-signature');
     await second.queue.restore();
     expect(second.queue.getState().jobs).toHaveLength(2);
+  });
+});
+
+describe('upload permits', () => {
+  it('renews an expired permit once, through the batch prompt, without unreviewed signatures', async () => {
+    let pauseAfterApproval = () => {};
+    const h = await harness({ deps: { prompt: req => { h.prompts.push(req); pauseAfterApproval(); return 'sign'; } } });
+    pauseAfterApproval = () => { h.queue.pauseAll(); pauseAfterApproval = () => {}; };
+    const samples = [testAsset('sample', 'sample:a', ['RIFF a']), testAsset('sample', 'sample:b', ['RIFF b'])];
+    const job = await h.queue.enqueue({ title: 's', projectKey: 'k', assets: samples });
+    await until(() => h.queue.job(job.id)!.entries.every(e => e.signed), 'signatures');
+    h.clock.advance(11 * 60 * 1000);
+    h.queue.resumeAll();
+    await h.queue.settled(job.id);
+    expect(h.queue.job(job.id)!.stage).toBe('published');
+    expect(h.prompts).toHaveLength(2);
+    expect(h.prompts[1]!.entries).toHaveLength(0);
+    expect(h.prompts[1]!.permit!.hashes.sort()).toEqual(samples.map(s => s.files[0]!.sha256).sort());
+    expect(h.signer.signed.filter(e => e.kind === 24242)).toHaveLength(2);
+    expect(h.reviews).toBe(0);
+  });
+
+  it('splits more than 100 new files into several permits', async () => {
+    const h = await harness({ servers: [SERVER_S] });
+    const many = Array.from({ length: 101 }, (_, i) => testAsset('sample', 'sample:s' + i, ['RIFF ' + i]));
+    const job = await h.queue.enqueue({ title: 'many', projectKey: 'k', assets: many });
+    await h.queue.settled(job.id);
+    expect(h.queue.job(job.id)!.stage).toBe('published');
+    expect(h.signer.signed.filter(e => e.kind === 24242).map(e => e.tags.filter(t => t[0] === 'x').length)).toEqual([100, 1]);
+  });
+
+  it('after a reload, an expired permit waits for approval instead of prompting', async () => {
+    const storage = memoryKV();
+    const signer = fakeSigner();
+    let pause = () => {};
+    const first = await harness({ storage, signer, deps: { prompt: () => { pause(); return 'sign'; } } });
+    pause = () => first.queue.pauseAll();
+    const s = testAsset('sample', 'sample:a', ['RIFF a']);
+    const job = await first.queue.enqueue({ title: 's', projectKey: 'k', assets: [s] });
+    await until(() => first.queue.job(job.id)!.entries.every(e => e.signed), 'signatures');
+    await first.queue.flush();
+    const second = await harness({ storage: memoryKV(Object.fromEntries(storage.data)), signer, deps: { loadFile: () => s.files[0]!.load() } });
+    second.clock.advance(11 * 60 * 1000);
+    await second.queue.restore();
+    await second.queue.settled(job.id);
+    expect(second.queue.job(job.id)!.stage).toBe('needs-signature');
+    expect(second.prompts).toHaveLength(0);
+    await second.queue.start(job.id);
+    expect(second.queue.job(job.id)!.stage).toBe('published');
   });
 });

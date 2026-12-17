@@ -1,4 +1,5 @@
 import { outcomeOf, type LedgerRecord } from './ledger.ts';
+import type { QueueState } from './queue.ts';
 
 export type ItemState = 'built-in' | 'draft' | 'queued' | 'needs-signature' | 'sending' | 'published' | 'modified'
   | 'partial' | 'failed' | 'from-others';
@@ -81,4 +82,17 @@ export function rollup(own: ItemState, parts: readonly Part[]): Rollup {
   const toPublish = counts.draft + counts.modified + (own === 'draft' || own === 'modified' ? 1 : 0);
   const state = own === 'published' && toPublish > 0 ? 'modified' : own;
   return { state, counts, toPublish };
+}
+
+const done = new Set(['published', 'partial', 'failed', 'cancelled']);
+
+/** The phase an asset shows while an unfinished job holds it (feed to `stateOf({ job })`). Type-only queue import keeps this module light. */
+export function phaseOf(state: QueueState, assetKey: string): JobPhase | undefined {
+  for (const job of state.jobs) {
+    if (done.has(job.stage) || !job.entries.some(e => e.assetKey === assetKey)) continue;
+    if (job.stage === 'needs-signature' || job.stage === 'signing') return 'needs-signature';
+    if (job.stage === 'uploading' || job.stage === 'sending') return 'sending';
+    return 'queued';
+  }
+  return undefined;
 }

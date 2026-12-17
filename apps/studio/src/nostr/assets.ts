@@ -1,6 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { file, item, kinds, tagManifest, type ClipInput, type FileRef, type Preset, type Role, type UnsignedEvent } from '@wubl/nostr';
+import { item, kinds, tagManifest, type ClipInput, type FileRef, type Preset, type Role, type UnsignedEvent } from '@wubl/nostr';
 import { assetKey } from './ledger.ts';
 
 export type AssetKind = 'song' | 'module' | 'sample' | 'preset' | 'clip';
@@ -45,7 +45,21 @@ export function canonical(value: unknown): string {
 }
 export const contentHash = (value: unknown) => hex(utf8(canonical(value)));
 
-export interface BundleFile { path: string; mime: string; bytes: Uint8Array; role?: string }
+/** Hash in ≤ 256 KiB slices, yielding between them, so a large WAV never blocks the main thread (DESIGN rule 5). */
+export async function hashChunked(bytes: Uint8Array, chunk = 256 * 1024): Promise<string> {
+  if (bytes.length <= chunk) return hex(bytes);
+  const h = sha256.create();
+  for (let i = 0; i < bytes.length; i += chunk) {
+    h.update(bytes.subarray(i, i + chunk));
+    await new Promise(r => setTimeout(r, 0));
+  }
+  return bytesToHex(h.digest());
+}
+
+/** A file given as bytes (hashed here, in chunks) or already hashed elsewhere (`sha256`, `size`, `load`). */
+export type BundleFile = { path: string; mime: string; role?: string } & (
+  | { bytes: Uint8Array }
+  | { sha256: string; size: number; load(): Promise<Uint8Array> });
 export interface ProjectAssetsInput {
   projectId: string;
   title: string;
@@ -56,24 +70,30 @@ export interface ProjectAssetsInput {
     | { source: 'address'; address: string; title?: string }
     | { source: 'local'; sha: string; title: string; role: Role; d: string; manifest: (owner: string) => UnsignedEvent; files?: BundleFile[] }
   )[];
-  samples?: { id: string; title: string; bytes: Uint8Array; mime?: string; subtype?: 'one-shot' | 'loop' | 'sustained' | 'recording' }[];
+  samples?: ({ id: string; title: string; mime?: string; subtype?: 'one-shot' | 'loop' | 'sustained' | 'recording' }
+    & ({ bytes: Uint8Array } | { sha256: string; size: number; load(): Promise<Uint8Array> }))[];
   clips?: { id: string; title: string; subtype: 'notes' | 'drums' | 'audio'; clip: ClipInput }[];
   /** `params` is the sha256 hex of the module's parameter interface. */
   presets?: { moduleKind: string; name: string; role: Role; params: string; preset: Preset }[];
 }
 
-function fileOf(b: BundleFile): { ref: FileRef; asset: AssetFile } {
-  const bytes = b.bytes;
-  const ref = file(bytes, { m: b.mime, path: b.path, ...(b.role ? { role: b.role } : {}) });
-  return { ref, asset: { sha256: ref.x, size: ref.size, mime: b.mime, path: b.path, load: async () => bytes } };
+async function fileOf(b: BundleFile): Promise<{ ref: FileRef; asset: AssetFile }> {
+  let sha: string, size: number, load: () => Promise<Uint8Array>;
+  if ('bytes' in b) { const bytes = b.bytes; sha = await hashChunked(bytes); size = bytes.byteLength; load = async () => bytes; }
+  else ({ sha256: sha, size, load } = b);
+  const ref: FileRef = { m: b.mime, path: b.path, ...(b.role ? { role: b.role } : {}), x: sha, size };
+  return { ref, asset: { sha256: sha, size, mime: b.mime, path: b.path, load } };
 }
 
 const isConversation = (path: string) => /(^|\/)conversations?(\.json|\/)/i.test(path);
-/** Item d tags are [a-z0-9-]{1,64}. */
-export const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 64) || 'item';
+/** Item d tags are [a-z0-9-]{1,64}. Longer keys keep a readable prefix plus a hash of the whole key, so they never collide. */
+export function slug(s: string): string {
+  const out = s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'item';
+  return out.length <= 64 ? out : out.slice(0, 47).replace(/-$/, '') + '-' + hex(utf8(s)).slice(0, 16);
+}
 
 /** Every publishable asset of a project, parts first, the song last. Conversations are never included. */
-export function projectAssets(input: ProjectAssetsInput): Asset[] {
+export async function projectAssets(input: ProjectAssetsInput): Promise<Asset[]> {
   const parts: Asset[] = [];
   for (const m of input.modules ?? []) {
     if (m.source === 'built-in') {
@@ -81,12 +101,12 @@ export function projectAssets(input: ProjectAssetsInput): Asset[] {
     } else if (m.source === 'address') {
       parts.push({ key: 'address:' + m.address, kind: 'module', title: m.title ?? m.address, contentHash: '', dependsOn: [], files: [], fromOthers: true, build: () => [] });
     } else {
-      const files = (m.files ?? []).map(fileOf);
+      const files = await Promise.all((m.files ?? []).map(fileOf));
       parts.push({
         key: assetKey.module(m.sha), kind: 'module', title: m.title, contentHash: m.sha, dependsOn: [], files: files.map(f => f.asset),
         build(owner, createdAt) {
           const manifest = tagManifest({ ...m.manifest(owner), ...(createdAt ? { created_at: createdAt } : {}) }, m.role);
-          const ref = kinds.manifest + ':' + owner + ':' + m.d;
+          const ref = kinds.manifest + ':' + owner + ':' + manifest.tags.find(t => t[0] === 'd')![1];
           const listing = item(owner, { type: 'module', d: slug(m.d), title: m.title, role: m.role,
             implementations: [{ format: 'nip5d', ref }] }, createdAt);
           return [manifest, listing];
@@ -95,7 +115,7 @@ export function projectAssets(input: ProjectAssetsInput): Asset[] {
     }
   }
   for (const s of input.samples ?? []) {
-    const f = fileOf({ path: slug(s.title) + '.wav', mime: s.mime ?? 'audio/wav', bytes: s.bytes });
+    const f = await fileOf({ ...s, path: slug(s.title) + '.wav', mime: s.mime ?? 'audio/wav' });
     parts.push({
       key: assetKey.sample(s.id), kind: 'sample', title: s.title, contentHash: f.ref.x, dependsOn: [], files: [f.asset],
       build: (owner, createdAt) => [item(owner, { type: 'sample', d: slug(s.id), title: s.title, subtype: s.subtype ?? 'one-shot', files: [f.ref] }, createdAt)],
@@ -114,13 +134,15 @@ export function projectAssets(input: ProjectAssetsInput): Asset[] {
       build: (owner, createdAt) => [item(owner, { type: 'preset', d: slug(p.moduleKind + '-' + p.name), title: p.name, role: p.role, params: p.params, preset: p.preset }, createdAt)],
     });
   }
-  const bundle = input.song.filter(b => !isConversation(b.path)).map(fileOf);
+  const bundle = await Promise.all(input.song.filter(b => !isConversation(b.path)).map(fileOf));
+  const builtIns = (input.modules ?? []).flatMap(m => m.source === 'built-in' ? ['wubl:device:' + m.id] : []);
   const song: Asset = {
     key: assetKey.song(input.projectId), kind: 'song', title: input.title,
     contentHash: contentHash(bundle.map(b => [b.ref.path, b.ref.x])),
     dependsOn: parts.filter(p => !p.builtIn && !p.fromOthers).map(p => p.key),
     files: bundle.map(b => b.asset),
-    build: (owner, createdAt) => [item(owner, { type: 'song', d: slug(input.projectId), title: input.title, files: bundle.map(b => b.ref) }, createdAt)],
+    build: (owner, createdAt) => [item(owner, { type: 'song', d: slug(input.projectId), title: input.title, files: bundle.map(b => b.ref),
+      ...(builtIns.length ? { external: builtIns } : {}) }, createdAt)],
   };
   return [...parts, song];
 }

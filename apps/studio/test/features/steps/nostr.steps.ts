@@ -2,8 +2,8 @@ import { Given, Then, When } from 'quickpickle';
 import { expect } from 'vitest';
 import type { Asset } from '../../../src/nostr/assets.ts';
 import type { LedgerRecord } from '../../../src/nostr/ledger.ts';
-import { phaseOf, type Job } from '../../../src/nostr/queue.ts';
-import { GLYPH, rollup, stateOf, type ItemState, type StateInput } from '../../../src/nostr/states.ts';
+import type { Job } from '../../../src/nostr/queue.ts';
+import { GLYPH, phaseOf, rollup, stateOf, type ItemState, type StateInput } from '../../../src/nostr/states.ts';
 import { memoryKV } from '../../../src/nostr/store.ts';
 import {
   fakeBlossom, fakeSigner, harness, testAsset, timeline, until, RELAY_A, RELAY_B, RELAY_C, SERVER_S, SERVER_T, type Harness,
