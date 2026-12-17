@@ -19,6 +19,7 @@ import type { ProjectSources } from './project-assets.ts';
 import type { BatchDecision, BatchRequest, Job, PublishQueue, QueueState, SigningLike } from './queue.ts';
 import type { ItemState } from './states.ts';
 import { formatRate } from './store.ts';
+import type { SelectableItem } from './selection.ts';
 import { openId } from '../library.ts';
 
 export interface PublishingContext {
@@ -103,6 +104,11 @@ class Publishing {
   get rate(): number { return this.queue.rate ?? 0; }
   /** "2.1 MB/s", or empty when idle. */
   get rateText(): string { return formatRate(this.queue.rate); }
+  /** The plan's rows with what each depends on, for the Publish window's ticks (selection.ts). */
+  get selectable(): SelectableItem[] {
+    const deps = new Map(this.assets.map(a => [a.key, a.dependsOn]));
+    return (this.plan?.items ?? []).map(i => ({ key: i.key, kind: i.kind, title: i.title, send: i.send, dependsOn: deps.get(i.key) ?? [], files: i.files, events: i.events }));
+  }
   /** The job the Progress window follows. */
   get progressJob(): Job | null { return this.queue.jobs.find(j => j.id === this.progressJobId) ?? null; }
   matrix(jobId: string): Matrix | null { const j = this.queue.jobs.find(x => x.id === jobId); return j ? matrixOf(j, this.ledger) : null; }
@@ -277,12 +283,20 @@ class Publishing {
     return this.dry;
   }
 
-  /** PUBLISH: queue the open project's changed assets; the batch prompt follows. Opens the Progress window on it. */
-  async publish(): Promise<Job | null> {
+  /**
+   * PUBLISH: queue the open project's changed assets (only `keys` when given: the Publish window's ticked rows, locked
+   * parts included); the batch prompt follows. Opens the Progress window on it.
+   */
+  async publish(keys?: ReadonlySet<string>): Promise<Job | null> {
     const h = this.heavy, id = openId();
     if (!h || !id) return null;
     if (!(await this.refresh())) return null;
-    const job = await h.queue.enqueue({ title: this.ctx?.project().name || 'untitled', projectKey: assetKey.song(id), assets: this.assets });
+    const assets = keys ? this.assets.filter(a => keys.has(a.key)) : this.assets;
+    if (!assets.length) return null;
+    const songKey = assetKey.song(id);
+    const name = this.ctx?.project().name || 'untitled';
+    const title = !keys || keys.has(songKey) ? name : `${name} · ${assets.length} part${assets.length === 1 ? '' : 's'}`;
+    const job = await h.queue.enqueue({ title, projectKey: songKey, assets });
     this.progressJobId = job.id;
     return job;
   }

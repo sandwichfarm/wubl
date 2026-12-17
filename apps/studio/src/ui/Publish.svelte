@@ -8,6 +8,7 @@
   import { publishing } from '../nostr/publishing.svelte.ts';
   import type { PlanItem } from '../nostr/derive.ts';
   import { GLYPH } from '../nostr/states.ts';
+  import { estimateOf, roughDuration, selectionOf } from '../nostr/selection.ts';
   import StateGlyph from './StateGlyph.svelte';
 
   let box = $state<HTMLDivElement>();
@@ -15,7 +16,6 @@
 
   const plan = $derived(publishing.plan);
   const items = $derived(plan ? [...(plan.song ? [plan.song] : []), ...plan.items.filter(i => i !== plan.song)] : []);
-  const totals = $derived(plan?.totals ?? { items: 0, events: 0, files: 0, bytes: 0 });
   const song = $derived(plan?.song);
 
   let targets = $state<{ relays: string[]; servers: string[] } | null>(null);
@@ -26,11 +26,23 @@
   });
   const shown = $derived(publishing.dry?.targets ?? targets);
 
+  /** Rows the person unticked; locked rows (named by a ticked row) stay ticked regardless. */
+  let unticked = $state<ReadonlySet<string>>(new Set());
+  const selectable = $derived(plan ? publishing.selectable : []);
+  const sel = $derived(selectionOf(selectable, unticked));
+  const est = $derived(estimateOf(selectable, sel.ticked, shown?.servers.length ?? 2));
+  function toggle(key: string) {
+    if (sel.locked.has(key)) return;
+    const next = new Set(unticked);
+    if (sel.ticked.has(key)) next.add(key); else next.delete(key);
+    unticked = next;
+  }
+
   let dryView = $state(false);
   let open = $state<number | null>(null);
   let busy = $state(false);
   async function dry() { busy = true; try { if (await publishing.dryRun()) { dryView = true; open = null; } } finally { busy = false; } }
-  async function go() { busy = true; try { if (await publishing.publish()) publishing.closePublish(); } finally { busy = false; } }
+  async function go() { busy = true; try { if (await publishing.publish(sel.ticked)) publishing.closePublish(); } finally { busy = false; } }
 
   const size = (b: number) => !b ? '' : b < 1e6 ? `${Math.max(0.1, b / 1e3).toFixed(b < 1e4 ? 1 : 0)} KB` : `${(b / 1e6).toFixed(1)} MB`;
   const host = (u: string) => { try { return new URL(u).host; } catch { return u; } };
@@ -82,32 +94,35 @@
       <div class="head row"><span></span><span></span><span>KIND</span><span>ITEM</span><span>CHANGE</span><span>SIZE</span></div>
       <div class="list" data-nostr-publish-rows>
         {#each items as i (i.key)}
-          {@const locked = i.send && i !== song && !!song?.send}
-          <div class="row item" class:dimmed={!i.send} data-nostr-publish-row={i.key} data-nostr-state={i.state}>
-            <span class="ck" class:on={i.send && !locked} class:lock={locked} title={i.send ? (locked ? 'goes with the song, which names it' : 'will be sent') : 'nothing to send'}>{i.send ? '✓' : ''}</span>
+          {@const by = sel.locked.get(i.key)}
+          {@const on = sel.ticked.has(i.key)}
+          <div class="row item" class:dimmed={!i.send || !on} data-nostr-publish-row={i.key} data-nostr-state={i.state} data-nostr-ticked={on} data-nostr-locked={by !== undefined}>
+            <button class="ck" class:on={on && by === undefined} class:lock={by !== undefined} role="checkbox" aria-checked={on} aria-label="Send {i.title}"
+              disabled={!i.send || by !== undefined} onclick={() => toggle(i.key)} data-nostr-publish-tick={i.key}
+              title={!i.send ? 'nothing to send' : by !== undefined ? `goes with ${by}, which names it` : on ? 'will be sent; click to leave it out' : 'left out; click to send it'}>{on ? '✓' : ''}</button>
             <StateGlyph state={i.state} progress={i.progress} />
             <span class="k">{i.kind.toUpperCase()}</span>
-            <span class="name" class:sub={i !== song}><b>{i.title}</b><span class="dim">{why(i)}</span></span>
+            <span class="name" class:sub={i !== song}><b>{i.title}</b><span class="dim" data-nostr-locked-hint={by !== undefined ? by : undefined}>{by !== undefined ? `goes with ${by} · untick it to choose` : why(i)}</span></span>
             <span class="chg" style:color={tone(i)}>{CHANGE[i.state] ?? GLYPH[i.state].label}</span>
             <span class="dim">{i.files.length ? size(i.bytes) : i.send ? 'inline' : ''}</span>
           </div>
         {/each}
       </div>
       {#if publishing.missing.length}<div class="note warn" data-nostr-publish-missing>Not in this browser any more, so not sent: {publishing.missing.join(', ')}</div>{/if}
-      <div class="note">TICKED ROWS go with the song because it names them. Agent conversations never go.</div>
+      <div class="note" data-nostr-publish-locked-note>LOCKED ROWS go with the song because it names them; untick the song to publish parts alone. Agent conversations never go.</div>
     {/if}
   </div>
   <div class="right">
     <span class="lb">What will happen</span>
     <div class="plan" data-nostr-publish-plan>
-      {#if totals.files}<div class="step"><span class="n">1</span><span><b>Upload {plural(totals.files, 'file')}</b><span class="dim">{size(totals.bytes)} · {shown ? plural(shown.servers.length, 'server') : 'your servers'} each</span></span><span class="v">{totals.files}</span></div>{/if}
-      {#if totals.items - (song?.send ? 1 : 0) > 0}<div class="step"><span class="n">{totals.files ? 2 : 1}</span><span><b>Publish the parts</b><span class="dim">{plural(totals.items - (song?.send ? 1 : 0), 'item')}</span></span><span class="v">{plural(totals.events - (song?.send ? 1 : 0), 'event')}</span></div>{/if}
-      {#if song?.send}<div class="step"><span class="n">→</span><span><b>Publish the song last</b><span class="dim">so it never names a part that isn’t out</span></span><span class="v">1 event</span></div>{/if}
-      {#if !totals.items}<div class="step"><span class="n">·</span><span class="dim">Nothing to send: everything here is out.</span></div>{/if}
+      {#if est.files}<div class="step" data-nostr-plan-step="upload"><span class="n">1</span><span><b>Upload {plural(est.files, 'file')}</b><span class="dim">{size(est.bytes)} · {shown ? plural(shown.servers.length, 'server') : 'your servers'} each</span></span><span class="v" title="at an assumed {size(2e6)}/s">{roughDuration(est.uploadSeconds)}</span></div>{/if}
+      {#if est.partEvents}<div class="step" data-nostr-plan-step="parts"><span class="n">{est.files ? 2 : 1}</span><span><b>Publish the parts</b><span class="dim">{plural(est.items - (est.song ? 1 : 0), 'item')}</span></span><span class="v">{plural(est.partEvents, 'event')}</span></div>{/if}
+      {#if est.song}<div class="step" data-nostr-plan-step="song"><span class="n">{1 + (est.files ? 1 : 0) + (est.partEvents ? 1 : 0)}</span><span><b>Publish the song last</b><span class="dim">so it never names a part that isn’t out</span></span><span class="v">{plural(est.songEvents, 'event')}</span></div>{/if}
+      {#if !est.items}<div class="step"><span class="n">·</span><span class="dim">{plan?.totals.items ? 'Nothing ticked.' : 'Nothing to send: everything here is out.'}</span></div>{/if}
     </div>
     <span class="lb">Signer asks</span>
-    <p class="txt"><b>Once, for all {totals.events + (totals.files ? 1 : 0)}.</b> {totals.files ? 'One upload permit covers every file, then the events sign as a batch.' : 'The events sign as a batch.'}
-      {account.method === 'remote' ? 'Your signer on the phone gets one request per event; approve them there, or let the queue wait in the background.' : ''}</p>
+    <p class="txt" data-nostr-signer-asks={est.events}><b>Once, for all {est.events}.</b> {est.files ? `One upload permit covers every file, then ${plural(est.events, 'event')} sign as a batch.` : `${plural(est.events, 'event')} sign as a batch.`}
+      {account.method === 'remote' ? 'Your remote signer gets one request per event; approve them all there, or let the queue wait in the background.' : ''}</p>
     <span class="lb">To</span>
     <div class="targets" data-nostr-publish-targets>
       {#each shown?.relays ?? [] as r (r)}<span class="t">{host(r)}</span>{/each}
@@ -115,7 +130,7 @@
     </div>
     <span class="dim small">Your outbox relays and Blossom list; change them under RELAYS &amp; SERVERS in your account.</span>
     <div class="acts">
-      <button class="go big" disabled={busy || publishing.status !== 'ready' || !totals.items} onclick={go} data-nostr-publish>PUBLISH {plural(totals.items, 'ITEM').toUpperCase()}</button>
+      <button class="go big" disabled={busy || publishing.status !== 'ready' || !est.items} onclick={go} data-nostr-publish>PUBLISH {plural(est.items, 'ITEM').toUpperCase()}</button>
       <div class="two">
         <button class="btn" disabled={busy || publishing.status !== 'ready'} onclick={dry} data-nostr-dry-run>DRY RUN</button>
         <button class="btn" onclick={() => publishing.closePublish()} data-nostr-cancel>CANCEL</button>
@@ -138,8 +153,9 @@
   .list { flex: 1; min-height: 0; overflow: auto; }
   .item { min-height: 44px; border-bottom: 1px solid #17171c; }
   .item.dimmed { opacity: 0.45; }
-  .ck { width: 16px; height: 16px; box-sizing: border-box; border-radius: 2px; border: 1px solid #4a4a55; color: var(--ground); font: 800 11px var(--mono); display: grid; place-items: center; }
+  .ck { padding: 0; cursor: pointer; background: none; width: 16px; height: 16px; box-sizing: border-box; border-radius: 2px; border: 1px solid #4a4a55; color: var(--ground); font: 800 11px var(--mono); display: grid; place-items: center; }
   .ck.on { background: var(--text); border-color: var(--text); }
+  .ck:disabled { cursor: default; }
   .ck.lock { background: #6e6e7a; border-color: #6e6e7a; }
   .k { font-size: 9px; color: #6e6e7a; }
   .name { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
