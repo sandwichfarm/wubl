@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Row, View } from '@sigport/core';
   import Avatar from './Avatar.svelte';
-  import { account, back, dismissError, runAction, signIn, signOut, startPairing, unlock, viewOf } from '../nostr/account.svelte.ts';
+  import { account, back, checkRelay, dismissError, pairingRelays, runAction, setPairingRelays, signIn, signOut, startPairing, unlock, viewOf } from '../nostr/account.svelte.ts';
 
   let { onclose }: { onclose: () => void } = $props();
 
@@ -65,6 +65,56 @@
     if (e.key === 'Escape') { e.stopPropagation(); if (screen.name !== 'list') back(); else close(); }
   }
   const error = $derived(failure ?? account.error);
+
+  // The pairing relays, behind a RELAYS toggle: each can be switched on or off, others added, and the defaults restored.
+  // Relays the person added are remembered here too, so switching one off keeps it in the list.
+  const EXTRA_KEY = 'wubl.pairing.extra-relays';
+  let relaysOpen = $state(false);
+  let relayList = $state<{ url: string; on: boolean }[]>([]);
+  let relaysChanged = $state(false);
+  let newRelay = $state('');
+  let relayError = $state('');
+  function extraRelays(): string[] {
+    try { const v: unknown = JSON.parse(localStorage.getItem(EXTRA_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []; } catch { return []; }
+  }
+  function loadRelays() {
+    const r = pairingRelays();
+    relaysChanged = r.changed;
+    const bare = (u: string) => u.replace(/\/+$/, '');
+    const on = new Set(r.current.map(bare));
+    relayList = [...new Set([...r.defaults, ...r.current, ...extraRelays()].map(bare))].map(url => ({ url, on: on.has(url) }));
+  }
+  async function applyRelays() {
+    const on = relayList.filter(r => r.on).map(r => r.url);
+    const defaults = pairingRelays().defaults;
+    const same = on.length === defaults.length && defaults.every(u => on.includes(u.replace(/\/+$/, '')));
+    await setPairingRelays(same ? null : on);
+    loadRelays();
+  }
+  async function toggleRelay(url: string) {
+    const r = relayList.find(x => x.url === url);
+    if (!r) return;
+    if (r.on && relayList.filter(x => x.on).length === 1) { relayError = 'Keep at least one relay on.'; return; }
+    relayError = '';
+    r.on = !r.on;
+    await applyRelays();
+  }
+  async function addRelay() {
+    let url = newRelay.trim();
+    if (!url) return;
+    if (!/^wss?:\/\//.test(url)) url = `wss://${url}`;
+    try { if (!['ws:', 'wss:'].includes(new URL(url).protocol)) throw 0; } catch { relayError = 'That is not a relay address.'; return; }
+    url = url.replace(/\/+$/, '');
+    relayError = '';
+    const check = await checkRelay(url);
+    if (!check.ok) { relayError = `${url} did not answer.`; return; }
+    localStorage.setItem(EXTRA_KEY, JSON.stringify([...new Set([...extraRelays(), url])]));
+    if (!relayList.some(r => r.url === url)) relayList.push({ url, on: true }); else relayList.find(r => r.url === url)!.on = true;
+    newRelay = '';
+    await applyRelays();
+  }
+  async function resetRelays() { relayError = ''; await setPairingRelays(null); loadRelays(); }
+  const relayCheck = (url: string) => account.pairing?.checks?.find(c => c.url.replace(/\/+$/, '') === url.replace(/\/+$/, ''));
 
   // The QR for the pairing link, drawn locally (the link holds the pairing secret).
   let qr = $state<{ uri: string; svg: string } | null>(null);
@@ -167,6 +217,27 @@
           {:else}
             <button class="go" disabled={account.busy} onclick={() => attempt(startPairing)} data-nostr-pairing-start>TRY AGAIN</button>
           {/if}
+          <button class="go relays-toggle" aria-expanded={relaysOpen} onclick={() => { relaysOpen = !relaysOpen; if (relaysOpen) loadRelays(); }} data-nostr-relays-toggle>
+            RELAYS {relaysOpen ? '▴' : '▾'}<span class="dim">{relaysChanged || relaysOpen ? '' : ' default'}</span>
+          </button>
+          {#if relaysOpen}
+            <div class="relays" data-nostr-relays>
+              {#each relayList as r (r.url)}
+                {@const c = relayCheck(r.url)}
+                <label class="relay" data-nostr-relay={r.url}>
+                  <input type="checkbox" class="switch" checked={r.on} onchange={() => toggleRelay(r.url)} data-nostr-relay-switch />
+                  <span class="mono">{r.url.replace(/^wss:\/\//, '')}</span>
+                  <span class="dim st">{!r.on ? 'off' : c?.status === 'ok' ? `${c.ms} ms` : c?.status === 'failed' ? 'no answer' : c?.status === 'checking' ? '…' : ''}</span>
+                </label>
+              {/each}
+              <form class="line" onsubmit={(e) => { e.preventDefault(); void addRelay(); }}>
+                <input class="mono add" placeholder="wss://your.relay" bind:value={newRelay} autocomplete="off" data-nostr-relay-add />
+                <button class="go" type="submit" disabled={!newRelay.trim()}>ADD</button>
+                {#if relaysChanged}<button class="go" type="button" onclick={resetRelays} data-nostr-relays-reset>DEFAULTS</button>{/if}
+              </form>
+              {#if relayError}<div class="dim err" data-nostr-relay-error>{relayError}</div>{/if}
+            </div>
+          {/if}
         </div>
       {/if}
       {#if view.fields?.length || view.actions?.length}
@@ -244,6 +315,18 @@
   .qr.loading { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: rgba(255,255,255,0.04); border: 1px dashed rgba(255,255,255,0.18); }
   .spin { width: 28px; height: 28px; border-radius: 50%; border: 3px solid rgba(255,255,255,0.15); border-top-color: #F4F4F4; animation: spin 0.8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
+  .relays-toggle { align-self: flex-start; margin-top: 4px; }
+  .relays { display: flex; flex-direction: column; gap: 4px; padding: 8px; background: var(--cell); border: 1px solid var(--line2); border-radius: 2px; }
+  .relay { display: flex; align-items: center; gap: 8px; font-size: 10px; color: var(--soft); cursor: pointer; }
+  .relay .mono { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .relay .st { flex: none; }
+  .switch { appearance: none; flex: none; width: 24px; height: 13px; border-radius: 7px; background: var(--line2); position: relative; cursor: pointer; margin: 0; transition: background 0.15s; }
+  .switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); transition: transform 0.15s, background 0.15s; }
+  .switch:checked { background: var(--orange); }
+  .switch:checked::after { transform: translateX(11px); background: #fff; }
+  .switch:focus-visible { outline: 1px solid var(--text); outline-offset: 2px; }
+  .add { flex: 1; min-width: 0; font-size: 10px; padding: 4px 6px; background: transparent; border: 1px solid var(--line2); border-radius: 2px; color: var(--text); }
+  .err { color: #ff8080; }
   @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s; } }
   .uri { font-size: 10px; word-break: break-all; padding: 8px; background: var(--cell); border: 1px solid var(--line2); border-radius: 2px; color: var(--soft); max-height: 90px; overflow: auto; user-select: all; }
   .err { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: #ff4d4d; border: 1px solid #5a2020; background: #1f1010; border-radius: 2px; padding: 6px 8px; }

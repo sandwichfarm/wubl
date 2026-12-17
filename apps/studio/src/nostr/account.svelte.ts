@@ -156,6 +156,19 @@ export async function runAction(actionId: string, values: Record<string, string>
 }
 
 export async function startPairing() { await (await loadAccount()).startPairing(); }
+
+/** The phone signer's pairing relays: the defaults, the ones in use, and whether the person changed them. */
+export function pairingRelays(): { defaults: readonly string[]; current: readonly string[]; changed: boolean } {
+  return {
+    defaults: session?.viewOf('remote')?.pairing?.relays ?? [],
+    current: session?.pairingRelays('remote') ?? [],
+    changed: session?.pairingRelaysChanged('remote') ?? false,
+  };
+}
+/** Pair over these relays from now on (remembered) and make a new code; `null` goes back to the defaults. */
+export async function setPairingRelays(urls: readonly string[] | null) { await session?.setPairingRelays(urls); }
+/** Check one relay: whether it answers, and how fast. */
+export async function checkRelay(url: string) { return (await loadAccount()).checkRelay(url); }
 export function back() { session?.back(); }
 export function dismissError() { session?.dismissError(); }
 export function viewOf(adapterId: string): View | undefined { return session?.viewOf(adapterId); }

@@ -183,8 +183,11 @@ function e2ePairingRelays(): string[] | undefined {
   } catch { return undefined; }
 }
 
-/** sigport's own pairing relays, passed explicitly so the racing probe below knows the list. */
-export const PAIRING_RELAYS = ['wss://relay.nsec.app', 'wss://relay.damus.io', 'wss://nos.lol'];
+/** Default relays for pairing a phone signer (NIP-46). Passed explicitly, so the racing probe below knows the list. */
+export const PAIRING_RELAYS = [
+  'wss://relay.ditto.pub', 'wss://bucket.coracle.social', 'wss://relay.nip46.com',
+  'wss://ephemeral.snowflare.cc', 'wss://relay.t6x.host', 'wss://signer.br-ln.com',
+];
 
 type Probe = (url: string, timeoutMs: number, signal: AbortSignal) => Promise<number>;
 

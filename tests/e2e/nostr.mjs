@@ -697,6 +697,29 @@ try {
     const opened = Date.now();
     await page.locator('[data-nostr-pairing-qr] svg').waitFor({ timeout: 10000 });
     check('the pairing QR shows by itself, with no button to press', !(await page.locator('[data-nostr-pairing-start]').count()), `${Date.now() - opened} ms`);
+    {
+      // The RELAYS toggle: switch pairing relays on and off, add one, restore the defaults. Each change makes a new code.
+      const relayOf = async () => new URL((await page.locator('[data-nostr-pairing-uri]').innerText()).trim()).searchParams.get('relay');
+      const bare = (u) => u.replace(/\/+$/, '');
+      const nextCode = async (want) => { const t = Date.now(); while (Date.now() - t < 10000) { if (await page.locator('[data-nostr-pairing-uri]').count() && bare(await relayOf() ?? '') === bare(want)) return true; await page.waitForTimeout(100); } return false; };
+      await page.locator('[data-nostr-relays-toggle]').click();
+      const rows = await page.locator('[data-nostr-relay]').count();
+      await page.locator(`[data-nostr-relay="${bare(relayA.url)}"] [data-nostr-relay-switch]`).click();
+      const kept = await page.locator('[data-nostr-relay-error]').innerText().catch(() => '');
+      check('RELAYS lists the pairing relays, and the last one cannot be switched off', rows === 1 && /at least one/.test(kept), `${rows} row(s); "${kept}"`);
+      await page.locator('[data-nostr-relay-add]').fill(relayB.url);
+      await page.locator('[data-nostr-relay-add]').press('Enter');
+      await page.locator(`[data-nostr-relay="${bare(relayB.url)}"]`).waitFor({ timeout: 10000 });
+      await page.locator(`[data-nostr-relay="${bare(relayA.url)}"] [data-nostr-relay-switch]`).click();
+      const onB = await nextCode(relayB.url);
+      const stored = await page.evaluate(() => localStorage.getItem('wubl:nostr:sigport:pairing-relays:v1:remote'));
+      check('adding a relay and switching the default off makes a new code on the added relay, remembered', onB && !!stored && stored.includes(bare(relayB.url).replace(/^wss?:\/\//, '')), stored ?? 'not stored');
+      await page.locator('[data-nostr-relays-reset]').click();
+      const onA = await nextCode(relayA.url);
+      check('DEFAULTS goes back to the default relays and a new code on them', onA && (await page.evaluate(() => localStorage.getItem('wubl:nostr:sigport:pairing-relays:v1:remote'))) === null);
+      await page.locator('[data-nostr-relays-toggle]').click();
+      await page.locator('[data-nostr-pairing-qr] svg').waitFor({ timeout: 10000 });
+    }
     const uri = (await page.locator('[data-nostr-pairing-uri]').innerText()).trim();
     const png = PNG.sync.read(await page.locator('[data-nostr-pairing-qr]').screenshot());
     const code = jsQR(new Uint8ClampedArray(png.data), png.width, png.height);
