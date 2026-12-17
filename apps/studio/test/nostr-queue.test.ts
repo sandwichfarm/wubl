@@ -194,7 +194,7 @@ describe('publish queue', () => {
     await until(() => second.queue.job(signed.id)?.stage === 'published', 'resume');
     expect(second.prompts).toHaveLength(0);
     expect(second.relays.sends.map(s => s.event.id).sort()).toEqual(
-      first.queue.job(signed.id)!.entries.flatMap(e => [e.signed!.id, e.signed!.id]).sort());
+      second.queue.job(signed.id)!.entries.flatMap(e => [e.signed!.id, e.signed!.id]).sort());
     expect(signer.signed.map(e => e.kind)).toEqual([24242, 33571, 33571, 33572]);
     expect(second.queue.job(unsigned.id)!.stage).toBe('needs-signature');
     await second.queue.restore();

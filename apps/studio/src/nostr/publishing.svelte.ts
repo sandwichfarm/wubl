@@ -16,8 +16,9 @@ import type { Asset } from './assets.ts';
 import { chipOf, lanesOf, matrixOf, moduleState, planOf, presetState, projectState, sampleState, wouldSend, type Lanes, type Matrix, type Plan } from './derive.ts';
 import { assetKey, type Ledger, type LedgerState } from './ledger.ts';
 import type { ProjectSources } from './project-assets.ts';
-import type { BatchDecision, BatchRequest, Job, PublishQueue, QueueState } from './queue.ts';
+import type { BatchDecision, BatchRequest, Job, PublishQueue, QueueState, SigningLike } from './queue.ts';
 import type { ItemState } from './states.ts';
+import { formatRate } from './store.ts';
 import { openId } from '../library.ts';
 
 export interface PublishingContext {
@@ -83,6 +84,8 @@ class Publishing {
   private ctx: PublishingContext | null = null;
   private stops: (() => void)[] = [];
   private signing: Signing | null = null;
+  /** The account `signing` was made for (nostrSigning is per account). */
+  private signingFor: string | null = null;
   private oneByOne = new Set<string>();
   private reviews: PendingReview[] = [];
   private gen = 0;
@@ -96,6 +99,10 @@ class Publishing {
   get busy(): boolean { return this.ctx?.busy() ?? false; }
   get lanes(): Lanes { return lanesOf(this.queue); }
   get chip() { return chipOf(this.queue); }
+  /** Smoothed upload rate, bytes per second (0 when nothing uploads): the Queue lanes and the status chip. */
+  get rate(): number { return this.queue.rate ?? 0; }
+  /** "2.1 MB/s", or empty when idle. */
+  get rateText(): string { return formatRate(this.queue.rate); }
   /** The job the Progress window follows. */
   get progressJob(): Job | null { return this.queue.jobs.find(j => j.id === this.progressJobId) ?? null; }
   matrix(jobId: string): Matrix | null { const j = this.queue.jobs.find(x => x.id === jobId); return j ? matrixOf(j, this.ledger) : null; }
@@ -140,9 +147,19 @@ class Publishing {
       const storage = pa.idbNostrKV();
       const ledger = await new Ledger(pubkey, storage).load();
       if (gen !== this.gen) return;
+      const { targetResolver } = await import('./queue.ts');
       const targets = () => pa.resolveTargets(account, settings?.current);
+      // At send time: wait a few seconds for this account's 10002 / 10063, then bootstrap relays / default servers.
+      const sendTargets = targetResolver({
+        lists: () => ({ relays: account.pubkey === pubkey ? account.writeRelays : [], servers: account.pubkey === pubkey ? account.servers : [] }),
+        resolve: lists => pa.resolveTargets(lists, settings?.current),
+      });
+      const signer = (): SigningLike | null => {
+        const s = this.signing, who = this.signingFor;
+        return s && who ? { pubkey: who, sign: (e, o) => s.sign(e, o), uploadPermit: (h, o) => s.uploadPermit(h, o) } : null;
+      };
       const queue = new PublishQueue({
-        owner: pubkey, signing: () => this.signing, ledger, storage, targets, blossom: new Blossom(),
+        owner: pubkey, signing: signer, ledger, storage, targets: sendTargets, blossom: new Blossom(),
         publish: (signed: NostrEvent, relays: string[]) => client.publish(signed, { relays }),
         prompt: request => this.ask(request),
         loadFile: sha => this.loadFile(sha),
@@ -155,7 +172,7 @@ class Publishing {
         if (this.oneByOne.size && this.queue.jobs.some(j => this.oneByOne.has(j.id) && j.stage === 'signing')) return this.uiReview(request, signal);
         return review(request, signal);
       });
-      this.signing = await nostrSigning();
+      this.setSigning(await nostrSigning());
       if (gen !== this.gen) return;
       await queue.restore();
       if (gen !== this.gen) return;
@@ -170,22 +187,26 @@ class Publishing {
   /** Sign out or account switch: answer what is waiting (LATER / declined), drop mirrors. Persisted jobs stay. */
   private stop() {
     this.gen++;
+    // Sign-out / switch: running jobs pause (nothing more is signed or sent); only this account can resume them.
+    this.heavy?.queue.suspend();
     for (const p of this.prompts) p.resolve('later');
     for (const r of this.reviews) r.resolve({ approved: false });
     this.prompts = []; this.reviews = []; this.review = null;
     for (const s of this.stops.splice(0)) s();
     if (this.heavy) setReview(() => ({ approved: false }));
     if (this.timer) clearTimeout(this.timer);
-    this.heavy = null; this.signing = null; this.assets = []; this.oneByOne.clear();
+    this.heavy = null; this.signing = null; this.signingFor = null; this.assets = []; this.oneByOne.clear();
     this.status = 'off'; this.owner = null; this.queue = EMPTY; this.ledger = {}; this.plan = null; this.dry = null; this.missing = [];
     this.needsUnlock = false; this.skipUploadReview = false;
   }
+
+  private setSigning(signing: Signing | null) { this.signing = signing; this.signingFor = signing ? account.pubkey : null; }
 
   private async ask(request: BatchRequest): Promise<BatchDecision> {
     // A permit renewal (no events) under the session's "skip upload-permit review" goes through without a prompt.
     if (!request.entries.length && request.permit && this.skipUploadReview) {
       const signing = await nostrSigning();
-      if (signing) { this.signing = signing; return 'sign'; }
+      if (signing) { this.setSigning(signing); return 'sign'; }
     }
     return new Promise(resolve => { this.prompts = [...this.prompts, { request, resolve }]; });
   }
@@ -270,13 +291,14 @@ class Publishing {
    * Answer the batch prompt (head of `prompts`). SIGN needs a usable signer: when the key is locked or read-only,
    * the prompt stays and `needsUnlock` turns on (returns false). `oneByOne` sends each event to `review` instead.
    */
-  async decide(decision: BatchDecision, opts: { oneByOne?: boolean } = {}): Promise<boolean> {
+  async decide(decision: BatchDecision, opts: { oneByOne?: boolean; skipUploads?: boolean } = {}): Promise<boolean> {
     const head = this.prompts[0];
     if (!head) return false;
     if (decision === 'sign') {
       const signing = await nostrSigning();
       if (!signing) { this.needsUnlock = true; return false; }
-      this.signing = signing; this.needsUnlock = false;
+      this.setSigning(signing); this.needsUnlock = false;
+      if (opts.skipUploads !== undefined) this.skipUploadReview = opts.skipUploads;
       if (opts.oneByOne) this.oneByOne.add(head.request.jobId); else this.oneByOne.delete(head.request.jobId);
     }
     this.prompts = this.prompts.filter(p => p !== head);

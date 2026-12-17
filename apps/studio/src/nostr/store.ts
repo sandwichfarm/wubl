@@ -59,3 +59,10 @@ export const realClock: Clock = {
     signal?.addEventListener('abort', () => { clearTimeout(timer); reject(signal.reason); }, { once: true });
   }),
 };
+
+/** MB/s for the queue lanes and the status chip ("2.4 MB/s"); empty when idle. */
+export function formatRate(bytesPerSecond: number | undefined): string {
+  if (!bytesPerSecond || bytesPerSecond < 1) return '';
+  const mb = bytesPerSecond / 1e6;
+  return (mb >= 10 ? mb.toFixed(0) : mb >= 0.1 ? mb.toFixed(1) : mb.toFixed(2)) + ' MB/s';
+}

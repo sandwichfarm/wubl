@@ -10,6 +10,8 @@ import { realClock, store, type Clock, type KV, type Readable } from './store.ts
 
 /** The parts of `Signing` the queue uses. */
 export interface SigningLike {
+  /** The account this signer signs for. The queue never signs a job for another account. */
+  readonly pubkey: string;
   sign(event: UnsignedEvent, options?: { signal?: AbortSignal }): Promise<NostrEvent>;
   uploadPermit(hashes: string[], options?: { expiration?: number; server?: string[]; signal?: AbortSignal }): Promise<NostrEvent>;
 }
@@ -25,7 +27,12 @@ export interface BatchRequest {
 }
 export type BatchDecision = 'sign' | 'later' | 'cancel';
 
-export interface Targets { relays: string[]; servers: string[] }
+export interface Targets {
+  relays: string[];
+  servers: string[];
+  /** Which lists were not the account's own (10002 / 10063 not loaded): bootstrap relays / default servers were used. */
+  fallback?: { relays?: boolean; servers?: boolean };
+}
 
 export interface QueueDeps {
   owner: string;
@@ -35,8 +42,11 @@ export interface QueueDeps {
   blossom: BlossomClient;
   ledger: Ledger;
   storage: KV;
-  /** Owner's write relays (kind 10002) else settings; Blossom servers (kind 10063) else defaults. */
-  targets: () => Targets | Promise<Targets>;
+  /**
+   * Owner's write relays (kind 10002) else settings; Blossom servers (kind 10063) else defaults. Called when a job
+   * starts sending (not when it is queued), once per job, so lists that load after PUBLISH still count.
+   */
+  targets: (signal?: AbortSignal) => Targets | Promise<Targets>;
   /** One approval for the whole job. */
   prompt: (request: BatchRequest) => BatchDecision | Promise<BatchDecision>;
   /** Bytes for a file after a reload, when the original loader is gone. */
@@ -80,9 +90,18 @@ export interface Job {
   files: JobFile[];
   /** Blossom upload permits (kind 24242), at most 100 hashes each. */
   permits: NostrEvent[];
+  /** The account that queued it: only that account may sign, resume or retry it. */
+  owner: string;
+  /** Targets are resolved when the job first runs; until then `relays` and `servers` are empty. */
+  targetsResolved?: boolean;
+  /** Set when the account's own relay / server lists were not there and the defaults were used. */
+  fallback?: { relays?: boolean; servers?: boolean };
+  /** Why the job is paused, when the person did not pause it. */
+  pausedBy?: 'sign-out';
   error?: string;
 }
-export interface QueueState { jobs: Job[]; paused: boolean }
+/** `rate`: smoothed upload rate in bytes per second while files upload, else 0. */
+export interface QueueState { jobs: Job[]; paused: boolean; rate?: number }
 
 export const finished = (s: JobStage) => s === 'published' || s === 'partial' || s === 'failed' || s === 'cancelled';
 const relayOk = (s: EntryRelayStatus) => s === 'accepted';
@@ -108,6 +127,10 @@ export class PublishQueue implements Readable<QueueState> {
   private readonly wakers = new Set<() => void>();
   private readonly renewing = new Map<string, Promise<boolean>>();
   private paused = false;
+  /** The signed-in account; null after sign-out (`suspend`). */
+  private account: string | null;
+  private readonly meter: RateMeter;
+  private uploading = 0;
   private seq = 0;
   private saving: Promise<void> = Promise.resolve();
 
@@ -115,7 +138,12 @@ export class PublishQueue implements Readable<QueueState> {
     this.deps = deps;
     this.clock = deps.clock ?? realClock;
     this.pacer = deps.pacer ?? new Pacer({ clock: this.clock });
+    this.account = deps.owner;
+    this.meter = new RateMeter(this.clock);
   }
+
+  /** Smoothed upload rate in bytes per second (0 when nothing uploads). */
+  get rate() { return this.uploading ? this.meter.value : 0; }
 
   get storageKey() { return 'nostr-queue:' + this.deps.owner; }
   getState() { return this.state.getState(); }
@@ -126,7 +154,7 @@ export class PublishQueue implements Readable<QueueState> {
   private nowSeconds() { return this.deps.now?.() ?? Math.floor(this.clock.now() / 1000); }
 
   private emit() {
-    this.state.set({ jobs: [...this.jobs.values()].map(j => structuredClone(j)), paused: this.paused });
+    this.state.set({ jobs: [...this.jobs.values()].map(j => structuredClone(j)), paused: this.paused, rate: this.rate });
   }
 
   private persist() {
@@ -167,7 +195,6 @@ export class PublishQueue implements Readable<QueueState> {
   /** Plan a job for these assets. Built-in, from-others and unchanged published assets are skipped. */
   async enqueue(input: { title: string; projectKey: string; assets: readonly Asset[]; start?: boolean }): Promise<Job> {
     const { owner, ledger } = this.deps;
-    const targets = await this.deps.targets();
     const createdAt = this.nowSeconds();
     const entries: JobEntry[] = [];
     const files = new Map<string, JobFile>();
@@ -178,19 +205,18 @@ export class PublishQueue implements Readable<QueueState> {
       events.forEach(template => entries.push({
         assetKey: asset.key, role: asset.kind === 'song' ? 'song' : 'part', contentHash: asset.contentHash,
         label: asset.title + (events.length > 1 ? ' · ' + (KIND_LABEL[template.kind] ?? template.kind) : ''),
-        template, relays: Object.fromEntries(targets.relays.map(r => [r, { status: 'pending' as const, attempts: 0 }])),
+        template, relays: {},
       }));
       for (const f of asset.files) {
         this.loaders.set(f.sha256, f.load);
         const existing = files.get(f.sha256);
         if (existing) { if (!existing.assetKeys.includes(asset.key)) existing.assetKeys.push(asset.key); continue; }
-        files.set(f.sha256, { sha: f.sha256, size: f.size, mime: f.mime, assetKeys: [asset.key],
-          servers: Object.fromEntries(targets.servers.map(s => [s, { status: 'pending' as const }])) });
+        files.set(f.sha256, { sha: f.sha256, size: f.size, mime: f.mime, assetKeys: [asset.key], servers: {} });
       }
     }
     entries.sort((a, b) => Number(a.role === 'song') - Number(b.role === 'song'));
     const job: Job = { id: 'job-' + createdAt + '-' + ++this.seq, title: input.title, projectKey: input.projectKey, createdAt,
-      stage: 'queued', paused: false, relays: [...targets.relays], servers: [...targets.servers], entries, files: [...files.values()], permits: [] };
+      stage: 'queued', paused: false, relays: [], servers: [], entries, files: [...files.values()], permits: [], owner };
     this.jobs.set(job.id, job);
     this.change(job);
     if (input.start !== false) this.start(job.id);
@@ -201,7 +227,7 @@ export class PublishQueue implements Readable<QueueState> {
   start(id: string, options: { prompt?: boolean } = {}) {
     const job = this.jobs.get(id);
     if (!job || this.running.has(id)) return this.settled(id);
-    if (job.stage === 'cancelled') return Promise.resolve();
+    if (job.stage === 'cancelled' || job.owner !== this.account) return Promise.resolve();
     const controller = new AbortController();
     this.aborts.set(id, controller);
     const run = this.run(job, controller.signal, options.prompt !== false)
@@ -264,6 +290,11 @@ export class PublishQueue implements Readable<QueueState> {
     if (decision === 'cancel') { this.cancel(job.id); return false; }
     const signing = this.deps.signing();
     if (!signing) throw new Error('Sign in first');
+    // Never sign for another account: the signer, every template and every signature must be the job's owner's.
+    if (signing.pubkey !== job.owner || request.entries.some(e => e.template.pubkey !== job.owner)) {
+      this.change(job, j => { j.stage = 'needs-signature'; j.error = 'Signer belongs to another account'; });
+      return false;
+    }
     this.change(job, j => { j.stage = 'signing'; j.error = undefined; });
     const approved = request.entries.map(e => templateHash(e.template));
     for (const h of approved) this.approvedEvents.add(h);
@@ -273,15 +304,22 @@ export class PublishQueue implements Readable<QueueState> {
       for (let i = 0; i < hashes.length; i += 100) {
         const permit = await signing.uploadPermit(hashes.slice(i, i + 100),
           { server: request.permit!.servers, expiration: this.nowSeconds() + 600, signal });
+        signal.throwIfAborted();
+        if (permit.pubkey !== job.owner) throw new Error('Signer belongs to another account');
         // Expired permits are dropped; permitFor() only ever picks a live one.
         this.change(job, j => { j.permits = [...j.permits.filter(p => Number(p.tags.find(t => t[0] === 'expiration')?.[1] ?? 0) > this.nowSeconds()), permit]; });
       }
       for (const entry of job.entries) {
         if (entry.signed) continue;
         const signed = await signing.sign(entry.template, { signal });
+        // A signer may answer after STOP: drop that signature.
+        signal.throwIfAborted();
+        if (signed.pubkey !== job.owner) throw new Error('Signer belongs to another account');
         this.change(job, () => { entry.signed = signed; });
       }
     } catch (error) {
+      // STOP (cancel) or sign-out: the job's state was already set by cancel() / suspend().
+      if (signal.aborted) throw error;
       this.change(job, j => { j.stage = 'needs-signature'; j.error = error instanceof Error ? error.message : String(error); });
       return false;
     } finally {
@@ -293,6 +331,7 @@ export class PublishQueue implements Readable<QueueState> {
 
   private async run(job: Job, signal: AbortSignal, prompt: boolean) {
     await this.waitWhilePaused(job, signal);
+    await this.resolveTargets(job, signal);
     if (!(await this.signAll(job, signal, prompt))) return;
     await this.waitWhilePaused(job, signal);
 
@@ -315,6 +354,20 @@ export class PublishQueue implements Readable<QueueState> {
     });
   }
 
+  /** Relays and Blossom servers are chosen when the job first runs, not when it was queued. Kept for retries. */
+  private async resolveTargets(job: Job, signal: AbortSignal) {
+    if (job.targetsResolved) return;
+    const targets = await this.deps.targets(signal);
+    signal.throwIfAborted();
+    this.change(job, j => {
+      j.relays = [...targets.relays]; j.servers = [...targets.servers];
+      for (const e of j.entries) e.relays = Object.fromEntries(j.relays.map(r => [r, e.relays[r] ?? { status: 'pending' as const, attempts: 0 }]));
+      for (const f of j.files) f.servers = Object.fromEntries(j.servers.map(s => [s, f.servers[s] ?? { status: 'pending' as const }]));
+      j.fallback = targets.fallback?.relays || targets.fallback?.servers ? { ...targets.fallback } : undefined;
+      j.targetsResolved = true;
+    });
+  }
+
   private async uploadOne(job: Job, f: JobFile, server: string, signal: AbortSignal) {
     const { blossom } = this.deps;
     const set = (status: FileServerStatus, reason?: string) => this.change(job, () => { f.servers[server] = { status, reason }; });
@@ -328,8 +381,14 @@ export class PublishQueue implements Readable<QueueState> {
       if (!this.permitFor(job, f.sha)) await this.renew(job, signal);
       const permit = this.permitFor(job, f.sha);
       if (!permit) { set('failed', 'upload not approved'); return true; }
+      if (this.uploading++ === 0) this.meter.restart();
       set('uploading');
-      const result = await blossom.upload(server, bytes, f.sha, f.mime, permit, signal);
+      let result: Awaited<ReturnType<BlossomClient['upload']>>;
+      try {
+        result = await blossom.upload(server, bytes, f.sha, f.mime, permit, signal);
+        // A PUT has no progress events: bytes count when the server accepted them.
+        if (result.ok) this.meter.add(bytes.byteLength);
+      } finally { this.uploading--; }
       if (result.ok) { set('uploaded'); return true; }
       set('failed', result.reason);
       return !isRateLimited(result.reason);
@@ -388,15 +447,56 @@ export class PublishQueue implements Readable<QueueState> {
   }
 
   pause(id: string) { const job = this.jobs.get(id); if (job) this.change(job, j => { j.paused = true; }); }
-  resume(id: string) { const job = this.jobs.get(id); if (job) { this.change(job, j => { j.paused = false; }); this.wake(); } }
+  /** Resume a paused job. Refused (false) when the signed-in account is not the job's owner. */
+  resume(id: string): boolean {
+    const job = this.jobs.get(id);
+    if (!job || job.owner !== this.account) return false;
+    this.change(job, j => { j.paused = false; j.pausedBy = undefined; });
+    this.wake();
+    // A job stopped by sign-out has no run left: start it again (signed events go without a prompt).
+    if (!finished(job.stage) && !this.running.has(id)) void this.start(id, { prompt: false });
+    return true;
+  }
   pauseAll() { this.paused = true; this.emit(); }
-  resumeAll() { this.paused = false; this.emit(); this.wake(); }
+  /** Resume everything, including jobs paused by a sign-out of this same account. */
+  resumeAll() {
+    this.paused = false;
+    for (const job of this.jobs.values()) if (job.pausedBy === 'sign-out' && job.owner === this.account) this.resume(job.id);
+    this.emit(); this.wake();
+  }
 
+  /**
+   * Sign-out: stop every run (no more signing, uploading or sending) and mark unfinished jobs paused. Nothing is
+   * cancelled and signed events are kept (they are the owner's, already approved); only the owner can resume them.
+   */
+  suspend() {
+    this.account = null;
+    for (const job of this.jobs.values()) {
+      if (finished(job.stage)) continue;
+      this.aborts.get(job.id)?.abort(new DOMException('Signed out', 'AbortError'));
+      this.change(job, j => {
+        j.paused = true; j.pausedBy = 'sign-out';
+        if (j.stage === 'signing') j.stage = 'needs-signature';
+      });
+    }
+    this.wake();
+  }
+
+  /** The account signed in again (or another one did). Jobs stay paused; `resume` checks the owner. */
+  setAccount(pubkey: string | null) { this.account = pubkey; }
+
+  /**
+   * STOP / CANCEL. The job ends as `cancelled`: nothing more is signed, uploaded or sent, and any events signed so
+   * far are discarded with it (a cancelled job is never persisted or restarted, so they could never be sent).
+   */
   cancel(id: string) {
     const job = this.jobs.get(id);
     if (!job) return;
     this.aborts.get(id)?.abort(new DOMException('Cancelled', 'AbortError'));
-    this.change(job, j => { j.stage = 'cancelled'; });
+    this.change(job, j => {
+      j.stage = 'cancelled'; j.permits = [];
+      for (const e of j.entries) delete e.signed;
+    });
     this.wake();
   }
 
@@ -404,6 +504,7 @@ export class PublishQueue implements Readable<QueueState> {
   async retry(id: string) {
     const job = this.jobs.get(id);
     if (!job || this.running.has(id)) return this.settled(id);
+    if (job.owner !== this.account) return;
     this.change(job, j => {
       j.error = undefined;
       for (const e of j.entries) for (const r of Object.values(e.relays)) if (!relayOk(r.status)) r.status = 'pending';
@@ -437,6 +538,8 @@ export class PublishQueue implements Readable<QueueState> {
     for (const job of raw as Job[]) {
       if (this.jobs.has(job.id)) continue;
       job.permits ??= [];
+      job.owner ??= this.deps.owner;
+      job.targetsResolved ??= job.relays.length > 0 || job.servers.length > 0;
       for (const e of job.entries) for (const r of Object.values(e.relays)) if (r.status === 'sending') r.status = 'pending';
       for (const f of job.files) for (const s of Object.values(f.servers)) if (s.status === 'checking' || s.status === 'uploading') s.status = 'pending';
       this.jobs.set(job.id, job);
@@ -459,4 +562,60 @@ export function jobOutcome(job: Job): JobStage {
 
 function hostOf(url: string) {
   try { return new URL(url).host; } catch { return url; }
+}
+
+/**
+ * Upload rate, smoothed: an exponential moving average of bytes per second with time constant `tauMs`, correct for
+ * uneven sample spacing. `restart()` when uploads begin after a pause so idle time does not count.
+ */
+export class RateMeter {
+  private v = 0;
+  private pending = 0;
+  private last: number;
+  constructor(private readonly clock: Pick<Clock, 'now'>, private readonly tauMs = 2000) { this.last = clock.now(); }
+  /** Bytes per second. */
+  get value() { return this.v; }
+  restart() { this.last = this.clock.now(); this.pending = 0; }
+  add(bytes: number) {
+    this.pending += bytes;
+    const now = this.clock.now(), dt = now - this.last;
+    if (dt <= 0) return this.v;
+    const alpha = 1 - Math.exp(-dt / this.tauMs);
+    this.v += alpha * (this.pending * 1000 / dt - this.v);
+    this.pending = 0; this.last = now;
+    return this.v;
+  }
+}
+
+export { formatRate } from './store.ts';
+
+export interface TargetLists { relays: readonly string[]; servers: readonly string[] }
+
+/**
+ * Targets at send time: wait (once per resolver, up to `timeoutMs`) for the account's relay list (10002) and Blossom
+ * list (10063) to arrive, then use them; whatever is still missing falls back (bootstrap relays, default servers) and
+ * is flagged so the Progress window can say so.
+ */
+export function targetResolver(o: {
+  lists(): TargetLists;
+  /** Turn the lists (maybe empty) into targets, filling empty ones from settings / defaults. */
+  resolve(lists: TargetLists): { relays: string[]; servers: string[] };
+  clock?: Clock;
+  timeoutMs?: number;
+  pollMs?: number;
+}): (signal?: AbortSignal) => Promise<Targets> {
+  const clock = o.clock ?? realClock;
+  let waited = false;
+  return async signal => {
+    const ready = () => { const l = o.lists(); return l.relays.length > 0 && l.servers.length > 0; };
+    if (!waited) {
+      const end = clock.now() + (o.timeoutMs ?? 4000);
+      while (!ready() && clock.now() < end) await clock.sleep(o.pollMs ?? 100, signal);
+      waited = true;
+    }
+    const lists = o.lists();
+    const t = o.resolve(lists);
+    const fallback = { relays: !lists.relays.length, servers: !lists.servers.length };
+    return { relays: t.relays, servers: t.servers, ...(fallback.relays || fallback.servers ? { fallback } : {}) };
+  };
 }

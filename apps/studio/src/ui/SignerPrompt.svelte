@@ -48,11 +48,13 @@
   });
   const count = $derived(rows.length);
 
-  function reset() { expanded = null; passphrase = ''; failure = null; }
+  /** "Sign upload permits without asking": ticked by default; applies for this session once SIGN is pressed. */
+  let skipUploads = $state(true);
+  function reset() { expanded = null; passphrase = ''; failure = null; skipUploads = true; }
   async function sign(oneByOne = false) {
     if (!batch || working) return;
     working = true; failure = null;
-    try { if (await publishing.decide('sign', { oneByOne })) reset(); }
+    try { if (await publishing.decide('sign', { oneByOne, ...(batch.request.permit ? { skipUploads } : {}) })) reset(); }
     finally { working = false; }
   }
   async function later() {
@@ -74,7 +76,7 @@
     } catch (e) { failure = e instanceof Error ? e.message : String(e); }
     finally { working = false; }
   }
-  function answer(approved: boolean) { publishing.answer(approved, review?.upload ? { skipUploads: publishing.skipUploadReview } : {}); reset(); }
+  function answer(approved: boolean) { publishing.answer(approved, review?.upload && approved ? { skipUploads } : {}); reset(); }
 
   function onkey(e: KeyboardEvent) {
     // Keys belong to the prompt while it has focus; the studio behind never sees them.
@@ -143,7 +145,7 @@
         {/each}
       </div>
       {#if batch.request.permit}
-        <label class="skip"><input type="checkbox" bind:checked={publishing.skipUploadReview} data-nostr-skip-uploads />Sign upload permits for wubl without asking, until I close the studio</label>
+        <label class="skip"><input type="checkbox" bind:checked={skipUploads} data-nostr-skip-uploads />Sign upload permits for wubl without asking, until I close the studio</label>
       {/if}
       {#if failure}<div class="err" role="alert">{failure}</div>{/if}
       <div class="acts">
@@ -159,7 +161,7 @@
       <p class="lede">As <b>{who}</b> with {account.methodLabel || 'your signer'}{ev ? ` · ${kindOf(ev.kind)}` : ''}.</p>
       {#if ev}<pre class="raw open" data-nostr-raw-event="review">{JSON.stringify(ev, null, 1)}</pre>{/if}
       {#if review.upload}
-        <label class="skip"><input type="checkbox" bind:checked={publishing.skipUploadReview} data-nostr-skip-uploads />Sign upload permits for wubl without asking, until I close the studio</label>
+        <label class="skip"><input type="checkbox" bind:checked={skipUploads} data-nostr-skip-uploads />Sign upload permits for wubl without asking, until I close the studio</label>
       {/if}
       <div class="acts">
         <button class="go wide" onclick={() => answer(true)} data-nostr-sign>SIGN ⏎</button>
@@ -186,8 +188,8 @@
     {/if}
     <button class="light" onclick={() => (background = following?.id ?? null)} data-nostr-remote-background>KEEP WAITING IN THE BACKGROUND</button>
     <div class="acts">
-      <button class="btn grow" disabled title="Not available yet: open your signer app to see the waiting requests" data-nostr-remote-resend>RESEND</button>
-      <button class="btn grow stop" onclick={() => following && publishing.cancel(following.id)} title="Stop asking; nothing is sent" data-nostr-remote-stop>STOP</button>
+      <!-- No RESEND: the remote signer (applesauce NostrConnectSigner) keeps its request private and gives no way to send it again. -->
+      <button class="btn grow stop" onclick={() => following && publishing.cancel(following.id)} title="Stop asking; nothing is sent and the signatures so far are dropped" data-nostr-remote-stop>STOP</button>
     </div>
   </div>
 {/if}

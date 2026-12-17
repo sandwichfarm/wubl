@@ -36,7 +36,7 @@
   {/if}
   {#if publishing.queue.jobs.length}
     <button class="pub" class:sig={chip.signing > 0} class:on={publishing.queueOpen} data-nostr-queue-chip aria-expanded={publishing.queueOpen}
-      title="Publish queue (⌘⇧Q) · uploads never touch the audio thread" onclick={() => publishing.toggleQueue()}>{chip.signing ? `✎ ${chip.signing} · ` : ''}{chip.active ? `PUBLISH ${chip.done}/${chip.total}` : 'PUBLISH QUEUE'}</button>
+      title="Publish queue (⌘⇧Q) · uploads never touch the audio thread" onclick={() => publishing.toggleQueue()}>{chip.signing ? `✎ ${chip.signing} · ` : ''}{chip.active ? `PUBLISH ${chip.done}/${chip.total}${publishing.rateText ? ' · ' + publishing.rateText : ''}` : 'PUBLISH QUEUE'}</button>
   {/if}
   {#if store.take}
     <span class="in" data-take-status={store.take.phase}>IN ● {db(store.liveLevel)} · TAKE {mss(store.take.seconds)}{store.take.phase === 'waiting' ? ' · WAITING' : store.take.phase === 'finishing' ? ' · ENDING' : ''}</span>

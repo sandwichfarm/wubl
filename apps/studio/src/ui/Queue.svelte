@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * The publish queue drawer (⌘⇧Q, or the PUBLISH chip in the status bar). Publishing runs behind the music:
+   * The publish queue drawer (⌘⇧U, or the PUBLISH chip in the status bar). Publishing runs behind the music:
    * nothing here touches the audio thread. Lanes count unsigned events, files in flight and events not yet sent.
    */
   import { publishing } from '../nostr/publishing.svelte.ts';
@@ -103,14 +103,14 @@
     {:else}
       <button class="b" data-nostr-pause-all="running" disabled={!live} onclick={() => publishing.pauseAll()}>PAUSE ALL</button>
     {/if}
-    <button class="x" aria-label="Close" title="Close (⌘⇧Q)" onclick={() => publishing.closeQueue()}>×</button>
+    <button class="x" aria-label="Close" title="Close (⌘⇧U)" onclick={() => publishing.closeQueue()}>×</button>
   </div>
   <div class="lanes">
     {#each L.lanes as l (l.name)}
       <div class="lane" data-nostr-lane={l.name} style:--c={LANE_COLOUR[l.name]}>
         <span class="lb">{l.label}</span>
         <b class="n">{l.count}</b>
-        <span class="s">{l.summary}</span>
+        <span class="s">{l.summary}{#if l.name === 'uploading' && publishing.rateText} · <span data-nostr-upload-rate>{publishing.rateText}</span>{/if}</span>
       </div>
     {/each}
   </div>

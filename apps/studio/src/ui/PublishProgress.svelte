@@ -76,6 +76,11 @@
         <span class="dim">A refusal with a reason (POW, blocked) won't change on retry; ignore it or take that target off your list.</span>
       </div>
     {/if}
+    {#if job.fallback}
+      <div class="why" data-nostr-progress-fallback={[job.fallback.relays ? 'relays' : '', job.fallback.servers ? 'servers' : ''].filter(Boolean).join(' ')}>
+        <span>Your {job.fallback.relays && job.fallback.servers ? 'relay and Blossom lists' : job.fallback.relays ? 'relay list' : 'Blossom list'} did not load in time, so this goes to the {job.fallback.relays && job.fallback.servers ? 'bootstrap relays and default servers' : job.fallback.relays ? 'bootstrap relays' : 'default servers'}.</span>
+      </div>
+    {/if}
     {#if job.error}<div class="why err" role="alert">{job.error}</div>{/if}
     <div class="acts">
       <button class="light" disabled={!m.failed || !done} onclick={() => publishing.retry(job.id)} data-nostr-retry>RETRY {m.failed} FAILED</button>

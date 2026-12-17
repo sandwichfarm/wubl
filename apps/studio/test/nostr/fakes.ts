@@ -139,7 +139,7 @@ export async function harness(o: {
   const settings = new Settings(signer.pubkey);
   const queue: PublishQueue = new PublishQueue({
     owner: signer.pubkey,
-    signing: () => signing,
+    signing: () => ({ pubkey: signer.pubkey, sign: (e, o) => signing.sign(e, o), uploadPermit: (h, o) => signing.uploadPermit(h, o) }),
     publish: relays.publish,
     blossom: blossom.client,
     ledger, storage, clock: clock.clock,
