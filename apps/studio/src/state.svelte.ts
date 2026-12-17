@@ -148,7 +148,6 @@ export class Store {
   frame = $state(0);
   meters = $state.raw<Meters>({ peaks: Array(RINGS).fill(0), master: [0, 0], starved: Array(RINGS).fill(0) });
   devices = $state.raw<DeviceInfo[]>([]);
-  private devicesSig = '';
   /** Changes when a module's performance report does (protocol 0.6): the module windows redraw from it. */
   reportsSeq = $state(0);
   tracks = $state.raw<TrackView[]>([]);
@@ -321,8 +320,11 @@ export class Store {
       // Telemetry arrives ~50 times a second while playing: a new devices array each time re-ran everything that reads
       // it, on the thread that also has to keep the audio fed. Replace it only when a module's state changed.
       const infos = this.studio.deviceInfos();
-      const sig = infos.map((d) => `${d.instanceId}|${d.kind}|${d.track}|${d.slot}|${d.status}|${d.error ?? ''}|${d.note ?? ''}|${d.hello ? `${d.hello.name}:${d.hello.params.length}` : 0}`).join('\n');
-      if (sig !== this.devicesSig) { this.devicesSig = sig; this.devices = infos.map((d) => ({ ...d })); }
+      if (infos.length !== this.devices.length || infos.some((d, i) => {
+        const prev = this.devices[i]!;
+        return d.instanceId !== prev.instanceId || d.kind !== prev.kind || d.track !== prev.track || d.slot !== prev.slot
+          || d.status !== prev.status || d.error !== prev.error || d.note !== prev.note || d.hello !== prev.hello;
+      })) this.devices = infos.map((d) => ({ ...d }));
       this.reportsSeq = this.studio.reports.seq;
       this.horizon = this.studio.horizonLock ?? this.studio.horizonMs;
       this.liveMs = this.studio.liveLatencyMs;
@@ -347,12 +349,19 @@ export class Store {
       this.grooveOnly = s.grooveOnly;
       this.tick = s.tickAtFrame(f);
       this.songTick = s.songTickAtFrame(f);
-      this.tracks = this.project.tracks.map((t, i) => {
+      // On the timeline the playhead moves but the clip launch state usually stays put. Publishing a new array
+      // each frame wakes every cell in the open editor (7,200 for a 15-bar roll) on the audio dispatch thread.
+      const prev = this.tracks;
+      const tracks = this.project.tracks.map((t, i) => {
         const st = s.trackAt(i, f);
         const clip = st.slot !== null ? t.slots[st.slot] : null;
         const progress = clip && this.tick !== null ? (((this.tick - st.startTick) % clip.lengthTicks) + clip.lengthTicks) % clip.lengthTicks / clip.lengthTicks : 0;
-        return { slot: st.slot, startTick: st.startTick, queued: st.queued, progress, source: st.source, back: st.back };
+        const v = prev[i];
+        if (v && v.slot === st.slot && v.startTick === st.startTick && v.queued === st.queued
+          && v.progress === progress && v.source === st.source && v.back === st.back) return v;
+        return { ...st, progress };
       });
+      if (tracks.length !== prev.length || tracks.some((t, i) => t !== prev[i])) this.tracks = tracks;
       this.syncRecording();
       requestAnimationFrame(loop);
     };

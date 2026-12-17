@@ -2,4 +2,6 @@
 "@wubl/studio": patch
 ---
 
-Playback that falls behind copes better, and the agent can see XRUNs: the native helper keeps raising its deadline horizon (up to 150 ms) while blocks keep missing it, instead of stopping at 70 ms; modules report their live render time and one averaging more than three quarters of a block's real time for 5 s is stopped as too slow; `module_health check` reports live XRUNs per chain with their pattern (one chain, buses, everything) and the slowest modules; `render_preview` reports its render cost. The studio no longer rebuilds its device list on every telemetry message.
+Fix playback going silent while the XRUN counter climbs in dense arrangements. The timeline moves its playheads independently of the note previews, and the piano roll updates only the columns whose highlight changes. The studio also skips unchanged track and module updates.
+
+The native mixer can now raise its scheduling horizon to 150 ms during sustained overload. Modules report their live render time, and the studio stops a module that averages at least 75% of the block budget for five seconds. `module_health check` reports recent XRUNs by chain and the slowest modules. `render_preview` reports its render cost.

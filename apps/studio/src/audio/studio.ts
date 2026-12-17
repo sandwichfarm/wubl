@@ -977,7 +977,7 @@ export class Studio {
     const sessions = [...this.devices.values()].filter((d) => d.msAvg > 0 && d.info.status !== 'stopped');
     const modulesMs = sessions.reduce((a, d) => a + d.msAvg, 0);
     const slowest = sessions.sort((a, b) => b.msAvg - a.msAvg).slice(0, 5).map((d) => ({
-      module: d.info.hello?.name ?? d.info.kind, where: `${chainLabel(d.info.track)} chain ${d.info.slot}`,
+      module: d.info.hello?.name ?? d.info.kind, where: `${d.info.track === MASTER_CHAIN ? 'master' : chainLabel(d.info.track)} chain ${d.info.slot}`,
       ms_per_block: Math.round(d.msAvg * 100) / 100, share: Math.round((d.msAvg / BLOCK_MS) * 100) / 100,
     }));
     // Module time per starving chain: only a real share of the budget makes the chain's modules the suspect. Otherwise
@@ -986,12 +986,14 @@ export class Studio {
     for (const d of sessions) chainMs.set(d.info.track, (chainMs.get(d.info.track) ?? 0) + d.msAvg);
     const suspects = starving.filter((r) => (chainMs.get(r.ring) ?? 0) > BLOCK_MS * 0.15);
     const top = slowest[0];
-    const heavy = top && top.share > 0.25 ? ` ${top.module} (${top.where}) alone takes ${Math.round(top.share * 100)}% of each block's real time: start there.` : '';
+    const heavy = top && top.share > 0.25 ? `${top.module} (${top.where}) alone takes ${Math.round(top.share * 100)}% of each block's real time. Start there.` : '';
+    const timing = `Modules report ${modulesMs.toFixed(1)} ms in total per ${BLOCK_MS.toFixed(1)} ms block.`;
+    const checkView = 'A busy view can delay audio replies. Try reducing the timeline track height or closing the editor, then check XRUNs again before changing the song.';
     const reading = pattern === 'none' ? 'no XRUNs in the last few seconds'
-      : pattern === 'everything' ? `every chain starves at once: the studio as a whole cannot render ${BLOCK_MS.toFixed(1)} ms of audio in ${BLOCK_MS.toFixed(1)} ms right now. That is load, not one module: modules together report ${modulesMs.toFixed(1)} ms per block, the rest is the studio's own work (more tracks and modules mean more of it).${heavy || ' No module stands out.'} Freeze finished tracks (track freeze), remove modules that play nothing, or merge parts onto fewer tracks.`
-      : pattern === 'buses' ? 'only the returns or the master chain starve: they wait for every track before their own effects run, so they are the first to be late when the studio is busy. Lighter effects there, or fewer tracks feeding them, help.'
-      : suspects.length ? `${suspects.map((r) => r.chain).join(', ')} starve${suspects.length === 1 ? 's' : ''} and ${suspects.length === 1 ? 'its' : 'their'} modules take a large share of each block (${suspects.map((r) => `${(chainMs.get(r.ring) ?? 0).toFixed(1)} ms`).join(', ')} of ${BLOCK_MS.toFixed(1)}): look at those modules (ms_per_block in module_health check, test_module for cpu).${heavy}`
-      : `${starving.map((r) => r.chain).join(', ')} starve${starving.length === 1 ? 's' : ''}, but ${starving.length === 1 ? 'its' : 'their'} modules are light (${modulesMs.toFixed(1)} ms per block for all modules together): ${starving.length === 1 ? 'it is' : 'they are'} the longest paths (effects in series, returns and master waiting on every track), so ${starving.length === 1 ? 'it shows' : 'they show'} the studio's load first. That is load, not a module: freeze finished tracks or use fewer tracks and effects.`;
+      : pattern === 'everything' ? `Many chains are missing deadlines together. ${timing} ${heavy || checkView}`
+      : pattern === 'buses' ? `Only the returns or master are late. They wait for the tracks before running their effects. ${timing} ${heavy || checkView}`
+      : suspects.length ? `Check the modules on ${suspects.map((r) => `${r.chain} (${(chainMs.get(r.ring) ?? 0).toFixed(1)} ms)`).join(', ')}. They use a large share of the ${BLOCK_MS.toFixed(1)} ms block. ${heavy || 'Compare ms_per_block in module_health check.'}`
+      : `Missed deadlines on ${starving.map((r) => r.chain).join(', ')}. Longer paths through effects, returns and the master can fall behind first. ${timing} ${heavy || checkView}`;
     return {
       total: this.xruns, per_second: Math.round(perSecond), pattern, starving: starving.slice(0, 8).map(({ chain, per_second }) => ({ chain, per_second })), reading,
       budget_ms: Math.round(BLOCK_MS * 100) / 100, horizon_ms: this.horizonLock ?? this.horizonMs, modules_ms: Math.round(modulesMs * 100) / 100, slowest,

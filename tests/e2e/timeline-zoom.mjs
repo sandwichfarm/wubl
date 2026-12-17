@@ -155,6 +155,14 @@ try {
   await page.waitForTimeout(150);
   const h1 = await ev(() => document.querySelector('.lane[data-lane="1"]').getBoundingClientRect().height);
   check('⌥-wheel makes tracks taller', h1 > h0 * 1.3, `${h0} → ${h1}px`);
+  // Element opacity on thousands of individual marks makes Chromium revisit them as the playhead moves.
+  const marks = await ev(() => ['.notes rect:not(.lp)', '.notes .lp'].map((selector) => {
+    const mark = document.querySelector(selector);
+    if (!mark) return null;
+    const { opacity, fillOpacity } = getComputedStyle(mark);
+    return { opacity: Number(opacity), fill: Number(fillOpacity) };
+  }));
+  check('note and loop previews only fade their fills', marks[0]?.fill === 0.8 && marks[1]?.fill === 0.25 && marks.every((m) => m.opacity === 1), JSON.stringify(marks));
   const vs = await ev(() => { const t = document.querySelector('.tl'); return t.scrollHeight > t.clientHeight; });
   check('taller than the pane: it scrolls up and down', vs);
   await ev(() => { document.querySelector('.tl').scrollTop = 99999; });
@@ -217,6 +225,44 @@ try {
   const playing = await ev(() => window.__wubl.songTick);
   const followed = await ev(() => { const t = document.querySelector('.tl'); const a = document.querySelector('.area'); const x = (window.__wubl.songTick / Number(a.dataset.total)) * a.getBoundingClientRect().width; return x >= t.scrollLeft && x <= t.scrollLeft + t.clientWidth - 190; });
   check('playing far from the view: FOLLOW brings the playhead on screen', playing !== null && followed, `songTick ${playing}`);
+  const moving = await ev(async () => {
+    const s = window.__wubl, tracks = s.tracks, tick = s.songTick;
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    const area = document.querySelector('.area'), overview = document.querySelector('[data-overview] svg');
+    const offset = (line, box, total) => {
+      const { left, width } = box.getBoundingClientRect();
+      return document.querySelector(line).getBoundingClientRect().left - left - (s.songTick / total) * width;
+    };
+    return {
+      advanced: s.songTick > tick, stable: s.tracks === tracks, scale: devicePixelRatio,
+      grid: offset('.area .playhead', area, Number(area.dataset.total)),
+      overview: offset('.overview .ovph', overview, overview.viewBox.baseVal.width),
+    };
+  });
+  check('the moving playhead leaves unchanged clip state alone', moving.advanced && moving.stable, JSON.stringify(moving));
+  check('both playheads line up with the current tick after zoom and scroll', Math.abs(moving.grid) * moving.scale <= 0.51 && Math.abs(moving.overview) < 1, JSON.stringify(moving));
+
+  // A GROOVE override does change clip progress. Only its current column should light up in the roll.
+  await ev((track) => {
+    const s = window.__wubl;
+    s.track = track;
+    s.scene = 0;
+    s.setLayout((l) => ({ ...l, bottom: { open: true, view: 'roll', max: false } }));
+    s.launch(track, 0);
+  }, added[0].track);
+  const activeColumn = (previous = -1) => page.waitForFunction((previous) => {
+    const s = window.__wubl, view = s.tracks[s.track];
+    const rows = [...document.querySelectorAll('.roll .lane')];
+    if (!rows.length || view.source !== 'session') return false;
+    const col = Math.floor(view.progress * rows[0].children.length);
+    if (col === previous || !rows.every((row) => row.children[col]?.classList.contains('now') && row.querySelectorAll('.now').length === 1)) return false;
+    return { col };
+  }, previous, { timeout: 6000 }).then((h) => h.jsonValue(), () => null);
+  const first = await activeColumn();
+  check('a launched clip advances one highlighted column across the roll', first && await activeColumn(first.col));
+  await ev(() => window.__wubl.backToTimeline());
+  const cleared = await page.waitForFunction(() => window.__wubl.tracks[window.__wubl.track].source === 'timeline' && !document.querySelector('.roll .now'), null, { timeout: 6000 }).then(() => true, () => false);
+  check('handing playback back to the timeline clears the highlight', cleared);
   await ev(() => { if (window.__wubl.playing) window.__wubl.togglePlay(); });
 
   // ---------------------------------------------------------------- the region title says exactly where it is
