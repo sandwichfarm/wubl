@@ -8,20 +8,225 @@
   import { fmtAutoValue, paramLabel } from './param-label.ts';
   import type { AutoSel } from '../state.svelte.ts';
   import { carriesFiles, dropFiles, importFiles } from './audio-ui.ts';
+  import { tick as tick_ } from 'svelte';
 
   let { store }: { store: Store } = $props();
 
   const BAR = TICKS_PER_BAR;
   const arr = $derived(store.arrangement);
   const loop = $derived(arr.loop);
-  /** Bars on screen: at least 32, always a few past the last thing placed, in steps of 8. */
-  const bars = $derived.by(() => {
+  /** Bars the song needs: at least 32, always a few past the last thing placed, in steps of 8. */
+  const songBars = $derived.by(() => {
     const far = Math.max(songEnd(arr), loop.endTick, store.cue, store.songTick ?? 0, ...store.openTakes.map((k) => k.startTick + k.lengthTicks));
     return Math.max(32, Math.ceil((far / BAR + 4) / 8) * 8);
   });
+
+  // ---------------------------------------------------------------- zoom and scroll
+  /** The heads column: the lanes start this far into the scrolled content. */
+  const HEADS = 190;
+  /** Ruler + tempo + markers: pinned to the top while the lanes scroll under them. */
+  const PINNED = 58;
+  /** Fit never squeezes a bar under this: a longer song scrolls instead. */
+  const FIT_FLOOR = 14;
+  const MAX_BAR_PX = 640;
+  const TRACK_H = [22, 160] as const;
+  const zoom = store.timelineZoom;
+  let tl: HTMLElement | undefined = $state();
+  /** The pane's lane viewport (px) and scroll position, kept in step by a ResizeObserver and the scroll event. */
+  let viewW = $state(0);
+  let viewH = $state(0);
+  let sx = $state(0);
+  let sy = $state(0);
+  /** Px per bar that shows the whole song across the pane. */
+  const fitPx = $derived(viewW > 0 ? viewW / songBars : 40);
+  const minPx = $derived(Math.max(0.5, Math.min(FIT_FLOOR, fitPx)));
+  const barPx = $derived(Math.min(MAX_BAR_PX, Math.max(minPx, zoom.barPx ?? Math.max(FIT_FLOOR, fitPx))));
+  /** Bars drawn: the song, stretched to fill the pane when zoomed out past it. */
+  const bars = $derived(Math.max(songBars, viewW > 0 ? Math.ceil(viewW / barPx) : songBars));
   const total = $derived(bars * BAR);
   const pct = (tick: number) => `${(tick / total) * 100}%`;
-  const rulerStep = $derived(bars > 64 ? 4 : 2);
+  const STEPS = [1, 2, 4, 8, 16, 32, 64, 128];
+  /** Ruler labels every `rulerStep` bars: the smallest step whose labels never touch. */
+  const rulerStep = $derived(STEPS.find((s) => s * barPx >= (bars >= 1000 ? 40 : 32)) ?? 256);
+  /** Grid lines every `gridStep` bars: dense enough to count, never a smear. */
+  const gridStep = $derived(STEPS.find((s) => s * barPx >= 7) ?? 256);
+  /** Sixteenth/beat lines when a bar is wide enough to read them. */
+  const beatPx = $derived(barPx >= 64 ? barPx / 4 : 0);
+  /** What's on screen, in bars (1-based, inclusive) and tracks. */
+  const visFrom = $derived(sx / barPx);
+  const visTo = $derived((sx + viewW) / barPx);
+  const visTick = $derived({ from: visFrom * BAR, to: visTo * BAR });
+
+  function measure() {
+    if (!tl) return;
+    viewW = Math.max(0, tl.clientWidth - HEADS);
+    viewH = tl.clientHeight;
+    sx = tl.scrollLeft;
+    sy = tl.scrollTop;
+  }
+  $effect(() => {
+    if (!tl) return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(tl);
+    measure();
+    // Back where it was before a view switch.
+    tl.scrollLeft = store.timelineScroll.left;
+    tl.scrollTop = store.timelineScroll.top;
+    measure();
+    const onWheel = (e: WheelEvent) => wheel(e);
+    tl.addEventListener('wheel', onWheel, { passive: false });
+    return () => { ro.disconnect(); tl?.removeEventListener('wheel', onWheel); };
+  });
+  let frame = 0;
+  /** When the timeline last scrolled itself (follow, zoom, overview): a scroll not ours, while playing, lets go of the playhead. */
+  let ownScroll = 0;
+  function setScroll(left: number | null, top: number | null = null) {
+    if (!tl) return;
+    ownScroll = performance.now();
+    if (left !== null) tl.scrollLeft = Math.max(0, left);
+    if (top !== null) tl.scrollTop = Math.max(0, top);
+  }
+  function onScroll() {
+    if (store.playing && zoom.follow && tl && Math.abs(tl.scrollLeft - sx) > 1 && performance.now() - ownScroll > 250) zoom.follow = false;
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      if (!tl) return;
+      sx = tl.scrollLeft;
+      sy = tl.scrollTop;
+      store.timelineScroll = { left: sx, top: sy };
+    });
+  }
+
+  /** Scroll so `tick` sits `at` px into the lane viewport (after the DOM has the new width). */
+  async function scrollTickTo(tick: number, at: number) {
+    await tick_();
+    if (!tl) return;
+    setScroll((tick / BAR) * barPx - at);
+    measure();
+  }
+  /** Horizontal zoom by `factor`, keeping `tick` where it is on screen (default: the middle of the view). */
+  function zoomX(factor: number, anchorTick?: number, anchorPx?: number) {
+    const at = anchorPx ?? viewW / 2;
+    const t = anchorTick ?? ((sx + at) / barPx) * BAR;
+    zoom.barPx = Math.min(MAX_BAR_PX, Math.max(minPx, barPx * factor));
+    void scrollTickTo(t, at);
+  }
+  /** The row height tracks draw at now: the set one, or what fit gives them. */
+  function trackHeight(): number {
+    if (zoom.trackH) return zoom.trackH;
+    const l = area?.querySelector<HTMLElement>('.lane[data-lane]');
+    return l?.offsetHeight ?? 40;
+  }
+  function zoomY(factor: number) {
+    zoom.trackH = Math.round(Math.min(TRACK_H[1], Math.max(TRACK_H[0], trackHeight() * factor)));
+  }
+  function fit() {
+    zoom.barPx = null;
+    zoom.trackH = null;
+    if (tl) { setScroll(0, 0); measure(); }
+  }
+
+  /** ⌘/ctrl-wheel (and trackpad pinch) zooms across the bars at the pointer; ⌥-wheel sets track height. A plain wheel scrolls. */
+  function wheel(e: WheelEvent) {
+    if (!tl) return;
+    const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      const at = e.clientX - tl.getBoundingClientRect().left - HEADS;
+      if (at < 0) { zoomY(Math.exp(-dy * 0.004)); return; }
+      zoomX(Math.exp(-dy * 0.004), ((sx + at) / barPx) * BAR, at);
+      return;
+    }
+    if (e.altKey) {
+      e.preventDefault();
+      zoomY(Math.exp(-dy * 0.003));
+      return;
+    }
+  }
+
+  // Follow: while playing, page the view on when the playhead runs off its right edge.
+  $effect(() => {
+    const p = store.songTick;
+    if (p === null || !zoom.follow || !tl || viewW <= 0) return;
+    if (p < visTick.from || p > visTick.to - (viewW * 0.04 / barPx) * BAR) {
+      setScroll((p / BAR) * barPx - viewW * 0.1);
+    }
+  });
+
+  /** The cue moved off screen (arrows, Home, a marker, the agent): bring it into view. */
+  let lastCue = -1;
+  $effect(() => {
+    const c = store.cue;
+    if (c === lastCue || !tl || viewW <= 0) return;
+    lastCue = c;
+    if (store.songTick !== null) return;
+    if (c < visTick.from || c > visTick.to) setScroll((c / BAR) * barPx - viewW * 0.25);
+  });
+
+  /** The selected track's lane, scrolled into view when it changes (arrows, the mixer, the agent). */
+  $effect(() => {
+    const i = store.track;
+    if (!area || !tl) return;
+    const lane = area.querySelector<HTMLElement>(`[data-lane="${i}"]`);
+    if (!lane) return;
+    const top = lane.offsetTop - PINNED, bottom = lane.offsetTop + lane.offsetHeight - tl.clientHeight;
+    if (tl.scrollTop > top) setScroll(null, top);
+    else if (tl.scrollTop < bottom) setScroll(null, Math.min(top, bottom));
+  });
+
+  // ---------------------------------------------------------------- overview
+  let overview: HTMLElement | undefined = $state();
+  const rowsTotal = $derived(Math.max(1, store.project.tracks.length));
+  /** Visible tracks, from which lanes' rows intersect the scrolled viewport. */
+  const visRows = $derived.by(() => {
+    void sy; void viewH; void zoom.trackH; void store.autoShown; void store.project.tracks.length;
+    if (!area || !tl) return { from: 0, to: rowsTotal };
+    const top = tl.getBoundingClientRect().top + PINNED;
+    const bottom = tl.getBoundingClientRect().bottom;
+    let from = -1, to = -1;
+    area.querySelectorAll<HTMLElement>('[data-lane]').forEach((l) => {
+      const r = l.getBoundingClientRect();
+      const i = Number(l.dataset.lane);
+      if (r.bottom > top + 2 && r.top < bottom - 2) { if (from < 0) from = i; to = i + 1; }
+    });
+    return from < 0 ? { from: 0, to: rowsTotal } : { from, to };
+  });
+  const ovTotal = $derived(Math.max(songBars, bars) * BAR);
+  function overviewPointer(e: PointerEvent) {
+    if (e.button !== 0 || !overview || !tl) return;
+    const el = overview;
+    el.setPointerCapture(e.pointerId);
+    const r = el.getBoundingClientRect();
+    const tickOf = (x: number) => Math.max(0, Math.min(1, (x - r.left) / r.width)) * ovTotal;
+    const rowOf = (y: number) => Math.max(0, Math.min(1, (y - r.top) / r.height)) * rowsTotal;
+    const winW = visTick.to - visTick.from;
+    const inside = (() => { const t = tickOf(e.clientX); return t >= visTick.from && t <= visTick.to; })();
+    // Grab the window where it was caught; clicking outside it centres the view there.
+    const grab = inside ? tickOf(e.clientX) - visTick.from : winW / 2;
+    const rowGrab = rowOf(e.clientY) - visRows.from;
+    // Moving the view by hand while playing lets go of the playhead.
+    if (store.playing) zoom.follow = false;
+    const go = (ev: PointerEvent) => {
+      if (!tl) return;
+      let top: number | null = null;
+      if (rowsTotal > visRows.to - visRows.from) {
+        const lane = area?.querySelector<HTMLElement>(`[data-lane="${Math.max(0, Math.floor(rowOf(ev.clientY) - (inside ? rowGrab : (visRows.to - visRows.from) / 2)))}"]`);
+        if (lane) top = lane.offsetTop - PINNED;
+      }
+      setScroll(((tickOf(ev.clientX) - grab) / BAR) * barPx, top);
+    };
+    go(e);
+    el.onpointermove = (ev) => { if (ev.buttons) go(ev); };
+    el.onpointerup = () => { el.onpointermove = null; el.onpointerup = null; };
+  }
+  /** A region scrolled half off the left edge keeps its name in view, as long as there's room for it. */
+  const namePad = (r: { startTick: number; lengthTicks: number }) => {
+    const hidden = sx - (r.startTick / BAR) * barPx;
+    if (hidden <= 0) return null;
+    return `${Math.round(Math.min(hidden, (r.lengthTicks / BAR) * barPx - 48)) + 4}px`;
+  };
+  const fmtBar = (b: number) => `${Math.max(1, Math.floor(b) + 1)}`;
 
   let area: HTMLElement | undefined = $state();
   /** A region being dragged: shown at its preview place, written on release. */
@@ -242,6 +447,12 @@
       if (k === 'Backspace' || k === 'Delete') { store.deleteRegion(); return true; }
       if (k.toLowerCase() === 'l' && !e.altKey) { store.loopSelection(); return true; }
       if (e.metaKey || e.ctrlKey) {
+        if (e.code === 'Equal' || e.code === 'Minus') {
+          const f = e.code === 'Equal' ? 1 : -1;
+          if (e.shiftKey) zoomY(f > 0 ? 1.3 : 1 / 1.3); else zoomX(f > 0 ? 1.5 : 1 / 1.5);
+          return true;
+        }
+        if (e.code === 'Digit0') { fit(); return true; }
         const c = k.toLowerCase();
         if (c === 'd') { store.duplicateRegion(); return true; }
         if (c === 'c') { store.copyRegion(); return true; }
@@ -326,7 +537,8 @@
   /** The + TRACK / + GROUP row under the last track, while there is room for one. */
   const addRow = $derived(store.project.tracks.length < MAX_TRACKS ? ' 24px' : '');
   const groupColor = (i: number) => { const o = store.project.tracks[i]?.output; return o ? store.project.tracks.find((x) => x.id === o && x.group)?.color : undefined; };
-  const trackRows = $derived(store.project.tracks.map((t) => `minmax(26px, 1fr)${(store.autoShown[t.id] ?? []).map(() => ` ${AUTO_ROW}px`).join('')}`).join(' '));
+  const trackRow = $derived(zoom.trackH ? `${zoom.trackH}px` : 'minmax(26px, 1fr)');
+  const trackRows = $derived(store.project.tracks.map((t) => `${trackRow}${(store.autoShown[t.id] ?? []).map(() => ` ${AUTO_ROW}px`).join('')}`).join(' '));
   /** The open lane picker: which track, which lane it re-points (null: it adds one), and the button it hangs from. */
   let picker = $state<{ track: number; lane: AutoSel | null; anchor: DOMRect } | null>(null);
   function openPicker(e: MouseEvent, track: number, lane: AutoSel | null) {
@@ -422,7 +634,41 @@
   const loopShown = $derived(loopDrag ? { startTick: loopDrag.a, endTick: loopDrag.b, on: true } : loop);
 </script>
 
-<div class="tl">
+<div class="tlwrap">
+<div class="tlbar">
+  <div class="zoom" role="toolbar" aria-label="Timeline zoom">
+    <span class="zl" title="Bars across: ⌘-wheel or pinch over the lanes · ⌘= ⌘-">↔</span>
+    <button data-zoom-out-x title="Zoom out across (⌘-)" aria-label="Zoom out across" disabled={barPx <= minPx + 0.01} onclick={() => zoomX(1 / 1.5)}>−</button>
+    <button data-zoom-in-x title="Zoom in across (⌘=)" aria-label="Zoom in across" disabled={barPx >= MAX_BAR_PX} onclick={() => zoomX(1.5)}>+</button>
+    <span class="zl" title="Track height: ⌥-wheel, or ⌘-wheel over the track names · ⌘⇧= ⌘⇧-">↕</span>
+    <button data-zoom-out-y title="Shorter tracks (⌘⇧-)" aria-label="Shorter tracks" onclick={() => zoomY(1 / 1.3)}>−</button>
+    <button data-zoom-in-y title="Taller tracks (⌘⇧=)" aria-label="Taller tracks" onclick={() => zoomY(1.3)}>+</button>
+    <button class="fit" data-zoom-fit class:on={zoom.barPx === null && zoom.trackH === null} title="Fit the song to the pane (⌘0)" onclick={fit}>FIT</button>
+    <button class="follow" data-follow class:on={zoom.follow} aria-pressed={zoom.follow} title="Follow the playhead while playing (scrolling by hand lets go)" onclick={() => (zoom.follow = !zoom.follow)}>FOLLOW</button>
+  </div>
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="overview" bind:this={overview} data-overview onpointerdown={overviewPointer} title="The whole song: drag the window to move around, click to jump">
+    <svg viewBox={`0 0 ${ovTotal} ${rowsTotal}`} preserveAspectRatio="none" aria-hidden="true">
+      {#if loop.on}<rect class="ovloop" x={loop.startTick} y="0" width={loop.endTick - loop.startTick} height={rowsTotal} />{/if}
+      {#each store.project.tracks as t, i (t.id)}
+        {#each arr.lanes[i] ?? [] as r (r.id)}<rect x={r.startTick} y={i + 0.12} width={r.lengthTicks} height="0.76" fill={t.color} />{/each}
+      {/each}
+      {#each arr.markers as m (m.tick)}<line class="ovmk" x1={m.tick} x2={m.tick} y1="0" y2={rowsTotal} vector-effect="non-scaling-stroke" />{/each}
+      <line class="ovcue" x1={store.cue} x2={store.cue} y1="0" y2={rowsTotal} vector-effect="non-scaling-stroke" />
+      {#if playhead !== null}<line class="ovph" x1={playhead} x2={playhead} y1="0" y2={rowsTotal} vector-effect="non-scaling-stroke" />{/if}
+    </svg>
+    <span class="ovwin" data-overview-window style:left={`${(visTick.from / ovTotal) * 100}%`} style:width={`${(Math.min(visTick.to, ovTotal) - visTick.from) / ovTotal * 100}%`}
+      style:top={`${(visRows.from / rowsTotal) * 100}%`} style:height={`${((visRows.to - visRows.from) / rowsTotal) * 100}%`}></span>
+  </div>
+  <div class="where" data-where title="What's on screen">
+    <span>BARS <b>{fmtBar(visFrom)}–{Math.min(bars, Math.ceil(visTo))}</b> / {songBars}</span>
+    <span>TRACKS <b>{visRows.from + 1}–{visRows.to}</b> / {rowsTotal}</span>
+    {#if playhead !== null && (playhead < visTick.from || playhead > visTick.to)}
+      <button class="offscreen" data-playhead-off title="The playhead is off screen: show it" onclick={() => { zoom.follow = true; setScroll((playhead! / BAR) * barPx - viewW * 0.1); }}>{playhead < visTick.from ? '◂' : ''} ▶ {fmtBar(playhead / BAR)} {playhead > visTick.to ? '▸' : ''}</button>
+    {/if}
+  </div>
+</div>
+<div class="tl" bind:this={tl} onscroll={onScroll}>
   <div class="heads" style:grid-template-rows={`22px 18px 18px ${trackRows}${addRow}`}>
     <div class="corner">
       <button class="back" class:hot={store.overridden > 0 || store.grooveOnly} disabled={store.overridden === 0 && !store.grooveOnly} title={store.grooveOnly ? 'Only GROOVE is playing: bring the song in from POS, every track on its timeline' : 'Every track a GROOVE launch took over plays the timeline again'} onclick={() => store.backToTimeline()}>↩ BACK TO TIMELINE</button>
@@ -476,10 +722,11 @@
     {/if}
   </div>
 
-  <div class="area" bind:this={area} style:--bars={bars} data-total={total} style:grid-template-rows={`22px 18px 18px ${trackRows}${addRow}`}>
+  <div class="area" bind:this={area} style:--bars={bars} style:--grid={`${gridStep * barPx}px`} style:--major={`${gridStep * 4 * barPx}px`} style:--beat={beatPx ? `${beatPx}px` : null} class:beats={beatPx > 0}
+    style:width={`${bars * barPx}px`} data-total={total} data-bar-px={barPx} style:grid-template-rows={`22px 18px 18px ${trackRows}${addRow}`}>
     <div class="ruler" role="slider" tabindex="-1" aria-label="Song position: click to move, drag to set the loop" aria-valuemin={0} aria-valuemax={total} aria-valuenow={store.cue} onpointerdown={rulerPointer}>
       {#each Array.from({ length: bars / rulerStep }, (_, i) => i * rulerStep) as b (b)}
-        <span class="bn" class:major={b % 4 === 0} style:left={pct(b * BAR)}>{b + 1}</span>
+        <span class="bn" class:major={b % (rulerStep * 4) === 0} style:left={pct(b * BAR)}>{b + 1}</span>
       {/each}
       <button class="brace" class:off={!loopShown.on} style:left={pct(loopShown.startTick)} style:width={pct(loopShown.endTick - loopShown.startTick)}
         aria-label={`Loop ${loop.on ? 'on' : 'off'}`} title="Click: loop on/off · drag the ruler to set it" onpointerdown={(e) => e.stopPropagation()} onclick={() => store.toggleLoop()}></button>
@@ -524,9 +771,10 @@
           <button class="rg" class:selected={store.region?.id === r.id} class:missing={!clip} class:dragging={!!d}
             style:left={pct(shown.startTick)} style:width={pct(shown.lengthTicks)}
             aria-label={`${t.name} region ${clip?.name ?? 'empty slot'} at bar ${Math.floor(shown.startTick / BAR) + 1}`}
+            title={`${clip?.name ?? `slot ${r.slot + 1} empty`} · bars ${Math.round((shown.startTick / BAR + 1) * 100) / 100}–${Math.round((regionEnd(shown) / BAR + 1) * 100) / 100} (${Math.round((shown.lengthTicks / BAR) * 100) / 100} bar${shown.lengthTicks === BAR ? '' : 's'}) · ${t.name}`}
             data-menu onpointerdown={(e) => regionPointer(e, i, r)} onclick={(e) => e.stopPropagation()} oncontextmenu={(e) => regionMenu(e, i, r)}
             ondblclick={(e) => { e.stopPropagation(); store.setLayout((l) => ({ ...l, bottom: { ...l.bottom, open: true } })); store.focus = 'bottom'; }}>
-            <span class="rn">{clip?.name ?? `slot ${r.slot + 1} empty`}</span>
+            <span class="rn" style:padding-left={namePad(shown)}>{clip?.name ?? `slot ${r.slot + 1} empty`}</span>
             <svg class="notes" viewBox={`0 0 ${shown.lengthTicks} 1`} preserveAspectRatio="none" aria-hidden="true">
               {#each mk.loops as x (x)}<rect class="lp" x={x} y="0" width={shown.lengthTicks / 400} height="1" />{/each}
               {#each mk.notes as n, j (j)}<rect x={n.x} y={n.y * 0.86} width={n.w} height="0.14" />{/each}
@@ -568,15 +816,45 @@
     {#if playhead !== null}<span class="playhead" style:left={pct(playhead)}></span>{/if}
   </div>
 </div>
+</div>
 {#if picker}
   <ParamPicker {store} track={picker.track} lane={picker.lane} anchor={picker.anchor} onclose={() => { picker = null; autoSel = null; }} />
 {/if}
 
 <style>
-  /* Scrolls up and down when automation lanes make it taller than the pane; ruler, tempo and markers stay pinned. */
-  .tl { flex: 1; min-height: 0; display: flex; align-items: flex-start; overflow: hidden auto; overscroll-behavior: contain; font-family: var(--mono); font-size: 11px; user-select: none; }
-  .heads { width: 190px; flex-shrink: 0; display: grid; grid-template-columns: minmax(0, 1fr); min-height: 100%; border-right: 1px solid var(--line); }
-  .area { position: relative; flex: 1; min-width: 0; display: grid; min-height: 100%; overflow: clip; }
+  .tlwrap { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+  /* Zoom controls, the whole-song overview with the view's window on it, and what's on screen. */
+  .tlbar { flex-shrink: 0; display: flex; align-items: stretch; height: 30px; border-bottom: 1px solid var(--line); background: var(--ground); font-family: var(--mono); user-select: none; }
+  .zoom { width: 190px; flex-shrink: 0; box-sizing: border-box; display: flex; align-items: center; gap: 2px; padding: 0 5px; border-right: 1px solid var(--line); }
+  .zoom button { height: 18px; min-width: 18px; border: 0; border-radius: 2px; padding: 0 4px; background: #1C1C22; color: var(--muted); font: 800 10px var(--mono); }
+  .zoom button:hover:not(:disabled) { color: var(--text); background: #2A2A33; }
+  .zoom button:disabled { color: #3A3A44; }
+  .zoom .zl { color: #5A5A66; font: 800 10px var(--mono); padding: 0 1px 0 3px; }
+  .zoom .fit, .zoom .follow { font-size: 8.5px; letter-spacing: 0.04em; }
+  .zoom .fit { margin-left: 3px; }
+  .zoom .fit.on { color: var(--text); box-shadow: inset 0 0 0 1px #3A3A44; }
+  .zoom .follow.on { color: var(--cyan, #3DD6F5); box-shadow: inset 0 0 0 1px var(--cyan, #3DD6F5); }
+  .overview { position: relative; flex: 1; min-width: 0; margin: 3px 6px; background: #0A0A0C; border: 1px solid #1C1C22; border-radius: 2px; cursor: pointer; overflow: hidden; }
+  .overview svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .overview rect { opacity: 0.75; }
+  .overview .ovloop { fill: rgba(255, 107, 26, 0.12); opacity: 1; }
+  .overview .ovmk { stroke: #4A4A55; stroke-width: 1; }
+  .overview .ovcue { stroke: #8A8A96; stroke-width: 1; stroke-dasharray: 2 2; }
+  .overview .ovph { stroke: var(--text); stroke-width: 1.5; }
+  .ovwin { position: absolute; box-sizing: border-box; min-width: 4px; border: 1px solid var(--text); border-radius: 2px; background: rgba(255, 255, 255, 0.08); box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.35); cursor: grab; pointer-events: none; }
+  .where { flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 0 8px; font: 700 9px var(--mono); letter-spacing: 0.06em; color: #6A6A76; white-space: nowrap; }
+  .where b { color: var(--text); font-weight: 800; }
+  .offscreen { height: 18px; border: 0; border-radius: 2px; padding: 0 6px; background: var(--text); color: var(--ground); font: 800 9px var(--mono); animation: blink 1s steps(2) infinite; }
+  /* Scrolls both ways once zoom (or a long song, or automation lanes) makes it bigger than the pane: the track
+     names stay pinned left, ruler, tempo and markers stay pinned top. */
+  .tl { flex: 1; min-height: 0; display: flex; align-items: flex-start; overflow: auto; overscroll-behavior: contain; font-family: var(--mono); font-size: 11px; user-select: none; scrollbar-color: #3A3A44 #0C0C0F; }
+  .tl::-webkit-scrollbar { width: 10px; height: 10px; }
+  .tl::-webkit-scrollbar-track { background: #0C0C0F; }
+  .tl::-webkit-scrollbar-thumb { background: #3A3A44; border-radius: 5px; border: 2px solid #0C0C0F; }
+  .tl::-webkit-scrollbar-thumb:hover { background: #5A5A66; }
+  .tl::-webkit-scrollbar-corner { background: #0C0C0F; }
+  .heads { position: sticky; left: 0; z-index: 8; width: 190px; flex-shrink: 0; display: grid; grid-template-columns: minmax(0, 1fr); min-height: 100%; border-right: 1px solid var(--line); background: var(--ground); box-shadow: 4px 0 6px -4px rgba(0, 0, 0, 0.8); }
+  .area { position: relative; flex: none; display: grid; min-height: 100%; overflow: clip; }
   .heads > :nth-child(1), .ruler { position: sticky; top: 0; z-index: 5; }
   .heads > :nth-child(2), .tempo { position: sticky; top: 22px; z-index: 5; }
   .heads > :nth-child(3), .markers { position: sticky; top: 40px; z-index: 5; }
@@ -607,7 +885,7 @@
   .apick .pn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .apick .caret { color: #6A6A76; font-size: 8px; }
   .atag { position: absolute; left: 4px; top: 3px; z-index: 1; padding: 0 4px; border-radius: 2px; background: rgba(10, 10, 12, 0.8); color: var(--c); font: 800 8.5px/13px var(--mono); pointer-events: none; white-space: nowrap; }
-  .alane { position: relative; border-bottom: 1px solid #17171C; background: #0A0A0C; background-image: linear-gradient(90deg, #17171C 1px, transparent 1px); background-size: calc(100% / var(--bars)) 100%; cursor: crosshair; }
+  .alane { position: relative; border-bottom: 1px solid #17171C; background: #0A0A0C; background-image: linear-gradient(90deg, #17171C 1px, transparent 1px); background-size: var(--grid) 100%; cursor: crosshair; }
   .alane svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   .alane polyline { fill: none; stroke: var(--c); stroke-width: 2; }
   .ap { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; padding: 0; border: 2px solid var(--c); border-radius: 0; background: var(--ground); cursor: grab; z-index: 2; }
@@ -647,7 +925,7 @@
   .src.back { animation: blink 0.5s steps(2) infinite; }
   .m.on { background: var(--yellow); color: var(--ground); }
   @keyframes blink { 50% { opacity: 0.4; } }
-  .ruler { background: #0F0F12; border-bottom: 1px solid #1C1C22; cursor: text; }
+  .ruler { background: #0F0F12; border-bottom: 1px solid #1C1C22; cursor: text; overflow: hidden; }
   .bn { position: absolute; top: 5px; height: 14px; padding-left: 3px; border-left: 1px solid #2A2A32; font-size: 9px; color: #5A5A66; pointer-events: none; }
   .bn.major { color: var(--text); }
   .brace { position: absolute; top: 0; height: 5px; border: 0; padding: 0; border-radius: 0 0 2px 2px; background: var(--orange); cursor: pointer; }
@@ -655,7 +933,8 @@
   .markers { background: #0F0F12; border-bottom: 1px solid var(--line); overflow: hidden; }
   .mk { position: absolute; top: 2px; height: 14px; padding: 0 5px; border: 0; border-radius: 2px; background: #22222A; font: 800 9px var(--mono); white-space: nowrap; display: flex; align-items: center; }
   .mk:hover { background: #2E2E38; }
-  .lane { position: relative; border-bottom: 1px solid #17171C; background: #0C0C0F; background-image: linear-gradient(90deg, #1E1E25 1px, transparent 1px); background-size: calc(100% / var(--bars)) 100%; min-width: 0; }
+  .lane { position: relative; border-bottom: 1px solid #17171C; background: #0C0C0F; background-image: linear-gradient(90deg, #2A2A33 1px, transparent 1px), linear-gradient(90deg, #1E1E25 1px, transparent 1px); background-size: var(--major) 100%, var(--grid) 100%; min-width: 0; }
+  .beats .lane { background-image: linear-gradient(90deg, #2A2A33 1px, transparent 1px), linear-gradient(90deg, #1E1E25 1px, transparent 1px), linear-gradient(90deg, #141419 1px, transparent 1px); background-size: var(--major) 100%, var(--grid) 100%, var(--beat) 100%; }
   .lane.sel { background-color: #101014; }
   .lane.dim .rg { opacity: 0.4; }
   .rg { position: absolute; top: 3px; bottom: 3px; margin-right: 1px; border: 1px solid var(--c); border-radius: 2px; background: #16161B; padding: 0; overflow: hidden; display: flex; flex-direction: column; text-align: left; cursor: grab; min-width: 4px; }

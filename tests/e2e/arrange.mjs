@@ -43,7 +43,8 @@ try {
   const undo = () => ev(() => window.__wubl.undoCount);
   const menuItem = (label) => page.locator('[data-context-menu] [role=menuitem]', { hasText: label }).first();
   const menuChoice = (row, label) => page.locator(`[data-context-menu] [role=group][aria-label="${row}"] button`, { hasText: label }).first();
-  await ev(() => { const s = window.__wubl; s.usePreset('ARRANGE'); if (s.playing) s.togglePlay(); });
+  // Zoomed all the way out: the whole song across the pane, so the clicks below land by bar.
+  await ev(() => { const s = window.__wubl; s.usePreset('ARRANGE'); if (s.playing) s.togglePlay(); s.timelineZoom.barPx = 0.5; });
   await page.waitForTimeout(400);
 
   // ---------------------------------------------------------------- tempo row

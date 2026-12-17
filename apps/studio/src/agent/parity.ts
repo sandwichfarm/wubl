@@ -77,6 +77,7 @@ export const PARITY: readonly ParityRow[] = [
   { area: 'Timeline', action: 'Set the cue', human: 'click the ruler, ← →, HOME', tool: 'timeline.cue' },
   { area: 'Timeline', action: 'Seek while playing', human: 'click the ruler, markers', tool: 'timeline.seek' },
   { area: 'Timeline', action: 'Back to timeline (all)', human: '↩ BACK TO TIMELINE', tool: 'timeline.back_to_timeline' },
+  { area: 'Timeline', action: 'Zoom, scroll, overview, follow the playhead', human: '⌘-wheel / pinch, ⌥-wheel, ⌘= ⌘- ⌘0, FIT, FOLLOW, the overview strip', why: 'a view of the song, not an edit: the agent reads positions by bar (get_timeline)' },
   { area: 'Timeline', action: 'Back to timeline (one track)', human: 'TL badge, menu', tool: 'track.back_to_timeline' },
   // tracks
   { area: 'Tracks', action: 'Select a track', human: 'click a header', tool: 'select' },
