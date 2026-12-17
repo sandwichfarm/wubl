@@ -5,6 +5,8 @@
 // DRY RUN, one batch signature, then one relay refusing (pow) and one Blossom server dropping a file → PARTIAL,
 // RETRY, IGNORE AND FINISH → PUBLISHED; a modified preset is MODIFIED with 1 TO PUBLISH; LATER leaves a job in the
 // queue drawer (⌘⇧U) and status chip; while the transport plays the signer is a toast, not a modal.
+// FOLLOWS reads a followed author's own 10002 relay that is not in settings (and never asks a relay nobody lists);
+// a fresh browser profile finds the published module in DISCOVER, ADDs it and loads it from the local Blossom server.
 // Any request or WebSocket off 127.0.0.1/localhost is aborted and fails the run. Never opens a visible window.
 // Screenshots: docs/screenshots/nostr/*.png at 1440 × 900 (DPR 2, or DPR 1 when a file would reach 600 KB).
 //
@@ -42,7 +44,7 @@ const addressOf = (e) => e.kind === 0 || e.kind === 3 || (e.kind >= 10000 && e.k
   : e.kind >= 30000 && e.kind < 40000 ? `${e.kind}:${e.pubkey}:${e.tags.find((t) => t[0] === 'd')?.[1] ?? ''}` : null;
 
 async function relay(name) {
-  const r = { name, events: [], refuse: null, rateLimitOnce: new Set(), received: [], unknown: [] };
+  const r = { name, events: [], refuse: null, rateLimitOnce: new Set(), received: [], unknown: [], reqs: [], connections: 0 };
   r.store = (e) => {
     const a = addressOf(e);
     if (a) { const old = r.events.find((x) => addressOf(x) === a); if (old && old.created_at > e.created_at) return; r.events = r.events.filter((x) => addressOf(x) !== a); }
@@ -52,6 +54,7 @@ async function relay(name) {
   await new Promise((res) => wss.on('listening', res));
   const subs = new Set();
   wss.on('connection', (ws) => {
+    r.connections++;
     const mine = new Map();
     ws.on('close', () => { for (const s of mine.values()) subs.delete(s); });
     ws.on('message', (raw) => {
@@ -59,6 +62,7 @@ async function relay(name) {
       const [verb, ...rest] = msg;
       if (verb === 'REQ') {
         const [id, ...filters] = rest;
+        r.reqs.push(...filters);
         const found = r.events.filter((e) => filters.some((f) => matches(f, e))).sort((a, b) => b.created_at - a.created_at);
         const limit = Math.min(...filters.map((f) => f.limit ?? Infinity));
         for (const e of found.slice(0, limit)) ws.send(JSON.stringify(['EVENT', id, e]));
@@ -84,7 +88,7 @@ async function relay(name) {
 
 // ---------------------------------------------------------------- a local Blossom server (BUD-01/02/11)
 async function blossom(name, owner) {
-  const b = { name, blobs: new Map(), puts: [], refused: [], hang: null, dropped: 0 };
+  const b = { name, blobs: new Map(), puts: [], refused: [], hang: null, dropped: 0, gets: [] };
   const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, HEAD, PUT, OPTIONS',
     'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-SHA-256', 'Access-Control-Expose-Headers': 'X-Reason' };
   const refuse = (res, status, reason) => { b.refused.push(reason); res.writeHead(status, { ...cors, 'X-Reason': reason }); res.end(); };
@@ -92,6 +96,7 @@ async function blossom(name, owner) {
     if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
     const sha = req.url.slice(1).split(/[.?]/)[0];
     if (req.method === 'HEAD' || req.method === 'GET') {
+      if (req.method === 'GET') b.gets.push(sha);
       const blob = b.blobs.get(sha);
       res.writeHead(blob ? 200 : 404, { ...cors, ...(blob ? { 'Content-Length': blob.bytes.length, 'Content-Type': blob.type } : {}) });
       return res.end(req.method === 'GET' && blob ? blob.bytes : undefined);
@@ -155,6 +160,20 @@ const works = (p) => [
 seed(relayA, ...works(alice));
 seed(relayB, ...works(bob));
 
+// ---------------------------------------------------------------- FOLLOWS proof: outbox relays outside the settings
+// carol lists relay C (not a bootstrap/settings relay) as her only write relay (10002 on A and B); her works are only
+// on C. dave has no 10002 and his works are only on relay D. Both are followed. FOLLOWS must find carol through her
+// 10002 (relay C gets an authors REQ for her) and cannot find dave (relay D is never asked). Loopback hints count
+// only with allowPrivateHints, which the e2e settings turn on (the browser fence is unchanged).
+const carol = person('carol'), dave = person('dave');
+const [relayC, relayD] = await Promise.all([relay('C'), relay('D')]);
+for (const r of relays) {
+  seed(r, profile(carol), profile(dave), writes(carol, [relayC.url]),
+    me.sign({ kind: 3, created_at: now() - 30, tags: [['p', alice.pk], ['p', bob.pk], ['p', carol.pk], ['p', dave.pk]], content: '' }));
+}
+seed(relayC, ...works(carol));
+seed(relayD, ...works(dave));
+
 // ---------------------------------------------------------------- the e2e build, and the production build stays clean
 mkdirSync(SHOTS, { recursive: true });
 const built = spawnSync('pnpm', ['--filter', '@wubl/studio', 'exec', 'vite', 'build', '--mode', 'e2e', '--outDir', E2E_DIST, '--emptyOutDir', '--logLevel', 'error'], { cwd: root, stdio: 'inherit' });
@@ -184,7 +203,7 @@ const watch = (p) => {
   p.on('console', (m) => { if (m.type() === 'error' && !/status of 404|ERR_EMPTY_RESPONSE/.test(m.text())) console.log(`INFO  console: ${m.text().slice(0, 200)}`); });
   p.on('worker', (w) => { if (OFFSITE.test(w.url())) offsite.push(`worker ${w.url()}`); });
 };
-const settingsFor = (pk) => ({ key: `wubl:nostr:settings:${pk}`, value: JSON.stringify({ version: 1, values: { relays: [relayA.url, relayB.url] } }) });
+const settingsFor = (pk) => ({ key: `wubl:nostr:settings:${pk}`, value: JSON.stringify({ version: 1, values: { relays: [relayA.url, relayB.url], allowPrivateHints: true } }) });
 
 const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] });
 const newContext = async (dpr = 2) => {
@@ -301,6 +320,23 @@ try {
     await page.waitForTimeout(400);
     check('the detail counts the author\'s own relay', Number(await page.locator('[data-nostr-discover-found]').first().getAttribute('data-nostr-discover-found')) >= 1);
     await shot(page, '04-discover-follows.png');
+    await page.keyboard.press('Escape');
+  });
+
+  // ------------------------------------------------------------ FOLLOWS proof: a followed author's own relay (10002)
+  await step('FOLLOWS reads outbox relays', async () => {
+    await page.keyboard.press('Meta+Shift+D');
+    await page.locator('[data-nostr-discover]').waitFor();
+    await page.locator('[data-nostr-discover-source="following"]').click();
+    const found = await until(page, () => [...document.querySelectorAll('[data-nostr-discover-row]')].some((r) => /CAROL VERB/i.test(r.textContent ?? '')), null, 20000);
+    await page.waitForTimeout(800);
+    const rows = (await page.locator('[data-nostr-discover-row]').allInnerTexts()).join(' | ');
+    const asked = relayC.reqs.filter((f) => f.authors?.includes(carol.pk) && f.kinds?.some((k) => k === kinds.module || k === kinds.manifest));
+    check("FOLLOWS: relay C (only in carol's 10002, not in settings) got an authors REQ for her items", asked.length >= 1 && ![relayA.url, relayB.url].includes(relayC.url),
+      `${relayC.reqs.length} REQ filters, ${asked.length} for carol's items`);
+    check("FOLLOWS: carol's module, which lives only on relay C, is listed", found && /CAROL VERB/i.test(rows), rows.slice(0, 160));
+    check('FOLLOWS: dave (no 10002, works only on relay D) is not listed', !/DAVE VERB|DAVE WARM/i.test(rows), rows.slice(0, 160));
+    check('FOLLOWS: relay D got no REQ and no connection', relayD.reqs.length === 0 && relayD.connections === 0, `${relayD.reqs.length} REQs, ${relayD.connections} connections`);
     await page.keyboard.press('Escape');
   });
 
@@ -465,10 +501,58 @@ try {
   });
 
   await ctx.close();
+
+  // ------------------------------------------------------------ load-back: the published module in a fresh profile
+  // A new browser context (empty IndexedDB and localStorage: nothing local to fall back on) signs in as someone else,
+  // finds the module written in the first profile under DISCOVER GLOBAL and ADDs it. The host resolves its naddr,
+  // fetches index.html from the manifest's own Blossom server, checks the hash and the module says hello.
+  await step('load-back in a fresh profile', async () => {
+    const listener = person('listener');
+    for (const r of relays) seed(r, profile(listener));
+    const fresh = await newContext();
+    await fresh.addInitScript((s) => { try { if (!localStorage.getItem(s.key)) localStorage.setItem(s.key, s.value); } catch { /* sandboxed frames */ } }, settingsFor(listener.pk));
+    const p2 = await fresh.newPage(); watch(p2); current = p2;
+    try {
+      check('load-back: the studio boots in a fresh profile', await boot(p2));
+      const sha = moduleKind?.slice(7);
+      await p2.locator('[data-nostr-signin-open]').first().click();
+      await p2.locator('[data-nostr-adapter="key"]').click();
+      await p2.locator('[data-nostr-field="key"]').fill(nsecEncode(listener.sk));
+      await p2.locator('[data-nostr-field="password"]').fill('correct horse battery');
+      await p2.locator('[data-nostr-field="confirm"]').fill('correct horse battery');
+      await p2.locator('[data-nostr-action="save"]').click();
+      await p2.locator('[data-nostr-account]').waitFor({ timeout: 20000 });
+      await p2.locator('[data-nostr-close]').first().click();
+      await p2.keyboard.press('Meta+Shift+D');
+      await p2.locator('[data-nostr-discover]').waitFor();
+      await p2.locator('[data-nostr-discover-source="global"]').click();
+      const listed = await until(p2, () => [...document.querySelectorAll('[data-nostr-discover-row][data-kind="modules"]')].some((r) => /SOFTLP/i.test(r.textContent ?? '')), null, 20000);
+      check('load-back: DISCOVER GLOBAL lists the published module', listed, (await p2.locator('[data-nostr-discover-row]').allInnerTexts()).join(' | ').slice(0, 160));
+      const getsA = blossomA.gets.length, getsB = blossomB.gets.length;
+      await p2.locator('[data-nostr-discover-row][data-kind="modules"]').filter({ hasText: /SOFTLP/i }).first().click();
+      await p2.locator('[data-nostr-discover-add]').click({ timeout: 10000 });
+      const settled = await until(p2, () => { const n = document.querySelector('[data-nostr-discover-note]'); return !!n && !/checking/i.test(n.textContent ?? ''); }, null, 30000);
+      const note = await p2.locator('[data-nostr-discover-note]').first();
+      const noteText = settled ? await note.innerText() : 'no note';
+      const bad = settled ? await note.evaluate((n) => n.classList.contains('bad')) : true;
+      const load = await p2.evaluate(() => ({ phase: window.__wubl.load?.phase, msg: window.__wubl.load?.msg }));
+      check('load-back: ADD loads it through the host (hello received, no error note)', settled && !bad && load.phase === 'ok', `${load.phase}: ${noteText.slice(0, 120)}`);
+      const placed = await p2.evaluate(() => window.__wubl.project.tracks.some((t) => [t.instrument, ...t.effects].some((d) => d?.kind?.startsWith('naddr1'))));
+      check('load-back: the module sits on a track by its naddr', placed);
+      const manifest = relayA.events.find((e) => e.pubkey === me.pk && e.kind === kinds.manifest);
+      const servers = manifest?.tags.filter((t) => t[0] === 'server').map((t) => t[1]) ?? [];
+      check('load-back: the manifest is complete NIP-5D (one x, title, description, the job\'s Blossom servers)',
+        manifest?.tags.filter((t) => t[0] === 'x').length === 1 && manifest.tags.some((t) => t[0] === 'title') && !!manifest.content.trim()
+          && [blossomA.url, blossomB.url].every((u) => servers.includes(u)), JSON.stringify(manifest?.tags ?? []).slice(0, 200));
+      const gets = [...blossomA.gets.slice(getsA), ...blossomB.gets.slice(getsB)];
+      check("load-back: index.html came from the local Blossom server named in the manifest", !!sha && gets.includes(sha), `${gets.length} GETs`);
+      await shot(p2, '16-load-back-fresh-profile.png');
+    } finally { await fresh.close(); }
+  });
 } finally {
   await browser.close();
   server.kill();
-  for (const x of [relayA, relayB, blossomA, blossomB]) x.close();
+  for (const x of [relayA, relayB, relayC, relayD, blossomA, blossomB]) x.close();
 }
 
 const unknown = [...new Set(relays.flatMap((r) => r.unknown))];
