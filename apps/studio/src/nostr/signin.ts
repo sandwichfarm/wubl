@@ -171,13 +171,28 @@ export interface SessionOptions {
   storage?: StorageLike | null;
 }
 
+/**
+ * e2e builds only (tests/e2e/nostr.mjs): pair on the test's local relay instead of the public pairing relays.
+ * `import.meta.env.MODE` is replaced at build time, so a production build drops this.
+ */
+function e2ePairingRelays(): string[] | undefined {
+  if (import.meta.env.MODE !== 'e2e') return undefined;
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem('wubl:e2e:pairing-relays') ?? 'null');
+    return Array.isArray(v) && v.length && v.every(x => typeof x === 'string') ? v : undefined;
+  } catch { return undefined; }
+}
+
 /** The adapters this runtime offers, in the order the dialog ranks them from. */
 export async function adaptersFor({ desktop, keys }: Pick<SessionOptions, 'desktop' | 'keys'>): Promise<Adapter[]> {
   const mode = keyMode(desktop, !!keys && await keys.available().catch(() => false));
   const all: Record<string, () => Adapter> = {
     extension: () => extension(),
     passkey: () => passkey(),
-    remote: () => remote({ label: 'Signer on your phone', note: 'Amber, Primal, nsec.app: scan a code or paste bunker://' }),
+    remote: () => {
+      const relays = e2ePairingRelays();
+      return remote({ label: 'Signer on your phone', note: 'Amber, Primal, nsec.app: scan a code or paste bunker://', ...(relays ? { relays } : {}) });
+    },
     [KEY_ADAPTER]: () => mode === 'keystore' ? keystoreKey(keys!) : passphraseKey(desktop),
     readonly: () => readonly(),
   };
