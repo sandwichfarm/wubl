@@ -28,6 +28,8 @@ export interface ProjectSources {
   paramsHash?(kind: string): string | undefined;
   /** Display title of a built-in module. */
   title?(kind: string): string | undefined;
+  /** The module's own role (built-in registry, else its hello as seen on this device); outside a song this is all there is. */
+  role?(kind: string): Role | undefined;
 }
 
 const LOCAL = /^sha256:([0-9a-f]{64})$/;
@@ -175,7 +177,7 @@ export async function projectInput(p: Project, projectId: string, src: ProjectSo
     const module = LOCAL.test(kind) ? 'wubl:' + kind : 'wubl:device:' + kind;
     for (const [name, params] of Object.entries(src.userPresets(kind))) {
       const preset: Preset = { format: 'wubl.preset/1', module, params };
-      presets.push({ moduleKind: rootKind.get(kind) ?? kind, name, role: role.get(kind) ?? 'effect', params: src.paramsHash?.(kind) ?? contentHash(Object.keys(params).sort()), preset });
+      presets.push({ moduleKind: rootKind.get(kind) ?? kind, name, role: role.get(kind) ?? src.role?.(kind) ?? 'effect', params: src.paramsHash?.(kind) ?? contentHash(Object.keys(params).sort()), preset });
     }
   }
 
@@ -218,12 +220,12 @@ export async function libraryInput(src: ProjectSources, lists: LibraryLists): Pr
     if (!cur || (f.m.at ?? 0) > (cur.m.at ?? 0)) heads.set(root, f);
   }
   const modules: NonNullable<ProjectAssetsInput['modules']> = [];
-  for (const { sha, m, line } of heads.values()) {
+  for (const { kind, sha, m, line } of heads.values()) {
     const root = line.at(-1)!;
     const d = slug(root.title + '-' + root.hex.slice(0, 8));
     const bytes = utf8(m.html);
     modules.push({
-      source: 'local', sha, root: root.hex, ...(line.length > 1 ? { aliases: line.map(v => v.hex) } : {}), title: m.title, role: 'effect', d,
+      source: 'local', sha, root: root.hex, ...(line.length > 1 ? { aliases: line.map(v => v.hex) } : {}), title: m.title, role: src.role?.(kind) ?? 'effect', d,
       manifest: (owner): UnsignedEvent => ({ pubkey: owner, kind: 35129, created_at: Math.floor(Date.now() / 1000), content: '',
         tags: [['d', d], ['x', sha], ['title', m.title]] }),
       files: [{ path: 'index.html', mime: 'text/html', bytes }],
@@ -242,7 +244,7 @@ export async function libraryInput(src: ProjectSources, lists: LibraryLists): Pr
     const module = LOCAL.test(kind) ? 'wubl:' + kind : 'wubl:device:' + kind;
     for (const [name, params] of Object.entries(src.userPresets(kind))) {
       const preset: Preset = { format: 'wubl.preset/1', module, params };
-      presets.push({ moduleKind: rootKind.get(kind) ?? kind, name, role: 'effect', params: src.paramsHash?.(kind) ?? contentHash(Object.keys(params).sort()), preset });
+      presets.push({ moduleKind: rootKind.get(kind) ?? kind, name, role: src.role?.(kind) ?? 'effect', params: src.paramsHash?.(kind) ?? contentHash(Object.keys(params).sort()), preset });
     }
   }
   return { projectId: 'library', title: 'library', song: [], modules, samples, presets, missing };

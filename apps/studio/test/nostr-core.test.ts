@@ -166,7 +166,8 @@ describe('assets', () => {
     expect(assets.map(a => a.key)).toEqual(['builtin:keys', 'address:33570:' + 'b'.repeat(64) + ':torus', 'sample:dust', 'preset:keys:WARM', 'song:tram']);
     const song = assets.at(-1)!;
     expect(song.files.map(f => f.path)).toEqual(['project.json']);
-    expect(song.dependsOn).toEqual(['sample:dust', 'preset:keys:WARM']);
+    // The song names what it plays; the user's presets for its modules go on their own.
+    expect(song.dependsOn).toEqual(['sample:dust']);
     expect(assets[0]!.build(pubkey)).toEqual([]);
     for (const a of assets.slice(2)) expect(a.build(pubkey, 1_800_000_000)).toHaveLength(1);
     expect(assets[2]!.build(pubkey)[0]!.kind).toBe(33575);

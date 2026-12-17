@@ -354,11 +354,11 @@ Given('a studio project with a module written here, a sample and a preset', asyn
   w(state).assets = await projectAssets(input);
 });
 When('I publish the project', state => publish(state, w(state).assets));
-Then('the song event links the module, the sample and the preset', state => {
+Then('the song event links the module and the sample, not the preset', state => {
   const s = w(state);
   const song = s.h!.relays.sends.find(x => x.event.kind === 33572)!.event;
   const markers = song.tags.filter(t => t[0] === 'a').map(t => t[3]).sort();
-  expect(markers).toEqual(['module', 'preset', 'sample']);
+  expect(markers).toEqual(['module', 'sample']);
   for (const t of song.tags.filter(t => t[0] === 'a')) expect(s.h!.relays.sends.some(x => x.ok && t[1] === x.event.kind + ':' + x.event.pubkey + ':' + x.event.tags.find(d => d[0] === 'd')![1])).toBe(true);
   expect(song.tags).toContainEqual(['i', 'wubl:device:keys']);
 });

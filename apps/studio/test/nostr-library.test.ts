@@ -47,6 +47,25 @@ describe('EVERYTHING OF MINE: what this browser keeps', () => {
     expect(key(lib, 'preset')).toBe(key(fromSong, 'preset'));
   });
 
+  it('an instrument preset kept outside the song reads the same as in the song: published there, not MODIFIED here', async () => {
+    const p = emptyProject('tram');
+    // K2 plays as the track's instrument in the song; outside a song only its hello says so.
+    const song = { ...p, tracks: p.tracks.map((t, i) => i === 0 ? { ...t, instrument: { id: 'i', kind: K2, params: {} } } : t) };
+    const fromSong = await projectAssets(await projectInput(song, 'tram', sources()));
+    const published = fromSong.find(a => a.kind === 'preset')!;
+    for (const role of [undefined, 'instrument' as const]) {
+      const src = { ...sources(), role: () => role };
+      const lib = await projectAssets(await libraryInput(src, { modules: [K1, K2], samples: [], presetKinds: [K2] }));
+      const preset = lib.find(a => a.kind === 'preset')!;
+      expect(preset.key).toBe(published.key);
+      expect(preset.contentHash).toBe(published.contentHash);
+    }
+    // The event itself carries the module's own role when it is known.
+    const known = await projectAssets(await libraryInput({ ...sources(), role: () => 'instrument' }, { modules: [K1, K2], samples: [], presetKinds: [K2] }));
+    const tags = known.find(a => a.kind === 'preset')!.build('f'.repeat(64), 1)[0]!.tags;
+    expect(tags.some(t => t.includes('role:instrument'))).toBe(true);
+  });
+
   it('a clip that sits in several slots is one item (scenes share it), so plan rows keep unique keys', async () => {
     const p = emptyProject('tram');
     const clip = { id: 'riff', name: 'RIFF', lengthTicks: 96, notes: [{ tick: 0, dur: 24, pitch: 60, vel: 100 }] };

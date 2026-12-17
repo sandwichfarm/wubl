@@ -70,7 +70,8 @@ describe('project assets', () => {
     const songAsset = assets.at(-1)!;
     const e = songAsset.build(pubkey, 1_800_000_000)[0]!;
     const links = e.tags.filter(t => t[0] === 'a').map(t => [t[1]!.split(':')[0], t[3]]);
-    expect(links).toEqual(expect.arrayContaining([['33570', 'module'], ['33575', 'sample'], ['33571', 'preset']]));
+    expect(links).toEqual(expect.arrayContaining([['33570', 'module'], ['33575', 'sample']]));
+    expect(links.some(l => l[1] === 'preset')).toBe(false); // presets go on their own, never locked in by the song
     expect(links.filter(l => l[1] === 'module')).toHaveLength(2);
     expect(e.tags).toContainEqual(['i', 'wubl:device:reverb']);
     const sample = assets.find(a => a.kind === 'sample')!;

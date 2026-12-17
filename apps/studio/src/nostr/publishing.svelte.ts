@@ -393,8 +393,10 @@ async function defaultLibrary(): Promise<LibraryLists> {
 }
 
 async function defaultSources(): Promise<ProjectSources> {
-  const [modules, samples, presets] = await Promise.all([import('../modules.ts'), import('../samples.ts'), import('../presets.ts')]);
-  return { loadModule: modules.loadLocalModule, getSample: samples.getSample, sampleInfo: samples.sampleInfo, userPresets: presets.userPresets };
+  const [modules, samples, presets, roles, devices] = await Promise.all([import('../modules.ts'), import('../samples.ts'), import('../presets.ts'), import('./roles.ts'), import('../generated/devices.ts')]);
+  const builtIn = new Map(devices.BUNDLED_DEVICES.map(d => [d.id, d.role]));
+  return { loadModule: modules.loadLocalModule, getSample: samples.getSample, sampleInfo: samples.sampleInfo, userPresets: presets.userPresets,
+    role: kind => builtIn.get(kind) ?? roles.rememberedRole(kind) };
 }
 
 export type { Publishing };

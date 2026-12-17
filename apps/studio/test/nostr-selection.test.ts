@@ -9,14 +9,15 @@ const items = [
   it_('preset:fx:SOFT', 'preset', { dependsOn: ['module:fx'] }),
   it_('clip:b', 'clip', { dependsOn: ['sample:dust'] }),
   it_('module:keys', 'module', { send: false }),
-  it_('song:tram', 'song', { dependsOn: ['module:fx', 'sample:dust', 'preset:fx:SOFT', 'clip:b', 'module:keys'], files: [{ sha256: 'c', size: 48_000 }] }),
+  it_('song:tram', 'song', { dependsOn: ['module:fx', 'sample:dust', 'clip:b', 'module:keys'], files: [{ sha256: 'c', size: 48_000 }] }),
 ];
 
 describe('Publish window selection', () => {
   it('ticks everything that would send; the song locks in the parts it names', () => {
     const s = selectionOf(items, new Set());
     expect([...s.ticked].sort()).toEqual(['clip:b', 'module:fx', 'preset:fx:SOFT', 'sample:dust', 'song:tram']);
-    expect([...s.locked.keys()].sort()).toEqual(['module:fx', 'preset:fx:SOFT', 'sample:dust']);
+    expect([...s.locked.keys()].sort()).toEqual(['module:fx', 'sample:dust']);
+    expect(s.locked.has('preset:fx:SOFT')).toBe(false); // the song never names presets: untick one to keep it
     expect(s.locked.get('sample:dust')).toBe('song:tram');
     expect(s.locked.has('clip:b')).toBe(false); // clips point at the song, the song does not name them
     expect(s.locked.has('module:keys')).toBe(false); // published: nothing to send

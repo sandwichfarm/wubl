@@ -17,8 +17,8 @@ export interface SelectableItem {
   events: number;
 }
 
-/** What the song's own event names (`a` links): modules, samples and presets. Clips point at the song instead. */
-const SONG_NAMES: ReadonlySet<AssetKind> = new Set(['module', 'sample', 'preset']);
+/** What the song's own event names (`a` links): modules and samples. Clips point at the song instead; presets go on their own. */
+const SONG_NAMES: ReadonlySet<AssetKind> = new Set(['module', 'sample']);
 
 /** The keys a ticked item takes with it: the song names its linked parts; a part names what it depends on. */
 export function namesOf(item: SelectableItem, byKey: ReadonlyMap<string, SelectableItem>): string[] {

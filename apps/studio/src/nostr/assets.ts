@@ -46,6 +46,11 @@ export function canonical(value: unknown): string {
   return JSON.stringify(value ?? null);
 }
 export const contentHash = (value: unknown) => hex(utf8(canonical(value)));
+/**
+ * A preset's content: its name, module, parameter interface and values. Not its role, which only files it under
+ * instrument or effect and is guessed outside a song: a preset read in a song and in EVERYTHING OF MINE is the same preset.
+ */
+export const presetHash = ({ role: _role, ...rest }: { role?: unknown } & Record<string, unknown>) => contentHash(rest);
 
 /** Hash in ≤ 256 KiB slices, yielding between them, so a large WAV never blocks the main thread (DESIGN rule 5). */
 export async function hashChunked(bytes: Uint8Array, chunk = 256 * 1024): Promise<string> {
@@ -143,7 +148,7 @@ export async function projectAssets(input: ProjectAssetsInput): Promise<Asset[]>
   for (const p of input.presets ?? []) {
     const dep = parts.find(a => a.kind === 'module' && !a.builtIn && !a.fromOthers && p.preset.module === 'wubl:sha256:' + a.contentHash);
     parts.push({
-      key: assetKey.preset(p.moduleKind, p.name), kind: 'preset', title: p.name, contentHash: contentHash(p), dependsOn: dep ? [dep.key] : [], files: [],
+      key: assetKey.preset(p.moduleKind, p.name), kind: 'preset', title: p.name, contentHash: presetHash(p), dependsOn: dep ? [dep.key] : [], files: [],
       build: (owner, createdAt) => [item(owner, { type: 'preset', d: slug(p.moduleKind + '-' + p.name), title: p.name, role: p.role, params: p.params, preset: p.preset }, createdAt)],
     });
   }
@@ -152,7 +157,9 @@ export async function projectAssets(input: ProjectAssetsInput): Promise<Asset[]>
   const song: Asset = {
     key: assetKey.song(input.projectId), kind: 'song', title: input.title,
     contentHash: contentHash(bundle.map(b => [b.ref.path, b.ref.x])),
-    dependsOn: parts.filter(p => !p.builtIn && !p.fromOthers).map(p => p.key),
+    // The song names the parts it plays (modules, samples) and the clips made in it point back at it. The user's
+    // presets for its modules are theirs to publish or not: the song plays its own parameter values, never a preset.
+    dependsOn: parts.filter(p => !p.builtIn && !p.fromOthers && p.kind !== 'preset').map(p => p.key),
     files: bundle.map(b => b.asset),
     build(owner, createdAt) {
       return [item(owner, { type: 'song', d: songD, title: input.title, files: bundle.map(b => b.ref),
@@ -162,10 +169,10 @@ export async function projectAssets(input: ProjectAssetsInput): Promise<Asset[]>
   return [...parts, song];
 }
 
-const MARKER: Partial<Record<AssetKind, Marker>> = { module: 'module', sample: 'sample', preset: 'preset' };
+const MARKER: Partial<Record<AssetKind, Marker>> = { module: 'module', sample: 'sample' };
 
 /**
- * The song's `a` links to the parts it uses (works.md: `a … module`, `a … sample`, `a … preset`), taken from each
+ * The song's `a` links to the parts it plays (works.md: `a … module`, `a … sample`; not the user's presets), taken from each
  * part's own last event so the coordinate always matches what is published. Clips point the other way (`source`).
  */
 export function partLinks(parts: readonly Asset[], owner: string): Link[] {

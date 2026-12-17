@@ -39,6 +39,6 @@ Feature: Publish a song
   Scenario: a studio song names the parts it uses
     Given a studio project with a module written here, a sample and a preset
     When I publish the project
-    Then the song event links the module, the sample and the preset
+    Then the song event links the module and the sample, not the preset
     And each file is uploaded once per server
     And the song is PUBLISHED
