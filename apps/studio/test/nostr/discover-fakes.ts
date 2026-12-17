@@ -13,7 +13,7 @@ export function person(name: string) {
   const sign = (e: UnsignedEvent): NostrEvent => finalizeEvent(structuredClone(e), sk);
   return {
     name, pk, sign,
-    profile: (createdAt = now) => sign({ pubkey: pk, kind: kinds.profile, created_at: createdAt, tags: [], content: JSON.stringify({ name }) }),
+    profile: (createdAt = now, extra: Record<string, unknown> = {}) => sign({ pubkey: pk, kind: kinds.profile, created_at: createdAt, tags: [], content: JSON.stringify({ name, ...extra }) }),
     follows: (others: { pk: string }[], createdAt = now) => sign(follows(pk, others.map((o) => o.pk), createdAt)),
     writes: (relays: string[], createdAt = now) => sign(relayList(pk, { read: [], write: relays }, createdAt)),
     /** A module listing (33570) pointing at its NIP-5D manifest by address. */

@@ -7,6 +7,7 @@
   import { library, openId, openProject, startProject } from '../library.ts';
   import { when, type ProjectInfo } from '../projects.ts';
   import Chip from './Chip.svelte';
+  import Avatar from './Avatar.svelte';
   import { openSettings } from '../settings/live.svelte.ts';
   import MidiLearn from './MidiLearn.svelte';
   import { midiUi, setMidiLearn } from './midi-ui.svelte.ts';
@@ -181,7 +182,7 @@
     <button class="icon disc" class:on={discoverUi.open} aria-label="Discover" aria-pressed={discoverUi.open} title="Discover ⌘⇧D" onclick={toggleDiscover} data-nostr-discover-open><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M15.8 8.2 13.6 13.6 8.2 15.8 10.4 10.4Z" fill="currentColor" stroke-width="1.4" stroke-linejoin="round" /></svg></button>
     {#if account.pubkey}
       <button class="acct" aria-label="Account" title={`${account.profile.name ?? account.npub ?? ''} · ${account.methodLabel}`} onclick={openSignIn} data-nostr-account-button>
-        {#if account.profile.picture}<img src={account.profile.picture} alt="" referrerpolicy="no-referrer" />{:else}{(account.profile.name ?? account.npub?.slice(5) ?? '?').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2).toUpperCase()}{/if}
+        <Avatar picture={account.profile.picture} label={account.profile.name ?? account.npub?.slice(5) ?? '?'} size={20} />
       </button>
     {:else}
       <button class="btn signin" aria-label="Sign in" title="Sign in to publish" onclick={openSignIn} data-nostr-signin-open><span class="sl">SIGN IN</span><svg class="ss" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></svg></button>
@@ -234,7 +235,6 @@
   .signin .ss { display: none; }
   /* Below 1800 the header is full: the account button turns into an icon and takes the help button's place (? and the menus still open help). */
   @media (max-width: 1799px) { .helpbtn { display: none; } .right { gap: 2px; padding: 0 4px; } .signin { padding: 3px 4px; } .signin .sl { display: none; } .signin .ss { display: block; } }
-  .acct img { width: 100%; height: 100%; object-fit: cover; }
   .ds { display: contents; }
   .save { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; background: var(--green); }
   .save.pending { background: var(--yellow); }

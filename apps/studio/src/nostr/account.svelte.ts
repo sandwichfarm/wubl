@@ -7,6 +7,7 @@
 import type { Sigport, SigportState, Row, View } from '@sigport/core';
 import type { NostrClient, Settings, Signing, Review, ReviewDecision } from '@wubl/nostr';
 import type { KeyStore } from './signin.ts';
+import { profileOf, type Profile } from './profile.ts';
 
 declare global { interface Window { wublKeys?: KeyStore } }
 
@@ -15,7 +16,7 @@ export const isDesktop = (): boolean => typeof window !== 'undefined' && !!(wind
 
 export type Method = 'extension' | 'passkey' | 'remote' | 'key' | 'readonly' | 'other';
 
-export interface Profile { name?: string; picture?: string }
+export type { Profile };
 
 export interface AccountState {
   status: 'idle' | 'loading' | 'ready';
@@ -213,17 +214,11 @@ export async function info() {
   const query = authorInfo([pubkey]);
   const read = () => {
     if (clientFor !== pubkey) return;
-    const events = e.client.catalog.query(query.filters).map(p => p.event).filter(ev => ev.pubkey === pubkey);
+    const parsed = e.client.catalog.query(query.filters).filter(p => p.event.pubkey === pubkey);
+    const events = parsed.map(p => p.event);
     const latest = (k: number) => events.filter(ev => ev.kind === k).sort((a, b) => b.created_at - a.created_at)[0];
     const p = latest(kinds.profile);
-    if (p) {
-      try {
-        const c = JSON.parse(p.content) as Record<string, unknown>;
-        const str = (v: unknown) => typeof v === 'string' && v.length <= 512 ? v : undefined;
-        const picture = str(c.picture);
-        account.profile = { name: str(c.display_name) || str(c.name), picture: picture && /^https:\/\//.test(picture) ? picture : undefined };
-      } catch { /* untrusted content */ }
-    }
+    if (p) account.profile = profileOf(parsed.find(x => x.event === p)?.data, 64);
     const r = latest(kinds.relays);
     if (r) account.writeRelays = r.tags.filter(t => t[0] === 'r' && t[1] && (!t[2] || t[2] === 'write')).map(t => t[1]!);
     const b = latest(kinds.servers);

@@ -6,6 +6,7 @@
   import { account, openSignIn } from '../nostr/account.svelte.ts';
   import type { DiscoverRow, KindFilter, PresetLine, Source } from '../nostr/discover.ts';
   import { applyPreset, preview, savePreset } from '../presets.ts';
+  import Avatar from './Avatar.svelte';
 
   let { store }: { store: Store } = $props();
 
@@ -195,7 +196,7 @@
             data-nostr-discover-row={r.key} data-kind={r.group} data-trust={r.trust.kind}>
             <span class="g" style:background={g.c}>{g.g}</span>
             <span class="it"><b>{r.title}</b><span class="sub">{r.subtitle}</span></span>
-            <span class="by">{r.author}</span>
+            <span class="by"><Avatar picture={r.picture} label={r.author} /><span class="byn">{r.author}</span></span>
             <span class="tr" style:color={TRUST_COLOR[r.trust.kind]}>{r.trust.text}</span>
             <span class="when">{m.core?.ago(r.createdAt) ?? ''}</span>
           </button>
@@ -209,7 +210,7 @@
         <div class="dh"><span class="big" style:background={g.c}>{g.g}</span><span class="dt"><b>{row.title}</b><span class="meta">{row.subtitle.split(' · ')[0]?.toUpperCase()}{#if (row.entry.data as { license?: string }).license} · {(row.entry.data as { license?: string }).license}{/if}{#if (row.entry.data as { protocol?: string }).protocol} · protocol {(row.entry.data as { protocol?: string }).protocol}{/if}</span></span></div>
         {#if (row.entry.data as { description?: string }).description}<p class="desc">{(row.entry.data as { description?: string }).description?.slice(0, 400)}</p>{/if}
         <div class="facts">
-          <div><span>BY</span><b>{row.author}{#if row.author !== 'you' && !row.author.startsWith('anon')} · {row.entry.event.pubkey.slice(0, 8)}…{/if}</b></div>
+          <div><span>BY</span><b class="byline"><Avatar picture={row.picture} label={row.author} size={20} />{row.author}{#if row.author !== 'you' && !row.author.startsWith('anon')} · {row.entry.event.pubkey.slice(0, 8)}…{/if}</b></div>
           <div data-nostr-discover-trust={row.trust.kind}><span>YOU</span><b style:color={TRUST_COLOR[row.trust.kind]}>{row.trust.kind === 'you' ? 'PUBLISHED THIS' : row.trust.kind === 'followed' ? 'FOLLOW THEM' : row.trust.kind === 'hops' ? row.trust.text : "DON'T KNOW THEM"}</b></div>
           {#if detail && detail.usedBy}<div><span>ALSO USED BY</span><b>{detail.usedBy} {detail.usedBy === 1 ? 'person' : 'people'} you follow</b></div>{/if}
           <div data-nostr-discover-found={detail?.foundOn ?? 0} data-of={detail?.ofRelays ?? 0}><span>FOUND ON</span><b>{!detail ? '…' : detail.ofRelays ? `${detail.foundOn} of their ${detail.ofRelays} relays` : `${detail.foundOn} relay${detail.foundOn === 1 ? '' : 's'}${detail.checked ? '' : '…'}`}</b></div>
@@ -236,7 +237,7 @@
             {#each detail?.presets ?? [] as pr (pr.key)}
               {@const has = presetInstances(pr.entry).length > 0}
               <div class="pr" data-nostr-discover-preset={pr.key}>
-                <b>{pr.name}</b><span class="who">{pr.by}</span>
+                <b>{pr.name}</b><span class="who"><Avatar picture={pr.picture} label={pr.by} size={14} />{pr.by}</span>
                 <button class="mini" disabled={!has} title={has ? 'Apply to the module in your song' : 'Add the module first'} onclick={() => usePreset(pr, false)} data-nostr-discover-preset-apply={pr.key}>APPLY</button>
                 <button class="mini" disabled={!has} title={has ? 'Save to the module\'s presets' : 'Add the module first'} onclick={() => usePreset(pr, true)} data-nostr-discover-preset-save={pr.key}>SAVE</button>
               </div>
@@ -291,7 +292,9 @@
   .it { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .it b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sub { font: 10px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .by { font-size: 12px; color: #c9c9d2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .by { font-size: 12px; color: #c9c9d2; display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .byn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .byline { display: inline-flex; align-items: center; gap: 6px; }
   .tr, .when { font: 10px var(--mono); }
   .when { color: var(--muted); }
   .empty { padding: 28px 18px; display: flex; flex-direction: column; gap: 8px; font: 12px/1.5 var(--sans); color: var(--soft); }
@@ -318,7 +321,7 @@
   .presets { display: flex; flex-direction: column; gap: 2px; font: 11px var(--mono); }
   .pr { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 6px; height: 24px; align-items: center; }
   .pr b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .who { color: var(--muted); white-space: nowrap; }
+  .who { color: var(--muted); white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
   .mini { border: 1px solid var(--line2); border-radius: 2px; background: none; color: var(--text); font: 700 9px var(--mono); padding: 2px 5px; cursor: pointer; }
   .fine { margin: auto 0 0; font: 10px/1.5 var(--mono); color: var(--muted); }
   @media (max-width: 1299px) { .grid { grid-template-columns: 180px minmax(0, 1fr) 340px; } .head, .row { grid-template-columns: 30px minmax(0, 1fr) 110px 110px 70px; } }

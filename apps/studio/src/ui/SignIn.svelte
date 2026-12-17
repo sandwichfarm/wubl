@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Row, View } from '@sigport/core';
+  import Avatar from './Avatar.svelte';
   import { account, back, dismissError, runAction, signIn, signOut, startPairing, unlock, viewOf } from '../nostr/account.svelte.ts';
 
   let { onclose }: { onclose: () => void } = $props();
@@ -40,7 +41,6 @@
   const signedIn = $derived(!!account.pubkey && !switching);
   const rows = $derived([...account.rows, ...account.others]);
   const short = (npub: string | null) => npub ? `${npub.slice(0, 9)}…${npub.slice(-4)}` : '';
-  const initials = $derived((account.profile.name ?? account.npub?.slice(5) ?? '?').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2).toUpperCase());
 
   async function attempt(fn: () => Promise<unknown>) {
     failure = null;
@@ -65,6 +65,14 @@
     if (e.key === 'Escape') { e.stopPropagation(); if (screen.name !== 'list') back(); else close(); }
   }
   const error = $derived(failure ?? account.error);
+
+  // The QR for the pairing link, drawn locally (the link holds the pairing secret).
+  let qr = $state<{ uri: string; svg: string } | null>(null);
+  $effect(() => {
+    const uri = account.pairing?.uri;
+    if (!uri || qr?.uri === uri) return;
+    void import('../nostr/qr.ts').then(m => m.pairingQr(uri)).then(svg => { if (account.pairing?.uri === uri) qr = { uri, svg }; }, () => {});
+  });
 </script>
 
 <div class="scrim" role="presentation" onpointerdown={close}></div>
@@ -72,7 +80,7 @@
   {#if signedIn && screen.name === 'list'}
     <div class="hd"><span class="lb">Signed in</span><button class="x" aria-label="Close" onclick={close} data-nostr-close>×</button></div>
     <div class="card" data-nostr-account>
-      <div class="av">{#if account.profile.picture}<img src={account.profile.picture} alt="" referrerpolicy="no-referrer" />{:else}{initials}{/if}</div>
+      <Avatar picture={account.profile.picture} label={account.profile.name ?? account.npub?.slice(5) ?? '?'} size={36} />
       <div class="who">
         <div class="name">{account.profile.name ?? short(account.npub)}</div>
         <div class="sub"><span data-nostr-npub title={account.npub ?? ''}>{short(account.npub)}</span> · <span data-nostr-method>{account.methodLabel}</span></div>
@@ -139,7 +147,11 @@
       {#if view.pairing}
         <div class="pair" data-nostr-pairing>
           {#if account.pairing?.uri}
-            <div class="lb">Open this in your signer app</div>
+            <div class="lb">Scan with your signer app, or copy the link</div>
+            {#if qr?.uri === account.pairing.uri}
+              <!-- The SVG comes from the qrcode library, built from the link only. -->
+              <div class="qr" role="img" aria-label="Pairing QR code" data-nostr-pairing-qr>{@html qr.svg}</div>
+            {/if}
             <div class="uri mono" data-nostr-pairing-uri>{account.pairing.uri}</div>
             <div class="line">
               <button class="go" onclick={() => copy(account.pairing!.uri!)} data-nostr-pairing-copy>{copied ? 'COPIED' : 'COPY'}</button>
@@ -205,8 +217,6 @@
   .pad { padding: 6px 0; }
   .mono { font-family: var(--mono); }
   .card { display: flex; align-items: center; gap: 10px; }
-  .av { width: 36px; height: 36px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--card); color: var(--text); font: 700 12px var(--mono); }
-  .av img { width: 100%; height: 100%; object-fit: cover; }
   .who .sub { font-size: 10px; color: var(--muted); }
   .stats { display: flex; gap: 16px; font-size: 11px; color: var(--soft); }
   .targets { display: flex; flex-direction: column; gap: 3px; font-size: 10px; color: var(--soft); word-break: break-all; }
@@ -222,6 +232,8 @@
   .unlock { display: flex; flex-direction: column; gap: 6px; }
   .line { display: flex; align-items: center; gap: 8px; }
   .pair { display: flex; flex-direction: column; gap: 6px; }
+  .qr { align-self: center; width: 208px; height: 208px; background: #fff; border-radius: 3px; }
+  .qr :global(svg) { display: block; width: 100%; height: 100%; }
   .uri { font-size: 10px; word-break: break-all; padding: 8px; background: var(--cell); border: 1px solid var(--line2); border-radius: 2px; color: var(--soft); max-height: 90px; overflow: auto; user-select: all; }
   .err { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: #ff4d4d; border: 1px solid #5a2020; background: #1f1010; border-radius: 2px; padding: 6px 8px; }
 </style>

@@ -46,6 +46,25 @@ describe('DISCOVER feed', () => {
     expect(v.progress.slow).toBe(0);
   });
 
+  it('shows each author\'s kind 0 name and https picture; http, javascript: and oversized names are dropped', async () => {
+    const wob = alice.module('wobble', 'Wobble'), spr = bob.module('spring', 'Spring Tank', now - 50), cl = carol.module('clank', 'Clank', now - 60);
+    const profiles = [
+      alice.profile(now, { display_name: 'Alice A', picture: 'https://img.example/alice.png' }),
+      bob.profile(now, { picture: 'http://img.example/bob.png' }),
+      carol.profile(now, { display_name: 'x'.repeat(600), picture: 'javascript:alert(1)' }),
+    ];
+    const { feed } = setup({ [HUB]: [wob, spr, cl, ...profiles] }, null);
+    feed.source = 'global';
+    feed.start();
+    await until(() => feed.done && feed.view().rows.find((r) => r.pubkey === alice.pk)?.author === 'Alice A', 'profiles read');
+    const by = (pk: string) => feed.view().rows.find((r) => r.pubkey === pk)!;
+    expect(by(alice.pk).picture).toBe('https://img.example/alice.png');
+    expect(by(bob.pk).author).toBe('bob');
+    expect(by(bob.pk).picture).toBeUndefined();
+    expect(by(carol.pk).author).toBe('carol');
+    expect(by(carol.pk).picture).toBeUndefined();
+  });
+
   it('asks for an account on FOLLOWS when signed out, and GLOBAL works without one', async () => {
     const wob = alice.module('wobble', 'Wobble');
     const { feed } = setup({ [HUB]: [wob] }, null);

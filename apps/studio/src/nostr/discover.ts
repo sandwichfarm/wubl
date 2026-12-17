@@ -10,6 +10,7 @@ import {
 } from '@wubl/nostr';
 import { decode, naddrEncode, npubEncode } from 'nostr-tools/nip19';
 import type { Subscription } from 'rxjs';
+import { profileOf, type Profile } from './profile.ts';
 
 export type Source = 'following' | 'network' | 'global';
 export type KindFilter = 'everything' | 'modules' | 'presets' | 'songs' | 'samples' | 'clips' | 'packs';
@@ -43,6 +44,8 @@ export interface DiscoverRow {
   subtitle: string;
   pubkey: string;
   author: string;
+  /** The author's kind 0 picture (https), if any. */
+  picture?: string;
   trust: TrustLabel;
   createdAt: number;
   source: string;
@@ -92,15 +95,11 @@ export class Directory {
     const r = this.latest(kinds.relays, pubkey);
     return r ? [...new Set(r.event.tags.filter((t) => t[0] === 'r' && t[1] && (!t[2] || t[2] === 'write')).map((t) => t[1]!))] : [];
   }
+  /** Kind 0, as parsed by the package: a bounded display name and an https picture. */
+  profile(pubkey: string): Profile { return profileOf(this.latest(kinds.profile, pubkey)?.data); }
   /** Display name from kind 0 (untrusted text: trimmed and bounded), or null. */
-  name(pubkey: string): string | null {
-    const p = this.latest(kinds.profile, pubkey);
-    if (!p) return null;
-    try {
-      const c = JSON.parse(p.event.content) as Record<string, unknown>;
-      return str(c.display_name, 32) ?? str(c.name, 32) ?? null;
-    } catch { return null; }
-  }
+  name(pubkey: string): string | null { return this.profile(pubkey).name ?? null; }
+  picture(pubkey: string): string | undefined { return this.profile(pubkey).picture; }
   label(pubkey: string): string { return this.name(pubkey) ?? `anon · ${shortNpub(pubkey)}`; }
 }
 
@@ -298,7 +297,7 @@ export class DiscoverFeed {
       counts.everything++;
       const { title, subtitle } = describe(r.entry);
       all.push({ key: r.key, slot: r.slot, score: r.trust, kind: e.kind, group, title, subtitle, pubkey: e.pubkey,
-        author: e.pubkey === this.o.owner ? 'you' : name(e.pubkey), trust: graph.label(e.pubkey),
+        author: e.pubkey === this.o.owner ? 'you' : name(e.pubkey), picture: this.dir.picture(e.pubkey), trust: graph.label(e.pubkey),
         createdAt: e.created_at, source: r.source, entry: r.entry });
     }
     const rows = all.filter((r) => this.kind === 'everything' || r.group === this.kind)
@@ -321,7 +320,7 @@ export class DiscoverFeed {
 
 // ---------------------------------------------------------------- detail
 
-export interface PresetLine { key: string; name: string; by: string; entry: ParsedEvent }
+export interface PresetLine { key: string; name: string; by: string; picture?: string; entry: ParsedEvent }
 export interface Detail {
   foundOn: number;
   /** The author's write relays (kind 10002); 0 when unknown. */
@@ -357,7 +356,7 @@ export function watchDetail(client: NostrClient, row: DiscoverRow, owner: string
       const l = g.label(p.event.pubkey);
       const name = dir.name(p.event.pubkey);
       const who = p.event.pubkey === owner ? (name ? `${name} · you` : 'you') : dir.label(p.event.pubkey);
-      return { key: p.key, entry: p, name: describe(p).title.toUpperCase(), by: l.kind === 'hops' ? `${who} · 2 hops` : who };
+      return { key: p.key, entry: p, name: describe(p).title.toUpperCase(), by: l.kind === 'hops' ? `${who} · 2 hops` : who, picture: dir.picture(p.event.pubkey) };
     }).sort((a, b) => g.rank(b.entry.event.pubkey) - g.rank(a.entry.event.pubkey) || a.name.localeCompare(b.name));
     update({ ...d });
   };
@@ -396,6 +395,11 @@ export function watchDetail(client: NostrClient, row: DiscoverRow, owner: string
         emit();
       },
       error: () => {},
+      // Names and pictures of the people who made them: one read for those not in the catalogue yet.
+      complete: () => {
+        const want = [...new Set([...presets.values()].map((p) => p.event.pubkey))].filter((pk) => !dir.name(pk));
+        if (want.length) subs.push(client.discover(authorInfo(want)).subscribe({ next: emit, error: () => {} }));
+      },
     }));
   }
   emit();
