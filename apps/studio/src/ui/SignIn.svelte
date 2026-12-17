@@ -189,8 +189,8 @@
 </div>
 
 <style>
-  .scrim { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
-  .signin { position: fixed; z-index: 41; right: 14px; top: 52px; width: min(440px, calc(100vw - 28px)); max-height: calc(100vh - 72px); overflow: auto;
+  .scrim { position: fixed; inset: 0; z-index: 42; background: rgba(0, 0, 0, 0.45); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  .signin { position: fixed; z-index: 43; right: 14px; top: 52px; width: min(440px, calc(100vw - 28px)); max-height: calc(100vh - 72px); overflow: auto;
     background: var(--panel); border: 1px solid var(--line2); border-radius: 4px; outline: none; font-family: var(--mono); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
   .hd { display: flex; align-items: center; gap: 10px; }
   .title { flex: 1; font: 700 16px var(--sans); color: var(--text); }

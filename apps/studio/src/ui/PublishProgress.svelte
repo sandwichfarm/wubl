@@ -92,8 +92,8 @@
 {/if}
 
 <style>
-  .scrim { position: fixed; inset: 0; z-index: 42; background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
-  .progress { position: fixed; z-index: 43; left: 24px; right: 24px; top: 44px; max-height: calc(100vh - 80px); max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column;
+  .scrim { position: fixed; inset: 0; z-index: 44; background: rgba(0, 0, 0, 0.45); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  .progress { position: fixed; z-index: 45; left: 24px; right: 24px; top: 44px; max-height: calc(100vh - 80px); max-width: 1200px; margin: 0 auto; display: flex; flex-direction: column;
     background: var(--panel); border: 1px solid var(--line2); border-radius: 4px; outline: none; font-family: var(--mono); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6); }
   .hd { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
   .title { font: 700 18px var(--sans); color: var(--text); }

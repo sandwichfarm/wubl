@@ -145,8 +145,8 @@
 </div>
 
 <style>
-  .scrim { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
-  .publish { position: fixed; z-index: 41; left: 24px; right: 24px; top: 44px; bottom: 34px; max-width: 1300px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) 380px;
+  .scrim { position: fixed; inset: 0; z-index: 42; background: rgba(0, 0, 0, 0.45); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+  .publish { position: fixed; z-index: 43; left: 24px; right: 24px; top: 44px; bottom: 34px; max-width: 1300px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) 380px;
     background: var(--panel); border: 1px solid var(--line2); border-radius: 4px; outline: none; font-family: var(--mono); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6); }
   .left { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--line); }
   .bar { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
