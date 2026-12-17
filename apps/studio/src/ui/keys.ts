@@ -21,6 +21,7 @@ export const KEYMAP: readonly { group: string; keys: string; does: string }[] = 
   { group: 'ANYWHERE', keys: '[ ]  - =', does: 'Octave · velocity (or drag the OCT / VEL chips)' },
   { group: 'ANYWHERE', keys: '⌘Z / ⌘⇧Z', does: 'Undo / redo' },
   { group: 'ANYWHERE', keys: '⌘⇧H', does: 'History: every step, YOU or AGENT; click one to jump there' },
+  { group: 'ANYWHERE', keys: '⌘⇧Q', does: 'Publish queue: signing, uploading, sending · pause, retry, cancel' },
   { group: 'ANYWHERE', keys: '⌘C ⌘X ⌘V ⌘D', does: 'Copy · cut · paste · duplicate the selected clip' },
   { group: 'ANYWHERE', keys: '⇧M / ⇧S', does: 'Mute / solo the selected track' },
   { group: 'ANYWHERE', keys: '⇧A', does: 'Show / hide every track’s automation lane on the TIMELINE (A on a track: just that one)' },

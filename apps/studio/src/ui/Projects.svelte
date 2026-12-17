@@ -12,6 +12,9 @@
   import { demoProject } from '../demo.ts';
   import { starterProject } from '../starter.ts';
   import InfoEditor from './InfoEditor.svelte';
+  import StateGlyph from './StateGlyph.svelte';
+  import { publishing } from '../nostr/publishing.svelte.ts';
+  import { GLYPH, type ItemState } from '../nostr/states.ts';
 
   let { store, onclose, onopenfile }: { store: Store; onclose: () => void; onopenfile: () => void } = $props();
 
@@ -116,7 +119,16 @@
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = list[Math.max(0, Math.min(list.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]?.id ?? sel; ver = null; }
     else if (e.key === 'Enter') { e.preventDefault(); void open(); }
   }
-  const COLS: [SortKey | null, string][] = [[null, ''], ['name', 'NAME'], [null, 'TAGS'], ['bpm', 'BPM'], [null, 'KEY'], ['length', 'LENGTH'], [null, 'TRACKS'], [null, 'VER'], ['updated', 'UPDATED']];
+  const BASE_COLS: [SortKey | null, string][] = [[null, ''], ['name', 'NAME'], [null, 'TAGS'], ['bpm', 'BPM'], [null, 'KEY'], ['length', 'LENGTH'], [null, 'TRACKS'], [null, 'VER'], ['updated', 'UPDATED']];
+  /** The NOSTR column shows only while signed in: the ledger is per account. */
+  const nostr = $derived(publishing.status === 'ready');
+  const COLS = $derived<[SortKey | null, string][]>(nostr ? [...BASE_COLS, [null, 'NOSTR']] : BASE_COLS);
+  function nostrText(id: string, st: ItemState): string {
+    if (st === 'draft') return 'NEVER';
+    if (st === 'needs-signature') return 'SIGNING';
+    if (st === 'modified' && id === current && publishing.plan) return `MODIFIED · ${publishing.plan.rollup.toPublish}`;
+    return GLYPH[st].label;
+  }
 </script>
 
 <div class="scrim" role="presentation" onpointerdown={onclose}></div>
@@ -165,9 +177,13 @@
               <td>{f?.tracks ?? '—'}</td>
               <td>{p.versions.length}</td>
               <td>{when(p.updated)}</td>
+              {#if nostr}
+                {@const st = publishing.projectState(p.id)}
+                <td class="ns" data-nostr-project={p.id} style:color={st === 'draft' || st === 'built-in' ? 'var(--muted)' : GLYPH[st].colour}><StateGlyph state={st} size={10} /> {nostrText(p.id, st)}</td>
+              {/if}
             </tr>
           {:else}
-            <tr><td colspan="9" class="empty">{query || picked.length ? 'no project matches' : 'no projects yet'}</td></tr>
+            <tr><td colspan={COLS.length} class="empty">{query || picked.length ? 'no project matches' : 'no projects yet'}</td></tr>
           {/each}
         </tbody>
       </table>
@@ -253,6 +269,7 @@
   .chip.on { background: var(--text); color: var(--ground); border-color: var(--text); }
   .chip.on .c { color: var(--line2); }
   .chip.clear { border-style: dashed; color: var(--muted); }
+  .ns { white-space: nowrap; font-weight: 700; }
   .table { flex: 1; min-height: 0; overflow: auto; }
   table { border-collapse: collapse; width: 100%; }
   th { position: sticky; top: 0; background: var(--panel); font: 700 9px var(--mono); letter-spacing: 0.1em; color: var(--muted); padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--line2); white-space: nowrap; }
