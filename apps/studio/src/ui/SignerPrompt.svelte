@@ -195,7 +195,7 @@
 {/if}
 
 <style>
-  .scrim { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.45); }
+  .scrim { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
   .prompt { position: fixed; z-index: 61; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 80px); overflow: auto;
     background: var(--panel); border: 1px solid var(--orange); border-radius: 4px; outline: none; font-family: var(--mono); display: flex; flex-direction: column; gap: 8px; padding-bottom: 14px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6); }
   .prompt.remote { left: auto; top: auto; transform: none; right: 16px; bottom: 40px; width: 360px; border-color: var(--line2); padding: 14px 16px; gap: 12px; }

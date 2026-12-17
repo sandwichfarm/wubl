@@ -125,8 +125,8 @@
       {/each}
     </div>
     <p class="foot" data-nostr-foot>
-      {#if account.desktop}Passkeys and browser extensions need a browser. Use a signer on your phone or a bunker, or keep a key on this computer.
-      {:else}Ranked by sigport: found first, then works here, then needs an install. Nothing is kept but an encrypted key or a signer pairing.{/if}
+      {#if account.desktop}Passkeys and browser extensions need a browser. Use a signer on your phone or a bunker, or keep a key on this computer.<br />{/if}
+      <a class="powered" href="https://sigport.dev" target="_blank" rel="noopener noreferrer" data-nostr-sigport>login powered by sigport.dev</a>
     </p>
   {:else}
     <div class="hd">
@@ -177,7 +177,7 @@
 </div>
 
 <style>
-  .scrim { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, 0.45); }
+  .scrim { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
   .signin { position: fixed; z-index: 41; right: 14px; top: 52px; width: min(440px, calc(100vw - 28px)); max-height: calc(100vh - 72px); overflow: auto;
     background: var(--panel); border: 1px solid var(--line2); border-radius: 4px; outline: none; font-family: var(--mono); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
   .hd { display: flex; align-items: center; gap: 10px; }
@@ -199,6 +199,8 @@
   .note { font-size: 10px; color: var(--muted); }
   .tag { font: 700 9px var(--mono); letter-spacing: 0.1em; }
   .foot { margin: 0; font-size: 10px; line-height: 1.5; color: var(--muted); }
+  .powered { color: var(--muted); text-decoration: none; }
+  .powered:hover { color: var(--text); text-decoration: underline; }
   .dim { color: var(--muted); font-size: 10px; }
   .pad { padding: 6px 0; }
   .mono { font-family: var(--mono); }
