@@ -43,6 +43,7 @@
   import { historyUi } from './history-ui.svelte.ts';
   import { edit, hasSelection, MOD, saveSelection } from './clipboard.ts';
   import Settings from './Settings.svelte';
+  import { discoverUi, toggleDiscover } from '../nostr/discover.svelte.ts';
   import { openSettings, settings, settingsRev } from '../settings/live.svelte.ts';
   import { setShellHooks } from '../settings/bind.ts';
   import { hasValue } from '../settings/types.ts';
@@ -239,6 +240,8 @@
     const mod = e.metaKey || e.ctrlKey;
 
     if (mod) {
+      // ⌘⇧D: DISCOVER (before the timeline's clip keys and ⌘D duplicate).
+      if (e.shiftKey && e.code === 'KeyD' && !e.altKey) { e.preventDefault(); toggleDiscover(); return; }
       // The timeline edits regions with the clip keys (⌘D ⌘C ⌘X ⌘V) when it has focus.
       // ⌘= ⌘- ⌘0 zoom the timeline (⇧: track height) instead of the page, while it's on screen.
       if (['Equal', 'Minus', 'Digit0'].includes(e.code) && !e.altKey && L.centre.view === 'timeline' && store.keyHandlers.centre?.(e, null)) { e.preventDefault(); return; }
@@ -570,6 +573,7 @@
     { group: 'FILE', label: store.armed === store.track ? `Disarm ${t.name}` : `Arm ${t.name} for recording`, keys: '⇧R', run: () => store.toggleArm() },
     { group: 'FILE', label: 'Export song as WAV', run: () => void exportWav('song') },
     { group: 'FILE', label: 'Export selected scene', run: () => void exportWav('scene') },
+    { group: 'FILE', label: 'Discover modules, presets and songs…', keys: '⌘⇧D', run: toggleDiscover },
     { group: 'SETTINGS', label: 'Settings…', keys: '⌘,', run: () => openSettings() },
     ...settings.registry.all().filter((x) => settings.available(x.id)).map((x) => ({ group: 'SETTINGS', label: `${x.section.title} › ${x.def.label}`, run: () => openSettings(x.id) })),
     ...(store.hello(store.selectedDevice)?.surface ? [{ group: 'MODULE', label: `Open ${store.hello(store.selectedDevice)!.name} in a window`, run: () => store.openWindow(store.selectedDevice!.id) }] : []),
@@ -580,6 +584,7 @@
   {#if store.bounceDialog}<Bounce {store} />{/if}
   {#if store.help}<Help onclose={() => (store.help = false)} {store} />{/if}
   {#if settingsRev.open}<Settings {store} />{/if}
+  {#if discoverUi.open}{#await import('./Discover.svelte') then D}<D.default {store} />{/await}{/if}
 </div>
 
 <style>

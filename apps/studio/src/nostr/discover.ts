@@ -8,7 +8,7 @@ import {
   authorInfo, browse, byCoordinate, kinds, presetsFor, supportedImplementations,
   type FeedChange, type NostrClient, type ParsedEvent, type Row,
 } from '@wubl/nostr';
-import { naddrEncode, npubEncode } from 'nostr-tools/nip19';
+import { decode, naddrEncode, npubEncode } from 'nostr-tools/nip19';
 import type { Subscription } from 'rxjs';
 
 export type Source = 'following' | 'network' | 'global';
@@ -441,4 +441,29 @@ export function ago(seconds: number, now = Date.now() / 1000): string {
   if (s < 30 * 86400) return `${Math.floor(s / (7 * 86400))}w ago`;
   if (s < 365 * 86400) return `${Math.floor(s / (30 * 86400))}mo ago`;
   return `${Math.floor(s / (365 * 86400))}y ago`;
+}
+
+/** The `kind:pubkey:d` coordinate a studio module kind (an naddr) stands for, or null for built-ins and local modules. */
+export function coordinateOfKind(kind: string): string | null {
+  try {
+    const n = decode(kind.trim().replace(/^nostr:/, ''));
+    return n.type === 'naddr' ? `${n.data.kind}:${n.data.pubkey}:${n.data.identifier}` : null;
+  } catch { return null; }
+}
+
+/**
+ * The manifest coordinates (35129) behind module coordinates: a manifest stands for itself, a listing (33570)
+ * for its nip5d implementations, looked up in the catalogue.
+ */
+export function manifestCoordinates(client: NostrClient, coords: readonly string[]): string[] {
+  const out = new Set<string>();
+  for (const c of coords) {
+    const p = parseCoordinate(c);
+    if (!p) continue;
+    if (p.kind === kinds.manifest) { out.add(c); continue; }
+    if (p.kind !== kinds.module) continue;
+    const listing = latest(client.catalog.query(byCoordinate(c).filters).filter((e) => e.key === c));
+    if (listing) for (const m of moduleCoordinates(listing)) if (parseCoordinate(m)?.kind === kinds.manifest) out.add(m);
+  }
+  return [...out];
 }
