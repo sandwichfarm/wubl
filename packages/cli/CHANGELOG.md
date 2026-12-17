@@ -1,5 +1,14 @@
 # @wubl/cli
 
+## 0.22.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/conformance@0.22.1
+  - @wubl/cvm@0.22.1
+  - @wubl/sdk@0.22.1
+
 ## 0.22.0
 
 ### Patch Changes

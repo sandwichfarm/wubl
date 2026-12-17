@@ -1,5 +1,18 @@
 # @wubl/studio
 
+## 0.22.1
+
+### Patch Changes
+
+- [#134](https://github.com/sandwichfarm/wubl/pull/134) [`80a8b2e`](https://github.com/sandwichfarm/wubl/commit/80a8b2e6a3db2b554ea7bccde5dfbd4c032e7bad) Thanks [@dskvr](https://github.com/dskvr)! - Fix playback going silent while the XRUN counter climbs in dense arrangements. The timeline moves its playheads independently of the note previews, and the piano roll updates only the columns whose highlight changes. The studio also skips unchanged track and module updates.
+  
+  The native mixer can now raise its scheduling horizon to 150 ms during sustained overload. Modules report their live render time, and the studio stops a module that averages at least 75% of the block budget for five seconds. `module_health check` reports recent XRUNs by chain and the slowest modules. `render_preview` reports its render cost.
+- Updated dependencies []:
+  - @wubl/engine@0.22.1
+  - @wubl/host@0.22.1
+  - @wubl/protocol@0.22.1
+  - @wubl/worklet@0.22.1
+
 ## 0.22.0
 
 ### Minor Changes
