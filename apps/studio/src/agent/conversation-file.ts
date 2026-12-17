@@ -15,6 +15,7 @@
 import type { ConvBody, ConvMeta, Entry } from './conversations.ts';
 import type { Call, Result, Turn } from './history.ts';
 import type { RequestRecord, Usage } from './usage.ts';
+import { actionRefOf } from '../chat-actions/registry.ts';
 
 export const ONE = 'wubl-agent-conversation/1';
 export const MANY = 'wubl-agent-conversations/1';
@@ -88,6 +89,7 @@ function entry(v: unknown): Entry | null {
         ...(n(v.tokens) ? { tokens: v.tokens } : {}),
       };
     }
+    case 'action': { const a = actionRefOf(v); return a ? { kind: 'action', ...a } : null; }
     default: return null;
   }
 }

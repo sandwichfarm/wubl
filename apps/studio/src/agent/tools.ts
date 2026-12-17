@@ -13,6 +13,7 @@ import { isLocalKind, moduleHtml } from '../modules.ts';
 import type { Store } from '../state.svelte.ts';
 import { MODULE_GUIDE } from './prompt.ts';
 import { MAX_CHAIN, beats, bindProject, bool, DryRun, intIn, mediaOf, numIn, obj, opt, slot0, str, ToolError, track0, type AgentTool, type Media } from './args.ts';
+import { offersOf, type ChatActionRef } from '../chat-actions/registry.ts';
 import { LIBRARY_TOOLS } from './tools-library.ts';
 import { STUDIO_TOOLS } from './tools-studio.ts';
 import { ARRANGE_TOOLS } from './tools-arrange.ts';
@@ -329,7 +330,7 @@ export const TOOLS: readonly AgentTool[] = [
 ];
 
 /** Run a tool by name; errors come back as `{ error }` so every adapter can hand them to the agent. */
-export type ToolOutcome = { ok: true; result: unknown; media?: readonly Media[] } | { ok: false; error: string };
+export type ToolOutcome = { ok: true; result: unknown; media?: readonly Media[]; actions?: readonly ChatActionRef[] } | { ok: false; error: string };
 
 /** Tools that change nothing in the project but aren't read-only (they play, select or arrange panes): fine in SUGGEST mode. */
 const SUGGEST_OK = new Set(['transport', 'select', 'layout', 'delegate']);
@@ -342,9 +343,10 @@ const READ_ACTIONS: Readonly<Record<string, readonly string[]>> = {
 /** Actions that run outside the undo transaction, as read-only tools do: reads that may take a while (waiting, rendering), and settings.set, which changes the musician's settings, not the song (no undo step, no proposal). */
 const NO_TXN: Readonly<Record<string, readonly string[]>> = { sound: SOUND_READ, settings: ['set'] };
 
-function withMedia(result: unknown): ToolOutcome {
-  const media = mediaOf(result);
-  return media ? { ok: true, result, media } : { ok: true, result };
+/** Lift what rides beside a result out of it: media for the model, in-chat actions for the musician. */
+function withMedia(result: unknown, from: unknown = result): ToolOutcome {
+  const media = mediaOf(from), actions = offersOf(from);
+  return { ok: true, result, ...(media ? { media } : {}), ...(actions?.length ? { actions } : {}) };
 }
 
 /** Sound jobs that finished since the agent's last call ride along on its next result (no polling). */
@@ -352,6 +354,7 @@ function withEvents(store: Store, out: ToolOutcome): ToolOutcome {
   const ev = store.sound?.jobs.drainEvents() ?? [];
   if (!ev.length || !out.ok || !out.result || typeof out.result !== 'object' || Array.isArray(out.result)) return out;
   const result = Object.assign(Object.create(Object.getPrototypeOf(out.result)), out.result, { sound_events: ev.map((e) => ({ job: e.job, status: e.status, summary: e.summary })) });
+  // out.media and out.actions were lifted already and carry over in `...out`.
   return { ...out, result };
 }
 
@@ -384,7 +387,7 @@ async function runToolInner(store: Store, name: string, input: unknown): Promise
       const p = store.recordProposal(name, args, before);
       if (p && result && typeof result === 'object' && !Array.isArray(result)) {
         const proposal = { id: p.id, status: 'pending', note: 'COLLABORATE mode: this change is playing now and waits for the musician to accept or reject it' };
-        return withMedia({ ...(result as Record<string, unknown>), proposal });
+        return withMedia({ ...(result as Record<string, unknown>), proposal }, result);
       }
     }
     return withMedia(result);

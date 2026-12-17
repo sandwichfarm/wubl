@@ -17,6 +17,7 @@ import { BriefError, SOUND_TYPES, parseNote } from '../sound/brief.ts';
 import { SoundError, type Candidate, type Commission } from '../sound/jobs.ts';
 import { headline } from '../sound/validate.ts';
 import { rangeOf } from './tools-ears.ts';
+import { offer, soundApprovalRef } from '../chat-actions/index.ts';
 import { attach, bool, intIn, numIn, obj, oneOf, opt, str, ToolError, track0, type AgentTool } from './args.ts';
 
 const ACTIONS = ['providers', 'estimate', 'commission', 'status', 'list', 'preview', 'analyse', 'validate', 'compare', 'refine', 'adopt', 'map', 'correct', 'cancel', 'reject'] as const;
@@ -47,7 +48,7 @@ function jobOut(c: Commission, detail = false) {
     requested_candidates: c.sent.count, completed_candidates: c.candidates.filter((x) => x.status !== 'failed').length,
     ...(c.progress && c.status === 'generating' ? { progress: `${c.progress.completed}/${c.progress.requested}` } : {}),
     ...(c.estimate ? { estimate: { cost: c.estimate.cost, unit: c.estimate.unit, ...(c.estimate.seconds !== null ? { seconds: Math.round(c.estimate.seconds) } : {}) } } : {}),
-    ...(c.status === 'awaiting_approval' ? { waiting_for: `the musician to approve: ${c.approval?.reason} (SAMPLES › COMMISSIONS)` } : {}),
+    ...(c.status === 'awaiting_approval' ? { waiting_for: `the musician to approve: ${c.approval?.reason} (they see APPROVE in this chat and in SAMPLES › COMMISSIONS)` } : {}),
     ...(c.error ? { error: `${c.error.kind}: ${c.error.message}` } : {}),
     ...(c.parent ? { refines: c.parent.candidate, method: c.parent.method } : {}),
     licence: c.licence.commercial_use === 'unknown' ? 'unknown' : `${c.licence.license} (commercial use: ${c.licence.commercial_use})`,
@@ -84,7 +85,7 @@ export const SOUND_TOOLS: readonly AgentTool[] = [
     name: 'sound',
     description: 'Commission sounds you cannot make yourself from a sound generator, then judge, refine and use them. Generated sounds are candidates until adopted; they never change the song until you map them. '
       + 'providers: what can generate here (capabilities say native / prompt-only / none per feature; execution local or remote; cost; licence as stated). '
-      + `estimate (brief fields, provider?): feasibility (what is guaranteed, corrected after, or only asked for in words), cost and time; nothing is sent. commission (brief, provider "auto" or an id, force?): starts a background job and answers at once with its id; you get sound_events on a later tool result when it finishes (or call status with wait_seconds). A paid or uncertain-cost request waits for the musician's approval; you cannot approve it. Brief: type (${SOUND_TYPES.join(', ')}), name, description (material, how it is played, character), character [words], root_note ("D#4"), duration_seconds, attack_ms [min,max], decay_ms [min,max], bpm/bars (loops), dry, isolated, natural_decay, no_background_noise, negative_prompt, candidates (1–8), seed, output { channels 1|2 }, context { include_brief, include_tempo, include_key, section, complement_tracks [n], avoid_masking_tracks [n] } (sent as words only), reference_sample (audio conditioning; remote only with the musician's permission). Multisample: type multisample, root_notes [...], velocity_layers [0..1], round_robins (the cost covers every zone). `
+      + `estimate (brief fields, provider?): feasibility (what is guaranteed, corrected after, or only asked for in words), cost and time; nothing is sent. commission (brief, provider "auto" or an id, force?): starts a background job and answers at once with its id; you get sound_events on a later tool result when it finishes (or call status with wait_seconds). A paid or uncertain-cost request waits for the musician's approval (they see an APPROVE card in this chat, unless they turned on auto approve); you cannot approve it. Brief: type (${SOUND_TYPES.join(', ')}), name, description (material, how it is played, character), character [words], root_note ("D#4"), duration_seconds, attack_ms [min,max], decay_ms [min,max], bpm/bars (loops), dry, isolated, natural_decay, no_background_noise, negative_prompt, candidates (1–8), seed, output { channels 1|2 }, context { include_brief, include_tempo, include_key, section, complement_tracks [n], avoid_masking_tracks [n] } (sent as words only), reference_sample (audio conditioning; remote only with the musician's permission). Multisample: type multisample, root_notes [...], velocity_layers [0..1], round_robins (the cost covers every zone). `
       + 'status (job, wait_seconds 0–60, detail?): progress and candidates with measurements (duration, detected note, tuning error, peak, attack, decay, true peak, noise floor, issues). list (all_projects?): commissions of this project, with lineage. preview (candidate, notes? [MIDI or names], velocity?, attach ["audio"]?, play?): the sound as the sampler plays it, optionally as audio for models that hear, or aloud for the musician. analyse (candidate): every measurement. validate (candidate): each check pass / fail / uncertain / not_applicable (hard or preference), suggested fixes; artistic character always requires your judgement. '
       + 'compare (candidates_ids [..], loudness_match default true; notes? for isolated across keys; or range (as render_preview) + track (reference) + mode layer|replace + gain_db): renders the song with each candidate layered on or replacing that track\'s instrument and puts the project back, then reports relative level, masking, balance change, true peak, width, rhythm alignment. Numbers do not pick a winner. '
       + 'refine (candidate, instruction, preserve [..], changes { attack_ms, decay_ms, duration_seconds, root_note, character, dry, isolated, negative_prompt }, candidates?): a new job linked to the candidate; the reply says the method (audio-conditioned, seeded-regeneration or prompt-only) and whether the timbre can be kept. correct (candidate, fixes {pitch_semis, trim_silence, fade_out_ms, length_seconds, normalize_db}): a corrected copy beside it, the original kept. '
@@ -120,7 +121,9 @@ export const SOUND_TOOLS: readonly AgentTool[] = [
           case 'commission': {
             const r = await sw.commission(briefOf(a), { actor: 'agent', ...(a.provider ? { provider: str(a.provider, 'provider', 60) } : {}), ...(a.force === true ? { force: true } : {}), extra: TOOL_KEYS });
             const c = r.commission;
-            return { ok: true, ...jobOut(c), ...(r.duplicate ? { duplicate: true, note: 'the same request is running or just finished: this is that job (force: true to make a new one)' } : {}), estimated_remaining_seconds: c.estimate?.seconds != null ? Math.round(c.estimate.seconds) : null, feasibility: c.feasibility.items.filter((x) => x.outcome !== 'guaranteed') };
+            const out = { ok: true, ...jobOut(c), ...(r.duplicate ? { duplicate: true, note: 'the same request is running or just finished: this is that job (force: true to make a new one)' } : {}), estimated_remaining_seconds: c.estimate?.seconds != null ? Math.round(c.estimate.seconds) : null, feasibility: c.feasibility.items.filter((x) => x.outcome !== 'guaranteed') };
+            // The approval (or the note that it was auto-approved) shows in the chat; a duplicate's is there already.
+            return r.duplicate ? out : offer(out, [soundApprovalRef(c)]);
           }
           case 'status': {
             const c = commissionOf(store, a.job);
@@ -168,7 +171,7 @@ export const SOUND_TOOLS: readonly AgentTool[] = [
             const { cand } = candidateOf(store, a.candidate);
             const preserve = Array.isArray(a.preserve) ? a.preserve.map((x, i) => str(x, `preserve[${i}]`, 80)) : [];
             const r = await sw.refine(cand.id, { instruction: str(a.instruction, 'instruction', 500), preserve, changes: (a.changes ?? {}) as Record<string, unknown>, ...(a.candidates !== undefined ? { candidates: intIn(a.candidates, 1, 8, 'candidates') } : {}), actor: 'agent' });
-            return { ok: true, ...jobOut(r.commission), method: r.method, preserves_timbre: r.preserves_timbre };
+            return offer({ ok: true, ...jobOut(r.commission), method: r.method, preserves_timbre: r.preserves_timbre }, [soundApprovalRef(r.commission)]);
           }
           case 'correct': {
             const { cand } = candidateOf(store, a.candidate);
