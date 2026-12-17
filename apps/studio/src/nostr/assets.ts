@@ -1,6 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { item, kinds, tagManifest, type ClipInput, type FileRef, type Preset, type Role, type UnsignedEvent } from '@wubl/nostr';
+import { item, kinds, tagManifest, type ClipInput, type FileRef, type Link, type Marker, type Preset, type Role, type UnsignedEvent } from '@wubl/nostr';
 import { assetKey } from './ledger.ts';
 
 export type AssetKind = 'song' | 'module' | 'sample' | 'preset' | 'clip';
@@ -72,7 +72,9 @@ export interface ProjectAssetsInput {
   )[];
   samples?: ({ id: string; title: string; mime?: string; subtype?: 'one-shot' | 'loop' | 'sustained' | 'recording' }
     & ({ bytes: Uint8Array } | { sha256: string; size: number; load(): Promise<Uint8Array> }))[];
-  clips?: { id: string; title: string; subtype: 'notes' | 'drums' | 'audio'; clip: ClipInput }[];
+  /** An audio clip carries its sample's WAV (`pcm` is the sample id's hex); it goes to Blossom like any file. */
+  clips?: { id: string; title: string; subtype: 'notes' | 'drums' | 'audio'; clip: ClipInput;
+    sample?: { id: string; sha256: string; size: number; load(): Promise<Uint8Array> } }[];
   /** `params` is the sha256 hex of the module's parameter interface. */
   presets?: { moduleKind: string; name: string; role: Role; params: string; preset: Preset }[];
 }
@@ -121,10 +123,18 @@ export async function projectAssets(input: ProjectAssetsInput): Promise<Asset[]>
       build: (owner, createdAt) => [item(owner, { type: 'sample', d: slug(s.id), title: s.title, subtype: s.subtype ?? 'one-shot', files: [f.ref] }, createdAt)],
     });
   }
+  const songD = slug(input.projectId);
   for (const c of input.clips ?? []) {
+    const f = c.sample ? await fileOf({ ...c.sample, path: 'sample.wav', mime: 'audio/wav', role: 'sample' }) : undefined;
+    const ref = f ? { ...f.ref, pcm: c.sample!.id.replace(/^sha256:/, '') } : undefined;
+    const dep = c.sample ? parts.find(a => a.key === assetKey.sample(c.sample!.id)) : undefined;
+    const { sample: _s, ...hashed } = c;
     parts.push({
-      key: assetKey.clip(input.projectId, c.id), kind: 'clip', title: c.title, contentHash: contentHash(c), dependsOn: [], files: [],
-      build: (owner, createdAt) => [item(owner, { type: 'clip', d: slug(input.projectId + '-' + c.id), title: c.title, subtype: c.subtype, clip: c.clip }, createdAt)],
+      key: assetKey.clip(input.projectId, c.id), kind: 'clip', title: c.title, contentHash: contentHash(f ? { ...hashed, sample: f.ref.x } : hashed),
+      dependsOn: dep ? [dep.key] : [], files: f ? [f.asset] : [],
+      // A clip made in a song points back at it (works.md lineage: clip → composition, marker source).
+      build: (owner, createdAt) => [item(owner, { type: 'clip', d: slug(input.projectId + '-' + c.id), title: c.title, subtype: c.subtype, clip: c.clip,
+        ...(ref ? { files: [ref] } : {}), links: [{ target: kinds.song + ':' + owner + ':' + songD, marker: 'source' }] }, createdAt)],
     });
   }
   for (const p of input.presets ?? []) {
@@ -141,10 +151,30 @@ export async function projectAssets(input: ProjectAssetsInput): Promise<Asset[]>
     contentHash: contentHash(bundle.map(b => [b.ref.path, b.ref.x])),
     dependsOn: parts.filter(p => !p.builtIn && !p.fromOthers).map(p => p.key),
     files: bundle.map(b => b.asset),
-    build: (owner, createdAt) => [item(owner, { type: 'song', d: slug(input.projectId), title: input.title, files: bundle.map(b => b.ref),
-      ...(builtIns.length ? { external: builtIns } : {}) }, createdAt)],
+    build(owner, createdAt) {
+      return [item(owner, { type: 'song', d: songD, title: input.title, files: bundle.map(b => b.ref),
+        ...(builtIns.length ? { external: builtIns } : {}), links: partLinks(parts, owner) }, createdAt)];
+    },
   };
   return [...parts, song];
+}
+
+const MARKER: Partial<Record<AssetKind, Marker>> = { module: 'module', sample: 'sample', preset: 'preset' };
+
+/**
+ * The song's `a` links to the parts it uses (works.md: `a … module`, `a … sample`, `a … preset`), taken from each
+ * part's own last event so the coordinate always matches what is published. Clips point the other way (`source`).
+ */
+export function partLinks(parts: readonly Asset[], owner: string): Link[] {
+  const out: Link[] = [];
+  for (const p of parts) {
+    const marker = MARKER[p.kind];
+    if (!marker || p.builtIn || p.fromOthers) continue;
+    const e = p.build(owner).at(-1);
+    const d = e?.tags.find(t => t[0] === 'd')?.[1];
+    if (e && d) out.push({ target: e.kind + ':' + owner + ':' + d, marker });
+  }
+  return out;
 }
 
 /** Dependency order (a part before anything that depends on it), the song always last. Unknown dependencies are ignored. */
