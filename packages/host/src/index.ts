@@ -12,6 +12,11 @@
  * is what kehto's injected prelude does inside a real frame. Every message still
  * takes kehto's real routing. kehto caps channels per window at 32, so the
  * host shards devices over several sink sessions.
+ *
+ * kehto's runtime stays on the main thread (`runtimePlacement: 'main'`). Its
+ * worker placement measured better past ~72 modules (docs/kehto-placement.md),
+ * but there the host can't read a device's INC endpoint id from
+ * `bridge.runtime`; that waits on `bridge.getIncEndpointId` (kehto/web#572).
  */
 import { createShellBridge, originRegistry, prepareNappletSrcdoc, resolveShellEnvironment } from '@kehto/shell';
 

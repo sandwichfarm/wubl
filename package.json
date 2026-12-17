@@ -18,6 +18,7 @@
     "desktop:build": "npm ci --prefix apps/desktop --ignore-scripts --no-audit && pnpm build && cargo build --manifest-path apps/desktop/audio/Cargo.toml --release --locked && node apps/desktop/package.mjs",
     "desktop:bench": "node apps/desktop/test/benchmark.mjs",
     "bench:models": "node tests/bench/real-models.mjs",
+    "bench:sweep": "node tests/bench/sweep/sweep.mjs",
     "release:check": "node scripts/release/check.mjs && deno publish --dry-run --allow-dirty && node scripts/release/npm.mjs --pack && node scripts/release/smoke.mjs",
     "release:version": "changeset version && node scripts/release/version.mjs",
     "changeset": "changeset",
