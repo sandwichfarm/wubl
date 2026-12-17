@@ -66,6 +66,8 @@ export class SoundWork {
   version = $state(0);
   settings = $state<SoundSettings>(DEFAULT_SETTINGS);
   configs = $state<ProviderConfig[]>([]);
+  /** A commission to bring into view in SAMPLES › COMMISSIONS (set by SHOW IN SAMPLES in the chat; the pane clears it). */
+  focus = $state<string | null>(null);
   readonly jobs: Commissions;
   private readonly procedural = new ProceduralProvider();
   private remote: SoundProvider[] = [];
@@ -591,6 +593,9 @@ export class SoundWork {
   }
 
   sampleInfo(id: string): SampleInfo | undefined { return this.s.audioWork.info(id); }
+
+  /** Bring a commission into view in SAMPLES › COMMISSIONS. */
+  reveal(id: string): void { this.focus = id; }
 }
 
 function interleave(m: Float32Array): Float32Array {

@@ -252,7 +252,7 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Sound | Map sounds to a sampler, or layer them with a track | SAMPLES › COMMISSIONS › MAP / LAYER | `sound.map` |  |
 | Sound | Cancel a commission | SAMPLES › COMMISSIONS › CANCEL | `sound.cancel` |  |
 | Sound | Reject candidates | SAMPLES › COMMISSIONS › REJECT | `sound.reject` |  |
-| Sound | Approve a paid commission (musician only) | SAMPLES › COMMISSIONS › APPROVE | — | spending money is the musician's decision: an agent cannot approve its own paid request |
+| Sound | Approve a paid commission (musician only) | the APPROVE card in the agent chat, or SAMPLES › COMMISSIONS › APPROVE (or tick Auto approve sample commissions) | — | spending money is the musician's decision: an agent cannot approve its own paid request |
 | Objectives | Start a production objective (goal, preserve, evaluate, iterations) | BRIEF › OBJECTIVES › START | `objective.start` |  |
 | Objectives | Measure an attempt against the baseline | BRIEF › OBJECTIVES › ITERATE | `objective.iterate` |  |
 | Objectives | See progress | BRIEF › OBJECTIVES table | `objective.status` |  |

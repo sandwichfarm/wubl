@@ -266,7 +266,7 @@ export const PARITY: readonly ParityRow[] = [
   { area: 'Sound', action: 'Map sounds to a sampler, or layer them with a track', human: 'SAMPLES › COMMISSIONS › MAP / LAYER', tool: 'sound.map' },
   { area: 'Sound', action: 'Cancel a commission', human: 'SAMPLES › COMMISSIONS › CANCEL', tool: 'sound.cancel' },
   { area: 'Sound', action: 'Reject candidates', human: 'SAMPLES › COMMISSIONS › REJECT', tool: 'sound.reject' },
-  { area: 'Sound', action: 'Approve a paid commission (musician only)', human: 'SAMPLES › COMMISSIONS › APPROVE', why: 'spending money is the musician\'s decision: an agent cannot approve its own paid request' },
+  { area: 'Sound', action: 'Approve a paid commission (musician only)', human: 'the APPROVE card in the agent chat, or SAMPLES › COMMISSIONS › APPROVE (or tick Auto approve sample commissions)', why: 'spending money is the musician\'s decision: an agent cannot approve its own paid request' },
   { area: 'Objectives', action: 'Start a production objective (goal, preserve, evaluate, iterations)', human: 'BRIEF › OBJECTIVES › START', tool: 'objective.start' },
   { area: 'Objectives', action: 'Measure an attempt against the baseline', human: 'BRIEF › OBJECTIVES › ITERATE', tool: 'objective.iterate' },
   { area: 'Objectives', action: 'See progress', human: 'BRIEF › OBJECTIVES table', tool: 'objective.status' },

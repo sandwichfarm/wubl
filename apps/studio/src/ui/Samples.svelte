@@ -22,6 +22,8 @@
   let picked = $state<string[]>([]);
   let busy = $state('');
   let tab = $state<'library' | 'generate' | 'commissions'>('library');
+  // SHOW IN SAMPLES from the chat opens COMMISSIONS (the pane scrolls to the commission and clears the request).
+  $effect(() => { if (store.sound.focus) tab = 'commissions'; });
 
   const CHIPS = ['kick', 'snare', 'hat', 'perc', 'bass', 'keys', 'pad', 'drum-loop', 'fx'] as const;
   const COLOR: Record<string, string> = {

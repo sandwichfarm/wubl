@@ -149,6 +149,8 @@ export class Conversation {
           const content = JSON.stringify(r.ok ? r.result : { error: r.error });
           const tokens = estimate(JSON.stringify(call.input ?? {})) + estimate(content);
           this.entries[at] = { kind: 'tool', name: call.name, input: call.input, done: true, tokens, ...(r.ok ? { result: r.result } : { error: r.error }) };
+          // What the call put in front of the musician (an approval) shows right after it; the model never sees it.
+          if (r.ok) for (const a of r.actions ?? []) this.push({ kind: 'action', ...a });
           this.onChange(this);
           results.push({ id: call.id, content, ...(r.ok ? {} : { error: true }), ...(r.ok && r.media?.length ? { media: r.media } : {}) });
         }
