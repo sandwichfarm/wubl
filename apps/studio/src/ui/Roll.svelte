@@ -11,6 +11,15 @@
   const steps = $derived(clip ? Math.round(clip.lengthTicks / TICKS_PER_STEP) : 16);
   const tv = $derived(store.tracks[store.track]);
   const playStep = $derived(tv && tv.slot === store.scene && store.playing ? Math.floor(tv.progress * steps) : -1);
+  // Reading playStep in every cell schedules the whole roll on each progress update. Only the two
+  // columns that gain or lose the highlight need to react when the step actually changes.
+  const highlighted = $state<boolean[]>([]);
+  $effect(() => {
+    const step = playStep;
+    if (step < 0) return;
+    highlighted[step] = true;
+    return () => { highlighted[step] = false; };
+  });
 
   const ROWS = 30;
   let low = $state(42);
@@ -239,7 +248,7 @@
               {#each Array(steps) as _, s (s)}
                 {@const n = noteAt(p, s)}
                 <button class="rc" class:bar={s % 16 === 0} class:beat={s % 4 === 0} class:on={!!n} class:head={n && n.tick === s * TICKS_PER_STEP}
-                  class:sel={!!n && selected.includes(n)} class:now={s === playStep} class:cursor={store.focus === pane && cur.row === p && cur.step === s}
+                  class:sel={!!n && selected.includes(n)} class:now={highlighted[s]} class:cursor={store.focus === pane && cur.row === p && cur.step === s}
                   style:--c={t.color} style:--v={n ? 0.45 + n.vel * 0.55 : 1} tabindex="-1"
                   aria-label={`${pname(p)} step ${s + 1}${n ? ' note' : ''}`} data-menu onpointerdown={(e) => down(p, s, e)} oncontextmenu={(e) => cellMenu(e, p, s)}></button>
               {/each}

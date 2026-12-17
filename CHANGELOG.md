@@ -2,6 +2,12 @@
 
 One version for the whole of wubl: the studio, the desktop app and the packages on JSR (`@wubl/*`) and npm (`@wubl.one/*`). Each package also keeps its own CHANGELOG.md.
 
+## 0.22.0
+
+### Minor Changes
+
+- [#132](https://github.com/sandwichfarm/wubl/pull/132) [`e5b539a`](https://github.com/sandwichfarm/wubl/commit/e5b539af77363606b3edaec5089936ea1fa19ee0) Thanks [@dskvr](https://github.com/dskvr)! - The timeline zooms and scrolls in both directions for long, crowded songs: ⌘-wheel or pinch zooms across the bars at the pointer, ⌥-wheel sets track height, ⌘= ⌘- ⌘0 and the toolbar's − + FIT do the same. The ruler picks a bar-number step that never overlaps, an overview strip shows the whole song with the view's window on it (drag it to move), a BARS / TRACKS readout says what's on screen, FOLLOW pages with the playhead, region names stay in view at the left edge, and hovering a region shows its exact bars.
+
 ## 0.21.1
 
 ### Patch Changes

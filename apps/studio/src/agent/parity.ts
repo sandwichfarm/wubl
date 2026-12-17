@@ -122,6 +122,7 @@ export const PARITY: readonly ParityRow[] = [
   { area: 'Routing', action: 'Read levels: strip, return and master meters', human: 'watching the MIX meters', tool: 'get_levels' },
   { area: 'Routing', action: 'Find where a track goes silent', human: 'listening, bypassing modules one by one', tool: 'get_levels', why: 'get_levels reports the peak out of every module in the chain and names the one where the sound stops' },
   { area: 'Modules', action: 'See whether every module is really running', human: 'the module health strip in the status bar (red when one stopped)', tool: 'module_health.check' },
+  { area: 'Modules', action: 'See whether playback keeps up (XRUNs), and whether one module or the whole studio is behind', human: 'the XRUN counter in the status bar, then muting tracks one by one', tool: 'module_health.check', why: 'check reads live XRUNs per chain over the last seconds, names the pattern (one chain, buses, everything) and lists the slowest modules by live ms per block against the block budget' },
   { area: 'Modules', action: 'Recover stopped modules, one at a time, verified', human: 'RECOVER in the module health panel', tool: 'module_health.recover' },
   { area: 'Modules', action: 'Tell a broken module from silent music', human: 'listening while notes play, then reloading', tool: 'module_health.listen', why: 'listen compares the notes that reached each instrument with what came out, and can play a silent one in quarantine' },
   // modules

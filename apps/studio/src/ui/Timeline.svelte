@@ -631,6 +631,12 @@
   const fmtVal = (v: number, sel: AutoSel) => fmtAutoValue(sel.device, sel.param, v);
 
   const playhead = $derived(store.songTick);
+  // At song scale the line can take many frames to move a single physical pixel. Snap just the
+  // drawing so both playheads can stay still between pixels without quantizing follow or seek.
+  const playheadX = $derived.by(() => {
+    const scale = window.devicePixelRatio || 1;
+    return Math.round(((playhead ?? 0) / BAR) * barPx * scale) / scale;
+  });
   const loopShown = $derived(loopDrag ? { startTick: loopDrag.a, endTick: loopDrag.b, on: true } : loop);
 </script>
 
@@ -655,8 +661,10 @@
       {/each}
       {#each arr.markers as m (m.tick)}<line class="ovmk" x1={m.tick} x2={m.tick} y1="0" y2={rowsTotal} vector-effect="non-scaling-stroke" />{/each}
       <line class="ovcue" x1={store.cue} x2={store.cue} y1="0" y2={rowsTotal} vector-effect="non-scaling-stroke" />
-      {#if playhead !== null}<line class="ovph" x1={playhead} x2={playhead} y1="0" y2={rowsTotal} vector-effect="non-scaling-stroke" />{/if}
     </svg>
+    <!-- Move both playheads independently of the song artwork. Updating the SVG or grid layout every
+         animation frame makes Chromium revisit thousands of stationary notes during playback. -->
+    {#if playhead !== null}<span class="ovph" style:transform={`translateX(${(playheadX / (bars * barPx)) * 100}%)`}></span>{/if}
     <span class="ovwin" data-overview-window style:left={`${(visTick.from / ovTotal) * 100}%`} style:width={`${(Math.min(visTick.to, ovTotal) - visTick.from) / ovTotal * 100}%`}
       style:top={`${(visRows.from / rowsTotal) * 100}%`} style:height={`${((visRows.to - visRows.from) / rowsTotal) * 100}%`}></span>
   </div>
@@ -813,7 +821,7 @@
     {#if addRow}<div class="lane addpad" aria-hidden="true"></div>{/if}
     {#if loopShown.on}<span class="loopzone" style:left={pct(loopShown.startTick)} style:width={pct(loopShown.endTick - loopShown.startTick)}></span>{/if}
     <span class="cue" style:left={pct(store.cue)}></span>
-    {#if playhead !== null}<span class="playhead" style:left={pct(playhead)}></span>{/if}
+    {#if playhead !== null}<span class="playhead" style:transform={`translateX(${playheadX}px)`}></span>{/if}
   </div>
 </div>
 </div>
@@ -836,11 +844,11 @@
   .zoom .follow.on { color: var(--cyan, #3DD6F5); box-shadow: inset 0 0 0 1px var(--cyan, #3DD6F5); }
   .overview { position: relative; flex: 1; min-width: 0; margin: 3px 6px; background: #0A0A0C; border: 1px solid #1C1C22; border-radius: 2px; cursor: pointer; overflow: hidden; }
   .overview svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .overview rect { opacity: 0.75; }
-  .overview .ovloop { fill: rgba(255, 107, 26, 0.12); opacity: 1; }
+  .overview rect { fill-opacity: 0.75; }
+  .overview .ovloop { fill: rgba(255, 107, 26, 0.12); fill-opacity: 1; }
   .overview .ovmk { stroke: #4A4A55; stroke-width: 1; }
   .overview .ovcue { stroke: #8A8A96; stroke-width: 1; stroke-dasharray: 2 2; }
-  .overview .ovph { stroke: var(--text); stroke-width: 1.5; }
+  .ovph { position: absolute; inset: 0; border-left: 1.5px solid var(--text); pointer-events: none; will-change: transform; }
   .ovwin { position: absolute; box-sizing: border-box; min-width: 4px; border: 1px solid var(--text); border-radius: 2px; background: rgba(255, 255, 255, 0.08); box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.35); cursor: grab; pointer-events: none; }
   .where { flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 0 8px; font: 700 9px var(--mono); letter-spacing: 0.06em; color: #6A6A76; white-space: nowrap; }
   .where b { color: var(--text); font-weight: 800; }
@@ -949,12 +957,14 @@
   .rg.missing { border-style: dashed; opacity: 0.5; }
   .rn { height: 13px; flex-shrink: 0; padding: 0 4px; font-size: 9px; font-weight: 800; line-height: 13px; background: var(--c); color: var(--ground); white-space: nowrap; overflow: hidden; }
   .notes { flex: 1; width: 100%; min-height: 0; margin: 3px 0; }
-  .notes rect { fill: var(--c); opacity: 0.8; }
-  .notes rect.lp { fill: var(--text); opacity: 0.25; }
+  /* A long arrangement can draw thousands of these. Element opacity makes Chromium process each one
+     during layerization as the playhead moves, delaying audio replies. Only the fill needs alpha. */
+  .notes rect { fill: var(--c); fill-opacity: 0.8; }
+  .notes rect.lp { fill: var(--text); fill-opacity: 0.25; }
   .take { position: absolute; top: 3px; bottom: 3px; border: 1px dashed var(--pink); border-radius: 2px; background: rgba(255, 61, 168, 0.18); color: var(--pink); font: 800 9px var(--mono); padding: 1px 4px; white-space: nowrap; overflow: hidden; pointer-events: none; }
   .loopzone { z-index: 6; position: absolute; top: 22px; bottom: 0; background: rgba(255, 107, 26, 0.05); border-left: 1px solid rgba(255, 107, 26, 0.35); border-right: 1px solid rgba(255, 107, 26, 0.35); pointer-events: none; }
   .cue { z-index: 6; position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed #6A6A76; pointer-events: none; }
-  .playhead { z-index: 6; position: absolute; top: 0; bottom: 0; width: 1px; background: var(--text); opacity: 0.85; pointer-events: none; }
+  .playhead { z-index: 6; position: absolute; left: 0; top: 0; bottom: 0; width: 1px; background: var(--text); opacity: 0.85; pointer-events: none; will-change: transform; }
   .lane.filedrop { outline: 2px dashed var(--orange); outline-offset: -2px; }
   .arm { margin-left: 4px; color: var(--pink); font-size: 10px; }
 </style>
