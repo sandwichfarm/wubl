@@ -325,3 +325,52 @@ Then('unsigned ones wait for my approval', state => {
   expect(s.h!.queue.job(s.unsignedJob!.id)!.stage).toBe('needs-signature');
   expect(s.h!.relays.sends.some(x => x.event.tags.some(t => t[1] === 'preset-other'))).toBe(false);
 });
+
+// A real studio project mapped by project-assets.ts: a module written here, a frozen track's sample, a user preset.
+const STUDIO_HTML = '<!doctype html><title>tape</title>';
+const STUDIO_PCM = new Float32Array(960).map((_, i) => Math.sin(i * 0.05) * 0.5);
+async function studioProject() {
+  const [{ emptyProject }, { hex }] = await Promise.all([import('@wubl/engine'), import('../../../src/nostr/assets.ts')]);
+  const kind = 'sha256:' + hex(new TextEncoder().encode(STUDIO_HTML));
+  const sampleId = 'sha256:' + hex(new Uint8Array(STUDIO_PCM.buffer));
+  const p = emptyProject('late tram');
+  const tracks = p.tracks.map((t, i) => i === 0 ? { ...t, instrument: { id: 'a', kind: 'keys', params: {} }, effects: [{ id: 'b', kind, params: {} }] }
+    : i === 1 ? { ...t, frozen: { sample: sampleId, frames: 480 } } : t);
+  return { project: { ...p, tracks }, kind, sampleId };
+}
+Given('a studio project with a module written here, a sample and a preset', async state => {
+  const [{ projectInput }, { projectAssets }] = await Promise.all([import('../../../src/nostr/project-assets.ts'), import('../../../src/nostr/assets.ts')]);
+  const { project, kind, sampleId } = await studioProject();
+  const input = await projectInput(project as never, 'tram', {
+    loadModule: async k => k === kind ? { html: STUDIO_HTML, title: 'Tape' } : null,
+    getSample: async id => id === sampleId ? STUDIO_PCM : null,
+    sampleInfo: async () => ({ name: 'dust' }),
+    userPresets: k => k === 'keys' ? { WARM: { cutoff: 0.3 } } : {},
+  });
+  w(state).assets = await projectAssets(input);
+});
+When('I publish the project', state => publish(state, w(state).assets));
+Then('the song event links the module, the sample and the preset', state => {
+  const s = w(state);
+  const song = s.h!.relays.sends.find(x => x.event.kind === 33572)!.event;
+  const markers = song.tags.filter(t => t[0] === 'a').map(t => t[3]).sort();
+  expect(markers).toEqual(['module', 'preset', 'sample']);
+  for (const t of song.tags.filter(t => t[0] === 'a')) expect(s.h!.relays.sends.some(x => x.ok && t[1] === x.event.kind + ':' + x.event.pubkey + ':' + x.event.tags.find(d => d[0] === 'd')![1])).toBe(true);
+  expect(song.tags).toContainEqual(['i', 'wubl:device:keys']);
+});
+Then('each file is uploaded once per server', state => {
+  const puts = w(state).h!.blossom.puts.map(p => p.server + ' ' + p.sha);
+  expect(puts.length).toBeGreaterThan(0);
+  expect(new Set(puts).size).toBe(puts.length);
+});
+Then('the projects list shows it {word}', async (state, glyph: string) => {
+  const { projectState } = await import('../../../src/nostr/derive.ts');
+  const s = w(state);
+  expect(label(projectState('tram', s.h?.ledger.getState() ?? {}, s.h?.queue.getState()))).toBe(glyph);
+});
+Then('the module shows {word} wherever it is used', async (state, glyph: string) => {
+  const { moduleState } = await import('../../../src/nostr/derive.ts');
+  const s = w(state);
+  const m = s.assets.find(a => a.kind === 'module' && !a.builtIn)!;
+  expect(label(moduleState('sha256:' + m.contentHash, s.h!.ledger.getState(), s.h!.queue.getState()))).toBe(glyph);
+});

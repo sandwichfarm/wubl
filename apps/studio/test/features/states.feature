@@ -32,3 +32,10 @@ Feature: Publishing states
   Scenario: a failed song stays failed whatever its parts say
     Given a failed song whose preset changed
     Then the song shows FAILED and "1 TO PUBLISH"
+
+  Scenario: a published project shows its state in the projects list and its parts where they are used
+    Given a studio project with a module written here, a sample and a preset
+    Then the projects list shows it DRAFT
+    When I publish the project
+    Then the projects list shows it PUBLISHED
+    And the module shows PUBLISHED wherever it is used

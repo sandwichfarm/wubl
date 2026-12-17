@@ -35,3 +35,10 @@ Feature: Publish a song
     When I publish the song
     And I publish the song
     Then the second publish has nothing to send
+
+  Scenario: a studio song names the parts it uses
+    Given a studio project with a module written here, a sample and a preset
+    When I publish the project
+    Then the song event links the module, the sample and the preset
+    And each file is uploaded once per server
+    And the song is PUBLISHED
