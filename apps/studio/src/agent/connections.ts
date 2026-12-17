@@ -7,6 +7,7 @@ import { provider, type ProviderId } from './providers.ts';
 import type { Sealed, Vault, VaultState } from './vault.ts';
 import { planAvailable, type PlanAccount } from './chatgpt.ts';
 import type { MediaSetting } from './media.ts';
+import type { Cap } from './capabilities.ts';
 
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 export const EFFORTS: readonly Effort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -29,6 +30,12 @@ export interface Connection {
   readonly account?: PlanAccount;
   /** Which media the model may be sent (spectrograms, renders). Unset is `auto`: decided per model (agent/media.ts). */
   readonly media?: MediaSetting;
+  /** What the person said the model can do, for providers that report nothing (agent/capabilities.ts). */
+  readonly caps?: Partial<Record<Cap, 'yes' | 'no'>>;
+  /** Roles besides being a chat agent: offered to the chat agent as a sub-agent, and/or used as a sound provider. */
+  readonly roles?: { readonly sub?: boolean; readonly sound?: boolean };
+  /** More models of this connection the chat agent may hand work to (the connection's own model always counts). */
+  readonly subModels?: readonly string[];
 }
 export interface ConnectionsFile { readonly list: readonly Connection[]; readonly def: string | null }
 

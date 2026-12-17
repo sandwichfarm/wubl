@@ -57,7 +57,7 @@
   .btn { border: 1px solid var(--line2); border-radius: 3px; background: var(--card); padding: 4px 8px; font: 700 10px var(--mono); }
   .btn.open { border-color: var(--text); }
   .hi { display: none; }
-  @media (max-width: 1299px) { .hw { display: none; } .hi { display: inline; } .btn { padding: 4px 6px; } }
+  @media (max-width: 1339px) { .hw { display: none; } .hi { display: inline; } .btn { padding: 4px 6px; } }
   .pop { position: absolute; top: calc(100% + 4px); right: 0; z-index: 70; width: 340px; background: var(--card); border: 1px solid var(--line2); border-radius: 4px; display: flex; flex-direction: column; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55); font-family: var(--mono); white-space: nowrap; }
   .head { display: flex; justify-content: space-between; padding: 8px 10px 5px; font-size: 9px; font-weight: 700; letter-spacing: 0.12em; color: var(--muted); }
   .k { letter-spacing: 0; }

@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { EMPTY, NEVER, Subject, firstValueFrom, lastValueFrom, of, throwError, toArray, type Observable } from 'rxjs';
 import {
-  NostrClient, browse, deletion, kinds, parseEvent, publicationSummary, reaction, relayList, relaySet, zapRequest,
+  NostrClient, browse, deletion, kinds, parseEvent, publicationSummary, reaction, relayList, relaySet, uploadPermit, zapRequest,
   type NostrSettings, type PublishResult, type RelayIO,
 } from '../src/index.ts';
 import { unsigned } from '../src/wire.ts';
@@ -85,7 +85,8 @@ it('rejects tampering, foreign authors, invalid relay destinations, AUTH and zap
   await expect(firstValueFrom(c.publish(item, { relays: ['file:///tmp/x'] }))).rejects.toThrow('destinations');
   const zap = alice.sign(zapRequest(alice.pk, item, { amountMsat: 1000, relays: [hub] }));
   const auth = alice.sign(unsigned(alice.pk, kinds.auth, [['relay', hub], ['challenge', 'ok']]));
-  for (const privateEvent of [zap, auth]) await expect(firstValueFrom(c.publish(privateEvent))).rejects.toThrow('not published');
+  const permit = alice.sign(uploadPermit(alice.pk, ['a'.repeat(64)], Math.floor(Date.now() / 1000) + 600));
+  for (const privateEvent of [zap, auth, permit]) await expect(firstValueFrom(c.publish(privateEvent))).rejects.toThrow('not published');
   expect(f.reads.length + f.writes.length).toBe(0);
 });
 

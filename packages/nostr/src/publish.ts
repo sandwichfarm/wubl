@@ -52,7 +52,7 @@ export function publish(session: Session, raw: unknown, options: PublishOptions 
     if (options.signal?.aborted) return EMPTY;
     const { event } = parseEvent(raw);
     check(event.pubkey === session.owner, 'Cannot publish for another account');
-    check(event.kind !== kinds.zapRequest && event.kind !== kinds.auth, 'This kind is not published to relays');
+    check(event.kind !== kinds.zapRequest && event.kind !== kinds.auth && event.kind !== kinds.upload, 'This kind is not published to relays');
     validateUnsigned(event, nowSeconds());
     const { settings, catalog } = session;
     const policy = relayPolicy(settings);

@@ -6,6 +6,7 @@
  * Pacing is driven by audio clock messages, never by device or page timers,
  * so background-tab timer throttling stays out of the audio path.
  */
+import { rememberRole } from '../nostr/roles.ts';
 import { LevelWindow } from './levels.ts';
 import { DelayBank, isReturn, mixLatency, NO_LATENCY, returnsOf, slotActive, slotInput, slotOutput, StripBank, type MixLatency, type SlotMs, type StripSettings,
   LiveFifo, MASTER_CHAIN, MixGraph, RETURN_A, RINGS, Scheduler, SidechainRouter, TICKS_PER_BAR, allChains, chainEffects, compileTempo, dbToGain, encodeWav, findModule, frameAt, isTrackChain, mergeEvents, mixDirect, mixAutoKey, mixPlan, mixInto, mixRamp, mixStrip, newId, projectGains, resample, SAMPLE_RATE as STORE_RATE, resolveSidechains, songFrame, type BlockPlan, type DeviceRef, type MixPlan, type Project, type RoutingGains, type SongAnchor, type Track } from '@wubl/engine';
@@ -17,6 +18,7 @@ import { audioBackend, SAMPLE_RATE, BLOCK, type AudioEvent } from './backend.ts'
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import { QuietPeriods } from './quiet.ts';
 import type { Driver } from '../bench/driver.ts';
+import { addressRelays } from '../nostr/address-relays.ts';
 import { isLocalKind, loadAddressCopy, loadLocalModule, saveAddressCopy, type AddressCopy } from '../modules.ts';
 import { MAX_MODULE_BYTES } from '../song-file.ts';
 import { getSample } from '../samples.ts';
@@ -30,6 +32,17 @@ export type { RenderDiagnostic } from './render-watch.ts';
 const H_MIN = 40;
 const H_MAX = 150;
 const WATCHDOG_MS = 1500;
+/** Real time for one block (ms): what every module, the studio and the mixer share to render it. */
+export const BLOCK_MS = (BLOCK / SAMPLE_RATE) * 1000;
+/**
+ * One module may average at most this share of a block's real time; longer than SLOW_MS over it and it is stopped.
+ * Deliberately high: the time is wall time (it grows when the machine is busy), and a module this slow cannot play
+ * alongside anything else anyway.
+ */
+export const SLOW_SHARE = 0.75;
+const SLOW_MS = 5000;
+/** XRUNs are read over this window (ms). */
+const XRUN_WINDOW_MS = 3000;
 const PROBE_HELLO_MS = 8000;
 const PROBE_RENDER_MS = 1500;
 /** Live input jitter buffer: hold about this much captured audio before giving any (frames). */
@@ -102,6 +115,22 @@ export interface ModuleHealth {
   readonly last_block_ms: number | null;
   readonly answering: boolean | null;
   readonly restarts: number;
+  /** Live render time per block (ms), averaged, and its recent peak; null before any live block. */
+  readonly ms_per_block: number | null;
+  readonly ms_peak: number | null;
+}
+
+/** Live XRUNs read for a person or the agent: how many, where, and what the pattern says about the cause. */
+export interface XrunReport {
+  readonly total: number;
+  readonly per_second: number;
+  readonly pattern: 'none' | 'one chain' | 'some chains' | 'buses' | 'everything';
+  readonly starving: readonly { readonly chain: string; readonly per_second: number }[];
+  readonly reading: string;
+  readonly budget_ms: number;
+  readonly horizon_ms: number;
+  readonly modules_ms: number;
+  readonly slowest: readonly { readonly module: string; readonly where: string; readonly ms_per_block: number; readonly share: number }[];
 }
 
 export interface DeviceInfo {
@@ -139,6 +168,11 @@ interface Session {
   sent: Set<string>;
   /** The track's slots last checked for samples. */
   seenSlots?: unknown;
+  /** Live render time the module reports per block (`ms`): a running average and a slowly decaying peak. */
+  msAvg: number;
+  msPeak: number;
+  /** Since when its average has been over its share of the real-time budget (null: within it). */
+  slowSince: number | null;
 }
 
 /** Per (track, t0) chain progress: which stage the block is at, and the events reserved for each effect. */
@@ -196,6 +230,8 @@ export class Studio {
   }
   audibleFrame = 0;
   xruns = 0;
+  /** Starved quanta per mixer ring, per meters report, over the last XRUN_WINDOW_MS (see xrunReport). */
+  private readonly starveLog: { at: number; rings: number[] }[] = [];
   incPerSec = 0;
   exporting = false;
   /** Blocks live playback could not dispatch (each is a gap, not a stop), and when the last error was logged. */
@@ -475,8 +511,13 @@ export class Studio {
       if (!this.exporting) for (const w of this.levelTaps) w.meters(m.peaks, m.master);
       let delta = 0;
       m.starved.forEach((v, i) => { delta += v - (this.lastStarved[i] ?? 0); });
+      if (!this.exporting) {
+        const rings = m.starved.map((v, i) => Math.max(0, v - (this.lastStarved[i] ?? 0)));
+        if (rings.some((v) => v > 0)) this.starveLog.push({ at: performance.now(), rings });
+      }
       this.lastStarved = m.starved;
       const now = performance.now();
+      while (this.starveLog.length && now - this.starveLog[0]!.at > XRUN_WINDOW_MS) this.starveLog.shift();
       if (delta > 0 && !this.exporting) {
         this.xruns += delta;
         this.lastStarveAt = now;
@@ -665,6 +706,12 @@ export class Studio {
     const pcm = decodePcm(m.pcm, frames);
     if (!pcm || !pcm.every(Number.isFinite)) { this.stopDevice(s, 'malformed block'); return; }
     if (s.info.status === 'starved') s.info.status = 'streaming';
+    const ms = Number(m.ms);
+    // Offline renders queue many blocks at once: only live blocks say how a module keeps up with real time.
+    if (!this.exporting && Number.isFinite(ms) && ms >= 0) {
+      s.msAvg = s.blocks <= 1 ? ms : s.msAvg * 0.95 + ms * 0.05;
+      s.msPeak = Math.max(ms, s.msPeak * 0.995);
+    }
     const key = `${s.info.track}:${t0}`;
     const job = this.jobs.get(key);
     if (!job || job.stage !== s.info.slot) return; // stale (chain changed mid-flight, or a block of an earlier render)
@@ -763,8 +810,14 @@ export class Studio {
       // An offline render queues many blocks on every module at once, and a slow module takes a while to work
       // through them: that is not a dead module. The render keeps its own deadlines and says which part is late.
       if (this.exporting) continue;
-      if (silentFor > limit) this.stopDevice(s, `no audio for ${Math.round(silentFor)} ms`);
+      if (silentFor > limit) { this.stopDevice(s, `no audio for ${Math.round(silentFor)} ms`); continue; }
       else if (silentFor > (this.horizonLock ?? this.horizonMs)) s.info.status = 'starved';
+      // A module that takes most of a block's real time to render one starves every track, not just its own: past
+      // its share for SLOW_MS it is stopped (and restarted at most twice a minute, like any stopped module).
+      if (s.msAvg > BLOCK_MS * SLOW_SHARE && s.blocks > 32) {
+        s.slowSince ??= now;
+        if (now - s.slowSince > SLOW_MS) this.stopDevice(s, `too slow: ${s.msAvg.toFixed(1)} ms to render each ${BLOCK_MS.toFixed(1)} ms block (more than ${Math.round(SLOW_SHARE * 100)}% of real time)`);
+      } else s.slowSince = null;
     }
     // Drop chain jobs that can never complete (older than the audible frame). Never during a render: its blocks sit
     // on its own timeline, only 10 s ahead of the live clock, which keeps running; a render slower than real time
@@ -897,6 +950,55 @@ export class Studio {
       state, ...(info?.error ? { error: info.error } : {}), blocks: s?.blocks ?? 0, last_block_ms: since,
       answering: state === 'idle' || state === 'loading' ? null : state === 'running',
       restarts: (this.restarts.get(instanceId) ?? []).length,
+      ms_per_block: s && s.msAvg > 0 ? Math.round(s.msAvg * 1000) / 1000 : null,
+      ms_peak: s && s.msPeak > 0 ? Math.round(s.msPeak * 1000) / 1000 : null,
+    };
+  }
+
+  /**
+   * Live XRUNs over the last few seconds, and what their pattern says. Each ring of the mixer (a track, a return, the
+   * master chain) counts a starved quantum when its block was not there in time. One chain starving points at what
+   * runs on it; every chain at once means the studio as a whole is behind (too much to render for this machine right
+   * now, or the page is busy), which no single module explains; only the returns and master means the bus path, which
+   * waits for every track before its own effects run, is the late part.
+   */
+  xrunReport(): XrunReport {
+    const now = performance.now();
+    const log = this.starveLog.filter((e) => now - e.at <= XRUN_WINDOW_MS);
+    const span = Math.max(1, Math.min(XRUN_WINDOW_MS, log.length ? now - log[0]!.at + 21 : XRUN_WINDOW_MS)) / 1000;
+    const sums = new Map<number, number>();
+    for (const e of log) e.rings.forEach((v, i) => { if (v > 0) sums.set(i, (sums.get(i) ?? 0) + v); });
+    const perSecond = [...sums.values()].reduce((a, b) => a + b, 0) / span;
+    const starving = [...sums].sort((a, b) => b[1] - a[1]).map(([i, v]) => ({ chain: chainLabel(i), ring: i, per_second: Math.round(v / span) }));
+    const live = new Set<number>();
+    for (const d of this.devices.values()) if (d.ready && d.info.status !== 'stopped') live.add(d.info.track);
+    const tracksStarving = starving.filter((r) => isTrackChain(r.ring)).length;
+    const busesOnly = starving.length > 0 && tracksStarving === 0;
+    const pattern: XrunReport['pattern'] = starving.length === 0 ? 'none' : busesOnly ? 'buses'
+      : starving.length >= Math.max(3, live.size * 0.6) ? 'everything' : starving.length === 1 ? 'one chain' : 'some chains';
+    const sessions = [...this.devices.values()].filter((d) => d.msAvg > 0 && d.info.status !== 'stopped');
+    const modulesMs = sessions.reduce((a, d) => a + d.msAvg, 0);
+    const slowest = sessions.sort((a, b) => b.msAvg - a.msAvg).slice(0, 5).map((d) => ({
+      module: d.info.hello?.name ?? d.info.kind, where: `${d.info.track === MASTER_CHAIN ? 'master' : chainLabel(d.info.track)} chain ${d.info.slot}`,
+      ms_per_block: Math.round(d.msAvg * 100) / 100, share: Math.round((d.msAvg / BLOCK_MS) * 100) / 100,
+    }));
+    // Module time per starving chain: only a real share of the budget makes the chain's modules the suspect. Otherwise
+    // the chains that starve first are the longest paths (effects in series, returns and master waiting on tracks).
+    const chainMs = new Map<number, number>();
+    for (const d of sessions) chainMs.set(d.info.track, (chainMs.get(d.info.track) ?? 0) + d.msAvg);
+    const suspects = starving.filter((r) => (chainMs.get(r.ring) ?? 0) > BLOCK_MS * 0.15);
+    const top = slowest[0];
+    const heavy = top && top.share > 0.25 ? `${top.module} (${top.where}) alone takes ${Math.round(top.share * 100)}% of each block's real time. Start there.` : '';
+    const timing = `Modules report ${modulesMs.toFixed(1)} ms in total per ${BLOCK_MS.toFixed(1)} ms block.`;
+    const checkView = 'A busy view can delay audio replies. Try reducing the timeline track height or closing the editor, then check XRUNs again before changing the song.';
+    const reading = pattern === 'none' ? 'no XRUNs in the last few seconds'
+      : pattern === 'everything' ? `Many chains are missing deadlines together. ${timing} ${heavy || checkView}`
+      : pattern === 'buses' ? `Only the returns or master are late. They wait for the tracks before running their effects. ${timing} ${heavy || checkView}`
+      : suspects.length ? `Check the modules on ${suspects.map((r) => `${r.chain} (${(chainMs.get(r.ring) ?? 0).toFixed(1)} ms)`).join(', ')}. They use a large share of the ${BLOCK_MS.toFixed(1)} ms block. ${heavy || 'Compare ms_per_block in module_health check.'}`
+      : `Missed deadlines on ${starving.map((r) => r.chain).join(', ')}. Longer paths through effects, returns and the master can fall behind first. ${timing} ${heavy || checkView}`;
+    return {
+      total: this.xruns, per_second: Math.round(perSecond), pattern, starving: starving.slice(0, 8).map(({ chain, per_second }) => ({ chain, per_second })), reading,
+      budget_ms: Math.round(BLOCK_MS * 100) / 100, horizon_ms: this.horizonLock ?? this.horizonMs, modules_ms: Math.round(modulesMs * 100) / 100, slowest,
     };
   }
 
@@ -972,7 +1074,7 @@ export class Studio {
     const a = normalizeAddress(address);
     let p = this.resolved.get(a);
     if (!p) {
-      p = resolveDevice(a).then(
+      p = resolveDevice(a, { relays: addressRelays() }).then(
         (r) => {
           if (blobBytes(r.blobs) <= MAX_MODULE_BYTES) void saveAddressCopy(a, { title: r.title, event: { ...r.event }, blobs: r.blobs });
           return r;
@@ -1230,7 +1332,7 @@ export class Studio {
     const now = this.currentRef(ref.id);
     if (!now) { handle.close(); return; }
     if (now.kind !== ref.kind) { handle.close(); setTimeout(() => void this.syncDevices(), 0); return; }
-    const s: Session = { info, handle, encoding: 'f32', ready: false, outstanding: 0, lastReply: performance.now(), blocks: 0, lastBlockAt: 0, sent: new Set() };
+    const s: Session = { info, handle, encoding: 'f32', ready: false, outstanding: 0, lastReply: performance.now(), blocks: 0, lastBlockAt: 0, sent: new Set(), msAvg: 0, msPeak: 0, slowSince: null };
     this.devices.set(ref.id, s);
     this.emit();
     handle.onClosed((reason) => { if (this.devices.get(ref.id) === s) this.stopDevice(s, `channel closed: ${reason}`); });
@@ -1253,6 +1355,7 @@ export class Studio {
         s.encoding = enc;
         s.info.hello = hello;
         this.kindHellos.set(s.info.kind, hello);
+        rememberRole(s.info.kind, hello.role);
         s.handle.send({ type: 'configure', protocol: PROTOCOL_VERSION, sampleRate: SAMPLE_RATE, blockFrames: BLOCK, channels: 2, encoding: enc });
         this.emit();
         return;

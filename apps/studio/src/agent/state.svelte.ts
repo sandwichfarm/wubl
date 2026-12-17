@@ -9,10 +9,13 @@ import {
   authorizeUrl, chatgptBridge, exchange, fetchJwks, newAttempt, PlanError, planAllowed, planModels, PlanSession, readCallback, revoke, verifyIdToken,
   type PlanAccount, type PlanModel, type TokenSet,
 } from './chatgpt.ts';
-import { provider } from './providers.ts';
+import { listModelInfo, provider } from './providers.ts';
+import { capsOf, infoOf, rememberInfo, soundKindOf, canSound, type CapsView } from './capabilities.ts';
+import { loadTeam, membersOf, saveTeam, setDelegateHost, type Member, type TeamSettings } from './delegate.ts';
+import { LlmSoundProvider } from '../sound/llm.ts';
 import type { Sealed } from './vault.ts';
 import {
-  blank, dropSealed, keyFor, loadConnections, saveConnections, sealAll, statusOf, usable,
+  blank, dropSealed, keyFor, modelOf, loadConnections, saveConnections, sealAll, statusOf, usable,
   type Connection, type ConnectionsFile, type Status,
 } from './connections.ts';
 import { BUDGETS, ConvStore, idbConversations, titleOf, type Budget, type Cleared, type ConvMeta } from './conversations.ts';
@@ -78,6 +81,9 @@ export class AgentPanel {
   /** Why the model list is empty, when loading it failed. */
   planModelsError = $state('');
 
+  // ---- the team: who the chat agent may hand work to (agent/delegate.ts)
+  team = $state<TeamSettings>(loadTeam());
+
   // ---- the panel
   view = $state<View>('chat');
   editing = $state<Connection | null>(null);
@@ -101,7 +107,66 @@ export class AgentPanel {
     if (!this.desktop) void passkeysAvailable().then((ok) => (this.passkeyAvailable = ok));
     for (const ev of ['pointerdown', 'keydown'] as const) addEventListener(ev, () => (this.lastActive = Date.now()), { capture: true, passive: true });
     setInterval(() => { if (this.vaultState === 'unlocked' && Date.now() - this.lastActive > IDLE[this.lockAfter]) this.lock(); }, 15_000);
+    setDelegateHost({
+      members: () => this.members,
+      team: () => this.team,
+      open: (c) => (provider(c.provider).signIn ? this.planAuth(c) : this.keyOf(c)),
+      changed: () => this.version++,
+    });
+    this.syncSound();
+    void this.learnModels();
   }
+
+  // ------------------------------------------------------------ capabilities, team and sound
+
+  /** What a connection's model (its own, or another of its models) can do, and where each answer came from. */
+  capsOf(c: Connection, model: string = modelOf(c)): CapsView { void this.version; return capsOf(c, model); }
+  /** Everyone the chat agent may hand work to now: connections on the TEAM that can be used. */
+  get members(): Member[] {
+    void this.version;
+    return membersOf(this.conns.list.filter((c) => usable(this.status(c))), (c, m) => capsOf(c, m).caps, (c, m) => soundKindOf(infoOf(c.provider, c.baseURL, m)));
+  }
+  setTeam(patch: Partial<TeamSettings>): void { this.team = { ...this.team, ...patch }; saveTeam(this.team); }
+  /** Put a connection on the TEAM or take it off; offer it as a sound provider or not. */
+  setRole(id: string, role: 'sub' | 'sound', on: boolean): void {
+    this.writeConns({ ...this.conns, list: this.conns.list.map((c) => (c.id === id ? { ...c, roles: { ...c.roles, [role]: on } } : c)) });
+    this.version++;
+  }
+
+  /** Connections whose model makes sound and that are offered as sound providers become SAMPLES › GENERATE providers. */
+  private syncSound(): void {
+    const list: LlmSoundProvider[] = [];
+    for (const c of this.conns.list) {
+      const info = infoOf(c.provider, c.baseURL, modelOf(c));
+      const kind = soundKindOf(info);
+      if (!(c.roles?.sound || c.roles?.sub) || !kind || !info || !canSound(capsOf(c, modelOf(c), info).caps)) continue;
+      list.push(new LlmSoundProvider({ connection: c.id, name: c.name, kind, info, baseURL: c.baseURL || provider(c.provider).baseURL, key: () => this.keyOf(c) }));
+    }
+    this.store.sound?.setConnectionProviders(list);
+  }
+
+  /**
+   * OpenRouter's model list is public: read what it says about the models in use when not known yet. Runs at start,
+   * after a connection is saved, and while a form shows a model it doesn't know (`extra`), so a model picked after
+   * the app started isn't left "not known to make sound".
+   */
+  private learning: Promise<void> | null = null;
+  private readonly asked = new Set<string>();
+  learnModels(extra: readonly Connection[] = []): Promise<void> {
+    return (this.learning ??= this.learnNow(extra).finally(() => { this.learning = null; }));
+  }
+  private async learnNow(extra: readonly Connection[]): Promise<void> {
+    // Each unknown model is asked about once per visit: one OpenRouter doesn't list (or a failed fetch) isn't retried in a loop.
+    const fresh = (c: Connection, m: string): boolean => !infoOf(c.provider, c.baseURL, m) && !this.asked.has(`${c.baseURL}|${m}`);
+    const or = [...this.conns.list, ...extra].filter((c) => c.provider === 'openrouter' && [modelOf(c), ...(c.subModels ?? [])].some((m) => fresh(c, m)));
+    for (const c of or) for (const m of [modelOf(c), ...(c.subModels ?? [])]) this.asked.add(`${c.baseURL}|${m}`);
+    for (const base of new Set(or.map((c) => c.baseURL))) {
+      try { rememberInfo('openrouter', base, await listModelInfo(provider('openrouter'), '', base)); } catch { /* offline: stays unknown */ }
+    }
+    if (or.length) { this.syncSound(); this.version++; }
+  }
+  /** The model list a form fetched: keep what it says about each model. */
+  learned(c: Connection, list: Parameters<typeof rememberInfo>[2]): void { rememberInfo(c.provider, c.baseURL, list); this.syncSound(); this.version++; }
 
   // ------------------------------------------------------------ connections
   get connections(): readonly Connection[] { return this.conns.list; }
@@ -113,7 +178,7 @@ export class AgentPanel {
   /** The open conversation's connection was deleted. */
   get orphaned(): string | null { void this.version; const id = this.current.meta.connection; return id && !this.conn(id) ? (this.current.meta.connectionName ?? 'its connection') : null; }
 
-  private writeConns(f: ConnectionsFile): void { this.conns = f; saveConnections(f); }
+  private writeConns(f: ConnectionsFile): void { this.conns = f; saveConnections(f); this.syncSound(); void this.learnModels(); }
 
   use(id: string): void {
     const c = this.conn(id);

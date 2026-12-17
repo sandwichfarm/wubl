@@ -18,7 +18,7 @@ function decode(e: UnsignedEvent, writing: boolean) {
     case kinds.torrent: return readTorrent(e);
     case kinds.repository: case kinds.state: case kinds.patch: case kinds.pullRequest: return readGit(e);
     case kinds.profile: case kinds.follows: case kinds.relays: case kinds.relaySet:
-    case kinds.searchRelays: case kinds.servers: case kinds.auth: return readDirectory(e, writing);
+    case kinds.searchRelays: case kinds.servers: case kinds.auth: case kinds.upload: return readDirectory(e, writing);
     case kinds.preferences: case kinds.draft: case kinds.storage: return readPreferences(e, writing);
     case kinds.quote: case kinds.deletion: case kinds.reaction: case kinds.externalReaction: case kinds.repost: case kinds.comment:
     case kinds.zapRequest: case kinds.receipt: case kinds.label: case kinds.report: case kinds.bookmarks:

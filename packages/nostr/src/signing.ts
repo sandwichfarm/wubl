@@ -2,6 +2,7 @@ import type { SigportState } from '@sigport/core';
 import { getEventHash } from 'applesauce-core/helpers';
 import { v2 } from 'nostr-tools/nip44';
 import { Subject } from 'rxjs';
+import { uploadPermit } from './directory.ts';
 import { readFiles } from './files.ts';
 import { validateUnsigned } from './parse.ts';
 import { encryptedPreferences, parsePrivatePreferences, readPreferences, type PrivatePreferences } from './preferences.ts';
@@ -147,6 +148,12 @@ export class Signing {
 
   async auth(relay: string, challenge: string, signal?: AbortSignal) {
     return this.sign(unsigned(this.settings.pubkey, kinds.auth, [['relay', relay], ['challenge', challenge]]), { signal });
+  }
+
+  /** Blossom upload authorisation for exactly these blobs. The review request carries the exact template. */
+  async uploadPermit(hashes: string[], opts: { expiration?: number; server?: string[]; signal?: AbortSignal } = {}) {
+    const event = uploadPermit(this.settings.pubkey, hashes, opts.expiration ?? nowSeconds() + 600, opts.server);
+    return this.sign(event, { signal: opts.signal });
   }
 
   async savePreferences(input: PrivatePreferences, signal?: AbortSignal) {

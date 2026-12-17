@@ -1,27 +1,34 @@
 <script lang="ts">
   import type { Store } from '../state.svelte.ts';
+  import { publishing } from '../nostr/publishing.svelte.ts';
   let recovering = $state(false);
   let { store, hint }: { store: Store; hint: string } = $props();
   const db = (x: number) => (x > 1e-4 ? `${Math.round(20 * Math.log10(x))} dB` : '-inf');
   const mss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const NAMES = { left: 'BROWSER', centre: 'CENTRE', bottom: 'EDITOR', right: 'SIDEBAR' } as const;
+  const chip = $derived(publishing.chip);
+  // ⌘⇧U (the publish queue drawer) is App's, with ⌘⇧P and ⌘⇧D: see nostrChord in keys.ts.
 </script>
 
 <footer class="mono">
   <span>FOCUS <b class="o">{NAMES[store.focus]}</b></span>
   <span>HORIZON <b>{store.horizon}ms</b>
-    <button title="Horizon: adaptive, or locked" onclick={() => store.setHorizonLock(store.studio.horizonLock === null ? 150 : store.studio.horizonLock === 150 ? 20 : null)}>
+    <button data-setting="audio.horizon" title="Horizon: adaptive, or locked" onclick={() => store.setHorizonLock(store.studio.horizonLock === null ? 150 : store.studio.horizonLock === 150 ? 20 : null)}>
       {store.studio.horizonLock === null ? 'AUTO' : store.studio.horizonLock === 150 ? 'SAFE 150' : 'TIGHT 20'}
     </button>
   </span>
   <span>LIVE <b>{store.liveMs}ms</b></span>
-  <span>XRUN <b class:g={store.xruns === 0} class:y={store.xruns > 0}>{store.xruns}</b></span>
-  <span>INC <b>{store.incPerSec}/s</b></span>
+  <span title="Total missed audio deadlines across tracks, returns and master. The count stays put when playback catches up.">XRUN <b class:g={store.xruns === 0} class:y={store.xruns > 0}>{store.xruns}</b></span>
+  <span title="Module render requests and block replies per second. Each completed render counts twice.">INC <b>{store.incPerSec}/s</b></span>
   <span data-module-health title={store.studio.healthLog.slice(-6).map((e) => `${new Date(e.at).toLocaleTimeString()} ${e.kind} (track ${e.track + 1}): ${e.what}, ${e.reason}`).join('\n') || 'every module running'}>MODULES <b>{store.devices.filter((d) => d.status !== 'stopped').length}</b>{#if store.devices.some((d) => d.status === 'stopped')} <b class="p">{store.devices.filter((d) => d.status === 'stopped').length} STOPPED</b> <button class="p" disabled={recovering} onclick={async () => { recovering = true; try { const r = await store.studio.recover(); store.status = r.map((h) => `${h.title}: ${h.state}`).join(' · '); } finally { recovering = false; } }}>{recovering ? 'RECOVERING…' : 'RECOVER'}</button>{:else if store.studio.healthLog.some((e) => e.what === 'restarted' && Date.now() - e.at < 60000)} <b class="y">RESTARTED</b>{/if}</span>
   {#if store.audioError}
     <button class="y" title={store.audioError} onclick={() => location.reload()}>AUDIO OFF · RETRY</button>
   {:else if store.studio.audio.native}
     <b class="g" title={store.studio.audio.driver}>{store.audioRunning ? store.studio.audio.driver === 'simulated' ? 'TEST CLOCK' : 'NATIVE' : 'STARTING'}</b>
+  {/if}
+  {#if publishing.queue.jobs.length}
+    <button class="pub" class:sig={chip.signing > 0} class:on={publishing.queueOpen} data-nostr-queue-chip aria-expanded={publishing.queueOpen}
+      title="Publish queue (⌘⇧U) · uploads never touch the audio thread" onclick={() => publishing.toggleQueue()}>{chip.signing ? `✎ ${chip.signing} · ` : ''}{chip.active ? `PUBLISH ${chip.done}/${chip.total}${publishing.rateText ? ' · ' + publishing.rateText : ''}` : 'PUBLISH QUEUE'}</button>
   {/if}
   {#if store.take}
     <span class="in" data-take-status={store.take.phase}>IN ● {db(store.liveLevel)} · TAKE {mss(store.take.seconds)}{store.take.phase === 'waiting' ? ' · WAITING' : store.take.phase === 'finishing' ? ' · ENDING' : ''}</span>
@@ -32,6 +39,7 @@
   <span class="hint">{hint}</span>
   {#if store.status}<span class="st">{store.status}</span>{/if}
 </footer>
+{#if publishing.queueOpen}{#await import('./Queue.svelte') then Q}<Q.default />{/await}{/if}
 
 <style>
   footer { height: 22px; flex-shrink: 0; display: flex; align-items: center; gap: 14px; padding: 0 10px; background: var(--panel); border-top: 1px solid var(--line); font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; }
@@ -46,4 +54,7 @@
   .in.armed { font-weight: 700; }
   .hint { margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
   .st { color: var(--text); }
+  .pub { color: var(--blue); border-color: var(--blue); cursor: pointer; }
+  .pub.sig { color: var(--orange); border-color: var(--orange); }
+  .pub.on { background: var(--card); }
 </style>

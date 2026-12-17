@@ -1,7 +1,7 @@
 /**
  * module_health: is every module really running, and when a track is silent, is that the music or the module?
  *
- * check   each module's state from the engine (running: blocks are coming back; not answering; stopped with its
+ * check   live XRUNs (how many per second, which chains, what the pattern means) and each module's state from the engine (running: blocks are coming back; not answering; stopped with its
  *         error; idle: audio is off, so it cannot be told), its automatic restarts, and what happened lately.
  * recover reload the stopped (or named) modules one at a time and verify each renders again. Loading many at once
  *         stalls the page, which is what made bulk reloads report success without restoring audio.
@@ -22,6 +22,7 @@ const where = (h: Pick<ModuleHealth, 'track' | 'slot'>) => (h.track < 0 ? '' : `
 export const healthOut = (h: ModuleHealth) => ({
   module: h.title, where: where(h), state: h.state, ...(h.error ? { error: h.error } : {}),
   ...(h.last_block_ms !== null && h.state !== 'stopped' ? { last_block_ms_ago: h.last_block_ms } : {}), ...(h.restarts ? { automatic_restarts: h.restarts } : {}),
+  ...(h.ms_per_block !== null && h.state !== 'stopped' ? { ms_per_block: h.ms_per_block } : {}),
 });
 
 export type Silence = 'sounding' | 'silent music' | 'renderer silent' | 'not running' | 'cannot tell';
@@ -38,7 +39,7 @@ export function readSilence(running: boolean, notes: number, peak: number, engin
 export const HEALTH_TOOLS: readonly AgentTool[] = [
   {
     name: 'module_health',
-    description: 'Check that modules are really running and tell broken modules from silent music. check (default): every module\'s state (running: blocks are coming back; not answering; stopped with its error; idle: nothing asks it for blocks (audio off, or an effect behind a stopped instrument); loading), automatic restarts and what happened lately (stops, restarts, give-ups). A stopped module restarts on its own once or twice; one that keeps failing stays stopped. recover: reload the stopped modules (or ids: [module ids]) one at a time and verify each renders again; report each result, never just "ok". listen (seconds, default 2; track to narrow): for each instrument, whether notes reached it and whether it made sound, read as sounding, silent music (nothing played it), renderer silent (notes in, silence out) or not running; exercise: true also plays each silent one in quarantine to tell its code from this instance. Renders (render_preview, objective) list tracks whose module was not running as not_running: recover, then render again.',
+    description: 'Check that playback keeps up and modules are really running, and tell broken modules from silent music. check (default): audio: live XRUNs over the last 3 s (per_second, which chains starve, pattern: none, one chain / some chains (look at the modules on them), buses (returns/master late) or everything (the studio as a whole is behind: load, not one module), with a reading and the slowest modules by live ms per block against the block budget); a module averaging more than three quarters of the budget for 5 s is stopped as too slow. Then every module\'s state (with its live ms_per_block) (running: blocks are coming back; not answering; stopped with its error; idle: nothing asks it for blocks (audio off, or an effect behind a stopped instrument); loading), automatic restarts and what happened lately (stops, restarts, give-ups). A stopped module restarts on its own once or twice; one that keeps failing stays stopped. recover: reload the stopped modules (or ids: [module ids]) one at a time and verify each renders again; report each result, never just "ok". listen (seconds, default 2; track to narrow): for each instrument, whether notes reached it and whether it made sound, read as sounding, silent music (nothing played it), renderer silent (notes in, silence out) or not running; exercise: true also plays each silent one in quarantine to tell its code from this instance. Renders (render_preview, objective) list tracks whose module was not running as not_running: recover, then render again.',
     inputSchema: obj({
       action: { type: 'string', enum: [...ACTIONS] }, ids: { type: 'array', items: { type: 'string' }, maxItems: 64 },
       seconds: { type: 'number', minimum: 0.25, maximum: 10 }, track: { type: 'integer', minimum: 1, maximum: MAX_TRACKS }, exercise: { type: 'boolean' },
@@ -50,9 +51,11 @@ export const HEALTH_TOOLS: readonly AgentTool[] = [
       if (act === 'check') {
         const all = studio.health();
         const bad = all.filter((h) => h.state !== 'running' && h.state !== 'idle');
+        const x = studio.xrunReport();
         return {
+          audio: { xruns_total: x.total, xruns_per_second: x.per_second, pattern: x.pattern, ...(x.starving.length ? { starving: x.starving } : {}), reading: x.reading, block_budget_ms: x.budget_ms, modules_ms_per_block: x.modules_ms, horizon_ms: x.horizon_ms, ...(x.slowest.length ? { slowest: x.slowest } : {}) },
           modules: all.map(healthOut), ...(recent().length ? { recent: recent() } : {}),
-          summary: bad.length ? `${bad.length} of ${all.length} not running: ${bad.map((h) => `${h.title} (${where(h)}: ${h.state})`).join(', ')}` : all.some((h) => h.state === 'idle') ? 'all loaded; audio is off, so whether they answer cannot be told' : `all ${all.length} running`,
+          summary: (x.per_second > 0 ? `playback is not keeping up: ${x.per_second} XRUNs/s (${x.pattern}). ` : '') + (bad.length ? `${bad.length} of ${all.length} not running: ${bad.map((h) => `${h.title} (${where(h)}: ${h.state})`).join(', ')}` : all.some((h) => h.state === 'idle') ? 'all loaded; audio is off, so whether they answer cannot be told' : `all ${all.length} running`),
           ...(bad.some((h) => h.state === 'stopped' || h.state === 'not answering') ? { next: 'module_health recover' } : {}),
           // Blocks live playback could not dispatch this session (each a gap in the sound); should stay 0.
           ...(studio.lostBlocks ? { lost_blocks: studio.lostBlocks, lost_note: 'blocks playback could not dispatch (heard as gaps); the browser console has the error' } : {}),

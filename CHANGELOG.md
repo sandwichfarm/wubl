@@ -2,6 +2,38 @@
 
 One version for the whole of wubl: the studio, the desktop app and the packages on JSR (`@wubl/*`) and npm (`@wubl.one/*`). Each package also keeps its own CHANGELOG.md.
 
+## 0.23.0
+
+### Minor Changes
+
+- [#135](https://github.com/sandwichfarm/wubl/pull/135) [`e345492`](https://github.com/sandwichfarm/wubl/commit/e3454928c04700ef5bdfd290e722ffb2add38787) Thanks [@dskvr](https://github.com/dskvr)! - SETTINGS (⚙ in the header, ⌘, anywhere): every preference in one window, by section, with a filter, export and import. Right-click a control that is also a setting to open it there. Count-in, metronome, audio horizon, keyboard octave and velocity, record input and monitoring are now kept across reloads. Agents get a `settings` tool: they may change the working defaults, may only read the agent's own limits, and never see the sound policy.
+
+## 0.22.1
+
+### Patch Changes
+
+- [#134](https://github.com/sandwichfarm/wubl/pull/134) [`80a8b2e`](https://github.com/sandwichfarm/wubl/commit/80a8b2e6a3db2b554ea7bccde5dfbd4c032e7bad) Thanks [@dskvr](https://github.com/dskvr)! - Fix playback going silent while the XRUN counter climbs in dense arrangements. The timeline moves its playheads independently of the note previews, and the piano roll updates only the columns whose highlight changes. The studio also skips unchanged track and module updates.
+  
+  The native mixer can now raise its scheduling horizon to 150 ms during sustained overload. Modules report their live render time, and the studio stops a module that averages at least 75% of the block budget for five seconds. `module_health check` reports recent XRUNs by chain and the slowest modules. `render_preview` reports its render cost.
+
+## 0.22.0
+
+### Minor Changes
+
+- [#132](https://github.com/sandwichfarm/wubl/pull/132) [`e5b539a`](https://github.com/sandwichfarm/wubl/commit/e5b539af77363606b3edaec5089936ea1fa19ee0) Thanks [@dskvr](https://github.com/dskvr)! - The timeline zooms and scrolls in both directions for long, crowded songs: ⌘-wheel or pinch zooms across the bars at the pointer, ⌥-wheel sets track height, ⌘= ⌘- ⌘0 and the toolbar's − + FIT do the same. The ruler picks a bar-number step that never overlaps, an overview strip shows the whole song with the view's window on it (drag it to move), a BARS / TRACKS readout says what's on screen, FOLLOW pages with the playhead, region names stay in view at the left edge, and hovering a region shows its exact bars.
+
+## 0.21.1
+
+### Patch Changes
+
+- [#129](https://github.com/sandwichfarm/wubl/pull/129) [`86a5f78`](https://github.com/sandwichfarm/wubl/commit/86a5f78eff2e4a319689b8aab667105ce434892b) Thanks [@dskvr](https://github.com/dskvr)! - Audio models delegated to make sound now get a sound commission instead of a text request (no more 400 from openai/gpt-audio). OpenRouter models picked after start-up are looked up, so their SOUND role can be ticked; OpenRouter errors show the provider's own reason. Tabs that don't fit a pane (views, module pages) go into a ▾ menu instead of off the edge, and the sidebar can be dragged wider.
+
+## 0.21.0
+
+### Minor Changes
+
+- [#126](https://github.com/sandwichfarm/wubl/pull/126) [`145e2ec`](https://github.com/sandwichfarm/wubl/commit/145e2ec1942b0ebd7265a50b1fb5c7e04a984b59) Thanks [@dskvr](https://github.com/dskvr)! - Agent chat: replies render as markdown (parsed to a tree, never HTML; only http, https and mailto links; no images load), one-click COPY on every reply and code block, right-click Copy/Paste that works in the browser and the desktop app, ⌘C on a selection in Firefox copies the text instead of a clip, and a pinned prompt bar with ▲ ▼ / ⌥↑ ⌥↓ and ↓ LATEST to move around long conversations. The desktop app sets its own Edit menu, opens reply links in the system browser, and accepts long copies.
+
 ## 0.20.0
 
 ### Minor Changes

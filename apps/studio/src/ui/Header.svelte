@@ -7,11 +7,18 @@
   import { library, openId, openProject, startProject } from '../library.ts';
   import { when, type ProjectInfo } from '../projects.ts';
   import Chip from './Chip.svelte';
+  import Avatar from './Avatar.svelte';
+  import { openSettings } from '../settings/live.svelte.ts';
   import MidiLearn from './MidiLearn.svelte';
   import { midiUi, setMidiLearn } from './midi-ui.svelte.ts';
   import { midiMap } from '../midi-map.ts';
   import History from './History.svelte';
   import Menu, { type MenuItem } from './Menu.svelte';
+  import SignIn from './SignIn.svelte';
+  import { account, signInUi, openSignIn, closeSignIn, restoreAccount } from '../nostr/account.svelte.ts';
+  import { discoverUi, toggleDiscover } from '../nostr/discover.svelte.ts';
+  import { publishing } from '../nostr/publishing.svelte.ts';
+  import StateGlyph from './StateGlyph.svelte';
 
   let { store, onopen, onsavefile, onsaveversion, oncopy, onexport, onprojects, onexportdialog, onimport, oninfo }: {
     store: Store; onopen: () => void; onsavefile: (o?: { conversations?: boolean }) => void; onsaveversion: () => void; oncopy: () => void; onexport: (mode: 'song' | 'scene' | 'scenes') => void;
@@ -23,6 +30,8 @@
   const beat = $derived(store.tick === null ? -1 : Math.floor(store.tick / PPQ) % 4);
   const lq = $derived(LAUNCH_QUANTA.findIndex((q) => q.ticks === store.project.launchQuantum));
   const lqLabel = $derived(LAUNCH_QUANTA[lq]?.label ?? `${store.project.launchQuantum}t`);
+  /** Drafts and changes the open song has that are not out yet (0 when signed out). */
+  const toPublish = $derived(publishing.plan?.rollup.toPublish ?? 0);
   const SAVE_TITLE = { saved: 'saved into the project', pending: 'changes not yet written (the autosave runs in a moment)', off: 'not kept as a project: open PROJECTS (⌘O) to keep it' } as const;
 
   function layoutItems(): MenuItem[] {
@@ -38,6 +47,11 @@
   }
 
   /** Recent projects for FILE › Recent: read when the menu opens. */
+  // A remembered nostr account comes back once the studio is idle; nothing loads when there is none.
+  $effect(() => {
+    const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 1500));
+    idle(() => { void restoreAccount().catch(() => {}); });
+  });
   let recent = $state<ProjectInfo[]>([]);
   const loadRecent = () => { void library.list().then((l) => { recent = l; }, () => { recent = []; }); };
   const fail = (e: unknown) => store.flash(e instanceof Error ? e.message : String(e));
@@ -57,6 +71,9 @@
         { label: 'Copy of this project', run: () => start({ ...store.project, meta: store.project.meta && { ...store.project.meta, created: undefined } }, undefined) },
       ] },
       { label: 'Projects…', hint: '⌘O', run: onprojects },
+      { label: 'Discover…', hint: '⌘⇧D', run: toggleDiscover },
+      { label: 'Publish…', hint: '⌘⇧P', title: 'see what of this song is not out yet, then send it to your relays and servers', run: () => publishing.openPublish() },
+      { label: 'Publish queue', hint: '⌘⇧U', title: 'what is signing, uploading and sending: pause, retry, cancel', run: () => publishing.toggleQueue() },
       { label: 'Recent', sub: () => [
         ...(others.length ? others.map((p) => ({ label: p.name, hint: when(p.updated), run: () => void openProject(store, p.id).catch(fail) })) : [{ label: 'no other projects yet', note: true }]),
         { label: '', sep: true },
@@ -114,7 +131,7 @@
     <button class="tb" class:loop={loop.on} aria-label="Loop" aria-pressed={loop.on} title={`Loop the timeline brace, bars ${loop.startTick / 3840 + 1}–${loop.endTick / 3840 + 1}`} onclick={() => store.toggleLoop()}>
       <svg width="13" height="12" viewBox="0 0 13 12" aria-hidden="true"><path d="M2 7 V5 a3 3 0 0 1 3 -3 H10 M8 0 L10.5 2 L8 4 M11 5 V7 a3 3 0 0 1 -3 3 H3 M5 12 L2.5 10 L5 8" fill="none" stroke="currentColor" stroke-width="1.4" /></svg>
     </button>
-    <button class="tb" class:met={store.metronome} aria-label="Metronome" aria-pressed={store.metronome} title="Metronome" onclick={() => store.setMetronome(!store.metronome)}>
+    <button class="tb" class:met={store.metronome} data-setting="audio.metronome" aria-label="Metronome" aria-pressed={store.metronome} title="Metronome" onclick={() => store.setMetronome(!store.metronome)}>
       <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4 11 L6 1 L8 11 Z M6 7 L10 3" fill="none" stroke="currentColor" stroke-width="1.4" /></svg>
     </button>
   </div>
@@ -133,9 +150,9 @@
     onstep={(d) => store.setLaunchQuantum(LAUNCH_QUANTA[Math.min(LAUNCH_QUANTA.length - 1, Math.max(0, (lq < 0 ? 2 : lq) + d))]!.ticks)}
     onclick={() => store.setLaunchQuantum(LAUNCH_QUANTA[((lq < 0 ? 2 : lq) + 1) % LAUNCH_QUANTA.length]!.ticks)}
     onreset={() => store.setLaunchQuantum(LAUNCH_QUANTA[2]!.ticks)} />
-  <Chip label="OCT" value={String(store.octave)} title="[ ] or drag" onstep={(d) => store.setOctave(store.octave + d)} onreset={() => store.setOctave(4)} />
-  <Chip label="VEL" value={String(Math.round(store.velocity * 100))} title="- = or drag · type a value"
-    onstep={(d, fine) => store.setVelocity(store.velocity + d * (fine ? 0.01 : 0.05))} onedit={(t) => { const n = Number(t); if (Number.isFinite(n)) store.setVelocity(n / 100); }} onreset={() => store.setVelocity(0.8)} />
+  <span class="ds" data-setting="keys.octave"><Chip label="OCT" value={String(store.octave)} title="[ ] or drag" onstep={(d) => store.setOctave(store.octave + d)} onreset={() => store.setOctave(4)} /></span>
+  <span class="ds" data-setting="keys.velocity"><Chip label="VEL" value={String(Math.round(store.velocity * 100))} title="- = or drag · type a value"
+    onstep={(d, fine) => store.setVelocity(store.velocity + d * (fine ? 0.01 : 0.05))} onedit={(t) => { const n = Number(t); if (Number.isFinite(n)) store.setVelocity(n / 100); }} onreset={() => store.setVelocity(0.8)} /></span>
   <div class="beats" aria-label="Beat">{#each [0, 1, 2, 3] as b (b)}<span class:lit={beat === b}></span>{/each}</div>
   {#if store.rec}<span class="edit" title="Record is on: live notes are recorded; in an editor the Z row writes at the cursor">REC</span>{/if}
   <button class="midi" class:on={midiUi.open} data-midi-chip aria-pressed={midiUi.open} title={`MIDI learn: map a controller's knobs and pads to controls${store.midiInputs ? ` · ${store.midiInputs} input${store.midiInputs > 1 ? 's' : ''}` : ''}`} onclick={() => setMidiLearn(!midiUi.open)}>MIDI{store.midiInputs ? ` ${store.midiInputs}` : ''}{midiMap.mappings.length && midiUi.rev >= 0 ? ` · ${midiMap.mappings.length}` : ''}</button>
@@ -151,14 +168,28 @@
     <button class="btn" onclick={() => (store.finder = true)}>/<span class="fw">&nbsp;FIND</span></button>
     <!-- FILE carries the open project's name and whether it is saved. -->
     <Menu {store} id="file" label="FILE" items={fileItems} align="right" aria={`FILE · ${store.project.name}`} title={`${store.project.name} · ${SAVE_TITLE[store.saveState]}`} onopen={loadRecent}>
-      {#snippet trigger()}<span class="save {store.saveState}" data-save-state={store.saveState}></span><span class="pname">{store.project.name || 'untitled'}</span>{/snippet}
+      {#snippet trigger()}<span class="save {store.saveState}" data-save-state={store.saveState}></span><span class="pname" class:pn={!!toPublish}>{store.project.name || 'untitled'}</span>{#if publishing.plan && !toPublish}<span class="pglyph" title={`nostr: ${publishing.plan.rollup.state}`} data-nostr-rollup={publishing.plan.rollup.state}><StateGlyph state={publishing.plan.rollup.state} size={10} /></span>{/if}{/snippet}
     </Menu>
+    {#if publishing.plan && toPublish}
+      <button class="topub" title={`${store.project.name} · ${toPublish} not published yet: review and publish (⌘⇧P)`} onclick={() => publishing.openPublish()} data-nostr-to-publish={toPublish}><StateGlyph state={publishing.plan.rollup.state} size={10} />{toPublish}<span class="tl">&nbsp;TO PUBLISH</span></button>
+    {/if}
     <button class="btn hot" disabled={store.exportProgress !== null} onclick={onexportdialog}>
       {store.exportProgress === null ? 'EXPORT' : `${Math.round(store.exportProgress * 100)}%`}
     </button>
-    <button class="icon" aria-label="Keyboard help" onclick={() => (store.help = !store.help)}>?</button>
+    <button class="icon gear" aria-label="Settings" title="Settings (⌘,)" data-settings-open onclick={() => openSettings()}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="3.2" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" /></svg></button>
+    <button class="icon helpbtn" aria-label="Keyboard help" onclick={() => (store.help = !store.help)}>?</button>
+    <!-- DISCOVER: an icon beside the account at every width (⌘⇧D, FILE › Discover… and / FIND open it too). -->
+    <button class="icon disc" class:on={discoverUi.open} aria-label="Discover" aria-pressed={discoverUi.open} title="Discover ⌘⇧D" onclick={toggleDiscover} data-nostr-discover-open><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M15.8 8.2 13.6 13.6 8.2 15.8 10.4 10.4Z" fill="currentColor" stroke-width="1.4" stroke-linejoin="round" /></svg></button>
+    {#if account.pubkey}
+      <button class="acct" aria-label="Account" title={`${account.profile.name ?? account.npub ?? ''} · ${account.methodLabel}`} onclick={openSignIn} data-nostr-account-button>
+        <Avatar picture={account.profile.picture} label={account.profile.name ?? account.npub?.slice(5) ?? '?'} size={20} />
+      </button>
+    {:else}
+      <button class="btn signin" aria-label="Sign in" title="Sign in to publish" onclick={openSignIn} data-nostr-signin-open><span class="sl">SIGN IN</span><svg class="ss" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></svg></button>
+    {/if}
   </div>
 </header>
+{#if signInUi.open}<SignIn onclose={closeSignIn} />{/if}
 
 <style>
   header { height: 32px; flex-shrink: 0; display: flex; align-items: stretch; background: var(--panel); border-bottom: 1px solid var(--line); white-space: nowrap; font-family: var(--mono); font-size: 11px; }
@@ -191,23 +222,44 @@
   .btn { border: 1px solid var(--line2); border-radius: 3px; background: var(--card); padding: 4px 8px; font: 700 10px var(--mono); }
   .btn.hot { background: var(--orange); color: var(--ground); border-color: var(--orange); font-weight: 800; }
   .btn:disabled { opacity: 0.7; }
-  .icon { border: 0; background: transparent; color: var(--soft); padding: 4px 6px; font: 800 12px var(--mono); }
+  .icon { border: 0; background: transparent; color: var(--soft); padding: 4px 3px; font: 800 12px var(--mono); }
   .icon:disabled { color: #4A4A55; }
+  .gear { display: inline-flex; align-items: center; }
+  .gear:hover { color: var(--text); }
+  .acct { width: 22px; height: 22px; align-self: center; border-radius: 50%; overflow: hidden; border: 1px solid var(--line2); background: var(--card); color: var(--text); font: 700 9px var(--mono); padding: 0; display: grid; place-items: center; }
+  .acct:hover { border-color: var(--muted); }
+  .signin { align-self: center; display: inline-flex; align-items: center; }
+  .disc { display: inline-flex; align-items: center; }
+  .disc:hover, .disc.on { color: var(--text); }
+  .disc.on { color: var(--orange); }
+  .signin .ss { display: none; }
+  /* Below 1800 the header is full: the account button turns into an icon and takes the help button's place (? and the menus still open help). */
+  @media (max-width: 1799px) { .helpbtn { display: none; } .right { gap: 2px; padding: 0 4px; } .signin { padding: 3px 4px; } .signin .sl { display: none; } .signin .ss { display: block; } }
+  .ds { display: contents; }
   .save { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; background: var(--green); }
   .save.pending { background: var(--yellow); }
   .save.off { background: transparent; box-shadow: inset 0 0 0 1px var(--muted); }
+  .pglyph { display: inline-flex; align-items: center; margin-left: 4px; }
+  .topub { align-self: center; height: 22px; padding: 0 6px; border: 1px solid var(--orange); border-radius: 3px; background: none; color: var(--orange); font: 800 9px var(--mono); letter-spacing: 0.06em; cursor: pointer; white-space: nowrap; }
+  .topub:hover { background: color-mix(in srgb, var(--orange) 16%, transparent); }
+  .topub { display: inline-flex; align-items: center; gap: 4px; }
+  /* The header has no spare room (measured signed in, a 22-character name, 123 TO PUBLISH): below 1960 the chip keeps its glyph and count and stands in for the project name (on hover and atop FILE); with nothing to publish the glyph sits beside the name from 1800. */
+  @media (max-width: 1959px) { .topub .tl { display: none; } .pname.pn { display: none; } }
+  @media (max-width: 1799px) { .pname.pn { display: none; } .pglyph { display: none; } .topub { padding: 0 4px; } }
   .pname { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; }
-  /* Measured (with HISTORY and the MIDI chip): the full header needs ~1600 px, the first compaction ~1440, the second ~1294; the third (FIND and HISTORY as icons) fits the 1180 minimum. */
-  @media (max-width: 1600px) { header :global(.chip) { padding: 0 6px; } nav button { padding: 0 6px; } .beats { display: none; } }
+  /* Signed in with nothing to publish, the name and its glyph need ~1826 at 22ch: 14ch until the full header. */
+  @media (max-width: 1959px) { .pname { max-width: 14ch; } }
+  /* Measured with the max-content header in headless Chromium (tests/e2e/viewport.mjs checks 1180–2560, signed in and out): full ~1925 signed in with the chip's words; from 1800 ~1775 (signed out, SIGN IN); the first compaction ~1460, the second ~1325; the third (FIND and HISTORY as icons, TAP gone, tighter tabs, transport and chips) ~1165 for the 1180 minimum. Move these together with History.svelte's 1339. */
+  @media (max-width: 1799px) { header :global(.chip) { padding: 0 6px; } nav button { padding: 0 6px; } .beats { display: none; } }
   /* Narrow: the + goes, so +SONG takes no more room than POS. */
-  @media (max-width: 1439px) { header :global(.song-in .k)::before { content: none; } }
-  @media (max-width: 1439px) { header :global(.chip .k) { font-size: 8px; letter-spacing: 0.04em; } header :global(.chip) { padding: 0 4px; gap: 3px; } .transport { padding: 4px 3px; } .play, .tb { width: 24px; } .right { gap: 1px; padding: 0 3px; } }
-  @media (max-width: 1299px) { header :global(.chip.tap) { display: none; } .fw { display: none; } nav button { padding: 0 4px; } }
+  @media (max-width: 1479px) { header :global(.song-in .k)::before { content: none; } }
+  @media (max-width: 1479px) { header :global(.chip .k) { font-size: 8px; letter-spacing: 0.04em; } header :global(.chip) { padding: 0 4px; gap: 3px; } .transport { padding: 4px 3px; } .play, .tb { width: 24px; } .right { gap: 1px; padding: 0 3px; } }
+  @media (max-width: 1339px) { header :global(.chip.tap) { display: none; } .fw { display: none; } nav button { padding: 0 3px; } header :global(.chip) { padding: 0 3px; } .transport { padding: 4px 2px; } .play, .tb { width: 22px; } }
   nav .rectab.taking { background: var(--pink); color: #000; font-weight: 800; }
   nav .rectab .short { display: none; color: var(--pink); }
   /* While a take records the RECORD tab shows its time: TAP makes room (it fits again once the take ends). */
   header.taking :global(.chip.tap) { display: none; }
-  @media (max-width: 1600px) { nav .long { display: none; } nav .rectab .short { display: inline; } }
+  @media (max-width: 1799px) { nav .long { display: none; } nav .rectab .short { display: inline; } }
   /* The project name on FILE: shorter as the header narrows (full name on hover and atop the menu); LAYOUT drops its word. */
-  @media (max-width: 1600px) { .lw { display: none; } .pname { max-width: 7ch; } header :global(.menu[data-menu='file'] .trig) { padding: 4px 5px; gap: 3px; } }
+  @media (max-width: 1799px) { .lw { display: none; } .pname { max-width: 7ch; } header :global(.menu[data-menu='file'] .trig) { padding: 4px 5px; gap: 3px; } }
 </style>

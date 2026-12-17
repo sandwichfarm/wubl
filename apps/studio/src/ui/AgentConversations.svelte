@@ -93,7 +93,7 @@
     <button class="r lnk" data-storage onclick={() => { storage = !storage; void a.refresh(); }}><span>{storage ? '▾' : '▸'} CONVERSATIONS · {size(a.bytesUsed)}{budgetBytes ? ` of ${size(budgetBytes)}` : ''}</span><span>{a.list.filter((m) => !m.cleared).length} kept</span></button>
     <div class="meter"><i style:width={`${budgetBytes ? Math.min(100, (a.bytesUsed / budgetBytes) * 100) : a.usage?.quota ? Math.min(100, (a.bytesUsed / a.usage.quota) * 100) : 0}%`} style:background="var(--orange)"></i></div>
     {#if storage}
-      <div class="kv"><span>BUDGET</span><span class="seg">{#each BUDGETS as b (b)}<button class:on={a.budget === b} data-budget={b} onclick={() => a.setBudget(b)}>{b === 'auto' ? 'AUTO' : `${b} MB`}</button>{/each}</span></div>
+      <div class="kv" data-setting="agent.budget"><span>BUDGET</span><span class="seg">{#each BUDGETS as b (b)}<button class:on={a.budget === b} data-budget={b} onclick={() => a.setBudget(b)}>{b === 'auto' ? 'AUTO' : `${b} MB`}</button>{/each}</span></div>
       <p class="note">Past the budget{a.budget === 'auto' ? ' (AUTO: only when the browser is short of space)' : ', or when the browser is short of space'}, the least recently used conversations are cleared. Pinned ones and the open one never are.</p>
       {#if a.usage}
         <div class="kv"><span>ALL OF WUBL</span><span>{size(a.usage.usage)} of {a.usage.quota > 1024 * MB ? `${(a.usage.quota / 1024 / MB).toFixed(1)} GB` : size(a.usage.quota)}</span></div>
