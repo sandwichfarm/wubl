@@ -8,6 +8,6 @@ export default defineProject({
     name: 'features',
     root: import.meta.dirname,
     include: ['test/features/**/*.feature'],
-    setupFiles: ['test/nostr/no-network.ts', 'test/features/steps/nostr.steps.ts'],
+    setupFiles: ['test/nostr/no-network.ts', 'test/features/steps/nostr.steps.ts', 'test/features/steps/discover.steps.ts'],
   },
 });
