@@ -61,7 +61,7 @@
       const m = publishing.matrix(j.id);
       return `${out}${m?.failed ? ` · ${m.failed} refused` : ''}${j.error ? ` · ${j.error}` : ''}`;
     }
-    if (j.stage === 'published') return `${out} · ${j.relays.length} relays · ${j.servers.length} servers`;
+    if (j.stage === 'published') return `${out} · ${j.relays.length} relay${j.relays.length === 1 ? '' : 's'} · ${j.servers.length} server${j.servers.length === 1 ? '' : 's'}`;
     return ev;
   }
   function actions(j: Job): Action[] {
