@@ -78,7 +78,11 @@
 
 <style>
   .scrim { position: fixed; inset: 0; z-index: 40; }
-  .export { position: fixed; z-index: 41; right: 180px; top: 130px; width: 400px; background: var(--panel); border: 1px solid var(--line2); outline: none; }
+  .export { position: fixed; z-index: 41; right: 180px; top: 130px; width: 400px; background: var(--panel); border: 1px solid var(--line2); outline: none;
+    /* A big song has more tracks than the window has room for: the dialog stops at the window's bottom edge and
+       only the track list scrolls, so the options and the EXPORT button stay on screen. */
+    max-height: calc(100vh - 150px); display: flex; flex-direction: column; }
+  .export > * { flex: none; }
   .top { display: flex; justify-content: space-between; padding: 10px 12px 6px; }
   .lbl { font: 700 9px var(--mono); letter-spacing: 0.12em; color: var(--muted); }
   .opt { display: flex; justify-content: space-between; align-items: center; padding: 4px 12px; font: 700 11px var(--mono); }
@@ -87,6 +91,7 @@
   button.on { background: var(--text); color: #0a0a0c; }
   button:disabled { opacity: 0.4; }
   .hot { background: var(--orange); border-color: var(--orange); color: #0a0a0c; padding: 6px 10px; }
+  .export > .tracks { flex: 0 1 auto; min-height: 60px; overflow-y: auto; overscroll-behavior: contain; }
   .tracks { margin: 8px 6px 0; border-top: 1px solid var(--line2); border-bottom: 1px solid var(--line2); padding: 4px 0; }
   .tracks.off { opacity: 0.45; }
   .tr { display: flex; width: 100%; border: 0; align-items: center; gap: 8px; padding: 4px 6px; text-align: left; }
