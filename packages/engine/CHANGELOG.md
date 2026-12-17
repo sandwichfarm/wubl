@@ -1,5 +1,12 @@
 # @wubl/engine
 
+## 0.22.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/protocol@0.22.1
+
 ## 0.22.0
 
 ### Patch Changes
