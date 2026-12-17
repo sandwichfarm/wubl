@@ -1,13 +1,60 @@
-# wubl
+<p align="center">
+  <a href="https://wubl.one/app/"><img src="docs/readme/hero.png" alt="wubl screens fanned out: the mixer with the performance deck, the agent writing a synth, the timeline with the step sequencer, the prism wavetable synth, and the torus 3D synth" width="100%"></a>
+</p>
 
-A malleable music workstation that runs anywhere: a NIP-5D shell where every
-instrument and effect is a sandboxed **device napplet** that talks to the shell
-over NAP-INC. Think OP-1 × M8 × Ableton Live: session clips, four encoders and
-a cursor that goes everywhere.
+<h1 align="center">wubl</h1>
 
-Status: **MVP**. It runs in Chromium-based browsers. Firefox and Safari are not tested yet.
+<p align="center">
+  A malleable music workstation that runs anywhere.<br>
+  Every instrument and effect is a sandboxed module, and an agent can write new ones for you.
+</p>
 
-**Desktop preview** for Linux, macOS and Windows uses this same studio with a native Rust audio engine. Download it below, or build it yourself: after installing dependencies, run `pnpm desktop:build` and `pnpm desktop`. See [platform prerequisites and packaging](docs/native/README.md) and [web versus native benchmarks](docs/native/benchmarks.md).
+<p align="center">
+  <a href="https://wubl.one/app/"><b>Open the studio</b></a> ·
+  <a href="https://github.com/sandwichfarm/wubl/releases/latest"><b>Download</b></a> ·
+  <a href="https://docs.wubl.one/guide/">User guide</a> ·
+  <a href="https://docs.wubl.one/dev/">Developer docs</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/sandwichfarm/wubl/releases/latest"><img src="https://img.shields.io/github/v/release/sandwichfarm/wubl?style=for-the-badge" alt="Latest release"></a>
+  <a href="https://github.com/sandwichfarm/wubl/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/sandwichfarm/wubl/ci.yml?branch=main&style=for-the-badge&label=ci" alt="CI"></a>
+  <a href="https://jsr.io/@wubl"><img src="https://img.shields.io/badge/jsr-%40wubl-f7df1e?style=for-the-badge" alt="JSR"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/sandwichfarm/wubl?style=for-the-badge" alt="MIT license"></a>
+</p>
+
+Think OP-1 × M8 × Ableton Live: session clips, an arrangement timeline, four encoders and a cursor that goes everywhere. wubl runs in the browser and as a desktop app with a native Rust audio engine.
+
+Status: **MVP**. The web studio runs in Chromium-based browsers. Firefox and Safari are not tested yet.
+
+## What you get
+
+- **Groove, timeline, mix and tracker.** Launch clips and scenes in the GROOVE, arrange them as regions on the TIMELINE, and edit notes in ROLL, STEPS or TRACKER. Automation, tempo changes, groups, returns and a master chain are all there. EXPORT renders a WAV or stems.
+- **An agent in the sidebar.** The **AGENT** view lets Claude or another model work the studio: make clips, mix, listen back and write new modules. Each turn can be undone. Outside agents can connect too, over WebMCP in the browser or the desktop app's local MCP endpoint. See [docs/agent.md](docs/agent.md).
+- **50 built-in modules.** Drums, synths and effects, including:
+  - [`prism`](docs/prism/README.md), a wavetable synth with Serum's feature set and workflow;
+  - [`torus`](devices/torus/README.md), a playable 3D spatial synth;
+  - [physically modelled instruments](docs/instruments/README.md) (`piano`, `bow`, `brass`, `breath`, `gut`, `skin`), which play no samples;
+  - 24 OP-1 engines and effects (`op1-*`, see [docs/op1](docs/op1/00-inventory.md)).
+- **Modules from anywhere.** Paste a module's address in the browser and press **LOAD**. wubl checks it first and puts it where it belongs. Each module runs in its own sandboxed frame.
+- **Audio.** Import samples, slice them into STEPS, stretch them to the song tempo, record takes and bounce clips to audio. See [docs/audio.md](docs/audio.md).
+- **One file per song.** A `.wubl.zip` carries the song, its samples, copies of modules loaded by address, and its agent conversations.
+- **Boot straight into it.** Besides the web studio and the desktop app, wubl builds as a bootable live image for 64-bit PCs. It loads into memory, lets go of the USB stick and runs full screen. See [iso/README.md](iso/README.md).
+
+## Try it
+
+Open **https://wubl.one/app/** and click (or press any key) to start the sound. On first run the studio opens the demo song, **late tram home**: an 80-bar downtempo piece arranged on the TIMELINE. Press **SPACE** to hear it. **FILE → Demo song** brings it back, and **FILE → Starter groove** loads the small session groove from earlier versions. See [docs/demo-song.md](docs/demo-song.md) for how it is built.
+
+![The demo song on the timeline](docs/screenshots/demo-song.png)
+
+- **SPACE** plays. In the groove, **ENTER** launches a clip (or makes one in an empty slot) and **SHIFT+ENTER** launches the scene.
+- The editor below follows the selected clip: ROLL, STEPS or TRACKER. Press **`** to move focus between panes.
+- Hold **Q W E R** and press **↑/↓** to turn the four encoders, or drag the rows in the PARAMS sidebar.
+- Play notes on the **Z S X D C V G B H N J M ,** row. **[ ]** changes octave and **- =** velocity. Turn on **REC** to record them.
+- **1 2 3 4** switch the centre view (groove, timeline, mix, scene tracker), **⇧1–⇧5** switch layouts (compose, track, arrange, mix + deck, mix), **/** finds anything, **?** shows every key.
+- **Arrange:** in TIMELINE, ENTER places the selected clip at the position and ⇧ENTER places the whole scene with a marker. Drag regions to move or trim them, ⌘D duplicates, and L loops the selection. With ● armed, launches in GROOVE are recorded as regions. A launch takes its track off the timeline, and **↩ BACK TO TIMELINE** hands it back.
+
+To start your own track: FILE → New, click a module in the browser, press **ENTER** on an empty slot, **`** into the editor, then **ESC** and **ENTER** to launch it.
 
 ## Download
 
@@ -35,74 +82,77 @@ It should print `OK` (or `True`). With the [GitHub CLI](https://cli.github.com) 
 
 The apps are not signed by a publisher or notarized yet. On macOS, move `Wubl.app` to Applications and run `xattr -dr com.apple.quarantine /Applications/Wubl.app` once (or open it, then allow it under System Settings → Privacy & Security → **Open Anyway**). On Windows, SmartScreen asks first: **More info → Run anyway**.
 
-The packages for building modules are on JSR as [`@wubl/*`](https://jsr.io/@wubl) and on npm as [`@wubl.one/*`](https://www.npmjs.com/org/wubl.one), at the same version. Versions and changelogs come from [changesets](.changeset/README.md); see [docs/releasing.md](docs/releasing.md).
-
-## Run it
+## Run it from source
 
 ```bash
 pnpm install
-pnpm dev            # builds the devices, then serves http://localhost:4317
+pnpm dev            # builds the modules, then serves http://localhost:4317
 ```
 
-The web studio lives at **https://wubl.one/app/**. Click (or press any key) to start the sound. On first run the studio opens the demo song, **late tram home**: an 80-bar downtempo piece arranged on the TIMELINE. Press **SPACE** to hear it. **FILE → Demo song** brings it back, and **FILE → Starter groove** loads the small session groove from earlier versions. See [docs/demo-song.md](docs/demo-song.md) for how it is built.
-
-![The demo song on the timeline](docs/screenshots/demo-song.png)
-
-- **SPACE** plays. In the groove, **ENTER** launches a clip (or makes one in an empty slot) and **SHIFT+ENTER** launches the scene.
-- The editor below follows the selected clip: ROLL, STEPS or TRACKER. Press **`** to move focus between panes.
-- Hold **Q W E R** and press **↑/↓** to turn the four encoders, or drag the rows in the PARAMS sidebar.
-- Play notes on the **Z S X D C V G B H N J M ,** row. **[ ]** changes octave and **- =** velocity. Turn on **REC** to record them.
-- **1 2 3 4** switch the centre view (groove, timeline, mix, scene tracker), **⇧1–⇧5** switch layouts (compose, track, arrange, mix + deck, mix), **/** finds anything, **?** shows every key.
-- **Arrange:** in TIMELINE, ENTER places the selected clip at the position and ⇧ENTER places the whole scene with a marker. Drag regions to move or trim them, ⌘D duplicates, and L loops the selection. With ● armed, launches in GROOVE are recorded as regions. A launch takes its track off the timeline, and **↩ BACK TO TIMELINE** hands it back. EXPORT renders the timeline when it has regions.
-
-To start your own track: FILE → New, click a module in the browser, press **ENTER** on an empty slot, **`** into the editor, then **ESC** and **ENTER** to launch it.
-To load a module someone published, paste its address in the browser and press **LOAD**: wubl checks it first and puts it where it belongs.
-Import samples, slice them into STEPS, stretch them to the song tempo, record takes and bounce clips to audio: see [docs/audio.md](docs/audio.md).
-The sidebar's **AGENT** view lets Claude work the studio and write new modules for you, and an outside agent can connect too. See [docs/agent.md](docs/agent.md).
-**EXPORT** renders the scene sequence to a WAV.
-
-## What's inside
-
-| Path | What |
-|---|---|
-| `packages/engine` | musical time (exact integer ticks↔frames), scheduler, clip/scene model, mixer math, WAV |
-| `packages/protocol` | the device protocol over NAP-INC, versioned and validated |
-| `packages/device` | the device SDK: `DeviceDefinition` objects run by `runDevice`, DSP building blocks, the conformance harness |
-| `packages/worklet` | the browser AudioWorklet mixer and sample clock |
-| `packages/host` | the only code that touches kehto: mounting sandboxed devices, channels, resolving devices by napplet address |
-| `apps/studio` | shared shell UI (Svelte 5) and audio adapters |
-| `apps/desktop` | Electron shell, loopback server and native Rust audio, capture and MIDI |
-| `devices/*` | first-party modules: `drums`, `poly`, `acid`, `keys` (tine EP, felt piano, bell), `dust` (vinyl crackle and hiss), `sampler` (plays audio clips, protocol 0.4, see [docs/audio.md](docs/audio.md)), `fx-filter`, `fx-delay`, `fx-reverb`, `fx-tape` (wow, flutter, saturation, age), `fx-squash` (three-band upward and downward compression, see [docs/fx-squash.md](docs/fx-squash.md)), `prism` (a wavetable synth with Serum's feature set and workflow, see [docs/prism](docs/prism/README.md)), [`torus`](devices/torus/README.md) (a playable 3D spatial synth), and 24 OP-1 engines and effects (`op1-*`, see [docs/op1](docs/op1/00-inventory.md)), including `op1-vocoder`, the first module with a sidechain input (protocol 0.3) |
-| `packages/op1` | the OP-1 modules' shared layer: screens (canvas), synth voices and play modes, effect mix, meter |
-| `apps/studio/src/agent` | the agent: one tool set for the built-in Claude agent, WebMCP (browser, experimental) and the desktop's local MCP endpoint, plus modules written at runtime. See [docs/agent.md](docs/agent.md) |
-| `skills/build-device` | **how to build a device for wubl**, plus a template that passes conformance |
-| `packages/cli` · `conformance` · `sdk` · `shim` · `cvm`, `skills/wubl-*` | **module tooling**: the `wubl` CLI (`pnpm wubl`), conformance, SDK, shim, skills and CVM generation, as thin wrappers over [napplet/napplet](https://github.com/napplet/napplet) (MIT). See [docs/tooling.md](docs/tooling.md) |
-
-**Packages:** the module toolchain (`protocol`, `device`, `sdk`, `shim`, `conformance`, `cvm`, `cli`) is published as `@wubl/*` on [JSR](https://jsr.io/@wubl) and `@wubl.one/*` on npm (`npm install -g @wubl.one/cli` for the `wubl` command). See [packages](https://docs.wubl.one/dev/tooling/packages) and [docs/releasing.md](docs/releasing.md).
-
-**Documentation: https://docs.wubl.one** ([user guide](https://docs.wubl.one/guide/) · [developer docs](https://docs.wubl.one/dev/)), built from `site/` (see [site/CONTENT.md](site/CONTENT.md)).
-
-Design notes: [MVP and roadmap](docs/00-mvp-and-roadmap.md) · [Architecture](docs/01-architecture.md) · [Spike report](docs/spike-report.md) · [Design philosophy](DESIGN.md) · [Mockups](docs/mockups/)
+For the desktop app, run `pnpm desktop:build` and then `pnpm desktop`. See [platform prerequisites and packaging](docs/native/README.md) and [web versus native benchmarks](docs/native/benchmarks.md).
 
 ## Check it
 
 ```bash
-pnpm test           # engine timing, protocol, SDK and every device's conformance
+pnpm test           # engine timing, protocol, SDK and every module's conformance
 pnpm type-check
-pnpm test:e2e       # headless Chromium: real device frames, real kehto routing, real worklet
-pnpm test:tooling   # wubl conformance on built modules + a dry-run deploy through the napplet CLI
+pnpm test:e2e       # headless Chromium: real module frames, real routing, real worklet
+pnpm test:tooling   # conformance on built modules + a dry-run deploy
 pnpm wubl check acid
 ```
 
-## How it works, in four lines
+## How it works
 
-The audio callback supplies the sample clock via AudioWorklet on the web and Rust on desktop. The scheduler turns clips into
-events stamped with absolute sample frames and sends each device one `render`
-per 512-frame block, a horizon ahead (adaptive, 40–150 ms). Each device renders
-in its own sandboxed frame and answers with one PCM block over its NAP-INC
-channel. Effects receive the instrument's block as input, and the mixer plays
-block `t0` exactly at frame `t0`.
+The audio callback supplies the sample clock: an AudioWorklet on the web, Rust on desktop. The scheduler turns clips into events stamped with absolute sample frames and sends each module one `render` per 512-frame block, a horizon ahead (adaptive, 40–150 ms). Each module renders in its own sandboxed frame and answers with one PCM block over its channel. Effects receive the instrument's block as input, and the mixer plays block `t0` exactly at frame `t0`.
+
+## Build a module
+
+Modules are small: a `DeviceDefinition` object that `runDevice` runs, built from the DSP blocks in `@wubl/device`. Start from [skills/build-device](skills/build-device), whose template passes conformance, then check it with the `wubl` CLI:
+
+```bash
+npm install -g @wubl.one/cli
+wubl check ./my-module    # any module directory
+```
+
+The module toolchain (`protocol`, `device`, `sdk`, `shim`, `conformance`, `cvm`, `cli`) is published as `@wubl/*` on [JSR](https://jsr.io/@wubl) and `@wubl.one/*` on [npm](https://www.npmjs.com/org/wubl.one), at the same version. See [docs/tooling.md](docs/tooling.md) and [packages](https://docs.wubl.one/dev/tooling/packages).
+
+## What's inside
+
+```
+apps/
+  desktop/     Electron shell, loopback server and native Rust audio, capture and MIDI
+  studio/      the studio UI (Svelte 5) and audio adapters; the agent lives in src/agent
+  web/         the wubl.one homepage
+devices/       the 50 first-party modules
+docs/          design notes, feature write-ups and screenshots
+iso/           the bootable live image
+packages/
+  cli/ conformance/ cvm/ sdk/ shim/   module tooling and the `wubl` CLI
+  device/      the module SDK: DSP building blocks and the conformance harness
+  engine/      musical time (exact integer ticks↔frames), scheduler, clip/scene model, mixer math, WAV
+  host/        mounts sandboxed modules, opens their channels and resolves them by address
+  op1/         the OP-1 modules' shared layer: screens, synth voices, effect mix, meter
+  protocol/    the module protocol, versioned and validated
+  worklet/     the browser AudioWorklet mixer and sample clock
+site/          docs.wubl.one (see site/CONTENT.md)
+skills/        how to build a module for wubl, plus a template
+```
+
+## Documentation
+
+| Where | What |
+|---|---|
+| [docs.wubl.one/guide](https://docs.wubl.one/guide/) | the user guide |
+| [docs.wubl.one/dev](https://docs.wubl.one/dev/) | developer docs, module SDK and package reference |
+| [docs/00-mvp-and-roadmap.md](docs/00-mvp-and-roadmap.md) | MVP and roadmap |
+| [docs/01-architecture.md](docs/01-architecture.md) | architecture |
+| [DESIGN.md](DESIGN.md) | design philosophy |
+| [docs/releasing.md](docs/releasing.md) | versions, changesets and releases |
 
 ## Deploys
 
-Every push to `main` (every merged PR) builds the modules, the studio and the homepage, runs the type-check and tests, and deploys `dist-site` to **https://wubl.one** (bunny.net site `wubl`; `www.wubl.one` serves it too). `pnpm build:site` composes it: the homepage (`apps/web`) at `/` and the studio (`apps/studio/dist`, unchanged) at **`/app/`**; `pnpm check:site` checks it headless. The homepage's music is eight bars of the demo song rendered by wubl's own stem export (`node scripts/homepage-stems.mjs`); its strategy is in [docs/homepage](docs/homepage/01-content-strategy.md). See `.github/workflows/deploy.yml`. Each deploy is the commit's short sha and goes live at once. The docs deploy the same way to **https://docs.wubl.one** (bunny.net site `wubl-docs`, `.github/workflows/docs.yml`) whenever `site/` or the code their reference pages are generated from changes; roll back with `bunny sites deployments publish --previous --force --site wubl-docs`. To roll back, run `bunny sites deployments publish --previous --force --site wubl`, or run the workflow by hand from the Actions tab to redeploy `main`.
+Every push to `main` builds the modules, the studio and the homepage, runs the type-check and tests, and deploys `dist-site` to **https://wubl.one** (bunny.net site `wubl`). `pnpm build:site` puts the homepage (`apps/web`) at `/` and the studio at **`/app/`**; `pnpm check:site` checks it headless. The docs deploy the same way to **https://docs.wubl.one** (site `wubl-docs`). To roll back either, run `bunny sites deployments publish --previous --force --site <site>`. See `.github/workflows/deploy.yml` and `docs.yml`.
+
+## License
+
+[MIT](LICENSE)
