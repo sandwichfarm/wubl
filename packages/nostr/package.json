@@ -1,0 +1,37 @@
+{
+  "name": "@wubl/nostr",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "type-check": "tsc -p tsconfig.json --noEmit --noUnusedLocals --noUnusedParameters",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage --coverage.include='src/**/*.ts' --coverage.reporter=text --coverage.thresholds.lines=95 --coverage.thresholds.branches=90 --coverage.thresholds.functions=95 --coverage.thresholds.statements=95",
+    "test:browser": "node test/browser.mjs",
+    "bench": "node test/benchmark.mjs"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./sigport": "./src/sigport.ts",
+    "./native": "./src/native.ts",
+    "./web": "./src/web.ts"
+  },
+  "dependencies": {
+    "@noble/hashes": "^2.4.0",
+    "@sigport/core": "0.1.1",
+    "applesauce-core": "^7.2.0",
+    "applesauce-relay": "^7.3.0",
+    "applesauce-sqlite": "^7.1.0",
+    "nostr-tools": "^2.26.1",
+    "nostr-wasm": "0.1.0",
+    "rxjs": "^7.8.2",
+    "sql.js": "^1.17.0"
+  },
+  "devDependencies": {
+    "@types/sql.js": "^1.4.9",
+    "@types/ws": "^8.18.1",
+    "@vitest/coverage-v8": "5.1.2",
+    "vitest": "^5.1.2",
+    "ws": "^8.18.3"
+  }
+}

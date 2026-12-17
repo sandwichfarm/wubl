@@ -1,0 +1,155 @@
+import {
+  EMPTY, Observable, Subject, TimeoutError, catchError, defer, from, map, mergeMap, of, take, takeUntil,
+  throwIfEmpty, timeout,
+} from 'rxjs';
+import { Catalog, newest } from './catalog.ts';
+import { matchesContext, summarizeContext } from './context.ts';
+import { cancelled, discover, type DiscoveryOptions, type FeedChange, type Row } from './discovery.ts';
+import { applesauce, type RelayIO } from './network.ts';
+import { publish, type PublishOptions } from './publish.ts';
+import { contextForMany, externalContext, validateFilters, type Query } from './queries.ts';
+import { planReads, trustFor } from './routing.ts';
+import { Cursors, type Session } from './scan.ts';
+import { migrationFeed, type MigrationOptions } from './migration-feed.ts';
+import { Settings, validateSettings, type NostrSettings } from './settings.ts';
+import { check, isHash, isUInt } from './wire.ts';
+import type { ParsedEvent } from './parse.ts';
+
+export interface ClientOptions {
+  owner?: string;
+  settings?: Settings | Partial<NostrSettings>;
+  catalog?: Catalog;
+  io?: RelayIO;
+}
+
+export type CountResult =
+  | { relay: string; status: 'count'; count: number; approximate: boolean }
+  | { relay: string; status: 'unsupported' | 'timeout' | 'failed' };
+
+export type ContextOptions = DiscoveryOptions & { hints?: string[] };
+export interface ContextChange {
+  key: string;
+  summary: ReturnType<typeof summarizeContext>;
+}
+
+/** No sockets or signer calls at import or construction time. Each subscription captures one settings snapshot. */
+export class NostrClient {
+  readonly catalog: Catalog;
+  readonly owner?: string;
+  private readonly config: Settings | NostrSettings;
+  private readonly io: RelayIO;
+  private readonly cursors = new Cursors();
+  private readonly shutdown = new Subject<void>();
+  private readonly ownsCatalog: boolean;
+  private readonly ownsIO: boolean;
+  private closed = false;
+
+  constructor(options: ClientOptions = {}) {
+    this.config = options.settings instanceof Settings ? options.settings : validateSettings(options.settings ?? {});
+    this.owner = options.owner ?? (this.config instanceof Settings ? this.config.pubkey : undefined);
+    check(!this.owner || isHash(this.owner), 'Invalid account');
+    if (this.config instanceof Settings) check(this.config.pubkey === this.owner, 'Mismatched settings owner');
+    this.ownsCatalog = !options.catalog;
+    this.catalog = options.catalog ?? new Catalog();
+    this.ownsIO = !options.io;
+    this.io = options.io ?? applesauce();
+  }
+
+  get settings() { return this.config instanceof Settings ? this.config.current : this.config; }
+
+  private run<T>(start: (session: Session) => Observable<T>): Observable<T> {
+    return defer(() => {
+      check(!this.closed, 'Client closed');
+      return start({ io: this.io, catalog: this.catalog, owner: this.owner, settings: this.settings });
+    }).pipe(takeUntil(this.shutdown));
+  }
+
+  discover(query: Query, options: DiscoveryOptions = {}): Observable<FeedChange> {
+    return this.run(session => discover(session, query, options, this.cursors));
+  }
+
+  migrations(options: MigrationOptions = {}) {
+    return this.run(session => migrationFeed(session, options));
+  }
+
+  /** Recomputed per call so callers can capture one scoring function per batch. */
+  trust() { return trustFor(this.catalog, this.owner, this.settings); }
+
+  context(target: ParsedEvent | string, options: ContextOptions = {}) {
+    return this.contexts(typeof target === 'string' ? target : [target], options).pipe(map(change => change.summary));
+  }
+
+  /** One shared metadata subscription. Only changed targets receive a new summary. */
+  contexts(targets: readonly ParsedEvent[] | string, options: ContextOptions = {}) {
+    return new Observable<ContextChange>(output => {
+      if (options.signal?.aborted) { output.complete(); return; }
+      const current = new Map<string, ParsedEvent>();
+      if (typeof targets !== 'string') for (const target of targets) {
+        const prior = current.get(target.key);
+        if (!prior || newest(target.event, prior.event) < 0) current.set(target.key, target);
+      }
+      const items = Array.from(current.values());
+      const query = typeof targets === 'string' ? externalContext(targets) : contextForMany(items, options.hints);
+      const scores = new Map<string, number>();
+      const groups = (typeof targets === 'string' ? [targets] : items).map(target => {
+        const key = typeof target === 'string' ? target : target.key;
+        const rows = new Map<string, Row>();
+        const emit = () => output.next({ key,
+          summary: summarizeContext(target, Array.from(rows.values(), r => r.entry), pk => scores.get(pk) ?? 0) });
+        return { target, rows, emit };
+      });
+      for (const group of groups) {
+        group.emit();
+        if (output.closed) return;
+      }
+      return this.discover(query, options).subscribe({
+        next(change) {
+          if (change.type === 'relay') return;
+          if (change.type !== 'remove') scores.set(change.row.entry.event.pubkey, change.row.trust);
+          for (const { target, rows, emit } of groups) {
+            if (change.type !== 'remove' && matchesContext(target, change.row.entry)) {
+              rows.set(change.row.key, change.row);
+              emit();
+            } else if (rows.delete(change.type === 'remove' ? change.key : change.row.key)) emit();
+          }
+        },
+        error: err => output.error(err),
+        complete: () => output.complete(),
+      });
+    });
+  }
+
+  /** NIP-45 gives unverified per-relay estimates for the wire filters. Never add overlapping relay counts. */
+  count(query: Query, signal?: AbortSignal): Observable<CountResult> {
+    return this.run(({ catalog, owner, settings, io }) => {
+      if (signal?.aborted) return EMPTY;
+      validateFilters(query.filters);
+      const { routes } = planReads(query, ['global'], settings, owner, fs => catalog.query(fs));
+      return from(routes).pipe(mergeMap(([relay, filters]): Observable<CountResult> => {
+        if (!io.count) return of({ relay, status: 'unsupported' });
+        return defer(() => from(io.count!(relay, filters, settings.timeoutMs))).pipe(
+          timeout({ first: settings.timeoutMs }), take(1), throwIfEmpty(),
+          map((data): CountResult => {
+            check(isUInt(data.count), 'Malformed COUNT');
+            return { relay, status: 'count', count: data.count, approximate: !!data.approximate };
+          }),
+          catchError((e): Observable<CountResult> => of({ relay, status: e instanceof TimeoutError ? 'timeout' : 'failed' })),
+        );
+      }), takeUntil(cancelled(signal)));
+    });
+  }
+
+  publish(signed: unknown, options: PublishOptions = {}) {
+    return this.run(session => publish(session, signed, options));
+  }
+
+  /** Injected catalogues and relay adapters are caller-owned, so multiple clients can share them. */
+  close() {
+    if (this.closed) return;
+    this.closed = true;
+    this.shutdown.next();
+    this.shutdown.complete();
+    if (this.ownsIO) this.io.close?.();
+    if (this.ownsCatalog) this.catalog.close();
+  }
+}
