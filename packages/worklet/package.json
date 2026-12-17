@@ -1,6 +1,6 @@
 {
   "name": "@wubl/worklet",
-  "version": "0.24.0",
+  "version": "0.24.1",
   "private": true,
   "type": "module",
   "exports": { "./mixer": "./src/mixer.ts", "./capture": "./src/capture.ts" },
