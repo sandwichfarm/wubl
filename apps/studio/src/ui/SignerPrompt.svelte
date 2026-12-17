@@ -119,7 +119,7 @@
           <button class="btn" onclick={later} data-nostr-later>LATER</button>
         </div>
       {:else}
-        <span class="lb">Key on this device, no keystore</span>
+        <span class="lb">Key on this device, no keystore (fallback)</span>
         <p class="lede">Your key is kept encrypted (ncryptsec). It stays unlocked until the studio closes.</p>
         <form class="unlock" onsubmit={(e) => { e.preventDefault(); void unlockAndSign(); }}>
           <label class="lb" for="nostr-sign-unlock">Passphrase</label>
@@ -186,7 +186,7 @@
     {/if}
     <button class="light" onclick={() => (background = following?.id ?? null)} data-nostr-remote-background>KEEP WAITING IN THE BACKGROUND</button>
     <div class="acts">
-      <button class="btn grow" disabled title="Your signer resends unanswered requests by itself" data-nostr-remote-resend>RESEND</button>
+      <button class="btn grow" disabled title="Not available yet: open your signer app to see the waiting requests" data-nostr-remote-resend>RESEND</button>
       <button class="btn grow stop" onclick={() => following && publishing.cancel(following.id)} title="Stop asking; nothing is sent" data-nostr-remote-stop>STOP</button>
     </div>
   </div>

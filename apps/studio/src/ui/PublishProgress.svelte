@@ -3,6 +3,7 @@
    * Publish progress (Progress artboard): every item against every Blossom server and relay. Failures are cells with
    * a reason, not dead ends: RETRY n FAILED (same signatures), IGNORE AND FINISH, or HIDE while it keeps going.
    */
+  import { untrack } from 'svelte';
   import { publishing } from '../nostr/publishing.svelte.ts';
   import { isFinished } from '../nostr/derive.ts';
   import StateGlyph from './StateGlyph.svelte';
@@ -21,11 +22,11 @@
   /** Refusals in plain words, by target. */
   const reasons = $derived.by(() => {
     if (!m) return [];
-    const by = new Map<string, { host: string; n: number; detail: string; tone: string }>();
+    const by = new Map<string, { url: string; host: string; n: number; detail: string; tone: string }>();
     m.rows.forEach(r => r.cells.forEach((c, i) => {
       if (c.tone !== 'reason' && c.tone !== 'timeout') return;
       const col = m.columns[i]!;
-      const x = by.get(col.url) ?? { host: col.host, n: 0, detail: c.detail ?? c.text, tone: c.tone };
+      const x = by.get(col.url) ?? { url: col.url, host: col.host, n: 0, detail: c.detail ?? c.text, tone: c.tone };
       x.n++; by.set(col.url, x);
     }));
     return [...by.values()];
@@ -37,6 +38,8 @@
   const clock = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
   let box = $state<HTMLDivElement>();
+  // Keys go to the window (Escape hides it), unless the signer prompt is asking or the music plays: never steal focus then.
+  $effect(() => { if (box) untrack(() => { if (!publishing.batch && !publishing.review && !publishing.busy) box!.focus(); }); });
   function onkey(e: KeyboardEvent) { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); publishing.closeProgress(); } }
   async function ignore() { if (!job) return; await publishing.ignore(job.id); publishing.closeProgress(); }
 </script>
@@ -69,7 +72,7 @@
     </div>
     {#if reasons.length}
       <div class="why" data-nostr-progress-reasons>
-        {#each reasons as x (x.host)}<span><b>{x.host}</b> {x.tone === 'timeout' ? 'did not answer' : 'refused'} {x.n}: <span class="mono">“{x.detail}”</span>.</span>{/each}
+        {#each reasons as x (x.url)}<span><b>{x.host}</b> {x.tone === 'timeout' ? 'did not answer' : 'refused'} {x.n}: <span class="mono">“{x.detail}”</span>.</span>{/each}
         <span class="dim">A refusal with a reason (POW, blocked) won't change on retry; ignore it or take that target off your list.</span>
       </div>
     {/if}
