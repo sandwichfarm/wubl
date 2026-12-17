@@ -131,7 +131,7 @@ test('a failed engine restarts with its clock carried on',{timeout:15000},async 
   assert.match(lines.join('\n'),/audio restarted at frame/);
 });
 
-test('a stalled clock restarts; repeated failures give up; RETRY starts it again',{timeout:20000},async t=>{
+test('a stalled clock restarts; repeated failures give up; RETRY starts it again',{timeout:20000,skip:process.platform==='win32'&&'no SIGSTOP on Windows'},async t=>{
   const exe=join(__dirname,'../audio/target/release',process.platform==='win32'?'wubl-audio.exe':'wubl-audio');
   const events=[];
   const audio=supervise(exe,true,e=>{ events.push(e); if(e.t==='clock')audio.acknowledge(); },{restarts:1,stallMs:600});
@@ -148,4 +148,16 @@ test('a stalled clock restarts; repeated failures give up; RETRY starts it again
   await until(()=>events.filter(e=>e.t==='restarted').length===2);
   const n=events.filter(e=>e.t==='clock').length;
   await until(()=>events.filter(e=>e.t==='clock').length>n+5);
+});
+
+test('a late watchdog tick (sleep, a blocked main thread) is not a stall',{timeout:10000},async t=>{
+  const exe=join(__dirname,'../audio/target/release',process.platform==='win32'?'wubl-audio.exe':'wubl-audio');
+  const events=[];
+  const audio=supervise(exe,true,e=>{ events.push(e.t); if(e.t==='clock')audio.acknowledge(); },{stallMs:600});
+  t.after(()=>audio.stop());
+  await audio.ready;
+  // Block this thread for 2 s: no clock is read, and the watchdog's next tick is late.
+  const until=Date.now()+2000; while(Date.now()<until);
+  await new Promise(r=>setTimeout(r,1500));
+  assert.ok(!events.includes('restarting'),events.join(' '));
 });

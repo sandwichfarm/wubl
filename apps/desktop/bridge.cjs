@@ -167,9 +167,14 @@ const RATE = 48000;
  * started, on every project. `log(line)` records each failure, with the end of the process's stderr.
  */
 function supervise(binary, simulated, deliver, { log = () => {}, restarts = 3, windowMs = 60000, stallMs = 4000 } = {}) {
-  let current, stopped = false, frame = 0, lastClock = 0, started = false, recent = [];
+  let current, stopped = false, frame = 0, lastClock = 0, started = false, recent = [], lastTick = Date.now();
   const watchdog = setInterval(() => {
-    if (!stopped && started && current && Date.now() - lastClock > stallMs) failed(current, `Audio clock stopped for ${Math.round((Date.now() - lastClock) / 1000)} s`);
+    const now = Date.now(), late = now - lastTick > 1500;
+    lastTick = now;
+    // A late tick means this process was not running either (the Mac slept, the main thread blocked): the clocks
+    // queued meanwhile have not been read yet, so judge from the next tick, not this one.
+    if (late) { lastClock = now; return; }
+    if (!stopped && started && current && now - lastClock > stallMs) failed(current, `Audio clock stopped for ${Math.round((now - lastClock) / 1000)} s`);
   }, 500);
   watchdog.unref?.();
 
