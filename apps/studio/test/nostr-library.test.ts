@@ -46,4 +46,14 @@ describe('EVERYTHING OF MINE: what this browser keeps', () => {
     expect(key(lib, 'module')).toBe(`module:${K1}`);
     expect(key(lib, 'preset')).toBe(key(fromSong, 'preset'));
   });
+
+  it('a clip that sits in several slots is one item (scenes share it), so plan rows keep unique keys', async () => {
+    const p = emptyProject('tram');
+    const clip = { id: 'riff', name: 'RIFF', lengthTicks: 96, notes: [{ tick: 0, dur: 24, pitch: 60, vel: 100 }] };
+    const song = { ...p, tracks: p.tracks.map((t, i) => i === 0 ? { ...t, slots: t.slots.map((_, s) => s < 3 ? clip : null) } : t) };
+    const input = await projectInput(song as typeof p, 'tram', sources());
+    expect(input.clips?.map(c => c.id)).toEqual(['riff']);
+    const keys = (await projectAssets(input)).map(a => a.key);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
 });

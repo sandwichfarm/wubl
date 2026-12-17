@@ -149,9 +149,12 @@ export async function projectInput(p: Project, projectId: string, src: ProjectSo
 
   // Clips in the project's tracks (not saved variants). An audio clip carries its sample's WAV.
   const clips: NonNullable<ProjectAssetsInput['clips']> = [];
+  const seenClips = new Set<string>();
   for (const t of p.tracks) {
     for (const c of t.slots) {
-      if (!c) continue;
+      // One clip can sit in several slots (scenes share it): it is one item, published once.
+      if (!c || seenClips.has(c.id)) continue;
+      seenClips.add(c.id);
       const clip: ClipInput = {
         id: c.id, name: c.name, lengthTicks: c.lengthTicks,
         notes: c.notes.map(n => ({ tick: n.tick, dur: n.dur, pitch: n.pitch, vel: n.vel, ...(n.fx?.length ? { fx: n.fx } : {}) })),
