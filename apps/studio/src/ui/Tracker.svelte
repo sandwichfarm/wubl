@@ -27,13 +27,32 @@
     return out;
   });
   const rows = $derived(Math.max(16, ...tracks.map((t) => Math.round((store.project.tracks[t]?.slots[slot]?.lengthTicks ?? 0) / TICKS_PER_STEP))));
+  // A long scene can contain tens of thousands of buttons. Mounting them all at once holds up
+  // audio replies. CSS keeps the full grid geometry, even when only a few rows and lanes are drawn.
+  const ROW_H = 19, MIN_COL_W = 108;
+  let width = $state(0), height = $state(0), left = $state(0), top = $state(0);
+  function visibleIndices(count: number, offset: number, size: number, step: number, cursor: number) {
+    // Include a cell on either side for scrolling and the row/column headers. Keep the cursor
+    // mounted even after a jump so scrollIntoView can find it before the scroll event arrives.
+    const start = Math.max(0, Math.floor(offset / step) - 1);
+    const end = Math.min(count, Math.ceil((offset + size) / step) + 1);
+    const indices = Array.from({ length: Math.max(0, end - start) }, (_, i) => start + i);
+    if (cursor < count && (cursor < start || cursor >= end)) indices.push(cursor);
+    return indices;
+  }
+  const visibleRows = $derived(visibleIndices(rows, top, height, ROW_H, cur.row));
+  // All columns fit unless the grid has reached its minimum column width.
+  const visibleCols = $derived(visibleIndices(cols.length, left, width, MIN_COL_W, cur.col).map((ci) => ({ ci, c: cols[ci]! })));
   const playRow = $derived(tracks.map((t) => {
     const tv = store.tracks[t];
     const clip = store.project.tracks[t]?.slots[slot];
     return tv && clip && tv.slot === slot && store.playing ? Math.floor(tv.progress * (clip.lengthTicks / TICKS_PER_STEP)) : -1;
   }));
 
-  $effect(() => { if (cur.col >= cols.length) cur = { ...cur, col: Math.max(0, cols.length - 1) }; });
+  $effect(() => {
+    const col = Math.min(cur.col, Math.max(0, cols.length - 1)), row = Math.min(cur.row, rows - 1);
+    if (col !== cur.col || row !== cur.row) cur = { ...cur, col, row };
+  });
   // Keep the selected track in step with the cursor column, and the cursor on the selected track.
   $effect(() => {
     const c = cols[cur.col];
@@ -178,8 +197,10 @@
   }
 </script>
 
-<div class="tk" class:edit={store.rec && store.focus === pane} style:--cols={cols.length}>
-  <div class="grid" bind:this={body}>
+<div class="tk" class:edit={store.rec && store.focus === pane} style:--cols={cols.length} style:--rows={rows + 1}
+  style:--row-h={`${ROW_H}px`} style:--col-w={`${MIN_COL_W}px`}>
+  <div class="grid" bind:this={body} bind:clientWidth={width} bind:clientHeight={height}
+    onscroll={(e) => { left = e.currentTarget.scrollLeft; top = e.currentTarget.scrollTop; }}>
     <span class="corner"></span>
     {#each cols as c (`${c.t}:${c.lane}`)}
       {@const tr = store.project.tracks[c.t]!}
@@ -191,16 +212,16 @@
           }}>◉ {tr.slots[slot]?.torus?.events.length ?? 0}</button>
         {:else}<i>{c.first ? (store.hello(tr.instrument)?.name ?? '').slice(0, 6) : `+${c.lane}`}</i>{/if}</span>
     {/each}
-    {#each Array(rows) as _, r (r)}
-      <span class="rn" class:beat={r % 4 === 0} data-row={r}>{hex2(r)}</span>
-      {#each cols as c, ci (`${c.t}:${c.lane}`)}
+    {#each visibleRows as r (r)}
+      <span class="rn" style:grid-row={r + 2} class:beat={r % 4 === 0} data-row={r}>{hex2(r)}</span>
+      {#each visibleCols as { c, ci } (`${c.t}:${c.lane}`)}
         {@const clip = store.project.tracks[c.t]?.slots[slot]}
         {@const past = !clip || r * TICKS_PER_STEP >= clip.lengthTicks}
         {@const raw = past ? { kind: 'empty' as const } : cellAt(c.notes, r)}
         {@const cell = raw.kind === 'off' && store.isDrumTrack(c.t) ? { kind: 'empty' as const } : raw}
         {@const isCur = cur.col === ci && cur.row === r}
         {@const now = playRow[tracks.indexOf(c.t)] === r}
-        <span class="cell" data-cell={`${ci}:${r}`} class:first={c.first} class:beat={r % 4 === 0} class:now class:past class:hold={cell.kind === 'hold'}>
+        <span class="cell" style:grid-row={r + 2} style:grid-column={ci + 2} data-cell={`${ci}:${r}`} class:first={c.first} class:beat={r % 4 === 0} class:now class:past class:hold={cell.kind === 'hold'}>
           <button class="f n" class:cur={isCur && cur.field === 0} class:has={cell.kind === 'note'} class:off={cell.kind === 'off'} onclick={() => clickCell(ci, r, 0)}>{cell.kind === 'note' ? `${noteName(cell.note!.pitch)}${cell.offGrid ? '~' : ''}` : cell.kind === 'off' ? 'OFF' : '---'}</button>
           <button class="f v" class:cur={isCur && cur.field === 1} class:has={cell.kind === 'note'} onclick={() => clickCell(ci, r, 1)}>{cell.kind === 'note' ? hex2(cell.note!.vel * 127) : '--'}</button>
           <button class="f x" class:cur={isCur && cur.field === 2} class:has={cell.kind === 'note' && !!cell.note!.fx?.length} onclick={() => clickCell(ci, r, 2)}>{cell.kind === 'note' ? fxLabel(c.t, cell.note!.fx) : '--- --'}</button>
@@ -223,16 +244,16 @@
 
 <style>
   .tk { flex: 1; min-height: 0; position: relative; display: flex; background: #050507; font-family: var(--mono); font-size: 11px; }
-  .grid { flex: 1; min-width: 0; overflow: auto; display: grid; grid-template-columns: 26px repeat(var(--cols), minmax(108px, 150px)); grid-auto-rows: 19px; align-content: start; padding: 0 4px 8px; }
+  .grid { flex: 1; min-width: 0; overflow: auto; display: grid; grid-template-columns: 26px repeat(var(--cols), minmax(var(--col-w), 150px)); grid-template-rows: repeat(var(--rows), var(--row-h)); align-content: start; padding: 0 4px 8px; }
   .corner, .th { position: sticky; top: 0; z-index: 2; background: #050507; border-bottom: 1px solid #1C1C22; }
   .frz { color: var(--cyan, #3DD6F5); font-size: 10px; }
   .th { padding-left: 6px; font-weight: 800; white-space: nowrap; overflow: hidden; display: flex; gap: 6px; align-items: center; }
   .shape-link { border:0; background:#15302d; color:#42e4da; font:700 10px var(--mono); }
   .th i { font-style: normal; font-weight: 400; color: #5A5A66; }
   .th.first, .cell.first { border-left: 1px solid #22222A; }
-  .rn { color: #5A5A66; display: flex; align-items: center; }
+  .rn { grid-column: 1; color: #5A5A66; display: flex; align-items: center; }
   .rn.beat { color: var(--text); }
-  .cell { display: flex; align-items: stretch; padding-left: 4px; border-left: 1px solid #111115; white-space: pre; }
+  .cell { display: flex; align-items: stretch; padding-left: 4px; border-left: 1px solid #111115; white-space: pre; scroll-margin-top: var(--row-h); }
   .cell.beat { background: #0C0C10; }
   .cell.now { background: #2A1608; }
   .cell.past { opacity: 0.25; }

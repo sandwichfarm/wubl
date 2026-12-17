@@ -252,14 +252,27 @@ try {
   }, added[0].track);
   const activeColumn = (previous = -1) => page.waitForFunction((previous) => {
     const s = window.__wubl, view = s.tracks[s.track];
-    const rows = [...document.querySelectorAll('.roll .lane')];
-    if (!rows.length || view.source !== 'session') return false;
-    const col = Math.floor(view.progress * rows[0].children.length);
+    const roll = document.querySelector('.roll');
+    if (!roll || view.source !== 'session') return false;
+    const box = roll.getBoundingClientRect();
+    const rows = [...roll.querySelectorAll('.lane')].filter((row) => {
+      const { top, bottom } = row.getBoundingClientRect();
+      return bottom > box.top && top < box.bottom;
+    });
+    if (!rows.length) return false;
+    const col = Math.floor(view.progress * s.selectedClip.lengthTicks / 240);
     if (col === previous || !rows.every((row) => row.children[col]?.classList.contains('now') && row.querySelectorAll('.now').length === 1)) return false;
     return { col };
   }, previous, { timeout: 6000 }).then((h) => h.jsonValue(), () => null);
   const first = await activeColumn();
   check('a launched clip advances one highlighted column across the roll', first && await activeColumn(first.col));
+  const rolled = await ev(() => {
+    const roll = document.querySelector('.roll');
+    const before = roll.querySelectorAll('.rc').length;
+    roll.scrollTop = roll.scrollHeight;
+    return roll.scrollTop > 0 && before < 30 * window.__wubl.selectedClip.lengthTicks / 240;
+  });
+  check('scrolling to the bottom draws the active step on the newly visible pitches', rolled && await activeColumn());
   await ev(() => window.__wubl.backToTimeline());
   const cleared = await page.waitForFunction(() => window.__wubl.tracks[window.__wubl.track].source === 'timeline' && !document.querySelector('.roll .now'), null, { timeout: 6000 }).then(() => true, () => false);
   check('handing playback back to the timeline clears the highlight', cleared);
@@ -278,6 +291,78 @@ try {
   await page.waitForTimeout(300);
   const kept1 = await ev(() => Number(document.querySelector('.area').dataset.barPx));
   check('zoom survives switching to MIX and back', Math.abs(kept0 - kept1) < 0.01, `${kept0} ${kept1}`);
+
+  // Changing the row height while scrolled can bring a different set of tracks into view
+  // without a scroll event. The region stays in the grid and gets its notes when visible.
+  const preview = await ev(async ({ track, bar }) => {
+    const s = window.__wubl, tl = document.querySelector('.tl');
+    const settle = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    s.setClip(track, 0, { ...s.project.tracks[track].slots[0], notes: [{ tick: 0, dur: 240, pitch: 60, vel: 0.7 }] });
+    Object.assign(s.timelineZoom, { barPx: 25, trackH: 132, follow: false });
+    await settle();
+    tl.scrollTo((bar - 1) * 25, (track - 5) * 50);
+    await settle();
+    const svg = document.querySelector(`[data-lane="${track}"] .rg .notes`);
+    const hidden = svg.children.length === 0;
+    s.timelineZoom.trackH = 50;
+    await settle();
+    return { hidden, notes: svg.querySelectorAll('rect:not(.lp)').length };
+  }, added[0]);
+  check('resizing scrolled rows restores the newly visible note and its repeat', preview.hidden && preview.notes === 2, JSON.stringify(preview));
+
+  // Opening the same long scene in TRACKER must not mount three buttons per cell for every
+  // off-screen track and row. Editing at the far end must still hit the right track and step.
+  const last = added.at(-1).track;
+  await ev(({ last, BAR }) => {
+    const s = window.__wubl;
+    s.setClip(last, 0, { ...s.project.tracks[last].slots[0], lengthTicks: 15 * BAR, notes: [] });
+    s.track = s.project.tracks.findIndex((t) => !t.group);
+    s.scene = 0;
+    s.setLayout((l) => ({ ...l, bottom: { ...l.bottom, open: false } }));
+  }, { last, BAR });
+  await page.keyboard.press('4');
+  await page.locator('.tk [data-cell="1:1"]').waitFor();
+  const grid = await ev(() => {
+    const g = document.querySelector('.tk .grid');
+    const columns = g.querySelectorAll('.th').length, cells = g.querySelectorAll('.cell').length;
+    g.scrollTo(g.scrollWidth, g.scrollHeight);
+    return { columns, cells };
+  });
+  check('TRACKER only mounts a window of the long scene', grid.columns >= 16 && grid.cells < grid.columns * 240 / 2, JSON.stringify(grid));
+  await page.locator(`.tk [data-cell="${grid.columns - 1}:239"] .n`).click({ timeout: 5000 });
+  await ev(() => { window.__wubl.rec = true; });
+  await page.keyboard.press('z');
+  const end = await ev((last) => {
+    const s = window.__wubl;
+    const g = document.querySelector('.tk .grid');
+    return { track: s.track, tick: s.project.tracks[last].slots[0].notes[0]?.tick, top: g.scrollTop, left: g.scrollLeft };
+  }, last);
+  check('TRACKER writes the final step and scrolls the cursor back to row zero', end.track === last && end.tick === 239 * 240 && end.top === 0 && end.left > 0, JSON.stringify(end));
+  await page.keyboard.press('Tab');
+  const wrapped = await ev(() => document.querySelector('.tk [data-cell="0:0"] .cur')?.getBoundingClientRect().left);
+  check('Tab brings the first track back into view', wrapped > 0 && wrapped < 1440, String(wrapped));
+
+  // Open the 15-bar roll during playback. Its controls are built in batches, including the
+  // note entered in TRACKER above. Every visible pitch should end up with all 240 steps.
+  await ev((last) => {
+    const s = window.__wubl;
+    s.rec = false;
+    s.track = last;
+    s.togglePlay();
+  }, last);
+  await page.waitForFunction(() => window.__wubl.playing);
+  await ev(() => window.__wubl.setLayout((l) => ({ ...l, bottom: { open: true, view: 'roll', max: false } })));
+  const ready = await page.waitForFunction(() => {
+    const roll = document.querySelector('.roll');
+    if (!roll?.querySelector('.rc.head[aria-label$="step 240 note"]')) return false;
+    const box = roll.getBoundingClientRect();
+    return [...roll.querySelectorAll('.lane')].every((row) => {
+      const { top, bottom } = row.getBoundingClientRect();
+      return bottom <= box.top || top >= box.bottom || row.children.length === 240;
+    });
+  }, null, { timeout: 5000 }).then(() => true, () => false);
+  check('the long roll opens during playback with all visible steps and the note at the end', ready);
+  await ev(() => { if (window.__wubl.playing) window.__wubl.togglePlay(); });
 
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await browser.close();
