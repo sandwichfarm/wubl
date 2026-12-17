@@ -1,0 +1,468 @@
+import type { NostrEvent, PublishResult, Review, ReviewDecision, ReviewRequest, UnsignedEvent } from '@wubl/nostr';
+import { getEventHash } from 'nostr-tools/pure';
+import { lastValueFrom, toArray, type Observable } from 'rxjs';
+import type { Asset } from './assets.ts';
+import { orderAssets } from './assets.ts';
+import type { BlossomClient } from './blossom.ts';
+import { outcomeOf, type Ledger, type LedgerRecord, type RelayStatus, type ServerStatus } from './ledger.ts';
+import { isRateLimited, Pacer } from './pacer.ts';
+import { realClock, store, type Clock, type KV, type Readable } from './store.ts';
+import type { JobPhase } from './states.ts';
+
+/** The parts of `Signing` the queue uses. */
+export interface SigningLike {
+  sign(event: UnsignedEvent, options?: { signal?: AbortSignal }): Promise<NostrEvent>;
+  uploadPermit(hashes: string[], options?: { expiration?: number; server?: string[]; signal?: AbortSignal }): Promise<NostrEvent>;
+}
+
+export interface BatchEntry { label: string; detail: string; kind: number; template: UnsignedEvent }
+export interface BatchRequest {
+  jobId: string;
+  title: string;
+  /** Item events in send order, parts first and the song last. */
+  entries: BatchEntry[];
+  /** File hashes the upload permit will cover, if any files are new. */
+  permit?: { hashes: string[]; servers: string[] };
+}
+export type BatchDecision = 'sign' | 'later' | 'cancel';
+
+export interface Targets { relays: string[]; servers: string[] }
+
+export interface QueueDeps {
+  owner: string;
+  signing: () => SigningLike | null | undefined;
+  /** `NostrClient.publish(signed, { relays })`: one relay per call so pacing is per relay. */
+  publish: (signed: NostrEvent, relays: string[]) => Observable<PublishResult>;
+  blossom: BlossomClient;
+  ledger: Ledger;
+  storage: KV;
+  /** Owner's write relays (kind 10002) else settings; Blossom servers (kind 10063) else defaults. */
+  targets: () => Targets | Promise<Targets>;
+  /** One approval for the whole job. */
+  prompt: (request: BatchRequest) => BatchDecision | Promise<BatchDecision>;
+  /** Bytes for a file after a reload, when the original loader is gone. */
+  loadFile?: (sha: string) => Promise<Uint8Array | undefined>;
+  clock?: Clock;
+  pacer?: Pacer;
+  /** Seconds. Defaults to the clock. */
+  now?: () => number;
+}
+
+export type JobStage = 'queued' | 'needs-signature' | 'signing' | 'uploading' | 'sending' | 'published' | 'partial' | 'failed' | 'cancelled';
+export type EntryRelayStatus = RelayStatus | 'sending';
+export type FileServerStatus = ServerStatus | 'checking' | 'uploading';
+
+export interface JobEntry {
+  assetKey: string;
+  role: 'part' | 'song';
+  label: string;
+  contentHash: string;
+  template: UnsignedEvent;
+  signed?: NostrEvent;
+  relays: Record<string, { status: EntryRelayStatus; message?: string; attempts: number }>;
+}
+export interface JobFile {
+  sha: string;
+  size: number;
+  mime: string;
+  assetKeys: string[];
+  servers: Record<string, { status: FileServerStatus; reason?: string }>;
+}
+export interface Job {
+  id: string;
+  title: string;
+  projectKey: string;
+  createdAt: number;
+  stage: JobStage;
+  paused: boolean;
+  relays: string[];
+  servers: string[];
+  entries: JobEntry[];
+  files: JobFile[];
+  permit?: NostrEvent;
+  error?: string;
+}
+export interface QueueState { jobs: Job[]; paused: boolean }
+
+const finished = (s: JobStage) => s === 'published' || s === 'partial' || s === 'failed' || s === 'cancelled';
+const relayOk = (s: EntryRelayStatus) => s === 'accepted';
+const serverOk = (s: FileServerStatus) => s === 'present' || s === 'uploaded';
+const templateHash = (e: UnsignedEvent) => getEventHash({ ...e, tags: e.tags.map(t => [...t]) });
+const KIND_LABEL: Record<number, string> = { 33570: 'module', 33571: 'preset', 33572: 'song', 33574: 'clip', 33575: 'sample', 35129: 'manifest' };
+
+/** The phase an asset shows while an unfinished job holds it (for `stateOf`). */
+export function phaseOf(state: QueueState, assetKey: string): JobPhase | undefined {
+  for (const job of state.jobs) {
+    if (finished(job.stage) || !job.entries.some(e => e.assetKey === assetKey)) continue;
+    if (job.stage === 'needs-signature' || job.stage === 'signing') return 'needs-signature';
+    if (job.stage === 'uploading' || job.stage === 'sending') return 'sending';
+    return 'queued';
+  }
+  return undefined;
+}
+
+/**
+ * Publish engine. Framework-free; the UI subscribes to `QueueState`.
+ * Order per job: one batch approval → sign everything → upload files → send parts → send the song last → ledger.
+ */
+export class PublishQueue implements Readable<QueueState> {
+  private readonly deps: QueueDeps;
+  private readonly clock: Clock;
+  private readonly pacer: Pacer;
+  private readonly state = store<QueueState>({ jobs: [], paused: false });
+  private readonly jobs = new Map<string, Job>();
+  private readonly running = new Map<string, Promise<void>>();
+  private readonly aborts = new Map<string, AbortController>();
+  private readonly loaders = new Map<string, () => Promise<Uint8Array>>();
+  private readonly approvedEvents = new Set<string>();
+  private readonly approvedHashes = new Set<string>();
+  private readonly wakers = new Set<() => void>();
+  private paused = false;
+  private seq = 0;
+  private saving: Promise<void> = Promise.resolve();
+
+  constructor(deps: QueueDeps) {
+    this.deps = deps;
+    this.clock = deps.clock ?? realClock;
+    this.pacer = deps.pacer ?? new Pacer({ clock: this.clock });
+  }
+
+  get storageKey() { return 'nostr-queue:' + this.deps.owner; }
+  getState() { return this.state.getState(); }
+  subscribe(fn: (value: QueueState) => void) { return this.state.subscribe(fn); }
+  job(id: string) { return this.jobs.get(id); }
+  /** Resolves when the job's current run ends (for tests and the progress view). */
+  settled(id: string) { return this.running.get(id) ?? Promise.resolve(); }
+  private nowSeconds() { return this.deps.now?.() ?? Math.floor(this.clock.now() / 1000); }
+
+  private emit() {
+    this.state.set({ jobs: [...this.jobs.values()].map(j => structuredClone(j)), paused: this.paused });
+  }
+
+  private persist() {
+    const jobs = [...this.jobs.values()].filter(j => !finished(j.stage) || j.stage === 'partial' || j.stage === 'failed');
+    const snapshot = JSON.parse(JSON.stringify(jobs));
+    this.saving = this.saving.then(() => this.deps.storage.set(this.storageKey, snapshot)).catch(() => {});
+    return this.saving;
+  }
+
+  private change(job: Job, fn?: (job: Job) => void) {
+    fn?.(job);
+    this.emit();
+    void this.persist();
+  }
+
+  flush() { return this.saving; }
+
+  /**
+   * Wrap the UI's per-event review. Requests that match an entry approved in a batch go straight to the
+   * signer; anything else is shown to the user as usual.
+   */
+  review(fallback: Review): Review {
+    return (request: ReviewRequest, signal?: AbortSignal): ReviewDecision | Promise<ReviewDecision> => {
+      const e = request.event;
+      if (e && request.pubkey === this.deps.owner) {
+        if (e.kind === 24242) {
+          const hashes = e.tags.filter(t => t[0] === 'x').map(t => t[1]!);
+          if (hashes.length && hashes.every(h => this.approvedHashes.has(h))) return { approved: true };
+        } else {
+          const hash = templateHash(e);
+          if (this.approvedEvents.delete(hash)) return { approved: true };
+        }
+      }
+      return fallback(request, signal);
+    };
+  }
+
+  /** Plan a job for these assets. Built-in, from-others and unchanged published assets are skipped. */
+  async enqueue(input: { title: string; projectKey: string; assets: readonly Asset[]; start?: boolean }): Promise<Job> {
+    const { owner, ledger } = this.deps;
+    const targets = await this.deps.targets();
+    const createdAt = this.nowSeconds();
+    const entries: JobEntry[] = [];
+    const files = new Map<string, JobFile>();
+    const ordered = orderAssets(input.assets).filter(a => !a.builtIn && !a.fromOthers)
+      .filter(a => { const r = ledger.get(a.key); return !r || r.contentHash !== a.contentHash || outcomeOf(r).outcome !== 'published'; });
+    for (const asset of ordered) {
+      const events = asset.build(owner, createdAt);
+      events.forEach(template => entries.push({
+        assetKey: asset.key, role: asset.kind === 'song' ? 'song' : 'part', contentHash: asset.contentHash,
+        label: asset.title + (events.length > 1 ? ' · ' + (KIND_LABEL[template.kind] ?? template.kind) : ''),
+        template, relays: Object.fromEntries(targets.relays.map(r => [r, { status: 'pending' as const, attempts: 0 }])),
+      }));
+      for (const f of asset.files) {
+        this.loaders.set(f.sha256, f.load);
+        const existing = files.get(f.sha256);
+        if (existing) { if (!existing.assetKeys.includes(asset.key)) existing.assetKeys.push(asset.key); continue; }
+        files.set(f.sha256, { sha: f.sha256, size: f.size, mime: f.mime, assetKeys: [asset.key],
+          servers: Object.fromEntries(targets.servers.map(s => [s, { status: 'pending' as const }])) });
+      }
+    }
+    entries.sort((a, b) => Number(a.role === 'song') - Number(b.role === 'song'));
+    const job: Job = { id: 'job-' + createdAt + '-' + ++this.seq, title: input.title, projectKey: input.projectKey, createdAt,
+      stage: 'queued', paused: false, relays: [...targets.relays], servers: [...targets.servers], entries, files: [...files.values()] };
+    this.jobs.set(job.id, job);
+    this.change(job);
+    if (input.start !== false) this.start(job.id);
+    return job;
+  }
+
+  /** Begin or continue a job: asks for the batch approval if anything is unsigned. */
+  start(id: string, options: { prompt?: boolean } = {}) {
+    const job = this.jobs.get(id);
+    if (!job || this.running.has(id)) return this.settled(id);
+    if (job.stage === 'cancelled') return Promise.resolve();
+    const controller = new AbortController();
+    this.aborts.set(id, controller);
+    const run = this.run(job, controller.signal, options.prompt !== false)
+      .catch(error => {
+        if (controller.signal.aborted) return;
+        this.change(job, j => { j.stage = 'failed'; j.error = error instanceof Error ? error.message : String(error); });
+      })
+      .finally(() => { this.running.delete(id); this.aborts.delete(id); });
+    this.running.set(id, run);
+    return run;
+  }
+
+  private batch(job: Job): BatchRequest {
+    const unsigned = job.entries.filter(e => !e.signed);
+    const hashes = this.pendingUploads(job).map(f => f.sha);
+    return {
+      jobId: job.id, title: job.title,
+      entries: unsigned.map(e => ({ label: e.label, detail: KIND_LABEL[e.template.kind] ?? String(e.template.kind),
+        kind: e.template.kind, template: structuredClone(e.template) })),
+      permit: hashes.length && !this.permitValid(job, hashes) ? { hashes, servers: job.servers.map(hostOf) } : undefined,
+    };
+  }
+
+  private pendingUploads(job: Job) {
+    return job.files.filter(f => job.servers.some(s => !serverOk(f.servers[s]?.status ?? 'pending')));
+  }
+
+  private permitValid(job: Job, hashes: string[]) {
+    const p = job.permit;
+    if (!p) return false;
+    const exp = Number(p.tags.find(t => t[0] === 'expiration')?.[1] ?? 0);
+    const covered = new Set(p.tags.filter(t => t[0] === 'x').map(t => t[1]));
+    return exp > this.nowSeconds() + 30 && hashes.every(h => covered.has(h));
+  }
+
+  private async waitWhilePaused(job: Job, signal: AbortSignal) {
+    while ((this.paused || job.paused) && !signal.aborted) await new Promise<void>(resolve => this.wakers.add(resolve));
+    signal.throwIfAborted();
+  }
+
+  private wake() { for (const w of [...this.wakers]) { this.wakers.delete(w); w(); } }
+
+  private async signAll(job: Job, signal: AbortSignal, prompt: boolean): Promise<boolean> {
+    const request = this.batch(job);
+    if (!request.entries.length && !request.permit) return true;
+    if (!prompt) { this.change(job, j => { j.stage = 'needs-signature'; }); return false; }
+    this.change(job, j => { j.stage = 'needs-signature'; });
+    const decision = await this.deps.prompt(request);
+    signal.throwIfAborted();
+    if (decision === 'later') return false;
+    if (decision === 'cancel') { this.cancel(job.id); return false; }
+    const signing = this.deps.signing();
+    if (!signing) throw new Error('Sign in first');
+    this.change(job, j => { j.stage = 'signing'; j.error = undefined; });
+    const approved = request.entries.map(e => templateHash(e.template));
+    for (const h of approved) this.approvedEvents.add(h);
+    for (const h of request.permit?.hashes ?? []) this.approvedHashes.add(h);
+    try {
+      if (request.permit) {
+        const permit = await signing.uploadPermit(request.permit.hashes, { server: request.permit.servers, signal });
+        this.change(job, j => { j.permit = permit; });
+      }
+      for (const entry of job.entries) {
+        if (entry.signed) continue;
+        const signed = await signing.sign(entry.template, { signal });
+        this.change(job, () => { entry.signed = signed; });
+      }
+    } catch (error) {
+      this.change(job, j => { j.stage = 'needs-signature'; j.error = error instanceof Error ? error.message : String(error); });
+      return false;
+    } finally {
+      for (const h of approved) this.approvedEvents.delete(h);
+      for (const h of request.permit?.hashes ?? []) this.approvedHashes.delete(h);
+    }
+    return true;
+  }
+
+  private async run(job: Job, signal: AbortSignal, prompt: boolean) {
+    await this.waitWhilePaused(job, signal);
+    if (!(await this.signAll(job, signal, prompt))) return;
+    await this.waitWhilePaused(job, signal);
+
+    this.change(job, j => { j.stage = 'uploading'; });
+    await Promise.all(job.files.flatMap(f => job.servers
+      .filter(s => !serverOk(f.servers[s]?.status ?? 'pending'))
+      .map(s => this.uploadOne(job, f, s, signal))));
+
+    this.change(job, j => { j.stage = 'sending'; });
+    const parts = job.entries.filter(e => e.role === 'part');
+    await Promise.all(parts.flatMap(e => this.sendEntry(job, e, signal)));
+    const blocked = job.entries.some(e => e.role === 'part' && !Object.values(e.relays).some(r => relayOk(r.status)))
+      || job.files.some(f => !Object.values(f.servers).some(s => serverOk(s.status)));
+    if (!blocked) await Promise.all(job.entries.filter(e => e.role === 'song').flatMap(e => this.sendEntry(job, e, signal)));
+    signal.throwIfAborted();
+    await this.record(job);
+    this.change(job, j => {
+      j.stage = jobOutcome(j);
+      if (blocked) j.error = 'The song waits until every part and file reached at least one target';
+    });
+  }
+
+  private async uploadOne(job: Job, f: JobFile, server: string, signal: AbortSignal) {
+    const { blossom } = this.deps;
+    const set = (status: FileServerStatus, reason?: string) => this.change(job, () => { f.servers[server] = { status, reason }; });
+    await this.pacer.run(server, 'server', async () => {
+      await this.waitWhilePaused(job, signal);
+      set('checking');
+      if (await blossom.has(server, f.sha, signal)) { set('present'); return true; }
+      const load = this.loaders.get(f.sha) ?? (async () => (await this.deps.loadFile?.(f.sha)));
+      const bytes = await load();
+      if (!bytes) { set('failed', 'file is no longer available here'); return true; }
+      if (!this.permitValid(job, [f.sha])) {
+        const signing = this.deps.signing();
+        if (!signing) { set('failed', 'sign in to upload'); return true; }
+        this.approvedHashes.add(f.sha);
+        try {
+          const permit = await signing.uploadPermit(this.pendingUploads(job).map(p => p.sha), { server: job.servers.map(hostOf), signal });
+          this.change(job, j => { j.permit = permit; });
+        } catch (error) {
+          set('failed', error instanceof Error ? error.message : String(error));
+          return true;
+        } finally { this.approvedHashes.delete(f.sha); }
+      }
+      set('uploading');
+      const result = await blossom.upload(server, bytes, f.sha, f.mime, job.permit!, signal);
+      if (result.ok) { set('uploaded'); return true; }
+      set('failed', result.reason);
+      return !isRateLimited(result.reason);
+    }, done => !done, signal);
+  }
+
+  private sendEntry(job: Job, entry: JobEntry, signal: AbortSignal): Promise<void>[] {
+    return job.relays.filter(r => !relayOk(entry.relays[r]?.status ?? 'pending')).map(async relay => {
+      await this.pacer.run(relay, 'relay', async () => {
+        await this.waitWhilePaused(job, signal);
+        const slot = entry.relays[relay] ?? { status: 'pending', attempts: 0 };
+        this.change(job, () => { entry.relays[relay] = { status: 'sending', attempts: slot.attempts + 1 }; });
+        let result: PublishResult | undefined;
+        try {
+          const results = await lastValueFrom(this.deps.publish(entry.signed!, [relay]).pipe(toArray()));
+          result = results.find(r => r.relay === relay) ?? results[0];
+        } catch (error) {
+          result = { relay, id: entry.signed!.id, status: 'failed', message: error instanceof Error ? error.message : String(error) };
+        }
+        const r = result ?? { relay, id: entry.signed!.id, status: 'failed' as const, message: 'no answer' };
+        this.change(job, () => { entry.relays[relay] = { status: r.status, message: r.message, attempts: slot.attempts + 1 }; });
+        return r;
+      }, r => r.status === 'rejected' && isRateLimited(r.message), signal);
+    });
+  }
+
+  private async record(job: Job) {
+    const { ledger } = this.deps;
+    const byAsset = new Map<string, JobEntry[]>();
+    for (const e of job.entries) byAsset.set(e.assetKey, [...byAsset.get(e.assetKey) ?? [], e]);
+    for (const [key, entries] of byAsset) {
+      const last = entries[entries.length - 1]!;
+      if (!last.signed) continue;
+      const relays: LedgerRecord['relays'] = {};
+      for (const url of job.relays) {
+        // An asset made of several events is only on a relay if every one of its events is.
+        const statuses = entries.map(e => e.relays[url]?.status ?? 'pending');
+        const bad = statuses.find(s => s !== 'accepted');
+        relays[url] = { status: (bad === 'sending' ? 'pending' : bad ?? 'accepted') as RelayStatus,
+          message: entries.map(e => e.relays[url]?.message).find(Boolean) };
+      }
+      const servers: LedgerRecord['servers'] = {};
+      for (const f of job.files.filter(f => f.assetKeys.includes(key))) {
+        for (const s of job.servers) {
+          const st = f.servers[s]?.status ?? 'pending';
+          (servers[s] ??= {})[f.sha] = st === 'checking' || st === 'uploading' ? 'pending' : st;
+        }
+      }
+      const t = last.template;
+      const d = t.tags.find(x => x[0] === 'd')?.[1];
+      const previous = ledger.get(key);
+      await ledger.put(key, { coordinate: d !== undefined ? t.kind + ':' + t.pubkey + ':' + d : last.signed.id,
+        eventId: last.signed.id, contentHash: last.contentHash, publishedAt: this.nowSeconds(), relays, servers,
+        ignored: previous?.eventId === last.signed.id ? previous.ignored : [] });
+    }
+  }
+
+  pause(id: string) { const job = this.jobs.get(id); if (job) this.change(job, j => { j.paused = true; }); }
+  resume(id: string) { const job = this.jobs.get(id); if (job) { this.change(job, j => { j.paused = false; }); this.wake(); } }
+  pauseAll() { this.paused = true; this.emit(); }
+  resumeAll() { this.paused = false; this.emit(); this.wake(); }
+
+  cancel(id: string) {
+    const job = this.jobs.get(id);
+    if (!job) return;
+    this.aborts.get(id)?.abort(new DOMException('Cancelled', 'AbortError'));
+    this.change(job, j => { j.stage = 'cancelled'; });
+    this.wake();
+  }
+
+  /** Retry failed targets with the same signatures. */
+  async retry(id: string) {
+    const job = this.jobs.get(id);
+    if (!job || this.running.has(id)) return this.settled(id);
+    this.change(job, j => {
+      j.error = undefined;
+      for (const e of j.entries) for (const r of Object.values(e.relays)) if (!relayOk(r.status)) r.status = 'pending';
+      for (const f of j.files) for (const s of Object.values(f.servers)) if (!serverOk(s.status)) { s.status = 'pending'; s.reason = undefined; }
+      j.stage = 'queued';
+    });
+    return this.start(id);
+  }
+
+  /** Accept the current failures: PARTIAL assets become PUBLISHED with the refused targets noted. */
+  async ignore(id: string) {
+    const job = this.jobs.get(id);
+    if (!job) return;
+    for (const key of new Set(job.entries.map(e => e.assetKey))) await this.deps.ledger.ignore(key);
+    this.change(job, j => { if (j.stage === 'partial') j.stage = 'published'; });
+  }
+
+  /** Forget a finished job. */
+  remove(id: string) {
+    const job = this.jobs.get(id);
+    if (!job || this.running.has(id)) return;
+    this.jobs.delete(id);
+    this.emit();
+    void this.persist();
+  }
+
+  /** After a reload: fully signed jobs resume without asking; unsigned ones wait for approval. */
+  async restore(): Promise<void> {
+    const raw = await this.deps.storage.get(this.storageKey);
+    if (!Array.isArray(raw)) return;
+    for (const job of raw as Job[]) {
+      if (this.jobs.has(job.id)) continue;
+      for (const e of job.entries) for (const r of Object.values(e.relays)) if (r.status === 'sending') r.status = 'pending';
+      for (const f of job.files) for (const s of Object.values(f.servers)) if (s.status === 'checking' || s.status === 'uploading') s.status = 'pending';
+      this.jobs.set(job.id, job);
+      if (finished(job.stage)) continue;
+      if (job.entries.every(e => e.signed)) void this.start(job.id, { prompt: false });
+      else job.stage = 'needs-signature';
+    }
+    this.emit();
+  }
+}
+
+export function jobOutcome(job: Job): JobStage {
+  const entryOk = (e: JobEntry) => Object.values(e.relays).some(r => relayOk(r.status));
+  const fileOk = (f: JobFile) => Object.values(f.servers).some(s => serverOk(s.status));
+  if (!job.entries.every(entryOk) || !job.files.every(fileOk)) return 'failed';
+  const all = job.entries.every(e => Object.values(e.relays).every(r => relayOk(r.status)))
+    && job.files.every(f => Object.values(f.servers).every(s => serverOk(s.status)));
+  return all ? 'published' : 'partial';
+}
+
+function hostOf(url: string) {
+  try { return new URL(url).host; } catch { return url; }
+}

@@ -26,6 +26,8 @@ export default defineConfig({
         },
       },
       { extends: true, test: { name: 'timed', include: timed } },
+      // Studio BDD scenarios (.feature files, quickpickle), in-memory relays and Blossom servers only.
+      'apps/studio/vitest.features.config.ts',
       // Needs headless Chromium and the napplet CLI: `pnpm test:tooling` (its own CI job).
       { extends: true, test: { name: 'tooling', include: ['tests/tooling/**/*.test.ts'] } },
     ],
