@@ -1,8 +1,8 @@
 {
  "issue": 69,
  "scenario": "§18",
- "at": "2026-12-16T09:19:18.738Z",
- "checks": 38,
+ "at": "2026-12-17T14:07:54.905Z",
+ "checks": 33,
  "failures": 0,
  "steps": [
   {
@@ -143,7 +143,7 @@
      "negative": "room reverb",
      "count": 4,
      "duration_seconds": 0.8200000000000001,
-     "seed": 237935327,
+     "seed": 1259642724,
      "audio": false
     },
     "licence": {
@@ -193,7 +193,7 @@
    },
    "result": {
     "ok": true,
-    "job": "snd_0002",
+    "job": "snd_0001",
     "status": "generating",
     "provider": "wubl-procedural",
     "name": "porcelain wood",
@@ -221,7 +221,7 @@
    "step": "4 meanwhile",
    "tool": "get_session",
    "commission_returned_status": "generating",
-   "commission_returned_ms": 1,
+   "commission_returned_ms": 2,
    "job_status_after_get_session": "generating"
   },
   {
@@ -229,11 +229,11 @@
    "tool": "sound",
    "input": {
     "action": "status",
-    "job": "snd_0002",
+    "job": "snd_0001",
     "wait_seconds": 60
    },
    "result": {
-    "job": "snd_0002",
+    "job": "snd_0001",
     "status": "ready",
     "provider": "wubl-procedural",
     "name": "porcelain wood",
@@ -249,11 +249,11 @@
     "licence": "own (commercial use: yes)",
     "candidates": [
      {
-      "id": "snd_0002_01",
+      "id": "snd_0001_01",
       "status": "ready",
       "duration_seconds": 0.82,
       "detected_note": "D#4",
-      "tuning_error_cents": 0,
+      "tuning_error_cents": -1,
       "pitch_confidence": 1,
       "peak_dbfs": -1.9,
       "attack_ms": 5,
@@ -264,22 +264,7 @@
       "issues": []
      },
      {
-      "id": "snd_0002_02",
-      "status": "ready",
-      "duration_seconds": 0.82,
-      "detected_note": "D#4",
-      "tuning_error_cents": 0,
-      "pitch_confidence": 1,
-      "peak_dbfs": -1.9,
-      "attack_ms": 5,
-      "decay_ms": 290,
-      "true_peak_dbtp": -1.9,
-      "noise_floor_db": -113,
-      "brightness": 0.2,
-      "issues": []
-     },
-     {
-      "id": "snd_0002_03",
+      "id": "snd_0001_02",
       "status": "ready",
       "duration_seconds": 0.82,
       "detected_note": "D#4",
@@ -294,7 +279,22 @@
       "issues": []
      },
      {
-      "id": "snd_0002_04",
+      "id": "snd_0001_03",
+      "status": "ready",
+      "duration_seconds": 0.82,
+      "detected_note": "D#4",
+      "tuning_error_cents": 1,
+      "pitch_confidence": 1,
+      "peak_dbfs": -1.9,
+      "attack_ms": 5,
+      "decay_ms": 285,
+      "true_peak_dbtp": -1.9,
+      "noise_floor_db": -113,
+      "brightness": 0.2,
+      "issues": []
+     },
+     {
+      "id": "snd_0001_04",
       "status": "ready",
       "duration_seconds": 0.82,
       "detected_note": "D#4",
@@ -316,183 +316,45 @@
    "tool": "sound",
    "input": {
     "action": "analyse",
-    "candidate": "snd_0002_01"
+    "candidate": "snd_0001_01"
    },
    "result": {
-    "candidate": "snd_0002_01",
+    "candidate": "snd_0001_01",
     "measurements": {
      "seconds": 0.82,
-     "sound_ms": 300,
+     "sound_ms": 295,
      "lead_silence_ms": 0,
-     "tail_silence_ms": 425,
+     "tail_silence_ms": 420,
      "peak_dbfs": -1.9,
-     "lufs": -17.2,
+     "lufs": -16.8,
      "attack_ms": 5,
-     "decay_ms": 290,
-     "transient": 0.76,
-     "centroid_hz": 313,
-     "brightness": 0.2,
-     "noisiness": 0,
-     "noise_floor": 0,
-     "bands": {
-      "sub": -97,
-      "bass": -64.3,
-      "low_mid": 0,
-      "mid": -22.7,
-      "high_mid": -45.7,
-      "presence": -103.4,
-      "air": -103.5
-     },
-     "width": 0,
-     "fundamental_hz": 311.1,
-     "root": 63,
-     "root_note": "D#4",
-     "cents": 0,
-     "pitch_confidence": 1,
-     "pitch_source": "yin",
-     "key": null,
-     "key_confidence": null,
-     "bpm": null,
-     "onsets": 1,
-     "tonal": 1,
-     "kind": "one-shot",
-     "category": "keys",
-     "category_confidence": 0.4,
-     "character": [
-      "dark",
-      "punchy",
-      "tonal",
-      "mono",
-      "clean"
-     ],
-     "true_peak_dbtp": -1.9,
-     "rms_dbfs": -19.7,
-     "dc_offset_db": -208,
-     "clipped_samples": 0,
-     "noise_floor_db": -113,
-     "pitch_stability_cents": 0,
-     "transient_count": 1,
-     "correlation": 1,
-     "truncated_tail": false,
-     "loop_points": [
-      0.568,
-      0.555,
-      0.564
-     ]
-    },
-    "headline": {
-     "duration_seconds": 0.82,
-     "detected_note": "D#4",
-     "tuning_error_cents": 0,
-     "pitch_confidence": 1,
-     "peak_dbfs": -1.9,
-     "attack_ms": 5,
-     "decay_ms": 290,
-     "true_peak_dbtp": -1.9,
-     "noise_floor_db": -113,
-     "brightness": 0.2
-    }
-   }
-  },
-  {
-   "step": "6 validate",
-   "tool": "sound",
-   "input": {
-    "action": "validate",
-    "candidate": "snd_0002_01"
-   },
-   "result": {
-    "candidate": "snd_0002_01",
-    "brief": {
-     "root_note": "D#4",
-     "duration_seconds": null,
-     "attack_ms": null,
-     "decay_ms": [
-      150,
-      600
-     ]
-    },
-    "validation": {
-     "pitch": {
-      "verdict": "pass",
-      "hard": true,
-      "why": "+0 cents"
-     },
-     "duration": {
-      "verdict": "pass",
-      "hard": false,
-      "why": "0.82 s"
-     },
-     "clipping": {
-      "verdict": "pass",
-      "hard": true
-     },
-     "dc_offset": {
-      "verdict": "pass",
-      "hard": false
-     },
-     "tail": {
-      "verdict": "pass",
-      "hard": true
-     },
-     "noise": {
-      "verdict": "not_applicable",
-      "hard": false,
-      "why": "-113 dBFS (noise was not ruled out by the brief)"
-     },
-     "decay": {
-      "verdict": "pass",
-      "hard": false,
-      "why": "290 ms"
-     }
-    },
-    "issues": [],
-    "suggested_fixes": [],
-    "artistic_character": "requires_judgement"
-   }
-  },
-  {
-   "step": "6 analyse",
-   "tool": "sound",
-   "input": {
-    "action": "analyse",
-    "candidate": "snd_0002_02"
-   },
-   "result": {
-    "candidate": "snd_0002_02",
-    "measurements": {
-     "seconds": 0.82,
-     "sound_ms": 300,
-     "lead_silence_ms": 0,
-     "tail_silence_ms": 425,
-     "peak_dbfs": -1.9,
-     "lufs": -17.5,
-     "attack_ms": 5,
+     "peak_ms": 5,
      "decay_ms": 290,
      "transient": 0.77,
-     "centroid_hz": 315,
+     "centroid_hz": 316,
      "brightness": 0.2,
      "noisiness": 0,
      "noise_floor": 0,
      "bands": {
-      "sub": -99.6,
-      "bass": -64.3,
+      "sub": -101.2,
+      "bass": -64.4,
       "low_mid": -0.1,
-      "mid": -19,
-      "high_mid": -41.3,
-      "presence": -100.6,
-      "air": -102.6
+      "mid": -18.8,
+      "high_mid": -42,
+      "presence": -99.5,
+      "air": -100.4
      },
      "width": 0,
-     "fundamental_hz": 311.1,
+     "fundamental_hz": 311,
      "root": 63,
      "root_note": "D#4",
-     "cents": 0,
+     "cents": -1,
      "pitch_confidence": 1,
      "pitch_source": "yin",
      "key": null,
      "key_confidence": null,
      "bpm": null,
+     "bpm_confidence": null,
      "onsets": 1,
      "tonal": 1,
      "kind": "one-shot",
@@ -506,24 +368,24 @@
       "clean"
      ],
      "true_peak_dbtp": -1.9,
-     "rms_dbfs": -20,
-     "dc_offset_db": -206,
+     "rms_dbfs": -19.3,
+     "dc_offset_db": -205,
      "clipped_samples": 0,
      "noise_floor_db": -113,
-     "pitch_stability_cents": 0,
+     "pitch_stability_cents": 1,
      "transient_count": 1,
      "correlation": 1,
      "truncated_tail": false,
      "loop_points": [
-      0.817,
-      0.814,
-      0.804
+      0.552,
+      0.549,
+      0.561
      ]
     },
     "headline": {
      "duration_seconds": 0.82,
      "detected_note": "D#4",
-     "tuning_error_cents": 0,
+     "tuning_error_cents": -1,
      "pitch_confidence": 1,
      "peak_dbfs": -1.9,
      "attack_ms": 5,
@@ -539,10 +401,10 @@
    "tool": "sound",
    "input": {
     "action": "validate",
-    "candidate": "snd_0002_02"
+    "candidate": "snd_0001_01"
    },
    "result": {
-    "candidate": "snd_0002_02",
+    "candidate": "snd_0001_01",
     "brief": {
      "root_note": "D#4",
      "duration_seconds": null,
@@ -556,7 +418,7 @@
      "pitch": {
       "verdict": "pass",
       "hard": true,
-      "why": "+0 cents"
+      "why": "-1 cents"
      },
      "duration": {
       "verdict": "pass",
@@ -596,32 +458,33 @@
    "tool": "sound",
    "input": {
     "action": "analyse",
-    "candidate": "snd_0002_03"
+    "candidate": "snd_0001_02"
    },
    "result": {
-    "candidate": "snd_0002_03",
+    "candidate": "snd_0001_02",
     "measurements": {
      "seconds": 0.82,
      "sound_ms": 295,
      "lead_silence_ms": 0,
      "tail_silence_ms": 425,
      "peak_dbfs": -1.9,
-     "lufs": -17.2,
+     "lufs": -16.9,
      "attack_ms": 5,
+     "peak_ms": 10,
      "decay_ms": 285,
-     "transient": 0.77,
-     "centroid_hz": 315,
+     "transient": 0.78,
+     "centroid_hz": 318,
      "brightness": 0.2,
      "noisiness": 0,
      "noise_floor": 0,
      "bands": {
-      "sub": -98.3,
+      "sub": -95.8,
       "bass": -64.4,
-      "low_mid": 0,
-      "mid": -20.2,
-      "high_mid": -45.1,
-      "presence": -100.1,
-      "air": -103.1
+      "low_mid": -0.1,
+      "mid": -17,
+      "high_mid": -40.8,
+      "presence": -98.8,
+      "air": -99.4
      },
      "width": 0,
      "fundamental_hz": 311.1,
@@ -633,6 +496,7 @@
      "key": null,
      "key_confidence": null,
      "bpm": null,
+     "bpm_confidence": null,
      "onsets": 1,
      "tonal": 1,
      "kind": "one-shot",
@@ -646,8 +510,8 @@
       "clean"
      ],
      "true_peak_dbtp": -1.9,
-     "rms_dbfs": -19.8,
-     "dc_offset_db": -217,
+     "rms_dbfs": -19.4,
+     "dc_offset_db": -215,
      "clipped_samples": 0,
      "noise_floor_db": -113,
      "pitch_stability_cents": 0,
@@ -655,9 +519,9 @@
      "correlation": 1,
      "truncated_tail": false,
      "loop_points": [
-      0.819,
-      0.816,
-      0.813
+      0.683,
+      0.692,
+      0.705
      ]
     },
     "headline": {
@@ -679,10 +543,10 @@
    "tool": "sound",
    "input": {
     "action": "validate",
-    "candidate": "snd_0002_03"
+    "candidate": "snd_0001_02"
    },
    "result": {
-    "candidate": "snd_0002_03",
+    "candidate": "snd_0001_02",
     "brief": {
      "root_note": "D#4",
      "duration_seconds": null,
@@ -736,43 +600,45 @@
    "tool": "sound",
    "input": {
     "action": "analyse",
-    "candidate": "snd_0002_04"
+    "candidate": "snd_0001_03"
    },
    "result": {
-    "candidate": "snd_0002_04",
+    "candidate": "snd_0001_03",
     "measurements": {
      "seconds": 0.82,
-     "sound_ms": 300,
+     "sound_ms": 295,
      "lead_silence_ms": 0,
-     "tail_silence_ms": 420,
+     "tail_silence_ms": 425,
      "peak_dbfs": -1.9,
-     "lufs": -16.7,
+     "lufs": -17.4,
      "attack_ms": 5,
-     "decay_ms": 290,
-     "transient": 0.76,
+     "peak_ms": 10,
+     "decay_ms": 285,
+     "transient": 0.77,
      "centroid_hz": 314,
      "brightness": 0.2,
      "noisiness": 0,
      "noise_floor": 0,
      "bands": {
-      "sub": -99.8,
-      "bass": -64.3,
+      "sub": -98.9,
+      "bass": -64.4,
       "low_mid": 0,
-      "mid": -20.7,
-      "high_mid": -46.4,
-      "presence": -101.9,
-      "air": -103.5
+      "mid": -20.6,
+      "high_mid": -43,
+      "presence": -103.2,
+      "air": -103.1
      },
      "width": 0,
-     "fundamental_hz": 311.2,
+     "fundamental_hz": 311.3,
      "root": 63,
      "root_note": "D#4",
-     "cents": 0,
+     "cents": 1,
      "pitch_confidence": 1,
      "pitch_source": "yin",
      "key": null,
      "key_confidence": null,
      "bpm": null,
+     "bpm_confidence": null,
      "onsets": 1,
      "tonal": 1,
      "kind": "one-shot",
@@ -786,8 +652,150 @@
       "clean"
      ],
      "true_peak_dbtp": -1.9,
-     "rms_dbfs": -19.3,
-     "dc_offset_db": -202,
+     "rms_dbfs": -20,
+     "dc_offset_db": -215,
+     "clipped_samples": 0,
+     "noise_floor_db": -113,
+     "pitch_stability_cents": 1,
+     "transient_count": 1,
+     "correlation": 1,
+     "truncated_tail": false,
+     "loop_points": [
+      0.755,
+      0.765,
+      0.778
+     ]
+    },
+    "headline": {
+     "duration_seconds": 0.82,
+     "detected_note": "D#4",
+     "tuning_error_cents": 1,
+     "pitch_confidence": 1,
+     "peak_dbfs": -1.9,
+     "attack_ms": 5,
+     "decay_ms": 285,
+     "true_peak_dbtp": -1.9,
+     "noise_floor_db": -113,
+     "brightness": 0.2
+    }
+   }
+  },
+  {
+   "step": "6 validate",
+   "tool": "sound",
+   "input": {
+    "action": "validate",
+    "candidate": "snd_0001_03"
+   },
+   "result": {
+    "candidate": "snd_0001_03",
+    "brief": {
+     "root_note": "D#4",
+     "duration_seconds": null,
+     "attack_ms": null,
+     "decay_ms": [
+      150,
+      600
+     ]
+    },
+    "validation": {
+     "pitch": {
+      "verdict": "pass",
+      "hard": true,
+      "why": "+1 cents"
+     },
+     "duration": {
+      "verdict": "pass",
+      "hard": false,
+      "why": "0.82 s"
+     },
+     "clipping": {
+      "verdict": "pass",
+      "hard": true
+     },
+     "dc_offset": {
+      "verdict": "pass",
+      "hard": false
+     },
+     "tail": {
+      "verdict": "pass",
+      "hard": true
+     },
+     "noise": {
+      "verdict": "not_applicable",
+      "hard": false,
+      "why": "-113 dBFS (noise was not ruled out by the brief)"
+     },
+     "decay": {
+      "verdict": "pass",
+      "hard": false,
+      "why": "285 ms"
+     }
+    },
+    "issues": [],
+    "suggested_fixes": [],
+    "artistic_character": "requires_judgement"
+   }
+  },
+  {
+   "step": "6 analyse",
+   "tool": "sound",
+   "input": {
+    "action": "analyse",
+    "candidate": "snd_0001_04"
+   },
+   "result": {
+    "candidate": "snd_0001_04",
+    "measurements": {
+     "seconds": 0.82,
+     "sound_ms": 295,
+     "lead_silence_ms": 0,
+     "tail_silence_ms": 425,
+     "peak_dbfs": -1.9,
+     "lufs": -17.5,
+     "attack_ms": 5,
+     "peak_ms": 5,
+     "decay_ms": 290,
+     "transient": 0.77,
+     "centroid_hz": 314,
+     "brightness": 0.2,
+     "noisiness": 0,
+     "noise_floor": 0,
+     "bands": {
+      "sub": -102.5,
+      "bass": -64.3,
+      "low_mid": 0,
+      "mid": -20.6,
+      "high_mid": -40.7,
+      "presence": -99.1,
+      "air": -100.9
+     },
+     "width": 0,
+     "fundamental_hz": 311.1,
+     "root": 63,
+     "root_note": "D#4",
+     "cents": 0,
+     "pitch_confidence": 1,
+     "pitch_source": "yin",
+     "key": null,
+     "key_confidence": null,
+     "bpm": null,
+     "bpm_confidence": null,
+     "onsets": 1,
+     "tonal": 1,
+     "kind": "one-shot",
+     "category": "keys",
+     "category_confidence": 0.4,
+     "character": [
+      "dark",
+      "punchy",
+      "tonal",
+      "mono",
+      "clean"
+     ],
+     "true_peak_dbtp": -1.9,
+     "rms_dbfs": -20.1,
+     "dc_offset_db": -210,
      "clipped_samples": 0,
      "noise_floor_db": -113,
      "pitch_stability_cents": 0,
@@ -795,9 +803,9 @@
      "correlation": 1,
      "truncated_tail": false,
      "loop_points": [
-      0.625,
-      0.622,
-      0.635
+      0.555,
+      0.542,
+      0.568
      ]
     },
     "headline": {
@@ -819,10 +827,10 @@
    "tool": "sound",
    "input": {
     "action": "validate",
-    "candidate": "snd_0002_04"
+    "candidate": "snd_0001_04"
    },
    "result": {
-    "candidate": "snd_0002_04",
+    "candidate": "snd_0001_04",
     "brief": {
      "root_note": "D#4",
      "duration_seconds": null,
@@ -875,8 +883,8 @@
    "step": "6 measurements",
    "candidates": [
     {
-     "id": "snd_0002_01",
-     "tuning_error_cents": 0,
+     "id": "snd_0001_01",
+     "tuning_error_cents": -1,
      "detected_note": "D#4",
      "decay_ms": 290,
      "attack_ms": 5,
@@ -884,16 +892,7 @@
      "issues": []
     },
     {
-     "id": "snd_0002_02",
-     "tuning_error_cents": 0,
-     "detected_note": "D#4",
-     "decay_ms": 290,
-     "attack_ms": 5,
-     "peak_dbfs": -1.9,
-     "issues": []
-    },
-    {
-     "id": "snd_0002_03",
+     "id": "snd_0001_02",
      "tuning_error_cents": 0,
      "detected_note": "D#4",
      "decay_ms": 285,
@@ -902,7 +901,16 @@
      "issues": []
     },
     {
-     "id": "snd_0002_04",
+     "id": "snd_0001_03",
+     "tuning_error_cents": 1,
+     "detected_note": "D#4",
+     "decay_ms": 285,
+     "attack_ms": 5,
+     "peak_dbfs": -1.9,
+     "issues": []
+    },
+    {
+     "id": "snd_0001_04",
      "tuning_error_cents": 0,
      "detected_note": "D#4",
      "decay_ms": 290,
@@ -918,27 +926,27 @@
    "input": {
     "action": "reject",
     "candidates_ids": [
-     "snd_0002_01"
+     "snd_0001_01"
     ]
    },
    "result": {
     "ok": true,
     "rejected": [
-     "snd_0002_01"
+     "snd_0001_01"
     ]
    }
   },
   {
    "step": "7 why",
-   "rejected": "snd_0002_01",
-   "why": "all passed validation; largest tuning error 0 cents"
+   "rejected": "snd_0001_01",
+   "why": "all passed validation; largest tuning error -1 cents"
   },
   {
    "step": "8 preview",
    "tool": "sound",
    "input": {
     "action": "preview",
-    "candidate": "snd_0002_02",
+    "candidate": "snd_0001_02",
     "notes": [
      "D#4"
     ],
@@ -947,7 +955,7 @@
     ]
    },
    "result": {
-    "candidate": "snd_0002_02",
+    "candidate": "snd_0001_02",
     "played": "D#4 at velocity 0.8",
     "seconds": 0.82,
     "duration_seconds": 0.82,
@@ -956,7 +964,7 @@
     "pitch_confidence": 1,
     "peak_dbfs": -1.9,
     "attack_ms": 5,
-    "decay_ms": 290,
+    "decay_ms": 285,
     "true_peak_dbtp": -1.9,
     "noise_floor_db": -113,
     "brightness": 0.2
@@ -968,49 +976,48 @@
    "input": {
     "action": "compare",
     "candidates_ids": [
-     "snd_0002_02",
-     "snd_0002_03",
-     "snd_0002_04"
+     "snd_0001_02",
+     "snd_0001_03",
+     "snd_0001_04"
     ]
    },
    "result": {
     "loudness_matched": true,
     "results": [
      {
-      "candidate": "snd_0002_02",
-      "lufs": -17.5,
+      "candidate": "snd_0001_02",
+      "lufs": -16.9,
       "true_peak_dbtp": -1.9,
-      "centroid_hz": 315,
+      "centroid_hz": 318,
       "onsets": 1
      },
      {
-      "candidate": "snd_0002_03",
-      "lufs": -17.2,
-      "true_peak_dbtp": -1.9,
-      "centroid_hz": 315,
-      "onsets": 1,
-      "versus_first": {
-       "gain_match_db": -0.2,
-       "bands_delta_db": {
-        "mid": -1.1,
-        "high_mid": -3.8
-       },
-       "difference_db": 1.8
-      }
-     },
-     {
-      "candidate": "snd_0002_04",
-      "lufs": -16.7,
+      "candidate": "snd_0001_03",
+      "lufs": -17.4,
       "true_peak_dbtp": -1.9,
       "centroid_hz": 314,
       "onsets": 1,
       "versus_first": {
-       "gain_match_db": -0.7,
+       "gain_match_db": 0.6,
        "bands_delta_db": {
-        "mid": -1.6,
-        "high_mid": -5
+        "mid": -3.5,
+        "high_mid": -2.1
        },
-       "difference_db": 5.2
+       "difference_db": 6
+      }
+     },
+     {
+      "candidate": "snd_0001_04",
+      "lufs": -17.5,
+      "true_peak_dbtp": -1.9,
+      "centroid_hz": 314,
+      "onsets": 1,
+      "versus_first": {
+       "gain_match_db": 0.7,
+       "bands_delta_db": {
+        "mid": -3.5
+       },
+       "difference_db": 4.8
       }
      }
     ]
@@ -1022,9 +1029,9 @@
    "input": {
     "action": "compare",
     "candidates_ids": [
-     "snd_0002_02",
-     "snd_0002_03",
-     "snd_0002_04"
+     "snd_0001_02",
+     "snd_0001_03",
+     "snd_0001_04"
     ],
     "range": {
      "bars": [
@@ -1042,68 +1049,85 @@
     "reference_track": 5,
     "results": [
      {
-      "candidate": "snd_0002_02",
+      "candidate": "snd_0001_02",
       "render": "r2",
-      "relative_level_db": -8.2,
-      "true_peak_delta_db": 0,
-      "mix_lufs_delta": -0.1,
+      "relative_level_db": -6.9,
+      "true_peak_delta_db": -0.3,
+      "mix_lufs_delta": 0.4,
       "balance_change_db": {
-       "sub": -0.6,
-       "bass": -0.5,
+       "sub": -1,
+       "bass": -0.9,
+       "high_mid": -0.5,
        "air": -0.6
       },
       "width_delta": 0,
-      "crest_delta_db": 0.3,
-      "masking": [],
+      "crest_delta_db": 0.1,
+      "masking": [
+       {
+        "with": "FELT PIANO",
+        "band": "low_mid",
+        "severity": 0.25
+       }
+      ],
       "rhythm": {
-       "onsets": 28,
-       "median_offset_ms": 0.3
+       "onsets": 27,
+       "median_offset_ms": 0.2
       },
       "stereo_compatible": "yes"
      },
      {
-      "candidate": "snd_0002_03",
+      "candidate": "snd_0001_03",
       "render": "r3",
-      "relative_level_db": -8.3,
-      "true_peak_delta_db": 0.6,
-      "mix_lufs_delta": 0,
-      "balance_change_db": {
-       "sub": -0.6,
-       "bass": -0.6,
-       "high_mid": -0.6
-      },
-      "width_delta": 0,
-      "crest_delta_db": 1.1,
-      "masking": [],
-      "rhythm": {
-       "onsets": 27,
-       "median_offset_ms": 0.2
-      },
-      "stereo_compatible": "yes",
-      "matched_gain_db": -0.3
-     },
-     {
-      "candidate": "snd_0002_04",
-      "render": "r4",
-      "relative_level_db": -8.3,
-      "true_peak_delta_db": 0.2,
+      "relative_level_db": -7,
+      "true_peak_delta_db": 0.7,
       "mix_lufs_delta": 0.3,
       "balance_change_db": {
-       "sub": -0.9,
-       "bass": -0.9,
-       "high_mid": -1,
-       "presence": -0.6,
-       "air": -0.7
+       "sub": -0.5,
+       "high_mid": -0.5
       },
-      "width_delta": -0.01,
-      "crest_delta_db": 0.7,
-      "masking": [],
+      "width_delta": 0,
+      "crest_delta_db": 0.9,
+      "masking": [
+       {
+        "with": "FELT PIANO",
+        "band": "low_mid",
+        "severity": 0.25
+       }
+      ],
       "rhythm": {
-       "onsets": 27,
+       "onsets": 28,
        "median_offset_ms": 0.2
       },
       "stereo_compatible": "yes",
-      "matched_gain_db": -0.8
+      "matched_gain_db": 0.5
+     },
+     {
+      "candidate": "snd_0001_04",
+      "render": "r4",
+      "relative_level_db": -7,
+      "true_peak_delta_db": 1.7,
+      "mix_lufs_delta": 0.4,
+      "balance_change_db": {
+       "sub": -1,
+       "bass": -0.8,
+       "high_mid": -0.7,
+       "air": -0.7
+      },
+      "width_delta": 0,
+      "crest_delta_db": 2.1,
+      "masking": [
+       {
+        "with": "FELT PIANO",
+        "band": "low_mid",
+        "severity": 0.25
+       }
+      ],
+      "rhythm": {
+       "onsets": 27,
+       "median_offset_ms": 0.3
+      },
+      "stereo_compatible": "yes",
+      "matched_gain_db": 0.6
      }
     ],
     "project_restored": true
@@ -1114,7 +1138,7 @@
    "tool": "sound",
    "input": {
     "action": "refine",
-    "candidate": "snd_0002_02",
+    "candidate": "snd_0001_02",
     "instruction": "a little shorter and a touch brighter, same porcelain-and-wood body",
     "preserve": [
      "timbre",
@@ -1137,7 +1161,7 @@
    },
    "result": {
     "ok": true,
-    "job": "snd_0003",
+    "job": "snd_0002",
     "status": "generating",
     "provider": "wubl-procedural",
     "name": "porcelain wood",
@@ -1150,7 +1174,7 @@
      "unit": "free",
      "seconds": 0
     },
-    "refines": "snd_0002_02",
+    "refines": "snd_0001_02",
     "method": "seeded-regeneration",
     "licence": "own (commercial use: yes)",
     "preserves_timbre": "yes for this provider: same partials and material, changed only by the brief"
@@ -1161,11 +1185,11 @@
    "tool": "sound",
    "input": {
     "action": "status",
-    "job": "snd_0003",
+    "job": "snd_0002",
     "wait_seconds": 60
    },
    "result": {
-    "job": "snd_0003",
+    "job": "snd_0002",
     "status": "ready",
     "provider": "wubl-procedural",
     "name": "porcelain wood",
@@ -1178,14 +1202,14 @@
      "unit": "free",
      "seconds": 0
     },
-    "refines": "snd_0002_02",
+    "refines": "snd_0001_02",
     "method": "seeded-regeneration",
     "licence": "own (commercial use: yes)",
     "candidates": [
      {
-      "id": "snd_0003_01",
+      "id": "snd_0002_01",
       "status": "ready",
-      "parent": "snd_0002_02",
+      "parent": "snd_0001_02",
       "method": "seeded-regeneration",
       "change": "a little shorter and a touch brighter, same porcelain-and-wood body",
       "duration_seconds": 0.57,
@@ -1194,27 +1218,27 @@
       "pitch_confidence": 0.96,
       "peak_dbfs": -1.9,
       "attack_ms": 5,
-      "decay_ms": 180,
+      "decay_ms": 185,
       "true_peak_dbtp": -1.9,
       "noise_floor_db": -124,
       "brightness": 0.2,
       "issues": []
      },
      {
-      "id": "snd_0003_02",
+      "id": "snd_0002_02",
       "status": "ready",
-      "parent": "snd_0002_02",
+      "parent": "snd_0001_02",
       "method": "seeded-regeneration",
       "change": "a little shorter and a touch brighter, same porcelain-and-wood body",
       "duration_seconds": 0.57,
       "detected_note": "D#4",
-      "tuning_error_cents": 3,
+      "tuning_error_cents": 4,
       "pitch_confidence": 0.96,
       "peak_dbfs": -1.9,
       "attack_ms": 5,
-      "decay_ms": 180,
+      "decay_ms": 185,
       "true_peak_dbtp": -1.9,
-      "noise_floor_db": -125,
+      "noise_floor_db": -126,
       "brightness": 0.2,
       "issues": []
      }
@@ -1230,16 +1254,16 @@
    "result": {
     "commissions": [
      {
-      "job": "snd_0003",
+      "job": "snd_0002",
       "status": "ready",
       "name": "porcelain wood",
       "provider": "wubl-procedural",
       "candidates": 2,
       "adopted": [],
-      "refines": "snd_0002_02"
+      "refines": "snd_0001_02"
      },
      {
-      "job": "snd_0002",
+      "job": "snd_0001",
       "status": "ready",
       "name": "porcelain wood",
       "provider": "wubl-procedural",
@@ -1249,26 +1273,26 @@
     ],
     "lineage": [
      {
-      "job": "snd_0002",
+      "job": "snd_0001",
       "tree": [
        {
-        "candidate": "snd_0002_01",
+        "candidate": "snd_0001_01",
         "status": "rejected",
         "children": []
        },
        {
-        "candidate": "snd_0002_02",
+        "candidate": "snd_0001_02",
         "status": "ready",
         "children": [
          {
-          "candidate": "snd_0003_01",
+          "candidate": "snd_0002_01",
           "status": "ready",
           "note": "a little shorter and a touch brighter, same porcelain-and-wood body",
           "method": "seeded-regeneration",
           "children": []
          },
          {
-          "candidate": "snd_0003_02",
+          "candidate": "snd_0002_02",
           "status": "ready",
           "note": "a little shorter and a touch brighter, same porcelain-and-wood body",
           "method": "seeded-regeneration",
@@ -1277,12 +1301,12 @@
         ]
        },
        {
-        "candidate": "snd_0002_03",
+        "candidate": "snd_0001_03",
         "status": "ready",
         "children": []
        },
        {
-        "candidate": "snd_0002_04",
+        "candidate": "snd_0001_04",
         "status": "ready",
         "children": []
        }
@@ -1297,7 +1321,7 @@
    "input": {
     "action": "adopt",
     "candidates_ids": [
-     "snd_0003_01"
+     "snd_0002_01"
     ],
     "name": "porcelain wood D#4"
    },
@@ -1305,8 +1329,8 @@
     "ok": true,
     "adopted": [
      {
-      "candidate": "snd_0003_01",
-      "sample": "sha256:476c72f9ced09f1896ad87ee6c35dab51ed443f891ecf9aec6bd078a9a06107f",
+      "candidate": "snd_0002_01",
+      "sample": "sha256:8b64bc7e0dfcc9b3b8c3aafb41aa8fbfe4fe6cdf0ea6fe9993e84127e90a04e8",
       "name": "porcelain wood D#4"
      }
     ],
@@ -1319,7 +1343,7 @@
    "input": {
     "action": "map",
     "candidates_ids": [
-     "snd_0003_01"
+     "snd_0002_01"
     ],
     "layer_with": 5,
     "layout": "pitched"
@@ -1348,78 +1372,91 @@
     "render": "r5",
     "label": "bars 1–4",
     "seconds": 8.57,
-    "render_ms": 377,
+    "render_ms": 408,
+    "render_cost": 0.05,
     "first_bar": 1,
     "master": {
-     "lufs": -17.8,
-     "short_term_max_lufs": -16.7,
-     "range_lu": 1,
-     "true_peak_dbtp": -3.7,
-     "crest_db": 15.8,
+     "lufs": -18.1,
+     "short_term_max_lufs": -17.3,
+     "range_lu": 1.2,
+     "true_peak_dbtp": -3.2,
+     "crest_db": 16.8,
      "correlation": 0.95,
      "width": 0.03,
      "mono_loss_db": -0.1,
      "bands_db": {
-      "sub": -9.6,
+      "sub": -9.4,
       "bass": -4.5,
-      "low_mid": -11.8,
-      "mid": -3.3,
-      "high_mid": -24,
-      "presence": -33.8,
+      "low_mid": -11,
+      "mid": -3.5,
+      "high_mid": -23.7,
+      "presence": -33.9,
       "air": -30.1
      },
-     "centroid_hz": 433
+     "centroid_hz": 430
     },
     "lufs_per_bar": [
-     -16.7,
+     -17.9,
      -17.8,
-     -17.8,
-     -18.9
+     -17.5,
+     -19.8
     ],
     "tracks": [
      {
       "track": 1,
       "name": "WOOD KIT",
-      "lufs": -20.5,
+      "lufs": -20.2,
       "peak_dbfs": -9.8,
       "centroid_hz": 175
      },
      {
       "track": 2,
       "name": "SUB",
-      "lufs": -27.4,
+      "lufs": -27.6,
       "peak_dbfs": -19,
-      "centroid_hz": 134
+      "centroid_hz": 135
      },
      {
       "track": 3,
       "name": "FELT PIANO",
       "lufs": -32.7,
-      "peak_dbfs": -19.4,
-      "centroid_hz": 460
+      "peak_dbfs": -19.6,
+      "centroid_hz": 470
      },
      {
       "track": 4,
       "name": "PAD",
-      "lufs": -31.6,
-      "peak_dbfs": -22,
-      "centroid_hz": 292
+      "lufs": -32.1,
+      "peak_dbfs": -22.2,
+      "centroid_hz": 289
      },
      {
       "track": 5,
       "name": "PLUCK",
-      "lufs": -20.8,
-      "peak_dbfs": -11.2,
-      "centroid_hz": 714
+      "lufs": -21.6,
+      "peak_dbfs": -17.2,
+      "centroid_hz": 726
      },
      {
       "track": 6,
       "name": "PLUCK + porcelain wood D#4",
-      "lufs": -30.8,
+      "lufs": -30.6,
       "peak_dbfs": -14.2,
-      "centroid_hz": 742
+      "centroid_hz": 756
      }
     ],
+    "stereo": {
+     "width_by_band": {
+      "sub": 0.03,
+      "bass": 0.05,
+      "low_mid": 0.04,
+      "mid": 0,
+      "high_mid": 0.03,
+      "presence": 0.02,
+      "air": 0.02
+     },
+     "reading": "full-band width 0.03; below 250 Hz 0.04 (49 % of the energy), 250 Hz–4 kHz 0.01, above 4 kHz 0.02; side energy from 2 SUB 74 %, 4 PAD 23 %; the centre held by 1 WOOD KIT 40 %, 5 PLUCK 38 %"
+    },
     "masking": [
      {
       "a": "1 WOOD KIT",
@@ -1447,9 +1484,75 @@
       "b": "4 PAD",
       "band": "bass",
       "bars": "1–3",
-      "severity": 0.45
+      "severity": 0.44
      }
     ],
+    "masking_in_time": [
+     {
+      "pair": "2 SUB / 4 PAD",
+      "band": "mid",
+      "kind": "compete",
+      "louder": "2 SUB",
+      "quieter": "4 PAD",
+      "simultaneous": 0.75,
+      "gap_db": 2.8,
+      "attacks_together": 0.4,
+      "at_stake": 0.11,
+      "perceptual": 0.51,
+      "confidence": 0.54,
+      "bars": "1–4",
+      "why": "2 SUB and 4 PAD sound together in mid 75 % of the time, 2.8 dB apart, but their attacks mostly fall apart (40 % together)"
+     },
+     {
+      "pair": "5 PLUCK / 6 PLUCK + porcelain wood D#4",
+      "band": "low_mid",
+      "kind": "compete",
+      "louder": "5 PLUCK",
+      "quieter": "6 PLUCK + porcelain wood D#4",
+      "simultaneous": 0.58,
+      "gap_db": 2.7,
+      "attacks_together": 1,
+      "at_stake": 0.09,
+      "perceptual": 0.43,
+      "confidence": 0.37,
+      "bars": "1–4",
+      "why": "5 PLUCK and 6 PLUCK + porcelain wood D#4 sound together in low_mid 58 % of the time, 2.7 dB apart, and 100 % of 6 PLUCK + porcelain wood D#4's attacks land on 5 PLUCK's"
+     },
+     {
+      "pair": "2 SUB / 4 PAD",
+      "band": "low_mid",
+      "kind": "compete",
+      "louder": "2 SUB",
+      "quieter": "4 PAD",
+      "simultaneous": 0.83,
+      "gap_db": 5.2,
+      "attacks_together": 0.4,
+      "at_stake": 0.11,
+      "perceptual": 0.39,
+      "confidence": 0.54,
+      "bars": "1–4",
+      "why": "2 SUB and 4 PAD sound together in low_mid 83 % of the time, 5.2 dB apart, but their attacks mostly fall apart (40 % together)"
+     },
+     {
+      "pair": "5 PLUCK / 6 PLUCK + porcelain wood D#4",
+      "band": "mid",
+      "kind": "compete",
+      "louder": "5 PLUCK",
+      "quieter": "6 PLUCK + porcelain wood D#4",
+      "simultaneous": 0.4,
+      "gap_db": 2.7,
+      "attacks_together": 1,
+      "at_stake": 0.9,
+      "perceptual": 0.31,
+      "confidence": 0.54,
+      "bars": "1–4",
+      "why": "5 PLUCK and 6 PLUCK + porcelain wood D#4 sound together in mid 40 % of the time, 2.7 dB apart, and 100 % of 6 PLUCK + porcelain wood D#4's attacks land on 5 PLUCK's"
+     }
+    ],
+    "not_running": [
+     "6 PLUCK + porcelain wood D#4"
+    ],
+    "warning": "these tracks' modules were not running, so their stems are silence, not music: module_health recover, then render again",
     "assessment": {
      "judged_against": "general (no genre in the brief)",
      "passage": "8.6 s, 4 bars",
@@ -1458,14 +1561,14 @@
      },
      "readings": [
       {
-       "says": "little top end: 2–20 kHz is −22.7 dB of the energy (usual: -16 to -5)",
+       "says": "little top end: 2–20 kHz is −22.5 dB of the energy (usual: -16 to -5)",
        "confidence": 0.4,
        "stance": "outside",
        "basis": "profile general (rough)"
       },
       {
-       "says": "500 Hz–2 kHz is −3.3 dB of the energy, more than usual: forward, or honky (usual: -11 to -4)",
-       "confidence": 0.22,
+       "says": "500 Hz–2 kHz is −3.5 dB of the energy, more than usual: forward, or honky (usual: -11 to -4)",
+       "confidence": 0.2,
        "stance": "outside",
        "basis": "profile general (rough)"
       },
@@ -1487,16 +1590,17 @@
        "stance": "info",
        "basis": "stems"
       }
-     ]
+     ],
+     "unsure": 1
     },
     "sound_events": [
      {
-      "job": "snd_0002",
+      "job": "snd_0001",
       "status": "ready",
       "summary": "4 of 4 ready"
      },
      {
-      "job": "snd_0003",
+      "job": "snd_0002",
       "status": "ready",
       "summary": "2 of 2 ready"
      }
@@ -1506,31 +1610,31 @@
   {
    "step": "13 measured",
    "master": {
-    "lufs": -17.8,
-    "short_term_max_lufs": -16.7,
-    "range_lu": 1,
-    "true_peak_dbtp": -3.7,
-    "crest_db": 15.8,
+    "lufs": -18.1,
+    "short_term_max_lufs": -17.3,
+    "range_lu": 1.2,
+    "true_peak_dbtp": -3.2,
+    "crest_db": 16.8,
     "correlation": 0.95,
     "width": 0.03,
     "mono_loss_db": -0.1,
     "bands_db": {
-     "sub": -9.6,
+     "sub": -9.4,
      "bass": -4.5,
-     "low_mid": -11.8,
-     "mid": -3.3,
-     "high_mid": -24,
-     "presence": -33.8,
+     "low_mid": -11,
+     "mid": -3.5,
+     "high_mid": -23.7,
+     "presence": -33.9,
      "air": -30.1
     },
-    "centroid_hz": 433
+    "centroid_hz": 430
    },
    "layer": {
     "track": 6,
     "name": "PLUCK + porcelain wood D#4",
-    "lufs": -30.8,
+    "lufs": -30.6,
     "peak_dbfs": -14.2,
-    "centroid_hz": 742
+    "centroid_hz": 756
    },
    "masking": [
     {
@@ -1559,7 +1663,7 @@
      "b": "4 PAD",
      "band": "bass",
      "bars": "1–3",
-     "severity": 0.45
+     "severity": 0.44
     }
    ]
   },
@@ -1578,21 +1682,21 @@
       "label": "tempo 112 BPM",
       "by": "agent",
       "state": "past",
-      "seconds_ago": 6
+      "seconds_ago": 5
      },
      {
       "step": 2,
       "label": "swap poly → keys · KEYS",
       "by": "agent",
       "state": "past",
-      "seconds_ago": 6
+      "seconds_ago": 5
      },
      {
       "step": 3,
       "label": "add prism · 5",
       "by": "agent",
       "state": "past",
-      "seconds_ago": 6
+      "seconds_ago": 5
      },
      {
       "step": 4,
@@ -1648,21 +1752,21 @@
       "label": "tempo 112 BPM",
       "by": "agent",
       "state": "past",
-      "seconds_ago": 6
+      "seconds_ago": 5
      },
      {
       "step": 2,
       "label": "swap poly → keys · KEYS",
       "by": "agent",
       "state": "past",
-      "seconds_ago": 6
+      "seconds_ago": 5
      },
      {
       "step": 3,
       "label": "add prism · 5",
       "by": "agent",
       "state": "past",
-      "seconds_ago": 6
+      "seconds_ago": 5
      },
      {
       "step": 4,
@@ -1712,7 +1816,7 @@
    },
    "result": {
     "project": "first wubl",
-    "id": "pmxpx58g9jqr7",
+    "id": "pmxrmw73wt8s0",
     "saved": {
      "version": 1,
      "label": "porcelain layer on the pluck"
@@ -1724,10 +1828,10 @@
    "tool": "sample",
    "input": {
     "action": "info",
-    "sample": "sha256:476c72f9ced09f1896ad87ee6c35dab51ed443f891ecf9aec6bd078a9a06107f"
+    "sample": "sha256:8b64bc7e0dfcc9b3b8c3aafb41aa8fbfe4fe6cdf0ea6fe9993e84127e90a04e8"
    },
    "result": {
-    "sample": "sha256:476c72f9ced09f1896ad87ee6c35dab51ed443f891ecf9aec6bd078a9a06107f",
+    "sample": "sha256:8b64bc7e0dfcc9b3b8c3aafb41aa8fbfe4fe6cdf0ea6fe9993e84127e90a04e8",
     "name": "porcelain wood D#4",
     "seconds": 0.57,
     "traits": {
@@ -1736,11 +1840,12 @@
      "lead_silence_ms": 0,
      "tail_silence_ms": 320,
      "peak_dbfs": -1.9,
-     "lufs": -16.4,
+     "lufs": -16.3,
      "attack_ms": 5,
-     "decay_ms": 180,
+     "peak_ms": 5,
+     "decay_ms": 185,
      "transient": 0.76,
-     "centroid_hz": 316,
+     "centroid_hz": 319,
      "brightness": 0.2,
      "noisiness": 0,
      "noise_floor": 0,
@@ -1754,6 +1859,7 @@
      "key": null,
      "key_confidence": null,
      "bpm": null,
+     "bpm_confidence": null,
      "onsets": 1,
      "tonal": 0.96,
      "kind": "one-shot",
@@ -1768,17 +1874,17 @@
       "clean"
      ],
      "bands": {
-      "sub": -89.9,
-      "bass": -57,
+      "sub": -94.5,
+      "bass": -57.2,
       "low_mid": -0.1,
-      "mid": -18.4,
-      "high_mid": -41,
-      "presence": -94.2,
-      "air": -93.8
+      "mid": -16.3,
+      "high_mid": -40.5,
+      "presence": -91.9,
+      "air": -92.8
      }
     },
     "about": {
-     "source": "generated: wubl-procedural (snd_0003)",
+     "source": "generated: wubl-procedural (snd_0002)",
      "license": "own",
      "tags": [
       "generated",
@@ -1793,16 +1899,16 @@
      "origin": "generated",
      "provider": "wubl-procedural",
      "model": "wubl-procedural/1",
-     "commission_id": "snd_0003",
-     "candidate_id": "snd_0003_01",
-     "parent_candidate": "snd_0002_02",
-     "seed": 274274599,
-     "generated_at": "2026-12-16T09:19:11.528Z",
+     "commission_id": "snd_0002",
+     "candidate_id": "snd_0002_01",
+     "parent_candidate": "snd_0001_02",
+     "seed": 2122944003,
+     "generated_at": "2026-12-17T14:07:51.809Z",
      "license": "own",
      "commercial_use": "yes",
      "attribution_required": "no",
      "license_basis": "synthesised on this machine by wubl's own code from your brief (no training data, no samples)",
-     "content_hash": "sha256:476c72f9ced09f1896ad87ee6c35dab51ed443f891ecf9aec6bd078a9a06107f",
+     "content_hash": "sha256:8b64bc7e0dfcc9b3b8c3aafb41aa8fbfe4fe6cdf0ea6fe9993e84127e90a04e8",
      "brief": {
       "type": "pitched-one-shot",
       "name": "porcelain wood",
@@ -1852,16 +1958,16 @@
     "origin": "generated",
     "provider": "wubl-procedural",
     "model": "wubl-procedural/1",
-    "commission_id": "snd_0003",
-    "candidate_id": "snd_0003_01",
-    "parent_candidate": "snd_0002_02",
-    "seed": 274274599,
-    "generated_at": "2026-12-16T09:19:11.528Z",
+    "commission_id": "snd_0002",
+    "candidate_id": "snd_0002_01",
+    "parent_candidate": "snd_0001_02",
+    "seed": 2122944003,
+    "generated_at": "2026-12-17T14:07:51.809Z",
     "license": "own",
     "commercial_use": "yes",
     "attribution_required": "no",
     "license_basis": "synthesised on this machine by wubl's own code from your brief (no training data, no samples)",
-    "content_hash": "sha256:476c72f9ced09f1896ad87ee6c35dab51ed443f891ecf9aec6bd078a9a06107f",
+    "content_hash": "sha256:8b64bc7e0dfcc9b3b8c3aafb41aa8fbfe4fe6cdf0ea6fe9993e84127e90a04e8",
     "brief": {
      "type": "pitched-one-shot",
      "name": "porcelain wood",
@@ -1907,18 +2013,18 @@
    "result": {
     "commissions": [
      {
-      "job": "snd_0003",
+      "job": "snd_0002",
       "status": "ready",
       "name": "porcelain wood",
       "provider": "wubl-procedural",
       "candidates": 2,
       "adopted": [
-       "snd_0003_01"
+       "snd_0002_01"
       ],
-      "refines": "snd_0002_02"
+      "refines": "snd_0001_02"
      },
      {
-      "job": "snd_0002",
+      "job": "snd_0001",
       "status": "ready",
       "name": "porcelain wood",
       "provider": "wubl-procedural",
@@ -1928,26 +2034,26 @@
     ],
     "lineage": [
      {
-      "job": "snd_0002",
+      "job": "snd_0001",
       "tree": [
        {
-        "candidate": "snd_0002_01",
+        "candidate": "snd_0001_01",
         "status": "rejected",
         "children": []
        },
        {
-        "candidate": "snd_0002_02",
+        "candidate": "snd_0001_02",
         "status": "ready",
         "children": [
          {
-          "candidate": "snd_0003_01",
+          "candidate": "snd_0002_01",
           "status": "adopted",
           "note": "a little shorter and a touch brighter, same porcelain-and-wood body",
           "method": "seeded-regeneration",
           "children": []
          },
          {
-          "candidate": "snd_0003_02",
+          "candidate": "snd_0002_02",
           "status": "ready",
           "note": "a little shorter and a touch brighter, same porcelain-and-wood body",
           "method": "seeded-regeneration",
@@ -1956,12 +2062,12 @@
         ]
        },
        {
-        "candidate": "snd_0002_03",
+        "candidate": "snd_0001_03",
         "status": "ready",
         "children": []
        },
        {
-        "candidate": "snd_0002_04",
+        "candidate": "snd_0001_04",
         "status": "ready",
         "children": []
        }
@@ -2104,7 +2210,7 @@
    },
    "result": {
     "ok": true,
-    "job": "snd_0004",
+    "job": "snd_0003",
     "status": "awaiting_approval",
     "provider": "elevenlabs",
     "name": "porcelain (remote)",
@@ -2117,7 +2223,7 @@
      "unit": "credits",
      "seconds": 7
     },
-    "waiting_for": "the musician to approve: costs about 33 credits (40 credits per second × 0.8 s × 1 (ElevenLabs' published rate with a set duration)) (SAMPLES › COMMISSIONS)",
+    "waiting_for": "the musician to approve: costs about 33 credits (40 credits per second × 0.8 s × 1 (ElevenLabs' published rate with a set duration)) (they see APPROVE in this chat and in SAMPLES › COMMISSIONS)",
     "licence": "unknown",
     "estimated_remaining_seconds": 7,
     "feasibility": [
@@ -2144,11 +2250,11 @@
    "tool": "sound",
    "input": {
     "action": "cancel",
-    "job": "snd_0004"
+    "job": "snd_0003"
    },
    "result": {
     "ok": true,
-    "job": "snd_0004",
+    "job": "snd_0003",
     "status": "cancelled"
    }
   }

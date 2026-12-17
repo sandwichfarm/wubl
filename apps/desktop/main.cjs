@@ -1,7 +1,7 @@
 const { app, BrowserWindow, Menu, ipcMain, dialog, systemPreferences, clipboard, shell, net, safeStorage } = require('electron');
 const { join } = require('node:path');
 const { serve } = require('./server.cjs');
-const { engine } = require('./bridge.cjs');
+const { supervise } = require('./bridge.cjs');
 const { mcpEndpoint } = require('./mcp.cjs');
 const { chatgptHost } = require('./chatgpt.cjs');
 const { keystore } = require('./keystore.cjs');
@@ -12,6 +12,16 @@ let win, server, audio, mcp, chatgpt;
 const calls = new Map();
 let callSeq = 0;
 function stop() { audio?.stop(); audio = undefined; }
+// Why the audio engine stopped or restarted, kept in the profile folder (audio.log; the previous one is audio.log.1).
+function audioLog(line) {
+  const { appendFileSync, statSync, renameSync } = require('node:fs');
+  const file = join(profile,'audio.log');
+  try {
+    if (statSync(file).size > 256 * 1024) renameSync(file,file + '.1');
+  } catch {}
+  try { appendFileSync(file,`${new Date().toISOString()} ${line}\n`); } catch {}
+  console.error(`[wubl] ${line}`);
+}
 
 async function open() {
   if (process.env.WUBL_NET_LOG === '1') {
@@ -53,10 +63,14 @@ async function open() {
   ipcMain.handle('audio:start',e => {
     if (!trusted(e) || audio) throw new Error('Invalid audio session');
     const binary = join(process.resourcesPath, process.platform === 'win32' ? 'wubl-audio.exe' : 'wubl-audio');
-    audio = engine(binary,testClock,event => {
+    audio = supervise(binary,testClock,event => {
       if (!contents.isDestroyed() && contents.getURL() === url) contents.send('audio:event',event);
-    });
+    },{log:audioLog});
     return audio.ready;
+  });
+  ipcMain.handle('audio:restart',e => {
+    if (!trusted(e) || !audio) throw new Error('Invalid audio session');
+    return audio.restart();
   });
   ipcMain.on('audio:command',(e,m) => { if (trusted(e)) audio?.send(m); });
   ipcMain.on('audio:ack',e => { if (trusted(e)) audio?.acknowledge(); });

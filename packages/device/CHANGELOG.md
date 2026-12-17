@@ -1,5 +1,45 @@
 # @wubl/device
 
+## 0.23.5
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/protocol@0.23.5
+  - @wubl/sdk@0.23.5
+
+## 0.23.4
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/protocol@0.23.4
+  - @wubl/sdk@0.23.4
+
+## 0.23.3
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/protocol@0.23.3
+  - @wubl/sdk@0.23.3
+
+## 0.23.2
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/protocol@0.23.2
+  - @wubl/sdk@0.23.2
+
+## 0.23.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/protocol@0.23.1
+  - @wubl/sdk@0.23.1
+
 ## 0.23.0
 
 ### Patch Changes

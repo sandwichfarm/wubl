@@ -50,10 +50,18 @@ function encode(m) {
   }
 }
 
-function engine(binary, simulated, deliver) {
-  const child = spawn(binary, simulated ? ['--test-clock'] : [], { windowsHide:true,stdio:['pipe','pipe','inherit'] });
+// `onClock(frame)` sees every clock the process sends, before the renderer's back-pressure below holds any back.
+function engine(binary, simulated, deliver, { startFrame = 0, onClock } = {}) {
+  const args = [...(simulated ? ['--test-clock'] : []), ...(startFrame > 0 ? ['--start-frame', String(startFrame)] : [])];
+  const child = spawn(binary, args, { windowsHide:true,stdio:['pipe','pipe','pipe'] });
+  // Its stderr still reaches the terminal, and the last of it goes with a failure into the audio log.
+  let stderr = '';
+  child.stderr.on('data', chunk => {
+    process.stderr.write(chunk);
+    stderr = (stderr + chunk.toString('utf8')).slice(-2048);
+  });
   const ready = Promise.withResolvers();
-  let stopped = false, pendingInput, buffered = Buffer.alloc(0), blocked = false, latest;
+  let stopped = false, pendingInput, inputs = Promise.resolve(), buffered = Buffer.alloc(0), blocked = false, latest;
   const timer = setTimeout(() => fail(new Error('Audio driver startup timed out')), 10000);
 
   function stop() {
@@ -63,7 +71,11 @@ function engine(binary, simulated, deliver) {
     pendingInput?.reject(new Error('Audio closed'));
     ready.reject(new Error('Audio closed'));
     child.stdin.end();
-    if (child.exitCode === null) child.kill();
+    if (child.exitCode === null) {
+      child.kill();
+      // A process stuck in its device callback may not act on SIGTERM: make sure it goes.
+      setTimeout(() => { if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL'); }, 1000).unref?.();
+    }
   }
   function fail(e) {
     if (stopped) return;
@@ -71,9 +83,27 @@ function engine(binary, simulated, deliver) {
     deliver({t:'error',message:e.message});
     stop();
   }
+  // What the process has not read yet. A block is due within the horizon (tens of ms): one the process cannot take
+  // now is late anyway, so past DROP_AT blocks are dropped (the mixer plays the gap as starvation, and the horizon
+  // grows) while the small, latest-wins control packets still go. Whether the process is alive is judged by time
+  // (supervise() asks `backlog()`): a reader paused for a moment, by a build on every core, is not a dead engine.
+  // The byte limit this replaces (1 MiB, ~2.7 s / active rings: 170 ms at 16) killed healthy engines that way.
+  let total = 0, flushed = 0, progress = Date.now(), dropped = 0;
+  const rings = new Map();
+  function observe() {
+    const now = Date.now(), done = total - child.stdin.writableLength;
+    if (done > flushed || done === total) progress = now;
+    flushed = done;
+    return now;
+  }
   function write(packet) {
     if (!packet || stopped) return;
-    if (child.stdin.writableLength > 1024*1024) return fail(new Error('Audio process is unresponsive'));
+    const now = observe(), queued = child.stdin.writableLength, pcm = packet[4] === 1;
+    // Only control packets pass DROP_AT, so this needs a reader stopped for far longer than supervise() allows.
+    if (queued > GIVE_UP_AT) return fail(new Error(`Audio process is unresponsive (${kib(queued)} KiB unread)`));
+    if (pcm && queued > DROP_AT) { dropped++; return; }
+    if (pcm) rings.set(packet[5], now);
+    total += packet.length;
     child.stdin.write(packet);
   }
   function receive(packet) {
@@ -88,6 +118,8 @@ function engine(binary, simulated, deliver) {
     const event = JSON.parse(packet.toString('utf8',1));
     if (event.t === 'ready') { clearTimeout(timer); ready.resolve(event.driver); return; }
     if (event.t === 'error') { fail(new Error(event.message)); return; }
+    // Blocks the bridge dropped count with the ones the process dropped (both cumulative).
+    if (event.t === 'meters' && dropped) event.dropped = (event.dropped ?? 0) + dropped;
     if (event.t === 'input') {
       if (event.error) pendingInput?.reject(new Error(event.error));
       else pendingInput?.resolve(event.active);
@@ -96,6 +128,7 @@ function engine(binary, simulated, deliver) {
     }
     // A long renderer task must not queue hundreds of obsolete deadlines.
     if (event.t === 'clock') {
+      onClock?.(event.frame);
       if (blocked) { latest = event; return; }
       blocked = true;
     }
@@ -116,22 +149,143 @@ function engine(binary, simulated, deliver) {
   });
   child.stdin.on('error',fail);
   child.on('error',fail);
-  child.on('close',code => fail(new Error('Audio process closed (' + code + ')')));
+  child.on('close',(code,signal) => fail(new Error('Audio process closed (' + (signal ?? 'exit ' + code) + ')')));
   return {
     pid:child.pid, ready:ready.promise, stop,
+    stderr:() => stderr,
+    /** The unread input: its bytes, when the process last read any (ms), blocks dropped, rings sent in the last second. */
+    backlog() {
+      const now = observe();
+      let active = 0;
+      for (const [ring, at] of rings) if (now - at < 1000) active++; else rings.delete(ring);
+      return { bytes: child.stdin.writableLength, progress, dropped, rings: active };
+    },
     acknowledge() {
       if (latest) { deliver(latest); latest = undefined; }
       else blocked = false;
     },
     send(m) { write(encode(m)); },
-    async input(arm) {
-      if (stopped || pendingInput) throw new Error('Audio input unavailable');
-      const req = pendingInput = Promise.withResolvers();
-      write(control({t:'input',arm}));
-      const active = await req.promise;
-      if (arm !== active) throw new Error('Microphone unavailable');
+    // One request at a time, in order: a disarm sent while an arm is still opening the device waits for it.
+    input(arm) {
+      const run = async () => {
+        if (stopped) throw new Error('Audio input unavailable');
+        const req = pendingInput = Promise.withResolvers();
+        write(control({t:'input',arm}));
+        try {
+          if (arm !== await req.promise) throw new Error('Microphone unavailable');
+        } finally { if (pendingInput === req) pendingInput = undefined; }
+      };
+      const next = inputs.then(run,run);
+      inputs = next.catch(() => {});
+      return next;
     },
   };
 }
 
-module.exports = { engine, encode };
+const BLOCK = 512;
+const RATE = 48000;
+const DROP_AT = 4 * 1024 * 1024;
+const GIVE_UP_AT = 32 * 1024 * 1024;
+const kib = bytes => Math.round(bytes / 1024);
+
+/**
+ * The audio engine, kept alive. If the process fails after it started (it exits, its output device goes away, its
+ * pipe breaks), or its clock stops or its input goes unread for `stallMs`, it is started again with its clock carried
+ * on from where it was, so the studio's schedule stays valid: the renderer hears `restarting` then `restarted`.
+ * More than `restarts` failures inside `windowMs` and it gives up with `error`, as before; `restart()` (RETRY) starts
+ * it again.
+ * Before this, one failure left the studio silent until the page was reloaded: every launch queued and never
+ * started, on every project. `log(line)` records each failure, with the end of the process's stderr.
+ */
+function supervise(binary, simulated, deliver, { log = () => {}, restarts = 3, windowMs = 60000, stallMs = 4000 } = {}) {
+  let current, stopped = false, frame = 0, lastClock = 0, started = false, recent = [], lastTick = Date.now();
+  let resumed = 0, logged = { dropped: 0, at: 0 };
+  const watchdog = setInterval(() => {
+    const now = Date.now(), late = now - lastTick > 1500;
+    lastTick = now;
+    // A late tick means this process was not running either (the Mac slept, the main thread blocked): the clocks
+    // queued meanwhile have not been read yet, and its writes have not been flushed, so judge from the next tick.
+    if (late) { lastClock = now; resumed = now; return; }
+    if (stopped || !started || !current) return;
+    if (now - lastClock > stallMs) { failed(current, `Audio clock stopped for ${Math.round((now - lastClock) / 1000)} s`); return; }
+    const b = current.backlog();
+    const unread = now - Math.max(b.progress, resumed);
+    if (b.bytes > 0 && unread > stallMs) {
+      failed(current, `Audio process is unresponsive (input unread for ${(unread / 1000).toFixed(1)} s, ${kib(b.bytes)} KiB queued, ${b.rings} rings)`);
+      return;
+    }
+    // Dropped blocks are audible: say so in the log, at most every 10 s.
+    if (b.dropped > logged.dropped && now - logged.at > 10000) {
+      log(`audio input backlog: dropped ${b.dropped - logged.dropped} late blocks (${kib(b.bytes)} KiB queued, ${b.rings} rings)`);
+      logged = { dropped: b.dropped, at: now };
+    }
+  }, 500);
+  watchdog.unref?.();
+
+  function spawnOne(startFrame) {
+    const e = engine(binary, simulated, ev => {
+      if (e !== current) return;
+      if (ev.t === 'error') { failed(e, ev.message); return; }
+      deliver(ev);
+    }, { startFrame, onClock: f => { if (e === current) { frame = Math.max(frame, f); lastClock = Date.now(); } } });
+    current = e;
+    lastClock = Date.now();
+    logged = { dropped: 0, at: 0 };
+    e.ready.catch(() => {});
+    return e;
+  }
+
+  function failed(e, message) {
+    if (stopped || e !== current) return;
+    const tail = e.stderr().trim().split('\n').slice(-5).join(' | ');
+    log(`audio failed: ${message}${tail ? ` (stderr: ${tail})` : ''}`);
+    e.stop();
+    current = undefined;
+    const now = Date.now();
+    recent = recent.filter(t => now - t < windowMs);
+    if (!started || recent.length >= restarts) {
+      log(started ? `audio gave up after ${recent.length + 1} failures in ${Math.round(windowMs / 1000)} s` : 'audio did not start');
+      deliver({ t:'error', message });
+      return;
+    }
+    recent.push(now);
+    respawn(message);
+  }
+
+  function respawn(message) {
+    // The clock kept running in the world meanwhile: start a little past where it was, on a block boundary.
+    const behind = lastClock ? Math.round((Date.now() - lastClock) / 1000 * RATE) : 0;
+    const from = Math.ceil((frame + behind + RATE / 10) / BLOCK) * BLOCK;
+    deliver({ t:'restarting', message });
+    const e = spawnOne(from);
+    e.ready.then(driver => {
+      if (e !== current || stopped) return;
+      log(`audio restarted at frame ${from} (${driver})`);
+      deliver({ t:'restarted', message, driver, frame: from });
+    }, () => {});
+  }
+
+  const first = spawnOne(0);
+  const ready = first.ready.then(driver => { started = true; lastClock = Date.now(); return driver; });
+  return {
+    get pid() { return current?.pid; },
+    ready,
+    stop() { stopped = true; clearInterval(watchdog); current?.stop(); current = undefined; },
+    acknowledge() { current?.acknowledge(); },
+    send(m) { current?.send(m); },
+    input(arm) { return current ? current.input(arm) : Promise.reject(new Error('Audio input unavailable')); },
+    /** RETRY: start the engine again now, whatever state it is in, with a fresh failure budget. */
+    restart() {
+      if (stopped || !started) return false;
+      recent = [];
+      const old = current;
+      current = undefined;
+      old?.stop();
+      log('audio restart requested');
+      respawn('restarted on request');
+      return true;
+    },
+  };
+}
+
+module.exports = { engine, encode, supervise };

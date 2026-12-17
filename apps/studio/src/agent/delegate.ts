@@ -24,6 +24,7 @@ import { runTool, TOOLS, type ToolOutcome } from './tools.ts';
 import { SYSTEM_PROMPT } from './prompt.ts';
 import { KIND_TYPES } from '../sound/llm.ts';
 import { estimate } from './usage.ts';
+import { offer, soundApprovalRef, type ChatActionRef } from '../chat-actions/index.ts';
 
 export type TeamMode = 'own' | 'read';
 export interface TeamSettings { readonly max: number; readonly mode: TeamMode }
@@ -93,6 +94,8 @@ export class DelegateRun {
   readonly subs: Sub[];
   done = false;
   private writing: Promise<void> = Promise.resolve();
+  /** In-chat actions the sub-agents' work offered, for the delegate call's result. */
+  readonly offers: (ChatActionRef | null)[] = [];
   constructor(private readonly store: Store, private readonly h: DelegateHost, tasks: readonly { member: Member; task: string; tracks: readonly number[] }[]) {
     this.subs = tasks.map((t, i) => new Sub(i, t.member, t.task, t.tracks));
   }
@@ -133,7 +136,7 @@ export class DelegateRun {
       }
       s.state = 'working'; s.waiting = '';
     }
-    const turn = this.writing.then(() => runTool(this.store, name, input));
+    const turn = this.writing.then(() => runTool(this.store, name, input)).then((out) => { if (out.ok && out.actions) this.offers.push(...out.actions); return out; });
     this.writing = turn.then(() => {}, () => {});
     return turn;
   }
@@ -176,7 +179,8 @@ export class DelegateRun {
     const { commission } = await sw.commission({ type, description: s.task, name: s.task.slice(0, 40), candidates: 2 }, { actor: 'agent', provider: `conn:${s.member.conn.id}` });
     s.commission = commission.id;
     s.tools = ['sound.commission'];
-    s.answer = `commission ${commission.id}: ${commission.status}${commission.status === 'awaiting_approval' ? ' (the musician approves it in SAMPLES › COMMISSIONS)' : ''}`;
+    this.offers.push(soundApprovalRef(commission));
+    s.answer = `commission ${commission.id}: ${commission.status}${commission.status === 'awaiting_approval' ? ' (the musician approves it in the chat or in SAMPLES › COMMISSIONS)' : ''}`;
     if (commission.status === 'awaiting_approval') s.waiting = 'needs your approval';
     s.end(commission.status === 'failed' ? 'failed' : 'done');
   }
@@ -226,7 +230,8 @@ export async function delegate(store: Store, input: Record<string, unknown>): Pr
     runs.length = Math.min(runs.length, 20);
     h.changed();
     await r.run();
-    return { tasks: r.subs.map((s) => s.out()) };
+    // Actions the sub-agents' calls offered (a sound approval) show in the chat that asked for the work.
+    return offer({ tasks: r.subs.map((s) => s.out()) }, r.offers);
   }
 setDelegateImpl(delegate);
 

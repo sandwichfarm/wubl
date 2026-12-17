@@ -9,6 +9,7 @@
  */
 import type { RequestRecord } from './usage.ts';
 import type { Turn } from './history.ts';
+import type { ChatActionRef } from '../chat-actions/registry.ts';
 
 export type Entry =
   | { readonly kind: 'user'; readonly text: string }
@@ -18,7 +19,9 @@ export type Entry =
   /** `plan`: a ChatGPT plan state the panel shows as a card with its own actions (`model`: the model refused). */
   | { readonly kind: 'error'; readonly text: string; readonly plan?: PlanProblem; readonly model?: string }
   /** A line across the log: the conversation moved to another connection. */
-  | { readonly kind: 'note'; readonly text: string };
+  | { readonly kind: 'note'; readonly text: string }
+  /** Something for the musician to decide or do right here (chat-actions/): shown from live state, never sent to the model. */
+  | ({ readonly kind: 'action' } & ChatActionRef);
 
 /** ChatGPT plan states that need the person: limit reached, model not on the plan, session ended, plan usage not offered. */
 export type PlanProblem = 'limit' | 'model' | 'signin' | 'ineligible';

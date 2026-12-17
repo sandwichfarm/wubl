@@ -20,6 +20,7 @@
   import { provider } from '../agent/providers.ts';
   import { blank } from '../agent/connections.ts';
   import AgentDelegation from './AgentDelegation.svelte';
+  import ChatAction from './ChatAction.svelte';
   import AgentCaps from './AgentCaps.svelte';
   import { TEAM_MAX } from '../agent/delegate.ts';
   import Markdown from './Markdown.svelte';
@@ -409,8 +410,9 @@
           </div>
         {:else if e.kind === 'error'}<div class="err" data-reply={i === replyAt ? '' : undefined}>{e.text}</div>
         {:else if e.kind === 'note'}<div class="div b" data-switched>{e.text.toUpperCase()}</div>
+        {:else if e.kind === 'action'}<ChatAction {store} action={e} />
         {:else if e.name === 'delegate' && !(e.done && e.result && typeof e.result === 'object' && 'members' in e.result) && !e.error}
-          <AgentDelegation {a} done={e.done} result={e.result} {busy} onsend={(t) => send(t)} />
+          <AgentDelegation {store} {a} done={e.done} result={e.result} {busy} onsend={(t) => send(t)} />
         {:else}
           <details class="tool" class:fail={failed(e)}>
             <summary><span class="st" class:run={!e.done}>{!e.done ? '···' : failed(e) ? '!' : '✓'}</span><span class="tl">{line(e)}</span>{#if e.tokens !== undefined}<span class="tk" data-tool-tokens title="About {e.tokens} tokens: this call's arguments and result, carried in every later request of this conversation">~{tokens(e.tokens)}</span>{/if}</summary>

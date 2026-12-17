@@ -156,6 +156,7 @@
       <label><input type="checkbox" checked={st.local_only} onchange={() => sw.setSettings({ local_only: !st.local_only })} /> local only</label>
       <label><input type="checkbox" checked={st.allow_remote} onchange={() => sw.setSettings({ allow_remote: !st.allow_remote })} /> allow remote</label>
       <label><input type="checkbox" checked={st.allow_audio_sharing} onchange={() => sw.setSettings({ allow_audio_sharing: !st.allow_audio_sharing })} /> share audio</label>
+      <label title="An agent's paid or uncertain-cost sound requests go ahead without asking; the cost limits still apply"><input type="checkbox" checked={st.auto_approve} onchange={() => sw.setSettings({ auto_approve: !st.auto_approve })} data-sound-auto-approve /> auto approve</label>
       <label>MAX × <input class="s" type="number" min="1" max="8" value={st.max_candidates} onchange={(e) => sw.setSettings({ max_candidates: Math.max(1, Math.min(8, Number(e.currentTarget.value) || 1)) })} onkeydown={stop} /></label>
     </div>
     <div class="row">

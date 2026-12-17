@@ -73,7 +73,7 @@ export interface Commission {
   estimate: SoundEstimate | null;
   readonly feasibility: Feasibility;
   readonly licence: LicenceInfo;
-  approval?: { readonly reason: string; readonly unknownCost: boolean; approved?: { readonly by: Actor; readonly at: number } };
+  approval?: { readonly reason: string; readonly unknownCost: boolean; approved?: { readonly by: Actor; readonly at: number; readonly auto?: true } };
   provider_job?: string;
   progress?: { completed: number; requested: number };
   /** For a refinement: the candidate refined, how, and why. */
@@ -254,6 +254,8 @@ export class Commissions {
       c.approval = { ...decision.approval };
       // The musician pressing GENERATE after seeing the estimate is the approval; an agent cannot approve for them.
       if (o.approved && o.actor === 'you') c.approval.approved = { by: 'you', at: now };
+      // The musician's standing approval (their setting; no tool can change it).
+      else if (s.auto_approve) c.approval.approved = { by: 'you', at: now, auto: true };
       else c.status = 'awaiting_approval';
     }
     this.pending.set(c.id, req);

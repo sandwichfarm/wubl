@@ -6,7 +6,7 @@ const { mkdtempSync, writeFileSync, rmSync, mkdirSync } = require('node:fs');
 const { once } = require('node:events');
 const { get } = require('node:http');
 const { serve } = require('../server.cjs');
-const { encode, engine } = require('../bridge.cjs');
+const { encode, engine, supervise } = require('../bridge.cjs');
 
 test('only allowlisted static assets on the saved origin', async t => {
   const profile = mkdtempSync(join(tmpdir(),'wubl port '));
@@ -86,4 +86,143 @@ test('loss of the audio helper reaches the UI as a failure',{timeout:10000},asyn
   process.kill(audio.pid);
   assert.match(await failure.promise,/closed/i);
   await assert.rejects(audio.input(true),/unavailable/);
+});
+
+test('a burst of edits no longer ends the audio engine',{timeout:10000},async t=>{
+  const exe=join(__dirname,'../audio/target/release',process.platform==='win32'?'wubl-audio.exe':'wubl-audio');
+  const errors=[];
+  let sent=false, after=0;
+  const settled=Promise.withResolvers();
+  const audio=engine(exe,true,e=>{
+    if(e.t==='error')errors.push(e.message);
+    if(e.t==='clock'){
+      audio.acknowledge();
+      // Two state commands per edit, a thousand edits in one tick: the queue used to hold 256 and then exit.
+      if(!sent){ sent=true; for(let i=0;i<1000;i++){ audio.send({t:'gains',gains:new Float32Array(82).fill(1),master:1}); audio.send({t:'expectTracks',mask:Array(41).fill(0)}); } }
+      else if(++after>50) settled.resolve();
+    }
+  });
+  t.after(()=>audio.stop());
+  await audio.ready;
+  await settled.promise;
+  assert.deepEqual(errors,[]);
+});
+
+test('a failed engine restarts with its clock carried on',{timeout:15000},async t=>{
+  const exe=join(__dirname,'../audio/target/release',process.platform==='win32'?'wubl-audio.exe':'wubl-audio');
+  const events=[], lines=[];
+  let last=0;
+  const restarted=Promise.withResolvers();
+  const audio=supervise(exe,true,e=>{
+    events.push(e.t);
+    if(e.t==='clock'){ audio.acknowledge(); if(events.includes('restarted')){ assert.ok(e.frame>=last,`clock went back: ${e.frame} < ${last}`); restarted.resolve(e.frame); } else last=e.frame; }
+  },{log:l=>lines.push(l)});
+  t.after(()=>audio.stop());
+  await audio.ready;
+  while(last<48000) await new Promise(r=>setTimeout(r,20));
+  const old=audio.pid;
+  process.kill(old);
+  const frame=await restarted.promise;
+  assert.notEqual(audio.pid,old);
+  assert.ok(frame>last);
+  assert.ok(!events.includes('error'));
+  assert.ok(events.indexOf('restarting')<events.indexOf('restarted'));
+  assert.match(lines.join('\n'),/audio failed: Audio process closed/);
+  assert.match(lines.join('\n'),/audio restarted at frame/);
+});
+
+test('a stalled clock restarts; repeated failures give up; RETRY starts it again',{timeout:20000,skip:process.platform==='win32'&&'no SIGSTOP on Windows'},async t=>{
+  const exe=join(__dirname,'../audio/target/release',process.platform==='win32'?'wubl-audio.exe':'wubl-audio');
+  const events=[];
+  const audio=supervise(exe,true,e=>{ events.push(e); if(e.t==='clock')audio.acknowledge(); },{restarts:1,stallMs:600});
+  t.after(()=>audio.stop());
+  await audio.ready;
+  const until=async(f)=>{ for(let i=0;i<400&&!f();i++) await new Promise(r=>setTimeout(r,20)); assert.ok(f()); };
+  process.kill(audio.pid,'SIGSTOP');
+  await until(()=>events.some(e=>e.t==='restarted'));
+  assert.match(events.find(e=>e.t==='restarting').message,/clock stopped/);
+  process.kill(audio.pid);
+  await until(()=>events.some(e=>e.t==='error'));
+  assert.equal(audio.pid,undefined);
+  assert.equal(audio.restart(),true);
+  await until(()=>events.filter(e=>e.t==='restarted').length===2);
+  const n=events.filter(e=>e.t==='clock').length;
+  await until(()=>events.filter(e=>e.t==='clock').length>n+5);
+});
+
+test('a late watchdog tick (sleep, a blocked main thread) is not a stall',{timeout:10000},async t=>{
+  const exe=join(__dirname,'../audio/target/release',process.platform==='win32'?'wubl-audio.exe':'wubl-audio');
+  const events=[];
+  const audio=supervise(exe,true,e=>{ events.push(e.t); if(e.t==='clock')audio.acknowledge(); },{stallMs:600});
+  t.after(()=>audio.stop());
+  await audio.ready;
+  // Block this thread for 2 s: no clock is read, and the watchdog's next tick is late.
+  const until=Date.now()+2000; while(Date.now()<until);
+  await new Promise(r=>setTimeout(r,1500));
+  assert.ok(!events.includes('restarting'),events.join(' '));
+});
+
+// The studio's blocks at real time: `rings` tracks, 93.75 blocks a second each, from frame `from`.
+function stream(audio,rings,from=512*1000){
+  const data=new Float32Array(1024), start=Date.now();
+  let sent=0;
+  const timer=setInterval(()=>{
+    const due=Math.floor((Date.now()-start)/1000*93.75);
+    for(;sent<due;sent++) for(let track=0;track<rings;track++) audio.send({t:'blk',track,t0:from+512*sent,data});
+  },10);
+  return ()=>clearInterval(timer);
+}
+
+// A build on every core can pause the engine's (normal priority) stdin reader while its real-time clock runs on.
+// The 1 MiB backlog limit this replaces killed the engine after ~170 ms of that at 16 rings.
+test('a reader paused for a moment is not a dead engine',{timeout:15000,skip:process.platform==='win32'&&'no SIGSTOP on Windows'},async t=>{
+  const exe=join(__dirname,'../audio/target/release',process.platform==='win32'?'wubl-audio.exe':'wubl-audio');
+  const events=[], logs=[];
+  const audio=supervise(exe,true,e=>{ events.push(e); if(e.t==='clock')audio.acknowledge(); },{log:l=>logs.push(l)});
+  t.after(()=>audio.stop());
+  await audio.ready;
+  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+  const end=stream(audio,41);
+  t.after(end);
+  await sleep(300);
+  const pid=audio.pid;
+  // 500 ms at 41 rings is ~9 MB unread: past the drop threshold, far past the old limit.
+  process.kill(pid,'SIGSTOP');
+  await sleep(500);
+  process.kill(pid,'SIGCONT');
+  await sleep(1500);
+  end();
+  assert.equal(audio.pid,pid);
+  assert.ok(!events.some(e=>e.t==='restarting'||e.t==='error'),JSON.stringify(events.filter(e=>e.t!=='clock'&&e.t!=='meters')));
+  assert.ok(logs.some(l=>/dropped \d+ late blocks/.test(l)),logs.join('\n'));
+  const n=events.filter(e=>e.t==='clock').length;
+  await sleep(300);
+  assert.ok(events.filter(e=>e.t==='clock').length>n);
+  const meters=events.filter(e=>e.t==='meters').at(-1);
+  assert.ok(meters.dropped>0,'dropped blocks reach the meters');
+});
+
+// A process whose clock runs on but which never reads its input is stuck all the same.
+test('input left unread for the stall time restarts the engine, and says why',{timeout:15000,skip:process.platform==='win32'&&'script engine'},async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'wubl deaf '));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const exe=join(dir,'deaf-engine');
+  writeFileSync(exe,`#!${process.execPath}
+const send=m=>{ const b=Buffer.from(JSON.stringify(m)); const p=Buffer.alloc(b.length+5); p.writeUInt32LE(b.length+1); b.copy(p,5); process.stdout.write(p); };
+send({t:'ready',driver:'deaf'});
+let frame=0;
+setInterval(()=>{ frame+=512; send({t:'clock',frame}); },10);
+`,{mode:0o755});
+  const events=[], logs=[];
+  const audio=supervise(exe,false,e=>{ events.push(e); if(e.t==='clock')audio.acknowledge(); },{stallMs:800,restarts:1,log:l=>logs.push(l)});
+  t.after(()=>audio.stop());
+  await audio.ready;
+  const end=stream(audio,8);
+  t.after(end);
+  for(let i=0;i<300&&!events.some(e=>e.t==='restarting');i++) await new Promise(r=>setTimeout(r,20));
+  end();
+  const restarting=events.find(e=>e.t==='restarting');
+  assert.ok(restarting,logs.join('\n'));
+  assert.match(restarting.message,/unresponsive \(input unread for \d+\.\d s, \d+ KiB queued, 8 rings\)/);
+  assert.match(logs[0],/audio failed: Audio process is unresponsive/);
 });

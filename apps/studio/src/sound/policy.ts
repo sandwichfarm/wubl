@@ -11,7 +11,8 @@
  *   - Count, length and refinement limits hold for everyone.
  *   - Anything that costs money needs the musician's approval, in every mode, AUTOPILOT included, unless it fits a
  *     budget the musician pre-approved for this project. A cost that cannot be determined is never pre-approved:
- *     it always waits for an approval that says so.
+ *     it always waits for an approval that says so, unless the musician turned on `auto_approve`, which approves
+ *     every request that would wait (jobs.ts applies it; the limits above still refuse what is over them).
  *   - Nothing here can be changed by an agent (the tool has no action for it).
  */
 import type { SoundCapabilities, SoundEstimate } from './provider.ts';
@@ -40,6 +41,8 @@ export interface SoundSettings {
   readonly require_known_licence: boolean;
   /** Keep the brief and the prompt in each generated sample's provenance. */
   readonly keep_prompts: boolean;
+  /** Approve, in the musician's name, every request that would wait for approval ("Auto approve sample commissions"). */
+  readonly auto_approve: boolean;
 }
 
 export const DEFAULT_SETTINGS: SoundSettings = {
@@ -48,7 +51,7 @@ export const DEFAULT_SETTINGS: SoundSettings = {
   max_cost_per_request: {}, max_cost_per_project: {}, preapproved_per_project: {},
   max_candidates: 8, max_refinements: 6, max_concurrent: 2, max_duration_seconds: 30,
   candidate_storage_mb: 64, keep_days: 7, timeout_seconds: 180,
-  require_known_licence: false, keep_prompts: true,
+  require_known_licence: false, keep_prompts: true, auto_approve: false,
 };
 
 const KEY = 'wubl.sound';

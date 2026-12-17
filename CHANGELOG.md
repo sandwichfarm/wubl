@@ -2,6 +2,37 @@
 
 One version for the whole of wubl: the studio, the desktop app and the packages on JSR (`@wubl/*`) and npm (`@wubl.one/*`). Each package also keeps its own CHANGELOG.md.
 
+## 0.23.5
+
+### Patch Changes
+
+- [#150](https://github.com/sandwichfarm/wubl/pull/150) [`ec404cb`](https://github.com/sandwichfarm/wubl/commit/ec404cb72396d07e777cf2fe7e832e706326e234) Thanks [@dskvr](https://github.com/dskvr)! - The desktop app no longer restarts its audio engine with "Audio process is unresponsive" when the computer is busy. A build or test run using every core could pause the engine's input for a fifth of a second, and the bridge took that for a dead engine (its 1 MiB limit was about 2.7 s divided by the number of playing tracks). Now the engine is judged by time: it restarts only when its input has gone unread for 4 s, and the failure in audio.log says how long, how much was queued and how many tracks were playing. Past 4 MiB unread, late audio blocks are dropped instead (the mixer hears a gap and its horizon grows), counted with the engine's own dropped blocks and logged. On macOS the engine's input and telemetry threads run at user-interactive priority, so a busy machine pauses them less.
+
+## 0.23.4
+
+### Patch Changes
+
+- [#145](https://github.com/sandwichfarm/wubl/pull/145) [`5d00d0f`](https://github.com/sandwichfarm/wubl/commit/5d00d0f5d8ec91edceae51e70a554ce25b8a110c) Thanks [@dskvr](https://github.com/dskvr)! - An agent's sound request that needs your approval now shows in the agent chat, right after the call that made it, with APPROVE and CANCEL and its cost, provider and prompt (folded). A new "Auto approve sample commissions" checkbox on that card, in SAMPLES › GENERATE and in SETTINGS › Sound lets such requests go ahead without asking; the cost limits still apply, and an agent can never change it. The card follows the commission to READY, CANCELLED or FAILED, and SHOW IN SAMPLES opens it in COMMISSIONS, where the approval block is smaller and prompts are folded away. Chat cards like this are a new building block (`apps/studio/src/chat-actions/`) for other decisions later.
+
+## 0.23.3
+
+### Patch Changes
+
+- [#146](https://github.com/sandwichfarm/wubl/pull/146) [`7419b38`](https://github.com/sandwichfarm/wubl/commit/7419b38f42dbac6e34ff6a98bb3e125537f17847) Thanks [@dskvr](https://github.com/dskvr)! - The desktop audio engine no longer stays dead after a failure. Before, once the native audio process stopped, nothing played in any project (a launched clip blinked forever, the timeline would not start) until the app was restarted, and the only sign was AUDIO OFF · RETRY in the status bar. Now a burst of edits can no longer overflow the engine's command queue and end it. If the engine does fail (its process exits, its device goes away, or its clock stops for 4 s), it starts again by itself with its clock carried on, and the status bar shows AUDIO RESTARTING…. Only after three failures in a minute does it give up. Then a banner says audio is off, a launch says why, and RETRY restarts the engine in place without reloading the page. module_health reports the engine's state. Each failure, with the end of the engine's stderr, is written to audio.log in the app's profile folder.
+
+## 0.23.2
+
+### Patch Changes
+
+- [#131](https://github.com/sandwichfarm/wubl/pull/131) [`bd2059c`](https://github.com/sandwichfarm/wubl/commit/bd2059cf22ccea8e1fd100181347cc11bf113659) Thanks [@dskvr](https://github.com/dskvr)! - Microphone input works in the desktop app: the native engine opens the input on its own thread, so opening a device no longer stalls the studio's audio and gets the engine killed ("Audio closed", then "Audio input unavailable"). A disarm sent while an arm is still opening now waits instead of failing. When the input cannot start, RECORD names the real cause instead of always saying "blocked": macOS refusing the browser or the app (Firefox reports this as NotFoundError after you allow the site), no input, a busy device, or Cancel, with the error itself shown.
+
+## 0.23.1
+
+### Patch Changes
+
+- [#142](https://github.com/sandwichfarm/wubl/pull/142) [`ac94898`](https://github.com/sandwichfarm/wubl/commit/ac94898d4d0ba766dd2e329aa11f8a65624dfce1) Thanks [@dskvr](https://github.com/dskvr)! - The EXPORT dialog (⌘E) fits the window in songs with many tracks. Its track list scrolls, so the EXPORT button stays on screen.
+- [#137](https://github.com/sandwichfarm/wubl/pull/137) [`9daa7a7`](https://github.com/sandwichfarm/wubl/commit/9daa7a761c503c067cf4a5f996fd48af2c26bab7) Thanks [@dskvr](https://github.com/dskvr)! - Reduce audio dropouts when opening long scenes or switching editors during playback. The tracker, piano roll and timeline draw the detail near the visible area, leaving more time to process audio.
+
 ## 0.23.0
 
 ### Minor Changes

@@ -203,6 +203,10 @@ export class Studio {
   // Retain the browser context for existing web diagnostics.
   get ctx() { return this.audio.ctx; }
   audioError = '';
+  /** Desktop: why the audio engine is restarting, while it does (else ''). */
+  audioRestarting = '';
+  /** Times the audio engine was restarted after a failure, this session. */
+  audioRestarts = 0;
   onMidi?: (note: number, velocity: number, frame: number) => void;
   midiInputs = 0;
   private readonly quiet = new QuietPeriods((until, reset) => this.audio.send({ t: 'quiet', until, reset }));
@@ -300,6 +304,8 @@ export class Studio {
   /** Peak of the live input over the last capture chunk, 0..1. */
   liveLevel = 0;
   liveError = '';
+  /** The failure's DOMException name (NotAllowedError, NotFoundError, …), or '' (see input-problem.ts). */
+  liveErrorName = '';
   private liveFifo: LiveFifo | null = null;
   private captureId = 0;
 
@@ -494,7 +500,28 @@ export class Studio {
       this.emit();
       return;
     }
-    if (m.t === 'error') { this.audioError = m.message; this.disableLive(); this.emit(); return; }
+    if (m.t === 'error') { this.audioError = m.message; this.audioRestarting = ''; this.disableLive(); this.logAudio('gave up', m.message); this.emit(); return; }
+    if (m.t === 'restarting') {
+      this.audioRestarting = m.message;
+      if (this.live !== 'off') this.disableLive();
+      this.logAudio('stopped', m.message);
+      this.emit();
+      return;
+    }
+    if (m.t === 'restarted') {
+      // A fresh engine knows nothing: give it the mix and the horizon lock again. Blocks sent to the old one are
+      // gone, so it hears silence (not starvation) up to what was already rendered; the clock carries on from
+      // m.frame, which the next clock's pump skips ahead to.
+      this.audioRestarting = '';
+      this.audioError = '';
+      this.audioRestarts++;
+      this.pushGains();
+      if (this.lock !== null) this.audio.send({ t: 'horizon', ms: this.lock });
+      this.audio.send({ t: 'quiet', until: Math.max(m.frame, this.scheduler.frontier) + BLOCK });
+      this.logAudio('recovered', m.message);
+      this.emit();
+      return;
+    }
     if (m.t === 'ports') { this.midiInputs = m.count; this.emit(); return; }
     if (m.t === 'midi') {
       if (!this.exporting) this.onMidi?.(m.note, m.velocity, Math.max(0, m.frame - Math.round(this.audio.latency * SAMPLE_RATE)));
@@ -1022,6 +1049,24 @@ export class Studio {
       out.push(h);
     }
     return out;
+  }
+
+  /** The audio engine's own entries in the health log (kind 'audio', no track). */
+  private logAudio(what: Studio['healthLog'][number]['what'], reason: string): void {
+    this.healthLog.push({ at: Date.now(), id: 'audio', kind: 'audio engine', track: -1, slot: -1, what, reason });
+    while (this.healthLog.length > 24) this.healthLog.shift();
+  }
+
+  /** RETRY: start the audio engine again. Desktop restarts it in place; otherwise (or an older build) the page reloads. */
+  async restartAudio(): Promise<void> {
+    const native = this.audio as { restart?: () => Promise<boolean> };
+    if (native.restart && (await native.restart().catch(() => false))) {
+      this.audioError = '';
+      this.audioRestarting = 'restarting on request';
+      this.emit();
+      return;
+    }
+    location.reload();
   }
 
   private log(id: string, what: Studio['healthLog'][number]['what'], reason: string): void {
@@ -1589,6 +1634,7 @@ export class Studio {
     if (this.live === 'on' || this.live === 'pending') return this.live === 'on';
     this.live = 'pending';
     this.liveError = '';
+    this.liveErrorName = '';
     this.emit();
     const id = ++this.captureId;
     try {
@@ -1612,6 +1658,7 @@ export class Studio {
       if (id !== this.captureId) return false;
       this.live = 'denied';
       this.liveError = e instanceof Error ? e.message : String(e);
+      this.liveErrorName = e instanceof Error ? e.name : '';
       this.emit();
       return false;
     }

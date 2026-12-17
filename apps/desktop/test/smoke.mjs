@@ -123,6 +123,23 @@ try {
       await session.page.waitForFunction(()=>window.__wubl.audioRunning && window.__wubl.studio.audio.driver==='simulated');
       assert.deepEqual(session.errors,[]);
       report.deniedAndReloaded=true;
+      // Enable: the simulated input takes 1.5 s to open (longer than a stalled engine may hold up the studio's blocks)
+      // and then plays a 440 Hz tone at -6 dBFS. The engine must stay up and the tone must arrive as live input.
+      await session.app.evaluate(({dialog,systemPreferences})=>{
+        dialog.showMessageBox=async()=>({response:1,checkboxChecked:false});
+        systemPreferences.askForMediaAccess=async()=>true;
+      });
+      await session.page.keyboard.press('Space');
+      await session.page.keyboard.press('5');
+      await session.page.waitForFunction(()=>window.__wubl.live!=='pending'&&window.__wubl.live!=='off',null,{timeout:15000});
+      let level=0;
+      for(let i=0;i<10;i++){ level=Math.max(level,await session.page.evaluate(()=>window.__wubl.studio.liveLevel)); await session.page.waitForTimeout(100); }
+      const armed=await session.page.evaluate(()=>({live:window.__wubl.live,error:window.__wubl.liveError,audioError:window.__wubl.audioError,running:window.__wubl.audioRunning}));
+      assert.deepEqual({...armed,heard:level>0.3},{live:'on',error:'',audioError:'',running:true,heard:true},`live input: level ${level}`);
+      await session.page.screenshot({path:join(dir,'record-input.png'),scale:'css'});
+      await session.page.keyboard.press('Space');
+      assert.deepEqual(session.errors,[]);
+      report.inputArmed={level:+level.toFixed(3)};
     }
   }
   writeFileSync(join(dir,'smoke.json'),JSON.stringify(report,null,2));

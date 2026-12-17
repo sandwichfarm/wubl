@@ -569,6 +569,13 @@
   <ContextMenu {store} />
   <Status {store} {hint} />
 
+  {#if store.audioError}
+    <!-- The engine stopped and gave up restarting: nothing plays (launches queue and wait), so say it where it is seen. -->
+    <div class="audio-off mono" role="alert" data-audio-off-banner>
+      <span><b>AUDIO IS OFF</b> · nothing plays until it runs again · {store.audioError}</span>
+      <button onclick={() => void store.studio.restartAudio()}>RETRY</button>
+    </div>
+  {/if}
   {#if !audioOn && !store.audioRunning && !store.audioError}
     <button class="wake" onclick={wake}>
       <span class="w1">wubl</span>
@@ -635,4 +642,8 @@
   .w1 { font-size: 120px; font-weight: 700; letter-spacing: -0.06em; color: var(--orange); line-height: 1; }
   .w2 { font-size: 18px; color: var(--soft); }
   .w3 { font-size: 12px; color: var(--muted); }
+  .audio-off { position: fixed; top: 64px; left: 50%; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 14px; padding: 8px 10px 8px 14px; background: var(--panel); border: 1px solid var(--yellow, #e8c547); color: var(--text); font-size: 11px; max-width: min(900px, 90vw); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5); }
+  .audio-off span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .audio-off b { color: var(--yellow, #e8c547); }
+  .audio-off button { flex-shrink: 0; padding: 4px 12px; background: var(--yellow, #e8c547); color: #000; font-weight: 700; border: 0; cursor: pointer; }
 </style>

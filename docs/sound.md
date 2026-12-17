@@ -89,6 +89,7 @@ Settings are the musician's (localStorage `wubl.sound`); the tool has no action 
 | Local only / allow remote / allow audio sharing | off / off / off |
 | Max cost per request, per project (per unit) | not set |
 | Pre-approved budget per project (per unit) | 0: every paid request asks |
+| Auto approve sample commissions | off: a request that would wait is approved at once in your name (the cost limits above still refuse) |
 | Max candidates (a multisample counts every zone) / max seconds / max refinements | 8 / 30 / 6 |
 | Concurrent jobs / timeout | 2 / 180 s |
 | Candidate storage / keep unadopted | 64 MB / 7 days |
@@ -99,7 +100,9 @@ Settings are the musician's (localStorage `wubl.sound`); the tool has no action 
 |---|---|
 | SUGGEST | providers, estimate (draft briefs), status, list, preview, analyse, validate, compare |
 | ASSIST / COLLABORATE | commission within the limits; paid or unknown-cost requests wait for approval; `map` is guarded like any edit (ASSIST: only picked tracks; COLLABORATE: a proposal) |
-| AUTOPILOT | the same, and adopt and map directly. **Paid requests still wait** unless they fit the pre-approved budget; an unknown cost always waits. |
+| AUTOPILOT | the same, and adopt and map directly. **Paid requests still wait** unless they fit the pre-approved budget; an unknown cost always waits. Auto approve, when you turn it on, lets both go ahead in every mode. |
+
+An agent's request that waits shows in the agent chat as a card, right after the call that made it: provider, size, cost, the reason it waits, the prompt behind PROMPT, and APPROVE and CANCEL. The card reads the same commission SAMPLES › COMMISSIONS shows, so deciding in either place settles both. Its checkbox, **Auto approve sample commissions**, is the same setting as SETTINGS › Sound › Auto approve and SAMPLES › GENERATE › auto approve. With it on, the card still appears, settled as AUTO-APPROVED, so the spending stays in view. The card is one in-chat action (`apps/studio/src/chat-actions/`); an agent can offer one, and only the musician's click can take it.
 
 Locks hold in every mode: `map` onto a locked track is refused. A layer is a new track, so a locked original stays as it was. A lock on the arrangement refuses the layer too.
 

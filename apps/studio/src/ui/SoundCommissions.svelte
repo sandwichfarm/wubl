@@ -59,10 +59,23 @@
   const head = (c: Commission, x: Candidate) => (x.traits && x.extra ? headline(c.brief, x.traits, x.extra) : null);
   const lic = (c: Commission) => `${c.provider}${c.licence.license !== 'unknown' ? ` · ${c.licence.license}` : ' · licence unknown'}${c.licence.commercial_use !== 'unknown' ? ` · commercial ${c.licence.commercial_use}` : ''}`;
   const stop = (e: KeyboardEvent) => e.stopPropagation();
+
+  // SHOW IN SAMPLES (from the chat): scroll the commission into view and mark it for a moment.
+  let lit = $state<string | null>(null);
+  $effect(() => {
+    const id = sw.focus;
+    if (!id) return;
+    queueMicrotask(() => {
+      document.querySelector(`[data-sound-job="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'nearest' });
+      lit = id;
+      sw.focus = null;
+      setTimeout(() => { if (lit === id) lit = null; }, 1600);
+    });
+  });
 </script>
 
 {#snippet job(c: Commission, depth: number)}
-  <div class="job" style:--d={depth} data-sound-job={c.id}>
+  <div class="job" class:lit={lit === c.id} style:--d={depth} data-sound-job={c.id}>
     <div class="jh">
       <b>{c.brief.name}</b>
       <span class="m">{c.id}{c.by === 'agent' ? ' · agent' : ''}{c.parent ? ` · ${c.parent.method} from ${c.parent.candidate}` : ''} · {c.status}{c.progress && ACTIVE.has(c.status) ? ` ${c.progress.completed}/${c.progress.requested}` : ''}</span>
@@ -71,11 +84,11 @@
     {#if c.parent}<div class="m">“{c.parent.instruction}”</div>{/if}
     {#if c.status === 'awaiting_approval'}
       <div class="appr" data-sound-approval>
-        <div>{c.approval?.reason}</div>
-        <div class="m">{c.provider} · {c.sent.count} × {c.sent.duration_seconds.toFixed(1)} s{c.estimate ? ` · ${c.estimate.cost === null ? 'cost unknown' : `≈ ${c.estimate.cost} ${c.estimate.unit}`}` : ''}{c.sent.audio ? ' · sends audio' : ''}</div>
-        <div class="prompt">{c.sent.prompt}{c.sent.negative ? ` — not: ${c.sent.negative}` : ''}</div>
-        <div class="row"><button class="go" onclick={() => act(() => sw.jobs.approve(c.id))} data-sound-approve>APPROVE</button><button onclick={() => act(() => sw.jobs.cancel(c.id))}>CANCEL</button></div>
+        <div class="row"><span class="m grow" title={c.approval?.reason}>{c.provider} · {c.sent.count} × {c.sent.duration_seconds.toFixed(1)} s{c.estimate ? ` · ${c.estimate.cost === null ? 'cost unknown' : `≈ ${c.estimate.cost} ${c.estimate.unit}`}` : ''}{c.sent.audio ? ' · sends audio' : ''}</span><button class="go" onclick={() => act(() => sw.jobs.approve(c.id))} data-sound-approve>APPROVE</button><button onclick={() => act(() => sw.jobs.cancel(c.id))}>CANCEL</button></div>
+        <details class="pd" data-sound-prompt><summary>PROMPT</summary><div class="prompt">{c.sent.prompt}{c.sent.negative ? ` — not: ${c.sent.negative}` : ''}</div></details>
       </div>
+    {:else if c.approval?.approved}
+      <details class="pd" data-sound-prompt><summary>PROMPT · {c.approval.approved.auto ? 'auto-approved' : 'approved'}</summary><div class="prompt">{c.sent.prompt}{c.sent.negative ? ` — not: ${c.sent.negative}` : ''}</div></details>
     {/if}
     {#if c.error}<div class="bad">{c.error.kind}: {c.error.message}</div>{/if}
     {#each c.candidates.filter((x) => !(x.parent && x.method === 'correction')) as x (x.id)}
@@ -143,7 +156,10 @@
   .chip { padding: 0 5px; border: 1px solid var(--red, #e5484d); color: var(--red, #e5484d); border-radius: 8px; font-size: 9px; }
   .acts button { padding: 2px 5px; }
   .prov { font-size: 9px; }
-  .appr { border: 1px solid var(--yellow, #e5a50a); border-radius: 3px; padding: 5px; display: flex; flex-direction: column; gap: 4px; }
+  .appr { border-left: 2px solid var(--yellow, #e5a50a); padding: 2px 0 2px 6px; display: flex; flex-direction: column; gap: 3px; }
+  .pd summary { cursor: pointer; color: var(--soft); font: 600 9px var(--mono); letter-spacing: 0.05em; }
+  .pd .prompt { margin-top: 3px; }
+  .job.lit { border-color: var(--yellow, #e5a50a); }
   .prompt { background: var(--ground); padding: 4px; border-radius: 3px; white-space: pre-wrap; }
   .cmp { color: var(--blue); font-size: 10px; }
   .bad { color: var(--red, #e5484d); }
