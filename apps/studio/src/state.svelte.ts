@@ -148,6 +148,7 @@ export class Store {
   frame = $state(0);
   meters = $state.raw<Meters>({ peaks: Array(RINGS).fill(0), master: [0, 0], starved: Array(RINGS).fill(0) });
   devices = $state.raw<DeviceInfo[]>([]);
+  private devicesSig = '';
   /** Changes when a module's performance report does (protocol 0.6): the module windows redraw from it. */
   reportsSeq = $state(0);
   tracks = $state.raw<TrackView[]>([]);
@@ -317,7 +318,11 @@ export class Store {
       this.audioError = this.studio.audioError;
       if (this.studio.audio.native) this.midiInputs = this.studio.midiInputs;
       this.meters = this.studio.meters;
-      this.devices = this.studio.deviceInfos().map((d) => ({ ...d }));
+      // Telemetry arrives ~50 times a second while playing: a new devices array each time re-ran everything that reads
+      // it, on the thread that also has to keep the audio fed. Replace it only when a module's state changed.
+      const infos = this.studio.deviceInfos();
+      const sig = infos.map((d) => `${d.instanceId}|${d.kind}|${d.track}|${d.slot}|${d.status}|${d.error ?? ''}|${d.note ?? ''}|${d.hello ? `${d.hello.name}:${d.hello.params.length}` : 0}`).join('\n');
+      if (sig !== this.devicesSig) { this.devicesSig = sig; this.devices = infos.map((d) => ({ ...d })); }
       this.reportsSeq = this.studio.reports.seq;
       this.horizon = this.studio.horizonLock ?? this.studio.horizonMs;
       this.liveMs = this.studio.liveLatencyMs;

@@ -168,6 +168,9 @@ pub struct Mixer {
     last_signal: u64,
     missed: [bool; RINGS],
     last_miss: u64,
+    /// When the horizon last grew: under continuous starvation it keeps growing (every 1024 frames) up to its cap,
+    /// where waiting for a quiet gap between misses left it stuck at its first step.
+    last_raise: u64,
     lock: Option<u32>,
     // Fractional hardware rate conversion state survives variable callback sizes.
     phase: u64,
@@ -216,6 +219,7 @@ impl Mixer {
             },
             missed: [false; RINGS],
             last_miss: 0,
+            last_raise: 0,
             lock: None,
             phase: 0,
             previous: [0.; 2],
@@ -386,8 +390,10 @@ impl Mixer {
         r.delay = delay;
         r.max_micros = r.max_micros.max(start.elapsed().as_micros() as u64);
         if r.starved != prior {
-            if self.lock.is_none() && r.frame.saturating_sub(self.last_miss) > 1024 {
+            let fresh = r.frame.saturating_sub(self.last_miss) > 1024;
+            if self.lock.is_none() && (fresh || r.frame.saturating_sub(self.last_raise) > 1024) {
                 r.horizon = (r.horizon * 3 / 2 + 10).min(150);
+                self.last_raise = r.frame;
             }
             self.last_miss = r.frame;
         } else if self.lock.is_none()
@@ -572,6 +578,18 @@ mod tests {
             m.render(&mut [0f32; 1024], 2, RATE, 0);
         }
         assert_eq!(m.report.horizon, 60);
+    }
+
+    #[test]
+    fn continuous_starvation_keeps_raising_the_horizon() {
+        // A shell that falls behind misses every quantum: the horizon must keep growing to its cap, not stop at the
+        // first step because the misses never leave a quiet gap.
+        let mut m = setup();
+        m.accept(block(0));
+        for _ in 0..200 {
+            m.render(&mut [0f32; 1024], 2, RATE, 0);
+        }
+        assert_eq!(m.report.horizon, 150);
     }
 
     #[test]
