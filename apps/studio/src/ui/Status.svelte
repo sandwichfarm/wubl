@@ -10,13 +10,13 @@
 <footer class="mono">
   <span>FOCUS <b class="o">{NAMES[store.focus]}</b></span>
   <span>HORIZON <b>{store.horizon}ms</b>
-    <button title="Horizon: adaptive, or locked" onclick={() => store.setHorizonLock(store.studio.horizonLock === null ? 150 : store.studio.horizonLock === 150 ? 20 : null)}>
+    <button data-setting="audio.horizon" title="Horizon: adaptive, or locked" onclick={() => store.setHorizonLock(store.studio.horizonLock === null ? 150 : store.studio.horizonLock === 150 ? 20 : null)}>
       {store.studio.horizonLock === null ? 'AUTO' : store.studio.horizonLock === 150 ? 'SAFE 150' : 'TIGHT 20'}
     </button>
   </span>
   <span>LIVE <b>{store.liveMs}ms</b></span>
-  <span>XRUN <b class:g={store.xruns === 0} class:y={store.xruns > 0}>{store.xruns}</b></span>
-  <span>INC <b>{store.incPerSec}/s</b></span>
+  <span title="Total missed audio deadlines across tracks, returns and master. The count stays put when playback catches up.">XRUN <b class:g={store.xruns === 0} class:y={store.xruns > 0}>{store.xruns}</b></span>
+  <span title="Module render requests and block replies per second. Each completed render counts twice.">INC <b>{store.incPerSec}/s</b></span>
   <span data-module-health title={store.studio.healthLog.slice(-6).map((e) => `${new Date(e.at).toLocaleTimeString()} ${e.kind} (track ${e.track + 1}): ${e.what}, ${e.reason}`).join('\n') || 'every module running'}>MODULES <b>{store.devices.filter((d) => d.status !== 'stopped').length}</b>{#if store.devices.some((d) => d.status === 'stopped')} <b class="p">{store.devices.filter((d) => d.status === 'stopped').length} STOPPED</b> <button class="p" disabled={recovering} onclick={async () => { recovering = true; try { const r = await store.studio.recover(); store.status = r.map((h) => `${h.title}: ${h.state}`).join(' · '); } finally { recovering = false; } }}>{recovering ? 'RECOVERING…' : 'RECOVER'}</button>{:else if store.studio.healthLog.some((e) => e.what === 'restarted' && Date.now() - e.at < 60000)} <b class="y">RESTARTED</b>{/if}</span>
   {#if store.audioError}
     <button class="y" title={store.audioError} onclick={() => location.reload()}>AUDIO OFF · RETRY</button>

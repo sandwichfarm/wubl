@@ -4,7 +4,7 @@ Every action a person can take in wubl, and the agent tool that does the same. G
 `apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
 Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
 
-263 of 284 actions have a tool; the rest say why not.
+267 of 293 actions have a tool; the rest say why not.
 
 | Area | Action | A person | Agent tool | Note |
 |---|---|---|---|---|
@@ -73,6 +73,7 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Timeline | Set the cue | click the ruler, ← →, HOME | `timeline.cue` |  |
 | Timeline | Seek while playing | click the ruler, markers | `timeline.seek` |  |
 | Timeline | Back to timeline (all) | ↩ BACK TO TIMELINE | `timeline.back_to_timeline` |  |
+| Timeline | Zoom, scroll, overview, follow the playhead | ⌘-wheel / pinch, ⌥-wheel, ⌘= ⌘- ⌘0, FIT, FOLLOW, the overview strip | — | a view of the song, not an edit: the agent reads positions by bar (get_timeline) |
 | Timeline | Back to timeline (one track) | TL badge, menu | `track.back_to_timeline` |  |
 | Tracks | Select a track | click a header | `select` |  |
 | Tracks | Rename | double-click, F2, menu | `track.rename` |  |
@@ -115,6 +116,7 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Routing | Read levels: strip, return and master meters | watching the MIX meters | `get_levels` |  |
 | Routing | Find where a track goes silent | listening, bypassing modules one by one | `get_levels` | get_levels reports the peak out of every module in the chain and names the one where the sound stops |
 | Modules | See whether every module is really running | the module health strip in the status bar (red when one stopped) | `module_health.check` |  |
+| Modules | See whether playback keeps up (XRUNs), and whether one module or the whole studio is behind | the XRUN counter in the status bar, then muting tracks one by one | `module_health.check` | check reads live XRUNs per chain over the last seconds, names the pattern (one chain, buses, everything) and lists the slowest modules by live ms per block against the block budget |
 | Modules | Recover stopped modules, one at a time, verified | RECOVER in the module health panel | `module_health.recover` |  |
 | Modules | Tell a broken module from silent music | listening while notes play, then reloading | `module_health.listen` | listen compares the notes that reached each instrument with what came out, and can play a silent one in quarantine |
 | Modules | List modules | BROWSER | `list_modules` |  |
@@ -287,6 +289,13 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Context | Note a decision and its reason | BRIEF › add a note | `brief.note` |  |
 | Context | Name a motif to keep | remembering it | `brief.motif` |  |
 | Context | Lock a track, clip, module or param from agents | BRIEF › LOCKED FROM AGENTS | — | locks are the musician's; an agent reads them (brief get) and can't change them |
+| Settings | See the settings and their values | SETTINGS (⚙, ⌘,) | `settings.list` |  |
+| Settings | Read one setting | SETTINGS, the control in context | `settings.get` |  |
+| Settings | Change a working default (count-in, metronome, horizon, keyboard octave and velocity) | SETTINGS, the control in context | `settings.set` |  |
+| Settings | Change the agent's own limits, connections, keys or the sound policy | SETTINGS › Agent, Connect, Sound | — | the musician's permission to give: agents may read the agent's limits, and do not see the sound policy |
+| Settings | Put back a change an agent made to a setting | SETTINGS › REVERT | — | the musician's check on the agent |
+| Settings | Export or import settings | SETTINGS › EXPORT / IMPORT | — | a file on the musician's machine |
+| Settings | Reset pane sizes, forget saved layouts | SETTINGS › Layout | — | the musician's screen |
 | Context | Pick what the agent may do (suggest, assist, collaborate, autopilot) | AGENT › mode | — | the musician's permission to give |
 | Variants | Save a variant | PROJECTS › SAVE VERSION | `variant.save` |  |
 | Variants | Restore a variant | BRIEF › VARIANTS › RESTORE | `variant.restore` |  |

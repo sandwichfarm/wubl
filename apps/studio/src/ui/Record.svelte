@@ -6,6 +6,7 @@
    * discarded or recorded again. Nothing records until REC (or ENTER).
    */
   import { onDestroy, onMount, untrack } from 'svelte';
+  import { settings } from '../settings/live.svelte.ts';
   import { SCENES, TICKS_PER_BAR, PPQ, SAMPLE_RATE as STORE_RATE } from '@wubl/engine';
   import { findClip } from '../audio-clips.ts';
   import { SAMPLE_RATE } from '../audio/studio.ts';
@@ -40,8 +41,9 @@
     } catch { devices = []; }
   }
   $effect(() => { if (store.live === 'on') untrack(() => void listDevices()); });
-  function pickDevice(id: string) { device = id || null; void store.studio.setInputDevice(device); }
-  function setMonitor(on: boolean) { monitor = on; store.studio.setMonitoring(on); }
+  // Through the settings, so the choice is kept for next time (settings/sections/audio.ts).
+  function pickDevice(id: string) { device = id || null; settings.set('audio.input', device); }
+  function setMonitor(on: boolean) { monitor = on; settings.set('audio.monitoring', on); }
 
   onMount(() => { if (store.live === 'off') void store.armLive(); });
   onDestroy(() => store.leftRecord());
@@ -268,8 +270,8 @@
     <span class="grp"><span class="lab">START</span><span class="chs">
       <button class:on={setup.start === 'now'} disabled={!!take} title="Record at once; the song is left as it is" onclick={() => set({ start: 'now' })}>NOW</button><button class:on={setup.start === 'song'} disabled={!!take} title="Record from the next launch quantum, in time with the song (starts it when stopped)" onclick={() => set({ start: 'song' })}>WITH SONG</button>
     </span></span>
-    <span class="grp"><span class="lab">COUNT-IN</span><span class="chs" title={setup.start === 'now' ? 'Count-in plays with the song: pick WITH SONG' : 'The metronome clicks one bar before recording starts'}>
-      <button class:on={setup.countIn === 0 || setup.start === 'now'} disabled={!!take || setup.start === 'now'} onclick={() => set({ countIn: 0 })}>OFF</button><button class:on={setup.countIn === 1 && setup.start === 'song'} disabled={!!take || setup.start === 'now'} data-record-countin onclick={() => set({ countIn: 1 })}>1 BAR</button>
+    <span class="grp"><span class="lab">COUNT-IN</span><span class="chs" title={setup.start === 'now' ? 'Count-in plays with the song: pick WITH SONG' : 'Bars the metronome clicks before recording starts (kept in SETTINGS › Audio)'}>
+      <button class:on={setup.countIn === 0 || setup.start === 'now'} disabled={!!take || setup.start === 'now'} onclick={() => set({ countIn: 0 })}>OFF</button><button class:on={setup.countIn === 1 && setup.start === 'song'} disabled={!!take || setup.start === 'now'} data-record-countin onclick={() => set({ countIn: 1 })}>1 BAR</button>{#each [2, 4] as n (n)}<button class:on={setup.countIn === n && setup.start === 'song'} disabled={!!take || setup.start === 'now'} data-record-countin-bars={n} onclick={() => set({ countIn: n })}>{n}</button>{/each}
     </span></span>
     <span class="grp"><span class="lab">LENGTH</span><span class="chs" title="Stop by itself after this many bars, or OPEN: until you stop">
       {#each [null, 1, 2, 4, 8] as b (b)}<button class:on={setup.bars === b} disabled={!!take} data-record-bars={b ?? 'open'} onclick={() => set({ bars: b })}>{b ?? 'OPEN'}</button>{/each}

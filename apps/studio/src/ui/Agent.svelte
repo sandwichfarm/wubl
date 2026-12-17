@@ -488,8 +488,8 @@
           {/each}
           {#if !a.connections.length}<p class="tnote">No connections yet.</p>{/if}
           <div class="sep"></div>
-          <div class="trow"><span>AT ONCE</span><span class="seg">{#each TEAM_MAX as n (n)}<button class:on={a.team.max === n} data-team-max={n} onclick={() => a.setTeam({ max: n })}>{n}</button>{/each}</span></div>
-          <div class="trow"><span>SUB-AGENTS</span><span class="seg"><button class:on={a.team.mode === 'own'} data-team-mode="own" onclick={() => a.setTeam({ mode: 'own' })}>EDIT OWN TRACKS</button><button class:on={a.team.mode === 'read'} data-team-mode="read" onclick={() => a.setTeam({ mode: 'read' })}>READ ONLY</button></span></div>
+          <div class="trow" data-setting="agent.team_max"><span>AT ONCE</span><span class="seg">{#each TEAM_MAX as n (n)}<button class:on={a.team.max === n} data-team-max={n} onclick={() => a.setTeam({ max: n })}>{n}</button>{/each}</span></div>
+          <div class="trow" data-setting="agent.team_mode"><span>SUB-AGENTS</span><span class="seg"><button class:on={a.team.mode === 'own'} data-team-mode="own" onclick={() => a.setTeam({ mode: 'own' })}>EDIT OWN TRACKS</button><button class:on={a.team.mode === 'read'} data-team-mode="read" onclick={() => a.setTeam({ mode: 'read' })}>READ ONLY</button></span></div>
           <p class="tnote">Sub-agents can't delegate further or approve paid sound. Off: the agent works alone, as today.</p>
         </div>
       {/if}
@@ -550,7 +550,7 @@
     <summary>CONNECT AN AGENT <span class="state" class:on={a.webMcp || !!a.mcp}>{a.webMcp ? 'WebMCP on' : a.mcp ? 'MCP on' : 'off'}</span></summary>
     <div class="sec">
       {#if a.desktop}
-        <div class="kv"><span>MCP ENDPOINT</span><span class="seg"><button class:on={!a.mcp} onclick={() => void a.toggleMcp(false)}>OFF</button><button class:on={!!a.mcp} data-mcp-on onclick={() => void a.toggleMcp(true)}>ON</button></span></div>
+        <div class="kv" data-setting="connect.mcp"><span>MCP ENDPOINT</span><span class="seg"><button class:on={!a.mcp} onclick={() => void a.toggleMcp(false)}>OFF</button><button class:on={!!a.mcp} data-mcp-on onclick={() => void a.toggleMcp(true)}>ON</button></span></div>
         <p class="note">Lets an agent on this computer (Claude Code or any MCP client) use the same tools. It listens on this machine only and needs the token.</p>
         {#if a.mcp}
           <div class="kv"><span>URL</span><code>{a.mcp.url}</code></div>
@@ -560,7 +560,7 @@
           <button class="wide" onclick={() => copy(claudeCmd, 'cmd')}>{copied === 'cmd' ? 'COPIED' : 'COPY claude mcp add …'}</button>
         {/if}
       {:else}
-        <div class="kv"><span>WEBMCP <i class="exp">EXPERIMENTAL</i></span>
+        <div class="kv" data-setting="connect.webmcp"><span>WEBMCP <i class="exp">EXPERIMENTAL</i></span>
           <span class="seg"><button class:on={!a.webMcp} onclick={() => void a.toggleWebMcp(false)}>OFF</button><button class:on={a.webMcp} data-webmcp-on disabled={!a.webMcpAvailable} onclick={() => void a.toggleWebMcp(true)}>ON</button></span></div>
         <p class="note">{a.webMcpAvailable
           ? 'Offers the studio’s tools to an agent built into this browser. Writing or loading a module asks for confirmation where the browser supports it.'

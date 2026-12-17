@@ -1,5 +1,50 @@
 # @wubl/conformance
 
+## 0.23.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/device@0.23.1
+  - @wubl/protocol@0.23.1
+  - @wubl/sdk@0.23.1
+
+## 0.23.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/device@0.23.0
+  - @wubl/protocol@0.23.0
+  - @wubl/sdk@0.23.0
+
+## 0.22.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/device@0.22.1
+  - @wubl/protocol@0.22.1
+  - @wubl/sdk@0.22.1
+
+## 0.22.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/device@0.22.0
+  - @wubl/protocol@0.22.0
+  - @wubl/sdk@0.22.0
+
+## 0.21.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/device@0.21.1
+  - @wubl/protocol@0.21.1
+  - @wubl/sdk@0.21.1
+
 ## 0.21.0
 
 ### Patch Changes
