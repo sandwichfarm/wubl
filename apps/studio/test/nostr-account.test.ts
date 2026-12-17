@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { describeRows } from '@sigport/core';
 import { generateSecretKey, getPublicKey, verifyEvent } from 'nostr-tools/pure';
 import { nsecEncode } from 'nostr-tools/nip19';
 import { encrypt } from 'nostr-tools/nip49';
@@ -6,6 +7,12 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import {
   KEY_ADAPTER, KeystoreAccount, adapterIds, adaptersFor, createSession, hasStoredSession, keyMode, readSecret, type KeyStore,
 } from '../src/nostr/signin.ts';
+
+// These tests never reach the network: any socket or request fails the test.
+beforeAll(() => {
+  vi.stubGlobal('WebSocket', class { constructor(url: string) { throw new Error(`network: ${url}`); } });
+  vi.stubGlobal('fetch', (url: unknown) => { throw new Error(`network: ${String(url)}`); });
+});
 
 function fakeKeys(available: boolean | Error = true) {
   const files = new Map<string, string>();
@@ -136,6 +143,42 @@ describe('keystore account', () => {
     const stored = [...storage.m.values()].join();
     expect(stored).toContain('ncryptsec1');
     expect(stored).not.toContain(bytesToHex(sk));
+    s.destroy();
+  });
+  it('a web passphrase key comes back locked after a reload and signs once unlocked', async () => {
+    const storage = memoryStorage();
+    const s = await createSession({ desktop: false, storage });
+    await s.choose(KEY_ADAPTER);
+    await s.run('save', { key: '', password: 'long enough', confirm: 'long enough' });
+    const pk = s.getState().active!.pubkey;
+    s.destroy();
+    const again = await createSession({ desktop: false, storage });
+    const active = again.getState().active as unknown as { pubkey: string; unlocked: boolean; unlock(p: string): Promise<void>; signEvent(t: ReturnType<typeof template>): Promise<{ pubkey: string }> };
+    expect(active.pubkey).toBe(pk);
+    expect(active.unlocked).toBe(false);
+    await expect(active.unlock('wrong passphrase')).rejects.toThrow();
+    await active.unlock('long enough');
+    const signed = await active.signEvent(template());
+    expect(signed.pubkey).toBe(pk);
+    again.destroy();
+  });
+});
+
+describe('ranking', () => {
+  it('desktop ranks the phone signer first, then the key, then read-only', async () => {
+    const s = await createSession({ desktop: true, keys: fakeKeys().keys, storage: memoryStorage() });
+    await s.detect();
+    const { shown, others } = describeRows(s, s.getState());
+    const ids = [...shown, ...others].map(r => r.id);
+    expect(ids).toEqual(['remote', 'key', 'readonly']);
+    expect(shown[0]).toMatchObject({ id: 'remote', emphasis: 'top' });
+    s.destroy();
+  });
+  it('web never offers fewer ways in than the five', async () => {
+    const s = await createSession({ desktop: false, storage: memoryStorage() });
+    await s.detect();
+    const { shown, others } = describeRows(s, s.getState());
+    expect([...shown, ...others].map(r => r.id).sort()).toEqual(['extension', 'key', 'passkey', 'readonly', 'remote']);
     s.destroy();
   });
 });

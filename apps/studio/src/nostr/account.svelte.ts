@@ -40,12 +40,14 @@ export interface AccountState {
   profile: Profile;
   writeRelays: string[];
   servers: string[];
+  /** Contacts in the account's kind 3 list, or null before it is seen. */
+  follows: number | null;
 }
 
 export const account: AccountState = $state({
   status: 'idle', pubkey: null, npub: null, method: null, methodLabel: '', readOnly: false, locked: false,
   desktop: false, rows: [], others: [], screen: { name: 'list' }, pairing: null, busy: false, error: null,
-  profile: {}, writeRelays: [], servers: [],
+  profile: {}, writeRelays: [], servers: [], follows: null,
 });
 
 /** Whether the SignIn dialog is open. Header owns the dialog; anything may open it. */
@@ -97,7 +99,7 @@ async function sync(s: Sigport, st: SigportState) {
   account.pubkey = pubkey;
   if (changed) {
     resetClient();
-    account.profile = {}; account.writeRelays = []; account.servers = []; account.npub = null;
+    account.profile = {}; account.writeRelays = []; account.servers = []; account.follows = null; account.npub = null;
     if (pubkey) {
       const npub = (await import('nostr-tools/nip19')).npubEncode(pubkey);
       if (account.pubkey === pubkey) account.npub = npub;
@@ -166,19 +168,30 @@ function resetClient() {
   client = null; settings = null; signing = null; clientFor = null;
 }
 
-async function ensure(): Promise<{ client: NostrClient; settings: Settings; signing: Signing } | null> {
-  const s = await loadAccount();
+type Live = { client: NostrClient; settings: Settings; signing: Signing };
+let making: Promise<Live | null> | null = null;
+
+function ensure(): Promise<Live | null> {
   const pubkey = account.pubkey;
-  if (!pubkey) return null;
-  if (clientFor !== pubkey || !client || !settings || !signing) {
-    resetClient();
-    const [{ NostrClient, Settings }, { sessionSigning }] = await Promise.all([import('@wubl/nostr'), import('@wubl/nostr/sigport')]);
-    settings = new Settings(pubkey, localStorage);
-    client = new NostrClient({ settings });
-    signing = sessionSigning(s, settings, review);
-    clientFor = pubkey;
-  }
-  return { client: client!, settings: settings!, signing: signing! };
+  if (pubkey && clientFor === pubkey && client && settings && signing) return Promise.resolve({ client, settings, signing });
+  // One in-flight build per pubkey, so concurrent callers share a client instead of leaking one.
+  return making ??= (async () => {
+    try {
+      const s = await loadAccount();
+      const pk = account.pubkey;
+      if (!pk) return null;
+      if (clientFor !== pk || !client || !settings || !signing) {
+        resetClient();
+        const [{ NostrClient, Settings }, { sessionSigning }] = await Promise.all([import('@wubl/nostr'), import('@wubl/nostr/sigport')]);
+        if (account.pubkey !== pk) return null;
+        settings = new Settings(pk, localStorage);
+        client = new NostrClient({ settings });
+        signing = sessionSigning(s, settings, review);
+        clientFor = pk;
+      }
+      return { client: client!, settings: settings!, signing: signing! };
+    } finally { making = null; }
+  })();
 }
 
 /** The NostrClient for the active account (settings persisted per pubkey in localStorage), or null. */
@@ -186,7 +199,8 @@ export async function nostrClient(): Promise<NostrClient | null> { return (await
 /** The Signing for the active account; reviews go through setReview's callback. Null when signed out or read-only. */
 export async function nostrSigning(): Promise<Signing | null> {
   const e = await ensure();
-  return e && !account.readOnly ? e.signing : null;
+  // A passphrase key restored after reload would wait for its passphrase inside the signer: unlock first.
+  return e && !account.readOnly && !account.locked ? e.signing : null;
 }
 export async function nostrSettings(): Promise<Settings | null> { return (await ensure())?.settings ?? null; }
 
@@ -214,8 +228,12 @@ export async function info() {
     if (r) account.writeRelays = r.tags.filter(t => t[0] === 'r' && t[1] && (!t[2] || t[2] === 'write')).map(t => t[1]!);
     const b = latest(kinds.servers);
     if (b) account.servers = b.tags.filter(t => t[0] === 'server' && t[1]).map(t => t[1]!);
+    const f = e.client.catalog.query(contacts.filters).map(p => p.event).filter(ev => ev.pubkey === pubkey)
+      .sort((x, y) => y.created_at - x.created_at)[0];
+    if (f) account.follows = new Set(f.tags.filter(t => t[0] === 'p' && t[1]).map(t => t[1])).size;
   };
+  const contacts = { filters: [{ kinds: [kinds.follows], authors: [pubkey], limit: 1 }] };
   read();
-  const sub = e.client.discover(query).subscribe({ next: read, error: () => {} });
-  stopInfo = () => sub.unsubscribe();
+  const subs = [query, contacts].map(q => e.client.discover(q).subscribe({ next: read, error: () => {} }));
+  stopInfo = () => subs.forEach(x => x.unsubscribe());
 }

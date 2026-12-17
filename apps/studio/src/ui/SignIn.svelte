@@ -90,6 +90,7 @@
     <div class="stats">
       <span><span class="lb">OUTBOX</span> {account.writeRelays.length} relays</span>
       <span><span class="lb">BLOSSOM</span> {account.servers.length}</span>
+      <span><span class="lb">FOLLOWS</span> {account.follows ?? '–'}</span>
     </div>
     {#if showTargets}
       <div class="targets" data-nostr-targets>
@@ -125,7 +126,7 @@
     </div>
     <p class="foot" data-nostr-foot>
       {#if account.desktop}Passkeys and browser extensions need a browser. Use a signer on your phone or a bunker, or keep a key on this computer.
-      {:else}Ranked for this browser: found first, then works here, then needs an install. Nothing is kept but an encrypted key or a signer pairing.{/if}
+      {:else}Ranked by sigport: found first, then works here, then needs an install. Nothing is kept but an encrypted key or a signer pairing.{/if}
     </p>
   {:else}
     <div class="hd">

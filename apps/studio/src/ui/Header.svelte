@@ -165,13 +165,13 @@
       {store.exportProgress === null ? 'EXPORT' : `${Math.round(store.exportProgress * 100)}%`}
     </button>
     <button class="icon gear" aria-label="Settings" title="Settings (⌘,)" data-settings-open onclick={() => openSettings()}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="3.2" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" /></svg></button>
-    <button class="icon" aria-label="Keyboard help" onclick={() => (store.help = !store.help)}>?</button>
+    <button class="icon helpbtn" aria-label="Keyboard help" onclick={() => (store.help = !store.help)}>?</button>
     {#if account.pubkey}
       <button class="acct" aria-label="Account" title={`${account.profile.name ?? account.npub ?? ''} · ${account.methodLabel}`} onclick={openSignIn} data-nostr-account-button>
         {#if account.profile.picture}<img src={account.profile.picture} alt="" referrerpolicy="no-referrer" />{:else}{(account.profile.name ?? account.npub?.slice(5) ?? '?').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2).toUpperCase()}{/if}
       </button>
     {:else}
-      <button class="btn signin" onclick={openSignIn} data-nostr-signin-open>SIGN IN</button>
+      <button class="btn signin" aria-label="Sign in" title="Sign in to publish" onclick={openSignIn} data-nostr-signin-open><span class="sl">SIGN IN</span><svg class="ss" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></svg></button>
     {/if}
   </div>
 </header>
@@ -214,6 +214,10 @@
   .gear:hover { color: var(--text); }
   .acct { width: 22px; height: 22px; align-self: center; border-radius: 50%; overflow: hidden; border: 1px solid var(--line2); background: var(--card); color: var(--text); font: 700 9px var(--mono); padding: 0; display: grid; place-items: center; }
   .acct:hover { border-color: var(--muted); }
+  .signin { align-self: center; display: inline-flex; align-items: center; }
+  .signin .ss { display: none; }
+  /* Below 1600 the header is full: the account button turns into an icon and takes the help button's place (? and the menus still open help). */
+  @media (max-width: 1599px) { .helpbtn { display: none; } .right { gap: 2px; padding: 0 4px; } .signin { padding: 3px 4px; } .signin .sl { display: none; } .signin .ss { display: block; } }
   .acct img { width: 100%; height: 100%; object-fit: cover; }
   .ds { display: contents; }
   .save { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; background: var(--green); }

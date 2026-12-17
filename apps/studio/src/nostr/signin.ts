@@ -4,7 +4,8 @@
  * otherwise) and the keystore account type, which persists only the pubkey and reopens its secret
  * through the desktop main process.
  */
-import { createSigport, defineAdapter, type Adapter, type Sigport, type StorageLike } from '@sigport/core';
+import { defineAdapter, planSignIn, type Adapter, type Plan, type Detected, type Sigport, type StorageLike } from '@sigport/core';
+import { signIn } from '@wubl/nostr/sigport';
 import { extension } from '@sigport/core/adapters/extension';
 import { passkey } from '@sigport/core/adapters/passkey';
 import { remote } from '@sigport/core/adapters/remote';
@@ -183,8 +184,26 @@ export async function adaptersFor({ desktop, keys }: Pick<SessionOptions, 'deskt
   return adapterIds(desktop).map(id => all[id]!());
 }
 
+/**
+ * sigport's ranking, except on desktop the phone signer leads: a key here is a fallback, not the best way in.
+ * Order follows adapterIds; the first usable row is the top one.
+ */
+export function rank(desktop: boolean, detected: readonly Detected[]): Plan {
+  const plan = planSignIn(detected);
+  if (!desktop) return plan;
+  const order = adapterIds(true);
+  const by = (a: { id: string }, b: { id: string }) => order.indexOf(a.id) - order.indexOf(b.id);
+  const shown = [...plan.shown].sort(by);
+  const top = shown.find(o => o.usable);
+  return {
+    shown: shown.map(o => ({ ...o, emphasis: o === top ? 'top' : o.emphasis === 'top' ? 'likely' : o.emphasis })),
+    others: [...plan.others].sort(by),
+  };
+}
+
 export async function createSession(options: SessionOptions): Promise<Sigport> {
-  return createSigport({
+  return signIn({
+    plan: detected => rank(options.desktop, detected),
     adapters: await adaptersFor(options),
     namespace: NAMESPACE, app: { name: 'wubl', url: 'https://wubl.one' },
     storage: options.storage ?? null,
