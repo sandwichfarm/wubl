@@ -29,7 +29,8 @@ test('seals, reopens and removes a key in a 0600 file', t => {
   assert.equal(keys.available(), true);
   keys.save(PK, SK);
   const file = join(dir, PK);
-  assert.equal(statSync(file).mode & 0o777, 0o600);
+  // Windows has no POSIX modes (a file reads back as 0666); DPAPI and the user's profile ACL protect it there.
+  if (process.platform !== 'win32') assert.equal(statSync(file).mode & 0o777, 0o600);
   assert.ok(!readFileSync(file).toString().includes(SK), 'the secret is not written in plain text');
   assert.equal(keys.open(PK), SK);
   keys.remove(PK);
