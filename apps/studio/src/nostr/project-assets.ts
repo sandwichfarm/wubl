@@ -78,6 +78,18 @@ function moduleKinds(p: Project): string[] {
   return [...out].sort();
 }
 
+/**
+ * A local module's NIP-5D manifest (kind 35129, current artifact-hash form, as kehto's resolveNapplet reads it): one `d`,
+ * one `x` (sha256 of index.html, the only file), `title`, and a non-empty plain-text description as content (kehto
+ * rejects an empty one). Blossom `server` tags are added when the job's targets are known (queue.ts), and the `t` topics
+ * by `tagManifest`.
+ */
+export function moduleManifest(owner: string, d: string, sha: string, m: Pick<LocalModuleLike, 'title' | 'note'>, role: Role): UnsignedEvent {
+  const description = m.note?.trim() || `${m.title}: a wubl ${role} module.`;
+  return { pubkey: owner, kind: 35129, created_at: Math.floor(Date.now() / 1000), content: description,
+    tags: [['d', d], ['x', sha], ['title', m.title]] };
+}
+
 const json = (v: unknown) => utf8(JSON.stringify(v, null, 1));
 
 /** Map a studio project to what `projectAssets` enumerates. Missing modules or samples are left out (`missing`). */
@@ -112,8 +124,7 @@ export async function projectInput(p: Project, projectId: string, src: ProjectSo
     const d = slug(root.title + '-' + root.hex.slice(0, 8));
     modules.push({
       source: 'local', sha, root: root.hex, ...(line.length > 1 ? { aliases: line.map(v => v.hex) } : {}), title: m.title, role: role.get(kind) ?? 'effect', d,
-      manifest: (owner): UnsignedEvent => ({ pubkey: owner, kind: 35129, created_at: Math.floor(Date.now() / 1000), content: '',
-        tags: [['d', d], ['x', sha], ['title', m.title]] }),
+      manifest: (owner): UnsignedEvent => moduleManifest(owner, d, sha, m, role.get(kind) ?? 'effect'),
       files: [{ path: 'index.html', mime: 'text/html', bytes }],
     });
   }
@@ -226,8 +237,7 @@ export async function libraryInput(src: ProjectSources, lists: LibraryLists): Pr
     const bytes = utf8(m.html);
     modules.push({
       source: 'local', sha, root: root.hex, ...(line.length > 1 ? { aliases: line.map(v => v.hex) } : {}), title: m.title, role: src.role?.(kind) ?? 'effect', d,
-      manifest: (owner): UnsignedEvent => ({ pubkey: owner, kind: 35129, created_at: Math.floor(Date.now() / 1000), content: '',
-        tags: [['d', d], ['x', sha], ['title', m.title]] }),
+      manifest: (owner): UnsignedEvent => moduleManifest(owner, d, sha, m, src.role?.(kind) ?? 'effect'),
       files: [{ path: 'index.html', mime: 'text/html', bytes }],
     });
   }

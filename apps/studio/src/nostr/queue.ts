@@ -114,6 +114,11 @@ export const finished = (s: JobStage) => s === 'published' || s === 'partial' ||
 const relayOk = (s: EntryRelayStatus) => s === 'accepted';
 const serverOk = (s: FileServerStatus) => s === 'present' || s === 'uploaded';
 const templateHash = (e: UnsignedEvent) => getEventHash({ ...e, tags: e.tags.map(t => [...t]) });
+/** `template` with its `server` tags replaced by `servers` (in order, without duplicates). */
+export function withServers(template: UnsignedEvent, servers: readonly string[]): UnsignedEvent {
+  return { ...template, tags: [...template.tags.filter(t => t[0] !== 'server').map(t => [...t]), ...[...new Set(servers)].map(s => ['server', s])] };
+}
+
 const KIND_LABEL: Record<number, string> = { 33570: 'module', 33571: 'preset', 33572: 'song', 33574: 'clip', 33575: 'sample', 35129: 'manifest' };
 
 /**
@@ -387,6 +392,9 @@ export class PublishQueue implements Readable<QueueState> {
     this.change(job, j => {
       j.relays = [...targets.relays]; j.servers = [...targets.servers];
       for (const e of j.entries) e.relays = Object.fromEntries(j.relays.map(r => [r, e.relays[r] ?? { status: 'pending' as const, attempts: 0 }]));
+      // A NIP-5D manifest names the Blossom servers its blobs are fetched from: this job's servers. Only unsigned
+      // templates change, and an entry's contentHash is the asset's, so this never shows as MODIFIED.
+      for (const e of j.entries) if (!e.signed && e.template.kind === 35129) e.template = withServers(e.template, j.servers);
       for (const f of j.files) f.servers = Object.fromEntries(j.servers.map(s => [s, f.servers[s] ?? { status: 'pending' as const }]));
       j.fallback = targets.fallback?.relays || targets.fallback?.servers ? { ...targets.fallback } : undefined;
       j.targetsResolved = true;
