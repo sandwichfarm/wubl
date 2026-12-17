@@ -40,8 +40,9 @@ const fence = async (p) => {
   await p.routeWebSocket(OFFSITE, (ws) => { offsite.push(ws.url()); ws.close(); });
 };
 
-/** Header widths to check: every 20 px from the minimum to 1800, then 1920 and 2560. */
-const WIDTHS = [...Array.from({ length: (1800 - 1180) / 20 + 1 }, (_, i) => 1180 + i * 20), 1920, 2560];
+/** Header widths to check: every 20 px from the minimum to 1800, then 1920 and 2560, and the last pixel of each of the header's tiers. */
+const WIDTHS = [...Array.from({ length: (1800 - 1180) / 20 + 1 }, (_, i) => 1180 + i * 20), 1339, 1479, 1799, 1920, 1959, 1960, 2560].sort((a, b) => a - b);
+const LONG_NAME = 'A Rather Long Project Name For Tests';
 
 /**
  * Does the header fit at this width? Its natural (max-content) width must fit, so nothing is squeezed or clipped;
@@ -124,8 +125,8 @@ try {
   const grown = await page.evaluate(() => ({ gate: !!document.querySelector('[data-too-small]'), studio: !!window.__wubl, gateRunning: !!document.querySelector('[data-too-small] canvas') }));
   check('growing past the minimum lifts the screen and starts the studio', !grown.gate && grown.studio, JSON.stringify(grown));
 
-  // The header fits at every width from the minimum up (signed out, the production build).
-  await page.evaluate(() => document.fonts.ready);
+  // The header fits at every width from the minimum up (signed out, the production build, a long project name).
+  await page.evaluate((n) => { window.__wubl.project.name = n; return document.fonts.ready; }, LONG_NAME);
   const over = await sweep(page);
   check('signed out: the header fits at 1180–1800 every 20 px, 1920 and 2560', over.length === 0, over.slice(0, 4).join(' · '));
   check('DISCOVER is an icon beside SIGN IN at every width', await page.evaluate(() => { const d = document.querySelector('[data-nostr-discover-open]'); return !!d && d.getAttribute('title') === 'Discover ⌘⇧D' && d.getAttribute('aria-label') === 'Discover' && d.nextElementSibling?.hasAttribute('data-nostr-signin-open'); }));
@@ -137,7 +138,13 @@ try {
   chords.u2 = await press('KeyU');
   chords.closed = await page.waitForSelector('[data-nostr-queue]', { state: 'detached', timeout: 3000 }).then(() => true, () => false);
   chords.q = await press('KeyQ');
+  // ⌘⇧P and ⌘⇧D from the / FIND box (a text field: it used to reach the browser), each twice (open, close).
+  await page.evaluate(() => { window.__wubl.finder = true; });
+  await page.waitForSelector('[aria-label="Find"] input, input[aria-label="Find"]');
+  chords.fromText = await page.evaluate(() => ['KeyP', 'KeyP', 'KeyD', 'KeyD'].map((code) => { const t = document.activeElement; const e = new KeyboardEvent('keydown', { code, key: code.slice(3).toLowerCase(), metaKey: true, shiftKey: true, bubbles: true, cancelable: true }); t.dispatchEvent(e); return t.tagName === 'INPUT' && e.defaultPrevented; }));
+  await page.evaluate(() => { window.__wubl.finder = false; });
   check('⌘⇧U opens and closes the publish queue (the browser never sees it); ⌘⇧Q is left to the system', chords.u && chords.opened && chords.u2 && chords.closed && !chords.q, JSON.stringify(chords));
+  check('⌘⇧P and ⌘⇧D are the app’s from a text field too (/ FIND)', chords.fromText.every(Boolean), JSON.stringify(chords.fromText));
   await page.setViewportSize({ width: 1180, height: 600 });
   await page.waitForTimeout(200);
   check('exactly 1180 × 600 shows the studio', await page.evaluate(() => !document.querySelector('[data-too-small]')));
@@ -191,10 +198,11 @@ try {
   await signed.goto(`${e2eUrl}?starter`);
   await signed.waitForFunction(() => window.__wubl && window.__wublE2E, null, { timeout: 20000 });
   await signed.evaluate(() => document.fonts.ready);
+  await signed.evaluate((n) => { window.__wubl.project.name = n; }, LONG_NAME);
   const outE2E = await sweep(signed);
   check('signed out (e2e build): the header fits at every width', outE2E.length === 0, outE2E.slice(0, 4).join(' · '));
   // Worst case: a long project name, a three-digit count, no picture (initials).
-  await signed.evaluate(() => { window.__wubl.project.name = 'A Rather Long Project Name For Tests'; window.__wublE2E.signIn({ name: 'Somebody', toPublish: 123 }); });
+  await signed.evaluate(() => window.__wublE2E.signIn({ name: 'Somebody', toPublish: 123 }));
   await signed.waitForTimeout(200);
   const ui = await signed.evaluate(() => ({ acct: !!document.querySelector('[data-nostr-account-button]'), chip: document.querySelector('[data-nostr-to-publish]')?.getAttribute('data-nostr-to-publish'), disc: !!document.querySelector('[data-nostr-discover-open]') }));
   check('signed in: account button, DISCOVER and 123 TO PUBLISH are in the header', ui.acct && ui.chip === '123' && ui.disc, JSON.stringify(ui));
