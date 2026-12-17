@@ -72,6 +72,7 @@
       { label: 'Projects…', hint: '⌘O', run: onprojects },
       { label: 'Discover…', hint: '⌘⇧D', run: toggleDiscover },
       { label: 'Publish…', hint: '⌘⇧P', title: 'see what of this song is not out yet, then send it to your relays and servers', run: () => publishing.openPublish() },
+      { label: 'Publish queue', hint: '⌘⇧U', title: 'what is signing, uploading and sending: pause, retry, cancel', run: () => publishing.toggleQueue() },
       { label: 'Recent', sub: () => [
         ...(others.length ? others.map((p) => ({ label: p.name, hint: when(p.updated), run: () => void openProject(store, p.id).catch(fail) })) : [{ label: 'no other projects yet', note: true }]),
         { label: '', sep: true },
@@ -176,7 +177,8 @@
     </button>
     <button class="icon gear" aria-label="Settings" title="Settings (⌘,)" data-settings-open onclick={() => openSettings()}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="3.2" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" /></svg></button>
     <button class="icon helpbtn" aria-label="Keyboard help" onclick={() => (store.help = !store.help)}>?</button>
-    <button class="btn disc" class:on={discoverUi.open} aria-label="Discover" title="Discover modules, presets and songs (⌘⇧D)" onclick={toggleDiscover} data-nostr-discover-open>DISCOVER</button>
+    <!-- DISCOVER: an icon beside the account at every width (⌘⇧D, FILE › Discover… and / FIND open it too). -->
+    <button class="icon disc" class:on={discoverUi.open} aria-label="Discover" aria-pressed={discoverUi.open} title="Discover ⌘⇧D" onclick={toggleDiscover} data-nostr-discover-open><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9.5" /><path d="M15.8 8.2 13.6 13.6 8.2 15.8 10.4 10.4Z" fill="currentColor" stroke-width="1.4" stroke-linejoin="round" /></svg></button>
     {#if account.pubkey}
       <button class="acct" aria-label="Account" title={`${account.profile.name ?? account.npub ?? ''} · ${account.methodLabel}`} onclick={openSignIn} data-nostr-account-button>
         {#if account.profile.picture}<img src={account.profile.picture} alt="" referrerpolicy="no-referrer" />{:else}{(account.profile.name ?? account.npub?.slice(5) ?? '?').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2).toUpperCase()}{/if}
@@ -226,13 +228,12 @@
   .acct { width: 22px; height: 22px; align-self: center; border-radius: 50%; overflow: hidden; border: 1px solid var(--line2); background: var(--card); color: var(--text); font: 700 9px var(--mono); padding: 0; display: grid; place-items: center; }
   .acct:hover { border-color: var(--muted); }
   .signin { align-self: center; display: inline-flex; align-items: center; }
-  .disc { align-self: center; display: inline-flex; align-items: center; }
-  .disc.on { border-color: var(--text); }
-  /* DISCOVER needs ~70 px the full header only has from ~1850 (measured: it already needs ~1774 between 1601 and 1773). ⌘⇧D, FILE › Discover… and / FIND open it at every width. */
-  @media (max-width: 1859px) { .disc { display: none; } }
+  .disc { display: inline-flex; align-items: center; }
+  .disc:hover, .disc.on { color: var(--text); }
+  .disc.on { color: var(--orange); }
   .signin .ss { display: none; }
-  /* Below 1600 the header is full: the account button turns into an icon and takes the help button's place (? and the menus still open help). */
-  @media (max-width: 1599px) { .helpbtn { display: none; } .right { gap: 2px; padding: 0 4px; } .signin { padding: 3px 4px; } .signin .sl { display: none; } .signin .ss { display: block; } }
+  /* Below 1800 the header is full: the account button turns into an icon and takes the help button's place (? and the menus still open help). */
+  @media (max-width: 1799px) { .helpbtn { display: none; } .right { gap: 2px; padding: 0 4px; } .signin { padding: 3px 4px; } .signin .sl { display: none; } .signin .ss { display: block; } }
   .acct img { width: 100%; height: 100%; object-fit: cover; }
   .ds { display: contents; }
   .save { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; background: var(--green); }
@@ -242,21 +243,23 @@
   .topub { align-self: center; height: 22px; padding: 0 6px; border: 1px solid var(--orange); border-radius: 3px; background: none; color: var(--orange); font: 800 9px var(--mono); letter-spacing: 0.06em; cursor: pointer; white-space: nowrap; }
   .topub:hover { background: color-mix(in srgb, var(--orange) 16%, transparent); }
   .topub { display: inline-flex; align-items: center; gap: 4px; }
-  /* The header has no spare room (measured signed in): below 1900 the chip keeps its glyph and count and stands in for the project name (on hover and atop FILE); with nothing to publish the glyph sits beside the name above 1600. */
-  @media (max-width: 1899px) { .topub .tl { display: none; } .pname.pn { display: none; } }
-  @media (max-width: 1600px) { .pname.pn { display: none; } .pglyph { display: none; } .topub { padding: 0 4px; } }
+  /* The header has no spare room (measured signed in, a 22-character name, 123 TO PUBLISH): below 1960 the chip keeps its glyph and count and stands in for the project name (on hover and atop FILE); with nothing to publish the glyph sits beside the name from 1800. */
+  @media (max-width: 1959px) { .topub .tl { display: none; } .pname.pn { display: none; } }
+  @media (max-width: 1799px) { .pname.pn { display: none; } .pglyph { display: none; } .topub { padding: 0 4px; } }
   .pname { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; }
-  /* Measured (with HISTORY and the MIDI chip): the full header needs ~1600 px, the first compaction ~1440, the second ~1294; the third (FIND and HISTORY as icons) fits the 1180 minimum. */
-  @media (max-width: 1600px) { header :global(.chip) { padding: 0 6px; } nav button { padding: 0 6px; } .beats { display: none; } }
+  /* Signed in with nothing to publish, the name and its glyph need ~1826 at 22ch: 14ch until the full header. */
+  @media (max-width: 1959px) { .pname { max-width: 14ch; } }
+  /* Measured with the max-content header in headless Chromium (tests/e2e/viewport.mjs checks 1180–2560, signed in and out): full ~1925 signed in with the chip's words; from 1800 ~1775 (signed out, SIGN IN); the first compaction ~1460, the second ~1325; the third (FIND and HISTORY as icons, TAP gone, tighter tabs, transport and chips) ~1165 for the 1180 minimum. Move these together with History.svelte's 1339. */
+  @media (max-width: 1799px) { header :global(.chip) { padding: 0 6px; } nav button { padding: 0 6px; } .beats { display: none; } }
   /* Narrow: the + goes, so +SONG takes no more room than POS. */
-  @media (max-width: 1439px) { header :global(.song-in .k)::before { content: none; } }
-  @media (max-width: 1439px) { header :global(.chip .k) { font-size: 8px; letter-spacing: 0.04em; } header :global(.chip) { padding: 0 4px; gap: 3px; } .transport { padding: 4px 3px; } .play, .tb { width: 24px; } .right { gap: 1px; padding: 0 3px; } }
-  @media (max-width: 1299px) { header :global(.chip.tap) { display: none; } .fw { display: none; } nav button { padding: 0 4px; } }
+  @media (max-width: 1479px) { header :global(.song-in .k)::before { content: none; } }
+  @media (max-width: 1479px) { header :global(.chip .k) { font-size: 8px; letter-spacing: 0.04em; } header :global(.chip) { padding: 0 4px; gap: 3px; } .transport { padding: 4px 3px; } .play, .tb { width: 24px; } .right { gap: 1px; padding: 0 3px; } }
+  @media (max-width: 1339px) { header :global(.chip.tap) { display: none; } .fw { display: none; } nav button { padding: 0 3px; } header :global(.chip) { padding: 0 3px; } .transport { padding: 4px 2px; } .play, .tb { width: 22px; } }
   nav .rectab.taking { background: var(--pink); color: #000; font-weight: 800; }
   nav .rectab .short { display: none; color: var(--pink); }
   /* While a take records the RECORD tab shows its time: TAP makes room (it fits again once the take ends). */
   header.taking :global(.chip.tap) { display: none; }
-  @media (max-width: 1600px) { nav .long { display: none; } nav .rectab .short { display: inline; } }
+  @media (max-width: 1799px) { nav .long { display: none; } nav .rectab .short { display: inline; } }
   /* The project name on FILE: shorter as the header narrows (full name on hover and atop the menu); LAYOUT drops its word. */
-  @media (max-width: 1600px) { .lw { display: none; } .pname { max-width: 7ch; } header :global(.menu[data-menu='file'] .trig) { padding: 4px 5px; gap: 3px; } }
+  @media (max-width: 1799px) { .lw { display: none; } .pname { max-width: 7ch; } header :global(.menu[data-menu='file'] .trig) { padding: 4px 5px; gap: 3px; } }
 </style>

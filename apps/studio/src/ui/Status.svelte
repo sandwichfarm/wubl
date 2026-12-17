@@ -7,16 +7,8 @@
   const mss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const NAMES = { left: 'BROWSER', centre: 'CENTRE', bottom: 'EDITOR', right: 'SIDEBAR' } as const;
   const chip = $derived(publishing.chip);
-  const isText = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName));
-  /** ⌘⇧Q: the publish queue drawer (App's key handler leaves ⌘⇧Q alone). */
-  function onKey(e: KeyboardEvent) {
-    if (!(e.metaKey || e.ctrlKey) || !e.shiftKey || e.altKey || e.code !== 'KeyQ' || isText(e.target)) return;
-    e.preventDefault();
-    publishing.toggleQueue();
-  }
+  // ⌘⇧U (the publish queue drawer) is App's, with ⌘⇧P and ⌘⇧D: see nostrChord in keys.ts.
 </script>
-
-<svelte:window onkeydown={onKey} />
 
 <footer class="mono">
   <span>FOCUS <b class="o">{NAMES[store.focus]}</b></span>
@@ -36,7 +28,7 @@
   {/if}
   {#if publishing.queue.jobs.length}
     <button class="pub" class:sig={chip.signing > 0} class:on={publishing.queueOpen} data-nostr-queue-chip aria-expanded={publishing.queueOpen}
-      title="Publish queue (⌘⇧Q) · uploads never touch the audio thread" onclick={() => publishing.toggleQueue()}>{chip.signing ? `✎ ${chip.signing} · ` : ''}{chip.active ? `PUBLISH ${chip.done}/${chip.total}${publishing.rateText ? ' · ' + publishing.rateText : ''}` : 'PUBLISH QUEUE'}</button>
+      title="Publish queue (⌘⇧U) · uploads never touch the audio thread" onclick={() => publishing.toggleQueue()}>{chip.signing ? `✎ ${chip.signing} · ` : ''}{chip.active ? `PUBLISH ${chip.done}/${chip.total}${publishing.rateText ? ' · ' + publishing.rateText : ''}` : 'PUBLISH QUEUE'}</button>
   {/if}
   {#if store.take}
     <span class="in" data-take-status={store.take.phase}>IN ● {db(store.liveLevel)} · TAKE {mss(store.take.seconds)}{store.take.phase === 'waiting' ? ' · WAITING' : store.take.phase === 'finishing' ? ' · ENDING' : ''}</span>

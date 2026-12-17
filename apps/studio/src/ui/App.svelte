@@ -39,7 +39,7 @@
   import { downloadProject, newProject, openId, savedNote, saveVersion, setSongConversations, shareProject } from '../library.ts';
   import ProjectInfoCard from './ProjectInfo.svelte';
   import { openMenu, SEP } from './gesture.ts';
-  import { ENCODER_KEYS, PIANO } from './keys.ts';
+  import { ENCODER_KEYS, nostrChord, PIANO } from './keys.ts';
   import { historyUi } from './history-ui.svelte.ts';
   import { edit, hasSelection, MOD, saveSelection } from './clipboard.ts';
   import Settings from './Settings.svelte';
@@ -56,6 +56,8 @@
   $effect(() => { if (sampleInput) registerPicker(sampleInput); });
   // Publishing: starts with a signed-in account; prompts turn into a toast while the transport plays or records.
   $effect(() => initPublishing({ project: () => store.project, busy: () => store.playing || store.openTakes.length > 0 }));
+  // Headless header checks only: a `--mode e2e` build can fake a signed-in account (a production build drops this).
+  if (import.meta.env.MODE === 'e2e') void import('./e2e-hooks.ts').then((m) => m.install());
   const togglePublish = () => { if (publishing.publishOpen) publishing.closePublish(); else publishing.openPublish(); };
   let projectsOpen = $state(false);
   let infoOpen = $state(false);
@@ -236,6 +238,21 @@
     if (settingsRev.open) settingsRev.open = false; else openSettings();
   }
 
+  /**
+   * ⌘⇧D DISCOVER, ⌘⇧P PUBLISH, ⌘⇧U the publish queue: from anywhere, a text field or / FIND included (captured, so the
+   * timeline's ⌘D and the browser's bookmark, print and private-window keys never see them).
+   */
+  function chordKey(e: KeyboardEvent) {
+    const c = nostrChord(e);
+    if (!c) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.repeat) return;
+    if (c === 'discover') toggleDiscover();
+    else if (c === 'publish') togglePublish();
+    else publishing.toggleQueue();
+  }
+
   /** One dispatcher: global keys first, then the focused pane, then live notes. */
   function onKeyDown(e: KeyboardEvent) {
     void wake();
@@ -244,10 +261,6 @@
     const mod = e.metaKey || e.ctrlKey;
 
     if (mod) {
-      // ⌘⇧D: DISCOVER (before the timeline's clip keys and ⌘D duplicate).
-      if (e.shiftKey && e.code === 'KeyD' && !e.altKey) { e.preventDefault(); toggleDiscover(); return; }
-      // ⌘⇧P: PUBLISH review.
-      if (e.shiftKey && e.code === 'KeyP' && !e.altKey) { e.preventDefault(); togglePublish(); return; }
       // The timeline edits regions with the clip keys (⌘D ⌘C ⌘X ⌘V) when it has focus.
       // ⌘= ⌘- ⌘0 zoom the timeline (⇧: track height) instead of the page, while it's on screen.
       if (['Equal', 'Minus', 'Digit0'].includes(e.code) && !e.altKey && L.centre.view === 'timeline' && store.keyHandlers.centre?.(e, null)) { e.preventDefault(); return; }
@@ -458,7 +471,7 @@
   });
 </script>
 
-<svelte:document onkeydowncapture={settingsKey} />
+<svelte:document onkeydowncapture={(e) => { settingsKey(e); chordKey(e); }} />
 <svelte:window ondragover={(e) => { if (carriesFiles(e)) e.preventDefault(); }} ondrop={windowDrop} oncontextmenu={onContextMenu} ondragstart={(e) => { if (!isText(e.target)) e.preventDefault(); }} onkeydowncapture={menuKey} onkeydown={onKeyDown} onkeyup={onKeyUp} onblur={onBlur} onpointerdown={wake} onpointerdowncapture={dropSelection} onresize={() => (width = window.innerWidth)} />
 
 {#snippet rail(label: string, open: () => void)}
@@ -581,6 +594,7 @@
     { group: 'FILE', label: 'Export selected scene', run: () => void exportWav('scene') },
     { group: 'FILE', label: 'Discover modules, presets and songs…', keys: '⌘⇧D', run: toggleDiscover },
     { group: 'FILE', label: 'Publish… (review what isn’t out yet)', keys: '⌘⇧P', run: () => publishing.openPublish() },
+    { group: 'FILE', label: 'Publish queue (signing, uploading, sending)', keys: '⌘⇧U', run: () => publishing.toggleQueue() },
     { group: 'SETTINGS', label: 'Settings…', keys: '⌘,', run: () => openSettings() },
     ...settings.registry.all().filter((x) => settings.available(x.id)).map((x) => ({ group: 'SETTINGS', label: `${x.section.title} › ${x.def.label}`, run: () => openSettings(x.id) })),
     ...(store.hello(store.selectedDevice)?.surface ? [{ group: 'MODULE', label: `Open ${store.hello(store.selectedDevice)!.name} in a window`, run: () => store.openWindow(store.selectedDevice!.id) }] : []),

@@ -6,6 +6,19 @@ export const PIANO: Readonly<Record<string, number>> = {
 export const ENCODER_KEYS = ['q', 'w', 'e', 'r'] as const;
 export const ENCODER_COLORS = ['#3D7BFF', '#1FD18A', '#F4F4F4', '#FF6B1A'] as const;
 
+/** What the nostr chords open: Discover, the Publish review, the publish queue drawer. */
+export type NostrChord = 'discover' | 'publish' | 'queue';
+const CHORDS: Readonly<Record<string, NostrChord>> = { KeyD: 'discover', KeyP: 'publish', KeyU: 'queue' };
+
+/**
+ * ⌘⇧D, ⌘⇧P, ⌘⇧U (Ctrl elsewhere), read from the physical key. App calls it in capture and prevents the browser's own
+ * (bookmark all tabs, print or a private window). The queue is not ⌘⇧Q: that is Log Out on macOS.
+ */
+export function nostrChord(e: Pick<KeyboardEvent, 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey' | 'code'>): NostrChord | null {
+  if (!(e.metaKey || e.ctrlKey) || !e.shiftKey || e.altKey) return null;
+  return CHORDS[e.code] ?? null;
+}
+
 export const KEYMAP: readonly { group: string; keys: string; does: string }[] = [
   { group: 'ANYWHERE', keys: 'SPACE', does: 'Play / stop' },
   { group: 'ANYWHERE', keys: '1 2 3 4 5', does: 'Centre view: groove · timeline · mix · scene tracker · record' },
@@ -21,7 +34,7 @@ export const KEYMAP: readonly { group: string; keys: string; does: string }[] = 
   { group: 'ANYWHERE', keys: '[ ]  - =', does: 'Octave · velocity (or drag the OCT / VEL chips)' },
   { group: 'ANYWHERE', keys: '⌘Z / ⌘⇧Z', does: 'Undo / redo' },
   { group: 'ANYWHERE', keys: '⌘⇧H', does: 'History: every step, YOU or AGENT; click one to jump there' },
-  { group: 'ANYWHERE', keys: '⌘⇧Q', does: 'Publish queue: signing, uploading, sending · pause, retry, cancel' },
+  { group: 'ANYWHERE', keys: '⌘⇧U', does: 'Publish queue: signing, uploading, sending · pause, retry, cancel' },
   { group: 'ANYWHERE', keys: '⌘C ⌘X ⌘V ⌘D', does: 'Copy · cut · paste · duplicate the selected clip' },
   { group: 'ANYWHERE', keys: '⇧M / ⇧S', does: 'Mute / solo the selected track' },
   { group: 'ANYWHERE', keys: '⇧A', does: 'Show / hide every track’s automation lane on the TIMELINE (A on a track: just that one)' },
@@ -36,6 +49,7 @@ export const KEYMAP: readonly { group: string; keys: string; does: string }[] = 
   { group: 'ANYWHERE', keys: '⌘O / ⌘⌥N', does: 'Projects: open, search by name or tag, duplicate, rename, delete / start a new project' },
   { group: 'ANYWHERE', keys: '⌘⇧I', does: 'Project info: title, authors, tags, about, and what the song says about itself' },
   { group: 'ANYWHERE', keys: '⌘⇧P', does: 'Publish: see what of this song isn’t out yet, then send it to your relays and servers' },
+  { group: 'ANYWHERE', keys: '⌘⇧D', does: 'Discover modules, presets and songs from the people you follow, their follows, or everyone' },
   { group: 'GROOVE', keys: 'ARROWS · ENTER', does: 'Move · launch the clip, or make one in an empty slot' },
   { group: 'GROOVE', keys: '⇧ENTER · BACKSPACE', does: 'Launch the scene · delete the clip' },
   { group: 'GROOVE', keys: 'LAUNCH WHILE STOPPED', does: 'Plays only GROOVE (the song waits) · +SONG brings it in under the clip · stopping the last clip stops' },
