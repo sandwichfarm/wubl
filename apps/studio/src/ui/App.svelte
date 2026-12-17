@@ -42,6 +42,10 @@
   import { ENCODER_KEYS, PIANO } from './keys.ts';
   import { historyUi } from './history-ui.svelte.ts';
   import { edit, hasSelection, MOD, saveSelection } from './clipboard.ts';
+  import Settings from './Settings.svelte';
+  import { openSettings, settings, settingsRev } from '../settings/live.svelte.ts';
+  import { setShellHooks } from '../settings/bind.ts';
+  import { hasValue } from '../settings/types.ts';
 
   let { store }: { store: Store } = $props();
   let audioOn = $state(false);
@@ -55,6 +59,8 @@
   let bottomH = $state(Number(localStorage.getItem('wubl.bottomH')) || 300);
   /** The sidebar's width when the musician dragged it; null keeps the default (300, or 252 on a narrow window). */
   let rightW = $state<number | null>(Number(localStorage.getItem('wubl.rightW')) || null);
+  // SETTINGS › Layout › Pane sizes puts both back.
+  setShellHooks({ resetPanes: () => { bottomH = 300; localStorage.removeItem('wubl.bottomH'); rightW = null; localStorage.removeItem('wubl.rightW'); store.flash('pane sizes back to their defaults'); } });
   const held = new Set<string>();
   const sounding = new Map<string, number>();
   /** The scene tracker's tracks: every one but groups, which have no clips. */
@@ -152,7 +158,11 @@
     const t = e.target as HTMLElement | null;
     if (t?.closest('[data-context-menu]')) return;
     if (isText(t)) { textMenu(e, t as HTMLInputElement); return; }
+    // A control that is also a setting (data-setting) leads to it in SETTINGS.
+    const own = t?.closest<HTMLElement>('[data-setting]')?.dataset.setting;
+    const setting = own ? settings.registry.get(own) : undefined;
     openMenu(store, e, 'wubl', [
+      ...(setting ? [{ label: `${setting.def.label} in Settings…`, hint: '⌘,', run: () => openSettings(setting.id) }, ...(hasValue(setting.def) && !settings.isDefault(setting.id) ? [{ label: 'Back to its default', run: () => settings.set(setting.id, (setting.def as { default: unknown }).default) }] : []), SEP] : []),
       ...selectionItems(),
       { label: 'Undo', hint: '⌘Z', run: store.undoCount ? () => store.undo() : undefined },
       { label: 'Redo', hint: '⌘⇧Z', run: store.redoCount ? () => store.redo() : undefined },
@@ -160,6 +170,7 @@
       { label: 'Find a command', hint: '/', run: () => (store.finder = true) },
       { label: 'Layout', row: BUILTIN_PRESETS.map((p, i) => ({ label: `${i + 1}`, title: p, on: store.preset === p, run: () => store.usePreset(p) })) },
       { label: 'Keyboard help', hint: '?', run: () => (store.help = true) },
+      { label: 'Settings…', hint: '⌘,', run: () => openSettings() },
     ]);
   }
 
@@ -210,6 +221,14 @@
     if (!el) return;
     const r = el.getBoundingClientRect();
     el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + Math.min(24, r.width / 2), clientY: r.top + Math.min(r.height, 24) }));
+  }
+
+  /** ⌘, opens SETTINGS from anywhere, a text field included (captured: panes such as the chat stop their keys). */
+  function settingsKey(e: KeyboardEvent) {
+    if (!(e.metaKey || e.ctrlKey) || e.key !== ',') return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (settingsRev.open) settingsRev.open = false; else openSettings();
   }
 
   /** One dispatcher: global keys first, then the focused pane, then live notes. */
@@ -430,6 +449,7 @@
   });
 </script>
 
+<svelte:document onkeydowncapture={settingsKey} />
 <svelte:window ondragover={(e) => { if (carriesFiles(e)) e.preventDefault(); }} ondrop={windowDrop} oncontextmenu={onContextMenu} ondragstart={(e) => { if (!isText(e.target)) e.preventDefault(); }} onkeydowncapture={menuKey} onkeydown={onKeyDown} onkeyup={onKeyUp} onblur={onBlur} onpointerdown={wake} onpointerdowncapture={dropSelection} onresize={() => (width = window.innerWidth)} />
 
 {#snippet rail(label: string, open: () => void)}
@@ -550,6 +570,8 @@
     { group: 'FILE', label: store.armed === store.track ? `Disarm ${t.name}` : `Arm ${t.name} for recording`, keys: '⇧R', run: () => store.toggleArm() },
     { group: 'FILE', label: 'Export song as WAV', run: () => void exportWav('song') },
     { group: 'FILE', label: 'Export selected scene', run: () => void exportWav('scene') },
+    { group: 'SETTINGS', label: 'Settings…', keys: '⌘,', run: () => openSettings() },
+    ...settings.registry.all().filter((x) => settings.available(x.id)).map((x) => ({ group: 'SETTINGS', label: `${x.section.title} › ${x.def.label}`, run: () => openSettings(x.id) })),
     ...(store.hello(store.selectedDevice)?.surface ? [{ group: 'MODULE', label: `Open ${store.hello(store.selectedDevice)!.name} in a window`, run: () => store.openWindow(store.selectedDevice!.id) }] : []),
   ]} />{/if}
   {#if infoOpen}<ProjectInfoCard {store} onclose={() => (infoOpen = false)} onprojects={() => { infoOpen = false; projectsOpen = true; }} />{/if}
@@ -557,6 +579,7 @@
   {#if exportOpen}<Export {store} onclose={() => (exportOpen = false)} />{/if}
   {#if store.bounceDialog}<Bounce {store} />{/if}
   {#if store.help}<Help onclose={() => (store.help = false)} {store} />{/if}
+  {#if settingsRev.open}<Settings {store} />{/if}
 </div>
 
 <style>

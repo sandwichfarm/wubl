@@ -10,7 +10,7 @@
 <footer class="mono">
   <span>FOCUS <b class="o">{NAMES[store.focus]}</b></span>
   <span>HORIZON <b>{store.horizon}ms</b>
-    <button title="Horizon: adaptive, or locked" onclick={() => store.setHorizonLock(store.studio.horizonLock === null ? 150 : store.studio.horizonLock === 150 ? 20 : null)}>
+    <button data-setting="audio.horizon" title="Horizon: adaptive, or locked" onclick={() => store.setHorizonLock(store.studio.horizonLock === null ? 150 : store.studio.horizonLock === 150 ? 20 : null)}>
       {store.studio.horizonLock === null ? 'AUTO' : store.studio.horizonLock === 150 ? 'SAFE 150' : 'TIGHT 20'}
     </button>
   </span>

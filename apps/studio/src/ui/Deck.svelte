@@ -35,7 +35,7 @@
     </button>
     <button class="key" class:rec={store.rec} aria-label="Record" aria-pressed={store.rec} onclick={() => (store.rec = !store.rec)}><span class="dot"></span></button>
     <button class="key" onclick={() => store.tap()}>TAP</button>
-    <button class="key" class:met={store.metronome} aria-pressed={store.metronome} onclick={() => store.setMetronome(!store.metronome)}>♩ CLICK</button>
+    <button class="key" data-setting="audio.metronome" class:met={store.metronome} aria-pressed={store.metronome} onclick={() => store.setMetronome(!store.metronome)}>♩ CLICK</button>
   </div>
 
   <div class="encs">
