@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { TICKS_PER_STEP, type Note } from '@wubl/engine';
   import type { PaneId, Store } from '../state.svelte.ts';
   import EditorSide from './EditorSide.svelte';
@@ -33,6 +33,25 @@
 
   // When a different clip opens, bring its notes to the top of the view.
   let rollEl: HTMLDivElement | undefined = $state();
+  // Keep the 30 pitch lanes for scrolling, but only build step buttons near the viewport.
+  // Reopening a 15-bar clip otherwise creates 7,200 buttons before audio replies can run.
+  const ROW_H = 12;
+  let height = $state(0), scrollTop = $state(0);
+  const firstRow = $derived(Math.floor(scrollTop / ROW_H) - 1);
+  const lastRow = $derived(Math.ceil((scrollTop + height) / ROW_H));
+  // Even the visible part of a long roll can take over 40 ms to open. During playback
+  // give the renderer a chance to deliver audio replies between batches of step buttons.
+  let drawnRows = $state(0);
+  onMount(() => {
+    const batch = store.playing ? Math.max(1, Math.floor(768 / steps)) : ROWS;
+    let timer: ReturnType<typeof setTimeout>;
+    function draw() {
+      drawnRows += batch;
+      if (drawnRows < ROWS) timer = setTimeout(draw, 12);
+    }
+    draw();
+    return () => clearTimeout(timer);
+  });
   // Keyed on the id alone: an edit replaces the clip object, and that must not reset the view or the selection.
   const clipId = $derived(clip?.id);
   $effect(() => {
@@ -41,6 +60,7 @@
       const ps = clip?.notes.map((n) => n.pitch) ?? [];
       const hi = ps.length ? Math.max(...ps) + 3 : 72;
       low = Math.max(0, Math.min(127 - ROWS + 1, hi - ROWS + 1));
+      scrollTop = 0;
       if (rollEl) rollEl.scrollTop = 0;
       selected = [];
     });
@@ -236,22 +256,25 @@
     {#if t.group}<div class="empty"><p>{t.name} is a group: it mixes the tracks inside it and holds no clips.</p></div>{:else}<div class="empty"><p>No clip in {t.name} slot {store.scene + 1}.</p><button onclick={() => store.createClip()}>ENTER · NEW 1-BAR CLIP</button></div>{/if}
   {:else}
     <div class="main" style:--steps={steps}>
-      <div class="roll" bind:this={rollEl}>
+      <div class="roll" style:--row-h={`${ROW_H}px`} style:--c={t.color} bind:this={rollEl} bind:clientHeight={height}
+        onscroll={(e) => { scrollTop = e.currentTarget.scrollTop; }}>
         <div class="keys">
           {#each pitches as p (p)}
             <button class="pk" class:black={isBlack(p)} class:c={p % 12 === 0} onpointerdown={() => audition(p)} tabindex="-1">{p % 12 === 0 || p === cur.row ? pname(p) : ''}</button>
           {/each}
         </div>
         <div class="lanes">
-          {#each pitches as p (p)}
+          {#each pitches as p, i (p)}
             <div class="lane" class:black={isBlack(p)}>
-              {#each Array(steps) as _, s (s)}
-                {@const n = noteAt(p, s)}
-                <button class="rc" class:bar={s % 16 === 0} class:beat={s % 4 === 0} class:on={!!n} class:head={n && n.tick === s * TICKS_PER_STEP}
-                  class:sel={!!n && selected.includes(n)} class:now={highlighted[s]} class:cursor={store.focus === pane && cur.row === p && cur.step === s}
-                  style:--c={t.color} style:--v={n ? 0.45 + n.vel * 0.55 : 1} tabindex="-1"
-                  aria-label={`${pname(p)} step ${s + 1}${n ? ' note' : ''}`} data-menu onpointerdown={(e) => down(p, s, e)} oncontextmenu={(e) => cellMenu(e, p, s)}></button>
-              {/each}
+              {#if (i >= firstRow && i <= lastRow && i < drawnRows) || (store.focus === pane && cur.row === p)}
+                {#each Array(steps) as _, s (s)}
+                  {@const n = noteAt(p, s)}
+                  <button class="rc" class:bar={s % 16 === 0} class:beat={s % 4 === 0} class:on={!!n} class:head={n && n.tick === s * TICKS_PER_STEP}
+                    class:sel={!!n && selected.includes(n)} class:now={highlighted[s]} class:cursor={store.focus === pane && cur.row === p && cur.step === s}
+                    style:--v={n ? 0.45 + n.vel * 0.55 : null} tabindex="-1"
+                    aria-label={`${pname(p)} step ${s + 1}${n ? ' note' : ''}`} data-menu onpointerdown={(e) => down(p, s, e)} oncontextmenu={(e) => cellMenu(e, p, s)}></button>
+                {/each}
+              {/if}
             </div>
           {/each}
         </div>
@@ -278,11 +301,11 @@
   .main { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .roll { flex: 1; min-height: 0; display: grid; grid-template-columns: 34px 1fr; overflow-y: auto; }
   .keys { display: flex; flex-direction: column; }
-  .pk { height: 12px; flex-shrink: 0; border: 0; border-bottom: 1px solid var(--ground); padding: 0 4px 0 0; display: flex; align-items: center; justify-content: flex-end; font: 800 8.5px var(--mono); background: var(--card); color: var(--muted); }
+  .pk { height: var(--row-h); flex-shrink: 0; border: 0; border-bottom: 1px solid var(--ground); padding: 0 4px 0 0; display: flex; align-items: center; justify-content: flex-end; font: 800 8.5px var(--mono); background: var(--card); color: var(--muted); }
   .pk.black { background: #0E0E11; }
   .pk.c { color: var(--text); }
   .lanes { display: flex; flex-direction: column; background: var(--panel); }
-  .lane { height: 12px; flex-shrink: 0; display: grid; grid-template-columns: repeat(var(--steps), minmax(0, 1fr)); border-bottom: 1px solid #141418; }
+  .lane { height: var(--row-h); flex-shrink: 0; display: grid; grid-template-columns: repeat(var(--steps), minmax(0, 1fr)); border-bottom: 1px solid #141418; }
   .lane.black { background: #0C0C0F; }
   .rc { border: 0; padding: 0; background: transparent; border-left: 1px solid transparent; min-width: 0; }
   .rc.beat { border-left-color: #1E1E25; }

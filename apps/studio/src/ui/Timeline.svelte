@@ -178,10 +178,12 @@
   // ---------------------------------------------------------------- overview
   let overview: HTMLElement | undefined = $state();
   const rowsTotal = $derived(Math.max(1, store.project.tracks.length));
-  /** Visible tracks, from which lanes' rows intersect the scrolled viewport. */
-  const visRows = $derived.by(() => {
-    void sy; void viewH; void zoom.trackH; void store.autoShown; void store.project.tracks.length;
-    if (!area || !tl) return { from: 0, to: rowsTotal };
+  // Measure after Svelte has applied the new row heights. A derived read during the update can
+  // still see the old layout and leave the visible previews blank until the next scroll.
+  let visRows = $state.raw({ from: 0, to: 0 });
+  $effect(() => {
+    void sy; void viewH; void trackRows;
+    if (!area || !tl) return;
     const top = tl.getBoundingClientRect().top + PINNED;
     const bottom = tl.getBoundingClientRect().bottom;
     let from = -1, to = -1;
@@ -190,7 +192,7 @@
       const i = Number(l.dataset.lane);
       if (r.bottom > top + 2 && r.top < bottom - 2) { if (from < 0) from = i; to = i + 1; }
     });
-    return from < 0 ? { from: 0, to: rowsTotal } : { from, to };
+    visRows = from < 0 ? { from: 0, to: rowsTotal } : { from, to };
   });
   const ovTotal = $derived(Math.max(songBars, bars) * BAR);
   function overviewPointer(e: PointerEvent) {
@@ -775,7 +777,6 @@
           {@const d = drag?.id === r.id && !(drag.move && (drag.copy || drag.lane !== i)) ? drag : null}
           {@const shown = d ? { ...r, startTick: d.start, lengthTicks: d.length, offsetTicks: d.offset } : r}
           {@const clip = t.slots[r.slot]}
-          {@const mk = marks(i, shown)}
           <button class="rg" class:selected={store.region?.id === r.id} class:missing={!clip} class:dragging={!!d}
             style:left={pct(shown.startTick)} style:width={pct(shown.lengthTicks)}
             aria-label={`${t.name} region ${clip?.name ?? 'empty slot'} at bar ${Math.floor(shown.startTick / BAR) + 1}`}
@@ -784,8 +785,13 @@
             ondblclick={(e) => { e.stopPropagation(); store.setLayout((l) => ({ ...l, bottom: { ...l.bottom, open: true } })); store.focus = 'bottom'; }}>
             <span class="rn" style:padding-left={namePad(shown)}>{clip?.name ?? `slot ${r.slot + 1} empty`}</span>
             <svg class="notes" viewBox={`0 0 ${shown.lengthTicks} 1`} preserveAspectRatio="none" aria-hidden="true">
-              {#each mk.loops as x (x)}<rect class="lp" x={x} y="0" width={shown.lengthTicks / 400} height="1" />{/each}
-              {#each mk.notes as n, j (j)}<rect x={n.x} y={n.y * 0.86} width={n.w} height="0.14" />{/each}
+              <!-- Leave every region in the grid for editing and navigation. Only build the note
+                   previews in and just beyond the viewport when opening or scrolling the timeline. -->
+              {#if viewW > 0 && i >= visRows.from - 1 && i <= visRows.to && shown.startTick < visTick.to + BAR && regionEnd(shown) > visTick.from - BAR}
+                {@const mk = marks(i, shown)}
+                {#each mk.loops as x (x)}<rect class="lp" x={x} y="0" width={shown.lengthTicks / 400} height="1" />{/each}
+                {#each mk.notes as n, j (j)}<rect x={n.x} y={n.y * 0.86} width={n.w} height="0.14" />{/each}
+              {/if}
             </svg>
           </button>
         {/each}
