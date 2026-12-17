@@ -176,20 +176,40 @@ export class PublishQueue implements Readable<QueueState> {
   private nowSeconds() { return this.deps.now?.() ?? Math.floor(this.clock.now() / 1000); }
 
   private emit() {
+    if (this.emitTimer) { clearTimeout(this.emitTimer); this.emitTimer = null; }
     this.publishedRate = formatRate(this.rate);
     this.state.set({ jobs: [...this.jobs.values()].map(j => structuredClone(j)), paused: this.paused, rate: this.rate });
   }
 
+  /**
+   * Save the jobs. Changes made while a save is waiting share it: the snapshot is taken when the save runs, so
+   * it holds the latest state. (Saving on every change copied every job each time: a job of a few hundred
+   * files spent most of its time copying itself.)
+   */
+  private persistQueued = false;
   private persist() {
-    const jobs = [...this.jobs.values()].filter(j => !finished(j.stage) || j.stage === 'partial' || j.stage === 'failed');
-    const snapshot = JSON.parse(JSON.stringify(jobs));
-    this.saving = this.saving.then(() => this.deps.storage.set(this.storageKey, snapshot)).catch(() => {});
+    if (this.persistQueued) return this.saving;
+    this.persistQueued = true;
+    this.saving = this.saving.then(() => {
+      this.persistQueued = false;
+      const jobs = [...this.jobs.values()].filter(j => !finished(j.stage) || j.stage === 'partial' || j.stage === 'failed');
+      return this.deps.storage.set(this.storageKey, JSON.parse(JSON.stringify(jobs)));
+    }).catch(() => {});
     return this.saving;
+  }
+
+  /**
+   * Changes reach subscribers at most once per task (each state is a copy of every job): a job signing and
+   * sending hundreds of events changes on every await. The end of a run, and any direct `emit()`, sends at once.
+   */
+  private emitTimer: ReturnType<typeof setTimeout> | null = null;
+  private emitSoon() {
+    this.emitTimer ??= setTimeout(() => { this.emitTimer = null; this.emit(); }, 0);
   }
 
   private change(job: Job, fn?: (job: Job) => void) {
     fn?.(job);
-    this.emit();
+    this.emitSoon();
     void this.persist();
   }
 
@@ -258,7 +278,7 @@ export class PublishQueue implements Readable<QueueState> {
         if (controller.signal.aborted) return;
         this.change(job, j => { j.stage = 'failed'; j.error = error instanceof Error ? error.message : String(error); });
       })
-      .finally(() => { this.running.delete(id); this.aborts.delete(id); });
+      .finally(() => { this.running.delete(id); this.aborts.delete(id); this.emit(); });
     this.running.set(id, run);
     return run;
   }
