@@ -1983,7 +1983,7 @@ export class Store {
   /** With the audio engine off a launch waits for a beat that never comes: say so (a launch still queues, and
    *  starts once RETRY brings the engine back). */
   private audioOffNote(): void {
-    if (this.audioError) this.flash(`Audio is off (${this.audioError}): click AUDIO OFF · RETRY in the status bar`);
+    if (this.audioError) this.flash(`Audio is off (${this.audioError}): press RETRY`);
     else if (this.audioRestarting) this.flash('Audio is restarting: this starts as soon as it is back');
   }
 

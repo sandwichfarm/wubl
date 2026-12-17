@@ -129,7 +129,7 @@ function engine(binary, simulated, deliver, { startFrame = 0, onClock } = {}) {
   });
   child.stdin.on('error',fail);
   child.on('error',fail);
-  child.on('close',code => fail(new Error('Audio process closed (' + code + ')')));
+  child.on('close',(code,signal) => fail(new Error('Audio process closed (' + (signal ?? 'exit ' + code) + ')')));
   return {
     pid:child.pid, ready:ready.promise, stop,
     stderr:() => stderr,
