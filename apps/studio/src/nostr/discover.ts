@@ -160,6 +160,10 @@ export interface FeedOptions {
   live?: boolean;
   /** Called after changes; the UI batches these into one update per frame. */
   notify?: () => void;
+  /** A live feed counts as settled once no relay has reported for this long (default 1500 ms)... */
+  quietMs?: number;
+  /** ...or after this long at most (default: the client's request timeout). */
+  capMs?: number;
 }
 
 export class DiscoverFeed {
@@ -174,6 +178,12 @@ export class DiscoverFeed {
   error: string | null = null;
   done = false;
   private sub: Subscription | null = null;
+  private quiet: ReturnType<typeof setTimeout> | undefined;
+  private cap: ReturnType<typeof setTimeout> | undefined;
+  /** Trust graph and names, rebuilt only when the directory or a profile read brings something new. */
+  private graph: TrustGraph | null = null;
+  private names = new Map<string, string>();
+  private invalidate = () => { this.graph = null; this.names.clear(); this.o.notify?.(); };
   private profiles: Subscription[] = [];
   private asked = new Set<string>();
 
@@ -195,6 +205,7 @@ export class DiscoverFeed {
     let query;
     try { query = browse({ kinds: DISCOVER_KINDS, facets: this.facets.length ? this.facets : undefined, text: this.text || undefined }); }
     catch (e) { this.error = e instanceof Error ? e.message : String(e); this.done = true; this.o.notify?.(); return; }
+    if (this.o.live) this.cap = setTimeout(() => this.settle(), this.o.capMs ?? this.o.client.settings.timeoutMs);
     this.sub = this.o.client.discover(query, { sources: [this.source], live: this.o.live ?? false }).subscribe({
       next: (c) => this.apply(c),
       error: (e: unknown) => { this.error = e instanceof Error ? e.message : String(e); this.done = true; this.o.notify?.(); },
@@ -206,6 +217,18 @@ export class DiscoverFeed {
   stop(): void {
     this.sub?.unsubscribe();
     this.sub = null;
+    clearTimeout(this.quiet);
+    clearTimeout(this.cap);
+  }
+
+  /** A live read never completes: it is settled when relays go quiet, or at the cap. */
+  private settle(): void {
+    clearTimeout(this.quiet);
+    clearTimeout(this.cap);
+    if (this.done) return;
+    this.done = true;
+    this.fetchProfiles();
+    this.o.notify?.();
   }
 
   close(): void {
@@ -215,7 +238,10 @@ export class DiscoverFeed {
   }
 
   apply(change: FeedChange): void {
-    if (change.type === 'relay') { if (change.phase === 'results') this.outcomes.set(change.relay, change.outcome); }
+    if (change.type === 'relay') {
+      if (change.phase === 'results') this.outcomes.set(change.relay, change.outcome);
+      if (this.o.live && !this.done) { clearTimeout(this.quiet); this.quiet = setTimeout(() => this.settle(), this.o.quietMs ?? 1500); }
+    }
     else if (change.type === 'remove') this.rows.delete(change.key);
     else this.rows.set(change.row.key, change.row);
     this.o.notify?.();
@@ -231,17 +257,18 @@ export class DiscoverFeed {
     this.directory = 'loading';
     const mine = { filters: [{ kinds: [kinds.follows, kinds.relays, kinds.profile], authors: [owner] }] };
     this.profiles.push(this.o.client.discover(mine).subscribe({
-      error: () => { this.directory = 'done'; this.o.notify?.(); },
+      error: () => { this.directory = 'done'; this.invalidate(); },
       complete: () => {
+        this.graph = null;
         const follows = [...this.dir.follows(owner)];
-        if (!follows.length) { this.directory = 'done'; this.o.notify?.(); return; }
+        if (!follows.length) { this.directory = 'done'; this.invalidate(); return; }
         for (const f of follows) this.asked.add(f);
         const info = authorInfo(follows);
         const query = { filters: info.filters.map((f) => ({ ...f, kinds: [...(f.kinds ?? []), kinds.follows] })) };
         this.profiles.push(this.o.client.discover(query).subscribe({
-          next: () => this.o.notify?.(),
-          error: () => { this.directory = 'done'; this.o.notify?.(); },
-          complete: () => { this.directory = 'done'; this.o.notify?.(); },
+          next: this.invalidate,
+          error: () => { this.directory = 'done'; this.invalidate(); },
+          complete: () => { this.directory = 'done'; this.invalidate(); },
         }));
       },
     }));
@@ -253,11 +280,12 @@ export class DiscoverFeed {
     const want = [...new Set([...this.rows.values()].map((r) => r.entry.event.pubkey))].filter((pk) => !this.asked.has(pk));
     if (!want.length) return;
     for (const pk of want) this.asked.add(pk);
-    this.profiles.push(this.o.client.discover(authorInfo(want)).subscribe({ next: () => this.o.notify?.(), error: () => {} }));
+    this.profiles.push(this.o.client.discover(authorInfo(want)).subscribe({ next: this.invalidate, error: () => {} }));
   }
 
   view(): FeedView {
-    const graph = new TrustGraph(this.dir, this.o.owner);
+    const graph = this.graph ??= new TrustGraph(this.dir, this.o.owner);
+    const name = (pk: string) => { let n = this.names.get(pk); if (n === undefined) { n = this.dir.label(pk); this.names.set(pk, n); } return n; };
     const entries = [...this.rows.values()];
     const hidden = listedManifests(entries.map((r) => r.entry));
     const counts = Object.fromEntries(KIND_FILTERS.map((k) => [k.id, 0])) as Record<KindFilter, number>;
@@ -270,7 +298,7 @@ export class DiscoverFeed {
       counts.everything++;
       const { title, subtitle } = describe(r.entry);
       all.push({ key: r.key, slot: r.slot, score: r.trust, kind: e.kind, group, title, subtitle, pubkey: e.pubkey,
-        author: e.pubkey === this.o.owner ? 'you' : this.dir.label(e.pubkey), trust: graph.label(e.pubkey),
+        author: e.pubkey === this.o.owner ? 'you' : name(e.pubkey), trust: graph.label(e.pubkey),
         createdAt: e.created_at, source: r.source, entry: r.entry });
     }
     const rows = all.filter((r) => this.kind === 'everything' || r.group === this.kind)
@@ -283,9 +311,11 @@ export class DiscoverFeed {
       : this.source === 'network' ? [...new Set([...graph.follows, ...graph.hops.keys()])]
         : [...new Set(rows.map((r) => r.pubkey))];
     const outbox = new Set(this.source === 'global' ? [] : people.flatMap((p) => this.dir.writeRelays(p)));
-    let answered = 0, slow = 0;
-    for (const o of this.outcomes.values()) if (ANSWERED.has(o)) answered++; else slow++;
-    return { people: people.length, relays: Math.max(outbox.size, this.outcomes.size), answered, slow, done: this.done };
+    let answered = 0, failed = 0;
+    for (const o of this.outcomes.values()) if (ANSWERED.has(o)) answered++; else failed++;
+    const relays = Math.max(outbox.size, this.outcomes.size);
+    // Settled: every relay that hasn't answered by now counts as slow.
+    return { people: people.length, relays, answered, slow: this.done ? relays - answered : failed, done: this.done };
   }
 }
 
@@ -335,7 +365,15 @@ export function watchDetail(client: NostrClient, row: DiscoverRow, owner: string
   const coordinate = parseCoordinate(row.key) ? row.key : null;
   if (coordinate) {
     subs.push(client.discover(byCoordinate(coordinate), { refresh: true }).subscribe({
-      next: (c) => { if (c.type === 'relay' && c.phase === 'results' && c.received > 0) { found.add(c.relay); d.foundOn = found.size; emit(); } },
+      next: (c) => {
+        if (c.type !== 'relay' || c.phase !== 'results' || c.received <= 0) return;
+        // "n of their m relays": count a sighting only on the author's own write relays, when they have a list.
+        const theirs = dir.writeRelays(row.pubkey).map(normalRelay);
+        if (theirs.length && !theirs.includes(normalRelay(c.relay))) return;
+        found.add(normalRelay(c.relay));
+        d.foundOn = found.size;
+        emit();
+      },
       error: () => {}, complete: () => { d.checked = true; emit(); },
     }));
   } else d.checked = true;
@@ -370,23 +408,29 @@ export function watchDetail(client: NostrClient, row: DiscoverRow, owner: string
 
 export type Target = { ok: true; address: string } | { ok: false; reason: string };
 const relayHint = (r: string | undefined) => r && /^wss?:\/\//.test(r) ? [r] : [];
+export const normalRelay = (r: string) => r.trim().toLowerCase().replace(/\/+$/, '');
+const hintsOf = (...groups: (string | undefined)[][]) => {
+  const out = new Map<string, string>();
+  for (const r of groups.flat().flatMap((x) => relayHint(x))) if (!out.has(normalRelay(r))) out.set(normalRelay(r), r);
+  return [...out.values()].slice(0, 4);
+};
 
 /**
  * What LOAD gets for a discovered module: the naddr of its NIP-5D manifest (35129). A listing (33570) resolves
  * to its nip5d implementation. LOAD fetches it, checks the signature and every file hash, then runs the handshake.
  */
-export function loadTarget(row: Pick<DiscoverRow, 'entry' | 'source'>): Target {
+export function loadTarget(row: Pick<DiscoverRow, 'entry' | 'source'>, writeRelays: readonly string[] = []): Target {
   const { event } = row.entry;
   if (event.kind === kinds.manifest) {
     const d = event.tags.find((t) => t[0] === 'd')?.[1] ?? '';
-    return { ok: true, address: naddrEncode({ kind: kinds.manifest, pubkey: event.pubkey, identifier: d, relays: relayHint(row.source) }) };
+    return { ok: true, address: naddrEncode({ kind: kinds.manifest, pubkey: event.pubkey, identifier: d, relays: hintsOf([...writeRelays], [row.source]) }) };
   }
   if (event.kind !== kinds.module) return { ok: false, reason: 'not a module' };
   const impls = (row.entry.data as { implementations?: { format: string; ref: string; relay?: string }[] }).implementations ?? [];
   const nip5d = supportedImplementations(impls);
   const byAddress = nip5d.map((i) => ({ i, c: parseCoordinate(i.ref) })).find((x) => x.c?.kind === kinds.manifest);
   if (byAddress?.c) {
-    const relays = [...new Set([...relayHint(byAddress.i.relay), ...relayHint(row.source)])];
+    const relays = hintsOf([byAddress.i.relay], [...writeRelays], [row.source]);
     return { ok: true, address: naddrEncode({ kind: kinds.manifest, pubkey: byAddress.c.pubkey, identifier: byAddress.c.d, relays }) };
   }
   if (nip5d.some((i) => i.ref.startsWith('sha256:'))) return { ok: false, reason: 'shared by file hash only: loading that is coming soon' };

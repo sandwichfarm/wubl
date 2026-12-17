@@ -42,7 +42,8 @@
   const view = $derived(m.view);
   const detail = $derived(m.detail);
   const trackName = $derived(store.selectedTrack?.name ?? 'track');
-  const target = $derived(row && m.core && row.group === 'modules' ? m.core.loadTarget(row) : null);
+  // Hints: the author's write relays from the catalogue (a cache hit has no relay of its own).
+  const target = $derived(row && m.core && m.feedDir && row.group === 'modules' ? m.core.loadTarget(row, m.feedDir.writeRelays(row.pubkey)) : null);
   const soon = $derived(row && m.core ? m.core.comingSoon(row.group) : null);
 
   // ---- studio modules this item maps to ---------------------------------------------------------
@@ -116,7 +117,9 @@
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (adding) { adding = null; return; } closeDiscover(); return; }
     if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'd') { e.preventDefault(); e.stopPropagation(); closeDiscover(); return; }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); m.move(e.key === 'ArrowDown' ? 1 : -1); return; }
-    if (e.key === 'Enter' && !typing) { e.preventDefault(); e.stopPropagation(); void add(); return; }
+    // Enter adds only from the list (a row or the window itself), never from a focused button.
+    const onRow = e.target === root || (e.target instanceof HTMLElement && e.target.hasAttribute('data-nostr-discover-row'));
+    if (e.key === 'Enter' && onRow) { e.preventDefault(); e.stopPropagation(); void add(); return; }
     if (e.key === '/' && !typing) { e.preventDefault(); e.stopPropagation(); search?.focus(); return; }
     // Keep studio keys (SPACE, Q W E R, piano keys) out of the studio while this window has focus.
     e.stopPropagation();
@@ -242,7 +245,7 @@
         {/if}
         <p class="fine">Loading still verifies the author's signature and every file hash, as LOAD does today. Discovery only finds; it grants nothing.</p>
       {:else}
-        <p class="fine">Pick something on the left to see who made it and who trusts it.</p>
+        <p class="fine">Pick an item to see who made it and who trusts it.</p>
       {/if}
     </section>
   </div>

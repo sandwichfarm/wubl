@@ -13,7 +13,7 @@ afterEach(() => { for (const x of open.splice(0)) x.close(); });
 function setup(store: Parameters<typeof fakeRelays>[0], owner: string | null, live = false) {
   const relays = fakeRelays(store);
   const c = client(relays.io, owner ?? undefined);
-  const feed = new DiscoverFeed({ client: c, owner, live });
+  const feed = new DiscoverFeed({ client: c, owner, live, quietMs: 30 });
   open.push(feed, c);
   return { relays, c, feed };
 }
@@ -94,6 +94,28 @@ describe('DISCOVER feed', () => {
     expect(feed.view().rows.map((r) => r.title)).toEqual(['Spring']);
   });
 
+  it('settles a live feed once relays go quiet; relays that did not answer count as slow', async () => {
+    const { feed } = setup({ [HUB]: directory(), [OUT_A]: [alice.module('w', 'W')] }, me.pk, true);
+    feed.source = 'following';
+    feed.start();
+    expect(feed.view().progress.done).toBe(false);
+    await until(() => feed.view().progress.done, 'settled');
+    const p = feed.view().progress;
+    expect(p.relays).toBeGreaterThanOrEqual(2);
+    expect(p.answered + p.slow).toBe(p.relays);
+  });
+
+  it('shows one row for a listing and the manifest it points at, and keeps a lone manifest', () => {
+    const { feed } = setup({}, null);
+    const ev = (kind: number, d: string) => ({ kind, pubkey: alice.pk, created_at: now, tags: [['d', d]], content: '', id: d + kind, sig: '' });
+    const listing = { key: `${kinds.module}:${alice.pk}:w`, event: ev(kinds.module, 'w'),
+      data: { family: 'item', title: 'W', implementations: [{ format: 'nip5d', ref: `${kinds.manifest}:${alice.pk}:w` }] } };
+    const manifest = (d: string) => ({ key: `${kinds.manifest}:${alice.pk}:${d}`, event: ev(kinds.manifest, d), data: { family: 'manifest', title: d.toUpperCase() } });
+    [listing, manifest('w'), manifest('z')].forEach((entry, slot) => feed.apply({ type: 'insert', row: { key: entry.key, slot, trust: 0, source: HUB, entry: entry as never } }));
+    expect(feed.view().rows.map((r) => r.title).sort()).toEqual(['W', 'Z']);
+    expect(feed.view().counts.modules).toBe(2);
+  });
+
   it('groups item kinds for the filters', () => {
     expect(groupOf(kinds.manifest)).toBe('modules');
     expect(groupOf(kinds.song)).toBe('songs');
@@ -114,7 +136,8 @@ describe('detail', () => {
     const wob = alice.module('wobble', 'Wobble');
     const coord = `${kinds.module}:${alice.pk}:wobble`;
     const p1 = me.preset('warm wow', coord, { depth: 2 }), p2 = carol.preset('vhs chew', coord, { depth: 0.1 });
-    const store = { [HUB]: [...directory(), alice.writes([OUT_A, OUT_B], now + 1), p1], [OUT_A]: [wob], [OUT_B]: [wob], [OUT_C]: [p2] };
+    // Also on HUB, which is not one of alice's relays: FOUND ON counts only hers.
+    const store = { [HUB]: [...directory(), alice.writes([OUT_A, OUT_B], now + 1), p1, wob], [OUT_A]: [wob], [OUT_B]: [wob], [OUT_C]: [p2] };
     const { feed, c } = setup(store, me.pk);
     feed.source = 'following';
     feed.start();
@@ -144,6 +167,9 @@ describe('actions', () => {
     const n = decode((t as { address: string }).address);
     expect(n.type).toBe('naddr');
     expect(n.data).toMatchObject({ kind: kinds.manifest, pubkey: alice.pk, identifier: 'wobble', relays: [OUT_A] });
+    // A cache hit has no relay: the author's write relays from the catalogue are the hints.
+    const cached = loadTarget({ ...feed.view().rows[0]!, source: 'cache' }, [OUT_B, OUT_B + '/']);
+    expect(decode((cached as { address: string }).address).data).toMatchObject({ relays: [OUT_B] });
   });
 
   it('a hash-only listing and other kinds say why they cannot load', () => {

@@ -39,6 +39,8 @@ export class DiscoverModel {
   private typing: ReturnType<typeof setTimeout> | undefined;
   private closed = false;
 
+  /** The catalogue views of the running feed (write relays for LOAD hints). */
+  get feedDir() { return this.feed?.dir ?? null; }
   get row(): DiscoverRow | null { return this.view.rows.find((r) => r.key === this.selected) ?? null; }
 
   /** Connect to the account's client (or an ownerless one) and start the feed. Call again when the account changes. */
