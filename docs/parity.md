@@ -4,7 +4,7 @@ Every action a person can take in wubl, and the agent tool that does the same. G
 `apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
 Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
 
-263 of 284 actions have a tool; the rest say why not.
+263 of 285 actions have a tool; the rest say why not.
 
 | Area | Action | A person | Agent tool | Note |
 |---|---|---|---|---|
@@ -73,6 +73,7 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Timeline | Set the cue | click the ruler, ← →, HOME | `timeline.cue` |  |
 | Timeline | Seek while playing | click the ruler, markers | `timeline.seek` |  |
 | Timeline | Back to timeline (all) | ↩ BACK TO TIMELINE | `timeline.back_to_timeline` |  |
+| Timeline | Zoom, scroll, overview, follow the playhead | ⌘-wheel / pinch, ⌥-wheel, ⌘= ⌘- ⌘0, FIT, FOLLOW, the overview strip | — | a view of the song, not an edit: the agent reads positions by bar (get_timeline) |
 | Timeline | Back to timeline (one track) | TL badge, menu | `track.back_to_timeline` |  |
 | Tracks | Select a track | click a header | `select` |  |
 | Tracks | Rename | double-click, F2, menu | `track.rename` |  |

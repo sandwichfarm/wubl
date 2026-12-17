@@ -547,6 +547,10 @@ export class Store {
   /** UI only: the automation lanes each track shows (by track id), top to bottom, each a (module, param). A track
    * with no lane open has no key (never an empty list). */
   autoShown = $state.raw<Record<string, AutoSel[]>>({});
+  /** UI only: the timeline's zoom (px per bar, track height; null = fit the pane), whether it follows the playhead,
+   * and where it was scrolled, kept across view switches. Never in the project or undo. */
+  timelineZoom = $state<{ barPx: number | null; trackH: number | null; follow: boolean }>({ barPx: null, trackH: null, follow: true });
+  timelineScroll = { left: 0, top: 0 };
   /** Every param a track's modules declare, then (with `strip`) its strip's (fader, pan, a send per return), for the lane picker. */
   automatable(i: number, strip = false): AutoParam[] {
     const t = this.project.tracks[i];

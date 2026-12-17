@@ -221,6 +221,8 @@
 
     if (mod) {
       // The timeline edits regions with the clip keys (⌘D ⌘C ⌘X ⌘V) when it has focus.
+      // ⌘= ⌘- ⌘0 zoom the timeline (⇧: track height) instead of the page, while it's on screen.
+      if (['Equal', 'Minus', 'Digit0'].includes(e.code) && !e.altKey && L.centre.view === 'timeline' && store.keyHandlers.centre?.(e, null)) { e.preventDefault(); return; }
       if (['d', 'c', 'x', 'v'].includes(k) && store.focus === 'centre' && L.centre.view === 'timeline' && !(k === 'c' && hasSelection())) {
         e.preventDefault();
         store.keyHandlers.centre?.(e, null);
@@ -420,7 +422,7 @@
       if (v === 'deck') return 'pads launch the selected scene · encoders follow the selected track';
       return '←→ module · Q W E R + ↑↓ · drag a title to reorder · ⌥ copies';
     }
-    if (L.centre.view === 'timeline') return store.rec ? 'REC: launches in GROOVE write regions · scenes write markers' : 'ENTER place clip · ⇧ENTER place scene · drag move/trim · ⌥drag copy · right-click menu · L loop';
+    if (L.centre.view === 'timeline') return store.rec ? 'REC: launches in GROOVE write regions · scenes write markers' : 'ENTER place clip · ⇧ENTER place scene · drag move/trim · ⌥drag copy · right-click menu · L loop · ⌘wheel zoom · ⌥wheel height';
     if (L.centre.view === 'tracker') return store.rec ? 'REC: Z row writes · TAB next track · 0 OFF' : 'TAB track · ● to write · ENTER on FX picks';
     if (L.centre.view === 'mix') return '←→ strip · drag faders · drag modules between strips · right-click menu';
     if (L.centre.view === 'record') return store.take ? 'ENTER stop · ENTER twice stops at once · ESC throw the take away' : 'ENTER record · drag the orange edges to trim a take · 1–4 back to the other views';
