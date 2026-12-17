@@ -15,6 +15,7 @@ import TooSmall from './gate/TooSmall.svelte';
 import { untilFits } from './viewport.ts';
 import { agentPanel } from './agent/state.svelte.ts';
 import { setAddressCopies } from './library.ts';
+import { installSettings } from './settings/bind.ts';
 
 // Below the minimum viewport the studio isn't shown, and on a too-small screen it never even starts
 // (no modules, no audio): the gate shows instead. It stays mounted and covers the studio again if the
@@ -34,6 +35,8 @@ const starter = new URLSearchParams(location.search).has('starter');
 const store = new Store(saved ?? (starter ? starterProject() : demoProject()), frames);
 if (!saved && !starter) store.usePreset('ARRANGE');
 (window as unknown as { __wubl: Store }).__wubl = store;
+// Kept settings go back into the studio before anything plays (settings/bind.ts).
+installSettings(store);
 // A save bundles a copy of each module the song loads by address: the one resolved this session, else the one
 // kept here (from an earlier resolve or an opened song file), verified again. See Studio.resolveAddress.
 setAddressCopies((address) => store.studio.addressCopy(address));

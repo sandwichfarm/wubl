@@ -14,6 +14,7 @@ export const KEYMAP: readonly { group: string; keys: string; does: string }[] = 
   { group: 'ANYWHERE', keys: '⇧1 – ⇧5', does: 'Layout: compose · track · arrange · mix + deck · mix (then your own)' },
   { group: 'ANYWHERE', keys: '` / ⇧`', does: 'Next / previous pane (orange line = focus)' },
   { group: 'ANYWHERE', keys: '/  or ⌘K', does: 'Find any command, module, track, clip or view' },
+  { group: 'ANYWHERE', keys: '⌘,', does: 'Settings: every preference in one place (right-click a control for its own)' },
   { group: 'ANYWHERE', keys: 'Q W E R + ↑/↓', does: 'Turn the selected module’s encoders (SHIFT fine)' },
   { group: 'ANYWHERE', keys: 'TAB / ⇧TAB', does: 'Next / previous parameter page (tracker: next track)' },
   { group: 'ANYWHERE', keys: 'Z S X D C V G B H N J M ,', does: 'Play notes · with REC on, write at the editor cursor' },

@@ -4,7 +4,7 @@ Every action a person can take in wubl, and the agent tool that does the same. G
 `apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
 Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
 
-263 of 285 actions have a tool; the rest say why not.
+266 of 292 actions have a tool; the rest say why not.
 
 | Area | Action | A person | Agent tool | Note |
 |---|---|---|---|---|
@@ -288,6 +288,13 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Context | Note a decision and its reason | BRIEF › add a note | `brief.note` |  |
 | Context | Name a motif to keep | remembering it | `brief.motif` |  |
 | Context | Lock a track, clip, module or param from agents | BRIEF › LOCKED FROM AGENTS | — | locks are the musician's; an agent reads them (brief get) and can't change them |
+| Settings | See the settings and their values | SETTINGS (⚙, ⌘,) | `settings.list` |  |
+| Settings | Read one setting | SETTINGS, the control in context | `settings.get` |  |
+| Settings | Change a working default (count-in, metronome, horizon, keyboard octave and velocity) | SETTINGS, the control in context | `settings.set` |  |
+| Settings | Change the agent's own limits, connections, keys or the sound policy | SETTINGS › Agent, Connect, Sound | — | the musician's permission to give: agents may read the agent's limits, and do not see the sound policy |
+| Settings | Put back a change an agent made to a setting | SETTINGS › REVERT | — | the musician's check on the agent |
+| Settings | Export or import settings | SETTINGS › EXPORT / IMPORT | — | a file on the musician's machine |
+| Settings | Reset pane sizes, forget saved layouts | SETTINGS › Layout | — | the musician's screen |
 | Context | Pick what the agent may do (suggest, assist, collaborate, autopilot) | AGENT › mode | — | the musician's permission to give |
 | Variants | Save a variant | PROJECTS › SAVE VERSION | `variant.save` |  |
 | Variants | Restore a variant | BRIEF › VARIANTS › RESTORE | `variant.restore` |  |
