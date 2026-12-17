@@ -35,6 +35,7 @@ export const KEYMAP: readonly { group: string; keys: string; does: string }[] = 
   { group: 'ANYWHERE', keys: '⇧R', does: 'Arm / disarm the selected track; then ● + launch an empty cell records a take' },
   { group: 'ANYWHERE', keys: '⌘O / ⌘⌥N', does: 'Projects: open, search by name or tag, duplicate, rename, delete / start a new project' },
   { group: 'ANYWHERE', keys: '⌘⇧I', does: 'Project info: title, authors, tags, about, and what the song says about itself' },
+  { group: 'ANYWHERE', keys: '⌘⇧P', does: 'Publish: see what of this song isn’t out yet, then send it to your relays and servers' },
   { group: 'GROOVE', keys: 'ARROWS · ENTER', does: 'Move · launch the clip, or make one in an empty slot' },
   { group: 'GROOVE', keys: '⇧ENTER · BACKSPACE', does: 'Launch the scene · delete the clip' },
   { group: 'GROOVE', keys: 'LAUNCH WHILE STOPPED', does: 'Plays only GROOVE (the song waits) · +SONG brings it in under the clip · stopping the last clip stops' },

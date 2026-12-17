@@ -16,6 +16,8 @@
   import SignIn from './SignIn.svelte';
   import { account, signInUi, openSignIn, closeSignIn, restoreAccount } from '../nostr/account.svelte.ts';
   import { discoverUi, toggleDiscover } from '../nostr/discover.svelte.ts';
+  import { publishing } from '../nostr/publishing.svelte.ts';
+  import StateGlyph from './StateGlyph.svelte';
 
   let { store, onopen, onsavefile, onsaveversion, oncopy, onexport, onprojects, onexportdialog, onimport, oninfo }: {
     store: Store; onopen: () => void; onsavefile: (o?: { conversations?: boolean }) => void; onsaveversion: () => void; oncopy: () => void; onexport: (mode: 'song' | 'scene' | 'scenes') => void;
@@ -27,6 +29,8 @@
   const beat = $derived(store.tick === null ? -1 : Math.floor(store.tick / PPQ) % 4);
   const lq = $derived(LAUNCH_QUANTA.findIndex((q) => q.ticks === store.project.launchQuantum));
   const lqLabel = $derived(LAUNCH_QUANTA[lq]?.label ?? `${store.project.launchQuantum}t`);
+  /** Drafts and changes the open song has that are not out yet (0 when signed out). */
+  const toPublish = $derived(publishing.plan?.rollup.toPublish ?? 0);
   const SAVE_TITLE = { saved: 'saved into the project', pending: 'changes not yet written (the autosave runs in a moment)', off: 'not kept as a project: open PROJECTS (⌘O) to keep it' } as const;
 
   function layoutItems(): MenuItem[] {
@@ -67,6 +71,7 @@
       ] },
       { label: 'Projects…', hint: '⌘O', run: onprojects },
       { label: 'Discover…', hint: '⌘⇧D', run: toggleDiscover },
+      { label: 'Publish…', hint: '⌘⇧P', title: 'see what of this song is not out yet, then send it to your relays and servers', run: () => publishing.openPublish() },
       { label: 'Recent', sub: () => [
         ...(others.length ? others.map((p) => ({ label: p.name, hint: when(p.updated), run: () => void openProject(store, p.id).catch(fail) })) : [{ label: 'no other projects yet', note: true }]),
         { label: '', sep: true },
@@ -161,8 +166,11 @@
     <button class="btn" onclick={() => (store.finder = true)}>/<span class="fw">&nbsp;FIND</span></button>
     <!-- FILE carries the open project's name and whether it is saved. -->
     <Menu {store} id="file" label="FILE" items={fileItems} align="right" aria={`FILE · ${store.project.name}`} title={`${store.project.name} · ${SAVE_TITLE[store.saveState]}`} onopen={loadRecent}>
-      {#snippet trigger()}<span class="save {store.saveState}" data-save-state={store.saveState}></span><span class="pname">{store.project.name || 'untitled'}</span>{/snippet}
+      {#snippet trigger()}<span class="save {store.saveState}" data-save-state={store.saveState}></span><span class="pname" class:pn={!!toPublish}>{store.project.name || 'untitled'}</span>{#if publishing.plan && !toPublish}<span class="pglyph" title={`nostr: ${publishing.plan.rollup.state}`} data-nostr-rollup={publishing.plan.rollup.state}><StateGlyph state={publishing.plan.rollup.state} size={10} /></span>{/if}{/snippet}
     </Menu>
+    {#if publishing.plan && toPublish}
+      <button class="topub" title={`${store.project.name} · ${toPublish} not published yet: review and publish (⌘⇧P)`} onclick={() => publishing.openPublish()} data-nostr-to-publish={toPublish}><StateGlyph state={publishing.plan.rollup.state} size={10} />{toPublish}<span class="tl">&nbsp;TO PUBLISH</span></button>
+    {/if}
     <button class="btn hot" disabled={store.exportProgress !== null} onclick={onexportdialog}>
       {store.exportProgress === null ? 'EXPORT' : `${Math.round(store.exportProgress * 100)}%`}
     </button>
@@ -230,6 +238,13 @@
   .save { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; background: var(--green); }
   .save.pending { background: var(--yellow); }
   .save.off { background: transparent; box-shadow: inset 0 0 0 1px var(--muted); }
+  .pglyph { display: inline-flex; align-items: center; margin-left: 4px; }
+  .topub { align-self: center; height: 22px; padding: 0 6px; border: 1px solid var(--orange); border-radius: 3px; background: none; color: var(--orange); font: 800 9px var(--mono); letter-spacing: 0.06em; cursor: pointer; white-space: nowrap; }
+  .topub:hover { background: color-mix(in srgb, var(--orange) 16%, transparent); }
+  .topub { display: inline-flex; align-items: center; gap: 4px; }
+  /* The header has no spare room (measured signed in): below 1900 the chip keeps its glyph and count and stands in for the project name (on hover and atop FILE); with nothing to publish the glyph sits beside the name above 1600. */
+  @media (max-width: 1899px) { .topub .tl { display: none; } .pname.pn { display: none; } }
+  @media (max-width: 1600px) { .pname.pn { display: none; } .pglyph { display: none; } .topub { padding: 0 4px; } }
   .pname { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; }
   /* Measured (with HISTORY and the MIDI chip): the full header needs ~1600 px, the first compaction ~1440, the second ~1294; the third (FIND and HISTORY as icons) fits the 1180 minimum. */
   @media (max-width: 1600px) { header :global(.chip) { padding: 0 6px; } nav button { padding: 0 6px; } .beats { display: none; } }

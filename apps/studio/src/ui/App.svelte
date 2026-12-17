@@ -44,6 +44,7 @@
   import { edit, hasSelection, MOD, saveSelection } from './clipboard.ts';
   import Settings from './Settings.svelte';
   import { discoverUi, toggleDiscover } from '../nostr/discover.svelte.ts';
+  import { initPublishing, publishing } from '../nostr/publishing.svelte.ts';
   import { openSettings, settings, settingsRev } from '../settings/live.svelte.ts';
   import { setShellHooks } from '../settings/bind.ts';
   import { hasValue } from '../settings/types.ts';
@@ -53,6 +54,9 @@
   let fileInput: HTMLInputElement;
   let sampleInput: HTMLInputElement;
   $effect(() => { if (sampleInput) registerPicker(sampleInput); });
+  // Publishing: starts with a signed-in account; prompts turn into a toast while the transport plays or records.
+  $effect(() => initPublishing({ project: () => store.project, busy: () => store.playing || store.openTakes.length > 0 }));
+  const togglePublish = () => { if (publishing.publishOpen) publishing.closePublish(); else publishing.openPublish(); };
   let projectsOpen = $state(false);
   let infoOpen = $state(false);
   let exportOpen = $state(false);
@@ -242,6 +246,8 @@
     if (mod) {
       // ⌘⇧D: DISCOVER (before the timeline's clip keys and ⌘D duplicate).
       if (e.shiftKey && e.code === 'KeyD' && !e.altKey) { e.preventDefault(); toggleDiscover(); return; }
+      // ⌘⇧P: PUBLISH review.
+      if (e.shiftKey && e.code === 'KeyP' && !e.altKey) { e.preventDefault(); togglePublish(); return; }
       // The timeline edits regions with the clip keys (⌘D ⌘C ⌘X ⌘V) when it has focus.
       // ⌘= ⌘- ⌘0 zoom the timeline (⇧: track height) instead of the page, while it's on screen.
       if (['Equal', 'Minus', 'Digit0'].includes(e.code) && !e.altKey && L.centre.view === 'timeline' && store.keyHandlers.centre?.(e, null)) { e.preventDefault(); return; }
@@ -574,6 +580,7 @@
     { group: 'FILE', label: 'Export song as WAV', run: () => void exportWav('song') },
     { group: 'FILE', label: 'Export selected scene', run: () => void exportWav('scene') },
     { group: 'FILE', label: 'Discover modules, presets and songs…', keys: '⌘⇧D', run: toggleDiscover },
+    { group: 'FILE', label: 'Publish… (review what isn’t out yet)', keys: '⌘⇧P', run: () => publishing.openPublish() },
     { group: 'SETTINGS', label: 'Settings…', keys: '⌘,', run: () => openSettings() },
     ...settings.registry.all().filter((x) => settings.available(x.id)).map((x) => ({ group: 'SETTINGS', label: `${x.section.title} › ${x.def.label}`, run: () => openSettings(x.id) })),
     ...(store.hello(store.selectedDevice)?.surface ? [{ group: 'MODULE', label: `Open ${store.hello(store.selectedDevice)!.name} in a window`, run: () => store.openWindow(store.selectedDevice!.id) }] : []),
@@ -585,6 +592,9 @@
   {#if store.help}<Help onclose={() => (store.help = false)} {store} />{/if}
   {#if settingsRev.open}<Settings {store} />{/if}
   {#if discoverUi.open}{#await import('./Discover.svelte') then D}<D.default {store} />{/await}{/if}
+  {#if publishing.publishOpen}{#await import('./Publish.svelte') then P}<P.default />{/await}{/if}
+  {#if publishing.progressJobId}{#await import('./PublishProgress.svelte') then P}<P.default />{/await}{/if}
+  {#if publishing.batch || publishing.review || publishing.queue.jobs.some((j) => j.stage === 'signing')}{#await import('./SignerPrompt.svelte') then P}<P.default />{/await}{/if}
 </div>
 
 <style>
