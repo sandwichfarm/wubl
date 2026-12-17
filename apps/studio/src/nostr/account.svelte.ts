@@ -42,6 +42,10 @@ export interface AccountState {
   profile: Profile;
   writeRelays: string[];
   servers: string[];
+  /** The lookup of the account's own lists (kinds 0, 10002, 10063) ended: every relay asked answered, failed or timed out. */
+  listsSettled: boolean;
+  /** Relays that answered that lookup to the end (EOSE): a list not found there is missing, not late. */
+  listsAnswered: string[];
   /** Contacts in the account's kind 3 list, or null before it is seen. */
   follows: number | null;
 }
@@ -49,7 +53,7 @@ export interface AccountState {
 export const account: AccountState = $state({
   status: 'idle', pubkey: null, npub: null, method: null, methodLabel: '', readOnly: false, locked: false,
   desktop: false, rows: [], others: [], screen: { name: 'list' }, pairing: null, busy: false, error: null,
-  profile: {}, writeRelays: [], servers: [], follows: null,
+  profile: {}, writeRelays: [], servers: [], listsSettled: false, listsAnswered: [], follows: null,
 });
 
 /** Whether the SignIn dialog is open. Header owns the dialog; anything may open it. */
@@ -102,6 +106,7 @@ async function sync(s: Sigport, st: SigportState) {
   if (changed) {
     resetClient();
     account.profile = {}; account.writeRelays = []; account.servers = []; account.follows = null; account.npub = null;
+    account.listsSettled = false; account.listsAnswered = [];
     if (pubkey) {
       const npub = (await import('nostr-tools/nip19')).npubEncode(pubkey);
       if (account.pubkey === pubkey) account.npub = npub;
@@ -235,6 +240,17 @@ export async function info() {
   };
   const contacts = { filters: [{ kinds: [kinds.follows], authors: [pubkey], limit: 1 }] };
   read();
-  const subs = [query, contacts].map(q => e.client.discover(q).subscribe({ next: read, error: () => {} }));
+  // The lists lookup is finite (no live tail): it asks the bootstrap relays and, once the 10002 is in, the account's
+  // write relays, then completes. Which relays answered, and that it ended, tell "no list" apart from "not yet".
+  const settle = () => { if (clientFor === pubkey) account.listsSettled = true; };
+  const lists = e.client.discover(query).subscribe({
+    next: change => {
+      if (change.type === 'relay' && change.phase === 'results' && change.outcome === 'eose' && clientFor === pubkey
+        && !account.listsAnswered.includes(change.relay)) account.listsAnswered = [...account.listsAnswered, change.relay];
+      read();
+    },
+    error: settle, complete: settle,
+  });
+  const subs = [lists, e.client.discover(contacts).subscribe({ next: read, error: () => {} })];
   stopInfo = () => subs.forEach(x => x.unsubscribe());
 }

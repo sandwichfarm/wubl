@@ -204,14 +204,14 @@ const relays = [relayA, relayB];
 
 const profile = (p, extra = {}) => p.sign({ kind: 0, tags: [], content: JSON.stringify({ name: p.name, ...extra }) });
 // Pictures: alice's loads (a PNG fulfilled by page.route, never the network); bob's answers 404, so he gets initials.
-const PICS = { alice: 'https://img.wubl.test/alice.png', bob: 'https://img.wubl.test/bob.png' };
+const PICS = { alice: 'https://img.wubl.test/alice.png', bob: 'https://img.wubl.test/bob.png', me: 'https://img.wubl.test/tester.png' };
 const ALICE_DISPLAY = 'Alice Liddell';
 const writes = (p, urls) => p.sign({ kind: 10002, tags: urls.map((u) => ['r', u, 'write']), content: '' });
 const seed = (r, ...events) => { for (const e of events) r.store(e); };
 const listing = (p, spec) => { const { pubkey, ...u } = item(p.pk, spec, now() - 120); return p.sign(u); };
 // Directory (profiles, relay lists, follows) on both relays; each author's works only on their own relay.
 for (const r of relays) {
-  seed(r, profile(me), profile(alice, { display_name: ALICE_DISPLAY, picture: PICS.alice }), profile(bob, { picture: PICS.bob }),
+  seed(r, profile(me, { picture: PICS.me }), profile(alice, { display_name: ALICE_DISPLAY, picture: PICS.alice }), profile(bob, { picture: PICS.bob }),
     writes(me, [relayA.url, relayB.url]),
     me.sign({ kind: 10063, tags: [['server', blossomA.url], ['server', blossomB.url]], content: '' }),
     me.sign({ kind: 3, tags: [['p', alice.pk], ['p', bob.pk]], content: '' }),
@@ -280,7 +280,7 @@ const newContext = async (dpr = 2, { stallMs = 0 } = {}) => {
   await fence(ctx);
   await ctx.addInitScript((s) => { try { if (!localStorage.getItem(s.key)) localStorage.setItem(s.key, s.value); } catch { /* sandboxed module frames have no storage */ } }, settingsFor(me.pk));
   // Kind 0 pictures are https URLs: fulfilled here (alice: a PNG; anything else: 404). Registered after the fence, so it wins.
-  await ctx.route('https://img.wubl.test/**', (r) => { pictureGets.push(r.request().url()); return r.request().url() === PICS.alice
+  await ctx.route('https://img.wubl.test/**', (r) => { pictureGets.push(r.request().url()); return [PICS.alice, PICS.me].includes(r.request().url())
     ? r.fulfill({ status: 200, contentType: 'image/png', body: avatarPng }) : r.fulfill({ status: 404, body: '' }); });
   await ctx.addInitScript((o) => { try { localStorage.setItem('wubl:e2e:pairing-relays', JSON.stringify(o.relays)); if (o.stallMs) localStorage.setItem('wubl:e2e:blossom-stall-ms', String(o.stallMs)); } catch { /* sandboxed frames */ } }, { relays: [relayA.url], stallMs });
   return ctx;
@@ -365,7 +365,7 @@ try {
       await until(page, () => document.querySelector('[data-nostr-account]')?.textContent?.includes('tester'), null, 10000));
     await page.locator('[data-nostr-targets-toggle]').click();
     const targets = await page.locator('[data-nostr-targets]').innerText();
-    check('web: RELAYS & SERVERS lists only the local relays and servers', [relayA.url, relayB.url, blossomA.url, blossomB.url].every((u) => targets.includes(u.replace(/\/$/, ''))) && !/damus|primal|nos\.lol|satellite/.test(targets), targets.replace(/\s+/g, ' ').slice(0, 160));
+    check('web: RELAYS & SERVERS lists only the local relays and servers', [relayA.url, relayB.url, blossomA.url, blossomB.url].every((u) => targets.includes(u.replace(/\/$/, ''))) && !/damus|primal|nos\.lol|satellite|nostr\.download|blssm|hzrd149/.test(targets), targets.replace(/\s+/g, ' ').slice(0, 160));
     await page.locator('[data-nostr-close]').first().click();
   });
 
@@ -480,6 +480,23 @@ try {
     await page.keyboard.press('Escape');
   });
 
+  // ------------------------------------------------------------ the header at five widths (signed in, an avatar, N TO PUBLISH)
+  await step('header compaction screenshots', async () => {
+    await until(page, () => !!document.querySelector('[data-nostr-account-button] img'), null, 10000);
+    const files = [[1366, '24'], [1440, '25'], [1600, '26'], [1800, '27'], [1920, '28']];
+    const fits = [];
+    for (const [w, n] of files) {
+      await page.setViewportSize({ width: w, height: 900 });
+      await page.waitForTimeout(300);
+      const box = await page.evaluate(() => { const h = document.querySelector('header'); const r = h.getBoundingClientRect(); return { h: Math.ceil(r.height), over: h.scrollWidth - h.clientWidth }; });
+      fits.push(`${w}: ${box.over > 0 ? 'overflows ' + box.over + 'px' : 'fits'}`);
+      await shot(page, `${n}-header-${w}.png`, { clip: { x: 0, y: 0, width: w, height: box.h } });
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(300);
+    check('the header fits at 1366, 1440, 1600, 1800 and 1920 (signed in, avatar, TO PUBLISH)', fits.every((f) => f.endsWith('fits')), fits.join('; '));
+  });
+
   // ------------------------------------------------------------ the publish window, DRY RUN, the batch signer
   let songName = null;
   await step('publish window', async () => {
@@ -511,7 +528,7 @@ try {
     check('PUBLISH lists the song and its parts as drafts, ticked', rows >= 4 && (await page.locator('[data-nostr-ticked="true"]').count()) >= 4, `${rows} rows`);
     check('parts the song names are locked while the song is ticked', locked >= 1, `${locked} locked`);
     const targets = await page.locator('[data-nostr-publish-targets]').innerText().catch(() => '');
-    check('PUBLISH sends to the local relays and servers only', !/damus|primal|nos\.lol|satellite/.test(targets), targets.replace(/\s+/g, ' ').slice(0, 120));
+    check('PUBLISH sends to the local relays and servers only', !/damus|primal|nos\.lol|satellite|nostr\.download|blssm|hzrd149/.test(targets), targets.replace(/\s+/g, ' ').slice(0, 120));
     await shot(page, '08-publish-review.png');
     await page.locator('[data-nostr-dry-run]').click();
     await page.locator('[data-nostr-dry-events]').waitFor();

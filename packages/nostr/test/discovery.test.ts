@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NEVER, Subject, concat, firstValueFrom, lastValueFrom, of, throwError, toArray, type Observable } from 'rxjs';
 import {
-  browse, Catalog, coordinate, crate, deletion, follows, kinds, NostrClient, parseEvent, reaction,
+  authorInfo, browse, Catalog, coordinate, crate, deletion, follows, kinds, NostrClient, parseEvent, reaction,
   relayList, relaySet, Settings, type ClientOptions, type FeedChange, type RelayIO,
 } from '../src/index.ts';
 import { planReads } from '../src/routing.ts';
@@ -191,6 +191,16 @@ describe('outbox and curation', () => {
       [remote]: [alice.sign(follows(alice.pk, [bob.pk]))] });
     const c = client(f.io, { owner: alice.pk, settings: { relays: [hub], maxRelays: 1 } });
     expect(ids(await collect(c.discover(browse(), { sources: ['following'] })))).toEqual([sample.id]);
+  });
+
+  it('reads an account\u2019s Blossom list (10063) held only on its write relay, and reports which relays answered', async () => {
+    const servers = alice.sign({ kind: kinds.servers, pubkey: alice.pk, created_at: now, content: '', tags: [['server', 'https://blossom.example']] });
+    const f = fakeRelay({ [hub]: [alice.sign(relayList(alice.pk, { read: [], write: [remote] }))], [remote]: [servers] });
+    const c = client(f.io, { owner: alice.pk, settings: { relays: [hub] } });
+    const trace = await collect(c.discover(authorInfo([alice.pk])));
+    expect(ids(trace)).toContain(servers.id);
+    const answered = trace.flatMap(x => x.type === 'relay' && x.phase === 'results' && x.outcome === 'eose' ? [x.relay] : []);
+    expect(answered).toEqual(expect.arrayContaining([hub, remote]));
   });
 
   it('lets a verified outbox replace bootstrap when limited to one relay', async () => {

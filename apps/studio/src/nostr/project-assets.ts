@@ -314,10 +314,10 @@ export function idbNostrKV(name = 'wubl-nostr'): KV {
 }
 
 /**
- * Blossom servers used when the account has no server list (kind 10063). A decision for the lead: public servers
- * that accept BUD-11 uploads; people override them by publishing their own list.
+ * Blossom servers used only when the signed-in account has no server list (kind 10063); an account that publishes
+ * its own list uploads only there.
  */
-export const DEFAULT_BLOSSOM = ['https://blossom.primal.net', 'https://cdn.satellite.earth'] as const;
+export const DEFAULT_BLOSSOM = ['https://blossom.primal.net', 'https://nostr.download', 'https://blssm.us', 'https://cdn.hzrd149.com'] as const;
 
 const norm = (urls: readonly string[]) => [...new Set(urls.map(u => u.trim()).filter(Boolean))];
 

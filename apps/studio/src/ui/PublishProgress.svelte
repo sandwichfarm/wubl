@@ -5,7 +5,7 @@
    */
   import { untrack } from 'svelte';
   import { publishing } from '../nostr/publishing.svelte.ts';
-  import { isFinished } from '../nostr/derive.ts';
+  import { fallbackNote, isFinished } from '../nostr/derive.ts';
   import StateGlyph from './StateGlyph.svelte';
 
   const job = $derived(publishing.progressJob);
@@ -78,7 +78,7 @@
     {/if}
     {#if job.fallback}
       <div class="why" data-nostr-progress-fallback={[job.fallback.relays ? 'relays' : '', job.fallback.servers ? 'servers' : ''].filter(Boolean).join(' ')}>
-        <span>Your {job.fallback.relays && job.fallback.servers ? 'relay and Blossom lists' : job.fallback.relays ? 'relay list' : 'Blossom list'} did not load in time, so this goes to the {job.fallback.relays && job.fallback.servers ? 'bootstrap relays and default servers' : job.fallback.relays ? 'bootstrap relays' : 'default servers'}.</span>
+        <span>{fallbackNote(job.fallback)}</span>
       </div>
     {/if}
     {#if job.error}<div class="why err" role="alert">{job.error}</div>{/if}

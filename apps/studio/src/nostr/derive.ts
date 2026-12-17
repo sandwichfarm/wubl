@@ -294,3 +294,14 @@ export function moduleKeys(kind: string, parents: readonly string[] = []): strin
   const own = [kind, ...parents].flatMap(k => { const h = LOCAL.exec(k)?.[1]; return h ? [assetKey.module(h)] : []; });
   return [...new Set([...(root ? [assetKey.module(root)] : []), ...own])];
 }
+
+/**
+ * The Progress window's note for a job that used the bootstrap relays / default Blossom servers: one sentence per list,
+ * saying whether the account has no such list or it did not load in time (`true`: a job saved before the reason was kept).
+ */
+export function fallbackNote(f: { relays?: 'absent' | 'timeout' | true; servers?: 'absent' | 'timeout' | true } | undefined): string {
+  const one = (reason: 'absent' | 'timeout' | true | undefined, list: string, used: string) => !reason ? ''
+    : reason === 'absent' ? `You have no ${list}, so this goes to the ${used}.` : `Your ${list} did not load in time, so this goes to the ${used}.`;
+  return [one(f?.relays, 'relay list (kind 10002)', 'bootstrap relays'), one(f?.servers, 'Blossom server list (kind 10063)', 'default Blossom servers')]
+    .filter(Boolean).join(' ');
+}

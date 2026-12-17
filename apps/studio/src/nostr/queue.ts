@@ -30,9 +30,15 @@ export type BatchDecision = 'sign' | 'later' | 'cancel';
 export interface Targets {
   relays: string[];
   servers: string[];
-  /** Which lists were not the account's own (10002 / 10063 not loaded): bootstrap relays / default servers were used. */
-  fallback?: { relays?: boolean; servers?: boolean };
+  /** Which lists were not the account's own, so bootstrap relays / default servers were used. */
+  fallback?: Fallback;
 }
+/**
+ * Why a list fell back: `absent` the account has none (the lookup answered without one); `timeout` it did not load in
+ * time (maybe it exists). `true` is a job persisted before the reason was kept, read as `timeout`.
+ */
+export type FallbackReason = 'absent' | 'timeout' | true;
+export interface Fallback { relays?: FallbackReason; servers?: FallbackReason }
 
 export interface QueueDeps {
   owner: string;
@@ -102,7 +108,7 @@ export interface Job {
   /** Targets are resolved when the job first runs; until then `relays` and `servers` are empty. */
   targetsResolved?: boolean;
   /** Set when the account's own relay / server lists were not there and the defaults were used. */
-  fallback?: { relays?: boolean; servers?: boolean };
+  fallback?: Fallback;
   /** Why the job is paused, when the person did not pause it. */
   pausedBy?: 'sign-out';
   error?: string;
@@ -390,19 +396,39 @@ export class PublishQueue implements Readable<QueueState> {
     });
   }
 
-  /** Relays and Blossom servers are chosen when the job first runs, not when it was queued. Kept for retries. */
+  /**
+   * Relays and Blossom servers are chosen when the job first runs, not when it was queued, and kept for retries. A job
+   * that fell back asks again on every run (retry, reload): once the account's own list is there, the fallback targets
+   * that have not taken anything are dropped for the account's own (what they did take stays on record).
+   */
   private async resolveTargets(job: Job, signal: AbortSignal) {
-    if (job.targetsResolved) return;
+    if (job.targetsResolved && !job.fallback?.relays && !job.fallback?.servers) return;
     const targets = await this.deps.targets(signal);
     signal.throwIfAborted();
+    const first = !job.targetsResolved;
+    const relink = { relays: first || (!!job.fallback?.relays && !targets.fallback?.relays), servers: first || (!!job.fallback?.servers && !targets.fallback?.servers) };
+    if (!relink.relays && !relink.servers) return;
     this.change(job, j => {
-      j.relays = [...targets.relays]; j.servers = [...targets.servers];
-      for (const e of j.entries) e.relays = Object.fromEntries(j.relays.map(r => [r, e.relays[r] ?? { status: 'pending' as const, attempts: 0 }]));
-      // A NIP-5D manifest names the Blossom servers its blobs are fetched from: this job's servers. Only unsigned
-      // templates change, and an entry's contentHash is the asset's, so this never shows as MODIFIED.
-      for (const e of j.entries) if (!e.signed && e.template.kind === 35129) e.template = withServers(e.template, j.servers);
-      for (const f of j.files) f.servers = Object.fromEntries(j.servers.map(s => [s, f.servers[s] ?? { status: 'pending' as const }]));
-      j.fallback = targets.fallback?.relays || targets.fallback?.servers ? { ...targets.fallback } : undefined;
+      if (relink.relays) {
+        j.relays = [...targets.relays];
+        for (const e of j.entries) e.relays = Object.fromEntries([
+          ...Object.entries(e.relays).filter(([r, v]) => relayOk(v.status) && !j.relays.includes(r)),
+          ...j.relays.map(r => [r, e.relays[r] ?? { status: 'pending' as const, attempts: 0 }] as const)]);
+      }
+      if (relink.servers) {
+        j.servers = [...targets.servers];
+        // A NIP-5D manifest names the Blossom servers its blobs are fetched from: this job's servers. Only unsigned
+        // templates change, and an entry's contentHash is the asset's, so this never shows as MODIFIED.
+        for (const e of j.entries) if (!e.signed && e.template.kind === 35129) e.template = withServers(e.template, j.servers);
+        for (const f of j.files) f.servers = Object.fromEntries([
+          ...Object.entries(f.servers).filter(([s, v]) => serverOk(v.status) && !j.servers.includes(s)),
+          ...j.servers.map(s => [s, f.servers[s] ?? { status: 'pending' as const }] as const)]);
+      }
+      const fallback: Fallback = {
+        ...(relink.relays ? targets.fallback?.relays ? { relays: targets.fallback.relays } : {} : j.fallback?.relays ? { relays: j.fallback.relays } : {}),
+        ...(relink.servers ? targets.fallback?.servers ? { servers: targets.fallback.servers } : {} : j.fallback?.servers ? { servers: j.fallback.servers } : {}),
+      };
+      j.fallback = fallback.relays || fallback.servers ? fallback : undefined;
       j.targetsResolved = true;
     });
   }
@@ -670,12 +696,38 @@ export class RateMeter {
 
 export { formatRate } from './store.ts';
 
-export interface TargetLists { relays: readonly string[]; servers: readonly string[] }
+export interface TargetLists {
+  relays: readonly string[];
+  servers: readonly string[];
+  /** The account lookup (kinds 0/10002/10063 on the bootstrap and the account's write relays) finished. */
+  settled?: boolean;
+  /** Relays that answered that lookup to the end (EOSE), so a list missing there is missing, not late. */
+  answered?: readonly string[];
+}
+
+export type ListState = 'found' | 'absent' | 'pending' | 'unknown';
+const relayKey = (u: string) => u.trim().toLowerCase().replace(/\/+$/, '');
 
 /**
- * Targets at send time: wait (until `timeoutMs` after the resolver was made) for the account's relay list (10002) and Blossom
- * list (10063) to arrive, then use them; whatever is still missing falls back (bootstrap relays, default servers) and
- * is flagged so the Progress window can say so.
+ * Whether the account's relay list (10002) and Blossom list (10063) are there, known to be missing, still loading, or
+ * unknowable (the lookup ended but no relay answered). Missing needs the whole lookup to have ended: a 10002 may come
+ * from any relay asked, and a 10063 is only called missing if one of the account's own write relays answered (it may be
+ * kept only there); with no 10002, if any relay answered.
+ */
+export function listStates(l: TargetLists): { relays: ListState; servers: ListState } {
+  const answered = new Set((l.answered ?? []).map(relayKey));
+  const relays: ListState = l.relays.length ? 'found' : !l.settled ? 'pending' : answered.size ? 'absent' : 'unknown';
+  const servers: ListState = l.servers.length ? 'found' : !l.settled ? 'pending'
+    : relays === 'found' ? l.relays.some(r => answered.has(relayKey(r))) ? 'absent' : 'unknown'
+    : relays;
+  return { relays, servers };
+}
+
+/**
+ * Targets at send time: wait (until `timeoutMs` after the resolver was made, i.e. from sign-in) until the account's
+ * relay list (10002) and Blossom list (10063) are each either found or known to be missing, then use them. A missing
+ * list falls back (bootstrap relays, default servers) as `absent`; one still unknown at the deadline falls back as
+ * `timeout`. Both are flagged so the Progress window can say which.
  */
 export function targetResolver(o: {
   lists(): TargetLists;
@@ -687,13 +739,15 @@ export function targetResolver(o: {
 }): (signal?: AbortSignal) => Promise<Targets> {
   const clock = o.clock ?? realClock;
   // The wait counts from the session start (the lists load from sign-in on), not from the first PUBLISH.
-  const end = clock.now() + (o.timeoutMs ?? 4000);
+  const end = clock.now() + (o.timeoutMs ?? 15_000);
   return async signal => {
-    const ready = () => { const l = o.lists(); return l.relays.length > 0 && l.servers.length > 0; };
-    while (!ready() && clock.now() < end) await clock.sleep(o.pollMs ?? 100, signal);
+    const open = () => { const s = listStates(o.lists()); return s.relays === 'pending' || s.servers === 'pending'; };
+    while (open() && clock.now() < end) await clock.sleep(o.pollMs ?? 100, signal);
     const lists = o.lists();
+    const states = listStates(lists);
     const t = o.resolve(lists);
-    const fallback = { relays: !lists.relays.length, servers: !lists.servers.length };
+    const why = (s: ListState): FallbackReason | undefined => s === 'found' ? undefined : s === 'absent' ? 'absent' : 'timeout';
+    const fallback: Fallback = { ...(why(states.relays) ? { relays: why(states.relays) } : {}), ...(why(states.servers) ? { servers: why(states.servers) } : {}) };
     return { relays: t.relays, servers: t.servers, ...(fallback.relays || fallback.servers ? { fallback } : {}) };
   };
 }

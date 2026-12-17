@@ -1,9 +1,10 @@
 import './nostr/no-network.ts';
 import { describe, expect, it } from 'vitest';
-import { resolveTargets } from '../src/nostr/project-assets.ts';
-import { formatRate, RateMeter, targetResolver } from '../src/nostr/queue.ts';
+import { DEFAULT_BLOSSOM, resolveTargets } from '../src/nostr/project-assets.ts';
+import { formatRate, listStates, RateMeter, targetResolver } from '../src/nostr/queue.ts';
+import { fallbackNote } from '../src/nostr/derive.ts';
 import type { Clock } from '../src/nostr/store.ts';
-import { fakeSigner, harness, testAsset, timeline, until, RELAY_A, RELAY_B, SERVER_S } from './nostr/fakes.ts';
+import { fakeSigner, harness, testAsset, timeline, until, RELAY_A, RELAY_B, RELAY_C, SERVER_S, SERVER_T } from './nostr/fakes.ts';
 
 const song = (deps: string[], files = ['{"bpm":82}']) => testAsset('song', 'song:tram', files, deps);
 const manual = (start = 0) => { let now = start; const clock: Clock = { now: () => now, sleep: async ms => { now += ms; } }; return { clock, advance: (ms: number) => { now += ms; } }; };
@@ -114,10 +115,10 @@ describe('publish queue: targets at send time', () => {
   });
 
   it('keeps the fallback note on the job', async () => {
-    const h = await harness({ deps: { targets: () => ({ relays: [RELAY_A], servers: [SERVER_S], fallback: { relays: true } }) } });
+    const h = await harness({ deps: { targets: () => ({ relays: [RELAY_A], servers: [SERVER_S], fallback: { relays: 'timeout' } }) } });
     const job = await h.queue.enqueue({ title: 't', projectKey: 'preset:a', assets: [testAsset('preset', 'preset:a')] });
     await h.queue.settled(job.id);
-    expect(h.queue.job(job.id)!.fallback).toEqual({ relays: true });
+    expect(h.queue.job(job.id)!.fallback).toEqual({ relays: 'timeout' });
   });
 
   it('waits for the account lists, then falls back with a note', async () => {
@@ -132,7 +133,7 @@ describe('publish queue: targets at send time', () => {
     lists = { relays: [], servers: [] };
     const start = clock.now();
     const never = targetResolver({ lists: () => lists, resolve, clock, timeoutMs: 3000, pollMs: 100 });
-    expect(await never()).toEqual({ relays: ['wss://bootstrap.test/'], servers: ['https://default.test'], fallback: { relays: true, servers: true } });
+    expect(await never()).toEqual({ relays: ['wss://bootstrap.test/'], servers: ['https://default.test'], fallback: { relays: 'timeout', servers: 'timeout' } });
     expect(clock.now() - start).toBe(3000);
     // Only the first job waits.
     const again = clock.now();
@@ -154,16 +155,127 @@ describe('send targets as the studio wires them', () => {
   it('falls back to bootstrap relays and default servers with the note', async () => {
     const t = await wired({ relays: [], servers: [] }, manual().clock)();
     expect(t.relays).toEqual(['wss://bootstrap.test/']);
-    expect(t.servers.length).toBeGreaterThan(0);
-    expect(t.fallback).toEqual({ relays: true, servers: true });
+    expect(t.servers).toEqual([...DEFAULT_BLOSSOM]);
+    expect(t.fallback).toEqual({ relays: 'timeout', servers: 'timeout' });
   });
   it('the wait counts from the session start, not from the first send', async () => {
     const { clock, advance } = manual();
     const resolve = wired({ relays: [RELAY_A], servers: [] }, clock);
     advance(5000);
     const at = clock.now();
-    expect((await resolve()).fallback).toEqual({ relays: false, servers: true });
+    expect((await resolve()).fallback).toEqual({ servers: 'timeout' });
     expect(clock.now()).toBe(at);
+  });
+});
+
+describe('default Blossom servers and NIP-65 write relays', () => {
+  const settings = { relays: ['wss://bootstrap.test/'] };
+  type L = { relays: string[]; servers: string[]; settled?: boolean; answered?: string[] };
+  const wired = (lists: () => L, clock: Clock, timeoutMs = 15_000) => targetResolver({
+    lists, clock, timeoutMs, resolve: l => resolveTargets({ writeRelays: l.relays, servers: l.servers }, settings),
+  });
+
+  it('are exactly the four servers, in order', () => {
+    expect(DEFAULT_BLOSSOM).toEqual(['https://blossom.primal.net', 'https://nostr.download', 'https://blssm.us', 'https://cdn.hzrd149.com']);
+  });
+  it('an account with a 10063 uploads only to its own servers; one without gets the four', () => {
+    expect(resolveTargets({ writeRelays: [RELAY_A], servers: [SERVER_S] }, settings).servers).toEqual([SERVER_S]);
+    expect(resolveTargets({ writeRelays: [RELAY_A], servers: [] }, settings).servers).toEqual([...DEFAULT_BLOSSOM]);
+    expect(resolveTargets({ writeRelays: [RELAY_A] }, settings, ['https://d.test']).servers).toEqual(['https://d.test']);
+  });
+  it('an account with a 10002 publishes only to its write relays; the bootstrap relays only without one', () => {
+    expect(resolveTargets({ writeRelays: [RELAY_A, RELAY_B], servers: [SERVER_S] }, settings).relays).toEqual([RELAY_A, RELAY_B]);
+    expect(resolveTargets({ writeRelays: [], servers: [SERVER_S] }, settings).relays).toEqual(['wss://bootstrap.test/']);
+    // A blocked write relay is left out; when that empties the list the bootstrap relays are used.
+    expect(resolveTargets({ writeRelays: [RELAY_A, RELAY_B] }, { ...settings, blockedRelays: [RELAY_B] }).relays).toEqual([RELAY_A]);
+  });
+
+  it('list states: found, missing only once the lookup ended with an answer, unknown when nobody answered', () => {
+    expect(listStates({ relays: [], servers: [] })).toEqual({ relays: 'pending', servers: 'pending' });
+    // The 10002 is in but the write relay that keeps the 10063 has not answered: not missing yet.
+    expect(listStates({ relays: [RELAY_A], servers: [], answered: ['wss://bootstrap.test/'] })).toEqual({ relays: 'found', servers: 'pending' });
+    expect(listStates({ relays: [RELAY_A], servers: [], settled: true, answered: ['wss://relay-a.test'] })).toEqual({ relays: 'found', servers: 'absent' });
+    // Only the bootstrap relays answered, the account's own write relay failed: the 10063 may be there.
+    expect(listStates({ relays: [RELAY_A], servers: [], settled: true, answered: ['wss://bootstrap.test/'] })).toEqual({ relays: 'found', servers: 'unknown' });
+    expect(listStates({ relays: [], servers: [], settled: true, answered: ['wss://bootstrap.test/'] })).toEqual({ relays: 'absent', servers: 'absent' });
+    expect(listStates({ relays: [], servers: [], settled: true, answered: [] })).toEqual({ relays: 'unknown', servers: 'unknown' });
+    expect(listStates({ relays: [], servers: [SERVER_S], settled: true, answered: ['wss://bootstrap.test/'] })).toEqual({ relays: 'absent', servers: 'found' });
+  });
+
+  it('no 10002 and no 10063 (lookup answered): bootstrap relays and the four servers at once, flagged absent', async () => {
+    const { clock } = manual();
+    const t = await wired(() => ({ relays: [], servers: [], settled: true, answered: ['wss://bootstrap.test/'] }), clock)();
+    expect(t).toEqual({ relays: ['wss://bootstrap.test/'], servers: [...DEFAULT_BLOSSOM], fallback: { relays: 'absent', servers: 'absent' } });
+    expect(clock.now()).toBe(0);
+  });
+
+  it('a slow relay is waited for: the 10002 found after 9 s still wins over the bootstrap relays', async () => {
+    const { clock } = manual();
+    const lists = (): L => clock.now() < 9000 ? { relays: [], servers: [] }
+      : clock.now() < 11_000 ? { relays: [RELAY_C], servers: [] }
+      : { relays: [RELAY_C], servers: [SERVER_T], settled: true, answered: [RELAY_C] };
+    const t = await wired(lists, clock)();
+    expect(t).toEqual({ relays: [RELAY_C], servers: [SERVER_T] });
+    expect(clock.now()).toBe(11_000);
+  });
+
+  it('a lookup that never ends: at the deadline, what is in is used and the rest falls back flagged timeout', async () => {
+    const { clock } = manual();
+    const t = await wired(() => ({ relays: [RELAY_C], servers: [], answered: ['wss://bootstrap.test/'] }), clock, 15_000)();
+    expect(t).toEqual({ relays: [RELAY_C], servers: [...DEFAULT_BLOSSOM], fallback: { servers: 'timeout' } });
+    expect(clock.now()).toBe(15_000);
+  });
+
+  it('the Progress note says which list is missing and which did not load', () => {
+    expect(fallbackNote({ relays: 'absent' })).toBe('You have no relay list (kind 10002), so this goes to the bootstrap relays.');
+    expect(fallbackNote({ servers: 'timeout' })).toBe('Your Blossom server list (kind 10063) did not load in time, so this goes to the default Blossom servers.');
+    expect(fallbackNote({ relays: true, servers: 'absent' })).toContain('did not load in time');
+    expect(fallbackNote(undefined)).toBe('');
+  });
+
+  it('a job that fell back is sent to the account write relays on retry once the 10002 has loaded', async () => {
+    let t: { relays: string[]; servers: string[]; fallback?: { relays?: 'timeout' } } = { relays: [RELAY_A], servers: [SERVER_S], fallback: { relays: 'timeout' } };
+    const h = await harness({ behaviour: (_e, relay) => relay === RELAY_A ? 'fail' : { ok: true }, deps: { targets: () => t } });
+    const job = await h.queue.enqueue({ title: 't', projectKey: 'preset:a', assets: [testAsset('preset', 'preset:a')] });
+    await h.queue.settled(job.id);
+    expect(h.queue.job(job.id)!.stage).toBe('failed');
+    expect(h.queue.job(job.id)!.fallback).toEqual({ relays: 'timeout' });
+    const before = h.relays.sends.length;
+    t = { relays: [RELAY_C], servers: [SERVER_S] };
+    await h.queue.retry(job.id);
+    const j = h.queue.job(job.id)!;
+    expect(h.relays.sends.slice(before).map(x => x.relay)).toEqual([RELAY_C]);
+    expect(j.relays).toEqual([RELAY_C]);
+    expect(Object.keys(j.entries[0]!.relays)).toEqual([RELAY_C]);
+    expect(j.fallback).toBeUndefined();
+    expect(j.stage).toBe('published');
+  });
+
+  it('a fallback relay that already took an event stays on record, but is not sent to again', async () => {
+    let t: { relays: string[]; servers: string[]; fallback?: { relays?: 'timeout' } } = { relays: [RELAY_A, RELAY_B], servers: [SERVER_S], fallback: { relays: 'timeout' } };
+    const h = await harness({ behaviour: (_e, relay) => relay === RELAY_B ? 'fail' : { ok: true }, deps: { targets: () => t } });
+    const job = await h.queue.enqueue({ title: 't', projectKey: 'preset:a', assets: [testAsset('preset', 'preset:a')] });
+    await h.queue.settled(job.id);
+    expect(h.queue.job(job.id)!.stage).toBe('partial');
+    const before = h.relays.sends.length;
+    t = { relays: [RELAY_C], servers: [SERVER_S] };
+    await h.queue.retry(job.id);
+    const j = h.queue.job(job.id)!;
+    expect(h.relays.sends.slice(before).map(x => x.relay)).toEqual([RELAY_C]);
+    expect(Object.keys(j.entries[0]!.relays).sort()).toEqual([RELAY_A, RELAY_C].sort());
+    expect(j.stage).toBe('published');
+  });
+
+  it('a job on its own lists is not re-targeted on retry', async () => {
+    let t = { relays: [RELAY_A], servers: [SERVER_S] };
+    let calls = 0;
+    const h = await harness({ behaviour: () => 'fail', deps: { targets: () => { calls++; return t; } } });
+    const job = await h.queue.enqueue({ title: 't', projectKey: 'preset:a', assets: [testAsset('preset', 'preset:a')] });
+    await h.queue.settled(job.id);
+    t = { relays: [RELAY_C], servers: [SERVER_S] };
+    await h.queue.retry(job.id);
+    expect(calls).toBe(1);
+    expect(h.queue.job(job.id)!.relays).toEqual([RELAY_A]);
   });
 });
 

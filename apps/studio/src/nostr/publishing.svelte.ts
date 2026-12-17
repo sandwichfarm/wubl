@@ -175,9 +175,12 @@ class Publishing {
       if (gen !== this.gen) return;
       const { targetResolver } = await import('./queue.ts');
       const targets = () => pa.resolveTargets(account, settings?.current);
-      // At send time: wait a few seconds for this account's 10002 / 10063, then bootstrap relays / default servers.
+      // At send time: wait until this account's 10002 / 10063 are found or known to be missing (at most 15 s from
+      // sign-in), then use them; bootstrap relays / default servers only for a list that is missing or never loaded.
       const sendTargets = targetResolver({
-        lists: () => ({ relays: account.pubkey === pubkey ? account.writeRelays : [], servers: account.pubkey === pubkey ? account.servers : [] }),
+        lists: () => account.pubkey === pubkey
+          ? { relays: account.writeRelays, servers: account.servers, settled: account.listsSettled, answered: account.listsAnswered }
+          : { relays: [], servers: [] },
         resolve: lists => pa.resolveTargets({ writeRelays: lists.relays, servers: lists.servers }, settings?.current),
       });
       const signer = (): SigningLike | null => {
