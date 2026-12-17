@@ -507,3 +507,22 @@ export function manifestCoordinates(client: NostrClient, coords: readonly string
   }
   return [...out];
 }
+
+// ---------------------------------------------------------------- pack members
+
+export type MemberAction = 'module' | 'preset' | 'song' | 'sample' | 'clip' | 'pack';
+const MEMBER_ACTION: Record<number, MemberAction> = {
+  [kinds.module]: 'module', [kinds.manifest]: 'module', [kinds.preset]: 'preset',
+  [kinds.song]: 'song', [kinds.sample]: 'sample', [kinds.clip]: 'clip', [kinds.pack]: 'pack',
+};
+/** What a pack member does from the pack: the same action as its own row in DISCOVER. */
+export const memberAction = (entry: Pick<ParsedEvent, 'event'>): MemberAction | null => MEMBER_ACTION[entry.event.kind] ?? null;
+
+/** Nested packs open at most this deep below the selected one. */
+export const MAX_PACK_DEPTH = 4;
+/** Can `key` open below the trail of packs already open (the selected pack first)? Refuses cycles and depth. */
+export function nestPack(trail: readonly string[], key: string): { ok: true } | { ok: false; reason: string } {
+  if (trail.includes(key)) return { ok: false, reason: 'already open above: a pack that contains itself' };
+  if (trail.length > MAX_PACK_DEPTH) return { ok: false, reason: `packs open at most ${MAX_PACK_DEPTH} deep` };
+  return { ok: true };
+}

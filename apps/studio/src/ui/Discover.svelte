@@ -78,11 +78,16 @@
   // ---- actions ------------------------------------------------------------------------------------
 
   async function add() {
-    if (!row || !target?.ok || busy) return;
+    if (!row || !target?.ok) return;
+    await loadModule(target.address);
+  }
+  /** LOAD by address: it fetches, checks the signature and every file hash, then mounts it through the host. */
+  async function loadModule(address: string) {
+    if (busy) return;
     busy = true;
     note = { text: 'checking · fetching · verifying signature and file hashes', ok: true };
     try {
-      const ok = await store.loadAddress(target.address);
+      const ok = await store.loadAddress(address);
       note = { text: ok ? `${store.load?.msg ?? 'added'} · ${store.load?.sub ?? ''}` : `${store.load?.msg ?? 'could not load it'} · ${store.load?.sub ?? ''}`, ok };
     } finally { busy = false; }
   }
@@ -137,21 +142,37 @@
     } catch (e) { note = { text: e instanceof Error ? e.message : String(e), ok: false }; }
     finally { busy = false; }
   }
-  // A pack's members, looked up when it is selected.
+  // Nested packs opened from the selected pack's members: a small back-stack, reset when another row is picked.
+  let nested = $state.raw<{ root: string; stack: ParsedEvent[] }>({ root: '', stack: [] });
+  const packStack = $derived(row && row.group === 'packs' && nested.root === row.key ? nested.stack : []);
+  /** The pack whose members are listed: the last nested pack opened, else the selected one. */
+  const pack = $derived(row && row.group === 'packs' ? (packStack.at(-1) ?? row.entry) : null);
+  const trail = $derived(row ? [row.key, ...packStack.map((e) => e.key)] : []);
+  function openNested(e: ParsedEvent) {
+    if (!row || !m.core?.nestPack(trail, e.key).ok) return;
+    nested = { root: row.key, stack: [...packStack, e] };
+    note = null;
+  }
+  function backNested() { if (row) { nested = { root: row.key, stack: packStack.slice(0, -1) }; note = null; } }
+  // A pack's members, looked up when it (or a nested pack) is shown.
   let members = $state.raw<{ key: string; entries: ParsedEvent[]; done: boolean } | null>(null);
   $effect(() => {
-    const r = row;
-    if (!r || r.group !== 'packs' || !m.client) { members = null; return; }
+    const r = pack;
+    if (!r || !m.client) { members = null; return; }
     if (untrack(() => members?.key) === r.key) return;
     const key = r.key, client = m.client;
     members = { key, entries: [], done: false };
-    void import('../nostr/open.ts').then((core) => core.packMembers(r.entry, client)).then(
+    void import('../nostr/open.ts').then((core) => core.packMembers(r, client)).then(
       (entries) => { if (members?.key === key) members = { key, entries, done: true }; },
       () => { if (members?.key === key) members = { key, entries: [], done: true }; },
     );
   });
   const memberTitle = (e: ParsedEvent) => { const d = e.data as { title?: string; d?: string }; return (d.title || d.d || 'untitled').slice(0, 64); };
-  const packFiles = $derived(row && row.group === 'packs' ? (row.entry.data as { files?: { m: string; role?: string }[] }).files?.some((f) => (f.m.startsWith('audio/') && f.role !== 'preview') || f.role === 'index') ?? false : false);
+  const hasFiles = (e: ParsedEvent) => (e.data as { files?: { m: string; role?: string }[] }).files?.some((f) => (f.m.startsWith('audio/') && f.role !== 'preview') || f.role === 'index') ?? false;
+  const packFiles = $derived(row && row.group === 'packs' ? hasFiles(row.entry) : false);
+  // Module members load like a module row (hints: the member author's write relays, then the pack's relay).
+  const memberTarget = (e: ParsedEvent) => m.core && m.feedDir ? m.core.loadTarget({ entry: e, source: row?.source ?? '' }, m.feedDir.writeRelays(e.event.pubkey)) : null;
+  const memberPreset = (e: ParsedEvent): PresetLine => ({ key: e.key, name: memberTitle(e).toUpperCase(), by: '', entry: e });
 
   const selfPreset = $derived<PresetLine | null>(row && row.group === 'presets' ? { key: row.key, name: row.title.toUpperCase(), by: row.author, entry: row.entry } : null);
   const selfPresetHas = $derived(selfPreset ? presetInstances(selfPreset.entry).length > 0 : false);
@@ -282,17 +303,35 @@
         {#if target && !target.ok}<p class="why">{target.reason}</p>{:else if soon}<p class="why">{soon[0]?.toUpperCase()}{soon.slice(1)}.</p>{/if}
         {#if note}<p class="note" class:bad={!note.ok} data-nostr-discover-note>{note.text}</p>{/if}
 
-        {#if row.group === 'packs'}
-          <span class="lb" data-nostr-discover-members={members?.entries.length ?? 0}>In this pack · {members ? (members.done ? members.entries.length : '…') : 0}</span>
+        {#if row.group === 'packs' && pack}
+          {#if packStack.length}
+            {@const parent = packStack.length > 1 ? packStack[packStack.length - 2]! : row.entry}
+            <div class="nest" data-nostr-discover-pack={pack.key} data-depth={packStack.length}>
+              <button class="mini" onclick={backNested} title="Back to the pack that lists it" data-nostr-discover-pack-back>← BACK TO {memberTitle(parent).toUpperCase()}</button>
+              <b>{memberTitle(pack).toUpperCase()}</b>
+              {#if (pack.data as { description?: string }).description}<p class="desc">{(pack.data as { description?: string }).description?.slice(0, 400)}</p>{/if}
+              {#if hasFiles(pack)}<button class="pri" disabled={busy} title="Fetch every file, check every hash, then add it" onclick={() => void openIt(pack)} data-nostr-discover-open={pack.key}>{busy ? 'FETCHING…' : 'ADD ALL TO SAMPLES'}</button>{/if}
+            </div>
+          {/if}
+          <span class="lb" data-nostr-discover-members={members?.entries.length ?? 0}>In {packStack.length ? 'that' : 'this'} pack · {members ? (members.done ? members.entries.length : '…') : 0}</span>
           <div class="presets">
             {#each members?.entries ?? [] as e (e.key)}
-              {@const act = ACTION[e.event.kind]}
-              <div class="pr" data-nostr-discover-member={e.key}>
-                <b>{memberTitle(e).toUpperCase()}</b><span class="who">{act ?? (e.event.kind === 33570 || e.event.kind === 35129 ? 'module' : e.event.kind === 33571 ? 'preset' : 'item')}</span>
-                {#if act && act !== 'pack'}
-                  <button class="mini" disabled={busy} title="Fetch, check every hash, then add it" onclick={() => void openIt(e)} data-nostr-discover-member-open={e.key}>{act === 'song' ? 'OPEN' : act === 'clip' ? `ADD TO ${trackName}` : 'ADD'}</button>
-                {:else}<span class="who">find it in DISCOVER</span>{/if}
-                <span></span>
+              {@const act = m.core?.memberAction(e) ?? null}
+              <div class="pr" data-nostr-discover-member={e.key} data-action={act ?? ''}>
+                <b>{memberTitle(e).toUpperCase()}</b><span class="who">{act ?? 'item'}</span>
+                {#if act === 'module'}
+                  {@const t = memberTarget(e)}
+                  <button class="mini" disabled={!t?.ok || busy} title={t && !t.ok ? t.reason : `Load it onto ${trackName}`} onclick={() => { if (t?.ok) void loadModule(t.address); }} data-nostr-discover-member-open={e.key} data-act="add">{`ADD TO ${trackName}`}</button><span></span>
+                {:else if act === 'preset'}
+                  {@const has = presetInstances(e).length > 0}
+                  <button class="mini" disabled={!has} title={has ? 'Apply to the module in your song' : 'Add its module to a track first'} onclick={() => usePreset(memberPreset(e), false)} data-nostr-discover-member-open={e.key} data-act="apply">APPLY</button>
+                  <button class="mini" disabled={!has} title={has ? 'Save to the module\'s presets' : 'Add its module to a track first'} onclick={() => usePreset(memberPreset(e), true)} data-nostr-discover-member-open={e.key} data-act="save">SAVE PRESET</button>
+                {:else if act === 'pack'}
+                  {@const can = m.core?.nestPack(trail, e.key) ?? { ok: false, reason: '' }}
+                  <button class="mini" disabled={!can.ok} title={can.ok ? 'Show what is in it' : can.reason} onclick={() => openNested(e)} data-nostr-discover-member-open={e.key} data-act="open">OPEN</button><span></span>
+                {:else if act}
+                  <button class="mini" disabled={busy} title="Fetch, check every hash, then add it" onclick={() => void openIt(e)} data-nostr-discover-member-open={e.key} data-act={act}>{act === 'song' ? 'OPEN' : act === 'clip' ? `ADD TO ${trackName}` : 'ADD'}</button><span></span>
+                {:else}<span class="who">this studio cannot open it</span><span></span>{/if}
               </div>
             {/each}
             {#if members?.done && !members.entries.length}<span class="who">none of its members were found on relays</span>{/if}
@@ -391,6 +430,9 @@
   .pr b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .who { color: var(--muted); white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
   .mini { border: 1px solid var(--line2); border-radius: 2px; background: none; color: var(--text); font: 700 9px var(--mono); padding: 2px 5px; cursor: pointer; }
+  .nest { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 10px 12px; background: var(--card); border-radius: 3px; }
+  .nest b { font-size: 16px; }
+  .nest .pri { align-self: stretch; }
   .fine { margin: auto 0 0; font: 10px/1.5 var(--mono); color: var(--muted); }
   @media (max-width: 1299px) { .grid { grid-template-columns: 180px minmax(0, 1fr) 340px; } .head, .row { grid-template-columns: 30px minmax(0, 1fr) 110px 110px 70px; } }
 </style>

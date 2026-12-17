@@ -808,6 +808,57 @@ try {
       check('DISCOVER: OPEN AS A NEW PROJECT opens the published song as a new project with its name', song.ok && /OPEN AS A NEW PROJECT/.test(songLabel) && opened && songName !== before.name && !!now2.id && now2.id !== before.id,
         `${before.name} → ${now2.name} (want ${songName}): ${song.text}`);
       await shot(p2, '20-discover-open-song.png');
+
+      // A pack whose members are a module, a preset, a sample and a nested pack: each acts from the pack.
+      const mine = (k) => relayA.events.filter((e) => e.pubkey === me.pk && e.kind === k).sort((a, b) => b.created_at - a.created_at)[0];
+      const coord = (e) => e && `${e.kind}:${e.pubkey}:${e.tags.find((t) => t[0] === 'd')?.[1] ?? ''}`;
+      const mod = mine(kinds.module) ?? mine(kinds.manifest), smp = mine(kinds.sample);
+      // A preset for the published module, by its listing coordinate (the one published earlier names the local copy
+      // by hash, which a module loaded from the relay is not), with that preset's params.
+      const old = parseEvent(mine(kinds.preset));
+      const oldTag = (k) => mine(kinds.preset).tags.find((t) => t[0] === k)?.[1];
+      const pre = me.sign(item(me.pk, { type: 'preset', d: 'e2e-dark-room', title: 'Dark Room', role: 'effect', params: oldTag('params'),
+        preset: { format: 'wubl.preset/1', module: coord(mod), params: old.data.preset?.params ?? {} } }, now()));
+      const inner = me.sign(item(me.pk, { type: 'pack', subtype: 'sample-pack', d: 'e2e-inner', title: 'Inner Kit', members: [coord(smp)] }, now()));
+      const outer = me.sign(item(me.pk, { type: 'pack', subtype: 'mixed', d: 'e2e-bundle', title: 'Starter Bundle', description: 'A module, a preset for it, a sample and a smaller kit.',
+        members: [coord(mod), coord(pre), coord(smp), coord(inner)] }, now()));
+      for (const r of relays) seed(r, pre, inner, outer);
+      if (await p2.locator('[data-nostr-discover]').count()) { await p2.locator('[data-nostr-discover]').focus(); await p2.keyboard.press('Escape'); }
+      await p2.keyboard.press('Meta+Shift+D');
+      await p2.locator('[data-nostr-discover]').waitFor();
+      await p2.locator('[data-nostr-discover-source="global"]').click();
+      await p2.locator('[data-nostr-discover-kind="packs"]').click();
+      const packRow = p2.locator(`[data-nostr-discover-row="${coord(outer)}"]`);
+      await packRow.waitFor({ timeout: 15000 });
+      await packRow.click();
+      const four = await until(p2, () => document.querySelector('[data-nostr-discover-members]')?.getAttribute('data-nostr-discover-members') === '4', null, 15000);
+      const acts = await p2.locator('[data-nostr-discover-member]').evaluateAll((xs) => xs.map((x) => x.getAttribute('data-action')));
+      check('DISCOVER pack: its module, preset, sample and nested pack members are listed, each with its action', four && ['module', 'preset', 'sample', 'pack'].every((a) => acts.includes(a)), acts.join(' '));
+      const member = (c, act) => p2.locator(`[data-nostr-discover-member-open="${c}"][data-act="${act}"]`);
+      const noteDone = async () => {
+        const done = await until(p2, () => { const n = document.querySelector('[data-nostr-discover-note]'); return !!n && !/checking|fetching|verifying/i.test(n.textContent ?? ''); }, null, 30000);
+        const n = p2.locator('[data-nostr-discover-note]').first();
+        return { ok: done && !(await n.evaluate((x) => x.classList.contains('bad'))), text: done ? (await n.innerText()).slice(0, 120) : 'no answer' };
+      };
+      const devCount = () => p2.evaluate(() => window.__wubl.project.tracks.reduce((n, t) => n + [t.instrument, ...t.effects].filter(Boolean).length, 0));
+      const applyBefore = await member(coord(pre), 'apply').isEnabled();
+      const devs0 = await devCount();
+      await member(coord(mod), 'add').click();
+      const added = await noteDone();
+      const devs1 = await devCount();
+      check('DISCOVER pack: ADD TO <track> on the module member loads it through LOAD (signature, hashes) and it mounts', added.ok && devs1 === devs0 + 1, `${devs0} → ${devs1} devices: ${added.text}`);
+      const applyOn = await until(p2, (c) => !document.querySelector(`[data-nostr-discover-member-open="${c}"][data-act="apply"]`)?.disabled, coord(pre), 10000);
+      await member(coord(pre), 'apply').click();
+      const applied = await noteDone();
+      check('DISCOVER pack: APPLY on the preset member is disabled until its module is in the song, then sets it', !applyBefore && applyOn && applied.ok && /on /.test(applied.text), `enabled before ADD: ${applyBefore}; ${applied.text}`);
+      await shot(p2, '23-discover-pack.png');
+      await member(coord(inner), 'open').click();
+      const innerShown = await until(p2, (c) => !!document.querySelector(`[data-nostr-discover-pack="${c}"]`) && document.querySelector('[data-nostr-discover-members]')?.getAttribute('data-nostr-discover-members') === '1', coord(inner), 15000);
+      const innerMember = await p2.locator('[data-nostr-discover-member]').evaluateAll((xs) => xs.map((x) => x.getAttribute('data-nostr-discover-member')));
+      check('DISCOVER pack: OPEN on the nested pack shows its own detail and members', innerShown && innerMember[0] === coord(smp), innerMember.join(' '));
+      await p2.locator('[data-nostr-discover-pack-back]').click();
+      const back = await until(p2, () => !document.querySelector('[data-nostr-discover-pack]') && document.querySelector('[data-nostr-discover-members]')?.getAttribute('data-nostr-discover-members') === '4', null, 15000);
+      check('DISCOVER pack: ← BACK returns to the parent pack and its four members', back);
     } finally { await fresh.close(); }
   });
 

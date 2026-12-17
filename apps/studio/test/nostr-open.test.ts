@@ -9,6 +9,7 @@ import { addClip, addPackSamples, addSample, clipFrom, openSong, packMembers, ty
 import { unpackSong } from '../src/song-file.ts';
 import { placeAudioClip } from '../src/audio-clips.ts';
 import { client, fakeRelays, HUB, now, person } from './nostr/discover-fakes.ts';
+import { loadTarget, MAX_PACK_DEPTH, memberAction, nestPack } from '../src/nostr/discover.ts';
 
 const SERVER = 'https://blossom.test';
 const alice = person('alice');
@@ -180,5 +181,34 @@ describe('opening what DISCOVER found', () => {
     const r = await addPackSamples(parseEvent(pack), { client: w.c, providers: w.providers, putSample: async (_p, n) => { names.push(n); return { ok: true, id: 'x' }; } });
     expect(r).toEqual({ ok: true, text: 'added 1 sample from Kit to your samples' });
     expect(names).toEqual(['hat']);
+  });
+
+  it('every member kind maps to its row\'s action: a module loads by address, a preset applies, a nested pack opens', async () => {
+    const pcm = pcmOf(240), wav = encodeWav(pcm, 48000, 'f32');
+    const s = sampleItem('tick', wav, pcm);
+    const verb = alice.sign(item(alice.pk, { type: 'module', d: 'verb', title: 'Verb', role: 'effect',
+      implementations: [{ format: 'nip5d', ref: `${kinds.manifest}:${alice.pk}:verb` }] }, now));
+    const hall = alice.sign(item(alice.pk, { type: 'preset', d: 'hall', title: 'Hall', role: 'effect', params: 'c'.repeat(64),
+      preset: { format: 'wubl.preset/1', module: `${kinds.module}:${alice.pk}:verb`, params: { mix: 0.5 } } }, now));
+    const inner = alice.sign(item(alice.pk, { type: 'pack', subtype: 'sample-pack', d: 'inner', title: 'Inner', members: [`${kinds.sample}:${alice.pk}:tick`] }, now));
+    const outer = alice.sign(item(alice.pk, { type: 'pack', subtype: 'mixed', d: 'outer', title: 'Outer',
+      members: [`${kinds.module}:${alice.pk}:verb`, `${kinds.preset}:${alice.pk}:hall`, `${kinds.sample}:${alice.pk}:tick`, `${kinds.pack}:${alice.pk}:inner`] }, now));
+    const w = world([s, verb, hall, inner, outer], [wav]);
+    const members = await packMembers(parseEvent(outer), w.c);
+    expect(members.map((m) => memberAction(m))).toEqual(['module', 'preset', 'sample', 'pack']);
+    const t = loadTarget({ entry: members[0]!, source: '' });
+    expect(t.ok).toBe(true);
+    const nestedMembers = await packMembers(members[3]!, w.c);
+    expect(nestedMembers.map((m) => m.key)).toEqual([`${kinds.sample}:${alice.pk}:tick`]);
+    expect(memberAction({ event: { ...inner, kind: 1 } })).toBeNull();
+  });
+
+  it('a nested pack opens below its parent, never twice in one trail and at most MAX_PACK_DEPTH deep', () => {
+    expect(nestPack(['a'], 'b')).toEqual({ ok: true });
+    expect(nestPack(['a', 'b'], 'a').ok).toBe(false);
+    expect(nestPack(['a'], 'a').ok).toBe(false);
+    const deep = Array.from({ length: MAX_PACK_DEPTH + 1 }, (_, i) => `p${i}`);
+    expect(nestPack(deep.slice(0, -1), 'z').ok).toBe(true);
+    expect(nestPack(deep, 'z')).toEqual({ ok: false, reason: `packs open at most ${MAX_PACK_DEPTH} deep` });
   });
 });
