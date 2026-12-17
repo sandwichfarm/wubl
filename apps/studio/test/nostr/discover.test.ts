@@ -198,8 +198,8 @@ describe('actions', () => {
     expect(loadTarget(entry(kinds.song, []))).toEqual({ ok: false, reason: 'not a module' });
     const m = loadTarget({ entry: { key: 'k', event: { kind: kinds.manifest, pubkey: alice.pk, tags: [['d', 'w']] }, data: {} } as never, source: 'cache' });
     expect(decode((m as { address: string }).address).data).toMatchObject({ identifier: 'w', relays: [] });
-    expect(comingSoon('songs')).toMatch(/coming soon/);
-    expect(comingSoon('modules')).toBeNull();
+    for (const g of ['songs', 'samples', 'clips', 'packs', 'modules'] as const) expect(comingSoon(g)).toBeNull();
+    expect(comingSoon(null)).toMatch(/coming soon/);
   });
 
   it('a preset maps to its module and its params are clamped to the module\'s ranges', () => {

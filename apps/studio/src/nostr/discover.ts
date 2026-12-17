@@ -466,15 +466,9 @@ export function presetParams(entry: ParsedEvent, specs: readonly { id: string; m
   return out;
 }
 
-/** Why an item kind can't be opened yet, or null when it can. */
-export function comingSoon(group: KindFilter): string | null {
-  switch (group) {
-    case 'songs': return 'opening a published song is coming soon';
-    case 'samples': return 'adding a published sample is coming soon';
-    case 'clips': return 'adding a published clip is coming soon';
-    case 'packs': return 'opening a pack is coming soon';
-    default: return null;
-  }
+/** Why an item kind can't be opened yet, or null when it can (every kind DISCOVER lists opens; see open.ts). */
+export function comingSoon(group: KindFilter | null): string | null {
+  return group && KIND_FILTERS.some((k) => k.id === group) ? null : 'opening this kind is coming soon';
 }
 
 /** "2h ago", "yesterday", "3d ago", "1w ago", "2mo ago". */
