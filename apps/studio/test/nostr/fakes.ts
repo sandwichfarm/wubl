@@ -73,7 +73,11 @@ export function fakeRelays(behaviour: RelayBehaviour = () => ({ ok: true })) {
 }
 
 /** In-memory Blossom servers behind a fake fetch. */
-export function fakeBlossom(opts: { refuse?: (server: string, sha: string, nth: number) => { status: number; reason: string } | undefined } = {}) {
+export function fakeBlossom(opts: {
+  refuse?: (server: string, sha: string, nth: number) => { status: number; reason: string } | undefined;
+  /** A server that never answers (until aborted): HEAD and/or PUT. */
+  hang?: (server: string, method: string) => boolean;
+} = {}) {
   const blobs = new Map<string, Set<string>>();
   const puts: { server: string; sha: string; auth: string }[] = [];
   const heads: { server: string; sha: string }[] = [];
@@ -85,6 +89,9 @@ export function fakeBlossom(opts: { refuse?: (server: string, sha: string, nth: 
     const server = u.origin;
     const set = blobs.get(server) ?? new Set();
     blobs.set(server, set);
+    if (opts.hang?.(server, init?.method ?? 'GET')) {
+      return new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal!.reason), { once: true }));
+    }
     if (init?.method === 'HEAD') {
       const sha = u.pathname.slice(1);
       heads.push({ server, sha });

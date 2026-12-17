@@ -6,7 +6,7 @@ import { orderAssets } from './assets.ts';
 import type { BlossomClient } from './blossom.ts';
 import { outcomeOf, type Ledger, type LedgerRecord, type RelayStatus, type ServerStatus } from './ledger.ts';
 import { isRateLimited, Pacer } from './pacer.ts';
-import { realClock, store, type Clock, type KV, type Readable } from './store.ts';
+import { formatRate, realClock, store, type Clock, type KV, type Readable } from './store.ts';
 
 /** The parts of `Signing` the queue uses. */
 export interface SigningLike {
@@ -53,6 +53,13 @@ export interface QueueDeps {
   loadFile?: (sha: string) => Promise<Uint8Array | undefined>;
   clock?: Clock;
   pacer?: Pacer;
+  /**
+   * How often the published `rate` refreshes while files upload (ms, default 400). Progress events feed the meter as
+   * they arrive; only this tick publishes, so the rate also decays when bytes stop flowing.
+   */
+  rateTickMs?: number;
+  /** Timer for that tick (real setInterval by default; the injected Clock has no timers). Returns a stop function. */
+  every?: (ms: number, fn: () => void) => () => void;
   /** Seconds. Defaults to the clock. */
   now?: () => number;
 }
@@ -131,6 +138,8 @@ export class PublishQueue implements Readable<QueueState> {
   private account: string | null;
   private readonly meter: RateMeter;
   private uploading = 0;
+  private stopTick: (() => void) | null = null;
+  private publishedRate = '';
   private seq = 0;
   private saving: Promise<void> = Promise.resolve();
 
@@ -154,6 +163,7 @@ export class PublishQueue implements Readable<QueueState> {
   private nowSeconds() { return this.deps.now?.() ?? Math.floor(this.clock.now() / 1000); }
 
   private emit() {
+    this.publishedRate = formatRate(this.rate);
     this.state.set({ jobs: [...this.jobs.values()].map(j => structuredClone(j)), paused: this.paused, rate: this.rate });
   }
 
@@ -381,18 +391,48 @@ export class PublishQueue implements Readable<QueueState> {
       if (!this.permitFor(job, f.sha)) await this.renew(job, signal);
       const permit = this.permitFor(job, f.sha);
       if (!permit) { set('failed', 'upload not approved'); return true; }
-      if (this.uploading++ === 0) this.meter.restart();
+      this.uploadBegan();
       set('uploading');
       let result: Awaited<ReturnType<BlossomClient['upload']>>;
+      let sent = 0;
+      const progress = (total: number) => {
+        const n = Math.min(Math.max(total, 0), bytes.byteLength);
+        if (n > sent) { this.meter.add(n - sent); sent = n; }
+      };
       try {
-        result = await blossom.upload(server, bytes, f.sha, f.mime, permit, signal);
-        // A PUT has no progress events: bytes count when the server accepted them.
-        if (result.ok) this.meter.add(bytes.byteLength);
-      } finally { this.uploading--; }
+        result = await blossom.upload(server, bytes, f.sha, f.mime, permit, signal, progress);
+        // A client without progress events (or one that stopped short): the rest counts when the server accepted it.
+        if (result.ok) progress(bytes.byteLength);
+      } finally { this.uploadEnded(); }
       if (result.ok) { set('uploaded'); return true; }
       set('failed', result.reason);
       return !isRateLimited(result.reason);
     }, done => !done, signal);
+  }
+
+  private uploadBegan() {
+    if (this.uploading++ > 0) return;
+    this.meter.restart();
+    const ms = this.deps.rateTickMs ?? 400;
+    const every = this.deps.every ?? ((ms, fn) => { const t = setInterval(fn, ms); return () => clearInterval(t); });
+    this.stopTick = every(ms, () => this.tickRate());
+  }
+
+  private uploadEnded() {
+    if (--this.uploading > 0) return;
+    this.stopTick?.(); this.stopTick = null;
+    // STOP / sign-out emit before the aborted upload unwinds: publish the idle rate so the chip does not stick.
+    if (this.publishedRate) { this.publishedRate = ''; this.state.set({ ...this.state.getState(), rate: 0 }); }
+  }
+
+  /** Decay the meter and publish the rate when its shown text changes: no job clone churn, no persist. */
+  private tickRate() {
+    if (!this.uploading) return;
+    this.meter.add(0);
+    const text = formatRate(this.rate);
+    if (text === this.publishedRate) return;
+    this.publishedRate = text;
+    this.state.set({ ...this.state.getState(), rate: this.rate });
   }
 
   private sendEntry(job: Job, entry: JobEntry, signal: AbortSignal): Promise<void>[] {
