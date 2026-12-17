@@ -1,5 +1,6 @@
 import './nostr/no-network.ts';
 import { describe, expect, it } from 'vitest';
+import { resolveTargets } from '../src/nostr/project-assets.ts';
 import { formatRate, RateMeter, targetResolver } from '../src/nostr/queue.ts';
 import type { Clock } from '../src/nostr/store.ts';
 import { fakeSigner, harness, testAsset, timeline, until, RELAY_A, RELAY_B, SERVER_S } from './nostr/fakes.ts';
@@ -137,6 +138,32 @@ describe('publish queue: targets at send time', () => {
     const again = clock.now();
     await never();
     expect(clock.now()).toBe(again);
+  });
+});
+
+describe('send targets as the studio wires them', () => {
+  const settings = { relays: ['wss://bootstrap.test/'] };
+  const wired = (lists: { relays: string[]; servers: string[] }, clock: Clock) => targetResolver({
+    lists: () => lists, clock, timeoutMs: 2000,
+    resolve: l => resolveTargets({ writeRelays: l.relays, servers: l.servers }, settings),
+  });
+  it('uses the account write relays and Blossom list when they are there', async () => {
+    const t = await wired({ relays: [RELAY_A], servers: [SERVER_S] }, manual().clock)();
+    expect(t).toEqual({ relays: [RELAY_A], servers: [SERVER_S] });
+  });
+  it('falls back to bootstrap relays and default servers with the note', async () => {
+    const t = await wired({ relays: [], servers: [] }, manual().clock)();
+    expect(t.relays).toEqual(['wss://bootstrap.test/']);
+    expect(t.servers.length).toBeGreaterThan(0);
+    expect(t.fallback).toEqual({ relays: true, servers: true });
+  });
+  it('the wait counts from the session start, not from the first send', async () => {
+    const { clock, advance } = manual();
+    const resolve = wired({ relays: [RELAY_A], servers: [] }, clock);
+    advance(5000);
+    const at = clock.now();
+    expect((await resolve()).fallback).toEqual({ relays: false, servers: true });
+    expect(clock.now()).toBe(at);
   });
 });
 

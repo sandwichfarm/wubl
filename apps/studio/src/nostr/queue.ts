@@ -592,7 +592,7 @@ export { formatRate } from './store.ts';
 export interface TargetLists { relays: readonly string[]; servers: readonly string[] }
 
 /**
- * Targets at send time: wait (once per resolver, up to `timeoutMs`) for the account's relay list (10002) and Blossom
+ * Targets at send time: wait (until `timeoutMs` after the resolver was made) for the account's relay list (10002) and Blossom
  * list (10063) to arrive, then use them; whatever is still missing falls back (bootstrap relays, default servers) and
  * is flagged so the Progress window can say so.
  */
@@ -605,14 +605,11 @@ export function targetResolver(o: {
   pollMs?: number;
 }): (signal?: AbortSignal) => Promise<Targets> {
   const clock = o.clock ?? realClock;
-  let waited = false;
+  // The wait counts from the session start (the lists load from sign-in on), not from the first PUBLISH.
+  const end = clock.now() + (o.timeoutMs ?? 4000);
   return async signal => {
     const ready = () => { const l = o.lists(); return l.relays.length > 0 && l.servers.length > 0; };
-    if (!waited) {
-      const end = clock.now() + (o.timeoutMs ?? 4000);
-      while (!ready() && clock.now() < end) await clock.sleep(o.pollMs ?? 100, signal);
-      waited = true;
-    }
+    while (!ready() && clock.now() < end) await clock.sleep(o.pollMs ?? 100, signal);
     const lists = o.lists();
     const t = o.resolve(lists);
     const fallback = { relays: !lists.relays.length, servers: !lists.servers.length };

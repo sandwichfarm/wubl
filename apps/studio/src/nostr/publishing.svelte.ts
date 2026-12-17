@@ -158,7 +158,7 @@ class Publishing {
       // At send time: wait a few seconds for this account's 10002 / 10063, then bootstrap relays / default servers.
       const sendTargets = targetResolver({
         lists: () => ({ relays: account.pubkey === pubkey ? account.writeRelays : [], servers: account.pubkey === pubkey ? account.servers : [] }),
-        resolve: lists => pa.resolveTargets(lists, settings?.current),
+        resolve: lists => pa.resolveTargets({ writeRelays: lists.relays, servers: lists.servers }, settings?.current),
       });
       const signer = (): SigningLike | null => {
         const s = this.signing, who = this.signingFor;
@@ -272,12 +272,12 @@ class Publishing {
   closeProgress() { this.progressJobId = null; }
 
   /** DRY RUN: the plan and the exact unsigned events PUBLISH would ask to sign, in send order. Signs nothing. */
-  async dryRun(): Promise<DryRun | null> {
+  async dryRun(keys?: ReadonlySet<string>): Promise<DryRun | null> {
     const h = this.heavy, owner = this.owner;
     const plan = await this.refresh();
     if (!h || !owner || !plan) return null;
     const createdAt = Math.floor(Date.now() / 1000);
-    const events = h.orderAssets(this.assets).filter(a => wouldSend(a, this.ledger))
+    const events = h.orderAssets(this.assets).filter(a => wouldSend(a, this.ledger) && (!keys || keys.has(a.key)))
       .flatMap(a => a.build(owner, createdAt).map(template => ({ key: a.key, title: a.title, template })));
     this.dry = { plan, events, targets: h.targets() };
     return this.dry;

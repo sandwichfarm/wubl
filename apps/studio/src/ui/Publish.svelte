@@ -41,7 +41,7 @@
   let dryView = $state(false);
   let open = $state<number | null>(null);
   let busy = $state(false);
-  async function dry() { busy = true; try { if (await publishing.dryRun()) { dryView = true; open = null; } } finally { busy = false; } }
+  async function dry() { busy = true; try { if (await publishing.dryRun(sel.ticked)) { dryView = true; open = null; } } finally { busy = false; } }
   async function go() { busy = true; try { if (await publishing.publish(sel.ticked)) publishing.closePublish(); } finally { busy = false; } }
 
   const size = (b: number) => !b ? '' : b < 1e6 ? `${Math.max(0.1, b / 1e3).toFixed(b < 1e4 ? 1 : 0)} KB` : `${(b / 1e6).toFixed(1)} MB`;
