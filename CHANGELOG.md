@@ -2,6 +2,13 @@
 
 One version for the whole of wubl: the studio, the desktop app and the packages on JSR (`@wubl/*`) and npm (`@wubl.one/*`). Each package also keeps its own CHANGELOG.md.
 
+## 0.23.1
+
+### Patch Changes
+
+- [#142](https://github.com/sandwichfarm/wubl/pull/142) [`ac94898`](https://github.com/sandwichfarm/wubl/commit/ac94898d4d0ba766dd2e329aa11f8a65624dfce1) Thanks [@dskvr](https://github.com/dskvr)! - The EXPORT dialog (⌘E) fits the window in songs with many tracks. Its track list scrolls, so the EXPORT button stays on screen.
+- [#137](https://github.com/sandwichfarm/wubl/pull/137) [`9daa7a7`](https://github.com/sandwichfarm/wubl/commit/9daa7a761c503c067cf4a5f996fd48af2c26bab7) Thanks [@dskvr](https://github.com/dskvr)! - Reduce audio dropouts when opening long scenes or switching editors during playback. The tracker, piano roll and timeline draw the detail near the visible area, leaving more time to process audio.
+
 ## 0.23.0
 
 ### Minor Changes
