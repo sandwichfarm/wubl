@@ -1,12 +1,19 @@
 <script lang="ts">
   import type { AgentPanel } from '../agent/state.svelte.ts';
   import { memberName, runs, type SubState } from '../agent/delegate.ts';
+  import type { Store } from '../state.svelte.ts';
+  import { soundApprovalRef } from '../chat-actions/index.ts';
+  import ChatAction from './ChatAction.svelte';
 
   /** A finished task as the `delegate` tool returned it. */
   interface Task { to: string; model: string; task: string; tracks?: number[]; state: SubState; answer?: string; error?: string; commission?: string; steps: number; tools: string[]; seconds: number; color: string }
   interface Row extends Task { waiting: string; live: boolean; stop?: () => void }
 
-  let { a, done, result, busy, onsend }: { a: AgentPanel; done: boolean; result: unknown; busy: boolean; onsend: (text: string) => void } = $props();
+  let { store, a, done, result, busy, onsend }: { store: Store; a: AgentPanel; done: boolean; result: unknown; busy: boolean; onsend: (text: string) => void } = $props();
+
+  /** A sound sub-agent's commission, read live: approving it in the chat (or in SAMPLES) clears NEEDS APPROVAL. */
+  const job = (id: string | undefined) => { if (!id || !store.sound) return undefined; void store.sound.version; return store.sound.jobs.get(id); };
+  const pending = (id: string | undefined) => job(id)?.status === 'awaiting_approval';
 
   let open = $state<Record<number, boolean>>({});
   let unfold = $state(false);
@@ -17,13 +24,13 @@
     void a.version;
     if (run) {
       return run.subs.map((s) => ({
-        to: s.name, model: s.member.model, task: s.task, tracks: [...s.tracks], state: s.state, answer: s.answer, error: s.error, steps: s.steps, seconds: Math.round(s.ms / 100) / 10, color: s.color, waiting: s.waiting, live: true, stop: () => s.stop(),
+        to: s.name, model: s.member.model, task: s.task, tracks: [...s.tracks], state: s.state, answer: s.answer, error: s.error, steps: s.steps, seconds: Math.round(s.ms / 100) / 10, color: s.color, waiting: s.commission && !pending(s.commission) ? '' : s.waiting, live: true, stop: () => s.stop(), ...(s.commission ? { commission: s.commission } : {}),
         // While it runs, the tool names come from its own log.
         tools: s.tools.length ? [...s.tools] : (s.conv?.entries ?? []).filter((e) => e.kind === 'tool').map((e) => (e.kind === 'tool' ? e.name : '')),
       }));
     }
     const tasks = ((result ?? {}) as { tasks?: Task[] }).tasks;
-    return Array.isArray(tasks) ? tasks.map((t) => ({ ...t, tools: Array.isArray(t.tools) ? t.tools : [], waiting: t.commission && /approv/i.test(t.answer ?? '') ? 'needs your approval' : '', live: false })) : [];
+    return Array.isArray(tasks) ? tasks.map((t) => ({ ...t, tools: Array.isArray(t.tools) ? t.tools : [], waiting: pending(t.commission) ? 'needs your approval' : '', live: false })) : [];
   });
   const running = (s: SubState) => s === 'working' || s === 'waiting' || s === 'queued';
   const head = $derived.by(() => {
@@ -77,6 +84,8 @@
         {#each members as m (memberName(m))}<button class="mi" onclick={() => pickRetry(r, memberName(m))}><span class="dot" style:background={m.conn.color}></span>{memberName(m)}<span class="md">{m.model}</span></button>{/each}
       </div>
     {/if}
+    <!-- While other sub-agents still work, the approval is here; once the delegation ends it shows in the chat. -->
+    {#if r.live && r.commission}{@const ref = job(r.commission) ? soundApprovalRef(job(r.commission)!) : null}{#if ref && pending(r.commission)}<ChatAction {store} action={ref} />{/if}{/if}
     {#if r.live && running(r.state)}<div class="bar"><i style:width="{Math.min(92, 12 + r.steps * 16)}%"></i></div>{/if}
     {#if open[i]}
       <div class="sub" data-sub-steps>

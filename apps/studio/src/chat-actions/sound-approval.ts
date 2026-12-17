@@ -24,6 +24,13 @@ export function soundApprovalRef(c: Commission): ChatActionRef | null {
   return { type: SOUND_APPROVAL, ref: c.id, key: c.idempotency_key, title: KIND, summary: `${c.brief.name} · ${c.provider} · ${sizeOf(c)} · ${costOf(c)}`.slice(0, 400) };
 }
 
+/** A per-request or per-project limit is set for this commission's unit. */
+function capped(store: Store, c: Commission): boolean {
+  const s = store.sound?.settings;
+  const unit = c.estimate?.unit;
+  return !!s && !!unit && ((s.max_cost_per_request[unit] ?? 0) > 0 || (s.max_cost_per_project[unit] ?? 0) > 0);
+}
+
 function find(store: Store, a: ChatActionRef): Commission | null {
   const sw = store.sound;
   if (!sw) return null;
@@ -63,7 +70,7 @@ export const soundApproval = defineAction({
       detail: { label: 'PROMPT', text: `${c.sent.prompt}${c.sent.negative ? `\n\nnot: ${c.sent.negative}` : ''}` },
       ...(o ? { outcome: o.text, tone: o.tone } : {}),
       buttons: open ? [{ id: 'approve', label: 'APPROVE', primary: true, hint: 'Send this request to the provider' }, { id: 'cancel', label: 'CANCEL', hint: 'Nothing is sent' }] : [],
-      options: [{ id: 'auto', label: 'Auto approve sample commissions', on: !!store.sound?.settings.auto_approve, hint: 'From now on an agent\'s paid or uncertain-cost sound requests go ahead without asking. Your cost limits still apply. Also in SETTINGS › Sound.' }],
+      options: [{ id: 'auto', label: 'Auto approve sample commissions', on: !!store.sound?.settings.auto_approve, hint: `From now on an agent's paid or uncertain-cost sound requests go ahead without asking. ${capped(store, c) ? 'Your cost limits still apply.' : `No cost limit is set${c.estimate ? ` for ${c.estimate.unit}` : ''}: set one in SETTINGS › Sound.`} Also in SETTINGS › Sound and SAMPLES › GENERATE.` }],
       // On a request it let through, the box stays in view, to untick it there.
       ...(c.approval?.approved?.auto ? { optionsInView: true } : {}),
       reveal: 'SHOW IN SAMPLES',

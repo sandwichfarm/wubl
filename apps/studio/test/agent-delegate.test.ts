@@ -19,10 +19,12 @@ vi.mock('../src/agent/tools.ts', () => ({
     log.push(e);
     await new Promise((r) => setTimeout(r, 20));
     e.end = performance.now();
-    return { ok: true, result: { ok: true } };
+    // A write offers an in-chat action (as a sound commission's approval does), to see it reach the chat agent.
+    return { ok: true, result: { ok: true }, ...(name === 'clip' ? { actions: [{ type: 'test.action', ref: `t${input.track ?? 0}`, title: 'TEST', summary: 'offered by a sub-agent' }] } : {}) };
   },
 }));
 const { DelegateRun, membersOf, memberName, delegate, setDelegateHost, runs } = await import('../src/agent/delegate.ts');
+const { offersOf } = await import('../src/chat-actions/registry.ts');
 
 const OR = { id: 'google/lyria-3-clip-preview', architecture: { input_modalities: ['text', 'image'], output_modalities: ['text', 'audio'] }, supported_parameters: ['max_tokens', 'seed'], pricing: { prompt: '0', completion: '0', request: '0.04' }, description: '30 second duration clips are priced at $0.04 per clip. Lyria 3 is Google\'s family of music generation models' };
 const VOICE = { id: 'openai/gpt-audio-mini', architecture: { input_modalities: ['text', 'audio'], output_modalities: ['text', 'audio'] }, supported_parameters: ['tools', 'seed'], pricing: { prompt: '0.0000006', audio_output: '0.0000024' } };
@@ -198,6 +200,9 @@ describe('delegation', () => {
     expect(team.members[0]).toMatchObject({ name: 'openrouter', role: 'agent', can: ['tools', 'sees'] });
     await expect(delegate(store, { tasks: [{ to: 'nobody', task: 'x' }] })).rejects.toThrow(/no team member "nobody"/);
     const out = await delegate(store, { tasks: [{ to: 'openrouter', task: 'drums', tracks: [1] }] }) as { tasks: { state: string; tools: string[] }[] };
+    // What the sub-agent's calls offered rides on the delegate call's result, for the chat that asked; not in its JSON.
+    expect(offersOf(out)?.map((a) => a.ref)).toEqual(['t1']);
+    expect(JSON.stringify(out)).not.toContain('test.action');
     expect(out.tasks[0]).toMatchObject({ state: 'done', tools: ['clip'] });
     expect(runs[0]!.done).toBe(true);
     setDelegateHost(null);
