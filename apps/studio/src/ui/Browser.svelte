@@ -5,7 +5,7 @@
   import { moduleTarget } from './menus.ts';
   import { carriesFiles, dropFiles, importFiles, pickSample } from './audio-ui.ts';
   import { mb, type SampleInfo } from '../samples.ts';
-  import { publishing } from '../nostr/publishing.svelte.ts';
+  import { kindState, sampleGlyph } from './nostr-state.ts';
   import type { ItemState } from '../nostr/states.ts';
   import StateGlyph from './StateGlyph.svelte';
 
@@ -35,7 +35,7 @@
   let cur = $state(0);
 
   const glyph = (s: string) => s.replace(/^(fx|op1)-/, '').replace(/[^a-z0-9]/gi, '').slice(0, 2).toUpperCase();
-  type Row = { key: string; name: string; g: string; color: string; tag: string; ns: ItemState; add: () => void; role: 'instrument' | 'effect' };
+  type Row = { key: string; name: string; g: string; color: string; tag: string; ns: ItemState | null; add: () => void; role: 'instrument' | 'effect' };
   const rows = $derived.by(() => {
     const mk = (role: 'instrument' | 'effect'): Row[] => [
       ...BUNDLED_DEVICES.filter((d) => d.role === role).map((d) => ({
@@ -43,7 +43,7 @@
         tag: d.id === 'drums' ? 'voices' : '', ns: 'built-in' as ItemState, add: () => store.addDevice(d.id), role,
       })),
       ...store.loaded.filter((m) => m.role === role).map((m: LoadedModule) => ({
-        key: m.address, name: m.title, g: glyph(m.title), color: m.color ?? (role === 'effect' ? '#1FD18A' : '#3D7BFF'), tag: '', ns: m.local ? publishing.moduleState(m.address) : 'from-others', add: () => store.addLoaded(m), role,
+        key: m.address, name: m.title, g: glyph(m.title), color: m.color ?? (role === 'effect' ? '#1FD18A' : '#3D7BFF'), tag: '', ns: m.local ? kindState(m.address) : 'from-others', add: () => store.addLoaded(m), role,
       })),
     ];
     return { inst: mk('instrument'), fx: mk('effect') };
@@ -141,7 +141,7 @@
     <div class="label h">{name}</div>
     {#each list as d, i (d.key)}
       <button class="row" class:cur={store.focus === 'left' && cur === offset + i} title={`Add ${d.name} to ${store.selectedTrack.name}`} data-menu onpointerdown={(e) => rowDrag(e, d)} oncontextmenu={(e) => rowMenu(e, d)} onclick={() => { if (dragJustEnded()) return; cur = offset + i; d.add(); }}>
-        <span class="g" style:background={d.color}>{d.g}</span><span class="n">{d.name}</span><span class="tag">{d.tag}</span><StateGlyph state={d.ns} size={10} />
+        <span class="g" style:background={d.color}>{d.g}</span><span class="n">{d.name}</span><span class="tag">{d.tag}</span>{#if d.ns}<StateGlyph state={d.ns} size={10} />{/if}
       </button>
     {/each}
   {/snippet}
@@ -162,7 +162,7 @@
       <div class="slist">
         {#each store.samples as x (x.id)}
           <button class="srow" data-sample={x.id} data-menu title={`${x.name} · drag onto a GROOVE cell · right-click for more`} onpointerdown={(e) => sampleDrag(e, x)} oncontextmenu={(e) => sampleMenu(e, x)}>
-            <span class="sg">∿</span><span class="n">{x.name.replace(/\.[a-z0-9]{1,5}$/i, '')}</span><span class="tag">{secs(x.seconds)}</span>{#if publishing.status === 'ready'}<StateGlyph state={publishing.sampleState(x.id)} size={10} />{/if}
+            <span class="sg">∿</span><span class="n">{x.name.replace(/\.[a-z0-9]{1,5}$/i, '')}</span><span class="tag">{secs(x.seconds)}</span>{#if sampleGlyph(x.id)}<StateGlyph state={sampleGlyph(x.id)!} size={10} />{/if}
           </button>
         {:else}
           <div class="none">{fileOver ? 'drop to import' : 'drop audio here or ⌘I'}</div>

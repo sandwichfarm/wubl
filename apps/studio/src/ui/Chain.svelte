@@ -78,7 +78,7 @@
         <div class="top" role="presentation" title="Drag to move · ⌥-drag to copy · right-click for more" onpointerdown={(e) => cardDrag(e, slot, ref)}>
           <button class="dot" style:background={ref.bypass ? 'transparent' : STATUS[info?.status ?? 'loading']} title={ref.bypass ? 'Bypassed' : say(info?.error ?? info?.status ?? 'loading')} aria-label="Bypass" onclick={(e) => { e.stopPropagation(); store.toggleBypass(ref.id); }}></button>
           <span class="dname">{hello?.name ?? ref.kind.slice(0, 12)}</span>
-          <StateGlyph state={kindState(ref.kind)} size={10} />
+          {#if kindState(ref.kind)}<StateGlyph state={kindState(ref.kind)!} size={10} />{/if}
           {#if info?.note}<i class="copy" data-from-copy title={say(info.note)}>COPY</i>{/if}
           {#if slot === 0 && hello?.sidechain}
             {@const sc = store.sidechainOf(store.track)}

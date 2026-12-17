@@ -87,6 +87,7 @@ export async function projectInput(p: Project, projectId: string, src: ProjectSo
 
   // Modules written here: the HTML is both the module's own file and the bundle's modules/<hex>.html (same sha, one upload).
   const localMeta: Record<string, Omit<LocalModuleLike, 'html'>> = {};
+  const found: { kind: string; sha: string; m: LocalModuleLike; bytes: Uint8Array; line: { hex: string; title: string }[] }[] = [];
   for (const kind of localKinds(p)) {
     const m = await src.loadModule(kind);
     if (!m) { missing.push(kind); continue; }
@@ -95,9 +96,20 @@ export async function projectInput(p: Project, projectId: string, src: ProjectSo
     localMeta[kind] = rest;
     const bytes = utf8(html);
     song.push({ path: `modules/${sha}.html`, mime: 'text/html', bytes });
-    const d = slug(m.title + '-' + sha.slice(0, 8));
+    found.push({ kind, sha, m, bytes, line: await lineageOf(kind, m, src) });
+  }
+  // A patched module keeps its lineage's root (oldest version): one ledger key and one d-tag for every version, so a
+  // new version replaces the same addressable coordinate and shows MODIFIED, not DRAFT. Unpatched: root = itself.
+  // Two versions of one lineage in the same song would share a coordinate, so then each is filed under its own hash.
+  const rootsUsed = new Map<string, number>();
+  for (const f of found) { const r = f.line.at(-1)!.hex; rootsUsed.set(r, (rootsUsed.get(r) ?? 0) + 1); }
+  const rootKind = new Map<string, string>();
+  for (const { kind, sha, m, bytes, line } of found) {
+    const root = rootsUsed.get(line.at(-1)!.hex)! > 1 ? line[0]! : line.at(-1)!;
+    rootKind.set(kind, 'sha256:' + root.hex);
+    const d = slug(root.title + '-' + root.hex.slice(0, 8));
     modules.push({
-      source: 'local', sha, title: m.title, role: role.get(kind) ?? 'effect', d,
+      source: 'local', sha, root: root.hex, ...(line.length > 1 ? { aliases: line.map(v => v.hex) } : {}), title: m.title, role: role.get(kind) ?? 'effect', d,
       manifest: (owner): UnsignedEvent => ({ pubkey: owner, kind: 35129, created_at: Math.floor(Date.now() / 1000), content: '',
         tags: [['d', d], ['x', sha], ['title', m.title]] }),
       files: [{ path: 'index.html', mime: 'text/html', bytes }],
@@ -160,11 +172,26 @@ export async function projectInput(p: Project, projectId: string, src: ProjectSo
     const module = LOCAL.test(kind) ? 'wubl:' + kind : 'wubl:device:' + kind;
     for (const [name, params] of Object.entries(src.userPresets(kind))) {
       const preset: Preset = { format: 'wubl.preset/1', module, params };
-      presets.push({ moduleKind: kind, name, role: role.get(kind) ?? 'effect', params: src.paramsHash?.(kind) ?? contentHash(Object.keys(params).sort()), preset });
+      presets.push({ moduleKind: rootKind.get(kind) ?? kind, name, role: role.get(kind) ?? 'effect', params: src.paramsHash?.(kind) ?? contentHash(Object.keys(params).sort()), preset });
     }
   }
 
   return { projectId, title: p.name || 'untitled', song, modules, samples, clips, presets, missing };
+}
+
+/** A local module's versions, itself first then each parent, oldest (the root) last; stops at a missing or repeated parent (max 50). */
+export async function lineageOf(kind: string, m: LocalModuleLike, src: Pick<ProjectSources, 'loadModule'>): Promise<{ hex: string; title: string }[]> {
+  const out = [{ hex: LOCAL.exec(kind)![1]!, title: m.title }];
+  let parent = m.parent;
+  while (parent && out.length < 50) {
+    const hex = LOCAL.exec(parent)?.[1];
+    if (!hex || out.some(v => v.hex === hex)) break;
+    const pm = await src.loadModule(parent);
+    if (!pm) break;
+    out.push({ hex, title: pm.title });
+    parent = pm.parent;
+  }
+  return out;
 }
 
 /** Same shape as projects.ts `KV` (the studio's IndexedDB stores), without importing it. */

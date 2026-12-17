@@ -42,9 +42,9 @@ export interface Plan {
 }
 
 /** Same filter as PublishQueue.enqueue: never built-in or from-others; skip only unchanged, fully published assets. */
-export function wouldSend(asset: Pick<Asset, 'key' | 'contentHash' | 'builtIn' | 'fromOthers'>, ledger: LedgerState): boolean {
+export function wouldSend(asset: Pick<Asset, 'key' | 'contentHash' | 'builtIn' | 'fromOthers' | 'aliases'>, ledger: LedgerState): boolean {
   if (asset.builtIn || asset.fromOthers) return false;
-  const r = ledger[asset.key];
+  const r = recordOf(asset, ledger);
   return !r || r.contentHash !== asset.contentHash || outcomeOf(r).outcome !== 'published';
 }
 
@@ -53,9 +53,14 @@ export function jobFor(queue: QueueState, key: string): Job | undefined {
   return queue.jobs.find(j => !isFinished(j.stage) && j.entries.some(e => e.assetKey === key));
 }
 
+/** An asset's ledger record: under its key, else under one of its older keys (`aliases`, e.g. a module version's own hash). */
+export function recordOf(asset: Pick<Asset, 'key' | 'aliases'>, ledger: LedgerState) {
+  return ledger[asset.key] ?? asset.aliases?.map(k => ledger[k]).find(Boolean);
+}
+
 /** An asset's state from its content, the ledger and the queue. */
-export function assetState(asset: Pick<Asset, 'key' | 'contentHash' | 'builtIn' | 'fromOthers'>, ledger: LedgerState, queue: QueueState = EMPTY_QUEUE): ItemState {
-  return stateOf({ builtIn: asset.builtIn, fromOthers: asset.fromOthers, localHash: asset.contentHash, record: ledger[asset.key], job: phaseOf(queue, asset.key) });
+export function assetState(asset: Pick<Asset, 'key' | 'contentHash' | 'builtIn' | 'fromOthers' | 'aliases'>, ledger: LedgerState, queue: QueueState = EMPTY_QUEUE): ItemState {
+  return stateOf({ builtIn: asset.builtIn, fromOthers: asset.fromOthers, localHash: asset.contentHash, record: recordOf(asset, ledger), job: phaseOf(queue, asset.key) });
 }
 
 /** How far a job got with one asset: done cells (OK or given up) over all its cells (files × servers + events × relays). */
@@ -96,14 +101,33 @@ export function planOf(assets: readonly Asset[], ledger: LedgerState, queue: Que
   };
 }
 
-/** A module by kind: built-in ids are BUILT-IN, addresses FROM OTHERS, `sha256:` kinds by ledger and queue. A kind whose parent version was published shows MODIFIED. */
+/**
+ * The hex a module's lineage is filed under: its root ancestor (the oldest version in `parents`, else itself). A patched
+ * module keeps its root, so its ledger key and its addressable coordinate stay put across versions.
+ */
+export function moduleRoot(kind: string, parents: readonly string[] = []): string | undefined {
+  for (let i = parents.length - 1; i >= 0; i--) { const h = LOCAL.exec(parents[i]!)?.[1]; if (h) return h; }
+  return LOCAL.exec(kind)?.[1];
+}
+
+/** Ledger record for a module lineage: under the root's key, else (ledgers written before lineage keys) under any version's own key. */
+function moduleRecord(kind: string, parents: readonly string[], ledger: LedgerState) {
+  const root = moduleRoot(kind, parents);
+  if (root && ledger[assetKey.module(root)]) return { key: assetKey.module(root), record: ledger[assetKey.module(root)] };
+  for (const k of [kind, ...parents]) { const h = LOCAL.exec(k)?.[1]; if (h && ledger[assetKey.module(h)]) return { key: assetKey.module(h), record: ledger[assetKey.module(h)] }; }
+  return { key: root ? assetKey.module(root) : '', record: undefined };
+}
+
+/**
+ * A module by kind: built-in ids are BUILT-IN, addresses FROM OTHERS, `sha256:` kinds by ledger and queue. `parents`
+ * is the kind's lineage (modules.ts `lineage()` without itself, newest first): a published module that was patched
+ * since shows MODIFIED, because the ledger keeps the lineage's record and its content hash differs.
+ */
 export function moduleState(kind: string, ledger: LedgerState, queue: QueueState = EMPTY_QUEUE, parents: readonly string[] = []): ItemState {
   const m = LOCAL.exec(kind);
   if (!m) return ADDRESS.test(kind) ? 'from-others' : 'built-in';
-  const key = assetKey.module(m[1]!);
-  const state = stateOf({ localHash: m[1], record: ledger[key], job: phaseOf(queue, key) });
-  if (state !== 'draft') return state;
-  return parents.some(p => { const h = LOCAL.exec(p)?.[1]; return !!h && !!ledger[assetKey.module(h)]; }) ? 'modified' : 'draft';
+  const { key, record } = moduleRecord(kind, parents, ledger);
+  return stateOf({ localHash: m[1], record, job: phaseOf(queue, key) ?? phaseOf(queue, assetKey.module(m[1]!)) });
 }
 
 /** A sample by id. */
@@ -249,4 +273,24 @@ export function chipOf(queue: QueueState): { signing: number; done: number; tota
   const total = live.reduce((n, j) => n + j.entries.length, 0);
   const done = live.reduce((n, j) => n + j.entries.filter(e => Object.values(e.relays).some(r => relayOk(r.status))).length, 0);
   return { signing: live.filter(j => j.stage === 'needs-signature').length, done, total, active: live.length > 0 };
+}
+
+/**
+ * Glyphs while signed out (or read-only, or before the session is ready): there is no account ledger to read.
+ * Rule: BUILT-IN and FROM OTHERS never need an account, so they show as always. Your own items (modules written here,
+ * samples, your presets) show DRAFT unless some account that signed in on this device has a ledger record for them
+ * (`deviceKnown`, the device index of published asset keys); then no glyph, because which account published them, and
+ * whether they still match, is only known once that account signs in. `keys` are the item's ledger keys (a module's
+ * root key and its versions' own keys). Returns null for "no glyph".
+ */
+export function signedOutState(base: ItemState, keys: readonly string[], deviceKnown: ReadonlySet<string>): ItemState | null {
+  if (base === 'built-in' || base === 'from-others') return base;
+  return keys.some(k => deviceKnown.has(k)) ? null : 'draft';
+}
+
+/** Ledger keys of a module kind: the lineage root's key first, then each version's own key (older ledgers). */
+export function moduleKeys(kind: string, parents: readonly string[] = []): string[] {
+  const root = moduleRoot(kind, parents);
+  const own = [kind, ...parents].flatMap(k => { const h = LOCAL.exec(k)?.[1]; return h ? [assetKey.module(h)] : []; });
+  return [...new Set([...(root ? [assetKey.module(root)] : []), ...own])];
 }

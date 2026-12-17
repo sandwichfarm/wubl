@@ -73,13 +73,31 @@ export class Ledger implements Readable<LedgerState> {
   async load(): Promise<this> {
     const raw = await this.storage.get(this.storageKey);
     this.state.set(raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as LedgerState : {});
+    // Backfill the device index with what this account published before the index existed.
+    if (Object.keys(this.state.getState()).length) { this.saving = this.saving.then(() => this.index()).catch(() => {}); await this.saving; }
     return this;
+  }
+
+  /** Storage key of the device index: every asset key any account on this device has a record for (append-only). */
+  static readonly deviceKey = 'nostr-ledger-device';
+
+  /** Asset keys some account signed in on this device has published (read while signed out; see derive.ts `signedOutState`). */
+  static async deviceKeys(storage: Pick<KV, 'get'>): Promise<Set<string>> {
+    const raw = await storage.get(Ledger.deviceKey);
+    return new Set(Array.isArray(raw) ? raw.filter((k): k is string => typeof k === 'string') : []);
+  }
+
+  private async index() {
+    const known = await Ledger.deviceKeys(this.storage);
+    const before = known.size;
+    for (const k of Object.keys(this.state.getState())) known.add(k);
+    if (known.size !== before) await this.storage.set(Ledger.deviceKey, [...known]);
   }
 
   /** Serialised so concurrent writes cannot reorder. */
   private persist() {
     const snapshot = this.state.getState();
-    this.saving = this.saving.then(() => this.storage.set(this.storageKey, snapshot)).catch(() => {});
+    this.saving = this.saving.then(() => this.storage.set(this.storageKey, snapshot)).then(() => this.index()).catch(() => {});
     return this.saving;
   }
 

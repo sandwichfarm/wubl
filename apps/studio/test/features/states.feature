@@ -39,3 +39,10 @@ Feature: Publishing states
     When I publish the project
     Then the projects list shows it PUBLISHED
     And the module shows PUBLISHED wherever it is used
+
+  Scenario: a published module that is patched shows MODIFIED, not DRAFT
+    Given a studio project with a module written here, a sample and a preset
+    When I publish the project
+    And I patch the module
+    Then the module shows MODIFIED wherever it is used
+    And publishing it again replaces the same address

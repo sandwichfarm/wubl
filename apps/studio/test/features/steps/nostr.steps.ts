@@ -29,6 +29,10 @@ interface World {
   unsignedJob?: Job;
   loadFile?: (sha: string) => Promise<Uint8Array | undefined>;
   enqueuedBeforeSigner?: boolean;
+  /** The module's older versions (newest first) after a patch. */
+  parents?: string[];
+  /** The module's address when it was published. */
+  moduleAddress?: string;
 }
 const w = (state: unknown) => {
   const s = state as Partial<World> & Record<string, unknown>;
@@ -372,5 +376,29 @@ Then('the module shows {word} wherever it is used', async (state, glyph: string)
   const { moduleState } = await import('../../../src/nostr/derive.ts');
   const s = w(state);
   const m = s.assets.find(a => a.kind === 'module' && !a.builtIn)!;
-  expect(label(moduleState('sha256:' + m.contentHash, s.h!.ledger.getState(), s.h!.queue.getState()))).toBe(glyph);
+  expect(label(moduleState('sha256:' + m.contentHash, s.h!.ledger.getState(), s.h!.queue.getState(), s.parents ?? []))).toBe(glyph);
+});
+// A patch is a new version whose parent is the published one (modules.ts lineage).
+const PATCHED_HTML = '<!doctype html><title>tape, warmer</title>';
+When('I patch the module', async state => {
+  const [{ projectInput }, { projectAssets, hex }] = await Promise.all([import('../../../src/nostr/project-assets.ts'), import('../../../src/nostr/assets.ts')]);
+  const s = w(state);
+  const { project, kind, sampleId } = await studioProject();
+  s.moduleAddress = s.h!.ledger.get(s.assets.find(a => a.kind === 'module' && !a.builtIn)!.key)!.coordinate;
+  const patched = 'sha256:' + hex(new TextEncoder().encode(PATCHED_HTML));
+  const p = { ...project, tracks: project.tracks.map(t => ({ ...t, effects: t.effects.map(e => e.kind === kind ? { ...e, kind: patched } : e) })) };
+  const input = await projectInput(p as never, 'tram', {
+    loadModule: async k => k === kind ? { html: STUDIO_HTML, title: 'Tape' } : k === patched ? { html: PATCHED_HTML, title: 'Tape', parent: kind } : null,
+    getSample: async id => id === sampleId ? STUDIO_PCM : null,
+    sampleInfo: async () => ({ name: 'dust' }),
+    userPresets: k => k === 'keys' ? { WARM: { cutoff: 0.3 } } : {},
+  });
+  s.assets = await projectAssets(input);
+  s.parents = [kind];
+});
+Then('publishing it again replaces the same address', async state => {
+  const s = w(state);
+  const m = s.assets.find(a => a.kind === 'module' && !a.builtIn)!;
+  const listing = m.build(s.h!.signer.pubkey, 1_800_000_000).at(-1)!;
+  expect(listing.kind + ':' + listing.pubkey + ':' + listing.tags.find(t => t[0] === 'd')![1]).toBe(s.moduleAddress);
 });

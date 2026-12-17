@@ -23,6 +23,8 @@ export interface Asset {
   contentHash: string;
   /** Keys of assets that must be accepted before this one is sent. */
   dependsOn: string[];
+  /** Older ledger keys for the same item (a module version's own hash key, from before lineage keys). */
+  aliases?: string[];
   /** Files uploaded to Blossom (inline files are not listed). */
   files: AssetFile[];
   builtIn?: boolean;
@@ -68,7 +70,7 @@ export interface ProjectAssetsInput {
   modules?: (
     | { source: 'built-in'; id: string; title?: string }
     | { source: 'address'; address: string; title?: string }
-    | { source: 'local'; sha: string; title: string; role: Role; d: string; manifest: (owner: string) => UnsignedEvent; files?: BundleFile[] }
+    | { source: 'local'; sha: string; /** Hex of the lineage's root version (default `sha`): the ledger key, so patches replace it. */ root?: string; /** Hex of every version (for older ledger keys). */ aliases?: string[]; title: string; role: Role; d: string; manifest: (owner: string) => UnsignedEvent; files?: BundleFile[] }
   )[];
   samples?: ({ id: string; title: string; mime?: string; subtype?: 'one-shot' | 'loop' | 'sustained' | 'recording' }
     & ({ bytes: Uint8Array } | { sha256: string; size: number; load(): Promise<Uint8Array> }))[];
@@ -105,7 +107,8 @@ export async function projectAssets(input: ProjectAssetsInput): Promise<Asset[]>
     } else {
       const files = await Promise.all((m.files ?? []).map(fileOf));
       parts.push({
-        key: assetKey.module(m.sha), kind: 'module', title: m.title, contentHash: m.sha, dependsOn: [], files: files.map(f => f.asset),
+        key: assetKey.module(m.root ?? m.sha), ...(m.aliases?.length ? { aliases: m.aliases.map(h => assetKey.module(h)).filter(k => k !== assetKey.module(m.root ?? m.sha)) } : {}),
+        kind: 'module', title: m.title, contentHash: m.sha, dependsOn: [], files: files.map(f => f.asset),
         build(owner, createdAt) {
           const manifest = tagManifest({ ...m.manifest(owner), ...(createdAt ? { created_at: createdAt } : {}) }, m.role);
           const ref = kinds.manifest + ':' + owner + ':' + manifest.tags.find(t => t[0] === 'd')![1];
