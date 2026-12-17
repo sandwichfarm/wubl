@@ -1,5 +1,16 @@
 # @wubl/studio
 
+## 0.23.4
+
+### Patch Changes
+
+- [#145](https://github.com/sandwichfarm/wubl/pull/145) [`5d00d0f`](https://github.com/sandwichfarm/wubl/commit/5d00d0f5d8ec91edceae51e70a554ce25b8a110c) Thanks [@dskvr](https://github.com/dskvr)! - An agent's sound request that needs your approval now shows in the agent chat, right after the call that made it, with APPROVE and CANCEL and its cost, provider and prompt (folded). A new "Auto approve sample commissions" checkbox on that card, in SAMPLES › GENERATE and in SETTINGS › Sound lets such requests go ahead without asking; the cost limits still apply, and an agent can never change it. The card follows the commission to READY, CANCELLED or FAILED, and SHOW IN SAMPLES opens it in COMMISSIONS, where the approval block is smaller and prompts are folded away. Chat cards like this are a new building block (`apps/studio/src/chat-actions/`) for other decisions later.
+- Updated dependencies []:
+  - @wubl/engine@0.23.4
+  - @wubl/host@0.23.4
+  - @wubl/protocol@0.23.4
+  - @wubl/worklet@0.23.4
+
 ## 0.23.3
 
 ### Patch Changes

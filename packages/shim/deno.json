@@ -1,6 +1,6 @@
 {
   "name": "@wubl/shim",
-  "version": "0.23.3",
+  "version": "0.23.4",
   "exports": {
     ".": "./src/index.ts",
     "./prelude": "./src/prelude.ts"
