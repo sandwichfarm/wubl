@@ -108,6 +108,9 @@ async function sync(s: Sigport, st: SigportState) {
     }
   }
   const type = (active?.constructor as { type?: string } | undefined)?.type;
+  // RESEND asks a phone signer again while its first request is still open. applesauce's per-account queue would hold
+  // the new request behind the unanswered one (until that one times out, 60 s), so a remote account runs requests directly.
+  if (active && type === 'nostr-connect') (active as { disableQueue?: boolean }).disableQueue = true;
   account.method = active ? methodOf(type) : null;
   account.methodLabel = account.method ? (account.method === 'key' && type === 'wubl-keystore' ? 'key on this computer' : METHOD_LABEL[account.method]) : '';
   account.readOnly = account.method === 'readonly';
