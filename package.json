@@ -28,8 +28,10 @@
     "@changesets/cli": "^3.2.0",
     "@types/node": "^26.6.11",
     "esbuild": "^0.28.2",
+    "jsqr": "^1.4.0",
     "nostr-tools": "^2.26.1",
     "playwright": "^1.65.1",
+    "pngjs": "^7.0.0",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"
   }
