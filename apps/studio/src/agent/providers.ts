@@ -7,6 +7,7 @@
 import type { JsonSchema } from './tools.ts';
 import { parseRetryAfter, type Failure } from './retry.ts';
 import { fromChat } from './usage.ts';
+import { knownModelInfo, parseModelInfo, type ModelInfo } from './capabilities.ts';
 
 export type ProviderId = 'anthropic' | 'openrouter' | 'openai' | 'chatgpt-plan' | 'gemini' | 'xai' | 'groq' | 'mistral' | 'deepseek' | 'ollama' | 'custom';
 
@@ -84,9 +85,13 @@ async function failure(res: Response): Promise<ProviderError> {
     const first = (Array.isArray(j) ? j[0] : j) as { error?: unknown; message?: unknown } | undefined;
     const e = first?.error;
     const m = typeof e === 'string' ? e : typeof (e as { message?: unknown })?.message === 'string' ? (e as { message: string }).message : typeof first?.message === 'string' ? first.message : '';
-    if (m) msg = `${res.status}: ${m}`;
-    // OpenRouter says which limit refused the request (in-flight budget, credits, key limit).
+    // OpenRouter says which limit refused the request (in-flight budget, credits, key limit), and for a provider's
+    // refusal ("Provider returned error") which provider it was and what it said.
     const meta = (e as { metadata?: Record<string, unknown> } | undefined)?.metadata;
+    const raw = typeof meta?.raw === 'string' ? meta.raw : meta?.raw ? JSON.stringify(meta.raw) : '';
+    const upstream = raw ? ((): string => { try { const r = JSON.parse(raw) as { error?: { message?: unknown } }; return typeof r.error?.message === 'string' ? r.error.message : raw; } catch { return raw; } })() : '';
+    const who = typeof meta?.provider_name === 'string' ? `${meta.provider_name}: ` : '';
+    if (m) msg = `${res.status}: ${m}${upstream ? ` (${who}${upstream.slice(0, 300)})` : ''}`;
     if (typeof meta?.limit_source === 'string') detail.limitSource = meta.limit_source;
     if (typeof meta?.reason === 'string') detail.reason = meta.reason;
   } catch { /* not JSON */ }
@@ -104,6 +109,20 @@ export async function listModels(p: Provider, key: string, baseURL?: string, sig
   if (!res.ok) throw await failure(res);
   const j = (await res.json()) as { data?: { id: string }[] };
   return (j.data ?? []).map((m) => m.id.replace(/^models\//, '')).sort();
+}
+
+/**
+ * The provider's models with what it says about each. OpenRouter describes modalities and tool support, and its default
+ * list holds only text-output models, so `output_modalities=all` asks for the music, voice and speech models too. Every
+ * other provider gives ids only (capabilities then come from agent/capabilities.ts's other sources).
+ */
+export async function listModelInfo(p: Provider, key: string, baseURL?: string, signal?: AbortSignal): Promise<ModelInfo[]> {
+  if (p.id === 'anthropic') return (await listModels(p, key, baseURL, signal)).map((id) => ({ id, input: [], output: [], tools: null }));
+  const res = await fetch(`${(baseURL || p.baseURL).replace(/\/+$/, '')}/models${p.id === 'openrouter' ? '?output_modalities=all' : ''}`, { headers: headers(p, key), signal });
+  if (!res.ok) throw await failure(res);
+  const j = (await res.json()) as { data?: unknown[] };
+  // Ids only (OpenAI, Gemini…): what is known by name fills in; otherwise the modalities stay unknown (empty).
+  return (Array.isArray(j.data) ? j.data : []).map((v) => { const m = parseModelInfo(v); if (!m) return null; const k = m.input.length || m.output.length ? null : knownModelInfo(p.id, m.id.replace(/^models\//, '')); return k ?? { ...m, id: m.id.replace(/^models\//, '') }; }).filter((m): m is ModelInfo => m !== null).sort((a, b) => a.id.localeCompare(b.id));
 }
 
 /** A part of a user message: text, a picture or a sound (OpenAI-style content parts). */

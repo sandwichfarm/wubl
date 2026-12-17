@@ -41,6 +41,11 @@
   import { openMenu, SEP } from './gesture.ts';
   import { ENCODER_KEYS, PIANO } from './keys.ts';
   import { historyUi } from './history-ui.svelte.ts';
+  import { edit, hasSelection, MOD, saveSelection } from './clipboard.ts';
+  import Settings from './Settings.svelte';
+  import { openSettings, settings, settingsRev } from '../settings/live.svelte.ts';
+  import { setShellHooks } from '../settings/bind.ts';
+  import { hasValue } from '../settings/types.ts';
 
   let { store }: { store: Store } = $props();
   let audioOn = $state(false);
@@ -52,6 +57,10 @@
   let exportOpen = $state(false);
   let width = $state(window.innerWidth);
   let bottomH = $state(Number(localStorage.getItem('wubl.bottomH')) || 300);
+  /** The sidebar's width when the musician dragged it; null keeps the default (300, or 252 on a narrow window). */
+  let rightW = $state<number | null>(Number(localStorage.getItem('wubl.rightW')) || null);
+  // SETTINGS › Layout › Pane sizes puts both back.
+  setShellHooks({ resetPanes: () => { bottomH = 300; localStorage.removeItem('wubl.bottomH'); rightW = null; localStorage.removeItem('wubl.rightW'); store.flash('pane sizes back to their defaults'); } });
   const held = new Set<string>();
   const sounding = new Map<string, number>();
   /** The scene tracker's tracks: every one but groups, which have no clips. */
@@ -149,30 +158,60 @@
     const t = e.target as HTMLElement | null;
     if (t?.closest('[data-context-menu]')) return;
     if (isText(t)) { textMenu(e, t as HTMLInputElement); return; }
+    // A control that is also a setting (data-setting) leads to it in SETTINGS.
+    const own = t?.closest<HTMLElement>('[data-setting]')?.dataset.setting;
+    const setting = own ? settings.registry.get(own) : undefined;
     openMenu(store, e, 'wubl', [
+      ...(setting ? [{ label: `${setting.def.label} in Settings…`, hint: '⌘,', run: () => openSettings(setting.id) }, ...(hasValue(setting.def) && !settings.isDefault(setting.id) ? [{ label: 'Back to its default', run: () => settings.set(setting.id, (setting.def as { default: unknown }).default) }] : []), SEP] : []),
+      ...selectionItems(),
       { label: 'Undo', hint: '⌘Z', run: store.undoCount ? () => store.undo() : undefined },
       { label: 'Redo', hint: '⌘⇧Z', run: store.redoCount ? () => store.redo() : undefined },
       SEP,
       { label: 'Find a command', hint: '/', run: () => (store.finder = true) },
       { label: 'Layout', row: BUILTIN_PRESETS.map((p, i) => ({ label: `${i + 1}`, title: p, on: store.preset === p, run: () => store.usePreset(p) })) },
       { label: 'Keyboard help', hint: '?', run: () => (store.help = true) },
+      { label: 'Settings…', hint: '⌘,', run: () => openSettings() },
     ]);
+  }
+
+  /**
+   * With \`user-select: none\` on the page, pressing a clip or a button leaves an old text selection in place, and
+   * ⌘C would copy that text instead of the clip. A left press outside the selected text drops it, as it would on
+   * an ordinary page. (A right press keeps it, for the menu's Copy.)
+   */
+  function dropSelection(e: PointerEvent) {
+    if (e.button !== 0 || e.shiftKey || !hasSelection()) return;
+    const t = e.target as Node | null;
+    const sel = window.getSelection()!;
+    const host = sel.getRangeAt(0).commonAncestorContainer;
+    const box = host.nodeType === Node.ELEMENT_NODE ? host : host.parentNode;
+    if (t && box && !box.contains(t) && !isText(t)) sel.removeAllRanges();
+  }
+
+  /** Copy, while text is selected anywhere (the menu click may move the selection, so it is put back first). */
+  function selectionItems() {
+    if (!hasSelection()) return [];
+    const restore = saveSelection();
+    return [{ label: 'Copy', hint: `${MOD}C`, run: () => { restore(); void edit('copy').then((ok) => { if (!ok) store.flash(`could not copy: use ${MOD}C`); }); } }, SEP];
   }
 
   function textMenu(e: MouseEvent, el: HTMLInputElement) {
     let sel = false;
     try { sel = (el.selectionEnd ?? 0) > (el.selectionStart ?? 0); } catch { /* not a text field */ }
     const put = (text: string) => { el.focus(); try { el.setRangeText(text, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length, 'end'); } catch { return; } el.dispatchEvent(new Event('input', { bubbles: true })); };
+    const run = (action: 'copy' | 'cut' | 'paste' | 'selectAll', hint: string) => () => {
+      el.focus();
+      void edit(action, put).then((ok) => { if (!ok) store.flash(`could not ${action === 'selectAll' ? 'select' : action}: use ${hint}`); });
+    };
     openMenu(store, e, 'text', [
-      { label: 'Cut', hint: '⌘X', run: sel ? () => { void navigator.clipboard?.writeText(el.value.slice(el.selectionStart!, el.selectionEnd!)); put(''); } : undefined },
-      { label: 'Copy', hint: '⌘C', run: sel ? () => void navigator.clipboard?.writeText(el.value.slice(el.selectionStart!, el.selectionEnd!)) : undefined },
-      { label: 'Paste', hint: '⌘V', run: () => void navigator.clipboard?.readText().then(put).catch(() => store.flash('the browser blocked reading the clipboard: use ⌘V')) },
+      { label: 'Cut', hint: `${MOD}X`, run: sel ? run('cut', `${MOD}X`) : undefined },
+      { label: 'Copy', hint: `${MOD}C`, run: sel ? run('copy', `${MOD}C`) : undefined },
+      { label: 'Paste', hint: `${MOD}V`, run: run('paste', `${MOD}V`) },
       SEP,
-      { label: 'Select all', hint: '⌘A', run: () => { el.focus(); el.select(); } },
+      { label: 'Select all', hint: `${MOD}A`, run: () => { el.focus(); el.select(); } },
     ]);
   }
 
-  /** ⇧F10 or the menu key: open the menu of whatever has focus (or is selected), as a right-click there would. */
   function menuKey(e: KeyboardEvent) {
     if (!(e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) return;
     e.preventDefault();
@@ -184,6 +223,14 @@
     el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + Math.min(24, r.width / 2), clientY: r.top + Math.min(r.height, 24) }));
   }
 
+  /** ⌘, opens SETTINGS from anywhere, a text field included (captured: panes such as the chat stop their keys). */
+  function settingsKey(e: KeyboardEvent) {
+    if (!(e.metaKey || e.ctrlKey) || e.key !== ',') return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (settingsRev.open) settingsRev.open = false; else openSettings();
+  }
+
   /** One dispatcher: global keys first, then the focused pane, then live notes. */
   function onKeyDown(e: KeyboardEvent) {
     void wake();
@@ -193,7 +240,9 @@
 
     if (mod) {
       // The timeline edits regions with the clip keys (⌘D ⌘C ⌘X ⌘V) when it has focus.
-      if (['d', 'c', 'x', 'v'].includes(k) && store.focus === 'centre' && L.centre.view === 'timeline' && !(k === 'c' && window.getSelection()?.toString())) {
+      // ⌘= ⌘- ⌘0 zoom the timeline (⇧: track height) instead of the page, while it's on screen.
+      if (['Equal', 'Minus', 'Digit0'].includes(e.code) && !e.altKey && L.centre.view === 'timeline' && store.keyHandlers.centre?.(e, null)) { e.preventDefault(); return; }
+      if (['d', 'c', 'x', 'v'].includes(k) && store.focus === 'centre' && L.centre.view === 'timeline' && !(k === 'c' && hasSelection())) {
         e.preventDefault();
         store.keyHandlers.centre?.(e, null);
         return;
@@ -208,7 +257,7 @@
       else if (k === 'h' && e.shiftKey) { e.preventDefault(); historyUi.open = !historyUi.open; }
       else if (k === 'y') { e.preventDefault(); store.redo(); }
       else if (k === 'd') { e.preventDefault(); store.duplicateClip(); }
-      else if (k === 'c' && !window.getSelection()?.toString()) { e.preventDefault(); store.copyClip(); }
+      else if (k === 'c' && !hasSelection()) { e.preventDefault(); store.copyClip(); }
       else if (k === 'x') { e.preventDefault(); store.cutClip(); }
       else if (k === 'v') { e.preventDefault(); store.pasteClip(); }
       else if (k === 'k') { e.preventDefault(); store.finder = true; }
@@ -356,6 +405,18 @@
     el.onpointerup = () => { el.onpointermove = null; localStorage.setItem('wubl.bottomH', String(bottomH)); };
   }
 
+  /** Drag the sidebar's left edge to resize it; double-click puts the default back. */
+  function resizeRight(e: PointerEvent) {
+    if (e.button !== 0 || e.ctrlKey) return;
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    const x0 = e.clientX;
+    const w0 = (el.parentElement as HTMLElement).offsetWidth;
+    el.onpointermove = (ev) => { if (ev.buttons) rightW = Math.round(Math.max(220, Math.min(window.innerWidth - 560, w0 + (x0 - ev.clientX)))); };
+    el.onpointerup = () => { el.onpointermove = null; if (rightW) localStorage.setItem('wubl.rightW', String(rightW)); };
+  }
+  function resetRight() { rightW = null; localStorage.removeItem('wubl.rightW'); }
+
   const centreSub = $derived.by(() => {
     const v = L.centre.view;
     if (v === 'tracker') return `${store.project.scenes[store.scene]?.name ?? ''} · every track`;
@@ -380,7 +441,7 @@
       if (v === 'deck') return 'pads launch the selected scene · encoders follow the selected track';
       return '←→ module · Q W E R + ↑↓ · drag a title to reorder · ⌥ copies';
     }
-    if (L.centre.view === 'timeline') return store.rec ? 'REC: launches in GROOVE write regions · scenes write markers' : 'ENTER place clip · ⇧ENTER place scene · drag move/trim · ⌥drag copy · right-click menu · L loop';
+    if (L.centre.view === 'timeline') return store.rec ? 'REC: launches in GROOVE write regions · scenes write markers' : 'ENTER place clip · ⇧ENTER place scene · drag move/trim · ⌥drag copy · right-click menu · L loop · ⌘wheel zoom · ⌥wheel height';
     if (L.centre.view === 'tracker') return store.rec ? 'REC: Z row writes · TAB next track · 0 OFF' : 'TAB track · ● to write · ENTER on FX picks';
     if (L.centre.view === 'mix') return '←→ strip · drag faders · drag modules between strips · right-click menu';
     if (L.centre.view === 'record') return store.take ? 'ENTER stop · ENTER twice stops at once · ESC throw the take away' : 'ENTER record · drag the orange edges to trim a take · 1–4 back to the other views';
@@ -388,7 +449,8 @@
   });
 </script>
 
-<svelte:window ondragover={(e) => { if (carriesFiles(e)) e.preventDefault(); }} ondrop={windowDrop} oncontextmenu={onContextMenu} ondragstart={(e) => { if (!isText(e.target)) e.preventDefault(); }} onkeydowncapture={menuKey} onkeydown={onKeyDown} onkeyup={onKeyUp} onblur={onBlur} onpointerdown={wake} onresize={() => (width = window.innerWidth)} />
+<svelte:document onkeydowncapture={settingsKey} />
+<svelte:window ondragover={(e) => { if (carriesFiles(e)) e.preventDefault(); }} ondrop={windowDrop} oncontextmenu={onContextMenu} ondragstart={(e) => { if (!isText(e.target)) e.preventDefault(); }} onkeydowncapture={menuKey} onkeydown={onKeyDown} onkeyup={onKeyUp} onblur={onBlur} onpointerdown={wake} onpointerdowncapture={dropSelection} onresize={() => (width = window.innerWidth)} />
 
 {#snippet rail(label: string, open: () => void)}
   <button class="rail" onclick={open} aria-label={`Open ${label}`}><span>{label}</span></button>
@@ -459,7 +521,8 @@
     </div>
 
     {#if L.right.open}
-      <div class="right">
+      <div class="right" style:width={rightW ? `${rightW}px` : undefined}>
+        <div class="resize-x" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" title="Drag to resize · double-click for the default width" onpointerdown={resizeRight} ondblclick={resetRight}></div>
         <Pane {store} id="right" title={store.rightView === 'agent' || store.rightView === 'ears' || store.rightView === 'brief' || store.rightView === 'bench' || store.rightView === 'samples' ? '' : cv.name} color={store.rightView === 'agent' || store.rightView === 'ears' || store.rightView === 'brief' || store.rightView === 'bench' || store.rightView === 'samples' ? undefined : cv.color} views={RIGHT} active={store.rightView} busy={agentBusy} auto={L.right.view === null}
           onview={(v) => store.setLayout((l) => ({ ...l, right: { ...l.right, view: v as RightView } }))}
           onauto={() => store.setLayout((l) => ({ ...l, right: { ...l.right, view: l.right.view === null ? store.rightView : null } }))}
@@ -507,6 +570,8 @@
     { group: 'FILE', label: store.armed === store.track ? `Disarm ${t.name}` : `Arm ${t.name} for recording`, keys: '⇧R', run: () => store.toggleArm() },
     { group: 'FILE', label: 'Export song as WAV', run: () => void exportWav('song') },
     { group: 'FILE', label: 'Export selected scene', run: () => void exportWav('scene') },
+    { group: 'SETTINGS', label: 'Settings…', keys: '⌘,', run: () => openSettings() },
+    ...settings.registry.all().filter((x) => settings.available(x.id)).map((x) => ({ group: 'SETTINGS', label: `${x.section.title} › ${x.def.label}`, run: () => openSettings(x.id) })),
     ...(store.hello(store.selectedDevice)?.surface ? [{ group: 'MODULE', label: `Open ${store.hello(store.selectedDevice)!.name} in a window`, run: () => store.openWindow(store.selectedDevice!.id) }] : []),
   ]} />{/if}
   {#if infoOpen}<ProjectInfoCard {store} onclose={() => (infoOpen = false)} onprojects={() => { infoOpen = false; projectsOpen = true; }} />{/if}
@@ -514,13 +579,16 @@
   {#if exportOpen}<Export {store} onclose={() => (exportOpen = false)} />{/if}
   {#if store.bounceDialog}<Bounce {store} />{/if}
   {#if store.help}<Help onclose={() => (store.help = false)} {store} />{/if}
+  {#if settingsRev.open}<Settings {store} />{/if}
 </div>
 
 <style>
   .shell { height: 100%; display: flex; flex-direction: column; }
   .work { flex: 1; min-height: 0; display: flex; }
   .left { width: 172px; flex-shrink: 0; display: flex; border-right: 1px solid var(--line); }
-  .right { width: 300px; flex-shrink: 0; display: flex; border-left: 1px solid var(--line); }
+  .right { width: 300px; flex-shrink: 0; display: flex; border-left: 1px solid var(--line); position: relative; }
+  .resize-x { position: absolute; top: 0; bottom: 0; left: -3px; width: 6px; cursor: ew-resize; z-index: 3; }
+  .resize-x:hover { background: color-mix(in srgb, var(--orange) 40%, transparent); }
   .narrow .left { width: 150px; }
   .narrow .right { width: 252px; }
   .left > :global(.pane), .right > :global(.pane) { flex: 1; }

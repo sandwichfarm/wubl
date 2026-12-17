@@ -13,7 +13,7 @@
   const locks = $derived((store.project.context?.locks ?? []).length);
 </script>
 
-<div class="mode" data-agent-mode>
+<div class="mode" data-agent-mode data-setting="agent.mode">
   <span class="k">MODE</span>
   {#each AGENT_MODES as m (m)}
     <button class:on={store.agentMode === m} data-mode={m} title={LABEL[m][1]} onclick={() => store.setAgentMode(m)}>{LABEL[m][0]}</button>

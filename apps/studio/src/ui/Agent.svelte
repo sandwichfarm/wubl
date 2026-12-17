@@ -19,6 +19,11 @@
   import { openUsage } from '../agent/chatgpt.ts';
   import { provider } from '../agent/providers.ts';
   import { blank } from '../agent/connections.ts';
+  import AgentDelegation from './AgentDelegation.svelte';
+  import AgentCaps from './AgentCaps.svelte';
+  import { TEAM_MAX } from '../agent/delegate.ts';
+  import Markdown from './Markdown.svelte';
+  import { copyText, edit, hasSelection, MOD, saveSelection } from './clipboard.ts';
 
   let { store }: { store: Store } = $props();
   const a = $derived(agentPanel(store));
@@ -28,6 +33,8 @@
   let showToken = $state(false);
   let copied = $state('');
   let picker = $state(false);
+  let teamPop = $state(false);
+  const teamCount = $derived.by(() => { void a.version; return a.members.length; });
   let pass = $state('');
   let renaming = $state(false);
 
@@ -77,14 +84,140 @@
     return -1;
   });
   function atBottom() { if (log) follow = log.scrollHeight - log.scrollTop - log.clientHeight < 24; }
+
+  /**
+   * Finding your way in a long conversation: while you read a reply whose prompt has scrolled away, a bar at the
+   * top of the log names that prompt (click it to go back to it), ▲ ▼ step from prompt to prompt, and ↓ LATEST
+   * returns to the end. Nothing shows while the log is at the bottom with the prompt in view.
+   */
+  let nav = $state<{ pin: { i: number; text: string } | null; prev: boolean; next: boolean; away: boolean }>({ pin: null, prev: false, next: false, away: false });
+  const prompts = () => (log ? [...log.querySelectorAll<HTMLElement>('[data-prompt]')] : []);
+  /** The prompt being read: the last one whose top is above the log's top edge (or the first one in view). */
+  function reading(ps: HTMLElement[], top: number): number {
+    let cur = -1;
+    for (let k = 0; k < ps.length; k++) if (ps[k]!.getBoundingClientRect().top <= top + 8) cur = k;
+    return cur;
+  }
+  let navFrame = 0;
+  function updateNav() {
+    navFrame = 0;
+    if (!log) return;
+    const box = log.getBoundingClientRect();
+    const ps = prompts();
+    const cur = reading(ps, box.top);
+    const el = cur >= 0 ? ps[cur]! : null;
+    const gone = !!el && el.getBoundingClientRect().bottom < box.top + 4;
+    const away = log.scrollHeight - log.scrollTop - log.clientHeight > 48;
+    const text = el ? (entries[Number(el.dataset.prompt)] as { text?: string } | undefined)?.text ?? '' : '';
+    nav = {
+      pin: gone && el ? { i: cur, text: text.replace(/\s+/g, ' ').trim() } : null,
+      prev: cur > 0 || gone,
+      next: cur + 1 < ps.length && ps[cur + 1]!.getBoundingClientRect().top > box.top + 8,
+      away,
+    };
+  }
+  function queueNav() { if (!navFrame) navFrame = requestAnimationFrame(updateNav); }
+  function onLogScroll() { atBottom(); queueNav(); }
+  const smooth = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth') as ScrollBehavior;
+  function toPrompt(k: number) {
+    const el = prompts()[k];
+    if (!log || !el) return;
+    follow = false; // before the first scroll event: an update in between must not pull the log back down
+    log.scrollTo({ top: log.scrollTop + el.getBoundingClientRect().top - log.getBoundingClientRect().top - 6, behavior: smooth() });
+  }
+  function prevPrompt() {
+    if (!log) return;
+    const ps = prompts();
+    const cur = reading(ps, log.getBoundingClientRect().top);
+    if (cur < 0) return;
+    // Inside a reply: back to its own prompt first; at a prompt already: the one before.
+    const at = ps[cur]!.getBoundingClientRect().top < log.getBoundingClientRect().top - 2 ? cur : cur - 1;
+    toPrompt(Math.max(0, at));
+  }
+  function nextPrompt() {
+    if (!log) return;
+    const ps = prompts();
+    const top = log.getBoundingClientRect().top;
+    const k = ps.findIndex((p) => p.getBoundingClientRect().top > top + 8);
+    if (k >= 0) toPrompt(k); else latest();
+  }
+  function latest() { if (!log) return; follow = true; log.scrollTo({ top: log.scrollHeight, behavior: smooth() }); }
+  function navKeys(e: KeyboardEvent) {
+    // ⌥↑ / ⌥↓ step between prompts (in the log, and in the composer while it is empty).
+    if (!e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return false;
+    if (e.key === 'ArrowUp') prevPrompt();
+    else if (e.key === 'ArrowDown') nextPrompt();
+    else return false;
+    e.preventDefault();
+    e.stopPropagation();
+    return true;
+  }
+
+  /**
+   * Each reply, ready to copy in one click: the texts the agent wrote between one prompt and the next (around its
+   * tool calls), as written (markdown). Keyed by the reply's last text, where the COPY button sits.
+   */
+  const replies = $derived.by(() => {
+    const out = new Map<number, string>();
+    let parts: string[] = [];
+    let last = -1;
+    const close = () => { if (last >= 0) out.set(last, parts.join('\n\n')); parts = []; last = -1; };
+    entries.forEach((e, i) => {
+      if (e.kind === 'user') close();
+      else if (e.kind === 'text' && e.text.trim()) { parts.push(e.text.trim()); last = i; }
+    });
+    // The reply still being written gets its button when the turn ends.
+    if (!busy) close();
+    return out;
+  });
+  /** Which reply (by key) was just copied, and whether that worked. */
+  let copiedReply = $state<{ at: number; ok: boolean } | null>(null);
+  async function copyReply(at: number) {
+    const text = replies.get(at);
+    if (text === undefined) return;
+    const mark = { at, ok: await copyText(text) };
+    copiedReply = mark;
+    setTimeout(() => { if (copiedReply === mark) copiedReply = null; }, 1500);
+  }
+  /** The reply an entry belongs to (the key of its COPY button), or -1. */
+  function replyOf(i: number): number {
+    for (const k of replies.keys()) if (k >= i) {
+      // Same reply when no prompt sits between the entry and the key.
+      for (let j = i + 1; j <= k; j++) if (entries[j]!.kind === 'user') return -1;
+      return k;
+    }
+    return -1;
+  }
+
+  /** Right-click in the log: copy the selection, the reply, or the prompt. Elsewhere in the log: the studio menu. */
+  function logMenu(e: MouseEvent) {
+    const el = (e.target as HTMLElement | null)?.closest<HTMLElement>('[data-entry]');
+    if (!el) return;
+    const i = Number(el.dataset.entry);
+    const entry = entries[i];
+    if (!entry) return;
+    const restore = hasSelection() ? saveSelection() : null;
+    const at = entry.kind === 'text' ? replyOf(i) : -1;
+    openMenu(store, e, entry.kind === 'user' ? 'prompt' : 'reply', [
+      restore ? { label: 'Copy', hint: `${MOD}C`, run: () => { restore(); void edit('copy'); } } : null,
+      at >= 0 ? { label: 'Copy reply', run: () => void copyReply(at) } : null,
+      entry.kind === 'user' ? { label: 'Copy prompt', run: () => void copyText(entry.text) } : null,
+      entry.kind === 'user' ? { label: 'Edit as new prompt', run: () => { draft = entry.text; box?.focus(); } } : null,
+      SEP,
+      { label: 'Select all in the log', run: () => { if (!log) return; const r = document.createRange(); r.selectNodeContents(log); const sel = getSelection(); sel?.removeAllRanges(); sel?.addRange(r); } },
+    ]);
+  }
+
   function scroll() {
     if (!log || !follow) return;
     let top = log.scrollHeight - log.clientHeight;
     const reply = busy ? null : log.querySelector<HTMLElement>('[data-reply]');
-    if (reply) top = Math.min(top, log.scrollTop + reply.getBoundingClientRect().top - log.getBoundingClientRect().top - 8);
+    // 34 px, not flush: room for the pinned prompt bar, which shows once the turn's prompt is scrolled away.
+    if (reply) top = Math.min(top, log.scrollTop + reply.getBoundingClientRect().top - log.getBoundingClientRect().top - 34);
     log.scrollTop = top;
   }
-  $effect(() => { void entries; void busy; void turn; void usage.waiting; if (log) queueMicrotask(scroll); });
+  $effect(() => { void entries; void busy; void turn; void usage.waiting; if (log) queueMicrotask(() => { scroll(); queueNav(); }); });
+  $effect(() => { if (!log) return; const ro = new ResizeObserver(queueNav); ro.observe(log); return () => { ro.disconnect(); if (navFrame) cancelAnimationFrame(navFrame); navFrame = 0; }; });
 
   // While a turn runs: what it is doing, and for how long.
   let now = $state(Date.now());
@@ -172,6 +305,8 @@
 
   function keys(e: KeyboardEvent) {
     stop(e);
+    // ⌥↑ / ⌥↓ move the caret by paragraph in a draft: they step between prompts only while it is empty.
+    if (!draft && navKeys(e)) return;
     // ⌥1–9: switch connection while typing.
     if (e.altKey && !e.metaKey && !e.ctrlKey && /^Digit[1-9]$/.test(e.code)) {
       const c = a.connections[Number(e.code.slice(5)) - 1];
@@ -179,7 +314,7 @@
       return;
     }
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
-    if (e.key === 'Escape') { if (picker) picker = false; else (e.currentTarget as HTMLTextAreaElement).blur(); }
+    if (e.key === 'Escape') { if (picker || teamPop) { picker = false; teamPop = false; } else (e.currentTarget as HTMLTextAreaElement).blur(); }
   }
 
   function lockMenu(e: MouseEvent) {
@@ -220,7 +355,9 @@
   {:else if a.view === 'keys' || a.view === 'setup'}
     <AgentKeys {store} />
   {:else}
-    <div class="log" bind:this={log} aria-live="polite" onscroll={atBottom}>
+    <div class="logwrap">
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+    <div class="log" bind:this={log} role="log" aria-live="polite" tabindex="0" onscroll={onLogScroll} oncontextmenu={logMenu} onkeydown={navKeys}>
       {#if !entries.length}
         <div class="empty">
           <p>Ask for changes in plain words. The agent reads the session, places modules, turns parameters and writes clips, and can <b>write new modules</b>. Each new module is checked in quarantine before it plays.</p>
@@ -238,8 +375,13 @@
       {#each entries as e, i (i)}
         {#if usage.at.has(i)}{@render meter(usage.at.get(i)!)}{/if}
         {#if conv.resumedAt !== null && i === conv.resumedAt}<div class="div" data-resumed>{conv.resumedFrom ? when(conv.resumedFrom).toUpperCase() : ''} · RESUMED · {kept} MESSAGE{kept === 1 ? '' : 'S'} KEPT</div>{/if}
-        {#if e.kind === 'user'}<div class="u">{e.text}</div>
-        {:else if e.kind === 'text'}<div class="t" data-reply={i === replyAt ? '' : undefined}>{e.text}</div>
+        {#if e.kind === 'user'}<div class="u" data-prompt={i} data-entry={i}>{e.text}</div>
+        {:else if e.kind === 'text'}<div class="t" data-reply={i === replyAt ? '' : undefined} data-entry={i}><Markdown text={e.text} /></div>
+          {#if replies.has(i)}
+            <div class="ra" data-reply-actions>
+              <button class="rb" class:done={copiedReply?.at === i} data-copy-reply title="Copy this reply as written (markdown)" onclick={() => copyReply(i)}>{copiedReply?.at === i ? (copiedReply.ok ? '✓ COPIED' : 'COULD NOT COPY') : 'COPY'}</button>
+            </div>
+          {/if}
         {:else if e.kind === 'error' && e.plan}
           <div class="ccard" data-plan-card={e.plan} data-reply={i === replyAt ? '' : undefined}>
             <div class="hd"><span class="lg" aria-hidden="true"></span>ChatGPT</div>
@@ -267,6 +409,8 @@
           </div>
         {:else if e.kind === 'error'}<div class="err" data-reply={i === replyAt ? '' : undefined}>{e.text}</div>
         {:else if e.kind === 'note'}<div class="div b" data-switched>{e.text.toUpperCase()}</div>
+        {:else if e.name === 'delegate' && !(e.done && e.result && typeof e.result === 'object' && 'members' in e.result) && !e.error}
+          <AgentDelegation {a} done={e.done} result={e.result} {busy} onsend={(t) => send(t)} />
         {:else}
           <details class="tool" class:fail={failed(e)}>
             <summary><span class="st" class:run={!e.done}>{!e.done ? '···' : failed(e) ? '!' : '✓'}</span><span class="tl">{line(e)}</span>{#if e.tokens !== undefined}<span class="tk" data-tool-tokens title="About {e.tokens} tokens: this call's arguments and result, carried in every later request of this conversation">~{tokens(e.tokens)}</span>{/if}</summary>
@@ -298,6 +442,17 @@
         </div>
       {/if}
     </div>
+    {#if nav.pin}
+      <button class="pin" data-prompt-pin title="Back to this prompt" onclick={() => nav.pin && toPrompt(nav.pin.i)}><span class="ar">↑</span><span class="pt">{nav.pin.text}</span></button>
+    {/if}
+    {#if nav.prev || nav.next || nav.away}
+      <div class="nav" data-chat-nav>
+        <button data-nav-prev disabled={!nav.prev} title="Previous prompt (⌥↑ in the log)" aria-label="Previous prompt" onclick={prevPrompt}>▲</button>
+        <button data-nav-next disabled={!nav.next && !nav.away} title="Next prompt (⌥↓ in the log)" aria-label="Next prompt" onclick={nextPrompt}>▼</button>
+        {#if nav.away}<button class="lt" data-nav-latest title="Back to the latest message" onclick={latest}>↓ LATEST</button>{/if}
+      </div>
+    {/if}
+    </div>
 
     <Proposals {store} />
 
@@ -316,6 +471,26 @@
           {#if a.connections.length}<div class="sep"></div>{/if}
           <button class="pi" data-conn-new onclick={() => { picker = false; a.newConnection(); }}>+ New connection…</button>
           <button class="pi" data-conn-manage onclick={() => { picker = false; a.view = 'connections'; }}>⚙ Manage connections…</button>
+        </div>
+      {/if}
+      {#if teamPop}
+        <div class="pop tm" data-team-pop>
+          <div class="ph"><span>TEAM · THE AGENT MAY DELEGATE TO</span><button class="lnk" aria-label="Close" onclick={() => (teamPop = false)}>✕</button></div>
+          {#each a.connections as c (c.id)}
+            {@const cv = a.capsOf(c)}
+            {@const sound = cv.caps.tools !== 'yes' && (cv.caps.music === 'yes' || cv.caps.speaks === 'yes')}
+            <label class="pi tr" data-team-row={c.name}>
+              <input type="checkbox" checked={!!c.roles?.sub} onchange={(ev) => a.setRole(c.id, 'sub', ev.currentTarget.checked)} />
+              <span class="dot" style:background={c.color}></span><span class="nm">{c.name}</span>
+              <span class="sub">{sound ? 'sound' : [modelOf(c), ...(c.subModels ?? []).filter((m) => m !== modelOf(c))].join(', ')}</span>
+              <span class="k"><AgentCaps caps={cv.caps} /></span>
+            </label>
+          {/each}
+          {#if !a.connections.length}<p class="tnote">No connections yet.</p>{/if}
+          <div class="sep"></div>
+          <div class="trow" data-setting="agent.team_max"><span>AT ONCE</span><span class="seg">{#each TEAM_MAX as n (n)}<button class:on={a.team.max === n} data-team-max={n} onclick={() => a.setTeam({ max: n })}>{n}</button>{/each}</span></div>
+          <div class="trow" data-setting="agent.team_mode"><span>SUB-AGENTS</span><span class="seg"><button class:on={a.team.mode === 'own'} data-team-mode="own" onclick={() => a.setTeam({ mode: 'own' })}>EDIT OWN TRACKS</button><button class:on={a.team.mode === 'read'} data-team-mode="read" onclick={() => a.setTeam({ mode: 'read' })}>READ ONLY</button></span></div>
+          <p class="tnote">Sub-agents can't delegate further or approve paid sound. Off: the agent works alone, as today.</p>
         </div>
       {/if}
       {#if blocked === 'locked'}
@@ -343,10 +518,11 @@
         </div>
       {/if}
       <div class="crow">
-        <button class="chip" class:open={picker} data-conn-chip title="Connection for this conversation (⌥1–9)" onclick={() => (picker = !picker)}>
+        <button class="chip" class:open={picker} data-conn-chip title="Connection for this conversation (⌥1–9)" onclick={() => { picker = !picker; teamPop = false; }}>
           {#if active}<span class="dot" style:background={active.color}></span>{active.name}<span class="m">{modelOf(active)}</span>{#if a.status(active) === 'locked'}<span class="tag locked">🔒</span>{/if}
           {:else}<span class="m">no connection</span>{/if}<span class="m">{picker ? '▴' : '▾'}</span>
         </button>
+        <button class="chip team" class:open={teamPop} data-team-chip title="TEAM: who the agent may hand work to" onclick={() => { teamPop = !teamPop; picker = false; }}>⑂ {teamCount}</button>
         {#if usage.all.requests && usage.all.requests > usage.all.unknown}
           <span class="ctx use" data-usage>
             {#if usage.turn}<span data-usage-turn title={totalTitle(usage.turn, 'This turn')}>TURN {usageLine(usage.turn, false)}</span>{/if}
@@ -374,7 +550,7 @@
     <summary>CONNECT AN AGENT <span class="state" class:on={a.webMcp || !!a.mcp}>{a.webMcp ? 'WebMCP on' : a.mcp ? 'MCP on' : 'off'}</span></summary>
     <div class="sec">
       {#if a.desktop}
-        <div class="kv"><span>MCP ENDPOINT</span><span class="seg"><button class:on={!a.mcp} onclick={() => void a.toggleMcp(false)}>OFF</button><button class:on={!!a.mcp} data-mcp-on onclick={() => void a.toggleMcp(true)}>ON</button></span></div>
+        <div class="kv" data-setting="connect.mcp"><span>MCP ENDPOINT</span><span class="seg"><button class:on={!a.mcp} onclick={() => void a.toggleMcp(false)}>OFF</button><button class:on={!!a.mcp} data-mcp-on onclick={() => void a.toggleMcp(true)}>ON</button></span></div>
         <p class="note">Lets an agent on this computer (Claude Code or any MCP client) use the same tools. It listens on this machine only and needs the token.</p>
         {#if a.mcp}
           <div class="kv"><span>URL</span><code>{a.mcp.url}</code></div>
@@ -384,7 +560,7 @@
           <button class="wide" onclick={() => copy(claudeCmd, 'cmd')}>{copied === 'cmd' ? 'COPIED' : 'COPY claude mcp add …'}</button>
         {/if}
       {:else}
-        <div class="kv"><span>WEBMCP <i class="exp">EXPERIMENTAL</i></span>
+        <div class="kv" data-setting="connect.webmcp"><span>WEBMCP <i class="exp">EXPERIMENTAL</i></span>
           <span class="seg"><button class:on={!a.webMcp} onclick={() => void a.toggleWebMcp(false)}>OFF</button><button class:on={a.webMcp} data-webmcp-on disabled={!a.webMcpAvailable} onclick={() => void a.toggleWebMcp(true)}>ON</button></span></div>
         <p class="note">{a.webMcpAvailable
           ? 'Offers the studio’s tools to an agent built into this browser. Writing or loading a module asks for confirmation where the browser supports it.'
@@ -408,7 +584,8 @@
   .lock { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 6px; border-radius: 2px; font: 700 9px var(--mono); letter-spacing: 0.06em; background: none; border: 0; }
   .lock.open { color: var(--green); border: 1px solid color-mix(in srgb, var(--green) 45%, transparent); }
   .lock.shut { color: #000; background: var(--yellow); }
-  .log { flex: 1; min-height: 60px; overflow: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; user-select: text; -webkit-user-select: text; }
+  .logwrap { flex: 1; min-height: 60px; position: relative; display: flex; flex-direction: column; }
+  .log { flex: 1; min-height: 0; overflow: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; user-select: text; -webkit-user-select: text; }
   .empty { display: flex; flex-direction: column; gap: 5px; color: var(--muted); line-height: 1.45; }
   .empty p { margin: 0 0 4px; }
   .empty b { color: var(--text); }
@@ -416,7 +593,23 @@
   .idea:disabled { opacity: 0.45; cursor: default; }
   .hint { color: var(--yellow); }
   .u { align-self: flex-end; max-width: 90%; background: #1C1C22; border-radius: 6px 6px 1px 6px; padding: 5px 8px; white-space: pre-wrap; color: var(--text); }
-  .t { white-space: pre-wrap; line-height: 1.5; color: #D6D6DE; font-family: var(--sans); font-size: 12px; }
+  .log:focus-visible { outline: 1px solid var(--line2); outline-offset: -1px; }
+  .t { line-height: 1.5; color: #D6D6DE; font-family: var(--sans); font-size: 12px; min-width: 0; }
+  .ra { display: flex; gap: 4px; margin-top: -2px; }
+  .rb { border: 1px solid var(--line2); border-radius: 2px; background: none; color: var(--muted); font: 700 8.5px var(--mono); letter-spacing: 0.06em; padding: 2px 6px; }
+  .rb:hover, .rb:focus-visible { color: var(--text); border-color: var(--soft); }
+  .rb.done { color: var(--green); border-color: color-mix(in srgb, var(--green) 50%, transparent); }
+  .pin { position: absolute; top: 0; left: 0; right: 0; z-index: 3; display: flex; align-items: center; gap: 6px; padding: 5px 10px; border: 0; border-bottom: 1px solid var(--line2); background: color-mix(in srgb, var(--panel) 94%, transparent); backdrop-filter: blur(3px); color: var(--soft); font: 600 10.5px var(--mono); text-align: left; cursor: pointer; }
+  .pin:hover { color: var(--text); }
+  .pin .ar { color: var(--orange); flex-shrink: 0; }
+  .pin .pt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .nav { position: absolute; right: 10px; bottom: 8px; z-index: 3; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+  .nav button { width: 22px; height: 20px; border: 1px solid var(--line2); border-radius: 2px; background: var(--card); color: var(--soft); font: 700 8.5px var(--mono); padding: 0; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); }
+  .nav button:not(.lt) { opacity: 0.6; }
+  .nav button:hover:not(:disabled), .nav button:focus-visible { opacity: 1; color: var(--text); border-color: var(--soft); }
+  .nav button:disabled { opacity: 0.25; cursor: default; }
+  .nav .lt { width: auto; padding: 0 7px; margin-top: 2px; background: var(--text); color: var(--ground); border-color: var(--text); letter-spacing: 0.06em; }
+  .nav .lt:hover:not(:disabled) { color: var(--ground); }
   .err { color: var(--pink); font-size: 10.5px; margin: 0; }
   .div { display: flex; align-items: center; gap: 6px; color: var(--muted); font: 700 8.5px var(--mono); letter-spacing: 0.1em; margin: 4px 0; text-align: center; }
   .div::before, .div::after { content: ''; flex: 1; min-width: 10px; height: 1px; background: var(--line2); }
@@ -452,6 +645,18 @@
   .crow { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .chip { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px; border: 1px solid var(--line2); border-radius: 11px; background: var(--card); color: var(--text); font: 700 10px var(--mono); max-width: 78%; min-width: 0; overflow: hidden; white-space: nowrap; }
   .chip.open { border-color: var(--text); }
+  .chip.team { flex-shrink: 0; color: var(--soft); }
+  .pop.tm { padding: 3px 4px 6px; }
+  .pop.tm .tr { cursor: pointer; }
+  .pop.tm .tr input { margin: 0; }
+  .pop.tm .tr .nm { flex-shrink: 0; max-width: 45%; }
+  .pop.tm .tr .sub { flex: 1 1 0; min-width: 0; }
+  .pop.tm .ph .lnk { font-size: 9px; }
+  .trow { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 7px; font: 700 9px var(--mono); letter-spacing: 0.08em; color: var(--muted); }
+  .seg { display: inline-flex; gap: 2px; }
+  .seg button { height: 18px; padding: 0 6px; border: 1px solid var(--line2); border-radius: 2px; background: none; color: var(--muted); font: 700 9px var(--mono); letter-spacing: 0.05em; cursor: pointer; }
+  .seg button.on { background: var(--text); border-color: var(--text); color: var(--ground); }
+  .tnote { margin: 4px 7px 0; font: 9.5px/1.4 var(--mono); color: var(--muted); white-space: normal; }
   .chip .m { color: var(--muted); font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
   .ctx { margin-left: auto; color: var(--muted); font-size: 9px; white-space: nowrap; }
   .ctx.use { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; overflow: hidden; }
