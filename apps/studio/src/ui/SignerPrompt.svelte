@@ -106,6 +106,17 @@
   });
   const quiet = $derived(Math.max(0, Math.round((now - lastAnswer) / 1000)));
   const ago = (s: number) => s < 60 ? `${s} s` : `${Math.floor(s / 60)} min`;
+
+  // RESEND: a new request for the event the signer is waiting on (same event, same id). Once by itself after 30 s
+  // of silence for each signature; the button sends again whenever asked.
+  let resentFor = $state<string | null>(null);
+  let resentAt = $state(0);
+  const waitKey = $derived(following ? `${following.id}:${signed}` : null);
+  function resend() {
+    if (!following) return;
+    if (publishing.resend(following.id)) { resentFor = waitKey; resentAt = Date.now(); }
+  }
+  $effect(() => { if (following && waitKey && quiet >= 30 && resentFor !== waitKey) untrack(resend); });
 </script>
 
 {#if modal && asking}
@@ -186,15 +197,17 @@
     {#if quiet >= 120}
       <div class="warn" data-nostr-remote-quiet><b>No answer for {ago(quiet)}</b><span>{total - signed} signature{total - signed === 1 ? '' : 's'} still to go. The {signed} signed are kept; nothing was sent. Open your signer, or try again later from the queue.</span></div>
     {/if}
+    <span class="dim small" data-nostr-remote-resent={resentFor === waitKey ? 'yes' : 'no'}>{resentFor === waitKey ? `sent again ${ago(Math.max(0, Math.round((now - resentAt) / 1000)))} ago` : 'requests resend after 30 s of silence'}</span>
     <button class="light" onclick={() => (background = following?.id ?? null)} data-nostr-remote-background>KEEP WAITING IN THE BACKGROUND</button>
     <div class="acts">
-      <!-- No RESEND: the remote signer (applesauce NostrConnectSigner) keeps its request private and gives no way to send it again. -->
+      <button class="btn grow" onclick={resend} title="Send the request to your signer again" data-nostr-remote-resend>RESEND</button>
       <button class="btn grow stop" onclick={() => following && publishing.cancel(following.id)} title="Stop asking; nothing is sent and the signatures so far are dropped" data-nostr-remote-stop>STOP</button>
     </div>
   </div>
 {/if}
 
 <style>
+  .small { font: 10px/1.5 var(--mono); }
   .scrim { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
   .prompt { position: fixed; z-index: 61; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 80px); overflow: auto;
     background: var(--panel); border: 1px solid var(--orange); border-radius: 4px; outline: none; font-family: var(--mono); display: flex; flex-direction: column; gap: 8px; padding-bottom: 14px; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6); }

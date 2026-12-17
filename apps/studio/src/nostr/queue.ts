@@ -138,6 +138,8 @@ export class PublishQueue implements Readable<QueueState> {
   private account: string | null;
   private readonly meter: RateMeter;
   private uploading = 0;
+  /** The signature request each job is waiting on, for RESEND. */
+  private readonly attempts = new Map<string, AbortController>();
   private stopTick: (() => void) | null = null;
   private publishedRate = '';
   private seq = 0;
@@ -321,7 +323,20 @@ export class PublishQueue implements Readable<QueueState> {
       }
       for (const entry of job.entries) {
         if (entry.signed) continue;
-        const signed = await signing.sign(entry.template, { signal });
+        let signed: NostrEvent;
+        // RESEND aborts only this request and asks again for the same template (same event id); STOP aborts the job.
+        for (;;) {
+          const attempt = new AbortController();
+          this.attempts.set(job.id, attempt);
+          try { signed = await signing.sign(entry.template, { signal: AbortSignal.any([signal, attempt.signal]) }); break; }
+          catch (error) {
+            if (!attempt.signal.aborted || signal.aborted) throw error;
+            // The batch approval covered this event and was spent on the first request: the same event is asked again.
+            const h = templateHash(entry.template);
+            if (approved.includes(h)) this.approvedEvents.add(h);
+          }
+          finally { if (this.attempts.get(job.id) === attempt) this.attempts.delete(job.id); }
+        }
         // A signer may answer after STOP: drop that signature.
         signal.throwIfAborted();
         if (signed.pubkey !== job.owner) throw new Error('Signer belongs to another account');
@@ -524,6 +539,18 @@ export class PublishQueue implements Readable<QueueState> {
 
   /** The account signed in again (or another one did). Jobs stay paused; `resume` checks the owner. */
   setAccount(pubkey: string | null) { this.account = pubkey; }
+
+  /**
+   * RESEND: ask the signer again for the event it is waiting on. A remote signer (NIP-46) may have missed the request;
+   * this sends a new one for the same unsigned event, so whichever answer comes first signs the same id. False when
+   * the job is not waiting on a signature.
+   */
+  resend(jobId: string): boolean {
+    const a = this.attempts.get(jobId);
+    if (!a) return false;
+    a.abort();
+    return true;
+  }
 
   /**
    * STOP / CANCEL. The job ends as `cancelled`: nothing more is signed, uploaded or sent, and any events signed so

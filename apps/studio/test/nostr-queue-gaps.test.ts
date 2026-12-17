@@ -203,3 +203,30 @@ describe('upload rate', () => {
     expect(rates.every(r => Number.isFinite(r) && r >= 0)).toBe(true);
   });
 });
+
+describe('publish queue: RESEND on the phone prompt', () => {
+  it('asks the signer again for the same event; the job still publishes each event once', async () => {
+    const signer = slowSigner();
+    const asked: string[] = [];
+    const sign = signer.account.signEvent;
+    signer.account.signEvent = t => { asked.push(JSON.stringify(t)); return sign(t); };
+    const h = await harness({ signer });
+    const parts = [testAsset('preset', 'preset:a')];
+    const job = await h.queue.enqueue({ title: 'tram', projectKey: 'song:tram', assets: [...parts, song(parts.map(p => p.key))] });
+    await until(() => signer.waiting.length === 1, 'upload permit asked');
+    signer.release();
+    await until(() => signer.waiting.length === 1, 'first event asked');
+    expect(h.queue.resend('nope')).toBe(false);
+    expect(h.queue.resend(job.id)).toBe(true); // the phone never saw it: ask again
+    await until(() => signer.waiting.length === 2, 'asked again');
+    expect(asked.at(-1)).toBe(asked.at(-2)); // the same unsigned event, so the same id
+    signer.release(); // both answers arrive; the old one is dropped
+    signer.fast();
+    await h.queue.settled(job.id);
+    const after = h.queue.job(job.id)!;
+    expect(after.stage).toBe('published');
+    const ids = h.relays.sends.filter(x => x.relay === RELAY_A).map(x => x.event.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toHaveLength(2);
+  });
+});

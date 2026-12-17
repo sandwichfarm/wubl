@@ -382,6 +382,8 @@ class Publishing {
     this.prompts = this.prompts.filter(x => x.request.jobId !== jobId);
     this.heavy?.queue.cancel(jobId);
   }
+  /** RESEND: ask the signer again for the event a job is waiting on (see Queue.resend). */
+  resend(jobId: string): boolean { return this.heavy?.queue.resend(jobId) ?? false; }
   remove(jobId: string) { this.heavy?.queue.remove(jobId); if (this.progressJobId === jobId) this.progressJobId = null; }
   pauseAll() { this.heavy?.queue.pauseAll(); }
   resumeAll() { this.heavy?.queue.resumeAll(); }
