@@ -143,6 +143,8 @@ export class Store {
   midiInputs = $state(0);
   audioRunning = $state(false);
   audioError = $state('');
+  /** Desktop: the audio engine is restarting after a failure (why), else ''. */
+  audioRestarting = $state('');
   status = $state('');
   /** Frame currently heard (output latency compensated), updated every animation frame. */
   frame = $state(0);
@@ -316,6 +318,7 @@ export class Store {
     };
     this.studio.subscribe(() => {
       this.audioError = this.studio.audioError;
+      this.audioRestarting = this.studio.audioRestarting;
       if (this.studio.audio.native) this.midiInputs = this.studio.midiInputs;
       this.meters = this.studio.meters;
       // Telemetry arrives ~50 times a second while playing: a new devices array each time re-ran everything that reads
@@ -1974,11 +1977,19 @@ export class Store {
     const s = this.studio.scheduler;
     if (s.playing && this.take) void this.stopTake(true);
     if (s.playing) s.stop();
-    else s.play(this.cue);
+    else { this.audioOffNote(); s.play(this.cue); }
+  }
+
+  /** With the audio engine off a launch waits for a beat that never comes: say so (a launch still queues, and
+   *  starts once RETRY brings the engine back). */
+  private audioOffNote(): void {
+    if (this.audioError) this.flash(`Audio is off (${this.audioError}): click AUDIO OFF · RETRY in the status bar`);
+    else if (this.audioRestarting) this.flash('Audio is restarting: this starts as soon as it is back');
   }
 
   launch(track: number, slot: number): void {
     void this.studio.resume();
+    this.audioOffNote();
     const t = this.project.tracks[track];
     const view = this.tracks[track];
     // A take on this track ends on the next launch quantum, whatever is launched (its own cell too).
@@ -1994,7 +2005,7 @@ export class Store {
   stopTrack(track: number): void { if (this.take?.track === track) void this.stopTake(); this.studio.scheduler.launch(track, null); }
   stopAll(): void { if (this.take) void this.stopTake(); for (let i = 0; i < this.project.tracks.length; i++) this.studio.scheduler.launch(i, null); }
 
-  launchScene(row: number): void { void this.studio.resume(); this.studio.scheduler.launchScene(row); }
+  launchScene(row: number): void { void this.studio.resume(); this.audioOffNote(); this.studio.scheduler.launchScene(row); }
 
   // ---------------------------------------------------------------- audio clips, samples, takes, bounce
 

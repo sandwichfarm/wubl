@@ -52,7 +52,7 @@ fn telemetry(p: Arc<Pipes>) {
                 last_meter = r.frame / 1024;
                 send_json(
                     json!({"t":"meters","frame":r.frame,"peaks":&r.peaks[..],"master":r.master,"starved":&r.starved[..],
-                    "callbacks":r.callbacks,"dropped":p.dropped.load(Relaxed),"late":r.late,"onset":r.onset,
+                    "callbacks":r.callbacks,"dropped":p.dropped.load(Relaxed),"lost":p.lost.load(Relaxed),"late":r.late,"onset":r.onset,
                     "margin":r.margin,"maxMicros":r.max_micros,"buffer":r.buffer}),
                 );
             }
@@ -171,8 +171,17 @@ fn decode(data: &[u8], epoch: u64) -> Option<Block> {
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
-    let p = Pipes::new();
-    let test = std::env::args().nth(1).as_deref() == Some("--test-clock");
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let test = args.iter().any(|a| a == "--test-clock");
+    // --start-frame N: a restart carries the studio's clock on, so the schedule it already holds stays valid.
+    let start = args
+        .iter()
+        .position(|a| a == "--start-frame")
+        .and_then(|i| args.get(i + 1))
+        .map(|v| v.parse::<u64>().map_err(|_| "Bad --start-frame"))
+        .transpose()?
+        .unwrap_or(0);
+    let p = Pipes::starting(start);
     let (_output, driver) = if test {
         device::simulated(p.clone());
         (None, "simulated".to_string())
@@ -224,9 +233,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     _ => {}
                 }
-                p.commands
-                    .push(cmd)
-                    .map_err(|_| "Audio control queue overflow")?;
+                p.command(cmd);
             }
             _ => return Err("Unknown packet type".into()),
         }

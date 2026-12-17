@@ -20,6 +20,9 @@ export type AudioEvent =
   | { t: 'midi'; frame: number; note: number; velocity: number }
   | { t: 'ports'; count: number }
   | { t: 'inputError'; message: string }
+  /** Desktop: the engine failed and is starting again (its clock carries on from `frame` once `restarted`). */
+  | { t: 'restarting'; message: string }
+  | { t: 'restarted'; message: string; driver: string; frame: number }
   | { t: 'error'; message: string };
 
 type Capture = (data: Float32Array, peak: number) => void;
@@ -28,6 +31,8 @@ interface Bridge {
   start(receive: (event: AudioEvent | { t: 'live'; data: Float32Array; peak: number }) => void): Promise<string>;
   send(command: Command): void;
   input(arm: boolean): Promise<void>;
+  /** Start the engine again now (RETRY). Older desktop builds have none. */
+  restart?(): Promise<boolean>;
 }
 declare global {
   interface Window { wublAudio?: Bridge }
@@ -125,7 +130,8 @@ class DesktopAudio {
     this.driver = await this.bridge.start(m => {
       if (m.t === 'live') { this.capture?.(m.data, m.peak); return; }
       if (m.t === 'meters') this.diagnostics = m;
-      if (m.t === 'error') this.running = false;
+      if (m.t === 'error' || m.t === 'restarting') this.running = false;
+      if (m.t === 'restarted') { this.running = true; this.driver = m.driver; this.frame = m.frame; this.last = performance.now(); }
       if (m.t === 'clock') {
         this.last = performance.now();
         this.frame = m.frame;
@@ -142,6 +148,8 @@ class DesktopAudio {
     return Math.max(0, this.frame + delta - Math.round(this.latency * SAMPLE_RATE));
   }
   async resume() {}
+  /** Start the engine again in place (no reload): false when this build cannot. */
+  async restart(): Promise<boolean> { return (await this.bridge.restart?.()) ?? false; }
   send(m: Command) { this.bridge.send(m); }
   readonly pickInput = false;
   readonly canMonitor = false;

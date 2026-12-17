@@ -50,8 +50,16 @@ function encode(m) {
   }
 }
 
-function engine(binary, simulated, deliver) {
-  const child = spawn(binary, simulated ? ['--test-clock'] : [], { windowsHide:true,stdio:['pipe','pipe','inherit'] });
+// `onClock(frame)` sees every clock the process sends, before the renderer's back-pressure below holds any back.
+function engine(binary, simulated, deliver, { startFrame = 0, onClock } = {}) {
+  const args = [...(simulated ? ['--test-clock'] : []), ...(startFrame > 0 ? ['--start-frame', String(startFrame)] : [])];
+  const child = spawn(binary, args, { windowsHide:true,stdio:['pipe','pipe','pipe'] });
+  // Its stderr still reaches the terminal, and the last of it goes with a failure into the audio log.
+  let stderr = '';
+  child.stderr.on('data', chunk => {
+    process.stderr.write(chunk);
+    stderr = (stderr + chunk.toString('utf8')).slice(-2048);
+  });
   const ready = Promise.withResolvers();
   let stopped = false, pendingInput, inputs = Promise.resolve(), buffered = Buffer.alloc(0), blocked = false, latest;
   const timer = setTimeout(() => fail(new Error('Audio driver startup timed out')), 10000);
@@ -63,7 +71,11 @@ function engine(binary, simulated, deliver) {
     pendingInput?.reject(new Error('Audio closed'));
     ready.reject(new Error('Audio closed'));
     child.stdin.end();
-    if (child.exitCode === null) child.kill();
+    if (child.exitCode === null) {
+      child.kill();
+      // A process stuck in its device callback may not act on SIGTERM: make sure it goes.
+      setTimeout(() => { if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL'); }, 1000).unref?.();
+    }
   }
   function fail(e) {
     if (stopped) return;
@@ -96,6 +108,7 @@ function engine(binary, simulated, deliver) {
     }
     // A long renderer task must not queue hundreds of obsolete deadlines.
     if (event.t === 'clock') {
+      onClock?.(event.frame);
       if (blocked) { latest = event; return; }
       blocked = true;
     }
@@ -119,6 +132,7 @@ function engine(binary, simulated, deliver) {
   child.on('close',code => fail(new Error('Audio process closed (' + code + ')')));
   return {
     pid:child.pid, ready:ready.promise, stop,
+    stderr:() => stderr,
     acknowledge() {
       if (latest) { deliver(latest); latest = undefined; }
       else blocked = false;
@@ -141,4 +155,87 @@ function engine(binary, simulated, deliver) {
   };
 }
 
-module.exports = { engine, encode };
+const BLOCK = 512;
+const RATE = 48000;
+
+/**
+ * The audio engine, kept alive. If the process fails after it started (it exits, its output device goes away, its
+ * pipe breaks) or its clock stops for `stallMs`, it is started again with its clock carried on from where it was,
+ * so the studio's schedule stays valid: the renderer hears `restarting` then `restarted`. More than `restarts`
+ * failures inside `windowMs` and it gives up with `error`, as before; `restart()` (RETRY) starts it again.
+ * Before this, one failure left the studio silent until the page was reloaded: every launch queued and never
+ * started, on every project. `log(line)` records each failure, with the end of the process's stderr.
+ */
+function supervise(binary, simulated, deliver, { log = () => {}, restarts = 3, windowMs = 60000, stallMs = 4000 } = {}) {
+  let current, stopped = false, frame = 0, lastClock = 0, started = false, recent = [];
+  const watchdog = setInterval(() => {
+    if (!stopped && started && current && Date.now() - lastClock > stallMs) failed(current, `Audio clock stopped for ${Math.round((Date.now() - lastClock) / 1000)} s`);
+  }, 500);
+  watchdog.unref?.();
+
+  function spawnOne(startFrame) {
+    const e = engine(binary, simulated, ev => {
+      if (e !== current) return;
+      if (ev.t === 'error') { failed(e, ev.message); return; }
+      deliver(ev);
+    }, { startFrame, onClock: f => { if (e === current) { frame = Math.max(frame, f); lastClock = Date.now(); } } });
+    current = e;
+    lastClock = Date.now();
+    e.ready.catch(() => {});
+    return e;
+  }
+
+  function failed(e, message) {
+    if (stopped || e !== current) return;
+    const tail = e.stderr().trim().split('\n').slice(-5).join(' | ');
+    log(`audio failed: ${message}${tail ? ` (stderr: ${tail})` : ''}`);
+    e.stop();
+    current = undefined;
+    const now = Date.now();
+    recent = recent.filter(t => now - t < windowMs);
+    if (!started || recent.length >= restarts) {
+      log(started ? `audio gave up after ${recent.length + 1} failures in ${Math.round(windowMs / 1000)} s` : 'audio did not start');
+      deliver({ t:'error', message });
+      return;
+    }
+    recent.push(now);
+    respawn(message);
+  }
+
+  function respawn(message) {
+    // The clock kept running in the world meanwhile: start a little past where it was, on a block boundary.
+    const behind = lastClock ? Math.round((Date.now() - lastClock) / 1000 * RATE) : 0;
+    const from = Math.ceil((frame + behind + RATE / 10) / BLOCK) * BLOCK;
+    deliver({ t:'restarting', message });
+    const e = spawnOne(from);
+    e.ready.then(driver => {
+      if (e !== current || stopped) return;
+      log(`audio restarted at frame ${from} (${driver})`);
+      deliver({ t:'restarted', message, driver, frame: from });
+    }, () => {});
+  }
+
+  const first = spawnOne(0);
+  const ready = first.ready.then(driver => { started = true; lastClock = Date.now(); return driver; });
+  return {
+    get pid() { return current?.pid; },
+    ready,
+    stop() { stopped = true; clearInterval(watchdog); current?.stop(); current = undefined; },
+    acknowledge() { current?.acknowledge(); },
+    send(m) { current?.send(m); },
+    input(arm) { return current ? current.input(arm) : Promise.reject(new Error('Audio input unavailable')); },
+    /** RETRY: start the engine again now, whatever state it is in, with a fresh failure budget. */
+    restart() {
+      if (stopped || !started) return false;
+      recent = [];
+      const old = current;
+      current = undefined;
+      old?.stop();
+      log('audio restart requested');
+      respawn('restarted on request');
+      return true;
+    },
+  };
+}
+
+module.exports = { engine, encode, supervise };
