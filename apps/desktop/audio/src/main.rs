@@ -100,8 +100,11 @@ fn simulated_input(p: Arc<Pipes>) -> Mic {
         let mut frame = 0u64;
         while !done.load(Relaxed) {
             let mut block = [0f32; B * 2];
-            for (i, s) in block.chunks_exact_mut(2).enumerate() {
-                let x = 0.5 * (std::f64::consts::TAU * 440. * (frame + i as u64) as f64 / mixer::RATE as f64).sin();
+            for (i, s) in block.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+                let x = 0.5
+                    * (std::f64::consts::TAU * 440. * (frame + i as u64) as f64
+                        / mixer::RATE as f64)
+                        .sin();
                 s[0] = x as f32;
                 s[1] = x as f32;
             }
