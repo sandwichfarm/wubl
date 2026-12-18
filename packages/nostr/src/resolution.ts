@@ -1,6 +1,6 @@
 import {
   EMPTY, Subject, TimeoutError, catchError, defaultIfEmpty, defer, finalize, from, fromEvent, map,
-  merge, mergeMap, of, take, takeUntil, timeout, timer, type Observable,
+  merge, mergeMap, of, startWith, switchMap, take, takeUntil, throwError, timer, type Observable,
 } from 'rxjs';
 import { hexToBytes } from '@noble/hashes/utils.js';
 import type { Catalog } from './catalog.ts';
@@ -130,15 +130,26 @@ export function planFiles(target: ParsedEvent, options: PlanOptions = {}): FileP
 
 type Bytes = Uint8Array | undefined;
 type Policy = Readonly<{ allowPrivateHints: boolean; maxBytes: number }>;
-export type ByteProvider = (location: Readonly<FileLocation>, signal: AbortSignal, policy: Policy) => Bytes | Promise<Bytes>;
+/** Call whenever bytes (or response headers) arrive. A read that stays silent for `stallMs` is given up. */
+export type Progress = () => void;
+export type ByteProvider = (location: Readonly<FileLocation>, signal: AbortSignal, policy: Policy, progress?: Progress) => Bytes | Promise<Bytes>;
 export interface ResolutionOptions extends PlanOptions {
   local?: (x: string, signal: AbortSignal) => Bytes | Promise<Bytes>;
   providers?: Partial<Record<Transport, ByteProvider>>;
   signal?: AbortSignal;
   concurrency?: number;
   maxBytes?: number;
+  /** Start a second read of a small file after this long. */
   hedgeMs?: number;
+  /** Start a second read of a big file only after the first has been silent this long: two whole copies are expensive. */
+  bigHedgeMs?: number;
+  /** Give up on one read after this long without progress, and try the next location. */
+  stallMs?: number;
 }
+
+const BIG_FILE = 1024 * 1024;
+/** The slowest steady read worth keeping. It bounds a server that drips bytes to look alive. */
+const FLOOR_BYTES_PER_SECOND = 4096;
 
 export type FileResult = { x: string; path: string; aliases: string[] } & (
   | { status: 'verified'; bytes: Uint8Array; source: 'local' | 'inline' | FileLocation }
@@ -146,9 +157,10 @@ export type FileResult = { x: string; path: string; aliases: string[] } & (
 );
 
 /** Optional provider for Blossom GET and direct HTTP(S). Native fetchers must apply DNS policy at connection time. */
-export const httpBytes: ByteProvider = async ({ transport, uri, size }, signal, { maxBytes, allowPrivateHints }) => {
+export const httpBytes: ByteProvider = async ({ transport, uri, size }, signal, { maxBytes, allowPrivateHints }, progress) => {
   if (signal.aborted || (transport !== 'https' && transport !== 'blossom') || !isUInt(size) || size > maxBytes || !allowed(uri, allowPrivateHints)) return;
   const response = await fetch(uri, { signal, redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
+  progress?.();
   const reader = response.body?.getReader();
   if (!reader) return;
   let done = false;
@@ -168,6 +180,7 @@ export const httpBytes: ByteProvider = async ({ transport, uri, size }, signal, 
       if (offset + chunk.value.byteLength > size) return;
       bytes.set(chunk.value, offset);
       offset += chunk.value.byteLength;
+      if (chunk.value.byteLength) progress?.();
     }
   } finally {
     signal.removeEventListener('abort', cancel);
@@ -175,6 +188,9 @@ export const httpBytes: ByteProvider = async ({ transport, uri, size }, signal, 
     reader.releaseLock();
   }
 };
+
+/** Emits once, after `ms` without a beat. */
+const silence = (beats: Observable<void>, ms: number) => beats.pipe(startWith(undefined), switchMap(() => timer(ms)), take(1));
 
 function resolvePlan(plan: FilePlan, options: ResolutionOptions, policy: Policy, timeoutMs: number): Observable<FileResult> {
   const { file, path } = plan;
@@ -184,18 +200,21 @@ function resolvePlan(plan: FilePlan, options: ResolutionOptions, policy: Policy,
   const inline = inlineBytes(file);
   if (inline && verifyFile(file, inline)) return of({ ...base, status: 'verified', source: 'inline', bytes: inline });
 
-  const candidates: { source: 'local' | FileLocation; read: (signal: AbortSignal) => Bytes | Promise<Bytes> }[] = [];
+  const candidates: { source: 'local' | FileLocation; read: (signal: AbortSignal, progress: Progress) => Bytes | Promise<Bytes> }[] = [];
   if (options.local) candidates.push({ source: 'local', read: signal => options.local!(file.x, signal) });
   for (const location of plan.locations) {
     const provider = options.providers?.[location.transport];
-    if (provider) candidates.push({ source: location, read: signal => provider(Object.freeze(location), signal, policy) });
+    if (provider) candidates.push({ source: location, read: (signal, progress) => provider(Object.freeze(location), signal, policy, progress) });
   }
   if (!candidates.length) return of(missing('unavailable'));
 
   // Two workers share a priority queue. A fast miss falls through immediately. A stalled provider gets
-  // a head start, then a second worker can make progress without waiting for the whole deadline.
+  // a head start, then a second worker can make progress without waiting for it to be given up.
+  // Time limits count silence, not transfer time: a long recording may take minutes, however many servers are listed.
   const drained = new Subject<void>();
-  const attemptMs = Math.ceil(timeoutMs / Math.ceil(candidates.length / 2));
+  const activity = new Subject<void>();
+  const stallMs = Math.min(options.stallMs ?? 15_000, timeoutMs);
+  const longestMs = timeoutMs + Math.ceil(file.size * 1000 / FLOOR_BYTES_PER_SECOND);
   let timedOut = false;
   function next(): Observable<FileResult> {
     return defer(() => {
@@ -203,8 +222,11 @@ function resolvePlan(plan: FilePlan, options: ResolutionOptions, policy: Policy,
       if (!candidate) return EMPTY;
       if (!candidates.length) drained.next();
       const controller = new AbortController();
-      return defer(async () => candidate.read(controller.signal)).pipe(
-        timeout({ first: attemptMs }),
+      const beats = new Subject<void>();
+      const progress = () => { if (!controller.signal.aborted) { beats.next(); activity.next(); } };
+      const givenUp = merge(silence(beats, stallMs), timer(longestMs)).pipe(mergeMap(() => throwError(() => new TimeoutError())));
+      return merge(defer(async () => candidate.read(controller.signal, progress)), givenUp).pipe(
+        take(1),
         map(bytes => {
           if (!(bytes instanceof Uint8Array) || bytes.byteLength !== file.size) return;
           // A provider can retain or reuse its buffer. Check the exact copy delivered to the consumer.
@@ -221,21 +243,25 @@ function resolvePlan(plan: FilePlan, options: ResolutionOptions, policy: Policy,
       );
     });
   }
-  const delay = Math.min(options.hedgeMs ?? 250, Math.floor(attemptMs / 2));
-  const second = defer(() => candidates.length ? timer(delay).pipe(takeUntil(drained), mergeMap(next)) : EMPTY);
-  return merge(next(), second).pipe(
+  const half = Math.floor(stallMs / 2);
+  const hedge = defer(() => file.size > BIG_FILE
+    ? silence(activity, Math.min(options.bigHedgeMs ?? 5000, half)) : timer(Math.min(options.hedgeMs ?? 250, half)));
+  const second = defer(() => candidates.length ? hedge.pipe(takeUntil(drained), mergeMap(next)) : EMPTY);
+  const found = merge(next(), second).pipe(
     take(1), defaultIfEmpty(undefined),
     map(result => result ?? missing(timedOut ? 'timeout' : 'unavailable')),
-    timeout({ first: timeoutMs, with: () => of(missing('timeout')) }),
   );
+  // A long list of dead servers still ends: nothing arrived from any of them for `timeoutMs`.
+  return merge(found, silence(activity, timeoutMs).pipe(map(() => missing('timeout')))).pipe(take(1));
 }
 
 /** Cold and offline by default. Per-file successes and misses arrive independently. Unsubscribe aborts active reads. */
 export function resolveFiles(target: ParsedEvent, options: ResolutionOptions = {}): Observable<FileResult> {
   return defer(() => {
     if (options.signal?.aborted) return EMPTY;
-    const { concurrency = 4, maxBytes = 64 * 1024 * 1024, hedgeMs = 250 } = options;
-    check(isUInt(concurrency) && concurrency > 0 && concurrency <= 32 && isUInt(hedgeMs) && isUInt(maxBytes), 'Invalid resolution budget');
+    const { concurrency = 4, maxBytes = 64 * 1024 * 1024, hedgeMs = 250, bigHedgeMs = 5000, stallMs = 15_000 } = options;
+    check(isUInt(concurrency) && concurrency > 0 && concurrency <= 32 && isUInt(hedgeMs) && isUInt(bigHedgeMs)
+      && isUInt(stallMs) && stallMs > 0 && isUInt(maxBytes), 'Invalid resolution budget');
     const { timeoutMs, allowPrivateHints } = validateSettings(options.settings ?? {});
     const policy = Object.freeze({ allowPrivateHints, maxBytes });
     return from(planFiles(target, options)).pipe(

@@ -152,7 +152,7 @@ describe('cold per-file resolution', () => {
     expect(await firstValueFrom(resolveFiles(target, { local }))).toMatchObject({ status: 'missing', reason: 'unavailable' });
     expect(await firstValueFrom(resolveFiles(target, { local, maxBytes: 0 }))).toMatchObject({ status: 'missing', reason: 'size-limit' });
     expect(local).toHaveBeenCalledTimes(1);
-    for (const options of [{ concurrency: 0 }, { concurrency: 33 }, { hedgeMs: -1 }, { maxBytes: NaN }])
+    for (const options of [{ concurrency: 0 }, { concurrency: 33 }, { hedgeMs: -1 }, { bigHedgeMs: -1 }, { stallMs: 0 }, { maxBytes: NaN }])
       await expect(firstValueFrom(resolveFiles(target, options))).rejects.toThrow(/budget/);
   });
 
@@ -199,6 +199,76 @@ describe('cold per-file resolution', () => {
     resolveFiles(target, { local }).subscribe().unsubscribe();
     expect(signals).toHaveLength(2);
     expect(signals.every(s => s.aborted)).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('slow and stalled transfers', () => {
+  const SIZE = 3 * 1024 * 1024;
+  const recording = new Uint8Array(SIZE).map((_, i) => i * 31);
+  const take = file(recording, { m: 'audio/wav', path: 'take.wav' });
+  const servers = (n: number) => read(pack([take], Array.from({ length: n }, (_, i) => server('s' + i))));
+  /** A body sent in `steps` equal parts, one a second, then `hang` or the end. */
+  const body = (steps: number, until = steps) => {
+    let i = 0, t: ReturnType<typeof setTimeout>;
+    return new ReadableStream<Uint8Array>({
+      pull: c => new Promise<void>(done => {
+        if (i === until && until < steps) return;
+        t = setTimeout(() => {
+          c.enqueue(recording.slice(Math.floor(SIZE * i / steps), Math.floor(SIZE * ++i / steps)));
+          if (i === steps) c.close();
+          done();
+        }, 1000);
+      }),
+      cancel: () => clearTimeout(t),
+    });
+  };
+  const run = async (n: number, fetch: (url: string) => Promise<Response>, seconds: number) => {
+    vi.useFakeTimers();
+    const spy = vi.fn(fetch);
+    vi.stubGlobal('fetch', spy);
+    let result: FileResult | undefined;
+    const sub = resolveFiles(servers(n), { providers: { blossom: httpBytes } }).subscribe(r => { result = r; });
+    for (let s = 0; s < seconds && !result; s++) await vi.advanceTimersByTimeAsync(1000);
+    sub.unsubscribe();
+    return { result, asked: spy.mock.calls.map(([url]) => new URL(url).hostname.split('.')[0]), timers: vi.getTimerCount() };
+  };
+
+  it.each([1, 4])('a 40 s transfer succeeds with %i server(s), read once', async n => {
+    const { result, asked, timers } = await run(n, async () => new Response(body(40)), 60);
+    expect(result).toMatchObject({ status: 'verified', x: take.x });
+    expect(asked).toEqual(['s0']);
+    expect(timers).toBe(0);
+  });
+
+  it('a transfer longer than the whole timeout succeeds while bytes keep coming', async () => {
+    const { result } = await run(2, async () => new Response(body(150)), 200);
+    expect(result).toMatchObject({ status: 'verified' });
+  });
+
+  it('a transfer that stops midway is given up and the next server takes over', async () => {
+    const { result, asked } = await run(2, async url => new Response(url.includes('s0') ? body(40, 10) : body(5)), 60);
+    expect(result).toMatchObject({ status: 'verified', source: { uri: server('s1').uri + '/' + take.x } });
+    expect(asked).toEqual(['s0', 's1']);
+  });
+
+  it('a list of servers that never answer ends as a timeout', async () => {
+    const { result } = await run(32, () => new Promise<Response>(() => {}), 61);
+    expect(result).toMatchObject({ status: 'missing', reason: 'timeout' });
+  });
+
+  it('a server that drips bytes to look alive is bounded by the slowest useful rate', async () => {
+    vi.useFakeTimers();
+    let result: FileResult | undefined;
+    const drip = (_: unknown, signal: AbortSignal, __: unknown, progress?: () => void) => new Promise<undefined>(() => {
+      const t = setInterval(() => progress?.(), 10_000);
+      signal.addEventListener('abort', () => clearInterval(t));
+    });
+    resolveFiles(servers(1), { providers: { blossom: drip } }).subscribe(r => { result = r; });
+    await vi.advanceTimersByTimeAsync(60_000 + SIZE / 4096 * 1000 - 1);
+    expect(result).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(2);
+    expect(result).toMatchObject({ status: 'missing', reason: 'timeout' });
     expect(vi.getTimerCount()).toBe(0);
   });
 });

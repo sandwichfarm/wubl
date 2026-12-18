@@ -11,7 +11,7 @@ import {
   authorInfo, byCoordinate, filePath, httpBytes, kinds, payload, readPackIndex, resolveFiles, validateSettings, verifyFile, verifyPCM,
   type ByteProvider, type FileRef, type FileResult, type NostrClient, type ParsedEvent, type Transport,
 } from '@wubl/nostr';
-import { checkAudio, newId, normalizeAudio, TICKS_PER_BAR, type Clip, type Note, type NoteFx, type Project } from '@wubl/engine';
+import { checkAudio, encodeWav, newId, normalizeAudio, SAMPLE_RATE, TICKS_PER_BAR, type Clip, type Note, type NoteFx, type Project } from '@wubl/engine';
 import { validTorusPattern } from '@wubl/device-torus/performance';
 import { zipSync } from 'fflate';
 import type { Observable } from 'rxjs';
@@ -40,6 +40,8 @@ export interface OpenDeps {
   /** Open a `.wubl.zip` as a new project; returns the note to show. */
   openSong?: (zip: Uint8Array) => Promise<string>;
   putSample?: (pcm: Float32Array, name: string, opts?: { id?: string }) => Promise<PutResult>;
+  /** A sample already in this browser, by id (`sha256:<pcm hash>`): its file is rebuilt and checked, not fetched. */
+  getSample?: (id: string) => Promise<Float32Array | null>;
   /** Decoder for WAVs that aren't the studio's own float stereo 48 kHz. */
   decodeAudio?: (bytes: ArrayBuffer, name: string) => Promise<Float32Array>;
   /** Where clips go. Its own place-audio-clip rule is injected for audio clips (the sampler rules). */
@@ -81,6 +83,17 @@ function capOf(f: FileRef): number {
 }
 
 /**
+ * The published WAV of a sample this browser already holds. The store keeps PCM, so the studio's own float WAV is
+ * written again; a file encoded any other way has another hash, which the caller's check turns into a miss.
+ */
+async function heldFile(f: FileRef | undefined, deps: OpenDeps): Promise<Uint8Array | undefined> {
+  if (!deps.getSample || !f?.pcm || f.m !== 'audio/wav') return;
+  const pcm = await deps.getSample('sha256:' + f.pcm);
+  if (!pcm || pcm.byteLength > f.size) return;
+  return encodeWav(pcm, SAMPLE_RATE, 'f32');
+}
+
+/**
  * Every file of `entry` (or those `want` picks), size-capped, hash-verified. Throws, naming what is missing,
  * unless every one arrived.
  */
@@ -99,6 +112,7 @@ export async function fetchFiles(entry: ParsedEvent, deps: OpenDeps, want: (f: F
   await drain(resolveFiles(entry, {
     catalog: deps.client.catalog, settings: deps.client.settings, signal: deps.signal,
     providers: deps.providers ?? { blossom: httpBytes, https: httpBytes }, maxBytes: MAX_SAMPLE_BYTES,
+    ...(deps.getSample ? { local: (x: string) => heldFile(files.find((f) => f.x === x && f.pcm), deps) } : {}),
   }), (r) => {
     if (!xs.has(r.x)) return;
     results.push(r);
@@ -302,6 +316,8 @@ export const packHasFiles = (entry: ParsedEvent) => filesOf(entry).some((f) => i
 
 /** Bytes for an index entry: the author's Blossom servers (10063), checked against its hash. */
 async function indexBytes(entry: ParsedEvent, f: FileRef, deps: OpenDeps): Promise<Uint8Array | undefined> {
+  const held = await heldFile(f, deps).catch(() => undefined);
+  if (held && verifyFile(f, held)) return held;
   const servers = deps.client.catalog.query([{ kinds: [kinds.servers], authors: [entry.event.pubkey] }])
     .flatMap((s) => (s.data as { locators?: { transport: Transport; uri: string }[] }).locators ?? []);
   const { allowPrivateHints } = validateSettings(deps.client.settings ?? {});
