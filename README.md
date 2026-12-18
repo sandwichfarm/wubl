@@ -92,11 +92,14 @@ pnpm dev            # builds the modules, then serves http://localhost:4317
 
 For the desktop preview, run `pnpm desktop:build` and then `pnpm desktop`. See [platform prerequisites and packaging](docs/native/README.md) and [web versus native benchmarks](docs/native/benchmarks.md).
 
+Open **MIDI → PUSH 1 / 2** to [play with Ableton Push](site/guide/guides/ableton-push.md). Both virtual controllers work without hardware. Physical support is experimental.
+
 ## Check it
 
 ```bash
 pnpm test           # engine timing, protocol, SDK and every module's conformance
 pnpm type-check
+pnpm test:push      # both Push models, sampler, MIDI ports and displays in Chromium
 pnpm test:e2e       # headless Chromium: real module frames, real routing, real worklet
 pnpm test:tooling   # conformance on built modules + a dry-run deploy
 pnpm wubl check acid
