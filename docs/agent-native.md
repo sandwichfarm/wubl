@@ -92,7 +92,7 @@ Analysis accuracy, from `apps/studio/test/analysis-audio.test.ts` (synthetic sig
 
 Deferred, with the reason:
 
-- Mid/side, latency compensation, flatten: still deferred. (Groups, up to 32 tracks, 8 effects per chain, returns A–H, strip automation and freeze have since landed; the agent drives them with track add / add_group / delete / group / ungroup / output / freeze / unfreeze, the returns tool, set_track sends and automation chain "mix".)
+- The [production tools](production.md) now support up to 64 tracks including groups, 8 effects per chain, returns A–H, strip automation and freeze. See [mix tools](mix-tools.md) for mid/side, latency compensation and flatten.
 - New bundled modules (parametric and dynamic EQ, multiband, transparent compressor, transient shaper, imager, convolution reverb, true-peak limiter): modules of their own.
 - A searchable sample library with metadata and similarity: now in [samples.md](samples.md) (measured traits, search, edits, multisampling, granular playback, and production objectives).
 - A module workbench (read and patch a written module's source, test its frequency and impulse response, clicks, DC, CPU) and a larger DSP SDK.

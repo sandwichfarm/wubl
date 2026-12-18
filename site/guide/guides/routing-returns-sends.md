@@ -7,11 +7,11 @@ description: "Share one reverb or delay between tracks with sends and the A and 
 
 A **return** is a shared effects track. Instead of putting a reverb on every track, you put one on a return and send each track to it, as much or as little as you like. The **master chain** holds effects for the whole mix. This page shows how to set up both in the MIX view.
 
-Press **3** to open MIX. After the track strips come the two returns, **A** and **B**, and then **MASTER**.
+Press **3** to open MIX. The returns sit between the track strips and **MASTER**. New songs start with **A** and **B**. Use **+ RETURN** to add more, up to **H**.
 
 ## Put an effect on a return
 
-Each return has two effect slots. An empty slot shows **+ effect**. Add an effect in one of two ways:
+Each return holds up to eight effects. The next empty slot shows **+ effect**.
 
 - Drag an effect from the BROWSER onto a slot, or onto the return's header.
 - Or click the slot or the header to select the return, then click an effect in the BROWSER.
@@ -20,7 +20,7 @@ Returns take effects only. If you try to add an instrument, the status bar says 
 
 ## Send a track to a return
 
-Every track strip has two send knobs, one for **A** and one for **B**. A send starts off.
+Every track strip has one send knob per return. A send starts off.
 
 ![MIX with four tracks (KIT, SUB, KEYS, PAD), returns A with fx-reverb and B with fx-delay, and MASTER. KIT and KEYS have their A send turned up, and PAD sends to B pre-fader, marked B·PRE.](/img/mix-returns.webp)
 
@@ -54,11 +54,11 @@ A return keeps running while any track sends to it, and while it has an effect o
 
 ## Put effects on the whole mix
 
-The **MASTER** strip has a chain too, with two slots, shown as **CHAIN 0/2**, **1/2** or **2/2**. Add effects to it the same way as to a return. Everything you hear, and everything you export, goes through them. Right-click the master header for **Volume to 0 dB** and **Clear chain**.
+Add effects to the **MASTER** strip the same way as to a return. The whole mix passes through them during playback and export. Right-click the master header for **Volume to 0 dB** and **Clear chain**.
 
 ## Chain limits
 
-Every chain, on a track, a return or the master, holds up to two effects. Clicking an effect in the BROWSER when a chain is full replaces its last effect. Dragging one onto a full chain is refused, and the status bar tells you why.
+Tracks, groups, returns and the master each hold up to eight effects. Clicking an effect in the BROWSER when a chain is full replaces its last effect. Dragging one onto a full chain is refused, and the status bar tells you why.
 
 ## Keys
 

@@ -180,8 +180,9 @@ to the studio window over the preload bridge, and only the window runs them.
 
 `get_session`, `list_modules`, `describe_module`, `read_clip` (read only) · `add_module`, `remove_module`,
 `set_param`, `set_track`, `write_clip`, `transport` · `create_module`, `load_module` · `sample`, `record`, and the `clip` `audio` and `track` `bounce` actions for audio (see [audio.md](audio.md#agent-tools)). Tracks, chain slots, clip
-slots and scenes count from 1, and clip times are in beats. A session holds up to 32 tracks (a group is a track with no
-instrument or clips, and counts), each with up to 8 effects (chain slots 1–8). Returns are `"A"` to `"H"` (up to 8, as many
+slots and scenes count from 1, and clip times are in beats. A session holds up to 64 tracks, including nested groups.
+Each instrument track has 16 Groove slots. Groups take their input from other tracks and have no clips.
+Each track or group can hold up to 8 effects (chain slots 1–8). Returns are `"A"` to `"H"` (up to 8, as many
 as exist) and the master chain is `"master"`: `add_module`, `remove_module`, `describe_module`, `set_param`, `select`,
 `presets` and `module` take them as `track` (effects only), `set_track` sets a return's strip and a track's `sends` (to any
 return), and `get_session` reads each track's group, output, frozen state and sends, every return and the master chain.

@@ -20,7 +20,7 @@ Each track has a strip, from top to bottom:
 - the fader and meter. Drag the fader to set the volume, from -inf to +6 dB. Double-click it to go back to -6 dB. If a track's audio arrived late, a count of late blocks shows under it.
 - the volume in dB, and **M** and **S** to mute and solo.
 
-After the tracks come the two returns, **A** and **B**, and the **MASTER** strip, which sets the level of the whole mix. Double-click the master fader to go back to 0 dB. Each track strip also has two send knobs, **A** and **B**. See [Use returns, sends and the master chain](/guides/routing-returns-sends).
+After the tracks come the returns and the **MASTER** strip, which sets the level of the whole mix. Double-click the master fader to go back to 0 dB. Each track strip has a send knob for each return. See [Use returns, sends and the master chain](/guides/routing-returns-sends).
 
 With MIX focused, **←** and **→** select a strip, returns and master included, and **↑** and **↓** change its volume by 1 dB, or 0.1 dB with **SHIFT**.
 

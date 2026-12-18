@@ -6,7 +6,7 @@ automation and freeze.
 
 | | Before | Now |
 |---|---|---|
-| Tracks | 8, fixed | 1–32; add, delete, duplicate (a copy is a new track) |
+| Tracks | 8, fixed | 1–64, including groups. Add, delete or duplicate tracks. |
 | Effects per track | 2 | 8 |
 | Group buses | none | group tracks, nestable, with their own effects (8), fader, pan, mute, solo and sends |
 | Returns | A, B | up to 8 (A–H); add and remove |
@@ -18,7 +18,7 @@ automation and freeze.
 ## How it works
 
 **Ring layout by capacity.** The mixer (the AudioWorklet in the browser, the Rust mixer in the desktop app) has one
-ring per chain: tracks 0–31, returns 32–39, the master chain's output at 40. The layout no longer depends on how
+ring per chain. Tracks use 0–63, returns use 64–71 and the master chain outputs to 72. The layout is independent of how
 many tracks a project has, so adding a track never moves another chain's index. The browser mixer allocates a ring
 on its first block, so the unused capacity costs no memory.
 
