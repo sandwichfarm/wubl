@@ -1658,8 +1658,9 @@ export class Studio {
     const s = this.devices.get(ref.id);
     if (!s) return;
     // Restore params and the patch together, including defaults for removed
-    // values. A surface must never echo an intermediate patch during undo.
+    // values. A render's configure does not replace pending live edits.
     const params = { ...Object.fromEntries((s.info.hello?.params ?? []).map((p) => [p.id, p.default])), ...ref.params };
+    if (!this.held) this.scheduler.discardParams(ref.id);
     s.handle.send({ type: 'state.set', state: { params, device: ref.state ?? null } });
   }
 

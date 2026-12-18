@@ -493,6 +493,9 @@ export class Scheduler {
     list.push({ t: this.frontier, kind: 'param', id, value });
   }
 
+  /** A restored device state supersedes its parameter changes still waiting to be dispatched. */
+  discardParams(deviceId: string): void { this.params.delete(deviceId); }
+
   /** Plan the next block and advance the frontier. Skip pulse generation when the metronome is off. */
   next(includeBeats = true): BlockPlan {
     const fa = this.frontier;
