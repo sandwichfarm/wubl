@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount, tick } from 'svelte';
   import { meterBar, meterBeat, meterGroups, TICKS_PER_STEP, type Clip, type Note, type NoteFx } from '@wubl/engine';
   import { paramFromUnit, unitFromParam, type ParamSpec } from '@wubl/protocol';
   import type { PaneId, Store } from '../state.svelte.ts';
@@ -48,16 +49,35 @@
   // audio replies. CSS keeps the full grid geometry, even when only a few rows and lanes are drawn.
   const ROW_H = 19, MIN_COL_W = 108;
   let width = $state(0), height = $state(0), left = $state(0), top = $state(0);
-  function visibleIndices(count: number, offset: number, size: number, step: number, cursor: number) {
+  // Each cell has three controls. While playing, build a dense viewport in batches so
+  // audio replies can get through when switching from MIX. The cursor is always present.
+  let rowLimit = $state(Infinity);
+  onMount(() => {
+    if (!store.playing || !body) return;
+    const across = Math.min(cols.length, Math.ceil(body.clientWidth / MIN_COL_W) + 2);
+    const batch = Math.max(1, Math.floor(72 / Math.max(1, across)));
+    const visible = Math.min(rows, Math.ceil(body.clientHeight / ROW_H) + 2);
+    if (batch >= visible) return;
+    rowLimit = batch;
+    let timer: ReturnType<typeof setTimeout>;
+    function draw() {
+      rowLimit += batch;
+      if (rowLimit < visible) timer = setTimeout(draw, 12);
+      else rowLimit = Infinity;
+    }
+    timer = setTimeout(draw, 12);
+    return () => clearTimeout(timer);
+  });
+  function visibleIndices(count: number, offset: number, size: number, step: number, cursor: number, limit = Infinity) {
     // Include a cell on either side for scrolling and the row/column headers. Keep the cursor
     // mounted even after a jump so scrollIntoView can find it before the scroll event arrives.
     const start = Math.max(0, Math.floor(offset / step) - 1);
-    const end = Math.min(count, Math.ceil((offset + size) / step) + 1);
+    const end = Math.min(count, start + limit, Math.ceil((offset + size) / step) + 1);
     const indices = Array.from({ length: Math.max(0, end - start) }, (_, i) => start + i);
     if (cursor < count && (cursor < start || cursor >= end)) indices.push(cursor);
     return indices;
   }
-  const visibleRows = $derived(visibleIndices(rows, top, height, ROW_H, cur.row));
+  const visibleRows = $derived(visibleIndices(rows, top, height, ROW_H, cur.row, rowLimit));
   // All columns fit unless the grid has reached its minimum column width.
   const visibleCols = $derived(visibleIndices(cols.length, left, width, MIN_COL_W, cur.col).map((ci) => ({ ci, c: cols[ci]! })));
   const playRow = $derived(tracks.map((t) => {
@@ -80,8 +100,15 @@
   });
   $effect(() => {
     void picker; // the picker narrows the grid: keep the cursor in view
-    const el = body?.querySelector<HTMLElement>(`[data-cell="${cur.col}:${cur.row}"]`);
-    el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const grid = body, cursor = cur;
+    if (!grid) return;
+    // On entry the selected track can move the cursor outside the first window.
+    // Wait for that cell to mount, and skip any selection superseded in the same update.
+    void tick().then(() => {
+      if (cursor !== cur || grid !== body) return;
+      const el = grid.querySelector<HTMLElement>(`[data-cell="${cursor.col}:${cursor.row}"]`);
+      el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
   });
 
   function fxChoices(t: number): FxChoice[] {
