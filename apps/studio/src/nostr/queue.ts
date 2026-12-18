@@ -23,7 +23,7 @@ export interface BatchRequest {
   /** Item events in send order, parts first and the song last. */
   entries: BatchEntry[];
   /** File hashes the upload permit will cover, if any files are new. */
-  permit?: { hashes: string[]; servers: string[] };
+  permit?: { hashes: string[]; servers: string[]; seconds: number };
 }
 export type BatchDecision = 'sign' | 'later' | 'cancel';
 
@@ -56,7 +56,7 @@ export interface QueueDeps {
   /** One approval for the whole job. */
   prompt: (request: BatchRequest) => BatchDecision | Promise<BatchDecision>;
   /** Bytes for a file after a reload, when the original loader is gone. */
-  loadFile?: (sha: string) => Promise<Uint8Array | undefined>;
+  loadFile?: (sha: string, from?: JobFile['from']) => Promise<Uint8Array | undefined>;
   clock?: Clock;
   pacer?: Pacer;
   /**
@@ -89,6 +89,10 @@ export interface JobFile {
   mime: string;
   assetKeys: string[];
   servers: Record<string, { status: FileServerStatus; reason?: string }>;
+  /** See AssetFile: parts of a song's tree. */
+  of?: string;
+  from?: { x: string; offset: number };
+  staged?: boolean;
 }
 export interface Job {
   id: string;
@@ -111,6 +115,10 @@ export interface Job {
   fallback?: Fallback;
   /** Why the job is paused, when the person did not pause it. */
   pausedBy?: 'sign-out';
+  /** An unlisted song's key, for its link. */
+  unlisted?: { key: string };
+  /** Bytes that were already sent when the job was picked up again after a reload. */
+  resumed?: number;
   error?: string;
 }
 /** `rate`: smoothed upload rate in bytes per second while files upload, else 0. */
@@ -124,6 +132,13 @@ const templateHash = (e: UnsignedEvent) => getEventHash({ ...e, tags: e.tags.map
 export function withServers(template: UnsignedEvent, servers: readonly string[]): UnsignedEvent {
   return { ...template, tags: [...template.tags.filter(t => t[0] !== 'server').map(t => [...t]), ...[...new Set(servers)].map(s => ['server', s])] };
 }
+
+/**
+ * How long an upload permit lasts: long enough to send everything at 100 KB/s, so a long upload does not stop to ask
+ * again. At least 10 minutes, at most 6 hours. It only ever allows the hashes it names.
+ */
+export const permitSeconds = (files: readonly { size: number }[]) =>
+  Math.min(21_600, Math.max(600, Math.ceil(files.reduce((n, f) => n + f.size, 0) / 100_000)));
 
 const KIND_LABEL: Record<number, string> = { 33570: 'module', 33571: 'preset', 33572: 'song', 33574: 'clip', 33575: 'sample', 35129: 'manifest' };
 
@@ -254,12 +269,14 @@ export class PublishQueue implements Readable<QueueState> {
         this.loaders.set(f.sha256, f.load);
         const existing = files.get(f.sha256);
         if (existing) { if (!existing.assetKeys.includes(asset.key)) existing.assetKeys.push(asset.key); continue; }
-        files.set(f.sha256, { sha: f.sha256, size: f.size, mime: f.mime, assetKeys: [asset.key], servers: {} });
+        files.set(f.sha256, { sha: f.sha256, size: f.size, mime: f.mime, assetKeys: [asset.key], servers: {},
+          ...(f.of ?? f.path ? { of: f.of ?? f.path } : {}), ...(f.from ? { from: f.from } : {}), ...(f.staged ? { staged: true } : {}) });
       }
     }
     entries.sort((a, b) => Number(a.role === 'song') - Number(b.role === 'song'));
     const job: Job = { id: 'job-' + createdAt + '-' + ++this.seq, title: input.title, projectKey: input.projectKey, createdAt,
-      stage: 'queued', paused: false, relays: [], servers: [], entries, files: [...files.values()], permits: [], owner };
+      stage: 'queued', paused: false, relays: [], servers: [], entries, files: [...files.values()], permits: [], owner,
+      ...(ordered[0]?.unlisted ? { unlisted: ordered[0].unlisted } : {}) };
     this.jobs.set(job.id, job);
     this.change(job);
     if (input.start !== false) this.start(job.id);
@@ -290,7 +307,8 @@ export class PublishQueue implements Readable<QueueState> {
       jobId: job.id, title: job.title,
       entries: unsigned.map(e => ({ label: e.label, detail: KIND_LABEL[e.template.kind] ?? String(e.template.kind),
         kind: e.template.kind, template: structuredClone(e.template) })),
-      permit: hashes.some(h => !this.permitFor(job, h)) ? { hashes: hashes.filter(h => !this.permitFor(job, h)), servers: job.servers.map(hostOf) } : undefined,
+      permit: hashes.some(h => !this.permitFor(job, h)) ? { hashes: hashes.filter(h => !this.permitFor(job, h)), servers: job.servers.map(hostOf),
+        seconds: permitSeconds(this.pendingUploads(job)) } : undefined,
     };
   }
 
@@ -360,7 +378,7 @@ export class PublishQueue implements Readable<QueueState> {
       const hashes = request.permit?.hashes ?? [];
       for (let i = 0; i < hashes.length; i += 100) {
         const permit = await ask(s => signing.uploadPermit(hashes.slice(i, i + 100),
-          { server: request.permit!.servers, expiration: this.nowSeconds() + 600, signal: s }));
+          { server: request.permit!.servers, expiration: this.nowSeconds() + permitSeconds(this.pendingUploads(job)), signal: s }));
         signal.throwIfAborted();
         if (permit.pubkey !== job.owner) throw new Error('Signer belongs to another account');
         // Expired permits are dropped; permitFor() only ever picks a live one.
@@ -439,7 +457,7 @@ export class PublishQueue implements Readable<QueueState> {
         j.servers = [...targets.servers];
         // A NIP-5D manifest names the Blossom servers its blobs are fetched from: this job's servers. Only unsigned
         // templates change, and an entry's contentHash is the asset's, so this never shows as MODIFIED.
-        for (const e of j.entries) if (!e.signed && e.template.kind === 35129) e.template = withServers(e.template, j.servers);
+        for (const e of j.entries) if (!e.signed && (e.template.kind === 35129 || job.unlisted)) e.template = withServers(e.template, j.servers);
         for (const f of j.files) f.servers = Object.fromEntries([
           ...Object.entries(f.servers).filter(([s, v]) => serverOk(v.status) && !j.servers.includes(s)),
           ...j.servers.map(s => [s, f.servers[s] ?? { status: 'pending' as const }] as const)]);
@@ -460,7 +478,7 @@ export class PublishQueue implements Readable<QueueState> {
       await this.waitWhilePaused(job, signal);
       set('checking');
       if (await blossom.has(server, f.sha, signal)) { set('present'); return true; }
-      const load = this.loaders.get(f.sha) ?? (async () => (await this.deps.loadFile?.(f.sha)));
+      const load = this.loaders.get(f.sha) ?? (async () => (await this.deps.loadFile?.(f.sha, f.from)));
       const bytes = await load();
       if (!bytes) { set('failed', 'file is no longer available here'); return true; }
       if (!this.permitFor(job, f.sha)) await this.renew(job, signal);
@@ -556,7 +574,7 @@ export class PublishQueue implements Readable<QueueState> {
       const d = t.tags.find(x => x[0] === 'd')?.[1];
       const previous = ledger.get(key);
       await ledger.put(key, { coordinate: d !== undefined ? t.kind + ':' + t.pubkey + ':' + d : last.signed.id,
-        eventId: last.signed.id, contentHash: last.contentHash, publishedAt: this.nowSeconds(), relays, servers,
+        eventId: last.signed.id, contentHash: last.contentHash, ...(job.unlisted ? { link: { key: job.unlisted.key, relays: job.relays.filter(r => relays[r]?.status === 'accepted').slice(0, 2) } } : {}), publishedAt: this.nowSeconds(), relays, servers,
         ignored: previous?.eventId === last.signed.id ? previous.ignored : [] });
     }
   }
@@ -669,6 +687,7 @@ export class PublishQueue implements Readable<QueueState> {
       job.targetsResolved ??= job.relays.length > 0 || job.servers.length > 0;
       for (const e of job.entries) for (const r of Object.values(e.relays)) if (r.status === 'sending') r.status = 'pending';
       for (const f of job.files) for (const s of Object.values(f.servers)) if (s.status === 'checking' || s.status === 'uploading') s.status = 'pending';
+      job.resumed = finished(job.stage) ? 0 : job.files.reduce((n, f) => n + (Object.values(f.servers).some(s => serverOk(s.status)) ? f.size : 0), 0);
       this.jobs.set(job.id, job);
       if (finished(job.stage)) continue;
       if (job.entries.every(e => e.signed)) void this.start(job.id, { prompt: false });

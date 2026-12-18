@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { songEnd, TICKS_PER_BAR } from '@wubl/engine';
   import { paramFromUnit, unitFromParam } from '@wubl/protocol';
   import { BUILTIN_PRESETS, type BottomView, type CentreView, type RightView, type Store } from '../state.svelte.ts';
@@ -44,6 +45,7 @@
   import { edit, hasSelection, MOD, saveSelection } from './clipboard.ts';
   import Settings from './Settings.svelte';
   import { discoverUi, toggleDiscover } from '../nostr/discover.svelte.ts';
+  import { openLink } from '../nostr/open-link.svelte.ts';
   import { initPublishing, publishing } from '../nostr/publishing.svelte.ts';
   import { openSettings, settings, settingsRev } from '../settings/live.svelte.ts';
   import { setShellHooks } from '../settings/bind.ts';
@@ -58,6 +60,9 @@
   $effect(() => initPublishing({ project: () => store.project, busy: () => store.playing || store.openTakes.length > 0 }));
   // Headless header checks only: a `--mode e2e` build can fake a signed-in account (a production build drops this).
   if (import.meta.env.MODE === 'e2e') void import('./e2e-hooks.ts').then((m) => m.install());
+  // An unlisted song's link: out of the address bar first (it holds the key), then opened.
+  const fromLink = () => { const link = openLink.take(); if (link) void openLink.start(store, link); };
+  $effect(() => { untrack(fromLink); window.addEventListener('hashchange', fromLink); return () => window.removeEventListener('hashchange', fromLink); });
   const togglePublish = () => { if (publishing.publishOpen) publishing.closePublish(); else publishing.openPublish(); };
   let projectsOpen = $state(false);
   let infoOpen = $state(false);
@@ -604,6 +609,7 @@
     { group: 'FILE', label: 'Export song as WAV', run: () => void exportWav('song') },
     { group: 'FILE', label: 'Export selected scene', run: () => void exportWav('scene') },
     { group: 'FILE', label: 'Discover modules, presets and songs…', keys: '⌘⇧D', run: toggleDiscover },
+    { group: 'FILE', label: 'Open link… (an unlisted song)', run: () => openLink.show() },
     { group: 'FILE', label: 'Publish… (review what isn’t out yet)', keys: '⌘⇧P', run: () => publishing.openPublish() },
     { group: 'FILE', label: 'Publish queue (signing, uploading, sending)', keys: '⌘⇧U', run: () => publishing.toggleQueue() },
     { group: 'SETTINGS', label: 'Settings…', keys: '⌘,', run: () => openSettings() },
@@ -618,6 +624,7 @@
   {#if settingsRev.open}<Settings {store} />{/if}
   {#if discoverUi.open}{#await import('./Discover.svelte') then D}<D.default {store} />{/await}{/if}
   {#if publishing.publishOpen}{#await import('./Publish.svelte') then P}<P.default />{/await}{/if}
+  {#if openLink.open}{#await import('./OpenLink.svelte') then O}<O.default {store} />{/await}{/if}
   {#if publishing.progressJobId}{#await import('./PublishProgress.svelte') then P}<P.default />{/await}{/if}
   {#if publishing.batch || publishing.review || publishing.queue.jobs.some((j) => j.stage === 'signing')}{#await import('./SignerPrompt.svelte') then P}<P.default />{/await}{/if}
 </div>

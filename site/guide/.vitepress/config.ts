@@ -34,6 +34,7 @@ export default suiteConfig({
       { text: 'Work with the agent', link: '/guides/work-with-the-agent' },
       { text: 'Undo and the history', link: '/guides/undo-and-history' },
       { text: 'Save and open projects', link: '/guides/save-and-open' },
+      { text: 'Publish and share songs', link: '/guides/publish-and-share' },
       { text: 'The desktop app', link: '/guides/desktop-app' },
     ] },
     { text: 'Concepts', items: [

@@ -5,14 +5,16 @@ import {
 import { Catalog, newest } from './catalog.ts';
 import { matchesContext, summarizeContext } from './context.ts';
 import { cancelled, discover, type DiscoveryOptions, type FeedChange, type Row } from './discovery.ts';
-import { applesauce, type RelayIO } from './network.ts';
+import { applesauce, readRelay, type RelayIO } from './network.ts';
 import { publish, type PublishOptions } from './publish.ts';
 import { contextForMany, externalContext, validateFilters, type Query } from './queries.ts';
 import { planReads, trustFor } from './routing.ts';
 import { Cursors, type Session } from './scan.ts';
 import { migrationFeed, type MigrationOptions } from './migration-feed.ts';
 import { Settings, validateSettings, type NostrSettings } from './settings.ts';
-import { check, isHash, isUInt } from './wire.ts';
+import { check, isHash, isUInt, verifyEnvelope, type NostrEvent } from './wire.ts';
+import { readUnlisted } from './files.ts';
+import { relayPolicy } from './routing.ts';
 import type { ParsedEvent } from './parse.ts';
 
 export interface ClientOptions {
@@ -62,6 +64,30 @@ export class NostrClient {
       check(!this.closed, 'Client closed');
       return start({ io: this.io, catalog: this.catalog, owner: this.owner, settings: this.settings });
     }).pipe(takeUntil(this.shutdown));
+  }
+
+  /**
+   * The newest version of an unlisted song, by the address in its link. It never enters the catalogue, so no feed,
+   * search or profile can show it. Only the link's relays are asked; the reader's own are used when it names none.
+   */
+  async unlisted(at: { pubkey: string; identifier: string; relays?: string[] }, signal?: AbortSignal): Promise<NostrEvent | undefined> {
+    check(!this.closed && isHash(at.pubkey) && /^[0-9a-f]{32}$/.test(at.identifier), 'Not an unlisted song');
+    const usable = relayPolicy(this.settings), hinted = usable(at.relays ?? []).slice(0, 4);
+    const filters = [{ kinds: [33572], authors: [at.pubkey], '#d': [at.identifier], limit: 1 }];
+    const found: NostrEvent[] = [];
+    await Promise.all((hinted.length ? hinted : usable(this.settings.relays)).map(url => new Promise<void>(done => {
+      readRelay(this.io, { url, filters, signal }, Math.min(this.settings.timeoutMs, 15_000)).pipe(takeUntil(this.shutdown)).subscribe({
+        next: raw => {
+          if (raw === 'EOSE') return;
+          try {
+            const e = verifyEnvelope(raw);
+            if (e.pubkey === at.pubkey && readUnlisted(e).d === at.identifier) found.push(e);
+          } catch { /* a relay may send anything: only a well-formed, signed match counts */ }
+        },
+        error: () => done(), complete: () => done(),
+      });
+    })));
+    return found.sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : 1))[0];
   }
 
   discover(query: Query, options: DiscoveryOptions = {}): Observable<FeedChange> {

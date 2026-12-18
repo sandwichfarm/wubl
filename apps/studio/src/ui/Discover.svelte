@@ -121,7 +121,7 @@
     return { core, deps: {
       client: m.client!, store, placeAudioClip: clips.placeAudioClip, signal,
       openSong: async (zip) => lib.openedNote(await lib.openSongFile(store, zip)),
-      putSample: samples.putSample, decodeAudio: samples.decodeAudioFile,
+      putSample: samples.putSample, getSample: samples.getSample, decodeAudio: samples.decodeAudioFile,
       progress: (text) => { note = { text, ok: true }; },
     } };
   }

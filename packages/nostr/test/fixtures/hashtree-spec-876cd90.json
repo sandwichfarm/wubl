@@ -1,0 +1,586 @@
+[
+  {
+    "name": "chk-empty",
+    "kind": "chk",
+    "document": "specs/chk-encryption.md",
+    "plaintext": "",
+    "chk_key": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "ciphertext": "7cd161ae8406d82cdf553c1100d012db",
+    "blob_hash": "346c46e7cc6722c99efe7f7bc316d8f3ff5f025f1031bf94418ef4db891e04cd"
+  },
+  {
+    "name": "chk-hello",
+    "kind": "chk",
+    "document": "specs/chk-encryption.md",
+    "plaintext": "68656c6c6f",
+    "chk_key": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+    "ciphertext": "c65308d9c8649ff1c59820d0b3a030db34ad00f92d",
+    "blob_hash": "70b977414934faa6270f323f117d05dbcc412e9d7ba2354b4d0f88f60aad2461",
+    "encoded_key": "012cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+  },
+  {
+    "name": "empty-directory",
+    "kind": "manifest",
+    "document": "specs/directory-manifests.md",
+    "node": {
+      "l": [],
+      "t": 2
+    },
+    "msgpack": "82a16c90a17402",
+    "hash": "0218ed9a4fbb0993757f17e5d08d089cb0c6ac851928ba1ba82d337d76c41c0c"
+  },
+  {
+    "name": "single-entry",
+    "kind": "manifest",
+    "document": "specs/directory-manifests.md",
+    "node": {
+      "l": [
+        {
+          "h": "abababababababababababababababababababababababababababababababab",
+          "n": "test.txt",
+          "s": 100,
+          "t": 0
+        }
+      ],
+      "t": 2
+    },
+    "msgpack": "82a16c9184a168c420ababababababababababababababababababababababababababababababababa16ea8746573742e747874a17364a17400a17402",
+    "hash": "16121fa792b3afc72ec8bfc1dc85060518b6adba1429973ecc12891165cbe67e"
+  },
+  {
+    "name": "canonical-metadata",
+    "kind": "manifest",
+    "document": "specs/directory-manifests.md",
+    "node": {
+      "l": [
+        {
+          "h": "abababababababababababababababababababababababababababababababab",
+          "m": {
+            "2": 2,
+            "10": 10,
+            "values": [
+              1.5,
+              0,
+              4294967296
+            ],
+            "nested": {
+              "2": 0,
+              "10": 1,
+              "𐀀": "astral",
+              "": "bmp"
+            }
+          },
+          "n": "x",
+          "s": 0,
+          "t": 0
+        }
+      ],
+      "t": 2
+    },
+    "msgpack": "82a16c9185a168c420ababababababababababababababababababababababababababababababababa16d84a231300aa13202a66e657374656484a2313001a13200a3ee8080a3626d70a4f0908080a661737472616ca676616c75657393cb3ff800000000000000cf0000000100000000a16ea178a17300a17400a17402",
+    "hash": "029eaba56751e683172fe5f87875745fdb6eb3581cb9ea10eb1af6a518e630c9"
+  },
+  {
+    "name": "chunked-file",
+    "kind": "manifest",
+    "document": "specs/chunked-files-and-fanout.md",
+    "node": {
+      "l": [
+        {
+          "h": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "s": 100,
+          "t": 0
+        },
+        {
+          "h": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "s": 50,
+          "t": 0
+        }
+      ],
+      "t": 1
+    },
+    "msgpack": "82a16c9283a168c420aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa17364a1740083a168c420bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba17332a17400a17401",
+    "hash": "559b726c38295aa0ecbbaef43d438cc86dd63324a0c3e9426dc5f1d0285f483f"
+  },
+  {
+    "name": "directory-fanout",
+    "kind": "manifest",
+    "document": "specs/chunked-files-and-fanout.md",
+    "node": {
+      "l": [
+        {
+          "h": "1111111111111111111111111111111111111111111111111111111111111111",
+          "m": {
+            "count": 2,
+            "first": "a.txt",
+            "last": "b.txt"
+          },
+          "s": 30,
+          "t": 2
+        },
+        {
+          "h": "2222222222222222222222222222222222222222222222222222222222222222",
+          "m": {
+            "count": 1,
+            "first": "c.txt",
+            "last": "c.txt"
+          },
+          "s": 40,
+          "t": 2
+        }
+      ],
+      "t": 3
+    },
+    "msgpack": "82a16c9284a168c4201111111111111111111111111111111111111111111111111111111111111111a16d83a5636f756e7402a56669727374a5612e747874a46c617374a5622e747874a1731ea1740284a168c4202222222222222222222222222222222222222222222222222222222222222222a16d83a5636f756e7401a56669727374a5632e747874a46c617374a5632e747874a17328a17402a17403",
+    "hash": "6626ab03b5468f417d888fa25fa22b48f5bcb7dfafb88eef34c638d167afc0a3"
+  },
+  {
+    "name": "nhash-without-key",
+    "kind": "nhash",
+    "document": "specs/references.md",
+    "root_hash": "abababababababababababababababababababababababababababababababab",
+    "payload": "0020abababababababababababababababababababababababababababababababab",
+    "nhash": "nhash1qqs2h2at4w46h2at4w46h2at4w46h2at4w46h2at4w46h2at4w46h2cym3cqn"
+  },
+  {
+    "name": "rnd-hello",
+    "kind": "rnd",
+    "document": "specs/chk-encryption.md",
+    "plaintext": "68656c6c6f",
+    "raw_key": "0202020202020202020202020202020202020202020202020202020202020202",
+    "nonce": "000102030405060708090a0b",
+    "encoded_key": "020202020202020202020202020202020202020202020202020202020202020202",
+    "ciphertext": "000102030405060708090a0b216d8e96be582844fc3a4e2a23eecfbe1a29cd5b6b",
+    "blob_hash": "819b3a52aa2550b762399299892a6b613b7071c57d95787a1915310afd50fc7b"
+  },
+  {
+    "name": "mixed-suite-directory",
+    "kind": "manifest",
+    "document": "specs/migration.md",
+    "node": {
+      "l": [
+        {
+          "h": "70b977414934faa6270f323f117d05dbcc412e9d7ba2354b4d0f88f60aad2461",
+          "k": "012cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+          "n": "chk",
+          "s": 5,
+          "t": 0
+        },
+        {
+          "h": "70b977414934faa6270f323f117d05dbcc412e9d7ba2354b4d0f88f60aad2461",
+          "k": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+          "n": "legacy",
+          "s": 5,
+          "t": 0
+        },
+        {
+          "h": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+          "n": "plain",
+          "s": 5,
+          "t": 0
+        },
+        {
+          "h": "819b3a52aa2550b762399299892a6b613b7071c57d95787a1915310afd50fc7b",
+          "k": "020202020202020202020202020202020202020202020202020202020202020202",
+          "n": "rnd",
+          "s": 5,
+          "t": 0
+        }
+      ],
+      "t": 2
+    },
+    "msgpack": "82a16c9485a168c42070b977414934faa6270f323f117d05dbcc412e9d7ba2354b4d0f88f60aad2461a16bc421012cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824a16ea363686ba17305a1740085a168c42070b977414934faa6270f323f117d05dbcc412e9d7ba2354b4d0f88f60aad2461a16bc4202cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824a16ea66c6567616379a17305a1740084a168c4202cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824a16ea5706c61696ea17305a1740085a168c420819b3a52aa2550b762399299892a6b613b7071c57d95787a1915310afd50fc7ba16bc421020202020202020202020202020202020202020202020202020202020202020202a16ea3726e64a17305a17400a17402",
+    "hash": "79692ea9885a662e5a416f68d4dfec42c6198e329cb3dce7cb6d53e68d13ad98"
+  },
+  {
+    "name": "nhash-rnd",
+    "kind": "nhash",
+    "document": "specs/references.md",
+    "root_hash": "819b3a52aa2550b762399299892a6b613b7071c57d95787a1915310afd50fc7b",
+    "encoded_key": "020202020202020202020202020202020202020202020202020202020202020202",
+    "payload": "0020819b3a52aa2550b762399299892a6b613b7071c57d95787a1915310afd50fc7b0521020202020202020202020202020202020202020202020202020202020202020202",
+    "nhash": "nhash1qqsgrxe6224z259hvgue9xvf9f4kzwmsw8zhm9tc0gv32vg2l4g0c7c9yypqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqsc04s6l"
+  },
+  {
+    "name": "link-private-rnd",
+    "kind": "mask",
+    "document": "specs/references.md",
+    "encoded_key": "020202020202020202020202020202020202020202020202020202020202020202",
+    "secret": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20",
+    "masked": "02030001060704050a0b08090e0f0c0d12131011161714151a1b18191e1f1c1d22",
+    "key_id": "5d8fcfefa9aeeb71"
+  },
+  {
+    "name": "paid-get-sha256",
+    "kind": "paid-message",
+    "document": "specs/paid-retrieval.md",
+    "fields": {
+      "a": {
+        "hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "h": {
+        "hex": "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
+      },
+      "t": {
+        "text": "get"
+      },
+      "x": 16384
+    },
+    "payload": "",
+    "wire": "64313a6133323a000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f313a6833323a808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f313a74333a676574313a786931363338346565"
+  },
+  {
+    "name": "paid-get-sha1",
+    "kind": "paid-message",
+    "document": "specs/paid-retrieval.md",
+    "fields": {
+      "a": {
+        "hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "h": {
+        "hex": "404142434445464748494a4b4c4d4e4f50515253"
+      },
+      "t": {
+        "text": "get"
+      },
+      "x": 1,
+      "y": {
+        "text": "sha1"
+      }
+    },
+    "payload": "",
+    "wire": "64313a6133323a000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f313a6832303a404142434445464748494a4b4c4d4e4f50515253313a74333a676574313a78693165313a79343a7368613165"
+  },
+  {
+    "name": "paid-pay-cashu",
+    "kind": "paid-message",
+    "document": "specs/paid-retrieval.md",
+    "fields": {
+      "a": {
+        "hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+      },
+      "i": {
+        "hex": "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+      },
+      "k": {
+        "text": "cashu"
+      },
+      "m": {
+        "text": "https://mint.test"
+      },
+      "t": {
+        "text": "pay"
+      },
+      "v": {
+        "text": "cashuBexample"
+      }
+    },
+    "payload": "",
+    "wire": "64313a6133323a000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f313a6931363af0f1f2f3f4f5f6f7f8f9fafbfcfdfeff313a6b353a6361736875313a6d31373a68747470733a2f2f6d696e742e74657374313a74333a706179313a7631333a6361736875426578616d706c6565"
+  },
+  {
+    "name": "paid-quote",
+    "kind": "paid-message",
+    "document": "specs/paid-retrieval.md",
+    "fields": {
+      "b": 100,
+      "c": 2048,
+      "f": 1000,
+      "g": 0,
+      "h": {
+        "hex": "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
+      },
+      "k": [
+        {
+          "text": "cashu"
+        }
+      ],
+      "m": [
+        {
+          "text": "https://mint.test"
+        }
+      ],
+      "n": 2097152,
+      "r": [
+        1,
+        1024
+      ],
+      "t": {
+        "text": "quote"
+      },
+      "u": 1
+    },
+    "payload": "",
+    "wire": "64313a626931303065313a63693230343865313a66693130303065313a67693065313a6833323a808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f313a6b6c353a636173687565313a6d6c31373a68747470733a2f2f6d696e742e7465737465313a6e693230393731353265313a726c69316569313032346565313a74353a71756f7465313a7569316565"
+  },
+  {
+    "name": "paid-data-charged",
+    "kind": "paid-message",
+    "document": "specs/paid-retrieval.md",
+    "fields": {
+      "b": 2952,
+      "c": 2048,
+      "h": {
+        "hex": "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
+      },
+      "n": 10,
+      "t": {
+        "text": "data"
+      }
+    },
+    "payload": "626c6f62206279746573",
+    "wire": "64313a62693239353265313a63693230343865313a6833323a808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f313a6e69313065313a74343a6461746165626c6f62206279746573"
+  },
+  {
+    "name": "paid-data-free-repeat-on-a-debt",
+    "kind": "paid-message",
+    "document": "specs/paid-retrieval.md",
+    "fields": {
+      "b": -1000,
+      "c": 1000,
+      "d": 1,
+      "h": {
+        "hex": "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
+      },
+      "n": 6,
+      "t": {
+        "text": "data"
+      }
+    },
+    "payload": "000102ff6564",
+    "wire": "64313a62692d3130303065313a63693130303065313a64693165313a6833323a808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f313a6e693665313a74343a6461746165000102ff6564"
+  },
+  {
+    "name": "paid-none",
+    "kind": "paid-message",
+    "document": "specs/paid-retrieval.md",
+    "fields": {
+      "h": {
+        "hex": "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
+      },
+      "t": {
+        "text": "none"
+      }
+    },
+    "payload": "",
+    "wire": "64313a6833323a808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f313a74343a6e6f6e6565"
+  },
+  {
+    "name": "paid-paid",
+    "kind": "paid-message",
+    "document": "specs/paid-retrieval.md",
+    "fields": {
+      "b": 5000,
+      "i": {
+        "hex": "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+      },
+      "t": {
+        "text": "paid"
+      },
+      "v": 5000
+    },
+    "payload": "",
+    "wire": "64313a62693530303065313a6931363af0f1f2f3f4f5f6f7f8f9fafbfcfdfeff313a74343a70616964313a7669353030306565"
+  },
+  {
+    "name": "paid-err-replay",
+    "kind": "paid-message",
+    "document": "specs/paid-retrieval.md",
+    "fields": {
+      "d": {
+        "text": "why: replay"
+      },
+      "i": {
+        "hex": "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+      },
+      "r": {
+        "text": "replay"
+      },
+      "t": {
+        "text": "err"
+      }
+    },
+    "payload": "",
+    "wire": "64313a6431313a7768793a207265706c6179313a6931363af0f1f2f3f4f5f6f7f8f9fafbfcfdfeff313a72363a7265706c6179313a74333a65727265"
+  },
+  {
+    "name": "paid-price-6145-bytes",
+    "kind": "paid-price",
+    "document": "specs/paid-retrieval.md",
+    "msat": "1",
+    "per_bytes": "1024",
+    "min_msat": "5",
+    "bytes": "6145",
+    "price_msat": "7"
+  },
+  {
+    "name": "paid-price-2097152-bytes",
+    "kind": "paid-price",
+    "document": "specs/paid-retrieval.md",
+    "msat": "1",
+    "per_bytes": "1024",
+    "min_msat": "1000",
+    "bytes": "2097152",
+    "price_msat": "2048"
+  },
+  {
+    "name": "paid-price-10-bytes",
+    "kind": "paid-price",
+    "document": "specs/paid-retrieval.md",
+    "msat": "7",
+    "per_bytes": "3",
+    "min_msat": "0",
+    "bytes": "10",
+    "price_msat": "24"
+  },
+  {
+    "name": "paid-get-forwarded-on-an-authenticated-carrier-carrying-a-payment",
+    "kind": "paid-message",
+    "document": "specs/paid-retrieval.md",
+    "fields": {
+      "h": {
+        "hex": "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
+      },
+      "i": {
+        "hex": "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+      },
+      "k": {
+        "text": "cashu"
+      },
+      "l": 3,
+      "m": {
+        "text": "https://mint.test"
+      },
+      "t": {
+        "text": "get"
+      },
+      "v": {
+        "text": "cashuBexample"
+      },
+      "x": 4096
+    },
+    "payload": "",
+    "wire": "64313a6833323a808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f313a6931363af0f1f2f3f4f5f6f7f8f9fafbfcfdfeff313a6b353a6361736875313a6c693365313a6d31373a68747470733a2f2f6d696e742e74657374313a74333a676574313a7631333a6361736875426578616d706c65313a7869343039366565"
+  },
+  {
+    "name": "paid-pay-on-an-authenticated-carrier",
+    "kind": "paid-message",
+    "document": "specs/paid-retrieval.md",
+    "fields": {
+      "i": {
+        "hex": "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+      },
+      "k": {
+        "text": "cashu"
+      },
+      "m": {
+        "text": "https://mint.test"
+      },
+      "t": {
+        "text": "pay"
+      },
+      "v": {
+        "text": "cashuBexample"
+      }
+    },
+    "payload": "",
+    "wire": "64313a6931363af0f1f2f3f4f5f6f7f8f9fafbfcfdfeff313a6b353a6361736875313a6d31373a68747470733a2f2f6d696e742e74657374313a74333a706179313a7631333a6361736875426578616d706c6565"
+  },
+  {
+    "name": "paid-data-with-a-credit",
+    "kind": "paid-message",
+    "document": "specs/paid-retrieval.md",
+    "fields": {
+      "b": 4000,
+      "c": 1000,
+      "h": {
+        "hex": "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
+      },
+      "i": {
+        "hex": "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+      },
+      "n": 4,
+      "t": {
+        "text": "data"
+      },
+      "v": 5000
+    },
+    "payload": "70616964",
+    "wire": "64313a62693430303065313a63693130303065313a6833323a808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f313a6931363af0f1f2f3f4f5f6f7f8f9fafbfcfdfeff313a6e693465313a74343a64617461313a766935303030656570616964"
+  },
+  {
+    "name": "paid-quote-with-a-lock-key-and-a-credit",
+    "kind": "paid-message",
+    "document": "specs/paid-retrieval.md",
+    "fields": {
+      "b": 100,
+      "c": 2048,
+      "f": 1000,
+      "g": 0,
+      "h": {
+        "hex": "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f"
+      },
+      "i": {
+        "hex": "f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff"
+      },
+      "k": [
+        {
+          "text": "cashu"
+        }
+      ],
+      "m": [
+        {
+          "text": "https://mint.test"
+        }
+      ],
+      "n": 2097152,
+      "o": {
+        "hex": "020202020202020202020202020202020202020202020202020202020202020202"
+      },
+      "r": [
+        1,
+        1024
+      ],
+      "t": {
+        "text": "quote"
+      },
+      "u": 1,
+      "v": 1000
+    },
+    "payload": "",
+    "wire": "64313a626931303065313a63693230343865313a66693130303065313a67693065313a6833323a808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f313a6931363af0f1f2f3f4f5f6f7f8f9fafbfcfdfeff313a6b6c353a636173687565313a6d6c31373a68747470733a2f2f6d696e742e7465737465313a6e693230393731353265313a6f33333a020202020202020202020202020202020202020202020202020202020202020202313a726c69316569313032346565313a74353a71756f7465313a75693165313a7669313030306565"
+  },
+  {
+    "name": "private-group-directory",
+    "kind": "group-key",
+    "document": "specs/private-sharing.md",
+    "publisher": "1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f",
+    "d": "team/été",
+    "genesis": "16cfca63196d92c5ff3fe5df2c8cae70a4dd3ecaa1218857d1d7030c7fdc2bb1",
+    "head": "42a7b80471a89ab176feaf13826a8e0d5dbd2f7b75381f73a83fad7d432a8584",
+    "epoch_key": "0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d0d",
+    "epoch_digest": "967ebe35961d9404b393547bc6758397ddf39c46a8bf479cab1a644f9c9b2560",
+    "manifest": "82a16c90a17402",
+    "encoded_key": "02202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f",
+    "stored": "00112233445566778899aabbd6fda185ad52c37c32010b77478219efb047f5548a4ccf",
+    "root_hash": "3cfa933d2f5a89c805080e56a7e269a0e5ae6a533bd90bbc93c07288f8850324",
+    "resource": "htree:30064:v1:1b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f:7465616d2fc3a974c3a9:3cfa933d2f5a89c805080e56a7e269a0e5ae6a533bd90bbc93c07288f8850324",
+    "group_key": "c0c1c2c3c4c5c6c7c8c9cacb00435499a39addde76207aa2c4d0ed6d0cb901413c49396abee3ce3bae3b63446f3bcb31e0e4a93da6f531b0834868321a"
+  },
+  {
+    "name": "drive-folder-policy",
+    "kind": "folder-policy",
+    "document": "specs/private-sharing.md",
+    "events": "test-vectors/drive-policy-v1.json",
+    "sha256": "8ed3a7e270a0c702f129e1f635fed6eff57f5072e9f50fa99ac2c53b955f5f65",
+    "merged_policy": "a446b140928ccc332a93a010e11207dced9c29496bf1e3c72056044973089c63"
+  },
+  {
+    "name": "drive-folder-recovery",
+    "kind": "folder-recovery",
+    "document": "specs/private-sharing.md",
+    "events": "test-vectors/drive-recovery-v1.json",
+    "sha256": "bd93618d2e2726992cd06436bbe3837e3c653e20fd23fc3533048db4f443d1e3",
+    "invitation_policy": "26f360023c4da149dad8e2a6e3d1e249063c5cb6210e82917f35f31c0a91951d"
+  }
+]

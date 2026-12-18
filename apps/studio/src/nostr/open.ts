@@ -8,14 +8,17 @@
  * applied: a missing or tampered file fails the whole action, naming what was missing.
  */
 import {
-  authorInfo, byCoordinate, filePath, httpBytes, kinds, payload, readPackIndex, resolveFiles, validateSettings, verifyFile, verifyPCM,
-  type ByteProvider, type FileRef, type FileResult, type NostrClient, type ParsedEvent, type Transport,
+  authorInfo, byCoordinate, filePath, httpBytes, kinds, payload, planFiles, readPackIndex, readTreeRef, readUnlisted, resolveFiles, validateSettings, verifyFile, verifyPCM,
+  type ByteProvider, type FileRef, type FileResult, type NostrClient, type ParsedEvent, type Transport, type TreeRef,
 } from '@wubl/nostr';
-import { checkAudio, newId, normalizeAudio, TICKS_PER_BAR, type Clip, type Note, type NoteFx, type Project } from '@wubl/engine';
+import { checkAudio, encodeWav, newId, normalizeAudio, SAMPLE_RATE, TICKS_PER_BAR, type Clip, type Note, type NoteFx, type Project } from '@wubl/engine';
 import { validTorusPattern } from '@wubl/device-torus/performance';
 import { zipSync } from 'fflate';
 import type { Observable } from 'rxjs';
 import { MAX_MODULE_BYTES, MAX_SAMPLE_BYTES, MAX_SONG_BYTES, wavPcm } from '../song-file.ts';
+
+import type { TreeFault, TreeFile } from '@wubl/nostr/hashtree';
+import type { BlobStore, TreeProgress } from './trees.ts';
 
 export type Outcome = { ok: boolean; text: string };
 export class OpenError extends Error {}
@@ -37,9 +40,14 @@ export interface OpenDeps {
   providers?: Partial<Record<Transport, ByteProvider>>;
   signal?: AbortSignal;
   progress?: (text: string) => void;
+  treeProgress?: (p: TreeProgress) => void;
+  /** Where finished parts of a download wait (default: IndexedDB). */
+  parts?: BlobStore;
   /** Open a `.wubl.zip` as a new project; returns the note to show. */
   openSong?: (zip: Uint8Array) => Promise<string>;
   putSample?: (pcm: Float32Array, name: string, opts?: { id?: string }) => Promise<PutResult>;
+  /** A sample already in this browser, by id (`sha256:<pcm hash>`): its file is rebuilt and checked, not fetched. */
+  getSample?: (id: string) => Promise<Float32Array | null>;
   /** Decoder for WAVs that aren't the studio's own float stereo 48 kHz. */
   decodeAudio?: (bytes: ArrayBuffer, name: string) => Promise<Float32Array>;
   /** Where clips go. Its own place-audio-clip rule is injected for audio clips (the sampler rules). */
@@ -81,6 +89,17 @@ function capOf(f: FileRef): number {
 }
 
 /**
+ * The published WAV of a sample this browser already holds. The store keeps PCM, so the studio's own float WAV is
+ * written again; a file encoded any other way has another hash, which the caller's check turns into a miss.
+ */
+async function heldFile(f: FileRef | undefined, deps: OpenDeps): Promise<Uint8Array | undefined> {
+  if (!deps.getSample || !f?.pcm || f.m !== 'audio/wav') return;
+  const pcm = await deps.getSample('sha256:' + f.pcm);
+  if (!pcm || pcm.byteLength > f.size) return;
+  return encodeWav(pcm, SAMPLE_RATE, 'f32');
+}
+
+/**
  * Every file of `entry` (or those `want` picks), size-capped, hash-verified. Throws, naming what is missing,
  * unless every one arrived.
  */
@@ -99,6 +118,7 @@ export async function fetchFiles(entry: ParsedEvent, deps: OpenDeps, want: (f: F
   await drain(resolveFiles(entry, {
     catalog: deps.client.catalog, settings: deps.client.settings, signal: deps.signal,
     providers: deps.providers ?? { blossom: httpBytes, https: httpBytes }, maxBytes: MAX_SAMPLE_BYTES,
+    ...(deps.getSample ? { local: (x: string) => heldFile(files.find((f) => f.x === x && f.pcm), deps) } : {}),
   }), (r) => {
     if (!xs.has(r.x)) return;
     results.push(r);
@@ -143,9 +163,67 @@ const fail = (e: unknown): Outcome => ({ ok: false, text: e instanceof Error ? e
 
 // ---------------------------------------------------------------- song
 
+const cannot = (f: { path: string; m: string; size: number }) => f.size > capOf({ ...f, x: '' });
+function acceptTree(files: readonly TreeFile[]) {
+  const big = files.find(cannot);
+  if (big) throw new OpenError(`${big.path} is ${(big.size / 1048576).toFixed(1)} MB: too big to open`);
+  if (!files.some((f) => f.path === 'project.json')) throw new OpenError('it has no project.json');
+}
+const heldIn = (deps: OpenDeps) => (f: TreeFile) => heldFile(f.pcm ? f : undefined, deps);
+let parts: BlobStore | undefined;
+
+/** A song's files from its tree, zipped. Finished parts are kept until the whole song arrived, so it can continue later. */
+async function treeZip(tree: TreeRef, servers: readonly string[], deps: OpenDeps, key?: string): Promise<{ zip: Uint8Array; done(): Promise<void> }> {
+  const { fetchTree, idbBlobs } = await import('./trees.ts');
+  const store = deps.parts ?? (parts ??= idbBlobs('wubl-nostr-downloads'));
+  const { files, used } = await fetchTree(tree, { servers, store, key, maxBytes: MAX_SONG_BYTES, signal: deps.signal, settings: deps.client.settings,
+    provider: deps.providers?.blossom, local: heldIn(deps), accept: acceptTree, progress: (p) => {
+      deps.treeProgress?.(p);
+      deps.progress?.(`${p.checked} of ${plural(p.files, 'file')} checked · ${(p.bytes / 1048576).toFixed(0)} of ${(p.total / 1048576).toFixed(0)} MB`);
+    } });
+  return { zip: zipSync(Object.fromEntries(files.map((f) => [f.file.path, f.bytes])), { level: 0 }), done: () => store.delete(used) };
+}
+
+/** An unlisted song by its link, as a new project. Nothing is opened unless every file arrived and was checked. */
+export async function openUnlisted(link: string, deps: OpenDeps & { client: Pick<NostrClient, 'unlisted'> }): Promise<Outcome & { fault?: TreeFault }> {
+  const { parseLink, TreeError } = await import('./trees.ts');
+  try {
+    if (!deps.openSong) throw new OpenError('cannot open songs here');
+    const at = parseLink(link);
+    deps.progress?.('looking for the song');
+    const event = await deps.client.unlisted(at, deps.signal);
+    stopped(deps);
+    if (!event) throw new TreeError('missing', 'No relay in this link has the song');
+    const { tree, servers } = readUnlisted(event);
+    const { zip, done } = await treeZip(tree, servers, deps, at.key);
+    stopped(deps);
+    const text = await deps.openSong(zip);
+    await done().catch(() => {});
+    return { ok: true, text };
+  } catch (e) {
+    if (deps.signal?.aborted) return { ok: false, text: 'stopped' };
+    return { ...fail(e), ...(e instanceof TreeError ? { fault: e.fault } : {}) };
+  }
+}
+
 /** A published song (33572) as a `.wubl.zip`: every file at its path (and its aliases). */
 export async function songZip(entry: ParsedEvent, deps: OpenDeps): Promise<Uint8Array> {
   if (entry.event.kind !== kinds.song) throw new OpenError('not a song');
+  const tree = readTreeRef(entry.event), listed = filesOf(entry);
+  if (tree && !tree.encrypted && validateSettings(deps.client.settings).transports.includes('blossom')) {
+    await loadAuthor(deps.client, entry.event.pubkey);
+    const servers = [...new Set(planFiles(entry, { catalog: deps.client.catalog, settings: deps.client.settings })
+      .flatMap((f) => f.locations.flatMap((l) => l.transport === 'blossom' ? [l.uri.slice(0, -65)] : [])))];
+    try {
+      const { zip, done } = await treeZip(tree, servers, deps);
+      await done().catch(() => {});
+      return zip;
+    } catch (e) {
+      stopped(deps);
+      // Up to 150 files are all listed too, so a tree that fails costs nothing. A bigger song has only its tree.
+      if (listed.length < 2 || e instanceof OpenError) throw e;
+    }
+  }
   const got = await fetchFiles(entry, deps);
   const zip: Record<string, Uint8Array> = {};
   for (const { file, bytes, aliases } of got.values()) for (const p of new Set([filePath(file), ...aliases])) zip[p] = bytes;
@@ -302,6 +380,8 @@ export const packHasFiles = (entry: ParsedEvent) => filesOf(entry).some((f) => i
 
 /** Bytes for an index entry: the author's Blossom servers (10063), checked against its hash. */
 async function indexBytes(entry: ParsedEvent, f: FileRef, deps: OpenDeps): Promise<Uint8Array | undefined> {
+  const held = await heldFile(f, deps).catch(() => undefined);
+  if (held && verifyFile(f, held)) return held;
   const servers = deps.client.catalog.query([{ kinds: [kinds.servers], authors: [entry.event.pubkey] }])
     .flatMap((s) => (s.data as { locators?: { transport: Transport; uri: string }[] }).locators ?? []);
   const { allowPrivateHints } = validateSettings(deps.client.settings ?? {});

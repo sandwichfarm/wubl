@@ -14,9 +14,11 @@
     ".": "./src/index.ts",
     "./sigport": "./src/sigport.ts",
     "./native": "./src/native.ts",
-    "./web": "./src/web.ts"
+    "./web": "./src/web.ts",
+    "./hashtree": "./src/hashtree.ts"
   },
   "dependencies": {
+    "@hashtree/core": "0.4.6",
     "@noble/hashes": "^2.4.0",
     "@sigport/core": "0.1.1",
     "applesauce-core": "^7.2.0",

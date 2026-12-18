@@ -104,6 +104,58 @@ A whole song: the project and everything it needs to play.
 
 **Links.** `a … module` for each published module, `i wubl:device:<id>` for each bundled one, and `a … sample` or `a … preset` for shared items it uses. That is how "songs that use this module" can be queried. A template is a composition labelled `type:template`.
 
+### Big songs
+
+An event holds about 150 `file` tags. Songs of 150 files or fewer list every file, and MAY add a [hashtree](/nostr/files#hashtree) when a file is over 2 MiB. A bigger song lists only `project.json` and MUST carry a `via hashtree` whose tree has every file, `project.json` included. `x` then holds only the hash of `project.json`. A client that doesn't know hashtree can show such a song but can't open it.
+
+Its samples and audio clips travel in the tree only: wubl doesn't publish each one as an item of its own or link it with `a … sample`, because every item is another signature and the links would fill the event. Modules are still linked.
+
+```jsonc
+["file", "x 0a1b…", "size 88213", "m application/vnd.wubl.project+json", "path project.json", "role project"],
+["x", "0a1b…"],
+["via", "hashtree", "blossom:<root sha256>.bdir", "v 1", "files 212", "bytes 734003200"]
+```
+
+### Unlisted songs
+
+An unlisted song opens only with its link. It is a composition event with nothing readable in it:
+
+```jsonc
+{
+  "kind": 33572,
+  "content": "",
+  "tags": [
+    ["d", "<32 random hex>"],
+    ["via", "hashtree", "blossom:<root sha256>.bdir", "v 1", "enc rnd-v1"],
+    ["server", "https://blossom.example"],
+    ["alt", "An unlisted song. It opens with its link."]
+  ]
+}
+```
+
+- It MUST have exactly these tags (`server` may repeat) and empty content. It MUST NOT carry a title, `file`, `x`, `inline`, `t`, `L`, `l`, `a`, `i` or `p`. The `d` is random and never made from the project.
+- It is not a listable item. Clients MUST NOT show it in a feed, a search or a profile. Clients that don't know this form reject it, because a listed composition needs a title and a `project.json`.
+- Every blob, manifests included, is encrypted on its own with a fresh random key (`rnd-v1`). The parent manifest holds the keys of its children, and the link holds the key of the root.
+- Its parts (samples, modules, clips, presets) are in the tree and are not published as items of their own.
+- Blobs are uploaded as `application/octet-stream`, whatever they are.
+
+**The link** puts everything after the `#`, which browsers never send to a server:
+
+```text
+https://wubl.one/app/#unlisted=<naddr of the event>&k=<root key>
+```
+
+- `k` is the 33-byte `rnd-v1` key as 66 lowercase hex characters, starting with `02`. `naddr` is NIP-19, with one or two relay hints.
+- A client MUST NOT put the key in a path, a query, an event, a request or a log, and SHOULD remove the fragment from the address bar once it has read it.
+- **A link can't be revoked.** Anyone who has it can open the song, pass it on and keep a copy. Deleting the event or the blobs is only a request. Publishing again makes a new key and a new link.
+
+| Opening fails with | When |
+|---|---|
+| the key is missing | the link has no `k` |
+| the key is wrong | `k` is malformed, or the root does not decrypt |
+| parts are missing | no server has a blob with the hash a manifest names |
+| the version is not supported | `v` or `enc` is unknown |
+
 ## Stem set (kind 33573)
 
 A song split into parts that line up sample for sample.

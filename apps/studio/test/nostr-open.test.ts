@@ -61,6 +61,25 @@ describe('opening what DISCOVER found', () => {
     expect(w.asked).toEqual([`${SERVER}/${hash(wav)}`]);
   });
 
+  it('a song whose sample is already here fetches only what is missing, and a wrong held copy is fetched', async () => {
+    const pcm = pcmOf(480), wav = encodeWav(pcm, 48000, 'f32'), id = 'sha256:' + hash(bytesOf(pcm));
+    const project = strToU8(JSON.stringify(emptyProject('held')));
+    const ev = alice.sign(item(alice.pk, { type: 'song', d: 'held', title: 'Held', files: [
+      file(project, { m: 'application/vnd.wubl.project+json', path: 'project.json', role: 'project' }),
+      file(wav, { m: 'audio/wav', path: `samples/${id.slice(7)}.wav`, pcm: id.slice(7) })] }, now));
+    for (const [held, fetched] of [[pcm, false], [pcmOf(479), true], [null, true]] as const) {
+      const w = world([ev], [project, wav]);
+      const asked: string[] = [];
+      let zipped: Record<string, Uint8Array> = {};
+      const r = await openSong(parseEvent(ev), { client: w.c, providers: w.providers, getSample: async (s) => { asked.push(s); return held; },
+        openSong: async (zip) => { zipped = unzipSync(zip); return 'opened'; } });
+      expect(r.ok).toBe(true);
+      expect(asked).toEqual([id]);
+      expect(w.asked.includes(`${SERVER}/${hash(wav)}`)).toBe(fetched);
+      expect(hash(zipped[`samples/${id.slice(7)}.wav`]!)).toBe(hash(wav));
+    }
+  });
+
   it('a tampered byte fails, naming the file, and stores nothing', async () => {
     const pcm = pcmOf(480), wav = encodeWav(pcm, 48000, 'f32');
     const ev = sampleItem('snare', wav, pcm);

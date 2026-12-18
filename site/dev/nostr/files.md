@@ -106,6 +106,7 @@ A locator says where bytes can be fetched. Locators come from three places, and 
 | `ipfs` | `["via","ipfs","ipfs://<root-cid>"]` | a UnixFS directory | by `path` under the root, or the file's own `cid` |
 | `usenet` | `["via","usenet","<nzb locator>"]` | the posting an NZB describes | by `path` after download (and unpacking) |
 | `https` | `["via","https","https://host/base/"]` | a folder on a web server | `<base><path>` |
+| `hashtree` | `["via","hashtree","blossom:<root>.bdir", …]` | a tree of blobs on Blossom servers | by `path` in the tree |
 
 ### Blossom
 
@@ -170,6 +171,56 @@ Usenet has no content addressing. A binary posting is split into yEnc-encoded ar
 
 A plain web folder in the bundle layout: the file at `path` is at `<base><path>`, with each path segment percent-encoded. The base MUST end with `/`. The same folder works as a BEP 19 web seed for the item's torrent when its last segment is the release name. For a single file, use `url` in its `file` tag.
 
+### Hashtree
+
+A hashtree splits an item's files into blobs of at most 2 MiB and describes them with small manifest blobs, all on ordinary Blossom servers. It is optional. It adds three things: a long recording resumes from the chunk where it stopped, a song can have more than 150 files, and a song can be [unlisted](/nostr/works#unlisted-songs).
+
+```jsonc
+["via", "hashtree", "blossom:<root sha256>.bdir", "v 1", "files 212", "bytes 734003200"]   // public
+["via", "hashtree", "blossom:<root sha256>.bdir", "v 1", "enc rnd-v1"]                      // unlisted
+```
+
+| Entry | Required | Value |
+|---|---|---|
+| locator | MUST | `blossom:<root>.bdir`: the sha256 of the root manifest's stored bytes. No query and no key. |
+| `v` | MUST | version of this profile: `1`. A client that does not know the version MUST NOT read the tree, and says the version is unsupported. |
+| `files`, `bytes` | SHOULD when public | number of files and their total plaintext size. MUST NOT be given with `enc`. |
+| `enc` | MUST when encrypted | `rnd-v1`. A client MUST refuse any other value. |
+
+The manifests follow the [hashtree specification](https://github.com/mmalmi/hashtree-spec/tree/876cd90a9254c1c113d3876fba23fb013e29857d) at commit `876cd90a9254c1c113d3876fba23fb013e29857d`: [directory manifests](https://github.com/mmalmi/hashtree-spec/blob/876cd90a9254c1c113d3876fba23fb013e29857d/specs/directory-manifests.md), [chunked files and fanout](https://github.com/mmalmi/hashtree-spec/blob/876cd90a9254c1c113d3876fba23fb013e29857d/specs/chunked-files-and-fanout.md) and [encryption](https://github.com/mmalmi/hashtree-spec/blob/876cd90a9254c1c113d3876fba23fb013e29857d/specs/chk-encryption.md). The specification is a draft, so wubl pins one commit. Its mutable references (kind `30064`), link masks, paid retrieval, groups and drive folders are not used.
+
+- **The root is only a locator.** A file's identity is still `x`, the sha256 of its whole plaintext. The same files chunked or encrypted another way have another root.
+- The tree is the item's [bundle layout](/nostr/naming#bundle-layout): folders are directory nodes, files of at most 2 MiB are raw blobs, and bigger files are file manifests. A directory of more than 174 entries uses fanout nodes.
+- Every file entry's metadata MUST carry `x` (64 hex) and `m` (MIME type), and MAY carry `role` and `pcm`. Its size is the file's size. A client checks the whole file against that `x` and size after download.
+- When the event lists a file too, the event wins: an entry at the same path with another `x` or size makes the tree invalid.
+- In a public tree a file of at most 2 MiB is the same blob as the file itself, so it is stored once. **A bigger file is stored twice**, whole and in chunks, when the event lists it. The reason is compatibility: clients that don't know hashtree fetch it whole by `x`.
+- The blobs are fetched with `GET <server>/<hash>` from the same servers as any other file of the item.
+
+Limits for readers. A tree comes from a stranger, so a client MUST check all of these, and MUST apply nothing from a tree that breaks one:
+
+| What | Limit |
+|---|---|
+| stored size of one manifest | 256 KiB, checked before decoding |
+| links in one manifest | 174 |
+| depth, from the root to a chunk | 12 manifests |
+| manifests visited, counting repeats | 8,192 |
+| files | 4,096 |
+| one chunk | 2 MiB of plaintext (28 bytes more when encrypted) |
+| total plaintext | the client's own limit for a song |
+
+A client MUST check each blob's hash before it decrypts or decodes it. It MUST refuse a manifest that is not in the specification's canonical encoding, a node that contains itself, sizes that don't add up, a missing or unknown link type, named links in file or fanout nodes, duplicate names, and [unsafe paths](/nostr/naming#bundle-layout).
+
+#### What servers and relays can see
+
+| | Public | Unlisted |
+|---|---|---|
+| title, file names, plaintext hashes, contents | yes | no |
+| who uploaded it (the key that signs the upload permit and the event) | yes | yes |
+| that these blobs belong together | yes | yes: same permit, same time |
+| sizes of blobs, and so the rough size of the song and of long files | yes | yes |
+| when it was uploaded and each time it is fetched | yes | yes |
+| the IP address of whoever uploads or fetches | yes | yes |
+
 ## Availability (kind 33578)
 
 Anyone can say "these bytes are also here". An availability event is addressable, so its author can update it or withdraw it.
@@ -211,6 +262,7 @@ The rules for a client that wants an item's files:
 1. **Local first.** A file already held, by `x`, or by `pcm` for samples, is used without fetching.
 2. **Collect locators** from the item, from availability events (`{"kinds":[33578],"#x":[…]}` and `{"kinds":[33578],"#a":["<item address>"]}`), and from kind `10063` lists.
 3. **Order** them by the reader's [storage preferences](/nostr/preferences) (for example Blossom, then IPFS, then BitTorrent, never Usenet). Within a transport, prefer locators from the author, then from follows, then from anyone.
+   A hashtree is read through Blossom, so it is used whenever Blossom is. For a file over 2 MiB, try the tree first, because it resumes, then the whole file by `x`. For a smaller file, try `x` first. If a tree is missing a chunk, is invalid, or has an unknown version, fall back to the files the event lists.
 4. **Fetch per file, not per item.** Small files come from inline data or Blossom. A torrent or NZB is worth starting when it carries many of the missing files at once. A client MAY fetch different files of one item over different transports.
 5. **Verify** each file against `x` and `size`. A file that fails is discarded, and the next locator is tried.
 6. **Degrade** when a file cannot be found: open the item with what arrived and list what is missing by `path` and `x`. A composition still opens with a missing sample. Its clip is silent and named.

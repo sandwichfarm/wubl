@@ -180,6 +180,11 @@ Cancellation stops further client work. It cannot recall frames already sent.
   file or a missing reason independently. The defaults are four files in flight, at
   most two overlapping attempts per file, a 250 ms head start and 64 MiB per file.
   Increase `maxBytes` for larger assets. The consumer owns any verified output buffers.
+- Time limits count silence, not transfer time, and do not depend on how many servers are
+  listed. A read is given up after 15 s without progress (`stallMs`), a file after
+  `timeoutMs` without progress from any location. A file over 1 MiB gets its second read
+  only after 5 s of silence (`bigHedgeMs`), so a steady transfer is never fetched twice.
+  A custom provider must call its fourth argument, `progress`, whenever bytes arrive.
 - `providers: { blossom: httpBytes, https: httpBytes }` enables HTTP(S) downloads.
   Native applications that enforce DNS-based policies should inject a connection-aware
   reader. The built-in checks cover literal hosts and local names. Redirects, ambient

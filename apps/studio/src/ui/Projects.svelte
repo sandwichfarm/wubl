@@ -13,6 +13,7 @@
   import { starterProject } from '../starter.ts';
   import InfoEditor from './InfoEditor.svelte';
   import StateGlyph from './StateGlyph.svelte';
+  import { copyText } from './clipboard.ts';
   import { publishing } from '../nostr/publishing.svelte.ts';
   import { GLYPH, type ItemState } from '../nostr/states.ts';
 
@@ -179,7 +180,7 @@
               <td>{when(p.updated)}</td>
               {#if nostr}
                 {@const st = publishing.projectState(p.id)}
-                <td class="ns" data-nostr-project={p.id} style:color={st === 'draft' || st === 'built-in' ? 'var(--muted)' : GLYPH[st].colour}><StateGlyph state={st} size={10} /> {nostrText(p.id, st)}</td>
+                <td class="ns" data-nostr-project={p.id} style:color={st === 'draft' || st === 'built-in' ? 'var(--muted)' : GLYPH[st].colour}><StateGlyph state={st} size={10} /> {nostrText(p.id, st)}{#if publishing.isUnlisted(p.id)}{@const link = publishing.linkOf(p.id)} <span class="tag" data-nostr-unlisted={p.id}>UNLISTED</span>{#if link} <button class="cp" title="anyone with this link can open the song; it can’t be revoked" onclick={(e) => { e.stopPropagation(); void copyText(link).then((ok) => store.flash(ok ? 'link copied' : 'the browser did not allow copying')); }} data-nostr-copy-link={p.id}>COPY LINK</button>{/if}{/if}</td>
               {/if}
             </tr>
           {:else}
@@ -270,6 +271,8 @@
   .chip.on .c { color: var(--line2); }
   .chip.clear { border-style: dashed; color: var(--muted); }
   .ns { white-space: nowrap; font-weight: 700; }
+  .tag { border: 1px solid var(--muted); border-radius: 2px; padding: 1px 5px; font-size: 9px; letter-spacing: 0.08em; margin: 0 8px; color: var(--soft); }
+  .cp { padding: 2px 6px; }
   .table { flex: 1; min-height: 0; overflow: auto; }
   table { border-collapse: collapse; width: 100%; }
   th { position: sticky; top: 0; background: var(--panel); font: 700 9px var(--mono); letter-spacing: 0.1em; color: var(--muted); padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--line2); white-space: nowrap; }

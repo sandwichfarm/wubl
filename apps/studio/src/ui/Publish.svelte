@@ -8,7 +8,7 @@
   import { publishing } from '../nostr/publishing.svelte.ts';
   import type { PlanItem } from '../nostr/derive.ts';
   import { GLYPH } from '../nostr/states.ts';
-  import { estimateOf, roughDuration, selectionOf } from '../nostr/selection.ts';
+  import { estimateOf, roughDuration, selectionOf, treeEstimate } from '../nostr/selection.ts';
   import StateGlyph from './StateGlyph.svelte';
 
   let box = $state<HTMLDivElement>();
@@ -32,6 +32,9 @@
   const selectable = $derived(plan ? publishing.selectable : []);
   const sel = $derived(selectionOf(selectable, unticked));
   const est = $derived(estimateOf(selectable, sel.ticked, shown?.servers.length ?? 2));
+  const unlisted = $derived(!mine && publishing.visibility === 'unlisted');
+  const tree = $derived(treeEstimate(song?.send ? song.files : [], unlisted));
+  const permits = $derived(Math.ceil((est.files + (unlisted || tree.tree ? Math.max(0, tree.parts - (song?.files.length ?? 0)) : 0)) / 100));
   function toggle(key: string) {
     if (sel.locked.has(key)) return;
     const next = new Set(unticked);
@@ -74,6 +77,10 @@
         <button class:on={!mine} aria-pressed={!mine} onclick={() => publishing.setScope('song')} data-nostr-scope-song>THIS SONG</button>
         <button class:on={mine} aria-pressed={mine} onclick={() => publishing.setScope('mine')} data-nostr-scope-mine>EVERYTHING OF MINE{publishing.minePlan ? ` · ${publishing.minePlan.items.length}` : ''}</button>
       </span>
+      {#if !mine}<span class="scope" role="group" aria-label="Who can open it" data-nostr-visibility={publishing.visibility}>
+        <button class:on={!unlisted} aria-pressed={!unlisted} onclick={() => publishing.setVisibility('public')} data-nostr-public>PUBLIC</button>
+        <button class:on={unlisted} aria-pressed={unlisted} onclick={() => publishing.setVisibility('unlisted')} data-nostr-unlisted>UNLISTED</button>
+      </span>{/if}
       {#if dryView}<button class="btn" onclick={() => (dryView = false)} data-nostr-dry-back>← ITEMS</button>{/if}
     </div>
     {#if publishing.status === 'off'}
@@ -97,7 +104,7 @@
       </div>
     {:else}
       <div class="head row"><span></span><span></span><span>KIND</span><span>ITEM</span><span>CHANGE</span><span>SIZE</span></div>
-      <div class="list" data-nostr-publish-rows>
+      <div class="list" class:short={unlisted} data-nostr-publish-rows>
         {#each items as i (i.key)}
           {@const by = sel.locked.get(i.key)}
           {@const on = sel.ticked.has(i.key)}
@@ -114,19 +121,36 @@
         {/each}
       </div>
       {#if publishing.missing.length}<div class="note warn" data-nostr-publish-missing>Not in this browser any more, so not sent: {publishing.missing.join(', ')}</div>{/if}
-      <div class="note" data-nostr-publish-locked-note>LOCKED ROWS go with the song because it names them; untick the song to publish parts alone. Agent conversations never go.</div>
+      {#if unlisted}
+        <div class="says" data-nostr-unlisted-note>
+          <div><b>Only people with the link can open it.</b> It is not in DISCOVER or on your profile. Its samples, modules and clips travel inside it and are not published on their own.</div>
+          <div class="warn"><b>A link can’t be revoked.</b> Anyone who has it can open the song, pass it on and keep a copy, even if you delete the song later.</div>
+          <div><b>What servers can still see:</b> your public key and IP address, when you uploaded, and roughly how big the song is. Not its title, file names or contents.</div>
+        </div>
+      {:else}<div class="note" data-nostr-publish-locked-note>LOCKED ROWS go with the song because it names them; untick the song to publish parts alone. Agent conversations never go.</div>{/if}
+      {#if publishing.error}<div class="note warn" role="alert">{publishing.error}</div>{/if}
     {/if}
   </div>
   <div class="right">
     <span class="lb">What will happen</span>
+    {#if unlisted && est.song}
+    <div class="plan" data-nostr-publish-plan>
+      <div class="step"><span class="n">1</span><span><b>Encrypt {plural(song?.files.length ?? 0, 'file')} here</b><span class="dim">with a new key, made in this browser</span></span></div>
+      <div class="step" data-nostr-plan-step="upload"><span class="n">2</span><span><b>Upload about {plural(tree.parts, 'part')}</b><span class="dim">{size(est.bytes)} · {shown ? plural(shown.servers.length, 'server') : 'your servers'} each</span></span><span class="v">{roughDuration(est.uploadSeconds)}</span></div>
+      <div class="step" data-nostr-plan-step="song"><span class="n">3</span><span><b>Publish one event</b><span class="dim">with nothing readable in it</span></span></div>
+      <div class="step"><span class="n">4</span><span><b>Show you the link</b></span></div>
+    </div>
+    {:else}
     <div class="plan" data-nostr-publish-plan>
       {#if est.files}<div class="step" data-nostr-plan-step="upload"><span class="n">1</span><span><b>Upload {plural(est.files, 'file')}</b><span class="dim">{size(est.bytes)} · {shown ? plural(shown.servers.length, 'server') : 'your servers'} each</span></span><span class="v" title="at an assumed {size(2e6)}/s">{roughDuration(est.uploadSeconds)}</span></div>{/if}
       {#if est.partEvents}<div class="step" data-nostr-plan-step="parts"><span class="n">{est.files ? 2 : 1}</span><span><b>Publish the parts</b><span class="dim">{plural(est.items - (est.song ? 1 : 0), 'item')}</span></span><span class="v">{plural(est.partEvents, 'event')}</span></div>{/if}
       {#if est.song}<div class="step" data-nostr-plan-step="song"><span class="n">{1 + (est.files ? 1 : 0) + (est.partEvents ? 1 : 0)}</span><span><b>Publish the song last</b><span class="dim">so it never names a part that isn’t out</span></span><span class="v">{plural(est.songEvents, 'event')}</span></div>{/if}
       {#if !est.items}<div class="step"><span class="n">·</span><span class="dim">{plan?.totals.items ? 'Nothing ticked.' : 'Nothing to send: everything here is out.'}</span></div>{/if}
     </div>
+    {#if tree.twice.files && est.song}<p class="txt" data-nostr-twice>{plural(tree.twice.files, 'long file')} ({size(tree.twice.bytes)}) go{tree.twice.files === 1 ? 'es' : ''} up twice: in parts, so a stopped transfer can continue, and whole, for apps that don’t read parts.</p>{/if}
+    {/if}
     <span class="lb">Signer asks</span>
-    <p class="txt" data-nostr-signer-asks={est.events}><b>Once, for all {est.events}.</b> {est.files ? `One upload permit covers every file, then ${plural(est.events, 'event')} sign as a batch.` : `${plural(est.events, 'event')} sign as a batch.`}
+    <p class="txt" data-nostr-signer-asks={est.events}><b>Once, for everything.</b> {est.files ? `${tree.tree ? 'About ' : ''}${plural(permits, 'upload permit')} and ${plural(est.events, 'event')} sign as a batch.` : `${plural(est.events, 'event')} sign as a batch.`}
       {account.method === 'remote' ? 'Your remote signer gets one request per event; approve them all there, or let the queue wait in the background.' : ''}</p>
     <span class="lb">To</span>
     <div class="targets" data-nostr-publish-targets>
@@ -135,7 +159,7 @@
     </div>
     <span class="dim small">Your outbox relays and Blossom list; change them under RELAYS &amp; SERVERS in your account.</span>
     <div class="acts">
-      <button class="go big" disabled={busy || publishing.status !== 'ready' || !est.items} onclick={go} data-nostr-publish>PUBLISH {plural(est.items, 'ITEM').toUpperCase()}</button>
+      <button class="go big" disabled={busy || publishing.status !== 'ready' || !est.items} onclick={go} data-nostr-publish>{publishing.preparing ? (unlisted ? 'ENCRYPTING…' : 'PREPARING…') : unlisted ? 'PUBLISH UNLISTED' : `PUBLISH ${plural(est.items, 'ITEM').toUpperCase()}`}</button>
       <div class="two">
         <button class="btn" disabled={busy || publishing.status !== 'ready'} onclick={dry} data-nostr-dry-run>DRY RUN</button>
         <button class="btn" onclick={() => publishing.closePublish()} data-nostr-cancel>CANCEL</button>
@@ -152,6 +176,10 @@
   .bar { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
   .title { font: 700 18px var(--sans); color: var(--text); }
   .glyph { display: inline-flex; font-size: 9px; }
+  .says { display: grid; gap: 10px; padding: 14px 16px; font: 12px/1.5 var(--mono); color: var(--muted); }
+  .says > div { border: 1px solid var(--line2); background: var(--card); border-radius: 3px; padding: 10px 12px; }
+  .says > .warn { border-color: var(--yellow); }
+  .says b { color: var(--text); }
   .scope { display: inline-flex; border: 1px solid var(--line2); border-radius: 3px; overflow: hidden; }
   .scope button { height: 22px; padding: 0 10px; border: 0; background: none; color: var(--muted); font: 700 9px var(--mono); letter-spacing: 0.08em; cursor: pointer; }
   .scope button.on { background: var(--text); color: var(--ground); }
@@ -159,6 +187,7 @@
   .row { display: grid; grid-template-columns: 18px 16px 60px minmax(0, 1fr) 200px 70px; gap: 10px; align-items: center; padding: 0 16px; }
   .head { font-size: 9px; letter-spacing: 0.12em; color: var(--muted); padding: 8px 16px; border-bottom: 1px solid var(--line); }
   .list { flex: 1; min-height: 0; overflow: auto; }
+  .list.short { flex: none; }
   .item { min-height: 44px; border-bottom: 1px solid #17171c; }
   .item.dimmed { opacity: 0.45; }
   .ck { padding: 0; cursor: pointer; background: none; width: 16px; height: 16px; box-sizing: border-box; border-radius: 2px; border: 1px solid #4a4a55; color: var(--ground); font: 800 11px var(--mono); display: grid; place-items: center; }
