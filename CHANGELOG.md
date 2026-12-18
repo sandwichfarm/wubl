@@ -2,6 +2,16 @@
 
 One version for the whole of wubl: the studio, the desktop app and the packages on JSR (`@wubl/*`) and npm (`@wubl.one/*`). Each package also keeps its own CHANGELOG.md.
 
+## 0.25.0
+
+### Minor Changes
+
+- [#157](https://github.com/sandwichfarm/wubl/pull/157) [`35e6707`](https://github.com/sandwichfarm/wubl/commit/35e670746b228c28fb1240ab18ff70ec60ed9043) Thanks [@dskvr](https://github.com/dskvr)! - The desktop app now keeps every secret the same way. API keys, the ChatGPT sign-in, sound provider keys and a nostr key on this computer are all sealed by the system keystore (macOS Keychain, Windows DPAPI, the Secret Service), so there is no passphrase to type when the app starts. Where there is no keystore, one passphrase covers all of them. Keys you already have move over on their own: unencrypted keys at the next start, a passphrase vault after you enter the passphrase one last time, and a nostr key the first time its account loads.
+
+### Patch Changes
+
+- [#155](https://github.com/sandwichfarm/wubl/pull/155) [`34b4725`](https://github.com/sandwichfarm/wubl/commit/34b4725cca33ae9d1f319d0633f18592bf01c8ca) Thanks [@dskvr](https://github.com/dskvr)! - The desktop app is named `wubl` (not `Wubl`) everywhere: the macOS bundle is `wubl.app`, the Windows and Linux executables are `wubl.exe` and `wubl`, and the window title, dialogs and MIDI port use the same spelling. It now has an icon, the orange mark from the top left of the studio, and wubl.one and docs.wubl.one use that mark as their favicon. If you scripted a path to `Wubl.app` or the `Wubl` executable, update it.
+
 ## 0.24.1
 
 ### Patch Changes
