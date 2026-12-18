@@ -8,7 +8,7 @@ import { SCENES, songEnd, TICKS_PER_BAR } from '@wubl/engine';
 import { downloadBlob } from './persist.ts';
 import { fileName } from './library.ts';
 import type { Store } from './state.svelte.ts';
-import { RenderError, SAMPLE_RATE } from './audio/studio.ts';
+import { chainLabel, RenderError, SAMPLE_RATE, type RenderWait, type SkippedModule } from './audio/studio.ts';
 
 /** `scenes`: every scene in order even when the song has a timeline (FILE › Export › Scene sequence). */
 export type ExportWhat = 'song' | 'scene' | 'loop' | 'scenes';
@@ -21,7 +21,13 @@ export interface ExportHooks {
   readonly onSaved?: (f: ExportFile) => void;
   /** Aborting stops the render at once, or the saving between two files. */
   readonly signal?: AbortSignal;
+  /** A module went quiet: the render holds where it is, and goes on (null) once the module answers. Without this it fails. */
+  readonly onWait?: (w: RenderWait | null) => void;
+  /** Modules that could not run: the files are saved, but without their sound. */
+  readonly onMissing?: (names: readonly string[]) => void;
 }
+/** "bow on track 5", as a person would look for it. */
+const missingName = (m: SkippedModule): string => `${m.kind} on ${chainLabel(m.track)}`;
 /** An export the person stopped: not a failure. */
 export class ExportCancelled extends Error { constructor() { super('the export was cancelled'); } }
 export interface ExportFile { readonly name: string; readonly blob: Blob; readonly track?: number }
@@ -99,7 +105,8 @@ export async function render(store: Store, o: ExportOptions, hooks: ExportHooks 
       if (signal?.aborted) stop();
     };
     // Stems (and the mix) come from one render.
-    const blobs = o.as === 'mix' ? [await store.studio.exportWav(job, tail, progress)] : await store.studio.exportStems(job, tail, tracks, progress, o.as === 'mix+stems');
+    const opts = { ...(hooks.onWait ? { onWait: hooks.onWait } : {}), onMissing: (m: readonly SkippedModule[]) => hooks.onMissing?.(m.map(missingName)) };
+    const blobs = o.as === 'mix' ? [await store.studio.exportWav(job, tail, progress, opts)] : await store.studio.exportStems(job, tail, tracks, progress, o.as === 'mix+stems', opts);
     if (signal?.aborted) throw new ExportCancelled();
     return list.map((f, i) => ({ ...f, blob: blobs[i]! }));
   } catch (e) {
@@ -112,13 +119,15 @@ export async function render(store: Store, o: ExportOptions, hooks: ExportHooks 
 
 /** Render and download every file. */
 export async function exportAndDownload(store: Store, o: ExportOptions, hooks: ExportHooks = {}): Promise<ExportFile[]> {
-  const files = await render(store, o, hooks);
+  let missing = 0;
+  const files = await render(store, o, { ...hooks, onMissing: (names) => { missing = names.length; hooks.onMissing?.(names); } });
   for (const f of files) {
     if (hooks.signal?.aborted) throw new ExportCancelled();
     downloadBlob(f.blob, f.name);
     hooks.onSaved?.(f);
     await new Promise((r) => setTimeout(r, 150));
   }
-  store.flash(files.length === 1 ? `exported ${files[0]!.name}` : `exported ${files.length} files`);
+  if (missing) store.flash(`exported without ${missing} ${missing === 1 ? 'module' : 'modules'}`);
+  else store.flash(files.length === 1 ? `exported ${files[0]!.name}` : `exported ${files.length} files`);
   return files;
 }

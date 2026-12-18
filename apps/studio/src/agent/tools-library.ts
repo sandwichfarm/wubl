@@ -142,8 +142,10 @@ const PROJECT_TOOLS: AgentTool[] = [
       const download = opt(a.download, (v) => boolIn(v, 'download')) ?? true;
       const opts = { what, as, tail, ...(tracks ? { tracks } : {}) };
       try {
-        const files = download ? await exportAndDownload(store, opts) : await renderExport(store, opts);
-        return { files: files.map((f) => ({ name: f.name, bytes: f.blob.size, ...(f.track !== undefined ? { track: f.track + 1 } : {}) })), downloaded: download };
+        let missing: readonly string[] = [];
+        const hooks = { onMissing: (m: readonly string[]) => { missing = m; } };
+        const files = download ? await exportAndDownload(store, opts, hooks) : await renderExport(store, opts, hooks);
+        return { files: files.map((f) => ({ name: f.name, bytes: f.blob.size, ...(f.track !== undefined ? { track: f.track + 1 } : {}) })), downloaded: download, ...(missing.length ? { missing, note: 'these modules could not run, so the files lack their sound: module_health recover, then export again' } : {}) };
       } catch (e) {
         throw new ToolError(e instanceof Error ? e.message : String(e));
       }

@@ -4,6 +4,7 @@
  */
 import { exportAndDownload, ExportCancelled, fileList, type ExportOptions } from './export.ts';
 import type { Store } from './state.svelte.ts';
+import type { RenderWait } from './audio/studio.ts';
 
 export type ExportStage = 'rendering' | 'saving' | 'done' | 'cancelled' | 'failed';
 export interface ExportJob {
@@ -19,12 +20,17 @@ export interface ExportJob {
   readonly startedAt: number;
   readonly endedAt?: number;
   readonly error?: string;
+  /** Held on a module that has gone quiet; the render goes on by itself when it answers. */
+  readonly waiting?: RenderWait | null;
+  /** Modules that could not run: the files lack their sound. */
+  readonly missing?: readonly string[];
 }
 
 class ExportJobs {
   open = $state(false);
   job = $state.raw<ExportJob | null>(null);
   private abort: AbortController | null = null;
+  private run: Promise<void> = Promise.resolve();
 
   get active(): boolean { return this.job?.stage === 'rendering' || this.job?.stage === 'saving'; }
 
@@ -49,10 +55,23 @@ class ExportJobs {
     this.abort.abort();
   }
 
+  /** The same export again, from the start. One still held on a module is given up first; that module is started afresh. */
+  async retry(store: Store): Promise<void> {
+    const options = this.job?.options;
+    if (!options || this.job?.stopping) return;
+    if (this.active) { this.cancel(); await this.run; }
+    await this.start(store, options);
+  }
+
   private patch(p: Partial<ExportJob>): void { if (this.job) this.job = { ...this.job, ...p }; }
 
-  async start(store: Store, options: ExportOptions): Promise<void> {
-    if (this.active) { this.open = true; return; }
+  start(store: Store, options: ExportOptions): Promise<void> {
+    if (this.active) { this.open = true; return this.run; }
+    this.run = this.go(store, options);
+    return this.run;
+  }
+
+  private async go(store: Store, options: ExportOptions): Promise<void> {
     // A render stops playback, which would cut the take off.
     if (store.take) { store.flash('stop the take first: an export stops playback'); return; }
     const abort = new AbortController();
@@ -62,6 +81,8 @@ class ExportJobs {
       await exportAndDownload(store, options, {
         signal: abort.signal,
         onProgress: (progress) => this.patch({ progress }),
+        onWait: (waiting) => this.patch({ waiting }),
+        onMissing: (missing) => this.patch({ missing }),
         onSaved: (f) => {
           const j = this.job!;
           this.patch({ stage: 'saving', progress: 1, saved: j.saved + 1, files: j.files.map((x) => (x.name === f.name ? { ...x, bytes: f.blob.size } : x)) });
@@ -71,7 +92,7 @@ class ExportJobs {
     } catch (e) {
       const cancelled = e instanceof ExportCancelled;
       const error = e instanceof Error ? e.message : String(e);
-      this.patch({ stage: cancelled ? 'cancelled' : 'failed', stopping: false, endedAt: Date.now(), ...(cancelled ? {} : { error }) });
+      this.patch({ stage: cancelled ? 'cancelled' : 'failed', stopping: false, waiting: null, endedAt: Date.now(), ...(cancelled ? {} : { error }) });
       store.flash(cancelled ? 'export cancelled' : `export failed: ${error}`);
       // Cancelled: the options again, as they were. Hidden: nothing left to show.
       if (cancelled && !this.job?.saved) this.job = null;

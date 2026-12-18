@@ -25,11 +25,11 @@ import { MAX_MODULE_BYTES } from '../song-file.ts';
 import { getSample } from '../samples.ts';
 import { trackSamples } from '../audio-clips.ts';
 
-import { INIT_MS, RenderError, RenderWatch, type RenderFailure, type RenderModule, type RenderStage } from './render-watch.ts';
+import { incomplete, INIT_MS, RenderError, RenderWatch, type RenderFailure, type RenderModule, type RenderStage, type RenderWait } from './render-watch.ts';
 
 export { SAMPLE_RATE, BLOCK };
 export { RenderError } from './render-watch.ts';
-export type { RenderDiagnostic } from './render-watch.ts';
+export type { RenderDiagnostic, RenderWait } from './render-watch.ts';
 const H_MIN = 40;
 const H_MAX = 150;
 const WATCHDOG_MS = 1500;
@@ -94,8 +94,13 @@ export type RenderWhat = readonly { row: number; bars: number }[] | { readonly s
  * isolate: render only these tracks (a freeze: the track and its sidechain sources). Their chains alone play and
  * configure; no group, return or master chain runs, and the other tracks are neither asked nor reported skipped.
  * Only post-fx outputs of those tracks are meaningful then.
+ * onWait: hold the render, instead of failing it, when a module goes quiet. Every module keeps its state and every
+ * block already asked for is still owed, so a render that goes on is the same, bit for bit. Called with what it waits
+ * on, and with null once it goes on. Without it a quiet module fails the render (a freeze, an agent's bounce).
  */
-export interface RenderOpts { readonly isolate?: ReadonlySet<number> }
+export interface RenderOpts { readonly isolate?: ReadonlySet<number>; readonly onWait?: (w: RenderWait | null) => void }
+/** What an export says besides its files: what it waits on, and the modules it had to go without. */
+export interface ExportOpts { readonly onWait?: (w: RenderWait | null) => void; readonly onMissing?: (m: readonly SkippedModule[]) => void }
 
 export type DeviceStatus = 'loading' | 'streaming' | 'starved' | 'stopped';
 
@@ -260,6 +265,8 @@ export class Studio {
   private renderOnly: ReadonlySet<number> | null = null;
   /** While exporting: the render's progress clock (every block a module hands back for it). */
   private renderWatch: RenderWatch | null = null;
+  /** The module a render was held on when it was given up: the next render reloads it first. */
+  private stuck: string | null = null;
   private renderSeq = 0;
   /** The id of the render running now, or of the last one. */
   renderId = '';
@@ -1722,22 +1729,24 @@ export class Studio {
    * quantisation places the change exactly on the bar line), or the timeline
    * from song tick 0 to `endTick`, every track on its lane, the loop ignored.
    */
-  async exportWav(what: RenderWhat, tailSeconds = 2, onProgress?: (p: number) => void, opts: { only?: ReadonlySet<number> } = {}): Promise<Blob> {
-    return (await this.exportMany(what, tailSeconds, onProgress, [opts.only ?? null]))[0]!;
+  async exportWav(what: RenderWhat, tailSeconds = 2, onProgress?: (p: number) => void, opts: ExportOpts & { only?: ReadonlySet<number> } = {}): Promise<Blob> {
+    return (await this.exportMany(what, tailSeconds, onProgress, [opts.only ?? null], opts))[0]!;
   }
 
   /**
    * Stems: one render, one WAV per entry of `tracks` (that track alone, post-fader, through the master),
    * every file the same length and starting at the same moment. `withMix` puts the full mix first, from the same render. A solo elsewhere silences a stem as it would the mix.
    */
-  async exportStems(what: RenderWhat, tailSeconds: number, tracks: readonly number[], onProgress?: (p: number) => void, withMix = false): Promise<Blob[]> {
-    return this.exportMany(what, tailSeconds, onProgress, [...(withMix ? [null] : []), ...tracks.map((t) => new Set([t]))]);
+  async exportStems(what: RenderWhat, tailSeconds: number, tracks: readonly number[], onProgress?: (p: number) => void, withMix = false, opts: ExportOpts = {}): Promise<Blob[]> {
+    return this.exportMany(what, tailSeconds, onProgress, [...(withMix ? [null] : []), ...tracks.map((t) => new Set([t]))], opts);
   }
 
-  private exportMany(what: RenderWhat, tailSeconds: number, onProgress: ((p: number) => void) | undefined, outs: readonly (ReadonlySet<number> | null)[]): Promise<Blob[]> {
+  private exportMany(what: RenderWhat, tailSeconds: number, onProgress: ((p: number) => void) | undefined, outs: readonly (ReadonlySet<number> | null)[], opts: ExportOpts): Promise<Blob[]> {
     // Encode while still quiet: it is a long main-thread task.
-    return this.offline(what, tailSeconds, onProgress, outs.map((only) => ({ only, tap: 'master' as const })), (r) =>
-      r.pcm.map((out) => new Blob([encodeWav(out, SAMPLE_RATE, 's16').buffer as ArrayBuffer], { type: 'audio/wav' })));
+    return this.offline(what, tailSeconds, onProgress, outs.map((only) => ({ only, tap: 'master' as const })), (r) => {
+      if (r.skipped.length) opts.onMissing?.(r.skipped);
+      return r.pcm.map((out) => new Blob([encodeWav(out, SAMPLE_RATE, 's16').buffer as ArrayBuffer], { type: 'audio/wav' }));
+    }, opts.onWait ? { onWait: opts.onWait } : {});
   }
 
   /**
@@ -1758,7 +1767,11 @@ export class Studio {
     // A stopped module would render as silence: restart the stopped ones first (each verified). Any still not
     // running is listed in the result's `skipped`. An isolated render restarts only the ones it uses.
     const stopped = this.health().filter((h) => h.state === 'stopped' && (!only || only.has(h.track)));
-    if (stopped.length) await this.recover(stopped.map((h) => h.id));
+    const restart = new Set(stopped.map((h) => h.id));
+    // The module the last render was given up on looks alive but may never answer: start it afresh too.
+    if (this.stuck && this.devices.has(this.stuck)) restart.add(this.stuck);
+    this.stuck = null;
+    if (restart.size) await this.recover([...restart]);
     this.scheduler.stop();
     this.scheduler.panic();
     const horizonBefore = this.horizonMs;
@@ -1787,7 +1800,7 @@ export class Studio {
     this.mixAuto.clear();
     this.songCarry = null;
     try {
-      const out = finish(await this.renderOffline(sequence, startTick, endTick, tailSeconds, onProgress, outs));
+      const out = finish(await this.renderOffline(sequence, startTick, endTick, tailSeconds, onProgress, outs, opts.onWait));
       onProgress?.(1);
       return out;
     } finally {
@@ -1841,7 +1854,7 @@ export class Studio {
     }
   }
 
-  private async renderOffline(sequence: readonly { row: number; bars: number }[], startTick: number, endTick: number, tailSeconds: number, onProgress: ((p: number) => void) | undefined, outs: readonly RenderOut[]): Promise<Rendered> {
+  private async renderOffline(sequence: readonly { row: number; bars: number }[], startTick: number, endTick: number, tailSeconds: number, onProgress: ((p: number) => void) | undefined, outs: readonly RenderOut[], onWait?: (w: RenderWait | null) => void): Promise<Rendered> {
     const only = this.renderOnly;
     const id = this.renderId;
     const watch = new RenderWatch(performance.now());
@@ -1868,6 +1881,17 @@ export class Studio {
       const s = this.slowestSession();
       const who = s ? `; waiting longest on ${s.info.hello?.name ?? s.info.kind} on ${chainLabel(s.info.track)}` : '';
       return fail('render_timeout', stage, `a module stopped answering during the render (no block back from any module for ${Math.round(watch.stallMs / 1000)} s${who})`, true, s ? this.moduleRef(s) : undefined);
+    };
+    // Checked on every wait. A stall fails the render, or holds it (onWait) until the module answers or it is cancelled.
+    let waiting = false;
+    const checkStall = (stage: RenderStage): void => {
+      const quiet = watch.stalled(performance.now());
+      if (quiet && !onWait) throw stalled(stage);
+      if (quiet === waiting) return;
+      waiting = quiet;
+      const s = quiet ? this.slowestSession() : null;
+      this.stuck = s?.info.instanceId ?? null;
+      onWait?.(quiet ? { ...(s ? { module: this.moduleRef(s) } : {}), at_seconds: Math.min(total, flushed * BLOCK) / SAMPLE_RATE, of_seconds: total / SAMPLE_RATE } : null);
     };
     await this.freshDevices(INIT_MS, only);
     if (this.exportAbort) throw aborted('initialising');
@@ -1958,6 +1982,9 @@ export class Studio {
     };
     this.renderScheduler = offline;
     offline.panic();
+    // Where the transport was found stopped before the song's end. A scene's own follow action may stop it on purpose.
+    let stoppedAt: number | null = null;
+    const mayStop = endTick <= 0 && project.scenes.some((s) => s.follow?.action === 'stop');
     let next = 0;
     for (let b = 0; b < blocks; b++) {
       const f = offline.frontier;
@@ -1970,24 +1997,29 @@ export class Studio {
         next++;
       }
       if (offline.playing && f >= songEnd) offline.stop();
-      this.dispatch(offline.next());
+      const planned = offline.next();
+      // From here on every block would be silence: fail now rather than finish a file that only looks whole.
+      if (!planned.playing && f < songEnd && !mayStop) { stoppedAt = f - base; break; }
+      this.dispatch(planned);
       if (b % 32 === 0) onProgress?.(b / blocks);
       if (this.exportAbort) throw aborted('rendering');
       // Keep the devices' queues short: at most 32 blocks in flight per track. However long that takes, the render
       // goes on while blocks keep coming back; it fails only when none has for STALL_MS (a stalled module).
       while ((b + 1) * perBlock - received > 32 * Math.max(1, perBlock)) {
         if (this.exportAbort) throw aborted('rendering');
-        if (watch.stalled(performance.now())) throw stalled('rendering');
+        checkStall('rendering');
         await new Promise((r) => setTimeout(r, 0));
       }
     }
-    while (received < blocks * perBlock) {
+    while (stoppedAt === null && received < blocks * perBlock) {
       if (this.exportAbort) throw aborted('draining');
-      if (watch.stalled(performance.now())) throw stalled('draining');
+      checkStall('draining');
       await new Promise((r) => setTimeout(r, 5));
     }
     if (this.exportAbort) throw aborted('draining');
-    for (const idx of [...pending.keys()].sort((x, y) => x - y)) flush(idx);
+    this.stuck = null;
+    const bad = incomplete({ stoppedAt, songFrames: songEnd - base, partialBlocks: [...pending.keys()], blockFrames: BLOCK, sampleRate: SAMPLE_RATE });
+    if (bad) throw fail('render_incomplete', stoppedAt === null ? 'draining' : 'rendering', bad, true);
     // Master gain after the strip sum, as the worklet applies it (same float32 rounding).
     // Bounce taps (post-fader, post-fx) leave the master out.
     if (master !== 1) bufs.forEach((out, o) => { if ((outs[o]!.tap ?? 'master') === 'master') for (let i = 0; i < out.length; i++) out[i] = out[i]! * master; });
