@@ -427,7 +427,7 @@ export class Store {
   // ---------------------------------------------------------------- timeline
 
   get arrangement(): Arrangement { return this.project.arrangement ?? emptyArrangement(); }
-  get meter() { return meterMap(this.arrangement.meter); }
+  get meter() { return meterMap(this.project.arrangement?.meter); }
 
   setMeter(bar: number, point?: MeterPoint): void {
     if (point && !validMeter(point)) return;

@@ -664,7 +664,7 @@ export class Studio {
     }
     let guard = 0;
     while (this.scheduler.frontier < target && guard++ < 64) {
-      const plan = this.scheduler.next();
+      const plan = this.scheduler.next(this.metronome);
       try {
         this.dispatch(plan);
       } catch (e) {
@@ -2037,7 +2037,7 @@ export class Studio {
         next++;
       }
       if (offline.playing && f >= songEnd) offline.stop();
-      this.dispatch(offline.next());
+      this.dispatch(offline.next(false));
       if (b % 32 === 0) onProgress?.(b / blocks);
       if (this.exportAbort) throw aborted('rendering');
       // Keep the devices' queues short: at most 32 blocks in flight per track. However long that takes, the render

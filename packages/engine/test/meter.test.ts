@@ -29,6 +29,20 @@ describe('musical meter', () => {
     expect(checkProject({ ...p, arrangement: { ...p.arrangement, meter: [{ ...meter[1], groups: [2, 2] }] } })).toBe('bad meter');
   });
 
+  it('can skip unused metronome pulses and resume on the next compound pulse without shifting playback', () => {
+    const project = { ...emptyProject(), bpm: 120, arrangement: { ...emptyArrangement(), meter } };
+    const live = new Scheduler(project, 48000, 36000);
+    const reference = new Scheduler(project, 48000, 36000);
+    live.play(0);
+    reference.play(0);
+    const first = reference.next();
+    expect(first.beats).toEqual([{ frame: 0, accent: true }]);
+    expect(live.next(false)).toEqual({ ...first, beats: [] });
+    const second = live.next(true);
+    expect(second).toEqual(reference.next());
+    expect(second.beats).toEqual([{ frame: 36000, accent: false }]);
+  });
+
   it('uses song-meter pulses through a loop whose start skips the first signature', () => {
     const arrangement = { ...emptyArrangement(), meter, loop: { startTick: 6 * PPQ, endTick: 9.5 * PPQ, on: true } };
     const s = new Scheduler({ ...emptyProject(), bpm: 120, arrangement }, 48000, 512);

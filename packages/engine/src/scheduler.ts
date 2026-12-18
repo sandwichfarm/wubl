@@ -9,7 +9,7 @@ import { PPQ, TICKS_PER_BAR, firstTickAtOrAfter, frameAt, quantizeUp, swingTick,
 import type { AutoPoint } from './arrangement.ts';
 import { MAX_BPM, MIN_BPM, compileTempo, nextTempoStep, tempoAt, type TempoPoint, type TempoStep } from './tempo.ts';
 
-/** A metronome beat inside a planned block (4/4; `accent` on the first beat of a bar). */
+/** A metronome pulse inside a planned block, accented at the start of the bar. */
 export interface Beat { readonly frame: number; readonly accent: boolean }
 
 /** What one block asks of the devices. */
@@ -22,7 +22,7 @@ export interface BlockPlan {
   readonly notes: readonly DeviceEvent[][];
   /** Parameter events per device instance id. Sorted. */
   readonly params: ReadonlyMap<string, DeviceEvent[]>;
-  /** Quarter-note beats whose frame lies in [t0, t0 + frames), while playing. */
+  /** Requested metronome pulses whose frame lies in [t0, t0 + frames), while playing. */
   readonly beats: readonly Beat[];
   /**
    * Where the song is in this block, while it sounds: from `frame` on, the
@@ -467,14 +467,14 @@ export class Scheduler {
     list.push({ t: this.frontier, kind: 'param', id, value });
   }
 
-  /** Plan the next block and advance the frontier. */
-  next(): BlockPlan {
+  /** Plan the next block and advance the frontier. Skip pulse generation when the metronome is off. */
+  next(includeBeats = true): BlockPlan {
     const fa = this.frontier;
     const fb = fa + this.blockFrames;
     // A project edit added or removed tracks without a reorder: keep one state per track.
     if (this.tracks.length !== this.project.tracks.length) this.reorderTracks(this.project.tracks.map((_, i) => (i < this.tracks.length ? i : -1)));
     const notes: DeviceEvent[][] = this.tracks.map(() => []);
-    const beats: Beat[] = [];
+    const beats: Beat[] | undefined = includeBeats ? [] : undefined;
     this.songOut = [];
     // A panic silences what sounded before this block, so it comes first: notes that start in this block are
     // planned after it, and keep their offs.
@@ -522,11 +522,11 @@ export class Scheduler {
     const song = this.songOut;
     const sounding = playing && song.length > 0;
     const timeline = this.tracks.map((ts) => sounding && ts.source === 'timeline');
-    return { t0: fa, frames: this.blockFrames, bpm: this.seg.bpm, playing, notes, params, beats, song, timeline };
+    return { t0: fa, frames: this.blockFrames, bpm: this.seg.bpm, playing, notes, params, beats: beats ?? [], song, timeline };
   }
 
   /** Plan transport ticks [ta, tb), all at the current tempo segment. */
-  private planWindow(ta: number, tb: number, notes: DeviceEvent[][], beats: Beat[]): void {
+  private planWindow(ta: number, tb: number, notes: DeviceEvent[][], beats?: Beat[]): void {
     this.followLoop(ta);
     this.seekAt = null;
     if (this.pendingSeek && this.pendingSeek.atTick < tb) {
@@ -549,6 +549,7 @@ export class Scheduler {
     this.tracks.forEach((ts, i) => this.trackWindow(i, ts, ta, tb, notes[i]!));
     if (tb > this.songFrom) for (const pc of this.pieces(Math.max(ta, this.songFrom), tb)) this.songOut.push({ frame: frameAt(this.seg, pc.t0, this.sampleRate), tick: pc.s0 });
     this.automate(ta, tb);
+    if (!beats) return;
     const map = meterMap(this.project.arrangement?.meter);
     const windows = this.songFrom === Infinity ? [{ t0: ta, t1: tb, s0: ta }] : this.pieces(ta, tb);
     for (const { t0, t1, s0 } of windows) {
