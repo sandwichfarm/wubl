@@ -19,7 +19,7 @@
  * `verifyDevice` in @wubl/host): the zip only carries it.
  * Pure (no IndexedDB, no generated code): unit tests import it.
  */
-import { allChains, checkProject, contextOf, encodeWav, keymapSamples, normalizeProject, SAMPLE_RATE, type Project } from '@wubl/engine';
+import { allChains, checkProject, contextOf, encodeWav, keymapSamples, normalizeProject, projectFileJson, SAMPLE_RATE, type Project } from '@wubl/engine';
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
@@ -150,7 +150,7 @@ export interface PackedSong {
 
 /** The song file's name and bytes: JSON when nothing needs to go with it, a zip otherwise. */
 export function packSong(p: Project, parts: SongParts, base: string): PackedSong {
-  const json = JSON.stringify(p, null, 1);
+  const json = projectFileJson(p);
   const local = localKinds(p).filter((k) => parts.modules?.has(k));
   const addrs = addressKinds(p).filter((a) => parts.addresses?.has(a));
   const samples = songSamples(p).filter((id) => parts.samples?.has(id));

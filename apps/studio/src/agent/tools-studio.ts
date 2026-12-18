@@ -3,7 +3,7 @@
  * docs/parity.md (checked by apps/studio/test/parity.test.ts) maps every human action to the tool that does it.
  */
 import { healthOut } from './tools-health.ts';
-import { chainCapacity, isTrackChain, emptyProject, LIVE, PPQ, regionEnd, SCENES, TICKS_PER_BAR, TRACK_COLORS, MAX_CLIP_BARS, MAX_TRACKS, type Region } from '@wubl/engine';
+import { chainCapacity, isTrackChain, emptyProject, LIVE, PPQ, projectFileJson, regionEnd, SCENES, TICKS_PER_BAR, TRACK_COLORS, MAX_CLIP_BARS, MAX_TRACKS, type Region } from '@wubl/engine';
 import { validTorusPattern } from '@wubl/device-torus/performance';
 import { demoProject } from '../demo.ts';
 import { downloadBlob } from '../persist.ts';
@@ -391,7 +391,7 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
           return { ok: true, name: store.project.name, tracks: store.project.tracks.filter((t) => t.instrument).length, modules: r.modules, samples: r.samples, ...(r.conversations ? { conversations: r.conversations } : {}), skipped: r.skipped, refused: r.refused, note: openedNote(r) };
         }
         case 'save': {
-          const text = JSON.stringify(store.project, null, 1);
+          const text = projectFileJson(store.project);
           const f = await songFile(store.project, a.with_conversations === true ? { conversationsOf: openId() } : {});
           if (a.download !== false) downloadBlob(new Blob([f.bytes as BlobPart], { type: f.type }), f.name);
           const zip = f.name.endsWith('.zip');

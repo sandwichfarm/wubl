@@ -5,7 +5,7 @@
  * profile holds (IndexedDB modules and samples, localStorage presets) comes in through `ProjectSources`, so this
  * file has no storage of its own and unit tests run it on plain objects. Loaded lazily by the publishing session.
  */
-import { allChains, encodeWav, SAMPLE_RATE, type Project } from '@wubl/engine';
+import { allChains, encodeWav, projectFileJson, SAMPLE_RATE, type Project } from '@wubl/engine';
 import type { ClipInput, Preset, Role, UnsignedEvent } from '@wubl/nostr';
 import { addressKinds, localKinds, songSamples, type AddressCopy } from '../song-file.ts';
 import { contentHash, hashChunked, slug, type BundleFile, type ProjectAssetsInput } from './assets.ts';
@@ -95,7 +95,7 @@ const json = (v: unknown) => utf8(JSON.stringify(v, null, 1));
 export async function projectInput(p: Project, projectId: string, src: ProjectSources): Promise<ProjectAssetsInput & { missing: string[] }> {
   const missing: string[] = [];
   const role = roles(p);
-  const song: BundleFile[] = [{ path: 'project.json', mime: PROJECT_MIME, role: 'project', bytes: utf8(JSON.stringify(p, null, 1)) }];
+  const song: BundleFile[] = [{ path: 'project.json', mime: PROJECT_MIME, role: 'project', bytes: utf8(projectFileJson(p)) }];
   const modules: NonNullable<ProjectAssetsInput['modules']> = [];
 
   // Modules written here: the HTML is both the module's own file and the bundle's modules/<hex>.html (same sha, one upload).

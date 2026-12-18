@@ -16,7 +16,7 @@ export const DEFAULT_TRACKS = 8;
 export const MAX_TRACKS = RING_TRACKS;
 /** Effects a track or group may hold. */
 export const TRACK_FX = 8;
-const LEGACY_SCENES = 8;
+const LEGACY_SCENES = 8, LEGACY_TRACKS = 32;
 export const SCENES = 16;
 export const MAX_CLIP_BARS = 256;
 
@@ -244,6 +244,35 @@ export function emptyProject(name = 'untitled'): Project {
     returns: emptyReturns(),
     masterEffects: [],
   };
+}
+
+/**
+ * Keep an eight-row song byte-stable when the editor only added empty rows.
+ * Files, agent downloads and published bundles must agree on the project's bytes.
+ * Keep the full layout if an older reader could discard any of the new material.
+ */
+export function projectFileJson(p: Project): string {
+  const fits = (q: Project) => q.scenes.length === SCENES && q.tracks.length <= LEGACY_TRACKS
+    && q.scenes.every((s, i) => i < LEGACY_SCENES || (s.name === `${i + 1}` && Object.keys(s).length === 1))
+    && q.tracks.every(t => t.slots.every((c, i) => i < LEGACY_SCENES ? !c?.meter : c === null))
+    && !q.arrangement?.meter?.length
+    && !q.arrangement?.lanes.some(lane => lane.some(r => r.clip || r.slot >= LEGACY_SCENES));
+  // An old reader drops snapshots it cannot load. Keep the entire song in one format.
+  const ctx = p.context;
+  const snapshots = [...(ctx?.variants ?? []), ...(ctx?.objectives ?? []).flatMap(o => [o.baseline, ...o.iterations])];
+  if (!fits(p) || snapshots.some(s => s.project && !fits(s.project))) return JSON.stringify(p, null, 1);
+  const trim = (q: Project) => ({
+    ...q, scenes: q.scenes.slice(0, LEGACY_SCENES),
+    tracks: q.tracks.map(t => ({ ...t, slots: t.slots.slice(0, LEGACY_SCENES) })),
+  });
+  const snapshot = <T extends { project?: Project }>(s: T): T => s.project ? { ...s, project: trim(s.project) } : s;
+  const compact = trim(p);
+  if (ctx) compact.context = {
+    ...ctx,
+    variants: ctx.variants?.map(snapshot),
+    objectives: ctx.objectives?.map(o => ({ ...o, baseline: snapshot(o.baseline), iterations: o.iterations.map(snapshot) })),
+  };
+  return JSON.stringify(compact, null, 1);
 }
 
 /** Step-sequencer helper: a note at step s (1/16) for drum voice v. */

@@ -153,7 +153,7 @@ describe('agent project save', () => {
     expect(r).toMatchObject({ ok: true, file: 'late-tram.wubl.zip', modules: 1, samples: 1 });
     expect(JSON.parse(r.json as string).name).toBe('late tram');
     const files = unzipSync(Uint8Array.from(atob(r.data as string), (c) => c.charCodeAt(0)));
-    expect(JSON.parse(strFromU8(files['project.json']!)).name).toBe('late tram');
+    expect(strFromU8(files['project.json']!)).toBe(r.json);
     expect(Object.keys(files)).toContain(`modules/${FUZZ.slice(7)}.html`);
     expect(Object.keys(files)).toContain(`samples/${KICK.slice(7)}.wav`);
     // …and it opens back.
