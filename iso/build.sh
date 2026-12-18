@@ -3,7 +3,7 @@
 #
 #   iso/build.sh                       # wubl from the GitHub release matching apps/desktop's version
 #   iso/build.sh --release v0.17.0     # a given release
-#   iso/build.sh --bundle path/to/Wubl-linux-x64   # a bundle built here (apps/desktop/package.mjs)
+#   iso/build.sh --bundle path/to/wubl-linux-x64   # a bundle built here (apps/desktop/package.mjs)
 #
 # Needs Docker (amd64 images; on arm64 hosts Docker emulates them, which is slower).
 # WUBL_SQUASH_LEVEL=3 trades image size for a much faster build while iterating.
@@ -41,7 +41,9 @@ else
 	tar -xzf "$stage/wubl-linux-x64.tar.gz" -C "$stage/bundle" --strip-components=1
 	rm "$stage/wubl-linux-x64.tar.gz"
 fi
-test -x "$stage/bundle/Wubl" && test -x "$stage/bundle/resources/wubl-audio"
+# Releases before the lower-case rename ship the executable as Wubl.
+if [ -e "$stage/bundle/Wubl" ]; then mv "$stage/bundle/Wubl" "$stage/bundle/wubl.renamed" && mv "$stage/bundle/wubl.renamed" "$stage/bundle/wubl"; fi
+test -x "$stage/bundle/wubl" && test -x "$stage/bundle/resources/wubl-audio"
 version=$(node -p "require('$stage/bundle/resources/app/package.json').version")
 printf 'WUBL_VERSION=%s\n' "$version" > "$stage/wubl-release"
 

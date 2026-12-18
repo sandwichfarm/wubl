@@ -156,7 +156,7 @@ test('auth: only OpenAI sign-in endpoints, GET or POST with a string body', asyn
   await assert.rejects(host.auth({ url: 'https://auth.openai.com/x' }), /OpenAI sign-in request failed: ENOTFOUND$/);
   // Electron's net.fetch has no cause: the Chromium error is the message.
   globalThis.fetch = async () => { throw new Error('net::ERR_INVALID_HANDLE'); };
-  await assert.rejects(host.auth({ url: 'https://auth.openai.com/x' }), /request failed: net::ERR_INVALID_HANDLE\. Check that a firewall or VPN lets Wubl reach/);
+  await assert.rejects(host.auth({ url: 'https://auth.openai.com/x' }), /request failed: net::ERR_INVALID_HANDLE\. Check that a firewall or VPN lets wubl reach/);
 });
 
 test('api: only the plan\'s two calls; the reply streams back by id and Stop aborts it', async (t) => {

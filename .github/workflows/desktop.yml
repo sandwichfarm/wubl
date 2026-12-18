@@ -210,7 +210,7 @@ jobs:
           if [ "$RUNNER_OS" = Linux ]; then
             # Ubuntu restricts user namespaces for unprofiled applications.
             # Grant only this extracted executable the namespace sandbox needs.
-            binary="$PWD/apps/desktop/dist/verified bundle/Wubl-linux-x64/Wubl"
+            binary="$PWD/apps/desktop/dist/verified bundle/wubl-linux-x64/wubl"
             test -x "$binary"
             if [[ $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null) == 1 ]]; then
               policy="$RUNNER_TEMP/wubl-ci.apparmor"

@@ -72,8 +72,8 @@ function mcpEndpoint({ profile, call }) {
       case 'initialize': {
         const v = VERSIONS.includes(p.protocolVersion) ? p.protocolVersion : VERSIONS[0];
         return reply({
-          protocolVersion: v, capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'wubl', title: 'Wubl studio', version: '0.1.0' },
-          instructions: 'Tools that drive the open Wubl studio: read the session, put modules on tracks, set parameters, write clips, run the transport, and write new modules (checked in quarantine before they play).',
+          protocolVersion: v, capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'wubl', title: 'wubl studio', version: '0.1.0' },
+          instructions: 'Tools that drive the open wubl studio: read the session, put modules on tracks, set parameters, write clips, run the transport, and write new modules (checked in quarantine before they play).',
         });
       }
       case 'ping': return reply({});

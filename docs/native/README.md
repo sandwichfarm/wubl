@@ -1,4 +1,4 @@
-# Wubl desktop
+# wubl desktop
 
 The website and the desktop apps load the same Svelte build. Electron supplies a consistent Chromium environment for module surfaces, graphics, keyboard behavior and sandboxed device rendering. The desktop sound engine is a Rust executable. The website continues to use Web Audio and needs no desktop dependencies.
 
@@ -8,9 +8,9 @@ Use Node 26, pnpm 10.24.0, Rust with Cargo (CI uses 1.99.1), and the build tools
 
 | Target | Build prerequisites | Application after packaging |
 | --- | --- | --- |
-| Linux x64 | C/C++ toolchain, pkg-config, ALSA development headers, GTK 3 and a graphical session | `apps/desktop/dist/Wubl-linux-x64/Wubl` |
-| macOS arm64 | Xcode command line tools | `apps/desktop/dist/Wubl-darwin-arm64/Wubl.app` |
-| Windows x64 | Visual Studio C++ Build Tools, Windows SDK, Rust MSVC toolchain | `apps/desktop/dist/Wubl-win32-x64/Wubl.exe` |
+| Linux x64 | C/C++ toolchain, pkg-config, ALSA development headers, GTK 3 and a graphical session | `apps/desktop/dist/wubl-linux-x64/wubl` |
+| macOS arm64 | Xcode command line tools | `apps/desktop/dist/wubl-darwin-arm64/wubl.app` |
+| Windows x64 | Visual Studio C++ Build Tools, Windows SDK, Rust MSVC toolchain | `apps/desktop/dist/wubl-win32-x64/wubl.exe` |
 
 On Ubuntu 24.04, install `build-essential pkg-config libasound2-dev libgtk-3-0t64 libnss3`. For a headless test, add `xvfb xauth` and use the workflow's Xvfb command.
 
@@ -22,19 +22,19 @@ pnpm desktop
 
 The build installs the separately locked Electron packaging tools in `apps/desktop`, builds the web app, compiles Rust and packages for the current host. Rebuild after changing either half. The regular `pnpm dev`, `pnpm build` and Bunny deployment remain web only.
 
-**Ubuntu sandbox** · [Ubuntu 24.04 restricts user namespaces](https://documentation.ubuntu.com/release-notes/24.04/#unprivileged-user-namespace-restrictions). On a system enforcing that policy, Chromium may refuse to start an unpacked app. Ask the administrator to install a profile for the exact trusted Wubl executable. For example, for an administrator-owned installation under `/opt/wubl`, use the following as `/etc/apparmor.d/wubl` and load it with `sudo apparmor_parser -r /etc/apparmor.d/wubl`. Adapt the full path to the executable location. Avoid wildcard paths and keep Chromium sandboxing enabled.
+**Ubuntu sandbox** · [Ubuntu 24.04 restricts user namespaces](https://documentation.ubuntu.com/release-notes/24.04/#unprivileged-user-namespace-restrictions). On a system enforcing that policy, Chromium may refuse to start an unpacked app. Ask the administrator to install a profile for the exact trusted wubl executable. For example, for an administrator-owned installation under `/opt/wubl`, use the following as `/etc/apparmor.d/wubl` and load it with `sudo apparmor_parser -r /etc/apparmor.d/wubl`. Adapt the full path to the executable location. Avoid wildcard paths and keep Chromium sandboxing enabled.
 
 ```text
 abi <abi/4.0>,
 include <tunables/global>
-profile wubl "/opt/wubl/Wubl" flags=(unconfined) {
+profile wubl "/opt/wubl/wubl" flags=(unconfined) {
   userns,
 }
 ```
 
 **Audio** · Press Space in the demo. Check the NATIVE indicator and hover for the selected driver. The app opens the default system output and listens to MIDI note inputs. The operating system controls the output buffer. Connect a microphone only when needed and arm live input explicitly. The desktop app asks before opening it. Stop capture in the same control. Live sidechains feed the selected sandboxed modules, so only arm input for modules you trust.
 
-**Projects** · The app remembers the first available loopback port to preserve IndexedDB autosaves and local layouts. It refuses to open another process's server if the saved port is occupied. Close that listener and retry. Web and desktop profiles are independent. Use FILE → Save and Open to move projects. The sample rate inside Wubl stays at 48 kHz. Device-rate conversion uses linear interpolation.
+**Projects** · The app remembers the first available loopback port to preserve IndexedDB autosaves and local layouts. It refuses to open another process's server if the saved port is occupied. Close that listener and retry. Web and desktop profiles are independent. Use FILE → Save and Open to move projects. The sample rate inside wubl stays at 48 kHz. Device-rate conversion uses linear interpolation.
 
 **Recovery** · A device or helper failure leaves editing and file export available. Save any pending changes and click AUDIO OFF · RETRY to reload the studio after restoring the default output. A simulation runs only when explicitly selected by the test harness and is labeled TEST CLOCK.
 

@@ -22,7 +22,7 @@ async function serve(root, profile) {
     }
   }
   collect('');
-  if (!files.has('/index.html')) throw new Error('Missing Wubl studio build');
+  if (!files.has('/index.html')) throw new Error('Missing wubl studio build');
   const portFile = join(profile, 'studio-port');
   let port = 0;
   try {

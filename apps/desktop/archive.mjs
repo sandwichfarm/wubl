@@ -38,7 +38,7 @@ if(process.argv.includes('--manifest')){
   rmSync(bundle,{force:true});
   // Launch the extracted application from a path with spaces. Preserve the local build.
   assert.ok(!process.argv.includes('--unpacked'));
-  if(platform==='macos')run('ditto',['-c','-k','--sequesterRsrc','--keepParent',join(name,'Wubl.app'),bundle]);
+  if(platform==='macos')run('ditto',['-c','-k','--sequesterRsrc','--keepParent',join(name,'wubl.app'),bundle]);
   if(platform==='linux')run('tar',['-czf',bundle,name]);
   if(platform==='windows')run('tar',['-a','-cf',bundle,name]);
   assert.ok(statSync(bundle).size>0);
@@ -47,7 +47,7 @@ if(process.argv.includes('--manifest')){
   const target=join(unpacked,name);
   if(platform==='macos'){
     run('ditto',['-x','-k',bundle,target]);
-    run('codesign',['--verify','--deep','--strict',join(target,'Wubl.app')]);
+    run('codesign',['--verify','--deep','--strict',join(target,'wubl.app')]);
   }else run('tar',['-xf',bundle,'-C','verified bundle']);
   verify(join(target,relative(dir,resources)));
   console.log(archive,studio);

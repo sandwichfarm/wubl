@@ -42,7 +42,7 @@ sha256sum -c SHA256SUMS --ignore-missing
 
 \`OK\` (or \`True\`) means the file is the one this release built. Each archive also has a build provenance attestation: \`gh attestation verify wubl-macos-arm64.zip --repo ${REPO}\`.
 
-The apps are not signed by a publisher or notarized yet. On macOS, unzip and move \`Wubl.app\` to Applications, then run \`xattr -dr com.apple.quarantine /Applications/Wubl.app\` once (or open it, then allow it under System Settings → Privacy & Security → **Open Anyway**). On Windows, SmartScreen asks first: **More info → Run anyway**.
+The apps are not signed by a publisher or notarized yet. On macOS, unzip and move \`wubl.app\` to Applications, then run \`xattr -dr com.apple.quarantine /Applications/wubl.app\` once (or open it, then allow it under System Settings → Privacy & Security → **Open Anyway**). On Windows, SmartScreen asks first: **More info → Run anyway**.
 
 ## Packages
 

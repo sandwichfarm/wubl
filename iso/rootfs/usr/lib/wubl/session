@@ -58,7 +58,7 @@ studio() {
 	# WLR_RENDERER_ALLOW_SOFTWARE: machines whose GPU has no driver here (and virtual machines)
 	# still get a picture, drawn by the CPU; everything else renders on the GPU.
 	XDG_SESSION_TYPE=wayland ELECTRON_OZONE_PLATFORM_HINT=wayland WLR_RENDERER_ALLOW_SOFTWARE=1 \
-		cage -d -s -- /opt/wubl/Wubl --ozone-platform=wayland --force-device-scale-factor="$(scale)" \
+		cage -d -s -- /opt/wubl/wubl --ozone-platform=wayland --force-device-scale-factor="$(scale)" \
 		> ~/.cache/wubl.log 2>&1
 }
 

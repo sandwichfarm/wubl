@@ -144,7 +144,7 @@ pub fn midi(pipes: Arc<Pipes>) {
         let mut open = Vec::new();
         let mut names = Vec::new();
         loop {
-            let Ok(input) = MidiInput::new("Wubl") else {
+            let Ok(input) = MidiInput::new("wubl") else {
                 return;
             };
             let ports = input.ports();
@@ -155,14 +155,14 @@ pub fn midi(pipes: Arc<Pipes>) {
             if current != names {
                 open.clear();
                 for port in ports {
-                    let Ok(conn) = MidiInput::new("Wubl") else {
+                    let Ok(conn) = MidiInput::new("wubl") else {
                         continue;
                     };
                     let p = pipes.clone();
                     let mut anchor = None;
                     if let Ok(c) = conn.connect(
                         &port,
-                        "Wubl notes",
+                        "wubl notes",
                         move |stamp, msg, _| {
                             if msg.len() != 3 || !matches!(msg[0] & 0xf0, 0x80 | 0x90) {
                                 return;

@@ -30,7 +30,7 @@ describe('inputProblem', () => {
   it('the desktop app: Cancel, the system refusing, no device, anything else', () => {
     const ipc = (m: string) => `Error invoking remote method 'audio:input': Error: ${m}`;
     expect(inputProblem('Error', ipc('Microphone access declined'), desktop).kind).toBe('declined');
-    expect(inputProblem('Error', ipc('Microphone permission denied'), desktop).fix).toContain('turn on Wubl');
+    expect(inputProblem('Error', ipc('Microphone permission denied'), desktop).fix).toContain('turn on wubl');
     expect(inputProblem('Error', ipc('No default microphone'), desktop).kind).toBe('missing');
     const other = inputProblem('Error', ipc('Audio closed'), desktop);
     expect(other.kind).toBe('failed');

@@ -5,11 +5,11 @@ Select a track, add **torus** from Instruments, then open **UI** on the device c
 - Drop a **Sphere**, **Prism** or **Cube** into the ring. Drag the ring to spin it. Drag a shape onto a triangle to pin a note and tap **Drop** to release it.
 - Select a numbered shape to change its voice, size or volume. Tap its number again to mute it. The triangle slider sets the grid density. The three Chord buttons choose a single note, a minor third or a minor triad.
 - Try **Presets → Aurora Vortex** for a seven-shape scene. Open **i → Advanced** to change concert pitch or drag the three EQ bands over the live spectrum.
-- Save personal presets with the project. Click back into the studio to return keyboard focus to Wubl.
+- Save personal presets with the project. Click back into the studio to return keyboard focus to wubl.
 
-[Watch the stage in Wubl with stereo audio](../../docs/screenshots/torus.mp4)
+[Watch the stage in wubl with stereo audio](../../docs/screenshots/torus.mp4)
 
-![Aurora Vortex in the Wubl device window](../../docs/screenshots/torus-stage.png)
+![Aurora Vortex in the wubl device window](../../docs/screenshots/torus-stage.png)
 
 ## Record or program a loop
 
@@ -26,7 +26,7 @@ Select a Torus clip in **Groove**. Open **Steps** or **Tracker** in the bottom p
 | Free | Bodies keep moving. Events repeat and each new entry gives an existing body another push. |
 | Once | Bodies keep moving. The sequence of shape, snapshot and motion events plays only on the first pass. |
 
-With **Once**, the editor shows **Motion only** after the first pass. Try switching a Sphere from Glass to Bell on the stage. It will keep the new voice across loop boundaries. Relaunch the clip to hear the original sequence again. Pitched notes still loop. On the timeline, each new region starts its own pass. Older versions of Wubl open these clips in Free mode.
+With **Once**, the editor shows **Motion only** after the first pass. Try switching a Sphere from Glass to Bell on the stage. It will keep the new voice across loop boundaries. Relaunch the clip to hear the original sequence again. Pitched notes still loop. On the timeline, each new region starts its own pass. Older versions of wubl open these clips in Free mode.
 
 **Capture** inserts the current ring and all its shapes at the selected step. Select a snapshot member to edit its voice, size, volume, pin, mute, entry angles and velocity. Changing an angle replaces the saved position with a point on the ring. **Ring Setup** changes the starting conditions and **Motion** sets new ones partway through a loop.
 
@@ -42,7 +42,7 @@ The live stage uses [Max Infeld’s Music Torus Instrument at 7602b3c](https://g
 
 The stage needs WebGL 2. Software renderers use a reduced resolution and frame rate to leave time for audio. Torus starts the visual simulation on first display and keeps the sound running when the window closes.
 
-The stage feeds 48 kHz stereo from the final ceiling gain into Wubl. The sandbox disallows worklets, so a ScriptProcessorNode copies blocks into a bounded buffer and emits silence to its own destination. The studio pulls those blocks through the track effects, mixer and master output.
+The stage feeds 48 kHz stereo from the final ceiling gain into wubl. The sandbox disallows worklets, so a ScriptProcessorNode copies blocks into a bounded buffer and emits silence to its own destination. The studio pulls those blocks through the track effects, mixer and master output.
 
 Sequenced performances use a Rapier world clocked by the audio renderer at 120 Hz, independent of the display frame rate. Continuous stage gestures are sampled about every 80 ms and on release. The clip stores actions and starting conditions. Replaying a take can differ from the original live gesture, especially after changing tempo.
 

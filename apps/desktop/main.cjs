@@ -38,7 +38,7 @@ async function open() {
   const url = server.origin + '/';
   win = new BrowserWindow({
     show:process.env.WUBL_TEST_HIDDEN !== '1',
-    title:'Wubl',width:1440,height:900,useContentSize:true,backgroundColor:'#0a0a0c',autoHideMenuBar:true,
+    title:'wubl',icon:join(__dirname,'icon.png'),width:1440,height:900,useContentSize:true,backgroundColor:'#0a0a0c',autoHideMenuBar:true,
     webPreferences:{
       preload:join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false,
       nodeIntegrationInSubFrames:false,webviewTag:false,webSecurity:true,backgroundThrottling:false,
@@ -164,7 +164,7 @@ else {
     ]));
     return open();
   }).catch(e => {
-    dialog.showErrorBox('Wubl could not start',e.code === 'EADDRINUSE' ?
+    dialog.showErrorBox('wubl could not start',e.code === 'EADDRINUSE' ?
       'The saved local studio port is busy. Close the other listener and retry to keep access to your projects.' : e.message);
     app.quit();
   });

@@ -42,8 +42,8 @@ RUN cd /opt/wubl \
  && find locales -name '*.pak' ! -name 'en-US.pak' -delete \
  && chmod -R a+rX . \
  && chmod 4755 chrome-sandbox \
- && ln -s /opt/wubl/Wubl /usr/local/bin/wubl-studio \
- && missing=$(ldd Wubl resources/wubl-audio | grep 'not found' || true) \
+ && ln -s /opt/wubl/wubl /usr/local/bin/wubl-studio \
+ && missing=$(ldd wubl resources/wubl-audio | grep 'not found' || true) \
  && { [ -z "$missing" ] || { echo "missing libraries: $missing"; exit 1; }; }
 
 COPY rootfs/ /
