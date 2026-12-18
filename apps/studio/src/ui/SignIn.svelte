@@ -138,7 +138,7 @@
     </div>
     {#if account.locked}
       <form class="unlock" onsubmit={(e) => { e.preventDefault(); void attempt(() => unlock(passphrase)).then(() => (passphrase = '')); }}>
-        <label class="lb" for="nostr-unlock">Passphrase to unlock this key</label>
+        <label class="lb" for="nostr-unlock">{account.lockedBy === 'keys' ? 'Keys passphrase, to unlock every key on this computer' : 'Passphrase to unlock this key'}</label>
         <div class="line">
           <input id="nostr-unlock" type="password" autocomplete="current-password" bind:value={passphrase} data-nostr-unlock-input />
           <button class="go" type="submit" disabled={!passphrase} data-nostr-unlock>UNLOCK</button>

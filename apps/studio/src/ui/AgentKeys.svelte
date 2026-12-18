@@ -14,6 +14,9 @@
   let next = $state('');
   let done = $state('');
   const stop = (e: KeyboardEvent) => e.stopPropagation();
+  /** What this computer's keystore is called. */
+  const KEYSTORE = /Mac/i.test(navigator.platform) ? 'the macOS Keychain' : /Win/i.test(navigator.platform) ? 'Windows data protection (DPAPI)' : 'the Secret Service keyring';
+  const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
   const LOCKS: [LockAfter, string][] = [['tab', 'TAB CLOSES'], ['15m', '15 MIN'], ['1h', '1 H']];
 
   /** A rough strength: length and character classes, 0..1. */
@@ -49,11 +52,42 @@
     </div>
   {:else}
     <div class="ptop"><button class="bk" aria-label="Back" onclick={() => (a.view = 'connections')}>←</button>KEYS</div>
+    {#if a.vaultOpening}
+    <div class="sec"><p class="note">Opening your keys…</p></div>
+    {:else if a.vaultMode === 'keystore'}
+    <div class="sec" data-vault-keystore>
+      {#if a.moved}
+        <div class="warn g" data-moved><b>Your keys moved into this computer's keystore.</b>
+          {#if a.moved.passphrase}Everything your passphrase protected is now sealed by {KEYSTORE}. The passphrase is no longer needed and is not kept.{/if}
+          {#if a.moved.plain}{plural(a.moved.plain, 'key')} that {a.moved.plain === 1 ? 'was' : 'were'} stored unencrypted {a.moved.plain === 1 ? 'is' : 'are'} now sealed too.{/if}
+          <button class="lnk" onclick={() => (a.moved = null)}>OK</button></div>
+      {/if}
+      {#if a.vaultState === 'unlocked'}
+        <div class="warn g"><b>Sealed by this computer's keystore.</b> {plural(a.sealedCount, 'secret')}. Nothing to type: wubl opens them when it starts.</div>
+      {:else}
+        <div class="warn p" data-keystore-unavailable><b>Your keys can't be opened.</b> {a.vaultUnavailable ?? 'This computer’s keystore gave no key'}. If your keyring is locked, unlock it and restart wubl. If the key is gone for good, reset: you paste your keys again.</div>
+      {/if}
+      <p class="note"><b>One place for every secret:</b> API keys, the ChatGPT sign-in, sound provider keys and a nostr key kept on this computer.</p>
+      <p class="note"><b>Each secret</b> is sealed with AES-256-GCM under one 256-bit vault key, bound to what it belongs to.</p>
+      <p class="note"><b>The vault key</b> is sealed by {KEYSTORE} and kept in a file only you can read. Only wubl on this computer, signed in as you, can unseal it.</p>
+      <p class="note"><b>No passphrase:</b> there is nothing to remember, type or lose. Without a system keystore wubl asks for one passphrase instead, for all of the same secrets.</p>
+      <p class="note"><b>In memory:</b> secrets are read just before each request. They never go into projects, exports, history, conversations or tool results.</p>
+      <p class="note"><b>Not covered:</b> other software running as you that can ask the keystore, and a copy of this computer's profile on another machine (the key does not travel).</p>
+      <div class="acts">
+        <button class="btn danger" data-reset onclick={() => (mode = mode === 'reset' ? '' : 'reset')}>RESET KEYS</button>
+      </div>
+      {#if mode === 'reset'}
+        <div class="warn p"><b>Reset keys?</b> Deletes every sealed secret: API keys, sign-ins and a nostr key kept on this computer. Connections, models and conversations stay; you paste the keys again.
+          <span class="acts end"><button class="btn" onclick={() => (mode = '')}>CANCEL</button><button class="btn danger" data-reset-yes onclick={() => { a.reset(); mode = ''; a.view = 'connections'; }}>RESET KEYS</button></span></div>
+      {/if}
+    </div>
+    {:else}
     <div class="sec" data-vault-keys>
+      {#if a.vaultMoving}<div class="warn" data-moving>This computer has a system keystore. Unlock once more and your keys move there: wubl never asks for the passphrase again.</div>{/if}
       {#if a.vaultState === 'off'}
         <div class="warn">Keys are stored unencrypted. <button class="btn" onclick={() => (a.view = 'setup')}>PROTECT KEYS</button></div>
       {:else}
-        <div class="warn" class:g={a.vaultState === 'unlocked'}><b>Encrypted · {a.vaultState === 'unlocked' ? 'unlocked for this session' : 'locked'}.</b> {a.connections.filter((c) => c.secret).length} keys{a.passkeys ? `, ${a.passkeys} passkey${a.passkeys === 1 ? '' : 's'}` : ''}.</div>
+        <div class="warn" class:g={a.vaultState === 'unlocked'}><b>Encrypted · {a.vaultState === 'unlocked' ? 'unlocked for this session' : 'locked'}.</b> {a.sealedCount} secrets{a.passkeys ? `, ${a.passkeys} passkey${a.passkeys === 1 ? '' : 's'}` : ''}.</div>
         {#if a.vaultState === 'unlocked'}<div class="kv"><span>LOCK</span><button class="btn" onclick={() => a.lock()}>LOCK NOW</button></div>{/if}
         <div class="kv"><span>LOCK AFTER</span><span class="seg">{#each LOCKS as [v, l] (v)}<button class:on={a.lockAfter === v} onclick={() => a.setLockAfter(v)}>{l}</button>{/each}</span></div>
       {/if}
@@ -76,13 +110,14 @@
           <label class="kv"><span>NEW</span><input type="password" bind:value={next} onkeydown={stop} /></label>
           <div class="kv"><span></span><button class="btn wh" disabled={!old || next.length < 8 || a.vaultBusy} onclick={() => run(() => a.changePassphrase(old, next), 'Passphrase changed.')}>CHANGE</button></div>
         {:else if mode === 'reset'}
-          <div class="warn p"><b>Reset keys?</b> Deletes the encrypted keys. Connections, models and conversations stay; you paste the keys again.
+          <div class="warn p"><b>Reset keys?</b> Deletes the encrypted keys, sign-ins and a nostr key kept on this computer. Connections, models and conversations stay; you paste the keys again.
             <span class="acts end"><button class="btn" onclick={() => (mode = '')}>CANCEL</button><button class="btn danger" data-reset-yes onclick={() => { a.reset(); mode = ''; a.view = 'connections'; }}>RESET KEYS</button></span></div>
         {/if}
         {#if a.vaultError}<p class="bad">{a.vaultError}</p>{/if}
         {#if done}<p class="okt">{done}</p>{/if}
       {/if}
     </div>
+    {/if}
   {/if}
 </div>
 

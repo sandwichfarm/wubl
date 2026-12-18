@@ -321,8 +321,8 @@ try {
   await step('sign-in dialog on desktop', async () => {
     const ctx = await newContext();
     await ctx.addInitScript(() => {
-      const keys = new Map();
-      window.wublKeys = { available: async () => true, save: async (p, s) => (keys.set(p, s), true), open: async (p) => keys.get(p) ?? null, remove: async (p) => keys.delete(p) };
+      let kept = null;
+      window.wublKeystore = { available: async () => true, save: async (k) => { kept = k; return true; }, open: async () => kept, remove: async () => { kept = null; return true; }, legacy: { open: async () => null, remove: async () => true } };
     });
     const page = await ctx.newPage(); watch(page); current = page;
     check('desktop: the studio boots', await boot(page));

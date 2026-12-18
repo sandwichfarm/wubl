@@ -24,7 +24,7 @@ export const AGENT = defineSection({
       label: 'Sub-agents may', help: 'change the tracks they are given, or only read', options: ['own', 'read'], default: 'own',
       labels: { own: 'OWN TRACKS', read: 'READ ONLY' }, store: field('wubl.agent.team', 'mode'), agent: 'read', context: '⑂ TEAM',
     }),
-    keys: link({ label: 'Key vault', help: 'API keys, sealed with a passphrase on this machine', button: 'KEYS', keywords: ['passphrase', 'api key'] }),
+    keys: link({ label: 'Key vault', help: 'API keys, sign-ins and a nostr key, sealed by this computer’s keystore or a passphrase', button: 'KEYS', keywords: ['passphrase', 'api key', 'keystore', 'keychain', 'secrets'] }),
     connections: link({ label: 'Connections', help: 'providers, models and keys the agent can use', button: 'MANAGE', keywords: ['model', 'provider', 'openrouter', 'claude', 'chatgpt'] }),
   },
 });

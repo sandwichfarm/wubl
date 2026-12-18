@@ -2,18 +2,16 @@
  * The nostr account: a sigport session, its Signing and a NostrClient for the signed-in pubkey.
  * Everything heavy (sigport, applesauce, @wubl/nostr) loads on first use, so the header can import
  * this at startup without touching audio or boot time. The active account is remembered by sigport
- * in localStorage; a keystore account stores only its pubkey and reopens its secret on demand.
+ * in localStorage; a keystore account stores only its pubkey and reopens its secret from the studio's
+ * key vault (secrets.ts) on demand.
  */
 import type { Sigport, SigportState, Row, View } from '@sigport/core';
 import type { NostrClient, Settings, Signing, Review, ReviewDecision } from '@wubl/nostr';
-import type { KeyStore } from './signin.ts';
 import { profileOf, type Profile } from './profile.ts';
 import { setAddressRelays } from './address-relays.ts';
 
-declare global { interface Window { wublKeys?: KeyStore } }
-
 /** Desktop is detected like the agent bridge: by what its preload exposes. */
-export const isDesktop = (): boolean => typeof window !== 'undefined' && !!(window.wublAgent || window.wublKeys);
+export const isDesktop = (): boolean => typeof window !== 'undefined' && !!(window.wublAgent || window.wublKeystore);
 
 export type Method = 'extension' | 'passkey' | 'remote' | 'key' | 'readonly' | 'other';
 
@@ -30,6 +28,8 @@ export interface AccountState {
   readOnly: boolean;
   /** A passphrase key restored after reload signs only after unlock(passphrase). */
   locked: boolean;
+  /** What the unlock passphrase is: the key's own (an ncryptsec), or the one for every key kept on this computer. */
+  lockedBy: 'key' | 'keys' | null;
   desktop: boolean;
   /** Ranked rows for the dialog (sigport's plan): shown first, then others. */
   rows: Row[];
@@ -51,7 +51,7 @@ export interface AccountState {
 }
 
 export const account: AccountState = $state({
-  status: 'idle', pubkey: null, npub: null, method: null, methodLabel: '', readOnly: false, locked: false,
+  status: 'idle', pubkey: null, npub: null, method: null, methodLabel: '', readOnly: false, locked: false, lockedBy: null,
   desktop: false, rows: [], others: [], screen: { name: 'list' }, pairing: null, busy: false, error: null,
   profile: {}, writeRelays: [], servers: [], listsSettled: false, listsAnswered: [], follows: null,
 });
@@ -120,6 +120,7 @@ async function sync(s: Sigport, st: SigportState) {
   account.methodLabel = account.method ? (account.method === 'key' && type === 'wubl-keystore' ? 'key on this computer' : METHOD_LABEL[account.method]) : '';
   account.readOnly = account.method === 'readonly';
   account.locked = !!active && 'unlocked' in active && !(active as { unlocked: boolean }).unlocked;
+  account.lockedBy = account.locked ? (type === 'wubl-keystore' ? 'keys' : 'key') : null;
   if (changed && pubkey) void info();
 }
 
@@ -129,11 +130,20 @@ export function loadAccount(): Promise<Sigport> {
     account.status = 'loading';
     account.desktop = isDesktop();
     const { createSession } = await import('./signin.ts');
-    const s = await createSession({ desktop: account.desktop, keys: window.wublKeys ?? null, storage: localStorage });
+    // Desktop keeps a key in the studio's vault, opened by the system keystore before anything asks for it.
+    const secrets = account.desktop ? await import('../secrets.ts') : null;
+    await secrets?.startVault();
+    const keys = secrets?.nostrKeys() ?? null;
+    const s = await createSession({ desktop: account.desktop, keys, vault: secrets?.vault ?? null, storage: localStorage });
     session = s;
     s.subscribe(st => void sync(s, st));
+    // The vault can be unlocked from the agent panel too: a key waiting for it is no longer locked then.
+    keys?.subscribe(() => void sync(s, s.getState()));
     await sync(s, s.getState());
     await s.detect();
+    // A key the desktop app kept in its own file before moves into the vault now, not at the first signature.
+    const active = s.getState().active;
+    if (keys && active && (active.constructor as { type?: string }).type === 'wubl-keystore' && !keys.locked()) void keys.open(active.pubkey).catch(() => {});
     return s;
   })();
 }
@@ -173,10 +183,14 @@ export function back() { session?.back(); }
 export function dismissError() { session?.dismissError(); }
 export function viewOf(adapterId: string): View | undefined { return session?.viewOf(adapterId); }
 
-/** Unlock a restored passphrase key. */
+/** Unlock a restored passphrase key. On desktop an ncryptsec from before then moves into the studio's vault. */
 export async function unlock(passphrase: string) {
   const active = session?.getState().active as { unlock?: (p: string) => Promise<void> } | null | undefined;
   await active?.unlock?.(passphrase);
+  if (session && active && account.desktop) {
+    const [{ moveToVault }, secrets] = await Promise.all([import('./signin.ts'), import('../secrets.ts')]);
+    await moveToVault(session, active, passphrase, secrets.nostrKeys(), secrets.vault).catch(() => false);
+  }
   if (session) await sync(session, session.getState());
 }
 

@@ -74,7 +74,7 @@ export function installSettings(store: Store): void {
   settings.bind('agent.budget', { read: () => panel.budget, write: (v) => panel.setBudget(v as typeof panel.budget) });
   settings.bind('agent.team_max', { read: () => panel.team.max, write: (v) => panel.setTeam({ max: v as number }) });
   settings.bind('agent.team_mode', { read: () => panel.team.mode, write: (v) => panel.setTeam({ mode: v as 'own' | 'read' }) });
-  settings.bind('agent.keys', { run: () => showAgent('keys'), status: () => (panel.vaultState === 'off' ? (panel.skipVault ? 'skipped' : 'not set up') : panel.vaultState) });
+  settings.bind('agent.keys', { run: () => showAgent('keys'), status: () => (panel.vaultMode === 'keystore' ? (panel.vaultState === 'unlocked' ? 'system keystore' : 'unavailable') : panel.vaultState === 'off' ? (panel.skipVault ? 'skipped' : 'not set up') : panel.vaultState) });
   settings.bind('agent.connections', { run: () => showAgent('connections'), status: () => `${panel.connections.length} connection${panel.connections.length === 1 ? '' : 's'}` });
 
   // ---- connect

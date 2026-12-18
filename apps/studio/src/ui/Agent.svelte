@@ -71,7 +71,7 @@
   ];
 
   // First run with keys from before connections: offer to protect them.
-  $effect(() => { if (a.migrated && a.vaultState === 'off' && !a.skipVault && a.view === 'chat') a.view = 'setup'; });
+  $effect(() => { if (a.migrated && a.vaultState === 'off' && !a.vaultOpening && !a.skipVault && a.view === 'chat') a.view = 'setup'; });
   /**
    * Follow the conversation while the reader is at the bottom of the log (scrolling up to read stops it; sending
    * starts it again). When a turn ends, stay at the bottom only as far as the top of its last reply: a long reply,
@@ -343,7 +343,9 @@
       <span class="ti" data-conv-title title="Double-click to rename" ondblclick={() => { if (conv.entries.length) renaming = true; }} role="heading" aria-level="2">{title}</span>
     {/if}
     {#if busy}<span class="eq sm" data-busy title="The agent is working" aria-label="The agent is working"><i></i><i></i><i></i></span>{/if}
-    {#if a.vaultState === 'unlocked'}<button class="lock open" title="Keys unlocked for this session" data-lock-menu onclick={lockMenu}>🔓</button>
+    {#if a.vaultOpening}<!-- the system keystore is being asked -->
+    {:else if a.vaultMode === 'keystore' && a.vaultState === 'unlocked'}<button class="lock open" title="Keys are kept by this computer's keystore" data-keystore onclick={() => (a.view = 'keys')}>🔑</button>
+    {:else if a.vaultState === 'unlocked'}<button class="lock open" title="Keys unlocked for this session" data-lock-menu onclick={lockMenu}>🔓</button>
     {:else if a.vaultState === 'locked'}<button class="lock shut" data-locked onclick={() => { a.view = 'chat'; queueMicrotask(() => document.querySelector<HTMLInputElement>('[data-unlock] input')?.focus()); }}>🔒 LOCKED</button>{/if}
     <button class="btn" data-conv-new onclick={() => a.newConversation()}>+ NEW</button>
   </div>
@@ -367,7 +369,7 @@
           {/each}
           {#if !a.connections.length}<p class="hint">Add a connection (a provider and its API key) to start. <button class="btn" data-conn-add onclick={() => a.newConnection()}>+ CONNECTION</button></p>
           {:else if blocked && blocked !== 'locked'}<p class="hint">{blocked} <button class="btn" onclick={() => active && a.edit(active.id)}>SET UP</button></p>{/if}
-          {#if a.unprotected && a.vaultState === 'off'}<p class="note">{a.unprotected} key{a.unprotected === 1 ? ' is' : 's are'} stored unencrypted in this {a.desktop ? 'app' : 'browser'}. <button class="btn" data-protect onclick={() => (a.view = 'setup')}>PROTECT KEYS</button></p>{/if}
+          {#if a.unprotected && a.vaultState === 'off' && !a.vaultOpening}<p class="note">{a.unprotected} key{a.unprotected === 1 ? ' is' : 's are'} stored unencrypted in this {a.desktop ? 'app' : 'browser'}. <button class="btn" data-protect onclick={() => (a.view = 'setup')}>PROTECT KEYS</button></p>{/if}
         </div>
       {/if}
       {#snippet meter(rs: RequestRecord[])}
@@ -495,10 +497,18 @@
           <p class="tnote">Sub-agents can't delegate further or approve paid sound. Off: the agent works alone, as today.</p>
         </div>
       {/if}
-      {#if blocked === 'locked'}
+      {#if blocked === 'locked' && a.vaultOpening}
+        <div class="warn unlock" data-opening><span>Opening your keys…</span></div>
+      {:else if blocked === 'locked' && a.vaultMode === 'keystore'}
+        <div class="warn unlock" data-keystore-unavailable>
+          <span><b>🔒 Your keys can't be opened.</b> {a.vaultUnavailable ?? 'This computer’s keystore gave no key'}. If your keyring is locked, unlock it and restart wubl.</span>
+          <span class="row"><button class="btn" onclick={() => (a.view = 'keys')}>KEYS</button>{#if fallback}<button class="lnk" onclick={() => pick(fallback)}>or switch to {fallback.name}</button>{/if}</span>
+        </div>
+      {:else if blocked === 'locked'}
         <div class="warn unlock" data-unlock>
-          <span><b>🔒 Keys are locked.</b> Unlock to send with {active?.name}.</span>
-          <span class="row"><input type="password" placeholder="passphrase" aria-label="Passphrase" bind:value={pass} autocomplete="current-password" onkeydown={(e) => { stop(e); if (e.key === 'Enter') void unlock(); }} onkeyup={stop} /><button class="btn wh" data-unlock-go disabled={!pass || a.vaultBusy} onclick={unlock}>{a.vaultBusy ? '…' : 'UNLOCK'}</button></span>
+          {#if a.vaultMoving}<span data-moving><b>🔒 One last time.</b> Enter your passphrase to move your keys into this computer's keystore. After that wubl never asks for it again.</span>
+          {:else}<span><b>🔒 Keys are locked.</b> Unlock to send with {active?.name}.</span>{/if}
+          <span class="row"><input type="password" placeholder="passphrase" aria-label="Passphrase" bind:value={pass} autocomplete="current-password" onkeydown={(e) => { stop(e); if (e.key === 'Enter') void unlock(); }} onkeyup={stop} /><button class="btn wh" data-unlock-go disabled={!pass || a.vaultBusy} onclick={unlock}>{a.vaultBusy ? '…' : a.vaultMoving ? 'UNLOCK AND MOVE' : 'UNLOCK'}</button></span>
           <span class="row">
             {#if a.passkeys && a.passkeyAvailable}<button class="btn" data-unlock-passkey onclick={() => void a.unlockWithPasskey()}>🔑 USE PASSKEY</button>{/if}
             {#if fallback}<button class="lnk" onclick={() => pick(fallback)}>or switch to {fallback.name}</button>{/if}

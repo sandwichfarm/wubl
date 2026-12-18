@@ -6,7 +6,7 @@
  * What lives where:
  *   commissions      localStorage `wubl.commissions` (briefs, ids, measurements; never credentials or audio)
  *   candidate audio  the sample store, marked `candidate` (hidden from the library until adopted)
- *   provider setup   localStorage `wubl.sound.providers`; keys sealed by the agent's key vault when it is on
+ *   provider setup   localStorage `wubl.sound.providers`; keys sealed by the studio's key vault (secrets.ts) when it is on
  *   settings         localStorage `wubl.sound` (policy.ts)
  *   the project      changes only through `map` (a keymap or a layer track): one undoable step, guarded like any edit
  */
@@ -22,8 +22,8 @@ import { render, type Range } from '../ears.ts';
 import type { Secret } from '../agent/connections.ts';
 import type { Vault } from '../agent/vault.ts';
 
-/** The agent's key vault, loaded lazily (the agent panel imports the tools, which import this file). */
-async function vaultOf(s: Store): Promise<Vault> { return (await import('../agent/state.svelte.ts')).agentPanel(s).vault; }
+/** The studio's key vault, loaded lazily (and opened by the system keystore first, where there is one). */
+async function vaultOf(_s: Store): Promise<Vault> { const m = await import('../secrets.ts'); await m.startVault(); return m.vault; }
 import { normaliseBrief, parseNote, BriefError, type SoundBrief } from './brief.ts';
 import { decodeDelivered } from './codec.ts';
 import { Commissions, SoundError, type Candidate, type Commission, type RefineMethod, type SoundEvent } from './jobs.ts';
@@ -77,6 +77,8 @@ export class SoundWork {
   constructor(private readonly s: Store) {
     this.settings = loadSettings();
     this.configs = read<ProviderConfig[]>(PROVIDERS, []);
+    // Keys kept as typed are sealed as soon as the vault is open (at once with the desktop's system keystore).
+    void this.protect().catch(() => {});
     this.buildProviders();
     this.jobs = new Commissions({
       providers: () => [this.procedural, ...this.remote, ...this.fromConnections],
@@ -147,6 +149,31 @@ export class SoundWork {
     }
     const next: ProviderConfig = { ...c, ...(secret ? { secret } : {}) };
     this.configs = [...this.configs.filter((x) => x.id !== c.id), next];
+    ls?.setItem(PROVIDERS, JSON.stringify(this.configs));
+    this.buildProviders();
+    this.version++;
+  }
+
+  /** How many provider keys the vault holds. */
+  get sealedCount(): number { return this.configs.filter((c) => c.secret && 'sealed' in c.secret).length; }
+
+  /** Seal every provider key still kept as typed (the vault was just opened). Resolves to how many were sealed. */
+  async protect(): Promise<number> {
+    if (!this.configs.some((c) => c.secret && 'plain' in c.secret)) return 0;
+    const v = await vaultOf(this.s);
+    const plain = this.configs.filter((c) => c.secret && 'plain' in c.secret);
+    if (!plain.length || v.state !== 'unlocked') return 0;
+    this.configs = await Promise.all(this.configs.map(async (c) => (c.secret && 'plain' in c.secret ? { ...c, secret: { sealed: await v.seal(`sound:${c.id}`, c.secret.plain) } } : c)));
+    ls?.setItem(PROVIDERS, JSON.stringify(this.configs));
+    this.buildProviders();
+    this.version++;
+    return plain.length;
+  }
+
+  /** The vault was reset: sealed provider keys cannot be opened any more. The providers stay, without keys. */
+  dropSealed(): void {
+    if (!this.configs.some((c) => c.secret && 'sealed' in c.secret)) return;
+    this.configs = this.configs.map((c) => (c.secret && 'sealed' in c.secret ? (({ secret: _, ...rest }) => rest)(c) : c));
     ls?.setItem(PROVIDERS, JSON.stringify(this.configs));
     this.buildProviders();
     this.version++;

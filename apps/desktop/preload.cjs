@@ -52,13 +52,19 @@ if (process.isMainFrame) {
     },
     apiAbort(id) { apiListeners.delete(id); return ipcRenderer.invoke('chatgpt:api-abort', id); },
   });
-  contextBridge.exposeInMainWorld('wublKeys', {
-    /** True when the OS keystore can seal a nostr key (not on Linux's basic_text backend). */
-    available() { return ipcRenderer.invoke('keys:available'); },
-    save(pubkey, secretHex) { return ipcRenderer.invoke('keys:save', pubkey, secretHex); },
-    /** The sealed secret for pubkey as hex, or null when none is kept. */
-    open(pubkey) { return ipcRenderer.invoke('keys:open', pubkey); },
-    remove(pubkey) { return ipcRenderer.invoke('keys:remove', pubkey); },
+  contextBridge.exposeInMainWorld('wublKeystore', {
+    /** True when the OS keystore can seal the studio's vault key (not on Linux's basic_text backend). */
+    available() { return ipcRenderer.invoke('keystore:available'); },
+    /** Keep the vault key: 32 bytes, base64. */
+    save(key) { return ipcRenderer.invoke('keystore:save', key); },
+    /** The vault key, or null when none is kept. */
+    open() { return ipcRenderer.invoke('keystore:open'); },
+    remove() { return ipcRenderer.invoke('keystore:remove'); },
+    /** Nostr keys kept one file per pubkey before the vault held them: read and removed, never written. */
+    legacy: {
+      open(pubkey) { return ipcRenderer.invoke('keystore:legacy-open', pubkey); },
+      remove(pubkey) { return ipcRenderer.invoke('keystore:legacy-remove', pubkey); },
+    },
   });
   contextBridge.exposeInMainWorld('wublEdit', {
     /** The window's own copy, cut, paste or select all, for the studio's right-click menu. */

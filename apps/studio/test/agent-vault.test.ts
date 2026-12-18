@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { b64, Vault, VaultError, type PasskeyAuthenticator, type VaultFile, type VaultStorage } from '../src/agent/vault.ts';
+import { b64, Vault, VaultError, type PasskeyAuthenticator, type PassphraseVaultFile, type SystemKeystore, type VaultFile, type VaultStorage } from '../src/agent/vault.ts';
+import { dropNostrKeys, nostrKeyCount, vaultKeys } from '../src/secrets.ts';
 import { blank, dropSealed, keyFor, migrate, sealAll, statusOf, type ConnectionsFile } from '../src/agent/connections.ts';
 
 // Small Argon2 parameters keep the tests fast; the studio uses 64 MiB, 3 passes.
@@ -148,5 +149,221 @@ describe('connections', () => {
     const dropped = dropSealed(sealed);
     expect(dropped.list[0]!.secret).toBeUndefined();
     expect(dropped.list).toHaveLength(2);
+  });
+});
+
+/** A stand-in system keystore: one kept key, as the desktop app's keystore.cjs keeps it. */
+function fakeSystem(o: { available?: boolean | Error; forgets?: boolean } = {}) {
+  const sys = {
+    kept: null as string | null,
+    saves: 0,
+    available: async () => { if (o.available instanceof Error) throw o.available; return o.available ?? true; },
+    save: async (k: string) => { sys.saves++; if (!o.forgets) sys.kept = k; return true; },
+    open: async () => sys.kept,
+    remove: async () => { sys.kept = null; return true; },
+  } satisfies SystemKeystore & { kept: string | null; saves: number };
+  return sys;
+}
+const memStorage = () => { const m = new Map<string, string>(); return { m, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }; };
+
+describe('system keystore', () => {
+  it('a new vault opens without a passphrase, and again after a restart', async () => {
+    const s = mem(), sys = fakeSystem();
+    const v = new Vault(s, FAST);
+    expect(v.state).toBe('off');
+    await v.start(sys);
+    expect(v.state).toBe('unlocked');
+    expect(v.mode).toBe('keystore');
+    expect(s.f).toEqual({ v: 2, keystore: true });
+    const sealed = await v.seal('c1', 'sk-ant-SECRET-1234');
+    expect(JSON.stringify(s.f) + JSON.stringify(sealed)).not.toContain(sys.kept!);
+    const again = new Vault(s, FAST);
+    expect(again.state).toBe('locked');
+    await again.start(sys);
+    expect(again.state).toBe('unlocked');
+    expect(await again.open('c1', sealed)).toBe('sk-ant-SECRET-1234');
+    expect(sys.saves).toBe(1);
+  });
+
+  it('a passphrase vault moves into the keystore at its next unlock; what it sealed still opens', async () => {
+    const s = mem();
+    const before = new Vault(s, FAST);
+    await before.setup('correct horse battery');
+    const sealed = await before.seal('c1', 'sk-old');
+    const sys = fakeSystem();
+    const v = new Vault(s, FAST);
+    await v.start(sys);
+    expect(v.state).toBe('locked');
+    expect(v.mode).toBe('passphrase');
+    expect(v.moving).toBe(true);
+    await expect(v.unlock('wrong passphrase')).rejects.toThrow(/wrong passphrase/);
+    expect(sys.kept).toBeNull();
+    expect((s.f as PassphraseVaultFile).wrapped).toBeTruthy();
+    await v.unlock('correct horse battery');
+    expect(v.mode).toBe('keystore');
+    expect(v.moved).toBe(true);
+    expect(v.moving).toBe(false);
+    expect(s.f).toEqual({ v: 2, keystore: true });
+    expect(await v.open('c1', sealed)).toBe('sk-old');
+    const restarted = new Vault(s, FAST);
+    await restarted.start(sys);
+    expect(restarted.state).toBe('unlocked');
+    expect(await restarted.open('c1', sealed)).toBe('sk-old');
+  });
+
+  it('a passkey unlock moves it too', async () => {
+    const s = mem(), auth = fakePasskey();
+    await new Vault(s, FAST).setup('correct horse battery', { passkey: auth });
+    const v = new Vault(s, FAST);
+    await v.start(fakeSystem());
+    await v.unlockWithPasskey(auth);
+    expect(v.mode).toBe('keystore');
+    expect(v.passkeys).toBe(0);
+  });
+
+  it('a keystore that does not keep the key leaves the passphrase vault as it was', async () => {
+    const s = mem();
+    await new Vault(s, FAST).setup('correct horse battery');
+    const v = new Vault(s, FAST);
+    await v.start(fakeSystem({ forgets: true }));
+    await v.unlock('correct horse battery');
+    expect(v.state).toBe('unlocked');
+    expect(v.mode).toBe('passphrase');
+    expect(v.moved).toBe(false);
+    expect((s.f as PassphraseVaultFile).wrapped).toBeTruthy();
+    // A new vault is not made on a keystore that cannot be trusted either.
+    const fresh = new Vault(mem(), FAST);
+    await fresh.start(fakeSystem({ forgets: true }));
+    expect(fresh.state).toBe('off');
+    expect(fresh.mode).toBe('passphrase');
+  });
+
+  it('without a usable keystore nothing changes: the passphrase vault, as in the browser', async () => {
+    for (const sys of [null, fakeSystem({ available: false }), fakeSystem({ available: new Error('ipc') })]) {
+      const s = mem(), v = new Vault(s, FAST);
+      await v.start(sys);
+      expect(v.state).toBe('off');
+      expect(v.mode).toBe('passphrase');
+      await v.setup('correct horse battery');
+      expect(v.moving).toBe(false);
+      expect((s.f as PassphraseVaultFile).v).toBe(1);
+      v.lock();
+      expect(v.state).toBe('locked');
+    }
+  });
+
+  it('has no lock and no passphrase', async () => {
+    const v = new Vault(mem(), FAST);
+    await v.start(fakeSystem());
+    v.lock();
+    expect(v.state).toBe('unlocked');
+    await expect(v.unlock('anything at all')).rejects.toThrow(/no passphrase/);
+    await expect(v.changePassphrase('a', 'long enough')).rejects.toThrow(/no passphrase/);
+    await expect(v.setup('correct horse battery')).rejects.toThrow(/already set up/);
+  });
+
+  it('the studio\'s storage was cleared but the keystore still has the key: the same key is used', async () => {
+    const s = mem(), sys = fakeSystem();
+    const v = new Vault(s, FAST);
+    await v.start(sys);
+    const sealed = await v.seal('c1:chatgpt-plan', 'tokens');
+    const kept = sys.kept;
+    const cleared = new Vault(mem(), FAST);
+    await cleared.start(sys);
+    expect(sys.kept).toBe(kept);
+    expect(await cleared.open('c1:chatgpt-plan', sealed)).toBe('tokens');
+  });
+
+  it('a keystore that lost the key says so; reset makes a new, empty vault', async () => {
+    const s = mem(), sys = fakeSystem();
+    const first = new Vault(s, FAST);
+    await first.start(sys);
+    const sealed = await first.seal('c1', 'k');
+    sys.kept = null;
+    const v = new Vault(s, FAST);
+    await v.start(sys);
+    expect(v.state).toBe('locked');
+    expect(v.mode).toBe('keystore');
+    expect(v.unavailable).toMatch(/no longer has the key/);
+    await v.reset();
+    expect(v.state).toBe('unlocked');
+    expect(v.unavailable).toBeNull();
+    await expect(v.open('c1', sealed)).rejects.toThrow(VaultError);
+    // The keystore itself is gone this session (a keyring that is not running): nothing is destroyed.
+    const away = new Vault(s, FAST);
+    await away.start(fakeSystem({ available: false }));
+    expect(away.state).toBe('locked');
+    expect(away.unavailable).toMatch(/not available/);
+  });
+
+  it('tells its listeners about every change', async () => {
+    const v = new Vault(mem(), FAST);
+    let n = 0;
+    const off = v.subscribe(() => n++);
+    await v.setup('correct horse battery');
+    v.lock();
+    await v.unlock('correct horse battery');
+    expect(n).toBe(3);
+    off();
+    v.lock();
+    expect(n).toBe(3);
+  });
+});
+
+describe('nostr keys in the vault', () => {
+  const PK = 'a'.repeat(64), SK = 'b'.repeat(64);
+  it('seals a key by pubkey, opens it, and removes it', async () => {
+    const v = new Vault(mem(), FAST), storage = memStorage();
+    await v.start(fakeSystem());
+    const keys = vaultKeys(v, storage);
+    expect(keys.locked()).toBe(false);
+    expect(await keys.open(PK)).toBeNull();
+    await keys.save(PK, SK);
+    expect([...storage.m.values()].join()).not.toContain(SK);
+    expect(nostrKeyCount(storage)).toBe(1);
+    expect(await keys.open(PK)).toBe(SK);
+    await keys.remove(PK);
+    expect(await keys.open(PK)).toBeNull();
+    expect(storage.m.size).toBe(0);
+    await expect(keys.save('../x', SK)).rejects.toThrow(/Invalid pubkey/);
+    await expect(keys.save(PK, 'nsec1abc')).rejects.toThrow(/Invalid secret/);
+  });
+
+  it('a key sealed for one pubkey cannot be opened as another', async () => {
+    const v = new Vault(mem(), FAST), storage = memStorage();
+    await v.start(fakeSystem());
+    const keys = vaultKeys(v, storage);
+    await keys.save(PK, SK);
+    const other = 'c'.repeat(64);
+    storage.setItem('wubl.vault.nostr', JSON.stringify({ [other]: JSON.parse(storage.getItem('wubl.vault.nostr')!)[PK] }));
+    await expect(keys.open(other)).rejects.toThrow(VaultError);
+  });
+
+  it('a key the desktop app kept in its own file moves in the first time it is opened', async () => {
+    const v = new Vault(mem(), FAST), storage = memStorage();
+    await v.start(fakeSystem());
+    const files = new Map([[PK, SK]]);
+    const legacy = { open: async (p: string) => files.get(p) ?? null, remove: async (p: string) => files.delete(p) };
+    const keys = vaultKeys(v, storage, legacy);
+    expect(await keys.open(PK)).toBe(SK);
+    expect(files.size).toBe(0);
+    expect(nostrKeyCount(storage)).toBe(1);
+    expect(await vaultKeys(v, storage).open(PK)).toBe(SK);
+  });
+
+  it('with a passphrase vault the keys are locked until it is unlocked; a reset drops them', async () => {
+    const v = new Vault(mem(), FAST), storage = memStorage();
+    const keys = vaultKeys(v, storage);
+    expect(keys.locked()).toBe(true);
+    await v.setup('correct horse battery');
+    await keys.save(PK, SK);
+    v.lock();
+    expect(keys.locked()).toBe(true);
+    await expect(keys.open(PK)).rejects.toThrow(/locked/);
+    await expect(keys.unlock('wrong passphrase')).rejects.toThrow(/wrong passphrase/);
+    await keys.unlock('correct horse battery');
+    expect(await keys.open(PK)).toBe(SK);
+    dropNostrKeys(storage);
+    expect(await keys.open(PK)).toBeNull();
   });
 });

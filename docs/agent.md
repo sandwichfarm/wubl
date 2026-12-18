@@ -38,8 +38,9 @@ open-source, locally hosted apps. It sits beside the API-key **ChatGPT** provide
   account and workspace, name the app and allow plan usage. The reply comes back to the app on `127.0.0.1`
   (port 1455, or another free port). The first sign-in registers wubl with your account (an `oaiapp_…` client id,
   bound to that account and workspace); later sign-ins reuse it.
-- **Keys first:** the sign-in is encrypted with your other keys (the passphrase, or a passkey), and the desktop app
-  keeps the encrypted record in a file only your user can read. Tokens never go into the page's storage.
+- **Keys first:** the sign-in is encrypted with your other keys (sealed by this computer's keystore, or by the keys
+  passphrase where there is none), and the desktop app keeps the encrypted record in a file only your user can read.
+  Tokens never go into the page's storage.
 - **Models:** the MODEL list is your account's catalog (`GET /v1/models`). It is not a promise of access: a model is
   confirmed when a reply completes.
 - **Requests:** `POST /v1/responses`, streamed, with nothing stored at OpenAI (`store: false`), so the whole
@@ -89,7 +90,32 @@ The first time keys exist, the view offers to protect them (**SKIP** keeps them 
 - **Forgot the passphrase:** **RESET KEYS** deletes only the sealed keys. Connections, models and conversations stay.
 - **Not protected:** code that runs inside the page while it is unlocked, such as a malicious extension.
 
-The desktop app uses the same code in its window.
+### Keys on desktop: the system keystore, nothing to type
+
+The desktop app keeps every secret the same way: API keys, the ChatGPT sign-in, sound provider keys and a nostr key
+kept on this computer are all sealed under the one vault key (`apps/studio/src/secrets.ts`). Only how that key is
+kept differs:
+
+- **With a system keystore** (the macOS Keychain, Windows DPAPI, the Secret Service on Linux): the keystore seals the
+  vault key (Electron `safeStorage`, `apps/desktop/keystore.cjs`), in a file only your user can read. The vault opens
+  when the app starts. There is no passphrase, no lock and no setup page.
+- **Without one** (Linux with no keyring: `safeStorage`'s `basic_text` backend is a fixed password, so it does not
+  count): one passphrase, as in the browser, for all of the same secrets. Signing in with a key on this computer
+  sets it up or unlocks it; unlocking in the agent panel unlocks the nostr key too.
+
+What existed before moves in on its own:
+
+| Before | What happens |
+| --- | --- |
+| Keys stored unencrypted (**SKIP**) | Sealed at the next start. **KEYS** says so once. |
+| A passphrase vault | Asked for the passphrase one last time. The vault key is sealed in the keystore, read back, and only then is the passphrase wrap removed. Nothing is re-encrypted: every sealed secret stays valid. |
+| A nostr key in the app's own keystore file (`nostr-keys/<pubkey>`) | Sealed into the vault the first time the account loads; the old file is removed. |
+| A nostr key as an ncryptsec (no keystore at the time) | Moves into the vault when it is next unlocked with its passphrase. |
+| A forgotten passphrase | **RESET KEYS**, as before. A new keystore vault is ready at once. |
+
+If the keystore no longer has the key (a deleted Keychain entry, a profile copied to another computer), the app says
+so instead of asking for a passphrase, and **RESET KEYS** starts again. **RESET KEYS** deletes every sealed secret,
+a nostr key kept on this computer included: keep a copy of an nsec you care about.
 
 ### Conversations
 
@@ -212,10 +238,15 @@ key and makes no network requests. It covers:
     earlier context with the key opened from the vault;
   - Lock now works;
   - past a 10 MB budget, the oldest unpinned conversation is cleared.
+- `tests/e2e/keystore.mjs`: the desktop's system keystore against a stand-in bridge: a key saved and reopened with
+  nothing typed, unencrypted keys and a passphrase vault moving in, a nostr key in the same vault, one passphrase
+  for everything without a keystore, a lost key, and the browser unchanged.
 - `tests/e2e/agent-passkey.mjs`: unlocking with a passkey, against Chromium's virtual WebAuthn authenticator with
   PRF.
 - `apps/studio/test/agent-vault.test.ts` and `agent-conversations.test.ts` (unit) cover:
   - the vault: sealing, binding to a connection, lock and unlock, passphrase change, passkeys, reset;
+  - the system keystore: a new vault with nothing to type, a passphrase vault moving in at its next unlock, a
+    keystore that fails or loses the key, and nostr keys in the vault;
   - migration and connection status;
   - history conversion both ways;
   - clearing by budget, by quota and by the storage estimate.

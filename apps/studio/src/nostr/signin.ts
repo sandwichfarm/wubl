@@ -1,10 +1,13 @@
 /**
  * Sign-in plumbing for the account (account.svelte.ts loads this lazily): which sigport adapters this
- * runtime offers, the "key on this device" adapter (OS keystore on desktop, passphrase-sealed ncryptsec
- * otherwise) and the keystore account type, which persists only the pubkey and reopens its secret
- * through the desktop main process.
+ * runtime offers, the "key on this device" adapter and the keystore account type, which persists only
+ * the pubkey and reopens its secret from the studio's key vault (secrets.ts).
+ *
+ * On desktop a key is kept like every other secret of the studio: sealed by the vault, whose key the
+ * system keystore holds (nothing to type) or, without a keystore, the one keys passphrase unwraps.
+ * In the browser it is a passphrase-sealed ncryptsec, as before.
  */
-import { defineAdapter, planSignIn, probeRelay, type Adapter, type Plan, type Detected, type Sigport, type StorageLike } from '@sigport/core';
+import { defineAdapter, planSignIn, probeRelay, type Adapter, type Plan, type Detected, type Sigport, type StorageLike, type View } from '@sigport/core';
 import { signIn } from '@wubl/nostr/sigport';
 import { extension } from '@sigport/core/adapters/extension';
 import { passkey } from '@sigport/core/adapters/passkey';
@@ -17,14 +20,10 @@ import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { decode } from 'nostr-tools/nip19';
 import { encrypt as seal, decrypt as unseal } from 'nostr-tools/nip49';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
+import type { KeyStore } from '../secrets.ts';
+import type { Vault } from '../agent/vault.ts';
 
-/** The desktop preload's sealed key store (apps/desktop/keystore.cjs). */
-export interface KeyStore {
-  available(): Promise<boolean>;
-  save(pubkey: string, secretHex: string): Promise<boolean>;
-  open(pubkey: string): Promise<string | null>;
-  remove(pubkey: string): Promise<boolean>;
-}
+export type { KeyStore };
 
 export const NAMESPACE = 'wubl:nostr:sigport';
 export const KEY_ADAPTER = 'key';
@@ -36,9 +35,9 @@ export function adapterIds(desktop: boolean): readonly string[] {
   return desktop ? DESKTOP_ADAPTERS : WEB_ADAPTERS;
 }
 
-/** A desktop with a real OS keystore seals the key there; anything else keeps it encrypted with a passphrase. */
-export function keyMode(desktop: boolean, keystoreAvailable: boolean): 'keystore' | 'passphrase' {
-  return desktop && keystoreAvailable ? 'keystore' : 'passphrase';
+/** The desktop keeps the key in the studio's vault with every other secret; the browser keeps an ncryptsec. */
+export function keyMode(desktop: boolean, vault: boolean): 'vault' | 'ncryptsec' {
+  return desktop && vault ? 'vault' : 'ncryptsec';
 }
 
 /** A pasted nsec or 64-hex secret as bytes; empty input generates a new key. ncryptsec needs `password`. */
@@ -60,18 +59,23 @@ export function readSecret(input: string, password = ''): Uint8Array {
 const MIN_PASSPHRASE = 8;
 
 /**
- * A key sealed by the OS keystore. toJSON keeps only the pubkey; the secret is opened from the
- * keystore on the first signature after a reload and held in memory until sign-out.
+ * A key sealed by the studio's vault. toJSON keeps only the pubkey; the secret is opened from the
+ * vault on the first signature after a reload and held in memory until sign-out. With a passphrase
+ * vault it is `unlocked` only once the vault is (`unlock` takes the keys passphrase).
  */
 export class KeystoreAccount<M = unknown> extends BaseAccount<PrivateKeySigner, Record<string, never>, M> {
   static readonly type = 'wubl-keystore';
   static keys: KeyStore | null = null;
 
+  private readonly store: KeyStore | null;
+  private readonly opened: () => boolean;
+
   constructor(pubkey: string, secret?: Uint8Array, keys: KeyStore | null = KeystoreAccount.keys) {
     let inner: PrivateKeySigner | null = secret ? new PrivateKeySigner(secret) : null;
     const open = async (): Promise<PrivateKeySigner> => {
       if (inner) return inner;
-      if (!keys) throw new Error('No system keystore here');
+      if (!keys) throw new Error('No key store here');
+      if (keys.locked()) throw new Error('Unlock your keys first');
       const hex = await keys.open(pubkey);
       if (!hex) throw new Error('This key is no longer on this computer');
       const s = new PrivateKeySigner(hexToBytes(hex));
@@ -91,6 +95,16 @@ export class KeystoreAccount<M = unknown> extends BaseAccount<PrivateKeySigner, 
       },
     };
     super(pubkey, lazy as unknown as PrivateKeySigner);
+    this.store = keys;
+    this.opened = () => inner !== null;
+  }
+
+  /** False while the vault that holds the secret is locked (a passphrase vault after a reload). */
+  get unlocked(): boolean { return this.opened() || !this.store?.locked(); }
+  /** Unlock the vault with the keys passphrase. */
+  async unlock(passphrase: string): Promise<void> {
+    if (!this.store) throw new Error('No key store here');
+    await this.store.unlock(passphrase);
   }
 
   override toJSON(): SerializedAccount<Record<string, never>, M> {
@@ -102,32 +116,89 @@ export class KeystoreAccount<M = unknown> extends BaseAccount<PrivateKeySigner, 
   }
 }
 
-/** "Key on this computer": sealed by the OS keystore, no passphrase. */
-export function keystoreKey(keys: KeyStore): Adapter {
+/**
+ * "Key on this computer": sealed by the studio's vault, with every other secret. With the system keystore nothing is
+ * asked. Without one the form also takes the keys passphrase: it sets the vault up, or unlocks it. A key remembered
+ * as an ncryptsec before (`PasswordAccount`) is still restored, and moves into the vault when it is unlocked.
+ */
+export function vaultKey(keys: KeyStore, vault: Vault): Adapter {
   KeystoreAccount.keys = keys;
+  const keystore = () => vault.mode === 'keystore';
+  const keyField = { name: 'key', label: 'nsec or ncryptsec (empty for a new key)', type: 'password', mono: true, autocomplete: 'off' } as const;
+  const run = async ({ values }: { values: Readonly<Record<string, string>> }) => {
+    const key = (values.key ?? '').trim(), password = values.password ?? '';
+    const state = vault.state;
+    if (state === 'locked' && keystore()) throw new Error(`The keys on this computer cannot be opened: ${vault.unavailable ?? 'the keystore gave no key'}`);
+    if (state === 'off' && !key.startsWith('ncryptsec1')) {
+      if (password.length < MIN_PASSPHRASE) throw new Error(`Use at least ${MIN_PASSPHRASE} characters`);
+      if (password !== (values.confirm ?? '')) throw new Error('The passphrases differ');
+    }
+    const sk = readSecret(key, password);
+    if (state === 'off') await vault.setup(password);
+    else if (state === 'locked') await vault.unlock(password);
+    const pk = getPublicKey(sk);
+    await keys.save(pk, bytesToHex(sk));
+    return new KeystoreAccount(pk, sk, keys);
+  };
+  const view = (): View => {
+    const state = vault.state;
+    if (state === 'unlocked') return {
+      title: 'Key on this computer',
+      lede: keystore()
+        ? 'The key is sealed by this computer\'s keystore (Keychain, Windows DPAPI or the Secret Service), with your other keys. Leave it empty to make a new key.'
+        : 'The key is kept encrypted with your other keys, under your keys passphrase. Leave it empty to make a new key.',
+      fields: [keyField, { name: 'password', label: 'Passphrase (only for an ncryptsec)', type: 'password', autocomplete: 'off' }],
+      actions: [{ id: 'save', label: 'Keep and sign in', primary: true, run }],
+      note: keystore() ? 'Only this app on this computer can unseal it. Nothing to type when the app starts.' : 'Your keys are unlocked for this session.',
+    };
+    if (state === 'locked') return {
+      title: 'Key on this computer',
+      lede: keystore()
+        ? `The keys on this computer cannot be opened right now (${vault.unavailable ?? 'the keystore gave no key'}). See AGENT › KEYS.`
+        : 'The key is kept encrypted with your other keys. Unlock them with your keys passphrase. Leave the key empty to make a new one.',
+      fields: keystore() ? [] : [keyField, { name: 'password', label: 'Your keys passphrase', type: 'password', autocomplete: 'current-password' }],
+      actions: keystore() ? [] : [{ id: 'save', label: 'Unlock, keep and sign in', primary: true, needs: ['password'], run }],
+      note: 'One passphrase unlocks every key kept on this computer.',
+    };
+    return {
+      title: 'Key on this computer',
+      lede: 'This computer has no system keystore, so the key is kept encrypted with a passphrase. The same passphrase protects your API keys. Leave the key empty to make a new one.',
+      fields: [
+        keyField,
+        { name: 'password', label: `Passphrase (at least ${MIN_PASSPHRASE} characters)`, type: 'password', autocomplete: 'new-password' },
+        { name: 'confirm', label: 'Repeat the passphrase', type: 'password', autocomplete: 'new-password' },
+      ],
+      actions: [{ id: 'save', label: 'Keep and sign in', primary: true, needs: ['password'], run }],
+      note: 'Lose the passphrase and the key is gone; nobody can reset it.',
+    };
+  };
   return defineAdapter({
     id: KEY_ADAPTER, kind: 'create', label: 'Key on this computer',
-    note: 'Paste nsec or ncryptsec; kept in the system keystore',
-    accounts: [KeystoreAccount as never], accountTypes: [KeystoreAccount.type],
-    view: {
-      title: 'Key on this computer',
-      lede: 'The key is sealed by this computer\'s keystore (Keychain, Windows DPAPI or the Secret Service). Leave it empty to make a new key.',
-      fields: [
-        { name: 'key', label: 'nsec or ncryptsec (empty for a new key)', type: 'password', mono: true, autocomplete: 'off' },
-        { name: 'password', label: 'Passphrase (only for an ncryptsec)', type: 'password', autocomplete: 'off' },
-      ],
-      actions: [{
-        id: 'save', label: 'Keep and sign in', primary: true,
-        run: async ({ values }) => {
-          const sk = readSecret(values.key ?? '', values.password ?? '');
-          const pk = getPublicKey(sk);
-          await keys.save(pk, bytesToHex(sk));
-          return new KeystoreAccount(pk, sk, keys);
-        },
-      }],
-      note: 'The key file is readable only by you, and only this app on this computer can unseal it.',
-    },
+    note: keystore() ? 'Paste nsec or ncryptsec; kept in the system keystore' : 'Paste nsec or ncryptsec; kept encrypted with your other keys',
+    accounts: [KeystoreAccount as never, PasswordAccount as never], accountTypes: [KeystoreAccount.type, PasswordAccount.type],
+    view,
   });
+}
+
+/**
+ * A key kept as an ncryptsec by the desktop app before (no keystore then) was just unlocked with `passphrase`: move it
+ * into the vault. The vault is set up or unlocked with the same passphrase when it needs one; if that is not its
+ * passphrase the key stays as it is. Resolves to whether it moved.
+ */
+export async function moveToVault(s: Sigport, account: unknown, passphrase: string, keys: KeyStore, vault: Vault): Promise<boolean> {
+  const a = account as { type?: string; pubkey?: string; signer?: { key?: Uint8Array | null } };
+  if ((a.constructor as { type?: string } | undefined)?.type !== PasswordAccount.type) return false;
+  const sk = a.signer?.key;
+  if (!a.pubkey || !sk) return false;
+  try {
+    if (vault.state === 'off') await vault.setup(passphrase);
+    else if (vault.state === 'locked') await vault.unlock(passphrase);
+  } catch { return false; }
+  if (vault.state !== 'unlocked') return false;
+  await keys.save(a.pubkey, bytesToHex(sk));
+  await s.signInWith(new KeystoreAccount(a.pubkey, sk, keys));
+  s.manager.removeAccount(account as never);
+  return true;
 }
 
 /** "Key on this device": kept as an ncryptsec, unlocked with a passphrase after each reload. */
@@ -167,7 +238,9 @@ export function passphraseKey(desktop: boolean): Adapter {
 
 export interface SessionOptions {
   desktop: boolean;
+  /** Desktop: the vault-backed key store and its vault (secrets.ts). Without them the key is an ncryptsec. */
   keys?: KeyStore | null;
+  vault?: Vault | null;
   storage?: StorageLike | null;
 }
 
@@ -225,15 +298,15 @@ export function racingProbe(list: (url: string) => readonly string[], base: Prob
 }
 
 /** The adapters this runtime offers, in the order the dialog ranks them from. */
-export async function adaptersFor({ desktop, keys }: Pick<SessionOptions, 'desktop' | 'keys'>): Promise<Adapter[]> {
-  const mode = keyMode(desktop, !!keys && await keys.available().catch(() => false));
+export async function adaptersFor({ desktop, keys, vault }: Pick<SessionOptions, 'desktop' | 'keys' | 'vault'>): Promise<Adapter[]> {
+  const mode = keyMode(desktop, !!keys && !!vault);
   const all: Record<string, () => Adapter> = {
     extension: () => extension(),
     passkey: () => passkey(),
     remote: () => {
       return remote({ label: 'Signer on your phone', note: 'Amber, Primal, nsec.app: scan a code or paste bunker://', relays: e2ePairingRelays() ?? PAIRING_RELAYS });
     },
-    [KEY_ADAPTER]: () => mode === 'keystore' ? keystoreKey(keys!) : passphraseKey(desktop),
+    [KEY_ADAPTER]: () => mode === 'vault' ? vaultKey(keys!, vault!) : passphraseKey(desktop),
     readonly: () => readonly(),
   };
   return adapterIds(desktop).map(id => all[id]!());

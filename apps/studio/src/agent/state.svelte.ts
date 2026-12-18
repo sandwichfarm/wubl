@@ -21,7 +21,8 @@ import {
 import { BUDGETS, ConvStore, idbConversations, titleOf, type Budget, type Cleared, type ConvMeta } from './conversations.ts';
 import { readConversations, summaryOf, toBundle, toFile, type ConvFile, type Imported } from './conversation-file.ts';
 import { desktopAgent, mcpWanted, setMcp } from './desktop.ts';
-import { localVaultStorage, passkeysAvailable, Vault, VaultError, webAuthn, type LockAfter, type VaultState } from './vault.ts';
+import { passkeysAvailable, VaultError, webAuthn, type LockAfter, type VaultMode, type VaultState } from './vault.ts';
+import { dropNostrKeys, nostrKeyCount, startVault, vault } from '../secrets.ts';
 import { modelContext, setWebMcp, webMcpWanted } from './webmcp.ts';
 
 export type View = 'chat' | 'list' | 'connections' | 'edit' | 'keys' | 'setup';
@@ -41,8 +42,20 @@ export class AgentPanel {
   conns = $state<ConnectionsFile>({ list: [], def: null });
   /** Keys moved over from the single-key settings of before, still to be protected (shown once). */
   migrated = $state(0);
-  readonly vault = new Vault(localVaultStorage());
+  /** The studio's one vault (secrets.ts): API keys, the ChatGPT sign-in, sound provider keys and a nostr key. */
+  readonly vault = vault;
   vaultState = $state<VaultState>('off');
+  /** How the vault key is kept: by this computer's keystore (nothing to type) or under a passphrase. */
+  vaultMode = $state<VaultMode>('passphrase');
+  /** The desktop app is still asking the system keystore: nothing is locked or unprotected yet. */
+  vaultOpening = $state(false);
+  /** A passphrase vault on a computer with a keystore: the next unlock moves the keys there, for good. */
+  vaultMoving = $state(false);
+  /** The keystore vault could not be opened, and why. */
+  vaultUnavailable = $state<string | null>(null);
+  /** What was just brought into the system keystore (shown once): a passphrase vault, and keys kept as typed. */
+  moved = $state<{ passphrase: boolean; plain: number } | null>(null);
+  nostrKeys = $state(0);
   lockAfter = $state<LockAfter>('tab');
   passkeys = $state(0);
   passkeyAvailable = $state(false);
@@ -102,6 +115,10 @@ export class AgentPanel {
     this.conns = file;
     this.migrated = migrated;
     this.syncVault();
+    this.vault.subscribe(() => this.vaultChanged());
+    // The desktop's system keystore opens the vault without a question; keys kept as typed are sealed right after.
+    this.vaultOpening = !!window.wublKeystore;
+    void startVault().finally(() => { this.vaultOpening = false; this.vaultChanged(); });
     this.convs = new ConvStore(idbConversations(), () => this.budget);
     this.current = this.fresh();
     if (!this.desktop) void passkeysAvailable().then((ok) => (this.passkeyAvailable = ok));
@@ -242,10 +259,51 @@ export class AgentPanel {
   // ------------------------------------------------------------ keys
   private syncVault(): void {
     this.vaultState = this.vault.state;
+    this.vaultMode = this.vault.mode;
+    this.vaultMoving = this.vault.moving;
+    this.vaultUnavailable = this.vault.unavailable;
     this.lockAfter = this.vault.lockAfter;
     this.passkeys = this.vault.passkeys;
+    this.nostrKeys = nostrKeyCount();
   }
   get unprotected(): number { return this.conns.list.filter((c) => c.secret && 'plain' in c.secret).length; }
+  /** Every secret the vault holds: API keys, ChatGPT sign-ins, sound provider keys and nostr keys. */
+  get sealedCount(): number {
+    void this.version;
+    return this.conns.list.filter((c) => (c.secret && 'sealed' in c.secret) || c.account?.signedIn).length + (this.store.sound?.sealedCount ?? 0) + this.nostrKeys;
+  }
+
+  /** The vault changed, here or elsewhere (the sign-in dialog unlocks it too). */
+  private vaultChanged(): void {
+    const was = this.vaultState;
+    this.syncVault();
+    if (this.vaultState !== 'unlocked') this.sessions.clear();
+    if (this.vaultState === 'unlocked' && (was !== 'unlocked' || this.unprotected)) void this.protect();
+    this.version++;
+  }
+
+  /**
+   * The vault is open: seal what is still kept as typed (connections and sound providers). With the system keystore
+   * this is how keys from before it move in, so it is said once (`moved`).
+   */
+  private protect(): Promise<void> { return (this.protecting = this.protecting.then(() => this.protectNow())); }
+  private protecting: Promise<void> = Promise.resolve();
+  private async protectNow(): Promise<void> {
+    const passphrase = this.vault.moved;
+    this.vault.moved = false;
+    let plain = 0;
+    try {
+      plain = this.unprotected;
+      if (plain) this.writeConns(await sealAll(this.conns, this.vault));
+      plain += (await this.store.sound?.protect()) ?? 0;
+    } catch { /* still locked or mid-reset: the next change tries again */ }
+    if (this.vaultMode === 'keystore' && (passphrase || plain)) {
+      this.moved = { passphrase: passphrase || !!this.moved?.passphrase, plain: plain + (this.moved?.plain ?? 0) };
+      this.migrated = 0;
+    }
+    this.syncVault();
+    this.version++;
+  }
 
   private async guard(fn: () => Promise<void>): Promise<boolean> {
     this.vaultError = ''; this.vaultBusy = true;
@@ -257,21 +315,22 @@ export class AgentPanel {
   setup(pass: string, lockAfter: LockAfter, passkey: boolean, stay = false): Promise<boolean> {
     return this.guard(async () => {
       await this.vault.setup(pass, { lockAfter, ...(passkey ? { passkey: webAuthn } : {}) });
-      this.writeConns(await sealAll(this.conns, this.vault));
+      await this.protect();
       this.migrated = 0;
       this.lastActive = Date.now();
       if (!stay) this.view = 'chat';
     });
   }
-  unlock(pass: string): Promise<boolean> { return this.guard(async () => { await this.vault.unlock(pass); await this.sealStragglers(); this.lastActive = Date.now(); }); }
-  unlockWithPasskey(): Promise<boolean> { return this.guard(async () => { await this.vault.unlockWithPasskey(webAuthn); await this.sealStragglers(); this.lastActive = Date.now(); }); }
+  unlock(pass: string): Promise<boolean> { return this.guard(async () => { await this.vault.unlock(pass); await this.protect(); this.lastActive = Date.now(); }); }
+  unlockWithPasskey(): Promise<boolean> { return this.guard(async () => { await this.vault.unlockWithPasskey(webAuthn); await this.protect(); this.lastActive = Date.now(); }); }
   addPasskey(pass: string): Promise<boolean> { return this.guard(() => this.vault.addPasskey(pass, webAuthn)); }
   changePassphrase(old: string, next: string): Promise<boolean> { return this.guard(() => this.vault.changePassphrase(old, next)); }
   setLockAfter(l: LockAfter): void { this.vault.setLockAfter(l); this.syncVault(); }
   skip(): void { this.skipVault = true; localStorage.setItem(SKIP_KEY, '1'); this.migrated = 0; this.view = 'chat'; }
 
-  /** Lock now: running turns stop first, then the vault key is dropped from memory. */
+  /** Lock now: running turns stop first, then the vault key is dropped from memory. A keystore vault has no lock. */
   lock(): void {
+    if (this.vaultMode === 'keystore') return;
     for (const c of [this.current, ...this.live.values()]) c.stop();
     this.vault.lock();
     this.sessions.clear();
@@ -279,19 +338,23 @@ export class AgentPanel {
     this.version++;
   }
 
-  /** Forgot the passphrase: the encrypted keys go; connections, models and conversations stay. */
+  /**
+   * Forgot the passphrase (or the keystore lost the key): everything the vault sealed goes, a nostr key kept on this
+   * computer included; connections, models and conversations stay. With a system keystore a new, empty vault is ready
+   * at once.
+   */
   reset(): void {
     for (const c of [this.current, ...this.live.values()]) c.stop();
-    this.vault.reset();
     this.sessions.clear();
     for (const c of this.conns.list) if (c.account?.signedIn) void chatgptBridge()?.write(c.id, null);
     this.writeConns({ ...dropSealed(this.conns), list: dropSealed(this.conns).list.map((c) => (c.account ? { ...c, account: { ...c.account, signedIn: false } } : c)) });
+    this.store.sound?.dropSealed();
+    dropNostrKeys();
+    this.moved = null;
+    void this.vault.reset().finally(() => { this.syncVault(); this.version++; });
     this.syncVault();
     this.version++;
   }
-
-  /** A key saved as plain text while the vault was on (an older tab, say) is sealed on unlock. */
-  private async sealStragglers(): Promise<void> { if (this.unprotected) this.writeConns(await sealAll(this.conns, this.vault)); }
 
   // ------------------------------------------------------------ conversations
   private fresh(): Conversation {
@@ -531,6 +594,7 @@ export class AgentPanel {
     this.signedOut = null;
     const bridge = chatgptBridge();
     if (!bridge) { this.planError = 'ChatGPT plan works in the wubl desktop app.'; return false; }
+    if (this.vaultOpening) await startVault();
     if (this.vaultState === 'off') { this.planError = 'Choose a passphrase first: the ChatGPT sign-in is encrypted with it.'; return false; }
     if (this.vaultState !== 'unlocked') { this.planError = 'Unlock your keys first.'; return false; }
     const prev = c.account;
