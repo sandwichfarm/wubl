@@ -1,4 +1,5 @@
 import { isReplaceable } from 'applesauce-core/helpers';
+import { isUnlisted } from './files.ts';
 import { readDirectory, readGit, readTorrent } from './directory.ts';
 import { readItem } from './items.ts';
 import { readAvailability, readManifest, readRelease } from './releases.ts';
@@ -31,6 +32,8 @@ function decode(e: UnsignedEvent, writing: boolean) {
 export function validateUnsigned(input: UnsignedEvent, now = nowSeconds()): void {
   const event = copyUnsigned(input);
   checkTime(event, now);
+  // Signed and sent, but never parsed as an item: `parseEvent` refuses it, so nothing can list it.
+  if (isUnlisted(event)) return;
   decode(event, true);
 }
 

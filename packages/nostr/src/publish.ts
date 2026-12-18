@@ -3,7 +3,8 @@ import { cancelled } from './discovery.ts';
 import { parseEvent, validateUnsigned } from './parse.ts';
 import { privatePublication, publicationRelays, relayPolicy } from './routing.ts';
 import { plans, type Session } from './scan.ts';
-import { check, kinds, nowSeconds, type NostrEvent } from './wire.ts';
+import { isUnlisted } from './files.ts';
+import { check, kinds, nowSeconds, verifyEnvelope, type NostrEvent } from './wire.ts';
 
 export interface PublishOptions {
   /** Retry a specific subset instead of re-routing and re-signing. */
@@ -50,7 +51,8 @@ function deliver(session: Session, relay: string, event: NostrEvent): Observable
 export function publish(session: Session, raw: unknown, options: PublishOptions = {}): Observable<PublishResult> {
   return defer(() => {
     if (options.signal?.aborted) return EMPTY;
-    const { event } = parseEvent(raw);
+    const unlisted = isUnlisted(raw as NostrEvent);
+    const event = unlisted ? verifyEnvelope(raw) : parseEvent(raw).event;
     check(event.pubkey === session.owner, 'Cannot publish for another account');
     check(event.kind !== kinds.zapRequest && event.kind !== kinds.auth && event.kind !== kinds.upload, 'This kind is not published to relays');
     validateUnsigned(event, nowSeconds());
@@ -75,7 +77,7 @@ export function publish(session: Session, raw: unknown, options: PublishOptions 
       mergeMap(urls => from(urls)), distinct(), take(2 * settings.maxRelays),
       mergeMap(url => deliver(session, url, event), settings.maxRelays),
       map((result): PublishResult => {
-        if (!stored && result.status === 'accepted') {
+        if (!unlisted && !stored && result.status === 'accepted') {
           try { catalog.ingest(event); }
           catch { return { ...result, cacheFailed: true }; }
           stored = true;

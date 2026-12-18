@@ -15,6 +15,8 @@ export interface LedgerRecord {
   servers: Record<string, Record<string, ServerStatus>>;
   /** Relay or server URLs whose failures the owner chose to ignore. */
   ignored: string[];
+  /** An unlisted song's link parts. The key is only ever kept in this browser. */
+  link?: { key: string; relays: string[] };
 }
 
 export type LedgerState = Readonly<Record<string, LedgerRecord>>;

@@ -1,6 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { item, kinds, tagManifest, type ClipInput, type FileRef, type Link, type Marker, type Preset, type Role, type UnsignedEvent } from '@wubl/nostr';
+import { item, kinds, limit, tagManifest, type ClipInput, type FileRef, type Link, type Marker, type Preset, type Role, type UnsignedEvent } from '@wubl/nostr';
 import { assetKey } from './ledger.ts';
 
 export type AssetKind = 'song' | 'module' | 'sample' | 'preset' | 'clip';
@@ -10,6 +10,12 @@ export interface AssetFile {
   size: number;
   mime: string;
   path?: string;
+  /** The song file this blob is a part of (a tree's blob). Shown here only: never sent. */
+  of?: string;
+  /** A plain chunk: where in which file its bytes are, to read them again after a reload. */
+  from?: { x: string; offset: number };
+  /** Its bytes exist only in the upload store until they are sent (encrypted parts, manifests). */
+  staged?: boolean;
   /** Read the bytes when they are uploaded; large files are not kept in memory by the plan. */
   load(): Promise<Uint8Array>;
 }
@@ -31,6 +37,12 @@ export interface Asset {
   fromOthers?: boolean;
   /** Unsigned events in send order (a module is its manifest, then its listing). Empty for built-in and from-others. */
   build(owner: string, createdAt?: number): UnsignedEvent[];
+  /** A song's files with their tags, for its tree (trees.ts). */
+  bundle?: { ref: FileRef; load(): Promise<Uint8Array> }[];
+  /** A song's event with a `via hashtree` tag. A song over `limit.files` files lists only project.json and needs one. */
+  withTree?(owner: string, tree: string[] | undefined, createdAt?: number): UnsignedEvent;
+  /** An unlisted song: the key of its link. Stays in this browser. */
+  unlisted?: { key: string };
 }
 
 export const hex = (bytes: Uint8Array) => bytesToHex(sha256(bytes));
@@ -158,6 +170,16 @@ export async function projectAssets(input: ProjectAssetsInput): Promise<Asset[]>
   }
   const bundle = await Promise.all(input.song.filter(b => !isConversation(b.path)).map(fileOf));
   const builtIns = (input.modules ?? []).flatMap(m => m.source === 'built-in' ? ['wubl:device:' + m.id] : []);
+  const big = bundle.length > limit.files;
+  const withTree = (owner: string, tree: string[] | undefined, createdAt?: number) => {
+    if (big && !tree) throw new Error(`A song of ${bundle.length} files needs a tree`);
+    const links = partLinks(big ? parts.filter(p => p.kind !== 'sample') : parts, owner);
+    const e = item(owner, { type: 'song', d: songD, title: input.title, files: bundle.map(b => b.ref).filter(r => !big || r.path === 'project.json'),
+      ...(builtIns.length ? { external: builtIns } : {}), links }, createdAt);
+    if (tree) e.tags.push(tree);
+    if (utf8(JSON.stringify(e)).length > limit.event - 256) throw new Error('This song names too many parts for one event');
+    return e;
+  };
   const song: Asset = {
     key: assetKey.song(input.projectId), kind: 'song', title: input.title,
     contentHash: contentHash(bundle.map(b => [b.ref.path, b.ref.x])),
@@ -165,10 +187,9 @@ export async function projectAssets(input: ProjectAssetsInput): Promise<Asset[]>
     // presets for its modules are theirs to publish or not: the song plays its own parameter values, never a preset.
     dependsOn: parts.filter(p => !p.builtIn && !p.fromOthers && p.kind !== 'preset').map(p => p.key),
     files: bundle.map(b => b.asset),
-    build(owner, createdAt) {
-      return [item(owner, { type: 'song', d: songD, title: input.title, files: bundle.map(b => b.ref),
-        ...(builtIns.length ? { external: builtIns } : {}), links: partLinks(parts, owner) }, createdAt)];
-    },
+    bundle: bundle.map(b => ({ ref: b.ref, load: b.asset.load })),
+    withTree,
+    build: (owner, createdAt) => [withTree(owner, undefined, createdAt)],
   };
   return [...parts, song];
 }

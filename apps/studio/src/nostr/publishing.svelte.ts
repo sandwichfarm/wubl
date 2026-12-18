@@ -21,6 +21,7 @@ import type { ItemState } from './states.ts';
 import { formatRate } from './store.ts';
 import type { SelectableItem } from './selection.ts';
 import { openId } from '../library.ts';
+import type { BlobStore, Visibility } from './trees.ts';
 
 export interface PublishingContext {
   /** The open project (reactive read: the session re-plans when it changes). */
@@ -61,6 +62,9 @@ type Heavy = {
   libraryInput: typeof import('./project-assets.ts').libraryInput;
   projectAssets: typeof import('./assets.ts').projectAssets;
   orderAssets: typeof import('./assets.ts').orderAssets;
+  trees: typeof import('./trees.ts');
+  /** Encrypted parts and manifests waiting to be uploaded. */
+  staged: BlobStore;
   targets(): { relays: string[]; servers: string[] };
 };
 
@@ -91,6 +95,10 @@ class Publishing {
   /** EVERYTHING OF MINE: the plan of every own item that would send (null until loaded). */
   minePlan = $state.raw<Plan | null>(null);
   loadingMine = $state(false);
+  /** Who can open the song PUBLISH sends. An attribute of the song, not a publish state. */
+  visibility = $state<Visibility>('public');
+  /** Splitting and encrypting a song before it is queued. */
+  preparing = $state(false);
   /** Last DRY RUN result, for the Publish window. */
   dry = $state.raw<DryRun | null>(null);
   /** UI flags. */
@@ -99,7 +107,11 @@ class Publishing {
   progressJobId = $state<string | null>(null);
 
   private heavy: Heavy | null = null;
+  /** The open project's assets as they are; `assets` is what PUBLISH offers of them at this visibility. */
+  private all: Asset[] = [];
   private assets: Asset[] = [];
+  private chosen = new Map<string, Visibility>();
+  private live = '';
   private mineAssets: Asset[] = [];
   private ctx: PublishingContext | null = null;
   private stops: (() => void)[] = [];
@@ -165,8 +177,8 @@ class Publishing {
     const gen = ++this.gen;
     this.owner = pubkey; this.status = 'starting'; this.error = null;
     try {
-      const [{ PublishQueue }, { Ledger }, { Blossom }, pa, assets, client, settings] = await Promise.all([
-        import('./queue.ts'), import('./ledger.ts'), import('./blossom.ts'), import('./project-assets.ts'), import('./assets.ts'),
+      const [{ PublishQueue }, { Ledger }, { Blossom }, pa, assets, trees, client, settings] = await Promise.all([
+        import('./queue.ts'), import('./ledger.ts'), import('./blossom.ts'), import('./project-assets.ts'), import('./assets.ts'), import('./trees.ts'),
         nostrClient(), nostrSettings()]);
       if (gen !== this.gen) return;
       if (!client) throw new Error('No nostr client');
@@ -191,10 +203,11 @@ class Publishing {
         owner: pubkey, signing: signer, ledger, storage, targets: sendTargets, blossom: new Blossom(undefined, e2eBlossomOptions()),
         publish: (signed: NostrEvent, relays: string[]) => client.publish(signed, { relays }),
         prompt: request => this.ask(request),
-        loadFile: sha => this.loadFile(sha),
+        loadFile: (sha, from) => this.loadFile(sha, from),
       });
-      this.heavy = { queue, ledger, targets, projectInput: pa.projectInput, libraryInput: pa.libraryInput, projectAssets: assets.projectAssets, orderAssets: assets.orderAssets };
-      this.stops.push(queue.subscribe(s => { this.queue = s; this.replan(); }), ledger.subscribe(s => { this.ledger = s; this.replan(); }));
+      const staged = trees.idbBlobs();
+      this.heavy = { trees, staged, queue, ledger, targets, projectInput: pa.projectInput, libraryInput: pa.libraryInput, projectAssets: assets.projectAssets, orderAssets: assets.orderAssets };
+      this.stops.push(queue.subscribe(s => { this.queue = s; this.replan(); void this.sweep(); }), ledger.subscribe(s => { this.ledger = s; this.replan(); }));
       const review = queue.review(this.uiReview);
       setReview((request, signal) => {
         // ONE BY ONE: entries of that job skip the batch approval and come here, one at a time.
@@ -206,6 +219,7 @@ class Publishing {
       await queue.restore();
       if (gen !== this.gen) return;
       this.status = 'ready';
+      void this.sweep();
       void this.refresh();
     } catch (e) {
       if (gen !== this.gen) return;
@@ -224,7 +238,7 @@ class Publishing {
     for (const s of this.stops.splice(0)) s();
     if (this.heavy) setReview(() => ({ approved: false }));
     if (this.timer) clearTimeout(this.timer);
-    this.heavy = null; this.signing = null; this.signingFor = null; this.assets = []; this.mineAssets = []; this.minePlan = null; this.scope = 'song'; this.oneByOne.clear();
+    this.heavy = null; this.signing = null; this.signingFor = null; this.all = []; this.assets = []; this.chosen.clear(); this.visibility = 'public'; this.live = ''; this.mineAssets = []; this.minePlan = null; this.scope = 'song'; this.oneByOne.clear();
     this.status = 'off'; this.owner = null; this.queue = EMPTY; this.ledger = {}; this.plan = null; this.dry = null; this.missing = [];
     this.needsUnlock = false; this.skipUploadReview = false;
   }
@@ -251,10 +265,47 @@ class Publishing {
     });
   };
 
-  private async loadFile(sha: string): Promise<Uint8Array | undefined> {
-    let f = this.assets.flatMap(a => a.files).find(x => x.sha256 === sha);
-    if (!f) { await this.refresh(); f = this.assets.flatMap(a => a.files).find(x => x.sha256 === sha); }
-    return f?.load();
+  /** The last file read for its chunks: a long recording is decoded once, not once per chunk. */
+  private whole: { x: string; bytes: Promise<Uint8Array | undefined> } | null = null;
+  private async loadFile(sha: string, from?: { x: string; offset: number }): Promise<Uint8Array | undefined> {
+    const h = this.heavy;
+    if (from && h) {
+      if (this.whole?.x !== from.x) this.whole = { x: from.x, bytes: this.loadFile(from.x) };
+      return (await this.whole.bytes)?.slice(from.offset, from.offset + h.trees.CHUNK);
+    }
+    const kept = await h?.staged.get(sha);
+    if (kept) return kept;
+    const find = () => this.all.flatMap(a => a.files).find(x => x.sha256 === sha);
+    if (!find()) await this.refresh();
+    return find()?.load();
+  }
+
+  /** Delete prepared parts no unfinished job needs any more. Runs when the set of such jobs changes. */
+  private async sweep() {
+    const h = this.heavy;
+    if (!h || this.status !== 'ready' || this.preparing) return;
+    const jobs = this.queue.jobs.filter(j => j.stage !== 'published' && j.stage !== 'cancelled'), live = 'jobs:' + jobs.map(j => j.id).join();
+    if (live === this.live) return;
+    this.live = live;
+    const need = new Set(jobs.flatMap(j => j.files.filter(f => f.staged).map(f => f.sha)));
+    const gone = (await h.staged.keys()).filter(k => !need.has(k));
+    if (!this.preparing && this.live === live) await h.staged.delete(gone);
+  }
+
+  /** PUBLIC or UNLISTED for the open song. Remembered for the session; a song last published unlisted starts unlisted. */
+  setVisibility(v: Visibility) {
+    const id = openId();
+    if (id) this.chosen.set(id, v);
+    this.arrange();
+  }
+  private arrange() {
+    const h = this.heavy, id = openId();
+    if (!h || !id) return;
+    const key = assetKey.song(id), open = this.ledger[key], secret = this.ledger[h.trees.unlistedKey(key)];
+    this.visibility = this.chosen.get(id) ?? (secret && (!open || secret.publishedAt > open.publishedAt) ? 'unlisted' : 'public');
+    this.assets = h.trees.arrange(this.all, this.visibility);
+    this.dry = null;
+    this.plan = planOf(this.assets, this.ledger, this.queue);
   }
 
   private replan() {
@@ -278,7 +329,8 @@ class Publishing {
       const lib = (await h.projectAssets(await h.libraryInput(sources, lists))).filter(a => a.kind !== 'song');
       if (gen !== this.gen) return null;
       const byKey = new Map<string, Asset>();
-      for (const a of [...lib, ...this.assets]) byKey.set(a.key, a); // the song's own version wins
+      // The song's own version wins. An unlisted song is published from THIS SONG only, and its clips would name it.
+      for (const a of [...lib, ...(this.visibility === 'unlisted' ? [] : this.assets)]) byKey.set(a.key, a);
       this.mineAssets = [...byKey.values()].filter(a => wouldSend(a, this.ledger));
       this.minePlan = planOf(this.mineAssets, this.ledger, this.queue);
       return this.minePlan;
@@ -306,8 +358,8 @@ class Publishing {
       const input = await h.projectInput(ctx.project(), id, sources);
       const assets = await h.projectAssets(input);
       if (gen !== this.gen) return null;
-      this.assets = assets; this.missing = input.missing;
-      this.plan = planOf(assets, this.ledger, this.queue);
+      this.all = assets; this.missing = input.missing;
+      this.arrange();
       return this.plan;
     } catch (e) {
       this.error = e instanceof Error ? e.message : String(e);
@@ -332,8 +384,9 @@ class Publishing {
     if (!h || !owner || !plan) return null;
     const createdAt = Math.floor(Date.now() / 1000);
     const pool = this.scope === 'mine' ? this.mineAssets : this.assets;
-    const events = h.orderAssets(pool).filter(a => wouldSend(a, this.ledger) && (!keys || keys.has(a.key)))
-      .flatMap(a => a.build(owner, createdAt).map(template => ({ key: a.key, title: a.title, template })));
+    // Trees are built for real, but nothing is kept: an unlisted song gets another key when it is published.
+    const ready = await h.trees.withTrees(h.orderAssets(pool).filter(a => wouldSend(a, this.ledger) && (!keys || keys.has(a.key))), { ...h.trees.memoryBlobs(), put: async () => {} });
+    const events = ready.flatMap(a => a.build(owner, createdAt).map(template => ({ key: a.key, title: a.title, template })));
     this.dry = { plan, events, targets: h.targets() };
     return this.dry;
   }
@@ -349,13 +402,19 @@ class Publishing {
     const pool = this.scope === 'mine' ? this.mineAssets : this.assets;
     const assets = keys ? pool.filter(a => keys.has(a.key)) : pool;
     if (!assets.length) return null;
-    const songKey = assetKey.song(id);
+    const songKey = assetKey.song(id), hasSong = assets.some(a => a.kind === 'song');
     const name = this.ctx?.project().name || 'untitled';
     const title = this.scope === 'mine' ? `everything of mine · ${assets.length} item${assets.length === 1 ? '' : 's'}`
-      : !keys || keys.has(songKey) ? name : `${name} · ${assets.length} part${assets.length === 1 ? '' : 's'}`;
-    const job = await h.queue.enqueue({ title, projectKey: songKey, assets });
-    this.progressJobId = job.id;
-    return job;
+      : !keys || hasSong ? name : `${name} · ${assets.length} part${assets.length === 1 ? '' : 's'}`;
+    this.preparing = true;
+    try {
+      const job = await h.queue.enqueue({ title, projectKey: songKey, assets: await h.trees.withTrees(assets.filter(a => wouldSend(a, this.ledger)), h.staged) });
+      this.progressJobId = job.id;
+      return job;
+    } catch (e) {
+      this.error = e instanceof Error ? e.message : String(e);
+      return null;
+    } finally { this.preparing = false; this.live = ''; }
   }
 
   /**

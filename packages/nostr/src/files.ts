@@ -261,6 +261,21 @@ export function readTreeRef(e: Pick<UnsignedEvent, 'tags'>): TreeRef | undefined
   }
 }
 
+/**
+ * An unlisted song's event (works.md): a tree and where its blobs are, and nothing that says what it is. Anything else
+ * in it is refused, so an event that leaks something is never treated as a good one.
+ */
+export function readUnlisted(e: UnsignedEvent): { d: string; tree: TreeRef; servers: string[] } {
+  const count = (n: string) => e.tags.filter(t => t[0] === n).length, d = e.tags.find(t => t[0] === 'd')?.[1] ?? '';
+  const tree = readTreeRef(e);
+  check(e.kind === 33572 && e.content === '' && /^[0-9a-f]{32}$/.test(d) && tree?.encrypted
+    && count('d') === 1 && count('via') === 1 && count('alt') === 1
+    && e.tags.every(t => ['d', 'via', 'server', 'alt'].includes(t[0]!)), 'Not an unlisted song');
+  return { d, tree, servers: [...new Set(readLocators(e).flatMap(l => l.transport === 'blossom' ? [l.uri] : []))].slice(0, 32) };
+}
+
+export const isUnlisted = (e: UnsignedEvent) => { try { readUnlisted(e); return true; } catch { return false; } };
+
 /** An index is itself just a file. Never expand one before its signed hash and size match. */
 export function readPackIndex(ref: FileRef, data: Uint8Array): FileRef[] {
   check(ref.role === 'index' && data.length <= 8 * 1024 * 1024 && verifyFile(ref, data), 'Invalid pack index');

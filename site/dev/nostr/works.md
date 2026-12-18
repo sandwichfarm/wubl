@@ -108,6 +108,8 @@ A whole song: the project and everything it needs to play.
 
 An event holds about 150 `file` tags. Songs of 150 files or fewer list every file, and MAY add a [hashtree](/nostr/files#hashtree) when a file is over 2 MiB. A bigger song lists only `project.json` and MUST carry a `via hashtree` whose tree has every file, `project.json` included. `x` then holds only the hash of `project.json`. A client that doesn't know hashtree can show such a song but can't open it.
 
+Its samples travel in the tree only: wubl doesn't publish each one as an item of its own or link it with `a … sample`, because every item is another signature and the links would fill the event. Modules are still linked.
+
 ```jsonc
 ["file", "x 0a1b…", "size 88213", "m application/vnd.wubl.project+json", "path project.json", "role project"],
 ["x", "0a1b…"],
