@@ -198,7 +198,7 @@
               {:else if d.kind === 'action'}
                 {#if status(s)}<span class="status">{status(s)}</span>{/if}<button class="go" class:danger={d.danger} onclick={() => run(s)}>{d.button}</button>
               {/if}
-              {#if promptOf(s)}{@const p = promptOf(s)!}<span class="prompt" class:alert={p.alert} data-setting-prompt>{p.text}{#each p.buttons as b (b.label)} <button onclick={() => b.run()}>{b.label}</button>{/each}</span>{/if}
+              {#if promptOf(s)}{@const p = promptOf(s)!}<span class="prompt" class:alert={p.alert} data-setting-prompt>{p.text}{#each p.buttons as b (b.label)} <button onclick={() => { b.run(); box?.focus(); /* the button goes away: keep Escape working */ }}>{b.label}</button>{/each}</span>{/if}
               {#if error?.id === s.id}<span class="err" role="alert">{error.msg}</span>{/if}
               {#if agent}<span class="byagent" data-settings-byagent>AGENT SET THIS ({label(s, agent.was)} → {label(s, agent.now)}) <button onclick={() => revert(s.id)}>REVERT</button></span>{/if}
             </div>

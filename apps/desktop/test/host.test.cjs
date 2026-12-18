@@ -254,10 +254,13 @@ test('changing the output keeps the process, the clock and the mix',{timeout:150
   await waitFor(()=>outputs().length===2,'fallback');
   assert.equal(outputs()[1].name,'Simulated Speakers');
   assert.equal(outputs()[1].missing,true);
-  const frames=events.filter(e=>e.t==='clock').map(e=>e.frame);
-  const at=frames.at(-1)-frames.at(-1)%512+512*20;
-  audio.send({t:'blk',track:0,t0:at,data:new Float32Array(1024).fill(0.5)});
-  await waitFor(()=>events.some(e=>e.t==='meters'&&e.master[0]>0.4),'sound after the change');
+  // Sent again until it is heard: a slow machine can be past a single block's time before the block arrives.
+  let sent=0;
+  await waitFor(()=>{
+    if(events.some(e=>e.t==='meters'&&e.master[0]>0.4)) return true;
+    const now=events.findLast(e=>e.t==='clock').frame, at=now-now%512+512*20;
+    if(at>=sent+1024){ sent=at; audio.send({t:'blk',track:0,t0:at,data:new Float32Array(1024).fill(0.5)}); }
+  },'sound after the change');
   assert.equal(audio.pid,pid);
   const all=events.filter(e=>e.t==='clock').map(e=>e.frame);
   assert.ok(all.every((f,i)=>i===0||f>all[i-1]),'the clock never goes back');
