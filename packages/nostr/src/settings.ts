@@ -17,6 +17,8 @@ export const promptTypes: readonly PromptType[] = Object.freeze([
 
 export interface NostrSettings {
   relays: string[];
+  /** Asked only for people's public lists: profiles (0), follows (3) and relay lists (10002). */
+  lookupRelays: string[];
   searchRelays: string[];
   privateRelays: string[];
   blockedRelays: string[];
@@ -38,7 +40,7 @@ export interface NostrSettings {
  * Secrets and private preferences are never part of this snapshot.
  */
 export const settingGroups = {
-  relays: 'network', searchRelays: 'network', privateRelays: 'network', blockedRelays: 'network',
+  relays: 'network', lookupRelays: 'network', searchRelays: 'network', privateRelays: 'network', blockedRelays: 'network',
   timeoutMs: 'network', maxRelays: 'network', maxEventsPerRequest: 'network', allowPrivateHints: 'network',
   authors: 'discovery', curators: 'discovery', crates: 'discovery', maxAuthors: 'discovery',
   transports: 'files', giveBack: 'files', skipPrompts: 'signing',
@@ -47,6 +49,7 @@ export const settingGroups = {
 export function defaultSettings(): NostrSettings {
   return {
     relays: ['wss://relay.damus.io/', 'wss://nos.lol/', 'wss://relay.primal.net/', 'wss://relay.nostr.band/'],
+    lookupRelays: ['wss://purplepag.es/', 'wss://indexer.coracle.social/', 'wss://relay.vertexlab.io/'],
     searchRelays: [], privateRelays: [], blockedRelays: [], authors: [], curators: [], crates: [],
     timeoutMs: 60_000, maxRelays: 20, maxEventsPerRequest: 5000, maxAuthors: 1000, allowPrivateHints: false,
     transports: [...transports], giveBack: false, skipPrompts: [],
@@ -71,7 +74,7 @@ export function validateSettings(input: unknown): NostrSettings {
   const v = { ...defaultSettings(), ...input };
   check(typeof v.giveBack === 'boolean' && typeof v.allowPrivateHints === 'boolean', 'Invalid boolean setting');
   const valid: NostrSettings = {
-    relays: relayList(v.relays), searchRelays: relayList(v.searchRelays),
+    relays: relayList(v.relays), lookupRelays: relayList(v.lookupRelays), searchRelays: relayList(v.searchRelays),
     privateRelays: relayList(v.privateRelays), blockedRelays: relayList(v.blockedRelays),
     authors: list(v.authors, isHash), curators: list(v.curators, isHash),
     crates: list(v.crates, c => {

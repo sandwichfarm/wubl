@@ -32,7 +32,7 @@ it('withdraws stale previews in place and guards a review even after the relay s
   const arrivals = new Subject<unknown>();
   const f = fakeRelay();
   f.io.read = (_, filters) => filters[0]?.kinds?.includes(33575) ? arrivals : of('EOSE');
-  const c = new NostrClient({ owner: alice.pk, io: f.io, settings: { relays: [hub] } });
+  const c = new NostrClient({ owner: alice.pk, io: f.io, settings: { lookupRelays: [], relays: [hub] } });
   const changes: MigrationChangeEvent[] = [];
   const sub = c.migrations({ limit: 2 }).subscribe(change => { if (change.type !== 'relay') changes.push(change); });
   const a = legacy('same'), b = legacy('same', now + 1, true), d = legacy('deleted');
@@ -59,7 +59,7 @@ it('bounds candidate count, handles in-flight deletions, cancellation and enforc
   const guest = new NostrClient({ io: f.io });
   await expect(firstValueFrom(guest.migrations())).rejects.toThrow('owner');
   guest.close();
-  const c = new NostrClient({ owner: alice.pk, io: f.io, settings: { relays: [hub] } });
+  const c = new NostrClient({ owner: alice.pk, io: f.io, settings: { lookupRelays: [], relays: [hub] } });
   await expect(firstValueFrom(c.migrations({ limit: -1 }))).rejects.toThrow('limit');
   expect(await lastValueFrom(c.migrations({ signal: AbortSignal.abort() }).pipe(toArray()))).toEqual([]);
   expect(f.reads).toEqual([]);

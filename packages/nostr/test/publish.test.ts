@@ -9,7 +9,7 @@ import { alice, bob, fakeRelay, hub, inbox, remote } from './fixtures.ts';
 
 const clients: NostrClient[] = [];
 const client = (io: RelayIO, settings: Partial<NostrSettings> = {}) => {
-  const x = new NostrClient({ owner: alice.pk, io, settings: { relays: [hub], ...settings } });
+  const x = new NostrClient({ owner: alice.pk, io, settings: { lookupRelays: [], relays: [hub], ...settings } });
   clients.push(x);
   return x;
 };

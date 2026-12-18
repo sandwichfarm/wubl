@@ -30,7 +30,7 @@ async function open(s: World, source: Source) {
   s.feed = new DiscoverFeed({ client: s.client, owner: s.me?.pk ?? null, live: true });
   s.feed.source = source;
   s.feed.start();
-  await until(() => s.feed!.directory !== 'loading' && s.feed!.outcomes.size > 0, 'relays to answer');
+  await until(() => s.feed!.directory !== 'loading' && s.feed!.view().progress.answered > 0, 'relays to answer');
   await new Promise((r) => setTimeout(r, 20));
 }
 const titles = (s: World) => s.feed!.view().rows.map((r) => r.title);

@@ -1,4 +1,5 @@
-import { groupPubkeysByRelay, selectOptimalRelays } from 'applesauce-core/helpers';
+import { selectOptimalRelays, type ProfilePointer } from 'applesauce-core/helpers';
+import { groupRoutes, maxRelaysPerUser, type Healthy } from './outbox.ts';
 import { relays } from './directory.ts';
 import { isPrivateHost } from './preferences.ts';
 import { address, check, distinct, isHash, kinds, values, type Filter, type NostrEvent } from './wire.ts';
@@ -38,13 +39,16 @@ function trustGraph(lookup: Lookup, owner: string | undefined, settings: NostrSe
   }
   if (depth > 1 && authors.size < max) {
     // At most two hops. Count each direct endorser once. Indirect endorsements alone cannot trigger warnings.
+    const endorsed = new Map<string, number>();
     for (const { data } of follows([...authors])) if (data.family === 'follows') {
-      for (const pk of data.authors) {
-        if (pk === owner || (authors.size >= max && !authors.has(pk))) continue;
-        authors.add(pk);
-        const prior = score.get(pk) ?? 0;
-        if (prior < 0.7) score.set(pk, Math.min(0.7, prior + 0.2));
-      }
+      for (const pk of data.authors) if (pk !== owner) endorsed.set(pk, (endorsed.get(pk) ?? 0) + 1);
+    }
+    // The cap keeps the people most of your follows vouch for, not whoever's list arrived first.
+    for (const [pk, n] of [...endorsed].sort((a, b) => b[1] - a[1])) {
+      if (authors.size >= max && !authors.has(pk)) continue;
+      authors.add(pk);
+      const prior = score.get(pk) ?? 0;
+      if (prior < 0.7) score.set(pk, Math.min(0.7, prior + 0.2 * n));
     }
   }
   return { authors, trust: (pk: string) => score.get(pk) ?? 0 };
@@ -55,15 +59,18 @@ export function trustFor(catalog: Catalog, owner: string | undefined, settings: 
 }
 
 /** Locally configured ws, LAN and loopback endpoints are deliberate. Indirect hints require a separate opt-in. */
-export function relayPolicy(settings: NostrSettings) {
-  const allowed = new Set(relays([...settings.relays, ...settings.searchRelays, ...settings.privateRelays]));
+export function relayPolicy(settings: NostrSettings, max = settings.maxRelays) {
+  const allowed = new Set(relays([...settings.relays, ...settings.lookupRelays, ...settings.searchRelays, ...settings.privateRelays]));
   const blocked = new Set(relays(settings.blockedRelays));
   return (urls: Iterable<string>) => relays(urls).filter(url => !blocked.has(url)
-    && (allowed.has(url) || settings.allowPrivateHints || !isPrivateHost(new URL(url).hostname))).slice(0, settings.maxRelays);
+    && (allowed.has(url) || settings.allowPrivateHints || !isPrivateHost(new URL(url).hostname))).slice(0, max);
 }
 
+/** `maxRelays` limits connections, not whose relays we know about. This only bounds one person's (untrusted) list. */
+export const maxListed = 20;
+
 function directory(lookup: Lookup, pubkeys: string[], settings: NostrSettings) {
-  const policy = relayPolicy(settings);
+  const policy = relayPolicy(settings, maxListed);
   const lists = new Map<string, { read: string[]; write: string[] }>();
   const results = lookup(batches(distinct(pubkeys).slice(0, settings.maxAuthors)).map(authors =>
     ({ kinds: [kinds.relays], authors, limit: authors.length })));
@@ -118,13 +125,29 @@ function userSet(lookup: Lookup, owner: string | undefined, search: boolean) {
 
 export interface ReadPlan {
   filters: Filter[];
+  /** The first group: relays a live feed stays on. */
   routes: Map<string, Filter[]>;
+  /** Everyone this read is about, with their own write relays, for the groups after the first. */
+  people: ProfilePointer[];
+  scoped: Filter[];
+  /** Configured relays this read depends on. They are asked again after a failure and never dropped as unhealthy. */
+  base: string[];
   trust: (pk: string) => number;
   includes: (entry: ParsedEvent) => boolean;
 }
 
-/** Re-evaluated as verified directory events arrive. Every author is also queried on bootstrap relays. */
-export function planReads(query: Query, sources: Source[], settings: NostrSettings, owner: string | undefined, lookup: Lookup): ReadPlan {
+/** People's public lists, also asked for on the lookup relays (applesauce's `lookupRelays`), which index them for everyone. */
+const listKinds: number[] = [kinds.profile, kinds.follows, kinds.relays];
+export function lookupFilters(filters: Filter[]): Filter[] {
+  return filters.flatMap(f => {
+    const wanted = f.authors?.length ? f.kinds?.filter(k => listKinds.includes(k)) ?? [] : [];
+    return wanted.length ? [{ ...f, kinds: wanted }] : [];
+  });
+}
+
+/** Re-evaluated as verified directory events arrive. Every author is also queried on bootstrap relays while slots last. */
+export function planReads(query: Query, sources: Source[], settings: NostrSettings, owner: string | undefined, lookup: Lookup,
+  healthy: Healthy = urls => urls, open?: ReadonlySet<string>): ReadPlan {
   const policy = relayPolicy(settings);
   const routes = new Map<string, Filter[]>();
   const route = (urls: string[], filters: Filter[]) => {
@@ -139,7 +162,7 @@ export function planReads(query: Query, sources: Source[], settings: NostrSettin
     || f['#A']?.some(privateCoordinate) || f['#q']?.some(privateCoordinate))) {
     check(owner && query.filters.every(f => f.authors?.length === 1 && f.authors[0] === owner), 'Private queries must select the owner');
     route(settings.privateRelays, query.filters);
-    return { filters: query.filters, routes, trust: pk => Number(pk === owner), includes: () => true };
+    return { filters: query.filters, routes, people: [], scoped: [], base: [...routes.keys()], trust: pk => Number(pk === owner), includes: () => true };
   }
   const global = sources.includes('global');
   const graph = trustGraph(lookup, owner, settings, sources.includes('network') ? 2 : 1);
@@ -159,28 +182,43 @@ export function planReads(query: Query, sources: Source[], settings: NostrSettin
   const set = userSet(lookup, owner, searching);
   if (searching) {
     route([...settings.searchRelays, ...set], filters);
-  } else {
-    const outboxFilters = combined ? [...query.filters, ...scoped] : filters;
-    const authors = distinct(outboxFilters.flatMap(f => f.authors ?? [])).slice(0, settings.maxAuthors);
-    const lists = directory(lookup, [...query.inboxes ?? [], ...authors], settings);
-    const pointers = authors.map(pubkey => ({ pubkey, relays: lists.get(pubkey)?.write ?? [] }));
-    const outboxes = groupPubkeysByRelay(selectOptimalRelays(pointers, { maxConnections: settings.maxRelays, maxRelaysPerUser: 4 }));
-    route([...query.hints ?? [], ...(query.inboxes ?? []).flatMap(pk => lists.get(pk)?.read ?? [])], filters);
-    // Combined reads keep the bootstrap slots first, so learned outboxes cannot crowd out the global firehose.
-    if (combined) route([...set, ...settings.relays], filters);
-    const full = new Set(routes.keys());
-    for (const [url, group] of Object.entries(outboxes)) {
-      // A relay that already carries the unscoped filters would only receive a narrower duplicate.
-      if (combined && full.has(url)) continue;
-      const pubkeys = new Set(group.map(p => p.pubkey));
-      route([url], outboxFilters.flatMap(f => {
-        const authors = f.authors?.filter(a => pubkeys.has(a));
-        return authors?.length ? [{ ...f, authors }] : [];
-      }));
-    }
-    if (!combined) route([...set, ...settings.relays], filters);
+    return { filters, routes, people: [], scoped: [], base: [...routes.keys()], trust: graph.trust, includes };
   }
-  return { filters, routes, trust: graph.trust, includes };
+  const outboxFilters = combined ? [...query.filters, ...scoped] : filters;
+  const authorFilters = outboxFilters.filter(f => f.authors?.length);
+  const authors = distinct(authorFilters.flatMap(f => f.authors!)).slice(0, settings.maxAuthors);
+  // Browsing everyone includes your own write relays: that is where your publishes go.
+  const self = global && owner && query.filters.some(f => !f.authors && !f.ids) ? [owner] : [];
+  const lists = directory(lookup, [...query.inboxes ?? [], ...authors, ...self], settings);
+  const base = policy([...set, ...settings.relays]);
+  const people: ProfilePointer[] = authors.map(pubkey => ({ pubkey, relays: lists.get(pubkey)?.write ?? [] }));
+  route([...query.hints ?? [], ...(query.inboxes ?? []).flatMap(pk => lists.get(pk)?.read ?? [])], filters);
+  // The bootstrap relays come first, so learned outboxes cannot crowd them out: they hold the firehose, and for named
+  // people whatever their own relays lack. Only a limit too small for both gives the slots to outboxes.
+  const keep = combined || self.length > 0 || settings.maxRelays > 2 * base.length;
+  if (keep) route([...base, ...self.flatMap(pk => lists.get(pk)?.write ?? [])], filters);
+  const full = new Set(routes.keys());
+  route(settings.lookupRelays, lookupFilters(filters));
+  // A relay that already carries all the filters would only receive a narrower duplicate.
+  const usable = people.map(p => ({ ...p, relays: healthy(p.relays!).filter(url => !keep || !full.has(url)) }));
+  const slots = settings.maxRelays - routes.size;
+  const fallbacks = keep ? [] : base;
+  let first = groupRoutes(usable, authorFilters, slots, { fallbacks, open });
+  const held = new Set([...first.values()].flat().flatMap(f => f.authors!));
+  // More people than one group can hold: cover each person once, and keep a
+  // quarter of the slots moving through everyone else's relays.
+  if (slots > 1 && usable.some(p => p.relays.length && !held.has(p.pubkey)))
+    first = groupRoutes(usable, authorFilters, slots - Math.max(1, Math.floor(slots / 4)), { fallbacks, open, perUser: 1 });
+  for (const [url, fs] of first) route([url], fs);
+  if (!keep && usable.every(p => !p.relays.length || held.has(p.pubkey))) route(base, filters);
+  return { filters, routes, people, scoped: authorFilters, base: [...new Set([...full, ...base])], trust: graph.trust, includes };
+}
+
+/** Which authors' own relays to ask for their lists: the owner's first, then the relays that cover the most people. */
+export function listRelays(lists: ProfilePointer[], owner: string | undefined, maxConnections: number): ProfilePointer[] {
+  const first = lists.filter(p => p.pubkey === owner), rest = lists.filter(p => p.pubkey !== owner);
+  const left = maxConnections - new Set(first.flatMap(p => p.relays ?? [])).size;
+  return [...first, ...left > 0 ? selectOptimalRelays(rest, { maxConnections: left, maxRelaysPerUser }) : []];
 }
 
 export function publicationRelays(event: NostrEvent, settings: NostrSettings, lookup: Lookup): string[] {

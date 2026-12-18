@@ -61,17 +61,25 @@ and concurrent relay responses as they arrive. No sorting pass waits for all rel
 | `relay` | Record this relay's phase, outcome and counts. EOSE ends catch-up on one subscription. |
 
 `capacity` defaults to 1,000 visible rows. An existing row can update when the window is
-full. Use `since` and `until` to request another window. Successful unsaturated catch-ups
-resume with a one-minute overlap on that exact relay and filter during the client lifetime.
-Use `refresh: true` for a full read. Use `offline: true` for a catalogue snapshot that
+full. Use `since` and `until` to request another window. Every read asks for the whole page
+again: a relay can receive an old event at any time, so an earlier answer is never used as a
+starting point. Use `offline: true` for a catalogue snapshot that
 ignores all network routes and hints. Unsubscribe, abort the supplied `signal`, or close
 the client to end ongoing work. Live feeds stay open past EOSE while relays remain connected.
 
 - `global` is the default. `following` uses the owner's contacts. `network` adds a second
   hop. `curated` joins configured `authors`, individual `crates` and the WUBL crates
   of `curators`. Combine sources for their union. An empty selection produces no results.
+- `maxRelays` limits connections, not people. Applesauce's `selectOptimalRelays` picks the
+  relays that cover the most authors. When a relay answers, fails, or sends nothing for ten
+  seconds, its slot goes to the best group for the authors not reached yet, until each one has
+  been read on two of their relays or has none left. A live feed stays on the first group and
+  goes round the others again every `cycleMs` (one minute). Pass `coverage` to follow progress.
+- `RelayLiveness` is shared by all reads of a client, so a relay that just failed is not picked
+  again until its backoff ends. Configured relays are always asked.
+- Signed in, `global` also reads your own write relays, which is where your publishes go.
 - The planner starts with cached routes and configured relays. It batches directory changes
-  over 8 ms and adds work as verified NIP-02, NIP-51 and NIP-65 data arrives. It queries
+  (longer as the graph grows) and adds work as verified NIP-02, NIP-51 and NIP-65 data arrives. It queries
   authors' write relays for their events and their read relays for interactions. Search
   text goes to configured search relays and the owner's kind 10007 set. The cache matches
   all search words in content, title, artist or topics. Relay search uses NIP-50 semantics.
@@ -211,8 +219,8 @@ An explicit edit during an outstanding review wins over its pending skip choice.
 
 | Group | Defaults and boundaries |
 | --- | --- |
-| Network | Four bootstrap relays matching the host, 60 s per request, 20 relays per routing phase, 5,000 events per catch-up or minute of live traffic. Configured local `ws://` endpoints work. Indirect private hosts need `allowPrivateHints`. Blocked relays take precedence. |
-| Discovery | Up to 1,000 authors in the trust graph. Manual authors, crates and curators start empty. |
+| Network | Four bootstrap relays matching the host, three lookup relays asked only for profiles, follows and relay lists, 60 s per request, 20 relays open at once per read, 5,000 events per catch-up or minute of live traffic. Configured local `ws://` endpoints work. Indirect private hosts need `allowPrivateHints`. Blocked relays take precedence. |
+| Discovery | Up to 1,000 authors in the trust graph; past that, the second hop keeps those most of your follows follow. Manual authors, crates and curators start empty. |
 | Files | Ordered transports, optional providers and `giveBack: false`. Measured labels use 0.8 confidence for category and pitch, 0.6 for key and 0.7 for tempo. |
 | Signing | Review enabled for every operation. Private and search relay lists start empty. |
 

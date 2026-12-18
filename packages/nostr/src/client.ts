@@ -9,7 +9,8 @@ import { applesauce, readRelay, type RelayIO } from './network.ts';
 import { publish, type PublishOptions } from './publish.ts';
 import { contextForMany, externalContext, validateFilters, type Query } from './queries.ts';
 import { planReads, trustFor } from './routing.ts';
-import { Cursors, type Session } from './scan.ts';
+import type { Session } from './scan.ts';
+import { RelayLiveness } from 'applesauce-relay';
 import { migrationFeed, type MigrationOptions } from './migration-feed.ts';
 import { Settings, validateSettings, type NostrSettings } from './settings.ts';
 import { check, isHash, isUInt, verifyEnvelope, type NostrEvent } from './wire.ts';
@@ -40,7 +41,7 @@ export class NostrClient {
   readonly owner?: string;
   private readonly config: Settings | NostrSettings;
   private readonly io: RelayIO;
-  private readonly cursors = new Cursors();
+  private readonly liveness = new RelayLiveness();
   private readonly shutdown = new Subject<void>();
   private readonly ownsCatalog: boolean;
   private readonly ownsIO: boolean;
@@ -62,7 +63,7 @@ export class NostrClient {
   private run<T>(start: (session: Session) => Observable<T>): Observable<T> {
     return defer(() => {
       check(!this.closed, 'Client closed');
-      return start({ io: this.io, catalog: this.catalog, owner: this.owner, settings: this.settings });
+      return start({ io: this.io, catalog: this.catalog, owner: this.owner, settings: this.settings, liveness: this.liveness });
     }).pipe(takeUntil(this.shutdown));
   }
 
@@ -91,7 +92,7 @@ export class NostrClient {
   }
 
   discover(query: Query, options: DiscoveryOptions = {}): Observable<FeedChange> {
-    return this.run(session => discover(session, query, options, this.cursors));
+    return this.run(session => discover(session, query, options));
   }
 
   migrations(options: MigrationOptions = {}) {
@@ -175,6 +176,7 @@ export class NostrClient {
     this.closed = true;
     this.shutdown.next();
     this.shutdown.complete();
+    this.liveness.destroy();
     if (this.ownsIO) this.io.close?.();
     if (this.ownsCatalog) this.catalog.close();
   }

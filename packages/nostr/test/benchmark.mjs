@@ -130,7 +130,7 @@ async function measureRelay() {
       }
       socket.send(JSON.stringify(['EOSE', sub]));
     })));
-    client = new NostrClient({ settings: { relays } });
+    client = new NostrClient({ settings: { lookupRelays: [], relays } });
     const start = performance.now();
     const rows = await lastValueFrom(client.discover({ filters }).pipe(
       tap(() => { first ??= ms(start); }), take(matching.length), toArray(),

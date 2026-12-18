@@ -30,5 +30,5 @@ export function fakeRelay(store: Record<string, NostrEvent[]> = {}) {
       return of({ ok: true });
     },
   };
-  return { io, reads, writes };
+  return { io, reads, writes, store };
 }

@@ -83,7 +83,8 @@ Discovery follows the outbox model (NIP-65), with a wubl-specific relay set on t
 |---|---|---|
 | a known author's items | the author's write relays (kind `10002`) | the author's write relays |
 | reactions, comments and zaps on an item | the item author's read relays, plus the relay hint in the `a` tag | the item author's read relays, plus your own write relays |
-| global browsing (no author) | the user's **wubl relay set**: kind `30002` with `["d","wubl"]` | the author's write relays, plus the wubl relay set |
+| people's lists (kinds `0`, `3`, `10002`) | lookup relays that index them, plus the bootstrap relays | (lookup relays collect them) |
+| global browsing (no author) | the user's **wubl relay set**: kind `30002` with `["d","wubl"]`, plus the user's own write relays | the author's write relays, plus the wubl relay set |
 | text search | the user's search relays (kind `10007`) | (relays index what they receive) |
 | availability | everywhere above, since anyone can publish it | your write relays, plus the wubl relay set |
 
@@ -93,7 +94,9 @@ The studio ships a default wubl relay set (`DEFAULT_RELAYS` in `packages/host/sr
 
 - **Kinds and authors first.** A filter with `kinds` and `authors` is the cheapest thing a relay can serve. Tag-only filters across all authors are for browsing, with a `limit`.
 - **Batch hashes.** Put up to about 100 `#x` values in one filter. A composition with 300 samples asks in three batches.
-- **Cache by coordinate.** For addressable kinds, keep the newest event per `<kind>:<pubkey>:<d>`, and ask again with `since`.
+- **Cache by coordinate.** For addressable kinds, keep the newest event per `<kind>:<pubkey>:<d>`. Don't ask again with `since` alone: a relay can receive an old event later, and that read would never find it.
+- **Ask for wubl manifests by topic.** Kind `35129` is shared with every NIP-5D app, and a relay applies `limit` before a client can tell them apart. Put it in a filter of its own with `"#t": ["wubl"]`.
+- **Cycle through relay groups.** A limit on connections must not become a limit on people. Pick the relays that cover the most authors, then give each freed connection to the best group for the authors not read yet.
 - **Count, don't fetch.** For "how many reactions" use NIP-45 `COUNT` where it is offered, or NIP-85 trusted assertions from a service the user picked. Download all kind `7` events only when it really matters.
 - **Large catalogues** (a crate-digging client indexing every sample) MAY sync with NIP-77 negentropy where relays support it, instead of re-fetching.
 - **Stop early.** For resolution the first verified file wins. Don't wait for every relay to answer EOSE.

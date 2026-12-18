@@ -13,7 +13,7 @@ afterEach(() => { for (const x of open.splice(0)) x.close(); });
 function setup(store: Parameters<typeof fakeRelays>[0], owner: string | null, live = false) {
   const relays = fakeRelays(store);
   const c = client(relays.io, owner ?? undefined);
-  const feed = new DiscoverFeed({ client: c, owner, live, quietMs: 30 });
+  const feed = new DiscoverFeed({ client: c, owner, live });
   open.push(feed, c);
   return { relays, c, feed };
 }
@@ -113,7 +113,7 @@ describe('DISCOVER feed', () => {
     expect(feed.view().rows.map((r) => r.title)).toEqual(['Spring']);
   });
 
-  it('settles a live feed once relays go quiet; relays that did not answer count as slow', async () => {
+  it('settles a live feed once everyone was read; relays that did not answer count as slow', async () => {
     const { feed } = setup({ [HUB]: directory(), [OUT_A]: [alice.module('w', 'W')] }, me.pk, true);
     feed.source = 'following';
     feed.start();

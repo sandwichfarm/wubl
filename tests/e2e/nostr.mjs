@@ -269,7 +269,7 @@ const watch = (p) => {
   p.on('console', (m) => { if (m.type() === 'error' && !/status of 404|ERR_EMPTY_RESPONSE/.test(m.text())) console.log(`INFO  console: ${m.text().slice(0, 200)}`); });
   p.on('worker', (w) => { if (OFFSITE.test(w.url())) offsite.push(`worker ${w.url()}`); });
 };
-const settingsFor = (pk) => ({ key: `wubl:nostr:settings:${pk}`, value: JSON.stringify({ version: 1, values: { relays: [relayA.url, relayB.url], allowPrivateHints: true } }) });
+const settingsFor = (pk) => ({ key: `wubl:nostr:settings:${pk}`, value: JSON.stringify({ version: 1, values: { lookupRelays: [], relays: [relayA.url, relayB.url], allowPrivateHints: true } }) });
 
 const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] });
 // e2e-build overrides (read only when the build runs with --mode e2e): pair on local relay A instead of the public
