@@ -59,8 +59,9 @@ function encode(m) {
 }
 
 // `onClock(frame)` sees every clock the process sends, before the renderer's back-pressure below holds any back.
-function engine(binary, simulated, deliver, { startFrame = 0, output = null, onClock } = {}) {
+function engine(binary, simulated, deliver, { startFrame = 0, output = null, onClock, reservePush = false } = {}) {
   const args = [...(simulated ? ['--test-clock'] : []), ...(startFrame > 0 ? ['--start-frame', String(startFrame)] : []), ...(output ? ['--output', output] : [])];
+  if (reservePush) args.push('--reserve-push');
   const child = spawn(binary, args, { windowsHide:true,stdio:['pipe','pipe','pipe'] });
   // Its stderr still reaches the terminal, and the last of it goes with a failure into the audio log.
   let stderr = '';
@@ -69,6 +70,7 @@ function engine(binary, simulated, deliver, { startFrame = 0, output = null, onC
     stderr = (stderr + chunk.toString('utf8')).slice(-2048);
   });
   const ready = Promise.withResolvers();
+  const reservations = [];
   let stopped = false, pendingInput, inputs = Promise.resolve(), buffered = Buffer.alloc(0), blocked = false, latest;
   const timer = setTimeout(() => fail(new Error('Audio driver startup timed out')), 10000);
 
@@ -77,6 +79,7 @@ function engine(binary, simulated, deliver, { startFrame = 0, output = null, onC
     stopped = true;
     clearTimeout(timer);
     pendingInput?.reject(new Error('Audio closed'));
+    for (const req of reservations.splice(0)) req.reject(new Error('Audio closed'));
     ready.reject(new Error('Audio closed'));
     child.stdin.end();
     if (child.exitCode === null) {
@@ -133,6 +136,12 @@ function engine(binary, simulated, deliver, { startFrame = 0, output = null, onC
     if (event.t === 'error') { fail(new Error(event.message)); return; }
     // Blocks the bridge dropped count with the ones the process dropped (both cumulative).
     if (event.t === 'meters' && dropped) event.dropped = (event.dropped ?? 0) + dropped;
+    if (event.t === 'reservePush') {
+      const req = reservations.shift();
+      if (event.error) req?.reject(new Error(event.error));
+      else req?.resolve(event.on);
+      return;
+    }
     if (event.t === 'input') {
       if (event.error) pendingInput?.reject(new Error(event.error));
       else pendingInput?.resolve(event.active);
@@ -181,6 +190,17 @@ function engine(binary, simulated, deliver, { startFrame = 0, output = null, onC
     /** Play to this device from now on (null: the system default). The engine answers with an `output` event. */
     output(device) { write(control({t:'output',device})); },
     unmute() { write(control({t:'unmute'})); },
+    // The MIDI thread acknowledges requests in order, once the native handles have closed.
+    async reservePush(on) {
+      if (stopped || typeof on !== 'boolean') throw new Error('Invalid Push request');
+      const req = Promise.withResolvers();
+      reservations.push(req);
+      const timer = setTimeout(() => req.reject(new Error('MIDI handoff timed out')), 5000);
+      try {
+        write(control({t:'reservePush',on}));
+        if (await req.promise !== on) throw new Error('MIDI handoff failed');
+      } finally { clearTimeout(timer); }
+    },
     // One request at a time, in order: a disarm sent while an arm is still opening the device waits for it.
     input(arm, device = null) {
       const run = async () => {
@@ -214,6 +234,7 @@ const kib = bytes => Math.round(bytes / 1024);
  * started, on every project. `log(line)` records each failure, with the end of the process's stderr.
  */
 function supervise(binary, simulated, deliver, { log = () => {}, output = null, restarts = 3, windowMs = 60000, stallMs = 4000 } = {}) {
+  let reservedPush = false;
   let current, stopped = false, frame = 0, lastClock = 0, started = false, recent = [], lastTick = Date.now();
   let resumed = 0, logged = { dropped: 0, at: 0 }, lastOutput = '';
   const watchdog = setInterval(() => {
@@ -244,7 +265,7 @@ function supervise(binary, simulated, deliver, { log = () => {}, output = null, 
       if (ev.t === 'error') { failed(e, ev.message); return; }
       if (ev.t === 'output') logOutput(ev.output);
       deliver(ev);
-    }, { startFrame, output, onClock: f => { if (e === current) { frame = Math.max(frame, f); lastClock = Date.now(); } } });
+    }, { startFrame, output, reservePush:reservedPush, onClock: f => { if (e === current) { frame = Math.max(frame, f); lastClock = Date.now(); } } });
     current = e;
     lastClock = Date.now();
     logged = { dropped: 0, at: 0 };
@@ -300,6 +321,13 @@ function supervise(binary, simulated, deliver, { log = () => {}, output = null, 
     acknowledge() { current?.acknowledge(); },
     send(m) { current?.send(m); },
     input(arm, device = null) { return current ? current.input(arm, device) : Promise.reject(new Error('Audio input unavailable')); },
+    async reservePush(on) {
+      // On a restart, never let the new helper open ports Web MIDI is already using.
+      if (!on) reservedPush = false;
+      if (!current) throw new Error('Audio unavailable');
+      await current.reservePush(on);
+      reservedPush = on;
+    },
     /** Choose the output (null: the system default). Kept for the next start of the process too. */
     output(device) { output = device; current?.output(device); },
     unmute() { current?.unmute(); },

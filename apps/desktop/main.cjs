@@ -1,6 +1,7 @@
 const { app, BrowserWindow, Menu, ipcMain, dialog, systemPreferences, clipboard, shell, net, safeStorage } = require('electron');
 const { join } = require('node:path');
 const { serve } = require('./server.cjs');
+const { pushAccess } = require('./push.cjs');
 const { supervise, devices, deviceId } = require('./bridge.cjs');
 const { mcpEndpoint } = require('./mcp.cjs');
 const { chatgptHost } = require('./chatgpt.cjs');
@@ -59,10 +60,21 @@ async function open() {
   });
   contents.on('will-navigate',e => e.preventDefault());
   contents.on('will-attach-webview',e => e.preventDefault());
-  contents.session.setPermissionRequestHandler((_wc,_permission,done) => done(false));
-  contents.session.setPermissionCheckHandler(() => false);
-  contents.on('did-start-navigation',(_e,_url,inPlace,main) => { if (main && !inPlace) stop(); });
-  contents.on('render-process-gone',stop);
+  const push = pushAccess(contents, url, async () => {
+    const choice = await dialog.showMessageBox(win,{
+      message:'Allow MIDI access for Ableton Push?',
+      detail:'Web MIDI can read and send messages, including SysEx, on all MIDI ports. Wubl uses it for Push controls, lights and the display. USB display access is limited to Push 2.',
+      buttons:['Cancel','Allow MIDI'],cancelId:0,defaultId:0,
+    });
+    return choice.response === 1;
+  });
+  ipcMain.handle('audio:reserve-push',(e,on) => {
+    if (!trusted(e) || !audio || typeof on !== 'boolean') throw new Error('Invalid Push request');
+    // Return an ordinary refusal as data so Electron does not prefix it with the IPC method name.
+    return push.reserve(audio, on).then(() => null, error => error.message);
+  });
+  contents.on('did-start-navigation',(_e,_url,inPlace,main) => { if (main && !inPlace) { push.reset(); stop(); } });
+  contents.on('render-process-gone',() => { push.reset(); stop(); });
   win.on('closed',() => { stop(); app.quit(); });
 
   const binary = join(process.resourcesPath, process.platform === 'win32' ? 'wubl-audio.exe' : 'wubl-audio');
@@ -117,7 +129,7 @@ async function open() {
     calls.delete(m.id);
     p.resolve(m.ok === true ? { ok: true, result: m.result, ...(Array.isArray(m.media) ? { media: m.media } : {}) } : { ok: false, error: String(m.error ?? 'failed') });
   });
-  // The page's clipboard API goes through the permission handler, which refuses everything: copy from here instead.
+  // The page has no clipboard permission. Copy from here instead.
   ipcMain.handle('agent:copy',(e,text) => {
     if (!trusted(e) || typeof text !== 'string' || text.length > 1 << 22) throw new Error('Invalid copy');
     clipboard.writeText(text);

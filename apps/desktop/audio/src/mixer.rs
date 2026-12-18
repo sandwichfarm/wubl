@@ -100,6 +100,10 @@ pub enum Command {
         #[serde(default)]
         device: Option<String>,
     },
+    /// Hand the Push MIDI ports to the studio's Web MIDI session.
+    ReservePush {
+        on: bool,
+    },
     /// The person asked to hear the output: lift the system's mute, or a volume of 0.
     Unmute,
     Output {
@@ -349,7 +353,11 @@ impl Mixer {
                 self.current = [0.; 2];
             }
             Command::Horizon { ms } => self.lock = ms.map(|v| v.clamp(1, 150)),
-            Command::Input { .. } | Command::Output { .. } | Command::Unmute => {} // handled outside the callback
+            // Handled by the control threads, never the audio callback.
+            Command::Input { .. }
+            | Command::Output { .. }
+            | Command::Unmute
+            | Command::ReservePush { .. } => {}
         }
     }
 

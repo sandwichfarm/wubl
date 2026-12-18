@@ -525,58 +525,138 @@ where
     )?)
 }
 
-// MIDI timestamps have an arbitrary origin per port. Anchor at the first event,
-// and re-anchor after suspend or device-clock drift.
-pub fn midi(pipes: Arc<Pipes>) {
-    use midir::MidiInput;
+// Match the studio's Push 1/2 discovery across Core MIDI, ALSA and WinMM. A Push 3 or a
+// controller with "push" in its name must stay a regular keyboard.
+fn push_port(name: &str) -> bool {
+    let name = name.trim().to_ascii_lowercase();
+    // WinMM can append a device ordinal to "MIDIIN2 (Ableton Push)".
+    let name = name
+        .rsplit_once(')')
+        .filter(|(_, tail)| tail.trim_start().bytes().all(|c| c.is_ascii_digit()))
+        .map_or(name.as_str(), |(prefix, _)| prefix);
+    let name = name
+        .rsplit_once(char::is_whitespace)
+        .filter(|(_, tail)| {
+            tail.split_once(':').is_some_and(|(id, port)| {
+                !id.is_empty()
+                    && id.bytes().all(|c| c.is_ascii_digit())
+                    && matches!(port, "0" | "1")
+            })
+        })
+        .map_or(name, |(prefix, _)| prefix);
+    let mut parts = name
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|s| !s.is_empty());
+    let mut previous = None;
+    while let Some(part) = parts.next() {
+        if !matches!(part, "push" | "push1" | "push2") {
+            previous = Some(part);
+            continue;
+        }
+        if !matches!(previous, None | Some("ableton" | "akai")) {
+            return false;
+        }
+        let next = parts.next().unwrap_or("");
+        if part == "push"
+            && next.starts_with(|c: char| c.is_ascii_digit())
+            && !matches!(next, "1" | "2")
+        {
+            return false;
+        }
+        return previous.is_some()
+            || part != "push"
+            || matches!(next, "" | "1" | "2" | "live" | "user" | "midi" | "port");
+    }
+    false
+}
+
+pub fn midi(pipes: Arc<Pipes>, mut reserved: bool, requests: Receiver<bool>) {
+    use midir::{MidiInput, MidiInputConnection, MidiInputPort};
     std::thread::spawn(move || {
-        let mut open = Vec::new();
-        let mut names = Vec::new();
+        let input = MidiInput::new("wubl").ok();
+        let mut open: Vec<(MidiInputPort, String, MidiInputConnection<[bool; 128]>)> = Vec::new();
+        let mut reported = None;
+        let mut requested = false;
         loop {
-            let Ok(input) = MidiInput::new("wubl") else {
-                return;
-            };
-            let ports = input.ports();
-            let current: Vec<_> = ports
-                .iter()
-                .map(|p| input.port_name(p).unwrap_or_default())
-                .collect();
-            if current != names {
-                open.clear();
-                for port in ports {
-                    let Ok(conn) = MidiInput::new("wubl") else {
+            let mut ports = Vec::new();
+            if let Some(input) = &input {
+                #[cfg(target_os = "macos")]
+                system::poll_midi();
+                for port in input.ports() {
+                    let Ok(name) = input.port_name(&port) else {
                         continue;
                     };
-                    let p = pipes.clone();
-                    let mut anchor = None;
-                    if let Ok(c) = conn.connect(
-                        &port,
-                        "wubl notes",
-                        move |stamp, msg, _| {
-                            if msg.len() != 3 || !matches!(msg[0] & 0xf0, 0x80 | 0x90) {
-                                return;
-                            }
-                            let now = p.frame.load(Relaxed);
-                            let (time, frame) = *anchor.get_or_insert((stamp, now));
-                            let mut at = frame + stamp.saturating_sub(time) * 48 / 1000;
-                            if at.abs_diff(now) > 1024 {
-                                anchor = Some((stamp, now));
-                                at = now;
-                            }
-                            let velocity = if msg[0] & 0xf0 == 0x80 { 0 } else { msg[2] };
-                            if p.midi.push((at, msg[1], velocity)).is_err() {
-                                p.dropped.fetch_add(1, Relaxed);
-                            }
-                        },
-                        (),
-                    ) {
-                        open.push(c)
+                    if !reserved || !push_port(&name) {
+                        ports.push((port, name));
                     }
                 }
-                names = current;
-                send_json(serde_json::json!({"t":"ports","count":open.len()}));
             }
-            std::thread::sleep(Duration::from_secs(2));
+            // Keep unrelated ports and their clocks open during a handoff. End any held notes
+            // on a released or unplugged port, as their note-offs will no longer reach us.
+            for (_, _, connection) in
+                open.extract_if(.., |(p, n, _)| !ports.iter().any(|(q, m)| p == q && n == m))
+            {
+                let (_, held) = connection.close();
+                let now = pipes.frame.load(Relaxed);
+                for (note, down) in held.into_iter().enumerate() {
+                    if down && pipes.midi.push((now, note as u8, 0)).is_err() {
+                        pipes.dropped.fetch_add(1, Relaxed);
+                    }
+                }
+            }
+            for (port, name) in ports {
+                if open.iter().any(|(p, _, _)| p == &port) {
+                    continue;
+                }
+                let Ok(conn) = MidiInput::new("wubl") else {
+                    continue;
+                };
+                let p = pipes.clone();
+                // MIDI timestamps have an arbitrary origin per port. Anchor at the first event,
+                // and re-anchor after suspend or device-clock drift.
+                let mut anchor = None;
+                if let Ok(c) = conn.connect(
+                    &port,
+                    "wubl notes",
+                    move |stamp, msg, held| {
+                        if msg.len() != 3 || !matches!(msg[0] & 0xf0, 0x80 | 0x90) || msg[1] >= 128
+                        {
+                            return;
+                        }
+                        let now = p.frame.load(Relaxed);
+                        let (time, frame) = *anchor.get_or_insert((stamp, now));
+                        let mut at = frame + stamp.saturating_sub(time) * 48 / 1000;
+                        if at.abs_diff(now) > 1024 {
+                            anchor = Some((stamp, now));
+                            at = now;
+                        }
+                        let velocity = if msg[0] & 0xf0 == 0x80 { 0 } else { msg[2] };
+                        held[msg[1] as usize] = velocity != 0;
+                        if p.midi.push((at, msg[1], velocity)).is_err() {
+                            p.dropped.fetch_add(1, Relaxed);
+                        }
+                    },
+                    [false; 128],
+                ) {
+                    open.push((port, name, c))
+                }
+            }
+            if reported != Some(open.len()) {
+                send_json(serde_json::json!({"t":"ports","count":open.len()}));
+                reported = Some(open.len());
+            }
+            if requested {
+                // WinMM can open a port exclusively. Web MIDI may start only after we close it.
+                send_json(serde_json::json!({"t":"reservePush","on":reserved}));
+            }
+            requested = match requests.recv_timeout(Duration::from_secs(2)) {
+                Ok(on) => {
+                    reserved = on;
+                    true
+                }
+                Err(RecvTimeoutError::Timeout) => false,
+                Err(RecvTimeoutError::Disconnected) => return,
+            };
         }
     });
 }
@@ -584,6 +664,40 @@ pub fn midi(pipes: Arc<Pipes>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn push_ports_are_model_specific() {
+        for name in [
+            "Ableton Push Live Port",
+            "AKAI Push User Port",
+            "Push",
+            "Push1",
+            "Push 2",
+            "Push 1 MIDI 2",
+            "MIDIIN2 (Ableton Push) 4",
+            "MIDIIN2 (Ableton Push 2) 4",
+            "Ableton Push 2 Live Port",
+            "Ableton Push 2 User Port",
+            "Ableton Push 2 28:0",
+            "Ableton Push 28:1",
+            "Ableton Push 2:Ableton Push 2 MIDI 1 24:0",
+        ] {
+            assert!(push_port(name), "{name}");
+        }
+        for name in [
+            "",
+            "Other Push",
+            "Push Button",
+            "Pusher",
+            "Launchpad",
+            "Ableton Push 3",
+            "Push3",
+            "Push 20",
+            "MIDIIN2 (Ableton Push 3)",
+        ] {
+            assert!(!push_port(name), "{name}");
+        }
+    }
 
     #[test]
     fn an_overrun_or_a_reroute_is_not_a_failure() {

@@ -323,3 +323,90 @@ test('live listening crosses the native audio bridge as timestamped stereo', { t
   assert.equal(chunk.raw, false);
   assert.deepEqual(chunk.data, new Float32Array(1024).fill(0.0625));
 });
+
+test('Push hands MIDI over in order without opening a renderer command or restarting audio', {timeout:10000}, async t => {
+  const events = [];
+  const audio = supervise(exe, true, event => {
+    if (event.t === 'clock') audio.acknowledge();
+    else events.push(event.t);
+  });
+  t.after(() => audio.stop());
+  await audio.ready;
+  const pid = audio.pid;
+  assert.equal(encode({t:'reservePush',on:true}), undefined);
+  await assert.rejects(audio.reservePush('yes'), /Invalid Push/);
+  await Promise.all([true, false, true].map(on => audio.reservePush(on)));
+  assert.equal(audio.pid, pid);
+  assert.ok(!events.includes('reservePush'));
+  process.kill(pid);
+  await waitFor(() => events.includes('restarted'), 'audio engine restarted');
+  await audio.reservePush(false);
+  assert.ok(!events.includes('error'));
+});
+
+test('only the confirmed main frame can request MIDI, SysEx and the Push 2 USB display', async () => {
+  const { pushAccess } = require('../push.cjs');
+  const { EventEmitter } = require('node:events');
+  const url = 'http://127.0.0.1:4321/';
+  const frame = {url};
+  const session = new EventEmitter();
+  const contents = {session, mainFrame:frame, getURL:()=>frame.url, isDestroyed:()=>false};
+  session.setPermissionRequestHandler = fn => { session.request = fn; };
+  session.setPermissionCheckHandler = fn => { session.check = fn; };
+  session.setDevicePermissionHandler = fn => { session.device = fn; };
+  let consent = false;
+  const calls = [];
+  const audio = { reservePush: async on => calls.push(on) };
+  const push = pushAccess(contents, url, async () => consent);
+  function expectAccess(permission, expected, sender = contents, details = {}) {
+    const record = {isMainFrame:true, requestingUrl:url, ...details};
+    let requested;
+    session.request(sender, permission, result => { requested = result; }, record);
+    assert.equal(requested, expected, permission);
+    assert.equal(session.check(sender, permission, url, record), expected, permission);
+  }
+  const display = {vendorId:0x2982, productId:0x1967, deviceId:'push2'};
+  const access = {deviceType:'usb',origin:new URL(url).origin,device:display};
+  function choose(deviceList, from = frame) {
+    let answer = 'no callback';
+    session.emit('select-usb-device', {preventDefault(){}}, {frame:from,deviceList}, id => { answer = id; });
+    return answer;
+  }
+  expectAccess('midiSysex', false);
+  await assert.rejects(push.reserve(audio, true), /declined/);
+  assert.deepEqual(calls, []);
+  assert.equal(choose([display]), undefined);
+  consent = true;
+  await push.reserve(audio, true);
+  assert.deepEqual(calls, [true]);
+  for (const permission of ['midi', 'midiSysex', 'usb']) {
+    expectAccess(permission, true);
+    expectAccess(permission, false, null);
+    expectAccess(permission, false, {...contents});
+    expectAccess(permission, false, contents, {isMainFrame:false});
+    expectAccess(permission, false, contents, {requestingUrl:'https://example.org/'});
+    assert.equal(session.check(contents, permission, 'https://example.org/', {isMainFrame:true, requestingUrl:url}), false);
+  }
+  for (const permission of ['media', 'clipboard-read', 'notifications', 'hid', 'serial']) expectAccess(permission, false);
+  assert.equal(session.device(access), false);
+  assert.equal(choose([{...display, vendorId:1}, display]), 'push2');
+  assert.equal(session.device(access), true);
+  assert.equal(session.device({...access, deviceType:'hid'}), false);
+  assert.equal(session.device({...access, origin:'https://example.org'}), false);
+  assert.equal(session.device({...access, device:{...display,deviceId:'other'}}), false);
+  session.emit('usb-device-revoked', {}, access);
+  assert.equal(session.device(access), false);
+  assert.equal(choose([{...display, productId:1}]), undefined);
+  assert.equal(choose([display, display]), undefined);
+  assert.equal(choose([display], {...frame}), undefined);
+  assert.equal(choose([display], null), undefined);
+  assert.equal(choose([display]), 'push2');
+  await push.reserve(audio, false);
+  assert.equal(session.device(access), false);
+  expectAccess('midi', false);
+  assert.deepEqual(calls, [true,false]);
+  const stale = push.reserve(audio, true);
+  push.reset();
+  await assert.rejects(stale, /closed/);
+  assert.deepEqual(calls, [true,false]);
+});

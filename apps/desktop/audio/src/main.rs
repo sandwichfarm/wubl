@@ -259,8 +259,13 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let (output, choices) = mpsc::channel();
     let output_pipes = p.clone();
     std::thread::spawn(move || device::output(output_pipes, chosen, test, choices));
+    let (midi, reservations) = mpsc::channel();
     if !test {
-        device::midi(p.clone());
+        device::midi(
+            p.clone(),
+            args.iter().any(|a| a == "--reserve-push"),
+            reservations,
+        );
     }
     let reader = p.clone();
     std::thread::spawn(move || telemetry(reader));
@@ -291,6 +296,17 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                     Command::Input { arm, device } => {
                         mic.send(Arm { on: arm, device })
                             .map_err(|_| "Audio input thread stopped")?;
+                        continue;
+                    }
+                    Command::ReservePush { on } => {
+                        if test {
+                            // The simulated engine never opens any MIDI ports.
+                            send_json(json!({"t":"reservePush","on":on}));
+                        } else if midi.send(on).is_err() {
+                            send_json(
+                                json!({"t":"reservePush","error":"MIDI input thread stopped"}),
+                            );
+                        }
                         continue;
                     }
                     Command::Unmute => {

@@ -13,7 +13,7 @@ const {version,main,devDependencies} = JSON.parse(readFileSync(join(root,'packag
 try {
   mkdirSync(out,{recursive:true});
   writeFileSync(join(staging,'package.json'),JSON.stringify({name:'wubl',version,main}));
-  for (const name of [main,'preload.cjs','server.cjs','bridge.cjs','mcp.cjs','chatgpt.cjs','keystore.cjs'])
+  for (const name of [main,'preload.cjs','server.cjs','bridge.cjs','push.cjs','mcp.cjs','chatgpt.cjs','keystore.cjs'])
     copyFileSync(join(root,name),join(staging,name));
   // Linux takes its window icon from this file; macOS and Windows carry theirs in the bundle (icon below).
   copyFileSync(join(root,'icon','icon.png'),join(staging,'icon.png'));
