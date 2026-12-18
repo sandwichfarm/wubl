@@ -1616,6 +1616,8 @@ export class Studio {
   get outputDevice(): string | null { return this.audio.output; }
   set outputDevice(id: string | null) { this.audio.output = id; }
   setOutputDevice(id: string | null): Promise<void> { return this.audio.setOutput(id); }
+  /** Lift the system's mute from the output (desktop, macOS). Only on the person's click. */
+  async unmuteOutput(): Promise<void> { if ('unmute' in this.audio) await this.audio.unmute(); }
   soundDevices(): Promise<SoundDevices> { return this.audio.devices().catch(() => ({ outputs: [], inputs: [] })); }
 
   /** Four clicks straight to the output, past every track, fader and the master: heard, the way out works. */

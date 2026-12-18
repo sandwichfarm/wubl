@@ -85,6 +85,7 @@ async function open() {
     if (!trusted(e) || !audio || !deviceId(device)) throw new Error('Invalid output device');
     audio.output(device);
   });
+  ipcMain.handle('audio:unmute',e => { if (!trusted(e) || !audio) throw new Error('Invalid audio session'); audio.unmute(); });
   ipcMain.on('audio:command',(e,m) => { if (trusted(e)) audio?.send(m); });
   ipcMain.on('audio:ack',e => { if (trusted(e)) audio?.acknowledge(); });
   ipcMain.handle('audio:input',async(e,arm,device = null) => {

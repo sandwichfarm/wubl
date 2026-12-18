@@ -18,6 +18,8 @@ if (process.isMainFrame) {
     /** The sound devices there are: { outputs, inputs }. */
     devices() { return ipcRenderer.invoke('audio:devices'); },
     /** Play to this output (null: the system default). An `output` event says where the sound goes then. */
+    /** Lift the system's mute from the output that plays. */
+    unmute() { return ipcRenderer.invoke('audio:unmute'); },
     output(device) { return ipcRenderer.invoke('audio:output',device); },
     /** Start the audio engine again now (RETRY): resolves to whether a restart began. */
     restart() { return ipcRenderer.invoke('audio:restart'); },

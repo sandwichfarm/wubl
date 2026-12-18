@@ -34,24 +34,33 @@ try {
   // TEST SOUND reaches the output.
   // A click is in one meter report (21 ms) only: keep the peak of every report, a slow machine draws too few frames to see it.
   await page.evaluate(()=>{ window.__peak=0; const s=window.__wubl.studio; s.subscribe(()=>{ window.__peak=Math.max(window.__peak,...s.meters.master); }); });
-  await row('audio.sound_check').locator('button').click();
+  await row('audio.sound_check').locator('button',{hasText:'TEST SOUND'}).click();
   await until(()=>window.__peak>0.2);
-  // A Bluetooth microphone costs the headset its quality: said at the choice.
+  // Heard: nothing more is said.
+  await row('audio.sound_check').locator('button',{hasText:'YES'}).click();
+  assert.equal(await page.locator('[data-setting-prompt]').count(),0);
+  // A Bluetooth microphone is named as one in the list.
   await until(()=>document.querySelectorAll('[data-setting-row="audio.input"] option').length===3);
   await row('audio.input').locator('select').selectOption('sim-headset-mic');
-  assert.match(await row('audio.input').locator('[data-setting-note]').textContent(),/phone quality/);
   await shot('1-choose');
   await row('audio.input').locator('select').selectOption('sim-mic');
-  assert.equal(await row('audio.input').locator('[data-setting-note]').count(),0);
   // Muted by the system, and an app that may hold the sound.
   await pick.selectOption('sim-muted');
   await until(()=>window.__wubl.audioOutput.id==='sim-muted');
-  const notes=await row('audio.sound_check').locator('[data-setting-note]').allTextContents();
-  assert.deepEqual(notes,['MUTED turn it up in the system','CAPTURE Simulated Capture may be taking the sound']);
+  assert.equal(await row('audio.output').locator('[data-setting-prompt]').textContent(),'MUTED UNMUTE');
   await shot('2-muted');
   await page.keyboard.press('Escape');
-  assert.match(await page.locator('[data-audio-output]').textContent(),/OUTPUT MUTED · Simulated Muted Speakers/);
+  assert.match(await page.locator('[data-audio-output]').textContent(),/^MUTED · Simulated Muted Speakers/);
   await shot('3-status-bar');
+  // Not heard: one cause. Then the one button puts it right.
+  await page.locator('[data-audio-output]').click();
+  await row('audio.sound_check').locator('button',{hasText:'TEST SOUND'}).click();
+  await row('audio.sound_check').locator('button',{hasText:'NO'}).click();
+  assert.equal(await row('audio.sound_check').locator('[data-setting-prompt]').textContent(),'Unmute the output');
+  await shot('6-unheard');
+  await row('audio.output').locator('button',{hasText:'UNMUTE'}).click();
+  await until(()=>window.__wubl.audioOutput.muted===false);
+  assert.equal(await row('audio.output').locator('[data-setting-prompt]').count(),0);
   // Kept across a restart of the app.
   await session.close();
   session=await launch('desktop',{simulated:true,profile});
@@ -64,7 +73,7 @@ try {
   await until(()=>window.__wubl.audioOutput.missing);
   assert.equal((await output()).name,'Simulated Speakers');
   await page.locator('[data-audio-output]').click();
-  assert.match(await row('audio.sound_check').locator('[data-setting-note]').textContent(),/^MISSING using the system default$/);
+  assert.equal(await row('audio.output').locator('[data-setting-prompt]').textContent(),'MISSING USE DEFAULT');
   await shot('4-missing');
   await page.keyboard.press('Escape');
   // The RECORD view offers the inputs too.

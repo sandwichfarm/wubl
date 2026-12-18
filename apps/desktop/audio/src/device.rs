@@ -332,15 +332,17 @@ fn outdated(_: &Opened, _: Option<&str>) -> bool {
     false
 }
 
+/// What the person asks of the output.
+pub enum Ask {
+    /// Play to this device (None: the system default).
+    Play(Option<String>),
+    Unmute,
+}
+
 /// The output's own thread. It opens, owns and drops the stream (opening can block for seconds when a Bluetooth
 /// device wakes up) and opens it again whenever the sound would otherwise stop or go to the wrong place. The mixer
 /// outlives every stream, so the gains, the queued blocks and the clock carry on.
-pub fn output(
-    p: Arc<Pipes>,
-    mut want: Option<String>,
-    test: bool,
-    requests: Receiver<Option<String>>,
-) {
+pub fn output(p: Arc<Pipes>, mut want: Option<String>, test: bool, requests: Receiver<Ask>) {
     let mixer = Arc::new(Mutex::new(Mixer::new(p.clone())));
     let mut ready = false;
     loop {
@@ -380,9 +382,18 @@ pub fn output(
                 (began + Duration::from_secs_f64(done)).saturating_duration_since(Instant::now())
             };
             match requests.recv_timeout(wait) {
-                Ok(id) => {
+                Ok(Ask::Play(id)) => {
                     want = id;
                     break;
+                }
+                Ok(Ask::Unmute) => {
+                    if test {
+                        opened.info.muted = Some(false);
+                        opened.info.capture = None;
+                        send_json(serde_json::json!({"t":"output","output":opened.info}));
+                    } else if let Some(raw) = &opened.raw {
+                        system::unmute(raw);
+                    }
                 }
                 Err(RecvTimeoutError::Disconnected) => return,
                 Err(RecvTimeoutError::Timeout) => {}

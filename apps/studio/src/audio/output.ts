@@ -21,25 +21,32 @@ export interface OutputInfo {
 export interface SoundDevice { readonly id: string; readonly name: string; readonly bluetooth?: boolean; readonly default?: boolean }
 export interface SoundDevices { readonly outputs: readonly SoundDevice[]; readonly inputs: readonly SoundDevice[] }
 
-/** One thing to know, short enough for one line: a tag and a few words. `more` is the whole story, shown on hover. */
-export interface Note { readonly tag: string; readonly text: string; readonly more: string; /** It surely cannot be heard, or not where you chose. */ readonly alert?: boolean }
-/** `line`: where the sound goes. `alert`: a word for the status bar when it surely cannot be heard there. */
-export interface OutputReading { readonly line: string; readonly alert: string | null; readonly notes: readonly Note[] }
+/**
+ * `line`: where the sound goes. `alert`: a word for the status bar when it surely cannot be heard there. `fix`: what one
+ * button can do about it. Nothing is said when nothing is surely wrong: a guess waits for the sound check (unheard).
+ */
+export interface OutputReading { readonly line: string; readonly alert: string | null; readonly fix: 'unmute' | 'default' | null }
 
 export function readOutput(o: OutputInfo | null): OutputReading {
-  if (!o) return { line: 'not started', alert: null, notes: [] };
-  if (o.id === null) return { line: 'no output device', alert: 'NO OUTPUT', notes: [{ tag: 'NO OUTPUT', text: 'connect a device', more: `There is no sound output (${o.error ?? 'none found'}). wubl plays to one as soon as it is there.`, alert: true }] };
-  const notes: Note[] = [];
-  const silent = o.muted === true || o.volume === 0;
-  if (o.missing) notes.push({ tag: 'MISSING', text: 'using the system default', more: `The chosen output is not available${o.error ? ` (${o.error})` : ''}, so wubl plays to the system default.`, alert: true });
-  if (silent) notes.push({ tag: o.muted ? 'MUTED' : 'VOLUME 0', text: 'turn it up in the system', more: `${o.name} is ${o.muted ? 'muted' : 'at volume 0'} in the system.`, alert: true });
-  if (o.capture) notes.push({ tag: 'CAPTURE', text: `${o.capture.split(' (')[0]} may be taking the sound`, more: `${o.capture} is running. If it captures wubl, the sound goes where that app sends it. If you hear nothing, remove wubl there or turn off "mute when capturing".` });
-  if (o.bluetooth && o.channels === 1) notes.push({ tag: 'PHONE QUALITY', text: 'the headset mic is in use', more: 'Choose another record input for full quality.' });
+  if (!o) return { line: 'not started', alert: null, fix: null };
+  if (o.id === null) return { line: 'no output device', alert: 'NO OUTPUT', fix: null };
   const parts = [o.name];
   if (o.rate) parts.push(`${+(o.rate / 1000).toFixed(1)} kHz`);
   if (o.channels && o.channels !== 2) parts.push(o.channels === 1 ? 'mono' : `${o.channels} ch`);
-  if (typeof o.volume === 'number' && !silent) parts.push(`volume ${Math.round(o.volume * 100)}%`);
-  return { line: parts.join(' · '), alert: silent ? 'OUTPUT MUTED' : o.missing ? 'OUTPUT MISSING' : null, notes };
+  if (typeof o.volume === 'number') parts.push(`volume ${Math.round(o.volume * 100)}%`);
+  const line = parts.join(' · ');
+  if (o.muted || o.volume === 0) return { line, alert: 'MUTED', fix: 'unmute' };
+  if (o.missing) return { line, alert: 'MISSING', fix: 'default' };
+  return { line, alert: null, fix: null };
+}
+
+/** The person did not hear the sound check: the one likeliest cause, as something to do. */
+export function unheard(o: OutputInfo | null): string {
+  if (!o || o.id === null) return 'Connect an output';
+  if (o.muted || o.volume === 0) return 'Unmute the output';
+  if (o.capture) return `${o.capture.split(' (')[0]} may be taking the sound: stop capturing wubl there`;
+  if (typeof o.volume === 'number' && o.volume < 0.15) return 'Turn the system volume up';
+  return 'Try another output';
 }
 
 /** An input's name in a list. Opening a Bluetooth headset's microphone drops its sound to phone quality, so say which is Bluetooth. */

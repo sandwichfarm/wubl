@@ -277,9 +277,15 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                             .map_err(|_| "Audio input thread stopped")?;
                         continue;
                     }
+                    Command::Unmute => {
+                        output
+                            .send(device::Ask::Unmute)
+                            .map_err(|_| "Audio output thread stopped")?;
+                        continue;
+                    }
                     Command::Output { device } => {
                         output
-                            .send(device)
+                            .send(device::Ask::Play(device))
                             .map_err(|_| "Audio output thread stopped")?;
                         continue;
                     }

@@ -77,7 +77,7 @@
     if (s.def.kind === 'link') close();
     settingsRev.n++;
   }
-  const notes = (s: Setting) => { void settingsRev.n; void loaded; return settings.binding(s.id)?.notes?.() ?? []; };
+  const promptOf = (s: Setting) => { void settingsRev.n; return settings.binding(s.id)?.prompt?.() ?? null; };
   const status = (s: Setting): string => { void settingsRev.n; return settings.binding(s.id)?.status?.() ?? ''; };
 
   // Run-time choices (audio inputs, cost units): loaded when a row first needs them.
@@ -198,7 +198,7 @@
               {:else if d.kind === 'action'}
                 {#if status(s)}<span class="status">{status(s)}</span>{/if}<button class="go" class:danger={d.danger} onclick={() => run(s)}>{d.button}</button>
               {/if}
-              {#each notes(s) as n (n.tag)}<span class="note" title={n.more} data-setting-note={n.tag}><b class:alert={n.alert}>{n.tag}</b> {n.text}</span>{/each}
+              {#if promptOf(s)}{@const p = promptOf(s)!}<span class="prompt" class:alert={p.alert} data-setting-prompt>{p.text}{#each p.buttons as b (b.label)} <button onclick={() => b.run()}>{b.label}</button>{/each}</span>{/if}
               {#if error?.id === s.id}<span class="err" role="alert">{error.msg}</span>{/if}
               {#if agent}<span class="byagent" data-settings-byagent>AGENT SET THIS ({label(s, agent.was)} → {label(s, agent.now)}) <button onclick={() => revert(s.id)}>REVERT</button></span>{/if}
             </div>
@@ -233,7 +233,7 @@
   .grow { flex: 1; }
   .scope { font-size: 9px; letter-spacing: 0.12em; color: #6e6e7a; padding: 0 8px 6px; }
   .file { display: flex; gap: 6px; padding: 0 8px; }
-  .file button, .link, .go, .byagent button { background: transparent; border: 1px solid var(--line2); border-radius: 2px; color: var(--soft); font: 700 9px var(--mono); letter-spacing: 0.1em; padding: 4px 7px; }
+  .file button, .link, .go, .prompt button, .byagent button { background: transparent; border: 1px solid var(--line2); border-radius: 2px; color: var(--soft); font: 700 9px var(--mono); letter-spacing: 0.1em; padding: 4px 7px; }
   .file button:hover, .go:hover, .link:hover { color: var(--text); border-color: var(--muted); }
   .main { flex: 1; min-width: 0; padding: 14px 22px 10px; display: flex; flex-direction: column; }
   .top { display: flex; align-items: baseline; gap: 12px; }
@@ -267,9 +267,8 @@
   .status { font-size: 11px; color: var(--soft); }
   .go { color: var(--blue); border-color: color-mix(in srgb, var(--blue) 40%, var(--line2)); }
   .go.danger { color: var(--pink); border-color: color-mix(in srgb, var(--pink) 40%, var(--line2)); }
-  .note { flex-basis: 100%; font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: help; }
-  .note b { font-size: 9px; letter-spacing: 0.1em; color: var(--soft); margin-right: 4px; }
-  .note b.alert { color: var(--yellow); }
+  .prompt { font-size: 10px; color: var(--soft); display: inline-flex; align-items: center; gap: 6px; }
+  .prompt.alert { color: var(--yellow); font-weight: 700; letter-spacing: 0.08em; }
   .err { flex-basis: 100%; font-size: 10px; color: var(--pink); }
   .byagent { flex-basis: 100%; font-size: 10px; color: var(--green); display: flex; align-items: center; gap: 8px; }
   .byagent button { color: var(--green); }

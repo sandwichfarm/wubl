@@ -32,7 +32,7 @@
     <b class="g" title={store.studio.audio.driver}>{store.audioRunning ? store.studio.audio.driver === 'simulated' ? 'TEST CLOCK' : 'NATIVE' : 'STARTING'}</b>
   {/if}
   {#if store.audioOutput && store.studio.audio.pickOutput && !store.audioError}
-    <button class="outdev" class:y={!!out.alert} data-audio-output data-setting="audio.output" title={[`Sound goes to ${out.line}`, ...out.notes.map((n) => `${n.tag}: ${n.text}`), 'Click to choose the output'].join('\n')} onclick={() => openSettings('audio.output')}>{out.alert ? `${out.alert} · ` : ''}{store.audioOutput.name || 'SETTINGS'}</button>
+    <button class="outdev" class:y={!!out.alert} data-audio-output data-setting="audio.output" title={[`Sound goes to ${out.line}`, 'Click to choose the output'].join('\n')} onclick={() => openSettings('audio.output')}>{out.alert ? `${out.alert} · ` : ''}{store.audioOutput.name || 'SETTINGS'}</button>
   {/if}
   {#if publishing.queue.jobs.length}
     <button class="pub" class:sig={chip.signing > 0} class:on={publishing.queueOpen} data-nostr-queue-chip aria-expanded={publishing.queueOpen}

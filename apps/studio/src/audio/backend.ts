@@ -38,6 +38,7 @@ interface Bridge {
   /** The sound devices, and choosing the output. Older desktop builds have neither. */
   devices?(): Promise<SoundDevices>;
   output?(device: string | null): Promise<void>;
+  unmute?(): Promise<void>;
   /** Start the engine again now (RETRY). Older desktop builds have none. */
   restart?(): Promise<boolean>;
 }
@@ -192,6 +193,7 @@ class DesktopAudio {
   send(m: Command) { this.bridge.send(m); }
   /** The chosen output (an id from devices()), or null for the system default. */
   output: string | null = null;
+  async unmute(): Promise<void> { await this.bridge.unmute?.(); }
   get pickInput() { return !!this.bridge.devices; }
   get pickOutput() { return !!this.bridge.output; }
   async devices(): Promise<SoundDevices> { return (await this.bridge.devices?.()) ?? { outputs: [], inputs: [] }; }

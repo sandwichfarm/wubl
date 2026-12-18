@@ -8,7 +8,7 @@ import { agentPanel } from '../agent/state.svelte.ts';
 import type { View } from '../agent/state.svelte.ts';
 import { setMidiLearn } from '../ui/midi-ui.svelte.ts';
 import type { SoundSettings } from '../sound/policy.ts';
-import { inputLabel, readOutput, type SoundDevice } from '../audio/output.ts';
+import { inputLabel, readOutput, unheard } from '../audio/output.ts';
 import { settings, watchBound } from './live.svelte.ts';
 import type { Value } from './types.ts';
 
@@ -28,7 +28,6 @@ export function installSettings(store: Store): void {
   const quiet = (f: () => void): void => { try { f(); } catch (e) { console.warn('[wubl] settings: could not apply', e); } };
 
   // ---- audio & recording
-  let inputs: readonly SoundDevice[] = [];
   settings.bind('audio.input', {
     read: () => store.studio.inputDevice,
     write: (v) => store.studio.setInputDevice(v as string | null),
@@ -36,17 +35,18 @@ export function installSettings(store: Store): void {
     restore: false,
     available: () => store.studio.audio.pickInput,
     async options() {
-      inputs = (await store.studio.soundDevices()).inputs;
-      return inputs.map((d) => ({ id: d.id, label: inputLabel(d) }));
-    },
-    notes: () => {
-      const id = store.studio.inputDevice;
-      return inputs.find((d) => (id ? d.id === id : d.default))?.bluetooth ? [{ tag: 'BLUETOOTH', text: 'phone quality while the mic is on', more: 'A Bluetooth headset drops to phone quality while its microphone is on. Another input keeps it in full quality.' }] : [];
+      return (await store.studio.soundDevices()).inputs.map((d) => ({ id: d.id, label: inputLabel(d) }));
     },
   });
   settings.bind('audio.output', {
     read: () => store.studio.outputDevice,
-    write: (v) => store.studio.setOutputDevice(v as string | null),
+    write: (v) => { store.soundCheck = 'idle'; return store.studio.setOutputDevice(v as string | null); },
+    prompt: () => {
+      const { alert, fix } = readOutput(store.audioOutput);
+      if (!alert) return null;
+      const button = fix === 'unmute' ? { label: 'UNMUTE', run: () => void store.studio.unmuteOutput() } : { label: 'USE DEFAULT', run: () => { settings.set('audio.output', null); } };
+      return { text: alert, alert: true, buttons: fix ? [button] : [] };
+    },
     // Handed to the engine as it starts (below): it falls back to the default by itself when the device is gone.
     restore: false,
     available: () => store.studio.audio.pickOutput,
@@ -55,9 +55,10 @@ export function installSettings(store: Store): void {
   const keptOutput = settings.kept('audio.output');
   if (typeof keptOutput === 'string') store.studio.outputDevice = keptOutput;
   settings.bind('audio.sound_check', {
-    run: () => void store.studio.testSound(),
+    run: () => { store.soundCheck = 'asked'; void store.studio.testSound(); },
     status: () => readOutput(store.audioOutput).line,
-    notes: () => readOutput(store.audioOutput).notes,
+    prompt: () => store.soundCheck === 'asked' ? { text: 'Heard it?', buttons: [{ label: 'YES', run: () => { store.soundCheck = 'idle'; } }, { label: 'NO', run: () => { store.soundCheck = 'unheard'; } }] }
+      : store.soundCheck === 'unheard' ? { text: unheard(store.audioOutput), buttons: [] } : null,
   });
   settings.bind('audio.monitoring', {
     read: () => store.studio.monitoring,

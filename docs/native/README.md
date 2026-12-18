@@ -82,9 +82,9 @@ another device keeps the gains, the queued blocks and the clock, in the same pro
   falls back to the default and says so. On macOS and Windows it is taken up again when it returns.
 - **A stopped stream** is opened again after 2 s. The bridge still restarts the process after 4 s without a clock.
 - **No device at all:** the clock runs on in silence, with a NO SOUND OUTPUT banner, until one appears.
-- **No sound, but everything runs:** the status bar names the output. SETTINGS › Sound check shows its format, the
-  system's volume and mute (macOS), and whether an app that captures other apps' sound is running. macOS does not say
-  *whose* sound such an app takes, so that is only a hint. TEST SOUND plays past every track and the master.
-  `audio.log` in the profile folder records each change of output.
+- **No sound, but everything runs:** the status bar names the output. A sure problem is one word with one button
+  (MUTED · UNMUTE, MISSING · USE DEFAULT). TEST SOUND plays past every track and the master and asks "Heard it?"; NO
+  names the one likeliest cause, such as an app that captures other apps' sound. macOS does not say *whose* sound such
+  an app takes, so that is never shown unasked. `audio.log` in the profile folder records each change of output.
 
 Hidden test runs (`WUBL_TEST_HIDDEN=1`) never reach the system keystore, so they cannot ask for a Keychain password.

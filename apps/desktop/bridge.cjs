@@ -169,6 +169,7 @@ function engine(binary, simulated, deliver, { startFrame = 0, output = null, onC
     send(m) { write(encode(m)); },
     /** Play to this device from now on (null: the system default). The engine answers with an `output` event. */
     output(device) { write(control({t:'output',device})); },
+    unmute() { write(control({t:'unmute'})); },
     // One request at a time, in order: a disarm sent while an arm is still opening the device waits for it.
     input(arm, device = null) {
       const run = async () => {
@@ -290,6 +291,7 @@ function supervise(binary, simulated, deliver, { log = () => {}, output = null, 
     input(arm, device = null) { return current ? current.input(arm, device) : Promise.reject(new Error('Audio input unavailable')); },
     /** Choose the output (null: the system default). Kept for the next start of the process too. */
     output(device) { output = device; current?.output(device); },
+    unmute() { current?.unmute(); },
     /** RETRY: start the engine again now, whatever state it is in (it may never have started), with a fresh failure budget. */
     restart() {
       if (stopped) return false;

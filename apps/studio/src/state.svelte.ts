@@ -148,6 +148,8 @@ export class Store {
   audioRestarting = $state('');
   /** Where the sound goes (studio.output). */
   audioOutput = $state.raw<OutputInfo | null>(null);
+  /** SETTINGS › Sound check: the clicks played and wubl asks, or they were not heard. */
+  soundCheck = $state<'idle' | 'asked' | 'unheard'>('idle');
   status = $state('');
   /** Frame currently heard (output latency compensated), updated every animation frame. */
   frame = $state(0);

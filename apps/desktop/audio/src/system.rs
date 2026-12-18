@@ -12,6 +12,8 @@ pub fn level(_device: &str) -> Level {
     Level::default()
 }
 #[cfg(not(target_os = "macos"))]
+pub fn unmute(_device: &str) {}
+#[cfg(not(target_os = "macos"))]
 pub fn capture() -> Option<String> {
     None
 }
@@ -23,7 +25,7 @@ pub fn bluetooth(_device: &str) -> bool {
 }
 
 #[cfg(target_os = "macos")]
-pub use mac::{bluetooth, capture, level};
+pub use mac::{bluetooth, capture, level, unmute};
 
 #[cfg(target_os = "macos")]
 mod mac {
@@ -47,6 +49,14 @@ mod mac {
             qualifier_size: u32,
             qualifier: *const c_void,
             size: *mut u32,
+        ) -> i32;
+        fn AudioObjectSetPropertyData(
+            object: u32,
+            address: *const Address,
+            qualifier_size: u32,
+            qualifier: *const c_void,
+            size: u32,
+            data: *const c_void,
         ) -> i32;
         fn AudioObjectGetPropertyData(
             object: u32,
@@ -171,6 +181,30 @@ mod mac {
                 }),
         }
     }
+
+    /// Lift this output's mute, and a volume of 0 to a quiet 25%. Only ever on the person's click.
+    pub fn unmute(uid: &str) {
+        let Some(device) = find(uid) else { return };
+        let set = |selector: &[u8; 4], element, value: *const c_void| {
+            let address = Address {
+                selector: code(selector),
+                scope: OUTPUT,
+                element,
+            };
+            // SAFETY: both properties are 4 bytes, and `value` points to 4 readable bytes.
+            unsafe { AudioObjectSetPropertyData(device, &address, 0, null(), 4, value) };
+        };
+        // A device without one of these controls refuses it, which changes nothing.
+        let zero = level(uid).volume == Some(0.);
+        for element in 0..3 {
+            set(b"mute", element, (&raw const OFF).cast());
+            if zero {
+                set(b"volm", element, (&raw const QUIET).cast());
+            }
+        }
+    }
+    static OFF: u32 = 0;
+    static QUIET: f32 = 0.25;
 
     /// An app known to take other apps' sound, while it is moving sound in and out. The system does not tell an app
     /// that it is captured, so this can only say that it may be. (macOS 14.2 and later list the processes.)

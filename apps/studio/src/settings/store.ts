@@ -9,8 +9,9 @@
  */
 import { SettingError, slotOf, validate, type SettingsRegistry } from './registry.ts';
 import type { KV } from './storage.ts';
-import type { Note } from '../audio/output.ts';
 import { accessOf, hasValue, type Actor, type Setting, type Value, type ValueDef } from './types.ts';
+
+export interface Prompt { readonly text: string; readonly alert?: boolean; readonly buttons: readonly { label: string; run(): void }[] }
 
 /** What the running studio attaches to a declared setting. Every part is optional. */
 export interface Binding {
@@ -31,8 +32,8 @@ export interface Binding {
   run?(): void;
   /** A link's one-line state ("3 connections"). */
   status?(): string;
-  /** Something to know about this setting now (the device is muted): shown under its value, one short line each. */
-  notes?(): readonly Note[];
+  /** A few words beside the value with what to do about them (MUTED · UNMUTE), or null. Never a paragraph. */
+  prompt?(): Prompt | null;
 }
 
 export interface Change { readonly id: string; readonly was: Value; readonly now: Value; readonly actor: Actor }
