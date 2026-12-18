@@ -2,6 +2,12 @@
 
 One version for the whole of wubl: the studio, the desktop app and the packages on JSR (`@wubl/*`) and npm (`@wubl.one/*`). Each package also keeps its own CHANGELOG.md.
 
+## 0.26.1
+
+### Patch Changes
+
+- [#169](https://github.com/sandwichfarm/wubl/pull/169) [`c166004`](https://github.com/sandwichfarm/wubl/commit/c166004c45f7c703ca2aa2620f18ac213ca43418) Thanks [@dskvr](https://github.com/dskvr)! - Music keeps playing while you use DISCOVER and the other social features. Reading relays, checking signatures, ranking, opening shared items and publishing now run in a worker instead of interrupting the audio.
+
 ## 0.26.0
 
 ### Minor Changes
