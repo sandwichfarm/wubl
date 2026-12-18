@@ -426,7 +426,7 @@ class Publishing {
     const name = this.ctx?.project().name || 'untitled';
     const title = this.scope === 'mine' ? `everything of mine · ${assets.length} item${assets.length === 1 ? '' : 's'}`
       : !keys || hasSong ? name : `${name} · ${assets.length} part${assets.length === 1 ? '' : 's'}`;
-    this.preparing = true;
+    this.preparing = true; this.error = null;
     try {
       const job = await h.queue.enqueue({ title, projectKey: songKey, assets: await h.trees.withTrees(assets.filter(a => wouldSend(a, this.ledger)), h.staged) });
       this.progressJobId = job.id;

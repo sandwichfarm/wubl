@@ -201,6 +201,9 @@ async function openPublish(page, unlisted = false) {
 }
 async function send(page) {
   await page.locator('[data-nostr-publish]').click({ timeout: 30000 });
+  await approve(page);
+}
+async function approve(page) {
   await page.locator('[data-nostr-signer-prompt="batch"]').waitFor({ timeout: 60000 });
   await page.locator('[data-nostr-sign]').click();
 }
@@ -288,8 +291,23 @@ try {
     await a.page.locator('[data-nostr-unlisted-note]').waitFor();
     check('UNLISTED says a link can’t be revoked', /can’t be revoked/.test(await a.page.locator('[data-nostr-unlisted-note]').innerText()));
     await shot(a.page, '32-publish-unlisted.png');
+    // Encrypting: first it fails, then it is held long enough to look at.
+    await a.page.evaluate(() => {
+      const real = crypto.subtle.encrypt.bind(crypto.subtle), gate = new Promise((r) => { window.__encrypt = r; });
+      let failed = false;
+      crypto.subtle.encrypt = async (...args) => { if (!failed) { failed = true; throw new Error('The browser ran out of storage'); } await gate; return real(...args); };
+    });
+    const go = a.page.locator('[data-nostr-publish]'), puts0 = both.map((b) => b.puts.length);
+    await go.click();
+    check('a song that can’t be encrypted says why and sends nothing', await a.page.getByRole('alert').filter({ hasText: 'ran out of storage' }).waitFor({ timeout: 15000 }).then(() => true, () => false) && both.every((b, i) => b.puts.length === puts0[i]));
+    await shot(a.page, '46-publish-error.png');
     for (const b of both) b.left.PUT = 70;
-    await send(a.page);
+    await go.click();
+    check('the button says ENCRYPTING while it encrypts', await wait(async () => (await go.innerText()).includes('ENCRYPTING'), 15000));
+    check('the old error is gone on the second try', !(await a.page.getByRole('alert').filter({ hasText: 'ran out of storage' }).count()));
+    await shot(a.page, '45-encrypting.png');
+    await a.page.evaluate(() => window.__encrypt());
+    await approve(a.page);
     check('the connection is lost partway', await wait(() => both.every((b) => b.hung > 0), 60000));
     await shot(a.page, '33-unlisted-progress.png');
     await sleep(600); // the queue saves what finished
@@ -303,6 +321,12 @@ try {
     const title56 = await a.page.locator('[data-nostr-progress] .title').boundingBox(), cell = await a.page.locator('[data-nostr-progress-cell]').first().boundingBox();
     check('a cell with a percentage stays in its row', cell.y > title56.y + title56.height);
     await shot(a.page, '34-upload-resumed.png');
+    const pause = a.page.locator('[data-nostr-pause]');
+    await pause.click();
+    check('PAUSE turns into RESUME', await wait(async () => (await pause.innerText()) === 'RESUME', 5000));
+    await shot(a.page, '47-upload-paused.png');
+    await pause.click();
+    check('RESUME turns back into PAUSE', await wait(async () => (await pause.innerText()) === 'PAUSE', 5000));
     await sleep(600);
     await a.page.reload(); await ready(a.page);
     for (const b of both) b.left.PUT = Infinity;
@@ -406,6 +430,7 @@ try {
     await shot(bad.page, '44-open-link.png');
     await bad.page.locator('[data-open-link-input]').fill('hello'); await bad.page.locator('[data-open-link-go]').click();
     check('text that is not a link is refused', /not a link/i.test(await bad.page.locator('[data-open-link-problem]').innerText({ timeout: 10000 })));
+    await shot(bad.page, '48-not-a-link.png');
 
     // ------------------------------------------------------------ songs from before trees, and older apps
     const old = JSON.parse(readFileSync(FIXTURE, 'utf8'));
