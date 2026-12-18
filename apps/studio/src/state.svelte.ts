@@ -702,7 +702,7 @@ export class Store {
   backToTimeline(track?: number): void { void this.studio.resume(); this.studio.scheduler.backToTimeline(track); }
 
   /** Groove-only: bring the song in from the cue on the next launch quantum, under the clips playing. */
-  joinSong(): void { void this.studio.resume(); this.studio.scheduler.joinSong(); }
+  joinSong(): void { if (this.renderBlocks()) return; void this.studio.resume(); this.studio.scheduler.joinSong(); }
 
   get overridden(): number { return this.tracks.filter((t) => t.source === 'session' && !t.back).length; }
 
@@ -1979,11 +1979,19 @@ export class Store {
   // ---------------------------------------------------------------- transport
 
   togglePlay(): void {
+    if (this.renderBlocks()) return;
     void this.studio.resume();
     const s = this.studio.scheduler;
     if (s.playing && this.take) void this.stopTake(true);
     if (s.playing) s.stop();
     else { this.audioOffNote(); s.play(this.cue); }
+  }
+
+  /** The modules are busy rendering (an export, a bounce, a freeze), so nothing plays until it ends: say so. Editing goes on. */
+  private renderBlocks(): boolean {
+    if (!this.studio.exporting) return false;
+    this.flash('rendering: playback is back when it ends');
+    return true;
   }
 
   /** With the audio engine off a launch waits for a beat that never comes: say so (a launch still queues, and
@@ -1994,6 +2002,7 @@ export class Store {
   }
 
   launch(track: number, slot: number): void {
+    if (this.renderBlocks()) return;
     void this.studio.resume();
     this.audioOffNote();
     const t = this.project.tracks[track];
@@ -2011,7 +2020,7 @@ export class Store {
   stopTrack(track: number): void { if (this.take?.track === track) void this.stopTake(); this.studio.scheduler.launch(track, null); }
   stopAll(): void { if (this.take) void this.stopTake(); for (let i = 0; i < this.project.tracks.length; i++) this.studio.scheduler.launch(i, null); }
 
-  launchScene(row: number): void { void this.studio.resume(); this.audioOffNote(); this.studio.scheduler.launchScene(row); }
+  launchScene(row: number): void { if (this.renderBlocks()) return; void this.studio.resume(); this.audioOffNote(); this.studio.scheduler.launchScene(row); }
 
   // ---------------------------------------------------------------- audio clips, samples, takes, bounce
 
@@ -2136,6 +2145,7 @@ export class Store {
   setMetronome(on: boolean): void { this.metronome = on; this.studio.metronome = on; }
 
   noteOn(note: number, vel = this.velocity, frame = this.audibleFrame()): void {
+    if (this.studio.exporting) return; // it would sound once the render ends
     void this.studio.resume();
     this.studio.scheduler.live(this.track, { kind: 'on', note, vel });
     if (this.rec && this.playing) {

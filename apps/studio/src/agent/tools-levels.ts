@@ -78,6 +78,7 @@ export const LEVEL_TOOLS: readonly AgentTool[] = [
       if (pitch !== undefined && only === null) throw new ToolError('audition needs a track to play the note on');
       const vel = opt(a.velocity, (v) => numIn(v, 0.05, 1, 'velocity')) ?? store.velocity;
       const studio = store.studio;
+      if (studio.exporting) throw new ToolError('a render is running: nothing plays until it ends');
       const ms = seconds * 1000;
       const tap = studio.openLevels();
       try {
