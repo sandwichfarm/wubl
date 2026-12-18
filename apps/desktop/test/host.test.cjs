@@ -347,7 +347,7 @@ test('Push hands MIDI over in order without opening a renderer command or restar
   assert.ok(!events.includes('error'));
 });
 
-test('only the confirmed main frame can request MIDI, SysEx and the Push 2 USB display', async () => {
+test('only the confirmed main frame can request MIDI, SysEx and Push 2 or 3 USB displays', async () => {
   const { pushAccess } = require('../push.cjs');
   const { EventEmitter } = require('node:events');
   const url = 'http://127.0.0.1:4321/';
@@ -369,6 +369,7 @@ test('only the confirmed main frame can request MIDI, SysEx and the Push 2 USB d
     assert.equal(session.check(sender, permission, url, record), expected, permission);
   }
   const display = {vendorId:0x2982, productId:0x1967, deviceId:'push2'};
+  const third = {vendorId:0x2982, productId:0x1969, deviceId:'push3'};
   const access = {deviceType:'usb',origin:new URL(url).origin,device:display};
   function choose(deviceList, from = frame) {
     let answer = 'no callback';
@@ -401,6 +402,12 @@ test('only the confirmed main frame can request MIDI, SysEx and the Push 2 USB d
   assert.equal(session.device(access), false);
   assert.equal(choose([{...display, productId:1}]), undefined);
   assert.equal(choose([display, display]), undefined);
+  assert.equal(choose([display, third]), undefined);
+  assert.equal(choose([third, {...third, deviceId:'second'}]), undefined);
+  assert.equal(choose([third]), 'push3');
+  assert.equal(session.device({...access, device:third}), true);
+  assert.equal(session.device({...access, device:{...display, deviceId:'push3'}}), false);
+  assert.equal(session.device(access), false);
   assert.equal(choose([display], {...frame}), undefined);
   assert.equal(choose([display], null), undefined);
   assert.equal(choose([display]), 'push2');

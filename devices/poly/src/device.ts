@@ -50,6 +50,8 @@ interface Patch {
 class Voice {
   note = -1; age = 0;
   vel = 0; cur = 60; pan = 0;
+  bend = 0; slide = 0; pressure = 0;
+  targetBend = 0; targetSlide = 0; targetPressure = 0;
   /** Semitones per control tick while gliding. */
   step = 0;
   ctl = 0;
@@ -91,13 +93,18 @@ export const definition: DeviceDefinition = {
       cutoff: 2200, res: 0.22, envamt: 0.4, keytrk: 0.5, glide: 0, unison: false, spread: 0.4, drive: 0.15,
     };
     let lastNote = -1;
+    // Smooth the steps between MIDI samples over about 3 ms.
+    const slew = 1 - Math.exp(-CTL / (0.003 * sr));
 
     const tick = (v: Voice): void => {
       if (v.cur !== v.note) {
         v.cur += v.step;
         if ((v.step > 0 && v.cur >= v.note) || (v.step < 0 && v.cur <= v.note) || v.step === 0) v.cur = v.note;
       }
-      const f = midiToHz(v.cur);
+      v.bend += (v.targetBend - v.bend) * slew;
+      v.slide += (v.targetSlide - v.slide) * slew;
+      v.pressure += (v.targetPressure - v.pressure) * slew;
+      const f = midiToHz(v.cur + v.bend);
       const det = p.detune / 1200; // cents → octaves
       v.f1 = f * Math.pow(2, -det / 2);
       v.f2 = f * Math.pow(2, p.tune2 / 12 + det / 2);
@@ -105,7 +112,7 @@ export const definition: DeviceDefinition = {
       v.fs = f * 0.5;
       const env = v.fenv.value * p.envamt * (0.5 + 0.5 * v.vel) * ENV_OCTAVES;
       const key = (p.keytrk * (v.cur - 60)) / 12;
-      const fc = p.cutoff * Math.pow(2, env + key);
+      const fc = p.cutoff * Math.pow(2, env + key + 2 * v.slide);
       v.fl.set(fc, p.res); v.fr.set(fc, p.res);
     };
 
@@ -114,9 +121,23 @@ export const definition: DeviceDefinition = {
     };
 
     return {
+      // Live per-note expression via protocol 0.5 data. Bend is in semitones,
+      // slide is bipolar and pressure is unipolar. Leave release tails alone.
+      data(data) {
+        if (!data || typeof data !== 'object') return;
+        const { action, note, bend, slide, pressure } = data as Record<string, unknown>;
+        if (action !== 'expression' || typeof bend !== 'number' || typeof slide !== 'number' ||
+            typeof pressure !== 'number' || !Number.isFinite(bend) || !Number.isFinite(slide) || !Number.isFinite(pressure)) return;
+        for (const v of voices) if (v.note === note && v.amp.active && v.amp.stage !== 4) {
+          v.targetBend = clamp(bend, -48, 48);
+          v.targetSlide = clamp(slide, -1, 1);
+          v.targetPressure = clamp(pressure, 0, 1);
+        }
+      },
       noteOn(note, vel) {
         if (!(vel > 0)) return;
         const v = pool.take(note);
+        v.bend = v.slide = v.pressure = v.targetBend = v.targetSlide = v.targetPressure = 0;
         v.vel = clamp(vel, 0, 1);
         // Glide: every new note slides in from the last note played, arriving exactly GLIDE ms later.
         v.cur = p.glide > 0 && lastNote >= 0 ? lastNote : note;
@@ -188,7 +209,7 @@ export const definition: DeviceDefinition = {
             }
             v.fl.process(l); v.fr.process(r);
             v.fenv.next();
-            const e = v.amp.next() * vg;
+            const e = v.amp.next() * vg * (1 + 0.5 * v.pressure);
             const j = (off + i) * 2;
             out[j] = out[j]! + softclip(v.fl.lp * g) * e * pl;
             out[j + 1] = out[j + 1]! + softclip(v.fr.lp * g) * e * pr;

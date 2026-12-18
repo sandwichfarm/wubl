@@ -55,7 +55,7 @@
       { group: 'TRANSPORT', label: s.metronome ? 'Metronome off' : 'Metronome on', run: () => s.setMetronome(!s.metronome) },
       { group: 'TRANSPORT', label: 'Tap tempo', run: () => s.tap() },
       { group: 'MIDI', label: 'MIDI learn: map a controller', run: () => setMidiLearn(true) },
-      { group: 'MIDI', label: 'Ableton Push 1 / 2: connect or play virtually', run: openPush },
+      { group: 'MIDI', label: 'Ableton Push 1 / 2 / 3: connect or play virtually', run: openPush },
       { group: 'TRANSPORT', label: 'Stop all clips', run: () => s.stopAll() },
       { group: 'TIMELINE', label: 'Back to timeline (every track)', run: () => s.backToTimeline() },
       { group: 'TIMELINE', label: 'Bring the song in under GROOVE (groove only)', run: () => s.joinSong() },

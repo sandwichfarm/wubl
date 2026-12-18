@@ -95,6 +95,7 @@ export class SessionGrid {
         const clip = t.slots[row];
         frame.padText[i] = clip?.name.slice(0, 7) ?? '';
         const selected = track === s.track && row === s.scene;
+        if (selected) frame.selectedPad = i;
         const recording = s.take?.track === track && s.take.slot === row;
         const playing = s.playing && view?.slot === row;
         const pending = view?.queued === row || (playing && view?.queued === null);

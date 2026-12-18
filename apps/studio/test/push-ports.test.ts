@@ -21,18 +21,34 @@ describe('Push port recognition', () => {
     ['Ableton Push 2 28:0', 'push2', 'live'],
     ['Ableton Push 2:Ableton Push 2 MIDI 1 24:0', 'push2', 'live'],
     ['Ableton Push 2:Ableton Push 2 MIDI 2 24:1', 'push2', 'user'],
+    ['Push3 Live Port', 'push3', 'live'],
+    ['Ableton Push 3 (User Port)', 'push3', 'user'],
+    ['Ableton AG - Ableton Push 3 - Live Port', 'push3', 'live'],
+    ['Ableton Push 3 MIDI', 'push3', 'live'],
+    ['MIDIIN2 (Ableton Push 3 MIDI) 4', 'push3', 'user'],
+    ['MIDIOUT2 (Ableton Push 3 MIDI)', 'push3', 'user'],
+    ['Ableton Push 3 MIDI Live Port 2', 'push3', 'live'],
+    ['Ableton Push 3 User Port 3', 'push3', 'user'],
+    ['Ableton Push 2 Live Port 3', 'push2', 'live'],
+    ['Ableton Push 3:Ableton Push 3 MIDI 2 24:1', 'push3', 'user'],
+    ['Ableton Push 3 28:0', 'push3', 'live'],
   ])('%s', (name, model, endpoint) => {
     expect(port(name)).toEqual({ name, model, id: 'id', port: endpoint });
   });
 
-  it('excludes unrelated, unknown and newer devices', () => {
-    for (const name of [null, '', 'Other Push', 'Push Button', 'Ableton Push 3', 'Push3 Live Port', 'Push 20',
-      'MIDIIN2 (Ableton Push 3)', 'Headphones', 'Loopback', 'Pushbutton', 'Ableton Move']) expect(port(name)).toBeNull();
+  it('excludes unrelated devices and the Push 3 external MIDI cable', () => {
+    for (const name of [null, '', 'Other Push', 'Push Button', 'Ableton Push 4', 'Push4 Live Port', 'Push 20',
+      'MIDIIN2 (Ableton Push 4)', 'Headphones', 'Loopback', 'Pushbutton', 'Ableton Move',
+      'Ableton Push 3 (External Port)', 'Push3 External', 'Ableton Push 3 xPort', 'Ableton Push 3 24:2', 'Push3 Port3',
+      'Ableton Push 3:Ableton Push 3 MIDI 3 24:2', 'Push 3 MIDI 3', 'Push 3 Port 3',
+      'MIDIIN3 (Ableton Push 3 MIDI) 2', 'MIDIOUT3 (Ableton Push 3 MIDI)']) expect(port(name), String(name)).toBeNull();
   });
 
   it('pairs only endpoints of the same model and MIDI mode', () => {
     expect(compatible(port('Push 2')!, port('Push 2 User Port')!)).toBe(false);
     expect(compatible(port('Push')!, port('Push 2')!)).toBe(false);
+    expect(compatible(port('Push 2')!, port('Push 3')!)).toBe(false);
+    expect(compatible(port('Push3 Live Port')!, port('Push 3 User Port')!)).toBe(false);
     expect(compatible(port('MIDIIN2 (Ableton Push)')!, port('MIDIOUT2 (Ableton Push)')!)).toBe(true);
     expect(compatible(port('MIDIIN2 (Ableton Push 2) 4')!, port('MIDIOUT2 (Ableton Push 2) 3')!)).toBe(false);
     expect(compatible(port('MIDIIN2 (Ableton Push 2) 4')!, port('MIDIOUT2 (Ableton Push 2) 4')!)).toBe(true);

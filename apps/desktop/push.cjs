@@ -6,7 +6,7 @@ function pushAccess(contents, url, confirm) {
   let display;
   const studioOrigin = new URL(url).origin;
   const currentStudio = () => !contents.isDestroyed() && contents.getURL() === url;
-  const push2 = device => device.vendorId === 0x2982 && device.productId === 0x1967;
+  const pushDisplay = device => device.vendorId === 0x2982 && [0x1967, 0x1969].includes(device.productId);
   const allowed = (sender, permission, details) =>
     active && sender === contents && currentStudio() &&
     details?.isMainFrame === true && details.requestingUrl === url &&
@@ -19,18 +19,19 @@ function pushAccess(contents, url, confirm) {
   // Electron otherwise caches device grants for the whole session, including after disconnect.
   session.setDevicePermissionHandler(({ deviceType, device, origin }) =>
     active && currentStudio() && deviceType === 'usb' && origin === studioOrigin &&
-    !!display && device.deviceId === display && push2(device));
+    !!display && device.deviceId === display.deviceId && device.productId === display.productId && pushDisplay(device));
   session.on('usb-device-revoked', (_event, { device }) => {
-    if (device.deviceId === display) display = undefined;
+    if (device.deviceId === display?.deviceId) display = undefined;
   });
   session.on('select-usb-device', (event, { frame, deviceList }, done) => {
     event.preventDefault();
     if (!active || !currentStudio() || !frame || frame !== contents.mainFrame || frame.url !== url)
       return done();
-    const matches = deviceList.filter(push2);
-    // The USB display has no association to a MIDI port. Never guess between two Push 2s.
-    display = matches.length === 1 ? matches[0].deviceId : undefined;
-    done(display);
+    const matches = deviceList.filter(pushDisplay);
+    // Chromium applies the requested model filter. Never guess between matching units.
+    const { deviceId, productId } = matches.length === 1 ? matches[0] : {};
+    display = deviceId ? { deviceId, productId } : undefined;
+    done(display?.deviceId);
   });
   function release() { active = false; display = undefined; }
   return {

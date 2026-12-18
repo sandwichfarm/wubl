@@ -159,7 +159,7 @@
   <div class="beats" aria-label="Beat">{#each [0, 1, 2, 3] as b (b)}<span class:lit={beat === b}></span>{/each}</div>
   {#if store.rec}<span class="edit" title="Record is on: live notes are recorded; in an editor the Z row writes at the cursor">REC</span>{/if}
   <button class="midi" class:on={midiUi.open || midiUi.push} class:connected={store.pushView.phase === 'active'} class:lost={!!store.pushView.pair && store.pushView.phase !== 'active'}
-    data-midi-chip aria-pressed={midiUi.open || midiUi.push} title={store.pushView.pair ? `${store.pushView.pair.input.name} · ${store.pushView.phase}` : 'MIDI learn and Ableton Push 1 / 2'}
+    data-midi-chip aria-pressed={midiUi.open || midiUi.push} title={store.pushView.pair ? `${store.pushView.pair.input.name} · ${store.pushView.phase}` : 'MIDI learn and Ableton Push 1 / 2 / 3'}
     onclick={() => { if (midiUi.push) midiUi.push = false; else if (store.pushView.pair && !midiUi.open) openPush(); else setMidiLearn(!midiUi.open); }}>MIDI{store.midiInputs ? ` ${store.midiInputs}` : ''}{midiMap.mappings.length && midiUi.rev >= 0 ? ` · ${midiMap.mappings.length}` : ''}</button>
   {#if midiUi.open}<MidiLearn {store} />{/if}
 

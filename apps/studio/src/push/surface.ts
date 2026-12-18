@@ -1,12 +1,14 @@
 import { clipBars, MASTER_CHAIN, MAX_CLIP_BARS } from '@wubl/engine';
 import type { Store } from '../state.svelte.ts';
-import { blankFrame, CC, decodePush, sceneCC, type PushFrame, type PushModel } from './protocol.ts';
+import { blankFrame, CC, decodePush, P3, sceneCC, type PushEvent, type PushFrame, type PushModel } from './protocol.ts';
 import { PushControls, type ModuleChoice } from './surface-controls.ts';
 import { LENGTHS, NoteGrid } from './surface-notes.ts';
 import { SessionGrid } from './surface-session.ts';
+import { MidiCapture } from './capture.ts';
 
 const stateKeys: number[] = [CC.mute, CC.solo, CC.stop];
 const pages: number[] = [CC.volume, CC.panSend, CC.mix, CC.device, CC.clip, CC.browse, CC.addDevice, CC.scale];
+export type PushCommand = 'projects' | 'save' | 'settings' | 'learn' | 'panel';
 
 /** Two eight-character fields per physical 17-character block on Push 1. */
 function lcdRow(values: string[]): string {
@@ -17,7 +19,10 @@ function lcdRow(values: string[]): string {
  * through Store so audio, history, persistence and the on-screen controls agree. */
 export class PushSurface {
   private keys = new Set<number>();
-  private pads = new Set<number>();
+  // Physical members 1–15, on-screen members 17–31 and ordinary pad notes
+  // 36–99 occupy disjoint keys. Two players can use the same MIDI channel.
+  private pads = new Map<number, number>();
+  private initialSlide = new Map<number, number>();
   private touches = new Set<number>();
   /** Don't also perform the tap action when a modifier is released after a chord. */
   private used = new Set<number>();
@@ -25,19 +30,22 @@ export class PushSurface {
   private shifted = new Set<number>();
   private session = true;
   private state: number = CC.stop;
+  private locked = false;
   private epoch: number;
   private grid: SessionGrid;
   private notes: NoteGrid;
   private controls: PushControls;
 
-  constructor(private store: Store, private model: PushModel, catalog: readonly ModuleChoice[] = []) {
+  constructor(private store: Store, private model: PushModel, catalog: readonly ModuleChoice[] = [],
+    private command?: (action: PushCommand) => void) {
     this.epoch = store.projectEpoch;
     this.grid = new SessionGrid(store);
-    this.notes = new NoteGrid(store);
-    this.controls = new PushControls(store, this.notes, catalog);
+    this.notes = new NoteGrid(store, model === 'push3' ? new MidiCapture() : undefined);
+    this.controls = new PushControls(store, this.notes, catalog, model);
   }
 
   private get shift(): boolean { return this.keys.has(CC.shift); }
+  private get newClip(): number { return this.model === 'push3' ? P3.new : CC.new; }
   private get overview(): boolean { return this.session && this.keys.has(this.model === 'push1' ? CC.shift : CC.layout); }
   private get stateButtons(): boolean { return this.model === 'push1' && this.controls.mode === 'mix'; }
 
@@ -57,9 +65,11 @@ export class PushSurface {
   release(): void {
     this.keys.clear();
     this.pads.clear();
+    this.initialSlide.clear();
     this.touches.clear();
     this.used.clear();
     this.shifted.clear();
+    this.locked = false;
     this.notes.setRepeat(false);
     this.notes.silence();
     this.notes.sustain(false);
@@ -74,23 +84,22 @@ export class PushSurface {
     if (cc === CC.sustain || cc === CC.repeat) this.lift(cc);
   }
 
-  handle(data: ArrayLike<number>): boolean {
-    const e = decodePush(data);
+  handle(data: ArrayLike<number>, source: 'midi' | 'panel' = 'midi'): boolean {
+    const e = decodePush(data, this.model);
     if (!e) return false;
     this.sync();
+    const offset = source === 'panel' ? 16 : 0;
     switch (e.type) {
-      case 'pad':
-        if (!e.velocity) {
-          this.pads.delete(e.note);
-          this.notes.lift(e.note);
-        } else if (!this.pads.has(e.note)) {
-          this.pads.add(e.note);
-          if (this.ignoreClipChord()) break;
-          if (this.overview) this.grid.jump(e.x, e.y);
-          else if (this.session) this.sessionPad(this.grid.left + e.x, this.grid.top + e.y);
-          else this.notes.press(e.x, e.y, e.velocity, { select: this.keys.has(CC.select), shift: this.shift, remove: this.keys.has(CC.delete) });
-        }
+      case 'pad': this.pad(e, e.channel ? offset + e.channel : e.note); break;
+      case 'expression': {
+        const key = offset + e.channel;
+        const note = this.pads.get(key);
+        if (note !== undefined) this.notes.expression(note, e.axis, e.value);
+        // Push 3 can send channel pressure zero and initial Y before Note On.
+        else if (e.axis === 'slide') this.initialSlide.set(key, e.value);
+        else if (e.axis === 'pressure' && !e.value) this.initialSlide.delete(key);
         break;
+      }
       case 'button':
         if (e.down && !this.keys.has(e.cc)) {
           if (this.shift) this.shifted.add(e.cc);
@@ -120,11 +129,33 @@ export class PushSurface {
     return true;
   }
 
+  private pad(e: Extract<PushEvent, { type: 'pad' }>, key: number): void {
+    const held = this.pads.get(key);
+    if (!e.velocity && held !== e.note) return; // late release on a reassigned member
+    if (e.velocity && held === e.note) return;
+    if (held !== undefined) {
+      this.pads.delete(key);
+      if (![...this.pads.values()].includes(held)) this.notes.lift(held);
+    }
+    if (!e.velocity) return;
+    const alreadyDown = [...this.pads.values()].includes(e.note);
+    this.pads.set(key, e.note);
+    const slide = this.initialSlide.get(key);
+    this.initialSlide.delete(key);
+    if (alreadyDown || this.ignoreClipChord()) return;
+    if (this.overview) this.grid.jump(e.x, e.y);
+    else if (this.session) this.sessionPad(this.grid.left + e.x, this.grid.top + e.y);
+    else {
+      this.notes.press(e.x, e.y, e.velocity, { select: this.keys.has(CC.select), shift: this.shift, remove: this.keys.has(CC.delete) }, !!e.channel);
+      if (slide !== undefined) this.notes.expression(e.note, 'slide', slide);
+    }
+  }
+
   /** New and Duplicate target Session slots. A Note-mode chord must neither
    * edit the step/grid on press nor fire a clip operation on release. */
   private ignoreClipChord(): boolean {
-    if (this.session || !(this.keys.has(CC.new) || this.keys.has(CC.duplicate))) return false;
-    for (const key of [CC.new, CC.duplicate]) if (this.keys.has(key)) this.used.add(key);
+    if (this.session || !(this.keys.has(this.newClip) || this.keys.has(CC.duplicate))) return false;
+    for (const key of [this.newClip, CC.duplicate]) if (this.keys.has(key)) this.used.add(key);
     this.store.flash('Use Session to create or duplicate clips with pads');
     return true;
   }
@@ -132,13 +163,13 @@ export class PushSurface {
   private sessionPad(track: number, scene: number): void {
     const s = this.store, t = s.project.tracks[track];
     // Invalid targets must still consume a pending tap.
-    for (const key of [CC.duplicate, CC.new, CC.stop]) if (this.keys.has(key)) this.used.add(key);
+    for (const key of [CC.duplicate, this.newClip, CC.stop]) if (this.keys.has(key)) this.used.add(key);
     if (!t || t.group) return;
     s.select({ track, scene });
     if (this.keys.has(CC.select)) return;
     if (this.keys.has(CC.delete)) s.deleteClip(track, scene);
     else if (this.keys.has(CC.duplicate)) s.duplicateClip(track, scene);
-    else if (this.keys.has(CC.new)) {
+    else if (this.keys.has(this.newClip)) {
       if (!t.slots[scene]) s.createClip(track, scene, this.notes.bars);
     } else if (this.keys.has(CC.stop)) s.stopTrack(track);
     else s.launch(track, scene);
@@ -176,12 +207,47 @@ export class PushSurface {
     this.session = session;
   }
 
+  private pressThird(cc: number): boolean {
+    const s = this.store;
+    switch (cc) {
+      case P3.tempoPress: case P3.volumePress: this.controls.toggleEncoder(cc); break;
+      case P3.jogLeft: case P3.jogRight: this.controls.jog(cc === P3.jogLeft ? -1 : 1, true); break;
+      case P3.jogPress:
+        if (!this.controls.confirm() && s.project.tracks.some(t => t.slots[s.scene])) s.launchScene(s.scene);
+        break;
+      case P3.center:
+        if (!this.controls.confirm() && s.selectedTrack.slots[s.scene] && !s.selectedTrack.group) s.launch(s.track, s.scene);
+        break;
+      case P3.add:
+        if (this.shift) s.addTrack();
+        else this.controls.choose(CC.addDevice, false);
+        break;
+      case P3.swap: this.controls.choose(CC.browse, false); break;
+      case P3.sessionScreen: this.controls.choose(cc, this.shift); break;
+      case P3.capture: this.createClip(true); break;
+      case P3.sets: this.command?.('projects'); break;
+      case P3.save: this.command?.('save'); break;
+      case P3.learn: this.command?.('learn'); break;
+      case CC.setup: this.command?.('settings'); break;
+      case CC.user: this.command?.('panel'); break;
+      case P3.lock:
+        this.locked = !this.locked;
+        break;
+      default:
+        if (!this.locked || !stateKeys.includes(cc)) return false;
+        this.state = cc;
+        this.used.add(cc);
+    }
+    return true;
+  }
+
   private press(cc: number): void {
     const s = this.store, shift = this.shift;
+    if (this.model === 'push3' && this.pressThird(cc)) return;
     if (cc >= CC.track && cc < CC.track + 8) {
       const action = [CC.record, ...stateKeys].find(key => this.keys.has(key));
       if (action !== undefined) this.used.add(action);
-      this.trackAction(this.grid.left + cc - CC.track, action ?? CC.track);
+      this.trackAction(this.grid.left + cc - CC.track, action ?? (this.locked ? this.state : CC.track));
     } else if (cc >= CC.upper && cc < CC.upper + 8) {
       if (this.ignoreClipChord()) return;
       const slot = cc - CC.upper;
@@ -189,10 +255,10 @@ export class PushSurface {
       if (held !== undefined) this.used.add(held);
       if (this.stateButtons) this.trackAction(this.grid.left + slot, held ?? this.state);
       else if (held === undefined || (held === CC.mute && this.controls.mode === 'device'))
-        this.controls.upper(slot, shift, held === CC.mute);
+        this.controls.upper(slot, shift, held === CC.mute, this.grid.left);
     } else if (cc >= sceneCC(7) && cc <= sceneCC(0)) {
       if (!this.ignoreClipChord()) this.scene(sceneCC(0) - cc);
-    } else if ((cc === CC.convert && this.model === 'push2') || (cc === CC.clip && shift && s.selectedClip?.audio)) {
+    } else if ((cc === CC.convert && this.model !== 'push1') || (cc === CC.clip && shift && s.selectedClip?.audio)) {
       if (this.controls.openSlice()) this.enter(false);
     } else if (pages.includes(cc)) {
       if (cc === CC.scale) this.enter(false);
@@ -270,19 +336,35 @@ export class PushSurface {
       if (s.selectedRegion?.clip) s.flash('Select a Groove pad before duplicating a clip');
       else s.duplicateClip();
     }
-    else if (cc === CC.new) {
-      const slots = s.selectedTrack.slots;
-      let scene = slots.findIndex((c, i) => !c && i >= s.scene);
-      if (scene < 0) scene = slots.findIndex(c => !c);
-      if (scene < 0) { s.flash('No empty clip slots'); return; }
-      s.select({ scene });
-      s.createClip(s.track, scene, this.notes.bars);
-    } else if (cc === CC.repeat) this.notes.setRepeat(false);
+    else if (cc === this.newClip) this.createClip(false);
+    else if (cc === CC.repeat) this.notes.setRepeat(false);
     else if (cc === CC.sustain) this.notes.sustain(false);
     else if (stateKeys.includes(cc)) {
-      if (this.model === 'push2') this.trackAction(s.track, cc);
+      if (this.model !== 'push1') this.trackAction(s.track, cc);
       else { this.state = cc; this.controls.closeBrowser(); this.controls.mode = 'mix'; }
     }
+  }
+
+  private createClip(capture: boolean): void {
+    const s = this.store, slots = s.selectedTrack.slots;
+    let scene = slots.findIndex((c, i) => !c && i >= s.scene);
+    if (scene < 0) scene = slots.findIndex(c => !c);
+    if (scene < 0) { s.flash('No empty clip slots'); return; }
+    if (!capture) {
+      s.select({ scene });
+      s.createClip(s.track, scene, this.notes.bars);
+      return;
+    }
+    if (s.take || s.rec || s.bus !== null || !s.selectedTrack.instrument || s.selectedTrack.group || s.selectedTrack.frozen || s.selectedClip?.audio) {
+      s.flash('Capture needs a MIDI track with recording off');
+      return;
+    }
+    const clip = this.notes.capture?.clip(s.project.bpm, this.notes.bars, this.notes.ticks);
+    if (!clip) { s.flash('Play a phrase in Note mode first'); return; }
+    s.select({ scene });
+    s.setClip(s.track, scene, clip);
+    this.notes.capture?.clear();
+    s.flash('Captured ' + clip.notes.length + (clip.notes.length === 1 ? ' note' : ' notes') + ' in scene ' + (scene + 1));
   }
 
   private doubleLoop(): void {
@@ -314,14 +396,38 @@ export class PushSurface {
     b[CC.stop] = state === CC.stop ? 'white' : 'dim';
     b[CC.mute] = (this.stateButtons ? state === CC.mute : s.selectedTrack.mute) ? 'amber' : 'dim';
     b[CC.solo] = (this.stateButtons ? state === CC.solo : s.selectedTrack.solo) ? 'blue' : 'dim';
-    for (const cc of this.keys) if (cc < CC.track || cc >= CC.stop) b[cc] = 'white';
+    for (const cc of this.keys) {
+      if (this.model === 'push3' && (cc === P3.tempoPress || cc === P3.volumePress)) continue;
+      if (cc < CC.track || cc >= CC.stop) b[cc] = 'white';
+    }
+    if (this.model === 'push3') {
+      b[P3.lock] = this.locked ? 'amber' : 'dim';
+      b[P3.capture] = this.notes.capture?.available ? 'green' : 'dim';
+      if (this.locked) b[this.state] = 'white';
+      b[P3.center] = frame.jog?.browsing ? 'amber' : s.selectedTrack.slots[s.scene] ? 'green' : 'dim';
+      frame.buttonLabels[P3.center] = frame.jog?.browsing ? 'Load selection' : 'Launch selected clip';
+      frame.buttonLabels[P3.jogPress] = frame.jog?.browsing ? 'Load ' + frame.jog.label : 'Launch scene ' + (s.scene + 1);
+      frame.buttonLabels[P3.jogLeft] = frame.jog?.browsing ? 'Previous page' : 'Previous track';
+      frame.buttonLabels[P3.jogRight] = frame.jog?.browsing ? 'Next page' : 'Next track';
+      frame.buttonLabels[P3.add] = 'Add device · Shift to add track';
+      frame.buttonLabels[P3.swap] = 'Browse presets';
+      frame.buttonLabels[P3.sessionScreen] = 'Session screen · launch clips from the upper row';
+      frame.buttonLabels[P3.lock] = 'Lock track buttons to Stop, Mute or Solo';
+      frame.buttonLabels[P3.capture] = 'Capture recent notes in an empty clip slot';
+      frame.buttonLabels[P3.sets] = 'Open projects';
+      frame.buttonLabels[P3.save] = 'Save version';
+      frame.buttonLabels[CC.setup] = 'Open MIDI settings';
+      frame.buttonLabels[CC.user] = 'Hide Push · reopen from MIDI';
+    }
 
     const mode = this.keys.has(CC.automate) ? this.shift ? 'AUTO WRITE' : 'AUTO TOUCH'
       : this.overview ? 'OVERVIEW' : this.session ? this.grid.label : this.notes.label;
     const arm = s.armed === s.track ? 'ARM ' : '';
     const transport = `${s.project.bpm} BPM ${arm}${s.rec ? 'REC' : s.playing ? 'PLAY' : 'STOP'}`;
-    const target = s.selectedClip?.name ?? s.selectedTrack.name;
-    const status = `${mode}  ${panel}  ${target}`;
+    const target = this.controls.mode === 'scene' ? s.selectedTrack.name : s.selectedClip?.name ?? s.selectedTrack.name;
+    const lock = this.locked ? (this.state === CC.stop ? 'STOP' : this.state === CC.mute ? 'MUTE' : 'SOLO') + ' LOCK  ' : '';
+    const scene = this.model === 'push3' && this.controls.mode !== 'scene' ? 'S' + (s.scene + 1) + ' ' : '';
+    const status = frame.gesture ? `${mode}  MPE ${frame.gesture}` : `${lock}${mode}  ${panel}  ${scene}${target}`;
     const tracks = frame.trackNames.map((name, i) => b[CC.track + i] === 'white' ? '>' + name : name);
     // Push 1 has no dedicated display row for the second bank of buttons.
     const labels = this.model === 'push1' && (this.keys.has(CC.select) || (this.shift && this.controls.mode === 'slice'))

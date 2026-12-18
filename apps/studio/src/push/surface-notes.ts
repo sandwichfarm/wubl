@@ -1,7 +1,8 @@
 import { emptyClip, PPQ, TICKS_PER_BAR, type Clip, type Note } from '@wubl/engine';
 import { noteName, scaleDegree, SCALES } from '../music/theory.ts';
 import type { Store } from '../state.svelte.ts';
-import { padNote, sceneCC, type PushFrame } from './protocol.ts';
+import type { MidiCapture } from './capture.ts';
+import { padNote, sceneCC, type PadExpression, type PushFrame } from './protocol.ts';
 
 /** Scene/grid buttons, in *screen* order (fastest at the top). */
 export const GRIDS = [
@@ -12,7 +13,7 @@ export const SCALES_LIST = Object.keys(SCALES);
 export const LENGTHS = [1, 2, 4, 8, 16, 32, 64];
 
 type Cell = { type: 'key'; pitch: number; velocity?: number } | { type: 'step'; tick: number; pitch: number } | { type: 'page'; page: number };
-type Held = { pitch: number; velocity: number };
+type Held = { pitch: number; velocity: number; expression?: PadExpression };
 const drumNames = ['Kick', 'Snare', 'CH', 'OH', 'Clap', 'Rim', 'Tom', 'Perc'];
 
 /** The playing grid and step editor share one coordinate map for input and LEDs. */
@@ -32,6 +33,7 @@ export class NoteGrid {
   private melodicSteps = false;
   private page = 0;
   private held = new Map<number, Held>();
+  private lastPad = -1;
   /** Sounding pitches, including sustained voices, remember the grid on attack. */
   private sounding = new Map<number, number>();
   private pageNotes?: { clip: Clip; start: number; span: number; notes: Map<number, Note> };
@@ -43,7 +45,7 @@ export class NoteGrid {
   private instrumentId?: string;
   private clipId?: string;
 
-  constructor(private store: Store) {
+  constructor(private store: Store, readonly capture?: MidiCapture) {
     this.epoch = store.projectEpoch;
     this.trackId = store.selectedTrack.id;
     this.clipId = store.selectedClip?.id;
@@ -72,6 +74,7 @@ export class NoteGrid {
     const clip = this.store.selectedClip, clipId = clip?.id;
     if (track.id !== this.trackId || instrumentId !== this.instrumentId || this.store.projectEpoch !== this.epoch) {
       this.silence();
+      this.capture?.clear();
       this.epoch = this.store.projectEpoch;
       this.trackId = track.id;
       this.instrumentId = instrumentId;
@@ -159,7 +162,7 @@ export class NoteGrid {
     return tick < this.length ? { type: 'step', tick, pitch } : null;
   }
 
-  press(x: number, y: number, velocity: number, keys: { select: boolean; shift: boolean; remove: boolean }): void {
+  press(x: number, y: number, velocity: number, keys: { select: boolean; shift: boolean; remove: boolean }, mpe = false): void {
     const cell = this.cell(x, y);
     if (!cell) return;
     const s = this.store;
@@ -176,7 +179,9 @@ export class NoteGrid {
     // Isomorphic layouts can map multiple pads to one voice. Ref-count by pitch.
     const held = this.isHeld(pitch);
     const vel = this.accent ? 1 : (cell.velocity ?? velocity) / 127;
-    this.held.set(padNote(x, y), { pitch, velocity: vel });
+    const expression = mpe ? { bend: 0, pressure: 0, slide: 0 } : undefined;
+    this.lastPad = padNote(x, y);
+    this.held.set(this.lastPad, { pitch, velocity: vel, expression });
     if (!held || cell.velocity) this.play(pitch, vel);
     this.scheduleRepeat();
   }
@@ -210,11 +215,15 @@ export class NoteGrid {
     this.off(pitch); // a retrigger ends any note still held by the sustain pedal
     this.sounding.set(pitch, this.ticks);
     if (this.store.selectedClip?.audio) this.store.noteOn(pitch, velocity, undefined, this.store.scene);
-    else this.store.noteOn(pitch, velocity);
+    else {
+      if (this.capture && !this.store.rec && !this.store.take && !this.store.studio.exporting) this.capture.on(pitch, velocity);
+      this.store.noteOn(pitch, velocity);
+    }
   }
   private off(pitch: number): void {
     const grid = this.sounding.get(pitch);
     this.sounding.delete(pitch);
+    this.capture?.off(pitch);
     if (grid === undefined || this.epoch !== this.store.projectEpoch) return;
     const track = this.store.project.tracks.findIndex(t => t.id === this.trackId);
     if (track >= 0) this.store.noteOff(pitch, undefined, track, grid);
@@ -223,7 +232,9 @@ export class NoteGrid {
     const h = this.held.get(note);
     if (!h) return;
     this.held.delete(note);
-    if (!this.pedal && !this.isHeld(h.pitch)) this.off(h.pitch);
+    const other = [...this.held.values()].find(v => v.pitch === h.pitch);
+    if (other) this.sendExpression(other);
+    else if (!this.pedal) this.off(h.pitch);
     if (!this.held.size) this.cancelRepeat();
   }
   sustain(down: boolean): void {
@@ -239,6 +250,26 @@ export class NoteGrid {
     if (this.accent || !value) return;
     for (const [key, h] of this.held) if (note === null || note === key) h.velocity = value / 127;
   }
+
+  /** MPE lower zone, ±48 semitones. A member's pitch/slide must never
+   * change a mixer parameter or retrigger a note on a different pad. */
+  expression(note: number, axis: keyof PadExpression, value: number): void {
+    const h = this.held.get(note);
+    if (!h?.expression) return;
+    if (axis === 'pressure') this.pressure(note, value);
+    const next = axis === 'pressure' ? value / 127 : axis === 'bend' ? value * 48 / 8192 : (value - 64) / (value > 64 ? 63 : 64);
+    if (h.expression[axis] === next) return;
+    this.lastPad = note;
+    h.expression[axis] = next;
+    this.sendExpression(h);
+  }
+
+  private sendExpression(h: Held): void {
+    const s = this.store;
+    if (!h.expression || s.selectedTrack.instrument?.kind !== 'poly' || s.studio.exporting) return;
+    s.studio.scheduler.live(s.track, { kind: 'data', data: { action: 'expression', note: h.pitch, ...h.expression } });
+  }
+
   private scheduleRepeat(anchor = performance.now()): void {
     if (!this.repeat || !this.held.size || this.timer !== undefined) return;
     const interval = 60000 / this.store.project.bpm * this.ticks / PPQ;
@@ -249,10 +280,12 @@ export class NoteGrid {
       this.timer = undefined;
       this.sync();
       const pitches = new Set<number>();
-      for (const { pitch, velocity } of this.held.values()) {
+      for (const h of this.held.values()) {
+        const { pitch, velocity } = h;
         if (pitches.has(pitch)) continue;
         pitches.add(pitch);
         this.play(pitch, velocity);
+        this.sendExpression(h);
       }
       this.scheduleRepeat(due);
     }, Math.round(due - now));
@@ -289,6 +322,13 @@ export class NoteGrid {
     const playTick = s.playing && view?.slot === s.scene ? view.progress * this.length : -1;
     const notes = this.visibleNotes();
     const name = (pitch: number) => this.drums ? this.voices[pitch - 36] : noteName(pitch);
+    for (const [note, h] of this.held) if (h.expression) {
+      (frame.fingers ??= {})[note] = { ...h.expression };
+      if (note === this.lastPad || !frame.gesture) {
+        const { bend, slide, pressure } = h.expression;
+        frame.gesture = `${name(h.pitch)}  ${bend > 0 ? '+' : ''}${bend.toFixed(2)} st  Y ${Math.round(slide * 100)}%  Z ${Math.round(pressure * 100)}%`;
+      }
+    }
     for (let y = 0; y < 8; y++) {
       frame.buttons[sceneCC(y)] = this.grid === y ? 'green' : 'dim';
       frame.sceneText[y] = GRIDS[y]![0];

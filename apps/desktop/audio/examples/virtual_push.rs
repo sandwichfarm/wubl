@@ -12,7 +12,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let _leds =
         MidiInput::new(&name)?.create_virtual(&name, |_, bytes, _| println!("{bytes:?}"), ())?;
     let mut push = MidiOutput::new(&name)?.create_virtual(&name)?;
-    let keys = format!("wubl keyboard {}", std::process::id());
+    let keys = std::env::args()
+        .nth(2)
+        .unwrap_or_else(|| format!("wubl keyboard {}", std::process::id()));
     let mut keyboard = MidiOutput::new(&keys)?.create_virtual(&keys)?;
     println!("ready");
     for line in stdin().lock().lines() {
