@@ -129,7 +129,8 @@ export function planFiles(target: ParsedEvent, options: PlanOptions = {}): FileP
 }
 
 type Bytes = Uint8Array | undefined;
-type Policy = Readonly<{ allowPrivateHints: boolean; maxBytes: number }>;
+/** `atMost`: the size is a limit, not a promise (a hashtree manifest). The caller's hash check decides. */
+type Policy = Readonly<{ allowPrivateHints: boolean; maxBytes: number; atMost?: boolean }>;
 /** Call whenever bytes (or response headers) arrive. A read that stays silent for `stallMs` is given up. */
 export type Progress = () => void;
 export type ByteProvider = (location: Readonly<FileLocation>, signal: AbortSignal, policy: Policy, progress?: Progress) => Bytes | Promise<Bytes>;
@@ -157,7 +158,7 @@ export type FileResult = { x: string; path: string; aliases: string[] } & (
 );
 
 /** Optional provider for Blossom GET and direct HTTP(S). Native fetchers must apply DNS policy at connection time. */
-export const httpBytes: ByteProvider = async ({ transport, uri, size }, signal, { maxBytes, allowPrivateHints }, progress) => {
+export const httpBytes: ByteProvider = async ({ transport, uri, size }, signal, { maxBytes, allowPrivateHints, atMost }, progress) => {
   if (signal.aborted || (transport !== 'https' && transport !== 'blossom') || !isUInt(size) || size > maxBytes || !allowed(uri, allowPrivateHints)) return;
   const response = await fetch(uri, { signal, redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
   progress?.();
@@ -175,7 +176,8 @@ export const httpBytes: ByteProvider = async ({ transport, uri, size }, signal, 
       const chunk = await reader.read();
       if (chunk.done) {
         done = true;
-        return !signal.aborted && offset === size ? bytes : undefined;
+        if (signal.aborted || (offset !== size && !atMost)) return;
+        return offset === size ? bytes : bytes.slice(0, offset);
       }
       if (offset + chunk.value.byteLength > size) return;
       bytes.set(chunk.value, offset);
