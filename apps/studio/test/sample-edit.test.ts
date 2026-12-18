@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyEdits, soundBounds, tidyRegion, zeroCrossing } from '../src/sample-edit.ts';
+import { applyEdits, snapTrimEdge, soundBounds, tidyRegion, zeroCrossing } from '../src/sample-edit.ts';
 import { pitch } from '../src/analysis/audio.ts';
 import { toMono } from '../src/analysis/dsp.ts';
 import { kick, SR, tone } from './fixtures-samples.ts';
@@ -28,6 +28,14 @@ describe('sample edits', () => {
     expect(Math.abs(z - 3000)).toBeLessThanOrEqual(240);
     const m = (i: number) => t[i * 2]! + t[i * 2 + 1]!;
     expect(m(z) === 0 || Math.sign(m(z)) !== Math.sign(m(z - 1))).toBe(true);
+  });
+
+  it('snaps a trim edge within its bounds, even if a closer crossing is outside them', () => {
+    const pcm = Float32Array.from({ length: 60 }, (_, i) => i >= 20 && i < 40 ? -1 : 1);
+    expect(snapTrimEdge(pcm, 12, 0, 30)).toBe(10);
+    expect(snapTrimEdge(pcm, 12, 11, 30)).toBe(20);
+    expect(snapTrimEdge(pcm, 12, 11, 19)).toBe(12);
+    expect(snapTrimEdge(pcm, 10, 0, 30)).toBe(10);
   });
 
   it('fades start at silence; normalise sets the peak; reverse flips', async () => {

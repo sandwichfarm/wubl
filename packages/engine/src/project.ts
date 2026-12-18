@@ -1,3 +1,4 @@
+import { meterBar, meterMap, validMeter, type Meter } from './meter.ts';
 import { validTorusPattern, type TorusPattern } from '@wubl/device-torus/performance';
 import { checkArrangement, mixStrip, normalizeArrangement, type Arrangement } from './arrangement.ts';
 import { TICKS_PER_BAR, TICKS_PER_STEP } from './time.ts';
@@ -15,7 +16,9 @@ export const DEFAULT_TRACKS = 8;
 export const MAX_TRACKS = RING_TRACKS;
 /** Effects a track or group may hold. */
 export const TRACK_FX = 8;
-export const SCENES = 8;
+const LEGACY_SCENES = 8, LEGACY_TRACKS = 32;
+export const SCENES = 16;
+export const MAX_CLIP_BARS = 256;
 
 /**
  * A per-note value. `id` is either a note-FX id declared by the track's
@@ -42,6 +45,7 @@ export interface Clip {
   readonly name: string;
   readonly lengthTicks: number;
   readonly notes: readonly Note[];
+  readonly meter?: Meter;
   readonly torus?: TorusPattern;
   /** An audio clip: its notes play zones of a stored sample through the track's sampler (see `audio.ts`). */
   readonly audio?: AudioClip;
@@ -215,6 +219,26 @@ export interface Project {
   readonly meta?: ProjectMeta;
 }
 
+/** Clips without a local grid keep their original four-quarter bar length. */
+export function clipBars(clip: Clip): number {
+  return clip.lengthTicks / (clip.meter ? meterBar(clip.meter) : TICKS_PER_BAR);
+}
+
+/** Scene follows and explicit bar counts use the first clip with a meter, then the song grid. */
+export function sceneMeter(p: Project, row: number, atTick = 0): Meter {
+  const clip = p.tracks.find(t => t.slots[row]?.meter)?.slots[row];
+  return clip?.meter ?? meterMap(p.arrangement?.meter).meter(atTick);
+}
+
+export function sceneBarTicks(p: Project, row: number, atTick = 0): number {
+  return meterBar(sceneMeter(p, row, atTick));
+}
+
+/** One pass ends with the longest clip, even when the tracks have different grids. */
+export function sceneLengthTicks(p: Project, row: number): number {
+  return Math.max(0, ...p.tracks.map(t => t.slots[row]?.lengthTicks ?? 0));
+}
+
 export const TRACK_COLORS = ['#FF6B1A', '#3D7BFF', '#1FD18A', '#9B5CFF', '#FFD21F', '#19D3E6', '#FF3DA8', '#F4F4F4'] as const;
 
 let idCounter = 0;
@@ -240,6 +264,35 @@ export function emptyProject(name = 'untitled'): Project {
     returns: emptyReturns(),
     masterEffects: [],
   };
+}
+
+/**
+ * Keep an eight-row song byte-stable when the editor only added empty rows.
+ * Files, agent downloads and published bundles must agree on the project's bytes.
+ * Keep the full layout if an older reader could discard any of the new material.
+ */
+export function projectFileJson(p: Project): string {
+  const fits = (q: Project) => q.scenes.length === SCENES && q.tracks.length <= LEGACY_TRACKS
+    && q.scenes.every((s, i) => i < LEGACY_SCENES || (s.name === `${i + 1}` && Object.keys(s).length === 1))
+    && q.tracks.every(t => t.slots.every((c, i) => i < LEGACY_SCENES ? !c?.meter : c === null))
+    && !q.arrangement?.meter?.length
+    && !q.arrangement?.lanes.some(lane => lane.some(r => r.clip || r.slot >= LEGACY_SCENES));
+  // An old reader drops snapshots it cannot load. Keep the entire song in one format.
+  const ctx = p.context;
+  const snapshots = [...(ctx?.variants ?? []), ...(ctx?.objectives ?? []).flatMap(o => [o.baseline, ...o.iterations])];
+  if (!fits(p) || snapshots.some(s => s.project && !fits(s.project))) return JSON.stringify(p, null, 1);
+  const trim = (q: Project) => ({
+    ...q, scenes: q.scenes.slice(0, LEGACY_SCENES),
+    tracks: q.tracks.map(t => ({ ...t, slots: t.slots.slice(0, LEGACY_SCENES) })),
+  });
+  const snapshot = <T extends { project?: Project }>(s: T): T => s.project ? { ...s, project: trim(s.project) } : s;
+  const compact = trim(p);
+  if (ctx) compact.context = {
+    ...ctx,
+    variants: ctx.variants?.map(snapshot),
+    objectives: ctx.objectives?.map(o => ({ ...o, baseline: snapshot(o.baseline), iterations: o.iterations.map(snapshot) })),
+  };
+  return JSON.stringify(compact, null, 1);
 }
 
 /** Step-sequencer helper: a note at step s (1/16) for drum voice v. */
@@ -334,7 +387,8 @@ export function normalizeProject(p: Project): Project {
     ...(p.arrangement ? { arrangement: dropOrphanAutomation(normalizeArrangement(p.arrangement, p.tracks.length)!, p.tracks, p) } : {}),
     ...contextField(p.context),
     meta: normalizeMeta(p.meta),
-    scenes: p.scenes.map((s, i) => {
+    scenes: Array.from({ length: SCENES }, (_, i) => {
+      const s = p.scenes[i];
       const { follow, ...rest } = s ?? {};
       return {
         ...rest,
@@ -357,7 +411,10 @@ export function normalizeProject(p: Project): Project {
         pan: finite(t.pan) ? Math.min(1, Math.max(-1, t.pan)) : 0,
         mute: t.mute === true,
         solo: t.solo === true,
-        slots: t.slots.map((c) => (c && !isGroup ? { ...c, notes: c.notes.map(normalizeNote), ...(c.audio ? { audio: normalizeAudio(c.audio) } : {}) } : null)),
+        slots: Array.from({ length: SCENES }, (_, j) => {
+          const c = t.slots[j];
+          return c && !isGroup ? normalizeClip(c) : null;
+        }),
         ...(editor !== undefined && EDITORS.includes(editor) ? { editor } : {}),
         ...(editorLocked !== undefined ? { editorLocked: editorLocked === true } : {}),
         ...(sendList.some((x) => x) ? { sends: sendList } : {}),
@@ -458,7 +515,7 @@ export function checkProject(p: unknown): Project | string {
   if (o.format !== PROJECT_FORMAT) return `unknown format ${String(o.format)}`;
   if (typeof o.bpm !== 'number' || o.bpm < 20 || o.bpm > 300) return 'bad bpm';
   if (!Array.isArray(o.tracks) || o.tracks.length < 1 || o.tracks.length > MAX_TRACKS) return 'bad tracks';
-  if (!Array.isArray(o.scenes) || o.scenes.length !== SCENES) return 'bad scenes';
+  if (!Array.isArray(o.scenes) || (o.scenes.length !== LEGACY_SCENES && o.scenes.length !== SCENES)) return 'bad scenes';
   if (o.masterVolume !== undefined && typeof o.masterVolume !== 'number') return 'bad master volume';
   const arr = checkArrangement(o.arrangement);
   if (arr) return arr;
@@ -478,7 +535,7 @@ export function checkProject(p: unknown): Project | string {
   }
   for (const t of o.tracks as Record<string, unknown>[]) {
     if (typeof t !== 'object' || t === null) return 'bad track';
-    if (!Array.isArray(t.slots) || t.slots.length !== SCENES) return 'bad slots';
+    if (!Array.isArray(t.slots) || t.slots.length !== o.scenes.length) return 'bad slots';
     if (t.editor !== undefined && !EDITORS.includes(t.editor as string)) return 'bad editor';
     if (t.editorLocked !== undefined && typeof t.editorLocked !== 'boolean') return 'bad editor lock';
     if (t.sends !== undefined && !Array.isArray(t.sends)) return 'bad sends';
@@ -495,14 +552,29 @@ export function checkProject(p: unknown): Project | string {
     }
     for (const c of t.slots as (Record<string, unknown> | null)[]) {
       if (c === null) continue;
-      if (typeof c.lengthTicks !== 'number' || c.lengthTicks <= 0 || !Array.isArray(c.notes)) return 'bad clip';
-      if (c.torus !== undefined && !validTorusPattern(c.torus, c.lengthTicks)) return 'bad Torus performance';
-      if (c.audio !== undefined) { const why = checkAudio(c.audio); if (why) return why; }
-      for (const n of c.notes as Record<string, unknown>[]) {
-        if (typeof n !== 'object' || n === null) return 'bad note';
-        if (n.fx !== undefined && !Array.isArray(n.fx)) return 'bad note fx';
-      }
+      const reason = checkClip(c);
+      if (reason) return reason;
     }
   }
   return p as Project;
+}
+
+
+/** Validate a clip wherever it is stored. */
+export function checkClip(value: unknown): string | null {
+  if (typeof value !== 'object' || value === null) return 'bad clip';
+  const c = value as Record<string, unknown>;
+  if (!Number.isSafeInteger(c.lengthTicks) || (c.lengthTicks as number) <= 0 || !Array.isArray(c.notes)) return 'bad clip';
+  if (c.meter !== undefined && !validMeter({ ...(c.meter as Meter), bar: 1 })) return 'bad clip meter';
+  if (c.torus !== undefined && !validTorusPattern(c.torus, c.lengthTicks as number)) return 'bad Torus performance';
+  if (c.audio !== undefined) { const why = checkAudio(c.audio); if (why) return why; }
+  for (const n of c.notes as Record<string, unknown>[]) {
+    if (typeof n !== 'object' || n === null) return 'bad note';
+    if (n.fx !== undefined && !Array.isArray(n.fx)) return 'bad note fx';
+  }
+  return null;
+}
+
+export function normalizeClip(c: Clip): Clip {
+  return { ...c, notes: c.notes.map(normalizeNote), ...(c.audio ? { audio: normalizeAudio(c.audio) } : {}) };
 }

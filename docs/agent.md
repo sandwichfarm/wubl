@@ -180,8 +180,9 @@ to the studio window over the preload bridge, and only the window runs them.
 
 `get_session`, `list_modules`, `describe_module`, `read_clip` (read only) · `add_module`, `remove_module`,
 `set_param`, `set_track`, `write_clip`, `transport` · `create_module`, `load_module` · `sample`, `record`, and the `clip` `audio` and `track` `bounce` actions for audio (see [audio.md](audio.md#agent-tools)). Tracks, chain slots, clip
-slots and scenes count from 1, and clip times are in beats. A session holds up to 32 tracks (a group is a track with no
-instrument or clips, and counts), each with up to 8 effects (chain slots 1–8). Returns are `"A"` to `"H"` (up to 8, as many
+slots and scenes count from 1, and clip times are in beats. A session holds up to 64 tracks, including nested groups.
+Each instrument track has 16 Groove slots. Groups take their input from other tracks and have no clips.
+Each track or group can hold up to 8 effects (chain slots 1–8). Returns are `"A"` to `"H"` (up to 8, as many
 as exist) and the master chain is `"master"`: `add_module`, `remove_module`, `describe_module`, `set_param`, `select`,
 `presets` and `module` take them as `track` (effects only), `set_track` sets a return's strip and a track's `sends` (to any
 return), and `get_session` reads each track's group, output, frozen state and sends, every return and the master chain.
@@ -191,9 +192,17 @@ automation is the `automation` tool with `chain: "mix"` on a track or return and
 `send:A`…`send:H` (dB); its values are clamped to the range. Every handler validates its own input, and errors go back to
 the agent as text.
 
+### Live listening
+
+With playback running, use `listen_live` to capture a stereo passage directly from the web or desktop mixer.
+The default is four seconds, with a maximum of twelve. Omit `track` for the master, or pass a one-based track
+number for its post-fader strip before downstream bus and master processing. Listening leaves the transport
+running. The chat model needs an audio-capable connection to receive the WAV. The desktop MCP endpoint can
+also return the audio attachment.
+
 ### Levels: `get_levels`
 
-The agent can't hear, so `get_levels` measures for it. It listens for `seconds` (default 2, at most 10) and
+Use `get_levels` for a technical signal check. It measures for `seconds` (default 2, at most 10) and
 reports, per track:
 
 - the notes that reached the instrument;
@@ -214,6 +223,73 @@ They see every block a module returns and each chain's input and output, so they
 and in the desktop app. The post-fader figures are the mixer's own meters, held at their peak for the window.
 Exports are never measured. The system prompt tells the agent to check a track it has built, and to measure
 before guessing when something is silent.
+
+## Meter and timeline clips
+
+Open **TIMELINE → METER** to set a signature at a bar. Grouping controls the beat accents, such as `3+3` in 6/8
+or `2+2+3` in 7/8. The ruler, metronome and timeline tools follow the meter changes. Tempo points and ramps use
+quarter-note BPM. Changing the meter preserves the tick positions of existing material.
+
+The **New timeline clip here** lane action creates a note clip without occupying a Groove slot. **Make unique**
+detaches a linked note clip from its slot. Agents can pass `at_bar` to `write_clip` to create independent notes
+or a `region` ID to read and edit them. A clip can have its own meter while being arranged against the song's grid.
+
+## Composition scripts
+
+Use `composition_script` to generate regular editable notes, arrange clips and write automation together. A program is a JSON array with calls (`tool`, `input`, optional `as`) and loops (`each`, `in`, `do`). It can call the studio's musical edit and read tools. It has no access to the operating system, network or audio runtime. The studio applies a program as one undo step. Set `dry_run: true` to check the calls and roll back the edit.
+
+For example, write a repeating motif on track 1 and place it twice.
+
+```json
+{
+  "label": "Lay out the bass motif",
+  "program": [
+    {
+      "tool": "write_clip",
+      "input": {
+        "track": 1,
+        "slot": 1,
+        "bars": 1,
+        "notes": {
+          "$map": {
+            "var": "i",
+            "in": { "$range": [0, 4] },
+            "value": { "start": { "$var": "i" }, "length": 0.75, "pitch": 48 }
+          }
+        }
+      }
+    },
+    {
+      "each": "bar",
+      "in": [1, 5],
+      "do": [
+        { "tool": "timeline", "input": { "action": "place_clip", "track": 1, "slot": 1, "bar": { "$var": "bar" } } }
+      ]
+    }
+  ]
+}
+```
+
+`$range` takes an inclusive start, exclusive end and optional step. `$map` applies a template to each member of an array. A variable can refer to an object field, as in `{"$var":"note.pitch"}`. Use `{"$calc":["+",1,{"$var":"i"}]}` for arithmetic with `+`, `-`, `*`, `/` or `%`. A call can refer to an earlier result with the same `"$name.field"` syntax as `batch_edit`. The expanded program can call up to 200 operations.
+
+### Try 192 measures of 6/8
+
+Start with a blank timeline and a drum kit on track 1. Pass [the downbeat script](agent-chat/compound-pulse.json)
+to `composition_script`. It sets the meter and writes a single independent region with a kick on each downbeat.
+Note positions count quarter notes, so each measure spans three units. At 120 BPM the part lasts 4 minutes
+and 48 seconds. Undo once to remove the part and restore the previous meter.
+
+For a full arrangement, download [Tidal Atlas](agent-chat/tidal-atlas.wubl.json) and open it with
+**FILE → Import → Song file**. It uses seven built-in instruments, 45 independent regions and six tempo ramps.
+Select the first FELT PIANO region to see the two groups of three eighth notes in the piano roll.
+
+![Tidal Atlas in Studio, with 192 measures of 6/8, eight sections and the felt piano part open](screenshots/compound-arrangement.png)
+
+## Musical memory
+
+Open **AGENT → MUSICAL MEMORY** to edit the preferences, feedback and techniques you want the agent to carry across projects. **Save & share** stores the notes in this browser or desktop profile and includes them with future requests to the selected chat model. **Clear** stops sending the saved profile. The profile lives outside song and conversation files.
+
+You can also ask the agent to remember a preference. Its suggestion appears in chat and becomes part of musical memory when you press **Save & share** on the card.
 
 ## Tests
 

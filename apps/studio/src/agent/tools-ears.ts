@@ -5,7 +5,7 @@
  * reads the notes (key, chords, ranges, density, repetition, observations). A render can come back as a
  * spectrogram picture (for models that see) or a WAV (for models that hear).
  */
-import { isTrackChain, contextOf, TICKS_PER_BAR, MAX_TRACKS, withoutContext, type Project } from '@wubl/engine';
+import { isTrackChain, meterMap, SCENES, contextOf, MAX_TRACKS, withoutContext, type Project } from '@wubl/engine';
 import { encodeWav } from '@wubl/engine';
 import type { Store } from '../state.svelte.ts';
 import { compare, groove, tempoEstimate, keyOf, chroma, loudness, onsets, pitch, segments, spectrum, stereo, stereoBands, stereoByStem, widthStory, BANDS, type MaskingInTime, type Spectrum } from '../analysis/audio.ts';
@@ -28,10 +28,13 @@ const enumOf = (xs: readonly string[]) => ({ type: 'string', enum: xs });
 const ATTACH = ['spectrogram', 'audio'] as const;
 const RANGE = {
   type: 'object',
-  description: 'What to render: { bars: [from, to] } of the timeline (inclusive), { section: name }, { scene: n, bars? }, { clip: { track, slot } } or { loop: true }. Default: the timeline loop if it is on, else the whole song (up to 32 bars), else the selected scene.',
+  description: 'What to render: { bars: [from, to] } of the timeline (inclusive), { section: name }, { scene: n, bars? }, { clip: { track, slot } } or { loop: true }. A scene runs for its longest clip unless bars sets a count on the scene grid. Default: the timeline loop if it is on, else the whole song (up to 32 bars), else the selected scene.',
   properties: {
-    bars: { type: 'array', items: { type: 'number', minimum: 1 }, minItems: 2, maxItems: 2 }, section: { type: 'string' },
-    scene: { type: 'integer', minimum: 1, maximum: 8 }, clip: { type: 'object', properties: { track: { type: 'integer' }, slot: { type: 'integer' } }, required: ['track', 'slot'] }, loop: { type: 'boolean' },
+    bars: { anyOf: [
+      { type: 'array', items: { type: 'integer', minimum: 1, maximum: 4096 }, minItems: 2, maxItems: 2 },
+      { type: 'integer', minimum: 1, maximum: 64 },
+    ] }, section: { type: 'string' },
+    scene: { type: 'integer', minimum: 1, maximum: SCENES }, clip: { type: 'object', properties: { track: { type: 'integer' }, slot: { type: 'integer' } }, required: ['track', 'slot'] }, loop: { type: 'boolean' },
   },
   additionalProperties: false,
 };
@@ -45,7 +48,7 @@ export function rangeOf(store: Store, v: unknown): Range {
     const a = store.arrangement;
     if (a.loop.on && a.loop.endTick > a.loop.startTick) return { kind: 'loop' };
     const end = a.lanes.reduce((m, l) => Math.max(m, ...l.map((r) => r.startTick + r.lengthTicks)), 0);
-    if (end > 0) return { kind: 'bars', from: 1, to: Math.min(32, Math.ceil(end / TICKS_PER_BAR)) };
+    if (end > 0) return { kind: 'bars', from: 1, to: Math.min(32, Math.ceil(meterMap(store.project.arrangement?.meter).bar(end)) - 1) };
     return { kind: 'scene', row: store.scene };
   }
   if (typeof v !== 'object' || Array.isArray(v)) throw new ToolError('range must be an object: { bars: [from, to] } | { section } | { scene } | { clip: { track, slot } } | { loop: true }');
@@ -58,10 +61,10 @@ export function rangeOf(store: Store, v: unknown): Range {
     return { kind: 'bars', from, to };
   }
   if (o.section !== undefined) return { kind: 'section', name: str(o.section, 'range.section', 40) };
-  if (o.scene !== undefined) return { kind: 'scene', row: intIn(o.scene, 1, 8, 'range.scene') - 1, ...(o.bars !== undefined ? { bars: intIn(o.bars, 1, 64, 'range.bars') } : {}) };
+  if (o.scene !== undefined) return { kind: 'scene', row: intIn(o.scene, 1, SCENES, 'range.scene') - 1, ...(o.bars !== undefined ? { bars: intIn(o.bars, 1, 64, 'range.bars') } : {}) };
   if (o.clip !== undefined) {
     const c = o.clip as Record<string, unknown>;
-    return { kind: 'clip', track: track0(c?.track), slot: intIn(c?.slot, 1, 8, 'range.clip.slot') - 1 };
+    return { kind: 'clip', track: track0(c?.track), slot: intIn(c?.slot, 1, SCENES, 'range.clip.slot') - 1 };
   }
   if (o.loop === true) return { kind: 'loop' };
   throw new ToolError('range takes exactly one of bars, section, scene, clip, loop');
@@ -328,7 +331,8 @@ export const EARS_TOOLS: readonly AgentTool[] = [
         case 'dynamics': {
           const L = loudness(part.pcm, sr);
           const secs = (contextOf(store.project).sections ?? []).flatMap((s) => {
-            const a0 = Math.floor(s.startTick / TICKS_PER_BAR) + 1 - r.firstBar, a1 = Math.ceil((s.startTick + s.lengthTicks) / TICKS_PER_BAR) + 1 - r.firstBar;
+            const map = meterMap(store.project.arrangement?.meter);
+            const a0 = Math.floor(map.bar(s.startTick)) - r.firstBar, a1 = Math.ceil(map.bar(s.startTick + s.lengthTicks)) - r.firstBar;
             if (a0 < 0 || a1 > r.bars.length - 1 || a1 <= a0) return [];
             const pcm = r.master.subarray(r.bars[a0]! * 2, r.bars[a1]! * 2);
             const l = loudness(pcm, sr);
@@ -389,7 +393,7 @@ export const EARS_TOOLS: readonly AgentTool[] = [
   {
     name: 'analyse_music',
     description: 'What is happening musically, read from the notes (no rendering): estimated key, chords per bar, harmonic tension, each track\'s role, range, density, velocity and timing spread, polyphony and repetition, register overlaps, recurring motifs, arrangement energy and contrast (timeline), and observations such as kick/bass coincidence, long unchanged stretches, notes held across chord changes, stuck or overlapping notes, notes outside the key. Observations describe; they are not rules (dissonance, repetition and odd timing are often the point). scope: { clip: { track, slot } } | { scene: n } | { bars: [from, to] } (timeline); default: the timeline if it has regions, else the selected scene.',
-    inputSchema: obj({ scope: { type: 'object', properties: { clip: { type: 'object' }, scene: { type: 'integer', minimum: 1, maximum: 8 }, bars: { type: 'array', items: { type: 'number' } } }, additionalProperties: false } }),
+    inputSchema: obj({ scope: { type: 'object', properties: { clip: { type: 'object' }, scene: { type: 'integer', minimum: 1, maximum: SCENES }, bars: { type: 'array', items: { type: 'number' } } }, additionalProperties: false } }),
     readOnly: true,
     run(store, a) {
       const p = store.project;
@@ -397,11 +401,13 @@ export const EARS_TOOLS: readonly AgentTool[] = [
       let scope: Parameters<typeof analyseMusic>[1]['scope'];
       if (s.clip !== undefined) {
         const c = s.clip as Record<string, unknown>;
-        scope = { kind: 'clip', track: track0(c?.track), slot: intIn(c?.slot, 1, 8, 'scope.clip.slot') - 1 };
-      } else if (s.scene !== undefined) scope = { kind: 'scene', row: intIn(s.scene, 1, 8, 'scope.scene') - 1 };
+        scope = { kind: 'clip', track: track0(c?.track), slot: intIn(c?.slot, 1, SCENES, 'scope.clip.slot') - 1 };
+      } else if (s.scene !== undefined) scope = { kind: 'scene', row: intIn(s.scene, 1, SCENES, 'scope.scene') - 1 };
       else if (s.bars !== undefined) {
         if (!Array.isArray(s.bars) || s.bars.length !== 2) throw new ToolError('scope.bars is [from, to]');
-        scope = { kind: 'timeline', startTick: (intIn(s.bars[0], 1, 4096, 'bars[0]') - 1) * TICKS_PER_BAR, endTick: intIn(s.bars[1], 1, 4096, 'bars[1]') * TICKS_PER_BAR };
+        const map = meterMap(store.project.arrangement?.meter);
+        const first = intIn(s.bars[0], 1, 4096, 'bars[0]');
+        scope = { kind: 'timeline', startTick: map.tick(first), endTick: map.tick(intIn(s.bars[1], first, 4096, 'bars[1]') + 1) };
       } else scope = store.arrangement.lanes.some((l) => l.length) ? { kind: 'timeline' } : { kind: 'scene', row: store.scene };
       const roles: Record<number, string> = {};
       const c = contextOf(p);

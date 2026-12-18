@@ -7,14 +7,14 @@ import { MAX_CHAIN, DryRun, dry, intIn, numIn, obj, ToolError, type AgentTool } 
 import { CHAIN_ARG, chain0, moduleIn } from './routing.ts';
 
 /** Tools a batch may not hold: ones that run unshipped code (the musician's yes), move history, or swap the project. */
-const NOT_IN_BATCH = new Set(['batch_edit', 'history', 'project', 'projects', 'create_module', 'load_module', 'variant', 'render_preview', 'compare_audio', 'record']);
-const MAX_OPS = 200;
+const NOT_IN_BATCH = new Set(['batch_edit', 'composition_script', 'suggest_musical_memory', 'history', 'project', 'projects', 'create_module', 'load_module', 'variant', 'listen_live', 'render_preview', 'compare_audio', 'record']);
+export const MAX_BATCH_OPERATIONS = 200;
 
 /** Read `path` ("chain", "notes.3.pitch") out of a result. */
 function pick(v: unknown, path: readonly string[]): unknown {
   let x = v;
   for (const k of path) {
-    if (x === null || typeof x !== 'object') return undefined;
+    if (x === null || typeof x !== 'object' || !Object.hasOwn(x, k)) return undefined;
     x = (x as Record<string, unknown>)[k];
   }
   return x;
@@ -59,16 +59,16 @@ async function withoutRenders<T>(store: Store, fn: () => Promise<T>): Promise<T>
 export const BATCH_TOOLS: readonly AgentTool[] = [
   {
     name: 'batch_edit',
-    description: 'Run many tool calls as one: one undo step with your `label`, all or nothing (if any operation fails, none of them happened and the error says which). Each operation is { tool, input, as? }: any tool except batch_edit, history, project(s), create_module, load_module, variant, render_preview, compare_audio and record. An input string "$name.field" (or "$3.field", operations counted from 1) is replaced by that field of an earlier operation\'s result, keeping its type; "${name.field}" works inside longer text. dry_run: true checks everything and returns the results, then undoes it all; in a dry run track freeze and flatten are checked, not rendered (checked_only), and transport or module_health recover/listen are refused, since the running studio is not rolled back. quiet: true answers only ok and the count. Use it to build a track (module, params, name, mix, sends, clip) or apply a set of related edits in one call.',
+    description: 'Run many tool calls as one: one undo step with your `label`, all or nothing (if any operation fails, none of them happened and the error says which). Each operation is { tool, input, as? }: any tool except batch_edit, composition_script, suggest_musical_memory, history, project(s), create_module, load_module, variant, listen_live, render_preview, compare_audio and record. An input string "$name.field" (or "$3.field", operations counted from 1) is replaced by that field of an earlier operation\'s result, keeping its type; "${name.field}" works inside longer text. dry_run: true checks everything and returns the results, then undoes it all; in a dry run track freeze and flatten are checked, not rendered (checked_only), and transport or module_health recover/listen are refused, since the running studio is not rolled back. quiet: true answers only ok and the count. Use it to build a track (module, params, name, mix, sends, clip) or apply a set of related edits in one call.',
     inputSchema: obj({
       label: { type: 'string', maxLength: 80 },
-      operations: { type: 'array', minItems: 1, maxItems: MAX_OPS, items: obj({ tool: { type: 'string' }, input: { type: 'object' }, as: { type: 'string', pattern: '^[A-Za-z_][A-Za-z0-9_]*$' } }, ['tool']) },
+      operations: { type: 'array', minItems: 1, maxItems: MAX_BATCH_OPERATIONS, items: obj({ tool: { type: 'string' }, input: { type: 'object' }, as: { type: 'string', pattern: '^[A-Za-z_][A-Za-z0-9_]*$' } }, ['tool']) },
       dry_run: { type: 'boolean' }, quiet: { type: 'boolean' },
     }, ['operations']),
     async run(store, a) {
       // Imported here: tools.ts imports this file.
       const { TOOLS } = await import('./tools.ts');
-      if (!Array.isArray(a.operations) || !a.operations.length || a.operations.length > MAX_OPS) throw new ToolError(`operations must be a list of 1 to ${MAX_OPS}`);
+      if (!Array.isArray(a.operations) || !a.operations.length || a.operations.length > MAX_BATCH_OPERATIONS) throw new ToolError(`operations must be a list of 1 to ${MAX_BATCH_OPERATIONS}`);
       const label = typeof a.label === 'string' && a.label.trim() ? a.label.trim().slice(0, 80) : `batch of ${a.operations.length}`;
       store.labelStep(label);
       const results = new Map<string, unknown>();

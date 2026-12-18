@@ -44,13 +44,13 @@ The horizon exists because every module frame shares one renderer process with t
 
 ## The worklet mixer
 
-The mixer (`packages/worklet/src/mixer.ts`) keeps one ring per chain (`RINGS`: eight tracks, return A, return B, then the master chain's output), each addressed by absolute frame (`frame % 65536`). A block with `t0` is written at `t0` and plays at frame `t0`. A late or missing block never shifts later audio: the ring has silence there, which the mixer counts as a starved quantum for that ring. The worklet applies the strip gains, the master gain and the metronome, and posts meters with the starved counts. When the master chain is live, the shell has already summed every strip into the last ring, so the worklet plays only that ring and meters the others.
+The mixer (`packages/worklet/src/mixer.ts`) allocates a ring for each chain when its first block arrives. It addresses each ring by absolute frame (`frame % 65536`). A block with `t0` is written at `t0` and plays at frame `t0`. A late or missing block leaves silence in its slot and the mixer counts a starved quantum for that ring. The worklet applies the strip gains, the master gain and the metronome, and posts meters with the starved counts. When the master chain is live, the shell has already summed every strip into the last ring, so the worklet plays only that ring and meters the others.
 
 Blocks reach the worklet by `port.postMessage` with transfer. Export (`Studio.exportWav`, and `Studio.exportStems` for one WAV per track) renders through the same devices and the same mixer math (`mixInto` from `@wubl/engine/mix`) offline, so the WAV equals playback.
 
 ## Effects and chains
 
-A track is one instrument (chain slot 0) and up to two effects. The studio renders a chain one stage at a time for the same `t0`: the instrument's `block` becomes the next effect's `render.input` (`Studio.onBlock`, `nextStage`). Bypassed and stopped stages are skipped. Sidechains wait for the source track's finished chain output for the same `t0` (`SidechainRouter` in `packages/engine/src/sidechain.ts`), so they add no block of latency.
+An instrument track holds one instrument (chain slot 0) and up to eight effects. The studio renders a chain one stage at a time for the same `t0`. The instrument's `block` becomes the next effect's `render.input` (`Studio.onBlock`, `nextStage`). Bypassed and stopped stages are skipped. Sidechains wait for the source track's finished chain output for the same `t0` (`SidechainRouter` in `packages/engine/src/sidechain.ts`), so they add no block of latency.
 
 ## Routing: sends, returns and the master chain
 
@@ -58,13 +58,13 @@ A track is one instrument (chain slot 0) and up to two effects. The studio rende
 
 | Index | Chain | Holds |
 |---|---|---|
-| 0–7 | tracks | an instrument and up to two effects |
-| 8 (`RETURN_A`), 9 (`RETURN_B`) | returns A and B | up to two effects (`BUS_FX`) and a strip (volume, pan, mute) |
-| 10 (`MASTER_CHAIN`) | the master chain | up to two effects, after the whole mix |
+| 0–63 | tracks, including groups | an instrument or a group sum, then up to eight effects (`TRACK_FX`) |
+| 64–71 | returns A–H | up to eight effects (`BUS_FX`) and a strip (volume, pan, mute) |
+| 72 (`MASTER_CHAIN`) | the master chain | up to eight effects after the whole mix |
 
 Each track has a send to each return, in dB, pre- or post-fader. Returns and the master chain have no instrument; their effects are ordinary effect modules and get ordinary `render` messages with `input`.
 
-Effects render ahead of playback, so the bus sums do too. For each block, `BusRouter` collects the tracks' chain outputs (a track that fails counts as silence), sums the sends into each live return, and, when the master chain is live, sums the whole mix (tracks and returns through their strips) as the master chain's input. `Studio.startBus` then runs that sum through the bus's effects exactly like a track chain, and the result goes to the bus's ring. A return is live when it has an active effect or any track sends to it; the master chain is live when it has an active effect (`busesLive`). Every sum uses `mixInto` in ring order, so export makes the same bytes as playback.
+Effects render ahead of playback, so the bus sums do too. For each block, `MixGraph` collects the tracks' chain outputs, sums children into their groups and routes sends to returns. A group can feed another group. The shell runs each bus sum through its effects and sends the result to the corresponding ring. The worklet meters all active rings and mixes only those marked `direct`, so a strip routed through a group is heard once. Sums run in ring order in both playback and export.
 
 For a module, a bus changes nothing in the protocol: it is one more chain whose renders arrive a stage later within the same horizon. Sidechain sources are track chain outputs or the live input; a return or the master chain is not a sidechain source.
 

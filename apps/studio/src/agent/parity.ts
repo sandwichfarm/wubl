@@ -279,6 +279,9 @@ export const PARITY: readonly ParityRow[] = [
   { area: 'Audio', action: 'Record a take: start now or with the song, count-in, fixed length', human: 'RECORD (5) › REC', tool: 'record.start' },
   { area: 'Audio', action: 'Discard a take', human: 'RECORD › DISCARD', tool: 'clip.delete', why: 'the sample stays in SAMPLES' },
   // listening, composing and context (agent-native workstation)
+  { area: 'Timeline', action: 'Set time signatures and beat grouping', human: 'METER in the timeline header', tool: 'meter' },
+  { area: 'Timeline', action: 'Create a clip independent of Groove', human: 'lane menu → New timeline clip here', tool: 'write_clip' },
+  { area: 'Listening', action: 'Hear a window of live playback or a single strip', human: 'listen during playback, solo a strip to hear it by itself', tool: 'listen_live' },
   { area: 'Listening', action: 'Render a stretch and measure it (loudness, peak, balance, masking)', human: 'EARS › RENDER', tool: 'render_preview' },
   { area: 'Proposals', action: 'See the agent\'s proposals and how each was decided', human: 'AGENT › PROPOSALS list', tool: 'proposals' },
   { area: 'Proposals', action: 'Accept / reject one proposal, or all', human: 'AGENT › PROPOSALS ✓ ✕, ACCEPT ALL, REJECT ALL', why: 'the musician\'s decision on the agent\'s own changes; the agent sees the outcome through proposals and the next turn' },
@@ -292,6 +295,7 @@ export const PARITY: readonly ParityRow[] = [
   { area: 'Composing', action: 'Write articulations and other note FX per note, compactly', human: 'TRACKER FX column, one note at a time', tool: 'write_pattern' },
   { area: 'Composing', action: 'Check a part against the instrument\'s player before listening', human: 'play it and read the REPORT under the module window', tool: 'check_performance' },
   { area: 'Composing', action: 'Many edits as one undo step', human: 'a run of edits', tool: 'batch_edit' },
+  { area: 'Composing', action: 'Program notes, placement and automation in one edit', human: 'clip, timeline and automation editors', tool: 'composition_script' },
   { area: 'Composing', action: 'Set several params of a module', human: 'encoders', tool: 'set_params' },
   { area: 'Arrangement', action: 'Draw a shaped automation move or an LFO', human: 'draw points', tool: 'automation.curve' },
   { area: 'Arrangement', action: 'Name sections of the song', human: 'timeline markers', tool: 'sections.set' },
@@ -304,6 +308,7 @@ export const PARITY: readonly ParityRow[] = [
   { area: 'Context', action: 'Note a decision and its reason', human: 'BRIEF › add a note', tool: 'brief.note' },
   { area: 'Context', action: 'Name a motif to keep', human: 'remembering it', tool: 'brief.motif' },
   { area: 'Context', action: 'Lock a track, clip, module or param from agents', human: 'BRIEF › LOCKED FROM AGENTS', why: 'locks are the musician\'s; an agent reads them (brief get) and can\'t change them' },
+  { area: 'Context', action: 'Suggest a musical preference to keep across projects', human: 'AGENT › MUSICAL MEMORY, or save from a chat card', tool: 'suggest_musical_memory' },
   // settings (SETTINGS window, ⌘,)
   { area: 'Settings', action: 'See the settings and their values', human: 'SETTINGS (⚙, ⌘,)', tool: 'settings.list' },
   { area: 'Settings', action: 'Read one setting', human: 'SETTINGS, the control in context', tool: 'settings.get' },

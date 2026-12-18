@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { TICKS_PER_STEP, type Note } from '@wubl/engine';
+  import { meterBar, meterBeat, meterGroups, TICKS_PER_BAR, TICKS_PER_STEP, type Note } from '@wubl/engine';
   import type { PaneId, Store } from '../state.svelte.ts';
   import EditorSide from './EditorSide.svelte';
   import { openMenu, primary, SEP } from './gesture.ts';
@@ -8,7 +8,27 @@
   let { store, pane }: { store: Store; pane: PaneId } = $props();
   const t = $derived(store.selectedTrack);
   const clip = $derived(store.selectedClip);
-  const steps = $derived(clip ? Math.round(clip.lengthTicks / TICKS_PER_STEP) : 16);
+  const meter = $derived(clip?.meter);
+  const stepTicks = $derived(meter ? Math.min(TICKS_PER_STEP, meterBeat(meter)) : TICKS_PER_STEP);
+  const barTicks = $derived(meter ? meterBar(meter) : TICKS_PER_BAR);
+  const pulseSteps = $derived.by(() => {
+    if (!meter) return [0, 4, 8, 12];
+    let at = 0;
+    return meterGroups(meter).map(size => {
+      const first = at;
+      at += size * meterBeat(meter) / stepTicks;
+      return first;
+    });
+  });
+  const steps = $derived(clip ? Math.ceil(clip.lengthTicks / stepTicks) : 16);
+  const stepsPerBar = $derived(barTicks / stepTicks);
+  const perPage = $derived(Math.max(1, Math.floor(128 / stepsPerBar)) * stepsPerBar);
+  const pageCount = $derived(steps <= 256 ? 1 : Math.ceil(steps / perPage));
+  let page = $state(0);
+  const pageStart = $derived(pageCount > 1 ? page * perPage : 0);
+  const pageEnd = $derived(pageCount > 1 ? Math.min(steps, pageStart + perPage) : steps);
+  const pageNotes = $derived(clip?.notes.filter(n => n.tick >= pageStart * stepTicks && n.tick < pageEnd * stepTicks) ?? []);
+  const pageLabel = (index: number) => `Bars ${Math.floor(index * perPage / stepsPerBar) + 1}–${Math.ceil(Math.min(steps, (index + 1) * perPage) / stepsPerBar)}`;
   const tv = $derived(store.tracks[store.track]);
   const playStep = $derived(tv && tv.slot === store.scene && store.playing ? Math.floor(tv.progress * steps) : -1);
   // Reading playStep in every cell schedules the whole roll on each progress update. Only the two
@@ -43,7 +63,7 @@
   // give the renderer a chance to deliver audio replies between batches of step buttons.
   let drawnRows = $state(0);
   onMount(() => {
-    const batch = store.playing ? Math.max(1, Math.floor(768 / steps)) : ROWS;
+    const batch = store.playing ? Math.max(1, Math.floor(768 / (pageEnd - pageStart))) : ROWS;
     let timer: ReturnType<typeof setTimeout>;
     function draw() {
       drawnRows += batch;
@@ -63,18 +83,30 @@
       scrollTop = 0;
       if (rollEl) rollEl.scrollTop = 0;
       selected = [];
+      page = 0;
+      cur = { ...cur, step: 0 };
     });
   });
+
+  $effect(() => {
+    if (cur.step >= steps) cur = { ...cur, step: steps - 1 };
+    const next = pageCount > 1 ? Math.min(pageCount - 1, Math.floor(cur.step / perPage)) : 0;
+    if (next !== page) page = next;
+  });
+
+  function selectPage(index: number) {
+    cur = { ...cur, step: Math.min(steps - 1, index * perPage) };
+  }
 
   // Keep the selection pointing at live notes after edits replace them.
   $effect(() => { const ns = clip?.notes ?? []; if (selected.some((n) => !ns.includes(n))) selected = selected.filter((n) => ns.includes(n)); });
 
   function noteAt(pitch: number, step: number): Note | undefined {
-    const tk = step * TICKS_PER_STEP;
+    const tk = step * stepTicks;
     return clip?.notes.find((n) => n.pitch === pitch && n.tick <= tk && tk < n.tick + n.dur);
   }
   function add(pitch: number, step: number, vel = store.velocity): Note {
-    const note: Note = { tick: step * TICKS_PER_STEP, dur: Math.min(len, steps - step) * TICKS_PER_STEP, pitch, vel };
+    const note: Note = { tick: step * stepTicks, dur: Math.min(len * stepTicks, (clip?.lengthTicks ?? steps * stepTicks) - step * stepTicks), pitch, vel };
     store.setNotes((ns) => [...ns, note]);
     return note;
   }
@@ -119,7 +151,7 @@
     const apply = (ds: number, dp: number, copy: boolean) => {
       if (ds === last.ds && dp === last.dp && copy === last.copy) return;
       last = { ds, dp, copy };
-      const shift = (n: Note): Note => ({ ...n, tick: Math.max(0, Math.min(L - n.dur, n.tick + ds * TICKS_PER_STEP)), pitch: Math.max(0, Math.min(127, n.pitch + dp)) });
+      const shift = (n: Note): Note => ({ ...n, tick: Math.max(0, Math.min(L - n.dur, n.tick + ds * stepTicks)), pitch: Math.max(0, Math.min(127, n.pitch + dp)) });
       const shifted = moving.map(shift);
       const still = ds === 0 && dp === 0;
       store.setNotes(() => (copy ? (still ? [...base] : [...base, ...shifted]) : base.map((n) => { const k = moving.indexOf(n); return k >= 0 ? shifted[k]! : n; })), key);
@@ -173,10 +205,10 @@
       ]);
       return;
     }
-    openMenu(store, e, `${tg.length > 1 ? `${tg.length} notes` : `note · ${pname(hit.pitch)}`} · step ${hit.tick / TICKS_PER_STEP + 1}`, [
+    openMenu(store, e, `${tg.length > 1 ? `${tg.length} notes` : `note · ${pname(hit.pitch)}`} · step ${hit.tick / stepTicks + 1}`, [
       { label: 'Duplicate after', hint: '⌥-drag', run: span && Math.min(...tg.map((n) => n.tick)) + span * 2 <= L ? () => { const c = tg.map((n) => ({ ...n, tick: n.tick + span })); store.setNotes((ns) => [...ns, ...c]); selected = c; } : undefined },
       { label: 'Velocity', row: [0.25, 0.5, 0.8, 1].map((v) => ({ label: `${Math.round(v * 100)}`, on: tg.every((n) => n.vel === v), run: () => setVel(v) })) },
-      { label: 'Quantise to 1/16', run: () => store.setNotes((ns) => ns.map((n) => (tg.includes(n) ? { ...n, tick: Math.min(L - TICKS_PER_STEP, Math.round(n.tick / TICKS_PER_STEP) * TICKS_PER_STEP) } : n))) },
+      { label: `Quantise to 1/${stepTicks === TICKS_PER_STEP ? 16 : 32}`, run: () => store.setNotes((ns) => ns.map((n) => (tg.includes(n) ? { ...n, tick: Math.min(L - stepTicks, Math.round(n.tick / stepTicks) * stepTicks) } : n))) },
       { label: 'Transpose', row: [-12, -1, 1, 12].map((d) => ({ label: d > 0 ? `+${d}` : `${d}`, run: () => store.transpose(d, tg) })) },
       SEP,
       { label: 'Delete', hint: 'BKSP', danger: true, run: () => { store.setNotes((ns) => ns.filter((n) => !tg.includes(n))); selected = []; } },
@@ -187,12 +219,12 @@
     const d = dragNote;
     if (!d || !clip) return;
     const extra = Math.round((e.clientX - d.startX) / d.cellW);
-    const dur = Math.max(1, Math.min(steps - d.note.tick / TICKS_PER_STEP, extra + 1)) * TICKS_PER_STEP;
+    const dur = Math.min(clip.lengthTicks - d.note.tick, Math.max(1, extra + 1) * stepTicks);
     if (dur === d.note.dur) return;
     const updated = { ...d.note, dur };
     store.setNotes((ns) => ns.map((n) => (n === d.note ? updated : n)), 'roll-drag');
     dragNote = { ...d, note: updated };
-    len = dur / TICKS_PER_STEP;
+    len = Math.ceil(dur / stepTicks);
   }
   function dragUp() { dragNote = null; window.removeEventListener('pointermove', dragMove); }
 
@@ -233,8 +265,8 @@
         store.setNotes((ns) => ns.map((n) => (tg.includes(n) ? { ...n, vel: Math.min(1, Math.max(0.02, Math.round((n.vel + d) * 100) / 100)) } : n)), 'vel-key');
         return true;
       }
-      if (k === 'ArrowLeft' && e.shiftKey) { store.setNotes((ns) => ns.map((x) => (tg.includes(x) && x.dur > TICKS_PER_STEP ? { ...x, dur: x.dur - TICKS_PER_STEP } : x))); return true; }
-      if (k === 'ArrowRight' && e.shiftKey) { store.setNotes((ns) => ns.map((x) => (tg.includes(x) ? { ...x, dur: Math.min(clip.lengthTicks - x.tick, x.dur + TICKS_PER_STEP) } : x))); return true; }
+      if (k === 'ArrowLeft' && e.shiftKey) { store.setNotes((ns) => ns.map((x) => (tg.includes(x) && x.dur > stepTicks ? { ...x, dur: x.dur - stepTicks } : x))); return true; }
+      if (k === 'ArrowRight' && e.shiftKey) { store.setNotes((ns) => ns.map((x) => (tg.includes(x) ? { ...x, dur: Math.min(clip.lengthTicks - x.tick, x.dur + stepTicks) } : x))); return true; }
       if (k === 'ArrowLeft') { cur = { ...cur, step: (cur.step - 1 + steps) % steps }; return true; }
       if (k === 'ArrowRight') { cur = { ...cur, step: (cur.step + 1) % steps }; return true; }
       if (k === 'ArrowUp') { cur = { ...cur, row: Math.min(127, cur.row + 1) }; if (cur.row >= low + ROWS) low = Math.min(127 - ROWS + 1, low + 12); return true; }
@@ -255,7 +287,18 @@
   {#if !clip}
     {#if t.group}<div class="empty"><p>{t.name} is a group: it mixes the tracks inside it and holds no clips.</p></div>{:else}<div class="empty"><p>No clip in {t.name} slot {store.scene + 1}.</p><button onclick={() => store.createClip()}>ENTER · NEW 1-BAR CLIP</button></div>{/if}
   {:else}
-    <div class="main" style:--steps={steps}>
+    <div class="main" style:--steps={pageEnd - pageStart}>
+      {#if pageCount > 1}
+        <nav class="pages" aria-label="Clip pages">
+          <button disabled={page === 0} title="Previous page" aria-label="Previous clip page" onclick={() => selectPage(page - 1)}>‹</button>
+          <select aria-label="Clip page" value={page} onchange={e => selectPage(Number(e.currentTarget.value))}>
+            {#each Array.from({ length: pageCount }, (_, i) => i) as i (i)}
+              <option value={i}>{pageLabel(i)}</option>
+            {/each}
+          </select>
+          <button disabled={page + 1 >= pageCount} title="Next page" aria-label="Next clip page" onclick={() => selectPage(page + 1)}>›</button>
+        </nav>
+      {/if}
       <div class="roll" style:--row-h={`${ROW_H}px`} style:--c={t.color} bind:this={rollEl} bind:clientHeight={height}
         onscroll={(e) => { scrollTop = e.currentTarget.scrollTop; }}>
         <div class="keys">
@@ -267,9 +310,10 @@
           {#each pitches as p, i (p)}
             <div class="lane" class:black={isBlack(p)}>
               {#if (i >= firstRow && i <= lastRow && i < drawnRows) || (store.focus === pane && cur.row === p)}
-                {#each Array(steps) as _, s (s)}
+                {#each Array(pageEnd - pageStart) as _, i (pageStart + i)}
+                  {@const s = pageStart + i}
                   {@const n = noteAt(p, s)}
-                  <button class="rc" class:bar={s % 16 === 0} class:beat={s % 4 === 0} class:on={!!n} class:head={n && n.tick === s * TICKS_PER_STEP}
+                  <button class="rc" class:bar={s % stepsPerBar === 0} class:beat={pulseSteps.includes(s % stepsPerBar)} class:on={!!n} class:head={n && n.tick === s * stepTicks}
                     class:sel={!!n && selected.includes(n)} class:now={highlighted[s]} class:cursor={store.focus === pane && cur.row === p && cur.step === s}
                     style:--v={n ? 0.45 + n.vel * 0.55 : null} tabindex="-1"
                     aria-label={`${pname(p)} step ${s + 1}${n ? ' note' : ''}`} data-menu onpointerdown={(e) => down(p, s, e)} oncontextmenu={(e) => cellMenu(e, p, s)}></button>
@@ -283,9 +327,9 @@
       <div class="vel">
         <span class="label">VEL</span>
         <div class="vlane">
-          {#each clip.notes as n, i (i)}
+          {#each pageNotes as n, i (i)}
             <button class="vb" class:sel={selected.includes(n)} tabindex="-1" aria-label={`velocity ${Math.round(n.vel * 100)}`}
-              style:left={`${(n.tick / clip.lengthTicks) * 100}%`} style:height={`${n.vel * 100}%`} style:background={t.color}
+              style:left={`${(n.tick / stepTicks - pageStart) / (pageEnd - pageStart) * 100}%`} style:height={`${n.vel * 100}%`} style:background={t.color}
               onpointerdown={(e) => velDrag(n, e)}></button>
           {/each}
         </div>
@@ -299,6 +343,9 @@
   .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--soft); font-size: 13px; }
   .empty button { border: 0; border-radius: 3px; padding: 8px 12px; background: var(--orange); color: var(--ground); font: 800 11px var(--mono); }
   .main { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .pages { display: flex; align-items: center; gap: 4px; padding: 2px 6px; border-bottom: 1px solid var(--line); }
+  .pages select, .pages button { border: 1px solid var(--line2); border-radius: 2px; padding: 2px 5px; background: var(--card); color: var(--text); font: 800 10px var(--mono); }
+  .pages button:disabled { opacity: 0.4; }
   .roll { flex: 1; min-height: 0; display: grid; grid-template-columns: 34px 1fr; overflow-y: auto; }
   .keys { display: flex; flex-direction: column; }
   .pk { height: var(--row-h); flex-shrink: 0; border: 0; border-bottom: 1px solid var(--ground); padding: 0 4px 0 0; display: flex; align-items: center; justify-content: flex-end; font: 800 8.5px var(--mono); background: var(--card); color: var(--muted); }

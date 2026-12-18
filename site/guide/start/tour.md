@@ -60,7 +60,7 @@ The BROWSER lists every module, in two groups: INSTRUMENTS and EFFECTS. Click on
 
 - **GROOVE** is the grid of clips: one column per track, one row per scene. The scene buttons at the end of each row launch the whole row. Under the grid, each track has a meter, its volume and pan, and **M** and **S** for mute and solo.
 - **TIMELINE** is the arrangement: one lane per track, with regions placed along the bars.
-- **MIX** is the mixer: a strip per track with its chain, sends, pan, fader and meter, then the two returns and the MASTER strip. See [Use returns, sends and the master chain](/guides/routing-returns-sends).
+- **MIX** shows a strip per track with its chain, sends, pan, fader and meter, then the returns and the MASTER strip. See [Use returns, sends and the master chain](/guides/routing-returns-sends).
 - **TRACKER** is the scene tracker: every track's clip in the selected scene, side by side, in tracker columns.
 
 ### The editor
@@ -74,7 +74,7 @@ The editor works on the selected track and its clip in the selected scene.
 - **SURFACE** shows the selected module's own interface, if it has one.
 - **DECK** is a performance view: the transport, four big encoders (Q volume, W pan, E and R the instrument's page), a pad for each track's clip in the selected scene, and a stop pad under each.
 
-On the left of ROLL and STEPS is a strip with the track's chain and the clip's tools: LAUNCH, the length (1, 2, 4 or 8 bars), transpose, QUANT and LEGATO.
+The strip to the left of ROLL and STEPS shows the track's chain and the clip's tools. Set **BARS** (1–256) and **METER** here, or use LAUNCH, transpose, QUANT and LEGATO.
 
 Drag the top edge of the editor to make it taller or shorter.
 

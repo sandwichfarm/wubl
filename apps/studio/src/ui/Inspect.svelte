@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatPosition, LIVE, PPQ, regionEnd, TICKS_PER_BAR, TRACK_COLORS } from '@wubl/engine';
+  import { meterBar, meterBeat, LIVE, PPQ, regionEnd, TICKS_PER_BAR, TRACK_COLORS } from '@wubl/engine';
   import { say, type Store } from '../state.svelte.ts';
 
   let { store }: { store: Store } = $props();
@@ -24,12 +24,12 @@
   const srcSeconds = $derived(audio ? (store.samples.find((x) => x.id === audio.sample)?.seconds ?? store.audioWork.info(audio.sample)?.seconds ?? audio.frames / 48000) : 0);
   const shortId = (id: string) => `${id.slice(0, 11)}…${id.slice(-3)}`;
   const setBpm = (b: number) => store.setAudio(store.track, store.scene, { bpm: Math.round(Math.min(999, Math.max(20, b)) * 10) / 10 });
-  /** "bars.beats" for a length in ticks. */
-  const fmtLen = (t: number) => { const b = Math.floor(t / TICKS_PER_BAR); const q = Math.round((t % TICKS_PER_BAR) / PPQ); return q ? `${b}.${q}` : `${b}`; };
+  const fmtLen = (from: number, t: number) => Number((store.meter.bar(from + t) - store.meter.bar(from)).toFixed(2));
   function nudge(field: 'start' | 'length' | 'offset', dir: number, e: MouseEvent) {
     const r = region;
     if (!r) return;
-    const d = dir * (e.shiftKey ? TICKS_PER_BAR : PPQ);
+    const at = field === 'length' ? regionEnd(r) : r.startTick;
+    const d = e.shiftKey && field !== 'offset' ? store.meter.tick(store.meter.bar(at) + dir) - at : dir * (field === 'offset' ? PPQ : meterBeat(store.meter.meter(at)));
     const L = clip?.lengthTicks ?? TICKS_PER_BAR;
     store.updateRegion(store.track, r.id, (x) =>
       field === 'start' ? { ...x, startTick: Math.max(0, x.startTick + d) }
@@ -70,7 +70,7 @@
     <div class="sec">
       {#if clip}
         <label class="kv"><span>NAME</span><input value={clip.name} onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); }} onchange={(e) => store.renameClip((e.currentTarget as HTMLInputElement).value)} /></label>
-        <div class="kv"><span>LENGTH</span><span class="seg">{#each [1, 2, 4, 8] as b (b)}<button class:on={clip.lengthTicks === b * TICKS_PER_BAR} onclick={() => store.setClipBars(b)}>{b}</button>{/each}</span></div>
+        <div class="kv"><span>LENGTH</span><span class="seg">{#each [1, 2, 4, 8] as b (b)}<button class:on={clip.lengthTicks === b * (clip.meter ? meterBar(clip.meter) : TICKS_PER_BAR)} onclick={() => store.setClipBars(b)}>{b}</button>{/each}</span></div>
         <div class="kv"><span>NOTES</span><b>{clip.notes.length}</b></div>
         <div class="kv"><span>SWING</span><b>PROJECT {Math.round(store.project.swing * 100)}%</b></div>
         <div class="kv"><span>TRANSPOSE</span><span class="seg"><button onclick={() => store.transpose(-12)}>-12</button><button onclick={() => store.transpose(-1)}>-1</button><button onclick={() => store.transpose(1)}>+1</button><button onclick={() => store.transpose(12)}>+12</button></span></div>
@@ -108,12 +108,12 @@
 
   {#if region}
     <details open>
-      <summary>REGION · bar {Math.floor(region.startTick / TICKS_PER_BAR) + 1}</summary>
+      <summary>REGION · bar {Math.floor(store.meter.bar(region.startTick))}</summary>
       <div class="sec">
-        {#each [['start', 'START', formatPosition(region.startTick)], ['length', 'LENGTH', `${fmtLen(region.lengthTicks)} BARS`], ['offset', 'OFFSET', `${Math.round(region.offsetTicks / PPQ)} BEATS`]] as [f, label, v] (f)}
+        {#each [['start', 'START', store.meter.position(region.startTick)], ['length', 'LENGTH', `${fmtLen(region.startTick, region.lengthTicks)} BARS`], ['offset', 'OFFSET', `${Math.round(region.offsetTicks / PPQ)} BEATS`]] as [f, label, v] (f)}
           <div class="kv"><span>{label}</span><span class="seg"><button aria-label={`${label} earlier`} title="a beat · SHIFT a bar" onclick={(e) => nudge(f as 'start', -1, e)}>−</button><b class="rv">{v}</b><button aria-label={`${label} later`} title="a beat · SHIFT a bar" onclick={(e) => nudge(f as 'start', 1, e)}>+</button></span></div>
         {/each}
-        <div class="kv"><span>ENDS</span><b>{formatPosition(regionEnd(region))}</b></div>
+        <div class="kv"><span>ENDS</span><b>{store.meter.position(regionEnd(region))}</b></div>
         <div class="kv"><span></span><span class="seg"><button onclick={() => store.loopSelection()}>LOOP IT</button><button onclick={() => store.duplicateRegion()}>DUPLICATE</button><button class="danger" onclick={() => store.deleteRegion()}>DELETE</button></span></div>
       </div>
     </details>

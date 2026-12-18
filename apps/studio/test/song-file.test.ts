@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
-import { emptyProject, encodeWav, normalizeProject, SAMPLE_RATE, type Clip, type DeviceRef, type Project } from '@wubl/engine';
+import { readFileSync } from 'node:fs';
+import {
+  emptyArrangement, emptyClip, emptyProject, encodeWav, MAX_TRACKS, newRegion, newTrack, normalizeProject,
+  SAMPLE_RATE, SCENES, type Clip, type DeviceRef, type Project,
+} from '@wubl/engine';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { newAudioClip } from '../src/audio-clips.ts';
 import { addressKinds, isZip, localKinds, needsZip, packSong, songSamples, unpackSong, wavPcm, type AddressCopy, type ModuleBytes, type SampleBytes } from '../src/song-file.ts';
@@ -23,6 +27,72 @@ const store = (): Map<string, ModuleBytes> => new Map([
 ]);
 
 describe('song files', () => {
+  it('opens the signed eight-scene fixture at full capacity and preserves its original project bytes on export', () => {
+    const fixture = JSON.parse(readFileSync(new URL('../../../tests/e2e/fixtures/song-before-trees.json', import.meta.url), 'utf8'));
+    const original = (fixture.blobs as string[]).map(b => Buffer.from(b, 'base64'))
+      .find(b => createHash('sha256').update(b).digest('hex') === fixture.files['project.json'])!;
+    const { project } = unpackSong(original);
+    expect(project.scenes).toHaveLength(SCENES);
+    expect(project.tracks[0]!.slots).toHaveLength(SCENES);
+    expect(strFromU8(packSong(project, {}, 'before').bytes)).toBe(original.toString());
+  });
+
+  it('keeps new scene names, follow actions and clips even when the other extra rows are blank', () => {
+    const p = emptyProject();
+    const last = SCENES - 1;
+    for (const project of [
+      { ...p, scenes: p.scenes.with(last, { name: 'Outro' }) },
+      { ...p, scenes: p.scenes.with(last, { ...p.scenes[last]!, follow: { action: 'stop' as const, bars: 4 } }) },
+      { ...p, tracks: p.tracks.with(0, { ...p.tracks[0]!, slots: p.tracks[0]!.slots.with(last, emptyClip()) }) },
+    ]) {
+      const file = packSong(project, {}, 'extra');
+      expect(JSON.parse(strFromU8(file.bytes)).scenes).toHaveLength(SCENES);
+      expect(unpackSong(file.bytes).project).toEqual(normalizeProject(project));
+    }
+  });
+
+  it('uses the full layout for larger songs, meter changes, independent regions and links to later rows', () => {
+    const p = emptyProject(), a = emptyArrangement(), clip = emptyClip();
+    const meter = { beats: 6, unit: 8 } as const;
+    for (const project of [
+      { ...p, tracks: Array.from({ length: MAX_TRACKS }, (_, i) => newTrack(i)) },
+      { ...p, arrangement: { ...a, meter: [{ bar: 1, ...meter }] } },
+      { ...p, tracks: p.tracks.with(0, { ...p.tracks[0]!, slots: p.tracks[0]!.slots.with(0, { ...clip, meter }) }) },
+      { ...p, arrangement: { ...a, lanes: a.lanes.with(0, [{ ...newRegion(0, 0, clip.lengthTicks), clip }]) } },
+      { ...p, arrangement: { ...a, lanes: a.lanes.with(0, [newRegion(SCENES - 1, 0, clip.lengthTicks)]) } },
+    ]) {
+      const file = packSong(project, {}, 'new');
+      expect(JSON.parse(strFromU8(file.bytes)).scenes).toHaveLength(SCENES);
+      expect(unpackSong(file.bytes).project).toEqual(normalizeProject(project));
+    }
+  });
+
+  it('keeps variants and objective snapshots readable in the same format as their song', () => {
+    const p = emptyProject(), later = { ...p, scenes: p.scenes.with(SCENES - 1, { name: 'Outro' }) };
+    const save = (variant: Project, baseline: Project, revision: Project) => {
+      const context = {
+        variants: [{ id: 'v', name: 'Alt', at: 1, by: 'you' as const, project: variant }],
+        objectives: [{
+          id: 'goal', goal: 'Lift the ending', by: 'you' as const, at: 1, status: 'open' as const,
+          preserve: [], evaluate: [], max_iterations: 3, criteria: [], keep: [],
+          baseline: { measures: {}, project: baseline },
+          iterations: [{ n: 1, at: 2, note: 'Outro', measures: {}, drift: {}, project: revision }],
+        }],
+      };
+      const project = { ...p, context };
+      const file = packSong(project, {}, 'versions');
+      expect(unpackSong(file.bytes).project).toEqual(normalizeProject(project));
+      const saved = JSON.parse(strFromU8(file.bytes)) as Project;
+      const objective = saved.context!.objectives![0]!;
+      return [saved, saved.context!.variants![0]!.project, objective.baseline.project!, objective.iterations[0]!.project!]
+        .map(q => q.scenes.length);
+    };
+    expect(save(p, p, p)).toEqual([8, 8, 8, 8]);
+    expect(save(later, p, p)).toEqual(Array(4).fill(SCENES));
+    expect(save(p, later, p)).toEqual(Array(4).fill(SCENES));
+    expect(save(p, p, later)).toEqual(Array(4).fill(SCENES));
+  });
+
   it('finds the modules written here on every chain, once each', () => {
     expect(localKinds(song())).toEqual([SYNTH, FUZZ].sort());
     expect(localKinds(emptyProject())).toEqual([]);

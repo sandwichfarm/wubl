@@ -1,5 +1,5 @@
 /** Shared by the tool files: the tool shape and input checks. Numbers the musician sees start at 1. */
-import { MAX_TRACKS, PPQ, SCENES, TRACK_FX, type Project } from '@wubl/engine';
+import { MAX_TRACKS, meterMap, PPQ, SCENES, TRACK_FX, type Project } from '@wubl/engine';
 import type { Store } from '../state.svelte.ts';
 
 export interface JsonSchema { readonly type: 'object'; readonly properties: Record<string, unknown>; readonly required?: readonly string[]; readonly additionalProperties?: boolean }
@@ -80,5 +80,8 @@ export const oneOf = <T extends string>(v: unknown, list: readonly T[], what: st
   return v as T;
 };
 /** Song position in bars (1 = the start, fractions allowed) → ticks. */
-export const barTicks = (v: unknown, what = 'bar'): number => Math.round((numIn(v, 1, 10_000, what) - 1) * PPQ * 4);
-export const toBar = (ticks: number): number => Math.round((ticks / (PPQ * 4) + 1) * 1000) / 1000;
+export const songMeter = () => meterMap(current?.().arrangement?.meter);
+export const barTicks = (v: unknown, what = 'bar'): number => songMeter().tick(numIn(v, 1, 10_000, what));
+export const toBar = (ticks: number): number => Math.round(songMeter().bar(ticks) * 1000) / 1000;
+export const barSpan = (from: number, ticks: number): number => songMeter().bar(from + ticks) - songMeter().bar(from);
+export const spanTicks = (from: number, bars: number): number => songMeter().tick(songMeter().bar(from) + bars) - from;

@@ -83,7 +83,6 @@ export class DeviceHost {
   private readonly bridge: ReturnType<typeof createShellBridge>;
   private readonly sinks: Sink[] = [];
   private readonly routes = new Map<string, Route>(); // channelId → route
-  private readonly byInstance = new Map<string, string>(); // instanceId → channelId
   private readonly pending = new Map<string, Pending>(); // open request id → promise
   private seq = 0;
 
@@ -112,8 +111,12 @@ export class DeviceHost {
     return sink;
   }
 
-  private sinkWithRoom(): Sink {
-    return this.sinks.find((s) => s.channels < CHANNELS_PER_SINK) ?? this.newSink();
+  private reserveSink(): Sink {
+    const sink = this.sinks.find((s) => s.channels < CHANNELS_PER_SINK) ?? this.newSink();
+    // Concurrent mounts can all post before the first acknowledgement arrives.
+    // Count pending opens against the same limit as established channels.
+    sink.channels++;
+    return sink;
   }
 
   private onSink(_sink: Sink, m: Record<string, unknown>): void {
@@ -176,16 +179,22 @@ export class DeviceHost {
       if (performance.now() > deadline) { frame.remove(); throw new Error(`${opts.title}: device did not start`); }
       await new Promise((r) => setTimeout(r, 15));
     }
-    const sink = this.sinkWithRoom();
+    const sink = this.reserveSink();
     const reqId = `open-${++this.seq}`;
-    const channelId = await new Promise<string>((resolve, reject) => {
-      this.pending.set(reqId, { resolve, reject });
-      sink.port.postMessage({ type: 'inc.channel.open', id: reqId, target: this.bridge.runtime.getIncEndpointId(windowId) });
-    });
-    sink.channels++;
+    let channelId: string;
+    try {
+      channelId = await new Promise<string>((resolve, reject) => {
+        this.pending.set(reqId, { resolve, reject });
+        sink.port.postMessage({ type: 'inc.channel.open', id: reqId, target: this.bridge.runtime.getIncEndpointId(windowId) });
+      });
+    } catch (error) {
+      this.pending.delete(reqId);
+      sink.channels--;
+      frame.remove();
+      throw error;
+    }
     const route: Route = { sink, windowId, buffer: [] };
     this.routes.set(channelId, route);
-    this.byInstance.set(instanceId, channelId);
 
     return {
       instanceId,
@@ -199,10 +208,11 @@ export class DeviceHost {
       },
       onClosed: (cb) => { route.closed = cb; },
       close: () => {
-        sink.port.postMessage({ type: 'inc.channel.close', channelId });
-        this.routes.delete(channelId);
-        this.byInstance.delete(instanceId);
-        sink.channels--;
+        // A peer close may already have released this channel.
+        if (this.routes.delete(channelId)) {
+          sink.channels--;
+          sink.port.postMessage({ type: 'inc.channel.close', channelId });
+        }
         frame.remove();
       },
     };

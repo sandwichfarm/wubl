@@ -12,7 +12,7 @@ const AUTOPILOT_STEPS = 100;
 export const stepBudget = (mode: AgentMode): number => (mode === 'autopilot' ? AUTOPILOT_STEPS : MAX_STEPS);
 
 /** Tools that change the project without being heard back. */
-const LISTEN = new Set(['render_preview', 'compare_audio', 'objective']);
+const LISTEN = new Set(['listen_live', 'render_preview', 'compare_audio', 'objective']);
 
 /**
  * In AUTOPILOT, when the agent ends a turn having changed the project after its last listen (render_preview,
@@ -28,10 +28,10 @@ export function autopilotNudge(mode: AgentMode, history: readonly { role: string
     const next = history[i + 1];
     for (let j = h.calls.length - 1; j >= 0; j--) {
       const name = h.calls[j]!.name;
-      if (LISTEN.has(name)) return changed ? NUDGE : null;
+      if (LISTEN.has(name) && !next?.results?.[j]?.error) return changed ? NUDGE : null;
       if (!reads.has(name) && !next?.results?.[j]?.error) changed = true;
     }
   }
   return changed ? NUDGE : null;
 }
-const NUDGE = '[AUTOPILOT: you changed the song since you last listened. Call render_preview on what you changed, fix what the measurements show, then finish with a short summary. Don\'t ask; the musician will step in if needed.]';
+const NUDGE = '[AUTOPILOT: you changed the song since you last listened. Listen live with an audio-capable connection or call render_preview on what you changed. Refine what you heard or measured, then finish with a short summary. Don\'t ask; the musician will step in if needed.]';

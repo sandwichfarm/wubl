@@ -8,7 +8,7 @@
  * never a transaction held open across it, and finds its clip again by id
  * (slots move while a stretch or render runs).
  */
-import { audioBars, guessBpm, MAX_SAMPLE_FRAMES, PPQ, resample, sampleId, SAMPLE_RATE as STORE_RATE, SCENES, TICKS_PER_BAR, type Clip, type Project } from '@wubl/engine';
+import { audioBars, guessBpm, MAX_SAMPLE_FRAMES, PPQ, resample, sampleId, SAMPLE_RATE as STORE_RATE, SCENES, sceneLengthTicks, sceneMeter, TICKS_PER_BAR, type Clip, type Meter, type Project } from '@wubl/engine';
 import type { Store } from './state.svelte.ts';
 import { bounceTarget, clipName, findClip, takePlacement, trimSilence, type TakePlace, needsStretch, stretchReady, newAudioClip, patchAudio, placeAudioClip, samplesUsed, sliceClip, slicePoints, stretchRatio, withStretched, type AudioPatch, type BounceWhat, type SliceMode } from './audio-clips.ts';
 import { autoKeymap, normalizeKeymap, type AutoSample, type Keymap } from '@wubl/engine';
@@ -523,6 +523,8 @@ export class AudioWork {
     const p = this.s.project;
     if (this.s.studio.exporting) return this.refuse('busy rendering');
     let what: RenderWhat;
+    let lengthTicks: number | undefined;
+    let meter: Meter | undefined;
     let only: Set<number> | null = o.track !== undefined ? new Set([o.track]) : null;
     let row = o.row ?? this.s.scene;
     let label: string;
@@ -534,11 +536,16 @@ export class AudioWork {
       if (!p.tracks[track]!.instrument) return this.refuse(`${p.tracks[track]!.name} has no instrument`);
       only = new Set([track]);
       row = slot;
-      what = [{ row: slot, bars: Math.max(1, Math.ceil(c.lengthTicks / TICKS_PER_BAR)) }];
+      lengthTicks = c.lengthTicks;
+      meter = c.meter;
+      what = [{ row, lengthTicks }];
       label = `bounce ${c.name}`;
     } else if (o.what === 'scene') {
-      if (!p.tracks.some((t) => t.slots[row])) return this.refuse(`scene ${row + 1} is empty`);
-      what = [{ row, bars: this.s.sceneBars(row) }];
+      lengthTicks = sceneLengthTicks(p, row);
+      if (!lengthTicks) return this.refuse(`scene ${row + 1} is empty`);
+      const { beats, unit, groups } = sceneMeter(p, row);
+      if (beats !== 4 || unit !== 4 || groups) meter = { beats, unit, ...(groups ? { groups } : {}) };
+      what = [{ row, lengthTicks }];
       label = `bounce scene ${p.scenes[row]?.name ?? row + 1}`;
     } else {
       const loop = this.s.arrangement.loop;
@@ -569,7 +576,8 @@ export class AudioWork {
     this.infos.set(put.id, put.info);
     const frames = pcm.length >> 1;
     const bpm = this.s.project.bpm;
-    const clip = newAudioClip(clipName(label.replace(/^bounce /, '')), { sample: put.id, start: 0, frames, gain: 0, bpm }, bpm, { lengthTicks: audioBars(body, bpm) * TICKS_PER_BAR });
+    const audio = newAudioClip(clipName(label.replace(/^bounce /, '')), { sample: put.id, start: 0, frames, gain: 0, bpm }, bpm, { lengthTicks: lengthTicks ?? audioBars(body, bpm) * TICKS_PER_BAR });
+    const clip = meter ? { ...audio, meter } : audio;
     // The project may have moved on while rendering: check the target again.
     const again = bounceTarget(this.s.project, row, o.into ?? target);
     if (typeof again === 'string') return this.refuse(`${again}: the bounce is in the BROWSER`);

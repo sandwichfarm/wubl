@@ -10,7 +10,7 @@ pub const RATE: u64 = 48_000;
 pub const B: usize = 512;
 /// Ring layout by capacity, as @wubl/engine's mix.ts: one ring per track
 /// (groups are tracks), one per return, then the master chain's output.
-pub const TRACKS: usize = 32;
+pub const TRACKS: usize = 64;
 pub const RETURNS: usize = 8;
 pub const RINGS: usize = TRACKS + RETURNS + 1;
 // The mixer itself only needs the `direct` mask; the index documents the layout and the tests use it.
@@ -19,6 +19,20 @@ pub const MASTER_RING: usize = RINGS - 1;
 const SLOTS: usize = 32;
 pub type Stereo = [f32; 2];
 pub type Samples = [f32; B * 2];
+const LISTEN_BLOCKS: usize = (12 * RATE as usize).div_ceil(B);
+
+pub struct ListenBlock {
+    pub id: u32,
+    pub frame: u64,
+    pub raw: bool,
+    pub samples: Samples,
+}
+
+struct Listen {
+    block: ListenBlock,
+    remaining: usize,
+    track: Option<usize>,
+}
 
 pub struct Block {
     pub track: usize,
@@ -74,6 +88,12 @@ pub enum Command {
         ms: Option<u32>,
     },
     Flush,
+    Listen {
+        id: u32,
+        track: Option<usize>,
+        frame: u64,
+        blocks: usize,
+    },
     Input {
         arm: bool,
         /// An input's id, or the system default.
@@ -140,6 +160,7 @@ pub struct Pipes {
     pub blocks: ArrayQueue<Block>,
     pub reports: ArrayQueue<Report>,
     pub capture: ArrayQueue<Samples>,
+    pub listen: ArrayQueue<ListenBlock>,
     pub midi: ArrayQueue<(u64, u8, u8)>,
     pub dropped: AtomicU64,
     pub lost: AtomicU64,
@@ -160,6 +181,7 @@ impl Pipes {
             blocks: ArrayQueue::new(256),
             reports: ArrayQueue::new(32),
             capture: ArrayQueue::new(16),
+            listen: ArrayQueue::new(16),
             midi: ArrayQueue::new(256),
             dropped: AtomicU64::new(0),
             lost: AtomicU64::new(0),
@@ -197,6 +219,7 @@ pub struct Mixer {
     master: f32,
     direct: [u8; RINGS],
     expected: [u8; RINGS],
+    listen: Option<Listen>,
     seen: [bool; RINGS],
     epoch: u64,
     quiet: u64,
@@ -247,6 +270,7 @@ impl Mixer {
             master: 1.,
             direct: [1; RINGS],
             expected: [0; RINGS],
+            listen: None,
             seen: [false; RINGS],
             epoch: 0,
             quiet: 0,
@@ -291,7 +315,29 @@ impl Mixer {
                     self.clicks.push((at, accent));
                 }
             }
+            Command::Listen {
+                id,
+                track,
+                frame,
+                blocks,
+            } => {
+                self.listen = (blocks > 0
+                    && blocks <= LISTEN_BLOCKS
+                    && frame <= u64::MAX - B as u64 * LISTEN_BLOCKS as u64
+                    && track.is_none_or(|t| t < RINGS))
+                .then(|| Listen {
+                    block: ListenBlock {
+                        id,
+                        frame: aligned(self.report.frame.max(frame)),
+                        raw: false,
+                        samples: [0.; B * 2],
+                    },
+                    remaining: blocks,
+                    track,
+                });
+            }
             Command::Flush => {
+                self.listen = None;
                 self.epoch += 1;
                 self.seen.fill(false);
                 self.missed.fill(false);
@@ -372,12 +418,59 @@ impl Mixer {
                 self.last_signal = f;
             }
         }
+        self.capture_output(f, index, offset, sum);
         self.report.frame += 1;
         if self.report.frame.is_multiple_of(128) {
             self.clicks.retain(|c| c.0.saturating_add(1200) > f);
             self.missed.fill(false);
         }
         sum
+    }
+
+    fn capture_output(&mut self, frame: u64, index: usize, offset: usize, output: Stereo) {
+        let Some(listen) = &mut self.listen else {
+            return;
+        };
+        if frame < listen.block.frame {
+            return;
+        }
+        let stereo = if let Some(track) = listen.track {
+            let slot = &self.slots[track * SLOTS + index];
+            listen.block.raw = self.direct[track] == 0;
+            if slot.at == frame - offset as u64 {
+                let left = slot.samples[offset * 2];
+                let right = slot.samples[offset * 2 + 1];
+                if listen.block.raw {
+                    [left, right]
+                } else {
+                    [
+                        left * self.gains[track * 2],
+                        right * self.gains[track * 2 + 1],
+                    ]
+                }
+            } else {
+                [0.; 2]
+            }
+        } else {
+            output
+        };
+        listen.block.samples[offset * 2..offset * 2 + 2].copy_from_slice(&stereo);
+        if offset + 1 == B {
+            let next = ListenBlock {
+                id: listen.block.id,
+                frame: listen.block.frame + B as u64,
+                raw: false,
+                samples: [0.; B * 2],
+            };
+            let _ = self
+                .pipes
+                .listen
+                .force_push(std::mem::replace(&mut listen.block, next));
+            listen.remaining -= 1;
+            if listen.remaining == 0 {
+                self.listen = None;
+            }
+        }
     }
 
     // One callback. All queues and mix storage are allocated before stream start.
@@ -657,6 +750,67 @@ mod tests {
         let offset = 2 * (512 + 345);
         assert_eq!(out[offset..offset + 2], [0.75, -0.25]);
         assert_eq!(out.iter().filter(|x| **x != 0.).count(), 2);
+    }
+
+    #[test]
+    fn listening_copies_the_actual_mix_or_one_strip_at_the_sample_clock() {
+        let mut m = setup();
+        m.control(Command::Gains {
+            gains: [0.5; RINGS * 2],
+            master: 0.75,
+            direct: [1; RINGS],
+        });
+        let input = |at, track, value| Block {
+            track,
+            at,
+            epoch: 0,
+            samples: [value; B * 2],
+        };
+        m.accept(input(0, 0, 0.5));
+        m.accept(input(0, 1, 0.25));
+        m.control(Command::Listen {
+            id: 1,
+            track: None,
+            frame: 0,
+            blocks: 1,
+        });
+        let mut out = [0f32; B * 2];
+        m.render(&mut out, 2, RATE, 0);
+        let master = m.pipes.listen.pop().unwrap();
+        assert_eq!((master.id, master.frame, master.raw), (1, 0, false));
+        assert_eq!(master.samples, [0.28125; B * 2]);
+        assert_eq!(master.samples, out);
+        assert!(m.listen.is_none());
+
+        m.accept(input(B as u64, 0, 0.5));
+        m.accept(input(B as u64, 1, 0.25));
+        m.control(Command::Listen {
+            id: 2,
+            track: Some(0),
+            frame: B as u64,
+            blocks: 1,
+        });
+        m.render(&mut out, 2, RATE, 0);
+        let stem = m.pipes.listen.pop().unwrap();
+        assert_eq!((stem.id, stem.frame, stem.raw), (2, B as u64, false));
+        assert_eq!(stem.samples, [0.25; B * 2]);
+        assert_eq!(out, master.samples);
+
+        m.direct[0] = 0;
+        m.accept(input(B as u64 * 2, 0, 0.5));
+        m.control(Command::Listen {
+            id: 3,
+            track: Some(0),
+            frame: B as u64 * 2,
+            blocks: 2,
+        });
+        m.render(&mut out, 2, RATE, 0);
+        let metered = m.pipes.listen.pop().unwrap();
+        assert!(metered.raw);
+        assert_eq!(metered.samples, [0.5; B * 2]);
+        m.control(Command::Flush);
+        m.render(&mut out, 2, RATE, 0);
+        assert!(m.pipes.listen.is_empty());
     }
 
     #[test]

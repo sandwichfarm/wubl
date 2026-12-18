@@ -1,4 +1,5 @@
-import { DEFAULT_TRACKS, MAX_TRACKS, newId, SCENES } from './project.ts';
+import { normalizeMeter, validMeter, type MeterPoint } from './meter.ts';
+import { checkClip, normalizeClip, DEFAULT_TRACKS, MAX_TRACKS, newId, SCENES, type Clip } from './project.ts';
 import { MAX_BPM, MIN_BPM, type TempoPoint } from './tempo.ts';
 
 /**
@@ -13,6 +14,8 @@ import { MAX_BPM, MIN_BPM, type TempoPoint } from './tempo.ts';
 export interface Region {
   readonly id: string;
   readonly slot: number;
+  /** Self-contained note or gesture material, independent of the Groove slot. */
+  readonly clip?: Clip;
   readonly startTick: number;
   readonly lengthTicks: number;
   readonly offsetTicks: number;
@@ -50,6 +53,8 @@ export interface Arrangement {
   readonly markers: readonly Marker[];
   /** Tempo points, sorted by tick, unique ticks. Absent: the project bpm throughout. */
   readonly tempo?: readonly TempoPoint[];
+  /** Time signatures by one-based bar. Missing means 4/4. */
+  readonly meter?: readonly MeterPoint[];
   /** Param automation lanes, at most one per (device, param). */
   readonly automation?: readonly AutoLane[];
 }
@@ -113,7 +118,11 @@ export function checkArrangement(a: unknown): string | null {
   if (typeof a !== 'object' || a === null) return 'bad arrangement';
   const o = a as Record<string, unknown>;
   if (!Array.isArray(o.lanes) || o.lanes.length > MAX_TRACKS) return 'bad lanes';
-  for (const lane of o.lanes) if (!Array.isArray(lane)) return 'bad lane';
+  for (const lane of o.lanes) {
+    if (!Array.isArray(lane)) return 'bad lane';
+    for (const r of lane) if (r?.clip !== undefined && (r.clip?.audio !== undefined || checkClip(r.clip))) return 'bad timeline clip';
+  }
+  if (o.meter !== undefined && (!Array.isArray(o.meter) || o.meter.length > 10_000 || !o.meter.every(validMeter))) return 'bad meter';
   if (o.tempo !== undefined && !Array.isArray(o.tempo)) return 'bad tempo';
   if (o.automation !== undefined && !Array.isArray(o.automation)) return 'bad automation';
   return null;
@@ -131,7 +140,9 @@ export function normalizeArrangement(a: Arrangement | undefined, tracks = a?.lan
     for (const r of raw) {
       if (!r || typeof r !== 'object') continue;
       if (!int(r.slot, 0) || r.slot >= SCENES || !int(r.startTick, 0) || !int(r.lengthTicks, 1)) continue;
-      const reg: Region = { id: typeof r.id === 'string' && r.id ? r.id : newId('rgn'), slot: r.slot, startTick: r.startTick, lengthTicks: r.lengthTicks, offsetTicks: int(r.offsetTicks, 0) ? r.offsetTicks : 0 };
+      const clip = r.clip && !r.clip.audio && checkClip(r.clip) === null ? normalizeClip(r.clip) : undefined;
+      if (r.clip !== undefined && !clip) continue;
+      const reg: Region = { ...(clip ? { clip } : {}), id: typeof r.id === 'string' && r.id ? r.id : newId('rgn'), slot: r.slot, startTick: r.startTick, lengthTicks: r.lengthTicks, offsetTicks: int(r.offsetTicks, 0) ? r.offsetTicks : 0 };
       lane = placeRegion(lane, reg);
     }
     return lane;
@@ -146,7 +157,8 @@ export function normalizeArrangement(a: Arrangement | undefined, tracks = a?.lan
     .sort((x, y) => x.tick - y.tick);
   const tempo = normalizeTempo(a.tempo);
   const automation = normalizeAutomation(a.automation);
-  return { lanes, loop, markers, ...(tempo.length ? { tempo } : {}), ...(automation.length ? { automation } : {}) };
+  const meter = normalizeMeter(a.meter);
+  return { lanes, loop, markers, ...(meter.length ? { meter } : {}), ...(tempo.length ? { tempo } : {}), ...(automation.length ? { automation } : {}) };
 }
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);

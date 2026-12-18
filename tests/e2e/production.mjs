@@ -8,6 +8,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { RING_TRACKS } from '../../packages/engine/src/mix.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const out = join(root, 'docs/production');
@@ -16,7 +17,7 @@ const PORT = process.env.WUBL_PORT ?? '4317';
 const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview', ...(process.env.WUBL_PORT ? ['--port', PORT, '--strictPort'] : [])], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
 let failures = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; };
-const RETURN_A = 32, MASTER = 40;
+const RETURN_C = RING_TRACKS + 2;
 
 try {
   for (let i = 0; i < 200; i++) { try { if ((await fetch(`http://127.0.0.1:${PORT}/`)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
@@ -68,23 +69,23 @@ try {
   check('tracks go into their groups', g.tracks.filter((t) => t.output === 'DRUMS').length === 2 && g.tracks.filter((t) => t.output === 'SYNTHS').length === 4);
 
   // Returns: C and D, sends into C from a grouped track and from the SYNTHS group.
-  const r = await ev(() => {
+  const r = await ev((returnC) => {
     const s = window.__wubl;
     s.addReturn(); s.addReturn();
-    s.addModuleAt('fx-reverb', { track: 32 + 2, slot: 1 });
+    s.addModuleAt('fx-reverb', { track: returnC, slot: 1 });
     s.setSend(1, 2, { db: -6 });
     s.setSend(s.project.tracks.findIndex((t) => t.name === 'SYNTHS'), 2, { db: -8 });
     if (!s.playing) s.launchScene(0);
     return s.project.returns.map((b) => b.name);
-  });
+  }, RETURN_C);
   check('four returns', r.join('') === 'ABCD', r.join());
   await streaming('fx-reverb');
   await page.waitForTimeout(2000);
   const gi = await ev(() => window.__wubl.project.tracks.findIndex((t) => t.name === 'DRUMS'));
-  const lv = await peaks([gi, gi + 1, RETURN_A + 2]);
+  const lv = await peaks([gi, gi + 1, RETURN_C]);
   check('the DRUMS group sounds', lv[gi] > 0.001, lv[gi].toFixed(4));
   check('a grouped track is still metered', lv[gi + 1] > 0.001, lv[gi + 1].toFixed(4));
-  check('return C sounds', lv[RETURN_A + 2] > 0.001, lv[RETURN_A + 2].toFixed(4));
+  check('return C sounds', lv[RETURN_C] > 0.001, lv[RETURN_C].toFixed(4));
   await page.screenshot({ path: join(out, 'production-1-mix.png') });
 
   // Output routing: move a track out of its group to the master, and back.

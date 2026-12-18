@@ -172,7 +172,8 @@ async function songFile(page, name, small, long) {
   const samples = [...Array.from({ length: small }, () => wav(480)), ...(long ? [wav(long)] : [])];
   const clip = (s, i) => ({ id: `c${i}`, name: `${name} ${i}`, lengthTicks: 3840, notes: [], audio: { sample: `sha256:${s.id}`, start: 0, frames: s.frames, gain: 1, bpm: 120 } });
   const clips = samples.map(clip), { arrangement: _a, returns: _r, masterEffects: _m, ...rest } = base, t = base.tracks.find((x) => !x.group);
-  const tracks = Array.from({ length: Math.ceil(clips.length / 8) }, (_, i) => { const { sends: _s, frozen: _f, output: _o, editor: _e, automation: _au, ...plain } = t; return { ...plain, id: `t${i}`, name: `T${i}`, instrument: null, effects: [], slots: Array.from({ length: 8 }, (_, j) => clips[i * 8 + j] ?? null) }; });
+  const slots = base.scenes.length;
+  const tracks = Array.from({ length: Math.ceil(clips.length / slots) }, (_, i) => { const { sends: _s, frozen: _f, output: _o, editor: _e, automation: _au, ...plain } = t; return { ...plain, id: `t${i}`, name: `T${i}`, instrument: null, effects: [], slots: Array.from({ length: slots }, (_, j) => clips[i * slots + j] ?? null) }; });
   const project = { ...rest, name, masterEffects: [], tracks };
   const path = join(OUT, `${name.replace(/\W+/g, '-')}.wubl.zip`);
   writeFileSync(path, zipSync(Object.fromEntries([['project.json', strToU8(JSON.stringify(project))], ['samples.json', strToU8(JSON.stringify(Object.fromEntries(samples.map((s, i) => [`sha256:${s.id}`, { name: `${name} sound ${i}` }]))))],

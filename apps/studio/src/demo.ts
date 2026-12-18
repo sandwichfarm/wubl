@@ -257,7 +257,7 @@ const ROW = { INTRO: 0, VERSE: 1, LIFT: 2, BREAK: 3, VERSE2: 4, LIFT2: 5, FILL: 
 
 export function demoProject(): Project {
   const base = emptyProject('late tram home');
-  const slots = (m: Partial<Record<number, Clip>>) => Array.from({ length: 8 }, (_, i) => m[i] ?? null);
+  const slots = (m: Partial<Record<number, Clip>>) => base.scenes.map((_, i) => m[i] ?? null);
 
   // Drums. KICK 0 · SNARE 1 · CH 2 · OH 3 · CLAP 4 · RIM 5 · TOM 6 · PERC 7.
   const drums = slots({
@@ -440,5 +440,5 @@ export function demoProject(): Project {
   };
 
   const names = ['INTRO', 'VERSE', 'LIFT', 'BREAK', 'VERSE 2', 'LIFT 2', 'FILL', 'OUTRO'];
-  return { ...base, bpm: 88, swing: 0.4, masterVolume: 1.5, tracks, scenes: names.map((name) => ({ name })), arrangement };
+  return { ...base, bpm: 88, swing: 0.4, masterVolume: 1.5, tracks, scenes: base.scenes.map((scene, i) => names[i] ? { name: names[i] } : scene), arrangement };
 }

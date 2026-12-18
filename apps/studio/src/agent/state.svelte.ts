@@ -544,6 +544,11 @@ export class AgentPanel {
     try { key = provider(c.provider).signIn ? await this.planAuth(c) : await this.keyOf(c); } catch (e) { this.store.flash(e instanceof Error ? e.message : String(e)); return; }
     this.paused = this.paused.filter((x) => x !== c.id);
     const conv = this.current;
+    if (!conv.entries.length) {
+      // The first project's ID can arrive after the chat panel opens.
+      await this.store.projectReady;
+      if (!conv.entries.length) conv.meta = { ...conv.meta, project: openId(), projectName: this.store.project.name };
+    }
     await conv.send(text, c, key);
     const last = conv.entries.at(-1);
     if (last?.kind === 'error' && last.plan === 'limit') this.paused = [...this.paused, c.id];

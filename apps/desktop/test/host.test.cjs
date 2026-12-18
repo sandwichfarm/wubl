@@ -7,6 +7,7 @@ const { once } = require('node:events');
 const { get } = require('node:http');
 const { serve } = require('../server.cjs');
 const { encode, engine, supervise, devices, deviceId } = require('../bridge.cjs');
+const RINGS = 73;
 
 test('only allowlisted static assets on the saved origin', async t => {
   const profile = mkdtempSync(join(tmpdir(),'wubl port '));
@@ -35,8 +36,9 @@ test('only allowlisted static assets on the saved origin', async t => {
 test('reject invalid IPC before touching the native process',()=>{
   const block={t:'blk',track:0,t0:512,data:new Float32Array(1024)};
   assert.equal(encode(block).length,4110);
+  assert.equal(encode({ ...block, track: 63 })[5], 63);
   for(const m of [{t:'input',arm:true},{t:'custom'},{t:'gains',gains:[],master:5},
-    {...block,t0:1},{...block,track:41},{t:"gains",gains:new Float32Array(16),master:1},{...block,data:new Float32Array(512)},
+    {...block,t0:1},{...block,track:RINGS},{t:"gains",gains:new Float32Array(16),master:1},{...block,data:new Float32Array(512)},
     {...block,data:new Float32Array(1024).fill(NaN)},{t:'click',at:-1},{t:'quiet',until:Infinity}])
     assert.equal(encode(m),undefined);
 });
@@ -53,8 +55,8 @@ test('binary round trip, native impulse at its timestamp, gap detection and exit
         at=e.target+2048;
         const data=new Float32Array(1024);
         data[60]=0.5;
-        audio.send({t:'gains',gains:new Float32Array(82).fill(1),master:1});
-        audio.send({t:'expectTracks',mask:[1,...Array(40).fill(0)]});
+        audio.send({t:'gains',gains:new Float32Array(RINGS * 2).fill(1),master:1});
+        audio.send({t:'expectTracks',mask:[1,...Array(RINGS - 1).fill(0)]});
         audio.send({t:'quiet',until:at,reset:true});
         audio.send({t:'blk',track:0,t0:at,data});
       }
@@ -98,7 +100,7 @@ test('a burst of edits no longer ends the audio engine',{timeout:10000},async t=
     if(e.t==='clock'){
       audio.acknowledge();
       // Two state commands per edit, a thousand edits in one tick: the queue used to hold 256 and then exit.
-      if(!sent){ sent=true; for(let i=0;i<1000;i++){ audio.send({t:'gains',gains:new Float32Array(82).fill(1),master:1}); audio.send({t:'expectTracks',mask:Array(41).fill(0)}); } }
+      if(!sent){ sent=true; for(let i=0;i<1000;i++){ audio.send({t:'gains',gains:new Float32Array(RINGS * 2).fill(1),master:1}); audio.send({t:'expectTracks',mask:Array(RINGS).fill(0)}); } }
       else if(++after>50) settled.resolve();
     }
   });
@@ -182,11 +184,11 @@ test('a reader paused for a moment is not a dead engine',{timeout:15000,skip:pro
   t.after(()=>audio.stop());
   await audio.ready;
   const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-  const end=stream(audio,41);
+  const end=stream(audio,RINGS);
   t.after(end);
   await sleep(300);
   const pid=audio.pid;
-  // 500 ms at 41 rings is ~9 MB unread: past the drop threshold, far past the old limit.
+  // 500 ms at 73 rings is ~15 MB unread: past the drop threshold, far past the old limit.
   process.kill(pid,'SIGSTOP');
   await sleep(500);
   process.kill(pid,'SIGCONT');
@@ -249,7 +251,7 @@ test('changing the output keeps the process, the clock and the mix',{timeout:150
   assert.equal(outputs()[0].name,'Simulated Headset');
   const pid=audio.pid;
   // Gains sent before the change still hold after it: the mixer outlives the stream.
-  audio.send({t:'gains',gains:new Float32Array(82).fill(1),master:1});
+  audio.send({t:'gains',gains:new Float32Array(RINGS * 2).fill(1),master:1});
   audio.output('unplugged');
   await waitFor(()=>outputs().length===2,'fallback');
   assert.equal(outputs()[1].name,'Simulated Speakers');
@@ -295,4 +297,29 @@ test('a hidden test run never reaches the system keystore',()=>{
   assert.match(main,/if \(hiddenTest\) app\.commandLine\.appendSwitch\('use-mock-keychain'\)/);
   // safeStorage is named where it is imported and where a real run picks it, nowhere else.
   assert.equal(main.match(/\bsafeStorage\b/g).length,2);
+});
+
+test('live listening crosses the native audio bridge as timestamped stereo', { timeout: 10000 }, async t => {
+  const done = Promise.withResolvers();
+  let at;
+  const audio = engine(exe, true, e => {
+    if (e.t === 'error') done.reject(new Error(e.message));
+    if (e.t === 'clock') {
+      audio.acknowledge();
+      if (at === undefined) {
+        at = Math.ceil(e.target / 512) * 512 + 4096;
+        audio.send({ t: 'gains', gains: new Float32Array(RINGS * 2).fill(0.5), master: 0.5 });
+        audio.send({ t: 'blk', track: 0, t0: at, data: new Float32Array(1024).fill(0.25) });
+        audio.send({ t: 'listen', id: 21, track: null, frame: at, blocks: 1 });
+      }
+    }
+    if (e.t === 'listen') done.resolve(e);
+  });
+  t.after(() => audio.stop());
+  await audio.ready;
+  const chunk = await done.promise;
+  assert.equal(chunk.id, 21);
+  assert.equal(chunk.frame, at);
+  assert.equal(chunk.raw, false);
+  assert.deepEqual(chunk.data, new Float32Array(1024).fill(0.0625));
 });

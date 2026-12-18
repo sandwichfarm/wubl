@@ -56,6 +56,10 @@ function standIn(p: Project, hello: Hello | null = HELLO) {
     createClip(track: number, slot: number, bars: number) { s.project = { ...s.project, tracks: s.project.tracks.map((t, i) => (i === track ? { ...t, slots: t.slots.map((c, j) => (j === slot ? { id: 'new', name: 'NEW', lengthTicks: bars * BAR, notes: [] } : c)) } : t)) }; },
     setClipBarsAt(track: number, slot: number, bars: number) { s.project = { ...s.project, tracks: s.project.tracks.map((t, i) => (i === track ? { ...t, slots: t.slots.map((c, j) => (j === slot && c ? { ...c, lengthTicks: bars * BAR } : c)) } : t)) }; },
     setClipNotes(track: number, slot: number, f: (old: readonly Note[]) => Note[]) { s.project = { ...s.project, tracks: s.project.tracks.map((t, i) => (i === track ? { ...t, slots: t.slots.map((c, j) => (j === slot && c ? { ...c, notes: f(c.notes) } : c)) } : t)) }; },
+    setClip(track: number, slot: number, clip: NonNullable<Project['tracks'][number]['slots'][number]>) {
+      s.project = { ...s.project, tracks: s.project.tracks.map((t, i) => i === track
+        ? { ...t, slots: t.slots.map((c, j) => j === slot ? clip : c) } : t) };
+    },
     select() {}, renameClip() {},
   };
   bindProject(() => s.project);

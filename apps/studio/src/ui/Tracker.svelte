@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { TICKS_PER_STEP, type Note, type NoteFx } from '@wubl/engine';
+  import { onMount, tick } from 'svelte';
+  import { meterBar, meterBeat, meterGroups, TICKS_PER_STEP, type Clip, type Note, type NoteFx } from '@wubl/engine';
   import { paramFromUnit, unitFromParam, type ParamSpec } from '@wubl/protocol';
   import type { PaneId, Store } from '../state.svelte.ts';
   import { cellAt, hex2, laneNotes, noteName, writeNote, writeOff } from './tracker.ts';
@@ -13,12 +14,29 @@
   let body: HTMLDivElement | undefined = $state();
 
   const slot = $derived(store.scene);
+  const ownClip = $derived(pane === 'bottom' ? store.selectedRegion?.clip : undefined);
+  const clipAt = (t: number): Clip | null => (ownClip && t === store.track ? ownClip : store.project.tracks[t]?.slots[slot]) ?? null;
+  const setNotesAt = (t: number, fn: (notes: readonly Note[]) => Note[], label?: string) => {
+    if (ownClip && t === store.track) store.setNotes(fn, label);
+    else store.setClipNotes(t, slot, fn, label);
+  };
+  function pulseAt(clip: Clip | null, row: number): boolean {
+    const meter = clip?.meter;
+    if (!meter) return row % 4 === 0;
+    const pos = row * TICKS_PER_STEP % meterBar(meter);
+    let at = 0;
+    for (const size of meterGroups(meter)) {
+      if (at === pos) return true;
+      at += size * meterBeat(meter);
+    }
+    return false;
+  }
   type FxChoice = { id: string; code: string; name: string; kind: 'FX' | 'LOCK'; spec: ParamSpec };
   // Columns: one per lane; the cursor's track gets one spare lane to write chords into.
   const cols = $derived.by(() => {
     const out: { t: number; lane: number; notes: Note[]; first: boolean; span: number }[] = [];
     for (const t of tracks) {
-      const clip = store.project.tracks[t]?.slots[slot] ?? null;
+      const clip = clipAt(t);
       const lanes = laneNotes(clip);
       const spare = store.track === t && clip && lanes[lanes.length - 1]!.length > 0 ? 1 : 0;
       const n = lanes.length + spare;
@@ -26,27 +44,46 @@
     }
     return out;
   });
-  const rows = $derived(Math.max(16, ...tracks.map((t) => Math.round((store.project.tracks[t]?.slots[slot]?.lengthTicks ?? 0) / TICKS_PER_STEP))));
+  const rows = $derived(Math.max(16, ...tracks.map((t) => Math.round((clipAt(t)?.lengthTicks ?? 0) / TICKS_PER_STEP))));
   // A long scene can contain tens of thousands of buttons. Mounting them all at once holds up
   // audio replies. CSS keeps the full grid geometry, even when only a few rows and lanes are drawn.
   const ROW_H = 19, MIN_COL_W = 108;
   let width = $state(0), height = $state(0), left = $state(0), top = $state(0);
-  function visibleIndices(count: number, offset: number, size: number, step: number, cursor: number) {
+  // Each cell has three controls. While playing, build a dense viewport in batches so
+  // audio replies can get through when switching from MIX. The cursor is always present.
+  let rowLimit = $state(Infinity);
+  onMount(() => {
+    if (!store.playing || !body) return;
+    const across = Math.min(cols.length, Math.ceil(body.clientWidth / MIN_COL_W) + 2);
+    const batch = Math.max(1, Math.floor(72 / Math.max(1, across)));
+    const visible = Math.min(rows, Math.ceil(body.clientHeight / ROW_H) + 2);
+    if (batch >= visible) return;
+    rowLimit = batch;
+    let timer: ReturnType<typeof setTimeout>;
+    function draw() {
+      rowLimit += batch;
+      if (rowLimit < visible) timer = setTimeout(draw, 12);
+      else rowLimit = Infinity;
+    }
+    timer = setTimeout(draw, 12);
+    return () => clearTimeout(timer);
+  });
+  function visibleIndices(count: number, offset: number, size: number, step: number, cursor: number, limit = Infinity) {
     // Include a cell on either side for scrolling and the row/column headers. Keep the cursor
     // mounted even after a jump so scrollIntoView can find it before the scroll event arrives.
     const start = Math.max(0, Math.floor(offset / step) - 1);
-    const end = Math.min(count, Math.ceil((offset + size) / step) + 1);
+    const end = Math.min(count, start + limit, Math.ceil((offset + size) / step) + 1);
     const indices = Array.from({ length: Math.max(0, end - start) }, (_, i) => start + i);
     if (cursor < count && (cursor < start || cursor >= end)) indices.push(cursor);
     return indices;
   }
-  const visibleRows = $derived(visibleIndices(rows, top, height, ROW_H, cur.row));
+  const visibleRows = $derived(visibleIndices(rows, top, height, ROW_H, cur.row, rowLimit));
   // All columns fit unless the grid has reached its minimum column width.
   const visibleCols = $derived(visibleIndices(cols.length, left, width, MIN_COL_W, cur.col).map((ci) => ({ ci, c: cols[ci]! })));
   const playRow = $derived(tracks.map((t) => {
     const tv = store.tracks[t];
-    const clip = store.project.tracks[t]?.slots[slot];
-    return tv && clip && tv.slot === slot && store.playing ? Math.floor(tv.progress * (clip.lengthTicks / TICKS_PER_STEP)) : -1;
+    const clip = clipAt(t);
+    return !ownClip && tv && clip && tv.slot === slot && store.playing ? Math.floor(tv.progress * (clip.lengthTicks / TICKS_PER_STEP)) : -1;
   }));
 
   $effect(() => {
@@ -63,8 +100,15 @@
   });
   $effect(() => {
     void picker; // the picker narrows the grid: keep the cursor in view
-    const el = body?.querySelector<HTMLElement>(`[data-cell="${cur.col}:${cur.row}"]`);
-    el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const grid = body, cursor = cur;
+    if (!grid) return;
+    // On entry the selected track can move the cursor outside the first window.
+    // Wait for that cell to mount, and skip any selection superseded in the same update.
+    void tick().then(() => {
+      if (cursor !== cur || grid !== body) return;
+      const el = grid.querySelector<HTMLElement>(`[data-cell="${cursor.col}:${cursor.row}"]`);
+      el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
   });
 
   function fxChoices(t: number): FxChoice[] {
@@ -85,13 +129,13 @@
   function at() {
     const c = cols[cur.col];
     if (!c) return null;
-    const clip = store.project.tracks[c.t]?.slots[slot] ?? null;
+    const clip = clipAt(c.t);
     return { c, clip, cell: cellAt(c.notes, cur.row) };
   }
 
   function ensureClip(t: number) {
-    if (!store.project.tracks[t]?.slots[slot]) store.createClip(t, slot);
-    return store.project.tracks[t]!.slots[slot]!;
+    if (!clipAt(t)) store.createClip(t, slot);
+    return clipAt(t)!;
   }
 
   function write(pitch: number) {
@@ -99,7 +143,7 @@
     if (!c) return;
     const clip = ensureClip(c.t);
     const lane = laneNotes(clip)[c.lane] ?? [];
-    store.setClipNotes(c.t, slot, () => writeNote(clip, lane, cur.row, pitch, store.velocity));
+    setNotesAt(c.t, () => writeNote(clip, lane, cur.row, pitch, store.velocity));
     lastPitch = pitch;
     cur = { ...cur, row: (cur.row + 1) % rows };
   }
@@ -108,7 +152,7 @@
     const a = at();
     if (!a || !a.clip || a.cell.kind !== 'note' || !a.cell.note) return;
     const target = a.cell.note;
-    store.setClipNotes(a.c.t, slot, (ns) => ns.flatMap((n) => (n === target ? (fn(n) ? [fn(n)!] : []) : [n])), `trk:${cur.field}`);
+    setNotesAt(a.c.t, (ns) => ns.flatMap((n) => (n === target ? (fn(n) ? [fn(n)!] : []) : [n])), `trk:${cur.field}`);
   }
 
   function choose(choice: FxChoice) {
@@ -131,7 +175,7 @@
         return true;
       }
       if (note !== null) { if (!store.rec) return false; write(note); return true; }
-      if (k === '0' && store.rec) { const a = at(); if (a?.clip) store.setClipNotes(a.c.t, slot, () => writeOff(a.clip!, a.c.notes, cur.row)); cur = { ...cur, row: (cur.row + 1) % rows }; return true; }
+      if (k === '0' && store.rec) { const a = at(); if (a?.clip) setNotesAt(a.c.t, () => writeOff(a.clip!, a.c.notes, cur.row)); cur = { ...cur, row: (cur.row + 1) % rows }; return true; }
       if (k === 'ArrowUp' && e.shiftKey) { stepValue(e.altKey ? 16 : 1); return true; }
       if (k === 'ArrowDown' && e.shiftKey) { stepValue(e.altKey ? -16 : -1); return true; }
       if (k === 'ArrowUp') { cur = { ...cur, row: (cur.row - 1 + rows) % rows }; return true; }
@@ -198,7 +242,7 @@
 </script>
 
 <div class="tk" class:edit={store.rec && store.focus === pane} style:--cols={cols.length} style:--rows={rows + 1}
-  style:--row-h={`${ROW_H}px`} style:--col-w={`${MIN_COL_W}px`}>
+  style:--index-w={rows > 256 ? '35px' : '26px'} style:--row-h={`${ROW_H}px`} style:--col-w={`${MIN_COL_W}px`}>
   <div class="grid" bind:this={body} bind:clientWidth={width} bind:clientHeight={height}
     onscroll={(e) => { left = e.currentTarget.scrollLeft; top = e.currentTarget.scrollTop; }}>
     <span class="corner"></span>
@@ -213,15 +257,15 @@
         {:else}<i>{c.first ? (store.hello(tr.instrument)?.name ?? '').slice(0, 6) : `+${c.lane}`}</i>{/if}</span>
     {/each}
     {#each visibleRows as r (r)}
-      <span class="rn" style:grid-row={r + 2} class:beat={r % 4 === 0} data-row={r}>{hex2(r)}</span>
+      <span class="rn" style:grid-row={r + 2} class:beat={pulseAt(pane === 'bottom' ? clipAt(store.track) : null, r)} data-row={r}>{r.toString(16).toUpperCase().padStart(2, '0')}</span>
       {#each visibleCols as { c, ci } (`${c.t}:${c.lane}`)}
-        {@const clip = store.project.tracks[c.t]?.slots[slot]}
+        {@const clip = clipAt(c.t)}
         {@const past = !clip || r * TICKS_PER_STEP >= clip.lengthTicks}
         {@const raw = past ? { kind: 'empty' as const } : cellAt(c.notes, r)}
         {@const cell = raw.kind === 'off' && store.isDrumTrack(c.t) ? { kind: 'empty' as const } : raw}
         {@const isCur = cur.col === ci && cur.row === r}
         {@const now = playRow[tracks.indexOf(c.t)] === r}
-        <span class="cell" style:grid-row={r + 2} style:grid-column={ci + 2} data-cell={`${ci}:${r}`} class:first={c.first} class:beat={r % 4 === 0} class:now class:past class:hold={cell.kind === 'hold'}>
+        <span class="cell" style:grid-row={r + 2} style:grid-column={ci + 2} data-cell={`${ci}:${r}`} class:first={c.first} class:beat={pulseAt(clip, r)} class:now class:past class:hold={cell.kind === 'hold'}>
           <button class="f n" class:cur={isCur && cur.field === 0} class:has={cell.kind === 'note'} class:off={cell.kind === 'off'} onclick={() => clickCell(ci, r, 0)}>{cell.kind === 'note' ? `${noteName(cell.note!.pitch)}${cell.offGrid ? '~' : ''}` : cell.kind === 'off' ? 'OFF' : '---'}</button>
           <button class="f v" class:cur={isCur && cur.field === 1} class:has={cell.kind === 'note'} onclick={() => clickCell(ci, r, 1)}>{cell.kind === 'note' ? hex2(cell.note!.vel * 127) : '--'}</button>
           <button class="f x" class:cur={isCur && cur.field === 2} class:has={cell.kind === 'note' && !!cell.note!.fx?.length} onclick={() => clickCell(ci, r, 2)}>{cell.kind === 'note' ? fxLabel(c.t, cell.note!.fx) : '--- --'}</button>
@@ -244,7 +288,7 @@
 
 <style>
   .tk { flex: 1; min-height: 0; position: relative; display: flex; background: #050507; font-family: var(--mono); font-size: 11px; }
-  .grid { flex: 1; min-width: 0; overflow: auto; display: grid; grid-template-columns: 26px repeat(var(--cols), minmax(var(--col-w), 150px)); grid-template-rows: repeat(var(--rows), var(--row-h)); align-content: start; padding: 0 4px 8px; }
+  .grid { flex: 1; min-width: 0; overflow: auto; display: grid; grid-template-columns: var(--index-w) repeat(var(--cols), minmax(var(--col-w), 150px)); grid-template-rows: repeat(var(--rows), var(--row-h)); align-content: start; padding: 0 4px 8px; }
   .corner, .th { position: sticky; top: 0; z-index: 2; background: #050507; border-bottom: 1px solid #1C1C22; }
   .frz { color: var(--cyan, #3DD6F5); font-size: 10px; }
   .th { padding-left: 6px; font-weight: 800; white-space: nowrap; overflow: hidden; display: flex; gap: 6px; align-items: center; }

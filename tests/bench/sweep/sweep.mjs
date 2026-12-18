@@ -1,9 +1,9 @@
 // Module-count sweep (#109). usage: node tests/bench/sweep/sweep.mjs <N,N,...> [throttle=1] [secs=15] [modes=lock,adaptive]
 // Env: DIST (studio dist to serve, default apps/studio/dist), QUERY (e.g. '?kehto=worker'), ARM/TRIAL (labels), OUT (jsonl, default test-results/sweep/sweep.jsonl).
 // Rows read window.__kehtoBridge (runtimePlacement, getRuntimeWorkerStats) when the build exposes it.
-// Each N gets a fresh browser: dense song (8 tracks, 16 modules), tracks duplicated up to 32 tracks (64 modules),
-// then effects appended per track (fx-comp / fx-saturate alternating, then fx-eq, fx-filter...) to go past 64.
+// Each N gets a fresh browser. Duplicate the dense song's tracks up to the track limit, then add effects.
 import { appendFileSync } from 'node:fs';
+import { RING_TRACKS as MAX_TRACKS } from '../../../packages/engine/src/mix.ts';
 import { launch, ready, sample, cpuDelta, OUT_DIR, threadTimes, threadDelta } from './lib.mjs';
 
 const Ns = (process.argv[2] ?? '16').split(',').map(Number);
@@ -14,24 +14,26 @@ const out = process.env.OUT ?? OUT_DIR + '/sweep.jsonl';
 const EXTRA = ['fx-comp', 'fx-saturate', 'fx-eq', 'fx-filter', 'fx-delay', 'fx-tape'];
 
 async function build(page, N) {
-  return page.evaluate(async ({ N, EXTRA }) => {
+  return page.evaluate(async ({ N, EXTRA, MAX_TRACKS }) => {
     const s = window.__wubl;
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const count = () => s.project.tracks.reduce((n, t) => n + (t.instrument ? 1 : 0) + t.effects.length, 0);
     const notes = [];
-    // duplicate tracks (originals 0..7) until N reached or 32 tracks
+    // Duplicate the originals until N is reached or the build runs out of tracks.
     const base = s.project.tracks.length;
     let copy = 0;
-    while (count() < N && s.project.tracks.length < 32) {
+    while (count() < N && s.project.tracks.length < MAX_TRACKS) {
       const i = copy % base; // copy original i, place it at the end
       const per = s.project.tracks[i].effects.length + 1;
       if (count() + per > N && count() + 1 < N) { /* will overshoot: still add, we report actual */ }
       if (count() + per > N + 1) break;
-      s.dropTrack(i, s.project.tracks.length, true);
+      const before = s.project.tracks.length;
+      s.dropTrack(i, before, true);
+      if (s.project.tracks.length === before) break; // DIST can point to an older build.
       copy++;
       await wait(30);
     }
-    if (s.project.tracks.length >= 32) {
+    if (s.project.tracks.length >= MAX_TRACKS) {
       const before = s.project.tracks.length; s.status = '';
       s.dropTrack(0, before, true); const r1 = s.status; s.status = '';
       s.addTrack(); const r2 = s.status;
@@ -51,7 +53,7 @@ async function build(page, N) {
       round++;
     }
     return { modules: count(), tracks: s.project.tracks.length, notes };
-  }, { N, EXTRA });
+  }, { N, EXTRA, MAX_TRACKS });
 }
 
 async function play(page, pid, lock, secs) {

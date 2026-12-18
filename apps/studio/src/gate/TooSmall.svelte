@@ -70,9 +70,9 @@
       </div>
       <h1 id="gate-title">wubl has outgrown this {word}.</h1>
       {#if phone}
-        <p>It's a whole studio: eight tracks, eight scenes and a rack of synths. Come back on a bigger screen, or come back later, when we've worked out how to fold all that into your pocket.</p>
+        <p>The mixer, clip grid and rack of synths need a bigger screen. Come back later, when we've worked out how to fold all that into your pocket.</p>
       {:else}
-        <p>Eight tracks, eight scenes and a rack of synths need at least <b>{MIN_W} × {MIN_H}</b>. Make the window bigger, or come back later, when we've worked out how to squeeze it all in here.</p>
+        <p>The mixer, clip grid and rack of synths need at least <b>{MIN_W} × {MIN_H}</b>. Make the window bigger, or come back later, when we've worked out how to squeeze it all in here.</p>
         <div class="meter" aria-label="Viewport size">
           <div class="row" class:ok={w >= MIN_W}><span>WIDTH</span><i><em style:width="{pct(w, MIN_W)}%"></em></i><b data-gate-w>{w} / {MIN_W}</b></div>
           <div class="row" class:ok={h >= MIN_H}><span>HEIGHT</span><i><em style:width="{pct(h, MIN_H)}%"></em></i><b data-gate-h>{h} / {MIN_H}</b></div>

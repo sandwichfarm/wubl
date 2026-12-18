@@ -1,0 +1,26 @@
+{
+  "label": "192 measures of 6/8",
+  "program": [
+    { "tool": "meter", "input": { "action": "set", "bar": 1, "beats": 6, "unit": 8, "groups": [3, 3] } },
+    {
+      "tool": "write_clip",
+      "input": {
+        "track": 1,
+        "at_bar": 1,
+        "bars": 192,
+        "notes": {
+          "$map": {
+            "var": "bar",
+            "in": { "$range": [0, 192] },
+            "value": {
+              "start": { "$calc": ["*", 3, { "$var": "bar" }] },
+              "length": 0.25,
+              "pitch": 36,
+              "velocity": 0.9
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -4,7 +4,7 @@
  * compile automation curves (exponential, S-curves, steps, synced LFOs…) to the lane points the engine plays.
  * Pure: each function takes a project and returns a new one.
  */
-import { contextOf, emptyArrangement, newId, newRegion, placeRegion, regionEnd, TICKS_PER_BAR, withContext, type Arrangement, type AutoPoint, type Project, type Region, type Section } from '@wubl/engine';
+import { commonMeter, contextOf, emptyArrangement, newId, newRegion, placeRegion, regionEnd, TICKS_PER_BAR, withContext, type Arrangement, type AutoPoint, type Project, type Region, type Section } from '@wubl/engine';
 
 const arrangementOf = (p: Project): Arrangement => p.arrangement ?? emptyArrangement();
 
@@ -86,7 +86,7 @@ export function copyTime(p: Project, from: number, ticks: number, to: number, in
     for (const r of lane) {
       const ra = Math.max(r.startTick, src), rb = Math.min(regionEnd(r), end);
       if (rb <= ra) continue;
-      out = placeRegion(out, newRegion(r.slot, to + (ra - src), rb - ra, r.offsetTicks + (ra - r.startTick)));
+      out = placeRegion(out, { ...newRegion(r.slot, to + (ra - src), rb - ra, r.offsetTicks + (ra - r.startTick)), ...(r.clip ? { clip: { ...r.clip, id: newId('clip') } } : {}) });
     }
     return out;
   });
@@ -101,12 +101,12 @@ export function copyTime(p: Project, from: number, ticks: number, to: number, in
 }
 
 /** Lay sections end to end from `start`; returns them with ids (an existing section's id is kept by name). */
-export function layoutSections(prev: readonly Section[] | undefined, list: readonly { name: string; bars: number; energy?: number; description?: string }[], start: number): Section[] {
+export function layoutSections(prev: readonly Section[] | undefined, list: readonly { name: string; bars: number; energy?: number; description?: string }[], start: number, grid = commonMeter): Section[] {
   let t = start;
   return list.map((s) => {
     const old = prev?.find((x) => x.name.toLowerCase() === s.name.toLowerCase());
     const out: Section = {
-      id: old?.id ?? newId('sec'), name: s.name, startTick: t, lengthTicks: Math.round(s.bars * TICKS_PER_BAR),
+      id: old?.id ?? newId('sec'), name: s.name, startTick: t, lengthTicks: grid.tick(grid.bar(t) + s.bars) - t,
       ...(s.energy !== undefined ? { energy: s.energy } : {}), ...(s.description ? { description: s.description } : {}),
     };
     t += out.lengthTicks;

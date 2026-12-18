@@ -71,5 +71,23 @@ test('local MCP endpoint refuses malformed tool lists', async t => {
   const ep = mcpEndpoint({ profile, call: async () => ({ ok: true }) });
   await assert.rejects(ep.start([{ name: 'Bad Name', description: '', inputSchema: {} }]));
   await assert.rejects(ep.start('nope'));
+  await assert.rejects(ep.start(Array(129).fill(TOOLS[0])), /Invalid tool list/);
   assert.equal(ep.running, false);
+});
+
+test('local MCP registers the expanded studio tool catalog', async t => {
+  const profile = mkdtempSync(join(tmpdir(), 'wubl mcp '));
+  t.after(() => rmSync(profile, { recursive: true, force: true }));
+  const ep = mcpEndpoint({ profile, call: async () => ({ ok: true }) });
+  t.after(() => ep.stop());
+  const tools = Array.from({ length: 66 }, (_, i) => ({
+    ...TOOLS[0], name: 'tool_' + String.fromCharCode(97 + (i % 26), 97 + Math.floor(i / 26)),
+  }));
+  const { url, token } = await ep.start(tools);
+  const list = await raw(url, {
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+  });
+  assert.equal(list.status, 200);
+  assert.deepEqual(JSON.parse(list.text).result.tools.map(t => t.name), tools.map(t => t.name));
 });
