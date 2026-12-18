@@ -107,9 +107,18 @@ export type RenderWhat = readonly RenderScene[] | { readonly startTick?: number;
  * block already asked for is still owed, so a render that goes on is the same, bit for bit. Called with what it waits
  * on, and with null once it goes on. Without it a quiet module fails the render (a freeze, an agent's bounce).
  */
-export interface RenderOpts { readonly isolate?: ReadonlySet<number>; readonly onWait?: (w: RenderWait | null) => void; /** Fail as soon as a module the song uses cannot run, instead of rendering without it. */ readonly whole?: boolean }
-/** What an export says besides its files: what it waits on, and the modules it had to go without. */
-export interface ExportOpts { readonly onWait?: (w: RenderWait | null) => void; readonly onMissing?: (m: readonly SkippedModule[]) => void; /** Export even when a module cannot run, without its sound; otherwise that fails the export. */ readonly allowMissing?: boolean }
+export interface RenderOpts {
+  readonly isolate?: ReadonlySet<number>;
+  readonly onWait?: (w: RenderWait | null) => void;
+  /** Exports pass the approved module IDs. Raw previews omit this and inspect skipped modules themselves. */
+  readonly allowMissing?: readonly string[];
+}
+export interface ExportOpts {
+  readonly onWait?: (w: RenderWait | null) => void;
+  readonly onMissing?: (m: readonly SkippedModule[]) => void;
+  /** Only the modules explicitly approved for omission in this export. */
+  readonly allowMissing?: readonly string[];
+}
 
 export type DeviceStatus = 'loading' | 'streaming' | 'starved' | 'stopped';
 
@@ -213,6 +222,10 @@ export interface Meters {
 
 type Listener = () => void;
 
+function busRings(plan: MixPlan): number[] {
+  return [...plan.groups, ...plan.returns.flatMap((on, r) => on ? [RETURN_A + r] : []), ...(plan.masterRing ? [MASTER_CHAIN] : [])];
+}
+
 export class Studio {
   readonly audio = audioBackend();
   // Retain the browser context for existing web diagnostics.
@@ -272,12 +285,15 @@ export class Studio {
   private exportAbort: { message: string; error: RenderFailure; module?: RenderModule; retryable: boolean } | null = null;
   /** While exporting an isolated render (a freeze): only these tracks render; returns, groups and the master chain don't. */
   private renderOnly: ReadonlySet<number> | null = null;
+  /** Reserves this render while recovery still needs the live playback engine. */
+  private preparingRender = false;
+  /** The processors available at the start of this render, fixed until it finishes. */
+  private renderSessions: ReadonlySet<Session> | null = null;
   /** While exporting: the render's progress clock (every block a module hands back for it). */
   private renderWatch: RenderWatch | null = null;
   /** The module a render was held on when it was given up: the next render reloads it first. */
   private stuck: string | null = null;
-  /** While exporting: a module that cannot run ends the render (see RenderOpts.whole). */
-  private renderWhole = false;
+  private renderAllowedMissing: readonly string[] | null = null;
   private renderSeq = 0;
   /** The id of the render running now, or of the last one. */
   renderId = '';
@@ -449,7 +465,7 @@ export class Studio {
     for (let k = first; k <= effects.length; k++) {
       if (k > 0 && effects[k - 1]!.bypass) continue;
       const s = this.sessionAt(chain, k);
-      if (s && s.ready && s.info.status !== 'stopped') sum += s.info.hello?.latency ?? 0;
+      if (s && this.canRender(s)) sum += s.info.hello?.latency ?? 0;
     }
     return sum;
   }
@@ -521,8 +537,12 @@ export class Studio {
   }
 
   private isReady(track: number, slot: number): boolean {
-    for (const s of this.devices.values()) if (s.info.track === track && s.info.slot === slot) return s.ready && s.info.status !== 'stopped';
-    return false;
+    const s = this.sessionAt(track, slot);
+    return !!s && this.canRender(s);
+  }
+
+  private canRender(s: Session): boolean {
+    return s.ready && s.info.status !== 'stopped' && (!this.renderSessions || this.renderSessions.has(s));
   }
 
   private listenId = 0;
@@ -743,7 +763,7 @@ export class Studio {
       // An isolated render (a freeze) plays only the tracks it needs: the others are not asked, not skipped.
       if (this.renderOnly && !this.renderOnly.has(track)) return undefined;
       const s = this.sessionAt(track, 0);
-      if (s && s.ready && s.info.status !== 'stopped') return s;
+      if (s && this.canRender(s)) return s;
       if (this.exporting) this.skip(t.instrument.id, t.instrument.kind, track, 0, s);
       return undefined;
     });
@@ -753,7 +773,7 @@ export class Studio {
     const delivering = this.project.tracks.flatMap((t, i) => (t.frozen && !t.group && (!this.renderOnly || this.renderOnly.has(i)) ? [i] : insts[i] ? [i] : []));
     // An isolated render taps chain outputs before the fader: no bus (group, return, master chain) runs.
     if (graph.busy && !this.renderOnly) {
-      for (const chain of [...graph.groups, ...graph.returns.flatMap((on, r) => (on ? [RETURN_A + r] : [])), ...(graph.masterRing ? [MASTER_CHAIN] : [])]) {
+      for (const chain of busRings(graph)) {
         const fx = chainEffects(this.project, chain) ?? [];
         this.busPlans.set(`${chain}:${plan.t0}`, { frames: plan.frames, bpm: plan.bpm, playing: plan.playing, fxEvents: fx.map((e) => plan.params.get(e.id) ?? []), lat });
       }
@@ -904,7 +924,7 @@ export class Studio {
     for (let k = from + 1; k <= effects.length; k++) {
       if (effects[k - 1]!.bypass) continue;
       const s = this.sessionAt(track, k);
-      if (s && s.ready && s.info.status !== 'stopped') return s;
+      if (s && this.canRender(s)) return s;
       if (this.exporting) this.skip(effects[k - 1]!.id, effects[k - 1]!.kind, track, k, s);
     }
     return undefined;
@@ -943,7 +963,7 @@ export class Studio {
     const why: SkippedModule['why'] = !s ? 'not loaded' : s.info.status === 'stopped' ? 'stopped' : 'not ready';
     const error = s?.info.error ?? f?.error;
     this.renderSkipped.set(id, { id, kind, track, slot, why, ...(error ? { error } : {}) });
-    if (this.renderWhole) {
+    if (this.renderAllowedMissing && !this.renderAllowedMissing.includes(id)) {
       const name = s?.info.hello?.name ?? f?.hello?.name ?? kind;
       this.exportAbort ??= { message: `${name} on ${chainLabel(track)} could not run; nothing was saved`, error: 'module_not_ready', retryable: true, module: s ? this.moduleRef(s) : { id, name, kind, where: chainLabel(track), chain: slot, instance: 'live' } };
     }
@@ -1861,7 +1881,7 @@ export class Studio {
     return this.offline(what, tailSeconds, onProgress, outs.map((only) => ({ only, tap: 'master' as const })), (r) => {
       if (r.skipped.length) opts.onMissing?.(r.skipped);
       return r.pcm.map((out) => new Blob([encodeWav(out, SAMPLE_RATE, 's16').buffer as ArrayBuffer], { type: 'audio/wav' }));
-    }, { whole: !opts.allowMissing, ...(opts.onWait ? { onWait: opts.onWait } : {}) });
+    }, { allowMissing: opts.allowMissing ?? [], ...(opts.onWait ? { onWait: opts.onWait } : {}) });
   }
 
   /**
@@ -1877,16 +1897,25 @@ export class Studio {
     const endTick = Array.isArray(what) ? 0 : (what as { endTick: number }).endTick;
     const startTick = Array.isArray(what) ? 0 : Math.max(0, (what as { startTick?: number }).startTick ?? 0);
     if (sequence.length === 0 && endTick <= startTick) throw new Error('nothing to export');
-    if (this.exporting) throw new Error('busy rendering');
+    if (this.exporting || this.preparingRender) throw new Error('busy rendering');
     const only = opts.isolate ?? null;
     // A stopped module would render as silence: restart the stopped ones first (each verified). Any still not
     // running is listed in the result's `skipped`. An isolated render restarts only the ones it uses.
     const stopped = this.health().filter((h) => h.state === 'stopped' && (!only || only.has(h.track)));
     const restart = new Set(stopped.map((h) => h.id));
     // The module the last render was given up on looks alive but may never answer: start it afresh too.
-    if (this.stuck && this.devices.has(this.stuck)) restart.add(this.stuck);
-    this.stuck = null;
-    if (restart.size) await this.recover([...restart]);
+    const stuck = this.stuck && this.devices.get(this.stuck);
+    if (stuck && (!only || only.has(stuck.info.track))) {
+      restart.add(stuck.info.instanceId);
+      this.stuck = null;
+    }
+    if (restart.size) {
+      const requested = this.scheduler.project;
+      this.preparingRender = true;
+      try { await this.recover([...restart]); }
+      finally { this.preparingRender = false; }
+      if (requested !== this.scheduler.project) throw new Error('the project changed during module recovery. Start the export again');
+    }
     this.scheduler.stop();
     this.scheduler.panic();
     const horizonBefore = this.horizonMs;
@@ -1897,7 +1926,7 @@ export class Studio {
     const done = new Promise<void>((r) => { release = r; });
     this.held = { from: null, states: new Map(), done, release };
     this.renderOnly = only;
-    this.renderWhole = opts.whole ?? false;
+    this.renderAllowedMissing = opts.allowMissing ?? null;
     this.renderId = `render_${++this.renderSeq}`;
     this.renderSkipped = new Map();
     this.renderReports = new Map();
@@ -1930,6 +1959,8 @@ export class Studio {
       this.exporting = false;
       this.renderReports = null;
       this.renderOnly = null;
+      this.renderAllowedMissing = null;
+      this.renderSessions = null;
       this.renderWatch = null;
       this.exportAbort = null;
       this.jobs.clear();
@@ -1967,6 +1998,8 @@ export class Studio {
       }
       for (const ref of held.states.values()) this.restoreState(this.currentRef(ref.id) ?? ref);
       held.release();
+      // Include any devices that finished loading after the render started.
+      this.pushGains();
     }
   }
 
@@ -2016,6 +2049,9 @@ export class Studio {
         }
       }
     }
+    // A module omitted at startup must stay out for the whole file, including its
+    // latency. Otherwise an export without it could acquire another chain mid-song.
+    this.renderSessions = new Set([...this.devices.values()].filter((s) => this.canRender(s)));
     const chainLatency = only ? new Map([...only].map((track) => [track, this.chainLatency(track)])) : undefined;
     // Samplers keep their samples across configure; this sends any they still lack before the first render.
     await this.ensureSamples();
@@ -2047,6 +2083,9 @@ export class Studio {
     // Checked on every wait. A stall fails the render, or holds it (onWait) until the module answers or it is cancelled.
     let waiting = false;
     const checkStall = (stage: RenderStage): void => {
+      // Missing audio with no jobs left cannot arrive later. Waiting or
+      // offering to restart an unnamed module would leave the window stuck.
+      if (!this.jobs.size) checkComplete(stage);
       const quiet = watch.stalled(performance.now());
       if (quiet && !onWait) throw stalled(stage);
       if (quiet === waiting) return;
@@ -2062,7 +2101,8 @@ export class Studio {
     const blockGains = new Map<number, readonly [RoutingGains, RoutingGains]>();
     this.exportGains = blockGains;
     // Rings that deliver every block: the rendering (or frozen) tracks, and with any bus work the groups, the live returns and the master ring.
-    const perBlock = this.sources().length + (plan.busy && !only ? plan.groups.length + plan.returns.filter(Boolean).length + (plan.masterRing ? 1 : 0) : 0);
+    const expected = new Set([...this.sources(), ...(plan.busy && !only ? busRings(plan) : [])]);
+    const perBlock = expected.size;
     let received = 0;
     // Blocks arrive in any order across rings; sum each block in ring order (as the worklet does),
     // so float rounding, and therefore the bytes, never depend on arrival order. The full mix with a
@@ -2090,19 +2130,28 @@ export class Studio {
       });
     };
     this.exportSink = (ring, t0, pcm, raw) => {
+      // dispatch records the gains for each requested block, flush removes
+      // them. Late duplicates and unsolicited frames cannot fill a gap.
+      if (!expected.has(ring) || !blockGains.has(t0)) return;
       const idx = (t0 - base) / BLOCK;
-      if (Number.isInteger(idx) && idx >= 0 && idx < blocks) {
-        let row = pending.get(idx);
-        if (!row) { row = { pcm: [], raw: [], n: 0 }; pending.set(idx, row); }
-        if (!row.pcm[ring]) row.n++;
-        row.pcm[ring] = pcm;
-        row.raw[ring] = raw;
-        if (row.n >= perBlock) flush(idx);
-      }
+      let row = pending.get(idx);
+      if (!row) { row = { pcm: [], raw: [], n: 0 }; pending.set(idx, row); }
+      if (row.pcm[ring]) return;
+      row.pcm[ring] = pcm;
+      row.raw[ring] = raw;
       received++;
+      if (++row.n === perBlock) flush(idx);
     };
     this.renderScheduler = offline;
     let stoppedAt: number | null = null;
+    const checkComplete = (stage: RenderStage) => {
+      // Insertion order gives the earliest unflushed block, including one
+      // for which no ring replied and no pending row was ever allocated.
+      const first = perBlock ? blockGains.keys().next().value : undefined;
+      const partialBlocks = first === undefined ? [] : [(first - base) / BLOCK];
+      const bad = incomplete({ stoppedAt, songFrames: songEnd - base, partialBlocks, blockFrames: BLOCK, sampleRate: SAMPLE_RATE });
+      if (bad) throw fail('render_incomplete', stage, bad, true);
+    };
     for (let b = 0; b < blocks; b++) {
       const f = offline.frontier;
       if (offline.playing && f >= songEnd) offline.stop();
@@ -2128,8 +2177,7 @@ export class Studio {
     }
     if (this.exportAbort) throw aborted('draining');
     this.stuck = null;
-    const bad = incomplete({ stoppedAt, songFrames: songEnd - base, partialBlocks: [...pending.keys()], blockFrames: BLOCK, sampleRate: SAMPLE_RATE });
-    if (bad) throw fail('render_incomplete', stoppedAt === null ? 'draining' : 'rendering', bad, true);
+    checkComplete(stoppedAt === null ? 'draining' : 'rendering');
     // Master gain after the strip sum, as the worklet applies it (same float32 rounding).
     // Bounce taps (post-fader, post-fx) leave the master out.
     if (master !== 1) bufs.forEach((out, o) => { if ((outs[o]!.tap ?? 'master') === 'master') for (let i = 0; i < out.length; i++) out[i] = out[i]! * master; });

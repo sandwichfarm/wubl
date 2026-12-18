@@ -16,6 +16,7 @@
 
   const job = $derived(exportJobs.job);
   const running = $derived(exportJobs.active);
+  const canRetry = $derived(exportJobs.matchesScope(store, job));
 
   let what = $state<ExportWhat>('song');
   let as = $state<ExportAs>('mix');
@@ -85,11 +86,11 @@
       {#if running}
         <button class="light" onclick={() => exportJobs.hide()} data-export-hide>HIDE · KEEPS GOING</button>
         <button class="btn" disabled={job.stopping} onclick={() => exportJobs.cancel()} data-export-cancel>CANCEL EXPORT</button>
-        {#if held}<button class="btn" disabled={job.stopping} title="Restart that module and render again from the beginning" onclick={() => void exportJobs.retry(store)} data-export-retry>START OVER</button>{/if}
+        {#if held && canRetry}<button class="btn" disabled={job.stopping} title="Restart that module and render again from the beginning" onclick={() => void exportJobs.retry(store)} data-export-retry>START OVER</button>{/if}
         <span class="dim note" title="The file has the song as it was when the export started. Changes you make meanwhile are kept, and heard once it ends.">You can keep editing · no playback until it ends</span>
       {:else}
-        {#if job.stage === 'failed' || lacking.length}<button class="light" onclick={() => void exportJobs.retry(store)} data-export-retry>RETRY</button>{/if}
-        {#if job.lacksModule}<button class="btn" title="The file will lack that module's sound" onclick={() => void exportJobs.retry(store, true)} data-export-without>EXPORT WITHOUT IT</button>{/if}
+        {#if canRetry && (job.stage === 'failed' || lacking.length)}<button class="light" onclick={() => void exportJobs.retry(store)} data-export-retry>RETRY</button>{/if}
+        {#if canRetry && job.failedModuleId}<button class="btn" title="The file will lack that module's sound" onclick={() => void exportJobs.retry(store, true)} data-export-without>EXPORT WITHOUT IT</button>{/if}
         <button class={job.stage === 'failed' || lacking.length ? 'btn' : 'light'} onclick={() => exportJobs.hide()} data-export-close>CLOSE</button>
         <button class="btn" onclick={() => exportJobs.again()} data-export-again>{job.stage === 'failed' ? 'OPTIONS' : 'EXPORT ANOTHER'}</button>
       {/if}

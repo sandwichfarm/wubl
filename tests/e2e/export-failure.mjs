@@ -6,7 +6,7 @@
 //
 //   node tests/e2e/export-failure.mjs      (expects apps/studio/dist to be built)
 //   WUBL_SHOTS=1 WUBL_SHOT_DIR=… also writes export-*.png there
-import { spawn } from 'node:child_process';
+import { previewOrigin, startPreview } from '../../apps/studio/test/preview.mjs';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
@@ -15,14 +15,12 @@ import { chromium } from 'playwright';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const shots = process.env.WUBL_SHOTS === '1' ? process.env.WUBL_SHOT_DIR ?? join(root, 'docs/screenshots') : null;
-const PORT = process.env.WUBL_PORT ?? '4317';
-const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview', '--port', PORT, '--strictPort'], { cwd: root, stdio: 'ignore' });
+const server = await startPreview();
 let failures = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; };
 let browser;
 try {
-  const url = `http://127.0.0.1:${PORT}/`;
-  for (let i = 0; i < 200; i++) { try { if ((await fetch(url)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
+  const url = `${previewOrigin}/`;
   browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, acceptDownloads: true });
   const errors = [], downloads = [];
@@ -41,7 +39,13 @@ try {
   await page.reload();
   await page.mouse.click(720, 450);
   await page.waitForFunction(() => window.__wubl?.devices.length >= 7 && window.__wubl.devices.every((d) => d.status === 'streaming'), null, { timeout: 20000 });
-  await ev(() => window.__wubl.setBpm(40));
+  await ev(() => {
+    const s = window.__wubl;
+    s.setBpm(40);
+    // A follow STOP on an unrelated empty row cannot excuse a cut-off export.
+    s.edit((p) => ({ ...p, scenes: p.scenes.map((row, i) => i === p.scenes.length - 1
+      ? { ...row, follow: { action: 'stop', bars: 1 } } : row) }));
+  });
   await page.keyboard.press('Escape');
   const start = async () => { await page.keyboard.press('ControlOrMeta+e'); await win.waitFor(); await page.locator('[data-export-go]').click(); };
   const close = () => page.locator('[data-export-close]').click();
@@ -118,23 +122,66 @@ try {
   check('a module that cannot run fails the export and is named', /on track 1 could not run/.test(cannot), cannot);
   check('nothing was saved without it', downloads.length === had && /NOT SAVED/.test(await win.innerText()));
   await shot('module');
+  if (shots) await win.screenshot({ path: join(shots, 'export-recovery.png') });
+  // The first choice covers the missing drums alone. A later failure must
+  // still be reported before a file can be downloaded without both tracks.
+  await ev(() => {
+    const s = window.__wubl.studio;
+    const second = [...s.devices.values()].find((x) => x.info.slot === 0 && x.info.track === 1);
+    s.stopDevice(second, 'a second instrument stopped');
+  });
+  await page.locator('[data-export-without]').click();
+  await win.locator('[role="alert"]').filter({ hasText: /on track 2 could not run/ }).waitFor();
+  check('omitting track 1 does not authorize omitting track 2', downloads.length === had && /NOT SAVED/.test(await win.innerText()));
   await page.locator('[data-export-without]').click();
   await stage('done');
-  const missing = await page.locator('[data-export-missing]').innerText().catch(() => '');
-  check('EXPORT WITHOUT IT saves the rest and says INCOMPLETE', /on track 1/.test(missing) && /INCOMPLETE/.test(await win.innerText()), missing);
+  const missing = await page.locator('[data-export-missing]').getAttribute('title');
+  check('EXPORT WITHOUT IT saves the rest and marks both omissions INCOMPLETE', /on track 1/.test(missing) && /on track 2/.test(missing) && /INCOMPLETE/.test(await win.innerText()), missing);
   await shot('incomplete');
   await ev(() => { const s = window.__wubl.studio; s.recover = window.__recover; delete s.autoRecover; });
   await page.locator('[data-export-retry]').click();
   await stage('rendering');
   await stage('done');
   check('RETRY brings it back and gives the whole song, byte for byte', (await saved(6)) && (await page.locator('[data-export-missing]').count()) === 0 && (await sha(downloads[5])) === plain);
+
+  // ---- a hidden job remains reviewable, but its choices cannot export a newly opened project.
+  await close();
+  await ev(() => {
+    const s = window.__wubl, studio = s.studio;
+    const instrument = [...studio.devices.values()].find((d) => d.info.track === 0 && d.info.slot === 0);
+    s.edit((p) => ({ ...p, name: 'Retry Source' }));
+    studio.autoRecover = () => {};
+    studio.stopDevice(instrument, 'a test stopped it');
+    const recover = studio.recover;
+    studio.recover = () => new Promise((resolve) => {
+      window.finishExportRecovery = () => { studio.recover = recover; resolve([]); };
+    });
+  });
+  const savedBeforeSwitch = downloads.length;
+  await start();
+  await page.waitForFunction(() => typeof window.finishExportRecovery === 'function');
+  await win.locator('[data-export-hide]').click();
+  await win.waitFor({ state: 'hidden' });
+  await ev(() => window.finishExportRecovery());
+  const failedChip = page.locator('[data-export-chip="failed"]');
+  await failedChip.waitFor();
+  await page.getByRole('button', { name: /^FILE/ }).click();
+  await page.getByRole('menuitem', { name: /^New project/ }).click();
+  await page.waitForFunction(() => window.__wubl.project.name === 'untitled' && window.__wubl.project.tracks.every((t) => !t.instrument));
+  await failedChip.click();
+  await stage('failed');
+  check('a background failure can be reviewed after opening another project', /Couldn.t export Retry Source/.test(await win.innerText()));
+  check('the old failure cannot retry or export without a module in the new project', await win.locator('[data-export-retry], [data-export-without]').count() === 0 && downloads.length === savedBeforeSwitch);
+  await win.locator('[data-export-again]').click();
+  await stage('options');
+  check('a fresh export opens the current project options', /Export untitled/.test(await win.innerText()));
   check('no page errors', errors.length === 0, errors.join(' | '));
 } catch (e) {
   console.error(e);
   failures++;
 } finally {
   await browser?.close();
-  server.kill();
+  await server.close();
 }
 console.log(failures ? `${failures} FAILED` : 'all passed');
 process.exit(failures ? 1 : 0);

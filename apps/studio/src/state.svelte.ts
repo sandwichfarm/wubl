@@ -131,6 +131,9 @@ export type FreezeResult =
 
 export class Store {
   project = $state.raw<Project>(null as unknown as Project);
+  #projectEpoch = $state(0);
+  /** Changes when the open project is replaced, including undo/redo of a load. */
+  get projectEpoch(): number { return this.#projectEpoch; }
   #track = $state(0);
   /** The selected track (0..7). Selecting one leaves a bus selected in MIX. */
   get track(): number { return this.#track; }
@@ -253,6 +256,7 @@ export class Store {
   projectReady: Promise<void> = Promise.resolve();
   private undoStack: Step[] = [];
   private redoStack: Step[] = [];
+  private readonly projectReplacements = new WeakSet<Step>();
   /** Who makes the edits now: the agent while one of its tools runs. */
   private actor: Actor = 'you';
   /** What the agent may change (agent/guard.ts): the musician's choice, kept in this browser. */
@@ -867,10 +871,16 @@ export class Store {
 
   /** Replace the project without history (load, new, demo): the old song is one undo away. */
   replaceProject(p: Project): void {
+    const prev = this.project;
     this.studio.scheduler.stop();
     this.studio.scheduler.panic();
     this.studio.scheduler.backToTimeline();
     this.edit(() => p, { devices: true });
+    if (this.project !== prev) {
+      this.#projectEpoch++;
+      const step = this.undoStack.at(-1);
+      if (step) this.projectReplacements.add(step);
+    }
     this.studio.scheduler.setBpm(p.bpm);
     this.track = 0; this.scene = 0; this.deviceSlot = 0; this.page = 0;
     this.region = null;
@@ -923,6 +933,8 @@ export class Store {
       const why = guardViolation(prev, p, { mode: this.agentMode, scope: this.agentScope });
       if (why) { this.undoStack = keep.undo; this.redoStack = keep.redo; throw new ToolError(`that undo would ${why.replace(/^the /, 'change what ')}`); }
     }
+    const moved = to < keep.undo.length ? keep.undo.slice(to) : keep.redo.slice(-(to - keep.undo.length));
+    if (moved.some((step) => this.projectReplacements.has(step))) this.#projectEpoch++;
     this.coalesceKey = '';
     this.settle(prev, p);
     this.syncHistory();

@@ -147,7 +147,7 @@ const PROJECT_TOOLS: AgentTool[] = [
         return { files: files.map((f) => ({ name: f.name, bytes: f.blob.size, ...(f.track !== undefined ? { track: f.track + 1 } : {}) })), downloaded: download };
       } catch (e) {
         const lacks = e instanceof RenderError && e.diagnostic.error === 'module_not_ready';
-        throw new ToolError(`${e instanceof Error ? e.message : String(e)}${lacks ? ': module_health recover it (or bypass or remove it), then export again' : ''}`);
+        throw new ToolError(`${e instanceof Error ? e.message : String(e)}${lacks ? '. Run module_health with action "recover", then export again. A failed effect can also be bypassed.' : ''}`);
       }
     },
   },

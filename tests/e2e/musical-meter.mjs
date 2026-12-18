@@ -17,6 +17,8 @@ try {
   browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1.5 });
   await page.addInitScript(() => {
+    if (window !== window.top) return;
+    localStorage.setItem('wubl.agentMode', 'autopilot');
     const tools = new Map();
     window.testTools = tools;
     document.modelContext = { registerTool(tool) { tools.set(tool.name, tool); return Promise.resolve(); } };
@@ -33,10 +35,14 @@ try {
   await page.locator('[data-webmcp-on]').click();
   await page.waitForFunction(() => window.testTools.has('wubl_composition_script'));
 
-  async function run(tool, input) {
+  async function call(tool, input) {
     const raw = await page.evaluate(([tool, input]) => window.testTools.get(`wubl_${tool}`).execute(input), [tool, input]);
-    const result = JSON.parse(raw);
-    assert.ok(!result.error, `${tool}: ${raw}`);
+    return JSON.parse(raw);
+  }
+
+  async function run(tool, input) {
+    const result = await call(tool, input);
+    assert.ok(!result.error, `${tool}: ${JSON.stringify(result)}`);
     return result;
   }
 
@@ -168,13 +174,57 @@ try {
   const scenes = await exportWav('scenes');
   const timeline = await exportWav('timeline');
   const selected = await exportWav('scene');
+  // Two 6/8 bars and two 7/8 bars at 120 BPM take 6.5 s, then a 2 s tail.
+  const wavBytes = (seconds) => 44 + seconds * 48000 * 4;
+  const exportInput = { what: 'song', as: 'mix+stems', tail: 2, tracks: [1], download: false };
+  const expectStems = (result) => {
+    assert.equal(result.downloaded, false);
+    assert.deepEqual(result.files.map(({ bytes, track }) => ({ bytes, track })), [
+      { bytes: wavBytes(8.5), track: undefined },
+      { bytes: wavBytes(8.5), track: 1 },
+    ]);
+  };
+  expectStems(await run('export_stems', exportInput));
+  console.log('PASS  WebMCP mix and stem report exact mixed-meter WAV sizes');
+
+  await run('add_module', { track: 1, module: 'fx-eq' });
+  await page.waitForFunction(() => {
+    const s = window.__wubl;
+    const effect = s.project.tracks[0].effects[0];
+    return effect && s.devices.some((device) => device.instanceId === effect.id && device.status === 'streaming');
+  });
+  await page.evaluate(() => {
+    const s = window.__wubl;
+    const engine = s.studio;
+    const effect = engine.devices.get(s.project.tracks[0].effects[0].id);
+    const { autoRecover, recover } = engine;
+    // Keep the failure in place so the export cannot heal it during this check.
+    engine.autoRecover = () => {};
+    engine.recover = async () => [];
+    window.restoreStemRecovery = () => { engine.autoRecover = autoRecover; engine.recover = recover; };
+    engine.stopDevice(effect, 'test stopped the effect');
+  });
+  try {
+    const failed = await call('export_stems', exportInput);
+    assert.match(failed.error, /on track 1 could not run/);
+    assert.match(failed.error, /module_health.*recover/);
+    assert.equal(failed.files, undefined);
+    assert.equal(failed.downloaded, undefined);
+    console.log('PASS  WebMCP export fails without files and identifies how to recover the effect');
+
+    await run('module', { action: 'bypass', track: 1, chain: 1, on: true });
+    expectStems(await run('export_stems', exportInput));
+    console.log('PASS  a bypassed stopped effect does not block WebMCP export');
+  } finally {
+    await page.evaluate(() => { window.restoreStemRecovery(); delete window.restoreStemRecovery; });
+    await run('remove_module', { track: 1, chain: 1 });
+  }
+
   await page.evaluate((arrangement) => {
     window.__wubl.edit((p) => ({ ...p, arrangement }));
   }, arrangement([{ bar: 1, ...meters[1] }], [region(1, 0, 4 * seven)]));
   const selectedTimeline = await exportWav('timeline');
 
-  // At 120 BPM the bars are 1.5 s and 1.75 s. Each export adds a 2 s tail.
-  const wavBytes = (seconds) => 44 + seconds * 48000 * 4;
   assert.deepEqual(
     { scenes: scenes.length, timeline: timeline.length, selected: selected.length, selectedTimeline: selectedTimeline.length },
     { scenes: wavBytes(8.5), timeline: wavBytes(8.5), selected: wavBytes(9), selectedTimeline: wavBytes(9) },

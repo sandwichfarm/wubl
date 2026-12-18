@@ -61,9 +61,11 @@ Playback stops, the window shows how far the export is, and the browser download
 
 ## If an export can't finish
 
-- **FAILED:** nothing was saved, and the window says why. If the song stopped partway, it says where. **RETRY** runs the same export again from the start. If a module could not run, the window names it: **RETRY** restarts it, and **EXPORT WITHOUT IT** saves the rest.
-- **WAITING:** a module stopped answering. The export holds where it is and goes on by itself when the module answers, and the file is the same as without the wait. **START OVER** restarts that module and the export.
-- **INCOMPLETE:** you chose **EXPORT WITHOUT IT**, so the files lack that module's sound. **RETRY** restarts it and exports again.
+- **FAILED** means the render stopped before it could save the file. The window shows where it stopped or which module could not run. **RETRY** starts again. **EXPORT WITHOUT IT** omits the named module. If another module fails, you get a separate choice.
+- **WAITING** means a module stopped answering. The export resumes where it left off when the module answers. **START OVER** restarts that module and the export.
+- **INCOMPLETE** marks a file you chose to save without one or more modules. Hover over the warning for the full list. **RETRY** tries to include them all again.
+
+If you open another project, you can still review the previous export in the status bar. Open **OPTIONS** to start a new export for the current song. A scene export can only be retried with its original scene selected.
 
 ## What each choice renders
 
