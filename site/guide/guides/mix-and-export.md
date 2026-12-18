@@ -59,6 +59,12 @@ Playback stops, the window shows how far the export is, and the browser download
 - **CANCEL EXPORT** stops it. Files already saved stay saved.
 - You can keep editing. The file has the song as it was when the export started, and you hear your changes once it ends. Nothing plays until then.
 
+## If an export can't finish
+
+- **FAILED:** nothing was saved, and the window says why. If the song stopped partway, it says where. **RETRY** runs the same export again from the start. If a module could not run, the window names it: **RETRY** restarts it, and **EXPORT WITHOUT IT** saves the rest.
+- **WAITING:** a module stopped answering. The export holds where it is and goes on by itself when the module answers, and the file is the same as without the wait. **START OVER** restarts that module and the export.
+- **INCOMPLETE:** you chose **EXPORT WITHOUT IT**, so the files lack that module's sound. **RETRY** restarts it and exports again.
+
 ## What each choice renders
 
 - **SONG:** when the timeline has regions, the timeline from the start to the end of the song. When it has none, every scene row that has clips, in order, each played twice through.

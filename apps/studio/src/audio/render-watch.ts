@@ -45,6 +45,28 @@ export interface RenderDiagnostic {
   readonly retryable: boolean;
 }
 
+/** A render held on a module that has gone quiet: it loses nothing and goes on by itself once the module answers. */
+export interface RenderWait {
+  readonly module?: RenderModule;
+  readonly at_seconds: number;
+  readonly of_seconds: number;
+}
+
+/** A position in a render, as people read it: 236.2 → "3:56". */
+export const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+
+/**
+ * Whether a finished render has everything it planned; what is wrong with it, or null when it is whole. A render whose
+ * transport stopped before the song did, or that lacks a chain's blocks, is full length but silent from there: it
+ * must fail, never be handed back as if it were the song.
+ */
+export function incomplete(r: { readonly stoppedAt: number | null; readonly songFrames: number; readonly partialBlocks: readonly number[]; readonly blockFrames: number; readonly sampleRate: number }): string | null {
+  const at = (frames: number) => clock(frames / r.sampleRate);
+  if (r.stoppedAt !== null && r.stoppedAt < r.songFrames) return `the song stopped at ${at(r.stoppedAt)} of ${at(r.songFrames)} while rendering; nothing was saved`;
+  if (r.partialBlocks.length) return `audio is missing from ${at(Math.min(...r.partialBlocks) * r.blockFrames)} on; nothing was saved`;
+  return null;
+}
+
 /** A render that failed, with what it knew when it did. */
 export class RenderError extends Error {
   constructor(message: string, readonly diagnostic: RenderDiagnostic) {

@@ -8,6 +8,7 @@
   import { RETURN_A } from '@wubl/engine';
   import { fileList, loopRange, plan, seconds, stemTracks, TAILS, wavBytes, type ExportAs, type ExportWhat } from '../export.ts';
   import { exportJobs } from '../export-job.svelte.ts';
+  import { clock } from '../audio/render-watch.ts';
 
   let { store }: { store: Store } = $props();
 
@@ -35,13 +36,14 @@
   /** Why EXPORT can't go, in a few words. */
   const blocked = $derived(typeof todo === 'string' ? todo : store.take ? 'stop the take first' : store.exportProgress !== null ? 'another render is running' : stems && !picked.length ? 'tick at least one track' : '');
 
-  const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const mb = (n: number) => `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB`;
 
   let now = $state(Date.now());
   $effect(() => { if (!running) return; now = Date.now(); const t = setInterval(() => (now = Date.now()), 500); return () => clearInterval(t); });
   const elapsed = $derived(job ? Math.max(0, (job.endedAt ?? now) - job.startedAt) / 1000 : 0);
-  const left = $derived(job?.stage === 'rendering' && elapsed > 2 && job.progress > 0.03 ? (elapsed / job.progress) * (1 - job.progress) : null);
+  const held = $derived(job?.waiting ?? null);
+  const lacking = $derived(job?.stage === 'done' ? job.missing ?? [] : []);
+  const left = $derived(job?.stage === 'rendering' && !held && elapsed > 2 && job.progress > 0.03 ? (elapsed / job.progress) * (1 - job.progress) : null);
   const pct = $derived(Math.round((job?.progress ?? 0) * 100));
   const TITLE = { rendering: 'Exporting', saving: 'Exporting', done: 'Exported', cancelled: 'Stopped exporting', failed: 'Couldn’t export' } as const;
 
@@ -63,10 +65,10 @@
   {#if job}
     <div class="hd">
       <b class="title">{TITLE[job.stage]} {job.title}</b>
-      {#if job.stage === 'done'}<span class="c ok">{job.saved} SAVED</span>{:else if job.stage === 'failed'}<span class="c bad">FAILED</span>{:else if running}<span class="c">{pct}%</span>{/if}
+      {#if lacking.length}<span class="c warn">INCOMPLETE</span>{:else if job.stage === 'done'}<span class="c ok">{job.saved} SAVED</span>{:else if job.stage === 'failed'}<span class="c bad">FAILED</span>{:else if held}<span class="c warn">WAITING</span>{:else if running}<span class="c">{pct}%</span>{/if}
       <span class="aside">{job.stopping ? 'CANCELLING…' : job.stage === 'saving' ? `SAVING ${job.saved} OF ${job.files.length}` : left !== null ? `ABOUT ${clock(left)} LEFT` : clock(elapsed)}</span>
     </div>
-    <div class="meter" role="progressbar" aria-label="Export" aria-valuemin="0" aria-valuemax="100" aria-valuenow={pct}><i class:ok={job.stage === 'done'} class:bad={job.stage === 'failed'} style:width={`${pct}%`}></i></div>
+    <div class="meter" role="progressbar" aria-label="Export" aria-valuemin="0" aria-valuemax="100" aria-valuenow={pct}><i class:warn={!!held || lacking.length > 0} class:ok={job.stage === 'done' && !lacking.length} class:bad={job.stage === 'failed'} style:width={`${pct}%`}></i></div>
     <div class="list">
       {#each job.files as f, i (f.name)}
         <div class="file" data-export-file={f.name}>
@@ -76,15 +78,20 @@
         </div>
       {/each}
     </div>
-    {#if job.error}<div class="why" role="alert">{job.error}</div>{/if}
+    {#if job.error}<div class="why" role="alert">{job.error}</div>
+    {:else if held && !job.stopping}<div class="why warn" role="status" data-export-waiting title="Nothing is lost: the render holds where it is, with every module as it was, and the file comes out the same as without the wait.">{held.module ? `${held.module.name} on ${held.module.where}` : 'A module'} stopped answering at {clock(held.at_seconds)} of {clock(held.of_seconds)} · continues by itself when it answers</div>
+    {:else if lacking.length}<div class="why warn" role="alert" data-export-missing title={lacking.join('\n')}>No sound from {lacking[0]}{lacking.length > 1 ? ` and ${lacking.length - 1} more` : ''}: {lacking.length > 1 ? 'they' : 'it'} could not run</div>{/if}
     <div class="acts">
       {#if running}
         <button class="light" onclick={() => exportJobs.hide()} data-export-hide>HIDE · KEEPS GOING</button>
         <button class="btn" disabled={job.stopping} onclick={() => exportJobs.cancel()} data-export-cancel>CANCEL EXPORT</button>
+        {#if held}<button class="btn" disabled={job.stopping} title="Restart that module and render again from the beginning" onclick={() => void exportJobs.retry(store)} data-export-retry>START OVER</button>{/if}
         <span class="dim note" title="The file has the song as it was when the export started. Changes you make meanwhile are kept, and heard once it ends.">You can keep editing · no playback until it ends</span>
       {:else}
-        <button class="light" onclick={() => exportJobs.hide()} data-export-close>CLOSE</button>
-        <button class="btn" onclick={() => exportJobs.again()} data-export-again>{job.stage === 'failed' ? 'TRY AGAIN' : 'EXPORT ANOTHER'}</button>
+        {#if job.stage === 'failed' || lacking.length}<button class="light" onclick={() => void exportJobs.retry(store)} data-export-retry>RETRY</button>{/if}
+        {#if job.lacksModule}<button class="btn" title="The file will lack that module's sound" onclick={() => void exportJobs.retry(store, true)} data-export-without>EXPORT WITHOUT IT</button>{/if}
+        <button class={job.stage === 'failed' || lacking.length ? 'btn' : 'light'} onclick={() => exportJobs.hide()} data-export-close>CLOSE</button>
+        <button class="btn" onclick={() => exportJobs.again()} data-export-again>{job.stage === 'failed' ? 'OPTIONS' : 'EXPORT ANOTHER'}</button>
       {/if}
     </div>
   {:else}
@@ -159,12 +166,14 @@
   .c { font-size: 11px; font-weight: 800; color: #7da0ff; }
   .c.ok { color: var(--green); }
   .c.bad { color: var(--pink); }
+  .c.warn { color: var(--yellow); }
   .aside { margin-left: auto; font-size: 10px; color: var(--muted); white-space: nowrap; }
   .dim { font-size: 10px; color: var(--muted); }
   .meter { flex: none; height: 4px; background: var(--line); }
   .meter i { display: block; height: 100%; background: var(--blue); }
   .meter i.ok { background: var(--green); }
   .meter i.bad { background: var(--pink); }
+  .meter i.warn { background: var(--yellow); }
   .list, .tracks { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
   .file { display: grid; grid-template-columns: minmax(0, 1fr) 70px 80px; gap: 10px; align-items: center; min-height: 34px; padding: 0 16px; border-bottom: 1px solid #17171c; }
   .fn { font-size: 11px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -200,4 +209,5 @@
   .btn { border: 1px solid var(--line2); background: none; color: var(--text); }
   .go:disabled, .btn:disabled { opacity: 0.4; cursor: default; }
   .why { margin: 12px 16px 0; padding: 10px 12px; background: var(--card); border-left: 2px solid var(--pink); border-radius: 2px; font: 12px/1.45 var(--sans); color: var(--text); }
+  .why.warn { border-left-color: var(--yellow); }
 </style>

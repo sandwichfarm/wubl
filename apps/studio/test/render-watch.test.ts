@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyProject, LIVE, newRegion, TICKS_PER_BAR, type Project } from '@wubl/engine';
-import { freezeTracks, laneEnd, OWN_STALL_MS, RenderError, RenderWatch, STALL_MS, trimSilence } from '../src/audio/render-watch.ts';
+import { freezeTracks, incomplete, laneEnd, OWN_STALL_MS, RenderError, RenderWatch, STALL_MS, trimSilence } from '../src/audio/render-watch.ts';
 
 describe('RenderWatch: a slow render is not a stalled one (#94)', () => {
   it('never stalls while blocks keep coming back, however long the render takes', () => {
@@ -104,4 +104,12 @@ describe('trimSilence', () => {
     const x = stereo(1000, 999);
     expect(trimSilence(x, 0)).toBe(x);
   });
+});
+
+describe('incomplete: a render that only looks whole', () => {
+  const whole = { stoppedAt: null, songFrames: 360 * 48000, partialBlocks: [], blockFrames: 128, sampleRate: 48000 };
+  it('passes a whole render', () => expect(incomplete(whole)).toBeNull());
+  it('names where the song stopped', () => expect(incomplete({ ...whole, stoppedAt: 236 * 48000 })).toBe('the song stopped at 3:56 of 6:00 while rendering; nothing was saved'));
+  it('a stop at the end of the song is the song ending', () => expect(incomplete({ ...whole, stoppedAt: 360 * 48000 })).toBeNull());
+  it('names where audio is missing', () => expect(incomplete({ ...whole, partialBlocks: [75000, 37500] })).toMatch(/^audio is missing from 1:40 on/));
 });
