@@ -36,8 +36,14 @@ const serve = (b) => new Promise((ok) => {
   }).listen(0, '127.0.0.1', () => { b.url = `http://127.0.0.1:${s.address().port}/`; ok(s); });
 });
 const servers = await Promise.all(builds.map(serve));
-const world = spawn(process.execPath, [join(here, 'world.mjs'), flag('world', '{}')], { stdio: ['ignore', 'pipe', 'inherit', 'ipc'] });
-const net = JSON.parse(await new Promise((ok, no) => { let s = ''; world.stdout.on('data', (d) => { s += d; if (s.includes('\n')) ok(s); }); world.on('exit', () => no(new Error('the relay world did not start'))); }));
+let world;
+/** A new network for every run: what an earlier run published or uploaded would spare the next one the work. Same seed, same data. */
+async function freshWorld() {
+  if (world && world.exitCode === null && world.signalCode === null) { const gone = new Promise((ok) => world.once('exit', ok)); world.kill(); await gone; }
+  const w = world = spawn(process.execPath, [join(here, 'world.mjs'), flag('world', '{}')], { stdio: ['ignore', 'pipe', 'inherit', 'ipc'] });
+  return JSON.parse(await new Promise((ok, no) => { let s = ''; w.stdout.on('data', (d) => { s += d; if (s.includes('\n')) ok(s); }); w.once('exit', () => no(new Error('the relay world did not start'))); }));
+}
+let net = await freshWorld();
 console.log(`world: ${net.relays} relays, ${net.follows} follows with ${net.contacts} contacts each, ${net.items} wubl items, ${net.events} events`);
 
 const PROBE = () => {
@@ -142,6 +148,7 @@ try {
     for (let attempt = 1; ; attempt++) {
       for (let i = 0; i < 36 && loadavg()[0] > availableParallelism() / 2; i++) await sleep(5000);
       console.log(`-- ${b.name} #${rep}, load ${loadavg()[0].toFixed(1)}`);
+      net = await freshWorld();
       const rs = await run(b, rep), control = rs.find((r) => r.step.startsWith('nothing'));
       if (!control?.lost || attempt === 3) { if (control?.lost) console.log(`   kept, though the control lost ${control.lost} ms`); results.push(...rs); break; }
       console.log(`   void: the control lost ${control.lost} ms`);
