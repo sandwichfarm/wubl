@@ -1,5 +1,13 @@
 # @wubl/nostr
 
+## 0.1.0
+
+### Minor Changes
+
+- [#159](https://github.com/sandwichfarm/wubl/pull/159) [`866f876`](https://github.com/sandwichfarm/wubl/commit/866f8769210a8d7dc9219b86d8b96167e34d4968) Thanks [@dskvr](https://github.com/dskvr)! - Adds hashtree bundles (`@wubl/nostr/hashtree`, the `via hashtree` tag, `treeTag`, `readTreeRef`) and unlisted songs (`readUnlisted`, `NostrClient.unlisted`). Read limits in `resolveFiles` now count silence instead of total time, with the new options `stallMs` and `bigHedgeMs`; a custom byte provider must call its `progress` argument while bytes arrive.
+
+- [#166](https://github.com/sandwichfarm/wubl/pull/166) [`288d8fa`](https://github.com/sandwichfarm/wubl/commit/288d8fa14d5c702d37bae76975af8f92e5a82ef0) Thanks [@dskvr](https://github.com/dskvr)! - Discovery reads everyone, not just the people the first 20 relays cover. `maxRelays` now limits open connections: relays are picked in groups with applesauce's `selectOptimalRelays`, and each freed connection goes to the best group for people not read yet. Dead and silent relays are replaced. Signed in, `global` also reads your own write relays. Adds the `lookupRelays` setting and the `coverage` and `cycleMs` options, and removes `refresh`: every read is a full read. `browse` asks for wubl manifests in a filter of their own.
+
 ## 0.0.1
 
 ### Patch Changes
