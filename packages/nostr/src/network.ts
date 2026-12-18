@@ -13,7 +13,8 @@ export type Authenticate = (url: string, challenge: string, signal: AbortSignal)
 
 /** Use individual high-level v7 operations on a shared pool. Never deduplicate unverified events in a relay group. */
 export function applesauce(options: { pool?: RelayPoolOptions; authenticate?: Authenticate } = {}): RelayIO {
-  const pool = new RelayPool({ eventTimeout: 60_000, ...options.pool });
+  // A rotating reader visits many relays, so an idle socket closes soon after its last request.
+  const pool = new RelayPool({ eventTimeout: 60_000, keepAlive: 3000, ...options.pool });
   const auth = (timeout: number, stop?: AbortSignal): RelayAuthOptions => options.authenticate ? {
     waitForAuth: true, authTimeout: timeout,
     onAuthRequired: async ({ relay, url, signal: operation }) => {
@@ -54,6 +55,10 @@ export interface RelayJob {
   filters: Filter[];
   live?: boolean;
   signal?: AbortSignal;
+  /** Give up on a relay that has sent nothing at all for this long. */
+  answerMs?: number;
+  /** The stored events are in (true), or this relay could not give them (false). Called once. */
+  settled?: (ok: boolean) => void;
 }
 
 /** Whole catch-up deadline. A trickle of events can't hold it open. Live feeds survive EOSE until unsubscribe. */
@@ -65,10 +70,13 @@ export function readRelay(io: RelayIO, job: RelayJob, timeoutMs: number) {
     subscriber.add(() => job.signal?.removeEventListener('abort', stop));
     const timer = setTimeout(() => subscriber.error(new TimeoutError()), timeoutMs);
     subscriber.add(() => clearTimeout(timer));
+    const silent = job.answerMs === undefined ? undefined : setTimeout(() => subscriber.error(new TimeoutError()), job.answerMs);
+    subscriber.add(() => clearTimeout(silent));
     return defer(() => io.read(job.url, job.filters, !!job.live, timeoutMs)).pipe(
       takeWhile(() => !subscriber.closed),
     ).subscribe({
       next(raw) {
+        clearTimeout(silent);
         if (raw === 'EOSE') {
           clearTimeout(timer);
           if (!job.live) { subscriber.complete(); return; }

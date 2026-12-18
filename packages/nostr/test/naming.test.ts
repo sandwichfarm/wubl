@@ -76,7 +76,7 @@ it('narrows relay reads by kind and rid, then binds the verified event to an opt
   const forged = bob.sample('kick');
   forged.tags.find(t => t[1]?.startsWith('rid:'))![1] = 'rid:' + rid;
   const { io } = fakeRelay({ [hub]: [bob.sign(forged), signed] });
-  const client = new NostrClient({ settings: { relays: [hub] }, io });
+  const client = new NostrClient({ settings: { lookupRelays: [], relays: [hub] }, io });
   try {
     const changes = await lastValueFrom(client.discover(query).pipe(toArray()));
     expect(changes).toMatchObject([{ type: 'insert', row: { key } }, { type: 'relay', rejected: 1 }]);

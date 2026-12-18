@@ -126,7 +126,7 @@ async function profile(who) {
   await ctx.route(OFFSITE, (r) => { offsite.push(r.request().url()); return r.abort(); });
   await ctx.routeWebSocket(OFFSITE, (ws) => { offsite.push(ws.url()); ws.close(); });
   await ctx.addInitScript((s) => { try { localStorage.setItem('wubl:e2e:loopback', '1'); if (s) localStorage.setItem(s.key, s.value); } catch { /* sandboxed frames */ } },
-    who ? { key: `wubl:nostr:settings:${who.pk}`, value: JSON.stringify({ version: 1, values: { relays: [relay.url], allowPrivateHints: true } }) } : null);
+    who ? { key: `wubl:nostr:settings:${who.pk}`, value: JSON.stringify({ version: 1, values: { lookupRelays: [], relays: [relay.url], allowPrivateHints: true } }) } : null);
   await ctx.exposeBinding('__wublPrompted', () => { prompts++; });
   await ctx.addInitScript(() => {
     if (window !== window.top) return;

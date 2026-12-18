@@ -49,8 +49,13 @@ export function browse(input: Browse = {}): Query {
   if (input.since !== undefined) filter.since = input.since;
   if (input.until !== undefined) filter.until = input.until;
   if (input.text?.trim()) filter.search = input.text.trim();
+  // Other apps publish far more manifests than anyone publishes wubl items, and a relay applies `limit` before we can
+  // tell them apart. Ask for ours by topic, in a filter of their own, so they cannot use up everyone else's page.
+  const listed = filter.kinds!.filter(k => k !== kinds.manifest);
+  const filters = listed.length === filter.kinds!.length || input.topics ? [filter]
+    : [...listed.length ? [{ ...filter, kinds: listed }] : [], { ...filter, kinds: [kinds.manifest], '#t': ['wubl'] }];
   return {
-    filters: input.authors ? batches(distinct(input.authors)).map(authors => ({ ...filter, authors })) : [filter],
+    filters: input.authors ? batches(distinct(input.authors)).flatMap(authors => filters.map(f => ({ ...f, authors }))) : filters,
     accept: ({ event }) => {
       const labels = facetsOf(event);
       return groups.every(or => or.some(l => labels.includes(l)));

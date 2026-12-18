@@ -27,7 +27,7 @@ async function serve(onMessage: (socket: WebSocket, frame: unknown[]) => void) {
 }
 
 function connect(relays: string[], io?: RelayIO) {
-  const client = new NostrClient({ owner: alice.pk, io, settings: { relays, timeoutMs: 1200 } });
+  const client = new NostrClient({ owner: alice.pk, io, settings: { lookupRelays: [], relays, timeoutMs: 1200 } });
   cleanups.push(() => { client.close(); io?.close?.(); });
   return client;
 }

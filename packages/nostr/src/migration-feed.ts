@@ -52,7 +52,7 @@ export function migrationFeed(session: Session, options: MigrationOptions) {
         for (const key of pending.keys()) invalidate(key);
       } else invalidate(change.entry.key);
     }));
-    return discover({ ...session, legacy }, query, { signal, capacity: limit, refresh: true }).subscribe({
+    return discover({ ...session, legacy }, query, { signal, capacity: limit }).subscribe({
       next(change) { if (change.type === 'relay') output.next(change); },
       error: error => output.error(error),
       complete: () => output.complete(),

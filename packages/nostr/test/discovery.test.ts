@@ -9,7 +9,7 @@ import { alice, bob, carol, dan, fakeRelay, hub, inbox, now, remote } from './fi
 
 const cleanups: (() => void)[] = [];
 const client = (io: RelayIO, options: Omit<ClientOptions, 'io'> = {}) => {
-  const x = new NostrClient({ settings: { relays: [hub] }, ...options, io });
+  const x = new NostrClient({ settings: { lookupRelays: [], relays: [hub] }, ...options, io });
   cleanups.push(() => x.close());
   return x;
 };
@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 describe('incremental discovery', () => {
-  it('limits a flooding relay independently, never committing a partial cursor', async () => {
+  it('limits a flooding relay independently, and asks in full again next time', async () => {
     const late = bob.sample('late');
     const f = fakeRelay({ [hub]: [alice.sample('early'), late, late], [remote]: [bob.sample('elsewhere')] });
     const c = client(f.io, { settings: { relays: [hub, remote], maxEventsPerRequest: 1 } });
@@ -32,7 +32,7 @@ describe('incremental discovery', () => {
     expect(trace).toContainEqual(expect.objectContaining({ relay: hub, outcome: 'limited', received: 1 }));
     await collect(c.discover(browse()));
     expect(f.reads[2]?.filters[0]?.since).toBeUndefined();
-    expect(f.reads[3]?.filters[0]?.since).toBeGreaterThan(0);
+    expect(f.reads[3]?.filters[0]?.since).toBeUndefined();
     expect(c.catalog.query([{ ids: [late.id] }])).toEqual([]);
   });
 
@@ -41,7 +41,7 @@ describe('incremental discovery', () => {
     const stream = new Subject<unknown>();
     const io = fakeRelay().io;
     io.read = () => stream;
-    const c = client(io, { settings: { relays: [hub], maxEventsPerRequest: 1 } });
+    const c = client(io, { settings: { lookupRelays: [], relays: [hub], maxEventsPerRequest: 1 } });
     const trace: FeedChange[] = [];
     c.discover(browse(), { live: true }).subscribe(change => trace.push(change));
     stream.next(alice.sample('history'));
@@ -142,20 +142,16 @@ describe('incremental discovery', () => {
     await expect(firstValueFrom(c.discover(browse()))).rejects.toThrow('closed');
   });
 
-  it('resumes completed filters with per-relay overlap, never using a failed relay’s cursor', async () => {
-    const f = fakeRelay(), c = client(f.io, { settings: { relays: [hub, remote] } });
+  it('always asks for the whole page: an earlier answer says nothing about what a relay has received since', async () => {
+    const f = fakeRelay(), c = client(f.io, { settings: { lookupRelays: [], relays: [hub, remote] } });
     const read = f.io.read;
     f.io.read = (...args) => args[0] === remote ? throwError(() => Error('lost')) : read(...args);
     await collect(c.discover(browse()));
     f.io.read = read;
     await collect(c.discover(browse()));
-    expect(f.reads[1]!.filters[0]!.since).toBeGreaterThanOrEqual(now);
-    expect(f.reads[2]!.filters[0]!.since).toBeUndefined();
-    await collect(c.discover(browse(), { refresh: true }));
-    expect(f.reads[3]!.filters[0]!.since).toBeUndefined();
-    await collect(c.discover(browse({ until: now - 86400 })));
-    await collect(c.discover(browse({ until: now - 86400 })));
-    expect(f.reads.at(-1)!.filters[0]!.since).toBeUndefined();
+    expect(f.reads.filter(r => r.url === hub)).toHaveLength(2);
+    expect(f.reads.some(r => r.url === remote)).toBe(true);
+    expect(f.reads.every(r => r.filters.every(q => q.since === undefined))).toBe(true);
   });
 
   it('can read an offline snapshot without unconditionally following cached outboxes or explicit hints', async () => {
@@ -175,7 +171,7 @@ describe('incremental discovery', () => {
     const a = alice.sample('first');
     catalog.ingest(a);
     const { io, reads } = fakeRelay();
-    const c = client(io, { settings: { relays: [] }, catalog });
+    const c = client(io, { settings: { lookupRelays: [], relays: [] }, catalog });
     expect(ids(await collect(c.discover(browse())))).toEqual([a.id]);
     expect(reads).toEqual([]);
     c.close();
@@ -189,14 +185,14 @@ describe('outbox and curation', () => {
     const sample = bob.sample('solo');
     const f = fakeRelay({ [hub]: [alice.sign(relayList(alice.pk, { read: [], write: [remote] })), sample],
       [remote]: [alice.sign(follows(alice.pk, [bob.pk]))] });
-    const c = client(f.io, { owner: alice.pk, settings: { relays: [hub], maxRelays: 1 } });
+    const c = client(f.io, { owner: alice.pk, settings: { lookupRelays: [], relays: [hub], maxRelays: 1 } });
     expect(ids(await collect(c.discover(browse(), { sources: ['following'] })))).toEqual([sample.id]);
   });
 
   it('reads an account\u2019s Blossom list (10063) held only on its write relay, and reports which relays answered', async () => {
     const servers = alice.sign({ kind: kinds.servers, pubkey: alice.pk, created_at: now, content: '', tags: [['server', 'https://blossom.example']] });
     const f = fakeRelay({ [hub]: [alice.sign(relayList(alice.pk, { read: [], write: [remote] }))], [remote]: [servers] });
-    const c = client(f.io, { owner: alice.pk, settings: { relays: [hub] } });
+    const c = client(f.io, { owner: alice.pk, settings: { lookupRelays: [], relays: [hub] } });
     const trace = await collect(c.discover(authorInfo([alice.pk])));
     expect(ids(trace)).toContain(servers.id);
     const answered = trace.flatMap(x => x.type === 'relay' && x.phase === 'results' && x.outcome === 'eose' ? [x.relay] : []);
@@ -206,7 +202,7 @@ describe('outbox and curation', () => {
   it('lets a verified outbox replace bootstrap when limited to one relay', async () => {
     const item = bob.sample('sparse');
     const f = fakeRelay({ [hub]: [bob.sign(relayList(bob.pk, { read: [], write: [remote] }))], [remote]: [item] });
-    const c = client(f.io, { settings: { relays: [hub], maxRelays: 1 } });
+    const c = client(f.io, { settings: { lookupRelays: [], relays: [hub], maxRelays: 1 } });
     expect(ids(await collect(c.discover(browse({ authors: [bob.pk] }))))).toEqual([item.id]);
   });
 
@@ -214,7 +210,7 @@ describe('outbox and curation', () => {
     let started = 0;
     const io = fakeRelay().io;
     io.read = (_, filters) => { started += filters.length; return concat(of('EOSE'), NEVER); };
-    const c = client(io, { settings: { relays: [hub], maxRelays: 1 } });
+    const c = client(io, { settings: { lookupRelays: [], relays: [hub], maxRelays: 1 } });
     const filters = Array.from({ length: 41 }, (_, i) => ({ kinds: [33575], '#d': [String(i)] }));
     const sub = c.discover({ filters }, { live: true }).subscribe();
     expect(started).toBe(41);
@@ -224,7 +220,7 @@ describe('outbox and curation', () => {
   it('applies local text search to individually curated members', async () => {
     const kick = bob.sample('kick');
     const list = alice.sign(crate(alice.pk, 'chosen', 'Chosen', [coordinate(kick)]));
-    const c = client(fakeRelay().io, { settings: { relays: [], crates: [coordinate(list)] } });
+    const c = client(fakeRelay().io, { settings: { lookupRelays: [], relays: [], crates: [coordinate(list)] } });
     c.catalog.ingest(kick);
     c.catalog.ingest(list);
     expect(ids(await collect(c.discover(browse({ text: 'snare' }), { sources: ['curated'] })))).toEqual([]);
@@ -309,7 +305,7 @@ describe('outbox and curation', () => {
     const other = alice.sign(crate(alice.pk, 'unrelated', 'Unrelated', [coordinate(hidden)]));
     const featured = bob.sign(crate(bob.pk, 'week', 'Week', [version.id]));
     const f = fakeRelay({ [hub]: [picked, other, featured, hidden, member, version, manual] });
-    const c = client(f.io, { settings: { relays: [hub], crates: [coordinate(picked)], authors: [bob.pk], curators: [bob.pk] } });
+    const c = client(f.io, { settings: { lookupRelays: [], relays: [hub], crates: [coordinate(picked)], authors: [bob.pk], curators: [bob.pk] } });
     const results = await collect(c.discover(browse(), { sources: ['curated'] }));
     expect(new Set(ids(results))).toEqual(new Set([member.id, version.id, manual.id]));
     expect(c.trust()(bob.pk)).toBe(0.9);
@@ -329,7 +325,7 @@ describe('outbox and curation', () => {
   it('keeps arbitrary LAN hints opt-in, respects block lists, normalizes duplicates and accepts explicit ws', async () => {
     const local = 'ws://127.0.0.1:7777/', blocked = 'wss://bad.example/', bad = 'javascript:foo';
     const settings = new Settings(alice.pk);
-    settings.update({ relays: [hub, local, hub.slice(0, -1)], blockedRelays: [blocked] });
+    settings.update({ lookupRelays: [], relays: [hub, local, hub.slice(0, -1)], blockedRelays: [blocked] });
     const f = fakeRelay(), c = client(f.io, { settings });
     const q = { ...browse(), hints: ['ws://10.0.0.2', local, blocked, bad, 'wss://user:pass@bad.example'] };
     await collect(c.discover(q));
@@ -400,7 +396,7 @@ describe('outbox and curation', () => {
 
   it('never sends private reads outside the owner’s private relays or expands an empty source into public browsing', async () => {
     const f = fakeRelay();
-    const c = client(f.io, { owner: alice.pk, settings: { relays: [hub], privateRelays: [inbox] } });
+    const c = client(f.io, { owner: alice.pk, settings: { lookupRelays: [], relays: [hub], privateRelays: [inbox] } });
     await collect(c.discover({ filters: [{ kinds: [kinds.preferences], authors: [alice.pk] }], hints: [remote] }));
     expect(f.reads.map(r => r.url)).toEqual([inbox]);
     const draft = alice.sign({ kind: kinds.draft, pubkey: alice.pk, content: '', tags: [['d', 'draft'], ['k', '33575']], created_at: now });

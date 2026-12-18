@@ -65,7 +65,7 @@ export function fakeRelays(store: Record<string, NostrEvent[]> = {}) {
 }
 
 export function client(io: RelayIO, owner?: string) {
-  return new NostrClient({ ...(owner ? { owner } : {}), settings: { relays: [HUB] }, io });
+  return new NostrClient({ ...(owner ? { owner } : {}), settings: { lookupRelays: [], relays: [HUB] }, io });
 }
 
 /** Run until the predicate holds (real macrotasks). */

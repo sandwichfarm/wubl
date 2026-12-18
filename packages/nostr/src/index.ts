@@ -21,6 +21,6 @@ export * from './social.ts';
 export * from './context.ts';
 export { applesauce, type RelayIO, type Authenticate } from './network.ts';
 export { publicationSummary, type PublishResult, type PublishOptions } from './publish.ts';
-export type { DiscoveryOptions, FeedChange, Row } from './discovery.ts';
+export type { DiscoveryOptions, Coverage, FeedChange, Row } from './discovery.ts';
 export type { Source } from './routing.ts';
 export type { RelayProgress } from './scan.ts';

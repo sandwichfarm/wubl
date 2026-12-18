@@ -6,7 +6,7 @@
  */
 import {
   authorInfo, browse, byCoordinate, kinds, presetsFor, supportedImplementations,
-  type FeedChange, type NostrClient, type ParsedEvent, type Row,
+  type Coverage, type FeedChange, type NostrClient, type ParsedEvent, type Row,
 } from '@wubl/nostr';
 import { decode, naddrEncode, npubEncode } from 'nostr-tools/nip19';
 import type { Subscription } from 'rxjs';
@@ -53,9 +53,11 @@ export interface DiscoverRow {
 }
 
 export interface Progress {
-  /** People whose outboxes this source reads (follows, or follows + their follows); authors seen on GLOBAL. */
+  /** People whose outboxes this source reads: follows, or follows + their follows. */
   people: number;
-  /** Distinct write relays (kind 10002) of those people; on GLOBAL, the relays asked. */
+  /** People at least one of whose relays has answered. */
+  reached: number;
+  /** Relays asked so far. Groups of them are read in turn, so this grows until everyone is reached. */
   relays: number;
   answered: number;
   slow: number;
@@ -70,7 +72,6 @@ export interface FeedView {
   error: string | null;
 }
 
-const ANSWERED = new Set(['eose', 'closed', 'limited']);
 const shortNpub = (pk: string) => { try { const n = npubEncode(pk); return `${n.slice(0, 9)}…${n.slice(-4)}`; } catch { return pk.slice(0, 8); } };
 const latest = (events: ParsedEvent[]) => events.reduce<ParsedEvent | undefined>((a, b) => !a || b.event.created_at > a.event.created_at ? b : a, undefined);
 const str = (v: unknown, max = 64) => typeof v === 'string' && v.trim() && v.length <= 512 ? v.trim().slice(0, max) : undefined;
@@ -83,9 +84,19 @@ export function parseCoordinate(c: string): { kind: number; pubkey: string; d: s
 
 /** Read-only views of the catalogue: profiles, contact lists and write relays. */
 export class Directory {
-  constructor(private readonly client: NostrClient) {}
+  /** Views rebuild as relays answer. Look each list up once, until the catalogue gets a newer one. */
+  private readonly seen = new Map<string, ParsedEvent | undefined>();
+  private readonly sub: Subscription;
+  constructor(private readonly client: NostrClient) {
+    this.sub = client.catalog.changes$.subscribe((c) => {
+      this.seen.delete(c.type === 'put' ? `${c.entry.event.kind}:${c.entry.event.pubkey}` : c.key.replace(/:$/, ''));
+    });
+  }
+  close(): void { this.sub.unsubscribe(); this.seen.clear(); }
   private latest(kind: number, pubkey: string) {
-    return latest(this.client.catalog.query([{ kinds: [kind], authors: [pubkey] }]).filter((p) => p.event.pubkey === pubkey));
+    const key = `${kind}:${pubkey}`;
+    if (!this.seen.has(key)) this.seen.set(key, latest(this.client.catalog.query([{ kinds: [kind], authors: [pubkey] }]).filter((p) => p.event.pubkey === pubkey)));
+    return this.seen.get(key);
   }
   follows(pubkey: string): Set<string> {
     const f = this.latest(kinds.follows, pubkey);
@@ -159,15 +170,13 @@ export interface FeedOptions {
   live?: boolean;
   /** Called after changes; the UI batches these into one update per frame. */
   notify?: () => void;
-  /** A live feed counts as settled once no relay has reported for this long (default 1500 ms)... */
-  quietMs?: number;
-  /** ...or after this long at most (default: the client's request timeout). */
+  /** A live feed counts as settled once everyone was read, or after this long at most (default: the client's request timeout). */
   capMs?: number;
 }
 
 export class DiscoverFeed {
   readonly rows = new Map<string, Row>();
-  readonly outcomes = new Map<string, string>();
+  private coverage: Coverage | null = null;
   readonly dir: Directory;
   source: Source = 'following';
   kind: KindFilter = 'everything';
@@ -177,7 +186,6 @@ export class DiscoverFeed {
   error: string | null = null;
   done = false;
   private sub: Subscription | null = null;
-  private quiet: ReturnType<typeof setTimeout> | undefined;
   private cap: ReturnType<typeof setTimeout> | undefined;
   /** Trust graph and names, rebuilt only when the directory or a profile read brings something new. */
   private graph: TrustGraph | null = null;
@@ -195,7 +203,7 @@ export class DiscoverFeed {
   start(): void {
     this.stop();
     this.rows.clear();
-    this.outcomes.clear();
+    this.coverage = null;
     this.error = null;
     this.done = false;
     this.needsAccount = this.source !== 'global' && !this.o.owner;
@@ -205,7 +213,13 @@ export class DiscoverFeed {
     try { query = browse({ kinds: DISCOVER_KINDS, facets: this.facets.length ? this.facets : undefined, text: this.text || undefined }); }
     catch (e) { this.error = e instanceof Error ? e.message : String(e); this.done = true; this.o.notify?.(); return; }
     if (this.o.live) this.cap = setTimeout(() => this.settle(), this.o.capMs ?? this.o.client.settings.timeoutMs);
-    this.sub = this.o.client.discover(query, { sources: [this.source], live: this.o.live ?? false }).subscribe({
+    // GLOBAL is everything the other tabs find, plus strangers: your people's own relays are read there too.
+    const sources: Source[] = this.source === 'global' && this.o.owner ? ['global', 'network'] : [this.source];
+    this.sub = this.o.client.discover(query, { sources, live: this.o.live ?? false, coverage: (c) => {
+      this.coverage = c;
+      if (c.done && this.o.live) this.settle();
+      this.o.notify?.();
+    } }).subscribe({
       next: (c) => this.apply(c),
       error: (e: unknown) => { this.error = e instanceof Error ? e.message : String(e); this.done = true; this.o.notify?.(); },
       complete: () => { this.done = true; this.fetchProfiles(); this.o.notify?.(); },
@@ -216,13 +230,11 @@ export class DiscoverFeed {
   stop(): void {
     this.sub?.unsubscribe();
     this.sub = null;
-    clearTimeout(this.quiet);
     clearTimeout(this.cap);
   }
 
-  /** A live read never completes: it is settled when relays go quiet, or at the cap. */
+  /** A live read never completes: it is settled once every group of relays has been read, or at the cap. */
   private settle(): void {
-    clearTimeout(this.quiet);
     clearTimeout(this.cap);
     if (this.done) return;
     this.done = true;
@@ -232,16 +244,14 @@ export class DiscoverFeed {
 
   close(): void {
     this.stop();
+    this.dir.close();
     for (const s of this.profiles) s.unsubscribe();
     this.profiles = [];
   }
 
   apply(change: FeedChange): void {
-    if (change.type === 'relay') {
-      if (change.phase === 'results') this.outcomes.set(change.relay, change.outcome);
-      if (this.o.live && !this.done) { clearTimeout(this.quiet); this.quiet = setTimeout(() => this.settle(), this.o.quietMs ?? 1500); }
-    }
-    else if (change.type === 'remove') this.rows.delete(change.key);
+    if (change.type === 'relay') return;
+    if (change.type === 'remove') this.rows.delete(change.key);
     else this.rows.set(change.row.key, change.row);
     this.o.notify?.();
   }
@@ -302,19 +312,13 @@ export class DiscoverFeed {
     }
     const rows = all.filter((r) => this.kind === 'everything' || r.group === this.kind)
       .sort((a, b) => graph.rank(b.pubkey) - graph.rank(a.pubkey) || b.score - a.score || b.createdAt - a.createdAt || a.slot - b.slot);
-    return { rows, counts, progress: this.progress(graph, all), needsAccount: this.needsAccount, error: this.error };
+    return { rows, counts, progress: this.progress(), needsAccount: this.needsAccount, error: this.error };
   }
 
-  private progress(graph: TrustGraph, rows: DiscoverRow[]): Progress {
-    const people = this.source === 'following' ? [...graph.follows]
-      : this.source === 'network' ? [...new Set([...graph.follows, ...graph.hops.keys()])]
-        : [...new Set(rows.map((r) => r.pubkey))];
-    const outbox = new Set(this.source === 'global' ? [] : people.flatMap((p) => this.dir.writeRelays(p)));
-    let answered = 0, failed = 0;
-    for (const o of this.outcomes.values()) if (ANSWERED.has(o)) answered++; else failed++;
-    const relays = Math.max(outbox.size, this.outcomes.size);
+  private progress(): Progress {
+    const { people = 0, reached = 0, relays = 0, answered = 0 } = this.coverage ?? {};
     // Settled: every relay that hasn't answered by now counts as slow.
-    return { people: people.length, relays, answered, slow: this.done ? relays - answered : failed, done: this.done };
+    return { people, reached, relays, answered, slow: this.done ? relays - answered : 0, done: this.done };
   }
 }
 
@@ -363,7 +367,7 @@ export function watchDetail(client: NostrClient, row: DiscoverRow, owner: string
   const subs: Subscription[] = [];
   const coordinate = parseCoordinate(row.key) ? row.key : null;
   if (coordinate) {
-    subs.push(client.discover(byCoordinate(coordinate), { refresh: true }).subscribe({
+    subs.push(client.discover(byCoordinate(coordinate)).subscribe({
       next: (c) => {
         if (c.type !== 'relay' || c.phase !== 'results' || c.received <= 0) return;
         // "n of their m relays": count a sighting only on the author's own write relays, when they have a list.
@@ -403,7 +407,7 @@ export function watchDetail(client: NostrClient, row: DiscoverRow, owner: string
     }));
   }
   emit();
-  return () => subs.forEach((s) => s.unsubscribe());
+  return () => { dir.close(); subs.forEach((s) => s.unsubscribe()); };
 }
 
 // ---------------------------------------------------------------- actions

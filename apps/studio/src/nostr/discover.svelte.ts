@@ -16,7 +16,7 @@ export const toggleDiscover = () => { discoverUi.open = !discoverUi.open; };
 type Core = typeof import('./discover.ts');
 const EMPTY: FeedView = {
   rows: [], counts: { everything: 0, modules: 0, presets: 0, songs: 0, samples: 0, clips: 0, packs: 0 },
-  progress: { people: 0, relays: 0, answered: 0, slow: 0, done: false }, needsAccount: false, error: null,
+  progress: { people: 0, reached: 0, relays: 0, answered: 0, slow: 0, done: false }, needsAccount: false, error: null,
 };
 
 export class DiscoverModel {

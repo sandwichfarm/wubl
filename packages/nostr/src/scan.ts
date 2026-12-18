@@ -1,13 +1,14 @@
-import { LRU, matchFilter } from 'applesauce-core/helpers';
+import { matchFilter, type ProfilePointer } from 'applesauce-core/helpers';
 import { Observable, Subscription, TimeoutError, from, mergeMap, takeWhile } from 'rxjs';
+import type { RelayLiveness } from 'applesauce-relay';
 import type { Catalog } from './catalog.ts';
 import { readRelay, type RelayIO, type RelayJob } from './network.ts';
 import type { ParsedEvent } from './parse.ts';
 import { batches } from './queries.ts';
 import { planMigration, type PendingMigration } from './migration.ts';
-import { relayPolicy, type Lookup } from './routing.ts';
+import { listRelays, lookupFilters, maxListed, relayPolicy, type Lookup } from './routing.ts';
 import type { NostrSettings } from './settings.ts';
-import { kinds, nowSeconds, type Filter } from './wire.ts';
+import { kinds, type Filter } from './wire.ts';
 
 export interface RelayProgress {
   type: 'relay';
@@ -28,29 +29,15 @@ export interface Session {
   catalog: Catalog;
   settings: NostrSettings;
   owner?: string;
+  /** Shared by every read of one client, so a relay found dead is not given a slot by the next one. */
+  liveness?: RelayLiveness;
   legacy?: (plan: PendingMigration) => void;
 }
 
-/** Cursors belong to a relay and an exact query. Never advance on partial answers or from an event's untrusted clock. */
-export class Cursors {
-  private readonly reads = new LRU<number>(1024);
-  resume(url: string, filters: Filter[]) {
-    const key = JSON.stringify([url, filters]);
-    const since = this.reads.get(key);
-    const started = nowSeconds();
-    return {
-      filters: since ? filters.map(f => f.until !== undefined ? f : { ...f, since: Math.max(f.since ?? 0, since) }) : filters,
-      commit: () => this.reads.set(key, started - 60),
-    };
-  }
-}
-
 /** An EOSE, authentication error, or connection loss on one relay never terminates another. */
-export function scan(session: Session, job: RelayJob, phase: RelayProgress['phase'], cursors?: Cursors) {
+export function scan(session: Session, job: RelayJob, phase: RelayProgress['phase']) {
   return new Observable<Hit | RelayProgress>(output => {
-    const { url, filters, live } = job;
-    const cursor = cursors?.resume(url, filters);
-    const request = cursor?.filters ?? filters;
+    const { url, filters: request, live } = job;
     let received = 0, rejected = 0;
     let remaining = session.settings.maxEventsPerRequest;
     let limited = false, windowStart: number | undefined;
@@ -71,11 +58,14 @@ export function scan(session: Session, job: RelayJob, phase: RelayProgress['phas
       limited = remaining-- <= 0;
       return !limited;
     };
+    let settled = false;
     const status = (outcome: RelayProgress['outcome']) => {
-      if (outcome === 'eose' && !rejected && filters.every(f => !f.limit || received < f.limit)) cursor?.commit();
+      if (!settled) { settled = true; job.settled?.(outcome === 'eose' || outcome === 'limited'); }
+      if (outcome === 'failed' || outcome === 'timeout') session.liveness?.recordFailure(url);
+      else session.liveness?.recordSuccess(url);
       output.next({ type: 'relay', phase, relay: url, outcome, received, rejected });
     };
-    return readRelay(session.io, { ...job, filters: request }, session.settings.timeoutMs).pipe(takeWhile(withinBudget)).subscribe({
+    return readRelay(session.io, job, session.settings.timeoutMs).pipe(takeWhile(withinBudget)).subscribe({
       next(raw) {
         if (raw === 'EOSE') { status('eose'); return; }
         received++;
@@ -118,6 +108,9 @@ export class Requests {
     }
   }
 
+  /** A relay that went away may be asked the same again. */
+  forget(url: string) { this.urls.delete(url); }
+
   add(url: string, filters: Filter[], live = false): RelayJob[] {
     if (!filters.length) return [];
     if (!this.urls.has(url) && this.urls.size >= this.max) return [];
@@ -140,7 +133,7 @@ export class Requests {
   }
 }
 
-export function relayJobs(session: Session, jobs: RelayJob[], phase: RelayProgress['phase'], cursors?: Cursors) {
+export function relayJobs(session: Session, jobs: RelayJob[], phase: RelayProgress['phase']) {
   // Two catch-up requests per relay. After EOSE a live subscription keeps forwarding new events
   // without holding a slot. One slow host cannot starve the rest of the pool.
   const queues = new Map<string, RelayJob[]>();
@@ -163,7 +156,7 @@ export function relayJobs(session: Session, jobs: RelayJob[], phase: RelayProgre
           pending--;
           pump();
         };
-        output.add(scan(session, job, phase, cursors).subscribe({
+        output.add(scan(session, job, phase).subscribe({
           next(message) {
             output.next(message);
             if (message.type === 'relay') release();
@@ -188,21 +181,26 @@ export function relayJobs(session: Session, jobs: RelayJob[], phase: RelayProgre
 export function plans<T>(session: Session, project: (lookup: Lookup) => T, progress?: (p: RelayProgress) => void) {
   return new Observable<T>(output => {
     const { catalog, settings, owner } = session;
-    const allowed = relayPolicy(settings);
+    const allowed = relayPolicy(settings), listed = relayPolicy(settings, maxListed);
     // A configured bootstrap set must not consume the slots for learned contact-list outboxes.
-    const maxDirectory = allowed(settings.relays).length + settings.maxRelays;
+    const lookups = allowed(settings.lookupRelays);
+    const maxDirectory = allowed(settings.relays).length + lookups.length + settings.maxRelays;
     const requests = new Requests(maxDirectory);
     const tasks = new Subscription();
     const seen = new Map<string, string>();
     let active = 0;
     let scheduled = false;
+    let cost = 0;
     const refresh = () => {
       if (scheduled || output.closed) return;
       scheduled = true;
       const timer = setTimeout(() => {
         scheduled = false;
+        const started = performance.now();
         try { plan(); } catch (e) { output.error(e); }
-      }, 8);
+        cost = performance.now() - started;
+        // A large graph takes longer to plan. Spend at most a fifth of the time on it while lists pour in.
+      }, Math.max(8, Math.min(1000, cost * 4)));
       tasks.add(() => clearTimeout(timer));
     };
     const plan = () => {
@@ -218,13 +216,15 @@ export function plans<T>(session: Session, project: (lookup: Lookup) => T, progr
       if (output.closed) return;
       const routes = new Map<string, Filter[]>();
       const add = (urls: string[], group: Filter[]) => {
-        for (const url of allowed(urls)) {
+        if (!group.length) return;
+        for (const url of listed(urls)) {
           if (!routes.has(url) && routes.size >= maxDirectory) continue;
           if (!routes.has(url)) routes.set(url, []);
           routes.get(url)!.push(...group);
         }
       };
       add(settings.relays, filters);
+      add(lookups, lookupFilters(filters));
       // A contact list or curator's crate may exist only on its author's write relays.
       const authors = new Set(filters.flatMap(f => f.authors ?? []));
       if (filters.length && owner) authors.add(owner);
@@ -233,16 +233,19 @@ export function plans<T>(session: Session, project: (lookup: Lookup) => T, progr
           ({ authors: group, kinds: [kinds.relays] }));
         const requested = new Set(filters.flatMap(f => f.kinds?.includes(kinds.relays) ? f.authors ?? [] : []));
         const missing = relayFilters.flatMap(f => f.authors).filter(pk => !requested.has(pk));
-        if (missing.length) add(settings.relays, batches(missing).map(authors => ({ authors, kinds: [kinds.relays] })));
-        const lists = catalog.query(relayFilters);
-        for (const { data, event } of lists) {
-          if (data.family !== 'relays') continue;
-          const own = filters.filter(f => f.authors?.includes(event.pubkey) && !f.kinds?.includes(kinds.relays))
-            .map(f => ({ ...f, authors: [event.pubkey] }));
-          if (own.length) add(data.write, own);
+        if (missing.length) add([...settings.relays, ...lookups], batches(missing).map(authors => ({ authors, kinds: [kinds.relays] })));
+        const pointers: ProfilePointer[] = catalog.query(relayFilters).flatMap(({ data, event }) =>
+          data.family === 'relays' ? [{ pubkey: event.pubkey, relays: listed(data.write) }] : []);
+        const wanted = new Map<string, Filter[]>();
+        for (const f of filters) if (!f.kinds?.includes(kinds.relays)) for (const pk of f.authors ?? []) {
+          if (!wanted.has(pk)) wanted.set(pk, []);
+          wanted.get(pk)!.push({ ...f, authors: [pk] });
         }
+        for (const p of listRelays(pointers.filter(p => wanted.has(p.pubkey)), owner, settings.maxRelays))
+          add(p.relays ?? [], wanted.get(p.pubkey)!);
       }
-      const jobs = Array.from(routes).flatMap(([url, fs]) => requests.add(url, fs));
+      const jobs = Array.from(routes).flatMap(([url, fs]) => requests.add(url, fs))
+        .map(job => ({ ...job, answerMs: Math.min(settings.timeoutMs, 10_000) }));
       if (!jobs.length) {
         if (!active && !scheduled) output.complete();
         return;

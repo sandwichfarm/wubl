@@ -213,10 +213,10 @@
       {/each}
     </div>
     <label class="search"><span class="sr">Search</span><input bind:this={search} value={m.text} oninput={(e) => m.setText(e.currentTarget.value)} placeholder="search modules, presets, songs, samples" data-nostr-discover-search /></label>
-    <span class="prog" data-nostr-discover-progress data-people={p.people} data-relays={p.relays} data-answered={p.answered} data-slow={p.slow} data-done={p.done}>
-      {#if m.source === 'global'}{p.relays} RELAYS{:else}{p.people} PEOPLE · <b>{p.relays} OUTBOX RELAYS</b>{/if} · {p.answered} ANSWERED{#if p.slow} · {p.slow} SLOW{/if}
+    <span class="prog" data-nostr-discover-progress data-people={p.people} data-reached={p.reached} data-relays={p.relays} data-answered={p.answered} data-slow={p.slow} data-done={p.done}>
+      {#if p.people}<b>{p.reached}</b> OF {p.people} PEOPLE · {/if}{p.relays} RELAYS · {p.answered} ANSWERED{#if p.slow} · {p.slow} SLOW{/if}
     </span>
-    <span class="dot" class:busy={!p.done} title={p.done ? 'every relay answered or timed out' : 'still asking relays'}></span>
+    <span class="dot" class:busy={!p.done} title={p.done ? 'everyone within reach has been read' : 'still going through relays, a group at a time'}></span>
     <button class="x" aria-label="Close" onclick={closeDiscover}>✕</button>
   </div>
 
@@ -241,8 +241,8 @@
         </div>
       </div>
       <div class="col how"><span class="lb">How {m.source === 'global' ? 'GLOBAL' : 'FOLLOWS'} works</span>
-        {#if m.source === 'global'}Reads the wubl relay set; no account needed. Trust still marks people you follow.
-        {:else}Reads your follow list, then each person's own write relays (their outbox, kind 10002), so nothing depends on one big relay. +THEIR FOLLOWS widens to two hops, ranked by how many of your follows follow them.{/if}
+        {#if m.source === 'global'}Reads the wubl relay set. Signed in, also your own relays and those of the people you follow.
+        {:else}Reads your follow list, then each person's own write relays (their outbox, kind 10002), a group at a time until everyone is read. +THEIR FOLLOWS widens to two hops, ranked by how many of your follows follow them.{/if}
       </div>
     </aside>
 
