@@ -98,9 +98,9 @@ export type RenderWhat = readonly { row: number; bars: number }[] | { readonly s
  * block already asked for is still owed, so a render that goes on is the same, bit for bit. Called with what it waits
  * on, and with null once it goes on. Without it a quiet module fails the render (a freeze, an agent's bounce).
  */
-export interface RenderOpts { readonly isolate?: ReadonlySet<number>; readonly onWait?: (w: RenderWait | null) => void }
+export interface RenderOpts { readonly isolate?: ReadonlySet<number>; readonly onWait?: (w: RenderWait | null) => void; /** Fail as soon as a module the song uses cannot run, instead of rendering without it. */ readonly whole?: boolean }
 /** What an export says besides its files: what it waits on, and the modules it had to go without. */
-export interface ExportOpts { readonly onWait?: (w: RenderWait | null) => void; readonly onMissing?: (m: readonly SkippedModule[]) => void }
+export interface ExportOpts { readonly onWait?: (w: RenderWait | null) => void; readonly onMissing?: (m: readonly SkippedModule[]) => void; /** Export even when a module cannot run, without its sound; otherwise that fails the export. */ readonly allowMissing?: boolean }
 
 export type DeviceStatus = 'loading' | 'streaming' | 'starved' | 'stopped';
 
@@ -267,6 +267,8 @@ export class Studio {
   private renderWatch: RenderWatch | null = null;
   /** The module a render was held on when it was given up: the next render reloads it first. */
   private stuck: string | null = null;
+  /** While exporting: a module that cannot run ends the render (see RenderOpts.whole). */
+  private renderWhole = false;
   private renderSeq = 0;
   /** The id of the render running now, or of the last one. */
   renderId = '';
@@ -841,6 +843,10 @@ export class Studio {
     const why: SkippedModule['why'] = !s ? 'not loaded' : s.info.status === 'stopped' ? 'stopped' : 'not ready';
     const error = s?.info.error ?? f?.error;
     this.renderSkipped.set(id, { id, kind, track, slot, why, ...(error ? { error } : {}) });
+    if (this.renderWhole) {
+      const name = s?.info.hello?.name ?? f?.hello?.name ?? kind;
+      this.exportAbort ??= { message: `${name} on ${chainLabel(track)} could not run; nothing was saved`, error: 'module_not_ready', retryable: true, module: s ? this.moduleRef(s) : { id, name, kind, where: chainLabel(track), chain: slot, instance: 'live' } };
+    }
   }
 
   private watchdog(now: number): void {
@@ -1746,7 +1752,7 @@ export class Studio {
     return this.offline(what, tailSeconds, onProgress, outs.map((only) => ({ only, tap: 'master' as const })), (r) => {
       if (r.skipped.length) opts.onMissing?.(r.skipped);
       return r.pcm.map((out) => new Blob([encodeWav(out, SAMPLE_RATE, 's16').buffer as ArrayBuffer], { type: 'audio/wav' }));
-    }, opts.onWait ? { onWait: opts.onWait } : {});
+    }, { whole: !opts.allowMissing, ...(opts.onWait ? { onWait: opts.onWait } : {}) });
   }
 
   /**
@@ -1781,6 +1787,7 @@ export class Studio {
     const done = new Promise<void>((r) => { release = r; });
     this.held = { from: null, states: new Map(), done, release };
     this.renderOnly = only;
+    this.renderWhole = opts.whole ?? false;
     this.renderId = `render_${++this.renderSeq}`;
     this.renderSkipped = new Map();
     this.renderReports = new Map();
@@ -1882,17 +1889,6 @@ export class Studio {
       const who = s ? `; waiting longest on ${s.info.hello?.name ?? s.info.kind} on ${chainLabel(s.info.track)}` : '';
       return fail('render_timeout', stage, `a module stopped answering during the render (no block back from any module for ${Math.round(watch.stallMs / 1000)} s${who})`, true, s ? this.moduleRef(s) : undefined);
     };
-    // Checked on every wait. A stall fails the render, or holds it (onWait) until the module answers or it is cancelled.
-    let waiting = false;
-    const checkStall = (stage: RenderStage): void => {
-      const quiet = watch.stalled(performance.now());
-      if (quiet && !onWait) throw stalled(stage);
-      if (quiet === waiting) return;
-      waiting = quiet;
-      const s = quiet ? this.slowestSession() : null;
-      this.stuck = s?.info.instanceId ?? null;
-      onWait?.(quiet ? { ...(s ? { module: this.moduleRef(s) } : {}), at_seconds: Math.min(total, flushed * BLOCK) / SAMPLE_RATE, of_seconds: total / SAMPLE_RATE } : null);
-    };
     await this.freshDevices(INIT_MS, only);
     if (this.exportAbort) throw aborted('initialising');
     // An isolated render (a freeze) stands in for its chains: every module of them must be running, or nothing renders.
@@ -1934,6 +1930,17 @@ export class Studio {
       : frameAt({ tick0: 0, frame0: base, bpm: project.bpm }, bars * TICKS_PER_BAR, SAMPLE_RATE);
     total = songEnd - base + Math.round(tailSeconds * SAMPLE_RATE);
     const blocks = Math.ceil(total / BLOCK);
+    // Checked on every wait. A stall fails the render, or holds it (onWait) until the module answers or it is cancelled.
+    let waiting = false;
+    const checkStall = (stage: RenderStage): void => {
+      const quiet = watch.stalled(performance.now());
+      if (quiet && !onWait) throw stalled(stage);
+      if (quiet === waiting) return;
+      waiting = quiet;
+      const s = quiet ? this.slowestSession() : null;
+      this.stuck = s?.info.instanceId ?? null;
+      onWait?.(quiet ? { ...(s ? { module: this.moduleRef(s) } : {}), at_seconds: Math.min(songEnd - base, flushed * BLOCK) / SAMPLE_RATE, of_seconds: (songEnd - base) / SAMPLE_RATE } : null);
+    };
     const bufs = outs.map(() => new Float32Array(blocks * BLOCK * 2));
     const gains = projectGains(project).rings;
     const master = dbToGain(project.masterVolume ?? 0);

@@ -89,6 +89,7 @@
         <span class="dim note" title="The file has the song as it was when the export started. Changes you make meanwhile are kept, and heard once it ends.">You can keep editing · no playback until it ends</span>
       {:else}
         {#if job.stage === 'failed' || lacking.length}<button class="light" onclick={() => void exportJobs.retry(store)} data-export-retry>RETRY</button>{/if}
+        {#if job.lacksModule}<button class="btn" title="The file will lack that module's sound" onclick={() => void exportJobs.retry(store, true)} data-export-without>EXPORT WITHOUT IT</button>{/if}
         <button class={job.stage === 'failed' || lacking.length ? 'btn' : 'light'} onclick={() => exportJobs.hide()} data-export-close>CLOSE</button>
         <button class="btn" onclick={() => exportJobs.again()} data-export-again>{job.stage === 'failed' ? 'OPTIONS' : 'EXPORT ANOTHER'}</button>
       {/if}

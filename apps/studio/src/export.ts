@@ -14,7 +14,7 @@ import { chainLabel, RenderError, SAMPLE_RATE, type RenderWait, type SkippedModu
 export type ExportWhat = 'song' | 'scene' | 'loop' | 'scenes';
 export type ExportAs = 'mix' | 'stems' | 'mix+stems';
 export const TAILS = [0, 2, 4] as const;
-export interface ExportOptions { readonly what: ExportWhat; readonly as: ExportAs; readonly tail: number; /** 0-based tracks for stems; default every track with an instrument. */ readonly tracks?: readonly number[] }
+export interface ExportOptions { readonly what: ExportWhat; readonly as: ExportAs; readonly tail: number; /** 0-based tracks for stems; default every track with an instrument. */ readonly tracks?: readonly number[]; /** Export without the modules that cannot run, instead of failing. */ readonly allowMissing?: boolean }
 export interface ExportHooks {
   readonly onProgress?: (x: number) => void;
   /** Files already handed to the browser, as they go. */
@@ -23,7 +23,7 @@ export interface ExportHooks {
   readonly signal?: AbortSignal;
   /** A module went quiet: the render holds where it is, and goes on (null) once the module answers. Without this it fails. */
   readonly onWait?: (w: RenderWait | null) => void;
-  /** Modules that could not run: the files are saved, but without their sound. */
+  /** With `allowMissing`: the modules that could not run. The files are saved without their sound. */
   readonly onMissing?: (names: readonly string[]) => void;
 }
 /** "bow on track 5", as a person would look for it. */
@@ -105,7 +105,7 @@ export async function render(store: Store, o: ExportOptions, hooks: ExportHooks 
       if (signal?.aborted) stop();
     };
     // Stems (and the mix) come from one render.
-    const opts = { ...(hooks.onWait ? { onWait: hooks.onWait } : {}), onMissing: (m: readonly SkippedModule[]) => hooks.onMissing?.(m.map(missingName)) };
+    const opts = { ...(o.allowMissing ? { allowMissing: true } : {}), ...(hooks.onWait ? { onWait: hooks.onWait } : {}), onMissing: (m: readonly SkippedModule[]) => hooks.onMissing?.(m.map(missingName)) };
     const blobs = o.as === 'mix' ? [await store.studio.exportWav(job, tail, progress, opts)] : await store.studio.exportStems(job, tail, tracks, progress, o.as === 'mix+stems', opts);
     if (signal?.aborted) throw new ExportCancelled();
     return list.map((f, i) => ({ ...f, blob: blobs[i]! }));

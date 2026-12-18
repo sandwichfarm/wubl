@@ -1,7 +1,8 @@
 // Headless check that an export never passes off a broken render as a good one. Faults are put into the running studio:
 // the render's transport is stopped partway (how a six-minute song came out silent from 3:56), a module holds back its
 // blocks for longer than the stall time and then answers (the export waits, then finishes with identical bytes), a
-// module never answers (START OVER restarts it and the file is identical), and a module that cannot run (named).
+// module never answers (START OVER restarts it and the file is identical), and a module that cannot run
+// (nothing is saved unless EXPORT WITHOUT IT is chosen).
 //
 //   node tests/e2e/export-failure.mjs      (expects apps/studio/dist to be built)
 //   WUBL_SHOTS=1 WUBL_SHOT_DIR=… also writes export-*.png there
@@ -110,10 +111,17 @@ try {
     s.autoRecover = () => {};
     s.stopDevice(d, 'a test stopped it');
   });
+  const had = downloads.length;
   await start();
+  await stage('failed');
+  const cannot = await win.locator('[role="alert"]').innerText();
+  check('a module that cannot run fails the export and is named', /on track 1 could not run/.test(cannot), cannot);
+  check('nothing was saved without it', downloads.length === had && /NOT SAVED/.test(await win.innerText()));
+  await shot('module');
+  await page.locator('[data-export-without]').click();
   await stage('done');
   const missing = await page.locator('[data-export-missing]').innerText().catch(() => '');
-  check('a module that could not run is named, and the export is INCOMPLETE', /on track 1/.test(missing) && /INCOMPLETE/.test(await win.innerText()), missing);
+  check('EXPORT WITHOUT IT saves the rest and says INCOMPLETE', /on track 1/.test(missing) && /INCOMPLETE/.test(await win.innerText()), missing);
   await shot('incomplete');
   await ev(() => { const s = window.__wubl.studio; s.recover = window.__recover; delete s.autoRecover; });
   await page.locator('[data-export-retry]').click();

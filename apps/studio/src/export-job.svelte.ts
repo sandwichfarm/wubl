@@ -4,7 +4,7 @@
  */
 import { exportAndDownload, ExportCancelled, fileList, type ExportOptions } from './export.ts';
 import type { Store } from './state.svelte.ts';
-import type { RenderWait } from './audio/studio.ts';
+import { RenderError, type RenderWait } from './audio/studio.ts';
 
 export type ExportStage = 'rendering' | 'saving' | 'done' | 'cancelled' | 'failed';
 export interface ExportJob {
@@ -22,7 +22,9 @@ export interface ExportJob {
   readonly error?: string;
   /** Held on a module that has gone quiet; the render goes on by itself when it answers. */
   readonly waiting?: RenderWait | null;
-  /** Modules that could not run: the files lack their sound. */
+  /** It failed because a module could not run: it can be exported without that module. */
+  readonly lacksModule?: boolean;
+  /** Modules that could not run: the files lack their sound, as was asked. */
   readonly missing?: readonly string[];
 }
 
@@ -56,9 +58,9 @@ class ExportJobs {
   }
 
   /** The same export again, from the start. One still held on a module is given up first; that module is started afresh. */
-  async retry(store: Store): Promise<void> {
-    const options = this.job?.options;
-    if (!options || this.job?.stopping) return;
+  async retry(store: Store, allowMissing = false): Promise<void> {
+    if (!this.job || this.job.stopping) return;
+    const options = { ...this.job.options, allowMissing };
     if (this.active) { this.cancel(); await this.run; }
     await this.start(store, options);
   }
@@ -92,7 +94,7 @@ class ExportJobs {
     } catch (e) {
       const cancelled = e instanceof ExportCancelled;
       const error = e instanceof Error ? e.message : String(e);
-      this.patch({ stage: cancelled ? 'cancelled' : 'failed', stopping: false, waiting: null, endedAt: Date.now(), ...(cancelled ? {} : { error }) });
+      this.patch({ stage: cancelled ? 'cancelled' : 'failed', stopping: false, waiting: null, endedAt: Date.now(), ...(cancelled ? {} : { error, lacksModule: e instanceof RenderError && e.diagnostic.error === 'module_not_ready' }) });
       store.flash(cancelled ? 'export cancelled' : `export failed: ${error}`);
       // Cancelled: the options again, as they were. Hidden: nothing left to show.
       if (cancelled && !this.job?.saved) this.job = null;
