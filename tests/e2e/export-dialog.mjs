@@ -1,4 +1,4 @@
-// Headless check that the EXPORT dialog (⌘E) fits the window however many tracks the song has: with a full song (64 tracks)
+// Headless check that the EXPORT dialog (⌘E) fits the window however many tracks the song has: with a full song
 // the dialog stops at the window's bottom edge, the track list scrolls, and the EXPORT button stays on screen
 // and exports. Checked at a laptop-sized window and at the studio's minimum (1180 × 600). Never opens a visible window.
 //
@@ -8,6 +8,7 @@ import { spawn } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { RING_TRACKS as TRACKS } from '../../packages/engine/src/mix.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const shots = process.env.WUBL_SHOTS === '1' ? join(root, 'docs/screenshots') : null;
@@ -16,7 +17,6 @@ const PORT = process.env.WUBL_PORT ?? '4317';
 const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview', ...(process.env.WUBL_PORT ? ['--port', PORT, '--strictPort'] : [])], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
 let failures = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; };
-const TRACKS = 64; // MAX_TRACKS
 
 try {
   const url = `http://127.0.0.1:${PORT}/`;

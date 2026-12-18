@@ -8,6 +8,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { MASTER_RING, RING_TRACKS as RETURN_A } from '../../packages/engine/src/mix.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const out = join(root, 'docs/mixer');
@@ -31,7 +32,7 @@ try {
   await page.waitForFunction(() => window.__wubl?.devices.length >= 7 && window.__wubl.devices.every((d) => d.status === 'streaming'), null, { timeout: 20000 });
   const ev = (fn, arg) => page.evaluate(fn, arg);
 
-  await ev(() => {
+  await ev(([returnA, master]) => {
     const s = window.__wubl;
     s.usePreset('MIX');
     s.renameTrack(0, 'LATE TRAM KEYS');
@@ -42,11 +43,11 @@ try {
     s.addModuleAt('fx-delay', { track: 2, slot: 1 });
     s.setSend(0, 0, { db: -8 }); s.setSend(2, 1, { db: -4, pre: true });
     s.addReturn();
-    s.addModuleAt('fx-reverb', { track: 32, slot: 0 });
-    s.addModuleAt('fx-squash', { track: 40, slot: 0 });
+    s.addModuleAt('fx-reverb', { track: returnA, slot: 0 });
+    s.addModuleAt('fx-squash', { track: master, slot: 0 });
     const g = s.addTrack({ group: true, name: 'DRUM BUS GROUP' });
     if (g != null) s.renameTrack(g, 'DRUM BUS GRP');
-  });
+  }, [RETURN_A, MASTER_RING]);
   await page.waitForTimeout(1500);
 
   // Every strip's rows start at the same height: header, chain, out, sends, pan, fader, value, buttons.
