@@ -271,7 +271,7 @@
   .chip.on .c { color: var(--line2); }
   .chip.clear { border-style: dashed; color: var(--muted); }
   .ns { white-space: nowrap; font-weight: 700; }
-  .tag { border: 1px solid var(--muted); border-radius: 2px; padding: 1px 5px; font-size: 9px; letter-spacing: 0.08em; color: var(--soft); }
+  .tag { border: 1px solid var(--muted); border-radius: 2px; padding: 1px 5px; font-size: 9px; letter-spacing: 0.08em; margin-left: 8px; color: var(--soft); }
   .cp { padding: 2px 6px; }
   .table { flex: 1; min-height: 0; overflow: auto; }
   table { border-collapse: collapse; width: 100%; }
