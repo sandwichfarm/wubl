@@ -93,10 +93,11 @@ export function toChat(turns: readonly Turn[], ok: Accepts = ALL): ChatMessage[]
 }
 
 /**
- * OpenAI Responses (ChatGPT plan): the whole history as input items, every time (nothing is stored server side).
- * Calls carry wubl's tool namespace. Media rides in a user message after the outputs; this route takes no audio.
+ * OpenAI Responses (ChatGPT plan, and audio on an API key): the whole history as input items, every time (nothing is stored server side).
+ * Calls carry wubl's tool namespace. Media rides in a user message after the outputs. Audio goes only
+ * where `ok` says so: the plan takes none.
  */
-export function toResponses(turns: readonly Turn[], namespace = 'wubl'): InputItem[] {
+export function toResponses(turns: readonly Turn[], ok: Accepts = { image: true, audio: false }, namespace = 'wubl'): InputItem[] {
   const out: InputItem[] = [];
   const last = lastToolTurn(turns);
   for (const t of turns) {
@@ -108,9 +109,11 @@ export function toResponses(turns: readonly Turn[], namespace = 'wubl'): InputIt
         type: 'message', role: 'user',
         content: [
           { type: 'input_text', text: `Attached by the tools above: ${media.map((m) => m.caption ?? m.type).join('; ')}` },
-          ...media.map((m) => (m.type === 'image'
-            ? { type: 'input_image' as const, image_url: `data:${m.mime};base64,${m.data}` }
-            : { type: 'input_text' as const, text: `(${m.caption ?? 'audio'}: not sent, this route takes no audio)` })),
+          ...media.map((m) => (ok[m.type]
+            ? m.type === 'image'
+              ? { type: 'input_image' as const, image_url: `data:${m.mime};base64,${m.data}` }
+              : { type: 'input_audio' as const, audio_url: `data:${m.mime};base64,${m.data}` }
+            : m.type === 'image' ? { type: 'input_text' as const, text: withheldNote('image', m.caption) } : { type: 'input_text' as const, text: `(${m.caption ?? 'audio'}: not sent, this route takes no audio)` })),
         ],
       });
     } else {

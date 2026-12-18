@@ -3,7 +3,7 @@
  * `POST https://api.openai.com/v1/responses` with the plan's OAuth access token, `store: false` and `stream: true`
  * on every request, the whole history resent in `input` each time (no `previous_response_id`), the system prompt in
  * `instructions`, and wubl's tools as function tools grouped in one namespace. No hosted tools. A turn counts only
- * when `response.completed` arrives.
+ * when `response.completed` arrives. An OpenAI API key uses it too, for a request that carries audio (claude.ts).
  */
 import type { JsonSchema } from './tools.ts';
 import { API, planFetch } from './chatgpt.ts';
@@ -34,7 +34,7 @@ export const PLAN_CODES: Record<string, number> = {
 };
 
 export type InputItem =
-  | { type: 'message'; role: 'user'; content: ({ type: 'input_text'; text: string } | { type: 'input_image'; image_url: string })[] }
+  | { type: 'message'; role: 'user'; content: ({ type: 'input_text'; text: string } | { type: 'input_image'; image_url: string } | { type: 'input_audio'; audio_url: string })[] }
   | { type: 'message'; role: 'assistant'; content: { type: 'output_text'; text: string }[] }
   | { type: 'function_call'; call_id: string; name: string; namespace: string; arguments: string }
   | { type: 'function_call_output'; call_id: string; output: string };

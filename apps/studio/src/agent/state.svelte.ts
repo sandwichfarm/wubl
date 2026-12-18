@@ -163,22 +163,25 @@ export class AgentPanel {
   }
 
   /**
-   * OpenRouter's model list is public: read what it says about the models in use when not known yet. Runs at start,
+   * OpenRouter's model list is public: read what it says about the models in use, once per visit even when known from
+   * an earlier one (a model can gain audio, and a "latest" alias can move to another model). Runs at start,
    * after a connection is saved, and while a form shows a model it doesn't know (`extra`), so a model picked after
    * the app started isn't left "not known to make sound".
    */
   private learning: Promise<void> | null = null;
   private readonly asked = new Set<string>();
+  /** Endpoints whose list was read this visit. */
+  private readonly listed = new Set<string>();
   learnModels(extra: readonly Connection[] = []): Promise<void> {
     return (this.learning ??= this.learnNow(extra).finally(() => { this.learning = null; }));
   }
   private async learnNow(extra: readonly Connection[]): Promise<void> {
     // Each unknown model is asked about once per visit: one OpenRouter doesn't list (or a failed fetch) isn't retried in a loop.
-    const fresh = (c: Connection, m: string): boolean => !infoOf(c.provider, c.baseURL, m) && !this.asked.has(`${c.baseURL}|${m}`);
+    const fresh = (c: Connection, m: string): boolean => !(this.listed.has(c.baseURL) && infoOf(c.provider, c.baseURL, m)) && !this.asked.has(`${c.baseURL}|${m}`);
     const or = [...this.conns.list, ...extra].filter((c) => c.provider === 'openrouter' && [modelOf(c), ...(c.subModels ?? [])].some((m) => fresh(c, m)));
     for (const c of or) for (const m of [modelOf(c), ...(c.subModels ?? [])]) this.asked.add(`${c.baseURL}|${m}`);
     for (const base of new Set(or.map((c) => c.baseURL))) {
-      try { rememberInfo('openrouter', base, await listModelInfo(provider('openrouter'), '', base)); } catch { /* offline: stays unknown */ }
+      try { rememberInfo('openrouter', base, await listModelInfo(provider('openrouter'), '', base)); this.listed.add(base); } catch { /* offline: stays as it was */ }
     }
     if (or.length) { this.syncSound(); this.version++; }
   }
