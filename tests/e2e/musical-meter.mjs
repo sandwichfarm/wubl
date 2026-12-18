@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import compoundPulse from '../../docs/agent-chat/compound-pulse.json' with { type: 'json' };
 import { previewOrigin, startPreview } from '../../apps/studio/test/preview.mjs';
 import { chromium } from 'playwright';
 import { PPQ } from '../../packages/engine/src/time.ts';
@@ -189,11 +191,7 @@ try {
       ...p, arrangement, tracks: p.tracks.map((t) => ({ ...t, slots: t.slots.map(() => null) })),
     }));
   }, arrangement([], []));
-  const downbeats = Array.from({ length: 192 }, (_, i) => ({ start: i * 3, length: 0.25, pitch: 36, velocity: 0.9 }));
-  await run('composition_script', { label: '192 compound measures', program: [
-    { tool: 'meter', input: { action: 'set', bar: 1, ...meters[0] } },
-    { tool: 'write_clip', input: { track: 1, at_bar: 1, bars: 192, notes: downbeats } },
-  ] });
+  await run('composition_script', compoundPulse);
   const part = (await run('get_timeline', {})).lanes[0].regions[0];
   assert.ok(part.independent && part.start_bar === 1 && part.end_bar === 193);
   const written = await run('read_clip', { track: 1, region: part.region });
@@ -218,6 +216,44 @@ try {
     undone: { end: 192 * 4 * PPQ, regions: 0 }, end: 192 * 3 * PPQ, slots: 0, bytes: wavBytes(290), hits: 192, quietTail: true,
   });
   console.log('PASS  one script, one undo, 192 bars of 6/8 with every downbeat at the expected sample');
+
+  // Open the downloadable example through the same file input as FILE → Import.
+  const song = fileURLToPath(new URL('../../docs/agent-chat/tidal-atlas.wubl.json', import.meta.url));
+  await page.locator('input[type=file][accept*=".zip"]').setInputFiles(song);
+  await page.waitForFunction(() => {
+    const s = window.__wubl;
+    return s.project.name === 'TIDAL ATLAS' && s.devices.length === 7 && s.devices.every((d) => d.status === 'streaming');
+  });
+  const atlas = await run('get_timeline', {});
+  const atlasRegions = atlas.lanes.flatMap((lane) => lane.regions);
+  assert.equal(atlasRegions.length, 45);
+  assert.ok(atlasRegions.every((r) => r.independent));
+  assert.equal(atlasRegions[0].end_bar, 193);
+  assert.equal(atlas.tempo.filter((point) => point.ramp_bars === 6).length, 6);
+  console.log('PASS  Tidal Atlas opens with 7 instruments, 45 independent regions and 6 tempo ramps');
+  if (process.env.WUBL_SHOTS === '1') {
+    await page.setViewportSize({ width: 1728, height: 980 });
+    await page.evaluate(() => localStorage.setItem('wubl.bottomH', '365'));
+    await page.waitForFunction(() => window.__wubl.saveState === 'saved');
+    await page.goto(url);
+    await page.waitForFunction(() => window.__wubl?.project.name === 'TIDAL ATLAS');
+    await page.evaluate((id) => {
+      const s = window.__wubl;
+      s.usePreset('ARRANGE');
+      s.selectRegion(1, id);
+      s.seek(0);
+      s.timelineZoom.trackH = 64;
+      s.setLayout((l) => ({ ...l, left: { open: false }, right: { open: false, view: null }, bottom: { ...l.bottom, open: true, view: 'roll' } }));
+    }, atlas.lanes[1].regions[0].region);
+    await page.getByRole('button', { name: 'Edit 6/8 at bar 1' }).waitFor();
+    await page.locator('[data-zoom-out-x]').click();
+    await page.mouse.move(3, 968);
+    await page.locator('.roll').waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForFunction(() => window.__wubl.status !== 'loading modules' &&
+      window.__wubl.devices.length === 7 && window.__wubl.devices.every((d) => d.status === 'streaming'));
+    await page.screenshot({ path: 'docs/screenshots/compound-arrangement.png', animations: 'disabled' });
+  }
 } finally {
   await browser?.close();
   await server?.close();

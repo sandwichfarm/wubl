@@ -272,6 +272,19 @@ For example, write a repeating motif on track 1 and place it twice.
 
 `$range` takes an inclusive start, exclusive end and optional step. `$map` applies a template to each member of an array. A variable can refer to an object field, as in `{"$var":"note.pitch"}`. Use `{"$calc":["+",1,{"$var":"i"}]}` for arithmetic with `+`, `-`, `*`, `/` or `%`. A call can refer to an earlier result with the same `"$name.field"` syntax as `batch_edit`. The expanded program can call up to 200 operations.
 
+### Try 192 measures of 6/8
+
+Start with a blank timeline and a drum kit on track 1. Pass [the downbeat script](agent-chat/compound-pulse.json)
+to `composition_script`. It sets the meter and writes a single independent region with a kick on each downbeat.
+Note positions count quarter notes, so each measure spans three units. At 120 BPM the part lasts 4 minutes
+and 48 seconds. Undo once to remove the part and restore the previous meter.
+
+For a full arrangement, download [Tidal Atlas](agent-chat/tidal-atlas.wubl.json) and open it with
+**FILE → Import → Song file**. It uses seven built-in instruments, 45 independent regions and six tempo ramps.
+Select the first FELT PIANO region to see the two groups of three eighth notes in the piano roll.
+
+![Tidal Atlas in Studio, with 192 measures of 6/8, eight sections and the felt piano part open](screenshots/compound-arrangement.png)
+
 ## Musical memory
 
 Open **AGENT → MUSICAL MEMORY** to edit the preferences, feedback and techniques you want the agent to carry across projects. **Save & share** stores the notes in this browser or desktop profile and includes them with future requests to the selected chat model. **Clear** stops sending the saved profile. The profile lives outside song and conversation files.
