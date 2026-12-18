@@ -131,18 +131,21 @@ export async function run({ page, ev, check, shots, join }) {
   await page.keyboard.press('Meta+e');
   await page.waitForSelector('.export');
   check('export: LOOP disabled without a loop brace', await page.isDisabled('.export button:has-text("LOOP")'));
-  await page.click('.export button:has-text("STEMS") >> nth=0');
+  await page.getByRole('dialog', { name: 'Export' }).getByRole('button', { name: 'STEMS', exact: true }).click();
   await page.click('.export button:has-text("0s")');
-  const stemNames = await page.$$eval('.export .tr:not([disabled])', (els) => els.map((e) => e.dataset.stem));
+  const stemNames = await page.$$eval('[data-stem][aria-checked="true"]', (els) => els.map((e) => e.dataset.stem));
   await page.screenshot({ path: join(shots, 'export-stems.png') });
   const downloads = [];
   page.on('download', (d) => downloads.push(d));
-  await page.click('.export .foot .hot');
-  for (let i = 0; i < 600 && downloads.length < stemNames.length; i++) await page.waitForTimeout(200);
-  await page.waitForTimeout(500);
+  await page.click('[data-export-go]');
+  await page.waitForSelector('[data-export-stage="done"]', { timeout: 120000 });
   const files = await Promise.all(downloads.map(async (d) => ({ name: d.suggestedFilename(), size: (await stat(await d.path())).size })));
   check('export: one WAV per track with an instrument', files.length === stemNames.length && stemNames.length >= 2, `${files.length} files for ${stemNames.length} tracks`);
   check('export: distinct names carrying the track names', new Set(files.map((f) => f.name)).size === files.length && stemNames.every((n) => files.some((f) => f.name.includes(n.replace(/\W+/g, '-')))), files.map((f) => f.name).join(' '));
   check('export: every stem the same length', files.length > 0 && files.every((f) => f.size === files[0].size && f.size > 44), files.map((f) => f.size).join(' '));
-  check('export: the dialog closes after export', !(await page.$('.export')));
+  const saved = await page.$$eval('[data-export-file]', (els) => els.map((e) => e.dataset.exportFile));
+  check('export: the finished window lists the downloaded stems', saved.length === files.length && files.every((f) => saved.includes(f.name)));
+  await page.click('[data-export-close]');
+  await page.waitForSelector('[data-export-stage]', { state: 'detached' });
+  check('export: CLOSE dismisses the finished export', !(await page.$('.export')));
 }
