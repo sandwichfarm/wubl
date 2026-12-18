@@ -120,7 +120,11 @@ try {
 
     // 2. A big turn with a short reply: the turn card must not push the reply out of view.
     scenario = { steps: 4, calls: 8, final: 'All set: 32 clips written across tracks 2 to 8.', delay: 60 };
-    await ev(() => document.querySelector('[data-conv-new]').click());
+    await ev(() => {
+      // The Collaborate proposal limit is tested separately. Allow all 32 edits here.
+      window.__wubl.setAgentMode('autopilot');
+      document.querySelector('[data-conv-new]').click();
+    });
     await turn('Fill tracks 2 to 8 with clips');
     await finished();
     await page.waitForTimeout(300);
@@ -131,6 +135,7 @@ try {
     if (shots) await page.screenshot({ path: join(shotDir, `big-turn-${w}.png`), clip: { x: w - 680, y: 0, width: 680, height: h } });
     await more.click();
     check(`${at} big turn: + MORE unfolds every call`, (await page.locator('[data-turn] .tc').count()) === 32);
+    await ev(() => window.__wubl.setAgentMode('collaborate'));
 
     // 3. A long reply after a big turn: its top is in view, the rest scrolls.
     scenario = { steps: 2, calls: 8, final: LONG, delay: 60 };

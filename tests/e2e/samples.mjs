@@ -118,6 +118,8 @@ try {
   const right = (view) => ev((view) => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view } })), view);
   const shot = async (file) => { await page.waitForTimeout(500); await page.screenshot({ path: join(SHOTS, file), clip: { x: 760, y: 0, width: 680, height: 900 } }); console.log(`INFO  wrote docs/samples/${file}`); };
 
+  // This long tool workflow exercises sample operations without the separate proposal cap.
+  await ev(() => window.__wubl.setAgentMode('autopilot'));
   await right('agent');
   await page.locator('[data-agent] details.set summary', { hasText: 'CONNECT AN AGENT' }).click();
   await page.locator('[data-webmcp-on]').click();
