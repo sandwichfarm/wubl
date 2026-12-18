@@ -8,7 +8,8 @@
 //
 //  1. a new install: a key is saved with no passphrase, reopens after a restart, and still works;
 //  2. keys stored unencrypted before: sealed at startup, said once;
-//  3. a passphrase vault from before: one last unlock moves it to the keystore, then no more prompts;
+//  3. a passphrase vault from before: one last unlock moves it to the keystore, then no more prompts; a nostr key in
+//     the app's own file beside it keeps signing without a new prompt, and moves in with the vault;
 //  4. a nostr key on this computer: no passphrase; one kept in the app's own file before moves into the vault;
 //  5. no system keystore: the sign-in's passphrase is the keys passphrase, and one unlock opens both;
 //  6. the keystore lost the key: said plainly, and RESET KEYS starts again;
@@ -222,10 +223,21 @@ try {
     await p.locator('[data-encrypt]').click();
     await p.waitForFunction(() => JSON.parse(localStorage.getItem('wubl.vault') ?? 'null')?.wrapped, null, { timeout: 30000 });
     check('without a keystore: a passphrase vault, as before', (await vaultFile(p))?.v === 1 && pc.saves === 0);
-    // The same profile on a build (or a session) where the keystore is there.
+    // What an install from before has: API keys under a passphrase, and a nostr key in the app's own keystore file.
+    await openSignIn(p);
+    await p.locator('[data-nostr-adapter="key"]').click();
+    await p.locator('[data-nostr-field="key"]').fill(NSEC_HEX);
+    await p.locator('[data-nostr-action="save"]').click();
+    await p.locator('[data-nostr-account]').waitFor({ timeout: 15000 });
+    await closeSignIn(p);
+    const pubkey = await p.evaluate(() => { const pk = Object.keys(JSON.parse(localStorage.getItem('wubl.vault.nostr') ?? '{}'))[0] ?? ''; localStorage.removeItem('wubl.vault.nostr'); return pk; });
+    pc.legacy.set(pubkey, NSEC_HEX);
     pc.available = true;
     await restart(p);
     await p.locator('[data-unlock]').waitFor({ timeout: 10000 });
+    await openAccount(p);
+    check('the nostr key from the old file asks for nothing new while the vault waits', !(await p.locator('[data-nostr-unlock-input], [data-nostr-keystore-unavailable]').count()) && pc.legacy.size === 1, await text(p.locator('[data-nostr-method]')));
+    await closeSignIn(p);
     const ask = await text(p.locator('[data-unlock]'));
     check('with a keystore: asked one last time, and told why', /One last time/.test(ask) && /never asks for it again/.test(ask) && pc.saves === 0, ask.slice(0, 90));
     await shot(p, '05-one-last-passphrase.png', panel(p));
@@ -238,6 +250,8 @@ try {
     await p.waitForFunction(() => JSON.parse(localStorage.getItem('wubl.vault') ?? 'null')?.keystore === true, null, { timeout: 30000 });
     const f = await vaultFile(p);
     check('the vault moved: the keystore has the key and the passphrase wrap is gone', pc.saves === 1 && !!pc.kept && f.v === 2 && !('wrapped' in f) && !('salt' in f), JSON.stringify(f));
+    await p.waitForFunction(() => !!localStorage.getItem('wubl.vault.nostr'), null, { timeout: 10000 }).catch(() => {});
+    check('the old nostr key file moved in with it', pc.legacy.size === 0 && (await p.evaluate((pk) => pk in JSON.parse(localStorage.getItem('wubl.vault.nostr') ?? '{}'), pubkey)) && !(await stored(p)).includes(NSEC_HEX));
     await openKeys(p);
     const moved = await text(p.locator('[data-moved]'));
     check('KEYS says the passphrase is no longer needed', /passphrase is no longer needed/.test(moved), moved);
@@ -318,6 +332,29 @@ try {
     await p.locator('[data-conn-form] [data-save]').click();
     await p.locator('[data-conn-card="claude"]').waitFor();
     check('browser: no keystore is claimed; keys are as typed until a passphrase is set', /stored unencrypted/.test(note) && (await vaultFile(p)) === null && (await p.locator('[data-conn-page] [data-protect]').count()) === 1 && pc.saves === 0, note.slice(0, 80));
+    await p.locator('[data-conn-page] [data-protect]').click();
+    await p.locator('[data-pass1]').fill(PASS);
+    await p.locator('[data-pass2]').fill(PASS);
+    await p.locator('[data-encrypt]').click();
+    await p.waitForFunction(() => JSON.parse(localStorage.getItem('wubl.vault') ?? 'null')?.wrapped, null, { timeout: 30000 });
+    check('browser: a passphrase vault seals the key', !(await stored(p)).includes(API_KEY) && (await vaultFile(p)).v === 1);
+    await restart(p);
+    await p.locator('[data-unlock]').waitFor({ timeout: 10000 });
+    const ask = await text(p.locator('[data-unlock]'));
+    check('browser: a reload starts locked, with the usual prompt (nothing about moving)', /Keys are locked/.test(ask) && !/One last time/.test(ask) && (await text(p.locator('[data-unlock-go]'))) === 'UNLOCK');
+    await p.locator('[data-unlock] input').fill('not the passphrase');
+    await p.locator('[data-unlock-go]').click();
+    await p.locator('[data-unlock] .err').waitFor({ timeout: 30000 });
+    check('browser: a wrong passphrase is refused', /wrong passphrase/.test(await text(p.locator('[data-unlock] .err'))));
+    await p.locator('[data-unlock] input').fill(PASS);
+    await p.locator('[data-unlock-go]').click();
+    await p.locator('[data-unlock]').waitFor({ state: 'detached', timeout: 30000 });
+    const t = await testKey(p);
+    check('browser: unlocked, the key opens and the vault stays a passphrase vault', /key works/.test(t.result) && t.key === API_KEY && (await vaultFile(p)).v === 1 && (await p.locator('[data-lock-menu]').count()) === 1, t.result);
+    await connections(p);
+    await p.locator('[data-lock-now]').click();
+    await p.locator('[data-locked]').waitFor({ timeout: 5000 });
+    check('browser: LOCK NOW locks', (await status(p)) === 'LOCKED', await status(p));
     await ctx.close();
   }
 

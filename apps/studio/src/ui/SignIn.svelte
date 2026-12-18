@@ -136,7 +136,9 @@
         <div class="sub"><span data-nostr-npub title={account.npub ?? ''}>{short(account.npub)}</span> · <span data-nostr-method>{account.methodLabel}</span></div>
       </div>
     </div>
-    {#if account.locked}
+    {#if account.locked && account.lockedBy === 'keystore'}
+      <p class="lede" data-nostr-keystore-unavailable>This computer's keystore did not give the key, so nothing can be signed. See AGENT › KEYS.</p>
+    {:else if account.locked}
       <form class="unlock" onsubmit={(e) => { e.preventDefault(); void attempt(() => unlock(passphrase)).then(() => (passphrase = '')); }}>
         <label class="lb" for="nostr-unlock">{account.lockedBy === 'keys' ? 'Keys passphrase, to unlock every key on this computer' : 'Passphrase to unlock this key'}</label>
         <div class="line">

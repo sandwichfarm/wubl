@@ -28,8 +28,11 @@ export interface AccountState {
   readOnly: boolean;
   /** A passphrase key restored after reload signs only after unlock(passphrase). */
   locked: boolean;
-  /** What the unlock passphrase is: the key's own (an ncryptsec), or the one for every key kept on this computer. */
-  lockedBy: 'key' | 'keys' | null;
+  /**
+   * What unlocks it: the key's own passphrase (an ncryptsec), the one for every key kept on this computer, or nothing
+   * the person can type (`keystore`: the system keystore did not give the key; see AGENT › KEYS).
+   */
+  lockedBy: 'key' | 'keys' | 'keystore' | null;
   desktop: boolean;
   /** Ranked rows for the dialog (sigport's plan): shown first, then others. */
   rows: Row[];
@@ -62,6 +65,7 @@ export const openSignIn = () => { signInUi.open = true; void loadAccount(); };
 export const closeSignIn = () => { signInUi.open = false; session?.back(); };
 
 let session: Sigport | null = null;
+let keyStore: import('../secrets.ts').KeyStore | null = null;
 let loading: Promise<Sigport> | null = null;
 let client: NostrClient | null = null;
 let settings: Settings | null = null;
@@ -120,7 +124,7 @@ async function sync(s: Sigport, st: SigportState) {
   account.methodLabel = account.method ? (account.method === 'key' && type === 'wubl-keystore' ? 'key on this computer' : METHOD_LABEL[account.method]) : '';
   account.readOnly = account.method === 'readonly';
   account.locked = !!active && 'unlocked' in active && !(active as { unlocked: boolean }).unlocked;
-  account.lockedBy = account.locked ? (type === 'wubl-keystore' ? 'keys' : 'key') : null;
+  account.lockedBy = account.locked ? (type !== 'wubl-keystore' ? 'key' : keyStore?.lockedBy() === 'keystore' ? 'keystore' : 'keys') : null;
   if (changed && pubkey) void info();
 }
 
@@ -133,17 +137,20 @@ export function loadAccount(): Promise<Sigport> {
     // Desktop keeps a key in the studio's vault, opened by the system keystore before anything asks for it.
     const secrets = account.desktop ? await import('../secrets.ts') : null;
     await secrets?.startVault();
-    const keys = secrets?.nostrKeys() ?? null;
+    const keys = keyStore = secrets?.nostrKeys() ?? null;
     const s = await createSession({ desktop: account.desktop, keys, vault: secrets?.vault ?? null, storage: localStorage });
     session = s;
     s.subscribe(st => void sync(s, st));
+    // A key the desktop app kept in its own file before moves into the vault as soon as the vault is open.
+    const adopt = () => {
+      const active = s.getState().active;
+      if (keys && active && (active.constructor as { type?: string }).type === 'wubl-keystore' && !keys.lockedBy()) void keys.open(active.pubkey).catch(() => {});
+    };
     // The vault can be unlocked from the agent panel too: a key waiting for it is no longer locked then.
-    keys?.subscribe(() => void sync(s, s.getState()));
+    keys?.subscribe(() => { adopt(); void sync(s, s.getState()); });
     await sync(s, s.getState());
     await s.detect();
-    // A key the desktop app kept in its own file before moves into the vault now, not at the first signature.
-    const active = s.getState().active;
-    if (keys && active && (active.constructor as { type?: string }).type === 'wubl-keystore' && !keys.locked()) void keys.open(active.pubkey).catch(() => {});
+    adopt();
     return s;
   })();
 }

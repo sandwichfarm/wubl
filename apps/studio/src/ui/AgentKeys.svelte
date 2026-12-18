@@ -14,6 +14,7 @@
   let next = $state('');
   let done = $state('');
   const stop = (e: KeyboardEvent) => e.stopPropagation();
+  const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
   /** What this computer's keystore is called. */
   const KEYSTORE = /Mac/i.test(navigator.platform) ? 'the macOS Keychain' : /Win/i.test(navigator.platform) ? 'Windows data protection (DPAPI)' : 'the Secret Service keyring';
   const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -65,7 +66,7 @@
       {#if a.vaultState === 'unlocked'}
         <div class="warn g"><b>Sealed by this computer's keystore.</b> {plural(a.sealedCount, 'secret')}. Nothing to type: wubl opens them when it starts.</div>
       {:else}
-        <div class="warn p" data-keystore-unavailable><b>Your keys can't be opened.</b> {a.vaultUnavailable ?? 'This computer’s keystore gave no key'}. If your keyring is locked, unlock it and restart wubl. If the key is gone for good, reset: you paste your keys again.</div>
+        <div class="warn p" data-keystore-unavailable><b>Your keys can't be opened.</b> {cap(a.vaultUnavailable ?? 'this computer’s keystore gave no key')}. If your keyring is locked, unlock it and restart wubl. If the key is gone for good, reset: you paste your keys again.</div>
       {/if}
       <p class="note"><b>One place for every secret:</b> API keys, the ChatGPT sign-in, sound provider keys and a nostr key kept on this computer.</p>
       <p class="note"><b>Each secret</b> is sealed with AES-256-GCM under one 256-bit vault key, bound to what it belongs to.</p>

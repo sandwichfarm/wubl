@@ -21,8 +21,13 @@ export function startVault(): Promise<void> { return (started ??= vault.start(br
 
 /** A nostr key kept on this computer, by pubkey. Sealed by the vault like every other secret. */
 export interface KeyStore {
-  /** The vault is not open: nothing can be saved or opened until `unlock`. */
-  locked(): boolean;
+  /**
+   * The vault is not open: nothing can be saved, and `pubkey`'s key cannot be opened, until `unlock`. A key still in
+   * the desktop app's own file from before is not locked: the system keystore opens it without the vault.
+   */
+  locked(pubkey?: string): boolean;
+  /** Why it is locked: the vault waits for its passphrase, or the system keystore did not give the vault key. */
+  lockedBy(): 'passphrase' | 'keystore' | null;
   unlock(passphrase: string): Promise<void>;
   save(pubkey: string, secretHex: string): Promise<void>;
   /** The secret for pubkey as hex, or null when none is kept. */
@@ -40,7 +45,8 @@ const aad = (pubkey: string): string => `nostr:${pubkey}`;
 
 /**
  * Nostr keys in the vault: `storage` holds only what the vault sealed. A key the desktop app kept in its own file
- * before (`legacy`) is moved in the first time it is opened, and its file removed.
+ * before (`legacy`) is moved in the first time it is opened while the vault is open, and its file removed. Until
+ * then (a passphrase vault waiting for its last unlock) it is served from that file, so the signer asks nothing new.
  */
 export function vaultKeys(v: Vault, storage: KeyStorage, legacy: LegacyKeys | null = null): KeyStore {
   const read = (): Record<string, Sealed> => { try { return JSON.parse(storage.getItem(NOSTR) ?? '{}') as Record<string, Sealed>; } catch { return {}; } };
@@ -52,7 +58,8 @@ export function vaultKeys(v: Vault, storage: KeyStorage, legacy: LegacyKeys | nu
     write({ ...read(), [pubkey]: await v.seal(aad(pubkey), secretHex) });
   };
   return {
-    locked: () => v.state !== 'unlocked',
+    locked: (pubkey) => v.state !== 'unlocked' && !(pubkey && legacy && !read()[pubkey]),
+    lockedBy: () => (v.state === 'unlocked' ? null : v.mode === 'keystore' ? 'keystore' : 'passphrase'),
     unlock: (passphrase) => v.unlock(passphrase),
     save,
     async open(pubkey) {

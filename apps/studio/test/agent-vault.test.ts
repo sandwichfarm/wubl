@@ -351,6 +351,33 @@ describe('nostr keys in the vault', () => {
     expect(await vaultKeys(v, storage).open(PK)).toBe(SK);
   });
 
+  it('a passphrase vault waiting to move does not lock a key that is still in its old file', async () => {
+    const s = mem(), storage = memStorage();
+    await new Vault(s, FAST).setup('correct horse battery');
+    const v = new Vault(s, FAST);
+    await v.start(fakeSystem());
+    const files = new Map([[PK, SK]]);
+    const keys = vaultKeys(v, storage, { open: async (p: string) => files.get(p) ?? null, remove: async (p: string) => files.delete(p) });
+    expect(v.state).toBe('locked');
+    expect(keys.locked()).toBe(true);
+    expect(keys.lockedBy()).toBe('passphrase');
+    expect(keys.locked(PK)).toBe(false);
+    expect(await keys.open(PK)).toBe(SK);
+    expect(files.size).toBe(1); // nothing to seal it with yet: the file stays
+    await v.unlock('correct horse battery');
+    expect(keys.lockedBy()).toBeNull();
+    expect(await keys.open(PK)).toBe(SK);
+    expect(files.size).toBe(0);
+    expect(nostrKeyCount(storage)).toBe(1);
+    // Once it is in the vault it is the vault's: a locked vault locks it.
+    const fallback = new Vault(mem(), FAST), st = memStorage();
+    await fallback.setup('correct horse battery');
+    const sealedKeys = vaultKeys(fallback, st, { open: async () => null, remove: async () => true });
+    await sealedKeys.save(PK, SK);
+    fallback.lock();
+    expect(sealedKeys.locked(PK)).toBe(true);
+  });
+
   it('with a passphrase vault the keys are locked until it is unlocked; a reset drops them', async () => {
     const v = new Vault(mem(), FAST), storage = memStorage();
     const keys = vaultKeys(v, storage);
@@ -359,6 +386,7 @@ describe('nostr keys in the vault', () => {
     await keys.save(PK, SK);
     v.lock();
     expect(keys.locked()).toBe(true);
+    expect(keys.locked(PK)).toBe(true);
     await expect(keys.open(PK)).rejects.toThrow(/locked/);
     await expect(keys.unlock('wrong passphrase')).rejects.toThrow(/wrong passphrase/);
     await keys.unlock('correct horse battery');

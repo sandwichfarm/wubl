@@ -303,6 +303,7 @@
   }
   const claudeCmd = $derived(a.mcp ? `claude mcp add --transport http wubl ${a.mcp.url} --header "Authorization: Bearer ${a.mcp.token}"` : '');
   const stop = (e: KeyboardEvent) => e.stopPropagation();
+  const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
   function keys(e: KeyboardEvent) {
     stop(e);
@@ -501,7 +502,7 @@
         <div class="warn unlock" data-opening><span>Opening your keys…</span></div>
       {:else if blocked === 'locked' && a.vaultMode === 'keystore'}
         <div class="warn unlock" data-keystore-unavailable>
-          <span><b>🔒 Your keys can't be opened.</b> {a.vaultUnavailable ?? 'This computer’s keystore gave no key'}. If your keyring is locked, unlock it and restart wubl.</span>
+          <span><b>🔒 Your keys can't be opened.</b> {cap(a.vaultUnavailable ?? 'this computer’s keystore gave no key')}. If your keyring is locked, unlock it and restart wubl.</span>
           <span class="row"><button class="btn" onclick={() => (a.view = 'keys')}>KEYS</button>{#if fallback}<button class="lnk" onclick={() => pick(fallback)}>or switch to {fallback.name}</button>{/if}</span>
         </div>
       {:else if blocked === 'locked'}

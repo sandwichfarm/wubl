@@ -75,7 +75,7 @@ export class KeystoreAccount<M = unknown> extends BaseAccount<PrivateKeySigner, 
     const open = async (): Promise<PrivateKeySigner> => {
       if (inner) return inner;
       if (!keys) throw new Error('No key store here');
-      if (keys.locked()) throw new Error('Unlock your keys first');
+      if (keys.locked(pubkey)) throw new Error('Unlock your keys first');
       const hex = await keys.open(pubkey);
       if (!hex) throw new Error('This key is no longer on this computer');
       const s = new PrivateKeySigner(hexToBytes(hex));
@@ -100,7 +100,7 @@ export class KeystoreAccount<M = unknown> extends BaseAccount<PrivateKeySigner, 
   }
 
   /** False while the vault that holds the secret is locked (a passphrase vault after a reload). */
-  get unlocked(): boolean { return this.opened() || !this.store?.locked(); }
+  get unlocked(): boolean { return this.opened() || !this.store?.locked(this.pubkey); }
   /** Unlock the vault with the keys passphrase. */
   async unlock(passphrase: string): Promise<void> {
     if (!this.store) throw new Error('No key store here');

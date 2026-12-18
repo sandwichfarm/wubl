@@ -137,6 +137,9 @@
           <button class="go" onclick={() => { void later(); openSignIn(); }} data-nostr-signin-open>SIGN IN</button>
           <button class="btn" onclick={later} data-nostr-later>LATER</button>
         </div>
+      {:else if account.lockedBy === 'keystore'}
+        <p class="lede" data-nostr-keystore-unavailable>This computer's keystore did not give the key, so nothing can be signed. See AGENT › KEYS. The job waits in the queue.</p>
+        <button class="btn" onclick={later} data-nostr-later>LATER</button>
       {:else}
         <span class="lb">{account.lockedBy === 'keys' ? 'Key on this computer, no system keystore' : 'Key on this device, no keystore (fallback)'}</span>
         <p class="lede">{account.lockedBy === 'keys' ? 'Your key is kept encrypted with your other keys. One passphrase unlocks them all, until the studio closes.' : 'Your key is kept encrypted (ncryptsec). It stays unlocked until the studio closes.'}</p>
