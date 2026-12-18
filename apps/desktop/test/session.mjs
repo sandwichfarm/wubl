@@ -65,8 +65,12 @@ export async function ready(page,n) {
 
 export async function starter(page) {
   await page.getByRole('button',{name:/^FILE/}).click();
-  await page.getByRole('menuitem',{name:/^New from/}).hover();
-  await page.getByRole('menuitem',{name:'Starter groove'}).click();
+  // The documented benchmark baseline (53b4120) lists the starter directly under FILE.
+  const templates=page.getByRole('menuitem',{name:/^New from/});
+  const groove=page.getByRole('menuitem',{name:'Starter groove'});
+  await templates.or(groove).first().waitFor();
+  if(await templates.isVisible())await templates.hover();
+  await groove.click();
   await ready(page,7);
 }
 
