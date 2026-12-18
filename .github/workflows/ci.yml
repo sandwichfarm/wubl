@@ -28,6 +28,8 @@ jobs:
         run: pnpm type-check
       - name: Test (unit, device conformance)
         run: pnpm test
+      - name: Check Studio components
+        run: pnpm --filter @wubl/studio exec svelte-check --tsconfig tsconfig.json --threshold error
 
   # What wubl.one deploys: the homepage at / and the studio at /app/, composed into dist-site and checked
   # headless (links, every scene of the scroll timeline, the sound, old URLs, the studio booting from /app/).
@@ -46,6 +48,14 @@ jobs:
         run: pnpm build:site
       - name: Check the site
         run: pnpm check:site
+      - name: Exercise Push 1, 2 and 3 surfaces, MIDI ports and displays
+        run: node tests/e2e/push.mjs
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: push-evidence
+          path: test-results/push/
+          retention-days: 14
 
   # wubl's module tooling against its real upstreams: headless Chromium for
   # conformance, and the napplet CLI (pinned, from JSR through Deno) for a

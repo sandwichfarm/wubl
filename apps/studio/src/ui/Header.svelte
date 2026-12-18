@@ -11,7 +11,7 @@
   import Avatar from './Avatar.svelte';
   import { openSettings } from '../settings/live.svelte.ts';
   import MidiLearn from './MidiLearn.svelte';
-  import { midiUi, setMidiLearn } from './midi-ui.svelte.ts';
+  import { midiUi, openPush, setMidiLearn } from './midi-ui.svelte.ts';
   import { midiMap } from '../midi-map.ts';
   import History from './History.svelte';
   import Menu, { type MenuItem } from './Menu.svelte';
@@ -158,7 +158,9 @@
     onstep={(d, fine) => store.setVelocity(store.velocity + d * (fine ? 0.01 : 0.05))} onedit={(t) => { const n = Number(t); if (Number.isFinite(n)) store.setVelocity(n / 100); }} onreset={() => store.setVelocity(0.8)} /></span>
   <div class="beats" aria-label="Beat">{#each [0, 1, 2, 3] as b (b)}<span class:lit={beat === b}></span>{/each}</div>
   {#if store.rec}<span class="edit" title="Record is on: live notes are recorded; in an editor the Z row writes at the cursor">REC</span>{/if}
-  <button class="midi" class:on={midiUi.open} data-midi-chip aria-pressed={midiUi.open} title={`MIDI learn: map a controller's knobs and pads to controls${store.midiInputs ? ` · ${store.midiInputs} input${store.midiInputs > 1 ? 's' : ''}` : ''}`} onclick={() => setMidiLearn(!midiUi.open)}>MIDI{store.midiInputs ? ` ${store.midiInputs}` : ''}{midiMap.mappings.length && midiUi.rev >= 0 ? ` · ${midiMap.mappings.length}` : ''}</button>
+  <button class="midi" class:on={midiUi.open || midiUi.push} class:connected={store.pushView.phase === 'active'} class:lost={!!store.pushView.pair && store.pushView.phase !== 'active'}
+    data-midi-chip aria-pressed={midiUi.open || midiUi.push} title={store.pushView.pair ? `${store.pushView.pair.input.name} · ${store.pushView.phase}` : 'MIDI learn and Ableton Push 1 / 2 / 3'}
+    onclick={() => { if (midiUi.push) midiUi.push = false; else if (store.pushView.pair && !midiUi.open) openPush(); else setMidiLearn(!midiUi.open); }}>MIDI{store.midiInputs ? ` ${store.midiInputs}` : ''}{midiMap.mappings.length && midiUi.rev >= 0 ? ` · ${midiMap.mappings.length}` : ''}</button>
   {#if midiUi.open}<MidiLearn {store} />{/if}
 
   <div class="right">
@@ -221,6 +223,8 @@
   .edit { align-self: center; padding: 2px 6px; border-radius: 2px; background: var(--pink); color: var(--ground); font-size: 9px; font-weight: 800; letter-spacing: 0.1em; }
   .midi { align-self: center; margin-left: 6px; height: 22px; padding: 0 7px; font: inherit; font-family: var(--mono); font-size: 9px; color: var(--muted); letter-spacing: 0.1em; background: none; border: 1px solid var(--line, #22222A); cursor: pointer; white-space: nowrap; }
   .midi:hover { color: var(--text); }
+  .midi.connected { color: var(--green); border-color: var(--green); }
+  .midi.lost { color: var(--yellow); border-color: var(--yellow); }
   .midi.on { color: #0A0A0C; background: var(--orange); border-color: var(--orange); }
   .right { margin-left: auto; display: flex; align-items: center; gap: 3px; padding: 0 6px; }
   .btn { border: 1px solid var(--line2); border-radius: 3px; background: var(--card); padding: 4px 8px; font: 700 10px var(--mono); }

@@ -14,5 +14,6 @@ export const KEYS = defineSection({
       agent: 'write', context: 'VEL chip, - =',
     }),
     midi_learn: link({ label: 'MIDI mappings', help: 'map a controller\'s knobs and pads to controls', button: 'MIDI LEARN', context: 'MIDI chip' }),
+    push: link({ label: 'Ableton Push 1 / 2 / 3', help: 'connect a control surface or play the virtual pads', button: 'OPEN PUSH', context: 'MIDI chip' }),
   },
 });

@@ -34,6 +34,8 @@ profile wubl "/opt/wubl/wubl" flags=(unconfined) {
 
 **Audio** · Press Space in the demo. Check the NATIVE indicator and hover for the selected driver. The app opens the default system output and listens to MIDI note inputs. The operating system controls the output buffer. Connect a microphone only when needed and arm live input explicitly. The desktop app asks before opening it. Stop capture in the same control. Live sidechains feed the selected sandboxed modules, so only arm input for modules you trust.
 
+**Ableton Push** · Choose **MIDI → PUSH 1 / 2 / 3** to play a virtual model or request access to a controller. After confirmation, the native process releases recognized Push Live and User ports so the main studio frame can use them through Web MIDI. Other keyboards and the Push 3 External port keep their native timestamps. Use Push 3 in Control Mode. The optional Push 2 and 3 displays require one matching USB device. Disconnecting returns the ports to native input. See [controller tests and physical checks](../push-testing.md).
+
 **Projects** · The app remembers the first available loopback port to preserve IndexedDB autosaves and local layouts. It refuses to open another process's server if the saved port is occupied. Close that listener and retry. Web and desktop profiles are independent. Use FILE → Save and Open to move projects. The sample rate inside wubl stays at 48 kHz. Device-rate conversion uses linear interpolation.
 
 **Recovery** · A device or helper failure leaves editing and file export available. Save any pending changes and click AUDIO OFF · RETRY to reload the studio after restoring the default output. A simulation runs only when explicitly selected by the test harness and is labeled TEST CLOCK.

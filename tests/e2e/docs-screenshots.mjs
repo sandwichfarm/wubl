@@ -370,6 +370,36 @@ sections.midi = async () => {
   await page.locator('header [data-midi-chip]').click();
 };
 
+// ---------------------------------------------------------------- guides/ableton-push
+sections.push = async () => {
+  await fresh('?starter');
+  await page.locator('[data-midi-chip]').click();
+  await page.locator('[data-push-open]').click();
+  await page.locator('[data-push-virtual="push2"]').click();
+  await page.locator('[data-cc="42"]').click();
+  await page.locator('[data-pad][data-activity="playing"]').nth(3).waitFor();
+  await page.mouse.move(0, 0);
+  await shot('push-session', await rectOf('[data-push-panel]'));
+  await page.locator('[data-cc="85"]').click();
+  await page.getByRole('button', { name: 'Virtual Push 1' }).click();
+  await page.locator('[data-cc="50"]').click();
+  await page.locator('[data-pad="93"]').click();
+  await page.locator('[data-cc="50"]').click({ modifiers: ['Shift'] });
+  await page.waitForFunction(() => window.__wubl.pushView.frame?.lines[0].includes('16 VEL'));
+  await page.mouse.move(0, 0);
+  await shot('push-steps', await rectOf('[data-push-panel]'));
+  await page.getByRole('button', { name: 'Virtual Push 3' }).click();
+  for (const cc of [22, 50, 110]) await page.locator(`[data-cc="${cc}"]`).click();
+  await page.locator('[data-pad="55"]').hover();
+  const box = await rectOf('[data-pad="55"]');
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width, box.y);
+  await page.waitForFunction(() => window.__wubl.pushView.frame.fingers?.[55]?.bend > 0);
+  await shot('push-expression', await rectOf('[data-push-panel]'));
+  await page.mouse.up();
+  await key('Escape');
+};
+
 // ---------------------------------------------------------------- guides/work-with-the-agent
 sections.agent = async () => {
   await fresh('?starter');

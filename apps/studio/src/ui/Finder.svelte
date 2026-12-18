@@ -7,7 +7,7 @@
   import { BUNDLED_DEVICES } from '../generated/devices.ts';
   import { BUILTIN_PRESETS, type BottomView, type CentreView, type RightView, type Store } from '../state.svelte.ts';
   import { historyUi } from './history-ui.svelte.ts';
-  import { setMidiLearn } from './midi-ui.svelte.ts';
+  import { openPush, setMidiLearn } from './midi-ui.svelte.ts';
   import { agentPanel } from '../agent/state.svelte.ts';
   import { modelOf } from '../agent/connections.ts';
   import { keyed, songCommands, type Command } from './finder.ts';
@@ -55,6 +55,7 @@
       { group: 'TRANSPORT', label: s.metronome ? 'Metronome off' : 'Metronome on', run: () => s.setMetronome(!s.metronome) },
       { group: 'TRANSPORT', label: 'Tap tempo', run: () => s.tap() },
       { group: 'MIDI', label: 'MIDI learn: map a controller', run: () => setMidiLearn(true) },
+      { group: 'MIDI', label: 'Ableton Push 1 / 2 / 3: connect or play virtually', run: openPush },
       { group: 'TRANSPORT', label: 'Stop all clips', run: () => s.stopAll() },
       { group: 'TIMELINE', label: 'Back to timeline (every track)', run: () => s.backToTimeline() },
       { group: 'TIMELINE', label: 'Bring the song in under GROOVE (groove only)', run: () => s.joinSong() },

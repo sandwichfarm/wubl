@@ -36,6 +36,8 @@ export type AudioEvent =
 type Capture = (data: Float32Array, peak: number) => void;
 type Listener = (event: AudioEvent) => void;
 interface Bridge {
+  /** Temporarily hand Push ports to Web MIDI, leaving other keyboards on the audio clock. */
+  reservePush?(on: boolean): Promise<void>;
   start(receive: (event: AudioEvent | { t: 'live'; data: Float32Array; peak: number }) => void, output?: string | null): Promise<string>;
   send(command: Command): void;
   input(arm: boolean, device?: string | null): Promise<void>;

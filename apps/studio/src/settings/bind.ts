@@ -6,7 +6,7 @@
 import type { Store, RightView } from '../state.svelte.ts';
 import { agentPanel } from '../agent/state.svelte.ts';
 import type { View } from '../agent/state.svelte.ts';
-import { setMidiLearn } from '../ui/midi-ui.svelte.ts';
+import { openPush, setMidiLearn } from '../ui/midi-ui.svelte.ts';
 import type { SoundSettings } from '../sound/policy.ts';
 import { inputLabel, readOutput, unheard } from '../audio/output.ts';
 import { settings, watchBound } from './live.svelte.ts';
@@ -80,6 +80,7 @@ export function installSettings(store: Store): void {
   settings.bind('keys.octave', { read: () => store.octave, write: (v) => store.setOctave(v as number) });
   settings.bind('keys.velocity', { read: () => store.velocity, write: (v) => store.setVelocity(v as number) });
   settings.bind('keys.midi_learn', { run: () => setMidiLearn(true), status: () => `${store.midiInputs} MIDI input${store.midiInputs === 1 ? '' : 's'}` });
+  settings.bind('keys.push', { run: openPush, status: () => store.pushView.pair?.input.name ?? '' });
 
   // ---- layout
   settings.bind('layout.pane_sizes', { run: () => shell?.resetPanes() });

@@ -54,6 +54,31 @@ describe('musical time', () => {
 });
 
 describe('scheduler', () => {
+  it.each([1, B])('preserves the final release when a whole gesture arrives within one %i-frame block', block => {
+    const s = new Scheduler(emptyProject(), SR, block);
+    const data = { action: 'expression', note: 60, bend: 2, slide: 0, pressure: 1 };
+    for (let i = 0; i < 2; i++) {
+      s.live(0, { kind: 'on', note: 60, vel: 1 });
+      s.live(0, { kind: 'data', data });
+      s.live(0, { kind: 'off', note: 60 });
+    }
+    expect(run(s, 4).map(e => [e.t, e.kind])).toEqual([
+      [0, 'on'], [0, 'data'], [1, 'off'], [1, 'on'], [1, 'data'], [2, 'off'],
+    ]);
+  });
+
+  it('delivers live instrument data after its note-on, once at the same frontier', () => {
+    const s = new Scheduler(emptyProject(), SR, B);
+    s.next();
+    const data = { action: 'expression', note: 60, bend: 1, slide: 0, pressure: 0.5 };
+    s.live(0, { kind: 'on', note: 60, vel: 0.8 });
+    s.live(0, { kind: 'data', data });
+    expect(run(s, 2)).toEqual([
+      { t: B, kind: 'on', note: 60, vel: 0.8 },
+      { t: B, kind: 'data', data },
+    ]);
+  });
+
   it('plays a looping clip with every note exactly once, on the exact frame', () => {
     const p = withClip(emptyProject(), 0, 0, fourOnFloor());
     const s = new Scheduler(p, SR, B);

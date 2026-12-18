@@ -105,9 +105,9 @@ export function patchAudio(c: Clip, patch: AudioPatch, songBpm: number, sourceFr
   const frames = Math.max(1, Math.min(Math.round(patch.frames ?? a.frames), max - start));
   const bpm = patch.bpm !== undefined ? Math.min(999, Math.max(20, Math.round(patch.bpm * 100) / 100)) : a.bpm;
   const timed = start !== a.start || frames !== a.frames || bpm !== a.bpm || (patch.warp !== undefined && !!patch.warp !== !!a.warp);
-  const { stretched, slices, ...rest } = a;
+  const { stretched, slices } = a;
   const next = normalizeAudio({
-    ...rest,
+    sample: a.sample,
     start, frames, bpm,
     gain: patch.gain ?? a.gain,
     ...(patch.reverse ?? a.reverse ? { reverse: true } : {}),

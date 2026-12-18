@@ -47,6 +47,21 @@ describe('poly', () => {
     expect(pitch(L, 4800, 19200)).toBeCloseTo(440, -1);
   });
 
+  it('bends one held note, shapes the filter and amplitude, and resets expression on a new strike', () => {
+    const on = { t: 0, kind: 'on', note: 69, vel: 0.6 } as const;
+    const expression = (bend: number, slide = 0, pressure = 0, note = 69): DeviceEvent =>
+      ({ t: 4800, kind: 'data', data: { action: 'expression', note, bend, slide, pressure } });
+    const bent = play([on, expression(12), { t: 19200, kind: 'off', note: 69 }, { ...on, t: 21000 }], 80, SINE);
+    expect(pitch(bent.L, 9600, 19200)).toBeCloseTo(880, -1);
+    expect(pitch(bent.L, 28800, 38400)).toBeCloseTo(440, -1);
+    const level = (e: DeviceEvent) => rms(play([on, e], 40, { ...SINE, cutoff: 440 }).L, 9600, 19200);
+    const plain = level(expression(0));
+    expect(level(expression(0, 0, 1))).toBeGreaterThan(plain * 1.3);
+    expect(level(expression(0, -1))).toBeLessThan(plain / 2);
+    expect(level(expression(12, 1, 1, 68))).toBe(plain);
+    expect(level(expression(NaN, 1, 1))).toBe(plain);
+  });
+
   it('note-off releases to silence; sustain holds while gated', () => {
     const { L } = play([{ t: 0, kind: 'on', note: 60, vel: 1 }, { t: 24000, kind: 'off', note: 60 }], 120, { rel: 100 });
     expect(rms(L, 19200, 24000)).toBeGreaterThan(0.02);

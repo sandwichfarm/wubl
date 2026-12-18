@@ -3,6 +3,8 @@ import { plan as exportPlan } from './export.ts';
 import { allChains, BUS_FX, MASTER_CHAIN, RETURN_A, RINGS, chainEffects, chainInstrument, chainName, editModule, findModule, isBus, isReturn, returnsOf, withChainEffects, withSend, type Bus, type Send, emptyArrangement, emptyClip, hasRegions, LIVE, newId, resolveSidechains, sidechainChoices, type SidechainSource, newRegion, placeRegion, PPQ, recordNote, regionEnd, SCENES, TICKS_PER_BAR, TICKS_PER_STEP, type Arrangement, type AutoPoint, type Clip, type DeviceRef, type Loop, type Note, type Project, type Region, type SceneFollow, type Source, type Take, type Track, TRACK_FX, sendParam, mixDevice, outputOf, outputChoices, isTrackChain, MAX_SAMPLE_FRAMES, MAX_TRACKS } from '@wubl/engine';
 import type { OutputInfo } from './audio/output.ts';
 import { midiMap } from './midi-map.ts';
+import { HeldNotes } from './held-notes.ts';
+import { PushConnection, idlePush } from './push/connection.ts';
 import type { Hello, ParamSpec } from '@wubl/protocol';
 import { BLOCK, FROM_COPY_NOTE, SAMPLE_RATE, Studio, RenderError, chainLabel, type DeviceInfo, type LiveState, type Meters, type RenderDiagnostic } from './audio/studio.ts';
 import { freezeTracks, laneEnd, trimSilence } from './audio/render-watch.ts';
@@ -146,7 +148,11 @@ export class Store {
   octave = $state(4);
   velocity = $state(0.8);
   started = $state(false);
-  midiInputs = $state(0);
+  private nativeMidiInputs = $state(0);
+  webMidiInputs = $state(0);
+  get midiInputs(): number { return this.nativeMidiInputs + this.webMidiInputs; }
+  readonly push: PushConnection;
+  pushView = $state.raw(idlePush());
   audioRunning = $state(false);
   audioError = $state('');
   /** Desktop: the audio engine is restarting after a failure (why), else ''. */
@@ -283,11 +289,12 @@ export class Store {
   private readonly burst = { inst: '', at: 0, start: 0 };
   private coalesceAt = 0;
   private taps: number[] = [];
-  private recHeld = new Map<number, { track: number; startTick: number; vel: number }>();
+  private recHeld = new Map<string, { slot: number; clip: string; startTick: number; local: number; vel: number }>();
 
   constructor(project: Project, frames: HTMLElement) {
     this.project = project;
     this.studio = new Studio(project, frames);
+    this.push = new PushConnection(this, BUNDLED_DEVICES, view => { this.pushView = view; });
     this.audioWork = new AudioWork(this);
     this.sound = new SoundWork(this);
     // A module's own controls: everything it reports in one burst (a drag, a preset load) is one undo step.
@@ -324,16 +331,17 @@ export class Store {
       this.studio.scheduler.param(inst, id, v);
     };
     this.studio.onFromCopy = (title) => this.flash(`${title} ${FROM_COPY_NOTE}`);
+    const nativeNotes = new HeldNotes<number>(this);
     this.studio.onMidi = (note, velocity, frame) => {
-      if (this.midiIn([velocity > 0 ? 0x90 : 0x80, note, velocity])) return; // desktop: notes only, channel 1
-      if (velocity > 0) this.noteOn(note, velocity / 127, frame);
-      else this.noteOff(note, frame);
+      const mapped = this.midiIn([velocity > 0 ? 0x90 : 0x80, note, velocity]); // desktop: notes only, channel 1
+      if (!velocity) nativeNotes.release(note, frame);
+      else if (!mapped) nativeNotes.press(note, note, velocity / 127, frame);
     };
     this.studio.subscribe(() => {
       this.audioError = this.studio.audioError;
       this.audioRestarting = this.studio.audioRestarting;
       this.audioOutput = this.studio.output;
-      if (this.studio.audio.native) this.midiInputs = this.studio.midiInputs;
+      if (this.studio.audio.native) this.nativeMidiInputs = this.studio.midiInputs;
       this.meters = this.studio.meters;
       // Telemetry arrives ~50 times a second while playing: a new devices array each time re-ran everything that reads
       // it, on the thread that also has to keep the audio fed. Replace it only when a module's state changed.
@@ -360,31 +368,36 @@ export class Store {
       this.loaded = JSON.parse(localStorage.getItem(LOADED_KEY) ?? '[]') as LoadedModule[];
     } catch { /* corrupt prefs: start clean */ }
     const loop = () => {
-      const f = this.audibleFrame();
-      this.frame = f;
-      this.audioRunning = this.studio.audio.running;
-      const s = this.studio.scheduler;
-      this.playing = s.playing;
-      this.grooveOnly = s.grooveOnly;
-      this.tick = s.tickAtFrame(f);
-      this.songTick = s.songTickAtFrame(f);
-      // On the timeline the playhead moves but the clip launch state usually stays put. Publishing a new array
-      // each frame wakes every cell in the open editor (7,200 for a 15-bar roll) on the audio dispatch thread.
-      const prev = this.tracks;
-      const tracks = this.project.tracks.map((t, i) => {
-        const st = s.trackAt(i, f);
-        const clip = st.slot !== null ? t.slots[st.slot] : null;
-        const progress = clip && this.tick !== null ? (((this.tick - st.startTick) % clip.lengthTicks) + clip.lengthTicks) % clip.lengthTicks / clip.lengthTicks : 0;
-        const v = prev[i];
-        if (v && v.slot === st.slot && v.startTick === st.startTick && v.queued === st.queued
-          && v.progress === progress && v.source === st.source && v.back === st.back) return v;
-        return { ...st, progress };
-      });
-      if (tracks.length !== prev.length || tracks.some((t, i) => t !== prev[i])) this.tracks = tracks;
-      this.syncRecording();
+      this.refreshTransport();
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
+  }
+
+  /** Also called by the hardware feedback timer while animation frames are suspended. */
+  refreshTransport(): void {
+    const f = this.audibleFrame();
+    this.frame = f;
+    this.audioRunning = this.studio.audio.running;
+    const s = this.studio.scheduler;
+    this.playing = s.playing;
+    this.grooveOnly = s.grooveOnly;
+    this.tick = s.tickAtFrame(f);
+    this.songTick = s.songTickAtFrame(f);
+    // On the timeline the playhead moves but the clip launch state usually stays put. Publishing a new array
+    // each frame wakes every cell in the open editor (7,200 for a 15-bar roll) on the audio dispatch thread.
+    const prev = this.tracks;
+    const tracks = this.project.tracks.map((t, i) => {
+      const st = s.trackAt(i, f);
+      const clip = st.slot !== null ? t.slots[st.slot] : null;
+      const progress = clip && this.tick !== null ? (((this.tick - st.startTick) % clip.lengthTicks) + clip.lengthTicks) % clip.lengthTicks / clip.lengthTicks : 0;
+      const v = prev[i];
+      if (v && v.slot === st.slot && v.startTick === st.startTick && v.queued === st.queued
+        && v.progress === progress && v.source === st.source && v.back === st.back) return v;
+      return { ...st, progress };
+    });
+    if (tracks.length !== prev.length || tracks.some((t, i) => t !== prev[i])) this.tracks = tracks;
+    this.syncRecording();
   }
 
   private audibleFrame(): number {
@@ -400,36 +413,11 @@ export class Store {
     await this.studio.syncDevices();
     // A flash that came meanwhile (a song file opened while the modules load) stays up.
     if (this.status === 'loading modules') this.status = '';
-    if (!this.studio.audio.native) void this.startMidi();
+    void this.push.start();
   }
 
   /** One raw MIDI message through MIDI learn and the person's mappings: true when it was used, so it isn't also played. */
   midiIn(data: ArrayLike<number>): boolean { return midiMap.handle(this, data); }
-
-  /** Web MIDI input, if the browser has it: notes play the selected track. */
-  private async startMidi(): Promise<void> {
-    const nav = navigator as Navigator & { requestMIDIAccess?: () => Promise<MIDIAccess> };
-    if (!nav.requestMIDIAccess) return;
-    try {
-      const access = await nav.requestMIDIAccess();
-      const bind = () => {
-        let n = 0;
-        access.inputs.forEach((input) => {
-          n++;
-          input.onmidimessage = (e) => {
-            const d = e.data;
-            if (!d || d.length < 3 || this.midiIn(d)) return;
-            const cmd = d[0]! & 0xf0;
-            if (cmd === 0x90 && d[2]! > 0) this.noteOn(d[1]!, d[2]! / 127);
-            else if (cmd === 0x80 || (cmd === 0x90 && d[2] === 0)) this.noteOff(d[1]!);
-          };
-        });
-        this.midiInputs = n;
-      };
-      bind();
-      access.onstatechange = bind;
-    } catch { /* permission refused: keyboard still works */ }
-  }
 
   // ---------------------------------------------------------------- timeline
 
@@ -878,6 +866,7 @@ export class Store {
     this.edit(() => p, { devices: true });
     if (this.project !== prev) {
       this.#projectEpoch++;
+      this.recHeld.clear();
       const step = this.undoStack.at(-1);
       if (step) this.projectReplacements.add(step);
     }
@@ -934,7 +923,10 @@ export class Store {
       if (why) { this.undoStack = keep.undo; this.redoStack = keep.redo; throw new ToolError(`that undo would ${why.replace(/^the /, 'change what ')}`); }
     }
     const moved = to < keep.undo.length ? keep.undo.slice(to) : keep.redo.slice(-(to - keep.undo.length));
-    if (moved.some((step) => this.projectReplacements.has(step))) this.#projectEpoch++;
+    if (moved.some((step) => this.projectReplacements.has(step))) {
+      this.#projectEpoch++;
+      this.recHeld.clear();
+    }
     this.coalesceKey = '';
     this.settle(prev, p);
     this.syncHistory();
@@ -2049,7 +2041,7 @@ export class Store {
     void this.studio.resume();
     const s = this.studio.scheduler;
     if (s.playing && this.take) void this.stopTake(true);
-    if (s.playing) s.stop();
+    if (s.playing) { this.recHeld.clear(); s.stop(); }
     else { this.audioOffNote(); s.play(this.cue); }
   }
 
@@ -2210,28 +2202,42 @@ export class Store {
   setVelocity(v: number): void { this.velocity = Math.min(1, Math.max(0.05, Math.round(v * 100) / 100)); }
   setMetronome(on: boolean): void { this.metronome = on; this.studio.metronome = on; }
 
-  noteOn(note: number, vel = this.velocity, frame = this.audibleFrame()): void {
+  /** MIDI can arm and launch within one browser frame. Apply the arm before the launch. */
+  setRecording(on: boolean): void {
+    this.rec = on;
+    if (!this.studio.exporting) this.studio.scheduler.setRecording(on);
+  }
+
+  noteOn(note: number, vel = this.velocity, frame = this.audibleFrame(), auditionSlot?: number): void {
     if (this.studio.exporting) return; // it would sound once the render ends
     void this.studio.resume();
-    this.studio.scheduler.live(this.track, { kind: 'on', note, vel });
-    if (this.rec && this.playing) {
-      const t = this.studio.scheduler.tickAtFrame(frame);
-      if (t !== null) this.recHeld.set(note, { track: this.track, startTick: t, vel });
+    this.studio.scheduler.live(this.track, { kind: 'on', note, vel }, auditionSlot);
+    if (this.rec && this.studio.scheduler.playing) {
+      // A launch or follow action can change the audible clip before key-up.
+      // Capture the attack's local clock and destination together.
+      const tick = this.studio.scheduler.tickAtFrame(frame);
+      const { slot, startTick } = this.studio.scheduler.trackAt(this.track, frame);
+      if (tick === null) return;
+      const clip = slot !== null ? this.selectedTrack.slots[slot] : null;
+      if (slot === null || !clip) { this.flash('launch a clip to record into'); return; }
+      this.recHeld.set(`${this.selectedTrack.id}:${note}`, { slot, clip: clip.id, startTick: tick, local: tick - startTick, vel });
     }
   }
 
-  noteOff(note: number, f = this.audibleFrame()): void {
-    this.studio.scheduler.live(this.track, { kind: 'off', note });
-    const h = this.recHeld.get(note);
+  /** A pad may be released after selecting or moving another track. */
+  noteOff(note: number, f = this.audibleFrame(), track = this.track, grid = TICKS_PER_STEP): void {
+    const target = this.project.tracks[track];
+    if (!target) return;
+    this.studio.scheduler.live(track, { kind: 'off', note });
+    const key = `${target.id}:${note}`;
+    const h = this.recHeld.get(key);
     if (!h) return;
-    this.recHeld.delete(note);
+    this.recHeld.delete(key);
     const end = this.studio.scheduler.tickAtFrame(f);
-    const st = this.studio.scheduler.trackAt(h.track, f);
-    const clip = st.slot !== null ? this.project.tracks[h.track]?.slots[st.slot] : null;
-    if (end === null || st.slot === null || !clip) { this.flash('launch a clip to record into'); return; }
-    const local = h.startTick - st.startTick;
-    const rec = recordNote(clip, { startTick: local, endTick: local + Math.max(1, end - h.startTick), pitch: note, vel: h.vel }, TICKS_PER_STEP);
-    this.setClip(h.track, st.slot, rec, 'record');
+    const clip = target.slots[h.slot];
+    if (end === null || end < h.startTick || clip?.id !== h.clip) return;
+    const rec = recordNote(clip, { startTick: h.local, endTick: h.local + Math.max(1, end - h.startTick), pitch: note, vel: h.vel }, grid);
+    this.setClip(track, h.slot, rec, 'record');
   }
 
   setHorizonLock(ms: number | null): void { this.studio.horizonLock = ms; this.horizon = ms ?? this.studio.horizonMs; }

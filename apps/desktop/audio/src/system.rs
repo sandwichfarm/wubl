@@ -25,7 +25,7 @@ pub fn bluetooth(_device: &str) -> bool {
 }
 
 #[cfg(target_os = "macos")]
-pub use mac::{bluetooth, capture, level, unmute};
+pub use mac::{bluetooth, capture, level, poll_midi, unmute};
 
 #[cfg(target_os = "macos")]
 mod mac {
@@ -71,6 +71,15 @@ mod mac {
     extern "C" {
         fn CFStringGetCString(s: *const c_void, to: *mut c_char, size: isize, encoding: u32) -> u8;
         fn CFRelease(s: *const c_void);
+        static kCFRunLoopDefaultMode: *const c_void;
+        fn CFRunLoopRunInMode(mode: *const c_void, seconds: f64, return_after_source: u8) -> i32;
+    }
+
+    // Core MIDI delivers topology changes to the thread that created its client. Our
+    // MIDI monitor has no UI loop, so drain pending events there before listing ports.
+    pub fn poll_midi() {
+        // SAFETY: the default mode is a Core Foundation constant, valid for this call.
+        unsafe { CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.0, 0) };
     }
 
     const SYSTEM: u32 = 1;
