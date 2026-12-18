@@ -146,7 +146,7 @@ export interface XrunReport {
 export interface DeviceInfo {
   readonly instanceId: string;
   readonly kind: string;
-  /** Chain index: a track (0..7), return A (8), return B (9) or the master chain (10). */
+  /** Chain index for a track, a return or the master. */
   readonly track: number;
   readonly slot: number; // 0 = instrument, 1.. = effects
   status: DeviceStatus;
@@ -920,6 +920,10 @@ export class Studio {
   cancelRender(): boolean {
     if (!this.exporting) return false;
     this.exportAbort ??= { message: 'the render was cancelled; nothing was rendered', error: 'cancelled', retryable: true };
+    // Nothing has been sent to these modules yet. Let them finish mounting
+    // for playback without holding up cancellation. Already sent configure
+    // requests must settle before playback can reuse those processors.
+    for (const [s, done] of this.readyWaiters) if (!s.info.hello) done();
     return true;
   }
 
@@ -1606,6 +1610,8 @@ export class Studio {
     for (const s of this.devices.values()) {
       if (s.info.status === 'stopped') continue;
       if (only && !only.has(s.info.track)) continue;
+      // A bypassed effect need not finish mounting to render the dry signal.
+      if (!s.info.hello && s.info.slot > 0 && chainEffects(this.project, s.info.track)?.[s.info.slot - 1]?.bypass) continue;
       // A remount may still be waiting for hello or its first ready. That
       // initial configure gives us a fresh processor, so wait for it too.
       const reset = s.ready;
