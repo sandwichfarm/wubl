@@ -291,6 +291,7 @@ export const TOOLS: readonly AgentTool[] = [
       scene: { type: 'integer', minimum: 1, maximum: SCENES }, bpm: { type: 'number', minimum: 20, maximum: 300 },
     }, ['action']),
     run(store, a) {
+      if (store.studio.exporting && ['play', 'launch_clip', 'launch_scene', 'play_song'].includes(String(a.action))) throw new ToolError('a render is running: nothing plays until it ends');
       switch (a.action) {
         // The scheduler's own state, not the UI's (which updates once a frame): calls can come back to back.
         case 'play': if (!store.studio.scheduler.playing) store.togglePlay(); break;

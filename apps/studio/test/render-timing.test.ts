@@ -4,7 +4,7 @@ import { rangeOf, EARS_TOOLS } from '../src/agent/tools-ears.ts';
 import { AudioWork } from '../src/audio-work.ts';
 import type { RenderWhat } from '../src/audio/studio.ts';
 import { plan, render } from '../src/ears.ts';
-import { plan as exportPlan } from '../src/export.ts';
+import { plan as exportPlan, seconds, wavBytes } from '../src/export.ts';
 import type { Store } from '../src/state.svelte.ts';
 
 const sixEight = { beats: 6, unit: 8 } as const;
@@ -48,6 +48,16 @@ const compound = () => [
 ];
 
 describe('export timing', () => {
+  it('estimates the exact WAV duration and file size in the export window', () => {
+    const { store, state } = fixture([compound()[1]!]);
+    state.project = { ...state.project, bpm: 120 };
+    const job = exportPlan(store, 'scene');
+    if (typeof job === 'string') throw new Error(job);
+    const duration = seconds(store, job, 2);
+    expect(duration).toBe(9);
+    expect(wavBytes(duration)).toBe(44 + 9 * SAMPLE_RATE * 4);
+  });
+
   it('repeats exact passes of the longest clip and skips empty rows', () => {
     const { store, state } = fixture(compound());
     state.project = { ...state.project, tracks: state.project.tracks.map((t, i) => i ? t : {

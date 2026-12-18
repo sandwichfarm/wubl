@@ -100,7 +100,7 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
         case 'cut': store.cutClip(); break;
         case 'paste': if (!store.clipboard) throw new ToolError('nothing copied: copy a clip first'); store.pasteClip(); break;
         case 'move': store.dropClip({ track, slot }, { track: track0(a.to_track), slot: slot0(a.to_slot) }, opt(a.copy, (v) => bool(v, 'copy')) ?? false); break;
-        case 'launch': void store.studio.resume(); store.studio.scheduler.launch(track, slot); break;
+        case 'launch': if (store.studio.exporting) throw new ToolError('a render is running: nothing plays until it ends'); void store.studio.resume(); store.studio.scheduler.launch(track, slot); break;
         case 'stop': store.stopTrack(track); break;
         case 'quantise': store.quantise(TICKS_PER_BAR / Number(opt(a.grid, (v) => oneOf(String(v), ['4', '8', '16', '32'], 'grid')) ?? 16), { triplet: opt(a.triplet, (v) => bool(v, 'triplet')), strength: (opt(a.strength, (v) => intIn(v, 1, 100, 'strength')) ?? 100) / 100, ends: opt(a.ends, (v) => oneOf(v, ['keep', 'snap'], 'ends')) }); break;
         case 'legato': store.legato(); break;

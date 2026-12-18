@@ -220,7 +220,13 @@ export class Studio {
   onMidi?: (note: number, velocity: number, frame: number) => void;
   midiInputs = 0;
   private readonly quiet = new QuietPeriods((until, reset) => this.audio.send({ t: 'quiet', until, reset }));
+  /** The live transport. A render plans its blocks with a scheduler of its own, so nothing done to this one reaches it. */
   scheduler: Scheduler;
+  /** While exporting: the song as it was when the render started, and the scheduler that plans it. */
+  private renderProject: Project | null = null;
+  private renderScheduler: Scheduler | null = null;
+  /** While exporting: what was held back so the render stays as it started; `release` applies it once it ends. */
+  private held: { from: Project | null; states: Map<string, DeviceRef>; done: Promise<void>; release: () => void } | null = null;
   readonly host: DeviceHost;
   readonly devices = new Map<string, Session>();
   /** Devices that could not be mounted (unknown, unresolvable, failed to start), shown as Stopped. */
@@ -353,12 +359,14 @@ export class Studio {
 
   async resume(): Promise<void> { await this.audio.resume(); }
 
-  get project(): Project { return this.scheduler.project; }
+  /** The song the engine works from: while a render runs, the song as it was when the render started. */
+  get project(): Project { return this.renderProject ?? this.scheduler.project; }
 
-  /** Replace the project (an edit). Mixer gains and device chains follow. */
+  /** Replace the project (an edit). Mixer gains and device chains follow; during a render, once it has ended. */
   setProject(p: Project): void {
     const prev = this.scheduler.project;
     this.scheduler.project = p;
+    if (this.held) { this.held.from ??= prev; return; }
     const oldPlan = this.plan;
     this.plan = mixPlan(p);
     const track = this.listening?.track;
@@ -979,8 +987,9 @@ export class Studio {
 
   // ---------------------------------------------------------------- devices
 
-  /** Make the mounted devices match the project's chains (mount new, close removed). */
+  /** Make the mounted devices match the project's chains (mount new, close removed). During a render: once it has ended. */
   async syncDevices(): Promise<void> {
+    while (this.held) await this.held.done;
     const wanted = new Map<string, { ref: DeviceRef; track: number; slot: number }>();
     for (const c of allChains(this.project)) {
       if (c.instrument) wanted.set(c.instrument.id, { ref: c.instrument, track: c.chain, slot: 0 });
@@ -1027,6 +1036,7 @@ export class Studio {
 
   /** Reload a stopped device in place. */
   async reload(instanceId: string): Promise<void> {
+    while (this.held) await this.held.done;
     this.failed.delete(instanceId);
     const s = this.devices.get(instanceId);
     if (s) { this.devices.delete(instanceId); s.handle.close(); this.sidechains.failTrack(s.info.track); }
@@ -1552,7 +1562,7 @@ export class Studio {
 
   /** Keep a module's report: placed in the song (bar and beat) by the scheduler that planned the block. */
   private onReport(s: Session, r: ReportMessage): void {
-    const sched = this.scheduler;
+    const sched = this.renderScheduler ?? this.scheduler;
     const placed: KeptEntry[] = r.entries.map((e) => {
       if (e.bar !== undefined) return e;
       const pos = sched.positionAt(e.frame ?? r.t0);
@@ -1627,6 +1637,8 @@ export class Studio {
   onSurfaceState: ((instanceId: string, state: string) => void) | null = null;
 
   restoreState(ref: DeviceRef): void {
+    // An undo during a render waits for its end; a module the render itself just configured does not.
+    if (this.held && this.devices.get(ref.id)?.ready) { this.held.states.set(ref.id, ref); return; }
     const s = this.devices.get(ref.id);
     if (!s) return;
     // Restore params and the patch together, including defaults for removed
@@ -1844,6 +1856,10 @@ export class Studio {
     const horizonBefore = this.horizonMs;
     this.listening?.finish('An offline render interrupted listening.');
     this.exporting = true;
+    this.renderProject = this.scheduler.project;
+    let release = () => {};
+    const done = new Promise<void>((r) => { release = r; });
+    this.held = { from: null, states: new Map(), done, release };
     this.renderOnly = only;
     this.renderId = `render_${++this.renderSeq}`;
     this.renderSkipped = new Map();
@@ -1868,7 +1884,8 @@ export class Studio {
       onProgress?.(1);
       return out;
     } finally {
-      this.scheduler = live;
+      this.renderScheduler = null;
+      this.renderProject = null;
       this.exportSink = null;
       this.exportGains = null;
       this.mixAuto.clear();
@@ -1904,6 +1921,16 @@ export class Studio {
           this.stopDevice(s, 'not ready again after a render');
         }
       }
+      // Edits made during the render take effect now: the mixer, the modules' state, then the module chains.
+      const held = this.held!;
+      this.held = null;
+      if (held.from) {
+        const now = live.project;
+        live.project = held.from;
+        this.setProject(now);
+      }
+      for (const ref of held.states.values()) this.restoreState(this.currentRef(ref.id) ?? ref);
+      held.release();
     }
   }
 
@@ -2026,7 +2053,7 @@ export class Studio {
       }
       received++;
     };
-    this.scheduler = offline;
+    this.renderScheduler = offline;
     for (let b = 0; b < blocks; b++) {
       const f = offline.frontier;
       if (offline.playing && f >= songEnd) offline.stop();
