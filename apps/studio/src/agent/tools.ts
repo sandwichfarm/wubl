@@ -1,3 +1,6 @@
+import { MEMORY_TOOLS } from './tools-memory.ts';
+import { LISTEN_TOOLS } from './tools-listen.ts';
+import { COMPOSITION_SCRIPT_TOOLS } from './tools-composition-script.ts';
 /**
  * The studio's agent tools, defined once. Three adapters expose them: the studio's own agent (the Claude API,
  * browser and desktop), WebMCP (browser only, experimental) and the desktop's local MCP endpoint.
@@ -6,13 +9,13 @@
  * Tracks, chain slots, clip slots and scenes are numbered from 1 here, as the musician sees them.
  */
 import { PROPOSAL_TOOLS } from './tools-proposals.ts';
-import { MAX_RETURNS, RETURN_NAMES, chainCapacity, chainEffects, chainInstrument, isBus, returnsOf, PPQ, SCENES, TICKS_PER_BAR, MAX_TRACKS, type DeviceRef, type Note } from '@wubl/engine';
+import { MAX_RETURNS, RETURN_NAMES, chainCapacity, chainEffects, chainInstrument, emptyClip, isBus, returnsOf, PPQ, SCENES, TICKS_PER_BAR, MAX_CLIP_BARS, MAX_TRACKS, METER_UNITS, meterBar, validMeter, type Meter, type DeviceRef, type Note } from '@wubl/engine';
 import type { Hello } from '@wubl/protocol';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import { isLocalKind, moduleHtml } from '../modules.ts';
 import type { Store } from '../state.svelte.ts';
 import { MODULE_GUIDE } from './prompt.ts';
-import { MAX_CHAIN, beats, bindProject, bool, DryRun, intIn, mediaOf, numIn, obj, opt, slot0, str, ToolError, track0, type AgentTool, type Media } from './args.ts';
+import { MAX_CHAIN, barTicks, beats, bindProject, bool, DryRun, intIn, mediaOf, numIn, obj, opt, slot0, str, ToolError, track0, type AgentTool, type Media } from './args.ts';
 import { offersOf, type ChatActionRef } from '../chat-actions/registry.ts';
 import { LIBRARY_TOOLS } from './tools-library.ts';
 import { STUDIO_TOOLS } from './tools-studio.ts';
@@ -91,6 +94,17 @@ function noteFxIn(v: unknown, i: number): { fx?: { id: string; value: number }[]
   return fx.length ? { fx } : {};
 }
 
+const clipTrack = { type: 'integer', minimum: 1, maximum: MAX_TRACKS };
+const clipSlot = { type: 'integer', minimum: 1, maximum: SCENES };
+const clipRegion = { type: 'string', maxLength: 80 };
+
+function timelineClip(store: Store, track: number, id: unknown) {
+  const name = str(id, 'region', 80);
+  const r = store.arrangement.lanes[track]?.find((x) => x.id === name);
+  if (!r?.clip) throw new ToolError('region must be the id of an independent timeline clip (get_timeline lists them)');
+  return { region: r, clip: r.clip };
+}
+
 const SEND = { type: ['object', 'null'], properties: { db: { type: ['number', 'null'], minimum: -70, maximum: 6 }, pre: { type: 'boolean' } }, additionalProperties: false };
 
 const installed = (store: Store, r: Awaited<ReturnType<Store['loadBytes']>>) => (r.ok
@@ -118,7 +132,7 @@ export const TOOLS: readonly AgentTool[] = [
           instrument: t.instrument ? moduleSummary(store, t.instrument, 0) : null,
           effects: t.effects.map((e, j) => moduleSummary(store, e, j + 1)),
           sends: sendsOut(t, p),
-          clips: t.slots.flatMap((c, s) => (c ? [{ slot: s + 1, name: c.name, bars: c.lengthTicks / TICKS_PER_BAR, notes: c.notes.length, ...(c.audio ? { audio: true } : {}) }] : [])),
+          clips: t.slots.flatMap((c, s) => (c ? [{ slot: s + 1, name: c.name, bars: c.lengthTicks / (c.meter ? meterBar(c.meter) : TICKS_PER_BAR), ...(c.meter ? { meter: c.meter } : {}), notes: c.notes.length, ...(c.audio ? { audio: true } : {}) }] : [])),
         })),
         ...busesOut(p, (e, chain) => moduleSummary(store, e, chain), lat),
         scenes: p.scenes.map((s, i) => ({ scene: i + 1, name: s.name })),
@@ -212,42 +226,60 @@ export const TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'write_clip',
-    description: 'Write the notes of a clip in a track\'s slot, making the clip if the slot is empty. Notes start and last in beats (quarter notes) from the clip start; pitch is MIDI 0–127 (drums: 36 + voice); velocity 0–1; fx (optional) per-note values by id: the instrument\'s note fx (describe_module note_fx; an option\'s index) or p:PARAM to lock a param on that note, as read_clip shows them. Replaces the clip\'s notes.',
+    description: 'Write ordinary editable notes. Pass slot for a Groove clip, at_bar to create an independent timeline clip, or region to edit an independent clip from get_timeline. The optional meter {beats, unit, groups?} gives bars a separate size and grouping; at_bar otherwise uses the song signature there. Notes start and last in beats (quarter notes) from the clip start; pitch is MIDI 0–127 (drums: 36 + voice); velocity 0–1; fx (optional) per-note values by id: the instrument\'s note fx (describe_module note_fx; an option\'s index) or p:PARAM to lock a param on that note, as read_clip shows them. Replaces the clip\'s notes.',
     inputSchema: obj({
-      track: { type: 'integer', minimum: 1, maximum: MAX_TRACKS }, slot: { type: 'integer', minimum: 1, maximum: SCENES },
-      bars: { type: 'integer', minimum: 1, maximum: 16 },
+      track: clipTrack, slot: clipSlot, region: clipRegion, at_bar: { type: 'number', minimum: 1 },
+      bars: { type: 'integer', minimum: 1, maximum: MAX_CLIP_BARS },
+      meter: obj({ beats: { type: 'integer', minimum: 1, maximum: 32 }, unit: { type: 'integer', enum: METER_UNITS }, groups: { type: 'array', minItems: 1, maxItems: 32, items: { type: 'integer', minimum: 1 } } }, ['beats', 'unit']),
       notes: { type: 'array', maxItems: 1024, items: obj({ start: { type: 'number', minimum: 0 }, length: { type: 'number', exclusiveMinimum: 0 }, pitch: { type: 'integer', minimum: 0, maximum: 127 }, velocity: { type: 'number', minimum: 0, maximum: 1 }, fx: { type: 'object', additionalProperties: { type: 'number' } } }, ['start', 'length', 'pitch']) },
-    }, ['track', 'slot', 'bars', 'notes']),
+    }, ['track', 'bars', 'notes']),
     run(store, a) {
       const track = track0(a.track);
-      const slot = slot0(a.slot);
-      const bars = intIn(a.bars, 1, 16, 'bars');
+      if ([a.slot, a.region, a.at_bar].filter((v) => v !== undefined).length !== 1) throw new ToolError('pass one of slot, region, or at_bar');
+      if (store.project.tracks[track]!.group || store.project.tracks[track]!.frozen) throw new ToolError('choose an unfrozen musical track');
+      const slot = a.slot === undefined ? undefined : slot0(a.slot);
+      const at = a.at_bar === undefined ? undefined : barTicks(a.at_bar, 'at_bar');
+      const embedded = a.region === undefined ? undefined : timelineClip(store, track, a.region);
+      const bars = intIn(a.bars, 1, MAX_CLIP_BARS, 'bars');
+      const old = slot === undefined ? embedded?.clip : store.project.tracks[track]!.slots[slot];
+      const specified = a.meter as Meter | undefined;
+      if (a.meter !== undefined && !validMeter({ ...specified!, bar: 1 })) throw new ToolError('meter needs beats 1–32, unit 2/4/8/16/32, and any groups must add up to beats');
+      const effective = specified ?? old?.meter ?? (at === undefined ? undefined : store.meter.meter(at));
+      const signature = effective ? { beats: effective.beats, unit: effective.unit, ...(effective.groups ? { groups: effective.groups } : {}) } : undefined;
       if (!Array.isArray(a.notes) || a.notes.length > 1024) throw new ToolError('notes must be a list of at most 1024 notes');
-      const len = bars * TICKS_PER_BAR;
+      const len = bars * (signature ? meterBar(signature) : TICKS_PER_BAR);
       const notes: Note[] = a.notes.map((n: Record<string, unknown>, i: number) => {
         if (typeof n !== 'object' || n === null) throw new ToolError(`note ${i + 1} must be an object`);
-        const tick = Math.round(numIn(n.start, 0, bars * 4, `note ${i + 1} start`) * PPQ);
-        if (tick >= len) throw new ToolError(`note ${i + 1} starts at or after the clip's end (${bars * 4} beats)`);
-        const dur = Math.max(1, Math.min(len - tick, Math.round(numIn(n.length, 0.001, 64, `note ${i + 1} length`) * PPQ)));
+        const tick = Math.round(numIn(n.start, 0, len / PPQ, `note ${i + 1} start`) * PPQ);
+        if (tick >= len) throw new ToolError(`note ${i + 1} starts at or after the clip's end (${len / PPQ} quarter notes)`);
+        const dur = Math.max(1, Math.min(len - tick, Math.round(numIn(n.length, 0.001, Math.max(64, len / PPQ), `note ${i + 1} length`) * PPQ)));
         return { tick, dur, pitch: intIn(n.pitch, 0, 127, `note ${i + 1} pitch`), vel: n.velocity === undefined ? 0.8 : numIn(n.velocity, 0, 1, `note ${i + 1} velocity`), ...noteFxIn(n.fx, i) };
       });
       notes.sort((x, y) => x.tick - y.tick || x.pitch - y.pitch);
-      if (!store.project.tracks[track]!.slots[slot]) store.createClip(track, slot, bars);
-      else store.setClipBarsAt(track, slot, bars);
-      store.setClipNotes(track, slot, () => notes);
-      const c = store.project.tracks[track]!.slots[slot]!;
-      return { ok: true, track: track + 1, slot: slot + 1, clip: c.name, bars: c.lengthTicks / TICKS_PER_BAR, notes: c.notes.length };
+      if (slot !== undefined && !old) store.createClip(track, slot, bars);
+      const target = old ?? (slot === undefined ? emptyClip(store.project.tracks[track]!.name) : store.project.tracks[track]!.slots[slot]);
+      if (!target) throw new ToolError('no clip could be created on that track');
+      const c = { ...target, lengthTicks: len, notes, ...(signature ? { meter: signature } : {}) };
+      if (slot !== undefined) store.setClip(track, slot, c);
+      else if (embedded) {
+        store.selectRegion(track, embedded.region.id);
+        store.setSelectedClip(c);
+      } else if (!store.placeTimelineClip(track, at!, c)) throw new ToolError('no timeline clip could be created on that track');
+      return { ok: true, track: track + 1, ...(slot !== undefined ? { slot: slot + 1 } : { region: store.selectedRegion?.id }),
+        clip: c.name, bars, ...(c.meter ? { meter: c.meter } : {}), notes: c.notes.length };
     },
   },
   {
     name: 'read_clip',
-    description: 'Read the notes of the clip in a track\'s slot, in beats; for an audio clip also its sample, region, gain, warp and slices.',
-    inputSchema: obj({ track: { type: 'integer', minimum: 1, maximum: MAX_TRACKS }, slot: { type: 'integer', minimum: 1, maximum: SCENES } }, ['track', 'slot']),
+    description: 'Read the notes of a Groove slot or an independent timeline region, in quarter notes; for an audio clip also its sample, region, gain, warp and slices.',
+    inputSchema: obj({ track: clipTrack, slot: clipSlot, region: clipRegion }, ['track']),
     readOnly: true,
     run(store, a) {
-      const c = store.project.tracks[track0(a.track)]!.slots[slot0(a.slot)];
+      const track = track0(a.track);
+      if (a.region !== undefined && a.slot !== undefined) throw new ToolError('pass slot or region');
+      const c = a.region === undefined ? store.project.tracks[track]!.slots[slot0(a.slot)] : timelineClip(store, track, a.region).clip;
       if (!c) return { empty: true };
-      return { name: c.name, bars: c.lengthTicks / TICKS_PER_BAR, notes: c.notes.map((n) => ({ start: beats(n.tick), length: beats(n.dur), pitch: n.pitch, velocity: n.vel, ...(n.fx?.length ? { fx: Object.fromEntries(n.fx.map((f) => [f.id, f.value])) } : {}) })), ...(c.audio ? { audio: audioOut(store, c) } : {}) };
+      return { name: c.name, bars: c.lengthTicks / (c.meter ? meterBar(c.meter) : TICKS_PER_BAR), ...(c.meter ? { meter: c.meter } : {}), notes: c.notes.map((n) => ({ start: beats(n.tick), length: beats(n.dur), pitch: n.pitch, velocity: n.vel, ...(n.fx?.length ? { fx: Object.fromEntries(n.fx.map((f) => [f.id, f.value])) } : {}) })), ...(c.audio ? { audio: audioOut(store, c) } : {}) };
     },
   },
   {
@@ -319,6 +351,9 @@ export const TOOLS: readonly AgentTool[] = [
   ...BATCH_TOOLS,
   ...CONTEXT_TOOLS,
   ...EARS_TOOLS,
+  ...LISTEN_TOOLS,
+  ...COMPOSITION_SCRIPT_TOOLS,
+  ...MEMORY_TOOLS,
   ...OBJECTIVE_TOOLS,
   ...COMPOSE_TOOLS,
   ...WORKBENCH_TOOLS,
@@ -336,7 +371,7 @@ export type ToolOutcome = { ok: true; result: unknown; media?: readonly Media[];
 const SUGGEST_OK = new Set(['transport', 'select', 'layout', 'delegate']);
 /** Read actions of tools that also edit: fine in SUGGEST mode (the guard still refuses any edit). */
 const READ_ACTIONS: Readonly<Record<string, readonly string[]>> = {
-  brief: ['get'], sections: ['list'], variant: ['list', 'diff'], history: ['list'], automation: ['list'], tempo: ['list'],
+  brief: ['get'], sections: ['list'], variant: ['list', 'diff'], history: ['list'], automation: ['list'], tempo: ['list'], meter: ['list'],
   sample: ['list', 'search', 'info'], objective: ['status', 'list'], projects: ['list', 'list_versions'], presets: ['list', 'search'], midi_map: ['list'],
   sound: SOUND_READ, settings: ['list', 'get'],
 };

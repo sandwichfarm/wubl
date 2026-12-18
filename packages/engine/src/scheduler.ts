@@ -1,3 +1,4 @@
+import { meterBar, meterMap } from './meter.ts';
 import type { DeviceEvent } from '@wubl/protocol';
 import type { TorusCommand } from '@wubl/device-torus/performance';
 import { mixStrip, regionEnd, type Region } from './arrangement.ts';
@@ -181,6 +182,30 @@ export class Scheduler {
     this.tracks = project.tracks.map(() => newTrackState());
   }
 
+  private quantizeLaunch(tick: number): number {
+    const quantum = this.project.launchQuantum;
+    const points = this.project.arrangement?.meter;
+    if (!points?.length || quantum < TICKS_PER_BAR || quantum % TICKS_PER_BAR !== 0) return quantizeUp(tick, quantum);
+    const map = meterMap(points);
+    const bars = quantum / TICKS_PER_BAR;
+    const boundary = (song: number) => map.tick(1 + Math.ceil((map.bar(song) - 1) / bars) * bars);
+    if (this.songFrom === Infinity) return boundary(tick);
+    const song = this.songAt(tick);
+    const next = boundary(song);
+    const loop = this.loop();
+    if (loop && song < loop.end && next >= loop.end) {
+      const wrapped = boundary(loop.start);
+      if (wrapped < loop.end) return tick + loop.end - song + wrapped - loop.start;
+    }
+    return tick + next - song;
+  }
+
+  private sceneBarTicks(row: number, at: number): number {
+    const clip = this.project.tracks.find((t) => t.slots[row]?.meter)?.slots[row];
+    const map = meterMap(this.project.arrangement?.meter);
+    return meterBar(clip?.meter ?? map.meter(this.songFrom === Infinity ? at : this.songAt(at)));
+  }
+
   get bpm(): number { return this.seg.bpm; }
 
   /**
@@ -251,7 +276,7 @@ export class Scheduler {
    */
   joinSong(): void {
     if (!this.grooveOnly) return;
-    const at = quantizeUp(firstTickAtOrAfter(this.seg, this.frontier, this.sampleRate), this.project.launchQuantum);
+    const at = this.quantizeLaunch(firstTickAtOrAfter(this.seg, this.frontier, this.sampleRate));
     this.songFrom = at;
     this.pendingSeek = { atTick: at, pos: Math.max(0, Math.round(this.cue)) };
   }
@@ -321,13 +346,13 @@ export class Scheduler {
       return;
     }
     const now = firstTickAtOrAfter(this.seg, this.frontier, this.sampleRate);
-    ts.queued = { slot, atTick: quantizeUp(now, this.project.launchQuantum) };
+    ts.queued = { slot, atTick: this.quantizeLaunch(now) };
   }
 
   /** Launch a whole row; tracks with an empty slot stop. */
   launchScene(row: number): void {
     const wasPlaying = this.playing;
-    this.pendingScenes.push({ row, atTick: wasPlaying ? quantizeUp(firstTickAtOrAfter(this.seg, this.frontier, this.sampleRate), this.project.launchQuantum) : 0 });
+    this.pendingScenes.push({ row, atTick: wasPlaying ? this.quantizeLaunch(firstTickAtOrAfter(this.seg, this.frontier, this.sampleRate)) : 0 });
     this.project.tracks.forEach((t, i) => {
       const has = t.slots[row] != null;
       if (!wasPlaying) {
@@ -353,7 +378,7 @@ export class Scheduler {
     }
     if (track === undefined) this.joinSong();
     if (track === undefined) this.activeScene = null;
-    const at = quantizeUp(firstTickAtOrAfter(this.seg, this.frontier, this.sampleRate), this.project.launchQuantum);
+    const at = this.quantizeLaunch(firstTickAtOrAfter(this.seg, this.frontier, this.sampleRate));
     for (const ts of all) {
       if (ts.source === 'session' || (ts.queued && !ts.queued.timeline)) ts.queued = { slot: null, atTick: at, timeline: true };
     }
@@ -370,7 +395,7 @@ export class Scheduler {
     // Groove-only: the song is parked, so a seek only moves the cue it comes in from.
     if (!this.playing || this.grooveOnly) { this.cue = pos; return; }
     const now = firstTickAtOrAfter(this.seg, this.frontier, this.sampleRate);
-    this.pendingSeek = { atTick: quantizeUp(now, this.project.launchQuantum), pos };
+    this.pendingSeek = { atTick: this.quantizeLaunch(now), pos };
   }
 
   /**
@@ -524,8 +549,12 @@ export class Scheduler {
     this.tracks.forEach((ts, i) => this.trackWindow(i, ts, ta, tb, notes[i]!));
     if (tb > this.songFrom) for (const pc of this.pieces(Math.max(ta, this.songFrom), tb)) this.songOut.push({ frame: frameAt(this.seg, pc.t0, this.sampleRate), tick: pc.s0 });
     this.automate(ta, tb);
-    for (let k = Math.max(0, Math.ceil(ta / PPQ)) * PPQ; k < tb; k += PPQ) {
-      beats.push({ frame: frameAt(this.seg, k, this.sampleRate), accent: k % TICKS_PER_BAR === 0 });
+    const map = meterMap(this.project.arrangement?.meter);
+    const windows = this.songFrom === Infinity ? [{ t0: ta, t1: tb, s0: ta }] : this.pieces(ta, tb);
+    for (const { t0, t1, s0 } of windows) {
+      for (const b of map.pulses(s0, s0 + t1 - t0)) {
+        beats.push({ frame: frameAt(this.seg, t0 + b.tick - s0, this.sampleRate), accent: b.accent });
+      }
     }
   }
 
@@ -572,7 +601,7 @@ export class Scheduler {
     for (const ts of this.tracks) if (ts.queued) cand(ts.queued.atTick);
     const a = this.activeScene;
     const f = a ? this.project.scenes[a.row]?.follow : undefined;
-    if (a && f) cand(a.at + f.bars * TICKS_PER_BAR);
+    if (a && f) cand(a.at + f.bars * this.sceneBarTicks(a.row, a.at));
     return X;
   }
 
@@ -583,7 +612,7 @@ export class Scheduler {
     const a = this.activeScene;
     const f = a ? this.project.scenes[a.row]?.follow : undefined;
     if (!a || !f) return;
-    const len = f.bars * TICKS_PER_BAR;
+    const len = f.bars * this.sceneBarTicks(a.row, a.at);
     if (len <= 0) return;
     let due = a.at + len;
     while (due < ta) due += len; // the follow was edited to something shorter: the next due bar from here
@@ -785,7 +814,7 @@ export class Scheduler {
         for (const r of lane) {
           const start = Math.max(pc.s0, r.startTick);
           const end = Math.min(pc.s0 + pc.t1 - pc.t0, regionEnd(r));
-          if (start < end) span(this.clipAt(i, r.slot), pc.t0 + start - pc.s0, pc.t0 + end - pc.s0,
+          if (start < end) span(r.clip ?? this.clipAt(i, r.slot), pc.t0 + start - pc.s0, pc.t0 + end - pc.s0,
             start - r.startTick + r.offsetTicks, r.id);
         }
       }
@@ -885,7 +914,7 @@ export class Scheduler {
     for (const pc of this.pieces(Math.max(ts.since, from - SWING_MAX), to)) {
       const sEnd = pc.s0 + (pc.t1 - pc.t0);
       for (const r of lane) {
-        const clip = this.clipAt(i, r.slot);
+        const clip = r.clip ?? this.clipAt(i, r.slot);
         if (!clip || clip.lengthTicks <= 0) continue;
         const R1 = regionEnd(r);
         const sa = Math.max(pc.s0, r.startTick);

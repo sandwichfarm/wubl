@@ -29,8 +29,8 @@ Status: **MVP**. The web studio runs in Chromium-based browsers. Firefox and Saf
 
 ## What you get
 
-- **Groove, timeline, mix and tracker.** Launch clips and scenes in the GROOVE, arrange them as regions on the TIMELINE, and edit notes in ROLL, STEPS or TRACKER. Automation, tempo changes, groups, returns and a master chain are all there. EXPORT renders a WAV or stems.
-- **An agent in the sidebar.** The **AGENT** view lets Claude or another model work the studio: make clips, mix, listen back and write new modules. Each turn can be undone. Outside agents can connect too, over WebMCP in the browser or the desktop app's local MCP endpoint. See [docs/agent.md](docs/agent.md).
+- **Groove, timeline, mix and tracker.** Launch clips in 16 scene rows, arrange linked or independent note clips on the TIMELINE, and edit notes in ROLL, STEPS or TRACKER. Songs support up to 64 tracks, changing time signatures, tempo ramps, automation and nested groups. EXPORT renders a WAV or stems.
+- **An agent in the sidebar.** The **AGENT** view lets Claude or another model work the studio: make clips, mix, listen to live playback on an audio-capable connection and write new modules. Each turn can be undone. Outside agents can connect too, over WebMCP in the browser or the desktop app's local MCP endpoint. See [docs/agent.md](docs/agent.md).
 - **50 built-in modules.** Drums, synths and effects, including:
   - [`prism`](docs/prism/README.md), a wavetable synth with Serum's feature set and workflow;
   - [`torus`](devices/torus/README.md), a playable 3D spatial synth;

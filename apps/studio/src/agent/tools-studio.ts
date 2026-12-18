@@ -3,7 +3,7 @@
  * docs/parity.md (checked by apps/studio/test/parity.test.ts) maps every human action to the tool that does it.
  */
 import { healthOut } from './tools-health.ts';
-import { chainCapacity, isTrackChain, emptyProject, LIVE, PPQ, regionEnd, SCENES, TICKS_PER_BAR, TRACK_COLORS, MAX_TRACKS, type Region } from '@wubl/engine';
+import { chainCapacity, isTrackChain, emptyProject, LIVE, PPQ, regionEnd, SCENES, TICKS_PER_BAR, TRACK_COLORS, MAX_CLIP_BARS, MAX_TRACKS, type Region } from '@wubl/engine';
 import { validTorusPattern } from '@wubl/device-torus/performance';
 import { demoProject } from '../demo.ts';
 import { downloadBlob } from '../persist.ts';
@@ -14,7 +14,7 @@ import { clipAudio, trackBounce } from './tools-audio.ts';
 import { base64Length, fetchBytes, fromBase64, MAX_BASE64, toBase64 } from './bytes.ts';
 import { CHAIN_ARG, chain0, chainLabel, chainWords, moduleIn } from './routing.ts';
 import { slotBlend, STRUCTURE_ACTIONS, trackStructure, type StructureAction } from './tools-structure.ts';
-import { MAX_CHAIN, barTicks, beats, bool, intIn, numIn, obj, oneOf, opt, slot0, str, toBar, ToolError, track0, type AgentTool } from './args.ts';
+import { MAX_CHAIN, barTicks, barSpan, spanTicks, beats, bool, intIn, numIn, obj, oneOf, opt, slot0, str, toBar, ToolError, track0, type AgentTool } from './args.ts';
 
 const T = { type: 'integer', minimum: 1, maximum: MAX_TRACKS };
 const S = { type: 'integer', minimum: 1, maximum: SCENES };
@@ -32,7 +32,7 @@ function regionAt(store: Store, track: number, id: unknown): Region {
   if (!r) throw new ToolError(`no region "${rid}" on track ${track + 1}: call get_timeline`);
   return r;
 }
-const regionOut = (r: Region) => ({ region: r.id, slot: r.slot + 1, start_bar: toBar(r.startTick), length_bars: r.lengthTicks / TICKS_PER_BAR, offset_beats: beats(r.offsetTicks), end_bar: toBar(regionEnd(r)) });
+const regionOut = (r: Region) => ({ region: r.id, ...(r.clip ? { clip: r.clip.name, independent: true } : { slot: r.slot + 1 }), start_bar: toBar(r.startTick), length_bars: barSpan(r.startTick, r.lengthTicks), offset_beats: beats(r.offsetTicks), end_bar: toBar(regionEnd(r)) });
 const fileName = (store: Store) => store.project.name.replace(/\W+/g, '-') || 'wubl';
 
 const CLIP_ACTIONS = ['create', 'delete', 'duplicate', 'rename', 'length', 'copy', 'cut', 'paste', 'move', 'launch', 'stop', 'quantise', 'legato', 'transpose', 'audio'] as const;
@@ -82,8 +82,8 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'clip',
-    description: 'Work on the clip in a track\'s slot: create (bars), delete, duplicate (into the next free slot), rename, length (bars), copy / cut / paste (paste goes into track+slot), move (to_track, to_slot; copy: true keeps the original; a move swaps), launch, stop (the track), quantise (grid 4, 8, 16 or 32 = 1/N notes, default 16; triplet: true for the triplet grid; strength 1–100 %, default 100; ends keep (default) or snap), legato, transpose (semitones), audio (an audio clip: sample puts a stored sample (sample list) in the slot, which may be empty; start_seconds and length_seconds set the region of the source (start_seconds alone moves the region and keeps its length; pass both to trim the head); gain_db −70..24; reverse; bpm: the source tempo; warp: stretch to the song tempo (sample stretch renders it now)).',
-    inputSchema: obj({ action: enumOf(CLIP_ACTIONS), track: T, slot: S, to_track: T, to_slot: S, copy: { type: 'boolean' }, name: { type: 'string', maxLength: 24 }, bars: { type: 'integer', minimum: 1, maximum: 16 }, semitones: { type: 'integer', minimum: -48, maximum: 48 }, grid: { type: 'integer', enum: [4, 8, 16, 32] }, triplet: { type: 'boolean' }, strength: { type: 'integer', minimum: 1, maximum: 100 }, ends: { type: 'string', enum: ['keep', 'snap'] }, sample: { type: 'string' }, start_seconds: { type: 'number', minimum: 0 }, length_seconds: { type: 'number', exclusiveMinimum: 0 }, gain_db: { type: 'number', minimum: -70, maximum: 24 }, reverse: { type: 'boolean' }, bpm: { type: 'number', minimum: 20, maximum: 999 }, warp: { type: 'boolean' } }, ['action', 'track', 'slot']),
+    description: 'Work on the clip in a track\'s slot: create (bars), delete, duplicate (into the next free slot), rename, length (bars), copy / cut / paste (paste goes into track+slot), move (to_track, to_slot; copy: true keeps the original; a move swaps), launch, stop (the track), quantise (grid 4, 8, 16 or 32 = 1/N notes, default 16; triplet: true for the triplet grid; strength 1–100 %, default 100; ends keep (default) or snap), legato, transpose (semitones), audio (an audio clip: sample puts a stored sample (sample list) in the slot, which may be empty; start_seconds and length_seconds set the region of the source (start_seconds alone moves the region and keeps its length; pass both to trim the head; snap: true aligns edited edges to nearby zero crossings); gain_db −70..24; reverse; bpm: the source tempo; warp: stretch to the song tempo (sample stretch renders it now)).',
+    inputSchema: obj({ action: enumOf(CLIP_ACTIONS), track: T, slot: S, to_track: T, to_slot: S, copy: { type: 'boolean' }, name: { type: 'string', maxLength: 24 }, bars: { type: 'integer', minimum: 1, maximum: MAX_CLIP_BARS }, semitones: { type: 'integer', minimum: -48, maximum: 48 }, grid: { type: 'integer', enum: [4, 8, 16, 32] }, triplet: { type: 'boolean' }, strength: { type: 'integer', minimum: 1, maximum: 100 }, ends: { type: 'string', enum: ['keep', 'snap'] }, sample: { type: 'string' }, start_seconds: { type: 'number', minimum: 0 }, length_seconds: { type: 'number', exclusiveMinimum: 0 }, snap: { type: 'boolean' }, gain_db: { type: 'number', minimum: -70, maximum: 24 }, reverse: { type: 'boolean' }, bpm: { type: 'number', minimum: 20, maximum: 999 }, warp: { type: 'boolean' } }, ['action', 'track', 'slot']),
     run(store, a) {
       const act = oneOf(a.action, CLIP_ACTIONS, 'action');
       const track = track0(a.track), slot = slot0(a.slot);
@@ -91,11 +91,11 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
       if (act !== 'create' && act !== 'paste') clipAt(store, track, slot);
       store.select({ track, scene: slot });
       switch (act) {
-        case 'create': if (store.project.tracks[track]!.slots[slot]) throw new ToolError('that slot already has a clip'); store.createClip(track, slot, opt(a.bars, (v) => intIn(v, 1, 16, 'bars')) ?? 1); break;
+        case 'create': if (store.project.tracks[track]!.slots[slot]) throw new ToolError('that slot already has a clip'); store.createClip(track, slot, opt(a.bars, (v) => intIn(v, 1, MAX_CLIP_BARS, 'bars')) ?? 1); break;
         case 'delete': store.deleteClip(track, slot); break;
         case 'duplicate': store.duplicateClip(track, slot); break;
         case 'rename': store.renameClip(str(a.name, 'name', 24)); break;
-        case 'length': store.setClipBarsAt(track, slot, intIn(a.bars, 1, 16, 'bars')); break;
+        case 'length': store.setClipBarsAt(track, slot, intIn(a.bars, 1, MAX_CLIP_BARS, 'bars')); break;
         case 'copy': store.copyClip(); break;
         case 'cut': store.cutClip(); break;
         case 'paste': if (!store.clipboard) throw new ToolError('nothing copied: copy a clip first'); store.pasteClip(); break;
@@ -239,7 +239,8 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
         loop: { on: a.loop.on, start_bar: toBar(a.loop.startTick), end_bar: toBar(a.loop.endTick) },
         markers: a.markers.map((m) => ({ bar: toBar(m.tick), name: m.name })),
         lanes: a.lanes.map((l, i) => ({ track: i + 1, plays_from: store.tracks[i]?.source ?? 'timeline', regions: l.map(regionOut) })),
-        tempo: (a.tempo ?? []).map((p) => ({ bar: toBar(p.tick), bpm: p.bpm, ...(p.ramp ? { ramp_bars: p.ramp / TICKS_PER_BAR } : {}) })),
+        meter: store.meter.segments,
+        tempo: (a.tempo ?? []).map((p) => ({ bar: toBar(p.tick), bpm: p.bpm, ...(p.ramp ? { ramp_bars: barSpan(p.tick, p.ramp) } : {}) })),
         automation: (a.automation ?? []).map((l) => ({ module: l.device, param: l.param, points: l.points.length })),
         scene_follow: store.project.scenes.flatMap((s, r) => (s.follow ? [{ scene: r + 1, bars: s.follow.bars, then: s.follow.action, chance_percent: Math.round((s.follow.chance ?? 1) * 100) }] : [])),
       };
@@ -251,12 +252,13 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
     inputSchema: obj({ action: enumOf(TIMELINE_ACTIONS), track: T, slot: S, scene: S, region: { type: 'string' }, bar: { type: 'number', minimum: 1 }, bars: { type: 'number', exclusiveMinimum: 0 }, to_track: T, copy: { type: 'boolean' }, start_bar: { type: 'number', minimum: 1 }, end_bar: { type: 'number', minimum: 1 }, length_bars: { type: 'number', exclusiveMinimum: 0 }, offset_beats: { type: 'number', minimum: 0 }, on: { type: 'boolean' }, name: { type: 'string', maxLength: 24 } }, ['action']),
     run(store, a) {
       const act = oneOf(a.action, TIMELINE_ACTIONS, 'action');
-      const len = (v: unknown, w: string) => Math.max(PPQ, Math.round(numIn(v, 0.0625, 10_000, w) * TICKS_PER_BAR));
+      const len = (at: number, v: unknown, w: string) => Math.max(1, spanTicks(at, numIn(v, 0.0625, 10_000, w)));
       switch (act) {
         case 'place_clip': {
           const track = track0(a.track), slot = slot0(a.slot);
           clipAt(store, track, slot);
-          store.placeClip(track, slot, opt(a.bar, barTicks) ?? store.cue, opt(a.bars, (v) => len(v, 'bars')));
+          const at = opt(a.bar, barTicks) ?? store.cue;
+          store.placeClip(track, slot, at, opt(a.bars, (v) => len(at, v, 'bars')));
           break;
         }
         case 'place_scene': {
@@ -272,7 +274,7 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
         case 'trim_region': {
           const track = track0(a.track), r = regionAt(store, track, a.region);
           const start = opt(a.start_bar, (v) => barTicks(v, 'start_bar'));
-          const length = opt(a.length_bars, (v) => len(v, 'length_bars'));
+          const length = opt(a.length_bars, (v) => len(start ?? r.startTick, v, 'length_bars'));
           const offset = opt(a.offset_beats, (v) => Math.round(numIn(v, 0, 4096, 'offset_beats') * PPQ));
           store.updateRegion(track, r.id, (x) => ({ ...x, ...(start !== undefined ? { startTick: start } : {}), ...(length !== undefined ? { lengthTicks: length } : {}), ...(offset !== undefined ? { offsetTicks: offset } : {}) }));
           break;
@@ -283,10 +285,7 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
           const track = track0(a.track), r = regionAt(store, track, a.region);
           const at = barTicks(a.bar);
           if (at <= r.startTick || at >= regionEnd(r)) throw new ToolError('bar must be inside the region');
-          const cue = store.cue;
-          store.setCue(at);
-          store.splitRegion(track, r.id);
-          store.setCue(cue);
+          store.splitRegion(track, r.id, at);
           break;
         }
         case 'make_unique': { const track = track0(a.track); store.makeRegionUnique(track, regionAt(store, track, a.region).id); break; }

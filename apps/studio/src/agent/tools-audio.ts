@@ -10,7 +10,8 @@ import type { Keymap } from '@wubl/engine';
 import type { Traits } from '../analysis/sample.ts';
 import { noteName } from '../analysis/audio.ts';
 import { categoryOf, searchSamples, type Hit, type SampleQuery, type Span } from '../sample-search.ts';
-import type { EditOps } from '../sample-edit.ts';
+import { snapTrimEdge, type EditOps } from '../sample-edit.ts';
+import { getSample } from '../samples.ts';
 import { beats, bool, intIn, numIn, obj, oneOf, opt, slot0, str, ToolError, track0, type AgentTool } from './args.ts';
 import { fetchBytes, fromBase64 } from './bytes.ts';
 
@@ -178,6 +179,7 @@ const notesOut = (c: Clip) => c.notes.map((n) => ({ start: beats(n.tick), length
 export async function clipAudio(store: AudioStore, track: number, slot: number, a: Record<string, unknown>) {
   const sample = opt(a.sample, (v) => resolveSample(store, v));
   const patch: { start?: number; frames?: number; gain?: number; reverse?: boolean; bpm?: number; warp?: boolean } = {};
+  const snap = opt(a.snap, (v) => bool(v, 'snap')) ?? false;
   const start = opt(a.start_seconds, (v) => numIn(v, 0, 600, 'start_seconds'));
   const length = opt(a.length_seconds, (v) => numIn(v, 0.001, 600, 'length_seconds'));
   if (start !== undefined) patch.start = Math.round(start * SAMPLE_RATE);
@@ -190,7 +192,7 @@ export async function clipAudio(store: AudioStore, track: number, slot: number, 
   if (bpm !== undefined) patch.bpm = bpm;
   const warp = opt(a.warp, (v) => bool(v, 'warp'));
   if (warp !== undefined) patch.warp = warp;
-  if (sample === undefined && !Object.keys(patch).length) throw new ToolError('pass sample (to put one in the slot) or something to change: start_seconds, length_seconds, gain_db, reverse, bpm, warp');
+  if (sample === undefined && !snap && !Object.keys(patch).length) throw new ToolError('pass sample (to put one in the slot) or something to change: start_seconds, length_seconds, snap, gain_db, reverse, bpm, warp');
 
   let placed: { sampler: 'keep' | 'add' | 'replace' } | null = null;
   if (sample !== undefined) {
@@ -199,9 +201,25 @@ export async function clipAudio(store: AudioStore, track: number, slot: number, 
     track = r.track; slot = r.slot; placed = { sampler: r.sampler };
   }
   const c = audioClipAt(store, track, slot);
-  if (Object.keys(patch).length) {
-    const total = store.audioWork.info(c.audio!.sample)?.frames;
+  const pcm = snap ? await getSample(c.audio!.sample) : null;
+  if (snap && !pcm?.length) throw new ToolError('the sample is not on this machine');
+  if (Object.keys(patch).length || pcm) {
+    const total = pcm ? pcm.length >> 1 : store.audioWork.info(c.audio!.sample)?.frames;
     if (total !== undefined && patch.start !== undefined && patch.start >= total) throw new ToolError(`start_seconds is past the sample's end (${secs(total)} s)`);
+    if (pcm) {
+      const current = c.audio!;
+      const endOfSource = pcm.length >> 1;
+      const from = patch.start ?? current.start;
+      const to = Math.min(endOfSource, from + (patch.frames ?? current.frames));
+      if (patch.start !== undefined && patch.frames === undefined) {
+        patch.start = snapTrimEdge(pcm, from, 0, Math.max(0, endOfSource - current.frames));
+      } else {
+        const snappedStart = patch.frames !== undefined && patch.start === undefined ? from : snapTrimEdge(pcm, from, 0, to - 1);
+        const snappedEnd = snapTrimEdge(pcm, to, snappedStart + 1, endOfSource);
+        patch.start = snappedStart;
+        patch.frames = snappedEnd - snappedStart;
+      }
+    }
     const r = store.setAudio(track, slot, patch);
     if (!r.ok) return failed(r);
   }

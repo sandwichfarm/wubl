@@ -1,3 +1,4 @@
+import { validMeter, type Meter } from './meter.ts';
 import { validTorusPattern, type TorusPattern } from '@wubl/device-torus/performance';
 import { checkArrangement, mixStrip, normalizeArrangement, type Arrangement } from './arrangement.ts';
 import { TICKS_PER_BAR, TICKS_PER_STEP } from './time.ts';
@@ -15,7 +16,9 @@ export const DEFAULT_TRACKS = 8;
 export const MAX_TRACKS = RING_TRACKS;
 /** Effects a track or group may hold. */
 export const TRACK_FX = 8;
-export const SCENES = 8;
+const LEGACY_SCENES = 8;
+export const SCENES = 16;
+export const MAX_CLIP_BARS = 256;
 
 /**
  * A per-note value. `id` is either a note-FX id declared by the track's
@@ -42,6 +45,7 @@ export interface Clip {
   readonly name: string;
   readonly lengthTicks: number;
   readonly notes: readonly Note[];
+  readonly meter?: Meter;
   readonly torus?: TorusPattern;
   /** An audio clip: its notes play zones of a stored sample through the track's sampler (see `audio.ts`). */
   readonly audio?: AudioClip;
@@ -334,7 +338,8 @@ export function normalizeProject(p: Project): Project {
     ...(p.arrangement ? { arrangement: dropOrphanAutomation(normalizeArrangement(p.arrangement, p.tracks.length)!, p.tracks, p) } : {}),
     ...contextField(p.context),
     meta: normalizeMeta(p.meta),
-    scenes: p.scenes.map((s, i) => {
+    scenes: Array.from({ length: SCENES }, (_, i) => {
+      const s = p.scenes[i];
       const { follow, ...rest } = s ?? {};
       return {
         ...rest,
@@ -357,7 +362,10 @@ export function normalizeProject(p: Project): Project {
         pan: finite(t.pan) ? Math.min(1, Math.max(-1, t.pan)) : 0,
         mute: t.mute === true,
         solo: t.solo === true,
-        slots: t.slots.map((c) => (c && !isGroup ? { ...c, notes: c.notes.map(normalizeNote), ...(c.audio ? { audio: normalizeAudio(c.audio) } : {}) } : null)),
+        slots: Array.from({ length: SCENES }, (_, j) => {
+          const c = t.slots[j];
+          return c && !isGroup ? normalizeClip(c) : null;
+        }),
         ...(editor !== undefined && EDITORS.includes(editor) ? { editor } : {}),
         ...(editorLocked !== undefined ? { editorLocked: editorLocked === true } : {}),
         ...(sendList.some((x) => x) ? { sends: sendList } : {}),
@@ -458,7 +466,7 @@ export function checkProject(p: unknown): Project | string {
   if (o.format !== PROJECT_FORMAT) return `unknown format ${String(o.format)}`;
   if (typeof o.bpm !== 'number' || o.bpm < 20 || o.bpm > 300) return 'bad bpm';
   if (!Array.isArray(o.tracks) || o.tracks.length < 1 || o.tracks.length > MAX_TRACKS) return 'bad tracks';
-  if (!Array.isArray(o.scenes) || o.scenes.length !== SCENES) return 'bad scenes';
+  if (!Array.isArray(o.scenes) || (o.scenes.length !== LEGACY_SCENES && o.scenes.length !== SCENES)) return 'bad scenes';
   if (o.masterVolume !== undefined && typeof o.masterVolume !== 'number') return 'bad master volume';
   const arr = checkArrangement(o.arrangement);
   if (arr) return arr;
@@ -478,7 +486,7 @@ export function checkProject(p: unknown): Project | string {
   }
   for (const t of o.tracks as Record<string, unknown>[]) {
     if (typeof t !== 'object' || t === null) return 'bad track';
-    if (!Array.isArray(t.slots) || t.slots.length !== SCENES) return 'bad slots';
+    if (!Array.isArray(t.slots) || t.slots.length !== o.scenes.length) return 'bad slots';
     if (t.editor !== undefined && !EDITORS.includes(t.editor as string)) return 'bad editor';
     if (t.editorLocked !== undefined && typeof t.editorLocked !== 'boolean') return 'bad editor lock';
     if (t.sends !== undefined && !Array.isArray(t.sends)) return 'bad sends';
@@ -495,14 +503,29 @@ export function checkProject(p: unknown): Project | string {
     }
     for (const c of t.slots as (Record<string, unknown> | null)[]) {
       if (c === null) continue;
-      if (typeof c.lengthTicks !== 'number' || c.lengthTicks <= 0 || !Array.isArray(c.notes)) return 'bad clip';
-      if (c.torus !== undefined && !validTorusPattern(c.torus, c.lengthTicks)) return 'bad Torus performance';
-      if (c.audio !== undefined) { const why = checkAudio(c.audio); if (why) return why; }
-      for (const n of c.notes as Record<string, unknown>[]) {
-        if (typeof n !== 'object' || n === null) return 'bad note';
-        if (n.fx !== undefined && !Array.isArray(n.fx)) return 'bad note fx';
-      }
+      const reason = checkClip(c);
+      if (reason) return reason;
     }
   }
   return p as Project;
+}
+
+
+/** Validate a clip wherever it is stored. */
+export function checkClip(value: unknown): string | null {
+  if (typeof value !== 'object' || value === null) return 'bad clip';
+  const c = value as Record<string, unknown>;
+  if (!Number.isSafeInteger(c.lengthTicks) || (c.lengthTicks as number) <= 0 || !Array.isArray(c.notes)) return 'bad clip';
+  if (c.meter !== undefined && !validMeter({ ...(c.meter as Meter), bar: 1 })) return 'bad clip meter';
+  if (c.torus !== undefined && !validTorusPattern(c.torus, c.lengthTicks as number)) return 'bad Torus performance';
+  if (c.audio !== undefined) { const why = checkAudio(c.audio); if (why) return why; }
+  for (const n of c.notes as Record<string, unknown>[]) {
+    if (typeof n !== 'object' || n === null) return 'bad note';
+    if (n.fx !== undefined && !Array.isArray(n.fx)) return 'bad note fx';
+  }
+  return null;
+}
+
+export function normalizeClip(c: Clip): Clip {
+  return { ...c, notes: c.notes.map(normalizeNote), ...(c.audio ? { audio: normalizeAudio(c.audio) } : {}) };
 }

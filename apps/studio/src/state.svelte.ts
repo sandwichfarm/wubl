@@ -1,3 +1,4 @@
+import { meterBar, meterMap, normalizeMeter, validMeter, type MeterPoint } from '@wubl/engine';
 import { allChains, BUS_FX, MASTER_CHAIN, RETURN_A, RINGS, chainEffects, chainInstrument, chainName, editModule, findModule, isBus, isReturn, returnsOf, withChainEffects, withSend, type Bus, type Send, emptyArrangement, emptyClip, hasRegions, LIVE, newId, resolveSidechains, sidechainChoices, type SidechainSource, newRegion, placeRegion, PPQ, recordNote, regionEnd, SCENES, songEnd, TICKS_PER_BAR, TICKS_PER_STEP, type Arrangement, type AutoPoint, type Clip, type DeviceRef, type Loop, type Note, type Project, type Region, type SceneFollow, type Source, type Take, type Track, TRACK_FX, sendParam, mixDevice, outputOf, outputChoices, isTrackChain, MAX_SAMPLE_FRAMES, MAX_TRACKS } from '@wubl/engine';
 import type { OutputInfo } from './audio/output.ts';
 import { midiMap } from './midi-map.ts';
@@ -426,11 +427,23 @@ export class Store {
   // ---------------------------------------------------------------- timeline
 
   get arrangement(): Arrangement { return this.project.arrangement ?? emptyArrangement(); }
+  get meter() { return meterMap(this.arrangement.meter); }
+
+  setMeter(bar: number, point?: MeterPoint): void {
+    if (point && !validMeter(point)) return;
+    this.editArrangement((a) => {
+      const meter = (a.meter ?? []).filter((p) => p.bar !== bar);
+      if (point) meter.push(point);
+      if (!point && meter.length === (a.meter?.length ?? 0)) return a;
+      return { ...a, meter: normalizeMeter(meter) };
+    });
+  }
+
   get hasTimeline(): boolean { return hasRegions(this.project.arrangement); }
 
   editArrangement(fn: (a: Arrangement) => Arrangement, coalesce?: string): void {
     this.edit((p) => {
-      const a = p.arrangement ?? emptyArrangement();
+      const a = p.arrangement ?? emptyArrangement(p.tracks.length);
       const next = fn(a);
       return next === a ? p : { ...p, arrangement: next };
     }, { coalesce });
@@ -453,12 +466,21 @@ export class Store {
     if (!r) return;
     if (this.track !== track) { this.deviceSlot = 0; this.page = 0; }
     this.track = track;
-    this.scene = r.slot;
+    if (!r.clip) this.scene = r.slot;
     this.region = { track, id };
   }
 
   /** The clip a region plays (the clip in its slot now). */
-  regionClip(track: number, r: Region): Clip | null { return this.project.tracks[track]?.slots[r.slot] ?? null; }
+  regionClip(track: number, r: Pick<Region, 'clip' | 'slot'>): Clip | null { return r.clip ?? this.project.tracks[track]?.slots[r.slot] ?? null; }
+
+  /** Place a clip directly on the timeline. It can be edited without taking a scene slot. */
+  placeTimelineClip(track: number, at: number, clip: Clip): Region | null {
+    if (this.frozenGuard(track) || !this.project.tracks[track] || this.project.tracks[track]?.group || clip.audio) return null;
+    const r = { ...newRegion(0, at, clip.lengthTicks), clip };
+    this.editLane(track, (l) => placeRegion(l, r));
+    this.selectRegion(track, r.id);
+    return r;
+  }
 
   /**
    * Place the clip in `slot` of `track` at song tick `at`, for `length`
@@ -480,10 +502,11 @@ export class Store {
   }
 
   /** Place a whole scene at `at` for `bars`: a region per track with a clip in the row, and a marker with the scene's name. */
-  placeScene(row: number, at: number, bars = this.sceneBars(row)): boolean {
+  placeScene(row: number, at: number, bars?: number): boolean {
     const p = this.project;
     if (!p.tracks.some((t) => t.slots[row])) return false;
-    const len = bars * TICKS_PER_BAR;
+    const longest = Math.max(...p.tracks.map((t) => t.slots[row]?.lengthTicks ?? 0));
+    const len = bars === undefined ? longest : this.meter.tick(this.meter.bar(at) + bars) - at;
     const name = p.scenes[row]?.name ?? `${row + 1}`;
     this.editArrangement((a) => ({
       ...a,
@@ -526,7 +549,8 @@ export class Store {
   pasteRegion(): void {
     const r = this.regionClipboard;
     if (!r) return;
-    if (!this.project.tracks[this.track]?.slots[r.slot]) { this.flash(`slot ${r.slot + 1} of ${this.selectedTrack.name} is empty`); return; }
+    if (this.selectedTrack.group) { this.flash('a group has no clips'); return; }
+    if (!r.clip && !this.project.tracks[this.track]?.slots[r.slot]) { this.flash(`slot ${r.slot + 1} of ${this.selectedTrack.name} is empty`); return; }
     const copy = { ...r, id: newId('rgn'), startTick: this.cue };
     this.editLane(this.track, (l) => placeRegion(l, copy));
     this.selectRegion(this.track, copy.id);
@@ -544,13 +568,14 @@ export class Store {
   loopSelection(): void {
     const r = this.selectedRegion;
     if (!r) { this.toggleLoop(); return; }
-    const a = Math.floor(r.startTick / TICKS_PER_BAR) * TICKS_PER_BAR;
-    const b = Math.max(a + TICKS_PER_BAR, Math.ceil(regionEnd(r) / TICKS_PER_BAR) * TICKS_PER_BAR);
+    const bar = Math.floor(this.meter.bar(r.startTick));
+    const a = this.meter.tick(bar);
+    const b = this.meter.tick(Math.max(bar + 1, Math.ceil(this.meter.bar(regionEnd(r)))));
     const l = this.arrangement.loop;
     this.setLoop(() => ({ startTick: a, endTick: b, on: !(l.on && l.startTick === a && l.endTick === b) }));
   }
 
-  addMarker(tick: number, name = `BAR ${Math.floor(tick / TICKS_PER_BAR) + 1}`): void {
+  addMarker(tick: number, name = `BAR ${Math.floor(this.meter.bar(tick))}`): void {
     this.editArrangement((a) => ({ ...a, markers: [...a.markers.filter((m) => m.tick !== tick), { tick, name }].sort((x, y) => x.tick - y.tick) }));
   }
   removeMarker(tick: number): void { this.editArrangement((a) => ({ ...a, markers: a.markers.filter((m) => m.tick !== tick) })); }
@@ -1111,7 +1136,20 @@ export class Store {
   }
 
   get selectedTrack(): Track { return this.project.tracks[this.track]!; }
-  get selectedClip(): Clip | null { return this.selectedTrack.slots[this.scene] ?? null; }
+  get selectedClip(): Clip | null {
+    const independent = this.region?.track === this.track ? this.selectedRegion?.clip : undefined;
+    return independent ?? this.selectedTrack.slots[this.scene] ?? null;
+  }
+
+  setSelectedClip(clip: Clip, coalesce?: string): void {
+    const r = this.region?.track === this.track ? this.selectedRegion : null;
+    if (!r?.clip) { this.setClip(this.track, this.scene, clip, coalesce); return; }
+    if (clip.audio) return;
+    if (clip.torus?.events.some(e => e.tick >= clip.lengthTicks)) {
+      clip = { ...clip, torus: { ...clip.torus, events: clip.torus.events.filter(e => e.tick < clip.lengthTicks) } };
+    }
+    this.updateRegion(this.track, r.id, (x) => ({ ...x, clip }), coalesce);
+  }
 
   /** The module at the selected chain position (0 = instrument). */
   get selectedDevice(): DeviceRef | null {
@@ -1295,6 +1333,7 @@ export class Store {
 
   /** Select a track, clip slot (scene row), chain module or param page: what the editors and panes follow. */
   select(s: { track?: number; scene?: number; module?: number; page?: number }): void {
+    if (s.track !== undefined || s.scene !== undefined) this.region = null;
     if (s.track !== undefined) this.pick(Math.max(0, Math.min(this.project.tracks.length - 1, s.track)), s.scene ?? this.scene);
     else if (s.scene !== undefined) this.scene = Math.max(0, Math.min(SCENES - 1, s.scene));
     if (s.module !== undefined) this.selectModule(Math.max(0, Math.min(2, s.module)));
@@ -1304,7 +1343,7 @@ export class Store {
   // ---------------------------------------------------------------- clips
 
   createClip(track = this.track, slot = this.scene, bars = 1): void {
-    const letter = 'ABCDEFGH'[slot] ?? 'X';
+    const letter = 'ABCDEFGHIJKLMNOP'[slot] ?? 'X';
     this.setClip(track, slot, { ...emptyClip(`${letter}${track + 1}`, bars) });
   }
 
@@ -1323,17 +1362,18 @@ export class Store {
   deleteClip(track = this.track, slot = this.scene): void { if (this.project.tracks[track]?.slots[slot]) this.setClip(track, slot, null); }
 
   copyClip(): void { this.clipboard = this.selectedClip; if (this.clipboard) this.flash(`copied ${this.clipboard.name}`); }
-  cutClip(): void { this.copyClip(); if (this.clipboard) this.setClip(this.track, this.scene, null); }
+  cutClip(): void { this.copyClip(); if (this.clipboard) { if (this.selectedRegion?.clip) this.deleteRegion(); else this.setClip(this.track, this.scene, null); } }
   pasteClip(): void {
     const c = this.clipboard;
     if (!c) return;
-    this.setClip(this.track, this.scene, { ...c, id: newId('clip') });
+    if (this.selectedRegion?.clip && c.audio) { this.flash('paste audio into a Groove slot'); return; }
+    this.setSelectedClip({ ...c, id: newId('clip') });
   }
 
   setNotes(fn: (notes: readonly Note[]) => Note[], coalesce?: string): void {
     const c = this.selectedClip;
     if (!c) return;
-    this.setClip(this.track, this.scene, { ...c, notes: fn(c.notes) }, coalesce);
+    this.setSelectedClip({ ...c, notes: fn(c.notes) }, coalesce);
   }
 
   /** Notes of any clip by track/slot (the scene tracker edits several clips). */
@@ -1346,14 +1386,14 @@ export class Store {
   setClipBars(bars: number): void {
     const c = this.selectedClip;
     if (!c) return;
-    const L = bars * TICKS_PER_BAR;
-    this.setClip(this.track, this.scene, { ...c, lengthTicks: L, notes: c.notes.filter((n) => n.tick < L) });
+    const L = bars * (c.meter ? meterBar(c.meter) : TICKS_PER_BAR);
+    this.setSelectedClip({ ...c, lengthTicks: L, notes: c.notes.filter((n) => n.tick < L) });
   }
 
   renameClip(name: string): void {
     const c = this.selectedClip;
     const n = name.trim().slice(0, 24);
-    if (c && n) this.setClip(this.track, this.scene, { ...c, name: n });
+    if (c && n) this.setSelectedClip({ ...c, name: n });
   }
   renameTrack(i: number, name: string): void { const n = name.trim().toUpperCase().slice(0, 12); if (n) this.editTrack(i, (t) => ({ ...t, name: n })); }
   renameScene(r: number, name: string): void {
@@ -1917,7 +1957,14 @@ export class Store {
     }
     const clip = this.project.tracks[track]?.slots[r.slot];
     const dest = this.project.tracks[to.track];
-    if (!clip || !dest) return;
+    if (!dest || dest.group) return;
+    if (r.clip) {
+      const moved = { ...r, id: copy ? newId('rgn') : r.id, startTick: start };
+      this.editArrangement((a) => ({ ...a, lanes: a.lanes.map((l, i) => (i === to.track ? placeRegion(l, moved) : i === track && !copy ? l.filter((x) => x.id !== id) : l)) }));
+      this.selectRegion(to.track, moved.id);
+      return;
+    }
+    if (!clip) return;
     // The other track plays its own slot: reuse the same slot if it holds this clip (or nothing), else the first empty one.
     let slot = dest.slots[r.slot] === null || dest.slots[r.slot]?.id === clip.id ? r.slot : dest.slots.findIndex((c) => c === null);
     if (slot < 0) { this.flash(`${dest.name} has no empty clip slot`); return; }
@@ -1932,23 +1979,27 @@ export class Store {
   }
 
   /** Cut the selected region at the playhead (or the cue when stopped). */
-  splitRegion(track = this.region?.track, id = this.region?.id): void {
+  splitRegion(track = this.region?.track, id = this.region?.id, at = this.songTick ?? this.cue): void {
     if (track !== undefined && this.frozenGuard(track)) return;
     if (track === undefined || !id) return;
     const r = this.arrangement.lanes[track]?.find((x) => x.id === id);
     if (!r) return;
-    const at = this.songTick ?? this.cue;
     const lane = splitRegion(this.arrangement.lanes[track] ?? [], id, at, this.regionClip(track, r)?.lengthTicks ?? TICKS_PER_BAR);
     if (!lane) { this.flash('move the playhead inside the region to split it'); return; }
     this.editLane(track, () => lane);
   }
 
-  /** Give a region its own copy of its clip, in the track's first empty slot, so editing it changes only this region. */
+  /** Give a region its own copy. A sample clip stays in the sampler's Groove slots. */
   makeRegionUnique(track: number, id: string): void {
     if (this.frozenGuard(track)) return;
     const r = this.arrangement.lanes[track]?.find((x) => x.id === id);
     const clip = r && this.project.tracks[track]?.slots[r.slot];
-    if (!r || !clip) return;
+    if (!r || !clip || r.clip) return;
+    if (!clip.audio) {
+      this.updateRegion(track, id, (x) => ({ ...x, clip: { ...clip, id: newId('clip') } }));
+      this.selectRegion(track, id);
+      return;
+    }
     const slot = this.project.tracks[track]!.slots.findIndex((c) => c === null);
     if (slot < 0) { this.flash(`${this.project.tracks[track]!.name} has no empty clip slot`); return; }
     this.edit((p) => {
@@ -1966,7 +2017,7 @@ export class Store {
   setClipBarsAt(track: number, slot: number, bars: number): void {
     const c = this.project.tracks[track]?.slots[slot];
     if (!c) return;
-    const L = bars * TICKS_PER_BAR;
+    const L = bars * (c.meter ? meterBar(c.meter) : TICKS_PER_BAR);
     this.setClip(track, slot, { ...c, lengthTicks: L, notes: c.notes.filter((n) => n.tick < L) });
   }
 

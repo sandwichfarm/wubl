@@ -131,8 +131,14 @@ export function settle(turns: Turn[]): void {
   if (turns.at(-1)?.role === 'user') turns.pop();
 }
 
-/** A rough token count (four characters a token), for the context hint under the message box. */
-export const roughTokens = (turns: readonly Turn[]): number => Math.round(JSON.stringify(turns).length / 4);
+/** Attachment bytes are sent for one request and stay out of saved turns. */
+export function withoutToolMedia(turn: Turn): Turn {
+  if (turn.role !== 'tool' || !turn.results.some(r => r.media?.length)) return turn;
+  return { ...turn, results: turn.results.map(({ media: _media, ...r }) => r) };
+}
+
+/** A rough text token count for the context hint. A provider meters audio and images separately. */
+export const roughTokens = (turns: readonly Turn[]): number => Math.round(JSON.stringify(turns.map(withoutToolMedia)).length / 4);
 
 /** The kinds of media the next request would carry (the newest tool turn's), before any is withheld. */
 export function pendingMedia(turns: readonly Turn[]): Set<'image' | 'audio'> {

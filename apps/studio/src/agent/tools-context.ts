@@ -3,14 +3,14 @@
  * the musician's locks (brief); named sections of the song and bar surgery across every track (sections); saved
  * variants of the whole project to try ideas side by side and keep only the parts that win (variant).
  */
-import { allChains, contextOf, MAX_VARIANTS, newId, normalizeBrief, normalizeTargets, TARGET_KEYS, TICKS_PER_BAR, withoutContext, type ContextNote, type Project, type Section, type Variant, MAX_TRACKS } from '@wubl/engine';
+import { allChains, SCENES, contextOf, MAX_VARIANTS, newId, normalizeBrief, normalizeTargets, TARGET_KEYS, withoutContext, type ContextNote, type Project, type Section, type Variant, MAX_TRACKS } from '@wubl/engine';
 import type { Store } from '../state.svelte.ts';
 import { copyTime, insertTime, layoutSections, removeTime } from '../music/sections.ts';
 import { loudness, spectrum, stereo } from '../analysis/audio.ts';
 import { PROFILES, targetsFrom } from '../analysis/judge.ts';
 import { getSample } from '../samples.ts';
 import { resolveSample } from './tools-audio.ts';
-import { barTicks, intIn, numIn, obj, oneOf, opt, str, toBar, ToolError, track0, type AgentTool, MAX_CHAIN } from './args.ts';
+import { barTicks, barSpan, spanTicks, songMeter, intIn, numIn, obj, oneOf, opt, str, toBar, ToolError, track0, type AgentTool, MAX_CHAIN } from './args.ts';
 import { chainWords } from './routing.ts';
 
 const T = { type: 'integer', minimum: 1, maximum: MAX_TRACKS };
@@ -22,7 +22,7 @@ const SECTION_ACTIONS = ['list', 'set', 'edit', 'insert_bars', 'remove_bars', 'd
 const VARIANT_ACTIONS = ['save', 'list', 'diff', 'restore', 'adopt', 'delete'] as const;
 const ADOPT = ['track', 'clip', 'module', 'mix', 'arrangement', 'tempo'] as const;
 
-const bars = (ticks: number) => Math.round((ticks / TICKS_PER_BAR) * 1000) / 1000;
+const bars = (from: number, ticks: number) => Math.round(barSpan(from, ticks) * 1000) / 1000;
 
 /** A lock id in words: what it holds. */
 function lockOut(p: Project, id: string): string {
@@ -40,7 +40,7 @@ function lockOut(p: Project, id: string): string {
   return id;
 }
 
-const sectionOut = (s: Section) => ({ name: s.name, start_bar: toBar(s.startTick), bars: bars(s.lengthTicks), ...(s.energy !== undefined ? { energy: s.energy } : {}), ...(s.description ? { description: s.description } : {}) });
+const sectionOut = (s: Section) => ({ name: s.name, start_bar: toBar(s.startTick), bars: bars(s.startTick, s.lengthTicks), ...(s.energy !== undefined ? { energy: s.energy } : {}), ...(s.description ? { description: s.description } : {}) });
 
 function sectionByName(p: Project, v: unknown): Section {
   const name = str(v, 'section', 40).trim().toLowerCase();
@@ -98,7 +98,7 @@ export const CONTEXT_TOOLS: readonly AgentTool[] = [
     inputSchema: obj({
       action: enumOf(BRIEF_ACTIONS), fields: { type: 'object' }, replace: { type: 'boolean' }, track: T, role: { type: 'string', maxLength: 40 },
       text: { type: 'string', maxLength: 2000 }, kind: enumOf(['note', 'decision', 'preference']), why: { type: 'string', maxLength: 2000 }, about: { type: 'string', maxLength: 120 },
-      name: { type: 'string', maxLength: 40 }, slot: { type: 'integer', minimum: 1, maximum: 8 }, description: { type: 'string', maxLength: 400 }, notes: { type: 'integer', minimum: 0, maximum: 200 },
+      name: { type: 'string', maxLength: 40 }, slot: { type: 'integer', minimum: 1, maximum: SCENES }, description: { type: 'string', maxLength: 400 }, notes: { type: 'integer', minimum: 0, maximum: 200 },
       targets: { type: 'object' }, profile: enumOf(PROFILES.map((p) => p.id)), from_sample: { type: 'string' }, clear: { type: 'boolean' },
     }, ['action']),
     async run(store, a) {
@@ -132,7 +132,7 @@ export const CONTEXT_TOOLS: readonly AgentTool[] = [
         case 'motif': {
           const ti = track0(a.track);
           const t = p.tracks[ti]!;
-          const slot = opt(a.slot, (v) => intIn(v, 1, 8, 'slot') - 1);
+          const slot = opt(a.slot, (v) => intIn(v, 1, SCENES, 'slot') - 1);
           const clip = slot !== undefined ? t.slots[slot] : undefined;
           if (slot !== undefined && !clip) throw new ToolError(`track ${ti + 1} slot ${slot + 1} is empty`);
           const name = str(a.name, 'name', 40).trim();
@@ -199,7 +199,7 @@ export const CONTEXT_TOOLS: readonly AgentTool[] = [
     }, ['action']),
     run(store, a) {
       const act = oneOf(a.action, SECTION_ACTIONS, 'action');
-      const barsIn = (v: unknown) => Math.round(numIn(v, 1 / 16, 256, 'bars') * TICKS_PER_BAR);
+      const barsIn = (at: number, v: unknown) => spanTicks(at, numIn(v, 1 / 16, 256, 'bars'));
       const edit = (fn: (p: Project) => Project, label: string) => store.edit(fn, { label, devices: false });
       switch (act) {
         case 'list': break;
@@ -213,17 +213,17 @@ export const CONTEXT_TOOLS: readonly AgentTool[] = [
           const names = list.map((s) => s.name.toLowerCase());
           if (new Set(names).size !== names.length) throw new ToolError('section names must be different (call the second one "Verse 2")');
           const start = opt(a.start_bar, (v) => barTicks(v, 'start_bar')) ?? 0;
-          store.editContext((c) => ({ ...c, sections: layoutSections(c.sections, list, start) }), 'sections');
+          store.editContext((c) => ({ ...c, sections: layoutSections(c.sections, list, start, songMeter()) }), 'sections');
           break;
         }
         case 'edit': {
           const s = sectionByName(store.project, a.section);
           const name = opt(a.name, (v) => str(v, 'name', 40).trim());
           if (name && (contextOf(store.project).sections ?? []).some((x) => x !== s && x.name.toLowerCase() === name.toLowerCase())) throw new ToolError(`there is already a section "${name}"`);
-          const len = opt(a.bars, barsIn);
+          const len = opt(a.bars, (v) => barsIn(s.startTick, v));
           if (len !== undefined && len !== s.lengthTicks) {
             const end = s.startTick + s.lengthTicks;
-            edit((p) => (len > s.lengthTicks ? insertTime(p, end, len - s.lengthTicks) : removeTime(p, s.startTick + len, s.lengthTicks - len)), `${s.name} ${bars(len)} bars`);
+            edit((p) => (len > s.lengthTicks ? insertTime(p, end, len - s.lengthTicks) : removeTime(p, s.startTick + len, s.lengthTicks - len)), `${s.name} ${bars(s.startTick, len)} bars`);
           }
           store.editContext((c) => ({
             ...c, sections: (c.sections ?? []).map((x) => (x.id === s.id ? {
@@ -232,8 +232,8 @@ export const CONTEXT_TOOLS: readonly AgentTool[] = [
           }), `section ${s.name}`);
           break;
         }
-        case 'insert_bars': { const at = barTicks(a.bar, 'bar'); const n = barsIn(a.bars); edit((p) => insertTime(p, at, n), `insert ${bars(n)} bars at ${toBar(at)}`); break; }
-        case 'remove_bars': { const at = barTicks(a.bar, 'bar'); const n = barsIn(a.bars); edit((p) => removeTime(p, at, n), `remove ${bars(n)} bars at ${toBar(at)}`); break; }
+        case 'insert_bars': { const at = barTicks(a.bar, 'bar'); const n = barsIn(at, a.bars); edit((p) => insertTime(p, at, n), `insert ${bars(at, n)} bars at ${toBar(at)}`); break; }
+        case 'remove_bars': { const at = barTicks(a.bar, 'bar'); const n = barsIn(at, a.bars); edit((p) => removeTime(p, at, n), `remove ${bars(at, n)} bars at ${toBar(at)}`); break; }
         case 'duplicate': {
           const s = sectionByName(store.project, a.section);
           const to = opt(a.to_bar, (v) => barTicks(v, 'to_bar')) ?? s.startTick + s.lengthTicks;
@@ -279,7 +279,7 @@ export const CONTEXT_TOOLS: readonly AgentTool[] = [
     description: 'Saved alternative versions of the whole project, to try ideas side by side (darker bass / syncopated bass / melodic bass) and keep only what wins. save (name, note?): snapshot the project as it is now. list: each with what differs from now. diff (variant): what differs, in detail. restore (variant): the project becomes that variant (one undo step; the brief, notes and variants stay). adopt (variant, what: track | clip | module | mix | arrangement | tempo; track, slot, chain as needed): bring just that part over from the variant. delete (variant). To hear them against each other, compare_audio with variants: […] renders the same bars of each and matches their loudness. A typical loop: save "A", change, save "B", compare, restore or adopt the winner, note the decision in brief.',
     inputSchema: obj({
       action: enumOf(VARIANT_ACTIONS), variant: { type: 'string' }, name: { type: 'string', maxLength: 40 }, note: { type: 'string', maxLength: 400 },
-      what: enumOf(ADOPT), track: T, slot: { type: 'integer', minimum: 1, maximum: 8 }, chain: { type: 'integer', minimum: 0, maximum: MAX_CHAIN },
+      what: enumOf(ADOPT), track: T, slot: { type: 'integer', minimum: 1, maximum: SCENES }, chain: { type: 'integer', minimum: 0, maximum: MAX_CHAIN },
     }, ['action']),
     run(store, a) {
       const act = oneOf(a.action, VARIANT_ACTIONS, 'action');
@@ -324,7 +324,7 @@ export const CONTEXT_TOOLS: readonly AgentTool[] = [
             if (what === 'track') track = { ...src, id: dst.id };
             else if (what === 'mix') track = { ...dst, volume: src.volume, pan: src.pan, mute: src.mute, solo: src.solo, ...(src.sends ? { sends: src.sends } : {}) };
             else if (what === 'clip') {
-              const s = intIn(a.slot, 1, 8, 'slot') - 1;
+              const s = intIn(a.slot, 1, SCENES, 'slot') - 1;
               track = { ...dst, slots: dst.slots.map((c, j) => (j === s ? src.slots[s] ?? null : c)) };
               label = `adopt clip ${s + 1} of track ${ti + 1} from ${v.name}`;
             } else {

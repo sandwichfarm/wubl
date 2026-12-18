@@ -1,8 +1,8 @@
 const { spawn, execFile } = require('node:child_process');
 
-// Mixer rings by capacity: 32 tracks, 8 returns, the master chain (apps/desktop/audio/src/mixer.rs RINGS,
+// Mixer rings by capacity: 64 tracks, 8 returns, the master chain (apps/desktop/audio/src/mixer.rs RINGS,
 // @wubl/engine mix.ts RINGS).
-const RINGS = 41;
+const RINGS = 73;
 const frame = n => Number.isSafeInteger(n) && n >= 0;
 const gain = n => Number.isFinite(n) && Math.abs(n) <= 64;
 /** A device as the engine names it (`--list-devices`), or null for the system default. */
@@ -45,6 +45,12 @@ function encode(m) {
       break;
     case 'quiet':
       if (frame(m.until)) return control({t,until:m.until,reset:m.reset===true});
+      break;
+    case 'listen':
+      if (frame(m.id) && m.id <= 0xffffffff && frame(m.frame) && (m.track === null || (frame(m.track) && m.track < RINGS)) &&
+          frame(m.blocks) && m.blocks <= Math.ceil(12 * 48000 / 512)) {
+        return control({t,id:m.id,track:m.track,frame:m.frame,blocks:m.blocks});
+      }
       break;
     case 'flush': return control({t});
     case 'horizon':
@@ -114,6 +120,11 @@ function engine(binary, simulated, deliver, { startFrame = 0, output = null, onC
       let peak = 0;
       for (const sample of data) peak = Math.max(peak,Math.abs(sample));
       deliver({t:'live',data,peak});
+      return;
+    }
+    if (packet[0] === 2 && packet.length === 14 + 4096) {
+      const data = new Float32Array(packet.buffer.slice(packet.byteOffset+14,packet.byteOffset+packet.length));
+      deliver({t:'listen',id:packet.readUInt32LE(1),frame:Number(packet.readBigUInt64LE(5)),raw:packet[13]===1,data});
       return;
     }
     if (packet[0] !== 0) throw new Error('Unknown audio reply');

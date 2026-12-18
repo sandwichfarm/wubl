@@ -14,7 +14,7 @@ import { DeviceHost, isNappletAddress, resolveDevice, verifyDevice, type DeviceH
 import { checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type DeviceEvent, type Encoding, type Hello, type ReportMessage } from '@wubl/protocol';
 import { validTorusAction, type TorusSnapshot, type TorusAction } from '@wubl/device-torus/performance';
 import { acceptReport, barBeat, PerformanceLog, type KeptEntry } from './reports.ts';
-import { audioBackend, SAMPLE_RATE, BLOCK, type AudioEvent } from './backend.ts';
+import { audioBackend, SAMPLE_RATE, BLOCK, MAX_LISTEN_SECONDS, type AudioEvent } from './backend.ts';
 import type { OutputInfo, SoundDevices } from './output.ts';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import { QuietPeriods } from './quiet.ts';
@@ -28,6 +28,12 @@ import { trackSamples } from '../audio-clips.ts';
 import { INIT_MS, RenderError, RenderWatch, type RenderFailure, type RenderModule, type RenderStage } from './render-watch.ts';
 
 export { SAMPLE_RATE, BLOCK };
+
+export interface LiveAudioWindow {
+  readonly pcm: Float32Array;
+  readonly frame: number;
+  readonly songTick: number | null;
+}
 export { RenderError } from './render-watch.ts';
 export type { RenderDiagnostic } from './render-watch.ts';
 const H_MIN = 40;
@@ -352,7 +358,13 @@ export class Studio {
   setProject(p: Project): void {
     const prev = this.scheduler.project;
     this.scheduler.project = p;
+    const oldPlan = this.plan;
     this.plan = mixPlan(p);
+    const track = this.listening?.track;
+    if (track !== undefined && track !== null &&
+        (prev.tracks[track]?.id !== p.tracks[track]?.id || oldPlan.direct[track] !== this.plan.direct[track])) {
+      this.listening?.finish('The selected track or its routing changed during listening.');
+    }
     this.gains = projectGains(p);
     // A strip lane that went away gives its strip back to the fader.
     if (this.mixAuto.size && prev.arrangement?.automation !== p.arrangement?.automation) {
@@ -493,9 +505,85 @@ export class Studio {
     return false;
   }
 
+  private listenId = 0;
+  private listening: {
+    id: number;
+    track: number | null;
+    start: number;
+    received: number;
+    frame: number | null;
+    songTick: number | null;
+    pcm: Float32Array;
+    gains: Map<number, [number, number, number, number]>;
+    finish: (error?: string) => void;
+  } | null = null;
+
+  /** Sample the playing mixer, without rescheduling notes or running any extra render. */
+  listen(seconds: number, track: number | null): Promise<LiveAudioWindow> {
+    if (!Number.isFinite(seconds) || seconds < 0.25 || seconds > MAX_LISTEN_SECONDS) return Promise.reject(new Error('Invalid listening duration'));
+    if (track !== null && (!Number.isInteger(track) || !this.project.tracks[track])) return Promise.reject(new Error('Listening needs an existing track'));
+    if (this.exporting) return Promise.reject(new Error('An offline render is running. Listen when it finishes.'));
+    if (!this.audio.running) return Promise.reject(new Error('Start the studio audio to listen.'));
+    if (this.listening) return Promise.reject(new Error('A listening window is already open.'));
+    const id = this.listenId = (this.listenId + 1) >>> 0;
+    const frames = Math.round(seconds * SAMPLE_RATE);
+    // Stems that feed a bus use the exact fader and pan automation from the next dispatched blocks.
+    const start = track === null ? this.audibleFrame : this.scheduler.frontier;
+    return new Promise((resolve, reject) => {
+      const finish = (error?: string) => {
+        const capture = this.listening;
+        if (!capture || capture.id !== id) return;
+        this.listening = null;
+        clearTimeout(timeout);
+        if (error || capture.frame === null) {
+          this.audio.send({ t: 'listen', id, frame: 0, track: null, blocks: 0 });
+          reject(new Error(error ?? 'The mixer returned no audio.'));
+        } else {
+          resolve({ pcm: capture.pcm, frame: capture.frame, songTick: capture.songTick });
+        }
+      };
+      const timeout = setTimeout(() => finish('The live mixer did not return a complete listening window.'), seconds * 1000 + 2000);
+      this.listening = { id, track, start, received: 0, frame: null, songTick: null, pcm: new Float32Array(frames * 2), gains: new Map(), finish };
+      this.audio.send({ t: 'listen', id, frame: start, track, blocks: Math.ceil(frames / BLOCK) });
+    });
+  }
+
+  private acceptListenBlock(m: Extract<AudioEvent, { t: 'listen' }>): void {
+    const capture = this.listening;
+    if (!capture || capture.id !== m.id) return;
+    if (capture.frame === null) {
+      capture.frame = m.frame;
+      capture.songTick = this.scheduler.songTickAtFrame(m.frame);
+    }
+    if (m.frame !== capture.frame + capture.received || m.data.length !== BLOCK * 2) {
+      capture.finish('The audio stream was interrupted. Open a new listening window.');
+      return;
+    }
+    let pcm = m.data;
+    if (m.raw && capture.track !== null) {
+      const i = capture.track * 2;
+      const gl = this.gains.rings[i] ?? 0;
+      const gr = this.gains.rings[i + 1] ?? 0;
+      const gains = capture.gains.get(m.frame) ?? [gl, gr, gl, gr] as const;
+      const strip = new Float32Array(m.data.length);
+      mixRamp(strip, 0, m.data, 0, BLOCK, ...gains);
+      pcm = strip;
+    }
+    const offset = capture.received * 2;
+    capture.pcm.set(pcm.subarray(0, capture.pcm.length - offset), offset);
+    capture.received += BLOCK;
+    for (const frame of capture.gains.keys()) {
+      if (frame > m.frame) break;
+      capture.gains.delete(frame);
+    }
+    if (capture.received * 2 >= capture.pcm.length) capture.finish();
+  }
+
   // ---------------------------------------------------------------- clock
 
   private onAudio(m: AudioEvent): void {
+    if (m.t === 'listen') { this.acceptListenBlock(m); return; }
+    if (m.t === 'error' || m.t === 'restarting') this.listening?.finish('Audio restarted during listening.');
     if (m.t === 'inputError') {
       this.disableLive();
       this.live = 'denied';
@@ -622,6 +710,11 @@ export class Studio {
       if (g0 === this.gains && g1 !== this.gains) g0 = g1;
     }
     if (this.exportGains) this.exportGains.set(plan.t0, [g0, g1]);
+    const capture = this.listening;
+    if (capture && capture.track !== null && !this.plan.direct[capture.track] && plan.t0 >= capture.start) {
+      const i = capture.track * 2;
+      capture.gains.set(plan.t0, [g0.rings[i]!, g0.rings[i + 1]!, g1.rings[i]!, g1.rings[i + 1]!]);
+    }
     const carry = this.songCarry;
     this.songCarry = plan.playing ? plan.song[plan.song.length - 1] ?? carry : null;
     // One pass decides which tracks render this block: a sidechain source that does not render gives silence.
@@ -1750,6 +1843,7 @@ export class Studio {
     this.scheduler.stop();
     this.scheduler.panic();
     const horizonBefore = this.horizonMs;
+    this.listening?.finish('An offline render interrupted listening.');
     this.exporting = true;
     this.renderOnly = only;
     this.renderId = `render_${++this.renderSeq}`;

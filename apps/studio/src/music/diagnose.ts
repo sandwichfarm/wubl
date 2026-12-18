@@ -187,7 +187,7 @@ function collect(project: Project, opts: MusicOptions): Collected {
       if (!regions.length) return;
       let l: Lane | null = null;
       for (const r of regions) {
-        const clip = t.slots[r.slot];
+        const clip = r.clip ?? t.slots[r.slot];
         if (!clip || clip.lengthTicks <= 0) continue;
         const a = Math.max(start, r.startTick);
         const b = Math.min(end, r.startTick + r.lengthTicks);

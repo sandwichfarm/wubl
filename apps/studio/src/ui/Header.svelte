@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatPosition, PPQ, emptyProject } from '@wubl/engine';
+  import { PPQ, emptyProject } from '@wubl/engine';
   import { BUILTIN_PRESETS, LAUNCH_QUANTA, type CentreView, type Store } from '../state.svelte.ts';
   import { demoProject } from '../demo.ts';
   import { starterProject } from '../starter.ts';
@@ -142,9 +142,9 @@
   <Chip label="TAP" value="●" title="Tap tempo" class="tap" onclick={() => store.tap()} />
   {#if store.grooveOnly}
     <!-- Groove-only: the song is parked here; the chip brings it in (same width as POS, so the header never grows). -->
-    <Chip label="SONG" class="song-in" value={formatPosition(store.cue)} color="var(--muted)" title="Only GROOVE clips are playing and the song waits here. Click to bring the song in under them on the next launch (↩ BACK TO TIMELINE brings it in and hands their tracks back too). Stopping the last clip stops." onclick={() => store.joinSong()} />
+    <Chip label="SONG" class="song-in" value={store.meter.position(store.cue)} color="var(--muted)" title="Only GROOVE clips are playing and the song waits here. Click to bring the song in under them on the next launch (↩ BACK TO TIMELINE brings it in and hands their tracks back too). Stopping the last clip stops." onclick={() => store.joinSong()} />
   {:else}
-    <Chip label="POS" value={formatPosition(store.songTick ?? store.cue)} color={store.songTick === null ? 'var(--muted)' : 'var(--text)'} title="Song position (the timeline); stopped, where play starts" />
+    <Chip label="POS" value={store.meter.position(store.songTick ?? store.cue)} color={store.songTick === null ? 'var(--muted)' : 'var(--text)'} title="Song position (the timeline); stopped, where play starts" />
   {/if}
   <Chip label="SWING" value={`${Math.round(store.project.swing * 100)}%`} title="Drag, scroll or type · double-click resets"
     onstep={(d, fine) => store.setSwing(store.project.swing + d * (fine ? 0.01 : 0.05))} onedit={(t) => { const n = parseFloat(t); if (Number.isFinite(n)) store.setSwing(n / 100); }} onreset={() => store.setSwing(0)} />

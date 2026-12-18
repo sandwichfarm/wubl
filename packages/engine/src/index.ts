@@ -13,3 +13,4 @@ export * from './meta.ts';
 export * from './keymap.ts';
 export * from './objectives.ts';
 export * from './strip.ts';
+export * from './meter.ts';

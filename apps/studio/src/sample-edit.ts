@@ -29,6 +29,17 @@ export function zeroCrossing(pcm: Float32Array, frame: number, radius = 240, dir
   return frame;
 }
 
+/** Snap one trim edge to the nearest crossing allowed by the other edge. */
+export function snapTrimEdge(pcm: Float32Array, frame: number, min: number, max: number): number {
+  const edge = Math.max(min, Math.min(max, frame));
+  const radius = Math.round(SAMPLE_RATE * 0.005);
+  const left = zeroCrossing(pcm, edge, Math.min(radius, edge - min), -1);
+  const right = zeroCrossing(pcm, edge, Math.min(radius, max - edge), 1);
+  if (left === edge) return right;
+  if (right === edge) return left;
+  return edge - left <= right - edge ? left : right;
+}
+
 /** A clip region with silence trimmed off both ends (a little kept before the sound) and/or ends on zero crossings. */
 export function tidyRegion(pcm: Float32Array, start: number, frames: number, opts: { silence?: boolean; snap?: boolean; db?: number; padMs?: number }): { start: number; frames: number } {
   let a = start, b = Math.min(pcm.length >> 1, start + frames);

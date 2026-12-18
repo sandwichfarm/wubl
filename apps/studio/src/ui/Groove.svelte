@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { MAX_TRACKS, SCENES, TICKS_PER_BAR, type FollowAction, type SceneFollow } from '@wubl/engine';
+  import { MAX_TRACKS, SCENES, meterBar, meterMap, TICKS_PER_BAR, type Clip, type FollowAction, type SceneFollow } from '@wubl/engine';
   import { followBadge } from '../arrange.ts';
   import type { Store } from '../state.svelte.ts';
   import Meter from './Meter.svelte';
@@ -33,9 +33,7 @@
   };
 
   function select(track: number, scene: number) {
-    if (store.track !== track) { store.deviceSlot = 0; store.page = 0; }
-    store.track = track;
-    store.scene = scene;
+    store.select({ track, scene });
   }
 
   function cellClick(track: number, slot: number, e: MouseEvent) {
@@ -55,6 +53,8 @@
 
   const sceneName = (r: number) => store.project.scenes[r]?.name ?? `${r + 1}`;
 
+  const clipBars = (clip: Clip) => Math.round(clip.lengthTicks / (clip.meter ? meterBar(clip.meter) : TICKS_PER_BAR) * 100) / 100;
+
   function cellMenu(e: MouseEvent, i: number, r: number) {
     select(i, r);
     const t = store.project.tracks[i]!;
@@ -71,7 +71,7 @@
       ]);
       return;
     }
-    const bars = Math.round(clip.lengthTicks / TICKS_PER_BAR);
+    const bars = clipBars(clip);
     openMenu(store, e, `clip · ${clip.name} · ${t.name}`, [
       { label: store.tracks[i]?.slot === r && store.playing ? 'Stop' : 'Launch', hint: 'ENTER', run: () => store.launch(i, r) },
       { label: 'Edit', hint: 'dbl-click', run: () => store.openEditor() },
@@ -82,7 +82,7 @@
       { label: 'Cut', hint: '⌘X', run: () => store.cutClip() },
       { label: 'Paste over it', hint: '⌘V', run: store.clipboard ? () => store.pasteClip() : undefined },
       SEP,
-      { label: 'Length', row: [1, 2, 4, 8].map((b) => ({ label: `${b}`, title: `${b} bar${b > 1 ? 's' : ''}`, on: bars === b, run: () => store.setClipBarsAt(i, r, b) })) },
+      { label: 'Length', row: [1, 2, 4, 8, 16, 32, 64].map((b) => ({ label: `${b}`, title: `${b} bar${b > 1 ? 's' : ''}`, on: bars === b, run: () => store.setClipBarsAt(i, r, b) })) },
       { label: 'Place on timeline at the cue', run: () => store.placeClip(i, r, store.cue) },
       SEP,
       { label: 'Bounce to audio…', hint: '⌘B', run: () => store.openBounce(i, r, 'clip') },
@@ -107,7 +107,7 @@
   }
 
   function sceneMenu(e: MouseEvent, r: number) {
-    store.scene = r;
+    select(store.track, r);
     const empty = store.project.tracks.every((t) => !t.slots[r]);
     openMenu(store, e, `scene · ${sceneName(r)}`, [
       { label: 'Launch', hint: '⇧ENTER', run: empty ? undefined : () => store.launchScene(r) },
@@ -143,11 +143,12 @@
           const total = Number(area?.dataset.total ?? 0);
           if (!total) return null;
           const lr = lane.getBoundingClientRect();
-          const at = Math.max(0, Math.floor((((x - lr.left) / lr.width) * total) / TICKS_PER_BAR) * TICKS_PER_BAR);
+          const meter = meterMap(store.project.arrangement?.meter);
+          const at = meter.floor((x - lr.left) / lr.width * total);
           const w = (clip.lengthTicks / total) * lr.width;
           return {
             rect: new DOMRect(lr.left + (at / total) * lr.width, lr.top + 3, w, lr.height - 6),
-            label: `${t.name} · bar ${at / TICKS_PER_BAR + 1}`, verb: () => 'PLACE', copyable: false,
+            label: `${t.name} · bar ${meter.bar(at)}`, verb: () => 'PLACE', copyable: false,
             apply: () => { store.placeClip(i, r, at); },
           };
         }
@@ -259,7 +260,7 @@
           {#if clip}
             <span class="tri"></span>
             <span class="cn">{clip.name}</span>{#if clip.audio}<span class="wv" title={clip.audio.slices ? `audio · ${clip.audio.slices.length} slices` : 'audio'}>∿</span>{/if}
-            <span class="bars">{Math.round(clip.lengthTicks / TICKS_PER_BAR)}</span>
+            <span class="bars">{clipBars(clip)}</span>
             {#if playing}<span class="prog" style:transform={`scaleX(${tv?.progress ?? 0})`}></span>{/if}
           {/if}
           {#if taking && store.take}<span class="tk">● {store.take.phase === 'waiting' ? 'WAIT' : 'REC'} {mss(store.take.seconds)}</span>{/if}
@@ -272,7 +273,7 @@
       {:else}
         <button class="scene" class:cursor={store.scene === r} title="Launch scene · double-click to rename · drag to move · ⌥-drag to copy"
           data-drop-scene={r} data-menu onpointerdown={(e) => sceneDrag(e, r)} oncontextmenu={(e) => sceneMenu(e, r)}
-          onclick={() => { if (dragJustEnded()) return; store.scene = r; store.launchScene(r); }} ondblclick={() => (renaming = { kind: 'scene', i: r })}>
+          onclick={() => { if (dragJustEnded()) return; select(store.track, r); store.launchScene(r); }} ondblclick={() => (renaming = { kind: 'scene', i: r })}>
           <span class="stri"></span><span class="sn">{scene.name}</span>
           {#if scene.follow}<span class="fb" data-follow-badge={r} title={`follow: after ${scene.follow.bars} bar${scene.follow.bars === 1 ? '' : 's'}, ${scene.follow.action}${scene.follow.chance !== undefined ? ` (${Math.round(scene.follow.chance * 100)}%)` : ''}`}>{followBadge(scene.follow)}</span>{/if}
         </button>

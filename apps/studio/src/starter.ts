@@ -21,6 +21,7 @@ const n = (step: number, steps: number, pitch: number, vel = 0.8): Note => ({ ti
 /** The first demo: a small A-minor groove in the session view (FILE → Starter groove; the e2e suites drive it). */
 export function starterProject(): Project {
   const base = emptyProject('first wubl');
+  const slots = (clips: readonly (Clip | null)[]) => base.scenes.map((_, i) => clips[i] ?? null);
   const dev = (kind: string) => ({ id: newId(kind), kind, params: {} });
 
   const kit: Clip[] = [
@@ -46,13 +47,13 @@ export function starterProject(): Project {
 
   const tracks: Track[] = base.tracks.map((t, i) => {
     switch (i) {
-      case 0: return { ...t, name: 'KIT', instrument: dev('drums'), effects: [], volume: -4, slots: [kit[0]!, kit[1]!, kit[2]!, kit[3]!, null, kit[3]!, null, null] };
-      case 1: return { ...t, name: 'SUB', instrument: dev('poly'), effects: [dev('fx-filter')], volume: -8, slots: [null, bass[0]!, bass[0]!, bass[1]!, null, bass[1]!, null, null] };
-      case 2: return { ...t, name: 'KEYS', instrument: dev('poly'), effects: [dev('fx-delay')], volume: -12, pan: -0.15, slots: [chords('STAB'), chords('STAB'), chords('CHORDS'), chords('CHORDS'), chords('STAB'), null, null, null] };
-      case 3: return { ...t, name: 'PAD', instrument: dev('poly'), effects: [dev('fx-reverb')], volume: -14, pan: 0.1, slots: [pad, pad, pad, null, pad, pad, null, null] };
+      case 0: return { ...t, name: 'KIT', instrument: dev('drums'), effects: [], volume: -4, slots: slots([kit[0]!, kit[1]!, kit[2]!, kit[3]!, null, kit[3]!, null, null]) };
+      case 1: return { ...t, name: 'SUB', instrument: dev('poly'), effects: [dev('fx-filter')], volume: -8, slots: slots([null, bass[0]!, bass[0]!, bass[1]!, null, bass[1]!, null, null]) };
+      case 2: return { ...t, name: 'KEYS', instrument: dev('poly'), effects: [dev('fx-delay')], volume: -12, pan: -0.15, slots: slots([chords('STAB'), chords('STAB'), chords('CHORDS'), chords('CHORDS'), chords('STAB'), null, null, null]) };
+      case 3: return { ...t, name: 'PAD', instrument: dev('poly'), effects: [dev('fx-reverb')], volume: -14, pan: 0.1, slots: slots([pad, pad, pad, null, pad, pad, null, null]) };
       default: return t;
     }
   });
   const names = ['INTRO', 'GROOVE', 'LIFT', 'DROP', 'BREAK', 'DROP 2', 'OUTRO', '8'];
-  return { ...base, tracks, scenes: names.map((name) => ({ name })) };
+  return { ...base, tracks, scenes: base.scenes.map((scene, i) => names[i] ? { name: names[i] } : scene) };
 }

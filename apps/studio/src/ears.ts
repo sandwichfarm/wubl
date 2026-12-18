@@ -5,7 +5,7 @@
  *
  * Rendering stops live playback, as exporting does.
  */
-import { isTrackChain, compileTempo, resolveSidechains, contextOf, MASTER_CHAIN, RETURN_A, returnsOf, songFrame, TICKS_PER_BAR, type Project } from '@wubl/engine';
+import { isTrackChain, meterMap, compileTempo, resolveSidechains, contextOf, MASTER_CHAIN, RETURN_A, returnsOf, songFrame, TICKS_PER_BAR, type Project } from '@wubl/engine';
 import { SAMPLE_RATE, chainLabel, type RenderOut, type RenderWhat } from './audio/studio.ts';
 import { placeByBars, type KeptEntry } from './audio/reports.ts';
 import type { ReportSummary } from '@wubl/protocol';
@@ -114,18 +114,20 @@ export async function settled(store: Store, ms = 10000): Promise<string[]> {
 /** Turn a range into what the renderer takes, with a label and the frame of each bar line. */
 export function plan(store: Store, range: Range, sampleRate: number): { what: RenderWhat; label: string; ticks: number[]; firstBar: number; tempo: boolean } {
   const p = store.project;
+  const meter = meterMap(p.arrangement?.meter);
   const asTimeline = (startTick: number, endTick: number, label: string) => {
-    const ticks: number[] = [];
-    for (let t = startTick; t < endTick; t += TICKS_PER_BAR) ticks.push(t);
+    const firstBar = Math.floor(meter.bar(startTick));
+    const ticks = [startTick];
+    for (let b = firstBar + 1; meter.tick(b) < endTick; b++) ticks.push(meter.tick(b));
     ticks.push(endTick);
-    return { what: { startTick, endTick }, label, ticks, firstBar: Math.floor(startTick / TICKS_PER_BAR) + 1, tempo: true };
+    return { what: { startTick, endTick }, label, ticks, firstBar, tempo: true };
   };
   const asRows = (row: number, bars: number, label: string) => ({
     what: [{ row, bars }], label, ticks: Array.from({ length: bars + 1 }, (_, i) => i * TICKS_PER_BAR), firstBar: 1, tempo: false,
   });
   void sampleRate;
   switch (range.kind) {
-    case 'bars': return asTimeline((range.from - 1) * TICKS_PER_BAR, range.to * TICKS_PER_BAR, `bars ${range.from}–${range.to}`);
+    case 'bars': return asTimeline(meter.tick(range.from), meter.tick(range.to + 1), `bars ${range.from}–${range.to}`);
     case 'section': {
       const s = (contextOf(p).sections ?? []).find((x) => x.name.toLowerCase() === range.name.toLowerCase());
       if (!s) throw new Error(`no section "${range.name}"`);

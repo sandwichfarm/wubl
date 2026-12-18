@@ -26,9 +26,29 @@
   import Markdown from './Markdown.svelte';
   import { copyText, edit, hasSelection, MOD, saveSelection } from './clipboard.ts';
 
+  import { MEMORY_LIMIT, readMusicalMemory, saveMusicalMemory, subscribeMusicalMemory } from '../agent/musical-memory.ts';
+
   let { store }: { store: Store } = $props();
   const a = $derived(agentPanel(store));
   let draft = $state('');
+  let memorySaved = $state(readMusicalMemory());
+  let memoryDraft = $state(readMusicalMemory());
+  let memoryError = $state('');
+  let memoryOpen = $state(false);
+
+  $effect(() => subscribeMusicalMemory((notes) => {
+    if (memoryDraft === memorySaved) memoryDraft = notes;
+    memorySaved = notes;
+  }));
+  function saveMemory(notes: string): void {
+    memoryError = '';
+    try {
+      saveMusicalMemory(notes);
+      memoryDraft = memorySaved;
+    } catch (e) {
+      memoryError = e instanceof Error ? e.message : String(e);
+    }
+  }
   let log: HTMLDivElement | undefined = $state();
   let box: HTMLTextAreaElement | undefined = $state();
   let showToken = $state(false);
@@ -266,6 +286,7 @@
     const i = (e.input ?? {}) as Record<string, unknown>;
     const r = (e.result ?? {}) as Record<string, unknown>;
     switch (e.name) {
+      case 'listen_live': return `${e.error ? 'listen to' : e.done ? 'captured' : 'listening to'} ${String(r.source ?? (i.track === undefined ? 'master mix' : `track ${String(i.track)}`))} · ${String(i.seconds ?? 4)}s stereo`;
       case 'create_module': return `write module ${String(i.name ?? '')}${r.ok ? ` → track ${String(r.track)}` : ''}`;
       case 'load_module': return `load module${i.title ? ` ${String(i.title)}` : ''}`;
       case 'add_module': return `add ${String(i.module ?? '')} to track ${String(i.track ?? '')}`;
@@ -559,6 +580,22 @@
   <button class="set" data-connections onclick={() => (a.view = a.view === 'connections' ? 'chat' : 'connections')}>
     {a.view === 'connections' || a.view === 'edit' ? '▾' : '▸'} CONNECTIONS <span class="state" class:on={!!active && ready}>{a.connections.length}{active ? ` · ${active.name}` : ''}</span>
   </button>
+  <details class="set" data-musical-memory bind:open={memoryOpen}>
+    <summary>MUSICAL MEMORY <span class="state" class:on={!!memorySaved}>{memorySaved ? 'shared' : 'off'}</span></summary>
+    {#if memoryOpen}
+      <div class="sec">
+        <p class="note" id="memory-note">Save preferences, feedback or techniques you want the agent to carry across projects. These notes stay on this device and are sent with chat requests to the selected model.</p>
+        <textarea class="memory" aria-label="Musical memory notes" aria-describedby="memory-note" maxlength={MEMORY_LIMIT}
+          placeholder="Favor short rooms over long reverb tails." bind:value={memoryDraft}
+          onkeydown={stop} onkeyup={stop}></textarea>
+        <div class="row">
+          <button class="btn wh" disabled={!memoryDraft.trim() || memoryDraft.trim() === memorySaved} onclick={() => saveMemory(memoryDraft)}>SAVE &amp; SHARE</button>
+          <button class="btn" disabled={!memorySaved && !memoryDraft} onclick={() => saveMemory('')}>CLEAR</button>
+        </div>
+        {#if memoryError}<p class="err" role="alert">{memoryError}</p>{/if}
+      </div>
+    {/if}
+  </details>
   <details class="set">
     <summary>CONNECT AN AGENT <span class="state" class:on={a.webMcp || !!a.mcp}>{a.webMcp ? 'WebMCP on' : a.mcp ? 'MCP on' : 'off'}</span></summary>
     <div class="sec">
@@ -722,6 +759,7 @@
   .state { margin-left: auto; letter-spacing: 0; text-transform: none; color: var(--yellow); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .state.on { color: var(--green); }
   .sec { padding: 4px 8px 8px; display: flex; flex-direction: column; gap: 4px; }
+  .memory { min-height: 64px; max-height: 144px; resize: vertical; padding: 5px 6px; border: 1px solid var(--line2); border-radius: 2px; background: var(--ground); color: var(--text); font: 10px/1.45 var(--mono); }
   .kv { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 20px; }
   .kv > span:first-child { color: var(--muted); font-size: 10px; white-space: nowrap; }
   .row { display: flex; gap: 3px; align-items: center; }

@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { autoValue, PPQ, regionEnd, songEnd, TICKS_PER_BAR, TICKS_PER_STEP, MAX_TRACKS, type AutoPoint, type Region, type TempoPoint } from '@wubl/engine';
+  import { emptyClip, autoValue, meterBar, meterBeat, meterGroups, validMeter, METER_UNITS, type MeterPoint, PPQ, regionEnd, songEnd, TICKS_PER_BAR, TICKS_PER_STEP, MAX_TRACKS, type AutoPoint, type Region, type TempoPoint } from '@wubl/engine';
   import { autoLane } from '../arrange.ts';
-  import { snapTick, type Store } from '../state.svelte.ts';
+  import { type Store } from '../state.svelte.ts';
   import { dragGesture, openMenu, SEP } from './gesture.ts';
   import { automationMenu, trackMenu, trackTarget } from './menus.ts';
   import ParamPicker from './ParamPicker.svelte';
@@ -15,9 +15,18 @@
   const BAR = TICKS_PER_BAR;
   const arr = $derived(store.arrangement);
   const loop = $derived(arr.loop);
+  const meter = $derived(store.meter);
+  const mixed = $derived((arr.meter?.length ?? 0) > 0);
+  const musicalBar = (tick: number) => Math.floor(meter.bar(tick));
+  const snapTick = (tick: number, fine = false) => meter.snap(tick, fine);
+  const moveGrid = (tick: number, dir: number, fine: boolean) => {
+    if (!fine) return meter.tick(Math.round(meter.bar(tick)) + dir);
+    const at = meter.snap(tick, true);
+    return Math.max(0, at + dir * meterBeat(meter.meter(at + Math.min(0, dir))));
+  };
   /** Bars the song needs: at least 32, always a few past the last thing placed, in steps of 8. */
   const songBars = $derived.by(() => {
-    const far = Math.max(songEnd(arr), loop.endTick, store.cue, store.songTick ?? 0, ...store.openTakes.map((k) => k.startTick + k.lengthTicks));
+    const far = Math.max(songEnd(arr), loop.endTick, store.cue, store.songTick ?? 0, ...meter.segments.map((m) => m.tick), ...store.openTakes.map((k) => k.startTick + k.lengthTicks));
     return Math.max(32, Math.ceil((far / BAR + 4) / 8) * 8);
   });
 
@@ -38,6 +47,7 @@
   let sx = $state(0);
   let sy = $state(0);
   /** Px per bar that shows the whole song across the pane. */
+  const musicalBars = $derived(Math.ceil(meter.bar(songBars * BAR)) - 1);
   const fitPx = $derived(viewW > 0 ? viewW / songBars : 40);
   const minPx = $derived(Math.max(0.5, Math.min(FIT_FLOOR, fitPx)));
   const barPx = $derived(Math.min(MAX_BAR_PX, Math.max(minPx, zoom.barPx ?? Math.max(FIT_FLOOR, fitPx))));
@@ -56,6 +66,51 @@
   const visFrom = $derived(sx / barPx);
   const visTo = $derived((sx + viewW) / barPx);
   const visTick = $derived({ from: visFrom * BAR, to: visTo * BAR });
+
+  const gridLines = $derived.by(() => {
+    const labels = new Map<number, { bar: number; tick: number; signature?: string }>();
+    const paths = { bars: '', pulses: '', subdivisions: '' };
+    const from = Math.max(1, musicalBar(visTick.from) - 1);
+    const to = Math.ceil(meter.bar(Math.min(total, visTick.to))) + 1;
+    for (let b = from; b <= to; b++) {
+      const t = meter.tick(b);
+      if (t >= total) break;
+      const m = meter.meter(t);
+      const width = meterBar(m) / BAR * barPx;
+      const step = STEPS.find((n) => n * width >= 32) ?? 256;
+      if ((b - 1) % step === 0) labels.set(b, { bar: b, tick: t });
+      if (mixed && width >= 7) paths.bars += `M${t} 0v1`;
+      if (mixed && width / m.beats >= 8) {
+        const unit = meterBeat(m);
+        for (let i = 1; i < m.beats; i++) paths.subdivisions += `M${t + i * unit} 0v1`;
+        let pulse = t;
+        for (const n of meterGroups(m).slice(0, -1)) {
+          pulse += n * unit;
+          paths.pulses += `M${pulse} 0v1`;
+        }
+      }
+    }
+    for (const m of meter.segments) {
+      if (m.tick >= total || m.bar < from || m.bar > to) continue;
+      if (mixed) labels.set(m.bar, { bar: m.bar, tick: m.tick, signature: `${m.beats}/${m.unit}` });
+    }
+    return { labels: [...labels.values()].sort((a, b) => a.bar - b.bar), paths };
+  });
+
+  let meterEdit = $state<{ bar: number; beats: number; unit: MeterPoint['unit']; groups: string } | null>(null);
+  function openMeter(bar: number) {
+    const m = meter.meter(meter.tick(bar));
+    meterEdit = { bar, beats: m.beats, unit: m.unit, groups: m.groups?.join('+') ?? '' };
+  }
+  function saveMeter(e: SubmitEvent) {
+    e.preventDefault();
+    if (!meterEdit) return;
+    const { bar, beats, unit, groups } = meterEdit;
+    const point = { bar, beats, unit, ...(groups.trim() ? { groups: groups.split('+').map(Number) } : {}) };
+    if (!validMeter(point)) { store.flash('Enter groups that add up to the numerator, such as 2+2+3'); return; }
+    store.setMeter(bar, point);
+    meterEdit = null;
+  }
 
   function measure() {
     if (!tl) return;
@@ -228,7 +283,6 @@
     if (hidden <= 0) return null;
     return `${Math.round(Math.min(hidden, (r.lengthTicks / BAR) * barPx - 48)) + 4}px`;
   };
-  const fmtBar = (b: number) => `${Math.max(1, Math.floor(b) + 1)}`;
 
   let area: HTMLElement | undefined = $state();
   /** A region being dragged: shown at its preview place, written on release. */
@@ -290,7 +344,7 @@
     store.selectRegion(track, r.id);
     const clip = store.regionClip(track, r);
     const at = store.songTick ?? store.cue;
-    openMenu(store, e, `region · ${store.project.tracks[track]!.name} · bar ${Math.floor(r.startTick / BAR) + 1}`, [
+    openMenu(store, e, `region · ${store.project.tracks[track]!.name} · bar ${musicalBar(r.startTick)}`, [
       { label: 'Duplicate', hint: '⌘D · ⌥-drag', run: () => store.duplicateRegion() },
       { label: 'Copy', hint: '⌘C', run: () => store.copyRegion() },
       { label: 'Cut', hint: '⌘X', run: () => store.cutRegion() },
@@ -298,7 +352,7 @@
       { label: 'Split at playhead', run: at > r.startTick && at < regionEnd(r) ? () => store.splitRegion(track, r.id) : undefined },
       { label: 'Loop it', hint: 'L', run: () => store.loopSelection() },
       { label: 'Edit clip', hint: 'dbl-click', run: clip ? () => store.openEditor() : undefined },
-      { label: 'Make unique', run: clip ? () => store.makeRegionUnique(track, r.id) : undefined },
+      { label: 'Make unique', run: clip && !r.clip ? () => store.makeRegionUnique(track, r.id) : undefined },
       SEP,
       ...automationMenu(store, track),
       SEP,
@@ -308,17 +362,22 @@
 
   function laneMenu(e: MouseEvent, track: number) {
     const t = store.project.tracks[track]!;
-    const at = Math.floor(tickAt(e.clientX) / BAR) * BAR;
+    const at = meter.floor(tickAt(e.clientX));
     const slot = t.slots[store.scene] ? store.scene : t.slots.findIndex((c) => c !== null);
     const clip = slot >= 0 ? t.slots[slot] : null;
     const cb = store.regionClipboard;
     store.track = track;
-    openMenu(store, e, `lane · ${t.name} · bar ${at / BAR + 1}`, [
+    openMenu(store, e, `lane · ${t.name} · bar ${musicalBar(at)}`, [
       { label: clip ? `Place ${clip.name} here` : 'Place a clip here', hint: 'ENTER', run: clip ? () => store.placeClip(track, slot, at) : undefined },
+      { label: 'New timeline clip here', run: t.group ? undefined : () => {
+        const { beats, unit, groups } = meter.meter(at);
+        const c = { ...emptyClip(t.name), lengthTicks: meter.tick(musicalBar(at) + 1) - at, meter: { beats, unit, ...(groups ? { groups } : {}) } };
+        if (store.placeTimelineClip(track, at, c)) store.openEditor();
+      } },
       { label: `Place scene ${store.project.scenes[store.scene]?.name ?? ''} here`, hint: '⇧ENTER', run: () => { if (!store.placeScene(store.scene, at)) store.flash('that scene is empty'); } },
       { label: 'Paste here', hint: '⌘V', run: cb ? () => { store.setCue(at); store.pasteRegion(); } : undefined },
       SEP,
-      { label: 'Set loop: 4 bars from here', run: () => store.setLoop(() => ({ startTick: at, endTick: at + 4 * BAR, on: true })) },
+      { label: 'Set loop: 4 bars from here', run: () => store.setLoop(() => ({ startTick: at, endTick: meter.tick(meter.bar(at) + 4), on: true })) },
       { label: 'Add marker here', run: () => store.addMarker(at) },
       SEP,
       ...automationMenu(store, track),
@@ -337,7 +396,7 @@
     e.preventDefault();
     e.stopPropagation();
     fileLane = null;
-    const at = Math.max(0, Math.floor(tickAt(e.clientX) / BAR) * BAR);
+    const at = Math.max(0, meter.floor(tickAt(e.clientX)));
     // A song file opens instead (dropFiles); audio goes on the lane.
     void dropFiles(store, e.dataTransfer?.files, async (files) => {
       const t = store.project.tracks[track]!;
@@ -357,7 +416,7 @@
     if (e.detail >= 2) {
       const t = store.project.tracks[track];
       const slot = t?.slots[store.scene] ? store.scene : t?.slots.findIndex((c) => c !== null) ?? -1;
-      const at = Math.floor(tickAt(e.clientX) / BAR) * BAR;
+      const at = meter.floor(tickAt(e.clientX));
       if (slot < 0 || !store.placeClip(track, slot, at)) store.flash(`${t?.name ?? 'track'} has no clip to place: make one in GROOVE`);
     }
   }
@@ -373,8 +432,8 @@
       if (!dragged && Math.abs(ev.clientX - e.clientX) < 4) return;
       dragged = true;
       const b = tickAt(ev.clientX);
-      const lo = Math.floor(Math.min(a, b) / BAR) * BAR;
-      loopDrag = { a: lo, b: Math.max(lo + BAR, Math.ceil(Math.max(a, b) / BAR) * BAR) };
+      const lo = musicalBar(Math.min(a, b));
+      loopDrag = { a: meter.tick(lo), b: meter.tick(Math.max(lo + 1, Math.ceil(meter.bar(Math.max(a, b))))) };
     };
     el.onpointerup = () => {
       el.onpointermove = null;
@@ -382,13 +441,13 @@
       const l = loopDrag;
       loopDrag = null;
       if (dragged && l) store.setLoop(() => ({ startTick: l.a, endTick: l.b, on: true }));
-      else store.seek(Math.floor(a / BAR) * BAR);
+      else store.seek(meter.floor(a));
     };
   }
 
   /** The note marks inside a region: clip notes repeated over its length, in region-relative ticks. */
-  function marks(track: number, r: { slot: number; lengthTicks: number; offsetTicks: number }) {
-    const clip = store.project.tracks[track]?.slots[r.slot];
+  function marks(track: number, r: Pick<Region, 'slot' | 'clip' | 'lengthTicks' | 'offsetTicks'>) {
+    const clip = store.regionClip(track, r);
     if (!clip || (!clip.notes.length && !clip.torus?.events.length)) return { notes: [] as { x: number; w: number; y: number }[], loops: [] as number[] };
     const L = clip.lengthTicks;
     const lo = Math.min(...clip.notes.map((n) => n.pitch));
@@ -417,14 +476,13 @@
     store.keyHandlers.centre = (e) => {
       const k = e.key;
       const fine = e.shiftKey;
-      const step = fine ? PPQ : BAR;
       const sel = store.selectedRegion;
       if ((k === 'ArrowLeft' || k === 'ArrowRight') && e.altKey && sel && store.region) {
-        const d = k === 'ArrowRight' ? step : -step;
-        store.updateRegion(store.region.track, sel.id, (r) => ({ ...r, startTick: Math.max(0, r.startTick + d) }), `nudge:${sel.id}`);
+        const dir = k === 'ArrowRight' ? 1 : -1;
+        store.updateRegion(store.region.track, sel.id, (r) => ({ ...r, startTick: moveGrid(r.startTick, dir, fine) }), `nudge:${sel.id}`);
         return true;
       }
-      if (k === 'ArrowLeft' || k === 'ArrowRight') { store.seek(Math.max(0, snapTick(store.cue, fine) + (k === 'ArrowRight' ? step : -step))); return true; }
+      if (k === 'ArrowLeft' || k === 'ArrowRight') { store.seek(moveGrid(store.cue, k === 'ArrowRight' ? 1 : -1, fine)); return true; }
       if (k === 'ArrowUp' || k === 'ArrowDown') {
         const t = (store.track + (k === 'ArrowDown' ? 1 : -1) + store.project.tracks.length) % store.project.tracks.length;
         store.deviceSlot = 0; store.page = 0; store.track = t;
@@ -435,7 +493,7 @@
       if (k === 'Home') { store.seek(0); return true; }
       if (k === 'Enter' && e.shiftKey) {
         // Placing moves the cue on, never the playback.
-        if (store.placeScene(store.scene, store.cue)) store.setCue(store.cue + store.sceneBars(store.scene) * BAR);
+        if (store.placeScene(store.scene, store.cue)) store.setCue(store.cue + Math.max(...store.project.tracks.map((t) => t.slots[store.scene]?.lengthTicks ?? 0)));
         else store.flash(`scene ${store.project.scenes[store.scene]?.name ?? ''} is empty`);
         return true;
       }
@@ -473,12 +531,12 @@
   let tempoDrag = $state<{ from: number; to: number } | null>(null);
   let tempoEdit = $state<number | null>(null);
   const tempoShown = $derived(tempoDrag ? tempo.map((p) => (p.tick === tempoDrag!.from ? { ...p, tick: tempoDrag!.to } : p)).sort((a, b) => a.tick - b.tick) : tempo);
-  const barOf = (t: number) => Math.floor(t / BAR) + 1;
-  const rampLabel = (p: TempoPoint) => (p.ramp ? ` · RAMP ${Math.round((p.ramp / BAR) * 100) / 100} BAR${p.ramp === BAR ? '' : 'S'}` : '');
+  const barOf = musicalBar;
+  const rampLabel = (p: TempoPoint) => (p.ramp ? ` · RAMP ${Math.round((meter.bar(p.tick + p.ramp) - meter.bar(p.tick)) * 100) / 100} BARS` : '');
 
   function tempoRowClick(e: MouseEvent) {
     if (e.button !== 0 || e.altKey) return;
-    const at = Math.floor(tickAt(e.clientX) / BAR) * BAR;
+    const at = meter.floor(tickAt(e.clientX));
     if (tempo.some((p) => p.tick === at)) return;
     store.addTempo(at);
   }
@@ -508,7 +566,7 @@
   function tempoMenu(e: MouseEvent, p: TempoPoint) {
     openMenu(store, e, `tempo · bar ${barOf(p.tick)} · ♩ ${p.bpm}`, [
       { label: 'Jump', on: !p.ramp, run: () => store.setTempoRamp(p.tick, 0) },
-      { label: 'Ramp', row: [1, 2, 4, 8].map((n) => ({ label: `${n}`, title: `ramp over ${n} bar${n === 1 ? '' : 's'}`, on: p.ramp === n * BAR, run: () => store.setTempoRamp(p.tick, n * BAR) })) },
+      { label: 'Ramp', row: [1, 2, 4, 8].map((n) => ({ label: `${n}`, title: `ramp over ${n} bar${n === 1 ? '' : 's'}`, on: p.ramp === meter.tick(meter.bar(p.tick) + n) - p.tick, run: () => store.setTempoRamp(p.tick, meter.tick(meter.bar(p.tick) + n) - p.tick) })) },
       { label: 'Type BPM', hint: 'dbl-click', run: () => (tempoEdit = p.tick) },
       SEP,
       { label: 'Remove', hint: '⌥-click', danger: true, run: () => store.removeTempo(p.tick) },
@@ -516,7 +574,7 @@
   }
 
   function tempoRowMenu(e: MouseEvent) {
-    const at = Math.floor(tickAt(e.clientX) / BAR) * BAR;
+    const at = meter.floor(tickAt(e.clientX));
     openMenu(store, e, `tempo · bar ${barOf(at)}`, [
       { label: `Add tempo point (♩ ${store.tempoAt(at)})`, hint: 'click', run: () => store.addTempo(at) },
     ]);
@@ -671,13 +729,26 @@
       style:top={`${(visRows.from / rowsTotal) * 100}%`} style:height={`${((visRows.to - visRows.from) / rowsTotal) * 100}%`}></span>
   </div>
   <div class="where" data-where title="What's on screen">
-    <span>BARS <b>{fmtBar(visFrom)}–{Math.min(bars, Math.ceil(visTo))}</b> / {songBars}</span>
+    <span>BARS <b>{musicalBar(visTick.from)}–{Math.min(Math.ceil(meter.bar(total)) - 1, Math.ceil(meter.bar(visTick.to)) - 1)}</b> / {musicalBars}</span>
+    <button class="meter-btn" title="Edit the time signature at the cue" aria-expanded={meterEdit !== null}
+      onclick={() => meterEdit ? meterEdit = null : openMeter(musicalBar(store.cue))}>METER {meter.meter(store.cue).beats}/{meter.meter(store.cue).unit}</button>
     <span>TRACKS <b>{visRows.from + 1}–{visRows.to}</b> / {rowsTotal}</span>
     {#if playhead !== null && (playhead < visTick.from || playhead > visTick.to)}
-      <button class="offscreen" data-playhead-off title="The playhead is off screen: show it" onclick={() => { zoom.follow = true; setScroll((playhead! / BAR) * barPx - viewW * 0.1); }}>{playhead < visTick.from ? '◂' : ''} ▶ {fmtBar(playhead / BAR)} {playhead > visTick.to ? '▸' : ''}</button>
+      <button class="offscreen" data-playhead-off title="The playhead is off screen: show it" onclick={() => { zoom.follow = true; setScroll((playhead! / BAR) * barPx - viewW * 0.1); }}>{playhead < visTick.from ? '◂' : ''} ▶ {musicalBar(playhead)} {playhead > visTick.to ? '▸' : ''}</button>
     {/if}
   </div>
 </div>
+{#if meterEdit}
+  <form class="meter-form" onsubmit={saveMeter} aria-label="Time signature">
+    <label>From bar <input type="number" min="1" max="10000" required bind:value={meterEdit.bar} /></label>
+    <label>Beats <input type="number" min="1" max="32" required bind:value={meterEdit.beats} /></label>
+    <label>Note value <select bind:value={meterEdit.unit}>{#each METER_UNITS as unit}<option value={unit}>1/{unit}</option>{/each}</select></label>
+    <label>Grouping <input type="text" bind:value={meterEdit.groups} placeholder="Auto" maxlength="64" title="Optional groups, e.g. 2+2+3" /></label>
+    <button type="submit">SET</button>
+    <button type="button" disabled={!arr.meter?.some((p) => p.bar === meterEdit?.bar)} onclick={() => { if (meterEdit) store.setMeter(meterEdit.bar); meterEdit = null; }}>REMOVE CHANGE</button>
+    <button type="button" aria-label="Close meter editor" onclick={() => meterEdit = null}>×</button>
+  </form>
+{/if}
 <div class="tl" bind:this={tl} onscroll={onScroll}>
   <div class="heads" style:grid-template-rows={`22px 18px 18px ${trackRows}${addRow}`}>
     <div class="corner">
@@ -691,7 +762,7 @@
       <button class="autox every" class:on={everyShown} aria-pressed={everyShown} data-auto-every disabled={!(arr.automation ?? []).some((l) => l.points.length > 0)}
         title="Show every automated param as its own lane, side by side (⌥⇧A)" aria-label="Show every automated lane" onclick={() => store.showAutomated(null, true)}>≡</button>
       <button class="autox" data-auto-none disabled={!store.anyAutoShown} title="Hide every automation lane" aria-label="Hide every automation lane" onclick={() => store.showAllAutomation(false)}>✕</button>
-      <button class="loopbtn" class:on={loop.on} aria-pressed={loop.on} title="Loop the brace (L loops the selected region)" onclick={() => store.toggleLoop()}>⟲ LOOP {Math.floor(loop.startTick / BAR) + 1}–{Math.floor(loop.endTick / BAR) + 1}</button>
+      <button class="loopbtn" class:on={loop.on} aria-pressed={loop.on} title="Loop the brace (L loops the selected region)" onclick={() => store.toggleLoop()}>⟲ LOOP {musicalBar(loop.startTick)}–{musicalBar(loop.endTick)}</button>
     </div>
     {#each store.project.tracks as t, i (t.id)}
       {@const tv = store.tracks[i]}
@@ -732,15 +803,24 @@
     {/if}
   </div>
 
-  <div class="area" bind:this={area} style:--bars={bars} style:--grid={`${gridStep * barPx}px`} style:--major={`${gridStep * 4 * barPx}px`} style:--beat={beatPx ? `${beatPx}px` : null} class:beats={beatPx > 0}
+  <div class="area" bind:this={area} style:--bars={bars} style:--grid={`${gridStep * barPx}px`} style:--major={`${gridStep * 4 * barPx}px`} style:--beat={beatPx ? `${beatPx}px` : null} class:beats={beatPx > 0} class:mixed
     style:width={`${bars * barPx}px`} data-total={total} data-bar-px={barPx} style:grid-template-rows={`22px 18px 18px ${trackRows}${addRow}`}>
     <div class="ruler" role="slider" tabindex="-1" aria-label="Song position: click to move, drag to set the loop" aria-valuemin={0} aria-valuemax={total} aria-valuenow={store.cue} onpointerdown={rulerPointer}>
-      {#each Array.from({ length: bars / rulerStep }, (_, i) => i * rulerStep) as b (b)}
-        <span class="bn" class:major={b % (rulerStep * 4) === 0} style:left={pct(b * BAR)}>{b + 1}</span>
+      {#each gridLines.labels as mark (mark.bar)}
+        <span class="bn" class:major={(mark.bar - 1) % (rulerStep * 4) === 0} style:left={pct(mark.tick)}>
+          {mark.bar}{#if mark.signature} <button type="button" class="signature" onpointerdown={(e) => e.stopPropagation()} onclick={() => openMeter(mark.bar)} aria-label={`Edit ${mark.signature} at bar ${mark.bar}`}>{mark.signature}</button>{/if}
+        </span>
       {/each}
       <button class="brace" class:off={!loopShown.on} style:left={pct(loopShown.startTick)} style:width={pct(loopShown.endTick - loopShown.startTick)}
         aria-label={`Loop ${loop.on ? 'on' : 'off'}`} title="Click: loop on/off · drag the ruler to set it" onpointerdown={(e) => e.stopPropagation()} onclick={() => store.toggleLoop()}></button>
     </div>
+    {#if mixed}
+      <svg class="meter-grid" viewBox={`0 0 ${total} 1`} preserveAspectRatio="none" aria-hidden="true">
+        <path class="subdivision" d={gridLines.paths.subdivisions} vector-effect="non-scaling-stroke" />
+        <path class="pulse" d={gridLines.paths.pulses} vector-effect="non-scaling-stroke" />
+        <path class="downbeat" d={gridLines.paths.bars} vector-effect="non-scaling-stroke" />
+      </svg>
+    {/if}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="tempo" data-tempo-row onclick={tempoRowClick} oncontextmenu={tempoRowMenu}>
       {#if !tempoShown.length || tempoShown[0]!.tick > 0}<span class="tbase" title="The project tempo (BPM chip)">♩ {store.project.bpm}</span>{/if}
@@ -776,14 +856,14 @@
         {#each arr.lanes[i] ?? [] as r (r.id)}
           {@const d = drag?.id === r.id && !(drag.move && (drag.copy || drag.lane !== i)) ? drag : null}
           {@const shown = d ? { ...r, startTick: d.start, lengthTicks: d.length, offsetTicks: d.offset } : r}
-          {@const clip = t.slots[r.slot]}
+          {@const clip = store.regionClip(i, r)}
           <button class="rg" class:selected={store.region?.id === r.id} class:missing={!clip} class:dragging={!!d}
             style:left={pct(shown.startTick)} style:width={pct(shown.lengthTicks)}
-            aria-label={`${t.name} region ${clip?.name ?? 'empty slot'} at bar ${Math.floor(shown.startTick / BAR) + 1}`}
-            title={`${clip?.name ?? `slot ${r.slot + 1} empty`} · bars ${Math.round((shown.startTick / BAR + 1) * 100) / 100}–${Math.round((regionEnd(shown) / BAR + 1) * 100) / 100} (${Math.round((shown.lengthTicks / BAR) * 100) / 100} bar${shown.lengthTicks === BAR ? '' : 's'}) · ${t.name}`}
+            aria-label={`${t.name} region ${clip?.name ?? 'empty slot'} at bar ${musicalBar(shown.startTick)}`}
+            title={`${clip?.name ?? `slot ${r.slot + 1} empty`} · bars ${Math.round(meter.bar(shown.startTick) * 100) / 100}–${Math.round(meter.bar(regionEnd(shown)) * 100) / 100} (${Math.round((meter.bar(regionEnd(shown)) - meter.bar(shown.startTick)) * 100) / 100} bar${shown.lengthTicks === BAR ? '' : 's'}) · ${t.name}`}
             data-menu onpointerdown={(e) => regionPointer(e, i, r)} onclick={(e) => e.stopPropagation()} oncontextmenu={(e) => regionMenu(e, i, r)}
             ondblclick={(e) => { e.stopPropagation(); store.setLayout((l) => ({ ...l, bottom: { ...l.bottom, open: true } })); store.focus = 'bottom'; }}>
-            <span class="rn" style:padding-left={namePad(shown)}>{clip?.name ?? `slot ${r.slot + 1} empty`}</span>
+            <span class="rn" style:padding-left={namePad(shown)}>{clip?.name ?? `slot ${r.slot + 1} empty`}{#if r.clip}<span class="local-clip" title="Timeline clip"> ◆</span>{/if}</span>
             <svg class="notes" viewBox={`0 0 ${shown.lengthTicks} 1`} preserveAspectRatio="none" aria-hidden="true">
               <!-- Leave every region in the grid for editing and navigation. Only build the note
                    previews in and just beyond the viewport when opening or scrolling the timeline. -->
@@ -799,7 +879,7 @@
           {@const src = store.project.tracks[drag.track]?.slots[arr.lanes[drag.track]?.find((x) => x.id === drag?.id)?.slot ?? -1]}
           <span class="rg ghost" style:left={pct(drag.start)} style:width={pct(drag.length)} style:--c={store.project.tracks[drag.track]?.color} data-region-ghost>
             <span class="rn">{src?.name ?? ''}</span>
-            <span class="gtip">{drag.copy ? '⌥ COPY' : 'MOVE'} → bar {Math.floor(drag.start / BAR) + 1}{drag.lane !== drag.track ? ` · ${t.name}` : ''}</span>
+            <span class="gtip">{drag.copy ? '⌥ COPY' : 'MOVE'} → bar {musicalBar(drag.start)}{drag.lane !== drag.track ? ` · ${t.name}` : ''}</span>
             {#if drag.copy}<b class="plus">+</b>{/if}
           </span>
         {/if}
@@ -818,7 +898,7 @@
           </svg>
           {#each L.shown as p (p.tick)}
             <button class="ap" class:sel={autoSel?.device === L.device && autoSel.param === L.param && autoSel.tick === p.tick} style:left={pct(p.tick)} style:top={`${L.y(p.value) * 100}%`}
-              data-auto-point={p.tick} aria-label={`${L.spec?.name ?? L.param} ${fmtVal(p.value, L)} at bar ${Math.round((p.tick / BAR + 1) * 100) / 100}`} title={`${fmtVal(p.value, L)} · ⌥click: remove`}
+              data-auto-point={p.tick} aria-label={`${L.spec?.name ?? L.param} ${fmtVal(p.value, L)} at bar ${Math.round(meter.bar(p.tick) * 100) / 100}`} title={`${fmtVal(p.value, L)} · ⌥click: remove`}
               data-menu onpointerdown={(e) => autoPointPointer(e, i, sel, p)} oncontextmenu={(e) => autoLaneMenu(e, i, sel, p)}></button>
           {/each}
         </div>
@@ -939,6 +1019,19 @@
   .src.back { animation: blink 0.5s steps(2) infinite; }
   .m.on { background: var(--yellow); color: var(--ground); }
   @keyframes blink { 50% { opacity: 0.4; } }
+  .local-clip { font-size: 7px; }
+  .meter-btn, .meter-form button { border: 1px solid var(--line2); border-radius: 2px; background: var(--cell); color: var(--cyan); font: 800 9px var(--mono); white-space: nowrap; }
+  .meter-form { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; padding: 6px 8px; background: var(--panel); font: 700 10px var(--mono); }
+  .meter-form label { display: grid; gap: 2px; color: var(--muted); }
+  .meter-form input, .meter-form select { width: 76px; height: 21px; padding: 0 4px; background: var(--ground); border: 1px solid var(--line2); color: var(--text); font: inherit; }
+  .meter-form button { height: 21px; }
+  .meter-form button:disabled { opacity: 0.4; }
+  .signature { position: relative; z-index: 3; border: 0; padding: 0 2px; background: var(--ground); color: var(--cyan); font: inherit; pointer-events: auto; }
+  .meter-grid { position: absolute; inset: 58px 0 0; width: 100%; height: calc(100% - 58px); pointer-events: none; z-index: 1; }
+  .meter-grid .downbeat { stroke: #353543; }
+  .meter-grid .pulse { stroke: #282836; }
+  .meter-grid .subdivision { stroke: #1B1B26; }
+  .mixed .lane, .mixed .alane { background-image: none; }
   .ruler { background: #0F0F12; border-bottom: 1px solid #1C1C22; cursor: text; overflow: hidden; }
   .bn { position: absolute; top: 5px; height: 14px; padding-left: 3px; border-left: 1px solid #2A2A32; font-size: 9px; color: #5A5A66; pointer-events: none; }
   .bn.major { color: var(--text); }
