@@ -47,7 +47,7 @@ try {
   // Muted by the system, and an app that may hold the sound.
   await pick.selectOption('sim-muted');
   await until(()=>window.__wubl.audioOutput.id==='sim-muted');
-  assert.equal(await row('audio.output').locator('[data-setting-prompt]').textContent(),'MUTED UNMUTE');
+  assert.equal(await row('audio.output').locator('[data-setting-prompt]').textContent(),'MUTEDUNMUTE');
   await shot('2-muted');
   await page.keyboard.press('Escape');
   assert.match(await page.locator('[data-audio-output]').textContent(),/^MUTED · Simulated Muted Speakers/);
@@ -73,7 +73,7 @@ try {
   await until(()=>window.__wubl.audioOutput.missing);
   assert.equal((await output()).name,'Simulated Speakers');
   await page.locator('[data-audio-output]').click();
-  assert.equal(await row('audio.output').locator('[data-setting-prompt]').textContent(),'MISSING USE DEFAULT');
+  assert.equal(await row('audio.output').locator('[data-setting-prompt]').textContent(),'MISSINGUSE DEFAULT');
   await shot('4-missing');
   await page.keyboard.press('Escape');
   // The RECORD view offers the inputs too.
