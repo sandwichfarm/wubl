@@ -3,7 +3,6 @@
   import { songEnd, TICKS_PER_BAR } from '@wubl/engine';
   import { paramFromUnit, unitFromParam } from '@wubl/protocol';
   import { BUILTIN_PRESETS, type BottomView, type CentreView, type RightView, type Store } from '../state.svelte.ts';
-  import { downloadBlob } from '../persist.ts';
   import Header from './Header.svelte';
   import Pane from './Pane.svelte';
   import Status from './Status.svelte';
@@ -33,6 +32,8 @@
   import DragLayer from './DragLayer.svelte';
   import Projects from './Projects.svelte';
   import Export from './Export.svelte';
+  import { exportJobs } from '../export-job.svelte.ts';
+  import { plan as exportPlan } from '../export.ts';
   import Wave from './Wave.svelte';
   import Record from './Record.svelte';
   import Bounce from './Bounce.svelte';
@@ -66,7 +67,6 @@
   const togglePublish = () => { if (publishing.publishOpen) publishing.closePublish(); else publishing.openPublish(); };
   let projectsOpen = $state(false);
   let infoOpen = $state(false);
-  let exportOpen = $state(false);
   let width = $state(window.innerWidth);
   let bottomH = $state(Number(localStorage.getItem('wubl.bottomH')) || 300);
   /** The sidebar's width when the musician dragged it; null keeps the default (300, or 252 on a narrow window). */
@@ -135,10 +135,13 @@
     store.setParam(ref.id, spec.id, paramFromUnit(spec, unitFromParam(spec, store.paramValue(ref, spec)) + dir * step));
   }
 
-  async function exportWav(mode: 'song' | 'scene' | 'scenes') {
-    const blob = await store.exportScenes(mode);
-    if (blob) downloadBlob(blob, `${store.project.name.replace(/\W+/g, '-')}${mode === 'scene' ? `-${store.project.scenes[store.scene]?.name ?? store.scene + 1}` : ''}.wav`);
-    else store.flash('nothing to export: the song has no clips');
+  /** Straight to a WAV, without the options: the EXPORT window shows it, as any other export. */
+  function exportWav(what: 'song' | 'scene' | 'scenes') {
+    const todo = exportPlan(store, what);
+    if (typeof todo === 'string') { store.flash(todo); return; }
+    if (store.exportProgress !== null && !exportJobs.active) { store.flash('busy rendering'); return; }
+    void exportJobs.start(store, { what, as: 'mix', tail: 2 });
+    if (exportJobs.job) exportJobs.open = true;
   }
   const keepVersion = () => void saveVersion(store).catch((err) => store.flash(err instanceof Error ? err.message : String(err)));
   const startNew = () => void newProject(store).then((p) => store.flash(`new project · ${p.name}`), (err) => store.flash(String(err)));
@@ -279,7 +282,7 @@
       else if (e.code === 'KeyN' && e.altKey) { e.preventDefault(); startNew(); } // ⌘⇧N belongs to the browser (a private window)
       else if (k === 'i' && e.shiftKey && !e.altKey) { e.preventDefault(); infoOpen = !infoOpen; }
       else if (k === 'o') { e.preventDefault(); projectsOpen = true; }
-      else if (k === 'e') { e.preventDefault(); exportOpen = true; }
+      else if (k === 'e') { e.preventDefault(); if (!e.repeat) exportJobs.show(); }
       else if (k === 'z') { e.preventDefault(); if (e.shiftKey) store.redo(); else store.undo(); }
       else if (k === 'h' && e.shiftKey) { e.preventDefault(); historyUi.open = !historyUi.open; }
       else if (k === 'y') { e.preventDefault(); store.redo(); }
@@ -401,6 +404,8 @@
       for (const d of store.devices) {
         const frame = store.studio.frameOf(d.instanceId);
         if (!frame) continue;
+        // A knob turned on a module's own face changes its sound at once, so it would be in the file being rendered.
+        if (frame.inert !== store.studio.exporting) frame.inert = store.studio.exporting;
         const sz = d.hello?.surface;
         const slot = sz && !blocked ? store.slotFor(d.instanceId) : null;
         if (!sz || !slot) { hide(frame); continue; }
@@ -514,7 +519,7 @@
 {/snippet}
 
 <div class="shell">
-  <Header {store} onopen={() => fileInput.click()} onsavefile={(o) => void saveFile(o)} onsaveversion={keepVersion} oncopy={() => void copySong()} onexport={(m) => void exportWav(m)} onprojects={() => (projectsOpen = true)} onexportdialog={() => (exportOpen = true)} onimport={() => pickSample()} oninfo={() => (infoOpen = true)} />
+  <Header {store} onopen={() => fileInput.click()} onsavefile={(o) => void saveFile(o)} onsaveversion={keepVersion} oncopy={() => void copySong()} onexport={(m) => void exportWav(m)} onprojects={() => (projectsOpen = true)} onexportdialog={() => exportJobs.show()} onimport={() => pickSample()} oninfo={() => (infoOpen = true)} />
   <input bind:this={fileInput} type="file" accept=".json,.zip,application/json,application/zip" hidden onchange={openFile} />
   <input bind:this={sampleInput} type="file" accept="audio/*,.wav,.aif,.aiff,.flac,.mp3,.ogg" multiple hidden data-import-sample onchange={(e) => picked(store, e.currentTarget as HTMLInputElement)} />
 
@@ -601,7 +606,7 @@
     { group: 'FILE', label: 'Export song file (.wubl)', keys: '⌘⇧S', run: saveFile },
     { group: 'FILE', label: 'Export song file with agent conversations (.wubl.zip)', run: () => saveFile({ conversations: true }) },
     { group: 'FILE', label: 'Copy song to clipboard', run: () => void copySong() },
-    { group: 'FILE', label: 'Export… (mix or stems)', keys: '⌘E', run: () => (exportOpen = true) },
+    { group: 'FILE', label: 'Export… (mix or stems)', keys: '⌘E', run: () => exportJobs.show() },
     { group: 'FILE', label: 'Import sample…', keys: '⌘I', run: () => pickSample() },
     { group: 'FILE', label: store.take ? 'Stop the take' : 'Record…', keys: '5', run: () => { if (store.take) void store.stopTake(); else store.openRecord(); } },
     { group: 'FILE', label: 'Bounce to a clip…', keys: '⌘B', run: () => store.openBounce() },
@@ -618,7 +623,7 @@
   ]} />{/if}
   {#if infoOpen}<ProjectInfoCard {store} onclose={() => (infoOpen = false)} onprojects={() => { infoOpen = false; projectsOpen = true; }} />{/if}
   {#if projectsOpen}<Projects {store} onclose={() => (projectsOpen = false)} onopenfile={() => fileInput.click()} />{/if}
-  {#if exportOpen}<Export {store} onclose={() => (exportOpen = false)} />{/if}
+  {#if exportJobs.open}<Export {store} />{/if}
   {#if store.bounceDialog}<Bounce {store} />{/if}
   {#if store.help}<Help onclose={() => (store.help = false)} {store} />{/if}
   {#if settingsRev.open}<Settings {store} />{/if}

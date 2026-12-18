@@ -6,6 +6,7 @@
   import { downloadBlob } from '../persist.ts';
   import { library, openId, openProject, startProject } from '../library.ts';
   import { when, type ProjectInfo } from '../projects.ts';
+  import { exportJobs } from '../export-job.svelte.ts';
   import Chip from './Chip.svelte';
   import Avatar from './Avatar.svelte';
   import { openSettings } from '../settings/live.svelte.ts';
@@ -175,7 +176,8 @@
     {#if publishing.plan && toPublish}
       <button class="topub" title={`${store.project.name} · ${toPublish} not published yet: review and publish (⌘⇧P)`} onclick={() => publishing.openPublish()} data-nostr-to-publish={toPublish}><StateGlyph state={publishing.plan.rollup.state} size={10} />{toPublish}<span class="tl">&nbsp;TO PUBLISH</span></button>
     {/if}
-    <button class="btn hot" disabled={store.exportProgress !== null} onclick={onexportdialog}>
+    <!-- While an export runs, hidden or not, this brings its window back. -->
+    <button class="btn hot" disabled={store.exportProgress !== null && !exportJobs.active} title={exportJobs.active ? 'Exporting: show it (⌘E)' : 'Export (⌘E)'} onclick={onexportdialog} data-export-open>
       {store.exportProgress === null ? 'EXPORT' : `${Math.round(store.exportProgress * 100)}%`}
     </button>
     <button class="icon gear" aria-label="Settings" title="Settings (⌘,)" data-settings-open onclick={() => openSettings()}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="3.2" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" /></svg></button>
