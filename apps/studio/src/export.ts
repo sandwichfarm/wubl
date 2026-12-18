@@ -3,8 +3,8 @@
  * and/or one stem per track, with a tail. Stems come from one render (studio.exportStems), so every
  * file has the same length and starts at the same moment.
  */
-import { RETURN_A, busesLive, returnsOf } from '@wubl/engine';
-import { SCENES, songEnd, TICKS_PER_BAR } from '@wubl/engine';
+import { RETURN_A, busesLive, returnsOf, sceneLengthTicks, songEnd } from '@wubl/engine';
+import type { RenderWhat } from './audio/studio.ts';
 import { downloadBlob } from './persist.ts';
 import { fileName } from './library.ts';
 import type { Store } from './state.svelte.ts';
@@ -15,8 +15,7 @@ export const TAILS = [0, 2, 4] as const;
 export interface ExportOptions { readonly what: ExportWhat; readonly as: ExportAs; readonly tail: number; /** 0-based tracks for stems; default every track with an instrument. */ readonly tracks?: readonly number[] }
 export interface ExportFile { readonly name: string; readonly blob: Blob; readonly track?: number }
 
-/** Tracks that can have a stem: the ones with an instrument. */
-/** Rings that can be a stem: tracks with an instrument, then returns A and B while they run (sends or an effect). */
+/** A stem for each instrument track and each return with sends or effects. */
 export const stemTracks = (store: Store): number[] => {
   const live = busesLive(store.project);
   return [...store.project.tracks.flatMap((t, i) => (t.instrument ? [i] : [])), ...live.returns.flatMap((on, r) => (on ? [RETURN_A + r] : []))];
@@ -28,18 +27,19 @@ export const loopRange = (store: Store): { startTick: number; endTick: number } 
 };
 
 /** The render plan, or why there is nothing to render. */
-export function plan(store: Store, what: ExportWhat): readonly { row: number; bars: number }[] | { startTick?: number; endTick: number } | string {
+export function plan(store: Store, what: ExportWhat | 'timeline' | 'scenes'): RenderWhat | string {
   const p = store.project;
   if (what === 'loop') return loopRange(store) ?? 'there is no loop: draw the loop brace on the timeline';
-  if (what === 'song' && store.hasTimeline) {
+  if (what === 'timeline' || (what === 'song' && store.hasTimeline)) {
     const end = songEnd(p.arrangement);
     return end > 0 ? { endTick: end } : 'nothing to export: the song has no clips';
   }
-  // As the old EXPORT did: every scene with clips twice through, or the selected scene four times.
-  const barsOf = (row: number) => Math.max(1, ...p.tracks.map((t) => Math.round((t.slots[row]?.lengthTicks ?? 0) / TICKS_PER_BAR)));
-  const rows = what === 'scene' ? [store.scene] : [...Array(SCENES).keys()].filter((r) => p.tracks.some((t) => t.slots[r]));
-  if (rows.length === 0 || (what === 'scene' && !p.tracks.some((t) => t.slots[store.scene]))) return 'nothing to export: the song has no clips';
-  return rows.map((row) => ({ row, bars: what === 'scene' ? barsOf(row) * 4 : barsOf(row) * 2 }));
+  // Repeat the longest clip in each row exactly, even across a change of meter.
+  const rows = what === 'scene' ? [store.scene] : p.scenes.map((_, row) => row);
+  const repeats = what === 'scene' ? 4 : 2;
+  const sequence = rows.map(row => ({ row, lengthTicks: sceneLengthTicks(p, row) * repeats }))
+    .filter(s => s.lengthTicks > 0);
+  return sequence.length ? sequence : 'nothing to export: the song has no clips';
 }
 
 export async function render(store: Store, o: ExportOptions): Promise<ExportFile[]> {

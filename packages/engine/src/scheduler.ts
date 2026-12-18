@@ -1,8 +1,8 @@
-import { meterBar, meterMap } from './meter.ts';
+import { meterMap } from './meter.ts';
 import type { DeviceEvent } from '@wubl/protocol';
 import type { TorusCommand } from '@wubl/device-torus/performance';
 import { mixStrip, regionEnd, type Region } from './arrangement.ts';
-import type { Clip, FollowAction, Note, Project } from './project.ts';
+import { sceneBarTicks, type Clip, type FollowAction, type Note, type Project } from './project.ts';
 import { zoneFor } from './audio.ts';
 import { keymapZone, type RoundRobin } from './keymap.ts';
 import { PPQ, TICKS_PER_BAR, firstTickAtOrAfter, frameAt, quantizeUp, swingTick, tickAt, type TempoSegment } from './time.ts';
@@ -156,6 +156,8 @@ export class Scheduler {
   private takes: Take[] = [];
   private marks: SceneMark[] = [];
   private pendingScenes: { row: number; atTick: number }[] = [];
+  /** Exact transport boundaries for an offline scene sequence, ordered by tick. */
+  private exactScenes: { row: number | null; atTick: number }[] | null = null;
   private pendingSeek: { atTick: number; pos: number } | null = null;
   /** The transport tick at which a seek lands inside the window being planned, else null. */
   private seekAt: number | null = null;
@@ -201,9 +203,7 @@ export class Scheduler {
   }
 
   private sceneBarTicks(row: number, at: number): number {
-    const clip = this.project.tracks.find((t) => t.slots[row]?.meter)?.slots[row];
-    const map = meterMap(this.project.arrangement?.meter);
-    return meterBar(clip?.meter ?? map.meter(this.songFrom === Infinity ? at : this.songAt(at)));
+    return sceneBarTicks(this.project, row, this.songFrom === Infinity ? at : this.songAt(at));
   }
 
   get bpm(): number { return this.seg.bpm; }
@@ -254,6 +254,7 @@ export class Scheduler {
       ts.queued = null;
     });
     this.pendingScenes = [];
+    this.exactScenes = null;
     this.pendingSeek = null;
     this.activeScene = null;
     // Automation leaves the modules where their knobs are.
@@ -363,6 +364,31 @@ export class Scheduler {
       }
     });
     if (!wasPlaying) this.play();
+  }
+
+  /**
+   * Schedule an offline scene at an exact transport tick. A null row releases
+   * all tracks while the audio engine continues rendering the effects' tails.
+   * Queue it before planning the block containing that tick.
+   */
+  queueSceneAt(row: number | null, atTick: number): void {
+    if (!Number.isSafeInteger(atTick) || atTick < 0) throw new RangeError('Invalid scene tick');
+    if (row !== null && (!Number.isInteger(row) || !this.project.scenes[row])) throw new RangeError('Invalid scene row');
+    const exact = this.exactScenes ??= [];
+    const change = { row, atTick };
+    const i = exact.findIndex(q => q.atTick >= atTick);
+    if (i < 0) exact.push(change);
+    else exact.splice(i, Number(exact[i]!.atTick === atTick), change);
+  }
+
+  private applyExactScene(row: number | null, atTick: number): void {
+    // An explicit scene owns every track at this boundary, including any
+    // scene follow due at the same tick.
+    this.pendingScenes = row === null ? [] : [{ row, atTick }];
+    if (row === null) this.activeScene = null;
+    this.tracks.forEach((ts, i) => {
+      ts.queued = { slot: row !== null && this.clipAt(i, row) ? row : null, atTick };
+    });
   }
 
   /**
@@ -491,18 +517,22 @@ export class Scheduler {
       // A block may hold tempo changes: plan it in sub-windows, each at one tempo.
       const steps = this.tempoSteps();
       let ta = firstTickAtOrAfter(this.seg, fa, this.sampleRate);
+      const exact = this.exactScenes;
       for (;;) {
+        while (exact?.length && exact[0]!.atTick <= ta) this.applyExactScene(exact.shift()!.row, ta);
         if (steps) {
           this.followLoop(ta);
           const desired = this.tempoFor(steps, ta);
           if (desired !== this.seg.bpm) this.switchSeg(ta, desired);
         }
         const tb = firstTickAtOrAfter(this.seg, fb, this.sampleRate);
-        const X = steps ? this.splitAt(steps, ta, tb) : Infinity;
+        let X = steps ? this.splitAt(steps, ta, tb) : Infinity;
+        if (exact?.length) X = Math.min(X, exact[0]!.atTick);
         if (X >= tb) { this.planWindow(ta, tb, notes, beats); break; }
         this.planWindow(ta, X, notes, beats);
         ta = X;
       }
+      if (exact?.length === 0) this.exactScenes = null;
     }
     this.tracks.forEach((ts, i) => {
       const out = notes[i]!;
@@ -518,7 +548,7 @@ export class Scheduler {
     this.frontier = fb;
     const playing = this.playing;
     // Groove-only and the last clip has stopped: nothing is left to hear, so the transport stops.
-    if (this.grooveOnly && !this.pendingScenes.length && !this.hold() && this.tracks.every((ts) => !ts.playing && !(ts.queued && ts.queued.slot !== null))) this.stop();
+    if (this.grooveOnly && !this.pendingScenes.length && !this.exactScenes?.length && !this.hold() && this.tracks.every((ts) => !ts.playing && !(ts.queued && ts.queued.slot !== null))) this.stop();
     const song = this.songOut;
     const sounding = playing && song.length > 0;
     const timeline = this.tracks.map((ts) => sounding && ts.source === 'timeline');

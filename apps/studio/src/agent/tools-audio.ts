@@ -4,7 +4,7 @@
  * Sample bytes go straight to the sample store: never into the project, the history or a tool result.
  * Only types come from the store, so the tests run these against a stand-in.
  */
-import { SAMPLE_RATE, SCENES, TICKS_PER_BAR, MAX_TRACKS, type Clip } from '@wubl/engine';
+import { SAMPLE_RATE, SCENES, clipBars, MAX_TRACKS, type Clip } from '@wubl/engine';
 import type { Store } from '../state.svelte.ts';
 import type { Keymap } from '@wubl/engine';
 import type { Traits } from '../analysis/sample.ts';
@@ -166,7 +166,7 @@ function audioClipAt(store: AudioStore, track: number, slot: number): Clip {
 export function audioOut(store: AudioStore, c: Clip) {
   const a = c.audio!;
   return {
-    clip: c.name, bars: c.lengthTicks / TICKS_PER_BAR,
+    clip: c.name, bars: clipBars(c),
     sample: a.sample, sample_name: store.audioWork.info(a.sample)?.name ?? null,
     start_seconds: secs(a.start), length_seconds: secs(a.frames), gain_db: a.gain, reverse: !!a.reverse,
     bpm: a.bpm, warp: !!a.warp, stretch: store.stretchStatus(c), slices: a.slices?.length ?? 0,
@@ -300,7 +300,7 @@ export const AUDIO_TOOLS: readonly AgentTool[] = [
           const r = await store.sliceClip(track, slot, mode, opt(a.snap, (v) => bool(v, 'snap')) ?? false);
           if (!r.ok) return failed(r);
           const c = store.project.tracks[track]!.slots[slot]!;
-          return { ok: true, track: track + 1, slot: slot + 1, slices: r.slices, bars: c.lengthTicks / TICKS_PER_BAR, notes: notesOut(c) };
+          return { ok: true, track: track + 1, slot: slot + 1, slices: r.slices, bars: clipBars(c), notes: notesOut(c) };
         }
         case 'search': {
           const q = queryOf(store, a);

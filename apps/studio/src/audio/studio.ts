@@ -9,7 +9,7 @@
 import { rememberRole } from '../nostr/roles.ts';
 import { LevelWindow } from './levels.ts';
 import { DelayBank, isReturn, mixLatency, NO_LATENCY, returnsOf, slotActive, slotInput, slotOutput, StripBank, type MixLatency, type SlotMs, type StripSettings,
-  LiveFifo, MASTER_CHAIN, MixGraph, RETURN_A, RINGS, Scheduler, SidechainRouter, TICKS_PER_BAR, allChains, chainEffects, compileTempo, dbToGain, encodeWav, findModule, frameAt, isTrackChain, mergeEvents, mixDirect, mixAutoKey, mixPlan, mixInto, mixRamp, mixStrip, newId, projectGains, resample, SAMPLE_RATE as STORE_RATE, resolveSidechains, songFrame, type BlockPlan, type DeviceRef, type MixPlan, type Project, type RoutingGains, type SongAnchor, type Track } from '@wubl/engine';
+  LiveFifo, MASTER_CHAIN, MixGraph, RETURN_A, RINGS, Scheduler, SidechainRouter, sceneBarTicks, allChains, chainEffects, compileTempo, dbToGain, encodeWav, findModule, frameAt, isTrackChain, mergeEvents, mixDirect, mixAutoKey, mixPlan, mixInto, mixRamp, mixStrip, newId, projectGains, resample, SAMPLE_RATE as STORE_RATE, resolveSidechains, songFrame, type BlockPlan, type DeviceRef, type MixPlan, type Project, type RoutingGains, type SongAnchor, type Track } from '@wubl/engine';
 import { DeviceHost, isNappletAddress, resolveDevice, verifyDevice, type DeviceHandle, type ResolvedDevice } from '@wubl/host';
 import { checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type DeviceEvent, type Encoding, type Hello, type ReportMessage } from '@wubl/protocol';
 import { validTorusAction, type TorusSnapshot, type TorusAction } from '@wubl/device-torus/performance';
@@ -95,7 +95,8 @@ export interface Rendered {
 export interface RenderReport { readonly id: string; readonly kind: string; readonly track: number; readonly slot: number; readonly entries: readonly KeptEntry[]; readonly summary: { inferred: number; adjusted: number; infeasible: number; limited: number }; readonly dropped: number }
 /** A module an offline render could not use, and why. `track` is the chain (tracks, then returns, then the master chain). */
 export interface SkippedModule { readonly id: string; readonly kind: string; readonly track: number; readonly slot: number; readonly why: 'stopped' | 'not ready' | 'not loaded'; readonly error?: string }
-export type RenderWhat = readonly { row: number; bars: number }[] | { readonly startTick?: number; readonly endTick: number };
+type RenderScene = { row: number; lengthTicks: number } | { row: number; bars: number };
+export type RenderWhat = readonly RenderScene[] | { readonly startTick?: number; readonly endTick: number };
 /**
  * isolate: render only these tracks (a freeze: the track and its sidechain sources). Their chains alone play and
  * configure; no group, return or master chain runs, and the other tracks are neither asked nor reported skipped.
@@ -1798,10 +1799,8 @@ export class Studio {
   /**
    * Render offline through the same devices and the same mixer math as
    * playback, as fast as the devices answer. Live playback stops meanwhile.
-   * `what`: scene rows in order, each for `bars` bars (each next scene is
-   * queued during the previous scene's last bar, so the scheduler's own bar
-   * quantisation places the change exactly on the bar line), or the timeline
-   * from song tick 0 to `endTick`, every track on its lane, the loop ignored.
+   * Render scene rows for their exact musical durations, or a range of the
+   * timeline with every track on its lane and the loop ignored.
    */
   async exportWav(what: RenderWhat, tailSeconds = 2, onProgress?: (p: number) => void, opts: { only?: ReadonlySet<number> } = {}): Promise<Blob> {
     return (await this.exportMany(what, tailSeconds, onProgress, [opts.only ?? null]))[0]!;
@@ -1908,7 +1907,7 @@ export class Studio {
     }
   }
 
-  private async renderOffline(sequence: readonly { row: number; bars: number }[], startTick: number, endTick: number, tailSeconds: number, onProgress: ((p: number) => void) | undefined, outs: readonly RenderOut[]): Promise<Rendered> {
+  private async renderOffline(sequence: readonly RenderScene[], startTick: number, endTick: number, tailSeconds: number, onProgress: ((p: number) => void) | undefined, outs: readonly RenderOut[]): Promise<Rendered> {
     const only = this.renderOnly;
     const id = this.renderId;
     const watch = new RenderWatch(performance.now());
@@ -1958,23 +1957,27 @@ export class Studio {
     await this.ensureSamples();
     const project = this.project;
     const live = this.scheduler;
-    // Scene changes are queued half a bar early and land on the bar line: that needs a one-bar launch quantum.
-    const offline = new Scheduler({ ...project, launchQuantum: TICKS_PER_BAR }, SAMPLE_RATE, BLOCK);
+    const offline = new Scheduler(project, SAMPLE_RATE, BLOCK);
     offline.baseParam = this.baseParam;
     offline.ignoreLoop = true;
     const base = Math.ceil((live.frontier + SAMPLE_RATE * 10) / BLOCK) * BLOCK;
     offline.frontier = base;
     this.exportBase = base;
-    const framesPerBar = (SAMPLE_RATE * 60 * 4) / project.bpm;
-    const starts: number[] = [];
-    let bars = 0;
-    for (const s of sequence) { starts.push(base + Math.round(bars * framesPerBar)); bars += s.bars; }
-    // The song ends on the frame of its last tick, as the scheduler maps every tick.
-    // A timeline export follows the tempo map from its start tick (scene sequences play at the project tempo).
+    // Sum ticks before converting to frames so rounding never accumulates between
+    // rows. A Groove sequence uses the project BPM, a timeline uses the tempo map.
+    offline.panic();
+    if (endTick > 0) offline.play(startTick);
+    else offline.launchScene(sequence[0]!.row);
+    let tick = 0;
+    for (const [i, scene] of sequence.entries()) {
+      tick += 'lengthTicks' in scene ? scene.lengthTicks : Math.round(scene.bars * sceneBarTicks(project, scene.row, tick));
+      // The final release keeps the next repeat out of the effects tail.
+      offline.queueSceneAt(sequence[i + 1]?.row ?? null, tick);
+    }
     const steps = endTick > 0 ? compileTempo(project.arrangement?.tempo ?? [], project.bpm) : [];
     const songEnd = endTick > 0
       ? base + songFrame(steps, project.bpm, endTick, SAMPLE_RATE, 0) - songFrame(steps, project.bpm, startTick, SAMPLE_RATE, 0)
-      : frameAt({ tick0: 0, frame0: base, bpm: project.bpm }, bars * TICKS_PER_BAR, SAMPLE_RATE);
+      : frameAt({ tick0: 0, frame0: base, bpm: project.bpm }, tick, SAMPLE_RATE);
     total = songEnd - base + Math.round(tailSeconds * SAMPLE_RATE);
     const blocks = Math.ceil(total / BLOCK);
     const bufs = outs.map(() => new Float32Array(blocks * BLOCK * 2));
@@ -2024,18 +2027,8 @@ export class Studio {
       received++;
     };
     this.scheduler = offline;
-    offline.panic();
-    let next = 0;
     for (let b = 0; b < blocks; b++) {
       const f = offline.frontier;
-      if (endTick > 0) { if (b === 0) offline.play(startTick); }
-      else if (next === 0) { offline.launchScene(sequence[0]!.row); next = 1; }
-      else if (next < sequence.length && f >= starts[next]! - framesPerBar / 2) { offline.launchScene(sequence[next]!.row); next++; }
-      else if (next === sequence.length && f >= songEnd - framesPerBar / 2) {
-        // The end, on the bar line like a scene change: no sliver of the next loop before the stop.
-        for (let i = 0; i < project.tracks.length; i++) offline.launch(i, null);
-        next++;
-      }
       if (offline.playing && f >= songEnd) offline.stop();
       this.dispatch(offline.next(false));
       if (b % 32 === 0) onProgress?.(b / blocks);

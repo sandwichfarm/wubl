@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { previewOrigin, startPreview } from '../../apps/studio/test/preview.mjs';
 import { chromium } from 'playwright';
+import { PPQ } from '../../packages/engine/src/time.ts';
 
 const url = process.env.WUBL_TEST_URL ?? previewOrigin;
 const server = process.env.WUBL_TEST_URL ? null : await startPreview();
@@ -95,6 +96,92 @@ try {
     await page.screenshot({ path: 'docs/screenshots/mixed-meter.png' });
   }
   console.log('PASS  mixed-meter ruler, bar-based tempo and independent timeline notes');
+
+  const meters = [{ beats: 6, unit: 8, groups: [3, 3] }, { beats: 7, unit: 8, groups: [2, 2, 3] }];
+  const eighth = PPQ / 2;
+  const clips = meters.map((meter, row) => ({
+    id: `export-clip-${row}`,
+    name: `${meter.beats}/8 kick`,
+    lengthTicks: meter.beats * eighth,
+    meter,
+    notes: [
+      { tick: 0, dur: eighth / 2, pitch: 36, vel: row === 0 ? 1 : 0.6 },
+      { tick: (meter.beats - 1) * eighth, dur: eighth / 2, pitch: 36, vel: 0.5 },
+    ],
+  }));
+  const six = clips[0].lengthTicks;
+  const seven = clips[1].lengthTicks;
+  const region = (slot, startTick, lengthTicks) =>
+    ({ id: `export-region-${slot}`, slot, startTick, lengthTicks, offsetTicks: 0 });
+  const arrangement = (meter, regions) => ({
+    meter,
+    lanes: [regions],
+    markers: [],
+    loop: { startTick: 0, endTick: 4 * PPQ, on: false },
+  });
+  await page.evaluate(({ clips, arrangement, launchQuantum }) => {
+    const s = window.__wubl;
+    s.edit((p) => ({
+      format: p.format,
+      name: 'Mixed-meter export',
+      bpm: 120,
+      swing: 0,
+      launchQuantum,
+      scenes: p.scenes.map((_, row) => ({ name: String(row + 1) })),
+      tracks: [{
+        id: 'meter-export-track',
+        name: 'Kick',
+        color: '#BFC3C7',
+        instrument: { id: 'meter-export-kick', kind: 'drums', params: { kick_decay: 80 } },
+        effects: [],
+        volume: 0,
+        pan: 0,
+        mute: false,
+        solo: false,
+        slots: p.scenes.map((_, row) => clips[row] ?? null),
+      }],
+      arrangement,
+    }), { devices: true });
+    s.scene = 1;
+  }, {
+    clips,
+    launchQuantum: 4 * PPQ,
+    arrangement: arrangement(
+      [{ bar: 1, ...meters[0] }, { bar: 3, ...meters[1] }],
+      [region(0, 0, 2 * six), region(1, 2 * six, 2 * seven)],
+    ),
+  });
+  await page.waitForFunction(() => window.__wubl.devices.some((device) =>
+    device.instanceId === 'meter-export-kick' && device.status === 'streaming'));
+
+  async function exportWav(mode) {
+    const base64 = await page.evaluate(async (mode) => {
+      const wav = await window.__wubl.exportScenes(mode);
+      if (!wav) throw new Error(`Empty ${mode} export`);
+      return new Uint8Array(await wav.arrayBuffer()).toBase64();
+    }, mode);
+    return Buffer.from(base64, 'base64');
+  }
+
+  const scenes = await exportWav('scenes');
+  const timeline = await exportWav('timeline');
+  const selected = await exportWav('scene');
+  await page.evaluate((arrangement) => {
+    window.__wubl.edit((p) => ({ ...p, arrangement }));
+  }, arrangement([{ bar: 1, ...meters[1] }], [region(1, 0, 4 * seven)]));
+  const selectedTimeline = await exportWav('timeline');
+
+  // At 120 BPM the bars are 1.5 s and 1.75 s. Each export adds a 2 s tail.
+  const wavBytes = (seconds) => 44 + seconds * 48000 * 4;
+  assert.deepEqual(
+    { scenes: scenes.length, timeline: timeline.length, selected: selected.length, selectedTimeline: selectedTimeline.length },
+    { scenes: wavBytes(8.5), timeline: wavBytes(8.5), selected: wavBytes(9), selectedTimeline: wavBytes(9) },
+  );
+  assert.ok(timeline.subarray(44).some((byte) => byte !== 0), 'kick fixture rendered audio');
+  assert.ok(selectedTimeline.subarray(44).some((byte) => byte !== 0), 'selected 7/8 kick rendered audio');
+  assert.ok(scenes.equals(timeline), 'two passes through each mixed-meter scene match the timeline WAV');
+  assert.ok(selected.equals(selectedTimeline), 'four passes through the selected 7/8 scene match the timeline WAV');
+  console.log('PASS  mixed-meter scene and timeline exports match for exact repetitions');
 } finally {
   await browser?.close();
   await server?.close();

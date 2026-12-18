@@ -30,7 +30,7 @@
     if (e.key === 'Escape') { e.preventDefault(); onclose(); }
     else if (e.key === 'Enter' && store.exportProgress === null) { e.preventDefault(); void go(); }
   }
-  const startBar = $derived(what === 'loop' ? (loopRange(store)?.startTick ?? 0) / 3840 + 1 : 1);
+  const startBar = $derived(what === 'loop' ? store.meter.bar(loopRange(store)?.startTick ?? 0) : 1);
 </script>
 
 <div class="scrim" role="presentation" onpointerdown={() => { if (store.exportProgress === null) onclose(); }}></div>

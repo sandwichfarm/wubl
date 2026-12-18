@@ -3,7 +3,7 @@
  * docs/parity.md (checked by apps/studio/test/parity.test.ts) maps every human action to the tool that does it.
  */
 import { healthOut } from './tools-health.ts';
-import { chainCapacity, isTrackChain, emptyProject, LIVE, PPQ, projectFileJson, regionEnd, SCENES, TICKS_PER_BAR, TRACK_COLORS, MAX_CLIP_BARS, MAX_TRACKS, type Region } from '@wubl/engine';
+import { chainCapacity, clipBars, isTrackChain, emptyProject, LIVE, PPQ, projectFileJson, regionEnd, SCENES, TICKS_PER_BAR, TRACK_COLORS, MAX_CLIP_BARS, MAX_TRACKS, type Region } from '@wubl/engine';
 import { validTorusPattern } from '@wubl/device-torus/performance';
 import { demoProject } from '../demo.ts';
 import { downloadBlob } from '../persist.ts';
@@ -107,7 +107,7 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
         case 'transpose': store.transpose(intIn(a.semitones, -48, 48, 'semitones')); break;
       }
       const c = store.project.tracks[store.track]!.slots[store.scene];
-      return { ok: true, track: store.track + 1, slot: store.scene + 1, clip: c ? { name: c.name, bars: c.lengthTicks / TICKS_PER_BAR, notes: c.notes.length } : null, status: store.status || undefined };
+      return { ok: true, track: store.track + 1, slot: store.scene + 1, clip: c ? { name: c.name, bars: clipBars(c), notes: c.notes.length } : null, status: store.status || undefined };
     },
   },
   {

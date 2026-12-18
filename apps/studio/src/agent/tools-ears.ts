@@ -28,9 +28,12 @@ const enumOf = (xs: readonly string[]) => ({ type: 'string', enum: xs });
 const ATTACH = ['spectrogram', 'audio'] as const;
 const RANGE = {
   type: 'object',
-  description: 'What to render: { bars: [from, to] } of the timeline (inclusive), { section: name }, { scene: n, bars? }, { clip: { track, slot } } or { loop: true }. Default: the timeline loop if it is on, else the whole song (up to 32 bars), else the selected scene.',
+  description: 'What to render: { bars: [from, to] } of the timeline (inclusive), { section: name }, { scene: n, bars? }, { clip: { track, slot } } or { loop: true }. A scene runs for its longest clip unless bars sets a count on the scene grid. Default: the timeline loop if it is on, else the whole song (up to 32 bars), else the selected scene.',
   properties: {
-    bars: { type: 'array', items: { type: 'number', minimum: 1 }, minItems: 2, maxItems: 2 }, section: { type: 'string' },
+    bars: { anyOf: [
+      { type: 'array', items: { type: 'integer', minimum: 1, maximum: 4096 }, minItems: 2, maxItems: 2 },
+      { type: 'integer', minimum: 1, maximum: 64 },
+    ] }, section: { type: 'string' },
     scene: { type: 'integer', minimum: 1, maximum: SCENES }, clip: { type: 'object', properties: { track: { type: 'integer' }, slot: { type: 'integer' } }, required: ['track', 'slot'] }, loop: { type: 'boolean' },
   },
   additionalProperties: false,

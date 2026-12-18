@@ -9,7 +9,7 @@ import { COMPOSITION_SCRIPT_TOOLS } from './tools-composition-script.ts';
  * Tracks, chain slots, clip slots and scenes are numbered from 1 here, as the musician sees them.
  */
 import { PROPOSAL_TOOLS } from './tools-proposals.ts';
-import { MAX_RETURNS, RETURN_NAMES, chainCapacity, chainEffects, chainInstrument, emptyClip, isBus, returnsOf, PPQ, SCENES, TICKS_PER_BAR, MAX_CLIP_BARS, MAX_TRACKS, METER_UNITS, meterBar, validMeter, type Meter, type DeviceRef, type Note } from '@wubl/engine';
+import { MAX_RETURNS, RETURN_NAMES, chainCapacity, chainEffects, chainInstrument, clipBars, emptyClip, isBus, returnsOf, PPQ, SCENES, TICKS_PER_BAR, MAX_CLIP_BARS, MAX_TRACKS, METER_UNITS, meterBar, validMeter, type Meter, type DeviceRef, type Note } from '@wubl/engine';
 import type { Hello } from '@wubl/protocol';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import { isLocalKind, moduleHtml } from '../modules.ts';
@@ -132,7 +132,7 @@ export const TOOLS: readonly AgentTool[] = [
           instrument: t.instrument ? moduleSummary(store, t.instrument, 0) : null,
           effects: t.effects.map((e, j) => moduleSummary(store, e, j + 1)),
           sends: sendsOut(t, p),
-          clips: t.slots.flatMap((c, s) => (c ? [{ slot: s + 1, name: c.name, bars: c.lengthTicks / (c.meter ? meterBar(c.meter) : TICKS_PER_BAR), ...(c.meter ? { meter: c.meter } : {}), notes: c.notes.length, ...(c.audio ? { audio: true } : {}) }] : [])),
+          clips: t.slots.flatMap((c, s) => (c ? [{ slot: s + 1, name: c.name, bars: clipBars(c), ...(c.meter ? { meter: c.meter } : {}), notes: c.notes.length, ...(c.audio ? { audio: true } : {}) }] : [])),
         })),
         ...busesOut(p, (e, chain) => moduleSummary(store, e, chain), lat),
         scenes: p.scenes.map((s, i) => ({ scene: i + 1, name: s.name })),
@@ -279,7 +279,7 @@ export const TOOLS: readonly AgentTool[] = [
       if (a.region !== undefined && a.slot !== undefined) throw new ToolError('pass slot or region');
       const c = a.region === undefined ? store.project.tracks[track]!.slots[slot0(a.slot)] : timelineClip(store, track, a.region).clip;
       if (!c) return { empty: true };
-      return { name: c.name, bars: c.lengthTicks / (c.meter ? meterBar(c.meter) : TICKS_PER_BAR), ...(c.meter ? { meter: c.meter } : {}), notes: c.notes.map((n) => ({ start: beats(n.tick), length: beats(n.dur), pitch: n.pitch, velocity: n.vel, ...(n.fx?.length ? { fx: Object.fromEntries(n.fx.map((f) => [f.id, f.value])) } : {}) })), ...(c.audio ? { audio: audioOut(store, c) } : {}) };
+      return { name: c.name, bars: clipBars(c), ...(c.meter ? { meter: c.meter } : {}), notes: c.notes.map((n) => ({ start: beats(n.tick), length: beats(n.dur), pitch: n.pitch, velocity: n.vel, ...(n.fx?.length ? { fx: Object.fromEntries(n.fx.map((f) => [f.id, f.value])) } : {}) })), ...(c.audio ? { audio: audioOut(store, c) } : {}) };
     },
   },
   {

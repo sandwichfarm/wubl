@@ -1,5 +1,6 @@
-import { meterBar, meterMap, normalizeMeter, validMeter, type MeterPoint } from '@wubl/engine';
-import { allChains, BUS_FX, MASTER_CHAIN, RETURN_A, RINGS, chainEffects, chainInstrument, chainName, editModule, findModule, isBus, isReturn, returnsOf, withChainEffects, withSend, type Bus, type Send, emptyArrangement, emptyClip, hasRegions, LIVE, newId, resolveSidechains, sidechainChoices, type SidechainSource, newRegion, placeRegion, PPQ, recordNote, regionEnd, SCENES, songEnd, TICKS_PER_BAR, TICKS_PER_STEP, type Arrangement, type AutoPoint, type Clip, type DeviceRef, type Loop, type Note, type Project, type Region, type SceneFollow, type Source, type Take, type Track, TRACK_FX, sendParam, mixDevice, outputOf, outputChoices, isTrackChain, MAX_SAMPLE_FRAMES, MAX_TRACKS } from '@wubl/engine';
+import { meterBar, meterMap, normalizeMeter, sceneBarTicks, sceneLengthTicks, validMeter, type MeterPoint } from '@wubl/engine';
+import { plan as exportPlan } from './export.ts';
+import { allChains, BUS_FX, MASTER_CHAIN, RETURN_A, RINGS, chainEffects, chainInstrument, chainName, editModule, findModule, isBus, isReturn, returnsOf, withChainEffects, withSend, type Bus, type Send, emptyArrangement, emptyClip, hasRegions, LIVE, newId, resolveSidechains, sidechainChoices, type SidechainSource, newRegion, placeRegion, PPQ, recordNote, regionEnd, SCENES, TICKS_PER_BAR, TICKS_PER_STEP, type Arrangement, type AutoPoint, type Clip, type DeviceRef, type Loop, type Note, type Project, type Region, type SceneFollow, type Source, type Take, type Track, TRACK_FX, sendParam, mixDevice, outputOf, outputChoices, isTrackChain, MAX_SAMPLE_FRAMES, MAX_TRACKS } from '@wubl/engine';
 import type { OutputInfo } from './audio/output.ts';
 import { midiMap } from './midi-map.ts';
 import type { Hello, ParamSpec } from '@wubl/protocol';
@@ -498,16 +499,16 @@ export class Store {
     return true;
   }
 
-  /** Bars a scene row lasts: its longest clip. */
+  /** Scene length on its own grid. The last bar may be partial. */
   sceneBars(row: number): number {
-    return Math.max(1, ...this.project.tracks.map((t) => Math.round((t.slots[row]?.lengthTicks ?? 0) / TICKS_PER_BAR)));
+    return sceneLengthTicks(this.project, row) / sceneBarTicks(this.project, row) || 1;
   }
 
   /** Place a whole scene at `at` for `bars`: a region per track with a clip in the row, and a marker with the scene's name. */
   placeScene(row: number, at: number, bars?: number): boolean {
     const p = this.project;
-    if (!p.tracks.some((t) => t.slots[row])) return false;
-    const longest = Math.max(...p.tracks.map((t) => t.slots[row]?.lengthTicks ?? 0));
+    const longest = sceneLengthTicks(p, row);
+    if (!longest) return false;
     const len = bars === undefined ? longest : this.meter.tick(this.meter.bar(at) + bars) - at;
     const name = p.scenes[row]?.name ?? `${row + 1}`;
     this.editArrangement((a) => ({
@@ -2224,24 +2225,11 @@ export class Store {
    * `timeline` / `scenes` force one; `scene`: the selected scene, looped.
    */
   async exportScenes(mode: 'song' | 'scene' | 'timeline' | 'scenes'): Promise<Blob | null> {
-    const p = this.project;
-    if (mode === 'timeline' || (mode === 'song' && this.hasTimeline)) {
-      const end = songEnd(p.arrangement);
-      if (end <= 0) return null;
-      this.exportProgress = 0;
-      try {
-        return await this.studio.exportWav({ endTick: end }, 2, (x) => { this.exportProgress = x; });
-      } finally {
-        this.exportProgress = null;
-      }
-    }
-    const barsOf = (row: number) => Math.max(1, ...p.tracks.map((t) => Math.round((t.slots[row]?.lengthTicks ?? 0) / TICKS_PER_BAR)));
-    const rows = mode === 'scene' ? [this.scene] : [...Array(SCENES).keys()].filter((r) => p.tracks.some((t) => t.slots[r]));
-    if (rows.length === 0) return null;
-    const seq = rows.map((row) => ({ row, bars: mode === 'scene' ? barsOf(row) * 4 : barsOf(row) * 2 }));
+    const job = exportPlan(this, mode);
+    if (typeof job === 'string') return null;
     this.exportProgress = 0;
     try {
-      return await this.studio.exportWav(seq, 2, (x) => { this.exportProgress = x; });
+      return await this.studio.exportWav(job, 2, (x) => { this.exportProgress = x; });
     } finally {
       this.exportProgress = null;
     }

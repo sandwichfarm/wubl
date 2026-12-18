@@ -1,4 +1,4 @@
-import { validMeter, type Meter } from './meter.ts';
+import { meterBar, meterMap, validMeter, type Meter } from './meter.ts';
 import { validTorusPattern, type TorusPattern } from '@wubl/device-torus/performance';
 import { checkArrangement, mixStrip, normalizeArrangement, type Arrangement } from './arrangement.ts';
 import { TICKS_PER_BAR, TICKS_PER_STEP } from './time.ts';
@@ -217,6 +217,26 @@ export interface Project {
   readonly context?: ProjectContext;
   /** Who made it, tags, a few words (meta.ts). The title is `name`. */
   readonly meta?: ProjectMeta;
+}
+
+/** Clips without a local grid keep their original four-quarter bar length. */
+export function clipBars(clip: Clip): number {
+  return clip.lengthTicks / (clip.meter ? meterBar(clip.meter) : TICKS_PER_BAR);
+}
+
+/** Scene follows and explicit bar counts use the first clip with a meter, then the song grid. */
+export function sceneMeter(p: Project, row: number, atTick = 0): Meter {
+  const clip = p.tracks.find(t => t.slots[row]?.meter)?.slots[row];
+  return clip?.meter ?? meterMap(p.arrangement?.meter).meter(atTick);
+}
+
+export function sceneBarTicks(p: Project, row: number, atTick = 0): number {
+  return meterBar(sceneMeter(p, row, atTick));
+}
+
+/** One pass ends with the longest clip, even when the tracks have different grids. */
+export function sceneLengthTicks(p: Project, row: number): number {
+  return Math.max(0, ...p.tracks.map(t => t.slots[row]?.lengthTicks ?? 0));
 }
 
 export const TRACK_COLORS = ['#FF6B1A', '#3D7BFF', '#1FD18A', '#9B5CFF', '#FFD21F', '#19D3E6', '#FF3DA8', '#F4F4F4'] as const;

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { emptyProject, SAMPLE_RATE, TICKS_PER_BAR, type Project } from '@wubl/engine';
 import * as C from '../src/audio-clips.ts';
 import { ToolError } from '../src/agent/args.ts';
-import { AUDIO_TOOLS, clipAudio, fromBase64, resolveSample, trackBounce, type AudioStore } from '../src/agent/tools-audio.ts';
+import { AUDIO_TOOLS, audioOut, clipAudio, fromBase64, resolveSample, trackBounce, type AudioStore } from '../src/agent/tools-audio.ts';
 
 const ID = 'sha256:' + 'ab'.repeat(32);
 const ID2 = 'sha256:' + 'cd'.repeat(32);
@@ -52,6 +52,11 @@ const sample = AUDIO_TOOLS.find((t) => t.name === 'sample')!;
 const record = AUDIO_TOOLS.find((t) => t.name === 'record')!;
 
 describe('audio agent tools', () => {
+  it('reports the length of a bounced clip in its own bars', () => {
+    const clip = C.newAudioClip('seven', { sample: ID, start: 0, frames: 84000, gain: 0, bpm: 120 }, 120, { lengthTicks: 3360 });
+    expect(audioOut(stub(), { ...clip, meter: { beats: 7, unit: 8 } }).bars).toBe(1);
+  });
+
   it('base64: plain, data URL and URL-safe decode; junk refused', () => {
     expect([...new Uint8Array(fromBase64('UklGRg=='))]).toEqual([82, 73, 70, 70]);
     expect([...new Uint8Array(fromBase64('data:audio/wav;base64,UklGRg'))]).toEqual([82, 73, 70, 70]);

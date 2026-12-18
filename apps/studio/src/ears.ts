@@ -5,7 +5,7 @@
  *
  * Rendering stops live playback, as exporting does.
  */
-import { isTrackChain, meterMap, compileTempo, resolveSidechains, contextOf, MASTER_CHAIN, RETURN_A, returnsOf, songFrame, TICKS_PER_BAR, type Project } from '@wubl/engine';
+import { isTrackChain, frameAt, meterBar, meterMap, compileTempo, resolveSidechains, contextOf, MASTER_CHAIN, MAX_BPM, PPQ, RETURN_A, returnsOf, sceneBarTicks, sceneLengthTicks, songFrame, TICKS_PER_BAR, type Project } from '@wubl/engine';
 import { SAMPLE_RATE, chainLabel, type RenderOut, type RenderWhat } from './audio/studio.ts';
 import { placeByBars, type KeptEntry } from './audio/reports.ts';
 import type { ReportSummary } from '@wubl/protocol';
@@ -92,6 +92,11 @@ export interface Summary {
 
 const KEEP = 6;
 const MAX_SECONDS = 180;
+// Bound bar enumeration even for imported material. The renderer checks
+// the actual duration against the tempo map once the range is known.
+function checkSpan(ticks: number) {
+  if (ticks > MAX_SECONDS * MAX_BPM * PPQ / 60) throw new Error(`render at most ${MAX_SECONDS} s at a time`);
+}
 const renders: Render[] = [];
 let seq = 0;
 
@@ -111,21 +116,25 @@ export async function settled(store: Store, ms = 10000): Promise<string[]> {
   }
 }
 
-/** Turn a range into what the renderer takes, with a label and the frame of each bar line. */
-export function plan(store: Store, range: Range, sampleRate: number): { what: RenderWhat; label: string; ticks: number[]; firstBar: number; tempo: boolean } {
+/** Turn a range into what the renderer takes, with a label and the tick of each bar line. */
+export function plan(store: Store, range: Range): { what: RenderWhat; label: string; ticks: number[]; firstBar: number; tempo: boolean } {
   const p = store.project;
   const meter = meterMap(p.arrangement?.meter);
   const asTimeline = (startTick: number, endTick: number, label: string) => {
+    checkSpan(endTick - startTick);
     const firstBar = Math.floor(meter.bar(startTick));
     const ticks = [startTick];
     for (let b = firstBar + 1; meter.tick(b) < endTick; b++) ticks.push(meter.tick(b));
     ticks.push(endTick);
     return { what: { startTick, endTick }, label, ticks, firstBar, tempo: true };
   };
-  const asRows = (row: number, bars: number, label: string) => ({
-    what: [{ row, bars }], label, ticks: Array.from({ length: bars + 1 }, (_, i) => i * TICKS_PER_BAR), firstBar: 1, tempo: false,
-  });
-  void sampleRate;
+  const asRows = (row: number, lengthTicks: number, barTicks: number, label: string) => {
+    checkSpan(lengthTicks);
+    const ticks = [0];
+    for (let tick = barTicks; tick < lengthTicks; tick += barTicks) ticks.push(tick);
+    ticks.push(lengthTicks);
+    return { what: [{ row, lengthTicks }], label, ticks, firstBar: 1, tempo: false };
+  };
   switch (range.kind) {
     case 'bars': return asTimeline(meter.tick(range.from), meter.tick(range.to + 1), `bars ${range.from}–${range.to}`);
     case 'section': {
@@ -137,11 +146,15 @@ export function plan(store: Store, range: Range, sampleRate: number): { what: Re
       const l = store.arrangement.loop;
       return asTimeline(l.startTick, l.endTick, 'loop');
     }
-    case 'scene': return asRows(range.row, range.bars ?? store.sceneBars(range.row), `scene ${p.scenes[range.row]?.name ?? range.row + 1}`);
+    case 'scene': {
+      const barTicks = sceneBarTicks(p, range.row);
+      const lengthTicks = range.bars === undefined ? (sceneLengthTicks(p, range.row) || barTicks) : range.bars * barTicks;
+      return asRows(range.row, lengthTicks, barTicks, `scene ${p.scenes[range.row]?.name ?? range.row + 1}`);
+    }
     case 'clip': {
       const c = p.tracks[range.track]?.slots[range.slot];
       if (!c) throw new Error(`track ${range.track + 1} slot ${range.slot + 1} is empty`);
-      return asRows(range.slot, Math.max(1, Math.ceil(c.lengthTicks / TICKS_PER_BAR)), `${p.tracks[range.track]!.name} ${c.name}`);
+      return asRows(range.slot, c.lengthTicks, c.meter ? meterBar(c.meter) : TICKS_PER_BAR, `${p.tracks[range.track]!.name} ${c.name}`);
     }
   }
 }
@@ -172,9 +185,9 @@ export async function render(store: Store, range: Range, opts: { tail?: number; 
   if (studio.health().some((h) => h.state === 'stopped')) { await studio.recover(); await settled(store); }
   const p = store.project;
   const sr = SAMPLE_RATE;
-  const pl = plan(store, range, sr);
+  const pl = plan(store, range);
   const steps = compileTempo(p.arrangement?.tempo ?? [], p.bpm);
-  const frameOf = (tick: number) => (pl.tempo ? songFrame(steps, p.bpm, tick, sr, 0) : Math.round((tick / TICKS_PER_BAR) * ((sr * 60 * 4) / p.bpm)));
+  const frameOf = (tick: number) => pl.tempo ? songFrame(steps, p.bpm, tick, sr, 0) : frameAt({ tick0: 0, frame0: 0, bpm: p.bpm }, tick, sr);
   const seconds = (frameOf(pl.ticks.at(-1)!) - frameOf(pl.ticks[0]!)) / sr;
   if (seconds > MAX_SECONDS) throw new Error(`that is ${Math.round(seconds)} s: render at most ${MAX_SECONDS} s at a time`);
   const chains: { chain: number; name: string }[] = [];
@@ -183,7 +196,8 @@ export async function render(store: Store, range: Range, opts: { tail?: number; 
     returnsOf(p).forEach((b, r) => { if (b.effects.length) chains.push({ chain: RETURN_A + r, name: `return ${b.name}` }); });
   }
   const live = resolveSidechains(p).some((x) => x?.kind === 'live') || store.studio.health().some((h) => h.state === 'stopped' || h.state === 'loading');
-  const key = keyOf(p, pl.what, opts.tail ?? 0, opts.stems !== false, sr);
+  const loop = range.kind === 'loop' || range.kind === 'scene' || range.kind === 'clip';
+  const key = keyOf(p, [pl.what, pl.ticks, pl.firstBar, loop], opts.tail ?? 0, opts.stems !== false, sr);
   const hit = !opts.fresh && !live ? reuse.get(key) : undefined;
   if (hit) {
     reused++;
@@ -198,7 +212,7 @@ export async function render(store: Store, range: Range, opts: { tail?: number; 
   const r = await studio.renderBuffers(pl.what, opts.tail ?? 0, outs);
   const ms = Math.round(performance.now() - t0);
   const base = frameOf(pl.ticks[0]!);
-  const bars = pl.ticks.map((t) => Math.min(r.frames, Math.round(((frameOf(t) - base) * r.sampleRate) / sr)));
+  const bars = pl.ticks.map((t) => Math.min(r.bodyFrames, Math.round(((frameOf(t) - base) * r.sampleRate) / sr)));
   // Every chain the render went without a module on, by what the render itself saw (tracks, returns, the master
   // chain), plus any module stopped by the end.
   const down = new Set(r.skipped.map((m) => m.track));
@@ -215,7 +229,7 @@ export async function render(store: Store, range: Range, opts: { tail?: number; 
     notRunning, performance: perfs,
     id: `r${++seq}`, label: opts.label ?? pl.label, at: Date.now(), sampleRate: r.sampleRate, bpm: p.bpm,
     master: r.pcm[0]!, stems: chains.map((c, i) => ({ ...c, pcm: r.pcm[i + 1]! })), bars, firstBar: pl.firstBar, ms, project: p,
-    loop: range.kind === 'loop' || range.kind === 'scene' || range.kind === 'clip',
+    loop,
   };
   renders.push(out);
   while (renders.length > KEEP) renders.shift();
