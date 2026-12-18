@@ -7,6 +7,7 @@ import { chromium } from 'playwright';
 import { previewOrigin, startPreview } from '../../apps/studio/test/preview.mjs';
 import { unpackDisplay, virtualPorts } from './push-ports.mjs';
 import { performanceEdits, recordingAcrossLaunch } from './push-performance.mjs';
+import { pairedPush3, virtualPush3 } from './push3.mjs';
 
 const dir = 'test-results/push';
 mkdirSync(dir, { recursive: true });
@@ -22,10 +23,10 @@ async function exercise(name, options, test) {
   const click = selector => page.locator(selector).click();
   const wait = (fn, arg) => page.waitForFunction(fn, arg);
   const phase = value => wait(p => window.__wubl.pushView.phase === p, value);
-  const shot = async file => {
+  const shot = async (file, panel = false) => {
     await page.mouse.move(28, 13);
     await page.evaluate(() => document.fonts.ready);
-    await page.screenshot({ path: join(dir, file + '.png') });
+    await (panel ? page.locator('[data-push-panel]') : page).screenshot({ path: join(dir, file + '.png') });
   };
   try {
     await page.goto(previewOrigin + '/?starter');
@@ -41,7 +42,7 @@ async function exercise(name, options, test) {
     await click('[data-midi-chip]');
     await click('[data-push-open]');
     assert.deepEqual(await page.evaluate(() => window.rig.requests), [false], 'SysEx must be opt-in');
-    await test({ page, click, wait, phase, shot });
+    await test({ page, click, wait, phase, shot, dir });
     assert.deepEqual(await page.evaluate(() => window.__wubl.devices.filter(d => d.status === 'stopped').map(d => d.kind)), []);
     assert.deepEqual(errors, []);
     console.log('PASS', name);
@@ -281,7 +282,7 @@ async function limited({ page, click, wait, phase }) {
   await phase('ready');
   await selectFirstGeneration();
   assert.match(await page.locator('[data-push-panel]').innerText(), /MIDI only/);
-  assert.deepEqual(await page.locator('[data-push-input] option').evaluateAll(l => l.map(o => o.value).sort()), ['p1', 'p2', 'user']);
+  assert.deepEqual(await page.locator('[data-push-input] option').evaluateAll(l => l.map(o => o.value).sort()), ['p1', 'p2', 'p3', 'user', 'user3']);
   assert.equal(await page.locator('[data-push-output] option').count(), 1);
   await page.evaluate(() => { window.rig.failedOutput = true; });
   await click('[data-push-connect]');
@@ -314,6 +315,13 @@ async function limited({ page, click, wait, phase }) {
   await click('[data-push-disconnect]');
   await page.evaluate(() => window.rig.input('p1', 144, 60, 127));
   assert.deepEqual(await page.evaluate(() => window.rig.noteEvents.map(e => e.note)), [69, 60]);
+  await click('[data-push-scan]');
+  await phase('ready');
+  await page.locator('[data-push-input]').selectOption('p3');
+  await click('[data-push-connect]');
+  await phase('active');
+  assert.equal(await page.locator('[data-push-mpe]').count(), 0);
+  assert.ok(await page.evaluate(() => window.rig.writes.some(b => b[0] === 'p3') && window.rig.writes.every(b => b[1] !== 240)));
 }
 
 async function pairing({ page, click, wait, phase }) {
@@ -462,6 +470,8 @@ try {
     '--autoplay-policy=no-user-gesture-required', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream',
   ] });
   await exercise('Virtual Push 1 and 2', { midi: false }, virtual);
+  await exercise('Virtual Push 3 gestures, scene control and Capture', { midi: false }, virtualPush3);
+  await exercise('Push 3 MIDI, MPE, USB display and reconnect', { productId: 0x1969 }, pairedPush3);
   await exercise('MIDI pairing, LCD, USB and reconnect', {}, hardware);
   await exercise('Denied SysEx and failed ports', { sysex: false }, limited);
   await exercise('Identity, ambiguous pairs, cancellation and port takeover', {}, pairing);

@@ -1,11 +1,11 @@
 // Inject before Studio boots. Web MIDI calls and USB transfers are the only boundaries
 // replaced. This fixture deliberately imports nothing from the controller implementation.
-export function virtualPorts({ sysex = true, midi = true } = {}) {
+export function virtualPorts({ sysex = true, midi = true, productId = 0x1967 } = {}) {
   if (window !== window.top) return;
   const bus = window.rig = {
     requests: [], writes: [], access: null, usb: [], frames: 0, display: null,
     noteEvents: [], opened: [], failedOutput: false, tornCable: false,
-    identity: 'ok', brightness: 0,
+    identity: 'ok', brightness: 0, padMode: 1,
     input(id, ...data) {
       const input = bus.access.inputs.get(id);
       if (!input?.onmidimessage) throw new Error('No listener on ' + id);
@@ -36,10 +36,17 @@ export function virtualPorts({ sysex = true, midi = true } = {}) {
         if (!output || this.connection !== 'open' || this.state !== 'connected') throw new Error('Cannot send to ' + id);
         if (!sysex && data[0] === 240) throw new Error('Missing permission for SysEx');
         bus.writes.push([id, ...data]);
-        if (id !== 'p2' && id !== 'user') return;
+        const third = id === 'p3' || id === 'user3';
+        if (!third && id !== 'p2' && id !== 'user') return;
         const reply = bytes => queueMicrotask(() => bus.input(id, ...bytes));
         if (data[0] === 240 && data[1] === 126 && bus.identity !== 'silent') {
-          reply([240,126,1,6,2,0,33,29,103,50,bus.identity === 'ok' ? 2 : 3,0,1,0,60,0,0,0,0,0,0,1,247]);
+          reply((bus.identity === 'ok') === third
+            ? [240,126,1,6,2,0,33,29,105,50,3,0,1,0,91,0,0,0,0,0,0,3,1,20,4,247]
+            : [240,126,1,6,2,0,33,29,103,50,2,0,1,0,60,0,0,0,0,0,0,1,247]);
+        } else if (third && data[6] === 31 && bus.padMode !== null) {
+          reply([240,0,33,29,1,1,31,bus.padMode,247]);
+        } else if (third && data[6] === 30) {
+          bus.padMode = data[7];
         } else if (data[6] === 10) {
           reply(data);
         } else if (data[6] === 9) {
@@ -57,7 +64,8 @@ export function virtualPorts({ sysex = true, midi = true } = {}) {
       const inputs = new Map(), outputs = new Map();
       for (const [id, name] of [
         ['p1', 'Ableton Push Live Port'], ['p2', 'Ableton Push 2 Live Port'],
-        ['user', 'Ableton Push 2 User Port'], ['p3', 'Ableton Push 3'], ['keys', 'Studio keys'],
+        ['user', 'Ableton Push 2 User Port'], ['keys', 'Studio keys'],
+        ['p3', 'Ableton Push 3 Live Port'], ['user3', 'Ableton Push 3 User Port'], ['external', 'Ableton Push 3 External Port'],
       ]) {
         inputs.set(id, port(id, name));
         outputs.set(id, port(id, name, true));
@@ -70,7 +78,7 @@ export function virtualPorts({ sysex = true, midi = true } = {}) {
   // Assemble display bytes received on endpoint 1, discarding incomplete frames.
   let pixels = null, offset = 0;
   const device = {
-    vendorId: 0x2982, productId: 0x1967, opened: false, configuration: null,
+    vendorId: 0x2982, productId, opened: false, configuration: null,
     async open() { bus.usb.push('open'); this.opened = true; },
     async selectConfiguration(n) { bus.usb.push(['configure', n]); this.configuration = n; },
     async claimInterface(n) { bus.usb.push(['claim', n]); },

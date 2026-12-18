@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
  * and undo stack all belong to the running studio. No controller imports. */
 export async function performanceEdits({ page, click, wait, phase, shot }) {
   const down = cc => [176, cc, 127], up = cc => [176, cc, 0];
-  const on = pad => [144, pad, 90], off = pad => [128, pad, 0];
   const snapshot = () => page.evaluate(() => JSON.stringify([window.__wubl.undoCount, window.__wubl.project]));
-  for (const port of ['p1', 'p2']) {
+  for (const port of ['p1', 'p2', 'p3']) {
+    const member = pad => port === 'p3' && pad >= 36 ? 1 : 0;
+    const on = pad => [144 + member(pad), pad, 90], off = pad => [128 + member(pad), pad, 0];
     await click('[data-push-scan]');
     await phase('ready');
     await page.locator('[data-push-input]').selectOption(port);
