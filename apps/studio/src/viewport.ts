@@ -1,7 +1,7 @@
 /**
  * The smallest viewport wubl's studio works in, measured headlessly (docs/viewport.md):
  * - width 1180: the narrowest the four panes and the (compacted) header fit side by side;
- * - height 600: the GROOVE grid still shows its eight scene rows (scrolling the rest) above the default editor.
+ * - height 600: the GROOVE grid scrolls through the scene rows above the default editor.
  * Below it the studio isn't shown at all; TooSmall.svelte is.
  */
 export const MIN_W = 1180;
