@@ -23,7 +23,7 @@ If the audio engine fails, the status bar shows **AUDIO OFF · RETRY** in yellow
 
 Notes from MIDI keyboards play the selected track. The header shows **MIDI** and the number of inputs. For general knob mapping, use MIDI learn in the web studio. See [Use a MIDI controller](/guides/midi-controllers).
 
-For [Ableton Push 1 and 2](/guides/ableton-push), choose **MIDI → PUSH 1 / 2**. The app asks for permission to handle Push ports separately. Other keyboards keep playing through the native driver. You can also open either virtual controller without granting MIDI access.
+For [Ableton Push 1, 2 or 3](/guides/ableton-push), choose **MIDI → PUSH 1 / 2 / 3**. The app asks for permission to handle Push ports separately. Other keyboards and the Push 3 External port keep playing through the native driver. All three virtual controllers work without MIDI access.
 
 ## Use the live input
 
