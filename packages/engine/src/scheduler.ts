@@ -469,11 +469,19 @@ export class Scheduler {
     if (t > k.t) this.takes.push({ track: i, slot: k.slot, startTick: k.song, lengthTicks: t - k.t, offsetTicks: k.offset });
   }
 
-  /** A live note (keyboard, MIDI) for a track's instrument, at the frontier. */
-  live(track: number, ev: { kind: 'on'; note: number; vel: number } | { kind: 'off'; note: number }): void {
+  /** A live note at the frontier. Sampler pads can audition a specific slot,
+   * including a slice the transport hasn't reached or played yet. */
+  live(track: number, ev: { kind: 'on'; note: number; vel: number } | { kind: 'off'; note: number }, slot?: number): void {
     const ts = this.tracks[track];
     if (!ts) return;
-    if (ev.kind === 'on') this.keymapZone(track, ts, ev.note, ev.vel, this.frontier, ts.live);
+    if (ev.kind === 'on') {
+      const audio = slot === undefined ? undefined : this.project.tracks[track]?.slots[slot]?.audio;
+      if (audio) {
+        const zone = zoneFor(audio, ev.note, this.project.bpm, this.sampleRate);
+        if (!zone) return;
+        ts.live.push({ t: this.frontier, kind: 'zone', note: ev.note, ...zone });
+      } else this.keymapZone(track, ts, ev.note, ev.vel, this.frontier, ts.live);
+    }
     ts.live.push({ ...ev, t: this.frontier });
   }
 

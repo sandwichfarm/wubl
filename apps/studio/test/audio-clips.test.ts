@@ -72,6 +72,15 @@ describe('audio clips', () => {
     expect(c.audio!.gain).toBe(-6);
     expect(c.notes).toBe(c0.notes);
   });
+  it('can turn reverse and warp off independently without discarding the sample', () => {
+    const both = audio({ reverse: true, warp: true });
+    const forward = patchAudio(both, { reverse: false }, 120);
+    expect(forward.audio?.reverse).toBeUndefined();
+    expect(forward.audio?.warp).toBe(true);
+    const dry = patchAudio(forward, { warp: false }, 120);
+    expect(dry.audio?.warp).toBeUndefined();
+    expect(dry.audio?.sample).toBe(ID);
+  });
   it('a source tempo change drops the stretched copy', () => {
     const c = withStretched(patchAudio(audio({ bpm: 100 }), { warp: true }, 120), ID2, 120);
     expect(c.audio!.stretched).toEqual({ sample: ID2, bpm: 120 });

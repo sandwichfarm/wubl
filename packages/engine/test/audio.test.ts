@@ -106,6 +106,22 @@ describe('audio clips', () => {
 });
 
 describe('scheduler and audio clips', () => {
+  it('auditions a selected slice before transport starts and ignores unmapped slices', () => {
+    const p = emptyProject();
+    const audio = { ...base, start: 512, reverse: true, slices: gridSlices(base.frames, 4) };
+    const clip = { id: 'test', name: 'BREAK', lengthTicks: TICKS_PER_BAR, notes: [], audio };
+    const s = new Scheduler({ ...p, tracks: p.tracks.map((t, i) => i ? t : {
+      ...t, instrument: { id: 'smp', kind: 'sampler', params: {} }, slots: t.slots.map((c, j) => j === 5 ? clip : c),
+    }) }, SAMPLE_RATE, 512);
+    s.live(0, { kind: 'on', note: 38, vel: 0.75 }, 5);
+    s.live(0, { kind: 'on', note: 40, vel: 1 }, 5);
+    expect(s.next().notes[0]).toMatchObject([
+      { kind: 'zone', note: 38, sample: A, start: 48512, frames: 24000, reverse: true },
+      { kind: 'on', note: 38, vel: 0.75 },
+    ]);
+    expect(s.playing).toBe(false);
+  });
+
   it('sends the zone right before each note-on of an audio clip', () => {
     const p = emptyProject();
     const a: AudioClip = { ...base, slices: gridSlices(base.frames, 4) };

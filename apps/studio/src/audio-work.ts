@@ -186,6 +186,7 @@ export class AudioWork {
   async sliceClip(track: number, slot: number, mode: SliceMode, snap = false): Promise<SliceResult> {
     const c = this.s.project.tracks[track]?.slots[slot];
     if (!c?.audio) return fail('not an audio clip');
+    const epoch = this.s.projectEpoch;
     let mono: Float32Array | undefined;
     let pcm: Float32Array | null = null;
     if (mode === 'transients' || snap) {
@@ -197,7 +198,9 @@ export class AudioWork {
     if (typeof pts === 'string') return this.refuse(pts);
     if (snap && pcm) { const a = c.audio.start; pts = pts.map((x, i) => (i === 0 ? x : Math.max(0, zeroCrossing(pcm!, a + x, 240, -1) - a))); }
     const now = findClip(this.s.project, c.id);
-    if (!now?.clip.audio || now.clip.audio.sample !== c.audio.sample || now.clip.audio.frames !== c.audio.frames) return fail('the clip changed while slicing');
+    // Slicing replaces the notes. A load, trim or edit while sample bytes were
+    // being read must never be overwritten, even if the clip has the same ID.
+    if (this.s.projectEpoch !== epoch || now?.clip !== c || this.s.project.tracks[now.track]?.frozen) return fail('the clip changed while slicing');
     const next = sliceClip(now.clip, pts, this.s.project.bpm);
     const n = next.audio?.slices?.length ?? 0;
     this.s.edit((p) => setSlot(p, now.track, now.slot, next), { label: n > 1 ? `slice ${c.name} · ${n} slices` : `unslice ${c.name}` });

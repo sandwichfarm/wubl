@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import type { Store } from '../state.svelte.ts';
   import { midiMap, parseTarget, sourceLabel, targetAttr, targetLabel, type MidiTarget } from '../midi-map.ts';
-  import { midiUi, setMidiLearn } from './midi-ui.svelte.ts';
+  import { midiUi, openPush, setMidiLearn } from './midi-ui.svelte.ts';
 
   let { store }: { store: Store } = $props();
 
@@ -87,12 +87,13 @@
     {#if view.armed}
       <div class="m wait"><span class="src">{view.last ? sourceLabel({ type: view.last.type === 'cc' ? 'cc' : 'note', number: view.last.number, channel: view.last.channel }) : 'CC / NOTE ?'}</span><span class="dst">waiting… {view.armed}</span><span class="x"></span></div>
     {:else if !view.rows.length}
-      <p class="empty">No mappings yet. Click a param, a fader, a scene or play, stop or record.</p>
+      <p class="empty">No mappings yet. Pick a param, fader, scene or transport button.</p>
     {/if}
   </div>
   <div class="ft">
     <button disabled={!view.rows.length} onclick={() => midiMap.clear()}>CLEAR</button>
     <button class="done" onclick={() => setMidiLearn(false)}>DONE</button>
+    <button class="push" data-push-open onclick={openPush}>PUSH 1 / 2 ↗</button>
     <span class="dev">{store.midiInputs ? `INPUTS: ${store.midiInputs}` : 'NO MIDI INPUT'}</span>
   </div>
 </div>
@@ -114,6 +115,8 @@
   .ft button { height: 26px; padding: 0 9px; font: inherit; font-size: 12px; letter-spacing: 0.08em; background: none; color: var(--text); border: 1px solid #2A2A32; cursor: pointer; }
   .ft button:disabled { color: #55555f; cursor: default; }
   .ft .done { background: var(--text); color: #0A0A0C; border-color: var(--text); font-weight: 700; }
+  .ft .push { color: var(--orange); }
+  .ft .push:hover { border-color: var(--orange); }
   .dev { margin-left: auto; font-size: 11px; letter-spacing: 0.08em; color: var(--muted); border: 1px solid #22222A; padding: 5px 9px; }
   :global([data-midi-armed]) { outline: 2px dashed var(--yellow, #FFD21F) !important; outline-offset: -2px; }
 </style>

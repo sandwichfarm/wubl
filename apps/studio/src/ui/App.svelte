@@ -4,6 +4,9 @@
   import { paramFromUnit, unitFromParam } from '@wubl/protocol';
   import { BUILTIN_PRESETS, type BottomView, type CentreView, type RightView, type Store } from '../state.svelte.ts';
   import Header from './Header.svelte';
+  import PushPanel from './PushPanel.svelte';
+  import { midiUi } from './midi-ui.svelte.ts';
+  import { HeldNotes } from '../held-notes.ts';
   import Pane from './Pane.svelte';
   import Status from './Status.svelte';
   import Browser from './Browser.svelte';
@@ -74,7 +77,7 @@
   // SETTINGS › Layout › Pane sizes puts both back.
   setShellHooks({ resetPanes: () => { bottomH = 300; localStorage.removeItem('wubl.bottomH'); rightW = null; localStorage.removeItem('wubl.rightW'); store.flash('pane sizes back to their defaults'); } });
   const held = new Set<string>();
-  const sounding = new Map<string, number>();
+  const sounding = untrack(() => new HeldNotes<string>(store));
   /** The scene tracker's tracks: every one but groups, which have no clips. */
   const ALL_TRACKS = $derived(store.project.tracks.flatMap((t, i) => (t.group ? [] : [i])));
 
@@ -265,6 +268,10 @@
   /** One dispatcher: global keys first, then the focused pane, then live notes. */
   function onKeyDown(e: KeyboardEvent) {
     void wake();
+    if (midiUi.push && e.key === 'Escape' && !store.finder && !store.overlay) {
+      e.preventDefault(); midiUi.push = false; return;
+    }
+    if (e.target instanceof Element && e.target.closest('[data-push-panel]') && ['Tab', ' ', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
     if (isText(e.target) || store.finder) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     const mod = e.metaKey || e.ctrlKey;
@@ -347,8 +354,7 @@
     if (handler?.(e, note)) { e.preventDefault(); return; }
 
     if (note !== null) {
-      sounding.set(k, note);
-      store.noteOn(note);
+      sounding.press(k, note);
       e.preventDefault();
       return;
     }
@@ -378,8 +384,7 @@
   function onKeyUp(e: KeyboardEvent) {
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     held.delete(k);
-    const note = sounding.get(k);
-    if (note !== undefined) { sounding.delete(k); store.noteOff(note); }
+    sounding.release(k);
   }
 
   function onBlur() {
@@ -389,8 +394,7 @@
       if (a?.tagName === 'IFRAME' && a.closest('#frames') && !a.dataset.interactive) { a.blur(); window.focus(); }
     }, 0);
     held.clear();
-    for (const n of sounding.values()) store.noteOff(n);
-    sounding.clear();
+    sounding.releaseAll();
   }
 
   // Place each module's own frame over its best slot on screen (a pane, its chain card, its window).
@@ -483,7 +487,9 @@
 </script>
 
 <svelte:document onkeydowncapture={(e) => { settingsKey(e); chordKey(e); }} />
-<svelte:window ondragover={(e) => { if (carriesFiles(e)) e.preventDefault(); }} ondrop={windowDrop} oncontextmenu={onContextMenu} ondragstart={(e) => { if (!isText(e.target)) e.preventDefault(); }} onkeydowncapture={menuKey} onkeydown={onKeyDown} onkeyup={onKeyUp} onblur={onBlur} onpointerdown={wake} onpointerdowncapture={dropSelection} onresize={() => (width = window.innerWidth)} />
+
+{#if midiUi.push}<PushPanel {store} />{/if}
+<svelte:window onpagehide={() => store.push.disconnect()} ondragover={(e) => { if (carriesFiles(e)) e.preventDefault(); }} ondrop={windowDrop} oncontextmenu={onContextMenu} ondragstart={(e) => { if (!isText(e.target)) e.preventDefault(); }} onkeydowncapture={menuKey} onkeydown={onKeyDown} onkeyup={onKeyUp} onblur={onBlur} onpointerdown={wake} onpointerdowncapture={dropSelection} onresize={() => (width = window.innerWidth)} />
 
 {#snippet rail(label: string, open: () => void)}
   <button class="rail" onclick={open} aria-label={`Open ${label}`}><span>{label}</span></button>
