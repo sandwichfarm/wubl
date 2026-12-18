@@ -11,7 +11,7 @@
 import { untrack } from 'svelte';
 import type { Project } from '@wubl/engine';
 import type { NostrEvent, ReviewDecision, ReviewRequest, Signing, UnsignedEvent } from '@wubl/nostr';
-import { account, nostrClient, nostrSettings, nostrSigning, setReview } from './account.svelte.ts';
+import { account, nostrSocial, nostrSettings, nostrSigning, setReview } from './account.svelte.ts';
 import type { Asset } from './assets.ts';
 import { chipOf, lanesOf, matrixOf, moduleState, planOf, presetState, projectState, sampleState, wouldSend, type Lanes, type Matrix, type Plan } from './derive.ts';
 import { assetKey, lastSongKey, unlistedKey, type Ledger, type LedgerState } from './ledger.ts';
@@ -197,7 +197,7 @@ class Publishing {
     try {
       const [{ PublishQueue }, { Ledger }, { Blossom }, pa, assets, trees, client, settings] = await Promise.all([
         import('./queue.ts'), import('./ledger.ts'), import('./blossom.ts'), import('./project-assets.ts'), import('./assets.ts'), import('./trees.ts'),
-        nostrClient(), nostrSettings()]);
+        nostrSocial(), nostrSettings()]);
       if (gen !== this.gen) return;
       if (!client) throw new Error('No nostr client');
       const storage = pa.idbNostrKV();
@@ -219,7 +219,7 @@ class Publishing {
       };
       const queue = new PublishQueue({
         owner: pubkey, signing: signer, ledger, storage, targets: sendTargets, blossom: new Blossom(undefined, e2eBlossomOptions()),
-        publish: (signed: NostrEvent, relays: string[]) => client.publish(signed, { relays }),
+        publish: (signed: NostrEvent, relays: string[]) => client.publish(signed, relays),
         prompt: request => this.ask(request),
         loadFile: (sha, from) => this.loadFile(sha, from),
       });

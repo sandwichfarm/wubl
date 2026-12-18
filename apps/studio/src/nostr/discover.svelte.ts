@@ -1,20 +1,21 @@
 /**
- * DISCOVER window state. Only types are imported statically: the feed model, `@wubl/nostr` and rxjs load with
- * the window (dynamic import), so the header button costs nothing at startup.
- * Signed in, the account's client reads FOLLOWS, +THEIR FOLLOWS and GLOBAL. Signed out, GLOBAL uses an
- * ownerless client of its own (closed with the window) and FOLLOWS asks to sign in or paste an npub.
+ * DISCOVER window state. The reading, checking and ranking happen in the account's Nostr session, in a worker
+ * (social.ts); this keeps the rows it sends, as patches, and the selected row's detail.
+ * Signed in, the account's session reads FOLLOWS, +THEIR FOLLOWS and GLOBAL. Signed out, GLOBAL uses an ownerless
+ * session of its own (closed with the window) and FOLLOWS asks to sign in or paste an npub.
  */
-import type { NostrClient } from '@wubl/nostr';
-import type { Detail, DiscoverFeed, DiscoverRow, FeedView, KindFilter, Source } from './discover.ts';
-import { account, nostrClient } from './account.svelte.ts';
+import type { FeedView, KindFilter, Source } from './discover.ts';
+import type { DetailView, FeedPatch, RowView } from './social.ts';
+import type { SocialSession } from './social-client.ts';
+import { account, nostrSocial } from './account.svelte.ts';
 
 export const discoverUi = $state({ open: false });
 export const openDiscover = () => { discoverUi.open = true; };
 export const closeDiscover = () => { discoverUi.open = false; };
 export const toggleDiscover = () => { discoverUi.open = !discoverUi.open; };
 
-type Core = typeof import('./discover.ts');
-const EMPTY: FeedView = {
+export type ListView = Omit<FeedView, 'rows'> & { rows: RowView[] };
+const EMPTY: ListView = {
   rows: [], counts: { everything: 0, modules: 0, presets: 0, songs: 0, samples: 0, clips: 0, packs: 0 },
   progress: { people: 0, reached: 0, relays: 0, answered: 0, slow: 0, done: false }, needsAccount: false, error: null,
 };
@@ -24,79 +25,69 @@ export class DiscoverModel {
   kind = $state<KindFilter>('everything');
   facets = $state<string[]>([]);
   text = $state('');
-  view = $state.raw<FeedView>(EMPTY);
+  view = $state.raw<ListView>(EMPTY);
   selected = $state<string | null>(null);
-  detail = $state.raw<Detail | null>(null);
+  detail = $state.raw<DetailView | null>(null);
   ready = $state(false);
 
-  core: Core | null = null;
-  client: NostrClient | null = null;
-  private feed: DiscoverFeed | null = null;
-  private anon: NostrClient | null = null;
-  private owner: string | null = null;
-  private frame = 0;
-  private stopDetail: (() => void) | null = null;
+  session: SocialSession | null = null;
+  private anon: SocialSession | null = null;
+  private rows = new Map<number, RowView>();
+  private at = new Map<string, number>();
+  /** Counts reads: a patch of an earlier one is dropped. */
+  private read = 0;
   private typing: ReturnType<typeof setTimeout> | undefined;
+  private picking: ReturnType<typeof setTimeout> | undefined;
   private closed = false;
 
-  /** The catalogue views of the running feed (write relays for LOAD hints). */
-  get feedDir() { return this.feed?.dir ?? null; }
-  get row(): DiscoverRow | null { return this.view.rows.find((r) => r.key === this.selected) ?? null; }
+  get row(): RowView | null { return this.view.rows[this.at.get(this.selected ?? '') ?? -1] ?? null; }
+  /** The selected row's place in the list, or -1. */
+  get index(): number { void this.view; return this.at.get(this.selected ?? '') ?? -1; }
 
-  /** Connect to the account's client (or an ownerless one) and start the feed. Call again when the account changes. */
+  /** Connect to the account's session (or an ownerless one) and start reading. Call again when the account changes. */
   async connect(): Promise<void> {
-    this.core ??= await import('./discover.ts');
     const owner = account.pubkey;
-    let c = owner ? await nostrClient() : null;
+    let s = owner ? await nostrSocial() : null;
     if (this.closed) return;
-    if (!c) {
-      const { NostrClient } = await import('@wubl/nostr');
-      if (this.closed) return;
-      this.anon ??= new NostrClient({});
-      c = this.anon;
-    }
-    if (this.feed && this.client === c && this.owner === (owner ?? null)) return;
-    this.feed?.close();
-    if (c !== this.anon) { this.anon?.close(); this.anon = null; }
-    this.client = c;
-    this.owner = c === this.anon ? null : owner ?? null;
+    if (!s) {
+      if (!this.anon) {
+        const opened = await (await import('./social-client.ts')).openSocial({ owner: null });
+        if (this.closed || this.anon) opened.close(); else this.anon = opened;
+        if (this.closed) return;
+      }
+      s = this.anon!;
+    } else if (this.anon) { this.anon.close(); this.anon = null; }
+    if (this.session === s) return;
     if (!owner && this.source === 'following' && !this.ready) this.source = 'global';
-    this.feed = new this.core.DiscoverFeed({ client: c, owner: this.owner, live: true, notify: () => this.schedule() });
+    this.session = s;
     this.ready = true;
     this.restart();
   }
 
   private restart(): void {
-    if (!this.feed) return;
-    this.feed.source = this.source;
-    this.feed.facets = [...this.facets];
-    this.feed.text = this.text.trim();
-    this.feed.kind = this.kind;
-    this.feed.start();
-    this.flush();
+    const s = this.session, read = ++this.read;
+    if (!s) return;
+    this.rows.clear();
+    this.show({ ...EMPTY, needsAccount: this.source !== 'global' && this.session === this.anon });
+    s.discover({ source: this.source, kind: this.kind, facets: [...this.facets], text: this.text.trim() }, (p) => { if (read === this.read) this.apply(p); })
+      .catch((e: unknown) => { if (read === this.read && !this.closed) this.show({ ...this.view, error: e instanceof Error ? e.message : String(e) }); });
   }
 
-  /** At most one view rebuild per frame: relays answer in bursts. */
-  private schedule(): void {
-    if (this.frame) return;
-    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (f: () => void) => setTimeout(f, 16) as unknown as number;
-    this.frame = raf(() => { this.frame = 0; this.flush(); });
+  private apply({ order, put, ...rest }: FeedPatch): void {
+    for (const r of put) this.rows.set(r.slot, r);
+    const rows: RowView[] = [];
+    for (const slot of order) { const r = this.rows.get(slot); if (r) rows.push(r); }
+    this.show({ ...rest, rows });
   }
-
-  private flush(): void {
-    if (!this.feed) return;
-    this.view = this.feed.view();
-    this.feed.fetchProfiles();
-    if (this.selected && !this.view.rows.some((r) => r.key === this.selected)) this.select(null);
-    if (!this.selected && this.view.rows[0]) this.select(this.view.rows[0].key);
+  private show(view: ListView): void {
+    this.at = new Map(view.rows.map((r, i) => [r.key, i]));
+    this.view = view;
+    if (this.selected && !this.at.has(this.selected)) this.select(null);
+    if (!this.selected && view.rows[0]) this.select(view.rows[0].key);
   }
 
   setSource(s: Source): void { if (s !== this.source) { this.source = s; this.select(null); this.restart(); } }
-  setKind(k: KindFilter): void {
-    this.kind = k;
-    if (this.feed) { this.feed.kind = k; this.view = this.feed.view(); }
-    if (this.row === null) this.select(this.view.rows[0]?.key ?? null);
-  }
+  setKind(k: KindFilter): void { this.kind = k; void this.session?.kind(k).catch(() => {}); }
   setText(t: string): void {
     this.text = t;
     clearTimeout(this.typing);
@@ -111,30 +102,27 @@ export class DiscoverModel {
   removeFacet(f: string): void { this.facets = this.facets.filter((x) => x !== f); this.restart(); }
 
   select(key: string | null): void {
-    if (key === this.selected && (key === null || this.stopDetail)) return;
+    if (key === this.selected) return;
+    const first = !this.selected;
     this.selected = key;
-    this.stopDetail?.();
-    this.stopDetail = null;
     this.detail = null;
-    const row = this.row;
-    if (!row || !this.client || !this.core) return;
-    this.stopDetail = this.core.watchDetail(this.client, row, this.owner, (d) => { this.detail = d; });
+    clearTimeout(this.picking);
+    const ask = () => void this.session?.detail(key, (d) => { if (this.selected === d.key) this.detail = d; }).catch(() => {});
+    // Holding an arrow key passes many rows: ask relays about the one it stops on.
+    if (first || !key) ask(); else this.picking = setTimeout(ask, 80);
   }
 
   move(dir: 1 | -1): void {
-    const rows = this.view.rows;
-    if (!rows.length) return;
-    const i = rows.findIndex((r) => r.key === this.selected);
-    this.select(rows[Math.max(0, Math.min(rows.length - 1, i < 0 ? 0 : i + dir))]!.key);
+    const rows = this.view.rows, i = this.index;
+    if (rows.length) this.select(rows[Math.max(0, Math.min(rows.length - 1, i < 0 ? 0 : i + dir))]!.key);
   }
 
   close(): void {
     this.closed = true;
+    this.read++;
     clearTimeout(this.typing);
-    this.stopDetail?.();
-    this.feed?.close();
-    this.feed = null;
-    this.anon?.close();
-    this.anon = null;
+    clearTimeout(this.picking);
+    if (this.anon) this.anon.close(); else void this.session?.closeDiscover().catch(() => {});
+    this.anon = this.session = null;
   }
 }

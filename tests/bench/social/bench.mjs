@@ -1,0 +1,114 @@
+// Does the music survive DISCOVER? Loops the busiest eight bars of the demo song (eight tracks, 16 modules) in a headless studio, uses the social features on top of a
+// local Nostr network (world.mjs), and counts what the listener loses:
+//   lost     ms of music the mixer did not have when it was due (the worst track; the worklet's own starved count)
+//   longest  the longest single stretch the studio's main thread was busy, ms; blocked: all of it past 50 ms per task
+//   sockets  relay sockets opened by the page's main thread
+// It uses only what every studio build exposes, so an older build can be measured the same way:
+//   node tests/bench/social/bench.mjs before=/path/to/other/checkout after=. [--reps 3] [--only follows] [--profile dir] [--json file]
+// Each checkout needs node_modules and `node scripts/build-devices.mjs`; its `--mode e2e` studio is built here unless
+// --no-build. Headless only; nothing leaves 127.0.0.1. The audio lead is locked at 40 ms (a fresh studio's), because it
+// otherwise grows after every dropout and hides the next one. Run it on a quiet machine: a control that drops audio is void.
+import { spawn, spawnSync } from 'node:child_process';
+import { createServer } from 'node:http';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { loadavg } from 'node:os';
+import { dirname, extname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import { nsecEncode } from 'nostr-tools/nip19';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; };
+const builds = args.filter((a) => /^[a-z]+=/.test(a)).map((a) => { const [name, ...p] = a.split('='); return { name, root: resolve(p.join('=')) }; });
+const REPS = Number(flag('reps', 3)), ONLY = flag('only', '').split(',').filter(Boolean), PROFILE = flag('profile', ''), OUT = 'node_modules/.bench-social';
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+if (!args.includes('--no-build')) for (const b of builds) {
+  const r = spawnSync('pnpm', ['--filter', '@wubl/studio', 'exec', 'vite', 'build', '--mode', 'e2e', '--outDir', OUT, '--emptyOutDir', '--logLevel', 'error'], { cwd: b.root, stdio: 'inherit' });
+  if (r.status) process.exit(1);
+}
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const serve = (b) => new Promise((ok) => {
+  const dir = join(b.root, 'apps/studio', OUT);
+  const s = createServer((q, a) => {
+    const p = decodeURIComponent(new URL(q.url, 'http://x').pathname), f = join(dir, p === '/' ? 'index.html' : p);
+    try { if (!f.startsWith(dir)) throw 0; const body = readFileSync(f); a.writeHead(200, { 'content-type': MIME[extname(f)] ?? 'application/octet-stream' }); a.end(body); } catch { a.writeHead(404); a.end(); }
+  }).listen(0, '127.0.0.1', () => { b.url = `http://127.0.0.1:${s.address().port}/`; ok(s); });
+});
+const servers = await Promise.all(builds.map(serve));
+const world = spawn(process.execPath, [join(here, 'world.mjs'), flag('world', '{}')], { stdio: ['ignore', 'pipe', 'inherit', 'ipc'] });
+const net = JSON.parse(await new Promise((ok, no) => { let s = ''; world.stdout.on('data', (d) => { s += d; if (s.includes('\n')) ok(s); }); world.on('exit', () => no(new Error('the relay world did not start'))); }));
+console.log(`world: ${net.relays} relays, ${net.follows} follows with ${net.contacts} contacts each, ${net.items} wubl items, ${net.events} events`);
+
+const PROBE = () => {
+  if (window !== window.top) return;
+  const p = window.__probe = { long: [], sockets: 0 };
+  new PerformanceObserver((l) => { for (const e of l.getEntries()) p.long.push({ at: e.startTime, ms: e.duration }); }).observe({ type: 'longtask', buffered: true });
+  window.WebSocket = class extends window.WebSocket { constructor(...a) { super(...a); p.sockets++; } };
+};
+async function run(b, rep) {
+  const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] });
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.addInitScript(PROBE);
+  await ctx.addInitScript((s) => { try { if (!localStorage.getItem(s.key)) localStorage.setItem(s.key, s.value); } catch { /* sandboxed frames */ } },
+    { key: `wubl:nostr:settings:${net.owner.pk}`, value: JSON.stringify({ version: 1, values: { relays: net.boot, lookupRelays: [], allowPrivateHints: true } }) });
+  const page = await ctx.newPage(), out = [];
+  page.on('pageerror', (e) => console.log(`  page error: ${String(e).slice(0, 160)}`));
+  const cdp = await ctx.newCDPSession(page);
+  const mark = () => page.evaluate(() => { const s = window.__wubl.studio; return { t: performance.now(), starved: [...s.meters.starved], sockets: window.__probe.sockets }; });
+  const step = async (name, fn) => {
+    if (ONLY.length && !ONLY.some((o) => name.includes(o))) { await fn(true); return; }
+    if (PROFILE) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 }); await cdp.send('Profiler.start'); }
+    const a = await mark(), note = await fn(false) ?? '', z = await mark();
+    if (PROFILE) writeFileSync(join(PROFILE, `${b.name}-${name.replace(/\W+/g, '-')}.cpuprofile`), JSON.stringify((await cdp.send('Profiler.stop')).profile));
+    const long = (await page.evaluate(() => window.__probe.long)).filter((l) => l.at + l.ms >= a.t && l.at <= z.t);
+    const r = { build: b.name, rep, step: name, seconds: (z.t - a.t) / 1000, lost: Math.round(Math.max(...z.starved.map((v, i) => v - a.starved[i])) * 128 / 48), longest: Math.round(Math.max(0, ...long.map((l) => l.ms))),
+      blocked: Math.round(long.reduce((n, l) => n + l.ms - 50, 0)), sockets: z.sockets - a.sockets, note };
+    out.push(r);
+    console.log(`${b.name.padEnd(7)} #${rep} ${name.padEnd(26)} ${r.seconds.toFixed(0).padStart(3)} s  lost ${String(r.lost).padStart(6)} ms  longest ${String(r.longest).padStart(5)} ms  blocked ${String(r.blocked).padStart(6)} ms  sockets ${String(r.sockets).padStart(3)}  ${note}`);
+  };
+  try {
+    await page.goto(b.url);
+    await page.waitForFunction(() => window.__wubl?.devices.length >= 16 && window.__wubl.devices.every((d) => d.status === 'streaming') && !!window.__wublE2E, null, { timeout: 60000 });
+    await page.mouse.click(700, 450);
+    await page.evaluate(() => { const w = window.__wubl; w.studio.horizonLock = 40; w.setLoop(() => ({ startTick: 56 * 3840, endTick: 64 * 3840, on: true })); w.seek(56 * 3840); if (!w.playing) w.togglePlay(); });
+    await page.waitForFunction(() => window.__wubl.studio.meters.master[0] > 0.01, null, { timeout: 20000 });
+    await sleep(3000);
+    const tab = async (id, secs) => {
+      const t = Date.now();
+      await page.locator(`[data-nostr-discover-source="${id}"]`).click({ timeout: 60000 });
+      await page.waitForFunction((id) => document.querySelector('[data-nostr-discover]')?.dataset.source === id && !!document.querySelector('[data-nostr-discover-row]'), id, { timeout: 60000, polling: 100 });
+      const first = Date.now() - t;
+      await sleep(Math.max(0, secs * 1000 - (Date.now() - t)));
+      return `first row ${(first / 1000).toFixed(1)} s, ${await page.locator('[data-nostr-discover-progress]').innerText().then((s) => s.replace(/\s+/g, ' ').slice(0, 70))}; ${await page.evaluate(() => document.querySelector('[data-nostr-discover] .rows')?.dataset.count ?? document.querySelectorAll('[data-nostr-discover-row]').length)} rows`;
+    };
+    await step('nothing (control)', async (skip) => { if (!skip) await sleep(15000); });
+    await step('sign in', async () => {
+      await page.locator('[data-nostr-signin-open]').first().click();
+      await page.locator('[data-nostr-adapter="key"]').click();
+      await page.locator('[data-nostr-field="key"]').fill(nsecEncode(Uint8Array.from(Buffer.from(net.owner.sk, 'hex'))));
+      for (const f of ['password', 'confirm']) await page.locator(`[data-nostr-field="${f}"]`).fill('correct horse battery');
+      await page.locator('[data-nostr-action="save"]').click();
+      await page.locator('[data-nostr-account]').waitFor({ timeout: 60000 });
+      await page.waitForFunction(() => document.querySelector('[data-nostr-account]')?.textContent?.includes('tester'), null, { timeout: 60000 });
+      await page.locator('[data-nostr-close]').first().click();
+    });
+    await step('discover: follows', async () => { await page.keyboard.press('Meta+Shift+D'); await page.locator('[data-nostr-discover]').waitFor({ timeout: 60000 }); return tab('following', 20); });
+    await step('discover: their follows', () => tab('network', 25));
+    await step('discover: global', () => tab('global', 25));
+    await step('discover: browse rows', async () => { await page.locator('[data-nostr-discover]').focus(); for (let i = 0; i < 24; i++) { await page.keyboard.press('ArrowDown'); await sleep(250); } });
+    await step('discover: filter by kind', async () => { for (const k of ['modules', 'presets', 'everything', 'modules', 'everything']) { await page.locator(`[data-nostr-discover-kind="${k}"]`).click({ timeout: 60000 }); await sleep(1000); } });
+  } finally { await browser.close(); }
+  return out;
+}
+const results = [];
+try {
+  for (let rep = 1; rep <= REPS; rep++) for (const b of rep % 2 ? builds : [...builds].reverse()) {
+    console.log(`-- ${b.name} #${rep}, load ${loadavg()[0].toFixed(1)}`);
+    results.push(...await run(b, rep));
+  }
+} finally { world.kill(); for (const s of servers) s.close(); }
+if (flag('json', '')) writeFileSync(flag('json', ''), JSON.stringify({ net: { ...net, owner: undefined }, results }, null, 1));
+const med = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+console.log(`\nmedian of ${REPS} | ${builds.map((b) => `${b.name}: lost / longest / blocked ms, sockets`).join(' | ')}`);
+for (const s of new Set(results.map((r) => r.step))) console.log(`${s} | ${builds.map((b) => { const rs = results.filter((r) => r.step === s && r.build === b.name); return ['lost', 'longest', 'blocked', 'sockets'].map((k) => med(rs.map((r) => r[k]))).join(' / '); }).join(' | ')}`);
+process.exit(0);
