@@ -364,6 +364,8 @@ try {
     check('web: profile name, write relays and servers read from the local relays',
       await until(page, () => document.querySelector('[data-nostr-account]')?.textContent?.includes('tester'), null, 10000));
     await page.locator('[data-nostr-targets-toggle]').click();
+    // The name can be here a moment before the lists: they come from the worker in separate snapshots.
+    await until(page, (urls) => urls.every((u) => document.querySelector('[data-nostr-targets]')?.textContent?.includes(u)), [relayA.url, relayB.url, blossomA.url, blossomB.url].map((u) => u.replace(/\/$/, '')), 10000);
     const targets = await page.locator('[data-nostr-targets]').innerText();
     check('web: RELAYS & SERVERS lists only the local relays and servers', [relayA.url, relayB.url, blossomA.url, blossomB.url].every((u) => targets.includes(u.replace(/\/$/, ''))) && !/damus|primal|nos\.lol|satellite|nostr\.download|blssm|hzrd149/.test(targets), targets.replace(/\s+/g, ' ').slice(0, 160));
     await page.locator('[data-nostr-close]').first().click();
