@@ -23,10 +23,11 @@ const body = `${changes || `No changelog entries for ${version}. See the commits
 | macOS (Apple silicon) | [wubl-macos-arm64.zip](${download('wubl-macos-arm64.zip')}) |
 | Windows (x64) | [wubl-windows-x64.zip](${download('wubl-windows-x64.zip')}) |
 | Linux (x64) | [wubl-linux-x64.tar.gz](${download('wubl-linux-x64.tar.gz')}) |
+| Any 64-bit PC, booted from a USB stick (wubl live) | [wubl-live-amd64.iso](${download('wubl-live-amd64.iso')}) · [checksum](${download('wubl-live-amd64.iso.sha256')}) |
 
 Each system's archive is attached when its own build passes, so one can arrive after the others. If a link above does not work yet, that build is still running or will be added later.
 
-Every archive is listed in [SHA256SUMS](${download('SHA256SUMS')}) and has its own \`.sha256\` file. Download the archive and \`SHA256SUMS\` into one folder, then check the archive before opening it:
+Every file is listed in [SHA256SUMS](${download('SHA256SUMS')}) and has its own \`.sha256\` file. Download the archive and \`SHA256SUMS\` into one folder, then check the archive before opening it:
 
 \`\`\`sh
 # macOS
