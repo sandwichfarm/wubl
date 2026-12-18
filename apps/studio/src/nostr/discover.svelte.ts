@@ -20,7 +20,11 @@ const EMPTY: ListView = {
   progress: { people: 0, reached: 0, relays: 0, answered: 0, slow: 0, done: false }, needsAccount: false, error: null,
 };
 
+/** The open window's model (the e2e build reads its rows: the page holds only those in view). */
+export const shown: { model: DiscoverModel | null } = { model: null };
+
 export class DiscoverModel {
+  constructor() { shown.model = this; }
   source = $state<Source>('following');
   kind = $state<KindFilter>('everything');
   facets = $state<string[]>([]);
@@ -119,6 +123,7 @@ export class DiscoverModel {
 
   close(): void {
     this.closed = true;
+    if (shown.model === this) shown.model = null;
     this.read++;
     clearTimeout(this.typing);
     clearTimeout(this.picking);

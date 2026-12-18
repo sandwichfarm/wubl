@@ -4,6 +4,7 @@
 // Runs in its own process, so answering requests never competes with the code being measured for a thread:
 //   node world.mjs '{"base":25400}'   prints one JSON line when every relay listens.
 import { createHash } from 'node:crypto';
+import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -28,6 +29,8 @@ const some = (n) => { const s = new Set(); while (s.size < n) s.add(pool[Math.fl
 put(boot, owner.sign({ kind: 3, tags: follows.map((p) => ['p', p.pk]) }));
 put(boot, owner.sign({ kind: 10002, tags: [['r', boot[0].url]] }));
 put(boot, owner.sign({ kind: 0, content: JSON.stringify({ name: 'tester' }) }));
+const blossom = `http://127.0.0.1:${o.base + o.relays}`;
+put(boot, owner.sign({ kind: 10063, tags: [['server', blossom]] }));
 const makers = [];
 for (const [i, p] of pool.entries()) {
   p.writes = [others[Math.floor(rand() ** 2 * others.length)], others[Math.floor(rand() * others.length)]];
@@ -53,6 +56,7 @@ await Promise.all(stores.map((r, i) => new Promise((ok, no) => {
     ws.on('message', (raw) => {
       let m; try { m = JSON.parse(String(raw)); } catch { return; }
       const [verb, id, ...filters] = m;
+      if (verb === 'EVENT') r.events.push(id);
       if (verb === 'EVENT') return ws.send(JSON.stringify(['OK', id.id, true, '']));
       if (verb !== 'REQ') return;
       // A round trip like a real relay's, so answers arrive spread out rather than all in one burst.
@@ -64,6 +68,17 @@ await Promise.all(stores.map((r, i) => new Promise((ok, no) => {
     });
   });
 })));
+// A Blossom server in memory, for publishing a song and opening what it holds.
+const blobs = new Map(), cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' };
+await new Promise((ok) => createServer((q, a) => {
+  const sha = q.url.slice(1, 65), send = (n, b) => { a.writeHead(n, cors); a.end(b); };
+  if (q.method === 'OPTIONS') return send(204);
+  if (q.method !== 'PUT') return send(blobs.has(sha) ? 200 : 404, q.method === 'GET' ? blobs.get(sha) : undefined);
+  const parts = []; q.on('data', (d) => parts.push(d)); q.on('end', () => {
+    const body = Buffer.concat(parts), x = createHash('sha256').update(body).digest('hex'); blobs.set(x, body);
+    send(200, JSON.stringify({ url: `${blossom}/${x}`, sha256: x, size: body.length, type: q.headers['content-type'], uploaded: now }));
+  });
+}).listen(o.base + o.relays, '127.0.0.1', ok));
 console.log(JSON.stringify({ ready: true, owner: { pk: owner.pk, sk: Buffer.from(owner.sk).toString('hex') }, boot: boot.map((r) => r.url), relays: o.relays,
   follows: o.follows, contacts: o.contacts, items: makers.length * 3, events: new Set(stores.flatMap((r) => r.events.map((e) => e.id))).size }));
 process.on('disconnect', () => process.exit());

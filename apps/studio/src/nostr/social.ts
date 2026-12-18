@@ -9,6 +9,7 @@ import { authorInfo, kinds, NostrClient, Settings, type NostrEvent, type NostrSe
 import { lastValueFrom, toArray } from 'rxjs';
 import { DiscoverFeed, groupOf, loadTarget, manifestCoordinates, memberAction, moduleCoordinates, presetModules, rawParams, watchDetail,
   type Detail, type DiscoverRow, type FeedView, type KindFilter, type MemberAction, type Source, type Target } from './discover.ts';
+import { Blossom, type BlossomOptions, type UploadProgress } from './blossom.ts';
 import { addPackSamples, addSample, fetchAudio, fetchFiles, openSong, openUnlisted, packHasFiles, packMembers, type OpenDeps, type Outcome } from './open.ts';
 import { profileOf, type Profile } from './profile.ts';
 
@@ -31,7 +32,7 @@ export interface MemberView { key: string; title: string; kind: number; act: Mem
 export interface AccountLists { profile?: Profile; writeRelays?: string[]; servers?: string[]; follows?: number; settled: boolean; answered: string[] }
 
 type Opens = Pick<OpenDeps, 'signal' | 'progress' | 'treeProgress' | 'openSong' | 'putSample' | 'getSample' | 'decodeAudio'>;
-export interface SocialOptions { owner: string | null; settings?: Partial<NostrSettings>; io?: RelayIO; paceMs?: number; providers?: OpenDeps['providers']; parts?: OpenDeps['parts'] }
+export interface SocialOptions { owner: string | null; settings?: Partial<NostrSettings>; io?: RelayIO; blossom?: Pick<BlossomOptions, 'stallMs'>; paceMs?: number; providers?: OpenDeps['providers']; parts?: OpenDeps['parts'] }
 
 const text = (v: unknown, max: number) => typeof v === 'string' && v ? v.slice(0, max) : undefined;
 const plain = (v: unknown) => v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, x]) => typeof x === 'number').slice(0, 512)) : {};
@@ -61,7 +62,7 @@ export function social(o: SocialOptions) {
   const settings = o.owner ? new Settings(o.owner) : null;
   if (settings && o.settings) settings.update(o.settings);
   const client = new NostrClient({ settings: settings ?? o.settings ?? {}, ...(o.io ? { io: o.io } : {}) });
-  const pace = o.paceMs ?? 100;
+  const pace = o.paceMs ?? 100, blossom = new Blossom(undefined, o.blossom), parts = new Map<string, Uint8Array>();
   let feed: DiscoverFeed | null = null, refresh: (() => void) | null = null, stopFeed = () => {}, stopDetail = () => {}, stopLists = () => {};
   /** Pack members and presets shown, by key: a click on one names it by that. Rows come from the feed. */
   const shown = new Map<string, ParsedEvent>();
@@ -153,6 +154,22 @@ export function social(o: SocialOptions) {
 
     /** One result per relay. */
     publish: (signed: NostrEvent, relays: string[]): Promise<PublishResult[]> => lastValueFrom(client.publish(signed, { relays }).pipe(toArray())),
+
+    // Uploads too: handing a long recording to the network copies all of it on the thread that asks.
+    hasBlob: (server: string, sha: string, signal?: AbortSignal) => blossom.has(server, sha, signal),
+    /** A file to upload arrives in parts (`sendFile`), so no single copy is long enough to hear. */
+    part(id: string, size: number, offset: number, bytes: Uint8Array) {
+      const whole = parts.get(id) ?? new Uint8Array(size);
+      whole.set(bytes, offset);
+      parts.set(id, whole);
+    },
+    drop(id: string) { parts.delete(id); },
+    async upload(server: string, id: string, sha: string, mime: string, permit: object, signal?: AbortSignal, onProgress?: UploadProgress) {
+      const bytes = parts.get(id);
+      parts.delete(id);
+      if (!bytes) throw new Error('The file to upload did not arrive');
+      return blossom.upload(server, bytes, sha, mime, permit, signal, onProgress);
+    },
 
     /** The account's own profile, relay list, servers and contacts: what is known now, then every change. */
     async lists(onLists: (l: AccountLists) => unknown): Promise<void> {

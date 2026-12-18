@@ -11,7 +11,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { loadavg } from 'node:os';
+import { availableParallelism, loadavg } from 'node:os';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -21,6 +21,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2), flag = (n, d) => { const i = args.indexOf(`--${n}`); return i < 0 ? d : args[i + 1]; };
 const builds = args.filter((a) => /^[a-z]+=/.test(a)).map((a) => { const [name, ...p] = a.split('='); return { name, root: resolve(p.join('=')) }; });
 const REPS = Number(flag('reps', 3)), ONLY = flag('only', '').split(',').filter(Boolean), PROFILE = flag('profile', ''), OUT = 'node_modules/.bench-social';
+const SHOTS = flag('shots', '');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (!args.includes('--no-build')) for (const b of builds) {
   const r = spawnSync('pnpm', ['--filter', '@wubl/studio', 'exec', 'vite', 'build', '--mode', 'e2e', '--outDir', OUT, '--emptyOutDir', '--logLevel', 'error'], { cwd: b.root, stdio: 'inherit' });
@@ -56,10 +57,13 @@ async function run(b, rep) {
   const cdp = await ctx.newCDPSession(page);
   const mark = () => page.evaluate(() => { const s = window.__wubl.studio; return { t: performance.now(), starved: [...s.meters.starved], sockets: window.__probe.sockets }; });
   const step = async (name, fn) => {
-    if (ONLY.length && !ONLY.some((o) => name.includes(o))) { await fn(true); return; }
+    if (ONLY.length && !ONLY.some((o) => name.includes(o))) { if (name === 'sign in') await fn(true); return; }
     if (PROFILE) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 }); await cdp.send('Profiler.start'); }
+    // Nothing left over from the step before, or from the studio measuring a new sample, counts here.
+    if (name !== 'discover: browse rows') await page.waitForFunction(() => { const l = window.__probe.long.at(-1); return performance.now() - (l ? l.at + l.ms : 0) > 1500; }, null, { timeout: 60000, polling: 100 });
     const a = await mark(), note = await fn(false) ?? '', z = await mark();
     if (PROFILE) writeFileSync(join(PROFILE, `${b.name}-${name.replace(/\W+/g, '-')}.cpuprofile`), JSON.stringify((await cdp.send('Profiler.stop')).profile));
+    if (SHOTS && rep === 1) await page.screenshot({ path: join(SHOTS, `${b.name}-${name.replace(/\W+/g, '-')}.png`) });
     const long = (await page.evaluate(() => window.__probe.long)).filter((l) => l.at + l.ms >= a.t && l.at <= z.t);
     const r = { build: b.name, rep, step: name, seconds: (z.t - a.t) / 1000, lost: Math.round(Math.max(...z.starved.map((v, i) => v - a.starved[i])) * 128 / 48), longest: Math.round(Math.max(0, ...long.map((l) => l.ms))),
       blocked: Math.round(long.reduce((n, l) => n + l.ms - 50, 0)), sockets: z.sockets - a.sockets, note };
@@ -97,14 +101,51 @@ async function run(b, rep) {
     await step('discover: global', () => tab('global', 25));
     await step('discover: browse rows', async () => { await page.locator('[data-nostr-discover]').focus(); for (let i = 0; i < 24; i++) { await page.keyboard.press('ArrowDown'); await sleep(250); } });
     await step('discover: filter by kind', async () => { for (const k of ['modules', 'presets', 'everything', 'modules', 'everything']) { await page.locator(`[data-nostr-discover-kind="${k}"]`).click({ timeout: 60000 }); await sleep(1000); } });
+    if (await page.locator('[data-nostr-discover]').isVisible()) { await page.locator('[data-nostr-discover]').focus(); await page.keyboard.press('Escape'); }
+    // Two minutes of recorded audio: about 46 MB to encode, hash and upload, like one long take.
+    const placed = await page.evaluate(async () => {
+      const track = window.__wubl.addTrack({ name: 'TAKE' });
+      return track === null ? { ok: false, reason: 'no new track' } : window.__wublE2E.addSample({ name: 'take.wav', seconds: 120, track, slot: 0 });
+    });
+    if (!placed.ok) throw new Error(`the sample was not placed: ${placed.reason}`);
+    await page.waitForFunction(() => window.__wubl.devices.every((d) => d.status === 'streaming') && window.__wubl.playing, null, { timeout: 30000 });
+    await step('publish the song', async () => {
+      await page.evaluate(() => window.__wublE2E.replan());
+      await page.keyboard.press('Meta+Shift+P');
+      await page.locator('[data-nostr-publish]').click({ timeout: 60000 });
+      const sign = page.locator('[data-nostr-sign]'), toast = page.locator('[data-nostr-sign-toast-open]');
+      await sign.or(toast).first().waitFor({ timeout: 60000 });
+      if (await toast.isVisible()) await toast.click();
+      await sign.click();
+      await page.waitForFunction(() => window.__wublE2E.planRows().filter((r) => r.kind === 'sample' || r.kind === 'song').map((r) => r.state).join() === 'published,published', null, { timeout: 90000 }).catch(async (e) => { console.log(await page.evaluate(() => JSON.stringify(window.__wublE2E.planRows().map((r) => `${r.kind} ${r.state}`)) + [...document.querySelectorAll('[role=dialog]')].map((d) => d.innerText.replace(/\s+/g, ' ').slice(0, 500)).join(' || '))); throw e; });
+      await sleep(1000);
+    });
+    await page.getByRole('button', { name: /^(HIDE|CLOSE|DONE)/i }).last().click();
+    await step('open a shared sample', async () => {
+      // As on another computer: the sample is not held here, so it is fetched and checked.
+      await page.evaluate(() => new Promise((ok) => { const r = indexedDB.open('wubl-samples'); r.onsuccess = () => { const t = r.result.transaction('bytes', 'readwrite'); t.objectStore('bytes').clear(); t.oncomplete = () => ok(); }; }));
+      if (!await page.locator('[data-nostr-discover]').isVisible()) await page.evaluate(() => document.querySelector('[data-nostr-discover-open]').click());
+      await page.locator('[data-nostr-discover-source="global"]').click();
+      await page.locator('[data-nostr-discover-kind="samples"]').click();
+      await page.locator('[data-nostr-discover-row][data-kind="samples"]').first().click({ timeout: 60000 });
+      await page.locator('button[data-nostr-discover-open]', { hasText: 'SAMPLES' }).click({ timeout: 60000 });
+      await page.locator('[data-nostr-discover-note]', { hasText: /added|could not|failed/i }).waitFor({ timeout: 90000 });
+      return page.locator('[data-nostr-discover-note]').innerText();
+    });
   } finally { await browser.close(); }
   return out;
 }
 const results = [];
 try {
   for (let rep = 1; rep <= REPS; rep++) for (const b of rep % 2 ? builds : [...builds].reverse()) {
-    console.log(`-- ${b.name} #${rep}, load ${loadavg()[0].toFixed(1)}`);
-    results.push(...await run(b, rep));
+    // Other work on the machine drops audio too. Wait for it to end, and do a run again if the music alone lost any.
+    for (let attempt = 1; ; attempt++) {
+      for (let i = 0; i < 120 && loadavg()[0] > availableParallelism() / 2; i++) await sleep(5000);
+      console.log(`-- ${b.name} #${rep}, load ${loadavg()[0].toFixed(1)}`);
+      const rs = await run(b, rep), control = rs.find((r) => r.step.startsWith('nothing'));
+      if (!control?.lost || attempt === 3) { if (control?.lost) console.log(`   kept, though the control lost ${control.lost} ms`); results.push(...rs); break; }
+      console.log(`   void: the control lost ${control.lost} ms`);
+    }
   }
 } finally { world.kill(); for (const s of servers) s.close(); }
 if (flag('json', '')) writeFileSync(flag('json', ''), JSON.stringify({ net: { ...net, owner: undefined }, results }, null, 1));

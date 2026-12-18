@@ -46,16 +46,6 @@ export interface DryRun { plan: Plan; events: { key: string; title: string; temp
 export type SessionStatus = 'off' | 'starting' | 'ready' | 'error';
 const EMPTY: QueueState = { jobs: [], paused: false };
 
-/**
- * e2e builds only (tests/e2e/nostr.mjs): a shorter upload stall timeout, so a Blossom server that never answers ends
- * TIMEOUT within the test. `import.meta.env.MODE` is replaced at build time; production keeps Blossom's 30 s.
- */
-function e2eBlossomOptions(): { stallMs?: number } {
-  if (import.meta.env.MODE !== 'e2e') return {};
-  const ms = Number(localStorage.getItem('wubl:e2e:blossom-stall-ms'));
-  return ms > 0 ? { stallMs: ms } : {};
-}
-
 type Heavy = {
   queue: PublishQueue; ledger: Ledger;
   projectInput: typeof import('./project-assets.ts').projectInput;
@@ -195,8 +185,8 @@ class Publishing {
     const gen = ++this.gen;
     this.owner = pubkey; this.status = 'starting'; this.error = null;
     try {
-      const [{ PublishQueue }, { Ledger }, { Blossom }, pa, assets, trees, client, settings] = await Promise.all([
-        import('./queue.ts'), import('./ledger.ts'), import('./blossom.ts'), import('./project-assets.ts'), import('./assets.ts'), import('./trees.ts'),
+      const [{ PublishQueue }, { Ledger }, { sessionBlossom }, pa, assets, trees, client, settings] = await Promise.all([
+        import('./queue.ts'), import('./ledger.ts'), import('./social-client.ts'), import('./project-assets.ts'), import('./assets.ts'), import('./trees.ts'),
         nostrSocial(), nostrSettings()]);
       if (gen !== this.gen) return;
       if (!client) throw new Error('No nostr client');
@@ -218,7 +208,7 @@ class Publishing {
         return s && who ? { pubkey: who, sign: (e, o) => s.sign(e, o), uploadPermit: (h, o) => s.uploadPermit(h, o) } : null;
       };
       const queue = new PublishQueue({
-        owner: pubkey, signing: signer, ledger, storage, targets: sendTargets, blossom: new Blossom(undefined, e2eBlossomOptions()),
+        owner: pubkey, signing: signer, ledger, storage, targets: sendTargets, blossom: sessionBlossom(client),
         publish: (signed: NostrEvent, relays: string[]) => client.publish(signed, relays),
         prompt: request => this.ask(request),
         loadFile: (sha, from) => this.loadFile(sha, from),
@@ -487,9 +477,9 @@ async function defaultLibrary(): Promise<LibraryLists> {
 }
 
 async function defaultSources(): Promise<ProjectSources> {
-  const [modules, samples, presets, roles, devices] = await Promise.all([import('../modules.ts'), import('../samples.ts'), import('../presets.ts'), import('./roles.ts'), import('../generated/devices.ts')]);
+  const [modules, samples, presets, roles, devices, wavs] = await Promise.all([import('../modules.ts'), import('../samples.ts'), import('../presets.ts'), import('./roles.ts'), import('../generated/devices.ts'), import('./wav-files.ts')]);
   const builtIn = new Map(devices.BUNDLED_DEVICES.map(d => [d.id, d.role]));
-  return { loadModule: modules.loadLocalModule, getSample: samples.getSample, sampleInfo: samples.sampleInfo, userPresets: presets.userPresets,
+  return { loadModule: modules.loadLocalModule, getSample: samples.getSample, sampleInfo: samples.sampleInfo, measureWav: wavs.measureWav, wavBytes: wavs.wavBytes, userPresets: presets.userPresets,
     role: kind => builtIn.get(kind) ?? roles.rememberedRole(kind) };
 }
 

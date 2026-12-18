@@ -195,7 +195,7 @@ export function viewOf(adapterId: string): View | undefined { return session?.vi
 /** Unlock a restored passphrase key. On desktop an ncryptsec from before then moves into the studio's vault. */
 export async function unlock(passphrase: string) {
   const active = session?.getState().active as { unlock?: (p: string) => Promise<void> } | null | undefined;
-  await active?.unlock?.(passphrase);
+  if (active?.unlock) await (await import('./key-seal.ts')).unlockAccount(active as never, passphrase);
   if (session && active && account.desktop) {
     const [{ moveToVault }, secrets] = await Promise.all([import('./signin.ts'), import('../secrets.ts')]);
     await moveToVault(session, active, passphrase, secrets.nostrKeys(), secrets.vault).catch(() => false);
@@ -212,6 +212,16 @@ function resetClient() {
   stopSettings?.(); stopSettings = null; infoFor = null;
   client?.close();
   client = null; settings = null; signing = null; clientFor = null;
+}
+
+/**
+ * e2e builds only (tests/e2e/nostr.mjs): a shorter upload stall timeout, so a Blossom server that never answers ends
+ * TIMEOUT within the test. `import.meta.env.MODE` is replaced at build time; production keeps Blossom's 30 s.
+ */
+function e2eBlossomOptions(): { stallMs?: number } {
+  if (import.meta.env.MODE !== 'e2e') return {};
+  const ms = Number(localStorage.getItem('wubl:e2e:blossom-stall-ms'));
+  return ms > 0 ? { stallMs: ms } : {};
 }
 
 type Live = { client: SocialSession; settings: Settings; signing: Signing };
@@ -231,7 +241,7 @@ function ensure(): Promise<Live | null> {
         const [{ Settings }, { sessionSigning }, { openSocial }] = await Promise.all([import('@wubl/nostr'), import('@wubl/nostr/sigport'), import('./social-client.ts')]);
         if (account.pubkey !== pk) return null;
         const own = new Settings(pk, localStorage);
-        const opened = await openSocial({ owner: pk, settings: own.current });
+        const opened = await openSocial({ owner: pk, settings: own.current, blossom: e2eBlossomOptions() });
         if (account.pubkey !== pk) { opened.close(); return null; }
         settings = own;
         client = opened;

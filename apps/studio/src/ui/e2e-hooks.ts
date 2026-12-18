@@ -6,6 +6,7 @@
  */
 import { account } from '../nostr/account.svelte.ts';
 import { publishing } from '../nostr/publishing.svelte.ts';
+import { shown } from '../nostr/discover.svelte.ts';
 import { rollup } from '../nostr/states.ts';
 import { savePreset } from '../presets.ts';
 import type { Store } from '../state.svelte.ts';
@@ -24,6 +25,8 @@ export interface E2EHooks {
   /** Re-plan the open song now (no debounce). Resolves the number of rows that would send. */
   replan(): Promise<number>;
   /** The open song's plan rows: key, kind and state. */
+  /** Every row DISCOVER lists, by key, not only those in view. */
+  discoverRows(): string[];
   planRows(): { key: string; kind: string; state: string }[];
 }
 
@@ -56,6 +59,7 @@ export function install() {
     },
     savePreset({ kind, name, params }) { return savePreset(kind, name, params, undefined); },
     async replan() { return (await publishing.refresh())?.items.filter((i) => i.send).length ?? -1; },
+    discoverRows() { return shown.model?.view.rows.map((r) => r.key) ?? []; },
     planRows() { return (publishing.plan?.items ?? []).map((i) => ({ key: i.key, kind: i.kind, state: i.state })); },
     signOut() {
       publishing.plan = null;
