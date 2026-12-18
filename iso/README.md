@@ -12,6 +12,24 @@ node iso/test/boot.mjs --iso iso/out/wubl-live-*.iso --firmware uefi   # boot it
 
 On Windows, write the `.iso` with Rufus ("DD image" mode) or balenaEtcher.
 
+## Download
+
+Every release carries the image, built from that release's Linux build and booted under BIOS and
+UEFI before it is attached:
+[wubl-live-amd64.iso](https://github.com/sandwichfarm/wubl/releases/latest/download/wubl-live-amd64.iso)
+and its checksum,
+[wubl-live-amd64.iso.sha256](https://github.com/sandwichfarm/wubl/releases/latest/download/wubl-live-amd64.iso.sha256).
+The image comes last in a release, some minutes after the desktop builds. Check it before
+flashing:
+
+```
+sha256sum -c wubl-live-amd64.iso.sha256     # Linux
+shasum -a 256 -c wubl-live-amd64.iso.sha256 # macOS
+```
+
+`wubl-flash` does the same check on its own when the `.sha256` is beside the image. The release's
+`SHA256SUMS` lists the image too.
+
 ## What happens when it boots
 
 1. **Boot menu** (GRUB, BIOS and UEFI). It offers *load wubl into memory* (the default),
@@ -108,8 +126,6 @@ save them. Two ways:
   Debian's signed shim and GRUB are the way to fix this.
 - Only 64-bit x86 (amd64). Electron does not ship 32-bit Linux builds.
 - Tested in QEMU (SeaBIOS and OVMF, USB stick, intel-hda) only, not yet on real hardware.
-- The ISO is not part of the release workflow yet; `gh workflow run iso.yml -f release=vX.Y.Z`
-  builds one from a release and attaches it.
 
 ## Files
 

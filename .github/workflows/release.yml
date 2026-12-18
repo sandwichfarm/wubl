@@ -11,6 +11,10 @@
 # passes. A system that fails, or whose runner never comes, leaves its archive missing; backfill it
 # later with `gh workflow run desktop.yml -f release=vX.Y.Z -f targets=missing`.
 #
+# Last, iso.yml builds the wubl live image from the release's linux-x64 archive, boots it under BIOS
+# and UEFI, and attaches wubl-live-amd64.iso with its checksum. Backfill it with
+# `gh workflow run iso.yml -f release=vX.Y.Z`.
+#
 # Both registries authenticate with GitHub OIDC (no tokens). npm's trusted publisher for each
 # @wubl.one package and JSR's repository link for each @wubl package must name this repository
 # (sandwichfarm/wubl) and, for npm, this file (release.yml); renaming the file breaks npm
@@ -202,4 +206,17 @@ jobs:
     uses: ./.github/workflows/desktop.yml
     with:
       targets: windows-x64
+      release: ${{ needs.verify.outputs.publish == 'true' && github.ref_name || '' }}
+
+  # The live image is built from the linux-x64 archive on the release, so it follows linux. On a
+  # dry run it is built from the release matching apps/desktop's version and attaches nothing.
+  live:
+    needs: [verify, linux]
+    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.linux.result == 'success' }}
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/iso.yml
+    with:
       release: ${{ needs.verify.outputs.publish == 'true' && github.ref_name || '' }}
