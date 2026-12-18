@@ -60,7 +60,7 @@ export function scan(session: Session, job: RelayJob, phase: RelayProgress['phas
     };
     let settled = false;
     const status = (outcome: RelayProgress['outcome']) => {
-      if (!settled) { settled = true; job.settled?.(outcome === 'eose' || outcome === 'limited'); }
+      if (!settled) { settled = true; job.settled?.(outcome === 'eose' || outcome === 'limited' ? 'answered' : outcome === 'timeout' ? 'timeout' : 'failed'); }
       if (outcome === 'failed' || outcome === 'timeout') session.liveness?.recordFailure(url);
       else session.liveness?.recordSuccess(url);
       output.next({ type: 'relay', phase, relay: url, outcome, received, rejected });
@@ -164,7 +164,7 @@ export function relayJobs(session: Session, jobs: RelayJob[], phase: RelayProgre
               if (message.outcome !== 'failed' && message.outcome !== 'timeout') heard = true;
               // Never a word from this relay: don't wait out the same silence for every remaining batch.
               else if (!heard) {
-                for (const skipped of queue.splice(index)) { remaining--; skipped.settled?.(false); }
+                for (const skipped of queue.splice(index)) { remaining--; skipped.settled?.(message.outcome); }
               }
               release();
             }

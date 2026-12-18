@@ -247,4 +247,15 @@ describe('synthetic discovery world', () => {
     expect(ids(seen).sort()).toEqual([item.id, other.id].sort());
     sub.unsubscribe();
   });
+
+  it('still asks someone’s only relay after it dropped a connection while lists were being read', async () => {
+    const item = bob.sample('only-home'), f = limited({ [hub]: [alice.sign(follows(alice.pk, [bob.pk])),
+      bob.sign(relayList(bob.pk, { read: [], write: [remote] }))], [remote]: [item] });
+    const read = f.io.read;
+    let drops = 1;
+    f.io.read = (...a) => a[0] === remote && drops-- > 0 ? throwError(() => new Error('dropped')) : read(...a);
+    const c = client(f.io, { owner: alice.pk });
+    // The first read of that relay is for bob's own follow list, so it is in its backoff when his items are wanted.
+    expect(ids(await collect(c.discover(browse(), { sources: ['network'] })))).toEqual([item.id]);
+  });
 });

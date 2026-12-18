@@ -195,7 +195,7 @@ try {
     await reload();
     await openDiscover();
     await coverage('FOLLOWS', hop1, 'following');
-    await shot('30-discovery-follows.png');
+    await shot('50-discovery-follows.png');
     await phase('FOLLOWS');
   });
   await step('FOLLOWS with cached relay lists', async () => {
@@ -212,7 +212,7 @@ try {
     await reload();
     await openDiscover();
     await coverage('+ THEIR FOLLOWS', hop2, 'network');
-    await shot('31-discovery-their-follows.png');
+    await shot('51-discovery-their-follows.png');
     await phase('+ THEIR FOLLOWS');
   });
 
@@ -244,7 +244,7 @@ try {
     await reload();
     await openDiscover();
     await global('after a reload');
-    await shot('32-discovery-global-reload.png');
+    await shot('52-discovery-global-reload.png');
     check('GLOBAL listed the same of those items every time', new Set(listed).size === 1, listed.map((l) => l ? l.split(',').length : 0).join(', '));
   });
 

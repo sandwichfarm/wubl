@@ -131,8 +131,9 @@ export function discover(session: Session, query: Query, options: DiscoveryOptio
         const settle = (n: number) => { open -= n; catchingUp -= n; };
         const reads = group.map(job => ({ ...job, // A finite read of a configured relay gets its whole deadline. A feed moves on and asks again later.
           answerMs: base && !live ? undefined : Math.min(settings.timeoutMs, 10_000),
-          settled: (ok: boolean) => {
-            if (ok) { rotation.answer(url, readers(job)); answered.add(url); }
+          settled: (outcome: 'answered' | 'failed' | 'timeout') => {
+            if (outcome === 'failed') rotation.release(url, readers(job));
+            if (outcome === 'answered') { rotation.answer(url, readers(job)); answered.add(url); }
             settle(1);
           } }));
         output.add(relayJobs(session, reads, 'results').subscribe({

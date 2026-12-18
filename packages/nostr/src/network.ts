@@ -57,8 +57,8 @@ export interface RelayJob {
   signal?: AbortSignal;
   /** Give up on a relay that has sent nothing at all for this long. */
   answerMs?: number;
-  /** The stored events are in (true), or this relay could not give them (false). Called once. */
-  settled?: (ok: boolean) => void;
+  /** The stored events are in, or this relay could not give them. Called once. */
+  settled?: (outcome: 'answered' | 'failed' | 'timeout') => void;
 }
 
 /** Whole catch-up deadline. A trickle of events can't hold it open. Live feeds survive EOSE until unsubscribe. */
