@@ -249,6 +249,8 @@ test('changing the output keeps the process, the clock and the mix',{timeout:150
   const outputs=()=>events.filter(e=>e.t==='output').map(e=>e.output);
   await waitFor(()=>outputs().length===1,'first output');
   assert.equal(outputs()[0].name,'Simulated Headset');
+  // Output notifications and clock reports arrive on separate threads. Observe both sides of the switch.
+  const before=await waitFor(()=>events.findLast(e=>e.t==='clock'),'clock before changing output');
   const pid=audio.pid;
   // Gains sent before the change still hold after it: the mixer outlives the stream.
   audio.send({t:'gains',gains:new Float32Array(RINGS * 2).fill(1),master:1});
@@ -256,6 +258,7 @@ test('changing the output keeps the process, the clock and the mix',{timeout:150
   await waitFor(()=>outputs().length===2,'fallback');
   assert.equal(outputs()[1].name,'Simulated Speakers');
   assert.equal(outputs()[1].missing,true);
+  await waitFor(()=>events.findLast(e=>e.t==='clock').frame>before.frame,'clock advances across output change');
   // Sent again until it is heard: a slow machine can be past a single block's time before the block arrives.
   let sent=0;
   await waitFor(()=>{
