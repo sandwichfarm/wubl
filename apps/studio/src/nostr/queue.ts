@@ -43,8 +43,8 @@ export interface Fallback { relays?: FallbackReason; servers?: FallbackReason }
 export interface QueueDeps {
   owner: string;
   signing: () => SigningLike | null | undefined;
-  /** `NostrClient.publish(signed, { relays })`: one relay per call so pacing is per relay. */
-  publish: (signed: NostrEvent, relays: string[]) => Observable<PublishResult>;
+  /** Send to these relays, one result each: one relay per call so pacing is per relay. */
+  publish: (signed: NostrEvent, relays: string[]) => Observable<PublishResult> | Promise<PublishResult[]>;
   blossom: BlossomClient;
   ledger: Ledger;
   storage: KV;
@@ -536,7 +536,8 @@ export class PublishQueue implements Readable<QueueState> {
         this.change(job, () => { entry.relays[relay] = { status: 'sending', attempts: slot.attempts + 1 }; });
         let result: PublishResult | undefined;
         try {
-          const results = await lastValueFrom(this.deps.publish(entry.signed!, [relay]).pipe(toArray()));
+          const sent = this.deps.publish(entry.signed!, [relay]);
+          const results = sent instanceof Promise ? await sent : await lastValueFrom(sent.pipe(toArray()));
           result = results.find(r => r.relay === relay) ?? results[0];
         } catch (error) {
           result = { relay, id: entry.signed!.id, status: 'failed', message: error instanceof Error ? error.message : String(error) };

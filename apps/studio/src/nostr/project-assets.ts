@@ -20,6 +20,9 @@ export interface ProjectSources {
   loadModule(kind: string): Promise<LocalModuleLike | null>;
   getSample(id: string): Promise<Float32Array | null>;
   sampleInfo(id: string): Promise<SampleInfoLike | null>;
+  /** The sample's published WAV, made off the main thread: its hash and size, and its bytes. Null: made here from `getSample`. */
+  measureWav?(id: string): Promise<{ sha256: string; size: number } | null>;
+  wavBytes?(id: string): Promise<Uint8Array | null>;
   /** The user's own presets for a module kind (name → params). */
   userPresets(kind: string): Record<string, Record<string, number>>;
   /** A module loaded by address, as kept for song files. Absent: the bundle leaves addresses out. */
@@ -46,12 +49,15 @@ const wav = (pcm: Float32Array) => encodeWav(pcm, SAMPLE_RATE, 'f32');
 /** One sample's WAV as a lazily loaded file: hashed once (in chunks), read again from the store when uploaded. */
 async function sampleFile(id: string, src: ProjectSources): Promise<{ sha256: string; size: number; load(): Promise<Uint8Array> } | null> {
   const load = async () => {
+    const made = await src.wavBytes?.(id);
+    if (made) return made;
     const pcm = await src.getSample(id);
     if (!pcm) throw new Error('Sample ' + id + ' is no longer in this browser');
     return wav(pcm);
   };
-  let known = wavCache.get(id);
-  if (!known) {
+  let known = wavCache.get(id) ?? await src.measureWav?.(id) ?? undefined;
+  if (known) wavCache.set(id, known);
+  else {
     const pcm = await src.getSample(id);
     if (!pcm) return null;
     const bytes = wav(pcm);

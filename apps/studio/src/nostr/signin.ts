@@ -18,7 +18,8 @@ import { PasswordAccount } from 'applesauce-accounts/accounts';
 import { PrivateKeySigner } from 'applesauce-signers/signers/private-key-signer';
 import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { decode } from 'nostr-tools/nip19';
-import { encrypt as seal, decrypt as unseal } from 'nostr-tools/nip49';
+import { decrypt as unseal } from 'nostr-tools/nip49';
+import { openKey, sealKey, unlockAccount } from './key-seal.ts';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import type { KeyStore } from '../secrets.ts';
 import type { Vault } from '../agent/vault.ts';
@@ -225,9 +226,10 @@ export function passphraseKey(desktop: boolean): Adapter {
             if (password.length < MIN_PASSPHRASE) throw new Error(`Use at least ${MIN_PASSPHRASE} characters`);
             if (password !== (values.confirm ?? '')) throw new Error('The passphrases differ');
           }
-          const sk = readSecret(key, password);
-          const account = PasswordAccount.fromNcryptsec(getPublicKey(sk), pasted ? key : seal(sk, password));
-          await account.unlock(password);
+          if (pasted && !password) throw new Error('This ncryptsec needs its passphrase');
+          const sk = pasted ? await openKey(key, password) : readSecret(key);
+          const account = PasswordAccount.fromNcryptsec(getPublicKey(sk), pasted ? key : await sealKey(sk, password));
+          await unlockAccount(account as never, password);
           return account;
         },
       }],

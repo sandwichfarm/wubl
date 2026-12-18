@@ -8,9 +8,12 @@ import {
   authorInfo, browse, byCoordinate, kinds, presetsFor, supportedImplementations,
   type Coverage, type FeedChange, type NostrClient, type ParsedEvent, type Row,
 } from '@wubl/nostr';
-import { decode, naddrEncode, npubEncode } from 'nostr-tools/nip19';
+import { naddrEncode, npubEncode } from 'nostr-tools/nip19';
 import type { Subscription } from 'rxjs';
+import { clampParams } from './discover-ui.ts';
 import { profileOf, type Profile } from './profile.ts';
+
+export { ago, comingSoon, coordinateOfKind, MAX_PACK_DEPTH, nestPack } from './discover-ui.ts';
 
 export type Source = 'following' | 'network' | 'global';
 export type KindFilter = 'everything' | 'modules' | 'presets' | 'songs' | 'samples' | 'clips' | 'packs';
@@ -292,8 +295,11 @@ export class DiscoverFeed {
     this.profiles.push(this.o.client.discover(authorInfo(want)).subscribe({ next: this.invalidate, error: () => {} }));
   }
 
+  /** Who is who to the owner, from the lists read so far. Built once, until a new list arrives. */
+  trust(): TrustGraph { return this.graph ??= new TrustGraph(this.dir, this.o.owner); }
+
   view(): FeedView {
-    const graph = this.graph ??= new TrustGraph(this.dir, this.o.owner);
+    const graph = this.trust();
     const name = (pk: string) => { let n = this.names.get(pk); if (n === undefined) { n = this.dir.label(pk); this.names.set(pk, n); } return n; };
     const entries = [...this.rows.values()];
     const hidden = listedManifests(entries.map((r) => r.entry));
@@ -345,12 +351,13 @@ export function moduleCoordinates(entry: ParsedEvent): string[] {
 
 /**
  * Everything the detail pane shows beyond the row: how many of the author's relays have it, reports from
- * people you trust, followed people who built on it, and presets for a module. Unsubscribe to stop.
+ * people you trust, followed people who built on it, and presets for a module. Unsubscribe to stop. `feed` lends its
+ * directory and trust graph: building those again for every answer cost more than everything else here.
  */
-export function watchDetail(client: NostrClient, row: DiscoverRow, owner: string | null, update: (d: Detail) => void): () => void {
-  const dir = new Directory(client);
+export function watchDetail(client: NostrClient, row: Pick<DiscoverRow, 'key' | 'pubkey' | 'entry'>, owner: string | null, update: (d: Detail) => void, feed?: Pick<DiscoverFeed, 'dir' | 'trust'>): () => void {
+  const dir = feed?.dir ?? new Directory(client);
   const d: Detail = { foundOn: 0, ofRelays: dir.writeRelays(row.pubkey).length, reports: 0, usedBy: 0, presets: [], checked: false };
-  const graph = () => new TrustGraph(dir, owner);
+  const graph = feed ? () => feed.trust() : () => new TrustGraph(dir, owner);
   const found = new Set<string>();
   const presets = new Map<string, ParsedEvent>();
   const emit = () => {
@@ -407,7 +414,7 @@ export function watchDetail(client: NostrClient, row: DiscoverRow, owner: string
     }));
   }
   emit();
-  return () => { dir.close(); subs.forEach((s) => s.unsubscribe()); };
+  return () => { if (!feed) dir.close(); subs.forEach((s) => s.unsubscribe()); };
 }
 
 // ---------------------------------------------------------------- actions
@@ -462,42 +469,9 @@ export function presetModules(entry: ParsedEvent): { builtIn: string[]; local: s
   return { builtIn: [...builtIn], local: [...local], coordinates: [...coordinates] };
 }
 
-/** A published preset's params, kept only for params the module declares and clamped to their ranges (untrusted input). */
-export function presetParams(entry: ParsedEvent, specs: readonly { id: string; min: number; max: number }[]): Record<string, number> {
-  const raw = (entry.data as { preset?: { params?: unknown } }).preset?.params;
-  const out: Record<string, number> = {};
-  if (!raw || typeof raw !== 'object') return out;
-  for (const s of specs) {
-    const v = (raw as Record<string, unknown>)[s.id];
-    if (typeof v === 'number' && Number.isFinite(v)) out[s.id] = Math.min(s.max, Math.max(s.min, v));
-  }
-  return out;
-}
 
-/** Why an item kind can't be opened yet, or null when it can (every kind DISCOVER lists opens; see open.ts). */
-export function comingSoon(group: KindFilter | null): string | null {
-  return group && KIND_FILTERS.some((k) => k.id === group) ? null : 'opening this kind is coming soon';
-}
 
-/** "2h ago", "yesterday", "3d ago", "1w ago", "2mo ago". */
-export function ago(seconds: number, now = Date.now() / 1000): string {
-  const s = Math.max(0, now - seconds);
-  if (s < 3600) return `${Math.max(1, Math.floor(s / 60))}m ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
-  if (s < 2 * 86400) return 'yesterday';
-  if (s < 7 * 86400) return `${Math.floor(s / 86400)}d ago`;
-  if (s < 30 * 86400) return `${Math.floor(s / (7 * 86400))}w ago`;
-  if (s < 365 * 86400) return `${Math.floor(s / (30 * 86400))}mo ago`;
-  return `${Math.floor(s / (365 * 86400))}y ago`;
-}
 
-/** The `kind:pubkey:d` coordinate a studio module kind (an naddr) stands for, or null for built-ins and local modules. */
-export function coordinateOfKind(kind: string): string | null {
-  try {
-    const n = decode(kind.trim().replace(/^nostr:/, ''));
-    return n.type === 'naddr' ? `${n.data.kind}:${n.data.pubkey}:${n.data.identifier}` : null;
-  } catch { return null; }
-}
 
 /**
  * The manifest coordinates (35129) behind module coordinates: a manifest stands for itself, a listing (33570)
@@ -516,6 +490,10 @@ export function manifestCoordinates(client: NostrClient, coords: readonly string
   return [...out];
 }
 
+/** A published preset's params for a module (see `clampParams`). */
+export const presetParams = (entry: ParsedEvent, specs: Parameters<typeof clampParams>[1]) => clampParams(rawParams(entry), specs);
+export const rawParams = (entry: ParsedEvent): unknown => (entry.data as { preset?: { params?: unknown } }).preset?.params;
+
 // ---------------------------------------------------------------- pack members
 
 export type MemberAction = 'module' | 'preset' | 'song' | 'sample' | 'clip' | 'pack';
@@ -526,11 +504,3 @@ const MEMBER_ACTION: Record<number, MemberAction> = {
 /** What a pack member does from the pack: the same action as its own row in DISCOVER. */
 export const memberAction = (entry: Pick<ParsedEvent, 'event'>): MemberAction | null => MEMBER_ACTION[entry.event.kind] ?? null;
 
-/** Nested packs open at most this deep below the selected one. */
-export const MAX_PACK_DEPTH = 4;
-/** Can `key` open below the trail of packs already open (the selected pack first)? Refuses cycles and depth. */
-export function nestPack(trail: readonly string[], key: string): { ok: true } | { ok: false; reason: string } {
-  if (trail.includes(key)) return { ok: false, reason: 'already open above: a pack that contains itself' };
-  if (trail.length > MAX_PACK_DEPTH) return { ok: false, reason: `packs open at most ${MAX_PACK_DEPTH} deep` };
-  return { ok: true };
-}

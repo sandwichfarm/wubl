@@ -1,13 +1,14 @@
 /**
- * The nostr account: a sigport session, its Signing and a NostrClient for the signed-in pubkey.
+ * The nostr account: a sigport session, its Signing and the Nostr session (social.ts, in a worker) for its pubkey.
  * Everything heavy (sigport, applesauce, @wubl/nostr) loads on first use, so the header can import
  * this at startup without touching audio or boot time. The active account is remembered by sigport
  * in localStorage; a keystore account stores only its pubkey and reopens its secret from the studio's
  * key vault (secrets.ts) on demand.
  */
 import type { Sigport, SigportState, Row, View } from '@sigport/core';
-import type { NostrClient, Settings, Signing, Review, ReviewDecision } from '@wubl/nostr';
-import { profileOf, type Profile } from './profile.ts';
+import type { Settings, Signing, Review, ReviewDecision } from '@wubl/nostr';
+import type { Profile } from './profile.ts';
+import type { SocialSession } from './social-client.ts';
 import { setAddressRelays } from './address-relays.ts';
 
 /** Desktop is detected like the agent bridge: by what its preload exposes. */
@@ -67,11 +68,12 @@ export const closeSignIn = () => { signInUi.open = false; session?.back(); };
 let session: Sigport | null = null;
 let keyStore: import('../secrets.ts').KeyStore | null = null;
 let loading: Promise<Sigport> | null = null;
-let client: NostrClient | null = null;
+let client: SocialSession | null = null;
 let settings: Settings | null = null;
 let signing: Signing | null = null;
 let clientFor: string | null = null;
-let stopInfo: (() => void) | null = null;
+let stopSettings: (() => void) | null = null;
+let infoFor: SocialSession | null = null;
 
 /** Reviews start declined until a prompt UI registers; the SignerPrompt calls setReview. */
 let reviewer: Review = () => ({ approved: false });
@@ -193,7 +195,7 @@ export function viewOf(adapterId: string): View | undefined { return session?.vi
 /** Unlock a restored passphrase key. On desktop an ncryptsec from before then moves into the studio's vault. */
 export async function unlock(passphrase: string) {
   const active = session?.getState().active as { unlock?: (p: string) => Promise<void> } | null | undefined;
-  await active?.unlock?.(passphrase);
+  if (active?.unlock) await (await import('./key-seal.ts')).unlockAccount(active as never, passphrase);
   if (session && active && account.desktop) {
     const [{ moveToVault }, secrets] = await Promise.all([import('./signin.ts'), import('../secrets.ts')]);
     await moveToVault(session, active, passphrase, secrets.nostrKeys(), secrets.vault).catch(() => false);
@@ -207,12 +209,22 @@ export function signOut() {
 }
 
 function resetClient() {
-  stopInfo?.(); stopInfo = null;
+  stopSettings?.(); stopSettings = null; infoFor = null;
   client?.close();
   client = null; settings = null; signing = null; clientFor = null;
 }
 
-type Live = { client: NostrClient; settings: Settings; signing: Signing };
+/**
+ * e2e builds only (tests/e2e/nostr.mjs): a shorter upload stall timeout, so a Blossom server that never answers ends
+ * TIMEOUT within the test. `import.meta.env.MODE` is replaced at build time; production keeps Blossom's 30 s.
+ */
+function e2eBlossomOptions(): { stallMs?: number } {
+  if (import.meta.env.MODE !== 'e2e') return {};
+  const ms = Number(localStorage.getItem('wubl:e2e:blossom-stall-ms'));
+  return ms > 0 ? { stallMs: ms } : {};
+}
+
+type Live = { client: SocialSession; settings: Settings; signing: Signing };
 let making: Promise<Live | null> | null = null;
 
 function ensure(): Promise<Live | null> {
@@ -226,10 +238,17 @@ function ensure(): Promise<Live | null> {
       if (!pk) return null;
       if (clientFor !== pk || !client || !settings || !signing) {
         resetClient();
-        const [{ NostrClient, Settings }, { sessionSigning }] = await Promise.all([import('@wubl/nostr'), import('@wubl/nostr/sigport')]);
+        const [{ Settings, warmupVerification }, { sessionSigning }, { openSocial }] = await Promise.all([import('@wubl/nostr'), import('@wubl/nostr/sigport'), import('./social-client.ts')]);
         if (account.pubkey !== pk) return null;
-        settings = new Settings(pk, localStorage);
-        client = new NostrClient({ settings });
+        const own = new Settings(pk, localStorage);
+        const opened = await openSocial({ owner: pk, settings: own.current, blossom: e2eBlossomOptions() });
+        if (account.pubkey !== pk) { opened.close(); return null; }
+        settings = own;
+        // Signing checks signatures in this thread: the fast verifier is several times shorter than the fallback.
+        void warmupVerification();
+        client = opened;
+        const sub = own.changes$.subscribe(values => { void opened.configure(values).catch(() => {}); });
+        stopSettings = () => sub.unsubscribe();
         signing = sessionSigning(s, settings, review);
         clientFor = pk;
         // Module addresses are looked up on this account's relays (not the public defaults) from now on.
@@ -240,8 +259,8 @@ function ensure(): Promise<Live | null> {
   })();
 }
 
-/** The NostrClient for the active account (settings persisted per pubkey in localStorage), or null. */
-export async function nostrClient(): Promise<NostrClient | null> { return (await ensure())?.client ?? null; }
+/** The active account's Nostr session (settings persisted per pubkey in localStorage), or null. */
+export async function nostrSocial(): Promise<SocialSession | null> { return (await ensure())?.client ?? null; }
 /** The Signing for the active account; reviews go through setReview's callback. Null when signed out or read-only. */
 export async function nostrSigning(): Promise<Signing | null> {
   const e = await ensure();
@@ -253,38 +272,15 @@ export async function nostrSettings(): Promise<Settings | null> { return (await 
 /** Profile (kind 0), write relays (10002) and Blossom servers (10063) for the active account. */
 export async function info() {
   const e = await ensure();
-  if (!e || stopInfo) return;
-  const pubkey = clientFor!;
-  const { authorInfo, kinds } = await import('@wubl/nostr');
-  const query = authorInfo([pubkey]);
-  const read = () => {
-    if (clientFor !== pubkey) return;
-    const parsed = e.client.catalog.query(query.filters).filter(p => p.event.pubkey === pubkey);
-    const events = parsed.map(p => p.event);
-    const latest = (k: number) => events.filter(ev => ev.kind === k).sort((a, b) => b.created_at - a.created_at)[0];
-    const p = latest(kinds.profile);
-    if (p) account.profile = profileOf(parsed.find(x => x.event === p)?.data, 64);
-    const r = latest(kinds.relays);
-    if (r) account.writeRelays = r.tags.filter(t => t[0] === 'r' && t[1] && (!t[2] || t[2] === 'write')).map(t => t[1]!);
-    const b = latest(kinds.servers);
-    if (b) account.servers = b.tags.filter(t => t[0] === 'server' && t[1]).map(t => t[1]!);
-    const f = e.client.catalog.query(contacts.filters).map(p => p.event).filter(ev => ev.pubkey === pubkey)
-      .sort((x, y) => y.created_at - x.created_at)[0];
-    if (f) account.follows = new Set(f.tags.filter(t => t[0] === 'p' && t[1]).map(t => t[1])).size;
-  };
-  const contacts = { filters: [{ kinds: [kinds.follows], authors: [pubkey], limit: 1 }] };
-  read();
-  // The lists lookup is finite (no live tail): it asks the bootstrap relays and, once the 10002 is in, the account's
-  // write relays, then completes. Which relays answered, and that it ended, tell "no list" apart from "not yet".
-  const settle = () => { if (clientFor === pubkey) account.listsSettled = true; };
-  const lists = e.client.discover(query).subscribe({
-    next: change => {
-      if (change.type === 'relay' && change.phase === 'results' && change.outcome === 'eose' && clientFor === pubkey
-        && !account.listsAnswered.includes(change.relay)) account.listsAnswered = [...account.listsAnswered, change.relay];
-      read();
-    },
-    error: settle, complete: settle,
-  });
-  const subs = [lists, e.client.discover(contacts).subscribe({ next: read, error: () => {} })];
-  stopInfo = () => subs.forEach(x => x.unsubscribe());
+  if (!e || infoFor === e.client) return;
+  const from = infoFor = e.client;
+  await from.lists(l => {
+    if (client !== from) return;
+    if (l.profile) account.profile = l.profile;
+    if (l.writeRelays) account.writeRelays = l.writeRelays;
+    if (l.servers) account.servers = l.servers;
+    if (l.follows !== undefined) account.follows = l.follows;
+    account.listsAnswered = l.answered;
+    account.listsSettled = l.settled;
+  }).catch(() => {});
 }

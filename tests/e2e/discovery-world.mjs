@@ -129,7 +129,7 @@ const read = (source, items, cap = CAP_MS) => page.evaluate(async ({ source, wan
     await new Promise((r) => setTimeout(r, 50));
     const t = performance.now() - t0;
     if (document.querySelector('[data-nostr-discover]').dataset.source === source) {
-      rows = [...document.querySelectorAll('[data-nostr-discover-row]')].map((r) => r.getAttribute('data-nostr-discover-row'));
+      rows = window.__wublE2E.discoverRows();
       const shown = new Set(rows), hit = want.filter((k) => shown.has(k));
       if (rows.length) first ??= t;
       if (hit.length > found.length) last = t;
@@ -273,9 +273,11 @@ try {
   world.close();
 }
 
-const peak = Math.max(0, ...peaks.map((p) => p.peak));
-check(`the page never held more than ${MAX_SOCKETS} open relay sockets`, peak > 0 && peak <= MAX_SOCKETS, `peak ${peak}: ${peaks.map((p) => `${p.name} ${p.peak}`).join(', ')}`);
-info(`sockets opened: ${peaks.map((p) => `${p.name} ${p.opened}`).join(', ')}; the relays accepted ${world.sockets.accepted}`);
+// Counted by the relays, which see a close a moment after the page does. The page itself must open none: relay traffic on
+// the main thread interrupts the music (tests/bench/social).
+const peak = Math.max(0, ...peaks.map((p) => p.relaySide)), own = peaks.reduce((n, p) => n + p.opened, 0);
+check(`no more than ${MAX_SOCKETS} relay sockets were open at once`, peak > 0 && peak <= MAX_SOCKETS, `peak ${peak}: ${peaks.map((p) => `${p.name} ${p.relaySide}`).join(', ')}`);
+check('the main thread opened no relay socket: they all belong to the worker', own === 0 && world.sockets.accepted > 0, `${own} on the main thread, ${world.sockets.accepted} accepted`);
 info(`as the relays saw it: ${peaks.map((p) => `${p.name} ${p.relaySide} at once, ${p.idle} of them with no open request, to ${p.relays} relays`).join('; ')}`);
 check('no request or WebSocket left this machine', offsite.length === 0, offsite.slice(0, 5).join(' '));
 console.log(failures ? `\n${failures} check(s) failed` : '\nall discovery checks passed');

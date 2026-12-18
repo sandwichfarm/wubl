@@ -3,7 +3,7 @@
  * key, so it is taken out of the address bar at once and is never logged, stored or sent. Works signed out.
  */
 import type { Store } from '../state.svelte.ts';
-import { nostrClient } from './account.svelte.ts';
+import { nostrSocial } from './account.svelte.ts';
 import type { TreeProgress } from './trees.ts';
 
 export interface LinkProblem { title: string; text: string; action: 'paste' | 'retry' | 'close' }
@@ -47,12 +47,12 @@ class OpenLink {
     const stop = this.stopper = new AbortController(), began = performance.now();
     let own: { close(): void } | null = null;
     try {
-      const [core, lib, samples, { NostrClient }] = await Promise.all([import('./open.ts'), import('../library.ts'), import('../samples.ts'), import('@wubl/nostr')]);
-      let client = await nostrClient();
+      const [lib, samples, { openSocial }] = await Promise.all([import('../library.ts'), import('../samples.ts'), import('./social-client.ts')]);
+      let client = await nostrSocial();
       // Signed out: a client for this one song. e2e builds may allow loopback servers; production never does.
-      if (!client) own = client = new NostrClient(import.meta.env.MODE === 'e2e' && localStorage.getItem('wubl:e2e:loopback') ? { settings: { allowPrivateHints: true } } : {});
-      const r = await core.openUnlisted(link, {
-        client, signal: stop.signal, getSample: samples.getSample,
+      if (!client) own = client = await openSocial({ owner: null, ...(import.meta.env.MODE === 'e2e' && localStorage.getItem('wubl:e2e:loopback') ? { settings: { allowPrivateHints: true } } : {}) });
+      const r = await client.openUnlisted(link, {
+        signal: stop.signal, getSample: samples.getSample,
         openSong: async zip => lib.openedNote(await lib.openSongFile(store, zip)),
         progress: t => { this.status = t; },
         treeProgress: p => { this.progress = p; this.rate = Math.max(0, p.bytes - p.kept) / Math.max(0.5, (performance.now() - began) / 1000); },

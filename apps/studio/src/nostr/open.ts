@@ -38,6 +38,9 @@ export interface OpenDeps {
   client: Pick<NostrClient, 'catalog' | 'settings' | 'discover'>;
   /** Byte providers by transport (default: Blossom GET and HTTPS). */
   providers?: Partial<Record<Transport, ByteProvider>>;
+  /** Fetch and check files somewhere else (a worker), and the same for one audio file, decoded. */
+  files?: (entry: ParsedEvent, xs: string[]) => Promise<Map<string, { bytes: Uint8Array }>>;
+  audio?: (entry: ParsedEvent, x: string) => Promise<Float32Array>;
   signal?: AbortSignal;
   progress?: (text: string) => void;
   treeProgress?: (p: TreeProgress) => void;
@@ -149,6 +152,12 @@ export async function decodeSample(file: FileRef, bytes: Uint8Array, deps: OpenD
   }
   if (file.pcm && !verifyPCM(file, pcmBytes(pcm))) throw new OpenError(`${filePath(file)}: the decoded audio does not match its published hash`);
   return pcm;
+}
+
+/** One audio file of an item: fetched, checked and decoded. */
+export async function fetchAudio(entry: ParsedEvent, x: string, deps: OpenDeps): Promise<Float32Array> {
+  const { file, bytes } = (await fetchFiles(entry, deps, (f) => f.x === x)).get(x)!;
+  return decodeSample(file, bytes, deps);
 }
 
 async function put(deps: OpenDeps, pcm: Float32Array, name: string): Promise<string> {
@@ -308,7 +317,10 @@ function audioSpot(store: ClipStore, place: NonNullable<OpenDeps['placeAudioClip
   return { track: r.track, slot };
 }
 
-export async function addClip(entry: ParsedEvent, deps: OpenDeps): Promise<Outcome> {
+/** `files` and `audio` fetch elsewhere; without both, `client` is needed. */
+type ClipDeps = OpenDeps | (Omit<OpenDeps, 'client'> & Required<Pick<OpenDeps, 'files' | 'audio'>>);
+export async function addClip(entry: ParsedEvent, d: ClipDeps): Promise<Outcome> {
+  const deps = d as OpenDeps;
   try {
     if (entry.event.kind !== kinds.clip) throw new OpenError('not a clip');
     const store = deps.store;
@@ -318,7 +330,7 @@ export async function addClip(entry: ParsedEvent, deps: OpenDeps): Promise<Outco
       // No inline copy on this event: fetch clip.json and check it like any file.
       const ref = filesOf(entry).find((f) => f.path === 'clip.json' && f.m === 'application/vnd.wubl.clip+json');
       if (!ref) throw new OpenError('it carries no clip data');
-      const got = await fetchFiles(entry, deps, (f) => f.x === ref.x);
+      const got = await (deps.files?.(entry, [ref.x]) ?? fetchFiles(entry, deps, (f) => f.x === ref.x));
       try { raw = payload(ref, got.get(ref.x)!.bytes); } catch { throw new OpenError('its clip.json is invalid'); }
     }
     const clip = clipFrom(raw, title(entry));
@@ -334,8 +346,7 @@ export async function addClip(entry: ParsedEvent, deps: OpenDeps): Promise<Outco
       if (!file) throw new OpenError('its audio file is not listed');
       // Where it goes is checked before anything is fetched or stored.
       audioSpot(store, place, t, clip);
-      const got = await fetchFiles(entry, deps, (f) => f.x === file.x);
-      const pcm = await decodeSample(file, got.get(file.x)!.bytes, deps);
+      const pcm = await (deps.audio?.(entry, file.x) ?? fetchAudio(entry, file.x, deps));
       if (clip.audio.start + clip.audio.frames > pcm.length / 2) throw new OpenError('its region runs past the end of its audio');
       stopped(deps);
       // The song may have changed while fetching: place again on the current project.
