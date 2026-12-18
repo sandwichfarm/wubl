@@ -1777,8 +1777,6 @@ export class Store {
       // song don't play (issue #94: a one-bar track in a six-minute song rendered all of it).
       only = freezeTracks(this.project, i);
       const end = laneEnd(this.project.arrangement, i);
-      // The chain's latency, read while its modules are loaded: trimmed off the start, so the frozen audio has none.
-      const latency = this.studio.chainLatency(i);
       for (;;) {
         attempts++;
         try {
@@ -1786,6 +1784,8 @@ export class Store {
           // Frozen audio stands in for the modules: never freeze a chain that rendered without one of them.
           const own = r.skipped.filter((m) => m.track === i);
           if (own.length) return no(`freeze failed: ${own.map((m) => `${m.slot === 0 ? 'the instrument' : `effect ${m.slot}`} (${m.kind}) was ${m.why}${m.error ? `: ${m.error}` : ''}`).join('; ')}. Nothing was frozen: module_health recover, then freeze again`);
+          // A remounted module may only have reported its latency during render setup.
+          const latency = r.chainLatency?.get(i) ?? 0;
           const body = Math.max(0, r.bodyFrames - latency);
           pcm = trimSilence(r.pcm[0]!.slice(Math.min(latency, (r.pcm[0]!.length >> 1) - 1) * 2), body);
           break;

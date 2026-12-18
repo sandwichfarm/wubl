@@ -83,6 +83,8 @@ export interface Rendered {
   readonly frames: number;
   readonly bodyFrames: number;
   readonly sampleRate: number;
+  /** Latency of each isolated chain once its modules were ready, before any edits made during the render. */
+  readonly chainLatency?: ReadonlyMap<number, number>;
   /** Modules the render went without (stopped, not ready, or never loaded): their chain is silence or passes dry. */
   readonly skipped: readonly SkippedModule[];
   /**
@@ -967,6 +969,7 @@ export class Studio {
   private stopDevice(s: Session, reason: string): void {
     s.info.status = 'stopped';
     s.info.error = reason;
+    this.readyWaiters.get(s)?.();
     // Its track's blocks in flight will not come: whoever listens to it hears silence instead of waiting.
     this.sidechains.failTrack(s.info.track);
     if (isTrackChain(s.info.track)) this.buses.failTrack(s.info.track);
@@ -1517,8 +1520,7 @@ export class Studio {
         // Apply the current project, not the snapshot at mount time.
         this.restoreState(this.currentRef(ref.id) ?? ref);
         s.ready = true;
-        this.readyWaiters.get(ref.id)?.();
-        this.readyWaiters.delete(ref.id);
+        this.readyWaiters.get(s)?.();
         s.info.status = 'streaming';
         s.lastReply = performance.now();
         void this.deliverSamples(s);
@@ -1589,7 +1591,7 @@ export class Studio {
     }
   }
 
-  private readonly readyWaiters = new Map<string, () => void>();
+  private readonly readyWaiters = new Map<Session, () => void>();
 
   private currentRef(instanceId: string): DeviceRef | undefined {
     return findModule(this.project, instanceId)?.ref;
@@ -1602,15 +1604,23 @@ export class Studio {
   async freshDevices(timeoutMs = INIT_MS, only: ReadonlySet<number> | null = null): Promise<void> {
     const waits: Promise<void>[] = [];
     for (const s of this.devices.values()) {
-      if (!s.info.hello || s.info.status === 'stopped') continue;
+      if (s.info.status === 'stopped') continue;
       if (only && !only.has(s.info.track)) continue;
+      // A remount may still be waiting for hello or its first ready. That
+      // initial configure gives us a fresh processor, so wait for it too.
+      const reset = s.ready;
       s.ready = false;
       s.outstanding = 0;
       waits.push(new Promise<void>((resolve) => {
-        this.readyWaiters.set(s.info.instanceId, resolve);
-        setTimeout(resolve, timeoutMs);
+        const done = () => {
+          clearTimeout(timer);
+          this.readyWaiters.delete(s);
+          resolve();
+        };
+        const timer = setTimeout(done, timeoutMs);
+        this.readyWaiters.set(s, done);
       }));
-      s.handle.send({ type: 'configure', protocol: PROTOCOL_VERSION, sampleRate: SAMPLE_RATE, blockFrames: BLOCK, channels: 2, encoding: s.encoding });
+      if (reset) s.handle.send({ type: 'configure', protocol: PROTOCOL_VERSION, sampleRate: SAMPLE_RATE, blockFrames: BLOCK, channels: 2, encoding: s.encoding });
     }
     await Promise.all(waits);
   }
@@ -1917,7 +1927,6 @@ export class Studio {
       // watched) while looking alive: stop it, so it gets its restart like any other.
       for (const [id, s] of this.devices) {
         if (s.info.hello && !s.ready && s.info.status !== 'stopped' && !this.mounting.has(id)) {
-          this.readyWaiters.delete(id);
           this.stopDevice(s, 'not ready again after a render');
         }
       }
@@ -1980,6 +1989,7 @@ export class Studio {
         }
       }
     }
+    const chainLatency = only ? new Map([...only].map((track) => [track, this.chainLatency(track)])) : undefined;
     // Samplers keep their samples across configure; this sends any they still lack before the first render.
     await this.ensureSamples();
     const project = this.project;
@@ -2078,7 +2088,7 @@ export class Studio {
     // Master gain after the strip sum, as the worklet applies it (same float32 rounding).
     // Bounce taps (post-fader, post-fx) leave the master out.
     if (master !== 1) bufs.forEach((out, o) => { if ((outs[o]!.tap ?? 'master') === 'master') for (let i = 0; i < out.length; i++) out[i] = out[i]! * master; });
-    return { pcm: bufs.map((out) => out.subarray(0, total * 2)), frames: total, bodyFrames: songEnd - base, sampleRate: SAMPLE_RATE, skipped: [...this.renderSkipped.values()], reports: [...(this.renderReports?.values() ?? [])] };
+    return { pcm: bufs.map((out) => out.subarray(0, total * 2)), frames: total, bodyFrames: songEnd - base, sampleRate: SAMPLE_RATE, chainLatency, skipped: [...this.renderSkipped.values()], reports: [...(this.renderReports?.values() ?? [])] };
   }
 }
 
