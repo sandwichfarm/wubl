@@ -80,19 +80,27 @@ export function knownModelInfo(p: ProviderId, id: string): ModelInfo | null {
   if (p === 'openrouter' && /^openai\/gpt-(4o(-mini)?-)?audio/.test(id)) return { id, input: ['text', 'audio'], output: ['text', 'audio'], tools: true };
   if (p !== 'openai') return null;
   if (/^gpt-(4o(-mini)?-)?audio/.test(id)) return { id, input: ['text', 'audio'], output: ['text', 'audio'], tools: true };
+  if (hearsOnResponses(id)) return { id, input: ['text', 'image', 'audio'], output: ['text'], tools: true };
   if (/^(tts-1|gpt-4o(-mini)?-tts)/.test(id)) return { id, input: ['text'], output: ['speech'], tools: false };
   return null;
 }
 
-/** What the provider reports about one model. */
+/**
+ * OpenAI models that take audio on the Responses API only (checked 2026-12-18: "Only GPT-6.3 Astra currently supports
+ * audio understanding in the Responses API"). claude.ts sends their audio there.
+ */
+export const hearsOnResponses = (id: string): boolean => /^gpt-6\.3-astra(-\d{4}-\d{2}-\d{2})?$/.test(id);
+
+/** The provider said something about this model besides its id. */
+const described = (i: ModelInfo): boolean => i.input.length > 0 || i.output.length > 0 || i.tools !== null;
+
+/** What the provider reports about one model. A list it left out says nothing: that is unknown, not no. */
 export function capsFromInfo(info: ModelInfo): Partial<Record<Cap, Tri>> {
   const kind = soundKindOf(info);
   return {
     ...(info.tools !== null ? { tools: info.tools ? 'yes' : 'no' } : {}),
-    sees: info.input.includes('image') ? 'yes' : 'no',
-    hears: info.input.includes('audio') ? 'yes' : 'no',
-    speaks: kind === 'voice' || kind === 'speech' ? 'yes' : 'no',
-    music: kind === 'music' ? 'yes' : 'no',
+    ...(info.input.length ? { sees: info.input.includes('image') ? 'yes' : 'no', hears: info.input.includes('audio') ? 'yes' : 'no' } : {}),
+    ...(info.output.length ? { speaks: kind === 'voice' || kind === 'speech' ? 'yes' : 'no', music: kind === 'music' ? 'yes' : 'no' } : {}),
   };
 }
 
@@ -122,14 +130,18 @@ export function rememberInfo(p: ProviderId, baseURL: string, list: readonly Mode
   // Only models someone could pick are worth keeping: a full OpenRouter list is ~800 entries.
   try { ls?.setItem(INFO_KEY, JSON.stringify(Object.fromEntries([...infos].map(([k, i]) => [k, { id: i.id, architecture: { input_modalities: i.input, output_modalities: i.output }, ...(i.tools !== null ? { supported_parameters: i.tools ? ['tools'] : [] } : {}), pricing: i.price ?? {}, description: i.description }])))); } catch { /* full */ }
 }
-export function infoOf(p: ProviderId, baseURL: string, model: string): ModelInfo | null { return infos.get(infoKey(p, baseURL, model)) ?? (baseURL ? null : knownModelInfo(p, model)); }
+export function infoOf(p: ProviderId, baseURL: string, model: string): ModelInfo | null {
+  const kept = infos.get(infoKey(p, baseURL, model)) ?? null;
+  // An entry that is only an id must not hide what is known by name.
+  return kept && described(kept) ? kept : (baseURL ? null : knownModelInfo(p, model)) ?? kept;
+}
 export function forgetInfo(): void { infos.clear(); ls?.removeItem(INFO_KEY); }
 
 export interface CapsView {
   readonly caps: Caps;
   /** Where each capability's value came from. */
   readonly from: Readonly<Record<Cap, 'set' | 'provider' | 'learned' | 'known' | 'unknown'>>;
-  /** The provider reported this model (OpenRouter). */
+  /** The provider described this model, not only listed its id. */
   readonly reported: boolean;
 }
 
@@ -147,7 +159,7 @@ export function capsOf(c: Connection, model: string, info: ModelInfo | null = in
     from[k] = v[0] as CapsView['from'][Cap];
     caps[k] = v[1] as Tri;
   }
-  return { caps, from, reported: !!info };
+  return { caps, from, reported: !!info && described(info) };
 }
 
 /** May this model run a tool loop (chat agent or sub-agent)? Unknown is allowed: a refusal says so. */

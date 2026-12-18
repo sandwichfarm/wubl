@@ -64,6 +64,17 @@ describe('capabilities', () => {
     expect(knownCaps('chatgpt-plan')).toMatchObject({ hears: 'no', speaks: 'no', music: 'no' });
   });
 
+  it('reads a model listed by id only as unknown, not as unable', () => {
+    rememberInfo('openai', '', [{ id: 'gpt-9', input: [], output: [], tools: null }, { id: 'gpt-6.3-astra', input: [], output: [], tools: null }]);
+    const v = capsOf(conn({ provider: 'openai', model: 'gpt-9' }), 'gpt-9');
+    expect(v.caps).toEqual({ tools: 'unknown', sees: 'unknown', hears: 'unknown', speaks: 'unknown', music: 'unknown' });
+    expect(v.reported).toBe(false);
+    // Known by name, even under an id-only entry kept from an earlier visit.
+    expect(capsOf(conn({ provider: 'openai', model: 'gpt-6.3-astra' }), 'gpt-6.3-astra').caps).toMatchObject({ hears: 'yes', sees: 'yes', tools: 'yes', speaks: 'no' });
+    expect(knownModelInfo('openai', 'gpt-6.2-astra')).toBeNull();
+    expect(capsOf(conn({ provider: 'chatgpt-plan', model: 'gpt-6.3-astra' }), 'gpt-6.3-astra').caps.hears).toBe('no');
+  });
+
   it('remembers reported models per provider and endpoint', () => {
     rememberInfo('openrouter', '', [parseModelInfo(OR)!]);
     const v = capsOf(conn({ model: OR.id }), OR.id);
