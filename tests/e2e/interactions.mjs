@@ -149,7 +149,10 @@ try {
   // ---------------------------------------------------------------- browser → track, chain menu and reorder
   st = await S();
   const subFx = st.tracks[1].fx.length;
-  await drag(await center('.br .row:has-text("delay")'), await center('.head[data-drop-track="1"]'), { shot: 'interactions-browser-drag.png' });
+  const delayRow = '.br .row[title^="Add delay to"]';
+  // The sticky Samples footer can cover a row that is technically within the scroll box.
+  await page.locator(delayRow).evaluate((row) => row.scrollIntoView({ block: 'center' }));
+  await drag(await center(delayRow), await center('.head[data-drop-track="1"]'), { shot: 'interactions-browser-drag.png' });
   st = await S();
   check('drag a module from the browser onto a track header adds it there', st.tracks[1].fx.length === subFx + 1 && st.tracks[1].fx.at(-1) === 'fx-delay', st.tracks[1].fx.join(','));
   await ev(() => { const s = window.__wubl; s.track = 1; s.deviceSlot = 0; s.setLayout((l) => ({ ...l, bottom: { open: true, view: 'chain', max: false } })); });
@@ -164,7 +167,23 @@ try {
   await page.click('.chain .card >> nth=1', { button: 'right', position: { x: 60, y: 60 } });
   await page.waitForTimeout(120);
   await page.screenshot({ path: join(shots, 'interactions-module-menu.png') });
-  check('module menu: duplicate is off when the chain is full, settings copy/paste, remove', await page.locator('[data-context-menu]').innerText().then((t) => t.includes('Copy settings') && t.includes('Remove')) && await menuItem('Duplicate').isDisabled());
+  check('module menu: settings copy/paste, remove and duplicate', await page.locator('[data-context-menu]').innerText().then((t) => t.includes('Copy settings') && t.includes('Remove')) && await menuItem('Duplicate').isEnabled());
+  await reset();
+  const filled = await ev(() => {
+    const s = window.__wubl;
+    const before = s.undoCount;
+    for (let attempt = 0; attempt < 32; attempt++) {
+      const n = s.project.tracks[1].effects.length;
+      s.addModuleAt('fx-filter', { track: 1, slot: n + 1 });
+      if (s.project.tracks[1].effects.length === n) return { added: s.undoCount - before, limit: s.status };
+    }
+    throw new Error('the effect chain did not reach capacity');
+  });
+  await page.click('.chain .card >> nth=1', { button: 'right', position: { x: 60, y: 60 } });
+  check('module menu: duplicate is off when the chain is full', /already has \d+ effects/.test(filled.limit) && await menuItem('Duplicate').isDisabled(), filled.limit);
+  await reset();
+  await ev((n) => { for (let i = 0; i < n; i++) window.__wubl.undo(); }, filled.added);
+  await page.click('.chain .card >> nth=1', { button: 'right', position: { x: 60, y: 60 } });
   await menuItem('Remove').click();
   await page.waitForTimeout(150);
   await page.click('.chain .card >> nth=1', { button: 'right', position: { x: 60, y: 60 } });
