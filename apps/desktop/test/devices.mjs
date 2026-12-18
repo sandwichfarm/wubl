@@ -32,8 +32,10 @@ try {
   await until(f=>window.__wubl.studio.audibleFrame>f+24000,before);
   assert.equal(await page.evaluate(()=>window.__wubl.studio.audioRestarts),0);
   // TEST SOUND reaches the output.
+  // A click is in one meter report (21 ms) only: keep the peak of every report, a slow machine draws too few frames to see it.
+  await page.evaluate(()=>{ window.__peak=0; const s=window.__wubl.studio; s.subscribe(()=>{ window.__peak=Math.max(window.__peak,...s.meters.master); }); });
   await row('audio.sound_check').locator('button').click();
-  await until(()=>Math.max(...window.__wubl.meters.master)>0.2);
+  await until(()=>window.__peak>0.2);
   // A Bluetooth microphone costs the headset its quality: said at the choice.
   await until(()=>document.querySelectorAll('[data-setting-row="audio.input"] option').length===3);
   await row('audio.input').locator('select').selectOption('sim-headset-mic');
