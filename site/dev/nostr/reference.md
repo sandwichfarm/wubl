@@ -113,6 +113,7 @@ These apply to kinds `33570`–`33577`. Each kind's page adds its own.
 | `ipfs` | `ipfs://<cid>` | proposed |
 | `usenet` | NZB as `blossom:` URI or indexer URL; optional `group <name>` | proposed |
 | `https` | base URL ending in `/` | proposed |
+| `hashtree` | `blossom:<root>.bdir`, with `v`, and `files` and `bytes` or `enc` ([Hashtree](/nostr/files#hashtree)) | songs |
 
 Any other name is skipped by clients that don't know it. Candidates for later: `hypercore`, `arweave`, `nostr-chunks`.
 
@@ -136,7 +137,9 @@ Any other name is skipped by clients that don't know it. Candidates for later: `
 |---|---|---|
 | whole event | 64 KiB | common relay maximum |
 | one inline file | about 32 KiB | leaves room for tags |
-| `file` tags per event | about 150 | event size (150 full audio entries measured 53 KB); bigger packs use `index.json` |
+| `file` tags per event | about 150 | event size (150 full audio entries measured 53 KB); bigger packs use `index.json`, bigger songs a [hashtree](/nostr/works#big-songs) |
+| files in a hashtree | 4,096 | bounds what a stranger's tree can cost ([all tree limits](/nostr/files#hashtree)) |
+| hashtree chunk | 2 MiB | the specification's chunk size |
 | `x` per availability event | 500 | event size |
 | `#x` values per filter | about 100 | relay filter limits |
 | release name | 200 bytes | Windows paths |
@@ -144,7 +147,8 @@ Any other name is skipped by clients that don't know it. Candidates for later: `
 
 ## Known gaps
 
-- **Private files.** Blob encryption for unpublished or paid work is not designed yet ([Preferences](/nostr/preferences#unpublished-items)).
+- **Private files.** Songs can be [unlisted](/nostr/works#unlisted-songs): encrypted, and open to anyone with the link. Sharing with chosen people, taking access back, and paid work are not designed.
+- **Hashtree is a draft.** wubl follows one pinned commit. A later version of it may need a new `v`.
 - **Album kind.** wubl follows the de facto `34139` with `t=album` until a NIP settles one.
 - **BitTorrent ↔ Blossom.** A Blossom server can't act as a BEP 19 web seed, because it serves by hash, not by path. An HTTPS folder or a small gateway can.
 - **Numeric ranges** on relays are lists of values until intersection or range filters are common.

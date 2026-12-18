@@ -48,6 +48,8 @@ Replaceable, one per person. It tells others how this person publishes and fetch
 | `group` | 0+ | newsgroups this person posts to |
 | `alt` | 1 | NIP-31 |
 
+[Hashtree](/nostr/files#hashtree) is not a `transport` here. Its blobs live on Blossom servers, so `blossom` covers it: someone who does not fetch from Blossom does not fetch trees either.
+
 Blossom servers stay in kind `10063`, which every Blossom-aware client already reads. No credential, account name or private hostname ever goes in this event. A client that needs this person's files reads `10063` and `11570`, and then the items' own locators.
 
 ## Private preferences (kind 30078)
@@ -92,4 +94,4 @@ interface TransportPrefs {
 
 A song in progress, unreleased stems, a preset bank not ready yet: these are NIP-37 drafts. A kind `31234` wraps the unsigned item event, NIP-44 encrypted to the author, with `["k","<item kind>"]`. Publishing means signing the inner event and sending it.
 
-Files of an unpublished item are a separate question. A file on a public Blossom server can be fetched by anyone who learns its hash, because hashes are not secrets. Until private files are designed, private work SHOULD stay local, or go on servers the user controls. Encrypted blobs, for example AES-GCM as nostr-protocol/nips #2149 uses for paid tracks, are a candidate for a later revision of this design.
+Files of an unpublished item are a separate question. A file on a public Blossom server can be fetched by anyone who learns its hash, because hashes are not secrets. Private work SHOULD stay local, or go on servers the user controls. To show a song to someone without listing it, publish it as [unlisted](/nostr/works#unlisted-songs): its files are encrypted and the key is only in the link. That is not the same as private. Anyone who gets the link can open the song, and the link can't be revoked.

@@ -250,6 +250,11 @@ const tagv = (ev, n) => ev.tags.filter((t) => t[0] === n);
 let exCount = 0;
 for (const [f, ev] of examples) {
   const L = `${f} example kind ${ev.kind}`;
+  if (ev.kind === 33572 && !ev.tags.some((t) => t[0] === 'title')) {
+    exCount++;
+    ok(ev.content === '' && ev.tags.every((t) => ['d', 'via', 'server', 'alt'].includes(t[0])) && ev.tags.some((t) => t[1] === 'hashtree' && t.includes('enc rnd-v1')), `${L}: unlisted song has a readable tag or no encrypted tree`);
+    continue;
+  }
   const has1 = (n) => ok(tagv(ev, n).length >= 1, `${L}: needs ${n}`);
   if (TYPE_OF[ev.kind]) {
     exCount++;
@@ -288,6 +293,75 @@ for (const [f, ev] of examples) {
   }
 }
 ok(exCount >= 11, `expected at least 11 documented example events, found ${exCount}`);
+
+// ---------------------------------------------------------------- 4c. hashtree locators, big songs and unlisted songs
+const HT_KEYS = new Set(['v', 'files', 'bytes', 'enc']);
+/** Why a `via hashtree` tag is invalid, or null (files.md#hashtree). */
+function treeProblem(t) {
+  if (!/^blossom:[0-9a-f]{64}\.bdir$/.test(t[2] ?? '')) return 'locator';
+  const p = new Map();
+  for (const e of t.slice(3)) { const i = e.indexOf(' '), k = e.slice(0, i); if (i < 1 || p.has(k)) return 'entry'; if (HT_KEYS.has(k)) p.set(k, e.slice(i + 1)); }
+  if (p.get('v') !== '1') return 'version';
+  if (p.has('enc') && p.get('enc') !== 'rnd-v1') return 'encryption';
+  if (p.has('enc') && (p.has('files') || p.has('bytes'))) return 'encrypted tree gives counts';
+  for (const k of ['files', 'bytes']) if (p.has(k) && !/^[1-9]\d*$/.test(p.get(k))) return k;
+  if (Number(p.get('files') ?? 1) > 4096) return 'files';
+  return null;
+}
+const treeOf = (ev) => ev.tags.filter((t) => t[0] === 'via' && t[1] === 'hashtree');
+/** Why an unlisted song is invalid, or null (works.md#unlisted-songs). */
+function unlistedProblem(ev) {
+  if (ev.kind !== 33572 || ev.content !== '') return 'kind or content';
+  if (!ev.tags.every((t) => ['d', 'via', 'server', 'alt'].includes(t[0]))) return 'readable tag';
+  const tree = treeOf(ev), one = (n) => ev.tags.filter((t) => t[0] === n);
+  if (tree.length !== 1 || one('via').length !== 1 || !tree[0].includes('enc rnd-v1')) return 'tree';
+  if (treeProblem(tree[0])) return treeProblem(tree[0]);
+  if (one('d').length !== 1 || !/^[0-9a-f]{32}$/.test(one('d')[0][1])) return 'd';
+  if (one('alt').length !== 1 || one('alt')[0][1] !== 'An unlisted song. It opens with its link.') return 'alt';
+  return null;
+}
+/** A public song may list only project.json when a tree carries the rest (works.md#big-songs). */
+function bigSongProblem(ev) {
+  const t = treeOf(ev), files = ev.tags.filter((x) => x[0] === 'file').map(parseFile);
+  if (t.length !== 1 || treeProblem(t[0]) || t[0].some((e) => e.startsWith('enc '))) return 'tree';
+  return files.length === 1 && files[0].path === 'project.json' && files[0].role === 'project' ? null : 'project.json';
+}
+/** The link: everything in the fragment, nothing a browser would send. */
+function linkProblem(s) {
+  let u; try { u = new URL(s); } catch { return 'url'; }
+  if (u.search || /[0-9a-f]{66}/.test(u.pathname)) return 'key or id outside the fragment';
+  const p = new URLSearchParams(u.hash.slice(1));
+  let a; try { a = nt.nip19.decode(p.get('unlisted') ?? ''); } catch { return 'naddr'; }
+  if (a.type !== 'naddr' || a.data.kind !== 33572) return 'naddr';
+  if (!p.has('k')) return 'missing key';
+  return /^02[0-9a-f]{64}$/.test(p.get('k')) ? null : 'key';
+}
+const htRoot = `blossom:${'a1'.repeat(32)}.bdir`;
+for (const t of [[htRoot, 'v 1'], [htRoot, 'v 1', 'files 212', 'bytes 734003200'], [htRoot, 'v 1', 'enc rnd-v1'], [htRoot, 'v 1', 'later thing']])
+  ok(treeProblem(['via', 'hashtree', ...t]) === null, `hashtree tag should be valid: ${t}`);
+for (const [why, ...t] of [['locator', 'htree://x', 'v 1'], ['locator', htRoot.replace('.bdir', ''), 'v 1'], ['locator', `${htRoot}?k=02${'ab'.repeat(32)}`, 'v 1'], ['version', htRoot], ['version', htRoot, 'v 2'],
+  ['entry', htRoot, 'v 1', 'v 1'], ['encryption', htRoot, 'v 1', 'enc chk-v1'], ['encrypted tree gives counts', htRoot, 'v 1', 'enc rnd-v1', 'files 3'], ['files', htRoot, 'v 1', 'files 4097'], ['files', htRoot, 'v 1', 'files 0'], ['bytes', htRoot, 'v 1', 'bytes -1']])
+  ok(treeProblem(['via', 'hashtree', ...t]) === why, `hashtree tag should fail (${why}): ${t}`);
+
+const bigSong = sign(33572, itemTags({ kind: 33572, pubkey: pk, d: 'big-song', title: 'Big song', type: 'song', files: [proj], extra: [['via', 'hashtree', htRoot, 'v 1', 'files 212', 'bytes 734003200']] }));
+checkItem(bigSong, 'big song'); ok(bigSongProblem(bigSong) === null, 'big song: project.json and a tree');
+ok(bigSongProblem(comp) === 'tree', 'a song with no tree is not a big song');
+ok(bigSongProblem(sign(33572, itemTags({ kind: 33572, pubkey: pk, d: 'b', title: 'B', type: 'song', files: [sInSong], extra: [['via', 'hashtree', htRoot, 'v 1']] }))) === 'project.json', 'big song without project.json fails');
+
+const unlistedTags = [['d', '0f'.repeat(16)], ['via', 'hashtree', htRoot, 'v 1', 'enc rnd-v1'], ['server', 'https://blossom.example'], ['alt', 'An unlisted song. It opens with its link.']];
+const unlisted = sign(33572, unlistedTags);
+ok(unlistedProblem(unlisted) === null, 'unlisted song is valid');
+for (const bad of [['title', 'Late Tram Home'], ['x', proj.x], fileTag(proj), ['t', 'wubl'], ['L', 'wubl'], ['a', `33575:${pk}:kick`], ['i', 'wubl:device:drums'], ['inline', proj.x, 'utf8', '{}']])
+  ok(unlistedProblem(sign(33572, [...unlistedTags, bad])) === 'readable tag', `unlisted song with ${bad[0]} fails`);
+ok(unlistedProblem(sign(33572, unlistedTags, 'a note')) === 'kind or content', 'unlisted song with content fails');
+ok(unlistedProblem(sign(33572, unlistedTags.map((t) => t[0] === 'd' ? ['d', 'late-tram-home'] : t))) === 'd', 'unlisted song with a readable d fails');
+ok(unlistedProblem(sign(33572, unlistedTags.map((t) => t[0] === 'via' ? t.slice(0, 4) : t))) === 'tree', 'unlisted song without encryption fails');
+for (const f of [{ '#t': ['wubl'] }, { '#t': ['wubl-song'] }, { '#L': ['wubl'] }, { '#l': ['type:song'] }]) ok(!matchFilter({ kinds: [33572], ...f }, unlisted), 'an unlisted song matches no label filter');
+
+const naddr = nt.nip19.naddrEncode({ kind: 33572, pubkey: pk, identifier: '0f'.repeat(16), relays: [R] }), k = '02' + 'cd'.repeat(32), app = 'https://wubl.one/app/';
+ok(linkProblem(`${app}#unlisted=${naddr}&k=${k}`) === null, 'unlisted link is valid');
+for (const [why, l] of [['missing key', `${app}#unlisted=${naddr}`], ['key', `${app}#unlisted=${naddr}&k=${k.slice(2)}`], ['key', `${app}#unlisted=${naddr}&k=01${k.slice(2)}`], ['naddr', `${app}#unlisted=nope&k=${k}`],
+  ['key or id outside the fragment', `${app}?k=${k}#unlisted=${naddr}`], ['key or id outside the fragment', `${app}${k}#unlisted=${naddr}`]]) ok(linkProblem(l) === why, `unlisted link should fail (${why})`);
 
 // ---------------------------------------------------------------- 5. IPFS derivable CID for raw single-block files
 const b32 = (buf) => { const A = 'abcdefghijklmnopqrstuvwxyz234567'; let bits = 0, val = 0, out = ''; for (const by of buf) { val = (val << 8) | by; bits += 8; while (bits >= 5) { out += A[(val >>> (bits - 5)) & 31]; bits -= 5; } } if (bits > 0) out += A[(val << (5 - bits)) & 31]; return out; };
