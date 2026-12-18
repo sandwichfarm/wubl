@@ -30,6 +30,8 @@ export interface Binding {
   run?(): void;
   /** A link's one-line state ("3 connections"). */
   status?(): string;
+  /** Something to know about this setting now (the device is muted): shown under its value. */
+  note?(): string;
 }
 
 export interface Change { readonly id: string; readonly was: Value; readonly now: Value; readonly actor: Actor }

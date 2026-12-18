@@ -50,7 +50,7 @@ export interface NumberDef extends Common {
   readonly step?: number; readonly integer?: boolean; readonly unit?: string;
 }
 export interface TextDef extends Common { readonly kind: 'text'; readonly default: string; readonly max?: number }
-/** One of the devices the browser lists at run time (an audio input, a MIDI port), or null for the default. */
+/** One of the devices listed at run time (an audio output or input, a MIDI port), or null for the default. */
 export interface DeviceDef extends Common { readonly kind: 'device'; readonly default: string | null; readonly none?: string }
 /** An amount per unit; units come from the running studio (the providers' units). */
 export interface AmountsDef extends Common { readonly kind: 'amounts'; readonly default: Amounts; readonly min: number; readonly max: number; readonly unit?: string }

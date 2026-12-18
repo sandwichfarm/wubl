@@ -1,4 +1,5 @@
 import { allChains, BUS_FX, MASTER_CHAIN, RETURN_A, RINGS, chainEffects, chainInstrument, chainName, editModule, findModule, isBus, isReturn, returnsOf, withChainEffects, withSend, type Bus, type Send, emptyArrangement, emptyClip, hasRegions, LIVE, newId, resolveSidechains, sidechainChoices, type SidechainSource, newRegion, placeRegion, PPQ, recordNote, regionEnd, SCENES, songEnd, TICKS_PER_BAR, TICKS_PER_STEP, type Arrangement, type AutoPoint, type Clip, type DeviceRef, type Loop, type Note, type Project, type Region, type SceneFollow, type Source, type Take, type Track, TRACK_FX, sendParam, mixDevice, outputOf, outputChoices, isTrackChain, MAX_SAMPLE_FRAMES, MAX_TRACKS } from '@wubl/engine';
+import type { OutputInfo } from './audio/output.ts';
 import { midiMap } from './midi-map.ts';
 import type { Hello, ParamSpec } from '@wubl/protocol';
 import { BLOCK, FROM_COPY_NOTE, SAMPLE_RATE, Studio, RenderError, chainLabel, type DeviceInfo, type LiveState, type Meters, type RenderDiagnostic } from './audio/studio.ts';
@@ -145,6 +146,8 @@ export class Store {
   audioError = $state('');
   /** Desktop: the audio engine is restarting after a failure (why), else ''. */
   audioRestarting = $state('');
+  /** Where the sound goes (studio.output). */
+  audioOutput = $state.raw<OutputInfo | null>(null);
   status = $state('');
   /** Frame currently heard (output latency compensated), updated every animation frame. */
   frame = $state(0);
@@ -319,6 +322,7 @@ export class Store {
     this.studio.subscribe(() => {
       this.audioError = this.studio.audioError;
       this.audioRestarting = this.studio.audioRestarting;
+      this.audioOutput = this.studio.output;
       if (this.studio.audio.native) this.midiInputs = this.studio.midiInputs;
       this.meters = this.studio.meters;
       // Telemetry arrives ~50 times a second while playing: a new devices array each time re-ran everything that reads

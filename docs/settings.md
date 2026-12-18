@@ -68,7 +68,7 @@ flowchart TD
 ```
 
 Undeclared access means **hidden**. Writable today: count-in, metronome, audio horizon, keyboard octave and velocity.
-Readable: the agent's mode, budget and team, WebMCP and the MCP endpoint, record input and monitoring. Hidden: the
+Readable: the agent's mode, budget and team, WebMCP and the MCP endpoint, output, record input and monitoring. Hidden: the
 sound policy (`sound/policy.ts`: nothing there may be changed by an agent), key vault and connections.
 
 ## Adding a setting

@@ -7,6 +7,11 @@ const { chatgptHost } = require('./chatgpt.cjs');
 const { keystore } = require('./keystore.cjs');
 
 const testClock = process.env.WUBL_TEST_CLOCK === '1';
+// A hidden test run must never reach the person's own keystore: on macOS each freshly built app would make the system
+// ask for the Keychain password. The studio sees no keystore, and Chromium's own use of it is mocked.
+const hiddenTest = process.env.WUBL_TEST_HIDDEN === '1';
+if (hiddenTest) app.commandLine.appendSwitch('use-mock-keychain');
+const osKeystore = hiddenTest ? { isEncryptionAvailable: () => false } : safeStorage;
 const profile = app.getPath('userData');
 let win, server, audio, mcp, chatgpt;
 const calls = new Map();
@@ -37,7 +42,7 @@ async function open() {
   server = await serve(join(__dirname, 'studio'), profile);
   const url = server.origin + '/';
   win = new BrowserWindow({
-    show:process.env.WUBL_TEST_HIDDEN !== '1',
+    show:!hiddenTest,
     title:'wubl',icon:join(__dirname,'icon.png'),width:1440,height:900,useContentSize:true,backgroundColor:'#0a0a0c',autoHideMenuBar:true,
     webPreferences:{
       preload:join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false,
@@ -125,7 +130,7 @@ async function open() {
   });
   // The system keystore (keystore.cjs) seals the studio's vault key, which seals every secret the studio keeps. The key
   // leaves the main process only to this window. `legacy`: nostr keys from before, for the studio to move over.
-  const keys = keystore({dir:join(profile,'keystore'),legacyDir:join(profile,'nostr-keys')},safeStorage);
+  const keys = keystore({dir:join(profile,'keystore'),legacyDir:join(profile,'nostr-keys')},osKeystore);
   const ks = (name,fn) => ipcMain.handle(`keystore:${name}`,(e,...a) => { if (!trusted(e)) throw new Error('Invalid keystore request'); return fn(...a); });
   ks('available',() => keys.available());
   ks('save',key => keys.save(key));

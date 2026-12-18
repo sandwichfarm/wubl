@@ -1,0 +1,83 @@
+// The desktop app's sound devices, end to end in a hidden window on the simulated engine (no hardware, no sound):
+// choosing the output and input, a muted output and a missing one said where they are seen, and the choice kept.
+//
+//   node apps/desktop/test/devices.mjs [--unpacked]      (WUBL_EVIDENCE=dir for the screenshots)
+import assert from 'node:assert/strict';
+import { mkdirSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { launch, profileDir, ready } from './session.mjs';
+
+const dir=resolve(process.env.WUBL_EVIDENCE || 'test-results/native','devices');
+mkdirSync(dir,{recursive:true});
+const profile=profileDir();
+let session;
+const shot=name=>session.page.screenshot({path:join(dir,name+'.png'),scale:'css'});
+const row=id=>session.page.locator(`[data-setting-row="${id}"]`);
+const output=()=>session.page.evaluate(()=>window.__wubl.audioOutput);
+const until=(f,arg)=>session.page.waitForFunction(f,arg,{timeout:15000});
+try {
+  session=await launch('desktop',{simulated:true,profile});
+  let {page}=session;
+  await ready(page,16);
+  assert.equal((await output()).name,'Simulated Speakers');
+  // The status bar says where the sound goes, and opens the choice.
+  await page.locator('[data-audio-output]').click();
+  const pick=row('audio.output').locator('select');
+  await until(()=>document.querySelectorAll('[data-setting-row="audio.output"] option').length===4);
+  assert.deepEqual(await pick.locator('option').allTextContents(),['SYSTEM DEFAULT','Simulated Speakers','Simulated Headset','Simulated Muted Speakers']);
+  const before=await page.evaluate(()=>window.__wubl.studio.audibleFrame);
+  await pick.selectOption('sim-headset');
+  await until(()=>window.__wubl.audioOutput.id==='sim-headset');
+  assert.match(await row('audio.sound_check').textContent(),/Simulated Headset · 44\.1 kHz · stereo · system volume 50%/);
+  await until(f=>window.__wubl.studio.audibleFrame>f+24000,before);
+  assert.equal(await page.evaluate(()=>window.__wubl.studio.audioRestarts),0);
+  // TEST SOUND reaches the output.
+  await row('audio.sound_check').locator('button').click();
+  await until(()=>Math.max(...window.__wubl.meters.master)>0.2);
+  // A Bluetooth microphone costs the headset its quality: said at the choice.
+  await until(()=>document.querySelectorAll('[data-setting-row="audio.input"] option').length===3);
+  await row('audio.input').locator('select').selectOption('sim-headset-mic');
+  assert.match(await row('audio.input').locator('[data-setting-note]').textContent(),/phone quality/);
+  await shot('1-choose');
+  await row('audio.input').locator('select').selectOption('sim-mic');
+  assert.equal(await row('audio.input').locator('[data-setting-note]').count(),0);
+  // Muted by the system, and an app that may hold the sound.
+  await pick.selectOption('sim-muted');
+  await until(()=>window.__wubl.audioOutput.id==='sim-muted');
+  const note=await row('audio.sound_check').locator('[data-setting-note]').textContent();
+  assert.match(note,/is muted in the system/); assert.match(note,/Simulated Capture is running/);
+  await shot('2-muted');
+  await page.keyboard.press('Escape');
+  assert.match(await page.locator('[data-audio-output]').textContent(),/OUTPUT MUTED · Simulated Muted Speakers/);
+  await shot('3-status-bar');
+  // Kept across a restart of the app.
+  await session.close();
+  session=await launch('desktop',{simulated:true,profile});
+  page=session.page;
+  await ready(page,16);
+  assert.equal((await output()).id,'sim-muted');
+  assert.equal(await page.evaluate(()=>window.__wubl.studio.inputDevice),'sim-mic');
+  // The kept device is gone: the default plays, and it says so.
+  await page.evaluate(()=>window.__wubl.studio.setOutputDevice('dev-unplugged'));
+  await until(()=>window.__wubl.audioOutput.missing);
+  assert.equal((await output()).name,'Simulated Speakers');
+  await page.locator('[data-audio-output]').click();
+  assert.match(await row('audio.sound_check').locator('[data-setting-note]').textContent(),/not available, so wubl plays to the system default/);
+  await shot('4-missing');
+  await page.keyboard.press('Escape');
+  // The RECORD view offers the inputs too.
+  await session.app.evaluate(({dialog,systemPreferences})=>{ dialog.showMessageBox=async()=>({response:1,checkboxChecked:false}); systemPreferences.askForMediaAccess=async()=>true; });
+  await page.keyboard.press('5');
+  await until(()=>window.__wubl.live==='on');
+  await until(()=>document.querySelectorAll('[data-record-device] option').length===3);
+  assert.equal(await page.locator('[data-record-device]').inputValue(),'sim-mic');
+  await shot('5-record');
+  assert.deepEqual(session.errors,[]);
+  console.log('devices: all checks passed');
+} catch (e) {
+  await session?.page.screenshot({path:join(dir,'failure.png'),timeout:3000}).catch(()=>{});
+  throw e;
+} finally {
+  await session?.close();
+  rmSync(profile,{recursive:true,force:true,maxRetries:5,retryDelay:200});
+}

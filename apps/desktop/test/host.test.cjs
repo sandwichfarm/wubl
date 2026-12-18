@@ -286,3 +286,10 @@ test('RETRY starts an engine that never started',{timeout:15000,skip:process.pla
   const n=events.filter(e=>e==='clock').length;
   await waitFor(()=>events.filter(e=>e==='clock').length>n+5,'clock');
 });
+
+test('a hidden test run never reaches the system keystore',()=>{
+  const main=require('node:fs').readFileSync(join(__dirname,'../main.cjs'),'utf8');
+  assert.match(main,/if \(hiddenTest\) app\.commandLine\.appendSwitch\('use-mock-keychain'\)/);
+  // safeStorage is named where it is imported and where a real run picks it, nowhere else.
+  assert.equal(main.match(/\bsafeStorage\b/g).length,2);
+});

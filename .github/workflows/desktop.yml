@@ -221,8 +221,11 @@ jobs:
               trap 'sudo apparmor_parser -R "$policy"' EXIT
             fi
             DEBUG=pw:browser xvfb-run -a -s "-screen 0 1600x1000x24" node apps/desktop/test/smoke.mjs --test-clock --unpacked
+            # A release tag from before the device settings has no such test.
+            test ! -f apps/desktop/test/devices.mjs || xvfb-run -a -s "-screen 0 1600x1000x24" node apps/desktop/test/devices.mjs --unpacked
           else
             node apps/desktop/test/smoke.mjs --test-clock --unpacked
+            test ! -f apps/desktop/test/devices.mjs || node apps/desktop/test/devices.mjs --unpacked
           fi
           node -e "require('node:assert').equal(require('./test-results/native/desktop/smoke.json').export.sha, process.env.EXPECTED_WAV)"
           node apps/desktop/archive.mjs --manifest --unpacked

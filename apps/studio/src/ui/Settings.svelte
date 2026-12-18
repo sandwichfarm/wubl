@@ -77,6 +77,7 @@
     if (s.def.kind === 'link') close();
     settingsRev.n++;
   }
+  const note = (s: Setting): string => { void settingsRev.n; void loaded; return settings.binding(s.id)?.note?.() ?? ''; };
   const status = (s: Setting): string => { void settingsRev.n; return settings.binding(s.id)?.status?.() ?? ''; };
 
   // Run-time choices (audio inputs, cost units): loaded when a row first needs them.
@@ -92,6 +93,14 @@
     if (!cache.has(id)) { cache.set(id, []); void Promise.resolve(o).then((list) => { cache.set(id, list); loaded++; }); }
     return cache.get(id)!;
   }
+  // A device came or went while the window is open: ask again, and keep the old list on screen until the answer.
+  function relist() { for (const id of cache.keys()) void Promise.resolve(settings.binding(id)?.options?.() ?? []).then((list) => { cache.set(id, list); loaded++; }); }
+  $effect(() => { void store.audioOutput; untrack(relist); });
+  $effect(() => {
+    const m = navigator.mediaDevices;
+    m?.addEventListener?.('devicechange', relist);
+    return () => m?.removeEventListener?.('devicechange', relist);
+  });
 
   function exportFile() {
     const blob = new Blob([JSON.stringify(settings.export(), null, 2)], { type: 'application/json' });
@@ -189,6 +198,7 @@
               {:else if d.kind === 'action'}
                 {#if status(s)}<span class="status">{status(s)}</span>{/if}<button class="go" class:danger={d.danger} onclick={() => run(s)}>{d.button}</button>
               {/if}
+              {#if note(s)}<span class="note" data-setting-note>{note(s)}</span>{/if}
               {#if error?.id === s.id}<span class="err" role="alert">{error.msg}</span>{/if}
               {#if agent}<span class="byagent" data-settings-byagent>AGENT SET THIS ({label(s, agent.was)} → {label(s, agent.now)}) <button onclick={() => revert(s.id)}>REVERT</button></span>{/if}
             </div>
@@ -257,6 +267,7 @@
   .status { font-size: 11px; color: var(--soft); }
   .go { color: var(--blue); border-color: color-mix(in srgb, var(--blue) 40%, var(--line2)); }
   .go.danger { color: var(--pink); border-color: color-mix(in srgb, var(--pink) 40%, var(--line2)); }
+  .note { flex-basis: 100%; font-size: 10px; line-height: 1.45; color: var(--yellow); white-space: pre-line; }
   .err { flex-basis: 100%; font-size: 10px; color: var(--pink); }
   .byagent { flex-basis: 100%; font-size: 10px; color: var(--green); display: flex; align-items: center; gap: 8px; }
   .byagent button { color: var(--green); }

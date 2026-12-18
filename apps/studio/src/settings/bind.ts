@@ -8,6 +8,7 @@ import { agentPanel } from '../agent/state.svelte.ts';
 import type { View } from '../agent/state.svelte.ts';
 import { setMidiLearn } from '../ui/midi-ui.svelte.ts';
 import type { SoundSettings } from '../sound/policy.ts';
+import { inputLabel, readOutput, type SoundDevice } from '../audio/output.ts';
 import { settings, watchBound } from './live.svelte.ts';
 import type { Value } from './types.ts';
 
@@ -22,24 +23,41 @@ export function installSettings(store: Store): void {
   if (installed) return;
   installed = true;
   const panel = agentPanel(store);
-  const native = (): boolean => !!store.studio.audio.native;
   const showRight = (view: RightView): void => store.setLayout((l) => ({ ...l, right: { open: true, view } }));
   const showAgent = (view: View): void => { showRight('agent'); panel.view = view; };
   const quiet = (f: () => void): void => { try { f(); } catch (e) { console.warn('[wubl] settings: could not apply', e); } };
 
   // ---- audio & recording
+  let inputs: readonly SoundDevice[] = [];
   settings.bind('audio.input', {
     read: () => store.studio.inputDevice,
     write: (v) => store.studio.setInputDevice(v as string | null),
     // Arming asks for this exact device: an interface unplugged since would make arming fail, so check first.
     restore: false,
-    available: () => !native(),
+    available: () => store.studio.audio.pickInput,
     async options() {
-      try {
-        const all = await navigator.mediaDevices.enumerateDevices();
-        return all.filter((d) => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default').map((d, i) => ({ id: d.deviceId, label: d.label || `Input ${i + 1}` }));
-      } catch { return []; }
+      inputs = (await store.studio.soundDevices()).inputs;
+      return inputs.map((d) => ({ id: d.id, label: inputLabel(d) }));
     },
+    note: () => {
+      const id = store.studio.inputDevice;
+      return inputs.find((d) => (id ? d.id === id : d.default))?.bluetooth ? 'A Bluetooth headset plays in phone quality while its microphone is on. Another input keeps it in full quality.' : '';
+    },
+  });
+  settings.bind('audio.output', {
+    read: () => store.studio.outputDevice,
+    write: (v) => store.studio.setOutputDevice(v as string | null),
+    // Handed to the engine as it starts (below): it falls back to the default by itself when the device is gone.
+    restore: false,
+    available: () => store.studio.audio.pickOutput,
+    options: async () => (await store.studio.soundDevices()).outputs.map((d) => ({ id: d.id, label: d.name })),
+  });
+  const keptOutput = settings.kept('audio.output');
+  if (typeof keptOutput === 'string') store.studio.outputDevice = keptOutput;
+  settings.bind('audio.sound_check', {
+    run: () => void store.studio.testSound(),
+    status: () => readOutput(store.audioOutput).line,
+    note: () => readOutput(store.audioOutput).notes.join('\n'),
   });
   settings.bind('audio.monitoring', {
     read: () => store.studio.monitoring,
@@ -98,7 +116,7 @@ export function installSettings(store: Store): void {
 
   // The kept input goes back only while it is still connected; otherwise the default, and the kept one is forgotten.
   const input = settings.kept('audio.input');
-  if (typeof input === 'string' && !native()) {
+  if (typeof input === 'string' && store.studio.audio.pickInput) {
     void Promise.resolve(settings.binding('audio.input')?.options?.() ?? []).then((list) => {
       if (list.some((d) => d.id === input)) void store.studio.setInputDevice(input);
       else settings.reset('audio.input');

@@ -20,7 +20,8 @@ export async function launch(mode,{base,profile,simulated=false}={}) {
     if (mode === 'desktop') {
       app = await electron.launch({
         executablePath:executable,chromiumSandbox:true,
-        args:['--user-data-dir='+folder],
+        // Never the person's own Keychain (main.cjs does the same for a hidden run).
+        args:['--user-data-dir='+folder,'--use-mock-keychain'],
         env:{...process.env,WUBL_TEST_CLOCK:simulated?'1':'0',WUBL_TEST_HIDDEN:'1'},
       });
       page = await app.firstWindow();
