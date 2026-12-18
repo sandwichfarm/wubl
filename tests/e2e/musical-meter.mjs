@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { previewOrigin, startPreview } from '../../apps/studio/test/preview.mjs';
 import { chromium } from 'playwright';
 
-const url = process.env.WUBL_TEST_URL ?? 'http://127.0.0.1:4317';
-const server = process.env.WUBL_TEST_URL ? null : spawn('pnpm', ['--filter', '@wubl/studio', 'preview'], { stdio: 'ignore' });
+const url = process.env.WUBL_TEST_URL ?? previewOrigin;
+const server = process.env.WUBL_TEST_URL ? null : await startPreview();
 let browser;
 
 try {
@@ -97,5 +97,5 @@ try {
   console.log('PASS  mixed-meter ruler, bar-based tempo and independent timeline notes');
 } finally {
   await browser?.close();
-  server?.kill();
+  await server?.close();
 }

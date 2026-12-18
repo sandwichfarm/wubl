@@ -1,10 +1,10 @@
 // Exercises composition and musical memory through the built studio's agent chat with a stubbed model.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { previewOrigin, startPreview } from '../../apps/studio/test/preview.mjs';
 import { chromium } from 'playwright';
 
-const url = process.env.WUBL_TEST_URL ?? 'http://127.0.0.1:4317';
-const server = process.env.WUBL_TEST_URL ? null : spawn('pnpm', ['--filter', '@wubl/studio', 'preview'], { stdio: 'inherit' });
+const url = process.env.WUBL_TEST_URL ?? previewOrigin;
+const server = process.env.WUBL_TEST_URL ? null : await startPreview();
 const note = 'Keep percussion dry and leave the bass centered.';
 const calls = [];
 const clip = { tool: 'write_clip', input: {
@@ -127,5 +127,5 @@ try {
   console.log('PASS  composition script edits and rollback, musical memory approval, provider context and clear');
 } finally {
   await browser?.close();
-  server?.kill();
+  await server?.close();
 }
