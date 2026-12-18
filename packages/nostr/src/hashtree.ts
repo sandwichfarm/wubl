@@ -8,6 +8,8 @@ import {
   LinkType, decodeTreeNode, decryptObject, encodeTreeNode, encryptObject, encryptionMode, fromHex, sha256, toHex,
   type Link, type TreeNode,
 } from '@hashtree/core';
+import { sha256 as slices } from '@noble/hashes/sha2.js';
+import { bytesToHex } from '@noble/hashes/utils.js';
 import { checkBundlePaths } from './files.ts';
 import { isHash } from './wire.ts';
 
@@ -62,7 +64,7 @@ export async function buildTree(files: readonly TreeSource[], { encrypt = false,
 
   async function fileLink(f: TreeSource): Promise<Link> {
     const bytes = await f.load();
-    insist(bytes.byteLength === f.size && toHex(await sha256(bytes)) === f.x, `${f.path} changed while it was being prepared`);
+    insist(bytes.byteLength === f.size && await hashSlices(bytes) === f.x, `${f.path} changed while it was being prepared`);
     let links: Link[] = [];
     for (let offset = 0; offset < Math.max(f.size, 1); offset += CHUNK) {
       const part = bytes.subarray(offset, offset + CHUNK);
@@ -231,4 +233,14 @@ export async function readTreeFile(f: TreeFile, read: ReadBlob, done: (bytes: nu
   }
   insist(offset === f.size && toHex(await sha256(out)) === f.x, `${f.path} does not match its hash`);
   return out;
+}
+
+/** Hash a file of any size without holding its thread: one `digest` copies all of it first, which can be heard. */
+async function hashSlices(bytes: Uint8Array, slice = 256 * 1024): Promise<string> {
+  const h = slices.create();
+  for (let i = 0; i < bytes.length; i += slice) {
+    h.update(bytes.subarray(i, i + slice));
+    if (i + slice < bytes.length) await new Promise((r) => setTimeout(r, 0));
+  }
+  return bytesToHex(h.digest());
 }

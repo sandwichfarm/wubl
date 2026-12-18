@@ -238,12 +238,14 @@ function ensure(): Promise<Live | null> {
       if (!pk) return null;
       if (clientFor !== pk || !client || !settings || !signing) {
         resetClient();
-        const [{ Settings }, { sessionSigning }, { openSocial }] = await Promise.all([import('@wubl/nostr'), import('@wubl/nostr/sigport'), import('./social-client.ts')]);
+        const [{ Settings, warmupVerification }, { sessionSigning }, { openSocial }] = await Promise.all([import('@wubl/nostr'), import('@wubl/nostr/sigport'), import('./social-client.ts')]);
         if (account.pubkey !== pk) return null;
         const own = new Settings(pk, localStorage);
         const opened = await openSocial({ owner: pk, settings: own.current, blossom: e2eBlossomOptions() });
         if (account.pubkey !== pk) { opened.close(); return null; }
         settings = own;
+        // Signing checks signatures in this thread: the fast verifier is several times shorter than the fallback.
+        void warmupVerification();
         client = opened;
         const sub = own.changes$.subscribe(values => { void opened.configure(values).catch(() => {}); });
         stopSettings = () => sub.unsubscribe();

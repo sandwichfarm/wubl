@@ -140,7 +140,7 @@ try {
   for (let rep = 1; rep <= REPS; rep++) for (const b of rep % 2 ? builds : [...builds].reverse()) {
     // Other work on the machine drops audio too. Wait for it to end, and do a run again if the music alone lost any.
     for (let attempt = 1; ; attempt++) {
-      for (let i = 0; i < 120 && loadavg()[0] > availableParallelism() / 2; i++) await sleep(5000);
+      for (let i = 0; i < 36 && loadavg()[0] > availableParallelism() / 2; i++) await sleep(5000);
       console.log(`-- ${b.name} #${rep}, load ${loadavg()[0].toFixed(1)}`);
       const rs = await run(b, rep), control = rs.find((r) => r.step.startsWith('nothing'));
       if (!control?.lost || attempt === 3) { if (control?.lost) console.log(`   kept, though the control lost ${control.lost} ms`); results.push(...rs); break; }
