@@ -5,7 +5,7 @@
   import { BUILTIN_PRESETS, type BottomView, type CentreView, type RightView, type Store } from '../state.svelte.ts';
   import Header from './Header.svelte';
   import PushPanel from './PushPanel.svelte';
-  import { midiUi } from './midi-ui.svelte.ts';
+  import { midiUi, openPush, setMidiLearn } from './midi-ui.svelte.ts';
   import { HeldNotes } from '../held-notes.ts';
   import Pane from './Pane.svelte';
   import Status from './Status.svelte';
@@ -148,6 +148,22 @@
     if (exportJobs.job) exportJobs.open = true;
   }
   const keepVersion = () => void saveVersion(store).catch((err) => store.flash(err instanceof Error ? err.message : String(err)));
+  $effect(() => {
+    const push = store.push;
+    push.onCommand = action => {
+      if (action === 'save') keepVersion();
+      else if (action === 'panel') {
+        if (midiUi.push) midiUi.push = false;
+        else openPush();
+      } else {
+        midiUi.push = false;
+        if (action === 'projects') projectsOpen = true;
+        else if (action === 'settings') openSettings('keys.push');
+        else setMidiLearn(true);
+      }
+    };
+    return () => { push.onCommand = undefined; };
+  });
   const startNew = () => void newProject(store).then((p) => store.flash(`new project · ${p.name}`), (err) => store.flash(String(err)));
   async function copySong() {
     const how = await shareProject(store.project);

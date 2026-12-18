@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   blankFrame, CC, decodePush, decodePushBrightness, decodePushFirmware, decodePushMode, padNote, push1Lines,
-  pushBrightness, pushFeedback, pushInquiry, pushMode, sceneCC,
+  decodePush3PadMode, push3PadMode, pushBrightness, pushFeedback, pushInquiry, pushMode, sceneCC,
 } from '../src/push/protocol.ts';
 
 describe('Push controls (independent MIDI fixtures)', () => {
@@ -47,7 +47,100 @@ describe('Push controls (independent MIDI fixtures)', () => {
   });
 });
 
+describe('Push 3 input', () => {
+  it('separates member channels from strip, knob, button and sensor traffic', () => {
+    const p3 = (...bytes: number[]) => decodePush(bytes, 'push3');
+    for (let c = 1; c <= 15; c++) {
+      expect(p3(0x90 | c, 36, 80)).toEqual({ type: 'pad', x: 0, y: 7, note: 36, velocity: 80, channel: c });
+      expect(p3(0x80 | c, 36, 64)).toEqual(p3(0x90 | c, 36, 0));
+      expect(p3(0xd0 | c, 80)).toEqual({ type: 'expression', axis: 'pressure', value: 80, channel: c });
+      expect(p3(0xb0 | c, 74, 0)).toEqual({ type: 'expression', axis: 'slide', value: 0, channel: c });
+      expect(p3(0xe0 | c, 0, 64)).toEqual({ type: 'expression', axis: 'bend', value: 0, channel: c });
+      expect(p3(0xe0 | c, 127, 127)).toMatchObject({ value: 8191 });
+      expect(p3(0xe0 | c, 0, 0)).toMatchObject({ value: -8192 });
+      for (const bytes of [[0x90 | c, 0, 127], [0xb0 | c, 85, 127], [0xb0 | c, 1, 45], [0xd0 | c, 1, 0], [0xa0 | c, 36, 2]]) {
+        expect(p3(...bytes)).toBeNull();
+      }
+      for (const old of ['push1', 'push2'] as const) {
+        expect(decodePush([0xb0 | c, 74, 70], old)).toBeNull();
+        expect(decodePush([0xd0 | c, 90], old)).toBeNull();
+        expect(decodePush([0x90 | c, 36, 80], old)).toBeNull();
+      }
+    }
+    expect(p3(0xb0, 74, 127)).toEqual({ type: 'encoder', cc: 74, delta: -1 });
+    expect(p3(0xe0, 0, 64)).toEqual({ type: 'strip', value: 8192 });
+    expect(p3(0xd0, 30)).toEqual({ type: 'pressure', note: null, value: 30 });
+    expect(p3(0xa0, 40, 30)).toEqual({ type: 'pressure', note: 40, value: 30 });
+  });
+
+  it('distinguishes knob clicks, turns, jog tilts and touches by generation', () => {
+    for (const cc of [15, 93, 94, 95, 111]) {
+      expect(decodePush([176, cc, 127], 'push3')).toEqual({ type: 'button', cc, down: true });
+      expect(decodePush([176, cc, 0], 'push3')).toEqual({ type: 'button', cc, down: false });
+      expect(decodePush([176, cc, 1], 'push3')).toBeNull();
+    }
+    for (const cc of [14, 70, 79]) expect(decodePush([176, cc, 125], 'push3')).toEqual({ type: 'encoder', cc, delta: -3 });
+    for (const cc of [52, 53, 87, 114, 115]) expect(decodePush([176, cc, 127], 'push3')).toBeNull();
+    for (const note of [8, 10, 11, 12, 13]) {
+      expect(decodePush([144, note, 127], 'push3')).toEqual({ type: 'touch', note, down: true });
+      expect(decodePush([144, note, 0], 'push3')).toEqual({ type: 'touch', note, down: false });
+    }
+    expect(decodePush([144, 9, 127], 'push3')).toBeNull();
+    expect(decodePush([176, 15, 127], 'push2')).toEqual({ type: 'encoder', cc: 15, delta: -1 });
+    expect(decodePush([176, 70, 1], 'push2')).toBeNull();
+  });
+
+  it('reads the previous pressure mode without sending a write', () => {
+    const read = [240,0,33,29,1,1,31,247];
+    expect(push3PadMode()).toEqual(read);
+    expect(decodePush3PadMode(read)).toBeNull();
+    for (const [value, mode] of (['channel', 'poly', 'mpe'] as const).entries()) {
+      const reply = [240,0,33,29,1,1,31,value,247];
+      expect(decodePush3PadMode(reply)).toBe(mode);
+      expect(push3PadMode(mode)).toEqual(reply.with(6, 30));
+      for (const invalid of [reply.with(6, 30), reply.with(0, 0), reply.with(7, 3), reply.with(8, 0), [...reply, 247]]) {
+        expect(decodePush3PadMode(invalid)).toBeNull();
+      }
+    }
+  });
+});
+
 describe('Push hardware feedback', () => {
+  it('identifies Push 3 without accepting another model, serial bytes or a partial reply as a firmware version', () => {
+    expect(pushInquiry('push3')).toEqual([240,126,127,6,1,247]);
+    const reply = [240,126,1,6,2,0,33,29,105,50,3,0,1,0,91,0,0,0,0,0,0,3,1,20,4,247];
+    expect(decodePushFirmware(reply, 'push3')).toBe('1.0.91');
+    expect(decodePushFirmware(reply.with(15, 1).with(16, 100), 'push3')).toBe('1.0.219');
+    expect(decodePushFirmware(reply, 'push2')).toBeNull();
+    for (const bad of [reply.with(8, 103), reply.with(10, 2), reply.with(23, 128), reply.with(25, 0), reply.slice(0, 23)]) {
+      expect(decodePushFirmware(bad, 'push3')).toBeNull();
+    }
+    const mode = [240,0,33,29,1,1,10,1,247];
+    expect(pushMode('push3', 'user')).toEqual(mode);
+    expect(decodePushMode('push3', mode)).toBe('user');
+    expect(decodePushMode('push3', mode.with(7, 2))).toBe('dual');
+  });
+
+  it('uses only the 71 lit Push 3 buttons and its 34 RGB destinations', () => {
+    const range = (lo: number, hi: number) => Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
+    const rgb = [...range(20, 29), ...range(36, 43), 60, 61, 65, 83, 85, 86, 89, 91, ...range(102, 109)];
+    const mono = [3, 9, ...range(30, 35), ...range(44, 51), ...range(54, 59), 62, 63, 80, 81, 82,
+      88, 90, 92, 110, 112, 113, ...range(116, 119)];
+    const frame = blankFrame();
+    for (const cc of [...rgb, ...mono]) {
+      frame.buttons[cc] = 'green';
+      expect(decodePush([176, cc, 127], 'push3')).toEqual({ type: 'button', cc, down: true });
+    }
+    const all = pushFeedback('push3', frame, null, true);
+    expect(all).toHaveLength(64 + 71);
+    expect(all.slice(64)).toEqual([...rgb, ...mono].sort((a, b) => a - b).map(cc => [176, cc, rgb.includes(cc) ? 126 : 127]));
+    expect(pushFeedback('push3', frame, frame, true)).toEqual([]);
+    const next = structuredClone(frame);
+    next.buttons[92] = 'off';
+    next.pads[56] = 'red';
+    expect(pushFeedback('push3', next, frame, true)).toEqual([[144, 36, 127], [176, 92, 0]]);
+  });
+
   it('checks the entire Push 2 identity and returns only the firmware version', () => {
     expect(pushInquiry()).toEqual([240, 126, 1, 6, 1, 247]);
     const reply = [240, 126, 1, 6, 2, 0, 33, 29, 103, 50, 2, 0, 1, 0, 60, 0, 6, 5, 4, 3, 2, 1, 247];

@@ -3,11 +3,11 @@ import { formatParam, paramFromUnit, unitFromParam, type Hello, type ParamSpec }
 import type { SliceMode } from '../audio-clips.ts';
 import { applyPreset, currentPreset, listPresets } from '../presets.ts';
 import type { Store } from '../state.svelte.ts';
-import { CC, type PushFrame } from './protocol.ts';
+import { CC, P3, type PushFrame, type PushModel } from './protocol.ts';
 import { GRIDS, LENGTHS, NoteGrid, SCALES_LIST } from './surface-notes.ts';
 
 export interface ModuleChoice { id: string; title: string; role: 'instrument' | 'effect' }
-type Mode = 'mix' | 'device' | 'scale' | 'clip' | 'slice' | 'browse' | 'add';
+type Mode = 'mix' | 'device' | 'scale' | 'clip' | 'slice' | 'browse' | 'add' | 'scene';
 interface Knob {
   name: string;
   value: string;
@@ -51,12 +51,15 @@ export class PushControls {
   private bank = 0;
   private browser: Action[] = [];
   private target = '';
-  private browserPage = 0;
+  private cursor = 0;
+  private get browserPage(): number { return Math.floor(this.cursor / 8); }
+  private swing = false;
+  private trackVolume = false;
   private touched: number | null = null;
   private sample?: { key: string; snap: boolean };
   private slicing = false;
 
-  constructor(private store: Store, private notes: NoteGrid, private catalog: readonly ModuleChoice[]) {}
+  constructor(private store: Store, private notes: NoteGrid, private catalog: readonly ModuleChoice[], private model: PushModel) {}
 
   showCentre(view: 'groove' | 'timeline' | 'mix'): void {
     const s = this.store;
@@ -295,7 +298,7 @@ export class PushControls {
     }
     if (!this.browser.length) { s.flash(add ? 'No modules available' : 'Select a track module to browse presets'); return; }
     this.target = this.browserTarget;
-    this.browserPage = 0;
+    this.cursor = 0;
     this.mode = add ? 'add' : 'browse';
   }
 
@@ -306,12 +309,23 @@ export class PushControls {
 
   private panel(start: number, shift: boolean): Panel {
     if (this.mode === 'mix') return this.mixPanel(start, shift);
+    if (this.mode === 'scene') {
+      const s = this.store;
+      const buttons = filled(i => {
+        const t = s.project.tracks[start + i], clip = t?.slots[s.scene];
+        if (!clip || t?.group) return;
+        return { label: clip.name, selected: s.playing && s.tracks[start + i]?.slot === s.scene,
+          press: () => s.launch(start + i, s.scene) };
+      });
+      const title = 'SCENE ' + (s.scene + 1) + ' ' + (s.project.scenes[s.scene]?.name ?? '');
+      return { title, knobs: this.mixPanel(start, shift).knobs, buttons };
+    }
     if (this.mode === 'device') return this.devicePanel(shift);
     if (!this.browsing) return this.playPanel(shift);
     const buttons = this.browser.slice(this.browserPage * 8, this.browserPage * 8 + 8);
     const label = this.mode === 'add' ? 'ADD DEVICE' : 'PRESETS';
     const title = `${label} ${this.browserPage + 1}/${Math.ceil(this.browser.length / 8)}`;
-    const knobs = buttons.map((b, i) => ({ name: `Load ${i + 1}`, value: b.label, position: null }));
+    const knobs = buttons.map((b, i) => ({ name: this.model === 'push3' && i === this.cursor % 8 ? '▶ LOAD' : `Load ${i + 1}`, value: b.label, position: null }));
     return { title, knobs, buttons };
   }
 
@@ -323,7 +337,11 @@ export class PushControls {
       return;
     }
     this.closeBrowser();
-    if (cc === CC.device) {
+    if (cc === P3.sessionScreen) {
+      this.mode = 'scene';
+      this.mix = 0;
+      this.showCentre('groove');
+    } else if (cc === CC.device) {
       if (this.mode === 'device') this.changeBank(dir);
       this.mode = 'device';
       if (!s.selectedDevice && s.chainView().effects.length) s.selectModule(1);
@@ -349,33 +367,60 @@ export class PushControls {
   }
 
   page(dir: number, shift: boolean): boolean {
-    if (this.browsing) this.browserPage = clamp(this.browserPage + dir, 0, Math.ceil(this.browser.length / 8) - 1);
-    else if (this.mode === 'device' && shift) this.changeBank(dir);
+    if (this.browsing) {
+      const page = clamp(this.browserPage + dir, 0, Math.ceil(this.browser.length / 8) - 1);
+      this.cursor = Math.min(page * 8 + this.cursor % 8, this.browser.length - 1);
+    } else if (this.mode === 'device' && shift) this.changeBank(dir);
     else return false;
     return true;
   }
 
-  upper(slot: number, shift: boolean, mute: boolean): void {
+  upper(slot: number, shift: boolean, mute: boolean, start: number): void {
     if (this.mode === 'slice' && (!this.sample || this.slicing)) {
       this.store.flash(this.slicing ? 'Slicing in progress' : 'Reopen Slice on the selected audio clip');
       return;
     }
-    const action = this.panel(0, shift).buttons[slot];
+    const action = this.panel(start, shift).buttons[slot];
     if (!action) return;
     action.press(mute);
     this.closeBrowser();
   }
 
+  /** The jog wheel previews a choice without applying it. A press commits. */
+  jog(delta: number, sideways = false): void {
+    const s = this.store;
+    if (this.browsing && sideways) this.page(delta, false);
+    else if (this.browsing) this.cursor = clamp(this.cursor + delta, 0, this.browser.length - 1);
+    else if (sideways) s.select({ track: s.track + delta });
+    else s.select({ scene: s.scene + delta });
+  }
+
+  confirm(): boolean {
+    if (!this.browsing) return false;
+    this.browser[this.cursor]?.press(false);
+    this.closeBrowser();
+    return true;
+  }
+
+  toggleEncoder(cc: number): void {
+    if (cc === P3.tempoPress) this.swing = !this.swing;
+    else this.trackVolume = !this.trackVolume;
+  }
+
   turn(cc: number, delta: number, shift: boolean, start: number): void {
     const s = this.store;
-    if (cc === CC.tempo) s.setBpm(s.project.bpm + delta * (shift ? 0.1 : 1));
+    if (cc === P3.jog) this.jog(delta, shift);
+    else if (cc === CC.tempo && this.swing) s.setSwing(s.project.swing + delta * 0.01);
+    else if (cc === CC.tempo) s.setBpm(s.project.bpm + delta * (shift ? 0.1 : 1));
     else if (cc === CC.swing) s.setSwing(s.project.swing + delta * 0.01);
+    else if (cc === CC.masterEncoder && this.trackVolume) s.setMix(s.track,
+      { volume: Math.max(-70, s.selectedTrack.volume) + delta * (shift ? 0.1 : 0.5) }, 'push:' + s.selectedTrack.id + ':0');
     else if (cc === CC.masterEncoder) s.setMaster((s.project.masterVolume ?? 0) + delta * (shift ? 0.1 : 0.5));
     else this.panel(start, shift).knobs[cc - CC.encoder]?.turn?.(delta, shift);
   }
 
   touch(note: number, down: boolean, reset: boolean, start: number): void {
-    if (note > 10) return;
+    if (note > 10 && !(this.model === 'push3' && note === 11)) return;
     this.touched = down ? note : this.touched === note ? null : this.touched;
     if (down && reset) this.panel(start, false).knobs[note]?.reset?.();
   }
@@ -419,6 +464,24 @@ export class PushControls {
     b[CC.browse] = this.mode === 'browse' ? 'white' : 'dim';
     b[CC.addDevice] = this.mode === 'add' ? 'white' : 'dim';
     b[CC.master] = this.store.bus === MASTER_CHAIN ? 'white' : 'dim';
+    if (this.model === 'push3') {
+      const s = this.store;
+      const index = this.browsing ? this.cursor : s.scene;
+      const count = this.browsing ? this.browser.length : s.project.scenes.length;
+      frame.jog = {
+        label: this.browsing ? this.browser[index]!.label : 'Scene ' + (index + 1),
+        position: index / Math.max(1, count - 1), browsing: this.browsing,
+      };
+      b[P3.add] = b[CC.addDevice]!;
+      b[P3.swap] = b[CC.browse]!;
+      b[P3.sessionScreen] = this.mode === 'scene' ? 'white' : 'dim';
+      b[P3.tempoPress] = this.swing ? 'white' : 'dim';
+      b[P3.volumePress] = this.trackVolume ? 'white' : 'dim';
+      if (this.browsing) b[CC.upper + this.cursor % 8] = 'amber';
+      if (this.touched === 11) return (this.browsing ? 'LOAD ' : 'LAUNCH ') + frame.jog.label;
+      if (this.touched === 10 && this.swing) return 'SWING ' + Math.round(s.project.swing * 100) + '%';
+      if (this.touched === 8 && this.trackVolume) return s.selectedTrack.name + ' ' + db(s.selectedTrack.volume);
+    }
     if (this.touched === 8) return `MASTER ${db(this.store.project.masterVolume ?? 0)}`;
     if (this.touched === 9) return `SWING ${Math.round(this.store.project.swing * 100)}%`;
     if (this.touched === 10) return `TEMPO ${this.store.project.bpm}`;

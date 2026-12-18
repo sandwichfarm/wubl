@@ -68,11 +68,12 @@ function rig(model: PushModel = 'push2') {
       this.setSelectedClip({ ...clip, notes: fn(clip.notes) });
     },
     edit(f: (p: Project) => Project) { this.project = f(this.project); },
-    studio: { scheduler: { param: vi.fn() } },
+    studio: { scheduler: { param: vi.fn(), live: vi.fn() } },
   };
+  const command = vi.fn();
   const surface = new PushSurface(s as unknown as Store, model, [
     { id: 'poly', title: 'Poly', role: 'instrument' }, { id: 'delay', title: 'Delay', role: 'effect' },
-  ]);
+  ], command);
   const send = (...bytes: number[]) => surface.handle(Uint8Array.from(bytes));
   const down = (cc: number) => send(0xb0, cc, 127);
   const up = (cc: number) => send(0xb0, cc, 0);
@@ -82,12 +83,12 @@ function rig(model: PushModel = 'push2') {
     send(0x90, padNote(x, y), velocity);
     send(0x80, padNote(x, y), 0);
   };
-  return { s, surface, send, down, up, tap, chord, hit, frame: (time = 0) => surface.frame(time) };
+  return { s, surface, send, down, up, tap, chord, hit, command, frame: (time = 0) => surface.frame(time) };
 }
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
 
-describe.each(['push1', 'push2'] as const)('%s session', model => {
+describe.each(['push1', 'push2', 'push3'] as const)('%s session', model => {
   it('reads the 8×8 matrix top down and handles both release encodings and duplicate ons', () => {
     const { s, send, frame } = rig(model);
     expect(frame().padText[0]).toBe('INTRO');
@@ -99,7 +100,7 @@ describe.each(['push1', 'push2'] as const)('%s session', model => {
     expect(s.launch.mock.calls).toEqual([[0, 0], [0, 7]]);
     expect(s.noteOn).not.toHaveBeenCalled();
     expect(send(0xf8)).toBe(false);
-    expect(send(0x91, 92, 1)).toBe(false);
+    expect(send(0x91, 92, 1)).toBe(model === 'push3');
     expect(send(0xb0, CC.play)).toBe(false);
   });
 
@@ -210,7 +211,7 @@ describe.each(['push1', 'push2'] as const)('%s session', model => {
   it('cancels a right-click latch without a stray tap and still releases repeat and sustain', () => {
     vi.useFakeTimers();
     const { s, tap, down, up, surface, hit, send, frame } = rig(model);
-    for (const cc of [CC.record, CC.stop, CC.new, CC.duplicate, CC.solo, CC.mute, CC.automate]) {
+    for (const cc of [CC.record, CC.stop, model === 'push3' ? 92 : CC.new, CC.duplicate, CC.solo, CC.mute, CC.automate]) {
       down(cc);
       surface.cancelButton(cc);
       up(cc);
@@ -231,7 +232,7 @@ describe.each(['push1', 'push2'] as const)('%s session', model => {
     expect(s.scene).toBe(0);
     if (model === 'push1') expect(frame().buttonLabels[CC.upper]).toBe('Stop KIT');
     tap(CC.note);
-    if (model === 'push2') {
+    if (model !== 'push1') {
       down(CC.layout); surface.cancelButton(CC.layout);
       expect(frame().lines[0]).toContain('STEPS');
     }
@@ -661,5 +662,218 @@ describe('encoders and modules', () => {
     s.select({ track: 2 });
     tap(CC.upper);
     expect(s.addModuleAt).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Push 3', () => {
+  it('keeps each MPE member on the right voice, including pressure and slide before note-on', () => {
+    const { s, send, tap, frame } = rig('push3');
+    tap(22); tap(50);
+    send(0xd1, 0); send(0xb1, 74, 32);
+    send(0x91, 36, 95);
+    send(0x9f, 38, 110);
+    send(0xdf, 64);
+    send(0xe1, 0, 80);
+    send(0xbf, 74, 127);
+    expect(s.noteOn.mock.calls).toEqual([[60, 95 / 127], [64, 110 / 127]]);
+    expect(s.studio.scheduler.live.mock.calls).toEqual([
+      [2, { kind: 'data', data: { action: 'expression', note: 60, slide: -0.5, pressure: 0, bend: 0 } }],
+      [2, { kind: 'data', data: { action: 'expression', note: 64, slide: 0, pressure: 64 / 127, bend: 0 } }],
+      [2, { kind: 'data', data: { action: 'expression', note: 60, slide: -0.5, pressure: 0, bend: 12 } }],
+      [2, { kind: 'data', data: { action: 'expression', note: 64, slide: 1, pressure: 64 / 127, bend: 0 } }],
+    ]);
+    expect(frame().fingers).toEqual({
+      36: { bend: 12, slide: -0.5, pressure: 0 }, 38: { bend: 0, slide: 1, pressure: 64 / 127 },
+    });
+    send(0x81, 38, 64); // wrong channel
+    expect(s.noteOff).not.toHaveBeenCalled();
+    send(0x8f, 38, 64); send(0xef, 0, 0);
+    send(0x91, 36, 0); send(0xd1, 127);
+    expect(s.noteOff.mock.calls.map(c => c[0])).toEqual([64, 60]);
+    expect(s.studio.scheduler.live).toHaveBeenCalledTimes(4);
+    expect(frame().fingers).toBeUndefined();
+    expect(s.setMix).not.toHaveBeenCalled();
+    expect(s.velocity).toBe(0.8);
+  });
+
+  it('releases stolen members, ignores stale offs and cleans up on track changes and disconnect', () => {
+    const { s, send, tap, surface, frame } = rig('push3');
+    tap(22); tap(50);
+    send(0x91, 36, 99);
+    send(0x91, 36, 99);
+    send(0x91, 37, 99);
+    send(0x81, 36, 64);
+    expect(s.noteOn).toHaveBeenCalledTimes(2);
+    expect(s.noteOff.mock.calls.map(c => c[0])).toEqual([60]);
+    send(0x92, 37, 85);
+    send(0x81, 37, 64);
+    expect(s.noteOff).toHaveBeenCalledOnce();
+    tap(23);
+    send(0xd2, 126);
+    expect(s.studio.scheduler.live).not.toHaveBeenCalled();
+    expect(s.noteOff).toHaveBeenLastCalledWith(62, undefined, 2, PPQ / 4);
+    expect(frame().fingers).toBeUndefined();
+    send(0x92, 38, 85);
+    surface.release(); surface.release();
+    expect(s.noteOff).toHaveBeenCalledTimes(3);
+    expect(s.noteOff).toHaveBeenLastCalledWith(64, undefined, 3, PPQ / 4);
+  });
+
+  it('returns a shared pitch to the remaining pad when the bent finger lifts', () => {
+    const { s, send, tap } = rig('push3');
+    tap(22); tap(50);
+    send(0x91, 39, 95); send(0x92, 44, 85); // F4 occurs on both rows
+    send(0xe1, 0, 80); send(0xe2, 0, 48);
+    expect(s.noteOn).toHaveBeenCalledOnce();
+    send(0x82, 44, 64);
+    expect(s.studio.scheduler.live).toHaveBeenLastCalledWith(2, {
+      kind: 'data', data: { action: 'expression', note: 65, slide: 0, pressure: 0, bend: 12 },
+    });
+    expect(s.noteOff).not.toHaveBeenCalled();
+    send(0x81, 39, 64);
+    expect(s.noteOff).toHaveBeenCalledOnce();
+  });
+
+  it('plays MPE Session pads once, and varies drum repeats independently without sending Poly data', () => {
+    vi.useFakeTimers();
+    const { s, send, tap, down, surface } = rig('push3');
+    send(0x91, 92, 96); send(0xd1, 110); send(0xb1, 74, 100); send(0x81, 92, 64);
+    expect(s.launch.mock.calls).toEqual([[0, 0]]);
+    tap(50); down(56);
+    send(0x92, 36, 96); send(0x94, 37, 96);
+    send(0xd2, 24); send(0xd4, 116);
+    vi.advanceTimersByTime(125);
+    expect(s.noteOn.mock.calls.slice(-2)).toEqual([[36, 24 / 127], [37, 116 / 127]]);
+    expect(s.studio.scheduler.live).not.toHaveBeenCalled();
+    surface.release();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('navigates by wheel and tilt, launches on press and keeps the Session screen independent of the pads', () => {
+    const { s, send, tap, chord, frame } = rig('push3');
+    send(0xb0, 70, 2); send(0xb0, 70, 127);
+    tap(95); tap(95); tap(93);
+    expect([s.scene, s.track]).toEqual([1, 1]);
+    expect(frame().jog).toMatchObject({ label: 'Scene 2', browsing: false });
+    expect(s.launchScene).not.toHaveBeenCalled();
+    tap(94);
+    expect(s.launchScene.mock.calls).toEqual([[1]]);
+    chord(49, () => send(176, 70, 1));
+    tap(91);
+    expect(s.launch.mock.calls).toEqual([[2, 1]]);
+    tap(50); tap(34);
+    expect(frame().lines[0]).toContain('NOTE C4 major  SCENE 2');
+    expect(frame().buttonLabels[102]).toBe('GROOVE');
+    tap(102);
+    expect(s.launch).toHaveBeenLastCalledWith(0, 1);
+    expect(frame().buttons[50]).toBe('white');
+  });
+
+  it('previews a preset, commits on press, and uses Add for effects or Shift + Add for a track', () => {
+    const { s, send, tap, chord, frame } = rig('push3');
+    tap(22); tap(33);
+    expect(frame().jog).toMatchObject({ label: 'INIT', browsing: true });
+    send(176, 70, 1);
+    expect(frame().jog?.label).toBe('WIDE');
+    tap(93); // already on the first page, keep the highlighted choice
+    expect(frame().jog?.label).toBe('WIDE');
+    expect(s.selectedDevice?.params.hz).toBeUndefined();
+    tap(94);
+    expect(s.selectedDevice?.params.hz).toBe(440);
+    expect(s.launchScene).not.toHaveBeenCalled();
+    tap(32);
+    expect(frame().jog?.label).toBe('Delay');
+    tap(91);
+    expect(s.addModuleAt.mock.calls).toEqual([['delay', { track: 2, slot: 0 }]]);
+    expect(s.launch).not.toHaveBeenCalled();
+    chord(49, () => tap(32));
+    expect(s.addTrack).toHaveBeenCalledOnce();
+  });
+
+  it('toggles the two clickable encoders without changing values on press', () => {
+    const { s, send, tap, frame } = rig('push3');
+    tap(15); tap(111);
+    expect(s.setSwing).not.toHaveBeenCalled();
+    expect(frame().jog?.browsing).toBe(false);
+    send(176, 14, 2); send(176, 79, 127);
+    expect(s.setSwing).toHaveBeenCalledWith(s.project.swing + 0.02);
+    expect(s.setMix).toHaveBeenCalledWith(0, { volume: -4.5 }, expect.any(String));
+    tap(15); tap(111);
+    send(176, 14, 2); send(176, 79, 1);
+    expect(s.setBpm).toHaveBeenCalledWith(s.project.bpm + 2);
+    expect(s.setMaster).toHaveBeenCalledWith(0.5);
+  });
+
+  it('locks track actions, consumes New chords once and dispatches host commands', () => {
+    const { s, tap, hit, chord, command, frame } = rig('push3');
+    tap(83); tap(21); tap(60); tap(22); tap(61); tap(23);
+    expect(s.stopTrack.mock.calls).toEqual([[1]]);
+    expect(s.setMix.mock.calls).toEqual([[2, { mute: true }], [3, { solo: true }]]);
+    expect(frame().lines[0]).toContain('SOLO LOCK');
+    tap(83); tap(22);
+    expect(s.track).toBe(2);
+    chord(92, () => hit(2, 6));
+    expect(s.selectedClip?.name).toBe('NEW');
+    expect(s.selectedTrack.slots[7]).toBeNull();
+    tap(92);
+    expect(s.scene).toBe(7);
+    for (const cc of [80, 81, 82, 30, 59]) tap(cc);
+    expect(command.mock.calls.flat()).toEqual(['projects', 'learn', 'save', 'settings', 'panel']);
+  });
+
+  it('captures recent notes onto the selected grid in an empty slot without replacing the original', () => {
+    vi.useFakeTimers();
+    const { s, send, tap, frame } = rig('push3');
+    tap(22); tap(50); tap(90);
+    const original = s.selectedClip;
+    send(0x91, 36, 96);
+    vi.advanceTimersByTime(120);
+    send(0x81, 36, 64);
+    vi.advanceTimersByTime(120);
+    send(0x92, 38, 80);
+    vi.advanceTimersByTime(120);
+    send(0x82, 38, 64);
+    vi.advanceTimersByTime(6000);
+    expect(frame().buttons[65]).toBe('green');
+    tap(65);
+    expect(s.scene).toBe(5);
+    expect(s.selectedTrack.slots[0]).toBe(original);
+    expect(s.selectedClip).toMatchObject({ name: 'CAPTURE', lengthTicks: 2 * TICKS_PER_BAR, notes: [
+      { pitch: 60, vel: 96 / 127, tick: 0 }, { pitch: 64, vel: 80 / 127, tick: PPQ / 2 },
+    ] });
+    expect(frame().buttons[65]).toBe('dim');
+    tap(65);
+    expect(s.scene).toBe(5);
+  });
+
+  it('does not capture across tracks, projects or active recording', () => {
+    const { s, tap, hit, frame } = rig('push3');
+    tap(22); tap(50); hit(0, 7);
+    tap(23); tap(65);
+    expect(s.scene).toBe(0);
+    hit(0, 7);
+    s.projectEpoch++;
+    expect(frame().buttons[65]).toBe('dim');
+    hit(0, 7); tap(86); tap(65);
+    expect(s.scene).toBe(0);
+    expect(s.flash).toHaveBeenLastCalledWith(expect.stringContaining('recording off'));
+  });
+
+  it('limits Capture to Fixed Length and never replaces a clip on a full track', () => {
+    vi.useFakeTimers();
+    const { s, tap, hit, frame } = rig('push3');
+    tap(22); tap(50);
+    hit(0, 7);
+    vi.advanceTimersByTime(4000);
+    hit(2, 7);
+    tap(65);
+    expect(s.selectedClip?.notes.map(n => n.pitch)).toEqual([64]);
+    s.selectedTrack.slots.forEach((slot, i) => { if (!slot) s.createClip(2, i, 1); });
+    const full = s.project;
+    hit(4, 7);
+    tap(65);
+    expect(s.flash).toHaveBeenLastCalledWith('No empty clip slots');
+    expect(s.project).toBe(full);
+    expect(frame().buttons[65]).toBe('green');
   });
 });

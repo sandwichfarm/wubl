@@ -525,10 +525,16 @@ where
     )?)
 }
 
-// Match the studio's Push 1/2 discovery across Core MIDI, ALSA and WinMM. A Push 3 or a
-// controller with "push" in its name must stay a regular keyboard.
+// Match studio Push discovery across Core MIDI, ALSA and WinMM. Push 3's
+// third cable is the external MIDI port and stays on the native keyboard path.
 fn push_port(name: &str) -> bool {
     let name = name.trim().to_ascii_lowercase();
+    if name
+        .rsplit_once(':')
+        .is_some_and(|(prefix, port)| port == "2" && prefix.ends_with(|c: char| c.is_ascii_digit()))
+    {
+        return false;
+    }
     // WinMM can append a device ordinal to "MIDIIN2 (Ableton Push)".
     let name = name
         .rsplit_once(')')
@@ -547,9 +553,21 @@ fn push_port(name: &str) -> bool {
     let mut parts = name
         .split(|c: char| !c.is_ascii_alphanumeric())
         .filter(|s| !s.is_empty());
+    let named = parts.clone().any(|p| matches!(p, "live" | "user"));
+    let mut cable = false;
+    for token in parts.clone() {
+        if matches!(
+            token,
+            "external" | "xport" | "midiin3" | "midiout3" | "midi3"
+        ) || (!named && (token == "port3" || (cable && token == "3")))
+        {
+            return false;
+        }
+        cable = matches!(token, "midi" | "port");
+    }
     let mut previous = None;
     while let Some(part) = parts.next() {
-        if !matches!(part, "push" | "push1" | "push2") {
+        if !matches!(part, "push" | "push1" | "push2" | "push3") {
             previous = Some(part);
             continue;
         }
@@ -559,13 +577,16 @@ fn push_port(name: &str) -> bool {
         let next = parts.next().unwrap_or("");
         if part == "push"
             && next.starts_with(|c: char| c.is_ascii_digit())
-            && !matches!(next, "1" | "2")
+            && !matches!(next, "1" | "2" | "3")
         {
             return false;
         }
         return previous.is_some()
             || part != "push"
-            || matches!(next, "" | "1" | "2" | "live" | "user" | "midi" | "port");
+            || matches!(
+                next,
+                "" | "1" | "2" | "3" | "live" | "user" | "midi" | "port"
+            );
     }
     false
 }
@@ -681,19 +702,31 @@ mod tests {
             "Ableton Push 2 28:0",
             "Ableton Push 28:1",
             "Ableton Push 2:Ableton Push 2 MIDI 1 24:0",
+            "Ableton Push 3",
+            "Push3",
+            "Ableton Push 3 User Port 3",
+            "MIDIIN2 (Ableton Push 3 MIDI)",
+            "Ableton AG - Ableton Push 3 - User Port",
+            "Ableton Push 3:Ableton Push 3 MIDI 2 24:1",
         ] {
             assert!(push_port(name), "{name}");
         }
         for name in [
             "",
             "Other Push",
+            "Push3 Port3",
             "Push Button",
             "Pusher",
             "Launchpad",
-            "Ableton Push 3",
-            "Push3",
+            "Ableton Push 3 External Port",
+            "Ableton Push 3 xPort",
+            "Push3 MIDI 3",
+            "Push 3 Port 3",
+            "MIDIIN3 (Ableton Push 3 MIDI) 2",
+            "Ableton Push 3:Ableton Push 3 MIDI 3 24:2",
+            "Ableton Push 3 24:2",
             "Push 20",
-            "MIDIIN2 (Ableton Push 3)",
+            "MIDIIN2 (Ableton Push 4)",
         ] {
             assert!(!push_port(name), "{name}");
         }

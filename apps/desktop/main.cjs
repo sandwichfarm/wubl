@@ -63,7 +63,7 @@ async function open() {
   const push = pushAccess(contents, url, async () => {
     const choice = await dialog.showMessageBox(win,{
       message:'Allow MIDI access for Ableton Push?',
-      detail:'Web MIDI can read and send messages, including SysEx, on all MIDI ports. Wubl uses it for Push controls, lights and the display. USB display access is limited to Push 2.',
+      detail:'Web MIDI can read and send messages, including SysEx, on all MIDI ports. Wubl uses it for Push controls, lights and the display. USB display access is limited to Push 2 and 3.',
       buttons:['Cancel','Allow MIDI'],cancelId:0,defaultId:0,
     });
     return choice.response === 1;

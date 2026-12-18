@@ -1,5 +1,5 @@
 import { ENCODER_COLORS } from '../ui/keys.ts';
-import { CC, type PushColor, type PushFrame } from './protocol.ts';
+import { CC, pushNames, type ColorModel, type PushColor, type PushFrame } from './protocol.ts';
 
 const WIDTH = 960, HEIGHT = 160, STRIDE = 2048;
 
@@ -45,7 +45,7 @@ function drawPushDisplay(canvas: HTMLCanvasElement, frame: PushFrame): void {
   if (canvas.width !== WIDTH) canvas.width = WIDTH;
   if (canvas.height !== HEIGHT) canvas.height = HEIGHT;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) throw new Error('Push 2 display needs a 2D canvas');
+  if (!ctx) throw new Error('Push display needs a 2D canvas');
   ctx.fillStyle = '#0A0A0C';
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
   ctx.textBaseline = 'middle';
@@ -126,8 +126,8 @@ export function encodePushPixels(rgba: Uint8ClampedArray): Uint8Array<ArrayBuffe
 }
 
 // WebUSB is optional and not in lib.dom. Only the display interface is claimed.
-// The two OS MIDI ports remain with Web MIDI throughout.
-const push2 = { vendorId: 0x2982, productId: 0x1967 };
+// Leave all OS MIDI and audio interfaces alone.
+const displayProducts = { push2: 0x1967, push3: 0x1969 };
 interface DisplayDevice {
   vendorId: number;
   productId: number;
@@ -141,7 +141,7 @@ interface DisplayDevice {
   close(): Promise<void>;
 }
 interface WebUSB {
-  requestDevice(options: { filters: (typeof push2)[] }): Promise<DisplayDevice>;
+  requestDevice(options: { filters: { vendorId: number; productId: number }[] }): Promise<DisplayDevice>;
 }
 function webUSB(): WebUSB | undefined {
   return typeof navigator !== 'undefined' ? (navigator as Navigator & { usb?: WebUSB }).usb : undefined;
@@ -162,7 +162,7 @@ async function sendFrame(device: DisplayDevice, data: Uint8Array<ArrayBuffer>, s
   async function write(bytes: Uint8Array<ArrayBuffer>): Promise<void> {
     const result = await device.transferOut(1, bytes);
     if (result.status !== 'ok' || result.bytesWritten !== bytes.byteLength) {
-      throw new Error('Incomplete transfer to the Push 2 display');
+      throw new Error('Incomplete transfer to the Push display');
     }
   }
   await write(header);
@@ -179,12 +179,13 @@ async function cleanup(operation: Promise<void>): Promise<void> {
 }
 
 /** Call from a user gesture. Unplugging or a failed transfer stops only this display. */
-export async function requestPushDisplay(onError: (error: Error) => void, screen = new PushScreen()): Promise<PushDisplay> {
+export async function requestPushDisplay(onError: (error: Error) => void, screen = new PushScreen(), model: ColorModel = 'push2'): Promise<PushDisplay> {
   const usb = webUSB();
   if (!usb) throw new Error('WebUSB is unavailable in this browser');
-  const device = await usb.requestDevice({ filters: [push2] });
-  if (device.vendorId !== push2.vendorId || device.productId !== push2.productId) throw new Error('Expected an Ableton Push 2');
-  if (device.opened) throw new Error('The Push 2 display is already in use');
+  const filter = { vendorId: 0x2982, productId: displayProducts[model] };
+  const device = await usb.requestDevice({ filters: [filter] });
+  if (device.vendorId !== filter.vendorId || device.productId !== filter.productId) throw new Error('Expected an Ableton ' + pushNames[model]);
+  if (device.opened) throw new Error('The ' + pushNames[model] + ' display is already in use');
   await device.open();
   try {
     if (!device.configuration) await device.selectConfiguration(1);
@@ -210,7 +211,7 @@ export async function requestPushDisplay(onError: (error: Error) => void, screen
   }
 
   // Keep just the most recent frame. Repeat static frames once a second since
-  // Push 2 blanks its display after two seconds, even with no UI changes.
+  // Both displays go dark after two seconds, even with no UI changes.
   async function flush(): Promise<void> {
     if (pending) {
       const canvas = screen.render(pending);
@@ -230,7 +231,7 @@ export async function requestPushDisplay(onError: (error: Error) => void, screen
 
   const timer = setInterval(() => {
     if (watchdog !== undefined || (!pending && (!pixels || performance.now() - lastSent < 1000))) return;
-    watchdog = setTimeout(() => fail(new Error('Push 2 display transfer timed out')), usbTimeout);
+    watchdog = setTimeout(() => fail(new Error(pushNames[model] + ' display transfer timed out')), usbTimeout);
     void flush().catch(fail).finally(() => {
       clearTimeout(watchdog);
       watchdog = undefined;

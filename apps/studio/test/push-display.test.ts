@@ -4,7 +4,7 @@ import { blankFrame } from '../src/push/protocol.ts';
 
 const size = 960 * 160 * 4;
 
-describe('Push 2 display encoding', () => {
+describe('Push 2 and 3 display encoding', () => {
   it('converts RGBA to little-endian BGR565, masks padding, and resumes at the left edge of each line', () => {
     const rgba = new Uint8ClampedArray(size);
     rgba.set([255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255]);
@@ -46,7 +46,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('Push 2 WebUSB transport', () => {
+describe('Push 2 and 3 WebUSB transport', () => {
+  it('only claims the paired generation, leaving Push 3 audio and MIDI interfaces alone', async () => {
+    const { device, requestDevice, error } = fixture();
+    await expect(requestPushDisplay(error, undefined, 'push3')).rejects.toThrow('Push 3');
+    device.productId = 0x1969;
+    await expect(requestPushDisplay(error, undefined, 'push2')).rejects.toThrow('Push 2');
+    expect(device.open).not.toHaveBeenCalled();
+    const display = await requestPushDisplay(error, undefined, 'push3');
+    expect(requestDevice).toHaveBeenLastCalledWith({ filters: [{ vendorId: 0x2982, productId: 0x1969 }] });
+    expect(device.claimInterface.mock.calls).toEqual([[0]]);
+    display.update(blankFrame());
+    await vi.advanceTimersByTimeAsync(50);
+    expect(device.transferOut.mock.calls.map(([ep, bytes]) => [ep, bytes.length]))
+      .toEqual([[1, 16], ...Array(20).fill([1, 16384])]);
+    await display.close();
+    expect(device.releaseInterface.mock.calls).toEqual([[0]]);
+  });
+
   it('rejects absent WebUSB, a different device, busy hardware and a denied display interface', async () => {
     vi.stubGlobal('navigator', {});
     expect(supportsPushDisplay()).toBe(false);

@@ -93,7 +93,7 @@
   <div class="ft">
     <button disabled={!view.rows.length} onclick={() => midiMap.clear()}>CLEAR</button>
     <button class="done" onclick={() => setMidiLearn(false)}>DONE</button>
-    <button class="push" data-push-open onclick={openPush}>PUSH 1 / 2 ↗</button>
+    <button class="push" data-push-open onclick={openPush}>PUSH 1 / 2 / 3 ↗</button>
     <span class="dev">{store.midiInputs ? `INPUTS: ${store.midiInputs}` : 'NO MIDI INPUT'}</span>
   </div>
 </div>

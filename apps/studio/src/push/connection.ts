@@ -3,10 +3,11 @@ import type { BundledDevice } from '../generated/devices.ts';
 import { compatible, MidiPorts, reservedBy, type PushPort } from './ports.ts';
 import {
   blankFrame, decodePushBrightness, decodePushFirmware, decodePushMode, pushBrightness,
-  pushFeedback, pushInquiry, pushMode, type PushFrame, type PushModel,
+  pushFeedback, pushInquiry, pushMode, pushNames, type PushFrame, type PushModel,
+  decodePush3PadMode, push3PadMode, type PadMode,
 } from './protocol.ts';
 import { PushScreen, requestPushDisplay, type PushDisplay } from './display.ts';
-import { PushSurface } from './surface.ts';
+import { PushSurface, type PushCommand } from './surface.ts';
 
 interface Pair { input: PushPort; output: PushPort }
 export interface PushView {
@@ -15,6 +16,7 @@ export interface PushView {
   outputs: PushPort[];
   sysex: boolean;
   firmware: string | null;
+  padMode: PadMode | 'checking' | null;
   pair: Pair | null;
   model: PushModel | null;
   frame: PushFrame | null;
@@ -23,7 +25,7 @@ export interface PushView {
 }
 
 export function idlePush(): PushView {
-  return { phase: 'idle', inputs: [], outputs: [], sysex: false, firmware: null, pair: null, model: null, frame: null, display: 'off', message: '' };
+  return { phase: 'idle', inputs: [], outputs: [], sysex: false, firmware: null, padMode: null, pair: null, model: null, frame: null, display: 'off', message: '' };
 }
 
 const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
@@ -32,6 +34,7 @@ const errorText = (e: unknown) => e instanceof Error ? e.message : String(e);
  * pairing can claim it, and only those same two IDs can reconnect after a cable loss. */
 export class PushConnection {
   readonly screen = new PushScreen();
+  onCommand?: (action: PushCommand) => void;
   private ports: MidiPorts;
   private view = idlePush();
   private surface: PushSurface | null = null;
@@ -40,6 +43,7 @@ export class PushConnection {
   private reply?: (data?: Uint8Array) => boolean;
   private litDisplay = false;
   private changedMode = false;
+  private restorePads?: PadMode;
   private refresh?: ReturnType<typeof setInterval>;
   private revision = 0;
   private reserved = false;
@@ -125,7 +129,7 @@ export class PushConnection {
     const output = outputs.some(p => same(p, pair.output)) && this.ports.access?.outputs.get(pair.output.id);
     if (this.hardware && (input !== this.hardware.input || output !== this.hardware.output)) {
       this.stop();
-      this.update({ phase: 'waiting', firmware: null, frame: null, display: 'off', message: '' });
+      this.update({ phase: 'waiting', firmware: null, padMode: null, frame: null, display: 'off', message: '' });
     }
     if (!input || !output || this.hardware || phase === 'failed') return;
     this.hardware = { input, output };
@@ -134,22 +138,28 @@ export class PushConnection {
     void Promise.all([input.open(), output.open()]).then(async () => {
       if (revision !== this.revision) return;
       if (this.view.sysex) {
-        const mode = pushMode(pair.input.model, pair.input.port);
-        if (pair.input.model === 'push2') {
+        const { model, port } = pair.input;
+        const mode = pushMode(model, port);
+        if (model !== 'push1') {
           // Unlike a mode reply, identity arrives only on the queried endpoint.
-          const firmware = await this.ask(output, pushInquiry(), data =>
+          const firmware = await this.ask(output, pushInquiry(model), data =>
             data[0] === 0xf0 && data[1] === 0x7e && data[3] === 6 && data[4] === 2
-              ? decodePushFirmware(data) ?? '' : null);
+              ? decodePushFirmware(data, model) ?? '' : null);
           if (revision !== this.revision) return;
           const ambiguous = [inputs, outputs].some(list => list.filter(p => compatible(pair.input, p)).length > 1);
-          if (firmware === '' || (!firmware && ambiguous)) throw new Error('Could not verify the Push 2 pair. Check both ports and retry.');
+          if (firmware === '' || (!firmware && ambiguous)) throw new Error('Could not verify the ' + pushNames[model] + ' pair. Check both ports and retry.');
           this.update({ firmware });
-          this.changedMode = pair.input.port === 'user';
-          const ack = await this.ask(output, mode, data => decodePushMode('push2', data));
+          this.changedMode = port === 'user';
+          const ack = await this.ask(output, mode, data => decodePushMode(model, data));
           if (revision !== this.revision) return;
-          if (ack && ack !== pair.input.port) {
+          if (ack && ack !== port) {
             this.fail(new Error('Push reported a different port. Check the pair and reconnect.'), false);
             return;
+          }
+          if (model === 'push3') {
+            const padMode = await this.ask(output, push3PadMode(), decodePush3PadMode);
+            if (revision !== this.revision) return;
+            this.update({ padMode });
           }
         } else {
           output.send(mode);
@@ -182,7 +192,7 @@ export class PushConnection {
   }
 
   private activate(model: PushModel): void {
-    this.surface = new PushSurface(this.store, model, this.catalog);
+    this.surface = new PushSurface(this.store, model, this.catalog, action => this.onCommand?.(action));
     this.update({ phase: 'active' });
     // Read Wubl's authoritative state, including quantized launches and edits from other
     // views. The wire only sees deltas, and no timer runs without an active surface.
@@ -209,26 +219,49 @@ export class PushConnection {
   private receive(input: MIDIInput, data: Uint8Array): boolean {
     const pair = this.view.pair;
     if (!pair || !reservedBy(input, pair.input)) return false;
-    if (input !== this.hardware?.input || this.reply?.(data) || !this.surface) return true;
+    if (input !== this.hardware?.input || this.reply?.(data)) return true;
     const mode = decodePushMode(pair.input.model, data);
     if (mode && mode !== pair.input.port) {
       // Another host may have taken control. Do not overwrite its LEDs or port selection.
       this.fail(new Error('The controller changed ports. Close other controller apps and reconnect.'), false);
-    } else this.handle(data);
+    } else this.surface?.handle(data);
     return true;
   }
 
   /** The on-screen controls generate MIDI too, including button and note releases. */
   handle(data: ArrayLike<number>): void {
     if (!this.surface) return;
-    this.surface.handle(data);
+    this.surface.handle(data, 'panel');
   }
 
   release(): void { this.surface?.release(); }
   cancelButton(cc: number): void { this.surface?.cancelButton(cc); }
 
+  /** Only offer a temporary change when the unit reported its original mode. */
+  async enableMpe(): Promise<void> {
+    const { padMode, model, display } = this.view;
+    if (!this.hardware || !this.surface || model !== 'push3' || display === 'opening' ||
+        (padMode !== 'channel' && padMode !== 'poly')) return;
+    const { output } = this.hardware, revision = this.revision;
+    try {
+      this.surface.release();
+      output.send(push3PadMode('mpe'));
+      this.restorePads = padMode;
+      this.update({ padMode: 'checking', message: '' });
+      // 1E has no acknowledgement. An immediate 1F query can read stale data.
+      await new Promise(resolve => setTimeout(resolve, 100));
+      if (revision !== this.revision) return;
+      const actual = await this.ask(output, push3PadMode(), decodePush3PadMode);
+      if (revision !== this.revision) return;
+      this.update({ padMode: actual, message: actual === 'mpe' ? '' : 'Could not confirm MPE. Check the pad mode on Push.' });
+    } catch (e) {
+      if (revision === this.revision) this.update({ padMode: this.restorePads ? null : padMode, message: 'Could not enable MPE. ' + errorText(e) });
+    }
+  }
+
   async enableDisplay(): Promise<void> {
-    if (!this.hardware || !this.surface || this.view.model !== 'push2' || this.view.display !== 'off') return;
+    const { model } = this.view;
+    if (!this.hardware || !this.surface || !model || model === 'push1' || this.view.display !== 'off' || this.view.padMode === 'checking') return;
     this.update({ display: 'opening', message: '' });
     const revision = this.revision;
     const failed = (e: unknown) => {
@@ -237,10 +270,9 @@ export class PushConnection {
       this.update({ display: 'off', message: 'Display unavailable. MIDI stays connected. ' + errorText(e) });
     };
     try {
-      const display = await requestPushDisplay(failed, this.screen);
+      const display = await requestPushDisplay(failed, this.screen, model);
       if (revision !== this.revision) { await display.close(); return; }
       this.display = display;
-      this.update({ display: 'on' });
       if (this.view.frame) display.update(this.view.frame);
       if (this.view.sysex) {
         const { output } = this.hardware;
@@ -251,11 +283,12 @@ export class PushConnection {
           this.litDisplay = true;
         }
       }
+      if (revision === this.revision && this.display === display) this.update({ display: 'on' });
     } catch (e) { failed(e); }
   }
 
   private closeDisplay(restore = true): void {
-    if (this.display) this.reply?.();
+    if (this.display && this.view.display === 'opening') this.reply?.();
     void this.display?.close().catch(() => {});
     this.display = null;
     if (this.litDisplay && restore) {
@@ -282,11 +315,14 @@ export class PushConnection {
     this.hardware = null;
     const restoreLive = this.changedMode;
     this.changedMode = false;
+    const pads = this.restorePads;
+    this.restorePads = undefined;
     if (!output) return;
     if (clear && model && output.state === 'connected') {
       try {
         if (frame) for (const message of pushFeedback(model, blankFrame(), frame, sysex)) output.send(message);
       } catch { /* The cable or device may already be gone. */ }
+      if (pads) try { output.send(push3PadMode(pads)); } catch { /* Disconnected. */ }
       if (restoreLive) try { output.send(pushMode(model, 'live')); } catch { /* Disconnected. */ }
     }
     void output.close().catch(() => {});

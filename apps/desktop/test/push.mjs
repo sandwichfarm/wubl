@@ -31,15 +31,18 @@ async function until(test, description) {
 
 async function check(model) {
   const token = 'wubl-' + randomUUID().slice(0,8);
-  const name = (model === 'push1' ? 'Ableton Push' : 'Ableton Push 2') + ' Live Port ' + token;
+  const third = model === 'push3';
+  const name = (model === 'push1' ? 'Ableton Push' : third ? 'Ableton Push 3' : 'Ableton Push 2') + ' Live Port ' + token;
   // Add the virtual ports only after the native MIDI monitor has started.
   const session = await launch('desktop');
-  const port = spawn(join(root,'audio/target/debug/examples/virtual_push'), [name], {stdio:['pipe','pipe','inherit']});
+  const sources = third ? [name, 'Ableton Push 3 External Port ' + token] : [name];
+  const port = spawn(join(root,'audio/target/debug/examples/virtual_push'), sources, {stdio:['pipe','pipe','inherit']});
   const ended = once(port,'close');
   const packets = [], replies = [];
-  const inquiry = [240,126,1,6,1,247];
-  // Push 2 device inquiry reply, firmware 1.0 build 60, synthetic serial 0.
-  const identity = [240,126,1,6,2,0,33,29,103,50,2,0,1,0,60,0,0,0,0,0,0,1,247];
+  const inquiry = [240,126,third ? 127 : 1,6,1,247];
+  const identity = third ? [240,126,1,6,2,0,33,29,105,50,3,0,1,0,91,0,0,0,0,0,0,3,1,20,4,247]
+    : [240,126,1,6,2,0,33,29,103,50,2,0,1,0,60,0,0,0,0,0,0,1,247];
+  const padQuery = [240,0,33,29,1,1,31,247], padReply = [240,0,33,29,1,1,31,2,247];
   const mode = model === 'push1' ? [240,71,127,21,98,0,1,0,247] : [240,0,33,29,1,1,10,0,247];
   const send = (bytes, keyboard = false) => port.stdin.write(JSON.stringify([keyboard,bytes]) + '\n');
   let ready = false;
@@ -47,8 +50,9 @@ async function check(model) {
     if (line === 'ready') { ready = true; return; }
     const packet = JSON.parse(line);
     packets.push(packet);
-    if (model !== 'push2') return;
-    const reply = isDeepStrictEqual(packet,inquiry) ? identity : isDeepStrictEqual(packet,mode) ? mode : null;
+    if (model === 'push1') return;
+    const reply = isDeepStrictEqual(packet,inquiry) ? identity : isDeepStrictEqual(packet,mode) ? mode :
+      third && isDeepStrictEqual(packet,padQuery) ? padReply : null;
     if (reply) { replies.push(reply); send(reply); }
   });
   try {
@@ -89,7 +93,7 @@ async function check(model) {
     const phase = value => page.waitForFunction(p => window.__wubl.pushView.phase === p, value, {timeout:12000});
     const denied = () => page.evaluate(() => navigator.requestMIDIAccess({sysex:true}).then(() => false, () => true));
     assert.ok(await denied(), 'MIDI is locked before explicit confirmation');
-    if (model === 'push2') await probeUsb(0);
+    if (model !== 'push1') await probeUsb(0);
     await until(async () => {
       send([0x90,99,81]);
       await delay(100);
@@ -129,10 +133,11 @@ async function check(model) {
     await page.locator('[data-push-connect]').click();
     await phase('active');
     await until(() => new Set(packets.filter(([s]) => s === 0x90).map(([,n])=>n)).size === 64, '64 pad LEDs');
-    if (model === 'push2') {
-      assert.deepEqual(packets.slice(0,2), [inquiry,mode]);
-      assert.deepEqual(replies, [identity,mode]);
-      assert.equal(await page.evaluate(() => window.__wubl.pushView.firmware), '1.0.60');
+    if (model !== 'push1') {
+      assert.deepEqual(packets.slice(0,third ? 3 : 2), third ? [inquiry,mode,padQuery] : [inquiry,mode]);
+      assert.deepEqual(replies, third ? [identity,mode,padReply] : [identity,mode]);
+      assert.equal(await page.evaluate(() => window.__wubl.pushView.firmware), third ? '1.0.91' : '1.0.60');
+      if (third) assert.equal(await page.evaluate(() => window.__wubl.pushView.padMode), 'mpe');
       await probeUsb(1);
     } else assert.deepEqual(packets[0], mode);
     if (model === 'push1')
@@ -149,6 +154,12 @@ async function check(model) {
     await until(() => packets.slice(start).some(([s,cc]) => s === 0xb0 && cc === 9), 'metronome LED update');
     assert.equal(await native(0,127), false);
     assert.deepEqual(await page.evaluate(() => window.webNotes), []);
+    if (third) {
+      send([0xb0,34,127]); send([0xb0,34,0]); // Session screen
+      send([0xb0,70,2]); // jog to scene three, without launching
+      await page.waitForFunction(() => window.__wubl.pushView.frame.lines[0].includes('SCENE 3'));
+      assert.equal(await page.evaluate(() => window.__wubl.playing), false);
+    }
     await page.mouse.move(0, 0);
     // Crop away the desktop status bar, which can include a private audio device name.
     await page.locator('[data-push-panel].active').screenshot({path:join(dir,model+'.png'),scale:'css'});
@@ -173,8 +184,15 @@ async function check(model) {
       }, 'native keyboard restored after audio restart');
     }
     // Hold a pad across both explicit disconnect and physical port loss.
-    send([0xb0,50,127]); send([0xb0,50,0]); send([0x90,36,83]);
+    send([0xb0,50,127]); send([0xb0,50,0]); send([third ? 0x91 : 0x90,36,83]);
     await page.waitForFunction(() => window.webNotes.length === 1);
+    if (third) {
+      send([0xb1,74,127]); send([0xe1,0,80]); send([0xd1,127]);
+      await page.waitForFunction(() => {
+        const f = window.__wubl.pushView.frame?.fingers?.[36];
+        return f?.pressure === 1 && f.slide === 1 && f.bend === 12;
+      });
+    }
     assert.equal(await native(36,83), false);
     if (model === 'push2') {
       port.stdin.end();
@@ -186,7 +204,7 @@ async function check(model) {
     const notes = await page.evaluate(() => window.webNotes);
     assert.deepEqual(notes, [[notes[0][0],83],[notes[0][0],0]]);
     assert.equal(await native(36,83), false, 'a reserved port never reached the native keyboard');
-    if (model === 'push1') {
+    if (model !== 'push2') {
       const lit = () => new Map(packets.filter(b => b.length === 3).map(([s,n,v]) => [s+':'+n,v])).values();
       await until(() => ![...lit()].some(Boolean), 'all pad and button lights cleared');
       await until(async () => {
@@ -196,7 +214,7 @@ async function check(model) {
       }, 'native notes restored on disconnect');
     }
     await until(denied, 'MIDI permission closed');
-    if (model === 'push2') await probeUsb(1);
+    if (model !== 'push1') await probeUsb(1);
     assert.deepEqual(session.errors, []);
     writeFileSync(join(dir,model+'.json'), JSON.stringify({model, version:session.version, packets, replies},null,2));
     console.log(model, 'passed MIDI handoff, LED, SysEx, input and cleanup checks');
@@ -215,3 +233,4 @@ async function check(model) {
 
 await check('push1');
 await check('push2');
+await check('push3');

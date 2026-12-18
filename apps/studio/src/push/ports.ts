@@ -14,13 +14,21 @@ export interface PushPort {
 export function pushPort({ name, id }: Pick<MIDIPort, 'name' | 'id'>): PushPort | null {
   if (!name) return null;
   const parts = name.trim().toLowerCase().replace(/\)\s*\d+$/, ')').replace(/\s+\d+:[01]$/, '').split(/[^a-z0-9]+/).filter(Boolean);
-  const i = parts.findIndex(s => /^push[12]?$/.test(s));
+  const i = parts.findIndex(s => /^push[123]?$/.test(s));
   if (i < 0 || (i && !['ableton', 'akai'].includes(parts[i - 1]!))) return null;
   const n = parts[i + 1] ?? '';
-  if (parts[i] === 'push' && /^\d/.test(n) && n !== '1' && n !== '2') return null;
-  if (!i && parts[i] === 'push' && !['', '1', '2', 'live', 'user', 'midi', 'port'].includes(n)) return null;
-  const model = parts[i] === 'push2' || (parts[i] === 'push' && n === '2') ? 'push2' : 'push1';
-  const user = /\b(?:user|midi(?:in|out)2|(?:midi|port)\s*2)\b|\d+:1$/i.test(name);
+  if (parts[i] === 'push' && /^\d/.test(n) && !/^[123]$/.test(n)) return null;
+  if (!i && parts[i] === 'push' && !['', '1', '2', '3', 'live', 'user', 'midi', 'port'].includes(n)) return null;
+  const version = parts[i] === 'push' ? n : parts[i]!.slice(4);
+  const model = version === '3' ? 'push3' : version === '2' ? 'push2' : 'push1';
+  // Push 3 cable 3 connects external instruments. Never reserve it, use it
+  // as a feedback destination, or confuse it with a companion surface port.
+  // An explicit Live/User port can itself end in a Windows device ordinal.
+  const named = parts.includes('live') || parts.includes('user');
+  if (parts.some(p => ['external', 'xport', 'midiin3', 'midiout3', 'midi3'].includes(p)) ||
+      /\d+:2$/.test(name.trim()) || (!named && parts.some((p, j) =>
+        p === 'port3' || ((p === 'midi' || p === 'port') && parts[j + 1] === '3')))) return null;
+  const user = parts.includes('user') || (!parts.includes('live') && /\b(?:midi(?:in|out)2|(?:midi|port)\s*2)\b|\d+:1$/i.test(name.trim()));
   return { id, name, model, port: user ? 'user' : 'live' };
 }
 
