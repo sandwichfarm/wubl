@@ -193,14 +193,16 @@ export function planReads(query: Query, sources: Source[], settings: NostrSettin
   const base = policy([...set, ...settings.relays]);
   const people: ProfilePointer[] = authors.map(pubkey => ({ pubkey, relays: lists.get(pubkey)?.write ?? [] }));
   route([...query.hints ?? [], ...(query.inboxes ?? []).flatMap(pk => lists.get(pk)?.read ?? [])], filters);
-  route(settings.lookupRelays, lookupFilters(filters));
-  // Combined reads keep the bootstrap slots first, so learned outboxes cannot crowd out the global firehose.
-  if (combined || self.length) route([...base, ...self.flatMap(pk => lists.get(pk)?.write ?? [])], filters);
+  // The bootstrap relays come first, so learned outboxes cannot crowd them out: they hold the firehose, and for named
+  // people whatever their own relays lack. Only a limit too small for both gives the slots to outboxes.
+  const keep = combined || self.length > 0 || settings.maxRelays > 2 * base.length;
+  if (keep) route([...base, ...self.flatMap(pk => lists.get(pk)?.write ?? [])], filters);
   const full = new Set(routes.keys());
-  // A relay that already carries the unscoped filters would only receive a narrower duplicate.
-  const usable = people.map(p => ({ ...p, relays: healthy(p.relays!).filter(url => !combined || !full.has(url)) }));
+  route(settings.lookupRelays, lookupFilters(filters));
+  // A relay that already carries all the filters would only receive a narrower duplicate.
+  const usable = people.map(p => ({ ...p, relays: healthy(p.relays!).filter(url => !keep || !full.has(url)) }));
   const slots = settings.maxRelays - routes.size;
-  const fallbacks = combined ? [] : base;
+  const fallbacks = keep ? [] : base;
   let first = groupRoutes(usable, authorFilters, slots, { fallbacks, open });
   const held = new Set([...first.values()].flat().flatMap(f => f.authors!));
   // More people than one group can hold: cover each person once, and keep a
@@ -208,7 +210,7 @@ export function planReads(query: Query, sources: Source[], settings: NostrSettin
   if (slots > 1 && usable.some(p => p.relays.length && !held.has(p.pubkey)))
     first = groupRoutes(usable, authorFilters, slots - Math.max(1, Math.floor(slots / 4)), { fallbacks, open, perUser: 1 });
   for (const [url, fs] of first) route([url], fs);
-  if (!combined && !self.length && usable.every(p => !p.relays.length || held.has(p.pubkey))) route(base, filters);
+  if (!keep && usable.every(p => !p.relays.length || held.has(p.pubkey))) route(base, filters);
   return { filters, routes, people, scoped: authorFilters, base: [...new Set([...full, ...base])], trust: graph.trust, includes };
 }
 

@@ -14,7 +14,7 @@ export type Authenticate = (url: string, challenge: string, signal: AbortSignal)
 /** Use individual high-level v7 operations on a shared pool. Never deduplicate unverified events in a relay group. */
 export function applesauce(options: { pool?: RelayPoolOptions; authenticate?: Authenticate } = {}): RelayIO {
   // A rotating reader visits many relays, so an idle socket closes soon after its last request.
-  const pool = new RelayPool({ eventTimeout: 60_000, keepAlive: 3000, ...options.pool });
+  const pool = new RelayPool({ eventTimeout: 60_000, keepAlive: 1000, ...options.pool });
   const auth = (timeout: number, stop?: AbortSignal): RelayAuthOptions => options.authenticate ? {
     waitForAuth: true, authTimeout: timeout,
     onAuthRequired: async ({ relay, url, signal: operation }) => {

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NEVER, Observable, concat, delay, finalize, from, lastValueFrom, of, throwError, toArray } from 'rxjs';
 import { matchFilters } from 'nostr-tools/filter';
 import { browse, follows, kinds, NostrClient, relayList, type Coverage, type FeedChange, type Filter, type NostrEvent, type RelayIO } from '../src/index.ts';
-import { alice, bob, carol, fakeRelay, hub, now, person, remote } from './fixtures.ts';
+import { alice, bob, carol, dan, fakeRelay, hub, now, person, remote } from './fixtures.ts';
 
 const open: NostrClient[] = [];
 const client = (io: RelayIO, options: ConstructorParameters<typeof NostrClient>[0] = {}) => {
@@ -207,4 +207,44 @@ describe('synthetic discovery world', () => {
     expect(m.peak).toBeGreaterThan(10);
     expect(m.peak).toBeLessThanOrEqual(20);
   }, 60_000);
+
+  it('does not count an empty bootstrap answer as having read someone who publishes elsewhere', async () => {
+    const dead = 'wss://dead.example/', b2 = 'wss://hub-two.example/', item = bob.sample('elsewhere'), states: Coverage[] = [];
+    const f = limited({ [hub]: [alice.sign(follows(alice.pk, [bob.pk, carol.pk]))], [remote]: [item] });
+    const read = f.io.read;
+    const lists = [bob.sign(relayList(bob.pk, { read: [], write: [dead, remote] })), carol.sign(relayList(carol.pk, { read: [], write: [dead] }))];
+    // The relay lists arrive late: by then both bootstrap relays have already said they have nothing.
+    f.io.read = (...a) => a[0] === dead ? throwError(() => new Error('refused'))
+      : a[1].some(q => q.kinds?.includes(10002)) && a[0] === b2 ? from([...lists, 'EOSE']).pipe(delay(40)) : read(...a);
+    const c = client(f.io, { owner: alice.pk, settings: { lookupRelays: [], relays: [hub, b2] } });
+    expect(ids(await collect(c.discover(browse(), { sources: ['following'], coverage: s => states.push(s) })))).toEqual([item.id]);
+    expect(states.at(-1)).toMatchObject({ people: 2, reached: 1, done: true });
+  });
+
+  it('waits out a silent relay once, however many batches it was going to be asked', async () => {
+    vi.useFakeTimers();
+    const silent = 'wss://silent.example/', people = Array.from({ length: 30 }, person), f = limited({});
+    f.io.read = url => url === silent ? NEVER : from(['EOSE']);
+    const c = client(f.io, { settings: { lookupRelays: [], relays: [hub] } });
+    for (const p of people) c.catalog.ingest(p.sign(relayList(p.pk, { read: [], write: [silent] })));
+    let done = false;
+    c.discover({ filters: people.flatMap(p => ['a', 'b'].map(d => ({ kinds: [kinds.sample], authors: [p.pk], '#d': [d] }))) }, { live: true, coverage: s => { done = s.done; } }).subscribe();
+    await vi.advanceTimersByTimeAsync(11_000);
+    expect(done).toBe(true);
+  });
+
+  it('reads someone on a relay that is already held open for others once their first relay fails', async () => {
+    vi.useFakeTimers();
+    const dead = 'wss://dead.example/', item = bob.sample('shared'), other = carol.sample('neighbour');
+    const f = limited({ [remote]: [item, other] }), read = f.io.read;
+    f.io.read = (...a) => a[0] === dead ? throwError(() => new Error('refused')).pipe(delay(0)) : read(...a);
+    const c = client(f.io, { owner: alice.pk, settings: { lookupRelays: [], relays: [hub], maxRelays: 3 } });
+    for (const e of [alice.sign(follows(alice.pk, [bob.pk, carol.pk, dan.pk])), carol.sign(relayList(carol.pk, { read: [], write: [remote] })),
+      dan.sign(relayList(dan.pk, { read: [], write: [dead] })), bob.sign(relayList(bob.pk, { read: [], write: [dead, remote] }))]) c.catalog.ingest(e);
+    const seen: FeedChange[] = [];
+    const sub = c.discover(browse(), { sources: ['following'], live: true }).subscribe(x => seen.push(x));
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(ids(seen).sort()).toEqual([item.id, other.id].sort());
+    sub.unsubscribe();
+  });
 });

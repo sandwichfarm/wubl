@@ -142,7 +142,7 @@ export function relayJobs(session: Session, jobs: RelayJob[], phase: RelayProgre
     queues.get(job.url)!.push(job);
   }
   return from(queues.values()).pipe(mergeMap(queue => new Observable<Hit | RelayProgress>(output => {
-    let remaining = queue.length, pending = 0, index = 0, pumping = false;
+    let remaining = queue.length, pending = 0, index = 0, pumping = false, heard = false;
     function pump() {
       if (pumping) return;
       pumping = true;
@@ -159,7 +159,15 @@ export function relayJobs(session: Session, jobs: RelayJob[], phase: RelayProgre
         output.add(scan(session, job, phase).subscribe({
           next(message) {
             output.next(message);
-            if (message.type === 'relay') release();
+            if (message.type === 'hit') heard = true;
+            else {
+              if (message.outcome !== 'failed' && message.outcome !== 'timeout') heard = true;
+              // Never a word from this relay: don't wait out the same silence for every remaining batch.
+              else if (!heard) {
+                for (const skipped of queue.splice(index)) { remaining--; skipped.settled?.(false); }
+              }
+              release();
+            }
           },
           error: err => output.error(err),
           complete() {
@@ -183,6 +191,7 @@ export function plans<T>(session: Session, project: (lookup: Lookup) => T, progr
     const { catalog, settings, owner } = session;
     const allowed = relayPolicy(settings), listed = relayPolicy(settings, maxListed);
     // A configured bootstrap set must not consume the slots for learned contact-list outboxes.
+    const healthy = (urls: string[]) => session.liveness?.filter(urls) ?? urls;
     const lookups = allowed(settings.lookupRelays);
     const maxDirectory = allowed(settings.relays).length + lookups.length + settings.maxRelays;
     const requests = new Requests(maxDirectory);
@@ -235,7 +244,7 @@ export function plans<T>(session: Session, project: (lookup: Lookup) => T, progr
         const missing = relayFilters.flatMap(f => f.authors).filter(pk => !requested.has(pk));
         if (missing.length) add([...settings.relays, ...lookups], batches(missing).map(authors => ({ authors, kinds: [kinds.relays] })));
         const pointers: ProfilePointer[] = catalog.query(relayFilters).flatMap(({ data, event }) =>
-          data.family === 'relays' ? [{ pubkey: event.pubkey, relays: listed(data.write) }] : []);
+          data.family === 'relays' ? [{ pubkey: event.pubkey, relays: healthy(listed(data.write)) }] : []);
         const wanted = new Map<string, Filter[]>();
         for (const f of filters) if (!f.kinds?.includes(kinds.relays)) for (const pk of f.authors ?? []) {
           if (!wanted.has(pk)) wanted.set(pk, []);

@@ -105,13 +105,12 @@ export function discover(session: Session, query: Query, options: DiscoveryOptio
       if (output.closed) return;
       const done = !planning && !catchingUp && !waiting.size;
       const people = current?.people ?? [];
-      options.coverage?.({ people: people.length, reached: people.filter(p => rotation.reached(p.pubkey)).length,
+      options.coverage?.({ people: people.length, reached: people.filter(p => rotation.reached(p)).length,
         relays: asked.size, answered: answered.size, done });
       if (!done) return;
       if (!live) { if (!running.size && !caching) output.complete(); return; }
-      // Everyone has been read once. Go round again for the people no open subscription covers.
-      const held = new Set([...current.routes].filter(([url]) => running.has(url)).flatMap(([, fs]) => fs.flatMap(f => f.authors ?? [])));
-      const away = people.filter(p => !held.has(p.pubkey) && p.relays?.length).map(p => p.pubkey);
+      // Everyone has been read once. Go round again for the people none of whose own relays is held open.
+      const away = people.filter(p => p.relays?.length && !p.relays.some(url => running.has(url) && current.routes.has(url))).map(p => p.pubkey);
       if (round || !away.length) return;
       round = true;
       later(options.cycleMs ?? 60_000, () => { round = false; rotation.forget(away); shift(); });
@@ -124,13 +123,16 @@ export function discover(session: Session, query: Query, options: DiscoveryOptio
         asked.add(url);
         catchingUp += group.length;
         running.set(url, (running.get(url) ?? 0) + 1);
-        for (const job of group) rotation.ask(url, job.filters);
+        // A filter without authors reads everyone who publishes there.
+        const readers = (job: RelayJob) => job.filters.flatMap(f => f.authors
+          ?? current.people.filter(p => p.relays?.includes(url)).map(p => p.pubkey));
+        for (const job of group) rotation.ask(url, readers(job));
         let open = group.length;
         const settle = (n: number) => { open -= n; catchingUp -= n; };
         const reads = group.map(job => ({ ...job, // A finite read of a configured relay gets its whole deadline. A feed moves on and asks again later.
           answerMs: base && !live ? undefined : Math.min(settings.timeoutMs, 10_000),
           settled: (ok: boolean) => {
-            if (ok) { rotation.answer(url, job.filters); answered.add(url); }
+            if (ok) { rotation.answer(url, readers(job)); answered.add(url); }
             settle(1);
           } }));
         output.add(relayJobs(session, reads, 'results').subscribe({
@@ -171,8 +173,7 @@ export function discover(session: Session, query: Query, options: DiscoveryOptio
       do {
         again = false;
         seat();
-        const slots = settings.maxRelays - running.size;
-        if (slots <= 0) continue;
+        const slots = Math.max(0, settings.maxRelays - running.size);
         const group = rotation.next(current.people, current.scoped, slots, current.base, healthy, busy());
         start([...group].flatMap(([url, filters]) => batches(filters, 10).map(fs => ({ url, filters: fs }))), false);
       } while (again && !output.closed);
