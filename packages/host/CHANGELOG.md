@@ -1,5 +1,11 @@
 # @wubl/host
 
+## 0.24.1
+
+### Patch Changes
+
+- [#153](https://github.com/sandwichfarm/wubl/pull/153) [`7af70b5`](https://github.com/sandwichfarm/wubl/commit/7af70b54ad214b0107ffe1ac07f83063627a2bfb) Thanks [@dskvr](https://github.com/dskvr)! - Update kehto to `@kehto/shell` 0.40.0 and `@kehto/runtime` 0.33.0. Devices keep the main-thread runtime placement; kehto's experimental runtime worker isn't used yet because the host can't look up a device's INC endpoint from the main thread in that placement (kehto/web#572).
+
 ## 0.24.0
 
 No changes in this release.

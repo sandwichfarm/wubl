@@ -1,5 +1,15 @@
 # @wubl/studio
 
+## 0.24.1
+
+### Patch Changes
+
+- Updated dependencies [[`7af70b5`](https://github.com/sandwichfarm/wubl/commit/7af70b54ad214b0107ffe1ac07f83063627a2bfb)]:
+  - @wubl/host@0.24.1
+  - @wubl/engine@0.24.1
+  - @wubl/protocol@0.24.1
+  - @wubl/worklet@0.24.1
+
 ## 0.24.0
 
 ### Minor Changes
