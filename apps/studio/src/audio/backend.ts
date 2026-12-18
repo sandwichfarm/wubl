@@ -1,6 +1,8 @@
 import workletUrl from '@wubl/worklet/mixer?worker&url';
 import captureUrl from '@wubl/worklet/capture?worker&url';
 
+import type { OutputInfo, SoundDevices } from './output.ts';
+
 export const SAMPLE_RATE = 48000;
 export const BLOCK = 512;
 
@@ -23,14 +25,20 @@ export type AudioEvent =
   /** Desktop: the engine failed and is starting again (its clock carries on from `frame` once `restarted`). */
   | { t: 'restarting'; message: string }
   | { t: 'restarted'; message: string; driver: string; frame: number }
+  /** Where the sound goes, whenever that changes. */
+  | { t: 'output'; output: OutputInfo }
   | { t: 'error'; message: string };
 
 type Capture = (data: Float32Array, peak: number) => void;
 type Listener = (event: AudioEvent) => void;
 interface Bridge {
-  start(receive: (event: AudioEvent | { t: 'live'; data: Float32Array; peak: number }) => void): Promise<string>;
+  start(receive: (event: AudioEvent | { t: 'live'; data: Float32Array; peak: number }) => void, output?: string | null): Promise<string>;
   send(command: Command): void;
-  input(arm: boolean): Promise<void>;
+  input(arm: boolean, device?: string | null): Promise<void>;
+  /** The sound devices, and choosing the output. Older desktop builds have neither. */
+  devices?(): Promise<SoundDevices>;
+  output?(device: string | null): Promise<void>;
+  unmute?(): Promise<void>;
   /** Start the engine again now (RETRY). Older desktop builds have none. */
   restart?(): Promise<boolean>;
 }
@@ -62,14 +70,46 @@ class WebAudio {
     node.connect(this.ctx.destination);
     node.port.onmessage = e => receive(e.data);
     this.node = node;
+    this.say = output => receive({ t: 'output', output });
+    await this.setOutput(this.output);
+    // The chosen output was unplugged or is back; and a device change can leave the context stopped.
+    navigator.mediaDevices?.addEventListener?.('devicechange', () => {
+      void this.setOutput(this.output);
+      if (this.woken && !this.running) void this.ctx.resume().catch(() => {});
+    });
   }
 
-  async resume() { if (!this.running) await this.ctx.resume(); }
+  private say: (o: OutputInfo) => void = () => {};
+  private woken = false;
+  /** The chosen output (a deviceId), or null for the default. */
+  output: string | null = null;
+  /** AudioContext.setSinkId: Chromium has it. */
+  readonly pickOutput = 'setSinkId' in AudioContext.prototype;
+
+  async devices(): Promise<SoundDevices> {
+    const all = await navigator.mediaDevices.enumerateDevices();
+    const of = (kind: MediaDeviceKind, word: string) => all.filter((d) => d.kind === kind && d.deviceId && d.deviceId !== 'default').map((d, i) => ({ id: d.deviceId, name: d.label || `${word} ${i + 1}` }));
+    return { outputs: of('audiooutput', 'Output'), inputs: of('audioinput', 'Input') };
+  }
+
+  async setOutput(id: string | null): Promise<void> {
+    this.output = id;
+    const ctx = this.ctx as AudioContext & { setSinkId?(id: string): Promise<void>; sinkId?: string };
+    let missing = false;
+    const name = id ? (await this.devices().catch(() => null))?.outputs.find((d) => d.id === id)?.name : undefined;
+    const sink = id && name ? id : '';
+    try { if (ctx.setSinkId && (ctx.sinkId ?? '') !== sink) await ctx.setSinkId(sink); } catch { missing = true; }
+    if (id && !name) missing = true;
+    if (missing) await ctx.setSinkId?.('').catch(() => {});
+    this.say({ id: missing ? '' : sink, name: missing || !name ? 'System default' : name, missing });
+  }
+
+  async resume() { if (!this.running) await this.ctx.resume(); this.woken = true; }
   send(m: Command) {
     if (m.t !== 'horizon') this.node?.port.postMessage(m, m.t === 'blk' ? [m.data.buffer] : []);
   }
 
-  /** Which inputs can be picked (the browser: any; desktop: the system default only). */
+  /** Whether the input can be picked (an older desktop build: the system default only). */
   readonly pickInput = true;
   /** Whether the input can be heard through the outputs while armed. */
   readonly canMonitor = true;
@@ -138,7 +178,7 @@ class DesktopAudio {
         this.latency = (m.delay ?? 0) / SAMPLE_RATE;
       }
       receive(m);
-    });
+    }, this.output);
     this.running = true;
   }
 
@@ -151,9 +191,15 @@ class DesktopAudio {
   /** Start the engine again in place (no reload): false when this build cannot. */
   async restart(): Promise<boolean> { return (await this.bridge.restart?.()) ?? false; }
   send(m: Command) { this.bridge.send(m); }
-  readonly pickInput = false;
+  /** The chosen output (an id from devices()), or null for the system default. */
+  output: string | null = null;
+  async unmute(): Promise<void> { await this.bridge.unmute?.(); }
+  get pickInput() { return !!this.bridge.devices; }
+  get pickOutput() { return !!this.bridge.output; }
+  async devices(): Promise<SoundDevices> { return (await this.bridge.devices?.()) ?? { outputs: [], inputs: [] }; }
+  async setOutput(id: string | null): Promise<void> { this.output = id; await this.bridge.output?.(id); }
   readonly canMonitor = false;
-  async arm(receive: Capture, _device?: string | null) { await this.bridge.input(true); this.capture = receive; }
+  async arm(receive: Capture, device?: string | null) { await this.bridge.input(true, device ?? null); this.capture = receive; }
   monitor(_on: boolean) {}
   disarm() { this.capture = undefined; void this.bridge.input(false).catch(() => {}); }
 }

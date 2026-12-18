@@ -11,6 +11,7 @@
   import { findClip } from '../audio-clips.ts';
   import { SAMPLE_RATE } from '../audio/studio.ts';
   import { peaksOf, pickSample } from './audio-ui.ts';
+  import { inputLabel } from '../audio/output.ts';
   import { inputProblem } from '../audio/input-problem.ts';
   import type { Store } from '../state.svelte.ts';
 
@@ -27,20 +28,17 @@
   const canMonitor = $derived(store.studio.audio.canMonitor);
   const problem = $derived(store.live === 'denied' ? inputProblem(store.liveErrorName, store.liveError, { native, userAgent: navigator.userAgent }) : null);
 
-  // ---------------------------------------------------------------- input devices (browser)
+  // ---------------------------------------------------------------- input devices
 
   let devices = $state.raw<{ id: string; label: string }[]>([]);
   let device = $state<string | null>(null);
   let monitor = $state(false);
   onMount(() => { device = store.studio.inputDevice; monitor = store.studio.monitoring; });
   async function listDevices() {
-    if (!pickInput || !navigator.mediaDevices?.enumerateDevices) return;
-    try {
-      const all = await navigator.mediaDevices.enumerateDevices();
-      devices = all.filter((d) => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default').map((d, i) => ({ id: d.deviceId, label: d.label || `Input ${i + 1}` }));
-    } catch { devices = []; }
+    if (pickInput) devices = (await store.studio.soundDevices()).inputs.map((d) => ({ id: d.id, label: inputLabel(d) }));
   }
-  $effect(() => { if (store.live === 'on') untrack(() => void listDevices()); });
+  // The desktop app lists them at once; a browser names them only once the microphone is allowed.
+  $effect(() => { if (store.live === 'on' || native) untrack(() => void listDevices()); });
   // Through the settings, so the choice is kept for next time (settings/sections/audio.ts).
   function pickDevice(id: string) { device = id || null; settings.set('audio.input', device); }
   function setMonitor(on: boolean) { monitor = on; settings.set('audio.monitoring', on); }

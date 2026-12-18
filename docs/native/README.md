@@ -68,3 +68,23 @@ The last command uses real hardware and plays audio. The test clock exercises th
 [Desktop CI](../../.github/workflows/desktop.yml) runs on PRs, pushes to main and manual dispatch. The first job builds and tests the web studio, hashes the compressed output and passes it to all three native runners. Each packages a host-specific binary, checks the studio tree after archive extraction, runs the app with the test clock, and compares a seeded WAV against the browser result. A successful job uploads the archive, checksum, manifest and screenshots for 14 days.
 
 Use manual dispatch on the reviewed revision to make test candidates. Linux uses a tarball, macOS and Windows use ZIP. [The release workflow](../../.github/workflows/release.yml) calls this workflow for every version and attaches the three archives, their `.sha256` files, the manifests and a combined `SHA256SUMS` to the GitHub release, with a build provenance attestation per archive (see [releasing](../releasing.md)). The macOS application has an ad hoc signature, and none of the builds are publisher-signed or notarized, so they ship as previews: the release notes and the README say how to check the checksum and open an unsigned app. Before signed distribution, sign the helper and GUI, notarize on macOS, and test hardware I/O and first launch on clean systems. To roll back a candidate, retrieve or rebuild the previous revision, preserve the profile, and check a copy of the saved project with it.
+
+## Sound devices
+
+`wubl-audio` owns the output on a thread of its own (`audio/src/device.rs`). The mixer outlives the stream, so opening
+another device keeps the gains, the queued blocks and the clock, in the same process.
+
+- **Choice.** SETTINGS › Audio & recording has the output and the record input. The engine lists devices in a run of
+  its own (`--list-devices`), plays to `--output ID`, and changes on an `output` command. Ids are hashes of the
+  system's ids, because a Bluetooth headset's is its hardware address.
+- **Following the system.** With SYSTEM DEFAULT, the output is opened again when the default device or its format
+  changes (macOS and Windows; on Linux the sound server's "default" follows by itself). A chosen device that is gone
+  falls back to the default and says so. On macOS and Windows it is taken up again when it returns.
+- **A stopped stream** is opened again after 2 s. The bridge still restarts the process after 4 s without a clock.
+- **No device at all:** the clock runs on in silence, with a NO SOUND OUTPUT banner, until one appears.
+- **No sound, but everything runs:** the status bar names the output. A sure problem is one word with one button
+  (MUTED · UNMUTE, MISSING · USE DEFAULT). TEST SOUND plays past every track and the master and asks "Heard it?"; NO
+  names the one likeliest cause, such as an app that captures other apps' sound. macOS does not say *whose* sound such
+  an app takes, so that is never shown unasked. `audio.log` in the profile folder records each change of output.
+
+Hidden test runs (`WUBL_TEST_HIDDEN=1`) never reach the system keystore, so they cannot ask for a Keychain password.

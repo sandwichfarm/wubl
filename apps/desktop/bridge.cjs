@@ -1,10 +1,12 @@
-const { spawn } = require('node:child_process');
+const { spawn, execFile } = require('node:child_process');
 
 // Mixer rings by capacity: 32 tracks, 8 returns, the master chain (apps/desktop/audio/src/mixer.rs RINGS,
 // @wubl/engine mix.ts RINGS).
 const RINGS = 41;
 const frame = n => Number.isSafeInteger(n) && n >= 0;
 const gain = n => Number.isFinite(n) && Math.abs(n) <= 64;
+/** A device as the engine names it (`--list-devices`), or null for the system default. */
+const deviceId = id => id === null || (typeof id === 'string' && /^[\w-]{1,64}$/.test(id));
 function control(m) {
   const body = Buffer.from(JSON.stringify(m));
   const packet = Buffer.alloc(body.length + 5);
@@ -51,8 +53,8 @@ function encode(m) {
 }
 
 // `onClock(frame)` sees every clock the process sends, before the renderer's back-pressure below holds any back.
-function engine(binary, simulated, deliver, { startFrame = 0, onClock } = {}) {
-  const args = [...(simulated ? ['--test-clock'] : []), ...(startFrame > 0 ? ['--start-frame', String(startFrame)] : [])];
+function engine(binary, simulated, deliver, { startFrame = 0, output = null, onClock } = {}) {
+  const args = [...(simulated ? ['--test-clock'] : []), ...(startFrame > 0 ? ['--start-frame', String(startFrame)] : []), ...(output ? ['--output', output] : [])];
   const child = spawn(binary, args, { windowsHide:true,stdio:['pipe','pipe','pipe'] });
   // Its stderr still reaches the terminal, and the last of it goes with a failure into the audio log.
   let stderr = '';
@@ -165,12 +167,15 @@ function engine(binary, simulated, deliver, { startFrame = 0, onClock } = {}) {
       else blocked = false;
     },
     send(m) { write(encode(m)); },
+    /** Play to this device from now on (null: the system default). The engine answers with an `output` event. */
+    output(device) { write(control({t:'output',device})); },
+    unmute() { write(control({t:'unmute'})); },
     // One request at a time, in order: a disarm sent while an arm is still opening the device waits for it.
-    input(arm) {
+    input(arm, device = null) {
       const run = async () => {
         if (stopped) throw new Error('Audio input unavailable');
         const req = pendingInput = Promise.withResolvers();
-        write(control({t:'input',arm}));
+        write(control({t:'input',arm,device}));
         try {
           if (arm !== await req.promise) throw new Error('Microphone unavailable');
         } finally { if (pendingInput === req) pendingInput = undefined; }
@@ -197,9 +202,9 @@ const kib = bytes => Math.round(bytes / 1024);
  * Before this, one failure left the studio silent until the page was reloaded: every launch queued and never
  * started, on every project. `log(line)` records each failure, with the end of the process's stderr.
  */
-function supervise(binary, simulated, deliver, { log = () => {}, restarts = 3, windowMs = 60000, stallMs = 4000 } = {}) {
+function supervise(binary, simulated, deliver, { log = () => {}, output = null, restarts = 3, windowMs = 60000, stallMs = 4000 } = {}) {
   let current, stopped = false, frame = 0, lastClock = 0, started = false, recent = [], lastTick = Date.now();
-  let resumed = 0, logged = { dropped: 0, at: 0 };
+  let resumed = 0, logged = { dropped: 0, at: 0 }, lastOutput = '';
   const watchdog = setInterval(() => {
     const now = Date.now(), late = now - lastTick > 1500;
     lastTick = now;
@@ -226,13 +231,22 @@ function supervise(binary, simulated, deliver, { log = () => {}, restarts = 3, w
     const e = engine(binary, simulated, ev => {
       if (e !== current) return;
       if (ev.t === 'error') { failed(e, ev.message); return; }
+      if (ev.t === 'output') logOutput(ev.output);
       deliver(ev);
-    }, { startFrame, onClock: f => { if (e === current) { frame = Math.max(frame, f); lastClock = Date.now(); } } });
+    }, { startFrame, output, onClock: f => { if (e === current) { frame = Math.max(frame, f); lastClock = Date.now(); } } });
     current = e;
     lastClock = Date.now();
     logged = { dropped: 0, at: 0 };
     e.ready.catch(() => {});
     return e;
+  }
+
+  // Where the sound goes, each time that changes: the first thing to know about a report of silence.
+  function logOutput(o) {
+    const line = o.id === null ? `no output device (${o.error ?? 'none found'}): running in silence`
+      : `output: ${o.name} (${o.rate} Hz, ${o.channels} ch)${o.missing ? `, the system default: the chosen device is not available${o.error ? ` (${o.error})` : ''}` : ''}${o.muted ? ', muted by the system' : ''}${o.capture ? `, may be captured by ${o.capture}` : ''}`;
+    if (line !== lastOutput) log(line);
+    lastOutput = line;
   }
 
   function failed(e, message) {
@@ -260,6 +274,7 @@ function supervise(binary, simulated, deliver, { log = () => {}, restarts = 3, w
     const e = spawnOne(from);
     e.ready.then(driver => {
       if (e !== current || stopped) return;
+      started = true;
       log(`audio restarted at frame ${from} (${driver})`);
       deliver({ t:'restarted', message, driver, frame: from });
     }, () => {});
@@ -273,10 +288,13 @@ function supervise(binary, simulated, deliver, { log = () => {}, restarts = 3, w
     stop() { stopped = true; clearInterval(watchdog); current?.stop(); current = undefined; },
     acknowledge() { current?.acknowledge(); },
     send(m) { current?.send(m); },
-    input(arm) { return current ? current.input(arm) : Promise.reject(new Error('Audio input unavailable')); },
-    /** RETRY: start the engine again now, whatever state it is in, with a fresh failure budget. */
+    input(arm, device = null) { return current ? current.input(arm, device) : Promise.reject(new Error('Audio input unavailable')); },
+    /** Choose the output (null: the system default). Kept for the next start of the process too. */
+    output(device) { output = device; current?.output(device); },
+    unmute() { current?.unmute(); },
+    /** RETRY: start the engine again now, whatever state it is in (it may never have started), with a fresh failure budget. */
     restart() {
-      if (stopped || !started) return false;
+      if (stopped) return false;
       recent = [];
       const old = current;
       current = undefined;
@@ -288,4 +306,14 @@ function supervise(binary, simulated, deliver, { log = () => {}, restarts = 3, w
   };
 }
 
-module.exports = { engine, encode, supervise };
+/** The sound devices: { outputs, inputs }, each [{ id, name, bluetooth, default }]. A run of its own, beside the one that plays. */
+function devices(binary, simulated) {
+  return new Promise((resolve, reject) => {
+    execFile(binary, ['--list-devices', ...(simulated ? ['--test-clock'] : [])], { windowsHide:true, timeout:10000, maxBuffer:1 << 20 }, (e, stdout) => {
+      if (e) { reject(new Error('The sound devices could not be listed')); return; }
+      try { resolve(JSON.parse(stdout.trim().split('\n').at(-1))); } catch (err) { reject(err); }
+    });
+  });
+}
+
+module.exports = { engine, encode, supervise, devices, deviceId };

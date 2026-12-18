@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { Store } from '../state.svelte.ts';
+  import { openSettings } from '../settings/live.svelte.ts';
+  import { readOutput } from '../audio/output.ts';
   import { publishing } from '../nostr/publishing.svelte.ts';
   let recovering = $state(false);
   let { store, hint }: { store: Store; hint: string } = $props();
@@ -7,6 +9,7 @@
   const mss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const NAMES = { left: 'BROWSER', centre: 'CENTRE', bottom: 'EDITOR', right: 'SIDEBAR' } as const;
   const chip = $derived(publishing.chip);
+  const out = $derived(readOutput(store.audioOutput));
   // ⌘⇧U (the publish queue drawer) is App's, with ⌘⇧P and ⌘⇧D: see nostrChord in keys.ts.
 </script>
 
@@ -27,6 +30,9 @@
     <b class="y" data-audio-restarting title={`The audio engine stopped (${store.audioRestarting}) and is starting again`}>AUDIO RESTARTING…</b>
   {:else if store.studio.audio.native}
     <b class="g" title={store.studio.audio.driver}>{store.audioRunning ? store.studio.audio.driver === 'simulated' ? 'TEST CLOCK' : 'NATIVE' : 'STARTING'}</b>
+  {/if}
+  {#if store.audioOutput && store.studio.audio.pickOutput && !store.audioError}
+    <button class="outdev" class:y={!!out.alert} data-audio-output data-setting="audio.output" title={[`Sound goes to ${out.line}`, 'Click to choose the output'].join('\n')} onclick={() => openSettings('audio.output')}>{out.alert ? `${out.alert} · ` : ''}{store.audioOutput.name || 'SETTINGS'}</button>
   {/if}
   {#if publishing.queue.jobs.length}
     <button class="pub" class:sig={chip.signing > 0} class:on={publishing.queueOpen} data-nostr-queue-chip aria-expanded={publishing.queueOpen}
@@ -51,6 +57,8 @@
   b.y { color: var(--yellow); }
   b.p { color: var(--pink); }
   button { border: 1px solid var(--line2); border-radius: 2px; background: transparent; color: var(--text); padding: 0 4px; font: 700 9px var(--mono); }
+  .outdev { max-width: 260px; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
+  button.y { color: var(--yellow); border-color: var(--yellow); }
   .in { color: var(--pink); font-weight: 800; }
   .go { color: var(--orange); font-weight: 800; }
   .in.armed { font-weight: 700; }

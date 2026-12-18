@@ -1,12 +1,20 @@
-import { choice, defineSection, device, toggle } from '../types.ts';
+import { action, choice, defineSection, device, toggle } from '../types.ts';
 
 /** Recording and playback preferences. They used to reset on every reload; now they are kept. */
 export const AUDIO = defineSection({
   id: 'audio', title: 'Audio & recording', order: 10,
   help: 'how takes start and what you hear while recording',
   settings: {
+    output: device({
+      label: 'Output', help: 'where wubl plays; SYSTEM DEFAULT follows the system when you change it there',
+      default: null, none: 'SYSTEM DEFAULT', agent: 'read', context: 'status bar', keywords: ['speakers', 'headphones', 'headset', 'bluetooth', 'sound', 'device', 'silence'],
+    }),
+    sound_check: action({
+      label: 'Sound check', help: 'four clicks straight to the output, past every track and the master',
+      button: 'TEST SOUND', keywords: ['no sound', 'silence', 'mute', 'volume', 'loopback', 'output'],
+    }),
     input: device({
-      label: 'Record input', help: 'the input the RECORD view arms (browser only; the desktop app uses the system input)',
+      label: 'Record input', help: 'the input the RECORD view arms',
       default: null, none: 'DEFAULT', agent: 'read', context: 'RECORD view', keywords: ['microphone', 'mic', 'interface'],
     }),
     monitoring: toggle({

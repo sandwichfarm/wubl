@@ -1,12 +1,17 @@
 const { app, BrowserWindow, Menu, ipcMain, dialog, systemPreferences, clipboard, shell, net, safeStorage } = require('electron');
 const { join } = require('node:path');
 const { serve } = require('./server.cjs');
-const { supervise } = require('./bridge.cjs');
+const { supervise, devices, deviceId } = require('./bridge.cjs');
 const { mcpEndpoint } = require('./mcp.cjs');
 const { chatgptHost } = require('./chatgpt.cjs');
 const { keystore } = require('./keystore.cjs');
 
 const testClock = process.env.WUBL_TEST_CLOCK === '1';
+// A hidden test run must never reach the person's own keystore: on macOS each freshly built app would make the system
+// ask for the Keychain password. The studio sees no keystore, and Chromium's own use of it is mocked.
+const hiddenTest = process.env.WUBL_TEST_HIDDEN === '1';
+if (hiddenTest) app.commandLine.appendSwitch('use-mock-keychain');
+const osKeystore = hiddenTest ? { isEncryptionAvailable: () => false } : safeStorage;
 const profile = app.getPath('userData');
 let win, server, audio, mcp, chatgpt;
 const calls = new Map();
@@ -37,7 +42,7 @@ async function open() {
   server = await serve(join(__dirname, 'studio'), profile);
   const url = server.origin + '/';
   win = new BrowserWindow({
-    show:process.env.WUBL_TEST_HIDDEN !== '1',
+    show:!hiddenTest,
     title:'wubl',icon:join(__dirname,'icon.png'),width:1440,height:900,useContentSize:true,backgroundColor:'#0a0a0c',autoHideMenuBar:true,
     webPreferences:{
       preload:join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false,
@@ -60,22 +65,31 @@ async function open() {
   contents.on('render-process-gone',stop);
   win.on('closed',() => { stop(); app.quit(); });
 
-  ipcMain.handle('audio:start',e => {
-    if (!trusted(e) || audio) throw new Error('Invalid audio session');
-    const binary = join(process.resourcesPath, process.platform === 'win32' ? 'wubl-audio.exe' : 'wubl-audio');
+  const binary = join(process.resourcesPath, process.platform === 'win32' ? 'wubl-audio.exe' : 'wubl-audio');
+  ipcMain.handle('audio:start',(e,output = null) => {
+    if (!trusted(e) || audio || !deviceId(output)) throw new Error('Invalid audio session');
     audio = supervise(binary,testClock,event => {
       if (!contents.isDestroyed() && contents.getURL() === url) contents.send('audio:event',event);
-    },{log:audioLog});
+    },{log:audioLog,output});
     return audio.ready;
   });
   ipcMain.handle('audio:restart',e => {
     if (!trusted(e) || !audio) throw new Error('Invalid audio session');
     return audio.restart();
   });
+  ipcMain.handle('audio:devices',e => {
+    if (!trusted(e)) throw new Error('Invalid audio session');
+    return devices(binary,testClock);
+  });
+  ipcMain.handle('audio:output',(e,device) => {
+    if (!trusted(e) || !audio || !deviceId(device)) throw new Error('Invalid output device');
+    audio.output(device);
+  });
+  ipcMain.handle('audio:unmute',e => { if (!trusted(e) || !audio) throw new Error('Invalid audio session'); audio.unmute(); });
   ipcMain.on('audio:command',(e,m) => { if (trusted(e)) audio?.send(m); });
   ipcMain.on('audio:ack',e => { if (trusted(e)) audio?.acknowledge(); });
-  ipcMain.handle('audio:input',async(e,arm) => {
-    if (!trusted(e) || !audio || typeof arm !== 'boolean') throw new Error('Invalid input request');
+  ipcMain.handle('audio:input',async(e,arm,device = null) => {
+    if (!trusted(e) || !audio || typeof arm !== 'boolean' || !deviceId(device)) throw new Error('Invalid input request');
     const session = audio;
     if (arm) {
       const choice = await dialog.showMessageBox(win,{message:'Use the microphone for recording takes and live sidechains?',buttons:['Cancel','Enable input'],cancelId:0,defaultId:0});
@@ -84,7 +98,7 @@ async function open() {
         throw new Error('Microphone permission denied');
     }
     if (session !== audio || !trusted(e)) throw new Error('Session closed');
-    await session.input(arm);
+    await session.input(arm,device);
   });
   // Connect an agent: the local MCP endpoint relays each tool call to this window and waits for its answer.
   const failCalls = reason => { for (const [, p] of calls) p.reject(new Error(reason)); calls.clear(); };
@@ -117,7 +131,7 @@ async function open() {
   });
   // The system keystore (keystore.cjs) seals the studio's vault key, which seals every secret the studio keeps. The key
   // leaves the main process only to this window. `legacy`: nostr keys from before, for the studio to move over.
-  const keys = keystore({dir:join(profile,'keystore'),legacyDir:join(profile,'nostr-keys')},safeStorage);
+  const keys = keystore({dir:join(profile,'keystore'),legacyDir:join(profile,'nostr-keys')},osKeystore);
   const ks = (name,fn) => ipcMain.handle(`keystore:${name}`,(e,...a) => { if (!trusted(e)) throw new Error('Invalid keystore request'); return fn(...a); });
   ks('available',() => keys.available());
   ks('save',key => keys.save(key));

@@ -3,17 +3,24 @@ const { contextBridge, ipcRenderer } = require('electron');
 if (process.isMainFrame) {
   let subscribed = false;
   contextBridge.exposeInMainWorld('wublAudio', {
-    start(receive) {
+    /** `output`: the kept output device's id, or null for the system default. */
+    start(receive, output = null) {
       if (subscribed) throw new Error('Audio already started');
       subscribed = true;
       ipcRenderer.on('audio:event', (_event, data) => {
         try { receive(data); }
         finally { if (data.t === 'clock') ipcRenderer.send('audio:ack'); }
       });
-      return ipcRenderer.invoke('audio:start');
+      return ipcRenderer.invoke('audio:start',output);
     },
     send(message) { ipcRenderer.send('audio:command',message); },
-    input(arm) { return ipcRenderer.invoke('audio:input',arm); },
+    input(arm, device = null) { return ipcRenderer.invoke('audio:input',arm,device); },
+    /** The sound devices there are: { outputs, inputs }. */
+    devices() { return ipcRenderer.invoke('audio:devices'); },
+    /** Play to this output (null: the system default). An `output` event says where the sound goes then. */
+    /** Lift the system's mute from the output that plays. */
+    unmute() { return ipcRenderer.invoke('audio:unmute'); },
+    output(device) { return ipcRenderer.invoke('audio:output',device); },
     /** Start the audio engine again now (RETRY): resolves to whether a restart began. */
     restart() { return ipcRenderer.invoke('audio:restart'); },
   });

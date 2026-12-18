@@ -12,6 +12,7 @@
  */
 import { chainInstrument, MAX_TRACKS } from '@wubl/engine';
 import type { ModuleHealth } from '../audio/studio.ts';
+import { readOutput, unheard } from '../audio/output.ts';
 import { toDb } from '../audio/levels.ts';
 import type { Store } from '../state.svelte.ts';
 import { bool, intIn, numIn, obj, oneOf, opt, ToolError, type AgentTool } from './args.ts';
@@ -56,7 +57,7 @@ export const HEALTH_TOOLS: readonly AgentTool[] = [
           : studio.audioRestarting ? { engine: 'restarting', engine_error: studio.audioRestarting }
           : { engine: 'running', ...(studio.audioRestarts ? { engine_restarts: studio.audioRestarts } : {}) };
         return {
-          audio: { ...engine, xruns_total: x.total, xruns_per_second: x.per_second, pattern: x.pattern, ...(x.starving.length ? { starving: x.starving } : {}), reading: x.reading, block_budget_ms: x.budget_ms, modules_ms_per_block: x.modules_ms, horizon_ms: x.horizon_ms, ...(x.slowest.length ? { slowest: x.slowest } : {}) },
+          audio: { ...engine, ...(studio.output ? { output: readOutput(studio.output).line, ...(readOutput(studio.output).alert ? { output_alert: readOutput(studio.output).alert } : {}), if_unheard: unheard(studio.output) } : {}), xruns_total: x.total, xruns_per_second: x.per_second, pattern: x.pattern, ...(x.starving.length ? { starving: x.starving } : {}), reading: x.reading, block_budget_ms: x.budget_ms, modules_ms_per_block: x.modules_ms, horizon_ms: x.horizon_ms, ...(x.slowest.length ? { slowest: x.slowest } : {}) },
           modules: all.map(healthOut), ...(recent().length ? { recent: recent() } : {}),
           summary: (x.per_second > 0 ? `playback is not keeping up: ${x.per_second} XRUNs/s (${x.pattern}). ` : '') + (bad.length ? `${bad.length} of ${all.length} not running: ${bad.map((h) => `${h.title} (${where(h)}: ${h.state})`).join(', ')}` : all.some((h) => h.state === 'idle') ? 'all loaded; audio is off, so whether they answer cannot be told' : `all ${all.length} running`),
           ...(bad.some((h) => h.state === 'stopped' || h.state === 'not answering') ? { next: 'module_health recover' } : {}),

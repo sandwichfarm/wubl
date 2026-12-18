@@ -15,6 +15,7 @@ import { checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, 
 import { validTorusAction, type TorusSnapshot, type TorusAction } from '@wubl/device-torus/performance';
 import { acceptReport, barBeat, PerformanceLog, type KeptEntry } from './reports.ts';
 import { audioBackend, SAMPLE_RATE, BLOCK, type AudioEvent } from './backend.ts';
+import type { OutputInfo, SoundDevices } from './output.ts';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import { QuietPeriods } from './quiet.ts';
 import type { Driver } from '../bench/driver.ts';
@@ -207,6 +208,8 @@ export class Studio {
   audioRestarting = '';
   /** Times the audio engine was restarted after a failure, this session. */
   audioRestarts = 0;
+  /** Where the sound goes now (readOutput puts it in words), or null before the engine said. */
+  output: OutputInfo | null = null;
   onMidi?: (note: number, velocity: number, frame: number) => void;
   midiInputs = 0;
   private readonly quiet = new QuietPeriods((until, reset) => this.audio.send({ t: 'quiet', until, reset }));
@@ -522,6 +525,7 @@ export class Studio {
       this.emit();
       return;
     }
+    if (m.t === 'output') { this.output = m.output; this.emit(); return; }
     if (m.t === 'ports') { this.midiInputs = m.count; this.emit(); return; }
     if (m.t === 'midi') {
       if (!this.exporting) this.onMidi?.(m.note, m.velocity, Math.max(0, m.frame - Math.round(this.audio.latency * SAMPLE_RATE)));
@@ -1608,7 +1612,22 @@ export class Studio {
   /** The last ~11 s of input as one peak per chunk (a ring; `scopeAt` is the next write), for the RECORD view. */
   readonly scope = new Float32Array(1024);
   scopeAt = 0;
-  /** The input device to arm (a deviceId), or null for the default. Browser only. */
+  /** The chosen output, or null for the system default. Kept by the settings (`audio.output`), set before start. */
+  get outputDevice(): string | null { return this.audio.output; }
+  set outputDevice(id: string | null) { this.audio.output = id; }
+  setOutputDevice(id: string | null): Promise<void> { return this.audio.setOutput(id); }
+  /** Lift the system's mute from the output (desktop, macOS). Only on the person's click. */
+  async unmuteOutput(): Promise<void> { if ('unmute' in this.audio) await this.audio.unmute(); }
+  soundDevices(): Promise<SoundDevices> { return this.audio.devices().catch(() => ({ outputs: [], inputs: [] })); }
+
+  /** Four clicks straight to the output, past every track, fader and the master: heard, the way out works. */
+  async testSound(): Promise<void> {
+    await this.audio.resume();
+    const at = this.audibleFrame + this.leadFrames;
+    for (let i = 0; i < 4; i++) this.audio.send({ t: 'click', at: at + i * SAMPLE_RATE / 4, accent: i === 0 });
+  }
+
+  /** The input device to arm (an id from soundDevices), or null for the default. */
   inputDevice: string | null = null;
   /** Hear the input through the outputs while armed. Browser only. */
   monitoring = false;

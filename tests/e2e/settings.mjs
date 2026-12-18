@@ -166,6 +166,18 @@ try {
   const after = await ev(() => ({ met: window.__wubl.metronome, count: window.__wubl.recordSetup.countIn, horizon: window.__wubl.studio.horizonLock, oct: window.__wubl.octave }));
   check('metronome, count-in, horizon and octave survive a reload', after.met === true && after.count === 2 && after.horizon === 150 && after.oct === 6, JSON.stringify(after));
 
+  // The sound check asks, and its answers hand the keyboard back: the pressed button is gone, Escape still closes.
+  for (const answer of ['YES', 'NO']) {
+    await page.evaluate(() => window.__wubl.openSettings?.('audio.sound_check'));
+    if (!(await page.locator('[data-settings]').count())) await page.keyboard.press('ControlOrMeta+,');
+    const sound = page.locator('[data-setting-row="audio.sound_check"]');
+    await sound.locator('button', { hasText: 'TEST SOUND' }).click();
+    await sound.locator('button', { hasText: answer }).click();
+    const said = await sound.locator('[data-setting-prompt]').allTextContents();
+    check(`sound check, ${answer}: ${answer === 'YES' ? 'nothing more is said' : 'one cause'}`, said.length === (answer === 'YES' ? 0 : 1), said.join('|'));
+    await page.keyboard.press('Escape');
+    check(`Escape closes SETTINGS after ${answer}`, (await page.locator('[data-settings]').count()) === 0);
+  }
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await browser.close();
 } catch (e) {

@@ -575,6 +575,10 @@
       <span><b>AUDIO IS OFF</b> · nothing plays until it runs again · {store.audioError}</span>
       <button onclick={() => void store.studio.restartAudio()}>RETRY</button>
     </div>
+  {:else if store.audioOutput?.id === null}
+    <div class="audio-off mono" role="alert" data-no-output-banner>
+      <span><b>NO SOUND OUTPUT</b> · the song runs, but there is no device to hear it on · connect one and it plays there</span>
+    </div>
   {/if}
   {#if !audioOn && !store.audioRunning && !store.audioError}
     <button class="wake" onclick={wake}>

@@ -2,7 +2,7 @@
 use crossbeam_queue::ArrayQueue;
 use serde::Deserialize;
 use std::sync::{
-    atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
+    atomic::{AtomicU64, Ordering::Relaxed},
     Arc,
 };
 
@@ -76,6 +76,15 @@ pub enum Command {
     Flush,
     Input {
         arm: bool,
+        /// An input's id, or the system default.
+        #[serde(default)]
+        device: Option<String>,
+    },
+    /// The person asked to hear the output: lift the system's mute, or a volume of 0.
+    Unmute,
+    Output {
+        /// An output's id, or the system default.
+        device: Option<String>,
     },
 }
 
@@ -135,8 +144,6 @@ pub struct Pipes {
     pub dropped: AtomicU64,
     pub lost: AtomicU64,
     pub frame: AtomicU64,
-    pub failed: AtomicBool,
-    pub mic_failed: AtomicBool,
 }
 impl Pipes {
     #[cfg(test)]
@@ -157,8 +164,6 @@ impl Pipes {
             dropped: AtomicU64::new(0),
             lost: AtomicU64::new(0),
             frame: AtomicU64::new(aligned(frame)),
-            failed: AtomicBool::new(false),
-            mic_failed: AtomicBool::new(false),
         })
     }
     /// Queue a command for the callback. Never fails: state replaces state, and a full event queue loses the event.
@@ -298,7 +303,7 @@ impl Mixer {
                 self.current = [0.; 2];
             }
             Command::Horizon { ms } => self.lock = ms.map(|v| v.clamp(1, 150)),
-            Command::Input { .. } => {} // handled outside the callback
+            Command::Input { .. } | Command::Output { .. } | Command::Unmute => {} // handled outside the callback
         }
     }
 
