@@ -641,6 +641,9 @@ importers:
 
   packages/nostr:
     dependencies:
+      '@hashtree/core':
+        specifier: 0.4.6
+        version: 0.4.6
       '@noble/hashes':
         specifier: ^2.4.0
         version: 2.4.0
@@ -1288,6 +1291,9 @@ packages:
   '@fontsource/space-grotesk@5.3.0':
     resolution: {integrity: sha512-ksnGizDPXIDuvqcTYTSrmZ+evx9sDlS8rp7+42BQ7wU+spt3twEoXfbJz672C+5CLg6VeUQwRy5RXshWb67LcQ==}
 
+  '@hashtree/core@0.4.6':
+    resolution: {integrity: sha512-GUu4XEePoCdS6k/oZsduUylp2cFtoiob270/sYCXXX5WjGCVE3IEvkzlv8S67IK2UAjrX8vtb3buH3z4vo0wxw==}
+
   '@iconify-json/simple-icons@1.2.107':
     resolution: {integrity: sha512-rSewGYyWwItIp+wn9sUC6V4ILwwkOxYaVVrw3Tn/oL3R1OuQUEvgyY7Tu9B9sJCBwq2b2yogbyJ7xaxa7EFXFA==}
 
@@ -1350,6 +1356,10 @@ packages:
   '@manypkg/tools@2.1.2':
     resolution: {integrity: sha512-6QEf6yqFbETdwGITKq57aYoPfX/3K8XFNwsAlx0C1M7o8cb79sv1M3w+tWuWvIcSbNqrLF7OD7YpZMVVz335hQ==}
     engines: {node: '>=20.0.0'}
+
+  '@msgpack/msgpack@3.1.3':
+    resolution: {integrity: sha512-47XIizs9XZXvuJgoaJUIE2lFoID8ugvc0jzSHP+Ptfk8nTbnR8g788wv48N03Kx0UkAv559HWRQ3yzOgzlRNUA==}
+    engines: {node: '>= 18'}
 
   '@napplet/conformance-cli@0.7.9':
     resolution: {integrity: sha512-DA3298MYlpDJ3GKVKYz+6TJ/IMJgcEsfdV4krrEgywyeVT3E2nneb7OKNWMA7ulFd38YeE4sOdMb2kpA26xXjg==}
@@ -3624,6 +3634,12 @@ snapshots:
 
   '@fontsource/space-grotesk@5.3.0': {}
 
+  '@hashtree/core@0.4.6':
+    dependencies:
+      '@msgpack/msgpack': 3.1.3
+      '@noble/hashes': 2.4.0
+      '@scure/base': 2.5.1
+
   '@iconify-json/simple-icons@1.2.107':
     dependencies:
       '@iconify/types': 2.0.0
@@ -3694,6 +3710,8 @@ snapshots:
       jju: 1.4.0
       tinyglobby: 0.2.17
       yaml: 2.9.1
+
+  '@msgpack/msgpack@3.1.3': {}
 
   '@napplet/conformance-cli@0.7.9(json-schema-to-ts@3.1.1)(nostr-wasm@0.1.0)(typescript@6.0.3)':
     dependencies:

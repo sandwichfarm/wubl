@@ -235,6 +235,32 @@ export function readLocator(t: string[]): Locator | undefined {
 }
 export const readLocators = (e: UnsignedEvent) => e.tags.map(readLocator).filter(l => l !== undefined);
 
+/** A `via hashtree` tag. Its blobs are on Blossom servers, so it is not a transport of its own (see hashtree.ts). */
+export interface TreeRef {
+  root: string;
+  encrypted: boolean;
+  /** False when the profile version or the encryption is not one this client reads. */
+  supported: boolean;
+  files?: number;
+  bytes?: number;
+}
+export function treeTag({ root, encrypted, files, bytes }: Omit<TreeRef, 'supported'>): string[] {
+  check(isHash(root) && !(encrypted && (files !== undefined || bytes !== undefined)), 'Invalid tree');
+  return ['via', 'hashtree', `blossom:${root}.bdir`, 'v 1', ...(encrypted ? ['enc rnd-v1'] : []),
+    ...(files === undefined ? [] : ['files ' + files]), ...(bytes === undefined ? [] : ['bytes ' + bytes])];
+}
+/** The first readable tree of an event. A malformed tag is skipped like any unknown locator. */
+export function readTreeRef(e: Pick<UnsignedEvent, 'tags'>): TreeRef | undefined {
+  for (const [name, transport, uri, ...params] of e.tags) {
+    const root = name === 'via' && transport === 'hashtree' && /^blossom:([0-9a-f]{64})\.bdir$/.exec(uri ?? '')?.[1];
+    if (!root) continue;
+    const get = (k: string) => params.find(p => p.startsWith(k + ' '))?.slice(k.length + 1);
+    const count = (k: string) => { const v = get(k); return v && /^[1-9]\d{0,14}$/.test(v) ? { [k]: Number(v) } : {}; };
+    const enc = get('enc');
+    return { root, encrypted: enc !== undefined, supported: get('v') === '1' && (enc === undefined || enc === 'rnd-v1'), ...count('files'), ...count('bytes') };
+  }
+}
+
 /** An index is itself just a file. Never expand one before its signed hash and size match. */
 export function readPackIndex(ref: FileRef, data: Uint8Array): FileRef[] {
   check(ref.role === 'index' && data.length <= 8 * 1024 * 1024 && verifyFile(ref, data), 'Invalid pack index');
