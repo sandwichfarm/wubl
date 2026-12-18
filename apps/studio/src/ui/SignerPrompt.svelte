@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * The signer prompt (Signer artboard): A asks once for a whole publish job (batch), B follows a signer on the
-   * phone while it answers, C unlocks a key kept on this device behind a passphrase. A per-event review (ONE BY ONE,
+   * phone while it answers, C unlocks a key kept on this device behind a passphrase (its own, or the keys passphrase). A per-event review (ONE BY ONE,
    * or an upload permit outside a batch) uses the same window. While the transport plays or records a new prompt
    * waits as a toast and never takes focus; SIGN on the toast opens it.
    */
@@ -137,11 +137,14 @@
           <button class="go" onclick={() => { void later(); openSignIn(); }} data-nostr-signin-open>SIGN IN</button>
           <button class="btn" onclick={later} data-nostr-later>LATER</button>
         </div>
+      {:else if account.lockedBy === 'keystore'}
+        <p class="lede" data-nostr-keystore-unavailable>This computer's keystore did not give the key, so nothing can be signed. See AGENT › KEYS. The job waits in the queue.</p>
+        <button class="btn" onclick={later} data-nostr-later>LATER</button>
       {:else}
-        <span class="lb">Key on this device, no keystore (fallback)</span>
-        <p class="lede">Your key is kept encrypted (ncryptsec). It stays unlocked until the studio closes.</p>
+        <span class="lb">{account.lockedBy === 'keys' ? 'Key on this computer, no system keystore' : 'Key on this device, no keystore (fallback)'}</span>
+        <p class="lede">{account.lockedBy === 'keys' ? 'Your key is kept encrypted with your other keys. One passphrase unlocks them all, until the studio closes.' : 'Your key is kept encrypted (ncryptsec). It stays unlocked until the studio closes.'}</p>
         <form class="unlock" onsubmit={(e) => { e.preventDefault(); void unlockAndSign(); }}>
-          <label class="lb" for="nostr-sign-unlock">Passphrase</label>
+          <label class="lb" for="nostr-sign-unlock">{account.lockedBy === 'keys' ? 'Keys passphrase' : 'Passphrase'}</label>
           <input id="nostr-sign-unlock" type="password" autocomplete="current-password" bind:value={passphrase} data-nostr-unlock-input />
           <button class="go" type="submit" disabled={!passphrase || working} data-nostr-unlock>UNLOCK AND SIGN {count}</button>
         </form>

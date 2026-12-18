@@ -5,8 +5,10 @@ import { nsecEncode } from 'nostr-tools/nip19';
 import { encrypt } from 'nostr-tools/nip49';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import {
-  KEY_ADAPTER, KeystoreAccount, adapterIds, adaptersFor, createSession, hasStoredSession, keyMode, readSecret, type KeyStore,
+  KEY_ADAPTER, KeystoreAccount, adapterIds, adaptersFor, createSession, hasStoredSession, keyMode, moveToVault, readSecret, type KeyStore,
 } from '../src/nostr/signin.ts';
+import { Vault, type SystemKeystore, type VaultFile } from '../src/agent/vault.ts';
+import { vaultKeys } from '../src/secrets.ts';
 
 // These tests never reach the network: any socket or request fails the test.
 beforeAll(() => {
@@ -14,15 +16,25 @@ beforeAll(() => {
   vi.stubGlobal('fetch', (url: unknown) => { throw new Error(`network: ${String(url)}`); });
 });
 
-function fakeKeys(available: boolean | Error = true) {
-  const files = new Map<string, string>();
-  const keys: KeyStore = {
-    available: async () => { if (available instanceof Error) throw available; return available; },
-    save: async (pk, hex) => { files.set(pk, hex); return true; },
-    open: async pk => files.get(pk) ?? null,
-    remove: async pk => files.delete(pk),
+// Small Argon2 parameters keep the tests fast; the studio uses 64 MiB, 3 passes.
+const FAST = { m: 256, t: 1, p: 1 };
+
+/** The studio's vault and its nostr key store. `keystore: true` is a desktop with a system keystore (nothing to type). */
+async function fakeKeys(keystore = true) {
+  let file: VaultFile | null = null;
+  let kept: string | null = null;
+  const system: SystemKeystore = { available: async () => true, save: async k => { kept = k; return true; }, open: async () => kept, remove: async () => { kept = null; return true; } };
+  const files = memoryStorage();
+  const vault = new Vault({ read: () => file, write: f => { file = f; } }, FAST);
+  await vault.start(keystore ? system : null);
+  const keys: KeyStore = vaultKeys(vault, files);
+  /** The app starts again: memory is gone, storage and the keystore are not. */
+  const restart = async () => {
+    const v = new Vault({ read: () => file, write: f => { file = f; } }, FAST);
+    await v.start(keystore ? system : null);
+    return { vault: v, keys: vaultKeys(v, files) };
   };
-  return { keys, files };
+  return { keys, vault, files, restart };
 }
 
 function memoryStorage() {
@@ -51,31 +63,43 @@ describe('sign-in adapters', () => {
   });
   it('builds the adapters for each runtime', async () => {
     expect((await adaptersFor({ desktop: false })).map(a => a.id)).toEqual(['extension', 'passkey', 'remote', 'key', 'readonly']);
-    expect((await adaptersFor({ desktop: true, keys: fakeKeys().keys })).map(a => a.id)).toEqual(['remote', 'key', 'readonly']);
+    expect((await adaptersFor({ desktop: true, ...(await fakeKeys()) })).map(a => a.id)).toEqual(['remote', 'key', 'readonly']);
   });
 });
 
-describe('local key fallback', () => {
-  it('uses the keystore only on desktop with a real keystore', () => {
-    expect(keyMode(true, true)).toBe('keystore');
-    expect(keyMode(true, false)).toBe('passphrase');
-    expect(keyMode(false, true)).toBe('passphrase');
-    expect(keyMode(false, false)).toBe('passphrase');
+describe('local key', () => {
+  it('desktop keeps it in the vault; the browser keeps an ncryptsec', () => {
+    expect(keyMode(true, true)).toBe('vault');
+    expect(keyMode(true, false)).toBe('ncryptsec');
+    expect(keyMode(false, true)).toBe('ncryptsec');
+    expect(keyMode(false, false)).toBe('ncryptsec');
   });
-  const keyAdapter = async (desktop: boolean, keys?: KeyStore) =>
-    (await adaptersFor({ desktop, keys })).find(a => a.id === KEY_ADAPTER)!;
+  const keyAdapter = async (desktop: boolean, k?: Awaited<ReturnType<typeof fakeKeys>>) =>
+    (await adaptersFor({ desktop, ...(k ?? {}) })).find(a => a.id === KEY_ADAPTER)!;
+  const viewOf = (a: Awaited<ReturnType<typeof keyAdapter>>) => (typeof a.view === 'function' ? a.view({ name: 'wubl' }) : a.view!);
   it('desktop with a keystore asks for no new passphrase', async () => {
-    const a = await keyAdapter(true, fakeKeys(true).keys);
-    expect(a.accountTypes).toEqual(['wubl-keystore']);
-    const view = typeof a.view === 'function' ? a.view({ name: 'wubl' }) : a.view!;
-    expect(view.fields!.map(f => f.name)).not.toContain('confirm');
+    const a = await keyAdapter(true, await fakeKeys(true));
+    expect(a.accountTypes).toEqual(['wubl-keystore', 'ncryptsec']);
+    expect(a.note).toMatch(/system keystore/);
+    expect(viewOf(a).fields!.map(f => f.name)).toEqual(['key', 'password']);
+    expect(viewOf(a).lede).toMatch(/keystore/);
   });
-  it('falls back to a passphrase when the keystore is unavailable, missing or fails', async () => {
-    for (const keys of [fakeKeys(false).keys, undefined, fakeKeys(new Error('ipc')).keys]) {
-      const a = await keyAdapter(true, keys);
-      expect(a.accountTypes).toEqual(['ncryptsec']);
-      expect(a.label).toBe('Key on this computer');
-    }
+  it('desktop without a keystore asks for the one keys passphrase: new, then to unlock, then not at all', async () => {
+    const k = await fakeKeys(false);
+    const a = await keyAdapter(true, k);
+    expect(a.label).toBe('Key on this computer');
+    expect(a.note).toMatch(/with your other keys/);
+    expect(viewOf(a).fields!.map(f => f.name)).toEqual(['key', 'password', 'confirm']);
+    await k.vault.setup('long enough');
+    expect(viewOf(a).fields!.map(f => f.name)).toEqual(['key', 'password']);
+    expect(viewOf(a).fields![1]!.label).toMatch(/only for an ncryptsec/);
+    k.vault.lock();
+    expect(viewOf(a).fields![1]!.label).toMatch(/keys passphrase/);
+    expect(viewOf(a).actions![0]!.needs).toEqual(['password']);
+  });
+  it('desktop without the vault, and the browser, keep an ncryptsec', async () => {
+    expect((await keyAdapter(true)).accountTypes).toEqual(['ncryptsec']);
+    expect((await keyAdapter(true)).label).toBe('Key on this computer');
     expect((await keyAdapter(false)).label).toBe('Key on this device');
   });
 });
@@ -95,8 +119,8 @@ describe('readSecret', () => {
 });
 
 describe('keystore account', () => {
-  it('serialises only the pubkey and reopens the secret through the keystore', async () => {
-    const { keys, files } = fakeKeys();
+  it('serialises only the pubkey and reopens the secret through the vault', async () => {
+    const { keys, files } = await fakeKeys();
     const sk = generateSecretKey(), pk = getPublicKey(sk);
     await keys.save(pk, bytesToHex(sk));
     const json = new KeystoreAccount(pk, sk, keys).toJSON();
@@ -104,31 +128,83 @@ describe('keystore account', () => {
     expect(json).toMatchObject({ type: 'wubl-keystore', pubkey: pk, signer: {} });
     KeystoreAccount.keys = keys;
     const restored = KeystoreAccount.fromJSON(json);
+    expect(restored.unlocked).toBe(true);
     const signed = await restored.signEvent(template());
     expect(signed.pubkey).toBe(pk);
     expect(verifyEvent(signed)).toBe(true);
-    files.clear();
+    files.m.clear();
     await expect(KeystoreAccount.fromJSON(json).signEvent(template())).rejects.toThrow(/no longer/);
   });
   it('refuses a stored key that belongs to someone else', async () => {
-    const { keys } = fakeKeys();
+    const { keys } = await fakeKeys();
     const pk = getPublicKey(generateSecretKey());
     await keys.save(pk, bytesToHex(generateSecretKey()));
     await expect(new KeystoreAccount(pk, undefined, keys).signEvent(template())).rejects.toThrow(/does not match/);
   });
-  it('desktop sign-in stores the account by pubkey and restores it after a reload', async () => {
-    const { keys, files } = fakeKeys();
+  it('desktop sign-in stores the account by pubkey and restores it after a restart, with nothing to type', async () => {
+    const k = await fakeKeys();
     const storage = memoryStorage();
     const sk = generateSecretKey(), pk = getPublicKey(sk);
-    const s = await createSession({ desktop: true, keys, storage });
+    const s = await createSession({ desktop: true, keys: k.keys, vault: k.vault, storage });
     await s.choose(KEY_ADAPTER);
     await s.run('save', { key: nsecEncode(sk) });
     expect(s.getState().active?.pubkey).toBe(pk);
-    expect(files.get(pk)).toBe(bytesToHex(sk));
-    expect([...storage.m.values()].join()).not.toContain(bytesToHex(sk));
+    expect(await k.keys.open(pk)).toBe(bytesToHex(sk));
+    expect([...storage.m.values(), ...k.files.m.values()].join()).not.toContain(bytesToHex(sk));
     expect(hasStoredSession(storage)).toBe(true);
     s.destroy();
-    const again = await createSession({ desktop: true, keys, storage });
+    const again = await createSession({ desktop: true, ...(await k.restart()), storage });
+    expect(again.getState().active?.pubkey).toBe(pk);
+    expect(verifyEvent(await again.getState().active!.signEvent(template()))).toBe(true);
+    again.destroy();
+  });
+  it('desktop without a keystore: one passphrase sets the vault up, and the key comes back locked until it is given', async () => {
+    const k = await fakeKeys(false);
+    const storage = memoryStorage();
+    const s = await createSession({ desktop: true, keys: k.keys, vault: k.vault, storage });
+    await s.choose(KEY_ADAPTER);
+    await expect(s.run('save', { key: '', password: 'short', confirm: 'short' })).resolves.toBeUndefined();
+    expect(s.getState().error).toBeTruthy();
+    expect(k.vault.state).toBe('off');
+    await s.run('save', { key: '', password: 'long enough', confirm: 'long enough' });
+    const pk = s.getState().active!.pubkey;
+    expect(k.vault.state).toBe('unlocked');
+    expect([...storage.m.values()].join()).not.toContain('ncryptsec1');
+    s.destroy();
+    const r = await k.restart();
+    const again = await createSession({ desktop: true, ...r, storage });
+    const active = again.getState().active as unknown as { pubkey: string; unlocked: boolean; unlock(p: string): Promise<void>; signEvent(t: ReturnType<typeof template>): Promise<{ pubkey: string }> };
+    expect(active.pubkey).toBe(pk);
+    expect(active.unlocked).toBe(false);
+    await expect(active.signEvent(template())).rejects.toThrow(/Unlock your keys/);
+    await expect(active.unlock('wrong passphrase')).rejects.toThrow();
+    // Unlocking the vault anywhere (the agent panel, say) unlocks the key: it is the same vault.
+    await r.vault.unlock('long enough');
+    expect(active.unlocked).toBe(true);
+    expect((await active.signEvent(template())).pubkey).toBe(pk);
+    again.destroy();
+  });
+  it('an ncryptsec the desktop app kept before moves into the vault when it is unlocked', async () => {
+    const storage = memoryStorage();
+    const old = await createSession({ desktop: true, storage });
+    await old.choose(KEY_ADAPTER);
+    await old.run('save', { key: '', password: 'long enough', confirm: 'long enough' });
+    const pk = old.getState().active!.pubkey;
+    expect([...storage.m.values()].join()).toContain('ncryptsec1');
+    old.destroy();
+    const k = await fakeKeys(true);
+    const s = await createSession({ desktop: true, keys: k.keys, vault: k.vault, storage });
+    const active = s.getState().active as unknown as { pubkey: string; unlocked: boolean; unlock(p: string): Promise<void> };
+    expect(active.pubkey).toBe(pk);
+    expect(active.unlocked).toBe(false);
+    expect(await moveToVault(s, active, 'long enough', k.keys, k.vault)).toBe(false);
+    await active.unlock('long enough');
+    expect(await moveToVault(s, active, 'long enough', k.keys, k.vault)).toBe(true);
+    expect((s.getState().active!.constructor as unknown as { type: string }).type).toBe('wubl-keystore');
+    expect(s.getState().active!.pubkey).toBe(pk);
+    expect([...storage.m.values()].join()).not.toContain('ncryptsec1');
+    s.destroy();
+    const again = await createSession({ desktop: true, ...(await k.restart()), storage });
     expect(again.getState().active?.pubkey).toBe(pk);
     expect(verifyEvent(await again.getState().active!.signEvent(template()))).toBe(true);
     again.destroy();

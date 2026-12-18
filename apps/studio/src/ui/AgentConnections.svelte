@@ -56,6 +56,8 @@
       if (pass.length < 8) { a.planError = 'Choose a passphrase of at least 8 characters first.'; focusPass(); return; }
       if (!(await a.setup(pass, 'tab', false, true))) { a.planError = a.vaultError; return; }
       pass = '';
+    } else if (a.vaultState === 'locked' && a.vaultMode === 'keystore') {
+      a.planError = 'Your keys can’t be opened. See KEYS.'; return;
     } else if (a.vaultState === 'locked') {
       if (!pass) { a.planError = 'Enter your passphrase to unlock your keys first.'; focusPass(); return; }
       if (!(await a.unlock(pass))) { a.planError = a.vaultError || 'wrong passphrase'; return; }
@@ -87,6 +89,7 @@
     error = '';
     if (!form.name.trim()) { error = 'give it a name'; return; }
     // A new key while the keys are locked: unlock here first, so it can be sealed.
+    if (key?.trim() && a.vaultState === 'locked' && a.vaultMode === 'keystore') { error = 'your keys can’t be opened: see KEYS'; return; }
     if (key?.trim() && a.vaultState === 'locked') { if (!(await a.unlock(pass))) { error = a.vaultError || 'unlock the keys first'; return; } pass = ''; }
     try { await a.saveConnection({ ...form, name: form.name.trim() }, key); a.editing = null; a.view = 'connections'; }
     catch (e) { error = e instanceof Error ? e.message : String(e); }
@@ -191,13 +194,15 @@
     {/if}
     <b class="h2">Use your ChatGPT plan</b>
     <p class="note">Run the agent on the usage included in your ChatGPT plan. wubl has no subscription or charges of its own. Your browser opens to sign in; wubl never sees your password.</p>
-    {#if a.vaultState !== 'unlocked'}
+    {#if a.vaultState !== 'unlocked' && a.vaultMode === 'keystore'}
+      <p class="bad" data-keystore-unavailable>Your keys can't be opened ({a.vaultUnavailable ?? 'this computer’s keystore gave no key'}). See KEYS.</p>
+    {:else if a.vaultState !== 'unlocked'}
       <label class="kv"><span>{a.vaultState === 'off' ? 'PASSPHRASE' : '🔒 PASSPHRASE'}</span><input type="password" data-plan-pass autocomplete={a.vaultState === 'off' ? 'new-password' : 'current-password'}
         placeholder={a.vaultState === 'off' ? 'at least 8 characters' : 'to unlock your keys'} bind:value={pass} onkeydown={(e) => { stop(e); if (e.key === 'Enter') void signIn(); }} /></label>
       <p class="note">{a.vaultState === 'off' ? 'The ChatGPT sign-in is always encrypted: this passphrase protects it, and your API keys too. You need it again after the app restarts.' : 'Unlock your keys to keep the ChatGPT sign-in with them.'}</p>
     {/if}
     <ChatGPTButton onclick={() => signIn()} />
-    <p class="note">The sign-in is kept encrypted with your other keys (passphrase or passkey) in a file only you can read. Manage or limit wubl's usage in <b>ChatGPT settings → Usage</b>.{#if account} Signing in again reuses this registration ({account.email}).{/if}</p>
+    <p class="note">The sign-in is kept encrypted with your other keys ({a.vaultMode === 'keystore' ? 'sealed by this computer’s keystore' : 'passphrase or passkey'}) in a file only you can read. Manage or limit wubl's usage in <b>ChatGPT settings → Usage</b>.{#if account} Signing in again reuses this registration ({account.email}).{/if}</p>
   {/if}
   {#if a.planError}<p class="bad" data-plan-error>{a.planError}</p>{/if}
 {/snippet}
@@ -264,9 +269,11 @@
       <label class="kv"><span>ENDPOINT</span><input data-endpoint placeholder={prov.baseURL.replace(/^https?:\/\//, '') || 'https://your-server/v1'} value={form.baseURL} spellcheck="false" onkeydown={stop} oninput={(e) => form && (form.baseURL = (e.currentTarget as HTMLInputElement).value.trim())} /></label>
       <div class="kv"><span>COLOUR</span><span class="seg sw">{#each COLORS as c (c)}<button class:on={form.color === c} style:background={c} aria-label={`colour ${c}`} onclick={() => form && (form.color = c)}></button>{/each}</span></div>
       <div class="kv"><span class={test ? (test.ok ? 'ok' : 'bad') : ''} data-test-result>{test ? (test.ok ? `✓ ${test.text}` : test.text) : ''}</span><button class="btn" data-test onclick={fetchModels}>TEST</button></div>
-      <p class="note">{#if prov.keyUrl}Get a key at {prov.keyUrl.replace(/^https:\/\//, '')}.{' '}{/if}The key is {a.vaultState === 'off' ? 'stored unencrypted' : 'encrypted'} in this {a.desktop ? 'app' : 'browser'}'s storage and sent only to <b>{form.baseURL || prov.baseURL || 'your endpoint'}</b>. Requests are billed to it.{#if form.provider === 'ollama'} Ollama must allow this origin (OLLAMA_ORIGINS).{/if}</p>
+      <p class="note">{#if prov.keyUrl}Get a key at {prov.keyUrl.replace(/^https:\/\//, '')}.{' '}{/if}The key is {a.vaultMode === 'keystore' ? 'sealed by this computer’s keystore' : a.vaultState === 'off' ? 'stored unencrypted' : 'encrypted'} in this {a.desktop ? 'app' : 'browser'}'s storage and sent only to <b>{form.baseURL || prov.baseURL || 'your endpoint'}</b>. Requests are billed to it.{#if form.provider === 'ollama'} Ollama must allow this origin (OLLAMA_ORIGINS).{/if}</p>
       {/if}
-      {#if a.vaultState === 'locked' && key?.trim()}
+      {#if a.vaultState === 'locked' && a.vaultMode === 'keystore' && key?.trim()}
+        <p class="bad" data-keystore-unavailable>Your keys can't be opened ({a.vaultUnavailable ?? 'this computer’s keystore gave no key'}), so a new key can't be saved. See KEYS.</p>
+      {:else if a.vaultState === 'locked' && key?.trim()}
         <label class="kv"><span>🔒 PASSPHRASE</span><input type="password" data-form-pass placeholder="to encrypt this key" bind:value={pass} onkeydown={(e) => { stop(e); if (e.key === 'Enter') void save(); }} /></label>
       {/if}
       {#if error}<p class="bad" data-form-error>{error}</p>{/if}
@@ -300,7 +307,11 @@
       {/each}
     </div>
     <div class="foot">
-      {#if a.vaultState === 'off'}
+      {#if a.vaultOpening}
+        <span>KEYS · opening…</span>
+      {:else if a.vaultMode === 'keystore'}
+        <button class="lnk" data-keys-keystore onclick={() => (a.view = 'keys')}>KEYS · {a.vaultState === 'unlocked' ? 'sealed by this computer’s keystore' : 'the keystore gave no key'}</button>
+      {:else if a.vaultState === 'off'}
         <span>KEYS · stored unencrypted</span><button class="btn" data-protect onclick={() => (a.view = 'setup')}>PROTECT KEYS</button>
       {:else}
         <button class="lnk" onclick={() => (a.view = 'keys')}>KEYS · AES-256-GCM, {a.vaultState === 'unlocked' ? 'unlocked for this session' : 'locked'}</button>

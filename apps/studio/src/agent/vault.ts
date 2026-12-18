@@ -1,10 +1,17 @@
 /**
- * The key vault: API keys encrypted at rest, unlocked once per session.
+ * The key vault: the one place every secret of the studio is kept (API keys, the ChatGPT sign-in, sound provider
+ * keys, a nostr key on this computer), encrypted at rest.
  *
- * - Each secret is sealed with AES-256-GCM under a random 256-bit vault key, with the connection id as
+ * - Each secret is sealed with AES-256-GCM under a random 256-bit vault key, with its owner's id as
  *   additional data (a sealed key cannot be moved to another connection).
- * - The vault key is stored only wrapped (AES-256-GCM again): under a key derived from the passphrase with
- *   Argon2id (64 MiB, 3 passes), and optionally under a key from a passkey's PRF output through HKDF-SHA-256.
+ * - The vault key is kept in one of two ways, the same for every secret:
+ *   - `keystore`: the desktop app's system keystore (Keychain, DPAPI, the Secret Service) seals it. Nothing is asked;
+ *     the vault opens when the app starts.
+ *   - `passphrase`: where there is no system keystore (the browser, a Linux desktop without a keyring) it is stored
+ *     only wrapped (AES-256-GCM again): under a key derived from the passphrase with Argon2id (64 MiB, 3 passes),
+ *     and optionally under a key from a passkey's PRF output through HKDF-SHA-256. Unlocked once per session.
+ * - A passphrase vault moves into the system keystore the next time it is unlocked where one is available
+ *   (`start` + `unlock`): the key is sealed there, read back, and only then is the passphrase wrap dropped.
  * - Only symmetric 256-bit primitives are involved, no RSA or elliptic curves, so the scheme keeps 128-bit
  *   strength against a quantum adversary (Grover); there is no public-key step for ML-KEM to protect.
  * - Unlocked, the vault key is held in memory only, as a non-extractable CryptoKey, and is dropped on lock or
@@ -18,7 +25,8 @@ export interface Sealed { readonly iv: string; readonly ct: string }
 export interface PasskeyWrap { readonly id: string; readonly salt: string; readonly wrapped: Sealed; readonly created: number }
 export type LockAfter = 'tab' | '15m' | '1h';
 export interface KdfParams { readonly m: number; readonly t: number; readonly p: number }
-export interface VaultFile {
+/** A passphrase vault: the vault key wrapped under the passphrase (and any passkeys). */
+export interface PassphraseVaultFile {
   readonly v: 1;
   readonly salt: string;
   readonly kdf: KdfParams;
@@ -26,7 +34,22 @@ export interface VaultFile {
   readonly passkeys: readonly PasskeyWrap[];
   readonly lockAfter: LockAfter;
 }
+/** A keystore vault: the vault key is with the system keystore, so nothing of it is stored here. */
+export interface KeystoreVaultFile { readonly v: 2; readonly keystore: true }
+export type VaultFile = PassphraseVaultFile | KeystoreVaultFile;
 export type VaultState = 'off' | 'locked' | 'unlocked';
+export type VaultMode = 'passphrase' | 'keystore';
+
+/** The system keystore's side (the desktop app's preload, apps/desktop/keystore.cjs): it keeps one 32-byte key. */
+export interface SystemKeystore {
+  available(): Promise<boolean>;
+  /** Keep the key (base64). */
+  save(key: string): Promise<unknown>;
+  /** The kept key (base64), or null when there is none. Rejects when the keystore cannot unseal it. */
+  open(): Promise<string | null>;
+  remove(): Promise<unknown>;
+}
+const isKeystore = (f: VaultFile | null): f is KeystoreVaultFile => !!f && 'keystore' in f && f.keystore === true;
 
 /** Where the vault file lives (localStorage in the studio, a variable in tests). */
 export interface VaultStorage { read(): VaultFile | null; write(f: VaultFile | null): void }
@@ -74,13 +97,81 @@ async function prfKey(prf: Uint8Array, salt: string): Promise<CryptoKey> {
 
 export class Vault {
   private key: CryptoKey | null = null;
+  /** The system keystore, once `start` found a usable one. */
+  private system: SystemKeystore | null = null;
+  private readonly listeners = new Set<() => void>();
+  /** The keystore vault's key could not be read back from the system keystore, and why. */
+  unavailable: string | null = null;
+  /** Set when a passphrase vault was moved into the system keystore in this session. */
+  moved = false;
 
   constructor(private readonly storage: VaultStorage, private readonly kdf: KdfParams = DEFAULT_KDF) {}
 
   get file(): VaultFile | null { return this.storage.read(); }
   get state(): VaultState { return !this.file ? 'off' : this.key ? 'unlocked' : 'locked'; }
-  get passkeys(): number { return this.file?.passkeys.length ?? 0; }
-  get lockAfter(): LockAfter { return this.file?.lockAfter ?? 'tab'; }
+  /** How the vault key is kept: by the system keystore (nothing to type), or wrapped under a passphrase. */
+  get mode(): VaultMode { return isKeystore(this.file) || (!this.file && this.system) ? 'keystore' : 'passphrase'; }
+  /** A passphrase vault on a computer with a system keystore: the next unlock moves it there. */
+  get moving(): boolean { return !!this.system && !!this.file && !isKeystore(this.file); }
+  get passkeys(): number { const f = this.file; return f && !isKeystore(f) ? f.passkeys.length : 0; }
+  get lockAfter(): LockAfter { const f = this.file; return f && !isKeystore(f) ? f.lockAfter : 'tab'; }
+
+  /** Call `fn` after every change of state (set up, unlocked, locked, moved, reset). Returns the unsubscribe. */
+  subscribe(fn: () => void): () => void { this.listeners.add(fn); return () => this.listeners.delete(fn); }
+  private changed(): void { for (const fn of [...this.listeners]) { try { fn(); } catch { /* a listener's own trouble */ } } }
+
+  /**
+   * Meet the system keystore, once at startup. Where there is a usable one the vault key lives there: a new vault is
+   * made and opened without asking anything, and an existing keystore vault is opened. A passphrase vault stays
+   * locked: its next `unlock` moves it. Without a usable keystore nothing changes (the passphrase vault, as before).
+   */
+  async start(system: SystemKeystore | null): Promise<void> {
+    this.unavailable = null;
+    const f = this.file;
+    let usable = false;
+    try { usable = !!system && await system.available(); } catch { usable = false; }
+    if (!system || !usable) {
+      if (isKeystore(f) && !this.key) this.unavailable = 'this computer’s keystore is not available';
+      this.changed();
+      return;
+    }
+    this.system = system;
+    try {
+      if (f && !isKeystore(f)) return;
+      const kept = await system.open();
+      if (kept) {
+        // Also the way back when the studio's own storage was cleared but the keystore still has the key.
+        const raw = unb64(kept);
+        try { this.key = await aesKey(raw, ['encrypt', 'decrypt']); } finally { raw.fill(0); }
+        if (!f) this.storage.write({ v: 2, keystore: true });
+      } else if (!f) {
+        const raw = rand(32);
+        try { await this.keep(raw); this.key = await aesKey(raw, ['encrypt', 'decrypt']); } finally { raw.fill(0); }
+        this.storage.write({ v: 2, keystore: true });
+      } else this.unavailable = 'this computer’s keystore no longer has the key';
+    } catch (e) {
+      this.key = null;
+      if (isKeystore(f)) this.unavailable = e instanceof Error ? e.message : String(e);
+      else this.system = null; // could not make a keystore vault: the passphrase vault remains possible
+    } finally { this.changed(); }
+  }
+
+  /** Seal the vault key in the system keystore and read it back: only a key that comes back the same counts as kept. */
+  private async keep(raw: Uint8Array): Promise<void> {
+    const system = this.system;
+    if (!system) throw new VaultError('no system keystore');
+    const text = b64(raw);
+    await system.save(text);
+    if ((await system.open()) !== text) throw new VaultError('the system keystore did not keep the key');
+  }
+
+  /** Move a passphrase vault (just unlocked: `raw` is its key) into the system keystore. Its sealed secrets stay valid. */
+  private async move(raw: Uint8Array): Promise<void> {
+    if (!this.moving) return;
+    try { await this.keep(raw); } catch { return; } // the keystore failed: stay a passphrase vault, unlocked
+    this.storage.write({ v: 2, keystore: true });
+    this.moved = true;
+  }
 
   /** Turn the vault on with a new passphrase (and optionally a passkey). Leaves it unlocked. */
   async setup(pass: string, opts: { lockAfter?: LockAfter; passkey?: PasskeyAuthenticator } = {}): Promise<void> {
@@ -93,13 +184,13 @@ export class Vault {
       const passkeys = opts.passkey ? [await this.wrapForPasskey(raw, opts.passkey)] : [];
       this.storage.write({ v: 1, salt, kdf: this.kdf, wrapped, passkeys, lockAfter: opts.lockAfter ?? 'tab' });
       this.key = await aesKey(raw, ['encrypt', 'decrypt']);
-    } finally { raw.fill(0); }
+    } finally { raw.fill(0); this.changed(); }
   }
 
   async unlock(pass: string): Promise<void> {
     const f = this.need();
     const raw = await this.unwrapWithPassphrase(f, pass);
-    try { this.key = await aesKey(raw, ['encrypt', 'decrypt']); } finally { raw.fill(0); }
+    try { this.key = await aesKey(raw, ['encrypt', 'decrypt']); await this.move(raw); } finally { raw.fill(0); this.changed(); }
   }
 
   async unlockWithPasskey(auth: PasskeyAuthenticator): Promise<void> {
@@ -111,14 +202,14 @@ export class Vault {
     let raw: Uint8Array;
     try { raw = await openWith(await prfKey(got.prf, wrap.salt), wrap.wrapped, AAD_VAULT); }
     catch { throw new VaultError('that passkey could not unlock the keys'); }
-    try { this.key = await aesKey(raw, ['encrypt', 'decrypt']); } finally { raw.fill(0); got.prf.fill(0); }
+    try { this.key = await aesKey(raw, ['encrypt', 'decrypt']); await this.move(raw); } finally { raw.fill(0); got.prf.fill(0); this.changed(); }
   }
 
   /** Adding a passkey needs the passphrase: the unlocked vault key cannot be read back out of memory. */
   async addPasskey(pass: string, auth: PasskeyAuthenticator): Promise<void> {
     const f = this.need();
     const raw = await this.unwrapWithPassphrase(f, pass);
-    try { this.storage.write({ ...f, passkeys: [...f.passkeys, await this.wrapForPasskey(raw, auth)] }); } finally { raw.fill(0); }
+    try { this.storage.write({ ...f, passkeys: [...f.passkeys, await this.wrapForPasskey(raw, auth)] }); } finally { raw.fill(0); this.changed(); }
   }
 
   async changePassphrase(old: string, next: string): Promise<void> {
@@ -131,12 +222,24 @@ export class Vault {
     } finally { raw.fill(0); }
   }
 
-  setLockAfter(lockAfter: LockAfter): void { const f = this.need(); this.storage.write({ ...f, lockAfter }); }
+  setLockAfter(lockAfter: LockAfter): void { const f = this.need(); this.storage.write({ ...f, lockAfter }); this.changed(); }
 
-  lock(): void { this.key = null; }
+  /** Drop the vault key from memory. A keystore vault has nothing to lock with: it stays open. */
+  lock(): void { if (isKeystore(this.file)) return; this.key = null; this.changed(); }
 
-  /** Forget the vault. Every sealed secret becomes unreadable: the caller deletes them. */
-  reset(): void { this.key = null; this.storage.write(null); }
+  /**
+   * Forget the vault. Every sealed secret becomes unreadable: the caller deletes them. Where there is a system
+   * keystore a new, empty keystore vault takes its place at once.
+   */
+  async reset(): Promise<void> {
+    this.key = null; this.moved = false;
+    this.storage.write(null);
+    const system = this.system;
+    this.changed();
+    if (!system) return;
+    try { await system.remove(); } catch { /* a new key replaces it below */ }
+    await this.start(system);
+  }
 
   async seal(aad: string, text: string): Promise<Sealed> {
     if (!this.key) throw new VaultError('the keys are locked');
@@ -148,9 +251,14 @@ export class Vault {
     try { return dec.decode(await openWith(this.key, s, aad)); } catch { throw new VaultError('a key could not be decrypted'); }
   }
 
-  private need(): VaultFile { const f = this.file; if (!f) throw new VaultError('the vault is not set up'); return f; }
+  private need(): PassphraseVaultFile {
+    const f = this.file;
+    if (!f) throw new VaultError('the vault is not set up');
+    if (isKeystore(f)) throw new VaultError('these keys are kept by this computer’s keystore: there is no passphrase');
+    return f;
+  }
 
-  private async unwrapWithPassphrase(f: VaultFile, pass: string): Promise<Uint8Array> {
+  private async unwrapWithPassphrase(f: PassphraseVaultFile, pass: string): Promise<Uint8Array> {
     try { return await openWith(await passphraseKey(pass, f.salt, f.kdf), f.wrapped, AAD_VAULT); }
     catch { throw new VaultError('wrong passphrase'); }
   }

@@ -29,7 +29,7 @@
       { group: 'AGENT', label: 'Agent: conversations', run: () => { void a.refresh(); show('list'); } },
       { group: 'AGENT', label: 'Agent: connections', run: () => show('connections') },
       ...a.connections.map((c, i) => ({ group: 'AGENT', label: `Agent: use connection ${c.name} (${modelOf(c)})`, keys: i < 9 ? `⌥${i + 1}` : undefined, run: () => { a.use(c.id); show('chat'); } })),
-      ...(a.vaultState === 'unlocked' ? [{ group: 'AGENT', label: 'Agent: lock keys', run: () => a.lock() }] : []),
+      ...(a.vaultState === 'unlocked' && a.vaultMode !== 'keystore' ? [{ group: 'AGENT', label: 'Agent: lock keys', run: () => a.lock() }] : []),
     ];
   }
 

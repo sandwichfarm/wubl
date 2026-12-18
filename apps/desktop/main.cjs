@@ -115,13 +115,16 @@ async function open() {
     if (!trusted(e) || !EDIT.has(action)) throw new Error('Invalid edit');
     contents[action]();
   });
-  // Nostr keys sealed by the OS keystore (keystore.cjs): the secret never leaves the main process unsealed except to this window.
-  const keys = keystore(join(profile,'nostr-keys'),safeStorage);
-  const nk = (name,fn) => ipcMain.handle(`keys:${name}`,(e,...a) => { if (!trusted(e)) throw new Error('Invalid key request'); return fn(...a); });
-  nk('available',() => keys.available());
-  nk('save',(pubkey,secret) => keys.save(pubkey,secret));
-  nk('open',pubkey => keys.open(pubkey));
-  nk('remove',pubkey => keys.remove(pubkey));
+  // The system keystore (keystore.cjs) seals the studio's vault key, which seals every secret the studio keeps. The key
+  // leaves the main process only to this window. `legacy`: nostr keys from before, for the studio to move over.
+  const keys = keystore({dir:join(profile,'keystore'),legacyDir:join(profile,'nostr-keys')},safeStorage);
+  const ks = (name,fn) => ipcMain.handle(`keystore:${name}`,(e,...a) => { if (!trusted(e)) throw new Error('Invalid keystore request'); return fn(...a); });
+  ks('available',() => keys.available());
+  ks('save',key => keys.save(key));
+  ks('open',() => keys.open());
+  ks('remove',() => keys.remove());
+  ks('legacy-open',pubkey => keys.legacy.open(pubkey));
+  ks('legacy-remove',pubkey => keys.legacy.remove(pubkey));
   // Sign in with ChatGPT: the host id, the sealed sign-in files (0600) and the loopback callback (chatgpt.cjs).
   chatgpt = chatgptHost(join(profile,'chatgpt'),{openExternal:u => shell.openExternal(u),fetch:(u,o) => net.fetch(u,o)});
   const cg = (name,fn) => ipcMain.handle(`chatgpt:${name}`,(e,...a) => { if (!trusted(e)) throw new Error('Invalid ChatGPT request'); return fn(...a); });
