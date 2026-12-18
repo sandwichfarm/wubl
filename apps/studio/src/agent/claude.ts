@@ -14,6 +14,7 @@ import { chat, failureOf, provider, ProviderError } from './providers.ts';
 import { parseRetryAfter, withRetry, type Failure, type Waiting } from './retry.ts';
 import { estimate, fromAnthropic, type RequestRecord, type Usage } from './usage.ts';
 import { modelOf, type Connection } from './connections.ts';
+import { hearsOnResponses } from './capabilities.ts';
 import { pendingMedia, settle, toAnthropic, toChat, toResponses, type Call, type Result, type Turn } from './history.ts';
 import { accepts, refusedKinds, rememberRefused, type Accepts, type MediaKind } from './media.ts';
 import type { ConvBody, ConvMeta, Entry } from './conversations.ts';
@@ -176,9 +177,10 @@ export class Conversation {
    */
   private async ask(conn: Connection, key: string, signal: AbortSignal): Promise<Reply> {
     const model = modelOf(conn);
-    const once = (ok: Accepts) => (conn.provider === 'anthropic' ? this.askClaude(conn, key, signal, ok) : this.askChat(conn, key, signal, ok));
-    const ok = accepts(conn.provider, conn.baseURL, model, conn.media);
     const pending = pendingMedia(this.history);
+    const once = (ok: Accepts) => (conn.provider === 'anthropic' ? this.askClaude(conn, key, signal, ok) : ok.audio && pending.has('audio') && conn.provider === 'openai' && !conn.baseURL && hearsOnResponses(model) ? this.askHearing(conn, key, signal, ok)
+      : this.askChat(conn, key, signal, ok));
+    const ok = accepts(conn.provider, conn.baseURL, model, conn.media);
     const carried = new Set([...pending].filter((k) => ok[k]));
     const held = [...pending].filter((k) => !ok[k]);
     // Said once per tool turn, not again on a retried request.
@@ -240,6 +242,16 @@ export class Conversation {
     // A reply cut off (output cap) or filtered may hold a half-written tool call that will never get a result:
     // keep it out of the history, or every later request would carry an unanswered call and be refused.
     return { text: c.message.content ?? '', calls: stop === 'tools' ? calls : [], stop, usage: c.usage, model: modelOf(conn) };
+  }
+
+  /** An OpenAI key and a request with audio: OpenAI takes this model's audio on the Responses API, not chat completions. */
+  private async askHearing(conn: Connection, key: string, signal: AbortSignal, ok: Accepts): Promise<Reply> {
+    try { return await respond(key, respBody(modelOf(conn), this.system, toResponses(this.history, ok), this.toolList), signal, (u, i) => fetch(u, i)); }
+    catch (e) {
+      // Codes steer the plan's retries and cards; on a key the status decides, as it does for chat completions.
+      if (e instanceof ProviderError && e.detail.code) throw new ProviderError(e.message, e.status ?? (/rate_limit/.test(e.detail.code) ? 429 : /server_error|overloaded/.test(e.detail.code) ? 500 : 400), { ...(e.detail.retryAfter !== undefined ? { retryAfter: e.detail.retryAfter } : {}) });
+      throw e;
+    }
   }
 
   /** ChatGPT plan: the Responses API, the whole history resent. An access token refused early is refreshed once and the request sent again. */

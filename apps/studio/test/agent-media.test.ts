@@ -175,3 +175,46 @@ describe('a model that refuses media (Ollama, text-only)', () => {
     expect(accepts('ollama', conn.baseURL, 'qwen2.5:7b')).toEqual({ image: true, audio: true });
   });
 });
+
+describe('GPT-6.3 Astra on an OpenAI key', () => {
+  const conn: Connection = { id: 'o', name: 'openai', provider: 'openai', model: 'gpt-6.3-astra', baseURL: '', effort: 'medium', color: '#fff' };
+  const store = { takeDecisionsNote: () => null, undoCount: 0, agentMode: 'collaborate' } as unknown as Store;
+  const meta = (id: string) => ({ id, title: '', connection: null, project: null, projectName: '', created: 0, updated: 0, used: 0, pinned: false, messages: 0, bytes: 0, search: '' });
+  const chatReply = (message: object) => new Response(JSON.stringify({ choices: [{ message, finish_reason: 'stop' }] }), { status: 200 });
+  const render = () => chatReply({ content: null, tool_calls: [{ id: 't1', type: 'function', function: { name: 'render_preview', arguments: '{}' } }] });
+  const heard = () => new Response([
+    { type: 'response.output_item.done', item: { type: 'message', id: 'm', content: [{ type: 'output_text', text: 'I hear it.' }] } },
+    { type: 'response.completed', response: { model: 'gpt-6.3-astra' } },
+  ].map((e) => `data: ${JSON.stringify(e)}\n\n`).join(''), { status: 200 });
+  let sent: { url: string; body: string }[];
+  const run = async (id: string, answers: (() => Response)[]) => {
+    sent = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => { sent.push({ url, body: String(init.body) }); return answers[sent.length - 1]!(); }));
+    const c = new Conversation(store, meta(id), null, () => {});
+    await c.send('listen', conn, 'sk-test');
+    return c;
+  };
+  beforeEach(() => forgetRefused());
+  afterEach(() => { vi.unstubAllGlobals(); forgetRefused(); });
+
+  it('sends a render to the Responses API as input_audio, and everything else to chat completions', async () => {
+    const c = await run('h1', [render, heard]);
+    expect(sent.map((s) => s.url)).toEqual(['https://api.openai.com/v1/chat/completions', 'https://api.openai.com/v1/responses']);
+    const parts = JSON.parse(sent[1]!.body).input.at(-1).content as { type: string; audio_url?: string }[];
+    expect(parts.find((p) => p.type === 'input_audio')?.audio_url).toMatch(/^data:audio\/wav;base64,./);
+    expect(c.entries.at(-1)).toEqual({ kind: 'text', text: 'I hear it.' });
+  });
+
+  it('falls back to a note in place of the audio when it is refused', async () => {
+    const c = await run('h2', [render, () => new Response(JSON.stringify({ error: { code: 'invalid_value', message: 'audio is not supported' } }), { status: 400 }), () => chatReply({ content: 'From the numbers.' })]);
+    expect(sent[2]!.url).toMatch(/chat\/completions$/);
+    expect(sent[2]!.body).not.toMatch(/input_audio/);
+    expect(accepts('openai', '', 'gpt-6.3-astra').audio).toBe(false);
+    expect(c.entries.at(-1)).toEqual({ kind: 'text', text: 'From the numbers.' });
+  });
+
+  it('reports a refused key as a key problem, not a ChatGPT plan one', async () => {
+    const c = await run('h3', [render, () => new Response(JSON.stringify({ error: { code: 'invalid_api_key', message: 'Incorrect API key' } }), { status: 401 })]);
+    expect(c.entries.at(-1)).toMatchObject({ kind: 'error', text: expect.stringMatching(/refused the API key/) });
+  });
+});
