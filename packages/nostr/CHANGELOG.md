@@ -1,5 +1,11 @@
 # @wubl/nostr
 
+## 0.1.1
+
+### Patch Changes
+
+- [#169](https://github.com/sandwichfarm/wubl/pull/169) [`c166004`](https://github.com/sandwichfarm/wubl/commit/c166004c45f7c703ca2aa2620f18ac213ca43418) Thanks [@dskvr](https://github.com/dskvr)! - Music keeps playing while you use DISCOVER and the other social features. Reading relays, checking signatures, ranking, opening shared items and publishing now run in a worker instead of interrupting the audio.
+
 ## 0.1.0
 
 ### Minor Changes
