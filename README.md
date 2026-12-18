@@ -65,6 +65,7 @@ The desktop preview for each system is attached to the **[latest release](https:
 | macOS (Apple silicon) | [wubl-macos-arm64.zip](https://github.com/sandwichfarm/wubl/releases/latest/download/wubl-macos-arm64.zip) |
 | Windows (x64) | [wubl-windows-x64.zip](https://github.com/sandwichfarm/wubl/releases/latest/download/wubl-windows-x64.zip) |
 | Linux (x64) | [wubl-linux-x64.tar.gz](https://github.com/sandwichfarm/wubl/releases/latest/download/wubl-linux-x64.tar.gz) |
+| Any 64-bit PC, booted from a USB stick | [wubl-live-amd64.iso](https://github.com/sandwichfarm/wubl/releases/latest/download/wubl-live-amd64.iso) (see [iso/README.md](iso/README.md)) |
 
 Check the download before opening it. Put it in one folder with [SHA256SUMS](https://github.com/sandwichfarm/wubl/releases/latest/download/SHA256SUMS) from the same release and run:
 

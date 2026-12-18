@@ -1,11 +1,22 @@
 # Build the wubl live image (iso/), boot it in QEMU under BIOS and UEFI from a virtual USB stick,
 # pull the stick out once wubl is in memory, and keep the screenshots and reports.
 #
-# It never gates a release. To attach the image to an existing release:
+# release.yml calls it with `release: <tag>` once the linux-x64 archive is on the release (the image
+# is built from that archive), and the image is attached as wubl-live-amd64.iso with its .sha256 and
+# a build provenance attestation, and listed in SHA256SUMS. It runs last and holds nothing up.
+#
+# Backfill a release that lacks the image, or replace it:
 #   gh workflow run iso.yml -f release=v0.17.0
 name: iso
 
 on:
+  # release.yml calls this to attach the image to a GitHub release.
+  workflow_call:
+    inputs:
+      release:
+        description: Release tag whose linux-x64 bundle goes into the image; the image is attached to it (empty uses apps/desktop's version and attaches nothing)
+        type: string
+        default: ''
   pull_request:
     paths: ['iso/**', '.github/workflows/iso.yml']
   workflow_dispatch:
@@ -51,9 +62,11 @@ jobs:
           image=$(ls iso/out/wubl-live-*.iso)
           iso/flash/wubl-flash "$image" --to "$RUNNER_TEMP/stick.img"
           cmp "$image" "$RUNNER_TEMP/stick.img"
+      # Not named wubl-*: desktop.yml's attach jobs, in the same run under release.yml, download
+      # every artifact matching wubl-*-<sha>.
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: wubl-live-${{ github.sha }}
+          name: live-image-${{ github.sha }}
           path: iso/out/
           if-no-files-found: error
           retention-days: 7
@@ -84,7 +97,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
-          name: wubl-live-${{ github.sha }}
+          name: live-image-${{ github.sha }}
           path: iso/out
       - run: node iso/test/boot.mjs --iso "iso/out/${{ needs.image.outputs.name }}" --firmware ${{ matrix.firmware }} --out test-results/iso/${{ matrix.firmware }}
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
@@ -97,6 +110,10 @@ jobs:
             test-results/iso/${{ matrix.firmware }}/*.log
           retention-days: 14
 
+  # Attach the image that booted to the release, under a name without the version so
+  # releases/latest/download/wubl-live-amd64.iso always works (the version is in the image, on its
+  # boot menu), with its .sha256 and a build provenance attestation. SHA256SUMS is rebuilt from
+  # every .sha256 on the release, as desktop.yml does, so the image is listed beside the archives.
   attach:
     needs: [image, boot]
     if: ${{ inputs.release }}
@@ -104,12 +121,42 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     env:
       GH_TOKEN: ${{ github.token }}
-      RELEASE: ${{ inputs.release }}
+      TAG: ${{ inputs.release }}
+      BUILT: ${{ needs.image.outputs.name }}
     steps:
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
-          name: wubl-live-${{ github.sha }}
+          name: live-image-${{ github.sha }}
           path: out
-      - run: gh release upload "$RELEASE" out/*.iso out/*.iso.sha256 --clobber --repo "$GITHUB_REPOSITORY"
+      - name: Check the image
+        run: |
+          (cd out && sha256sum -c "$BUILT.sha256")
+          mkdir release
+          mv "out/$BUILT" release/wubl-live-amd64.iso
+          (cd release && sha256sum wubl-live-amd64.iso > wubl-live-amd64.iso.sha256 && cat wubl-live-amd64.iso.sha256)
+          [ "$(cut -d' ' -f1 release/wubl-live-amd64.iso.sha256)" = "$(cut -d' ' -f1 "out/$BUILT.sha256")" ]
+      # `gh attestation verify wubl-live-amd64.iso --repo sandwichfarm/wubl` checks this.
+      - uses: actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a # v3
+        with:
+          subject-path: release/wubl-live-amd64.iso
+      - name: Attach to the release
+        run: |
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber release/wubl-live-amd64.iso release/wubl-live-amd64.iso.sha256
+          # Rebuild SHA256SUMS until it covers every .sha256 on the release, so runs attaching at
+          # the same time (the desktop builds) cannot leave one another out.
+          for _ in 1 2 3 4 5 6; do
+            rm -rf sums && mkdir sums
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'wubl-*.sha256' --dir sums
+            listed=$(ls sums | sort | paste -sd, -)
+            cat sums/wubl-*.sha256 | sort -k2 > SHA256SUMS
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber SHA256SUMS
+            now=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets -q '[.assets[].name | select(endswith(".sha256"))] | sort | join(",")')
+            [ "$now" = "$listed" ] && break
+            sleep $((5 + RANDOM % 10))
+          done
+          grep -q ' wubl-live-amd64.iso$' SHA256SUMS
+          { echo "### Attached to [$TAG](https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG)"; echo '```'; cat SHA256SUMS; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"

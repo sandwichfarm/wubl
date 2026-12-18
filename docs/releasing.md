@@ -41,6 +41,7 @@ Nothing is run by hand:
       - **npm** publishes the directories verify built, in order (`scripts/release/publish-npm.mjs`);
       - **github-release** creates the release with its notes (`scripts/release/notes.mjs`: the version's root `CHANGELOG.md` section, the downloads with how to check them, the package links).
    3. **linux**, **macos** and **windows**: once the release exists, `desktop.yml` runs once per system. Each builds, boots and smoke-tests the app, then attaches its archive, the archive's `.sha256` and manifest, and a build provenance attestation to the release, and rebuilds `SHA256SUMS` from every `.sha256` on the release. A slow or unavailable runner (macOS especially) only delays its own archive.
+   4. **live**: once the linux archive is attached, `iso.yml` builds the wubl live image from it, boots it in QEMU under BIOS and UEFI, then attaches `wubl-live-amd64.iso`, its `.sha256` and a build provenance attestation, and rebuilds `SHA256SUMS` so it lists the image. It is skipped when the linux build fails.
 
 The README's download links point at `releases/latest/download/<archive>`, which is why the archive names carry no version. Until a system's archive is attached, its link on the latest release does not work.
 
@@ -55,11 +56,19 @@ gh workflow run desktop.yml -f release=v0.2.0 -f targets=macos-arm64   # one sys
 
 or Actions → desktop → Run workflow with the same two fields. It builds the release's tag, whichever branch the workflow runs from, and `SHA256SUMS` is rebuilt to include the new archive. `targets=all` rebuilds and replaces every archive.
 
+The live image is not one of those targets. If a release lacks `wubl-live-amd64.iso` (its build or boot failed, or linux was backfilled later), build and attach it with:
+
+```sh
+gh workflow run iso.yml -f release=v0.2.0
+```
+
+It needs the release's linux-x64 archive, takes the image scripts from the branch the workflow runs on, and replaces an image already on the release.
+
 A version with a prerelease suffix (`0.2.0-rc.1`) goes to npm's `next` dist-tag and is marked as a prerelease on GitHub. Set one with `node scripts/release/version.mjs 0.2.0-rc.1` (or `pnpm changeset pre enter rc`) in a pull request.
 
 **Retrying.** Both registries skip a version that is already published, the GitHub release step updates an existing release, and each desktop build replaces its own files, so a half-finished release can be run again: re-run the failed jobs, or Actions → release → Run workflow, pick the tag and untick *dry run*. For a missing desktop archive alone, use the backfill above. If the tag itself is missing (the run stopped before tagging), Actions → version → Run workflow tags the current version and starts the release.
 
-**Checking without releasing.** Run `release.yml` by hand on a branch (or with *dry run* ticked): verify and the three desktop builds run; publishing, the GitHub release and attaching are skipped. The notes it would publish are in verify's run summary. Locally, `pnpm release:check` runs the package checks and `pnpm release:notes <x.y.z>` prints the notes.
+**Checking without releasing.** Run `release.yml` by hand on a branch (or with *dry run* ticked): verify, the three desktop builds and the live image run (the image from the published release matching `apps/desktop`'s version, so it fails for a version not released yet); publishing, the GitHub release and attaching are skipped. The notes it would publish are in verify's run summary. Locally, `pnpm release:check` runs the package checks and `pnpm release:notes <x.y.z>` prints the notes.
 
 **Pushing a tag by hand** (`git tag v0.2.0 && git push origin v0.2.0`) still starts `release.yml`, for the first release below or a version set without changesets.
 

@@ -215,8 +215,14 @@ try {
   if (!peak && kvm) throw new Error('no sound reached the sound card');
   if (!peak) result.checks.sound.note = 'not measured: software emulation is too slow for real-time rendering';
 
-  // Close wubl (Ctrl+Q): the session menu takes over the screen.
-  await keys(['ctrl', 'q']);
+  // Close wubl: the session menu takes over the screen. Ctrl+Q quits builds that have a Quit
+  // command; the ones without (the desktop menu has no File menu) close their window on Ctrl+W.
+  for (const chord of [['ctrl', 'q'], ['ctrl', 'w']]) {
+    await keys(chord);
+    const tried = Date.now();
+    while (Date.now() - tried < 15000 && reports().at(-1)?.studio) await sleep(1000);
+    if (!reports().at(-1)?.studio) { result.checks.closed_with = chord.join('+'); break; }
+  }
   await until('wubl closed', r => !r.studio, 1000);
   await sleep(3000);
   result.menu_after = await screenshot('session-menu');
