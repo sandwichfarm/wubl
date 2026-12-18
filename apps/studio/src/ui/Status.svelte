@@ -3,6 +3,7 @@
   import { openSettings } from '../settings/live.svelte.ts';
   import { readOutput } from '../audio/output.ts';
   import { publishing } from '../nostr/publishing.svelte.ts';
+  import { exportJobs } from '../export-job.svelte.ts';
   let recovering = $state(false);
   let { store, hint }: { store: Store; hint: string } = $props();
   const db = (x: number) => (x > 1e-4 ? `${Math.round(20 * Math.log10(x))} dB` : '-inf');
@@ -33,6 +34,10 @@
   {/if}
   {#if store.audioOutput && store.studio.audio.pickOutput && !store.audioError}
     <button class="outdev" class:y={!!out.alert} data-audio-output data-setting="audio.output" title={[`Sound goes to ${out.line}`, 'Click to choose the output'].join('\n')} onclick={() => openSettings('audio.output')}>{out.alert ? `${out.alert} · ` : ''}{store.audioOutput.name || 'SETTINGS'}</button>
+  {/if}
+  {#if exportJobs.job && !exportJobs.open}
+    {@const j = exportJobs.job}
+    <button class="pub" class:g={j.stage === 'done'} class:p={j.stage === 'failed'} data-export-chip={j.stage} title={exportJobs.active ? `Exporting ${j.title}: show it (⌘E)` : 'Show the export'} onclick={() => exportJobs.review()}>{j.stopping ? 'EXPORT CANCELLING' : j.stage === 'rendering' ? `EXPORT ${Math.round(j.progress * 100)}%` : j.stage === 'saving' ? `EXPORT SAVING ${j.saved}/${j.files.length}` : j.stage === 'done' ? 'EXPORT DONE' : j.stage === 'failed' ? 'EXPORT FAILED' : 'EXPORT STOPPED'}</button>
   {/if}
   {#if publishing.queue.jobs.length}
     <button class="pub" class:sig={chip.signing > 0} class:on={publishing.queueOpen} data-nostr-queue-chip aria-expanded={publishing.queueOpen}
@@ -66,5 +71,8 @@
   .st { color: var(--text); }
   .pub { color: var(--blue); border-color: var(--blue); cursor: pointer; }
   .pub.sig { color: var(--orange); border-color: var(--orange); }
+  .pub.g { color: var(--green); border-color: var(--green); }
+  .pub.p { color: var(--pink); border-color: var(--pink); }
+  .pub { flex-shrink: 0; }
   .pub.on { background: var(--card); }
 </style>

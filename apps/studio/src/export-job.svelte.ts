@@ -1,0 +1,84 @@
+/**
+ * The EXPORT window's state: whether it is open, and the export running behind it. The job lives here, not in the
+ * window, so hiding the window leaves it running and opening it again shows the same export.
+ */
+import { exportAndDownload, ExportCancelled, fileList, type ExportOptions } from './export.ts';
+import type { Store } from './state.svelte.ts';
+
+export type ExportStage = 'rendering' | 'saving' | 'done' | 'cancelled' | 'failed';
+export interface ExportJob {
+  readonly title: string;
+  readonly options: ExportOptions;
+  readonly stage: ExportStage;
+  /** Cancel was asked for; the render ends at its next step. */
+  readonly stopping: boolean;
+  /** 0..1 of the render. */
+  readonly progress: number;
+  readonly files: readonly { readonly name: string; readonly bytes?: number }[];
+  readonly saved: number;
+  readonly startedAt: number;
+  readonly endedAt?: number;
+  readonly error?: string;
+}
+
+class ExportJobs {
+  open = $state(false);
+  job = $state.raw<ExportJob | null>(null);
+  private abort: AbortController | null = null;
+
+  get active(): boolean { return this.job?.stage === 'rendering' || this.job?.stage === 'saving'; }
+
+  /** EXPORT, ⌘E: the export that is running, or one that failed unseen, else a new one. */
+  show(): void {
+    if (!this.active && !(this.job?.stage === 'failed' && !this.open)) this.job = null;
+    this.open = true;
+  }
+  /** The status bar chip: whatever the export came to. */
+  review(): void { this.open = true; }
+  /** Put the window away. A running export goes on; a finished one has been seen. */
+  hide(): void {
+    this.open = false;
+    if (!this.active) this.job = null;
+  }
+  /** Back to the options, from a finished export. */
+  again(): void { if (!this.active) this.job = null; }
+
+  cancel(): void {
+    if (!this.active || !this.abort) return;
+    this.patch({ stopping: true });
+    this.abort.abort();
+  }
+
+  private patch(p: Partial<ExportJob>): void { if (this.job) this.job = { ...this.job, ...p }; }
+
+  async start(store: Store, options: ExportOptions): Promise<void> {
+    if (this.active) { this.open = true; return; }
+    // A render stops playback, which would cut the take off.
+    if (store.take) { store.flash('stop the take first: an export stops playback'); return; }
+    const abort = new AbortController();
+    this.abort = abort;
+    this.job = { title: store.project.name || 'untitled', options, stage: 'rendering', stopping: false, progress: 0, files: fileList(store, options), saved: 0, startedAt: Date.now() };
+    try {
+      await exportAndDownload(store, options, {
+        signal: abort.signal,
+        onProgress: (progress) => this.patch({ progress }),
+        onSaved: (f) => {
+          const j = this.job!;
+          this.patch({ stage: 'saving', progress: 1, saved: j.saved + 1, files: j.files.map((x) => (x.name === f.name ? { ...x, bytes: f.blob.size } : x)) });
+        },
+      });
+      this.patch({ stage: 'done', endedAt: Date.now() });
+    } catch (e) {
+      const cancelled = e instanceof ExportCancelled;
+      const error = e instanceof Error ? e.message : String(e);
+      this.patch({ stage: cancelled ? 'cancelled' : 'failed', stopping: false, endedAt: Date.now(), ...(cancelled ? {} : { error }) });
+      store.flash(cancelled ? 'export cancelled' : `export failed: ${error}`);
+      // Cancelled: the options again, as they were. Hidden: nothing left to show.
+      if (cancelled && !this.job?.saved) this.job = null;
+    } finally {
+      this.abort = null;
+    }
+  }
+}
+
+export const exportJobs = new ExportJobs();

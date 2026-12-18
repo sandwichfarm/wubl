@@ -42,16 +42,22 @@ Drag a strip's name onto another to move the track, and **⌥-drag** to copy it.
 
 ## Export a WAV
 
-Click **EXPORT** at the top right, or press **⌘E**. The **EXPORT** dialog opens.
+Click **EXPORT** at the top right, or press **⌘E**. The **EXPORT** window opens.
 
-![The EXPORT dialog set to SONG and STEMS, with TAIL 2s, the eight tracks listed as post-fader stems, a note reading "one WAV per track, same length, start at bar 1", and the EXPORT button.](/img/export-dialog.webp)
+![The EXPORT window set to SONG and STEMS: the tracks with a tick and the file each one becomes on the left; WHAT, AS and TAIL, the length and size, and the EXPORT button on the right.](/img/export-dialog.webp)
 
 1. Under **WHAT**, pick **SONG**, **SCENE** or **LOOP**.
 2. Under **AS**, pick **MIX**, **STEMS** or **MIX + STEMS**.
 3. Under **TAIL**, pick how long to let echoes and reverbs ring out after the end: **0s**, **2s** or **4s**.
-4. Click **EXPORT**, or press **ENTER**. **ESC** closes the dialog.
+4. Click **EXPORT**, or press **ENTER**.
 
-Playback stops, the header's **EXPORT** button counts up to 100 %, and the browser downloads the files. Each file is a stereo, 16-bit WAV.
+Playback stops, the window shows how far the export is, and the browser downloads the files. Each file is a stereo, 16-bit WAV.
+
+## While it exports
+
+- **HIDE · KEEPS GOING** (or **ESC**) puts the window away and the export goes on. Click the percentage at the top right or **EXPORT** in the status bar, or press **⌘E**, to bring it back.
+- **CANCEL EXPORT** stops it. Files already saved stay saved.
+- You can keep editing. The file has the song as it was when the export started, and you hear your changes once it ends. Nothing plays until then.
 
 ## What each choice renders
 
@@ -59,13 +65,13 @@ Playback stops, the header's **EXPORT** button counts up to 100 %, and the brows
 - **SCENE:** the selected scene row, played four times through.
 - **LOOP:** the part of the timeline inside the loop brace. It's available once you've drawn the brace on the ruler.
 
-The dialog's footer says what you'll get and the bar it starts at. If there's nothing to export, the status bar says so.
+The window says how long the files are, how big, and the bar they start at. If there's nothing to export, it says so.
 
 ## Export stems
 
 **STEMS** gives you one WAV per track, all the same length and starting at the same point, so they line up in another program. Each stem is taken after the track's fader. **MIX + STEMS** adds the full mix as well.
 
-With STEMS chosen, the dialog lists the tracks. Each row shows **✓ post-fader** when it will be exported, **— skip** when it won't, or **no instrument**. Click a row to include or skip it. The returns appear in the list while they're in use, so you can export a reverb return as its own stem.
+With STEMS chosen, the window lists the tracks. Each row shows a tick and its file name when it will be exported, **skip** when it won't, or **no instrument**. Click a row to include or skip it. The returns appear in the list while they're in use, so you can export a reverb return as its own stem.
 
 ## File names
 
