@@ -167,7 +167,9 @@ try {
   await ev(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'agent' } })));
   // A new session: pick the conversation up again and unlock the keys to go on with it.
   await page.locator('[data-conv-list]').click();
-  await page.locator('[data-conv]').first().click();
+  const firstConversation = page.locator('[data-conv]').filter({ hasText: /^Write a soft saw synth/ });
+  check('the first conversation is scoped to its project after reload', await firstConversation.waitFor({ timeout: 5000 }).then(() => true, () => false));
+  await firstConversation.click();
   await page.locator('[data-resumed]').waitFor({ timeout: 5000 }).catch(() => {});
   await page.locator('[data-unlock] input').fill(PASS);
   await page.locator('[data-unlock-go]').click();
@@ -176,7 +178,7 @@ try {
     const req = route.request();
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST' };
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    if (req.url().endsWith('/models')) return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ data: [{ id: 'model-b' }, { id: 'model-a' }] }) });
+    if (req.method() === 'GET' && new URL(req.url()).pathname.endsWith('/models')) return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, body: JSON.stringify({ data: [{ id: 'model-b' }, { id: 'model-a' }] }) });
     const body = JSON.parse(req.postData());
     const hdr = await req.allHeaders();
     const or = req.url().startsWith('https://openrouter.ai/');
@@ -417,14 +419,21 @@ try {
   const want = p0.options ? 0 : Math.round(((p0.min + p0.max) / 2) * 100) / 100;
   const set = await run('set_param', { track: 1, chain: added.chain, param: p0.id, value: want });
   check('set_param', set.ok === true && Math.abs(set.value - want) < 1e-6, `${p0.id} = ${set.value}`);
-  const third = await run('add_module', { track: 1, module: 'fx-reverb' });
-  const fourth = t1 + 1 < 2 ? await run('add_module', { track: 1, module: 'fx-filter' }) : third;
-  check('add_module refuses a third effect', /already has (two|2) effects/.test(fourth.error ?? ''), fourth.error);
+  const effects = () => wpage.evaluate(() => window.__wubl.project.tracks[0].effects.length);
+  const limit = await wpage.evaluate(() => window.__mc.tools.get('wubl_describe_module').inputSchema.properties.chain.maximum);
+  const remaining = limit - await effects();
+  if (remaining > 0) {
+    await run('batch_edit', {
+      operations: Array.from({ length: remaining }, () => ({ tool: 'add_module', input: { track: 1, module: 'fx-filter' } })),
+    });
+  }
+  const overflow = await run('add_module', { track: 1, module: 'fx-reverb' });
+  check('add_module refuses an effect past the track limit', (await effects()) === limit && overflow.error?.includes(`already has ${limit} effects`), overflow.error);
   const rc = await run('read_clip', { track: 1, slot: 1 });
   check('read_clip', Array.isArray(rc.notes) && rc.notes.length > 0 && typeof rc.notes[0].start === 'number', `${rc.notes?.length} notes`);
-  const fxBefore = await wpage.evaluate(() => window.__wubl.project.tracks[0].effects.length);
+  const fxBefore = await effects();
   const removed = await run('remove_module', { track: 1, chain: added.chain });
-  check('remove_module', removed.ok === true && (await wpage.evaluate(() => window.__wubl.project.tracks[0].effects.length)) === fxBefore - 1);
+  check('remove_module', removed.ok === true && (await effects()) === fxBefore - 1);
   const loaded = await run('load_module', { html: '<!doctype html><html><body><script>/* not a module */</script></body></html>', title: 'NOPE' });
   check('load_module refuses HTML that is not a module', loaded.ok === false && loaded.verdict === 'not a wubl module', loaded.reason);
   await wpage.waitForTimeout(300);
