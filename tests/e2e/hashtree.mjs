@@ -119,12 +119,24 @@ const join2 = (p) => { relay.store(p.sign({ kind: 10002, tags: [['r', relay.url]
 
 const browser = await chromium.launch({ headless: true, args: ['--autoplay-policy=no-user-gesture-required', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] });
 const OFFSITE = /^(https?|wss?):\/\/(?!(127\.0\.0\.1|localhost)[:/])/, offsite = [], pageErrors = [];
+/** Every time wubl asks for an approval: the window or the toast appears. Counted in the page, kept here, so a reload loses none. */
+let prompts = 0;
 async function profile(who) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, acceptDownloads: true });
   await ctx.route(OFFSITE, (r) => { offsite.push(r.request().url()); return r.abort(); });
   await ctx.routeWebSocket(OFFSITE, (ws) => { offsite.push(ws.url()); ws.close(); });
   await ctx.addInitScript((s) => { try { localStorage.setItem('wubl:e2e:loopback', '1'); if (s) localStorage.setItem(s.key, s.value); } catch { /* sandboxed frames */ } },
     who ? { key: `wubl:nostr:settings:${who.pk}`, value: JSON.stringify({ version: 1, values: { relays: [relay.url], allowPrivateHints: true } }) } : null);
+  await ctx.exposeBinding('__wublPrompted', () => { prompts++; });
+  await ctx.addInitScript(() => {
+    if (window !== window.top) return;
+    let up = false;
+    new MutationObserver(() => {
+      const now = !!document.querySelector('[data-nostr-signer-prompt], [data-nostr-sign-toast]');
+      if (now && !up) window.__wublPrompted();
+      up = now;
+    }).observe(document, { childList: true, subtree: true });
+  });
   const page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error' && !/status of 404/.test(m.text())) info('console:', m.text().slice(0, 240)); });
   page.on('pageerror', (e) => pageErrors.push(String(e.message).slice(0, 200)));
@@ -194,7 +206,7 @@ async function send(page) {
 }
 const stage = (page) => page.locator('[data-nostr-stage]').first().getAttribute('data-nostr-stage', { timeout: 500 }).catch(() => null);
 const finished = (page, ms = 180000) => wait(async () => ['published', 'partial', 'failed'].includes(await stage(page)), ms);
-const marks = () => ({ wire: wire.length, sent: relay.received.length, puts: both.map((b) => b.puts.length), permits: both.map((b) => b.permits.size) });
+const marks = () => ({ wire: wire.length, sent: relay.received.length, prompts, puts: both.map((b) => b.puts.length), permits: both.map((b) => b.permits.size) });
 const permitsSince = (m) => new Set(wire.slice(m.wire).flatMap((w) => w.who === 'blossom' ? [...w.text.matchAll(/"id":"([0-9a-f]{64})"/g)].map((x) => x[1]) : [])).size;
 /** ⌘⇧D is a toggle: press it only when DISCOVER is closed. */
 async function discover(page) {
@@ -229,7 +241,7 @@ try {
     await openPublish(a.page); await send(a.page); await finished(a.page);
     check('published', (await stage(a.page)) === 'published', String(await stage(a.page)));
     const events = [...relay.events.filter((e) => e.pubkey === me.pk && (e.kind >= 30000 || e.kind === 10063))];
-    info(`blobs ${new Set(blossomA.puts).size}, upload permits ${permitsSince(m)}, events ${relay.received.length - m.sent}, prompts 1`);
+    info(`blobs ${new Set(blossomA.puts).size}, upload permits ${permitsSince(m)}, events ${relay.received.length - m.sent}, approval prompts ${prompts - m.prompts}`);
     writeFileSync(capture, JSON.stringify({ about: 'A song published by wubl at 94f1c0d, before hashtree.', files: Object.fromEntries(Object.entries(files).map(([p, b]) => [p, sha(b)])), events,
       blobs: [...blossomA.blobs.values()].map((b) => b.toString('base64')) }, null, 1));
   } else {
@@ -245,7 +257,8 @@ try {
     const song = relay.received.filter((e) => e.kind === 33572).at(-1), tags = (n) => song.tags.filter((t) => t[0] === n);
     check('its event lists project.json and the tree only', tags('file').length === 1 && tags('via').some((t) => t[1] === 'hashtree'), `${Object.keys(bigFiles).length} files, ${JSON.stringify(song).length} bytes`);
     check('no file was uploaded twice to a server', both.every((b) => new Set(b.puts).size === b.puts.length));
-    info(`MEASURED 200-file song: blobs ${new Set(blossomA.puts).size} per server, upload permits ${permitsSince(m1)}, events ${relay.received.length - m1.sent}, approval prompts 1`);
+    info(`MEASURED 200-file song: blobs ${new Set(blossomA.puts).size} per server, upload permits ${permitsSince(m1)}, events ${relay.received.length - m1.sent}, approval prompts ${prompts - m1.prompts}`);
+    check('the 200-file song asks for one approval', prompts - m1.prompts === 1);
     const publicWire = wire.slice(m1.wire).map((w) => w.text).join('\n');
 
     const you = join2(person()), r = await profile(you);
@@ -264,7 +277,7 @@ try {
     await send(a.page); await finished(a.page);
     const smallSong = relay.received.filter((e) => e.kind === 33572).at(-1);
     check('a small song still lists every file, and has a tree', (await stage(a.page)) === 'published' && smallSong.tags.filter((t) => t[0] === 'file').length === Object.keys(smallFiles).length && smallSong.tags.some((t) => t[1] === 'hashtree'));
-    info(`MEASURED small song with a long file: blobs ${blossomA.puts.length - m2.puts[0]} per server, upload permits ${permitsSince(m2)}, events ${relay.received.length - m2.sent}`);
+    info(`MEASURED small song with a long file: blobs ${blossomA.puts.length - m2.puts[0]} per server, upload permits ${permitsSince(m2)}, events ${relay.received.length - m2.sent}, approval prompts ${prompts - m2.prompts}`);
     await a.page.locator('[data-nostr-hide]').click();
 
     // ------------------------------------------------------------ an unlisted song, its upload cut by a reload
@@ -297,7 +310,8 @@ try {
     check('the upload finishes after two reloads', isOut);
     check('no finished part was sent again', both.every((b, i) => [...before[i]].every((h) => b.puts.slice(m3.puts[i]).filter((x) => x === h).length === 1)), `${before.map((s) => s.size).join(' and ')} parts were done at the first cut`);
     const hidden = relay.received.slice(m3.sent).find((e) => e.kind === 33572);
-    info(`MEASURED unlisted song of ${Object.keys(secretFiles).length} files: blobs ${blossomA.puts.length - m3.puts[0]} per server, upload permits ${permitsSince(m3)}, events ${relay.received.length - m3.sent}`);
+    info(`MEASURED unlisted song of ${Object.keys(secretFiles).length} files: blobs ${blossomA.puts.length - m3.puts[0]} per server, upload permits ${permitsSince(m3)}, events ${relay.received.length - m3.sent}, approval prompts ${prompts - m3.prompts}`);
+    check('the unlisted song asks for one approval, reloads included', prompts - m3.prompts === 1);
     await openJob(a.page, 'published');
     check('a finished unlisted song shows its link', /#unlisted=naddr1.*&k=02/.test(await a.page.locator('[data-nostr-link-text]').inputValue({ timeout: 10000 })));
     await shot(a.page, '43-link-ready.png');
