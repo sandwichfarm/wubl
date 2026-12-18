@@ -1,6 +1,6 @@
 {
   "name": "@wubl/cli",
-  "version": "0.24.1",
+  "version": "0.25.0",
   "exports": {
     ".": "./src/index.ts",
     "./build": "./src/build.ts"

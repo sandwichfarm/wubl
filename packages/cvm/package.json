@@ -1,6 +1,6 @@
 {
   "name": "@wubl/cvm",
-  "version": "0.24.1",
+  "version": "0.25.0",
   "private": true,
   "description": "Generate wubl modules with a napplet CVM (napplet/cvm over ContextVM): frames the idea with the wubl device contract, fetches and verifies the artifact.",
   "type": "module",
