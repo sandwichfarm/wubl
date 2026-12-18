@@ -40,7 +40,7 @@ export function inputProblem(name: string, message: string, host: InputHost): In
   const settings = mac ? 'System Settings › Privacy & Security › Microphone' : 'the system privacy settings for the microphone';
   if (host.native) {
     if (/declined/i.test(message)) return { kind: 'declined', title: 'INPUT NOT ENABLED', body: 'The input was not enabled: Cancel was chosen.', fix: 'Press TRY AGAIN and choose Enable input.', detail };
-    if (/permission denied/i.test(message)) return { kind: 'system', title: 'THE SYSTEM BLOCKS THE MICROPHONE', body: 'wubl may not use the microphone.', fix: `${settings}: turn on Wubl, then try again.`, detail };
+    if (/permission denied/i.test(message)) return { kind: 'system', title: 'THE SYSTEM BLOCKS THE MICROPHONE', body: 'wubl may not use the microphone.', fix: `${settings}: turn on wubl, then try again.`, detail };
     if (/no default microphone/i.test(message)) return { kind: 'missing', title: 'NO INPUT FOUND', body: 'The system has no default input device.', fix: 'Connect a microphone or choose an input in the system sound settings, then try again.', detail };
     return { kind: 'failed', title: 'INPUT FAILED', body: 'The input could not start.', fix: 'Try again. If it keeps failing, choose another input in the system sound settings.', detail };
   }

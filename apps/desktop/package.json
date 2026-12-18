@@ -2,7 +2,7 @@
   "name": "@wubl/desktop",
   "private": true,
   "version": "0.24.1",
-  "description": "Wubl desktop studio",
+  "description": "wubl desktop studio",
   "main": "main.cjs",
   "devDependencies": {
     "@electron/packager": "20.3.1",

@@ -2,14 +2,14 @@ import { finalizeEvent, generateSecretKey, nip19 } from 'nostr-tools';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 
-// Only the relay and blob store are fixtures. Exercise Wubl's own address
+// Only the relay and blob store are fixtures. Exercise wubl's own address
 // resolution and Kehto verification, including the negative case, offline.
 export async function signedFixture(page) {
-  const html='<!doctype html><title>Wubl test document</title>';
+  const html='<!doctype html><title>wubl test document</title>';
   const hash=createHash('sha256').update(html).digest('hex');
   const event=finalizeEvent({
     kind:35129,created_at:Math.floor(Date.now()/1000),content:'Local test',
-    tags:[['d','fixture'],['title','Wubl test'],['x',hash],['server','https://fixture.invalid']],
+    tags:[['d','fixture'],['title','wubl test'],['x',hash],['server','https://fixture.invalid']],
   },generateSecretKey());
   const address=nip19.naddrEncode({identifier:'fixture',kind:35129,pubkey:event.pubkey,relays:['wss://fixture.invalid']});
   let corrupted=true;

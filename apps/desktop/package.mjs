@@ -15,15 +15,18 @@ try {
   writeFileSync(join(staging,'package.json'),JSON.stringify({name:'wubl',version,main}));
   for (const name of [main,'preload.cjs','server.cjs','bridge.cjs','mcp.cjs','chatgpt.cjs','keystore.cjs'])
     copyFileSync(join(root,name),join(staging,name));
+  // Linux takes its window icon from this file; macOS and Windows carry theirs in the bundle (icon below).
+  copyFileSync(join(root,'icon','icon.png'),join(staging,'icon.png'));
   cpSync(resolve(root,'../studio/dist'),join(staging,'studio'),{recursive:true});
   const [dir] = await packager({
-    name:'Wubl',dir:staging,out,overwrite:true,prune:false,asar:false,
+    name:'wubl',dir:staging,out,overwrite:true,prune:false,asar:false,
+    icon:join(root,'icon','icon'),
     electronVersion:devDependencies.electron,appBundleId:'one.wubl.studio',osxSign:false,
     extraResource:[join(root,'audio','target','release',binary)],
     extendInfo:{ NSMicrophoneUsageDescription:'Use microphone input to record takes and for live sidechains when you arm input.' },
   });
   if (process.platform === 'darwin') {
-    const bundle = join(dir,'Wubl.app');
+    const bundle = join(dir,'wubl.app');
     execFileSync('codesign',['--force','--deep','--sign','-',bundle],{stdio:'inherit'});
     execFileSync('codesign',['--verify','--deep','--strict',bundle],{stdio:'inherit'});
   }

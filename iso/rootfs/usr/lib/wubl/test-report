@@ -10,11 +10,11 @@ while true; do
 	sink=$(timeout 3 runuser -u wubl -- env XDG_RUNTIME_DIR=/run/user/1000 wpctl inspect @DEFAULT_AUDIO_SINK@ 2>/dev/null | awk -F'"' '/node.name/ {print $2; exit}')
 	printf '{"wubl":"report","uptime":%s,"toram":"%s","medium":"%s","usb":"%s","cage":%s,"studio":%s,"engine":%s,"pipewire":%s,"sink":"%s","cards":%s,"mem_used_mb":%s}\n' \
 		"$(cut -d' ' -f1 /proc/uptime)" "$(cat /run/wubl-toram 2>/dev/null)" "$medium" "$usb" \
-		"$(running cage)" "$(running Wubl)" "$(running wubl-audio)" "$(running pipewire)" "$sink" \
+		"$(running cage)" "$(running wubl)" "$(running wubl-audio)" "$(running pipewire)" "$sink" \
 		"$(grep -c '^ *[0-9]* \[' /proc/asound/cards 2>/dev/null || echo 0)" \
 		"$(free -m | awk '/^Mem:/ {print $3}')"
 	# When the studio is down, the end of its log says why.
-	if [ "$(running Wubl)" = false ] && [ -s /home/wubl/.cache/wubl.log ] && [ "${logged:-}" != "$(stat -c %Y /home/wubl/.cache/wubl.log)" ]; then
+	if [ "$(running wubl)" = false ] && [ -s /home/wubl/.cache/wubl.log ] && [ "${logged:-}" != "$(stat -c %Y /home/wubl/.cache/wubl.log)" ]; then
 		logged=$(stat -c %Y /home/wubl/.cache/wubl.log)
 		tail -n 25 /home/wubl/.cache/wubl.log | sed 's/^/wubl.log: /'
 	fi
