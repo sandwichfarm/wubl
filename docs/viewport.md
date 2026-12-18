@@ -10,7 +10,7 @@ The built studio was loaded headlessly at sizes from 800 × 520 to 1600 × 900. 
 - **Width: 1180.** This is the narrowest width the four panes fit side by side; below 1100 the browser already folds into a rail. Narrower than that, clip and track names truncate, and the header runs off screen.
   - The header used to overflow at most common widths (1280–1320 and 1400–1440 among them). Its breakpoints now match its measured widths: full about 1450 px, first compaction about 1325, second about 1185. A third compaction hides TAP below 1200.
   - It now fits at every width from 1180 up. `tests/e2e/viewport.mjs` checks 1180–1600.
-- **Height: 600.** With the default bottom editor, the GROOVE pane shows all of its eight scene rows from about 700 px tall. At 600 the grid scrolls inside its pane, but stays usable. Going lower would gate common laptop windows, such as a 1366 × 768 screen with browser chrome.
+- **Height of 600 px.** The GROOVE grid scrolls through all 16 scene rows inside its pane above the default bottom editor. A higher minimum would exclude common laptop windows, such as a 1366 × 768 screen with browser chrome.
 
 ## The too-small screen
 - **Wording.** It says "screen" on a phone or tablet (touch-first, no hover) and "viewport" elsewhere. On a desktop it also shows the window's size against the minimum, and the bars turn green as you resize.

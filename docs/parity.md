@@ -4,7 +4,7 @@ Every action a person can take in wubl, and the agent tool that does the same. G
 `apps/studio/src/agent/parity.ts`; `apps/studio/test/parity.test.ts` fails if a tool is missing or this file is stale.
 Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alike.
 
-267 of 293 actions have a tool; the rest say why not.
+272 of 298 actions have a tool; the rest say why not.
 
 | Area | Action | A person | Agent tool | Note |
 |---|---|---|---|---|
@@ -264,6 +264,9 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Audio | Arm / record a take | ARM, ● and launch | `record.arm` | the agent arms; the browser asks the person for the mic |
 | Audio | Record a take: start now or with the song, count-in, fixed length | RECORD (5) › REC | `record.start` |  |
 | Audio | Discard a take | RECORD › DISCARD | `clip.delete` | the sample stays in SAMPLES |
+| Timeline | Set time signatures and beat grouping | METER in the timeline header | `meter` |  |
+| Timeline | Create a clip independent of Groove | lane menu → New timeline clip here | `write_clip` |  |
+| Listening | Hear a window of live playback or a single strip | listen during playback, solo a strip to hear it by itself | `listen_live` |  |
 | Listening | Render a stretch and measure it (loudness, peak, balance, masking) | EARS › RENDER | `render_preview` |  |
 | Proposals | See the agent's proposals and how each was decided | AGENT › PROPOSALS list | `proposals` |  |
 | Proposals | Accept / reject one proposal, or all | AGENT › PROPOSALS ✓ ✕, ACCEPT ALL, REJECT ALL | — | the musician's decision on the agent's own changes; the agent sees the outcome through proposals and the next turn |
@@ -277,6 +280,7 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Composing | Write articulations and other note FX per note, compactly | TRACKER FX column, one note at a time | `write_pattern` |  |
 | Composing | Check a part against the instrument's player before listening | play it and read the REPORT under the module window | `check_performance` |  |
 | Composing | Many edits as one undo step | a run of edits | `batch_edit` |  |
+| Composing | Program notes, placement and automation in one edit | clip, timeline and automation editors | `composition_script` |  |
 | Composing | Set several params of a module | encoders | `set_params` |  |
 | Arrangement | Draw a shaped automation move or an LFO | draw points | `automation.curve` |  |
 | Arrangement | Name sections of the song | timeline markers | `sections.set` |  |
@@ -289,6 +293,7 @@ Tools are served to the built-in agent, WebMCP and the desktop MCP endpoint alik
 | Context | Note a decision and its reason | BRIEF › add a note | `brief.note` |  |
 | Context | Name a motif to keep | remembering it | `brief.motif` |  |
 | Context | Lock a track, clip, module or param from agents | BRIEF › LOCKED FROM AGENTS | — | locks are the musician's; an agent reads them (brief get) and can't change them |
+| Context | Suggest a musical preference to keep across projects | AGENT › MUSICAL MEMORY, or save from a chat card | `suggest_musical_memory` |  |
 | Settings | See the settings and their values | SETTINGS (⚙, ⌘,) | `settings.list` |  |
 | Settings | Read one setting | SETTINGS, the control in context | `settings.get` |  |
 | Settings | Change a working default (count-in, metronome, horizon, keyboard octave and velocity) | SETTINGS, the control in context | `settings.set` |  |

@@ -2,7 +2,7 @@
  * Menus and drop targets several views share: a track (GROOVE, TIMELINE, MIX headers) and a module (chain cards,
  * mixer chain buttons, browser rows dropped on a track).
  */
-import { MAX_TRACKS, TRACK_COLORS, type DeviceRef } from '@wubl/engine';
+import { chainCapacity, MAX_TRACKS, TRACK_COLORS, type DeviceRef } from '@wubl/engine';
 import { formatParam, unitFromParam, paramFromUnit, type ParamSpec } from '@wubl/protocol';
 import type { Store } from '../state.svelte.ts';
 import { dropEl, SEP, type DropTarget, type MenuEntry } from './gesture.ts';
@@ -62,7 +62,7 @@ export function moduleMenu(store: Store, track: number, slot: number, ref: Devic
   const win = store.windows.some((w) => w.id === ref.id);
   const pc = store.paramClipboard;
   return [
-    { label: slot === 0 ? 'Duplicate to a free track' : 'Duplicate', hint: '⌥-drag', run: slot === 0 || n < 2 ? () => store.duplicateModule(track, slot) : undefined },
+    { label: slot === 0 ? 'Duplicate to a free track' : 'Duplicate', hint: '⌥-drag', run: slot === 0 || n < chainCapacity(track) ? () => store.duplicateModule(track, slot) : undefined },
     { label: ref.bypass ? 'Turn on' : 'Bypass', on: !!ref.bypass, run: () => store.toggleBypass(ref.id) },
     ...(slot > 0 ? [
       { label: 'Process', row: ([['ST', null], ['MID', 'mid'], ['SIDE', 'side']] as const).map(([l, v]) => ({ label: l, title: v ? `process the ${v} only` : 'process stereo', on: (ref.ms ?? null) === v, run: () => { store.setSlot(ref.id, { ms: v }); } })) },

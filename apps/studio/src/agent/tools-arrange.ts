@@ -3,7 +3,7 @@
  * actions. Bars count from 1 (fractions allowed), tracks and scenes from 1, chain slots 0 (instrument) to 8, or "mix" (the strip).
  * Only types come from the store, so the tests run these against a stand-in.
  */
-import { FOLLOW_ACTIONS, MAX_BPM, MIN_BPM, PPQ as PPQ_, SCENES, TICKS_PER_BAR, MAX_TRACKS, type AutoPoint, type DeviceRef, type FollowAction } from '@wubl/engine';
+import { FOLLOW_ACTIONS, MAX_BPM, MIN_BPM, PPQ as PPQ_, SCENES, METER_UNITS, validMeter, type MeterUnit, type MeterPoint, MAX_TRACKS, type AutoPoint, type DeviceRef, type FollowAction } from '@wubl/engine';
 import type { Store } from '../state.svelte.ts';
 import { autoLane } from '../arrange.ts';
 import { CURVE_SHAPES, curvePoints, mergeCurve, type LfoWave } from '../music/sections.ts';
@@ -11,7 +11,7 @@ import { sectionSpan } from './tools-context.ts';
 import { STRIP_ARG } from './routing.ts';
 import { STRIP_PARAMS, stripLane, stripOut, stripParams } from './tools-structure.ts';
 import { isTrackChain } from '@wubl/engine';
-import { MAX_CHAIN, barTicks, intIn, numIn, obj, oneOf, opt, toBar, ToolError, track0, type AgentTool } from './args.ts';
+import { MAX_CHAIN, barTicks, barSpan, spanTicks, intIn, numIn, obj, oneOf, opt, toBar, ToolError, track0, type AgentTool } from './args.ts';
 
 const T = { type: 'integer', minimum: 1, maximum: MAX_TRACKS };
 const enumOf = (xs: readonly string[]) => ({ type: 'string', enum: xs });
@@ -32,7 +32,7 @@ const clampIn = (v: unknown, spec: { min: number; max: number; name: string }, w
 function tempoList(store: ArrangeStore) {
   return {
     base_bpm: store.project.bpm,
-    points: (store.arrangement.tempo ?? []).map((p) => ({ bar: toBar(p.tick), bpm: p.bpm, ...(p.ramp ? { ramp_bars: p.ramp / TICKS_PER_BAR } : {}) })),
+    points: (store.arrangement.tempo ?? []).map((p) => ({ bar: toBar(p.tick), bpm: p.bpm, ...(p.ramp ? { ramp_bars: barSpan(p.tick, p.ramp) } : {}) })),
   };
 }
 
@@ -102,6 +102,24 @@ function laneOut(store: ArrangeStore, device: string, param: string) {
 
 export const ARRANGE_TOOLS: readonly AgentTool[] = [
   {
+    name: 'meter',
+    description: 'List, set or remove time signatures on the song timeline. Set {bar, beats, unit, groups?} from a whole bar, e.g. 6/8 with [3,3] or 7/8 with [2,2,3]. Omitted groups give dotted pulses in compound meters. Tempo is always quarter-note BPM. Changing the grid preserves existing events at their tick positions.',
+    inputSchema: obj({ action: enumOf(['list', 'set', 'remove']), bar: { type: 'integer', minimum: 1, maximum: 10_000 }, beats: { type: 'integer', minimum: 1, maximum: 32 }, unit: { type: 'integer', enum: METER_UNITS }, groups: { type: 'array', minItems: 1, maxItems: 32, items: { type: 'integer', minimum: 1 } } }, ['action']),
+    run(store, a) {
+      const action = oneOf(a.action, ['list', 'set', 'remove'], 'action');
+      if (action !== 'list') {
+        const bar = intIn(a.bar, 1, 10_000, 'bar');
+        if (action === 'remove') store.setMeter(bar);
+        else {
+          const point = { bar, beats: a.beats as number, unit: a.unit as MeterUnit, ...(a.groups !== undefined ? { groups: a.groups as number[] } : {}) } satisfies MeterPoint;
+          if (!validMeter(point)) throw new ToolError('beats must be 1–32, unit 2/4/8/16/32, and any groups must add up to beats');
+          store.setMeter(bar, point);
+        }
+      }
+      return { points: store.meter.segments };
+    },
+  },
+  {
     name: 'tempo',
     description: `Tempo changes on the timeline (bars from 1, fractions allowed; ${MIN_BPM}–${MAX_BPM} BPM). Before the first point the song plays at the project tempo. list; add (bar, bpm: a jump there); move (bar, to_bar); set (bar, bpm); ramp (bar, ramp_bars: glide from the tempo before it to its bpm over that many bars, in 1/16 steps; 0 makes it a jump again); remove (bar).`,
     inputSchema: obj({ action: enumOf(TEMPO_ACTIONS), bar: BAR, to_bar: BAR, bpm: { type: 'number', minimum: MIN_BPM, maximum: MAX_BPM }, ramp_bars: { type: 'number', minimum: 0, maximum: 64 } }, ['action']),
@@ -112,7 +130,7 @@ export const ARRANGE_TOOLS: readonly AgentTool[] = [
         case 'add': store.addTempo(barTicks(a.bar), bpmIn(a.bpm)); break;
         case 'move': store.moveTempo(pointAt(store, a.bar), barTicks(a.to_bar, 'to_bar')); break;
         case 'set': store.setTempo(pointAt(store, a.bar), bpmIn(a.bpm)); break;
-        case 'ramp': store.setTempoRamp(pointAt(store, a.bar), Math.round(numIn(a.ramp_bars, 0, 64, 'ramp_bars') * TICKS_PER_BAR)); break;
+        case 'ramp': { const tick = pointAt(store, a.bar); store.setTempoRamp(tick, spanTicks(tick, numIn(a.ramp_bars, 0, 64, 'ramp_bars'))); break; }
         case 'remove': store.removeTempo(pointAt(store, a.bar)); break;
       }
       return tempoList(store);
@@ -157,8 +175,8 @@ export const ARRANGE_TOOLS: readonly AgentTool[] = [
         let start: number, end: number;
         if (a.section !== undefined) {
           const s = sectionSpan(store.project, a.section);
-          start = s.startTick + Math.round((opt(a.offset_bars, (v) => numIn(v, 0, 1024, 'offset_bars')) ?? 0) * TICKS_PER_BAR);
-          end = a.length_bars !== undefined ? start + Math.round(numIn(a.length_bars, 1 / 64, 1024, 'length_bars') * TICKS_PER_BAR) : s.endTick;
+          start = s.startTick + Math.round(spanTicks(s.startTick, opt(a.offset_bars, (v) => numIn(v, 0, 1024, 'offset_bars')) ?? 0));
+          end = a.length_bars !== undefined ? start + Math.round(spanTicks(start, numIn(a.length_bars, 1 / 64, 1024, 'length_bars'))) : s.endTick;
         } else {
           start = barTicks(a.from_bar, 'from_bar');
           end = barTicks(a.to_bar, 'to_bar');

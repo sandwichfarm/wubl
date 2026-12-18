@@ -4,11 +4,14 @@
  */
 import { exportAndDownload, ExportCancelled, fileList, type ExportOptions } from './export.ts';
 import type { Store } from './state.svelte.ts';
+import { RenderError, type RenderWait } from './audio/studio.ts';
 
 export type ExportStage = 'rendering' | 'saving' | 'done' | 'cancelled' | 'failed';
 export interface ExportJob {
   readonly title: string;
   readonly options: ExportOptions;
+  readonly projectEpoch: number;
+  readonly scene: number | null;
   readonly stage: ExportStage;
   /** Cancel was asked for; the render ends at its next step. */
   readonly stopping: boolean;
@@ -19,12 +22,19 @@ export interface ExportJob {
   readonly startedAt: number;
   readonly endedAt?: number;
   readonly error?: string;
+  /** Held on a module that has gone quiet; the render goes on by itself when it answers. */
+  readonly waiting?: RenderWait | null;
+  /** It failed because a module could not run: it can be exported without that module. */
+  readonly failedModuleId?: string;
+  /** Modules that could not run: the files lack their sound, as was asked. */
+  readonly missing?: readonly string[];
 }
 
 class ExportJobs {
   open = $state(false);
   job = $state.raw<ExportJob | null>(null);
   private abort: AbortController | null = null;
+  private run: Promise<void> = Promise.resolve();
 
   get active(): boolean { return this.job?.stage === 'rendering' || this.job?.stage === 'saving'; }
 
@@ -49,19 +59,47 @@ class ExportJobs {
     this.abort.abort();
   }
 
+  matchesScope(store: Store, job = this.job): boolean {
+    return !!job && job.projectEpoch === store.projectEpoch && (job.scene === null || job.scene === store.scene);
+  }
+
+  /** The same export again, from the start. One still held on a module is given up first; that module is started afresh. */
+  async retry(store: Store, omitFailed = false): Promise<void> {
+    const job = this.job;
+    if (!job || job.stopping || !this.matchesScope(store, job)) return;
+    const run = this.run;
+    if (this.active) { this.cancel(); await run; }
+    if (run !== this.run || !this.matchesScope(store, job)) return;
+    // A normal retry requests every module again. EXPORT WITHOUT IT covers
+    // only the named failure, so another missing module still gets a choice.
+    const allowMissing = omitFailed && job.failedModuleId ? [...(job.options.allowMissing ?? []), job.failedModuleId] : [];
+    await this.start(store, { ...job.options, allowMissing });
+  }
+
   private patch(p: Partial<ExportJob>): void { if (this.job) this.job = { ...this.job, ...p }; }
 
-  async start(store: Store, options: ExportOptions): Promise<void> {
-    if (this.active) { this.open = true; return; }
+  start(store: Store, options: ExportOptions): Promise<void> {
+    if (this.active) { this.open = true; return this.run; }
+    this.run = this.go(store, options);
+    return this.run;
+  }
+
+  private async go(store: Store, options: ExportOptions): Promise<void> {
     // A render stops playback, which would cut the take off.
     if (store.take) { store.flash('stop the take first: an export stops playback'); return; }
     const abort = new AbortController();
     this.abort = abort;
-    this.job = { title: store.project.name || 'untitled', options, stage: 'rendering', stopping: false, progress: 0, files: fileList(store, options), saved: 0, startedAt: Date.now() };
+    this.job = {
+      title: store.project.name || 'untitled', options, projectEpoch: store.projectEpoch,
+      scene: options.what === 'scene' ? store.scene : null,
+      stage: 'rendering', stopping: false, progress: 0, files: fileList(store, options), saved: 0, startedAt: Date.now(),
+    };
     try {
       await exportAndDownload(store, options, {
         signal: abort.signal,
         onProgress: (progress) => this.patch({ progress }),
+        onWait: (waiting) => this.patch({ waiting }),
+        onMissing: (missing) => this.patch({ missing }),
         onSaved: (f) => {
           const j = this.job!;
           this.patch({ stage: 'saving', progress: 1, saved: j.saved + 1, files: j.files.map((x) => (x.name === f.name ? { ...x, bytes: f.blob.size } : x)) });
@@ -71,7 +109,11 @@ class ExportJobs {
     } catch (e) {
       const cancelled = e instanceof ExportCancelled;
       const error = e instanceof Error ? e.message : String(e);
-      this.patch({ stage: cancelled ? 'cancelled' : 'failed', stopping: false, endedAt: Date.now(), ...(cancelled ? {} : { error }) });
+      const failedModuleId = e instanceof RenderError && e.diagnostic.error === 'module_not_ready' ? e.diagnostic.module?.id : undefined;
+      this.patch({
+        stage: cancelled ? 'cancelled' : 'failed', stopping: false, waiting: null, endedAt: Date.now(),
+        ...(cancelled ? {} : { error }), ...(failedModuleId ? { failedModuleId } : {}),
+      });
       store.flash(cancelled ? 'export cancelled' : `export failed: ${error}`);
       // Cancelled: the options again, as they were. Hidden: nothing left to show.
       if (cancelled && !this.job?.saved) this.job = null;

@@ -8,6 +8,7 @@
  */
 import Anthropic from '@anthropic-ai/sdk';
 import type { Store } from '../state.svelte.ts';
+import { withMusicalMemory } from './musical-memory.ts';
 import { SYSTEM_PROMPT } from './prompt.ts';
 import { runTool, TOOLS, type AgentTool, type ToolOutcome } from './tools.ts';
 import { chat, failureOf, provider, ProviderError } from './providers.ts';
@@ -15,7 +16,7 @@ import { parseRetryAfter, withRetry, type Failure, type Waiting } from './retry.
 import { estimate, fromAnthropic, type RequestRecord, type Usage } from './usage.ts';
 import { modelOf, type Connection } from './connections.ts';
 import { hearsOnResponses } from './capabilities.ts';
-import { pendingMedia, settle, toAnthropic, toChat, toResponses, type Call, type Result, type Turn } from './history.ts';
+import { pendingMedia, settle, toAnthropic, toChat, toResponses, withoutToolMedia, type Call, type Result, type Turn } from './history.ts';
 import { accepts, refusedKinds, rememberRefused, type Accepts, type MediaKind } from './media.ts';
 import type { ConvBody, ConvMeta, Entry } from './conversations.ts';
 import { autopilotNudge, stepBudget } from './modes.ts';
@@ -86,6 +87,8 @@ export class Conversation {
     this.resumedFrom = this.entries.length ? meta.updated : null;
   }
 
+  private get requestSystem(): string { return this.sub ? this.system : withMusicalMemory(this.system); }
+
   get id(): string { return this.meta.id; }
   get busy(): boolean { return this.abort !== null; }
   stop(): void {
@@ -94,7 +97,7 @@ export class Conversation {
   }
   /** What is saved: media (renders, spectrograms) is left out, it was for the model's eyes once. */
   body(): ConvBody {
-    const history = this.history.map((t) => (t.role === 'tool' && t.results.some((r) => r.media) ? { ...t, results: t.results.map(({ media: _m, ...r }) => r) } : t));
+    const history = this.history.map(withoutToolMedia);
     return { id: this.meta.id, entries: this.entries, history, requests: this.requests };
   }
 
@@ -127,6 +130,7 @@ export class Conversation {
           () => (typeof key !== 'string' ? this.askPlan(conn, key, signal) : this.ask(conn, key, signal)),
           { signal, toFailure: (e) => anthropicFailure(e) ?? planFailure(e) ?? failureOf(e), onWait: (w) => { if (w) retries++; this.waiting = w; this.onChange(this); } },
         );
+        this.dropLatestToolMedia();
         this.requests.push({ at: this.entries.length, usage: reply.usage, model: reply.model || modelOf(conn), ms: Math.round(performance.now() - t0), retries });
         this.history.push({ role: 'assistant', text: reply.text, calls: reply.calls, ...(reply.native ? { native: reply.native } : {}) });
         if (reply.text.trim()) this.push({ kind: 'text', text: reply.text });
@@ -164,10 +168,16 @@ export class Conversation {
       // Keep the history valid: a turn that ended mid-loop must not leave dangling tool calls.
       settle(this.history);
     } finally {
+      this.dropLatestToolMedia();
       this.abort = null;
       if (this.turn) this.turn.after = this.store.undoCount;
       this.onChange(this);
     }
+  }
+
+  private dropLatestToolMedia(): void {
+    const latest = this.history.at(-1);
+    if (latest?.role === 'tool') this.history[this.history.length - 1] = withoutToolMedia(latest);
   }
 
   /**
@@ -214,7 +224,7 @@ export class Conversation {
     const res = await client.beta.messages.create({
       model: modelOf(conn),
       max_tokens: 16000,
-      system: this.system,
+      system: this.requestSystem,
       tools: this.claudeTools,
       messages: toAnthropic(this.history, ok),
       cache_control: { type: 'ephemeral' },
@@ -232,7 +242,7 @@ export class Conversation {
   }
 
   private async askChat(conn: Connection, key: string, signal: AbortSignal, ok: Accepts): Promise<Reply> {
-    const c = await chat(provider(conn.provider), key, conn.baseURL, modelOf(conn), [{ role: 'system', content: this.system }, ...toChat(this.history, ok)], this.toolList, signal);
+    const c = await chat(provider(conn.provider), key, conn.baseURL, modelOf(conn), [{ role: 'system', content: this.requestSystem }, ...toChat(this.history, ok)], this.toolList, signal);
     const calls: Call[] = (c.message.tool_calls ?? []).map((t) => {
       let input: unknown;
       try { input = JSON.parse(t.function.arguments || '{}'); } catch { input = undefined; }
@@ -256,7 +266,7 @@ export class Conversation {
 
   /** ChatGPT plan: the Responses API, the whole history resent. An access token refused early is refreshed once and the request sent again. */
   private async askPlan(conn: Connection, auth: PlanAuth, signal: AbortSignal): Promise<Reply> {
-    const b = respBody(modelOf(conn), this.system, toResponses(this.history), this.toolList);
+    const b = respBody(modelOf(conn), this.requestSystem, toResponses(this.history), this.toolList);
     try { return await respond(await auth.token(), b, signal); }
     catch (e) {
       if (e instanceof ProviderError && e.status === 401 && !e.detail.code) return respond(await auth.token(true), b, signal);

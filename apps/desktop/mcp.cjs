@@ -11,6 +11,7 @@ const { once } = require('node:events');
 
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
 const MAX_BODY = 16 * 1024 * 1024;
+const MAX_TOOLS = 128;
 const name = /^[a-z_]{1,64}$/;
 
 function readSecret(file, make) {
@@ -27,7 +28,7 @@ function sameToken(a, b) {
 
 /** Only what an MCP client needs from each tool definition, checked. */
 function cleanTools(list) {
-  if (!Array.isArray(list) || list.length > 64) throw new Error('Invalid tool list');
+  if (!Array.isArray(list) || list.length > MAX_TOOLS) throw new Error('Invalid tool list');
   return list.map(t => {
     if (!t || !name.test(t.name) || typeof t.description !== 'string' || typeof t.inputSchema !== 'object' || !t.inputSchema) throw new Error('Invalid tool');
     return {

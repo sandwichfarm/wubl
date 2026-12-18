@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { formatPosition } from '@wubl/engine';
   import type { ParamSpec } from '@wubl/protocol';
   import type { Store } from '../state.svelte.ts';
   import Encoder from './Encoder.svelte';
@@ -27,7 +26,7 @@
   <div class="tp">
     <div class="read">
       <button class="bpm" title="Scroll · SHIFT fine" onwheel={(e) => { e.preventDefault(); store.setBpm(store.project.bpm + (e.deltaY < 0 ? 1 : -1) * (e.shiftKey ? 0.1 : 1)); }}><span>BPM </span><b>{store.project.bpm.toFixed(2)}</b></button>
-      <b class="pos">{formatPosition(pos)}</b>
+      <b class="pos">{store.meter.position(pos)}</b>
     </div>
     <button class="play" class:on={store.playing} aria-label={store.playing ? 'Stop' : 'Play'} onclick={() => store.togglePlay()}>
       {#if store.playing}<svg width="13" height="13" viewBox="0 0 12 12" aria-hidden="true"><rect width="12" height="12" rx="1" fill="#0A0A0C" /></svg>

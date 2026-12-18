@@ -11,7 +11,7 @@ import {
   authorInfo, byCoordinate, filePath, httpBytes, kinds, payload, planFiles, readPackIndex, readTreeRef, readUnlisted, resolveFiles, validateSettings, verifyFile, verifyPCM,
   type ByteProvider, type FileRef, type FileResult, type NostrClient, type ParsedEvent, type Transport, type TreeRef,
 } from '@wubl/nostr';
-import { checkAudio, encodeWav, newId, normalizeAudio, SAMPLE_RATE, TICKS_PER_BAR, type Clip, type Note, type NoteFx, type Project } from '@wubl/engine';
+import { checkAudio, encodeWav, MAX_CLIP_BARS, newId, normalizeAudio, SAMPLE_RATE, TICKS_PER_BAR, type Clip, type Note, type NoteFx, type Project } from '@wubl/engine';
 import { validTorusPattern } from '@wubl/device-torus/performance';
 import { zipSync } from 'fflate';
 import type { Observable } from 'rxjs';
@@ -59,7 +59,7 @@ export interface OpenDeps {
 export const MAX_SONG_FILES = 4096;
 export const MAX_PACK_SAMPLES = 256;
 export const MAX_CLIP_NOTES = 4096;
-export const MAX_CLIP_BARS = 256;
+
 const MAX_JSON_BYTES = 32 * 1024 * 1024;
 
 const title = (e: ParsedEvent) => {

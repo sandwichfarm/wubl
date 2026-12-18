@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compilePattern, euclid } from '../src/music/pattern.ts';
+import { compilePattern, euclid, MAX_BARS } from '../src/music/pattern.ts';
 import { rng } from '../src/music/rng.ts';
 import { movement, noteName, noteNumber, parseChord, parseKey, PatternError, romanChord, scaleDegree, voice } from '../src/music/theory.ts';
 
@@ -135,12 +135,20 @@ describe('drum grid', () => {
     expect(() => compilePattern({ pattern: { KIK: 'x...' } }, { voices: VOICES })).toThrow(/Unknown voice "KIK"\. This drum module's voices are: KICK, SNARE, CH, OH, CLAP, RIM, TOM, PERC/);
   });
 
+  it('uses the clip meter for pattern subdivisions and leaves numeric quarter-note lengths intact', () => {
+    const drum = compilePattern({ grid: 7, pattern: { KICK: 'x.....x' }, bars: 2 }, { voices: VOICES, barTicks: 3360 });
+    expect(drum.notes.map(x => x.tick)).toEqual([0, 2880, 3360, 6240]);
+    const chords = compilePattern({ chords: ['C', 'G'], durations: ['1 bar', 1] }, { barTicks: 2880 });
+    expect(chords.notes.filter(x => x.tick === 0).every(x => x.dur === 2880)).toBe(true);
+    expect(chords.notes.filter(x => x.tick === 2880).every(x => x.dur === 960)).toBe(true);
+  });
+
   it('rejects unknown fields, bad characters, and mixed kinds', () => {
     expect(() => compilePattern({ pattern: { KICK: 'x' }, tempo: 120 }, { voices: VOICES })).toThrow(/Unknown field "tempo".*Allowed fields: grid, pattern/);
     expect(() => compilePattern({ pattern: { KICK: 'x*' } }, { voices: VOICES })).toThrow(/"\*", which isn't a step/);
     expect(() => compilePattern({ pattern: { KICK: 'x' }, chords: ['C'] }, { voices: VOICES })).toThrow(/mixes drums and chords/);
     expect(() => compilePattern({ grid: 10, pattern: { KICK: 'x' } }, { voices: VOICES })).toThrow(/grid \(steps per bar\) must be one of 4, 8, 12, 16, 24, 32/);
-    expect(() => compilePattern({ pattern: { KICK: 'x' }, bars: 17 }, { voices: VOICES })).toThrow(/from 1 to 16/);
+    expect(() => compilePattern({ pattern: { KICK: 'x' }, bars: MAX_BARS + 1 }, { voices: VOICES })).toThrow(`from 1 to ${MAX_BARS}`);
     expect(() => compilePattern({ pattern: { KICK: 'x' }, velocity: { loud: 1 } }, { voices: VOICES })).toThrow(/Unknown field "loud" in velocity/);
   });
 

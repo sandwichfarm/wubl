@@ -3,7 +3,7 @@
 // is screenshotted. Never opens a visible window.
 //
 //   node tests/e2e/op1.mjs [--only=cluster,punch] [outDir]   (expects apps/studio/dist to be built)
-import { spawn } from 'node:child_process';
+import { previewOrigin, startPreview } from '../../apps/studio/test/preview.mjs';
 import { mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,18 +20,17 @@ const DRUMS = ['dbox'];
 const FX = ['amp', 'cwo', 'delay', 'fazer', 'grid', 'mother', 'nitro', 'phone', 'punch', 'spring', 'terminal'];
 const want = (id) => !only || only.includes(id);
 
-const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+const server = await startPreview();
 let failures = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; };
 
 try {
-  for (let i = 0; i < 200; i++) { try { if ((await fetch('http://127.0.0.1:4317/')).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
   const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); if (m.text().includes('[wubl]')) console.log('  console:', m.text()); });
-  await page.goto('http://127.0.0.1:4317/?starter'); // the starter groove (the demo song is checked in demo.mjs)
+  await page.goto(`${previewOrigin}/?starter`); // the starter groove (the demo song is checked in demo.mjs)
   await page.evaluate(() => { indexedDB.deleteDatabase('wubl'); localStorage.clear(); });
   await page.reload();
   await page.mouse.click(700, 450);
@@ -125,6 +124,6 @@ try {
   check('no page errors', errors.length === 0, errors.slice(0, 5).join(' | '));
   await browser.close();
 } finally {
-  server.kill();
+  await server.close();
 }
 process.exitCode = failures ? 1 : 0;

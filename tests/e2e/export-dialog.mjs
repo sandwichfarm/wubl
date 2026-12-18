@@ -1,4 +1,4 @@
-// Headless check of the EXPORT window (⌘E). However many tracks the song has (32 here), it fits the window, the file list
+// Headless check of the EXPORT window (⌘E). With all track slots filled, it fits the window, the file list
 // scrolls, and EXPORT stays on screen: at a laptop-sized window and at the studio's minimum (1180 × 600). Then: an
 // export hidden while it runs goes on and comes back, edits and SPACE meanwhile don't reach its file (byte for byte)
 // but are kept, and CANCEL stops it with nothing saved and the next export works. Never opens a visible window.
@@ -11,6 +11,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { RING_TRACKS as TRACKS } from '../../packages/engine/src/mix.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const shots = process.env.WUBL_SHOTS === '1' ? process.env.WUBL_SHOT_DIR ?? join(root, 'docs/screenshots') : null;
@@ -19,7 +20,6 @@ const PORT = process.env.WUBL_PORT ?? '4317';
 const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview', ...(process.env.WUBL_PORT ? ['--port', PORT, '--strictPort'] : [])], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
 let failures = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; };
-const TRACKS = 32; // MAX_TRACKS
 
 try {
   const url = `http://127.0.0.1:${PORT}/`;
@@ -147,7 +147,11 @@ try {
     return { master: s.project.masterVolume, engine: s.studio.project.masterVolume, mute: s.studio.project.tracks[1].mute, param: s.studio.project.tracks[0].instrument.params[k], same: s.studio.project === s.project };
   }, during.param);
   check('the edits are kept and the engine has them afterwards', after.same && after.master === -20 && after.mute && after.param === during.param[2], JSON.stringify(after));
-  const gone = await page.waitForFunction(() => { const s = window.__wubl; const ids = s.project.tracks.flatMap((t) => [t.instrument, ...t.effects]).filter(Boolean).map((d) => d.id); return s.studio.deviceInfos().every((d) => d.track >= 16 || ids.includes(d.instanceId)); }, null, { timeout: 5000 }).then(() => true, () => false);
+  const gone = await page.waitForFunction((tracks) => {
+    const s = window.__wubl;
+    const ids = s.project.tracks.flatMap((t) => [t.instrument, ...t.effects]).filter(Boolean).map((d) => d.id);
+    return s.studio.deviceInfos().every((d) => d.track >= tracks || ids.includes(d.instanceId));
+  }, TRACKS, { timeout: 5000 }).then(() => true, () => false);
   check('modules removed meanwhile close once it ends', gone);
   // The disturbed song renders differently: the comparison above can tell.
   await start();

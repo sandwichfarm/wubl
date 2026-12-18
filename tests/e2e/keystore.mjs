@@ -80,6 +80,9 @@ async function context(pc, { bridge = true } = {}) {
 }
 async function openAgent(p) {
   await p.waitForFunction(() => !!window.__wubl, null, { timeout: 30000 });
+  // A reload can require a new gesture before the sound overlay releases the unlock form.
+  await p.keyboard.press('Shift');
+  await p.locator('.wake').waitFor({ state: 'hidden' });
   await p.evaluate(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'agent' } })));
   await p.locator('[data-agent]').waitFor({ timeout: 10000 });
 }

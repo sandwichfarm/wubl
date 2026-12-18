@@ -70,7 +70,7 @@ export function peakOf(src: Float32Array, srcOff: number, frames: number, gl: nu
  * track (groups are tracks), one per return, and the master chain's output
  * last. The shell, the worklet, the native mixer and the exporter all use it.
  */
-export const RING_TRACKS = 32;
+export const RING_TRACKS = 64;
 export const RING_RETURNS = 8;
 export const MASTER_RING = RING_TRACKS + RING_RETURNS;
 export const RINGS = MASTER_RING + 1;

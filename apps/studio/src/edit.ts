@@ -1,6 +1,6 @@
 /**
  * Structural edits behind drag-and-drop and the context menus. They are pure: each takes a project and gives back
- * a new one, or a sentence saying why it can't (the studio flashes it). Scenes are fixed at 8, so copying a scene
+ * a new one, or a sentence saying why it can't (the studio flashes it). The number of scenes is fixed, so copying a scene
  * uses up an empty one; tracks (groups included) grow up to MAX_TRACKS and returns up to MAX_RETURNS. Nothing is
  * ever silently lost.
  */
@@ -62,7 +62,7 @@ function reorderRows(p: Project, order: Src[]): Project {
   const tracks = p.tracks.map((t) => ({ ...t, slots: order.map((s) => (typeof s === 'number' ? t.slots[s] ?? null : t.slots[s.copy] ? copyClip(t.slots[s.copy]!) : null)) }));
   const scenes = order.map((s) => (typeof s === 'number' ? p.scenes[s]! : { name: `${p.scenes[s.copy]!.name} 2`.slice(0, 12) }));
   const a = p.arrangement;
-  const arrangement = a && { ...a, lanes: a.lanes.map((l) => l.filter((r) => (to[r.slot] ?? -1) >= 0).map((r) => (to[r.slot] === r.slot ? r : { ...r, slot: to[r.slot]! }))) };
+  const arrangement = a && { ...a, lanes: a.lanes.map((l) => l.filter((r) => r.clip || (to[r.slot] ?? -1) >= 0).map((r) => (r.clip || to[r.slot] === r.slot ? r : { ...r, slot: to[r.slot]! }))) };
   return { ...p, tracks, scenes, ...(arrangement ? { arrangement } : {}) };
 }
 
@@ -92,7 +92,7 @@ export function insertScene(p: Project, at: number): Project | string {
 export function deleteScene(p: Project, r: number): Project {
   const n = p.scenes.length;
   const order = [...Array.from({ length: n }, (_, i) => i).filter((i) => i !== r), r];
-  const q = { ...p, arrangement: p.arrangement && { ...p.arrangement, lanes: p.arrangement.lanes.map((l) => l.filter((x) => x.slot !== r)) } };
+  const q = { ...p, arrangement: p.arrangement && { ...p.arrangement, lanes: p.arrangement.lanes.map((l) => l.filter((x) => x.clip || x.slot !== r)) } };
   const out = reorderRows(q as Project, order);
   return { ...out, tracks: out.tracks.map((t) => ({ ...t, slots: t.slots.map((c, j) => (j === n - 1 ? null : c)) })), scenes: out.scenes.map((s, j) => (j === n - 1 ? { name: `${n}` } : s)) };
 }
@@ -276,7 +276,7 @@ export function dropClip(p: Project, from: { track: number; slot: number }, to: 
   let arrangement = p.arrangement;
   if (!copy && from.track === to.track && arrangement) {
     const swap = (s: number) => (s === from.slot ? to.slot : s === to.slot ? from.slot : s);
-    arrangement = { ...arrangement, lanes: arrangement.lanes.map((l, i) => (i === from.track ? l.map((r) => (swap(r.slot) === r.slot ? r : { ...r, slot: swap(r.slot) })) : l)) };
+    arrangement = { ...arrangement, lanes: arrangement.lanes.map((l, i) => (i === from.track ? l.map((r) => (r.clip || swap(r.slot) === r.slot ? r : { ...r, slot: swap(r.slot) })) : l)) };
   }
   return { ...p, tracks, ...(arrangement ? { arrangement } : {}) };
 }

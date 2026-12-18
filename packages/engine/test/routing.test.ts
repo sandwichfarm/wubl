@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  MixGraph, MASTER_CHAIN, RETURN_A, RETURN_B, RINGS, busesLive, chainEffects, checkProject, dbToGain, editModule, emptyProject,
+  MixGraph, MASTER_CHAIN, MAX_TRACKS, SCENES, RETURN_A, RETURN_B, RINGS, busesLive, chainEffects, checkProject, dbToGain, editModule, emptyClip, emptyProject, newRegion,
   findModule, mixInto, mixPlan, mixRamp, newTrack, normalizeProject, outputChoices, outputOf, projectGains, routingGains, sendOf,
   withChainEffects, withSend, mixDevice, type Project,
 } from '../src/index.ts';
@@ -72,7 +72,7 @@ describe('routing gains', () => {
 
 describe('project chains', () => {
   it('numbers chains as tracks, then return A, return B, master', () => {
-    expect([RETURN_A, RETURN_B, MASTER_CHAIN, RINGS]).toEqual([32, 33, 40, 41]);
+    expect([MAX_TRACKS, RETURN_A, RETURN_B, MASTER_CHAIN, RINGS]).toEqual([64, 64, 65, 72, 73]);
     let p = emptyProject();
     p = withChainEffects(p, RETURN_B, [fx('rv')]);
     p = withChainEffects(p, MASTER_CHAIN, [fx('sq')]);
@@ -81,6 +81,26 @@ describe('project chains', () => {
     const q = editModule(p, 'rv', (d) => ({ ...d, bypass: true }));
     expect(q.returns![1]!.effects[0]!.bypass).toBe(true);
     expect(q.tracks.every((t, i) => t === p.tracks[i])).toBe(true);
+  });
+
+  it('pads legacy eight-scene projects while preserving existing scene and region references', () => {
+    const p = emptyProject();
+    const clip = emptyClip('OLD OUTRO');
+    const old = {
+      ...p,
+      scenes: p.scenes.slice(0, 8),
+      tracks: p.tracks.map((t, i) => ({ ...t, slots: t.slots.slice(0, 8).map((_, j) => i === 0 && j === 7 ? clip : null) })),
+      arrangement: { lanes: [[newRegion(7, 0, clip.lengthTicks)]], markers: [], loop: { startTick: 0, endTick: clip.lengthTicks, on: false } },
+    };
+    const validated = checkProject(JSON.parse(JSON.stringify(old)));
+    if (typeof validated === 'string') throw new Error(validated);
+    const migrated = normalizeProject(validated);
+    expect(migrated.scenes).toHaveLength(SCENES);
+    expect(migrated.scenes.slice(0, 8)).toEqual(old.scenes);
+    expect(migrated.tracks[0]!.slots[7]).toEqual(clip);
+    expect(migrated.tracks[0]!.slots.slice(8)).toEqual(Array(8).fill(null));
+    expect(migrated.arrangement!.lanes[0]).toEqual(old.arrangement.lanes[0]);
+    expect(checkProject(migrated)).not.toBeTypeOf('string');
   });
 
   it('turns a send on and off and keeps the other one', () => {
@@ -119,7 +139,7 @@ describe('project chains', () => {
     const p = JSON.parse(JSON.stringify(emptyProject()));
     expect(checkProject({ ...p, masterEffects: Array.from({ length: 9 }, (_, i) => fx(`m${i}`)) })).toBe('bad master chain');
     expect(checkProject({ ...p, masterEffects: Array.from({ length: 8 }, (_, i) => fx(`m${i}`)) })).not.toBeTypeOf('string');
-    expect(checkProject({ ...p, tracks: Array(33).fill(p.tracks[0]) })).toBe('bad tracks');
+    expect(checkProject({ ...p, tracks: Array(MAX_TRACKS + 1).fill(p.tracks[0]) })).toBe('bad tracks');
     expect(checkProject({ ...p, returns: Array(9).fill(p.returns[0]) })).toBe('bad returns');
     expect(checkProject({ ...p, returns: [{ effects: [{ id: 1 }] }] })).toBe('bad bus device');
     expect(checkProject({ ...p, tracks: p.tracks.map((t: object) => ({ ...t, sends: 'x' })) })).toBe('bad sends');

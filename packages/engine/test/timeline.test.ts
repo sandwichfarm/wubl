@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DeviceEvent } from '@wubl/protocol';
 import { emptyArrangement, newRegion, normalizeArrangement, placeRegion, songEnd, type Arrangement, type Region } from '../src/arrangement.ts';
-import { checkProject, emptyProject, normalizeProject, type Clip, type Note, type Project } from '../src/project.ts';
+import { checkProject, emptyProject, MAX_TRACKS, normalizeProject, type Clip, type Note, type Project } from '../src/project.ts';
 import { Scheduler } from '../src/scheduler.ts';
 import { PPQ, TICKS_PER_BAR, frameAt } from '../src/time.ts';
 
@@ -66,13 +66,26 @@ describe('placeRegion', () => {
     const old = emptyProject();
     expect(normalizeProject(checkProject(JSON.parse(JSON.stringify(old))) as Project).arrangement).toBeUndefined();
     expect(checkProject({ ...old, arrangement: { lanes: 'x' } })).toBe('bad lanes');
-    expect(checkProject({ ...old, arrangement: { lanes: Array(33).fill([]) } })).toBe('bad lanes');
+    expect(checkProject({ ...old, arrangement: { lanes: Array(MAX_TRACKS + 1).fill([]) } })).toBe('bad lanes');
     // Lanes follow the tracks: missing ones are added, extra ones dropped.
     expect(normalizeProject(checkProject({ ...old, arrangement: { lanes: [], loop: { startTick: 0, endTick: BAR, on: false }, markers: [] } }) as Project).arrangement!.lanes).toHaveLength(old.tracks.length);
   });
 });
 
 describe('timeline playback', () => {
+  it('plays and reloads an independent clip whose Groove slot is empty', () => {
+    const region = { ...newRegion(0, BAR, BAR), clip: beats() };
+    const p = project({}, [region]);
+    const loaded = checkProject(JSON.parse(JSON.stringify(p)));
+    expect(typeof loaded).toBe('object');
+    const saved = normalizeProject(loaded as Project);
+    expect(saved.tracks[0]?.slots[0]).toBeNull();
+    expect(saved.arrangement?.lanes[0]?.[0]?.clip?.name).toBe('BEATS');
+    const s = new Scheduler(saved, SR, B);
+    s.play();
+    expect(ons(run(s, BAR * 3))).toEqual(Array.from({ length: 4 }, (_, i) => [at(BAR + i * PPQ), 60 + i]));
+  });
+
   it('plays a region tick-exactly: from its start, for its length, looping its clip, then silence', () => {
     // A 1-bar clip placed at bar 2 for 2 bars: 8 beats, nothing before or after.
     const s = new Scheduler(project({ 0: beats() }, [newRegion(0, BAR, 2 * BAR)]), SR, B);

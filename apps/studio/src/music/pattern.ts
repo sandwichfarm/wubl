@@ -8,7 +8,7 @@
  * 16th grid. Swing baked in here (`swing`) moves the off-beat notes off that grid, so the two never
  * add up on the same note.
  */
-import { PPQ, TICKS_PER_BAR, type Note } from '@wubl/engine';
+import { MAX_CLIP_BARS, PPQ, TICKS_PER_BAR, type Note } from '@wubl/engine';
 import { rng, subSeed } from './rng.ts';
 import { chordOf, noteNumber, parseKey, PatternError, scaleDegree, voice, type Chord, type Key, type Voicing } from './theory.ts';
 
@@ -17,6 +17,8 @@ export interface PatternContext {
   readonly voices?: readonly string[];
   /** Clip length in bars, used when the spec doesn't say. */
   readonly bars?: number;
+  /** Musical length of one bar. Numeric beat values remain quarter notes. */
+  readonly barTicks?: number;
   /** Tempo, needed for anything in milliseconds (strum_ms, humanise.timing_ms, flams). */
   readonly bpm?: number;
 }
@@ -27,7 +29,7 @@ export interface PatternResult {
   readonly warnings: string[];
 }
 
-export const MAX_BARS = 16;
+export const MAX_BARS = MAX_CLIP_BARS;
 export const GRIDS = [4, 8, 12, 16, 24, 32] as const;
 const DEFAULT_VEL = { accent: 1, normal: 0.8, ghost: 0.35 };
 const FLAM_TICKS = 30;
@@ -198,9 +200,16 @@ function drumVel(v: unknown): typeof DEFAULT_VEL {
   };
 }
 
+function gridOf(value: unknown, barTicks: number, fallback: number): number {
+  if (value === undefined) return Math.max(1, Math.round(fallback * barTicks / TICKS_PER_BAR));
+  if (barTicks !== TICKS_PER_BAR) return num(value, 'grid (steps per bar)', 1, 64, true);
+  return oneOf(value, 'grid (steps per bar)', GRIDS);
+}
+
 function compileDrums(spec: Obj, ctx: PatternContext, bars: number | undefined, seed: number, warn: (w: string) => void): { raw: Raw[]; bars: number } {
-  const grid = spec.grid === undefined ? 16 : oneOf(spec.grid, 'grid (steps per bar)', GRIDS);
-  const stepTicks = TICKS_PER_BAR / grid;
+  const barTicks = ctx.barTicks ?? TICKS_PER_BAR;
+  const grid = gridOf(spec.grid, barTicks, 16);
+  const stepTicks = barTicks / grid;
   const vel = drumVel(spec.velocity);
   const rows: { key: string; pitch: number; s: string }[] = [];
   if (spec.pattern !== undefined) {
@@ -240,15 +249,16 @@ function compileDrums(spec: Obj, ctx: PatternContext, bars: number | undefined, 
 /* ───────────────────────────── chords ───────────────────────────── */
 
 /** Beats from `"1 bar"`, `"2 bars"`, `"2 beats"`, `"1/2 bar"`, or a number of beats. */
-export function parseBeats(v: unknown, what: string): number {
-  if (typeof v === 'number') return num(v, what, 1 / 16, MAX_BARS * 4);
+export function parseBeats(v: unknown, what: string, barBeats = 4): number {
+  const max = MAX_BARS * Math.max(4, barBeats);
+  if (typeof v === 'number') return num(v, what, 1 / 16, max);
   const s = str(v, what).trim().toLowerCase();
   const m = /^(\d+(?:\.\d+)?|\d+\/\d+)\s*(bars?|beats?|b)?$/.exec(s);
   if (!m) throw new PatternError(`${what} "${v}" must look like "1 bar", "2 bars", "2 beats", "1/2 bar", or a number of beats.`);
   const [a, b] = m[1]!.split('/');
   const n = b === undefined ? Number(a) : Number(a) / Number(b);
-  const beats = m[2]?.startsWith('bar') ? n * 4 : n;
-  return num(beats, what, 1 / 16, MAX_BARS * 4);
+  const beats = m[2]?.startsWith('bar') ? n * barBeats : n;
+  return num(beats, what, 1 / 16, max);
 }
 
 function arpOrder(pitches: readonly number[], mode: string, octaves: number): number[] {
@@ -260,6 +270,8 @@ function arpOrder(pitches: readonly number[], mode: string, octaves: number): nu
 }
 
 function compileChords(spec: Obj, ctx: PatternContext, bars: number | undefined, seed: number, warn: (w: string) => void): { raw: Raw[]; bars: number } {
+  const barTicks = ctx.barTicks ?? TICKS_PER_BAR;
+  const barBeats = barTicks / PPQ;
   const key = spec.key === undefined ? undefined : parseKey(str(spec.key, 'key'));
   let chords: Chord[];
   if (spec.chords !== undefined && spec.roman !== undefined) throw new PatternError('Use chords or roman, not both.');
@@ -275,10 +287,10 @@ function compileChords(spec: Obj, ctx: PatternContext, bars: number | undefined,
   let beats: number[];
   if (spec.durations !== undefined) {
     if (!Array.isArray(spec.durations) || !spec.durations.length) throw new PatternError('durations must be a list of beats per chord, like [4, 2, 2].');
-    const d = spec.durations.map((b, i) => parseBeats(b, `durations[${i}]`));
+    const d = spec.durations.map((b, i) => parseBeats(b, `durations[${i}]`, barBeats));
     beats = chords.map((_, i) => d[i % d.length]!);
   } else {
-    const b = spec.duration === undefined ? 4 : parseBeats(spec.duration, 'duration');
+    const b = spec.duration === undefined ? barBeats : parseBeats(spec.duration, 'duration', barBeats);
     beats = chords.map(() => b);
   }
   const voicing = spec.voicing === undefined ? 'close' : oneOf<Voicing>(spec.voicing, 'voicing', ['close', 'open', 'drop2', 'spread']);
@@ -297,9 +309,9 @@ function compileChords(spec: Obj, ctx: PatternContext, bars: number | undefined,
 
   // Lay the progression out, repeating it to fill the bars if they are given.
   const listTicks = beats.reduce((s, b) => s + Math.round(b * PPQ), 0);
-  const nBars = bars ?? Math.ceil(listTicks / TICKS_PER_BAR);
+  const nBars = bars ?? Math.ceil(listTicks / barTicks);
   checkBars(nBars);
-  const end = nBars * TICKS_PER_BAR;
+  const end = nBars * barTicks;
   if (listTicks > end) warn(`The chords last ${listTicks / PPQ} beats but the clip is ${nBars} bar(s); chords past the end are cut.`);
   const spans: { chord: Chord; tick: number; end: number; pitches: number[] }[] = [];
   let prev: number[] | undefined;
@@ -325,8 +337,9 @@ function compileChords(spec: Obj, ctx: PatternContext, bars: number | undefined,
   if (spec.rhythm !== undefined) {
     const s = steps(str(spec.rhythm, 'rhythm'), 'rhythm');
     if (/[rRf?]/.test(s)) throw new PatternError(`rhythm supports X x o 1–9 . - _ only (no ratchets, flams or ?).`);
-    const step = TICKS_PER_BAR / 16;
-    for (const h of hitsOf(s, nBars * 16, step, DEFAULT_VEL, () => 0, 0, warn, 'rhythm')) {
+    const grid = gridOf(undefined, barTicks, 16);
+    const step = barTicks / grid;
+    for (const h of hitsOf(s, nBars * grid, step, DEFAULT_VEL, () => 0, 0, warn, 'rhythm')) {
       const span = spans.find((sp) => h.tick >= sp.tick && h.tick < sp.end);
       if (!span) continue;
       const scale = vel / DEFAULT_VEL.normal;
@@ -337,11 +350,13 @@ function compileChords(spec: Obj, ctx: PatternContext, bars: number | undefined,
     if (!isObj(a)) throw new PatternError('arp must be an object like { "mode": "up", "rate": 16, "octaves": 1, "gate": 0.8 }.');
     checkKeys(a, ['mode', 'rate', 'octaves', 'gate'], 'arp');
     const mode = a.mode === undefined ? 'up' : oneOf(a.mode, 'arp.mode', ['up', 'down', 'updown', 'random', 'chord']);
-    const rate = a.rate === undefined ? 16 : oneOf(a.rate, 'arp.rate (notes per bar)', [4, 8, 12, 16, 24, 32]);
+    const rate = a.rate === undefined ? gridOf(undefined, barTicks, 16)
+      : barTicks === TICKS_PER_BAR ? oneOf(a.rate, 'arp.rate (notes per bar)', GRIDS)
+      : num(a.rate, 'arp.rate (notes per bar)', 1, 64, true);
     const octaves = a.octaves === undefined ? 1 : num(a.octaves, 'arp.octaves', 1, 3, true);
     const gate = a.gate === undefined ? 0.9 : num(a.gate, 'arp.gate', 0.05, 1);
     if (strumTicks) warn('strum_ms is ignored with arp.');
-    const step = TICKS_PER_BAR / rate;
+    const step = barTicks / rate;
     const pick = rng(subSeed(seed, 'arp'));
     for (const sp of spans) {
       // The bass note holds under the arpeggio.
@@ -383,13 +398,13 @@ function melodyToken(t: string, key: Key | undefined, octave: number, namesOnly:
 }
 
 function compileMelody(spec: Obj, ctx: PatternContext, bars: number | undefined, warn: (w: string) => void): { raw: Raw[]; bars: number } {
-  void ctx;
+  const barTicks = ctx.barTicks ?? TICKS_PER_BAR;
   if (spec.melody !== undefined && spec.notes !== undefined) throw new PatternError('Use melody (scale degrees or note names) or notes (note names), not both.');
   const namesOnly = spec.melody === undefined;
   const text = str(namesOnly ? spec.notes : spec.melody, namesOnly ? 'notes' : 'melody');
   const key = spec.key === undefined ? undefined : parseKey(str(spec.key, 'key'));
   const octave = spec.octave === undefined ? 4 : num(spec.octave, 'octave', -1, 9, true);
-  const grid = spec.grid === undefined ? 8 : oneOf(spec.grid, 'grid (steps per bar)', GRIDS);
+  const grid = gridOf(spec.grid, barTicks, 8);
   const vel = spec.velocity === undefined ? DEFAULT_VEL.normal : num(spec.velocity, 'velocity', 0.01, 1);
   const toks = text.split(/[\s|]+/).filter(Boolean).map((t) => melodyToken(t, key, octave, namesOnly));
   if (!toks.length) throw new PatternError(`${namesOnly ? 'notes' : 'melody'} is empty. Write one token per step, like "1 2 3 5 | 6 - 5 3".`);
@@ -398,7 +413,7 @@ function compileMelody(spec: Obj, ctx: PatternContext, bars: number | undefined,
   const total = nBars * grid;
   if (toks.length > total) throw new PatternError(`The melody has ${toks.length} steps but ${nBars} bar(s) at grid ${grid} is ${total} steps. Shorten it, set bars, or use a finer grid.`);
   if (total % toks.length) warn(`The melody (${toks.length} steps) doesn't divide ${total} steps evenly; its last repeat is cut short.`);
-  const step = TICKS_PER_BAR / grid;
+  const step = barTicks / grid;
   const raw: Raw[] = [];
   let last: Raw | null = null;
   for (let i = 0; i < total; i++) {
@@ -448,7 +463,8 @@ export function compilePattern(spec: unknown, ctx: PatternContext = {}): Pattern
   const bars = spec.bars !== undefined ? num(spec.bars, 'bars', 1, MAX_BARS, true) : ctx.bars !== undefined ? num(ctx.bars, 'context bars', 1, MAX_BARS, true) : undefined;
 
   const { raw, bars: nBars } = kind === 'drums' ? compileDrums(spec, ctx, bars, seed, warn) : kind === 'chords' ? compileChords(spec, ctx, bars, seed, warn) : compileMelody(spec, ctx, bars, warn);
-  const length = nBars * TICKS_PER_BAR;
+  const barTicks = ctx.barTicks ?? TICKS_PER_BAR;
+  const length = nBars * barTicks;
   let notes = raw;
 
   if (spec.probability !== undefined) {
@@ -482,7 +498,7 @@ export function compilePattern(spec: unknown, ctx: PatternContext = {}): Pattern
     if (!Array.isArray(c) || !c.length) throw new PatternError('velocity_curve must be a list of multipliers spread evenly over a bar, like [1, 0.7, 0.85, 0.7] (one per beat).');
     const mult = c.map((v, i) => num(v, `velocity_curve[${i}]`, 0, 2));
     for (const n of notes) {
-      const pos = (((n.tick % TICKS_PER_BAR) + TICKS_PER_BAR) % TICKS_PER_BAR) / TICKS_PER_BAR;
+      const pos = (((n.tick % barTicks) + barTicks) % barTicks) / barTicks;
       n.vel *= mult[Math.min(mult.length - 1, Math.floor(pos * mult.length))]!;
     }
   }

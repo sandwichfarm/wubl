@@ -71,6 +71,22 @@ fn telemetry(p: Arc<Pipes>) {
         while let Some((frame, note, velocity)) = p.midi.pop() {
             send_json(json!({"t":"midi","frame":frame,"note":note,"velocity":velocity}));
         }
+        if let Some(block) = p.listen.pop() {
+            let mut msg = [0u8; 14 + B * 8];
+            msg[0] = 2;
+            msg[1..5].copy_from_slice(&block.id.to_le_bytes());
+            msg[5..13].copy_from_slice(&block.frame.to_le_bytes());
+            msg[13] = u8::from(block.raw);
+            for (dst, s) in msg[14..]
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .zip(block.samples)
+            {
+                dst.copy_from_slice(&s.to_le_bytes());
+            }
+            send(&msg);
+        }
         if let Some(block) = p.capture.pop() {
             let mut msg = [0u8; 1 + B * 8];
             msg[0] = 1;
@@ -327,7 +343,7 @@ mod tests {
         assert!(super::decode(&p[1..], 0).is_none());
         p[1] = 40; // the master chain's ring
         assert!(super::decode(&p, 0).is_some());
-        p[1] = 41;
+        p[1] = super::RINGS as u8;
         assert!(super::decode(&p, 0).is_none());
         p[1] = 1;
         p[10..14].copy_from_slice(&f32::NAN.to_le_bytes());

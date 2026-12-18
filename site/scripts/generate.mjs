@@ -53,11 +53,15 @@ await esbuild.build({
   },
   bundle: true, platform: 'node', format: 'esm', outfile: bundlePath, logLevel: 'error',
   // Svelte state modules (.svelte.ts) compile as TypeScript with the runes shimmed, so the tools see the
-  // real constants they import; components and the svelte packages are stubbed.
+  // real constants they import. Stub components and browser-only dependencies.
   banner: { js: 'const $state = Object.assign((v) => v, { raw: (v) => v, snapshot: (v) => v }); const $derived = Object.assign((v) => v, { by: (f) => f() }); const $effect = Object.assign(() => {}, { root: () => () => {}, pre: () => {} });' },
   loader: { '.svelte.ts': 'ts' },
   plugins: [{ name: 'stub-svelte', setup(b) {
-    b.onResolve({ filter: /\.svelte$|^svelte(\/|$)|\?(worker|url|raw|inline)/ }, (a) => ({ path: a.path, namespace: 'stub' }));
+    b.onResolve({ filter: /\.svelte$|^svelte(\/|$)|\?(worker|url|raw|inline)/ }, ({ path }) => {
+      // Tools construct reactive collections at import time. Svelte's Node entry supplies native Map and Set.
+      if (path === 'svelte/reactivity') return;
+      return { path, namespace: 'stub' };
+    });
     b.onLoad({ filter: /.*/, namespace: 'stub' }, () => ({ contents: 'module.exports = new Proxy(function () {}, { get: (t, k) => (k === "__esModule" ? false : t) });', loader: 'js' }));
   } }],
 });

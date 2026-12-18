@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { MASTER_RING, RING_TRACKS } from '../../packages/engine/src/mix.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const out = join(root, 'site/guide/public/img');
@@ -333,17 +334,17 @@ sections.mix = async () => {
 
   // Returns: reverb on A, delay on B, sends from three tracks (as tests/e2e/routing.mjs sets them up).
   await fresh('?starter');
-  await ev(() => {
+  await ev(({ returnA, master }) => {
     const s = window.__wubl;
     for (let i = s.project.tracks.length - 1; i >= 4; i--) s.deleteTrack(i);
     s.usePreset('MIX');
     if (s.project.returns.length < 2) s.addReturn();
     s.setSend(0, 0, { db: -8 }); s.setSend(2, 0, { db: -6 }); s.setSend(3, 1, { db: -4, pre: true });
-    s.addModuleAt('fx-reverb', { track: 32, slot: 0 });
-    s.addModuleAt('fx-delay', { track: 33, slot: 0 });
-    s.addModuleAt('fx-limit', { track: 34, slot: 0 });
+    s.addModuleAt('fx-reverb', { track: returnA, slot: 0 });
+    s.addModuleAt('fx-delay', { track: returnA + 1, slot: 0 });
+    s.addModuleAt('fx-limit', { track: master, slot: 0 });
     s.launchScene(1);
-  });
+  }, { returnA: RING_TRACKS, master: MASTER_RING });
   await wait(3000);
   const c = await pane('centre');
   await shot('mix-returns', c);

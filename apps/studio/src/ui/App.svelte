@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { songEnd, TICKS_PER_BAR } from '@wubl/engine';
+  import { meterBar, songEnd, TICKS_PER_BAR } from '@wubl/engine';
   import { paramFromUnit, unitFromParam } from '@wubl/protocol';
   import { BUILTIN_PRESETS, type BottomView, type CentreView, type RightView, type Store } from '../state.svelte.ts';
   import Header from './Header.svelte';
@@ -84,6 +84,7 @@
   /** The selected chain: a return or the master chain selected in MIX titles the panes instead of the track. */
   const cv = $derived(store.chainView());
   const clip = $derived(store.selectedClip);
+  const clipBars = $derived(clip ? Math.round(clip.lengthTicks / (clip.meter ? meterBar(clip.meter) : TICKS_PER_BAR) * 100) / 100 : 0);
 
   const CENTRE: [CentreView, string][] = [['groove', 'GROOVE'], ['timeline', 'TIMELINE'], ['mix', 'MIX'], ['tracker', 'TRACKER'], ['record', 'RECORD']];
   const BOTTOM_ALL: [BottomView, string][] = [['wave', 'WAVE'], ['roll', 'ROLL'], ['steps', 'STEPS'], ['tracker', 'TRACKER'], ['chain', 'CHAIN'], ['surface', 'SURFACE'], ['deck', 'DECK']];
@@ -454,9 +455,9 @@
     if (v === 'tracker') return `${store.project.scenes[store.scene]?.name ?? ''} · every track`;
     if (v === 'record') return store.take ? `● ${store.project.tracks[store.take.track]?.name ?? ''} slot ${store.take.slot + 1}` : 'a take from the live input';
     if (v !== 'timeline') return '';
-    const end = Math.ceil(songEnd(store.project.arrangement) / TICKS_PER_BAR);
+    const end = Math.ceil(store.meter.bar(songEnd(store.project.arrangement)) - 1);
     const lp = store.arrangement.loop;
-    return `${end} BAR${end === 1 ? '' : 'S'}${lp.on ? ` · LOOP ${lp.startTick / TICKS_PER_BAR + 1}–${lp.endTick / TICKS_PER_BAR + 1}` : ''}${store.overridden ? ` · ${store.overridden} ON GROOVE` : ''}`;
+    return `${end} BAR${end === 1 ? '' : 'S'}${lp.on ? ` · LOOP ${Math.round(store.meter.bar(lp.startTick) * 100) / 100}–${Math.round(store.meter.bar(lp.endTick) * 100) / 100}` : ''}${store.overridden ? ` · ${store.overridden} ON GROOVE` : ''}`;
   });
 
   const hint = $derived.by(() => {
@@ -500,7 +501,7 @@
 {/snippet}
 
 {#snippet bottomPane()}
-  <Pane {store} id="bottom" title={cv.name} color={cv.color} sub={cv.bus ? `effects only · ${cv.effects.length}/2` : clip ? `${clip.name} · ${Math.round(clip.lengthTicks / 3840)} BAR${clip.lengthTicks > 3840 ? 'S' : ''}` : `slot ${store.scene + 1} empty`}
+  <Pane {store} id="bottom" title={cv.name} color={cv.color} sub={cv.bus ? `effects only · ${cv.effects.length}/2` : clip ? `${clip.name} · ${clipBars} BAR${clipBars !== 1 ? 'S' : ''}` : `slot ${store.scene + 1} empty`}
     views={BOTTOM} active={store.bottomView} auto={L.bottom.view === null}
     onview={(v) => store.setLayout((l) => ({ ...l, bottom: { ...l.bottom, view: v as BottomView } }))}
     onauto={() => store.setLayout((l) => ({ ...l, bottom: { ...l.bottom, view: l.bottom.view === null ? store.bottomView : null } }))}

@@ -5,6 +5,7 @@
   import { getSample, regionMono } from '../samples.ts';
   import Chip from './Chip.svelte';
   import { peaksOf } from './audio-ui.ts';
+  import { snapTrimEdge } from '../sample-edit.ts';
 
   /**
    * WAVE: an audio clip's region over its whole source. Drag the orange edges to trim, inside the region to shift
@@ -25,6 +26,8 @@
 
   let peaks = $state.raw<Float32Array | null>(null);
   let missing = $state(false);
+  let snap = $state(false);
+  let snapPcm = $state.raw<Float32Array | null>(null);
   const sampleId = $derived(a?.sample);
   $effect(() => {
     const id = sampleId;
@@ -32,6 +35,19 @@
     missing = false;
     if (!id) return;
     void peaksOf(id).then((p) => { if (untrack(() => sampleId) === id) { peaks = p; missing = !p; } });
+  });
+
+  $effect(() => {
+    const id = sampleId;
+    snapPcm = null;
+    if (!snap || !id) return;
+    let stale = false;
+    void getSample(id).then(pcm => {
+      if (stale) return;
+      snapPcm = pcm;
+      if (!pcm) { snap = false; store.flash('the sample is not on this machine'); }
+    });
+    return () => { stale = true; };
   });
 
   /** SLICE: the mode picked here, and its markers (frames from the region start), before SLICE → STEPS cuts. */
@@ -170,16 +186,18 @@
     const key = `gesture:trim:${clip.id}:${performance.now()}`;
     const s0 = a.start;
     const f0 = a.frames;
+    const minLength = Math.min(MIN, f0);
     const end0 = s0 + f0;
     const grabAt = frameAt(e.clientX);
     el.onpointermove = (ev) => {
       if (!ev.buttons) return;
       const f = frameAt(ev.clientX);
+      const edge = (lo: number, hi: number) => snapPcm ? snapTrimEdge(snapPcm, f, lo, hi) : Math.max(lo, Math.min(hi, f));
       if (what === 'start') {
-        const start = Math.max(0, Math.min(end0 - MIN, f));
+        const start = edge(0, end0 - minLength);
         store.setAudio(track, slot, { start, frames: end0 - start }, key);
       } else if (what === 'end') {
-        const end = Math.max(s0 + MIN, Math.min(total, f));
+        const end = edge(s0 + minLength, total);
         store.setAudio(track, slot, { frames: end - s0 }, key);
       } else {
         const start = Math.max(0, Math.min(total - f0, s0 + f - grabAt));
@@ -215,6 +233,7 @@
         {/each}
       </span></span>
       <span class="seg">
+        <button class:on={snap} aria-pressed={snap} data-wave-snap title="Snap source trim edges to a zero crossing within 5 ms" onclick={() => (snap = !snap)}>ZERO SNAP</button>
         <button class:on={!!a.reverse} data-wave-reverse onclick={() => store.setAudio(track, slot, { reverse: !a.reverse })}>REVERSE</button>
         <button data-wave-normalise title="Clip gain so the region peaks at 0 dBFS" onclick={() => void store.normaliseClip(track, slot)}>NORMALISE</button>
       </span>

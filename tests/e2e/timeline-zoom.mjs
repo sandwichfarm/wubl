@@ -351,6 +351,24 @@ try {
     s.togglePlay();
   }, last);
   await page.waitForFunction(() => window.__wubl.playing);
+  // Return from MIX with the cursor at the far end. Batched mounting must still fill
+  // the viewport, including the bottom row in every visible column.
+  await page.keyboard.press('3');
+  await page.locator('.mix [data-strip="0"]').waitFor();
+  await page.keyboard.press('4');
+  const trackerReady = await page.waitForFunction((last) => {
+    const g = document.querySelector('.tk .grid');
+    const cell = g?.querySelector('.cell .cur')?.parentElement;
+    if (!cell || !window.__wubl.playing || window.__wubl.track !== last) return false;
+    const box = g.getBoundingClientRect();
+    const x = cell.getBoundingClientRect().left;
+    const row = Math.ceil(g.clientHeight / cell.offsetHeight) - 2; // subtract the header and use zero-based rows
+    return x >= box.left && x < box.right && [...g.querySelectorAll('.th')].every((head, i) => {
+      const { left, right } = head.getBoundingClientRect();
+      return right <= box.left || left >= box.right || g.querySelector(`[data-cell="${i}:${row}"] .n`);
+    });
+  }, last, { timeout: 5000 }).then(() => true, () => false);
+  check('TRACKER keeps the cursor visible and fills every visible column during playback', trackerReady);
   await ev(() => window.__wubl.setLayout((l) => ({ ...l, bottom: { open: true, view: 'roll', max: false } })));
   const ready = await page.waitForFunction(() => {
     const roll = document.querySelector('.roll');

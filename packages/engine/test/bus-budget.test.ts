@@ -7,11 +7,11 @@ import { MixGraph, mixPlan, emptyProject, newTrack, normalizeProject, projectGai
  * effect modules, held to their own render budget by their conformance tests. Timed project: runs alone.
  */
 describe('bus sums budget', () => {
-  it('sums 32 tracks through 4 groups into 8 returns and the master well inside a block', () => {
-    // 28 tracks in 4 groups of 7, every track sending to all 8 returns, a live master chain.
+  it('sums 64 tracks through 4 groups into 8 returns and the master well inside a block', () => {
+    // 60 tracks in 4 groups of 15, every track sending to all 8 returns, a live master chain.
     const base = emptyProject();
     const groups = Array.from({ length: 4 }, (_, k) => newTrack(k, { group: true, name: `G${k}` }));
-    const tracks = Array.from({ length: 28 }, (_, i) => {
+    const tracks = Array.from({ length: 60 }, (_, i) => {
       let t = { ...newTrack(i), instrument: { id: `i${i}`, kind: 'poly', params: {} }, output: groups[i % 4]!.id };
       for (let r = 0; r < 8; r++) t = withSend(t, r, { db: -12, pre: r % 2 === 0 });
       return t;
@@ -37,7 +37,7 @@ describe('bus sums budget', () => {
     const t = performance.now();
     run(n);
     const perBlock = (performance.now() - t) / n;
-    console.log(`bus sums (28 tracks, 4 groups, 8 returns, master): ${(perBlock * 1000).toFixed(1)} µs per block`);
+    console.log(`bus sums (60 tracks, 4 groups, 8 returns, master): ${(perBlock * 1000).toFixed(1)} µs per block`);
     expect(masters).toBe(n + 100);
     // A block is 10.7 ms at 48 kHz: the shell's sums must stay a small fraction of it.
     expect(perBlock).toBeLessThan(2);

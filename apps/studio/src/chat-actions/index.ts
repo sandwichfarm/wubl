@@ -4,3 +4,4 @@
  */
 export * from './registry.ts';
 export { soundApproval, soundApprovalRef, SOUND_APPROVAL } from './sound-approval.ts';
+export { musicalMemoryAction } from './musical-memory.ts';

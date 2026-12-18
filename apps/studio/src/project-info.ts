@@ -6,7 +6,7 @@
  *
  * Imports only the engine: no runes, no storage.
  */
-import { compileTempo, contextOf, META_LIMITS, normalizeMeta, returnsOf, songEnd, songFrame, TICKS_PER_BAR, type Project, type ProjectMeta } from '@wubl/engine';
+import { compileTempo, contextOf, META_LIMITS, normalizeMeta, returnsOf, songEnd, songFrame, meterMap, type Project, type ProjectMeta } from '@wubl/engine';
 import { samplesUsed } from './audio-clips.ts';
 
 export interface SongFacts {
@@ -43,11 +43,11 @@ export function songFacts(p: Project): SongFacts {
     swing: p.swing,
     ...(key ? { key, keyFrom: 'brief' as const } : {}),
     seconds,
-    bars: end > 0 ? Math.round((end / TICKS_PER_BAR) * 100) / 100 : null,
+    bars: end > 0 ? Math.round((meterMap(p.arrangement?.meter).bar(end) - 1) * 100) / 100 : null,
     tracks: p.tracks.filter((t) => !t.group).length,
     groups: p.tracks.filter((t) => t.group).length,
     returns: returnsOf(p).length,
-    clips: p.tracks.reduce((n, t) => n + t.slots.filter(Boolean).length, 0),
+    clips: p.tracks.reduce((n, t) => n + t.slots.filter(Boolean).length, 0) + (p.arrangement?.lanes.reduce((n, lane) => n + lane.filter((r) => r.clip).length, 0) ?? 0),
     scenes: p.scenes.filter((_, r) => p.tracks.some((t) => t.slots[r])).length,
     modules: [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k]) => k),
     samples: samplesUsed(p).size,

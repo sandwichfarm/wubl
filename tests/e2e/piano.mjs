@@ -51,12 +51,13 @@ try {
   // The studio knows piano's factory pianos from its hello (agents and PARAMS once saw only INIT), and PARAMS › PRESET
   // loads one: one undo step.
   const factory = await ev(() => { const s = window.__wubl; return s.hello(s.project.tracks[4].instrument)?.presets?.map((p) => p.name) ?? []; });
-  check('the studio has piano\'s twelve factory pianos from its hello', factory.length === 12 && factory[0] === 'CONCERT GRAND', `${factory.length}: ${factory.slice(0, 3).join(', ')}`);
+  check('the studio has the original factory pianos and the eight FELT models from its hello', factory.length >= 20
+    && new Set(factory).size === factory.length && factory[0] === 'CONCERT GRAND' && factory.includes('PREPARED FELT'), `${factory.length}: ${factory.slice(0, 3).join(', ')}`);
   await ev(() => { const s = window.__wubl; s.track = 4; s.deviceSlot = 0; s.setLayout((l) => ({ ...l, right: { ...(l.right ?? {}), open: true, view: 'params' } })); });
   await page.waitForTimeout(400);
   await page.click('.preset[data-preset="piano"] .pn').catch(() => {});
   const items = await page.$$eval('.pmenu .pi', (els) => els.map((e) => e.textContent?.trim() ?? ''));
-  check('PARAMS › PRESET lists INIT then the factory pianos', /^INIT/.test(items[0] ?? '') && items.some((t) => t.startsWith('FELT UPRIGHT') && t.endsWith('factory')), `${items.length} items`);
+  check('PARAMS › PRESET lists INIT then the factory pianos', items.length === factory.length + 1 && /^INIT/.test(items[0] ?? '') && items.some((t) => t.startsWith('FELT UPRIGHT') && t.endsWith('factory')), `${items.length} items`);
   const p0 = await ev(() => window.__wubl.undoCount);
   await page.locator('.pmenu .pi', { hasText: 'HONKY TONK' }).click().catch(() => {});
   await page.waitForTimeout(300);

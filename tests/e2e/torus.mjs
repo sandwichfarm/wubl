@@ -128,15 +128,31 @@ try {
   await page.waitForFunction(() => window.__wubl.meters.peaks[4] > 0.005);
   await click('preset-current');
   assert.equal(await stage.locator('[data-testid="presets-catalog"] [data-testid^="preset-"]:not([data-testid^="preset-tier"])').count(), 20);
-  await sleep(350); // Separate the preset from previous edits in the studio's undo history.
+  await page.waitForFunction(() => {
+    const s = window.__wubl;
+    const ref = s.selectedTrack.instrument;
+    const saved = JSON.parse(ref.state ?? '{}');
+    // The Studio must have the edited probe before this preset becomes a new undo step.
+    return ref.params.voice === 3 && saved.setup?.probes[2]?.instrument === 'bell' && performance.now() - s.burst.at > 300;
+  });
   await click('preset-aurora-vortex');
   await stage.waitForFunction(() => window.__torus.getBodies().length === 7);
   const aurora = await snapshot();
   assert.equal(aurora.pattern, 'vortex');
   assert.equal(aurora.probes.filter((p) => p.pinned).length, 3);
   assert.equal(aurora.eq.midFreq, 720);
-  await page.waitForFunction(() => JSON.parse(window.__wubl.selectedTrack.instrument.state).setup.probes.length === 7);
-  await page.evaluate(() => window.__wubl.undo());
+  await page.waitForFunction(() => {
+    const ref = window.__wubl.selectedTrack.instrument;
+    return ref.params.voice === 13 && JSON.parse(ref.state ?? '{}').setup?.probes.length === 7;
+  });
+  const pendingVoice = await page.evaluate((id) => {
+    const s = window.__wubl;
+    // Simulate undo reaching the Studio before the next block sends the preset's voice echo.
+    s.studio.scheduler.param(id, 'voice', s.selectedTrack.instrument.params.voice);
+    s.undo();
+    return s.studio.scheduler.params.has(id);
+  }, id);
+  assert.equal(pendingVoice, false, 'undo discards the queued preset voice');
   await stage.waitForFunction(() => window.__torus.getBodies().length === 3);
   assert.equal((await snapshot()).probes[2].instrument, 'bell');
   await page.evaluate(() => window.__wubl.redo());

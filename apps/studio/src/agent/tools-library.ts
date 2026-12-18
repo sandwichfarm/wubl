@@ -9,6 +9,7 @@ import { INFO_FIELDS, SONG_FIELDS, songFacts, type InfoFields, type SongFacts } 
 import type { ProjectInfo } from '../projects.ts';
 import { contextOf, META_LIMITS } from '@wubl/engine';
 import { render as renderExport, stemTracks, exportAndDownload } from '../export.ts';
+import { RenderError } from '../audio/render-watch.ts';
 import * as midiArgs from './args.ts';
 import { SCENES as MIDI_SCENES } from '@wubl/engine';
 import { midiMap, sourceLabel, targetLabel, type MidiTarget } from '../midi-map.ts';
@@ -145,7 +146,8 @@ const PROJECT_TOOLS: AgentTool[] = [
         const files = download ? await exportAndDownload(store, opts) : await renderExport(store, opts);
         return { files: files.map((f) => ({ name: f.name, bytes: f.blob.size, ...(f.track !== undefined ? { track: f.track + 1 } : {}) })), downloaded: download };
       } catch (e) {
-        throw new ToolError(e instanceof Error ? e.message : String(e));
+        const lacks = e instanceof RenderError && e.diagnostic.error === 'module_not_ready';
+        throw new ToolError(`${e instanceof Error ? e.message : String(e)}${lacks ? '. Run module_health with action "recover", then export again. A failed effect can also be bypassed.' : ''}`);
       }
     },
   },

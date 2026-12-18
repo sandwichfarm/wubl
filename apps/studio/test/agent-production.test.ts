@@ -68,8 +68,8 @@ describe('agent tracks and groups', () => {
     const s = standIn();
     await expect(struct(s, 'add', { at: 99 })).rejects.toThrow(ToolError);
     while (s.project.tracks.length < MAX_TRACKS) await struct(s, 'add');
-    await expect(struct(s, 'add')).rejects.toThrow(/32 tracks/);
-    await expect(struct(s, 'group', { tracks: [1, 2] })).rejects.toThrow(/32 tracks/);
+    await expect(struct(s, 'add')).rejects.toThrow(`${MAX_TRACKS} tracks`);
+    await expect(struct(s, 'group', { tracks: [1, 2] })).rejects.toThrow(`${MAX_TRACKS} tracks`);
   });
 
   it('groups, routes, ungroups and deletes', async () => {

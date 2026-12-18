@@ -62,7 +62,7 @@ function lockViolation(prev: Project, next: Project, locks: readonly string[]): 
       continue;
     }
     if (lock === 'arrangement') {
-      const strip = (p: Project) => ({ lanes: p.arrangement?.lanes, markers: p.arrangement?.markers, sections: contextOf(p).sections });
+      const strip = (p: Project) => ({ lanes: p.arrangement?.lanes, markers: p.arrangement?.markers, meter: p.arrangement?.meter, sections: contextOf(p).sections });
       if (!same(strip(prev), strip(next))) return 'the arrangement is locked';
       continue;
     }

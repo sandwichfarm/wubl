@@ -51,7 +51,7 @@
   function save(changes: Partial<TorusPattern>) {
     const next = { ...pattern, ...changes };
     next.events = [...next.events].sort((a, b) => a.tick - b.tick);
-    store.setClip(store.track, store.scene, { ...(clip ?? emptyClip('TORUS')), torus: next });
+    store.setSelectedClip({ ...(clip ?? emptyClip('TORUS')), torus: next });
   }
   function select(e: TorusEvent) {
     id = e.id;

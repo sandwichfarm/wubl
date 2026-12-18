@@ -51,7 +51,10 @@ describe('project assets', () => {
       modules: new Map([[SYNTH, { html: synth, title: 'Synth', at: 5 }], [FUZZ, { html: fuzz, title: 'Fuzz', parent: SYNTH }]]),
       samples: new Map<string, SampleBytes>([[KICK_ID, { pcm: KICK, name: 'kick' }]]),
     }, 'late-tram');
-    expect(input.song.map(f => f.path).sort()).toEqual(Object.keys(unzipSync(packed.bytes)).sort());
+    const files = unzipSync(packed.bytes);
+    expect(input.song.map(f => f.path).sort()).toEqual(Object.keys(files).sort());
+    const published = input.song.find(f => f.path === 'project.json')!;
+    expect('bytes' in published ? published.bytes : await published.load()).toEqual(files['project.json']);
     expect(input.title).toBe('late tram');
     const local = input.modules!.filter(m => m.source === 'local');
     expect(local.map(m => [m.sha, m.role])).toEqual([[SYNTH.slice(7), 'instrument'], [FUZZ.slice(7), 'effect']].sort((a, b) => a[0]!.localeCompare(b[0]!)));

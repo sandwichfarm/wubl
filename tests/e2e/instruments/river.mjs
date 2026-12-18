@@ -67,8 +67,22 @@ export async function run({ url, root, browser, check }) {
     await page.locator('[data-agent] details.set summary', { hasText: 'CONNECT AN AGENT' }).click();
     await page.locator('[data-webmcp-on]').click();
     await page.waitForFunction(() => window.__mc.tools.size > 0);
-    const tool = async (name, input) => {
-      const out = await ev(async ([n, i]) => { try { return await window.__mc.tools.get(`wubl_${n}`).execute(i); } catch (e) { return JSON.stringify({ thrown: String(e?.message ?? e) }); } }, [name, input]);
+    const tool = async (name, input, playFrom = null) => {
+      const out = await ev(async ([n, i, tick]) => {
+        try {
+          const s = window.__wubl;
+          if (tick !== null) {
+            if (s.studio.scheduler.playing) s.togglePlay();
+            s.seek(tick);
+          }
+          // module_health opens its capture synchronously, before waiting for the audio.
+          const result = window.__mc.tools.get(`wubl_${n}`).execute(i);
+          if (tick !== null) s.togglePlay();
+          return await result;
+        } catch (e) {
+          return JSON.stringify({ thrown: String(e?.message ?? e) });
+        }
+      }, [name, input, playFrom]);
       try { return JSON.parse(out); } catch { return { raw: String(out) }; }
     };
 
@@ -97,8 +111,7 @@ export async function run({ url, root, browser, check }) {
     const x0 = await ev(() => window.__wubl.xruns);
     for (const w of LISTEN) {
       const want = w.tracks;
-      await ev((tick) => { const s = window.__wubl; if (s.playing) s.togglePlay(); s.seek(tick); s.togglePlay(); }, w.bar * BAR);
-      const r = await tool('module_health', { action: 'listen', seconds: 4 });
+      const r = await tool('module_health', { action: 'listen', seconds: 4 }, w.bar * BAR);
       const rows = (r.tracks ?? []).filter((x) => want.includes(x.name));
       const heard = rows.filter((x) => x.verdict === 'sounding' && x.notes_in > 0);
       check(`${w.section} (bar ${w.bar + 1}): ${want.join(', ')} sound${want.length === 1 ? 's' : ''}`, heard.length === want.length, rows.map((x) => `${x.name} ${x.verdict} ${x.notes_in} notes ${x.out_dbfs ?? '—'} dBFS`).join(' | ') || JSON.stringify(r).slice(0, 200));

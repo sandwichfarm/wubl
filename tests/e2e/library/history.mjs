@@ -56,6 +56,9 @@ export async function run({ page, ev, check, shots, join, root }) {
     const req = route.request();
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST' };
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    if (req.method() === 'GET' && new URL(req.url()).pathname.endsWith('/models')) {
+      return route.fulfill({ headers: cors, json: { data: [] } });
+    }
     const body = JSON.parse(req.postData());
     const done = body.messages.at(-1).role === 'tool';
     const call = (id, name, args) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } });

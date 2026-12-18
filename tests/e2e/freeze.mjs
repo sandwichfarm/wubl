@@ -94,9 +94,11 @@ try {
   await run('write_clip', { track: 16, slot: 1, bars: 1, notes: [{ start: 0, length: 1, pitch: 38 }, { start: 2, length: 1, pitch: 33 }] });
   await run('set_track', { track: 16, volume_db: -18 });
   await run('timeline', { action: 'place_clip', track: 16, slot: 1, bar: 1, bars: 1 });
-  const setup = await ev(() => ({ tracks: window.__wubl.project.tracks.length, modules: window.__wubl.studio.devices.size }));
-  check('the project: 16 tracks, returns and master chain loaded', setup.tracks === 16 && setup.modules >= 24, JSON.stringify(setup));
   check('every module is running before the freeze', await settle(), (await healthy()).join(', '));
+  const mountedIds = () => ev(() => [...window.__wubl.studio.devices.keys()].sort());
+  const initialIds = await mountedIds();
+  const setup = { tracks: await ev(() => window.__wubl.project.tracks.length), modules: initialIds.length };
+  check('the project: 16 tracks, returns and master chain loaded', setup.tracks === 16 && setup.modules >= 24, JSON.stringify(setup));
   const pv = await run('render_preview', { range: { bars: [1, 1] }, stems: false });
   check('a preview of bar 1 renders', !!pv.render && !pv.error, JSON.stringify(pv).slice(0, 120));
 
@@ -136,6 +138,20 @@ try {
   check('frozen audio equals the unfrozen track (deterministic module)', eq.peak > 0.01 && eq.max < 1e-4, JSON.stringify(eq));
 
   // ---- Repeated cycles, each freeze straight after the unfreeze (it used to start before the modules were back).
+  // Hold one remounted instrument's hello beyond the usual 600 ms mount grace
+  // period, but well inside the render's four-second initialisation budget.
+  if (CYCLES > 1) await ev(() => {
+    const st = window.__wubl.studio;
+    const original = st.onDeviceMessage.bind(st);
+    window.__slowHello = false;
+    st.onDeviceMessage = (session, ref, message) => {
+      if (session.info.track === 15 && message?.type === 'hello') {
+        st.onDeviceMessage = original;
+        window.__slowHello = true;
+        setTimeout(() => original(session, ref, message), 1000);
+      } else original(session, ref, message);
+    };
+  });
   let cycleFails = [];
   t0 = Date.now();
   for (let k = 0; k < CYCLES; k++) {
@@ -146,9 +162,20 @@ try {
   }
   check(`${CYCLES} freeze/unfreeze cycles in a row`, cycleFails.length === 0, `${Date.now() - t0} ms; ${cycleFails.slice(0, 2).join(' | ')}`);
   // Live playback keeps a few jobs in flight; a render's would sit on its own timeline, past the live frontier.
-  const leaks = await ev(() => { const st = window.__wubl.studio; return { modules: st.devices.size, jobs: [...st.jobs.values()].filter((j) => j.t0 > st.scheduler.frontier).length, exporting: st.exporting, watch: st.renderWatch !== null }; });
-  check('no module instances or render jobs left over after the cycles', leaks.modules === setup.modules && leaks.jobs === 0 && !leaks.exporting && !leaks.watch, JSON.stringify(leaks));
+  const leaks = await ev(() => {
+    const st = window.__wubl.studio;
+    return {
+      jobs: [...st.jobs.values()].filter((j) => j.t0 > st.scheduler.frontier).length,
+      waiters: st.readyWaiters.size, exporting: st.exporting, watch: st.renderWatch !== null,
+    };
+  });
+  check('no render jobs or device waits left over after the cycles', leaks.jobs === 0 && leaks.waiters === 0 && !leaks.exporting && !leaks.watch, JSON.stringify(leaks));
+  // Unfreeze returns while the local instrument is still mounting. Compare both
+  // sets after they settle, without adding waits between the cycles themselves.
   check('every module running after the cycles', await settle(), (await healthy()).join(', '));
+  if (CYCLES > 1) check('a delayed instrument handshake was exercised', await ev(() => window.__slowHello));
+  const restoredIds = await mountedIds();
+  check('exactly the original module instances after the cycles', restoredIds.length === initialIds.length && initialIds.every((id, i) => restoredIds[i] === id), `${restoredIds.length} of ${initialIds.length} modules`);
 
   // ---- Undo and redo.
   await run('track', { action: 'freeze', track: 16 });

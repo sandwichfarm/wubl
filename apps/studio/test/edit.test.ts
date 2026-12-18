@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { emptyClip, emptyProject, newRegion, TICKS_PER_BAR, type Project } from '@wubl/engine';
+import { emptyClip, emptyProject, newRegion, SCENES, TICKS_PER_BAR, type Project } from '@wubl/engine';
 import { clearTrack, deleteScene, dropClip, dropModule, dropOrder, dropScene, dropTrack, insertModule, insertScene, splitRegion } from '../src/edit.ts';
 
 const BAR = TICKS_PER_BAR;
 const clip = (name: string) => ({ ...emptyClip(name, 1) });
-/** Tracks 0..2 with an instrument and clips; scene rows 0..2 filled, rows 3..7 empty. */
+/** Tracks 0..2 with an instrument and clips; scene rows 0..2 filled. */
 function song(): Project {
   const p = emptyProject('t');
   const tracks = p.tracks.map((t, i) => (i < 3 ? {
@@ -68,14 +68,23 @@ describe('scenes', () => {
     const full = { ...p, tracks: p.tracks.map((t, i) => (i === 0 ? { ...t, slots: t.slots.map((c, r) => c ?? clip(`X${r}`)) } : t)) };
     expect(typeof dropScene(full, 0, 1, true)).toBe('string');
   });
-  it('insert and delete shift rows and keep 8', () => {
+  it('preserves independent regions when their originating scene or clip slot moves or goes away', () => {
+    const p = song();
+    const detached = { ...newRegion(1, BAR, BAR), clip: clip('INDEPENDENT') };
+    const q = { ...p, arrangement: { ...p.arrangement!, lanes: p.arrangement!.lanes.map((l, i) => i ? l : [...l, detached]) } };
+    expect(deleteScene(q, 1).arrangement!.lanes[0]).toEqual([detached]);
+    expect(ok(dropScene(q, 1, 0, false)).arrangement!.lanes[0]![1]).toBe(detached);
+    expect(ok(dropClip(q, { track: 0, slot: 1 }, { track: 0, slot: 6 }, false)).arrangement!.lanes[0]![1]).toBe(detached);
+  });
+
+  it('insert and delete shift rows while keeping the full grid', () => {
     const p = song();
     const ins = ok(insertScene(p, 1));
     expect(names(ins, 0).slice(0, 4)).toEqual(['C00', '-', 'C01', 'C02']);
     expect(ins.arrangement!.lanes[0]![0]!.slot).toBe(2);
     const del = deleteScene(p, 1);
-    expect(names(del, 0)).toEqual(['C00', 'C02', '-', '-', '-', '-', '-', '-']);
-    expect(del.scenes).toHaveLength(8);
+    expect(names(del, 0)).toEqual(['C00', 'C02', ...Array(SCENES - 2).fill('-')]);
+    expect(del.scenes).toHaveLength(SCENES);
     expect(del.arrangement!.lanes[0]).toEqual([]);
   });
 });

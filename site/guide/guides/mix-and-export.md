@@ -20,7 +20,7 @@ Each track has a strip, from top to bottom:
 - the fader and meter. Drag the fader to set the volume, from -inf to +6 dB. Double-click it to go back to -6 dB. If a track's audio arrived late, a count of late blocks shows under it.
 - the volume in dB, and **M** and **S** to mute and solo.
 
-After the tracks come the two returns, **A** and **B**, and the **MASTER** strip, which sets the level of the whole mix. Double-click the master fader to go back to 0 dB. Each track strip also has two send knobs, **A** and **B**. See [Use returns, sends and the master chain](/guides/routing-returns-sends).
+After the tracks come the returns and the **MASTER** strip, which sets the level of the whole mix. Double-click the master fader to go back to 0 dB. Each track strip has a send knob for each return. See [Use returns, sends and the master chain](/guides/routing-returns-sends).
 
 With MIX focused, **←** and **→** select a strip, returns and master included, and **↑** and **↓** change its volume by 1 dB, or 0.1 dB with **SHIFT**.
 
@@ -58,6 +58,14 @@ Playback stops, the window shows how far the export is, and the browser download
 - **HIDE · KEEPS GOING** (or **ESC**) puts the window away and the export goes on. Click the percentage at the top right or **EXPORT** in the status bar, or press **⌘E**, to bring it back.
 - **CANCEL EXPORT** stops it. Files already saved stay saved.
 - You can keep editing. The file has the song as it was when the export started, and you hear your changes once it ends. Nothing plays until then.
+
+## If an export can't finish
+
+- **FAILED** means the render stopped before it could save the file. The window shows where it stopped or which module could not run. **RETRY** starts again. **EXPORT WITHOUT IT** omits the named module. If another module fails, you get a separate choice.
+- **WAITING** means a module stopped answering. The export resumes where it left off when the module answers. **START OVER** restarts that module and the export.
+- **INCOMPLETE** marks a file you chose to save without one or more modules. Hover over the warning for the full list. **RETRY** tries to include them all again.
+
+If you open another project, you can still review the previous export in the status bar. Open **OPTIONS** to start a new export for the current song. A scene export can only be retried with its original scene selected.
 
 ## What each choice renders
 

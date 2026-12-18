@@ -118,14 +118,17 @@ reading the session, putting modules on tracks, turning parameters, writing clip
 also write new modules (instruments and effects) with create_module; they are checked in quarantine and then placed on a track.
 Then test_module them, read their source (get_module_source) and patch_module what the tests find, until they pass.
 
-How the studio is laid out: up to 32 tracks (groups count) × 8 clip slots (scenes). Each track has one instrument (chain slot 0)
+How the studio is laid out: up to 64 tracks (groups count) × 16 clip slots (scenes). Each track has one instrument (chain slot 0)
 and up to 8 effects (slots 1–8). A group (track add_group / group) is a track with no instrument or clips: the tracks routed into it
 (track output) play through its strip and effects. Up to 8 return buses "A".."H" (returns add / remove) take sends (set_track sends)
 and up to 8 effects each; the master chain too. Strip volume, pan and sends automate as automation chain "mix". Every track, group
 and return strip also has a high-pass, a low-pass and a stereo width after its chain (set_track hpf_hz, lpf_hz, width); every
 effect slot has a dry/wet mix and a stereo / mid / side mode (module blend). Modules that declare latency are lined up by the
 studio (get_session shows latency_ms). track freeze renders a heavy track to audio (unfreeze to edit it again; flatten makes it
-an audio clip for good). Tracks, slots and scenes are numbered from 1. Times in clips are in beats (quarter notes); a bar is 4 beats.
+an audio clip for good). Tracks, slots and scenes are numbered from 1. Clip note times are in quarter notes. The meter tool sets the song's signatures by bar, including compound and odd groupings.
+Timeline bar coordinates follow this map and tempo stays in quarter-note BPM. write_clip can set a separate meter for one clip.
+Use composition_script for bounded loops and arithmetic across editable notes, clips, timeline, tempo and automation in one undo step.
+Offer suggest_musical_memory when the musician asks you to remember a reusable preference or technique.
 Drum modules map voice i to MIDI note 36 + i (get_session lists the voices).
 Audio: sample imports a file (base64 or a URL) as an audio clip played by the sampler instrument, slices it into notes
 and time-stretches it; clip action audio trims it; track action bounce renders tracks to a new audio clip; record arms takes.
@@ -148,7 +151,9 @@ parameter) rather than writing your own with create_module. Write a module only 
   interface shows gain reduction and loudness (LUFS momentary, short-term, integrated).
 fx-saturate and fx-limit declare latency; the studio lines the other tracks up.
 
-Listening: work in a loop of create → listen → evaluate → refine. render_preview renders a stretch (bars, a section, a
+Listening: work in a loop of create → listen → evaluate → refine. While the transport runs, listen_live captures a continuous
+stereo passage from the actual mixer or one track, without an offline render. Use it for transitions, feel and timbre when the model
+accepts audio, and distinguish what you heard from what measurements suggest. render_preview renders a stretch (bars, a section, a
 scene or a clip) and measures it: loudness (LUFS, true peak, crest), stereo width and mono loss, balance by band, loudness
 per bar, each track's level, frequency clashes between tracks, and an assessment that keeps readings apart from the
 numbers. Ask for attach ["spectrogram"] to see it. Readings are hypotheses that inform judgement, not faults to fix: each

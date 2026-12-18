@@ -15,6 +15,8 @@ declare function registerProcessor(name: string, ctor: unknown): void;
 declare class AudioWorkletProcessor { readonly port: MessagePort; constructor(); }
 
 const Q = 128;
+const LISTEN_FRAMES = 512;
+const LISTEN_BLOCKS = Math.ceil(12 * 48000 / LISTEN_FRAMES);
 const RING = 1 << 16;
 const CLOCK_QUANTA = 4; // clock every 512 frames
 const METER_QUANTA = 8; // meters every 1024 frames (~47 Hz at 48 kHz)
@@ -23,6 +25,7 @@ type InMsg =
   | { t: 'blk'; track: number; t0: number; data: Float32Array }
   /** `direct`: per ring, 1 = summed here with its gains, 0 = metered only (the shell summed it into another ring). */
   | { t: 'gains'; gains: Float32Array; master: number; direct?: ArrayLike<number> }
+  | { t: 'listen'; id: number; track: number | null; frame: number; blocks: number }
   | { t: 'flush' }
   | { t: 'tracks'; n: number }
   | { t: 'expect'; on: boolean }
@@ -52,6 +55,7 @@ class Mixer extends AudioWorkletProcessor {
   /** Pending and sounding metronome clicks, by start frame (deduplicated). */
   private clicks: { at: number; accent: boolean }[] = [];
   private readonly clickLen = clickFrames(sampleRate);
+  private listening: (Extract<InMsg, { t: 'listen' }> & { data: Float32Array; raw: boolean }) | null = null;
 
   constructor() {
     super();
@@ -71,7 +75,13 @@ class Mixer extends AudioWorkletProcessor {
 
   private onMsg(m: InMsg | { t: 'expectTracks'; mask: number[] }): void {
     switch (m.t) {
+      case 'listen':
+        this.listening = m.blocks > 0 && m.blocks <= LISTEN_BLOCKS && (m.track === null || (m.track >= 0 && m.track < this.n))
+          ? { ...m, frame: Math.ceil(Math.max(currentFrame, m.frame) / LISTEN_FRAMES) * LISTEN_FRAMES, data: new Float32Array(LISTEN_FRAMES * 2), raw: false }
+          : null;
+        break;
       case 'flush':
+        this.listening = null;
         this.front.fill(-1);
         for (const ring of this.rings) ring?.fill(0);
         this.clicks.length = 0;
@@ -133,6 +143,40 @@ class Mixer extends AudioWorkletProcessor {
     this.clicks.length = w;
   }
 
+  private captureOutput(now: number, left: Float32Array, right: Float32Array): void {
+    const capture = this.listening;
+    if (!capture || now < capture.frame) return;
+    const i0 = now - capture.frame;
+    const t = capture.track;
+    if (t === null) {
+      for (let i = 0; i < Q; i++) {
+        capture.data[(i0 + i) * 2] = left[i]!;
+        capture.data[(i0 + i) * 2 + 1] = right[i]!;
+      }
+    } else {
+      const ring = this.rings[t];
+      const covered = Math.max(0, Math.min(Q, this.front[t]! - now));
+      capture.raw = !this.direct[t];
+      if (ring) {
+        const gl = capture.raw ? 1 : (this.gains[t * 2] ?? 0);
+        const gr = capture.raw ? 1 : (this.gains[t * 2 + 1] ?? 0);
+        for (let i = 0; i < covered; i++) {
+          const from = ((now + i) % RING) * 2;
+          capture.data[(i0 + i) * 2] = ring[from]! * gl;
+          capture.data[(i0 + i) * 2 + 1] = ring[from + 1]! * gr;
+        }
+      }
+    }
+    if (i0 + Q !== LISTEN_FRAMES) return;
+    const { frame, id, data, raw } = capture;
+    this.port.postMessage({ t: 'listen', id, frame, data, raw }, [data.buffer]);
+    if (--capture.blocks === 0) this.listening = null;
+    else {
+      capture.frame += LISTEN_FRAMES;
+      capture.data = new Float32Array(LISTEN_FRAMES * 2);
+    }
+  }
+
   process(_inputs: Float32Array[][], outputs: Float32Array[][]): boolean {
     const out = outputs[0];
     if (!out || out.length < 2) return this.running;
@@ -174,6 +218,7 @@ class Mixer extends AudioWorkletProcessor {
       if (al > pl) pl = al;
       if (ar > pr) pr = ar;
     }
+    this.captureOutput(now, L, R);
     this.masterPeak[0] = pl; this.masterPeak[1] = pr;
     this.quanta++;
     if (this.quanta % CLOCK_QUANTA === 0) this.port.postMessage({ t: 'clock', frame: now + Q });

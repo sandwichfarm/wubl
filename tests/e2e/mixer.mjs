@@ -3,35 +3,35 @@
 // Never opens a visible window.
 //
 //   node tests/e2e/mixer.mjs [suffix]      (expects apps/studio/dist to be built)
-import { spawn } from 'node:child_process';
+import { previewOrigin, startPreview } from '../../apps/studio/test/preview.mjs';
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { MASTER_RING, RING_TRACKS as RETURN_A } from '../../packages/engine/src/mix.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const out = join(root, 'docs/mixer');
 const suffix = process.argv[2] ?? 'after';
 mkdirSync(out, { recursive: true });
-const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+const server = await startPreview();
 let failures = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; };
 
 try {
-  for (let i = 0; i < 200; i++) { try { if ((await fetch('http://127.0.0.1:4317/')).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
   const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await page.goto('http://127.0.0.1:4317/?starter');
+  await page.goto(`${previewOrigin}/?starter`);
   await page.evaluate(() => { indexedDB.deleteDatabase('wubl'); localStorage.clear(); });
   await page.reload();
   await page.mouse.click(700, 450);
   await page.waitForFunction(() => window.__wubl?.devices.length >= 7 && window.__wubl.devices.every((d) => d.status === 'streaming'), null, { timeout: 20000 });
   const ev = (fn, arg) => page.evaluate(fn, arg);
 
-  await ev(() => {
+  await ev(([returnA, master]) => {
     const s = window.__wubl;
     s.usePreset('MIX');
     s.renameTrack(0, 'LATE TRAM KEYS');
@@ -42,11 +42,11 @@ try {
     s.addModuleAt('fx-delay', { track: 2, slot: 1 });
     s.setSend(0, 0, { db: -8 }); s.setSend(2, 1, { db: -4, pre: true });
     s.addReturn();
-    s.addModuleAt('fx-reverb', { track: 32, slot: 0 });
-    s.addModuleAt('fx-squash', { track: 40, slot: 0 });
+    s.addModuleAt('fx-reverb', { track: returnA, slot: 0 });
+    s.addModuleAt('fx-squash', { track: master, slot: 0 });
     const g = s.addTrack({ group: true, name: 'DRUM BUS GROUP' });
     if (g != null) s.renameTrack(g, 'DRUM BUS GRP');
-  });
+  }, [RETURN_A, MASTER_RING]);
   await page.waitForTimeout(1500);
 
   // Every strip's rows start at the same height: header, chain, out, sends, pan, fader, value, buttons.
@@ -140,6 +140,6 @@ try {
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
   await browser.close();
 } finally {
-  server.kill();
+  await server.close();
 }
 process.exit(failures ? 1 : 0);

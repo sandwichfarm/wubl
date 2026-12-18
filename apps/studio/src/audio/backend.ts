@@ -5,6 +5,7 @@ import type { OutputInfo, SoundDevices } from './output.ts';
 
 export const SAMPLE_RATE = 48000;
 export const BLOCK = 512;
+export const MAX_LISTEN_SECONDS = 12;
 
 export type Command =
   /** `direct`: per ring, 1 = the mixer sums it with its gains, 0 = metered only (the shell summed it elsewhere). */
@@ -14,9 +15,12 @@ export type Command =
   | { t: 'click'; at: number; accent: boolean }
   | { t: 'blk'; track: number; t0: number; data: Float32Array }
   | { t: 'flush' }
-  | { t: 'horizon'; ms: number | null };
+  | { t: 'horizon'; ms: number | null }
+  /** Audio-clocked stereo; track null is the final mix. Blocks start at or after frame. */
+  | { t: 'listen'; id: number; track: number | null; frame: number; blocks: number };
 
 export type AudioEvent =
+  | { t: 'listen'; id: number; frame: number; data: Float32Array; raw?: boolean }
   | { t: 'clock'; frame: number; target?: number; restart?: number; horizon?: number; delay?: number }
   | { t: 'meters'; frame: number; peaks: number[]; master: [number, number]; starved: number[]; dropped?: number; late?: number; callbacks?: number; maxMicros?: number; margin?: number; onset?: number }
   | { t: 'midi'; frame: number; note: number; velocity: number }

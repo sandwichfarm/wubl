@@ -7,7 +7,7 @@ description: "Make, launch, stop, rename, copy and move clips and scenes in GROO
 
 GROOVE is where you jam. Each column is a track and each row is a scene. A slot holds one clip, and launching a clip loops it on its track until you stop it or launch another. This page shows you how to work with clips and scenes there.
 
-Press **1** to open GROOVE in the centre pane.
+Press **1** to open GROOVE in the centre pane. Each instrument track has 16 slots, one for each scene. A song can have up to 64 tracks, including groups.
 
 ## Make a clip
 
@@ -48,13 +48,11 @@ A scene is a row. Launching it launches the clip in that row on every track at o
 
 Tracks with an empty slot in that row stop. This is how you switch from one section of a song to the next.
 
-## Change a clip's length
+## Set a clip's length and meter
 
-A clip can be 1, 2, 4 or 8 bars long. Use any of these:
+Enter a whole number from 1 to 256 in **BARS** to the left of the editor. Set **METER** on the same strip to give the clip its own grid. For example, enter `6/8` or group seven eighth notes as `2+2+3/8`. The song's meter stays the same.
 
-- The length buttons on the strip to the left of the editor.
-- Right-click the clip and pick a number in the **Length** row.
-- **INSPECT** in the sidebar, under CLIP.
+For common lengths, use the 1, 2, 4 or 8 bar buttons on that strip or under **CLIP** in **INSPECT**. Right-click a clip for more presets up to 64 bars in the **Length** row.
 
 ## Rename clips, tracks and scenes
 
