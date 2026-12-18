@@ -1,5 +1,31 @@
 # @wubl/studio
 
+## 0.26.0
+
+### Minor Changes
+
+- [#160](https://github.com/sandwichfarm/wubl/pull/160) [`1913644`](https://github.com/sandwichfarm/wubl/commit/1913644ca83e87ff587b6e7f5fa78dfa43c75e1b) Thanks [@dskvr](https://github.com/dskvr)! - Choose the sound output and the record input in SETTINGS › Audio & recording. The desktop app keeps playing when devices come, go or change format, names the output in the status bar, and says when the system has muted it or another app may be taking wubl's sound.
+
+- [#163](https://github.com/sandwichfarm/wubl/pull/163) [`991aa7b`](https://github.com/sandwichfarm/wubl/commit/991aa7b80db60bfeb4cd61af3d209c1c0ffe2a5c) Thanks [@dskvr](https://github.com/dskvr)! - EXPORT opens a window like PUBLISH: the files it will write, their length and size, then their progress. Hide it and the export keeps going while you edit; the header button, ⌘E or the status bar bring it back. An export can be cancelled. Edits, launches and the space bar during a render no longer end up in the file.
+
+- [#162](https://github.com/sandwichfarm/wubl/pull/162) [`da628a3`](https://github.com/sandwichfarm/wubl/commit/da628a3562f4ebb12a01f9583f95ed77ff45d154) Thanks [@dskvr](https://github.com/dskvr)! - Capture stereo playback and individual mixer strips with `listen_live`. The timeline supports changing time signatures and independent note clips. Agents can run bounded composition scripts and suggest musical preferences for the musician to save across projects. Songs support 64 tracks, 16 scene rows and longer editable clips.
+
+- [#159](https://github.com/sandwichfarm/wubl/pull/159) [`866f876`](https://github.com/sandwichfarm/wubl/commit/866f8769210a8d7dc9219b86d8b96167e34d4968) Thanks [@dskvr](https://github.com/dskvr)! - Songs can be published unlisted. The song is encrypted in your browser and opens only with its link, signed in or not; it never shows in DISCOVER. A link can't be revoked once it is shared. Open one by clicking it, or with FILE › Open link….
+  
+  Songs of more than 150 files can be published. Files over 2 MB go up in parts, so an upload or a download that stops continues where it was, even after a reload, and the Progress window shows every file. Downloads no longer fail for being long: they stop only when nothing arrives. PUBLISH no longer does nothing when it is pressed while a big song is still being looked at.
+
+### Patch Changes
+
+- [#161](https://github.com/sandwichfarm/wubl/pull/161) [`830f82c`](https://github.com/sandwichfarm/wubl/commit/830f82cc36f1d866947161bc1761094970a4a510) Thanks [@dskvr](https://github.com/dskvr)! - GPT-6.3 Astra hears renders on an OpenAI API key. A model whose provider lists only its name now shows its abilities as unknown instead of missing, and OpenRouter's model details are read again on each visit.
+
+- [#162](https://github.com/sandwichfarm/wubl/pull/162) [`62546c0`](https://github.com/sandwichfarm/wubl/commit/62546c08d7837883781f8be9c35d50fca9c799dc) Thanks [@dskvr](https://github.com/dskvr)! - An export can no longer come out silent partway and say it worked. Playback controls don't reach a running export, a render that ends early or lacks audio fails with the time it got to and a RETRY, and a module that cannot run fails the export unless you choose EXPORT WITHOUT IT. When a module goes quiet mid-export, the export waits and goes on by itself, with the same audio as without the wait.
+- Updated dependencies [[`866f876`](https://github.com/sandwichfarm/wubl/commit/866f8769210a8d7dc9219b86d8b96167e34d4968), [`288d8fa`](https://github.com/sandwichfarm/wubl/commit/288d8fa14d5c702d37bae76975af8f92e5a82ef0)]:
+  - @wubl/nostr@0.1.0
+  - @wubl/engine@0.26.0
+  - @wubl/host@0.26.0
+  - @wubl/protocol@0.26.0
+  - @wubl/worklet@0.26.0
+
 ## 0.25.0
 
 ### Minor Changes
