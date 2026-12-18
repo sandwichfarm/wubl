@@ -7,6 +7,7 @@ import { filePath, hash, httpBytes, limit, treeTag, validateSettings, type ByteP
 import { buildTree, CHUNK, readTree, readTreeFile, TreeError, type ReadBlob, type TreeFile, type TreeSource } from '@wubl/nostr/hashtree';
 import { decode, naddrEncode } from 'nostr-tools/nip19';
 import type { Asset, AssetFile } from './assets.ts';
+import { unlistedKey } from './ledger.ts';
 
 /** Stored bytes by sha256: encrypted parts waiting to upload, and downloaded parts of a song not opened yet. */
 export interface BlobStore {
@@ -76,10 +77,10 @@ export async function bundleSong(files: readonly SongFile[], unlisted: boolean, 
 }
 
 export type Visibility = 'public' | 'unlisted';
-export const unlistedKey = (songKey: string) => 'unlisted:' + songKey;
+export { unlistedKey };
 /**
  * What PUBLISH offers for a project. Unlisted: the song alone, under its own ledger key, so a public copy keeps its
- * record. A public song over `limit.files` files: its samples travel in the tree only, not as one event each.
+ * record. A public song over `limit.files` files: its samples and audio clips travel in the tree only, not as one event each.
  */
 export function arrange(assets: readonly Asset[], visibility: Visibility): Asset[] {
   const song = assets.find(a => a.kind === 'song');
@@ -89,8 +90,8 @@ export function arrange(assets: readonly Asset[], visibility: Visibility): Asset
     return [{ ...own, key: unlistedKey(song.key), dependsOn: [], build: () => { throw new Error('An unlisted song is encrypted first'); } }];
   }
   if (song.bundle.length <= limit.files) return [...assets];
-  const named = new Set(assets.filter(a => a !== song).flatMap(a => a.dependsOn));
-  const kept = assets.filter(a => a === song || a.kind !== 'sample' || named.has(a.key)), keys = new Set(kept.map(a => a.key));
+  const samples = new Set(assets.filter(a => a.kind === 'sample').map(a => a.key));
+  const kept = assets.filter(a => a === song || (a.kind !== 'sample' && !a.dependsOn.some(k => samples.has(k)))), keys = new Set(kept.map(a => a.key));
   return kept.map(a => a === song ? { ...a, dependsOn: a.dependsOn.filter(k => keys.has(k)) } : a);
 }
 /** The same assets ready to queue: a song that needs a tree gets its blobs and its event. */
@@ -147,7 +148,7 @@ export interface FetchTreeOptions {
 }
 
 /** `kept`: bytes that were already in this browser. */
-export interface TreeProgress { files: number; checked: number; bytes: number; total: number; kept: number }
+export interface TreeProgress { files: number; checked: number; bytes: number; total: number; kept: number; current?: { path: string; part: number; parts: number } }
 
 /** Every file of a tree, or an error naming what is missing: nothing is returned unless all of it was checked. */
 export async function fetchTree(tree: TreeRef, o: FetchTreeOptions): Promise<{ files: { file: TreeFile; bytes: Uint8Array }[]; used: string[] }> {
@@ -176,16 +177,25 @@ export async function fetchTree(tree: TreeRef, o: FetchTreeOptions): Promise<{ f
     try { return await (o.provider ?? httpBytes)({ transport: 'blossom', uri: server + '/' + sha, x: sha, size: max, path: sha, publisher: '' }, own.signal, policy, beat); }
     finally { clearTimeout(timer); o.signal?.removeEventListener('abort', stop); }
   }
+  // The small JSON files first: samples.json has the names people know their sounds by.
   const list = await readTree(tree.root, read, { key: o.key, encrypted: tree.encrypted, maxBytes: o.maxBytes });
   o.accept?.(list);
+  list.sort((a, b) => Number(b.path.endsWith('.json')) - Number(a.path.endsWith('.json')));
+  let names: Record<string, unknown> = {};
+  const nameOf = (path: string) => {
+    const id = /^samples\/([0-9a-f]{64})\.wav$/.exec(path)?.[1], given = id && (names['sha256:' + id] as { name?: unknown } | undefined)?.name;
+    return typeof given === 'string' && given ? given.slice(0, 80) + '.wav' : path;
+  };
   const total = list.reduce((n, f) => n + f.size, 0), files: { file: TreeFile; bytes: Uint8Array }[] = [], missing: string[] = [];
-  let bytes = 0;
-  const report = () => o.progress?.({ files: list.length, checked: files.length, bytes, total, kept });
+  let bytes = 0, current: TreeProgress['current'];
+  const report = () => o.progress?.({ files: list.length, checked: files.length, bytes, total, kept, ...(current ? { current } : {}) });
   for (const file of list) {
+    current = { path: nameOf(file.path), part: 0, parts: file.chunks.length };
     const held = await o.local?.(file);
     if (held && held.byteLength === file.size && hash(held) === file.x) { files.push({ file, bytes: held }); bytes += file.size; kept += file.size; report(); continue; }
-    try { files.push({ file, bytes: await readTreeFile(file, read, n => { bytes += n; report(); }) }); }
-    catch (e) { if (!(e instanceof TreeError) || e.fault !== 'missing') throw e; missing.push(file.path); }
+    try { files.push({ file, bytes: await readTreeFile(file, read, n => { bytes += n; current = { ...current!, part: current!.part + 1 }; report(); }) }); }
+    catch (e) { if (!(e instanceof TreeError) || e.fault !== 'missing') throw e; missing.push(nameOf(file.path)); }
+    if (file.path === 'samples.json') try { names = JSON.parse(new TextDecoder().decode(files.at(-1)!.bytes)) ?? {}; } catch { /* the song opener reports a damaged file */ }
     report();
   }
   if (missing.length) throw new TreeError('missing', `${missing.length} of ${list.length} files can’t be found: ${missing.slice(0, 3).join(', ')}${missing.length > 3 ? '…' : ''}`);

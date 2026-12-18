@@ -23,7 +23,7 @@ export interface BatchRequest {
   /** Item events in send order, parts first and the song last. */
   entries: BatchEntry[];
   /** File hashes the upload permit will cover, if any files are new. */
-  permit?: { hashes: string[]; servers: string[] };
+  permit?: { hashes: string[]; servers: string[]; seconds: number };
 }
 export type BatchDecision = 'sign' | 'later' | 'cancel';
 
@@ -117,6 +117,8 @@ export interface Job {
   pausedBy?: 'sign-out';
   /** An unlisted song's key, for its link. */
   unlisted?: { key: string };
+  /** Bytes that were already sent when the job was picked up again after a reload. */
+  resumed?: number;
   error?: string;
 }
 /** `rate`: smoothed upload rate in bytes per second while files upload, else 0. */
@@ -268,7 +270,7 @@ export class PublishQueue implements Readable<QueueState> {
         const existing = files.get(f.sha256);
         if (existing) { if (!existing.assetKeys.includes(asset.key)) existing.assetKeys.push(asset.key); continue; }
         files.set(f.sha256, { sha: f.sha256, size: f.size, mime: f.mime, assetKeys: [asset.key], servers: {},
-          ...(f.of ? { of: f.of } : {}), ...(f.from ? { from: f.from } : {}), ...(f.staged ? { staged: true } : {}) });
+          ...(f.of ?? f.path ? { of: f.of ?? f.path } : {}), ...(f.from ? { from: f.from } : {}), ...(f.staged ? { staged: true } : {}) });
       }
     }
     entries.sort((a, b) => Number(a.role === 'song') - Number(b.role === 'song'));
@@ -305,7 +307,8 @@ export class PublishQueue implements Readable<QueueState> {
       jobId: job.id, title: job.title,
       entries: unsigned.map(e => ({ label: e.label, detail: KIND_LABEL[e.template.kind] ?? String(e.template.kind),
         kind: e.template.kind, template: structuredClone(e.template) })),
-      permit: hashes.some(h => !this.permitFor(job, h)) ? { hashes: hashes.filter(h => !this.permitFor(job, h)), servers: job.servers.map(hostOf) } : undefined,
+      permit: hashes.some(h => !this.permitFor(job, h)) ? { hashes: hashes.filter(h => !this.permitFor(job, h)), servers: job.servers.map(hostOf),
+        seconds: permitSeconds(this.pendingUploads(job)) } : undefined,
     };
   }
 
@@ -684,6 +687,7 @@ export class PublishQueue implements Readable<QueueState> {
       job.targetsResolved ??= job.relays.length > 0 || job.servers.length > 0;
       for (const e of job.entries) for (const r of Object.values(e.relays)) if (r.status === 'sending') r.status = 'pending';
       for (const f of job.files) for (const s of Object.values(f.servers)) if (s.status === 'checking' || s.status === 'uploading') s.status = 'pending';
+      job.resumed = finished(job.stage) ? 0 : job.files.reduce((n, f) => n + (Object.values(f.servers).some(s => serverOk(s.status)) ? f.size : 0), 0);
       this.jobs.set(job.id, job);
       if (finished(job.stage)) continue;
       if (job.entries.every(e => e.signed)) void this.start(job.id, { prompt: false });

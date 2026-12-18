@@ -98,3 +98,13 @@ export function roughDuration(seconds: number): string {
   if (seconds < 5400) return `~${Math.round(seconds / 60)} min`;
   return `~${Math.round(seconds / 3600)} h`;
 }
+
+const CHUNK = 2 * 1024 * 1024;
+/** What a song's tree adds, before it is built: parts are counted closely, not exactly (folders add a few). */
+export function treeEstimate(files: readonly { size: number }[], unlisted: boolean) {
+  const long = files.filter(f => f.size > CHUNK), chunks = files.reduce((n, f) => n + Math.ceil(f.size / CHUNK), 0);
+  const tree = unlisted || long.length > 0 || files.length > 150;
+  return { tree, parts: tree ? chunks + long.length + 1 + Math.ceil(files.length / 174) : files.length,
+    /** Sent whole as well as in parts, because older apps read only whole files. */
+    twice: !unlisted && files.length <= 150 ? { files: long.length, bytes: long.reduce((n, f) => n + f.size, 0) } : { files: 0, bytes: 0 } };
+}

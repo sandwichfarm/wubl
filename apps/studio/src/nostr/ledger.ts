@@ -30,6 +30,14 @@ export const assetKey = {
   clip: (projectId: string, clipId: string) => 'clip:' + projectId + ':' + clipId,
 };
 
+/** An unlisted song's record is apart from its public one: a project can have both out. */
+export const unlistedKey = (songKey: string) => 'unlisted:' + songKey;
+/** The ledger key of what a project last published. */
+export function lastSongKey(projectId: string, ledger: LedgerState): string {
+  const open = assetKey.song(projectId), secret = unlistedKey(open);
+  return ledger[secret] && ledger[secret].publishedAt > (ledger[open]?.publishedAt ?? -1) ? secret : open;
+}
+
 const okRelay = (s: RelayStatus) => s === 'accepted';
 const okServer = (s: ServerStatus) => s === 'present' || s === 'uploaded';
 

@@ -19,7 +19,9 @@ function input(samples: number, withLong = true): ProjectAssetsInput {
   const wavs = Array.from({ length: samples }, (_, i) => ({ path: `samples/${SECRET} ${i}.wav`, mime: 'audio/wav', bytes: text('one shot ' + i) }));
   return { projectId: 'tram', title: SECRET, song: [{ path: 'project.json', mime: 'application/vnd.wubl.project+json', role: 'project', bytes: text(JSON.stringify({ name: SECRET })) }, ...wavs,
     ...(withLong ? [{ path: 'samples/vocal.wav', mime: 'audio/wav', bytes: long }] : [])],
-    samples: wavs.map((w, i) => ({ id: 'sha256:' + hash(w.bytes), title: `${SECRET} ${i}`, bytes: w.bytes })) };
+    samples: wavs.map((w, i) => ({ id: 'sha256:' + hash(w.bytes), title: `${SECRET} ${i}`, bytes: w.bytes })),
+    clips: wavs.map((w, i) => ({ id: 'c' + i, title: `${SECRET} clip ${i}`, subtype: 'audio', clip: { format: 'wubl.clip/1', ppq: 960, id: 'c' + i, name: 'c', lengthTicks: 960, notes: [], audio: { sample: 'sha256:' + hash(w.bytes), start: 0, frames: 4, gain: 1, bpm: 120 } } as never,
+      sample: { id: 'sha256:' + hash(w.bytes), sha256: hash(w.bytes), size: w.bytes.length, load: async () => w.bytes } })) };
 }
 
 /** Two Blossom servers that keep bytes, count PUTs per hash and can lose the connection. */

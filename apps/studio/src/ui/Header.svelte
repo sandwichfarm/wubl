@@ -17,6 +17,7 @@
   import SignIn from './SignIn.svelte';
   import { account, signInUi, openSignIn, closeSignIn, restoreAccount } from '../nostr/account.svelte.ts';
   import { discoverUi, toggleDiscover } from '../nostr/discover.svelte.ts';
+  import { openLink } from '../nostr/open-link.svelte.ts';
   import { publishing } from '../nostr/publishing.svelte.ts';
   import StateGlyph from './StateGlyph.svelte';
 
@@ -72,6 +73,7 @@
       ] },
       { label: 'Projects…', hint: '⌘O', run: onprojects },
       { label: 'Discover…', hint: '⌘⇧D', run: toggleDiscover },
+      { label: 'Open link…', title: 'open an unlisted song from the link someone gave you', run: () => openLink.show() },
       { label: 'Publish…', hint: '⌘⇧P', title: 'see what of this song is not out yet, then send it to your relays and servers', run: () => publishing.openPublish() },
       { label: 'Publish queue', hint: '⌘⇧U', title: 'what is signing, uploading and sending: pause, retry, cancel', run: () => publishing.toggleQueue() },
       { label: 'Recent', sub: () => [

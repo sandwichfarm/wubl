@@ -39,11 +39,13 @@
   let working = $state(false);
 
   const who = $derived(account.profile.name ?? (account.npub ? `${account.npub.slice(0, 9)}…` : 'you'));
+  /** How long an upload permit lasts: long uploads get longer ones. */
+  const life = (s: number) => s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
   const rows = $derived.by(() => {
     if (!batch) return [];
     const r = batch.request;
-    const permit = r.permit ? [{ what: 'Upload permit', detail: `${r.permit.hashes.length} file${r.permit.hashes.length === 1 ? '' : 's'}, 10 min · ${r.permit.servers.join(', ')}`, kind: kindOf(24242),
-      raw: JSON.stringify({ kind: 24242, tags: [['t', 'upload'], ['expiration', '<now + 600>'], ...r.permit.hashes.map(h => ['x', h]), ...r.permit.servers.map(s => ['server', s])], content: 'Upload wubl files' }, null, 1) }] : [];
+    const permit = r.permit ? [{ what: 'Upload permit', detail: `${r.permit.hashes.length} file${r.permit.hashes.length === 1 ? '' : 's'}, ${life(r.permit.seconds)} · ${r.permit.servers.join(', ')}`, kind: kindOf(24242),
+      raw: JSON.stringify({ kind: 24242, tags: [['t', 'upload'], ['expiration', `<now + ${r.permit.seconds}>`], ...r.permit.hashes.map(h => ['x', h]), ...r.permit.servers.map(s => ['server', s])], content: 'Upload wubl files' }, null, 1) }] : [];
     return [...permit, ...r.entries.map(e => ({ what: e.label, detail: e.detail, kind: kindOf(e.kind), raw: JSON.stringify(e.template, null, 1) }))];
   });
   const count = $derived(rows.length);

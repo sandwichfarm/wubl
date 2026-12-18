@@ -3,7 +3,7 @@
  * the queue lanes. No Svelte, no rxjs, no nostr builders (type imports only), so components and tests import it freely.
  */
 import type { Asset, AssetKind } from './assets.ts';
-import { assetKey, outcomeOf, type LedgerState } from './ledger.ts';
+import { assetKey, lastSongKey, unlistedKey, outcomeOf, type LedgerState } from './ledger.ts';
 import type { Job, JobStage, QueueState } from './queue.ts';
 import { phaseOf, rollup, stateOf, type ItemState, type Rollup } from './states.ts';
 
@@ -144,8 +144,26 @@ export function presetState(moduleKind: string, name: string, ledger: LedgerStat
 
 /** A project in the PROJECTS list, from the ledger and queue alone (the song's own record; no content hash, so no MODIFIED). */
 export function projectState(projectId: string, ledger: LedgerState, queue: QueueState = EMPTY_QUEUE): ItemState {
-  const key = assetKey.song(projectId);
+  const job = [unlistedKey(assetKey.song(projectId)), assetKey.song(projectId)].find(k => phaseOf(queue, k));
+  const key = job ?? lastSongKey(projectId, ledger);
   return stateOf({ record: ledger[key], job: phaseOf(queue, key) });
+}
+
+export interface FileRow { path: string; size: number; parts: number; done: number; servers: number; state: 'out' | 'sending' | 'waiting' | 'failed' }
+/** FILES in the Progress window: each song file with how many of its parts are on a server. */
+export function fileRows(job: Job): { rows: FileRow[]; parts: number; done: number; bytes: number; sent: number } {
+  const ok = (f: Job['files'][number]) => Object.values(f.servers).filter(s => s.status === 'present' || s.status === 'uploaded').length;
+  const by = new Map<string, Job['files']>();
+  for (const f of job.files) if (f.of) by.set(f.of, [...by.get(f.of) ?? [], f]);
+  const rows = [...by].map(([path, files]): FileRow => {
+    const chunks = files.filter(f => f.from), done = files.filter(f => ok(f) > 0).length, all = files.flatMap(f => Object.values(f.servers));
+    return { path, size: (chunks.length ? chunks : files).reduce((n, f) => n + f.size, 0), parts: files.length, done, servers: Math.min(...files.map(ok)),
+      state: done === files.length ? 'out' : files.some(f => !ok(f) && Object.values(f.servers).length > 0 && Object.values(f.servers).every(s => s.status === 'failed')) ? 'failed'
+        : done || all.some(s => s.status === 'uploading' || s.status === 'checking') ? 'sending' : 'waiting' };
+  });
+  const order = { failed: 0, sending: 1, waiting: 2, out: 3 };
+  const out = job.files.filter(f => ok(f) > 0), sum = (l: Job['files']) => l.reduce((n, f) => n + f.size, 0);
+  return { rows: rows.sort((a, b) => order[a.state] - order[b.state]), parts: job.files.length, done: out.length, bytes: sum(job.files), sent: sum(out) };
 }
 
 /** A progress-matrix cell: what one target did with one item. */

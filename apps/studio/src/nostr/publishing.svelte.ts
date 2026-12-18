@@ -14,7 +14,7 @@ import type { NostrEvent, ReviewDecision, ReviewRequest, Signing, UnsignedEvent 
 import { account, nostrClient, nostrSettings, nostrSigning, setReview } from './account.svelte.ts';
 import type { Asset } from './assets.ts';
 import { chipOf, lanesOf, matrixOf, moduleState, planOf, presetState, projectState, sampleState, wouldSend, type Lanes, type Matrix, type Plan } from './derive.ts';
-import { assetKey, type Ledger, type LedgerState } from './ledger.ts';
+import { assetKey, lastSongKey, unlistedKey, type Ledger, type LedgerState } from './ledger.ts';
 import type { LibraryLists, ProjectSources } from './project-assets.ts';
 import type { BatchDecision, BatchRequest, Job, PublishQueue, QueueState, SigningLike } from './queue.ts';
 import type { ItemState } from './states.ts';
@@ -112,6 +112,8 @@ class Publishing {
   private assets: Asset[] = [];
   private chosen = new Map<string, Visibility>();
   private live = '';
+  /** The project `all`, `assets` and `plan` are about. */
+  private plannedFor: string | null = null;
   private mineAssets: Asset[] = [];
   private ctx: PublishingContext | null = null;
   private stops: (() => void)[] = [];
@@ -154,6 +156,22 @@ class Publishing {
   projectState(projectId: string): ItemState {
     if (this.plan && projectId === openId()) return this.plan.rollup.state;
     return projectState(projectId, this.ledger, this.queue);
+  }
+  /** A song file by the name the musician gave it: samples are stored under their hash. */
+  fileName(path: string): string {
+    void this.plan; // `all` is not reactive; it changes with the plan (after a reload the names arrive with it)
+    const id = /^samples\/([0-9a-f]{64})\.wav$/.exec(path)?.[1];
+    const name = id && this.all.find(a => a.key === assetKey.sample('sha256:' + id))?.title;
+    return name ? name + '.wav' : path.split('/').at(-1)!;
+  }
+  /** Whether what a project has out (or last published) is unlisted. */
+  isUnlisted(projectId: string): boolean { return lastSongKey(projectId, this.ledger).startsWith('unlisted:'); }
+  /** The link of a project's unlisted song, once a relay has it. Holds the key: show it, never send or log it. */
+  linkOf(projectId: string): string | null {
+    const r = this.ledger[unlistedKey(assetKey.song(projectId))];
+    if (!this.heavy || !r?.link?.relays.length) return null;
+    const app = !account.desktop && /^https?:$/.test(location.protocol) ? location.origin + location.pathname : 'https://wubl.one/app/';
+    return this.heavy.trees.unlistedLink(app, r.coordinate, r.link.relays, r.link.key);
   }
 
   /** Called once by the app. Starts and stops the session with the account, re-plans on edits. */
@@ -238,7 +256,7 @@ class Publishing {
     for (const s of this.stops.splice(0)) s();
     if (this.heavy) setReview(() => ({ approved: false }));
     if (this.timer) clearTimeout(this.timer);
-    this.heavy = null; this.signing = null; this.signingFor = null; this.all = []; this.assets = []; this.chosen.clear(); this.visibility = 'public'; this.live = ''; this.mineAssets = []; this.minePlan = null; this.scope = 'song'; this.oneByOne.clear();
+    this.heavy = null; this.signing = null; this.signingFor = null; this.all = []; this.assets = []; this.chosen.clear(); this.plannedFor = null; this.visibility = 'public'; this.live = ''; this.mineAssets = []; this.minePlan = null; this.scope = 'song'; this.oneByOne.clear();
     this.status = 'off'; this.owner = null; this.queue = EMPTY; this.ledger = {}; this.plan = null; this.dry = null; this.missing = [];
     this.needsUnlock = false; this.skipUploadReview = false;
   }
@@ -352,12 +370,14 @@ class Publishing {
     const h = this.heavy, ctx = this.ctx, id = openId();
     if (!h || !ctx || !id) return null;
     const gen = this.gen;
+    // Another project's rows must not stay up while this one is planned: PUBLISH would ask for items that are gone.
+    if (this.plannedFor !== id) { this.plannedFor = id; this.all = []; this.assets = []; this.plan = null; this.dry = null; this.error = null; }
     this.planning = true;
     try {
       const sources = await (ctx.sources ?? defaultSources)();
       const input = await h.projectInput(ctx.project(), id, sources);
       const assets = await h.projectAssets(input);
-      if (gen !== this.gen) return null;
+      if (gen !== this.gen || openId() !== id) return null;
       this.all = assets; this.missing = input.missing;
       this.arrange();
       return this.plan;
