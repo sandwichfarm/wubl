@@ -1,5 +1,6 @@
 mod device;
 mod mixer;
+mod system;
 
 use mixer::{Block, Command, Pipes, B, RINGS};
 use serde_json::json;
@@ -51,13 +52,6 @@ fn telemetry(p: Arc<Pipes>) {
     interactive();
     let mut last_meter = 0;
     loop {
-        if p.failed.load(Relaxed) {
-            send_json(json!({"t":"error","message":"Audio output disconnected"}));
-            std::process::exit(1)
-        }
-        if p.mic_failed.swap(false, Relaxed) {
-            send_json(json!({"t":"inputError","message":"Microphone disconnected"}));
-        }
         if let Some(mut r) = p.reports.pop() {
             while let Some(newer) = p.reports.pop() {
                 r = newer;
@@ -94,7 +88,7 @@ fn telemetry(p: Arc<Pipes>) {
 // meanwhile, or the bridge's backlog watchdog takes the whole engine down. A cpal Stream is not Send, so this thread
 // opens, owns and drops it, and answers each request itself.
 enum Mic {
-    Device(#[allow(dead_code)] cpal::Stream),
+    Device(device::Input),
     Simulated(Arc<AtomicBool>),
 }
 impl Drop for Mic {
@@ -136,26 +130,61 @@ fn simulated_input(p: Arc<Pipes>) -> Mic {
     Mic::Simulated(stop)
 }
 
-fn microphone(p: Arc<Pipes>, test: bool, requests: mpsc::Receiver<bool>) {
-    let mut mic = None;
-    while let Ok(arm) = requests.recv() {
-        if arm && mic.is_none() {
-            if test {
-                mic = Some(simulated_input(p.clone()));
-            } else {
-                match device::input(p.clone()) {
-                    Ok(stream) => mic = Some(Mic::Device(stream)),
-                    Err(e) => {
-                        send_json(json!({"t":"input","error":e.to_string()}));
-                        continue;
-                    }
-                }
-            }
+struct Arm {
+    on: bool,
+    device: Option<String>,
+}
+
+fn microphone(p: Arc<Pipes>, test: bool, requests: mpsc::Receiver<Arm>) {
+    let open = |device: Option<&str>| {
+        if test {
+            return Ok(simulated_input(p.clone()));
         }
-        if !arm {
+        device::input(p.clone(), device).map(Mic::Device)
+    };
+    let mut mic: Option<Mic> = None;
+    let mut chosen = None;
+    let mut reopened: Vec<std::time::Instant> = Vec::new();
+    loop {
+        let arm = match requests.recv_timeout(Duration::from_millis(250)) {
+            Ok(arm) => arm,
+            Err(mpsc::RecvTimeoutError::Disconnected) => return,
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                let Some(Mic::Device(input)) = &mic else {
+                    continue;
+                };
+                let (stale, gone) = (input.stale(), input.gone());
+                if !stale && !gone {
+                    continue;
+                }
+                // A headset that opens its microphone changes its sample rate, which ends the stream: open it again.
+                // A device that keeps doing so, or is gone, is a failure.
+                mic = None;
+                reopened.retain(|t| t.elapsed() < Duration::from_secs(10));
+                if stale && reopened.len() < 3 {
+                    reopened.push(std::time::Instant::now());
+                    mic = open(chosen.as_deref()).ok();
+                }
+                if mic.is_none() {
+                    send_json(json!({"t":"inputError","message":"Microphone disconnected"}));
+                }
+                continue;
+            }
+        };
+        if !arm.on || arm.device != chosen {
             mic = None;
             while p.capture.pop().is_some() {}
         }
+        if arm.on && mic.is_none() {
+            match open(arm.device.as_deref()) {
+                Ok(opened) => mic = Some(opened),
+                Err(e) => {
+                    send_json(json!({"t":"input","error":e.to_string()}));
+                    continue;
+                }
+            }
+        }
+        chosen = arm.device;
         send_json(json!({"t":"input","active":mic.is_some()}));
     }
 }
@@ -190,6 +219,12 @@ fn decode(data: &[u8], epoch: u64) -> Option<Block> {
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let test = args.iter().any(|a| a == "--test-clock");
+    // --list-devices: say which devices there are, as one line of JSON, and end. A separate run, because finding them
+    // can take a while (Linux opens each one) and must not hold up the one that plays.
+    if args.iter().any(|a| a == "--list-devices") {
+        println!("{}", serde_json::to_string(&device::list(test))?);
+        return Ok(());
+    }
     // --start-frame N: a restart carries the studio's clock on, so the schedule it already holds stays valid.
     let start = args
         .iter()
@@ -198,15 +233,16 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .map(|v| v.parse::<u64>().map_err(|_| "Bad --start-frame"))
         .transpose()?
         .unwrap_or(0);
+    // --output ID: the device the person chose (an id from --list-devices); the system default without it.
+    let chosen = args
+        .iter()
+        .position(|a| a == "--output")
+        .and_then(|i| args.get(i + 1))
+        .cloned();
     let p = Pipes::starting(start);
-    let (_output, driver) = if test {
-        device::simulated(p.clone());
-        (None, "simulated".to_string())
-    } else {
-        let (stream, driver) = device::output(p.clone())?;
-        (Some(stream), driver)
-    };
-    send_json(json!({"t":"ready","driver":driver}));
+    let (output, choices) = mpsc::channel();
+    let output_pipes = p.clone();
+    std::thread::spawn(move || device::output(output_pipes, chosen, test, choices));
     if !test {
         device::midi(p.clone());
     }
@@ -236,8 +272,15 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             0 => {
                 let cmd: Command = serde_json::from_slice(&data[1..len])?;
                 match cmd {
-                    Command::Input { arm } => {
-                        mic.send(arm).map_err(|_| "Audio input thread stopped")?;
+                    Command::Input { arm, device } => {
+                        mic.send(Arm { on: arm, device })
+                            .map_err(|_| "Audio input thread stopped")?;
+                        continue;
+                    }
+                    Command::Output { device } => {
+                        output
+                            .send(device)
+                            .map_err(|_| "Audio output thread stopped")?;
                         continue;
                     }
                     Command::Flush => epoch += 1,

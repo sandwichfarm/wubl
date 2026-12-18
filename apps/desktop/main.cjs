@@ -1,7 +1,7 @@
 const { app, BrowserWindow, Menu, ipcMain, dialog, systemPreferences, clipboard, shell, net, safeStorage } = require('electron');
 const { join } = require('node:path');
 const { serve } = require('./server.cjs');
-const { supervise } = require('./bridge.cjs');
+const { supervise, devices, deviceId } = require('./bridge.cjs');
 const { mcpEndpoint } = require('./mcp.cjs');
 const { chatgptHost } = require('./chatgpt.cjs');
 const { keystore } = require('./keystore.cjs');
@@ -60,22 +60,30 @@ async function open() {
   contents.on('render-process-gone',stop);
   win.on('closed',() => { stop(); app.quit(); });
 
-  ipcMain.handle('audio:start',e => {
-    if (!trusted(e) || audio) throw new Error('Invalid audio session');
-    const binary = join(process.resourcesPath, process.platform === 'win32' ? 'wubl-audio.exe' : 'wubl-audio');
+  const binary = join(process.resourcesPath, process.platform === 'win32' ? 'wubl-audio.exe' : 'wubl-audio');
+  ipcMain.handle('audio:start',(e,output = null) => {
+    if (!trusted(e) || audio || !deviceId(output)) throw new Error('Invalid audio session');
     audio = supervise(binary,testClock,event => {
       if (!contents.isDestroyed() && contents.getURL() === url) contents.send('audio:event',event);
-    },{log:audioLog});
+    },{log:audioLog,output});
     return audio.ready;
   });
   ipcMain.handle('audio:restart',e => {
     if (!trusted(e) || !audio) throw new Error('Invalid audio session');
     return audio.restart();
   });
+  ipcMain.handle('audio:devices',e => {
+    if (!trusted(e)) throw new Error('Invalid audio session');
+    return devices(binary,testClock);
+  });
+  ipcMain.handle('audio:output',(e,device) => {
+    if (!trusted(e) || !audio || !deviceId(device)) throw new Error('Invalid output device');
+    audio.output(device);
+  });
   ipcMain.on('audio:command',(e,m) => { if (trusted(e)) audio?.send(m); });
   ipcMain.on('audio:ack',e => { if (trusted(e)) audio?.acknowledge(); });
-  ipcMain.handle('audio:input',async(e,arm) => {
-    if (!trusted(e) || !audio || typeof arm !== 'boolean') throw new Error('Invalid input request');
+  ipcMain.handle('audio:input',async(e,arm,device = null) => {
+    if (!trusted(e) || !audio || typeof arm !== 'boolean' || !deviceId(device)) throw new Error('Invalid input request');
     const session = audio;
     if (arm) {
       const choice = await dialog.showMessageBox(win,{message:'Use the microphone for recording takes and live sidechains?',buttons:['Cancel','Enable input'],cancelId:0,defaultId:0});
@@ -84,7 +92,7 @@ async function open() {
         throw new Error('Microphone permission denied');
     }
     if (session !== audio || !trusted(e)) throw new Error('Session closed');
-    await session.input(arm);
+    await session.input(arm,device);
   });
   // Connect an agent: the local MCP endpoint relays each tool call to this window and waits for its answer.
   const failCalls = reason => { for (const [, p] of calls) p.reject(new Error(reason)); calls.clear(); };

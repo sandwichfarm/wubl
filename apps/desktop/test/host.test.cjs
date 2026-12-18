@@ -6,7 +6,7 @@ const { mkdtempSync, writeFileSync, rmSync, mkdirSync } = require('node:fs');
 const { once } = require('node:events');
 const { get } = require('node:http');
 const { serve } = require('../server.cjs');
-const { encode, engine, supervise } = require('../bridge.cjs');
+const { encode, engine, supervise, devices, deviceId } = require('../bridge.cjs');
 
 test('only allowlisted static assets on the saved origin', async t => {
   const profile = mkdtempSync(join(tmpdir(),'wubl port '));
@@ -225,4 +225,64 @@ setInterval(()=>{ frame+=512; send({t:'clock',frame}); },10);
   assert.ok(restarting,logs.join('\n'));
   assert.match(restarting.message,/unresponsive \(input unread for \d+\.\d s, \d+ KiB queued, 8 rings\)/);
   assert.match(logs[0],/audio failed: Audio process is unresponsive/);
+});
+
+const exe=join(__dirname,'../audio/target/release',process.platform==='win32'?'wubl-audio.exe':'wubl-audio');
+const waitFor=async(f,what)=>{ for(let i=0;i<400;i++){ const v=f(); if(v) return v; await new Promise(r=>setTimeout(r,20)); } assert.fail('never: '+what); };
+
+test('the sound devices are listed by a run of their own',async()=>{
+  const d=await devices(exe,true);
+  assert.deepEqual(d.outputs.map(o=>[o.id,o.default]),[['sim-speakers',true],['sim-headset',false],['sim-muted',false]]);
+  assert.equal(d.inputs.find(i=>i.bluetooth).name,'Simulated Headset');
+  await assert.rejects(devices(join(__dirname,'no-such-engine'),true),/could not be listed/);
+  for(const ok of [null,'dev-0123456789abcdef']) assert.ok(deviceId(ok));
+  for(const bad of [undefined,'','--help x','a'.repeat(65),3]) assert.ok(!deviceId(bad));
+});
+
+test('changing the output keeps the process, the clock and the mix',{timeout:15000},async t=>{
+  const events=[], logs=[];
+  const audio=supervise(exe,true,e=>{ events.push(e); if(e.t==='clock')audio.acknowledge(); },{output:'sim-headset',log:l=>logs.push(l)});
+  t.after(()=>audio.stop());
+  await audio.ready;
+  const outputs=()=>events.filter(e=>e.t==='output').map(e=>e.output);
+  await waitFor(()=>outputs().length===1,'first output');
+  assert.equal(outputs()[0].name,'Simulated Headset');
+  const pid=audio.pid;
+  // Gains sent before the change still hold after it: the mixer outlives the stream.
+  audio.send({t:'gains',gains:new Float32Array(82).fill(1),master:1});
+  audio.output('unplugged');
+  await waitFor(()=>outputs().length===2,'fallback');
+  assert.equal(outputs()[1].name,'Simulated Speakers');
+  assert.equal(outputs()[1].missing,true);
+  const frames=events.filter(e=>e.t==='clock').map(e=>e.frame);
+  const at=frames.at(-1)-frames.at(-1)%512+512*20;
+  audio.send({t:'blk',track:0,t0:at,data:new Float32Array(1024).fill(0.5)});
+  await waitFor(()=>events.some(e=>e.t==='meters'&&e.master[0]>0.4),'sound after the change');
+  assert.equal(audio.pid,pid);
+  const all=events.filter(e=>e.t==='clock').map(e=>e.frame);
+  assert.ok(all.every((f,i)=>i===0||f>all[i-1]),'the clock never goes back');
+  assert.match(logs.join('\n'),/output: Simulated Speakers .*the chosen device is not available/);
+  // The choice survives a restart of the process.
+  audio.output('sim-muted');
+  await waitFor(()=>outputs().length===3,'muted');
+  process.kill(audio.pid);
+  await waitFor(()=>events.some(e=>e.t==='restarted')&&outputs().length===4,'restart');
+  assert.equal(outputs()[3].name,'Simulated Muted Speakers');
+  assert.equal(outputs()[3].muted,true);
+});
+
+test('RETRY starts an engine that never started',{timeout:15000,skip:process.platform==='win32'&&'script engine'},async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'wubl late '));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const late=join(dir,'late-engine');
+  const events=[];
+  const audio=supervise(late,true,e=>{ events.push(e.t); if(e.t==='clock')audio.acknowledge(); });
+  t.after(()=>audio.stop());
+  await assert.rejects(audio.ready);
+  await waitFor(()=>events.includes('error'),'error');
+  writeFileSync(late,`#!/bin/sh\nexec "${exe}" "$@"\n`,{mode:0o755});
+  assert.equal(audio.restart(),true);
+  await waitFor(()=>events.includes('restarted'),'restarted');
+  const n=events.filter(e=>e==='clock').length;
+  await waitFor(()=>events.filter(e=>e==='clock').length>n+5,'clock');
 });
