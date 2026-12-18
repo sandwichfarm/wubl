@@ -248,6 +248,8 @@ export class Store {
   private saveTimer = 0;
   /** Whether the song on screen is kept in its project: saved, waiting for the autosave, or not a project (off). */
   saveState = $state<'saved' | 'pending' | 'off'>('pending');
+  /** Settles when startup has identified the current project or storage has failed. */
+  projectReady: Promise<void> = Promise.resolve();
   private undoStack: Step[] = [];
   private redoStack: Step[] = [];
   /** Who makes the edits now: the agent while one of its tools runs. */
