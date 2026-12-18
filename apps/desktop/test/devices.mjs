@@ -28,7 +28,7 @@ try {
   const before=await page.evaluate(()=>window.__wubl.studio.audibleFrame);
   await pick.selectOption('sim-headset');
   await until(()=>window.__wubl.audioOutput.id==='sim-headset');
-  assert.match(await row('audio.sound_check').textContent(),/Simulated Headset · 44\.1 kHz · stereo · system volume 50%/);
+  assert.match(await row('audio.sound_check').textContent(),/Simulated Headset · 44\.1 kHz · volume 50%/);
   await until(f=>window.__wubl.studio.audibleFrame>f+24000,before);
   assert.equal(await page.evaluate(()=>window.__wubl.studio.audioRestarts),0);
   // TEST SOUND reaches the output.
@@ -46,8 +46,8 @@ try {
   // Muted by the system, and an app that may hold the sound.
   await pick.selectOption('sim-muted');
   await until(()=>window.__wubl.audioOutput.id==='sim-muted');
-  const note=await row('audio.sound_check').locator('[data-setting-note]').textContent();
-  assert.match(note,/is muted in the system/); assert.match(note,/Simulated Capture is running/);
+  const notes=await row('audio.sound_check').locator('[data-setting-note]').allTextContents();
+  assert.deepEqual(notes,['MUTED turn it up in the system','CAPTURE Simulated Capture may be taking the sound']);
   await shot('2-muted');
   await page.keyboard.press('Escape');
   assert.match(await page.locator('[data-audio-output]').textContent(),/OUTPUT MUTED · Simulated Muted Speakers/);
@@ -64,7 +64,7 @@ try {
   await until(()=>window.__wubl.audioOutput.missing);
   assert.equal((await output()).name,'Simulated Speakers');
   await page.locator('[data-audio-output]').click();
-  assert.match(await row('audio.sound_check').locator('[data-setting-note]').textContent(),/not available, so wubl plays to the system default/);
+  assert.match(await row('audio.sound_check').locator('[data-setting-note]').textContent(),/^MISSING using the system default$/);
   await shot('4-missing');
   await page.keyboard.press('Escape');
   // The RECORD view offers the inputs too.

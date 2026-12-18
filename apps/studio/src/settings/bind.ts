@@ -39,9 +39,9 @@ export function installSettings(store: Store): void {
       inputs = (await store.studio.soundDevices()).inputs;
       return inputs.map((d) => ({ id: d.id, label: inputLabel(d) }));
     },
-    note: () => {
+    notes: () => {
       const id = store.studio.inputDevice;
-      return inputs.find((d) => (id ? d.id === id : d.default))?.bluetooth ? 'A Bluetooth headset plays in phone quality while its microphone is on. Another input keeps it in full quality.' : '';
+      return inputs.find((d) => (id ? d.id === id : d.default))?.bluetooth ? [{ tag: 'BLUETOOTH', text: 'phone quality while the mic is on', more: 'A Bluetooth headset drops to phone quality while its microphone is on. Another input keeps it in full quality.' }] : [];
     },
   });
   settings.bind('audio.output', {
@@ -57,7 +57,7 @@ export function installSettings(store: Store): void {
   settings.bind('audio.sound_check', {
     run: () => void store.studio.testSound(),
     status: () => readOutput(store.audioOutput).line,
-    note: () => readOutput(store.audioOutput).notes.join('\n'),
+    notes: () => readOutput(store.audioOutput).notes,
   });
   settings.bind('audio.monitoring', {
     read: () => store.studio.monitoring,
