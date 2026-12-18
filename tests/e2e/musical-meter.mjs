@@ -182,6 +182,42 @@ try {
   assert.ok(scenes.equals(timeline), 'two passes through each mixed-meter scene match the timeline WAV');
   assert.ok(selected.equals(selectedTimeline), 'four passes through the selected 7/8 scene match the timeline WAV');
   console.log('PASS  mixed-meter scene and timeline exports match for exact repetitions');
+
+  // Author the entire 192-measure part in the agent, without a Groove slot.
+  await page.evaluate((arrangement) => {
+    window.__wubl.edit((p) => ({
+      ...p, arrangement, tracks: p.tracks.map((t) => ({ ...t, slots: t.slots.map(() => null) })),
+    }));
+  }, arrangement([], []));
+  const downbeats = Array.from({ length: 192 }, (_, i) => ({ start: i * 3, length: 0.25, pitch: 36, velocity: 0.9 }));
+  await run('composition_script', { label: '192 compound measures', program: [
+    { tool: 'meter', input: { action: 'set', bar: 1, ...meters[0] } },
+    { tool: 'write_clip', input: { track: 1, at_bar: 1, bars: 192, notes: downbeats } },
+  ] });
+  const part = (await run('get_timeline', {})).lanes[0].regions[0];
+  assert.ok(part.independent && part.start_bar === 1 && part.end_bar === 193);
+  const written = await run('read_clip', { track: 1, region: part.region });
+  assert.deepEqual(written.meter, meters[0]);
+  assert.equal(written.bars, 192);
+  assert.equal(written.notes.length, 192);
+  const result = await page.evaluate(async () => {
+    const s = window.__wubl;
+    s.undo();
+    const undone = { end: s.meter.tick(193), regions: s.arrangement.lanes[0].length };
+    s.redo();
+    const wav = await s.exportScenes('song');
+    const pcm = new Int16Array(await wav.arrayBuffer(), 44);
+    // At 120 BPM a 6/8 measure spans 72,000 stereo frames. Inspect the
+    // downbeats in the browser so the test only transfers a few numbers.
+    const stride = 1.5 * 48000 * 2;
+    const hits = Array.from({ length: 192 }, (_, i) => Math.abs(pcm[i * stride]) > 100).filter(Boolean).length;
+    const quietTail = pcm.subarray(192 * stride).every((x) => Math.abs(x) < 100);
+    return { undone, end: s.meter.tick(193), slots: s.project.tracks[0].slots.filter(Boolean).length, bytes: wav.size, hits, quietTail };
+  });
+  assert.deepEqual(result, {
+    undone: { end: 192 * 4 * PPQ, regions: 0 }, end: 192 * 3 * PPQ, slots: 0, bytes: wavBytes(290), hits: 192, quietTail: true,
+  });
+  console.log('PASS  one script, one undo, 192 bars of 6/8 with every downbeat at the expected sample');
 } finally {
   await browser?.close();
   await server?.close();
