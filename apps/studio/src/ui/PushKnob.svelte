@@ -1,46 +1,30 @@
 <script lang="ts">
-  import { CC, P3 } from '../push/protocol.ts';
+  import { P3 } from '../push/protocol.ts';
+  import { KnobDrag, pressKnob, turnKnob } from './push-input.svelte.ts';
 
   let { cc, label, value, position, color, send, caption = '', pressCC, action }: {
     cc: number; label: string; value: string; position: number | null; color: string;
     send: (bytes: number[], fine?: boolean) => void; caption?: string; pressCC?: number; action?: string;
   } = $props();
 
-  let drag = $state<{ id: number; y: number; moved: boolean } | null>(null);
+  let drag = $state.raw<{ id: number; knob: KnobDrag } | null>(null);
   const jog = $derived(cc === P3.jog);
   const unit = $derived(Math.max(0, Math.min(1, position ?? 0.5)));
-  const touch = (on: boolean, shift = false) => {
-    const note = jog ? 11 : cc === CC.tempo ? 10 : cc === CC.swing ? 9 : cc - CC.encoder;
-    send([0x90, note, on ? 127 : 0], shift);
-  };
+  const turn = (delta: number, shift: boolean) => turnKnob(send, cc, delta, shift);
 
-  function turn(delta: number, shift: boolean) {
-    if (delta) send([0xb0, cc, Math.max(-63, Math.min(63, delta)) & 127], shift);
-  }
   function start(e: PointerEvent) {
     if (e.button !== 0 || drag !== null) return;
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
-    drag = { id: e.pointerId, y: e.clientY, moved: false };
-    touch(true, e.shiftKey);
+    drag = { id: e.pointerId, knob: new KnobDrag(e, send, cc, pressCC) };
   }
   function move(e: PointerEvent) {
-    if (drag?.id !== e.pointerId) return;
-    const delta = Math.trunc((drag.y - e.clientY) / 4);
-    if (delta) drag.moved = true;
-    drag.y -= delta * 4;
-    turn(delta, e.shiftKey);
-  }
-  function press() {
-    if (pressCC === undefined) return;
-    send([0xb0, pressCC, 127]);
-    send([0xb0, pressCC, 0]);
+    if (drag?.id === e.pointerId) drag.knob.move(e);
   }
   function end(e: PointerEvent) {
     if (drag?.id !== e.pointerId) return;
-    const { moved } = drag;
+    const { knob } = drag;
     drag = null;
-    touch(false);
-    if (e.type === 'pointerup' && !moved) press();
+    knob.end(e.type === 'pointerup');
   }
   function key(e: KeyboardEvent) {
     if (!['ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft'].includes(e.key)) return;
@@ -53,7 +37,7 @@
   data-encoder={cc} data-cc={pressCC} class:jog class:drag={drag !== null}
   title={`${label} ${value} · ${action ? 'Click to ' + action + ' · ' : ''}Drag, scroll or use arrow keys · Shift for ${jog ? 'tracks or pages' : 'fine control'}`}
   onpointerdown={start} onpointermove={move} onlostpointercapture={end} onpointercancel={end} onpointerup={end}
-  onclick={e => { if (e.detail === 0) press(); }}
+  onclick={e => { if (e.detail === 0) pressKnob(send, pressCC); }}
   onkeydown={key} onwheel={e => { e.preventDefault(); turn(-Math.sign(e.deltaY), e.shiftKey); }}>
   <svg viewBox="0 0 40 40" fill="none" stroke-width="3" aria-hidden="true">
     <circle cx="20" cy="20" r="17" stroke="#363640" pathLength="100" stroke-dasharray="75 25" transform="rotate(135 20 20)" />
