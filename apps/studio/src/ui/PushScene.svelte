@@ -9,9 +9,9 @@
   import { midiUi } from './midi-ui.svelte.ts';
   import { KnobDrag, PAD, turnKnob, type PushInput } from './push-input.svelte.ts';
 
-  let { store, model, frame, input, trackVolume, swing, onhint }: {
+  let { store, model, frame, input, trackVolume, swing, awake, onhint }: {
     store: Store; model: PushModel; frame: PushFrame; input: PushInput;
-    trackVolume: boolean; swing: boolean; onhint: (text: string) => void;
+    trackVolume: boolean; swing: boolean; awake: boolean; onhint: (text: string) => void;
   } = $props();
 
   let canvas: HTMLCanvasElement;
@@ -45,13 +45,18 @@
     return () => {
       cancelled = true;
       size.disconnect();
-      for (const gesture of gestures.values()) if (gesture.knob) gesture.knob.end(false);
-      gestures.clear();
       started?.dispose();
+    };
+  });
+  $effect(() => {
+    if (!awake) return;
+    return () => {
+      for (const gesture of gestures.values()) gesture.knob?.end(false);
+      gestures.clear();
       onhint('');
     };
   });
-  $effect(() => { scene?.update({ frame, dials, held: { ...input.held }, velocity: store.velocity }); });
+  $effect(() => { if (awake) scene?.update({ frame, dials, held: { ...input.held }, velocity: store.velocity }); });
 
   // Each finger has its own control. One that lands beside them all turns the view.
   type Gesture = { control?: Control3D; knob?: KnobDrag; from?: { x: number; z: number } | null; x: number; y: number };
@@ -136,7 +141,7 @@
   }
 </script>
 
-<div class="stage" data-push-scene>
+<div class="stage" class:awake data-push-scene>
   <canvas bind:this={canvas} style:cursor aria-label="{pushNames[model]} in 3D. Turn 3D off to use it from the keyboard."
     onpointerdown={down} onpointermove={move} onpointerup={lift} onpointercancel={lift} onlostpointercapture={lift}
     onpointerleave={() => onhint('')} onwheel={wheel} oncontextmenu={menu}
@@ -145,7 +150,8 @@
 </div>
 
 <style>
-  .stage { position: relative; height: clamp(400px, calc(100dvh - 136px), 800px); margin: -12px -12px 0; background: radial-gradient(ellipse at 50% 40%, #33333c, #141418 75%); }
+  .stage { display: none; position: relative; height: clamp(400px, calc(100dvh - 136px), 800px); margin: -12px -12px 0; background: radial-gradient(ellipse at 50% 40%, #33333c, #141418 75%); }
+  .stage.awake { display: block; }
   canvas { display: block; width: 100%; height: 100%; touch-action: none; }
   p { position: absolute; inset: 40% 0 auto; text-align: center; color: var(--soft); }
   button { border: 1px solid var(--line2); background: var(--card); padding: 4px 8px; }

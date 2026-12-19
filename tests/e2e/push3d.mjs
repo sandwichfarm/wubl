@@ -135,6 +135,12 @@ export async function push3d({ page, click, wait, shot }) {
   await wait(() => window.rig.noteEvents.at(-1).kind === 'off');
   await page.mouse.up();
   assert.equal(await page.locator('[data-pad]').count(), 64);
+  const asleep = await draws();
+  await click('[data-cc="51"]');
+  await wait(() => window.__wubl.pushView.frame.buttons[51] === 'white');
+  await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+  assert.equal(await draws(), asleep, 'nothing draws behind the flat view');
+  await click('[data-cc="50"]');
 
   // Fits the smallest window, and survives being switched on and off.
   await page.setViewportSize({ width: 1180, height: 600 });

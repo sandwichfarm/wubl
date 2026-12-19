@@ -376,6 +376,7 @@ export function startPushScene(canvas: HTMLCanvasElement, model: PushModel, scre
   function invalidate() {
     queued ||= requestAnimationFrame(() => {
       queued = 0;
+      if (!canvas.clientWidth) return; // hidden since; waking draws again
       place(target, distance * scale);
       renderer.render(scene, camera);
       // The key light never moves, and a pressed button shifts its shadow by a millimetre.
@@ -383,9 +384,12 @@ export function startPushScene(canvas: HTMLCanvasElement, model: PushModel, scre
       stats.draws++;
     });
   }
+  let width = 0, height = 0;
   function resize() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
+    if (w === width && h === height) return;
+    [width, height] = [w, h];
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();

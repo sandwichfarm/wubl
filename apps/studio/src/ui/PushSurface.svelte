@@ -48,11 +48,14 @@
   }
   const release = () => input.release();
   onDestroy(release);
-  // The flat keys and the 3D canvas replace each other, along with whatever pointers they hold.
+  // Going between flat and 3D drops whatever pointers either one holds.
   $effect(() => {
     void midiUi.push3d;
     return release;
   });
+  // Building the 3D scene can cost the audio a few deadlines, so once opened it stays, asleep, behind the flat view.
+  let built = $state(false);
+  $effect.pre(() => { if (midiUi.push3d) built = true; });
 </script>
 
 <svelte:window onblur={release} />
@@ -103,9 +106,10 @@
 {/snippet}
 
 <div class="surface">
-  {#if midiUi.push3d}
-    <PushScene {store} {model} {frame} {input} {trackVolume} {swing} onhint={text => (hint = text)} />
-  {:else}
+  {#if built}
+    <PushScene {store} {model} {frame} {input} {trackVolume} {swing} awake={midiUi.push3d} onhint={text => (hint = text)} />
+  {/if}
+  {#if !midiUi.push3d}
   <div class="head">
     <div class="meta">
       {#if three}
