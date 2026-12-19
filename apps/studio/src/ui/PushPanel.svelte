@@ -21,7 +21,7 @@
   onDestroy(() => store.push.hide());
 </script>
 
-<div class="panel" role="dialog" aria-label="Ableton Push" data-push-panel class:left class:active>
+<div class="panel" role="dialog" aria-label="Ableton Push" data-push-panel class:left class:active class:solid={active && midiUi.push3d}>
   <div class="bar">
     <svg width="15" height="15" viewBox="0 0 15 15" fill="var(--orange)" aria-hidden="true">
       {#each Array(9) as _, i}<rect x={(i % 3) * 5} y={Math.floor(i / 3) * 5} width="4" height="4" />{/each}
@@ -55,7 +55,10 @@
       </div>
     {/if}
     <span class="spacer"></span>
-    {#if active}<button title="Move panel to the other side" aria-label="Move panel" onclick={() => (left = !left)}>{left ? '→' : '←'}</button>{/if}
+    {#if active}
+      <button data-push-3d aria-pressed={midiUi.push3d} title="Show Push in 3D" onclick={() => (midiUi.push3d = !midiUi.push3d)}>3D</button>
+      <button title="Move panel to the other side" aria-label="Move panel" onclick={() => (left = !left)}>{left ? '→' : '←'}</button>
+    {/if}
     <button class="learn" onclick={() => setMidiLearn(true)}>MIDI LEARN</button>
     {#if view.model}
       <button data-push-disconnect onclick={() => store.push.disconnect()}>{view.pair ? 'DISCONNECT' : view.model === 'push3' ? 'CONNECT' : 'SETUP'}</button>
@@ -121,6 +124,7 @@
 <style>
   .panel { position: fixed; z-index: 60; top: 40px; right: 12px; width: 486px; max-height: calc(100dvh - 48px); overflow: auto; border: 1px solid var(--line2); background: var(--panel); font: 11px var(--mono); }
   .panel.active { width: 774px; }
+  .panel.solid { width: min(1040px, calc(100vw - 24px)); }
   .panel.left { right: auto; left: 12px; }
   .bar, .actions, .switch { display: flex; align-items: center; gap: 8px; }
   .bar { height: 40px; padding: 0 12px; border-bottom: 1px solid var(--line2); background: var(--card); }

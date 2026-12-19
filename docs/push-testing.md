@@ -50,6 +50,7 @@ Use a fresh starter song for each row. Mark a row **pass** only when all listed 
 | Record into an empty track and slice the take | The saved audio contains a signal. Slicing requires Shift, the pads select the intended samples, and undo restores the intact take. |
 | Pair, unplug and reconnect | Only the selected output receives feedback. A second keyboard stays playable. Reconnection repaints all pads. A conflicting port change stops feedback. |
 | Play a chord on virtual Push 3 | [Three simultaneous pointers](../tests/e2e/push3.mjs) bend two notes in opposite directions. The third stays centred. Capture creates a new clip with all three pitches. Undo restores the project. |
+| Press **3D** on each virtual model | [Every flat control](../tests/e2e/push3d.mjs) can be reached on the 3D model. A scene launches, encoders turn and press, and a turned model still bends one semitone per pad. Leaving 3D releases held notes. |
 | Pair Push 3 with Live, User and External endpoints present | The other controller port cannot double-trigger notes. External stays playable. An incorrect identity stops pairing before the first mode change. |
 | Enable MPE and disconnect | An explicit change is followed by a readback. Normal disconnect restores the reported pad mode. With no initial reply the button stays hidden. |
 | Refuse USB or interrupt a frame | MIDI keeps working. The display releases its interface. A successful frame decodes to all 960 × 160 preview pixels after color quantization with blank row padding. |
