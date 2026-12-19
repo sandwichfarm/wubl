@@ -29,6 +29,8 @@ function displayKey(frame: PushFrame): string {
 export class PushScreen {
   private canvas?: HTMLCanvasElement;
   private key = '';
+  /** Goes up each time the picture changes. */
+  revision = 0;
 
   render(frame: PushFrame): HTMLCanvasElement {
     const key = displayKey(frame);
@@ -36,6 +38,7 @@ export class PushScreen {
     if (this.key !== key) {
       drawPushDisplay(this.canvas, frame);
       this.key = key;
+      this.revision++;
     }
     return this.canvas;
   }

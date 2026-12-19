@@ -8,6 +8,7 @@ import { previewOrigin, startPreview } from '../../apps/studio/test/preview.mjs'
 import { unpackDisplay, virtualPorts } from './push-ports.mjs';
 import { performanceEdits, recordingAcrossLaunch } from './push-performance.mjs';
 import { pairedPush3, virtualPush3 } from './push3.mjs';
+import { push3d } from './push3d.mjs';
 
 const dir = 'test-results/push';
 mkdirSync(dir, { recursive: true });
@@ -468,9 +469,11 @@ async function recordTake({ page, click, wait, shot }) {
 try {
   browser = await chromium.launch({ args: [
     '--autoplay-policy=no-user-gesture-required', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream',
+    '--enable-unsafe-swiftshader', // WebGL without a GPU, for the 3D view
   ] });
   await exercise('Virtual Push 1 and 2', { midi: false }, virtual);
   await exercise('Virtual Push 3 gestures, scene control and Capture', { midi: false }, virtualPush3);
+  await exercise('Virtual Push 1, 2 and 3 in 3D', { midi: false }, push3d);
   await exercise('Push 3 MIDI, MPE, USB display and reconnect', { productId: 0x1969 }, pairedPush3);
   await exercise('MIDI pairing, LCD, USB and reconnect', {}, hardware);
   await exercise('Denied SysEx and failed ports', { sysex: false }, limited);

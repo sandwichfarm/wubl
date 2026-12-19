@@ -17,6 +17,8 @@ Open **MIDI → PUSH 1 / 2 / 3** in the studio. Choose **VIRTUAL PUSH 1**, **2**
 
 Drag an encoder up or down, scroll over it, or focus it and use the arrow keys. **Shift** gives finer control. The **VEL** slider sets how hard you play. To hold a button with a mouse, right-click it, then press the other control. Right-click the held button again to cancel. You can also use two fingers on a touch screen.
 
+Press **3D** to play the same controller as a 3D model. Drag its body to turn it, scroll to zoom and double-click the body to reset the view. The pads, buttons, encoders and touch strip work as they do in the flat view. Use the flat view to play from the keyboard.
+
 Use **1**, **2** and **3** to switch models. The arrow in the title bar moves the panel to the other side. **Esc** closes a virtual controller and releases its notes. Edits stay in the song. **UNDO** reverses an edit and **Shift + UNDO** redoes it.
 
 ## Connect hardware

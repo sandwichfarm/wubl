@@ -5,6 +5,8 @@
   import { pushColors } from '../push/display.ts';
   import { ENCODER_COLORS } from './keys.ts';
   import PushKnob from './PushKnob.svelte';
+  import PushScene from './PushScene.svelte';
+  import { midiUi } from './midi-ui.svelte.ts';
   import { PushInput, modifiers } from './push-input.svelte.ts';
 
   let { store, model, frame }: { store: Store; model: PushModel; frame: PushFrame } = $props();
@@ -46,6 +48,11 @@
   }
   const release = () => input.release();
   onDestroy(release);
+  // The flat keys and the 3D canvas replace each other, along with whatever pointers they hold.
+  $effect(() => {
+    void midiUi.push3d;
+    return release;
+  });
 </script>
 
 <svelte:window onblur={release} />
@@ -96,6 +103,9 @@
 {/snippet}
 
 <div class="surface">
+  {#if midiUi.push3d}
+    <PushScene {store} {model} {frame} {input} {trackVolume} {swing} onhint={text => (hint = text)} />
+  {:else}
   <div class="head">
     <div class="meta">
       {#if three}
@@ -246,11 +256,14 @@
       </div>
     </div>
   </div>
+  {/if}
   <div class="foot">
     {#if input.latch !== null}<strong>HELD · {input.latch === P3.new ? 'NEW' : Object.keys(CC).find(k => CC[k as keyof typeof CC] === input.latch)?.toUpperCase()}</strong>{/if}
     {#if frame.fingers}
       <strong>MPE ×{Object.keys(frame.fingers).length}</strong>
       <span class="axes">{frame.gesture}</span>
+    {:else if midiUi.push3d}
+      <span>{hint || 'Drag the body to turn it · Scroll to zoom · Double-click to reset'}</span>
     {:else if three}
       <span>{hint || (frame.buttons[CC.note] === 'white' ? 'MPE · Drag ↔ for pitch and ↕ for tone on Poly' : 'Turn the wheel to select a scene · Press to launch')}</span>
     {:else}
