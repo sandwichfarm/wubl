@@ -5,6 +5,7 @@
   import { pushColors } from '../push/display.ts';
   import { ENCODER_COLORS } from './keys.ts';
   import PushKnob from './PushKnob.svelte';
+  import { PushInput, modifiers } from './push-input.svelte.ts';
 
   let { store, model, frame }: { store: Store; model: PushModel; frame: PushFrame } = $props();
   const one = $derived(model === 'push1');
@@ -19,117 +20,31 @@
     if (screen && !one) screen.getContext('2d')?.drawImage(store.push.screen.render(frame), 0, 0);
   });
 
-  // Pointer capture lets a finger leave its pad before lifting. Right-click holds
-  // a modifier for the next gesture, so a mouse can also press button combinations.
-  let held = $state<Record<number, boolean>>({});
-  const pointers = new Map<number, number>();
-  const members = new Map<number, number>();
+  // svelte-ignore state_referenced_locally (PushPanel remounts the surface for each model)
+  const input = new PushInput(store, model === 'push3');
+  const { send } = input;
   const origins = new Map<number, { x: number; y: number; width: number; height: number }>();
-  let latch = $state<number | null>(null);
   let hint = $state('');
-  const modifiers: number[] = [CC.shift, CC.select, CC.delete, CC.duplicate, CC.new, P3.new, CC.record, CC.solo, CC.mute, CC.stop, CC.repeat, CC.sustain, CC.layout, CC.automate];
-  const button = (cc: number, down: boolean) => store.push.handle([0xb0, cc, down ? 127 : 0]);
-  function send(bytes: number[], fine = false) {
-    const shift = fine && !held[CC.shift];
-    if (shift) button(CC.shift, true);
-    store.push.handle(bytes);
-    if (shift) button(CC.shift, false);
-    if (latch !== null && (bytes[0] !== 0x90 || !bytes[2])) unlatch();
-  }
-  function strip(value: number) {
-    const bend = Math.round(value * 16320 / 100);
-    send([0xe0, bend & 127, bend >> 7], true);
-  }
-  function down(id: number, fine: boolean, velocity: number) {
-    if (latch === id) { unlatch(true); return; }
-    if (held[id]) return;
-    if (three && id >= 128) {
-      const taken = new Set(members.values());
-      let channel = 1;
-      while (taken.has(channel)) channel++;
-      if (channel > 15) return;
-      members.set(id, channel);
-    }
-    held[id] = true;
-    const shift = fine && !held[CC.shift];
-    if (shift) button(CC.shift, true);
-    if (id < 128) button(id, true);
-    else store.push.handle([0x90 | (members.get(id) ?? 0), id - 128, velocity]);
-    if (shift) button(CC.shift, false);
-  }
-  function up(id: number) {
-    if (!held[id] || latch === id) return;
-    delete held[id];
-    if (id < 128) button(id, false);
-    else {
-      store.push.handle([0x80 | (members.get(id) ?? 0), id - 128, 0]);
-      members.delete(id);
-    }
-    unlatch();
-  }
-  function unlatch(cancel = false) {
-    if (latch === null) return;
-    if (cancel) store.push.cancelButton(latch);
-    else button(latch, false);
-    delete held[latch];
-    latch = null;
-  }
-  function right(e: MouseEvent, id: number) {
-    e.preventDefault();
-    e.stopPropagation();
-    if (!modifiers.includes(id) || pointers.has(id)) return;
-    const cancel = latch === id;
-    unlatch(true);
-    if (!cancel) { down(id, false, 0); latch = id; }
-  }
+  // Pointer capture lets a finger leave its pad before lifting.
   function press(e: PointerEvent, id: number) {
-    if (e.button !== 0 || pointers.has(id)) return;
-    pointers.set(id, e.pointerId);
-    (e.currentTarget as Element).setPointerCapture(e.pointerId);
-    const v = e.pointerType === 'pen' && e.pressure > 0 ? e.pressure : store.velocity;
-    down(id, e.shiftKey, Math.max(1, Math.round(v * 127)));
-    if (members.has(id)) {
-      const { width, height } = (e.currentTarget as Element).getBoundingClientRect();
-      origins.set(id, { x: e.clientX, y: e.clientY, width, height });
-      move(e, id);
-    }
+    if (!input.press(e, id)) return;
+    const key = e.currentTarget as Element;
+    key.setPointerCapture(e.pointerId);
+    const { width, height } = key.getBoundingClientRect();
+    origins.set(id, { x: e.clientX, y: e.clientY, width, height });
   }
   function move(e: PointerEvent, id: number) {
-    const channel = members.get(id), origin = origins.get(id);
-    if (!channel || !origin || pointers.get(id) !== e.pointerId) return;
-    // A pad width bends one semitone in the hardware's ±48 semitone range.
-    const x = (e.clientX - origin.x) / origin.width;
-    const y = (origin.y - e.clientY) / origin.height;
-    const bend = Math.min(16383, Math.max(0, Math.round(8192 + x * 8192 / 48)));
-    store.push.handle([0xe0 | channel, bend & 127, bend >> 7]);
-    store.push.handle([0xb0 | channel, 74, Math.min(127, Math.max(0, Math.round(64 + y * 64)))]);
-    if (e.pointerType !== 'mouse') store.push.handle([0xd0 | channel, Math.round(e.pressure * 127)]);
-  }
-  function lift(e: PointerEvent, id: number) {
-    if (pointers.get(id) !== e.pointerId) return;
-    pointers.delete(id);
-    origins.delete(id);
-    if (e.type !== 'pointerup' && id < 128) {
-      store.push.cancelButton(id);
-      delete held[id];
-      unlatch(true);
-    } else up(id);
+    const origin = origins.get(id);
+    if (origin) input.express(e, id, (e.clientX - origin.x) / origin.width, (origin.y - e.clientY) / origin.height);
   }
   function keyboard(e: KeyboardEvent, id: number) {
     if (e.key !== ' ' && e.key !== 'Enter') return;
     e.preventDefault();
-    if (e.repeat || pointers.has(id)) return;
-    if (e.type === 'keydown') down(id, e.shiftKey, Math.round(store.velocity * 127));
-    else up(id);
+    if (e.repeat || input.pressed(id)) return;
+    if (e.type === 'keydown') input.down(id, e.shiftKey, Math.round(store.velocity * 127));
+    else input.up(id);
   }
-  function release() {
-    if (Object.keys(held).length) store.push.release();
-    pointers.clear();
-    members.clear();
-    origins.clear();
-    held = {};
-    latch = null;
-  }
+  const release = () => input.release();
   onDestroy(release);
 </script>
 
@@ -142,16 +57,16 @@
   {@const color = (pad ? frame.pads[i] : frame.buttons[id]) ?? 'off'}
   {@const label = (pad ? frame.padLabels[i] : frame.buttonLabels[id]) || text}
   {@const finger = frame.fingers?.[note]}
-  <button class="key {kind}" class:pad class:held={held[id]} class:dark={color === 'off' || color === 'dim'}
+  <button class="key {kind}" class:pad class:held={input.held[id]} class:dark={color === 'off' || color === 'dim'}
     class:selected={three && pad && frame.selectedPad === i}
     class:lit={color !== 'off' && color !== 'dim'} style:--led={pushColors[color]}
     data-pad={pad ? note : undefined} data-cc={!pad ? id : undefined} data-led={color} data-activity={pad ? frame.padStates[i] : undefined}
     aria-label={label || `Control ${id}`} title={label + (modifiers.includes(id) ? ' · right-click to hold' : '')}
     onpointerenter={() => (hint = label)} onpointerleave={() => (hint = '')}
-    onpointerdown={e => press(e, id)} onpointermove={e => move(e, id)} onpointerup={e => lift(e, id)} onpointercancel={e => lift(e, id)} onlostpointercapture={e => lift(e, id)}
-    oncontextmenu={e => right(e, id)}
-    onkeydown={e => keyboard(e, id)} onkeyup={e => keyboard(e, id)} onblur={() => { if (!pointers.has(id)) up(id); }}
-    onclick={e => { if (e.detail === 0) { down(id, false, Math.round(store.velocity * 127)); up(id); } }}>
+    onpointerdown={e => press(e, id)} onpointermove={e => move(e, id)} onpointerup={e => input.lift(e, id)} onpointercancel={e => input.lift(e, id)} onlostpointercapture={e => input.lift(e, id)}
+    oncontextmenu={e => { e.preventDefault(); e.stopPropagation(); input.right(id); }}
+    onkeydown={e => keyboard(e, id)} onkeyup={e => keyboard(e, id)} onblur={() => { if (!input.pressed(id)) input.up(id); }}
+    onclick={e => { if (e.detail === 0) { input.down(id, false, Math.round(store.velocity * 127)); input.up(id); } }}>
     <span class:playing={!!finger}>{text}</span>
     {#if finger}
       <i class="finger" style:left={50 + Math.max(-1, Math.min(1, finger.bend)) * 35 + '%'}
@@ -332,7 +247,7 @@
     </div>
   </div>
   <div class="foot">
-    {#if latch !== null}<strong>HELD · {latch === P3.new ? 'NEW' : Object.keys(CC).find(k => CC[k as keyof typeof CC] === latch)?.toUpperCase()}</strong>{/if}
+    {#if input.latch !== null}<strong>HELD · {input.latch === P3.new ? 'NEW' : Object.keys(CC).find(k => CC[k as keyof typeof CC] === input.latch)?.toUpperCase()}</strong>{/if}
     {#if frame.fingers}
       <strong>MPE ×{Object.keys(frame.fingers).length}</strong>
       <span class="axes">{frame.gesture}</span>
@@ -345,7 +260,7 @@
     <label class="vel" title="Shift + touch strip · pad velocity">
       VEL {Math.round(store.velocity * 127)}/127
       <input data-push-strip aria-label="Pad velocity" type="range" min="5" max="100" value={Math.round(store.velocity * 100)}
-        oninput={e => strip(e.currentTarget.valueAsNumber)} />
+        oninput={e => input.strip(e.currentTarget.valueAsNumber)} />
     </label>
   </div>
 </div>
