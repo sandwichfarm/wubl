@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { emptyProject, RETURN_A, type DeviceRef, type Project } from '@wubl/engine';
 import type { Hello } from '@wubl/protocol';
 import type { Session } from '../src/audio/sessions.ts';
+import { LiveQuality } from '../src/audio/load.ts';
 import { Studio } from '../src/audio/studio.ts';
 
 afterEach(() => {
@@ -158,4 +159,26 @@ it('retires a cancelled sink request and releases the surviving bus with a missi
   expect(loss).toHaveBeenCalledWith(1, expect.any(Number), null);
   expect(sent).toHaveBeenCalledWith(expect.objectContaining({t:'blk',track:RETURN_A}));
   expect(st['governor'].inFlightSince(0)).toBe(1);
+});
+
+it('stops charging for a bypassed insert before reducing a different instrument', () => {
+  const {st, project, first, other, effect} = fixture();
+  first.quality = new LiveQuality(2);
+  for (const s of [first,other,effect]) Object.assign(s, { blocks:100, lastBlockAt:0, msAvg:s===effect ? 10 : 0.1 });
+  st.setAdaptiveQuality(true);
+  const observe = (now:number) => st['observeLoad'](now, {t:'meters', frame:0, peaks:[], master:[0,0], starved:[]});
+  observe(0);
+  expect(st['governor'].report.load).toBeGreaterThan(0.9);
+  const bypass = { ...project.tracks[0]!.effects[0]!, bypass:true };
+  st.setProject({ ...project, tracks:[{ ...project.tracks[0]!, effects:[bypass] }, project.tracks[1]!] });
+  for (let now=250; now<=1250; now+=250) observe(now);
+  expect(st['governor'].report.load).toBeLessThan(0.1);
+  expect(first.quality.reduced).toBe(false);
+  expect(st['governor'].report.tracks.map(t=>t.ms)).toEqual([0.1,0.1]);
+  effect.quality = new LiveQuality(2);
+  const resumed = { ...project.tracks[0]!.effects[0]!, params:{quality:0} };
+  st.setProject({ ...project, tracks:[{ ...project.tracks[0]!, effects:[resumed] }, project.tracks[1]!] });
+  expect(effect.quality.sentTier).toBe(0);
+  observe(1500);
+  expect(st['governor'].report.load).toBeGreaterThan(0.9);
 });

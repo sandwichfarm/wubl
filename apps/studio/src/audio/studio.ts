@@ -273,12 +273,29 @@ export class Studio extends ModuleRouter {
     this.emit();
   }
 
+  /** A recent reply may belong to a bypassed insert or a previous graph. */
+  private scheduled(s: Session): boolean {
+    const { track, slot } = s.info;
+    if (!this.canRender(s) || this.sessionAt(track, slot) !== s) return false;
+    if (slot && chainEffects(this.project, track)?.[slot - 1]?.bypass) return false;
+    const t = this.project.tracks[track];
+    if (!t || t.group) return this.busChains.includes(track);
+    if (t.frozen) return false;
+    if (slot === 0) return true;
+    const source = this.sessionAt(track, 0);
+    return !!source && this.canRender(source);
+  }
+
   private observeLoad(now: number, meters: Extract<AudioEvent, { t: 'meters' }>): void {
     if (!this.governor.due(now, meters.maxMicros, meters.maxBudgetShare)) return;
     const modules: ModuleCost[] = [];
     const qualities: QualityCandidate[] = [];
     for (const s of this.devices.values()) {
-      if (!this.canRender(s) || !s.blocks || now - s.lastBlockAt > 1500) continue;
+      if (!this.scheduled(s)) {
+        if (s.quality) s.quality.reduced = false;
+        continue;
+      }
+      if (!s.blocks || now - s.lastBlockAt > 1500) continue;
       const { track, kind } = s.info;
       modules.push({ track, kind, ms: s.msAvg, reduced: s.quality?.reduced ?? false, defaultTier: !s.quality || s.quality.atDefaultTier && s.quality.defaultMs !== undefined, defaultMs: s.quality?.defaultMs });
       if (s.quality) qualities.push({ quality: s.quality, ms: s.msAvg });
@@ -396,6 +413,7 @@ export class Studio extends ModuleRouter {
         if (fx.bypass || !was.has(fx.id)) continue;
         const s = this.devices.get(fx.id);
         if (s?.ready) {
+          if (fx.params.quality !== undefined) s.quality?.reset(fx.params.quality);
           s.handle.send({ type: 'state.set', state: { params: fx.params, device: null } });
           s.recovery?.events.restoreParams(fx.params);
         }
