@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkDevice, harness } from '@wubl/device/conformance';
+import { B, SR, checkDevice, harness } from '@wubl/device/conformance';
 import type { DeviceEvent } from '@wubl/device';
 import { definition } from '../src/device.ts';
 
@@ -22,17 +22,45 @@ describe(definition.name, () => {
     expect(r.checks.filter((c) => !c.ok)).toEqual([]);
   });
 
-  it('retunes a held saw at the exact event sample without waiting for a slide', () => {
+  it.each([
+    { rate: 44100, wave: 0, poles: 0, releasing: false },
+    { rate: SR, wave: 1, poles: 1, releasing: false },
+    { rate: 96000, wave: 0, poles: 1, releasing: true },
+  ])('retunes on the event sample at $rate Hz with wave $wave, poles $poles and release $releasing', ({ rate, wave, poles, releasing }) => {
     const h = harness(definition), unchanged = harness(definition);
+    // At 220 Hz and start phase 0.25, the phase is just short of its third wrap.
+    // The octave jump changes the edge correction of the event sample itself.
+    const at = Math.floor(2.75 * rate / 220) - 1;
     const strike: DeviceEvent = { t:0, kind:'on', note:57, vel:0.7 };
+    const setup: DeviceEvent[] = [...open,
+      { t:0, kind:'param', id:'wave', value:wave },
+      { t:0, kind:'param', id:'poles', value:poles }, strike,
+    ];
+    for (const voice of [h, unchanged]) {
+      voice.core.handle({ type:'configure', sampleRate:rate, blockFrames:B, encoding:'f32' });
+      voice.render(setup);
+      while (voice.t + B <= at) voice.render();
+    }
+    const tail: DeviceEvent[] = releasing ? [{ t:at-16, kind:'off', note:57 }] : [];
+    const index = (at - h.t) * 2;
+    const retuned = h.render([...tail, { t:at, kind:'param', id:'tune', value:12 }]);
+    const original = unchanged.render(tail);
+    expect(retuned.slice(0,index)).toEqual(original.slice(0,index));
+    expect(retuned[index]).not.toBe(original[index]);
+  });
+
+  it('retunes during an ongoing slide while continuing to glide', () => {
+    const h = harness(definition), unchanged = harness(definition);
+    const strike: DeviceEvent = { t:0, kind:'on', note:45, vel:0.7 };
     for (const voice of [h, unchanged]) voice.render([...open,strike]);
-    const split = 171;
-    const retuned = h.render([{ t:h.t + split, kind:'param', id:'tune', value:12 }]);
-    const original = unchanged.render();
+    const split = 251;
+    const legato: DeviceEvent = { t:h.t + 53, kind:'on', note:57, vel:0.9 };
+    const retuned = h.render([legato, { t:h.t + split, kind:'param', id:'tune', value:12 }]);
+    const original = unchanged.render([legato]);
     expect(retuned.slice(0,split*2)).toEqual(original.slice(0,split*2));
     expect(retuned.slice(split*2)).not.toEqual(original.slice(split*2));
     let high = 0, low = 0;
-    for (let i=0; i<16; i++) {
+    for (let i=0; i<24; i++) {
       high += crossings(h.render());
       low += crossings(unchanged.render());
     }
