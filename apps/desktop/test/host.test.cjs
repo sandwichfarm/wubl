@@ -7,6 +7,7 @@ const { once } = require('node:events');
 const { get } = require('node:http');
 const { serve } = require('../server.cjs');
 const { encode, engine, supervise, devices, deviceId } = require('../bridge.cjs');
+require('./bridge-routing.cjs');
 const RINGS = 73;
 
 test('only allowlisted static assets on the saved origin', async t => {
@@ -31,16 +32,6 @@ test('only allowlisted static assets on the saved origin', async t => {
   const next=await serve(assets,profile);
   assert.equal(first.origin,next.origin);
   next.close();
-});
-
-test('reject invalid IPC before touching the native process',()=>{
-  const block={t:'blk',track:0,t0:512,data:new Float32Array(1024)};
-  assert.equal(encode(block).length,4110);
-  assert.equal(encode({ ...block, track: 63 })[5], 63);
-  for(const m of [{t:'input',arm:true},{t:'custom'},{t:'gains',gains:[],master:5},
-    {...block,t0:1},{...block,track:RINGS},{t:"gains",gains:new Float32Array(16),master:1},{...block,data:new Float32Array(512)},
-    {...block,data:new Float32Array(1024).fill(NaN)},{t:'click',at:-1},{t:'quiet',until:Infinity}])
-    assert.equal(encode(m),undefined);
 });
 
 test('binary round trip, native impulse at its timestamp, gap detection and exit',{timeout:10000},async t=>{
@@ -325,6 +316,90 @@ test('live listening crosses the native audio bridge as timestamped stereo', { t
   assert.equal(chunk.frame, at);
   assert.equal(chunk.raw, false);
   assert.deepEqual(chunk.data, new Float32Array(1024).fill(0.0625));
+});
+
+const nativePolyParams = [0,0,9,0,80,70,25,3,2200,22,40,50,3,420,30,500,6,600,75,420,1,0,40,15];
+const nativeStages = [{kind:'poly',params:nativePolyParams},{kind:'fx-saturate',params:[0,6,0,0,0]}];
+
+test('validates bounded native DSP chains and scheduled events', () => {
+  const open = {t:'dspOpen',track:3,token:71,stages:nativeStages};
+  const note = {kind:'on',t:544,note:60,vel:0.71};
+  const block = {t:'dspBlock',track:3,token:71,t0:512,events:[[note],[]]};
+  for (const command of [open,block,{t:'dspLive',track:3,token:71,event:{kind:'panic'}},{t:'dspClose',track:3,token:71}]) {
+    assert.deepEqual(JSON.parse(encode({...command,untrusted:'discarded'}).subarray(5).toString()),command);
+  }
+  for (const command of [
+    {...open,track:64}, {...open,token:-1}, {...open,stages:[nativeStages[1],nativeStages[0]]},
+    {...open,stages:[{kind:'poly',params:[0]}]}, {...block,t0:513}, {...block,events:[[...Array(129).fill(note)]]},
+    {...block,events:[[{...note,vel:Infinity}],[]]}, {...block,events:[[{kind:'zone',t:544}],[]]},
+    {t:'dspLive',track:3,token:71,event:{kind:'param',id:'cutoff',value:900}},
+  ]) assert.equal(encode(command),undefined);
+});
+
+test('allows only bounded Poly expression messages and preserves dense event batches', () => {
+  const expr = {kind:'data',data:{action:'expression',note:60,bend:0.26,pressure:0.55,slide:-0.58}};
+  const m = {t:'dspLive',track:1,token:7,event:expr};
+  assert.deepEqual(JSON.parse(encode(m).subarray(5).toString()),m);
+  for (const patch of [{action:'other'},{note:NaN},{bend:Infinity},{slide:null},{pressure:'high'}]) {
+    assert.equal(encode({...m,event:{...expr,data:{...expr.data,...patch}}}),undefined);
+  }
+  const block = {t:'dspBlock',track:1,token:7,t0:0,events:[Array.from({length:128},(_,t)=>({...expr,t}))]};
+  assert.deepEqual(JSON.parse(encode(block).subarray(5).toString()),block);
+  assert.equal(encode({...block,events:[[...block.events[0],{...expr,t:128}]]}),undefined);
+});
+
+const nativeDspBinary = process.env.WUBL_TEST_NATIVE_DSP;
+test('optional native DSP renders scheduled PCM and reopens after a helper restart', {
+  timeout:10000, skip:!nativeDspBinary && 'set WUBL_TEST_NATIVE_DSP to a feature-enabled audio helper',
+}, async t => {
+  const events = [];
+  const waiters = new Set();
+  const audio = supervise(nativeDspBinary,true,event => {
+    events.push(event);
+    if (event.t === 'clock') audio.acknowledge();
+    for (const waiter of waiters) {
+      if (waiter.match(event)) {
+        waiters.delete(waiter);
+        waiter.resolve(event);
+      }
+    }
+  },{dsp:true});
+  t.after(() => audio.stop());
+  const until = match => {
+    const received = events.find(match);
+    return received ? Promise.resolve(received) : new Promise(resolve => waiters.add({match,resolve}));
+  };
+  assert.equal(await audio.ready,'simulated');
+  const track = 3;
+  const run = async (token, minFrame) => {
+    audio.send({t:'dspOpen',track,token,stages:nativeStages});
+    await until(e => e.t === 'dspReady' && e.track === track && e.token === token);
+    const clock = await until(e => e.t === 'clock' && e.frame >= minFrame);
+    const at = Math.max(clock.target,events.findLast(e => e.t === 'clock').target) + 2048;
+    audio.send({t:'gains',gains:new Float32Array(RINGS * 2).fill(1),master:1});
+    audio.send({t:'listen',id:token,track,frame:at,blocks:1});
+    audio.send({t:'dspBlock',track,token,t0:at,events:[[{kind:'on',t:at+61,note:65,vel:0.71}],[]]});
+    const done = await until(e => e.t === 'dspDone' && e.track === track && e.token === token && e.t0 === at);
+    assert.equal(done.ms.length,2);
+    assert.ok(done.ms.every(ms => Number.isFinite(ms) && ms > 0));
+    const listened = await until(e => e.t === 'listen' && e.id === token);
+    assert.equal(listened.frame,at);
+    assert.equal(listened.data.findIndex(sample => sample !== 0),2 * (61 + 21));
+    audio.send({t:'dspClose',track,token});
+    audio.send({t:'dspBlock',track,token,t0:at+512,events:[[],[]]});
+    const closed = await until(e => e.t === 'dspFault' && e.track === track && e.token === token);
+    assert.match(closed.message,/closed/i);
+    return at;
+  };
+  const at = await run(71,0);
+  const pid = audio.pid;
+  process.kill(pid);
+  const restarted = await until(e => e.t === 'restarted');
+  assert.notEqual(audio.pid,pid);
+  assert.ok(restarted.frame > at);
+  await run(72,restarted.frame);
+  assert.equal(events.filter(e => e.t === 'dspDone').length,2);
+  assert.ok(!events.some(e => e.t === 'error'));
 });
 
 test('Push hands MIDI over in order without opening a renderer command or restarting audio', {timeout:10000}, async t => {

@@ -2,8 +2,15 @@ const { spawn, execFile } = require('node:child_process');
 
 // Mixer rings by capacity: 64 tracks, 8 returns, the master chain (apps/desktop/audio/src/mixer.rs RINGS,
 // @wubl/engine mix.ts RINGS).
+const TRACKS = 64;
 const RINGS = 73;
+const DSP_STAGES = 9;
+const DSP_EVENTS = 128;
 const frame = n => Number.isSafeInteger(n) && n >= 0;
+const blockFrame = n => frame(n) && n % BLOCK === 0;
+const boundary = n => n === undefined || blockFrame(n);
+const trackIndex = (n, limit = TRACKS) => frame(n) && n < limit;
+const generation = n => frame(n) && n > 0;
 const gain = n => Number.isFinite(n) && Math.abs(n) <= 64;
 /** A device as the engine names it (`--list-devices`), or null for the system default. */
 const deviceId = id => id === null || (typeof id === 'string' && /^[\w-]{1,64}$/.test(id));
@@ -15,52 +22,203 @@ function control(m) {
   return packet;
 }
 
+function dspExpression(data) {
+  if (data?.action !== 'expression') return;
+  const { action, note, bend, slide, pressure } = data;
+  if (Number.isFinite(note) && Number.isFinite(bend) && Number.isFinite(slide) && Number.isFinite(pressure)) {
+    return { action, note, bend, slide, pressure };
+  }
+}
+
+function dspEvent(event, scheduled) {
+  if (!event || (scheduled && !frame(event.t))) return;
+  const { kind } = event;
+  const at = scheduled ? { t: event.t } : {};
+  switch (kind) {
+    case 'on':
+      if (Number.isFinite(event.note) && Number.isFinite(event.vel)) return { ...at, kind, note: event.note, vel: event.vel };
+      break;
+    case 'off':
+      if (Number.isFinite(event.note)) return { ...at, kind, note: event.note };
+      break;
+    case 'param':
+      if (scheduled && typeof event.id === 'string' && /^[a-z][a-z0-9]{0,31}$/.test(event.id) && Number.isFinite(event.value)) {
+        return { ...at, kind, id: event.id, value: event.value };
+      }
+      break;
+    case 'data': {
+      const data = dspExpression(event.data);
+      if (data) return { ...at, kind, data };
+      break;
+    }
+    case 'panic': return { ...at, kind };
+  }
+}
+
+function encodeDspOpen(id, stages) {
+  if (!Array.isArray(stages) || stages.length < 1 || stages.length > DSP_STAGES) return;
+  const clean = [];
+  for (let i = 0; i < stages.length; i++) {
+    const stage = stages[i];
+    const kind = i === 0 ? 'poly' : 'fx-saturate';
+    const count = i === 0 ? 24 : 5;
+    if (stage?.kind !== kind || !Array.isArray(stage.params) || stage.params.length !== count) return;
+    for (const value of stage.params) if (!Number.isFinite(value)) return;
+    clean.push({ kind, params: stage.params });
+  }
+  return control({ ...id, stages: clean });
+}
+
+function encodeDspBlock(id, t0, lists) {
+  if (!blockFrame(t0) || t0 > Number.MAX_SAFE_INTEGER - BLOCK || !Array.isArray(lists) ||
+      lists.length < 1 || lists.length > DSP_STAGES) return;
+  let count = 0;
+  const events = [];
+  for (const list of lists) {
+    if (!Array.isArray(list)) return;
+    count += list.length;
+    if (count > DSP_EVENTS) return;
+    const stage = [];
+    for (const event of list) {
+      const parsed = dspEvent(event, true);
+      if (!parsed) return;
+      stage.push(parsed);
+    }
+    events.push(stage);
+  }
+  const packet = control({ ...id, t0, events });
+  if (packet.length <= 32768 + 4) return packet;
+}
+
+function encodeDsp(m) {
+  const { t, track, token } = m;
+  if (!trackIndex(track) || !generation(token)) return;
+  const id = { t, track, token };
+  switch (t) {
+    case 'dspOpen': return encodeDspOpen(id, m.stages);
+    case 'dspBlock': return encodeDspBlock(id, m.t0, m.events);
+    case 'dspLive': {
+      const event = dspEvent(m.event, false);
+      if (event) return control({ ...id, event });
+      break;
+    }
+    case 'dspClose':
+      if (boundary(m.until)) return control({ ...id, until: m.until });
+      break;
+  }
+}
+
+// The standard and worker MessagePorts are independent. Bound both sides of each transfer
+// of PCM ownership. The latest 32 generations cover the entire bounded plan queue.
+class PcmRoutes {
+  current = new Map();
+  draining = new Map();
+  clear() { this.current.clear(); this.draining.clear(); }
+  update(m) {
+    if (m?.t === 'flush') { this.clear(); return; }
+    if (m?.t !== 'pcmOpen' && m?.t !== 'pcmClose') return;
+    if (!trackIndex(m.track) || !generation(m.token)) return;
+    const { t, track, token } = m;
+    if (t === 'pcmOpen' && boundary(m.t0)) {
+      if (m.t0 === undefined) this.draining.delete(track);
+      this.current.set(track, { token, from: m.t0 ?? 0, until: Infinity });
+    } else if (t === 'pcmClose' && boundary(m.until)) {
+      this.#close(track, token, m.until);
+    }
+  }
+  #close(track, token, until) {
+    const current = this.current.get(track);
+    if (current?.token === token) {
+      this.current.delete(track);
+      if (until !== undefined && until > current.from) {
+        let history = this.draining.get(track);
+        if (!history) this.draining.set(track, history = new Map());
+        if (history.size >= 32) history.delete(history.keys().next().value);
+        history.set(token, { ...current, until });
+      }
+    }
+    if (until === undefined) this.draining.get(track)?.delete(token);
+  }
+  accepts(m) {
+    if (m?.t !== 'blk' || !m.token || !blockFrame(m.t0)) return false;
+    const current = this.current.get(m.track);
+    const owner = current?.token === m.token ? current : this.draining.get(m.track)?.get(m.token);
+    return owner?.token === m.token && m.t0 >= owner.from && m.t0 < owner.until;
+  }
+}
+
+function encodePcm({ track, token, t0, data }) {
+  const worker = token !== undefined;
+  if (!trackIndex(track, worker ? TRACKS : RINGS) || !blockFrame(t0) || (worker && !generation(token)) ||
+      !(data instanceof Float32Array) || data.length !== 1024) return;
+  for (let i = 0; i < data.length; i++) if (!Number.isFinite(data[i])) return;
+  const offset = worker ? 22 : 14;
+  const bytes = Buffer.allocUnsafe(offset + 4096);
+  bytes.writeUInt32LE(bytes.length - 4);
+  bytes[4] = worker ? 3 : 1;
+  bytes[5] = track;
+  bytes.writeBigUInt64LE(BigInt(t0), 6);
+  if (worker) bytes.writeBigUInt64LE(BigInt(token), 14);
+  Buffer.from(data.buffer, data.byteOffset, data.byteLength).copy(bytes, offset);
+  return bytes;
+}
+
+function encodePcmLease(m) {
+  const { t, track, token } = m;
+  if (!trackIndex(track) || !generation(token)) return;
+  const field = t === 'pcmOpen' ? 't0' : 'until';
+  if (boundary(m[field])) return control({ t, track, token, [field]: m[field] });
+}
+
+function encodeGains(m) {
+  const { t, at, master, gains, preserveRouting } = m;
+  if (!boundary(at) || (preserveRouting !== undefined && typeof preserveRouting !== 'boolean') ||
+      !gain(master) || !(gains instanceof Float32Array) || gains.length !== RINGS * 2 || !gains.every(gain)) return;
+  const direct = m.direct === undefined ? Array(RINGS).fill(1) : Array.from(m.direct, x => x ? 1 : 0);
+  if (direct.length === RINGS) return control({ t, master, gains: [...gains], direct, at, preserveRouting });
+}
+
+function encodeExpectedTracks({ t, mask, at }) {
+  if (boundary(at) && Array.isArray(mask) && mask.length === RINGS && mask.every(x => x === 0 || x === 1)) {
+    return control({ t, mask, at });
+  }
+}
+
+function encodeListen({ t, id, track, frame: from, blocks }) {
+  if (frame(id) && id <= 0xffffffff && frame(from) && (track === null || trackIndex(track, RINGS)) &&
+      frame(blocks) && blocks <= Math.ceil(12 * 48000 / 512)) {
+    return control({ t, id, track, frame: from, blocks });
+  }
+}
+
 // Whitelist fields and operations. Input permission has its own main-process handler.
 function encode(m) {
   if (!m) return;
   const { t } = m;
   switch (t) {
-    case 'blk': {
-      if (!frame(m.track) || m.track >= RINGS || !frame(m.t0) || m.t0 % 512 ||
-          !(m.data instanceof Float32Array) || m.data.length !== 1024 || !m.data.every(Number.isFinite)) return;
-      const bytes = Buffer.allocUnsafe(4110);
-      bytes.writeUInt32LE(4106);
-      bytes[4] = 1;
-      bytes[5] = m.track;
-      bytes.writeBigUInt64LE(BigInt(m.t0),6);
-      Buffer.from(m.data.buffer,m.data.byteOffset,m.data.byteLength).copy(bytes,14);
-      return bytes;
-    }
-    case 'gains':
-      if (gain(m.master) && m.gains instanceof Float32Array && m.gains.length === RINGS * 2 && m.gains.every(gain)) {
-        const direct = m.direct === undefined ? Array(RINGS).fill(1) : Array.from(m.direct, (x) => (x ? 1 : 0));
-        if (direct.length === RINGS) return control({t,master:m.master,gains:[...m.gains],direct});
-      }
-      break;
-    case 'expectTracks':
-      if (Array.isArray(m.mask) && m.mask.length === RINGS && m.mask.every(x => x === 0 || x === 1)) return control({t,mask:m.mask});
-      break;
+    case 'blk': return encodePcm(m);
+    case 'pcmOpen':
+    case 'pcmClose': return encodePcmLease(m);
+    case 'dspOpen':
+    case 'dspBlock':
+    case 'dspLive':
+    case 'dspClose': return encodeDsp(m);
+    case 'gains': return encodeGains(m);
+    case 'expectTracks': return encodeExpectedTracks(m);
     case 'click':
-      if (frame(m.at)) return control({t,at:m.at,accent:m.accent===true});
+      if (frame(m.at)) return control({ t, at: m.at, accent: m.accent === true });
       break;
     case 'quiet':
-      if (frame(m.until)) return control({t,until:m.until,reset:m.reset===true});
+      if (frame(m.until)) return control({ t, until: m.until, reset: m.reset === true });
       break;
-    case 'listen':
-      if (frame(m.id) && m.id <= 0xffffffff && frame(m.frame) && (m.track === null || (frame(m.track) && m.track < RINGS)) &&
-          frame(m.blocks) && m.blocks <= Math.ceil(12 * 48000 / 512)) {
-        return control({t,id:m.id,track:m.track,frame:m.frame,blocks:m.blocks});
-      }
-      break;
-    case 'flush': return control({t});
-    case 'horizon':
-      if (m.ms === null || (frame(m.ms) && m.ms >= 1 && m.ms <= 150)) return control({t,ms:m.ms});
+    case 'listen': return encodeListen(m);
+    case 'flush': return control({ t });
   }
 }
 
 // `onClock(frame)` sees every clock the process sends, before the renderer's back-pressure below holds any back.
-function engine(binary, simulated, deliver, { startFrame = 0, output = null, onClock, reservePush = false } = {}) {
-  const args = [...(simulated ? ['--test-clock'] : []), ...(startFrame > 0 ? ['--start-frame', String(startFrame)] : []), ...(output ? ['--output', output] : [])];
+function engine(binary, simulated, deliver, { startFrame = 0, output = null, onClock, reservePush = false, dsp = false } = {}) {
+  const args = [...(simulated ? ['--test-clock'] : []), ...(dsp ? ['--dsp-sync'] : []), ...(startFrame > 0 ? ['--start-frame', String(startFrame)] : []), ...(output ? ['--output', output] : [])];
   if (reservePush) args.push('--reserve-push');
   const child = spawn(binary, args, { windowsHide:true,stdio:['pipe','pipe','pipe'] });
   // Its stderr still reaches the terminal, and the last of it goes with a failure into the audio log.
@@ -109,7 +267,7 @@ function engine(binary, simulated, deliver, { startFrame = 0, output = null, onC
   }
   function write(packet) {
     if (!packet || stopped) return;
-    const now = observe(), queued = child.stdin.writableLength, pcm = packet[4] === 1;
+    const now = observe(), queued = child.stdin.writableLength, pcm = packet[4] === 1 || packet[4] === 3;
     // Only control packets pass DROP_AT, so this needs a reader stopped for far longer than supervise() allows.
     if (queued > GIVE_UP_AT) return fail(new Error(`Audio process is unresponsive (${kib(queued)} KiB unread)`));
     if (pcm && queued > DROP_AT) { dropped++; return; }
@@ -186,7 +344,12 @@ function engine(binary, simulated, deliver, { startFrame = 0, output = null, onC
       if (latest) { deliver(latest); latest = undefined; }
       else blocked = false;
     },
-    send(m) { write(encode(m)); },
+    send(m) {
+      const packet = encode(m);
+      if (!packet && ['dspOpen','dspBlock','dspLive','dspClose'].includes(m?.t) && frame(m.track) && frame(m.token)) {
+        deliver({t:'dspFault',track:m.track,token:m.token,message:'Invalid native DSP command'});
+      } else write(packet);
+    },
     /** Play to this device from now on (null: the system default). The engine answers with an `output` event. */
     output(device) { write(control({t:'output',device})); },
     unmute() { write(control({t:'unmute'})); },
@@ -233,7 +396,7 @@ const kib = bytes => Math.round(bytes / 1024);
  * Before this, one failure left the studio silent until the page was reloaded: every launch queued and never
  * started, on every project. `log(line)` records each failure, with the end of the process's stderr.
  */
-function supervise(binary, simulated, deliver, { log = () => {}, output = null, restarts = 3, windowMs = 60000, stallMs = 4000 } = {}) {
+function supervise(binary, simulated, deliver, { log = () => {}, output = null, restarts = 3, windowMs = 60000, stallMs = 4000, dsp = false } = {}) {
   let reservedPush = false;
   let current, stopped = false, frame = 0, lastClock = 0, started = false, recent = [], lastTick = Date.now();
   let resumed = 0, logged = { dropped: 0, at: 0 }, lastOutput = '';
@@ -265,7 +428,7 @@ function supervise(binary, simulated, deliver, { log = () => {}, output = null, 
       if (ev.t === 'error') { failed(e, ev.message); return; }
       if (ev.t === 'output') logOutput(ev.output);
       deliver(ev);
-    }, { startFrame, output, reservePush:reservedPush, onClock: f => { if (e === current) { frame = Math.max(frame, f); lastClock = Date.now(); } } });
+    }, { startFrame, output, dsp, reservePush:reservedPush, onClock: f => { if (e === current) { frame = Math.max(frame, f); lastClock = Date.now(); } } });
     current = e;
     lastClock = Date.now();
     logged = { dropped: 0, at: 0 };
@@ -355,4 +518,4 @@ function devices(binary, simulated) {
   });
 }
 
-module.exports = { engine, encode, supervise, devices, deviceId };
+module.exports = { engine, encode, supervise, devices, deviceId, PcmRoutes };

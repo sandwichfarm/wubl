@@ -44,6 +44,9 @@ export class NotePreview {
     this.held = previous?.instance === instance ? previous.held : new Map();
   }
 
+  /** The callback already delivered the live key. It now owns the pitch. */
+  relinquish(note: number): void { this.held.delete(note); }
+
   /** Append only this block's preview events. Return true while more remain. */
   render(from: number, to: number, ref: DeviceRef, sounding: readonly { pitch: number }[], pressed: Set<number> | undefined, out: DeviceEvent[]): boolean {
     if (this.cancelled || this.start === undefined) {

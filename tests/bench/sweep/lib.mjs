@@ -19,8 +19,7 @@ export async function launch({ dist = resolve(REPO, 'apps/studio/dist'), channel
   const proc = await chromium.launchServer({
     headless: true,
     ...(channel ? { channel } : {}),
-    ignoreDefaultArgs: ['--mute-audio'],
-    args: ['--autoplay-policy=no-user-gesture-required'],
+    args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required'],
   });
   const pid = proc.process().pid;
   const browser = await chromium.connect(proc.wsEndpoint());
