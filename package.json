@@ -36,7 +36,7 @@
   "devDependencies": {
     "@changesets/changelog-github": "^2.0.1",
     "@changesets/cli": "^3.2.0",
-    "@napplet/wasm": "https://codeload.github.com/napplet/wasm/tar.gz/561cc3f7d708a7be5c6aa44ab928cdd1fda20f07",
+    "@napplet/wasm": "https://codeload.github.com/napplet/wasm/tar.gz/26a703edd67612b7323c8d1dca5d267fec83ea8d",
     "@types/node": "^26.6.11",
     "esbuild": "^0.28.2",
     "jsqr": "^1.4.0",

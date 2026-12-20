@@ -8,6 +8,6 @@ packages:
 # These draft packages share the same base versions as the registry release.
 # Keep all dependents on one snapshot until Kehto publishes the host-peer API.
 overrides:
-  '@kehto/shell': https://raw.githubusercontent.com/dskvr/kehto-web/53efdf077a89752de67f9aa76e8eb09e1e6ef828/kehto-shell-0.40.0.tgz
-  '@kehto/runtime': https://raw.githubusercontent.com/dskvr/kehto-web/53efdf077a89752de67f9aa76e8eb09e1e6ef828/kehto-runtime-0.33.0.tgz
-  '@kehto/firewall': https://raw.githubusercontent.com/dskvr/kehto-web/53efdf077a89752de67f9aa76e8eb09e1e6ef828/kehto-firewall-0.11.1.tgz
+  '@kehto/shell': https://raw.githubusercontent.com/dskvr/kehto-web/03ce142cdba14b9340d53bc5b881cd05ea303275/kehto-shell-0.40.0.tgz
+  '@kehto/runtime': https://raw.githubusercontent.com/dskvr/kehto-web/03ce142cdba14b9340d53bc5b881cd05ea303275/kehto-runtime-0.33.0.tgz
+  '@kehto/firewall': https://raw.githubusercontent.com/dskvr/kehto-web/03ce142cdba14b9340d53bc5b881cd05ea303275/kehto-firewall-0.11.1.tgz
