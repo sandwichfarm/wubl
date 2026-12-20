@@ -1,7 +1,7 @@
 <script lang="ts">
   import { retainedPointer } from './retained-pointer.ts';
   import { retainedReads } from './retained-reads.ts';
-  import { EMPTY_TRACK_HINT } from '../playback-telemetry.ts';
+  import { emptyTrackHint } from '../track-projection.ts';
   import type { DeviceRef } from '@wubl/engine';
   import { dragGesture, dragJustEnded, openMenu, primary, SEP } from './gesture.ts';
   import { moduleMenu, moduleTarget, trackMenu, trackTarget } from './menus.ts';
@@ -308,7 +308,7 @@
   {/each}
   {#if store.project.tracks.length < MAX_TRACKS}
     <div class="add">
-      <button title={EMPTY_TRACK_HINT} onclick={() => store.addTrack()}>+ TRACK</button>
+      <button title={emptyTrackHint(store)} onclick={() => store.addTrack()}>+ TRACK</button>
       <button title="A new group: route tracks into it with OUT" onclick={() => store.addTrack({ group: true })}>+ GROUP</button>
     </div>
   {/if}

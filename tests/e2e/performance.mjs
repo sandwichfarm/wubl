@@ -182,6 +182,15 @@ try {
   const projectionA = await call(page, 'playback_performance', { action: 'project', kind: 'poly' });
   const projectionB = await call(page, 'playback_performance', { action: 'project', kind: 'poly' });
   check('pre-add projection is positive, advisory, and stable', Number.isFinite(projectionA.projected_load) && projectionA.projected_load > 0 && Math.abs(projectionA.projected_load - projectionB.projected_load) < 0.03 && projectionA.note?.includes('Estimate of total load'), `${projectionA.projected_load} vs ${projectionB.projected_load}`);
+  const copy = await call(page, 'playback_performance', { action: 'project', track: 1 });
+  check('track duplication includes live module cost before the edit', copy.track === 1 && copy.modules > 0 &&
+    copy.available && Number.isFinite(copy.projected_load) && !!copy.projection_basis, JSON.stringify(copy));
+  await page.click('.head[data-drop-track="0"]', { button: 'right' });
+  const duplicate = page.locator('[data-context-menu] [role=menuitem]', { hasText: 'Duplicate track' });
+  check('track menu keeps the copy gesture and estimates total load', /≈\d+% LOAD.*⌥-drag/.test(await duplicate.innerText()));
+  await page.keyboard.press('Escape');
+  const emptyTrack = page.getByRole('button', { name: '+ TRACK', exact: true }).first();
+  check('adding an empty track discloses current load and track capacity', /Current load is about \d+%.*of 64 tracks/.test(await emptyTrack.getAttribute('title')));
   const fallbackProjection = await call(page, 'playback_performance', { action: 'project', kind: 'op1-vocoder' });
   const fallbackRow = page.locator('[aria-label="Browser"] button.row[title*="vocoder"]');
   const browserFallback = (await fallbackRow.count()) ? await fallbackRow.first().getAttribute('title') : null;

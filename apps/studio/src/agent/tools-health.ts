@@ -12,6 +12,7 @@
  */
 import { chainInstrument, chainName, MAX_TRACKS } from '@wubl/engine';
 import type { ModuleHealth } from '../audio/studio.ts';
+import { duplicateProjection } from '../track-projection.ts';
 import { readOutput, unheard } from '../audio/output.ts';
 import { toDb } from '../audio/levels.ts';
 import type { Store } from '../state.svelte.ts';
@@ -65,14 +66,16 @@ function performanceStatus(store: Store) {
 export const HEALTH_TOOLS: readonly AgentTool[] = [
   {
     name: 'playback_performance',
-    description: 'Read playback load and headroom as fractions of the estimated budget, timing in ms and refresh target in fps. mainThread is the p99 fraction of audio time spent handling clock events. replyP99 and marginP5 measure delivery to the mixer. browserOutput reports cumulative device underruns when available. They can lag and are separate from track XRUNs. Use project with a module kind to estimate total load after adding it. Use quality only with explicit consent to change live detail. Recalibrate refreshes the estimate. Freeze renders the costliest eligible timeline track to audio and can be undone with unfreeze. Track numbers start at 1.',
-    inputSchema: obj({ action: { type: 'string', enum: ['check', 'project', 'quality', 'recalibrate', 'freeze'] }, kind: { type: 'string' }, enabled: { type: 'boolean' } }),
+    description: 'Read playback load and headroom as fractions of the estimated budget, timing in ms and refresh target in fps. mainThread is the p99 fraction of audio time spent handling clock events. replyP99 and marginP5 measure delivery to the mixer. browserOutput reports cumulative device underruns when available. They can lag and are separate from track XRUNs. Use project with a module kind to estimate load after adding it, or a track number to estimate duplicating its live chain. A poly-reference estimate substitutes Poly for unknown module costs. Use quality only with explicit consent to change live detail. Recalibrate refreshes the estimate. Freeze renders the costliest eligible timeline track to audio and can be undone with unfreeze. Track numbers start at 1.',
+    inputSchema: obj({ action: { type: 'string', enum: ['check', 'project', 'quality', 'recalibrate', 'freeze'] }, kind: { type: 'string' }, track: { type: 'integer', minimum: 1, maximum: MAX_TRACKS }, enabled: { type: 'boolean' } }),
     async run(store: Store, a) {
       const action = a.action === undefined ? 'check' : oneOf(a.action, ['check', 'project', 'quality', 'recalibrate', 'freeze'] as const, 'action');
       const studio = store.studio;
       if (action === 'project') {
         const kind = opt(a.kind, v => str(v, 'kind', 1024));
-        return projectPerformance(store, kind);
+        if (a.track === undefined) return projectPerformance(store, kind);
+        if (kind !== undefined) throw new ToolError('choose either a module kind or a track to duplicate');
+        return duplicateProjection(store, intIn(a.track, 1, store.project.tracks.length, 'track') - 1);
       }
       if (action === 'quality') {
         const enabled = bool(a.enabled, 'enabled');

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { MASTER_CHAIN, TRACK_FX } from '@wubl/engine';
-import { EMPTY_TRACK_HINT, moduleLoadHint, modulePlacement, playbackProjection } from '../src/playback-telemetry.ts';
+import { MASTER_CHAIN, MAX_TRACKS, TRACK_FX } from '@wubl/engine';
+import { duplicateHint, duplicateProjection, emptyTrackHint } from '../src/track-projection.ts';
+import { moduleLoadHint, modulePlacement, playbackProjection } from '../src/playback-telemetry.ts';
 
 function fixture() {
   const projectedLoad = vi.fn(() => .76);
@@ -53,6 +54,39 @@ describe('browser playback projections', () => {
     const hint=moduleLoadHint(store as never,'poly','instrument',false);
     expect(hint.detail).toContain('(poly reference)');
     expect(projectedLoad).not.toHaveBeenCalled();
-    expect(EMPTY_TRACK_HINT).toContain('no instrument DSP');
+    expect(emptyTrackHint(store as never)).toContain('no instrument DSP');
+  });
+});
+
+describe('track load preview', () => {
+  function source() {
+    const {store,track,projectedLoadBasis,projectedLoad} = fixture();
+    track.instrument = {kind:'poly'};
+    const report = {active:true,calibration:'ready',load:.53};
+    return {store:{...store,performance:report,studio:{...store.studio,performanceReport:report}},track,report,projectedLoadBasis,projectedLoad};
+  }
+
+  it('distinguishes measured kinds, reference estimates and a frozen copy', () => {
+    const {store,track,projectedLoadBasis}=source();
+    expect(duplicateHint(store as never,0)).toContain('≈76% LOAD (Poly)');
+    projectedLoadBasis.mockReturnValue('measured-kind');
+    expect(duplicateProjection(store as never,0)).toMatchObject({projected_load:.76,projection_basis:'measured-kind'});
+    track.frozen = {};
+    expect(duplicateProjection(store as never,0)).toMatchObject({modules:0,projected_load:.53,projection_basis:'no-live-modules'});
+    expect(emptyTrackHint(store as never)).toContain('53%. 1 of 64 tracks');
+  });
+
+  it('withholds estimates for an unavailable cost, inactive report or fully occupied mixer', () => {
+    const {store,track,report,projectedLoad}=source();
+    projectedLoad.mockReturnValue(Number.NaN);
+    expect(duplicateProjection(store as never,0).projected_load).toBeNull();
+    report.active=false;
+    expect(duplicateHint(store as never,0)).toBe('⌥-drag');
+    expect(emptyTrackHint(store as never)).not.toContain('%');
+    report.active=true;
+    store.project.tracks=Array.from({length:MAX_TRACKS},()=>track);
+    expect(duplicateHint(store as never,0)).toBe('No free track');
+    store.project.tracks[1]=Object.assign({...track,instrument:null},{slots:[]});
+    expect(duplicateProjection(store as never,0).available).toBe(true);
   });
 });

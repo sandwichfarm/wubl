@@ -1,7 +1,7 @@
 <script lang="ts">
   import { retainedPointer } from './retained-pointer.ts';
   import { retainedReads } from './retained-reads.ts';
-  import { EMPTY_TRACK_HINT } from '../playback-telemetry.ts';
+  import { emptyTrackHint } from '../track-projection.ts';
   import { PINNED, revealTrack, timelineRows, visibleTracks } from './timeline-rows.ts';
   import { notePreview, overviewPath } from './timeline-preview.ts';
   import { emptyClip, autoValue, meterBar, meterBeat, meterGroups, validMeter, METER_UNITS, type MeterPoint, PPQ, regionEnd, songEnd, TICKS_PER_BAR, TICKS_PER_STEP, MAX_TRACKS, type AutoPoint, type Region, type TempoPoint } from '@wubl/engine';
@@ -781,7 +781,7 @@
       {/each}
     {/each}
     {#if addRow}
-      <div class="addrow"><button class="add" title={EMPTY_TRACK_HINT} onclick={() => store.addTrack()}>+ TRACK</button><button class="add" title="Add a group: tracks routed into it mix together" onclick={() => store.addTrack({ group: true })}>+ GROUP</button></div>
+      <div class="addrow"><button class="add" title={emptyTrackHint(store)} onclick={() => store.addTrack()}>+ TRACK</button><button class="add" title="Add a group: tracks routed into it mix together" onclick={() => store.addTrack({ group: true })}>+ GROUP</button></div>
     {/if}
   </div>
 

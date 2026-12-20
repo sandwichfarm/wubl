@@ -74,5 +74,3 @@ export function moduleLoadHint(store: Store, kind: string, role: 'instrument' | 
   const reference = basis === 'poly-reference' ? ' An additional-module estimate uses (poly reference).' : '';
   return { tag: 'REPLACE', detail: `Load after replacement cannot be estimated.${reference}` };
 }
-
-export const EMPTY_TRACK_HINT = 'Add an empty track. It adds no instrument DSP until an instrument is added.';

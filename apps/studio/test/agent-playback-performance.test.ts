@@ -19,6 +19,18 @@ describe('playback performance agent tool', () => {
     expect(studio.projectedLoad).toHaveBeenCalledWith('poly');
     expect(studio.projectedLoadBasis).toHaveBeenCalledWith('poly');
   });
+  it('estimates one whole chain and rejects ambiguous or missing destinations', async () => {
+    const {store,studio} = fixture();
+    const project = { tracks: [{ instrument:{kind:'poly'}, effects:[{kind:'fx-drive'},{kind:'fx-delay',bypass:true}] }] };
+    const source = { ...store, project };
+    const args = { action:'project', track:1 };
+    const result = await tool.run(source as never, args) as {projected_load:number};
+    expect(result).toMatchObject({available:true,track:1,modules:2,projection_basis:'poly-reference'});
+    expect(result.projected_load).toBeCloseTo(.8);
+    expect(studio.projectedLoad.mock.calls).toEqual([['poly'],['fx-drive']]);
+    await expect(tool.run(source as never, {...args,kind:'poly'})).rejects.toThrow('either');
+    await expect(tool.run(source as never, {...args,track:2})).rejects.toThrow('track');
+  });
   it('withholds stale or pending load estimates', async () => {
     const {store,studio} = fixture();
     studio.performanceReport.active = false;
