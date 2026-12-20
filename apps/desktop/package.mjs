@@ -2,16 +2,14 @@ import { packager } from '@electron/packager';
 import { execFileSync } from 'node:child_process';
 import { cpSync, copyFileSync, mkdtempSync, rmSync, writeFileSync, readFileSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
+import { dist, root } from './paths.mjs';
 
-const root = fileURLToPath(new URL('.',import.meta.url));
 const staging = mkdtempSync(join(tmpdir(),'wubl-stage-'));
-const out = join(root,'dist');
 const binary = process.platform === 'win32' ? 'wubl-audio.exe' : 'wubl-audio';
 const {version,main,devDependencies} = JSON.parse(readFileSync(join(root,'package.json'),'utf8'));
 try {
-  mkdirSync(out,{recursive:true});
+  mkdirSync(dist,{recursive:true});
   writeFileSync(join(staging,'package.json'),JSON.stringify({name:'wubl',version,main}));
   for (const name of [main,'preload.cjs','server.cjs','bridge.cjs','mcp.cjs','chatgpt.cjs','keystore.cjs'])
     copyFileSync(join(root,name),join(staging,name));
@@ -19,7 +17,7 @@ try {
   copyFileSync(join(root,'icon','icon.png'),join(staging,'icon.png'));
   cpSync(resolve(root,'../studio/dist'),join(staging,'studio'),{recursive:true});
   const [dir] = await packager({
-    name:'wubl',dir:staging,out,overwrite:true,prune:false,asar:false,
+    name:'wubl',dir:staging,out:dist,overwrite:true,prune:false,asar:false,
     icon:join(root,'icon','icon'),
     electronVersion:devDependencies.electron,appBundleId:'one.wubl.studio',osxSign:false,
     extraResource:[join(root,'audio','target','release',binary)],

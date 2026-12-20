@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync,readFileSync,writeFileSync,readdirSync,statSync,rmSync } from 'node:fs';
 import { join,resolve,relative } from 'node:path';
 import assert from 'node:assert/strict';
-import { archive,dir,name,root,resources,platform,unpacked } from './paths.mjs';
+import { appBundle,archive,dir,dist,name,root,resources,platform,unpacked } from './paths.mjs';
 
 const out=resolve('test-results/native');
 const bundle=join(out,archive);
@@ -20,7 +20,7 @@ function assets(folder) {
 }
 const studio=assets(resolve(root,'../studio/dist'));
 const verify=(assetsRoot=resources)=>assert.equal(assets(join(assetsRoot,'app/studio')),studio,'Packaged studio files changed');
-const run=(bin,args)=>execFileSync(bin,args,{cwd:join(root,'dist'),stdio:'inherit'});
+const run=(bin,args)=>execFileSync(bin,args,{cwd:dist,stdio:'inherit'});
 mkdirSync(out,{recursive:true});
 verify();
 if(process.argv.includes('--manifest')){
@@ -38,7 +38,8 @@ if(process.argv.includes('--manifest')){
   rmSync(bundle,{force:true});
   // Launch the extracted application from a path with spaces. Preserve the local build.
   assert.ok(!process.argv.includes('--unpacked'));
-  if(platform==='macos')run('ditto',['-c','-k','--sequesterRsrc','--keepParent',join(name,'wubl.app'),bundle]);
+  mkdirSync(dist,{recursive:true});
+  if(platform==='macos')run('ditto',['-c','-k','--sequesterRsrc','--keepParent',appBundle,bundle]);
   if(platform==='linux')run('tar',['-czf',bundle,name]);
   if(platform==='windows')run('tar',['-a','-cf',bundle,name]);
   assert.ok(statSync(bundle).size>0);
