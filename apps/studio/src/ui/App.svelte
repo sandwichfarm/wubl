@@ -654,6 +654,15 @@
   .mid > :global(.pane), .centrehost > :global(.pane) { flex: 1; }
   .centrehost { display: contents; }
   .centrehost[hidden] { display: none; }
+  /* Reuse the laid-out editor subtree on quick switches. The hidden,
+     inert root has no footprint, hit targets or paintable descendants. */
+  @supports (content-visibility: hidden) {
+    .centrehost :global(.mix[hidden]), .centrehost :global(.tlwrap[hidden]) {
+      display: flex; position: absolute; inset: 0; width: 0; height: 0;
+      contain: strict; content-visibility: hidden; overflow: clip;
+      visibility: hidden; pointer-events: none;
+    }
+  }
   .bottom { flex-shrink: 0; display: flex; flex-direction: column; position: relative; border-top: 1px solid var(--line2); }
   .bottom > :global(.pane) { flex: 1; }
   .resize { position: absolute; left: 0; right: 0; top: -3px; height: 6px; cursor: ns-resize; z-index: 3; }

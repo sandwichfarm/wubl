@@ -1,30 +1,61 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { untrack } from 'svelte';
 import { retainedReads } from '../src/ui/retained-reads.ts';
 
-vi.mock('svelte', () => ({ untrack: vi.fn((read: () => unknown) => read()) }));
+const tracker = vi.hoisted(() => ({ enabled:true, reads:new Set<string>() }));
+vi.mock('svelte', () => ({
+  untrack<T>(read: () => T) {
+    const previous = tracker.enabled;
+    tracker.enabled = false;
+    try { return read(); } finally { tracker.enabled = previous; }
+  },
+}));
+
+function subscribe(key: string) {
+  if (tracker.enabled) tracker.reads.add(key);
+}
 
 class Fixture {
   #value = 1;
-  get value() { return this.#value; }
+  get value() { subscribe('value'); return this.#value; }
   set value(value: number) { this.#value = value; }
-  add(n: number) { return this.#value + n; }
+  add(n: number) { return this.value + n; }
 }
 
-beforeEach(() => { vi.mocked(untrack).mockClear(); });
+beforeEach(() => {
+  tracker.enabled = true;
+  tracker.reads.clear();
+});
 
-it('keeps class receivers intact and untracks hidden getters and methods', () => {
+it('tracks data while visible and visibility alone after a hidden edit', () => {
   let active = true;
-  const source = new Fixture(), view = retainedReads(source, () => active);
+  const source = new Fixture();
+  const view = retainedReads(source, () => { subscribe('active'); return active; });
+  const add = view.add;
   expect(view.value).toBe(1);
-  expect(view.add(2)).toBe(3);
-  expect(untrack).not.toHaveBeenCalled();
+  expect(add(2)).toBe(3);
+  expect([...tracker.reads]).toEqual(['value']);
+
   active = false;
-  expect(view.value).toBe(1);
-  expect(view.add(2)).toBe(3);
-  expect(untrack).toHaveBeenCalled();
+  tracker.reads.clear();
   view.value = 4;
-  active = true;
   expect(view.value).toBe(4);
-  expect(view.add(2)).toBe(6);
+  expect(view.add).toBe(add);
+  expect(add(2)).toBe(6);
+  expect([...tracker.reads]).toEqual(['active']);
+
+  active = true;
+  tracker.reads.clear();
+  source.value = 6;
+  expect(add(2)).toBe(8);
+  expect([...tracker.reads]).toEqual(['value']);
+});
+
+it('restores tracking when a hidden read throws', () => {
+  const view = retainedReads({ get value() { subscribe('value'); throw Error('unavailable'); } }, () => {
+    subscribe('active');
+    return false;
+  });
+  expect(() => view.value).toThrow('unavailable');
+  expect(tracker.enabled).toBe(true);
+  expect([...tracker.reads]).toEqual(['active']);
 });

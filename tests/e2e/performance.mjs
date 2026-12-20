@@ -191,11 +191,17 @@ try {
   const inactive = await originalMixer.evaluate(node => ({hidden:node.hidden, inert:node.inert, width:node.offsetWidth}));
   check('hidden mixer is inert and releases its fader',inactive.hidden && inactive.inert && !inactive.width &&
     await ev(() => window.__wubl.project.tracks[0].volume)===moved,JSON.stringify(inactive));
-  await ev(() => {
-    const s=window.__wubl;
-    s.editTrack(0, track=>({...track,volume:-14}));
-    s.usePreset('MIX');
-  });
+  const editHidden = db => ev(async value => {
+    window.__wubl.editTrack(0, track=>({...track,volume:value}));
+    await new Promise(resolve=>requestAnimationFrame(resolve));
+  },db);
+  await editHidden(-10);
+  const detached = await fader.getAttribute('aria-valuenow');
+  await editHidden(-14);
+  check('a hidden fader detaches after its first edit',detached!==null &&
+    await fader.getAttribute('aria-valuenow') === detached &&
+    await ev(() => window.__wubl.project.tracks[0].volume)===-14);
+  await ev(() => window.__wubl.usePreset('MIX'));
   await fader.waitFor({state:'visible'});
   check('returning to MIX reuses the panel with current data',await originalMixer.evaluate(node=>node.isConnected && !node.inert) &&
     Number(await fader.getAttribute('aria-valuenow'))===-14);
