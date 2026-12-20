@@ -44,8 +44,11 @@ export function sameMix(a: Project, b: Project): boolean {
 
 /** Positions stay unchanged for most edits. Build a remap only after an insert, move or deletion. */
 export function trackRemap(a: readonly Track[], b: readonly Track[]): number[] | null {
-  if (a === b || (a.length === b.length && a.every((t, i) => t.id === b[i]!.id))) return null;
-  const positions = new Map(a.map((t, i) => [t.id, i]));
+  if (a === b) return null;
+  // Imports can contain duplicate IDs. Match the first old track, as findIndex did.
+  const positions = new Map<string, number>();
+  a.forEach((t, i) => { if (!positions.has(t.id)) positions.set(t.id, i); });
+  if (a.length === b.length && b.every((t, i) => positions.get(t.id) === i)) return null;
   return b.map(t => positions.get(t.id) ?? -1);
 }
 

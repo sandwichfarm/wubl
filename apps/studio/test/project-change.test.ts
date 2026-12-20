@@ -36,6 +36,14 @@ describe('immutable project edits', () => {
     }
   });
 
+  it('carries the first launch through edits to imported tracks with duplicate IDs', () => {
+    const [a, b] = song().tracks;
+    const dup = { ...a!, name: 'Second' };
+    const before = [a!, dup, b!];
+    expect(trackRemap(before, [b!, a!, dup])).toEqual([2, 0, 0]);
+    expect(trackRemap(before, [...before])).toEqual([0, 0, 2]);
+  });
+
   it('retains the playing row through a rename and remaps moved or deleted scenes', () => {
     const scenes = song().scenes.slice(0, 3);
     const [a, b, c] = scenes;
