@@ -150,16 +150,30 @@ export interface DeviceCore {
   handle(payload: unknown): void;
 }
 
+type OutputOwnership = 'owned' | 'cloned-on-send';
+
+function renderBuffers(ownership: OutputOwnership) {
+  let scratch = new Float32Array(0);
+  return function outputBuffer(frames: number, encoding: Encoding): Float32Array {
+    // Strings and the frame's synchronous MessagePort clone own their outputs.
+    // A retaining in-process receiver needs a fresh buffer for every block.
+    if (encoding === 'f32' && ownership === 'owned') return new Float32Array(frames * 2);
+    if (scratch.length !== frames * 2) scratch = new Float32Array(frames * 2);
+    else scratch.fill(0);
+    return scratch;
+  };
+}
+
 /** A receiver owns each block by default. Only a transport that takes its own
  * snapshot before send returns may borrow the render buffer. */
 export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell) => void, clock: () => number = () => 0,
-  output: 'owned' | 'cloned-on-send' = 'owned'): DeviceCore {
+  output: OutputOwnership = 'owned'): DeviceCore {
   let proc: DeviceProcessor | null = null;
   let encoding: Encoding = 'f32';
   let sampleRate = 48000;
   const values: Record<string, number> = Object.fromEntries(def.params.map((p) => [p.id, p.default]));
   const activity = new Map<number, number>();
-  let scratch = new Float32Array(0);
+  const outputBuffer = renderBuffers(output);
 
   const hello: Hello = {
     type: 'hello',
@@ -204,15 +218,6 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
     }
   }
 
-  function outputBuffer(frames: number): Float32Array {
-    // Strings and the frame's synchronous MessagePort clone own their outputs.
-    // A retaining in-process receiver needs a fresh buffer for every block.
-    if (encoding === 'f32' && output === 'owned') return new Float32Array(frames * 2);
-    if (scratch.length !== frames * 2) scratch = new Float32Array(frames * 2);
-    else scratch.fill(0);
-    return scratch;
-  }
-
   function render(m: Record<string, unknown>): void {
     const t0 = m.t0 as number;
     const frames = m.frames as number;
@@ -221,7 +226,7 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
     const input = def.role === 'effect' ? decodePcm(m.input, frames) : null;
     // A malformed or wrong-length sidechain is treated as silence, never as a fault.
     const sidechain = def.sidechain && m.sidechain !== undefined ? decodePcm(m.sidechain, frames) : null;
-    const out = outputBuffer(frames);
+    const out = outputBuffer(frames, encoding);
     const ctx = { sampleRate, frame:t0, bpm: Number(m.bpm) || 120, playing: m.playing === true, offline: m.offline === true, recording: m.recording === true, input, sidechain };
     let cursor = 0;
     const c0 = clock();
@@ -297,4 +302,3 @@ export function createDeviceCore(def: DeviceDefinition, send: (m: DeviceToShell)
     },
   };
 }
-
