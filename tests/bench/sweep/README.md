@@ -83,6 +83,28 @@ Set `WORKLOAD_START=settled` on both arms to start with the mixer's counters act
 
 `bench:workload` plays a dense looping song while switching MIX and ARRANGE, with a pre-fader and post-fader send, bus inserts, one track-sidechained vocoder and a second driven by a 440 Hz signal through the live FIFO. The browser receives a synthetic MediaStream through the capture worklet. Packaged Electron uses the Rust test input after verifying the simulated session. It measures two animation frames after each change and records transport health and signal peaks. It disconnects live input before rendering two offline WAVs. Compare the hashes across both builds as well as within each build. Set `CHANNEL=chromium` or `TARGET=desktop WUBL_BENCH_DIR=...` for other hosts. Match `DIST` to each package.
 
+### Separate renderer stalls from normal playback
+
+Use the matched packages from [set up](#set-up). Each run deliberately blocks the shell 24 times. Within each of three rounds it tries 50 and 100 ms interruptions at 0, 3, 6 and 9 ms after a clock message. The order rotates by trial. Every interruption has 500 ms of recovery. The table of individual events records the actual clock age at the start of each interruption. The mixer stays at a 40 ms lock. Production recovery after a skipped block can issue a quiet command. The probe records these commands, scheduler skips, starved quanta and late arrivals. Keep all of these stress runs outside capacity estimates.
+
+```sh
+export WUBL_TEST_CLOCK=1 WUBL_BENCH_HARDWARE=0
+for trial in 1 2 3 4 5 6
+do
+  set -- baseline feature
+  if [ "$((trial % 2))" = 0 ]; then set -- feature baseline; fi
+  for arm in "$@"
+  do
+    case "$arm" in
+      baseline) studio="$a"; bundle="$BASELINE_PACKAGE" ;;
+      feature) studio="$b"; bundle="$FEATURE_PACKAGE" ;;
+    esac
+    ARM="$arm" TRIAL="$trial" DIST="$studio" WUBL_BENCH_DIR="$bundle" \
+      OUT=test-results/sweep/stalls.jsonl node tests/bench/sweep/stalls.mjs
+  done
+done
+```
+
 ### Verify reversible quality
 
 Run this functional check separately. It supplies simulated pressure to the real governor while a Piano plays at a 40 ms lock. It checks opt-in, recovery, a user edit while reduced, opting out, and equality of the exported audio during a live reduction.

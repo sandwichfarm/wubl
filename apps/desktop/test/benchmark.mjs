@@ -109,10 +109,9 @@ const measureDense = async()=>{
         native:diagnostics({diag,final,buffers,micros,nativeMargins,stats})};
     };
 
-const measureStress = async baseline=>{
+const measureStress = async()=>{
       const s=window.__wubl, st=s.studio;
       const wait=ms=>new Promise(r=>setTimeout(r,ms));
-      if(baseline) { if (st.node?.port) st.node.port.postMessage({t:'quiet',until:0,reset:true}); else st.audio?.send?.({t:'quiet',until:0,reset:true}); }
       s.seek(56*3840);s.togglePlay();await wait(600);
       const runs=[];
       for(const [lock,stall] of [[40,25],[40,50],[40,100],[20,0],[10,0],[null,100]]){
@@ -321,9 +320,9 @@ async function trial(context,mode,round) {
     const dense=await deadline(page.evaluate(measureDense),30000,'Dense playback');
     const after=sample(pid);
     assessDense({dense,startup,before,after,mode,partial});
-    // Keep unmodified baseline counters above. Re-enable its suppressed startup
-    // counters only for the separate stall and horizon diagnostics below.
-    const stress=await deadline(page.evaluate(measureStress,mode==='baseline'),20000,'Stress diagnostics');
+    // Wait for the normal mixer window on every build, including the web control.
+    await awaitOpenCounters(page);
+    const stress=await deadline(page.evaluate(measureStress),20000,'Stress diagnostics');
     partial.stress=stress;
     await starter(page);
     const live=await deadline(page.evaluate(measureLive),15000,'Live onset');
