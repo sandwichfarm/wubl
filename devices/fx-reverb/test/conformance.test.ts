@@ -20,23 +20,25 @@ function ir(set: Record<string, number>, blocks: number) {
 }
 const energy = (a: number[], from: number, to: number) => { let s = 0; for (let i = from; i < to; i++) s += a[i]! * a[i]!; return s; };
 
-const automationFrames = 4099;
+// Include the first wet reflections even at 96 kHz, a reset, and the full
+// 20 ms mix transition, all inside one allowed (<= 8192 frame) render.
+const automationFrames = 8101;
 const automationInput = Float32Array.from({ length: automationFrames * 2 }, (_, i) => ((i * 73 + (i >> 1) * 29) % 211 - 105) / 140);
 const automationEvents: DeviceEvent[] = [
   { t: 97, kind: 'param', id: 'damp', value: 91 },
   { t: 388, kind: 'param', id: 'size', value: 94 },
   { t: 817, kind: 'param', id: 'width', value: 22 },
-  { t: 1024, kind: 'param', id: 'pre', value: 75 },
-  { t: 1901, kind: 'panic' },
-  { t: 1902, kind: 'param', id: 'mix', value: 87 },
-  { t: 3001, kind: 'param', id: 'damp', value: 13 },
+  { t: 3200, kind: 'param', id: 'pre', value: 7 },
+  { t: 4001, kind: 'panic' },
+  { t: 4002, kind: 'param', id: 'mix', value: 60 },
+  { t: 5501, kind: 'param', id: 'damp', value: 13 },
 ];
 
 function renderAutomation(sampleRate: number, chunks: readonly number[]) {
   const replies: DeviceToShell[] = [];
   const core = createDeviceCore(definition, reply => replies.push(reply));
   core.handle({ type: 'configure', sampleRate, blockFrames: 512, encoding: 'f32' });
-  core.handle({ type: 'state.set', state: { params: { size: 62, damp: 45, pre: 14, mix: 100, width: 100 } } });
+  core.handle({ type: 'state.set', state: { params: { size: 62, damp: 45, pre: 2, mix: 100, width: 100 } } });
   const output = new Float32Array(automationInput.length);
   let t0 = 0;
   let chunk = 0;
@@ -95,7 +97,8 @@ describe('fx-reverb', () => {
   it.each([44100, 48000, 96000])('keeps exact automated PCM across render boundaries at %d Hz', sampleRate => {
     const contiguous = renderAutomation(sampleRate, [automationFrames]);
     const segmented = renderAutomation(sampleRate, [1, 17, 199, 512, 3, 683, 64]);
-    expect(contiguous.some(sample => Math.abs(sample) > 0.1)).toBe(true);
+    expect(contiguous.subarray(0, 4001 * 2).some(sample => Math.abs(sample) > 0.001)).toBe(true);
+    expect(contiguous.subarray(6000 * 2).some(sample => Math.abs(sample) > 0.1)).toBe(true);
     expect(new Uint32Array(segmented.buffer)).toEqual(new Uint32Array(contiguous.buffer));
   });
 });
