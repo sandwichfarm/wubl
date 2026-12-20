@@ -37,7 +37,7 @@ The median paired CPU change was −13.1%. The table shows medians across the th
 
 Every run used the same 128-frame simulated callback. The callback column describes sampled interval maxima. Cumulative over-budget counts stayed at zero during the measured playback. The slight difference in block totals comes from the actual elapsed intervals. All twelve 6,329,848-byte WAVs had SHA-256 `40174f524ad4e5844997fba872e9a626e65d0e1fd44f5221258533a91b1bb2ce`.
 
-A separate intentional 100 ms renderer stall still starved the mixer. Under the 40 ms lock the median rose from 152 to 168 starved track quanta. For 50 ms stalls the median fell from 32 to 13. With adaptive buffering the 100 ms stall produced a median of 160 on both versions, and the horizon observed half a second later was 150 → 50 ms. These fault trials ran after the capacity measurements.
+A separate intentional 100 ms renderer stall still starved the mixer. Under the 40 ms lock the median rose from 152 to 168 starved track quanta. For 50 ms stalls the median fell from 32 to 13. With adaptive buffering the 100 ms stall produced a median of 160 on both versions, and the horizon observed half a second later was 150 → 50 ms. These fault trials ran after the capacity measurements. A [follow-up test](../performance/109/live.md#desktop-stall-timing) varied the clock phase over six matched pairs. Across 72 locked 100 ms interruptions per build the median was 168 on both, with p95 of 176.
 
 ## Original CoreAudio study
 

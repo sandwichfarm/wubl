@@ -57,3 +57,22 @@ These are deliberate interruptions in separate playback periods. Counts are medi
 | Full Chromium | 0 → 0 | 41 → 10 | 206 → 169 | 201 → 180 | 150 → 50 |
 | Desktop | 0 → 0 | 32 → 13 | 152 → 168 | 160 → 160 | 150 → 50 |
 | Desktop repeat | 0 → 0 | 22 → 19 | 160 → 168 | 160 → 160 | 150 → 50 |
+
+### Desktop stall timing
+
+The higher count after the first locked 100 ms pause led to a [separate phase test](../../../tests/bench/sweep/README.md#separate-renderer-stalls-from-normal-playback) with the same 16-module song. Six process pairs received 24 interruptions per process at a fixed 40 ms horizon. The harness varied the delay from the latest audio clock before blocking the renderer and waited 500 ms for recovery. Each row contains 18 interruptions per build. Clock age is the median observed delay. It can differ from the requested offset when the renderer has work queued.
+
+| Pause ms | Requested offset ms | Clock age ms | Median XRUNs | p95 XRUNs | Median late PCM at helper |
+|---:|---:|---:|---:|---:|---:|
+| 50 | 0 | 0.1 → 0.1 | 38.0 → 34.5 | 44 → 41 | 14.0 → 11.5 |
+| 50 | 3 | 3.9 → 3.6 | 11.0 → 10.0 | 16 → 15 | 8.0 → 8.0 |
+| 50 | 6 | 6.9 → 7.0 | 21.5 → 21.0 | 31 → 25 | 8.0 → 8.0 |
+| 50 | 9 | 9.7 → 9.8 | 35.0 → 31.5 | 39 → 37 | 14.0 → 10.0 |
+| 100 | 0 | 0.1 → 0.1 | 176.0 → 176.0 | 184 → 184 | 16.0 → 16.0 |
+| 100 | 3 | 3.9 → 3.6 | 152.0 → 152.0 | 160 → 160 | 8.0 → 8.0 |
+| 100 | 6 | 7.2 → 7.0 | 168.0 → 160.0 | 168 → 168 | 8.0 → 8.0 |
+| 100 | 9 | 9.8 → 9.7 | 176.0 → 176.0 | 176 → 176 | 8.0 → 8.0 |
+
+Across the 72 long pauses per build, the median was **168 → 168 XRUNs**, with p95 of 176 on both. The 152 and 168 readings in the first comparison lie within the observed variation across clock phases. For 50 ms pauses the median fell from 31 to 25.5. The helper received 761 → 686 late blocks after 50 ms pauses and 744 → 752 after 100 ms pauses.
+
+The [twelve records](runs/stalls.jsonl.gz) show the same 2,560-frame target lead and 16 streaming devices at every interruption. Across the entire test, including recovery, the scheduler skipped 465 → 462 blocks. The renderer counted 1,694 → 1,682 late PCM replies. All 119,216 → 119,232 requested module replies arrived once. There were no native callback overruns. Each build issued 72 quiet commands during recovery, with no masked clock observations. These forced failures are excluded from the clean-playback comparisons.
