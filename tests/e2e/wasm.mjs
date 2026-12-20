@@ -7,8 +7,20 @@ import { bassline, openStudio, streaming, withStudio } from '../bench/wasm-studi
 
 await withStudio(async (browser, origin) => {
   const { page, check } = await openStudio(browser, origin, { deviceScaleFactor: 2 });
-  assert(await page.evaluate(async () => !!(await window.__wubl.moduleBytes('acid-wasm'))?.wasm),
-    'Missing WASM module. Run pnpm build:wasm first.');
+  // Workbench receives an untrusted source object. Only the bundled pin may
+  // authorize a probe. Neither path should leave a hidden module behind.
+  const probes = await page.evaluate(async () => {
+    const s = window.__wubl;
+    const src = await s.moduleBytes('acid-wasm');
+    if (!src?.wasm) throw new Error('Missing WASM module. Run pnpm build:wasm first.');
+    const bad = await s.studio.probeSource({ ...src, hash: '0'.repeat(64) });
+    const good = await s.studio.probeSource(src, { exercise: true });
+    return { bad, ok: good.ok, peak: good.peak, reason: good.reason };
+  });
+  assert.equal(probes.bad.ok, false, 'Workbench accepted an untrusted pin');
+  assert.match(probes.bad.reason, /pin/i);
+  assert(probes.ok && probes.peak > 0.01, probes.reason || 'empty probe');
+  assert.equal(await page.locator('#frames [data-instance^="probe"]').count(), 0);
   const shots = process.env.WUBL_WASM_SHOTS;
   if (shots) mkdirSync(shots, { recursive: true });
 
