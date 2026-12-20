@@ -1,0 +1,45 @@
+# CPU, allocations and callback timing
+
+Use the [profiling commands](method.md#commands) separately from the capacity sweep. Each comparison uses three trials per build at a locked 40 ms horizon. The CPU test requested 1.15 seconds and the measured windows lasted 1.20 to 1.22 seconds. The browser callback test uses seven seconds. Main precedes the arrow and the candidate follows it. The measurements cover the same songs, audio settings and machine as the [unprofiled trials](README.md).
+
+## Thread costs
+
+Each timing column is **milliseconds of CPU time per second**, taken from Chromium trace events with thread timestamps. Style, layout and paint are combined in the style column. That and garbage collection are parts of the main renderer's time. A dash means the trace did not supply the measurement. Chrome tracing changes performance, so none of these trials qualify a module count.
+
+| Host | Modules | Main | Other renderers¹ | Workers | Worklet | Style and paint | GC | MiB/s |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Headless | 16 | 195.0 → 169.8 | — | — | 14.8 → 14.0 | 4.0 → 4.8 | 2.6 → 1.8 | 109.7 → 74.1 |
+| Headless | 64 | 744.0 → 590.1 | — | — | 31.8 → 30.2 | 6.7 → 8.0 | 9.7 → 5.0 | 435.5 → 288.4 |
+| Chromium | 16 | 118.8 → 98.9 | 127.7 → 107.0 | — | 15.2 → 14.9 | 3.8 → 4.2 | 3.1 → 0.5 | 26.1 → 6.0 |
+| Chromium | 64 | 298.5 → 264.0 | 491.2 → 438.1 | — | 31.0 → 31.0 | 6.6 → 7.5 | 5.1 → 4.5 | 99.9 → 19.5 |
+| Desktop | 16 | 143.4 → 117.7 | 134.0 → 112.8 | — | — | 4.6 → 5.4 | 2.6 → 2.2 | 28.0 → 5.6 |
+| Desktop | 64 | 428.6 → 338.6 | 543.2 → 452.8 | — | — | 7.9 → 10.4 | 7.2 → 4.6 | 103.2 → 19.6 |
+
+¹ Other renderers include isolated frame work where reported. Chromium's headless shell can run frame work on the page thread. These columns cover traced activity and exclude tasks on unobserved threads. Process CPU and resident memory use the separate process-tree sampler.
+
+MiB/s is estimated from sampled page-target JavaScript allocations at a 32 KiB interval. The sampler requests objects collected during the window. DevTools does not confirm that all such objects were included. The allocation sampler cannot see every separate renderer. Compare the same host and workload. GC time measures time spent in the reported main-thread events and does not include work on GC helper threads.
+
+All 36 traces were usable. At 64 modules the measured main-thread time fell by 21% in the headless shell, 12% in full Chromium and 21% on the packaged desktop. These are ratios of medians. Worker time is unavailable in these default-route samples. The main and other renderer columns can be compared within a host. They cannot be treated as whole-process CPU.
+
+The drop in sampled allocation was largest where Chromium ran the instruments in a separate renderer. In that case the allocation sample describes the host page. The headless shell also showed a reduction, from 435.5 to 288.4 MiB/s at 64 modules. The main-thread GC estimate at that point fell from 9.7 to 5.0 ms/s. Style, layout and paint took **more** time in all six comparisons, by 0.4 to 2.5 ms/s. The trace is short, and the gain in overall main-thread CPU does not imply a reduction in every category. The [editor tests](isolated.md) measure specific interactions separately.
+
+[Thread trace summaries](runs/profile.jsonl.gz) retain sample duration, process CPU, memory, roles, thread timing, sample counts, errors and trace limits. Incomplete traces do not contribute rates.
+
+## Browser audio callbacks
+
+The [callback probe](../../../tests/bench/sweep/output-trace.mjs) measures wall time inside Chromium's audio graph and output callbacks. One output callback can contain several graph quanta. These are median per-trial p99 durations and total crossings of the corresponding frame budget across complete observations. Output and graph crossings can describe the same interruption. Browser underrun events come from playback statistics where available.
+
+| Host | Modules | Graph p99 µs | Graph > budget | Output p99 µs | Output > budget | Browser underruns | Observed clean |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Headless | 16 | 63 → 66 | 0 → 0 | 118 → 121 | 0 → 0 | 0 → 0 | 3/3 → 3/3 |
+| Headless | 64 | 80 → 78 | 0 → 0 | 152 → 171 | 0 → 0 | 0 → 0 | 3/3 → 3/3 |
+| Headless | 96 | 75 → 84 | 0 → 0 | 155 → 169 | 0 → 0 | 0 → 0 | 3/3 → 3/3 |
+| Chromium | 16 | 62 → 64 | 0 → 0 | 132 → 129 | 0 → 0 | 0 → 0 | 3/3 → 3/3 |
+| Chromium | 64 | 86 → 86 | 0 → 0 | 164 → 166 | 0 → 0 | 0 → 0 | 3/3 → 3/3 |
+| Chromium | 96 | 92 → 96 | 0 → 0 | 172 → 182 | 0 → 0 | 0 → 0 | 3/3 → 3/3 |
+
+All 36 callback traces were complete. None of the 96,913 graph quanta or 44,464 output calls exceeded its budget. The maximum measured durations were 1,373 µs for a 128-frame quantum and 3,100 µs for a 279-frame output call. Their budgets were 2,667 and 5,813 µs respectively.
+
+An on-time callback can still receive late PCM or have no signal to mix. At 96 modules the headless main build recorded 68,822 steady XRUNs across 11 affected seconds and 33,299 late PCM replies. Full Chromium recorded one more XRUN. The candidate had zero steady XRUNs and zero late PCM replies in these traces. Headless startup at 96 still recorded 131 XRUNs across the three candidate runs, down from 5,629. Full Chromium recorded 214 on main and zero on the candidate during startup at 96. Browser underrun events alone would have missed all of these failures.
+
+[Callback records](runs/callbacks.jsonl.gz) include coverage and per-phase data. Muted web playback and the simulated desktop clock do not measure the latency of a physical sound device.
