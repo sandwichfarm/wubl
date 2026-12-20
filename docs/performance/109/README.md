@@ -12,7 +12,7 @@ An isolated 64-ring native mix took 65% less time at 48 kHz. All 105 mixer compa
 
 ## Using the controls
 
-The status bar opens a live report with track costs, the reply deadline margin and a suggested freeze. The following captures show the same arrangement before and after the change. The measurements in a screenshot describe that instant.
+The status bar opens a live report with track costs, the reply deadline margin and a suggested freeze. The following captures show the same arrangement before and after the change. The screenshots show [the measured application](https://github.com/sandwichfarm/wubl/commit/4079d8de872c28fd04eec972f9963274429536a6). Each panel describes the instant of capture.
 
 <details>
 <summary>Before</summary>
@@ -23,8 +23,8 @@ The status bar opens a live report with track costs, the reply deadline margin a
 
 ![The same arrangement with the LOAD panel open](screens/web-studio.png)
 
-| Normal playback | Under pressure | Native callback warning |
+| Normal playback | Under pressure | Native callback timing |
 |---|---|---|
-| ![Web playback with positive headroom](screens/web-load.png) | ![Fourfold page slowdown with a locked horizon, a negative deadline margin and a 15 fps display target](screens/pressure-load.png) | ![Packaged desktop showing a callback overrun since engine startup](screens/native-load.png) |
+| ![Web playback with positive headroom](screens/web-load.png) | ![Fourfold page slowdown with a locked horizon, 1.3 ms of deadline margin and a 15 fps display target](screens/pressure-load.png) | ![Packaged desktop showing callback p99 of 0.10 ms on the simulated clock](screens/native-load.png) |
 
 See the [user and agent controls](decisions.md) for quality, freeze, projection and calibration behavior.
