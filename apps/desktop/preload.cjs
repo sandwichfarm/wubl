@@ -2,7 +2,16 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 if (process.isMainFrame) {
   let subscribed = false;
+  const dsp = process.argv.includes('--wubl-dsp=sync') ? 'sync'
+    : process.argv.includes('--wubl-dsp=pool') ? 'pool' : null;
+  window.addEventListener('message', e => {
+    if (e.isTrusted && e.source === window && e.origin === window.location.origin &&
+        e.data?.type === 'wubl.mixer.attach' && e.ports.length === 1) {
+      ipcRenderer.postMessage('audio:mixer-port', null, [e.ports[0]]);
+    }
+  });
   contextBridge.exposeInMainWorld('wublAudio', {
+    dsp,
     /** `output`: the kept output device's id, or null for the system default. */
     start(receive, output = null) {
       if (subscribed) throw new Error('Audio already started');
