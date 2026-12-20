@@ -17,6 +17,7 @@ import { acceptReport, barBeat, PerformanceLog, type KeptEntry } from './reports
 import { audioBackend, SAMPLE_RATE, BLOCK, MAX_LISTEN_SECONDS, type AudioEvent } from './backend.ts';
 import type { OutputInfo, SoundDevices } from './output.ts';
 import { BUNDLED_DEVICES, HOST_PEER_HASH } from '../generated/devices.ts';
+import { mountProbe } from './probe-mount.ts';
 import { QuietPeriods } from './quiet.ts';
 import type { Driver } from '../bench/driver.ts';
 import { addressRelays } from '../nostr/address-relays.ts';
@@ -1397,43 +1398,16 @@ export class Studio {
     | { ok: true; hello: Hello; enc: Encoding; inbox: Record<string, unknown>[]; reports: unknown[]; send(m: unknown): void; waitFor(pred: (m: Record<string, unknown>) => boolean, deadline: number): Promise<Record<string, unknown> | null>; fault(): string | null; close(): void }
     | { ok: false; reason: string; hello?: Hello }
   > {
-    // Workbench callers supply bytes to inspect. Only the trusted build
-    // registry can authorize a local WASM pin, including for probes.
-    let hash = src.hash;
-    if ('wasm' in src) {
-      const pin = BUNDLED_DEVICES.find(d => d.id === src.address && 'wasm' in d)?.hash;
-      if (!pin || hash !== pin) return { ok: false, reason: 'WASM artifact is not pinned in this build' };
-      hash = pin;
-    }
-    const id = newId('probe');
     const helloDeadline = performance.now() + PROBE_HELLO_MS;
-    let done = false;
-    let handle: DeviceHandle | null = null;
+    const mounted = await mountProbe(this.host, this.frameContainer, src, PROBE_HELLO_MS);
+    if (!mounted.ok) return mounted;
+    const h = mounted.handle;
+    const close = () => h.close();
     const inbox: Record<string, unknown>[] = [];
     const reports: unknown[] = [];
     const wakers = new Set<() => void>();
     const wake = () => { for (const w of [...wakers]) w(); };
     let closedReason: string | null = null;
-    let mountError: string | undefined;
-    const mounting = this.host.mount(id, 'wasm' in src ? src.wasm : src.html, { title: src.title, hash, timeoutMs: PROBE_HELLO_MS }).then(
-      (h) => {
-        if (done) { h.close(); return null; }
-        handle = h;
-        return h;
-      },
-      (error) => { mountError = error instanceof Error ? error.message : String(error); return null; },
-    );
-    // The frame is appended synchronously by mount: keep it out of sight.
-    const frame = this.frameContainer.querySelector<HTMLElement>(`[data-instance="${id}"]`);
-    if (frame) {
-      frame.inert = true;
-      frame.style.cssText = 'position:absolute;left:-10000px;top:0;width:1px;height:1px;border:0;visibility:hidden;pointer-events:none';
-    }
-    const close = () => {
-      done = true;
-      (handle as DeviceHandle | null)?.close();
-      if (!handle) this.frameContainer.querySelector(`[data-instance="${id}"]`)?.remove();
-    };
     const fault = () => {
       const f = inbox.find((m) => m.type === 'fault');
       return f ? `fault: ${String(f.message ?? 'device fault')}` : closedReason !== null ? `closed: ${closedReason}` : null;
@@ -1449,8 +1423,6 @@ export class Studio {
         await new Promise<void>((r) => { const w = () => { wakers.delete(w); r(); }; wakers.add(w); setTimeout(w, left); });
       }
     };
-    const h = await Promise.race([mounting, sleep(PROBE_HELLO_MS).then(() => null)]);
-    if (!h) { close(); return { ok: false, reason: mountError ?? 'no handshake in 8 s' }; }
     h.onClosed((r) => { closedReason = r; wake(); });
     h.onMessage((p) => {
       if (typeof p !== 'object' || p === null) return;
@@ -1545,13 +1517,15 @@ export class Studio {
     this.devices.set(ref.id, s);
     this.emit();
     handle.onClosed((reason) => { if (this.devices.get(ref.id) === s) this.stopDevice(s, `channel closed: ${reason}`); });
-    handle.onMessage((payload) => this.onDeviceMessage(s, ref, payload));
+    handle.onMessage((payload) => {
+      // A retained close can arrive before the first buffered reply.
+      if (s.info.status !== 'stopped') this.onDeviceMessage(s, ref, payload);
+    });
     // A device that never says hello is stopped rather than left handshaking.
     setTimeout(() => { if (this.devices.get(ref.id) === s && !s.info.hello) this.stopDevice(s, 'no hello within 8 s'); }, 8000);
   }
 
   private onDeviceMessage(s: Session, ref: DeviceRef, payload: unknown): void {
-    if (s.info.status === 'stopped') return;
     if (typeof payload !== 'object' || payload === null) return;
     const m = payload as Record<string, unknown>;
     switch (m.type) {

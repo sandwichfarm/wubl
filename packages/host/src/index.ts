@@ -247,20 +247,21 @@ export class DeviceHost {
     const hash = opts.hash ?? (typeof artifact === 'string' ? await sha256Hex(artifact) : undefined);
     if (!hash) throw new Error('Missing bundled module hash');
     const reqId = `open-${++this.seq}`;
-    let failure: Error | undefined;
-    let route: Route | undefined;
+    // Failures can arrive before admission, during channel open or after
+    // the route starts delivering messages.
+    const session: { failure?: Error; route?: Route } = {};
     const fail = (err: Error) => {
-      failure = err;
+      session.failure = err;
       this.pending.get(reqId)?.reject(err);
-      route?.retire(err.message);
+      session.route?.retire(err.message);
     };
     const guest = typeof artifact === 'string'
       ? await this.mountWeb(instanceId, artifact, hash, opts)
       : await this.mountWasm(instanceId, artifact, hash, opts, fail);
     const target = this.bridge.runtime.getIncEndpointId(guest.windowId);
-    if (failure || !target) {
+    if (session.failure || !target) {
       guest.close();
-      throw failure ?? new Error(`${opts.title}: endpoint unavailable`);
+      throw session.failure ?? new Error(`${opts.title}: endpoint unavailable`);
     }
     const sink = this.reserveSink();
     let port: MessagePort;
@@ -277,7 +278,7 @@ export class DeviceHost {
         }).catch(reject);
       });
       ({ port } = await sink.peer);
-      if (failure) throw failure;
+      if (session.failure) throw session.failure;
     } catch (error) {
       this.releaseSink(sink);
       guest.close();
@@ -287,11 +288,11 @@ export class DeviceHost {
       this.pending.delete(reqId);
     }
     let terminal: string | undefined;
-    route = {
+    const route: Route = {
       sink, target, buffer: [],
       retire: (reason) => {
         // A trap, peer close and Studio disposal may all retire the same guest.
-        if (!route || this.routes.get(channelId) !== route) return;
+        if (this.routes.get(channelId) !== route) return;
         this.routes.delete(channelId);
         route.buffer.length = 0;
         if (reason === undefined) port.postMessage({ type: 'inc.channel.close', channelId });
@@ -301,6 +302,7 @@ export class DeviceHost {
         if (terminal !== undefined) route.closed?.(terminal);
       },
     };
+    session.route = route;
     this.routes.set(channelId, route);
 
     return {
