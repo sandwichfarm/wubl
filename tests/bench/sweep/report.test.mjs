@@ -4,7 +4,7 @@ import {spawnSync} from 'node:child_process';
 import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {classification,matchingIssues,pairedEvidence,renderReport} from './report.mjs';
+import {classification,matchingIssues,pairedEvidence,renderReport,summarizeMetrics} from './report.mjs';
 
 const digest = n => n.toString(16).padStart(64,'0');
 const flags = {QUERY:'',WUBL_DSP:'',WUBL_SINK_WORKER:'',WUBL_RUNTIME_WORKER:'',WUBL_DSP_BUFFER:'',PROFILE:''};
@@ -190,6 +190,52 @@ test('report preserves failures, target boundaries, probe counters and unknown v
   assert.match(report,/headless-shell/); assert.match(report,/chromium/); assert.match(report,/device stopped/);
   assert.match(report,/\| 3 \| 7 \|/); assert.match(report,/drain counters/); assert.match(report,/silent tracks/); assert.match(report,/unverifiable/); assert.match(report,/failed/i);
   assert.doesNotMatch(report,/maximum\s+\d/i);
+});
+
+test('metrics retain separate verdicts and only summarize observed values',()=>{
+  const base=row('a',16,0,{reply:{n:4,median:2,p95:3,p99:6},cpu:{complete:true,pct:15},rssMiB:342,xruns:0});
+  const other={...base,trial:1,clean:false,cleanFromStart:false,reply:{n:4,median:4,p95:8,p99:13},
+    cpu:{complete:false,pct:100},rssMiB:509,xruns:1};
+  const [result]=summarizeMetrics([base,other,{...base,trial:2,failed:true}]);
+  assert.deepEqual(result.trials.map(t=>t.steady),['clean','dirty','failed']);
+  assert.deepEqual(result.metrics.replyP50Ms,{n:2,median:3,min:2,max:4});
+  assert.equal(result.metrics.replyP99Ms.median,9.5);
+  assert.equal(result.metrics.xruns.max,1);
+  assert.equal(result.metrics.rssMiB.n,1);
+  assert.equal(result.metrics.totalCpuPct.median,15);
+  assert.deepEqual(result.metrics.workerMsPerSec,{n:0,median:null});
+});
+
+test('trace metrics require full coverage and distinguish unavailable worker CPU from zero',()=>{
+  const threads=[{role:'main-renderer',cpuMsPerSec:435,cpuCategoriesMsPerSec:{gc:6,style:1,layout:2,paint:0}},
+    {role:'worker',cpuMsPerSec:3},{role:'worker',cpuMsPerSec:1},{role:'audio-worklet',cpuMsPerSec:0}];
+  const sample=(trial,partial)=>row('a',64,trial,{experiment:{...flags,PROFILE:'1'},
+    profile:{trace:{threads,partial},allocations:{sampledBytesPerSec:2*1048576},errors:[]}});
+  const [result]=summarizeMetrics([sample(0,false),sample(1,true)]);
+  assert.deepEqual(result.metrics.workerMsPerSec,{n:1,median:4,min:4,max:4});
+  assert.equal(result.metrics.audioWorkletMsPerSec.median,0);
+  assert.equal(result.metrics.mainGcMsPerSec.median,6);
+  assert.equal(result.metrics.styleLayoutPaintMsPerSec.median,3);
+  assert.equal(result.metrics.sampledMiBPerSec.median,2);
+  assert.equal(result.metrics.tracedMainMsPerSec.median,435);
+});
+
+test('the scan chart displays each outcome and rejects duplicate trials',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'wubl-chart-'));
+  try {
+    const file=join(dir,'scan.jsonl');
+    const edits=[{}, {cleanFromStart:false}, {clean:false,cleanFromStart:false}, {failed:true}];
+    const records=edits.map((extra,i)=>row(i===3?'baseline':'feature',16,i%3+1,{secs:10,...extra}));
+    writeFileSync(file,records.map(r=>JSON.stringify(r)).join('\n'));
+    const draw=(...files)=>spawnSync(process.execPath,['tests/bench/sweep/chart.mjs',...files],{encoding:'utf8'});
+    const svg=draw(file);
+    assert.equal(svg.status,0,svg.stderr);
+    const marks=[...svg.stdout.matchAll(/<use href="#(\w+)"/g)].map(m=>m[1]).slice(5);
+    assert.equal(marks.length,864);
+    for(const id of ['start','steady','miss','invalid']) assert.equal(marks.filter(x=>x===id).length,1);
+    assert.equal(marks.filter(x=>x==='unknown').length,860);
+    assert.match(draw(file,file).stderr,/Duplicate trial/);
+  } finally { rmSync(dir,{recursive:true,force:true}); }
 });
 
 test('CLI reports malformed JSON with file and line',()=>{

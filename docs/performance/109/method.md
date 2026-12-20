@@ -2,13 +2,13 @@
 
 Use the [matched build guide](../../../tests/bench/sweep/README.md) to create the two builds. Run the new harness on both. The baseline uses [9442e80](https://github.com/sandwichfarm/wubl/commit/9442e803b1b7b071d1c3c1cadf700a9481d9b35e) and a [telemetry-only patch](../../../tests/bench/sweep/native-counters-9442e80.patch) for the packaged helper. The patch counts callback overruns between coalesced reports. Web uses the unchanged baseline build. The candidate uses the released Kehto packages. See [the results](README.md) for the exact builds and measurements.
 
-The application in [44bc751](https://github.com/sandwichfarm/wubl/commit/44bc751bca969c8eca4ae02ee7df3df18cdaba26) has the same source as the measured playback build. These identifiers use the harness's SHA-256 over the served distribution tree or the packaged helper file. Later reporting and documentation commits leave the application code unchanged.
+The application in [4079d8d](https://github.com/sandwichfarm/wubl/commit/4079d8de872c28fd04eec972f9963274429536a6) has the same source as the measured playback build. These identifiers use the harness's SHA-256 over the served distribution tree or the packaged helper file. Later reporting and documentation commits leave the application code unchanged.
 
 | Artifact | SHA-256 |
 |---|---|
 | Main studio | `bb13c1eaf86a44bff36d6b59a45b0c0582ca394613b8aa36f76fbf71fd074617` |
-| Candidate studio | `9c10ee9fcf97ccb2fe6b98d30df3cb402daa69b4553cd4d99326f3662de32ff4` |
-| Separate #572 studio | `717c8ae4dfcb2e84a625bc32151ca2d732b1cd20415783eec3b091a617985ba1` |
+| Candidate studio | `aaba4e10ca1b34d452515123ec431569f1f8b491e096abe40651182a2295838f` |
+| Separate #572 studio | `c9411efbb0beab6dda7e5ff63065473fdf3a70f1f8cefa68dbe1486e166d6f44` |
 | Main helper with counters | `dfa59beb0f21a81ac92b24ec66c14c912269f879dd1aac016b4c168ddb329d91` |
 | Candidate helper | `b67ce88b3baf0dae42b11f03820c18b27eef9ee807da9034408af20a96429e76` |
 
@@ -22,7 +22,7 @@ The workstation was in use. The harness samples ambient CPU separately. It alter
 
 The dense sweep starts at LIFT 2 in “late tram home”, with eight tracks and sixteen modules. Copy the original tracks in order as long as a whole track fits. Then add inserts up to the requested module count. The older 32-track limit starts adding inserts above 64 modules. The current 64-track limit can accommodate more instruments, so the two layouts have separate results. The reference workload uses Poly and Saturate throughout. A third workload switches MIX and ARRANGE every 250 ms and exercises live input, two sidechains, sends, a reverb return, the master chain and two WAV exports.
 
-- **From play** includes the first two seconds. **Steady** starts after them and includes a 250 ms drain check. Trial durations in the sweep describe the requested steady window. Exact elapsed time, sample counts and clock observations are in each row.
+- **From Play** includes the first two seconds. The sweep waits for the mixer's loading grace period to expire naturally. Each measurement records the counter state at entry and counts masked clocks and quiet commands until exit. A window with an unobserved counter cannot be declared clean. **Steady** starts after them and includes a 250 ms drain check. Trial durations in the sweep describe the requested steady window. Exact elapsed time, sample counts and clock observations are in each row.
 - A clean result requires all devices streaming, the requested clock mode, expected render and reply counts, non-silent note tracks, no skipped, missing or late PCM and no XRUN, lost-block or drain increments. Native also needs complete callback timing and zero late, dropped, lost or over-budget callbacks. Web counts output underruns when the browser exposes them. A separate trace checks web callback budgets. A trace can change timing and cannot qualify a capacity result.
 - One XRUN is one starved track quantum. Multiple tracks can starve at the same time. Affected seconds count one-second buckets in which the counter rose. Late PCM replies, completely missing module replies, work skipped by the scheduler and native late block arrivals have separate counts.
 - The horizon is the requested lead above one DSP block. The manual setting is 40 ms. Adaptive playback starts there and can change. Check the observed horizon before comparing XRUNs. All throughput trials leave adaptive quality off. The onset probe estimates the delay from the studio note call to the first non-silent frame at a track tap. This excludes the physical audio path.
@@ -55,7 +55,72 @@ TARGETS=shell,chromium THROTTLES=1 MODES=lock \
   node tests/bench/sweep/compare.mjs "$a" "$b" "$dir/callbacks.jsonl"
 ```
 
-For finer steps around a threshold, set `TRIAL_START=4` and choose the desired counts, duration, target, slowdown and horizon. Include all the corresponding files in the same `capacity.mjs` invocation. Use the same song layout within each comparison.
+The first finer sweep uses three 15-second trials per point at the same 64-track limit. Include every file in the same capacity assessment. When the highest clean and the first higher repeatedly dirty count have different qualifying durations, report them separately.
+
+```sh
+for rate in 1 2 4
+do
+  case "$rate" in
+    1) counts=72,88,104 ;;
+    2) counts=24,40 ;;
+    4) counts=20 ;;
+  esac
+  TARGETS=shell,chromium,desktop THROTTLES="$rate" MODES=lock,adaptive \
+    COUNTS="$counts" TRIAL_START=4 TRIALS=3 SECS=15 \
+    node tests/bench/sweep/compare.mjs "$a" "$b" "$dir/finer.jsonl"
+done
+node tests/bench/sweep/capacity.mjs --from-start "$dir/dense.jsonl" "$dir/finer.jsonl"
+node tests/bench/sweep/report.mjs --metrics "$dir/dense.jsonl" "$dir/finer.jsonl" > "$dir/metrics.json"
+```
+
+The editor workload has two starts. The immediate test presses Play as soon as the last device is ready. Some startup starvation can be masked while the mixer loads, so an otherwise clean but unobserved start is unknown. The settled test waits for open counters. Both report the measured audio window and the drain separately from the startup interval. Editor timings span a switch and two animation frame callbacks. A finite timing proves completion. The reported delays describe responsiveness. The live input check uses signal at the track, vocoders, return and master. The offline check disables live capture, then requires two equal exports of the same song.
+
+### Matched editor and onset trials
+
+Use the following loop for the 29-second edit stress test and the live note probe. These are separate workloads. The same script can be run for each of the three targets. Pick one value for `platform` at a time. Use a fresh directory per repeat of this study. A trial reporting a dropout can return nonzero. Retain the trial and check that every expected result was recorded.
+
+```sh
+platform=shell  # shell, chromium or desktop
+wubl_live_trial() (
+  export ARM="$1" TRIAL="$2" MODE="$3" WUBL_TEST_CLOCK=1 WUBL_BENCH_HARDWARE=0
+  unset CHANNEL TARGET WUBL_BENCH_DIR QUERY WUBL_SINK_WORKER WUBL_RUNTIME_WORKER
+  if [ "$ARM" = baseline ]; then
+    export DIST="$a"
+    bundle="$BASELINE_PACKAGE"
+  else
+    export DIST="$b"
+    bundle="$FEATURE_PACKAGE"
+  fi
+  case "$platform" in
+    shell) ;;
+    chromium) export CHANNEL=chromium ;;
+    desktop) export TARGET=desktop WUBL_BENCH_DIR="$bundle" ;;
+    *) return 2 ;;
+  esac
+  for modules in 32 64
+  do
+    WORKLOAD_MODULES="$modules" WORKLOAD_START=immediate DURATION_SEC=29 \
+      OUT="$dir/editors.jsonl" pnpm bench:workload
+  done
+  HORIZON="$MODE" MODE=control WARMUP_MS=14000 PROBES=12 TRIALS=1 TRIAL_START="$TRIAL" \
+    OUT="$dir/notes.jsonl" pnpm bench:sink
+)
+for trial in 1 2 3
+do
+  for mode in lock adaptive
+  do
+    if [ "$trial" = 2 ]; then
+      wubl_live_trial feature "$trial" "$mode"
+      wubl_live_trial baseline "$trial" "$mode"
+    else
+      wubl_live_trial baseline "$trial" "$mode"
+      wubl_live_trial feature "$trial" "$mode"
+    fi
+  done
+done
+```
+
+For the five-minute workload, run only the `bench:workload` line on each build with `WORKLOAD_START=settled WORKLOAD_MODULES=32 MODE=adaptive DURATION_SEC=300`. For the settled routing comparison, use `WORKLOAD_START=settled WORKLOAD_MODULES=32 MODE=lock DURATION_SEC=22`, three trials and the switches below. Keep `?starter` on web and append the placement flags with `&`. Rotate the first arm across trials. Use the same signed bundle and served distribution for both placements of a given build.
 
 ### Routing experiments
 

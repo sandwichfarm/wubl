@@ -28,14 +28,20 @@ Native meter reports can be coalesced. The unmodified baseline exposes the large
 ## Find the limit
 
 ```sh
-TARGETS=shell,chromium,desktop THROTTLES=1,2,4 SECS=10 MODES=lock,adaptive \
+TARGETS=shell,chromium,desktop THROTTLES=1,2,4 SECS=10 TRIALS=3 MODES=lock,adaptive \
   node tests/bench/sweep/compare.mjs "$a" "$b" test-results/sweep/scan.jsonl
-TARGETS=shell THROTTLES=1 COUNTS=64,68,72,76,80 MODES=lock TRIAL_START=2 TRIALS=3 SECS=15 \
+TARGETS=shell THROTTLES=1 COUNTS=64,68,72,76,80 MODES=lock TRIAL_START=4 TRIALS=3 SECS=15 \
   node tests/bench/sweep/compare.mjs "$a" "$b" test-results/sweep/threshold.jsonl
 node tests/bench/sweep/report.mjs test-results/sweep/threshold.jsonl
+node tests/bench/sweep/report.mjs --metrics test-results/sweep/scan.jsonl > test-results/sweep/metrics.json
+node tests/bench/sweep/chart.mjs test-results/sweep/scan.jsonl > test-results/sweep/scan.svg
 node tests/bench/sweep/capacity.mjs test-results/sweep/scan.jsonl test-results/sweep/threshold.jsonl
 node tests/bench/sweep/capacity.mjs --from-start test-results/sweep/scan.jsonl test-results/sweep/threshold.jsonl
 ```
+
+The `--metrics` JSON groups by artifact, driver, runtime, experiment, song, count, duration and playback settings. Each metric includes its finite sample count, median across trials and observed range. Read the steady and from-Play verdicts alongside them. The descriptive metrics include dirty trials and exclude failed runs. They do not qualify a capacity point. A field with no measurements has a null median, including worker CPU without trace timestamps. CPU and resident memory require complete process samples. Use separate files for the profile runs when examining allocation, thread time and garbage collection.
+
+The SVG chart displays individual trials from the 10-second, 64-track dense scan in the fixed 16-module increments. The left, middle and right symbols in a cell are trials 1, 2 and 3. Missing observations appear as gray squares. Keep the finer comparisons separate from that chart.
 
 The scan uses 16 through 128 modules in steps of 16. Repeat near each observed knee with at least three paired trials at the lower and upper counts. Use `TRIAL_START` to append distinct trials. A steady clean result requires every device streaming, full receipts, no late PCM, skipped or missing work, lost or starved audio, quality reduction or counter changes during the drain. The two-second startup window is reported separately. Pass `--from-start` to the capacity command to include it in both bounds. Both reports accept multiple `.jsonl` or `.jsonl.gz` files. Check the actual locked or adaptive horizon and estimated live latency before interpreting capacity. A clean run at a higher horizon pays for that buffering. A stopped device, failed launch, timeout or mismatched layout is retained as a failure. The comparison process returns a nonzero exit status for invalid trials. Report the highest **tested** fully clean count and the next tested failure alongside exceptional runs. Do not extrapolate a ceiling from one sample or from missing telemetry.
 

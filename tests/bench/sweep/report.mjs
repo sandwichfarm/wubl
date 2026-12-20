@@ -1,4 +1,5 @@
 // Summarize sweep JSONL without mixing configurations or discarding failures.
+import { metricSummary } from './metrics.mjs';
 import { readInputs } from './read-results.mjs';
 import { pathToFileURL } from 'node:url';
 import { nativeTimingStatus } from './native-timing.mjs';
@@ -244,6 +245,26 @@ export function pairInvalidations(rows) {
   return out;
 }
 
+function descriptiveGroups(rows) {
+  const groups=new Map();
+  for(const r of rows) {
+    const k=key(r), id=JSON.stringify(k);
+    const group=groups.get(id) ?? {key:k,rows:[]};
+    group.rows.push(r);
+    groups.set(id,group);
+  }
+  return [...groups.values()].sort((a,b)=>JSON.stringify(a.key).localeCompare(JSON.stringify(b.key),undefined,{numeric:true}));
+}
+
+export function summarizeMetrics(rows) {
+  return descriptiveGroups(rows).map(({key:k,rows:group})=>{
+    const [arm,target,channel,throttle,trackLimit,layout,mode,seconds,N,tracks,layoutHash,buildHash,nativeBuildHash,helperHash,version,config]=k;
+    return {arm,target,channel,throttle,trackLimit,layout,mode,seconds,N,tracks,layoutHash,buildHash,nativeBuildHash,helperHash,version,config,
+      trials:group.map(r=>({trial:r.trial,steady:classification(r),fromPlay:classification(r,'cleanFromStart')})),
+      metrics:metricSummary(group.filter(r=>!failed(r)))};
+  });
+}
+
 export function renderReport(rows) {
   const lines=[
     'Status counts are clean / dirty / failed / unverifiable. Window and from-start classifications are separate.',
@@ -254,9 +275,7 @@ export function renderReport(rows) {
     '| arm | target | channel | slowdown | track limit | layout | mode | seconds | modules | tracks | layout hash | web hash | native hash | helper hash | version | driver, flags and runtime | trials | window C/D/F/U | from start C/D/F/U | startup XRUN | measured XRUN | bad seconds | native timing startup / steady / drain | drain counters | silent tracks | track peak min/max | late PCM | post-callback receipts | reply p99 ms | margin p5 ms | dispatch-clock margin p5 ms | main ms/s | max renderer ms/s | historical renderer ms/s (unverified) | CPU % |',
     '|' + Array(35).fill('---').join('|') + '|',
   ];
-  const groups=new Map();
-  for(const r of rows){const k=JSON.stringify(key(r)); const g=groups.get(k)??{key:key(r),rows:[]};g.rows.push(r);groups.set(k,g);}
-  for(const {key:k,rows:g} of [...groups.values()].sort((a,b)=>JSON.stringify(a.key).localeCompare(JSON.stringify(b.key),undefined,{numeric:true}))) {
+  for(const {key:k,rows:g} of descriptiveGroups(rows)) {
     const [arm,tgt,ch,slow,limit,layoutName,mode,seconds,N,tracks,layoutHash,webHash,nativeHash,helperHash,version,flags]=k;
     const measured=g.filter(r=>!failed(r));
     const trackPeaks=r=>{
@@ -298,8 +317,8 @@ export function renderReport(rows) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const files=process.argv.slice(2);
+    const args=process.argv.slice(2), files=args.filter(x=>x!=='--metrics');
     const rows=readInputs(files.length ? files : ['test-results/sweep/sweep.jsonl']);
-    process.stdout.write(renderReport(rows));
+    process.stdout.write(args.includes('--metrics') ? JSON.stringify(summarizeMetrics(rows))+'\n' : renderReport(rows));
   } catch(e) { console.error(String(e)); process.exitCode=1; }
 }
