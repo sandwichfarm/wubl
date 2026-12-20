@@ -98,7 +98,16 @@ function repeatedDurations(observations) {
   return [...durations.keys()].filter(seconds=>durations.get(seconds)>=3).sort((a,b)=>a-b);
 }
 
-function point(group, N, arms, globalIssues, {allowRoutingDifference, field}) {
+// Check all clocks, including startup and drain. The scheduler uses 10 ms
+// steps. The first step over 40 ms requests at least 2,912 lead frames.
+// On the native 512-frame clock a 40 ms request rounds up to 2,560.
+function withinForty(row) {
+  const p=row.clockProof, limit=p?.native ? 2560 : 2432;
+  return Number.isFinite(row.horizonMax) && row.horizonMax<=40 &&
+    ['startup','steady','drain'].every(k=>p?.phases?.[k]?.maxLead<=limit);
+}
+
+function point(group, N, arms, globalIssues, {allowRoutingDifference, field, within40, minSeconds}) {
   const rows=group.rows.filter(r=>r.N===N), pairs=pairsAt(rows,arms,allowRoutingDifference);
   const issues=[...globalIssues];
   const validLayouts=rows.filter(r=>matchingIssues(r).length===0);
@@ -114,9 +123,11 @@ function point(group, N, arms, globalIssues, {allowRoutingDifference, field}) {
     const clean=matches.filter(m=>m.status==='clean'), dirty=matches.filter(m=>m.status==='dirty');
     // Every recorded outcome matters, even a failed or unmatched broad-sweep trial.
     const allClean=armRows.length>0 && armRows.every(r=>status(r,field)==='clean') && pairs.every(p=>!p.issue);
-    const cleanSeconds=issues.length || !allClean ? [] : repeatedDurations(clean);
-    const dirtySeconds=issues.length ? [] : repeatedDurations(dirty);
-    byArm[arm]={...evidence,matched:matches.length,matchedClean:clean.length,matchedDirty:dirty.length,
+    const outside40=armRows.filter(r=>!withinForty(r)).length;
+    const eligible=allClean && (!within40 || outside40===0);
+    const cleanSeconds=issues.length || !eligible ? [] : repeatedDurations(clean).filter(s=>s>=minSeconds);
+    const dirtySeconds=issues.length ? [] : repeatedDurations(dirty).filter(s=>s>=minSeconds);
+    byArm[arm]={...evidence,outside40,matched:matches.length,matchedClean:clean.length,matchedDirty:dirty.length,
       cleanSeconds, dirtySeconds, confirmedClean:cleanSeconds.length>0, repeatedlyDirty:dirtySeconds.length>0,
       observations:matches};
   }
@@ -155,7 +166,8 @@ function describeArm(arm, points) {
 }
 
 /** Summarize all outcomes. Matches require one row per arm at the same N, duration and trial. */
-export function summarizeCapacity(rows, {allowRoutingDifference=false,fromStart=false}={}) {
+export function summarizeCapacity(rows, {allowRoutingDifference=false,fromStart=false,within40=false,minSeconds=0}={}) {
+  if (!Number.isFinite(minSeconds) || minSeconds<0) throw Error('Invalid minimum duration');
   const field=fromStart ? 'cleanFromStart' : 'clean';
   assertNonOverlapping(rows);
   return groupRows(rows).map(group=>{
@@ -164,10 +176,10 @@ export function summarizeCapacity(rows, {allowRoutingDifference=false,fromStart=
     const malformed=group.rows.filter(r=>!validTrialIdentity(r)).length;
     if(malformed) issues.push(`${malformed} row(s) lack a valid arm, module count or trial number`);
     const counts=[...new Set(group.rows.map(r=>r.N).filter(n=>Number.isInteger(n) && n>=16 && n<=128))].sort((a,b)=>a-b);
-    const points=counts.map(N=>point(group,N,arms,issues,{allowRoutingDifference,field}));
+    const points=counts.map(N=>point(group,N,arms,issues,{allowRoutingDifference,field,within40,minSeconds}));
     const experiments=Object.fromEntries(arms.map(arm=>[arm,[...new Map(group.rows.filter(r=>r.arm===arm)
       .map(r=>[key(experimentFlags(r)),experimentFlags(r)])).values()]]));
-    return {scenario:group.scenario,window:fromStart ? 'from play' : 'steady',comparison:allowRoutingDifference ? 'routing experiment' : 'same configuration',experiments,issues,points,arms:arms.map(arm=>describeArm(arm,points))};
+    return {scenario:group.scenario,within40,minSeconds,window:fromStart ? 'from play' : 'steady',comparison:allowRoutingDifference ? 'routing experiment' : 'same configuration',experiments,issues,points,arms:arms.map(arm=>describeArm(arm,points))};
   });
 }
 
@@ -177,10 +189,12 @@ export function renderCapacity(groups) {
     'A repeatedly dirty point needs three matched dirty trials at one duration. Different durations are retained and displayed; no maximum or sustainability is inferred.'];
   for(const group of groups) {
     lines.push('',`${group.window} playback, ${group.comparison} ${JSON.stringify(group.scenario)}`);
+    if(group.within40) lines.push('Clean qualification requires proof of a horizon at or below 40 ms throughout every trial.');
+    if(group.minSeconds) lines.push('Required repeated duration in seconds = '+group.minSeconds);
     for(const [arm,flags] of Object.entries(group.experiments)) lines.push(`  ${arm} experiment flags: ${JSON.stringify(flags)}`);
     for(const issue of group.issues) lines.push(`  Issue: ${issue}`);
     for(const point of group.points) {
-      for(const [arm,e] of Object.entries(point.arms)) lines.push(`  N=${point.N} ${arm}: clean=${e.clean}, startup-clean=${e.startupClean}, incomplete=${e.incomplete}, invalid=${e.invalid}, dirty=${e.dirty}, matched=${e.matched}, matched-clean=${e.matchedClean}, matched-dirty=${e.matchedDirty}`);
+      for(const [arm,e] of Object.entries(point.arms)) lines.push(`  N=${point.N} ${arm}: clean=${e.clean}, startup-clean=${e.startupClean}, incomplete=${e.incomplete}, invalid=${e.invalid}, dirty=${e.dirty}, matched=${e.matched}, matched-clean=${e.matchedClean}, matched-dirty=${e.matchedDirty}, above-40-or-unknown=${e.outside40}`);
       for(const item of point.unmatched) lines.push(`    unmatched ${item.seconds}s trial ${item.trial}: ${item.reason}`);
       for(const issue of point.issues.filter(x=>!group.issues.includes(x))) lines.push(`    issue: ${issue}`);
     }
@@ -192,10 +206,12 @@ export function renderCapacity(groups) {
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   try {
     const args=process.argv.slice(2), json=args.includes('--json'), allowRoutingDifference=args.includes('--allow-routing-difference');
-    const fromStart=args.includes('--from-start');
-    const files=args.filter(arg=>!['--json','--allow-routing-difference','--from-start'].includes(arg));
-    if(!files.length || files.some(arg=>arg.startsWith('--'))) throw Error('Usage: node tests/bench/sweep/capacity.mjs [--json] [--from-start] [--allow-routing-difference] FILE.jsonl[.gz] ...');
-    const result=summarizeCapacity(readInputs(files),{allowRoutingDifference,fromStart});
+    const fromStart=args.includes('--from-start'), within40=args.includes('--within-40');
+    const duration=args.find(arg=>/^--min-seconds=\d+(\.\d+)?$/.test(arg));
+    const minSeconds=duration ? Number(duration.split('=')[1]) : 0;
+    const files=args.filter(arg=>!['--json','--allow-routing-difference','--from-start','--within-40',duration].includes(arg));
+    if(!files.length || files.some(arg=>arg.startsWith('--'))) throw Error('Usage: node tests/bench/sweep/capacity.mjs [--json] [--from-start] [--within-40] [--min-seconds=N] [--allow-routing-difference] FILE.jsonl[.gz] ...');
+    const result=summarizeCapacity(readInputs(files),{allowRoutingDifference,fromStart,within40,minSeconds});
     process.stdout.write(json ? JSON.stringify(result,null,2)+'\n' : renderCapacity(result));
   } catch(error) { console.error(String(error)); process.exitCode=1; }
 }

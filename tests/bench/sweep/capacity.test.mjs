@@ -11,14 +11,15 @@ const hash=n=>n.toString(16).padStart(64,'0');
 const flags={QUERY:'',WUBL_DSP:'',WUBL_SINK_WORKER:'',WUBL_RUNTIME_WORKER:'',WUBL_DSP_BUFFER:'',PROFILE:''};
 const proof = {native:false,lock:40,complete:true,phases:Object.fromEntries(['startup','steady','drain'].map(k=>[k,{clocks:2,mismatches:0,counters:{at:512,until:512,depth:0,maskedClocks:0,quietCommands:0},minLead:2432,maxLead:2432}]))};
 function row(arm,N,trial,secs=15,extra={}) {
+  const blocks=Math.round(secs*48000/512);
   return {arm,N,trial,secs,clockProof:proof,channel:'chromium',throttle:1,trackLimit:64,layout:'dense',mode:'lock',
     hashFormat:'tree-v1',buildHash:hash(arm==='baseline'?1:2),layoutHash:hash(N),version:'160',driver:'muted-web',experiment:{...flags},
     built:{tracks:N/2,modules:N},peak:.1,streaming:N,modulesExpected:N,adaptiveQuality:false,reduced:0,
-    expectedReplies:4,moduleSends:N*4,moduleReplies:N*4,reply:{n:4},horizonMax:40,
+    audioSec:secs,scheduled:blocks,expectedReplies:blocks,moduleSends:N*blocks,moduleReplies:N*blocks,reply:{n:blocks},horizonMax:40,
     clean:true,cleanFromStart:true,xruns:0,lost:0,skipped:0,schedulerSkipped:0,
     overdueIncomplete:0,overdueMissingModuleReplies:0,missingModuleReplies:0,duplicateModuleReplies:0,
     latePcmReplies:0,postCallbackReceipts:0,drain:{xruns:0,lost:0,skipped:0,nativeLost:null,late:null,dropped:null},
-    silentTracks:[],trackPeaks:[.1],startup:{xruns:0,lost:0,skipped:0},...extra};
+    silentTracks:[],trackPeaks:Array(N/2).fill(.1),noteOns:Array(N/2).fill(1),startup:{xruns:0,lost:0,skipped:0},...extra};
 }
 const pair=(N,trial,secs=15,overrides={})=>['baseline','feature'].map(arm=>row(arm,N,trial,secs,overrides[arm] ?? {}));
 const get=(rows,arm='feature')=>summarizeCapacity(rows)[0].arms.find(x=>x.arm===arm);
@@ -130,7 +131,7 @@ test('requires three repeats at one duration without discarding the broad sweep'
 
 test('requires matching experiment flags unless a routing experiment is explicit',()=>{
   const rows=[1,2,3].flatMap(t=>pair(64,t,15,{feature:{
-    sinkStageRequests:256,route:{sinkBlocks:128,sinkErrors:0,sinkWorkerFailures:0},
+    sinkStageRequests:64*Math.round(15*48000/512),route:{sinkBlocks:128,sinkErrors:0,sinkWorkerFailures:0},
     experiment:{...flags,QUERY:'?sink=worker',WUBL_SINK_WORKER:'1'}}}));
   const normal=summarizeCapacity(rows);
   assert.equal(normal[0].arms.find(x=>x.arm==='feature').highestTestedClean,null);
@@ -172,4 +173,28 @@ test('a malformed trial blocks capacity for its scenario even at a different mod
     assert.equal(get(rows).highestTestedClean,null);
     assert.match(summarizeCapacity(rows)[0].issues.join(' '),/valid arm, module count or trial number/);
   }
+});
+
+test('can require longer matched runs without discarding short contrary observations',()=>{
+  const results=rows=>summarizeCapacity(rows,{minSeconds:30,fromStart:true})[0].arms[1];
+  const short=[1,2,3].flatMap(t=>pair(64,t,10)), long=[1,2,3].flatMap(t=>pair(64,t,30));
+  assert.equal(results(short).highestTestedClean,null);
+  assert.deepEqual(results([...short,...long]).cleanSeconds,[30]);
+  short[1].cleanFromStart=false;
+  assert.equal(results([...short,...long]).highestTestedClean,null);
+  assert.throws(()=>summarizeCapacity(long,{minSeconds:-1}),/duration/);
+});
+
+test('excludes latency from a 40 ms claim even if only one startup clock exceeds the budget',()=>{
+  const rows=[1,2,3].flatMap(t=>pair(64,t).map(r=>({...r,mode:'adaptive',clockProof:{...structuredClone(proof),lock:null}})));
+  const result=()=>summarizeCapacity(rows,{within40:true,fromStart:true})[0];
+  assert.equal(result().arms[1].highestTestedClean,64);
+  rows[1].clockProof.phases.startup.maxLead=2912;
+  assert.equal(result().arms[1].highestTestedClean,null);
+  assert.equal(result().arms[0].highestTestedClean,64);
+  assert.equal(result().points[0].arms.feature.outside40,1);
+  assert.equal(get(rows).highestTestedClean,64);
+  rows[1].clockProof.phases.startup.maxLead=2432;
+  rows[1].horizonMax=50;
+  assert.equal(result().arms[1].highestTestedClean,null);
 });

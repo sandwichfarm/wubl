@@ -77,6 +77,7 @@ do
     node tests/bench/sweep/compare.mjs "$a" "$b" "$dir/finer.jsonl"
 done
 node tests/bench/sweep/capacity.mjs --from-start "$dir/dense.jsonl" "$dir/finer.jsonl"
+node tests/bench/sweep/capacity.mjs --from-start --within-40 "$dir/dense.jsonl" "$dir/finer.jsonl"
 node tests/bench/sweep/report.mjs --metrics "$dir/dense.jsonl" "$dir/finer.jsonl" > "$dir/metrics.json"
 ```
 

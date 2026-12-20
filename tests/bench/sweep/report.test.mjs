@@ -10,9 +10,10 @@ const digest = n => n.toString(16).padStart(64,'0');
 const flags = {QUERY:'',WUBL_DSP:'',WUBL_SINK_WORKER:'',WUBL_RUNTIME_WORKER:'',WUBL_DSP_BUFFER:'',PROFILE:''};
 const timing = () => ({complete:true,samples:2,callbacks:10,overBudgetCallbacks:0,overBudgetWindows:0,observedMaxMicros:1200,lowestBudgetMicros:2666});
 const proof = native => ({native,lock:40,complete:true,phases:Object.fromEntries(['startup','steady','drain'].map(k=>[k,{clocks:2,mismatches:0,counters:{at:512,until:512,depth:0,maskedClocks:0,quietCommands:0},minLead:2432,maxLead:native?2943:2432}]))});
+const blocks=Math.round(15*48000/512);
 const row=(arm,N,trial,extra={})=>({arm,N,trial,channel:'chromium',throttle:4,trackLimit:64,layout:'dense',mode:'lock',secs:15,
-  clockProof:proof(false),hashFormat:'tree-v1',peak:.1,streaming:N,modulesExpected:N,adaptiveQuality:false,reduced:0,expectedReplies:4,moduleSends:N*4,moduleReplies:N*4,reply:{n:4},horizonMax:40,overdueMissingModuleReplies:0,version:'160',driver:'muted-web',buildHash:digest(arm==='baseline'?1:2),layoutHash:digest(N),experiment:{...flags},built:{tracks:N/2,modules:N},
-  clean:true,cleanFromStart:true,latePcmReplies:0,postCallbackReceipts:0,drain:{xruns:0,lost:0,skipped:0,nativeLost:null,late:null,dropped:null},trackPeaks:[.1],silentTracks:[],
+  clockProof:proof(false),hashFormat:'tree-v1',peak:.1,streaming:N,modulesExpected:N,adaptiveQuality:false,reduced:0,audioSec:15,scheduled:blocks,expectedReplies:blocks,moduleSends:N*blocks,moduleReplies:N*blocks,reply:{n:blocks},horizonMax:40,overdueMissingModuleReplies:0,version:'160',driver:'muted-web',buildHash:digest(arm==='baseline'?1:2),layoutHash:digest(N),experiment:{...flags},built:{tracks:N/2,modules:N},
+  clean:true,cleanFromStart:true,latePcmReplies:0,postCallbackReceipts:0,drain:{xruns:0,lost:0,skipped:0,nativeLost:null,late:null,dropped:null},trackPeaks:Array(N/2).fill(.1),noteOns:Array(N/2).fill(1),silentTracks:[],
   startup:{xruns:0,lost:0,skipped:0,nativeLost:null,late:null,dropped:null},startupXruns:0,xruns:0,lost:0,skipped:0,schedulerSkipped:null,
   overdueIncomplete:0,missingModuleReplies:0,duplicateModuleReplies:0,...extra});
 const matched = () => ['baseline','feature'].flatMap(a=>[0,1,2].map(t=>row(a,64,t)));
@@ -40,9 +41,7 @@ test('measured window and startup are separate and old records remain readable',
 });
 
 test('tree receipts need active output, complete stages, consistent counters and a locked horizon',()=>{
-  const base=row('feature',16,0,{hashFormat:'tree-v1',built:{tracks:8,modules:16},peak:0.1,streaming:16,
-    modulesExpected:16,adaptiveQuality:false,reduced:0,expectedReplies:10,moduleSends:160,moduleReplies:160,
-    reply:{n:10},overdueMissingModuleReplies:0,horizonMax:40});
+  const base=row('feature',16,0);
   assert.equal(classification(base),'clean');
   const {WUBL_DSP,WUBL_DSP_BUFFER,...productionFlags}=flags;
   assert.equal(classification({...base,experiment:productionFlags,postCallbackReceipts:undefined}),'clean');
@@ -60,9 +59,9 @@ test('tree receipts need active output, complete stages, consistent counters and
   for (const song of [base, {...base,layout:'reference'}, {...groove,groove:readings}]) {
     const sink={...song,experiment:{...flags,QUERY:'?sink=worker'},route:{sinkBlocks:80,sinkErrors:0,sinkWorkerFailures:0}};
     assert.equal(classification(sink),'unverifiable');
-    assert.equal(classification({...sink,sinkStageRequests:159}),'unverifiable');
-    assert.equal(classification({...sink,sinkStageRequests:160}),'clean');
-    assert.equal(classification({...sink,sinkStageRequests:160,route:{...sink.route,sinkBlocks:0}}),'unverifiable');
+    assert.equal(classification({...sink,sinkStageRequests:16*blocks-1}),'unverifiable');
+    assert.equal(classification({...sink,sinkStageRequests:16*blocks}),'clean');
+    assert.equal(classification({...sink,sinkStageRequests:16*blocks,route:{...sink.route,sinkBlocks:0}}),'unverifiable');
   }
   const runtime={...base,experiment:{...flags,QUERY:'?kehto=worker'},placement:'worker',worker:{msgPerSec:1600}};
   assert.equal(classification({...runtime,placement:'main'}),'unverifiable');
@@ -207,8 +206,8 @@ test('report preserves failures, target boundaries, probe counters and unknown v
 });
 
 test('metrics retain separate verdicts and only summarize observed values',()=>{
-  const base=row('a',16,0,{reply:{n:4,median:2,p95:3,p99:6},cpu:{complete:true,pct:15},rssMiB:342,xruns:0});
-  const other={...base,trial:1,clean:false,cleanFromStart:false,reply:{n:4,median:4,p95:8,p99:13},
+  const base=row('a',16,0,{reply:{n:blocks,median:2,p95:3,p99:6},cpu:{complete:true,pct:15},rssMiB:342,xruns:0});
+  const other={...base,trial:1,clean:false,cleanFromStart:false,reply:{n:blocks,median:4,p95:8,p99:13},
     cpu:{complete:false,pct:100},rssMiB:509,xruns:1};
   const [result]=summarizeMetrics([base,other,{...base,trial:2,failed:true}]);
   assert.deepEqual(result.trials.map(t=>t.steady),['clean','dirty','failed']);
@@ -288,4 +287,14 @@ test('unidentified observations cannot disappear from a threshold comparison',()
     assert.equal(pairedEvidence(rows).length,0);
     assert.match(renderReport(rows),/invalid arm, module count or trial number/);
   }
+});
+
+test('requires a full run on the audio clock and a sounding signal on every track',()=>{
+  const base=row('feature',16,1);
+  const short={scheduled:4,expectedReplies:4,moduleSends:64,moduleReplies:64,reply:{n:4}};
+  for (const bad of [short,{scheduled:blocks-1},{audioSec:1},{audioSec:undefined},{trackPeaks:{}},
+    {trackPeaks:[0.5]},{trackPeaks:base.trackPeaks.with(7,0)},{noteOns:[]},{noteOns:Array(8).fill(0)}]) {
+    assert.equal(classification({...base,...bad}),'unverifiable');
+  }
+  assert.equal(classification({...base,noteOns:base.noteOns.with(7,0)}),'clean');
 });

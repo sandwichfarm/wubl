@@ -40,6 +40,19 @@ function hasCleanEvidence(row) {
     !!row.drain && drainKeys.every(k=>Object.hasOwn(row.drain,k)) && Array.isArray(row.silentTracks) &&
     !!row.trackPeaks && typeof row.trackPeaks === 'object';
 }
+// Match the sweep's rendered-time floor and cross-check the engine clock.
+// Dense songs include sustained parts with no new note-on during the window.
+function activePlayback(row) {
+  const tracks=row.built?.tracks;
+  const samples=row.secs * 48000 * 0.96;
+  if (!Number.isSafeInteger(tracks) || tracks<=0 || !Number.isFinite(samples) || samples<=0 ||
+      !Number.isFinite(row.audioSec) || row.audioSec*48000<samples ||
+      !Number.isSafeInteger(row.scheduled) || row.scheduled!==row.expectedReplies || row.scheduled*512<samples) return false;
+  const peaks=row.trackPeaks, notes=row.noteOns;
+  return Array.isArray(peaks) && peaks.length===tracks && peaks.every(p=>Number.isFinite(p) && p>0) &&
+    Array.isArray(notes) && notes.length===tracks && notes.every(n=>Number.isSafeInteger(n) && n>=0) &&
+    notes.some(n=>n>0);
+}
 // Require a complete accounting for every module. Older receipts stay readable.
 function playbackEvidence(row) {
   if (layout(row) === 'groove' && !validGrooveMeters(row.groove,row.built?.tracks)) return false;
@@ -48,7 +61,7 @@ function playbackEvidence(row) {
   const expected = row.N * row.expectedReplies;
   if (!(row.peak > 0) || row.streaming !== row.N || row.built?.modules !== row.N ||
       row.modulesExpected !== row.N || row.adaptiveQuality !== false || row.reduced !== 0) return false;
-  if (!completeDelivery(row,expected)) return false;
+  if (!activePlayback(row) || !completeDelivery(row,expected)) return false;
   if (row.route && !zeroCounters(row.route, ['sinkErrors','sinkWorkerFailures'])) return false;
   if (row.mode === 'lock' && row.horizonMax !== 40) return false;
   return routingEvidence(row,row.experiment,expected);
