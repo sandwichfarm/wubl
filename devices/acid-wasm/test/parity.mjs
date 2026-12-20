@@ -221,6 +221,28 @@ test('compiled Acid matches the original at sample offsets, in both filter modes
   assert.ok(peakError <= 1e-6);
 });
 
+// A single seeded stream drives block lengths, automation and notes across
+// all sample rates. Sort stably so each note's effects precede its attack.
+function stressEvents(t0, frames, random) {
+  const events = [];
+  for (let i = 0; i < 6; i++) {
+    const at = t0 + Math.floor(random() * frames);
+    const choice = random();
+    const note = 24 + Math.floor(random() * 48);
+    if (choice < 0.37) {
+      const p = definition.params[Math.floor(random() * definition.params.length)];
+      const v = p.min + random() * (p.max - p.min);
+      events.push({ t: at, kind: 'param', id: p.id, value: p.step || p.options ? Math.round(v) : v });
+    } else if (choice < 0.66) {
+      if (random() < 0.5) events.push({ t: at, kind: 'fx', id: 'slide', note, value: 1 });
+      if (random() < 0.5) events.push({ t: at, kind: 'fx', id: 'accent', note, value: random() });
+      events.push({ t: at, kind: 'on', note, vel: random() });
+    } else if (choice < 0.98) events.push({ t: at, kind: 'off', note });
+    else events.push({ t: at, kind: 'panic' });
+  }
+  return events.sort((a, b) => a.t - b.t);
+}
+
 test('seeded note and automation stress stays within 1e-6 of the original', async (t) => {
   let seed = 12345678;
   const random = () => {
@@ -249,23 +271,7 @@ test('seeded note and automation stress stays within 1e-6 of the original', asyn
     let t0 = Number.MAX_SAFE_INTEGER - 100_000_000;
     for (let block = 0; block < 1200; block++) {
       const frames = 1 + Math.floor(random() * 1300);
-      const events = [];
-      for (let i = 0; i < 6; i++) {
-        const at = t0 + Math.floor(random() * frames);
-        const choice = random();
-        const note = 24 + Math.floor(random() * 48);
-        if (choice < 0.37) {
-          const p = definition.params[Math.floor(random() * definition.params.length)];
-          const v = p.min + random() * (p.max - p.min);
-          events.push({ t: at, kind: 'param', id: p.id, value: p.step || p.options ? Math.round(v) : v });
-        } else if (choice < 0.66) {
-          if (random() < 0.5) events.push({ t: at, kind: 'fx', id: 'slide', note, value: 1 });
-          if (random() < 0.5) events.push({ t: at, kind: 'fx', id: 'accent', note, value: random() });
-          events.push({ t: at, kind: 'on', note, vel: random() });
-        } else if (choice < 0.98) events.push({ t: at, kind: 'off', note });
-        else events.push({ t: at, kind: 'panic' });
-      }
-      events.sort((a, b) => a.t - b.t);
+      const events = stressEvents(t0, frames, random);
       const actual = send({ type: 'render', t0, frames, events, bpm: 120, playing: true });
       assert.equal(actual.t0, t0);
       assert.equal(actual.pcm.length, frames * 2);
