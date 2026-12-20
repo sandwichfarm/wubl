@@ -60,3 +60,21 @@ export async function openStudio(browser, origin, options = {}) {
   await check();
   return { page, check };
 }
+
+// One bar, including overlaps, an explicit slide, an accent and a parameter lock.
+export function bassline(offset = 0) {
+  return [36, 36, 48, 36, 39, 43, 46, 43, 36, 48, 39, 36, 43, 36, 34, 36].map((p, i) => ({
+    tick: i * 240, dur: i % 4 === 1 ? 300 : 180, pitch: p + offset, vel: i % 4 === 0 ? 1 : 0.55,
+    ...(i === 6 ? { fx: [{ id: 'slide', value: 1 }] }
+      : i === 9 ? { fx: [{ id: 'accent', value: 0.9 }] }
+      : i === 12 ? { fx: [{ id: 'p:cutoff', value: 1800 }] } : {}),
+  }));
+}
+
+export async function streaming(page, ids) {
+  await page.waitForFunction(ids => ids.every(id => {
+    const d = window.__wubl.devices.find(d => d.instanceId === id);
+    if (d?.status === 'stopped') throw new Error(d.error || id + ' stopped');
+    return d?.status === 'streaming';
+  }), ids);
+}
