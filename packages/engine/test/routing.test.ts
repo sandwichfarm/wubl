@@ -188,6 +188,30 @@ describe('groups and output routing', () => {
     expect(g.rings[6]).toBeCloseTo(dbToGain(-12));
   });
 
+  it('retains a source awaiting its siblings after a mixer transfer detaches the original', () => {
+    const p = withChainEffects(grouped(), MASTER_CHAIN, [fx('sq')]);
+    const g = projectGains(p);
+    const started: Float32Array[] = [];
+    const graph = new MixGraph({ start: (c, t0, pcm) => {
+      started.push(pcm.slice());
+      graph.done(c, t0, pcm, true);
+      structuredClone(pcm, { transfer: [pcm.buffer] });
+    } });
+    graph.open(0, 4, [0, 1, 3], mixPlan(p), g);
+    for (const i of [1, 0, 3]) {
+      const source = block(0.5);
+      graph.done(i, 0, source, true);
+      structuredClone(source, { transfer: [source.buffer] });
+    }
+    const group = new Float32Array(8);
+    for (const i of [0, 1]) mixInto(group, 0, block(0.5), 0, 4, g.rings[2*i]!, g.rings[2*i+1]!);
+    const master = new Float32Array(8);
+    mixInto(master, 0, group, 0, 4, g.rings[4]!, g.rings[5]!);
+    mixInto(master, 0, block(0.5), 0, 4, g.rings[6]!, g.rings[7]!);
+    expect(started).toEqual([group, master]);
+    expect(graph.size).toBe(0);
+  });
+
   it('sums children into their group through their faders, then the group to the master ring when the master chain is live', () => {
     const p = withChainEffects(grouped(), MASTER_CHAIN, [fx('sq')]);
     const plan = mixPlan(p);

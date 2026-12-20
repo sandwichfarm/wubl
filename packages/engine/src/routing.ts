@@ -467,13 +467,20 @@ export class MixGraph {
   wants(i: number, t0: number): boolean { return this.entries.get(t0)?.pending.has(i) ?? false; }
 
   /** Ring `i`'s chain output for `t0` (null: it failed, use silence). */
-  done(i: number, t0: number, pcm: Float32Array | null): void {
+  done(i: number, t0: number, pcm: Float32Array | null, transferAfter = false): void {
     const e = this.entries.get(t0);
     if (!e || !e.pending.delete(i)) return;
     e.pcm[i] = pcm;
     for (const [c, w] of e.waits) {
       if (!w.delete(i)) continue;
       if (w.size === 0) this.fire(t0, e, c);
+    }
+    // A caller handing the buffer to the mixer may detach it on return. A sum that fired synchronously
+    // has finished reading. Only copy if a later consumer is still waiting for a different source.
+    if (transferAfter && pcm) {
+      for (const c of e.waits.keys()) {
+        if (e.feeds.get(c)!.includes(i)) { e.pcm[i] = pcm.slice(); break; }
+      }
     }
     if (e.pending.size === 0) this.entries.delete(t0);
   }
