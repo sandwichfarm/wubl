@@ -39,7 +39,7 @@ export function findClones(changes) {
   }
 }
 
-const isExported = (name) => new RegExp(`export\\b[^;\\n]*(?<![\\w$])${RegExp.escape(name)}(?![\\w$])`);
+const isExported = (name) => new RegExp(`export\\b[^;]*(?<![\\w$])${RegExp.escape(name)}(?![\\w$])`);
 const isListed = (name) => new RegExp(`"${RegExp.escape(name)}"\\s*:`);
 
 /** What knip reports, how to say it, and how to find it in the old file. */

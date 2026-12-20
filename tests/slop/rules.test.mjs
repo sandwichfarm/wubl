@@ -96,7 +96,7 @@ test('touching something already unused is not new debt', () => {
     { file: 'p/package.json', dependencies: [{ name: '@kehto/runtime', line: 4 }] },
     { file: 'p/src/a.ts', exports: [{ name: 'LIMIT', line: 2 }] },
   ];
-  const before = { 'p/package.json': '{ "dependencies": { "@kehto/runtime": "0.33.0" } }', 'p/src/a.ts': 'export const LIMIT = 1;' };
+  const before = { 'p/package.json': '{ "dependencies": { "@kehto/runtime": "0.33.0" } }', 'p/src/a.ts': "export {\n  LIMIT,\n} from './b.ts';" };
   const touched = (old) => Object.keys(before).map((path) => ({ ...written(path, 1, 9), before: () => old[path] }));
   assert.deepEqual(newDeadCode(issues, touched(before)), []);
   assert.equal(newDeadCode(issues, touched({ 'p/package.json': '{}', 'p/src/a.ts': 'export const LIMITS = 1;' })).length, 2);
