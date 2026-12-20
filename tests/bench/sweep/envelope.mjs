@@ -48,6 +48,12 @@ function render(def, sampleRate, blocks, hash) {
       device.param('spread', (3*b)%101);
       device.param('drive', b%51);
     }
+    if (kind === 'poly' && patch === 'bass' && b%63===0) {
+      device.param('wave1', 3);
+      device.param('wave2', 2);
+      device.param('noise', 0);
+      device.param('sub', b===126 ? 20 : 0);
+    }
     if (kind === 'poly' && patch === 'expressive' && b%9===0) {
       device.param('wave1', (b/9)%4);
       device.param('wave2', ((b/9)+1)%4);

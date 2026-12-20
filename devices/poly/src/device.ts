@@ -208,7 +208,10 @@ export const definition: DeviceDefinition = {
             v.ctl--;
             const a = v.o1.next(v.f1, sr, wave1) * osc1 * uniGain;
             const b = v.o2.next(v.f2, sr, wave2) * osc2 * uniGain;
-            const common = v.so.next(v.fs, sr, 1) * sub * 0.8 + noise.next() * nz;
+            let bass = 0;
+            if (sub === 0) v.so.advance(v.fs / sr);
+            else bass = v.so.next(v.fs, sr, 1) * sub * 0.8;
+            const common = bass + noise.next() * nz;
             let l: number; let r: number;
             if (unison) {
               const a2 = v.o1b.next(v.f1b, sr, wave1) * osc1 * uniGain;

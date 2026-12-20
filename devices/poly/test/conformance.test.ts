@@ -27,6 +27,21 @@ describe('poly', () => {
     expect(r.checks.filter((c) => !c.ok)).toEqual([]);
   });
 
+  it('resumes the sub oscillator in phase when its level rises in the middle of a note', () => {
+    const from = 2371;
+    const events: DeviceEvent[] = [
+      { t: 13, kind: 'on', note: 53, vel: 1 },
+      { t: from, kind: 'param', id: 'sub', value: 80 },
+    ];
+    const silent = play(events, 8, { ...SINE, osc1: 0 });
+    // Nonzero gain below Float32 range runs the square wave for the whole note.
+    const running = play(events, 8, { ...SINE, osc1: 0, sub: 1e-60 });
+    expect(rms(silent.L, 0, from)).toBe(0);
+    expect(rms(silent.L, from, from + 512)).toBeGreaterThan(0.01);
+    expect(silent.L.slice(from)).toEqual(running.L.slice(from));
+    expect(silent.R.slice(from)).toEqual(running.R.slice(from));
+  });
+
   it('passes conformance with unison on (worst case)', () => {
     const worst: Record<string, number> = { unison: 1, noise: 50, res: 90 };
     const uni = { ...definition, params: definition.params.map((p) => (p.id in worst ? { ...p, default: worst[p.id]! } : p)) };

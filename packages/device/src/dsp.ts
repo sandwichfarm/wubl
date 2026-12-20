@@ -120,11 +120,15 @@ function polyBlep(t: number, dt: number): number {
 /** Band-limited oscillator: 0 saw, 1 square, 2 triangle, 3 sine. */
 export class Osc {
   phase = 0;
+  /** Advance the phase by one sample's fraction of a cycle, even at zero gain. */
+  advance(cycles: number): void {
+    this.phase += cycles;
+    if (this.phase >= 1) this.phase -= 1;
+  }
   next(freq: number, sr: number, shape: number): number {
     const dt = freq / sr;
     const t = this.phase;
-    this.phase += dt;
-    if (this.phase >= 1) this.phase -= 1;
+    this.advance(dt);
     switch (shape) {
       case 0: return 2 * t - 1 - polyBlep(t, dt);
       case 1: {
