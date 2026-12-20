@@ -8,8 +8,8 @@ import { dirname, resolve } from 'node:path';
 import { artifacts, verifyArtifacts } from './artifacts.mjs';
 import { launch, ready, sample, cpuDelta, layoutHash, OUT_DIR } from './lib.mjs';
 import { installProbe, prepareStartupProbe } from './probe.mjs';
-import { matchingExports, pathChecks } from './workload-checks.mjs';
-import { installClockProof, awaitOpenCounters, openCounters, droppedOutput, validClockProof } from './clock-proof.mjs';
+import { matchingExports, pathChecks, streamingThroughout } from './workload-checks.mjs';
+import { installClockProof, browserOutputStatus, awaitOpenCounters, openCounters, droppedOutput, validClockProof } from './clock-proof.mjs';
 import { installNativeTiming, nativeTimingStatus } from './native-timing.mjs';
 import { launchBenchmark as launchDesktop, starter } from '../../../apps/desktop/test/session.mjs';
 import { MASTER_RING, RING_TRACKS, RINGS } from '../../../packages/engine/src/mix.ts';
@@ -337,7 +337,10 @@ try {
     performance: window.__wubl.studio.performanceReport, routing: window.__wubl.studio.routingDiagnostics,
     audioDiagnostics: window.__wubl.studio.audio?.diagnostics ? { ...window.__wubl.studio.audio.diagnostics } : null,
     healthLog: window.__wubl.studio.healthLog?.slice(-10) ?? [],
-    devices: window.__wubl.devices.map(({ kind, status, track, error }) => ({ kind, status, track, error })) }));
+    devices: window.__wubl.studio.deviceInfos().map(({ instanceId:id, kind, status, track, slot, error }) =>
+      ({ id, kind, status, track, slot, error })) }));
+  const browserOutput = Object.fromEntries(['startup','steady','drain'].map(phase => [phase,browserOutputStatus(clockProof,phase)]));
+  check('all audio devices remained streaming', streamingThroughout(setup.loaded,samples,sustainedStats.devices), statusCounts);
   check('editor actually switched between MIX and ARRANGE', new Set(editorViews).size >= 2, [...new Set(editorViews)]);
   check('playback remained active', sustainedStats.playing && samples.every(s => s.playing), { playing: sustainedStats.playing });
   if (elapsedSec >= setup.loopSeconds) check('the song looped naturally', loopRestarts > 0, { loopRestarts, loopSeconds: setup.loopSeconds });
@@ -384,7 +387,7 @@ try {
   // Immediate playback can overlap the project's built-in loading grace.
   // Never infer a clean start from zeroes recorded while it was active.
   const verifiedStart = () => clean && startupClean && checks.every(c=>c.ok) ? unmasked || null : false;
-  partial = {setup,liveInput:input,clockProof,nativeTiming,nativeTimingStatus:nativeTimingStatusByPhase,sustained:{elapsedSec,sampleCount:samples.length,xruns,startupXruns:startup.xruns,startup,lost,native,probe,cpu:cpuDelta(a,b),rssMiB:b.rss,
+  partial = {setup,liveInput:input,clockProof,browserOutput,nativeTiming,nativeTimingStatus:nativeTimingStatusByPhase,sustained:{elapsedSec,sampleCount:samples.length,xruns,startupXruns:startup.xruns,startup,lost,native,probe,cpu:cpuDelta(a,b),rssMiB:b.rss,
     clean:clean && checks.filter(c=>c.phase !== 'startup').every(c=>c.ok), cleanFromStart:verifiedStart(),
     horizon:{min:Math.min(...horizon),max:Math.max(...horizon),final:horizon.at(-1)},maxPeak,pathPeaks,editorViews:[...new Set(editorViews)],loopRestarts,statusCounts,
     liveStats:sustainedStats.liveStats,liveLevel:sustainedStats.liveLevel,affectedSeconds:[...affected],uiRoundTripMs:timing(uiMs),editorAfterFrameMs:timing(frameMs),
@@ -423,7 +426,6 @@ try {
   const exports = [first,second];
   const deterministic = matchingExports(first,second,[exportLayoutHash,secondLayoutHash,finalLayoutHash]);
   check('two offline exports match and contain valid unclipped audio', deterministic && exports[0].channels === 2 && exports[0].rate === 48000 && exports[0].bits === 16 && exports[0].peak > 50 && exports[0].rms > 5 && exports[0].clipped === 0, {sourceLayoutHashes:[exportLayoutHash,secondLayoutHash,finalLayoutHash],renders:exports});
-  check('all audio devices remained streaming', Object.keys(statusCounts).length === 1 && statusCounts.streaming > 0, statusCounts);
   check('no page errors', errors.length === 0, errors.slice(0, 5));
 
   const result = {

@@ -1,6 +1,7 @@
 import {test} from 'node:test';
+import {metricSummary} from './metrics.mjs';
 import assert from 'node:assert/strict';
-import {installClockProof, droppedOutput, validClockProof, awaitOpenCounters, openCounters} from './clock-proof.mjs';
+import {installClockProof, browserOutputStatus, droppedOutput, validClockProof, awaitOpenCounters, openCounters} from './clock-proof.mjs';
 
 function run(t, native, lock, mutate) {
   const ctx = {state:'running',playbackStats:{underrunEvents:0,underrunDuration:0,totalDuration:4}};
@@ -120,4 +121,25 @@ test('records grace periods and later suppression commands even if no XRUN was r
   assert.equal(st.audio.send,send);
   result.phases.startup.counters.at=2047;
   assert.equal(openCounters(result,'startup'),false);
+});
+
+test('browser output evidence distinguishes fresh zeros from unavailable counters', t=>{
+  const proof=run(t,false,40);
+  const phase=proof.phases.steady;
+  const status=()=>browserOutputStatus(proof,'steady');
+  assert.equal(status(),'zero-reported');
+  const reported=()=>metricSummary([{clockProof:proof}]).browserUnderruns;
+  assert.equal(reported().median,0);
+  phase.output.visible=false;
+  assert.equal(reported().n,0);
+  assert.equal(status(),'unavailable');
+  phase.output.visible=true;
+  phase.output.advanced=false;
+  assert.equal(status(),'unavailable');
+  phase.output.events=1;
+  assert.equal(status(),'dropout');
+  assert.equal(reported().median,1);
+  phase.output=null;
+  assert.equal(status(),'unavailable');
+  assert.equal(browserOutputStatus({native:true},'steady'),null);
 });

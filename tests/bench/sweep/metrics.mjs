@@ -1,5 +1,7 @@
 // Keep raw trials available. These per-trial metrics are descriptive and never
 // substitute for the counter and matching checks in report.mjs and capacity.mjs.
+import {browserOutputStatus} from './clock-proof.mjs';
+
 const mib = x => Number.isFinite(x) ? x / 1048576 : null;
 const sum = values => values.length && values.every(Number.isFinite) ? values.reduce((a,b)=>a+b,0) : null;
 
@@ -17,19 +19,37 @@ function traced(profile) {
   };
 }
 
-function metrics(r) {
+function outputs(r) {
   const timing = r.nativeTiming?.steady;
+  const evidence = browserOutputStatus(r.clockProof,'steady');
+  const output = evidence && evidence !== 'unavailable' ? r.clockProof.phases.steady.output : null;
+  return {
+    nativeLate:r.native?.late, nativeDropped:r.native?.dropped,
+    browserUnderruns:output?.events, browserUnderrunMs:output?.durationMs,
+    nativeCallbackP99Us:timing?.complete ? timing.maxMicros?.p99 : null, overBudget:timing?.overBudgetCallbacks,
+  };
+}
+
+function resources(r) {
+  const complete = r.cpu?.complete;
+  return {
+    totalCpuPct:complete ? r.cpu.pct : null, backgroundPct:complete ? r.cpu.backgroundPct : null,
+    mainMsPerSec:r.renderer?.mainMsPerSec, rssMiB:complete ? r.rssMiB : null,
+    pageHeapMiB:mib(r.heapBytes?.median),
+    ...traced(r.profile),
+  };
+}
+
+function metrics(r) {
   return {
     startupXruns:r.startupXruns, xruns:r.xruns, affectedSeconds:r.badSeconds, drainXruns:r.drain?.xruns,
     missingModuleReplies:r.missingModuleReplies, lateModuleReplies:r.lateModuleReplies, latePcm:r.latePcmReplies,
-    skipped:r.skipped, lost:r.lost, nativeLate:r.native?.late, nativeDropped:r.native?.dropped,
-    nativeCallbackP99Us:timing?.complete ? timing.maxMicros?.p99 : null, overBudget:timing?.overBudgetCallbacks,
+    skipped:r.skipped, lost:r.lost,
+    ...outputs(r),
     replyP50Ms:r.reply?.median, replyP95Ms:r.reply?.p95, replyP99Ms:r.reply?.p99, marginP5Ms:r.margin?.p05,
     scheduledLiveMs:r.liveLatencyMs, horizonP50Ms:r.horizon?.median, horizonFinalMs:r.horizonFinal, horizonMaxMs:r.horizonMax,
     timerDelayP95Ms:r.uiDelay?.p95, timerDelayP99Ms:r.uiDelay?.p99, frameGapP95Ms:r.rafGaps?.p95,
-    totalCpuPct:r.cpu?.complete ? r.cpu.pct : null, backgroundPct:r.cpu?.backgroundPct,
-    mainMsPerSec:r.renderer?.mainMsPerSec, rssMiB:r.cpu?.complete ? r.rssMiB : null,
-    pageHeapMiB:mib(r.heapBytes?.median), ...traced(r.profile),
+    ...resources(r),
   };
 }
 

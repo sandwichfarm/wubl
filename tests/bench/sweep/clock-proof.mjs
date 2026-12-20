@@ -113,3 +113,13 @@ export function validClockProof(proof, native, lock) {
     return Number.isSafeInteger(lead) && phase.minLead >= lead && phase.maxLead <= lead + (native ? 511 : 0);
   });
 }
+
+// A zero from a stale browser sample is inconclusive. The mixer is evaluated
+// separately and positive output counters always veto a clean result.
+export function browserOutputStatus(proof, phase) {
+  if (proof?.native) return null;
+  if (droppedOutput(proof, phase)) return 'dropout';
+  const d = proof?.phases?.[phase]?.output;
+  return d?.advanced && d.visible && d.events === 0 && d.durationMs === 0
+    ? 'zero-reported' : 'unavailable';
+}
