@@ -62,6 +62,8 @@ You can keep editing while the agent works, even on a track you've locked agains
 
 You can play while the agent thinks or edits. When it renders audio using your live modules, the status bar shows **RENDERING** and a percentage. You can keep editing or click **CANCEL** to stop that render. See [Mix and export](/guides/mix-and-export).
 
+Once the preview is rendered, you can play again while the agent measures it. **STOP** cancels the agent’s pending analysis. If you started a render in **EARS**, click **ANALYSING · CANCEL** to stop the measurements and keep the previous readings.
+
 If a call fails, wubl takes back the agent's changes. If you both changed the same value and yours came last, wubl keeps yours and tells the agent which value it kept. See [Undo and the history](/guides/undo-and-history).
 
 ## Modules the agent writes

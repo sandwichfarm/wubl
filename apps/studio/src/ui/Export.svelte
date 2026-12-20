@@ -47,7 +47,8 @@
   const lacking = $derived(job?.stage === 'done' ? job.missing ?? [] : []);
   const left = $derived(job?.stage === 'rendering' && !held && elapsed > 2 && job.progress > 0.03 ? (elapsed / job.progress) * (1 - job.progress) : null);
   const pct = $derived(Math.round((job?.progress ?? 0) * 100));
-  const TITLE = { rendering: 'Exporting', saving: 'Exporting', done: 'Exported', cancelled: 'Stopped exporting', failed: 'Couldn’t export' } as const;
+  const TITLE = { rendering: 'Exporting', encoding: 'Encoding', saving: 'Exporting', done: 'Exported', cancelled: 'Stopped exporting', failed: 'Couldn’t export' } as const;
+  const FILE_STATE = { rendering: 'RENDERING', encoding: 'ENCODING', saving: 'WAITING', done: 'SAVED', cancelled: 'NOT SAVED', failed: 'NOT SAVED' } as const;
 
   const go = () => { if (!blocked) void exportJobs.start(store, options); };
   let box = $state<HTMLDivElement>();
@@ -76,7 +77,7 @@
         <div class="file" data-export-file={f.name}>
           <span class="fn">{f.name}</span>
           <span class="dim">{f.bytes ? mb(f.bytes) : ''}</span>
-          <span class="st" class:ok={i < job.saved}>{i < job.saved ? 'SAVED' : job.stage === 'rendering' ? 'RENDERING' : job.stage === 'saving' ? 'WAITING' : 'NOT SAVED'}</span>
+          <span class="st" class:ok={i < job.saved}>{i < job.saved ? 'SAVED' : FILE_STATE[job.stage]}</span>
         </div>
       {/each}
     </div>
@@ -88,7 +89,9 @@
         <button class="light" onclick={() => exportJobs.hide()} data-export-hide>HIDE · KEEPS GOING</button>
         <button class="btn" disabled={job.stopping} onclick={() => exportJobs.cancel()} data-export-cancel>CANCEL EXPORT</button>
         {#if held && canRetry}<button class="btn" disabled={job.stopping} title="Restart that module and render again from the beginning" onclick={() => void exportJobs.retry(store)} data-export-retry>START OVER</button>{/if}
-        <span class="dim note" title="The file has the song as it was when the export started. Changes you make meanwhile are kept, and heard once it ends.">You can keep editing · no playback until it ends</span>
+        <span class="dim note" title="The file keeps the song as it was when the export started.">
+          {store.liveRender ? 'You can keep editing · playback waits for the mix' : 'You can play and edit'}
+        </span>
       {:else}
         {#if canRetry && (job.stage === 'failed' || lacking.length)}<button class="light" {...liveControl(store)} onclick={() => void exportJobs.retry(store)} data-export-retry>RETRY</button>{/if}
         {#if canRetry && job.failedModuleId}<button class="btn" {...liveControl(store, "The file will lack that module's sound")} onclick={() => void exportJobs.retry(store, true)} data-export-without>EXPORT WITHOUT IT</button>{/if}

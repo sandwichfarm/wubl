@@ -382,7 +382,7 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
       + 'save (downloads the song file for the person: a .wubl.zip carrying the modules written here, copies of modules loaded by address and the samples when it uses any, else a .wubl.json; with_conversations: true also puts this project\'s agent conversations in it (then always a .wubl.zip; only when the person asks: they are plain text and the file may be shared); returns the project\'s JSON; with_data: true also returns data, the zip\'s bytes as base64, when it is under ~11 MB: ask for it only to hand the file on, it is large), '
       + 'export_audio (mode: song, scene, scenes or timeline; renders a WAV and downloads it). Replacing the project is one undo step.',
     inputSchema: obj({ action: enumOf(PROJECT_ACTIONS), json: { type: 'string' }, data: { type: 'string' }, url: { type: 'string' }, mode: enumOf(['song', 'scene', 'scenes', 'timeline']), download: { type: 'boolean' }, with_data: { type: 'boolean' }, with_conversations: { type: 'boolean' } }, ['action']),
-    async run(store, a) {
+    async run(store, a, signal) {
       const act = oneOf(a.action, PROJECT_ACTIONS, 'action');
       switch (act) {
         // Each starts a new project: the one that was open keeps what it had.
@@ -411,7 +411,7 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
         }
         case 'export_audio': {
           const mode = opt(a.mode, (v) => oneOf(v, ['song', 'scene', 'scenes', 'timeline'] as const, 'mode')) ?? 'song';
-          const blob = await store.exportScenes(mode);
+          const blob = await store.exportScenes(mode, signal);
           if (!blob) throw new ToolError('nothing to export: the song has no clips');
           const name = `${fileName(store)}${mode === 'scene' ? `-${store.project.scenes[store.scene]?.name ?? store.scene + 1}` : ''}.wav`;
           if (a.download !== false) downloadBlob(blob, name);

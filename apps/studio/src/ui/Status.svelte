@@ -52,7 +52,7 @@
   {/if}
   {#if exportJobs.job && !exportJobs.open}
     {@const j = exportJobs.job}
-    <button class="pub" class:g={j.stage === 'done' && !j.missing?.length} class:y={!!j.waiting || (j.stage === 'done' && !!j.missing?.length)} class:p={j.stage === 'failed'} data-export-chip={j.stage} title={exportJobs.active ? `Exporting ${j.title}: show it (⌘E)` : 'Show the export'} onclick={() => exportJobs.review()}>{j.stopping ? 'EXPORT CANCELLING' : j.waiting ? 'EXPORT WAITING' : j.stage === 'rendering' ? 'SHOW EXPORT' : j.stage === 'saving' ? `EXPORT SAVING ${j.saved}/${j.files.length}` : j.stage === 'done' ? j.missing?.length ? 'EXPORT INCOMPLETE' : 'EXPORT DONE' : j.stage === 'failed' ? 'EXPORT FAILED' : 'EXPORT STOPPED'}</button>
+    <button class="pub" class:g={j.stage === 'done' && !j.missing?.length} class:y={!!j.waiting || (j.stage === 'done' && !!j.missing?.length)} class:p={j.stage === 'failed'} data-export-chip={j.stage} title={exportJobs.active ? `Exporting ${j.title}: show it (⌘E)` : 'Show the export'} onclick={() => exportJobs.review()}>{j.stopping ? 'EXPORT CANCELLING' : j.waiting ? 'EXPORT WAITING' : j.stage === 'encoding' ? 'ENCODING · SHOW EXPORT' : j.stage === 'rendering' ? 'SHOW EXPORT' : j.stage === 'saving' ? `EXPORT SAVING ${j.saved}/${j.files.length}` : j.stage === 'done' ? j.missing?.length ? 'EXPORT INCOMPLETE' : 'EXPORT DONE' : j.stage === 'failed' ? 'EXPORT FAILED' : 'EXPORT STOPPED'}</button>
   {/if}
   {#if publishing.queue.jobs.length}
     <button class="pub" class:sig={chip.signing > 0} class:on={publishing.queueOpen} data-nostr-queue-chip aria-expanded={publishing.queueOpen}

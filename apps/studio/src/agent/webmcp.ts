@@ -46,9 +46,9 @@ export async function setWebMcp(store: Store, on: boolean): Promise<boolean> {
     description: t.description,
     inputSchema: t.inputSchema,
     annotations: { readOnlyHint: !!t.readOnly, consequentialHint: !!t.consequential },
-    async execute(input) {
+    async execute(input, ctx) {
       store.flash(`agent · ${t.name.replace(/_/g, ' ')}`);
-      const r = await runTool(store, t.name, input);
+      const r = await runTool(store, t.name, input, ctx?.signal);
       return JSON.stringify(r.ok ? r.result : { error: r.error });
     },
   }, { signal: ac.signal })));

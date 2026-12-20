@@ -6,7 +6,7 @@ import { exportAndDownload, ExportCancelled, fileList, type ExportOptions } from
 import type { Store } from './state.svelte.ts';
 import { RenderError, type RenderWait } from './audio/studio.ts';
 
-export type ExportStage = 'rendering' | 'saving' | 'done' | 'cancelled' | 'failed';
+export type ExportStage = 'rendering' | 'encoding' | 'saving' | 'done' | 'cancelled' | 'failed';
 export interface ExportJob {
   readonly title: string;
   readonly options: ExportOptions;
@@ -36,7 +36,7 @@ class ExportJobs {
   private abort: AbortController | null = null;
   private run: Promise<void> = Promise.resolve();
 
-  get active(): boolean { return this.job?.stage === 'rendering' || this.job?.stage === 'saving'; }
+  get active(): boolean { return this.job?.stage === 'rendering' || this.job?.stage === 'encoding' || this.job?.stage === 'saving'; }
 
   /** EXPORT, ⌘E: the export that is running, or one that failed unseen, else a new one. */
   show(): void {
@@ -98,7 +98,7 @@ class ExportJobs {
     try {
       await exportAndDownload(store, options, {
         signal: abort.signal,
-        onProgress: (progress) => this.patch({ progress }),
+        onProgress: (progress) => this.patch({ progress, stage: progress === 1 ? 'encoding' : 'rendering' }),
         onWait: (waiting) => this.patch({ waiting }),
         onMissing: (missing) => this.patch({ missing }),
         onSaved: (f) => {
