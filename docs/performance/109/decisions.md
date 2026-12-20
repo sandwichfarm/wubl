@@ -26,6 +26,8 @@ A [disconnect test](../../../tests/bench/sweep/README.md#verify-reversible-quali
 
 A second race occurred when the governor selected PLAY between two blocks, then the musician opted out before the next render. On the first recovery build, the reconnect sent the canceled decision and the same Piano processor reported PLAY. Recovery now replays the last tier actually sent. The [withdrawal and restore records](runs/quality-withdrawn.jsonl) include the failing headless case and nine trials of the [corrected build](method.md). All three timings on all three hosts returned RENDER with adaptation off. The nine forced disconnections still lost 33 blocks and recorded 88 XRUNs in total.
 
+A third disconnect test changed Piano's TOUCH parameter to −17, then interrupted the channel during a full patch restore. The processor kept −17 on all three hosts even though the quality tier was correct. The host now retains unconfirmed parameter changes until a later render on that channel returns. If the state includes opaque data or a sample change, it remounts the processor. The [paired fault records](runs/quality-state.jsonl.gz) show TOUCH returning to zero on all three hosts. This restored the control value but could not prevent a gap. Each build lost 11 blocks and recorded 44 XRUNs across those three forced failures. All four interruption timings restored the requested tier in the 12 candidate runs. The three ordinary quality tests still produced the original WAV.
+
 ## What shipped before this comparison
 
 | Existing work | Effect on the experiment |
