@@ -478,6 +478,15 @@ export class Scheduler {
     if (t > k.t) this.takes.push({ track: i, slot: k.slot, startTick: k.song, lengthTicks: t - k.t, offsetTicks: k.offset });
   }
 
+  /** A key accepted by the audio callback still takes priority over note previews. */
+  liveKeyDelivered(track: number, event: { kind: 'on'; note: number; vel: number } | { kind: 'off'; note: number }): void {
+    const ts = this.tracks[track];
+    if (!ts || (event.kind === 'on' && !(event.vel > 0))) return;
+    if (event.kind === 'on') (ts.pressed ??= new Set()).add(event.note);
+    else ts.pressed?.delete(event.note);
+    ts.preview?.relinquish(event.note);
+  }
+
   /** A live note or module-specific message at the frontier. Send data only
    * to an instrument whose format the caller knows. Sampler pads can audition
    * a specific slot, including a slice the transport hasn't reached yet. */

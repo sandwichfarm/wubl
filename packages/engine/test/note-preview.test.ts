@@ -149,3 +149,39 @@ describe('one-shot note previews', () => {
     expect(run(s)).toEqual([]);
   });
 });
+
+describe('direct key ownership', () => {
+  it('keeps a key delivered directly to DSP out of previews without queuing an attack', () => {
+    const s = setup();
+    s.liveKeyDelivered(0, { kind: 'on', note: 60, vel: 1 });
+    s.previewNotes(0, clip(note(60, 0, 30), note(64, 0, 30)));
+    expect(run(s, 2)).toEqual([
+      { kind: 'on', note: 64, t: 0, vel: 0.6 },
+      { kind: 'off', note: 64, t: 750 },
+    ]);
+  });
+
+  it('allows a preview after a direct release of a key first played through the scheduler', () => {
+    const s = setup();
+    s.live(0, { kind: 'on', note: 60, vel: 1 });
+    expect(run(s)).toEqual([{ kind: 'on', note: 60, t: 0, vel: 1 }]);
+    s.liveKeyDelivered(0, { kind: 'off', note: 60 });
+    s.previewNotes(0, clip(note(60, 0, 30)));
+    expect(run(s, 2)).toEqual([
+      { kind: 'on', note: 60, t: 512, vel: 0.6 },
+      { kind: 'off', note: 60, t: 1262 },
+    ]);
+  });
+
+  it.each([false, true])('relinquishes a preview pitch taken by a direct key (stop: %s)', stop => {
+    const s = setup();
+    const preview = s.previewNotes(0, clip(note(60, 0, 30), note(64, 0, 30)));
+    expect(run(s)).toEqual([
+      { kind: 'on', note: 60, t: 0, vel: 0.6 },
+      { kind: 'on', note: 64, t: 0, vel: 0.6 },
+    ]);
+    s.liveKeyDelivered(0, { kind: 'on', note: 60, vel: 1 });
+    if (stop) preview.stop();
+    expect(run(s, 2)).toEqual([{ kind: 'off', note: 64, t: stop ? 512 : 750 }]);
+  });
+});
