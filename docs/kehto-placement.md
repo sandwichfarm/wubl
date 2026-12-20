@@ -88,11 +88,42 @@ xychart-beta
   - Module frames also share the main thread in headless shell.
   - The next wins are a host endpoint on a port the worker can own, so blocks bypass the main thread (`bridge.attachMediaPort`, kehto/web#568 phase 2), and module frames on their own processes.
 
-## Reproduce
+## Reproduce the historical layout
 
-```sh
-# build each arm's apps/studio/dist (pnpm build), then per run:
-DIST=<arm dist> QUERY=<'' or '?kehto=worker'> ARM=<A|B|C> TRIAL=<n> OUT=test-results/sweep/sweep.jsonl \
-  node tests/bench/sweep/sweep.mjs <modules> 1 15 lock
-node tests/bench/sweep/report.mjs test-results/sweep/sweep.jsonl
-```
+Use [the matched sweep](../tests/bench/sweep/README.md) with `TRACK_LIMIT=32` when comparing to these older results. The 64-track sweep can duplicate additional instruments at the same module count. Report these as separate layouts.
+
+## Routing experiments on the current host
+
+| Switch | Owner of the loopback ports | Kehto runtime | Availability |
+|---|---|---|---|
+| Default | Studio | main | Released |
+| `?sink=worker` | Host worker | main | Released |
+| `?kehto=worker` | Studio | worker | Requires an asynchronous endpoint lookup |
+| `?kehto=worker&sink=worker` | Media handler in the runtime worker | worker | Requires the lookup and a successful media port attachment |
+
+On desktop, `WUBL_SINK_WORKER=1` and `WUBL_RUNTIME_WORKER=1` select the corresponding experiments. Inspect the reported placement, worker activity and direct block counts. A requested placement can fall back. The default uses normal NIP-5D frames throughout.
+
+The independent sink worker uses wubl's end of the existing loopback ports. Kehto still validates and authorizes NAP-INC traffic. The worker advances eligible full-wet f32 inserts on the same authorized channels and hands completed direct tracks to the mixer. Studio retains the graph for shaped effects, sidechain dependencies, bus sums and offline rendering. Copies that protect later readers remain necessary. Desktop uses an Electron bridge and the native PCM stream. Transfers on the host's own ports do not require new permissions in the napplet. No napplet receives a direct mixer or control port.
+
+A mixer lease identifies a host generation and its first frame. It must be acknowledged before direct delivery. Planned topology changes drain old work up to an exclusive cutover frame. Revocation and cancellation close the lease, including when a message is already in transit on a different port. A device reply identifies its channel and frame. During cancellation those pairs are quarantined to avoid confusing a late reply with a retry. Retrying an identical pair during quarantine can leave a gap. A protocol request ID would remove that ambiguity. On worker startup failure the host can use the main sink. An active sink watchdog runs on the audio clock with a wall-time fallback. When a sink disappears the host revokes the old synthetic endpoints and tries a fresh, authorized INC open to each retained bundled device. It uses a new sink identity and the runtime’s current endpoint lookup. The existing NIP-5D frame stays mounted. Only an identical application hello from that retained instance resumes queued requests without resetting its processor. In-flight requests whose delivery is uncertain count as lost. Queue overflow, a failed open, revocation or a timeout falls back to normal device recovery. This can interrupt a held note.
+
+For a resumed bundled module the host tracks up to 32 unconfirmed event lists and 4,096 events. It retains no PCM in this journal. On the first new live block it reasserts the most recent parameter values and uncertain key state in attack order. A lost release cannot leave a sustained key on indefinitely. A lost acknowledgement after a real attack can cause that attack to sound twice. One-shot data commands are never replayed. Recovery tests separately interrupt attacks, releases and sustained sound. Missing capture frames, XRUNs and lost jobs stay in the results.
+
+[Kehto #569](https://github.com/kehto/web/pull/569) and [#570](https://github.com/kehto/web/pull/570) supply runtime placement and media attachment. `attachMediaPort` lets the host attach its own control channel to the runtime worker. Wubl transfers its own endpoint ports over this channel and runs the same sink router after authorization. This path still needs a device's INC endpoint ID. With shell 0.40.0 the synchronous `bridge.runtime` API is inaccessible when placed in a worker. The host therefore falls back to main placement until [#572](https://github.com/kehto/web/pull/572) ships an accessible `bridge.getIncEndpointId`. With a supported runtime but failed media attachment, wubl can still create an independent sink worker.
+
+Use the [isolated build script](../tests/bench/sweep/repro-572.md) for the pinned experiment. Compare main, runtime worker, and combined routing against the *same* pinned artifacts. The production lockfile remains on released packages. Runtime sharding would require evidence that a single worker limits throughput.
+
+### What still needs an upstream release
+
+Checked against the npm releases and upstream changes on 20 December 2026. The Studio host currently resolves shell 0.40.0 and runtime 0.33.0. The web bindings in `@napplet/core` and `@napplet/nap`, both in the host's locked 0.45.0 and in 0.46.0, still accept only a message on the bound shell transport. Installing a newer NAP package alone cannot make PCM transferable.
+
+| Optimization | Released behavior and precise next step |
+|---|---|
+| Established-channel rate limits | [Kehto #549](https://github.com/kehto/web/pull/549) already removes the second charge for traffic on an established INC channel. Continue to observe channel creation limits. |
+| Runtime and service placement | [#568](https://github.com/kehto/web/issues/568) tracks the larger proposal. [#569](https://github.com/kehto/web/pull/569) and [#570](https://github.com/kehto/web/pull/570) provide the worker and media infrastructure. To enable the runtime path on a released build, the bridge must expose [#572](https://github.com/kehto/web/pull/572) or an equivalent authorized, placement-independent endpoint lookup. Re-run the paired comparison before changing the default. |
+| Replace loopback sessions | [Kehto #546](https://github.com/kehto/web/issues/546) depends on the [INC capability work in #550](https://github.com/kehto/web/pull/550), including [#552](https://github.com/kehto/web/pull/552), and [NAP-INC #167](https://github.com/napplet/naps/pull/167). Switch only once a released bridge exposes a shell peer that enforces the grants and channel revocation rules. |
+| Transfer device buffers | [NAP #166](https://github.com/napplet/naps/pull/166) covers single-recipient payload transfer. Both the NAP shim and Kehto need to implement ownership transfer across all hops, including failure semantics. Until then a guest emit clones synchronously. A wubl-owned port can transfer an exclusively owned buffer today. |
+| Direct guest channel | A released, authorized per-channel port would have to preserve isolation, delivery and revocation. Neither payload transfer nor a shell peer supplies that port. The direct mixer ports in the experiments are held by trusted host code. |
+| Guest JavaScript workers | [NAP-WORKER #107](https://github.com/napplet/naps/pull/107) is open. [#168](https://github.com/napplet/naps/pull/168) merged into that work. A released, isolated implementation with mediated messaging and lifecycle controls is required before accepting guest worker code. |
+| Portable guest DSP | [NAP #132](https://github.com/napplet/naps/pull/132) closed without merging. [NAP #169](https://github.com/napplet/naps/pull/169) now proposes the portable projection used in the [Acid experiment](https://github.com/sandwichfarm/wubl/pull/177). The [wubl-specific DSP ABI](https://github.com/sandwichfarm/wubl/pull/179) is independent. Both remain outside the playback build. |
+| Sharding | Measure one worker under real traffic first. Sharding only becomes a candidate if this worker saturates while the renderers, mixer and device DSP retain headroom. |
