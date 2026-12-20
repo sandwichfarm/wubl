@@ -31,6 +31,7 @@ export default suiteConfig({
       { text: 'Mix and export', link: '/guides/mix-and-export' },
       { text: 'Load a module', link: '/guides/load-a-module' },
       { text: 'Use a MIDI controller', link: '/guides/midi-controllers' },
+      { text: 'Play with Ableton Push', link: '/guides/ableton-push' },
       { text: 'Work with the agent', link: '/guides/work-with-the-agent' },
       { text: 'Undo and the history', link: '/guides/undo-and-history' },
       { text: 'Save and open projects', link: '/guides/save-and-open' },

@@ -469,11 +469,21 @@ export class Scheduler {
     if (t > k.t) this.takes.push({ track: i, slot: k.slot, startTick: k.song, lengthTicks: t - k.t, offsetTicks: k.offset });
   }
 
-  /** A live note (keyboard, MIDI) for a track's instrument, at the frontier. */
-  live(track: number, ev: { kind: 'on'; note: number; vel: number } | { kind: 'off'; note: number }): void {
+  /** A live note or module-specific message at the frontier. Send data only
+   * to an instrument whose format the caller knows. Sampler pads can audition
+   * a specific slot, including a slice the transport hasn't reached yet. */
+  live(track: number, ev: { kind: 'on'; note: number; vel: number } | { kind: 'off'; note: number }
+    | { kind: 'data'; data: unknown }, slot?: number): void {
     const ts = this.tracks[track];
     if (!ts) return;
-    if (ev.kind === 'on') this.keymapZone(track, ts, ev.note, ev.vel, this.frontier, ts.live);
+    if (ev.kind === 'on') {
+      const audio = slot === undefined ? undefined : this.project.tracks[track]?.slots[slot]?.audio;
+      if (audio) {
+        const zone = zoneFor(audio, ev.note, this.project.bpm, this.sampleRate);
+        if (!zone) return;
+        ts.live.push({ t: this.frontier, kind: 'zone', note: ev.note, ...zone });
+      } else this.keymapZone(track, ts, ev.note, ev.vel, this.frontier, ts.live);
+    }
     ts.live.push({ ...ev, t: this.frontier });
   }
 
@@ -539,8 +549,22 @@ export class Scheduler {
     }
     this.tracks.forEach((ts, i) => {
       const out = notes[i]!;
-      for (const e of ts.live) out.push({ ...e, t: fa });
-      ts.live = [];
+      if (ts.live.length) {
+        // Sorting releases first is correct for a retrigger, but a whole tap can
+        // arrive before one render. Give that attack one sample before its off.
+        const attacks = new Set<number>();
+        let t = fa, j = 0;
+        for (const e of ts.live) {
+          if (e.kind === 'off' && attacks.has(e.note)) {
+            if (++t >= fb) break;
+            attacks.clear();
+          }
+          if (e.kind === 'on') attacks.add(e.note);
+          out.push({ ...e, t });
+          j++;
+        }
+        ts.live = ts.live.slice(j);
+      }
       out.sort(byTime);
     });
     const params = new Map<string, DeviceEvent[]>();

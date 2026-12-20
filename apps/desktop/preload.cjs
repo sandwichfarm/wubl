@@ -14,6 +14,10 @@ if (process.isMainFrame) {
       return ipcRenderer.invoke('audio:start',output);
     },
     send(message) { ipcRenderer.send('audio:command',message); },
+    async reservePush(on) {
+      const error = await ipcRenderer.invoke('audio:reserve-push', on);
+      if (error) throw new Error(error);
+    },
     input(arm, device = null) { return ipcRenderer.invoke('audio:input',arm,device); },
     /** The sound devices there are: { outputs, inputs }. */
     devices() { return ipcRenderer.invoke('audio:devices'); },

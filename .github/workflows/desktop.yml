@@ -233,6 +233,10 @@ jobs:
           else
             node apps/desktop/test/smoke.mjs --test-clock --unpacked
             test ! -f apps/desktop/test/devices.mjs || node apps/desktop/test/devices.mjs --unpacked
+            # Exercise the packaged app with real OS MIDI ports. Older release tags predate this test.
+            if [ "$RUNNER_OS" = macOS ] && [ -f apps/desktop/test/push.mjs ]; then
+              node apps/desktop/test/push.mjs --unpacked
+            fi
           fi
           node -e "require('node:assert').equal(require('./test-results/native/desktop/smoke.json').export.sha, process.env.EXPECTED_WAV)"
           node apps/desktop/archive.mjs --manifest --unpacked
@@ -247,7 +251,9 @@ jobs:
         if: failure()
         with:
           name: failed-${{ matrix.target }}-${{ github.sha }}
-          path: test-results/native/desktop/
+          path: |
+            test-results/native/desktop/
+            test-results/native/push/
           retention-days: 7
 
   # Attach what passed to the release: each archive with its .sha256 and manifest, a build
