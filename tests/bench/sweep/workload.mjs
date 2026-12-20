@@ -7,6 +7,7 @@ import { appendFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { artifacts, verifyArtifacts } from './artifacts.mjs';
 import { launch, ready, sample, cpuDelta, layoutHash, OUT_DIR } from './lib.mjs';
+import { installCaptureFlow, validCaptureFlow } from './capture-flow.mjs';
 import { installProbe, prepareStartupProbe } from './probe.mjs';
 import { matchingExports, pathChecks, streamingThroughout } from './workload-checks.mjs';
 import { installClockProof, browserOutputStatus, awaitOpenCounters, openCounters, droppedOutput, validClockProof } from './clock-proof.mjs';
@@ -237,6 +238,8 @@ try {
   input.liveReady = input.liveReady ?? true;
   check('synthetic live input path is available', input.supported && input.liveReady, input);
 
+  const trackCapture = process.env.CAPTURE_FLOW === '1';
+  if (trackCapture) await page.evaluate(installCaptureFlow);
   await page.evaluate(installProbe, RINGS);
   const before = await page.evaluate(() => {
     const st = window.__wubl.studio;
@@ -344,6 +347,8 @@ try {
   check('editor actually switched between MIX and ARRANGE', new Set(editorViews).size >= 2, [...new Set(editorViews)]);
   check('playback remained active', sustainedStats.playing && samples.every(s => s.playing), { playing: sustainedStats.playing });
   if (elapsedSec >= setup.loopSeconds) check('the song looped naturally', loopRestarts > 0, { loopRestarts, loopSeconds: setup.loopSeconds });
+  const captureFlow = trackCapture ? await page.evaluate(() => window.__captureFlow.finish()) : undefined;
+  if (trackCapture) check('captured blocks reached the live sidechain intact', validCaptureFlow(captureFlow), captureFlow);
   const capture = sustainedStats.liveStats;
   check('live FIFO kept receiving input without underflow or overflow', sustainedStats.live === 'on' &&
     capture?.frames > 0 && sustainedStats.liveLevel > 0.01 && capture.underflows === 0 && capture.overflows === 0, capture);
@@ -390,7 +395,7 @@ try {
   partial = {setup,liveInput:input,clockProof,browserOutput,nativeTiming,nativeTimingStatus:nativeTimingStatusByPhase,sustained:{elapsedSec,sampleCount:samples.length,xruns,startupXruns:startup.xruns,startup,lost,native,probe,cpu:cpuDelta(a,b),rssMiB:b.rss,
     clean:clean && checks.filter(c=>c.phase !== 'startup').every(c=>c.ok), cleanFromStart:verifiedStart(),
     horizon:{min:Math.min(...horizon),max:Math.max(...horizon),final:horizon.at(-1)},maxPeak,pathPeaks,editorViews:[...new Set(editorViews)],loopRestarts,statusCounts,
-    liveStats:sustainedStats.liveStats,liveLevel:sustainedStats.liveLevel,affectedSeconds:[...affected],uiRoundTripMs:timing(uiMs),editorAfterFrameMs:timing(frameMs),
+    captureFlow,liveStats:sustainedStats.liveStats,liveLevel:sustainedStats.liveLevel,affectedSeconds:[...affected],uiRoundTripMs:timing(uiMs),editorAfterFrameMs:timing(frameMs),
     transitionTimings:transitionMs,samples,health:sustainedStats}};
 
   await page.evaluate(() => {
