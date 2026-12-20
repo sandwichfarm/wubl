@@ -22,12 +22,14 @@ export class Smoother {
 /** xorshift32 white noise in [-1, 1). Deterministic per seed (export equals playback). */
 export class Noise {
   private s: number;
-  constructor(seed = 0x9e3779b9) { this.s = seed >>> 0 || 1; }
+  constructor(seed = 0x9e3779b9) { this.s = (seed | 0) || 1; }
   next(): number {
+    // XOR already produces a signed 32-bit word. Keep those bits through
+    // the feedback loop and convert to unsigned only for the sample level.
     let s = this.s;
-    s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0;
+    s ^= s << 13; s ^= s >>> 17; s ^= s << 5;
     this.s = s;
-    return s / 2147483648 - 1;
+    return (s >>> 0) / 2147483648 - 1;
   }
 }
 
