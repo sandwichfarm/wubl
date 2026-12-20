@@ -72,6 +72,17 @@ The [timeline test](../../../tests/bench/sweep/timeline.mjs) measures the Svelte
 
 The playhead can now move without reading every region to recalculate the song bounds. The [individual times](runs/timeline.jsonl) cover only the updates. Playback is stopped, and the timer excludes the geometry check and the next paint. These are batch costs. The live editor study measures the time to switch views while rendering audio.
 
+## Clip launcher
+
+The Groove grid used 64 tracks, 16 scenes and two populated slots per track. Each sample updates fractional progress 32 times while all 1,024 cells are mounted. Between samples the fixture changes the active and queued slots on every track and checks for stale highlights on stop. The new grid compares integer slots once per track and reads progress only from the active cell. Compared with the [project replacement build](https://github.com/sandwichfarm/wubl/commit/e4dc2241ed51cace1ab29a9feb90987359aa524a), the only code change in this comparison was in Groove.
+
+| Chromium | Median batch ms | p95 batch ms |
+|---|---:|---:|
+| Headless shell | 11.8 → 2.2 | 12.9 → 3.1 |
+| Full binary | 11.5 → 2.2 | 12.6 → 3.2 |
+
+These are medians across three paired trials per browser. The [raw samples](runs/groove.jsonl.gz) include all 32 measured batches per trial after four warmups. The fixture checks that all 64 progress values and both sets of highlights agree with the display state. The audio transport stays stopped during these measurements.
+
 ## Native mixing
 
 The [Rust fixture](../../../tests/bench/sweep/native-mixer.rs) feeds both release mixers the same stereo data. It measures the mix loop in isolation. The 48 kHz trial uses 128 frames per callback. The other rates vary callback lengths. All [105 paired observations](runs/mixer.jsonl) match on sample counts, callback counts and the checksum of the stereo sample bits.

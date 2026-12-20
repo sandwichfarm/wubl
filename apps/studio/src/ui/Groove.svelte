@@ -9,6 +9,18 @@
   import { carriesFiles, dropFiles, importFiles, pickSample } from './audio-ui.ts';
 
   let { store }: { store: Store } = $props();
+  // Progress changes every display frame. The grid only needs to know
+  // which slots gained or lost a playing or queued highlight.
+  const playingSlot = $state<(number | null)[]>([]);
+  const queuedSlot = $state<(number | null)[]>([]);
+  $effect.pre(() => {
+    const tracks = store.tracks;
+    playingSlot.length = queuedSlot.length = tracks.length;
+    for (let i = 0; i < tracks.length; i++) {
+      playingSlot[i] = tracks[i]?.slot ?? null;
+      queuedSlot[i] = tracks[i]?.queued ?? null;
+    }
+  });
   /** Tracks the agent's pending proposals touch (COLLABORATE mode). */
   const proposed = $derived(store.proposedTracks);
   /** The cell a desktop file is dragged over ("track:slot"). */
@@ -241,9 +253,8 @@
     {#each store.project.scenes as scene, r (r)}
       {#each store.project.tracks as t, i (t.id)}
         {@const clip = t.slots[r]}
-        {@const tv = store.tracks[i]}
-        {@const playing = tv?.slot === r && store.playing}
-        {@const queued = tv?.queued === r}
+        {@const playing = playingSlot[i] === r && store.playing}
+        {@const queued = queuedSlot[i] === r}
         {#if t.group}
           <div class="cell none" aria-hidden="true"></div>
         {:else if renaming?.kind === 'clip' && renaming.i === i && renaming.r === r && clip}
@@ -262,7 +273,7 @@
             <span class="tri"></span>
             <span class="cn">{clip.name}</span>{#if clip.audio}<span class="wv" title={clip.audio.slices ? `audio · ${clip.audio.slices.length} slices` : 'audio'}>∿</span>{/if}
             <span class="bars">{clipBars(clip)}</span>
-            {#if playing}<span class="prog" style:transform={`scaleX(${tv?.progress ?? 0})`}></span>{/if}
+            {#if playing}<span class="prog" style:transform={`scaleX(${store.tracks[i]?.progress ?? 0})`}></span>{/if}
           {/if}
           {#if taking && store.take}<span class="tk">● {store.take.phase === 'waiting' ? 'WAIT' : 'REC'} {mss(store.take.seconds)}</span>{/if}
           {#if fileOver === `${i}:${r}`}<span class="droptip">DROP → {t.name} · slot {r + 1}</span>{/if}
