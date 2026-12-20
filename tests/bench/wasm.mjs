@@ -61,6 +61,34 @@ function artifact(src) {
 // Workbench quarantine measures the complete trip to all guests and back. One request
 // per guest may be in flight. No mixer. The untimed check compares both guests here too.
 async function workbench({ kinds, compare, config: { block, blocks, sampleRate, warm } }) {
+  // Playwright sends this function to the page. Keep the score and the
+  // reference comparison with it, outside the measured round trip.
+  function eventsForBlock(index) {
+    const t = index * block + 27;
+    const note = 36 + Math.floor(index / 8) % 12;
+    const events = [];
+    if (index % 64 === 0) {
+      events.push({ kind: 'param', t, id: 'wave', value: (index / 64) % 2 });
+      events.push({ kind: 'param', t, id: 'poles', value: Math.floor(index / 128) % 2 });
+    }
+    if (index % 16 === 0) events.push({ kind: 'fx', t, note, id: 'accent', value: 0.9 });
+    if (index % 8 === 0) events.push({ kind: 'on', note, t, vel: 0.65 });
+    if (index % 8 === 6) events.push({ kind: 'off', note, t });
+    return events;
+  }
+
+  let maxError = 0, squaredError = 0, peak = 0, different = 0;
+  function compareStereo(web, wasm) {
+    if (web.length !== block * 2 || wasm.length !== web.length) throw new Error('Bad stereo block length');
+    for (let i = 0; i < web.length; i++) {
+      const error = Math.abs(web[i] - wasm[i]);
+      peak = Math.max(peak, Math.abs(web[i]));
+      maxError = Math.max(maxError, error);
+      squaredError += error * error;
+      if (error) different++;
+    }
+  }
+
   const s = window.__wubl;
   const sources = await Promise.all(kinds.map(kind => s.moduleBytes(kind)));
   const start = performance.now();
@@ -74,34 +102,12 @@ async function workbench({ kinds, compare, config: { block, blocks, sampleRate, 
     for (let b = 0; b < warm; b++) await render(b, b ? [] : [{ t: 0, kind: 'on', note: 36, vel: 1 }]);
     await reset();
     const times = [];
-    let maxError = 0, squaredError = 0, peak = 0, different = 0;
     for (let b = 0; b < blocks; b++) {
-      const t = b * block + 27;
-      const note = 36 + Math.floor(b / 8) % 12;
-      const events = [];
-      if (b % 64 === 0) {
-        events.push({ kind: 'param', t, id: 'wave', value: (b / 64) % 2 });
-        events.push({ kind: 'param', t, id: 'poles', value: Math.floor(b / 128) % 2 });
-      }
-      if (b % 8 === 0) {
-        if (b % 16 === 0) events.push({ kind: 'fx', t, note, id: 'accent', value: 0.9 });
-        events.push({ kind: 'on', note, t, vel: 0.65 });
-      }
-      if (b % 8 === 6) events.push({ kind: 'off', note, t });
+      const events = eventsForBlock(b);
       const began = performance.now();
       const replies = await render(b, events);
       times.push(performance.now() - began);
-      if (compare) {
-        const a = replies[0].pcm, b = replies[1].pcm;
-        if (a.length !== block * 2 || b.length !== a.length) throw new Error('Bad stereo block length');
-        for (let i = 0; i < a.length; i++) {
-          const error = Math.abs(a[i] - b[i]);
-          peak = Math.max(peak, Math.abs(a[i]));
-          maxError = Math.max(maxError, error);
-          squaredError += error * error;
-          if (error) different++;
-        }
-      }
+      if (compare) compareStereo(replies[0].pcm, replies[1].pcm);
     }
     const samples = blocks * block * 2;
     if (compare) return { samples, peak, maxError, different, rmsError: Math.sqrt(squaredError / samples) };
@@ -135,6 +141,19 @@ async function scene(page, kind, count) {
   await streaming(page, ids);
 
   return page.evaluate(async ({ count, config }) => {
+    function verifyRender(warm, output) {
+      if (output.frames !== config.block * config.blocks || output.pcm[0].length !== output.frames * 2 ||
+          output.skipped.length || warm.skipped.length || warm.frames !== output.frames) throw new Error('Incomplete export');
+      let peak = 0;
+      for (let i = 0; i < output.pcm[0].length; i++) {
+        const sample = output.pcm[0][i];
+        if (!Number.isFinite(sample) || !Object.is(sample, warm.pcm[0][i])) throw new Error('Invalid or non-repeatable export');
+        peak = Math.max(peak, Math.abs(sample));
+      }
+      if (peak <= 0.001 || peak >= 1) throw new Error('Silent or overloaded mix');
+      return peak;
+    }
+
     const s = window.__wubl, st = s.studio;
     if (s.devices.length !== count || st.ctx.sampleRate !== config.sampleRate ||
         st.horizonLock !== config.horizonMs) throw new Error('Unexpected Studio configuration');
@@ -177,15 +196,7 @@ async function scene(page, kind, count) {
     const start = performance.now();
     const output = await bounce();
     const exportMs = performance.now() - start;
-    if (output.frames !== config.block * config.blocks || output.pcm[0].length !== output.frames * 2 ||
-        output.skipped.length || warm.skipped.length || warm.frames !== output.frames) throw new Error('Incomplete export');
-    let exportPeak = 0;
-    for (let i = 0; i < output.pcm[0].length; i++) {
-      const sample = output.pcm[0][i];
-      if (!Number.isFinite(sample) || !Object.is(sample, warm.pcm[0][i])) throw new Error('Invalid or non-repeatable export');
-      exportPeak = Math.max(exportPeak, Math.abs(sample));
-    }
-    if (exportPeak <= 0.001 || exportPeak >= 1) throw new Error('Silent or overloaded mix');
+    const exportPeak = verifyRender(warm, output);
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', output.pcm[0]));
     const pcmSha256 = Array.from(digest, b => b.toString(16).padStart(2, '0')).join('');
     return { liveFrames, liveMs, liveXruns, minBlocks: Math.min(...blocks), exportMs, exportPeak, pcmSha256 };
