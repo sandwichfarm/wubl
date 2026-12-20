@@ -170,21 +170,23 @@ export class SinkWorkerCore {
   }
 }
 
-/** Control channel is supplied by the host, never by a napplet. */
+/** Control messages come from the host, never from a napplet. */
+export function handleSinkMessage(core: SinkWorkerCore, data: HostWorkerMessage): void {
+  switch (data.t) {
+    case 'attach': core.attach(data.sink, data.port); break;
+    case 'mixer': core.attachMixer(data.port, data.transfer); break;
+    case 'send': core.send(data.sink, data.message); break;
+    case 'chain': core.start(data.id, data.stages, data.block); break;
+    case 'retire': core.retire(data.sink, data.channel); break;
+    case 'cancel': core.cancel(data.track); break;
+    case 'cancelJobs': core.cancelJobs(data.ids); break;
+    case 'confirmSlow': core.confirmSlow(data.id, data.stage); break;
+    case 'ping': core.ping(data.id); break;
+    case 'watch': core.attachLiveness(data.port); break;
+  }
+}
+
 export function bindSinkControl(port: MessagePort, core: SinkWorkerCore): void {
-  port.onmessage = ({ data }: MessageEvent<HostWorkerMessage>) => {
-    switch (data.t) {
-      case 'attach': core.attach(data.sink, data.port); break;
-      case 'mixer': core.attachMixer(data.port, data.transfer); break;
-      case 'send': core.send(data.sink, data.message); break;
-      case 'chain': core.start(data.id, data.stages as Stage[], data.block as ChainBlock); break;
-      case 'retire': core.retire(data.sink, data.channel); break;
-      case 'cancel': core.cancel(data.track); break;
-      case 'cancelJobs': core.cancelJobs(data.ids); break;
-      case 'confirmSlow': core.confirmSlow(data.id, data.stage); break;
-      case 'ping': core.ping(data.id); break;
-      case 'watch': core.attachLiveness(data.port); break;
-    }
-  };
+  port.onmessage = ({ data }: MessageEvent<HostWorkerMessage>) => handleSinkMessage(core, data);
   port.start();
 }
