@@ -90,6 +90,8 @@ pnpm install
 pnpm dev            # builds the modules, then serves http://localhost:4317
 ```
 
+The [experimental WASM build](docs/wasm.md) adds **acid wasm** beside the original **acid** for a [paired benchmark](docs/bench-wasm.md).
+
 For the desktop preview, run `pnpm desktop:build` and then `pnpm desktop`. See [platform prerequisites and packaging](docs/native/README.md) and [web versus native benchmarks](docs/native/benchmarks.md).
 
 Open **MIDI → PUSH 1 / 2 / 3** to [play with Ableton Push](site/guide/guides/ableton-push.md). All three virtual controllers work without hardware. Push 3 adds a jog wheel, Capture and per-note expression on Poly. Physical support is experimental.

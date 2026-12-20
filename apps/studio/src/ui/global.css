@@ -35,4 +35,6 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--orange); ou
 /* Device frames live here and are positioned over their surface slot; never re-parented (that would reload them). */
 /* No stacking context of its own, so a module window's frame can sit above the panes' frames. */
 #frames { position: absolute; left: 0; top: 0; width: 0; height: 0; }
-#frames iframe { position: fixed; left: -20000px; top: 0; z-index: 5; border: 0; background: #050507; transform-origin: 0 0; }
+#frames [data-instance] { position: fixed; left: -20000px; top: 0; z-index: 5; border: 0; background: #050507; transform-origin: 0 0; }
+#frames [data-projection="wasm"] { width: 1px; height: 1px; overflow: hidden; }
+#frames [data-projection="wasm"] canvas { display: block; width: 100%; height: 100%; touch-action: none; }

@@ -105,7 +105,7 @@ The two transports measured the same. **Choose `port.postMessage` with transfer.
 
 ### D4 · The shell's INC seam
 
-**A host endpoint (U1).** Until it lands, the MVP uses the spike's loopback session behind `@wubl/host`'s interface, so swapping it out changes nothing above.
+**A host endpoint (U1).** This branch uses Kehto's experimental `attachHostPeer` API behind `@wubl/host`. Each host peer has a private message port, its own runtime session and access to INC only. The spike results above used a loopback session.
 
 ### D5 · Block size, horizon, and live play
 
@@ -138,6 +138,8 @@ Effect chains measured (24 frames, 8 × instrument → fx → fx, B=512): each h
 ### D-B · Bundled devices
 
 On kehto (now): `@wubl/host` mounts bundled device bytes as `srcdoc` directly through kehto's shell, under the same sandbox and CSP and with the hash recorded. After the kernl switch: kernl's `KernelBaseOptions.builtins` (`kernl:<id>`, no relay lookup). Devices from outside resolve by napplet address, which is the only nostr surface wubl uses.
+
+The [experimental WASM build](wasm.md) also bundles pinned WASM artifacts. Each runs in a worker and can draw to a canvas. Both projections use the same device protocol and sample clock.
 
 ### D7 · Project format and persistence
 
