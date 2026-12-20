@@ -13,7 +13,7 @@
   import { fmtAutoValue, paramLabel } from './param-label.ts';
   import type { AutoSel } from '../state.svelte.ts';
   import { carriesFiles, dropFiles, importFiles } from './audio-ui.ts';
-  import { tick as tick_ } from 'svelte';
+  import { tick as tick_, untrack } from 'svelte';
 
   let { store: source, active = true }: { store: Store; active?: boolean } = $props();
   const store = $derived(retainedReads(source, () => active));
@@ -37,10 +37,14 @@
   /** Bars the song needs: at least 32, always a few past the last thing placed, in steps of 8. */
   const arrangementEnd = $derived(Math.max(songEnd(arr), loop.endTick, ...meter.segments.map(m => m.tick)));
   const takeEnd = $derived(store.openTakes.reduce((end, k) => Math.max(end, k.startTick + k.lengthTicks), 0));
-  const songBars = $derived.by(() => {
+  function requiredBars() {
     const far = Math.max(arrangementEnd, store.cue, store.songTick ?? 0, takeEnd);
     return Math.max(32, Math.ceil((far / BAR + 4) / 8) * 8);
-  });
+  }
+  // Playback moves every frame. Invalidate the grid and region geometry only
+  // on the occasional change to the extent, before measuring the next layout.
+  let songBars = $state(untrack(requiredBars));
+  $effect.pre(() => { songBars = requiredBars(); });
 
   // ---------------------------------------------------------------- zoom and scroll
   /** The heads column: the lanes start this far into the scrolled content. */
