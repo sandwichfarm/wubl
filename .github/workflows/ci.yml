@@ -48,6 +48,8 @@ jobs:
         run: pnpm build:site
       - name: Check the site
         run: pnpm check:site
+      - name: Check Discover previews, playback and visible downloads against a local relay
+        run: node tests/e2e/discover-previews.mjs
       - name: Exercise Push 1, 2 and 3 surfaces, MIDI ports and displays
         run: node tests/e2e/push.mjs
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

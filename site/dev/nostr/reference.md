@@ -53,6 +53,8 @@ These apply to kinds `33570`–`33577`. Each kind's page adds its own.
 | `license` | 0-1 | no | SPDX id or URL. Absent means all rights reserved. |
 | `image` | 0-1 | no | `[ "image", "<url or blossom: URI>", "<sha256>" ]` |
 | `screenshot`, `preview` | 0+ | no | as NIP-5D |
+| `waveform` | 0-1 | no | [peak bins for a sample or audio clip](/nostr/discovery#studio-previews) |
+| `activity` | 0-1 | no | [occupied tracks and columns for a song](/nostr/discovery#studio-previews) |
 | `duration` | 0-1 | no | whole seconds, for items with audio |
 | `published_at` | 0-1 | no | unix seconds of first publication (NIP-23 style). `created_at` is this version. |
 | `expiration` | 0-1 | no | NIP-40, for temporary items |
@@ -70,7 +72,7 @@ These apply to kinds `33570`–`33577`. Each kind's page adds its own.
 | `part` | MAY | stem part name |
 | `pcm` | MAY | wubl sample id (sha256 of 32-bit float stereo 48 kHz PCM) |
 | `dur`, `rate`, `ch`, `bits` | MAY | audio properties |
-| `frames`, `frame-size` | MAY | wavetables |
+| `frames`, `frame-size` | MAY | wavetables, or `frames` alone for the sample count per channel of a recording |
 | `cid` | MAY | IPFS CIDv1 |
 | `url` | MAY, repeatable | direct HTTPS URL |
 | `alt` | MAY | accessible description |

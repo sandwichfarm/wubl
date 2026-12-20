@@ -13,7 +13,9 @@ People share and discover modules, compositions, stems, clips, samples, presets 
 
 ## What ships today
 
-One thing: a module is published as a [NIP-5D](https://github.com/nostr-protocol/nips/blob/master/5D.md) napplet manifest (kind `35129`) tagged `["t","wubl"]` and `["t","wubl-<role>"]`, with its single `/index.html` on Blossom ([Publishing](/tooling/publishing)). The studio loads it by `naddr1…` or `nevent1…` and verifies the signature and the blob hash (`packages/host/src/resolve.ts`). Everything below builds on that and keeps it working unchanged.
+A module is published as a [NIP-5D](https://github.com/nostr-protocol/nips/blob/master/5D.md) napplet manifest (kind `35129`) tagged `["t","wubl"]` and `["t","wubl-<role>"]`, with its single `/index.html` on Blossom ([Publishing](/tooling/publishing)). The studio loads it by `naddr1…` or `nevent1…` and verifies the signature and the blob hash (`packages/host/src/resolve.ts`).
+
+Studio also publishes and reads [Discover previews](/nostr/discovery#studio-previews) for public songs, clips and samples.
 
 ## Principles
 
