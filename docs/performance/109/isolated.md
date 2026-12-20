@@ -61,6 +61,17 @@ The [piano-roll fixture](../../../tests/bench/sweep/roll.mjs) measures the time 
 
 The roll now reuses the visible buttons on page changes. Clip edits no longer invalidate unchanged note grids, meter values, gain tables or device mounts. The p95s improved on both binaries, although selecting a page and forcing layout can still take more than the studio's eight-millisecond main-thread target.
 
+## Timeline playhead
+
+The [timeline test](../../../tests/bench/sweep/timeline.mjs) measures the Svelte update cost with 1,024 regions mounted. It advances the playhead 32 times per batch and lets the reactive work flush between changes. After four warmup batches, each run records 32 batches. Three matched trials on each browser used the same regions and tick values. The test checks the final tick and position within 0.51 device pixels after each batch, outside the timer.
+
+| Time per batch | Median p50, main → candidate | Median p95, main → candidate |
+|---|---:|---:|
+| Headless shell | 14.6 → 0.2 ms | 15.6 → 0.3 ms |
+| Full Chromium | 12.9 → 0.2 ms | 13.6 → 0.4 ms |
+
+The playhead can now move without reading every region to recalculate the song bounds. The [individual times](runs/timeline.jsonl) cover only the updates. Playback is stopped, and the timer excludes the geometry check and the next paint. These are batch costs. The live editor study measures the time to switch views while rendering audio.
+
 ## Native mixing
 
 The [Rust fixture](../../../tests/bench/sweep/native-mixer.rs) feeds both release mixers the same stereo data. It measures the mix loop in isolation. The 48 kHz trial uses 128 frames per callback. The other rates vary callback lengths. All [105 paired observations](runs/mixer.jsonl) match on sample counts, callback counts and the checksum of the stereo sample bits.
