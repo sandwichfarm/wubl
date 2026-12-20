@@ -45,14 +45,14 @@ export class SinkEvents {
     }
   }
 
-  disconnect(kind?: string, liveTier?: number): boolean {
+  disconnect(kind?: string, sentTier?: number): boolean {
     this.watching = false;
     if (this.overflow) return false;
     const events = [...this.rows.keys()].sort((a,b) => a-b).flatMap(t => this.rows.get(t)!);
     this.rows.clear();
     // A state.set itself can be lost when the port dies. The host knows
-    // the effective tier even when no render carried that change.
-    if (liveTier !== undefined) events.push({ kind:'param', id:'quality', value:liveTier, t:0 });
+    // the last sent tier even when no render carried that change.
+    if (sentTier !== undefined) events.push({ kind:'param', id:'quality', value:sentTier, t:0 });
     this.pending = reconcile(events, kind === 'poly' || kind === 'keys');
     return true;
   }

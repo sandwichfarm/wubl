@@ -385,7 +385,9 @@ export class LiveQuality {
     this.defaultMs = this.defaultMs === undefined ? ms : this.defaultMs * 0.95 + ms * 0.05;
   }
   private effective(value: number) { return this.reduced ? Math.max(0, Math.round(value) - 1) : value; }
-  get liveTier() { return this.effective(this.requested); }
+  // A policy change can be withdrawn before the next render. Recovery must
+  // match the last outbound event or state.set that events() uses as its base.
+  get sentTier() { return this.sent; }
   get eligible() { return this.requested >= 0.5 && !this.reduced; }
   get atDefaultTier() { return this.requested === this.defaultValue; }
 

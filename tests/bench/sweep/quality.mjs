@@ -102,7 +102,7 @@ async function check(session) {
 
 const fault = process.env.QUALITY_FAULT;
 if (fault) {
-  assert.ok(['before','after'].includes(fault));
+  assert.ok(['before','after','withdrawn'].includes(fault));
   process.env.WUBL_SINK_WORKER = '1';
 }
 const native = process.env.TARGET === 'desktop';

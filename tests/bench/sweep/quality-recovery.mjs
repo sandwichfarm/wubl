@@ -5,6 +5,7 @@ export async function recoverTier(when) {
   const port = st.host.worker, channel = device.recovery;
   if (!port?.terminate || !channel || !device.quality) throw Error('A recoverable Piano sink is required');
   const original = st.onDeviceMessage;
+  const withdrawn = when === 'withdrawn';
   const read = id => new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(Error('Processor state query timed out')), 2000);
     st.onDeviceMessage = function(session, ref, message) {
@@ -19,7 +20,7 @@ export async function recoverTier(when) {
   const restore = () => {
     window.__qualityCheck.busy(false);
     st.setAdaptiveQuality(false);
-    st.restoreState(s.project.tracks[0].instrument);
+    if (!withdrawn) st.restoreState(s.project.tracks[0].instrument);
   };
   const wait = ms => new Promise(resolve => setTimeout(resolve,ms));
   const post = port.postMessage, ledger = channel.events, begin = channel.begin;
@@ -31,18 +32,24 @@ export async function recoverTier(when) {
     // Exercise the gap between opening the replacement queue and its first
     // render. A microtask can run too late when failure is detected on a clock.
     channel.begin = function(...args) {
+      if (withdrawn) {
+        // A load decision lands after the last outbound block. The user
+        // disables adaptation before the following block can carry it.
+        st.setAdaptiveQuality(true);
+        device.quality.reduced = true;
+      }
       begin.apply(this,args);
-      if (when === 'after') restoreOnce();
+      if (when === 'after' || withdrawn) restoreOnce();
     };
     port.postMessage = function(message,...args) {
       const payload = message?.message?.payload;
       if (interrupted || payload?.type !== 'render' ||
-          !payload.events.some(e => e.id === 'quality' && e.value === 1)) return post.call(this,message,...args);
+          (!withdrawn && !payload.events.some(e => e.id === 'quality' && e.value === 1))) return post.call(this,message,...args);
       interrupted = true;
       port.terminate();
       if (when === 'before') queueMicrotask(restoreOnce);
     };
-    st.setAdaptiveQuality(true);
+    if (!withdrawn) st.setAdaptiveQuality(true);
     const deadline = performance.now() + 7000;
     while (!channel.resumed && performance.now() < deadline) await wait(20);
     if (!interrupted || !restored || !channel.resumed || device !== st.devices.get('acoustic')) throw Error('Piano did not resume');

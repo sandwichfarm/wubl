@@ -107,11 +107,36 @@ it.each(['before', 'after'])('keeps restored patch values when undo lands %s sin
   expect(session.quality?.events(1536,[])).toEqual([]);
 });
 
-it('reasserts the effective tier when the state message alone was lost', () => {
+it('reasserts the last restored tier when the state message alone was lost', () => {
   const {recovery} = recovering(s => {
-    s.quality = new LiveQuality(2);
-    s.quality.reduced = true;
+    s.quality = new LiveQuality(1);
+    s.quality.reset(2);
   });
-  expect(recovery.events.next(1024,[])).toEqual([{kind:'param',t:1024,id:'quality',value:1}]);
+  expect(recovery.events.next(1024,[])).toEqual([{kind:'param',t:1024,id:'quality',value:2}]);
   expect(recovery.events.next(1536,[])).toEqual([]);
+});
+
+it.each([true,false])('ignores a withdrawn quality request when the last sent reduction was %s', reduced => {
+  const quality = new LiveQuality(2);
+  quality.reduced = reduced;
+  quality.events(0, []);
+  const { recovery } = recovering(s => {
+    s.quality = quality;
+    quality.reduced = !reduced;
+  });
+  quality.reduced = reduced;
+  const live = (t: number) => recovery.events.next(t, quality.events(t, []));
+  expect(live(1024)).toEqual([{kind:'param', t:1024, id:'quality', value:reduced ? 1 : 2}]);
+  expect(live(1536)).toEqual([]);
+});
+
+it('applies a still-wanted policy change after the confirmed tier on the first new block', () => {
+  const quality = new LiveQuality(2);
+  const { recovery } = recovering(s => {
+    s.quality = quality;
+    quality.reduced = true;
+  });
+  const events = recovery.events.next(1024, quality.events(1024, []));
+  expect(events.at(-1)).toEqual({kind:'param', t:1024, id:'quality', value:1});
+  expect(quality.events(1536, [])).toEqual([]);
 });
