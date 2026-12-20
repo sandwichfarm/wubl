@@ -4,66 +4,76 @@ The [Web implementation](../devices/acid/) and [Rust port](../devices/acid-wasm/
 
 ## Results
 
-**At 32 tracks, rendering four seconds took 879.10 ms with Web and 383.60 ms with WASM.** Within those pairs, Web took a median of 2.30 times as long. WASM finished sooner in 24 of 24 pairs at 4–32 tracks.
+**At 32 tracks, rendering four seconds took 878.50 ms with Web and 393.90 ms with WASM.** Within those pairs, Web took a median of 2.21 times as long. WASM finished sooner in 24 of 24 pairs at 4–32 tracks.
 
-With one instrument the same render took 61.10 ms on Web and 60.25 ms on WASM. A single block took an average of 0.075 ms to request and receive on Web and 0.078 ms on WASM. Opening and configuring all 32 instruments took 91.60 ms for Web and 202.50 ms for WASM.
+With one instrument, the same render took 61.65 ms on Web and 60.25 ms on WASM. WASM finished sooner in 4 of 6 single-track pairs. A single block took an average of 0.073 ms to request and receive on Web and 0.085 ms on WASM. Opening and configuring all 32 instruments took 93.50 ms for Web and 232.75 ms for WASM.
 
-All 384,000 preflight samples matched exactly. At every track count, the 12 four-second mixes had identical PCM digests. Across 240.6 seconds of live measurement the mixer reported 0 underruns for Web and 0 for WASM. Each window lasted about four seconds. The shared machine was 67.4% busy just before launch.
+All 384,000 preflight samples matched exactly. At every track count, the 12 four-second mixes had identical PCM digests. Across 240.6 seconds of live measurement the mixer reported 0 underruns for Web and 0 for WASM. Each window lasted about four seconds. The shared machine was 55.7% busy just before launch.
 
-We repeated all 60 trials after two INC fixes, so the [first run](bench-wasm-initial.json) with Kehto `53efdf07` and toolkit `561cc3f7` is archived separately and excluded from these tables.
+The tables use only the 60 trials run after merging upstream wubl changes, updating the projection bindings and pinning the shared WASM toolkit at `f68a2889`. The [initial run](bench-wasm-initial.json) and the [second run after two INC fixes](https://github.com/sandwichfarm/wubl/blob/c97384b5a2419a548da4f4a7b220cc1fd72267cd/docs/bench-wasm.json) are available separately with their build revisions.
 
 [Raw trial records](bench-wasm.json) include checksums, timing distributions, host details and CPU load. Each row summarizes six trials. Times are medians, including the median of each trial's mean and nearest-rank percentiles. The two event counts are sums.
 
 | Tracks | Guest | Ready (ms) | Mean round (ms) | p95 / p99 (ms) | Rounds > 10.67 ms | Live XRUNs | Render (ms) | × real time |
 |---:|:---|---:|---:|---:|---:|---:|---:|---:|
-| 1 | Web | 18.90 | 0.075 | 0.20 / 0.30 | 0 | 0 | 61.10 | 65.5 |
-| 1 | WASM | 15.60 | 0.078 | 0.20 / 0.35 | 0 | 0 | 60.25 | 66.4 |
-| 4 | Web | 20.95 | 0.290 | 0.55 / 0.80 | 0 | 0 | 136.80 | 29.2 |
-| 4 | WASM | 34.25 | 0.126 | 0.20 / 0.35 | 0 | 0 | 61.65 | 64.9 |
-| 8 | Web | 40.25 | 0.564 | 0.80 / 1.60 | 0 | 0 | 210.25 | 19.0 |
-| 8 | WASM | 57.80 | 0.206 | 0.30 / 0.70 | 0 | 0 | 92.55 | 43.2 |
-| 16 | Web | 62.45 | 1.175 | 1.60 / 3.45 | 0 | 0 | 425.50 | 9.4 |
-| 16 | WASM | 108.60 | 0.422 | 0.70 / 1.50 | 0 | 0 | 183.30 | 21.8 |
-| 32 | Web | 91.60 | 2.367 | 2.95 / 6.30 | 0 | 0 | 879.10 | 4.6 |
-| 32 | WASM | 202.50 | 0.807 | 1.30 / 2.65 | 0 | 0 | 383.60 | 10.4 |
+| 1 | Web | 18.85 | 0.073 | 0.20 / 0.30 | 0 | 0 | 61.65 | 64.9 |
+| 1 | WASM | 16.55 | 0.085 | 0.20 / 0.30 | 0 | 0 | 60.25 | 66.4 |
+| 4 | Web | 21.55 | 0.287 | 0.50 / 0.85 | 0 | 0 | 136.00 | 29.4 |
+| 4 | WASM | 34.35 | 0.136 | 0.20 / 0.40 | 0 | 0 | 62.55 | 64.0 |
+| 8 | Web | 33.10 | 0.575 | 0.85 / 1.60 | 0 | 0 | 217.05 | 18.4 |
+| 8 | WASM | 60.20 | 0.210 | 0.30 / 0.80 | 0 | 0 | 97.45 | 41.1 |
+| 16 | Web | 62.15 | 1.188 | 1.65 / 3.45 | 0 | 0 | 432.80 | 9.2 |
+| 16 | WASM | 119.70 | 0.453 | 0.75 / 1.80 | 0 | 0 | 202.25 | 19.8 |
+| 32 | Web | 93.50 | 2.424 | 3.10 / 6.45 | 0 | 0 | 878.50 | 4.6 |
+| 32 | WASM | 232.75 | 0.891 | 1.50 / 3.20 | 1 | 0 | 393.90 | 10.2 |
 
 The paired ratios below divide each Web time by the adjacent WASM time for the same workload. Values above 1 mean the WASM trial finished sooner. Each ratio gives the median and the observed minimum and maximum. The ranges show variability over six pairs.
 
 | Tracks | Ready | Mean round | Render | Faster WASM renders |
 |---:|---:|---:|---:|---:|
-| 1 | 1.19× (1.10–1.28) | 0.96× (0.87–1.08) | 1.02× (0.98–1.07) | 5 / 6 |
-| 4 | 0.61× (0.58–0.64) | 2.30× (2.28–2.47) | 2.16× (2.08–2.41) | 6 / 6 |
-| 8 | 0.71× (0.45–0.77) | 2.74× (2.65–2.87) | 2.29× (2.19–2.33) | 6 / 6 |
-| 16 | 0.58× (0.55–0.68) | 2.80× (2.62–2.83) | 2.33× (2.24–2.40) | 6 / 6 |
-| 32 | 0.46× (0.42–0.51) | 2.93× (2.81–3.03) | 2.30× (2.22–2.41) | 6 / 6 |
+| 1 | 1.15× (1.04–1.22) | 0.88× (0.78–1.05) | 1.02× (0.97–1.07) | 4 / 6 |
+| 4 | 0.61× (0.55–0.70) | 2.31× (2.02–2.94) | 2.23× (2.11–2.39) | 6 / 6 |
+| 8 | 0.57× (0.38–0.78) | 2.71× (2.39–2.92) | 2.15× (2.12–2.31) | 6 / 6 |
+| 16 | 0.49× (0.48–0.68) | 2.65× (2.08–3.04) | 2.15× (1.08–2.42) | 6 / 6 |
+| 32 | 0.40× (0.20–0.47) | 2.75× (1.32–3.01) | 2.21× (2.17–5.28) | 6 / 6 |
+
+All trials are included. The renders of 413.0 ms on WASM at 16 tracks and 1,898.8 ms on Web at 32 tracks each took more than twice their group median. One workbench round exceeded the block duration. It took 11.4 ms on WASM at 32 tracks.
 
 ## Artifact sizes
 
 | Local artifact | Web bytes | WASM bytes |
 |---|---:|---:|
-| Guest HTML or binary | 16,662 | 171,011 |
-| Guest, gzip | 7,382 | 64,810 |
-| Registry entry as JSON | 17,286 | 228,640 |
-| Registry entry, gzip | 7,548 | 90,204 |
+| Guest HTML or binary | 16,662 | 170,931 |
+| Guest, gzip | 7,382 | 64,700 |
+| Registry entry as JSON | 17,286 | 228,532 |
+| Registry entry, gzip | 7,548 | 90,248 |
 
 The WASM binary is 8.8 times as large after gzip. The registry also stores a manifest and uses base64 for binary data. The JSON rows serialize each local record separately, including HTML escaping for Web. All gzip figures use level 9 and exclude shared host code. Studio bundles many modules together, so its network transfer size will differ.
 
 ## Environment
 
-The sample used an Apple M4 Max with 16 logical CPUs, Darwin 24.6.0 arm64, Node 26.14.0, Rust 1.99.1 and Playwright 1.65.1 with Chromium 159.0.8154.6. Studio loaded `index-B8HV0RA5.js` with Kehto snapshot `03ce142c` and the WASM toolkit at `26a703ed`. The smallest observed browser timer step was 0.1 ms. Averaging many rounds can produce smaller values. Differences near the timer step warrant caution.
+The sample used an Apple M4 Max with 16 logical CPUs, Darwin 24.6.0 arm64, Node 26.14.0, Rust 1.99.1 and Playwright 1.65.1 with Chromium 159.0.8154.6. Studio at `5a889b44` loaded `index-BQ45vKtp.js` with Kehto snapshot `3024579d` and the WASM toolkit at `f68a2889`. The smallest observed browser timer step was 0.1 ms. Averaging many rounds can produce smaller values. Differences near the timer step warrant caution.
 
-The machine was shared. System CPU utilization was 67.4% over the two seconds before launch and 40.9–76.3% per trial, including other processes. The one-minute load averages were 8.1–17.7. Each pair ran back to back to limit the effect of changes in background activity.
+The machine was shared. System CPU utilization was 55.7% over the two seconds before launch and 37.3–94.9% per trial, including other processes. The one-minute load averages were 10.4–22.0. Each pair ran back to back to limit the effect of changes in background activity.
 
 ## Reproduce
 
-Use the [experimental build prerequisites](wasm.md#try-it) and run these commands from the repository root.
+Use the [experimental build prerequisites](wasm.md#try-it) with the measured revision, its lockfiles and the toolchain versions above. Run these commands from the repository root.
 
 ```sh
 pnpm exec playwright install chromium
-pnpm build:wasm
+SOURCE_DATE_EPOCH=1797761887 pnpm build:wasm
+shasum -a 256 devices/acid-wasm/dist/app.wasm devices/acid-wasm/dist/manifest.json
 pnpm test:wasm
 pnpm bench:wasm
 ```
+
+The timestamp comes from `git show -s --format=%ct 5a889b44`. It fixes `created_at` in the unsigned manifest template. The host site can include other build metadata, so compare the two guest files independently of the Studio bundle name.
+
+| Guest file | SHA-256 |
+|---|---|
+| `app.wasm` | `33dab57494fc60bb748a27154159145cf1e43afba36f78e8678e72ae1a84bf45` |
+| `manifest.json` | `1dfea2aaedfd57e6d27e01a976da393a5b2779ae569386a3f0b9fb2c915a2b82` |
 
 The [benchmark](../tests/bench/wasm.mjs) writes `bench-results/wasm.json`. Use `pnpm bench:wasm --quick` for one pair at 1 and 4 tracks with shorter live windows. Quick results go to `bench-results/wasm-quick.json`. Set `WUBL_PORT` to an unused loopback port if 4317 is busy. Keep the production build unchanged during a run.
 
