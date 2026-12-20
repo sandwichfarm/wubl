@@ -138,6 +138,10 @@ export const definition: DeviceDefinition = {
       },
       render(out, offset, frames) {
         const nyq = sr * 0.45;
+        // A slide updates pitch every sample. Held notes keep their step until the next event.
+        const steady = ampStage !== 0 && pitch === target ? midiToHz(target + tune) / sr : 0;
+        const driveGain = 1 + 7 * drive, trim = 1 / (1 + 1.5 * drive);
+        const envOctaves = envmod * 5, k = reso * 3.9, bass = 1 + 0.6 * reso, svfRes = reso * 0.95;
         for (let i = 0; i < frames; i++) {
           const fc0 = cutoff.next();
           const lvl = level.next();
@@ -151,20 +155,23 @@ export const definition: DeviceDefinition = {
           fenv *= fenvCoef;
 
           // Pitch glide and oscillator.
-          pitch += (target - pitch) * glideA;
-          const x = osc.next(midiToHz(pitch + tune), sr, wave);
+          let cycles = steady;
+          if (!cycles) {
+            pitch += (target - pitch) * glideA;
+            cycles = midiToHz(pitch + tune) / sr;
+          }
+          const x = osc.nextStep(cycles, wave);
 
           // Cutoff: base × up to 5 octaves of envelope, plus accent sweep.
-          const fc = clamp(fc0 * Math.pow(2, (envmod * 5 + a * 2.5) * fe), 20, nyq);
+          const fc = clamp(fc0 * Math.pow(2, (envOctaves + a * 2.5) * fe), 20, nyq);
           let y: number;
           if (poles === 0) {
             const g = Math.tan((Math.PI * fc) / sr);
             const G = g / (1 + g);
-            const k = reso * 3.9;
             const inv = 1 / (1 + g);
             const S = G * G * G * s1 * inv + G * G * s2 * inv + G * s3 * inv + s4 * inv;
             const G4 = G * G * G * G;
-            const xin = x * (1 + 0.6 * reso); // keep some bass as resonance rises
+            const xin = x * bass; // keep some bass as resonance rises
             const y4 = (G4 * xin + S) / (1 + k * G4);
             const u = softclip(xin - k * y4);
             let v = (u - s1) * G; const y1 = v + s1; s1 = y1 + v;
@@ -172,13 +179,13 @@ export const definition: DeviceDefinition = {
             v = (y2 - s3) * G; const y3 = v + s3; s3 = y3 + v;
             v = (y3 - s4) * G; y = v + s4; s4 = y + v;
           } else {
-            svf.set(fc, reso * 0.95);
+            svf.set(fc, svfRes);
             svf.process(x * 0.8);
             y = svf.lp;
           }
 
           // Drive, VCA with accent, output.
-          const d = softclip(y * (1 + 7 * drive)) * (1 / (1 + 1.5 * drive)) * 1.2;
+          const d = softclip(y * driveGain) * trim * 1.2;
           const s = clamp(d * amp * lvl * (0.7 + 0.45 * a), -1, 1);
           out[(offset + i) * 2] = s;
           out[(offset + i) * 2 + 1] = s;

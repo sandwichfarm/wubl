@@ -42,6 +42,21 @@ describe('poly', () => {
     expect(silent.R.slice(from)).toEqual(running.R.slice(from));
   });
 
+  it('retunes the unison oscillators together at the next control tick', () => {
+    const changeAt = (t: number) => play([
+      { t:0, kind:'on', note:50, vel:0.8 },
+      { t, kind:'param', id:'detune', value:37 },
+      { t, kind:'param', id:'tune2', value:12 },
+    ], 3, { unison:1, wave1:0, wave2:1, spread:85, sub:0 });
+    const onTick = changeAt(128);
+    expect(changeAt(125)).toEqual(onTick);
+    const later = changeAt(129);
+    for (const side of ['L','R'] as const) {
+      expect(later[side].slice(0,128)).toEqual(onTick[side].slice(0,128));
+      expect(later[side].slice(128)).not.toEqual(onTick[side].slice(128));
+    }
+  });
+
   it('passes conformance with unison on (worst case)', () => {
     const worst: Record<string, number> = { unison: 1, noise: 50, res: 90 };
     const uni = { ...definition, params: definition.params.map((p) => (p.id in worst ? { ...p, default: worst[p.id]! } : p)) };

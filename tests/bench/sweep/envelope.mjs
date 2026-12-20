@@ -7,9 +7,11 @@ import assert from 'node:assert/strict';
 const [baseline, feature = '.'] = process.argv.slice(2);
 if (!baseline) throw Error('Usage: node tests/bench/sweep/envelope.mjs BASELINE_WORKTREE [FEATURE_WORKTREE]');
 const frames = 512;
+const trials = Number(process.env.TRIALS ?? 5);
+assert.ok(Number.isInteger(trials) && trials > 0 && trials <= 100);
 const patch = process.env.PATCH ?? 'default';
 const kind = process.env.DEVICE ?? 'poly';
-assert.ok(['poly', 'keys', 'drums', 'dust', 'fx-saturate', 'fx-tape', 'fx-reverb', 'fx-delay'].includes(kind));
+assert.ok(['poly', 'acid', 'keys', 'drums', 'dust', 'fx-saturate', 'fx-tape', 'fx-reverb', 'fx-delay'].includes(kind));
 async function processor(root) {
   const bundle = await build({ entryPoints:[resolve(root,'devices',kind,'src/device.ts')],
     nodePaths:[resolve('packages/sdk/node_modules')],
@@ -29,6 +31,73 @@ function drumHits(device,b) {
   }
   if (b%37===0) { device.param('kick_drive',b%101); device.param('width',b%98); }
 }
+function acidNotes(device,b) {
+  if (patch==='steady') {
+    if (!b) device.noteOn(36,.8);
+    if (b%67===0) device.param('wave',b%2);
+    if (b===147) device.param('tune',.75);
+    if (b===381) device.param('tune',-.5);
+    return;
+  }
+  if (!b) { device.param('slide',240); device.noteOn(36,.8); }
+  if (b%8===1) device.noteOn(43+b%23,.9);
+  if (b%8===6) device.noteOff(43+(b-5)%23);
+  if (b%29===0) device.param('wave',b%2);
+}
+function keysControls(device,b) {
+  if (patch === 'expressive' && b%11===0) {
+    device.param('model', (b/11)%3);
+    device.param('tone', b%101);
+    device.param('decay', 200+(b%83)*88);
+    device.param('release', 5+b*3);
+    device.param('trem', (b%8)*10);
+    device.param('rate', 1+(b%33)*.4);
+    device.param('detune', (b%15)+.25);
+    device.param('hammer', b%91);
+    device.param('spread', (3*b)%101);
+    device.param('drive', b%51);
+  }
+}
+
+function acidControls(device,b) {
+  if (patch === 'filter' && b%13===0) {
+    device.param('wave', b%2);
+    device.param('poles', 1);
+    device.param('drive', b%33 / 32);
+    device.param('reso', b%21 / 20);
+    device.param('envmod', b%57 / 56);
+    device.param('cutoff', 70 + 45*(b%167));
+  }
+  if (patch === 'expressive' && b%13===0) {
+    device.param('wave', b%2);
+    device.param('tune', b%25-12);
+    device.param('slide', 20 + b%240);
+  }
+}
+
+function polyControls(device,b) {
+  if (patch === 'unison' && b%57===0) {
+    device.param('unison', b===114 ? 0 : 1);
+    device.param('detune', b%44);
+    device.param('tune2', b%33-16);
+  }
+  if (patch === 'bass' && b%63===0) {
+    device.param('wave1', 3);
+    device.param('wave2', 2);
+    device.param('noise', 0);
+    device.param('sub', b===126 ? 20 : 0);
+  }
+  if (patch === 'expressive' && b%9===0) {
+    device.param('wave1', (b/9)%4);
+    device.param('wave2', ((b/9)+1)%4);
+    device.param('detune', (b%45)+.25);
+    device.param('tune2', (b%49)-24);
+    device.param('glide', b%117);
+    device.param('unison', b%2);
+    device.data({action:'expression',note:36,bend:b%16-8,slide:b%3-1,pressure:(b%20)/20});
+  }
+}
+
 function render(def, sampleRate, blocks, hash) {
   const device = def.create({ sampleRate, blockFrames:frames, samples:new Map() });
   const samples = new Float32Array(frames*2);
@@ -36,34 +105,11 @@ function render(def, sampleRate, blocks, hash) {
   const started = process.cpuUsage();
   let active = 0;
   for (let b=0; b<blocks; b++) {
-    if (kind === 'keys' && patch === 'expressive' && b%11===0) {
-      device.param('model', (b/11)%3);
-      device.param('tone', b%101);
-      device.param('decay', 200+(b%83)*88);
-      device.param('release', 5+b*3);
-      device.param('trem', (b%8)*10);
-      device.param('rate', 1+(b%33)*.4);
-      device.param('detune', (b%15)+.25);
-      device.param('hammer', b%91);
-      device.param('spread', (3*b)%101);
-      device.param('drive', b%51);
-    }
-    if (kind === 'poly' && patch === 'bass' && b%63===0) {
-      device.param('wave1', 3);
-      device.param('wave2', 2);
-      device.param('noise', 0);
-      device.param('sub', b===126 ? 20 : 0);
-    }
-    if (kind === 'poly' && patch === 'expressive' && b%9===0) {
-      device.param('wave1', (b/9)%4);
-      device.param('wave2', ((b/9)+1)%4);
-      device.param('detune', (b%45)+.25);
-      device.param('tune2', (b%49)-24);
-      device.param('glide', b%117);
-      device.param('unison', b%2);
-      device.data({action:'expression',note:36,bend:b%16-8,slide:b%3-1,pressure:(b%20)/20});
-    }
+    if (kind==='keys') keysControls(device,b);
+    if (kind==='acid') acidControls(device,b);
+    if (kind==='poly') polyControls(device,b);
     if (kind==='drums') drumHits(device,b);
+    else if (kind==='acid' && (patch==='glide' || patch==='steady')) acidNotes(device,b);
     else {
       if (b%48===0) for (let n=0; n<8; n++) device.noteOn(36+3*n, .65);
       if (b%48===24) for (let n=0; n<8; n++) device.noteOff(36+3*n);
@@ -162,6 +208,6 @@ for (const sampleRate of [44100,48000,96000]) {
   });
   assert.equal(digests[0],digests[1],kind + ' stereo samples changed');
   const times=[[],[]];
-  for (let n=0; n<5; n++) for (const i of (n%2 ? [1,0] : [0,1])) times[i].push(run(arms[i],sampleRate,blocks));
+  for (let n=0; n<trials; n++) for (const i of (n%2 ? [1,0] : [0,1])) times[i].push(run(arms[i],sampleRate,blocks));
   console.log(JSON.stringify({kind,patch,sampleRate,blocks,sha:digests[0],baselineCpuMs:times[0],featureCpuMs:times[1]}));
 }

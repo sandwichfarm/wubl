@@ -142,15 +142,21 @@ done
 The following commands compare a deterministic stereo render or scheduled event stream before timing. Use the same machine and run them one at a time outside the playback sweep.
 
 ```sh
-for kind in poly keys drums dust fx-saturate fx-reverb fx-delay fx-tape
+for kind in poly acid keys drums dust fx-saturate fx-reverb fx-delay fx-tape
 do
   DEVICE="$kind" node tests/bench/sweep/envelope.mjs "$base"
 done
 DEVICE=drums PATCH=pile node tests/bench/sweep/envelope.mjs "$base"
 DEVICE=drums PATCH=idle node tests/bench/sweep/envelope.mjs "$base"
 DEVICE=fx-tape PATCH=static node tests/bench/sweep/envelope.mjs "$base"
-PATCH=bass node tests/bench/sweep/envelope.mjs "$base"
-PATCH=expressive node tests/bench/sweep/envelope.mjs "$base"
+for patch in default bass expressive strikes unison
+do
+  DEVICE=poly PATCH="$patch" TRIALS=9 node tests/bench/sweep/envelope.mjs "$base"
+done
+for patch in default steady expressive filter glide
+do
+  DEVICE=acid PATCH="$patch" TRIALS=9 node tests/bench/sweep/envelope.mjs "$base"
+done
 DEVICE=keys PATCH=expressive node tests/bench/sweep/envelope.mjs "$base"
 TRIALS=7 node tests/bench/sweep/native-mixer.mjs "$base" . > test-results/sweep/mixer.jsonl
 for view in roll timeline groove tracker

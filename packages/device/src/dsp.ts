@@ -117,6 +117,8 @@ function polyBlep(t: number, dt: number): number {
   return 0;
 }
 
+function saw(t: number, dt: number) { return 2 * t - 1 - polyBlep(t, dt); }
+
 /** Band-limited oscillator: 0 saw, 1 square, 2 triangle, 3 sine. */
 export class Osc {
   phase = 0;
@@ -125,12 +127,21 @@ export class Osc {
     this.phase += cycles;
     if (this.phase >= 1) this.phase -= 1;
   }
+  /** Fast path for a saw, using a precomputed phase increment. */
+  nextSaw(dt: number): number {
+    const t = this.phase;
+    this.advance(dt);
+    return saw(t, dt);
+  }
   next(freq: number, sr: number, shape: number): number {
-    const dt = freq / sr;
+    return this.nextStep(freq / sr, shape);
+  }
+  /** As next(), with a phase increment in cycles per sample. */
+  nextStep(dt: number, shape: number): number {
     const t = this.phase;
     this.advance(dt);
     switch (shape) {
-      case 0: return 2 * t - 1 - polyBlep(t, dt);
+      case 0: return saw(t, dt);
       case 1: {
         let sq = t < 0.5 ? 1 : -1;
         sq += polyBlep(t, dt);

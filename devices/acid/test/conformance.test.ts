@@ -22,6 +22,24 @@ describe(definition.name, () => {
     expect(r.checks.filter((c) => !c.ok)).toEqual([]);
   });
 
+  it('retunes a held saw at the exact event sample without waiting for a slide', () => {
+    const h = harness(definition), unchanged = harness(definition);
+    const strike: DeviceEvent = { t:0, kind:'on', note:57, vel:0.7 };
+    for (const voice of [h, unchanged]) voice.render([...open,strike]);
+    const split = 171;
+    const retuned = h.render([{ t:h.t + split, kind:'param', id:'tune', value:12 }]);
+    const original = unchanged.render();
+    expect(retuned.slice(0,split*2)).toEqual(original.slice(0,split*2));
+    expect(retuned.slice(split*2)).not.toEqual(original.slice(split*2));
+    let high = 0, low = 0;
+    for (let i=0; i<16; i++) {
+      high += crossings(h.render());
+      low += crossings(unchanged.render());
+    }
+    expect(high / low).toBeGreaterThan(1.9);
+    expect(high / low).toBeLessThan(2.1);
+  });
+
   it('overlapping notes slide without retriggering; separate notes jump', () => {
     // Legato: A (note 45) held, then B (57) one octave up before A is released.
     const h = harness(definition);

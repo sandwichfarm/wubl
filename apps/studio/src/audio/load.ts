@@ -36,7 +36,7 @@ export interface PerformanceReport {
 interface Reference { poly: number; transport: number }
 const KEY = 'wubl:audio-calibration';
 // Bump whenever the bundled reference patch or transport measurement changes.
-const CALIBRATION_VERSION = 'poly4-v3';
+const CALIBRATION_VERSION = 'poly4-v4';
 const EXPIRES = 30 * 24 * 3600_000;
 const sane = (r?: Reference): r is Reference => !!r && Number.isFinite(r.poly) && r.poly > 0 && r.poly < 100
   && Number.isFinite(r.transport) && r.transport > 0 && r.transport < 50;

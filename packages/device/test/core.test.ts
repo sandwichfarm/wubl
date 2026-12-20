@@ -6,12 +6,34 @@ import type { DeviceDefinition } from '../src/core.ts';
 import type { DeviceToShell } from '@wubl/protocol';
 import { Adsr, Osc, midiToHz } from '../src/dsp.ts';
 
+const edge = (phase: number, step: number) => {
+  if (phase < step) { const x = phase / step; return x + x - x * x - 1; }
+  if (phase > 1 - step) { const x = (phase - 1) / step; return x * x + x + x + 1; }
+  return 0;
+};
+
+it('preserves phase and waveform samples with a precomputed phase increment', () => {
+  const hz = new Osc(), step = new Osc(), lead = new Osc();
+  for (const rate of [44100,48000,96000]) for (const start of [-0.125,0,0.499,0.99,1.25]) {
+    hz.phase = step.phase = lead.phase = start;
+    for (let i=0; i<128; i++) {
+      const pitch = [440,221.397,11944,51000][(i >> 3) % 4]!;
+      const cycles = pitch / rate, shape = (i >> 1) % 4;
+      const t = hz.phase;
+      const value = hz.next(pitch, rate, shape);
+      const stepped = step.nextStep(cycles, shape);
+      if (shape === 0) {
+        expect(lead.nextSaw(cycles)).toBe(2 * t - 1 - edge(t, cycles));
+        expect(stepped).toBe(2 * t - 1 - edge(t, cycles));
+      } else lead.advance(cycles);
+      expect(stepped).toBe(value);
+      expect(step.phase).toBe(t + cycles >= 1 ? t + cycles - 1 : t + cycles);
+      expect(lead.phase).toBe(hz.phase);
+    }
+  }
+});
+
 it('keeps square-wave edge correction identical at wraps, extreme pitches and nonstandard phases', () => {
-  const edge = (phase: number, step: number) => {
-    if (phase < step) { const x = phase / step; return x + x - x * x - 1; }
-    if (phase > 1 - step) { const x = (phase - 1) / step; return x * x + x + x + 1; }
-    return 0;
-  };
   const osc = new Osc();
   for (const hz of [20, 440, 15999, 51000]) for (const t of [-1.25, 0, .49, .5, .99, 1, 1.1, 1.5, 2.6]) {
     osc.phase = t;

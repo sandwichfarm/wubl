@@ -56,7 +56,8 @@ class Voice {
   step = 0;
   ctl = 0;
   pitch = NaN; hz = 0;
-  f1 = 0; f1b = 0; f2 = 0; f2b = 0; fs = 0;
+  /** Phase increments in cycles per sample, fixed until the next control tick. */
+  cycles1 = 0; cycles1b = 0; cycles2 = 0; cycles2b = 0; subCycles = 0;
   readonly o1 = new Osc(); readonly o1b = new Osc(); readonly o2 = new Osc(); readonly o2b = new Osc(); readonly so = new Osc();
   readonly fl: Svf; readonly fr: Svf;
   readonly amp: Adsr; readonly fenv: Adsr;
@@ -117,11 +118,12 @@ export const definition: DeviceDefinition = {
       v.pressure += (v.targetPressure - v.pressure) * slew;
       const pitch = v.cur + v.bend;
       if (v.pitch !== pitch) { v.pitch = pitch; v.hz = midiToHz(pitch); }
-      const f = v.hz;
-      v.f1 = f * tune1;
-      v.f2 = f * tune2;
-      if (p.unison) { v.f1b = v.f1 * unisonRatio; v.f2b = v.f2 / unisonRatio; }
-      v.fs = f * 0.5;
+      // Apply unison detune in Hz before dividing by the sample rate.
+      const hz1 = v.hz * tune1, hz2 = v.hz * tune2;
+      v.cycles1 = hz1 / sr;
+      v.cycles2 = hz2 / sr;
+      if (p.unison) { v.cycles1b = hz1 * unisonRatio / sr; v.cycles2b = hz2 / unisonRatio / sr; }
+      v.subCycles = v.hz * 0.5 / sr;
       const env = v.fenv.value * p.envamt * (0.5 + 0.5 * v.vel) * ENV_OCTAVES;
       const key = (p.keytrk * (v.cur - 60)) / 12;
       const fc = p.cutoff * Math.pow(2, env + key + 2 * v.slide);
@@ -206,16 +208,16 @@ export const definition: DeviceDefinition = {
           for (let i = 0; i < frames; i++) {
             if (v.ctl === 0) { tick(v); v.ctl = CTL; }
             v.ctl--;
-            const a = v.o1.next(v.f1, sr, wave1) * osc1 * uniGain;
-            const b = v.o2.next(v.f2, sr, wave2) * osc2 * uniGain;
+            const a = (wave1 === 0 ? v.o1.nextSaw(v.cycles1) : v.o1.nextStep(v.cycles1, wave1)) * osc1 * uniGain;
+            const b = (wave2 === 0 ? v.o2.nextSaw(v.cycles2) : v.o2.nextStep(v.cycles2, wave2)) * osc2 * uniGain;
             let bass = 0;
-            if (sub === 0) v.so.advance(v.fs / sr);
-            else bass = v.so.next(v.fs, sr, 1) * sub * 0.8;
+            if (sub === 0) v.so.advance(v.subCycles);
+            else bass = v.so.nextStep(v.subCycles, 1) * sub * 0.8;
             const common = bass + noise.next() * nz;
             let l: number; let r: number;
             if (unison) {
-              const a2 = v.o1b.next(v.f1b, sr, wave1) * osc1 * uniGain;
-              const b2 = v.o2b.next(v.f2b, sr, wave2) * osc2 * uniGain;
+              const a2 = (wave1 === 0 ? v.o1b.nextSaw(v.cycles1b) : v.o1b.nextStep(v.cycles1b, wave1)) * osc1 * uniGain;
+              const b2 = (wave2 === 0 ? v.o2b.nextSaw(v.cycles2b) : v.o2b.nextStep(v.cycles2b, wave2)) * osc2 * uniGain;
               l = a * aL + a2 * aR + b * aL + b2 * aR + common;
               r = a * aR + a2 * aL + b * aR + b2 * aL + common;
             } else {
