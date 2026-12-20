@@ -1,4 +1,4 @@
-import { RINGS, SidechainRouter, type LiveFifo, type resolveSidechains, slotActive, slotInput, stripActive, type DeviceRef, type MixLatency, type MixPlan, type Scheduler, type Track } from '@wubl/engine';
+import { chainEffects, type Project, RINGS, SidechainRouter, type LiveFifo, type resolveSidechains, slotActive, slotInput, stripActive, type DeviceRef, type MixLatency, type MixPlan, type Scheduler, type Track } from '@wubl/engine';
 import { DeviceHost, type ChainReply } from '@wubl/host';
 import type { DeviceEvent } from '@wubl/protocol';
 import { audioBackend, SAMPLE_RATE, BLOCK, type AudioEvent } from './backend.ts';
@@ -15,7 +15,8 @@ export const WATCHDOG_MS = 1500;
  * supplies the project lookup, recovery policy and final mixer destination.
  */
 export abstract class ModuleRouter {
-  protected abstract sessionAt(track: number, slot: number): Session | undefined;
+  protected abstract readonly project: Project;
+  protected abstract skip(id: string, kind: string, track: number, slot: number, s: Session | undefined): void;
   protected abstract onBlock(session: Session, message: Record<string, unknown>): void;
   protected abstract chainDone(job: ChainJob, pcm: Float32Array): void;
   protected abstract stopDevice(session: Session, reason: string): void;
@@ -54,6 +55,8 @@ export abstract class ModuleRouter {
   skippedBlocks = 0;
   /** The processors available at the start of this render, fixed until it finishes. */
   protected renderSessions: ReadonlySet<Session> | null = null;
+  /** Isolated exports render only the selected tracks. */
+  protected renderOnly: ReadonlySet<number> | null = null;
   protected jobs = new Map<number, ChainJob>();
   /** Open level windows (agent `get_levels` calls): fed while open, never during an export. */
   protected readonly levelTaps = new Set<LevelWindow>();
@@ -78,6 +81,61 @@ export abstract class ModuleRouter {
     return s.ready && s.info.status !== 'stopped' && (!this.renderSessions || this.renderSessions.has(s));
   }
 
+
+  protected sessionAt(track: number, slot: number): Session | undefined {
+    const ref = slot === 0 ? this.project.tracks[track]?.instrument : chainEffects(this.project, track)?.[slot - 1];
+    const s = ref ? this.devices.get(ref.id) : undefined;
+    return s?.info.track === track && s.info.slot === slot ? s : undefined;
+  }
+
+  // Consumed synchronously. MixGraph snapshots the source set and no callback retains these arrays.
+  private sourceScratch?: { insts: (Session | undefined)[]; delivering: number[] };
+  protected collectSources() {
+    // One pass decides which tracks render this block: a sidechain source that does not render gives silence.
+    const tracks = this.project.tracks;
+    const scratch = this.sourceScratch ??= { insts: [], delivering: [] };
+    const {insts, delivering} = scratch;
+    insts.length = tracks.length;
+    insts.fill(undefined);
+    delivering.length = 0;
+    for (let i = 0; i < tracks.length; i++) {
+      const t = tracks[i]!;
+      if (t.group || (this.renderOnly && !this.renderOnly.has(i))) continue;
+      if (t.frozen) { delivering.push(i); continue; }
+      if (!t.instrument) continue;
+      const s = this.sessionAt(i, 0);
+      if (s && this.canRender(s)) { insts[i] = s; delivering.push(i); }
+      else if (this.exporting) this.skip(t.instrument.id, t.instrument.kind, i, 0, s);
+    }
+    return scratch;
+  }
+
+  protected isReady(track: number, slot: number): boolean {
+    const s = this.sessionAt(track, slot);
+    return !!s && this.canRender(s);
+  }
+
+  /** Find the next active effect in the chain that originated this block. */
+  protected nextStage(job: ChainJob): Session | undefined {
+    const { track, stage:from, effects } = job;
+    for (let k = from + 1; k <= effects.length; k++) {
+      if (effects[k - 1]!.bypass) continue;
+      const s = this.devices.get(effects[k - 1]!.id);
+      if (s && s.info.track === track && s.info.slot === k && this.canRender(s)) return s;
+      if (this.exporting) this.skip(effects[k - 1]!.id, effects[k - 1]!.kind, track, k, s);
+    }
+    return undefined;
+  }
+
+  /** The module asked for blocks that has answered least recently, if any is waited on. */
+  protected slowestSession(): Session | null {
+    let worst: Session | null = null;
+    for (const s of this.devices.values()) {
+      if (this.renderOnly && !this.renderOnly.has(s.info.track)) continue;
+      if (s.outstanding > 0 && (!worst || s.lastReply < worst.lastReply)) worst = s;
+    }
+    return worst;
+  }
 
   protected onRouteEvent(m: Extract<AudioEvent, { t:'pcmReady' }>) {
     const current = this.directOwners.get(m.track);

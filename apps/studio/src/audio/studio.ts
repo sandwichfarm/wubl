@@ -185,8 +185,6 @@ export class Studio extends ModuleRouter {
   private stoppedWhileExporting: { s: Session; reason: string }[] = [];
   /** While exporting: set when a module stops (or the render is cancelled), so the render ends at once with that reason. */
   private exportAbort: { message: string; error: RenderFailure; module?: RenderModule; retryable: boolean } | null = null;
-  /** While exporting an isolated render (a freeze): only these tracks render; returns, groups and the master chain don't. */
-  private renderOnly: ReadonlySet<number> | null = null;
   /** Reserves this render while recovery still needs the live playback engine. */
   private preparingRender = false;
   /** While exporting: the render's progress clock (every block a module hands back for it). */
@@ -527,11 +525,6 @@ export class Studio extends ModuleRouter {
     return out;
   }
 
-  private isReady(track: number, slot: number): boolean {
-    const s = this.sessionAt(track, slot);
-    return !!s && this.canRender(s);
-  }
-
   private listenId = 0;
   private listening: ListeningWindow | null = null;
 
@@ -726,34 +719,6 @@ export class Studio extends ModuleRouter {
     return { window: w, close: () => { this.levelTaps.delete(w); } };
   }
 
-  protected sessionAt(track: number, slot: number): Session | undefined {
-    const ref = slot === 0 ? this.project.tracks[track]?.instrument : chainEffects(this.project, track)?.[slot - 1];
-    const s = ref ? this.devices.get(ref.id) : undefined;
-    return s?.info.track === track && s.info.slot === slot ? s : undefined;
-  }
-
-  // Consumed synchronously. MixGraph snapshots the source set and no callback retains these arrays.
-  private sourceScratch?: { insts: (Session | undefined)[]; delivering: number[] };
-  private collectSources() {
-    // One pass decides which tracks render this block: a sidechain source that does not render gives silence.
-    const tracks = this.project.tracks;
-    const scratch = this.sourceScratch ??= { insts: [], delivering: [] };
-    const {insts, delivering} = scratch;
-    insts.length = tracks.length;
-    insts.fill(undefined);
-    delivering.length = 0;
-    for (let i = 0; i < tracks.length; i++) {
-      const t = tracks[i]!;
-      if (t.group || (this.renderOnly && !this.renderOnly.has(i))) continue;
-      if (t.frozen) { delivering.push(i); continue; }
-      if (!t.instrument) continue;
-      const s = this.sessionAt(i, 0);
-      if (s && this.canRender(s)) { insts[i] = s; delivering.push(i); }
-      else if (this.exporting) this.skip(t.instrument.id, t.instrument.kind, i, 0, s);
-    }
-    return scratch;
-  }
-
   private staticGains?: readonly [RoutingGains, RoutingGains];
   private blockGains(plan: BlockPlan): readonly [RoutingGains, RoutingGains] {
     // Strip automation: the gains at the block's start, then its events, then the gains at its end.
@@ -895,28 +860,6 @@ export class Studio extends ModuleRouter {
     this.governor.delivered(t0);
   }
 
-  /** The next effect after chain stage `from` that should process: not bypassed, mounted and ready. */
-  private nextStage(job: ChainJob): Session | undefined {
-    const { track, stage:from, effects } = job;
-    for (let k = from + 1; k <= effects.length; k++) {
-      if (effects[k - 1]!.bypass) continue;
-      const s = this.devices.get(effects[k - 1]!.id);
-      if (s && s.info.track === track && s.info.slot === k && this.canRender(s)) return s;
-      if (this.exporting) this.skip(effects[k - 1]!.id, effects[k - 1]!.kind, track, k, s);
-    }
-    return undefined;
-  }
-
-  /** The module asked for blocks that has answered least recently, if any is waited on. */
-  private slowestSession(): Session | null {
-    let worst: Session | null = null;
-    for (const s of this.devices.values()) {
-      if (this.renderOnly && !this.renderOnly.has(s.info.track)) continue;
-      if (s.outstanding > 0 && (!worst || s.lastReply < worst.lastReply)) worst = s;
-    }
-    return worst;
-  }
-
   /** A module as a render failure names it. */
   private moduleRef(s: Session): RenderModule {
     return { id: s.info.instanceId, name: s.info.hello?.name ?? s.info.kind, kind: s.info.kind, where: chainLabel(s.info.track), chain: s.info.slot, instance: 'live' };
@@ -934,7 +877,7 @@ export class Studio extends ModuleRouter {
   }
 
   /** While exporting: note a module the render goes without (once per module). */
-  private skip(id: string, kind: string, track: number, slot: number, s: Session | undefined): void {
+  protected skip(id: string, kind: string, track: number, slot: number, s: Session | undefined): void {
     if (this.renderSkipped.has(id)) return;
     const f = this.failed.get(id);
     const why: SkippedModule['why'] = !s ? 'not loaded' : s.info.status === 'stopped' ? 'stopped' : 'not ready';
