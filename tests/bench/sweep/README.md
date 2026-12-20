@@ -1,0 +1,117 @@
+# Matched playback measurements
+
+Use one checkout's harness for both builds. Run commands serially, keep the same machine and power mode, and give each experiment its own JSONL file. The comparison runner alternates order and starts a fresh browser or app for each point and horizon. Build desktop packages on the same host as the test. The releases compared in [the placement study](../../../docs/kehto-placement.md) used 32 tracks. Today's default is 64 tracks plus eight returns and the master. At a given module count the mix of instruments and effects can differ. Keep `TRACK_LIMIT=32` in a separate experiment.
+
+## Set up
+
+On macOS arm64, from a checkout containing these changes, choose a baseline revision and a new worktree. The commands below use the revision for the source measurements in this series. The patch to the baseline instruments the native callback. It leaves Web Audio, device DSP, scheduling and mixer routing unchanged.
+
+```sh
+export WUBL_TEST_CLOCK=1 WUBL_BENCH_HARDWARE=0
+base="$(mktemp -d)/main"
+git worktree add --detach "$base" 9442e803b1b7b071d1c3c1cadf700a9481d9b35e
+git -C "$base" apply "$PWD/tests/bench/sweep/native-counters-9442e80.patch"
+(cd "$base" && pnpm install --frozen-lockfile && pnpm desktop:build)
+pnpm install --frozen-lockfile
+pnpm desktop:build
+export BASELINE_PACKAGE="$base/apps/desktop/dist/bundles.noindex/wubl-darwin-arm64"
+export FEATURE_PACKAGE="$PWD/apps/desktop/dist/bundles.noindex/wubl-darwin-arm64"
+a="$base/apps/studio/dist"
+b="$PWD/apps/studio/dist"
+mkdir -p test-results/sweep
+```
+
+For browser-only tests use `pnpm build` in each tree. Chromium is muted. The packaged benchmark uses the paced, simulated Rust callback and a disposable profile with a mock keychain. No speaker, microphone, system MIDI or hardware latency measurement is needed. Capture each build's commit, browser and OS versions and helper hash. Never mix driver types in an A/B pair. The executable must come from the package whose assets are hashed. Leave `WUBL_BENCH_EXECUTABLE` unset. The harness hashes all studio assets, desktop host code, helper and executable. It compares a bounded fingerprint of the framework binary (size, beginning, middle and end). A matching sample does not prove that the entire framework is identical.
+
+Native meter reports can be coalesced. The unmodified baseline exposes the largest callback time within each delivered window. A short overrun between deliveries can therefore go unnoticed. The [telemetry patch](native-counters-9442e80.patch) counts every callback that takes longer than its own frame count divided by the actual device rate. The harness compares that cumulative count at startup, steady playback and drain. A positive overrun disqualifies the corresponding phase even if the simulator catches up and every PCM block arrived. Reports from older helpers without the counter can demonstrate misses, but they cannot establish glitch-free playback. Use the same patch only on the indicated baseline. The new helper already includes it.
+
+## Find the limit
+
+```sh
+TARGETS=shell,chromium,desktop THROTTLES=1,2,4 SECS=10 MODES=lock,adaptive \
+  node tests/bench/sweep/compare.mjs "$a" "$b" test-results/sweep/scan.jsonl
+TARGETS=shell THROTTLES=1 COUNTS=64,68,72,76,80 MODES=lock TRIAL_START=2 TRIALS=3 SECS=15 \
+  node tests/bench/sweep/compare.mjs "$a" "$b" test-results/sweep/threshold.jsonl
+node tests/bench/sweep/report.mjs test-results/sweep/threshold.jsonl
+node tests/bench/sweep/capacity.mjs test-results/sweep/scan.jsonl test-results/sweep/threshold.jsonl
+node tests/bench/sweep/capacity.mjs --from-start test-results/sweep/scan.jsonl test-results/sweep/threshold.jsonl
+```
+
+The scan uses 16 through 128 modules in steps of 16. Repeat near each observed knee with at least three paired trials at the lower and upper counts. Use `TRIAL_START` to append distinct trials. A steady clean result requires every device streaming, full receipts, no late PCM, skipped or missing work, lost or starved audio, quality reduction or counter changes during the drain. The two-second startup window is reported separately. Pass `--from-start` to the capacity command to include it in both bounds. Both reports accept multiple `.jsonl` or `.jsonl.gz` files. Check the actual locked or adaptive horizon and estimated live latency before interpreting capacity. A clean run at a higher horizon pays for that buffering. A stopped device, failed launch, timeout or mismatched layout is retained as a failure. The comparison process returns a nonzero exit status for invalid trials. Report the highest **tested** fully clean count and the next tested failure alongside exceptional runs. Do not extrapolate a ceiling from one sample or from missing telemetry.
+
+The clock probe checks every observed scheduling target against the requested lock or the current adaptive horizon, including native block alignment. It requires observations during startup, playback and drain. A gap between successive scheduled frames remains visible across those boundaries, even during a suppression window in the mixer. Available browser output counters add evidence of dropouts. Missing counters or a muted test cannot establish physical output quality.
+
+The probe compares each scheduled block against the complete device set, including returns and master inserts, then drains for 250 ms. Inspect `missingModuleReplies`, `overdueMissingModuleReplies`, `duplicateModuleReplies` and `latePcmReplies`. Duplicate detection retains completed blocks for a bounded window (`duplicateWindowBlocks`). It cannot establish that no older duplicate was received. XRUN units are starved track quanta and a single stall can affect many tracks. `badSeconds` groups observations by wall time. Check peaks, note activity, horizon, track count, layout hash and module send counts along with the counters.
+
+`TARGETS=chromium` uses the full Chromium binary in headless mode. CDP throttling applies to the main page target. Other renderers, workers and the Rust helper can run at different speeds. Renderer task time comes from CDP, process CPU and RSS from macOS process samples. One busy core is 100%. The busiest renderer process can contain more than one thread. Use only complete process samples, and check ambient CPU during both arms.
+
+## Trace and isolate
+
+```sh
+DIST="$b" PROFILE=1 OUT=test-results/sweep/profile.jsonl pnpm bench:sweep 16,64 1 1.15 lock
+DIST="$b" STARTUP=1 OUT=test-results/sweep/start.jsonl pnpm bench:sweep 64 1 5 lock
+node tests/bench/sweep/planner.mjs "$base"
+node tests/bench/sweep/envelope.mjs "$base"
+DEVICE=fx-saturate node tests/bench/sweep/envelope.mjs "$base"
+node tests/bench/sweep/fifo.mjs "$base"
+```
+
+Profiling adds overhead. Run it separately. The trace records instrumented CPU time by thread and category, including style, layout, paint and GC. Allocation samples cover the page target only. The bounded trace can truncate under load. Shorten it and repeat if this happens. A missing worker or missing thread timestamp means that CPU measurement is unavailable. The startup probe times the first two seconds of scheduler, message and DSP activity. The planner and envelope comparisons require both checkouts' dependencies and compare output while timing.
+
+## Exercise routing, live input and exports
+
+```sh
+DIST="$a" ARM=baseline MODE=lock WORKLOAD_MODULES=32 DURATION_SEC=300 \
+  OUT=test-results/sweep/editors.jsonl pnpm bench:workload
+DIST="$b" ARM=feature MODE=lock WORKLOAD_MODULES=32 DURATION_SEC=300 \
+  OUT=test-results/sweep/editors.jsonl pnpm bench:workload
+DIST="$b" WUBL_BENCH_DIR="$FEATURE_PACKAGE" TARGET=desktop MODE=sink TRIALS=3 PROBES=12 \
+  OUT=test-results/sweep/sink.jsonl pnpm bench:sink
+WUBL_BENCH_BASELINE_DIR="$BASELINE_PACKAGE" WUBL_BENCH_FEATURE_DIR="$FEATURE_PACKAGE" \
+  DIST="$b" TRIALS=3 pnpm desktop:bench "$a" test-results/sweep/desktop
+```
+
+`bench:workload` plays a dense looping song while switching MIX and ARRANGE, with a pre-fader and post-fader send, bus inserts, one track-sidechained vocoder and a second driven by a 440 Hz signal through the live FIFO. The browser receives a synthetic MediaStream through the capture worklet. Packaged Electron uses the Rust test input after verifying the simulated session. It measures two animation frames after each change and records transport health and signal peaks. It disconnects live input before rendering two offline WAVs. Compare the hashes across both builds as well as within each build. Set `CHANNEL=chromium` or `TARGET=desktop WUBL_BENCH_DIR=...` for other hosts. Match `DIST` to each package.
+
+### Isolated DSP and scheduling costs
+
+The following commands compare a deterministic stereo render or scheduled event stream before timing. Use the same machine and run them one at a time outside the playback sweep.
+
+```sh
+for kind in poly keys drums dust fx-saturate fx-reverb fx-delay fx-tape
+do
+  DEVICE="$kind" node tests/bench/sweep/envelope.mjs "$base"
+done
+DEVICE=drums PATCH=pile node tests/bench/sweep/envelope.mjs "$base"
+DEVICE=drums PATCH=idle node tests/bench/sweep/envelope.mjs "$base"
+DEVICE=fx-tape PATCH=static node tests/bench/sweep/envelope.mjs "$base"
+PATCH=bass node tests/bench/sweep/envelope.mjs "$base"
+PATCH=expressive node tests/bench/sweep/envelope.mjs "$base"
+DEVICE=keys PATCH=expressive node tests/bench/sweep/envelope.mjs "$base"
+TRIALS=7 node tests/bench/sweep/native-mixer.mjs "$base" . > test-results/sweep/mixer.jsonl
+CHANNEL=chromium TRIALS=3 node tests/bench/sweep/roll.mjs "$a" "$b"
+node tests/bench/sweep/planner.mjs "$base"
+node tests/bench/sweep/fifo.mjs "$base"
+```
+
+The mixer fixture compiles disposable copies of both Rust mixers in release mode. It calls the mixer directly with identical inputs across 0, 8, 32, 64 and 73 active rings. The 48 kHz case uses 128 frames per callback. The 44.1 kHz and 96 kHz cases vary callback lengths to check phase continuity. Every pair must agree on frame counts, callbacks and exact stereo sample hashes. The fixture never opens an audio device. The separate piano-roll benchmark measures selection through forced layout with playback stopped. It checks matching visible note counts on each page.
+
+### Sink worker and control
+
+`bench:sink` exercises Poly → fx-saturate with `MODE=control|sink` and `TARGET=web|desktop`. It captures a stereo reference, live timing, routing, recovery and two offline renders. The fault probe holds one live note, terminates the worker, then measures mixer output in 256-frame bins. It records both the longest and total quiet time. A nonzero gap always counts as an interruption, even within the configurable recovery limit. The later attack is a separate test.
+
+To measure steady live latency, run both builds with `MODE=control HORIZON=adaptive WARMUP_MS=14000`. Repeat with `HORIZON=lock` at the same warmup. The reported horizon is recorded per note. The onset is the first non-silent stereo frame at the track tap. That is an estimate on the engine clock, before the physical output path.
+
+To interrupt a key transition itself, use a fresh candidate session for each event. The harness terminates the worker immediately before it can forward that event. A pass requires the same device instances to resume, a counted lost block, the expected held or silent signal, and a working subsequent release and retrigger.
+
+```sh
+for event in on off
+do
+  DIST="$b" MODE=sink FAULT="$event" TRIALS=3 PROBES=6 \
+    OUT=test-results/sweep/key-fault.jsonl pnpm bench:sink
+done
+```
+
+For many chains set `LAYOUT=reference`, use even module counts and compare the same artifact with `FEATURE_QUERY='?sink=worker'` and `FEATURE_WUBL_SINK_WORKER=1`. The placement experiment has its own [reproduction guide](repro-572.md). The capacity report normally requires identical experiment flags. For a deliberate routing comparison, pass `--allow-routing-difference` to capacity.mjs; it labels the result as a routing experiment and still requires all non-routing flags to match.
+
+For an independent Chromium callback diagnostic, set `WEB_TIMING=1` on a web sweep without `PROFILE`. A CDP trace reports wall-clock durations per graph quantum and per output callback against their respective frame budgets. Several quanta can share one output callback. The browser's cumulative output underruns, when available, are separate from trace budget crossings and track XRUNs. Tracing affects timing and those rows do not qualify for the unprofiled capacity report. Ordinary web clean results cover module and mixer evidence; they do not prove that the browser output callback had no underruns. Collect this separate muted diagnostic when output-callback evidence is needed.

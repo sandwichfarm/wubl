@@ -1,0 +1,1047 @@
+{
+  "build": {
+    "platform": "darwin",
+    "os": "24.6.0",
+    "cpu": "Apple M4 Max",
+    "arch": "arm64",
+    "baseline": "bfa66b9a432c7be155a49db9f69030014edd378c479d59c3f4a948022595f40a",
+    "web": "f2a8725314defce0d386aec7470a79d8065b0f36cfcc869eac372bb169a769d9",
+    "desktop": "f2a8725314defce0d386aec7470a79d8065b0f36cfcc869eac372bb169a769d9",
+    "helper": "b67ce88b3baf0dae42b11f03820c18b27eef9ee807da9034408af20a96429e76"
+  },
+  "config": {
+    "throttle": 1,
+    "channel": "headless-shell",
+    "sinkWorker": false,
+    "runtimeWorker": false,
+    "profile": "",
+    "startupProfile": "",
+    "packagedStudioMatchesWeb": true,
+    "packages": {
+      "baseline": {
+        "index": "bfa66b9a432c7be155a49db9f69030014edd378c479d59c3f4a948022595f40a",
+        "helper": "dfa59beb0f21a81ac92b24ec66c14c912269f879dd1aac016b4c168ddb329d91",
+        "executable": "5a38bf6a1c4d75afb2947c35b1ae06edda8eb2f40110834dae5aa82d11793685"
+      },
+      "feature": {
+        "index": "f2a8725314defce0d386aec7470a79d8065b0f36cfcc869eac372bb169a769d9",
+        "helper": "b67ce88b3baf0dae42b11f03820c18b27eef9ee807da9034408af20a96429e76",
+        "executable": "ab27f16253ad38997f20f424b6fdbf0ea3f4e7953c96fbd78b8a3ca4b7a7a14a"
+      }
+    }
+  },
+  "arms": {
+    "desktop-baseline": {
+      "trials": 3,
+      "failed": 0,
+      "clean": 3,
+      "cleanFromStart": 3,
+      "unverifiable": 0,
+      "cpuPct": 44.61725262695082,
+      "rssMiB": 917.625,
+      "replyP99Ms": 2.300000011920929,
+      "marginP5Ms": 42.666666666666664,
+      "onsetMs": 46.93333329757055,
+      "callbackP99MaxMicros": 65,
+      "callbackBuffers": [
+        128
+      ],
+      "xruns": [
+        0,
+        0,
+        0
+      ],
+      "startupXruns": [
+        0,
+        0,
+        0
+      ],
+      "nativeLate": [
+        0,
+        0,
+        0
+      ],
+      "nativeDropped": [
+        0,
+        0,
+        0
+      ],
+      "nativeLost": [
+        0,
+        0,
+        0
+      ],
+      "nativeStartup": [
+        {
+          "callbacks": 1888,
+          "late": 0,
+          "dropped": 0,
+          "lost": 0
+        },
+        {
+          "callbacks": 1896,
+          "late": 0,
+          "dropped": 0,
+          "lost": 0
+        },
+        {
+          "callbacks": 1888,
+          "late": 0,
+          "dropped": 0,
+          "lost": 0
+        }
+      ],
+      "outputNames": [
+        "Simulated Speakers",
+        "Simulated Speakers",
+        "Simulated Speakers"
+      ],
+      "actualRouting": [
+        null,
+        null,
+        null
+      ],
+      "quality": [
+        {
+          "fixed": true,
+          "adaptive": null,
+          "reduced": null
+        },
+        {
+          "fixed": true,
+          "adaptive": null,
+          "reduced": null
+        },
+        {
+          "fixed": true,
+          "adaptive": null,
+          "reduced": null
+        }
+      ],
+      "nativeTiming": [
+        {
+          "startup": {
+            "samples": 236,
+            "missing": 0,
+            "dropped": 0,
+            "resets": 0,
+            "callbacks": 1888,
+            "overBudgetCallbacks": 0,
+            "overBudgetWindows": 0,
+            "complete": true,
+            "observedMaxMicros": 58,
+            "lowestBudgetMicros": 2666.6666666666665,
+            "maxMicros": {
+              "n": 236,
+              "p50": 16,
+              "p95": 37,
+              "p99": 49,
+              "max": 58
+            },
+            "budgetMicros": {
+              "n": 236,
+              "p50": 2666.6666666666665,
+              "p95": 2666.6666666666665,
+              "p99": 2666.6666666666665,
+              "max": 2666.6666666666665
+            },
+            "maxBudgetShare": {
+              "n": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": null
+            },
+            "buffers": [
+              128
+            ],
+            "rates": [
+              48000
+            ],
+            "estimatedRateSamples": 0
+          },
+          "steady": {
+            "samples": 939,
+            "missing": 0,
+            "dropped": 0,
+            "resets": 0,
+            "callbacks": 7512,
+            "overBudgetCallbacks": 0,
+            "overBudgetWindows": 0,
+            "complete": true,
+            "observedMaxMicros": 795,
+            "lowestBudgetMicros": 2666.6666666666665,
+            "maxMicros": {
+              "n": 939,
+              "p50": 13,
+              "p95": 33,
+              "p99": 55,
+              "max": 795
+            },
+            "budgetMicros": {
+              "n": 939,
+              "p50": 2666.6666666666665,
+              "p95": 2666.6666666666665,
+              "p99": 2666.6666666666665,
+              "max": 2666.6666666666665
+            },
+            "maxBudgetShare": {
+              "n": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": null
+            },
+            "buffers": [
+              128
+            ],
+            "rates": [
+              48000
+            ],
+            "estimatedRateSamples": 0
+          },
+          "drain": {
+            "samples": 11,
+            "missing": 0,
+            "dropped": 0,
+            "resets": 0,
+            "callbacks": 88,
+            "overBudgetCallbacks": 0,
+            "overBudgetWindows": 0,
+            "complete": true,
+            "observedMaxMicros": 24,
+            "lowestBudgetMicros": 2666.6666666666665,
+            "maxMicros": {
+              "n": 11,
+              "p50": 14,
+              "p95": 24,
+              "p99": 24,
+              "max": 24
+            },
+            "budgetMicros": {
+              "n": 11,
+              "p50": 2666.6666666666665,
+              "p95": 2666.6666666666665,
+              "p99": 2666.6666666666665,
+              "max": 2666.6666666666665
+            },
+            "maxBudgetShare": {
+              "n": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": null
+            },
+            "buffers": [
+              128
+            ],
+            "rates": [
+              48000
+            ],
+            "estimatedRateSamples": 0
+          },
+          "note": "maxBudgetShare pairs elapsed time and budget within each callback. maxMicros is an interval maximum and buffer/rate describe the latest callback. Cumulative overBudgetCallbacks covers collapsed reports and separates phases."
+        },
+        {
+          "startup": {
+            "samples": 237,
+            "missing": 0,
+            "dropped": 0,
+            "resets": 0,
+            "callbacks": 1896,
+            "overBudgetCallbacks": 0,
+            "overBudgetWindows": 0,
+            "complete": true,
+            "observedMaxMicros": 87,
+            "lowestBudgetMicros": 2666.6666666666665,
+            "maxMicros": {
+              "n": 237,
+              "p50": 15,
+              "p95": 35,
+              "p99": 61,
+              "max": 87
+            },
+            "budgetMicros": {
+              "n": 237,
+              "p50": 2666.6666666666665,
+              "p95": 2666.6666666666665,
+              "p99": 2666.6666666666665,
+              "max": 2666.6666666666665
+            },
+            "maxBudgetShare": {
+              "n": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": null
+            },
+            "buffers": [
+              128
+            ],
+            "rates": [
+              48000
+            ],
+            "estimatedRateSamples": 0
+          },
+          "steady": {
+            "samples": 939,
+            "missing": 0,
+            "dropped": 0,
+            "resets": 0,
+            "callbacks": 7512,
+            "overBudgetCallbacks": 0,
+            "overBudgetWindows": 0,
+            "complete": true,
+            "observedMaxMicros": 120,
+            "lowestBudgetMicros": 2666.6666666666665,
+            "maxMicros": {
+              "n": 939,
+              "p50": 14,
+              "p95": 36,
+              "p99": 65,
+              "max": 120
+            },
+            "budgetMicros": {
+              "n": 939,
+              "p50": 2666.6666666666665,
+              "p95": 2666.6666666666665,
+              "p99": 2666.6666666666665,
+              "max": 2666.6666666666665
+            },
+            "maxBudgetShare": {
+              "n": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": null
+            },
+            "buffers": [
+              128
+            ],
+            "rates": [
+              48000
+            ],
+            "estimatedRateSamples": 0
+          },
+          "drain": {
+            "samples": 12,
+            "missing": 0,
+            "dropped": 0,
+            "resets": 0,
+            "callbacks": 96,
+            "overBudgetCallbacks": 0,
+            "overBudgetWindows": 0,
+            "complete": true,
+            "observedMaxMicros": 71,
+            "lowestBudgetMicros": 2666.6666666666665,
+            "maxMicros": {
+              "n": 12,
+              "p50": 13,
+              "p95": 71,
+              "p99": 71,
+              "max": 71
+            },
+            "budgetMicros": {
+              "n": 12,
+              "p50": 2666.6666666666665,
+              "p95": 2666.6666666666665,
+              "p99": 2666.6666666666665,
+              "max": 2666.6666666666665
+            },
+            "maxBudgetShare": {
+              "n": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": null
+            },
+            "buffers": [
+              128
+            ],
+            "rates": [
+              48000
+            ],
+            "estimatedRateSamples": 0
+          },
+          "note": "maxBudgetShare pairs elapsed time and budget within each callback. maxMicros is an interval maximum and buffer/rate describe the latest callback. Cumulative overBudgetCallbacks covers collapsed reports and separates phases."
+        },
+        {
+          "startup": {
+            "samples": 236,
+            "missing": 0,
+            "dropped": 0,
+            "resets": 0,
+            "callbacks": 1888,
+            "overBudgetCallbacks": 0,
+            "overBudgetWindows": 0,
+            "complete": true,
+            "observedMaxMicros": 121,
+            "lowestBudgetMicros": 2666.6666666666665,
+            "maxMicros": {
+              "n": 236,
+              "p50": 16,
+              "p95": 36,
+              "p99": 55,
+              "max": 121
+            },
+            "budgetMicros": {
+              "n": 236,
+              "p50": 2666.6666666666665,
+              "p95": 2666.6666666666665,
+              "p99": 2666.6666666666665,
+              "max": 2666.6666666666665
+            },
+            "maxBudgetShare": {
+              "n": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": null
+            },
+            "buffers": [
+              128
+            ],
+            "rates": [
+              48000
+            ],
+            "estimatedRateSamples": 0
+          },
+          "steady": {
+            "samples": 939,
+            "missing": 0,
+            "dropped": 0,
+            "resets": 0,
+            "callbacks": 7512,
+            "overBudgetCallbacks": 0,
+            "overBudgetWindows": 0,
+            "complete": true,
+            "observedMaxMicros": 121,
+            "lowestBudgetMicros": 2666.6666666666665,
+            "maxMicros": {
+              "n": 939,
+              "p50": 13,
+              "p95": 36,
+              "p99": 81,
+              "max": 121
+            },
+            "budgetMicros": {
+              "n": 939,
+              "p50": 2666.6666666666665,
+              "p95": 2666.6666666666665,
+              "p99": 2666.6666666666665,
+              "max": 2666.6666666666665
+            },
+            "maxBudgetShare": {
+              "n": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": null
+            },
+            "buffers": [
+              128
+            ],
+            "rates": [
+              48000
+            ],
+            "estimatedRateSamples": 0
+          },
+          "drain": {
+            "samples": 12,
+            "missing": 0,
+            "dropped": 0,
+            "resets": 0,
+            "callbacks": 96,
+            "overBudgetCallbacks": 0,
+            "overBudgetWindows": 0,
+            "complete": true,
+            "observedMaxMicros": 22,
+            "lowestBudgetMicros": 2666.6666666666665,
+            "maxMicros": {
+              "n": 12,
+              "p50": 11,
+              "p95": 22,
+              "p99": 22,
+              "max": 22
+            },
+            "budgetMicros": {
+              "n": 12,
+              "p50": 2666.6666666666665,
+              "p95": 2666.6666666666665,
+              "p99": 2666.6666666666665,
+              "max": 2666.6666666666665
+            },
+            "maxBudgetShare": {
+              "n": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": null
+            },
+            "buffers": [
+              128
+            ],
+            "rates": [
+              48000
+            ],
+            "estimatedRateSamples": 0
+          },
+          "note": "maxBudgetShare pairs elapsed time and budget within each callback. maxMicros is an interval maximum and buffer/rate describe the latest callback. Cumulative overBudgetCallbacks covers collapsed reports and separates phases."
+        }
+      ],
+      "errors": []
+    },
+    "desktop-feature": {
+      "trials": 3,
+      "failed": 0,
+      "clean": 3,
+      "cleanFromStart": 3,
+      "unverifiable": 0,
+      "cpuPct": 38.987096070116685,
+      "rssMiB": 917.984375,
+      "replyP99Ms": 2.099999964237213,
+      "marginP5Ms": 42.666666666666664,
+      "onsetMs": 47.78333335121473,
+      "callbackP99MaxMicros": 44,
+      "callbackBuffers": [
+        128
+      ],
+      "xruns": [
+        0,
+        0,
+        0
+      ],
+      "startupXruns": [
+        0,
+        0,
+        0
+      ],
+      "nativeLate": [
+        0,
+        0,
+        0
+      ],
+      "nativeDropped": [
+        0,
+        0,
+        0
+      ],
+      "nativeLost": [
+        0,
+        0,
+        0
+      ],
+      "nativeStartup": [
+        {
+          "callbacks": 1888,
+          "late": 0,
+          "dropped": 0,
+          "lost": 0
+        },
+        {
+          "callbacks": 1888,
+          "late": 0,
+          "dropped": 0,
+          "lost": 0
+        },
+        {
+          "callbacks": 1888,
+          "late": 0,
+          "dropped": 0,
+          "lost": 0
+        }
+      ],
+      "outputNames": [
+        "Simulated Speakers",
+        "Simulated Speakers",
+        "Simulated Speakers"
+      ],
+      "actualRouting": [
+        {
+          "runtime": "main",
+          "sinkBlocks": 0,
+          "directBlocks": 0,
+          "sinkErrors": 0,
+          "sinkWorkerFailures": 0,
+          "reconciledEvents": 0,
+          "skippedBlocks": 0,
+          "lostBlocks": 0
+        },
+        {
+          "runtime": "main",
+          "sinkBlocks": 0,
+          "directBlocks": 0,
+          "sinkErrors": 0,
+          "sinkWorkerFailures": 0,
+          "reconciledEvents": 0,
+          "skippedBlocks": 0,
+          "lostBlocks": 0
+        },
+        {
+          "runtime": "main",
+          "sinkBlocks": 0,
+          "directBlocks": 0,
+          "sinkErrors": 0,
+          "sinkWorkerFailures": 0,
+          "reconciledEvents": 0,
+          "skippedBlocks": 0,
+          "lostBlocks": 0
+        }
+      ],
+      "quality": [
+        {
+          "fixed": false,
+          "adaptive": false,
+          "reduced": 0
+        },
+        {
+          "fixed": false,
+          "adaptive": false,
+          "reduced": 0
+        },
+        {
+          "fixed": false,
+          "adaptive": false,
+          "reduced": 0
+        }
+      ],
+      "nativeTiming": [
+        {
+          "startup": {
+            "samples": 236,
+            "missing": 0,
+            "dropped": 0,
+            "resets": 0,
+            "callbacks": 1888,
+            "overBudgetCallbacks": 0,
+            "overBudgetWindows": 0,
+            "complete": true,
+            "observedMaxMicros": 94,
+            "lowestBudgetMicros": 2666.6666666666665,
+            "maxMicros": {
+              "n": 236,
+              "p50": 9,
+              "p95": 24,
+              "p99": 47,
+              "max": 94
+            },
+            "budgetMicros": {
+              "n": 236,
+              "p50": 2666.6666666666665,
+              "p95": 2666.6666666666665,
+              "p99": 2666.6666666666665,
+              "max": 2666.6666666666665
+            },
+            "maxBudgetShare": {
+              "n": 236,
+              "p50": 0.0036562499999999998,
+              "p95": 0.0090315,
+              "p99": 0.017781375,
+              "max": 0.035609249999999995
+            },
+            "buffers": [
+              128
+            ],
+            "rates": [
+              48000
+            ],
+            "estimatedRateSamples": 0
+          },
+          "steady": {
+            "samples": 939,
+            "missing": 0,
+            "dropped": 0,
+            "resets": 0,
+            "callbacks": 7512,
+            "overBudgetCallbacks": 0,
+            "overBudgetWindows": 0,
+            "complete": true,
+            "observedMaxMicros": 1186,
+            "lowestBudgetMicros": 2666.6666666666665,
+            "maxMicros": {
+              "n": 939,
+              "p50": 9,
+              "p95": 23,
+              "p99": 38,
+              "max": 1186
+            },
+            "budgetMicros": {
+              "n": 939,
+              "p50": 2666.6666666666665,
+              "p95": 2666.6666666666665,
+              "p99": 2666.6666666666665,
+              "max": 2666.6666666666665
+            },
+            "maxBudgetShare": {
+              "n": 939,
+              "p50": 0.0034687499999999996,
+              "p95": 0.008953125000000001,
+              "p99": 0.01460925,
+              "max": 0.44503125000000004
+            },
+            "buffers": [
+              128
+            ],
+            "rates": [
+              48000
+            ],
+            "estimatedRateSamples": 0
+          },
+          "drain": {
+            "samples": 12,
+            "missing": 0,
+            "dropped": 0,
+            "resets": 0,
+            "callbacks": 96,
+            "overBudgetCallbacks": 0,
+            "overBudgetWindows": 0,
+            "complete": true,
+            "observedMaxMicros": 31,
+            "lowestBudgetMicros": 2666.6666666666665,
+            "maxMicros": {
+              "n": 12,
+              "p50": 8,
+              "p95": 31,
+              "p99": 31,
+              "max": 31
+            },
+            "budgetMicros": {
+              "n": 12,
+              "p50": 2666.6666666666665,
+              "p95": 2666.6666666666665,
+              "p99": 2666.6666666666665,
+              "max": 2666.6666666666665
+            },
+            "maxBudgetShare": {
+              "n": 12,
+              "p50": 0.0032655,
+              "p95": 0.011890874999999999,
+              "p99": 0.011890874999999999,
+              "max": 0.011890874999999999
+            },
+            "buffers": [
+              128
+            ],
+            "rates": [
+              48000
+            ],
+            "estimatedRateSamples": 0
+          },
+          "note": "maxBudgetShare pairs elapsed time and budget within each callback. maxMicros is an interval maximum and buffer/rate describe the latest callback. Cumulative overBudgetCallbacks covers collapsed reports and separates phases."
+        },
+        {
+          "startup": {
+            "samples": 236,
+            "missing": 0,
+            "dropped": 0,
+            "resets": 0,
+            "callbacks": 1888,
+            "overBudgetCallbacks": 0,
+            "overBudgetWindows": 0,
+            "complete": true,
+            "observedMaxMicros": 350,
+            "lowestBudgetMicros": 2666.6666666666665,
+            "maxMicros": {
+              "n": 236,
+              "p50": 9,
+              "p95": 34,
+              "p99": 81,
+              "max": 350
+            },
+            "budgetMicros": {
+              "n": 236,
+              "p50": 2666.6666666666665,
+              "p95": 2666.6666666666665,
+              "p99": 2666.6666666666665,
+              "max": 2666.6666666666665
+            },
+            "maxBudgetShare": {
+              "n": 236,
+              "p50": 0.003640875,
+              "p95": 0.012952875,
+              "p99": 0.030515625,
+              "max": 0.131281125
+            },
+            "buffers": [
+              128
+            ],
+            "rates": [
+              48000
+            ],
+            "estimatedRateSamples": 0
+          },
+          "steady": {
+            "samples": 940,
+            "missing": 0,
+            "dropped": 0,
+            "resets": 0,
+            "callbacks": 7520,
+            "overBudgetCallbacks": 0,
+            "overBudgetWindows": 0,
+            "complete": true,
+            "observedMaxMicros": 77,
+            "lowestBudgetMicros": 2666.6666666666665,
+            "maxMicros": {
+              "n": 940,
+              "p50": 9,
+              "p95": 24,
+              "p99": 44,
+              "max": 77
+            },
+            "budgetMicros": {
+              "n": 940,
+              "p50": 2666.6666666666665,
+              "p95": 2666.6666666666665,
+              "p99": 2666.6666666666665,
+              "max": 2666.6666666666665
+            },
+            "maxBudgetShare": {
+              "n": 940,
+              "p50": 0.003499875,
+              "p95": 0.009297,
+              "p99": 0.016531125,
+              "max": 0.028968749999999998
+            },
+            "buffers": [
+              128
+            ],
+            "rates": [
+              48000
+            ],
+            "estimatedRateSamples": 0
+          },
+          "drain": {
+            "samples": 12,
+            "missing": 0,
+            "dropped": 0,
+            "resets": 0,
+            "callbacks": 96,
+            "overBudgetCallbacks": 0,
+            "overBudgetWindows": 0,
+            "complete": true,
+            "observedMaxMicros": 36,
+            "lowestBudgetMicros": 2666.6666666666665,
+            "maxMicros": {
+              "n": 12,
+              "p50": 10,
+              "p95": 36,
+              "p99": 36,
+              "max": 36
+            },
+            "budgetMicros": {
+              "n": 12,
+              "p50": 2666.6666666666665,
+              "p95": 2666.6666666666665,
+              "p99": 2666.6666666666665,
+              "max": 2666.6666666666665
+            },
+            "maxBudgetShare": {
+              "n": 12,
+              "p50": 0.004015875,
+              "p95": 0.01359375,
+              "p99": 0.01359375,
+              "max": 0.01359375
+            },
+            "buffers": [
+              128
+            ],
+            "rates": [
+              48000
+            ],
+            "estimatedRateSamples": 0
+          },
+          "note": "maxBudgetShare pairs elapsed time and budget within each callback. maxMicros is an interval maximum and buffer/rate describe the latest callback. Cumulative overBudgetCallbacks covers collapsed reports and separates phases."
+        },
+        {
+          "startup": {
+            "samples": 236,
+            "missing": 0,
+            "dropped": 0,
+            "resets": 0,
+            "callbacks": 1888,
+            "overBudgetCallbacks": 0,
+            "overBudgetWindows": 0,
+            "complete": true,
+            "observedMaxMicros": 67,
+            "lowestBudgetMicros": 2666.6666666666665,
+            "maxMicros": {
+              "n": 236,
+              "p50": 9,
+              "p95": 24,
+              "p99": 49,
+              "max": 67
+            },
+            "budgetMicros": {
+              "n": 236,
+              "p50": 2666.6666666666665,
+              "p95": 2666.6666666666665,
+              "p99": 2666.6666666666665,
+              "max": 2666.6666666666665
+            },
+            "maxBudgetShare": {
+              "n": 236,
+              "p50": 0.00339075,
+              "p95": 0.009312375000000001,
+              "p99": 0.018593625000000003,
+              "max": 0.02532825
+            },
+            "buffers": [
+              128
+            ],
+            "rates": [
+              48000
+            ],
+            "estimatedRateSamples": 0
+          },
+          "steady": {
+            "samples": 940,
+            "missing": 0,
+            "dropped": 0,
+            "resets": 0,
+            "callbacks": 7520,
+            "overBudgetCallbacks": 0,
+            "overBudgetWindows": 0,
+            "complete": true,
+            "observedMaxMicros": 2288,
+            "lowestBudgetMicros": 2666.6666666666665,
+            "maxMicros": {
+              "n": 940,
+              "p50": 9,
+              "p95": 32,
+              "p99": 57,
+              "max": 2288
+            },
+            "budgetMicros": {
+              "n": 940,
+              "p50": 2666.6666666666665,
+              "p95": 2666.6666666666665,
+              "p99": 2666.6666666666665,
+              "max": 2666.6666666666665
+            },
+            "maxBudgetShare": {
+              "n": 940,
+              "p50": 0.0035002500000000003,
+              "p95": 0.012172125,
+              "p99": 0.02146875,
+              "max": 0.8583596250000001
+            },
+            "buffers": [
+              128
+            ],
+            "rates": [
+              48000
+            ],
+            "estimatedRateSamples": 0
+          },
+          "drain": {
+            "samples": 11,
+            "missing": 0,
+            "dropped": 0,
+            "resets": 0,
+            "callbacks": 88,
+            "overBudgetCallbacks": 0,
+            "overBudgetWindows": 0,
+            "complete": true,
+            "observedMaxMicros": 14,
+            "lowestBudgetMicros": 2666.6666666666665,
+            "maxMicros": {
+              "n": 11,
+              "p50": 8,
+              "p95": 14,
+              "p99": 14,
+              "max": 14
+            },
+            "budgetMicros": {
+              "n": 11,
+              "p50": 2666.6666666666665,
+              "p95": 2666.6666666666665,
+              "p99": 2666.6666666666665,
+              "max": 2666.6666666666665
+            },
+            "maxBudgetShare": {
+              "n": 11,
+              "p50": 0.003359625,
+              "p95": 0.0055155000000000004,
+              "p99": 0.0055155000000000004,
+              "max": 0.0055155000000000004
+            },
+            "buffers": [
+              128
+            ],
+            "rates": [
+              48000
+            ],
+            "estimatedRateSamples": 0
+          },
+          "note": "maxBudgetShare pairs elapsed time and budget within each callback. maxMicros is an interval maximum and buffer/rate describe the latest callback. Cumulative overBudgetCallbacks covers collapsed reports and separates phases."
+        }
+      ],
+      "errors": []
+    }
+  },
+  "pairs": [
+    {
+      "before": "desktop-baseline",
+      "after": "desktop-feature",
+      "round": 0,
+      "comparable": true,
+      "exportParity": true,
+      "cpuChangePct": -11.932247175265402,
+      "rssChangePct": 0.1529545724919699,
+      "replyP99DeltaMs": -0.30000001192092896,
+      "onsetDeltaMs": -0.44999998807907104,
+      "clean": [
+        true,
+        true
+      ],
+      "cleanFromStart": [
+        true,
+        true
+      ]
+    },
+    {
+      "before": "desktop-baseline",
+      "after": "desktop-feature",
+      "round": 1,
+      "comparable": true,
+      "exportParity": true,
+      "cpuChangePct": -12.618788081615923,
+      "rssChangePct": 0.039163601689143165,
+      "replyP99DeltaMs": -0.20000004768371582,
+      "onsetDeltaMs": -1.1500000059604645,
+      "clean": [
+        true,
+        true
+      ],
+      "cleanFromStart": [
+        true,
+        true
+      ]
+    },
+    {
+      "before": "desktop-baseline",
+      "after": "desktop-feature",
+      "round": 2,
+      "comparable": true,
+      "exportParity": true,
+      "cpuChangePct": -9.907162627717204,
+      "rssChangePct": 31.053030979376842,
+      "replyP99DeltaMs": -0.19999998807907104,
+      "onsetDeltaMs": 1.550000011920929,
+      "clean": [
+        true,
+        true
+      ],
+      "cleanFromStart": [
+        true,
+        true
+      ]
+    }
+  ],
+  "notes": [
+    "CPU includes the 250 ms reply drain; it is unavailable if process membership changed. Callback time is a sampled reported maximum, not per-callback latency.",
+    "CDP CPU throttling applies to the page target only, not the native helper. Null means unavailable.",
+    "Trial numbers match execution rounds; elapsed time and environmental drift can still differ.",
+    "Actual worker route and quality observations are recorded per trial; unavailable baseline diagnostics remain null."
+  ]
+}
