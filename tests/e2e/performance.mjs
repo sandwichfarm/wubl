@@ -21,6 +21,46 @@ async function call(page, name, args) {
     return typeof raw === 'string' ? JSON.parse(raw) : raw;
   }, [name, args]);
 }
+async function rollAfterEdits(page) {
+  await page.evaluate(() => {
+    const s = window.__wubl;
+    if (s.playing) s.togglePlay();
+    s.createClip(0, 1, 32);
+    s.setClipNotes(0, 1, () => [{ tick:0, dur:240, pitch:60, vel:.75 }]);
+    s.select({track:0, scene:1});
+    s.setLayout(l => ({ ...l, bottom:{ ...l.bottom, open:true, view:'roll' } }));
+  });
+  const start = page.locator('.roll [aria-label="C4 step 1 note"]');
+  await start.waitFor();
+  const old = await start.elementHandle();
+  await page.getByLabel('Next clip page').click();
+  const next = page.locator('.roll [aria-label="C4 step 129"]');
+  await next.waitFor();
+  check('turning a roll page reuses the visible buttons',await next.evaluate((el,previous)=>el===previous,old));
+  await next.click();
+  const edited = await page.evaluate(() => {
+    const s = window.__wubl;
+    const ticks = s.selectedClip.notes.map(n => n.tick);
+    for (let i=0; i<10; i++) s.edit(p => ({ ...p, name:'Edit '+i }), { coalesce:'gesture:test' });
+    return { ticks, name:s.project.name, last:s.history.at(-1)?.state, size:s.history.length, undo:s.undoCount };
+  });
+  check('the recycled cell edits the new page and history includes the latest change',
+    edited.ticks.includes(128*240) && edited.name==='Edit 9' && edited.last==='current' && edited.size===edited.undo, JSON.stringify(edited));
+  check('unrelated edits preserve the selected page and visible note',
+    await page.locator('.roll [aria-label="C4 step 129 note"]').isVisible());
+  await page.evaluate(() => {
+    const s = window.__wubl;
+    s.setSelectedClip({ ...s.selectedClip, meter:{beats:7, unit:8, groups:[2,2,3]}, lengthTicks:3360,
+      notes:[{tick:480, dur:240, pitch:60, vel:1}] });
+  });
+  await page.locator('.roll [aria-label="C4 step 3 note"]').waitFor();
+  const size = await page.locator('.roll .lane:has(.rc.head)').first().evaluate(lane => [
+    lane.querySelectorAll('.rc').length, lane.querySelectorAll('.rc.beat').length,
+  ]);
+  check('a meter and length edit rebuilds the roll grid and its pulses',size[0]===14 && size[1]===3,String(size));
+  await old.dispose();
+}
+
 async function agentOn(page) {
   await page.evaluate(() => window.__wubl.setLayout((l) => ({ ...l, right: { open: true, view: 'agent' } })));
   await page.locator('[data-agent] details.set summary', { hasText: 'CONNECT AN AGENT' }).click();
@@ -189,6 +229,7 @@ try {
     }
   } else check('eligible freeze action has a timeline candidate', false, 'no measured eligible track');
 
+  await rollAfterEdits(page);
   check('no page errors', errors.length === 0, errors.slice(0, 5).join(' | '));
   await browser.close();
 } finally {

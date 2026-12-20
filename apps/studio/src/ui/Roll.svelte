@@ -9,19 +9,30 @@
   let { store, pane }: { store: Store; pane: PaneId } = $props();
   const t = $derived(store.selectedTrack);
   const clip = $derived(store.selectedClip);
-  const meter = $derived(clip?.meter);
+  // A project edit can invalidate several thousand cells through the selected
+  // clip. Publish only the fields that actually changed before painting. Event
+  // handlers still read the current clip, including edits in the same turn.
+  let meter = $state.raw(untrack(() => clip?.meter));
+  let lengthTicks = $state(untrack(() => clip?.lengthTicks));
+  let notes = $state.raw(untrack(() => clip?.notes));
+  $effect.pre(() => {
+    meter = clip?.meter;
+    lengthTicks = clip?.lengthTicks;
+    notes = clip?.notes;
+  });
   const stepTicks = $derived(meter ? Math.min(TICKS_PER_STEP, meterBeat(meter)) : TICKS_PER_STEP);
   const barTicks = $derived(meter ? meterBar(meter) : TICKS_PER_BAR);
   const pulseSteps = $derived.by(() => {
     if (!meter) return [0, 4, 8, 12];
     let at = 0;
+    const beat = meterBeat(meter);
     return meterGroups(meter).map(size => {
       const first = at;
-      at += size * meterBeat(meter) / stepTicks;
+      at += size * beat / stepTicks;
       return first;
     });
   });
-  const steps = $derived(clip ? Math.ceil(clip.lengthTicks / stepTicks) : 16);
+  const steps = $derived(lengthTicks === undefined ? 16 : Math.ceil(lengthTicks / stepTicks));
   const stepsPerBar = $derived(barTicks / stepTicks);
   const perPage = $derived(Math.max(1, Math.floor(128 / stepsPerBar)) * stepsPerBar);
   const pageCount = $derived(steps <= 256 ? 1 : Math.ceil(steps / perPage));
@@ -29,7 +40,7 @@
   const pageStart = $derived(pageCount > 1 ? page * perPage : 0);
   const pageEnd = $derived(pageCount > 1 ? Math.min(steps, pageStart + perPage) : steps);
   const pageSteps = $derived(Array.from({ length: pageEnd - pageStart }, (_, i) => pageStart + i));
-  const pageNotes = $derived(clip?.notes.filter(n => n.tick >= pageStart * stepTicks && n.tick < pageEnd * stepTicks) ?? []);
+  const pageNotes = $derived(notes?.filter(n => n.tick >= pageStart * stepTicks && n.tick < pageEnd * stepTicks) ?? []);
   const pageLabel = (index: number) => `Bars ${Math.floor(index * perPage / stepsPerBar) + 1}–${Math.ceil(Math.min(steps, (index + 1) * perPage) / stepsPerBar)}`;
   const tv = $derived(store.tracks[store.track]);
   const playStep = $derived(tv && tv.slot === store.scene && store.playing ? Math.floor(tv.progress * steps) : -1);
@@ -51,7 +62,7 @@
     return Math.max(0, Math.min(127 - ROWS + 1, high - ROWS + 1));
   }
   let low = $state(untrack(firstPitch));
-  const noteCells = $derived(rollNoteCells(clip?.notes ?? [], { firstStep: pageStart, endStep: pageEnd, stepTicks, low, rows: ROWS }));
+  const noteCells = $derived(rollNoteCells(notes ?? [], { firstStep: pageStart, endStep: pageEnd, stepTicks, low, rows: ROWS }));
   let cur = $state({ row: 60, step: 0 });
   let len = $state(2);
   let selected = $state.raw<Note[]>([]);
@@ -316,7 +327,7 @@
             <div class="lane" class:black={isBlack(p)}>
               {#if (i >= firstRow && i <= lastRow && i < firstRow + drawnRows) || (store.focus === pane && cur.row === p)}
                 {@const row = noteCells.get(p)}
-                {#each pageSteps as s, i (s)}
+                {#each pageSteps as s, i (i)}
                   {@const n = row?.[i]}
                   <button class="rc" class:bar={s % stepsPerBar === 0} class:beat={pulseSteps.includes(s % stepsPerBar)} class:on={!!n} class:head={n && n.tick === s * stepTicks}
                     class:sel={!!n && selectedNotes.has(n)} class:now={highlighted[s]} class:cursor={store.focus === pane && cur.row === p && cur.step === s}
