@@ -173,7 +173,7 @@ do
 done
 DEVICE=keys PATCH=expressive node tests/bench/sweep/envelope.mjs "$base"
 TRIALS=7 node tests/bench/sweep/native-mixer.mjs "$base" . > test-results/sweep/mixer.jsonl
-for view in roll timeline groove tracker
+for view in roll timeline groove tracker record
 do
   EDITOR_VIEW="$view" TRIALS=3 pnpm bench:editors "$a" "$b"
   EDITOR_VIEW="$view" CHANNEL=chromium TRIALS=3 pnpm bench:editors "$a" "$b"
@@ -188,7 +188,7 @@ The mixer fixture compiles disposable copies of both Rust mixers in release mode
 
 The timeline variant mounts 1,024 regions. With playback stopped, it times 32 synthetic tick changes per sample, letting reactive updates flush between ticks. It measures 32 samples after four warmups and checks the final tick, playhead position and region count. The geometry check runs outside the timed interval. The playback workload measures actual editor changes under audio load.
 
-The Groove test checks playing and queued cells and clip progress across 64 tracks. Tracker tests virtualized, multi-lane playback highlights, scrolling, stop and the bottom editor. `OUT=path.jsonl` saves the raw batches, artifact digests and evidence from both builds.
+The Groove test checks playing and queued cells and clip progress across 64 tracks. Tracker tests virtualized, multi-lane playback highlights, scrolling, stop and the bottom editor. Record supplies a synthetic clip with microphone access disabled. It compares pixels across cursor, trim, gain, source and geometry changes. Default pixel density is 1. Repeat with `EDITOR_DPR=1.25`, `1.5`, `1.75` and `2` to cover fractional and high densities. A separate resize probe checks whether a fractional edge accumulates color as the playhead moves. Interior pixels have to match at every size. `OUT=path.jsonl` saves the raw batches, artifact digests and evidence from both builds.
 
 Use `LAYOUT=groove` for the dense song with the clip launcher open. In addition to audio timing, the sweep measures style and layout counts and time on the page. It reads meter targets after the timed window. A missing bar, no active level, an incorrect dB mapping or a mismatch with the accessible value invalidates the run. The two master channels are checked separately.
 

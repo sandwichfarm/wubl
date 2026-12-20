@@ -7,7 +7,7 @@
    */
   import { onDestroy, onMount, untrack } from 'svelte';
   import { settings } from '../settings/live.svelte.ts';
-  import { SCENES, TICKS_PER_BAR, PPQ, SAMPLE_RATE as STORE_RATE } from '@wubl/engine';
+  import { SCENES, TICKS_PER_BAR, PPQ, SAMPLE_RATE as STORE_RATE, type AudioClip } from '@wubl/engine';
   import { findClip } from '../audio-clips.ts';
   import { SAMPLE_RATE } from '../audio/studio.ts';
   import { peaksOf, pickSample } from './audio-ui.ts';
@@ -90,6 +90,86 @@
     sampleFrames = store.samples.find((x) => x.id === id)?.frames ?? 0;
   });
 
+  type Review = {
+    data: Float32Array; clip: AudioClip; total: number;
+    width: number; height: number; dpr: number; head: number | null;
+    strip?: CanvasRenderingContext2D; left?: number;
+  };
+  let saved: Review | undefined;
+
+  function background(g: CanvasRenderingContext2D, dpr: number) {
+    // Cover the far edge, including a partially scaled last device pixel.
+    g.resetTransform();
+    g.fillStyle = '#0A0A0C';
+    g.fillRect(0, 0, g.canvas.width, g.canvas.height);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = '#22222A';
+    g.fillRect(0, h / 2, w, 1);
+  }
+
+  function waveform(g: CanvasRenderingContext2D, data: Float32Array, gain: number, x0: number, x1: number) {
+    const np = data.length >> 1, scale = Math.pow(10, gain / 20);
+    const mid = h / 2, amp = mid - 10;
+    for (let x = 0; x < w; x += 2) {
+      const b0 = Math.floor((x / w) * np), b1 = Math.max(b0 + 1, Math.floor(((x + 2) / w) * np));
+      let v = 0;
+      for (let b = b0; b < b1 && b < np; b++) v = Math.max(v, -data[b * 2]!, data[b * 2 + 1]!);
+      const y = Math.min(1, Math.sqrt(v * scale)) * amp;
+      g.fillStyle = x >= x0 && x < x1 ? '#EDEDF0' : '#3A3A44';
+      g.fillRect(x, mid - y, 1, Math.max(1, 2 * y));
+    }
+    g.fillStyle = 'rgba(0,0,0,.45)';
+    g.fillRect(0, 0, x0, h);
+    g.fillRect(x1, 0, w - x1, h);
+    g.fillStyle = '#FF6B1A';
+    g.fillRect(x0 - 1, 0, 3, h);
+    g.fillRect(x1 - 2, 0, 3, h);
+  }
+
+  // Back up only the pixels beneath the playhead. Repainting individual
+  // waveform bars inside a clip can change antialiasing at fractional zoom.
+  function paintHead(g: CanvasRenderingContext2D, view: Review, head: number) {
+    const dpr = view.dpr;
+    if (!view.strip) {
+      const strip = document.createElement('canvas');
+      strip.width = Math.ceil(2 * dpr) + 3;
+      strip.height = g.canvas.height;
+      view.strip = strip.getContext('2d') ?? undefined;
+      strip.addEventListener('contextrestored', () => { if (saved === view) saved = undefined; });
+    }
+    const copy = view.strip;
+    if (copy && !copy.isContextLost?.()) {
+      const left = Math.max(0, Math.floor(head * dpr) - 1);
+      const { width, height } = copy.canvas;
+      copy.drawImage(g.canvas, left, 0, width, height, 0, 0, width, height);
+      view.left = left;
+    } else saved = undefined;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = '#1FD18A';
+    g.fillRect(head, 0, 2, h);
+  }
+
+  function drawReview(g: CanvasRenderingContext2D, dpr: number, data: Float32Array, clip: AudioClip, at: number | null) {
+    const total = Math.max(sampleFrames, clip.start + clip.frames, 1);
+    const x0 = (clip.start / total) * w, x1 = ((clip.start + clip.frames) / total) * w;
+    const fx = at === null ? x1 : x0 + (at / clip.frames) * (x1 - x0);
+    const head = fx < x1 ? fx : null;
+    if (saved && saved.data === data && saved.clip === clip && saved.total === total &&
+        saved.dpr === dpr && saved.width === w && saved.height === h && !saved.strip?.isContextLost?.()) {
+      if (saved.head === head) return;
+      if (saved.head !== null && saved.strip && saved.left !== undefined) {
+        g.resetTransform();
+        g.drawImage(saved.strip.canvas, saved.left, 0);
+      }
+    } else {
+      background(g, dpr);
+      waveform(g, data, clip.gain, x0, x1);
+      saved = { data, clip, total, width:w, height:h, dpr, head };
+    }
+    saved.head = head;
+    if (head !== null) paintHead(g, saved, head);
+  }
+
   function draw() {
     const cv = canvas;
     if (!cv || !w || !h) return;
@@ -98,12 +178,16 @@
     if (cv.height !== Math.round(h * dpr)) cv.height = Math.round(h * dpr);
     const g = cv.getContext('2d');
     if (!g) return;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.fillStyle = '#0A0A0C';
-    g.fillRect(0, 0, w, h);
+    if (!store.take && review && peaks && review.clip.audio) {
+      const st = store.studio.scheduler.trackAt(review.track, store.frame);
+      const local = st.slot === review.slot ? Math.max(0, (store.studio.scheduler.tickAtFrame(store.frame) ?? 0) - st.startTick) : null;
+      const at = local === null ? null : (local / PPQ) * (60 / store.project.bpm) * STORE_RATE;
+      drawReview(g, dpr, peaks, review.clip.audio, at);
+      return;
+    }
+    saved = undefined;
+    background(g, dpr);
     const mid = h / 2;
-    g.fillStyle = '#22222A';
-    g.fillRect(0, mid, w, 1);
     const amp = h / 2 - 10;
     const bar = (x: number, v: number, c: string, bw = 2) => { const y = Math.min(1, Math.sqrt(v)) * amp; g.fillStyle = c; g.fillRect(x, mid - y, bw, Math.max(1, 2 * y)); };
     const t = store.take;
@@ -129,34 +213,6 @@
       g.fillRect(x, 0, 2, h);
       return;
     }
-    if (!t && review && peaks && review.clip.audio) {
-      const a = review.clip.audio;
-      const total = Math.max(sampleFrames, a.start + a.frames, 1);
-      const np = peaks.length >> 1;
-      const x0 = (a.start / total) * w;
-      const x1 = ((a.start + a.frames) / total) * w;
-      for (let x = 0; x < w; x += 2) {
-        const b0 = Math.floor((x / w) * np), b1 = Math.max(b0 + 1, Math.floor(((x + 2) / w) * np));
-        let v = 0;
-        for (let b = b0; b < b1 && b < np; b++) v = Math.max(v, -peaks[b * 2]!, peaks[b * 2 + 1]!);
-        bar(x, v * Math.pow(10, a.gain / 20), x >= x0 && x < x1 ? '#EDEDF0' : '#3A3A44', 1);
-      }
-      g.fillStyle = 'rgba(0,0,0,.45)';
-      g.fillRect(0, 0, x0, h);
-      g.fillRect(x1, 0, w - x1, h);
-      g.fillStyle = '#FF6B1A';
-      g.fillRect(x0 - 1, 0, 3, h);
-      g.fillRect(x1 - 2, 0, 3, h);
-      // The play head while the take's clip plays.
-      const st = store.studio.scheduler.trackAt(review.track, store.frame);
-      if (st.slot === review.slot) {
-        const local = Math.max(0, (store.studio.scheduler.tickAtFrame(store.frame) ?? 0) - st.startTick);
-        const secs = (local / PPQ) * (60 / store.project.bpm);
-        const fx = x0 + ((secs * STORE_RATE) / a.frames) * (x1 - x0);
-        if (fx < x1) { g.fillStyle = '#1FD18A'; g.fillRect(fx, 0, 2, h); }
-      }
-      return;
-    }
     // The input as it is now: the last few seconds, newest at the right.
     const sc = store.studio.scope;
     const at = store.studio.scopeAt;
@@ -166,6 +222,9 @@
   }
 
   onMount(() => {
+    const scope = canvas;
+    const refresh = () => { saved = undefined; };
+    scope?.addEventListener('contextrestored', refresh);
     let lastDraw = 0;
     const loop = (time: number) => {
       raf = requestAnimationFrame(loop);
@@ -176,7 +235,10 @@
       draw();
     };
     raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      scope?.removeEventListener('contextrestored', refresh);
+    };
   });
 
   // ---------------------------------------------------------------- trim handles (review)

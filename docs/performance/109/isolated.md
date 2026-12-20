@@ -109,6 +109,19 @@ All 24 runs played cleanly from Play, with zero missing or late module replies. 
 
 The [probe](../../../tests/bench/sweep/groove.mjs) checked the commanded levels and accessible values on all 34 bars after each run. A [browser test](../../../tests/e2e/performance.mjs) also checks the actual visible height and clipping color at silence, intermediate levels and full scale on the track and master meters.
 
+## Recorded waveform
+
+During playback, the recording editor saves just the columns under the cursor. Moving the cursor restores those pixels before painting the new line. An edit, a new take, a resize or a restored drawing context invalidates the saved pixels. The growing waveform for a recording still updates from the incoming samples.
+
+The [Record fixture](../../../tests/bench/sweep/record.mjs) measures 32 batches of 32 drawing calls on a synthetic clip with microphone access disabled. At device scale 1, three paired trials per browser gave these median times per batch. These timings cover work submitted by the page. GPU completion and the audio callback are outside that measurement.
+
+| Browser | Stationary cursor, ms | Moving cursor, ms |
+|---|---:|---:|
+| Headless Chromium | 3.6 → <0.1 | 18.5 → 0.4 |
+| Full Chromium | 3.6 → <0.1 | 3.6 → 0.2 |
+
+The [28 recordings of the test](runs/record.jsonl.gz) include a further pair per browser at scales 1.25, 1.5, 1.75 and 2. All 140 paired bitmap hashes matched across cursor movement, stop, gain, trim, resize, source replacement, live mode and reopening. In a separate odd-size test, the old drawing left color changes on a partially covered outer edge at the three fractional scales. The full-pixel background clears the residue. Neither version changed interior pixels after the playhead passed. Clipping a redraw to the cursor failed at 1.25×. A full-size backing canvas also passed but stored the entire waveform to update a two-pixel line.
+
 ## Native mixing
 
 The [Rust fixture](../../../tests/bench/sweep/native-mixer.rs) feeds both release mixers the same stereo data. It measures the mix loop in isolation. The 48 kHz trial uses 128 frames per callback. The other rates vary callback lengths. All [105 paired observations](runs/mixer.jsonl) match on sample counts, callback counts and the checksum of the stereo sample bits.

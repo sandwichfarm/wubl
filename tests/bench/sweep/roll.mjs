@@ -7,6 +7,7 @@ import { artifacts, verifyArtifacts } from './artifacts.mjs';
 import { measureTimeline } from './timeline.mjs';
 import { measureGroove } from './groove.mjs';
 import { measureTracker } from './tracker.mjs';
+import { measureRecord } from './record.mjs';
 
 async function measure() {
   const s = window.__wubl, frame = () => new Promise(resolve => requestAnimationFrame(resolve));
@@ -43,7 +44,7 @@ async function measure() {
 
 const paths = [process.argv[2],process.argv[3]].map(x=>resolve(x));
 const editor = process.env.EDITOR_VIEW ?? 'roll';
-const views = {roll:measure, timeline:measureTimeline, groove:measureGroove, tracker:measureTracker};
+const views = {roll:measure, timeline:measureTimeline, groove:measureGroove, tracker:measureTracker, record:measureRecord};
 assert.ok(Object.hasOwn(views,editor));
 const trials = Number(process.env.TRIALS ?? 3);
 assert.ok(Number.isInteger(trials) && trials>0);
@@ -54,19 +55,34 @@ for (let trial=1;trial<=trials;trial++) {
     const session = await launch({dist,channel:process.env.CHANNEL});
     try {
       await ready(session.page,16);
+      if (editor === 'record' && process.env.EDITOR_DPR) {
+        const cdp = await session.page.context().newCDPSession(session.page);
+        await cdp.send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:Number(process.env.EDITOR_DPR),mobile:false});
+      }
       const row = await session.page.evaluate(views[editor]);
       assert.equal(row.times.length,32);
-      assert.ok(row.counts.every(n=>n>0));
-      if (editor === 'roll') assert.ok(row.notes===2048 && row.pages>=2);
+      if (editor !== 'record') assert.ok(row.counts.every(n=>n>0));
+      if (editor === 'record') assert.ok(row.moving.length===32 && row.captures.length===10);
+      else if (editor === 'roll') assert.ok(row.notes===2048 && row.pages>=2);
       else if (editor === 'timeline') assert.ok(row.regions>=512 && row.updates===32);
       else assert.ok(row.tracks===64 && row.cells>=128 && row.updates===32);
       assert.deepEqual(session.errors,[]);
       verifyArtifacts(artifact,dist);
-      const { times, ...proof } = { ...row, version:session.version };
+      if (editor === 'record') {
+        assert.equal(row.edges.interior,0,'Residual playhead inside the recording');
+        if (index || Number.isInteger(row.dpr)) assert.equal(row.edges.changed,0,'Residual playhead at the edge');
+        if (process.env.EDITOR_DPR) assert.equal(row.dpr,Number(process.env.EDITOR_DPR));
+      }
+      const { times, moving, edges, ...proof } = { ...row, version:session.version };
+      if (edges) proof.edgeSize = [edges.width,edges.height];
       if (reference) assert.deepEqual(proof,reference);
       reference = proof;
       const sorted = times.slice().sort((a,b)=>a-b);
       const stats = {p50:sorted[15],p95:sorted[30]};
+      if (moving) {
+        const m = moving.slice().sort((a,b)=>a-b);
+        stats.movingP50=m[15]; stats.movingP95=m[30];
+      }
       const result = {...row,...stats,editor,channel:process.env.CHANNEL ?? 'headless-shell',trial,arm:index?'feature':'baseline',version:session.version,buildHash:artifact.buildHash};
       if (process.env.OUT) appendFileSync(process.env.OUT,JSON.stringify(result)+'\n');
       console.log(trial,result.arm,stats);
