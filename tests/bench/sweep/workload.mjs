@@ -7,7 +7,7 @@ import { appendFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { artifacts, verifyArtifacts } from './artifacts.mjs';
 import { watchSession } from './session-status.mjs';
-import { launch, ready, sample, cpuDelta, layoutHash, OUT_DIR } from './lib.mjs';
+import { launch, ready, sample, cpuDelta, endingCpu, layoutHash, OUT_DIR } from './lib.mjs';
 import { installCaptureFlow, validCaptureFlow } from './capture-flow.mjs';
 import { installProbe, prepareStartupProbe } from './probe.mjs';
 import { matchingExports, pathChecks, streamingThroughout } from './workload-checks.mjs';
@@ -19,6 +19,10 @@ import { MASTER_RING, RING_TRACKS, RINGS } from '../../../packages/engine/src/mi
 if (legacyPrototype(process.env)) throw Error('Prototype DSP settings are unsupported in production benchmarks');
 const target = process.env.TARGET ?? 'browser';
 const duration = Number(process.env.DURATION_SEC ?? 300);
+const cpuAfter = Number(process.env.WORKLOAD_CPU_AFTER ?? 0);
+if (!Number.isFinite(cpuAfter) || cpuAfter<0 || (cpuAfter && duration-cpuAfter<6)) {
+  throw Error('WORKLOAD_CPU_AFTER must leave at least six seconds to observe');
+}
 const modules = Number(process.env.WORKLOAD_MODULES ?? 0);
 const throttle = Number(process.env.THROTTLE ?? 1);
 const mode = process.env.MODE ?? 'adaptive';
@@ -38,7 +42,7 @@ const outFile = process.env.OUT ?? resolve(OUT_DIR, 'workload.jsonl');
 const build = artifacts(dist);
 const { buildHash, nativeBuildHash, helperHash } = build;
 const identity = {
-  kind: 'realistic-audio-workload', startMode, target, modules, throttle, mode, arm: process.env.ARM ?? null,
+  kind: 'realistic-audio-workload', startMode, ...(cpuAfter ? {cpuAfter} : {}), target, modules, throttle, mode, arm: process.env.ARM ?? null,
   trial: process.env.TRIAL === undefined ? null : Number(process.env.TRIAL),
   dist: target === 'browser' ? dist : null, wublBenchDir: process.env.WUBL_BENCH_DIR ?? null,
   at: new Date().toISOString(), ...build,
@@ -248,6 +252,7 @@ try {
     return { xruns:st.xruns, lost:st.lostBlocks, skipped:window.__wublProbe.startupSkipped, native:st.audio.diagnostics ? {...st.audio.diagnostics} : null };
   });
   const a = sample(session.pid);
+  let later;
   const editorViews = [];
   let editorIndex = 0, loopRestarts = 0, previousTick = null;
   const editorModes = ['MIX', 'ARRANGE'];
@@ -312,6 +317,7 @@ try {
     transitionMs.push({ elapsedMs: Date.now() - start, mode, actualView: snapshot.view, roundTripMs,
       xruns: snapshot.x, tick: snapshot.tick, audibleFrame: snapshot.frame, playing: snapshot.playing });
     samples.push({ elapsedMs: Date.now() - start, ...snapshot });
+    if (cpuAfter && !later && performance.now()-a.now >= cpuAfter*1000) later=sample(session.pid);
     await page.waitForTimeout(Math.max(0, 250 - (performance.now() - begin)));
   }
   const b = sample(session.pid);
@@ -400,6 +406,7 @@ try {
   partial = {setup,liveInput:input,clockProof,browserOutput,nativeTiming,nativeTimingStatus:nativeTimingStatusByPhase,sustained:{elapsedSec,sampleCount:samples.length,xruns,startupXruns:startup.xruns,startup,lost,native,probe,cpu:cpuDelta(a,b),rssMiB:b.rss,
     clean:clean && checks.filter(c=>c.phase !== 'startup').every(c=>c.ok), cleanFromStart:verifiedStart(),
     horizon:{min:Math.min(...horizon),max:Math.max(...horizon),final:horizon.at(-1)},maxPeak,pathPeaks,editorViews:[...new Set(editorViews)],loopRestarts,statusCounts,
+    ...(cpuAfter ? {endingCpu:endingCpu(a,later,b)} : {}),
     captureFlow,liveStats:sustainedStats.liveStats,liveLevel:sustainedStats.liveLevel,affectedSeconds:[...affected],uiRoundTripMs:timing(uiMs),editorAfterFrameMs:timing(frameMs),
     transitionTimings:transitionMs,samples,health:sustainedStats}};
 

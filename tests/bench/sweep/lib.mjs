@@ -105,6 +105,13 @@ export function cpuDelta(a, b) {
     maxRendererMsPerSec:complete && busiestRenderer !== null ? +busiestRenderer.toFixed(2) : null };
 }
 
+// Preserve the full interval even when a renderer from the previous project
+// exits. A second, preselected interval needs its own process continuity proof.
+export function endingCpu(first, later, end) {
+  if (!later || !(first.now < later.now && end.now - later.now >= 5000)) return null;
+  return {offsetMs:later.now-first.now, durationMs:end.now-later.now, ...cpuDelta(later,end)};
+}
+
 // Ignore generated instance and region IDs, keeping the actual sequence, patch and strip layout.
 export async function layoutHash(page) {
   const shape = await page.evaluate(() => {

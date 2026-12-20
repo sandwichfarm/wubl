@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cpuDelta } from './lib.mjs';
+import { cpuDelta, endingCpu } from './lib.mjs';
 
 const proc = (pid,type,cpu) => ({pid,type,cpu});
 const a = { now:0, procs:[proc(0,'browser',1), proc(1,'renderer',2), proc(2,'renderer',1)] };
@@ -17,6 +17,21 @@ test('a replaced process makes a maximum renderer figure unavailable', () => {
   assert.equal(sample.maxRendererMsPerSec,null);
   assert.deepEqual(sample.joined,['renderer']);
   assert.deepEqual(sample.left,['renderer']);
+});
+
+test('an optional later CPU interval accounts for its own process tree only',()=>{
+  const later={now:15000,procs:[proc(0,'browser',2),proc(1,'renderer',5)]};
+  const end={now:25000,procs:[proc(0,'browser',3),proc(1,'renderer',9)]};
+  assert.equal(cpuDelta(a,end).complete,false);
+  const window=endingCpu(a,later,end);
+  assert.equal(window.complete,true);
+  assert.equal(window.pct,50);
+  assert.equal(window.offsetMs,later.now-a.now);
+  assert.equal(window.durationMs,10000);
+  assert.equal(endingCpu(a,later,{...end,procs:end.procs.slice(1)}).complete,false);
+  assert.equal(endingCpu(a,later,{...end,now:later.now+4999}),null);
+  assert.equal(endingCpu(a,a,end),null);
+  assert.equal(endingCpu(a,null,end),null);
 });
 
 test('host counters keep app work separate from other activity across a complete interval',()=>{
