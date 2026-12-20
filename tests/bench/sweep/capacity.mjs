@@ -101,7 +101,7 @@ function repeatedDurations(observations) {
 // Check all clocks, including startup and drain. The scheduler uses 10 ms
 // steps. The first step over 40 ms requests at least 2,912 lead frames.
 // On the native 512-frame clock a 40 ms request rounds up to 2,560.
-function withinForty(row) {
+export function withinForty(row) {
   const p=row.clockProof, limit=p?.native ? 2560 : 2432;
   return Number.isFinite(row.horizonMax) && row.horizonMax<=40 &&
     ['startup','steady','drain'].every(k=>p?.phases?.[k]?.maxLead<=limit);

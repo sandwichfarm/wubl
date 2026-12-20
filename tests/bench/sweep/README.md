@@ -34,12 +34,15 @@ TARGETS=shell THROTTLES=1 COUNTS=64,68,72,76,80 MODES=lock TRIAL_START=4 TRIALS=
   node tests/bench/sweep/compare.mjs "$a" "$b" test-results/sweep/threshold.jsonl
 node tests/bench/sweep/report.mjs test-results/sweep/threshold.jsonl
 node tests/bench/sweep/report.mjs --metrics test-results/sweep/scan.jsonl > test-results/sweep/metrics.json
+node tests/bench/sweep/trial-table.mjs test-results/sweep/scan.jsonl > test-results/sweep/trials.csv
 node tests/bench/sweep/chart.mjs test-results/sweep/scan.jsonl > test-results/sweep/scan.svg
 node tests/bench/sweep/capacity.mjs test-results/sweep/scan.jsonl test-results/sweep/threshold.jsonl
 node tests/bench/sweep/capacity.mjs --from-start test-results/sweep/scan.jsonl test-results/sweep/threshold.jsonl
 ```
 
 The `--metrics` JSON groups by artifact, driver, runtime, experiment, song, count, duration and playback settings. Each metric includes its finite sample count, median across trials and observed range. Read the steady and from-Play verdicts alongside them. The descriptive metrics include dirty trials and exclude failed runs. They do not qualify a capacity point. A field with no measurements has a null median, including worker CPU without trace timestamps. CPU and resident memory require complete process samples. Use separate files for the profile runs when examining allocation, thread time and garbage collection.
+
+The CSV has one row per trial, including failures and larger XRUN counts from overloaded builds. Empty cells mean the measurement was unavailable. Check both status columns and the layout, build and driver before comparing a pair. The `within40` flag checks the horizon at all phases. Use the capacity report to enforce matched repetitions.
 
 The SVG chart displays individual trials from the 10-second, 64-track dense scan in the fixed 16-module increments. The left, middle and right symbols in a cell are trials 1, 2 and 3. Missing observations appear as gray squares. Keep the finer comparisons separate from that chart.
 

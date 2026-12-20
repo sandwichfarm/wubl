@@ -40,7 +40,7 @@ function resources(r) {
   };
 }
 
-function metrics(r) {
+export function metrics(r) {
   return {
     startupXruns:r.startupXruns, xruns:r.xruns, affectedSeconds:r.badSeconds, drainXruns:r.drain?.xruns,
     missingModuleReplies:r.missingModuleReplies, lateModuleReplies:r.lateModuleReplies, latePcm:r.latePcmReplies,
