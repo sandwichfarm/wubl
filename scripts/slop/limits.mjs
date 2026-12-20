@@ -44,5 +44,6 @@ export const LAYERS = {
   'packages/cli': ['conformance', 'cvm', 'device', 'sdk'],
   'devices/*': ['device', 'op1'],
   'apps/web': [],
-  'apps/studio': ['device-torus', 'engine', 'host', 'nostr', 'protocol', 'worklet'],
+  // Only the fixed, bundled four-voice reference patch is available to the calibration worker.
+  'apps/studio': ['device-poly/calibration', 'device-torus', 'engine', 'host', 'nostr', 'protocol', 'worklet'],
 };

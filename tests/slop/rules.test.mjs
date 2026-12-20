@@ -14,6 +14,7 @@ const lines = (count) => Array.from({ length: count }, (_, i) => `export const v
 const STUDIO = 'apps/studio/src/zz.ts';
 
 const BAD = [
+  ['no-restricted-imports', STUDIO, "import { definition } from '@wubl/device-poly/src/device.ts';\nexport const synth = definition;"],
   ['max-lines', STUDIO, lines(501)],
   ['max-lines-per-function', STUDIO, `export function long() {\n${'  step();\n'.repeat(85)}}`],
   ['max-params', STUDIO, 'export const f = (a, b, c, d, e, g) => a + b + c + d + e + g;'],
@@ -42,6 +43,7 @@ for (const [rule, path, text] of BAD) {
 }
 
 const GOOD = [
+  ['apps/studio/src/audio/calibration.worker.ts', "import { referencePatch } from '@wubl/device-poly/calibration';\nreferencePatch();"],
   [STUDIO, lines(490)],
   [STUDIO, 'try { go(); } catch { /* no clipboard: the link is on screen */ }'],
   [STUDIO, 'go().catch(() => { /* best effort */ });'],
