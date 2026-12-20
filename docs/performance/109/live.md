@@ -76,3 +76,17 @@ The higher count after the first locked 100 ms pause led to a [separate phase te
 Across the 72 long pauses per build, the median was **168 → 168 XRUNs**, with p95 of 176 on both. The 152 and 168 readings in the first comparison lie within the observed variation across clock phases. For 50 ms pauses the median fell from 31 to 25.5. The helper received 761 → 686 late blocks after 50 ms pauses and 744 → 752 after 100 ms pauses.
 
 The [twelve records](runs/stalls.jsonl.gz) show the same 2,560-frame target lead and 16 streaming devices at every interruption. Across the entire test, including recovery, the scheduler skipped 465 → 462 blocks. The renderer counted 1,694 → 1,682 late PCM replies. All 119,216 → 119,232 requested module replies arrived once. There were no native callback overruns. Each build issued 72 quiet commands during recovery, with no masked clock observations. These forced failures are excluded from the clean-playback comparisons.
+
+## Changing songs while stopped
+
+A stopped studio still asks the processors for audio so you can audition a note. Opening another song can close those processors with a block outstanding. The old governor then waited for replies that could never arrive. After 1.5 seconds it flagged a stall and delayed the next attempt to shorten the horizon by 30 seconds.
+
+The [replacement probe](../../../tests/bench/sweep/README.md#change-projects-with-a-block-outstanding) switches projects immediately after dispatch. Every trial began with one unfinished measurement. It then played the same new project for 14 seconds before measuring 12 note onsets at the mixer. These are three paired trials per host with adaptive buffering. The table pools the 36 strikes per build on each host. Times exclude hardware input and output.
+
+| Host | Median onset ms | p95 ms | Horizon at each strike ms | Trials reporting a stall |
+|---|---:|---:|---:|---:|
+| Headless shell | 51.14 → 32.46 | 56.46 → 37.79 | 40 → 20 | 3 → 0 |
+| Full Chromium | 48.46 → 32.46 | 56.46 → 40.46 | 40 → 20 | 3 → 0 |
+| Desktop | 51.81 → 29.98 | 56.46 → 35.02 | 40 → 20 | 3 → 0 |
+
+All [18 runs](runs/replacement.jsonl.gz) completed, with 14,260 expected module replies received, zero playback XRUNs and identical PCM probes. All 36 offline exports matched. [Before](https://github.com/sandwichfarm/wubl/commit/931c6533c14c8ea1384d82e081ce78d1aae08fe9), all nine runs reached the full 30-second cooldown. [After](https://github.com/sandwichfarm/wubl/commit/e4dc2241ed51cace1ab29a9feb90987359aa524a), each run retired one obsolete measurement and none entered cooldown. The change allows the existing recovery policy to shorten the lead when there is headroom. It leaves manual locks and real missed-deadline counters intact.
