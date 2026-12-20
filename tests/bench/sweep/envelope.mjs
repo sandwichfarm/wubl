@@ -1,4 +1,4 @@
-// Compare eight-voice Poly, Keys, Drums or a stereo effect. Check every stereo sample first.
+// Compare bundled instruments and stereo effects. Check every stereo sample first.
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
@@ -9,7 +9,7 @@ if (!baseline) throw Error('Usage: node tests/bench/sweep/envelope.mjs BASELINE_
 const frames = 512;
 const patch = process.env.PATCH ?? 'default';
 const kind = process.env.DEVICE ?? 'poly';
-assert.ok(['poly', 'keys', 'drums', 'fx-saturate', 'fx-tape', 'fx-reverb', 'fx-delay'].includes(kind));
+assert.ok(['poly', 'keys', 'drums', 'dust', 'fx-saturate', 'fx-tape', 'fx-reverb', 'fx-delay'].includes(kind));
 async function processor(root) {
   const bundle = await build({ entryPoints:[resolve(root,'devices',kind,'src/device.ts')],
     nodePaths:[resolve('packages/sdk/node_modules')],
