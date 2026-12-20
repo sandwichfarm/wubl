@@ -37,6 +37,12 @@ function desktopValue(value) {
   return value.replaceAll('\\', '\\\\').replaceAll('\n', '\\n').replaceAll('\r', '\\r').replaceAll('\t', '\\t');
 }
 
+function desktopArgument(value) {
+  // The desktop file parser unescapes its value before parsing the quoted argument.
+  const escaped = value.replace(/["`$\\]/g, '\\$&').replaceAll('%', '%%');
+  return `"${desktopValue(escaped)}"`;
+}
+
 function powershell(script, variables = {}) {
   const setup = "$ErrorActionPreference = 'Stop'\n[Console]::OutputEncoding = [System.Text.Encoding]::UTF8";
   return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', setup + '\n' + script], {
@@ -49,14 +55,14 @@ function powershell(script, variables = {}) {
 function installLauncher(destination) {
   const target = join(destination, relative(dir, executable));
   if (platform === 'linux') {
-    // The desktop file parser unescapes its value before parsing the quoted command.
-    const command = desktopValue(target.replace(/["`$\\]/g, '\\$&').replaceAll('%', '%%'));
+    // Pass the path as an argument so desktop launchers can handle names containing % or =.
+    const command = `/bin/sh -c ${desktopArgument('exec "$1"')} wubl ${desktopArgument(target)}`;
     const icon = desktopValue(join(destination, relative(dir, resources), 'app', 'icon.png'));
     const entry = [
       '[Desktop Entry]',
       'Type=Application',
       'Name=wubl',
-      `Exec="${command}"`,
+      `Exec=${command}`,
       `Icon=${icon}`,
       'Categories=AudioVideo;Audio;',
       '',
