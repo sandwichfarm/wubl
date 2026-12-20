@@ -25,10 +25,12 @@ export function silentAudio() {
   if ('webkitAudioContext' in window) window.webkitAudioContext = SilentContext;
 }
 
+export const launchOptions = { headless: true, args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required'] };
+
 export async function withStudio(run) {
   const server = await startPreview();
   try {
-    const browser = await chromium.launch({ headless: true, args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required'] });
+    const browser = await chromium.launch(launchOptions);
     try {
       return await run(browser, previewOrigin);
     } finally {
