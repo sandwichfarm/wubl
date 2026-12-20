@@ -6,7 +6,8 @@ const { mkdtempSync, writeFileSync, rmSync, mkdirSync } = require('node:fs');
 const { once } = require('node:events');
 const { get } = require('node:http');
 const { serve } = require('../server.cjs');
-const { encode, engine, supervise, devices, deviceId } = require('../bridge.cjs');
+const { encode, engine, supervise, devices, deviceId, decodeListenMetadata } = require('../bridge.cjs');
+require('./bridge-routing.cjs');
 const RINGS = 73;
 
 test('only allowlisted static assets on the saved origin', async t => {
@@ -31,16 +32,6 @@ test('only allowlisted static assets on the saved origin', async t => {
   const next=await serve(assets,profile);
   assert.equal(first.origin,next.origin);
   next.close();
-});
-
-test('reject invalid IPC before touching the native process',()=>{
-  const block={t:'blk',track:0,t0:512,data:new Float32Array(1024)};
-  assert.equal(encode(block).length,4110);
-  assert.equal(encode({ ...block, track: 63 })[5], 63);
-  for(const m of [{t:'input',arm:true},{t:'custom'},{t:'gains',gains:[],master:5},
-    {...block,t0:1},{...block,track:RINGS},{t:"gains",gains:new Float32Array(16),master:1},{...block,data:new Float32Array(512)},
-    {...block,data:new Float32Array(1024).fill(NaN)},{t:'click',at:-1},{t:'quiet',until:Infinity}])
-    assert.equal(encode(m),undefined);
 });
 
 test('binary round trip, native impulse at its timestamp, gap detection and exit',{timeout:10000},async t=>{
@@ -325,6 +316,23 @@ test('live listening crosses the native audio bridge as timestamped stereo', { t
   assert.equal(chunk.frame, at);
   assert.equal(chunk.raw, false);
   assert.deepEqual(chunk.data, new Float32Array(1024).fill(0.0625));
+});
+
+test('native listen coverage flags keep raw and missing bits independent', () => {
+  assert.deepEqual(decodeListenMetadata(0, 0), { raw:false, missingFrames:0 });
+  assert.deepEqual(decodeListenMetadata(1, 0), { raw:true, missingFrames:0 });
+  assert.deepEqual(decodeListenMetadata(2, 128), { raw:false, missingFrames:128 });
+  assert.deepEqual(decodeListenMetadata(3, 512), { raw:true, missingFrames:512 });
+  assert.throws(() => decodeListenMetadata(1, 1), /Invalid audio listen coverage/);
+});
+
+test('native listen command preserves a partial final-block frame limit', () => {
+  const command = encode({ t:'listen', id:22, track:0, frame:1024, blocks:3, tailFrames:137 });
+  assert.ok(command);
+  assert.deepEqual(JSON.parse(command.subarray(5).toString()), {
+    t:'listen', id:22, track:0, frame:1024, blocks:3, tailFrames:137,
+  });
+  assert.equal(encode({ t:'listen', id:22, track:0, frame:1024, blocks:3, tailFrames:0 }), undefined);
 });
 
 test('Push hands MIDI over in order without opening a renderer command or restarting audio', {timeout:10000}, async t => {

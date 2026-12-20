@@ -280,12 +280,13 @@ fn play<T: cpal::SizedSample + cpal::FromSample<f32>>(
     Ok(device.build_output_stream(
         config,
         move |buf: &mut [T], info| {
+            let start = Instant::now();
             let ts = info.timestamp();
             let delay = ts.playback.duration_since(ts.callback).as_secs_f64() * RATE as f64;
             // Only one stream exists at a time, so the lock is free; if it ever is not, this callback is silent
             // rather than late.
             match mixer.try_lock() {
-                Ok(mut m) => m.render(buf, channels, rate, delay.round() as u64),
+                Ok(mut m) => m.render_callback(buf, channels, rate, delay.round() as u64, start),
                 Err(_) => buf.fill(T::EQUILIBRIUM),
             }
         },
@@ -344,6 +345,7 @@ pub enum Ask {
 /// outlives every stream, so the gains, the queued blocks and the clock carry on.
 pub fn output(p: Arc<Pipes>, mut want: Option<String>, test: bool, requests: Receiver<Ask>) {
     let mixer = Arc::new(Mutex::new(Mixer::new(p.clone())));
+    let mut silent = [0f32; 256];
     let mut ready = false;
     loop {
         let mut opened = open(want.as_deref(), test, &mixer);
@@ -372,12 +374,10 @@ pub fn output(p: Arc<Pipes>, mut want: Option<String>, test: bool, requests: Rec
                 POLL
             } else {
                 // No device: the same render path, paced by this thread.
-                mixer.lock().unwrap_or_else(|e| e.into_inner()).render(
-                    &mut [0f32; 256],
-                    2,
-                    RATE,
-                    0,
-                );
+                mixer
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .render(&mut silent, 2, RATE, 0);
                 let done = (p.frame.load(Relaxed) - first) as f64 / RATE as f64;
                 (began + Duration::from_secs_f64(done)).saturating_duration_since(Instant::now())
             };
@@ -685,6 +685,21 @@ pub fn midi(pipes: Arc<Pipes>, mut reserved: bool, requests: Receiver<bool>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clock_and_telemetry_follow_the_actual_buffer_size() {
+        let p = Pipes::new();
+        let mut mixer = Mixer::new(p.clone());
+        // A backend can vary callback length even with a fixed size request.
+        for size in [256, 173, 129] {
+            mixer.render(&mut [0f32; 512][..size * 2], 2, RATE, 0);
+        }
+        let report = p.reports.pop().unwrap();
+        assert_eq!(report.frame, 558);
+        assert_eq!(report.buffer, 129);
+        assert_eq!(report.callbacks, 3);
+        assert_eq!(report.callback_rate, RATE);
+    }
 
     #[test]
     fn push_ports_are_model_specific() {
