@@ -32,7 +32,7 @@ describe('settings registry', () => {
 
   it('orders sections and names settings section.name', () => {
     const r = studioRegistry();
-    expect(r.sections().map((s) => s.id)).toEqual(['audio', 'keys', 'layout', 'agent', 'connect', 'sound']);
+    expect(r.sections().map((s) => s.id)).toEqual(['audio', 'keys', 'layout', 'agent', 'connect', 'sharing', 'sound']);
     expect(r.get('audio.count_in')?.def.label).toBe('Count-in');
   });
 

@@ -9,9 +9,10 @@ import { AUDIO } from './audio.ts';
 import { CONNECT } from './connect.ts';
 import { KEYS } from './keys.ts';
 import { LAYOUT } from './layout.ts';
+import { SHARING } from './sharing.ts';
 import { SOUND } from './sound.ts';
 
-export const SECTIONS = [AUDIO, KEYS, LAYOUT, AGENT, CONNECT, SOUND] as const;
+export const SECTIONS = [AUDIO, KEYS, LAYOUT, AGENT, CONNECT, SHARING, SOUND] as const;
 
 export function studioRegistry(): SettingsRegistry {
   const r = new SettingsRegistry();

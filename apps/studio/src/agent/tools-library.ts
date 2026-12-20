@@ -89,7 +89,7 @@ const PROJECT_TOOLS: AgentTool[] = [
   },
   {
     name: 'project_info',
-    description: 'The open project\'s info (FILE › Project info…, ⌘⇧I). get: what the musician says about the song (title, authors, tags, about) and what the song says about itself (song: bpm, swing, key from the brief, seconds and bars on the timeline, tracks, groups, returns, clips, scenes in use, modules, samples), with created, updated and the number of versions. set: fields { title?, authors?: [names], tags?: [words], about? }; each one given replaces that field. Keep tags short and lower case (genre, mood, state such as sketch or finished). You may add yourself to authors, never remove a person. The song fields can\'t be written here: change the song (transport for bpm and swing, brief for the key). One undo step; the musician can lock it (lock word info).',
+    description: 'The open project\'s info (FILE › Project info…, ⌘⇧I). get: what the musician says about the song (title, authors, tags, about) and what the song says about itself (song: bpm, swing, key from the brief, seconds and bars on the timeline, tracks, groups, returns, clips, scenes in use, modules, samples), with created, updated and the number of versions, its licence (an SPDX id; null: the default from settings) and, for a song opened from DISCOVER, opened_from (whose song and its licence). The licence is read only for you: only the musician sets it. set: fields { title?, authors?: [names], tags?: [words], about? }; each one given replaces that field. Keep tags short and lower case (genre, mood, state such as sketch or finished). You may add yourself to authors, never remove a person. The song fields can\'t be written here: change the song (transport for bpm and swing, brief for the key). One undo step; the musician can lock it (lock word info).',
     inputSchema: obj({ action: { type: 'string', enum: ['get', 'set'] }, fields: { type: 'object' } }, ['action']),
     async run(store: Store, a) {
       const act = oneOf(a.action, ['get', 'set'] as const, 'action');
@@ -98,6 +98,7 @@ const PROJECT_TOOLS: AgentTool[] = [
         const m = await ensureOpen(store).catch(() => null);
         return {
           ...(m ? { id: m.id } : {}), title: p.name, authors: p.meta?.authors ?? [], tags: p.meta?.tags ?? [], about: p.meta?.about ?? '',
+          license: p.meta?.license ?? null, ...(p.meta?.origin ? { opened_from: p.meta.origin } : {}),
           song: factsOut(songFacts(p)),
           ...(m ? { created: new Date(m.created).toISOString(), updated: new Date(m.updated).toISOString(), versions: m.versions.length } : {}),
           ...((contextOf(p).locks ?? []).includes('info') ? { locked: true } : {}),
@@ -110,6 +111,7 @@ const PROJECT_TOOLS: AgentTool[] = [
       if (!keys.length) throw new ToolError(`fields is empty: give any of ${INFO_FIELDS.join(', ')}`);
       for (const k of keys) {
         if (k in SONG_FIELDS) throw new ToolError(`${k} comes from the song and can't be written here: change it with ${SONG_FIELDS[k]}`);
+        if (k === 'license') throw new ToolError('the licence is the musician\'s to choose: ask them to set it in PROJECT INFO › LICENCE');
         if (!(INFO_FIELDS as readonly string[]).includes(k)) throw new ToolError(`unknown field ${k}; the fields are ${INFO_FIELDS.join(', ')}`);
       }
       const r = f as Record<string, unknown>;

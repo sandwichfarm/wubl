@@ -10,7 +10,14 @@
   import { GLYPH } from '../nostr/states.ts';
   import { estimateOf, roughDuration, selectionOf, treeEstimate } from '../nostr/selection.ts';
   import StateGlyph from './StateGlyph.svelte';
+  import type { Store } from '../state.svelte.ts';
+  import { setInfo } from '../library.ts';
+  import { settings, settingsRev } from '../settings/live.svelte.ts';
+  import { originRule, restrictive } from '../licenses/rules.ts';
+  import PublishLicense from './PublishLicense.svelte';
+  import LicenseConfirm from './LicenseConfirm.svelte';
 
+  let { store }: { store: Store } = $props();
   let box = $state<HTMLDivElement>();
   $effect(() => { if (box) untrack(() => box!.focus()); });
 
@@ -46,7 +53,20 @@
   let open = $state<number | null>(null);
   let busy = $state(false);
   async function dry() { busy = true; try { if (await publishing.dryRun(sel.ticked)) { dryView = true; open = null; } } finally { busy = false; } }
-  async function go() { busy = true; try { if (await publishing.publish(sel.ticked)) publishing.closePublish(); } finally { busy = false; } }
+  // The licence: the song's own (PROJECT INFO), else the default; EVERYTHING OF MINE always the default.
+  const fallback = $derived.by(() => { void settingsRev.n; return String(settings.get('sharing.default_license')); });
+  const meta = $derived(store.project.meta);
+  const license = $derived(mine ? fallback : meta?.license ?? fallback);
+  const rule = $derived(mine ? null : originRule(meta?.origin, account.pubkey ?? undefined));
+  const refused = $derived(rule?.blocked ?? (rule && !rule.allowed(license) ? `${rule.note}: choose another licence` : undefined));
+  let asking = $state(false);
+  function setLicense(id: string) { try { setInfo(store, { license: id }); } catch (e) { store.flash(e instanceof Error ? e.message : String(e)); } }
+  async function go() {
+    if (refused) return;
+    if (restrictive(license) && !asking) { asking = true; return; }
+    asking = false;
+    busy = true; try { if (await publishing.publish(sel.ticked)) publishing.closePublish(); } finally { busy = false; }
+  }
 
   const size = (b: number) => !b ? '' : b < 1e6 ? `${Math.max(0.1, b / 1e3).toFixed(b < 1e4 ? 1 : 0)} KB` : `${(b / 1e6).toFixed(1)} MB`;
   const host = (u: string) => { try { return new URL(u).host; } catch { return u; } };
@@ -64,7 +84,7 @@
 
   function onkey(e: KeyboardEvent) {
     e.stopPropagation();
-    if (e.key === 'Escape') { e.preventDefault(); if (dryView) dryView = false; else publishing.closePublish(); }
+    if (e.key === 'Escape') { e.preventDefault(); if (asking) asking = false; else if (dryView) dryView = false; else publishing.closePublish(); }
   }
 </script>
 
@@ -149,6 +169,7 @@
     </div>
     {#if tree.twice.files && est.song}<p class="txt" data-nostr-twice>{plural(tree.twice.files, 'long file')} ({size(tree.twice.bytes)}) go{tree.twice.files === 1 ? 'es' : ''} up twice: in parts, so a stopped transfer can continue, and whole, for apps that don’t read parts.</p>{/if}
     {/if}
+    <PublishLicense {license} {rule} {mine} own={!!meta?.license} onchange={setLicense} />
     <span class="lb">Signer asks</span>
     <p class="txt" data-nostr-signer-asks={est.events}><b>Once, for everything.</b> {est.files ? `${tree.tree ? 'About ' : ''}${plural(permits, 'upload permit')} and ${plural(est.events, 'event')} sign as a batch.` : `${plural(est.events, 'event')} sign as a batch.`}
       {account.method === 'remote' ? 'Your remote signer gets one request per event; approve them all there, or let the queue wait in the background.' : ''}</p>
@@ -159,13 +180,14 @@
     </div>
     <span class="dim small">Your outbox relays and Blossom list; change them under RELAYS &amp; SERVERS in your account.</span>
     <div class="acts">
-      <button class="go big" disabled={busy || publishing.status !== 'ready' || !est.items} onclick={go} data-nostr-publish>{publishing.preparing ? (unlisted ? 'ENCRYPTING…' : 'PREPARING…') : unlisted ? 'PUBLISH UNLISTED' : `PUBLISH ${plural(est.items, 'ITEM').toUpperCase()}`}</button>
+      <button class="go big" disabled={busy || publishing.status !== 'ready' || !est.items || !!refused} title={refused ?? ''} onclick={go} data-nostr-publish>{publishing.preparing ? (unlisted ? 'ENCRYPTING…' : 'PREPARING…') : unlisted ? 'PUBLISH UNLISTED' : `PUBLISH ${plural(est.items, 'ITEM').toUpperCase()}`}</button>
       <div class="two">
         <button class="btn" disabled={busy || publishing.status !== 'ready'} onclick={dry} data-nostr-dry-run>DRY RUN</button>
         <button class="btn" onclick={() => publishing.closePublish()} data-nostr-cancel>CANCEL</button>
       </div>
     </div>
   </div>
+  {#if asking}<LicenseConfirm {license} onconfirm={go} oncancel={() => (asking = false)} />{/if}
 </div>
 
 <style>

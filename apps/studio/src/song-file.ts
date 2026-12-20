@@ -19,11 +19,13 @@
  * `verifyDevice` in @wubl/host): the zip only carries it.
  * Pure (no IndexedDB, no generated code): unit tests import it.
  */
-import { allChains, checkProject, contextOf, encodeWav, keymapSamples, normalizeProject, projectFileJson, SAMPLE_RATE, type Project } from '@wubl/engine';
+import { allChains, checkProject, contextOf, keymapSamples, normalizeProject, projectFileJson, SAMPLE_RATE, type Project } from '@wubl/engine';
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { readConversations, toBundle, type ConvFile, type Imported } from './agent/conversation-file.ts';
+import { licenseId, sampleLicense } from './licenses/catalogue.ts';
+import { licensedWav } from './licenses/wav.ts';
 
 /** A module's bytes and what is kept with them (the stored `LocalModule`). */
 export interface ModuleBytes {
@@ -168,10 +170,11 @@ export function packSong(p: Project, parts: SongParts, base: string): PackedSong
   }
   if (samples.length) {
     const meta: Record<string, Omit<SampleBytes, 'pcm'>> = {};
+    const license = licenseId(p.meta?.license);
     for (const id of samples) {
       const { pcm, ...rest } = parts.samples!.get(id)!;
-      // PCM barely deflates: stored, so saving stays quick.
-      files[`samples/${id.slice(7)}.wav`] = [encodeWav(pcm, SAMPLE_RATE, 'f32'), { level: 0 }];
+      // PCM barely deflates: stored, so saving stays quick. The licence goes in the WAV, as publishing writes it.
+      files[`samples/${id.slice(7)}.wav`] = [licensedWav(pcm, license && sampleLicense(rest.about, license)), { level: 0 }];
       meta[id] = rest;
     }
     files['samples.json'] = strToU8(JSON.stringify(meta, null, 1));

@@ -2,6 +2,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { SAMPLE_ID, SAMPLE_RATE } from '@wubl/engine';
 import { item, kinds, limit, tagManifest, type ClipInput, type FileRef, type Link, type Marker, type Preset, type Role, type UnsignedEvent } from '@wubl/nostr';
+import { ALL_RIGHTS_RESERVED } from '../licenses/catalogue.ts';
 import { assetKey } from './ledger.ts';
 import { waveformTag, type WavePreview } from './preview-hints.ts';
 
@@ -37,6 +38,8 @@ export interface Asset {
   files: AssetFile[];
   builtIn?: boolean;
   fromOthers?: boolean;
+  /** A module written here: the sha256 hex of its HTML (its kind's hash), which presets name it by. */
+  sha?: string;
   /** Unsigned events in send order (a module is its manifest, then its listing). Empty for built-in and from-others. */
   build(owner: string, createdAt?: number): UnsignedEvent[];
   /** A song's files with their tags, for its tree (trees.ts). */
@@ -84,6 +87,10 @@ export type BundleFile = { path: string; mime: string; role?: string } & (
 export interface ProjectAssetsInput {
   projectId: string;
   title: string;
+  /** The licence of the song and every part made in it (an id or URL; see licenses/catalogue.ts; default all rights reserved). A sample may carry its own. */
+  license?: string;
+  /** The published song this one was opened from: linked as `remix`, its author credited. */
+  origin?: { address: string; pubkey: string };
   /** The unpacked song bundle (packSong layout): project.json and friends. Conversations are dropped. */
   song: BundleFile[];
   songPreview?: { facets: string[]; duration?: number; activity?: string[] };
@@ -92,7 +99,7 @@ export interface ProjectAssetsInput {
     | { source: 'address'; address: string; title?: string }
     | { source: 'local'; sha: string; /** Hex of the lineage's root version (default `sha`): the ledger key, so patches replace it. */ root?: string; /** Hex of every version (for older ledger keys). */ aliases?: string[]; title: string; role: Role; d: string; manifest: (owner: string) => UnsignedEvent; files?: BundleFile[] }
   )[];
-  samples?: ({ id: string; title: string; mime?: string; subtype?: 'one-shot' | 'loop' | 'sustained' | 'recording'; preview?: WavePreview }
+  samples?: ({ id: string; title: string; mime?: string; subtype?: 'one-shot' | 'loop' | 'sustained' | 'recording'; preview?: WavePreview; license?: string }
     & ({ bytes: Uint8Array } | { sha256: string; size: number; load(): Promise<Uint8Array> }))[];
   /** An audio clip carries its sample's WAV (`pcm` is the sample id's hex); it goes to Blossom like any file. */
   clips?: { id: string; title: string; subtype: 'notes' | 'drums' | 'audio'; clip: ClipInput; facets?: string[];
@@ -132,7 +139,8 @@ function measuredFile(ref: FileRef, id: string, preview?: WavePreview): FileRef 
 }
 
 /** Every publishable asset of a project, parts first, the song last. Conversations are never included. */
-export async function projectAssets(input: ProjectAssetsInput): Promise<Asset[]> {
+export async function projectAssets(given: ProjectAssetsInput): Promise<Asset[]> {
+  const input = { ...given, license: given.license ?? ALL_RIGHTS_RESERVED };
   const parts: Asset[] = [];
   for (const m of input.modules ?? []) {
     if (m.source === 'built-in') {
@@ -143,11 +151,11 @@ export async function projectAssets(input: ProjectAssetsInput): Promise<Asset[]>
       const files = await Promise.all((m.files ?? []).map(fileOf));
       parts.push({
         key: assetKey.module(m.root ?? m.sha), ...(m.aliases?.length ? { aliases: m.aliases.map(h => assetKey.module(h)).filter(k => k !== assetKey.module(m.root ?? m.sha)) } : {}),
-        kind: 'module', title: m.title, contentHash: m.sha, dependsOn: [], files: files.map(f => f.asset),
+        kind: 'module', title: m.title, contentHash: underLicense(m.sha, input.license), sha: m.sha, dependsOn: [], files: files.map(f => f.asset),
         build(owner, createdAt) {
-          const manifest = tagManifest({ ...m.manifest(owner), ...(createdAt ? { created_at: createdAt } : {}) }, m.role);
+          const manifest = tagManifest(licensed({ ...m.manifest(owner), ...(createdAt ? { created_at: createdAt } : {}) }, input.license), m.role);
           const ref = kinds.manifest + ':' + owner + ':' + manifest.tags.find(t => t[0] === 'd')![1];
-          const listing = item(owner, { type: 'module', d: slug(m.d), title: m.title, role: m.role,
+          const listing = item(owner, { type: 'module', d: slug(m.d), title: m.title, role: m.role, license: input.license,
             implementations: [{ format: 'nip5d', ref }] }, createdAt);
           return [manifest, listing];
         },
@@ -160,7 +168,7 @@ export async function projectAssets(input: ProjectAssetsInput): Promise<Asset[]>
     const wave = s.preview && waveformTag(ref.x, s.preview.peaks);
     parts.push({
       key: assetKey.sample(s.id), kind: 'sample', title: s.title, contentHash: f.ref.x, dependsOn: [], files: [f.asset],
-      build: (owner, createdAt) => [withPreview(item(owner, { type: 'sample', d: slug(s.id), title: s.title, subtype: s.subtype ?? 'one-shot', files: [ref] }, createdAt), undefined, wave)],
+      build: (owner, createdAt) => [withPreview(item(owner, { type: 'sample', d: slug(s.id), title: s.title, subtype: s.subtype ?? 'one-shot', license: s.license ?? input.license, files: [ref] }, createdAt), undefined, wave)],
     });
   }
   const songD = slug(input.projectId);
@@ -172,21 +180,21 @@ export async function projectAssets(input: ProjectAssetsInput): Promise<Asset[]>
     // Display hints leave the ledger's content identity and the inline clip.json untouched.
     const { sample: _s, facets, ...hashed } = c;
     parts.push({
-      key: assetKey.clip(input.projectId, c.id), kind: 'clip', title: c.title, contentHash: contentHash(f ? { ...hashed, sample: f.ref.x } : hashed),
+      key: assetKey.clip(input.projectId, c.id), kind: 'clip', title: c.title, contentHash: underLicense(contentHash(f ? { ...hashed, sample: f.ref.x } : hashed), input.license),
       dependsOn: dep ? [dep.key] : [], files: f ? [f.asset] : [],
       // A clip made in a song points back at it (works.md lineage: clip → composition, marker source).
-      build: (owner, createdAt) => [withPreview(item(owner, { type: 'clip', d: slug(input.projectId + '-' + c.id), title: c.title, subtype: c.subtype, clip: c.clip,
+      build: (owner, createdAt) => [withPreview(item(owner, { type: 'clip', d: slug(input.projectId + '-' + c.id), title: c.title, subtype: c.subtype, clip: c.clip, license: input.license,
         ...(ref ? { files: [ref] } : {}), links: [{ target: kinds.song + ':' + owner + ':' + songD, marker: 'source' }] }, createdAt), facets, wave)],
     });
   }
   for (const p of input.presets ?? []) {
-    const dep = parts.find(a => a.kind === 'module' && !a.builtIn && !a.fromOthers && p.preset.module === 'wubl:sha256:' + a.contentHash);
+    const dep = parts.find(a => a.kind === 'module' && !a.builtIn && !a.fromOthers && p.preset.module === 'wubl:sha256:' + a.sha);
     parts.push({
-      key: assetKey.preset(p.moduleKind, p.name), kind: 'preset', title: p.name, contentHash: presetHash(p), dependsOn: dep ? [dep.key] : [], files: [],
+      key: assetKey.preset(p.moduleKind, p.name), kind: 'preset', title: p.name, contentHash: underLicense(presetHash(p), input.license), dependsOn: dep ? [dep.key] : [], files: [],
       // A module published with it is linked by its listing and manifest coordinates (works.md: preset → module), so a
       // studio that loaded the module from the network finds and applies it. The `wubl:sha256:` id stays for this studio.
       // Links come from build only: the content hash (MODIFIED) does not change.
-      build: (owner, createdAt) => [item(owner, { type: 'preset', d: slug(p.moduleKind + '-' + p.name), title: p.name, role: p.role, params: p.params, preset: p.preset,
+      build: (owner, createdAt) => [item(owner, { type: 'preset', d: slug(p.moduleKind + '-' + p.name), title: p.name, role: p.role, params: p.params, preset: p.preset, license: input.license,
         ...(dep ? { links: moduleLinks(dep, owner) } : {}) }, createdAt)],
     });
   }
@@ -195,9 +203,9 @@ export async function projectAssets(input: ProjectAssetsInput): Promise<Asset[]>
   const big = bundle.length > limit.files;
   const withTree = (owner: string, tree: string[] | undefined, createdAt?: number) => {
     if (big && !tree) throw new Error(`A song of ${bundle.length} files needs a tree`);
-    const links = partLinks(big ? parts.filter(p => p.kind !== 'sample') : parts, owner);
-    const e = item(owner, { type: 'song', d: songD, title: input.title, files: bundle.map(b => b.ref).filter(r => !big || r.path === 'project.json'),
-      ...(builtIns.length ? { external: builtIns } : {}), links }, createdAt);
+    const links = [...partLinks(big ? parts.filter(p => p.kind !== 'sample') : parts, owner), ...originLinks(input.origin, owner)];
+    const e = item(owner, { type: 'song', d: songD, title: input.title, license: input.license, files: bundle.map(b => b.ref).filter(r => !big || r.path === 'project.json'),
+      ...(builtIns.length ? { external: builtIns } : {}), links, ...originCredit(input.origin, owner) }, createdAt);
     if (tree) e.tags.push(tree);
     if (utf8(JSON.stringify(e)).length > limit.event - 256) throw new Error('This song names too many parts for one event');
     const preview = input.songPreview;
@@ -205,7 +213,7 @@ export async function projectAssets(input: ProjectAssetsInput): Promise<Asset[]>
   };
   const song: Asset = {
     key: assetKey.song(input.projectId), kind: 'song', title: input.title,
-    contentHash: contentHash(bundle.map(b => [b.ref.path, b.ref.x])),
+    contentHash: underLicense(contentHash(bundle.map(b => [b.ref.path, b.ref.x])), input.license),
     // The song names the parts it plays (modules, samples) and the clips made in it point back at it. The user's
     // presets for its modules are theirs to publish or not: the song plays its own parameter values, never a preset.
     dependsOn: parts.filter(p => !p.builtIn && !p.fromOthers && p.kind !== 'preset').map(p => p.key),
@@ -218,6 +226,28 @@ export async function projectAssets(input: ProjectAssetsInput): Promise<Asset[]>
 }
 
 const MARKER: Partial<Record<AssetKind, Marker>> = { module: 'module', sample: 'sample' };
+
+/**
+ * A content hash that changes with the licence, so changing it shows the published item as MODIFIED. All rights
+ * reserved leaves the hash as it was: an event published before licences were tagged meant the same.
+ */
+export function underLicense(hash: string, license: string): string {
+  return license === ALL_RIGHTS_RESERVED ? hash : contentHash([hash, license]);
+}
+
+/** A NIP-5D manifest with the licence tag (it is built outside `item`, so `metadata` never adds one). */
+function licensed(e: UnsignedEvent, license: string): UnsignedEvent {
+  return { ...e, tags: [...e.tags.filter(t => t[0] !== 'license'), ['license', license]] };
+}
+
+/** A song opened from someone else's links back to it (works.md: `remix`), unless it was your own. */
+function originLinks(origin: ProjectAssetsInput['origin'], owner: string): Link[] {
+  return origin && origin.pubkey !== owner ? [{ target: origin.address, marker: 'remix' }] : [];
+}
+/** …and names its author as a contributor, which is the credit attribution licences ask for. */
+function originCredit(origin: ProjectAssetsInput['origin'], owner: string) {
+  return origin && origin.pubkey !== owner ? { contributors: [{ pubkey: origin.pubkey, role: 'original' }] } : {};
+}
 
 /**
  * The song's `a` links to the parts it plays (works.md: `a … module`, `a … sample`; not the user's presets), taken from each

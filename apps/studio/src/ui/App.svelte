@@ -651,7 +651,7 @@
   {#if store.help}<Help onclose={() => (store.help = false)} {store} />{/if}
   {#if settingsRev.open}<Settings {store} />{/if}
   {#if discoverUi.open}{#await import('./Discover.svelte') then D}<D.default {store} />{/await}{/if}
-  {#if publishing.publishOpen}{#await import('./Publish.svelte') then P}<P.default />{/await}{/if}
+  {#if publishing.publishOpen}{#await import('./Publish.svelte') then P}<P.default {store} />{/await}{/if}
   {#if openLink.open}{#await import('./OpenLink.svelte') then O}<O.default {store} />{/await}{/if}
   {#if publishing.progressJobId}{#await import('./PublishProgress.svelte') then P}<P.default />{/await}{/if}
   {#if publishing.batch || publishing.review || publishing.queue.jobs.some((j) => j.stage === 'signing')}{#await import('./SignerPrompt.svelte') then P}<P.default />{/await}{/if}

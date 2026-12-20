@@ -2,8 +2,9 @@
  * The sections the studio knows. A feature adds its settings by declaring a section and registering it (one line in
  * sections/index.ts); everything else (window, agent tool, FIND, export) picks it up from here.
  */
+import { cleanLicense } from '@wubl/engine';
 import { field, SETTINGS_KEY, type Slot } from './storage.ts';
-import { hasValue, type SectionDef, type Setting, type SettingDef, type Value, type ValueDef } from './types.ts';
+import { hasValue, type AmountsDef, type NumberDef, type SectionDef, type Setting, type SettingDef, type Value, type ValueDef } from './types.ts';
 
 /** A value that doesn't fit its declaration. The message lists what would. */
 export class SettingError extends Error {}
@@ -12,42 +13,47 @@ const ID = /^[a-z][a-z0-9_]*$/;
 
 const fmt = (v: unknown): string => (v === null ? 'null' : typeof v === 'string' ? `"${v}"` : String(v));
 
+type Check<D extends ValueDef> = (id: string, d: D, v: unknown) => Value;
+function fail(msg: string): never { throw new SettingError(msg); }
+
+function checkNumber(id: string, d: NumberDef, v: unknown): Value {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return fail(`${id} must be a number from ${d.min} to ${d.max}`);
+  if (v < d.min || v > d.max) fail(`${id} must be from ${d.min} to ${d.max}${d.unit ? ` ${d.unit}` : ''}`);
+  if (d.integer && !Number.isInteger(v)) fail(`${id} must be a whole number from ${d.min} to ${d.max}`);
+  if (!d.step) return v;
+  const places = (String(d.step).split('.')[1] ?? '').length;
+  return Number((Math.round(v / d.step) * d.step).toFixed(places));
+}
+
+function checkAmounts(id: string, d: AmountsDef, v: unknown): Value {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return fail(`${id} must be an object of amounts per unit, e.g. {"USD": 0.5}`);
+  const out: Record<string, number> = {};
+  for (const [k, n] of Object.entries(v)) {
+    if (typeof n !== 'number' || !Number.isFinite(n) || n < d.min || n > d.max) fail(`${id}.${k} must be a number from ${d.min} to ${d.max}`);
+    out[k] = n;
+  }
+  return out;
+}
+
+/** One check per kind of setting: each returns the value normalised or throws a message that says what would fit. */
+const CHECKS: { readonly [K in ValueDef['kind']]: Check<Extract<ValueDef, { kind: K }>> } = {
+  toggle: (id, _d, v) => (typeof v === 'boolean' ? v : fail(`${id} must be true or false`)),
+  choice: (id, d, v) => (d.options.some((o) => o === v) ? (v as Value) : fail(`${id} must be one of ${d.options.map(fmt).join(', ')}`)),
+  number: checkNumber,
+  text: (id, d, v) => {
+    if (typeof v !== 'string') return fail(`${id} must be text`);
+    return v.length > (d.max ?? 200) ? fail(`${id} is too long (at most ${d.max ?? 200} characters)`) : v;
+  },
+  device: (id, _d, v) => (v === null || (typeof v === 'string' && v) ? v : fail(`${id} must be a device id or null for the default`)),
+  license: (id, _d, v) => cleanLicense(v) ?? fail(`${id} must be a licence id (SPDX, e.g. "CC-BY-4.0", or "LicenseRef-All-Rights-Reserved") or an https URL`),
+  amounts: checkAmounts,
+};
+
 /** Check a value against its declaration; returns it normalised (numbers rounded to the step) or throws. */
 export function validate(s: Setting, v: unknown): Value {
   const d = s.def;
   if (!hasValue(d)) throw new SettingError(`${s.id} holds no value`);
-  switch (d.kind) {
-    case 'toggle':
-      if (typeof v !== 'boolean') throw new SettingError(`${s.id} must be true or false`);
-      return v;
-    case 'choice':
-      if (!d.options.some((o) => o === v)) throw new SettingError(`${s.id} must be one of ${d.options.map(fmt).join(', ')}`);
-      return v as Value;
-    case 'number': {
-      if (typeof v !== 'number' || !Number.isFinite(v)) throw new SettingError(`${s.id} must be a number from ${d.min} to ${d.max}`);
-      if (v < d.min || v > d.max) throw new SettingError(`${s.id} must be from ${d.min} to ${d.max}${d.unit ? ` ${d.unit}` : ''}`);
-      if (d.integer && !Number.isInteger(v)) throw new SettingError(`${s.id} must be a whole number from ${d.min} to ${d.max}`);
-      if (!d.step) return v;
-      const places = (String(d.step).split('.')[1] ?? '').length;
-      return Number((Math.round(v / d.step) * d.step).toFixed(places));
-    }
-    case 'text':
-      if (typeof v !== 'string') throw new SettingError(`${s.id} must be text`);
-      if (v.length > (d.max ?? 200)) throw new SettingError(`${s.id} is too long (at most ${d.max ?? 200} characters)`);
-      return v;
-    case 'device':
-      if (v !== null && (typeof v !== 'string' || !v)) throw new SettingError(`${s.id} must be a device id or null for the default`);
-      return v;
-    case 'amounts': {
-      if (!v || typeof v !== 'object' || Array.isArray(v)) throw new SettingError(`${s.id} must be an object of amounts per unit, e.g. {"USD": 0.5}`);
-      const out: Record<string, number> = {};
-      for (const [k, n] of Object.entries(v)) {
-        if (typeof n !== 'number' || !Number.isFinite(n) || n < d.min || n > d.max) throw new SettingError(`${s.id}.${k} must be a number from ${d.min} to ${d.max}`);
-        out[k] = n;
-      }
-      return out;
-    }
-  }
+  return (CHECKS[d.kind] as Check<ValueDef>)(s.id, d, v);
 }
 
 export class SettingsRegistry {

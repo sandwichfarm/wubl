@@ -2,14 +2,16 @@
  * The studio side of projects: which project is open, and the actions the Projects panel,
  * the keys and the agent share. The storage logic is in projects.ts.
  */
-import { emptyProject, type Project } from '@wubl/engine';
+import { emptyProject, type Project, type SongOrigin } from '@wubl/engine';
+import { ALL_RIGHTS_RESERVED } from './licenses/catalogue.ts';
+import { settings } from './settings/instance.ts';
 import { downloadBlob, idbKV } from './persist.ts';
 import { loadLocalModule, type LocalModule } from './modules.ts';
 import { addressKinds, localKinds, needsZip, packSong, songSamples, unpackSong, type AddressCopy, type SampleBytes } from './song-file.ts';
 import type { ConvFile, Imported } from './agent/conversation-file.ts';
 import { getSample, sampleInfo } from './samples.ts';
 import { Library, type ProjectInfo, type VersionInfo } from './projects.ts';
-import { stampCreated, withInfo, type InfoFields } from './project-info.ts';
+import { stampCreated, stampLicense, stampOrigin, withInfo, type InfoFields } from './project-info.ts';
 import type { Store } from './state.svelte.ts';
 
 export const library = new Library(idbKV);
@@ -58,7 +60,7 @@ export async function openProject(store: Store, id: string): Promise<ProjectInfo
  */
 export async function startProject(store: Store, p: Project, name?: string): Promise<ProjectInfo> {
   await syncOpen(store.project);
-  const info = await library.create(stampCreated(p, Date.now()), name);
+  const info = await library.create(stampLicense(stampCreated(p, Date.now()), String(settings.get('sharing.default_license'))), name);
   setOpen(info.id);
   store.replaceProject((await library.load(info.id)) ?? p);
   return info;
@@ -230,11 +232,12 @@ export function openedNote(r: OpenedNote): string {
  * Open a song file (.wubl.json or .wubl.zip, told apart by its bytes): what came with it is kept here, the song
  * goes on screen and becomes a project of its own in PROJECTS (the project that was open keeps what it had).
  */
-export async function openSongFile(store: Store, file: Blob | Uint8Array): Promise<OpenedNote> {
+export async function openSongFile(store: Store, file: Blob | Uint8Array, opts: { origin?: SongOrigin } = {}): Promise<OpenedNote> {
   const bytes = file instanceof Uint8Array ? file : new Uint8Array(await file.arrayBuffer());
   const s = unpackSong(bytes);
   const { refused } = await store.keepSongParts(s.project, s);
-  const project = await startProject(store, s.project);
+  // A song from DISCOVER keeps the licence its signed event carried, not what its project.json says.
+  const project = await startProject(store, opts.origin ? stampOrigin(s.project, opts.origin, ALL_RIGHTS_RESERVED) : s.project);
   // What the song needs that is neither in the file nor already here (a .wubl.json carries none of it).
   // Modules loaded by address are left out: they are fetched from their address.
   let skipped = 0;

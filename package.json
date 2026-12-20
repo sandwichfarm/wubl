@@ -15,6 +15,7 @@
     "test:tooling": "node scripts/build-devices.mjs && vitest run --project tooling --no-file-parallelism",
     "check": "pnpm type-check && pnpm test && pnpm --filter @wubl/studio exec svelte-check --tsconfig tsconfig.json --threshold error && pnpm --filter @wubl/site build && pnpm --filter @wubl/site check",
     "slop": "node scripts/slop/gate.mjs",
+    "licenses:update": "node scripts/spdx-licenses.mjs",
     "slop:test": "node --test \"tests/slop/*.test.mjs\"",
     "type-check": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit && tsc -p apps/web/tsconfig.json --noEmit",
     "desktop": "node apps/desktop/start.mjs",

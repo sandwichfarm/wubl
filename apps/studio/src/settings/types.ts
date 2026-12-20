@@ -54,12 +54,14 @@ export interface TextDef extends Common { readonly kind: 'text'; readonly defaul
 export interface DeviceDef extends Common { readonly kind: 'device'; readonly default: string | null; readonly none?: string }
 /** An amount per unit; units come from the running studio (the providers' units). */
 export interface AmountsDef extends Common { readonly kind: 'amounts'; readonly default: Amounts; readonly min: number; readonly max: number; readonly unit?: string }
+/** A licence id (SPDX, `LicenseRef-…`) or an https URL to one; drawn as the licence picker (licenses/catalogue.ts). */
+export interface LicenseDef extends Common { readonly kind: 'license'; readonly default: string }
 /** A way to a panel that keeps its own state (connections, keys, MIDI mappings): no value of its own. */
 export interface LinkDef extends Omit<Common, 'store' | 'agent'> { readonly kind: 'link'; readonly button: string }
 /** Something to do, not a value (reset pane sizes). */
 export interface ActionDef extends Omit<Common, 'store' | 'agent'> { readonly kind: 'action'; readonly button: string; readonly danger?: boolean }
 
-export type ValueDef = ToggleDef | ChoiceDef | NumberDef | TextDef | DeviceDef | AmountsDef;
+export type ValueDef = ToggleDef | ChoiceDef | NumberDef | TextDef | DeviceDef | AmountsDef | LicenseDef;
 export type SettingDef = ValueDef | LinkDef | ActionDef;
 
 export interface SectionDef {
@@ -92,6 +94,7 @@ export const number = (d: Opt<NumberDef>): NumberDef => ({ kind: 'number', ...d 
 export const text = (d: Opt<TextDef>): TextDef => ({ kind: 'text', ...d });
 export const device = (d: Opt<DeviceDef>): DeviceDef => ({ kind: 'device', ...d });
 export const amounts = (d: Opt<AmountsDef>): AmountsDef => ({ kind: 'amounts', ...d });
+export const license = (d: Opt<LicenseDef>): LicenseDef => ({ kind: 'license', ...d });
 export const link = (d: Opt<LinkDef>): LinkDef => ({ kind: 'link', ...d });
 export const action = (d: Opt<ActionDef>): ActionDef => ({ kind: 'action', ...d });
 

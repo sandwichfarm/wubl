@@ -20,7 +20,7 @@
 <div class="scrim" role="presentation" onpointerdown={onclose}></div>
 <div class="card" role="dialog" aria-label="Project info" tabindex="-1" onkeydown={onkey} data-project-info>
   <div class="top"><span class="lbl">PROJECT INFO</span><span class="lbl">⌘⇧I · ESC</span></div>
-  <InfoEditor title={p.name} authors={p.meta?.authors ?? []} tags={p.meta?.tags ?? []} about={p.meta?.about ?? ''} {facts} created={p.meta?.created}
+  <InfoEditor title={p.name} authors={p.meta?.authors ?? []} tags={p.meta?.tags ?? []} about={p.meta?.about ?? ''} {facts} created={p.meta?.created} meta={p.meta ?? null}
     onchange={(f) => { try { setInfo(store, f); } catch (e) { store.flash(e instanceof Error ? e.message : String(e)); } }} />
   <div class="foot">
     <span class="note">changes save as you leave a field · one undo step each</span>

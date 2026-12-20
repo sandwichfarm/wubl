@@ -477,9 +477,10 @@ async function defaultLibrary(): Promise<LibraryLists> {
 }
 
 async function defaultSources(): Promise<ProjectSources> {
-  const [modules, samples, presets, roles, devices, wavs] = await Promise.all([import('../modules.ts'), import('../samples.ts'), import('../presets.ts'), import('./roles.ts'), import('../generated/devices.ts'), import('./wav-files.ts')]);
+  const [modules, samples, presets, roles, devices, wavs, prefs] = await Promise.all([import('../modules.ts'), import('../samples.ts'), import('../presets.ts'), import('./roles.ts'), import('../generated/devices.ts'), import('./wav-files.ts'), import('../settings/instance.ts')]);
   const builtIn = new Map(devices.BUNDLED_DEVICES.map(d => [d.id, d.role]));
   return { loadModule: modules.loadLocalModule, getSample: samples.getSample, sampleInfo: samples.sampleInfo, measureWav: wavs.measureWav, wavBytes: wavs.wavBytes, userPresets: presets.userPresets,
+    defaultLicense: String(prefs.settings.get('sharing.default_license')),
     role: kind => builtIn.get(kind) ?? roles.rememberedRole(kind) };
 }
 
