@@ -4,6 +4,7 @@ import { appendFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { launch, ready } from './lib.mjs';
 import { artifacts, verifyArtifacts } from './artifacts.mjs';
+import { measureTimeline } from './timeline.mjs';
 
 async function measure() {
   const s = window.__wubl, frame = () => new Promise(resolve => requestAnimationFrame(resolve));
@@ -39,6 +40,8 @@ async function measure() {
 }
 
 const paths = [process.argv[2],process.argv[3]].map(x=>resolve(x));
+const editor = process.env.EDITOR_VIEW ?? 'roll';
+assert.ok(['roll','timeline'].includes(editor));
 const trials = Number(process.env.TRIALS ?? 3);
 assert.ok(Number.isInteger(trials) && trials>0);
 for (let trial=1;trial<=trials;trial++) {
@@ -48,16 +51,18 @@ for (let trial=1;trial<=trials;trial++) {
     const session = await launch({dist,channel:process.env.CHANNEL});
     try {
       await ready(session.page,16);
-      const row = await session.page.evaluate(measure);
-      assert.ok(row.notes===2048 && row.pages>=2 && row.counts.every(n=>n>0));
+      const row = await session.page.evaluate(editor === 'roll' ? measure : measureTimeline);
+      assert.ok(row.times.length === 32 && row.counts.every(n=>n>0));
+      if (editor === 'roll') assert.ok(row.notes===2048 && row.pages>=2);
+      else assert.ok(row.regions>=512 && row.updates===32);
       assert.deepEqual(session.errors,[]);
       verifyArtifacts(artifact,dist);
-      const proof = {counts:row.counts,notes:row.notes,pages:row.pages,version:session.version};
+      const { times, ...proof } = { ...row, version:session.version };
       if (reference) assert.deepEqual(proof,reference);
       reference = proof;
-      const sorted = row.times.slice().sort((a,b)=>a-b);
+      const sorted = times.slice().sort((a,b)=>a-b);
       const stats = {p50:sorted[15],p95:sorted[30]};
-      const result = {...row,...stats,trial,arm:index?'feature':'baseline',version:session.version,buildHash:artifact.buildHash};
+      const result = {...row,...stats,editor,channel:process.env.CHANNEL ?? 'headless-shell',trial,arm:index?'feature':'baseline',version:session.version,buildHash:artifact.buildHash};
       if (process.env.OUT) appendFileSync(process.env.OUT,JSON.stringify(result)+'\n');
       console.log(trial,result.arm,stats);
     } finally { await session.close(); }

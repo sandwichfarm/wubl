@@ -65,13 +65,14 @@ function startupCleanEvidence(row) {
   if (row.route && row.hashFormat === 'tree-v1' && !zeroCounters(row.startup,['sinkErrors','sinkWorkerFailures'])) return false;
   return channel(row)!=='electron-native' || zeroCounters(row.startup,['nativeLost','late','dropped']);
 }
+function browserTimingEvidence(row) {
+  const observation=row.webOutput;
+  if (observation?.status==='dirty' || observation?.trace?.output?.overBudget>0 || observation?.underrunEvents>0) return 'dirty';
+  return observation?.status==='observed-clean' && observation.trace?.complete && observation.trace.output?.overBudget===0
+    && observation.underrunEvents===0 && channel(row)!=='electron-native' ? 'clean' : 'unverifiable';
+}
 function timingEvidence(row, field) {
-  if (row.experiment?.WEB_TIMING === '1' || row.webOutput) {
-    const observation=row.webOutput;
-    if (observation?.status==='dirty' || observation?.trace?.output?.overBudget>0 || observation?.underrunEvents>0) return 'dirty';
-    return observation?.status==='observed-clean' && observation.trace?.complete && observation.trace.output?.overBudget===0
-      && observation.underrunEvents===0 && channel(row)!=='electron-native' ? 'clean' : 'unverifiable';
-  }
+  if (row.experiment?.WEB_TIMING === '1' || row.webOutput) return browserTimingEvidence(row);
   if (channel(row) !== 'electron-native') return 'clean';
   const phases = field === 'cleanFromStart' ? ['startup','steady','drain'] : ['steady','drain'];
   const states = phases.map(phase=>nativeTimingStatus(row.nativeTiming?.[phase]));

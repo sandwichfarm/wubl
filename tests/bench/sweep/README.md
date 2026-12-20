@@ -39,6 +39,8 @@ node tests/bench/sweep/capacity.mjs --from-start test-results/sweep/scan.jsonl t
 
 The scan uses 16 through 128 modules in steps of 16. Repeat near each observed knee with at least three paired trials at the lower and upper counts. Use `TRIAL_START` to append distinct trials. A steady clean result requires every device streaming, full receipts, no late PCM, skipped or missing work, lost or starved audio, quality reduction or counter changes during the drain. The two-second startup window is reported separately. Pass `--from-start` to the capacity command to include it in both bounds. Both reports accept multiple `.jsonl` or `.jsonl.gz` files. Check the actual locked or adaptive horizon and estimated live latency before interpreting capacity. A clean run at a higher horizon pays for that buffering. A stopped device, failed launch, timeout or mismatched layout is retained as a failure. The comparison process returns a nonzero exit status for invalid trials. Report the highest **tested** fully clean count and the next tested failure alongside exceptional runs. Do not extrapolate a ceiling from one sample or from missing telemetry.
 
+After loading, the sweep waits for the mixer's normal startup grace period to expire. It never resets an XRUN counter. Each phase records the first observed frame, the loading deadline and the number of clocks and commands subject to suppression. A zero from an unobserved or masked window cannot qualify as a clean trial. Evidence of a miss still disqualifies it.
+
 The clock probe checks every observed scheduling target against the requested lock or the current adaptive horizon, including native block alignment. It requires observations during startup, playback and drain. A gap between successive scheduled frames remains visible across those boundaries, even during a suppression window in the mixer. Available browser output counters add evidence of dropouts. Missing counters or a muted test cannot establish physical output quality.
 
 The probe compares each scheduled block against the complete device set, including returns and master inserts, then drains for 250 ms. Inspect `missingModuleReplies`, `overdueMissingModuleReplies`, `duplicateModuleReplies` and `latePcmReplies`. Duplicate detection retains completed blocks for a bounded window (`duplicateWindowBlocks`). It cannot establish that no older duplicate was received. XRUN units are starved track quanta and a single stall can affect many tracks. `badSeconds` groups observations by wall time. Check peaks, note activity, horizon, track count, layout hash and module send counts along with the counters.
@@ -71,7 +73,19 @@ WUBL_BENCH_BASELINE_DIR="$BASELINE_PACKAGE" WUBL_BENCH_FEATURE_DIR="$FEATURE_PAC
   DIST="$b" TRIALS=3 pnpm desktop:bench "$a" test-results/sweep/desktop
 ```
 
+Set `WORKLOAD_START=settled` on both arms to start with the mixer's counters active. The default `immediate` stress test presses Play as soon as the last device is ready after placing the scenes. With immediate playback, a load grace period can hide starvation. The harness returns `cleanFromStart: null` for a seemingly clean but masked start and keeps any observed failures.
+
 `bench:workload` plays a dense looping song while switching MIX and ARRANGE, with a pre-fader and post-fader send, bus inserts, one track-sidechained vocoder and a second driven by a 440 Hz signal through the live FIFO. The browser receives a synthetic MediaStream through the capture worklet. Packaged Electron uses the Rust test input after verifying the simulated session. It measures two animation frames after each change and records transport health and signal peaks. It disconnects live input before rendering two offline WAVs. Compare the hashes across both builds as well as within each build. Set `CHANNEL=chromium` or `TARGET=desktop WUBL_BENCH_DIR=...` for other hosts. Match `DIST` to each package.
+
+### Verify reversible quality
+
+Run this functional check separately. It supplies simulated pressure to the real governor while a Piano plays at a 40 ms lock. It checks opt-in, recovery, a user edit while reduced, opting out, and equality of the exported audio during a live reduction.
+
+```sh
+DIST="$b" node tests/bench/sweep/quality.mjs
+DIST="$b" CHANNEL=chromium node tests/bench/sweep/quality.mjs
+DIST="$b" TARGET=desktop WUBL_BENCH_DIR="$FEATURE_PACKAGE" node tests/bench/sweep/quality.mjs
+```
 
 ### Isolated DSP and scheduling costs
 
@@ -89,12 +103,22 @@ PATCH=bass node tests/bench/sweep/envelope.mjs "$base"
 PATCH=expressive node tests/bench/sweep/envelope.mjs "$base"
 DEVICE=keys PATCH=expressive node tests/bench/sweep/envelope.mjs "$base"
 TRIALS=7 node tests/bench/sweep/native-mixer.mjs "$base" . > test-results/sweep/mixer.jsonl
-CHANNEL=chromium TRIALS=3 node tests/bench/sweep/roll.mjs "$a" "$b"
+for view in roll timeline
+do
+  EDITOR_VIEW="$view" TRIALS=3 node tests/bench/sweep/roll.mjs "$a" "$b"
+  EDITOR_VIEW="$view" CHANNEL=chromium TRIALS=3 node tests/bench/sweep/roll.mjs "$a" "$b"
+done
+TRIALS=6 node tests/bench/sweep/pcm.mjs "$base"
+CHANNEL=chromium TRIALS=6 node tests/bench/sweep/pcm.mjs "$base"
 node tests/bench/sweep/planner.mjs "$base"
 node tests/bench/sweep/fifo.mjs "$base"
 ```
 
 The mixer fixture compiles disposable copies of both Rust mixers in release mode. It calls the mixer directly with identical inputs across 0, 8, 32, 64 and 73 active rings. The 48 kHz case uses 128 frames per callback. The 44.1 kHz and 96 kHz cases vary callback lengths to check phase continuity. Every pair must agree on frame counts, callbacks and exact stereo sample hashes. The fixture never opens an audio device. The separate piano-roll benchmark measures selection through forced layout with playback stopped. It checks matching visible note counts on each page.
+
+The timeline variant mounts 1,024 regions. With playback stopped, it times 32 synthetic tick changes per sample, letting reactive updates flush between ticks. It measures 32 samples after four warmups and checks the final tick, playhead position and region count. The geometry check runs outside the timed interval. The playback workload measures actual editor changes under audio load.
+
+The PCM test uses a local MessageChannel to isolate sending and validation. It rotates trial order and checks sequence numbers, encoding, block length, signal and the identity of the outgoing buffer. The intermediate `scratch` case uses the new sender with the old validation loop. The real INC route still clones guest messages. Run the song sweep to include that cost.
 
 ### Sink worker and control
 
