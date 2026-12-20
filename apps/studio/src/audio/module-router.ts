@@ -1,0 +1,311 @@
+import { RINGS, SidechainRouter, type LiveFifo, type resolveSidechains, slotActive, slotInput, stripActive, type DeviceRef, type MixLatency, type MixPlan, type Scheduler, type Track } from '@wubl/engine';
+import { DeviceHost, type ChainReply } from '@wubl/host';
+import type { DeviceEvent } from '@wubl/protocol';
+import { audioBackend, SAMPLE_RATE, BLOCK, type AudioEvent } from './backend.ts';
+import type { LevelWindow } from './levels.ts';
+import { LoadGovernor } from './load.ts';
+import type { ChainJob, Session } from './sessions.ts';
+
+export const WATCHDOG_MS = 1500;
+
+
+/**
+ * Owns module sessions, worker leases and all in-flight block requests. Both live
+ * playback and offline renders enter through the same stage dispatcher. The studio
+ * supplies the project lookup, recovery policy and final mixer destination.
+ */
+export abstract class ModuleRouter {
+  protected abstract sessionAt(track: number, slot: number): Session | undefined;
+  protected abstract onBlock(session: Session, message: Record<string, unknown>): void;
+  protected abstract chainDone(job: ChainJob, pcm: Float32Array): void;
+  protected abstract stopDevice(session: Session, reason: string): void;
+  protected abstract readonly inputs: ReturnType<typeof resolveSidechains>;
+  protected abstract readonly plan: MixPlan;
+  abstract scheduler: Scheduler;
+
+  readonly audio = audioBackend();
+  /** Desktop: why the audio engine is restarting, while it does (else ''). */
+  audioRestarting = '';
+  readonly host: DeviceHost;
+  protected readonly sinkWorker: boolean;
+  private sinkBlocks = 0;
+  private directBlocks = 0;
+  private routedFailures = 0;
+  private pcmSequence = 0;
+  private reconciledEvents = 0;
+  protected readonly directOwners = new Map<number, { token: number; stages: Session[]; ready: boolean }>();
+  private readonly drainingOwners = new Map<number, { track: number; stages: Session[]; until: number }>();
+  protected inputTracks = new Set<number>();
+
+  get routingDiagnostics() {
+    return { runtime: this.host.runtimePlacement, sinkBlocks: this.sinkBlocks, directBlocks: this.directBlocks,
+      sinkErrors: this.routedFailures, sinkWorkerFailures: this.host.sinkWorkerFailures,
+      reconciledEvents: this.reconciledEvents,
+      skippedBlocks: this.skippedBlocks, lostBlocks: this.lostBlocks };
+  }
+  readonly devices = new Map<string, Session>();
+  /** Instances whose frame is mounting right now; a second sync must not mount them again, but waits for it. */
+  protected readonly mounting = new Map<string, Promise<void>>();
+  audibleFrame = 0;
+  exporting = false;
+  /** Blocks live playback could not dispatch (each is a gap, not a stop), and when the last error was logged. */
+  lostBlocks = 0;
+  /** Dispatch slots passed by the live audio clock before the scheduler could plan them. */
+  skippedBlocks = 0;
+  /** The processors available at the start of this render, fixed until it finishes. */
+  protected renderSessions: ReadonlySet<Session> | null = null;
+  protected jobs = new Map<number, ChainJob>();
+  /** Open level windows (agent `get_levels` calls): fed while open, never during an export. */
+  protected readonly levelTaps = new Set<LevelWindow>();
+  /** Renders of sidechained instruments waiting for their source track's block. */
+  protected readonly sidechains = new SidechainRouter();
+  protected liveFifo: LiveFifo | null = null;
+  private readonly liveInputBlock = new Float32Array(BLOCK * 2);
+  protected incCount = 0;
+  /** Per (bus chain, t0): the param events its effects get, and the block's transport. */
+  protected readonly busPlans = new Map<number, { readonly frames: number; readonly bpm: number; readonly playing: boolean; readonly fxEvents: DeviceEvent[][]; readonly effects: readonly DeviceRef[]; readonly lat: MixLatency; readonly direct: boolean }>();
+  protected readonly governor = new LoadGovernor(SAMPLE_RATE, BLOCK, globalThis.navigator?.hardwareConcurrency || 1);
+
+  protected constructor(frameContainer: HTMLElement) {
+    const options = new URLSearchParams(globalThis.location?.search);
+    const desktop = window.wublAudio;
+    this.sinkWorker = desktop?.sinkWorker ?? options.get('sink') === 'worker';
+    const runtimeWorker = desktop?.runtimeWorker ?? options.get('kehto') === 'worker';
+    this.host = new DeviceHost(frameContainer, { sinkWorker: this.sinkWorker, runtimeWorker });
+  }
+
+  protected canRender(s: Session): boolean {
+    return s.ready && s.info.status !== 'stopped' && (!this.renderSessions || this.renderSessions.has(s));
+  }
+
+
+  protected onRouteEvent(m: Extract<AudioEvent, { t:'pcmReady' }>) {
+    const current = this.directOwners.get(m.track);
+    if (current?.token === m.token) current.ready = true;
+  }
+
+  protected advanceRoutes(frame: number) {
+    if (this.drainingOwners.size) {
+      for (const [token, owner] of this.drainingOwners) if (owner.until <= frame) this.drainingOwners.delete(token);
+    }
+  }
+
+  protected requestInstrument(inst: Session, t: Track, job: ChainJob, events: readonly DeviceEvent[],
+    insts: readonly (Session | undefined)[]) {
+    const { track } = job;
+    if (!this.exporting && this.sinkWorker && this.routeChain(inst, t, job, events)) return;
+    if (this.directOwners.size) this.drainMixerRoute(track, job.t0);
+    this.jobs.set(job.t0 * RINGS + track, job);
+    const render = { t0: job.t0, frames: job.frames, events, bpm: job.bpm, playing: job.playing };
+    // Sidechains go only to an instrument that declared one.
+    const src = inst.info.hello?.sidechain ? this.inputs[track] : null;
+    if (!src) { this.sendRender(inst, render); return; }
+    if (src.kind === 'live') {
+      // The authorized frame port snapshots live sidechain inputs on send. Use one
+      // block-sized buffer so the clone never includes the rest of the capture ring.
+      const pcm = this.exporting ? null : this.liveFifo?.take(job.t0, job.frames, this.liveInputBlock) ?? null;
+      this.sendRender(inst, pcm ? { ...render, sidechain: pcm } : render);
+      return;
+    }
+    if (!insts[src.track]) { this.sendRender(inst, render); return; }
+    // Same block, no added latency: render once the source track's chain output for t0 is in.
+    this.sidechains.wait(src.track, job.t0, (pcm) => {
+      if (this.devices.get(inst.info.instanceId) !== inst || inst.info.status === 'stopped') return;
+      this.sendRender(inst, pcm ? { ...render, sidechain: pcm } : render);
+    });
+  }
+
+  private openMixerRoute(track: number, stages: Session[], t0: number): number | undefined {
+    const current = this.directOwners.get(track);
+    if (current && stages.length === current.stages.length && stages.every((s, i) => s === current.stages[i])) return current.ready ? current.token : undefined;
+    if (current) this.drainMixerRoute(track, t0);
+    const token = ++this.pcmSequence;
+    // The control and PCM ports are independent. Return the first blocks through
+    // the shell until the mixer confirms the lease on its control channel.
+    this.directOwners.set(track, { token, stages, ready:false });
+    this.audio.send({ t: 'pcmOpen', track, token, t0 });
+    return undefined;
+  }
+
+  protected drainMixerRoute(track: number, until: number) {
+    // A chain edit changes ownership only from this block on. Already queued
+    // PCM may still arrive on a different port, including a previous worker's.
+    const current = this.directOwners.get(track);
+    if (!current) return;
+    this.directOwners.delete(track);
+    this.drainingOwners.set(current.token, { track, stages:current.stages, until });
+    this.audio.send({ t:'pcmClose', track, token:current.token, until });
+  }
+
+  private closeMixerRoute(track: number) {
+    const owner = this.directOwners.get(track);
+    if (!owner) return;
+    this.directOwners.delete(track);
+    this.audio.send({ t: 'pcmClose', track, token: owner.token });
+  }
+
+  private revokeDraining(s?: Session) {
+    for (const [token, owner] of this.drainingOwners) {
+      if (s && !owner.stages.includes(s)) continue;
+      this.audio.send({ t: 'pcmClose', track: owner.track, token });
+      this.drainingOwners.delete(token);
+    }
+  }
+
+  protected releaseRoute(s: Session) {
+    this.revokeDraining(s);
+    if (this.sinkWorker) this.host.cancelChains(s.info.track);
+    for (const [track, owner] of this.directOwners) if (owner.stages.includes(s)) this.closeMixerRoute(track);
+  }
+
+  protected cancelRoutes() {
+    this.revokeDraining();
+    for (const track of this.directOwners.keys()) this.closeMixerRoute(track);
+    if (this.sinkWorker) this.host.cancelChains();
+  }
+
+  private stagesFor(inst: Session, track: Track, job: ChainJob, notes: readonly DeviceEvent[]) {
+    if (this.levelTaps.size || inst.info.hello?.sidechain || inst.encoding !== 'f32'
+        || inst.info.kind === 'torus' && this.scheduler.recording || inst.quality) return;
+    const stages = [inst];
+    const events = [notes];
+    for (let i = 0; i < track.effects.length; i++) {
+      const fx = track.effects[i]!;
+      if (fx.bypass) continue;
+      const s = this.sessionAt(job.track, i + 1);
+      if (!s || !this.canRender(s) || s.encoding !== 'f32' || s.quality || slotActive(fx.ms, fx.mix)) return;
+      stages.push(s);
+      events.push(job.fxEvents[i] ?? []);
+    }
+    return { stages, events };
+  }
+
+  private failSink(track: number, token: number | undefined, failed?: Session) {
+    this.routedFailures++;
+    if (token && this.directOwners.get(track)?.token === token) this.closeMixerRoute(track);
+    if (failed && this.devices.get(failed.info.instanceId) === failed && failed.info.status !== 'stopped') {
+      this.stopDevice(failed, 'malformed block');
+    }
+  }
+
+  private routeFailed(job: ChainJob, stages: Session[], token: number | undefined, reply: ChainReply) {
+    for (const s of stages) {
+      s.recovery?.events.settled(job.t0);
+      s.outstanding = Math.max(0, s.outstanding - 1);
+      s.sinkOutstanding = Math.max(0, (s.sinkOutstanding ?? 0) - 1);
+    }
+    if (this.exporting || this.audioRestarting || reply.error === 'cancelled') return;
+    const bad = reply.error === 'invalid block reply' && reply.stage !== undefined ? stages[reply.stage] : undefined;
+    this.failSink(job.track, token, bad);
+    this.lostBlocks++;
+  }
+
+  /** Route whole, unshaped chains. A tap, shared input or strip that needs PCM keeps its ordinary owner. */
+  protected routeChain(inst: Session, track: Track, job: ChainJob, notes: readonly DeviceEvent[]): boolean {
+    const path = this.stagesFor(inst, track, job, notes);
+    if (!path) return false;
+    const { stages, events } = path;
+    const direct = job.direct && !this.plan.busy && job.lat.out[job.track] === 0
+      && !stripActive(track) && !this.inputTracks.has(job.track);
+    let token: number | undefined;
+    const openPcm = direct ? () => token = this.openMixerRoute(job.track, stages, job.t0) : undefined;
+    const done = (reply: ChainReply) => {
+      if (reply.error || this.exporting || stages.some(s => this.devices.get(s.info.instanceId) !== s || s.info.track !== job.track)) {
+        this.routeFailed(job, stages, token, reply);
+        return;
+      }
+      this.chainCompleted(stages, job.t0, reply.ms);
+      this.sinkBlocks++;
+      if (reply.pcm) this.chainDone(job, reply.pcm);
+      else {
+        this.directBlocks++;
+        this.governor.delivered(job.t0);
+      }
+    };
+    const accepted = this.host.sendChain(stages.map((s, i) => ({ handle: s.handle, events: events[i]! })), {
+        track: job.track, t0: job.t0, frames: job.frames, playing: job.playing, bpm: job.bpm, direct,
+        slowAfterMs: this.mounting.size ? WATCHDOG_MS * 4 : WATCHDOG_MS,
+      }, done, openPcm, stage => {
+        const slow = stages[stage];
+        if (!this.exporting && !this.audioRestarting && slow && this.devices.get(slow.info.instanceId) === slow && slow.info.status !== 'stopped')
+          this.stopDevice(slow, 'no audio from active sink stage');
+      });
+    if (!accepted) return false;
+    if (!openPcm) this.drainMixerRoute(job.track, job.t0);
+    this.chainRequested(stages, job.t0, events);
+    return true;
+  }
+
+  private chainRequested(stages: Session[], t0: number, events: readonly (readonly DeviceEvent[])[]) {
+    for (let i = 0; i < stages.length; i++) {
+      const s = stages[i]!;
+      s.outstanding++;
+      s.sinkOutstanding = (s.sinkOutstanding ?? 0) + 1;
+      s.recovery?.events.sent(t0, events[i]!);
+    }
+    this.incCount += stages.length;
+  }
+
+  private chainCompleted(stages: Session[], t0: number, ms: readonly (number | null)[]) {
+    const now = performance.now();
+    for (let i = 0; i < stages.length; i++) {
+      const s = stages[i]!;
+      s.sinkOutstanding = Math.max(0, (s.sinkOutstanding ?? 0) - 1);
+      s.recovery?.events.settled(t0);
+      this.received(s, t0, ms[i] ?? NaN, now);
+    }
+    this.incCount += stages.length;
+  }
+
+  /** Shaped slots retain the dry input until the wet block returns. */
+  protected sendStage(s: Session, job: ChainJob, input: Float32Array): void {
+    job.stage = s.info.slot;
+    const ref = job.effects[job.stage - 1];
+    const shaped = !!ref && slotActive(ref.ms, ref.mix);
+    job.slot = shaped ? { dry: input, ...(ref.ms ? { ms: ref.ms } : {}), ...(ref.mix !== undefined ? { mix: ref.mix } : {}) } : null;
+    const wet = shaped ? slotInput(input, job.frames, ref.ms) : input;
+    this.sendRender(s, { t0: job.t0, frames: job.frames, events: job.fxEvents[job.stage - 1] ?? [], bpm: job.bpm,
+      playing: job.playing, input: wet, handOffInput: wet !== job.slot?.dry });
+  }
+
+  protected sendRender(s: Session, r: { t0: number; frames: number; events: readonly DeviceEvent[]; bpm: number; playing: boolean; input?: Float32Array; sidechain?: Float32Array; handOffInput?: boolean }): void {
+    let events = !this.exporting && s.quality ? s.quality.events(r.t0, r.events) : r.events;
+    if (s.recovery && !this.exporting) {
+      const ledger = s.recovery.events;
+      const before = ledger.reconciled;
+      events = ledger.next(r.t0, events);
+      this.reconciledEvents += ledger.reconciled - before;
+      ledger.sent(r.t0, events);
+    }
+    s.outstanding++;
+    this.incCount++;
+    s.handle.send({
+      type: 'render', t0: r.t0, frames: r.frames, events, bpm: r.bpm, playing: r.playing,
+      ...(this.exporting ? { offline: true } : s.info.kind === 'torus' && this.scheduler.recording && r.playing ? { recording: true } : {}),
+      ...(r.input ? { input: s.encoding === 'f32' ? r.input : encodeI16(r.input) } : {}),
+      ...(r.sidechain ? { sidechain: s.encoding === 'f32' ? r.sidechain : encodeI16(r.sidechain) } : {}),
+    }, r.handOffInput);
+  }
+
+  protected received(s: Session, t0: number, ms: number, now: number) {
+    s.outstanding = Math.max(0, s.outstanding - 1);
+    s.lastReply = s.lastBlockAt = now;
+    s.blocks++;
+    if (s.info.status === 'starved') s.info.status = 'streaming';
+    if (!this.exporting && Number.isFinite(ms) && ms >= 0) {
+      s.quality?.measured(t0, ms);
+      s.msAvg = s.blocks <= 1 ? ms : s.msAvg * 0.95 + ms * 0.05;
+      s.msPeak = Math.max(ms, s.msPeak * 0.995);
+    }
+  }
+
+}
+
+function encodeI16(pcm: Float32Array): string {
+  const i16 = new Int16Array(pcm.length);
+  for (let i = 0; i < pcm.length; i++) { const v = pcm[i]!; i16[i] = v >= 1 ? 32767 : v <= -1 ? -32768 : Math.round(v * 32767); }
+  const bytes = new Uint8Array(i16.buffer);
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
