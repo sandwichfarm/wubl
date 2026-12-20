@@ -5,16 +5,17 @@
  * block of audio within a few milliseconds: checking signatures or ranking a thousand people there silences the music.
  * So nothing here touches the DOM, and what crosses over is small: plain rows, and only the ones that changed.
  */
-import { authorInfo, kinds, NostrClient, Settings, type NostrEvent, type NostrSettings, type ParsedEvent, type PublishResult, type RelayIO } from '@wubl/nostr';
+import { authorInfo, kinds, NostrClient, Settings, type NostrEvent, type NostrSettings, type ParsedEvent, type PublishResult, type RelayIO, type WaveformSource } from '@wubl/nostr';
 import { lastValueFrom, toArray } from 'rxjs';
 import { DiscoverFeed, groupOf, loadTarget, manifestCoordinates, memberAction, moduleCoordinates, presetModules, rawParams, watchDetail,
   type Detail, type DiscoverRow, type FeedView, type KindFilter, type MemberAction, type Source, type Target } from './discover.ts';
 import { Blossom, type BlossomOptions, type UploadProgress } from './blossom.ts';
 import { addPackSamples, addSample, fetchAudio, fetchFiles, openSong, openUnlisted, packHasFiles, packMembers, type OpenDeps, type Outcome } from './open.ts';
 import { profileOf, type Profile } from './profile.ts';
+import { PreviewReader, type AudioPreview, type PreviewDecoder } from './preview-reader.ts';
 
 /** A row as the list shows it. The signed event stays here. */
-export type RowView = Omit<DiscoverRow, 'entry'>;
+export type RowView = Omit<DiscoverRow, 'entry'> & { revision: string };
 /** What changed since the last patch. `order` is every listed row's slot, best first; `put` the new and changed rows. */
 export interface FeedPatch extends Omit<FeedView, 'rows'> { order: Int32Array; put: RowView[] }
 export interface FeedAsk { source: Source; kind: KindFilter; facets: string[]; text: string }
@@ -32,6 +33,7 @@ export interface MemberView { key: string; title: string; kind: number; act: Mem
 export interface AccountLists { profile?: Profile; writeRelays?: string[]; servers?: string[]; follows?: number; settled: boolean; answered: string[] }
 
 type Opens = Pick<OpenDeps, 'signal' | 'progress' | 'treeProgress' | 'openSong' | 'putSample' | 'getSample' | 'decodeAudio'>;
+type PreviewOptions = Pick<Opens, 'signal' | 'getSample'> & { decodeAudio?: PreviewDecoder };
 export interface SocialOptions { owner: string | null; settings?: Partial<NostrSettings>; io?: RelayIO; blossom?: Pick<BlossomOptions, 'stallMs'>; paceMs?: number; providers?: OpenDeps['providers']; parts?: OpenDeps['parts'] }
 
 const text = (v: unknown, max: number) => typeof v === 'string' && v ? v.slice(0, max) : undefined;
@@ -72,6 +74,8 @@ export function social(o: SocialOptions) {
     return e;
   };
   const deps = (d: Opens): OpenDeps => ({ ...d, client, ...(o.providers ? { providers: o.providers } : {}), ...(o.parts ? { parts: o.parts } : {}) });
+  const previews = new PreviewReader(entry);
+  const previewDeps = (d: PreviewOptions) => ({ ...d, client, providers: o.providers });
   const use = (e: ParsedEvent): PresetUse => {
     const { builtIn, local, coordinates } = presetModules(e);
     return { builtIn: [...builtIn, ...local], manifests: manifestCoordinates(client, coordinates), params: plain(rawParams(e)) };
@@ -95,7 +99,7 @@ export function social(o: SocialOptions) {
         for (const k of sent.keys()) if (!now.has(k)) sent.delete(k);
         for (const { entry: e, ...r } of rows) {
           const mark = `${e.event.id} ${r.slot} ${r.score} ${r.author} ${r.picture ?? ''} ${r.trust.text}`;
-          if (sent.get(r.key) !== mark) { sent.set(r.key, mark); put.push(r); }
+          if (sent.get(r.key) !== mark) { sent.set(r.key, mark); put.push({ ...r, revision: e.event.id }); }
         }
         f.fetchProfiles();
         return onPatch({ ...rest, order: Int32Array.from(rows, (r) => r.slot), put });
@@ -129,7 +133,15 @@ export function social(o: SocialOptions) {
       await ended;
     },
     /** DISCOVER closed: stop reading. The catalogue stays for next time. */
-    closeDiscover() { stopFeed(); stopDetail(); stopFeed = stopDetail = () => {}; feed?.close(); feed = null; shown.clear(); },
+    closeDiscover() { previews.close(); stopFeed(); stopDetail(); stopFeed = stopDetail = () => {}; feed?.close(); feed = null; shown.clear(); },
+
+    preview(key: string, revision: string, mode: WaveformSource, d: PreviewOptions = {}) {
+      return previews.preview(key, revision, mode, previewDeps(d));
+    },
+    /** Two contiguous channels of verified 48 kHz audio, left then right, ready for Web Audio. */
+    previewAudio(key: string, revision: string, d: PreviewOptions & { onWaveform?: (a: AudioPreview) => void } = {}) {
+      return previews.audio(key, revision, previewDeps(d), d.onWaveform);
+    },
 
     async members(key: string): Promise<MemberView[]> {
       const source = feed?.rows.get(key)?.source ?? '';
@@ -200,6 +212,6 @@ export function social(o: SocialOptions) {
       await ended;
     },
 
-    close() { stopFeed(); stopDetail(); stopLists(); feed?.close(); feed = null; client.close(); },
+    close() { previews.close(); stopFeed(); stopDetail(); stopLists(); feed?.close(); feed = null; client.close(); },
   };
 }

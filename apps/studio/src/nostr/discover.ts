@@ -43,6 +43,7 @@ export interface DiscoverRow {
   score: number;
   kind: number;
   group: KindFilter;
+  subtype?: string;
   title: string;
   subtitle: string;
   pubkey: string;
@@ -143,17 +144,18 @@ export class TrustGraph {
   }
 }
 
-function describe(entry: ParsedEvent): { title: string; subtitle: string } {
+function describe(entry: ParsedEvent): { title: string; subtitle: string; subtype?: string } {
   const data = entry.data as Record<string, unknown> & { family: string };
   const title = str(data.title, 80) ?? str(data.d, 80) ?? 'untitled';
   const bits: string[] = [];
   const role = str(data.role, 16);
   const type = data.family === 'manifest' ? 'module' : str(data.type, 16);
   if (role) bits.push(role); else if (type) bits.push(type);
-  if (str(data.subtype, 16) && data.subtype !== role) bits.push(String(data.subtype));
+  const subtype = str(data.subtype, 16);
+  if (subtype && subtype !== role) bits.push(subtype);
   const desc = str(data.description, 120);
   if (desc) bits.push(desc.split('\n')[0]!.toLowerCase());
-  return { title, subtitle: bits.join(' · ') };
+  return { title, subtitle: bits.join(' · '), subtype };
 }
 
 /** Manifests (35129) a visible module listing (33570) already points at as its nip5d implementation. */
@@ -311,8 +313,7 @@ export class DiscoverFeed {
       if (!group || (e.kind === kinds.manifest && hidden.has(r.key))) continue;
       counts[group]++;
       counts.everything++;
-      const { title, subtitle } = describe(r.entry);
-      all.push({ key: r.key, slot: r.slot, score: r.trust, kind: e.kind, group, title, subtitle, pubkey: e.pubkey,
+      all.push({ key: r.key, slot: r.slot, score: r.trust, kind: e.kind, group, ...describe(r.entry), pubkey: e.pubkey,
         author: e.pubkey === this.o.owner ? 'you' : name(e.pubkey), picture: this.dir.picture(e.pubkey), trust: graph.label(e.pubkey),
         createdAt: e.created_at, source: r.source, entry: r.entry });
     }

@@ -105,6 +105,19 @@ describe('verified file planning', () => {
 });
 
 describe('cold per-file resolution', () => {
+  it('only reads selected hashes, preserving aliases and checking against the signed item', async () => {
+    const target = read(pack([kick, { ...kick, path: 'copy.wav' }, file('y', { path: 'other.wav', m: 'audio/wav' })], [server('original')]));
+    const local = vi.fn(), blossom = vi.fn(() => utf8('x'));
+    const selected = (hashes: Set<string>) => lastValueFrom(resolveFiles(target, { hashes, local, providers: { blossom } }).pipe(toArray()));
+    expect(await selected(new Set())).toEqual([]);
+    expect(await selected(new Set([hash('unknown')]))).toEqual([]);
+    expect(await selected(new Set([kick.x]))).toMatchObject([{ x: kick.x, aliases: ['copy.wav'], status: 'verified' }]);
+    expect(local).toHaveBeenCalledTimes(1);
+    expect(blossom).toHaveBeenCalledTimes(1);
+    target.event.content = 'changed';
+    await expect(selected(new Set([kick.x]))).rejects.toThrow(/id or signature/);
+  });
+
   it('skips the network by default and hashes local hits, including signed but damaged inline content', async () => {
     const embedded = file('note', { m: 'text/plain', path: 'note.txt' }, true);
     const target = read(pack([kick, embedded], [server('original')]));
