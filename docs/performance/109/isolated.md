@@ -25,6 +25,27 @@ Each row shows median process CPU time in milliseconds for 480 stereo blocks at 
 
 Poly caches tuning and envelope coefficients and computes only the filter output it uses. A silent sub oscillator still advances its phase. Keys keeps local voice state during rendering. Drums skips inactive voices while keeping the order of the active voices and seeded noise draws. Noise uses signed 32-bit operations. Saturate uses polyphase interpolation at the same oversampling factor. Reverb keeps its delay lines in one allocation. Delay advances its circular indices with a conditional wrap. Tape keeps its modulation phase even when the depth is zero.
 
+## Oscillator retuning
+
+A second [Poly and Acid change](https://github.com/sandwichfarm/wubl/commit/75225abcdfbace2c9a22322cc54ef4a044b9d88e) computes each Poly oscillator’s phase increment once per control tick. Acid uses a fixed increment when pitch is steady and continues the per-sample calculation during a glide. The calibration version changes with the Poly cost. The [30 comparisons](runs/oscillators.jsonl.gz) use the [preceding DSP](https://github.com/sandwichfarm/wubl/commit/e4dc2241ed51cace1ab29a9feb90987359aa524a) as the control. These gains are incremental to the first table.
+
+Each row covers 480 stereo blocks at 48 kHz. Times are medians of nine runs. The last column is the median of the nine paired percentage changes in CPU time. Lower is better.
+
+| Module and patch | Previous (ms) | Revised (ms) | CPU change |
+|---|---:|---:|---:|
+| Poly | 55.66 | 45.24 | −18.3% |
+| Poly with changing controls | 78.48 | 73.94 | −4.9% |
+| Poly bass | 56.50 | 54.25 | −4.3% |
+| Poly unison | 75.71 | 54.53 | −27.4% |
+| Poly repeated attacks | 60.54 | 50.37 | −17.4% |
+| Acid | 11.77 | 11.40 | −2.1% |
+| Acid with changing controls | 11.99 | 11.88 | −0.3% |
+| Acid with steady pitch | 18.50 | 16.08 | −13.6% |
+| Acid with filter changes | 10.24 | 9.46 | −7.6% |
+| Acid with glide | 18.74 | 18.89 | +1.7% |
+
+The improvement is clearest on Poly unison and steady Acid notes. The glide result was slightly slower. Caching pitch on every sample made glides more expensive in earlier experiments, so only a pitch already at its target on entry takes the fast path. Before timing, the fixture required identical stereo hashes for all ten patches at each of 44.1, 48 and 96 kHz. Separate tests check the first changed sample during retuning, including release, legato, unison detune and a muted sub oscillator returning mid-note.
+
 ## Planning and live input
 
 Each scheduler row is the median elapsed time of five trials for 1,000 blocks across 64 tracks. The [planner fixture](../../../tests/bench/sweep/planner.mjs) hashes the note, lock, automation and transport event stream before timing. Each pair matched. Binary searches locate the active regions and note ranges. The scheduler reuses sorted event data and merges automation without walking every point in the song on every block.
