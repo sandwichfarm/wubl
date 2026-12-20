@@ -166,11 +166,14 @@
   }
 
   onMount(() => {
-    const loop = () => {
+    let lastDraw = 0;
+    const loop = (time: number) => {
+      raf = requestAnimationFrame(loop);
+      if (time - lastDraw < 1000 / (store.performance?.fps ?? 60) - 1) return;
+      lastDraw = time;
       level = store.studio.liveLevel;
       now = store.studio.audio.position();
       draw();
-      raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);

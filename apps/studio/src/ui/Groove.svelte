@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { EMPTY_TRACK_HINT } from '../playback-telemetry.ts';
   import { MAX_TRACKS, SCENES, meterBar, meterMap, TICKS_PER_BAR, type Clip, type FollowAction, type SceneFollow } from '@wubl/engine';
   import { followBadge } from '../arrange.ts';
   import type { Store } from '../state.svelte.ts';
@@ -234,7 +235,7 @@
       {/if}
     {/each}
     {#if store.project.tracks.length < MAX_TRACKS}
-      <div class="adds"><button class="add" title="Add a track after the selected one" onclick={() => store.addTrack()}>+ TRACK</button><button class="add" title="Add a group: tracks routed into it mix together" onclick={() => store.addTrack({ group: true })}>+ GROUP</button></div>
+      <div class="adds"><button class="add" title={EMPTY_TRACK_HINT} onclick={() => store.addTrack()}>+ TRACK</button><button class="add" title="Add a group: tracks routed into it mix together" onclick={() => store.addTrack({ group: true })}>+ GROUP</button></div>
     {:else}<div class="label center">SCENES</div>{/if}
 
     {#each store.project.scenes as scene, r (r)}
