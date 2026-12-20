@@ -25,7 +25,7 @@ import { MAX_MODULE_BYTES } from '../song-file.ts';
 import { getSample } from '../samples.ts';
 import { trackSamples } from '../audio-clips.ts';
 
-import { incomplete, INIT_MS, RenderError, RenderWatch, type RenderFailure, type RenderModule, type RenderStage, type RenderWait } from './render-watch.ts';
+import { incomplete, INIT_MS, RenderError, RenderWatch, type RenderFailure, type RenderModule, type RenderOpts, type RenderStage, type RenderWait } from './render-watch.ts';
 
 export { SAMPLE_RATE, BLOCK };
 
@@ -99,20 +99,6 @@ export interface RenderReport { readonly id: string; readonly kind: string; read
 export interface SkippedModule { readonly id: string; readonly kind: string; readonly track: number; readonly slot: number; readonly why: 'stopped' | 'not ready' | 'not loaded'; readonly error?: string }
 type RenderScene = { row: number; lengthTicks: number } | { row: number; bars: number };
 export type RenderWhat = readonly RenderScene[] | { readonly startTick?: number; readonly endTick: number };
-/**
- * isolate: render only these tracks (a freeze: the track and its sidechain sources). Their chains alone play and
- * configure; no group, return or master chain runs, and the other tracks are neither asked nor reported skipped.
- * Only post-fx outputs of those tracks are meaningful then.
- * onWait: hold the render, instead of failing it, when a module goes quiet. Every module keeps its state and every
- * block already asked for is still owed, so a render that goes on is the same, bit for bit. Called with what it waits
- * on, and with null once it goes on. Without it a quiet module fails the render (a freeze, an agent's bounce).
- */
-export interface RenderOpts {
-  readonly isolate?: ReadonlySet<number>;
-  readonly onWait?: (w: RenderWait | null) => void;
-  /** Exports pass the approved module IDs. Raw previews omit this and inspect skipped modules themselves. */
-  readonly allowMissing?: readonly string[];
-}
 export interface ExportOpts {
   readonly onWait?: (w: RenderWait | null) => void;
   readonly onMissing?: (m: readonly SkippedModule[]) => void;
@@ -394,6 +380,10 @@ export class Studio {
     const prev = this.scheduler.project;
     this.scheduler.project = p;
     if (this.held) { this.held.from ??= prev; return; }
+    this.applyMix(prev, p);
+  }
+
+  private applyMix(prev: Project, p: Project): void {
     const oldPlan = this.plan;
     this.plan = mixPlan(p);
     const track = this.listening?.track;
@@ -1030,6 +1020,10 @@ export class Studio {
   /** Make the mounted devices match the project's chains (mount new, close removed). During a render: once it has ended. */
   async syncDevices(): Promise<void> {
     while (this.held) await this.held.done;
+    return this.syncChains();
+  }
+
+  private async syncChains(restore = false): Promise<void> {
     const wanted = new Map<string, { ref: DeviceRef; track: number; slot: number }>();
     for (const c of allChains(this.project)) {
       if (c.instrument) wanted.set(c.instrument.id, { ref: c.instrument, track: c.chain, slot: 0 });
@@ -1048,6 +1042,7 @@ export class Studio {
         existing = undefined;
       }
       if (existing) {
+        if (restore) this.restoreState(w.ref);
         if (existing.info.track !== w.track) existing.seenSlots = undefined;
         (existing.info as { track: number }).track = w.track; (existing.info as { slot: number }).slot = w.slot;
         continue;
@@ -1921,7 +1916,7 @@ export class Studio {
     const horizonBefore = this.horizonMs;
     this.listening?.finish('An offline render interrupted listening.');
     this.exporting = true;
-    this.renderProject = this.scheduler.project;
+    this.renderProject = opts.project ?? this.scheduler.project;
     let release = () => {};
     const done = new Promise<void>((r) => { release = r; });
     this.held = { from: null, states: new Map(), done, release };
@@ -1946,6 +1941,10 @@ export class Studio {
     this.mixAuto.clear();
     this.songCarry = null;
     try {
+      if (opts.project) {
+        this.applyMix(live.project, opts.project);
+        await this.syncChains();
+      }
       const out = finish(await this.renderOffline(sequence, startTick, endTick, tailSeconds, onProgress, outs, opts.onWait));
       onProgress?.(1);
       return out;
@@ -1988,19 +1987,21 @@ export class Studio {
           this.stopDevice(s, 'not ready again after a render');
         }
       }
-      // Edits made during the render take effect now: the mixer, the modules' state, then the module chains.
-      const held = this.held!;
-      this.held = null;
-      if (held.from) {
-        const now = live.project;
-        live.project = held.from;
-        this.setProject(now);
-      }
-      for (const ref of held.states.values()) this.restoreState(this.currentRef(ref.id) ?? ref);
-      held.release();
-      // Include any devices that finished loading after the render started.
-      this.pushGains();
+      await this.resumeLiveMix(opts.project);
     }
+  }
+
+  /** Reconcile against the latest edits, including on failure. Reused modules heard the comparison's params. */
+  private async resumeLiveMix(comparison?: Project): Promise<void> {
+    const held = this.held!;
+    this.held = null;
+    const from = comparison ?? held.from;
+    if (from) this.applyMix(from, this.scheduler.project);
+    held.release();
+    if (comparison) await this.syncChains(true);
+    else for (const ref of held.states.values()) this.restoreState(this.currentRef(ref.id) ?? ref);
+    // Include any devices that finished loading after the render started.
+    this.pushGains();
   }
 
   private async renderOffline(sequence: readonly RenderScene[], startTick: number, endTick: number, tailSeconds: number, onProgress: ((p: number) => void) | undefined, outs: readonly RenderOut[], onWait?: (w: RenderWait | null) => void): Promise<Rendered> {

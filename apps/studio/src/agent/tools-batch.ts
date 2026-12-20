@@ -3,7 +3,8 @@
  * what an earlier one returned ("$bass.chain", "$2.track"). set_params sets many params of one module at once.
  */
 import type { Store } from '../state.svelte.ts';
-import { MAX_CHAIN, DryRun, dry, intIn, numIn, obj, ToolError, type AgentTool } from './args.ts';
+import { MAX_CHAIN, intIn, numIn, obj, ToolError, type AgentTool } from './args.ts';
+import { dryRunner } from './dry-run.ts';
 import { CHAIN_ARG, chain0, moduleIn } from './routing.ts';
 
 /** Tools a batch may not hold: ones that run unshipped code (the musician's yes), move history, or swap the project. */
@@ -43,23 +44,21 @@ function brief(r: unknown): unknown {
   return Object.fromEntries(Object.entries(r).map(([k, v]) => [k, Array.isArray(v) && v.length > 16 ? `${v.length} items` : v]));
 }
 
-/**
- * Run `fn` with every offline render refused: a render reconfigures every module and stops playback, which a dry
- * run's rollback of the project can't undo. Tools that would render fail with that reason (freeze and flatten only
- * check, before they would render).
- */
-async function withoutRenders<T>(store: Store, fn: () => Promise<T>): Promise<T> {
-  const st = store.studio as unknown as Record<'renderBuffers' | 'exportWav' | 'exportStems', unknown>;
-  const keep = { renderBuffers: st.renderBuffers, exportWav: st.exportWav, exportStems: st.exportStems };
-  const refuse = () => Promise.reject(new ToolError('a dry run never renders (a render restarts every module, which a dry run could not undo): leave rendering tools out of the dry run'));
-  st.renderBuffers = refuse; st.exportWav = refuse; st.exportStems = refuse;
-  try { return await fn(); } finally { Object.assign(st, keep); }
+function operation(tools: readonly AgentTool[], raw: unknown, i: number) {
+  const op = raw as { tool?: unknown; input?: unknown; as?: unknown };
+  const where = `operation ${i + 1}${typeof op?.tool === 'string' ? ` (${op.tool})` : ''}`;
+  if (!op || typeof op !== 'object' || typeof op.tool !== 'string') throw new ToolError(`${where}: needs { tool, input }`);
+  if (NOT_IN_BATCH.has(op.tool)) throw new ToolError(`${where}: ${op.tool} can't go in a batch; call it on its own`);
+  const tool = tools.find((t) => t.name === op.tool);
+  if (!tool) throw new ToolError(`${where}: no tool "${op.tool}"`);
+  if (op.input !== undefined && (typeof op.input !== 'object' || op.input === null || Array.isArray(op.input))) throw new ToolError(`${where}: input must be an object`);
+  return { op, where, tool };
 }
 
 export const BATCH_TOOLS: readonly AgentTool[] = [
   {
     name: 'batch_edit',
-    description: 'Run many tool calls as one: one undo step with your `label`, all or nothing (if any operation fails, none of them happened and the error says which). Each operation is { tool, input, as? }: any tool except batch_edit, composition_script, suggest_musical_memory, history, project(s), create_module, load_module, variant, listen_live, render_preview, compare_audio and record. An input string "$name.field" (or "$3.field", operations counted from 1) is replaced by that field of an earlier operation\'s result, keeping its type; "${name.field}" works inside longer text. dry_run: true checks everything and returns the results, then undoes it all; in a dry run track freeze and flatten are checked, not rendered (checked_only), and transport or module_health recover/listen are refused, since the running studio is not rolled back. quiet: true answers only ok and the count. Use it to build a track (module, params, name, mix, sends, clip) or apply a set of related edits in one call.',
+    description: 'Run many tool calls as one: one undo step with your `label`, all or nothing (if any operation fails, none of them happened and the error says which). Each operation is { tool, input, as? }: any tool except batch_edit, composition_script, suggest_musical_memory, history, project(s), create_module, load_module, variant, listen_live, render_preview, compare_audio and record. An input string "$name.field" (or "$3.field", operations counted from 1) is replaced by that field of an earlier operation\'s result, keeping its type; "${name.field}" works inside longer text. dry_run: true checks edits on a private copy and returns the results. Freeze and flatten are checked without rendering (checked_only). Actions that affect playback, storage or external services are refused. quiet: true answers only ok and the count. Use it to build a track (module, params, name, mix, sends, clip) or apply a set of related edits in one call.',
     inputSchema: obj({
       label: { type: 'string', maxLength: 80 },
       operations: { type: 'array', minItems: 1, maxItems: MAX_BATCH_OPERATIONS, items: obj({ tool: { type: 'string' }, input: { type: 'object' }, as: { type: 'string', pattern: '^[A-Za-z_][A-Za-z0-9_]*$' } }, ['tool']) },
@@ -70,26 +69,17 @@ export const BATCH_TOOLS: readonly AgentTool[] = [
       const { TOOLS } = await import('./tools.ts');
       if (!Array.isArray(a.operations) || !a.operations.length || a.operations.length > MAX_BATCH_OPERATIONS) throw new ToolError(`operations must be a list of 1 to ${MAX_BATCH_OPERATIONS}`);
       const label = typeof a.label === 'string' && a.label.trim() ? a.label.trim().slice(0, 80) : `batch of ${a.operations.length}`;
-      store.labelStep(label);
+      const check = a.dry_run === true ? dryRunner(store) : null;
+      if (!check) store.labelStep(label);
       const results = new Map<string, unknown>();
       const out: unknown[] = [];
       const ops = a.operations as unknown[];
-      const each = async () => { for (const [i, raw] of ops.entries()) {
-        const op = raw as { tool?: unknown; input?: unknown; as?: unknown };
-        const where = `operation ${i + 1}${typeof op.tool === 'string' ? ` (${op.tool})` : ''}`;
-        if (!op || typeof op !== 'object' || typeof op.tool !== 'string') throw new ToolError(`${where}: needs { tool, input }`);
-        if (NOT_IN_BATCH.has(op.tool)) throw new ToolError(`${where}: ${op.tool} can't go in a batch; call it on its own`);
-        const action = (op.input as { action?: unknown } | undefined)?.action;
-        if (a.dry_run === true && (op.tool === 'transport' || (op.tool === 'module_health' && action !== undefined && action !== 'check'))) {
-          throw new ToolError(`${where}: ${op.tool} changes the running studio, which a dry run can't undo; leave it out of the dry run`);
-        }
-        const tool = TOOLS.find((t) => t.name === op.tool);
-        if (!tool) throw new ToolError(`${where}: no tool "${op.tool}"`);
-        if (op.input !== undefined && (typeof op.input !== 'object' || op.input === null || Array.isArray(op.input))) throw new ToolError(`${where}: input must be an object`);
+      for (const [i, raw] of ops.entries()) {
+        const { op, where, tool } = operation(TOOLS, raw, i);
         let result: unknown;
         try {
           const input = resolveRefs(op.input ?? {}, results) as Record<string, unknown>;
-          result = await tool.run(store, input);
+          result = await (check ? check(tool, input) : tool.run(store, input));
         } catch (e) {
           throw new ToolError(`${where} failed, so nothing in the batch was changed: ${e instanceof Error ? e.message : String(e)}`);
         }
@@ -99,14 +89,11 @@ export const BATCH_TOOLS: readonly AgentTool[] = [
         results.set(String(i + 1), result);
         if (typeof op.as === 'string') results.set(op.as, result);
         out.push(brief(result));
-      } };
-      // A dry run rolls the project back; `dry` keeps actions that change the running studio to checks meanwhile.
-      if (a.dry_run === true) await dry.run(() => withoutRenders(store, each)); else await each();
+      }
       const answer = a.quiet === true
         ? { ok: true, label, operations: out.length }
         : { ok: true, label, operations: out.length, results: out };
-      if (a.dry_run === true) throw new DryRun({ ...answer, dry_run: true, note: 'checked and undone: nothing changed' });
-      return answer;
+      return check ? { ...answer, dry_run: true, note: 'checked on a copy: nothing changed' } : answer;
     },
   },
   {

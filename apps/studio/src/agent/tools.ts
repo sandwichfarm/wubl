@@ -15,7 +15,7 @@ import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import { isLocalKind, moduleHtml } from '../modules.ts';
 import type { Store } from '../state.svelte.ts';
 import { MODULE_GUIDE } from './prompt.ts';
-import { MAX_CHAIN, barTicks, beats, bindProject, bool, DryRun, intIn, mediaOf, numIn, obj, opt, slot0, str, ToolError, track0, type AgentTool, type Media } from './args.ts';
+import { MAX_CHAIN, barTicks, beats, bindProject, bool, intIn, mediaOf, numIn, obj, opt, slot0, str, ToolError, track0, type AgentTool, type Media } from './args.ts';
 import { offersOf, type ChatActionRef } from '../chat-actions/registry.ts';
 import { LIBRARY_TOOLS } from './tools-library.ts';
 import { STUDIO_TOOLS } from './tools-studio.ts';
@@ -23,6 +23,7 @@ import { ARRANGE_TOOLS } from './tools-arrange.ts';
 import { AUDIO_TOOLS, audioOut } from './tools-audio.ts';
 import { LEVEL_TOOLS } from './tools-levels.ts';
 import { BATCH_TOOLS } from './tools-batch.ts';
+import { isDryRun } from './dry-run.ts';
 import { CONTEXT_TOOLS } from './tools-context.ts';
 import { EARS_TOOLS } from './tools-ears.ts';
 import { OBJECTIVE_TOOLS } from './tools-objective.ts';
@@ -72,6 +73,7 @@ function availableModules(store: Store) {
 }
 
 async function waitStreaming(store: Store, track: number, chain: number, ms = 6000): Promise<string> {
+  if (isDryRun(store)) return 'checked';
   const end = performance.now() + ms;
   for (;;) {
     const r = chain === 0 ? chainInstrument(store.project, track) : chainEffects(store.project, track)?.[chain - 1];
@@ -411,24 +413,22 @@ async function runToolInner(store: Store, name: string, input: unknown): Promise
   bindReturns(() => returnsOf(store.project).length);
   try {
     const args = (input ?? {}) as Record<string, unknown>;
-    // One call is one undo step, marked as the agent's, whatever it changes; a call that fails changes nothing.
+    // A tool owns only its edits. Adjacent edits in the same call share an undo step.
     // COLLABORATE: each call's change is a proposal the musician accepts or rejects; past MAX_PENDING the agent asks first.
     const blocked = tool.readOnly ? null : store.proposalBlock();
     if (blocked && !SUGGEST_OK.has(name) && !(typeof action === 'string' && READ_ACTIONS[name]?.includes(action))) return { ok: false, error: blocked };
-    const before = store.project;
-    // delegate runs other agents' calls, each its own undo step: it must not wrap them in one transaction.
-    const readish = tool.readOnly || name === 'delegate' || (typeof action === 'string' && !!NO_TXN[name]?.includes(action));
-    const result = readish ? await tool.run(store, args) : await store.transact(() => tool.run(store, args), { actor: 'agent', atomic: true });
-    if (!readish) {
-      const p = store.recordProposal(name, args, before);
-      if (p && result && typeof result === 'object' && !Array.isArray(result)) {
-        const proposal = { id: p.id, status: 'pending', note: 'COLLABORATE mode: this change is playing now and waits for the musician to accept or reject it' };
-        return withMedia({ ...(result as Record<string, unknown>), proposal }, result);
-      }
+    // delegate runs other agents' calls, each with its own history.
+    if (tool.readOnly || name === 'delegate' || (typeof action === 'string' && NO_TXN[name]?.includes(action))) {
+      return withMedia(await tool.run(store, args));
     }
-    return withMedia(result);
+    return await store.transact(async writer => {
+      const result = await tool.run(writer, args);
+      const p = writer.recordProposal(name, args);
+      if (!p || !result || typeof result !== 'object' || Array.isArray(result)) return withMedia(result);
+      const proposal = { id: p.id, status: 'pending', note: 'COLLABORATE mode: this change is playing now and waits for the musician to accept or reject it' };
+      return withMedia({ ...result, proposal }, result);
+    }, { actor: 'agent', atomic: true });
   } catch (e) {
-    if (e instanceof DryRun) return { ok: true, result: e.result };
     if (e instanceof ToolError) return { ok: false, error: e.message };
     console.warn('[wubl] agent tool failed', name, e);
     return { ok: false, error: `${name} failed: ${e instanceof Error ? e.message : String(e)}` };

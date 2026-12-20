@@ -48,7 +48,7 @@ const RIGHT: readonly RightView[] = ['params', 'inspect', 'surface', 'agent', 'e
 export const STUDIO_TOOLS: readonly AgentTool[] = [
   {
     name: 'history',
-    description: 'The undo history. `list` names every step (oldest first, who made it: you or agent, and which are redo-able); `undo` / `redo` move one step; `goto` jumps to `step` steps applied (0 = before the first). One tool call of yours is always one step.',
+    description: 'The undo history. `list` names every step (oldest first, who made it: you or agent, and which are redo-able); `undo` / `redo` move one step; `goto` jumps to `step` steps applied (0 = before the first). Your edits in a call share one step unless the musician edits between them.',
     inputSchema: obj({ action: enumOf(['list', 'undo', 'redo', 'goto']), step: { type: 'integer', minimum: 0 } }, ['action']),
     run(store, a) {
       const act = oneOf(a.action, ['list', 'undo', 'redo', 'goto'] as const, 'action');
@@ -355,13 +355,16 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
       const ns = a.notes.map((n: Record<string, unknown>, i: number) => ({ pitch: intIn(n.pitch, 0, 127, `note ${i + 1} pitch`), at: (opt(n.at, (v) => numIn(v, 0, 64, 'at')) ?? 0) * beatMs, len: (opt(n.length, (v) => numIn(v, 0.01, 16, 'length')) ?? 0.5) * beatMs, vel: opt(n.velocity, (v) => numIn(v, 0, 1, 'velocity')) ?? store.velocity }));
       const end = Math.max(...ns.map((n) => n.at + n.len));
       if (end > 30_000) throw new ToolError('the notes would last longer than 30 seconds: send fewer or shorter');
-      await new Promise<void>((done) => {
-        for (const n of ns) {
-          setTimeout(() => store.noteOn(n.pitch, n.vel), n.at);
-          setTimeout(() => store.noteOff(n.pitch), n.at + n.len);
-        }
-        setTimeout(done, end + 30);
-      });
+      // A recorded release may be refused by a lock or an intervening undo.
+      // Let the other notes finish before the transaction rolls back.
+      const delay = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
+      const played = await Promise.allSettled(ns.flatMap(n => [
+        delay(n.at).then(() => store.noteOn(n.pitch, n.vel)),
+        delay(n.at + n.len).then(() => store.noteOff(n.pitch)),
+      ]));
+      const failure = played.find(result => result.status === 'rejected');
+      if (failure) throw failure.reason;
+      await delay(30);
       return { ok: true, played: ns.length, track: store.track + 1 };
     },
   },

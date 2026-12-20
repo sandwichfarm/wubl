@@ -52,6 +52,23 @@ export interface RenderWait {
   readonly of_seconds: number;
 }
 
+/**
+ * isolate: render only these tracks (a freeze: the track and its sidechain sources). Their chains alone play and
+ * configure; no group, return or master chain runs, and the other tracks are neither asked nor reported skipped.
+ * Only post-fx outputs of those tracks are meaningful then.
+ * onWait: hold the render, instead of failing it, when a module goes quiet. Every module keeps its state and every
+ * block already asked for is still owed, so a render that goes on is the same, bit for bit. Called with what it waits
+ * on, and with null once it goes on. Without it a quiet module fails the render (a freeze, an agent's bounce).
+ */
+export interface RenderOpts {
+  /** A saved variant or candidate mix. Only the renderer may see it. */
+  readonly project?: Project;
+  readonly isolate?: ReadonlySet<number>;
+  readonly onWait?: (w: RenderWait | null) => void;
+  /** Exports pass the approved module IDs. Raw previews omit this and inspect skipped modules themselves. */
+  readonly allowMissing?: readonly string[];
+}
+
 /** A position in a render, as people read it: 236.2 → "3:56". */
 export const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 

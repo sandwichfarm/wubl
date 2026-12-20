@@ -4,6 +4,7 @@
  */
 import type { AgentTool } from './args.ts';
 import { bool as boolIn } from './args.ts';
+import { isDryRun } from './dry-run.ts';
 import { library, openId, openProject, newProject, saveVersion as saveVersionOf, restoreVersion, renameProject, deleteProject, ensureOpen, setInfo } from '../library.ts';
 import { INFO_FIELDS, SONG_FIELDS, songFacts, type InfoFields, type SongFacts } from '../project-info.ts';
 import type { ProjectInfo } from '../projects.ts';
@@ -95,7 +96,7 @@ const PROJECT_TOOLS: AgentTool[] = [
       const act = oneOf(a.action, ['get', 'set'] as const, 'action');
       const out = async () => {
         const p = store.project;
-        const m = await ensureOpen(store).catch(() => null);
+        const m = isDryRun(store) ? null : await ensureOpen(store).catch(() => null);
         return {
           ...(m ? { id: m.id } : {}), title: p.name, authors: p.meta?.authors ?? [], tags: p.meta?.tags ?? [], about: p.meta?.about ?? '',
           song: factsOut(songFacts(p)),

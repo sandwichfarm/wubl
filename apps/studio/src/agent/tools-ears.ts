@@ -161,7 +161,7 @@ function drumKinds(store: Store): Set<string> {
   return out;
 }
 
-/** Render each saved variant (and now) over the same range: the project is swapped in, rendered, and put back. */
+/** Compare saved versions over one range without ever replacing the song being edited. */
 async function renderVariants(store: Store, names: readonly string[], withNow: boolean, range: Range): Promise<Render[]> {
   const original = store.project;
   const variants = contextOf(original).variants ?? [];
@@ -171,17 +171,10 @@ async function renderVariants(store: Store, names: readonly string[], withNow: b
     return v;
   });
   const out: Render[] = [];
-  if (withNow) out.push(await render(store, range, { label: 'now', stems: false }));
-  try {
-    for (const v of picked) {
-      const p: Project = { ...withoutContext(v.project), ...(original.context ? { context: original.context } : {}) };
-      store.swapProject(() => p, { history: false });
-      out.push(await render(store, range, { label: v.name, stems: false }));
-    }
-  } finally {
-    if (store.project !== original) {
-      store.swapProject(() => original, { history: false });
-    }
+  if (withNow) out.push(await render(store, range, { label: 'now', stems: false, project: original }));
+  for (const v of picked) {
+    const project: Project = { ...withoutContext(v.project), ...(original.context ? { context: original.context } : {}) };
+    out.push(await render(store, range, { label: v.name, stems: false, project }));
   }
   return out;
 }
@@ -354,7 +347,7 @@ export const EARS_TOOLS: readonly AgentTool[] = [
   },
   {
     name: 'compare_audio',
-    description: 'Compare versions at matched loudness, so louder never just sounds better. Either renders a and b (ids from render_preview), or variants: [names] (saved with variant save), rendered over the same range (default as render_preview) with now (the current project) first unless include_now is false; the project is put back afterwards. For each: loudness, peak, crest, width, balance by band; against the first: how much gain matches their loudness, the band differences after matching (+ = more in this one), how different they really are (difference_db: −40 nearly the same, −6 very different). attach: ["spectrogram"] adds each one\'s picture.',
+    description: 'Compare versions at matched loudness, so louder never just sounds better. Either renders a and b (ids from render_preview), or variants: [names] (saved with variant save), rendered over the same range (default as render_preview) with now (the current project) first unless include_now is false. You can keep editing the open song during the comparison. For each: loudness, peak, crest, width, balance by band; against the first: how much gain matches their loudness, the band differences after matching (+ = more in this one), how different they really are (difference_db: −40 nearly the same, −6 very different). attach: ["spectrogram"] adds each one\'s picture.',
     inputSchema: obj({ a: { type: 'string' }, b: { type: 'string' }, variants: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 6 }, include_now: { type: 'boolean' }, range: RANGE, attach: { type: 'array', items: enumOf(ATTACH), maxItems: 2 } }),
     readOnly: true,
     async run(store, a) {

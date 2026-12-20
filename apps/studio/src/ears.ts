@@ -5,7 +5,7 @@
  *
  * Rendering stops live playback, as exporting does.
  */
-import { isTrackChain, frameAt, meterBar, meterMap, compileTempo, resolveSidechains, contextOf, MASTER_CHAIN, MAX_BPM, PPQ, RETURN_A, returnsOf, sceneBarTicks, sceneLengthTicks, songFrame, TICKS_PER_BAR, type Project } from '@wubl/engine';
+import { emptyArrangement, isTrackChain, frameAt, meterBar, meterMap, compileTempo, resolveSidechains, contextOf, MASTER_CHAIN, MAX_BPM, PPQ, RETURN_A, returnsOf, sceneBarTicks, sceneLengthTicks, songFrame, TICKS_PER_BAR, type Project } from '@wubl/engine';
 import { SAMPLE_RATE, chainLabel, type RenderOut, type RenderWhat } from './audio/studio.ts';
 import { placeByBars, type KeptEntry } from './audio/reports.ts';
 import type { ReportSummary } from '@wubl/protocol';
@@ -117,7 +117,7 @@ export async function settled(store: Store, ms = 10000): Promise<string[]> {
 }
 
 /** Turn a range into what the renderer takes, with a label and the tick of each bar line. */
-export function plan(store: Store, range: Range): { what: RenderWhat; label: string; ticks: number[]; firstBar: number; tempo: boolean } {
+export function plan(store: Pick<Store, 'project'>, range: Range): { what: RenderWhat; label: string; ticks: number[]; firstBar: number; tempo: boolean } {
   const p = store.project;
   const meter = meterMap(p.arrangement?.meter);
   const asTimeline = (startTick: number, endTick: number, label: string) => {
@@ -143,7 +143,7 @@ export function plan(store: Store, range: Range): { what: RenderWhat; label: str
       return asTimeline(s.startTick, s.startTick + s.lengthTicks, s.name);
     }
     case 'loop': {
-      const l = store.arrangement.loop;
+      const l = (p.arrangement ?? emptyArrangement()).loop;
       return asTimeline(l.startTick, l.endTick, 'loop');
     }
     case 'scene': {
@@ -177,15 +177,15 @@ function keyOf(p: Project, what: unknown, tail: number, stems: boolean, sr: numb
 }
 
 /** Render a range: the master mix and every track (and live return) as a post-fader stem. */
-export async function render(store: Store, range: Range, opts: { tail?: number; stems?: boolean; label?: string; fresh?: boolean } = {}): Promise<Render> {
+export async function render(store: Store, range: Range, opts: { tail?: number; stems?: boolean; label?: string; fresh?: boolean; project?: Project } = {}): Promise<Render> {
   const studio = store.studio;
   if (studio.exporting) throw new Error('busy rendering');
   await settled(store);
   // A stopped module renders as silence, which reads as music. Try to bring it back first (one at a time, verified).
   if (studio.health().some((h) => h.state === 'stopped')) { await studio.recover(); await settled(store); }
-  const p = store.project;
+  const p = opts.project ?? store.project;
   const sr = SAMPLE_RATE;
-  const pl = plan(store, range);
+  const pl = plan({ project: p }, range);
   const steps = compileTempo(p.arrangement?.tempo ?? [], p.bpm);
   const frameOf = (tick: number) => pl.tempo ? songFrame(steps, p.bpm, tick, sr, 0) : frameAt({ tick0: 0, frame0: 0, bpm: p.bpm }, tick, sr);
   const seconds = (frameOf(pl.ticks.at(-1)!) - frameOf(pl.ticks[0]!)) / sr;
@@ -209,7 +209,7 @@ export async function render(store: Store, range: Range, opts: { tail?: number; 
   }
   const outs: RenderOut[] = [{ only: null }, ...chains.map((c) => ({ only: new Set([c.chain]), tap: 'post-fader' as const }))];
   const t0 = performance.now();
-  const r = await studio.renderBuffers(pl.what, opts.tail ?? 0, outs);
+  const r = await studio.renderBuffers(pl.what, opts.tail ?? 0, outs, undefined, p === store.project ? {} : { project: p });
   const ms = Math.round(performance.now() - t0);
   const base = frameOf(pl.ticks[0]!);
   const bars = pl.ticks.map((t) => Math.min(r.bodyFrames, Math.round(((frameOf(t) - base) * r.sampleRate) / sr)));

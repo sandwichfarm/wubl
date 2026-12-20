@@ -124,6 +124,25 @@ function renderingInstrument() {
 }
 
 describe('offline audio delivery', () => {
+  it.each([false, true])('keeps variant audio out of the live song across edits (cancel: %s)', async cancel => {
+    const studio = renderingInstrument();
+    const live = studio.project;
+    const variant = { ...live, name: 'variant', bpm: 90, masterVolume: -24 };
+    const edited = { ...live, name: 'my edit', masterVolume: -3 };
+    const job = studio.renderBuffers({ endTick: 960 }, 0, [{ only: null }], progress => {
+      if (progress !== 0) return;
+      expect(studio.project).toBe(variant);
+      expect(studio.scheduler.project).toBe(live);
+      studio.setProject(edited);
+      expect(studio.project).toBe(variant);
+      if (cancel) expect(studio.cancelRender()).toBe(true);
+    }, { project: variant });
+    if (cancel) await expect(job).rejects.toMatchObject({ diagnostic: { error: 'cancelled' } });
+    else expect((await job).bodyFrames).toBe(32000);
+    expect(studio.project).toBe(edited);
+    expect(studio.scheduler.project).toBe(edited);
+  });
+
   it('rejects a completely missing block even if a reply arrives at an invalid frame', async () => {
     const studio = renderingInstrument();
     const render = studio.exportWav({ endTick: 960 }, 0, (progress) => {
