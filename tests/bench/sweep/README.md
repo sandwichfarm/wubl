@@ -126,10 +126,10 @@ DIST="$b" CHANNEL=chromium node tests/bench/sweep/quality.mjs
 DIST="$b" TARGET=desktop WUBL_BENCH_DIR="$FEATURE_PACKAGE" node tests/bench/sweep/quality.mjs
 ```
 
-For a separate fault test, set `QUALITY_FAULT=before` or `QUALITY_FAULT=after`. The harness interrupts the first automatic tier change in transit, then restores the requested patch on the indicated side of the disconnect notification. Use `QUALITY_FAULT=withdrawn` to simulate a quality decision between audio blocks and opt out before the next render. All three checks query the same Piano processor with `state.get` after the authorized replacement channel opens. Expect lost audio during this test. Verify that the processor and project agree after recovery.
+For a separate fault test, set `QUALITY_FAULT=before` or `QUALITY_FAULT=after`. The harness interrupts the first automatic tier change in transit, then restores the requested patch on the indicated side of the disconnect notification. Use `QUALITY_FAULT=withdrawn` to simulate a quality decision between audio blocks and opt out before the next render. Use `QUALITY_FAULT=patch` to lose a whole patch restore after changing TOUCH on the processor alone. The replacement channel must restore the project's TOUCH setting even if no pending render mentions it. All four checks query the same Piano processor with `state.get` after the authorized replacement channel opens. Expect lost audio during this test. Verify that the processor and project agree after recovery.
 
 ```sh
-for when in before after withdrawn
+for when in before after withdrawn patch
 do
   QUALITY_FAULT="$when" DIST="$b" node tests/bench/sweep/quality.mjs
   QUALITY_FAULT="$when" DIST="$b" CHANNEL=chromium node tests/bench/sweep/quality.mjs

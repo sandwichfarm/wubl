@@ -26,9 +26,21 @@ function recovering(beforeDisconnect?: (session: Session) => void) {
   session.recovery = recovery;
   beforeDisconnect?.(session);
   reconnect('worker failed', [512]);
-  return {session,original,failed,abandoned,recovery,active,connected};
+  return {session,original,failed,abandoned,recovery,active,connected,reconnect};
 }
 afterEach(() => vi.useRealTimers());
+
+it('requires a clean remount if the fallback channel itself disconnects', () => {
+  const {recovery,connected,reconnect,failed,original} = recovering();
+  connected();
+  expect(recovery.consume(hello)).toBe(true);
+  recovery.events.restoreParams({cutoff:650});
+  recovery.events.sent(1024, [{kind:'off', t:1024, note:60}]);
+  reconnect('fallback channel failed', [1024]);
+  expect(recovery.resumed).toBe(1);
+  expect(failed).toHaveBeenCalledOnce();
+  expect(original.close).toHaveBeenCalledOnce();
+});
 
 it('keeps the existing processor and clones temporarily borrowed sidechain buffers before replay', () => {
   const {session,original,failed,abandoned,recovery,connected} = recovering();
@@ -139,4 +151,31 @@ it('applies a still-wanted policy change after the confirmed tier on the first n
   const events = recovery.events.next(1024, quality.events(1024, []));
   expect(events.at(-1)).toEqual({kind:'param', t:1024, id:'quality', value:1});
   expect(quality.events(1536, [])).toEqual([]);
+});
+
+it('recovers parameters that appeared only in a lost state.set on the old endpoint', () => {
+  const {recovery,connected,original,failed} = recovering(s => {
+    const st = Object.assign(Object.create(Studio.prototype), {
+      devices: new Map([['p1',s]]), scheduler:{discardParams:vi.fn()},
+    });
+    st.restoreState({id:'p1',kind:'poly',params:{detune:7}});
+    vi.mocked(s.handle.send).mockClear(); // the closed endpoint dropped this message
+  });
+  connected();
+  expect(recovery.consume(hello)).toBe(true);
+  expect(failed).not.toHaveBeenCalled();
+  expect(original.send).not.toHaveBeenCalled();
+  expect(recovery.events.next(1024,[])).toEqual([{kind:'param',id:'detune',value:7,t:1024}]);
+  expect(recovery.events.next(1536,[])).toEqual([]);
+});
+
+it('requests a remount if opaque processor state could have been lost', () => {
+  const {failed,original} = recovering(s => {
+    const st = Object.assign(Object.create(Studio.prototype), {
+      devices:new Map([['p1',s]]), scheduler:{discardParams:vi.fn()},
+    });
+    st.restoreState({id:'p1',kind:'poly',params:{},state:'patch'});
+  });
+  expect(original.close).toHaveBeenCalledOnce();
+  expect(failed).toHaveBeenCalledWith(expect.stringContaining('unconfirmed processor state'));
 });

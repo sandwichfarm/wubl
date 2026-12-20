@@ -33,7 +33,7 @@ export class ChannelResume {
       return;
     }
     if (!this.events.disconnect(this.session.info.kind, this.session.quality?.sentTier)) {
-      this.fail('too many uncertain events to resume the same processor');
+      this.fail('unconfirmed processor state or too many events to resume safely');
       return;
     }
     this.pending = [];

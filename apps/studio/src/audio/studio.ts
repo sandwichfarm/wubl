@@ -1623,7 +1623,7 @@ export class Studio extends ModuleRouter {
     if (!this.held) this.scheduler.discardParams(ref.id);
     s.quality?.reset(params.quality ?? 1);
     s.handle.send({ type: 'state.set', state: { params, device: ref.state ?? null } });
-    if (!this.held) s.recovery?.events.restoreParams(params);
+    if (!this.held) s.recovery?.events.restoreParams(params, ref.state != null);
   }
 
   /** Set by the store: a device surface changed a parameter. */
@@ -1680,6 +1680,7 @@ export class Studio extends ModuleRouter {
         const out = SAMPLE_RATE === STORE_RATE ? pcm : resample(pcm, STORE_RATE, SAMPLE_RATE);
         // Structured clone (no transfer): the store keeps its copy.
         s.handle.send({ type: 'sample.load', id, frames: out.length >> 1, pcm: out });
+        s.recovery?.events.changedState();
       }
     })().catch((e) => { for (const id of ids) s.sent.delete(id); console.warn('[wubl] sample delivery failed', e); });
     this.deliveries.add(job);
@@ -1709,6 +1710,7 @@ export class Studio extends ModuleRouter {
     for (const s of this.devices.values()) {
       if (!s.sent.delete(id)) continue;
       s.handle.send({ type: 'sample.drop', id });
+      s.recovery?.events.changedState();
     }
   }
 

@@ -102,7 +102,7 @@ async function check(session) {
 
 const fault = process.env.QUALITY_FAULT;
 if (fault) {
-  assert.ok(['before','after','withdrawn'].includes(fault));
+  assert.ok(['before','after','withdrawn','patch'].includes(fault));
   process.env.WUBL_SINK_WORKER = '1';
 }
 const native = process.env.TARGET === 'desktop';
@@ -123,5 +123,10 @@ try {
     assert.equal(r.before,2);
     assert.equal(r.requested,2);
     assert.equal(r.after,r.requested);
+    if (fault === 'patch') {
+      assert.equal(r.touch.before,-17);
+      assert.equal(r.touch.original,0);
+      assert.equal(r.touch.after,r.touch.original);
+    }
   }
 } finally { await session.close(); }

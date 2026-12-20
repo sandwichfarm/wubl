@@ -79,3 +79,50 @@ it('preserves newer automation and unrelated uncertain controls across a patch r
   expect(prior[2].value).toBe(0);
   expect(ledger.reconciled).toBe(2);
 });
+
+it('replays each unacknowledged patch parameter once and gives later automation precedence', () => {
+  const ledger = new SinkEvents();
+  ledger.sent(0,[]);
+  ledger.restoreParams({frequency:400, detune:5});
+  ledger.settled(0); // too early to confirm the new patch
+  ledger.sent(512,[{t:768,kind:'param',id:'detune',value:8}]);
+  expect(ledger.disconnect()).toBe(true);
+  expect(ledger.next(1024,[])).toEqual([
+    {kind:'param',t:1024,id:'frequency',value:400},
+    {kind:'param',t:1024,id:'detune',value:8},
+  ]);
+  expect(ledger.next(1536,[])).toEqual([]);
+});
+
+it('confirms only mutations ordered before a successful render', () => {
+  const ledger = new SinkEvents();
+  ledger.restoreParams({frequency:400});
+  ledger.sent(0,[]);
+  ledger.settled(0);
+  ledger.restoreParams({frequency:660});
+  ledger.sent(512,[]);
+  ledger.discarded(512);
+  expect(ledger.disconnect()).toBe(true);
+  expect(ledger.next(1024,[])).toEqual([{kind:'param',t:1024,id:'frequency',value:660}]);
+  const confirmed = new SinkEvents();
+  confirmed.restoreParams({frequency:400});
+  confirmed.sent(0,[]);
+  confirmed.sent(512,[]);
+  confirmed.settled(512);
+  expect(confirmed.disconnect()).toBe(true);
+  expect(confirmed.next(1024,[])).toEqual([]);
+});
+
+it('requires a new processor for unconfirmed sample writes, without retaining their data', () => {
+  const ledger = new SinkEvents();
+  ledger.changedState();
+  ledger.sent(512,[]);
+  ledger.changedState();
+  ledger.settled(512);
+  expect(ledger.disconnect()).toBe(false);
+  const confirmed = new SinkEvents();
+  confirmed.changedState();
+  confirmed.sent(0,[]);
+  confirmed.settled(0);
+  expect(confirmed.disconnect()).toBe(true);
+});

@@ -272,7 +272,7 @@ export abstract class ModuleRouter {
 
   private routeFailed(job: ChainJob, stages: Session[], token: number | undefined, reply: ChainReply) {
     for (const s of stages) {
-      s.recovery?.events.settled(job.t0);
+      s.recovery?.events.discarded(job.t0);
       s.outstanding = Math.max(0, s.outstanding - 1);
       s.sinkOutstanding = Math.max(0, (s.sinkOutstanding ?? 0) - 1);
     }
