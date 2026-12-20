@@ -65,6 +65,8 @@ Playback stops, the window shows how far the export is, and the browser download
 
 Change a sound and the status bar adds **HEARD WHEN THE RENDER ENDS**. The controls come back when the render finishes, fails or is cancelled. While an export is **WAITING**, you can still show it and cancel it.
 
+When **ENCODING** appears, the mix is ready. You can play again while wubl writes the WAV files. **CANCEL EXPORT** still works, including for stems waiting to be encoded.
+
 You can also hide a bounce with **ESC**, bring it back with **SHOW BOUNCE** or cancel it from the status bar.
 
 ## If an export can't finish

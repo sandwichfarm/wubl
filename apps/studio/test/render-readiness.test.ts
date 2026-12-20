@@ -28,6 +28,21 @@ afterEach(() => {
 });
 
 describe('device startup during a render', () => {
+  it('does not stop playback or start rendering after a cancelled recovery', async () => {
+    const { studio, device } = mountingDevice();
+    device.info.status = 'stopped';
+    const stop = vi.spyOn(studio.scheduler, 'stop');
+    const abort = new AbortController();
+    vi.spyOn(studio, 'recover').mockImplementationOnce(async () => {
+      abort.abort();
+      return [];
+    });
+    const file = studio.exportWav({ endTick: 960 }, 0, undefined, { signal: abort.signal });
+    await expect(file).rejects.toMatchObject({ name: 'AbortError' });
+    expect(studio.exporting).toBe(false);
+    expect(stop).not.toHaveBeenCalled();
+  });
+
   it('does not wait for a bypassed effect to introduce itself', async () => {
     const { studio, send } = mountingDevice({ bypass: true });
     const done = vi.fn();

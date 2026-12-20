@@ -29,14 +29,14 @@ function pause() {
 
 // Pause the handler at an exact point. A transport call is allowed to start even in SUGGEST,
 // where the edit guard must still reject any attempt by that handler to change the song.
-async function during(s: Store, call: (agent: Store, wait: Promise<void>) => Promise<void>, musician: () => void) {
+async function during(s: Store, call: (agent: Store, wait: Promise<void>) => Promise<void>, musician: () => void, signal?: AbortSignal) {
   const hold = pause();
   const transport = TOOLS.find(t => t.name === 'transport')!;
   vi.spyOn(transport, 'run').mockImplementationOnce(async agent => {
     await call(agent, hold.wait());
     return { ok: true };
   });
-  return hold.during(runTool(s, 'transport', { action: 'play' }), musician);
+  return hold.during(runTool(s, 'transport', { action: 'play' }, signal), musician);
 }
 
 describe('editing during an agent call', () => {
@@ -134,15 +134,20 @@ describe('taking back agent edits', () => {
     expect(s.project).toEqual(kept);
   });
 
-  it('names a later change to the same value and still rolls back the rest', async () => {
+  it.each([false, true])('names a later change to the same value and rolls back the rest (cancelled: %s)', async cancelled => {
     const s = song();
+    const stop = new AbortController();
     const before = s.project;
     const result = await during(s, async (agent, wait) => {
       agent.setBpm(150);
       agent.renameTrack(0, 'ONE');
       await wait;
+      stop.signal.throwIfAborted();
       fail();
-    }, () => s.setBpm(135));
+    }, () => {
+      s.setBpm(135);
+      if (cancelled) stop.abort();
+    }, stop.signal);
     expect(s.project.bpm).toBe(135);
     expect(s.project.tracks[0]).toEqual(before.tracks[0]);
     expect(result).toMatchObject({ ok: false, error: expect.stringMatching(/bpm|tempo/i) });

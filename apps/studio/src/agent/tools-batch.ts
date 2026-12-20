@@ -65,7 +65,7 @@ export const BATCH_TOOLS: readonly AgentTool[] = [
       operations: { type: 'array', minItems: 1, maxItems: MAX_BATCH_OPERATIONS, items: obj({ tool: { type: 'string' }, input: { type: 'object' }, as: { type: 'string', pattern: '^[A-Za-z_][A-Za-z0-9_]*$' } }, ['tool']) },
       dry_run: { type: 'boolean' }, quiet: { type: 'boolean' },
     }, ['operations']),
-    async run(store, a) {
+    async run(store, a, signal) {
       // Imported here: tools.ts imports this file.
       const { TOOLS } = await import('./tools.ts');
       if (!Array.isArray(a.operations) || !a.operations.length || a.operations.length > MAX_BATCH_OPERATIONS) throw new ToolError(`operations must be a list of 1 to ${MAX_BATCH_OPERATIONS}`);
@@ -81,7 +81,7 @@ export const BATCH_TOOLS: readonly AgentTool[] = [
         try {
           const input = resolveRefs(op.input ?? {}, results) as Record<string, unknown>;
           if (!check) checkLiveAction(store, tool.name, input);
-          result = await (check ? check(tool, input) : tool.run(store, input));
+          result = await (check ? check(tool, input) : tool.run(store, input, signal));
         } catch (e) {
           throw new ToolError(`${where} failed, so nothing in the batch was changed: ${e instanceof Error ? e.message : String(e)}`);
         }

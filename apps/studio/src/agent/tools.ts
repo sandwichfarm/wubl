@@ -396,8 +396,8 @@ function withEvents(store: Store, out: ToolOutcome): ToolOutcome {
   return { ...out, result };
 }
 
-export async function runTool(store: Store, name: string, input: unknown): Promise<ToolOutcome> {
-  const out = await runToolInner(store, name, input);
+export async function runTool(store: Store, name: string, input: unknown, signal?: AbortSignal): Promise<ToolOutcome> {
+  const out = await runToolInner(store, name, input, signal);
   return name === 'sound' ? out : withEvents(store, out);
 }
 
@@ -412,11 +412,12 @@ function checkPermissions(store: Store, tool: AgentTool, action: unknown): void 
   if (blocked) throw new ToolError(blocked);
 }
 
-async function runToolInner(store: Store, name: string, input: unknown): Promise<ToolOutcome> {
+async function runToolInner(store: Store, name: string, input: unknown, signal?: AbortSignal): Promise<ToolOutcome> {
   const tool = TOOLS.find((t) => t.name === name);
   if (!tool) return { ok: false, error: `no tool "${name}"` };
   if (input !== undefined && (typeof input !== 'object' || input === null || Array.isArray(input))) return { ok: false, error: 'input must be an object' };
   try {
+    signal?.throwIfAborted();
     const args = (input ?? {}) as Record<string, unknown>;
     const action = args.action;
     checkLiveAction(store, name, args);
@@ -425,10 +426,10 @@ async function runToolInner(store: Store, name: string, input: unknown): Promise
     bindReturns(() => returnsOf(store.project).length);
     // delegate runs other agents' calls, each with its own history.
     if (tool.readOnly || name === 'delegate' || (typeof action === 'string' && NO_TXN[name]?.includes(action))) {
-      return withMedia(await tool.run(store, args));
+      return withMedia(await tool.run(store, args, signal));
     }
     return await store.transact(async writer => {
-      const result = await tool.run(writer, args);
+      const result = await tool.run(writer, args, signal);
       const p = writer.recordProposal(name, args);
       if (!p || !result || typeof result !== 'object' || Array.isArray(result)) return withMedia(result);
       const proposal = { id: p.id, status: 'pending', note: 'COLLABORATE mode: this change is playing now and waits for the musician to accept or reject it' };
@@ -436,6 +437,7 @@ async function runToolInner(store: Store, name: string, input: unknown): Promise
     }, { actor: 'agent', atomic: true });
   } catch (e) {
     if (e instanceof ToolError) return { ok: false, error: e.message };
+    if (signal?.aborted && e === signal.reason) return { ok: false, error: name + ' cancelled' };
     console.warn('[wubl] agent tool failed', name, e);
     return { ok: false, error: `${name} failed: ${e instanceof Error ? e.message : String(e)}` };
   }

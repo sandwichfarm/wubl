@@ -5,15 +5,18 @@
  *
  * Rendering stops live playback, as exporting does.
  */
-import { emptyArrangement, isTrackChain, frameAt, meterBar, meterMap, compileTempo, resolveSidechains, contextOf, MASTER_CHAIN, MAX_BPM, PPQ, RETURN_A, returnsOf, sceneBarTicks, sceneLengthTicks, songFrame, TICKS_PER_BAR, type Project } from '@wubl/engine';
+import { emptyArrangement, isTrackChain, frameAt, meterBar, meterMap, compileTempo, resolveSidechains, contextOf, MAX_BPM, PPQ, RETURN_A, returnsOf, sceneBarTicks, sceneLengthTicks, songFrame, TICKS_PER_BAR, type Brief, type Project } from '@wubl/engine';
 import { SAMPLE_RATE, chainLabel, type RenderOut, type RenderWhat } from './audio/studio.ts';
 import { placeByBars, type KeptEntry } from './audio/reports.ts';
 import type { ReportSummary } from '@wubl/protocol';
 import { RENDER_REASON } from './live-render.ts';
 import type { Store } from './state.svelte.ts';
-import { BANDS, loudness, masking, maskingInTime, segments, spectrum, stereo, stereoBands, stereoByStem, type BandStereo, type Loudness, type Masking, type MaskingInTime, type Spectrum, type StemImage, type Stereo } from './analysis/audio.ts';
-import { assess, type AssessInput, type Assessment } from './analysis/judge.ts';
-import type { Brief } from '@wubl/engine';
+import { analyseRender } from './audio/render-worker.ts';
+import { assess, type Assessment } from './analysis/judge.ts';
+import type { Summary, SummaryInput } from './analysis/render-summary.ts';
+
+export type { Summary };
+export { BANDS } from './analysis/audio.ts';
 
 /** What to render, as the agent or the pane names it. */
 export type Range =
@@ -25,26 +28,12 @@ export type Range =
 
 export interface Stem { readonly chain: number; readonly name: string; readonly pcm: Float32Array }
 
-export interface Render {
-  readonly id: string;
-  readonly label: string;
+export interface Render extends Omit<SummaryInput, 'stems' | 'brief'> {
   readonly at: number;
-  readonly sampleRate: number;
   readonly bpm: number;
-  /** Interleaved stereo. */
-  readonly master: Float32Array;
   readonly stems: readonly Stem[];
-  /** Frame of each bar line from the start, and the end (bars + 1 entries). */
-  readonly bars: readonly number[];
-  /** The song bar the render starts on (1 for scenes and clips). */
-  readonly firstBar: number;
-  readonly ms: number;
   /** The project that was rendered (for compare: which variant). */
   readonly project: Project;
-  /** A loop, scene or clip: material that repeats by construction. */
-  readonly loop: boolean;
-  /** Tracks whose module was stopped or still loading when this rendered: their stems are silence, not music. */
-  readonly notRunning: readonly string[];
   /** Reused from an identical earlier render (same music, range, modules): no audio was rendered again. */
   readonly cached?: boolean;
   /**
@@ -65,32 +54,6 @@ export interface RenderPerformance {
   readonly entries: readonly KeptEntry[];
 }
 
-/** The numbers the pane shows and the tools start from. */
-export interface Summary {
-  readonly id: string;
-  readonly label: string;
-  readonly seconds: number;
-  readonly loudness: Loudness;
-  readonly stereo: Stereo;
-  readonly spectrum: Spectrum;
-  readonly perBar: readonly { bar: number; lufs: number | null; peak_dbfs: number | null }[];
-  readonly stems: readonly { chain: number; name: string; lufs: number | null; peak_dbfs: number | null; spectrum: Spectrum }[];
-  readonly masking: readonly Masking[];
-  /** Width, correlation and mono loss per band of the master, and how much each band weighs. */
-  readonly stereoBands: readonly BandStereo[];
-  /** Which tracks make the stereo image: each one's width and share of the side and mid energy. */
-  readonly image: readonly StemImage[];
-  /** Clashes read over time: simultaneous activity, level gap, attacks together, how much is at stake. */
-  readonly maskingInTime: readonly MaskingInTime[];
-  /** Tracks that should sound here but whose module was not running when this rendered (their stems are silence). */
-  readonly notRunning: readonly string[];
-  /** Measurements with their reliability, and readings of them in context (the brief, a profile, your targets). */
-  readonly assessment: Assessment;
-  /** What the assessment was made from, less the brief: re-read it when the brief or targets change. */
-  readonly assessInput: Omit<AssessInput, 'brief'>;
-  readonly renderMs: number;
-}
-
 const KEEP = 6;
 const MAX_SECONDS = 180;
 // Bound bar enumeration even for imported material. The renderer checks
@@ -107,9 +70,10 @@ export function getRender(id?: string): Render | undefined {
 }
 
 /** Wait until every module in the project is running (a render skips a track whose instrument isn't ready). */
-export async function settled(store: Store, ms = 10000): Promise<string[]> {
+export async function settled(store: Store, ms = 10000, signal?: AbortSignal): Promise<string[]> {
   const end = performance.now() + ms;
   for (;;) {
+    signal?.throwIfAborted();
     const waiting = store.devices.filter((d) => d.status === 'loading');
     if (!waiting.length) return [];
     if (performance.now() > end) return waiting.map((d) => d.instanceId);
@@ -178,12 +142,12 @@ function keyOf(p: Project, what: unknown, tail: number, stems: boolean, sr: numb
 }
 
 /** Render a range: the master mix and every track (and live return) as a post-fader stem. */
-export async function render(store: Store, range: Range, opts: { tail?: number; stems?: boolean; label?: string; fresh?: boolean; project?: Project } = {}): Promise<Render> {
+export async function render(store: Store, range: Range, opts: { tail?: number; stems?: boolean; label?: string; fresh?: boolean; project?: Project; signal?: AbortSignal } = {}): Promise<Render> {
   const studio = store.studio;
   if (store.liveRender) throw new Error(RENDER_REASON);
-  await settled(store);
+  await settled(store, undefined, opts.signal);
   // A stopped module renders as silence, which reads as music. Try to bring it back first (one at a time, verified).
-  if (studio.health().some((h) => h.state === 'stopped')) { await studio.recover(); await settled(store); }
+  if (studio.health().some((h) => h.state === 'stopped')) { await studio.recover(); await settled(store, undefined, opts.signal); }
   const p = opts.project ?? store.project;
   const sr = SAMPLE_RATE;
   const pl = plan({ project: p }, range);
@@ -210,7 +174,7 @@ export async function render(store: Store, range: Range, opts: { tail?: number; 
   }
   const outs: RenderOut[] = [{ only: null }, ...chains.map((c) => ({ only: new Set([c.chain]), tap: 'post-fader' as const }))];
   const t0 = performance.now();
-  const r = await studio.renderBuffers(pl.what, opts.tail ?? 0, outs, undefined, p === store.project ? {} : { project: p });
+  const r = await studio.renderBuffers(pl.what, opts.tail ?? 0, outs, undefined, { signal: opts.signal, project: p === store.project ? undefined : p });
   const ms = Math.round(performance.now() - t0);
   const base = frameOf(pl.ticks[0]!);
   const bars = pl.ticks.map((t) => Math.min(r.bodyFrames, Math.round(((frameOf(t) - base) * r.sampleRate) / sr)));
@@ -241,48 +205,23 @@ export async function render(store: Store, range: Range, opts: { tail?: number; 
   return out;
 }
 
-const r2 = (x: number | null) => (x === null ? null : Math.round(x * 10) / 10);
-
 /** Analyses kept by the audio they were made from (the same buffers when a render is reused); the assessment is redone, it reads the brief. */
 const analysed = new WeakMap<Float32Array, Summary>();
 
 /** The analysis every render gets: loudness, stereo, spectrum, per bar, per stem, masking, and an assessment in the context of the brief. */
-export function summarise(r: Render): Summary {
-  const prior = analysed.get(r.master);
-  if (prior) return { ...prior, id: r.id, label: r.label, renderMs: r.ms, assessment: assess({ ...prior.assessInput, brief: contextOf(r.project).brief }) };
-  const s = summariseFresh(r);
-  analysed.set(r.master, s);
-  return s;
+export async function summarise(r: Render, signal?: AbortSignal): Promise<Summary> {
+  signal?.throwIfAborted();
+  const { id, label, sampleRate, master, bars, firstBar, ms, loop, notRunning } = r;
+  const brief = contextOf(r.project).brief;
+  const prior = analysed.get(master);
+  if (prior) return { ...prior, id, label, renderMs: ms, assessment: reassess(prior, brief) };
+  const stems = r.stems.map(({ chain, name, pcm }) => ({
+    chain, name, pcm, bus: !isTrackChain(chain) || !!r.project.tracks[chain]?.group,
+  }));
+  const summary = await analyseRender({ id, label, sampleRate, master, stems, bars, firstBar, ms, loop, notRunning, brief }, signal);
+  analysed.set(master, summary);
+  return summary;
 }
-
-function summariseFresh(r: Render): Summary {
-  const sr = r.sampleRate;
-  const L = loudness(r.master, sr);
-  const st = stereo(r.master);
-  const sp = spectrum(r.master, sr);
-  const perBar = segments(r.master, sr, r.bars).map((s, i) => ({ bar: r.firstBar + i, lufs: r2(s.lufs), peak_dbfs: r2(s.peak_dbfs) }));
-  const stems = r.stems.map((s) => {
-    const l = loudness(s.pcm, sr);
-    return { chain: s.chain, name: s.name, lufs: l.integrated_lufs, peak_dbfs: l.sample_peak_dbfs, spectrum: spectrum(s.pcm, sr) };
-  });
-  const audible = r.stems.filter((s, i) => stems[i]!.lufs !== null && s.chain !== MASTER_CHAIN);
-  const mask = masking(audible.map((s) => ({ name: isTrackChain(s.chain) ? `${s.chain + 1} ${s.name}` : s.name, pcm: s.pcm, bus: !isTrackChain(s.chain) || !!r.project.tracks[s.chain]?.group })), sr, r.bars);
-  const seconds = r.master.length / 2 / sr;
-  const named = audible.map((s) => ({ name: isTrackChain(s.chain) ? `${s.chain + 1} ${s.name}` : s.name, pcm: s.pcm, bus: !isTrackChain(s.chain) || !!r.project.tracks[s.chain]?.group }));
-  const input: Omit<AssessInput, 'brief'> = { loudness: L, stereo: st, spectrum: sp, masking: mask, seconds, bars: r.bars.length - 1, perBarLufs: perBar.map((b) => b.lufs), loop: r.loop };
-  return {
-    id: r.id, label: r.label, seconds: Math.round(seconds * 100) / 100, loudness: L, stereo: st, spectrum: sp, perBar, stems,
-    masking: mask,
-    stereoBands: stereoBands(r.master, sr),
-    image: stereoByStem(named.filter((s) => !s.bus)),
-    maskingInTime: maskingInTime(named, sr, r.bars, seconds),
-    notRunning: r.notRunning,
-    assessment: assess({ ...input, brief: contextOf(r.project).brief }), assessInput: input,
-    renderMs: r.ms,
-  };
-}
-
-export { BANDS };
 
 /** A summary's assessment against another brief (the musician changed the brief or the targets since it rendered). */
 export const reassess = (s: Summary, brief: Brief | undefined): Assessment => assess({ ...s.assessInput, brief });

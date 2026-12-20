@@ -95,6 +95,21 @@ export function fileList(store: Store, o: ExportOptions): { name: string; track?
   ];
 }
 
+/** Own this progress display only while mixing. A freeze can start while our files encode. */
+async function mix<T>(store: Store, start: (progress: (x: number) => void) => Promise<T>, report?: (x: number) => void): Promise<T> {
+  let mixing = true;
+  store.exportProgress = 0;
+  try {
+    return await start(x => {
+      mixing = x < 1;
+      store.exportProgress = mixing ? x : null;
+      report?.(x);
+    });
+  } finally {
+    if (mixing) store.exportProgress = null;
+  }
+}
+
 export async function render(store: Store, o: ExportOptions, hooks: ExportHooks = {}): Promise<ExportFile[]> {
   const job = plan(store, o.what);
   if (typeof job === 'string') throw new Error(job);
@@ -105,30 +120,22 @@ export async function render(store: Store, o: ExportOptions, hooks: ExportHooks 
   const tracks = list.flatMap((f) => (f.track === undefined ? [] : [f.track]));
   if (o.as !== 'mix' && tracks.length === 0) throw new Error('pick at least one track with an instrument');
   const { signal } = hooks;
-  const stop = () => { store.cancelRender(); };
-  signal?.addEventListener('abort', stop);
-  store.exportProgress = 0;
   try {
-    const progress = (x: number) => {
-      store.exportProgress = x;
-      hooks.onProgress?.(x);
-      // Cancelled before the render had begun (a stopped module was restarting): stop it now.
-      if (signal?.aborted) stop();
-    };
     // Stems (and the mix) come from one render.
     const opts = {
+      signal,
       ...(o.allowMissing ? { allowMissing: o.allowMissing } : {}),
       ...(hooks.onWait ? { onWait: hooks.onWait } : {}),
       onMissing: (m: readonly SkippedModule[]) => hooks.onMissing?.(m.map(missingName)),
     };
-    const blobs = o.as === 'mix' ? [await store.studio.exportWav(job, tail, progress, opts)] : await store.studio.exportStems(job, tail, tracks, progress, o.as === 'mix+stems', opts);
+    const blobs = await mix(store, async progress => o.as === 'mix'
+      ? [await store.studio.exportWav(job, tail, progress, opts)]
+      : store.studio.exportStems(job, tail, tracks, progress, o.as === 'mix+stems', opts),
+    hooks.onProgress);
     if (signal?.aborted) throw new ExportCancelled();
     return list.map((f, i) => ({ ...f, blob: blobs[i]! }));
   } catch (e) {
     throw signal?.aborted || (e instanceof RenderError && e.diagnostic.error === 'cancelled') ? new ExportCancelled() : e;
-  } finally {
-    signal?.removeEventListener('abort', stop);
-    store.exportProgress = null;
   }
 }
 
@@ -148,14 +155,9 @@ export async function exportAndDownload(store: Store, o: ExportOptions, hooks: E
 }
 
 /** Direct scene export (no dialog), also used by the agent. */
-export async function exportScenes(store: Store, mode: 'song' | 'scene' | 'timeline' | 'scenes'): Promise<Blob | null> {
+export async function exportScenes(store: Store, mode: 'song' | 'scene' | 'timeline' | 'scenes', signal?: AbortSignal): Promise<Blob | null> {
   if (store.renderBlocks()) return null;
   const job = plan(store, mode);
   if (typeof job === 'string') return null;
-  store.exportProgress = 0;
-  try {
-    return await store.studio.exportWav(job, 2, (x) => { store.exportProgress = x; });
-  } finally {
-    store.exportProgress = null;
-  }
+  return mix(store, progress => store.studio.exportWav(job, 2, progress, { signal }));
 }

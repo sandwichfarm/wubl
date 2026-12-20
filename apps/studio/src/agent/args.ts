@@ -12,7 +12,7 @@ export interface AgentTool {
   readonly readOnly?: boolean;
   /** Runs code the studio didn't ship (sandboxed and quarantined, but still worth a human's yes). */
   readonly consequential?: boolean;
-  run(store: Store, input: Record<string, unknown>): Promise<unknown> | unknown;
+  run(store: Store, input: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> | unknown;
 }
 
 /** Something a tool hands the model beside its JSON: a picture (a spectrogram) or a sound (a render). Base64. */

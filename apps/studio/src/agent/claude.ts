@@ -39,7 +39,7 @@ const READS = new Set(TOOLS.filter((t) => t.readOnly).map((t) => t.name));
 export interface ConvOptions {
   readonly tools?: readonly AgentTool[];
   readonly system?: string;
-  readonly run?: (name: string, input: unknown) => Promise<ToolOutcome>;
+  readonly run?: (name: string, input: unknown, signal: AbortSignal) => Promise<ToolOutcome>;
 }
 
 /** Called when a chat agent's conversation is stopped: running sub-agents stop with it. */
@@ -70,14 +70,14 @@ export class Conversation {
   private readonly toolList: readonly AgentTool[];
   private readonly claudeTools: Anthropic.Beta.BetaTool[];
   private readonly system: string;
-  private readonly runner: (name: string, input: unknown) => Promise<ToolOutcome>;
+  private readonly runner: NonNullable<ConvOptions['run']>;
   private readonly sub: boolean;
 
   constructor(private readonly store: Store, meta: ConvMeta, body: ConvBody | null, private readonly onChange: (c: Conversation) => void, opts: ConvOptions = {}) {
     this.toolList = opts.tools ?? TOOLS;
     this.claudeTools = anthropicTools(this.toolList);
     this.system = opts.system ?? SYSTEM_PROMPT;
-    this.runner = opts.run ?? ((name, input) => runTool(store, name, input));
+    this.runner = opts.run ?? ((name, input, signal) => runTool(store, name, input, signal));
     this.sub = !!opts.tools;
     this.meta = meta;
     this.entries = [...(body?.entries ?? [])];
@@ -147,9 +147,10 @@ export class Conversation {
         }
         const results: Result[] = [];
         for (const call of reply.calls) {
+          signal.throwIfAborted();
           const at = this.entries.length;
           this.push({ kind: 'tool', name: call.name, input: call.input, done: false });
-          const r = call.input === undefined ? { ok: false as const, error: 'arguments were not valid JSON' } : await this.runner(call.name, call.input);
+          const r = call.input === undefined ? { ok: false as const, error: 'arguments were not valid JSON' } : await this.runner(call.name, call.input, signal);
           // A new object, so the panel sees the call finish.
           const content = JSON.stringify(r.ok ? r.result : { error: r.error });
           const tokens = estimate(JSON.stringify(call.input ?? {})) + estimate(content);

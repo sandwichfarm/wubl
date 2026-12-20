@@ -132,7 +132,7 @@ const PROJECT_TOOLS: AgentTool[] = [
     name: 'export_stems',
     description: 'Render audio as the EXPORT dialog (⌘E) does. what: song (the timeline if it has regions, else every scene twice), scene (the selected scene ×4) or loop (the timeline loop brace; fails if none). as: mix (one WAV), stems (one WAV per track, post-fader, all the same length) or mix+stems. tail: 0, 2 or 4 seconds. tracks: the 1-based tracks to stem (default every track with an instrument). download (default true) saves the files for the person. Returns file names and byte sizes.',
     inputSchema: { type: 'object', properties: { what: { type: 'string', enum: EXPORT_WHAT }, as: { type: 'string', enum: EXPORT_AS }, tail: { type: 'number', enum: [0, 2, 4] }, tracks: { type: 'array', items: { type: 'integer', minimum: 1, maximum: MAX_TRACKS } }, download: { type: 'boolean' } }, additionalProperties: false },
-    async run(store: Store, a) {
+    async run(store: Store, a, signal) {
       const what = opt(a.what, (v) => oneOf(v, EXPORT_WHAT, 'what')) ?? 'song';
       const as = opt(a.as, (v) => oneOf(v, EXPORT_AS, 'as')) ?? 'stems';
       const tail = opt(a.tail, (v) => { if (v !== 0 && v !== 2 && v !== 4) throw new ToolError('tail must be 0, 2 or 4'); return v; }) ?? 2;
@@ -144,7 +144,7 @@ const PROJECT_TOOLS: AgentTool[] = [
       const download = opt(a.download, (v) => boolIn(v, 'download')) ?? true;
       const opts = { what, as, tail, ...(tracks ? { tracks } : {}) };
       try {
-        const files = download ? await exportAndDownload(store, opts) : await renderExport(store, opts);
+        const files = await (download ? exportAndDownload : renderExport)(store, opts, { signal });
         return { files: files.map((f) => ({ name: f.name, bytes: f.blob.size, ...(f.track !== undefined ? { track: f.track + 1 } : {}) })), downloaded: download };
       } catch (e) {
         const lacks = e instanceof RenderError && e.diagnostic.error === 'module_not_ready';

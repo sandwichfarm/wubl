@@ -275,6 +275,8 @@ export class Store {
   agentMode = $state<AgentMode>(AGENT_MODES.find((m) => m === localStorage.getItem('wubl.agentMode')) ?? 'collaborate');
   /** The last render the agent (or the EARS pane) measured: what the EARS pane shows. */
   ears = $state.raw<EarsSummary | null>(null);
+  /** A musician can leave EARS to edit, then return to cancel the same measurement. */
+  earsJob = $state.raw<{ request: AbortController; label?: string } | null>(null);
   /** The module workbench's last result (a test, a profile, an analysis or a patch): what the BENCH pane shows. */
   bench = $state.raw<BenchView | null>(null);
   /** Track ids the agent may change in assist mode. */
@@ -2269,8 +2271,8 @@ export class Store {
    * Export. `song`: the timeline when it has regions, else the scene sequence;
    * `timeline` / `scenes` force one; `scene`: the selected scene, looped.
    */
-  async exportScenes(mode: 'song' | 'scene' | 'timeline' | 'scenes'): Promise<Blob | null> {
-    return exportScenes(this, mode);
+  async exportScenes(mode: 'song' | 'scene' | 'timeline' | 'scenes', signal?: AbortSignal): Promise<Blob | null> {
+    return exportScenes(this, mode, signal);
   }
 }
 
