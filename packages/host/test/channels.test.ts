@@ -206,6 +206,49 @@ it('takes sink ownership and runs a chain without bypassing the channel', async 
   expect(open).not.toHaveBeenCalled();
 });
 
+it('cancels a moved device’s chain without cancelling the new owner of its old ring', async () => {
+  vi.stubGlobal('Worker', FakeWorker);
+  host = new DeviceHost(document.createElement('div'), {sinkWorker:true});
+  const [upstream, moved, replacement, revoked] = await burst(4);
+  const peer = peers[0]!;
+  const [upstreamId, , replacementId, revokedId] = [...peer.channels];
+  const prior = peer.port.onmessage;
+  const rendered = vi.fn();
+  peer.port.onmessage = event => {
+    if (event.data.type === 'inc.channel.emit') rendered(event.data.channelId);
+    else prior?.call(peer.port, event);
+  };
+  const cancelled = vi.fn(), retained = vi.fn(), late = vi.fn();
+  upstream!.onMessage(late);
+  const block = {track:0,t0:512,frames:2,bpm:120,playing:true,direct:false};
+  const stages = [upstream!, moved!].map(handle => ({handle,events:[]}));
+  expect(host.sendChain(stages,block,cancelled)).toBe(true);
+  expect(host.sendChain([{handle:replacement!,events:[]}],block,retained)).toBe(true);
+  await vi.waitFor(() => expect(rendered.mock.calls).toEqual([[upstreamId],[replacementId]]));
+
+  host.cancelChains(0, {...moved!});
+  const closed = new Promise<string>(resolve => revoked!.onClosed(resolve));
+  peer.port.postMessage({type:'inc.channel.closed',channelId:revokedId,reason:'revoked'});
+  expect(await closed).toBe('revoked');
+  host.cancelChains(0, revoked!);
+  expect(cancelled).not.toHaveBeenCalled();
+  expect(retained).not.toHaveBeenCalled();
+
+  const cancelJobs = vi.spyOn(FakeWorker.latest!.core, 'cancelJobs');
+  host.cancelChains(1, moved!);
+  host.cancelChains(1, moved!);
+  expect(cancelled).toHaveBeenCalledWith({ms:[],error:'cancelled'});
+  await vi.waitFor(() => expect(cancelJobs).toHaveBeenCalledOnce());
+  const pcm = new Float32Array([1,2,3,4]);
+  for (const channelId of [upstreamId, replacementId]) {
+    peer.port.postMessage({type:'inc.channel.event',channelId,payload:{type:'block',t0:block.t0,frames:block.frames,pcm}});
+  }
+  await vi.waitFor(() => expect(retained).toHaveBeenCalledWith({ms:[null],pcm}));
+  expect(cancelled).toHaveBeenCalledOnce();
+  expect(late).not.toHaveBeenCalled();
+  expect(rendered.mock.calls).toEqual([[upstreamId],[replacementId]]);
+});
+
 it('falls back when the sink worker stops answering heartbeats during normal render traffic', async () => {
   vi.stubGlobal('Worker', FakeWorker);
   host = new DeviceHost(document.createElement('div'), {sinkWorker:true});

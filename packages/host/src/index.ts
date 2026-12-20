@@ -422,9 +422,15 @@ export class DeviceHost {
     this.chains.set(id, { done, onSlow, keys, channels, track: block.track, expires });
   }
 
-  cancelChains(track?: number): void {
-    this.worker?.postMessage({t:'cancel',track});
-    for (const [id, row] of [...this.chains]) if (track === undefined || row.track === track) this.finishChain(id, {ms:[],error:'cancelled'});
+  /** A device selects its authorized chains across mixer rings. */
+  cancelChains(track?: number, device?: DeviceHandle): void {
+    const route = device === undefined ? undefined : this.handles.get(device);
+    if (device !== undefined && (!route || route.disposed || route.reconnecting || this.routes.get(route.channelId) !== route)) return;
+    const matches = [...this.chains].filter(([, row]) => route ? row.channels.includes(route.channelId) : track === undefined || row.track === track);
+    if (route && !matches.length) return;
+    const message: HostWorkerMessage = route ? {t:'cancelJobs',ids:matches.map(([id]) => id)} : {t:'cancel',track};
+    this.worker?.postMessage(message);
+    for (const [id] of matches) this.finishChain(id, {ms:[],error:'cancelled'});
   }
 
   private finishChain(id: number, reply: ChainReply) {

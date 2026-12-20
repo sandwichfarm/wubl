@@ -7,6 +7,7 @@ export type HostWorkerMessage =
   | { t: 'chain'; id: number; stages: Stage[]; block: ChainBlock }
   | { t: 'retire'; sink: number; channel: string }
   | { t: 'cancel'; track?: number }
+  | { t: 'cancelJobs'; ids: number[] }
   | { t: 'confirmSlow'; id: number; stage: number }
   | { t: 'ping'; id: number }
   | { t: 'watch'; port: MessagePort };

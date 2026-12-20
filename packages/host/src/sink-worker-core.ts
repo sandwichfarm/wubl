@@ -158,6 +158,12 @@ export class SinkWorkerCore {
     for (const job of [...this.jobs.values()]) if (job.stages.some(s => s.sink === sink && s.channel === channel)) this.finish(job, 'channel closed');
   }
   cancel(track?: number) { for (const job of [...this.jobs.values()]) if (track === undefined || job.block.track === track) this.finish(job, 'cancelled'); }
+  cancelJobs(ids: readonly number[]) {
+    for (const id of ids) {
+      const job = this.jobs.get(id);
+      if (job) this.finish(job, 'cancelled');
+    }
+  }
   private failSink(sink: number, reason: string) {
     for (const job of [...this.jobs.values()]) if (job.stages.some(s => s.sink === sink)) this.finish(job, reason);
     this.post({t:'sinkError',sink,reason});
@@ -174,6 +180,7 @@ export function bindSinkControl(port: MessagePort, core: SinkWorkerCore): void {
       case 'chain': core.start(data.id, data.stages as Stage[], data.block as ChainBlock); break;
       case 'retire': core.retire(data.sink, data.channel); break;
       case 'cancel': core.cancel(data.track); break;
+      case 'cancelJobs': core.cancelJobs(data.ids); break;
       case 'confirmSlow': core.confirmSlow(data.id, data.stage); break;
       case 'ping': core.ping(data.id); break;
       case 'watch': core.attachLiveness(data.port); break;

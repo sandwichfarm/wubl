@@ -9,6 +9,7 @@ self.onmessage = ({ data }: MessageEvent<HostWorkerMessage>) => {
     case 'chain': core.start(data.id, data.stages, data.block); break;
     case 'retire': core.retire(data.sink, data.channel); break;
     case 'cancel': core.cancel(data.track); break;
+    case 'cancelJobs': core.cancelJobs(data.ids); break;
     case 'confirmSlow': core.confirmSlow(data.id, data.stage); break;
     case 'ping': core.ping(data.id); break;
     case 'watch': core.attachLiveness(data.port); break;

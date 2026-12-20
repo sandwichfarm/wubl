@@ -129,6 +129,17 @@ it('cancels only the requested track and leaves other chains in flight', async (
   expect(messages).toContainEqual({t:'done',id:2,ms:[null],pcm:new Float32Array(4)});
 });
 
+it('retires a cancelled worker job once and consumes its late reply', () => {
+  vi.useFakeTimers();
+  const {core,messages,sinkA} = fixture();
+  try {
+    core.start(1,stages,block);
+    core.cancelJobs([1,1,2]);
+    sinkA.onmessage?.(new MessageEvent('message', {data:{type:'inc.channel.event',channelId:'a',payload:{type:'block',t0:block.t0,frames:block.frames,pcm:new Float32Array(4)}}}));
+    expect(messages).toEqual([{t:'done',id:1,ms:[],error:'cancelled'}]);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally { core.cancel(); vi.useRealTimers(); }
+});
 
 it('returns PCM to the caller if no mixer generation token was supplied', async () => {
   const {core,messages,a,peer} = fixture();
