@@ -67,7 +67,9 @@ function conserved(r) {
 export function validCaptureFlow(r) {
   return r?.elapsedMs>0 && r.block===512 && r.invalid===0 && r.different===0 && r.empty===0 &&
     r.discontinuities===0 && conserved(r) &&
-    r.fifoMs?.n>0 && r.fifoMs.n===r.toScheduledFrameMs?.n && r.arrivals>=r.fifoMs.n &&
-    r.reads>=r.fifoMs.n && r.fifoMs.n>=.95*r.elapsedMs*48/r.block &&
+    // Reads of the pre-existing queue have no arrival timestamp. Every
+    // other read must supply both PCM parity and a latency observation.
+    r.fifoMs?.n>0 && r.fifoMs.n===r.toScheduledFrameMs?.n &&
+    r.reads===r.fifoMs.n+r.startingFrames/r.block && r.fifoMs.n>=.95*r.elapsedMs*48/r.block &&
     Number.isFinite(r.fifoMs.p50) && Number.isFinite(r.toScheduledFrameMs.p50);
 }

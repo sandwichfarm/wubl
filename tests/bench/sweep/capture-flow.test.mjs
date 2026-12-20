@@ -47,6 +47,9 @@ test('the live input probe verifies both channels through repeated reads and rin
     assert.equal(validCaptureFlow({...r,...change}),false);
   }
   assert.equal(r.fifoMs.n,98);
+  // Dropping one timestamp still clears the throughput floor and leaves
+  // the block counters balanced, but breaks coverage of the actual reads.
+  assert.equal(validCaptureFlow({...r,fifoMs:{...r.fifoMs,n:97},toScheduledFrameMs:{...r.toScheduledFrameMs,n:97}}),false);
   assert.equal(r.fifoMs.p50,32);
   assert.equal(r.toScheduledFrameMs.p50,8*512/48);
   assert.equal(liveFifo.push,push);
