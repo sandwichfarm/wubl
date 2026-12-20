@@ -149,6 +149,7 @@ export class Studio extends ModuleRouter {
   scheduler: Scheduler;
   private readonly startup = new StartupPacing(BLOCK, this.governor, {
     playing: () => this.scheduler.playing && !this.exporting && !this.audioRestarting && this.audio.running ? this.scheduler : undefined,
+    returnThroughMaster: () => this.plan.masterFx && this.plan.returns.some(Boolean),
     pump: (frame, target, restart) => this.pump(frame, target, restart),
   });
   /** While exporting: the song as it was when the render started, and the scheduler that plans it. */

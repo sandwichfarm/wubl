@@ -3,6 +3,7 @@ import type { LoadGovernor } from './load.ts';
 interface Transport { readonly frontier: number }
 interface LiveDispatch {
   playing(): Transport | undefined;
+  returnThroughMaster(): boolean;
   pump(frame: number, target: number, restart?: number): void;
 }
 type Delivery = Pick<LoadGovernor, 'inFlightSince' | 'afterDelivery' | 'mainThreadBusy'>;
@@ -20,6 +21,7 @@ export class StartupPacing {
   private transport?: Transport;
   private first = 0;
   private expires = 0;
+  private serializeUntil = 0;
   private ticket = 0;
 
   constructor(private readonly block: number, private readonly load: Delivery, private readonly live: LiveDispatch) {}
@@ -42,11 +44,18 @@ export class StartupPacing {
       if (current) {
         this.transport = current;
         this.first = current.frontier;
+        // A return feeding the master has two serial stages after the last
+        // instrument. Keep the second wave behind the first one if time allows.
+        this.serializeUntil = this.first + (this.live.returnThroughMaster() ? 2 * this.block : 0);
         this.expires = performance.now() + 250;
       }
     }
     if (!current || !this.expires) return this.live.pump(frame, target, restart);
     this.fill(current, frame, target, restart);
+  }
+
+  private capacity(frontier: number) {
+    return frontier < this.serializeUntil ? 1 : 2;
   }
 
   private fill(song: Transport, frame: number, target: number, restart?: number) {
@@ -56,7 +65,7 @@ export class StartupPacing {
       this.expires = 0;
       return this.live.pump(frame, target, restart);
     }
-    const available = Math.max(0, 2 - this.load.inFlightSince(this.first));
+    const available = Math.max(0, this.capacity(from) - this.load.inFlightSince(this.first));
     const floor = Math.max(frame + 2 * this.block, target - 3 * this.block);
     const end = Math.min(target, Math.max(floor, from + available * this.block));
     this.live.pump(frame, end, restart);
@@ -67,7 +76,7 @@ export class StartupPacing {
     const ticket = this.ticket;
     const held = song.frontier;
     const wake = () => {
-      if (this.load.inFlightSince(this.first) >= 2) return;
+      if (this.load.inFlightSince(this.first) >= this.capacity(held)) return;
       this.load.afterDelivery = undefined;
       // Finish the current reply, including all its bus and capture readers,
       // before dispatching more work. A newer clock supersedes this target.

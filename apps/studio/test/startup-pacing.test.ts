@@ -3,7 +3,7 @@ import { LoadGovernor } from '../src/audio/load.ts';
 import { StartupPacing } from '../src/audio/startup-pacing.ts';
 
 const block = 512;
-function fixture(rings = 1) {
+function fixture(rings = 1, serial = false) {
   const song = { frontier: 0, playing: true };
   const load = new LoadGovernor(48000, block, 8);
   const frames: number[] = [];
@@ -15,7 +15,7 @@ function fixture(rings = 1) {
       song.frontier += block;
     }
   });
-  const start = new StartupPacing(block, load, { playing: () => song.playing ? song : undefined, pump });
+  const start = new StartupPacing(block, load, { playing: () => song.playing ? song : undefined, returnThroughMaster: () => serial, pump });
   return { song, load, frames, pump, start };
 }
 
@@ -38,6 +38,29 @@ describe('startup dispatch', () => {
     await Promise.resolve();
     expect(frames).toEqual([0, block, 2 * block, 3 * block]);
     expect(load.afterDelivery).toBeUndefined();
+  });
+
+  it('gives the first return and master a clear path, then resumes normal pacing', async () => {
+    const { start, song, load, frames } = fixture(2, true);
+    song.frontier = 5 * block;
+    start.clock(0, 8 * block);
+    expect(frames).toEqual([5 * block]);
+    load.delivered(5 * block);
+    await Promise.resolve();
+    expect(frames).toHaveLength(1);
+    load.delivered(5 * block);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(frames).toEqual([5 * block, 6 * block, 7 * block]);
+    expect(load.afterDelivery).toBeUndefined();
+  });
+
+  it('never waits for a return at the two-block floor', () => {
+    const { start, frames } = fixture(2, true);
+    start.clock(0, 4 * block);
+    expect(frames).toEqual([0, block]);
+    start.clock(block, 5 * block);
+    expect(frames).toEqual([0, block, 2 * block]);
   });
 
   it('respects short horizons and leaves synchronous or empty work unblocked', async () => {
