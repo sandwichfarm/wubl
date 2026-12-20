@@ -21,6 +21,38 @@ async function call(page, name, args) {
     return typeof raw === 'string' ? JSON.parse(raw) : raw;
   }, [name, args]);
 }
+async function visibleMeters(page) {
+  const readings = await page.evaluate(async () => {
+    const s = window.__wubl, frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    if (s.playing) s.togglePlay();
+    s.usePreset('COMPOSE');
+    await frame();
+    const bars = [...document.querySelectorAll('.gv .mixrow .meter')];
+    const prior = s.meters;
+    try {
+      // Only drive the view. Include zero, a partial bar, overload and both master channels.
+      const peaks = prior.peaks.slice();
+      peaks[0] = 0;
+      peaks[1] = .1;
+      peaks[2] = 1.2;
+      s.meters = { ...prior, peaks, master:[10**(-30/20),1] };
+      await Promise.resolve();
+      return [bars[0],bars[1],bars[2],bars.at(-2),bars.at(-1)].map(bar => {
+        const fill = bar.querySelector('.fill');
+        for (const animation of fill.getAnimations()) animation.finish();
+        const outer = bar.getBoundingClientRect(), inner = fill.getBoundingClientRect();
+        const height = Math.min(outer.bottom,inner.bottom) - Math.max(outer.top,inner.top);
+        return { pct:100*Math.max(0,height)/outer.height, value:Number(bar.getAttribute('aria-valuenow')),
+          clipped:getComputedStyle(fill).backgroundColor === 'rgb(255, 61, 168)', overflow:getComputedStyle(bar).overflowY };
+      });
+    } finally { s.meters = prior; }
+  });
+  const targets = [0,200/3,100,50,100];
+  check('visible track and master meters match their dB levels, colors and accessible values',
+    readings.every((r,i) => r.overflow==='hidden' && Math.abs(r.pct-targets[i])<.1 &&
+      r.value===Math.round(targets[i]) && r.clipped===(targets[i]===100)), JSON.stringify(readings));
+}
+
 async function rollAfterEdits(page) {
   await page.evaluate(() => {
     const s = window.__wubl;
@@ -238,6 +270,7 @@ try {
     }
   } else check('eligible freeze action has a timeline candidate', false, 'no measured eligible track');
 
+  await visibleMeters(page);
   await rollAfterEdits(page);
   check('no page errors', errors.length === 0, errors.slice(0, 5).join(' | '));
   await browser.close();

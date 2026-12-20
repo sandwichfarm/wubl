@@ -94,6 +94,21 @@ The [paired Tracker trials](runs/tracker.jsonl.gz) update 64 tracks with three s
 
 Each result is the median of three trials. Recalculating only the integer row per track brought the median to 1.4 ms in both browsers. Updating just the outgoing and incoming highlighted cells brought it to 0.3 ms. The retained markers belong to the visible rows, so long clips can scroll without accumulating an entry for every row visited.
 
+## Track and master meters
+
+During playback in Groove, changing meter height triggered layout work about 60 times a second. Moving a full-height fill behind the meter's clipping edge lets the browser reuse the layout. The fill now follows each measured level directly, including when pressure lowers the visual refresh target.
+
+Each row compares the [height version](https://github.com/sandwichfarm/wubl/commit/e4dc2241ed51cace1ab29a9feb90987359aa524a) with only the meter changed. The [24 runs](runs/meters.jsonl.gz) also include main and a variant with a 60 ms transform transition. Each used the same 64-module song, a 40 ms lock and ten measured seconds. Values are medians of three trials per browser and variant.
+
+| Chromium | Layouts/s | Layout ms/s | Style ms/s | Main thread ms/s | Reply p99 ms |
+|---|---:|---:|---:|---:|---:|
+| Headless shell | 60.0 → 9.1 | 11.77 → 1.27 | 12.69 → 4.48 | 661 → 610 | 12.9 → 12.3 |
+| Full binary | 60.0 → 7.9 | 11.65 → 1.17 | 13.47 → 5.07 | 388 → 347 | 10.6 → 9.7 |
+
+All 24 runs played cleanly from Play, with zero missing or late module replies. The transition variant had a similar layout cost, but style work rose to 18.88 and 17.48 ms/s. Its main-thread cost was similar in the shell and lower in full Chromium. Direct updates avoid extra animation frames at a reduced refresh target.
+
+The [probe](../../../tests/bench/sweep/groove.mjs) checked the commanded levels and accessible values on all 34 bars after each run. A [browser test](../../../tests/e2e/performance.mjs) also checks the actual visible height and clipping color at silence, intermediate levels and full scale on the track and master meters.
+
 ## Native mixing
 
 The [Rust fixture](../../../tests/bench/sweep/native-mixer.rs) feeds both release mixers the same stereo data. It measures the mix loop in isolation. The 48 kHz trial uses 128 frames per callback. The other rates vary callback lengths. All [105 paired observations](runs/mixer.jsonl) match on sample counts, callback counts and the checksum of the stereo sample bits.
