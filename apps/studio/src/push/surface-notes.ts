@@ -69,6 +69,8 @@ export class NoteGrid {
   private get lastPage(): number { return Math.ceil(this.length / this.pageTicks) - 1; }
 
   sync(): void {
+    // A render interrupts held voices. A timer or a late MPE packet must not bring one back.
+    if (this.store.liveRender && this.sounding.size) this.silence();
     const track = this.store.selectedTrack;
     const instrumentId = track.frozen ? undefined : track.instrument?.id;
     const clip = this.store.selectedClip, clipId = clip?.id;
@@ -176,6 +178,7 @@ export class NoteGrid {
     if (this.drums) this.drum = pitch - 36;
     if (cell.velocity) this.stepVelocity = cell.velocity;
     if (keys.select || keys.remove || !s.selectedTrack.instrument || s.selectedTrack.frozen) return;
+    if (s.renderBlocks()) return;
     // Isomorphic layouts can map multiple pads to one voice. Ref-count by pitch.
     const held = this.isHeld(pitch);
     const vel = this.accent ? 1 : (cell.velocity ?? velocity) / 127;
@@ -216,7 +219,7 @@ export class NoteGrid {
     this.sounding.set(pitch, this.ticks);
     if (this.store.selectedClip?.audio) this.store.noteOn(pitch, velocity, undefined, this.store.scene);
     else {
-      if (this.capture && !this.store.rec && !this.store.take && !this.store.studio.exporting) this.capture.on(pitch, velocity);
+      if (this.capture && !this.store.rec && !this.store.take) this.capture.on(pitch, velocity);
       this.store.noteOn(pitch, velocity);
     }
   }
@@ -266,7 +269,7 @@ export class NoteGrid {
 
   private sendExpression(h: Held): void {
     const s = this.store;
-    if (!h.expression || s.selectedTrack.instrument?.kind !== 'poly' || s.studio.exporting) return;
+    if (!h.expression || s.selectedTrack.instrument?.kind !== 'poly' || s.liveRender) return;
     s.studio.scheduler.live(s.track, { kind: 'data', data: { action: 'expression', note: h.pitch, ...h.expression } });
   }
 
@@ -337,6 +340,7 @@ export class NoteGrid {
         const i = y * 8 + x, cell = this.cell(x, y);
         if (!cell) { frame.padLabels[i] = 'Unused'; continue; }
         if (cell.type === 'key') {
+          frame.livePads.push(i);
           const { pitch } = cell;
           if (cell.velocity) {
             const v = cell.velocity;

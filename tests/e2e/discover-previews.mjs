@@ -185,6 +185,29 @@ try {
     assert.ok(box && box.x >= 0 && box.x + box.width <= 1180 && box.y + box.height <= 600, 'controls fit the minimum viewport');
   }
   await shot('compact');
+  // The note clip needs an instrument. A sample is already audio and remains playable.
+  await page.evaluate(() => {
+    const { studio } = window.__wubl;
+    const ready = studio.freshDevices.bind(studio);
+    const hold = Promise.withResolvers();
+    studio.freshDevices = async (...args) => { await hold.promise; return ready(...args); };
+    const render = studio.renderBuffers([{ row: 0, lengthTicks: 3840 }], 0, [{ only: null }]);
+    window.finishPreviewRender = () => {
+      studio.freshDevices = ready;
+      hold.resolve();
+      return render.then(() => undefined);
+    };
+  });
+  assert.equal(await play('glass').getAttribute('aria-describedby'), 'render-reason');
+  assert.equal(await find('[data-discover-toggle]').getAttribute('aria-disabled'), 'true');
+  assert.equal(await play('pocket').getAttribute('aria-disabled'), null);
+  await row('glass').press('Space');
+  assert.equal(await playing.count(), 0);
+  assert.match(await page.evaluate(() => window.__wubl.status), /live modules are rendering/);
+  await page.evaluate(() => window.finishPreviewRender());
+  assert.equal(await play('glass').getAttribute('aria-disabled'), null);
+  console.log('PASS  Live note previews wait for the renderer while sample previews stay available');
+
   assert.deepEqual(errors, [], 'no page errors or off-site requests');
   console.log('PASS  1180 × 600 layout and loopback isolation. Screenshots in ' + shots);
 } finally {

@@ -143,6 +143,7 @@ let previewing: number | undefined;
  * Returns the track (0-based) used, or null when no track has the module.
  */
 export function preview(store: Store, kind: string, preset?: string): number | null {
+  if (store.renderBlocks()) return null;
   const tracks = store.project.tracks;
   const order = [store.track, ...tracks.map((_, i) => i).filter((i) => i !== store.track)];
   let track = -1, ref: DeviceRef | null = null;
@@ -162,8 +163,8 @@ export function preview(store: Store, kind: string, preset?: string): number | n
   const phrase = store.hello(tracks[track]!.instrument)?.voices?.length ? DRUM_PHRASE : PHRASE;
   const step = 220;
   phrase.forEach((notes, i) => {
-    window.setTimeout(() => { for (const n of notes) sched.live(track, { kind: 'on', note: n, vel: 0.8 }); }, i * step);
-    window.setTimeout(() => { for (const n of notes) sched.live(track, { kind: 'off', note: n }); }, i * step + (i === phrase.length - 1 ? step * 2 : step - 30));
+    window.setTimeout(() => { if (!store.liveRender) for (const n of notes) sched.live(track, { kind: 'on', note: n, vel: 0.8 }); }, i * step);
+    window.setTimeout(() => { if (!store.liveRender) for (const n of notes) sched.live(track, { kind: 'off', note: n }); }, i * step + (i === phrase.length - 1 ? step * 2 : step - 30));
   });
   previewing = window.setTimeout(() => {
     if (!p) return;

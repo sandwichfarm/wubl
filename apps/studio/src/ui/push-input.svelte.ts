@@ -1,8 +1,12 @@
 import type { Store } from '../state.svelte.ts';
-import { CC, P3 } from '../push/protocol.ts';
+import { CC, P3, type PushFrame } from '../push/protocol.ts';
 
 /** Controls share one number space: buttons are their CC, pads are 128 + note. */
 export const PAD = 128;
+export const padIndex = (note: number) => (7 - Math.floor((note - 36) / 8)) * 8 + (note - 36) % 8;
+export function liveKey(frame: PushFrame, id: number): boolean {
+  return id >= PAD ? frame.livePads.includes(padIndex(id - PAD)) : frame.liveButtons.includes(id);
+}
 export const modifiers: number[] = [CC.shift, CC.select, CC.delete, CC.duplicate, CC.new, P3.new, CC.record, CC.solo, CC.mute, CC.stop, CC.repeat, CC.sustain, CC.layout, CC.automate];
 
 /** Turns gestures on the flat and 3D surfaces into the MIDI a real Push would send. */

@@ -10,7 +10,7 @@ import type { Store } from '../state.svelte.ts';
 
 export interface MenuChoice { readonly label: string; readonly run: () => void; readonly on?: boolean; readonly color?: string; readonly title?: string }
 export type MenuEntry =
-  | { readonly label: string; readonly hint?: string; readonly run?: () => void; readonly danger?: boolean; readonly on?: boolean; readonly disabled?: boolean }
+  | { readonly label: string; readonly hint?: string; readonly run?: () => void; readonly danger?: boolean; readonly on?: boolean; readonly disabled?: boolean; readonly live?: boolean }
   | { readonly sep: true }
   | { readonly label: string; readonly row: readonly MenuChoice[] };
 export interface CtxMenu { readonly x: number; readonly y: number; readonly title: string; readonly items: readonly MenuEntry[]; readonly at: number }

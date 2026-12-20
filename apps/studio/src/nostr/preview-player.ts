@@ -1,4 +1,5 @@
 import { MASTER_CHAIN, MAX_SAMPLE_FRAMES, outputOf, projectGains, RETURN_A, RING_RETURNS, SAMPLE_RATE, type Clip, type Project } from '@wubl/engine';
+import { RENDER_REASON } from '../live-render.ts';
 import type { Store } from '../state.svelte.ts';
 
 export interface PreviewInstrument {
@@ -157,7 +158,7 @@ export class PreviewPlayer {
     await studio.resume();
     if (generation !== this.generation) return;
     const check = () => {
-      if (studio.exporting) return 'Wait for the render to finish';
+      if (studio.exporting) return RENDER_REASON;
       if (!studio.audio.running || studio.audioError || studio.audioRestarting) return 'The audio engine is unavailable';
       const info = studio.deviceInfo(id);
       if (!info?.hello || info.status === 'loading' || info.status === 'stopped') return 'Choose a loaded instrument';

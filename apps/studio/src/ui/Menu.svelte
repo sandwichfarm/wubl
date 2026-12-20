@@ -3,12 +3,13 @@
    * One row of a header menu. `sub` makes it open a submenu (hover, click or →); `sep` draws a rule; `note` is
    * quiet text at the bottom; `header` a small caps label.
    */
-  export interface MenuItem { label: string; hint?: string; run?: () => void; on?: boolean; danger?: boolean; header?: boolean; sep?: boolean; note?: boolean; sub?: () => MenuItem[]; title?: string }
+  export interface MenuItem { label: string; hint?: string; run?: () => void; on?: boolean; danger?: boolean; header?: boolean; sep?: boolean; note?: boolean; sub?: () => MenuItem[]; title?: string; live?: boolean }
 </script>
 
 <script lang="ts">
   import { untrack, type Snippet } from 'svelte';
   import type { Store } from '../state.svelte.ts';
+  import { liveControl } from './live-control.ts';
   let { store, label, items, hot = false, align = 'left', aria, trigger, title, id, onopen }: { store: Store; label: string; items: () => MenuItem[]; hot?: boolean; align?: 'left' | 'right'; aria?: string; trigger?: Snippet; title?: string; id?: string; onopen?: () => void } = $props();
 
   let open = $state(false);
@@ -44,6 +45,7 @@
     else if (e.key === 'ArrowLeft' && i === null && sub !== null) { e.preventDefault(); const back = pop?.querySelector<HTMLButtonElement>('button.subopen'); sub = null; back?.focus(); }
   }
   function pick(it: MenuItem, i: number | null) {
+    if (it.live && store.renderBlocks()) return;
     if (it.sub && i !== null) { openSub(i, true); return; }
     open = false;
     it.run?.();
@@ -64,7 +66,7 @@
           <div class="note">{it.label}</div>
         {:else}
           <div class="item">
-          <button role="menuitem" class:on={it.on} class:danger={it.danger} class:subopen={sub === i} aria-haspopup={it.sub ? 'menu' : undefined} aria-expanded={it.sub ? sub === i : undefined} title={it.title}
+          <button role="menuitem" class:on={it.on} class:danger={it.danger} class:subopen={sub === i} aria-haspopup={it.sub ? 'menu' : undefined} aria-expanded={it.sub ? sub === i : undefined} {...liveControl(store, it.title, !!it.live)}
             onpointerenter={() => { if (it.sub) sub = i; else if (sub !== null) sub = null; }}
             onkeydown={(e) => onkey(e, i, it)} onclick={() => pick(it, i)}>
             <span>{it.label}</span>{#if it.sub}<span class="hint">▸</span>{:else if it.hint}<span class="hint">{it.hint}</span>{/if}
@@ -77,7 +79,8 @@
               {:else if s.sep}<div class="sep" role="separator"></div>
               {:else if s.note}<div class="note">{s.label}</div>
               {:else}
-                <button role="menuitem" class:on={s.on} class:danger={s.danger} title={s.title} onkeydown={(e) => onkey(e, null, s)} onclick={() => pick(s, null)}>
+                <button role="menuitem" class:on={s.on} class:danger={s.danger} {...liveControl(store, s.title, !!s.live)}
+                  onkeydown={(e) => onkey(e, null, s)} onclick={() => pick(s, null)}>
                   <span>{s.label}</span>{#if s.hint}<span class="hint">{s.hint}</span>{/if}
                 </button>
               {/if}

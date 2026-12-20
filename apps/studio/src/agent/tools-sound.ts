@@ -7,12 +7,10 @@
  * Responses are compact: ids and measurements, never audio bytes (unless `preview` is asked to attach audio).
  * Agents cannot approve paid requests, change permissions or see keys: those belong to the musician.
  */
-import { encodeWav } from '@wubl/engine';
+import { renderAttachment } from '../audio/render-worker.ts';
 import type { Store } from '../state.svelte.ts';
 import { getSample } from '../samples.ts';
 import { noteName } from '../analysis/audio.ts';
-import { toMono } from '../analysis/dsp.ts';
-import { toBase64 } from '../analysis/png.ts';
 import { BriefError, SOUND_TYPES, parseNote } from '../sound/brief.ts';
 import { SoundError, type Candidate, type Commission } from '../sound/jobs.ts';
 import { headline } from '../sound/validate.ts';
@@ -103,7 +101,7 @@ export const SOUND_TOOLS: readonly AgentTool[] = [
       velocity_layers: { type: 'array', items: { type: 'number' } }, round_robins: { type: 'integer' }, consistent_timbre: { type: 'boolean' }, context: { type: 'object' }, reference_sample: { type: 'string' },
       isolated: { type: 'boolean' }, dry: { type: 'boolean' }, natural_decay: { type: 'boolean' }, no_background_music: { type: 'boolean' }, no_unwanted_vocals: { type: 'boolean' }, no_background_noise: { type: 'boolean' },
     }, ['action']),
-    async run(store, a) {
+    async run(store, a, signal) {
       const act = oneOf(a.action, ACTIONS, 'action');
       const sw = store.sound;
       sw.rehome();
@@ -152,10 +150,8 @@ export const SOUND_TOOLS: readonly AgentTool[] = [
             if (a.play === true) { const { previewPcm } = await import('../ui/audio-ui.ts'); void previewPcm(pcm); }
             const out = { candidate: cand.id, played: notes.length ? `${noteName(notes[0]!)} at velocity ${vel}` : 'as delivered', seconds: r2((pcm.length >> 1) / 48000), ...(cand.traits ? headline(c.brief, cand.traits, cand.extra!) : {}) };
             if (!Array.isArray(a.attach) || !a.attach.includes('audio')) return out;
-            const mono = toMono(pcm);
-            const small = new Float32Array(Math.floor(mono.length / 2) * 2);
-            for (let i = 0, j = 0; j < small.length; i += 2, j += 2) small[j] = small[j + 1] = (mono[i]! + (mono[i + 1] ?? 0)) / 2;
-            return attach(out, [{ type: 'audio', mime: 'audio/wav', data: toBase64(encodeWav(small, 24000, 's16')), caption: `candidate ${cand.id} (${out.played}, 24 kHz mono)` }]);
+            const data = await renderAttachment({ kind: 'mono', pcm, sampleRate: 48000, step: 2 }, signal);
+            return attach(out, [{ type: 'audio', mime: 'audio/wav', data, caption: `candidate ${cand.id} (${out.played}, 24 kHz mono)` }]);
           }
           case 'compare': {
             const list = ids(a.candidates_ids, 'candidates_ids');

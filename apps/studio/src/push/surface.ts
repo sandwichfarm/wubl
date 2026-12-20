@@ -100,13 +100,7 @@ export class PushSurface {
         else if (e.axis === 'pressure' && !e.value) this.initialSlide.delete(key);
         break;
       }
-      case 'button':
-        if (e.down && !this.keys.has(e.cc)) {
-          if (this.shift) this.shifted.add(e.cc);
-          this.keys.add(e.cc);
-          this.press(e.cc);
-        } else if (!e.down && this.keys.delete(e.cc)) this.lift(e.cc);
-        break;
+      case 'button': this.button(e.cc, e.down); break;
       case 'encoder': this.controls.turn(e.cc, e.delta, this.shift, this.grid.left); break;
       case 'touch': {
         if (e.down && this.touches.has(e.note)) break;
@@ -127,6 +121,19 @@ export class PushSurface {
         break;
     }
     return true;
+  }
+
+  private button(cc: number, down: boolean): void {
+    if (!down) {
+      if (this.keys.delete(cc)) this.lift(cc);
+      return;
+    }
+    if (this.keys.has(cc)) return;
+    if (this.shift) this.shifted.add(cc);
+    this.keys.add(cc);
+    // These act on release. Consume a blocked press even if the render finishes before key-up.
+    if ((cc === CC.record || cc === CC.stop) && this.store.renderBlocks()) this.used.add(cc);
+    else this.press(cc);
   }
 
   private pad(e: Extract<PushEvent, { type: 'pad' }>, key: number): void {
@@ -375,6 +382,22 @@ export class PushSurface {
     s.setSelectedClip({ ...c, lengthTicks: c.lengthTicks * 2, notes });
   }
 
+  /** A pad can launch a clip, edit it with a modifier, or write a step in Note mode. */
+  private liveControls(frame: PushFrame): void {
+    frame.liveButtons.push(CC.play, CC.record, CC.stop);
+    if (this.model === 'push3' && !frame.jog?.browsing) frame.liveButtons.push(P3.center, P3.jogPress);
+    const editing = [CC.select, CC.delete, CC.duplicate].some(key => this.keys.has(key));
+    if (this.session && !editing) {
+      for (let row = 0; row < 8; row++) frame.liveButtons.push(sceneCC(row));
+      if (!this.overview && !this.keys.has(this.newClip)) {
+        frame.pads.forEach((color, i) => { if (color !== 'off') frame.livePads.push(i); });
+      }
+    }
+    if (!this.store.liveRender) return;
+    for (const cc of frame.liveButtons) frame.buttons[cc] = 'dim';
+    for (const i of frame.livePads) frame.pads[i] = 'dim';
+  }
+
   frame(now = performance.now()): PushFrame {
     this.sync();
     const s = this.store, frame = blankFrame(), b = frame.buttons;
@@ -436,6 +459,7 @@ export class PushSurface {
       `${status.slice(0, 66 - transport.length)}  ${transport}`,
       lcdRow(labels), lcdRow(frame.encoderValues), lcdRow(tracks),
     ];
+    this.liveControls(frame);
     return frame;
   }
 }

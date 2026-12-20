@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { liveControl } from './live-control.ts';
   import { MAX_CLIP_BARS, meterBar, TICKS_PER_BAR, validMeter, type MeterUnit } from '@wubl/engine';
   import type { Store } from '../state.svelte.ts';
 
@@ -54,7 +55,7 @@
   {#if !t.instrument}<span class="empty">no instrument</span>{/if}
   {#if clip}
     <span class="label sp">CLIP</span>
-    {#if !detached}<button class="launch" onclick={() => store.launch(store.track, store.scene)}>{tv?.slot === store.scene && store.playing ? '■ STOP' : '▶ LAUNCH'}</button>{/if}
+    {#if !detached}<button class="launch" {...liveControl(store)} onclick={() => store.launch(store.track, store.scene)}>{tv?.slot === store.scene && store.playing ? '■ STOP' : '▶ LAUNCH'}</button>{/if}
     <div class="bars" role="group" aria-label="Clip length in bars">
       {#each [1, 2, 4, 8] as b (b)}<button class:on={bars === b} onclick={() => store.setClipBars(b)}>{b}</button>{/each}
     </div>

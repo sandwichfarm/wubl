@@ -6,10 +6,12 @@
  * Pacing is driven by audio clock messages, never by device or page timers,
  * so background-tab timer throttling stays out of the audio path.
  */
+import { RENDER_REASON } from '../live-render.ts';
 import { rememberRole } from '../nostr/roles.ts';
 import { LevelWindow } from './levels.ts';
 import { DelayBank, isReturn, mixLatency, NO_LATENCY, returnsOf, slotActive, slotInput, slotOutput, StripBank, type MixLatency, type SlotMs, type StripSettings,
-  LiveFifo, MASTER_CHAIN, MixGraph, RETURN_A, RINGS, Scheduler, SidechainRouter, sceneBarTicks, allChains, chainEffects, compileTempo, dbToGain, encodeWav, findModule, frameAt, isTrackChain, mergeEvents, mixDirect, mixAutoKey, mixPlan, mixInto, mixRamp, mixStrip, newId, projectGains, resample, SAMPLE_RATE as STORE_RATE, resolveSidechains, songFrame, type BlockPlan, type DeviceRef, type MixPlan, type Project, type RoutingGains, type SongAnchor, type Track } from '@wubl/engine';
+  LiveFifo, MASTER_CHAIN, MixGraph, RETURN_A, RINGS, Scheduler, SidechainRouter, sceneBarTicks, allChains, chainEffects, compileTempo, dbToGain, findModule, frameAt, isTrackChain, mergeEvents, mixDirect, mixAutoKey, mixPlan, mixInto, mixRamp, mixStrip, newId, projectGains, resample, SAMPLE_RATE as STORE_RATE, resolveSidechains, songFrame, type BlockPlan, type DeviceRef, type MixPlan, type Project, type RoutingGains, type SongAnchor, type Track } from '@wubl/engine';
+import { encodeRender } from './render-worker.ts';
 import { DeviceHost, isNappletAddress, resolveDevice, verifyDevice, type DeviceHandle, type ResolvedDevice } from '@wubl/host';
 import { checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type DeviceEvent, type Encoding, type Hello, type ReportMessage } from '@wubl/protocol';
 import { validTorusAction, type TorusSnapshot, type TorusAction } from '@wubl/device-torus/performance';
@@ -25,7 +27,7 @@ import { MAX_MODULE_BYTES } from '../song-file.ts';
 import { getSample } from '../samples.ts';
 import { trackSamples } from '../audio-clips.ts';
 
-import { incomplete, INIT_MS, RenderError, RenderWatch, type RenderFailure, type RenderModule, type RenderOpts, type RenderStage, type RenderWait } from './render-watch.ts';
+import { incomplete, INIT_MS, renderBounds, RenderError, RenderWatch, type RenderFailure, type RenderModule, type RenderOpts, type RenderScene, type RenderStage, type RenderWait, type RenderWhat } from './render-watch.ts';
 
 export { SAMPLE_RATE, BLOCK };
 
@@ -35,7 +37,7 @@ export interface LiveAudioWindow {
   readonly songTick: number | null;
 }
 export { RenderError } from './render-watch.ts';
-export type { RenderDiagnostic, RenderWait } from './render-watch.ts';
+export type { RenderDiagnostic, RenderWait, RenderWhat } from './render-watch.ts';
 const H_MIN = 40;
 const H_MAX = 150;
 const WATCHDOG_MS = 1500;
@@ -97,13 +99,8 @@ export interface Rendered {
 export interface RenderReport { readonly id: string; readonly kind: string; readonly track: number; readonly slot: number; readonly entries: readonly KeptEntry[]; readonly summary: { inferred: number; adjusted: number; infeasible: number; limited: number }; readonly dropped: number }
 /** A module an offline render could not use, and why. `track` is the chain (tracks, then returns, then the master chain). */
 export interface SkippedModule { readonly id: string; readonly kind: string; readonly track: number; readonly slot: number; readonly why: 'stopped' | 'not ready' | 'not loaded'; readonly error?: string }
-type RenderScene = { row: number; lengthTicks: number } | { row: number; bars: number };
-export type RenderWhat = readonly RenderScene[] | { readonly startTick?: number; readonly endTick: number };
-export interface ExportOpts {
-  readonly onWait?: (w: RenderWait | null) => void;
+export interface ExportOpts extends Pick<RenderOpts, 'signal' | 'onWait' | 'allowMissing'> {
   readonly onMissing?: (m: readonly SkippedModule[]) => void;
-  /** Only the modules explicitly approved for omission in this export. */
-  readonly allowMissing?: readonly string[];
 }
 
 export type DeviceStatus = 'loading' | 'streaming' | 'starved' | 'stopped';
@@ -260,6 +257,12 @@ export class Studio {
   private readonly starveLog: { at: number; rings: number[] }[] = [];
   incPerSec = 0;
   exporting = false;
+  onRender?: (progress: number | null) => void;
+
+  private reportRender(progress: number | null): void {
+    this.exporting = progress !== null;
+    this.onRender?.(progress);
+  }
   /** Blocks live playback could not dispatch (each is a gap, not a stop), and when the last error was logged. */
   lostBlocks = 0;
   private lastDispatchError = 0;
@@ -552,7 +555,7 @@ export class Studio {
   listen(seconds: number, track: number | null): Promise<LiveAudioWindow> {
     if (!Number.isFinite(seconds) || seconds < 0.25 || seconds > MAX_LISTEN_SECONDS) return Promise.reject(new Error('Invalid listening duration'));
     if (track !== null && (!Number.isInteger(track) || !this.project.tracks[track])) return Promise.reject(new Error('Listening needs an existing track'));
-    if (this.exporting) return Promise.reject(new Error('An offline render is running. Listen when it finishes.'));
+    if (this.exporting) return Promise.reject(new Error(RENDER_REASON));
     if (!this.audio.running) return Promise.reject(new Error('Start the studio audio to listen.'));
     if (this.listening) return Promise.reject(new Error('A listening window is already open.'));
     const id = this.listenId = (this.listenId + 1) >>> 0;
@@ -646,7 +649,7 @@ export class Studio {
     if (m.t === 'output') { this.output = m.output; this.emit(); return; }
     if (m.t === 'ports') { this.midiInputs = m.count; this.emit(); return; }
     if (m.t === 'midi') {
-      if (!this.exporting) this.onMidi?.(m.note, m.velocity, Math.max(0, m.frame - Math.round(this.audio.latency * SAMPLE_RATE)));
+      this.onMidi?.(m.note, m.velocity, Math.max(0, m.frame - Math.round(this.audio.latency * SAMPLE_RATE)));
       return;
     }
     if (m.t === 'clock') {
@@ -1871,12 +1874,14 @@ export class Studio {
     return this.exportMany(what, tailSeconds, onProgress, [...(withMix ? [null] : []), ...tracks.map((t) => new Set([t]))], opts);
   }
 
-  private exportMany(what: RenderWhat, tailSeconds: number, onProgress: ((p: number) => void) | undefined, outs: readonly (ReadonlySet<number> | null)[], opts: ExportOpts): Promise<Blob[]> {
-    // Encode while still quiet: it is a long main-thread task.
-    return this.offline(what, tailSeconds, onProgress, outs.map((only) => ({ only, tap: 'master' as const })), (r) => {
-      if (r.skipped.length) opts.onMissing?.(r.skipped);
-      return r.pcm.map((out) => new Blob([encodeWav(out, SAMPLE_RATE, 's16').buffer as ArrayBuffer], { type: 'audio/wav' }));
-    }, { allowMissing: opts.allowMissing ?? [], ...(opts.onWait ? { onWait: opts.onWait } : {}) });
+  private async exportMany(what: RenderWhat, tailSeconds: number, onProgress: ((p: number) => void) | undefined, outs: readonly (ReadonlySet<number> | null)[], opts: ExportOpts): Promise<Blob[]> {
+    const taps = outs.map(only => ({ only, tap: 'master' as const }));
+    const r = await this.offline(what, tailSeconds, onProgress, taps, { ...opts, allowMissing: opts.allowMissing ?? [] });
+    if (r.skipped.length) opts.onMissing?.(r.skipped);
+    // The live modules are free. Give the worker ownership of one file at a time.
+    const files: Blob[] = [];
+    for (const pcm of r.pcm) files.push(await encodeRender(pcm, r.sampleRate, opts.signal));
+    return files;
   }
 
   /**
@@ -1884,15 +1889,13 @@ export class Studio {
    * of `outs` is one output: which tracks (null: all) and where they are tapped. Samples are delivered first.
    */
   renderBuffers(what: RenderWhat, tailSeconds: number, outs: readonly RenderOut[], onProgress?: (p: number) => void, opts: RenderOpts = {}): Promise<Rendered> {
-    return this.offline(what, tailSeconds, onProgress, outs, (r) => r, opts);
+    return this.offline(what, tailSeconds, onProgress, outs, opts);
   }
 
-  private async offline<T>(what: RenderWhat, tailSeconds: number, onProgress: ((p: number) => void) | undefined, outs: readonly RenderOut[], finish: (r: Rendered) => T, opts: RenderOpts = {}): Promise<T> {
-    const sequence = Array.isArray(what) ? what : [];
-    const endTick = Array.isArray(what) ? 0 : (what as { endTick: number }).endTick;
-    const startTick = Array.isArray(what) ? 0 : Math.max(0, (what as { startTick?: number }).startTick ?? 0);
-    if (sequence.length === 0 && endTick <= startTick) throw new Error('nothing to export');
-    if (this.exporting || this.preparingRender) throw new Error('busy rendering');
+  private async offline(what: RenderWhat, tailSeconds: number, onProgress: ((p: number) => void) | undefined, outs: readonly RenderOut[], opts: RenderOpts): Promise<Rendered> {
+    opts.signal?.throwIfAborted();
+    const { sequence, startTick, endTick } = renderBounds(what);
+    if (this.exporting || this.preparingRender) throw new Error(RENDER_REASON);
     const only = opts.isolate ?? null;
     // A stopped module would render as silence: restart the stopped ones first (each verified). Any still not
     // running is listed in the result's `skipped`. An isolated render restarts only the ones it uses.
@@ -1909,13 +1912,14 @@ export class Studio {
       this.preparingRender = true;
       try { await this.recover([...restart]); }
       finally { this.preparingRender = false; }
+      opts.signal?.throwIfAborted();
       if (requested !== this.scheduler.project) throw new Error('the project changed during module recovery. Start the export again');
     }
     this.scheduler.stop();
     this.scheduler.panic();
     const horizonBefore = this.horizonMs;
     this.listening?.finish('An offline render interrupted listening.');
-    this.exporting = true;
+    this.reportRender(0);
     this.renderProject = opts.project ?? this.scheduler.project;
     let release = () => {};
     const done = new Promise<void>((r) => { release = r; });
@@ -1940,22 +1944,25 @@ export class Studio {
     const live = this.scheduler;
     this.mixAuto.clear();
     this.songCarry = null;
+    const stop = () => this.cancelRender();
+    opts.signal?.addEventListener('abort', stop);
     try {
       if (opts.project) {
         this.applyMix(live.project, opts.project);
         await this.syncChains();
       }
-      const out = finish(await this.renderOffline(sequence, startTick, endTick, tailSeconds, onProgress, outs, opts.onWait));
+      const out = await this.renderOffline(sequence, startTick, endTick, tailSeconds, onProgress, outs, opts.onWait);
       onProgress?.(1);
       return out;
     } finally {
+      opts.signal?.removeEventListener('abort', stop);
       this.renderScheduler = null;
       this.renderProject = null;
       this.exportSink = null;
       this.exportGains = null;
       this.mixAuto.clear();
       this.songCarry = null;
-      this.exporting = false;
+      this.reportRender(null);
       this.renderReports = null;
       this.renderOnly = null;
       this.renderAllowedMissing = null;
@@ -2161,7 +2168,10 @@ export class Studio {
       // transport running until songEnd, so an earlier transport stop is an error.
       if (!planned.playing && f < songEnd) { stoppedAt = f - base; break; }
       this.dispatch(planned);
-      if (b % 32 === 0) onProgress?.(b / blocks);
+      if (b % 32 === 0) {
+        this.reportRender(b / blocks);
+        onProgress?.(b / blocks);
+      }
       if (this.exportAbort) throw aborted('rendering');
       // Keep the devices' queues short: at most 32 blocks in flight per track. However long that takes, the render
       // goes on while blocks keep coming back; it fails only when none has for STALL_MS (a stalled module).

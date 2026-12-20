@@ -112,7 +112,8 @@ try {
   await page.locator('[data-export-hide]').click();
   await win.waitFor({ state: 'detached' });
   check('hidden, the export goes on', await ev(() => window.__wubl.studio.exporting));
-  check('hidden, the status bar shows it', /^EXPORT \d+%$/.test((await page.locator('[data-export-chip]').innerText()).trim()), await page.locator('[data-export-chip]').innerText());
+  check('hidden, the status bar shows progress and reopens the export', /^RENDERING · \d+%$/.test((await page.locator('[data-render-status]').innerText()).trim())
+    && (await page.locator('[data-export-chip]').innerText()).trim() === 'SHOW EXPORT');
   check('hidden, the header button still works', await page.locator('[data-export-open]').isEnabled());
   // Edits, an undo, SPACE, a launch and a live note while it renders.
   const during = await ev(() => {

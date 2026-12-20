@@ -45,13 +45,19 @@ function rangeFor(store: Store, o: Pick<Objective, 'range'>): Range {
 }
 
 /** Render the objective's stretch (with stems) and the stretch before it when a criterion needs contrast. */
-async function listen(store: Store, o: Pick<Objective, 'range' | 'criteria'>, label: string): Promise<{ now: Summary; before: Summary | null }> {
-  const now = summarise(await render(store, rangeFor(store, o), { label, stems: true }));
-  let before: Summary | null = null;
-  if (o.criteria.some((c) => metricById(c.probe)?.needsBefore) && o.range) {
-    const prev = precedingBars(store.project, o.range);
-    if (prev) before = summarise(await render(store, { kind: 'bars', from: prev[0], to: prev[1] }, { label: `${label} · before`, stems: false }));
+async function listen(store: Store, o: Pick<Objective, 'range' | 'criteria'>, label: string, signal?: AbortSignal): Promise<{ now: Summary; before: Summary | null }> {
+  // Both passages and the saved iteration must describe the same song while the musician keeps editing.
+  const project = store.project;
+  const epoch = store.projectEpoch;
+  async function measure(range: Range, label: string, stems: boolean) {
+    const audio = await render(store, range, { label, stems, project, signal });
+    const summary = await summarise(audio, signal);
+    if (store.projectEpoch !== epoch) throw new ToolError('The song changed while measuring this objective. Start again in the new song.');
+    return summary;
   }
+  const now = await measure(rangeFor(store, o), label, true);
+  const prev = o.range && o.criteria.some(c => metricById(c.probe)?.needsBefore) ? precedingBars(project, o.range) : null;
+  const before = prev ? await measure({ kind: 'bars', from: prev[0], to: prev[1] }, `${label} · before`, false) : null;
   return { now, before };
 }
 
@@ -74,7 +80,7 @@ export const OBJECTIVE_TOOLS: readonly AgentTool[] = [
       range: { type: 'object', properties: { section: { type: 'string' }, bars: { type: 'array', items: { type: 'integer', minimum: 1 }, minItems: 2, maxItems: 2 } }, additionalProperties: false },
       note: { type: 'string', maxLength: 600 }, judged: { type: 'object' }, choose: { type: ['string', 'integer'] }, reason: { type: 'string', maxLength: 600 },
     }, ['action']),
-    async run(store, a) {
+    async run(store, a, signal) {
       const act = oneOf(a.action, ACTIONS, 'action');
       const p = store.project;
       switch (act) {
@@ -111,7 +117,7 @@ export const OBJECTIVE_TOOLS: readonly AgentTool[] = [
           const bad = criteria.map(criterionProblem).filter((x): x is string => !!x);
           if (bad.length) throw new ToolError(bad.join('; '));
           const base = { range, criteria };
-          const { now, before } = await listen(store, base, 'baseline');
+          const { now, before } = await listen(store, base, 'baseline', signal);
           const o: Objective = {
             id: newId('obj'), goal, preserve, evaluate, max_iterations: opt(a.max_iterations, (v) => intIn(v, 1, MAX_ITERATIONS, 'max_iterations')) ?? 4,
             ...(a.patience !== undefined ? { patience: intIn(a.patience, 0, MAX_ITERATIONS, 'patience') } : {}),
@@ -137,12 +143,12 @@ export const OBJECTIVE_TOOLS: readonly AgentTool[] = [
             }
           }
           const n = o.iterations.length + 1;
-          const { now, before } = await listen(store, o, `${o.goal.slice(0, 24)} · ${n}`);
+          const { now, before } = await listen(store, o, `${o.goal.slice(0, 24)} · ${n}`, signal);
           const measures = measureCriteria(o.criteria, now, before);
           const keepNow = measureKeep(o.keep, now);
           const baseKeep = unprefixKeep(o.baseline.measures);
-          const drift = driftOf(o.keep, o.baseline.project ?? p, store.project, baseKeep, keepNow);
-          const it: Iteration = { n, at: Date.now(), note, measures, drift, ...(Object.keys(judged).length ? { judged } : {}), project: snapshot(store.project) };
+          const drift = driftOf(o.keep, o.baseline.project ?? p, p, baseKeep, keepNow);
+          const it: Iteration = { n, at: Date.now(), note, measures, drift, ...(Object.keys(judged).length ? { judged } : {}), project: snapshot(p) };
           const next: Objective = { ...o, iterations: [...o.iterations, it] };
           save(store, next, `objective iteration ${n}`);
           const left = next.max_iterations - n;
