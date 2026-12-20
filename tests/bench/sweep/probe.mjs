@@ -4,11 +4,17 @@ export function prepareStartupProbe() {
   window.__watchPlaybackStart = () => {
     const st = window.__wubl.studio, scheduler = st.scheduler, next = scheduler.next;
     const initial = st.skippedBlocks;
-    let previous, skipped = 0;
+    const requested = scheduler.frontier;
+    const clock = st.audibleFrame;
+    const pressedAt = performance.now();
+    let previous, skipped = 0, first;
     function observe(...args) {
       const plan = next.apply(this,args);
       if (plan.playing) {
-        if (previous !== undefined) skipped += Math.max(0, (plan.t0 - previous) / 512 - 1);
+        if (previous === undefined) {
+          first = { requested, scheduled:plan.t0, clock, toPlanMs:performance.now()-pressedAt };
+          if (Number.isSafeInteger(requested)) skipped += Math.max(0, (plan.t0-requested)/512);
+        } else skipped += Math.max(0, (plan.t0 - previous) / 512 - 1);
         previous = plan.t0;
       }
       return plan;
@@ -21,7 +27,7 @@ export function prepareStartupProbe() {
       delete window.__watchPlaybackStart;
       if (Number.isFinite(initial)) skipped = Math.max(skipped,st.skippedBlocks-initial);
       if (previous === undefined || !Number.isSafeInteger(skipped)) throw Error('Missing startup schedule');
-      return {previous,skipped};
+      return {previous,skipped,first};
     };
   };
 }
@@ -160,7 +166,7 @@ export function installProbe(rings) {
       const route = st.routingDiagnostics;
       if (route) for (const k of ['sinkBlocks','directBlocks','sinkErrors']) route[k] -= enabled[k];
       delete window.__wublProbe;
-      return { sinkStageRequests, reply: stats(reply), margin: stats(margin), dispatchClockMargin: stats(dispatchClockMargin),
+      return { firstPlan:startup?.first, sinkStageRequests, reply: stats(reply), margin: stats(margin), dispatchClockMargin: stats(dispatchClockMargin),
         gaps: stats(gaps), incomplete: waiting.size, drain, trackPeaks, noteOns, silentTracks,
         expectedReplies: scheduled, scheduled, skipped, events, modulesExpected: expected.size,
         moduleSends: sent, moduleReplies: delivered, missingModuleReplies: scheduled * expected.size - delivered,

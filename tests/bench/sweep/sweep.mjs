@@ -132,7 +132,6 @@ async function measure(page, pid, lock, secs, output) {
   await page.evaluate(installNativeTiming);
   const started = await page.evaluate(() => {
     const st = window.__wubl.studio;
-    window.__watchPlaybackStart();
     return { xruns: st.xruns, lost: st.lostBlocks,
       nativeLost: st.audio?.diagnostics?.lost ?? null, late: st.audio?.diagnostics?.late ?? null, dropped: st.audio?.diagnostics?.dropped ?? null };
   });
@@ -141,7 +140,7 @@ async function measure(page, pid, lock, secs, output) {
     const s = window.__wubl;
     window.__clockProof.mark('startup');
     window.__wublNativeTiming?.begin();
-    s.seek(56 * 3840); s.togglePlay();
+    s.seek(56 * 3840); window.__watchPlaybackStart(); s.togglePlay();
   });
   await page.waitForTimeout(2000); // startup settles
   const cdp = await page.context().newCDPSession(page);

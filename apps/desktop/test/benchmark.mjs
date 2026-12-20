@@ -305,14 +305,13 @@ async function trial(context,mode,round) {
     }
     const startup=await page.evaluate(()=>{
       const st=window.__wubl.studio;
-      window.__watchPlaybackStart();
       return {xruns:st.xruns,lost:st.lostBlocks,native:st.audio?.diagnostics && {...st.audio.diagnostics}};
     });
     await page.evaluate(()=>{
       const s=window.__wubl;
       window.__clockProof.mark('startup');
       window.__wublNativeTiming?.begin();
-      s.setMaster(-30); s.seek(56*3840); s.togglePlay();
+      s.setMaster(-30); s.seek(56*3840); window.__watchPlaybackStart(); s.togglePlay();
     });
     await page.waitForTimeout(5000);
     const before=sample(pid);

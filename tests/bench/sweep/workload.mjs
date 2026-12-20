@@ -193,17 +193,17 @@ try {
     await growWorkload();
     const arrangement = arrangeScenes();
     await waitForDevices(moduleCount());
-      const startupBefore = watchScheduler();
-      if (s.playing) {
-        s.togglePlay();
-        await wait(100);
-      }
-      window.__clockProof.mark('startup');
-      window.__wublNativeTiming?.begin();
+    if (s.playing) {
       s.togglePlay();
+      await wait(100);
+    }
+    window.__clockProof.mark('startup');
+    window.__wublNativeTiming?.begin();
+    const startupBefore = watchScheduler();
+    s.togglePlay();
     await wait(1800);
-      window.__clockProof.mark('steady');
-      window.__wublNativeTiming?.steady();
+    window.__clockProof.mark('steady');
+    window.__wublNativeTiming?.steady();
     return describeSetup(returnIndex, arrangement, startupBefore);
   }, { RING_TRACKS, MASTER_RING, modules });
   identity.layoutHash = await layoutHash(page);

@@ -24,6 +24,24 @@ test('counts repeated replies after a stage advances and after the block complet
   } finally {globalThis.window=previousWindow;}
 });
 
+test('counts an initial jump past the requested frame even when the mixer has no skip counter',()=>{
+  const prior=globalThis.window;
+  const scheduler={frontier:4096,next:t0=>({playing:true,t0})};
+  globalThis.window={__wubl:{studio:{scheduler,audibleFrame:1664}}};
+  try {
+    prepareStartupProbe();
+    window.__watchPlaybackStart();
+    scheduler.next(5120);
+    scheduler.next(5632);
+    const {skipped,first}=window.__finishPlaybackStart();
+    assert.equal(skipped,2);
+    assert.equal(first.requested,4096);
+    assert.equal(first.scheduled,5120);
+    assert.equal(first.clock,1664);
+    assert.ok(first.toPlanMs>=0);
+  } finally {globalThis.window=prior;}
+});
+
 test('counts gaps crossing startup and drain while freezing measured send totals',()=>{
   const previousWindow=globalThis.window;
   const next=t0=>({playing:true,t0,notes:[[]]});
