@@ -10,7 +10,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 base64 = "0.22.1"
-napplet-wasm = { git = "https://github.com/napplet/wasm.git", rev = "1a34a1c91434e5f58e9afeefe41e5d739aa6396c", features = ["font"] }
+napplet-wasm = { git = "https://github.com/napplet/wasm.git", rev = "f68a2889b443cfde2e22e3e329beb1b1edd4f2ad", features = ["font"] }
 
 [profile.release]
 lto = true

@@ -75,7 +75,7 @@ dependencies = [
 [[package]]
 name = "napplet-wasm"
 version = "0.1.0"
-source = "git+https://github.com/napplet/wasm.git?rev=1a34a1c91434e5f58e9afeefe41e5d739aa6396c#1a34a1c91434e5f58e9afeefe41e5d739aa6396c"
+source = "git+https://github.com/napplet/wasm.git?rev=f68a2889b443cfde2e22e3e329beb1b1edd4f2ad#f68a2889b443cfde2e22e3e329beb1b1edd4f2ad"
 dependencies = [
  "ciborium",
  "font8x8",

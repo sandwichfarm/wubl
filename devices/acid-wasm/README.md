@@ -12,7 +12,7 @@ pnpm devices:wasm
 node devices/acid-wasm/test/parity.mjs
 ```
 
-The [projection toolkit](https://github.com/napplet/wasm) produces `dist/app.wasm` and an unsigned local `dist/manifest.json`. The built-in registry pins the hash of the exact module bytes. The local `wubl.json` supplies the browser title and category. Use `pnpm dev:wasm` to see **acid** and **acid wasm** together in Studio.
+The [projection toolkit](https://github.com/napplet/wasm/tree/f68a2889b443cfde2e22e3e329beb1b1edd4f2ad) produces `dist/app.wasm` and an unsigned local `dist/manifest.json`. The built-in registry pins the hash of the exact module bytes. The local `wubl.json` supplies the browser title and category. Use `pnpm dev:wasm` to see **acid** and **acid wasm** together in Studio.
 
 The parity suite uses the trusted in-process test harness only for this locally built guest. It compares actual PCM buffers against the TypeScript processor without opening an audio output. The seeded stress run compares 7,200 variable blocks at 32, 44.1, 48, 88.2, 96 and 192 kHz, allowing a maximum absolute error of 0.000001. The suite also runs the shared wubl conformance checks, varies block sizes and clock origins, and tests channel turnover, gestures, animation and theme changes. The Studio integration test exercises the worker and the shell's normal routing path.
 

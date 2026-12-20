@@ -11,7 +11,7 @@
     "@kehto/shell": "0.40.0",
     "@napplet/core": "^0.45.0",
     "@napplet/nap": "^0.45.0",
-    "@napplet/wasm": "https://codeload.github.com/napplet/wasm/tar.gz/26a703edd67612b7323c8d1dca5d267fec83ea8d",
+    "@napplet/wasm": "https://codeload.github.com/napplet/wasm/tar.gz/f68a2889b443cfde2e22e3e329beb1b1edd4f2ad",
     "nostr-tools": "^2.26.1",
     "@kehto/nip": "0.8.1"
   }
