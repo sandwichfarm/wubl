@@ -2,11 +2,11 @@
 
 [What changed](decisions.md) · [Test method and commands](method.md) · [Isolated costs](isolated.md) · [Packaged desktop](../../native/benchmarks.md) · [Kehto placement](../../kehto-placement.md)
 
-The [main build](https://github.com/sandwichfarm/wubl/commit/9442e803b1b7b071d1c3c1cadf700a9481d9b35e) and [candidate application](https://github.com/sandwichfarm/wubl/commit/44bc751bca969c8eca4ae02ee7df3df18cdaba26) use the same 64-track mixer capacity. The comparisons use identical project layouts, audio settings and hardware. All playback is muted or uses a simulated output. The live quality option stays off for timing measurements.
+The [main build](https://github.com/sandwichfarm/wubl/commit/9442e803b1b7b071d1c3c1cadf700a9481d9b35e) and [candidate application](https://github.com/sandwichfarm/wubl/commit/4079d8de872c28fd04eec972f9963274429536a6) use the same 64-track mixer capacity. The comparisons use identical project layouts, audio settings and hardware. All playback is muted or uses a simulated output. The live quality option stays off for timing measurements.
 
 ## Packaged desktop at 16 modules
 
-All three matched trials on each build played cleanly from the first scheduled block. The manual horizon stayed at 40 ms. Median process CPU fell from 44.6% to 39.0% of one core. Block reply p99 fell from 2.30 to 2.10 ms. Note-to-mix time rose slightly, from 46.93 to 47.78 ms. All twelve WAV exports matched byte for byte. The [desktop measurements](../../native/benchmarks.md#matched-16-module-runs) include deadline margins, callback timing, raw data and the deliberate stall test.
+All three matched trials on each build played cleanly from the first scheduled block. The manual horizon stayed at 40 ms. Median process CPU fell from 45.15% to 39.52% of one core. The median paired reduction was 13.1%. Block reply p99 fell from 2.40 to 2.20 ms. Note-to-mix time was similar at 49.23 and 49.43 ms. All 48 strikes reached the mixer at the same offset from the latest audio clock. All twelve WAV exports matched byte for byte. The [desktop measurements](../../native/benchmarks.md#matched-16-module-runs) include deadline margins, callback timing, raw data and the deliberate stall test.
 
 An isolated 64-ring native mix took 65% less time at 48 kHz. All 105 mixer comparisons matched the sample checksum and output length. The 42 instrument and effect comparisons produced matching stereo hashes at 44.1, 48 and 96 kHz. See [CPU times and test inputs](isolated.md). These component tests cannot establish the maximum playable song size.
 

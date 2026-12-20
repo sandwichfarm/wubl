@@ -23,19 +23,21 @@ Three paired trials at normal speed measured 20 seconds of steady playback each,
 | Measurement | 9442e80 | Candidate |
 |---|---:|---:|
 | Clean from the first scheduled block | 3/3 | 3/3 |
-| Module replies received / expected, all trials | 90,160 / 90,160 | 90,192 / 90,192 |
+| Module replies received / expected, all trials | 90,128 / 90,128 | 90,096 / 90,096 |
 | XRUNs / affected seconds / late blocks | 0 / 0 / 0 | 0 / 0 / 0 |
-| Block reply p50 / p95 / p99, ms | 1.50 / 1.80 / 2.30 | 1.30 / 1.60 / 2.10 |
+| Block reply p50 / p95 / p99, ms | 1.60 / 1.90 / 2.40 | 1.40 / 1.60 / 2.20 |
 | Deadline margin p5, ms | 42.67 | 42.67 |
-| Process CPU, percent of one core | 44.6 | 39.0 |
-| Summed process RSS, MiB | 917.6 | 918.0 |
-| Callback interval maxima p99, µs | 65 | 44 |
-| Median note to mixer tap, ms | 46.93 | 47.78 |
+| Process CPU, percent of one core | 45.15 | 39.52 |
+| Summed process RSS, MiB | 922.1 | 910.9 |
+| Callback interval maxima p99, µs | 63 | 45 |
+| Median note to mixer tap, ms | 49.23 | 49.43 |
 | Live notes detected | 24/24 | 24/24 |
 
-The small increase in median note time means this fixed-lock test shows no latency gain. Every run used the same 128-frame simulated callback. The callback column describes sampled interval maxima. Cumulative over-budget counts stayed at zero during the measured playback. The slight difference in block totals comes from the actual elapsed intervals. All twelve 6,329,848-byte WAVs had SHA-256 `40174f524ad4e5844997fba872e9a626e65d0e1fd44f5221258533a91b1bb2ce`.
+The median paired CPU change was −13.1%. The table shows medians across the three trials on each build. Every one of the 48 strikes reached the mixer 2,560 frames after its latest reported clock. Subtracting the age of that clock when each key was pressed gives the estimated note time. Pooling strikes instead of taking the median of each run gives 48.03 → 50.48 ms. The median clock age changed by the same amount, from 5.30 to 2.85 ms. This fixed-lock test shows no change to the scheduling delay in frames.
 
-A separate intentional 100 ms renderer stall still starved the mixer. Under the 40 ms lock the median was 160 starved track quanta on both builds. With adaptive buffering the median fell from 168 to 136, and the horizon observed half a second later was 150 → 60 ms. These fault trials run after the capacity measurements.
+Every run used the same 128-frame simulated callback. The callback column describes sampled interval maxima. Cumulative over-budget counts stayed at zero during the measured playback. The slight difference in block totals comes from the actual elapsed intervals. All twelve 6,329,848-byte WAVs had SHA-256 `40174f524ad4e5844997fba872e9a626e65d0e1fd44f5221258533a91b1bb2ce`.
+
+A separate intentional 100 ms renderer stall still starved the mixer. Under the 40 ms lock the median rose from 152 to 168 starved track quanta. For 50 ms stalls the median fell from 32 to 13. With adaptive buffering the 100 ms stall produced a median of 160 on both versions, and the horizon observed half a second later was 150 → 50 ms. These fault trials ran after the capacity measurements.
 
 ## Original CoreAudio study
 

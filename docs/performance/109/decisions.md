@@ -9,7 +9,7 @@ Open **LOAD** in the status bar during playback. The estimate combines measured 
 - Leave **Adaptive quality** off for full requested detail. Enabling it allows a temporary one-step reduction on an instrument that advertises SKETCH, PLAY and RENDER. The governor changes one module at a time. Recovery and opt-out restore the latest requested setting, including automation. The saved project and offline renderer keep the original settings.
 - A manual horizon lock wins over automatic changes. A short lock trades less buffering for tighter deadlines. **RECALIBRATE** reruns the background measurement after a machine or power-mode change.
 
-Agents can call `playback_performance` with `check` for a report or use `project` with a module kind for an estimate. The report lists device cost by track, pressure, delivery time, margin, callback budget, routing, XRUNs and freeze blockers. The `quality`, `recalibrate` and `freeze` actions are explicit. The [tool contract](../../../apps/studio/src/agent/tools-health.ts) describes units and opt-in behavior.
+Agents can call `playback_performance` with `check` for a report or use `project` with a module kind to estimate an addition. To preview a whole chain, supply a one-based `track` instead. The **Duplicate track** menu shows the same estimate, counting unbypassed inserts and omitting frozen devices. The Poly label indicates a reference cost for at least one unmeasured module. The report lists device cost by track, pressure, delivery time, margin, callback budget, routing, XRUNs and freeze blockers. The `quality`, `recalibrate` and `freeze` actions are explicit. The [tool contract](../../../apps/studio/src/agent/tools-health.ts) describes units and opt-in behavior.
 
 ## What shipped before this comparison
 

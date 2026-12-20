@@ -5,8 +5,8 @@
     "cpu": "Apple M4 Max",
     "arch": "arm64",
     "baseline": "bfa66b9a432c7be155a49db9f69030014edd378c479d59c3f4a948022595f40a",
-    "web": "f2a8725314defce0d386aec7470a79d8065b0f36cfcc869eac372bb169a769d9",
-    "desktop": "f2a8725314defce0d386aec7470a79d8065b0f36cfcc869eac372bb169a769d9",
+    "web": "7917fdf58ac7d3640a4f8c0b381cf6b711c616b856a6896626ad26afe96ca514",
+    "desktop": "7917fdf58ac7d3640a4f8c0b381cf6b711c616b856a6896626ad26afe96ca514",
     "helper": "b67ce88b3baf0dae42b11f03820c18b27eef9ee807da9034408af20a96429e76"
   },
   "config": {
@@ -24,9 +24,9 @@
         "executable": "5a38bf6a1c4d75afb2947c35b1ae06edda8eb2f40110834dae5aa82d11793685"
       },
       "feature": {
-        "index": "f2a8725314defce0d386aec7470a79d8065b0f36cfcc869eac372bb169a769d9",
+        "index": "7917fdf58ac7d3640a4f8c0b381cf6b711c616b856a6896626ad26afe96ca514",
         "helper": "b67ce88b3baf0dae42b11f03820c18b27eef9ee807da9034408af20a96429e76",
-        "executable": "ab27f16253ad38997f20f424b6fdbf0ea3f4e7953c96fbd78b8a3ca4b7a7a14a"
+        "executable": "8fae84177034f4d293f1440db580e607f4f34eeb3e97ad6faec3a30328ebc5d2"
       }
     }
   },
@@ -37,12 +37,12 @@
       "clean": 3,
       "cleanFromStart": 3,
       "unverifiable": 0,
-      "cpuPct": 44.61725262695082,
-      "rssMiB": 917.625,
-      "replyP99Ms": 2.300000011920929,
+      "cpuPct": 45.149832113468456,
+      "rssMiB": 922.0625,
+      "replyP99Ms": 2.399999976158142,
       "marginP5Ms": 42.666666666666664,
-      "onsetMs": 46.93333329757055,
-      "callbackP99MaxMicros": 65,
+      "onsetMs": 49.2333333392938,
+      "callbackP99MaxMicros": 63,
       "callbackBuffers": [
         128
       ],
@@ -79,7 +79,7 @@
           "lost": 0
         },
         {
-          "callbacks": 1896,
+          "callbacks": 1888,
           "late": 0,
           "dropped": 0,
           "lost": 0
@@ -129,14 +129,14 @@
             "overBudgetCallbacks": 0,
             "overBudgetWindows": 0,
             "complete": true,
-            "observedMaxMicros": 58,
+            "observedMaxMicros": 414,
             "lowestBudgetMicros": 2666.6666666666665,
             "maxMicros": {
               "n": 236,
-              "p50": 16,
-              "p95": 37,
-              "p99": 49,
-              "max": 58
+              "p50": 12,
+              "p95": 26,
+              "p99": 61,
+              "max": 414
             },
             "budgetMicros": {
               "n": 236,
@@ -169,137 +169,14 @@
             "overBudgetCallbacks": 0,
             "overBudgetWindows": 0,
             "complete": true,
-            "observedMaxMicros": 795,
+            "observedMaxMicros": 141,
             "lowestBudgetMicros": 2666.6666666666665,
             "maxMicros": {
               "n": 939,
               "p50": 13,
-              "p95": 33,
-              "p99": 55,
-              "max": 795
-            },
-            "budgetMicros": {
-              "n": 939,
-              "p50": 2666.6666666666665,
-              "p95": 2666.6666666666665,
-              "p99": 2666.6666666666665,
-              "max": 2666.6666666666665
-            },
-            "maxBudgetShare": {
-              "n": 0,
-              "p50": null,
-              "p95": null,
-              "p99": null,
-              "max": null
-            },
-            "buffers": [
-              128
-            ],
-            "rates": [
-              48000
-            ],
-            "estimatedRateSamples": 0
-          },
-          "drain": {
-            "samples": 11,
-            "missing": 0,
-            "dropped": 0,
-            "resets": 0,
-            "callbacks": 88,
-            "overBudgetCallbacks": 0,
-            "overBudgetWindows": 0,
-            "complete": true,
-            "observedMaxMicros": 24,
-            "lowestBudgetMicros": 2666.6666666666665,
-            "maxMicros": {
-              "n": 11,
-              "p50": 14,
-              "p95": 24,
-              "p99": 24,
-              "max": 24
-            },
-            "budgetMicros": {
-              "n": 11,
-              "p50": 2666.6666666666665,
-              "p95": 2666.6666666666665,
-              "p99": 2666.6666666666665,
-              "max": 2666.6666666666665
-            },
-            "maxBudgetShare": {
-              "n": 0,
-              "p50": null,
-              "p95": null,
-              "p99": null,
-              "max": null
-            },
-            "buffers": [
-              128
-            ],
-            "rates": [
-              48000
-            ],
-            "estimatedRateSamples": 0
-          },
-          "note": "maxBudgetShare pairs elapsed time and budget within each callback. maxMicros is an interval maximum and buffer/rate describe the latest callback. Cumulative overBudgetCallbacks covers collapsed reports and separates phases."
-        },
-        {
-          "startup": {
-            "samples": 237,
-            "missing": 0,
-            "dropped": 0,
-            "resets": 0,
-            "callbacks": 1896,
-            "overBudgetCallbacks": 0,
-            "overBudgetWindows": 0,
-            "complete": true,
-            "observedMaxMicros": 87,
-            "lowestBudgetMicros": 2666.6666666666665,
-            "maxMicros": {
-              "n": 237,
-              "p50": 15,
-              "p95": 35,
-              "p99": 61,
-              "max": 87
-            },
-            "budgetMicros": {
-              "n": 237,
-              "p50": 2666.6666666666665,
-              "p95": 2666.6666666666665,
-              "p99": 2666.6666666666665,
-              "max": 2666.6666666666665
-            },
-            "maxBudgetShare": {
-              "n": 0,
-              "p50": null,
-              "p95": null,
-              "p99": null,
-              "max": null
-            },
-            "buffers": [
-              128
-            ],
-            "rates": [
-              48000
-            ],
-            "estimatedRateSamples": 0
-          },
-          "steady": {
-            "samples": 939,
-            "missing": 0,
-            "dropped": 0,
-            "resets": 0,
-            "callbacks": 7512,
-            "overBudgetCallbacks": 0,
-            "overBudgetWindows": 0,
-            "complete": true,
-            "observedMaxMicros": 120,
-            "lowestBudgetMicros": 2666.6666666666665,
-            "maxMicros": {
-              "n": 939,
-              "p50": 14,
-              "p95": 36,
-              "p99": 65,
-              "max": 120
+              "p95": 29,
+              "p99": 59,
+              "max": 141
             },
             "budgetMicros": {
               "n": 939,
@@ -332,14 +209,14 @@
             "overBudgetCallbacks": 0,
             "overBudgetWindows": 0,
             "complete": true,
-            "observedMaxMicros": 71,
+            "observedMaxMicros": 32,
             "lowestBudgetMicros": 2666.6666666666665,
             "maxMicros": {
               "n": 12,
-              "p50": 13,
-              "p95": 71,
-              "p99": 71,
-              "max": 71
+              "p50": 15,
+              "p95": 32,
+              "p99": 32,
+              "max": 32
             },
             "budgetMicros": {
               "n": 12,
@@ -375,14 +252,14 @@
             "overBudgetCallbacks": 0,
             "overBudgetWindows": 0,
             "complete": true,
-            "observedMaxMicros": 121,
+            "observedMaxMicros": 197,
             "lowestBudgetMicros": 2666.6666666666665,
             "maxMicros": {
               "n": 236,
-              "p50": 16,
-              "p95": 36,
-              "p99": 55,
-              "max": 121
+              "p50": 13,
+              "p95": 34,
+              "p99": 86,
+              "max": 197
             },
             "budgetMicros": {
               "n": 236,
@@ -415,14 +292,14 @@
             "overBudgetCallbacks": 0,
             "overBudgetWindows": 0,
             "complete": true,
-            "observedMaxMicros": 121,
+            "observedMaxMicros": 575,
             "lowestBudgetMicros": 2666.6666666666665,
             "maxMicros": {
               "n": 939,
               "p50": 13,
-              "p95": 36,
-              "p99": 81,
-              "max": 121
+              "p95": 40,
+              "p99": 76,
+              "max": 575
             },
             "budgetMicros": {
               "n": 939,
@@ -455,14 +332,137 @@
             "overBudgetCallbacks": 0,
             "overBudgetWindows": 0,
             "complete": true,
-            "observedMaxMicros": 22,
+            "observedMaxMicros": 84,
+            "lowestBudgetMicros": 2666.6666666666665,
+            "maxMicros": {
+              "n": 12,
+              "p50": 14,
+              "p95": 84,
+              "p99": 84,
+              "max": 84
+            },
+            "budgetMicros": {
+              "n": 12,
+              "p50": 2666.6666666666665,
+              "p95": 2666.6666666666665,
+              "p99": 2666.6666666666665,
+              "max": 2666.6666666666665
+            },
+            "maxBudgetShare": {
+              "n": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": null
+            },
+            "buffers": [
+              128
+            ],
+            "rates": [
+              48000
+            ],
+            "estimatedRateSamples": 0
+          },
+          "note": "maxBudgetShare pairs elapsed time and budget within each callback. maxMicros is an interval maximum and buffer/rate describe the latest callback. Cumulative overBudgetCallbacks covers collapsed reports and separates phases."
+        },
+        {
+          "startup": {
+            "samples": 236,
+            "missing": 0,
+            "dropped": 0,
+            "resets": 0,
+            "callbacks": 1888,
+            "overBudgetCallbacks": 0,
+            "overBudgetWindows": 0,
+            "complete": true,
+            "observedMaxMicros": 93,
+            "lowestBudgetMicros": 2666.6666666666665,
+            "maxMicros": {
+              "n": 236,
+              "p50": 12,
+              "p95": 32,
+              "p99": 44,
+              "max": 93
+            },
+            "budgetMicros": {
+              "n": 236,
+              "p50": 2666.6666666666665,
+              "p95": 2666.6666666666665,
+              "p99": 2666.6666666666665,
+              "max": 2666.6666666666665
+            },
+            "maxBudgetShare": {
+              "n": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": null
+            },
+            "buffers": [
+              128
+            ],
+            "rates": [
+              48000
+            ],
+            "estimatedRateSamples": 0
+          },
+          "steady": {
+            "samples": 938,
+            "missing": 0,
+            "dropped": 0,
+            "resets": 0,
+            "callbacks": 7504,
+            "overBudgetCallbacks": 0,
+            "overBudgetWindows": 0,
+            "complete": true,
+            "observedMaxMicros": 145,
+            "lowestBudgetMicros": 2666.6666666666665,
+            "maxMicros": {
+              "n": 938,
+              "p50": 13,
+              "p95": 36,
+              "p99": 63,
+              "max": 145
+            },
+            "budgetMicros": {
+              "n": 938,
+              "p50": 2666.6666666666665,
+              "p95": 2666.6666666666665,
+              "p99": 2666.6666666666665,
+              "max": 2666.6666666666665
+            },
+            "maxBudgetShare": {
+              "n": 0,
+              "p50": null,
+              "p95": null,
+              "p99": null,
+              "max": null
+            },
+            "buffers": [
+              128
+            ],
+            "rates": [
+              48000
+            ],
+            "estimatedRateSamples": 0
+          },
+          "drain": {
+            "samples": 12,
+            "missing": 0,
+            "dropped": 0,
+            "resets": 0,
+            "callbacks": 96,
+            "overBudgetCallbacks": 0,
+            "overBudgetWindows": 0,
+            "complete": true,
+            "observedMaxMicros": 30,
             "lowestBudgetMicros": 2666.6666666666665,
             "maxMicros": {
               "n": 12,
               "p50": 11,
-              "p95": 22,
-              "p99": 22,
-              "max": 22
+              "p95": 30,
+              "p99": 30,
+              "max": 30
             },
             "budgetMicros": {
               "n": 12,
@@ -497,12 +497,12 @@
       "clean": 3,
       "cleanFromStart": 3,
       "unverifiable": 0,
-      "cpuPct": 38.987096070116685,
-      "rssMiB": 917.984375,
-      "replyP99Ms": 2.099999964237213,
+      "cpuPct": 39.523536222482406,
+      "rssMiB": 910.859375,
+      "replyP99Ms": 2.199999988079071,
       "marginP5Ms": 42.666666666666664,
-      "onsetMs": 47.78333335121473,
-      "callbackP99MaxMicros": 44,
+      "onsetMs": 49.43333332737287,
+      "callbackP99MaxMicros": 45,
       "callbackBuffers": [
         128
       ],
@@ -616,14 +616,14 @@
             "overBudgetCallbacks": 0,
             "overBudgetWindows": 0,
             "complete": true,
-            "observedMaxMicros": 94,
+            "observedMaxMicros": 335,
             "lowestBudgetMicros": 2666.6666666666665,
             "maxMicros": {
               "n": 236,
               "p50": 9,
-              "p95": 24,
-              "p99": 47,
-              "max": 94
+              "p95": 19,
+              "p99": 54,
+              "max": 335
             },
             "budgetMicros": {
               "n": 236,
@@ -634,10 +634,10 @@
             },
             "maxBudgetShare": {
               "n": 236,
-              "p50": 0.0036562499999999998,
-              "p95": 0.0090315,
-              "p99": 0.017781375,
-              "max": 0.035609249999999995
+              "p50": 0.003437625,
+              "p95": 0.007453125,
+              "p99": 0.02042175,
+              "max": 0.12579675
             },
             "buffers": [
               128
@@ -656,14 +656,14 @@
             "overBudgetCallbacks": 0,
             "overBudgetWindows": 0,
             "complete": true,
-            "observedMaxMicros": 1186,
+            "observedMaxMicros": 323,
             "lowestBudgetMicros": 2666.6666666666665,
             "maxMicros": {
               "n": 939,
               "p50": 9,
-              "p95": 23,
-              "p99": 38,
-              "max": 1186
+              "p95": 26,
+              "p99": 55,
+              "max": 323
             },
             "budgetMicros": {
               "n": 939,
@@ -674,10 +674,10 @@
             },
             "maxBudgetShare": {
               "n": 939,
-              "p50": 0.0034687499999999996,
-              "p95": 0.008953125000000001,
-              "p99": 0.01460925,
-              "max": 0.44503125000000004
+              "p50": 0.003484125,
+              "p95": 0.010093875,
+              "p99": 0.0208125,
+              "max": 0.121468875
             },
             "buffers": [
               128
@@ -696,14 +696,14 @@
             "overBudgetCallbacks": 0,
             "overBudgetWindows": 0,
             "complete": true,
-            "observedMaxMicros": 31,
+            "observedMaxMicros": 16,
             "lowestBudgetMicros": 2666.6666666666665,
             "maxMicros": {
               "n": 12,
-              "p50": 8,
-              "p95": 31,
-              "p99": 31,
-              "max": 31
+              "p50": 9,
+              "p95": 16,
+              "p99": 16,
+              "max": 16
             },
             "budgetMicros": {
               "n": 12,
@@ -714,10 +714,10 @@
             },
             "maxBudgetShare": {
               "n": 12,
-              "p50": 0.0032655,
-              "p95": 0.011890874999999999,
-              "p99": 0.011890874999999999,
-              "max": 0.011890874999999999
+              "p50": 0.003531375,
+              "p95": 0.006,
+              "p99": 0.006,
+              "max": 0.006
             },
             "buffers": [
               128
@@ -739,14 +739,14 @@
             "overBudgetCallbacks": 0,
             "overBudgetWindows": 0,
             "complete": true,
-            "observedMaxMicros": 350,
+            "observedMaxMicros": 92,
             "lowestBudgetMicros": 2666.6666666666665,
             "maxMicros": {
               "n": 236,
-              "p50": 9,
-              "p95": 34,
-              "p99": 81,
-              "max": 350
+              "p50": 8,
+              "p95": 23,
+              "p99": 33,
+              "max": 92
             },
             "budgetMicros": {
               "n": 236,
@@ -757,10 +757,10 @@
             },
             "maxBudgetShare": {
               "n": 236,
-              "p50": 0.003640875,
-              "p95": 0.012952875,
-              "p99": 0.030515625,
-              "max": 0.131281125
+              "p50": 0.0033281250000000004,
+              "p95": 0.008702999999999999,
+              "p99": 0.012547125,
+              "max": 0.0347655
             },
             "buffers": [
               128
@@ -771,36 +771,36 @@
             "estimatedRateSamples": 0
           },
           "steady": {
-            "samples": 940,
+            "samples": 938,
             "missing": 0,
             "dropped": 0,
             "resets": 0,
-            "callbacks": 7520,
+            "callbacks": 7504,
             "overBudgetCallbacks": 0,
             "overBudgetWindows": 0,
             "complete": true,
-            "observedMaxMicros": 77,
+            "observedMaxMicros": 370,
             "lowestBudgetMicros": 2666.6666666666665,
             "maxMicros": {
-              "n": 940,
+              "n": 938,
               "p50": 9,
               "p95": 24,
-              "p99": 44,
-              "max": 77
+              "p99": 45,
+              "max": 370
             },
             "budgetMicros": {
-              "n": 940,
+              "n": 938,
               "p50": 2666.6666666666665,
               "p95": 2666.6666666666665,
               "p99": 2666.6666666666665,
               "max": 2666.6666666666665
             },
             "maxBudgetShare": {
-              "n": 940,
-              "p50": 0.003499875,
-              "p95": 0.009297,
-              "p99": 0.016531125,
-              "max": 0.028968749999999998
+              "n": 938,
+              "p50": 0.0034687499999999996,
+              "p95": 0.009250125,
+              "p99": 0.017094,
+              "max": 0.138781125
             },
             "buffers": [
               128
@@ -819,14 +819,14 @@
             "overBudgetCallbacks": 0,
             "overBudgetWindows": 0,
             "complete": true,
-            "observedMaxMicros": 36,
+            "observedMaxMicros": 558,
             "lowestBudgetMicros": 2666.6666666666665,
             "maxMicros": {
               "n": 12,
               "p50": 10,
-              "p95": 36,
-              "p99": 36,
-              "max": 36
+              "p95": 558,
+              "p99": 558,
+              "max": 558
             },
             "budgetMicros": {
               "n": 12,
@@ -837,10 +837,10 @@
             },
             "maxBudgetShare": {
               "n": 12,
-              "p50": 0.004015875,
-              "p95": 0.01359375,
-              "p99": 0.01359375,
-              "max": 0.01359375
+              "p50": 0.003890625,
+              "p95": 0.20926575,
+              "p99": 0.20926575,
+              "max": 0.20926575
             },
             "buffers": [
               128
@@ -862,14 +862,14 @@
             "overBudgetCallbacks": 0,
             "overBudgetWindows": 0,
             "complete": true,
-            "observedMaxMicros": 67,
+            "observedMaxMicros": 48,
             "lowestBudgetMicros": 2666.6666666666665,
             "maxMicros": {
               "n": 236,
               "p50": 9,
-              "p95": 24,
-              "p99": 49,
-              "max": 67
+              "p95": 19,
+              "p99": 36,
+              "max": 48
             },
             "budgetMicros": {
               "n": 236,
@@ -880,10 +880,10 @@
             },
             "maxBudgetShare": {
               "n": 236,
-              "p50": 0.00339075,
-              "p95": 0.009312375000000001,
-              "p99": 0.018593625000000003,
-              "max": 0.02532825
+              "p50": 0.003437625,
+              "p95": 0.007140375,
+              "p99": 0.013609499999999998,
+              "max": 0.01809375
             },
             "buffers": [
               128
@@ -894,36 +894,36 @@
             "estimatedRateSamples": 0
           },
           "steady": {
-            "samples": 940,
+            "samples": 938,
             "missing": 0,
             "dropped": 0,
             "resets": 0,
-            "callbacks": 7520,
+            "callbacks": 7504,
             "overBudgetCallbacks": 0,
             "overBudgetWindows": 0,
             "complete": true,
-            "observedMaxMicros": 2288,
+            "observedMaxMicros": 1191,
             "lowestBudgetMicros": 2666.6666666666665,
             "maxMicros": {
-              "n": 940,
-              "p50": 9,
-              "p95": 32,
-              "p99": 57,
-              "max": 2288
+              "n": 938,
+              "p50": 8,
+              "p95": 19,
+              "p99": 38,
+              "max": 1191
             },
             "budgetMicros": {
-              "n": 940,
+              "n": 938,
               "p50": 2666.6666666666665,
               "p95": 2666.6666666666665,
               "p99": 2666.6666666666665,
               "max": 2666.6666666666665
             },
             "maxBudgetShare": {
-              "n": 940,
-              "p50": 0.0035002500000000003,
-              "p95": 0.012172125,
-              "p99": 0.02146875,
-              "max": 0.8583596250000001
+              "n": 938,
+              "p50": 0.00335925,
+              "p95": 0.00740625,
+              "p99": 0.014500125,
+              "max": 0.44690625000000006
             },
             "buffers": [
               128
@@ -934,36 +934,36 @@
             "estimatedRateSamples": 0
           },
           "drain": {
-            "samples": 11,
+            "samples": 12,
             "missing": 0,
             "dropped": 0,
             "resets": 0,
-            "callbacks": 88,
+            "callbacks": 96,
             "overBudgetCallbacks": 0,
             "overBudgetWindows": 0,
             "complete": true,
-            "observedMaxMicros": 14,
+            "observedMaxMicros": 20,
             "lowestBudgetMicros": 2666.6666666666665,
             "maxMicros": {
-              "n": 11,
+              "n": 12,
               "p50": 8,
-              "p95": 14,
-              "p99": 14,
-              "max": 14
+              "p95": 20,
+              "p99": 20,
+              "max": 20
             },
             "budgetMicros": {
-              "n": 11,
+              "n": 12,
               "p50": 2666.6666666666665,
               "p95": 2666.6666666666665,
               "p99": 2666.6666666666665,
               "max": 2666.6666666666665
             },
             "maxBudgetShare": {
-              "n": 11,
-              "p50": 0.003359625,
-              "p95": 0.0055155000000000004,
-              "p99": 0.0055155000000000004,
-              "max": 0.0055155000000000004
+              "n": 12,
+              "p50": 0.0031875,
+              "p95": 0.007843875,
+              "p99": 0.007843875,
+              "max": 0.007843875
             },
             "buffers": [
               128
@@ -986,10 +986,10 @@
       "round": 0,
       "comparable": true,
       "exportParity": true,
-      "cpuChangePct": -11.932247175265402,
-      "rssChangePct": 0.1529545724919699,
+      "cpuChangePct": -12.084460609049932,
+      "rssChangePct": -15.930902111324377,
       "replyP99DeltaMs": -0.30000001192092896,
-      "onsetDeltaMs": -0.44999998807907104,
+      "onsetDeltaMs": 0.7000000476837158,
       "clean": [
         true,
         true
@@ -1005,10 +1005,10 @@
       "round": 1,
       "comparable": true,
       "exportParity": true,
-      "cpuChangePct": -12.618788081615923,
-      "rssChangePct": 0.039163601689143165,
+      "cpuChangePct": -13.090743845919542,
+      "rssChangePct": -0.2823855662084242,
       "replyP99DeltaMs": -0.20000004768371582,
-      "onsetDeltaMs": -1.1500000059604645,
+      "onsetDeltaMs": 2.849999964237213,
       "clean": [
         true,
         true
@@ -1024,10 +1024,10 @@
       "round": 2,
       "comparable": true,
       "exportParity": true,
-      "cpuChangePct": -9.907162627717204,
-      "rssChangePct": 31.053030979376842,
+      "cpuChangePct": -13.295943393406358,
+      "rssChangePct": -1.2150071171965025,
       "replyP99DeltaMs": -0.19999998807907104,
-      "onsetDeltaMs": 1.550000011920929,
+      "onsetDeltaMs": 0.19999998807907104,
       "clean": [
         true,
         true
