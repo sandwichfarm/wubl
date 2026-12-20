@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { summarizeDesktop, playbackClean } from './benchmark.mjs';
+import { startupClean } from './benchmark-assessment.mjs';
 import { redactDiagnostic, redactObject } from './benchmark-privacy.mjs';
 
 const timing={complete:true,samples:10,callbacks:100,overBudgetCallbacks:0,overBudgetWindows:0,observedMaxMicros:350,lowestBudgetMicros:2666,buffers:[128],rates:[48000]};
-const phase={clocks:24,minLead:2432,maxLead:2816,mismatches:0};
+const counters={depth:0,at:4000,until:3000,maskedClocks:0,quietCommands:0};
+const phase={counters,clocks:24,minLead:2432,maxLead:2816,mismatches:0};
 const clockProof={native:true,lock:40,complete:true,phases:{startup:phase,steady:phase,drain:phase}};
 const sample=(mode,round,extra={})=>({mode,round,config:{mode,executable:'a'.repeat(64),throttle:1,channel:'headless-shell',sinkWorker:false,runtimeWorker:false,profile:'',startupProfile:''},artifactIdentity:{executableHash:'a'.repeat(64),runtimeSampleFormat:'sample-v1',runtimeSampleHash:'9'.repeat(64),hashFormat:'tree-v1',buildHash:'b'.repeat(64),nativeBuildHash:'b'.repeat(64),helperHash:'c'.repeat(64),desktopHostHash:'d'.repeat(64)},layoutHash:'f'.repeat(64),version:'electron 1',info:{driver:'native'},
   dense:{clockProof,clean:true,cleanFromStart:true,cpuComplete:true,cpuPct:mode==='desktop-baseline'?40:30,rssMiB:100,reply:{n:10,p99:8},margin:{p05:4},
@@ -13,6 +15,20 @@ const sample=(mode,round,extra={})=>({mode,round,config:{mode,executable:'a'.rep
     drain:{skipped:0,xruns:0,lost:0,nativeLost:0,late:0,dropped:0},noteOns:[1],trackPeaks:[0.1],silentTracks:[],
     native:{calls:10,buffer:[128],late:0,dropped:0,lost:0,workMicros:{p99:350}}},
   live:[{ms:12}],exports:[{sha:'e'.repeat(64)},{sha:'e'.repeat(64)}],...extra});
+test('desktop assessments never infer clean playback from masked or missing counters',()=>{
+  const d=sample('desktop-feature',1).dense;
+  for(const name of ['startup','steady','drain']) {
+    for(const window of [undefined,{...counters,maskedClocks:1},{...counters,depth:1},{...counters,quietCommands:1},{...counters,at:2000}]) {
+      const phases={...clockProof.phases,[name]:{...phase,counters:window}};
+      const masked={...d,clockProof:{...clockProof,phases}};
+      assert.equal(startupClean(masked,true),name==='startup'?null:true);
+      assert.equal(playbackClean(masked,true),name==='startup'?true:null);
+      assert.equal(startupClean({...masked,startupXruns:1},true),false);
+      assert.equal(playbackClean({...masked,xruns:1},true),false);
+    }
+  }
+});
+
 const modes=['desktop-baseline','desktop-feature'];
 const summary=rows=>summarizeDesktop(rows,modes,{baseline:'a'},{throttle:1},2);
 

@@ -1,4 +1,4 @@
-import { droppedOutput, validClockProof } from '../../../tests/bench/sweep/clock-proof.mjs';
+import { droppedOutput, openCounters, validClockProof } from '../../../tests/bench/sweep/clock-proof.mjs';
 import { nativeTimingStatus } from '../../../tests/bench/sweep/native-timing.mjs';
 import { redactDiagnostic, redactObject } from './benchmark-privacy.mjs';
 
@@ -67,7 +67,7 @@ export function playbackClean(dense,native,config={}) {
   if(droppedOutput(dense.clockProof,'steady','drain')) return false;
   if(values.some(v=>Number.isFinite(v) && v>0) || route===false || timing==='dirty' || dense.silentTracks?.length || silent) return false;
   if(values.some(v=>!Number.isFinite(v) || v<0) || route===null || timing==='incomplete') return null;
-  if(!validClockProof(dense.clockProof,native,40)) return null;
+  if(!validClockProof(dense.clockProof,native,40) || !openCounters(dense.clockProof,'steady','drain')) return null;
   if(!trackEvidence(dense) || dense.streaming!==16 || !sameQuality(dense,config) || !completeReplies(dense)) return null;
   return true;
 }
@@ -78,7 +78,7 @@ export function startupClean(dense,native) {
   const timing=native ? nativePhaseStatus(dense?.nativeTiming?.startup) : 'clean';
   if(droppedOutput(dense?.clockProof,'startup')) return false;
   if(timing==='dirty' || counters.some(v=>Number.isFinite(v) && v>0)) return false;
-  if(!validClockProof(dense?.clockProof,native,40)) return null;
+  if(!validClockProof(dense?.clockProof,native,40) || !openCounters(dense?.clockProof,'startup')) return null;
   if(timing==='incomplete' || counters.some(v=>!Number.isFinite(v) || v<0) ||
     (native && !(dense?.startupNative?.callbacks>0))) return null;
   return true;
