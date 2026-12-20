@@ -221,25 +221,25 @@ export function evictSample(id: string): void { pcmCache.delete(id); }
 
 export const mb = (bytes: number) => `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
-/**
- * Decode an audio file (WAV, AIFF, FLAC, MP3, OGG: whatever the browser
- * decodes) to interleaved stereo at 48 kHz; a mono file is duplicated to both
- * channels, more than two channels keep the first two. Throws with a readable
- * message when the browser cannot decode it.
- */
-export async function decodeAudioFile(bytes: ArrayBuffer, name = 'file'): Promise<Float32Array> {
-  // decodeAudioData resamples to the context's rate and detaches its input: give it a copy.
+/** Native decoder for formats other than our own WAV. Consumes the buffer. A worker can process the channels. */
+export async function decodeChannels(bytes: ArrayBuffer, name: string, maxFrames = MAX_SAMPLE_FRAMES): Promise<Float32Array[]> {
   const ctx = new OfflineAudioContext(2, 1, SAMPLE_RATE);
   let buf: AudioBuffer;
   try {
-    buf = await ctx.decodeAudioData(bytes.slice(0));
+    buf = await ctx.decodeAudioData(bytes);
   } catch {
     throw new Error(`${name}: not an audio file this browser can decode`);
   }
   const frames = buf.length;
   if (frames > MAX_SAMPLE_FRAMES) throw new Error(`${name} is ${(frames / SAMPLE_RATE / 60).toFixed(1)} min: at most 10 min`);
-  const l = buf.getChannelData(0);
-  const r = buf.numberOfChannels > 1 ? buf.getChannelData(1) : l;
+  if (frames > maxFrames) throw new Error('Press Play to load this waveform');
+  return Array.from({ length: Math.min(2, buf.numberOfChannels) }, (_, i) => buf.getChannelData(i));
+}
+
+/** Interleaved stereo at 48 kHz. A mono file is duplicated to both channels. */
+export async function decodeAudioFile(bytes: ArrayBuffer, name = 'file'): Promise<Float32Array> {
+  const channels = await decodeChannels(bytes.slice(0), name);
+  const l = channels[0]!, r = channels[1] ?? l, frames = l.length;
   const out = new Float32Array(frames * 2);
   for (let i = 0; i < frames; i++) { out[i * 2] = l[i]!; out[i * 2 + 1] = r[i]!; }
   return out;

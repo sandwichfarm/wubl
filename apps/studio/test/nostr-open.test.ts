@@ -37,9 +37,9 @@ function sampleItem(d: string, wav: Uint8Array, pcm: Float32Array) {
 
 function fakeStore(project: Project): ClipStore & { edits: number } {
   return {
-    track: 0, project, edits: 0,
-    setClip(t, s, clip) { this.edits++; this.project = { ...this.project, tracks: this.project.tracks.map((x, j) => j === t ? { ...x, slots: x.slots.map((c, k) => k === s ? clip : c) } : x) }; },
-    edit(fn) { this.edits++; this.project = fn(this.project); },
+    track: 0, get project() { return project; }, edits: 0,
+    setClip(t, s, clip) { this.edits++; project = { ...project, tracks: project.tracks.map((x, j) => j === t ? { ...x, slots: x.slots.map((c, k) => k === s ? clip : c) } : x) }; },
+    edit(fn) { this.edits++; project = fn(project); },
     select() {},
   };
 }
@@ -142,6 +142,19 @@ describe('opening what DISCOVER found', () => {
     expect(c).toMatchObject({ name: 'Riff', lengthTicks: 3840, notes: [{ tick: 0, dur: 480, pitch: 60, vel: 0.8 }, { tick: 960, dur: 480, pitch: 64, vel: 0.5 }] });
     expect(c.id).not.toBe('c0');
     expect(r.text).toBe(`added Riff to ${store.project.tracks[0]!.name} · slot 2`);
+  });
+
+  it('keeps the preview grid on Add for an unambiguous supported meter', async () => {
+    for (const [facets, expected] of [
+      [['sig:3/4'], { beats: 3, unit: 4 }], [['sig:4/4'], undefined], [['sig:7/3'], undefined],
+      [['sig:3/4', 'sig:4/4'], undefined],
+    ] as const) {
+      const ev = alice.sign(item(alice.pk, { type: 'clip', subtype: 'notes', d: 'waltz', title: 'Waltz', facets: [...facets],
+        clip: { format: 'wubl.clip/1', ppq: 960, name: 'waltz', lengthTicks: 2880, notes: [] } }, now));
+      const store = fakeStore(emptyProject('p')), w = world([ev], []);
+      expect(await addClip(parseEvent(ev), { client: w.c, providers: w.providers, store })).toMatchObject({ ok: true });
+      expect(store.project.tracks[0]!.slots[0]!.meter).toEqual(expected);
+    }
   });
 
   it('an audio clip brings its verified sample and lands through the sampler rules, in one edit', async () => {

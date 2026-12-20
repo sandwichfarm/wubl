@@ -6,7 +6,7 @@ description: "How to find wubl items efficiently on relays: which facet maps to 
 # Discovery
 
 ::: warning Status: proposed design
-Not implemented. See the [overview](/nostr/).
+See the [overview](/nostr/). The Studio preview hints below ship today. The broader relay design remains a proposal.
 :::
 
 Relays filter on kinds, authors, time and **single-letter tags**, and on nothing else (NIP-01). Every way people look for music was therefore mapped onto one of those when the kinds were designed. This page is the map, plus the recipes a client runs.
@@ -74,6 +74,18 @@ Within one tag filter the values are OR, and across different tags they are AND 
 // 9. Text search on a NIP-50 relay
 {"kinds":[33575,33576], "search":"felt piano"}
 ```
+
+## Studio previews
+
+Studio uses the signed item's description and file list for song details. It reads a clip's verified `clip.json` for the piano roll. A reader can display the following optional hints without fetching a project or recording. Older publications remain readable without them.
+
+- **Waveform** (sample or audio clip) uses `["waveform", "<file x>", "<peaks>"]`. The second field is the file's lowercase SHA-256. The third is 192 unsigned bytes rendered as 384 lowercase hex characters. Bin `i` runs from frame `floor(i * frames / 192)` up to but excluding `floor((i + 1) * frames / 192)`. Use at least one frame per bin. Take the greatest absolute amplitude across both channels, clamp to 1, multiply by 255 and round. A hint covers the entire file. A clip reader can select its region and apply gain and reversal.
+- **Activity** (song) uses `["activity", "timeline" | "scenes", "<columns>", "<row>", ...]`. Include up to 16 populated tracks in track order. Each row has eight lowercase hex digits. Bit zero is the first column. In a timeline, set each of 32 equally spaced time bins that intersects a region. In scenes, set one bit per occupied slot through the last occupied column, up to 32. Omit empty rows.
+- Where available, `l` facets in the `wubl` namespace carry `bpm`, `sig`, `bars`, `key` and song counts (`tracks`, `clips`, `modules`, `samples`). The song's `duration` is in whole seconds. A WAV's `file` tag can give exact `frames`, `rate`, `ch` and fractional `dur`.
+
+The publisher can omit hints to fit within the event size limit. Unlisted publications keep these details private. Ignore duplicate, malformed and unrelated hints. A signature identifies the source of the picture but cannot establish that the picture matches the recording. Verify the file's size and hash, and the decoded PCM hash if supplied, before playing it.
+
+Studio generates peaks in the publisher's WAV worker. The reader's account worker prepares only the visible results and the item in the inspector. It cancels obsolete reads and caches previews by signed event ID so a replacement at the same address gets a new preview. Auto prefers a supplied waveform and falls back to local measurement. Local measurements can use a verified file already on the device. Automatic reads allow two files at a time and up to 8 MiB each of encoded and decoded audio. Larger recordings wait for Play.
 
 ## Which relays
 

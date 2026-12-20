@@ -1,9 +1,15 @@
 <script lang="ts">
-  import { onDestroy, onMount, untrack } from 'svelte';
+  import { onDestroy, onMount, tick, untrack } from 'svelte';
   import type { DeviceRef } from '@wubl/engine';
+  import type { WaveformSource } from '@wubl/nostr';
   import type { Store } from '../state.svelte.ts';
   import { DiscoverModel, closeDiscover } from '../nostr/discover.svelte.ts';
-  import { account, openSignIn } from '../nostr/account.svelte.ts';
+  import { account, openSignIn, setWaveformSource, waveformSource } from '../nostr/account.svelte.ts';
+  import { Audition } from '../nostr/audition.svelte.ts';
+  import { hasPreview, playable, PreviewWindow, ROW, visibleRows } from '../nostr/preview-window.ts';
+  import { drawable, songFiles, summary } from './discover-preview.ts';
+  import DiscoverChart from './DiscoverChart.svelte';
+  import DiscoverPreview from './DiscoverPreview.svelte';
   import type { KindFilter, Source } from '../nostr/discover.ts';
   import { ago, clampParams, comingSoon, coordinateOfKind, nestPack } from '../nostr/discover-ui.ts';
   import type { MemberView, PresetUse, RowView } from '../nostr/social.ts';
@@ -14,6 +20,14 @@
   let { store }: { store: Store } = $props();
 
   const m = new DiscoverModel();
+  const previews = new PreviewWindow();
+  const audition = untrack(() => new Audition(store, m, previews));
+  const waveforms = $derived(waveformSource());
+  let settingsError = $state(false);
+  function changeSource(select: HTMLSelectElement) {
+    settingsError = !setWaveformSource(select.value as WaveformSource);
+    if (settingsError) select.value = waveforms;
+  }
   let root: HTMLDivElement;
   let search: HTMLInputElement;
   let adding = $state<string | null>(null);
@@ -72,6 +86,7 @@
   /** LOAD by address: it fetches, checks the signature and every file hash, then mounts it through the host. */
   async function loadModule(address: string) {
     if (busy) return;
+    audition.stop();
     busy = true;
     note = { text: 'checking · fetching · verifying signature and file hashes', ok: true };
     try {
@@ -80,6 +95,7 @@
     } finally { busy = false; }
   }
   function previewIt() {
+    audition.stop();
     const d = loadedHere[0];
     if (!d) return;
     const t = preview(store, d.kind);
@@ -109,6 +125,7 @@
   async function openIt(key: string, kind: number) {
     const session = m.session;
     if (busy || !session) return;
+    audition.stop();
     busy = true;
     note = { text: 'checking · fetching · verifying file hashes', ok: true };
     try {
@@ -160,11 +177,29 @@
   const selfPresetHas = $derived(presetInstances(selfPreset?.use).length > 0);
 
   // ---- the list: only the rows in view (and a few around them) are in the page ------------------------
-  const ROW = 50, AROUND = 8;
+  const AROUND = 8;
   let list = $state<HTMLDivElement>();
-  let scrolled = $state(0), height = $state(600);
+  let inspector = $state<HTMLElement>();
+  let scrolled = $state(0), height = $state(0), hidden = $state(document.hidden);
   const from = $derived(Math.max(0, Math.min(Math.floor(scrolled / ROW), view.rows.length) - AROUND));
   const inView = $derived(view.rows.slice(from, from + Math.ceil(height / ROW) + 2 * AROUND));
+  const visible = $derived(hidden ? [] : visibleRows(view.rows, scrolled, height));
+  const onScreen = $derived(new Set(visible.map(r => r.revision)));
+  $effect(() => {
+    // The inspector remains visible when its row scrolls away. Never request the virtual list's overscan.
+    const session = m.session, source = waveforms;
+    const rows = row && !hidden && height > 0 && !onScreen.has(row.revision) ? [row, ...visible] : visible;
+    untrack(() => previews.update(session, source, rows));
+  });
+  const revision = $derived(row?.revision);
+  $effect(() => {
+    const id = revision;
+    untrack(() => {
+      if (audition.revision !== id) audition.stop();
+      inspector?.scrollTo(0, 0);
+      if (!busy) note = null;
+    });
+  });
   function reveal() {
     const y = m.index * ROW;
     if (!list || y < 0) return;
@@ -181,22 +216,36 @@
     const typing = e.target instanceof HTMLInputElement;
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (adding) { adding = null; return; } closeDiscover(); return; }
     if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'd') { e.preventDefault(); e.stopPropagation(); closeDiscover(); return; }
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); m.move(e.key === 'ArrowDown' ? 1 : -1); reveal(); return; }
+    if (e.target instanceof HTMLSelectElement || (e.target instanceof HTMLInputElement && e.target.type === 'range')) { e.stopPropagation(); return; }
     // Enter adds only from the list (a row or the window itself), never from a focused button.
     const onRow = e.target === root || (e.target instanceof HTMLElement && e.target.hasAttribute('data-nostr-discover-row'));
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault(); e.stopPropagation();
+      m.move(e.key === 'ArrowDown' ? 1 : -1);
+      reveal();
+      if (!typing) void tick().then(() => list?.querySelector<HTMLButtonElement>('.row.sel')?.focus({ preventScroll: true }));
+      return;
+    }
+    if (e.code === 'Space' && onRow && row && playable(row)) {
+      e.preventDefault(); e.stopPropagation();
+      if (!e.repeat) void audition.toggle(row);
+      return;
+    }
     if (e.key === 'Enter' && onRow) { e.preventDefault(); e.stopPropagation(); void add(); return; }
     if (e.key === '/' && !typing) { e.preventDefault(); e.stopPropagation(); search?.focus(); return; }
     // Keep studio keys (SPACE, Q W E R, piano keys) out of the studio while this window has focus.
     e.stopPropagation();
   }
 
-  onMount(() => { root?.focus(); void m.connect(); });
+  onMount(() => { root?.focus(); });
   // A sign-in (or sign-out) while the window is open reconnects with that account.
-  $effect(() => { account.pubkey; untrack(() => { if (m.ready) void m.connect(); }); });
-  onDestroy(() => { stopOpen?.abort(); m.close(); });
+  $effect(() => { account.pubkey; untrack(() => { void m.connect(); }); });
+  onDestroy(() => { stopOpen?.abort(); audition.close(); previews.clear(); m.close(); });
 
   const p = $derived(view.progress);
 </script>
+
+<svelte:document onvisibilitychange={() => { hidden = document.hidden; if (hidden) audition.stop(); }} />
 
 <div class="discover" role="dialog" aria-label="Discover" tabindex="-1" bind:this={root} onkeydown={onkey} onkeyup={(e) => e.stopPropagation()} data-nostr-discover data-source={m.source}>
   <div class="bar">
@@ -206,9 +255,9 @@
         <button role="tab" aria-selected={m.source === s.id} class:on={m.source === s.id} onclick={() => m.setSource(s.id)} data-nostr-discover-source={s.id}>{s.label}</button>
       {/each}
     </div>
-    <label class="search"><span class="sr">Search</span><input bind:this={search} value={m.text} oninput={(e) => m.setText(e.currentTarget.value)} placeholder="search modules, presets, songs, samples" data-nostr-discover-search /></label>
+    <label class="search"><span class="sr">Search</span><input bind:this={search} value={m.text} oninput={(e) => m.setText(e.currentTarget.value)} placeholder="Search Discover" data-nostr-discover-search /></label>
     <span class="prog" data-nostr-discover-progress data-people={p.people} data-reached={p.reached} data-relays={p.relays} data-answered={p.answered} data-slow={p.slow} data-done={p.done}>
-      {#if p.people}<b>{p.reached}</b> OF {p.people} PEOPLE ·{' '}{/if}{p.relays} RELAYS · {p.answered} ANSWERED{#if p.slow}{' '}· {p.slow} SLOW{/if}
+      {#if p.people}<b>{p.reached}</b> OF {p.people} {p.people === 1 ? 'PERSON' : 'PEOPLE'} ·{' '}{/if}{p.relays} {p.relays === 1 ? 'RELAY' : 'RELAYS'} · {p.answered} ANSWERED{#if p.slow}{' '}· {p.slow} SLOW{/if}
     </span>
     <span class="dot" class:busy={!p.done} title={p.done ? 'everyone within reach has been read' : 'still going through relays, a group at a time'}></span>
     <button class="x" aria-label="Close" onclick={closeDiscover}>✕</button>
@@ -234,6 +283,20 @@
           {/each}
         </div>
       </div>
+      <div class="col how">
+        <label class="lb" for="waveforms">Waveforms</label>
+        <select id="waveforms" data-discover-waveforms value={waveforms} onchange={e => changeSource(e.currentTarget)} aria-describedby="waveform-mode">
+          <option value="auto">Auto</option>
+          <option value="publisher">Publisher only</option>
+          <option value="local">Local only</option>
+        </select>
+        <span id="waveform-mode">
+          {#if waveforms === 'auto'}Use the publisher’s waveform when available. Otherwise, fetch the audio to draw it locally.
+          {:else if waveforms === 'local'}Fetch audio for visible results and draw waveforms from the verified files.
+          {:else}Only show waveforms supplied by publishers. Audio loads when you press Play.{/if}
+        </span>
+        {#if settingsError}<span role="alert">Couldn’t save this setting. Try again.</span>{/if}
+      </div>
       <div class="col how"><span class="lb">How {m.source === 'global' ? 'GLOBAL' : 'FOLLOWS'} works</span>
         {#if m.source === 'global'}Reads the wubl relay set. Signed in, also your own relays, your follows' and their follows'.
         {:else}Reads your follow list, then each person's own write relays (their outbox, kind 10002), a group at a time until everyone is read. +THEIR FOLLOWS widens to two hops, ranked by how many of your follows follow them.{/if}
@@ -241,8 +304,8 @@
     </aside>
 
     <div class="list">
-      <div class="head"><span></span><span>ITEM</span><span>BY</span><span>TRUST</span><span>WHEN</span></div>
-      <div class="rows" role="listbox" aria-label="Results" bind:this={list} bind:clientHeight={height} onscroll={() => { scrolled = list?.scrollTop ?? 0; }} data-count={view.rows.length}>
+      <div class="head"><span></span><span>ITEM</span><span>PREVIEW</span><span>BY</span><span>TRUST</span><span>WHEN</span></div>
+      <div class="rows" role="list" aria-label="Results" bind:this={list} bind:clientHeight={height} onscroll={() => { scrolled = list?.scrollTop ?? 0; }} data-count={view.rows.length}>
         {#if view.needsAccount}
           <div class="empty" data-nostr-discover-needs-account>
             <b>FOLLOWS needs to know who you are.</b>
@@ -254,32 +317,71 @@
         {:else if !view.rows.length}
           <div class="empty" data-nostr-discover-empty>{p.done ? (m.source !== 'global' && !p.people ? 'You follow no one yet. Try GLOBAL.' : 'Nothing here yet.') : 'Asking relays…'}</div>
         {/if}
-        <div class="all" style:height={`${view.rows.length * ROW}px`} style:padding-top={`${from * ROW}px`}>
+        <div class="all" style:--row={ROW + 'px'} style:height={`${view.rows.length * ROW}px`} style:padding-top={`${from * ROW}px`}>
         {#each inView as r, i (r.key)}
           {@const g = glyph(r)}
-          <button class="row" class:sel={r.key === m.selected} role="option" aria-setsize={view.rows.length} aria-posinset={from + i + 1} aria-selected={r.key === m.selected} onclick={() => m.select(r.key)} ondblclick={() => void add()}
-            data-nostr-discover-row={r.key} data-kind={r.group} data-trust={r.trust.kind}>
-            <span class="g" style:background={g.c}>{g.g}</span>
-            <span class="it"><b>{r.title}</b><span class="sub">{r.subtitle}</span></span>
-            <span class="by"><Avatar picture={r.picture} label={r.author} /><span class="byn">{r.author}</span></span>
-            <span class="tr" style:color={TRUST_COLOR[r.trust.kind]}>{r.trust.text}</span>
-            <span class="when">{ago(r.createdAt)}</span>
-          </button>
+          {@const active = audition.revision === r.revision}
+          {@const selected = r.key === m.selected}
+          {@const thumb = onScreen.has(r.revision) ? previews.values.get(r.revision) : undefined}
+          <div class="result" role="listitem" aria-setsize={view.rows.length} aria-posinset={from + i + 1} style:--accent={g.c}>
+            <button class="row" class:sel={selected} tabindex={selected ? 0 : -1} aria-current={selected} aria-keyshortcuts={playable(r) ? 'Space' : undefined}
+              onclick={() => m.select(r.key)} ondblclick={() => void add()}
+              data-nostr-discover-row={r.key} data-kind={r.group} data-trust={r.trust.kind}>
+              {#if playable(r)}<span></span>{:else}<span class="g">{g.g}</span>{/if}
+              <span class="it"><b>{r.title}</b><span class="sub">
+                {#each summary(r, thumb) as field, index}<span>{index ? ' · ' : ''}{field}</span>{/each}
+              </span></span>
+              <span class="thumb" data-discover-visual={thumb ? r.key : undefined} data-source={thumb?.kind === 'audio' ? thumb.source : undefined}>
+                {#if thumb && thumb.kind !== 'error' && drawable(thumb)}
+                  <DiscoverChart data={thumb} color={g.c} position={active && audition.playing ? audition.progress : undefined} />
+                {:else if thumb?.kind === 'song'}
+                  <span>{songFiles(thumb)}</span>
+                {:else if thumb?.kind === 'notes'}No notes
+                {:else if thumb?.kind === 'audio'}<span title={thumb.reason}>{waveforms === 'publisher' ? 'No waveform' : 'Play to load'}</span>
+                {:else if thumb?.kind === 'error'}<span title={thumb.message}>Unavailable</span>
+                {:else if hasPreview(r)}…{/if}
+              </span>
+              <span class="by"><Avatar picture={r.picture} label={r.author} /><span class="byn">{r.author}</span></span>
+              <span class="tr" style:color={TRUST_COLOR[r.trust.kind]}>{r.trust.text}</span>
+              <span class="when">{ago(r.createdAt)}</span>
+            </button>
+            {#if playable(r)}
+              {@const action = active ? (audition.playing ? 'Stop' : 'Cancel') : 'Play'}
+              <button class="g listen" class:active tabindex={selected ? 0 : -1} aria-label={action + ' ' + r.title}
+                title={action + ' ' + r.title + ' · Space'} onclick={() => void audition.toggle(r)}
+                data-discover-play={r.key} data-playing={active && audition.playing}>
+                {#if active && !audition.playing}…{:else}
+                  <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
+                    {#if active}<rect x="2" y="2" width="10" height="10" rx="1" />{:else}<path d="M3 1 13 7 3 13Z"/>{/if}
+                  </svg>
+                {/if}
+              </button>
+            {/if}
+          </div>
         {/each}
         </div>
       </div>
     </div>
 
-    <section class="detail" data-nostr-discover-detail={row?.key ?? ''}>
+    <section class="detail" bind:this={inspector} data-nostr-discover-detail={row?.key ?? ''}>
       {#if row}
         {@const g = glyph(row)}
-        <div class="dh"><span class="big" style:background={g.c}>{g.g}</span><span class="dt"><b>{row.title}</b><span class="meta">{row.subtitle.split(' · ')[0]?.toUpperCase()}{#if detail?.license} · {detail?.license}{/if}{#if detail?.protocol} · protocol {detail?.protocol}{/if}</span></span></div>
+        <div class="dh">
+          <span class="big" style:background={g.c}>{g.g}</span>
+          <span class="dt"><b>{row.title}</b><span class="meta">{[row.subtitle.split(' · ')[0]?.toUpperCase(), playable(row) && row.subtype?.toUpperCase(),
+            detail?.license, detail?.protocol && 'protocol ' + detail.protocol].filter(Boolean).join(' · ')}</span></span>
+        </div>
+        {#if hasPreview(row)}
+          {#key row.revision}
+            <DiscoverPreview {row} {audition} data={previews.values.get(row.revision)} color={g.c} bpm={store.project.bpm} />
+          {/key}
+        {/if}
         {#if detail?.description}<p class="desc">{detail?.description}</p>{/if}
         <div class="facts">
-          <div><span>BY</span><b class="byline"><Avatar picture={row.picture} label={row.author} size={20} />{row.author}{#if row.author !== 'you' && !row.author.startsWith('anon')} · {row.pubkey.slice(0, 8)}…{/if}</b></div>
+          <div><span>BY</span><b class="byline"><Avatar picture={row.picture} label={row.author} size={20} />{row.author}{row.author !== 'you' && !row.author.startsWith('anon') ? ' · ' + row.pubkey.slice(0, 8) + '…' : ''}</b></div>
           <div data-nostr-discover-trust={row.trust.kind}><span>YOU</span><b style:color={TRUST_COLOR[row.trust.kind]}>{row.trust.kind === 'you' ? 'PUBLISHED THIS' : row.trust.kind === 'followed' ? 'FOLLOW THEM' : row.trust.kind === 'hops' ? row.trust.text : "DON'T KNOW THEM"}</b></div>
           {#if detail && detail.usedBy}<div><span>ALSO USED BY</span><b>{detail.usedBy} {detail.usedBy === 1 ? 'person' : 'people'} you follow</b></div>{/if}
-          <div data-nostr-discover-found={detail?.foundOn ?? 0} data-of={detail?.ofRelays ?? 0}><span>FOUND ON</span><b>{!detail ? '…' : detail.ofRelays ? `${detail.foundOn} of their ${detail.ofRelays} relays` : `${detail.foundOn} relay${detail.foundOn === 1 ? '' : 's'}${detail.checked ? '' : '…'}`}</b></div>
+          <div data-nostr-discover-found={detail?.foundOn ?? 0} data-of={detail?.ofRelays ?? 0}><span>FOUND ON</span><b>{!detail ? '…' : detail.ofRelays === 1 && detail.foundOn === 1 ? 'their only relay' : detail.ofRelays ? `${detail.foundOn} of their ${detail.ofRelays} relay${detail.ofRelays === 1 ? '' : 's'}` : `${detail.foundOn} relay${detail.foundOn === 1 ? '' : 's'}${detail.checked ? '' : '…'}`}</b></div>
           <div data-nostr-discover-reports={detail?.reports ?? 0}><span>REPORTS</span><b style:color={detail?.reports ? 'var(--pink)' : undefined}>{!detail ? '…' : detail.reports ? `${detail.reports} from people you trust` : 'none from people you trust'}</b></div>
         </div>
 
@@ -347,7 +449,7 @@
             {/each}
           </div>
         {/if}
-        <p class="fine">Loading still verifies the author's signature and every file hash, as LOAD does today. Discovery only finds; it grants nothing.</p>
+        <p class="fine">{#if playable(row)}↑ ↓ Select · Space Play / Stop · Esc Close<br />Previews leave your song and library unchanged.{:else}Loading verifies the author's signature and every file hash. Discovery grants no permissions.{/if}</p>
       {:else}
         <p class="fine">Pick an item to see who made it and who trusts it.</p>
       {/if}
@@ -363,7 +465,7 @@
   .seg { display: flex; margin-left: 16px; border: 1px solid var(--line2); border-radius: 3px; overflow: hidden; }
   .seg button { height: 26px; padding: 0 12px; border: 0; background: none; color: #b4b4be; font: 800 10px var(--mono); cursor: pointer; }
   .seg button.on { background: var(--text); color: var(--ground); }
-  .search { flex: 1; max-width: 420px; display: flex; }
+  .search { flex: 1; min-width: 0; max-width: 420px; display: flex; }
   .sr { position: absolute; left: -9999px; }
   .search input { flex: 1; height: 26px; box-sizing: border-box; background: var(--ground); border: 1px solid var(--line2); border-radius: 3px; color: var(--text); font: 12px var(--mono); padding: 0 8px; }
   .prog { margin-left: auto; font-size: 10px; color: var(--muted); white-space: nowrap; }
@@ -372,7 +474,7 @@
   .dot.busy { background: var(--blue); }
   .x { background: none; border: 0; color: var(--muted); font-size: 14px; cursor: pointer; }
   .x:hover { color: var(--text); }
-  .grid { flex: 1; min-height: 0; display: grid; grid-template-columns: 220px minmax(0, 1fr) 400px; }
+  .grid { flex: 1; min-height: 0; display: grid; grid-template-columns: clamp(180px, 14.5vw, 220px) minmax(0, 1fr) clamp(340px, 27vw, 400px); }
   .side { background: var(--panel); border-right: 1px solid var(--line); padding: 14px; display: flex; flex-direction: column; gap: 16px; font-family: var(--mono); overflow: auto; }
   .col { display: flex; flex-direction: column; gap: 6px; }
   .lb { font: 600 10px var(--mono); letter-spacing: 0.12em; color: var(--muted); text-transform: uppercase; }
@@ -384,22 +486,31 @@
   .chip.on { border-color: var(--blue); color: #7da0ff; }
   .chipin { width: 70px; padding: 2px 5px; border: 1px solid var(--blue); border-radius: 2px; background: var(--ground); color: var(--text); font: 10px var(--mono); }
   .how { font-size: 10px; color: var(--muted); line-height: 1.5; }
-  .list { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-  .head, .row { display: grid; grid-template-columns: 30px minmax(0, 1fr) 150px 130px 90px; gap: 10px; align-items: center; padding: 0 14px; }
+  .how select { height: 28px; padding: 0 6px; background: var(--card); color: var(--text); border: 1px solid var(--line2); border-radius: 3px; font: 700 11px var(--mono); cursor: pointer; }
+  .how select:focus-visible { outline: 2px solid var(--orange); }
+  .how [role="alert"] { color: var(--pink); }
+  .list { display: flex; flex-direction: column; min-width: 0; min-height: 0; --pad: 14px; container-type: inline-size; }
+  .head, .row { display: grid; grid-template-columns: 30px minmax(0, 1fr) clamp(130px, 24cqw, 360px) clamp(104px, 15cqw, 170px) clamp(90px, 12cqw, 130px) clamp(66px, 8cqw, 90px); gap: 12px; align-items: center; padding: 0 var(--pad); }
   .head { padding-top: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font: 9px var(--mono); letter-spacing: 0.12em; color: var(--muted); }
   .rows { flex: 1; overflow: auto; overflow-anchor: none; }
   .all { box-sizing: border-box; overflow: hidden; }
-  .row { width: 100%; height: 50px; border: 0; border-bottom: 1px solid #17171c; background: transparent; color: var(--text); text-align: left; cursor: pointer; font-family: var(--sans); }
-  .row:hover { background: #121216; }
+  .result { position: relative; }
+  .row { width: 100%; height: var(--row); border: 0; border-bottom: 1px solid #1b1b20; background: transparent; color: var(--text); text-align: left; cursor: pointer; font-family: var(--sans); }
+  .row:focus-visible { outline-offset: -2px; }
+  .result:hover .row:not(.sel) { background: #121216; }
   .row.sel { background: var(--card); box-shadow: inset 2px 0 0 var(--orange); }
-  .g { width: 24px; height: 24px; border-radius: 3px; color: var(--ground); font: 800 9px var(--mono); display: flex; align-items: center; justify-content: center; }
+  .thumb { height: 32px; min-width: 0; display: flex; align-items: center; font: 10px var(--mono); color: var(--muted); margin-right: 14px; }
+  .g { width: 28px; height: 28px; border-radius: 3px; background: var(--accent); color: var(--ground); font: 800 10px var(--mono); display: flex; align-items: center; justify-content: center; }
+  .listen { position: absolute; left: var(--pad); top: calc(50% - 14px); border: 0; padding: 0; }
+  .listen:hover, .listen.active { background: var(--text); }
   .it { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .it b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sub { font: 10px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sub { display: flex; flex-wrap: wrap; height: 14px; font: 10px/14px var(--mono); color: var(--muted); overflow: hidden; }
+  .sub span { flex: none; max-width: 100%; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
   .by { font-size: 12px; color: #c9c9d2; display: flex; align-items: center; gap: 6px; min-width: 0; }
   .byn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .byline { display: inline-flex; align-items: center; gap: 6px; }
-  .tr, .when { font: 10px var(--mono); }
+  .tr, .when { font: 10px var(--mono); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .when { color: var(--muted); }
   .empty { padding: 28px 18px; display: flex; flex-direction: column; gap: 8px; font: 12px/1.5 var(--sans); color: var(--soft); }
   .empty b { color: var(--text); font-size: 14px; }
@@ -431,5 +542,16 @@
   .nest b { font-size: 16px; }
   .nest .pri { align-self: stretch; }
   .fine { margin: auto 0 0; font: 10px/1.5 var(--mono); color: var(--muted); }
-  @media (max-width: 1299px) { .grid { grid-template-columns: 180px minmax(0, 1fr) 340px; } .head, .row { grid-template-columns: 30px minmax(0, 1fr) 110px 110px 70px; } }
+  @container (max-width: 780px) {
+    .head, .row { grid-template-columns: 28px minmax(0, 1fr) 22cqw 14cqw 86px 62px; gap: 8px; }
+    .thumb { margin-right: 6px; }
+    .tr, .when { font-size: 9px; }
+  }
+  @media (max-width: 1299px) {
+    .list { --pad: 10px; }
+    .side, .detail { padding: 12px; gap: 12px; }
+    .bar { gap: 8px; }
+    .seg { margin-left: 4px; }
+    .search input { min-width: 0; }
+  }
 </style>
