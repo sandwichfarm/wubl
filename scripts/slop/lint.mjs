@@ -22,7 +22,8 @@ export function toFinding(file, { ruleId, message: text, line }) {
   if (MEASURES[rule] && !measured) throw new Error(`slop gate: cannot read the size in "${message}" (${rule})`);
   return {
     file, line, rule, message,
-    key: `${rule}:${measured ? message.replace(/\d+/g, '#') : message}`,
+    // A size is compared by rule alone: renaming a long function does not make it new.
+    key: measured ? rule : `${rule}:${message}`,
     value: measured ? Number(measured[1]) : 1,
   };
 }

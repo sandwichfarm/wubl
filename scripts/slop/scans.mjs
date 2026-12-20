@@ -39,25 +39,33 @@ export function findClones(changes) {
   }
 }
 
+const isExported = (name) => new RegExp(`export\\b[^;\\n]*(?<![\\w$])${RegExp.escape(name)}(?![\\w$])`);
+const isListed = (name) => new RegExp(`"${RegExp.escape(name)}"\\s*:`);
+
+/** What knip reports, how to say it, and how to find it in the old file. */
 const DEAD = {
-  exports: (name) => `Nothing imports "${name}". Delete it, or drop the export.`,
-  types: (name) => `Nothing imports the type "${name}". Delete it, or drop the export.`,
-  dependencies: (name) => `Nothing uses the dependency "${name}". Remove it.`,
-  devDependencies: (name) => `Nothing uses the dependency "${name}". Remove it.`,
+  exports: { say: (name) => `Nothing imports "${name}". Delete it, or drop the export.`, existed: isExported },
+  types: { say: (name) => `Nothing imports the type "${name}". Delete it, or drop the export.`, existed: isExported },
+  dependencies: { say: (name) => `Nothing uses the dependency "${name}". Remove it.`, existed: isListed },
+  devDependencies: { say: (name) => `Nothing uses the dependency "${name}". Remove it.`, existed: isListed },
 };
 
-/** Unused exports and dependencies on added lines, and new source files nothing imports. */
+function deadNames(issue, change) {
+  const before = change.before() ?? '';
+  return Object.entries(DEAD).flatMap(([kind, { say, existed }]) => (issue[kind] ?? [])
+    .filter(({ name, line }) => change.added.has(line) && !existed(name).test(before))
+    .map(({ name, line }) => ({ file: issue.file, line, rule: 'dead-code', message: say(name) })));
+}
+
+/** Unused exports and dependencies this change introduces, and new source files nothing imports. */
 export function newDeadCode(issues, changes) {
-  const added = addedIn(changes);
-  const fresh = new Set(changes.filter(({ status }) => status === 'A').map(({ path }) => path));
+  const changed = new Map(changes.map((change) => [change.path, change]));
   return issues.flatMap((issue) => {
-    const { file } = issue;
-    if (issue.files?.length) {
-      return fresh.has(file) && /\/src\//.test(file) ? [{ file, line: 1, rule: 'dead-code', message: 'Nothing imports this file. Wire it in or delete it.' }] : [];
-    }
-    return Object.entries(DEAD).flatMap(([kind, describe]) => (issue[kind] ?? [])
-      .filter(({ line }) => added.get(file)?.has(line))
-      .map(({ name, line }) => ({ file, line, rule: 'dead-code', message: describe(name) })));
+    const change = changed.get(issue.file);
+    if (!change) return [];
+    if (!issue.files?.length) return deadNames(issue, change);
+    return change.status === 'A' && /\/src\//.test(issue.file)
+      ? [{ file: issue.file, line: 1, rule: 'dead-code', message: 'Nothing imports this file. Wire it in or delete it.' }] : [];
   });
 }
 

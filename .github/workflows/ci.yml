@@ -36,7 +36,7 @@ jobs:
         # A branch cut before the gate existed is told, not failed, until it merges main.
         run: |
           if git cat-file -e HEAD^2:scripts/slop/gate.mjs 2>/dev/null; then report=; else report=--report; fi
-          pnpm slop --committed --base HEAD^1 $report
+          node scripts/slop/gate.mjs --committed --base HEAD^1 $report
 
   test:
     runs-on: ubuntu-latest

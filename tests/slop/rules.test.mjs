@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { styleFindings, vagueNames } from '../../scripts/slop/design.mjs';
-import { lintChanges } from '../../scripts/slop/lint.mjs';
+import { lintChanges, toFinding } from '../../scripts/slop/lint.mjs';
 import { newProblems } from '../../scripts/slop/ratchet.mjs';
 import { newClones, newDeadCode } from '../../scripts/slop/scans.mjs';
 
@@ -74,13 +74,32 @@ test('file names must say something', () => {
 });
 
 const span = (name, start) => ({ name, start, end: start + 11 });
-const written = (path, from, to) => ({ status: 'M', path, added: new Set(Array.from({ length: to - from + 1 }, (_, i) => from + i)) });
+const written = (path, from, to) => ({ status: 'M', path, before: () => null, added: new Set(Array.from({ length: to - from + 1 }, (_, i) => from + i)) });
 
 test('a clone counts only when this change wrote it', () => {
   const clone = [{ firstFile: span('a.ts', 1), secondFile: span('b.ts', 20), lines: 12 }];
   assert.equal(newClones(clone, [written('b.ts', 20, 31)])[0].file, 'b.ts');
   assert.equal(newClones(clone, [written('a.ts', 1, 12)])[0].file, 'a.ts');
   assert.deepEqual(newClones(clone, [written('b.ts', 22, 23)]), []);
+});
+
+test('renaming a tangled function, or making it async, is not new debt', () => {
+  const tangled = (name, size) => [toFinding('a.ts', { ruleId: 'complexity', line: 1, message: `${name} has a complexity of ${size}. Maximum allowed is 20.` })];
+  const change = (after) => newProblems([{ before: tangled("Function 'mix'", 30), after, added: new Set() }]);
+  assert.deepEqual(change(tangled("Function 'blend'", 30)), []);
+  assert.deepEqual(change(tangled("Async function 'mix'", 30)), []);
+  assert.equal(change(tangled("Function 'mix'", 31))[0].was, 30);
+});
+
+test('touching something already unused is not new debt', () => {
+  const issues = [
+    { file: 'p/package.json', dependencies: [{ name: '@kehto/runtime', line: 4 }] },
+    { file: 'p/src/a.ts', exports: [{ name: 'LIMIT', line: 2 }] },
+  ];
+  const before = { 'p/package.json': '{ "dependencies": { "@kehto/runtime": "0.33.0" } }', 'p/src/a.ts': 'export const LIMIT = 1;' };
+  const touched = (old) => Object.keys(before).map((path) => ({ ...written(path, 1, 9), before: () => old[path] }));
+  assert.deepEqual(newDeadCode(issues, touched(before)), []);
+  assert.equal(newDeadCode(issues, touched({ 'p/package.json': '{}', 'p/src/a.ts': 'export const LIMITS = 1;' })).length, 2);
 });
 
 test('dead code counts only on added lines and in new source files', () => {

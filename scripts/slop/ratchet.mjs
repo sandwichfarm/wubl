@@ -10,16 +10,16 @@ function settle(debts, { rule, value }) {
   const room = WIRING_LINES[rule] ?? 0;
   let best = -1;
   debts.forEach((debt, index) => {
-    if (debt + room >= value && (best < 0 || debt < debts[best])) best = index;
+    if (debt.value + room >= value && (best < 0 || debt.value < debts[best].value)) best = index;
   });
   if (best < 0) return false;
   debts.splice(best, 1);
   return true;
 }
 
-const groupDebts = (findings) => {
+const groupByKey = (findings) => {
   const groups = new Map();
-  for (const { key, value } of findings) groups.set(key, [...(groups.get(key) ?? []), value]);
+  for (const finding of findings) groups.set(finding.key, [...(groups.get(finding.key) ?? []), finding]);
   return groups;
 };
 
@@ -27,10 +27,14 @@ const groupDebts = (findings) => {
 const oldestFirst = (added) => (a, b) => b.value - a.value || Number(added.has(a.line)) - Number(added.has(b.line));
 
 function unsettled({ before, after, added }) {
-  const debts = groupDebts(before);
+  const debts = groupByKey(before);
   const open = [...after].sort(oldestFirst(added)).filter((finding) => !settle(debts.get(finding.key) ?? [], finding));
   return { open, debts };
 }
+
+/** The same words apart from the numbers: the same function, before it grew. */
+const wording = ({ message }) => message.replace(/\d+/g, '#');
+const sizeBefore = (finding, debts = []) => debts.find((debt) => wording(debt) === wording(finding))?.value;
 
 /**
  * Problems a change adds. `files` is [{ before, after, added }]. Code moved
@@ -38,11 +42,8 @@ function unsettled({ before, after, added }) {
  */
 export function newProblems(files) {
   const results = files.map(unsettled);
-  const moved = new Map();
-  for (const { debts } of results) {
-    for (const [key, values] of debts) if (!key.startsWith('max-lines:')) moved.set(key, [...(moved.get(key) ?? []), ...values]);
-  }
+  const moved = groupByKey(results.flatMap(({ debts }) => [...debts.values()].flat()).filter(({ rule }) => rule !== 'max-lines'));
   return results.flatMap(({ open, debts }) => open
     .filter((finding) => !settle(moved.get(finding.key) ?? [], finding))
-    .map((finding) => ({ ...finding, was: debts.get(finding.key)?.[0] })));
+    .map((finding) => ({ ...finding, was: sizeBefore(finding, debts.get(finding.key)) })));
 }
