@@ -22,6 +22,8 @@ The [reversible quality test](../../../tests/bench/sweep/quality.mjs) applied ar
 
 The reported refresh rate is the governor's target. The test verifies opt-in behavior and restoration. It does not measure paint throughput under a real overload.
 
+A [disconnect test](../../../tests/bench/sweep/README.md#verify-reversible-quality) terminated the optional sink worker while the first PLAY change was in flight. It restored the requested RENDER patch immediately before or after recovery began, then queried the same Piano processor with `state.get`. In the first build the headless processor returned PLAY both times even though the project said RENDER. After [fixing the order of pending events](https://github.com/sandwichfarm/wubl/commit/931c6533c14c8ea1384d82e081ce78d1aae08fe9), all six combinations of host and restore timing returned RENDER. The [eight records](runs/quality-recovery.jsonl) include the two failures. The six successful state restorations still lost 22 blocks and recorded 84 XRUNs in total. A channel failure can interrupt audio.
+
 ## What shipped before this comparison
 
 | Existing work | Effect on the experiment |
