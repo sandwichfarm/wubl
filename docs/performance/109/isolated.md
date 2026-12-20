@@ -37,6 +37,30 @@ Each scheduler row is the median elapsed time of five trials for 1,000 blocks ac
 
 The [live input FIFO](../../../tests/bench/sweep/fifo.mjs) took **36.93 → 2.63 ms** for 20,000 push and take operations, measured as the median of five trials. A separate 1,200-step sequence checked variable-length input, output samples, retained reads at the same frame and overrun and underrun counts. The candidate copies stereo spans into the caller's output buffer. This test excludes microphone and operating system latency.
 
+## PCM transfer and validation
+
+The [PCM fixture](../../../tests/bench/sweep/pcm.mjs) renders to a local MessageChannel with a queue of up to 32 stereo blocks. Each block contains 512 frames. Each number is the median renderer thread time in milliseconds over [six trials per configuration](runs/pcm.jsonl). The middle column isolates the sender by keeping the old validation loop.
+
+| Binary and encoding | Main | Reuse scratch | Reuse scratch and validate in place |
+|---|---:|---:|---:|
+| Headless shell, 12,000 f32 | 116.17 | 106.96 | 51.47 |
+| Full Chromium, 12,000 f32 | 118.38 | 106.02 | 53.90 |
+| Headless shell, 1,500 i16b64 | 63.42 | — | 57.27 |
+| Full Chromium, 1,500 i16b64 | 63.57 | — | 57.37 |
+
+Each f32 trial avoided 12,000 allocations and 49,152,000 bytes of explicit copying before the structured clone. The browser still snapshots each message. Both paths delivered every block in order with the expected stereo markers. The encoded fallback stayed within one 16-bit step. Retaining consumers still get their own PCM arrays. This fixture excludes the shell and sandbox hops.
+
+## Piano roll
+
+The [piano-roll fixture](../../../tests/bench/sweep/roll.mjs) measures the time from page selection through forced layout with playback stopped. Each run cycles through four pages of a 2,048-note clip and records 32 changes after four warmups. The [12 observations](runs/roll.jsonl) match on note and page counts and the number of visible notes at each change.
+
+| Chromium binary | Median p50, main → candidate | Median p95, main → candidate |
+|---|---:|---:|
+| Headless shell | 22.7 → 10.8 ms | 38.2 → 13.7 ms |
+| Full Chromium | 22.7 → 11.0 ms | 39.9 → 13.6 ms |
+
+The roll now reuses the visible buttons on page changes. Clip edits no longer invalidate unchanged note grids, meter values, gain tables or device mounts. The p95s improved on both binaries, although selecting a page and forcing layout can still take more than the studio's eight-millisecond main-thread target.
+
 ## Native mixing
 
 The [Rust fixture](../../../tests/bench/sweep/native-mixer.rs) feeds both release mixers the same stereo data. It measures the mix loop in isolation. The 48 kHz trial uses 128 frames per callback. The other rates vary callback lengths. All [105 paired observations](runs/mixer.jsonl) match on sample counts, callback counts and the checksum of the stereo sample bits.
