@@ -1,5 +1,12 @@
 # @wubl/shim
 
+## 0.27.0
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/sdk@0.27.0
+
 ## 0.26.1
 
 ### Patch Changes
