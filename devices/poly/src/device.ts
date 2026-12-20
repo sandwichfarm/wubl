@@ -55,6 +55,7 @@ class Voice {
   /** Semitones per control tick while gliding. */
   step = 0;
   ctl = 0;
+  pitch = NaN; hz = 0;
   f1 = 0; f1b = 0; f2 = 0; f2b = 0; fs = 0;
   readonly o1 = new Osc(); readonly o1b = new Osc(); readonly o2 = new Osc(); readonly o2b = new Osc(); readonly so = new Osc();
   readonly fl: Svf; readonly fr: Svf;
@@ -92,6 +93,16 @@ export const definition: DeviceDefinition = {
       wave1: 0, wave2: 0, detune: 9, tune2: 0, osc1: 0.8, osc2: 0.7, sub: 0.25, noise: 0.03,
       cutoff: 2200, res: 0.22, envamt: 0.4, keytrk: 0.5, glide: 0, unison: false, spread: 0.4, drive: 0.15,
     };
+    // Patch ratios only change with the two tuning parameters. Keep the same
+    // multiply/divide order at each control tick, including bends and glides.
+    let tune1 = 1, tune2 = 1, unisonRatio = 1;
+    const retune = () => {
+      const det = p.detune / 1200;
+      tune1 = Math.pow(2, -det / 2);
+      tune2 = Math.pow(2, p.tune2 / 12 + det / 2);
+      unisonRatio = Math.pow(2, (11 + p.detune) / 1200);
+    };
+    retune();
     let lastNote = -1;
     // Smooth the steps between MIDI samples over about 3 ms.
     const slew = 1 - Math.exp(-CTL / (0.003 * sr));
@@ -104,11 +115,12 @@ export const definition: DeviceDefinition = {
       v.bend += (v.targetBend - v.bend) * slew;
       v.slide += (v.targetSlide - v.slide) * slew;
       v.pressure += (v.targetPressure - v.pressure) * slew;
-      const f = midiToHz(v.cur + v.bend);
-      const det = p.detune / 1200; // cents → octaves
-      v.f1 = f * Math.pow(2, -det / 2);
-      v.f2 = f * Math.pow(2, p.tune2 / 12 + det / 2);
-      if (p.unison) { const u = Math.pow(2, (11 + p.detune) / 1200); v.f1b = v.f1 * u; v.f2b = v.f2 / u; }
+      const pitch = v.cur + v.bend;
+      if (v.pitch !== pitch) { v.pitch = pitch; v.hz = midiToHz(pitch); }
+      const f = v.hz;
+      v.f1 = f * tune1;
+      v.f2 = f * tune2;
+      if (p.unison) { v.f1b = v.f1 * unisonRatio; v.f2b = v.f2 / unisonRatio; }
       v.fs = f * 0.5;
       const env = v.fenv.value * p.envamt * (0.5 + 0.5 * v.vel) * ENV_OCTAVES;
       const key = (p.keytrk * (v.cur - 60)) / 12;
@@ -156,8 +168,8 @@ export const definition: DeviceDefinition = {
         switch (id) {
           case 'wave1': p.wave1 = clamp(Math.round(x), 0, 3); break;
           case 'wave2': p.wave2 = clamp(Math.round(x), 0, 3); break;
-          case 'detune': p.detune = clamp(x, 0, 50); break;
-          case 'tune2': p.tune2 = clamp(Math.round(x), -24, 24); break;
+          case 'detune': p.detune = clamp(x, 0, 50); retune(); break;
+          case 'tune2': p.tune2 = clamp(Math.round(x), -24, 24); retune(); break;
           case 'osc1': p.osc1 = clamp(x, 0, 100) / 100; break;
           case 'osc2': p.osc2 = clamp(x, 0, 100) / 100; break;
           case 'sub': p.sub = clamp(x, 0, 100) / 100; break;
@@ -207,12 +219,12 @@ export const definition: DeviceDefinition = {
               l = a * aL + b * aR + common;
               r = a * aR + b * aL + common;
             }
-            v.fl.process(l); v.fr.process(r);
+            const lpL = v.fl.processLowpass(l); const lpR = v.fr.processLowpass(r);
             v.fenv.next();
             const e = v.amp.next() * vg * (1 + 0.5 * v.pressure);
             const j = (off + i) * 2;
-            out[j] = out[j]! + softclip(v.fl.lp * g) * e * pl;
-            out[j + 1] = out[j + 1]! + softclip(v.fr.lp * g) * e * pr;
+            out[j] = out[j]! + softclip(lpL * g) * e * pl;
+            out[j + 1] = out[j + 1]! + softclip(lpR * g) * e * pr;
             if (!v.amp.active) { v.fenv.kill(); v.fl.reset(); v.fr.reset(); break; }
           }
         }

@@ -184,28 +184,35 @@ export function sincKernel(taps: number, cutoff: number): Float32Array {
 export class Oversampler {
   readonly latency: number;
   private readonly h: Float32Array;
-  private readonly up: Float32Array; private readonly dn: Float32Array;
+  private readonly phases: Float32Array[];
+  private readonly up: Float32Array;
+  private readonly dn: Float32Array;
   private ui = 0; private di = 0;
   constructor(readonly factor: 2 | 4 = 2, taps = 31) {
     this.h = sincKernel(taps * factor - (factor - 1), 0.45 / factor);
-    this.up = new Float32Array(this.h.length); this.dn = new Float32Array(this.h.length);
+    // On interpolation phase p, only taps p, p + factor, ... multiply real input.
+    // Keep their original order and round samples at the same two Float32 writes.
+    this.phases = Array.from({ length: factor }, (_, p) => this.h.filter((_, i) => i % factor === p));
+    this.up = new Float32Array(this.phases[0]!.length * 2);
+    this.dn = new Float32Array(this.h.length * 2);
     this.latency = ((this.h.length - 1) / factor) | 0;
   }
-  private fir(buf: Float32Array, at: number): number {
-    const h = this.h, n = h.length; let y = 0;
-    for (let i = 0, j = at; i < n; i++, j = j === 0 ? n - 1 : j - 1) y += h[i]! * buf[j]!;
+  private fir(h: Float32Array, buf: Float32Array, at: number): number {
+    let y = 0;
+    for (let i = 0; i < h.length; i++) y += h[i]! * buf[at + i]!;
     return y;
   }
   process(x: number, fn: (v: number) => number): number {
-    const L = this.factor, n = this.h.length;
-    let out = 0;
-    for (let p = 0; p < L; p++) {
-      this.ui = (this.ui + 1) % n; this.up[this.ui] = p === 0 ? x * L : 0;
-      const v = fn(this.fir(this.up, this.ui));
-      this.di = (this.di + 1) % n; this.dn[this.di] = v;
-      if (p === L - 1) out = this.fir(this.dn, this.di);
+    // Mirrored histories keep every convolution contiguous across wraparound.
+    const n = this.phases[0]!.length, m = this.h.length;
+    this.ui = this.ui === 0 ? n - 1 : this.ui - 1;
+    this.up[this.ui] = this.up[this.ui + n] = x * this.factor;
+    for (let p = 0; p < this.factor; p++) {
+      const v = fn(this.fir(this.phases[p]!, this.up, this.ui));
+      this.di = this.di === 0 ? m - 1 : this.di - 1;
+      this.dn[this.di] = this.dn[this.di + m] = v;
     }
-    return out;
+    return this.fir(this.h, this.dn, this.di);
   }
   reset(): void { this.up.fill(0); this.dn.fill(0); }
 }

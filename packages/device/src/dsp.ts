@@ -33,20 +33,39 @@ export class Noise {
 
 /** Linear-attack, exponential decay/release ADSR. Times in seconds. */
 export class Adsr {
-  attack = 0.005; decay = 0.2; sustain = 0.7; release = 0.3;
+  sustain = 0.7;
+  private attackTime = 0.005;
+  private decayTime = 0.2;
+  private releaseTime = 0.3;
+  private step: number;
+  private decayMultiplier: number;
+  private releaseMultiplier: number;
   value = 0;
   stage: 0 | 1 | 2 | 3 | 4 = 0; // idle, attack, decay, sustain, release
   private readonly sr: number;
-  constructor(sampleRate: number) { this.sr = sampleRate; }
+  constructor(sampleRate: number) {
+    this.sr = sampleRate;
+    this.step = 1 / Math.max(1, this.attackTime * sampleRate);
+    this.decayMultiplier = coef(this.decayTime, sampleRate);
+    this.releaseMultiplier = coef(this.releaseTime, sampleRate);
+  }
+  // Update coefficients on the exact sample a parameter changes. Each voice can
+  // otherwise reuse them for thousands of samples between automation events.
+  get attack(): number { return this.attackTime; }
+  set attack(t: number) { this.attackTime = t; this.step = 1 / Math.max(1, t * this.sr); }
+  get decay(): number { return this.decayTime; }
+  set decay(t: number) { this.decayTime = t; this.decayMultiplier = coef(t, this.sr); }
+  get release(): number { return this.releaseTime; }
+  set release(t: number) { this.releaseTime = t; this.releaseMultiplier = coef(t, this.sr); }
   gate(on: boolean): void { this.stage = on ? 1 : this.stage === 0 ? 0 : 4; }
   kill(): void { this.stage = 0; this.value = 0; }
   get active(): boolean { return this.stage !== 0; }
   next(): number {
     switch (this.stage) {
-      case 1: this.value += 1 / Math.max(1, this.attack * this.sr); if (this.value >= 1) { this.value = 1; this.stage = 2; } break;
-      case 2: this.value = this.sustain + (this.value - this.sustain) * coef(this.decay, this.sr); if (this.value - this.sustain < 1e-4) { this.value = this.sustain; this.stage = 3; } break;
+      case 1: this.value += this.step; if (this.value >= 1) { this.value = 1; this.stage = 2; } break;
+      case 2: this.value = this.sustain + (this.value - this.sustain) * this.decayMultiplier; if (this.value - this.sustain < 1e-4) { this.value = this.sustain; this.stage = 3; } break;
       case 3: this.value = this.sustain; break;
-      case 4: this.value *= coef(this.release, this.sr); if (this.value < 1e-5) { this.value = 0; this.stage = 0; } break;
+      case 4: this.value *= this.releaseMultiplier; if (this.value < 1e-5) { this.value = 0; this.stage = 0; } break;
     }
     return this.value;
   }
@@ -78,6 +97,15 @@ export class Svf {
     this.ic2 = 2 * v2 - this.ic2;
     this.lp = v2; this.bp = v1; this.hp = x - this.k * v1 - v2;
   }
+  /** Advance the integrators and return the low-pass sample. Use process() to publish all outputs. */
+  processLowpass(x: number): number {
+    const v3 = x - this.ic2;
+    const v1 = this.a1 * this.ic1 + this.a2 * v3;
+    const v2 = this.ic2 + this.a2 * this.ic1 + this.a3 * v3;
+    this.ic1 = 2 * v1 - this.ic1;
+    this.ic2 = 2 * v2 - this.ic2;
+    return v2;
+  }
   reset(): void { this.ic1 = this.ic2 = 0; }
 }
 
@@ -100,7 +128,10 @@ export class Osc {
       case 1: {
         let sq = t < 0.5 ? 1 : -1;
         sq += polyBlep(t, dt);
-        sq -= polyBlep((t + 0.5) % 1, dt);
+        // A normal oscillator advances by less than one cycle. Preserve the
+        // remainder operation for out-of-range start phases and pitch bends.
+        const half = t + 0.5;
+        sq -= polyBlep(half >= 0 && half < 2 ? (half >= 1 ? half - 1 : half) : half % 1, dt);
         return sq;
       }
       // Naive triangle: only slope corners, so harmonics fall at 12 dB/oct and aliasing stays low.
@@ -133,15 +164,22 @@ export class DelayLine {
   private readonly buf: Float32Array;
   private w = 0;
   constructor(maxSamples: number) { this.buf = new Float32Array(Math.max(2, maxSamples)); }
-  write(x: number): void { this.buf[this.w] = x; this.w = (this.w + 1) % this.buf.length; }
+  write(x: number): void {
+    this.buf[this.w] = x;
+    this.w = this.w + 1 === this.buf.length ? 0 : this.w + 1;
+  }
   /** Read `d` samples ago (1 ≤ d < length). */
   read(d: number): number {
     const n = this.buf.length;
     const pos = this.w - clamp(d, 1, n - 2);
     const i = Math.floor(pos);
     const f = pos - i;
-    const a = this.buf[((i % n) + n) % n]!;
-    const b = this.buf[(((i + 1) % n) + n) % n]!;
+    // Clamping bounds i to one ring on either side of zero. NaN keeps the
+    // original remainder semantics (and therefore the same NaN output).
+    const first = i < 0 ? i + n : i;
+    const second = first + 1 === n ? 0 : first + 1;
+    const a = this.buf[first]!;
+    const b = this.buf[second]!;
     return a + (b - a) * f;
   }
   clear(): void { this.buf.fill(0); }

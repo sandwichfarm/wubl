@@ -41,6 +41,17 @@ export const params: readonly ParamSpec[] = [
   pct('mix', 'MIX', 100),
 ];
 
+function tapeState() {
+  return {
+    // Delay centre and the two wow phases plus the flutter phase.
+    centre: 0, w1: 0.13, w2: 0.61, fl: 0.37,
+    // Two lowpass stages and the highpass history, per channel.
+    l1: 0, l2: 0, r1: 0, r2: 0, hl: 0, hr: 0, hxl: 0, hxr: 0,
+    // The crush sample hold.
+    hold: 0, hL: 0, hR: 0,
+  };
+}
+
 export const definition: DeviceDefinition = {
   name: 'fx-tape',
   role: 'effect',
@@ -57,17 +68,12 @@ export const definition: DeviceDefinition = {
     const wow = new Ramp(0.3, 60, sr); const flut = new Ramp(0.2, 60, sr);
     const sat = new Ramp(0.3, 30, sr); const mix = new Ramp(1, 20, sr);
     let hiss = 0; let crush = 0;
-    /** Centre of the delay in samples; follows what WOW and FLUTTER need, slowly. */
-    let centre = 0;
+    const state = tapeState();
     const centreA = 1 - Math.exp(-1 / (0.25 * sr));
     // LFOs: two incommensurate slow sines for wow, a fast one for flutter.
-    let w1 = 0.13; let w2 = 0.61; let fl = 0.37;
     const w1i = 0.47 / sr; const w2i = 0.83 / sr; const fli = 7.3 / sr;
     // Filters: one-pole lowpass ×2 (12 dB) and one-pole highpass.
     let lpA = 0; let hpA = 0;
-    let l1 = 0, l2 = 0, r1 = 0, r2 = 0, hl = 0, hr = 0, hxl = 0, hxr = 0;
-    // Hold for CRUSH.
-    let hold = 0; let hL = 0; let hR = 0;
     let started = false;
     const setAge = (a: number): void => {
       const lpHz = 18000 * Math.pow(2600 / 18000, a);
@@ -89,9 +95,15 @@ export const definition: DeviceDefinition = {
           case 'mix': mix.set(u, !started); break;
         }
       },
-      panic() { dl.clear(); dr.clear(); l1 = l2 = r1 = r2 = hl = hr = hxl = hxr = 0; hold = 0; hL = hR = 0; },
+      panic() {
+        dl.clear(); dr.clear();
+        state.l1 = state.l2 = state.r1 = state.r2 = state.hl = state.hr = state.hxl = state.hxr = 0;
+        state.hold = state.hL = state.hR = 0;
+      },
       render(out, off, frames, ctx) {
-        if (!started) { started = true; centre = ((wow.value * WOW_MS + flut.value * FLUTTER_MS) / 1000) * sr + 1; }
+        if (!started) { started = true; state.centre = ((wow.value * WOW_MS + flut.value * FLUTTER_MS) / 1000) * sr + 1; }
+        // Retain the sample-by-sample histories in locals and save them once per stretch.
+        let { centre, w1, w2, fl, l1, l2, r1, r2, hl, hr, hxl, hxr, hold, hL, hR } = state;
         const inp = ctx.input;
         const msS = sr / 1000;
         const holdN = 1 + Math.round(crush * crush * 7); // up to 1/8 of the rate
@@ -130,6 +142,10 @@ export const definition: DeviceDefinition = {
           out[j] = xl + m * (yl - xl);
           out[j + 1] = xr + m * (yr - xr);
         }
+        state.centre = centre; state.w1 = w1; state.w2 = w2; state.fl = fl;
+        state.l1 = l1; state.l2 = l2; state.r1 = r1; state.r2 = r2;
+        state.hl = hl; state.hr = hr; state.hxl = hxl; state.hxr = hxr;
+        state.hold = hold; state.hL = hL; state.hR = hR;
       },
     };
   },
