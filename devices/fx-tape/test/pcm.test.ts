@@ -22,11 +22,11 @@ const events: DeviceEvent[] = [
   { t: 3511, kind: 'param', id: 'crush', value: 0 },
 ];
 
-function render(sampleRate: number, chunks: readonly number[]) {
+function render(sampleRate: number, chunks: readonly number[], params = initial) {
   const replies: DeviceToShell[] = [];
   const core = createDeviceCore(definition, (reply) => replies.push(reply));
   core.handle({ type: 'configure', sampleRate, blockFrames: 512, encoding: 'f32' });
-  core.handle({ type: 'state.set', state: { params: initial } });
+  core.handle({ type: 'state.set', state: { params } });
   const output = new Float32Array(input.length);
   let t0 = 0;
   let chunk = 0;
@@ -51,4 +51,12 @@ it.each([44100, 48000, 96000])('keeps exact tape PCM across extra render boundar
   expect(contiguous.some(sample => Math.abs(sample) > 0.1)).toBe(true);
   // Check all float bits, including signed zeros and the tails after a panic.
   expect(new Uint32Array(segmented.buffer)).toEqual(new Uint32Array(contiguous.buffer));
+});
+
+it.each([44100, 48000, 96000])('keeps the LFOs in phase after starting with no modulation at %d Hz', sampleRate => {
+  const muted = render(sampleRate, [512], { ...initial, wow: 0, flutter: 0 });
+  // This nonzero modulation takes the full oscillator path but is too small
+  // to change a one-sample delay in double precision. Both depths ramp up later.
+  const reference = render(sampleRate, [512], { ...initial, wow: 1e-22, flutter: 1e-22 });
+  expect(new Uint32Array(muted.buffer)).toEqual(new Uint32Array(reference.buffer));
 });

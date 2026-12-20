@@ -42,7 +42,7 @@ class Kick extends Voice {
     this.dk = decay60(this.p[1]!, this.sr); this.pk = tau(28, this.sr); this.ck = tau(1.2, this.sr);
   }
   next(): number {
-    const [tune, , drive] = this.p as [number, number, number, number];
+    const tune = this.p[0]!; const drive = this.p[2]!;
     const f = tune * (1 + this.pitch * (3 + 3 * this.vel));
     const body = Math.cos(TAU * this.ph);
     this.ph += f / this.sr; if (this.ph >= 1) this.ph -= 1;
@@ -252,6 +252,7 @@ export const definition: DeviceDefinition = {
     const ch = new Hat(sr, noise); const oh = new Hat(sr, noise);
     const voices: Voice[] = [kick, snare, ch, oh, new Clap(sr, noise), new Rim(sr, noise), new Tom(sr, noise), new Perc(sr, noise)];
     for (let v = 0; v < 8; v++) for (let s = 0; s < 4; s++) voices[v]!.p[s] = VOICE_PARAMS[v]![s]!.default;
+    const active = new Uint8Array(voices.length);
     const gl = new Float64Array(8); const gr = new Float64Array(8);
     let drive = 0.18; let tilt = 0; let width = 0.7; let level = 0.8;
     let lowL = 0; let lowR = 0;
@@ -281,10 +282,16 @@ export const definition: DeviceDefinition = {
       },
       panic() { for (const v of voices) v.kill(); lowL = lowR = 0; },
       render(out, off, frames) {
+        // Events split the render. Voices can end mid-span, but no new voice
+        // can start. Keep their original order because they share one noise source.
+        let n = 0;
+        for (let v = 0; v < voices.length; v++) if (voices[v]!.active) active[n++] = v;
+        if (!n && lowL === 0 && lowR === 0) return;
         const g = 1 + drive * 4; const makeup = level / (1 + drive * 1.2);
         for (let i = 0; i < frames; i++) {
           let l = 0; let r = 0;
-          for (let v = 0; v < 8; v++) {
+          for (let a = 0; a < n; a++) {
+            const v = active[a]!;
             const voice = voices[v]!;
             if (!voice.active) continue;
             const x = voice.next() * voice.level;

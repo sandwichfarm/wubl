@@ -115,8 +115,11 @@ export const definition: DeviceDefinition = {
           // Wow & flutter: a delay swinging around a centre deep enough for both.
           const need = (wd * WOW_MS + fd * FLUTTER_MS) * msS + 1;
           centre += (need - centre) * centreA;
-          const mod = (Math.sin(TAU * w1) * 0.7 + Math.sin(TAU * w2) * 0.3) * wd * WOW_MS * msS
-            + Math.sin(TAU * fl) * fd * FLUTTER_MS * msS;
+          // Keep the phases running when both ramps reach zero so a later
+          // automation event resumes at exactly the same point in each cycle.
+          const mod = wd === 0 && fd === 0 ? 0
+            : (Math.sin(TAU * w1) * 0.7 + Math.sin(TAU * w2) * 0.3) * wd * WOW_MS * msS
+              + Math.sin(TAU * fl) * fd * FLUTTER_MS * msS;
           w1 += w1i; if (w1 >= 1) w1 -= 1; w2 += w2i; if (w2 >= 1) w2 -= 1; fl += fli; if (fl >= 1) fl -= 1;
           dl.write(xl); dr.write(xr);
           let d = centre + mod; if (d < 1) d = 1;
