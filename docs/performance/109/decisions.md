@@ -32,6 +32,21 @@ Agents can call `playback_performance` with `check` for a report or use `project
 | DSP, input and native mixing | Use block and span operations, batch the Rust mixer without reordering sample sums and remove redundant DSP work. [Isolated measurements](isolated.md) include parity checks at three sample rates. |
 | Fault detection | Count skipped, missing and out-of-order work. Reject gapped live captures by default. Fault probes can opt into a capture with the missing-frame count. Record native over-budget callbacks cumulatively even when the renderer coalesces meter updates. |
 
+## Trials that changed the implementation
+
+These are development comparisons of intermediate builds, separate from the final capacity results. They explain choices between implementations. The numbers below compare only the alternatives in each trial.
+
+| Trial | Observation | Decision |
+|---|---|---|
+| Prime voices before playback | At a 40 ms lock, the median startup XRUN count across three headless runs rose from 348 to 430 at 64 modules and from 1,014 to 1,536 at 80. | Drop prewarming. |
+| Submit the first plan immediately | In twelve runs per arm at 64 modules, clean starts improved from 6 to 11. At 80 modules neither arm had a clean start in twelve attempts. | Pace early chains using actual replies and a clock-driven minimum instead. |
+| Pace the first 12 blocks under the existing clock | Across [30 matched trials](runs/startup.jsonl.gz) with a 40 ms lock, clean runs from Play rose from 2 to 13. Under 2× page slowdown, 40 modules still missed at startup in all nine pairs and one paced run also missed in steady playback. | Keep bounded pacing and report startup and steady results separately. |
+| Keep more Poly oscillator state in local variables | At 64 modules, three headless profiles showed median sampled allocation of 308 → 417 MiB/s. The corresponding unprofiled process CPU went from 81.4% to 83.6% of one core. | Keep the prior oscillator state representation. |
+| Change Reverb damping arithmetic or use a separate object per tap | Damping changes varied around parity. The object-per-tap implementation was 4.3–5.8% slower in three 48 kHz comparisons. | Keep the original arithmetic and pack the delay lines together. |
+| Add more hidden-frame animation throttling | Over five seconds of playback, none of 17 child frames ran animation callbacks in either Chromium binary with instrument surfaces hidden. | Leave those frames alone. Reduce work in the visible timeline, meters and editors. |
+
+The pacing comparison used [the earlier code](https://github.com/sandwichfarm/wubl/commit/7abd63a) and [the first pacing change](https://github.com/sandwichfarm/wubl/commit/44bc751), with five measured seconds after two seconds of startup. It sampled 80 and 96 modules in the headless shell and desktop, 96 and 112 in full Chromium, and 32 and 40 at 2× in the headless shell. All points have three trials except 40, which has nine. At 80 on desktop, the number clean from Play rose from one to three. At 96 in the headless shell the median startup XRUN count went from 1,091 to 156. The final build also gives the first return and master block priority.
+
 ## Experiments and upstream dependencies
 
 - **Independent sink worker** is opt-in. The released bridge permits the host side of authorized loopback sessions to advance eligible effects and deliver to the mixer. Direct delivery waits for a mixer lease. Studio retains the graph for dependencies such as sidechains and returns. A worker fault can lose audio while routes reopen. An uncertain note attack can retrigger during recovery.
