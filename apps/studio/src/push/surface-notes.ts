@@ -267,7 +267,7 @@ export class NoteGrid {
   private sendExpression(h: Held): void {
     const s = this.store;
     if (!h.expression || s.selectedTrack.instrument?.kind !== 'poly' || s.studio.exporting) return;
-    s.studio.scheduler.live(s.track, { kind: 'data', data: { action: 'expression', note: h.pitch, ...h.expression } });
+    s.studio.liveNote(s.track, { kind: 'data', data: { action: 'expression', note: h.pitch, ...h.expression } });
   }
 
   private scheduleRepeat(anchor = performance.now()): void {

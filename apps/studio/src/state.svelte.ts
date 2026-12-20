@@ -2211,7 +2211,7 @@ export class Store {
   noteOn(note: number, vel = this.velocity, frame = this.audibleFrame(), auditionSlot?: number): void {
     if (this.studio.exporting) return; // it would sound once the render ends
     void this.studio.resume();
-    this.studio.scheduler.live(this.track, { kind: 'on', note, vel }, auditionSlot);
+    this.studio.liveNote(this.track, { kind: 'on', note, vel }, auditionSlot);
     if (this.rec && this.studio.scheduler.playing) {
       // A launch or follow action can change the audible clip before key-up.
       // Capture the attack's local clock and destination together.
@@ -2228,7 +2228,7 @@ export class Store {
   noteOff(note: number, f = this.audibleFrame(), track = this.track, grid = TICKS_PER_STEP): void {
     const target = this.project.tracks[track];
     if (!target) return;
-    this.studio.scheduler.live(track, { kind: 'off', note });
+    this.studio.liveNote(track, { kind: 'off', note });
     const key = `${target.id}:${note}`;
     const h = this.recHeld.get(key);
     if (!h) return;

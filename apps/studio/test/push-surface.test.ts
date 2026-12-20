@@ -68,7 +68,7 @@ function rig(model: PushModel = 'push2') {
       this.setSelectedClip({ ...clip, notes: fn(clip.notes) });
     },
     edit(f: (p: Project) => Project) { this.project = f(this.project); },
-    studio: { scheduler: { param: vi.fn(), live: vi.fn() } },
+    studio: { scheduler: { param: vi.fn(), live: vi.fn() }, liveNote: vi.fn() },
   };
   const command = vi.fn();
   const surface = new PushSurface(s as unknown as Store, model, [
@@ -676,7 +676,7 @@ describe('Push 3', () => {
     send(0xe1, 0, 80);
     send(0xbf, 74, 127);
     expect(s.noteOn.mock.calls).toEqual([[60, 95 / 127], [64, 110 / 127]]);
-    expect(s.studio.scheduler.live.mock.calls).toEqual([
+    expect(s.studio.liveNote.mock.calls).toEqual([
       [2, { kind: 'data', data: { action: 'expression', note: 60, slide: -0.5, pressure: 0, bend: 0 } }],
       [2, { kind: 'data', data: { action: 'expression', note: 64, slide: 0, pressure: 64 / 127, bend: 0 } }],
       [2, { kind: 'data', data: { action: 'expression', note: 60, slide: -0.5, pressure: 0, bend: 12 } }],
@@ -690,7 +690,7 @@ describe('Push 3', () => {
     send(0x8f, 38, 64); send(0xef, 0, 0);
     send(0x91, 36, 0); send(0xd1, 127);
     expect(s.noteOff.mock.calls.map(c => c[0])).toEqual([64, 60]);
-    expect(s.studio.scheduler.live).toHaveBeenCalledTimes(4);
+    expect(s.studio.liveNote).toHaveBeenCalledTimes(4);
     expect(frame().fingers).toBeUndefined();
     expect(s.setMix).not.toHaveBeenCalled();
     expect(s.velocity).toBe(0.8);
@@ -710,7 +710,7 @@ describe('Push 3', () => {
     expect(s.noteOff).toHaveBeenCalledOnce();
     tap(23);
     send(0xd2, 126);
-    expect(s.studio.scheduler.live).not.toHaveBeenCalled();
+    expect(s.studio.liveNote).not.toHaveBeenCalled();
     expect(s.noteOff).toHaveBeenLastCalledWith(62, undefined, 2, PPQ / 4);
     expect(frame().fingers).toBeUndefined();
     send(0x92, 38, 85);
@@ -726,7 +726,7 @@ describe('Push 3', () => {
     send(0xe1, 0, 80); send(0xe2, 0, 48);
     expect(s.noteOn).toHaveBeenCalledOnce();
     send(0x82, 44, 64);
-    expect(s.studio.scheduler.live).toHaveBeenLastCalledWith(2, {
+    expect(s.studio.liveNote).toHaveBeenLastCalledWith(2, {
       kind: 'data', data: { action: 'expression', note: 65, slide: 0, pressure: 0, bend: 12 },
     });
     expect(s.noteOff).not.toHaveBeenCalled();
@@ -744,7 +744,7 @@ describe('Push 3', () => {
     send(0xd2, 24); send(0xd4, 116);
     vi.advanceTimersByTime(125);
     expect(s.noteOn.mock.calls.slice(-2)).toEqual([[36, 24 / 127], [37, 116 / 127]]);
-    expect(s.studio.scheduler.live).not.toHaveBeenCalled();
+    expect(s.studio.liveNote).not.toHaveBeenCalled();
     surface.release();
     expect(vi.getTimerCount()).toBe(0);
   });
