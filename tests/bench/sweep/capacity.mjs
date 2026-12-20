@@ -65,7 +65,6 @@ function pairIssue(rows, arms, allowRoutingDifference) {
   if(arms.length!==2 || rows.length!==2 || arms.some(arm=>rows.filter(r=>r.arm===arm).length!==1)) return 'missing or duplicate arm';
   const issues=rows.flatMap(r=>matchingIssues(r).map(issue=>`${r.arm}: ${issue}`));
   if(rows.some(r=>r.hashFormat!=='tree-v1')) issues.push('full tree-v1 artifact proof is required');
-  if(rows.some(r=>r.experiment?.PROFILE==='1')) issues.push('profiling changes measurement overhead');
   if(issues.length) return issues.join('; ');
   if(unique(rows.map(r=>r.layoutHash))!==1 || unique(rows.map(r=>r.built.tracks))!==1) return 'layout hash or track count differs';
   if(unique(rows.map(r=>r.version))!==1 || unique(rows.map(r=>r.driver))!==1) return 'browser version or driver differs';
@@ -93,10 +92,10 @@ function counts(rows, field) {
   return result;
 }
 
-function repeatedAtOneDuration(observations) {
+function repeatedDurations(observations) {
   const durations=new Map();
   for(const entry of observations) durations.set(entry.seconds,(durations.get(entry.seconds) ?? 0)+1);
-  return [...durations.values()].some(count=>count>=3);
+  return [...durations.keys()].filter(seconds=>durations.get(seconds)>=3).sort((a,b)=>a-b);
 }
 
 function point(group, N, arms, globalIssues, {allowRoutingDifference, field}) {
@@ -114,9 +113,11 @@ function point(group, N, arms, globalIssues, {allowRoutingDifference, field}) {
       startup:classification(p.rows.find(r=>r.arm===arm),'cleanFromStart')}));
     const clean=matches.filter(m=>m.status==='clean'), dirty=matches.filter(m=>m.status==='dirty');
     // Every recorded outcome matters, even a failed or unmatched broad-sweep trial.
-    const allClean=armRows.length>0 && armRows.every(r=>status(r)==='clean') && pairs.every(p=>!p.issue);
+    const allClean=armRows.length>0 && armRows.every(r=>status(r,field)==='clean') && pairs.every(p=>!p.issue);
+    const cleanSeconds=issues.length || !allClean ? [] : repeatedDurations(clean);
+    const dirtySeconds=issues.length ? [] : repeatedDurations(dirty);
     byArm[arm]={...evidence,matched:matches.length,matchedClean:clean.length,matchedDirty:dirty.length,
-      confirmedClean:issues.length===0 && allClean && repeatedAtOneDuration(clean), repeatedlyDirty:issues.length===0 && repeatedAtOneDuration(dirty),
+      cleanSeconds, dirtySeconds, confirmedClean:cleanSeconds.length>0, repeatedlyDirty:dirtySeconds.length>0,
       observations:matches};
   }
   return {N,issues,unmatched:pairs.filter(p=>p.issue).map(p=>({seconds:p.seconds,trial:p.trial,reason:p.issue})),arms:byArm};
@@ -143,10 +144,14 @@ function describeArm(arm, points) {
   const nonmonotone=points.filter(p=>p.arms[arm]?.dirty && qualified.some(q=>q.N>p.N)).map(p=>p.N);
   const gaps=highest===null ? [] : points.filter(p=>p.N>highest && (!next || p.N<next.N)).map(p=>p.N);
   const durations=[...new Set(points.flatMap(p=>p.arms[arm]?.observations.map(o=>o.seconds) ?? []))].sort((a,b)=>a-b);
-  return {arm,highestTestedClean:highest,firstHigherRepeatedDirty:next?.N ?? null,mixed,nonmonotone,gaps,untestedRanges:untestedRanges(points,highest,next?.N),durations,
+  const cleanSeconds=qualified.at(-1)?.arms[arm].cleanSeconds ?? [];
+  const dirtySeconds=next?.arms[arm].dirtySeconds ?? [];
+  const commonSeconds=cleanSeconds.filter(seconds=>dirtySeconds.includes(seconds));
+  return {arm,cleanSeconds,dirtySeconds,commonSeconds,highestTestedClean:highest,firstHigherRepeatedDirty:next?.N ?? null,mixed,nonmonotone,gaps,untestedRanges:untestedRanges(points,highest,next?.N),durations,
     uncertainty:highest===null ? 'No point has three clean matched trials without contrary or incomplete outcomes.'
-      : next ? 'Tested bracket only; untested counts and run duration limit the inference.'
-        : 'No higher point has three matched dirty observations; the upper boundary is unknown.'};
+      : commonSeconds.length ? 'Tested bracket only. Untested counts and run duration limit the inference.'
+        : next ? 'Different durations qualify the clean and dirty observations. They do not establish a common bracket.'
+          : 'No higher point has three matched dirty observations. The upper boundary is unknown.'};
 }
 
 /** Summarize all outcomes. Matches require one row per arm at the same N, duration and trial. */
@@ -179,7 +184,7 @@ export function renderCapacity(groups) {
       for(const item of point.unmatched) lines.push(`    unmatched ${item.seconds}s trial ${item.trial}: ${item.reason}`);
       for(const issue of point.issues.filter(x=>!group.issues.includes(x))) lines.push(`    issue: ${issue}`);
     }
-    for(const arm of group.arms) lines.push(`  ${arm.arm}: highest tested clean=${arm.highestTestedClean ?? 'unknown'}, first higher repeatedly dirty=${arm.firstHigherRepeatedDirty ?? 'unknown'}; mixed=${JSON.stringify(arm.mixed)}, nonmonotone=${JSON.stringify(arm.nonmonotone)}, intervening tested points=${JSON.stringify(arm.gaps)}, untested ranges=${JSON.stringify(arm.untestedRanges)}, durations=${JSON.stringify(arm.durations)}. ${arm.uncertainty}`);
+    for(const arm of group.arms) lines.push(`  ${arm.arm}: highest tested clean=${arm.highestTestedClean ?? 'unknown'} at ${JSON.stringify(arm.cleanSeconds)} s, first higher repeatedly dirty=${arm.firstHigherRepeatedDirty ?? 'unknown'} at ${JSON.stringify(arm.dirtySeconds)} s, mixed=${JSON.stringify(arm.mixed)}, nonmonotone=${JSON.stringify(arm.nonmonotone)}, intervening tested points=${JSON.stringify(arm.gaps)}, untested ranges=${JSON.stringify(arm.untestedRanges)}, durations=${JSON.stringify(arm.durations)}. ${arm.uncertainty}`);
   }
   return lines.join('\n')+'\n';
 }

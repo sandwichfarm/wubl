@@ -94,6 +94,24 @@ test('requires complete matching layout hashes across arms and trials',()=>{
   assert.equal(pairedEvidence(upperVersionChanged).length,0,'a failed next point must match the clean lower point version');
 });
 
+test('a threshold requires the same upper workload and unprofiled measurements',()=>{
+  for (const change of [{layoutHash:digest(740)},{built:{tracks:22,modules:96}}]) {
+    const changed=upper().map(r=>r.trial===0?{...r,...change}:r);
+    assert.deepEqual(pairedEvidence([...matched(),...changed]),[]);
+  }
+  const traced=[...matched(),...upper()].map(r=>({...r,experiment:{...flags,PROFILE:'1'}}));
+  assert.deepEqual(pairedEvidence(traced),[]);
+});
+
+test('descriptive metrics keep driver, runtime and startup tracing groups distinct',()=>{
+  const base=row('a',16,0);
+  for(const change of [{driver:'simulated'},{desktopHostHash:digest(81)},{executableHash:digest(82)},
+    {runtimeSampleHash:digest(83)},{runtimeSampleFormat:'other'},{startupProfile:true}]) {
+    const text=renderReport([base,{...base,...change,trial:1}]);
+    assert.equal(text.split('\n').filter(l=>l.startsWith('| a |')).length,2);
+  }
+});
+
 test('comparison invalidations use only arms in the same scenario',()=>{
   const rows=[
     row('baseline',16,0,{channel:'headless-shell'}), row('feature',16,0,{channel:'headless-shell'}),
@@ -132,6 +150,8 @@ test('a load grace period can invalidate startup without hiding valid steady mea
   phases.startup.counters.at=511;
   assert.equal(classification(base,'cleanFromStart'),'unverifiable');
   assert.equal(classification(base),'clean');
+  assert.equal(classification({...base,cleanFromStart:null}),'clean');
+  assert.equal(classification({...base,cleanFromStart:null},'cleanFromStart'),'unverifiable');
   phases.drain.counters.quietCommands=1;
   assert.equal(classification(base),'unverifiable');
   assert.equal(classification({...base,clean:false}),'dirty');

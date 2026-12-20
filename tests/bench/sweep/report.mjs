@@ -13,7 +13,10 @@ const layout = r => r.layout ?? r.scenario;
 const EXPERIMENT_FIELDS = ['QUERY','WUBL_SINK_WORKER','WUBL_RUNTIME_WORKER','PROFILE'];
 const experiment = r => r.experiment && typeof r.experiment === 'object' && !legacyPrototype(r.experiment) && EXPERIMENT_FIELDS.every(k => typeof r.experiment[k] === 'string')
   ? {...Object.fromEntries(EXPERIMENT_FIELDS.map(k => [k,r.experiment[k]])), WEB_TIMING:r.experiment.WEB_TIMING ?? ''} : null;
-const key = r => [r.arm ?? null,target(r) ?? null,channel(r) ?? null,r.throttle ?? null,r.trackLimit ?? null,layout(r) ?? null,r.mode ?? null,r.secs ?? null,r.N ?? null,r.built?.tracks ?? null,r.layoutHash ?? null,r.buildHash ?? null,r.nativeBuildHash ?? null,r.helperHash ?? null,r.version ?? null,experiment(r)];
+const configuration = r => ({ driver:r.driver, flags:experiment(r) ?? 'unsupported',
+  startupProfile:r.startupProfile ?? false, hashFormat:r.hashFormat, desktopHost:r.desktopHostHash,
+  executable:r.executableHash, runtimeSampleFormat:r.runtimeSampleFormat, runtimeSample:r.runtimeSampleHash });
+const key = r => [r.arm ?? null,target(r) ?? null,channel(r) ?? null,r.throttle ?? null,r.trackLimit ?? null,layout(r) ?? null,r.mode ?? null,r.secs ?? null,r.N ?? null,r.built?.tracks ?? null,r.layoutHash ?? null,r.buildHash ?? null,r.nativeBuildHash ?? null,r.helperHash ?? null,r.version ?? null,configuration(r)];
 const scenario = r => [target(r) ?? null,channel(r) ?? null,r.throttle ?? null,r.trackLimit ?? null,layout(r) ?? 'default',r.mode ?? null,r.secs ?? null];
 const med = values => { const s=values.filter(Number.isFinite).sort((a,b)=>a-b); return s.length ? s[Math.floor((s.length-1)/2)] : null; };
 const f = (x,d=1) => Number.isFinite(x) ? x.toFixed(d) : '–';
@@ -29,7 +32,7 @@ function hasCleanEvidence(row) {
   // Older baseline builds report schedulerSkipped as null when that diagnostic is unavailable.
   const scheduledSkips=Object.hasOwn(row,'schedulerSkipped') &&
     (row.schedulerSkipped===null || Number.isFinite(row.schedulerSkipped) && row.schedulerSkipped===0);
-  return typeof row.clean === 'boolean' && typeof row.cleanFromStart === 'boolean' &&
+  return typeof row.clean === 'boolean' &&
     countersComplete && scheduledSkips &&
     counter(row,'latePcmReplies') === 0 && (counter(row,'postCallbackReceipts') == null || counter(row,'postCallbackReceipts') === 0) &&
     !!row.drain && drainKeys.every(k=>Object.hasOwn(row.drain,k)) && Array.isArray(row.silentTracks) &&
@@ -134,6 +137,7 @@ export function matchingIssues(r) {
   if (!r.driver) issues.push('missing output driver');
   if (!observedClock(r)) issues.push('missing or invalid clock proof');
   if (r.experiment?.WEB_TIMING === '1' || r.webOutput) issues.push('audio callback tracing changes measurement overhead');
+  if (r.experiment?.PROFILE==='1') issues.push('profiling changes measurement overhead');
   if (r.startupProfile) issues.push('startup tracing changes playback overhead');
   if (!experiment(r)) issues.push('missing or unsupported worker/profile configuration');
   return issues;
@@ -175,12 +179,11 @@ export function pairedEvidence(rows, field='clean') {
       const pairs=trials.map(trial=>({trial,selected:matchedAt(at,arms,trial)})).filter(p=>p.selected);
       const clean=pairs.filter(p=>p.selected.every(r=>classification(r,field)==='clean'));
       // Changes to the layout, track count, build, version, or experiment invalidate aggregation.
-      const sameLayout=new Set(clean.flatMap(p=>p.selected.map(r=>r.layoutHash))).size === 1;
-      const sameTracks=new Set(clean.flatMap(p=>p.selected.map(r=>r.built.tracks))).size === 1;
-      const stable=sameLayout && sameTracks && arms.every(arm=>new Set(clean.map(p=>fingerprint(p.selected.find(r=>r.arm===arm)))).size===1);
-      const allPaired=pairs.length===trials.length && at.length===trials.length*arms.length;
-      const complete=allPaired && clean.length===pairs.length;
-      return {N,pairs,allPaired,clean:stable && complete ? clean : []};
+      const sameLayout=new Set(at.map(r=>r.layoutHash)).size === 1;
+      const sameTracks=new Set(at.map(r=>r.built?.tracks)).size === 1;
+      const stable=sameLayout && sameTracks && arms.every(arm=>new Set(pairs.map(p=>fingerprint(p.selected.find(r=>r.arm===arm)))).size===1);
+      const allPaired=stable && pairs.length===trials.length && at.length===trials.length*arms.length;
+      return {N,pairs,allPaired,clean:allPaired && clean.length===pairs.length ? clean : []};
     });
     for(let i=0;i<perCount.length-1;i++) {
       const lower=perCount[i], upper=perCount[i+1];
@@ -248,7 +251,7 @@ export function renderReport(rows) {
     'CPU and confirmed maximum renderer medians include only process samples explicitly marked complete. Historical renderer samples without a complete process sample appear separately as unverified.',
     'Native runtime fingerprint samples fixed file regions; it is not a full runtime integrity hash. Native timing lists per-phase interval maxima and callback budget. A positive over-budget sample or counter is dirty; missing cumulative callback evidence is incomplete. Windows may cross phase boundaries.',
     '',
-    '| arm | target | channel | slowdown | track limit | layout | mode | seconds | modules | tracks | layout hash | web hash | native hash | helper hash | version | experiment | trials | window C/D/F/U | from start C/D/F/U | startup XRUN | measured XRUN | bad seconds | native timing startup / steady / drain | drain counters | silent tracks | track peak min/max | late PCM | post-callback receipts | reply p99 ms | margin p5 ms | dispatch-clock margin p5 ms | main ms/s | max renderer ms/s | historical renderer ms/s (unverified) | CPU % |',
+    '| arm | target | channel | slowdown | track limit | layout | mode | seconds | modules | tracks | layout hash | web hash | native hash | helper hash | version | driver, flags and runtime | trials | window C/D/F/U | from start C/D/F/U | startup XRUN | measured XRUN | bad seconds | native timing startup / steady / drain | drain counters | silent tracks | track peak min/max | late PCM | post-callback receipts | reply p99 ms | margin p5 ms | dispatch-clock margin p5 ms | main ms/s | max renderer ms/s | historical renderer ms/s (unverified) | CPU % |',
     '|' + Array(35).fill('---').join('|') + '|',
   ];
   const groups=new Map();

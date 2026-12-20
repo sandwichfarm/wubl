@@ -18,3 +18,9 @@ export function readInputs(files) {
   }
   return rows;
 }
+
+/** A single output can hold different durations and song layouts at the same trial number. */
+export function rowsAtPoint(rows, arms, point) {
+  const criteria = Object.entries(point);
+  return rows.filter(r => arms.includes(r.arm) && criteria.every(([k,v])=>r[k]===v));
+}

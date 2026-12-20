@@ -1,6 +1,8 @@
 // Run both artifacts through the same probe. Keep only one browser or packaged app active.
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
+import { RING_TRACKS } from '../../../packages/engine/src/mix.ts';
+import { readInputs, rowsAtPoint } from './read-results.mjs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -58,10 +60,11 @@ for (let trial = start; trial < start + trials; trial++) {
   }
 }
 // A requested point can be absent if a browser did not exit cleanly. Never silently accept a partial file.
-const rows = readFileSync(out,'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
+const rows = readInputs([out]);
 function matchedPoint({target,rate,mode,n,trial}) {
   const channel = target === 'desktop' ? 'electron-native' : target === 'shell' ? 'headless-shell' : target;
-  const pair = rows.filter(r => r.channel === channel && r.N === n && r.throttle === rate && r.mode === mode && r.trial === trial && arms.includes(r.arm));
+  const pair = rowsAtPoint(rows, arms, { channel, N:n, throttle:rate, mode, trial, secs,
+    layout:env.LAYOUT ?? 'dense', trackLimit:Number(env.TRACK_LIMIT ?? RING_TRACKS) });
   if (pair.length !== 2 || new Set(pair.map(r => r.arm)).size !== 2 ||
       (!pair.some(r => r.failed) && (!pair[0].driver || pair[0].driver !== pair[1].driver || !pair[0].layoutHash || pair[0].layoutHash !== pair[1].layoutHash))) {
     console.error('Missing, duplicate or unmatched pair', {channel,rate,n,mode,trial});

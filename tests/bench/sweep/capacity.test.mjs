@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { summarizeCapacity, renderCapacity, readInputs } from './capacity.mjs';
+import { rowsAtPoint } from './read-results.mjs';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -32,6 +33,19 @@ test('matches trials across durations and reports a repeatedly dirty higher test
   assert.deepEqual(feature.durations,[3,15]);
   assert.equal(summary[0].points[0].arms.feature.matchedClean,4);
   assert.match(renderCapacity(summary),/tested bracket/i);
+});
+
+test('different durations and layouts remain separate when appending and interpreting results',()=>{
+  const lower=[1,2,3].flatMap(t=>pair(64,t,3));
+  const other=[...pair(64,1,15),...pair(64,1,3).map(r=>({...r,trackLimit:32}))];
+  const point={N:64,secs:3,trial:1,layout:'dense',trackLimit:64};
+  assert.deepEqual(rowsAtPoint([...lower,...other],['baseline','feature'],point),lower.slice(0,2));
+  const higher=[1,2,3].flatMap(t=>pair(96,t,15,{feature:{clean:false,cleanFromStart:false}}));
+  const evidence=get([...lower,...higher]);
+  assert.deepEqual(evidence.cleanSeconds,[3]);
+  assert.deepEqual(evidence.dirtySeconds,[15]);
+  assert.deepEqual(evidence.commonSeconds,[]);
+  assert.match(evidence.uncertainty,/Different durations/);
 });
 
 test('never hides an invalid, incomplete or dirty broad observation',()=>{
@@ -78,6 +92,15 @@ test('can require clean playback from the first frame in the same matched trials
   assert.equal(result[0].points[2].arms.feature.matched,0);
   assert.equal(result[0].points[2].arms.baseline.incomplete,3);
   assert.match(renderCapacity(result),/from play/);
+});
+
+test('a later startup miss disqualifies a from-play success across durations',()=>{
+  const rows=[1,2,3].flatMap(t=>pair(64,t,15));
+  rows.push(...pair(64,1,10,{feature:{cleanFromStart:false,startup:{xruns:1,lost:0,skipped:0}}}));
+  const arm=opts=>summarizeCapacity(rows,opts)[0].points[0].arms.feature;
+  assert.equal(arm({}).confirmedClean,true);
+  assert.equal(arm({fromStart:true}).matchedClean,3);
+  assert.equal(arm({fromStart:true}).confirmedClean,false);
 });
 
 test('does not count the same pair twice or silently combine overlapping files',()=>{
