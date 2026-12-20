@@ -202,15 +202,38 @@ export class Oversampler {
     for (let i = 0; i < h.length; i++) y += h[i]! * buf[at + i]!;
     return y;
   }
+  private store(v: number): void {
+    const m = this.h.length;
+    this.di = this.di === 0 ? m - 1 : this.di - 1;
+    this.dn[this.di] = this.dn[this.di + m] = v;
+  }
+  private interpolate4(fn: (v: number) => number): void {
+    const up = this.up;
+    // The four interpolation phases use the same history. Accumulate in
+    // filter order and apply the final tap only to phase zero.
+    let a = 0, b = 0, c = 0, d = 0;
+    const fa = this.phases[0]!, fb = this.phases[1]!, fc = this.phases[2]!, fd = this.phases[3]!;
+    for (let i = 0; i < fb.length; i++) {
+      const x = up[this.ui + i]!;
+      a += x * fa[i]!;
+      b += x * fb[i]!;
+      c += x * fc[i]!;
+      d += x * fd[i]!;
+    }
+    a += up[this.ui + fb.length]! * fa[fb.length]!;
+    this.store(fn(a));
+    this.store(fn(b));
+    this.store(fn(c));
+    this.store(fn(d));
+  }
   process(x: number, fn: (v: number) => number): number {
     // Mirrored histories keep every convolution contiguous across wraparound.
     const n = this.phases[0]!.length, m = this.h.length;
     this.ui = this.ui === 0 ? n - 1 : this.ui - 1;
     this.up[this.ui] = this.up[this.ui + n] = x * this.factor;
-    for (let p = 0; p < this.factor; p++) {
-      const v = fn(this.fir(this.phases[p]!, this.up, this.ui));
-      this.di = this.di === 0 ? m - 1 : this.di - 1;
-      this.dn[this.di] = this.dn[this.di + m] = v;
+    if (this.factor === 4 && m % 4 === 1) this.interpolate4(fn);
+    else for (let p = 0; p < this.factor; p++) {
+      this.store(fn(this.fir(this.phases[p]!, this.up, this.ui)));
     }
     return this.fir(this.h, this.dn, this.di);
   }

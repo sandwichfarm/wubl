@@ -103,6 +103,29 @@ describe('Oversampler', () => {
     expect(actual).toEqual(expected);
   });
 
+  it.each([8, 17, 31])('feeds a stateful curve all four phases in order with %i taps', taps => {
+    const os = new Oversampler(4, taps);
+    const h = sincKernel(taps * 4 - 3, 0.45 / 4);
+    const input = new Float32Array(h.length);
+    const expected: number[] = [], actual: number[] = [];
+    let last = 0;
+    for (let i = 0; i < 257; i++) {
+      const x = Math.sin(i / 3) * .75;
+      for (let phase = 0; phase < 4; phase++) {
+        input.copyWithin(1, 0);
+        input[0] = phase ? 0 : x * 4;
+        expected.push(h.reduce((sum, c, k) => sum + c * input[k]!, 0));
+      }
+      os.process(x, sample => {
+        actual.push(sample);
+        const y = Math.tanh(sample - last);
+        last = sample;
+        return y;
+      });
+    }
+    expect(actual).toEqual(expected);
+  });
+
   it('is transparent for a linear function, after its latency', () => {
     const o = new Oversampler(4);
     expect(gainAt((x) => o.process(x, (v) => v), 1000)).toBeCloseTo(0, 1);
