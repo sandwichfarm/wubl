@@ -85,6 +85,7 @@ pub enum LiveEvent {
 mod runtime {
     use super::*;
     use crate::mixer::{Pipes, Samples, B, DSP_QUANTUM, MAX_SAFE_INT, RATE, SLOTS, TRACKS};
+    use crate::worker_pcm::valid_range_boundary;
     use crossbeam_queue::ArrayQueue;
     use serde_json::{json, Value};
     use std::{
@@ -911,9 +912,7 @@ mod runtime {
                     })?;
                 }
                 Request::Close { until, .. } => {
-                    if !until
-                        .is_none_or(|frame| frame <= MAX_SAFE_INT && frame.is_multiple_of(B as u64))
-                    {
+                    if !until.is_none_or(valid_range_boundary) {
                         return Err("Invalid native DSP retirement frame".into());
                     }
                     if let Some(layout) = self.layout[track].filter(|layout| layout.token == token)
