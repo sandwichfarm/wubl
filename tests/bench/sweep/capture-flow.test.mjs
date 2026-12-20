@@ -40,6 +40,12 @@ test('the live input probe verifies both channels through repeated reads and rin
   const r=window.__captureFlow.finish();
   assert.ok(validCaptureFlow(r));
   assert.equal(r.duplicates,101);
+  assert.equal(r.maxBurst,1);
+  assert.equal(r.startingFrames,1536);
+  assert.equal(r.endingFrames,1536);
+  for (const change of [{endingFrames:0},{startingFrames:1024},{arrivals:102},{reads:102},{discontinuities:1}]) {
+    assert.equal(validCaptureFlow({...r,...change}),false);
+  }
   assert.equal(r.fifoMs.n,98);
   assert.equal(r.fifoMs.p50,32);
   assert.equal(r.toScheduledFrameMs.p50,8*512/48);
@@ -67,4 +73,19 @@ test('native clock observations detect changed PCM, empty reads and a replaced F
   assert.equal(r.invalid,1);
   assert.equal(validCaptureFlow(r),false);
   assert.equal(validCaptureFlow({...r,different:0,empty:0,invalid:0,reads:0}),false);
+});
+
+test('counts distinct burst reads and time gaps even when the FIFO balances',t=>{
+  const {liveFifo,tick}=start(t);
+  installCaptureFlow();
+  for(let i=3;i<104;i++) { tick(i); liveFifo.take((i+5)*512,512); }
+  liveFifo.take(109*512,512);
+  liveFifo.take(109*512,512);
+  liveFifo.take(111*512,512);
+  const r=window.__captureFlow.finish();
+  assert.equal(r.maxBurst,3);
+  assert.equal(r.discontinuities,1);
+  assert.equal(r.endingFrames,512);
+  assert.equal(validCaptureFlow(r),false);
+  assert.ok(validCaptureFlow({...r,discontinuities:0}));
 });
