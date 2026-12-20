@@ -10,13 +10,14 @@ import { rememberRole } from '../nostr/roles.ts';
 import { LevelWindow } from './levels.ts';
 import { DelayBank, isReturn, mixLatency, NO_LATENCY, returnsOf, slotActive, slotInput, slotOutput, StripBank, type MixLatency, type SlotMs, type StripSettings,
   LiveFifo, MASTER_CHAIN, MixGraph, RETURN_A, RINGS, Scheduler, SidechainRouter, sceneBarTicks, allChains, chainEffects, compileTempo, dbToGain, encodeWav, findModule, frameAt, isTrackChain, mergeEvents, mixDirect, mixAutoKey, mixPlan, mixInto, mixRamp, mixStrip, newId, projectGains, resample, SAMPLE_RATE as STORE_RATE, resolveSidechains, songFrame, type BlockPlan, type DeviceRef, type MixPlan, type Project, type RoutingGains, type SongAnchor, type Track } from '@wubl/engine';
-import { DeviceHost, isNappletAddress, resolveDevice, verifyDevice, type DeviceHandle, type ResolvedDevice } from '@wubl/host';
+import { DeviceHost, isNappletAddress, resolveDevice, verifyDevice, type DeviceHandle, type DeviceSource, type ResolvedDevice } from '@wubl/host';
 import { checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type DeviceEvent, type Encoding, type Hello, type ReportMessage } from '@wubl/protocol';
 import { validTorusAction, type TorusSnapshot, type TorusAction } from '@wubl/device-torus/performance';
 import { acceptReport, barBeat, PerformanceLog, type KeptEntry } from './reports.ts';
 import { audioBackend, SAMPLE_RATE, BLOCK, MAX_LISTEN_SECONDS, type AudioEvent } from './backend.ts';
 import type { OutputInfo, SoundDevices } from './output.ts';
-import { BUNDLED_DEVICES } from '../generated/devices.ts';
+import { BUNDLED_DEVICES, HOST_PEER_HASH } from '../generated/devices.ts';
+import { mountProbe } from './probe-mount.ts';
 import { QuietPeriods } from './quiet.ts';
 import type { Driver } from '../bench/driver.ts';
 import { addressRelays } from '../nostr/address-relays.ts';
@@ -28,6 +29,8 @@ import { trackSamples } from '../audio-clips.ts';
 import { incomplete, INIT_MS, RenderError, RenderWatch, type RenderFailure, type RenderModule, type RenderStage, type RenderWait } from './render-watch.ts';
 
 export { SAMPLE_RATE, BLOCK };
+
+export type ModuleSource = DeviceSource & { readonly address: string };
 
 export interface LiveAudioWindow {
   readonly pcm: Float32Array;
@@ -360,7 +363,7 @@ export class Studio {
     this.scheduler = new Scheduler(project, SAMPLE_RATE, BLOCK);
     this.scheduler.baseParam = this.baseParam;
     this.frameContainer = frameContainer;
-    this.host = new DeviceHost(frameContainer);
+    this.host = new DeviceHost(frameContainer, HOST_PEER_HASH);
   }
 
   /** Base (unlocked) value of a device param: the project's value, else the device's declared default. */
@@ -1004,8 +1007,10 @@ export class Studio {
   }
 
   private stopDevice(s: Session, reason: string): void {
+    if (s.info.status === 'stopped') return;
     s.info.status = 'stopped';
     s.info.error = reason;
+    s.handle.close();
     this.readyWaiters.get(s)?.();
     // Its track's blocks in flight will not come: whoever listens to it hears silence instead of waiting.
     this.sidechains.failTrack(s.info.track);
@@ -1340,7 +1345,7 @@ export class Studio {
    * an instrument, a tone through an effect. Its output must stay finite and bounded, and `peak` reports how loud
    * it was, so a module that never makes a sound can be told apart from one that works.
    */
-  async probeSource(src: { address: string; html: string; title: string; hash: string }, opts: { exercise?: boolean } = {}): Promise<ProbeResult> {
+  async probeSource(src: ModuleSource, opts: { exercise?: boolean } = {}): Promise<ProbeResult> {
     const q = await this.quarantine(src);
     if (!q.ok) return { ok: false, reason: q.reason, ...(q.hello ? { hello: q.hello } : {}) };
     const { hello, enc, send, waitFor, inbox } = q;
@@ -1386,38 +1391,23 @@ export class Studio {
   }
 
   /**
-   * Start a module in a quarantine frame: mounted on no track (never routed to the mixer), out of sight, and
+   * Start a module in quarantine, mounted on no track (never routed to the mixer), out of sight, and
    * waited on for a valid hello. The caller talks to it with `send` / `waitFor` and must `close` it.
    */
-  private async quarantine(src: { address: string; html: string; title: string; hash: string }): Promise<
+  private async quarantine(src: ModuleSource): Promise<
     | { ok: true; hello: Hello; enc: Encoding; inbox: Record<string, unknown>[]; reports: unknown[]; send(m: unknown): void; waitFor(pred: (m: Record<string, unknown>) => boolean, deadline: number): Promise<Record<string, unknown> | null>; fault(): string | null; close(): void }
     | { ok: false; reason: string; hello?: Hello }
   > {
-    const id = newId('probe');
     const helloDeadline = performance.now() + PROBE_HELLO_MS;
-    let done = false;
-    let handle: DeviceHandle | null = null;
+    const mounted = await mountProbe(this.host, this.frameContainer, src, PROBE_HELLO_MS);
+    if (!mounted.ok) return mounted;
+    const h = mounted.handle;
+    const close = () => h.close();
     const inbox: Record<string, unknown>[] = [];
     const reports: unknown[] = [];
     const wakers = new Set<() => void>();
     const wake = () => { for (const w of [...wakers]) w(); };
     let closedReason: string | null = null;
-    const mounting = this.host.mount(id, src.html, { title: src.title, hash: src.hash, timeoutMs: PROBE_HELLO_MS }).then(
-      (h) => {
-        if (done) { h.close(); return null; }
-        handle = h;
-        return h;
-      },
-      () => null,
-    );
-    // The frame is appended synchronously by mount: keep it out of sight.
-    const frame = this.frameContainer.querySelector<HTMLIFrameElement>(`iframe[data-instance="${id}"]`);
-    if (frame) frame.style.cssText = 'position:absolute;left:-10000px;top:0;width:1px;height:1px;border:0;visibility:hidden;pointer-events:none';
-    const close = () => {
-      done = true;
-      (handle as DeviceHandle | null)?.close();
-      if (!handle) this.frameContainer.querySelector(`iframe[data-instance="${id}"]`)?.remove();
-    };
     const fault = () => {
       const f = inbox.find((m) => m.type === 'fault');
       return f ? `fault: ${String(f.message ?? 'device fault')}` : closedReason !== null ? `closed: ${closedReason}` : null;
@@ -1433,8 +1423,6 @@ export class Studio {
         await new Promise<void>((r) => { const w = () => { wakers.delete(w); r(); }; wakers.add(w); setTimeout(w, left); });
       }
     };
-    const h = await Promise.race([mounting, sleep(PROBE_HELLO_MS).then(() => null)]);
-    if (!h) { close(); return { ok: false, reason: 'no handshake in 8 s' }; }
     h.onClosed((r) => { closedReason = r; wake(); });
     h.onMessage((p) => {
       if (typeof p !== 'object' || p === null) return;
@@ -1443,7 +1431,7 @@ export class Studio {
       inbox.push(p as Record<string, unknown>); wake();
     });
     const raw = await waitFor((m) => m.type === 'hello', helloDeadline);
-    if (!raw) { close(); return { ok: false, reason: 'no handshake in 8 s' }; }
+    if (!raw) { close(); return { ok: false, reason: fault() ?? 'no handshake in 8 s' }; }
     const hello = checkHello(raw);
     if (typeof hello === 'string') { close(); return { ok: false, reason: hello }; }
     this.kindHellos.set(src.address, hello);
@@ -1457,7 +1445,7 @@ export class Studio {
    * may be in flight together; each reply is matched by its t0. While it runs, underruns are not reported (the
    * module shares the main thread with playback).
    */
-  async benchDriver(src: { address: string; html: string; title: string; hash: string }): Promise<Driver> {
+  async benchDriver(src: ModuleSource): Promise<Driver> {
     const q = await this.quarantine(src);
     if (!q.ok) throw new Error(q.reason);
     const enc: Encoding = q.hello.encodings.includes('f32') ? 'f32' : q.enc;
@@ -1495,7 +1483,7 @@ export class Studio {
 
   private async mountDevice(ref: DeviceRef, track: number, slot: number): Promise<void> {
     const info: DeviceInfo = { instanceId: ref.id, kind: ref.kind, track, slot, status: 'loading', hello: null };
-    let source: { html: string; title: string; hash: string; fromCopy?: boolean };
+    let source: DeviceSource & { fromCopy?: boolean };
     let handle: DeviceHandle;
     try {
       const bundled = BUNDLED_DEVICES.find((d) => d.id === ref.kind);
@@ -1506,7 +1494,7 @@ export class Studio {
         if (!local) throw new Error('module bytes are not on this machine');
         source = { html: local.html, title: local.title, hash: ref.kind.slice(7) };
       } else throw new Error(`unknown device ${ref.kind}`);
-      handle = await this.host.mount(ref.id, source.html, { title: source.title, hash: source.hash, interactive: bundled?.interactive });
+      handle = await this.host.mount(ref.id, 'wasm' in source ? source.wasm : source.html, { title: source.title, hash: source.hash, interactive: bundled?.interactive });
     } catch (e) {
       console.warn('[wubl] mount failed', e);
       if (!this.currentRef(ref.id)) return; // removed while it was loading: nothing stopped
@@ -1529,7 +1517,10 @@ export class Studio {
     this.devices.set(ref.id, s);
     this.emit();
     handle.onClosed((reason) => { if (this.devices.get(ref.id) === s) this.stopDevice(s, `channel closed: ${reason}`); });
-    handle.onMessage((payload) => this.onDeviceMessage(s, ref, payload));
+    handle.onMessage((payload) => {
+      // A retained close can arrive before the first buffered reply.
+      if (s.info.status !== 'stopped') this.onDeviceMessage(s, ref, payload);
+    });
     // A device that never says hello is stopped rather than left handshaking.
     setTimeout(() => { if (this.devices.get(ref.id) === s && !s.info.hello) this.stopDevice(s, 'no hello within 8 s'); }, 8000);
   }
@@ -1702,7 +1693,7 @@ export class Studio {
 
   deviceInfos(): DeviceInfo[] { return [...[...this.devices.values()].map((s) => s.info), ...this.failed.values()]; }
   deviceInfo(instanceId: string): DeviceInfo | undefined { return this.devices.get(instanceId)?.info ?? this.failed.get(instanceId); }
-  frameOf(instanceId: string): HTMLIFrameElement | undefined { return this.devices.get(instanceId)?.handle.frame; }
+  frameOf(instanceId: string): HTMLElement | undefined { return this.devices.get(instanceId)?.handle.frame; }
 
   // ---------------------------------------------------------------- samples
 

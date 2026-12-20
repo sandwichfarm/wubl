@@ -6,7 +6,7 @@ import { midiMap } from './midi-map.ts';
 import { HeldNotes } from './held-notes.ts';
 import { PushConnection, idlePush } from './push/connection.ts';
 import type { Hello, ParamSpec } from '@wubl/protocol';
-import { BLOCK, FROM_COPY_NOTE, SAMPLE_RATE, Studio, RenderError, chainLabel, type DeviceInfo, type LiveState, type Meters, type RenderDiagnostic } from './audio/studio.ts';
+import { BLOCK, FROM_COPY_NOTE, SAMPLE_RATE, Studio, RenderError, chainLabel, type DeviceInfo, type LiveState, type Meters, type ModuleSource, type RenderDiagnostic } from './audio/studio.ts';
 import { freezeTracks, laneEnd, trimSilence } from './audio/render-watch.ts';
 import type { ModuleReport } from './audio/reports.ts';
 import { BUNDLED_DEVICES } from './generated/devices.ts';
@@ -1543,9 +1543,9 @@ export class Store {
   }
 
   /** The bytes of any module kind (bundled, written here or loaded by address), for the workbench. */
-  async moduleBytes(kind: string): Promise<{ address: string; html: string; title: string; hash: string } | null> {
+  async moduleBytes(kind: string): Promise<ModuleSource | null> {
     const bundled = BUNDLED_DEVICES.find((d) => d.id === kind);
-    if (bundled) return { address: kind, html: bundled.html, title: bundled.title, hash: bundled.hash };
+    if (bundled) return { address: kind, ...bundled };
     if (isLocalKind(kind)) {
       const m = await loadLocalModule(kind);
       return m ? { address: kind, html: m.html, title: m.title, hash: kind.slice(LOCAL_PREFIX.length) } : null;

@@ -1,0 +1,7 @@
+{
+  "title": "acid wasm",
+  "description": "A monophonic bass synthesizer for wubl with slide, accent and a draggable filter response.",
+  "requires": ["inc"],
+  "optional": ["theme"],
+  "surface": "rgba8"
+}

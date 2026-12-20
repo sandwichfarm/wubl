@@ -14,6 +14,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  wasm:
+    if: github.head_ref == 'exp/wasm-projection' || github.ref_name == 'exp/wasm-projection'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      RUSTUP_TOOLCHAIN: '1.99.1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: rustup toolchain install 1.99.1 --profile minimal --target wasm32-unknown-unknown
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm build:wasm
+      - name: Compare Acid buffers and exercise Studio in muted Chromium
+        run: pnpm test:wasm
+
   # What this pull request adds, held to AGENTS.md (scripts/slop). Debt already
   # on the base branch is ignored, so there is no baseline to maintain. HEAD is
   # the merge commit: its first parent is the base branch, stacked or not.

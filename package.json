@@ -5,6 +5,11 @@
   "packageManager": "pnpm@10.24.0",
   "scripts": {
     "devices": "node scripts/build-devices.mjs",
+    "devices:wasm": "node scripts/build-devices.mjs --wasm",
+    "dev:wasm": "pnpm devices:wasm && pnpm --filter @wubl/studio dev",
+    "build:wasm": "pnpm devices:wasm && pnpm --filter @wubl/studio build",
+    "bench:wasm": "node tests/bench/wasm.mjs",
+    "test:wasm": "node devices/acid-wasm/test/parity.mjs && node tests/e2e/wasm.mjs",
     "dev": "node scripts/build-devices.mjs && pnpm --filter @wubl/studio dev",
     "build": "node scripts/build-devices.mjs && pnpm --filter @wubl/studio build",
     "build:site": "pnpm build && pnpm --filter @wubl/web build && node scripts/build-site.mjs",
@@ -34,6 +39,7 @@
   "devDependencies": {
     "@changesets/changelog-github": "^2.0.1",
     "@changesets/cli": "^3.2.0",
+    "@napplet/wasm": "https://codeload.github.com/napplet/wasm/tar.gz/f68a2889b443cfde2e22e3e329beb1b1edd4f2ad",
     "@types/node": "^26.6.11",
     "@typescript-eslint/eslint-plugin": "^8.76.0",
     "@typescript-eslint/parser": "^8.76.0",

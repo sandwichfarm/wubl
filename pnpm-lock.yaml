@@ -4,6 +4,11 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+overrides:
+  '@kehto/shell': https://raw.githubusercontent.com/dskvr/kehto-web/3024579da2e92d16e6a09581d3bc122ba4f33927/kehto-shell-0.40.0.tgz
+  '@kehto/runtime': https://raw.githubusercontent.com/dskvr/kehto-web/3024579da2e92d16e6a09581d3bc122ba4f33927/kehto-runtime-0.33.0.tgz
+  '@kehto/firewall': https://raw.githubusercontent.com/dskvr/kehto-web/3024579da2e92d16e6a09581d3bc122ba4f33927/kehto-firewall-0.11.1.tgz
+
 importers:
 
   .:
@@ -14,6 +19,9 @@ importers:
       '@changesets/cli':
         specifier: ^3.2.0
         version: 3.2.0
+      '@napplet/wasm':
+        specifier: https://codeload.github.com/napplet/wasm/tar.gz/f68a2889b443cfde2e22e3e329beb1b1edd4f2ad
+        version: https://codeload.github.com/napplet/wasm/tar.gz/f68a2889b443cfde2e22e3e329beb1b1edd4f2ad
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.11
@@ -648,17 +656,20 @@ importers:
         specifier: 0.8.1
         version: 0.8.1(nostr-tools@2.26.1(nostr-wasm@0.1.0)(typescript@6.0.3))
       '@kehto/runtime':
-        specifier: 0.33.0
-        version: 0.33.0(@napplet/core@0.45.0)(@napplet/nap@0.45.0(json-schema-to-ts@3.1.1)(nostr-wasm@0.1.0)(typescript@6.0.3))
+        specifier: https://raw.githubusercontent.com/dskvr/kehto-web/3024579da2e92d16e6a09581d3bc122ba4f33927/kehto-runtime-0.33.0.tgz
+        version: https://raw.githubusercontent.com/dskvr/kehto-web/3024579da2e92d16e6a09581d3bc122ba4f33927/kehto-runtime-0.33.0.tgz(@napplet/core@0.45.0)(@napplet/nap@0.45.0(json-schema-to-ts@3.1.1)(nostr-wasm@0.1.0)(typescript@6.0.3))
       '@kehto/shell':
-        specifier: 0.40.0
-        version: 0.40.0(@napplet/core@0.45.0)(@napplet/nap@0.45.0(json-schema-to-ts@3.1.1)(nostr-wasm@0.1.0)(typescript@6.0.3))(nostr-tools@2.26.1(nostr-wasm@0.1.0)(typescript@6.0.3))
+        specifier: https://raw.githubusercontent.com/dskvr/kehto-web/3024579da2e92d16e6a09581d3bc122ba4f33927/kehto-shell-0.40.0.tgz
+        version: https://raw.githubusercontent.com/dskvr/kehto-web/3024579da2e92d16e6a09581d3bc122ba4f33927/kehto-shell-0.40.0.tgz(@napplet/core@0.45.0)(@napplet/nap@0.45.0(json-schema-to-ts@3.1.1)(nostr-wasm@0.1.0)(typescript@6.0.3))(nostr-tools@2.26.1(nostr-wasm@0.1.0)(typescript@6.0.3))
       '@napplet/core':
         specifier: ^0.45.0
         version: 0.45.0
       '@napplet/nap':
         specifier: ^0.45.0
         version: 0.45.0(json-schema-to-ts@3.1.1)(nostr-wasm@0.1.0)(typescript@6.0.3)
+      '@napplet/wasm':
+        specifier: https://codeload.github.com/napplet/wasm/tar.gz/f68a2889b443cfde2e22e3e329beb1b1edd4f2ad
+        version: https://codeload.github.com/napplet/wasm/tar.gz/f68a2889b443cfde2e22e3e329beb1b1edd4f2ad
       nostr-tools:
         specifier: ^2.26.1
         version: 2.26.1(nostr-wasm@0.1.0)(typescript@6.0.3)
@@ -1414,8 +1425,9 @@ packages:
       '@napplet/core': '>=0.32.0 <0.47.0'
       '@napplet/nap': '>=0.32.0 <0.46.0'
 
-  '@kehto/firewall@0.11.1':
-    resolution: {integrity: sha512-nlvKJ90slxHUpXOQ6aSFFdGCou2MuCKx4sbdRaHhsYc5FhavexdlJEJwHJuoRT4gQKvuO5LRw6TSQl7sPVQSng==}
+  '@kehto/firewall@https://raw.githubusercontent.com/dskvr/kehto-web/3024579da2e92d16e6a09581d3bc122ba4f33927/kehto-firewall-0.11.1.tgz':
+    resolution: {integrity: sha512-hNASdZKDvuZX3ClpXg7TPVCX4Aejk28RpSx2hs3gSm2wzQlXBkHqD9cHfqdoV5omXQ+PIQitx/Jk7bDhhsvrwQ==, tarball: https://raw.githubusercontent.com/dskvr/kehto-web/3024579da2e92d16e6a09581d3bc122ba4f33927/kehto-firewall-0.11.1.tgz}
+    version: 0.11.1
     peerDependencies:
       '@napplet/core': '>=0.32.0 <0.47.0'
 
@@ -1424,14 +1436,16 @@ packages:
     peerDependencies:
       nostr-tools: '>=2.23.3 <=2.x'
 
-  '@kehto/runtime@0.33.0':
-    resolution: {integrity: sha512-AX2H2wHAZ39OxaZ6iBIT33zd3iFlZcdmcQpmn1JdODKsMvcRblO4rgVLhJ2EMruOYze19cTsjlQ1tOQ+W9HgOw==}
+  '@kehto/runtime@https://raw.githubusercontent.com/dskvr/kehto-web/3024579da2e92d16e6a09581d3bc122ba4f33927/kehto-runtime-0.33.0.tgz':
+    resolution: {integrity: sha512-J0n8Bybqj25oDUsvq85RdXb3q8sTR1HNvyPRr/SiuCGHkNsxxsJ1pZ6+i7j2Dd2un9Ei3TsjbZ8tOBr+/sIwlg==, tarball: https://raw.githubusercontent.com/dskvr/kehto-web/3024579da2e92d16e6a09581d3bc122ba4f33927/kehto-runtime-0.33.0.tgz}
+    version: 0.33.0
     peerDependencies:
       '@napplet/core': '>=0.32.0 <0.47.0'
       '@napplet/nap': '>=0.32.0 <0.46.0'
 
-  '@kehto/shell@0.40.0':
-    resolution: {integrity: sha512-ShDhh5lL+uMxaNyNtKRQyFvyb4uvNo75IlM4R4m6fDdRlvh7CcU9gRvD4DYcbtK6rQm7s+bCWG3DaArjaPfhnA==}
+  '@kehto/shell@https://raw.githubusercontent.com/dskvr/kehto-web/3024579da2e92d16e6a09581d3bc122ba4f33927/kehto-shell-0.40.0.tgz':
+    resolution: {integrity: sha512-JxPNIZrYaZVg4x9i0BKSdEw3/9bJGE0s5QSQ8ravtmsLAhgnqMZuEQtrICGLdVWaBxqqm0oy9Ln+liofvvLz1w==, tarball: https://raw.githubusercontent.com/dskvr/kehto-web/3024579da2e92d16e6a09581d3bc122ba4f33927/kehto-shell-0.40.0.tgz}
+    version: 0.40.0
     peerDependencies:
       '@napplet/core': '>=0.32.0 <0.47.0'
       '@napplet/nap': '>=0.32.0 <0.46.0'
@@ -1505,6 +1519,12 @@ packages:
 
   '@napplet/shim@0.43.1':
     resolution: {integrity: sha512-S7gh4I1UoRIw4zuIC3Kd50qgjZFkYMc/cUUdcN20bCsAr98itqCZDpilPSoQZYSOalFNHldWIKvWs8fqVGR8YQ==}
+
+  '@napplet/wasm@https://codeload.github.com/napplet/wasm/tar.gz/f68a2889b443cfde2e22e3e329beb1b1edd4f2ad':
+    resolution: {integrity: sha512-EfaI4qbY8Zs27HUa9U6FSpwtsmJU04DrxEiC0FUze+fse1WGLfZIcdaxk5+EfOuPr9eWwmn1Dy7XdNuWVMwk3g==, tarball: https://codeload.github.com/napplet/wasm/tar.gz/f68a2889b443cfde2e22e3e329beb1b1edd4f2ad}
+    version: 0.1.0-experimental.0
+    engines: {node: '>=22'}
+    hasBin: true
 
   '@noble/ciphers@0.5.3':
     resolution: {integrity: sha512-B0+6IIHiqEs3BPMT0hcRmHvEj2QHOLu+uwt+tqDDeVd0oyVzh7BPrDcPjRnV1PV/5LaknXJJQvOuRGR0zQJz+w==}
@@ -4559,7 +4579,7 @@ snapshots:
       '@napplet/core': 0.45.0
       '@napplet/nap': 0.45.0(json-schema-to-ts@3.1.1)(nostr-wasm@0.1.0)(typescript@6.0.3)
 
-  '@kehto/firewall@0.11.1(@napplet/core@0.45.0)':
+  '@kehto/firewall@https://raw.githubusercontent.com/dskvr/kehto-web/3024579da2e92d16e6a09581d3bc122ba4f33927/kehto-firewall-0.11.1.tgz(@napplet/core@0.45.0)':
     dependencies:
       '@napplet/core': 0.45.0
 
@@ -4568,19 +4588,19 @@ snapshots:
       '@noble/hashes': 2.4.0
       nostr-tools: 2.26.1(nostr-wasm@0.1.0)(typescript@6.0.3)
 
-  '@kehto/runtime@0.33.0(@napplet/core@0.45.0)(@napplet/nap@0.45.0(json-schema-to-ts@3.1.1)(nostr-wasm@0.1.0)(typescript@6.0.3))':
+  '@kehto/runtime@https://raw.githubusercontent.com/dskvr/kehto-web/3024579da2e92d16e6a09581d3bc122ba4f33927/kehto-runtime-0.33.0.tgz(@napplet/core@0.45.0)(@napplet/nap@0.45.0(json-schema-to-ts@3.1.1)(nostr-wasm@0.1.0)(typescript@6.0.3))':
     dependencies:
       '@kehto/acl': 0.20.8(@napplet/core@0.45.0)(@napplet/nap@0.45.0(json-schema-to-ts@3.1.1)(nostr-wasm@0.1.0)(typescript@6.0.3))
-      '@kehto/firewall': 0.11.1(@napplet/core@0.45.0)
+      '@kehto/firewall': https://raw.githubusercontent.com/dskvr/kehto-web/3024579da2e92d16e6a09581d3bc122ba4f33927/kehto-firewall-0.11.1.tgz(@napplet/core@0.45.0)
       '@napplet/core': 0.45.0
       '@napplet/nap': 0.45.0(json-schema-to-ts@3.1.1)(nostr-wasm@0.1.0)(typescript@6.0.3)
       '@noble/curves': 2.4.0
       '@noble/hashes': 2.4.0
 
-  '@kehto/shell@0.40.0(@napplet/core@0.45.0)(@napplet/nap@0.45.0(json-schema-to-ts@3.1.1)(nostr-wasm@0.1.0)(typescript@6.0.3))(nostr-tools@2.26.1(nostr-wasm@0.1.0)(typescript@6.0.3))':
+  '@kehto/shell@https://raw.githubusercontent.com/dskvr/kehto-web/3024579da2e92d16e6a09581d3bc122ba4f33927/kehto-shell-0.40.0.tgz(@napplet/core@0.45.0)(@napplet/nap@0.45.0(json-schema-to-ts@3.1.1)(nostr-wasm@0.1.0)(typescript@6.0.3))(nostr-tools@2.26.1(nostr-wasm@0.1.0)(typescript@6.0.3))':
     dependencies:
       '@kehto/acl': 0.20.8(@napplet/core@0.45.0)(@napplet/nap@0.45.0(json-schema-to-ts@3.1.1)(nostr-wasm@0.1.0)(typescript@6.0.3))
-      '@kehto/runtime': 0.33.0(@napplet/core@0.45.0)(@napplet/nap@0.45.0(json-schema-to-ts@3.1.1)(nostr-wasm@0.1.0)(typescript@6.0.3))
+      '@kehto/runtime': https://raw.githubusercontent.com/dskvr/kehto-web/3024579da2e92d16e6a09581d3bc122ba4f33927/kehto-runtime-0.33.0.tgz(@napplet/core@0.45.0)(@napplet/nap@0.45.0(json-schema-to-ts@3.1.1)(nostr-wasm@0.1.0)(typescript@6.0.3))
       '@napplet/core': 0.45.0
       '@napplet/nap': 0.45.0(json-schema-to-ts@3.1.1)(nostr-wasm@0.1.0)(typescript@6.0.3)
       nostr-tools: 2.26.1(nostr-wasm@0.1.0)(typescript@6.0.3)
@@ -4666,6 +4686,8 @@ snapshots:
       - json-schema-to-ts
       - nostr-wasm
       - typescript
+
+  '@napplet/wasm@https://codeload.github.com/napplet/wasm/tar.gz/f68a2889b443cfde2e22e3e329beb1b1edd4f2ad': {}
 
   '@noble/ciphers@0.5.3': {}
 

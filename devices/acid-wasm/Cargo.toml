@@ -1,0 +1,19 @@
+[package]
+name = "acid-wasm"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+base64 = "0.22.1"
+napplet-wasm = { git = "https://github.com/napplet/wasm.git", rev = "f68a2889b443cfde2e22e3e329beb1b1edd4f2ad", features = ["font"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

@@ -6,6 +6,7 @@
 import { moduleHtml, isLocalKind, lineage, loadLocalModule, moduleSource } from '../modules.ts';
 import { sha256Hex } from '@wubl/host';
 import type { Store } from '../state.svelte.ts';
+import type { ModuleSource } from '../audio/studio.ts';
 import { testModule, CHECK_IDS, type CheckId, type Expect, type Report } from '../bench/suite.ts';
 import { profileModule } from '../bench/profile.ts';
 import { regression } from '../bench/regress.ts';
@@ -35,7 +36,7 @@ const ATTACH = { type: 'array', items: { type: 'string', enum: ['spectrum', 'res
 interface Target {
   /** `draft` for code not installed. */
   readonly kind: string;
-  readonly src: { address: string; html: string; title: string; hash: string };
+  readonly src: ModuleSource;
   /** Where it sits, when it was named by track and chain (patch_module can swap just that instance). */
   readonly instanceId?: string;
 }
