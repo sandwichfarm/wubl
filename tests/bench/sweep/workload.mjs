@@ -322,7 +322,10 @@ try {
     return { xruns:st.xruns, lost:st.lostBlocks, native:st.audio.diagnostics ?? null };
   });
   await page.waitForTimeout(250);
-  const probe = await page.evaluate(() => window.__wublProbe.finish());
+  const probe = await page.evaluate(async () => {
+    await window.__wublNativeTiming?.waitForDrain();
+    return window.__wublProbe.finish();
+  });
   const nativeTiming = target === 'desktop'
     ? await page.evaluate(() => window.__wublNativeTiming?.finish() ?? null)
     : { status:'unsupported', reason:'Browser runs have no CPAL callback meter.' };

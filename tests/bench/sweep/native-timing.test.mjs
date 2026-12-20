@@ -15,12 +15,15 @@ function fixture(initial = {callbacks:10,overBudgetCallbacks:0}) {
 }
 const sample = (callbacks,over,maxMicros=1000,maxBudgetShare) => ({callbacks,overBudgetCallbacks:over,maxMicros,maxBudgetShare,buffer:128,callbackRate:48000});
 
-test('collects every meter by phase and uses cumulative callback misses',()=>{
+test('collects every meter by phase and uses cumulative callback misses',async()=>{
   const f=fixture();
   try {
     f.timing.begin();f.meter(sample(11,0,1200));f.meter(sample(12,1,8000,3));
     f.timing.steady();f.meter(sample(13,1,1100));f.meter(sample(14,1,1300));
-    f.timing.drain();f.meter(sample(15,1,900));
+    f.timing.drain();f.st.audibleFrame=1792;
+    const done=f.timing.waitForDrain();
+    f.meter({...sample(15,1,900),frame:1920});
+    await done;
     const result=f.timing.finish();
     assert.equal(result.startup.samples,2);assert.equal(result.startup.overBudgetCallbacks,1);
     assert.equal(result.startup.overBudgetWindows,1);assert.equal(result.startup.observedMaxMicros,8000);
@@ -66,6 +69,37 @@ test('an over-budget interval carried across a phase boundary does not count aga
     assert.equal(result.steady.maxBudgetShare.max,1.5);
     assert.equal(nativeTimingStatus(result.steady),'clean');
   } finally {f.restore();}
+});
+
+test('the first meter after the last clock can expose a late drain overrun',async()=>{
+  const f=fixture();
+  try {
+    f.timing.drain();
+    f.meter({...sample(18,0),frame:2304});
+    f.st.audibleFrame=2944;
+    const pending=f.timing.waitForDrain();
+    f.meter({...sample(23,0),frame:2944});
+    f.meter({...sample(26,1),frame:3328});
+    await pending;
+    const {drain}=f.timing.finish();
+    assert.deepEqual(drain.boundary,{target:2944,observed:3328});
+    assert.equal(drain.callbacks,16);
+    assert.equal(nativeTimingStatus(drain),'dirty');
+  } finally {f.restore();}
+});
+
+test('missing or stopped native clocks leave the drain incomplete',async()=>{
+  for (const target of [undefined,4000]) {
+    const f=fixture();
+    try {
+      f.timing.drain();f.meter({...sample(18,0),frame:2304});
+      f.st.audibleFrame=target;
+      await f.timing.waitForDrain(1);
+      const {drain}=f.timing.finish();
+      assert.equal(nativeTimingStatus(drain),'incomplete');
+      assert.equal(nativeTimingStatus({...drain,complete:true}),'incomplete');
+    } finally {f.restore();}
+  }
 });
 
 test('zero samples, missing values, and reset counters are incomplete',()=>{

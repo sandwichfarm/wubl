@@ -232,7 +232,8 @@ async function measure(page, pid, lock, secs, output) {
   // Account for every scheduled block, including in-flight effects and callback receipts, without
   // charging the drain against the measured CPU or extending the schedule under test.
   await page.waitForTimeout(250);
-  Object.assign(r, await page.evaluate(() => {
+  Object.assign(r, await page.evaluate(async () => {
+    await window.__wublNativeTiming?.waitForDrain();
     const probe = window.__wublProbe.finish();
     return {...probe,nativeTiming:window.__wublNativeTiming?.finish() ?? null,clockProof:window.__clockProof.finish()};
   }));

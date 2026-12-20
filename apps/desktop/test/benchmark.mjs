@@ -96,6 +96,7 @@ const measureDense = async()=>{
         const q=n=>values[Math.max(0,Math.ceil(values.length*n)-1)];
         return {n:values.length,p05:q(.05),median:q(.5),p95:q(.95),p99:q(.99),max:q(1)};
       }
+      await window.__wublNativeTiming?.waitForDrain();
       const statsByBlock=window.__wublProbe.finish();
       const nativeTiming=window.__wublNativeTiming?.finish() ?? null;
       const clockProof=window.__clockProof.finish();

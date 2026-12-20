@@ -4,7 +4,7 @@ export function installNativeTiming() {
   if (!st.audio.native) { window.__wublNativeTiming = null; return; }
   if (window.__wublNativeTiming) throw Error('Native callback timing already installed');
   const phases = {}, MAX_SAMPLES = 20000;
-  let current;
+  let current, observeEnd;
   const counter = (d, key) => Number.isSafeInteger(d?.[key]) && d[key] >= 0 ? d[key] : null;
   function begin(name) {
     const d = st.audio.diagnostics;
@@ -50,8 +50,9 @@ export function installNativeTiming() {
     const diff=(a,b)=>a !== null && b !== null && b >= a ? b-a : null;
     const callbacks=diff(p.startCallbacks,p.lastCallbacks), overBudgetCallbacks=diff(p.startOver,p.lastOver);
     const missingBaseline = p.startCallbacks === null || p.startOver === null;
-    const complete=!missingBaseline && !p.missing && !p.dropped && !p.resets && callbacks !== null && callbacks > 0 && overBudgetCallbacks !== null && p.samples.length > 0;
-    return {samples:p.samples.length,missing:p.missing,dropped:p.dropped,resets:p.resets,callbacks,overBudgetCallbacks,overBudgetWindows:p.overBudgetWindows,complete,
+    const covered=p !== phases.drain || p.boundary?.observed > p.boundary?.target;
+    const complete=covered && !missingBaseline && !p.missing && !p.dropped && !p.resets && callbacks !== null && callbacks > 0 && overBudgetCallbacks !== null && p.samples.length > 0;
+    return {boundary:p.boundary,samples:p.samples.length,missing:p.missing,dropped:p.dropped,resets:p.resets,callbacks,overBudgetCallbacks,overBudgetWindows:p.overBudgetWindows,complete,
       observedMaxMicros:p.observedMaxMicros,lowestBudgetMicros:p.lowestBudgetMicros,
       maxMicros:stats(p.samples.map(x=>x.maxMicros)),budgetMicros:stats(p.samples.map(x=>x.budgetMicros)),
       maxBudgetShare:stats(p.samples.flatMap(x=>x.share === null ? [] : [x.share])),
@@ -59,13 +60,31 @@ export function installNativeTiming() {
       estimatedRateSamples:p.samples.filter(x=>!x.reportedRate).length};
   }
   st.onAudio = function(m) {
-    if (m.t === 'meters') add(m);
+    if (m.t === 'meters') { add(m); observeEnd?.(m); }
     return original.call(this,m);
   };
   window.__wublNativeTiming = {
     begin() { begin('startup'); },
     steady() { begin('steady'); },
     drain() { begin('drain'); },
+    // The Rust helper coalesces meter reports, so the latest diagnostics may still
+    // precede the last output clock. Cover that clock before closing any probe.
+    waitForDrain(timeoutMs=1000) {
+      if (!current || current !== phases.drain || current.boundary) throw Error('Expected one native drain boundary');
+      const target = counter(st,'audibleFrame');
+      const boundary = current.boundary = {target,observed:null};
+      if (target === null) return;
+      return new Promise(resolve => {
+        const finish = () => { clearTimeout(timer); observeEnd = undefined; resolve(); };
+        const timer = setTimeout(finish,timeoutMs);
+        observeEnd = m => {
+          if (counter(m,'frame') > target) {
+            boundary.observed = m.frame;
+            finish();
+          }
+        };
+      });
+    },
     mark(name) {
       if (typeof name !== 'string' || !/^[a-z][a-zA-Z0-9]{0,31}$/.test(name) || Object.hasOwn(phases,name)) throw Error('Invalid or duplicate native timing phase');
       begin(name);
@@ -81,10 +100,16 @@ export function installNativeTiming() {
   const wrapped = st.onAudio;
 }
 
+function coveredClock(boundary) {
+  return Number.isSafeInteger(boundary?.target) && boundary.target >= 0 &&
+    Number.isSafeInteger(boundary.observed) && boundary.observed > boundary.target;
+}
+
 // A sampled over-budget window is negative evidence even when the cumulative counter is absent.
 export function nativeTimingStatus(sample) {
   if (!sample) return 'incomplete';
   if (sample.overBudgetWindows > 0 || sample.overBudgetCallbacks > 0) return 'dirty';
+  if (sample.boundary !== undefined && !coveredClock(sample.boundary)) return 'incomplete';
   if (sample.complete !== true || !Number.isSafeInteger(sample.samples) || sample.samples < 1 ||
       !Number.isSafeInteger(sample.callbacks) || sample.callbacks < 1 || sample.overBudgetWindows !== 0 ||
       sample.overBudgetCallbacks !== 0 || !Number.isFinite(sample.observedMaxMicros) || sample.observedMaxMicros < 0 ||

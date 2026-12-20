@@ -60,6 +60,7 @@ async function interrupt(trial) {
   window.__clockProof.mark('drain');
   window.__wublNativeTiming.drain();
   await wait(250);
+  await window.__wublNativeTiming.waitForDrain();
   const receipts = window.__wublProbe.finish();
   const nativeTiming = window.__wublNativeTiming.finish();
   const clockProof = window.__clockProof.finish();

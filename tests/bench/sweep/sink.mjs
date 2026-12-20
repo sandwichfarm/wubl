@@ -262,7 +262,10 @@ for (let trial = 1; trial <= trials; trial++) {
     if (target === 'desktop') {
       if (!row.recovery) await page.evaluate(() => window.__wublNativeTiming?.drain());
       await page.waitForTimeout(250);
-      row.nativeTiming = await page.evaluate(() => window.__wublNativeTiming?.finish() ?? null);
+      row.nativeTiming = await page.evaluate(async () => {
+        await window.__wublNativeTiming.waitForDrain();
+        return window.__wublNativeTiming.finish();
+      });
       const phases = ['startup', 'steady', ...(row.recovery ? ['afterFault'] : []), 'drain'];
       row.nativeTimingStatus = Object.fromEntries(phases.map(name => [name, nativeTimingStatus(row.nativeTiming?.[name])]));
       assert.ok(Object.values(row.nativeTimingStatus).every(status => status === 'clean'),
