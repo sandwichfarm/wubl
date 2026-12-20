@@ -1,11 +1,13 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { DeviceHandle } from '@wubl/host';
 import { PROTOCOL_VERSION, type Hello } from '@wubl/protocol';
+import { Studio } from '../src/audio/studio.ts';
+import { LiveQuality } from '../src/audio/load.ts';
 import type { Session } from '../src/audio/sessions.ts';
 import { ChannelResume } from '../src/audio/restore-channel.ts';
 
 const hello: Hello = { type:'hello', role:'instrument', protocol:PROTOCOL_VERSION, name:'Poly', pages:[], params:[], encodings:['f32'] };
-function recovering() {
+function recovering(beforeDisconnect?: (session: Session) => void) {
   vi.useFakeTimers();
   let reconnect!: (reason:string, times:readonly number[]) => void;
   let connected!: () => void;
@@ -21,6 +23,8 @@ function recovering() {
   const active = vi.fn(() => true);
   const failed = vi.fn(), abandoned = vi.fn();
   const recovery = new ChannelResume(session, active, abandoned, failed);
+  session.recovery = recovery;
+  beforeDisconnect?.(session);
   reconnect('worker failed', [512]);
   return {session,original,failed,abandoned,recovery,active,connected};
 }
@@ -73,3 +77,41 @@ it.each(['timeout','too early','queue','changed','removed','offline','samples'] 
     expect(failed).toHaveBeenCalledOnce();
   },
 );
+
+it.each(['before', 'after'])('keeps restored patch values when undo lands %s sink loss', when => {
+  const studio = Object.assign(Object.create(Studio.prototype), {
+    devices: new Map<string, Session>(), scheduler: { discardParams:vi.fn() }, incCount:0, reconciledEvents:0,
+  });
+  const restore = () => studio.restoreState({ id:'p1', kind:'piano', params:{ quality:2, cutoff:960 } });
+  const {session,original,recovery,connected} = recovering(s => {
+    studio.devices.set('p1',s);
+    s.info.kind = 'piano';
+    s.quality = new LiveQuality(2);
+    s.quality.reduced = true;
+    const uncertain = s.quality.events(512, [
+      {kind:'param',t:544,id:'cutoff',value:90}, {kind:'off',t:550,note:62},
+    ]);
+    s.recovery!.events.sent(512,uncertain);
+    if (when === 'before') restore();
+  });
+  if (when === 'after') restore();
+  studio.sendRender(session,{t0:1024, frames:512, events:[], bpm:120, playing:true});
+  connected();
+  expect(recovery.consume(structuredClone(hello))).toBe(true);
+  expect(original.send).toHaveBeenNthCalledWith(1, {type:'state.set',state:{params:{quality:2,cutoff:960},device:null}});
+  const render = vi.mocked(original.send).mock.calls[1]![0] as {events:unknown[]};
+  expect(render.events).toContainEqual({kind:'off',t:1024,note:62});
+  expect(render.events).not.toContainEqual(expect.objectContaining({id:'cutoff',value:90}));
+  expect(render.events).not.toContainEqual(expect.objectContaining({id:'quality',value:1}));
+  expect(session.quality?.reduced).toBe(false);
+  expect(session.quality?.events(1536,[])).toEqual([]);
+});
+
+it('reasserts the effective tier when the state message alone was lost', () => {
+  const {recovery} = recovering(s => {
+    s.quality = new LiveQuality(2);
+    s.quality.reduced = true;
+  });
+  expect(recovery.events.next(1024,[])).toEqual([{kind:'param',t:1024,id:'quality',value:1}]);
+  expect(recovery.events.next(1536,[])).toEqual([]);
+});

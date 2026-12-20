@@ -31,11 +31,28 @@ export class SinkEvents {
     this.rows.delete(t0);
   }
 
-  disconnect(kind?: string): boolean {
+  // A state.set after a disconnect is already ordered before the next
+  // render on the replacement channel. Never replay a superseded value.
+  // If the old endpoint is still live, either message might be lost. In
+  // that case reconcile any outstanding parameter at its restored value.
+  restoreParams(params: Readonly<Record<string, number>>) {
+    const replaces = (event: DeviceEvent) => event.kind === 'param' && Object.hasOwn(params, event.id);
+    if (this.pending) this.pending = this.pending.filter(event => !replaces(event));
+    for (const [t0, events] of this.rows) {
+      if (!events.some(replaces)) continue;
+      this.rows.set(t0, events.map(event =>
+        event.kind === 'param' && replaces(event) ? { ...event, value:params[event.id]! } : event));
+    }
+  }
+
+  disconnect(kind?: string, liveTier?: number): boolean {
     this.watching = false;
     if (this.overflow) return false;
     const events = [...this.rows.keys()].sort((a,b) => a-b).flatMap(t => this.rows.get(t)!);
     this.rows.clear();
+    // A state.set itself can be lost when the port dies. The host knows
+    // the effective tier even when no render carried that change.
+    if (liveTier !== undefined) events.push({ kind:'param', id:'quality', value:liveTier, t:0 });
     this.pending = reconcile(events, kind === 'poly' || kind === 'keys');
     return true;
   }

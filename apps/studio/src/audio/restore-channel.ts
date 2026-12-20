@@ -32,7 +32,7 @@ export class ChannelResume {
       this.fail('processor unavailable during sink recovery');
       return;
     }
-    if (!this.events.disconnect(this.session.info.kind)) {
+    if (!this.events.disconnect(this.session.info.kind, this.session.quality?.liveTier)) {
       this.fail('too many uncertain events to resume the same processor');
       return;
     }

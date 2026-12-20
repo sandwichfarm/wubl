@@ -399,6 +399,7 @@ export class Studio extends ModuleRouter {
         const s = this.devices.get(fx.id);
         if (s?.ready) {
           s.handle.send({ type: 'state.set', state: { params: fx.params, device: null } });
+          s.recovery?.events.restoreParams(fx.params);
         }
       }
     }
@@ -1629,6 +1630,7 @@ export class Studio extends ModuleRouter {
     if (!this.held) this.scheduler.discardParams(ref.id);
     s.quality?.reset(params.quality ?? 1);
     s.handle.send({ type: 'state.set', state: { params, device: ref.state ?? null } });
+    if (!this.held) s.recovery?.events.restoreParams(params);
   }
 
   /** Set by the store: a device surface changed a parameter. */

@@ -60,3 +60,22 @@ it('restores retriggered keys in final attack order and preserves ignored attack
     ]);
   }
 });
+
+it('preserves newer automation and unrelated uncertain controls across a patch restore', () => {
+  const ledger = new SinkEvents();
+  const prior = [
+    {kind:'param',id:'cutoff',t:64,value:100},
+    {kind:'param',id:'mix',t:192,value:0.9},
+    {kind:'param',id:'quality',t:256,value:0},
+  ] as const;
+  ledger.sent(0,prior);
+  ledger.restoreParams({quality:2, cutoff:500});
+  ledger.sent(512,[{kind:'param',id:'cutoff',t:640,value:800}]);
+  expect(ledger.disconnect()).toBe(true);
+  ledger.restoreParams({quality:1});
+  expect(ledger.next(1024,[])).toEqual([
+    {kind:'param',id:'cutoff',t:1024,value:800}, {kind:'param',id:'mix',t:1024,value:0.9},
+  ]);
+  expect(prior[2].value).toBe(0);
+  expect(ledger.reconciled).toBe(2);
+});
