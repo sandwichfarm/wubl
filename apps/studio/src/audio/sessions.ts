@@ -1,0 +1,104 @@
+import type { DeviceRef, MixLatency, SlotMs } from '@wubl/engine';
+import type { DeviceHandle } from '@wubl/host';
+import type { DeviceEvent, Encoding, Hello } from '@wubl/protocol';
+import type { OrderedInputs } from './wasm/inputs.ts';
+import type { Projection } from './wasm/renderer.ts';
+
+export type DeviceStatus = 'loading' | 'streaming' | 'starved' | 'stopped';
+
+/**
+ * A module's health. running: blocks are coming back; not answering: ready, asked for blocks, none in the last
+ * second; idle: ready, but nothing asks it for blocks (audio off, or an effect behind a stopped instrument); stopped: with the
+ * error; loading; missing: not in the project.
+ */
+export interface ModuleHealth {
+  readonly id: string;
+  readonly kind: string;
+  readonly track: number;
+  readonly slot: number;
+  readonly title: string;
+  readonly state: 'running' | 'not answering' | 'idle' | 'stopped' | 'loading' | 'missing';
+  readonly error?: string;
+  readonly blocks: number;
+  readonly last_block_ms: number | null;
+  readonly answering: boolean | null;
+  readonly restarts: number;
+  /** Live render time per block (ms), averaged, and its recent peak; null before any live block. */
+  readonly ms_per_block: number | null;
+  readonly ms_peak: number | null;
+}
+
+/** Live XRUNs read for a person or the agent: how many, where, and what the pattern says about the cause. */
+export interface XrunReport {
+  readonly total: number;
+  readonly per_second: number;
+  readonly pattern: 'none' | 'one chain' | 'some chains' | 'buses' | 'everything';
+  readonly starving: readonly { readonly chain: string; readonly per_second: number }[];
+  readonly reading: string;
+  readonly budget_ms: number;
+  readonly horizon_ms: number;
+  readonly modules_ms: number;
+  readonly slowest: readonly { readonly module: string; readonly where: string; readonly ms_per_block: number; readonly share: number }[];
+}
+
+export interface DeviceInfo {
+  readonly instanceId: string;
+  readonly kind: string;
+  /** Chain index for a track, a return or the master. */
+  readonly track: number;
+  readonly slot: number; // 0 = instrument, 1.. = effects
+  status: DeviceStatus;
+  hello: Hello | null;
+  error?: string;
+  /** Something to know about a running module: it plays the copy saved with the song (its address was unreachable). */
+  note?: string;
+}
+
+export interface Session {
+  info: DeviceInfo;
+  handle: DeviceHandle;
+  encoding: Encoding;
+  ready: boolean;
+  outstanding: number;
+  lastReply: number;
+  /** Blocks this instance has returned, and when the last came (health checks). */
+  blocks: number;
+  lastBlockAt: number;
+  /** Samples sent to this instance (`sample.load`), kept across configure, gone with the session on reload. */
+  sent: Set<string>;
+  /** The track's slots last checked for samples. */
+  seenSlots?: unknown;
+  /** Live render time the module reports per block (`ms`): a running average and a slowly decaying peak. */
+  msAvg: number;
+  msPeak: number;
+  /** Since when its average has been over its share of the real-time budget (null: within it). */
+  slowSince: number | null;
+  projection?: Projection;
+  ordered?: OrderedInputs;
+}
+
+/** Per (track, t0) chain progress: which stage the block is at, and the events reserved for each effect. */
+export interface ChainJob {
+  readonly track: number;
+  readonly t0: number;
+  readonly frames: number;
+  readonly bpm: number;
+  readonly playing: boolean;
+  readonly fxEvents: DeviceEvent[][];
+  readonly effects: readonly DeviceRef[];
+  tryingWasm?: boolean;
+  /** A delayed compatibility insert must not tear down or rewind a newer projected block. */
+  framedInserts?: Map<Session, readonly DeviceEvent[]>;
+  stage: number;
+  /** Routing and delay on dispatch, even if a different plan owns the following block. */
+  readonly direct: boolean;
+  readonly lat: MixLatency;
+  /** The current stage's slot is shaped by the shell (mid/side, blend): its dry input and settings. */
+  slot?: { readonly dry: Float32Array; readonly ms?: SlotMs; readonly mix?: number } | null;
+}
+
+export interface Meters {
+  peaks: number[];
+  master: [number, number];
+  starved: number[];
+}
