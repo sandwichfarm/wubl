@@ -9,7 +9,7 @@ Use Node 26, pnpm 10.24.0, Rust with Cargo (CI uses 1.99.1), and the build tools
 | Target | Build prerequisites | Application after packaging |
 | --- | --- | --- |
 | Linux x64 | C/C++ toolchain, pkg-config, ALSA development headers, GTK 3 and a graphical session | `apps/desktop/dist/wubl-linux-x64/wubl` |
-| macOS arm64 | Xcode command line tools | `apps/desktop/dist/wubl-darwin-arm64/wubl.app` |
+| macOS arm64 | Xcode command line tools | `apps/desktop/dist/bundles.noindex/wubl-darwin-arm64/wubl.app` |
 | Windows x64 | Visual Studio C++ Build Tools, Windows SDK, Rust MSVC toolchain | `apps/desktop/dist/wubl-win32-x64/wubl.exe` |
 
 On Ubuntu 24.04, install `build-essential pkg-config libasound2-dev libgtk-3-0t64 libnss3`. For a headless test, add `xvfb xauth` and use the workflow's Xvfb command.
@@ -21,6 +21,16 @@ pnpm desktop
 ```
 
 The build installs the separately locked Electron packaging tools in `apps/desktop`, builds the web app, compiles Rust and packages for the current host. Rebuild after changing either half. The regular `pnpm dev`, `pnpm build` and Bunny deployment remain web only.
+
+Run `pnpm desktop:install` to install an existing build from `dist`, or run `pnpm desktop:build-install` to build and install in one step. Quit wubl before reinstalling.
+
+| Platform | Install location | Launcher |
+| --- | --- | --- |
+| macOS | `/Applications/wubl.app` | Applications |
+| Linux | `$XDG_DATA_HOME/wubl` (defaults to `~/.local/share/wubl`) | Desktop application menu |
+| Windows | `%LOCALAPPDATA%\Programs\wubl` | Start menu |
+
+The macOS build and archive test copies live under `bundles.noindex` so they stay out of Spotlight results.
 
 **Ubuntu sandbox** · [Ubuntu 24.04 restricts user namespaces](https://documentation.ubuntu.com/release-notes/24.04/#unprivileged-user-namespace-restrictions). On a system enforcing that policy, Chromium may refuse to start an unpacked app. Ask the administrator to install a profile for the exact trusted wubl executable. For example, for an administrator-owned installation under `/opt/wubl`, use the following as `/etc/apparmor.d/wubl` and load it with `sudo apparmor_parser -r /etc/apparmor.d/wubl`. Adapt the full path to the executable location. Avoid wildcard paths and keep Chromium sandboxing enabled.
 

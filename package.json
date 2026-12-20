@@ -17,6 +17,8 @@
     "desktop": "node apps/desktop/start.mjs",
     "wubl": "node packages/cli/bin/wubl.mjs",
     "desktop:build": "npm ci --prefix apps/desktop --ignore-scripts --no-audit && pnpm build && cargo build --manifest-path apps/desktop/audio/Cargo.toml --release --locked && node apps/desktop/package.mjs",
+    "desktop:install": "node apps/desktop/install.mjs",
+    "desktop:build-install": "pnpm desktop:build && pnpm desktop:install",
     "desktop:bench": "node apps/desktop/test/benchmark.mjs",
     "bench:models": "node tests/bench/real-models.mjs",
     "bench:sweep": "node tests/bench/sweep/sweep.mjs",
