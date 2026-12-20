@@ -83,6 +83,17 @@ The Groove grid used 64 tracks, 16 scenes and two populated slots per track. Eac
 
 These are medians across three paired trials per browser. The [raw samples](runs/groove.jsonl.gz) include all 32 measured batches per trial after four warmups. The fixture checks that all 64 progress values and both sets of highlights agree with the display state. The audio transport stays stopped during these measurements.
 
+## Tracker
+
+The [paired Tracker trials](runs/tracker.jsonl.gz) update 64 tracks with three simultaneous notes per track. Each of the 32 measured batches changes playback progress 32 times with 528 visible cells. The fixture checks the play row on every mounted lane, switches scenes, stops playback, scrolls, changes the selected track and opens a unique region in the bottom editor. It uses the same [starting build](https://github.com/sandwichfarm/wubl/commit/e4dc2241ed51cace1ab29a9feb90987359aa524a) as Groove with only the Tracker component changed.
+
+| Chromium | Median batch ms | p95 batch ms |
+|---|---:|---:|
+| Headless shell | 2.9 → 0.3 | 3.1 → 0.4 |
+| Full binary | 2.9 → 0.3 | 3.0 → 0.4 |
+
+Each result is the median of three trials. Recalculating only the integer row per track brought the median to 1.4 ms in both browsers. Updating just the outgoing and incoming highlighted cells brought it to 0.3 ms. The retained markers belong to the visible rows, so long clips can scroll without accumulating an entry for every row visited.
+
 ## Native mixing
 
 The [Rust fixture](../../../tests/bench/sweep/native-mixer.rs) feeds both release mixers the same stereo data. It measures the mix loop in isolation. The 48 kHz trial uses 128 frames per callback. The other rates vary callback lengths. All [105 paired observations](runs/mixer.jsonl) match on sample counts, callback counts and the checksum of the stereo sample bits.

@@ -80,11 +80,33 @@
   const visibleRows = $derived(visibleIndices(rows, top, height, ROW_H, cur.row, rowLimit));
   // All columns fit unless the grid has reached its minimum column width.
   const visibleCols = $derived(visibleIndices(cols.length, left, width, MIN_COL_W, cur.col).map((ci) => ({ ci, c: cols[ci]! })));
-  const playRow = $derived(tracks.map((t) => {
-    const tv = store.tracks[t];
-    const clip = clipAt(t);
-    return !ownClip && tv && clip && tv.slot === slot && store.playing ? Math.floor(tv.progress * (clip.lengthTicks / TICKS_PER_STEP)) : -1;
-  }));
+  // Bound playback state to mounted rows. A three-note chord shares one row
+  // marker across its lanes. Scrolling drops the previous window's markers.
+  const playhead = $derived.by(() => {
+    const markers = new Map<number, boolean[]>();
+    for (const row of visibleRows) {
+      const active = $state<boolean[]>([]);
+      markers.set(row, active);
+    }
+    const clips = new Map<number, { steps: number; current?: boolean[] }>();
+    for (const { c } of visibleCols) {
+      if (!clips.has(c.t)) clips.set(c.t, { steps: (clipAt(c.t)?.lengthTicks ?? 0) / TICKS_PER_STEP });
+    }
+    return { markers, clips };
+  });
+
+  $effect.pre(() => {
+    const { markers, clips } = playhead;
+    const views = store.playing && !ownClip ? store.tracks : undefined;
+    for (const [track, clip] of clips) {
+      const view = views?.[track];
+      const row = view?.slot === slot && clip.steps > 0 ? markers.get(Math.floor(view.progress * clip.steps)) : undefined;
+      if (row === clip.current) continue;
+      if (clip.current) clip.current[track] = false;
+      if (row) row[track] = true;
+      clip.current = row;
+    }
+  });
 
   $effect(() => {
     const col = Math.min(cur.col, Math.max(0, cols.length - 1)), row = Math.min(cur.row, rows - 1);
@@ -264,7 +286,7 @@
         {@const raw = past ? { kind: 'empty' as const } : cellAt(c.notes, r)}
         {@const cell = raw.kind === 'off' && store.isDrumTrack(c.t) ? { kind: 'empty' as const } : raw}
         {@const isCur = cur.col === ci && cur.row === r}
-        {@const now = playRow[tracks.indexOf(c.t)] === r}
+        {@const now = playhead.markers.get(r)?.[c.t]}
         <span class="cell" style:grid-row={r + 2} style:grid-column={ci + 2} data-cell={`${ci}:${r}`} class:first={c.first} class:beat={pulseAt(clip, r)} class:now class:past class:hold={cell.kind === 'hold'}>
           <button class="f n" class:cur={isCur && cur.field === 0} class:has={cell.kind === 'note'} class:off={cell.kind === 'off'} onclick={() => clickCell(ci, r, 0)}>{cell.kind === 'note' ? `${noteName(cell.note!.pitch)}${cell.offGrid ? '~' : ''}` : cell.kind === 'off' ? 'OFF' : '---'}</button>
           <button class="f v" class:cur={isCur && cur.field === 1} class:has={cell.kind === 'note'} onclick={() => clickCell(ci, r, 1)}>{cell.kind === 'note' ? hex2(cell.note!.vel * 127) : '--'}</button>
