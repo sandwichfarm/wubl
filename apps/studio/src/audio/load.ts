@@ -138,6 +138,7 @@ export class LoadGovernor {
   private stalled = false;
   private readonly pending = new Map<number, { start: number; left: number }>();
   afterDelivery?: () => void;
+  retiredMeasurements = 0;
   private readonly byKind = new Map<string, number>();
   private clockAt = 0;
   private frame = 0;
@@ -208,6 +209,13 @@ export class LoadGovernor {
       this.stalled = true;
     }
     this.pending.set(t0, { start, left: rings });
+  }
+
+  /** All sources closed while stopped. Their remaining deliveries can no longer arrive. */
+  retireGraph(now: number) {
+    this.expirePending(now);
+    this.retiredMeasurements += this.pending.size;
+    this.pending.clear();
   }
 
   inFlightSince(first: number) {

@@ -2,6 +2,7 @@
 // Usage: TARGET=desktop|web MODE=control|sink TRIALS=3 node tests/bench/sweep/sink.mjs
 import { RINGS } from '../../../packages/engine/src/mix.ts';
 import { installProbe, prepareStartupProbe } from './probe.mjs';
+import { armReplacement } from './project-change.mjs';
 import { awaitOpenCounters, openCounters, validClockProof, installClockProof, droppedOutput } from './clock-proof.mjs';
 import { legacyPrototype } from './production-config.mjs';
 import assert from 'node:assert/strict';
@@ -34,10 +35,13 @@ assert.ok(['web', 'desktop'].includes(target) && ['control','sink'].includes(mod
 assert.ok(Number.isInteger(trials) && trials > 0 && Number.isInteger(notes) && notes > 0);
 mkdirSync(dirname(out), {recursive:true});
 
-async function setup(page) {
+async function setup(page, row) {
   await ready(page, 16);
-  await page.evaluate(() => {
+  const replace = process.env.REPLACE_PENDING === '1';
+  if (replace) await page.evaluate(armReplacement);
+  await page.evaluate(async () => {
     const s = window.__wubl, p = s.project;
+    if (window.__awaitReplacementBlock) await window.__awaitReplacementBlock();
     s.replaceProject({
       ...p, bpm: 120, masterVolume: -36, masterEffects: [], returns: [], arrangement: undefined,
       tracks: [{ ...p.tracks[0], id: 'ref', name: 'REFERENCE', slots: p.tracks[0].slots.map(() => null),
@@ -66,6 +70,10 @@ async function setup(page) {
     return counts;
   });
   await page.waitForTimeout(warmup);
+  if (replace) {
+    row.replacement = await page.evaluate(() => window.__finishReplacement());
+    assert.ok(row.replacement.pending > 0, 'No outstanding measurement at project change');
+  }
   await page.evaluate(installProbe,RINGS);
   return page.evaluate(started=>{
     const st=window.__wubl.studio;
@@ -214,7 +222,7 @@ for (let trial = 1; trial <= trials; trial++) {
     row.version = version;
     row.driver = session.info?.driver ?? 'muted-web';
     if (target === 'desktop') await page.evaluate(installNativeTiming);
-    row.startup = await setup(page);
+    row.startup = await setup(page,row);
     Object.assign(row, await probe(page), await finishProbe(page));
     const {blocks,clockProof}=row;
     assert.ok(openCounters(clockProof,'startup','steady','drain'),'Mixer quiet window overlapped live playback');

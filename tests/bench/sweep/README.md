@@ -105,6 +105,15 @@ do
 done
 ```
 
+### Change projects with a block outstanding
+
+Run the live onset probe against two builds with the load governor. Replace the stopped starter song in the same task as the next live audition dispatch, allow 14 seconds of adaptive playback and check the new song's mixer tap. A stopped project replacement can retire unfinished measurements only when the last original processor closes. Retired counts are cumulative in `routing.retiredMeasurements`. The probe records the difference, the number of governor updates that reported a stall and the longest resulting cooldown. Playback, delivery, native callback and export checks remain active.
+
+```sh
+REPLACE_PENDING=1 MODE=control HORIZON=adaptive WARMUP_MS=14000 TRIALS=3 PROBES=12 \
+  DIST="$b" OUT=test-results/sweep/replacement.jsonl pnpm bench:sink
+```
+
 ### Verify reversible quality
 
 Run this functional check separately. It supplies simulated pressure to the real governor while a Piano plays at a 40 ms lock. It checks opt-in, recovery, a user edit while reduced, opting out, and equality of the exported audio during a live reduction.

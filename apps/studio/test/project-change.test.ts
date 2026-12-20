@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { emptyArrangement, emptyClip, emptyProject, type DeviceRef, type Project, type Track } from '@wubl/engine';
 import { devicesChanged, sameMix, sceneRemap, trackRemap } from '../src/project-change.ts';
 import { Studio } from '../src/audio/studio.ts';
+import type { Session } from '../src/audio/sessions.ts';
 import * as samples from '../src/samples.ts';
 
 function song(): Project {
@@ -110,4 +111,37 @@ it('still retries missing frozen audio and checks sampler delivery on a slot edi
   expect(studio.frozenReady(frozen.sample)).toBe(true);
   expect(syncSamples).toHaveBeenCalledOnce();
   expect(gains).not.toHaveBeenCalled();
+});
+
+it.each([
+  { playing:false, surviving:false, retired:1 },
+  { playing:false, surviving:true, retired:0 },
+  { playing:true, surviving:false, retired:0 },
+])('retires timings only after removing the entire idle graph ($playing, $surviving)', async ({ playing, surviving, retired }) => {
+  const { studio } = studioFor(surviving ? song() : first(song(), { instrument:null }));
+  const close = vi.fn();
+  const instance = (id: string) => ({
+    info:{ instanceId:id, kind:'poly', track:0, slot:0 }, handle:{ close },
+  } as unknown as Session);
+  if (surviving) studio.devices.set('a', instance('a'));
+  studio.devices.set('old', instance('old'));
+  studio.scheduler.playing = playing;
+  const governor = studio['governor'];
+  governor.begin(512, performance.now(), 1);
+  await studio.syncDevices();
+  expect(close).toHaveBeenCalledOnce();
+  expect(governor.inFlightSince(0)).toBe(1-retired);
+  expect(studio.routingDiagnostics.retiredMeasurements).toBe(retired);
+});
+
+it('cancels the outstanding measurement when the only idle processor reloads', async () => {
+  const { studio } = studioFor(song());
+  const close = vi.fn();
+  studio.devices.set('a', { info:{ track:0 }, handle:{ close } } as unknown as Session);
+  const mount = vi.spyOn(studio, 'syncDevices').mockResolvedValue();
+  studio['governor'].begin(512, performance.now(), 1);
+  await studio.reload('a');
+  expect(close).toHaveBeenCalledOnce();
+  expect(mount).toHaveBeenCalledOnce();
+  expect(studio.routingDiagnostics.retiredMeasurements).toBe(1);
 });

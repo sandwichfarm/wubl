@@ -168,6 +168,32 @@ describe('live performance governor', () => {
 });
 
 describe('governor clock and delivery recovery', () => {
+  it('discards only unresolved measurements when a stopped graph is replaced', () => {
+    const g = new LoadGovernor(48000, 512, 8);
+    g.clock(0, 0);
+    g.begin(512, 0, 1);
+    g.delivered(512, 3);
+    g.begin(1024, 10, 2);
+    g.delivered(1024, 12);
+    g.retireGraph(15);
+    expect(g.retiredMeasurements).toBe(1);
+    g.delivered(1024, 112);
+    g.update(200, standard, []);
+    expect(g.report).toMatchObject({ replyP99: 3, stalled: false });
+    g.update(2000, standard, []);
+    expect(g.report.stalled).toBe(false);
+  });
+
+  it('preserves actual stalls and XRUNs when retiring newer measurements', () => {
+    const g = new LoadGovernor(48000, 512, 8);
+    g.begin(512, 100, 1);
+    g.begin(1024, 1599, 1);
+    g.retireGraph(1600);
+    g.update(1601, { ...standard, xruns: 7 }, []);
+    expect(g.retiredMeasurements).toBe(1);
+    expect(g.report).toMatchObject({ xruns: 7, stalled: true, fps: 15 });
+  });
+
   it('keeps lost delivery pressure until a complete block or reset proves recovery', () => {
     const g = new LoadGovernor(48000, 512, 8);
     g.adaptiveQuality = true;

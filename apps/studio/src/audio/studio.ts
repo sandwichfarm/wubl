@@ -995,6 +995,19 @@ export class Studio extends ModuleRouter {
 
   // ---------------------------------------------------------------- devices
 
+  private closeDevice(id: string, session: Session) {
+    this.devices.delete(id);
+    this.releaseRoute(session);
+    session.handle.close();
+    this.sidechains.failTrack(session.info.track);
+    // Even when stopped we render for live audition. A new song must not
+    // inherit a delivery timeout for a block whose entire graph was closed.
+    if (!this.devices.size && !this.scheduler.playing) {
+      this.startup.reset();
+      this.governor.retireGraph(performance.now());
+    }
+  }
+
   /** Make the mounted devices match the project's chains (mount new, close removed). During a render: once it has ended. */
   async syncDevices(): Promise<void> {
     while (this.held) await this.held.done;
@@ -1003,18 +1016,14 @@ export class Studio extends ModuleRouter {
       if (c.instrument) wanted.set(c.instrument.id, { ref: c.instrument, track: c.chain, slot: 0 });
       c.effects.forEach((fx, i) => wanted.set(fx.id, { ref: fx, track: c.chain, slot: i + 1 }));
     }
-    for (const [id, s] of this.devices) {
-      if (!wanted.has(id)) { this.devices.delete(id); this.releaseRoute(s); s.handle.close(); this.sidechains.failTrack(s.info.track); }
+    for (const [id, session] of this.devices) {
+      // A patch or undo can reuse an instance ID with different code.
+      if (wanted.get(id)?.ref.kind !== session.info.kind) this.closeDevice(id, session);
     }
     for (const id of this.failed.keys()) if (!wanted.has(id)) this.failed.delete(id);
     const mounts: Promise<void>[] = [];
     for (const [id, w] of wanted) {
-      let existing = this.devices.get(id);
-      // Same instance, other code (a patched module, or the undo of a patch): start the new code in its place.
-      if (existing && existing.info.kind !== w.ref.kind) {
-        this.devices.delete(id); this.releaseRoute(existing); existing.handle.close(); this.sidechains.failTrack(existing.info.track);
-        existing = undefined;
-      }
+      const existing = this.devices.get(id);
       if (existing) {
         if (existing.info.track !== w.track || existing.info.slot !== w.slot) this.releaseRoute(existing);
         if (existing.info.track !== w.track) existing.seenSlots = undefined;
@@ -1048,7 +1057,7 @@ export class Studio extends ModuleRouter {
     while (this.held) await this.held.done;
     this.failed.delete(instanceId);
     const s = this.devices.get(instanceId);
-    if (s) { this.devices.delete(instanceId); this.releaseRoute(s); s.handle.close(); this.sidechains.failTrack(s.info.track); }
+    if (s) this.closeDevice(instanceId, s);
     await this.syncDevices();
   }
 

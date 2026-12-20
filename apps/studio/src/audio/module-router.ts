@@ -40,7 +40,7 @@ export abstract class ModuleRouter {
   get routingDiagnostics() {
     return { runtime: this.host.runtimePlacement, sinkBlocks: this.sinkBlocks, directBlocks: this.directBlocks,
       sinkErrors: this.routedFailures, sinkWorkerFailures: this.host.sinkWorkerFailures,
-      reconciledEvents: this.reconciledEvents,
+      reconciledEvents: this.reconciledEvents, retiredMeasurements: this.governor.retiredMeasurements,
       skippedBlocks: this.skippedBlocks, lostBlocks: this.lostBlocks };
   }
   readonly devices = new Map<string, Session>();
