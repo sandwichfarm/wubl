@@ -1,5 +1,11 @@
 # @wubl/nostr
 
+## 0.2.0
+
+### Minor Changes
+
+- [#175](https://github.com/sandwichfarm/wubl/pull/175) [`f8be7a4`](https://github.com/sandwichfarm/wubl/commit/f8be7a4988f894aeae80d48c7c9ac671a944d300) Thanks [@dskvr](https://github.com/dskvr)! - Discover shows song arrangements, note rolls and sample waveforms. Play a clip through an instrument on your tracks or seek through a sample before adding it. Choose whether to use the publisher’s waveform, draw it from verified audio, or let Auto use both.
+
 ## 0.1.1
 
 ### Patch Changes
