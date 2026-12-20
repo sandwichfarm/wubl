@@ -142,3 +142,21 @@ done
 ```
 
 The [remaining commands](../../../tests/bench/sweep/README.md#exercise-routing-live-input-and-exports) cover the editor workload, live notes, worker interruption, DSP, piano roll, scheduler, mixer and FIFO comparisons. The [desktop measurements](../../native/benchmarks.md) explain the packaged onset and export test.
+
+## Bundled module conformance
+
+The [per-module reports](runs/conformance.jsonl.gz) cover every local device build in the [playback comparison](README.md). All 27 instruments and 23 effects passed their wubl checks, 538 checks in total, including the warning-level checks. The upstream runner passed 400 and skipped 300. For each device it skipped five manifest checks because the input was a local HTML artifact with no resolved NIP-5D event. It also skipped one lifecycle check because it didn't measure teardown. There were no upstream failures or errors. The archive retains each HTML digest, device name, role, protocol, encodings and individual check results. It omits the UI and parameter descriptions in the device greeting.
+
+Use a fresh build of the candidate. Each command runs both conformance suites. The local run used muted headless Chromium and no hardware output.
+
+```sh
+set -e
+export WUBL_TEST_CLOCK=1 WUBL_BENCH_HARDWARE=0
+mkdir -p test-results/conformance
+for f in devices/*/dist/device.html
+do
+  device=${f#devices/}
+  device=${device%%/*}
+  node packages/conformance/bin/wubl-conformance.mjs "$f" --json >"test-results/conformance/$device.json"
+done
+```
