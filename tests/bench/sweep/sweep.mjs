@@ -264,7 +264,7 @@ async function buildReady(page, built, N) {
 }
 
 for (const N of Ns) for (const mode of modes) {
-  const identity = { experiment, startupProfile: process.env.STARTUP === '1', arm: process.env.ARM, trial: Number(process.env.TRIAL ?? 0), N, mode, throttle, trackLimit, layout, secs, ...buildIds,
+  const identity = { experiment, startupProfile: process.env.STARTUP === '1', arm: process.env.ARM ?? 'local', trial: Number(process.env.TRIAL ?? 0), N, mode, throttle, trackLimit, layout, secs, ...buildIds,
     at: new Date().toISOString(), channel: process.env.TARGET === 'desktop' ? 'electron-native' : process.env.CHANNEL ?? 'headless-shell' };
   let run;
   try {

@@ -265,3 +265,13 @@ test('clock and drain proof are required; actual output misses disqualify a row'
   const proofWithDrop={...base.clockProof,phases:{...base.clockProof.phases,steady:{...base.clockProof.phases.steady,output:{events:1,durationMs:0}}}};
   assert.equal(classification({...base,clockProof:proofWithDrop}),'dirty');
 });
+
+test('unidentified observations cannot disappear from a threshold comparison',()=>{
+  for (const bad of [{arm:undefined},{arm:' '},{N:null},{N:129},{trial:null},{trial:-1}]) {
+    const unidentified = {...row('baseline',64,3),...bad};
+    const rows = [...matched(),...upper(),unidentified];
+    assert.equal(classification(unidentified),'unverifiable');
+    assert.equal(pairedEvidence(rows).length,0);
+    assert.match(renderReport(rows),/invalid arm, module count or trial number/);
+  }
+});

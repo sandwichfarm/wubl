@@ -2,7 +2,7 @@
 import { readInputs } from './read-results.mjs';
 export { readInputs };
 import { pathToFileURL } from 'node:url';
-import { classification, matchingIssues } from './report.mjs';
+import { classification, matchingIssues, validTrialIdentity } from './report.mjs';
 
 const fields = ['QUERY','WUBL_SINK_WORKER','WUBL_RUNTIME_WORKER','PROFILE','WEB_TIMING'];
 const key = value => JSON.stringify(value);
@@ -161,8 +161,8 @@ export function summarizeCapacity(rows, {allowRoutingDifference=false,fromStart=
   return groupRows(rows).map(group=>{
     const arms=[...new Set(group.rows.map(r=>r.arm).filter(x=>typeof x==='string' && x))].sort();
     const issues=identityIssues(group,arms);
-    const malformed=group.rows.filter(r=>!Number.isInteger(r.N) || r.N<16 || r.N>128 || !arms.includes(r.arm)).length;
-    if(malformed) issues.push(`${malformed} row(s) lack a valid arm or module count`);
+    const malformed=group.rows.filter(r=>!validTrialIdentity(r)).length;
+    if(malformed) issues.push(`${malformed} row(s) lack a valid arm, module count or trial number`);
     const counts=[...new Set(group.rows.map(r=>r.N).filter(n=>Number.isInteger(n) && n>=16 && n<=128))].sort((a,b)=>a-b);
     const points=counts.map(N=>point(group,N,arms,issues,{allowRoutingDifference,field}));
     const experiments=Object.fromEntries(arms.map(arm=>[arm,[...new Map(group.rows.filter(r=>r.arm===arm)

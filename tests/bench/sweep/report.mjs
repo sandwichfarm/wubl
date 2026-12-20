@@ -91,9 +91,14 @@ function observedDropout(row,field) {
   const phases=field==='cleanFromStart' ? ['startup','steady','drain'] : ['steady','drain'];
   return row[field]===false || Number.isFinite(row.drain?.skipped) && row.drain.skipped>0 || droppedOutput(row.clockProof,...phases);
 }
+export function validTrialIdentity(row) {
+  return typeof row.arm==='string' && row.arm.trim().length>0 &&
+    Number.isInteger(row.N) && row.N>=16 && row.N<=128 && Number.isSafeInteger(row.trial) && row.trial>=0;
+}
+
 export function classification(row, field='clean') {
   if (failed(row)) return 'failed';
-  if (legacyPrototype(row.experiment)) return 'unverifiable';
+  if (legacyPrototype(row.experiment) || !validTrialIdentity(row)) return 'unverifiable';
   if (observedDropout(row,field)) return 'dirty';
   if (!observedClock(row)) return 'unverifiable';
   if (!openCounters(row.clockProof,'steady','drain')) return 'unverifiable';
@@ -132,7 +137,7 @@ export function matchingIssues(r) {
   if (!hash(r.buildHash)) issues.push('missing or invalid web build hash');
   if (channel(r) === 'electron-native') checkNativeArtifacts(r,issues);
   if (!Number.isFinite(r.secs) || r.secs <= 0) issues.push('missing measurement duration');
-  if (!Number.isInteger(r.trial)) issues.push('missing trial number');
+  if (!validTrialIdentity(r)) issues.push('invalid arm, module count or trial number');
   if (!Number.isInteger(r.built?.tracks)) issues.push('missing track count');
   if (!r.version) issues.push('missing browser version');
   if (!r.driver) issues.push('missing output driver');
@@ -148,7 +153,6 @@ const fingerprint = r => JSON.stringify([r.buildHash,r.nativeBuildHash ?? null,r
 function scenarioGroups(rows) {
   const groups = new Map();
   for (const r of rows) {
-    if (!r.arm || !Number.isInteger(r.N)) continue;
     const k=JSON.stringify(scenario(r));
     const group=groups.get(k) ?? {scenario:scenario(r), rows:[]}; group.rows.push(r); groups.set(k,group);
   }
@@ -170,7 +174,7 @@ function matchedAt(rows, arms, trial) {
 export function pairedEvidence(rows, field='clean') {
   const out=[];
   for(const group of scenarioGroups(rows)) {
-    if(group.scenario.some(x => x === null)) continue;
+    if(group.scenario.some(x => x === null) || !group.rows.every(validTrialIdentity)) continue;
     const arms=[...new Set(group.rows.map(r=>r.arm))].sort();
     if(arms.length<2)continue;
     const counts=[...new Set(group.rows.map(r=>r.N))].sort((a,b)=>a-b);
@@ -230,6 +234,9 @@ function crossTrialIssues(group, arms, N) {
 export function pairInvalidations(rows) {
   const out=[];
   for (const group of scenarioGroups(rows)) {
+    if (!group.rows.every(validTrialIdentity)) {
+      out.push({scenario:group.scenario,N:'?',trial:'?',reasons:['invalid arm, module count or trial number prevents threshold comparison']});
+    }
     const arms=[...new Set(group.rows.map(r=>r.arm).filter(Boolean))].sort();
     if(arms.length<2) { out.push({scenario:group.scenario,N:'?',trial:'?',reasons:['only one arm present; no matched comparison']}); continue; }
     const points=[...new Set(group.rows.map(r=>JSON.stringify([r.N,r.trial ?? null])))];

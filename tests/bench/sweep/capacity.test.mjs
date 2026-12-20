@@ -163,3 +163,11 @@ test('native matching requires the same runtime sample but permits different app
   assert.equal(get(rows.map(r=>r.arm==='feature'?{...r,runtimeSampleHash:hash(10)}:r)).highestTestedClean,null);
   assert.match(renderCapacity(summarizeCapacity(rows.map(r=>r.arm==='feature'?{...r,runtimeSampleHash:hash(10)}:r))),/runtime sample differs/);
 });
+
+test('a malformed trial blocks capacity for its scenario even at a different module count',()=>{
+  for(const bad of [{arm:undefined},{arm:' '},{N:999},{trial:null},{trial:-1}]) {
+    const rows=[...pair(64,1),...pair(64,2),...pair(64,3),row('feature',80,4,15,bad)];
+    assert.equal(get(rows).highestTestedClean,null);
+    assert.match(summarizeCapacity(rows)[0].issues.join(' '),/valid arm, module count or trial number/);
+  }
+});
