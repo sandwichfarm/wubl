@@ -11,6 +11,7 @@ The application in [4079d8d](https://github.com/sandwichfarm/wubl/commit/4079d8d
 | Worker recovery test studio | `54c2f222d9397399042d8f589a8c90de4a5827dae82f6c3fd0bc1d694b12e4cf` |
 | Withdrawn quality and stopped project tests | `d950bb112cd0fc370121062580366fbe74d523cb3f6b511aa08b720a2c6d06d2` |
 | [Patch recovery and oscillator tests](https://github.com/sandwichfarm/wubl/commit/75225abcdfbace2c9a22322cc54ef4a044b9d88e) | `c7c0c5fcc3848497bada1ea6a7b1e36714fbea48744bf95c45495bd340dcd228` |
+| [Live moves and editor switching](https://github.com/sandwichfarm/wubl/commit/bf06092e906d5cbfbf60b39a5a00d4518f13df9c) | `3723fdd984921567ce4d36ac1fdcb88649f752f1148bdf28fdcd4dbe6f3f560a` |
 | Separate #572 studio | `c9411efbb0beab6dda7e5ff63065473fdf3a70f1f8cefa68dbe1486e166d6f44` |
 | Main helper with counters | `dfa59beb0f21a81ac92b24ec66c14c912269f879dd1aac016b4c168ddb329d91` |
 | Candidate helper | `b67ce88b3baf0dae42b11f03820c18b27eef9ee807da9034408af20a96429e76` |

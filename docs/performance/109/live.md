@@ -90,3 +90,9 @@ The [replacement probe](../../../tests/bench/sweep/README.md#change-projects-wit
 | Desktop | 51.81 → 29.98 | 56.46 → 35.02 | 40 → 20 | 3 → 0 |
 
 All [18 runs](runs/replacement.jsonl.gz) completed, with 14,260 expected module replies received, zero playback XRUNs and identical PCM probes. All 36 offline exports matched. [Before](https://github.com/sandwichfarm/wubl/commit/931c6533c14c8ea1384d82e081ce78d1aae08fe9), all nine runs reached the full 30-second cooldown. [After](https://github.com/sandwichfarm/wubl/commit/e4dc2241ed51cace1ab29a9feb90987359aa524a), each run retired one obsolete measurement and none entered cooldown. The change allows the existing recovery policy to shorten the lead when there is headroom. It leaves manual locks and real missed-deadline counters intact.
+
+## Moving tracks during a render
+
+The [track swap fixture](../../../tests/bench/sweep/swap.mjs) swaps two tracks after submitting both instruments for the same block. In three swaps per host, the original router passed both replies to the other job on every swap. The XRUN count stayed at zero. This demonstrates why a clean counter alone cannot establish correct routing.
+
+Across the [two repeated comparisons](runs/live-moves.jsonl.gz), each strategy had nine swaps with all 16 devices still streaming. Cancelling both requests on a move avoided the misroutes but caused 48 XRUNs. Keeping the original mixer slots for work already submitted and moving request ownership with the tracks delivered all 18 replies to the intended jobs. There were zero new cancellations, skipped plans, lost blocks or XRUNs on that build. Both tracks produced sound and delivered at least 70 further replies per swap. The optimization applies to unambiguous permutations of the same tracks. An actual device change still retires stale work.
