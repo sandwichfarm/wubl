@@ -1,0 +1,90 @@
+// Install in the page before playback; the callback receives the real native meter stream.
+export function installNativeTiming() {
+  const st = window.__wubl.studio, original = st.onAudio;
+  if (!st.audio.native) { window.__wublNativeTiming = null; return; }
+  if (window.__wublNativeTiming) throw Error('Native callback timing already installed');
+  const phases = {}, MAX_SAMPLES = 20000;
+  let current;
+  const counter = (d, key) => Number.isSafeInteger(d?.[key]) && d[key] >= 0 ? d[key] : null;
+  function begin(name) {
+    const d = st.audio.diagnostics;
+    current = {startCallbacks:counter(d,'callbacks'),startOver:counter(d,'overBudgetCallbacks'),lastCallbacks:counter(d,'callbacks'),lastOver:counter(d,'overBudgetCallbacks'),
+      samples:[],missing:0,dropped:0,resets:0,overBudgetWindows:0,observedMaxMicros:null,lowestBudgetMicros:null};
+    phases[name] = current;
+  }
+  function readSample(m) {
+    const reportedRate = Number.isFinite(m.callbackRate) && m.callbackRate > 0 ? m.callbackRate : null;
+    const fallbackRate = Number.isFinite(st.output?.rate) && st.output.rate > 0 ? st.output.rate : null;
+    const rate = reportedRate ?? fallbackRate;
+    const valid = Number.isFinite(m.maxMicros) && m.maxMicros >= 0 && Number.isFinite(m.buffer) && m.buffer > 0 && rate !== null;
+    return {valid,reportedRate,rate};
+  }
+  function trackCounters(callbacks,over) {
+    if (callbacks !== null && current.lastCallbacks !== null && callbacks < current.lastCallbacks) current.resets++;
+    if (over !== null && current.lastOver !== null && over < current.lastOver) current.resets++;
+    if (callbacks !== null) current.lastCallbacks = callbacks;
+    if (over !== null) current.lastOver = over;
+  }
+  function add(m) {
+    if (!current) return;
+    const callbacks = counter(m,'callbacks'), over = counter(m,'overBudgetCallbacks');
+    const {valid,reportedRate,rate} = readSample(m);
+    if (!valid || reportedRate === null || callbacks === null || over === null) current.missing++;
+    trackCounters(callbacks,over);
+    if (!valid) return;
+    const budgetMicros = m.buffer * 1e6 / rate;
+    current.observedMaxMicros = Math.max(current.observedMaxMicros ?? 0, m.maxMicros);
+    current.lowestBudgetMicros = Math.min(current.lowestBudgetMicros ?? Infinity, budgetMicros);
+    if (m.maxMicros > budgetMicros) current.overBudgetWindows++;
+    if (current.samples.length >= MAX_SAMPLES) { current.dropped++; return; }
+    current.samples.push({maxMicros:m.maxMicros,budgetMicros,buffer:m.buffer,rate,reportedRate:reportedRate !== null});
+  }
+  function stats(values) {
+    const sorted=values.slice().sort((a,b)=>a-b), q=p=>sorted.length ? sorted[Math.ceil(p*sorted.length)-1] : null;
+    return {n:sorted.length,p50:q(.5),p95:q(.95),p99:q(.99),max:q(1)};
+  }
+  function summarize(p) {
+    if (!p) return null;
+    const diff=(a,b)=>a !== null && b !== null && b >= a ? b-a : null;
+    const callbacks=diff(p.startCallbacks,p.lastCallbacks), overBudgetCallbacks=diff(p.startOver,p.lastOver);
+    const missingBaseline = p.startCallbacks === null || p.startOver === null;
+    const complete=!missingBaseline && !p.missing && !p.dropped && !p.resets && callbacks !== null && callbacks > 0 && overBudgetCallbacks !== null && p.samples.length > 0;
+    return {samples:p.samples.length,missing:p.missing,dropped:p.dropped,resets:p.resets,callbacks,overBudgetCallbacks,overBudgetWindows:p.overBudgetWindows,complete,
+      observedMaxMicros:p.observedMaxMicros,lowestBudgetMicros:p.lowestBudgetMicros,
+      maxMicros:stats(p.samples.map(x=>x.maxMicros)),budgetMicros:stats(p.samples.map(x=>x.budgetMicros)),
+      buffers:[...new Set(p.samples.map(x=>x.buffer))],rates:[...new Set(p.samples.map(x=>x.rate))],
+      estimatedRateSamples:p.samples.filter(x=>!x.reportedRate).length};
+  }
+  st.onAudio = function(m) {
+    if (m.t === 'meters') add(m);
+    return original.call(this,m);
+  };
+  window.__wublNativeTiming = {
+    begin() { begin('startup'); },
+    steady() { begin('steady'); },
+    drain() { begin('drain'); },
+    mark(name) {
+      if (typeof name !== 'string' || !/^[a-z][a-zA-Z0-9]{0,31}$/.test(name) || Object.hasOwn(phases,name)) throw Error('Invalid or duplicate native timing phase');
+      begin(name);
+    },
+    finish() {
+      if (st.onAudio === wrapped) st.onAudio = original;
+      current = undefined;
+      delete window.__wublNativeTiming;
+      return {...Object.fromEntries(Object.entries(phases).map(([name,value])=>[name,summarize(value)])),
+        note:'maxMicros is an interval maximum; buffer/rate are latest-callback metadata. Cumulative overBudgetCallbacks covers collapsed reports. Meter windows straddling a phase boundary are attributed to the later phase.'};
+    },
+  };
+  const wrapped = st.onAudio;
+}
+
+// A sampled over-budget window is negative evidence even when the cumulative counter is absent.
+export function nativeTimingStatus(sample) {
+  if (!sample) return 'incomplete';
+  if (sample.overBudgetWindows > 0 || sample.overBudgetCallbacks > 0) return 'dirty';
+  if (sample.complete !== true || !Number.isSafeInteger(sample.samples) || sample.samples < 1 ||
+      !Number.isSafeInteger(sample.callbacks) || sample.callbacks < 1 || sample.overBudgetWindows !== 0 ||
+      sample.overBudgetCallbacks !== 0 || !Number.isFinite(sample.observedMaxMicros) || sample.observedMaxMicros < 0 ||
+      !Number.isFinite(sample.lowestBudgetMicros) || sample.lowestBudgetMicros <= 0) return 'incomplete';
+  return 'clean';
+}

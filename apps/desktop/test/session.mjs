@@ -7,7 +7,13 @@ import { serve } from '../server.cjs';
 import { executable,root } from '../paths.mjs';
 
 export const profileDir = () => mkdtempSync(join(tmpdir(),'wubl test '));
-export async function launch(mode,{base,profile,simulated=false}={}) {
+// The ABI benchmark always uses a simulated native clock and never opens hardware.
+export function launchBenchmark(mode, options) {
+  if (process.env.WUBL_BENCH_HARDWARE === '1') throw Error('Benchmark hardware output is prohibited');
+  return launch(mode, {...options, simulated:mode === 'desktop', benchmark:true});
+}
+
+export async function launch(mode,{base,profile,simulated=false,benchmark=false}={}) {
   const folder = profile ?? profileDir();
   let app, browser, server, page, pid, version;
   async function close() {
@@ -19,9 +25,9 @@ export async function launch(mode,{base,profile,simulated=false}={}) {
   try {
     if (mode === 'desktop') {
       app = await electron.launch({
-        executablePath:executable,chromiumSandbox:true,
+        executablePath:benchmark && process.env.WUBL_BENCH_DIR ? join(process.env.WUBL_BENCH_DIR,process.platform==='darwin'?'wubl.app/Contents/MacOS/wubl':process.platform==='win32'?'wubl.exe':'wubl') : executable,chromiumSandbox:true,
         // Never the person's own Keychain (main.cjs does the same for a hidden run).
-        args:['--user-data-dir='+folder,'--use-mock-keychain'],
+        args:['--user-data-dir='+folder,'--use-mock-keychain','--mute-audio'],
         env:{...process.env,WUBL_TEST_CLOCK:simulated?'1':'0',WUBL_TEST_HIDDEN:'1'},
       });
       page = await app.firstWindow();
@@ -32,9 +38,9 @@ export async function launch(mode,{base,profile,simulated=false}={}) {
       });
       await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setContentSize(1440,900));
     } else {
-      const http = await serve(mode === 'baseline' ? base : resolve(root,'../studio/dist'),folder);
+      const http = await serve(mode === 'baseline' ? base : benchmark && process.env.DIST ? resolve(process.env.DIST) : resolve(root,'../studio/dist'),folder);
       server = http;
-      const proc = await chromium.launchServer({headless:true,ignoreDefaultArgs:['--mute-audio'],args:['--autoplay-policy=no-user-gesture-required']});
+      const proc = await chromium.launchServer({headless:true,args:['--mute-audio','--autoplay-policy=no-user-gesture-required']});
       pid = proc.process().pid;
       server = {async close(){ http.close(); await proc.close(); }};
       browser = await chromium.connect(proc.wsEndpoint());
