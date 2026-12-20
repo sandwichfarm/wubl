@@ -47,6 +47,23 @@ DIST="$b" TRIALS=3 pnpm desktop:bench "$a" test-results/sweep/notes-desktop
 DIST="$b" TRIALS=3 pnpm desktop:bench "$a" test-results/sweep/notes-repeat
 ```
 
+## Adaptive playback at 16 and 32 modules
+
+All [36 runs](runs/adaptive.jsonl.gz) were clean from Play through drain. Three trials per build and host used the dense arrangement at normal speed and a 22-second observation after startup. All 1,786,240 expected replies arrived. Every track produced signal. Automatic quality changes were off. These runs used the original comparison builds in the [test method](method.md).
+
+At 16 modules the governor reduced the horizon from 40 to 20 ms on every host in all nine candidate trials. This left a smaller deadline margin, shown below. The displayed lead estimate fell by 20 ms. Separate note probes measure time to the mixer. Neither figure measures speaker latency.
+
+| Host | Modules | Process CPU % | Reply p99 ms | Margin p5 ms | Final H ms | Highest H ms |
+|---|---:|---:|---:|---:|---:|---:|
+| Headless | 16 | 25.77 → 24.05 | 2.5 → 2.2 | 40.0 → 18.7 | 40 → 20 | 40 → 40 |
+| Chromium | 16 | 32.26 → 29.54 | 2.2 → 1.9 | 40.0 → 18.7 | 40 → 20 | 40 → 40 |
+| Desktop | 16 | 45.24 → 38.87 | 2.5 → 2.1 | 42.7 → 21.3 | 40 → 20 | 40 → 40 |
+| Headless | 32 | 45.92 → 39.83 | 4.4 → 3.8 | 40.0 → 34.7 | 40 → 40 | 40 → 40 |
+| Chromium | 32 | 57.98 → 50.23 | 3.9 → 3.2 | 40.0 → 24.0 | 40 → 20 | 40 → 40 |
+| Desktop | 32 | 81.52 → 66.11 | 3.8 → 3.4 | 42.7 → 42.7 | 40 → 40 | 40 → 50 |
+
+Values are medians, except the highest horizon across all three trials. One full core is 100%. The desktop governor temporarily raised the horizon to 50 ms in two 32-module trials. Those runs cannot support a claim of clean playback at a 40 ms ceiling. At 32 modules the candidate finished at 40, 20 and 40 ms in the headless shell, 30, 20 and 20 ms in Chromium and 40, 40 and 30 ms on desktop.
+
 ## Interrupting the renderer
 
 These are deliberate interruptions in separate playback periods. Counts are median starved track quanta after one pause in each trial. The first three columns keep the manual 40 ms lock. The adaptive test reports its horizon after 500 ms of recovery. The recovery path can skip work after a long interruption. These numbers characterize a failure and cannot establish clean capacity.

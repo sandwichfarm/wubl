@@ -49,6 +49,11 @@ TARGETS=shell,chromium,desktop THROTTLES=1,2,4 MODES=lock,adaptive \
   node tests/bench/sweep/compare.mjs "$a" "$b" "$dir/dense.jsonl"
 node tests/bench/sweep/capacity.mjs "$dir/dense.jsonl"
 node tests/bench/sweep/capacity.mjs --from-start "$dir/dense.jsonl"
+
+TARGETS=shell,chromium,desktop THROTTLES=1 MODES=adaptive \
+  COUNTS=16,32 TRIALS=3 SECS=22 \
+  node tests/bench/sweep/compare.mjs "$a" "$b" "$dir/adaptive.jsonl"
+node tests/bench/sweep/capacity.mjs --from-start --within-40 "$dir/adaptive.jsonl"
 node tests/bench/sweep/report.mjs "$dir/dense.jsonl" > "$dir/dense.md"
 
 TRACK_LIMIT=32 TARGETS=shell THROTTLES=1 MODES=lock \
