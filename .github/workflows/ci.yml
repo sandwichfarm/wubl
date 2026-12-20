@@ -33,7 +33,10 @@ jobs:
       - name: Test the gate
         run: pnpm slop:test
       - name: Slop gate
-        run: pnpm slop --committed --base HEAD^1
+        # A branch cut before the gate existed is told, not failed, until it merges main.
+        run: |
+          if git cat-file -e HEAD^2:scripts/slop/gate.mjs 2>/dev/null; then report=; else report=--report; fi
+          pnpm slop --committed --base HEAD^1 $report
 
   test:
     runs-on: ubuntu-latest

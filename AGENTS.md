@@ -32,4 +32,6 @@ Fix the design, not the number. Splitting a function into `partOne` and `partTwo
 
 There is no way to switch a rule off in the code: `eslint-disable` is ignored. If a rule is wrong for wubl, say so in the pull request and change it in `eslint.config.mjs` or `scripts/slop/`, in a commit of its own. The gate warns the reviewer when a change edits it. Do not push with `--no-verify`: CI runs the same check.
 
+A branch cut before the gate existed gets warnings only, until it merges `main`.
+
 On a stacked branch, compare with the parent: `pnpm slop --base feat/parent`, and `SLOP_BASE=feat/parent git push`.
