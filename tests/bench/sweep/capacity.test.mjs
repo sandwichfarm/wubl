@@ -1,0 +1,121 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { summarizeCapacity, renderCapacity, readInputs } from './capacity.mjs';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+
+const hash=n=>n.toString(16).padStart(64,'0');
+const flags={QUERY:'',WUBL_DSP:'',WUBL_SINK_WORKER:'',WUBL_RUNTIME_WORKER:'',WUBL_DSP_BUFFER:'',PROFILE:''};
+const proof = {native:false,lock:40,complete:true,phases:Object.fromEntries(['startup','steady','drain'].map(k=>[k,{clocks:2,mismatches:0,minLead:2432,maxLead:2432}]))};
+function row(arm,N,trial,secs=15,extra={}) {
+  return {arm,N,trial,secs,clockProof:proof,channel:'chromium',throttle:1,trackLimit:64,layout:'dense',mode:'lock',
+    hashFormat:'tree-v1',buildHash:hash(arm==='baseline'?1:2),layoutHash:hash(N),version:'160',driver:'muted-web',experiment:{...flags},
+    built:{tracks:N/2,modules:N},peak:.1,streaming:N,modulesExpected:N,adaptiveQuality:false,reduced:0,
+    expectedReplies:4,moduleSends:N*4,moduleReplies:N*4,reply:{n:4},horizonMax:40,
+    clean:true,cleanFromStart:true,xruns:0,lost:0,skipped:0,schedulerSkipped:0,
+    overdueIncomplete:0,overdueMissingModuleReplies:0,missingModuleReplies:0,duplicateModuleReplies:0,
+    latePcmReplies:0,postCallbackReceipts:0,drain:{xruns:0,lost:0,skipped:0,nativeLost:null,late:null,dropped:null},
+    silentTracks:[],trackPeaks:[.1],startup:{xruns:0,lost:0,skipped:0},...extra};
+}
+const pair=(N,trial,secs=15,overrides={})=>['baseline','feature'].map(arm=>row(arm,N,trial,secs,overrides[arm] ?? {}));
+const get=(rows,arm='feature')=>summarizeCapacity(rows)[0].arms.find(x=>x.arm===arm);
+
+test('matches trials across durations and reports a repeatedly dirty higher tested bracket',()=>{
+  const rows=[...pair(64,1,3),...pair(64,2),...pair(64,3),...pair(64,4),
+    ...[1,2,3].flatMap(t=>pair(96,t,15,{feature:{clean:false,cleanFromStart:false}}))];
+  const summary=summarizeCapacity(rows), feature=summary[0].arms.find(a=>a.arm==='feature');
+  assert.equal(feature.highestTestedClean,64);
+  assert.equal(feature.firstHigherRepeatedDirty,96);
+  assert.deepEqual(feature.untestedRanges,[[65,95]]);
+  assert.deepEqual(feature.durations,[3,15]);
+  assert.equal(summary[0].points[0].arms.feature.matchedClean,4);
+  assert.match(renderCapacity(summary),/tested bracket/i);
+});
+
+test('never hides an invalid, incomplete or dirty broad observation',()=>{
+  const clean=[1,2,3].flatMap(t=>pair(64,t,15));
+  for(const extra of [{failed:true,error:'device stopped'}, {clean:null}, {clean:false,cleanFromStart:false}]) {
+    const rows=[...clean,...pair(64,4,3,{feature:extra})];
+    assert.equal(get(rows).highestTestedClean,null);
+    const point=summarizeCapacity(rows)[0].points[0].arms.feature;
+    assert.equal(point.total,4);
+    assert.equal(point.matchedClean,3);
+  }
+});
+
+test('rejects unmatched, mixed identities and partial artifact proofs',()=>{
+  const clean=[1,2,3].flatMap(t=>pair(64,t));
+  assert.equal(get(clean.filter(r=>!(r.arm==='baseline' && r.trial===2))).highestTestedClean,null);
+  assert.equal(get(clean.map(r=>r.arm==='feature' && r.trial===2 ? {...r,layoutHash:hash(999)} : r)).highestTestedClean,null);
+  assert.equal(get(clean.map(r=>r.arm==='feature' && r.trial===2 ? {...r,buildHash:hash(777)} : r)).highestTestedClean,null);
+  assert.equal(get(clean.map(r=>r.arm==='feature' && r.trial===2 ? {...r,hashFormat:undefined} : r)).highestTestedClean,null);
+  assert.equal(get(clean.map(r=>r.arm==='feature' && r.trial===2 ? {...r,experiment:{...flags,PROFILE:'1'}} : r)).highestTestedClean,null);
+});
+
+test('reports nonmonotone outcomes, gaps and distinct startup cleanliness',()=>{
+  const low=pair(32,1,3,{feature:{clean:false,cleanFromStart:false}});
+  const high=[1,2,3].flatMap(t=>pair(64,t,15,{feature:{cleanFromStart:false}}));
+  const result=summarizeCapacity([...low,...high]);
+  assert.deepEqual(result[0].arms.find(a=>a.arm==='feature').nonmonotone,[32]);
+  assert.equal(result[0].points[1].arms.feature.startupClean,0);
+  assert.equal(result[0].points[1].arms.feature.confirmedClean,true);
+});
+
+test('does not count the same pair twice or silently combine overlapping files',()=>{
+  const r=pair(64,1);
+  assert.throws(()=>summarizeCapacity([...r,...r]),/Overlapping records/);
+});
+
+test('reports malformed records with input file and line',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'wubl-capacity-'));
+  try {
+    const a=join(dir,'a.jsonl'), b=join(dir,'b.jsonl');
+    writeFileSync(a,JSON.stringify(row('baseline',64,1))+'\n');
+    writeFileSync(b,'\nnot-json\n');
+    assert.throws(()=>readInputs([a,b]),/b\.jsonl:2/);
+  } finally { rmSync(dir,{recursive:true,force:true}); }
+});
+
+
+test('requires three repeats at one duration without discarding the broad sweep',()=>{
+  const separate=[...pair(64,1,3),...pair(64,2,15),...pair(64,3,15)];
+  assert.equal(get(separate).highestTestedClean,null);
+  assert.equal(get([...separate,...pair(64,4,15)]).highestTestedClean,64);
+});
+
+test('requires matching experiment flags unless a routing experiment is explicit',()=>{
+  const rows=[1,2,3].flatMap(t=>pair(64,t,15,{feature:{experiment:{...flags,QUERY:'?sink=worker',WUBL_SINK_WORKER:'1'}}}));
+  const normal=summarizeCapacity(rows);
+  assert.equal(normal[0].arms.find(x=>x.arm==='feature').highestTestedClean,null);
+  assert.match(renderCapacity(normal),/experiment flags differ between arms/);
+  const experimental=summarizeCapacity(rows,{allowRoutingDifference:true});
+  assert.equal(experimental[0].arms.find(x=>x.arm==='feature').highestTestedClean,64);
+  assert.match(renderCapacity(experimental),/routing experiment/);
+  assert.match(renderCapacity(experimental),/sink=worker/);
+  const other=rows.map(r=>r.arm==='feature' ? {...r,experiment:{...r.experiment,QUERY:'?sink=worker&other=1'}} : r);
+  assert.equal(summarizeCapacity(other,{allowRoutingDifference:true})[0].arms.find(x=>x.arm==='feature').highestTestedClean,null);
+});
+
+
+test('clock proof and drain skip evidence cannot be omitted from capacity',()=>{
+  const rows=[1,2,3].flatMap(t=>pair(64,t));
+  assert.equal(get(rows).highestTestedClean,64);
+  assert.equal(get(rows.map((r,i)=>i===0?{...r,clockProof:undefined}:r)).highestTestedClean,null);
+  assert.equal(get(rows.map((r,i)=>i===1?{...r,drain:{...r.drain,skipped:1}}:r)).highestTestedClean,null);
+  assert.equal(get(rows.map((r,i)=>i===0?{...r,drain:{...r.drain,skipped:1}}:r)).highestTestedClean,64);
+});
+
+
+test('native matching requires the same runtime sample but permits different applications',()=>{
+  const phase={complete:true,samples:2,callbacks:10,overBudgetCallbacks:0,overBudgetWindows:0,observedMaxMicros:1200,lowestBudgetMicros:2666};
+  const rows=[1,2,3].flatMap(t=>pair(64,t)).map(r=>({...r,channel:'electron-native',driver:'simulated',
+    nativeBuildHash:r.buildHash,helperHash:hash(r.arm==='baseline'?3:4),desktopHostHash:hash(r.arm==='baseline'?5:6),
+    executableHash:hash(r.arm==='baseline'?7:8),runtimeSampleFormat:'sample-v1',runtimeSampleHash:hash(9),
+    clockProof:{...proof,native:true,phases:Object.fromEntries(['startup','steady','drain'].map(k=>[k,{clocks:2,mismatches:0,minLead:2432,maxLead:2943}]))},
+    native:{late:0,lost:0,dropped:0},drain:{xruns:0,lost:0,skipped:0,nativeLost:0,late:0,dropped:0},
+    startup:{xruns:0,lost:0,skipped:0,nativeLost:0,late:0,dropped:0},nativeTiming:{startup:phase,steady:phase,drain:phase}}));
+  assert.equal(get(rows).highestTestedClean,64);
+  assert.equal(get(rows.map(r=>r.arm==='feature'?{...r,runtimeSampleHash:hash(10)}:r)).highestTestedClean,null);
+  assert.match(renderCapacity(summarizeCapacity(rows.map(r=>r.arm==='feature'?{...r,runtimeSampleHash:hash(10)}:r))),/runtime sample differs/);
+});
