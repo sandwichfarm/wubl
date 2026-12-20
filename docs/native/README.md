@@ -22,7 +22,15 @@ pnpm desktop
 
 The build installs the separately locked Electron packaging tools in `apps/desktop`, builds the web app, compiles Rust and packages for the current host. Rebuild after changing either half. The regular `pnpm dev`, `pnpm build` and Bunny deployment remain web only.
 
-On macOS, run `pnpm desktop:install` to copy an existing build from `dist` to `/Applications/wubl.app`, or run `pnpm desktop:build-install` to build and install in one step. Quit wubl before reinstalling. The macOS build and archive test copies live under `bundles.noindex` so they stay out of Spotlight results.
+Run `pnpm desktop:install` to install an existing build from `dist`, or run `pnpm desktop:build-install` to build and install in one step. Quit wubl before reinstalling.
+
+| Platform | Install location | Launcher |
+| --- | --- | --- |
+| macOS | `/Applications/wubl.app` | Applications |
+| Linux | `$XDG_DATA_HOME/wubl` (defaults to `~/.local/share/wubl`) | Desktop application menu |
+| Windows | `%LOCALAPPDATA%\Programs\wubl` | Start menu |
+
+The macOS build and archive test copies live under `bundles.noindex` so they stay out of Spotlight results.
 
 **Ubuntu sandbox** · [Ubuntu 24.04 restricts user namespaces](https://documentation.ubuntu.com/release-notes/24.04/#unprivileged-user-namespace-restrictions). On a system enforcing that policy, Chromium may refuse to start an unpacked app. Ask the administrator to install a profile for the exact trusted wubl executable. For example, for an administrator-owned installation under `/opt/wubl`, use the following as `/etc/apparmor.d/wubl` and load it with `sudo apparmor_parser -r /etc/apparmor.d/wubl`. Adapt the full path to the executable location. Avoid wildcard paths and keep Chromium sandboxing enabled.
 

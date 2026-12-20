@@ -201,6 +201,13 @@ jobs:
           cargo build --locked --release
       - run: node --test apps/desktop/test/host.test.cjs apps/desktop/test/mcp.test.cjs apps/desktop/test/chatgpt.test.cjs apps/desktop/test/keystore.test.cjs
       - run: node apps/desktop/package.mjs
+      - name: Install and reinstall the packaged app
+        if: github.event_name == 'pull_request'
+        env:
+          XDG_DATA_HOME: ${{ runner.temp }}/wubl install
+        run: |
+          pnpm desktop:install
+          pnpm desktop:install
       - run: node apps/desktop/archive.mjs
       - name: Boot the extracted app and compare the exported scene
         shell: bash
