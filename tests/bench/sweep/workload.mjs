@@ -1,7 +1,7 @@
 // Realistic, reproducible integration workload for sweep runs; unlike the module-count sweep this includes
 // musical dependencies, real OP-1 vocoders, a live-sidechain FIFO, editor changes, and offline renders.
 // Env: DIST, WUBL_BENCH_DIR, CHANNEL, TARGET=browser|desktop, QUERY, ARM, TRIAL,
-// DURATION_SEC (default 300), OUT. Both paired arms should use the same labels and settings.
+// WORKLOAD_START=immediate|settled, DURATION_SEC (default 300), OUT. Both paired arms should use the same labels and settings.
 import { legacyPrototype } from './production-config.mjs';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -9,7 +9,7 @@ import { artifacts, verifyArtifacts } from './artifacts.mjs';
 import { launch, ready, sample, cpuDelta, layoutHash, OUT_DIR } from './lib.mjs';
 import { installProbe, prepareStartupProbe } from './probe.mjs';
 import { matchingExports, pathChecks } from './workload-checks.mjs';
-import { installClockProof, droppedOutput, validClockProof } from './clock-proof.mjs';
+import { installClockProof, awaitOpenCounters, openCounters, droppedOutput, validClockProof } from './clock-proof.mjs';
 import { installNativeTiming, nativeTimingStatus } from './native-timing.mjs';
 import { launchBenchmark as launchDesktop, starter } from '../../../apps/desktop/test/session.mjs';
 import { MASTER_RING, RING_TRACKS, RINGS } from '../../../packages/engine/src/mix.ts';
@@ -20,6 +20,8 @@ const duration = Number(process.env.DURATION_SEC ?? 300);
 const modules = Number(process.env.WORKLOAD_MODULES ?? 0);
 const throttle = Number(process.env.THROTTLE ?? 1);
 const mode = process.env.MODE ?? 'adaptive';
+const startMode = process.env.WORKLOAD_START ?? 'immediate';
+if (!['immediate','settled'].includes(startMode)) throw Error('WORKLOAD_START must be immediate or settled');
 if (!Number.isInteger(modules) || modules < 0 || modules > 128) throw Error('WORKLOAD_MODULES must be 0..128');
 if (!Number.isFinite(throttle) || throttle < 1 || !['adaptive','lock'].includes(mode)) throw Error('Invalid mode or throttle');
 const query = process.env.QUERY ?? '?starter';
@@ -34,7 +36,7 @@ const outFile = process.env.OUT ?? resolve(OUT_DIR, 'workload.jsonl');
 const build = artifacts(dist);
 const { buildHash, nativeBuildHash, helperHash } = build;
 const identity = {
-  kind: 'realistic-audio-workload', target, modules, throttle, mode, arm: process.env.ARM ?? null,
+  kind: 'realistic-audio-workload', startMode, target, modules, throttle, mode, arm: process.env.ARM ?? null,
   trial: process.env.TRIAL === undefined ? null : Number(process.env.TRIAL),
   dist: target === 'browser' ? dist : null, wublBenchDir: process.env.WUBL_BENCH_DIR ?? null,
   at: new Date().toISOString(), ...build,
@@ -91,7 +93,7 @@ try {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setCPUThrottlingRate', { rate:throttle });
   }
-  const setup = await page.evaluate(async ({ RING_TRACKS, MASTER_RING, modules }) => {
+  let setup = await page.evaluate(async ({ RING_TRACKS, MASTER_RING, modules, startMode }) => {
     const s = window.__wubl;
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     const barTicks = 3840;
@@ -191,21 +193,34 @@ try {
     installVocoders();
     const returnIndex = installBuses();
     await growWorkload();
+    const editAt = performance.now();
     const arrangement = arrangeScenes();
+    const placed = performance.now();
     await waitForDevices(moduleCount());
+    const readyAt = performance.now();
     if (s.playing) {
       s.togglePlay();
       await wait(100);
     }
-    window.__clockProof.mark('startup');
-    window.__wublNativeTiming?.begin();
-    const startupBefore = watchScheduler();
-    s.togglePlay();
-    await wait(1800);
-    window.__clockProof.mark('steady');
-    window.__wublNativeTiming?.steady();
-    return describeSetup(returnIndex, arrangement, startupBefore);
-  }, { RING_TRACKS, MASTER_RING, modules });
+    async function play() {
+      const pressed = performance.now();
+      window.__clockProof.mark('startup');
+      window.__wublNativeTiming?.begin();
+      const startupBefore = watchScheduler();
+      s.togglePlay();
+      await wait(1800);
+      window.__clockProof.mark('steady');
+      window.__wublNativeTiming?.steady();
+      return { ...describeSetup(returnIndex, arrangement, startupBefore),
+        setupMs: { edits:placed-editAt, deviceWait:readyAt-placed, beforePlay:pressed-readyAt } };
+    }
+    if (startMode === 'immediate') return play();
+    window.__beginWorkload = play;
+  }, { RING_TRACKS, MASTER_RING, modules, startMode });
+  if (startMode === 'settled') {
+    await awaitOpenCounters(page);
+    setup = await page.evaluate(() => window.__beginWorkload());
+  }
   identity.layoutHash = await layoutHash(page);
   check('both real OP-1 vocoders loaded and declare sidechain', setup.vocoders.length === 2 && setup.vocoders.every((v) => v.hello?.name === 'vocoder' && v.hello?.sidechain === true), setup.vocoders.map((v) => [v.hello?.name, v.hello?.sidechain]));
   check('first vocoder is connected to a track source', setup.vocoders[0]?.sidechain?.kind === 'track' && setup.vocoders[0]?.sidechain?.track === 0, setup.vocoders[0]?.sidechain);
@@ -313,7 +328,10 @@ try {
   const nativeTimingStatusByPhase = target === 'desktop'
     ? Object.fromEntries(['startup', 'steady', 'drain'].map(phase => [phase, nativeTimingStatus(nativeTiming?.[phase])]))
     : 'unsupported';
-  const nativeTimingClean = target !== 'desktop' || Object.values(nativeTimingStatusByPhase).every(status => status === 'clean');
+  const nativeTimingClean = target !== 'desktop' || ['steady','drain'].every(p => nativeTimingStatusByPhase[p] === 'clean');
+  const unmasked = openCounters(clockProof,'startup');
+  if (startMode === 'settled') check('startup counter window open',unmasked,clockProof.phases.startup.counters,'startup');
+  check('steady and drain counter windows open',openCounters(clockProof,'steady','drain'),clockProof.phases);
   const sustainedStats = await page.evaluate(() => ({ playing: window.__wubl.playing, live: window.__wubl.live, liveLevel: window.__wubl.liveLevel,
     liveStats: window.__wubl.studio.liveStats(), peaks: window.__wubl.meters.peaks.slice(), master: window.__wubl.meters.master.slice(),
     performance: window.__wubl.studio.performanceReport, routing: window.__wubl.studio.routingDiagnostics,
@@ -345,8 +363,10 @@ try {
     (!startup.native || (startup.native.callbacks > 0 && ['late','lost','dropped'].every(k=>startup.native[k]===0)));
   check('startup playback clean',startupClean,startup,'startup');
   check('sustained playback clean',clean,{xruns,lost,native,drain:probe.drain,skipped:probe.skipped,late:probe.latePcmReplies,missing:probe.missingModuleReplies,duplicates:probe.duplicateModuleReplies});
-  if (target === 'desktop') check('native callback budgets clean in startup, steady and drain', nativeTimingClean,
-    { status:nativeTimingStatusByPhase, phases:nativeTiming }, 'native');
+  if (target === 'desktop') {
+    check('native callback budgets clean in startup',nativeTimingStatusByPhase.startup === 'clean',nativeTiming.startup,'startup');
+    check('native callback budgets clean in steady and drain',nativeTimingClean,{ status:nativeTimingStatusByPhase, phases:nativeTiming },'native');
+  }
   check('each scheduled block ran all instruments, inserts, returns and master effects', probe.expectedReplies >= 0.96 * elapsedSec * 48000 / 512
     && probe.modulesExpected === setup.loaded.length && probe.moduleSends === probe.expectedReplies * setup.loaded.length
     && !probe.missingModuleReplies && !probe.duplicateModuleReplies, { expected:probe.expectedReplies * setup.loaded.length,
@@ -361,8 +381,11 @@ try {
     return { p50: at(.5), p95: at(.95), p99: at(.99), max: sorted.at(-1) ?? null };
   };
   if (after.xruns > previousXruns) affected.add(Math.floor(elapsedSec));
+  // Immediate playback can overlap the project's built-in loading grace.
+  // Never infer a clean start from zeroes recorded while it was active.
+  const verifiedStart = () => clean && startupClean && checks.every(c=>c.ok) ? unmasked || null : false;
   partial = {setup,liveInput:input,clockProof,nativeTiming,nativeTimingStatus:nativeTimingStatusByPhase,sustained:{elapsedSec,sampleCount:samples.length,xruns,startupXruns:startup.xruns,startup,lost,native,probe,cpu:cpuDelta(a,b),rssMiB:b.rss,
-    clean:clean && checks.filter(c=>c.phase !== 'startup').every(c=>c.ok), cleanFromStart:clean && startupClean && checks.every(c=>c.ok),
+    clean:clean && checks.filter(c=>c.phase !== 'startup').every(c=>c.ok), cleanFromStart:verifiedStart(),
     horizon:{min:Math.min(...horizon),max:Math.max(...horizon),final:horizon.at(-1)},maxPeak,pathPeaks,editorViews:[...new Set(editorViews)],loopRestarts,statusCounts,
     liveStats:sustainedStats.liveStats,liveLevel:sustainedStats.liveLevel,affectedSeconds:[...affected],uiRoundTripMs:timing(uiMs),editorAfterFrameMs:timing(frameMs),
     transitionTimings:transitionMs,samples,health:sustainedStats}};
@@ -406,7 +429,7 @@ try {
   const result = {
     ...identity, version, ...partial, sustained: {...partial.sustained,
       clean:clean && checks.filter(c=>c.phase !== 'startup').every(c=>c.ok),
-      cleanFromStart:clean && startupClean && checks.every(c=>c.ok) },
+      cleanFromStart:verifiedStart() },
     exports: { first: exports[0], second: exports[1], deterministic, sourceLayoutHash:exportLayoutHash, secondLayoutHash, finalLayoutHash, masterDb:-18 },
     checks, failures: checks.filter((c) => !c.ok), errors,
     supported: { trackSidechain: setup.vocoders[0]?.sidechain?.kind === 'track', liveSidechain: setup.vocoders[1]?.sidechain?.kind === 'live', liveInput: input.path, nativeMicrophoneCapture: 'not accessed', nativeCallbackTiming:target === 'desktop' ? 'instrumented' : 'unsupported without native callback meter', returnEffects: setup.loaded.some((d) => d.kind === 'fx-reverb' && d.status === 'streaming'), masterEffects: setup.loaded.some((d) => d.kind === 'fx-squash' && d.status === 'streaming'), editorTransitions: new Set(editorViews).size >= 2, deterministicOfflineExport: deterministic },

@@ -2,7 +2,7 @@
 import { readInputs } from './read-results.mjs';
 import { pathToFileURL } from 'node:url';
 import { nativeTimingStatus } from './native-timing.mjs';
-import { validClockProof, droppedOutput } from './clock-proof.mjs';
+import { openCounters, validClockProof, droppedOutput } from './clock-proof.mjs';
 import { legacyPrototype } from './production-config.mjs';
 
 const val = x => x === undefined || x === null ? '?' : typeof x === 'object' ? JSON.stringify(x) : String(x);
@@ -91,6 +91,8 @@ export function classification(row, field='clean') {
   if (legacyPrototype(row.experiment)) return 'unverifiable';
   if (observedDropout(row,field)) return 'dirty';
   if (!observedClock(row)) return 'unverifiable';
+  if (!openCounters(row.clockProof,'steady','drain')) return 'unverifiable';
+  if (field==='cleanFromStart' && !openCounters(row.clockProof,'startup')) return 'unverifiable';
   const timing = timingEvidence(row,field);
   if (timing !== 'clean') return timing;
   if (!hasCleanEvidence(row) || !playbackEvidence(row)) return 'unverifiable';

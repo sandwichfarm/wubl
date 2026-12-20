@@ -2,7 +2,7 @@
 // Usage: TARGET=desktop|web MODE=control|sink TRIALS=3 node tests/bench/sweep/sink.mjs
 import { RINGS } from '../../../packages/engine/src/mix.ts';
 import { installProbe, prepareStartupProbe } from './probe.mjs';
-import { validClockProof, installClockProof, droppedOutput } from './clock-proof.mjs';
+import { awaitOpenCounters, openCounters, validClockProof, installClockProof, droppedOutput } from './clock-proof.mjs';
 import { legacyPrototype } from './production-config.mjs';
 import assert from 'node:assert/strict';
 import { appendFileSync, mkdirSync } from 'node:fs';
@@ -51,6 +51,7 @@ async function setup(page) {
     s.setClipNotes(0, 1, () => [48,55,60,63].map((pitch,i) => ({ tick: i * 120, dur: 1440, pitch, vel: 0.8 })));
   });
   await ready(page, 2);
+  await awaitOpenCounters(page);
   await page.evaluate(installClockProof,lock);
   await page.evaluate(prepareStartupProbe);
   const started=await page.evaluate(async () => {
@@ -216,6 +217,7 @@ for (let trial = 1; trial <= trials; trial++) {
     row.startup = await setup(page);
     Object.assign(row, await probe(page), await finishProbe(page));
     const {blocks,clockProof}=row;
+    assert.ok(openCounters(clockProof,'startup','steady','drain'),'Mixer quiet window overlapped live playback');
     assert.ok(validClockProof(clockProof,target==='desktop',lock),'Live mixer target did not match the requested horizon');
     assert.ok(!droppedOutput(clockProof,'startup','steady','drain'),'Output interruption during the live probe');
     assert.ok(blocks.expectedReplies>0 && blocks.moduleSends===2*blocks.expectedReplies && blocks.moduleReplies===blocks.moduleSends,'Live modules did not advance');

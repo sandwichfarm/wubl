@@ -1,3 +1,22 @@
+// Opening a project allows a temporary load grace period. Start the capacity
+// measurement only when it has expired naturally, without resetting any counter.
+export async function awaitOpenCounters(page) {
+  const marker = await page.waitForFunction(() => {
+    const st = window.__wubl.studio, quiet = st.quiet;
+    if (!quiet || !Number.isSafeInteger(quiet.until)) throw Error('Cannot observe the load grace period');
+    return quiet.depth === 0 && st.audibleFrame >= quiet.until;
+  }, null, {polling:25, timeout:10000});
+  await marker.dispose();
+}
+
+export function openCounters(proof, ...names) {
+  return names.length > 0 && names.every(name => {
+    const p = proof?.phases?.[name], q = p?.counters;
+    return p?.clocks > 0 && q?.depth === 0 && q.maskedClocks === 0 && q.quietCommands === 0 &&
+      Number.isSafeInteger(q.at) && Number.isSafeInteger(q.until) && q.until >= 0 && q.at >= q.until;
+  });
+}
+
 // Runs in the page for both builds. Install before the other onAudio probes,
 // finish after them. Only phase boundaries read the browser's output counters.
 export function installClockProof(lock) {
@@ -7,6 +26,11 @@ export function installClockProof(lock) {
   s.setHorizonLock(lock);
   if (lock === null && !native) st.horizonMs = 40;
   let active, before;
+  const audio = st.audio, send = audio.send;
+  function observeSend(message) {
+    if (active?.counters && message?.t === 'quiet') active.counters.quietCommands++;
+    return send.call(this, message);
+  }
   function snapshot() {
     if (native) return null;
     try {
@@ -29,6 +53,9 @@ export function installClockProof(lock) {
     if (active && !native) active.output = delta(before,current);
     before = current;
     active = phase ? phases[phase] = {clocks:0, mismatches:0, minLead:Infinity, maxLead:0} : null;
+    if (active && st.quiet && typeof send === 'function') active.counters = {
+      at:st.audibleFrame, until:st.quiet.until, depth:st.quiet.depth, maskedClocks:0, quietCommands:0,
+    };
   }
   function onAudio(m) {
     if (active && m.t === 'clock') {
@@ -38,6 +65,7 @@ export function installClockProof(lock) {
       const actual = native ? m.target - m.frame : st.leadFrames;
       if (!Number.isSafeInteger(lead) || !Number.isFinite(actual) || st.horizonLock !== lock ||
           (native ? m.target !== expected : actual !== lead)) active.mismatches++;
+      if (active.counters && (st.quiet.depth || st.quiet.until > m.frame)) active.counters.maskedClocks++;
       active.clocks++;
       active.minLead = Math.min(active.minLead,actual);
       active.maxLead = Math.max(active.maxLead,actual);
@@ -45,12 +73,17 @@ export function installClockProof(lock) {
     return original.call(this,m);
   }
   st.onAudio = onAudio;
+  if (typeof send === 'function') audio.send = observeSend;
   window.__clockProof = {
     mark,
     finish() {
       mark(null);
       if (st.onAudio !== onAudio) throw Error('Unclosed audio clock probe');
       st.onAudio = original;
+      if (typeof send === 'function') {
+        if (audio.send !== observeSend || st.audio !== audio) throw Error('Mixer transport changed while observing counters');
+        audio.send = send;
+      }
       delete window.__clockProof;
       const complete = ['startup','steady','drain'].every(p=>phases[p]?.clocks>0 && phases[p].mismatches===0);
       return {native,lock,complete,phases};

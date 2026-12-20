@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {installClockProof, droppedOutput, validClockProof} from './clock-proof.mjs';
+import {installClockProof, droppedOutput, validClockProof, awaitOpenCounters, openCounters} from './clock-proof.mjs';
 
 function run(t, native, lock, mutate) {
   const ctx = {state:'running',playbackStats:{underrunEvents:0,underrunDuration:0,totalDuration:4}};
@@ -69,4 +69,55 @@ test('a missing duration or event counter does not hide a different observed dro
     if(phase==='steady') { ctx.playbackStats.underrunEvents=NaN; ctx.playbackStats.underrunDuration=.01; }
   });
   assert.equal(droppedOutput(duration,'steady'),true);
+});
+
+test('waits for the last load to end in audio frames without touching the transport',async t=>{
+  const st={audibleFrame:256,quiet:{depth:1,until:512}};
+  globalThis.window={__wubl:{studio:st}};
+  t.after(()=>{delete globalThis.window;});
+  let disposed=false;
+  await awaitOpenCounters({waitForFunction(test){
+    assert.equal(test(),false);
+    st.audibleFrame=512;
+    assert.equal(test(),false);
+    st.quiet.depth=0;
+    st.audibleFrame=511;
+    assert.equal(test(),false);
+    st.audibleFrame++;
+    assert.equal(test(),true);
+    return {dispose(){disposed=true;}};
+  }});
+  assert.equal(disposed,true);
+  assert.deepEqual(st.quiet,{depth:0,until:512});
+});
+
+test('records grace periods and later suppression commands even if no XRUN was reported',t=>{
+  const sent=[];
+  const send=function(m){assert.equal(this,st.audio);sent.push(m);};
+  const st={audio:{native:true,send}, onAudio(){}, audibleFrame:2048, quiet:{depth:0,until:2048}};
+  globalThis.window={__wubl:{studio:st,setHorizonLock(v){st.horizonLock=v;}}};
+  t.after(()=>{delete globalThis.window;});
+  installClockProof(40);
+  const proof=window.__clockProof;
+  proof.mark('startup');
+  st.audio.send({t:'blk'});
+  st.onAudio({t:'clock',frame:2048,target:4608});
+  proof.mark('steady');
+  st.quiet.depth=1;
+  st.onAudio({t:'clock',frame:2560,target:5120});
+  st.quiet.depth=0;
+  proof.mark('drain');
+  st.audio.send({t:'quiet',until:4096});
+  st.onAudio({t:'clock',frame:3072,target:5632});
+  const result=proof.finish();
+  assert.equal(validClockProof(result,true,40),true);
+  assert.equal(openCounters(result,'startup'),true);
+  assert.equal(openCounters(result,'steady'),false);
+  assert.equal(openCounters(result,'drain'),false);
+  assert.equal(openCounters(result,'startup','steady','drain'),false);
+  assert.equal(openCounters(result,'unknown'),false);
+  assert.equal(sent.length,2);
+  assert.equal(st.audio.send,send);
+  result.phases.startup.counters.at=2047;
+  assert.equal(openCounters(result,'startup'),false);
 });

@@ -9,7 +9,7 @@ import {classification,matchingIssues,pairedEvidence,renderReport} from './repor
 const digest = n => n.toString(16).padStart(64,'0');
 const flags = {QUERY:'',WUBL_DSP:'',WUBL_SINK_WORKER:'',WUBL_RUNTIME_WORKER:'',WUBL_DSP_BUFFER:'',PROFILE:''};
 const timing = () => ({complete:true,samples:2,callbacks:10,overBudgetCallbacks:0,overBudgetWindows:0,observedMaxMicros:1200,lowestBudgetMicros:2666});
-const proof = native => ({native,lock:40,complete:true,phases:Object.fromEntries(['startup','steady','drain'].map(k=>[k,{clocks:2,mismatches:0,minLead:2432,maxLead:native?2943:2432}]))});
+const proof = native => ({native,lock:40,complete:true,phases:Object.fromEntries(['startup','steady','drain'].map(k=>[k,{clocks:2,mismatches:0,counters:{at:512,until:512,depth:0,maskedClocks:0,quietCommands:0},minLead:2432,maxLead:native?2943:2432}]))});
 const row=(arm,N,trial,extra={})=>({arm,N,trial,channel:'chromium',throttle:4,trackLimit:64,layout:'dense',mode:'lock',secs:15,
   clockProof:proof(false),hashFormat:'tree-v1',peak:.1,streaming:N,modulesExpected:N,adaptiveQuality:false,reduced:0,expectedReplies:4,moduleSends:N*4,moduleReplies:N*4,reply:{n:4},horizonMax:40,overdueMissingModuleReplies:0,version:'160',driver:'muted-web',buildHash:digest(arm==='baseline'?1:2),layoutHash:digest(N),experiment:{...flags},built:{tracks:N/2,modules:N},
   clean:true,cleanFromStart:true,latePcmReplies:0,postCallbackReceipts:0,drain:{xruns:0,lost:0,skipped:0,nativeLost:null,late:null,dropped:null},trackPeaks:[.1],silentTracks:[],
@@ -119,6 +119,22 @@ test('keeps worker flag changes and native helper changes out of paired evidence
   assert.ok(matchingIssues({...native[0],nativeBuildHash:digest(99)}).some(x=>x.includes('hashes differ')));
   assert.ok(matchingIssues({...native[0],helperHash:undefined}).some(x=>x.includes('helper')));
   assert.equal(matchingIssues({...native[0],buildHash:'A'.repeat(64),nativeBuildHash:'a'.repeat(64)}).length,0);
+});
+
+test('a load grace period can invalidate startup without hiding valid steady measurements',()=>{
+  const base=row('a',16,0,{clockProof:proof(false)});
+  const phases=base.clockProof.phases;
+  const previous = structuredClone(base);
+  for (const p of Object.values(previous.clockProof.phases)) delete p.counters;
+  assert.equal(classification(previous),'unverifiable');
+  assert.equal(classification(previous,'cleanFromStart'),'unverifiable');
+  assert.equal(classification(base,'cleanFromStart'),'clean');
+  phases.startup.counters.at=511;
+  assert.equal(classification(base,'cleanFromStart'),'unverifiable');
+  assert.equal(classification(base),'clean');
+  phases.drain.counters.quietCommands=1;
+  assert.equal(classification(base),'unverifiable');
+  assert.equal(classification({...base,clean:false}),'dirty');
 });
 
 test('native callback overruns are dirty and missing evidence is incomplete',()=>{

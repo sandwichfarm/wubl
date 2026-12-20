@@ -4,7 +4,7 @@
 // Each round runs serially, alternating order; results retain the existing per-mode JSON files.
 import { legacyPrototype } from '../../../tests/bench/sweep/production-config.mjs';
 import { installProbe, prepareStartupProbe } from '../../../tests/bench/sweep/probe.mjs';
-import { installClockProof, validClockProof } from '../../../tests/bench/sweep/clock-proof.mjs';
+import { awaitOpenCounters, openCounters, installClockProof, validClockProof } from '../../../tests/bench/sweep/clock-proof.mjs';
 import { installNativeTiming } from '../../../tests/bench/sweep/native-timing.mjs';
 import { artifacts, verifyArtifacts } from '../../../tests/bench/sweep/artifacts.mjs';
 import { layoutHash as hashLayout } from '../../../tests/bench/sweep/lib.mjs';
@@ -277,6 +277,7 @@ function assessDense({dense,startup,before,after,mode,partial}) {
     assert.ok(dense.adaptiveQuality !== true && !(dense.reduced > 0),'Adaptive quality changed the workload');
     assert.ok(dense.peak>0.001 && dense.streaming===16 && dense.reply.n>1700 && dense.events>500,JSON.stringify(dense));
     assert.ok(dense.expectedReplies >= 0.96*20*48000/512 && dense.moduleSends===dense.expectedReplies*16,'Dense workload did not schedule all modules');
+    assert.ok(openCounters(dense.clockProof,'startup','steady','drain'),'Mixer quiet window overlapped dense playback');
     assert.ok(validClockProof(dense.clockProof,mode.startsWith('desktop'),40),'Observed audio targets did not match the horizon lock');
     assert.equal(dense.horizon,40,'Horizon lock changed during dense playback');
     dense.clean = playbackClean(dense,mode.startsWith('desktop'),partial.config);
@@ -295,6 +296,7 @@ async function trial(context,mode,round) {
   const partial={info,version,config:configFor(mode),artifactIdentity:identity};
   try {
     await ready(page,16);
+    await awaitOpenCounters(page);
     assert.deepEqual(info.viewport,[1440,900]);
     const layoutHash=await hashLayout(page);
     await page.evaluate(prepareStartupProbe);

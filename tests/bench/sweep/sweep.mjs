@@ -4,7 +4,7 @@
 // Each N gets a fresh browser. Duplicate the dense song's tracks up to the track limit, then add effects.
 import { legacyPrototype } from './production-config.mjs';
 import { installStartup, installStartupFormatting } from './startup.mjs';
-import { installClockProof, droppedOutput, validClockProof } from './clock-proof.mjs';
+import { awaitOpenCounters, openCounters, installClockProof, droppedOutput, validClockProof } from './clock-proof.mjs';
 import { installNativeTiming, nativeTimingStatus } from './native-timing.mjs';
 import { installProbe, prepareStartupProbe } from './probe.mjs';
 import { startProfile } from './profile.mjs';
@@ -297,6 +297,7 @@ for (const N of Ns) for (const mode of modes) {
     // Apply the lock before settling, outside the measured first-plan delay.
     await page.evaluate(lock => window.__wubl.setHorizonLock(lock), mode === 'lock' ? 40 : null);
     await page.waitForTimeout(1500);
+    await awaitOpenCounters(page);
     {
       if (process.env.STARTUP === '1') { await page.evaluate(installStartupFormatting); await page.evaluate(installStartup); }
       const r = await deadline(play(page, pid, mode === 'lock' ? 40 : null, secs), secs * 1000 + 20000, 'Playback');
@@ -333,8 +334,9 @@ for (const N of Ns) for (const mode of modes) {
       const drainTiming = nativeTarget ? nativeTimingStatus(r.nativeTiming?.drain) : 'clean';
       r.clean = !clean || steadyTiming === 'dirty' || drainTiming === 'dirty' ? false : steadyTiming === 'incomplete' || drainTiming === 'incomplete' ? null : true;
       if (r.clean && r.webOutput?.status === 'incomplete') r.clean = null;
+      if (r.clean && !openCounters(r.clockProof,'steady','drain')) r.clean = null;
       r.cleanFromStart = droppedOutput(r.clockProof,'startup') || r.clean === false || startupTiming === 'dirty' || Object.values(r.startup).some(value => value !== null && value !== 0) ? false
-        : r.clean === null || startupTiming === 'incomplete' ? null : true;
+        : r.clean === null || startupTiming === 'incomplete' || !openCounters(r.clockProof,'startup') ? null : true;
       if (nativeTarget && (r.clean !== true || r.cleanFromStart !== true)) process.exitCode = 1;
       const row = { invalid, failed: invalid.length > 0 || errors.length > 0, ...identity, version, built, readyErr, mount: st, ...r, pageErrors: errors.slice(0, 3) };
       verifyArtifacts(identity, dist);

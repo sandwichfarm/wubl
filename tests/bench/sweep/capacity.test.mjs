@@ -8,7 +8,7 @@ import { gzipSync } from 'node:zlib';
 
 const hash=n=>n.toString(16).padStart(64,'0');
 const flags={QUERY:'',WUBL_DSP:'',WUBL_SINK_WORKER:'',WUBL_RUNTIME_WORKER:'',WUBL_DSP_BUFFER:'',PROFILE:''};
-const proof = {native:false,lock:40,complete:true,phases:Object.fromEntries(['startup','steady','drain'].map(k=>[k,{clocks:2,mismatches:0,minLead:2432,maxLead:2432}]))};
+const proof = {native:false,lock:40,complete:true,phases:Object.fromEntries(['startup','steady','drain'].map(k=>[k,{clocks:2,mismatches:0,counters:{at:512,until:512,depth:0,maskedClocks:0,quietCommands:0},minLead:2432,maxLead:2432}]))};
 function row(arm,N,trial,secs=15,extra={}) {
   return {arm,N,trial,secs,clockProof:proof,channel:'chromium',throttle:1,trackLimit:64,layout:'dense',mode:'lock',
     hashFormat:'tree-v1',buildHash:hash(arm==='baseline'?1:2),layoutHash:hash(N),version:'160',driver:'muted-web',experiment:{...flags},
@@ -133,7 +133,7 @@ test('native matching requires the same runtime sample but permits different app
   const rows=[1,2,3].flatMap(t=>pair(64,t)).map(r=>({...r,channel:'electron-native',driver:'simulated',
     nativeBuildHash:r.buildHash,helperHash:hash(r.arm==='baseline'?3:4),desktopHostHash:hash(r.arm==='baseline'?5:6),
     executableHash:hash(r.arm==='baseline'?7:8),runtimeSampleFormat:'sample-v1',runtimeSampleHash:hash(9),
-    clockProof:{...proof,native:true,phases:Object.fromEntries(['startup','steady','drain'].map(k=>[k,{clocks:2,mismatches:0,minLead:2432,maxLead:2943}]))},
+    clockProof:{...proof,native:true,phases:Object.fromEntries(['startup','steady','drain'].map(k=>[k,{clocks:2,mismatches:0,counters:{at:512,until:512,depth:0,maskedClocks:0,quietCommands:0},minLead:2432,maxLead:2943}]))},
     native:{late:0,lost:0,dropped:0},drain:{xruns:0,lost:0,skipped:0,nativeLost:0,late:0,dropped:0},
     startup:{xruns:0,lost:0,skipped:0,nativeLost:0,late:0,dropped:0},nativeTiming:{startup:phase,steady:phase,drain:phase}}));
   assert.equal(get(rows).highestTestedClean,64);
