@@ -36,7 +36,7 @@ export async function launch({ dist = resolve(REPO, 'apps/studio/dist'), channel
   const err = await page.evaluate(() => window.__wubl.audioError);
   if (err) throw new Error(err);
   async function close() { await browser.close().catch(() => { /* Continue cleaning up the process and profile. */ }); await proc.close().catch(() => { /* It may already have exited. */ }); http.close(); rmSync(folder, { recursive: true, force: true }); }
-  return { browser, page, pid, version, errors, close };
+  return { browser, page, pid, version, errors, close, child:proc.process() };
   } catch (e) { await browser?.close().catch(() => { /* Preserve the launch error. */ }); await proc?.close().catch(() => { /* Preserve the launch error. */ }); http.close(); rmSync(folder, { recursive: true, force: true }); throw e; }
 }
 

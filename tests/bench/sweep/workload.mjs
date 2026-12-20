@@ -6,6 +6,7 @@ import { legacyPrototype } from './production-config.mjs';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { artifacts, verifyArtifacts } from './artifacts.mjs';
+import { watchSession } from './session-status.mjs';
 import { launch, ready, sample, cpuDelta, layoutHash, OUT_DIR } from './lib.mjs';
 import { installCaptureFlow, validCaptureFlow } from './capture-flow.mjs';
 import { installProbe, prepareStartupProbe } from './probe.mjs';
@@ -45,7 +46,7 @@ const identity = {
   query: target === 'browser' ? query : null, durationSec: duration, experiment, requested,
 };
 if (identity.trial !== null && !Number.isInteger(identity.trial)) throw new Error('TRIAL must be an integer');
-let session;
+let session, sessionStatus;
 let ledger;
 let partial;
 let ledgerWritten = false;
@@ -57,6 +58,7 @@ try {
     ? await launchDesktop('desktop', {throttle:1})
     : await launch({ dist, channel: process.env.CHANNEL, query });
   const { page, close, version } = session;
+  sessionStatus = watchSession(session);
   const check = (name, ok, detail, phase = 'sustained') => { checks.push({ name, ok: !!ok, detail: detail ?? null, phase }); };
   page.on('pageerror', (e) => errors.push(String(e)));
   identity.driver = session.info?.driver ?? 'muted-web';
@@ -456,7 +458,7 @@ try {
   if (ledger) ledger.errors.push(String(error));
   if (!ledgerWritten) {
     mkdirSync(dirname(outFile), { recursive: true });
-    appendFileSync(outFile, JSON.stringify({ ...identity, version: session?.version ?? null, ...partial, failed: true,
+    appendFileSync(outFile, JSON.stringify({ ...identity, version: session?.version ?? null, ...partial, failed: true, session:await sessionStatus?.(),
       error: String(error?.stack ?? error), checks, failures: checks.filter((c) => !c.ok), errors }) + '\n');
   }
   await session?.close?.().catch(() => { /* Preserve the original workload error. */ });

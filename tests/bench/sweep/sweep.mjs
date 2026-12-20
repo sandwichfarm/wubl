@@ -14,6 +14,7 @@ import { appendFileSync, mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { RING_TRACKS as MAX_TRACKS, RINGS } from '../../../packages/engine/src/mix.ts';
 import { artifacts, verifyArtifacts } from './artifacts.mjs';
+import { watchSession } from './session-status.mjs';
 import { launch, ready, sample, cpuDelta, layoutHash, OUT_DIR } from './lib.mjs';
 import { launchBenchmark as launchDesktop } from '../../../apps/desktop/test/session.mjs';
 
@@ -271,6 +272,7 @@ for (const N of Ns) for (const mode of modes) {
   }
   catch (e) { appendFileSync(out, JSON.stringify({...identity, failed:true, error:String(e.stack || e)})+'\n'); console.error('FAILED',N,e); process.exitCode=1; continue; }
   const { page, pid, version, close, errors } = run;
+  const sessionStatus = watchSession(run);
   identity.driver = run.info?.driver ?? 'muted-web';
   try {
     await ready(page, 16);
@@ -338,5 +340,8 @@ for (const N of Ns) for (const mode of modes) {
       appendFileSync(out, JSON.stringify(row) + '\n');
       console.log(N, built.modules, built.tracks, mode, 'x' + throttle, r.clean === null ? 'incomplete' : r.clean ? 'clean' : 'miss', 'xruns', r.xruns, 'badSec', r.badSeconds, 'startup', r.startupXruns, 'marginP5', r.margin.p05?.toFixed(1), 'replyP99', r.reply.p99?.toFixed(1), 'replies', r.reply.n + '/' + r.expectedReplies, 'cpu', r.cpu.pct.toFixed(0) + '%', 'renderer', r.cpu.per.renderer?.toFixed(0), 'main', r.page.ThreadTimeMsPerSec, 'H', r.horizonFinal, 'Hmax', r.horizonMax, 'streaming', r.streaming, readyErr ? 'READYERR' : '');
     }
-  } catch (e) { appendFileSync(out, JSON.stringify({...identity, failed:true, error:String(e.stack || e)})+'\n'); console.error('FAILED',N,e); process.exitCode=1; } finally { await close(); }
+  } catch (e) {
+    appendFileSync(out, JSON.stringify({...identity, failed:true, error:String(e.stack || e), session:await sessionStatus()})+'\n');
+    console.error('FAILED',N,e); process.exitCode=1;
+  } finally { await close(); }
 }

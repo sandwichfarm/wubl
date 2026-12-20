@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { artifacts, verifyArtifacts } from './artifacts.mjs';
+import { watchSession } from './session-status.mjs';
 import { launch, ready, OUT_DIR } from './lib.mjs';
 import { installNativeTiming, nativeTimingStatus } from './native-timing.mjs';
 import { recover, recoverKey } from './sink-recovery.mjs';
@@ -208,7 +209,7 @@ async function failureEvidence(page) {
 }
 
 for (let trial = 1; trial <= trials; trial++) {
-  let session;
+  let session, sessionStatus;
   const row = { target, channel:target === 'desktop' ? 'electron-native' : process.env.CHANNEL ?? 'headless-shell',
     mode, fault, horizon, warmup, arm:process.env.ARM ?? mode, trial:Number(process.env.TRIAL_START ?? 1)+trial-1, at:new Date().toISOString(), ...artifacts(process.env.DIST) };
   try {
@@ -219,6 +220,7 @@ for (let trial = 1; trial <= trials; trial++) {
       row.channel = 'electron-native';
     } else session = await launch({ dist:process.env.DIST, channel:process.env.CHANNEL, query });
     const { page, version, errors } = session;
+    sessionStatus = watchSession(session);
     row.version = version;
     row.driver = session.info?.driver ?? 'muted-web';
     if (target === 'desktop') await page.evaluate(installNativeTiming);
@@ -283,6 +285,7 @@ for (let trial = 1; trial <= trials; trial++) {
       'XRUNs',row.xruns,'lost',row.lost,'peak',row.peak.toFixed(3),'WAV',row.offline[0].sha.slice(0,10));
   } catch (e) {
     row.failed = true;
+    row.session = await sessionStatus?.();
     row.error = String(e.stack ?? e);
     if (session?.page) {
       try { row.failureEvidence=await failureEvidence(session.page); }
