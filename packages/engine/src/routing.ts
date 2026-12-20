@@ -30,7 +30,10 @@ export function isBus(chain: number): boolean { return chain >= RETURN_A && chai
 
 /** The project's returns, filled in for files from before returns existed. */
 export function returnsOf(p: Project): readonly Bus[] {
-  return p.returns && p.returns.length > 0 ? p.returns.slice(0, MAX_RETURNS) : emptyReturns();
+  const buses = p.returns;
+  if (!buses?.length) return emptyReturns();
+  // Chain dispatch and every return-stage reply read the same immutable list.
+  return buses.length <= MAX_RETURNS ? buses : buses.slice(0, MAX_RETURNS);
 }
 
 /** Whether chain `i` exists in this project. */

@@ -1,12 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import {
-  MixGraph, MASTER_CHAIN, MAX_TRACKS, SCENES, RETURN_A, RETURN_B, RINGS, busesLive, chainEffects, checkProject, dbToGain, editModule, emptyClip, emptyProject, newRegion,
+  MixGraph, MASTER_CHAIN, MAX_RETURNS, MAX_TRACKS, SCENES, RETURN_A, RETURN_B, RINGS, busesLive, chainEffects, checkProject, dbToGain, editModule, emptyClip, emptyProject, newRegion,
   findModule, mixInto, mixPlan, mixRamp, newTrack, normalizeProject, outputChoices, outputOf, projectGains, routingGains, sendOf,
-  withChainEffects, withSend, mixDevice, type Project,
+  returnsOf, withChainEffects, withSend, mixDevice, type Project,
 } from '../src/index.ts';
 
 const fx = (id: string, bypass?: boolean) => ({ id, kind: 'fx-reverb', params: {}, ...(bypass ? { bypass } : {}) });
 const block = (v: number, frames = 4) => new Float32Array(frames * 2).fill(v);
+
+it('shares the read-only return list and still bounds oversized or legacy projects', () => {
+  const p = emptyProject();
+  expect(p.returns?.length).toBeGreaterThan(0);
+  expect(returnsOf(p)).toBe(p.returns);
+  const extra = Array.from({ length:MAX_RETURNS + 1 }, () => p.returns![0]!);
+  expect(returnsOf({ ...p, returns:extra })).toHaveLength(MAX_RETURNS);
+  expect(extra).toHaveLength(MAX_RETURNS + 1);
+  expect(returnsOf({ ...p, returns:[] })).toHaveLength(p.returns!.length);
+  expect(returnsOf({ ...p, returns:undefined })).toHaveLength(p.returns!.length);
+});
 
 describe('routing gains', () => {
   const strip = { volume: 0, pan: 0, mute: false, solo: false };
