@@ -23,6 +23,7 @@ import { checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, 
 import { validTorusAction, type TorusSnapshot, type TorusAction } from '@wubl/device-torus/performance';
 import { acceptReport, barBeat, PerformanceLog, type KeptEntry } from './reports.ts';
 import { appendListenBlock, type ListeningWindow } from './listen-window.ts';
+import { StartupPacing } from './startup-pacing.ts';
 import { SAMPLE_RATE, BLOCK, MAX_LISTEN_SECONDS, type AudioEvent } from './backend.ts';
 import type { OutputInfo, SoundDevices } from './output.ts';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
@@ -145,6 +146,10 @@ export class Studio extends ModuleRouter {
   private readonly quiet = new QuietPeriods((until, reset) => this.audio.send({ t: 'quiet', until, reset }));
   /** The live transport. A render plans its blocks with a scheduler of its own, so nothing done to this one reaches it. */
   scheduler: Scheduler;
+  private readonly startup = new StartupPacing(BLOCK, this.governor, {
+    playing: () => this.scheduler.playing && !this.exporting && !this.audioRestarting && this.audio.running ? this.scheduler : undefined,
+    pump: (frame, target, restart) => this.pump(frame, target, restart),
+  });
   /** While exporting: the song as it was when the render started, and the scheduler that plans it. */
   private renderProject: Project | null = null;
   private renderScheduler: Scheduler | null = null;
@@ -585,7 +590,7 @@ export class Studio extends ModuleRouter {
         this.governor.clock(m.frame, start);
         if (this.sinkWorker) this.host.advanceSink(start);
         this.advanceRoutes(m.frame);
-        this.pump(m.frame, m.target, m.restart);
+        this.startup.clock(m.frame, m.target ?? m.frame + this.leadFrames, m.restart);
         const end = performance.now();
         this.governor.mainThreadBusy(end - start, advanced, end);
       }
@@ -666,6 +671,7 @@ export class Studio extends ModuleRouter {
       this.audioRestarts++;
       this.lastRouting = undefined;
       this.previousClockFrame = undefined;
+      this.startup.reset();
       this.governor.reset();
       this.pushGains();
       if (this.lock !== null) this.audio.send({ t: 'horizon', ms: this.lock });
@@ -1863,6 +1869,7 @@ export class Studio extends ModuleRouter {
     this.scheduler.panic();
     const horizonBefore = this.horizonMs;
     this.listening?.finish('An offline render interrupted listening.');
+    this.startup.reset();
     this.exporting = true;
     this.cancelRoutes();
     this.previousClockFrame = undefined;

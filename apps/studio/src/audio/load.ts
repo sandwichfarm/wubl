@@ -137,6 +137,7 @@ export class LoadGovernor {
   private mainThreadAt = -Infinity;
   private stalled = false;
   private readonly pending = new Map<number, { start: number; left: number }>();
+  afterDelivery?: () => void;
   private readonly byKind = new Map<string, number>();
   private clockAt = 0;
   private frame = 0;
@@ -162,6 +163,7 @@ export class LoadGovernor {
 
   reset(idle = false) {
     this.pending.clear();
+    this.afterDelivery = undefined;
     this.replies.clear();
     this.margins.clear();
     this.jitter.clear();
@@ -208,6 +210,12 @@ export class LoadGovernor {
     this.pending.set(t0, { start, left: rings });
   }
 
+  inFlightSince(first: number) {
+    let count = 0;
+    for (const t0 of this.pending.keys()) if (t0 >= first) count++;
+    return count;
+  }
+
   delivered(t0: number, now?: number) {
     const block = this.pending.get(t0);
     if (!block || --block.left) return;
@@ -218,6 +226,7 @@ export class LoadGovernor {
     // Interpolate between audio clock messages. A blocked main thread must not hide a missed deadline.
     this.margins.push((t0 - this.frame) * 1000 / this.rate - (time - this.clockAt));
     this.lastReply = time;
+    this.afterDelivery?.();
   }
 
   snapshot(now: number, running: boolean) {
