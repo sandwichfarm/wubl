@@ -50,7 +50,12 @@ function artifact(src) {
   const bytes = src.wasm ? Buffer.from(src.wasm.base64, 'base64') : Buffer.from(src.html);
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   assert.equal(sha256, src.hash);
-  return { sha256, bytes: bytes.length, gzip: gzipSync(bytes, { level: 9 }).length };
+  // Approximate the standalone local registry entry, including HTML escaping
+  // or the manifest and base64 payload. Studio adds address only on lookup.
+  const { address, ...entry } = src;
+  const json = Buffer.from(JSON.stringify(entry));
+  const gzip = data => gzipSync(data, { level: 9 }).length;
+  return { sha256, bytes: bytes.length, gzip: gzip(bytes), entryJson: json.length, entryGzip: gzip(json) };
 }
 
 // Workbench quarantine measures the complete trip to all guests and back. One request
@@ -118,7 +123,8 @@ async function scene(page, kind, count) {
     while (s.project.tracks.length < lines.length) {
       if (s.addTrack({ at: s.project.tracks.length }) === null) throw new Error('Insufficient track capacity');
     }
-    s.edit(p => ({ ...p, tracks: p.tracks.map(t => ({ ...t, volume: -18 })) }));
+    // Keep headroom for 32 simultaneous attacks. Use the same gain at every count.
+    s.edit(p => ({ ...p, tracks: p.tracks.map(t => ({ ...t, volume: -30 })) }));
     return lines.map((notes, track) => {
       s.addModuleAt(kind, { track, slot: 0 });
       s.createClip(track, 0);
@@ -172,12 +178,17 @@ async function scene(page, kind, count) {
     const output = await bounce();
     const exportMs = performance.now() - start;
     if (output.frames !== config.block * config.blocks || output.pcm[0].length !== output.frames * 2 ||
-        output.skipped.length || warm.skipped.length ||
-        !output.pcm[0].some(v => Math.abs(v) > 0.001) ||
-        !output.pcm[0].every((v, i) => Number.isFinite(v) && v === warm.pcm[0][i])) throw new Error('Invalid or non-repeatable export');
+        output.skipped.length || warm.skipped.length || warm.frames !== output.frames) throw new Error('Incomplete export');
+    let exportPeak = 0;
+    for (let i = 0; i < output.pcm[0].length; i++) {
+      const sample = output.pcm[0][i];
+      if (!Number.isFinite(sample) || !Object.is(sample, warm.pcm[0][i])) throw new Error('Invalid or non-repeatable export');
+      exportPeak = Math.max(exportPeak, Math.abs(sample));
+    }
+    if (exportPeak <= 0.001 || exportPeak >= 1) throw new Error('Silent or overloaded mix');
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', output.pcm[0]));
     const pcmSha256 = Array.from(digest, b => b.toString(16).padStart(2, '0')).join('');
-    return { liveFrames, liveMs, liveXruns, minBlocks: Math.min(...blocks), exportMs, pcmSha256 };
+    return { liveFrames, liveMs, liveXruns, minBlocks: Math.min(...blocks), exportMs, exportPeak, pcmSha256 };
   }, { count, config });
 }
 
