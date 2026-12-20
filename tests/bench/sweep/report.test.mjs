@@ -57,7 +57,7 @@ test('tree receipts need active output, complete stages, consistent counters and
     assert.equal(classification({...groove,groove:{...readings,...entry}}),'unverifiable');
   }
   for (const song of [base, {...base,layout:'reference'}, {...groove,groove:readings}]) {
-    const sink={...song,experiment:{...flags,QUERY:'?sink=worker'},route:{sinkBlocks:80,sinkErrors:0,sinkWorkerFailures:0}};
+    const sink={...song,experiment:{...flags,QUERY:'?sink=worker'},route:{sinkBlocks:8*blocks,sinkErrors:0,sinkWorkerFailures:0}};
     assert.equal(classification(sink),'unverifiable');
     assert.equal(classification({...sink,sinkStageRequests:16*blocks-1}),'unverifiable');
     assert.equal(classification({...sink,sinkStageRequests:16*blocks}),'clean');
