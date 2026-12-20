@@ -115,6 +115,17 @@ DIST="$b" CHANNEL=chromium node tests/bench/sweep/quality.mjs
 DIST="$b" TARGET=desktop WUBL_BENCH_DIR="$FEATURE_PACKAGE" node tests/bench/sweep/quality.mjs
 ```
 
+For a separate fault test, set `QUALITY_FAULT=before` or `QUALITY_FAULT=after`. The harness interrupts the first automatic tier change in transit, then restores the requested patch on the indicated side of the disconnect notification. It queries the same Piano processor with `state.get` after the authorized replacement channel opens. Expect lost audio during this test. Verify that the processor and project agree after recovery.
+
+```sh
+for when in before after
+do
+  QUALITY_FAULT="$when" DIST="$b" node tests/bench/sweep/quality.mjs
+  QUALITY_FAULT="$when" DIST="$b" CHANNEL=chromium node tests/bench/sweep/quality.mjs
+  QUALITY_FAULT="$when" DIST="$b" TARGET=desktop WUBL_BENCH_DIR="$FEATURE_PACKAGE" node tests/bench/sweep/quality.mjs
+done
+```
+
 ### Isolated DSP and scheduling costs
 
 The following commands compare a deterministic stereo render or scheduled event stream before timing. Use the same machine and run them one at a time outside the playback sweep.

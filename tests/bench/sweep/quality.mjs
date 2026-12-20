@@ -1,6 +1,7 @@
 // A functional check. Only the governor's input is synthetic. Run separately
 // from the timing sweeps, where adaptive quality is always disabled.
 import assert from 'node:assert/strict';
+import { recoverTier } from './quality-recovery.mjs';
 import { artifacts, verifyArtifacts } from './artifacts.mjs';
 import { launch, ready } from './lib.mjs';
 import { launchBenchmark as desktop, exportScene } from '../../../apps/desktop/test/session.mjs';
@@ -75,6 +76,7 @@ async function check(session) {
   await observe(page);
   const initial = await state(page, 15, 0, null, 2);
   assert.ok(!initial.enabled && initial.sent.every(tier => tier === 2));
+  if (fault) return { initial, recovery: await page.evaluate(recoverTier,fault) };
   await page.evaluate(() => window.__wubl.studio.setAdaptiveQuality(true));
   const reduced = await state(page, 15, 1, 1, 2);
   await page.evaluate(() => window.__qualityCheck.busy(false));
@@ -98,14 +100,28 @@ async function check(session) {
   return { initial, reduced, restored, edited, disabled, original, exported };
 }
 
+const fault = process.env.QUALITY_FAULT;
+if (fault) {
+  assert.ok(['before','after'].includes(fault));
+  process.env.WUBL_SINK_WORKER = '1';
+}
 const native = process.env.TARGET === 'desktop';
 const build = artifacts(process.env.DIST);
 if (native && (!build.helperHash || build.nativeBuildHash !== build.buildHash)) throw Error('Package and DIST must match');
 const channel = native ? 'electron-native' : process.env.CHANNEL ?? 'headless-shell';
-const session = native ? await desktop('desktop') : await launch({ dist:process.env.DIST, channel:process.env.CHANNEL });
+const session = native ? await desktop('desktop') : await launch({ dist:process.env.DIST, channel:process.env.CHANNEL, query:fault ? '?sink=worker' : '' });
 try {
   if (native) assert.equal(session.info.driver, 'simulated');
   const results = await check(session);
+  assert.deepEqual(session.errors, []);
   verifyArtifacts(build, process.env.DIST);
   console.log(JSON.stringify({...build, channel, driver:session.info?.driver ?? 'muted-web', version:session.version, ...results}));
+  if (fault) {
+    const r = results.recovery;
+    assert.ok(r.streaming && r.resumed === 1 && r.blocks > 0 && r.lost > 0 && !r.reduced);
+    assert.equal(r.priorReplays,0);
+    assert.equal(r.before,2);
+    assert.equal(r.requested,2);
+    assert.equal(r.after,r.requested);
+  }
 } finally { await session.close(); }
