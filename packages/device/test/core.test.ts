@@ -3,7 +3,23 @@ import { checkDevice, harness } from '../src/conformance.ts';
 import { createDeviceCore } from '../src/core.ts';
 import { checkHello, decodePcm, encodePcm } from '@wubl/protocol';
 import type { DeviceDefinition } from '../src/core.ts';
+import type { DeviceToShell } from '@wubl/protocol';
 import { Adsr, Osc, midiToHz } from '../src/dsp.ts';
+
+it('keeps square-wave edge correction identical at wraps, extreme pitches and nonstandard phases', () => {
+  const edge = (phase: number, step: number) => {
+    if (phase < step) { const x = phase / step; return x + x - x * x - 1; }
+    if (phase > 1 - step) { const x = (phase - 1) / step; return x * x + x + x + 1; }
+    return 0;
+  };
+  const osc = new Osc();
+  for (const hz of [20, 440, 15999, 51000]) for (const t of [-1.25, 0, .49, .5, .99, 1, 1.1, 1.5, 2.6]) {
+    osc.phase = t;
+    const dt = hz / 48000;
+    const expected = (t < .5 ? 1 : -1) + edge(t, dt) - edge((t + .5) % 1, dt);
+    expect(osc.next(hz, 48000, 1)).toBe(expected);
+  }
+});
 
 /** A minimal mono sine instrument: the smallest device that passes conformance. */
 const sine: DeviceDefinition = {
@@ -47,7 +63,84 @@ const gain: DeviceDefinition = {
   },
 };
 
+describe('envelope automation', () => {
+  it.each([44100, 48000, 96000])('uses each new coefficient on the first affected sample at %i Hz', (sr) => {
+    const env = new Adsr(sr);
+    env.gate(true);
+    const step = 1 / Math.max(1, 0.005 * sr);
+    expect(env.next()).toBe(step);
+    env.attack = 0.001;
+    expect(env.next()).toBe(step + 1 / Math.max(1, 0.001 * sr));
+    env.attack = 0;
+    expect(env.next()).toBe(1);
+    expect(env.stage).toBe(2);
+    const multiplier = (t: number) => Math.exp(-6.9 / Math.max(1, t * sr));
+    let value = 1;
+    for (const t of [0.2, 0.4, 0.001, 0.8]) {
+      env.decay = t;
+      value = env.sustain + (value - env.sustain) * multiplier(t);
+      expect(env.next()).toBe(value);
+    }
+    env.gate(false);
+    for (const t of [0.3, 0.01, 0.5, 0.25]) {
+      env.release = t;
+      value *= multiplier(t);
+      expect(env.next()).toBe(value);
+    }
+    env.kill();
+    expect(env.next()).toBe(0);
+    expect([env.attack, env.decay, env.release]).toEqual([0, 0.8, 0.25]);
+  });
+});
+
 describe('device core', () => {
+  it('sends fresh zeroed f32 blocks, retains earlier blocks, and falls back to f32 for unknown encodings', () => {
+    const sent: DeviceToShell[] = [];
+    const def: DeviceDefinition = {
+      name: 'ownership', role: 'instrument', params: [], pages: [],
+      create: () => ({ render(out, off) { out[off * 2] = 0.75; } }),
+    };
+    const core = createDeviceCore(def, (m) => sent.push(m));
+    core.handle({ type: 'configure', sampleRate: 48000, blockFrames: 4, encoding: 'unknown' });
+    core.handle({ type: 'render', t0: 0, frames: 4, events: [], bpm: 120, playing: true });
+    core.handle({ type: 'render', t0: 4, frames: 2, events: [], bpm: 120, playing: true });
+
+    const blocks = sent.filter((m) => m.type === 'block');
+    expect(blocks).toHaveLength(2);
+    const first = blocks[0]!.pcm as Float32Array;
+    const second = blocks[1]!.pcm as Float32Array;
+    expect(first).toBeInstanceOf(Float32Array);
+    expect(second).toBeInstanceOf(Float32Array);
+    expect(first).not.toBe(second);
+    expect(Array.from(first)).toEqual([0.75, 0, 0, 0, 0, 0, 0, 0]);
+    expect(Array.from(second)).toEqual([0.75, 0, 0, 0]);
+    expect(blocks.map((m) => m.frames)).toEqual([4, 2]);
+  });
+
+  it('reuses zeroed scratch only for synchronous frame clones and replaces detached storage', () => {
+    const rendered: Float32Array[] = [];
+    const snapshots: Float32Array[] = [];
+    const core = createDeviceCore({
+      name:'frame', role:'instrument', params:[], pages:[],
+      create: () => ({ render(out) {
+        expect(out.every(x => x === 0)).toBe(true);
+        rendered.push(out);
+        out[0] = rendered.length / 8;
+      } }),
+    }, m => {
+      if (m.type !== 'block') return;
+      const pcm = m.pcm as Float32Array<ArrayBuffer>;
+      snapshots.push(structuredClone(pcm, { transfer:snapshots.length === 1 ? [pcm.buffer] : [] }));
+    }, () => 0, 'cloned-on-send');
+    core.handle({ type:'configure', sampleRate:48000, blockFrames:4, encoding:'f32' });
+    for (const t0 of [0,4,8,12]) {
+      core.handle({ type:'render', t0, frames:t0 === 12 ? 2 : 4, events:[], bpm:120, playing:true });
+    }
+    expect(rendered[1]).toBe(rendered[0]);
+    expect(rendered[2]).not.toBe(rendered[1]);
+    expect(snapshots.map(p => [p.length, p[0]])).toEqual([[8,0.125],[8,0.25],[8,0.375],[4,0.5]]);
+  });
+
   it('a minimal instrument passes conformance', () => {
     const r = checkDevice(sine);
     expect(r.checks.filter((c) => !c.ok)).toEqual([]);
