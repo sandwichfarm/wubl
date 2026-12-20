@@ -4,6 +4,7 @@ import type { DeviceEvent } from '@wubl/protocol';
 import { audioBackend, SAMPLE_RATE, BLOCK, type AudioEvent } from './backend.ts';
 import type { LevelWindow } from './levels.ts';
 import { LoadGovernor } from './load.ts';
+import { movedTracks } from '../project-change.ts';
 import type { ChainJob, Session } from './sessions.ts';
 
 export const WATCHDOG_MS = 1500;
@@ -69,7 +70,7 @@ export abstract class ModuleRouter {
   private readonly liveInputBlock = new Float32Array(BLOCK * 2);
   protected incCount = 0;
   /** Per (bus chain, t0): the param events its effects get, and the block's transport. */
-  protected readonly busPlans = new Map<number, { readonly id?: string; readonly frames: number; readonly bpm: number; readonly playing: boolean; readonly fxEvents: DeviceEvent[][]; readonly effects: readonly DeviceRef[]; readonly lat: MixLatency; readonly direct: boolean }>();
+  protected readonly busPlans = new Map<number, { position?: number; readonly id?: string; readonly frames: number; readonly bpm: number; readonly playing: boolean; readonly fxEvents: DeviceEvent[][]; readonly effects: readonly DeviceRef[]; readonly lat: MixLatency; readonly direct: boolean }>();
   protected readonly governor = new LoadGovernor(SAMPLE_RATE, BLOCK, globalThis.navigator?.hardwareConcurrency || 1);
 
   protected constructor(frameContainer: HTMLElement) {
@@ -84,6 +85,35 @@ export abstract class ModuleRouter {
     return s.ready && s.info.status !== 'stopped' && (!this.renderSessions || this.renderSessions.has(s));
   }
 
+
+  protected delayKeys?: readonly number[];
+
+  /** Preserve the original output ring of every dispatched block. Only the
+   * lookup for a processor or strip follows a whole track to its new slot.
+   * Rebuild the map in one pass so a swap cannot overwrite its other half. */
+  protected followTrackMove(before: Project, after: Project): boolean {
+    const from = movedTracks(before.tracks, after.tracks);
+    if (!from) return false;
+    const to = Array.from({ length:RINGS }, (_, i) => i);
+    const keys = this.delayKeys?.slice() ?? to.slice();
+    for (const [position, old] of from.entries()) {
+      to[old] = position;
+      keys[position] = this.delayKeys?.[old] ?? old;
+      if (position !== old) this.drainMixerRoute(old, this.scheduler.frontier);
+    }
+    this.delayKeys = keys;
+    const pending = new Map<number, ChainJob>();
+    for (const job of this.jobs.values()) {
+      job.position = to[job.position ?? job.track]!;
+      pending.set(job.t0 * RINGS + job.position, job);
+    }
+    this.jobs = pending;
+    for (const [key, plan] of this.busPlans) plan.position = to[plan.position ?? (key % RINGS)]!;
+    for (const {info} of this.devices.values()) {
+      (info as {track:number}).track = to[info.track] ?? info.track;
+    }
+    return true;
+  }
 
   protected sessionAt(track: number, slot: number): Session | undefined {
     const ref = slot === 0 ? this.project.tracks[track]?.instrument : chainEffects(this.project, track)?.[slot - 1];
@@ -120,7 +150,8 @@ export abstract class ModuleRouter {
 
   /** Find the next active effect in the chain that originated this block. */
   protected nextStage(job: ChainJob): Session | undefined {
-    const { track, stage:from, effects } = job;
+    const { stage:from, effects } = job;
+    const track = job.position ?? job.track;
     for (let k = from + 1; k <= effects.length; k++) {
       const ref = effects[k - 1]!;
       if (ref.bypass) continue;
@@ -173,9 +204,10 @@ export abstract class ModuleRouter {
     if (!insts[src.track]) { this.sendRender(inst, render); return; }
     // Same block, no added latency: render once the source track's chain output for t0 is in.
     job.waitingForSource = true;
-    this.sidechains.wait(src.track, job.t0, (pcm) => {
-      if (this.jobs.get(job.t0 * RINGS + track) !== job || inst.info.track !== track ||
-          this.sessionAt(track, 0) !== inst || inst.info.status === 'stopped') return;
+    this.sidechains.wait(this.delayKeys?.[src.track] ?? src.track, job.t0, (pcm) => {
+      const position = job.position ?? track;
+      if (this.jobs.get(job.t0 * RINGS + position) !== job || inst.info.track !== position ||
+          this.sessionAt(position, 0) !== inst || inst.info.status === 'stopped') return;
       job.waitingForSource = false;
       this.sendRender(inst, pcm ? { ...render, sidechain: pcm } : render);
     });
@@ -236,7 +268,7 @@ export abstract class ModuleRouter {
 
   protected releaseRoute(s: Session) {
     this.revokeDraining(s);
-    if (this.sinkWorker) this.host.cancelChains(s.info.track);
+    if (this.sinkWorker) this.host.cancelChains(s.info.track, s.handle);
     for (const [track, owner] of this.directOwners) if (owner.stages.includes(s)) this.closeMixerRoute(track);
   }
 
@@ -296,7 +328,9 @@ export abstract class ModuleRouter {
     let token: number | undefined;
     const openPcm = direct ? () => token = this.openMixerRoute(job.track, stages, job.t0) : undefined;
     const done = (reply: ChainReply) => {
-      if (reply.error || this.exporting || stages.some(s => this.devices.get(s.info.instanceId) !== s || s.info.track !== job.track)) {
+      const position = inst.info.track;
+      if (position !== job.track && this.project.tracks[position]?.id === track.id) job.position = position;
+      if (reply.error || this.exporting || stages.some(s => this.devices.get(s.info.instanceId) !== s || s.info.track !== (job.position ?? job.track))) {
         this.routeFailed(job, stages, token, reply);
         return;
       }

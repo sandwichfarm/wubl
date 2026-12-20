@@ -41,7 +41,7 @@ function fixture(sidechain = false) {
   function dispatch() {
     const plan = st.scheduler.next(false);
     st['dispatch'](plan, performance.now());
-    return (s:Session) => st['onBlock'](s, { t0:plan.t0, frames:512, pcm:new Float32Array(1024), ms:1 });
+    return (s:Session, value=0) => st['onBlock'](s, { t0:plan.t0, frames:512, pcm:new Float32Array(1024).fill(value), ms:1 });
   }
   async function move() {
     st.setProject({ ...project, tracks:[...project.tracks].reverse() });
@@ -50,23 +50,90 @@ function fixture(sidechain = false) {
   return {st, project, first, other, effect, sent, dispatch, move};
 }
 
-it('cannot accept a moved instrument into the other chain for the same frame', async () => {
+it('finishes in-flight jobs on their original rings while following instruments to the new slots', async () => {
   const {st, first, other, effect, dispatch, move, sent} = fixture();
-  const stale = dispatch();
-  expect(first.outstanding).toBe(1);
+  vi.mocked(st.pushGains).mockRestore();
+  st.pushGains();
+  const old = dispatch();
+  const cutover = st.scheduler.frontier;
   await move();
   expect(first.info.track).toBe(1);
+  expect(sent).toHaveBeenCalledWith(expect.objectContaining({t:'gains', at:cutover}));
+  expect(sent).toHaveBeenCalledWith(expect.objectContaining({t:'expectTracks', at:cutover}));
   const next = dispatch();
-  stale(first); stale(other);
+  old(first, .25); old(other, .5);
   expect(first.outstanding).toBe(1);
   expect(other.outstanding).toBe(1);
-  expect(effect.handle.send).not.toHaveBeenCalled();
-  expect(sent).not.toHaveBeenCalledWith(expect.objectContaining({t:'blk'}));
-  expect(st.routingDiagnostics).toMatchObject({cancelledChains:2, retiredMeasurements:1, lostBlocks:0});
-  next(first); next(other); next(effect);
-  expect(effect.handle.send).toHaveBeenCalledOnce();
+  const render = vi.mocked(effect.handle.send).mock.calls[0]![0] as {input:Float32Array};
+  expect(render.input[0]).toBe(.25);
+  old(effect, .125);
+  next(first, .0625); next(other, .75); next(effect, .1875);
+  const outputs = sent.mock.calls.flatMap(([m]) => m.t === 'blk' ? [[m.t0, m.track, m.data[0]]] : []);
+  expect(outputs).toEqual([[cutover-512,1,.5], [cutover-512,0,.125], [cutover,0,.75], [cutover,1,.1875]]);
+  expect(effect.handle.send).toHaveBeenCalledTimes(2);
+  expect(st.routingDiagnostics).toMatchObject({cancelledChains:0, retiredMeasurements:0, lostBlocks:0});
   expect(st['governor'].inFlightSince(0)).toBe(0);
-  expect([first.blocks,other.blocks,effect.blocks]).toEqual([1,1,1]);
+  expect([first.blocks,other.blocks,effect.blocks]).toEqual([2,2,2]);
+});
+
+it('keeps a half-completed chain on its original ring through consecutive moves', async () => {
+  const {st, project, first, other, effect, dispatch, move, sent} = fixture();
+  const a = dispatch();
+  a(first); a(other);
+  await move();
+  const b = dispatch();
+  b(first); b(other);
+  st.setProject(project);
+  await st.syncDevices();
+  a(effect, .25); b(effect, .5);
+  expect(sent.mock.calls.flatMap(([m]) => m.t === 'blk' ? [[m.track, m.data[0]]] : []))
+    .toEqual([[1,0],[0,0],[0,.25],[1,.5]]);
+  expect(st['jobs'].size).toBe(0);
+});
+
+it('retains the original sidechain and its next dispatch after a move', async () => {
+  const {st, first, other, effect, dispatch, move} = fixture(true);
+  vi.mocked(st.pushGains).mockRestore();
+  const a = dispatch();
+  await move();
+  const b = dispatch();
+  a(first); b(first); a(effect, .25); b(effect, .5);
+  const inputs = vi.mocked(other.handle.send).mock.calls.map(([r]) => (r as {sidechain:Float32Array}).sidechain[0]);
+  expect(inputs).toEqual([.25,.5]);
+  a(other); b(other);
+  expect(st['sidechains'].pending).toBe(0);
+  expect(st['jobs'].size).toBe(0);
+});
+
+it('does not follow a moved instrument into a different chain with the same id', async () => {
+  const {st, project, first, other, effect, dispatch, sent} = fixture();
+  const old=dispatch();
+  st.setProject({...project,tracks:[project.tracks[1]!,{...project.tracks[0]!,effects:[]}]});
+  await st.syncDevices();
+  old(first); old(other);
+  expect(sent).not.toHaveBeenCalledWith(expect.objectContaining({t:'blk'}));
+  expect(effect.handle.send).not.toHaveBeenCalled();
+  expect(st.routingDiagnostics).toMatchObject({cancelledChains:2, retiredMeasurements:1, lostBlocks:0});
+});
+
+it('lets a pending worker reply finish under the old mixer lease during a move', async () => {
+  const {st, dispatch, move, sent} = fixture();
+  Object.assign(st, { sinkWorker:true });
+  const reply: (() => void)[] = [];
+  vi.spyOn(st.host,'sendChain').mockImplementation((_stages,block,done,open) => {
+    open?.();
+    reply.push(() => done({ms:[.01,.02],pcm:new Float32Array(1024).fill(.25 + .25 * block.track)}));
+    return true;
+  });
+  const cancel = vi.spyOn(st.host,'cancelChains');
+  dispatch();
+  const until=st.scheduler.frontier;
+  await move();
+  expect(cancel).not.toHaveBeenCalled();
+  expect(sent).toHaveBeenCalledWith(expect.objectContaining({t:'pcmClose',track:0,until}));
+  for (const deliver of reply) deliver();
+  expect(sent.mock.calls.flatMap(([m])=>m.t==='blk' ? [[m.track,m.data[0]]] : [])).toEqual([[0,.25],[1,.5]]);
+  expect(st.routingDiagnostics).toMatchObject({sinkBlocks:2,cancelledChains:0,lostBlocks:0});
 });
 
 it('cancels the old effect request and ignores its late block without losing a sibling', async () => {
@@ -109,8 +176,8 @@ it('detaches both ends before cancelling a source whose consumer also moved', as
   expect(st['governor'].inFlightSince(0)).toBe(0);
 });
 
-it('does not deliver a group mix into the ring of its replacement', async () => {
-  const {st, project, other, dispatch, sent} = fixture();
+it('finishes a pending group on the old ring and sends the next mix to the new one', async () => {
+  const {st, project, first, effect, other, dispatch, sent} = fixture();
   const group = { ...project.tracks[0]!, id:'group', group:true, instrument:null, effects:[] };
   const tracks = [{ ...project.tracks[0]!, output:group.id }, project.tracks[1]!, group];
   st.setProject({ ...project, tracks });
@@ -118,11 +185,16 @@ it('does not deliver a group mix into the ring of its replacement', async () => 
   expect(st['buses'].size).toBe(1);
   st.setProject({ ...project, tracks:[group,project.tracks[1]!,tracks[0]!] });
   await st.syncDevices();
-  reply(other);
+  const second=dispatch();
+  reply(first); reply(effect,.5); reply(other);
+  second(first); second(effect,.25); second(other);
   expect(st['buses'].size).toBe(0);
-  expect(st.routingDiagnostics).toMatchObject({cancelledChains:2, retiredMeasurements:1});
-  expect(sent).not.toHaveBeenCalledWith(expect.objectContaining({t:'blk',track:2}));
-  expect(other.blocks).toBe(1);
+  expect(st.routingDiagnostics).toMatchObject({cancelledChains:0, retiredMeasurements:0});
+  const outputs = sent.mock.calls.flatMap(([m]) => m.t === 'blk' ? [[m.t0,m.track]] : []);
+  expect(outputs).toHaveLength(6);
+  expect(outputs).toContainEqual([st.scheduler.frontier-1024,2]);
+  expect(outputs).toContainEqual([st.scheduler.frontier-512,0]);
+  expect(other.blocks).toBe(2);
 });
 
 it('leaves a stopped processor’s failed job visible to the stall check', async () => {

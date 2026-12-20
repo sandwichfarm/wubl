@@ -1,6 +1,7 @@
 ---
 "@wubl/studio": patch
 "@wubl/engine": patch
+"@wubl/host": patch
 ---
 
-Keep in-flight audio tied to the processor that received the request when moving tracks. Wubl discards cancelled replies, releases dependent sidechains and bus inputs, and keeps checking the remaining tracks for missed deadlines.
+Keep in-flight audio tied to the processor that received the request when moving tracks. Whole tracks finish their pending effects and delay compensation before switching mixer positions. Removing a processor cancels its own requests and releases dependent sidechains and bus inputs.

@@ -382,6 +382,7 @@ export class Studio extends ModuleRouter {
       if (prev.tracks !== p.tracks) this.syncSamples();
       return;
     }
+    const moved = this.followTrackMove(prev, p);
     const oldPlan = this.plan;
     this.plan = mixPlan(p);
     if (p.tracks !== prev.tracks) this.inputs = this.resolveInputs(p);
@@ -399,7 +400,7 @@ export class Studio extends ModuleRouter {
     }
     this.resyncUnbypassed(prev, p);
     this.loadFrozen();
-    this.pushGains();
+    this.pushGains(moved);
     if (prev.tracks !== p.tracks) this.syncSamples();
   }
 
@@ -424,15 +425,16 @@ export class Studio extends ModuleRouter {
   get leadFrames(): number { return Math.round(((this.horizonLock ?? this.horizonMs) * SAMPLE_RATE) / 1000) + BLOCK; }
   get liveLatencyMs(): number { return Math.round((this.leadFrames * 1000) / SAMPLE_RATE + this.audio.latency * 1000); }
 
-  pushGains(): void {
+  pushGains(moved = false): void {
     const plan = this.plan;
-    this.latency = mixLatency(this.project, (c) => this.chainLatency(c));
+    const latency = mixLatency(this.project, (c) => this.chainLatency(c));
+    this.latency = this.delayKeys ? { ...latency, delayKeys:this.delayKeys } : latency;
     // A group/return/master change takes effect on the first newly planned
     // block. Switching the direct mask immediately would drop or double the
     // mix that is already buffered. Ordinary fader moves remain immediate.
     const previous = this.lastRouting;
     const direct = plan.direct, gains = this.gains.rings, master = dbToGain(this.project.masterVolume ?? 0);
-    const changed = previous && direct.some((v, i) => v !== previous.direct[i]);
+    const changed = moved || (previous && direct.some((v, i) => v !== previous.direct[i]));
     const cutover = changed ? this.scheduler.frontier : previous?.at ?? 0;
     const at = cutover > this.audibleFrame ? cutover : undefined;
     if (at && !changed && previous) {
@@ -821,16 +823,17 @@ export class Studio extends ModuleRouter {
     const key = t0 * RINGS + chain;
     const plan = this.busPlans.get(key);
     this.busPlans.delete(key);
-    if (plan && plan.id !== this.busId(chain)) {
-      this.retireChain({ track:chain, t0 });
+    const position = plan?.position ?? chain;
+    if (plan && plan.id !== this.busId(position)) {
+      this.retireChain({ track:chain, t0, lat:plan.lat });
       return;
     }
     const frames = plan?.frames ?? pcm.length / 2;
     if (!this.exporting) for (const w of this.levelTaps) w.input(chain, pcm);
-    const job: ChainJob = { track: chain, t0, frames, bpm: plan?.bpm ?? this.project.bpm, playing: plan?.playing ?? false, effects: plan?.effects ?? chainEffects(this.project, chain) ?? [], fxEvents: plan?.fxEvents ?? [], stage: 0, lat: plan?.lat ?? this.latency, direct: plan?.direct ?? !!this.plan.direct[chain] };
+    const job: ChainJob = { track: chain, position, t0, frames, bpm: plan?.bpm ?? this.project.bpm, playing: plan?.playing ?? false, effects: plan?.effects ?? chainEffects(this.project, chain) ?? [], fxEvents: plan?.fxEvents ?? [], stage: 0, lat: plan?.lat ?? this.latency, direct: plan?.direct ?? !!this.plan.direct[chain] };
     const next = this.nextStage(job);
     if (!next) { this.chainDone(job, pcm); return; }
-    this.jobs.set(key, job);
+    this.jobs.set(t0 * RINGS + position, job);
     this.sendStage(next, job, pcm);
   }
 
@@ -844,7 +847,7 @@ export class Studio extends ModuleRouter {
     const key = t0 * RINGS + s.info.track;
     const job = this.jobs.get(key);
     s.recovery?.events.settled(t0);
-    if (!job || job.owner !== s || job.waitingForSource || this.sessionAt(job.track, job.stage) !== s) return;
+    if (!job || job.owner !== s || job.waitingForSource || this.sessionAt(job.position ?? job.track, job.stage) !== s) return;
     this.received(s, t0, Number(m.ms), performance.now());
     if (this.exporting) this.renderWatch?.progress(performance.now());
     let out: Float32Array = pcm;
@@ -864,11 +867,12 @@ export class Studio extends ModuleRouter {
     this.chainDone(job, out);
   }
 
-  protected retireChain(job: Pick<ChainJob, 'track' | 't0'>) {
+  protected retireChain(job: Pick<ChainJob, 'track' | 't0' | 'lat'>) {
     this.cancelledChains++;
     const {track, t0} = job;
     this.governor.retireChain(t0);
-    if (this.sidechains.wants(track, t0)) this.sidechains.deliver(track, t0, null);
+    const key = job.lat.delayKeys?.[track] ?? track;
+    if (this.sidechains.wants(key, t0)) this.sidechains.deliver(key, t0, null);
     if (this.buses.wants(track, t0)) this.buses.done(track, t0, null);
   }
 
@@ -882,8 +886,9 @@ export class Studio extends ModuleRouter {
     const t0 = job.t0;
     if (!this.exporting) for (const w of this.levelTaps) w.output(job.track, pcm);
     // INC postMessage clones before returning. Every sidechain has finished reading before the mixer transfer.
-    if (isTrackChain(job.track) && this.sidechains.wants(job.track, t0)) this.sidechains.deliver(job.track, t0, pcm);
-    const strip = this.stripOf(job.track);
+    const key = job.lat.delayKeys?.[job.track] ?? job.track;
+    if (isTrackChain(job.track) && this.sidechains.wants(key, t0)) this.sidechains.deliver(key, t0, pcm);
+    const strip = this.stripOf(job.position ?? job.track);
     const out = this.strips.process(strip.id, t0, pcm, job.frames, strip.s);
     const ring = job.direct && !this.renderOnly ? this.buses.delayDirect(job.track, t0, out, job.frames, job.lat) : out;
     // Bus sums can retain this buffer across replies. Only a Web Audio transfer detaches it.
@@ -953,8 +958,8 @@ export class Studio extends ModuleRouter {
     s.info.error = reason;
     this.readyWaiters.get(s)?.();
     // Its track's blocks in flight will not come: whoever listens to it hears silence instead of waiting.
-    this.sidechains.failTrack(s.info.track);
-    if (isTrackChain(s.info.track)) this.buses.failTrack(s.info.track);
+    this.sidechains.failTrack(this.delayKeys?.[s.info.track] ?? s.info.track);
+    if (isTrackChain(s.info.track)) this.buses.failTrack(s.info.track, this.delayKeys);
     console.warn(`[wubl] ${s.info.kind} on track ${s.info.track + 1} stopped: ${reason}`);
     this.pushGains();
     this.emit();
@@ -976,7 +981,7 @@ export class Studio extends ModuleRouter {
     this.devices.delete(id);
     this.releaseRoute(session);
     session.handle.close();
-    if (!session.info.slot) this.sidechains.failTrack(session.info.track);
+    if (!session.info.slot) this.sidechains.failTrack(this.delayKeys?.[session.info.track] ?? session.info.track);
     // Even when stopped we render for live audition. A new song must not
     // inherit a delivery timeout for a block whose entire graph was closed.
     if (!this.devices.size && !this.scheduler.playing) {

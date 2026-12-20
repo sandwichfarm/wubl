@@ -18,7 +18,8 @@ try {
     verifyArtifacts(identity,dist,native ? pkg : undefined);
     console.log(JSON.stringify({arm,trial,valid:row.valid,replies:row.replies,wrong:row.wrong,later:row.later}));
     appendFileSync(out,JSON.stringify(row)+'\n');
-    if (!row.valid || errors.length || row.jobs.length || row.after.cancelled - row.before.cancelled < 2) process.exitCode=1;
+    if (!row.valid || errors.length || row.wrong || row.jobs.length !== 2 ||
+        ['xruns','lost','skipped','cancelled','retired'].some(k=>row.after[k] !== row.before[k])) process.exitCode=1;
   }
 } finally { await close(); }
 
@@ -81,7 +82,7 @@ export async function swapTracks() {
     result.streaming=st.deviceInfos().filter(d=>d.status==='streaming').length;
     result.wrong=result.jobs.filter(j=>j.sender!==j.track).length;
     result.valid=result.afterMove.join()==='1,0' && [...result.replies].sort().join()==='0,1' &&
-      result.later.every(n=>n>20) && result.credited.every(n=>n>20) &&
+      result.later.every(n=>n>20) && result.credited.every(n=>n>20) && result.peaks.every(v=>v>0) &&
        result.devices===16 && result.streaming===result.devices;
     return result;
   } finally { Object.assign(st,{dispatch,onBlock,nextStage}); }

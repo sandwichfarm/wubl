@@ -52,6 +52,15 @@ export function trackRemap(a: readonly Track[], b: readonly Track[]): number[] |
   return b.map(t => positions.get(t.id) ?? -1);
 }
 
+/** A pure move keeps each entire immutable track, including its devices and
+ * sidechain identity. Copies, removals and ambiguous imports need normal reconciliation. */
+export function movedTracks(before: readonly Track[], after: readonly Track[]): number[] | null {
+  if (before.length !== after.length || before.every((t, i) => t.id === after[i]?.id)) return null;
+  const from = trackRemap(before, after);
+  if (!from || new Set(from).size !== before.length || after.some((t, i) => before[from[i]!] !== t)) return null;
+  return from;
+}
+
 /** A scene replaced in place by a new object (for example a rename) retains its row. */
 export function sceneRemap(a: Project['scenes'], b: Project['scenes']): number[] | null {
   if (a === b) return null;

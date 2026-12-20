@@ -82,7 +82,10 @@ export interface Session {
 
 /** Per (track, t0) chain progress: which stage the block is at, and the events reserved for each effect. */
 export interface ChainJob {
+  /** Mixer ring and graph coordinates at dispatch. */
   readonly track: number;
+  /** Current project slot after moving this whole track, if different. */
+  position?: number;
   readonly t0: number;
   readonly frames: number;
   readonly bpm: number;

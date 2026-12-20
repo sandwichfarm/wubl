@@ -109,7 +109,7 @@ done
 
 ### Swap tracks before either block returns
 
-The [swap probe](swap.mjs) swaps the first two tracks in the playing demo in a microtask immediately after both instruments receive render requests for one frame. It observes the actual applet replies and the host's next-stage decisions. A valid run requires both replies, continued processing on each channel and all 16 devices streaming after each edit. A cancelled reply must never advance either job. The comparison build at `9442e80` exits with status 1 when it misroutes the replies. Keep these deliberate interruptions separate from the capacity sweep.
+The [swap probe](swap.mjs) swaps the first two tracks in the playing demo in a microtask immediately after both instruments receive render requests for one frame. It observes the actual applet replies and the host's next-stage decisions. A valid run requires both replies, continued processing on each channel and all 16 devices streaming after each edit. Both jobs must finish on their original mixer rings without any increase in dropped blocks, XRUNs, skipped plans or cancellations. The comparison build at `9442e80` exits with status 1 when it misroutes the replies. Keep these deliberate interruptions separate from the capacity sweep.
 
 ```sh
 export OUT=test-results/sweep/swap.jsonl ARM=feature DIST="$b"
