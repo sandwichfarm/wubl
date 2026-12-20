@@ -34,8 +34,9 @@ export class DiscoverModel {
   detail = $state.raw<DetailView | null>(null);
   ready = $state(false);
 
-  session: SocialSession | null = null;
+  session = $state.raw<SocialSession | null>(null);
   private anon: SocialSession | null = null;
+  private connection = 0;
   private rows = new Map<number, RowView>();
   private at = new Map<string, number>();
   /** Counts reads: a patch of an earlier one is dropped. */
@@ -50,18 +51,23 @@ export class DiscoverModel {
 
   /** Connect to the account's session (or an ownerless one) and start reading. Call again when the account changes. */
   async connect(): Promise<void> {
-    const owner = account.pubkey;
+    const owner = account.pubkey, turn = ++this.connection;
+    // Drop the previous account's visible rows and pending reads before opening the next session.
+    if (this.session) {
+      this.read++;
+      this.session = null;
+      this.anon?.close();
+      this.anon = null;
+      this.rows.clear();
+      this.show(EMPTY);
+    }
     let s = owner ? await nostrSocial() : null;
-    if (this.closed) return;
+    if (this.closed || turn !== this.connection) return;
     if (!s) {
-      if (!this.anon) {
-        const opened = await (await import('./social-client.ts')).openSocial({ owner: null });
-        if (this.closed || this.anon) opened.close(); else this.anon = opened;
-        if (this.closed) return;
-      }
-      s = this.anon!;
-    } else if (this.anon) { this.anon.close(); this.anon = null; }
-    if (this.session === s) return;
+      const opened = await (await import('./social-client.ts')).openSocial({ owner: null });
+      if (this.closed || turn !== this.connection) { opened.close(); return; }
+      s = this.anon = opened;
+    }
     if (!owner && this.source === 'following' && !this.ready) this.source = 'global';
     this.session = s;
     this.ready = true;
@@ -84,9 +90,12 @@ export class DiscoverModel {
     this.show({ ...rest, rows });
   }
   private show(view: ListView): void {
+    const previous = this.row?.revision;
     this.at = new Map(view.rows.map((r, i) => [r.key, i]));
     this.view = view;
     if (this.selected && !this.at.has(this.selected)) this.select(null);
+    // A replacement can keep the selected address but change its files, description and preview.
+    else if (this.selected && this.row?.revision !== previous) this.watch(this.selected, true);
     if (!this.selected && view.rows[0]) this.select(view.rows[0].key);
   }
 
@@ -109,11 +118,17 @@ export class DiscoverModel {
     if (key === this.selected) return;
     const first = !this.selected;
     this.selected = key;
+    this.watch(key, first || !key);
+  }
+  private watch(key: string | null, immediate: boolean): void {
     this.detail = null;
     clearTimeout(this.picking);
-    const ask = () => void this.session?.detail(key, (d) => { if (this.selected === d.key) this.detail = d; }).catch(() => {});
+    const read = this.read, revision = this.row?.revision;
+    const ask = () => void this.session?.detail(key, (d) => {
+      if (read === this.read && this.selected === d.key && this.row?.revision === revision) this.detail = d;
+    }).catch(() => {});
     // Holding an arrow key passes many rows: ask relays about the one it stops on.
-    if (first || !key) ask(); else this.picking = setTimeout(ask, 80);
+    if (immediate) ask(); else this.picking = setTimeout(ask, 80);
   }
 
   move(dir: 1 | -1): void {
