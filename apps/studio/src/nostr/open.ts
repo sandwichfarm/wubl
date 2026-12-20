@@ -9,9 +9,10 @@
  */
 import {
   authorInfo, byCoordinate, filePath, httpBytes, kinds, payload, planFiles, readPackIndex, readTreeRef, readUnlisted, resolveFiles, validateSettings, verifyFile, verifyPCM,
-  type ByteProvider, type FileRef, type FileResult, type NostrClient, type ParsedEvent, type Transport, type TreeRef,
+  type ByteProvider, type Clip as SharedClip, type FileRef, type FileResult, type NostrClient, type ParsedEvent, type Transport, type TreeRef,
 } from '@wubl/nostr';
-import { checkAudio, encodeWav, MAX_CLIP_BARS, newId, normalizeAudio, SAMPLE_RATE, TICKS_PER_BAR, type Clip, type Note, type NoteFx, type Project } from '@wubl/engine';
+import { checkAudio, encodeWav, MAX_CLIP_BARS, newId, normalizeAudio, SAMPLE_RATE, TICKS_PER_BAR, validMeter,
+  type Clip, type Meter, type MeterUnit, type Note, type NoteFx, type Project } from '@wubl/engine';
 import { validTorusPattern } from '@wubl/device-torus/performance';
 import { zipSync } from 'fflate';
 import type { Observable } from 'rxjs';
@@ -38,6 +39,8 @@ export interface OpenDeps {
   client: Pick<NostrClient, 'catalog' | 'settings' | 'discover'>;
   /** Byte providers by transport (default: Blossom GET and HTTPS). */
   providers?: Partial<Record<Transport, ByteProvider>>;
+  /** DISCOVER already reads profiles and server lists. A preview with known sources can start immediately. */
+  knownSources?: boolean;
   /** Fetch and check files somewhere else (a worker), and the same for one audio file, decoded. */
   files?: (entry: ParsedEvent, xs: string[]) => Promise<Map<string, { bytes: Uint8Array }>>;
   audio?: (entry: ParsedEvent, x: string) => Promise<Float32Array>;
@@ -79,8 +82,8 @@ function drain<T>(o: Observable<T>, each: (v: T) => void = () => {}): Promise<vo
 }
 
 /** The author's relay list and Blossom server list (10002, 10063) into the catalogue, so file locations exist. */
-export async function loadAuthor(client: OpenDeps['client'], pubkey: string): Promise<void> {
-  try { await drain(client.discover(authorInfo([pubkey]))); } catch { /* a missing list only means fewer locations */ }
+export async function loadAuthor(client: OpenDeps['client'], pubkey: string, signal?: AbortSignal): Promise<void> {
+  try { await drain(client.discover(authorInfo([pubkey]), { signal })); } catch { /* a missing list only means fewer locations */ }
 }
 
 /** The cap for one file of an item, by what it is. */
@@ -98,7 +101,7 @@ function capOf(f: FileRef): number {
 async function heldFile(f: FileRef | undefined, deps: OpenDeps): Promise<Uint8Array | undefined> {
   if (!deps.getSample || !f?.pcm || f.m !== 'audio/wav') return;
   const pcm = await deps.getSample('sha256:' + f.pcm);
-  if (!pcm || pcm.byteLength > f.size) return;
+  if (!pcm || deps.signal?.aborted || pcm.byteLength > f.size) return;
   return encodeWav(pcm, SAMPLE_RATE, 'f32');
 }
 
@@ -116,10 +119,11 @@ export async function fetchFiles(entry: ParsedEvent, deps: OpenDeps, want: (f: F
   if (total > MAX_SONG_BYTES) throw new OpenError(`its files add up to ${(total / 1048576).toFixed(0)} MB: at most ${MAX_SONG_BYTES / 1048576} MB`);
   const xs = new Set(files.map((f) => f.x));
   deps.progress?.(`fetching ${plural(xs.size, 'file')} · verifying hashes`);
-  await loadAuthor(deps.client, entry.event.pubkey);
+  if (!deps.knownSources) await loadAuthor(deps.client, entry.event.pubkey, deps.signal);
+  stopped(deps);
   const results: FileResult[] = [];
   await drain(resolveFiles(entry, {
-    catalog: deps.client.catalog, settings: deps.client.settings, signal: deps.signal,
+    catalog: deps.client.catalog, settings: deps.client.settings, signal: deps.signal, hashes: xs,
     providers: deps.providers ?? { blossom: httpBytes, https: httpBytes }, maxBytes: MAX_SAMPLE_BYTES,
     ...(deps.getSample ? { local: (x: string) => heldFile(files.find((f) => f.x === x && f.pcm), deps) } : {}),
   }), (r) => {
@@ -220,7 +224,8 @@ export async function songZip(entry: ParsedEvent, deps: OpenDeps): Promise<Uint8
   if (entry.event.kind !== kinds.song) throw new OpenError('not a song');
   const tree = readTreeRef(entry.event), listed = filesOf(entry);
   if (tree && !tree.encrypted && validateSettings(deps.client.settings).transports.includes('blossom')) {
-    await loadAuthor(deps.client, entry.event.pubkey);
+    await loadAuthor(deps.client, entry.event.pubkey, deps.signal);
+    stopped(deps);
     const servers = [...new Set(planFiles(entry, { catalog: deps.client.catalog, settings: deps.client.settings })
       .flatMap((f) => f.locations.flatMap((l) => l.transport === 'blossom' ? [l.uri.slice(0, -65)] : [])))];
     try {
@@ -269,6 +274,15 @@ export async function addSample(entry: ParsedEvent, deps: OpenDeps): Promise<Out
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** Unambiguous signed time signatures give the piano roll and an imported clip the same grid. */
+export function itemMeter(facets: readonly string[]): Meter | undefined {
+  const found = facets.filter(f => f.startsWith('sig:'));
+  if (found.length !== 1 || !/^sig:\d{1,2}\/\d{1,2}$/.test(found[0]!)) return;
+  const [beats, unit] = found[0]!.slice(4).split('/').map(Number);
+  const meter = { beats: beats!, unit: unit as MeterUnit };
+  if (validMeter({ bar: 1, ...meter })) return meter;
+}
 
 /** An untrusted published clip as a studio clip (new id, name = title): bounded, finite, clamped. */
 export function clipFrom(raw: unknown, name: string): Clip {
@@ -319,21 +333,33 @@ function audioSpot(store: ClipStore, place: NonNullable<OpenDeps['placeAudioClip
 
 /** `files` and `audio` fetch elsewhere; without both, `client` is needed. */
 type ClipDeps = OpenDeps | (Omit<OpenDeps, 'client'> & Required<Pick<OpenDeps, 'files' | 'audio'>>);
+
+/** Use the checked inline clip or recover only clip.json from a verified file source. */
+export async function readClipData(entry: ParsedEvent, deps: OpenDeps): Promise<SharedClip> {
+  if (entry.event.kind !== kinds.clip || entry.data.family !== 'item') throw new OpenError('not a clip');
+  if (entry.data.clip) return entry.data.clip;
+  const ref = entry.data.files.find((f) => f.path === 'clip.json' && f.m === 'application/vnd.wubl.clip+json');
+  if (!ref) throw new OpenError('it carries no clip data');
+  // payload() already caps clip.json at 1 MiB. Reject larger declarations before downloading them.
+  if (ref.size > 1024 * 1024) throw new OpenError('its clip.json is invalid');
+  const got = await (deps.files?.(entry, [ref.x]) ?? fetchFiles(entry, deps, (f) => f.x === ref.x));
+  try {
+    const raw = payload(ref, got.get(ref.x)!.bytes);
+    if (raw?.format === 'wubl.clip/1' && (entry.data.subtype === 'audio') === !!raw.audio) return raw;
+  } catch { /* report a bad file without exposing a parser error */ }
+  throw new OpenError('its clip.json is invalid');
+}
+
 export async function addClip(entry: ParsedEvent, d: ClipDeps): Promise<Outcome> {
   const deps = d as OpenDeps;
   try {
     if (entry.event.kind !== kinds.clip) throw new OpenError('not a clip');
     const store = deps.store;
     if (!store) throw new OpenError('no track to add it to');
-    let raw = (entry.data as { clip?: unknown }).clip;
-    if (raw === undefined) {
-      // No inline copy on this event: fetch clip.json and check it like any file.
-      const ref = filesOf(entry).find((f) => f.path === 'clip.json' && f.m === 'application/vnd.wubl.clip+json');
-      if (!ref) throw new OpenError('it carries no clip data');
-      const got = await (deps.files?.(entry, [ref.x]) ?? fetchFiles(entry, deps, (f) => f.x === ref.x));
-      try { raw = payload(ref, got.get(ref.x)!.bytes); } catch { throw new OpenError('its clip.json is invalid'); }
-    }
-    const clip = clipFrom(raw, title(entry));
+    const raw = clipFrom(await readClipData(entry, deps), title(entry));
+    const meter = entry.data.family === 'item' && itemMeter(entry.data.facets);
+    // Keep an implicit 4/4 grid implicit. An explicit clip meter would override the destination scene's grid.
+    const clip = meter && (meter.beats !== 4 || meter.unit !== 4) ? { ...raw, meter } : raw;
     const t = store.track;
     const track = store.project.tracks[t];
     if (!track) throw new OpenError('no track selected');

@@ -1,0 +1,9 @@
+#!/bin/sh
+# The slop gate on what you are about to push (AGENTS.md). CI runs the same check.
+# Stacked branch: SLOP_BASE=<parent branch> git push
+while read -r _ local_sha _ _; do
+  # Only the checked-out branch can be checked; deletes and other refs pass through.
+  if [ "$local_sha" = "$(git rev-parse HEAD)" ]; then
+    exec pnpm --silent slop --committed </dev/null
+  fi
+done

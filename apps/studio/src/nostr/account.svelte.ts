@@ -6,7 +6,7 @@
  * key vault (secrets.ts) on demand.
  */
 import type { Sigport, SigportState, Row, View } from '@sigport/core';
-import type { Settings, Signing, Review, ReviewDecision } from '@wubl/nostr';
+import type { Settings, Signing, Review, ReviewDecision, WaveformSource } from '@wubl/nostr';
 import type { Profile } from './profile.ts';
 import type { SocialSession } from './social-client.ts';
 import { setAddressRelays } from './address-relays.ts';
@@ -75,6 +75,34 @@ let clientFor: string | null = null;
 let stopSettings: (() => void) | null = null;
 let infoFor: SocialSession | null = null;
 
+/** Guests have a separate device-local choice. Read it only when DISCOVER opens. */
+const GUEST_WAVEFORM = 'wubl:nostr:guest:waveformSource';
+let guestSource = $state<WaveformSource | null>(null);
+let accountSource = $state<WaveformSource>('auto');
+
+export function waveformSource(): WaveformSource {
+  if (account.pubkey) return accountSource;
+  if (guestSource) return guestSource;
+  try {
+    const saved = localStorage.getItem(GUEST_WAVEFORM);
+    return saved === 'publisher' || saved === 'local' ? saved : 'auto';
+  } catch { return 'auto'; }
+}
+
+/** A failed write leaves the current choice in effect. Never write to an account still connecting. */
+export function setWaveformSource(source: WaveformSource): boolean {
+  try {
+    if (account.pubkey) {
+      if (settings?.pubkey !== account.pubkey) return false;
+      settings.update({ waveformSource: source });
+    } else {
+      localStorage.setItem(GUEST_WAVEFORM, source);
+      guestSource = source;
+    }
+    return true;
+  } catch { return false; }
+}
+
 /** Reviews start declined until a prompt UI registers; the SignerPrompt calls setReview. */
 let reviewer: Review = () => ({ approved: false });
 export function setReview(review: Review) { reviewer = review; }
@@ -111,6 +139,7 @@ async function sync(s: Sigport, st: SigportState) {
   account.pubkey = pubkey;
   if (changed) {
     resetClient();
+    accountSource = 'auto';
     account.profile = {}; account.writeRelays = []; account.servers = []; account.follows = null; account.npub = null;
     account.listsSettled = false; account.listsAnswered = [];
     if (pubkey) {
@@ -247,7 +276,10 @@ function ensure(): Promise<Live | null> {
         // Signing checks signatures in this thread: the fast verifier is several times shorter than the fallback.
         void warmupVerification();
         client = opened;
-        const sub = own.changes$.subscribe(values => { void opened.configure(values).catch(() => {}); });
+        const sub = own.changes$.subscribe(values => {
+          accountSource = values.waveformSource;
+          void opened.configure(values).catch(() => {});
+        });
         stopSettings = () => sub.unsubscribe();
         signing = sessionSigning(s, settings, review);
         clientFor = pk;

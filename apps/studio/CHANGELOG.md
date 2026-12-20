@@ -1,5 +1,23 @@
 # @wubl/studio
 
+## 0.27.0
+
+### Minor Changes
+
+- [#171](https://github.com/sandwichfarm/wubl/pull/171) [`804c501`](https://github.com/sandwichfarm/wubl/commit/804c501c0567e28602b0b349135c63c6b3eeca96) Thanks [@dskvr](https://github.com/dskvr)! - Play Ableton Push 3 in Control Mode or try it on screen. Browse and launch with the jog wheel, bend and shape individual Poly notes with MPE, and capture a recent phrase in an empty clip slot. The optional USB display mirrors the studio panel.
+
+- [#172](https://github.com/sandwichfarm/wubl/pull/172) [`916356b`](https://github.com/sandwichfarm/wubl/commit/916356bf7597024e6f252d3b5dae5b36879aeb30) Thanks [@dskvr](https://github.com/dskvr)! - See and play the on-screen Push 1, 2 or 3 in 3D. Press **3D** in the Push panel, drag the body to turn it and scroll to zoom.
+
+- [#168](https://github.com/sandwichfarm/wubl/pull/168) [`765c64c`](https://github.com/sandwichfarm/wubl/commit/765c64c75a48923f5ce41fb70fabb460e91cbe53) Thanks [@dskvr](https://github.com/dskvr)! - Connect an Ableton Push 1 or 2 from MIDI to launch clips and scenes, play and sequence notes, slice samples, mix tracks and adjust module parameters. Try either controller with the virtual pads, even without hardware.
+
+### Patch Changes
+
+- Updated dependencies [[`804c501`](https://github.com/sandwichfarm/wubl/commit/804c501c0567e28602b0b349135c63c6b3eeca96), [`765c64c`](https://github.com/sandwichfarm/wubl/commit/765c64c75a48923f5ce41fb70fabb460e91cbe53)]:
+  - @wubl/engine@0.27.0
+  - @wubl/worklet@0.27.0
+  - @wubl/host@0.27.0
+  - @wubl/protocol@0.27.0
+
 ## 0.26.1
 
 ### Patch Changes

@@ -5,6 +5,7 @@ import { mixStrip, regionEnd, type Region } from './arrangement.ts';
 import { sceneBarTicks, type Clip, type FollowAction, type Note, type Project } from './project.ts';
 import { zoneFor } from './audio.ts';
 import { keymapZone, type RoundRobin } from './keymap.ts';
+import { NotePreview } from './note-preview.ts';
 import { PPQ, TICKS_PER_BAR, firstTickAtOrAfter, frameAt, quantizeUp, swingTick, tickAt, type TempoSegment } from './time.ts';
 import type { AutoPoint } from './arrangement.ts';
 import { MAX_BPM, MIN_BPM, compileTempo, nextTempoStep, tempoAt, type TempoPoint, type TempoStep } from './tempo.ts';
@@ -77,6 +78,8 @@ interface TrackState {
   queued: Queued | null;
   sounding: Sounding[];
   live: DeviceEvent[];
+  pressed?: Set<number>;
+  preview?: NotePreview;
   history: Transition[];
   source: Source;
   /** Transport tick from which the current source plays (no note before it is emitted from it). */
@@ -283,7 +286,13 @@ export class Scheduler {
   }
 
   /** Silence everything at the frontier (all devices receive `panic`). */
-  panic(): void { this.panicPending = true; }
+  panic(): void {
+    this.panicPending = true;
+    for (const ts of this.tracks) {
+      ts.pressed?.clear();
+      if (ts.preview) { ts.preview.cancelled = true; ts.preview = undefined; }
+    }
+  }
 
   /**
    * The project's tracks were reordered: the track now at `i` was at `from[i]` (-1: a new one, silent).
@@ -487,6 +496,19 @@ export class Scheduler {
     ts.live.push({ ...ev, t: this.frontier });
   }
 
+  /** Play a clip once through the loaded instrument without launching a slot or moving the transport. */
+  previewNotes(track: number, clip: Pick<Clip, 'notes' | 'lengthTicks'>, bpm = this.project.bpm) {
+    const ts = this.tracks[track], ref = this.project.tracks[track]?.instrument;
+    if (!ts || !ref) throw new Error('Choose a track with an instrument');
+    const p = new NotePreview(ref.id, clip, bpm, this.sampleRate, this.blockFrames, ts.preview);
+    ts.preview = p;
+    return {
+      get start() { return p.start; }, frames: p.frames, get cancelled() { return p.cancelled; },
+      // Release at the next block only if it still goes to this instrument.
+      stop: () => { p.cancelled = true; },
+    };
+  }
+
   /** Multisampling: the zone the track instrument's keymap gives a note, before its note-on. */
   private keymapZone(i: number, ts: TrackState, pitch: number, vel: number, t: number, out: DeviceEvent[]): void {
     const k = this.project.tracks[i]?.instrument?.keymap;
@@ -559,11 +581,19 @@ export class Scheduler {
             if (++t >= fb) break;
             attacks.clear();
           }
-          if (e.kind === 'on') attacks.add(e.note);
+          if (e.kind === 'on') {
+            attacks.add(e.note);
+            (ts.pressed ??= new Set()).add(e.note);
+          } else if (e.kind === 'off') ts.pressed?.delete(e.note);
           out.push({ ...e, t });
           j++;
         }
         ts.live = ts.live.slice(j);
+      }
+      if (ts.preview) {
+        const ref = this.project.tracks[i]?.instrument;
+        if (ref?.id !== ts.preview.instance) { ts.preview.cancelled = true; ts.preview = undefined; }
+        else if (!ts.preview.render(fa, fb, ref, ts.sounding, ts.pressed, out)) ts.preview = undefined;
       }
       out.sort(byTime);
     });

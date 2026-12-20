@@ -4,6 +4,8 @@ import { address, check, distinct, isHash, isRecord, isUInt, kinds, relayUrl, ty
 
 export const concerns = ['transports', 'studio', 'agent'] as const;
 export type Concern = typeof concerns[number];
+/** How DISCOVER draws waveforms. Auto prefers the author's hint and measures verified audio when it's missing. */
+export type WaveformSource = 'auto' | 'publisher' | 'local';
 export type PublicAction = Exclude<KindName, 'draft' | 'preferences' | 'receipt'>;
 export type PromptType = PublicAction | 'migration' | 'conversation' | 'draft.save' | 'draft.open' | 'draft.delete'
   | `preferences.${Concern}.${'open' | 'save'}`;
@@ -29,6 +31,7 @@ export interface NostrSettings {
   maxRelays: number;
   maxEventsPerRequest: number;
   maxAuthors: number;
+  waveformSource: WaveformSource;
   allowPrivateHints: boolean;
   transports: Transport[];
   giveBack: boolean;
@@ -42,7 +45,7 @@ export interface NostrSettings {
 export const settingGroups = {
   relays: 'network', lookupRelays: 'network', searchRelays: 'network', privateRelays: 'network', blockedRelays: 'network',
   timeoutMs: 'network', maxRelays: 'network', maxEventsPerRequest: 'network', allowPrivateHints: 'network',
-  authors: 'discovery', curators: 'discovery', crates: 'discovery', maxAuthors: 'discovery',
+  authors: 'discovery', curators: 'discovery', crates: 'discovery', maxAuthors: 'discovery', waveformSource: 'discovery',
   transports: 'files', giveBack: 'files', skipPrompts: 'signing',
 } as const satisfies Record<keyof NostrSettings, string>;
 
@@ -52,7 +55,7 @@ export function defaultSettings(): NostrSettings {
     lookupRelays: ['wss://purplepag.es/', 'wss://indexer.coracle.social/', 'wss://relay.vertexlab.io/'],
     searchRelays: [], privateRelays: [], blockedRelays: [], authors: [], curators: [], crates: [],
     timeoutMs: 60_000, maxRelays: 20, maxEventsPerRequest: 5000, maxAuthors: 1000, allowPrivateHints: false,
-    transports: [...transports], giveBack: false, skipPrompts: [],
+    waveformSource: 'auto', transports: [...transports], giveBack: false, skipPrompts: [],
   };
 }
 
@@ -73,6 +76,7 @@ export function validateSettings(input: unknown): NostrSettings {
   check(isRecord(input) && Object.keys(input).every(k => Object.hasOwn(settingGroups, k)), 'Unknown setting');
   const v = { ...defaultSettings(), ...input };
   check(typeof v.giveBack === 'boolean' && typeof v.allowPrivateHints === 'boolean', 'Invalid boolean setting');
+  check(v.waveformSource === 'auto' || v.waveformSource === 'publisher' || v.waveformSource === 'local', 'Invalid waveform source');
   const valid: NostrSettings = {
     relays: relayList(v.relays), lookupRelays: relayList(v.lookupRelays), searchRelays: relayList(v.searchRelays),
     privateRelays: relayList(v.privateRelays), blockedRelays: relayList(v.blockedRelays),
@@ -84,6 +88,7 @@ export function validateSettings(input: unknown): NostrSettings {
     }),
     maxRelays: bound(v.maxRelays, 500), timeoutMs: bound(v.timeoutMs, 600_000), maxAuthors: bound(v.maxAuthors, 10_000),
     maxEventsPerRequest: bound(v.maxEventsPerRequest, 100_000),
+    waveformSource: v.waveformSource,
     allowPrivateHints: v.allowPrivateHints, giveBack: v.giveBack,
     transports: list(v.transports, t => transports.some(name => name === t)),
     skipPrompts: list(v.skipPrompts, t => promptTypes.some(name => name === t)),

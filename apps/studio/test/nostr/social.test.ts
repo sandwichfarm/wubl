@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { kinds } from '@wubl/nostr';
-import { expose, remote, type Port, type Remote } from '../../src/nostr/port.ts';
+import { expose, remote, transferViews, type Port, type Remote } from '../../src/nostr/port.ts';
 import { social, type DetailView, type FeedPatch, type Social } from '../../src/nostr/social.ts';
 import { sessionBlossom } from '../../src/nostr/social-client.ts';
 import { fakeRelays, HUB, now, OUT_A, person, until } from './discover-fakes.ts';
@@ -18,6 +18,23 @@ function over<T extends object>(api: T): Remote<T> {
 }
 
 describe('port', () => {
+  it('delivers an already aborted signal before a worker can start reading', async () => {
+    let reads = 0;
+    const api = over({ read: ({ signal }: { signal: AbortSignal }) => { signal.throwIfAborted(); reads++; } });
+    await expect(api.read({ signal: AbortSignal.abort() })).rejects.toMatchObject({ name: 'AbortError' });
+    expect(reads).toBe(0);
+  });
+
+  it('only transfers callback channels explicitly handed over by their owner', async () => {
+    const api = over({ first: async (channels: () => Promise<Float32Array[]>) => (await channels()).map(x => x[0]) });
+    const shared = [new Float32Array(20000).fill(0.5)];
+    expect(await api.first(async () => shared)).toEqual([0.5]);
+    expect(shared[0]!.length).toBe(20000);
+    const decoded = [new Float32Array([0.75]), new Float32Array([-0.5])];
+    expect(await api.first(async () => transferViews(decoded))).toEqual([0.75, -0.5]);
+    expect(decoded.map(x => x.byteLength)).toEqual([0, 0]);
+  });
+
   it('runs callbacks on the caller\'s side, aborts across it and keeps an error\'s fault', async () => {
     const api = over({
       twice: async (n: number, o: { ask: (n: number) => Promise<number> }) => await o.ask(n) + await o.ask(n),

@@ -34,6 +34,30 @@ jobs:
       - name: Compare Acid buffers and exercise Studio in muted Chromium
         run: pnpm test:wasm
 
+  # What this pull request adds, held to AGENTS.md (scripts/slop). Debt already
+  # on the base branch is ignored, so there is no baseline to maintain. HEAD is
+  # the merge commit: its first parent is the base branch, stacked or not.
+  slop:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Test the gate
+        run: pnpm slop:test
+      - name: Slop gate
+        # A branch cut before the gate existed is told, not failed, until it merges main.
+        run: |
+          if git cat-file -e HEAD^2:scripts/slop/gate.mjs 2>/dev/null; then report=; else report=--report; fi
+          node scripts/slop/gate.mjs --committed --base HEAD^1 $report
+
   test:
     runs-on: ubuntu-latest
     steps:
@@ -68,6 +92,8 @@ jobs:
         run: pnpm build:site
       - name: Check the site
         run: pnpm check:site
+      - name: Check Discover previews, playback and visible downloads against a local relay
+        run: node tests/e2e/discover-previews.mjs
       - name: Exercise Push 1, 2 and 3 surfaces, MIDI ports and displays
         run: node tests/e2e/push.mjs
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

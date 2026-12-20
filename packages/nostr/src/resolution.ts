@@ -30,6 +30,8 @@ export interface PlanOptions {
   reader?: string;
   trust?: (pubkey: string) => number;
   settings?: Partial<NostrSettings>;
+  /** Select only these files from the signed item. Unselected files never reach a provider. */
+  hashes?: ReadonlySet<string>;
   /** Also try a single-block CID for files up to 256 KiB. */
   deriveCid?: boolean;
 }
@@ -83,6 +85,7 @@ export function planFiles(target: ParsedEvent, options: PlanOptions = {}): FileP
 
   const groups = new Map<string, FileRef[]>();
   for (const f of data.files) {
+    if (options.hashes && !options.hashes.has(f.x)) continue;
     const key = f.x + ':' + f.size;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key)!.push(f);

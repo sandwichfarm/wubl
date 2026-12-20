@@ -13,11 +13,11 @@ const input: StoragePreferences = {
 
 describe('public storage choices', () => {
   it('writes only public fields and preserves transport preference order', () => {
-    const augmented = { ...input, username: 'secret', server: '10.0.0.1' };
+    const augmented = { ...input, username: 'secret', server: '10.0.0.1', waveformSource: 'publisher' };
     const e = storagePreferences(pubkey, augmented);
     expect(e.content).toBe('');
     expect(e.kind).toBe(kinds.storage);
-    expect(JSON.stringify(e)).not.toMatch(/secret|10\.0\.0\.1/);
+    expect(JSON.stringify(e)).not.toMatch(/secret|10\.0\.0\.1|waveformSource|publisher/);
     expect(readPreferences(e)).toEqual({ family: 'storage', ...input });
     const cleared = storagePreferences(pubkey, { transports: [] });
     expect(readPreferences(cleared)).toMatchObject({ transports: [], trackers: [], gateways: [], groups: [] });

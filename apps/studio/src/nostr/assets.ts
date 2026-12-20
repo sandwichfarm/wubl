@@ -1,7 +1,9 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
+import { SAMPLE_ID, SAMPLE_RATE } from '@wubl/engine';
 import { item, kinds, limit, tagManifest, type ClipInput, type FileRef, type Link, type Marker, type Preset, type Role, type UnsignedEvent } from '@wubl/nostr';
 import { assetKey } from './ledger.ts';
+import { waveformTag, type WavePreview } from './preview-hints.ts';
 
 export type AssetKind = 'song' | 'module' | 'sample' | 'preset' | 'clip';
 
@@ -84,16 +86,17 @@ export interface ProjectAssetsInput {
   title: string;
   /** The unpacked song bundle (packSong layout): project.json and friends. Conversations are dropped. */
   song: BundleFile[];
+  songPreview?: { facets: string[]; duration?: number; activity?: string[] };
   modules?: (
     | { source: 'built-in'; id: string; title?: string }
     | { source: 'address'; address: string; title?: string }
     | { source: 'local'; sha: string; /** Hex of the lineage's root version (default `sha`): the ledger key, so patches replace it. */ root?: string; /** Hex of every version (for older ledger keys). */ aliases?: string[]; title: string; role: Role; d: string; manifest: (owner: string) => UnsignedEvent; files?: BundleFile[] }
   )[];
-  samples?: ({ id: string; title: string; mime?: string; subtype?: 'one-shot' | 'loop' | 'sustained' | 'recording' }
+  samples?: ({ id: string; title: string; mime?: string; subtype?: 'one-shot' | 'loop' | 'sustained' | 'recording'; preview?: WavePreview }
     & ({ bytes: Uint8Array } | { sha256: string; size: number; load(): Promise<Uint8Array> }))[];
   /** An audio clip carries its sample's WAV (`pcm` is the sample id's hex); it goes to Blossom like any file. */
-  clips?: { id: string; title: string; subtype: 'notes' | 'drums' | 'audio'; clip: ClipInput;
-    sample?: { id: string; sha256: string; size: number; load(): Promise<Uint8Array> } }[];
+  clips?: { id: string; title: string; subtype: 'notes' | 'drums' | 'audio'; clip: ClipInput; facets?: string[];
+    sample?: { id: string; sha256: string; size: number; preview?: WavePreview; load(): Promise<Uint8Array> } }[];
   /** `params` is the sha256 hex of the module's parameter interface. */
   presets?: { moduleKind: string; name: string; role: Role; params: string; preset: Preset }[];
 }
@@ -111,6 +114,21 @@ const isConversation = (path: string) => /(^|\/)conversations?(\.json|\/)/i.test
 export function slug(s: string): string {
   const out = s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'item';
   return out.length <= 64 ? out : out.slice(0, 47).replace(/-$/, '') + '-' + hex(utf8(s)).slice(0, 16);
+}
+
+/** Attach optional tags only when there is still room for the signature and the queue's server hints. */
+function withPreview(e: UnsignedEvent, facets?: string[], visual?: string[], duration?: number): UnsignedEvent {
+  const extra = (facets ?? []).map(f => ['l', f, 'wubl']);
+  if (duration !== undefined) extra.push(['duration', String(duration)]);
+  if (visual) extra.push([...visual]);
+  if (extra.length && utf8(JSON.stringify(e)).length + utf8(JSON.stringify(extra)).length < limit.event - 1024) e.tags.push(...extra);
+  return e;
+}
+
+function measuredFile(ref: FileRef, id: string, preview?: WavePreview): FileRef {
+  if (!preview || ref.m !== 'audio/wav' || !Number.isSafeInteger(preview.frames) || preview.frames < 1) return ref;
+  return { ...ref, frames: preview.frames, dur: preview.frames / SAMPLE_RATE, ch: 2, rate: SAMPLE_RATE,
+    ...(SAMPLE_ID.test(id) ? { pcm: id.slice(7) } : {}) };
 }
 
 /** Every publishable asset of a project, parts first, the song last. Conversations are never included. */
@@ -138,23 +156,27 @@ export async function projectAssets(input: ProjectAssetsInput): Promise<Asset[]>
   }
   for (const s of input.samples ?? []) {
     const f = await fileOf({ ...s, path: slug(s.title) + '.wav', mime: s.mime ?? 'audio/wav' });
+    const ref = measuredFile(f.ref, s.id, s.preview);
+    const wave = s.preview && waveformTag(ref.x, s.preview.peaks);
     parts.push({
       key: assetKey.sample(s.id), kind: 'sample', title: s.title, contentHash: f.ref.x, dependsOn: [], files: [f.asset],
-      build: (owner, createdAt) => [item(owner, { type: 'sample', d: slug(s.id), title: s.title, subtype: s.subtype ?? 'one-shot', files: [f.ref] }, createdAt)],
+      build: (owner, createdAt) => [withPreview(item(owner, { type: 'sample', d: slug(s.id), title: s.title, subtype: s.subtype ?? 'one-shot', files: [ref] }, createdAt), undefined, wave)],
     });
   }
   const songD = slug(input.projectId);
   for (const c of input.clips ?? []) {
     const f = c.sample ? await fileOf({ ...c.sample, path: 'sample.wav', mime: 'audio/wav', role: 'sample' }) : undefined;
-    const ref = f ? { ...f.ref, pcm: c.sample!.id.replace(/^sha256:/, '') } : undefined;
+    const ref = f ? measuredFile({ ...f.ref, pcm: c.sample!.id.replace(/^sha256:/, '') }, c.sample!.id, c.sample!.preview) : undefined;
+    const wave = ref && c.sample?.preview && waveformTag(ref.x, c.sample.preview.peaks);
     const dep = c.sample ? parts.find(a => a.key === assetKey.sample(c.sample!.id)) : undefined;
-    const { sample: _s, ...hashed } = c;
+    // Display hints leave the ledger's content identity and the inline clip.json untouched.
+    const { sample: _s, facets, ...hashed } = c;
     parts.push({
       key: assetKey.clip(input.projectId, c.id), kind: 'clip', title: c.title, contentHash: contentHash(f ? { ...hashed, sample: f.ref.x } : hashed),
       dependsOn: dep ? [dep.key] : [], files: f ? [f.asset] : [],
       // A clip made in a song points back at it (works.md lineage: clip → composition, marker source).
-      build: (owner, createdAt) => [item(owner, { type: 'clip', d: slug(input.projectId + '-' + c.id), title: c.title, subtype: c.subtype, clip: c.clip,
-        ...(ref ? { files: [ref] } : {}), links: [{ target: kinds.song + ':' + owner + ':' + songD, marker: 'source' }] }, createdAt)],
+      build: (owner, createdAt) => [withPreview(item(owner, { type: 'clip', d: slug(input.projectId + '-' + c.id), title: c.title, subtype: c.subtype, clip: c.clip,
+        ...(ref ? { files: [ref] } : {}), links: [{ target: kinds.song + ':' + owner + ':' + songD, marker: 'source' }] }, createdAt), facets, wave)],
     });
   }
   for (const p of input.presets ?? []) {
@@ -178,7 +200,8 @@ export async function projectAssets(input: ProjectAssetsInput): Promise<Asset[]>
       ...(builtIns.length ? { external: builtIns } : {}), links }, createdAt);
     if (tree) e.tags.push(tree);
     if (utf8(JSON.stringify(e)).length > limit.event - 256) throw new Error('This song names too many parts for one event');
-    return e;
+    const preview = input.songPreview;
+    return withPreview(e, preview?.facets, preview?.activity, preview?.duration);
   };
   const song: Asset = {
     key: assetKey.song(input.projectId), kind: 'song', title: input.title,

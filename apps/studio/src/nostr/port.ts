@@ -18,6 +18,10 @@ type Message =
   | { t: 'abort'; signal: number };
 const FN = '\u0000fn', SIGNAL = '\u0000signal';
 
+/** A callback can give its caller ownership of freshly decoded channels. Never mark shared store buffers. */
+const owned = new WeakSet<ArrayBufferView[]>();
+export function transferViews<T extends ArrayBufferView[]>(views: T): T { owned.add(views); return views; }
+
 class Wire {
   private next = 1;
   private readonly waiting = new Map<number, { resolve(v: unknown): void; reject(e: unknown): void }>();
@@ -31,7 +35,10 @@ class Wire {
   }
 
   private post(m: Message, values: unknown[]) {
-    const buffers = this.transfer ? [...new Set(values.filter((v): v is ArrayBufferView => ArrayBuffer.isView(v) && v.byteLength > 65536 && v.byteLength === v.buffer.byteLength).map((v) => v.buffer as ArrayBuffer))] : [];
+    const given = m.t === 'done' && Array.isArray(m.value) && owned.delete(m.value) ? m.value : undefined;
+    const views = given ?? (this.transfer ? values : []);
+    const buffers = [...new Set(views.filter((v): v is ArrayBufferView => ArrayBuffer.isView(v)
+      && (given || v.byteLength > 65536) && v.buffer instanceof ArrayBuffer && v.byteLength === v.buffer.byteLength).map(v => v.buffer as ArrayBuffer))];
     this.port.postMessage(m, buffers);
   }
 
@@ -41,8 +48,11 @@ class Wire {
     const pack = (v: unknown, deep: boolean): unknown => {
       if (typeof v === 'function') { const fn = this.next++; this.fns.set(fn, v as () => unknown); fns.push(fn); return { [FN]: fn }; }
       if (v instanceof AbortSignal) {
+        // A separate abort message would arrive after the worker could start a request.
+        if (v.aborted) return { [SIGNAL]: 'aborted' };
         const signal = this.next++, abort = () => this.port.postMessage({ t: 'abort', signal } satisfies Message);
-        if (v.aborted) queueMicrotask(abort); else { v.addEventListener('abort', abort, { once: true }); stops.push(() => v.removeEventListener('abort', abort)); }
+        v.addEventListener('abort', abort, { once: true });
+        stops.push(() => v.removeEventListener('abort', abort));
         return { [SIGNAL]: signal };
       }
       return deep && v && Object.getPrototypeOf(v) === Object.prototype ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, pack(x, false)])) : v;
@@ -62,6 +72,7 @@ class Wire {
       this.waiting.set(id, { resolve, reject });
       this.post({ t: 'back', id, fn: o[FN] as number, args }, args);
     });
+    if (o[SIGNAL] === 'aborted') return AbortSignal.abort();
     if (typeof o[SIGNAL] === 'number') { const c = new AbortController(); this.signals.set(o[SIGNAL], c); signals.push(o[SIGNAL]); return c.signal; }
     return deep ? Object.fromEntries(Object.entries(o).map(([k, x]) => [k, this.unpack(x, false, signals)])) : v;
   }

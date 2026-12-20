@@ -5,23 +5,28 @@
  * profile holds (IndexedDB modules and samples, localStorage presets) comes in through `ProjectSources`, so this
  * file has no storage of its own and unit tests run it on plain objects. Loaded lazily by the publishing session.
  */
-import { allChains, encodeWav, projectFileJson, SAMPLE_RATE, type Project } from '@wubl/engine';
+import { allChains, clipBars, encodeWav, meterMap, projectFileJson, SAMPLE_RATE, sceneMeter, songEnd, type Meter, type Project } from '@wubl/engine';
 import type { ClipInput, Preset, Role, UnsignedEvent } from '@wubl/nostr';
+import { tempoAtTick } from '../arrange.ts';
+import { noteName, parseKey } from '../music/theory.ts';
+import { songFacts } from '../project-info.ts';
 import { addressKinds, localKinds, songSamples, type AddressCopy } from '../song-file.ts';
 import { contentHash, hashChunked, slug, type BundleFile, type ProjectAssetsInput } from './assets.ts';
+import { activityTag, wavePreview, type WavePreview } from './preview-hints.ts';
 import type { KV } from './store.ts';
 import type { Targets } from './queue.ts';
 
 export interface LocalModuleLike { readonly html: string; readonly title: string; readonly source?: string; readonly parent?: string; readonly note?: string; readonly at?: number }
 export interface SampleInfoLike { readonly name: string; readonly about?: unknown; readonly generated?: unknown; readonly editOf?: { readonly from: string; readonly how: string } }
+interface WavMeasurement { sha256: string; size: number; preview?: WavePreview }
 
 /** Where the project's parts live (the app passes modules.ts, samples.ts and presets.ts; tests pass maps). */
 export interface ProjectSources {
   loadModule(kind: string): Promise<LocalModuleLike | null>;
   getSample(id: string): Promise<Float32Array | null>;
   sampleInfo(id: string): Promise<SampleInfoLike | null>;
-  /** The sample's published WAV, made off the main thread: its hash and size, and its bytes. Null: made here from `getSample`. */
-  measureWav?(id: string): Promise<{ sha256: string; size: number } | null>;
+  /** The published WAV's measurements and bytes, made off the main thread. Null: use `getSample` here. */
+  measureWav?(id: string): Promise<WavMeasurement | null>;
   wavBytes?(id: string): Promise<Uint8Array | null>;
   /** The user's own presets for a module kind (name → params). */
   userPresets(kind: string): Record<string, Record<string, number>>;
@@ -40,14 +45,14 @@ const ADDRESS = /^(nostr:)?(naddr1|nevent1)[0-9a-z]+$/;
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const PROJECT_MIME = 'application/vnd.wubl.project+json';
 
-/** sha and size of each sample's WAV, by sample id (ids are content addresses, so an entry never goes stale). */
-const wavCache = new Map<string, { sha256: string; size: number }>();
+/** IDs are content addresses. Reuse the measurements across clips, the library and later publish plans. */
+const wavCache = new Map<string, WavMeasurement>();
 export const clearWavCache = () => wavCache.clear();
 
 const wav = (pcm: Float32Array) => encodeWav(pcm, SAMPLE_RATE, 'f32');
 
 /** One sample's WAV as a lazily loaded file: hashed once (in chunks), read again from the store when uploaded. */
-async function sampleFile(id: string, src: ProjectSources): Promise<{ sha256: string; size: number; load(): Promise<Uint8Array> } | null> {
+async function sampleFile(id: string, src: ProjectSources): Promise<(WavMeasurement & { load(): Promise<Uint8Array> }) | null> {
   const load = async () => {
     const made = await src.wavBytes?.(id);
     if (made) return made;
@@ -56,14 +61,13 @@ async function sampleFile(id: string, src: ProjectSources): Promise<{ sha256: st
     return wav(pcm);
   };
   let known = wavCache.get(id) ?? await src.measureWav?.(id) ?? undefined;
-  if (known) wavCache.set(id, known);
-  else {
+  if (!known) {
     const pcm = await src.getSample(id);
     if (!pcm) return null;
     const bytes = wav(pcm);
-    known = { sha256: await hashChunked(bytes), size: bytes.byteLength };
-    wavCache.set(id, known);
+    known = { sha256: await hashChunked(bytes), size: bytes.byteLength, preview: wavePreview(pcm) };
   }
+  wavCache.set(id, known);
   return { ...known, load };
 }
 
@@ -96,6 +100,31 @@ export function moduleManifest(owner: string, d: string, sha: string, m: Pick<Lo
 }
 
 const json = (v: unknown) => utf8(JSON.stringify(v, null, 1));
+
+function musicalFacets(bpm: number, meter: Meter | undefined, bars: number | null): string[] {
+  const facets = ['bpm:' + Math.round(bpm), meter ? `sig:${meter.beats}/${meter.unit}` : 'sig:4/4'];
+  if (bars && Number.isInteger(bars)) facets.push('bars:' + bars);
+  return facets;
+}
+
+function songPreview(p: Project, modules: number, samples: number) {
+  const facts = songFacts(p), end = songEnd(p.arrangement);
+  const firstScene = end ? -1 : p.scenes.findIndex((_, i) => p.tracks.some(t => t.slots[i]));
+  const meter = firstScene < 0 ? meterMap(p.arrangement?.meter).meter(0) : sceneMeter(p, firstScene);
+  // A tempo point at the start overrides the project tempo, including the first step of a ramp.
+  const bpm = end && p.arrangement?.tempo?.[0]?.tick === 0 ? tempoAtTick(p.arrangement, p.bpm, 0) : p.bpm;
+  const facets = musicalFacets(bpm, meter, facts.bars);
+  // A large song lists only project.json. Give the reader the totals without opening the tree.
+  facets.push('tracks:' + facts.tracks, 'clips:' + facts.clips, 'modules:' + modules, 'samples:' + samples);
+  // The key field can be free text. Only publish a recognized major/minor pitch class as a search label.
+  if (facts.key) {
+    try {
+      const { root, mode } = parseKey(facts.key);
+      if (mode === 'minor' || mode === 'major') facets.push('key:' + noteName(60 + root).slice(0, -1).toLowerCase() + (mode === 'minor' ? 'm' : ''));
+    } catch { /* No single key to label. */ }
+  }
+  return { facets, duration: facts.seconds === null ? undefined : Math.round(facts.seconds), activity: activityTag(p, end) };
+}
 
 /** Map a studio project to what `projectAssets` enumerates. Missing modules or samples are left out (`missing`). */
 export async function projectInput(p: Project, projectId: string, src: ProjectSources): Promise<ProjectAssetsInput & { missing: string[] }> {
@@ -182,6 +211,7 @@ export async function projectInput(p: Project, projectId: string, src: ProjectSo
       const sample = c.audio ? files.get(c.audio.sample) : undefined;
       if (c.audio && !sample) continue; // its sample is missing: the clip can't be published on its own
       clips.push({ id: c.id, title: c.name || c.id, subtype: c.audio ? 'audio' : t.instrument?.kind === 'drums' ? 'drums' : 'notes', clip,
+        facets: musicalFacets(c.audio?.bpm ?? p.bpm, c.meter, clipBars(c)),
         ...(sample ? { sample: { id: c.audio!.sample, ...sample } } : {}) });
     }
   }
@@ -197,7 +227,7 @@ export async function projectInput(p: Project, projectId: string, src: ProjectSo
     }
   }
 
-  return { projectId, title: p.name || 'untitled', song, modules, samples, clips, presets, missing };
+  return { projectId, title: p.name || 'untitled', song, songPreview: songPreview(p, modules.length, samples.length), modules, samples, clips, presets, missing };
 }
 
 /** What this browser keeps, for EVERYTHING OF MINE (the app passes modules.ts, samples.ts and presets.ts). */

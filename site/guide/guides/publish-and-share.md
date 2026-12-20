@@ -7,6 +7,27 @@ description: Publish a song for everyone, or share it unlisted with a link. How 
 
 Sign in to publish. Opening someone's song needs no account.
 
+## Listen before adding anything
+
+Open **DISCOVER** with **⌘⇧D** on Mac or **Ctrl+Shift+D** on Windows and Linux. Choose a song to see its tempo, length and the parts of the timeline or scenes where each track plays. Older publications may have fewer details.
+
+Click **Play** beside a clip or sample. With a result selected, use **↑** and **↓** to browse and **Space** to play or stop. Previewing leaves your song and sample library unchanged.
+
+- **Note and drum clips** show the notes on a piano roll. Choose **Preview instrument** to hear them through a different instrument already loaded on a track. The track's effects, mute and solo settings apply. Changing the preview instrument leaves the destination of **Add** alone.
+- **Samples and audio clips** show a waveform. Click anywhere on the large waveform to play from there. Select another result or close Discover to stop.
+
+### Choose where waveforms come from
+
+The **Waveforms** menu in the left column remembers a separate choice for each account and for signed-out browsing on this device.
+
+| Setting | What happens when a result comes into view |
+|---|---|
+| **Auto** (default) | Use the publisher's waveform if available. Otherwise, draw one locally. Playing the audio replaces the hint with the measured waveform. |
+| **Publisher only** | Show the supplied waveform when available. Skip automatic audio downloads. |
+| **Local only** | Ignore supplied waveforms and draw from verified audio. |
+
+A publisher can supply an inaccurate picture. Playback always checks the audio against its published file hash. Drawing locally may contact a file host as you browse. Discover waits for **Play** for large files and formats it can't safely decode in the background.
+
 ## Choose who can open it
 
 Open **FILE › Publish…** (`⌘⇧P`) and pick one:
