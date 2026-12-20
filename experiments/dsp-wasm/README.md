@@ -2,7 +2,7 @@
 
 **Status** · Independent draft, disabled by default and blocked for release. This is a private host interface for two processors bundled with wubl. The portable [napplet/web binding in wubl#177](https://github.com/sandwichfarm/wubl/pull/177) has a different API and trust model. Neither implementation depends on the other.
 
-The [portable projection discussion](https://github.com/napplet/naps/issues/132) remains upstream. A portable implementation needs agreement on the capability contract and the Kehto loader, guest SDK and napplet build tools that implement it. Nothing here publishes a NAP, negotiates a new capability, loads a guest binary or allows arbitrary JavaScript in the host. A decision to ship this local ABI would require its own compatibility and security review.
+The earlier [research PR](https://github.com/napplet/naps/pull/132) closed without merging. [napplet/naps#169](https://github.com/napplet/naps/pull/169) now carries the portable projection proposal. A portable implementation needs agreement on the capability contract and the Kehto loader, guest SDK and napplet build tools that implement it. Nothing here publishes a NAP, negotiates a new capability, loads a guest binary or allows arbitrary JavaScript in the host. A decision to ship this local ABI would require its own compatibility and security review.
 
 `poly` and `fx-saturate` are Rust ports of the corresponding Studio devices and their DSP primitives. Their WebAssembly modules contain the DSP, including voice allocation, envelopes, oscillators and noise in `poly`, and oversampling, curve crossfades, tone, DC rejection and fractional dry alignment in `fx-saturate`. The browser and native Wasmtime hosts load the same bundled binaries.
 
