@@ -28,7 +28,7 @@ export class HorizonPolicy {
   }
 
   update(sample: HorizonSample, blockMs: number): number | null {
-    const {now,horizon,locked,playing,missed,near,age,load,replyP99,marginP5,samples} = sample;
+    const {now,horizon,locked,missed,near,age,load,marginP5,samples} = sample;
     if (now - this.previous > 750 || horizon !== this.horizon) this.reset();
     this.previous = now;
     this.horizon = horizon;
@@ -47,6 +47,11 @@ export class HorizonPolicy {
       return Math.min(150, horizon + Math.min(20, Math.floor(blockMs)));
     }
     this.warnedSince = null;
+    return this.considerRecovery(sample, blockMs);
+  }
+
+  private considerRecovery(sample: HorizonSample, blockMs: number): number | null {
+    const {now,horizon,playing,age,load,replyP99,marginP5,samples} = sample;
     const safe = playing && (horizon === 40 || horizon === 30) && now >= this.retryAfter &&
       samples >= 100 && load < .5 && age < blockMs && replyP99 < (horizon - 10) * .3 && marginP5 >= blockMs * 2.8;
     if (!safe) { this.clearSince = null; return null; }
