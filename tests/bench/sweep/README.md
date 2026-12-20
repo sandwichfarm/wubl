@@ -107,9 +107,23 @@ do
 done
 ```
 
+### Swap tracks before either block returns
+
+The [swap probe](swap.mjs) swaps the first two tracks in the playing demo in a microtask immediately after both instruments receive render requests for one frame. It observes the actual applet replies and the host's next-stage decisions. A valid run requires both replies, continued processing on each channel and all 16 devices streaming after each edit. A cancelled reply must never advance either job. The comparison build at `9442e80` exits with status 1 when it misroutes the replies. Keep these deliberate interruptions separate from the capacity sweep.
+
+```sh
+export OUT=test-results/sweep/swap.jsonl ARM=feature DIST="$b"
+node tests/bench/sweep/swap.mjs
+CHANNEL=chromium node tests/bench/sweep/swap.mjs
+TARGET=desktop WUBL_BENCH_DIR="$FEATURE_PACKAGE" node tests/bench/sweep/swap.mjs
+unset OUT ARM DIST
+```
+
+For the older build, set `ARM=baseline`, `DIST="$a"` and use `WUBL_BENCH_DIR="$BASELINE_PACKAGE"` for desktop.
+
 ### Change projects with a block outstanding
 
-Run the live onset probe against two builds with the load governor. Replace the stopped starter song in the same task as the next live audition dispatch, allow 14 seconds of adaptive playback and check the new song's mixer tap. A stopped project replacement can retire unfinished measurements only when the last original processor closes. Retired counts are cumulative in `routing.retiredMeasurements`. The probe records the difference, the number of governor updates that reported a stall and the longest resulting cooldown. Playback, delivery, native callback and export checks remain active.
+Run the live onset probe against two builds with the load governor. Replace the stopped starter song in the same task as the next live audition dispatch, allow 14 seconds of adaptive playback and check the new song's mixer tap. A structural edit retires cancelled chains individually. A stopped project replacement can also clear remaining measurements when the last original processor closes. Retired counts are cumulative in `routing.retiredMeasurements`. The probe records the difference, the number of governor updates that reported a stall and the longest resulting cooldown. Playback, delivery, native callback and export checks remain active.
 
 ```sh
 REPLACE_PENDING=1 MODE=control HORIZON=adaptive WARMUP_MS=14000 TRIALS=3 PROBES=12 \
