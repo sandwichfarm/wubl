@@ -1,4 +1,4 @@
-// Compare eight-voice Poly, Keys or a stereo effect. Check every stereo sample first.
+// Compare eight-voice Poly, Keys, Drums or a stereo effect. Check every stereo sample first.
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
@@ -9,12 +9,25 @@ if (!baseline) throw Error('Usage: node tests/bench/sweep/envelope.mjs BASELINE_
 const frames = 512;
 const patch = process.env.PATCH ?? 'default';
 const kind = process.env.DEVICE ?? 'poly';
-assert.ok(['poly', 'keys', 'fx-saturate', 'fx-tape', 'fx-reverb', 'fx-delay'].includes(kind));
+assert.ok(['poly', 'keys', 'drums', 'fx-saturate', 'fx-tape', 'fx-reverb', 'fx-delay'].includes(kind));
 async function processor(root) {
   const bundle = await build({ entryPoints:[resolve(root,'devices',kind,'src/device.ts')],
     nodePaths:[resolve('packages/sdk/node_modules')],
     bundle:true, write:false, platform:'node', format:'esm', minify:true });
   return (await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'))).definition;
+}
+function drumHits(device,b) {
+  if (patch==='pile') {
+    if (b%37===0) for (let v=0;v<8;v++) device.noteOn(36+v,(12-v)/12);
+  } else if (patch==='idle') {
+    if (b===2 || b===200) device.noteOn(38,.83);
+  } else {
+    if (b%48===0) { device.noteOn(36,.97); device.noteOn(40,.81); device.noteOn(38,.91); }
+    if (b%24===12) device.noteOn(38,.72);
+    if (b%48===24) device.noteOn(37,.84);
+    if (b%103===62) device.noteOn(39,.85);
+  }
+  if (b%37===0) { device.param('kick_drive',b%101); device.param('width',b%98); }
 }
 function render(def, sampleRate, blocks, hash) {
   const device = def.create({ sampleRate, blockFrames:frames, samples:new Map() });
@@ -44,8 +57,11 @@ function render(def, sampleRate, blocks, hash) {
       device.param('unison', b%2);
       device.data({action:'expression',note:36,bend:b%16-8,slide:b%3-1,pressure:(b%20)/20});
     }
-    if (b%48===0) for (let n=0; n<8; n++) device.noteOn(36+3*n, .65);
-    if (b%48===24) for (let n=0; n<8; n++) device.noteOff(36+3*n);
+    if (kind==='drums') drumHits(device,b);
+    else {
+      if (b%48===0) for (let n=0; n<8; n++) device.noteOn(36+3*n, .65);
+      if (b%48===24) for (let n=0; n<8; n++) device.noteOff(36+3*n);
+    }
     if (kind === 'poly' && b%7===0) {
       device.param('atk',3+(b%11));
       device.param('dec',300+b%50);
@@ -86,6 +102,14 @@ function strikes(def, sampleRate, blocks, hash) {
   assert(active>0);
   return +((elapsed.user+elapsed.system)/1000).toFixed(2);
 }
+function tapePatch(def,device,b) {
+  if (patch==='static') {
+    // Match the dense song's drum insert and let the phase keep advancing.
+    if (!b) for (const [id,value] of Object.entries({wow:0,flutter:0,sat:40,age:22,crush:10})) device.param(id,value);
+    return;
+  }
+  for (const [i,p] of def.params.entries()) device.param(p.id, (b+i*3)%101);
+}
 function effect(def, sampleRate, blocks, hash) {
   const device = def.create({ sampleRate, blockFrames:frames, samples:new Map() });
   const samples = new Float32Array(frames*2);
@@ -103,9 +127,7 @@ function effect(def, sampleRate, blocks, hash) {
       device.param('time', (b/39)%6);
       device.param('ping', (b/39)%2);
     }
-    if (kind==='fx-tape' && b%13===0) {
-      for (const [i,p] of def.params.entries()) device.param(p.id, (b+i*3)%101);
-    }
+    if (kind==='fx-tape' && b%13===0) tapePatch(def,device,b);
     if (kind==='fx-saturate' && b%48===0) device.param('type', (b/48)%3);
     if (kind==='fx-saturate' && b%21===0) {
       device.param('drive', 2 + b%14);
