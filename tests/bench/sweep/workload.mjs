@@ -382,7 +382,7 @@ try {
   if (mode === 'lock') check('horizon stayed locked at 40 ms', horizon.every(h=>h===40));
   check('all scheduled tracks with notes produced signal', !probe.silentTracks.length, probe.silentTracks);
   check('UI transitions produced finite frame timings',frameMs.length > 0 && frameMs.every(n=>Number.isFinite(n) && n>=0) && uiMs.every(n=>Number.isFinite(n) && n>=0),{samples:frameMs.length});
-  for (const c of pathChecks(requested,probe.route,sustainedStats.routing?.runtime,probe.expectedReplies)) check(c.name,c.ok,c.detail);
+  for (const c of pathChecks(requested,probe,sustainedStats.routing?.runtime,setup)) check(c.name,c.ok,c.detail);
   const timing = values => {
     const sorted = [...values].sort((a,b) => a - b);
     const at = q => sorted[Math.ceil(q * sorted.length) - 1] ?? null;

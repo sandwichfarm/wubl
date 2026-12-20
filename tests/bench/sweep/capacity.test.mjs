@@ -129,7 +129,9 @@ test('requires three repeats at one duration without discarding the broad sweep'
 });
 
 test('requires matching experiment flags unless a routing experiment is explicit',()=>{
-  const rows=[1,2,3].flatMap(t=>pair(64,t,15,{feature:{experiment:{...flags,QUERY:'?sink=worker',WUBL_SINK_WORKER:'1'}}}));
+  const rows=[1,2,3].flatMap(t=>pair(64,t,15,{feature:{
+    sinkStageRequests:256,route:{sinkBlocks:128,sinkErrors:0,sinkWorkerFailures:0},
+    experiment:{...flags,QUERY:'?sink=worker',WUBL_SINK_WORKER:'1'}}}));
   const normal=summarizeCapacity(rows);
   assert.equal(normal[0].arms.find(x=>x.arm==='feature').highestTestedClean,null);
   assert.match(renderCapacity(normal),/experiment flags differ between arms/);

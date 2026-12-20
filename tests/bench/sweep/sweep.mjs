@@ -2,7 +2,7 @@
 // Env: DIST (studio dist to serve, default apps/studio/dist), QUERY (e.g. '?kehto=worker'), ARM/TRIAL (labels), OUT (jsonl, default test-results/sweep/sweep.jsonl).
 // Rows read window.__kehtoBridge (runtimePlacement, getRuntimeWorkerStats) when the build exposes it.
 // Each N gets a fresh browser. Duplicate the dense song's tracks up to the track limit, then add effects.
-import { legacyPrototype } from './production-config.mjs';
+import { legacyPrototype, routingEvidence } from './production-config.mjs';
 import { installStartup, installStartupFormatting } from './startup.mjs';
 import { awaitOpenCounters, openCounters, installClockProof, droppedOutput, validClockProof } from './clock-proof.mjs';
 import { installNativeTiming, nativeTimingStatus } from './native-timing.mjs';
@@ -309,10 +309,7 @@ for (const N of Ns) for (const mode of modes) {
       if (r.modulesExpected !== N) invalid.push('wrong module count');
       if (r.expectedReplies < 0.96 * secs * 48000 / 512) invalid.push('insufficient rendered time');
       if (r.moduleSends !== r.expectedReplies * N) invalid.push('inconsistent module sends');
-      if ((process.env.QUERY?.includes('kehto=worker') || process.env.WUBL_RUNTIME_WORKER === '1') && r.placement !== 'worker') invalid.push('worker placement missing');
-      if ((process.env.QUERY?.includes('sink=worker') || process.env.WUBL_SINK_WORKER === '1') && !r.route?.sinkBlocks) invalid.push('sink worker inactive');
-      if (layout === 'reference' && (process.env.QUERY?.includes('sink=worker') || process.env.WUBL_SINK_WORKER === '1')
-          && r.sinkStageRequests !== r.expectedReplies * N) invalid.push('sink path fell back');
+      if (!routingEvidence(r,experiment,r.expectedReplies * N)) invalid.push('requested routing not observed for every stage');
       if (!Number.isSafeInteger(r.drain.skipped)) invalid.push('no drain schedule observed');
       if (!validClockProof(r.clockProof,process.env.TARGET === 'desktop',mode === 'lock' ? 40 : null)) invalid.push('clock target or lock did not match');
       if (mode === 'lock' && r.horizonMax !== 40) invalid.push('horizon lock changed');

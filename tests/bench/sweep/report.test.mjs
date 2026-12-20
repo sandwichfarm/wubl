@@ -57,10 +57,17 @@ test('tree receipts need active output, complete stages, consistent counters and
   for(const entry of [{expected:11},{bars:9},{lit:0},{lit:11},{mismatches:1}]) {
     assert.equal(classification({...groove,groove:{...readings,...entry}}),'unverifiable');
   }
-  const reference={...base,layout:'reference',experiment:{...flags,QUERY:'?sink=worker'}};
-  assert.equal(classification(reference),'unverifiable');
-  assert.equal(classification({...reference,sinkStageRequests:159}),'unverifiable');
-  assert.equal(classification({...reference,sinkStageRequests:160}),'clean');
+  for (const song of [base, {...base,layout:'reference'}, {...groove,groove:readings}]) {
+    const sink={...song,experiment:{...flags,QUERY:'?sink=worker'},route:{sinkBlocks:80,sinkErrors:0,sinkWorkerFailures:0}};
+    assert.equal(classification(sink),'unverifiable');
+    assert.equal(classification({...sink,sinkStageRequests:159}),'unverifiable');
+    assert.equal(classification({...sink,sinkStageRequests:160}),'clean');
+    assert.equal(classification({...sink,sinkStageRequests:160,route:{...sink.route,sinkBlocks:0}}),'unverifiable');
+  }
+  const runtime={...base,experiment:{...flags,QUERY:'?kehto=worker'},placement:'worker',worker:{msgPerSec:1600}};
+  assert.equal(classification({...runtime,placement:'main'}),'unverifiable');
+  assert.equal(classification({...runtime,worker:{msgPerSec:0}}),'unverifiable');
+  assert.equal(classification(runtime),'clean');
   assert.equal(classification({...base,experiment:{...flags, WUBL_DSP:'pool'}}),'unverifiable');
   assert.ok(matchingIssues({...base,experiment:{...flags, WUBL_DSP:'pool'}}).length);
   assert.deepEqual(matchingIssues({...base,experiment:{...flags, WUBL_DSP:'frame'}}),matchingIssues(base));

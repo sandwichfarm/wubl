@@ -215,6 +215,8 @@ do
 done
 ```
 
-For many chains set `LAYOUT=reference`, use even module counts and compare the same artifact with `FEATURE_QUERY='?sink=worker'` and `FEATURE_WUBL_SINK_WORKER=1`. The placement experiment has its own [reproduction guide](repro-572.md). The capacity report normally requires identical experiment flags. For a deliberate routing comparison, pass `--allow-routing-difference` to capacity.mjs; it labels the result as a routing experiment and still requires all non-routing flags to match.
+For many chains set `LAYOUT=reference`, use even module counts and compare the same artifact with `FEATURE_QUERY='?sink=worker'` and `FEATURE_WUBL_SINK_WORKER=1`. Every scheduled stage must use the requested sink in the dense, Groove and reference fixtures. The live editing workload checks the exact stage count after excluding both vocoder tracks, returns and master effects. Runtime worker sweeps require actual worker placement and traffic. The placement experiment has its own [reproduction guide](repro-572.md).
+
+Capacity reports normally require identical experiment flags. For a deliberate routing comparison, pass `--allow-routing-difference` to capacity.mjs. The report labels the experiment and still requires all other flags to match.
 
 For an independent Chromium callback diagnostic, set `WEB_TIMING=1` on a web sweep without `PROFILE`. A CDP trace reports wall-clock durations per graph quantum and per output callback against their respective frame budgets. Several quanta can share one output callback. The browser's cumulative output underruns, when available, are separate from trace budget crossings and track XRUNs. Tracing affects timing and those rows do not qualify for the unprofiled capacity report. Ordinary web clean results cover module and mixer evidence; they do not prove that the browser output callback had no underruns. Collect this separate muted diagnostic when output-callback evidence is needed.

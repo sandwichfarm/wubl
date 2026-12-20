@@ -1,9 +1,17 @@
-/** Validate requested routing using observed completions, not experiment labels. */
-export function pathChecks(requested, route, runtime, scheduled) {
+/** Only the two vocoder tracks and the return and master paths need the host in this fixture. */
+export function pathChecks(requested, probe, runtime, setup) {
+  const {route, expectedReplies:scheduled, sinkStageRequests} = probe;
   const checks=[];
-  if(requested.runtimeWorker) checks.push({name:'requested Kehto worker active',ok:runtime==='worker',detail:{runtime}});
-  if(requested.sinkWorker) checks.push({name:'requested sink worker processed chains',
-    ok:Number.isFinite(scheduled) && scheduled>0 && Number.isFinite(route?.sinkBlocks) && route.sinkBlocks>=scheduled && route.sinkErrors===0 && route.sinkWorkerFailures===0,detail:{scheduled,route}});
+  if (requested.runtimeWorker) checks.push({name:'requested Kehto worker active',ok:runtime==='worker',detail:{runtime}});
+  if (requested.sinkWorker) {
+    const host = new Set(setup.vocoders.map(v => v.track));
+    const stages = setup.loaded.filter(d => Number.isInteger(d.track) && d.track >= 0 &&
+      d.track < setup.trackCount && !host.has(d.track)).length;
+    checks.push({name:'requested sink worker processed chains',
+      ok:Number.isSafeInteger(scheduled) && scheduled>0 && stages>0 && sinkStageRequests === stages*scheduled &&
+        Number.isSafeInteger(route?.sinkBlocks) && route.sinkBlocks>=scheduled && route.sinkErrors===0 && route.sinkWorkerFailures===0,
+      detail:{scheduled,stages,sinkStageRequests,route}});
+  }
   return checks;
 }
 

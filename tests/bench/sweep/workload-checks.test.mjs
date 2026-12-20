@@ -5,12 +5,17 @@ import {matchingExports,pathChecks,streamingThroughout} from './workload-checks.
 test('requested execution requires observed completions and placement',()=>{
   const request={runtimeWorker:true,sinkWorker:true};
   const route={sinkBlocks:100,sinkErrors:0,sinkWorkerFailures:0};
-  assert.ok(pathChecks(request,route,'worker',100).every(c=>c.ok));
-  assert.ok(pathChecks(request,{...route,sinkWorkerFailures:1},'worker',100).some(c=>!c.ok));
-  assert.ok(pathChecks(request,{...route,sinkBlocks:99},'worker',100).some(c=>!c.ok));
-  assert.ok(pathChecks(request,route,'main',100).some(c=>!c.ok));
-  assert.ok(pathChecks(request,route,'worker',0).some(c=>!c.ok));
-  assert.deepEqual(pathChecks({runtimeWorker:false,sinkWorker:false},null,'main',100),[]);
+  const probe={route,expectedReplies:100,sinkStageRequests:200};
+  const setup={trackCount:3,vocoders:[{track:1},{track:2}],loaded:[0,0,1,2,66,72].map(track=>({track}))};
+  const ok=(change={},runtime='worker')=>pathChecks(request,{...probe,...change},runtime,setup).every(c=>c.ok);
+  assert.ok(ok());
+  assert.ok(!ok({route:{...route,sinkWorkerFailures:1}}));
+  assert.ok(!ok({route:{...route,sinkBlocks:99}}));
+  assert.ok(!ok({sinkStageRequests:199}));
+  assert.ok(!ok({sinkStageRequests:600}));
+  assert.ok(!ok({},'main'));
+  assert.ok(!ok({expectedReplies:0,sinkStageRequests:0}));
+  assert.deepEqual(pathChecks({runtimeWorker:false,sinkWorker:false},probe,'main',setup),[]);
 });
 
 test('matching export bytes require an unchanged identified source',()=>{

@@ -5,7 +5,7 @@ import { readInputs } from './read-results.mjs';
 import { pathToFileURL } from 'node:url';
 import { nativeTimingStatus } from './native-timing.mjs';
 import { openCounters, validClockProof, droppedOutput } from './clock-proof.mjs';
-import { legacyPrototype } from './production-config.mjs';
+import { legacyPrototype, routingEvidence } from './production-config.mjs';
 
 const val = x => x === undefined || x === null ? '?' : typeof x === 'object' ? JSON.stringify(x) : String(x);
 const md = x => val(x).replaceAll('|','\\|').replaceAll('\n',' ');
@@ -51,16 +51,11 @@ function playbackEvidence(row) {
   if (!completeDelivery(row,expected)) return false;
   if (row.route && !zeroCounters(row.route, ['sinkErrors','sinkWorkerFailures'])) return false;
   if (row.mode === 'lock' && row.horizonMax !== 40) return false;
-  return row.layout !== 'reference' || referenceEvidence(row,expected);
+  return routingEvidence(row,row.experiment,expected);
 }
 function completeDelivery(row,expected) {
   return Number.isSafeInteger(expected) && expected > 0 && row.moduleSends === expected && row.moduleReplies === expected &&
     row.reply?.n === row.expectedReplies && row.overdueMissingModuleReplies === 0;
-}
-function referenceEvidence(row,expected) {
-  const flags = row.experiment;
-  const sink = flags?.WUBL_SINK_WORKER === '1' || /[?&]sink=worker/.test(flags?.QUERY);
-  return !sink || row.sinkStageRequests === expected;
 }
 function nativeCleanEvidence(row) {
   const keys=['nativeLost','late','dropped'];
@@ -277,7 +272,7 @@ export function summarizeMetrics(rows) {
 export function renderReport(rows) {
   const lines=[
     'Status counts are clean / dirty / failed / unverifiable. Window and from-start classifications are separate.',
-    'A clean result without playback counters, late PCM, post-callback, drain or per-track sound evidence is unverifiable; missing metrics are shown as –. Rates and percentiles are descriptive, not proof of capacity.',
+    'A clean result requires playback counters, PCM delivery timing, a drain check and per-track sound evidence. The late PCM count includes worker completions checked against the visible mixer frame. The separate post-callback column exists only in older logs. Missing values appear as –. Rates and percentiles describe observed runs.',
     'CPU and confirmed maximum renderer medians include only process samples explicitly marked complete. Historical renderer samples without a complete process sample appear separately as unverified.',
     'Native runtime fingerprint samples fixed file regions; it is not a full runtime integrity hash. Native timing lists per-phase interval maxima and callback budget. A positive over-budget sample or counter is dirty; missing cumulative callback evidence is incomplete. Windows may cross phase boundaries.',
     '',
