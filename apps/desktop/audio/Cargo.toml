@@ -4,12 +4,16 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
+[features]
+wasm-dsp = ["dep:wubl-dsp-wasmtime"]
+
 [dependencies]
 cpal = "0.18.2"
 midir = "0.11.2"
 crossbeam-queue = "0.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+wubl-dsp-wasmtime = { path = "../../../experiments/dsp-wasm/wasmtime", optional = true }
 
 [profile.dev]
 debug = 0

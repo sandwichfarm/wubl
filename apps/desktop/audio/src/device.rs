@@ -6,7 +6,8 @@ use crate::{
 };
 use cpal::{
     traits::{DeviceTrait, HostTrait, StreamTrait},
-    Device, Error, ErrorKind, InterfaceType, SampleFormat, Stream, StreamConfig,
+    BufferSize, Device, Error, ErrorKind, InterfaceType, SampleFormat, Stream, StreamConfig,
+    SupportedBufferSize,
 };
 use serde::Serialize;
 use std::{
@@ -185,19 +186,53 @@ fn find(want: &str, output: bool) -> Option<Device> {
     })
 }
 
-fn open_device(device: &Device, mixer: &Arc<Mutex<Mixer>>) -> Result<Opened> {
+fn preferred_buffer(requested: Option<u32>, supported: &SupportedBufferSize) -> BufferSize {
+    match (requested, supported) {
+        (Some(frames), SupportedBufferSize::Range { min, max })
+            if (*min..=*max).contains(&frames) =>
+        {
+            BufferSize::Fixed(frames)
+        }
+        _ => BufferSize::Default,
+    }
+}
+
+fn open_with_buffer<T>(
+    requested: BufferSize,
+    mut open: impl FnMut(BufferSize) -> Result<T>,
+) -> Result<T> {
+    if requested != BufferSize::Default {
+        if let Ok(stream) = open(requested) {
+            return Ok(stream);
+        }
+    }
+    open(BufferSize::Default)
+}
+
+fn open_device(
+    device: &Device,
+    mixer: &Arc<Mutex<Mixer>>,
+    requested_buffer: Option<u32>,
+) -> Result<Opened> {
     let format = device.default_output_config()?;
-    let config = format.config();
-    let trouble = Arc::new(AtomicU8::new(FINE));
-    let stream = match format.sample_format() {
-        SampleFormat::F32 => play::<f32>(device, config, mixer, &trouble),
-        SampleFormat::I16 => play::<i16>(device, config, mixer, &trouble),
-        SampleFormat::I24 => play::<cpal::I24>(device, config, mixer, &trouble),
-        SampleFormat::I32 => play::<i32>(device, config, mixer, &trouble),
-        SampleFormat::U16 => play::<u16>(device, config, mixer, &trouble),
-        f => return Err(format!("Unsupported output format {f}").into()),
-    }?;
-    stream.play()?;
+    let mut config = format.config();
+    let (stream, trouble) = open_with_buffer(
+        preferred_buffer(requested_buffer, format.buffer_size()),
+        |buffer_size| {
+            config.buffer_size = buffer_size;
+            let trouble = Arc::new(AtomicU8::new(FINE));
+            let stream = match format.sample_format() {
+                SampleFormat::F32 => play::<f32>(device, config, mixer, &trouble),
+                SampleFormat::I16 => play::<i16>(device, config, mixer, &trouble),
+                SampleFormat::I24 => play::<cpal::I24>(device, config, mixer, &trouble),
+                SampleFormat::I32 => play::<i32>(device, config, mixer, &trouble),
+                SampleFormat::U16 => play::<u16>(device, config, mixer, &trouble),
+                f => return Err(format!("Unsupported output format {f}").into()),
+            }?;
+            stream.play()?;
+            Ok((stream, trouble))
+        },
+    )?;
     let (name, bluetooth) = describe(device);
     Ok(Opened {
         stream: Some(stream),
@@ -215,19 +250,24 @@ fn open_device(device: &Device, mixer: &Arc<Mutex<Mixer>>) -> Result<Opened> {
 }
 
 /// The chosen device; else the system default, saying so; else silence, saying why.
-fn open(want: Option<&str>, test: bool, mixer: &Arc<Mutex<Mixer>>) -> Opened {
+fn open(
+    want: Option<&str>,
+    test: bool,
+    mixer: &Arc<Mutex<Mixer>>,
+    requested_buffer: Option<u32>,
+) -> Opened {
     if test {
         return open_simulated(want);
     }
     let mut why = None;
     if let Some(device) = want.and_then(|id| find(id, true)) {
-        match open_device(&device, mixer) {
+        match open_device(&device, mixer, requested_buffer) {
             Ok(opened) => return opened,
             Err(e) => why = Some(e.to_string()),
         }
     }
     let opened = match cpal::default_host().default_output_device() {
-        Some(device) => open_device(&device, mixer).map_err(|e| e.to_string()),
+        Some(device) => open_device(&device, mixer, requested_buffer).map_err(|e| e.to_string()),
         None => Err("No default audio output".to_string()),
     };
     let mut opened = opened.unwrap_or_else(|e| {
@@ -280,12 +320,13 @@ fn play<T: cpal::SizedSample + cpal::FromSample<f32>>(
     Ok(device.build_output_stream(
         config,
         move |buf: &mut [T], info| {
+            let start = Instant::now();
             let ts = info.timestamp();
             let delay = ts.playback.duration_since(ts.callback).as_secs_f64() * RATE as f64;
             // Only one stream exists at a time, so the lock is free; if it ever is not, this callback is silent
             // rather than late.
             match mixer.try_lock() {
-                Ok(mut m) => m.render(buf, channels, rate, delay.round() as u64),
+                Ok(mut m) => m.render_callback(buf, channels, rate, delay.round() as u64, start),
                 Err(_) => buf.fill(T::EQUILIBRIUM),
             }
         },
@@ -339,14 +380,31 @@ pub enum Ask {
     Unmute,
 }
 
+fn silent_callback_frames(test: bool, sync_buffer: Option<u32>) -> usize {
+    // The requested buffer is supplied only by the enabled sync DSP path.
+    if test && sync_buffer == Some(256) {
+        256
+    } else {
+        128
+    }
+}
+
 /// The output's own thread. It opens, owns and drops the stream (opening can block for seconds when a Bluetooth
 /// device wakes up) and opens it again whenever the sound would otherwise stop or go to the wrong place. The mixer
 /// outlives every stream, so the gains, the queued blocks and the clock carry on.
-pub fn output(p: Arc<Pipes>, mut want: Option<String>, test: bool, requests: Receiver<Ask>) {
+pub fn output(
+    p: Arc<Pipes>,
+    mut want: Option<String>,
+    test: bool,
+    requested_buffer: Option<u32>,
+    requests: Receiver<Ask>,
+) {
     let mixer = Arc::new(Mutex::new(Mixer::new(p.clone())));
+    let silent_frames = silent_callback_frames(test, requested_buffer);
+    let mut silent = [0f32; B];
     let mut ready = false;
     loop {
-        let mut opened = open(want.as_deref(), test, &mixer);
+        let mut opened = open(want.as_deref(), test, &mixer, requested_buffer);
         watch_system(&mut opened);
         if !ready {
             ready = true;
@@ -373,7 +431,7 @@ pub fn output(p: Arc<Pipes>, mut want: Option<String>, test: bool, requests: Rec
             } else {
                 // No device: the same render path, paced by this thread.
                 mixer.lock().unwrap_or_else(|e| e.into_inner()).render(
-                    &mut [0f32; 256],
+                    &mut silent[..silent_frames * 2],
                     2,
                     RATE,
                     0,
@@ -685,6 +743,84 @@ pub fn midi(pipes: Arc<Pipes>, mut reserved: bool, requests: Receiver<bool>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fixed_buffer_is_optional_and_retries_the_default_if_refused() {
+        let supported = SupportedBufferSize::Range { min: 128, max: 512 };
+        assert_eq!(preferred_buffer(None, &supported), BufferSize::Default);
+        assert_eq!(
+            preferred_buffer(Some(128), &supported),
+            BufferSize::Fixed(128)
+        );
+        assert_eq!(
+            preferred_buffer(Some(256), &supported),
+            BufferSize::Fixed(256)
+        );
+        assert_eq!(preferred_buffer(Some(64), &supported), BufferSize::Default);
+        assert_eq!(
+            preferred_buffer(Some(128), &SupportedBufferSize::Unknown),
+            BufferSize::Default
+        );
+        let mut attempted = Vec::new();
+        let opened = open_with_buffer(BufferSize::Fixed(128), |size| {
+            attempted.push(size);
+            if size == BufferSize::Default {
+                Ok(size)
+            } else {
+                Err("fixed buffer refused".into())
+            }
+        })
+        .unwrap();
+        assert_eq!(opened, BufferSize::Default);
+        assert_eq!(attempted, [BufferSize::Fixed(128), BufferSize::Default]);
+        assert_eq!(
+            open_with_buffer(BufferSize::Fixed(256), Ok).unwrap(),
+            BufferSize::Fixed(256)
+        );
+    }
+
+    #[test]
+    fn the_test_clock_only_uses_256_frames_when_sync_requests_it() {
+        let enabled = cfg!(feature = "wasm-dsp");
+        for (test, sync_dsp, setting, expected) in [
+            (true, false, Some("256"), 128),
+            (true, true, None, 128),
+            (true, true, Some("128"), 128),
+            (true, true, Some("256"), if enabled { 256 } else { 128 }),
+            (true, true, Some("512"), 128),
+            (false, true, Some("256"), 128),
+        ] {
+            let request = crate::dsp_buffer(sync_dsp, setting);
+            let frames = silent_callback_frames(test, request);
+            assert_eq!(frames, expected);
+            let p = Pipes::new();
+            let mut mixer = Mixer::new(p.clone());
+            let mut output = [0.0f32; B];
+            for _ in 0..B / frames {
+                mixer.render(&mut output[..frames * 2], 2, RATE, 0);
+            }
+            let report = p.reports.pop().unwrap();
+            assert_eq!(report.frame, B as u64);
+            assert_eq!(report.buffer, expected);
+            assert_eq!(report.callbacks, (B / expected) as u64);
+            assert_eq!(report.callback_rate, RATE);
+        }
+    }
+
+    #[test]
+    fn clock_and_telemetry_follow_the_actual_buffer_size() {
+        let p = Pipes::new();
+        let mut mixer = Mixer::new(p.clone());
+        // A backend can vary callback length even with a fixed size request.
+        for size in [256, 173, 129] {
+            mixer.render(&mut [0f32; 512][..size * 2], 2, RATE, 0);
+        }
+        let report = p.reports.pop().unwrap();
+        assert_eq!(report.frame, 558);
+        assert_eq!(report.buffer, 129);
+        assert_eq!(report.callbacks, 3);
+        assert_eq!(report.callback_rate, RATE);
+    }
 
     #[test]
     fn push_ports_are_model_specific() {

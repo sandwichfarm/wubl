@@ -1,8 +1,9 @@
 mod device;
+mod dsp;
 mod mixer;
 mod system;
 
-use mixer::{Block, Command, Pipes, B, RINGS};
+use mixer::{Block, Command, Pipes, B, MAX_SAFE_INT, RINGS};
 use serde_json::json;
 use std::{
     io::{self, Read, Write},
@@ -61,11 +62,24 @@ fn telemetry(p: Arc<Pipes>) {
             );
             if r.frame / 1024 != last_meter {
                 last_meter = r.frame / 1024;
+                #[cfg(feature = "wasm-dsp")]
+                let dsp_dropped_replies = p.dsp.as_ref().map_or(0, |dsp| dsp.dropped_replies());
+                #[cfg(not(feature = "wasm-dsp"))]
+                let dsp_dropped_replies = 0;
+                let lost = p.lost.load(Relaxed).saturating_add(dsp_dropped_replies);
                 send_json(
                     json!({"t":"meters","frame":r.frame,"peaks":&r.peaks[..],"master":r.master,"starved":&r.starved[..],
-                    "callbacks":r.callbacks,"dropped":p.dropped.load(Relaxed),"lost":p.lost.load(Relaxed),"late":r.late,"onset":r.onset,
-                    "margin":r.margin,"maxMicros":r.max_micros,"buffer":r.buffer}),
+                    "callbacks":r.callbacks,"dropped":p.dropped.load(Relaxed),"lost":lost,"late":r.late,"onset":r.onset,
+                    "margin":r.margin,"maxMicros":r.max_micros,"buffer":r.buffer,
+                    "callbackRate":r.callback_rate,"overBudgetCallbacks":r.over_budget_callbacks,
+                    "dspDroppedReplies":dsp_dropped_replies}),
                 );
+            }
+        }
+        #[cfg(feature = "wasm-dsp")]
+        if let Some(dsp) = &p.dsp {
+            while let Some(reply) = dsp.replies.pop() {
+                send_json(reply.json());
             }
         }
         while let Some((frame, note, velocity)) = p.midi.pop() {
@@ -210,7 +224,7 @@ fn decode(data: &[u8], epoch: u64) -> Option<Block> {
         return None;
     }
     let at = u64::from_le_bytes(data[2..10].try_into().ok()?);
-    if !at.is_multiple_of(512) || at > 9_007_199_254_740_991 {
+    if !at.is_multiple_of(512) || at > MAX_SAFE_INT {
         return None;
     }
     let mut block = Block {
@@ -230,6 +244,17 @@ fn decode(data: &[u8], epoch: u64) -> Option<Block> {
         }
     }
     Some(block)
+}
+
+fn dsp_buffer(sync_dsp: bool, setting: Option<&str>) -> Option<u32> {
+    if !cfg!(feature = "wasm-dsp") || !sync_dsp {
+        return None;
+    }
+    match setting {
+        Some("128") => Some(128),
+        Some("256") => Some(256),
+        _ => None,
+    }
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
@@ -255,10 +280,16 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .position(|a| a == "--output")
         .and_then(|i| args.get(i + 1))
         .cloned();
-    let p = Pipes::starting(start);
+    let sync_dsp = args.iter().any(|arg| arg == "--dsp-sync")
+        || std::env::var("WUBL_DSP").is_ok_and(|flag| flag == "sync");
+    let buffer_setting = std::env::var("WUBL_DSP_BUFFER").ok();
+    let buffer = dsp_buffer(sync_dsp, buffer_setting.as_deref());
+    let p = Pipes::starting(start, sync_dsp);
+    #[cfg(feature = "wasm-dsp")]
+    let mut dsp = p.dsp.as_ref().map(|_| dsp::DspControl::start(p.clone()));
     let (output, choices) = mpsc::channel();
     let output_pipes = p.clone();
-    std::thread::spawn(move || device::output(output_pipes, chosen, test, choices));
+    std::thread::spawn(move || device::output(output_pipes, chosen, test, buffer, choices));
     let (midi, reservations) = mpsc::channel();
     if !test {
         device::midi(
@@ -275,7 +306,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     interactive();
     let mut epoch = 0;
     let mut input = io::stdin().lock();
-    let mut data = [0u8; 8192];
+    // Leaves room for a plan of 128 expression events with full-precision values.
+    let mut data = [0u8; 32768];
     let mut header = [0u8; 4];
     while input.read_exact(&mut header).is_ok() {
         let len = u32::from_le_bytes(header) as usize;
@@ -291,7 +323,29 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 }
             }
             0 => {
-                let cmd: Command = serde_json::from_slice(&data[1..len])?;
+                let cmd: Command = match serde_json::from_slice(&data[1..len]) {
+                    Ok(command) => command,
+                    Err(error) => {
+                        let Ok(request) = serde_json::from_slice::<dsp::Request>(&data[1..len])
+                        else {
+                            return Err(error.into());
+                        };
+                        let (track, token) = request.identity();
+                        let result: Result<(), String> = Err("Native WASM DSP is disabled".into());
+                        #[cfg(feature = "wasm-dsp")]
+                        let result = if let (Some(dsp), Some(pipes)) = (&mut dsp, &p.dsp) {
+                            dsp.handle(request, epoch, pipes)
+                        } else {
+                            result
+                        };
+                        if let Err(message) = result {
+                            send_json(
+                                json!({"t":"dspFault","track":track,"token":token,"message":message}),
+                            );
+                        }
+                        continue;
+                    }
+                };
                 match cmd {
                     Command::Input { arm, device } => {
                         mic.send(Arm { on: arm, device })
@@ -337,6 +391,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             _ => return Err("Unknown packet type".into()),
         }
     }
+    #[cfg(feature = "wasm-dsp")]
+    drop(dsp);
     drop(mic);
     let _ = input_thread.join();
     Ok(())
@@ -351,6 +407,22 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn output_buffer_override_requires_the_enabled_sync_feature() {
+        use super::dsp_buffer;
+        assert_eq!(dsp_buffer(false, Some("128")), None);
+        assert_eq!(dsp_buffer(true, Some("192")), None);
+        assert_eq!(dsp_buffer(true, None), None);
+        assert_eq!(
+            dsp_buffer(true, Some("128")),
+            cfg!(feature = "wasm-dsp").then_some(128)
+        );
+        assert_eq!(
+            dsp_buffer(true, Some("256")),
+            cfg!(feature = "wasm-dsp").then_some(256)
+        );
+    }
+
     #[test]
     fn validate_packets() {
         let mut p = [0u8; 4106];
