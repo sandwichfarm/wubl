@@ -15,7 +15,7 @@ C needs kehto/web#572 (`bridge.getIncEndpointId`). In worker placement `bridge.r
 ## Method
 
 - **Harness:** `tests/bench/sweep/` (`pnpm bench:sweep`), the same harness as #109. Headless shell (Chromium 159.0.8154.6) on an Apple M4 Max, run on the dense demo song "late tram home" with H locked at 40 ms and 512-frame blocks.
-- **Module counts:** tracks are duplicated up to 64 modules, then effects are added per track.
+- The historical sweep duplicated the eight demo tracks to reach the original 32-track limit at 64 modules, then added effects. Current builds can use 64 tracks. See the [matched layouts](performance/109/method.md#song-and-counters).
 - **Runs:** one fresh browser per run, 15 s of playback per run, 3 trials per point. The three arms run in random order within each trial and module count, so drift on the machine hits all three alike. 81 runs in all.
 - **Shell main thread:** CPU ms per second of the renderer's main thread, from `ps -M`. In headless shell, the studio and every module frame share this thread.
 - **Reply p99:** the time from the scheduler asking for a block to the last track's reply.
