@@ -6,6 +6,7 @@
  * Pacing is driven by audio clock messages, never by device or page timers,
  * so background-tab timer throttling stays out of the audio path.
  */
+import { sameMix } from '../project-change.ts';
 import { chainLabel, moduleHealth, moduleProblem, reportXruns, sameInfo, XRUN_WINDOW_MS } from './health.ts';
 export { BLOCK_MS, chainLabel, SLOW_SHARE } from './health.ts';
 import { ModuleRouter, WATCHDOG_MS } from './module-router.ts';
@@ -360,6 +361,11 @@ export class Studio extends ModuleRouter {
     const prev = this.scheduler.project;
     this.scheduler.project = p;
     if (this.held) { this.held.from ??= prev; return; }
+    if (sameMix(prev, p)) {
+      this.loadFrozen();
+      if (prev.tracks !== p.tracks) this.syncSamples();
+      return;
+    }
     const oldPlan = this.plan;
     this.plan = mixPlan(p);
     if (p.tracks !== prev.tracks) this.inputs = this.resolveInputs(p);

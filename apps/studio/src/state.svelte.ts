@@ -1,3 +1,4 @@
+import { devicesChanged, sceneRemap, trackRemap } from './project-change.ts';
 import { connectPlaybackTelemetry, playbackLoadHint } from './playback-telemetry.ts';
 import type { PerformanceReport } from './audio/load.ts';
 import { meterBar, meterMap, normalizeMeter, sceneBarTicks, sceneLengthTicks, validMeter, type MeterPoint } from '@wubl/engine';
@@ -111,8 +112,6 @@ export const LAUNCH_QUANTA: readonly { ticks: number; label: string }[] = [
 /** Text that reaches the musician never says napplet: to them it is a module. */
 export const say = (s: string) => s.replace(/napplets?/gi, (m) => (m.toLowerCase().endsWith('s') ? 'modules' : 'module'));
 
-/** Which module instances run where, and which code each runs (a patched module keeps its id but changes kind). */
-const deviceSig = (p: Project) => allChains(p).map((c) => [c.instrument, ...c.effects].map((d) => (d ? `${d.id}:${d.kind}` : '')).join(',')).join('|');
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
 /** The one store. Project edits are immutable replacements, so the scheduler always sees a consistent snapshot. */
@@ -209,8 +208,12 @@ export class Store {
   help = $state(false);
   undoCount = $state(0);
   redoCount = $state(0);
-  /** The undo history as the browser shows it (oldest first, then what redo would bring back). */
-  history = $state.raw<HistoryRow[]>([]);
+  private historyVersion = $state.raw({});
+  /** Build display rows only when a consumer reads the history. */
+  readonly history = $derived.by((): HistoryRow[] => {
+    void this.historyVersion;
+    return historyRows(this.undoStack, this.redoStack);
+  });
   load = $state.raw<LoadState | null>(null);
   loaded = $state.raw<LoadedModule[]>([]);
   clipboard = $state.raw<Clip | null>(null);
@@ -773,7 +776,7 @@ export class Store {
       this.redoStack = [];
       this.syncHistory();
     }
-    this.apply(next, opts.devices || deviceSig(prev) !== deviceSig(next));
+    this.apply(next, opts.devices || devicesChanged(prev, next));
   }
 
   private label(a: Project, b: Project): string {
@@ -783,7 +786,7 @@ export class Store {
   private syncHistory(): void {
     this.undoCount = this.undoStack.length;
     this.redoCount = this.redoStack.length;
-    this.history = historyRows(this.undoStack, this.redoStack);
+    this.historyVersion = {};
   }
 
   /**
@@ -838,16 +841,10 @@ export class Store {
    */
   private followReorder(prev: Project, next: Project): void {
     if (prev.tracks === next.tracks && prev.scenes === next.scenes) return;
-    const from = next.tracks.map((t) => prev.tracks.findIndex((x) => x.id === t.id));
-    if (from.length !== prev.tracks.length || from.some((j, i) => j !== i)) this.studio.scheduler.reorderTracks(from);
-    if (prev.scenes !== next.scenes) {
-      const to = prev.scenes.map((sc, r) => {
-        const k = next.scenes.indexOf(sc);
-        // Replaced in place (a rename) is the same row.
-        return k >= 0 ? k : next.scenes[r] && !prev.scenes.includes(next.scenes[r]!) ? r : -1;
-      });
-      if (to.some((k, r) => k !== r)) this.studio.scheduler.remapRows(to);
-    }
+    const from = trackRemap(prev.tracks, next.tracks);
+    if (from) this.studio.scheduler.reorderTracks(from);
+    const to = sceneRemap(prev.scenes, next.scenes);
+    if (to) this.studio.scheduler.remapRows(to);
   }
 
   /** Replace the project without history (load, new, demo): the old song is one undo away. */
@@ -1100,7 +1097,7 @@ export class Store {
   clearHistory(): void { this.undoStack = []; this.redoStack = []; this.coalesceKey = ''; this.syncHistory(); }
 
   private settle(prev: Project, p: Project): void {
-    this.apply(p, deviceSig(prev) !== deviceSig(p));
+    this.apply(p, devicesChanged(prev, p));
     if (p.bpm !== prev.bpm) this.studio.scheduler.setBpm(p.bpm);
     // Params live in the modules too: re-send every value that changed.
     const before = new Map<string, DeviceRef>();
