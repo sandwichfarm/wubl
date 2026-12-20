@@ -145,3 +145,30 @@ it('cancels the outstanding measurement when the only idle processor reloads', a
   expect(mount).toHaveBeenCalledOnce();
   expect(studio.routingDiagnostics.retiredMeasurements).toBe(1);
 });
+
+it.each(['ready', 'failed', 'frozen'])('resolves a pending mount against the latest edit (%s)', async status => {
+  const p = song(), { studio } = studioFor(p);
+  const close = vi.fn();
+  const handle = { close, onClosed:vi.fn(), onMessage:vi.fn() } as unknown as Session['handle'];
+  const mount = vi.spyOn(studio.host, 'mount');
+  if (status === 'failed') {
+    vi.spyOn(console,'warn').mockImplementation(() => {});
+    mount.mockRejectedValue(new Error('device missing'));
+  } else mount.mockResolvedValue(handle);
+  vi.spyOn(samples, 'getSample').mockResolvedValue(null);
+  const pending = studio.syncDevices();
+  const now = status === 'frozen' ? first(p, { frozen }) : { ...p, tracks:[...p.tracks].reverse() };
+  studio.setProject(now);
+  const moved = studio.syncDevices();
+  await vi.advanceTimersByTimeAsync(610);
+  await Promise.all([pending,moved]);
+  expect(mount).toHaveBeenCalledOnce();
+  if (status === 'frozen') {
+    expect(close).toHaveBeenCalledOnce();
+    expect(studio.deviceInfo('a')).toBeUndefined();
+  } else {
+    expect(studio.deviceInfo('a')).toMatchObject({track:1,slot:0,status:status==='failed'?'stopped':'loading'});
+    if (status === 'ready') expect(studio['sessionAt'](1,0)?.handle).toBe(handle);
+    expect(close).not.toHaveBeenCalled();
+  }
+});

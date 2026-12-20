@@ -1014,7 +1014,7 @@ export class Studio extends ModuleRouter {
       const inflight = this.mounting.get(id);
       // Mounting already (another sync, a reload): wait for that one rather than reporting done before it is.
       if (inflight) { mounts.push(inflight); continue; }
-      const m = this.mountDevice(w.ref, w.track, w.slot).finally(() => this.mounting.delete(id));
+      const m = this.mountDevice(w.ref).finally(() => this.mounting.delete(id));
       this.mounting.set(id, m);
       mounts.push(m);
     }
@@ -1397,8 +1397,15 @@ export class Studio extends ModuleRouter {
     };
   }
 
-  private async mountDevice(ref: DeviceRef, track: number, slot: number): Promise<void> {
-    const info: DeviceInfo = { instanceId: ref.id, kind: ref.kind, track, slot, status: 'loading', hello: null };
+  /** The project may move, freeze or replace a processor while its frame loads. */
+  private currentMount(ref: DeviceRef): DeviceInfo | undefined {
+    const now = findModule(this.project, ref.id);
+    if (!now || this.project.tracks[now.chain]?.frozen) return;
+    if (now.ref.kind !== ref.kind) { setTimeout(() => void this.syncDevices(), 0); return; }
+    return { instanceId:ref.id, kind:ref.kind, track:now.chain, slot:now.slot, status:'loading', hello:null };
+  }
+
+  private async mountDevice(ref: DeviceRef): Promise<void> {
     let source: { html: string; title: string; hash: string; fromCopy?: boolean };
     let handle: DeviceHandle;
     try {
@@ -1413,22 +1420,20 @@ export class Studio extends ModuleRouter {
       handle = await this.host.mount(ref.id, source.html, { title: source.title, hash: source.hash, interactive: bundled?.interactive });
     } catch (e) {
       console.warn('[wubl] mount failed', e);
-      if (!this.currentRef(ref.id)) return; // removed while it was loading: nothing stopped
+      const info = this.currentMount(ref);
+      if (!info) return;
       this.failed.set(ref.id, { ...info, status: 'stopped', error: e instanceof Error ? e.message : String(e) });
       this.emit();
       return;
     }
     this.failed.delete(ref.id);
+    const info = this.currentMount(ref);
+    if (!info) { handle.close(); return; }
     if (source.fromCopy) {
       info.note = FROM_COPY_NOTE;
       const a = normalizeAddress(ref.kind);
       if (!this.toldCopy.has(a)) { this.toldCopy.add(a); this.onFromCopy?.(source.title); }
     }
-    // Removed (an undo, a delete) while it was loading: don't keep an orphan running. Patched while it was
-    // loading: drop the old code and mount the new.
-    const now = this.currentRef(ref.id);
-    if (!now) { handle.close(); return; }
-    if (now.kind !== ref.kind) { handle.close(); setTimeout(() => void this.syncDevices(), 0); return; }
     const s: Session = { info, handle, encoding: 'f32', ready: false, outstanding: 0, lastReply: performance.now(), blocks: 0, lastBlockAt: 0, sent: new Set(), msAvg: 0, msPeak: 0, slowSince: null };
     this.devices.set(ref.id, s);
     this.emit();
