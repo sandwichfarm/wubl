@@ -1,12 +1,16 @@
-# Bundled WebAssembly processors
+# Experimental wubl DSP ABI
+
+**Status** · Independent draft, disabled by default and blocked for release. This is a private host interface for two processors bundled with wubl. The portable [napplet/web binding in wubl#177](https://github.com/sandwichfarm/wubl/pull/177) has a different API and trust model. Neither implementation depends on the other.
+
+The [portable projection discussion](https://github.com/napplet/naps/issues/132) remains upstream. A portable implementation needs agreement on the capability contract and the Kehto loader, guest SDK and napplet build tools that implement it. Nothing here publishes a NAP, negotiates a new capability, loads a guest binary or allows arbitrary JavaScript in the host. A decision to ship this local ABI would require its own compatibility and security review.
 
 `poly` and `fx-saturate` are Rust ports of the corresponding Studio devices and their DSP primitives. Their WebAssembly modules contain the DSP, including voice allocation, envelopes, oscillators and noise in `poly`, and oversampling, curve crossfades, tone, DC rejection and fractional dry alignment in `fx-saturate`. The browser and native Wasmtime hosts load the same bundled binaries.
 
 ## Running the two experiments
 
-Open Studio with `?dsp=pool` for the worker experiment (B) or `?dsp=sync` for the callback experiment (C). The equivalent desktop settings are `WUBL_DSP=pool` and `WUBL_DSP=sync`. The latter needs a helper built with `wasm-dsp`. All other sessions use the existing sandboxed path. The experiments use a wubl-local ABI. Neither requires changes to Kehto or a guest worker capability.
+Open Studio with `?dsp=pool` for the worker experiment (B) or `?dsp=sync` for the callback experiment (C). The equivalent desktop settings are `WUBL_DSP=pool` and `WUBL_DSP=sync`. The latter needs a helper built with `wasm-dsp`. All other sessions use the existing sandboxed path. Both prototypes run only bundled code through existing authorized host routes.
 
-Studio matches the device identifier **and** the bundled hash before projecting the audio processor. Parameter edits and automation still reach the NIP-5D surface over its authorized channel. Songs cannot supply executable bytes or ports. Export, unsupported processors and unsupported event batches use the compatibility path. The [playback checks](../../tests/bench/sweep/README.md) require visible per-stage activity, an audible recording, bypass and recovery, and repeated offline renders.
+Studio matches the device identifier **and** the bundled hash before routing audio through the local ABI. Parameter edits and automation still reach the NIP-5D surface over its authorized channel. Songs cannot supply executable bytes or ports. Export, unsupported processors and unsupported event batches use the compatibility path. The [playback checks](../../tests/bench/sweep/dsp.mjs) require visible per-stage activity, an audible recording, bypass and recovery, and repeated offline renders.
 
 ### B · Worker pool
 
@@ -18,7 +22,7 @@ A worker processes configuration and the first render in order on one port. The 
 
 The synchronous path accepts direct Poly chains with up to eight saturation stages. Other routing stays on the regular path. It gates live input until the first successful block, preserving ordering with scheduled key events and expression. A 128-frame callback can forecast a due 512-frame block in one of the three preceding quanta. A native 256-frame callback at 48 kHz can prepare alternate tracks one callback early. Resampled or irregular callbacks retain the ordinary block path. Forecasts stay private until playback. Two rotating checkpoints allow a live event to invalidate an early render, replay the current block and regenerate its successor. At most 128 scheduled events and 32 live events enter a block.
 
-The LOAD panel and `playback_performance` distinguish mixer submission from completion. Sync receipts are delivered to the main thread after the processor has rendered. Their margin can be negative even during a clean run. Use the actual mixer and callback data for deadlines. Live timing in the capture harness ends inside the mixer. Hardware output time is additional. `?dsp=sync&dspBuffer=128` or `256` requests a numeric Web Audio latency hint, subject to the browser’s choice.
+Synchronous plan submission and DSP completion are separate events. The processor sends receipts after rendering. Their margin can be negative even during a clean run. Use the actual mixer and callback data for deadlines. Live timing in the capture harness ends inside the mixer. Hardware output time is additional. `?dsp=sync&dspBuffer=128` or `256` requests a numeric Web Audio latency hint, subject to the browser’s choice.
 
 ## Build and verify
 
@@ -32,6 +36,22 @@ cargo run --release --locked --manifest-path experiments/dsp-wasm/wasmtime/Cargo
 ```
 
 JavaScript tests compare both modules with the actual TypeScript definitions through the device core at sample-accurate event offsets. `reference.json` captures selected samples from TypeScript renders with fixed inputs, parameter changes, notes and panic. The JavaScript and Wasmtime tests each verify those reference samples. Normal Studio builds use the bundled artifacts and can run without Rust.
+
+### Silent integration checks
+
+Build the web app with `pnpm build`. On macOS, `pnpm desktop:build:dsp` also builds and packages the helper with Wasmtime. The benchmark always mutes Chromium and uses a simulated native clock. The simulated helper never opens a physical input, output or MIDI device.
+
+```sh
+for target in web desktop; do
+  for mode in frame pool sync; do
+    TARGET="$target" MODE="$mode" TRIALS=3 PROBES=8 pnpm bench:dsp
+  done
+done
+# Full Chromium, still muted
+CHANNEL=chromium TARGET=web MODE=sync TRIALS=3 pnpm bench:dsp
+```
+
+The test keeps the same Poly → Saturate song for the three paths. It checks the original sessions, actual processing, mixer output and repeated offline exports. It measures the bypass transition separately and forces a fault while a key is held. Inspect the JSONL under `test-results/sweep` for gaps, retriggers, dropped work and timing. A failed trial stays in the file. The onset ends at the captured mixer frame. Simulated time and browser latency estimates do not establish acoustic round-trip latency.
 
 ## ABI version 4
 
