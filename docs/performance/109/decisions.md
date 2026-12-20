@@ -24,6 +24,8 @@ The reported refresh rate is the governor's target. The test verifies opt-in beh
 
 A [disconnect test](../../../tests/bench/sweep/README.md#verify-reversible-quality) terminated the optional sink worker while the first PLAY change was in flight. It restored the requested RENDER patch immediately before or after recovery began, then queried the same Piano processor with `state.get`. In the first build the headless processor returned PLAY both times even though the project said RENDER. After [fixing the order of pending events](https://github.com/sandwichfarm/wubl/commit/931c6533c14c8ea1384d82e081ce78d1aae08fe9), all six combinations of host and restore timing returned RENDER. The [eight records](runs/quality-recovery.jsonl) include the two failures. The six successful state restorations still lost 22 blocks and recorded 84 XRUNs in total. A channel failure can interrupt audio.
 
+A second race occurred when the governor selected PLAY between two blocks, then the musician opted out before the next render. On the first recovery build, the reconnect sent the canceled decision and the same Piano processor reported PLAY. Recovery now replays the last tier actually sent. The [withdrawal and restore records](runs/quality-withdrawn.jsonl) include the failing headless case and nine trials of the [corrected build](method.md). All three timings on all three hosts returned RENDER with adaptation off. The nine forced disconnections still lost 33 blocks and recorded 88 XRUNs in total.
+
 ## What shipped before this comparison
 
 | Existing work | Effect on the experiment |

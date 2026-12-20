@@ -2,13 +2,14 @@
 
 Use the [matched build guide](../../../tests/bench/sweep/README.md) to create the two builds. Run the new harness on both. The baseline uses [9442e80](https://github.com/sandwichfarm/wubl/commit/9442e803b1b7b071d1c3c1cadf700a9481d9b35e) and a [telemetry-only patch](../../../tests/bench/sweep/native-counters-9442e80.patch) for the packaged helper. The patch counts callback overruns between coalesced reports. Web uses the unchanged baseline build. The candidate uses the released Kehto packages. See [the results](README.md) for the exact builds and measurements.
 
-The application in [4079d8d](https://github.com/sandwichfarm/wubl/commit/4079d8de872c28fd04eec972f9963274429536a6) has the same source as the measured playback build. These identifiers use the harness's SHA-256 over the served distribution tree or the packaged helper file. The primary sweep keeps those binaries fixed. A later [worker recovery fix](https://github.com/sandwichfarm/wubl/commit/931c6533c14c8ea1384d82e081ce78d1aae08fe9) changes parameter reconciliation only for the opt-in worker after a device state restore or a disconnection. Its focused tests use a separate build, listed below. No observations from that build are pooled with the sweep.
+The application in [4079d8d](https://github.com/sandwichfarm/wubl/commit/4079d8de872c28fd04eec972f9963274429536a6) has the same source as the measured playback build. These identifiers use the harness's SHA-256 over the served distribution tree or the packaged helper file. The primary sweep keeps those binaries fixed. A later [worker recovery fix](https://github.com/sandwichfarm/wubl/commit/931c6533c14c8ea1384d82e081ce78d1aae08fe9) changes parameter reconciliation only for the opt-in worker after a device state restore or a disconnection. The [next application build](https://github.com/sandwichfarm/wubl/commit/e4dc2241ed51cace1ab29a9feb90987359aa524a) handles a withdrawn quality change and retires outstanding timings when the last device in a stopped song closes. The tests below identify each build separately. Results from these updates are kept out of the primary sweep.
 
 | Artifact | SHA-256 |
 |---|---|
 | Main studio | `bb13c1eaf86a44bff36d6b59a45b0c0582ca394613b8aa36f76fbf71fd074617` |
 | Candidate studio | `aaba4e10ca1b34d452515123ec431569f1f8b491e096abe40651182a2295838f` |
 | Worker recovery test studio | `54c2f222d9397399042d8f589a8c90de4a5827dae82f6c3fd0bc1d694b12e4cf` |
+| Withdrawn quality and stopped project tests | `d950bb112cd0fc370121062580366fbe74d523cb3f6b511aa08b720a2c6d06d2` |
 | Separate #572 studio | `c9411efbb0beab6dda7e5ff63065473fdf3a70f1f8cefa68dbe1486e166d6f44` |
 | Main helper with counters | `dfa59beb0f21a81ac92b24ec66c14c912269f879dd1aac016b4c168ddb329d91` |
 | Candidate helper | `b67ce88b3baf0dae42b11f03820c18b27eef9ee807da9034408af20a96429e76` |
