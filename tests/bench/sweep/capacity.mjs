@@ -1,5 +1,6 @@
 // Summarize non-overlapping compare.mjs JSONL files without turning isolated wins into capacity claims.
-import { readFileSync } from 'node:fs';
+import { readInputs } from './read-results.mjs';
+export { readInputs };
 import { pathToFileURL } from 'node:url';
 import { classification, matchingIssues } from './report.mjs';
 
@@ -10,26 +11,9 @@ const scenario = r => ({ target:r.target ?? r.channel ?? null, channel:r.channel
 const identity = r => [r.buildHash,r.nativeBuildHash ?? null,r.helperHash ?? null,r.desktopHostHash ?? null,
   r.hashFormat ?? null,r.version ?? null,r.driver ?? null,r.executableHash ?? null,r.runtimeSampleFormat ?? null,r.runtimeSampleHash ?? null,fields.map(name=>r.experiment?.[name] ?? '')];
 const unique = values => new Set(values.map(key)).size;
-const status = r => {
-  const value=classification(r);
+function status(r, field) {
+  const value=classification(r,field);
   return value==='failed' ? 'invalid' : value==='unverifiable' ? 'incomplete' : value;
-};
-
-/** Parse every record, retaining the file and line in errors. */
-export function readInputs(files) {
-  const rows=[];
-  for(const file of files) {
-    const lines=readFileSync(file,'utf8').split(/\r?\n/);
-    for(const [index,line] of lines.entries()) {
-      if(!line.trim()) continue;
-      try {
-        const row=JSON.parse(line);
-        if(!row || typeof row!=='object' || Array.isArray(row)) throw Error('expected a JSON object');
-        rows.push(row);
-      } catch(error) { throw Error(`${file}:${index+1}: ${error.message}`); }
-    }
-  }
-  return rows;
 }
 
 function groupRows(rows) {
@@ -100,10 +84,10 @@ function pairsAt(rows, arms, allowRoutingDifference) {
     rows:sample, issue:pairIssue(sample,arms,allowRoutingDifference)}));
 }
 
-function counts(rows) {
+function counts(rows, field) {
   const result={total:rows.length,clean:0,startupClean:0,incomplete:0,invalid:0,dirty:0};
   for(const row of rows) {
-    result[status(row)]++;
+    result[status(row,field)]++;
     if(classification(row,'cleanFromStart')==='clean') result.startupClean++;
   }
   return result;
@@ -115,7 +99,7 @@ function repeatedAtOneDuration(observations) {
   return [...durations.values()].some(count=>count>=3);
 }
 
-function point(group, N, arms, globalIssues, allowRoutingDifference) {
+function point(group, N, arms, globalIssues, {allowRoutingDifference, field}) {
   const rows=group.rows.filter(r=>r.N===N), pairs=pairsAt(rows,arms,allowRoutingDifference);
   const issues=[...globalIssues];
   const validLayouts=rows.filter(r=>matchingIssues(r).length===0);
@@ -124,9 +108,9 @@ function point(group, N, arms, globalIssues, allowRoutingDifference) {
   const matched=pairs.filter(p=>!p.issue);
   const byArm={};
   for(const arm of arms) {
-    const armRows=rows.filter(r=>r.arm===arm), evidence=counts(armRows);
-    const usable=matched.filter(p=>p.rows.every(r=>!['invalid','incomplete'].includes(status(r))));
-    const matches=usable.map(p=>({seconds:p.seconds,trial:p.trial,status:status(p.rows.find(r=>r.arm===arm)),
+    const armRows=rows.filter(r=>r.arm===arm), evidence=counts(armRows,field);
+    const usable=matched.filter(p=>p.rows.every(r=>!['invalid','incomplete'].includes(status(r,field))));
+    const matches=usable.map(p=>({seconds:p.seconds,trial:p.trial,status:status(p.rows.find(r=>r.arm===arm),field),
       startup:classification(p.rows.find(r=>r.arm===arm),'cleanFromStart')}));
     const clean=matches.filter(m=>m.status==='clean'), dirty=matches.filter(m=>m.status==='dirty');
     // Every recorded outcome matters, even a failed or unmatched broad-sweep trial.
@@ -166,7 +150,8 @@ function describeArm(arm, points) {
 }
 
 /** Summarize all outcomes. Matches require one row per arm at the same N, duration and trial. */
-export function summarizeCapacity(rows, {allowRoutingDifference=false}={}) {
+export function summarizeCapacity(rows, {allowRoutingDifference=false,fromStart=false}={}) {
+  const field=fromStart ? 'cleanFromStart' : 'clean';
   assertNonOverlapping(rows);
   return groupRows(rows).map(group=>{
     const arms=[...new Set(group.rows.map(r=>r.arm).filter(x=>typeof x==='string' && x))].sort();
@@ -174,10 +159,10 @@ export function summarizeCapacity(rows, {allowRoutingDifference=false}={}) {
     const malformed=group.rows.filter(r=>!Number.isInteger(r.N) || r.N<16 || r.N>128 || !arms.includes(r.arm)).length;
     if(malformed) issues.push(`${malformed} row(s) lack a valid arm or module count`);
     const counts=[...new Set(group.rows.map(r=>r.N).filter(n=>Number.isInteger(n) && n>=16 && n<=128))].sort((a,b)=>a-b);
-    const points=counts.map(N=>point(group,N,arms,issues,allowRoutingDifference));
+    const points=counts.map(N=>point(group,N,arms,issues,{allowRoutingDifference,field}));
     const experiments=Object.fromEntries(arms.map(arm=>[arm,[...new Map(group.rows.filter(r=>r.arm===arm)
       .map(r=>[key(experimentFlags(r)),experimentFlags(r)])).values()]]));
-    return {scenario:group.scenario,comparison:allowRoutingDifference ? 'routing experiment' : 'same configuration',experiments,issues,points,arms:arms.map(arm=>describeArm(arm,points))};
+    return {scenario:group.scenario,window:fromStart ? 'from play' : 'steady',comparison:allowRoutingDifference ? 'routing experiment' : 'same configuration',experiments,issues,points,arms:arms.map(arm=>describeArm(arm,points))};
   });
 }
 
@@ -186,7 +171,7 @@ export function renderCapacity(groups) {
     'A tested clean point needs at least three matched clean trials at one duration for that arm, with no dirty, invalid, incomplete or unmatched rows at that point.',
     'A repeatedly dirty point needs three matched dirty trials at one duration. Different durations are retained and displayed; no maximum or sustainability is inferred.'];
   for(const group of groups) {
-    lines.push('',`Scenario: ${JSON.stringify(group.scenario)}; ${group.comparison}`);
+    lines.push('',`${group.window} playback, ${group.comparison} ${JSON.stringify(group.scenario)}`);
     for(const [arm,flags] of Object.entries(group.experiments)) lines.push(`  ${arm} experiment flags: ${JSON.stringify(flags)}`);
     for(const issue of group.issues) lines.push(`  Issue: ${issue}`);
     for(const point of group.points) {
@@ -202,9 +187,10 @@ export function renderCapacity(groups) {
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   try {
     const args=process.argv.slice(2), json=args.includes('--json'), allowRoutingDifference=args.includes('--allow-routing-difference');
-    const files=args.filter(arg=>arg!=='--json' && arg!=='--allow-routing-difference');
-    if(!files.length || files.some(arg=>arg.startsWith('--'))) throw Error('Usage: node tests/bench/sweep/capacity.mjs [--json] [--allow-routing-difference] FILE.jsonl [FILE.jsonl ...]');
-    const result=summarizeCapacity(readInputs(files),{allowRoutingDifference});
+    const fromStart=args.includes('--from-start');
+    const files=args.filter(arg=>!['--json','--allow-routing-difference','--from-start'].includes(arg));
+    if(!files.length || files.some(arg=>arg.startsWith('--'))) throw Error('Usage: node tests/bench/sweep/capacity.mjs [--json] [--from-start] [--allow-routing-difference] FILE.jsonl[.gz] ...');
+    const result=summarizeCapacity(readInputs(files),{allowRoutingDifference,fromStart});
     process.stdout.write(json ? JSON.stringify(result,null,2)+'\n' : renderCapacity(result));
   } catch(error) { console.error(String(error)); process.exitCode=1; }
 }

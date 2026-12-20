@@ -4,6 +4,7 @@ import { summarizeCapacity, renderCapacity, readInputs } from './capacity.mjs';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { gzipSync } from 'node:zlib';
 
 const hash=n=>n.toString(16).padStart(64,'0');
 const flags={QUERY:'',WUBL_DSP:'',WUBL_SINK_WORKER:'',WUBL_RUNTIME_WORKER:'',WUBL_DSP_BUFFER:'',PROFILE:''};
@@ -62,6 +63,23 @@ test('reports nonmonotone outcomes, gaps and distinct startup cleanliness',()=>{
   assert.equal(result[0].points[1].arms.feature.confirmedClean,true);
 });
 
+test('can require clean playback from the first frame in the same matched trials',()=>{
+  const rows=[1,2,3].flatMap(t=>[
+    ...pair(32,t),
+    ...pair(64,t,15,{feature:{cleanFromStart:false,startup:{xruns:t,lost:0,skipped:0}}}),
+    ...pair(80,t,15,{baseline:{startup:undefined}}),
+  ]);
+  assert.equal(get(rows).highestTestedClean,80);
+  const result=summarizeCapacity(rows,{fromStart:true});
+  assert.equal(result[0].window,'from play');
+  const feature=result[0].arms.find(x=>x.arm==='feature');
+  assert.equal(feature.highestTestedClean,32);
+  assert.equal(feature.firstHigherRepeatedDirty,64);
+  assert.equal(result[0].points[2].arms.feature.matched,0);
+  assert.equal(result[0].points[2].arms.baseline.incomplete,3);
+  assert.match(renderCapacity(result),/from play/);
+});
+
 test('does not count the same pair twice or silently combine overlapping files',()=>{
   const r=pair(64,1);
   assert.throws(()=>summarizeCapacity([...r,...r]),/Overlapping records/);
@@ -72,6 +90,9 @@ test('reports malformed records with input file and line',()=>{
   try {
     const a=join(dir,'a.jsonl'), b=join(dir,'b.jsonl');
     writeFileSync(a,JSON.stringify(row('baseline',64,1))+'\n');
+    const gz=join(dir,'b.jsonl.gz');
+    writeFileSync(gz,gzipSync(JSON.stringify(row('feature',64,1))+'\n'));
+    assert.deepEqual(readInputs([a,gz]),pair(64,1));
     writeFileSync(b,'\nnot-json\n');
     assert.throws(()=>readInputs([a,b]),/b\.jsonl:2/);
   } finally { rmSync(dir,{recursive:true,force:true}); }

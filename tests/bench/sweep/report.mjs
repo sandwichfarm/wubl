@@ -1,5 +1,5 @@
 // Summarize sweep JSONL without mixing configurations or discarding failures.
-import { readFileSync } from 'node:fs';
+import { readInputs } from './read-results.mjs';
 import { pathToFileURL } from 'node:url';
 import { nativeTimingStatus } from './native-timing.mjs';
 import { validClockProof, droppedOutput } from './clock-proof.mjs';
@@ -292,8 +292,8 @@ export function renderReport(rows) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const file=process.argv[2] ?? 'test-results/sweep/sweep.jsonl';
-    const rows=readFileSync(file,'utf8').split(/\r?\n/).flatMap((line,i)=>{if(!line.trim())return []; try{const row=JSON.parse(line); if (!row || typeof row !== 'object' || Array.isArray(row)) throw Error('expected a JSON object'); return [row];}catch(e){throw Error(`${file}:${i+1}: ${e.message}`);}});
+    const files=process.argv.slice(2);
+    const rows=readInputs(files.length ? files : ['test-results/sweep/sweep.jsonl']);
     process.stdout.write(renderReport(rows));
   } catch(e) { console.error(String(e)); process.exitCode=1; }
 }
