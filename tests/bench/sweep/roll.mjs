@@ -5,6 +5,8 @@ import { resolve } from 'node:path';
 import { launch, ready } from './lib.mjs';
 import { artifacts, verifyArtifacts } from './artifacts.mjs';
 import { measureTimeline } from './timeline.mjs';
+import { measureGroove } from './groove.mjs';
+import { measureTracker } from './tracker.mjs';
 
 async function measure() {
   const s = window.__wubl, frame = () => new Promise(resolve => requestAnimationFrame(resolve));
@@ -41,7 +43,8 @@ async function measure() {
 
 const paths = [process.argv[2],process.argv[3]].map(x=>resolve(x));
 const editor = process.env.EDITOR_VIEW ?? 'roll';
-assert.ok(['roll','timeline'].includes(editor));
+const views = {roll:measure, timeline:measureTimeline, groove:measureGroove, tracker:measureTracker};
+assert.ok(Object.hasOwn(views,editor));
 const trials = Number(process.env.TRIALS ?? 3);
 assert.ok(Number.isInteger(trials) && trials>0);
 for (let trial=1;trial<=trials;trial++) {
@@ -51,10 +54,12 @@ for (let trial=1;trial<=trials;trial++) {
     const session = await launch({dist,channel:process.env.CHANNEL});
     try {
       await ready(session.page,16);
-      const row = await session.page.evaluate(editor === 'roll' ? measure : measureTimeline);
-      assert.ok(row.times.length === 32 && row.counts.every(n=>n>0));
+      const row = await session.page.evaluate(views[editor]);
+      assert.equal(row.times.length,32);
+      assert.ok(row.counts.every(n=>n>0));
       if (editor === 'roll') assert.ok(row.notes===2048 && row.pages>=2);
-      else assert.ok(row.regions>=512 && row.updates===32);
+      else if (editor === 'timeline') assert.ok(row.regions>=512 && row.updates===32);
+      else assert.ok(row.tracks===64 && row.cells>=128 && row.updates===32);
       assert.deepEqual(session.errors,[]);
       verifyArtifacts(artifact,dist);
       const { times, ...proof } = { ...row, version:session.version };
