@@ -1,4 +1,5 @@
 // Summarize sweep JSONL without mixing configurations or discarding failures.
+import { validGrooveMeters } from './groove.mjs';
 import { metricSummary } from './metrics.mjs';
 import { readInputs } from './read-results.mjs';
 import { pathToFileURL } from 'node:url';
@@ -41,6 +42,7 @@ function hasCleanEvidence(row) {
 }
 // Require a complete accounting for every module. Older receipts stay readable.
 function playbackEvidence(row) {
+  if (layout(row) === 'groove' && !validGrooveMeters(row.groove,row.built?.tracks)) return false;
   if (row.hashFormat === undefined) return true;
   if (row.hashFormat !== 'tree-v1') return false;
   const expected = row.N * row.expectedReplies;

@@ -166,6 +166,13 @@ The mixer fixture compiles disposable copies of both Rust mixers in release mode
 
 The timeline variant mounts 1,024 regions. With playback stopped, it times 32 synthetic tick changes per sample, letting reactive updates flush between ticks. It measures 32 samples after four warmups and checks the final tick, playhead position and region count. The geometry check runs outside the timed interval. The playback workload measures actual editor changes under audio load.
 
+Use `LAYOUT=groove` for the dense song with the clip launcher open. In addition to audio timing, the sweep measures style and layout counts and time on the page. It reads meter targets after the timed window. A missing bar, no active level, an incorrect dB mapping or a mismatch with the accessible value invalidates the run. The two master channels are checked separately.
+
+```sh
+LAYOUT=groove COUNTS=64 TRIALS=3 THROTTLES=1 SECS=10 MODES=lock \
+  TARGETS=shell,chromium node tests/bench/sweep/compare.mjs "$a" "$b" test-results/sweep/groove.jsonl
+```
+
 The PCM test uses a local MessageChannel to isolate sending and validation. It rotates trial order and checks sequence numbers, encoding, block length, signal and the identity of the outgoing buffer. The intermediate `scratch` case uses the new sender with the old validation loop. The real INC route still clones guest messages. Run the song sweep to include that cost.
 
 ### Sink worker and control

@@ -8,6 +8,7 @@ import { awaitOpenCounters, openCounters, installClockProof, droppedOutput, vali
 import { installNativeTiming, nativeTimingStatus } from './native-timing.mjs';
 import { installProbe, prepareStartupProbe } from './probe.mjs';
 import { startProfile } from './profile.mjs';
+import { checkGrooveMeters, validGrooveMeters } from './groove.mjs';
 import { watchWebOutput } from './output-trace.mjs';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { cpus } from 'node:os';
@@ -31,7 +32,7 @@ if (!Ns.every(n => Number.isInteger(n) && n >= 16 && n <= 128) || !Number.isFini
 const trackLimit = Number(process.env.TRACK_LIMIT ?? MAX_TRACKS);
 if (!Number.isInteger(trackLimit) || trackLimit < 8 || trackLimit > MAX_TRACKS) throw new Error(`TRACK_LIMIT must be 8..${MAX_TRACKS}`);
 const layout = process.env.LAYOUT ?? 'dense';
-if (!['dense', 'reference'].includes(layout)) throw new Error('Unsupported LAYOUT');
+if (!['dense', 'reference', 'groove'].includes(layout)) throw new Error('Unsupported LAYOUT');
 if (legacyPrototype(process.env)) throw Error('Prototype DSP settings are unsupported in production benchmarks');
 const experiment = Object.fromEntries(['QUERY','WUBL_SINK_WORKER','WUBL_RUNTIME_WORKER','PROFILE','WEB_TIMING']
   .map(k => [k,process.env[k] ?? '']));
@@ -228,6 +229,12 @@ async function measure(page, pid, lock, secs, output) {
     const delta = after[key] - prior[key];
     if (Number.isFinite(delta) && clockSeconds > 0) r.page[key+'MsPerSec'] = +(1000*delta/clockSeconds).toFixed(2);
   }
+  if (layout === 'groove' && clockSeconds > 0) {
+    for (const key of ['LayoutCount','RecalcStyleCount']) {
+      const delta = after[key] - prior[key];
+      if (Number.isFinite(delta)) r.page[key+'PerSec'] = +(delta / clockSeconds).toFixed(2);
+    }
+  }
   const wb = await workerStats();
   // Page identity comes from CDP. Process CPU includes utility and isolated renderer processes.
   r.renderer = {mainMsPerSec:r.page.ThreadTimeMsPerSec};
@@ -242,6 +249,7 @@ async function measure(page, pid, lock, secs, output) {
   }));
   if (r.native && r.nativeTiming?.steady) r.native.workMicros = r.nativeTiming.steady.maxMicros;
   if (output) r.webOutput=await output.finish(r.elapsed);
+  if (layout === 'groove') r.groove = await page.evaluate(checkGrooveMeters);
   await page.evaluate(() => window.__wubl.togglePlay());
   await page.waitForTimeout(500);
   r.cpu = cpuDelta(a, b);
@@ -290,6 +298,10 @@ for (const N of Ns) for (const mode of modes) {
       appendFileSync(out, JSON.stringify({ ...identity, version, built, readyErr, mount: st, failed: true }) + '\n');
       console.error('FAILED', N, readyErr); process.exitCode = 1; continue;
     }
+    if (layout === 'groove') {
+      await page.evaluate(() => window.__wubl.setLayout(l => ({ ...l, centre:{ view:'groove' } })));
+      await page.locator('.gv .mixrow').waitFor({state:'visible', timeout:5000});
+    }
     if (throttle > 1) {
       const cdp = await page.context().newCDPSession(page);
       await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle });
@@ -304,6 +316,7 @@ for (const N of Ns) for (const mode of modes) {
       if (process.env.STARTUP === '1') r.startupTrace = await page.evaluate(() => window.__wublStartupTrace.finish());
       const invalid = [];
       if (!(r.peak > 0)) invalid.push('silent output');
+      if (layout === 'groove' && !validGrooveMeters(r.groove,built.tracks)) invalid.push('missing or incorrect Groove meters');
       if (r.silentTracks.length) invalid.push('silent tracks with notes: ' + r.silentTracks.join(','));
       if (layout === 'reference' && r.trackPeaks.some(v => !(v > 0))) invalid.push('reference track silent');
       if (!r.expectedReplies || r.audioSec <= 0) invalid.push('playback did not advance');

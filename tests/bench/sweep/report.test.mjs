@@ -50,6 +50,13 @@ test('tree receipts need active output, complete stages, consistent counters and
     {reduced:1},{horizonMax:41},{latePcmReplies:1},{route:{sinkWorkerFailures:1}},{hashFormat:'unknown'}]) {
     assert.equal(classification({...base,...entry}),'unverifiable');
   }
+  const groove={...base,layout:'groove'};
+  const readings={expected:10,bars:10,lit:6,mismatches:0};
+  assert.equal(classification({...groove,groove:readings}),'clean');
+  assert.equal(classification(groove),'unverifiable');
+  for(const entry of [{expected:11},{bars:9},{lit:0},{lit:11},{mismatches:1}]) {
+    assert.equal(classification({...groove,groove:{...readings,...entry}}),'unverifiable');
+  }
   const reference={...base,layout:'reference',experiment:{...flags,QUERY:'?sink=worker'}};
   assert.equal(classification(reference),'unverifiable');
   assert.equal(classification({...reference,sinkStageRequests:159}),'unverifiable');
