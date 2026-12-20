@@ -230,6 +230,19 @@ async function publishAsks() {
     && (await page.locator('[data-license-confirm-go]').count()) === 1, await text('[data-license-confirm]'));
   check('the prompt is not clipped', await unclipped('[data-license-confirm]'));
   await shot('05-publish-confirm-all-rights-reserved.png');
+  // CHANGE LICENCE edits the song's licence in place, inside the prompt.
+  const change = async (id) => {
+    await page.locator('[data-license-confirm-change]').click();
+    await page.locator(`[data-license-confirm] [data-license-row="${id}"]`).waitFor({ timeout: 5000 });
+    if (id !== ARR) await shot('05b-publish-confirm-change-open.png');
+    await page.locator(`[data-license-confirm] [data-license-row="${id}"] button`).click();
+    await page.waitForFunction((v) => document.querySelector('[data-license-confirm]')?.getAttribute('data-license-confirm') === v, id, { timeout: 5000 });
+  };
+  await change('CC-BY-4.0');
+  check('CHANGE LICENCE in the prompt switches the song to CC BY 4.0', (await attr('[data-nostr-publish-license]', 'data-nostr-publish-license')) === 'CC-BY-4.0'
+    && /PUBLISH UNDER CC BY 4\.0/.test(await text('[data-license-confirm-go]')));
+  await shot('05c-publish-confirm-changed-cc-by.png');
+  await change(ARR);
   await page.locator('[data-license-confirm-back]').click();
   check('BACK closes the prompt and sends nothing', (await page.locator('[data-license-confirm]').count()) === 0 && relayA.received.length === 0);
 }

@@ -6,17 +6,20 @@
    */
   import { licenseOf, SHORTLIST, termsLine, type License } from '../licenses/catalogue.ts';
   import { everyLicense, searchLicenses } from '../licenses/spdx.ts';
+  import { untrack } from 'svelte';
 
-  let { value, onchange, allowed = () => true, locked, label = 'Licence', inline = false }: {
+  let { value, onchange, allowed = () => true, locked, label = 'Licence', inline = false, startOpen = false }: {
     value: string; onchange: (id: string) => void; allowed?: (id: string) => boolean;
     /** Why it can't be changed (share-alike, no derivatives); shown instead of opening. */
     locked?: string; label?: string;
     /** Open the list in the flow (inside a scrolling card) instead of over it. */
     inline?: boolean;
+    /** Show the list at once (CHANGE LICENCE in the publish prompt). */
+    startOpen?: boolean;
   } = $props();
 
   const current = $derived(licenseOf(value));
-  let open = $state(false);
+  let open = $state(untrack(() => startOpen));
   let query = $state('');
   let every = $state<readonly License[] | null>(null);
   let box = $state<HTMLDivElement>();
@@ -33,6 +36,7 @@
     open = !open;
     if (open) { query = ''; void everyLicense().then((l) => (every = l)); }
   }
+  if (untrack(() => startOpen)) void everyLicense().then((l) => (every = l));
   function pick(l: License) { if (!allowed(l.id)) return; onchange(l.id); open = false; }
   function onkey(e: KeyboardEvent) {
     if (e.key === 'Escape' && open) { e.stopPropagation(); e.preventDefault(); open = false; }

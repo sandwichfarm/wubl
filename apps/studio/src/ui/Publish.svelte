@@ -187,7 +187,7 @@
       </div>
     </div>
   </div>
-  {#if asking}<LicenseConfirm {license} onconfirm={go} oncancel={() => (asking = false)} />{/if}
+  {#if asking}<LicenseConfirm {license} allowed={rule?.allowed} locked={rule?.lockedTo ? rule.note : undefined} onchange={setLicense} onconfirm={go} oncancel={() => (asking = false)} />{/if}
 </div>
 
 <style>
