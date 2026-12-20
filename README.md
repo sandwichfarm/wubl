@@ -99,6 +99,7 @@ Open **MIDI → PUSH 1 / 2 / 3** to [play with Ableton Push](site/guide/guides/a
 ```bash
 pnpm test           # engine timing, protocol, SDK and every module's conformance
 pnpm type-check
+pnpm slop           # what your change adds, held to AGENTS.md; also runs before each push
 pnpm test:push      # all three Push models, sampler, MIDI ports and displays in Chromium
 pnpm test:e2e       # headless Chromium: real module frames, real routing, real worklet
 pnpm test:tooling   # conformance on built modules + a dry-run deploy
