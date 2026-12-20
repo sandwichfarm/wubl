@@ -1,15 +1,29 @@
 <script lang="ts">
+  import { retainedPointer } from './retained-pointer.ts';
+  import { retainedReads } from './retained-reads.ts';
+  import { EMPTY_TRACK_HINT } from '../playback-telemetry.ts';
   import type { DeviceRef } from '@wubl/engine';
   import { dragGesture, dragJustEnded, openMenu, primary, SEP } from './gesture.ts';
   import { moduleMenu, moduleTarget, trackMenu, trackTarget } from './menus.ts';
   import { FILTER_MAX, FILTER_MIN, MASTER_CHAIN, MAX_RETURNS, MAX_TRACKS, RETURN_A, WIDTH_MAX, chainCapacity, chainEffects, returnsOf, sendOf, type StripSettings } from '@wubl/engine';
   import type { Store } from '../state.svelte.ts';
 
-  let { store }: { store: Store } = $props();
+  let { store: source, active = true }: { store: Store; active?: boolean } = $props();
+  const store = $derived(retainedReads(source, () => active));
+  const pointer = retainedPointer();
+  let mix: HTMLDivElement | undefined = $state();
+  let scrollLeft = 0, scrollTop = 0;
+  $effect.pre(() => {
+    if (!active && mix) { scrollLeft = mix.scrollLeft; scrollTop = mix.scrollTop; }
+  });
+  $effect(() => {
+    if (active && mix) { mix.scrollLeft = scrollLeft; mix.scrollTop = scrollTop; }
+  });
   const pos = (v: number) => Math.max(0, Math.min(1, (v + 70) / 76)); // -70..+6 dB
   const fmtVol = (v: number) => (v <= -70 ? '-inf' : v.toFixed(1));
   const fmtPan = (p: number) => (Math.abs(p) < 0.01 ? 'C' : `${p < 0 ? 'L' : 'R'}${Math.round(Math.abs(p) * 50)}`);
-  const meterPct = (l: number) => (l <= 0 ? 0 : Math.min(100, Math.max(0, ((20 * Math.log10(l) + 60) / 60) * 100)));
+  // The meter has a fixed layout. Only its foreground transform changes during playback.
+  const meterScale = (peak: number) => peak > 0 ? Math.min(1, Math.max(0, (20 * Math.log10(peak) + 60) / 60)) : 0;
   const SCALE = ['+6', '0', '-12', '-24', '-48', '-∞'];
 
   function drag(e: PointerEvent, set: (db: number) => void) {
@@ -174,8 +188,11 @@
   /** Clicking a module on a frozen track says why it can't change instead. */
   const thawed = (i: number) => !store.frozenGuard(i);
 
+  $effect(() => { if (!active) pointer.cancel(); });
+
   $effect(() => {
-    store.keyHandlers.centre = (e) => {
+    if (!active) return;
+    const handler = (e: KeyboardEvent) => {
       const k = e.key;
       if (k === 'ArrowLeft' || k === 'ArrowRight') {
         const n = order.length;
@@ -193,7 +210,8 @@
       }
       return false;
     };
-    return () => { delete store.keyHandlers.centre; };
+    store.keyHandlers.centre = handler;
+    return () => { if (store.keyHandlers.centre === handler) delete store.keyHandlers.centre; };
   });
 
   function stripMenu(e: MouseEvent, i: number) {
@@ -219,7 +237,7 @@
   }
 </script>
 
-<div class="mix" style:--fx-h={`${fxH}px`} style:--send-h={`${sendH}px`}>
+<div class="mix" bind:this={mix} hidden={!active} inert={!active} onpointerdowncapture={pointer.down} onpointerupcapture={pointer.up} style:--fx-h={`${fxH}px`} style:--send-h={`${sendH}px`}>
   {#each store.project.tracks as t, i (t.id)}
     {@const sel = store.chain === i}
     {@const grp = groupOf(i)}
@@ -276,7 +294,7 @@
         <div class="track" data-midi-target={`volume:${i}`} role="slider" tabindex="-1" aria-label={`${t.name} volume`} aria-valuenow={t.volume} aria-valuemin={-70} aria-valuemax={6}
           onpointerdown={(e) => drag(e, (db) => store.editTrack(i, (x) => ({ ...x, volume: db }), { coalesce: `vol:${i}` }))}
           ondblclick={() => store.editTrack(i, (x) => ({ ...x, volume: -6 }))}>
-          <div class="lvl" style:height={`${meterPct(store.meters.peaks[i] ?? 0)}%`}></div>
+          <div class="lvl" style:transform={`scaleY(${meterScale(store.meters.peaks[i] ?? 0)})`}></div>
           <div class="cap" style:bottom={`calc(${pos(t.volume) * 100}% - 5px)`}></div>
         </div>
         <span class="starve">{store.meters.starved[i] ? `${store.meters.starved[i]} late` : ''}</span>
@@ -290,7 +308,7 @@
   {/each}
   {#if store.project.tracks.length < MAX_TRACKS}
     <div class="add">
-      <button title="A new empty track after the selected one" onclick={() => store.addTrack()}>+ TRACK</button>
+      <button title={EMPTY_TRACK_HINT} onclick={() => store.addTrack()}>+ TRACK</button>
       <button title="A new group: route tracks into it with OUT" onclick={() => store.addTrack({ group: true })}>+ GROUP</button>
     </div>
   {/if}
@@ -334,7 +352,7 @@
         <div class="scale">{#each SCALE as s (s)}<span>{s}</span>{/each}</div>
         <div class="track" role="slider" tabindex="-1" aria-label={`Return ${b.name} volume`} aria-valuenow={b.volume} aria-valuemin={-70} aria-valuemax={6}
           onpointerdown={(e) => drag(e, (db) => store.setReturn(r, { volume: db }, `rvol:${chain}`))} ondblclick={() => store.setReturn(r, { volume: 0 })}>
-          <div class="lvl" style:height={`${meterPct(store.meters.peaks[chain] ?? 0)}%`}></div>
+          <div class="lvl" style:transform={`scaleY(${meterScale(store.meters.peaks[chain] ?? 0)})`}></div>
           <div class="cap" style:bottom={`calc(${pos(b.volume) * 100}% - 5px)`}></div>
         </div>
         <span class="starve"></span>
@@ -360,8 +378,8 @@
       <div class="scale">{#each SCALE as s (s)}<span>{s}</span>{/each}</div>
       <div class="track" role="slider" tabindex="-1" aria-label="Master volume" aria-valuenow={store.project.masterVolume ?? 0} aria-valuemin={-70} aria-valuemax={6}
         onpointerdown={(e) => drag(e, (db) => store.setMaster(db))} ondblclick={() => store.setMaster(0)}>
-        <div class="lvl l" style:height={`${meterPct(store.meters.master[0])}%`}></div>
-        <div class="lvl r" style:height={`${meterPct(store.meters.master[1])}%`}></div>
+        <div class="lvl l" style:transform={`scaleY(${meterScale(store.meters.master[0])})`}></div>
+        <div class="lvl r" style:transform={`scaleY(${meterScale(store.meters.master[1])})`}></div>
         <div class="cap" style:bottom={`calc(${pos(store.project.masterVolume ?? 0) * 100}% - 5px)`}></div>
       </div>
       <span class="starve"></span>
@@ -372,12 +390,15 @@
 </div>
 
 <style>
+  .mix[hidden] { display: none; }
   .mix { flex: 1; min-height: 0; display: flex; gap: 1px; background: var(--line); font-family: var(--mono); font-size: 10px; overflow: auto; }
   /* One row layout for every strip, master included: rows a strip has no use for stay blank, so headers,
      chains, sends, pans, faders and buttons line up across the whole mixer. */
   /* When the pane is short the chain and sends rows give way (one line each, then they scroll) before the
      fader does; below that the mixer scrolls. Every strip has the same height, so they shrink alike. */
   .ch { position: relative; background: var(--panel); display: grid; grid-template-rows: 24px minmax(29px, var(--fx-h)) 25px minmax(31px, var(--send-h)) 26px 27px minmax(100px, 1fr) 20px 30px; min-height: 286px; min-width: 0; flex: 1 0 92px; }
+  /* Each strip has a fixed flex basis and grid. Offscreen strips can skip layout and paint. */
+  .ch:not(.master) { content-visibility: auto; }
   .ch.ret, .ch.master { flex: 0 0 92px; background: #0D0D11; }
   .ch.master { position: sticky; right: 0; z-index: 1; box-shadow: -1px 0 0 var(--line); }
   .ch.sel { background: #141419; }
@@ -449,7 +470,7 @@
   .fader { min-height: 0; display: grid; grid-template-columns: 1fr 22px 1fr; gap: 6px; padding: 8px; }
   .scale { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; font-size: 9px; color: #5A5A66; }
   .track { position: relative; background: #050507; border: 1px solid var(--line2); border-radius: 3px; cursor: ns-resize; touch-action: none; }
-  .lvl { position: absolute; left: 3px; right: 3px; bottom: 3px; max-height: calc(100% - 6px); background: var(--c); opacity: 0.85; }
+  .lvl { position: absolute; left: 3px; right: 3px; bottom: 3px; height: calc(100% - 6px); transform-origin: bottom; background: var(--c); opacity: 0.85; }
   .lvl.l { right: calc(50% + 1px); }
   .lvl.r { left: calc(50% + 1px); }
   .cap { position: absolute; left: -5px; right: -5px; height: 10px; background: var(--text); border-radius: 2px; }

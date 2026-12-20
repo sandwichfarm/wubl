@@ -4,6 +4,7 @@
   import type { PaneId, Store } from '../state.svelte.ts';
   import EditorSide from './EditorSide.svelte';
   import { openMenu, primary, SEP } from './gesture.ts';
+  import { rollNoteCells } from './roll-grid.ts';
 
   let { store, pane }: { store: Store; pane: PaneId } = $props();
   const t = $derived(store.selectedTrack);
@@ -27,6 +28,7 @@
   let page = $state(0);
   const pageStart = $derived(pageCount > 1 ? page * perPage : 0);
   const pageEnd = $derived(pageCount > 1 ? Math.min(steps, pageStart + perPage) : steps);
+  const pageSteps = $derived(Array.from({ length: pageEnd - pageStart }, (_, i) => pageStart + i));
   const pageNotes = $derived(clip?.notes.filter(n => n.tick >= pageStart * stepTicks && n.tick < pageEnd * stepTicks) ?? []);
   const pageLabel = (index: number) => `Bars ${Math.floor(index * perPage / stepsPerBar) + 1}–${Math.ceil(Math.min(steps, (index + 1) * perPage) / stepsPerBar)}`;
   const tv = $derived(store.tracks[store.track]);
@@ -42,10 +44,18 @@
   });
 
   const ROWS = 30;
-  let low = $state(42);
+  function firstPitch() {
+    let highest = -1;
+    for (const n of clip?.notes ?? []) highest = Math.max(highest, n.pitch);
+    const high = highest < 0 ? 72 : highest + 3;
+    return Math.max(0, Math.min(127 - ROWS + 1, high - ROWS + 1));
+  }
+  let low = $state(untrack(firstPitch));
+  const noteCells = $derived(rollNoteCells(clip?.notes ?? [], { firstStep: pageStart, endStep: pageEnd, stepTicks, low, rows: ROWS }));
   let cur = $state({ row: 60, step: 0 });
   let len = $state(2);
   let selected = $state.raw<Note[]>([]);
+  const selectedNotes = $derived(new Set(selected));
   const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
   const pname = (p: number) => `${NAMES[p % 12]}${Math.floor(p / 12) - 1}`;
   const isBlack = (p: number) => [1, 3, 6, 8, 10].includes(p % 12);
@@ -57,19 +67,16 @@
   // Reopening a 15-bar clip otherwise creates 7,200 buttons before audio replies can run.
   const ROW_H = 12;
   let height = $state(0), scrollTop = $state(0);
-  const firstRow = $derived(Math.floor(scrollTop / ROW_H) - 1);
-  const lastRow = $derived(Math.ceil((scrollTop + height) / ROW_H));
+  const firstRow = $derived(Math.max(0, Math.floor(scrollTop / ROW_H) - 1));
+  const lastRow = $derived(Math.min(ROWS - 1, Math.ceil((scrollTop + height) / ROW_H)));
   // Even the visible part of a long roll can take over 40 ms to open. During playback
   // give the renderer a chance to deliver audio replies between batches of step buttons.
   let drawnRows = $state(0);
-  onMount(() => {
-    const batch = store.playing ? Math.max(1, Math.floor(768 / (pageEnd - pageStart))) : ROWS;
-    let timer: ReturnType<typeof setTimeout>;
-    function draw() {
-      drawnRows += batch;
-      if (drawnRows < ROWS) timer = setTimeout(draw, 12);
-    }
-    draw();
+  const rowBatch = () => store.playing ? Math.max(1, Math.floor(768 / Math.max(1, pageSteps.length))) : ROWS;
+  onMount(() => { drawnRows = Math.min(ROWS, rowBatch()); });
+  $effect(() => {
+    if (drawnRows >= lastRow - firstRow + 1) return;
+    const timer = setTimeout(() => { drawnRows = Math.min(ROWS, drawnRows + rowBatch()); }, 12);
     return () => clearTimeout(timer);
   });
   // Keyed on the id alone: an edit replaces the clip object, and that must not reset the view or the selection.
@@ -77,9 +84,7 @@
   $effect(() => {
     void clipId;
     untrack(() => {
-      const ps = clip?.notes.map((n) => n.pitch) ?? [];
-      const hi = ps.length ? Math.max(...ps) + 3 : 72;
-      low = Math.max(0, Math.min(127 - ROWS + 1, hi - ROWS + 1));
+      low = firstPitch();
       scrollTop = 0;
       if (rollEl) rollEl.scrollTop = 0;
       selected = [];
@@ -309,12 +314,12 @@
         <div class="lanes">
           {#each pitches as p, i (p)}
             <div class="lane" class:black={isBlack(p)}>
-              {#if (i >= firstRow && i <= lastRow && i < drawnRows) || (store.focus === pane && cur.row === p)}
-                {#each Array(pageEnd - pageStart) as _, i (pageStart + i)}
-                  {@const s = pageStart + i}
-                  {@const n = noteAt(p, s)}
+              {#if (i >= firstRow && i <= lastRow && i < firstRow + drawnRows) || (store.focus === pane && cur.row === p)}
+                {@const row = noteCells.get(p)}
+                {#each pageSteps as s, i (s)}
+                  {@const n = row?.[i]}
                   <button class="rc" class:bar={s % stepsPerBar === 0} class:beat={pulseSteps.includes(s % stepsPerBar)} class:on={!!n} class:head={n && n.tick === s * stepTicks}
-                    class:sel={!!n && selected.includes(n)} class:now={highlighted[s]} class:cursor={store.focus === pane && cur.row === p && cur.step === s}
+                    class:sel={!!n && selectedNotes.has(n)} class:now={highlighted[s]} class:cursor={store.focus === pane && cur.row === p && cur.step === s}
                     style:--v={n ? 0.45 + n.vel * 0.55 : null} tabindex="-1"
                     aria-label={`${pname(p)} step ${s + 1}${n ? ' note' : ''}`} data-menu onpointerdown={(e) => down(p, s, e)} oncontextmenu={(e) => cellMenu(e, p, s)}></button>
                 {/each}
@@ -328,7 +333,7 @@
         <span class="label">VEL</span>
         <div class="vlane">
           {#each pageNotes as n, i (i)}
-            <button class="vb" class:sel={selected.includes(n)} tabindex="-1" aria-label={`velocity ${Math.round(n.vel * 100)}`}
+            <button class="vb" class:sel={selectedNotes.has(n)} tabindex="-1" aria-label={`velocity ${Math.round(n.vel * 100)}`}
               style:left={`${(n.tick / stepTicks - pageStart) / (pageEnd - pageStart) * 100}%`} style:height={`${n.vel * 100}%`} style:background={t.color}
               onpointerdown={(e) => velDrag(n, e)}></button>
           {/each}

@@ -156,7 +156,7 @@ try {
   const h1 = await ev(() => document.querySelector('.lane[data-lane="1"]').getBoundingClientRect().height);
   check('⌥-wheel makes tracks taller', h1 > h0 * 1.3, `${h0} → ${h1}px`);
   // Element opacity on thousands of individual marks makes Chromium revisit them as the playhead moves.
-  const marks = await ev(() => ['.notes rect:not(.lp)', '.notes .lp'].map((selector) => {
+  const marks = await ev(() => ['.notes path:not(.lp)', '.notes .lp'].map((selector) => {
     const mark = document.querySelector(selector);
     if (!mark) return null;
     const { opacity, fillOpacity } = getComputedStyle(mark);
@@ -306,9 +306,10 @@ try {
     const hidden = svg.children.length === 0;
     s.timelineZoom.trackH = 50;
     await settle();
-    return { hidden, notes: svg.querySelectorAll('rect:not(.lp)').length };
+    const marks = svg.querySelector('path:not(.lp)');
+    return { hidden, notes: marks?.getAttribute('d')?.match(/M/g)?.length, width: marks?.getBBox().width };
   }, added[0]);
-  check('resizing scrolled rows restores the newly visible note and its repeat', preview.hidden && preview.notes === 2, JSON.stringify(preview));
+  check('resizing scrolled rows restores the newly visible note and its repeat', preview.hidden && preview.notes === 2 && preview.width > 240, JSON.stringify(preview));
 
   // Opening the same long scene in TRACKER must not mount three buttons per cell for every
   // off-screen track and row. Editing at the far end must still hit the right track and step.
