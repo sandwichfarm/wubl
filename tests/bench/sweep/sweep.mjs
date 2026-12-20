@@ -11,7 +11,6 @@ import { startProfile } from './profile.mjs';
 import { checkGrooveMeters, validGrooveMeters } from './groove.mjs';
 import { watchWebOutput } from './output-trace.mjs';
 import { appendFileSync, mkdirSync } from 'node:fs';
-import { cpus } from 'node:os';
 import { resolve, dirname } from 'node:path';
 import { RING_TRACKS as MAX_TRACKS, RINGS } from '../../../packages/engine/src/mix.ts';
 import { artifacts, verifyArtifacts } from './artifacts.mjs';
@@ -106,16 +105,6 @@ async function reference(page, count) {
   }, count);
 }
 
-function hostClock() {
-  let total = 0, idle = 0;
-  const processors = cpus();
-  for (const { times } of processors) {
-    total += times.user + times.nice + times.sys + times.idle + times.irq;
-    idle += times.idle;
-  }
-  return { total, idle, n: processors.length };
-}
-
 async function play(page,pid,lock,secs) {
   if (process.env.WEB_TIMING !== '1') return measure(page,pid,lock,secs);
   if (process.env.TARGET === 'desktop' || process.env.PROFILE === '1') {
@@ -150,7 +139,7 @@ async function measure(page, pid, lock, secs, output) {
   const workerStats = () => page.evaluate(async () => await window.__wubl.studio.host.getRuntimeWorkerStats?.() ?? null);
   const wa = await workerStats();
   if (output) await output.mark('steady');
-  const hostA = hostClock(), prior = await metrics();
+  const prior = await metrics();
   const a = sample(pid);
   const tw = performance.now();
   const profiler = process.env.PROFILE === '1' ? await startProfile(page) : null;
@@ -220,7 +209,7 @@ async function measure(page, pid, lock, secs, output) {
   const pendingProfile = profiler?.stop();
   const b = sample(pid);
   const ms = performance.now() - tw;
-  const after = await metrics(), hostB = hostClock();
+  const after = await metrics();
   if (output) await output.mark('drain');
   await cdp.detach().catch(() => { /* The page may have already closed. */ });
   const clockSeconds = after.Timestamp - prior.Timestamp;
@@ -253,11 +242,6 @@ async function measure(page, pid, lock, secs, output) {
   await page.evaluate(() => window.__wubl.togglePlay());
   await page.waitForTimeout(500);
   r.cpu = cpuDelta(a, b);
-  const ticks = hostB.total - hostA.total;
-  if (ticks > 0) {
-    r.cpu.hostPct = +(100 * hostA.n * (1 - (hostB.idle - hostA.idle) / ticks)).toFixed(1);
-    r.cpu.backgroundPct = +Math.max(0, r.cpu.hostPct - r.cpu.pct).toFixed(1);
-  }
   r.rssMiB = b.rss;
   if (pendingProfile) r.profile = await pendingProfile;
   return r;

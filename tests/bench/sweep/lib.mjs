@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { cpus, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
@@ -57,9 +57,31 @@ export function tree(pid) {
   for (let n = 0; n < 10; n++) for (const r of rows) if (ids.has(r.ppid)) ids.add(r.pid);
   return rows.filter((r) => ids.has(r.pid)).map((r) => ({ ...r, type: (r.args.match(/--type=(\S+)/) || [, 'browser'])[1], util: (r.args.match(/--utility-sub-type=(\S+)/) || [])[1] }));
 }
+function hostClock() {
+  let total = 0, idle = 0;
+  const processors = cpus();
+  for (const { times } of processors) {
+    total += times.user + times.nice + times.sys + times.idle + times.irq;
+    idle += times.idle;
+  }
+  return { total, idle, n: processors.length };
+}
+
+// Sample machine load around the same interval on both fixtures. A missing
+// process only gives a lower bound for app CPU, so omit the background split.
+function hostLoad(a,b,pct,complete) {
+  const count = a.host?.n;
+  if (!count || count !== b.host?.n || b.now <= a.now) return {};
+  const total = b.host.total - a.host.total, idle = b.host.idle - a.host.idle;
+  if (!(total > 0 && idle >= 0 && idle <= total)) return {};
+  const hostPct = +(100 * count * (1 - idle / total)).toFixed(1);
+  return { hostPct, backgroundPct:complete ? +Math.max(0,hostPct-pct).toFixed(1) : null,
+    clock:{cores:count,totalMs:total,idleMs:idle,wallMs:b.now-a.now} };
+}
+
 export function sample(pid) {
   const t = tree(pid);
-  return { now: performance.now(), cpu: t.reduce((n, r) => n + r.cpu, 0), rss: t.reduce((n, r) => n + r.rss, 0), procs: t };
+  return { now: performance.now(), host:hostClock(), cpu: t.reduce((n, r) => n + r.cpu, 0), rss: t.reduce((n, r) => n + r.rss, 0), procs: t };
 }
 export function cpuDelta(a, b) {
   const scale = 100000 / (b.now - a.now);
@@ -79,7 +101,7 @@ export function cpuDelta(a, b) {
   }
   // With PID churn this is only the CPU of the surviving processes, never a negative delta.
   const complete = !prev.size && !joined.length;
-  return { pct, per, procs:b.procs.length, complete, joined, left:[...prev.values()].map(r=>r.type),
+  return { pct, per, procs:b.procs.length, complete, ...hostLoad(a,b,pct,complete), joined, left:[...prev.values()].map(r=>r.type),
     maxRendererMsPerSec:complete && busiestRenderer !== null ? +busiestRenderer.toFixed(2) : null };
 }
 
