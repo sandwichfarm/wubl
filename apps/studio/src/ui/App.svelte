@@ -9,6 +9,7 @@
   import { HeldNotes } from '../held-notes.ts';
   import Pane from './Pane.svelte';
   import Status from './Status.svelte';
+  import { blockLiveAction } from './live-control.ts';
   import Browser from './Browser.svelte';
   import Groove from './Groove.svelte';
   import Timeline from './Timeline.svelte';
@@ -139,11 +140,15 @@
     store.setParam(ref.id, spec.id, paramFromUnit(spec, unitFromParam(spec, store.paramValue(ref, spec)) + dir * step));
   }
 
+  function showExport() {
+    if (exportJobs.active || !store.renderBlocks()) exportJobs.show();
+  }
+
   /** Straight to a WAV, without the options: the EXPORT window shows it, as any other export. */
   function exportWav(what: 'song' | 'scene' | 'scenes') {
     const todo = exportPlan(store, what);
     if (typeof todo === 'string') { store.flash(todo); return; }
-    if (store.exportProgress !== null && !exportJobs.active) { store.flash('busy rendering'); return; }
+    if (store.renderBlocks()) return;
     void exportJobs.start(store, { what, as: 'mix', tail: 2 });
     if (exportJobs.job) exportJobs.open = true;
   }
@@ -306,7 +311,7 @@
       else if (e.code === 'KeyN' && e.altKey) { e.preventDefault(); startNew(); } // ⌘⇧N belongs to the browser (a private window)
       else if (k === 'i' && e.shiftKey && !e.altKey) { e.preventDefault(); infoOpen = !infoOpen; }
       else if (k === 'o') { e.preventDefault(); projectsOpen = true; }
-      else if (k === 'e') { e.preventDefault(); if (!e.repeat) exportJobs.show(); }
+      else if (k === 'e') { e.preventDefault(); if (!e.repeat) showExport(); }
       else if (k === 'z') { e.preventDefault(); if (e.shiftKey) store.redo(); else store.undo(); }
       else if (k === 'h' && e.shiftKey) { e.preventDefault(); historyUi.open = !historyUi.open; }
       else if (k === 'y') { e.preventDefault(); store.redo(); }
@@ -426,7 +431,7 @@
         const frame = store.studio.frameOf(d.instanceId);
         if (!frame) continue;
         // A knob turned on a module's own face changes its sound at once, so it would be in the file being rendered.
-        if (frame.inert !== store.studio.exporting) frame.inert = store.studio.exporting;
+        if (frame.inert !== store.liveRender) frame.inert = store.liveRender;
         const sz = d.hello?.surface;
         const slot = sz && !blocked ? store.slotFor(d.instanceId) : null;
         if (!sz || !slot) { hide(frame); continue; }
@@ -502,7 +507,7 @@
   });
 </script>
 
-<svelte:document onkeydowncapture={(e) => { settingsKey(e); chordKey(e); }} />
+<svelte:document onclickcapture={(e) => blockLiveAction(store, e)} onkeydowncapture={(e) => { blockLiveAction(store, e); settingsKey(e); chordKey(e); }} />
 
 {#if midiUi.push}<PushPanel {store} />{/if}
 <svelte:window onpagehide={() => store.push.disconnect()} ondragover={(e) => { if (carriesFiles(e)) e.preventDefault(); }} ondrop={windowDrop} oncontextmenu={onContextMenu} ondragstart={(e) => { if (!isText(e.target)) e.preventDefault(); }} onkeydowncapture={menuKey} onkeydown={onKeyDown} onkeyup={onKeyUp} onblur={onBlur} onpointerdown={wake} onpointerdowncapture={dropSelection} onresize={() => (width = window.innerWidth)} />
@@ -542,7 +547,7 @@
 {/snippet}
 
 <div class="shell">
-  <Header {store} onopen={() => fileInput.click()} onsavefile={(o) => void saveFile(o)} onsaveversion={keepVersion} oncopy={() => void copySong()} onexport={(m) => void exportWav(m)} onprojects={() => (projectsOpen = true)} onexportdialog={() => exportJobs.show()} onimport={() => pickSample()} oninfo={() => (infoOpen = true)} />
+  <Header {store} onopen={() => fileInput.click()} onsavefile={(o) => void saveFile(o)} onsaveversion={keepVersion} oncopy={() => void copySong()} onexport={(m) => void exportWav(m)} onprojects={() => (projectsOpen = true)} onexportdialog={showExport} onimport={() => pickSample()} oninfo={() => (infoOpen = true)} />
   <input bind:this={fileInput} type="file" accept=".json,.zip,application/json,application/zip" hidden onchange={openFile} />
   <input bind:this={sampleInput} type="file" accept="audio/*,.wav,.aif,.aiff,.flac,.mp3,.ogg" multiple hidden data-import-sample onchange={(e) => picked(store, e.currentTarget as HTMLInputElement)} />
 
@@ -629,13 +634,13 @@
     { group: 'FILE', label: 'Export song file (.wubl)', keys: '⌘⇧S', run: saveFile },
     { group: 'FILE', label: 'Export song file with agent conversations (.wubl.zip)', run: () => saveFile({ conversations: true }) },
     { group: 'FILE', label: 'Copy song to clipboard', run: () => void copySong() },
-    { group: 'FILE', label: 'Export… (mix or stems)', keys: '⌘E', run: () => exportJobs.show() },
+    { group: 'FILE', label: 'Export… (mix or stems)', keys: '⌘E', live: !exportJobs.active, run: showExport },
     { group: 'FILE', label: 'Import sample…', keys: '⌘I', run: () => pickSample() },
     { group: 'FILE', label: store.take ? 'Stop the take' : 'Record…', keys: '5', run: () => { if (store.take) void store.stopTake(); else store.openRecord(); } },
-    { group: 'FILE', label: 'Bounce to a clip…', keys: '⌘B', run: () => store.openBounce() },
-    { group: 'FILE', label: store.armed === store.track ? `Disarm ${t.name}` : `Arm ${t.name} for recording`, keys: '⇧R', run: () => store.toggleArm() },
-    { group: 'FILE', label: 'Export song as WAV', run: () => void exportWav('song') },
-    { group: 'FILE', label: 'Export selected scene', run: () => void exportWav('scene') },
+    { group: 'FILE', label: 'Bounce to a clip…', keys: '⌘B', live: true, run: () => store.openBounce() },
+    { group: 'FILE', label: store.armed === store.track ? `Disarm ${t.name}` : `Arm ${t.name} for recording`, keys: '⇧R', live: true, run: () => store.toggleArm() },
+    { group: 'FILE', label: 'Export song as WAV', live: true, run: () => void exportWav('song') },
+    { group: 'FILE', label: 'Export selected scene', live: true, run: () => void exportWav('scene') },
     { group: 'FILE', label: 'Discover modules, presets and songs…', keys: '⌘⇧D', run: toggleDiscover },
     { group: 'FILE', label: 'Open link… (an unlisted song)', run: () => openLink.show() },
     { group: 'FILE', label: 'Publish… (review what isn’t out yet)', keys: '⌘⇧P', run: () => publishing.openPublish() },

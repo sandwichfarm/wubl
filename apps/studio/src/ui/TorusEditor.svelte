@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { liveControl } from './live-control.ts';
   import { TICKS_PER_BAR as BAR, TICKS_PER_STEP as STEP, newId, emptyClip } from '@wubl/engine';
   import { TORUS_SHAPES, torusBody, torusScene, type TorusAction, type TorusEvent, type TorusPattern } from '@wubl/device-torus/performance';
   import type { Store } from '../state.svelte.ts';
@@ -118,9 +119,10 @@
     store.moveWindow(instance.id, { x: Math.round((innerWidth - 1180 * scale) / 2), y: 48, scale });
   }
   function record() {
-    if (store.rec && playing) { store.rec = false; return; }
+    if (store.renderBlocks()) return;
+    if (store.rec && playing) { store.setRecording(false); return; }
     if (!clip) store.createClip();
-    store.rec = true;
+    store.setRecording(true);
     if (!playing) store.launch(store.track, store.scene);
     showStage();
   }
@@ -148,8 +150,8 @@
 
 <section class="torus" bind:this={panel} data-torus-editor={tracker ? 'tracker' : 'steps'}>
   <nav aria-label="Torus performance">
-    <button class="launch" disabled={!clip} onclick={() => store.launch(store.track, store.scene)}>{playing ? '■ STOP' : '▶ LAUNCH'}</button>
-    <button class="record" class:armed={store.rec && playing} onclick={record} title="Arm REC, launch this clip and play Torus">{store.rec && playing ? '● END REC' : '● REC'}</button>
+    <button class="launch" {...liveControl(store)} disabled={!clip && !store.liveRender} onclick={() => store.launch(store.track, store.scene)}>{playing ? '■ STOP' : '▶ LAUNCH'}</button>
+    <button class="record" class:armed={store.rec && playing} onclick={record} {...liveControl(store, 'Arm REC, launch this clip and play Torus')}>{store.rec && playing ? '● END REC' : '● REC'}</button>
     <button onclick={showStage}>STAGE ↗</button>
     <span class="divider"></span>
     {#each modes as [choice, title]}

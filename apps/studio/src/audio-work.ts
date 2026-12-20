@@ -9,6 +9,7 @@
  * (slots move while a stretch or render runs).
  */
 import { audioBars, guessBpm, MAX_SAMPLE_FRAMES, PPQ, resample, sampleId, SAMPLE_RATE as STORE_RATE, SCENES, sceneLengthTicks, sceneMeter, TICKS_PER_BAR, type Clip, type Meter, type Project } from '@wubl/engine';
+import { RENDER_REASON } from './live-render.ts';
 import type { Store } from './state.svelte.ts';
 import { bounceTarget, clipName, findClip, takePlacement, trimSilence, type TakePlace, needsStretch, stretchReady, newAudioClip, patchAudio, placeAudioClip, samplesUsed, sliceClip, slicePoints, stretchRatio, withStretched, type AudioPatch, type BounceWhat, type SliceMode } from './audio-clips.ts';
 import { autoKeymap, normalizeKeymap, type AutoSample, type Keymap } from '@wubl/engine';
@@ -17,7 +18,7 @@ import { characterise, TRAITS_VERSION, type Traits } from './analysis/sample.ts'
 import { applyEdits, describeOps, tidyRegion, zeroCrossing, type EditOps } from './sample-edit.ts';
 import { SAMPLER, withSampler } from './audio-clips.ts';
 import { stretchPcm } from './audio/stretcher.ts';
-import { SAMPLE_RATE } from './audio/studio.ts';
+import { RenderError, SAMPLE_RATE } from './audio/studio.ts';
 import type { RenderWhat } from './audio/studio.ts';
 
 export type Fail = { readonly ok: false; readonly reason: string; /** The clip or tempo changed meanwhile (a stretch): worth another go. */ readonly superseded?: true };
@@ -77,6 +78,9 @@ export interface BounceOptions {
 
 const fail = (reason: string): Fail => ({ ok: false, reason });
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+function bounceError(e: unknown): string {
+  return e instanceof RenderError && e.diagnostic.error === 'cancelled' ? 'bounce cancelled' : `bounce failed: ${errText(e)}`;
+}
 const setSlot = (p: Project, track: number, slot: number, clip: Clip | null): Project =>
   ({ ...p, tracks: p.tracks.map((t, i) => (i === track ? { ...t, slots: t.slots.map((c, j) => (j === slot ? clip : c)) } : t)) });
 const toStore = (pcm: Float32Array) => (SAMPLE_RATE === STORE_RATE ? pcm : resample(pcm, SAMPLE_RATE, STORE_RATE));
@@ -360,6 +364,13 @@ export class AudioWork {
     return typeof r === 'string' ? fail(r) : r;
   }
 
+  private checkTake(track: number, slot?: number): TakePlace | Fail {
+    if (this.s.liveRender) return fail(RENDER_REASON);
+    if (this.rec) return fail('already recording a take');
+    if (this.s.live === 'pending') return fail("waiting for the microphone: answer the browser's prompt");
+    return this.takeTarget(track, slot);
+  }
+
   /**
    * Record the live input into an empty slot, decided up front by `takeTarget` (default: the armed or selected
    * track). `start: 'song'` (default): from the next launch quantum, plus `countIn` bars with the metronome; starts
@@ -370,15 +381,11 @@ export class AudioWork {
    * not compensated (a take can sit a few ms late).
    */
   async recordTake(track = this.s.armed ?? this.s.track, slot?: number, o: TakeOptions = {}): Promise<{ ok: true; track: number; slot: number } | Fail> {
-    if (this.rec) return this.refuse('already recording a take');
-    if (this.s.studio.exporting) return this.refuse('busy rendering');
-    if (this.s.live === 'pending') return this.refuse('waiting for the microphone: answer the browser\'s prompt');
-    const target = this.takeTarget(track, slot);
+    const target = this.checkTake(track, slot);
     if (!target.ok) return this.refuse(target.reason);
     if (this.s.live !== 'on' && !(await this.s.armLive())) return this.refuse(this.s.liveError || 'no live input: allow the microphone');
-    if (this.rec) return this.refuse('already recording a take');
-    // The project may have changed while the microphone was asked for.
-    const again = this.takeTarget(track, slot);
+    // The project or the live modules may have changed while asking for the microphone.
+    const again = this.checkTake(track, slot);
     if (!again.ok) return this.refuse(again.reason);
     void this.s.studio.resume();
     const sch = this.s.studio.scheduler;
@@ -524,7 +531,7 @@ export class AudioWork {
    */
   async bounce(o: BounceOptions): Promise<BounceResult> {
     const p = this.s.project;
-    if (this.s.studio.exporting) return this.refuse('busy rendering');
+    if (this.s.liveRender) return this.refuse(RENDER_REASON);
     let what: RenderWhat;
     let lengthTicks: number | undefined;
     let meter: Meter | undefined;
@@ -570,7 +577,7 @@ export class AudioWork {
       pcm = toStore(r.pcm[0]!.slice());
       body = Math.round(r.bodyFrames * (STORE_RATE / r.sampleRate));
     } catch (e) {
-      return this.refuse(`bounce failed: ${errText(e)}`);
+      return this.refuse(bounceError(e));
     } finally {
       this.s.exportProgress = null;
     }

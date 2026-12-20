@@ -6,6 +6,7 @@
  * Pacing is driven by audio clock messages, never by device or page timers,
  * so background-tab timer throttling stays out of the audio path.
  */
+import { RENDER_REASON } from '../live-render.ts';
 import { rememberRole } from '../nostr/roles.ts';
 import { LevelWindow } from './levels.ts';
 import { DelayBank, isReturn, mixLatency, NO_LATENCY, returnsOf, slotActive, slotInput, slotOutput, StripBank, type MixLatency, type SlotMs, type StripSettings,
@@ -260,6 +261,12 @@ export class Studio {
   private readonly starveLog: { at: number; rings: number[] }[] = [];
   incPerSec = 0;
   exporting = false;
+  onRender?: (progress: number | null) => void;
+
+  private reportRender(progress: number | null): void {
+    this.exporting = progress !== null;
+    this.onRender?.(progress);
+  }
   /** Blocks live playback could not dispatch (each is a gap, not a stop), and when the last error was logged. */
   lostBlocks = 0;
   private lastDispatchError = 0;
@@ -552,7 +559,7 @@ export class Studio {
   listen(seconds: number, track: number | null): Promise<LiveAudioWindow> {
     if (!Number.isFinite(seconds) || seconds < 0.25 || seconds > MAX_LISTEN_SECONDS) return Promise.reject(new Error('Invalid listening duration'));
     if (track !== null && (!Number.isInteger(track) || !this.project.tracks[track])) return Promise.reject(new Error('Listening needs an existing track'));
-    if (this.exporting) return Promise.reject(new Error('An offline render is running. Listen when it finishes.'));
+    if (this.exporting) return Promise.reject(new Error(RENDER_REASON));
     if (!this.audio.running) return Promise.reject(new Error('Start the studio audio to listen.'));
     if (this.listening) return Promise.reject(new Error('A listening window is already open.'));
     const id = this.listenId = (this.listenId + 1) >>> 0;
@@ -646,7 +653,7 @@ export class Studio {
     if (m.t === 'output') { this.output = m.output; this.emit(); return; }
     if (m.t === 'ports') { this.midiInputs = m.count; this.emit(); return; }
     if (m.t === 'midi') {
-      if (!this.exporting) this.onMidi?.(m.note, m.velocity, Math.max(0, m.frame - Math.round(this.audio.latency * SAMPLE_RATE)));
+      this.onMidi?.(m.note, m.velocity, Math.max(0, m.frame - Math.round(this.audio.latency * SAMPLE_RATE)));
       return;
     }
     if (m.t === 'clock') {
@@ -1892,7 +1899,7 @@ export class Studio {
     const endTick = Array.isArray(what) ? 0 : (what as { endTick: number }).endTick;
     const startTick = Array.isArray(what) ? 0 : Math.max(0, (what as { startTick?: number }).startTick ?? 0);
     if (sequence.length === 0 && endTick <= startTick) throw new Error('nothing to export');
-    if (this.exporting || this.preparingRender) throw new Error('busy rendering');
+    if (this.exporting || this.preparingRender) throw new Error(RENDER_REASON);
     const only = opts.isolate ?? null;
     // A stopped module would render as silence: restart the stopped ones first (each verified). Any still not
     // running is listed in the result's `skipped`. An isolated render restarts only the ones it uses.
@@ -1915,7 +1922,7 @@ export class Studio {
     this.scheduler.panic();
     const horizonBefore = this.horizonMs;
     this.listening?.finish('An offline render interrupted listening.');
-    this.exporting = true;
+    this.reportRender(0);
     this.renderProject = opts.project ?? this.scheduler.project;
     let release = () => {};
     const done = new Promise<void>((r) => { release = r; });
@@ -1955,7 +1962,7 @@ export class Studio {
       this.exportGains = null;
       this.mixAuto.clear();
       this.songCarry = null;
-      this.exporting = false;
+      this.reportRender(null);
       this.renderReports = null;
       this.renderOnly = null;
       this.renderAllowedMissing = null;
@@ -2161,7 +2168,10 @@ export class Studio {
       // transport running until songEnd, so an earlier transport stop is an error.
       if (!planned.playing && f < songEnd) { stoppedAt = f - base; break; }
       this.dispatch(planned);
-      if (b % 32 === 0) onProgress?.(b / blocks);
+      if (b % 32 === 0) {
+        this.reportRender(b / blocks);
+        onProgress?.(b / blocks);
+      }
       if (this.exportAbort) throw aborted('rendering');
       // Keep the devices' queues short: at most 32 blocks in flight per track. However long that takes, the render
       // goes on while blocks keep coming back; it fails only when none has for STALL_MS (a stalled module).

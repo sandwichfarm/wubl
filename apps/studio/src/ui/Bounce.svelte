@@ -3,10 +3,16 @@
   import { PPQ, TICKS_PER_BAR } from '@wubl/engine';
   import type { Store } from '../state.svelte.ts';
   import { bounceTarget } from '../audio-clips.ts';
+  import { liveControl } from './live-control.ts';
 
   /** BOUNCE TO AUDIO (⌘B, right-click a clip or track): render with the export renderer into a new audio clip. */
   let { store }: { store: Store } = $props();
-  $effect(() => { untrack(() => store.overlay++); return () => untrack(() => store.overlay--); });
+  const hidden = $derived(!!store.bounceDialog?.hidden);
+  $effect(() => {
+    if (hidden) return;
+    untrack(() => store.overlay++);
+    return () => untrack(() => store.overlay--);
+  });
 
   const seed = untrack(() => store.bounceDialog!);
   type What = 'clip' | 'scene' | 'loop';
@@ -43,7 +49,7 @@
   function setOnly(i: number) { only = i; tap = i === -1 ? 'post-fader' : 'post-fx'; }
 
   async function go() {
-    if (!can) return;
+    if (!can || store.renderBlocks()) return;
     const [ti, si] = into.split(':').map(Number) as [number, number];
     busy = true;
     result = null;
@@ -56,22 +62,26 @@
     if (r.ok) {
       result = `→ ${p.tracks[r.track]?.name ?? r.track + 1} · slot ${r.slot + 1} · ${r.seconds.toFixed(1)} s`;
     } else result = `! ${r.reason}`;
+    if (hidden) {
+      if (r.ok) store.flash(`bounce ${result}`);
+      store.bounceDialog = null;
+    }
   }
-  const close = () => { if (!busy) store.bounceDialog = null; };
+  const close = () => { store.bounceDialog = busy ? { ...seed, hidden: true } : null; };
   function onkey(e: KeyboardEvent) {
     e.stopPropagation();
     if (e.key === 'Escape') { e.preventDefault(); close(); }
-    else if (e.key === 'Enter' && (e.target as HTMLElement).tagName !== 'SELECT') { e.preventDefault(); if (result?.startsWith('→')) close(); else void go(); }
+    else if (e.key === 'Enter' && e.target === box) { e.preventDefault(); if (result?.startsWith('→')) close(); else void go(); }
   }
   const name = (i: number) => p.tracks[i]?.name ?? `${i + 1}`;
   let box = $state<HTMLDivElement>();
-  $effect(() => { box?.focus(); });
+  $effect(() => { void busy; if (!hidden) box?.focus(); });
 </script>
 
-<svelte:window onkeydowncapture={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } }} />
-<div class="scrim" role="presentation" onpointerdown={close}></div>
+<svelte:window onkeydowncapture={(e) => { if (!hidden && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } }} />
+<div class="scrim" role="presentation" {hidden} onpointerdown={close}></div>
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="bounce" role="dialog" aria-label="Bounce to audio" tabindex="-1" bind:this={box} onkeydown={onkey} data-bounce-dialog>
+<div class="bounce" role="dialog" aria-label="Bounce to audio" {hidden} tabindex="-1" bind:this={box} onkeydown={onkey} data-bounce-dialog>
   <div class="top"><span class="lbl">BOUNCE TO AUDIO</span><span class="lbl">⌘B</span></div>
   <div class="opt"><span>WHAT</span><span class="seg" data-bounce-what>
     <button class:on={what === 'clip'} data-v="clip" disabled={!clip} title={clip ? `${clip.name} on ${name(seed.track)}` : 'no clip in that slot'} onclick={() => setWhat('clip')}>CLIP</button>
@@ -103,12 +113,15 @@
   </div>
   <div class="foot">
     <span class="meta" data-bounce-result>
-      {#if busy}rendering {Math.round((store.exportProgress ?? 0) * 100)}%…{:else if result}{result}{:else}same renderer as EXPORT, so it sounds identical{/if}
+      {#if busy}{store.liveRender ? `rendering ${store.renderPercent}%…` : 'working…'}{:else if result}{result}{:else}same renderer as EXPORT, so it sounds identical{/if}
     </span>
-    {#if result?.startsWith('→')}
+    {#if busy}
+      <button class="hot" data-bounce-hide onclick={close}>HIDE</button>
+      {#if store.liveRender}<button data-bounce-cancel onclick={() => store.cancelRender()}>CANCEL BOUNCE</button>{/if}
+    {:else if result?.startsWith('→')}
       <button class="hot" onclick={close}>DONE</button>
     {:else}
-      <button class="hot" data-bounce-go disabled={!can} onclick={() => void go()}>{busy ? `${Math.round((store.exportProgress ?? 0) * 100)}%` : 'BOUNCE'}</button>
+      <button class="hot" data-bounce-go {...liveControl(store)} disabled={!can} onclick={() => void go()}>BOUNCE</button>
     {/if}
   </div>
 </div>

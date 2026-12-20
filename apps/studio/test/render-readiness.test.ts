@@ -93,7 +93,7 @@ describe('device startup during a render', () => {
     const first = studio.exportWav({ endTick: 960 }, 0);
     const second = studio.exportWav({ endTick: 960 }, 0);
     await expect(first).rejects.toThrow('recover failed');
-    await expect(second).rejects.toThrow('busy rendering');
+    await expect(second).rejects.toThrow('live modules are rendering');
     expect(recover).toHaveBeenCalledOnce();
     await expect(studio.exportWav({ endTick: 960 }, 0)).rejects.toThrow('recover failed');
   });

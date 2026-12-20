@@ -9,6 +9,7 @@ import { emptyArrangement, isTrackChain, frameAt, meterBar, meterMap, compileTem
 import { SAMPLE_RATE, chainLabel, type RenderOut, type RenderWhat } from './audio/studio.ts';
 import { placeByBars, type KeptEntry } from './audio/reports.ts';
 import type { ReportSummary } from '@wubl/protocol';
+import { RENDER_REASON } from './live-render.ts';
 import type { Store } from './state.svelte.ts';
 import { BANDS, loudness, masking, maskingInTime, segments, spectrum, stereo, stereoBands, stereoByStem, type BandStereo, type Loudness, type Masking, type MaskingInTime, type Spectrum, type StemImage, type Stereo } from './analysis/audio.ts';
 import { assess, type AssessInput, type Assessment } from './analysis/judge.ts';
@@ -179,7 +180,7 @@ function keyOf(p: Project, what: unknown, tail: number, stems: boolean, sr: numb
 /** Render a range: the master mix and every track (and live return) as a post-fader stem. */
 export async function render(store: Store, range: Range, opts: { tail?: number; stems?: boolean; label?: string; fresh?: boolean; project?: Project } = {}): Promise<Render> {
   const studio = store.studio;
-  if (studio.exporting) throw new Error('busy rendering');
+  if (store.liveRender) throw new Error(RENDER_REASON);
   await settled(store);
   // A stopped module renders as silence, which reads as music. Try to bring it back first (one at a time, verified).
   if (studio.health().some((h) => h.state === 'stopped')) { await studio.recover(); await settled(store); }

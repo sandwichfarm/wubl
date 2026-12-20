@@ -1,43 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { emptyClip, emptyProject } from '@wubl/engine';
+import { describe, expect, it, vi } from 'vitest';
+import { emptyClip } from '@wubl/engine';
+import { song } from './agent-session.ts';
 import { sampleInfo } from '../src/samples.ts';
-import { Store } from '../src/state.svelte.ts';
+import type { Store } from '../src/state.svelte.ts';
 import { runTool, TOOLS, ToolError } from '../src/agent/tools.ts';
 
-// Exercise the real history, guards and tool dispatch without opening audio devices or saving a song.
-vi.mock('../src/audio/studio.ts', async (original) => ({
-  ...await original<typeof import('../src/audio/studio.ts')>(),
-  Studio: class {
-    audio = { native: false };
-    scheduler = { setBpm: vi.fn(), panic: vi.fn(), reorderTracks: vi.fn() };
-    setProject = vi.fn();
-    syncDevices = vi.fn();
-    holdFrozen = vi.fn();
-    renderBuffers = vi.fn();
-    chainLatency = () => 0;
-    subscribe = vi.fn();
-  },
-}));
-vi.mock('../src/samples.ts', async original => ({
-  ...await original<typeof import('../src/samples.ts')>(),
-  onSamplesChanged: vi.fn(),
-  sampleInfo: vi.fn(),
-}));
-
-beforeEach(() => {
-  const identity = (value: unknown) => value;
-  vi.stubGlobal('$state', Object.assign(identity, { raw: identity }));
-  vi.stubGlobal('localStorage', { getItem: () => null });
-  vi.stubGlobal('window', { setTimeout: vi.fn(), addEventListener: vi.fn() });
-  vi.stubGlobal('requestAnimationFrame', vi.fn());
-});
-
-afterEach(() => {
-  vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-});
-
-const song = () => new Store(emptyProject(), {} as HTMLElement);
 const actors = (s: Store) => s.history.map(row => row.actor);
 const fail = () => { throw new ToolError('job failed'); };
 
@@ -398,9 +365,9 @@ describe('dry runs', () => {
     expect(await check()).toMatchObject({ ok: true, result: {
       dry_run: true, results: [{ checked_only: true, frozen: true }, { checked_only: true, frozen: false }],
     } });
-    s.studio.exporting = true;
-    expect(await check()).toMatchObject({ ok: false, error: expect.stringMatching(/busy rendering/) });
-    s.studio.exporting = false;
+    s.liveRender = true;
+    expect(await check()).toMatchObject({ ok: false, error: expect.stringContaining('live modules are rendering') });
+    s.liveRender = false;
     expect(s.studio.renderBuffers).not.toHaveBeenCalled();
     const flatten = await runTool(s, 'track', { action: 'flatten', track: 1 });
     expect(flatten).toMatchObject({ ok: false, error: expect.stringMatching(/not frozen/) });

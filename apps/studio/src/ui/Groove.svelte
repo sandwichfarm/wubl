@@ -3,6 +3,7 @@
   import { followBadge } from '../arrange.ts';
   import type { Store } from '../state.svelte.ts';
   import Meter from './Meter.svelte';
+  import { liveControl } from './live-control.ts';
   import { dragGesture, dragJustEnded, dropEl, openMenu, SEP, type MenuEntry } from './gesture.ts';
   import { trackMenu, trackTarget } from './menus.ts';
   import { carriesFiles, dropFiles, importFiles, pickSample } from './audio-ui.ts';
@@ -47,7 +48,7 @@
       return;
     }
     // ● on and the track armed (or a take running on it): launching an empty cell records / ends the take.
-    if (has || takes(track)) store.launch(track, slot);
+    if (!store.liveRender && (has || takes(track))) store.launch(track, slot);
   }
   const takes = (track: number) => store.take?.track === track || (store.rec && store.armed === track);
 
@@ -65,15 +66,15 @@
         { label: 'Paste', hint: '⌘V', run: store.clipboard ? () => store.pasteClip() : undefined },
         SEP,
         { label: 'Import sample here…', hint: '⌘I', run: () => pickSample({ track: i, slot: r }) },
-        { label: 'Record a take here…', run: store.take ? undefined : () => store.openRecord({ track: i, slot: r }) },
-        { label: store.armed === i ? 'Disarm recording' : 'Arm for recording', hint: '⇧R', on: store.armed === i, run: () => store.toggleArm(i) },
-        { label: 'Bounce scene row to audio…', hint: '⌘B', run: () => store.openBounce(i, r, 'scene') },
+        { label: 'Record a take here…', live: true, run: store.take ? undefined : () => store.openRecord({ track: i, slot: r }) },
+        { label: store.armed === i ? 'Disarm recording' : 'Arm for recording', hint: '⇧R', live: true, on: store.armed === i, run: () => store.toggleArm(i) },
+        { label: 'Bounce scene row to audio…', hint: '⌘B', live: true, run: () => store.openBounce(i, r, 'scene') },
       ]);
       return;
     }
     const bars = clipBars(clip);
     openMenu(store, e, `clip · ${clip.name} · ${t.name}`, [
-      { label: store.tracks[i]?.slot === r && store.playing ? 'Stop' : 'Launch', hint: 'ENTER', run: () => store.launch(i, r) },
+      { label: store.tracks[i]?.slot === r && store.playing ? 'Stop' : 'Launch', hint: 'ENTER', live: true, run: () => store.launch(i, r) },
       { label: 'Edit', hint: 'dbl-click', run: () => store.openEditor() },
       { label: 'Rename', run: () => (renaming = { kind: 'clip', i, r }) },
       SEP,
@@ -85,8 +86,8 @@
       { label: 'Length', row: [1, 2, 4, 8, 16, 32, 64].map((b) => ({ label: `${b}`, title: `${b} bar${b > 1 ? 's' : ''}`, on: bars === b, run: () => store.setClipBarsAt(i, r, b) })) },
       { label: 'Place on timeline at the cue', run: () => store.placeClip(i, r, store.cue) },
       SEP,
-      { label: 'Bounce to audio…', hint: '⌘B', run: () => store.openBounce(i, r, 'clip') },
-      { label: store.armed === i ? 'Disarm recording' : 'Arm for recording', hint: '⇧R', on: store.armed === i, run: () => store.toggleArm(i) },
+      { label: 'Bounce to audio…', hint: '⌘B', live: true, run: () => store.openBounce(i, r, 'clip') },
+      { label: store.armed === i ? 'Disarm recording' : 'Arm for recording', hint: '⇧R', live: true, on: store.armed === i, run: () => store.toggleArm(i) },
       SEP,
       { label: 'Delete', hint: 'BKSP', danger: true, run: () => store.setClip(i, r, null) },
     ]);
@@ -110,7 +111,7 @@
     select(store.track, r);
     const empty = store.project.tracks.every((t) => !t.slots[r]);
     openMenu(store, e, `scene · ${sceneName(r)}`, [
-      { label: 'Launch', hint: '⇧ENTER', run: empty ? undefined : () => store.launchScene(r) },
+      { label: 'Launch', hint: '⇧ENTER', live: true, run: empty ? undefined : () => store.launchScene(r) },
       { label: 'Rename', hint: 'dbl-click', run: () => (renaming = { kind: 'scene', i: r }) },
       SEP,
       { label: 'Duplicate scene', hint: '⌥-drag', run: empty ? undefined : () => store.duplicateScene(r) },
@@ -241,8 +242,8 @@
       {#each store.project.tracks as t, i (t.id)}
         {@const clip = t.slots[r]}
         {@const tv = store.tracks[i]}
-        {@const playing = tv?.slot === r && store.playing}
-        {@const queued = tv?.queued === r}
+        {@const playing = !store.liveRender && tv?.slot === r && store.playing}
+        {@const queued = !store.liveRender && tv?.queued === r}
         {#if t.group}
           <div class="cell none" aria-hidden="true"></div>
         {:else if renaming?.kind === 'clip' && renaming.i === i && renaming.r === r && clip}
@@ -250,7 +251,7 @@
         {:else}
         {@const taking = store.take?.track === i && store.take.slot === r}
         <button class="cell" class:filled={!!clip} class:playing class:queued class:taking class:filedrop={fileOver === `${i}:${r}`} class:cursor={store.track === i && store.scene === r}
-          style:--c={t.color}
+          style:--c={t.color} data-live-editable {...liveControl(store, undefined, !!clip || takes(i))}
           aria-label={clip ? `${t.name} ${clip.name}${playing ? ' playing' : ''}` : `${t.name} empty slot ${r + 1}`}
           data-drop-cell="{i}:{r}" data-audio-clip={clip?.audio ? '' : undefined} data-take-cell={taking ? store.take?.phase : undefined}
           ondragover={(e) => { if (carriesFiles(e)) { e.preventDefault(); e.stopPropagation(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; fileOver = `${i}:${r}`; } }}
@@ -271,18 +272,18 @@
       {#if renaming?.kind === 'scene' && renaming.i === r}
         {@render renamer(scene.name)}
       {:else}
-        <button class="scene" class:cursor={store.scene === r} title="Launch scene · double-click to rename · drag to move · ⌥-drag to copy"
+        <button class="scene" class:cursor={store.scene === r} data-live-editable {...liveControl(store, 'Launch scene · double-click to rename · drag to move · ⌥-drag to copy')}
           data-drop-scene={r} data-menu onpointerdown={(e) => sceneDrag(e, r)} oncontextmenu={(e) => sceneMenu(e, r)}
-          onclick={() => { if (dragJustEnded()) return; select(store.track, r); store.launchScene(r); }} ondblclick={() => (renaming = { kind: 'scene', i: r })}>
+          onclick={() => { if (dragJustEnded()) return; select(store.track, r); if (!store.liveRender) store.launchScene(r); }} ondblclick={() => (renaming = { kind: 'scene', i: r })}>
           <span class="stri"></span><span class="sn">{scene.name}</span>
           {#if scene.follow}<span class="fb" data-follow-badge={r} title={`follow: after ${scene.follow.bars} bar${scene.follow.bars === 1 ? '' : 's'}, ${scene.follow.action}${scene.follow.chance !== undefined ? ` (${Math.round(scene.follow.chance * 100)}%)` : ''}`}>{followBadge(scene.follow)}</span>{/if}
         </button>
       {/if}
     {/each}
     {#each store.project.tracks as t, i (t.id)}
-      <button class="stop" aria-label={`Stop ${t.name}`} title={`Stop ${t.name}`} onclick={() => store.stopTrack(i)}><span></span></button>
+      <button class="stop" aria-label={`Stop ${t.name}`} {...liveControl(store, `Stop ${t.name}`)} onclick={() => store.stopTrack(i)}><span></span></button>
     {/each}
-    <button class="stopall" onclick={() => store.stopAll()}>■ STOP ALL</button>
+    <button class="stopall" {...liveControl(store)} onclick={() => store.stopAll()}>■ STOP ALL</button>
   </div>
 
   <div class="mixrow">
@@ -360,6 +361,8 @@
   .fb { flex-shrink: 0; margin-left: auto; padding: 0 3px; border: 1px solid var(--yellow); border-radius: 2px; color: var(--yellow); font: 800 9px/12px var(--mono); }
   .scene.cursor { box-shadow: inset 0 0 0 1px var(--text); }
   .stri { width: 0; height: 0; border-left: 6px solid var(--text); border-top: 4px solid transparent; border-bottom: 4px solid transparent; flex-shrink: 0; }
+  /* The launch action is unavailable. The names and selection stay legible for editing. */
+  .cell[data-live-blocked] .tri, .scene[data-live-blocked] .stri { border-left-color: var(--muted); opacity: 0.4; cursor: not-allowed; }
   .stop { border: 0; border-radius: 2px; background: var(--cell); display: flex; align-items: center; justify-content: center; }
   .stop span { width: 7px; height: 7px; background: #5A5A66; }
   .stop:hover span { background: var(--text); }

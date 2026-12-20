@@ -4,6 +4,7 @@
  * file has the same length and starts at the same moment.
  */
 import { RETURN_A, busesLive, compileTempo, frameAt, returnsOf, sceneLengthTicks, songEnd, songFrame } from '@wubl/engine';
+import { RENDER_REASON } from './live-render.ts';
 import { downloadBlob } from './persist.ts';
 import { fileName } from './library.ts';
 import type { Store } from './state.svelte.ts';
@@ -97,7 +98,7 @@ export function fileList(store: Store, o: ExportOptions): { name: string; track?
 export async function render(store: Store, o: ExportOptions, hooks: ExportHooks = {}): Promise<ExportFile[]> {
   const job = plan(store, o.what);
   if (typeof job === 'string') throw new Error(job);
-  if (store.studio.exporting || store.exportProgress !== null) throw new Error('busy rendering');
+  if (store.liveRender || store.exportProgress !== null) throw new Error(RENDER_REASON);
   const tail = Math.max(0, Math.min(10, o.tail));
   // Named now: the song may be edited while it renders.
   const list = fileList(store, o);
@@ -144,4 +145,17 @@ export async function exportAndDownload(store: Store, o: ExportOptions, hooks: E
   if (missing) store.flash(`exported without ${missing} ${missing === 1 ? 'module' : 'modules'}`);
   else store.flash(files.length === 1 ? `exported ${files[0]!.name}` : `exported ${files.length} files`);
   return files;
+}
+
+/** Direct scene export (no dialog), also used by the agent. */
+export async function exportScenes(store: Store, mode: 'song' | 'scene' | 'timeline' | 'scenes'): Promise<Blob | null> {
+  if (store.renderBlocks()) return null;
+  const job = plan(store, mode);
+  if (typeof job === 'string') return null;
+  store.exportProgress = 0;
+  try {
+    return await store.studio.exportWav(job, 2, (x) => { store.exportProgress = x; });
+  } finally {
+    store.exportProgress = null;
+  }
 }

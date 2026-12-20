@@ -5,6 +5,7 @@
 import type { Store } from '../state.svelte.ts';
 import { MAX_CHAIN, intIn, numIn, obj, ToolError, type AgentTool } from './args.ts';
 import { dryRunner } from './dry-run.ts';
+import { checkLiveAction } from './live-tools.ts';
 import { CHAIN_ARG, chain0, moduleIn } from './routing.ts';
 
 /** Tools a batch may not hold: ones that run unshipped code (the musician's yes), move history, or swap the project. */
@@ -79,6 +80,7 @@ export const BATCH_TOOLS: readonly AgentTool[] = [
         let result: unknown;
         try {
           const input = resolveRefs(op.input ?? {}, results) as Record<string, unknown>;
+          if (!check) checkLiveAction(store, tool.name, input);
           result = await (check ? check(tool, input) : tool.run(store, input));
         } catch (e) {
           throw new ToolError(`${where} failed, so nothing in the batch was changed: ${e instanceof Error ? e.message : String(e)}`);

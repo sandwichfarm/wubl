@@ -80,6 +80,7 @@ class ExportJobs {
 
   start(store: Store, options: ExportOptions): Promise<void> {
     if (this.active) { this.open = true; return this.run; }
+    if (store.renderBlocks()) return Promise.resolve();
     this.run = this.go(store, options);
     return this.run;
   }

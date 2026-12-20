@@ -1,5 +1,6 @@
 <script lang="ts">
   // EARS: what the last render measured (the agent's or the musician's), in numbers and bars a person can read.
+  import { liveControl } from './live-control.ts';
   import { widthStory } from '../analysis/audio.ts';
   import { contextOf, normalizeBrief, normalizeTargets } from '@wubl/engine';
   import type { Store } from '../state.svelte.ts';
@@ -43,7 +44,7 @@
   <div class="bar">
     <span class="t">{s ? s.label.toUpperCase() : 'NOTHING RENDERED YET'}</span>
     {#if s}<span class="m">{s.seconds}s · rendered in {s.renderMs} ms</span>{/if}
-    <button disabled={busy} onclick={go} data-ears-render>{busy ? 'RENDERING…' : 'RENDER'}</button>
+    <button {...liveControl(store)} disabled={busy && !store.liveRender} onclick={go} data-ears-render>{busy ? 'RENDERING…' : 'RENDER'}</button>
   </div>
   {#if error}<p class="err">{error}</p>{/if}
   {#if s}

@@ -4,6 +4,7 @@ import { editHandle } from '../edit-session.ts';
 import type { Store } from '../state.svelte.ts';
 import { bindProject, ToolError, type AgentTool } from './args.ts';
 import { guardViolation } from './guard.ts';
+import { startsRender } from './live-tools.ts';
 import { bindReturns } from './routing.ts';
 
 /** A checked freeze belongs to this draft, even if a later operation reorders tracks. */
@@ -21,10 +22,8 @@ const externalActions: Record<string, readonly string[]> = {
 };
 
 function checkOperation(name: string, input: Record<string, unknown>) {
-  const renders = name === 'export_stems' || (name === 'track' && input.action === 'bounce')
-    || (name === 'objective' && ['start', 'iterate'].includes(String(input.action)))
-    || (name === 'sound' && input.action === 'compare' && (input.range !== undefined || input.track !== undefined));
-  if (renders) refuseRender();
+  const checkedOnly = name === 'track' && input.action === 'freeze';
+  if (!checkedOnly && startsRender(name, input)) refuseRender();
   const writesLayout = name === 'layout' && (input.save !== undefined || input.delete !== undefined);
   const runsTeam = name === 'delegate' && input.action !== 'team';
   const playsSound = name === 'sound' && input.action === 'preview' && input.play === true;

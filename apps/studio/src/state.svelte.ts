@@ -1,5 +1,6 @@
 import { meterBar, meterMap, normalizeMeter, sceneBarTicks, sceneLengthTicks, validMeter, type MeterPoint } from '@wubl/engine';
-import { plan as exportPlan } from './export.ts';
+import { exportScenes } from './export.ts';
+import { RENDER_REASON, soundChanged, watchRender } from './live-render.ts';
 import { allChains, BUS_FX, MASTER_CHAIN, RETURN_A, RINGS, chainEffects, chainInstrument, chainName, editModule, findModule, isBus, isReturn, returnsOf, withChainEffects, withSend, type Bus, type Send, emptyArrangement, emptyClip, hasRegions, LIVE, newId, resolveSidechains, sidechainChoices, type SidechainSource, newRegion, placeRegion, PPQ, recordNote, regionEnd, SCENES, TICKS_PER_BAR, TICKS_PER_STEP, type Arrangement, type AutoPoint, type Clip, type DeviceRef, type Loop, type Note, type Project, type Region, type SceneFollow, type Source, type Take, type Track, TRACK_FX, sendParam, mixDevice, outputOf, outputChoices, isTrackChain, MAX_SAMPLE_FRAMES, MAX_TRACKS } from '@wubl/engine';
 import type { OutputInfo } from './audio/output.ts';
 import { midiMap } from './midi-map.ts';
@@ -187,6 +188,9 @@ export class Store {
   playing = $state(false);
   /** Started by a clip launch: only GROOVE clips sound and the song is parked at the cue (see `joinSong`). */
   grooveOnly = $state(false);
+  liveRender = $state(false);
+  renderPercent = $state(0);
+  renderEdited = $state(false);
   exportProgress = $state<number | null>(null);
   /** Live input (for sidechains): off until armed by a click, which asks for the microphone. */
   live = $state<LiveState>('off');
@@ -246,9 +250,10 @@ export class Store {
   /** Clip id → 'rendering' while its stretch renders, or why it failed. Absent: idle. */
   stretching = $state.raw<Record<string, string>>({});
   /** The BOUNCE TO AUDIO dialog: what it opened on (⌘B, right-click › Bounce to audio…), or null when closed. */
-  bounceDialog = $state.raw<{ what: 'clip' | 'scene' | 'loop'; track: number; slot: number } | null>(null);
+  bounceDialog = $state.raw<{ hidden?: boolean; what: 'clip' | 'scene' | 'loop'; track: number; slot: number } | null>(null);
   /** Open the BOUNCE TO AUDIO dialog on a clip (default: the selection), or on its scene row / the loop. */
   openBounce(track = this.track, slot = this.scene, what?: 'clip' | 'scene' | 'loop'): void {
+    if (this.renderBlocks()) return;
     this.bounceDialog = { what: what ?? (this.project.tracks[track]?.slots[slot] ? 'clip' : 'scene'), track, slot };
   }
 
@@ -293,6 +298,7 @@ export class Store {
   constructor(project: Project, frames: HTMLElement) {
     this.project = project;
     this.studio = new Studio(project, frames);
+    watchRender(this);
     this.push = new PushConnection(this, BUNDLED_DEVICES, view => { this.pushView = view; });
     this.audioWork = new AudioWork(this);
     this.sound = new SoundWork(this);
@@ -718,7 +724,7 @@ export class Store {
   }
 
   /** ↩: every track a GROOVE launch took over plays its timeline again (or one track). */
-  backToTimeline(track?: number): void { void this.studio.resume(); this.studio.scheduler.backToTimeline(track); }
+  backToTimeline(track?: number): void { if (this.renderBlocks()) return; void this.studio.resume(); this.studio.scheduler.backToTimeline(track); }
 
   /** Groove-only: bring the song in from the cue on the next launch quantum, under the clips playing. */
   joinSong(): void { if (this.renderBlocks()) return; void this.studio.resume(); this.studio.scheduler.joinSong(); }
@@ -728,7 +734,7 @@ export class Store {
   /** Keep the scheduler's record arm in step with ●, and write what it recorded into the timeline. */
   private syncRecording(): void {
     const s = this.studio.scheduler;
-    if (this.studio.exporting) return;
+    if (this.liveRender) return;
     if (s.recording !== this.rec) s.setRecording(this.rec);
     const { takes, marks } = s.drainTakes();
     if (takes.length || marks.length) {
@@ -823,6 +829,7 @@ export class Store {
 
   private apply(next: Project, devices: boolean): void {
     const prev = this.project;
+    if (this.liveRender && !this.renderEdited) this.renderEdited = soundChanged(prev, next);
     this.project = next;
     if (prev) this.followReorder(prev, next);
     this.studio.setProject(next);
@@ -1610,11 +1617,12 @@ export class Store {
       sidechain = this.project.tracks[from]!.id;
     }
     if (inst.sidechain === sidechain) return true;
+    if (from === LIVE && this.live !== 'on' && this.renderBlocks()) return false;
     this.editRef(inst.id, (d) => {
       const { sidechain: _old, ...rest } = d;
       return sidechain === undefined ? rest : { ...rest, sidechain };
     });
-    if (from === LIVE) void this.armLive();
+    if (from === LIVE && this.live !== 'on') void this.armLive();
     return true;
   }
 
@@ -1625,7 +1633,7 @@ export class Store {
   sidechainChoices(track: number): boolean[] { return sidechainChoices(this.project, track); }
 
   /** Arm the live input (a click: it asks for the microphone). */
-  armLive(): Promise<boolean> { return this.studio.enableLive(); }
+  armLive(): Promise<boolean> { return this.renderBlocks() ? Promise.resolve(false) : this.studio.enableLive(); }
   disarmLive(): void { this.studio.disableLive(); }
 
   paramValue(ref: DeviceRef, spec: ParamSpec): number { return ref.params[spec.id] ?? spec.default; }
@@ -1765,7 +1773,7 @@ export class Store {
     if (t.frozen) return `${t.name} is already frozen`;
     if (!t.instrument) return `${t.name} has no instrument to freeze`;
     if (!(this.arrangement.lanes[i]?.length)) return `${t.name} has nothing on the timeline to freeze`;
-    if (this.studio.exporting || this.freezing) return 'busy rendering';
+    if (this.liveRender || this.freezing) return RENDER_REASON;
     return null;
   }
 
@@ -2053,9 +2061,9 @@ export class Store {
   }
 
   /** The modules are busy rendering (an export, a bounce, a freeze), so nothing plays until it ends: say so. Editing goes on. */
-  private renderBlocks(): boolean {
-    if (!this.studio.exporting) return false;
-    this.flash('rendering: playback is back when it ends');
+  renderBlocks(): boolean {
+    if (!this.liveRender) return false;
+    this.flash(RENDER_REASON);
     return true;
   }
 
@@ -2082,8 +2090,8 @@ export class Store {
     else this.studio.scheduler.launch(track, slot);
   }
 
-  stopTrack(track: number): void { if (this.take?.track === track) void this.stopTake(); this.studio.scheduler.launch(track, null); }
-  stopAll(): void { if (this.take) void this.stopTake(); for (let i = 0; i < this.project.tracks.length; i++) this.studio.scheduler.launch(i, null); }
+  stopTrack(track: number): void { if (this.renderBlocks()) return; if (this.take?.track === track) void this.stopTake(); this.studio.scheduler.launch(track, null); }
+  stopAll(): void { if (this.renderBlocks()) return; if (this.take) void this.stopTake(); for (let i = 0; i < this.project.tracks.length; i++) this.studio.scheduler.launch(i, null); }
 
   launchScene(row: number): void { if (this.renderBlocks()) return; void this.studio.resume(); this.audioOffNote(); this.studio.scheduler.launchScene(row); }
 
@@ -2121,6 +2129,7 @@ export class Store {
       if (!this.project.tracks.some((t) => t.instrument?.sidechain === LIVE)) this.disarmLive();
       return;
     }
+    if (this.renderBlocks()) return;
     this.armed = Math.max(0, Math.min(this.project.tracks.length - 1, track));
     void this.armLive();
   }
@@ -2148,7 +2157,7 @@ export class Store {
     if (target) this.recordSetup = { ...this.recordSetup, track: target.track, slot: target.slot };
     if (this.layout.centre.view !== 'record') this.setLayout((l) => ({ ...l, centre: { view: 'record' }, bottom: { ...l.bottom, max: false } }));
     this.focus = 'centre';
-    if (this.live === 'off' || this.live === 'denied') void this.armLive();
+    if (!this.liveRender && (this.live === 'off' || this.live === 'denied')) void this.armLive();
   }
 
   /** Leaving RECORD: let the microphone go unless a track is armed, a take records or a sidechain listens. */
@@ -2211,12 +2220,13 @@ export class Store {
 
   /** MIDI can arm and launch within one browser frame. Apply the arm before the launch. */
   setRecording(on: boolean): void {
+    if (this.renderBlocks()) return;
     this.rec = on;
-    if (!this.studio.exporting) this.studio.scheduler.setRecording(on);
+    this.studio.scheduler.setRecording(on);
   }
 
   noteOn(note: number, vel = this.velocity, frame = this.audibleFrame(), auditionSlot?: number): void {
-    if (this.studio.exporting) return; // it would sound once the render ends
+    if (this.renderBlocks()) return;
     void this.studio.resume();
     this.studio.scheduler.live(this.track, { kind: 'on', note, vel }, auditionSlot);
     if (this.rec && this.studio.scheduler.playing) {
@@ -2260,14 +2270,7 @@ export class Store {
    * `timeline` / `scenes` force one; `scene`: the selected scene, looped.
    */
   async exportScenes(mode: 'song' | 'scene' | 'timeline' | 'scenes'): Promise<Blob | null> {
-    const job = exportPlan(this, mode);
-    if (typeof job === 'string') return null;
-    this.exportProgress = 0;
-    try {
-      return await this.studio.exportWav(job, 2, (x) => { this.exportProgress = x; });
-    } finally {
-      this.exportProgress = null;
-    }
+    return exportScenes(this, mode);
   }
 }
 

@@ -1,6 +1,6 @@
 import type { Store } from './state.svelte.ts';
 
-type Host = Pick<Store, 'project' | 'projectEpoch' | 'track' | 'noteOn' | 'noteOff'>;
+type Host = Pick<Store, 'project' | 'projectEpoch' | 'track' | 'noteOn' | 'noteOff' | 'renderBlocks'>;
 
 /** A Push track change can happen between any other controller's press and
  * release. Follow the original track through reorders, but never into a new song. */
@@ -11,7 +11,7 @@ export class HeldNotes<Key> {
   press(key: Key, note: number, velocity?: number, frame?: number): void {
     this.release(key, frame);
     const track = this.host.project.tracks[this.host.track];
-    if (!track) return;
+    if (!track || this.host.renderBlocks()) return;
     this.held.set(key, { note, track: track.id, epoch: this.host.projectEpoch });
     this.host.noteOn(note, velocity, frame);
   }

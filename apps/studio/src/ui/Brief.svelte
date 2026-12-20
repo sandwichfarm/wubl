@@ -1,6 +1,7 @@
 <script lang="ts">
   // BRIEF: the project's creative context, where musician and agent meet. The brief, sections, roles, locks (the
   // musician's to set), notes and decisions with their reasons, and saved variants to restore.
+  import { liveControl } from './live-control.ts';
   import { contextOf, LOCK_WORDS, normalizeBrief, normalizeTargets, TICKS_PER_BAR, withoutContext, type TargetKey, type Targets } from '@wubl/engine';
   import type { Store } from '../state.svelte.ts';
   import { projectDiff } from '../agent/tools-context.ts';
@@ -172,7 +173,7 @@
       {#if o.status === 'open'}
         <div class="orow">
           <input placeholder="what you changed" bind:value={itNote} onkeydown={(e) => e.stopPropagation()} />
-          <button disabled={busyObj || !itNote.trim() || o.iterations.length >= o.max_iterations} onclick={() => objective({ action: 'iterate', note: itNote }).then(() => (itNote = ''))}>{busyObj ? 'LISTENING…' : 'ITERATE'}</button>
+          <button {...liveControl(store)} disabled={!store.liveRender && (busyObj || !itNote.trim() || o.iterations.length >= o.max_iterations)} onclick={() => objective({ action: 'iterate', note: itNote }).then(() => (itNote = ''))}>{busyObj ? 'LISTENING…' : 'ITERATE'}</button>
         </div>
         <div class="orow">
           <button disabled={busyObj} onclick={() => objective({ action: 'finish', choose: 'baseline', reason: 'chosen by the musician' })}>KEEP BASE</button>
@@ -189,7 +190,7 @@
       <input placeholder="preserve: main melody, bass character" bind:value={preserve} onkeydown={(e) => e.stopPropagation()} />
       <div class="orow">
         <select bind:value={section}><option value="">default range</option>{#each c.sections ?? [] as s (s.id)}<option value={s.name}>{s.name}</option>{/each}</select>
-        <button disabled={busyObj || !goal.trim() || !evaluate.trim()} onclick={() => objective({ action: 'start', goal, evaluate: list(evaluate), preserve: list(preserve), ...(section ? { range: { section } } : {}) }).then(() => { if (!objErr) goal = evaluate = preserve = ''; })}>{busyObj ? 'LISTENING…' : 'START'}</button>
+        <button {...liveControl(store)} disabled={!store.liveRender && (busyObj || !goal.trim() || !evaluate.trim())} onclick={() => objective({ action: 'start', goal, evaluate: list(evaluate), preserve: list(preserve), ...(section ? { range: { section } } : {}) }).then(() => { if (!objErr) goal = evaluate = preserve = ''; })}>{busyObj ? 'LISTENING…' : 'START'}</button>
       </div>
     </div>
   {/if}

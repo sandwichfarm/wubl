@@ -9,6 +9,7 @@
   import { fileList, loopRange, plan, seconds, stemTracks, TAILS, wavBytes, type ExportAs, type ExportWhat } from '../export.ts';
   import { exportJobs } from '../export-job.svelte.ts';
   import { clock } from '../audio/render-watch.ts';
+  import { liveControl } from './live-control.ts';
 
   let { store }: { store: Store } = $props();
 
@@ -35,7 +36,7 @@
   const length = $derived(typeof todo === 'string' ? 0 : seconds(store, todo, tail));
   const startBar = $derived(what === 'loop' ? Math.floor(store.meter.bar(loopRange(store)?.startTick ?? 0)) : 1);
   /** Why EXPORT can't go, in a few words. */
-  const blocked = $derived(typeof todo === 'string' ? todo : store.take ? 'stop the take first' : store.exportProgress !== null ? 'another render is running' : stems && !picked.length ? 'tick at least one track' : '');
+  const blocked = $derived(typeof todo === 'string' ? todo : store.take ? 'stop the take first' : stems && !picked.length ? 'tick at least one track' : '');
 
   const mb = (n: number) => `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB`;
 
@@ -89,10 +90,10 @@
         {#if held && canRetry}<button class="btn" disabled={job.stopping} title="Restart that module and render again from the beginning" onclick={() => void exportJobs.retry(store)} data-export-retry>START OVER</button>{/if}
         <span class="dim note" title="The file has the song as it was when the export started. Changes you make meanwhile are kept, and heard once it ends.">You can keep editing · no playback until it ends</span>
       {:else}
-        {#if canRetry && (job.stage === 'failed' || lacking.length)}<button class="light" onclick={() => void exportJobs.retry(store)} data-export-retry>RETRY</button>{/if}
-        {#if canRetry && job.failedModuleId}<button class="btn" title="The file will lack that module's sound" onclick={() => void exportJobs.retry(store, true)} data-export-without>EXPORT WITHOUT IT</button>{/if}
+        {#if canRetry && (job.stage === 'failed' || lacking.length)}<button class="light" {...liveControl(store)} onclick={() => void exportJobs.retry(store)} data-export-retry>RETRY</button>{/if}
+        {#if canRetry && job.failedModuleId}<button class="btn" {...liveControl(store, "The file will lack that module's sound")} onclick={() => void exportJobs.retry(store, true)} data-export-without>EXPORT WITHOUT IT</button>{/if}
         <button class={job.stage === 'failed' || lacking.length ? 'btn' : 'light'} onclick={() => exportJobs.hide()} data-export-close>CLOSE</button>
-        <button class="btn" onclick={() => exportJobs.again()} data-export-again>{job.stage === 'failed' ? 'OPTIONS' : 'EXPORT ANOTHER'}</button>
+        <button class="btn" {...liveControl(store)} onclick={() => exportJobs.again()} data-export-again>{job.stage === 'failed' ? 'OPTIONS' : 'EXPORT ANOTHER'}</button>
       {/if}
     </div>
   {:else}
@@ -138,7 +139,7 @@
       </div>
       <div class="acts2">
         {#if blocked}<span class="dim" data-export-blocked>{blocked}</span>{/if}
-        <button class="go" disabled={!!blocked} onclick={go} data-export-go>EXPORT {files.length === 1 ? '1 FILE' : `${files.length} FILES`}</button>
+        <button class="go" {...liveControl(store)} disabled={!!blocked} onclick={go} data-export-go>EXPORT {files.length === 1 ? '1 FILE' : `${files.length} FILES`}</button>
         <button class="btn" onclick={() => exportJobs.hide()}>CLOSE</button>
       </div>
     </div>

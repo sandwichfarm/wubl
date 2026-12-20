@@ -16,7 +16,7 @@ interface Knob {
   reset?(): void;
   lane?: { track: number; device: string; param: string; value: number };
 }
-type Action = { label: string; selected?: boolean; press(mute: boolean): void };
+type Action = { label: string; live?: boolean; selected?: boolean; press(mute: boolean): void };
 type Panel = { title: string; knobs: (Knob | undefined)[]; buttons: (Action | undefined)[] };
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 const db = (v: number) => v <= -70 ? '-inf' : v.toFixed(1) + 'dB';
@@ -270,8 +270,8 @@ export class PushControls {
       midi ? { label: 'Octave -', press: () => s.transpose(-12) } : undefined,
       midi ? { label: 'Octave +', press: () => s.transpose(12) } : undefined,
       { label: 'Loop', selected: s.project.arrangement?.loop.on, press: () => { s.toggleLoop(); timeline(); } },
-      { label: 'Back', press: () => { s.backToTimeline(); timeline(); } },
-      s.grooveOnly ? { label: '+ Song', press: () => s.joinSong() } : undefined,
+      { label: 'Back', live: true, press: () => { s.backToTimeline(); timeline(); } },
+      s.grooveOnly ? { label: '+ Song', live: true, press: () => s.joinSong() } : undefined,
       s.selectedTrack.slots[s.scene] ? place(false) : undefined, place(true),
     ];
   }
@@ -314,7 +314,7 @@ export class PushControls {
       const buttons = filled(i => {
         const t = s.project.tracks[start + i], clip = t?.slots[s.scene];
         if (!clip || t?.group) return;
-        return { label: clip.name, selected: s.playing && s.tracks[start + i]?.slot === s.scene,
+        return { label: clip.name, live: true, selected: s.playing && s.tracks[start + i]?.slot === s.scene,
           press: () => s.launch(start + i, s.scene) };
       });
       const title = 'SCENE ' + (s.scene + 1) + ' ' + (s.project.scenes[s.scene]?.name ?? '');
@@ -381,7 +381,7 @@ export class PushControls {
       return;
     }
     const action = this.panel(start, shift).buttons[slot];
-    if (!action) return;
+    if (!action || (action.live && this.store.renderBlocks())) return;
     action.press(mute);
     this.closeBrowser();
   }
@@ -439,8 +439,7 @@ export class PushControls {
 
   release(): void { this.touched = null; this.closeBrowser(); this.closeSlice(); }
 
-  draw(frame: PushFrame, start: number, shift: boolean, stateButtons: boolean): string {
-    const panel = this.panel(start, shift);
+  private drawBank(frame: PushFrame, panel: Panel, stateButtons: boolean): void {
     for (let i = 0; i < 8; i++) {
       const k = panel.knobs[i], action = panel.buttons[i];
       if (k) {
@@ -449,10 +448,16 @@ export class PushControls {
         frame.encoderPositions[i] = k.position === null ? null : clamp(k.position, 0, 1);
       }
       if (!stateButtons && action) {
+        if (action.live) frame.liveButtons.push(CC.upper + i);
         frame.buttonLabels[CC.upper + i] = action.label;
         frame.buttons[CC.upper + i] = action.selected ? 'white' : 'cyan';
       }
     }
+  }
+
+  draw(frame: PushFrame, start: number, shift: boolean, stateButtons: boolean): string {
+    const panel = this.panel(start, shift);
+    this.drawBank(frame, panel, stateButtons);
     const b = frame.buttons;
     b[CC.mix] = this.mode === 'mix' ? 'white' : 'dim';
     b[CC.volume] = this.mode === 'mix' && this.mix === 0 ? 'white' : 'dim';
