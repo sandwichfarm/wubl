@@ -214,6 +214,7 @@ Per-note values live in the project as `Note.fx`. The shell side has three more 
 ## 5. Timing model
 
 - The AudioWorklet or Rust output callback owns the sample clock. A structural mix edit stamps the first block of the new plan. Already buffered audio keeps its old direct or bus assignment until that frame. Fader-only moves remain immediate.
+- A track index can change owners between a render request and its reply. The router binds each stage to the session that received the request. Before moving or closing devices, it removes superseded requests together, then releases their dependent sidechains and bus sums with silence for just those inputs. A moved group or return cannot use the ring reassigned to its replacement. The diagnostic `cancelledChains` counts these interruptions. The governor still checks surviving chains for stalls, counts incomplete timing observations under `retiredMeasurements` and excludes them from its percentiles. Mixer gaps, worker faults and callback overruns keep their own counters.
 - Musical time → sample frames uses a fixed-point accumulator (zero drift over hours).
 - Every event carries an absolute sample frame. The worklet plays block `t0` at frame `t0`.
 - A late block is replaced with silence, counted, and shown as **Starved**. A device that misses `k` blocks is marked **Stopped** and its track muted; the song continues.

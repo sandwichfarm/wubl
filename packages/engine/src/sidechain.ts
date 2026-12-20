@@ -76,8 +76,8 @@ export class SidechainRouter {
   /** Avoid building a key on the common path with no sidechain subscribers. */
   wants(track: number, t0: number): boolean { return this.waiting.size > 0 && this.waiting.has(`${track}:${t0}`); }
 
-  /** The block arrived. Waiters get the same array: treat it as read-only. */
-  deliver(track: number, t0: number, pcm: Float32Array): void { this.settle(`${track}:${t0}`, pcm); }
+  /** Waiters share a read-only block. Null releases just one abandoned input with silence. */
+  deliver(track: number, t0: number, pcm: Float32Array | null): void { this.settle(`${track}:${t0}`, pcm); }
 
   /** Every block of `track` that is waited on will never come (its device stopped). */
   failTrack(track: number): void {

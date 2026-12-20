@@ -90,6 +90,9 @@ export interface ChainJob {
   readonly fxEvents: DeviceEvent[][];
   readonly effects: readonly DeviceRef[];
   stage: number;
+  /** A track number can be reassigned before this particular processor replies. */
+  owner?: Session;
+  waitingForSource?: boolean;
   /** Routing and delay on dispatch, even if a different plan owns the following block. */
   readonly direct: boolean;
   readonly lat: MixLatency;

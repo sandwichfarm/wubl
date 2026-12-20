@@ -10,7 +10,7 @@ interface TestSession {
   slowSince: number | null; handle: { instanceId: string };
 }
 interface TestReply { ms: (number | null)[]; pcm?: Float32Array; error?: string; stage?: number }
-interface TestJob { track: number; t0: number; frames: number; bpm: number; playing: boolean; direct: boolean; fxEvents: unknown[][]; lat: { out: number[] }; effects?: { id: string; kind?: string; bypass?: boolean }[]; stage?: number }
+interface TestJob { owner?: TestSession; track: number; t0: number; frames: number; bpm: number; playing: boolean; direct: boolean; fxEvents: unknown[][]; lat: { out: number[] }; effects?: { id: string; kind?: string; bypass?: boolean }[]; stage?: number }
 interface StudioHarness {
   audio: { native?: boolean; running?: boolean; start?: (receive: (message: unknown) => void) => Promise<void>; send?: (message: unknown) => void };
   sinkWorker: boolean; dsp?: undefined; pushGains: () => void;
@@ -44,7 +44,7 @@ it('does not credit stale or duplicate blocks toward a later outstanding render'
   studio.onBlock(s, block);
   expect(s.outstanding).toBe(1);
   expect(s.blocks).toBe(0);
-  studio.jobs.set(512 * RINGS, {track:0,t0:512,frames:512,bpm:120,playing:false,direct:false,fxEvents:[],lat:{out:[]},stage:0,effects:[]});
+  studio.jobs.set(512 * RINGS, {owner:s,track:0,t0:512,frames:512,bpm:120,playing:false,direct:false,fxEvents:[],lat:{out:[]},stage:0,effects:[]});
   studio.onBlock(s, block);
   expect(s.blocks).toBe(1);
   expect(s.outstanding).toBe(0);

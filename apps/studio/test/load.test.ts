@@ -168,6 +168,32 @@ describe('live performance governor', () => {
 });
 
 describe('governor clock and delivery recovery', () => {
+  it.each([true, false])('omits the partial sample and wakes pacing once (cancel first %s)', first => {
+    const g = new LoadGovernor(48000, 512, 8);
+    g.afterDelivery = vi.fn();
+    g.begin(512, 0, 2);
+    if (first) g.retireChain(512, 10);
+    else g.delivered(512, 10);
+    expect(g.inFlightSince(0)).toBe(1);
+    expect(g.afterDelivery).not.toHaveBeenCalled();
+    if (first) g.delivered(512, 20);
+    else g.retireChain(512, 20);
+    g.retireChain(512, 25);
+    expect(g.afterDelivery).toHaveBeenCalledOnce();
+    expect(g.retiredMeasurements).toBe(1);
+    g.update(2000, standard, []);
+    expect(g.report).toMatchObject({stalled:false,replyP99:0,marginP5:0});
+  });
+
+  it('keeps pressure from a second ring that never arrived after an edit', () => {
+    const g = new LoadGovernor(48000, 512, 8);
+    g.begin(512, 10, 2);
+    g.retireChain(512, 20);
+    g.update(1510, { ...standard, xruns:3 }, []);
+    expect(g.report).toMatchObject({stalled:true,xruns:3});
+    expect(g.retiredMeasurements).toBe(0);
+  });
+
   it('discards only unresolved measurements when a stopped graph is replaced', () => {
     const g = new LoadGovernor(48000, 512, 8);
     g.clock(0, 0);

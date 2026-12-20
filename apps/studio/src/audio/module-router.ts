@@ -20,6 +20,7 @@ export abstract class ModuleRouter {
   protected abstract onBlock(session: Session, message: Record<string, unknown>): void;
   protected abstract chainDone(job: ChainJob, pcm: Float32Array): void;
   protected abstract stopDevice(session: Session, reason: string): void;
+  protected abstract retireChain(job: ChainJob): void;
   protected abstract readonly inputs: ReturnType<typeof resolveSidechains>;
   protected abstract readonly plan: MixPlan;
   abstract scheduler: Scheduler;
@@ -42,7 +43,7 @@ export abstract class ModuleRouter {
     return { runtime: this.host.runtimePlacement, sinkBlocks: this.sinkBlocks, directBlocks: this.directBlocks,
       sinkErrors: this.routedFailures, sinkWorkerFailures: this.host.sinkWorkerFailures,
       reconciledEvents: this.reconciledEvents, retiredMeasurements: this.governor.retiredMeasurements,
-      skippedBlocks: this.skippedBlocks, lostBlocks: this.lostBlocks };
+      skippedBlocks: this.skippedBlocks, lostBlocks: this.lostBlocks, cancelledChains: this.cancelledChains };
   }
   readonly devices = new Map<string, Session>();
   /** Instances whose frame is mounting right now; a second sync must not mount them again, but waits for it. */
@@ -51,6 +52,8 @@ export abstract class ModuleRouter {
   exporting = false;
   /** Blocks live playback could not dispatch (each is a gap, not a stop), and when the last error was logged. */
   lostBlocks = 0;
+  /** Individual chains cancelled by a project edit, separate from dispatch failures. */
+  protected cancelledChains = 0;
   /** Dispatch slots passed by the live audio clock before the scheduler could plan them. */
   skippedBlocks = 0;
   /** The processors available at the start of this render, fixed until it finishes. */
@@ -66,7 +69,7 @@ export abstract class ModuleRouter {
   private readonly liveInputBlock = new Float32Array(BLOCK * 2);
   protected incCount = 0;
   /** Per (bus chain, t0): the param events its effects get, and the block's transport. */
-  protected readonly busPlans = new Map<number, { readonly frames: number; readonly bpm: number; readonly playing: boolean; readonly fxEvents: DeviceEvent[][]; readonly effects: readonly DeviceRef[]; readonly lat: MixLatency; readonly direct: boolean }>();
+  protected readonly busPlans = new Map<number, { readonly id?: string; readonly frames: number; readonly bpm: number; readonly playing: boolean; readonly fxEvents: DeviceEvent[][]; readonly effects: readonly DeviceRef[]; readonly lat: MixLatency; readonly direct: boolean }>();
   protected readonly governor = new LoadGovernor(SAMPLE_RATE, BLOCK, globalThis.navigator?.hardwareConcurrency || 1);
 
   protected constructor(frameContainer: HTMLElement) {
@@ -119,9 +122,10 @@ export abstract class ModuleRouter {
   protected nextStage(job: ChainJob): Session | undefined {
     const { track, stage:from, effects } = job;
     for (let k = from + 1; k <= effects.length; k++) {
-      if (effects[k - 1]!.bypass) continue;
-      const s = this.devices.get(effects[k - 1]!.id);
-      if (s && s.info.track === track && s.info.slot === k && this.canRender(s)) return s;
+      const ref = effects[k - 1]!;
+      if (ref.bypass) continue;
+      const s = this.sessionAt(track, k);
+      if (s && s.info.instanceId === ref.id && s.info.kind === ref.kind && this.canRender(s)) return s;
       if (this.exporting) this.skip(effects[k - 1]!.id, effects[k - 1]!.kind, track, k, s);
     }
     return undefined;
@@ -153,6 +157,7 @@ export abstract class ModuleRouter {
     const { track } = job;
     if (!this.exporting && this.sinkWorker && this.routeChain(inst, t, job, events)) return;
     if (this.directOwners.size) this.drainMixerRoute(track, job.t0);
+    job.owner = inst;
     this.jobs.set(job.t0 * RINGS + track, job);
     const render = { t0: job.t0, frames: job.frames, events, bpm: job.bpm, playing: job.playing };
     // Sidechains go only to an instrument that declared one.
@@ -167,8 +172,11 @@ export abstract class ModuleRouter {
     }
     if (!insts[src.track]) { this.sendRender(inst, render); return; }
     // Same block, no added latency: render once the source track's chain output for t0 is in.
+    job.waitingForSource = true;
     this.sidechains.wait(src.track, job.t0, (pcm) => {
-      if (this.devices.get(inst.info.instanceId) !== inst || inst.info.status === 'stopped') return;
+      if (this.jobs.get(job.t0 * RINGS + track) !== job || inst.info.track !== track ||
+          this.sessionAt(track, 0) !== inst || inst.info.status === 'stopped') return;
+      job.waitingForSource = false;
       this.sendRender(inst, pcm ? { ...render, sidechain: pcm } : render);
     });
   }
@@ -208,6 +216,22 @@ export abstract class ModuleRouter {
       this.audio.send({ t: 'pcmClose', track: owner.track, token });
       this.drainingOwners.delete(token);
     }
+  }
+
+  /** Remove every superseded request before resolving any inputs. A source
+   * may release another moved track's sidechain or start a bus synchronously.
+   * Keep faulted chains visible to the watchdog and the pressure estimator. */
+  protected retireRequests(cancel: (s: Session) => boolean) {
+    if (this.exporting || !this.jobs.size) return;
+    const retired: ChainJob[] = [];
+    for (const [k, job] of this.jobs) {
+      const s = job.owner;
+      if (!s || s.info.status === 'stopped' || !cancel(s)) continue;
+      this.jobs.delete(k);
+      if (!job.waitingForSource) s.outstanding = Math.max(0, s.outstanding - 1);
+      retired.push(job);
+    }
+    for (const job of retired) this.retireChain(job);
   }
 
   protected releaseRoute(s: Session) {
@@ -252,7 +276,11 @@ export abstract class ModuleRouter {
       s.outstanding = Math.max(0, s.outstanding - 1);
       s.sinkOutstanding = Math.max(0, (s.sinkOutstanding ?? 0) - 1);
     }
-    if (this.exporting || this.audioRestarting || reply.error === 'cancelled') return;
+    if (this.exporting || this.audioRestarting) return;
+    if (reply.error === 'cancelled') {
+      if (!stages.some(s => s.info.status === 'stopped')) this.retireChain(job);
+      return;
+    }
     const bad = reply.error === 'invalid block reply' && reply.stage !== undefined ? stages[reply.stage] : undefined;
     this.failSink(job.track, token, bad);
     this.lostBlocks++;
@@ -317,6 +345,7 @@ export abstract class ModuleRouter {
 
   /** Shaped slots retain the dry input until the wet block returns. */
   protected sendStage(s: Session, job: ChainJob, input: Float32Array): void {
+    job.owner = s;
     job.stage = s.info.slot;
     const ref = job.effects[job.stage - 1];
     const shaped = !!ref && slotActive(ref.ms, ref.mix);

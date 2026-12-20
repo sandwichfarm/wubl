@@ -136,7 +136,7 @@ export class LoadGovernor {
   private readonly mainThreadSamples = new Window();
   private mainThreadAt = -Infinity;
   private stalled = false;
-  private readonly pending = new Map<number, { start: number; left: number }>();
+  private readonly pending = new Map<number, { start: number; left: number; partial?: boolean }>();
   afterDelivery?: () => void;
   retiredMeasurements = 0;
   private readonly byKind = new Map<string, number>();
@@ -218,6 +218,22 @@ export class LoadGovernor {
     this.pending.clear();
   }
 
+  /** An intentional edit ended this chain. Continue watching the other
+   * rings, but exclude the incomplete block from timing percentiles. */
+  retireChain(t0: number, now = performance.now()) {
+    this.expirePending(now);
+    const block = this.pending.get(t0);
+    if (!block) return;
+    block.partial = true;
+    if (--block.left === 0) this.finishPartial(t0);
+  }
+
+  private finishPartial(t0: number) {
+    this.pending.delete(t0);
+    this.retiredMeasurements++;
+    this.afterDelivery?.();
+  }
+
   inFlightSince(first: number) {
     let count = 0;
     for (const t0 of this.pending.keys()) if (t0 >= first) count++;
@@ -227,6 +243,7 @@ export class LoadGovernor {
   delivered(t0: number, now?: number) {
     const block = this.pending.get(t0);
     if (!block || --block.left) return;
+    if (block.partial) return this.finishPartial(t0);
     this.pending.delete(t0);
     this.stalled = false;
     const time = now ?? performance.now();

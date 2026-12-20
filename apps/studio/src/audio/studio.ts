@@ -761,7 +761,7 @@ export class Studio extends ModuleRouter {
     if (graph.busy && !this.renderOnly) {
       for (const chain of busChains) {
         const fx = chainEffects(this.project, chain) ?? [];
-        this.busPlans.set(plan.t0 * RINGS + chain, { frames: plan.frames, bpm: plan.bpm, playing: plan.playing, effects: fx, fxEvents: fx.map((e) => plan.params.get(e.id) ?? []), lat, direct: !!graph.direct[chain] });
+        this.busPlans.set(plan.t0 * RINGS + chain, { id:this.busId(chain), frames: plan.frames, bpm: plan.bpm, playing: plan.playing, effects: fx, fxEvents: fx.map((e) => plan.params.get(e.id) ?? []), lat, direct: !!graph.direct[chain] });
       }
       this.buses.open(plan.t0, plan.frames, delivering, graph, g0, g1, lat);
     }
@@ -793,11 +793,20 @@ export class Studio extends ModuleRouter {
     }
   }
 
+  private busId(chain: number) {
+    const p = this.project;
+    return isTrackChain(chain) ? p.tracks[chain]?.id : p.returns?.[chain - RETURN_A]?.id;
+  }
+
   /** Run a bus input (a return's send sum, or the whole mix for the master chain) through that bus's effects. */
   private startBus(chain: number, t0: number, pcm: Float32Array): void {
     const key = t0 * RINGS + chain;
     const plan = this.busPlans.get(key);
     this.busPlans.delete(key);
+    if (plan && plan.id !== this.busId(chain)) {
+      this.retireChain({ track:chain, t0 });
+      return;
+    }
     const frames = plan?.frames ?? pcm.length / 2;
     if (!this.exporting) for (const w of this.levelTaps) w.input(chain, pcm);
     const job: ChainJob = { track: chain, t0, frames, bpm: plan?.bpm ?? this.project.bpm, playing: plan?.playing ?? false, effects: plan?.effects ?? chainEffects(this.project, chain) ?? [], fxEvents: plan?.fxEvents ?? [], stage: 0, lat: plan?.lat ?? this.latency, direct: plan?.direct ?? !!this.plan.direct[chain] };
@@ -812,13 +821,12 @@ export class Studio extends ModuleRouter {
     const t0 = Number(m.t0);
     const frames = Number(m.frames);
     if (!Number.isSafeInteger(t0) || frames !== BLOCK) { this.stopDevice(s, 'invalid block size or time'); return; }
-    s.recovery?.events.settled(t0);
     const pcm = checkedBlock(decodePcm(m.pcm, frames), frames);
     if (!pcm) { this.stopDevice(s, 'malformed block'); return; }
     const key = t0 * RINGS + s.info.track;
     const job = this.jobs.get(key);
-    if (!job || job.stage !== s.info.slot || this.devices.get(s.info.instanceId) !== s ||
-        (job.stage === 0 ? this.sessionAt(job.track, 0) !== s : job.effects[job.stage - 1]?.id !== s.info.instanceId)) return;
+    s.recovery?.events.settled(t0);
+    if (!job || job.owner !== s || job.waitingForSource || this.sessionAt(job.track, job.stage) !== s) return;
     this.received(s, t0, Number(m.ms), performance.now());
     if (this.exporting) this.renderWatch?.progress(performance.now());
     let out: Float32Array = pcm;
@@ -836,6 +844,14 @@ export class Studio extends ModuleRouter {
     }
     this.jobs.delete(key);
     this.chainDone(job, out);
+  }
+
+  protected retireChain(job: Pick<ChainJob, 'track' | 't0'>) {
+    this.cancelledChains++;
+    const {track, t0} = job;
+    this.governor.retireChain(t0);
+    if (this.sidechains.wants(track, t0)) this.sidechains.deliver(track, t0, null);
+    if (this.buses.wants(track, t0)) this.buses.done(track, t0, null);
   }
 
   /**
@@ -942,7 +958,7 @@ export class Studio extends ModuleRouter {
     this.devices.delete(id);
     this.releaseRoute(session);
     session.handle.close();
-    this.sidechains.failTrack(session.info.track);
+    if (!session.info.slot) this.sidechains.failTrack(session.info.track);
     // Even when stopped we render for live audition. A new song must not
     // inherit a delivery timeout for a block whose entire graph was closed.
     if (!this.devices.size && !this.scheduler.playing) {
@@ -959,6 +975,10 @@ export class Studio extends ModuleRouter {
       if (c.instrument) wanted.set(c.instrument.id, { ref: c.instrument, track: c.chain, slot: 0 });
       c.effects.forEach((fx, i) => wanted.set(fx.id, { ref: fx, track: c.chain, slot: i + 1 }));
     }
+    this.retireRequests(s => {
+      const w = wanted.get(s.info.instanceId);
+      return w?.ref.kind !== s.info.kind || w.track !== s.info.track || w.slot !== s.info.slot;
+    });
     for (const [id, session] of this.devices) {
       // A patch or undo can reuse an instance ID with different code.
       if (wanted.get(id)?.ref.kind !== session.info.kind) this.closeDevice(id, session);
@@ -1000,7 +1020,10 @@ export class Studio extends ModuleRouter {
     while (this.held) await this.held.done;
     this.failed.delete(instanceId);
     const s = this.devices.get(instanceId);
-    if (s) this.closeDevice(instanceId, s);
+    if (s) {
+      this.retireRequests(owner => owner === s);
+      this.closeDevice(instanceId, s);
+    }
     await this.syncDevices();
   }
 
@@ -1409,7 +1432,7 @@ export class Studio extends ModuleRouter {
       for (const t0 of times) {
         const key = t0 * RINGS + s.info.track;
         const job = this.jobs.get(key);
-        if (!job || job.stage !== s.info.slot) continue;
+        if (!job || job.owner !== s || job.stage !== s.info.slot) continue;
         this.jobs.delete(key);
         s.outstanding = Math.max(0, s.outstanding - 1);
         this.lostBlocks++;
