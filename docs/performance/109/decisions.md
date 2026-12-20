@@ -11,6 +11,17 @@ Open **LOAD** in the status bar during playback. The estimate combines measured 
 
 Agents can call `playback_performance` with `check` for a report or use `project` with a module kind to estimate an addition. To preview a whole chain, supply a one-based `track` instead. The **Duplicate track** menu shows the same estimate, counting unbypassed inserts and omitting frozen devices. The Poly label indicates a reference cost for at least one unmeasured module. The report lists device cost by track, pressure, delivery time, margin, callback budget, routing, XRUNs and freeze blockers. The `quality`, `recalibrate` and `freeze` actions are explicit. The [tool contract](../../../apps/studio/src/agent/tools-health.ts) describes units and opt-in behavior.
 
+## Quality under pressure
+
+The [reversible quality test](../../../tests/bench/sweep/quality.mjs) applied artificial renderer pressure while a real Piano played with a 40 ms lock. The [three host records](runs/quality.jsonl) cover the headless shell, full Chromium and packaged desktop. Each reported the same sequence.
+
+1. With quality adaptation off, the display target fell to 15 fps. Piano kept the requested RENDER tier.
+2. Opting in sent PLAY. Removing pressure returned the display target to 60 fps and sent RENDER.
+3. While reduced again, changing the requested tier to PLAY sent SKETCH. Opting out restored PLAY.
+4. An export during another live reduction matched the original WAV byte for byte. All six renders were 1,920,044 bytes with the same SHA-256 digest.
+
+The reported refresh rate is the governor's target. The test verifies opt-in behavior and restoration. It does not measure paint throughput under a real overload.
+
 ## What shipped before this comparison
 
 | Existing work | Effect on the experiment |
