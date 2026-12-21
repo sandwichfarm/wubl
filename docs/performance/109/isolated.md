@@ -2,9 +2,53 @@
 
 These comparisons use the [same host and checkouts](method.md) as the song measurements. They isolate one operation at a time. Improvements overlap, so adding them together would overstate the change to a whole project.
 
+## Integrated device comparison
+
+The [integrated build](https://github.com/sandwichfarm/wubl/commit/d757f355ec3651b5fc895b8c4651c9a24146c951) produced the same stereo sample bytes as [main](https://github.com/sandwichfarm/wubl/commit/9442e803b1b7b071d1c3c1cadf700a9481d9b35e) in **all 66 comparisons**. The [fixture](../../../tests/bench/sweep/envelope.mjs) hashes 480 stereo blocks of 512 frames for each patch and rate, then alternates the order of nine timed trials per build. The table gives median Node process CPU time in milliseconds at 48 kHz and the reduction at all three sample rates. See the [complete timings and hashes](runs/dsp-integrated.jsonl.gz).
+
+| Patch | Main ms | Integrated ms | Saved at 44.1 kHz | At 48 kHz | At 96 kHz |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Poly | 88.60 | 44.00 | 50.2% | 50.3% | 49.9% |
+| Poly expressive | 117.20 | 70.28 | 39.5% | 40.0% | 38.8% |
+| Poly bass | 103.04 | 53.36 | 47.8% | 48.2% | 48.1% |
+| Poly strikes | 92.83 | 50.00 | 45.9% | 46.1% | 44.4% |
+| Poly unison | 111.63 | 53.55 | 51.3% | 52.0% | 51.5% |
+| Acid | 11.51 | 11.07 | 1.3% | 3.8% | 0.8% |
+| Acid expressive | 11.79 | 11.40 | 0.3% | 3.3% | 4.1% |
+| Acid steady | 17.51 | 15.47 | 11.5% | 11.7% | 9.9% |
+| Acid filter | 9.43 | 9.22 | 4.0% | 2.2% | 4.1% |
+| Acid glide | 18.22 | 18.22 | 0.8% | 0.0% | 1.0% |
+| Drums | 29.97 | 19.18 | 36.2% | 36.0% | 34.9% |
+| Drums pile | 70.82 | 58.65 | 16.7% | 17.2% | 14.2% |
+| Drums idle | 7.32 | 0.31 | 95.5% | 95.8% | 93.9% |
+| Keys | 51.25 | 47.61 | 6.6% | 7.1% | 9.5% |
+| Keys expressive | 80.28 | 75.89 | 4.1% | 5.5% | 6.8% |
+| Dust | 16.98 | 11.62 | 31.2% | 31.6% | 34.6% |
+| Saturate | 226.84 | 96.51 | 57.2% | 57.5% | 56.9% |
+| Saturate static | 223.34 | 91.28 | 59.0% | 59.1% | 59.0% |
+| Tape | 24.32 | 11.03 | 55.7% | 54.6% | 51.2% |
+| Tape static | 20.97 | 5.46 | 73.5% | 74.0% | 73.8% |
+| Reverb | 11.40 | 8.51 | 24.4% | 25.4% | 25.9% |
+| Delay | 5.92 | 4.53 | 25.3% | 23.5% | 26.4% |
+
+Acid glide at 48 kHz took 18.22 ms on both builds. Small changes of a few percent can vary between runs. The idle drum test isolates the silence after all voices have finished. The song tests count each expected drum reply whether or not a voice is sounding.
+
+To reproduce, set `main` and `candidate` to the checkout roots containing the device sources and installed dependencies. Use the same harness for both.
+
+```sh
+for test in poly:default poly:expressive poly:bass poly:strikes poly:unison \
+  acid:default acid:expressive acid:steady acid:filter acid:glide \
+  drums:default drums:pile drums:idle keys:default keys:expressive dust:default \
+  fx-saturate:default fx-saturate:static fx-tape:default fx-tape:static \
+  fx-reverb:default fx-delay:default; do
+  DEVICE="${test%:*}" PATCH="${test#*:}" TRIALS=9 \
+    node tests/bench/sweep/envelope.mjs "$main" "$candidate"
+done
+```
+
 ## Instrument and effect CPU
 
-Each row shows median process CPU time in milliseconds for 480 stereo blocks at 48 kHz. Five trials alternate which build runs first. Before timing, the [device fixture](../../../tests/bench/sweep/envelope.mjs) compares the hashes of every stereo sample. All 42 comparisons, including 44.1 kHz and 96 kHz, produced equal hashes. The [individual times and hashes](runs/dsp.jsonl) cover the default patches, expressive changes, the bass and drum insert settings, overlapping drum voices and idle tails.
+The first playback build provides the earlier comparison below. Each row shows median process CPU time in milliseconds for 480 stereo blocks at 48 kHz. Five trials alternate which build runs first. Before timing, the [device fixture](../../../tests/bench/sweep/envelope.mjs) compares the hashes of every stereo sample. All 42 comparisons, including 44.1 kHz and 96 kHz, produced equal hashes. The [individual times and hashes](runs/dsp.jsonl) cover the default patches, expressive changes, the bass and drum insert settings, overlapping drum voices and idle tails.
 
 | Module and patch | Main (ms) | Candidate (ms) | CPU saved |
 |---|---:|---:|---:|
