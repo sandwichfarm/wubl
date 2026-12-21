@@ -15,7 +15,7 @@ import { BUNDLED_DEVICES } from '../generated/devices.ts';
 import { isLocalKind, moduleHtml } from '../modules.ts';
 import type { Store } from '../state.svelte.ts';
 import { MODULE_GUIDE } from './prompt.ts';
-import { MAX_CHAIN, barTicks, beats, bindProject, bool, DryRun, intIn, mediaOf, numIn, obj, opt, slot0, str, ToolError, track0, type AgentTool, type Media } from './args.ts';
+import { MAX_CHAIN, barTicks, beats, bindProject, bool, intIn, mediaOf, numIn, obj, opt, slot0, str, ToolError, track0, type AgentTool, type Media } from './args.ts';
 import { offersOf, type ChatActionRef } from '../chat-actions/registry.ts';
 import { LIBRARY_TOOLS } from './tools-library.ts';
 import { STUDIO_TOOLS } from './tools-studio.ts';
@@ -23,6 +23,8 @@ import { ARRANGE_TOOLS } from './tools-arrange.ts';
 import { AUDIO_TOOLS, audioOut } from './tools-audio.ts';
 import { LEVEL_TOOLS } from './tools-levels.ts';
 import { BATCH_TOOLS } from './tools-batch.ts';
+import { isDryRun } from './dry-run.ts';
+import { checkLiveAction } from './live-tools.ts';
 import { CONTEXT_TOOLS } from './tools-context.ts';
 import { EARS_TOOLS } from './tools-ears.ts';
 import { OBJECTIVE_TOOLS } from './tools-objective.ts';
@@ -72,6 +74,7 @@ function availableModules(store: Store) {
 }
 
 async function waitStreaming(store: Store, track: number, chain: number, ms = 6000): Promise<string> {
+  if (isDryRun(store)) return 'checked';
   const end = performance.now() + ms;
   for (;;) {
     const r = chain === 0 ? chainInstrument(store.project, track) : chainEffects(store.project, track)?.[chain - 1];
@@ -291,7 +294,6 @@ export const TOOLS: readonly AgentTool[] = [
       scene: { type: 'integer', minimum: 1, maximum: SCENES }, bpm: { type: 'number', minimum: 20, maximum: 300 },
     }, ['action']),
     run(store, a) {
-      if (store.studio.exporting && ['play', 'launch_clip', 'launch_scene', 'play_song'].includes(String(a.action))) throw new ToolError('a render is running: nothing plays until it ends');
       switch (a.action) {
         // The scheduler's own state, not the UI's (which updates once a frame): calls can come back to back.
         case 'play': if (!store.studio.scheduler.playing) store.togglePlay(); break;
@@ -394,42 +396,48 @@ function withEvents(store: Store, out: ToolOutcome): ToolOutcome {
   return { ...out, result };
 }
 
-export async function runTool(store: Store, name: string, input: unknown): Promise<ToolOutcome> {
-  const out = await runToolInner(store, name, input);
+export async function runTool(store: Store, name: string, input: unknown, signal?: AbortSignal): Promise<ToolOutcome> {
+  const out = await runToolInner(store, name, input, signal);
   return name === 'sound' ? out : withEvents(store, out);
 }
 
-async function runToolInner(store: Store, name: string, input: unknown): Promise<ToolOutcome> {
+function checkPermissions(store: Store, tool: AgentTool, action: unknown): void {
+  const name = tool.name;
+  if (tool.readOnly || SUGGEST_OK.has(name) || (typeof action === 'string' && READ_ACTIONS[name]?.includes(action))) return;
+  if (store.agentMode === 'suggest') {
+    throw new ToolError(`the musician has the agent in SUGGEST mode: ${name} would change the project. Analyse, listen and recommend instead; they can switch the mode in the AGENT panel.`);
+  }
+  // COLLABORATE: the musician reviews pending changes before the agent adds more.
+  const blocked = store.proposalBlock();
+  if (blocked) throw new ToolError(blocked);
+}
+
+async function runToolInner(store: Store, name: string, input: unknown, signal?: AbortSignal): Promise<ToolOutcome> {
   const tool = TOOLS.find((t) => t.name === name);
   if (!tool) return { ok: false, error: `no tool "${name}"` };
   if (input !== undefined && (typeof input !== 'object' || input === null || Array.isArray(input))) return { ok: false, error: 'input must be an object' };
-  const action = (input as { action?: unknown } | undefined)?.action;
-  if (!tool.readOnly && store.agentMode === 'suggest' && !SUGGEST_OK.has(name) && !(typeof action === 'string' && READ_ACTIONS[name]?.includes(action))) {
-    return { ok: false, error: `the musician has the agent in SUGGEST mode: ${name} would change the project. Analyse, listen and recommend instead; they can switch the mode in the AGENT panel.` };
-  }
-  bindProject(() => store.project);
-  bindReturns(() => returnsOf(store.project).length);
   try {
+    signal?.throwIfAborted();
     const args = (input ?? {}) as Record<string, unknown>;
-    // One call is one undo step, marked as the agent's, whatever it changes; a call that fails changes nothing.
-    // COLLABORATE: each call's change is a proposal the musician accepts or rejects; past MAX_PENDING the agent asks first.
-    const blocked = tool.readOnly ? null : store.proposalBlock();
-    if (blocked && !SUGGEST_OK.has(name) && !(typeof action === 'string' && READ_ACTIONS[name]?.includes(action))) return { ok: false, error: blocked };
-    const before = store.project;
-    // delegate runs other agents' calls, each its own undo step: it must not wrap them in one transaction.
-    const readish = tool.readOnly || name === 'delegate' || (typeof action === 'string' && !!NO_TXN[name]?.includes(action));
-    const result = readish ? await tool.run(store, args) : await store.transact(() => tool.run(store, args), { actor: 'agent', atomic: true });
-    if (!readish) {
-      const p = store.recordProposal(name, args, before);
-      if (p && result && typeof result === 'object' && !Array.isArray(result)) {
-        const proposal = { id: p.id, status: 'pending', note: 'COLLABORATE mode: this change is playing now and waits for the musician to accept or reject it' };
-        return withMedia({ ...(result as Record<string, unknown>), proposal }, result);
-      }
+    const action = args.action;
+    checkLiveAction(store, name, args);
+    checkPermissions(store, tool, action);
+    bindProject(() => store.project);
+    bindReturns(() => returnsOf(store.project).length);
+    // delegate runs other agents' calls, each with its own history.
+    if (tool.readOnly || name === 'delegate' || (typeof action === 'string' && NO_TXN[name]?.includes(action))) {
+      return withMedia(await tool.run(store, args, signal));
     }
-    return withMedia(result);
+    return await store.transact(async writer => {
+      const result = await tool.run(writer, args, signal);
+      const p = writer.recordProposal(name, args);
+      if (!p || !result || typeof result !== 'object' || Array.isArray(result)) return withMedia(result);
+      const proposal = { id: p.id, status: 'pending', note: 'COLLABORATE mode: this change is playing now and waits for the musician to accept or reject it' };
+      return withMedia({ ...result, proposal }, result);
+    }, { actor: 'agent', atomic: true });
   } catch (e) {
-    if (e instanceof DryRun) return { ok: true, result: e.result };
     if (e instanceof ToolError) return { ok: false, error: e.message };
+    if (signal?.aborted && e === signal.reason) return { ok: false, error: name + ' cancelled' };
     console.warn('[wubl] agent tool failed', name, e);
     return { ok: false, error: `${name} failed: ${e instanceof Error ? e.message : String(e)}` };
   }

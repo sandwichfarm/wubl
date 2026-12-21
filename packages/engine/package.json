@@ -1,11 +1,12 @@
 {
   "name": "@wubl/engine",
-  "version": "0.28.0",
+  "version": "0.29.0",
   "private": true,
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./mix": "./src/mix.ts"
+    "./mix": "./src/mix.ts",
+    "./slot": "./src/slot.ts"
   },
   "dependencies": {
     "@wubl/device-torus": "workspace:*",

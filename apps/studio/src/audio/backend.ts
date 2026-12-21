@@ -8,21 +8,26 @@ export const BLOCK = 512;
 export const MAX_LISTEN_SECONDS = 12;
 
 export type Command =
+  | { t: 'pcmOpen'; track: number; token: number; t0?: number }
+  | { t: 'pcmClose'; track: number; token: number; until?: number }
   /** `direct`: per ring, 1 = the mixer sums it with its gains, 0 = metered only (the shell summed it elsewhere). */
-  | { t: 'gains'; gains: Float32Array; master: number; direct?: ArrayLike<number> }
-  | { t: 'expectTracks'; mask: number[] }
+  | { t: 'gains'; gains: Float32Array; master: number; direct?: ArrayLike<number>; at?: number; preserveRouting?: true }
+  | { t: 'expectTracks'; mask: number[]; at?: number }
   | { t: 'quiet'; until: number; reset?: boolean }
   | { t: 'click'; at: number; accent: boolean }
   | { t: 'blk'; track: number; t0: number; data: Float32Array }
   | { t: 'flush' }
   | { t: 'horizon'; ms: number | null }
+  | { t: 'horizonBoost'; ms: number }
+  | { t: 'horizonTrim'; ms: number; at: number }
   /** Audio-clocked stereo; track null is the final mix. Blocks start at or after frame. */
-  | { t: 'listen'; id: number; track: number | null; frame: number; blocks: number };
+  | { t: 'listen'; id: number; track: number | null; frame: number; blocks: number; tailFrames?: number };
 
 export type AudioEvent =
-  | { t: 'listen'; id: number; frame: number; data: Float32Array; raw?: boolean }
+  | { t: 'pcmReady'; track: number; token: number }
+  | { t: 'listen'; id: number; frame: number; data: Float32Array; raw?: boolean; missingFrames?: number }
   | { t: 'clock'; frame: number; target?: number; restart?: number; horizon?: number; delay?: number }
-  | { t: 'meters'; frame: number; peaks: number[]; master: [number, number]; starved: number[]; dropped?: number; late?: number; callbacks?: number; maxMicros?: number; margin?: number; onset?: number }
+  | { t: 'meters'; frame: number; peaks: number[]; master: [number, number]; starved: number[]; dropped?: number; late?: number; callbacks?: number; callbackRate?: number; overBudgetCallbacks?: number; maxBudgetShare?: number; maxMicros?: number; buffer?: number; margin?: number; onset?: number }
   | { t: 'midi'; frame: number; note: number; velocity: number }
   | { t: 'ports'; count: number }
   | { t: 'inputError'; message: string }
@@ -36,6 +41,8 @@ export type AudioEvent =
 type Capture = (data: Float32Array, peak: number) => void;
 type Listener = (event: AudioEvent) => void;
 interface Bridge {
+  readonly sinkWorker?: boolean;
+  readonly runtimeWorker?: boolean;
   /** Temporarily hand Push ports to Web MIDI, leaving other keyboards on the audio clock. */
   reservePush?(on: boolean): Promise<void>;
   start(receive: (event: AudioEvent | { t: 'live'; data: Float32Array; peak: number }) => void, output?: string | null): Promise<string>;
@@ -110,9 +117,15 @@ class WebAudio {
     this.say({ id: missing ? '' : sink, name: missing || !name ? 'System default' : name, missing });
   }
 
+  mixerPort() {
+    if (!this.node) throw Error('Mixer not ready');
+    const { port1, port2 } = new MessageChannel();
+    this.node.port.postMessage({ t: 'mixerPort', port: port1 }, [port1]);
+    return port2;
+  }
   async resume() { if (!this.running) await this.ctx.resume(); this.woken = true; }
   send(m: Command) {
-    if (m.t !== 'horizon') this.node?.port.postMessage(m, m.t === 'blk' ? [m.data.buffer] : []);
+    if (m.t !== 'horizon' && m.t !== 'horizonBoost' && m.t !== 'horizonTrim') this.node?.port.postMessage(m, m.t === 'blk' ? [m.data.buffer] : []);
   }
 
   /** Whether the input can be picked (an older desktop build: the system default only). */
@@ -192,6 +205,11 @@ class DesktopAudio {
   position() {
     const delta = this.running ? Math.min(BLOCK, Math.round((performance.now() - this.last) * SAMPLE_RATE / 1000)) : 0;
     return Math.max(0, this.frame + delta - Math.round(this.latency * SAMPLE_RATE));
+  }
+  mixerPort() {
+    const { port1, port2 } = new MessageChannel();
+    window.postMessage({ type: 'wubl.mixer.attach' }, window.location.origin, [port1]);
+    return port2;
   }
   async resume() {}
   /** Start the engine again in place (no reload): false when this build cannot. */

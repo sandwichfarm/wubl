@@ -1,0 +1,155 @@
+--- a/apps/desktop/audio/src/device.rs
++++ b/apps/desktop/audio/src/device.rs
+@@ -280,12 +280,13 @@
+     Ok(device.build_output_stream(
+         config,
+         move |buf: &mut [T], info| {
++            let start = Instant::now();
+             let ts = info.timestamp();
+             let delay = ts.playback.duration_since(ts.callback).as_secs_f64() * RATE as f64;
+             // Only one stream exists at a time, so the lock is free; if it ever is not, this callback is silent
+             // rather than late.
+             match mixer.try_lock() {
+-                Ok(mut m) => m.render(buf, channels, rate, delay.round() as u64),
++                Ok(mut m) => m.render_callback(buf, channels, rate, delay.round() as u64, start),
+                 Err(_) => buf.fill(T::EQUILIBRIUM),
+             }
+         },
+--- a/apps/desktop/audio/src/main.rs
++++ b/apps/desktop/audio/src/main.rs
+@@ -64,7 +64,8 @@
+                 send_json(
+                     json!({"t":"meters","frame":r.frame,"peaks":&r.peaks[..],"master":r.master,"starved":&r.starved[..],
+                     "callbacks":r.callbacks,"dropped":p.dropped.load(Relaxed),"lost":p.lost.load(Relaxed),"late":r.late,"onset":r.onset,
+-                    "margin":r.margin,"maxMicros":r.max_micros,"buffer":r.buffer}),
++                    "margin":r.margin,"maxMicros":r.max_micros,"buffer":r.buffer,
++                    "callbackRate":r.callback_rate,"overBudgetCallbacks":r.over_budget_callbacks}),
+                 );
+             }
+         }
+--- a/apps/desktop/audio/src/mixer.rs
++++ b/apps/desktop/audio/src/mixer.rs
+@@ -1,6 +1,7 @@
+ //! All positions use the project's 48 kHz clock, including on 44.1 kHz hardware.
+ use crossbeam_queue::ArrayQueue;
+ use serde::Deserialize;
++use std::time::{Duration, Instant};
+ use std::sync::{
+     atomic::{AtomicU64, Ordering::Relaxed},
+     Arc,
+@@ -123,6 +124,8 @@
+     pub starved: [u64; RINGS],
+     pub delay: u64,
+     pub callbacks: u64,
++    pub over_budget_callbacks: u64,
++    pub callback_rate: u64,
+     pub late: u64,
+     pub onset: u64,
+     pub margin: i64,
+@@ -143,11 +146,26 @@
+             starved: [0; RINGS],
+             delay: 0,
+             callbacks: 0,
++            over_budget_callbacks: 0,
++            callback_rate: 0,
+             late: 0,
+             onset: 0,
+             margin: 0,
+             max_micros: 0,
+             buffer: 0,
++        }
++    }
++}
++
++impl Report {
++    fn observe_callback(&mut self, elapsed: Duration, frames: usize, rate: u64) {
++        self.callbacks += 1;
++        self.buffer = frames;
++        self.callback_rate = rate;
++        self.max_micros = self.max_micros.max(elapsed.as_micros() as u64);
++        // Compare at nanosecond precision before rounding max_micros for telemetry.
++        if elapsed.as_nanos() * u128::from(rate) > frames as u128 * 1_000_000_000 {
++            self.over_budget_callbacks += 1;
+         }
+     }
+ }
+@@ -481,7 +499,6 @@
+         }
+     }
+
+-    // One callback. All queues and mix storage are allocated before stream start.
+     pub fn render<T: cpal::Sample + cpal::FromSample<f32>>(
+         &mut self,
+         out: &mut [T],
+@@ -489,7 +506,17 @@
+         rate: u64,
+         delay: u64,
+     ) {
+-        let start = std::time::Instant::now();
++        self.render_callback(out, channels, rate, delay, Instant::now());
++    }
++
++    pub fn render_callback<T: cpal::Sample + cpal::FromSample<f32>>(
++        &mut self,
++        out: &mut [T],
++        channels: usize,
++        rate: u64,
++        delay: u64,
++        start: Instant,
++    ) {
+         let state = [
+             self.pipes.gains.pop(),
+             self.pipes.expect.pop(),
+@@ -535,10 +562,7 @@
+         }
+         let r = &mut self.report;
+         self.pipes.frame.store(r.frame, Relaxed);
+-        r.callbacks += 1;
+-        r.buffer = out.len() / channels;
+         r.delay = delay;
+-        r.max_micros = r.max_micros.max(start.elapsed().as_micros() as u64);
+         if r.starved != prior {
+             let fresh = r.frame.saturating_sub(self.last_miss) > 1024;
+             if self.lock.is_none() && (fresh || r.frame.saturating_sub(self.last_raise) > 1024) {
+@@ -553,10 +577,14 @@
+             r.horizon = (r.horizon - 10).max(40);
+             self.last_miss = r.frame - RATE * 8;
+         }
+-        if r.frame / 512 != old / 512 {
++        let publish = r.frame / B as u64 != old / B as u64;
++        if publish {
+             let lead = self.lock.unwrap_or(r.horizon) as u64 * 48 + 512;
+             r.target = aligned(r.frame + lead);
+             r.restart = aligned(r.frame + lead / 2);
++        }
++        r.observe_callback(start.elapsed(), out.len() / channels, rate);
++        if publish {
+             // A stalled consumer gets the latest clock, never a backlog of deadlines.
+             self.pipes.reports.force_push(*r);
+             if r.frame / 1024 != old / 1024 {
+@@ -571,6 +599,25 @@
+ #[cfg(test)]
+ mod tests {
+     use super::*;
++    #[test]
++    fn callback_over_budget_uses_exact_frames_and_rate_and_stays_cumulative() {
++        let mut report = Report::default();
++        report.observe_callback(Duration::from_nanos(2_666_666), 128, RATE);
++        assert_eq!(report.over_budget_callbacks, 0);
++        report.observe_callback(Duration::from_nanos(2_666_667), 128, RATE);
++        assert_eq!(report.over_budget_callbacks, 1);
++        assert_eq!(report.max_micros, 2666);
++        report.max_micros = 0;
++        report.observe_callback(Duration::from_micros(2800), 128, 44_100);
++        report.observe_callback(Duration::from_micros(3100), 256, RATE);
++        report.observe_callback(Duration::from_micros(3000), 144, RATE);
++        assert_eq!(report.over_budget_callbacks, 1);
++        assert_eq!(report.callbacks, 5);
++        assert_eq!(report.max_micros, 3100);
++        assert_eq!(report.buffer, 144);
++        assert_eq!(report.callback_rate, RATE);
++    }
++
+     fn setup() -> Mixer {
+         let mut m = Mixer::new(Pipes::new());
+         m.control(Command::Gains {

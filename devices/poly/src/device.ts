@@ -55,7 +55,9 @@ class Voice {
   /** Semitones per control tick while gliding. */
   step = 0;
   ctl = 0;
-  f1 = 0; f1b = 0; f2 = 0; f2b = 0; fs = 0;
+  pitch = NaN; hz = 0;
+  /** Phase increments in cycles per sample, fixed until the next control tick. */
+  cycles1 = 0; cycles1b = 0; cycles2 = 0; cycles2b = 0; subCycles = 0;
   readonly o1 = new Osc(); readonly o1b = new Osc(); readonly o2 = new Osc(); readonly o2b = new Osc(); readonly so = new Osc();
   readonly fl: Svf; readonly fr: Svf;
   readonly amp: Adsr; readonly fenv: Adsr;
@@ -92,6 +94,16 @@ export const definition: DeviceDefinition = {
       wave1: 0, wave2: 0, detune: 9, tune2: 0, osc1: 0.8, osc2: 0.7, sub: 0.25, noise: 0.03,
       cutoff: 2200, res: 0.22, envamt: 0.4, keytrk: 0.5, glide: 0, unison: false, spread: 0.4, drive: 0.15,
     };
+    // Patch ratios only change with the two tuning parameters. Keep the same
+    // multiply/divide order at each control tick, including bends and glides.
+    let tune1 = 1, tune2 = 1, unisonRatio = 1;
+    const retune = () => {
+      const det = p.detune / 1200;
+      tune1 = Math.pow(2, -det / 2);
+      tune2 = Math.pow(2, p.tune2 / 12 + det / 2);
+      unisonRatio = Math.pow(2, (11 + p.detune) / 1200);
+    };
+    retune();
     let lastNote = -1;
     // Smooth the steps between MIDI samples over about 3 ms.
     const slew = 1 - Math.exp(-CTL / (0.003 * sr));
@@ -104,12 +116,14 @@ export const definition: DeviceDefinition = {
       v.bend += (v.targetBend - v.bend) * slew;
       v.slide += (v.targetSlide - v.slide) * slew;
       v.pressure += (v.targetPressure - v.pressure) * slew;
-      const f = midiToHz(v.cur + v.bend);
-      const det = p.detune / 1200; // cents → octaves
-      v.f1 = f * Math.pow(2, -det / 2);
-      v.f2 = f * Math.pow(2, p.tune2 / 12 + det / 2);
-      if (p.unison) { const u = Math.pow(2, (11 + p.detune) / 1200); v.f1b = v.f1 * u; v.f2b = v.f2 / u; }
-      v.fs = f * 0.5;
+      const pitch = v.cur + v.bend;
+      if (v.pitch !== pitch) { v.pitch = pitch; v.hz = midiToHz(pitch); }
+      // Apply unison detune in Hz before dividing by the sample rate.
+      const hz1 = v.hz * tune1, hz2 = v.hz * tune2;
+      v.cycles1 = hz1 / sr;
+      v.cycles2 = hz2 / sr;
+      if (p.unison) { v.cycles1b = hz1 * unisonRatio / sr; v.cycles2b = hz2 / unisonRatio / sr; }
+      v.subCycles = v.hz * 0.5 / sr;
       const env = v.fenv.value * p.envamt * (0.5 + 0.5 * v.vel) * ENV_OCTAVES;
       const key = (p.keytrk * (v.cur - 60)) / 12;
       const fc = p.cutoff * Math.pow(2, env + key + 2 * v.slide);
@@ -156,8 +170,8 @@ export const definition: DeviceDefinition = {
         switch (id) {
           case 'wave1': p.wave1 = clamp(Math.round(x), 0, 3); break;
           case 'wave2': p.wave2 = clamp(Math.round(x), 0, 3); break;
-          case 'detune': p.detune = clamp(x, 0, 50); break;
-          case 'tune2': p.tune2 = clamp(Math.round(x), -24, 24); break;
+          case 'detune': p.detune = clamp(x, 0, 50); retune(); break;
+          case 'tune2': p.tune2 = clamp(Math.round(x), -24, 24); retune(); break;
           case 'osc1': p.osc1 = clamp(x, 0, 100) / 100; break;
           case 'osc2': p.osc2 = clamp(x, 0, 100) / 100; break;
           case 'sub': p.sub = clamp(x, 0, 100) / 100; break;
@@ -194,25 +208,28 @@ export const definition: DeviceDefinition = {
           for (let i = 0; i < frames; i++) {
             if (v.ctl === 0) { tick(v); v.ctl = CTL; }
             v.ctl--;
-            const a = v.o1.next(v.f1, sr, wave1) * osc1 * uniGain;
-            const b = v.o2.next(v.f2, sr, wave2) * osc2 * uniGain;
-            const common = v.so.next(v.fs, sr, 1) * sub * 0.8 + noise.next() * nz;
+            const a = (wave1 === 0 ? v.o1.nextSaw(v.cycles1) : v.o1.nextStep(v.cycles1, wave1)) * osc1 * uniGain;
+            const b = (wave2 === 0 ? v.o2.nextSaw(v.cycles2) : v.o2.nextStep(v.cycles2, wave2)) * osc2 * uniGain;
+            let bass = 0;
+            if (sub === 0) v.so.advance(v.subCycles);
+            else bass = v.so.nextStep(v.subCycles, 1) * sub * 0.8;
+            const common = bass + noise.next() * nz;
             let l: number; let r: number;
             if (unison) {
-              const a2 = v.o1b.next(v.f1b, sr, wave1) * osc1 * uniGain;
-              const b2 = v.o2b.next(v.f2b, sr, wave2) * osc2 * uniGain;
+              const a2 = (wave1 === 0 ? v.o1b.nextSaw(v.cycles1b) : v.o1b.nextStep(v.cycles1b, wave1)) * osc1 * uniGain;
+              const b2 = (wave2 === 0 ? v.o2b.nextSaw(v.cycles2b) : v.o2b.nextStep(v.cycles2b, wave2)) * osc2 * uniGain;
               l = a * aL + a2 * aR + b * aL + b2 * aR + common;
               r = a * aR + a2 * aL + b * aR + b2 * aL + common;
             } else {
               l = a * aL + b * aR + common;
               r = a * aR + b * aL + common;
             }
-            v.fl.process(l); v.fr.process(r);
+            const lpL = v.fl.processLowpass(l); const lpR = v.fr.processLowpass(r);
             v.fenv.next();
             const e = v.amp.next() * vg * (1 + 0.5 * v.pressure);
             const j = (off + i) * 2;
-            out[j] = out[j]! + softclip(v.fl.lp * g) * e * pl;
-            out[j + 1] = out[j + 1]! + softclip(v.fr.lp * g) * e * pr;
+            out[j] = out[j]! + softclip(lpL * g) * e * pl;
+            out[j + 1] = out[j + 1]! + softclip(lpR * g) * e * pr;
             if (!v.amp.active) { v.fenv.kill(); v.fl.reset(); v.fr.reset(); break; }
           }
         }

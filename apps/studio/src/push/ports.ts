@@ -57,7 +57,7 @@ function recognized(ports: Iterable<MIDIPort>): PushPort[] {
   return list.sort((a, b) => a.port.localeCompare(b.port) || a.name.localeCompare(b.name));
 }
 
-type MidiHost = Pick<Store, 'midiIn' | 'noteOn' | 'noteOff' | 'project' | 'track' | 'projectEpoch'>;
+type MidiHost = Pick<Store, 'midiIn' | 'noteOn' | 'noteOff' | 'renderBlocks' | 'project' | 'track' | 'projectEpoch'>;
 
 /** A single Web MIDI input owner, even after upgrading to SysEx. Only the selected input
  * goes to the surface. The desktop engine handles all non-Push inputs itself. */

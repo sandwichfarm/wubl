@@ -97,7 +97,9 @@ A hard rule follows from it: **no main-thread task may run longer than 8 ms.** T
 
 ### D2 · PCM transport, main thread → worklet
 
-The two transports measured the same. **Choose `port.postMessage` with transfer.** It needs no COOP/COEP cross-origin isolation, which would complicate hosting, fonts and embedding. SAB stays an option if a later profile needs it.
+The shell transfers an owned stereo Float32 buffer to the AudioWorklet. An insert can transfer its input to the host's first port only after the last local reader has finished. The dry/wet blend, sidechain receivers, latency alignment, bus sums, captures and export taps keep the samples they still need. Electron uses a copy across its IPC boundary and a binary PCM packet on the ordered pipe to the Rust helper.
+
+Within a frame the bundled NAP-INC shim synchronously snapshots a block on `MessagePort.postMessage`. The renderer can clear and reuse that scratch on the next request. The in-process `createDeviceCore` API gives its receiver a fresh output by default, so holding an earlier block is safe. Both paths avoid copying the render into a second f32 scratch. See the [PCM ownership tests](../packages/device/test/core.test.ts).
 
 ### D3 · PCM encoding on INC
 
@@ -105,7 +107,11 @@ The two transports measured the same. **Choose `port.postMessage` with transfer.
 
 ### D4 · The shell's INC seam
 
-**A host endpoint (U1).** Until it lands, the MVP uses the spike's loopback session behind `@wubl/host`'s interface, so swapping it out changes nothing above.
+The host creates loopback endpoints and opens an authorized INC channel to each device. It uses up to 30 channels per sink, below Kehto's 32-channel window limit. The hardware-independent mixer capacity is 64 tracks, eight returns and the master. Effects are separate devices, so a project can contain more modules than tracks.
+
+The opt-in [sink worker](kehto-placement.md) can own the loopback ports, advance compatible effect chains and deliver PCM over its own port. The mixer must first acknowledge a host-issued track and generation token. Pending replies use the ordered shell path. A planned topology change preserves the old generation up to the first block of the replacement, while revocation closes it immediately. Only the host controls this route. A module keeps its sandbox and gets no mixer port.
+
+When an insert has no processing delay, the worker can retain that block's dry samples while the device renders the stereo, mid or side input. The worker applies the blend before sending the next request. The worker imports Studio's stateless mixing functions through `@wubl/engine/slot`. Studio keeps the delay lines for latency compensation and the graph for dependencies such as sidechains and returns. Offline rendering uses Studio throughout.
 
 ### D5 · Block size, horizon, and live play
 
@@ -117,15 +123,27 @@ Effect chains measured (24 frames, 8 × instrument → fx → fx, B=512): each h
 | 16 ms jank every 100 ms | ~51 ms | H=40 |
 | 100 ms stall every 2 s | ≤ 161 ms | H=150 |
 
-**Recommendation: an adaptive horizon with B=512.** Start at H=40 (live ≈ 51 ms). On a starved block, step up toward 150 ms (live ≈ 161 ms), then decay back after a clean period. The current H and its live latency are always shown in the top bar ("show the machine"). The **8 ms long-task rule** (D1) is what keeps us at the low end. A manual lock ("Safe 150" or "Tight 20") is available for recording versus performing. For live notes, "record quantise" puts late live input on the grid when it is recorded into a clip.
+**Live playback uses 512 frames at 48 kHz.** The adaptive horizon starts at 40 ms. The scheduled input path adds a block, giving approximately 51 ms of lead before device output latency. A manual lock disables proactive boosts, starvation boosts and automatic recovery.
+
+The [load governor](../apps/studio/src/audio/load.ts) runs off the mixer clock. A short worker calibration times four Poly voices and the cost of cloning a stereo render and reply. A valid local measurement lasts 30 days and is invalidated by changes to browser, visible CPU count, sample rate, block size or calibration revision. Recalibration is available from **LOAD** and `playback_performance`. An unavailable worker leaves the conservative default available internally. Before an addition, the projection uses an unreduced measurement for that kind when possible and labels a Poly reference estimate otherwise. For acoustic modules, a block qualifies only if the whole block was rendered at the default tier. The timestamp identifies the requested tier even when a late reply crosses a change in quality.
+
+**Duplicate track** and the agent's `playback_performance` projection with a one-based `track` sum the additional module costs over the shared load estimate. Bypassed inserts and frozen devices add no live DSP. An empty track shows the current load and track count. Neither action reserves CPU time. The 64-track mixer limit still applies, and a copy at capacity needs an empty track.
+
+Every 250 ms the governor combines recent module timings, delivery time to the last mixer ring, clock jitter, outstanding work, XRUNs and native callback pressure. A module's last render cost stops contributing to the current load when an insert is bypassed, its source is frozen or the graph no longer schedules it. Calibration and previously measured costs by kind remain available for projections. Renderer pressure includes clock-handler time divided by the actual audio time advanced, including clocks that arrived together. A 128-block window supplies p99 reply and p5 deadline margin. A stalled delivery stays visible until a block completes or transport resets. Native callback pressure uses the observed buffer and device rate, plus a cumulative over-budget count that survives meter coalescing. Two warning observations can raise the horizon by one block, with a cooldown and a ceiling of 150 ms. Starvation adds 10 ms at most once every 12 audio blocks. This limits the extra work to one block per chain at a time, even if a burst of late meter reports arrives together. After ten clean seconds the governor gives back 10 ms, then another 10 ms every two seconds down to 40 ms. With sustained headroom, at least 100 completed blocks, a full-rate display and unchanged quality, it can reduce the lead from 40 to 30 and then 20 ms. Each step needs five seconds of stable playing. A miss or a pressure boost delays another attempt by at least 30 seconds. The helper rejects stale reduction requests and holds a manual lock independently. Diagnostics expose actual buffering, expensive tracks and an explicit freeze action.
+
+At play start, [the scheduler](../apps/studio/src/audio/startup-pacing.ts) gives early instrument and insert chains time to finish. For the first 12 blocks or 250 ms, whichever comes first, it aims for two unfinished blocks. It always dispatches through the next two blocks within the mixer target and defers at most three blocks. When a return feeds active master effects, the first two blocks have an extra serial dependency. The scheduler gives the first one priority while the two-block safety floor permits it. A final ring delivery can refill the window in a microtask. The next clock still advances playback if a device fails to reply. Stopping, moving the frontier or receiving a newer clock invalidates a queued refill. The first note, horizon, missing-block counters and offline dispatch keep their usual timing.
+
+Display work drops from 60 to 30 or 15 updates per second under pressure, then recovers in steps. Scheduling and recording remain audio-clocked. Optional adaptive quality lowers a single eligible acoustic tier at a time, retaining the requested value and automation. Disabling it restores the current requested tier. Offline work uses the project's original state and independent scheduler.
+
+The native mixer accumulates stereo samples one ring at a time into a fixed array for up to 128 project frames. A span ends at each callback or 128-frame boundary, whichever comes first. This preserves the summation order for every sample and lets queued gain edits, late blocks and revoked routes take effect at the next callback. Playback and capture use the same missing-input mask. A normal listen request rejects missing audio. Fault diagnostics can request the actual captured samples and a missing-frame count, limited to the requested final frame.
 
 | Live-play option | Latency | Effort | Status |
 |---|---|---|---|
 | **Adaptive horizon (MVP)** | ~31–51 ms typical, ~161 ms after stalls | low | measured |
 | Live lane: devices roll back and re-render queued blocks on a late live note | ~5–10 ms quiet, ~20–25 ms with jank (estimated) | high (state rollback in every device) | post-MVP; protocol reserves it |
-| NAP-DSP (option C) | < 10 ms | very high, spec work | forward path |
+| Portable device DSP | < 10 ms target | protocol and host support | separate research |
 
-**Caps.** kehto allows 32 channels per window, including the shell's own endpoint, so the 33rd device fails with `channel limit reached`. The MVP needs 8 × 3 = 24, which fits. `@wubl/host` shards across several shell endpoints when more are needed, until kehto gets a host endpoint without the cap (U1). Devices send `ready` before the shell streams to them, which avoids the 32-event prelude buffer.
+The load meter is advisory. Devices still send `ready` before the shell streams to them, avoiding the 32-event prelude buffer.
 
 ### D6 · UI framework
 
@@ -175,6 +193,7 @@ The shell sends each device one `render` per block and the device replies with e
 - It is the **same block**, with no added latency. The sidechained instrument's `render` for `t0` is sent once the source track's last stage has replied for `t0`; a `SidechainRouter` holds those renders until then. Every waiting render is sent exactly once: with the block, or with no `sidechain` (silence) when the block will never come. That covers a source device that stopped or was removed, a block already late at the audible frame, and the start or end of an export. Chains of sidechains work (A → B → C). The added cost is one extra hop of the horizon, not a block of latency.
 - `render.sidechain` is the same encoding and length as `block.pcm`, frame-aligned with the render. No field means silence. Only devices that declared `sidechain` receive it. In 0.3 the shell delivers it to instruments; the field is role-agnostic so effects can follow without a protocol change.
 - **Live input.** Picking `LIVE` asks for the microphone, from that click. Capture runs in a second worklet (`packages/worklet/src/capture.ts`), which posts 512-frame chunks into a jitter buffer (`LiveFifo`). The buffer fills to 4 blocks before giving audio, refills after an underflow, and drops the oldest audio past 16 blocks. Live audio reaches the instrument about the lead plus about 43 ms late, and it is silence in an export, which stays deterministic. A project saved with a `LIVE` sidechain never asks for the mic on load: the inspector shows ARM.
+- **Render-ahead and capture.** A voluntary 10 ms increase can request another 512-frame input block before the producer can supply it. At equal capture and playback rates the queue cannot replenish that reserve during steady playback. While a live sidechain is arming or consuming input, the governor defers proactive increases. It still measures pressure, accepts manual locks, trims excess lead and responds to actual starvation. Monitoring or recording without a live sidechain leaves the policy unchanged. A native increase sent before a routing change can still reach the mixer. LOAD and `playback_performance` report input queue errors separately from mixer XRUNs.
 
 **0.4: samples.** Protocol 0.4 is backward compatible: a device that does not declare `samples` never receives a sample or a zone.
 
@@ -197,18 +216,17 @@ Per-note values live in the project as `Note.fx`. The shell side has three more 
 
 ## 5. Timing model
 
-- The only clock is the worklet's sample counter.
+- The AudioWorklet or Rust output callback owns the sample clock. A structural mix edit stamps the first block of the new plan. Already buffered audio keeps its old direct or bus assignment until that frame. Fader-only moves remain immediate.
+- A track index can change owners between a render request and its reply. The router binds each stage to the session that received the request. When the same tracks change order, requests follow the original processors. Each block keeps its original mixer ring, bus graph and compensation history. The new positions apply at the next block boundary. When a processor goes away, the router cancels its requests and releases the dependent sidechains and bus sums with silence for just those inputs. A moved group or return cannot use the ring reassigned to its replacement. The diagnostic `cancelledChains` counts these interruptions. The governor still checks surviving chains for stalls, counts incomplete timing observations under `retiredMeasurements` and excludes them from its percentiles. Mixer gaps, worker faults and callback overruns keep their own counters.
 - Musical time → sample frames uses a fixed-point accumulator (zero drift over hours).
 - Every event carries an absolute sample frame. The worklet plays block `t0` at frame `t0`.
 - A late block is replaced with silence, counted, and shown as **Starved**. A device that misses `k` blocks is marked **Stopped** and its track muted; the song continues.
 
 ## 6. Forward compatibility
 
-- **NAP-DSP (C):** a device advertises `dsp: "wasm"`. `hello`, `render` events, `param` and `state` are unchanged; only the audio transport moves into the shell. Today's devices keep working.
-- **NAP-WORKER:** device DSP can move off the frame thread with no change to the shell.
-- **Native/desktop:** engine and protocol are pure TS, and a Tauri or native audio backend replaces the worklet.
-- **Versioning:** the shell negotiates down on `hello.protocol`, and unknown messages are ignored.
-- **Upstream releases:** when U1–U7 ship, the local links become semver deps; wubl code doesn't change.
+The shell negotiates the device protocol on `hello.protocol` and ignores unknown messages. Released Kehto APIs determine where the authorized INC router and loopback endpoints can run. [Placement and dependencies](kehto-placement.md) tracks the remaining conditions for host peers, transfers and sandboxed guest workers.
+
+The portable napplet binding and a wubl-specific synchronous DSP interface are separate experiments. Both are outside the live performance path. Loading either in production would require an explicit compatibility and authorization decision across the protocol, runtime and device tooling.
 
 ## 7. Testing
 

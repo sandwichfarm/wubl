@@ -6,8 +6,9 @@
   import { DiscoverModel, closeDiscover } from '../nostr/discover.svelte.ts';
   import { account, openSignIn, setWaveformSource, waveformSource } from '../nostr/account.svelte.ts';
   import { Audition } from '../nostr/audition.svelte.ts';
-  import { hasPreview, playable, PreviewWindow, ROW, visibleRows } from '../nostr/preview-window.ts';
+  import { hasAudio, hasPreview, playable, PreviewWindow, ROW, visibleRows } from '../nostr/preview-window.ts';
   import { drawable, songFiles, summary } from './discover-preview.ts';
+  import { liveControl } from './live-control.ts';
   import DiscoverChart from './DiscoverChart.svelte';
   import DiscoverPreview from './DiscoverPreview.svelte';
   import type { KindFilter, Source } from '../nostr/discover.ts';
@@ -348,7 +349,7 @@
             {#if playable(r)}
               {@const action = active ? (audition.playing ? 'Stop' : 'Cancel') : 'Play'}
               <button class="g listen" class:active tabindex={selected ? 0 : -1} aria-label={action + ' ' + r.title}
-                title={action + ' ' + r.title + ' · Space'} onclick={() => void audition.toggle(r)}
+                {...liveControl(store, action + ' ' + r.title + ' · Space', !active && !hasAudio(r))} onclick={() => void audition.toggle(r)}
                 data-discover-play={r.key} data-playing={active && audition.playing}>
                 {#if active && !audition.playing}…{:else}
                   <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
@@ -373,7 +374,7 @@
         </div>
         {#if hasPreview(row)}
           {#key row.revision}
-            <DiscoverPreview {row} {audition} data={previews.values.get(row.revision)} color={g.c} bpm={store.project.bpm} />
+            <DiscoverPreview {row} {audition} data={previews.values.get(row.revision)} color={g.c} {store} />
           {/key}
         {/if}
         {#if detail?.description}<p class="desc">{detail?.description}</p>{/if}
@@ -388,7 +389,8 @@
         <div class="acts">
           {#if row.group === 'modules'}
             <button class="pri" disabled={!target?.ok || busy} title={target && !target.ok ? target.reason : `Load it onto ${trackName}`} onclick={() => void add()} data-nostr-discover-add>{busy ? 'CHECKING…' : `ADD TO ${trackName}`}</button>
-            <button class="sec" disabled={!loadedHere.length} title={loadedHere.length ? 'Play a short phrase through it' : 'Add it to a track first to preview it'} onclick={previewIt} data-nostr-discover-preview>▶ PREVIEW</button>
+            <button class="sec" disabled={!loadedHere.length && !store.liveRender}
+              {...liveControl(store, loadedHere.length ? 'Play a short phrase through it' : 'Add it to a track first to preview it')} onclick={previewIt} data-nostr-discover-preview>▶ PREVIEW</button>
           {:else if row.group === 'presets'}
             <button class="pri" disabled={!selfPresetHas} title={selfPresetHas ? 'Set the module on this track to it' : 'Add its module to a track first'} onclick={() => { if (selfPreset) usePreset(selfPreset, false); }} data-nostr-discover-preset-apply={row.key}>APPLY</button>
             <button class="sec" disabled={!selfPresetHas} title={selfPresetHas ? 'Keep it in the module\'s presets' : 'Add its module to a track first'} onclick={() => { if (selfPreset) usePreset(selfPreset, true); }} data-nostr-discover-preset-save={row.key}>SAVE PRESET</button>

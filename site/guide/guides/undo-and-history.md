@@ -40,13 +40,17 @@ The history keeps the last 200 steps. It lives only while the studio is open: it
 
 ## Undo what the agent did
 
-Each action the agent takes is one step, marked **AGENT**. After a turn that changed the song, the AGENT view shows a card with the turn's actions and three buttons:
+Keep editing while the agent works. Its changes stay together in one **AGENT** step per action until you make an edit. Your step is marked **YOU**. If the same action makes another change after yours, you'll see another **AGENT** step below it.
+
+You can undo during an action. If the agent was preparing a change that depends on the earlier history, it stops and can try again from the song you have now.
+
+After a turn that changed the song, the AGENT view shows its actions and three buttons.
 
 - **UNDO THIS TURN** takes the song back to before the turn, in one jump.
 - **REDO THIS TURN** puts it back.
 - **HISTORY** opens the history.
 
-If you've changed things since the turn, **UNDO THIS TURN** is greyed out. Use **HISTORY** to jump to the step before the turn instead.
+If you edited during the turn or changed the song since, **UNDO THIS TURN** is greyed out. Open **HISTORY** to review the individual steps. In **COLLAB**, you can reject a proposal and keep the changes you made while the agent worked.
 
 ## Related
 

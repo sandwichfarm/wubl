@@ -122,9 +122,9 @@ export class DelegateRun {
   }
 
   /** A write waits while another running sub-agent owns a track it names, then waits its turn to write. */
-  private async gated(s: Sub, name: string, input: unknown): Promise<ToolOutcome> {
+  private async gated(s: Sub, name: string, input: unknown, signal: AbortSignal): Promise<ToolOutcome> {
     const tool = TOOLS.find((t) => t.name === name);
-    if (tool?.readOnly) return runTool(this.store, name, input);
+    if (tool?.readOnly) return runTool(this.store, name, input, signal);
     if (this.h.team().mode === 'own') {
       for (;;) {
         const owner = this.subs.find((o) => o !== s && o.running && o.waiting === '' && DelegateRun.tracksIn(input).some((t) => o.tracks.includes(t)));
@@ -133,10 +133,11 @@ export class DelegateRun {
         s.waiting = `wants track ${DelegateRun.tracksIn(input).find((t) => owner.tracks.includes(t))} · after ${owner.name}`;
         this.h.changed();
         await new Promise((r) => setTimeout(r, 250));
+        signal.throwIfAborted();
       }
       s.state = 'working'; s.waiting = '';
     }
-    const turn = this.writing.then(() => runTool(this.store, name, input)).then((out) => { if (out.ok && out.actions) this.offers.push(...out.actions); return out; });
+    const turn = this.writing.then(() => runTool(this.store, name, input, signal)).then((out) => { if (out.ok && out.actions) this.offers.push(...out.actions); return out; });
     this.writing = turn.then(() => {}, () => {});
     return turn;
   }
@@ -152,7 +153,7 @@ export class DelegateRun {
       const t = Date.now();
       const conv = new Conversation(this.store, { id: `sub-${t}-${s.index}`, title: s.task.slice(0, 60), connection: s.member.conn.id, connectionName: s.member.conn.name, project: null, projectName: '', created: t, updated: t, used: t, pinned: false, messages: 0, bytes: 0, search: '' }, null,
         (c) => { s.steps = c.requests.length; s.tools = c.entries.filter((e) => e.kind === 'tool' && e.done).map((e) => (e.kind === 'tool' ? e.name : '')); this.h.changed(); },
-        { tools, system: subPrompt(s, mode), run: (name, input) => this.gated(s, name, input) });
+        { tools, system: subPrompt(s, mode), run: (name, input, signal) => this.gated(s, name, input, signal) });
       s.conv = conv;
       await conv.send(s.task, { ...s.member.conn, model: s.member.model }, key);
       s.tokens = conv.requests.reduce((n, r) => n + (r.usage ? r.usage.input + r.usage.output : 0), 0) || estimate(JSON.stringify(conv.history));

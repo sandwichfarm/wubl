@@ -1,5 +1,6 @@
 <script lang="ts">
   // EARS: what the last render measured (the agent's or the musician's), in numbers and bars a person can read.
+  import { liveControl } from './live-control.ts';
   import { widthStory } from '../analysis/audio.ts';
   import { contextOf, normalizeBrief, normalizeTargets } from '@wubl/engine';
   import type { Store } from '../state.svelte.ts';
@@ -8,7 +9,7 @@
   import { PROFILES, type Stance } from '../analysis/judge.ts';
 
   let { store }: { store: Store } = $props();
-  let busy = $state(false);
+  const busy = $derived(store.earsJob !== null);
   let error = $state('');
   const s = $derived(store.ears);
   const fmt = (x: number | null | undefined, unit = '') => (x === null || x === undefined ? '—' : `${x > 0 && unit === ' dB' ? '+' : ''}${Math.round(x * 10) / 10}${unit}`);
@@ -33,21 +34,38 @@
   }
 
   async function go() {
-    busy = true; error = '';
-    try { store.ears = summarise(await render(store, rangeOf(store, undefined))); } catch (e) { error = e instanceof Error ? e.message : String(e); }
-    busy = false;
+    if (busy) return;
+    error = '';
+    const request = new AbortController();
+    store.earsJob = { request };
+    const epoch = store.projectEpoch;
+    try {
+      const audio = await render(store, rangeOf(store, undefined), { signal: request.signal });
+      store.earsJob = { request, label: audio.label };
+      const summary = await summarise(audio, request.signal);
+      if (epoch === store.projectEpoch) store.ears = summary;
+    } catch (e) {
+      if (!request.signal.aborted) error = e instanceof Error ? e.message : String(e);
+    } finally {
+      store.earsJob = null;
+    }
   }
 </script>
 
 <div class="ears" data-ears>
   <div class="bar">
-    <span class="t">{s ? s.label.toUpperCase() : 'NOTHING RENDERED YET'}</span>
-    {#if s}<span class="m">{s.seconds}s · rendered in {s.renderMs} ms</span>{/if}
-    <button disabled={busy} onclick={go} data-ears-render>{busy ? 'RENDERING…' : 'RENDER'}</button>
+    {#if store.earsJob?.label !== undefined}
+      <span class="t">{store.earsJob.label.toUpperCase()}</span>
+      <button onclick={() => store.earsJob?.request.abort()} data-ears-cancel>ANALYSING · CANCEL</button>
+    {:else}
+      <span class="t">{s ? s.label.toUpperCase() : 'NOTHING RENDERED YET'}</span>
+      {#if s}<span class="m">{s.seconds}s · rendered in {s.renderMs} ms</span>{/if}
+      <button {...liveControl(store)} disabled={busy && !store.liveRender} onclick={go} data-ears-render>{busy ? 'RENDERING…' : 'RENDER'}</button>
+    {/if}
   </div>
   {#if error}<p class="err">{error}</p>{/if}
   {#if s}
-    <h4>MEASURED</h4>
+    <h4>{busy ? 'PREVIOUS MEASUREMENT' : 'MEASURED'}</h4>
     <div class="big">
       {#each [['lufs', s.loudness.integrated_lufs, 'LUFS'], ['true_peak', s.loudness.true_peak_dbtp, 'dBTP'], ['crest', s.loudness.crest_db, 'CREST dB'], ['lra', s.loudness.range_lu, 'LRA LU'], ['width', s.stereo.width, 'WIDTH'], ['correlation', s.stereo.correlation, 'CORR']] as [id, v, label] (id)}
         <div class:hot={(id === 'true_peak' && ((v as number | null) ?? -99) > -1) || (id === 'correlation' && ((v as number | null) ?? 1) < 0)} class:shaky={shaky(id as string)} title={m(id as string)?.caveat ?? `reliability ${m(id as string)?.reliability ?? '—'}`}>

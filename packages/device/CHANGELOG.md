@@ -1,5 +1,22 @@
 # @wubl/device
 
+## 0.29.0
+
+### Patch Changes
+
+- [#180](https://github.com/sandwichfarm/wubl/pull/180) [`0e6ef64`](https://github.com/sandwichfarm/wubl/commit/0e6ef64a7c113529cd4a46b6ec5350c3313e5c2d) Thanks [@dskvr](https://github.com/dskvr)! - Open LOAD to see playback headroom, deadline margins and which tracks use the most processing time. Freeze a costly track or opt into temporary quality changes on supported instruments. The studio adjusts display refresh and render-ahead, honors manual horizon locks and passes audio between effects with fewer copies. The native mixer, dense arrangements and several bundled instruments and effects use less processing time. Live capture reports missing audio instead of passing gaps off as silence. Moving an instrument into a card or window moves its controls on the next frame, even when meters refresh at 15 fps.
+- Updated dependencies [[`ea4a6eb`](https://github.com/sandwichfarm/wubl/commit/ea4a6ebb86468e57e504eefeea7ebd377e123737)]:
+  - @wubl/protocol@0.29.0
+  - @wubl/sdk@0.29.0
+
+## 0.28.1
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @wubl/protocol@0.28.1
+  - @wubl/sdk@0.28.1
+
 ## 0.28.0
 
 ### Patch Changes

@@ -23,38 +23,46 @@ const SPREAD = 23;
 const FIXED_GAIN = 0.015;
 const WET_SCALE = 3;
 
-/** Eight damped feedback combs into four series allpasses, per side. */
+/** Eight damped feedback combs into four series allpasses, per side.
+ * Store the delay lines back to back with independent read/write heads. */
 class Tank {
-  private readonly cb: Float32Array[]; private readonly ci: Int32Array; private readonly cs: Float64Array;
-  private readonly ab: Float32Array[]; private readonly ai: Int32Array;
+  private readonly data: Float32Array;
+  private readonly pos: Int32Array;
+  private readonly begin: Int32Array;
+  private readonly end: Int32Array;
+  private readonly filtered = new Float64Array(COMBS.length);
+
   constructor(sr: number, spread: number) {
     const k = sr / 44100;
-    this.cb = COMBS.map((n) => new Float32Array(Math.round((n + spread) * k)));
-    this.ab = ALLPASSES.map((n) => new Float32Array(Math.round((n + spread) * k)));
-    this.ci = new Int32Array(COMBS.length); this.cs = new Float64Array(COMBS.length);
-    this.ai = new Int32Array(ALLPASSES.length);
+    let frames = 0;
+    this.end = Int32Array.from([...COMBS, ...ALLPASSES], n => frames += Math.round((n + spread) * k));
+    this.begin = Int32Array.from(this.end, (_, i) => this.end[i - 1] ?? 0);
+    this.pos = this.begin.slice();
+    this.data = new Float32Array(frames);
   }
+
   process(x: number, fb: number, damp: number): number {
+    const { data, pos, begin, end, filtered } = this;
     let sum = 0;
     for (let c = 0; c < 8; c++) {
-      const buf = this.cb[c]!; const i = this.ci[c]!;
-      const y = buf[i]!;
-      const s = y * (1 - damp) + this.cs[c]! * damp;
-      this.cs[c] = s;
-      buf[i] = x + s * fb;
-      this.ci[c] = i + 1 === buf.length ? 0 : i + 1;
+      const i = pos[c]!;
+      const y = data[i]!;
+      const s = y * (1 - damp) + filtered[c]! * damp;
+      filtered[c] = s;
+      data[i] = x + s * fb;
+      pos[c] = i + 1 === end[c] ? begin[c]! : i + 1;
       sum += y;
     }
-    for (let a = 0; a < 4; a++) {
-      const buf = this.ab[a]!; const i = this.ai[a]!;
-      const b = buf[i]!;
-      buf[i] = sum + b * 0.5;
+    for (let a = 8; a < 12; a++) {
+      const i = pos[a]!;
+      const b = data[i]!;
+      data[i] = sum + b * 0.5;
       sum = b - sum;
-      this.ai[a] = i + 1 === buf.length ? 0 : i + 1;
+      pos[a] = i + 1 === end[a] ? begin[a]! : i + 1;
     }
     return sum;
   }
-  clear(): void { for (const b of this.cb) b.fill(0); for (const b of this.ab) b.fill(0); this.cs.fill(0); }
+  clear(): void { this.data.fill(0); this.filtered.fill(0); }
 }
 
 export const params: readonly ParamSpec[] = [

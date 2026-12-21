@@ -5,9 +5,10 @@
    * mode and a fixed length are picked here. After a take it is reviewed: trimmed, played, opened in WAVE, sliced,
    * discarded or recorded again. Nothing records until REC (or ENTER).
    */
+  import { liveControl } from './live-control.ts';
   import { onDestroy, onMount, untrack } from 'svelte';
   import { settings } from '../settings/live.svelte.ts';
-  import { SCENES, TICKS_PER_BAR, PPQ, SAMPLE_RATE as STORE_RATE } from '@wubl/engine';
+  import { SCENES, TICKS_PER_BAR, PPQ, SAMPLE_RATE as STORE_RATE, type AudioClip } from '@wubl/engine';
   import { findClip } from '../audio-clips.ts';
   import { SAMPLE_RATE } from '../audio/studio.ts';
   import { peaksOf, pickSample } from './audio-ui.ts';
@@ -20,6 +21,8 @@
   const setup = $derived(store.recordSetup);
   const set = (patch: Partial<typeof setup>) => { store.recordSetup = { ...store.recordSetup, ...patch }; };
   const target = $derived(store.take ? null : store.takeTarget(setup.track ?? undefined, setup.slot ?? undefined));
+  const recDisabled = $derived(!store.liveRender && (store.live !== 'on' || !target?.ok));
+  const inputStatus = $derived(store.live !== 'on' ? 'NO INPUT' : store.liveRender ? 'INPUT ON' : 'READY');
   const intoTrack = $derived(setup.track ?? store.armed ?? store.track);
   const take = $derived(store.take);
   const review = $derived(store.reviewTake ? findClip(store.project, store.reviewTake) : null);
@@ -43,23 +46,26 @@
   function pickDevice(id: string) { device = id || null; settings.set('audio.input', device); }
   function setMonitor(on: boolean) { monitor = on; settings.set('audio.monitoring', on); }
 
-  onMount(() => { if (store.live === 'off') void store.armLive(); });
+  onMount(() => { if (!store.liveRender && store.live === 'off') void store.armLive(); });
   onDestroy(() => store.leftRecord());
 
   // ---------------------------------------------------------------- keys
 
   $effect(() => {
     store.keyHandlers.centre = (e) => {
-      if (e.key === 'Enter' && !e.shiftKey) { void store.recordFromView(); return true; }
+      if (e.key === 'Enter' && !e.shiftKey) {
+        if (store.take || !store.renderBlocks()) void store.recordFromView();
+        return true;
+      }
       if (e.key === 'Escape' && store.take) { store.cancelTake(); return true; }
       return false;
     };
     return () => { delete store.keyHandlers.centre; };
   });
 
-  // ---------------------------------------------------------------- level and clock (polled: the studio's input fields are not reactive)
+  // ---------------------------------------------------------------- input level and audio clock
 
-  let level = $state(0);
+  const level = $derived(store.liveLevel);
   let now = $state(0);
   let raf = 0;
   const dbOf = (x: number) => (x <= 0.00001 ? '-∞' : (20 * Math.log10(x)).toFixed(0));
@@ -90,6 +96,86 @@
     sampleFrames = store.samples.find((x) => x.id === id)?.frames ?? 0;
   });
 
+  type Review = {
+    data: Float32Array; clip: AudioClip; total: number;
+    width: number; height: number; dpr: number; head: number | null;
+    strip?: CanvasRenderingContext2D; left?: number;
+  };
+  let saved: Review | undefined;
+
+  function background(g: CanvasRenderingContext2D, dpr: number) {
+    // Cover the far edge, including a partially scaled last device pixel.
+    g.resetTransform();
+    g.fillStyle = '#0A0A0C';
+    g.fillRect(0, 0, g.canvas.width, g.canvas.height);
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = '#22222A';
+    g.fillRect(0, h / 2, w, 1);
+  }
+
+  function waveform(g: CanvasRenderingContext2D, data: Float32Array, gain: number, x0: number, x1: number) {
+    const np = data.length >> 1, scale = Math.pow(10, gain / 20);
+    const mid = h / 2, amp = mid - 10;
+    for (let x = 0; x < w; x += 2) {
+      const b0 = Math.floor((x / w) * np), b1 = Math.max(b0 + 1, Math.floor(((x + 2) / w) * np));
+      let v = 0;
+      for (let b = b0; b < b1 && b < np; b++) v = Math.max(v, -data[b * 2]!, data[b * 2 + 1]!);
+      const y = Math.min(1, Math.sqrt(v * scale)) * amp;
+      g.fillStyle = x >= x0 && x < x1 ? '#EDEDF0' : '#3A3A44';
+      g.fillRect(x, mid - y, 1, Math.max(1, 2 * y));
+    }
+    g.fillStyle = 'rgba(0,0,0,.45)';
+    g.fillRect(0, 0, x0, h);
+    g.fillRect(x1, 0, w - x1, h);
+    g.fillStyle = '#FF6B1A';
+    g.fillRect(x0 - 1, 0, 3, h);
+    g.fillRect(x1 - 2, 0, 3, h);
+  }
+
+  // Back up only the pixels beneath the playhead. Repainting individual
+  // waveform bars inside a clip can change antialiasing at fractional zoom.
+  function paintHead(g: CanvasRenderingContext2D, view: Review, head: number) {
+    const dpr = view.dpr;
+    if (!view.strip) {
+      const strip = document.createElement('canvas');
+      strip.width = Math.ceil(2 * dpr) + 3;
+      strip.height = g.canvas.height;
+      view.strip = strip.getContext('2d') ?? undefined;
+      strip.addEventListener('contextrestored', () => { if (saved === view) saved = undefined; });
+    }
+    const copy = view.strip;
+    if (copy && !copy.isContextLost?.()) {
+      const left = Math.max(0, Math.floor(head * dpr) - 1);
+      const { width, height } = copy.canvas;
+      copy.drawImage(g.canvas, left, 0, width, height, 0, 0, width, height);
+      view.left = left;
+    } else saved = undefined;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.fillStyle = '#1FD18A';
+    g.fillRect(head, 0, 2, h);
+  }
+
+  function drawReview(g: CanvasRenderingContext2D, dpr: number, data: Float32Array, clip: AudioClip, at: number | null) {
+    const total = Math.max(sampleFrames, clip.start + clip.frames, 1);
+    const x0 = (clip.start / total) * w, x1 = ((clip.start + clip.frames) / total) * w;
+    const fx = at === null ? x1 : x0 + (at / clip.frames) * (x1 - x0);
+    const head = fx < x1 ? fx : null;
+    if (saved && saved.data === data && saved.clip === clip && saved.total === total &&
+        saved.dpr === dpr && saved.width === w && saved.height === h && !saved.strip?.isContextLost?.()) {
+      if (saved.head === head) return;
+      if (saved.head !== null && saved.strip && saved.left !== undefined) {
+        g.resetTransform();
+        g.drawImage(saved.strip.canvas, saved.left, 0);
+      }
+    } else {
+      background(g, dpr);
+      waveform(g, data, clip.gain, x0, x1);
+      saved = { data, clip, total, width:w, height:h, dpr, head };
+    }
+    saved.head = head;
+    if (head !== null) paintHead(g, saved, head);
+  }
+
   function draw() {
     const cv = canvas;
     if (!cv || !w || !h) return;
@@ -98,12 +184,16 @@
     if (cv.height !== Math.round(h * dpr)) cv.height = Math.round(h * dpr);
     const g = cv.getContext('2d');
     if (!g) return;
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.fillStyle = '#0A0A0C';
-    g.fillRect(0, 0, w, h);
+    if (!store.take && review && peaks && review.clip.audio) {
+      const st = store.studio.scheduler.trackAt(review.track, store.frame);
+      const local = st.slot === review.slot ? Math.max(0, (store.studio.scheduler.tickAtFrame(store.frame) ?? 0) - st.startTick) : null;
+      const at = local === null ? null : (local / PPQ) * (60 / store.project.bpm) * STORE_RATE;
+      drawReview(g, dpr, peaks, review.clip.audio, at);
+      return;
+    }
+    saved = undefined;
+    background(g, dpr);
     const mid = h / 2;
-    g.fillStyle = '#22222A';
-    g.fillRect(0, mid, w, 1);
     const amp = h / 2 - 10;
     const bar = (x: number, v: number, c: string, bw = 2) => { const y = Math.min(1, Math.sqrt(v)) * amp; g.fillStyle = c; g.fillRect(x, mid - y, bw, Math.max(1, 2 * y)); };
     const t = store.take;
@@ -129,34 +219,6 @@
       g.fillRect(x, 0, 2, h);
       return;
     }
-    if (!t && review && peaks && review.clip.audio) {
-      const a = review.clip.audio;
-      const total = Math.max(sampleFrames, a.start + a.frames, 1);
-      const np = peaks.length >> 1;
-      const x0 = (a.start / total) * w;
-      const x1 = ((a.start + a.frames) / total) * w;
-      for (let x = 0; x < w; x += 2) {
-        const b0 = Math.floor((x / w) * np), b1 = Math.max(b0 + 1, Math.floor(((x + 2) / w) * np));
-        let v = 0;
-        for (let b = b0; b < b1 && b < np; b++) v = Math.max(v, -peaks[b * 2]!, peaks[b * 2 + 1]!);
-        bar(x, v * Math.pow(10, a.gain / 20), x >= x0 && x < x1 ? '#EDEDF0' : '#3A3A44', 1);
-      }
-      g.fillStyle = 'rgba(0,0,0,.45)';
-      g.fillRect(0, 0, x0, h);
-      g.fillRect(x1, 0, w - x1, h);
-      g.fillStyle = '#FF6B1A';
-      g.fillRect(x0 - 1, 0, 3, h);
-      g.fillRect(x1 - 2, 0, 3, h);
-      // The play head while the take's clip plays.
-      const st = store.studio.scheduler.trackAt(review.track, store.frame);
-      if (st.slot === review.slot) {
-        const local = Math.max(0, (store.studio.scheduler.tickAtFrame(store.frame) ?? 0) - st.startTick);
-        const secs = (local / PPQ) * (60 / store.project.bpm);
-        const fx = x0 + ((secs * STORE_RATE) / a.frames) * (x1 - x0);
-        if (fx < x1) { g.fillStyle = '#1FD18A'; g.fillRect(fx, 0, 2, h); }
-      }
-      return;
-    }
     // The input as it is now: the last few seconds, newest at the right.
     const sc = store.studio.scope;
     const at = store.studio.scopeAt;
@@ -166,14 +228,22 @@
   }
 
   onMount(() => {
-    const loop = () => {
-      level = store.studio.liveLevel;
+    const scope = canvas;
+    const refresh = () => { saved = undefined; };
+    scope?.addEventListener('contextrestored', refresh);
+    let lastDraw = 0;
+    const loop = (time: number) => {
+      raf = requestAnimationFrame(loop);
+      if (time - lastDraw < 1000 / (store.performance?.fps ?? 60) - 1) return;
+      lastDraw = time;
       now = store.studio.audio.position();
       draw();
-      raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf);
+      scope?.removeEventListener('contextrestored', refresh);
+    };
   });
 
   // ---------------------------------------------------------------- trim handles (review)
@@ -286,9 +356,9 @@
           <p>{problem.body}</p>
           <p>{problem.fix}</p>
           {#if problem.detail}<p class="small" data-record-error>{problem.detail}</p>{/if}
-          <div class="row"><button class="btn hot" data-record-retry onclick={() => void store.armLive()}>TRY AGAIN</button><button class="btn" onclick={() => pickSample()}>IMPORT A FILE INSTEAD</button></div></div>
+          <div class="row"><button class="btn hot" data-record-retry {...liveControl(store)} onclick={() => void store.armLive()}>TRY AGAIN</button><button class="btn" onclick={() => pickSample()}>IMPORT A FILE INSTEAD</button></div></div>
       {:else if store.live === 'off' && !take}
-        <div class="card" data-record-card="off"><h3>INPUT OFF</h3><p>Turn the input on to see its level. The browser asks for the microphone the first time.</p><div class="row"><button class="btn hot" onclick={() => void store.armLive()}>TURN ON INPUT</button></div></div>
+        <div class="card" data-record-card="off"><h3>INPUT OFF</h3><p>Turn the input on to see its level. The browser asks for the microphone the first time.</p><div class="row"><button class="btn hot" {...liveControl(store)} onclick={() => void store.armLive()}>TURN ON INPUT</button></div></div>
       {:else if take?.phase === 'waiting'}
         <div class="count" data-record-count>
           <div class="num">{beatsLeft || ''}</div>
@@ -305,17 +375,17 @@
       {:else if review?.clip.audio}
         <div class="clock" data-record-review={review.clip.id}>{mss(review.clip.audio.frames / STORE_RATE)}<small>{review.clip.name} · {Math.round(review.clip.lengthTicks / TICKS_PER_BAR)} BAR{review.clip.lengthTicks > TICKS_PER_BAR ? 'S' : ''}</small></div>
         <div class="acts">
-          <button class="btn" data-record-play onclick={play}>{playing ? '■ STOP' : '▶ PLAY TAKE'}</button>
+          <button class="btn" data-record-play {...liveControl(store)} onclick={play}>{playing ? '■ STOP' : '▶ PLAY TAKE'}</button>
           <button class="btn hot" title="The take is already in this slot" onclick={() => store.select({ track: review.track, scene: review.slot })}>✓ IN {trackName(review.track)} SLOT {review.slot + 1}</button>
           <button class="btn" data-record-wave onclick={openWave}>OPEN IN WAVE</button>
           <button class="btn" onclick={() => void slice()}>SLICE → STEPS</button>
           <button class="btn ghost" data-record-discard onclick={() => store.discardTake(review.clip.id)}>✕ DISCARD</button>
         </div>
-        <button class="big again" data-record-rec disabled={store.live !== 'on' || !target?.ok} onclick={() => void store.recordFromView()}>● RECORD AGAIN</button>
+        <button class="big again" data-record-rec {...liveControl(store)} disabled={recDisabled} onclick={() => void store.recordFromView()}>● RECORD AGAIN</button>
       {:else}
-        <div class="clock">0:00.0<small>{store.live === 'on' ? 'READY' : 'NO INPUT'}</small></div>
-        <button class="big" data-record-rec disabled={store.live !== 'on' || !target?.ok} onclick={() => void store.recordFromView()}>● REC</button>
-        <div class="hint"><b>ENTER</b> record · <b>ENTER</b> again stops<br>the input shows live before you record</div>
+        <div class="clock">0:00.0<small>{inputStatus}</small></div>
+        <button class="big" data-record-rec {...liveControl(store)} disabled={recDisabled} onclick={() => void store.recordFromView()}>● REC</button>
+        <div class="hint">{#if store.liveRender}Choose a track and slot for your next take{:else}<b>ENTER</b> record · <b>ENTER</b> again stops<br>the input shows live before you record{/if}</div>
       {/if}
     </div>
   </div>

@@ -3,7 +3,7 @@ import type { DeviceEvent } from '@wubl/protocol';
 import { emptyArrangement, newRegion, normalizeArrangement, placeRegion, songEnd, type Arrangement, type Region } from '../src/arrangement.ts';
 import { checkProject, emptyProject, MAX_TRACKS, normalizeProject, type Clip, type Note, type Project } from '../src/project.ts';
 import { Scheduler } from '../src/scheduler.ts';
-import { PPQ, TICKS_PER_BAR, frameAt } from '../src/time.ts';
+import { PPQ, TICKS_PER_BAR, firstTickAtOrAfter, frameAt } from '../src/time.ts';
 
 const SR = 48000;
 const B = 512;
@@ -43,6 +43,21 @@ const seg = (bpm = 124) => ({ tick0: 0, frame0: 0, bpm });
 const at = (tick: number) => frameAt(seg(), tick, SR);
 const ons = (ev: DeviceEvent[]) => ev.filter((e) => e.kind === 'on').map((e) => [e.t, (e as { note: number }).note]);
 const offs = (ev: DeviceEvent[]) => ev.filter((e) => e.kind === 'off').map((e) => [e.t, (e as { note: number }).note]);
+
+it('keeps dense sorted and imported unsorted clips identical across offsets, swing and loop wraps', () => {
+  const notes = Array.from({length:128}, (_, i) => note(i * 30, 48 + i % 12, 12));
+  function events(list: Note[]) {
+    const song = project({0:clip(list)}, [newRegion(0, 0, 4 * BAR, 465)], {
+      loop:{startTick:240,endTick:BAR+240,on:true},
+    });
+    const scheduler = new Scheduler({...song, swing:.6}, SR, B);
+    scheduler.play(360);
+    return run(scheduler, 2 * BAR);
+  }
+  const sorted = events(notes);
+  expect(ons(sorted).length).toBeGreaterThan(200);
+  expect(sorted).toEqual(events(notes.toReversed()));
+});
 
 describe('placeRegion', () => {
   it('the placed region wins: covered parts go, the rest is trimmed with the right offset', () => {
@@ -190,6 +205,32 @@ describe('timeline playback', () => {
     expect(ev[16]).toEqual([at(BAR), 40]); // step 17 of the loop is the clip's step 1 again, even on the song grid
     expect(ev[17]).toEqual([at(BAR + 240), 40]); // after the wrap: song tick 0, straight
     expect(ev.length).toBe(1 + 16 + 16); // every step exactly once
+  });
+
+  it('seeks deep into a sorted lane, honors offsets, skips gaps and wraps at the loop', () => {
+    const start = 512 * BAR;
+    const lane = Array.from({ length: 512 }, (_, i) => newRegion(0, i * BAR, BAR));
+    lane.push(newRegion(0, start, BAR, PPQ), newRegion(0, start + 2 * BAR, BAR, 2 * PPQ));
+    const s = new Scheduler(project({ 0: beats() }, lane, {
+      loop: { startTick: start, endTick: start + 3 * BAR, on: true },
+    }), SR, B);
+    s.play(start);
+    expect(ons(run(s, 4 * BAR))).toEqual([
+      [at(0), 61], [at(PPQ), 62], [at(2 * PPQ), 63], [at(3 * PPQ), 60],
+      [at(2 * BAR), 62], [at(2 * BAR + PPQ), 63], [at(2 * BAR + 2 * PPQ), 60], [at(2 * BAR + 3 * PPQ), 61],
+      [at(3 * BAR), 61], [at(3 * BAR + PPQ), 62], [at(3 * BAR + 2 * PPQ), 63], [at(3 * BAR + 3 * PPQ), 60],
+    ]);
+  });
+
+  it('keeps swung events just inside the next window and releases notes if the whole lane disappears', () => {
+    const p = { ...project({ 0: clip([note(240, 52, BAR), note(240, 55, BAR)]) }, [newRegion(0, 0, BAR)]), swing: .5 };
+    const s = new Scheduler(p, SR, B);
+    s.play();
+    const before = run(s, PPQ);
+    expect(ons(before)).toEqual([[at(300), 52], [at(300), 55]]);
+    s.project = { ...p, arrangement: undefined };
+    const atEdit = at(firstTickAtOrAfter(seg(), s.frontier, SR));
+    expect(offs(run(s, 2 * PPQ))).toEqual([[atEdit, 52], [atEdit, 55]]);
   });
 
   it('deleting a region releases the notes it is sounding', () => {

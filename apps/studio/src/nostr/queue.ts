@@ -1,3 +1,4 @@
+import { onServers } from './release-assets.ts';
 import type { NostrEvent, PublishResult, Review, ReviewDecision, ReviewRequest, UnsignedEvent } from '@wubl/nostr';
 import { getEventHash } from 'nostr-tools/pure';
 import { lastValueFrom, toArray, type Observable } from 'rxjs';
@@ -20,7 +21,7 @@ export interface BatchEntry { label: string; detail: string; kind: number; templ
 export interface BatchRequest {
   jobId: string;
   title: string;
-  /** Item events in send order, parts first and the song last. */
+  /** Item events in send order: parts, the song, then its mix and stems. */
   entries: BatchEntry[];
   /** File hashes the upload permit will cover, if any files are new. */
   permit?: { hashes: string[]; servers: string[]; seconds: number };
@@ -74,9 +75,14 @@ export type JobStage = 'queued' | 'needs-signature' | 'signing' | 'uploading' | 
 export type EntryRelayStatus = RelayStatus | 'sending';
 export type FileServerStatus = ServerStatus | 'checking' | 'uploading';
 
+export type EntryRole = 'part' | 'song' | 'release';
+const ROLE_RANK: Record<EntryRole, number> = { part: 0, song: 1, release: 2 };
+const roleOf = (kind: string): EntryRole => kind === 'song' ? 'song' : kind === 'stems' || kind === 'mix' ? 'release' : 'part';
+
 export interface JobEntry {
   assetKey: string;
-  role: 'part' | 'song';
+  /** Sent in this order: parts, then the song once every part is out, then what links to the song (its stems and mix). */
+  role: EntryRole;
   label: string;
   contentHash: string;
   template: UnsignedEvent;
@@ -128,6 +134,9 @@ export const finished = (s: JobStage) => s === 'published' || s === 'partial' ||
 const relayOk = (s: EntryRelayStatus) => s === 'accepted';
 const serverOk = (s: FileServerStatus) => s === 'present' || s === 'uploaded';
 const templateHash = (e: UnsignedEvent) => getEventHash({ ...e, tags: e.tags.map(t => [...t]) });
+/** An unsigned event pointed at a job's servers: a manifest or an unlisted song names them, a mix or stems moves its file URLs. */
+const placed = (t: UnsignedEvent, servers: readonly string[], unlisted: boolean) => onServers(t.kind === 35129 || unlisted ? withServers(t, servers) : t, servers);
+
 /** `template` with its `server` tags replaced by `servers` (in order, without duplicates). */
 export function withServers(template: UnsignedEvent, servers: readonly string[]): UnsignedEvent {
   return { ...template, tags: [...template.tags.filter(t => t[0] !== 'server').map(t => [...t]), ...[...new Set(servers)].map(s => ['server', s])] };
@@ -144,7 +153,7 @@ const KIND_LABEL: Record<number, string> = { 33570: 'module', 33571: 'preset', 3
 
 /**
  * Publish engine. Framework-free; the UI subscribes to `QueueState`.
- * Order per job: one batch approval → sign everything → upload files → send parts → send the song last → ledger.
+ * Order per job: one batch approval → sign everything → upload files → send parts → send the song → send its mix and stems → ledger.
  */
 export class PublishQueue implements Readable<QueueState> {
   private readonly deps: QueueDeps;
@@ -261,7 +270,7 @@ export class PublishQueue implements Readable<QueueState> {
     for (const asset of ordered) {
       const events = asset.build(owner, createdAt);
       events.forEach(template => entries.push({
-        assetKey: asset.key, role: asset.kind === 'song' ? 'song' : 'part', contentHash: asset.contentHash,
+        assetKey: asset.key, role: roleOf(asset.kind), contentHash: asset.contentHash,
         label: asset.title + (events.length > 1 ? ' · ' + (KIND_LABEL[template.kind] ?? template.kind) : ''),
         template, relays: {},
       }));
@@ -273,7 +282,7 @@ export class PublishQueue implements Readable<QueueState> {
           ...(f.of ?? f.path ? { of: f.of ?? f.path } : {}), ...(f.from ? { from: f.from } : {}), ...(f.staged ? { staged: true } : {}) });
       }
     }
-    entries.sort((a, b) => Number(a.role === 'song') - Number(b.role === 'song'));
+    entries.sort((a, b) => ROLE_RANK[a.role] - ROLE_RANK[b.role]);
     const job: Job = { id: 'job-' + createdAt + '-' + ++this.seq, title: input.title, projectKey: input.projectKey, createdAt,
       stage: 'queued', paused: false, relays: [], servers: [], entries, files: [...files.values()], permits: [], owner,
       ...(ordered[0]?.unlisted ? { unlisted: ordered[0].unlisted } : {}) };
@@ -425,7 +434,7 @@ export class PublishQueue implements Readable<QueueState> {
     await Promise.all(parts.flatMap(e => this.sendEntry(job, e, signal)));
     const blocked = job.entries.some(e => e.role === 'part' && !Object.values(e.relays).some(r => relayOk(r.status)))
       || job.files.some(f => !Object.values(f.servers).some(s => serverOk(s.status)));
-    if (!blocked) await Promise.all(job.entries.filter(e => e.role === 'song').flatMap(e => this.sendEntry(job, e, signal)));
+    if (!blocked) for (const role of ['song', 'release'] as const) await Promise.all(job.entries.filter(e => e.role === role).flatMap(e => this.sendEntry(job, e, signal)));
     signal.throwIfAborted();
     await this.record(job);
     this.change(job, j => {
@@ -457,7 +466,7 @@ export class PublishQueue implements Readable<QueueState> {
         j.servers = [...targets.servers];
         // A NIP-5D manifest names the Blossom servers its blobs are fetched from: this job's servers. Only unsigned
         // templates change, and an entry's contentHash is the asset's, so this never shows as MODIFIED.
-        for (const e of j.entries) if (!e.signed && (e.template.kind === 35129 || job.unlisted)) e.template = withServers(e.template, j.servers);
+        for (const e of j.entries) if (!e.signed) e.template = placed(e.template, j.servers, !!job.unlisted);
         for (const f of j.files) f.servers = Object.fromEntries([
           ...Object.entries(f.servers).filter(([s, v]) => serverOk(v.status) && !j.servers.includes(s)),
           ...j.servers.map(s => [s, f.servers[s] ?? { status: 'pending' as const }] as const)]);

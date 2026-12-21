@@ -1,8 +1,10 @@
 <script lang="ts">
+  import Performance from './Performance.svelte';
   import type { Store } from '../state.svelte.ts';
   import { openSettings } from '../settings/live.svelte.ts';
   import { readOutput } from '../audio/output.ts';
   import { publishing } from '../nostr/publishing.svelte.ts';
+  import { RENDER_REASON } from '../live-render.ts';
   import { exportJobs } from '../export-job.svelte.ts';
   let recovering = $state(false);
   let { store, hint }: { store: Store; hint: string } = $props();
@@ -15,13 +17,28 @@
 </script>
 
 <footer class="mono">
+  <span hidden id="render-reason">{RENDER_REASON}</span>
+  {#if store.liveRender}
+    <span class="render">
+      <b class="y" role="progressbar" aria-label="Rendering" aria-valuenow={store.renderPercent}
+        data-render-status title={RENDER_REASON}>RENDERING · {store.renderPercent}%</b>
+      {#if store.renderEdited}<b data-render-edits role="status">HEARD WHEN THE RENDER ENDS</b>{/if}
+      {#if store.bounceDialog?.hidden}
+        <button data-bounce-show onclick={() => { if (store.bounceDialog) store.bounceDialog = { ...store.bounceDialog, hidden: false }; }}>SHOW BOUNCE</button>
+      {/if}
+      {#if exportJobs.job?.stage !== 'rendering'}
+        <button data-render-cancel aria-label="Cancel render" onclick={() => store.cancelRender()}>CANCEL</button>
+      {/if}
+    </span>
+  {/if}
+  <Performance {store} />
   <span>FOCUS <b class="o">{NAMES[store.focus]}</b></span>
   <span>HORIZON <b>{store.horizon}ms</b>
     <button data-setting="audio.horizon" title="Horizon: adaptive, or locked" onclick={() => store.setHorizonLock(store.studio.horizonLock === null ? 150 : store.studio.horizonLock === 150 ? 20 : null)}>
-      {store.studio.horizonLock === null ? 'AUTO' : store.studio.horizonLock === 150 ? 'SAFE 150' : 'TIGHT 20'}
+      {store.lockedHorizon === null ? 'AUTO' : store.lockedHorizon === 150 ? 'SAFE 150' : store.lockedHorizon === 20 ? 'TIGHT 20' : `LOCK ${store.lockedHorizon}`}
     </button>
   </span>
-  <span>LIVE <b>{store.liveMs}ms</b></span>
+  <span title="Estimated delay for a scheduled live note, including render-ahead, one processing block and reported output latency.">LIVE <b>{store.liveMs}ms</b></span>
   <span title="Total missed audio deadlines across tracks, returns and master. The count stays put when playback catches up.">XRUN <b class:g={store.xruns === 0} class:y={store.xruns > 0}>{store.xruns}</b></span>
   <span title="Module render requests and block replies per second. Each completed render counts twice.">INC <b>{store.incPerSec}/s</b></span>
   <span data-module-health title={store.studio.healthLog.slice(-6).map((e) => `${new Date(e.at).toLocaleTimeString()} ${e.kind}${e.track < 0 ? '' : ` (track ${e.track + 1})`}: ${e.what}, ${e.reason}`).join('\n') || 'every module running'}>MODULES <b>{store.devices.filter((d) => d.status !== 'stopped').length}</b>{#if store.devices.some((d) => d.status === 'stopped')} <b class="p">{store.devices.filter((d) => d.status === 'stopped').length} STOPPED</b> <button class="p" disabled={recovering} onclick={async () => { recovering = true; try { const r = await store.studio.recover(); store.status = r.map((h) => `${h.title}: ${h.state}`).join(' · '); } finally { recovering = false; } }}>{recovering ? 'RECOVERING…' : 'RECOVER'}</button>{:else if store.studio.healthLog.some((e) => e.what === 'restarted' && Date.now() - e.at < 60000)} <b class="y">RESTARTED</b>{/if}</span>
@@ -37,7 +54,7 @@
   {/if}
   {#if exportJobs.job && !exportJobs.open}
     {@const j = exportJobs.job}
-    <button class="pub" class:g={j.stage === 'done' && !j.missing?.length} class:y={!!j.waiting || (j.stage === 'done' && !!j.missing?.length)} class:p={j.stage === 'failed'} data-export-chip={j.stage} title={exportJobs.active ? `Exporting ${j.title}: show it (⌘E)` : 'Show the export'} onclick={() => exportJobs.review()}>{j.stopping ? 'EXPORT CANCELLING' : j.waiting ? 'EXPORT WAITING' : j.stage === 'rendering' ? `EXPORT ${Math.round(j.progress * 100)}%` : j.stage === 'saving' ? `EXPORT SAVING ${j.saved}/${j.files.length}` : j.stage === 'done' ? j.missing?.length ? 'EXPORT INCOMPLETE' : 'EXPORT DONE' : j.stage === 'failed' ? 'EXPORT FAILED' : 'EXPORT STOPPED'}</button>
+    <button class="pub" class:g={j.stage === 'done' && !j.missing?.length} class:y={!!j.waiting || (j.stage === 'done' && !!j.missing?.length)} class:p={j.stage === 'failed'} data-export-chip={j.stage} title={exportJobs.active ? `Exporting ${j.title}: show it (⌘E)` : 'Show the export'} onclick={() => exportJobs.review()}>{j.stopping ? 'EXPORT CANCELLING' : j.waiting ? 'EXPORT WAITING' : j.stage === 'encoding' ? 'ENCODING · SHOW EXPORT' : j.stage === 'rendering' ? 'SHOW EXPORT' : j.stage === 'saving' ? `EXPORT SAVING ${j.saved}/${j.files.length}` : j.stage === 'done' ? j.missing?.length ? 'EXPORT INCOMPLETE' : 'EXPORT DONE' : j.stage === 'failed' ? 'EXPORT FAILED' : 'EXPORT STOPPED'}</button>
   {/if}
   {#if publishing.queue.jobs.length}
     <button class="pub" class:sig={chip.signing > 0} class:on={publishing.queueOpen} data-nostr-queue-chip aria-expanded={publishing.queueOpen}
@@ -49,8 +66,8 @@
     <span class="in armed" data-armed-status={store.armed} title="With ● on, launching an empty cell on this track records a take">IN ● {store.live === 'on' ? db(store.liveLevel) : store.live === 'pending' ? 'ASKING' : store.live === 'denied' ? 'DENIED' : 'OFF'} · ARMED {store.project.tracks[store.armed]?.name ?? ''}</span>
   {/if}
   {#if store.grooveOnly}<span class="go" data-groove-only-status title="Started from a clip: the timeline is silent and the song waits at +SONG. +SONG brings it in under the clips; ↩ brings it in with every track on its timeline; stopping the last clip stops.">GROOVE ONLY · SONG PARKED</span>{/if}
-  <span class="hint">{hint}</span>
-  {#if store.status}<span class="st">{store.status}</span>{/if}
+  <span class="hint">{store.liveRender ? '' : hint}</span>
+  {#if store.status && store.status !== RENDER_REASON}<span class="st" title={store.status}>{store.status}</span>{/if}
 </footer>
 {#if publishing.queueOpen}{#await import('./Queue.svelte') then Q}<Q.default />{/await}{/if}
 
@@ -68,7 +85,8 @@
   .go { color: var(--orange); font-weight: 800; }
   .in.armed { font-weight: 700; }
   .hint { margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
-  .st { color: var(--text); }
+  .render { display: flex; flex: none; align-items: center; gap: 10px; }
+  .st { color: var(--text); overflow: hidden; text-overflow: ellipsis; }
   .pub { color: var(--blue); border-color: var(--blue); cursor: pointer; }
   .pub.sig { color: var(--orange); border-color: var(--orange); }
   .pub.g { color: var(--green); border-color: var(--green); }

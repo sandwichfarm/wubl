@@ -28,6 +28,21 @@ afterEach(() => {
 });
 
 describe('device startup during a render', () => {
+  it('does not stop playback or start rendering after a cancelled recovery', async () => {
+    const { studio, device } = mountingDevice();
+    device.info.status = 'stopped';
+    const stop = vi.spyOn(studio.scheduler, 'stop');
+    const abort = new AbortController();
+    vi.spyOn(studio, 'recover').mockImplementationOnce(async () => {
+      abort.abort();
+      return [];
+    });
+    const file = studio.exportWav({ endTick: 960 }, 0, undefined, { signal: abort.signal });
+    await expect(file).rejects.toMatchObject({ name: 'AbortError' });
+    expect(studio.exporting).toBe(false);
+    expect(stop).not.toHaveBeenCalled();
+  });
+
   it('does not wait for a bypassed effect to introduce itself', async () => {
     const { studio, send } = mountingDevice({ bypass: true });
     const done = vi.fn();
@@ -93,7 +108,7 @@ describe('device startup during a render', () => {
     const first = studio.exportWav({ endTick: 960 }, 0);
     const second = studio.exportWav({ endTick: 960 }, 0);
     await expect(first).rejects.toThrow('recover failed');
-    await expect(second).rejects.toThrow('busy rendering');
+    await expect(second).rejects.toThrow('live modules are rendering');
     expect(recover).toHaveBeenCalledOnce();
     await expect(studio.exportWav({ endTick: 960 }, 0)).rejects.toThrow('recover failed');
   });
@@ -124,6 +139,25 @@ function renderingInstrument() {
 }
 
 describe('offline audio delivery', () => {
+  it.each([false, true])('keeps variant audio out of the live song across edits (cancel: %s)', async cancel => {
+    const studio = renderingInstrument();
+    const live = studio.project;
+    const variant = { ...live, name: 'variant', bpm: 90, masterVolume: -24 };
+    const edited = { ...live, name: 'my edit', masterVolume: -3 };
+    const job = studio.renderBuffers({ endTick: 960 }, 0, [{ only: null }], progress => {
+      if (progress !== 0) return;
+      expect(studio.project).toBe(variant);
+      expect(studio.scheduler.project).toBe(live);
+      studio.setProject(edited);
+      expect(studio.project).toBe(variant);
+      if (cancel) expect(studio.cancelRender()).toBe(true);
+    }, { project: variant });
+    if (cancel) await expect(job).rejects.toMatchObject({ diagnostic: { error: 'cancelled' } });
+    else expect((await job).bodyFrames).toBe(32000);
+    expect(studio.project).toBe(edited);
+    expect(studio.scheduler.project).toBe(edited);
+  });
+
   it('rejects a completely missing block even if a reply arrives at an invalid frame', async () => {
     const studio = renderingInstrument();
     const render = studio.exportWav({ endTick: 960 }, 0, (progress) => {

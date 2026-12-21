@@ -32,7 +32,8 @@ export const CLONE_LIMITS = { tokens: 70, lines: 10, addedLines: 5 };
 export const LAYERS = {
   'packages/protocol': [],
   'packages/sdk': [],
-  'packages/host': [],
+  // The authorized sink worker uses the same stateless insert math as Studio.
+  'packages/host': ['engine/slot'],
   'packages/nostr': [],
   'packages/shim': ['sdk'],
   'packages/device': ['protocol', 'sdk'],
@@ -44,5 +45,6 @@ export const LAYERS = {
   'packages/cli': ['conformance', 'cvm', 'device', 'sdk'],
   'devices/*': ['device', 'op1'],
   'apps/web': [],
-  'apps/studio': ['device-torus', 'engine', 'host', 'nostr', 'protocol', 'worklet'],
+  // Only the fixed, bundled four-voice reference patch is available to the calibration worker.
+  'apps/studio': ['device-poly/calibration', 'device-torus', 'engine', 'host', 'nostr', 'protocol', 'worklet'],
 };

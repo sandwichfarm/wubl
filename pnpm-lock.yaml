@@ -68,6 +68,9 @@ importers:
       '@anthropic-ai/sdk':
         specifier: ^1.20.0
         version: 1.20.0(zod@4.6.7)
+      '@breezystack/lamejs':
+        specifier: 1.2.7
+        version: 1.2.7
       '@fontsource/jetbrains-mono':
         specifier: ^5.3.0
         version: 5.3.0
@@ -80,6 +83,9 @@ importers:
       '@sigport/core':
         specifier: 0.1.1
         version: 0.1.1(@capacitor/core@9.2.0)(nostr-wasm@0.1.0)(typescript@6.0.3)
+      '@wubl/device-poly':
+        specifier: workspace:*
+        version: link:../../devices/poly
       '@wubl/device-torus':
         specifier: workspace:*
         version: link:../../devices/torus
@@ -659,6 +665,9 @@ importers:
       '@napplet/nap':
         specifier: ^0.45.0
         version: 0.45.0(json-schema-to-ts@3.1.1)(nostr-wasm@0.1.0)(typescript@6.0.3)
+      '@wubl/engine':
+        specifier: workspace:*
+        version: link:../engine
       nostr-tools:
         specifier: ^2.26.1
         version: 2.26.1(nostr-wasm@0.1.0)(typescript@6.0.3)
@@ -880,6 +889,9 @@ packages:
   '@bcoe/v8-coverage@1.0.2':
     resolution: {integrity: sha512-6zABk/ECA/QYSCQ1NGiVwwbQerUCZ+TQbp64Q3AgmfNvurHH0j8TtXa1qbShXA6qqkpAj4V5W8pP6mLe1mcMqA==}
     engines: {node: '>=18'}
+
+  '@breezystack/lamejs@1.2.7':
+    resolution: {integrity: sha512-6wc7ck65ctA75Hq7FYHTtTvGnYs6msgdxiSUICQ+A01nVOWg6rqouZB8IdyteRlfpYYiFovkf67dIeOgWIUzTA==}
 
   '@cacheable/memory@2.2.2':
     resolution: {integrity: sha512-3hVfIqv0zB6W6TmFQS/O5qJY5G/PHpIFWn97VJso4m/GhjQra3X5Pwr7ST1e2QH5I0XBVCY55IK4ZvaP/HO1qw==}
@@ -4089,6 +4101,8 @@ snapshots:
       '@babel/helper-validator-identifier': 7.29.17
 
   '@bcoe/v8-coverage@1.0.2': {}
+
+  '@breezystack/lamejs@1.2.7': {}
 
   '@cacheable/memory@2.2.2':
     dependencies:

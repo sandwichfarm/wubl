@@ -5,6 +5,7 @@
 import { chainCapacity, MAX_TRACKS, TRACK_COLORS, type DeviceRef } from '@wubl/engine';
 import { formatParam, unitFromParam, paramFromUnit, type ParamSpec } from '@wubl/protocol';
 import type { Store } from '../state.svelte.ts';
+import { duplicateHint } from '../track-projection.ts';
 import { dropEl, SEP, type DropTarget, type MenuEntry } from './gesture.ts';
 
 export function trackMenu(store: Store, i: number, rename?: () => void): MenuEntry[] {
@@ -15,15 +16,15 @@ export function trackMenu(store: Store, i: number, rename?: () => void): MenuEnt
   return [
     ...(rename ? [{ label: 'Rename', hint: 'dbl-click', run: rename }] : []),
     { label: 'Colour', row: TRACK_COLORS.map((c) => ({ label: c, color: c, title: `colour ${c}`, on: t.color === c, run: () => store.setTrackColor(i, c) })) },
-    { label: 'Duplicate track', hint: '⌥-drag', run: () => store.duplicateTrack(i) },
+    { label: 'Duplicate track', hint: duplicateHint(store, i), run: () => store.duplicateTrack(i) },
     SEP,
     { label: t.mute ? 'Unmute' : 'Mute', hint: '⇧M', on: t.mute, run: () => store.editTrack(i, (x) => ({ ...x, mute: !x.mute })) },
     { label: t.solo ? 'Unsolo' : 'Solo', hint: '⇧S', on: t.solo, run: () => store.editTrack(i, (x) => ({ ...x, solo: !x.solo })) },
     { label: 'Editor', row: ([['AUTO', undefined], ['ROLL', 'roll'], ['STEPS', 'steps'], ['TRK', 'tracker']] as const).map(([l, v]) => ({ label: l, on: ed === v, run: () => store.setTrackEditor(i, v) })) },
-    ...(tv?.source === 'session' ? [{ label: 'Back to the timeline', run: () => store.backToTimeline(i) }] : []),
-    { label: 'Stop its clip', run: () => store.stopTrack(i) },
-    { label: store.armed === i ? 'Disarm recording' : 'Arm for recording', hint: '⇧R', on: store.armed === i, run: () => store.toggleArm(i) },
-    { label: 'Bounce to audio…', hint: '⌘B', run: () => store.openBounce(i, store.scene) },
+    ...(tv?.source === 'session' ? [{ label: 'Back to the timeline', live: true, run: () => store.backToTimeline(i) }] : []),
+    { label: 'Stop its clip', live: true, run: () => store.stopTrack(i) },
+    { label: store.armed === i ? 'Disarm recording' : 'Arm for recording', hint: '⇧R', on: store.armed === i, live: true, run: () => store.toggleArm(i) },
+    { label: 'Bounce to audio…', hint: '⌘B', live: true, run: () => store.openBounce(i, store.scene) },
     ...automationMenu(store, i),
     SEP,
     ...(t.group
@@ -31,7 +32,7 @@ export function trackMenu(store: Store, i: number, rename?: () => void): MenuEnt
       : [{ label: 'Put in new group', run: canAdd ? () => store.groupTracks([i]) : undefined }]),
     ...(t.group ? [] : [t.frozen
       ? { label: 'Unfreeze', run: () => store.unfreeze(i) }
-      : { label: store.freezing === t.id ? 'Freezing…' : 'Freeze', run: store.freezing ? undefined : () => void store.freeze(i) }]),
+      : { label: 'Freeze', live: true, run: () => void store.freeze(i) }]),
     ...(t.frozen ? [{ label: 'Flatten to audio', hint: 'one clip', run: () => void store.flatten(i) }] : []),
     SEP,
     ...(t.group ? [] : [{ label: 'Clear track', danger: true, run: t.frozen ? undefined : () => store.clearTrack(i) }]),

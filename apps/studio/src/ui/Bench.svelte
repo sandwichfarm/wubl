@@ -41,7 +41,7 @@
     if (!kind || (!dirty && !fork)) return;
     busy = fork ? 'forking' : 'applying'; error = '';
     try {
-      const r = await store.transact(() => tool('patch_module').run(store, { module: kind, ...(dirty || !fork ? { code } : {}), ...(fork ? {} : { note: 'edited by hand in BENCH' }), ...(fork ? { fork: true, name: `${title.slice(0, 19)} FORK` } : {}) }), { actor: 'you', atomic: true }) as { ok: boolean; reason?: string };
+      const r = await store.transact(writer => tool('patch_module').run(writer, { module: kind, ...(dirty || !fork ? { code } : {}), ...(fork ? {} : { note: 'edited by hand in BENCH' }), ...(fork ? { fork: true, name: `${title.slice(0, 19)} FORK` } : {}) }), { actor: 'you', atomic: true }) as { ok: boolean; reason?: string };
       if (!r.ok) error = r.reason ?? 'refused';
       else { dirty = false; tab = 'report'; }
     } catch (e) { error = e instanceof Error ? e.message : String(e); }

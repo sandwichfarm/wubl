@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import type { Store } from '../state.svelte.ts';
   import type { MenuEntry } from './gesture.ts';
+  import { liveControl } from './live-control.ts';
 
   /** The one right-click menu: opened by `openMenu`, drawn above everything (module frames included). */
   let { store }: { store: Store } = $props();
@@ -14,6 +15,7 @@
   const close = () => { store.ctxMenu = null; };
   function run(it: MenuEntry) {
     if (!('label' in it) || !('run' in it) || !it.run || it.disabled) return;
+    if (it.live && store.renderBlocks()) return;
     close();
     it.run();
   }
@@ -50,7 +52,11 @@
         const d = e.key === 'ArrowDown' ? 1 : -1;
         for (let k = 1; k <= items.length; k++) {
           const i = (((cur < 0 && d < 0 ? 0 : cur) + d * k) % items.length + items.length) % items.length;
-          if (actionable(items[i]!)) { cur = i; break; }
+          if (actionable(items[i]!)) {
+            cur = i;
+            el?.querySelector<HTMLButtonElement>(`[data-menu-index="${i}"]`)?.focus();
+            break;
+          }
         }
         return;
       }
@@ -92,7 +98,8 @@
         </div>
       {:else}
         <button role="menuitem" class="i" class:h={cur === i} class:danger={it.danger} class:on={it.on} disabled={it.disabled || !it.run}
-          onpointerenter={() => (cur = i)} onclick={() => run(it)}>
+          data-menu-index={i} {...liveControl(store, undefined, !!it.live)}
+          onpointerenter={() => (cur = i)} onfocus={() => (cur = i)} onclick={() => run(it)}>
           <span>{it.label}</span>{#if it.hint}<span class="k">{it.hint}</span>{/if}
         </button>
       {/if}

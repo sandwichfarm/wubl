@@ -3,6 +3,8 @@
  * docs/parity.md (checked by apps/studio/test/parity.test.ts) maps every human action to the tool that does it.
  */
 import { healthOut } from './tools-health.ts';
+import { RENDER_REASON } from '../live-render.ts';
+import { armInput } from './live-tools.ts';
 import { chainCapacity, clipBars, isTrackChain, emptyProject, LIVE, PPQ, projectFileJson, regionEnd, SCENES, TICKS_PER_BAR, TRACK_COLORS, MAX_CLIP_BARS, MAX_TRACKS, type Region } from '@wubl/engine';
 import { validTorusPattern } from '@wubl/device-torus/performance';
 import { demoProject } from '../demo.ts';
@@ -48,7 +50,7 @@ const RIGHT: readonly RightView[] = ['params', 'inspect', 'surface', 'agent', 'e
 export const STUDIO_TOOLS: readonly AgentTool[] = [
   {
     name: 'history',
-    description: 'The undo history. `list` names every step (oldest first, who made it: you or agent, and which are redo-able); `undo` / `redo` move one step; `goto` jumps to `step` steps applied (0 = before the first). One tool call of yours is always one step.',
+    description: 'The undo history. `list` names every step (oldest first, who made it: you or agent, and which are redo-able); `undo` / `redo` move one step; `goto` jumps to `step` steps applied (0 = before the first). Your edits in a call share one step unless the musician edits between them.',
     inputSchema: obj({ action: enumOf(['list', 'undo', 'redo', 'goto']), step: { type: 'integer', minimum: 0 } }, ['action']),
     run(store, a) {
       const act = oneOf(a.action, ['list', 'undo', 'redo', 'goto'] as const, 'action');
@@ -100,7 +102,7 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
         case 'cut': store.cutClip(); break;
         case 'paste': if (!store.clipboard) throw new ToolError('nothing copied: copy a clip first'); store.pasteClip(); break;
         case 'move': store.dropClip({ track, slot }, { track: track0(a.to_track), slot: slot0(a.to_slot) }, opt(a.copy, (v) => bool(v, 'copy')) ?? false); break;
-        case 'launch': if (store.studio.exporting) throw new ToolError('a render is running: nothing plays until it ends'); void store.studio.resume(); store.studio.scheduler.launch(track, slot); break;
+        case 'launch': void store.studio.resume(); store.studio.scheduler.launch(track, slot); break;
         case 'stop': store.stopTrack(track); break;
         case 'quantise': store.quantise(TICKS_PER_BAR / Number(opt(a.grid, (v) => oneOf(String(v), ['4', '8', '16', '32'], 'grid')) ?? 16), { triplet: opt(a.triplet, (v) => bool(v, 'triplet')), strength: (opt(a.strength, (v) => intIn(v, 1, 100, 'strength')) ?? 100) / 100, ends: opt(a.ends, (v) => oneOf(v, ['keep', 'snap'], 'ends')) }); break;
         case 'legato': store.legato(); break;
@@ -180,7 +182,7 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
     inputSchema: obj({ action: enumOf(MODULE_ACTIONS), track: CHAIN_ARG, chain: CHAIN, to_track: CHAIN_ARG, to_chain: CHAIN, copy: { type: 'boolean' }, on: { type: 'boolean' }, param: { type: 'string' }, from: { type: ['string', 'integer'] }, x: { type: 'number' }, y: { type: 'number' }, w: { type: 'number' }, h: { type: 'number' }, mix: { type: 'number', minimum: 0, maximum: 1 }, mode: enumOf(['stereo', 'mid', 'side']) }, ['action']),
     async run(store, a) {
       const act = oneOf(a.action, MODULE_ACTIONS, 'action');
-      if (act === 'arm_live') return { ok: await store.armLive(), live: store.studio.live, note: 'the browser may ask the person to allow the microphone' };
+      if (act === 'arm_live') return { ok: await armInput(store), live: store.studio.live, note: 'the browser may ask the person to allow the microphone' };
       if (act === 'disarm_live') { store.disarmLive(); return { ok: true }; }
       const track = chain0(a.track), chain = intIn(a.chain, 0, MAX_CHAIN, 'chain');
       const ref = moduleIn(store.project, track, chain);
@@ -332,7 +334,7 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
     description: 'Studio settings a person sets in the header and status bar: record (●: live notes and launches are recorded), metronome, swing (0–100 %), launch_quantise (1/16, 1/4, 1 BAR, 2 BARS, 4 BARS), master_db (-70 to 6), octave and velocity for played notes, horizon_ms (20, 150 or null for adaptive).',
     inputSchema: obj({ record: { type: 'boolean' }, metronome: { type: 'boolean' }, swing: { type: 'number', minimum: 0, maximum: 100 }, launch_quantise: enumOf(LAUNCH_QUANTA.map((q) => q.label)), master_db: { type: 'number', minimum: -70, maximum: 6 }, octave: { type: 'integer', minimum: 0, maximum: 8 }, velocity: { type: 'number', minimum: 0.05, maximum: 1 }, horizon_ms: { type: ['integer', 'null'], enum: [20, 150, null] } }),
     run(store, a) {
-      if (a.record !== undefined) store.rec = bool(a.record, 'record');
+      if (a.record !== undefined) store.setRecording(bool(a.record, 'record'));
       if (a.metronome !== undefined) store.setMetronome(bool(a.metronome, 'metronome'));
       if (a.swing !== undefined) store.setSwing(numIn(a.swing, 0, 100, 'swing') / 100);
       if (a.launch_quantise !== undefined) store.setLaunchQuantum(LAUNCH_QUANTA.find((q) => q.label === oneOf(a.launch_quantise, LAUNCH_QUANTA.map((q) => q.label), 'launch_quantise'))!.ticks);
@@ -355,13 +357,20 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
       const ns = a.notes.map((n: Record<string, unknown>, i: number) => ({ pitch: intIn(n.pitch, 0, 127, `note ${i + 1} pitch`), at: (opt(n.at, (v) => numIn(v, 0, 64, 'at')) ?? 0) * beatMs, len: (opt(n.length, (v) => numIn(v, 0.01, 16, 'length')) ?? 0.5) * beatMs, vel: opt(n.velocity, (v) => numIn(v, 0, 1, 'velocity')) ?? store.velocity }));
       const end = Math.max(...ns.map((n) => n.at + n.len));
       if (end > 30_000) throw new ToolError('the notes would last longer than 30 seconds: send fewer or shorter');
-      await new Promise<void>((done) => {
-        for (const n of ns) {
-          setTimeout(() => store.noteOn(n.pitch, n.vel), n.at);
-          setTimeout(() => store.noteOff(n.pitch), n.at + n.len);
-        }
-        setTimeout(done, end + 30);
-      });
+      // A recorded release may be refused by a lock or an intervening undo.
+      // Let the other notes finish before the transaction rolls back.
+      const delay = (ms: number) => new Promise<void>(done => setTimeout(done, ms));
+      const played = await Promise.allSettled(ns.map(async n => {
+        const release = delay(n.at + n.len);
+        await delay(n.at);
+        if (store.liveRender) throw new ToolError(RENDER_REASON);
+        store.noteOn(n.pitch, n.vel);
+        await release;
+        store.noteOff(n.pitch);
+      }));
+      const failure = played.find(result => result.status === 'rejected');
+      if (failure) throw failure.reason;
+      await delay(30);
       return { ok: true, played: ns.length, track: store.track + 1 };
     },
   },
@@ -373,7 +382,7 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
       + 'save (downloads the song file for the person: a .wubl.zip carrying the modules written here, copies of modules loaded by address and the samples when it uses any, else a .wubl.json; with_conversations: true also puts this project\'s agent conversations in it (then always a .wubl.zip; only when the person asks: they are plain text and the file may be shared); returns the project\'s JSON; with_data: true also returns data, the zip\'s bytes as base64, when it is under ~11 MB: ask for it only to hand the file on, it is large), '
       + 'export_audio (mode: song, scene, scenes or timeline; renders a WAV and downloads it). Replacing the project is one undo step.',
     inputSchema: obj({ action: enumOf(PROJECT_ACTIONS), json: { type: 'string' }, data: { type: 'string' }, url: { type: 'string' }, mode: enumOf(['song', 'scene', 'scenes', 'timeline']), download: { type: 'boolean' }, with_data: { type: 'boolean' }, with_conversations: { type: 'boolean' } }, ['action']),
-    async run(store, a) {
+    async run(store, a, signal) {
       const act = oneOf(a.action, PROJECT_ACTIONS, 'action');
       switch (act) {
         // Each starts a new project: the one that was open keeps what it had.
@@ -402,7 +411,7 @@ export const STUDIO_TOOLS: readonly AgentTool[] = [
         }
         case 'export_audio': {
           const mode = opt(a.mode, (v) => oneOf(v, ['song', 'scene', 'scenes', 'timeline'] as const, 'mode')) ?? 'song';
-          const blob = await store.exportScenes(mode);
+          const blob = await store.exportScenes(mode, signal);
           if (!blob) throw new ToolError('nothing to export: the song has no clips');
           const name = `${fileName(store)}${mode === 'scene' ? `-${store.project.scenes[store.scene]?.name ?? store.scene + 1}` : ''}.wav`;
           if (a.download !== false) downloadBlob(blob, name);

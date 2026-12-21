@@ -180,6 +180,30 @@ describe('LiveFifo', () => {
     expect(f.take(0, 128)![0]).toBe(640 - 256);
   });
 
+  it('wraps interleaved chunks, reuses only explicitly supplied memory and retains older blocks', () => {
+    const f = new LiveFifo(4, 10);
+    f.push(chunk(0, 7));
+    const retained = f.take(0, 6)!;
+    f.push(chunk(7, 6));
+    const destination = new Float32Array(12);
+    expect(f.take(6, 6, destination)).toBe(destination);
+    expect(f.take(6, 6)).toBe(destination);
+    expect(destination).toEqual(chunk(6, 6));
+    f.push(chunk(13, 9));
+    expect(f.take(12, 6, destination)).toEqual(chunk(12, 6));
+    expect(retained).toEqual(chunk(0, 6));
+    expect(f.overflows).toBe(0);
+  });
+
+  it('keeps the newest frames and counts one overrun for a chunk bigger than the ring', () => {
+    const f = new LiveFifo(4, 9);
+    f.push(chunk(0, 8));
+    f.push(chunk(8, 24));
+    expect(f.frames).toBe(4);
+    expect(f.overflows).toBe(1);
+    expect(f.take(28, 4)).toEqual(chunk(28, 4));
+  });
+
   it('clear() empties and un-primes', () => {
     const f = new LiveFifo(128);
     f.push(chunk(0, 256));

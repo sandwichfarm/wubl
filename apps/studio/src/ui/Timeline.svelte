@@ -1,18 +1,29 @@
 <script lang="ts">
+  import { retainedPointer } from './retained-pointer.ts';
+  import { retainedReads } from './retained-reads.ts';
+  import { emptyTrackHint } from '../track-projection.ts';
+  import { PINNED, revealTrack, timelineRows, visibleTracks } from './timeline-rows.ts';
+  import { notePreview, overviewPath } from './timeline-preview.ts';
   import { emptyClip, autoValue, meterBar, meterBeat, meterGroups, validMeter, METER_UNITS, type MeterPoint, PPQ, regionEnd, songEnd, TICKS_PER_BAR, TICKS_PER_STEP, MAX_TRACKS, type AutoPoint, type Region, type TempoPoint } from '@wubl/engine';
   import { autoLane } from '../arrange.ts';
   import { type Store } from '../state.svelte.ts';
   import { dragGesture, openMenu, SEP } from './gesture.ts';
   import { automationMenu, trackMenu, trackTarget } from './menus.ts';
+  import { liveControl } from './live-control.ts';
   import ParamPicker from './ParamPicker.svelte';
   import { fmtAutoValue, paramLabel } from './param-label.ts';
   import type { AutoSel } from '../state.svelte.ts';
   import { carriesFiles, dropFiles, importFiles } from './audio-ui.ts';
-  import { tick as tick_ } from 'svelte';
+  import { tick as tick_, untrack } from 'svelte';
 
-  let { store }: { store: Store } = $props();
+  let { store: source, active = true }: { store: Store; active?: boolean } = $props();
+  const store = $derived(retainedReads(source, () => active));
+  const pointer = retainedPointer();
 
   const BAR = TICKS_PER_BAR;
+  let cancelRegion: (() => void) | undefined;
+  let cancelTempo: (() => void) | undefined;
+  let cancelAuto: (() => void) | undefined;
   const arr = $derived(store.arrangement);
   const loop = $derived(arr.loop);
   const meter = $derived(store.meter);
@@ -25,21 +36,25 @@
     return Math.max(0, at + dir * meterBeat(meter.meter(at + Math.min(0, dir))));
   };
   /** Bars the song needs: at least 32, always a few past the last thing placed, in steps of 8. */
-  const songBars = $derived.by(() => {
-    const far = Math.max(songEnd(arr), loop.endTick, store.cue, store.songTick ?? 0, ...meter.segments.map((m) => m.tick), ...store.openTakes.map((k) => k.startTick + k.lengthTicks));
+  const arrangementEnd = $derived(Math.max(songEnd(arr), loop.endTick, ...meter.segments.map(m => m.tick)));
+  const takeEnd = $derived(store.openTakes.reduce((end, k) => Math.max(end, k.startTick + k.lengthTicks), 0));
+  function requiredBars() {
+    const far = Math.max(arrangementEnd, store.cue, store.songTick ?? 0, takeEnd);
     return Math.max(32, Math.ceil((far / BAR + 4) / 8) * 8);
-  });
+  }
+  // Playback moves every frame. Invalidate the grid and region geometry only
+  // on the occasional change to the extent, before measuring the next layout.
+  let songBars = $state(untrack(requiredBars));
+  $effect.pre(() => { songBars = requiredBars(); });
 
   // ---------------------------------------------------------------- zoom and scroll
   /** The heads column: the lanes start this far into the scrolled content. */
   const HEADS = 190;
-  /** Ruler + tempo + markers: pinned to the top while the lanes scroll under them. */
-  const PINNED = 58;
   /** Fit never squeezes a bar under this: a longer song scrolls instead. */
   const FIT_FLOOR = 14;
   const MAX_BAR_PX = 640;
   const TRACK_H = [22, 160] as const;
-  const zoom = store.timelineZoom;
+  const zoom = $derived(retainedReads(source.timelineZoom, () => active));
   let tl: HTMLElement | undefined = $state();
   /** The pane's lane viewport (px) and scroll position, kept in step by a ResizeObserver and the scroll event. */
   let viewW = $state(0);
@@ -119,8 +134,12 @@
     sx = tl.scrollLeft;
     sy = tl.scrollTop;
   }
+  // Capture before the hidden attribute removes layout, even if a scroll frame is pending.
+  $effect.pre(() => {
+    if (!active && tl) source.timelineScroll = { left: tl.scrollLeft, top: tl.scrollTop };
+  });
   $effect(() => {
-    if (!tl) return;
+    if (!active || !tl) return;
     const ro = new ResizeObserver(measure);
     ro.observe(tl);
     measure();
@@ -142,6 +161,7 @@
     if (top !== null) tl.scrollTop = Math.max(0, top);
   }
   function onScroll() {
+    if (!active) return;
     if (store.playing && zoom.follow && tl && Math.abs(tl.scrollLeft - sx) > 1 && performance.now() - ownScroll > 250) zoom.follow = false;
     if (frame) return;
     frame = requestAnimationFrame(() => {
@@ -156,7 +176,7 @@
   /** Scroll so `tick` sits `at` px into the lane viewport (after the DOM has the new width). */
   async function scrollTickTo(tick: number, at: number) {
     await tick_();
-    if (!tl) return;
+    if (!active || !tl) return;
     setScroll((tick / BAR) * barPx - at);
     measure();
   }
@@ -167,14 +187,8 @@
     zoom.barPx = Math.min(MAX_BAR_PX, Math.max(minPx, barPx * factor));
     void scrollTickTo(t, at);
   }
-  /** The row height tracks draw at now: the set one, or what fit gives them. */
-  function trackHeight(): number {
-    if (zoom.trackH) return zoom.trackH;
-    const l = area?.querySelector<HTMLElement>('.lane[data-lane]');
-    return l?.offsetHeight ?? 40;
-  }
   function zoomY(factor: number) {
-    zoom.trackH = Math.round(Math.min(TRACK_H[1], Math.max(TRACK_H[0], trackHeight() * factor)));
+    zoom.trackH = Math.round(Math.min(TRACK_H[1], Math.max(TRACK_H[0], geometry.trackHeight * factor)));
   }
   function fit() {
     zoom.barPx = null;
@@ -202,6 +216,7 @@
 
   // Follow: while playing, page the view on when the playhead runs off its right edge.
   $effect(() => {
+    if (!active) return;
     const p = store.songTick;
     if (p === null || !zoom.follow || !tl || viewW <= 0) return;
     if (p < visTick.from || p > visTick.to - (viewW * 0.04 / barPx) * BAR) {
@@ -212,6 +227,7 @@
   /** The cue moved off screen (arrows, Home, a marker, the agent): bring it into view. */
   let lastCue = -1;
   $effect(() => {
+    if (!active) return;
     const c = store.cue;
     if (c === lastCue || !tl || viewW <= 0) return;
     lastCue = c;
@@ -219,35 +235,18 @@
     if (c < visTick.from || c > visTick.to) setScroll((c / BAR) * barPx - viewW * 0.25);
   });
 
-  /** The selected track's lane, scrolled into view when it changes (arrows, the mixer, the agent). */
-  $effect(() => {
-    const i = store.track;
-    if (!area || !tl) return;
-    const lane = area.querySelector<HTMLElement>(`[data-lane="${i}"]`);
-    if (!lane) return;
-    const top = lane.offsetTop - PINNED, bottom = lane.offsetTop + lane.offsetHeight - tl.clientHeight;
-    if (tl.scrollTop > top) setScroll(null, top);
-    else if (tl.scrollTop < bottom) setScroll(null, Math.min(top, bottom));
-  });
-
   // ---------------------------------------------------------------- overview
   let overview: HTMLElement | undefined = $state();
-  const rowsTotal = $derived(Math.max(1, store.project.tracks.length));
-  // Measure after Svelte has applied the new row heights. A derived read during the update can
-  // still see the old layout and leave the visible previews blank until the next scroll.
-  let visRows = $state.raw({ from: 0, to: 0 });
+  const geometry = $derived(timelineRows(
+    store.project.tracks.map(track => store.autoShown[track.id]?.length ?? 0),
+    zoom.trackH, viewH, store.project.tracks.length < MAX_TRACKS));
+  const rowsTotal = $derived(geometry.count);
+  const visRows = $derived(visibleTracks(geometry, sy, viewH));
+  /** Keep selection under the pinned header, including after a mixer edit. */
   $effect(() => {
-    void sy; void viewH; void trackRows;
-    if (!area || !tl) return;
-    const top = tl.getBoundingClientRect().top + PINNED;
-    const bottom = tl.getBoundingClientRect().bottom;
-    let from = -1, to = -1;
-    area.querySelectorAll<HTMLElement>('[data-lane]').forEach((l) => {
-      const r = l.getBoundingClientRect();
-      const i = Number(l.dataset.lane);
-      if (r.bottom > top + 2 && r.top < bottom - 2) { if (from < 0) from = i; to = i + 1; }
-    });
-    visRows = from < 0 ? { from: 0, to: rowsTotal } : { from, to };
+    if (!active || !area || !tl) return;
+    const top = revealTrack(geometry.tops[store.track], geometry.trackHeight, viewH, tl.scrollTop);
+    if (top !== null) setScroll(null, top);
   });
   const ovTotal = $derived(Math.max(songBars, bars) * BAR);
   function overviewPointer(e: PointerEvent) {
@@ -268,8 +267,9 @@
       if (!tl) return;
       let top: number | null = null;
       if (rowsTotal > visRows.to - visRows.from) {
-        const lane = area?.querySelector<HTMLElement>(`[data-lane="${Math.max(0, Math.floor(rowOf(ev.clientY) - (inside ? rowGrab : (visRows.to - visRows.from) / 2)))}"]`);
-        if (lane) top = lane.offsetTop - PINNED;
+        const index = Math.max(0, Math.floor(rowOf(ev.clientY) - (inside ? rowGrab : (visRows.to - visRows.from) / 2)));
+        const rowTop = geometry.tops[index];
+        if (rowTop !== undefined) top = rowTop - PINNED;
       }
       setScroll(((tickOf(ev.clientX) - grab) / BAR) * barPx, top);
     };
@@ -312,6 +312,7 @@
       return l ? Number(l.dataset.lane) : drag?.lane ?? track;
     };
     const finish = (commit: boolean) => {
+      cancelRegion = undefined;
       el.onpointermove = null;
       el.onpointerup = null;
       window.removeEventListener('keydown', esc, true);
@@ -323,6 +324,7 @@
     };
     const esc = (ev: KeyboardEvent) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); finish(false); } };
     window.addEventListener('keydown', esc, true);
+    cancelRegion = () => finish(false);
     el.onpointermove = (ev) => {
       if (!ev.buttons) return;
       const dt = tickAt(ev.clientX) - t0;
@@ -445,35 +447,9 @@
     };
   }
 
-  /** The note marks inside a region: clip notes repeated over its length, in region-relative ticks. */
-  function marks(track: number, r: Pick<Region, 'slot' | 'clip' | 'lengthTicks' | 'offsetTicks'>) {
-    const clip = store.regionClip(track, r);
-    if (!clip || (!clip.notes.length && !clip.torus?.events.length)) return { notes: [] as { x: number; w: number; y: number }[], loops: [] as number[] };
-    const L = clip.lengthTicks;
-    const lo = Math.min(...clip.notes.map((n) => n.pitch));
-    const hi = Math.max(...clip.notes.map((n) => n.pitch));
-    const notes: { x: number; w: number; y: number }[] = [];
-    const loops: number[] = [];
-    for (let base = -(r.offsetTicks % L); base < r.lengthTicks && notes.length < 600; base += L) {
-      if (base > 0) loops.push(base);
-      const events = clip.torus?.once && base > 0 ? [] : clip.torus?.events ?? [];
-      for (const e of events) {
-        const x = base + e.tick;
-        if (x < 0 || x >= r.lengthTicks) continue;
-        notes.push({ x, w: PPQ / 8, y: 'body' in e ? (e.body.slot % 5) / 5 : 1 });
-        if (notes.length >= 600) break;
-      }
-      for (const n of clip.notes) {
-        const x = base + n.tick;
-        if (x < 0 || x >= r.lengthTicks) continue;
-        notes.push({ x, w: Math.max(PPQ / 8, Math.min(n.dur, r.lengthTicks - x)), y: hi === lo ? 0.5 : 1 - (n.pitch - lo) / (hi - lo) });
-      }
-    }
-    return { notes, loops };
-  }
-
   $effect(() => {
-    store.keyHandlers.centre = (e) => {
+    if (!active) return;
+    const handler = (e: KeyboardEvent) => {
       const k = e.key;
       const fine = e.shiftKey;
       const sel = store.selectedRegion;
@@ -521,7 +497,8 @@
       }
       return false;
     };
-    return () => { delete store.keyHandlers.centre; };
+    store.keyHandlers.centre = handler;
+    return () => { if (store.keyHandlers.centre === handler) delete store.keyHandlers.centre; };
   });
 
   // ---------------------------------------------------------------- tempo row
@@ -554,13 +531,14 @@
       moved = true;
       tempoDrag = { from: p.tick, to: snapTick(p.tick + tickAt(ev.clientX) - t0, ev.shiftKey) };
     };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', () => {
-      window.removeEventListener('pointermove', move);
+    const cancel = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); tempoDrag = null; cancelTempo = undefined; };
+    const up = () => {
       const d = tempoDrag;
-      tempoDrag = null;
+      cancel();
       if (moved && d && d.to !== d.from) store.moveTempo(d.from, d.to);
-    }, { once: true });
+    };
+    cancelTempo?.(); cancelTempo = cancel;
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up, { once: true });
   }
 
   function tempoMenu(e: MouseEvent, p: TempoPoint) {
@@ -591,14 +569,11 @@
   /** The selected automation point (⌫ deletes it). */
   let autoSel = $state<{ device: string; param: string; tick: number } | null>(null);
   let autoDrag = $state<{ device: string; param: string; from: number; to: AutoPoint } | null>(null);
-  const AUTO_ROW = 64;
   const allShown = $derived(store.allAutoShown);
   const everyShown = $derived(store.everyAutomatedShown);
   /** The + TRACK / + GROUP row under the last track, while there is room for one. */
-  const addRow = $derived(store.project.tracks.length < MAX_TRACKS ? ' 24px' : '');
+  const addRow = $derived(store.project.tracks.length < MAX_TRACKS);
   const groupColor = (i: number) => { const o = store.project.tracks[i]?.output; return o ? store.project.tracks.find((x) => x.id === o && x.group)?.color : undefined; };
-  const trackRow = $derived(zoom.trackH ? `${zoom.trackH}px` : 'minmax(26px, 1fr)');
-  const trackRows = $derived(store.project.tracks.map((t) => `${trackRow}${(store.autoShown[t.id] ?? []).map(() => ` ${AUTO_ROW}px`).join('')}`).join(' '));
   /** The open lane picker: which track, which lane it re-points (null: it adds one), and the button it hangs from. */
   let picker = $state<{ track: number; lane: AutoSel | null; anchor: DOMRect } | null>(null);
   function openPicker(e: MouseEvent, track: number, lane: AutoSel | null) {
@@ -653,13 +628,14 @@
       moved = true;
       autoDrag = { device: L.device, param: L.param, from: p.tick, to: autoAt(ev, lane, L.min, L.max, ev.shiftKey) };
     };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', () => {
-      window.removeEventListener('pointermove', move);
+    const cancel = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); autoDrag = null; cancelAuto = undefined; };
+    const up = () => {
       const d = autoDrag;
-      autoDrag = null;
+      cancel();
       if (moved && d) { store.moveAutoPoint(d.device, d.param, d.from, d.to); autoSel = { device: d.device, param: d.param, tick: d.to.tick }; }
-    }, { once: true });
+    };
+    cancelAuto?.(); cancelAuto = cancel;
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up, { once: true });
   }
 
   /** Whether a (module, param) lane is on screen: a hidden lane's selected point is never deleted by ⌫. */
@@ -690,6 +666,13 @@
 
   const fmtVal = (v: number, sel: AutoSel) => fmtAutoValue(sel.device, sel.param, v);
 
+  $effect(() => {
+    if (active) return;
+    cancelRegion?.(); cancelTempo?.(); cancelAuto?.(); pointer.cancel();
+    if (frame) { cancelAnimationFrame(frame); frame = 0; }
+    picker = null; meterEdit = null; tempoEdit = null; loopDrag = null;
+  });
+
   const playhead = $derived(store.songTick);
   // At song scale the line can take many frames to move a single physical pixel. Snap just the
   // drawing so both playheads can stay still between pixels without quantizing follow or seek.
@@ -700,7 +683,7 @@
   const loopShown = $derived(loopDrag ? { startTick: loopDrag.a, endTick: loopDrag.b, on: true } : loop);
 </script>
 
-<div class="tlwrap">
+<div class="tlwrap" hidden={!active} inert={!active} onpointerdowncapture={pointer.down} onpointerupcapture={pointer.up}>
 <div class="tlbar">
   <div class="zoom" role="toolbar" aria-label="Timeline zoom">
     <span class="zl" title="Bars across: ⌘-wheel or pinch over the lanes · ⌘= ⌘-">↔</span>
@@ -717,7 +700,7 @@
     <svg viewBox={`0 0 ${ovTotal} ${rowsTotal}`} preserveAspectRatio="none" aria-hidden="true">
       {#if loop.on}<rect class="ovloop" x={loop.startTick} y="0" width={loop.endTick - loop.startTick} height={rowsTotal} />{/if}
       {#each store.project.tracks as t, i (t.id)}
-        {#each arr.lanes[i] ?? [] as r (r.id)}<rect x={r.startTick} y={i + 0.12} width={r.lengthTicks} height="0.76" fill={t.color} />{/each}
+        <path d={overviewPath(i, arr.lanes[i] ?? [])} fill={t.color} />
       {/each}
       {#each arr.markers as m (m.tick)}<line class="ovmk" x1={m.tick} x2={m.tick} y1="0" y2={rowsTotal} vector-effect="non-scaling-stroke" />{/each}
       <line class="ovcue" x1={store.cue} x2={store.cue} y1="0" y2={rowsTotal} vector-effect="non-scaling-stroke" />
@@ -750,9 +733,11 @@
   </form>
 {/if}
 <div class="tl" bind:this={tl} onscroll={onScroll}>
-  <div class="heads" style:grid-template-rows={`22px 18px 18px ${trackRows}${addRow}`}>
+  <div class="heads" style:grid-template-rows={geometry.grid}>
     <div class="corner">
-      <button class="back" class:hot={store.overridden > 0 || store.grooveOnly} disabled={store.overridden === 0 && !store.grooveOnly} title={store.grooveOnly ? 'Only GROOVE is playing: bring the song in from POS, every track on its timeline' : 'Every track a GROOVE launch took over plays the timeline again'} onclick={() => store.backToTimeline()}>↩ BACK TO TIMELINE</button>
+      <button class="back" class:hot={store.overridden > 0 || store.grooveOnly} disabled={!store.liveRender && store.overridden === 0 && !store.grooveOnly}
+        {...liveControl(store, store.grooveOnly ? 'Only GROOVE is playing: bring the song in from POS, every track on its timeline' : 'Every track a GROOVE launch took over plays the timeline again')}
+        onclick={() => store.backToTimeline()}>↩ BACK TO TIMELINE</button>
     </div>
     <div class="tlabel" title="Tempo changes: click the row to add one">TEMPO</div>
     <div class="corner row">
@@ -773,7 +758,7 @@
         <button class="hname" data-menu onpointerdown={(e) => headDrag(e, i)} oncontextmenu={(e) => { store.track = i; openMenu(store, e, `track · ${t.name}`, trackMenu(store, i)); }} onclick={() => { store.track = i; store.region = null; store.deviceSlot = 0; store.page = 0; }}>
           <span class="bar" style:background={t.color}></span>{#if t.group}<span class="fold" title="Group: its tracks' strips mix into it">▸▤</span>{/if}<b>{t.name}</b>{#if store.freezing === t.id}<span class="frz" data-freezing={i}>FREEZING {Math.round((store.exportProgress ?? 0) * 100)}%<button class="frz-x" data-freeze-cancel title="Stop freezing: the track stays as it was" aria-label="Stop freezing" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { e.stopPropagation(); store.cancelRender(); }}>✕</button></span>{:else if t.frozen}<span class="frz" data-frozen={i} title="Frozen: plays its rendered audio; unfreeze to change it">❄</span>{/if}{#if store.armed === i}<span class="arm" data-armed={i}>●</span>{/if}
         </button>
-        <button class="src" class:groove class:back={tv?.back} title={groove ? 'Plays from GROOVE: click to hand it back to the timeline' : 'Plays from the timeline'} aria-label={`${t.name} plays from ${groove ? 'GROOVE' : 'timeline'}`}
+        <button class="src" class:groove class:back={tv?.back && !store.liveRender} {...liveControl(store, groove ? 'Plays from GROOVE: click to hand it back to the timeline' : 'Plays from the timeline', groove)} aria-label={`${t.name} plays from ${groove ? 'GROOVE' : 'timeline'}`}
           onclick={() => { if (groove) store.backToTimeline(i); }}>{groove ? 'GROOVE' : 'TL'}</button>
         <button class="m" class:on={t.mute} aria-pressed={t.mute} aria-label={`Mute ${t.name}`} onclick={() => store.editTrack(i, (x) => ({ ...x, mute: !x.mute }))}>M</button>
         <button class="at" class:open={!!store.autoShown[t.id]} class:has={autoN > 0} style:--c={t.color} aria-pressed={!!store.autoShown[t.id]} aria-label={`${t.name} automation`}
@@ -799,12 +784,12 @@
       {/each}
     {/each}
     {#if addRow}
-      <div class="addrow"><button class="add" title="Add a track after the selected one" onclick={() => store.addTrack()}>+ TRACK</button><button class="add" title="Add a group: tracks routed into it mix together" onclick={() => store.addTrack({ group: true })}>+ GROUP</button></div>
+      <div class="addrow"><button class="add" title={emptyTrackHint(store)} onclick={() => store.addTrack()}>+ TRACK</button><button class="add" title="Add a group: tracks routed into it mix together" onclick={() => store.addTrack({ group: true })}>+ GROUP</button></div>
     {/if}
   </div>
 
   <div class="area" bind:this={area} style:--bars={bars} style:--grid={`${gridStep * barPx}px`} style:--major={`${gridStep * 4 * barPx}px`} style:--beat={beatPx ? `${beatPx}px` : null} class:beats={beatPx > 0} class:mixed
-    style:width={`${bars * barPx}px`} data-total={total} data-bar-px={barPx} style:grid-template-rows={`22px 18px 18px ${trackRows}${addRow}`}>
+    style:width={`${bars * barPx}px`} data-total={total} data-bar-px={barPx} style:grid-template-rows={geometry.grid}>
     <div class="ruler" role="slider" tabindex="-1" aria-label="Song position: click to move, drag to set the loop" aria-valuemin={0} aria-valuemax={total} aria-valuenow={store.cue} onpointerdown={rulerPointer}>
       {#each gridLines.labels as mark (mark.bar)}
         <span class="bn" class:major={(mark.bar - 1) % (rulerStep * 4) === 0} style:left={pct(mark.tick)}>
@@ -868,9 +853,9 @@
               <!-- Leave every region in the grid for editing and navigation. Only build the note
                    previews in and just beyond the viewport when opening or scrolling the timeline. -->
               {#if viewW > 0 && i >= visRows.from - 1 && i <= visRows.to && shown.startTick < visTick.to + BAR && regionEnd(shown) > visTick.from - BAR}
-                {@const mk = marks(i, shown)}
-                {#each mk.loops as x (x)}<rect class="lp" x={x} y="0" width={shown.lengthTicks / 400} height="1" />{/each}
-                {#each mk.notes as n, j (j)}<rect x={n.x} y={n.y * 0.86} width={n.w} height="0.14" />{/each}
+                {@const mk = notePreview(clip, shown)}
+                {#if mk?.loops}<path class="lp" d={mk.loops} />{/if}
+                {#if mk?.notes}<path d={mk.notes} />{/if}
               {/if}
             </svg>
           </button>
@@ -911,11 +896,12 @@
   </div>
 </div>
 </div>
-{#if picker}
+{#if active && picker}
   <ParamPicker {store} track={picker.track} lane={picker.lane} anchor={picker.anchor} onclose={() => { picker = null; autoSel = null; }} />
 {/if}
 
 <style>
+  .tlwrap[hidden] { display: none; }
   .tlwrap { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
   /* Zoom controls, the whole-song overview with the view's window on it, and what's on screen. */
   .tlbar { flex-shrink: 0; display: flex; align-items: stretch; height: 30px; border-bottom: 1px solid var(--line); background: var(--ground); font-family: var(--mono); user-select: none; }
@@ -930,7 +916,7 @@
   .zoom .follow.on { color: var(--cyan, #3DD6F5); box-shadow: inset 0 0 0 1px var(--cyan, #3DD6F5); }
   .overview { position: relative; flex: 1; min-width: 0; margin: 3px 6px; background: #0A0A0C; border: 1px solid #1C1C22; border-radius: 2px; cursor: pointer; overflow: hidden; }
   .overview svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-  .overview rect { fill-opacity: 0.75; }
+  .overview path { fill-opacity: 0.75; }
   .overview .ovloop { fill: rgba(255, 107, 26, 0.12); fill-opacity: 1; }
   .overview .ovmk { stroke: #4A4A55; stroke-width: 1; }
   .overview .ovcue { stroke: #8A8A96; stroke-width: 1; stroke-dasharray: 2 2; }
@@ -1058,8 +1044,8 @@
   .notes { flex: 1; width: 100%; min-height: 0; margin: 3px 0; }
   /* A long arrangement can draw thousands of these. Element opacity makes Chromium process each one
      during layerization as the playhead moves, delaying audio replies. Only the fill needs alpha. */
-  .notes rect { fill: var(--c); fill-opacity: 0.8; }
-  .notes rect.lp { fill: var(--text); fill-opacity: 0.25; }
+  .notes path { fill: var(--c); fill-opacity: 0.8; }
+  .notes path.lp { fill: var(--text); fill-opacity: 0.25; }
   .take { position: absolute; top: 3px; bottom: 3px; border: 1px dashed var(--pink); border-radius: 2px; background: rgba(255, 61, 168, 0.18); color: var(--pink); font: 800 9px var(--mono); padding: 1px 4px; white-space: nowrap; overflow: hidden; pointer-events: none; }
   .loopzone { z-index: 6; position: absolute; top: 22px; bottom: 0; background: rgba(255, 107, 26, 0.05); border-left: 1px solid rgba(255, 107, 26, 0.35); border-right: 1px solid rgba(255, 107, 26, 0.35); pointer-events: none; }
   .cue { z-index: 6; position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed #6A6A76; pointer-events: none; }

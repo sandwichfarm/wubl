@@ -67,9 +67,11 @@ export interface Estimate {
   bytes: number;
   uploadBytes: number;
   uploadSeconds: number;
-  /** Events: parts first, the song last; `events` is what the signer is asked for (plus one upload permit if files). */
+  /** Events: parts first, then the song, then the mix and stems that link to it; `events` is what the signer is asked for (plus one upload permit if files). */
   partEvents: number;
   songEvents: number;
+  releaseEvents: number;
+  releases: number;
   events: number;
   sendSeconds: number;
   song: boolean;
@@ -83,11 +85,13 @@ export function estimateOf(items: readonly SelectableItem[], ticked: ReadonlySet
   const bytes = [...files.values()].reduce((n, s) => n + s, 0);
   const uploadBytes = bytes * Math.max(1, servers);
   const songEvents = chosen.filter(i => i.kind === 'song').reduce((n, i) => n + i.events, 0);
-  const partEvents = chosen.filter(i => i.kind !== 'song').reduce((n, i) => n + i.events, 0);
-  const events = partEvents + songEvents;
+  const releases = chosen.filter(i => i.kind === 'stems' || i.kind === 'mix');
+  const releaseEvents = releases.reduce((n, i) => n + i.events, 0);
+  const partEvents = chosen.filter(i => i.kind !== 'song').reduce((n, i) => n + i.events, 0) - releaseEvents;
+  const events = partEvents + songEvents + releaseEvents;
   return {
     items: chosen.length, files: files.size, bytes, uploadBytes, uploadSeconds: files.size ? uploadBytes / ASSUMED_UPLOAD_BPS : 0,
-    partEvents, songEvents, events, sendSeconds: events * SECONDS_PER_EVENT, song: songEvents > 0,
+    partEvents, songEvents, releaseEvents, releases: releases.length, events, sendSeconds: events * SECONDS_PER_EVENT, song: songEvents > 0,
   };
 }
 

@@ -1,5 +1,21 @@
 # @wubl/host
 
+## 0.29.0
+
+### Patch Changes
+
+- [#180](https://github.com/sandwichfarm/wubl/pull/180) [`e9d035a`](https://github.com/sandwichfarm/wubl/commit/e9d035a032ae4fc29b47bd65f879379f9ad677b5) Thanks [@dskvr](https://github.com/dskvr)! - Keep in-flight audio tied to the processor that received the request when moving tracks. Whole tracks finish their pending effects and delay compensation before switching mixer positions. Removing a processor cancels its own requests and releases dependent sidechains and bus inputs.
+  
+  Cancel queued startup renders when playback restarts between mixer clock updates, including clip and scene launches.
+  
+  The optional sink worker now handles dry/wet and mid/side inserts that have no processing delay. The worker and Studio share the same mixing code.
+- Updated dependencies [[`e9d035a`](https://github.com/sandwichfarm/wubl/commit/e9d035a032ae4fc29b47bd65f879379f9ad677b5)]:
+  - @wubl/engine@0.29.0
+
+## 0.28.1
+
+No changes in this release.
+
 ## 0.28.0
 
 No changes in this release.

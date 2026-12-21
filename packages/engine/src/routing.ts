@@ -30,7 +30,10 @@ export function isBus(chain: number): boolean { return chain >= RETURN_A && chai
 
 /** The project's returns, filled in for files from before returns existed. */
 export function returnsOf(p: Project): readonly Bus[] {
-  return p.returns && p.returns.length > 0 ? p.returns.slice(0, MAX_RETURNS) : emptyReturns();
+  const buses = p.returns;
+  if (!buses?.length) return emptyReturns();
+  // Chain dispatch and every return-stage reply read the same immutable list.
+  return buses.length <= MAX_RETURNS ? buses : buses.slice(0, MAX_RETURNS);
 }
 
 /** Whether chain `i` exists in this project. */
@@ -329,6 +332,8 @@ export function busesLive(p: Project): { readonly returns: readonly boolean[]; r
  * the sum's arrival minus its input's output time, so everything meets in time at every sum.
  */
 export interface MixLatency {
+  /** Stable delay-line key for each ring, retained across track reorders. */
+  readonly delayKeys?: readonly number[];
   /** Per ring: its chain's own latency (`C`). */
   readonly chain: Int32Array;
   /** Per ring: when its input arrives (`A`): 0 for a track, the latest input for a group, a return or the master. */
@@ -467,7 +472,7 @@ export class MixGraph {
   wants(i: number, t0: number): boolean { return this.entries.get(t0)?.pending.has(i) ?? false; }
 
   /** Ring `i`'s chain output for `t0` (null: it failed, use silence). */
-  done(i: number, t0: number, pcm: Float32Array | null): void {
+  done(i: number, t0: number, pcm: Float32Array | null, transferAfter = false): void {
     const e = this.entries.get(t0);
     if (!e || !e.pending.delete(i)) return;
     e.pcm[i] = pcm;
@@ -475,12 +480,24 @@ export class MixGraph {
       if (!w.delete(i)) continue;
       if (w.size === 0) this.fire(t0, e, c);
     }
+    // A caller handing the buffer to the mixer may detach it on return. A sum that fired synchronously
+    // has finished reading. Only copy if a later consumer is still waiting for a different source.
+    if (transferAfter && pcm) {
+      for (const c of e.waits.keys()) {
+        if (e.feeds.get(c)!.includes(i)) { e.pcm[i] = pcm.slice(); break; }
+      }
+    }
     if (e.pending.size === 0) this.entries.delete(t0);
   }
 
   /** A track whose device stopped: blocks waiting for it go on with silence. */
-  failTrack(i: number): void {
-    for (const t0 of [...this.entries.keys()]) if (this.entries.get(t0)?.sources.has(i)) this.done(i, t0, null);
+  failTrack(i: number, keys?: readonly number[]): void {
+    const key = keys?.[i] ?? i;
+    for (const [t0, e] of [...this.entries]) {
+      if (this.entries.get(t0) !== e) continue;
+      const source = keys ? [...e.sources].find((ring) => (e.lat.delayKeys?.[ring] ?? ring) === key) : i;
+      if (source !== undefined && e.sources.has(source)) this.done(source, t0, null);
+    }
   }
 
   /** Forget blocks that start before `frame` (too late to be heard). */
@@ -496,7 +513,7 @@ export class MixGraph {
    */
   delayDirect(ring: number, t0: number, pcm: Float32Array, frames: number, lat: MixLatency): Float32Array {
     if (!lat.any) return pcm;
-    return this.delays.process(`${ring}>out`, t0, pcm, frames, lat.out[ring]!) ?? pcm;
+    return this.delays.process(`${lat.delayKeys?.[ring] ?? ring}>out`, t0, pcm, frames, lat.out[ring]!) ?? pcm;
   }
 
   get size(): number { return this.entries.size; }
@@ -509,7 +526,7 @@ export class MixGraph {
     for (const p of e.feeds.get(c)!) {
       let pcm = e.pcm[p] ?? null;
       // Latency compensation: this edge's delay (the line keeps time through a failed block, as silence).
-      if (lat.any) pcm = this.delays.process(`${p}>${c}`, t0, pcm, e.frames, isReturn(c) ? lat.sends[p * RING_RETURNS + (c - RETURN_A)]! : lat.out[p]!);
+      if (lat.any) pcm = this.delays.process(`${lat.delayKeys?.[p] ?? p}>${lat.delayKeys?.[c] ?? c}`, t0, pcm, e.frames, isReturn(c) ? lat.sends[p * RING_RETURNS + (c - RETURN_A)]! : lat.out[p]!);
       if (!pcm) continue;
       if (isReturn(c)) {
         const k = p * RING_RETURNS + (c - RETURN_A);

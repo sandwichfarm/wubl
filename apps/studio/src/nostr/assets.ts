@@ -6,7 +6,7 @@ import { ALL_RIGHTS_RESERVED } from '../licenses/catalogue.ts';
 import { assetKey } from './ledger.ts';
 import { waveformTag, type WavePreview } from './preview-hints.ts';
 
-export type AssetKind = 'song' | 'module' | 'sample' | 'preset' | 'clip';
+export type AssetKind = 'song' | 'module' | 'sample' | 'preset' | 'clip' | 'stems' | 'mix';
 
 export interface AssetFile {
   sha256: string;
@@ -273,7 +273,7 @@ export function moduleLinks(module: Asset, owner: string): Link[] {
   });
 }
 
-/** Dependency order (a part before anything that depends on it), the song always last. Unknown dependencies are ignored. */
+/** Dependency order (a part before anything that depends on it), the song after its parts, its stems and mix after it. Unknown dependencies are ignored. */
 export function orderAssets(assets: readonly Asset[]): Asset[] {
   const byKey = new Map(assets.map(a => [a.key, a]));
   const out: Asset[] = [], seen = new Set<string>();
@@ -284,7 +284,8 @@ export function orderAssets(assets: readonly Asset[]): Asset[] {
     seen.add(a.key);
     out.push(a);
   };
-  for (const a of assets) if (a.kind !== 'song') visit(a, new Set());
-  for (const a of assets) if (a.kind === 'song') visit(a, new Set());
+  // What listeners get goes after the song it links to: the stems, then the mix that links to both.
+  for (const k of [(x: AssetKind) => x !== 'song' && x !== 'stems' && x !== 'mix', (x: AssetKind) => x === 'song', (x: AssetKind) => x === 'stems', (x: AssetKind) => x === 'mix'])
+    for (const a of assets) if (k(a.kind)) visit(a, new Set());
   return out;
 }

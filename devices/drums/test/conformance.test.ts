@@ -90,6 +90,24 @@ describe('drums', () => {
     expect(run({})).toBeGreaterThan(1e-3);
   });
 
+  it('keeps shared noise, choking and filter tails aligned across extra render boundaries', () => {
+    const hits: DeviceEvent[] = [
+      { t: 17, kind: 'on', note: 36, vel: 0.88 },
+      { t: 17, kind: 'on', note: 39, vel: 0.63 },
+      { t: 931, kind: 'on', note: 38, vel: 0.83 },
+      { t: 1459, kind: 'on', note: 40, vel: 0.82 },
+      { t: 2101, kind: 'param', id: 'kick_drive', value: 81 },
+      { t: 30919, kind: 'on', note: 37, vel: 0.7 },
+    ];
+    const split = hits.slice();
+    for (let t = 61; t < 64 * B; t += 127) split.push({ t, kind: 'param', id: 'width', value: 42 });
+    split.sort((a, b) => a.t - b.t);
+    const patch = { width: 42, kick_decay: 80 };
+    const reference = play(hits, 64, patch);
+    expect(peak(reference, 30919)).toBeGreaterThan(0.01);
+    expect(play(split, 64, patch)).toEqual(reference);
+  });
+
   it('all eight at once at full velocity stay bounded', () => {
     const L = play([0, 1, 2, 3, 4, 5, 6, 7].map((v) => ({ t: 0, kind: 'on' as const, note: 36 + v, vel: 1 })), 10, { drive: 100, level: 100 });
     expect(peak(L)).toBeLessThanOrEqual(1);

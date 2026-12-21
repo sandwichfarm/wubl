@@ -73,11 +73,11 @@ export class SidechainRouter {
     else this.waiting.set(k, { t0, track, cbs: [cb] });
   }
 
-  /** Whether anything waits on this block (so the caller copies it only when needed). */
-  wants(track: number, t0: number): boolean { return this.waiting.has(`${track}:${t0}`); }
+  /** Avoid building a key on the common path with no sidechain subscribers. */
+  wants(track: number, t0: number): boolean { return this.waiting.size > 0 && this.waiting.has(`${track}:${t0}`); }
 
-  /** The block arrived. Waiters get the same array: treat it as read-only. */
-  deliver(track: number, t0: number, pcm: Float32Array): void { this.settle(`${track}:${t0}`, pcm); }
+  /** Waiters share a read-only block. Null releases just one abandoned input with silence. */
+  deliver(track: number, t0: number, pcm: Float32Array | null): void { this.settle(`${track}:${t0}`, pcm); }
 
   /** Every block of `track` that is waited on will never come (its device stopped). */
   failTrack(track: number): void {
@@ -118,44 +118,52 @@ export class LiveFifo {
   overflows = 0;
 
   constructor(readonly target: number, readonly max: number = target * 3) {
-    this.buf = new Float32Array(Math.max(max, target) * 2 + 2);
+    this.buf = new Float32Array(Math.max(1, max, target) * 2);
   }
 
   get frames(): number { return this.len; }
 
   push(chunk: Float32Array): void {
     const cap = this.buf.length / 2;
-    const n = chunk.length >> 1;
-    for (let i = 0; i < n; i++) {
-      if (this.len === cap) { this.start = (this.start + 1) % cap; this.len--; }
-      const j = ((this.start + this.len) % cap) * 2;
-      this.buf[j] = chunk[i * 2]!; this.buf[j + 1] = chunk[i * 2 + 1]!;
-      this.len++;
-    }
-    if (this.len > this.max) {
+    let n = chunk.length >> 1;
+    let skip = 0;
+    if (this.len + n > this.max) {
       this.overflows++;
-      const drop = this.len - this.target;
-      this.start = (this.start + drop) % cap; this.len -= drop;
+      // Keep exactly the newest target frames, even if a single chunk spans the ring.
+      const retain = Math.max(0, Math.min(this.len, this.target - n));
+      this.start = (this.start + this.len - retain) % cap;
+      this.len = retain;
+      skip = Math.max(0, n - this.target);
+      n -= skip;
     }
+    const at = (this.start + this.len) % cap;
+    const first = Math.min(cap - at, n);
+    if (!skip && first * 2 === chunk.length) this.buf.set(chunk, at * 2);
+    else {
+      this.buf.set(chunk.subarray(skip * 2, (skip + first) * 2), at * 2);
+      if (first < n) this.buf.set(chunk.subarray((skip + first) * 2, (skip + n) * 2));
+    }
+    this.len += n;
     if (!this.primed && this.len >= this.target) this.primed = true;
   }
 
   /**
    * The live block for `t0` (`frames` long), or null for silence while
    * filling. Asking again for the same `t0` returns the same block, so
-   * several devices on one live input hear the same audio.
+   * several devices on one live input hear the same audio. Without a destination
+   * the returned block stays valid across later reads and ring wraps. A synchronous
+   * consumer can provide an exact-sized destination and reuse it at the next t0.
    */
-  take(t0: number, frames: number): Float32Array | null {
+  take(t0: number, frames: number, destination?: Float32Array): Float32Array | null {
     if (this.last?.t0 === t0) return this.last.pcm;
     let pcm: Float32Array | null = null;
     if (this.primed && this.len < frames) { this.primed = false; this.underflows++; }
     if (this.primed) {
       const cap = this.buf.length / 2;
-      pcm = new Float32Array(frames * 2);
-      for (let i = 0; i < frames; i++) {
-        const j = ((this.start + i) % cap) * 2;
-        pcm[i * 2] = this.buf[j]!; pcm[i * 2 + 1] = this.buf[j + 1]!;
-      }
+      pcm = destination?.length === frames * 2 ? destination : new Float32Array(frames * 2);
+      const first = Math.min(cap - this.start, frames);
+      pcm.set(this.buf.subarray(this.start * 2, (this.start + first) * 2));
+      if (first < frames) pcm.set(this.buf.subarray(0, (frames - first) * 2), first * 2);
       this.start = (this.start + frames) % cap; this.len -= frames;
     }
     this.last = { t0, pcm };

@@ -11,6 +11,7 @@
   import { agentPanel } from '../agent/state.svelte.ts';
   import { modelOf } from '../agent/connections.ts';
   import { keyed, songCommands, type Command } from './finder.ts';
+  import { liveControl } from './live-control.ts';
 
   let { store, extra }: { store: Store; extra: Command[] } = $props();
 
@@ -50,15 +51,15 @@
       { group: 'PANE', label: 'Toggle browser', run: () => s.setLayout((l) => ({ ...l, left: { open: !l.left.open } })) },
       { group: 'PANE', label: 'Toggle sidebar', run: () => s.setLayout((l) => ({ ...l, right: { ...l.right, open: !l.right.open } })) },
       { group: 'PANE', label: 'Toggle editor', run: () => s.setLayout((l) => ({ ...l, bottom: { ...l.bottom, open: !l.bottom.open } })) },
-      { group: 'TRANSPORT', label: s.playing ? 'Stop' : 'Play', keys: 'SPACE', run: () => s.togglePlay() },
-      { group: 'TRANSPORT', label: s.rec ? 'Record off' : 'Record on', run: () => (s.rec = !s.rec) },
+      { group: 'TRANSPORT', label: s.playing ? 'Stop' : 'Play', keys: 'SPACE', live: true, run: () => s.togglePlay() },
+      { group: 'TRANSPORT', label: s.rec ? 'Record off' : 'Record on', live: true, run: () => s.setRecording(!s.rec) },
       { group: 'TRANSPORT', label: s.metronome ? 'Metronome off' : 'Metronome on', run: () => s.setMetronome(!s.metronome) },
       { group: 'TRANSPORT', label: 'Tap tempo', run: () => s.tap() },
       { group: 'MIDI', label: 'MIDI learn: map a controller', run: () => setMidiLearn(true) },
       { group: 'MIDI', label: 'Ableton Push 1 / 2 / 3: connect or play virtually', run: openPush },
-      { group: 'TRANSPORT', label: 'Stop all clips', run: () => s.stopAll() },
-      { group: 'TIMELINE', label: 'Back to timeline (every track)', run: () => s.backToTimeline() },
-      { group: 'TIMELINE', label: 'Bring the song in under GROOVE (groove only)', run: () => s.joinSong() },
+      { group: 'TRANSPORT', label: 'Stop all clips', live: true, run: () => s.stopAll() },
+      { group: 'TIMELINE', label: 'Back to timeline (every track)', live: true, run: () => s.backToTimeline() },
+      { group: 'TIMELINE', label: 'Bring the song in under GROOVE (groove only)', live: true, run: () => s.joinSong() },
       { group: 'TIMELINE', label: s.arrangement.loop.on ? 'Loop off' : 'Loop on', keys: 'L', run: () => s.toggleLoop() },
       { group: 'TIMELINE', label: 'Place selected scene at the position', keys: '⇧ENTER', run: () => { if (!s.placeScene(s.scene, s.cue)) s.flash('that scene is empty'); } },
       { group: 'TIMELINE', label: 'Place selected clip at the position', keys: 'ENTER', run: () => { if (!s.placeClip(s.track, s.scene, s.cue)) s.flash('that slot is empty'); } },
@@ -99,25 +100,33 @@
   $effect(() => { void q; cur = 0; });
 
   function run(c: Command | undefined) {
+    if (c?.live && store.renderBlocks()) return;
     store.finder = false;
     c?.run();
+  }
+
+  function onkey(e: KeyboardEvent) {
+    e.stopPropagation();
+    if (e.key === 'Escape') store.finder = false;
+    else if (e.key === 'Enter' && e.target === input) run(list[cur]?.c);
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const n = Math.max(1, list.length);
+      cur = (cur + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
+      if (e.target !== input) document.getElementById(`finder-option-${cur}`)?.focus();
+    }
   }
 </script>
 
 <div class="scrim" role="presentation" onclick={() => (store.finder = false)}>
-  <div class="box" role="dialog" aria-modal="true" aria-label="Find" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={() => {}}>
+  <div class="box" role="dialog" aria-modal="true" aria-label="Find" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={onkey}>
     <!-- svelte-ignore a11y_autofocus -->
     <input bind:this={input} autofocus placeholder="find a command, module, track, clip, view…" bind:value={q} aria-label="Find"
-      onkeydown={(e) => {
-        e.stopPropagation();
-        if (e.key === 'Escape') store.finder = false;
-        else if (e.key === 'ArrowDown') { e.preventDefault(); cur = (cur + 1) % Math.max(1, list.length); }
-        else if (e.key === 'ArrowUp') { e.preventDefault(); cur = (cur - 1 + list.length) % Math.max(1, list.length); }
-        else if (e.key === 'Enter') run(list[cur]?.c);
-      }} />
-    <div class="list" role="listbox">
+      aria-controls="finder-list" aria-autocomplete="list" aria-activedescendant={list[cur] ? `finder-option-${cur}` : undefined} />
+    <div class="list" role="listbox" id="finder-list">
       {#each list as { c, key }, i (key)}
-        <button role="option" aria-selected={cur === i} class:on={cur === i} onpointerenter={() => (cur = i)} onclick={() => run(c)}>
+        <button role="option" id="finder-option-{i}" aria-selected={cur === i} class:on={cur === i} {...liveControl(store, undefined, !!c.live)}
+          onpointerenter={() => (cur = i)} onfocus={() => (cur = i)} onclick={() => run(c)}>
           <span class="g">{c.group}</span><span class="l">{c.label}</span>{#if c.keys}<span class="k">{c.keys}</span>{/if}
         </button>
       {:else}

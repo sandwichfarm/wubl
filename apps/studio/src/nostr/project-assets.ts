@@ -75,7 +75,7 @@ async function sampleFile(id: string, src: ProjectSources, license: string): Pro
 }
 
 /** The song's licence: its own, else the default from settings, else all rights reserved. */
-const songLicense = (p: Project, src: ProjectSources) => licenseId(p.meta?.license) ?? src.defaultLicense ?? DEFAULT_LICENSE;
+export const songLicense = (p: Project, fallback?: string) => licenseId(p.meta?.license) ?? fallback ?? DEFAULT_LICENSE;
 const licenseOfSample = (info: SampleInfoLike | null, song: string) => sampleLicense(info?.about, song);
 /** A sample's licence, named on its item only when it differs from the song's. */
 const ownLicense = (own: string, song: string) => (own !== song ? { license: own } : {});
@@ -118,7 +118,7 @@ function musicalFacets(bpm: number, meter: Meter | undefined, bars: number | nul
   return facets;
 }
 
-function songPreview(p: Project, modules: number, samples: number) {
+export function songPreview(p: Project, modules: number, samples: number) {
   const facts = songFacts(p), end = songEnd(p.arrangement);
   const firstScene = end ? -1 : p.scenes.findIndex((_, i) => p.tracks.some(t => t.slots[i]));
   const meter = firstScene < 0 ? meterMap(p.arrangement?.meter).meter(0) : sceneMeter(p, firstScene);
@@ -140,7 +140,7 @@ function songPreview(p: Project, modules: number, samples: number) {
 /** Map a studio project to what `projectAssets` enumerates. Missing modules or samples are left out (`missing`). */
 export async function projectInput(p: Project, projectId: string, src: ProjectSources): Promise<ProjectAssetsInput & { missing: string[] }> {
   const missing: string[] = [];
-  const license = songLicense(p, src);
+  const license = songLicense(p, src.defaultLicense);
   const role = roles(p);
   const song: BundleFile[] = [{ path: 'project.json', mime: PROJECT_MIME, role: 'project', bytes: utf8(projectFileJson(p)) }];
   const modules: NonNullable<ProjectAssetsInput['modules']> = [];

@@ -46,6 +46,17 @@ describe('settings registry', () => {
     expect(() => validate(r.get('demo.on')!, 'yes')).toThrow(/true or false/);
   });
 
+  it('keeps the audio horizon to its declared discrete choices', () => {
+    const r = studioRegistry();
+    const horizon = r.get('audio.horizon')!;
+    expect([null, 150, 20].map((v) => validate(horizon, v))).toEqual([null, 150, 20]);
+    expect(() => validate(horizon, 80)).toThrow(/one of null, 150, 20/);
+
+    const kv = memoryKV();
+    new Settings(r, kv).set('audio.horizon', 150);
+    expect(new Settings(studioRegistry(), kv).get('audio.horizon')).toBe(150);
+  });
+
   it('filters on label, help, id, section and keywords', () => {
     const r = studioRegistry();
     expect(matches(r.get('audio.horizon')!, 'latency')).toBe(true);

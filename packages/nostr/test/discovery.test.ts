@@ -408,3 +408,15 @@ describe('outbox and curation', () => {
     expect(f.reads.some(r => r.filters.some(f => f.kinds?.includes(kinds.sample)))).toBe(false);
   });
 });
+
+describe('your own relays in GLOBAL', () => {
+  it('keeps reading your own write relays when your follow graph fills maxAuthors', () => {
+    const mine = 'wss://mine.example/';
+    const c = client(fakeRelay().io, { owner: alice.pk, settings: { lookupRelays: [], relays: [hub], maxAuthors: 1 } });
+    for (const e of [alice.sign(follows(alice.pk, [bob.pk, carol.pk])), alice.sign(relayList(alice.pk, { read: [], write: [mine] }))])
+      c.catalog.ingest(e);
+    const plan = planReads(browse(), ['global', 'network'], c.settings, alice.pk, fs => c.catalog.query(fs));
+    expect(plan.people.length).toBe(1);
+    expect(plan.routes.get(mine)).toEqual(browse().filters);
+  });
+});

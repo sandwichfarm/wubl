@@ -4,6 +4,20 @@
  */
 import { regionEnd, resolveSidechains, type Arrangement, type Project, type SidechainSource } from '@wubl/engine';
 
+export type RenderScene = { row: number; lengthTicks: number } | { row: number; bars: number };
+export type RenderWhat = readonly RenderScene[] | { readonly startTick?: number; readonly endTick: number };
+
+/** Validate a request before reserving the live modules or interrupting playback. */
+export function renderBounds(what: RenderWhat) {
+  if ('endTick' in what) {
+    const startTick = Math.max(0, what.startTick ?? 0);
+    if (what.endTick > startTick) return { sequence: [], startTick, endTick: what.endTick };
+  } else if (what.length) {
+    return { sequence: what, startTick: 0, endTick: 0 };
+  }
+  throw new Error('nothing to export');
+}
+
 /** Where a render was when it failed. */
 export type RenderStage = 'initialising' | 'rendering' | 'draining';
 
@@ -50,6 +64,25 @@ export interface RenderWait {
   readonly module?: RenderModule;
   readonly at_seconds: number;
   readonly of_seconds: number;
+}
+
+/**
+ * isolate: render only these tracks (a freeze: the track and its sidechain sources). Their chains alone play and
+ * configure; no group, return or master chain runs, and the other tracks are neither asked nor reported skipped.
+ * Only post-fx outputs of those tracks are meaningful then.
+ * onWait: hold the render, instead of failing it, when a module goes quiet. Every module keeps its state and every
+ * block already asked for is still owed, so a render that goes on is the same, bit for bit. Called with what it waits
+ * on, and with null once it goes on. Without it a quiet module fails the render (a freeze, an agent's bounce).
+ */
+export interface RenderOpts {
+  /** Cancels this request, including any jobs waiting for a worker after the mix. */
+  readonly signal?: AbortSignal;
+  /** A saved variant or candidate mix. Only the renderer may see it. */
+  readonly project?: Project;
+  readonly isolate?: ReadonlySet<number>;
+  readonly onWait?: (w: RenderWait | null) => void;
+  /** Exports pass the approved module IDs. Raw previews omit this and inspect skipped modules themselves. */
+  readonly allowMissing?: readonly string[];
 }
 
 /** A position in a render, as people read it: 236.2 → "3:56". */

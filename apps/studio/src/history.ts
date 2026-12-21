@@ -10,7 +10,7 @@ export type Actor = 'you' | 'agent';
 
 export interface Step {
   /** The project before this step (undo goes back to it). */
-  readonly before: Project;
+  before: Project;
   /** The project after it (redo goes forward to it). */
   after: Project;
   label: string;

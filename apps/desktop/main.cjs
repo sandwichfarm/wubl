@@ -2,7 +2,7 @@ const { app, BrowserWindow, Menu, ipcMain, dialog, systemPreferences, clipboard,
 const { join } = require('node:path');
 const { serve } = require('./server.cjs');
 const { pushAccess } = require('./push.cjs');
-const { supervise, devices, deviceId } = require('./bridge.cjs');
+const { supervise, devices, deviceId, PcmRoutes } = require('./bridge.cjs');
 const { mcpEndpoint } = require('./mcp.cjs');
 const { chatgptHost } = require('./chatgpt.cjs');
 const { keystore } = require('./keystore.cjs');
@@ -29,7 +29,7 @@ function audioLog(line) {
   console.error(`[wubl] ${line}`);
 }
 
-async function open() {
+function logNetworkRequests() {
   if (process.env.WUBL_NET_LOG === '1') {
     // Diagnostics: how each OpenAI API request ends (no headers, no query, no bodies).
     const { appendFileSync } = require('node:fs');
@@ -40,26 +40,9 @@ async function open() {
     wr.onCompleted(f,d => log('done',d,`status=${d.statusCode} acao=${Object.keys(d.responseHeaders || {}).some(k => k.toLowerCase() === 'access-control-allow-origin')} from=${d.webContentsId ? 'page' : 'main'}`));
     wr.onErrorOccurred(f,d => log('error',d,`err=${d.error} from=${d.webContentsId ? 'page' : 'main'}`));
   }
-  server = await serve(join(__dirname, 'studio'), profile);
-  const url = server.origin + '/';
-  win = new BrowserWindow({
-    show:!hiddenTest,
-    title:'wubl',icon:join(__dirname,'icon.png'),width:1440,height:900,useContentSize:true,backgroundColor:'#0a0a0c',autoHideMenuBar:true,
-    webPreferences:{
-      preload:join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false,
-      nodeIntegrationInSubFrames:false,webviewTag:false,webSecurity:true,backgroundThrottling:false,
-    },
-  });
-  const contents = win.webContents;
-  const trusted = e => !contents.isDestroyed() && e.sender === contents &&
-    e.senderFrame === contents.mainFrame && e.senderFrame.url === url;
-  // No new windows. A link in an agent reply (http, https or mailto only) opens in the system browser instead.
-  contents.setWindowOpenHandler(({url:to}) => {
-    if (/^(https?:\/\/|mailto:)/i.test(to)) void shell.openExternal(to);
-    return {action:'deny'};
-  });
-  contents.on('will-navigate',e => e.preventDefault());
-  contents.on('will-attach-webview',e => e.preventDefault());
+}
+
+function installPushHandlers({ contents, url, trusted }) {
   const push = pushAccess(contents, url, async () => {
     const choice = await dialog.showMessageBox(win,{
       message:'Allow MIDI access for Ableton Push?',
@@ -76,7 +59,9 @@ async function open() {
   contents.on('did-start-navigation',(_e,_url,inPlace,main) => { if (main && !inPlace) { push.reset(); stop(); } });
   contents.on('render-process-gone',() => { push.reset(); stop(); });
   win.on('closed',() => { stop(); app.quit(); });
+}
 
+function installAudioHandlers({ contents, url, trusted }) {
   const binary = join(process.resourcesPath, process.platform === 'win32' ? 'wubl-audio.exe' : 'wubl-audio');
   ipcMain.handle('audio:start',(e,output = null) => {
     if (!trusted(e) || audio || !deviceId(output)) throw new Error('Invalid audio session');
@@ -98,8 +83,6 @@ async function open() {
     audio.output(device);
   });
   ipcMain.handle('audio:unmute',e => { if (!trusted(e) || !audio) throw new Error('Invalid audio session'); audio.unmute(); });
-  ipcMain.on('audio:command',(e,m) => { if (trusted(e)) audio?.send(m); });
-  ipcMain.on('audio:ack',e => { if (trusted(e)) audio?.acknowledge(); });
   ipcMain.handle('audio:input',async(e,arm,device = null) => {
     if (!trusted(e) || !audio || typeof arm !== 'boolean' || !deviceId(device)) throw new Error('Invalid input request');
     const session = audio;
@@ -112,6 +95,42 @@ async function open() {
     if (session !== audio || !trusted(e)) throw new Error('Session closed');
     await session.input(arm,device);
   });
+}
+
+function installMixerPort({ contents, trusted }) {
+  const workerTokens = new PcmRoutes();
+  ipcMain.on('audio:command',(e,m) => {
+    if (!trusted(e)) return;
+    workerTokens.update(m);
+    audio?.send(m);
+    // Both lanes now converge on the same ordered pipe to the native mixer.
+    if (audio && m?.t === 'pcmOpen' && workerTokens.accepts({t:'blk',track:m.track,token:m.token,t0:m.t0 ?? 0})) {
+      contents.send('audio:event',{t:'pcmReady',track:m.track,token:m.token});
+    }
+  });
+  // A dedicated PCM-only lane from a host worker. The normal encoder still checks every block.
+  const mixerPorts = new Set();
+  const closePorts = () => { workerTokens.clear(); for (const p of mixerPorts) p.close(); mixerPorts.clear(); };
+  contents.on('render-process-gone',closePorts);
+  contents.on('destroyed',closePorts);
+  contents.on('did-start-navigation',(_e,_url,inPlace,main) => { if (main && !inPlace) closePorts(); });
+  ipcMain.on('audio:mixer-port',(e) => {
+    if (!trusted(e) || e.ports.length !== 1 || mixerPorts.size >= 16) {
+      for (const port of e.ports) port.close();
+      return;
+    }
+    const [port] = e.ports;
+    mixerPorts.add(port);
+    port.on('close', () => mixerPorts.delete(port));
+    port.on('message', ({data}) => {
+      if (mixerPorts.has(port) && workerTokens.accepts(data)) audio?.send(data);
+    });
+    port.start();
+  });
+  ipcMain.on('audio:ack',e => { if (trusted(e)) audio?.acknowledge(); });
+}
+
+function installAgentHandlers({ contents, url, trusted }) {
   // Connect an agent: the local MCP endpoint relays each tool call to this window and waits for its answer.
   const failCalls = reason => { for (const [, p] of calls) p.reject(new Error(reason)); calls.clear(); };
   contents.on('did-start-navigation',(_e,_url,inPlace,main) => { if (main && !inPlace) failCalls('Studio reloaded'); });
@@ -141,6 +160,14 @@ async function open() {
     if (!trusted(e) || !EDIT.has(action)) throw new Error('Invalid edit');
     contents[action]();
   });
+  ipcMain.handle('agent:mcp',async(e,on,tools) => {
+    if (!trusted(e) || typeof on !== 'boolean') throw new Error('Invalid agent request');
+    if (!on) { mcp.stop(); failCalls('Endpoint turned off'); return null; }
+    return mcp.start(tools);
+  });
+}
+
+function installCredentials(trusted) {
   // The system keystore (keystore.cjs) seals the studio's vault key, which seals every secret the studio keeps. The key
   // leaves the main process only to this window. `legacy`: nostr keys from before, for the studio to move over.
   const keys = keystore({dir:join(profile,'keystore'),legacyDir:join(profile,'nostr-keys')},osKeystore);
@@ -170,11 +197,39 @@ async function open() {
     return chatgpt.api(req,(id,ev) => { if (!wc.isDestroyed()) wc.send('chatgpt:api:event',id,ev); });
   });
   cg('api-abort',id => chatgpt.abortApi(id));
-  ipcMain.handle('agent:mcp',async(e,on,tools) => {
-    if (!trusted(e) || typeof on !== 'boolean') throw new Error('Invalid agent request');
-    if (!on) { mcp.stop(); failCalls('Endpoint turned off'); return null; }
-    return mcp.start(tools);
+}
+
+async function open() {
+  logNetworkRequests();
+  server = await serve(join(__dirname, 'studio'), profile);
+  const url = server.origin + '/';
+  win = new BrowserWindow({
+    show:!hiddenTest,
+    title:'wubl',icon:join(__dirname,'icon.png'),width:1440,height:900,useContentSize:true,backgroundColor:'#0a0a0c',autoHideMenuBar:true,
+    webPreferences:{
+      preload:join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false,
+      additionalArguments: [
+        ...(process.env.WUBL_SINK_WORKER === '1' ? ['--wubl-sink-worker'] : []),
+        ...(process.env.WUBL_RUNTIME_WORKER === '1' ? ['--wubl-runtime-worker'] : []),
+      ],
+      nodeIntegrationInSubFrames:false,webviewTag:false,webSecurity:true,backgroundThrottling:false,
+    },
   });
+  const contents = win.webContents;
+  const trusted = e => !contents.isDestroyed() && e.sender === contents &&
+    e.senderFrame === contents.mainFrame && e.senderFrame.url === url;
+  // No new windows. A link in an agent reply (http, https or mailto only) opens in the system browser instead.
+  contents.setWindowOpenHandler(({url:to}) => {
+    if (/^(https?:\/\/|mailto:)/i.test(to)) void shell.openExternal(to);
+    return {action:'deny'};
+  });
+  contents.on('will-navigate',e => e.preventDefault());
+  contents.on('will-attach-webview',e => e.preventDefault());
+  installPushHandlers({ contents, url, trusted });
+  installAudioHandlers({ contents, url, trusted });
+  installMixerPort({ contents, trusted });
+  installAgentHandlers({ contents, url, trusted });
+  installCredentials(trusted);
   await win.loadURL(url);
 }
 

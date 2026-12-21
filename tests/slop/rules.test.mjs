@@ -14,6 +14,7 @@ const lines = (count) => Array.from({ length: count }, (_, i) => `export const v
 const STUDIO = 'apps/studio/src/zz.ts';
 
 const BAD = [
+  ['no-restricted-imports', STUDIO, "import { definition } from '@wubl/device-poly/src/device.ts';\nexport const synth = definition;"],
   ['max-lines', STUDIO, lines(501)],
   ['max-lines-per-function', STUDIO, `export function long() {\n${'  step();\n'.repeat(85)}}`],
   ['max-params', STUDIO, 'export const f = (a, b, c, d, e, g) => a + b + c + d + e + g;'],
@@ -25,6 +26,8 @@ const BAD = [
   ['no-restricted-syntax', STUDIO, 'export const x = y as unknown as Song;'],
   ['@typescript-eslint/no-unused-vars', STUDIO, 'const left = 1;'],
   ['no-empty', STUDIO, '/* eslint-disable */\ntry { go(); } catch {}'],
+  ['no-restricted-imports', 'packages/host/src/zz.ts', "import { x } from '@wubl/engine';\nx();"],
+  ['no-restricted-imports', 'packages/host/src/zz.ts', "import { x } from '@wubl/engine/mix';\nx();"],
   ['no-restricted-imports', 'packages/protocol/src/zz.ts', "import { x } from '@wubl/engine';\nx();"],
   ['no-restricted-imports', 'packages/device/src/zz.ts', "import { x } from '../../../packages/engine/src/mix.ts';\nx();"],
   ['no-restricted-imports', 'devices/zed/src/device.ts', "import { x } from '@wubl/engine';\nx();"],
@@ -42,6 +45,8 @@ for (const [rule, path, text] of BAD) {
 }
 
 const GOOD = [
+  ['packages/host/src/sink-worker-core.ts', "import { slotInput } from '@wubl/engine/slot';\nslotInput();"],
+  ['apps/studio/src/audio/calibration.worker.ts', "import { referencePatch } from '@wubl/device-poly/calibration';\nreferencePatch();"],
   [STUDIO, lines(490)],
   [STUDIO, 'try { go(); } catch { /* no clipboard: the link is on screen */ }'],
   [STUDIO, 'go().catch(() => { /* best effort */ });'],

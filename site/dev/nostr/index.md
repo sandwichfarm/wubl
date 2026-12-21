@@ -17,6 +17,8 @@ A module is published as a [NIP-5D](https://github.com/nostr-protocol/nips/blob/
 
 Studio also publishes and reads [Discover previews](/nostr/discovery#studio-previews) for public songs, clips and samples.
 
+PUBLISH sends a song's mix as a [music track](/nostr/releases) in a single, and its [stems](/nostr/works#stem-set-kind-33573) when they are ticked.
+
 ## Principles
 
 1. **Bytes are named by their sha256.** Every file is identified by the lowercase hex sha256 of its exact bytes, as Blossom, NIP-94 and NIP-5D already do. A torrent infohash, an IPFS CID and a Usenet NZB are ways to *find* bytes, never what the bytes *are*. A client checks the hash of everything it fetches before using it.

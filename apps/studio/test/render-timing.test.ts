@@ -120,6 +120,24 @@ describe('preview timing', () => {
     expect(renderBuffers).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps edits made while comparing a saved variant, even if its render fails', async () => {
+    const { store, state, renderBuffers } = fixture([emptyClip('Live')]);
+    const saved = { ...state.project, bpm: 90 };
+    const live: Project = { ...state.project, context: { variants: [{ id: 'a', name: 'A', project: saved, by: 'agent', at: 1 }] } };
+    state.project = live;
+    Object.assign(store, { swapProject: state.edit });
+    renderBuffers.mockImplementationOnce(async () => {
+      state.edit(p => ({ ...p, name: 'my edit' }));
+      throw new Error('module stopped');
+    });
+    const compare = EARS_TOOLS.find(t => t.name === 'compare_audio')!;
+    await expect(compare.run(store, { variants: ['A'], include_now: false, range: { scene: 1 } })).rejects.toThrow('module stopped');
+    expect(state.project).toEqual({ ...live, name: 'my edit' });
+    expect(renderBuffers).toHaveBeenCalledWith(
+      expect.any(Array), 0, [{ only: null }], undefined, expect.objectContaining({ project: expect.objectContaining({ bpm: 90 }) }),
+    );
+  });
+
   it('retains the ordinary 4/4 bar grid', () => {
     const { store } = fixture([emptyClip('Common', 2)]);
     const expected = { what: [{ row: 0, lengthTicks: 2 * TICKS_PER_BAR }], ticks: [0, TICKS_PER_BAR, 2 * TICKS_PER_BAR] };

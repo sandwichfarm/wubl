@@ -1,10 +1,57 @@
 # Web and desktop audio measurements
 
+## Live playback at up to 128 modules
+
+[The current playback study](../performance/109/README.md) compares the 64-track builds of Studio and the packaged Mac app with [main at 9442e80](https://github.com/sandwichfarm/wubl/commit/9442e803b1b7b071d1c3c1cadf700a9481d9b35e). It includes a separate 32-track layout for comparison with the earlier placement study. It reports startup misses separately from sustained playback and checks the actual render horizon, every module, delivered samples and callback budgets.
+
+The current harness mutes Chromium and uses a paced, simulated 128-frame stereo output on desktop. It runs the packaged Rust mixer without opening an output device. These trials measure the path to the mix and cannot establish physical speaker latency or CoreAudio reliability. The original CoreAudio study below used different builds and a physical device.
+
+Follow the [matched build instructions](../../tests/bench/sweep/README.md#set-up), including the cumulative callback counter patch on the baseline. For the packaged note, dense song and export comparison, use a fresh output directory and run
+
+```sh
+export WUBL_TEST_CLOCK=1 WUBL_BENCH_HARDWARE=0
+WUBL_BENCH_BASELINE_DIR="$BASELINE_PACKAGE" WUBL_BENCH_FEATURE_DIR="$FEATURE_PACKAGE" \
+  DIST="$b" TRIALS=3 pnpm desktop:bench "$a" test-results/sweep/desktop
+```
+
+See `desktop-benchmark-summary.json` in the output directory and inspect the six individual trial files for misses, note timings and WAV hashes. Development builds, simulated drivers and physical device measurements belong in separate comparisons.
+
+### Matched 16-module runs
+
+Three paired trials at normal speed measured 20 seconds of steady playback each, with a 40 ms lock. Each pair used the same late-song section, released dependencies, app settings and Rust build profile. The baseline includes the [cumulative timing counters](../../tests/bench/sweep/native-counters-9442e80.patch). The [six observations](../performance/109/runs/desktop.jsonl) include the five-second startup interval and drain checks. The [summary](../performance/109/runs/desktop-summary.json) uses the median of three trial results.
+
+| Measurement | 9442e80 | Candidate |
+|---|---:|---:|
+| Clean from the first scheduled block | 3/3 | 3/3 |
+| Module replies received / expected, all trials | 90,128 / 90,128 | 90,096 / 90,096 |
+| XRUNs / affected seconds / late blocks | 0 / 0 / 0 | 0 / 0 / 0 |
+| Block reply p50 / p95 / p99, ms | 1.60 / 1.90 / 2.40 | 1.40 / 1.60 / 2.20 |
+| Deadline margin p5, ms | 42.67 | 42.67 |
+| Process CPU, percent of one core | 45.15 | 39.52 |
+| Summed process RSS, MiB | 922.1 | 910.9 |
+| Callback interval maxima p99, µs | 63 | 45 |
+| Median note to mixer tap, ms | 49.23 | 49.43 |
+| Live notes detected | 24/24 | 24/24 |
+
+The median paired CPU change was −13.1%. The table shows medians across the three trials on each build. Every one of the 48 strikes reached the mixer 2,560 frames after its latest reported clock. Subtracting the age of that clock when each key was pressed gives the estimated note time. Pooling strikes instead of taking the median of each run gives 48.03 → 50.48 ms. The median clock age changed by the same amount, from 5.30 to 2.85 ms. This fixed-lock test shows no change to the scheduling delay in frames.
+
+Every run used the same 128-frame simulated callback. The callback column describes sampled interval maxima. Cumulative over-budget counts stayed at zero during the measured playback. The slight difference in block totals comes from the actual elapsed intervals. All twelve 6,329,848-byte WAVs had SHA-256 `40174f524ad4e5844997fba872e9a626e65d0e1fd44f5221258533a91b1bb2ce`.
+
+A separate intentional 100 ms renderer stall still starved the mixer. Under the 40 ms lock the median rose from 152 to 168 starved track quanta. For 50 ms stalls the median fell from 32 to 13. With adaptive buffering the 100 ms stall produced a median of 160 on both versions, and the horizon observed half a second later was 150 → 50 ms. These fault trials ran after the capacity measurements. A [follow-up test](../performance/109/live.md#desktop-stall-timing) varied the clock phase over six matched pairs. Across 72 locked 100 ms interruptions per build the median was 168 on both, with p95 of 176.
+
+### Integrated build
+
+The [later comparison](../performance/109/live.md#integrated-build-at-16-modules) repeated three matched pairs at 16 modules on the same host. Both builds passed all six desktop playback windows. The integrated version reduced process CPU in each pair, with a median reduction of 14.6%. Reply p99 fell from 2.2 to 1.9 ms. The callback interval maximum p99 fell from 49 to 35 µs. Every note still reached the mixer 2,560 frames after the most recent clock update. The 12 WAVs had the same digest as the earlier runs.
+
+The [five-minute 64-module check](../performance/109/editing.md#five-minutes-at-64-modules) alternated editors, used live and track sidechains and crossed an arrangement loop. Mixer XRUNs fell from 810 to zero. A 5,711 µs callback on the integrated version exceeded the 2,667 µs budget, so this run failed the callback test.
+
+## Original CoreAudio study
+
 **The Mac desktop build kept up with the dense song and used more CPU and memory.** Both branch builds returned every planned block. The desktop's median note reached the mix an estimated 2.20 ms earlier than branch web, a difference smaller than one clock update. These measurements do not establish an audible latency advantage. The default horizon stays at 40 ms with adaptive recovery.
 
 [Raw trial data](observations.json) · [Benchmark](../../apps/desktop/test/benchmark.mjs) · [Table generator](../../apps/desktop/test/report.mjs) · [Build guide](README.md)
 
-## Results
+### Results
 
 | Measurement | Main web | Branch web | Desktop | Desktop − branch web |
 | --- | ---: | ---: | ---: | ---: |
@@ -27,7 +74,7 @@
 - **Resource cost.** Desktop consumed about 2.1× the CPU and 162.6 MiB more resident memory than branch web. Desktop p99 plan-to-reply time was 1 ms longer. The native process, bridge, different Chromium builds and different window modes all contribute to this comparison. It cannot isolate the cost of Rust.
 - **Export.** All 30 exports of the same starter scene matched at 6,329,848 bytes, SHA-256 `7831db4f968279792b353e7ee957116c2b59b06d80e532ff0029356e0b008b2d`. Offline rendering uses the shared studio code. This checks project and export parity. Live sample placement is checked separately with [Rust impulse tests](../../apps/desktop/audio/src/mixer.rs) and a [pipe round trip](../../apps/desktop/test/host.test.cjs).
 
-## When the renderer stalls
+### When the renderer stalls
 
 These are median counts of missing 128-frame **track quanta** across five runs. Eight tracks missing the same 128 frames count eight times. A counter cannot tell us how much of a dropout a listener heard. Recovery can deliberately skip ahead and suppress further counts while the queues refill.
 
@@ -46,7 +93,7 @@ Each trial injected one busy task per stall length after a 350 ms settling inter
 
 **Baseline correction.** Main [extends its quiet window](https://github.com/sandwichfarm/wubl/blob/53b41204ab3329ebda2b3b874fe0b6cbe3c64fff/packages/worklet/src/mixer.ts) across device loading and can leave it at the maximum safe frame. The main dense run above leaves that behavior intact. Only for the stress table, the runner sends one existing `quiet` message with `reset: true` and `until: 0` to main after loading. Both branch builds use the new [overlap handling](../../apps/studio/src/audio/quiet.ts) without a diagnostic reset.
 
-## Method and limits
+### Method and limits
 
 | Setting | Value |
 | --- | --- |
@@ -65,7 +112,7 @@ Five rounds used a new process and disposable profile per target. Even-numbered 
 
 **Aggregation.** Note and export rows pool 40 strikes and 10 renders per build. Other quantiles use the median of five per-run quantiles. All quantiles use nearest rank. Unfinished blocks and misses are totals. Deltas are computed before rounding. CPU uses the change in cumulative process-tree CPU time over the dense interval, where 100% is one logical core. Memory sums resident sizes at the end and can double-count shared pages. Both are sampled with macOS `ps` and omitted on other hosts.
 
-## Reproduce
+### Regenerate the historical tables
 
 Regenerate both tables from the committed observations without starting audio.
 
@@ -73,17 +120,4 @@ Regenerate both tables from the committed observations without starting audio.
 node apps/desktop/test/report.mjs docs/native/observations.json test-results/recheck
 ```
 
-For fresh measurements, use the [host prerequisites](README.md). The desktop trial plays audio. Start from the root of this branch.
-
-```sh
-git worktree add --detach ../wubl-benchmark-base 53b41204ab3329ebda2b3b874fe0b6cbe3c64fff
-pnpm --dir ../wubl-benchmark-base install --frozen-lockfile
-pnpm --dir ../wubl-benchmark-base build
-pnpm install --frozen-lockfile
-pnpm desktop:build
-pnpm exec playwright install chromium
-pnpm desktop:bench ../wubl-benchmark-base/apps/studio/dist test-results/comparison
-node apps/desktop/test/report.mjs test-results/comparison test-results/report
-```
-
-The runner resumes matching trials. Choose a new output directory for a fresh comparison. A different build, desktop driver, buffer, display environment or machine can change these numbers. The [screenshots](README.md#verification) come from independent smoke runs involving project changes and live device mounting. Their instantaneous meters and counters are independent of the steady playback measurements.
+The [original runner](https://github.com/sandwichfarm/wubl/blob/b15b1a0d9f2dc6838143f073c4307dc1ec6d4f56/apps/desktop/test/benchmark.mjs) used a hardware output device. Today's runner uses the simulated driver described above. The [screenshots](README.md#verification) come from independent smoke runs involving project changes and live device mounting.

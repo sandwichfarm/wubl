@@ -1,12 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import {
-  MixGraph, MASTER_CHAIN, MAX_TRACKS, SCENES, RETURN_A, RETURN_B, RINGS, busesLive, chainEffects, checkProject, dbToGain, editModule, emptyClip, emptyProject, newRegion,
+  MixGraph, MASTER_CHAIN, MAX_RETURNS, MAX_TRACKS, SCENES, RETURN_A, RETURN_B, RINGS, busesLive, chainEffects, checkProject, dbToGain, editModule, emptyClip, emptyProject, newRegion,
   findModule, mixInto, mixPlan, mixRamp, newTrack, normalizeProject, outputChoices, outputOf, projectGains, routingGains, sendOf,
-  withChainEffects, withSend, mixDevice, type Project,
+  returnsOf, withChainEffects, withSend, mixDevice, type Project,
 } from '../src/index.ts';
 
 const fx = (id: string, bypass?: boolean) => ({ id, kind: 'fx-reverb', params: {}, ...(bypass ? { bypass } : {}) });
 const block = (v: number, frames = 4) => new Float32Array(frames * 2).fill(v);
+
+it('shares the read-only return list and still bounds oversized or legacy projects', () => {
+  const p = emptyProject();
+  expect(p.returns?.length).toBeGreaterThan(0);
+  expect(returnsOf(p)).toBe(p.returns);
+  const extra = Array.from({ length:MAX_RETURNS + 1 }, () => p.returns![0]!);
+  expect(returnsOf({ ...p, returns:extra })).toHaveLength(MAX_RETURNS);
+  expect(extra).toHaveLength(MAX_RETURNS + 1);
+  expect(returnsOf({ ...p, returns:[] })).toHaveLength(p.returns!.length);
+  expect(returnsOf({ ...p, returns:undefined })).toHaveLength(p.returns!.length);
+});
 
 describe('routing gains', () => {
   const strip = { volume: 0, pan: 0, mute: false, solo: false };
@@ -186,6 +197,30 @@ describe('groups and output routing', () => {
     expect(plan.masterRing).toBe(true);
     const g = projectGains(q, new Map([[`${mixDevice(p.tracks[3]!.id)}\u0000volume`, -12]]));
     expect(g.rings[6]).toBeCloseTo(dbToGain(-12));
+  });
+
+  it('retains a source awaiting its siblings after a mixer transfer detaches the original', () => {
+    const p = withChainEffects(grouped(), MASTER_CHAIN, [fx('sq')]);
+    const g = projectGains(p);
+    const started: Float32Array[] = [];
+    const graph = new MixGraph({ start: (c, t0, pcm) => {
+      started.push(pcm.slice());
+      graph.done(c, t0, pcm, true);
+      structuredClone(pcm, { transfer: [pcm.buffer] });
+    } });
+    graph.open(0, 4, [0, 1, 3], mixPlan(p), g);
+    for (const i of [1, 0, 3]) {
+      const source = block(0.5);
+      graph.done(i, 0, source, true);
+      structuredClone(source, { transfer: [source.buffer] });
+    }
+    const group = new Float32Array(8);
+    for (const i of [0, 1]) mixInto(group, 0, block(0.5), 0, 4, g.rings[2*i]!, g.rings[2*i+1]!);
+    const master = new Float32Array(8);
+    mixInto(master, 0, group, 0, 4, g.rings[4]!, g.rings[5]!);
+    mixInto(master, 0, block(0.5), 0, 4, g.rings[6]!, g.rings[7]!);
+    expect(started).toEqual([group, master]);
+    expect(graph.size).toBe(0);
   });
 
   it('sums children into their group through their faders, then the group to the master ring when the master chain is live', () => {

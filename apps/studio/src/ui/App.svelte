@@ -9,6 +9,7 @@
   import { HeldNotes } from '../held-notes.ts';
   import Pane from './Pane.svelte';
   import Status from './Status.svelte';
+  import { blockLiveAction } from './live-control.ts';
   import Browser from './Browser.svelte';
   import Groove from './Groove.svelte';
   import Timeline from './Timeline.svelte';
@@ -28,6 +29,7 @@
   import Samples from './Samples.svelte';
   import { agentPanel } from '../agent/state.svelte.ts';
   import SurfaceSlot from './SurfaceSlot.svelte';
+  import { startSurfacePlacement } from './surface-placement.ts';
   import ModuleWindows from './ModuleWindows.svelte';
   import Finder from './Finder.svelte';
   import Help from './Help.svelte';
@@ -51,6 +53,7 @@
   import { discoverUi, toggleDiscover } from '../nostr/discover.svelte.ts';
   import { openLink } from '../nostr/open-link.svelte.ts';
   import { initPublishing, publishing } from '../nostr/publishing.svelte.ts';
+  import { connectPublishRender } from '../publish-render.ts';
   import { openSettings, settings, settingsRev } from '../settings/live.svelte.ts';
   import { setShellHooks } from '../settings/bind.ts';
   import { hasValue } from '../settings/types.ts';
@@ -62,6 +65,7 @@
   $effect(() => { if (sampleInput) registerPicker(sampleInput); });
   // Publishing: starts with a signed-in account; prompts turn into a toast while the transport plays or records.
   $effect(() => initPublishing({ project: () => store.project, busy: () => store.playing || store.openTakes.length > 0 }));
+  $effect(() => connectPublishRender(store));
   // Headless header checks only: a `--mode e2e` build can fake a signed-in account (a production build drops this).
   if (import.meta.env.MODE === 'e2e') void import('./e2e-hooks.ts').then((m) => m.install());
   // An unlisted song's link: out of the address bar first (it holds the key), then opened.
@@ -82,6 +86,15 @@
   const ALL_TRACKS = $derived(store.project.tracks.flatMap((t, i) => (t.group ? [] : [i])));
 
   const L = $derived(store.layout);
+  const centreActive = $derived(!(L.bottom.open && L.bottom.max));
+  let visitedMix = $state(false), visitedTimeline = $state(false);
+  $effect(() => {
+    // Keep visited editors only during transport. Drop hidden DOM on stop.
+    if (!store.playing) { visitedMix = false; visitedTimeline = false; return; }
+    if (!centreActive) return;
+    if (L.centre.view === 'mix') visitedMix = true;
+    if (L.centre.view === 'timeline') visitedTimeline = true;
+  });
   const narrow = $derived(width < 1280);
   const t = $derived(store.selectedTrack);
   /** The selected chain: a return or the master chain selected in MIX titles the panes instead of the track. */
@@ -139,11 +152,15 @@
     store.setParam(ref.id, spec.id, paramFromUnit(spec, unitFromParam(spec, store.paramValue(ref, spec)) + dir * step));
   }
 
+  function showExport() {
+    if (exportJobs.active || !store.renderBlocks()) exportJobs.show();
+  }
+
   /** Straight to a WAV, without the options: the EXPORT window shows it, as any other export. */
   function exportWav(what: 'song' | 'scene' | 'scenes') {
     const todo = exportPlan(store, what);
     if (typeof todo === 'string') { store.flash(todo); return; }
-    if (store.exportProgress !== null && !exportJobs.active) { store.flash('busy rendering'); return; }
+    if (store.renderBlocks()) return;
     void exportJobs.start(store, { what, as: 'mix', tail: 2 });
     if (exportJobs.job) exportJobs.open = true;
   }
@@ -306,7 +323,7 @@
       else if (e.code === 'KeyN' && e.altKey) { e.preventDefault(); startNew(); } // ⌘⇧N belongs to the browser (a private window)
       else if (k === 'i' && e.shiftKey && !e.altKey) { e.preventDefault(); infoOpen = !infoOpen; }
       else if (k === 'o') { e.preventDefault(); projectsOpen = true; }
-      else if (k === 'e') { e.preventDefault(); if (!e.repeat) exportJobs.show(); }
+      else if (k === 'e') { e.preventDefault(); if (!e.repeat) showExport(); }
       else if (k === 'z') { e.preventDefault(); if (e.shiftKey) store.redo(); else store.undo(); }
       else if (k === 'h' && e.shiftKey) { e.preventDefault(); historyUi.open = !historyUi.open; }
       else if (k === 'y') { e.preventDefault(); store.redo(); }
@@ -413,40 +430,7 @@
     sounding.releaseAll();
   }
 
-  // Place each module's own frame over its best slot on screen (a pane, its chain card, its window).
-  // Frames never move in the DOM (that would reload them); they are positioned, scaled and stacked.
-  $effect(() => {
-    const placed = new Map<HTMLIFrameElement, string>();
-    let raf = 0;
-    const hide = (f: HTMLIFrameElement) => { if (placed.get(f) !== 'off') { placed.set(f, 'off'); f.style.left = '-20000px'; f.style.transform = ''; } };
-    const place = () => {
-      raf = requestAnimationFrame(place);
-      const blocked = store.overlay > 0 || store.finder || store.help;
-      for (const d of store.devices) {
-        const frame = store.studio.frameOf(d.instanceId);
-        if (!frame) continue;
-        // A knob turned on a module's own face changes its sound at once, so it would be in the file being rendered.
-        if (frame.inert !== store.studio.exporting) frame.inert = store.studio.exporting;
-        const sz = d.hello?.surface;
-        const slot = sz && !blocked ? store.slotFor(d.instanceId) : null;
-        if (!sz || !slot) { hide(frame); continue; }
-        const b = slot.el.getBoundingClientRect();
-        if (b.width < 8 || b.height < 8) { hide(frame); continue; }
-        const s = Math.min(b.width / sz.w, b.height / sz.h, 3);
-        const key = `${b.left},${b.top},${s},${slot.z}`;
-        if (placed.get(frame) === key) continue;
-        placed.set(frame, key);
-        frame.style.width = `${sz.w}px`;
-        frame.style.height = `${sz.h}px`;
-        frame.style.left = `${b.left + (b.width - sz.w * s) / 2}px`;
-        frame.style.top = `${b.top + (b.height - sz.h * s) / 2}px`;
-        frame.style.transform = `scale(${s})`;
-        frame.style.zIndex = String(slot.z);
-      }
-    };
-    raf = requestAnimationFrame(place); // reads the store each frame, outside any reactive tracking
-    return () => { cancelAnimationFrame(raf); for (const f of placed.keys()) { f.style.left = '-20000px'; f.style.transform = ''; } };
-  });
+  $effect(() => untrack(() => startSurfacePlacement(store)));
 
   function resizeBottom(e: PointerEvent) {
     if (e.button !== 0 || e.ctrlKey) return;
@@ -502,7 +486,7 @@
   });
 </script>
 
-<svelte:document onkeydowncapture={(e) => { settingsKey(e); chordKey(e); }} />
+<svelte:document onclickcapture={(e) => blockLiveAction(store, e)} onkeydowncapture={(e) => { blockLiveAction(store, e); settingsKey(e); chordKey(e); }} />
 
 {#if midiUi.push}<PushPanel {store} />{/if}
 <svelte:window onpagehide={() => store.push.disconnect()} ondragover={(e) => { if (carriesFiles(e)) e.preventDefault(); }} ondrop={windowDrop} oncontextmenu={onContextMenu} ondragstart={(e) => { if (!isText(e.target)) e.preventDefault(); }} onkeydowncapture={menuKey} onkeydown={onKeyDown} onkeyup={onKeyUp} onblur={onBlur} onpointerdown={wake} onpointerdowncapture={dropSelection} onresize={() => (width = window.innerWidth)} />
@@ -514,11 +498,15 @@
 {#snippet centrePane()}
   <Pane {store} id="centre" title={CENTRE.find(([v]) => v === L.centre.view)![1]} sub={centreSub}
     views={CENTRE} active={L.centre.view} onview={(v) => store.setLayout((l) => ({ ...l, centre: { view: v as CentreView } }))}>
-    {#if L.centre.view === 'groove'}<Groove {store} />
-    {:else if L.centre.view === 'timeline'}<Timeline {store} />
-    {:else if L.centre.view === 'mix'}<Mix {store} />
-    {:else if L.centre.view === 'record'}<Record {store} />
-    {:else}<Tracker {store} pane="centre" tracks={ALL_TRACKS} />{/if}
+    {#if visitedTimeline || (centreActive && L.centre.view === 'timeline')}
+      <Timeline {store} active={centreActive && L.centre.view === 'timeline'} />
+    {/if}
+    {#if visitedMix || (centreActive && L.centre.view === 'mix')}
+      <Mix {store} active={centreActive && L.centre.view === 'mix'} />
+    {/if}
+    {#if centreActive && L.centre.view === 'groove'}<Groove {store} />
+    {:else if centreActive && L.centre.view === 'record'}<Record {store} />
+    {:else if centreActive && L.centre.view === 'tracker'}<Tracker {store} pane="centre" tracks={ALL_TRACKS} />{/if}
   </Pane>
 {/snippet}
 
@@ -542,7 +530,7 @@
 {/snippet}
 
 <div class="shell">
-  <Header {store} onopen={() => fileInput.click()} onsavefile={(o) => void saveFile(o)} onsaveversion={keepVersion} oncopy={() => void copySong()} onexport={(m) => void exportWav(m)} onprojects={() => (projectsOpen = true)} onexportdialog={() => exportJobs.show()} onimport={() => pickSample()} oninfo={() => (infoOpen = true)} />
+  <Header {store} onopen={() => fileInput.click()} onsavefile={(o) => void saveFile(o)} onsaveversion={keepVersion} oncopy={() => void copySong()} onexport={(m) => void exportWav(m)} onprojects={() => (projectsOpen = true)} onexportdialog={showExport} onimport={() => pickSample()} oninfo={() => (infoOpen = true)} />
   <input bind:this={fileInput} type="file" accept=".json,.zip,application/json,application/zip" hidden onchange={openFile} />
   <input bind:this={sampleInput} type="file" accept="audio/*,.wav,.aif,.aiff,.flac,.mp3,.ogg" multiple hidden data-import-sample onchange={(e) => picked(store, e.currentTarget as HTMLInputElement)} />
 
@@ -558,10 +546,12 @@
     {/if}
 
     <div class="mid">
+      <div class="centrehost" hidden={!centreActive} inert={!centreActive}>
+        {@render centrePane()}
+      </div>
       {#if L.bottom.open && L.bottom.max}
         {@render bottomPane()}
       {:else}
-        {@render centrePane()}
         {#if L.bottom.open}
           <div class="bottom" style:height={`${bottomH}px`}>
             <div class="resize" role="separator" aria-orientation="horizontal" aria-label="Resize editor" onpointerdown={resizeBottom}></div>
@@ -629,13 +619,13 @@
     { group: 'FILE', label: 'Export song file (.wubl)', keys: '⌘⇧S', run: saveFile },
     { group: 'FILE', label: 'Export song file with agent conversations (.wubl.zip)', run: () => saveFile({ conversations: true }) },
     { group: 'FILE', label: 'Copy song to clipboard', run: () => void copySong() },
-    { group: 'FILE', label: 'Export… (mix or stems)', keys: '⌘E', run: () => exportJobs.show() },
+    { group: 'FILE', label: 'Export… (mix or stems)', keys: '⌘E', live: !exportJobs.active, run: showExport },
     { group: 'FILE', label: 'Import sample…', keys: '⌘I', run: () => pickSample() },
     { group: 'FILE', label: store.take ? 'Stop the take' : 'Record…', keys: '5', run: () => { if (store.take) void store.stopTake(); else store.openRecord(); } },
-    { group: 'FILE', label: 'Bounce to a clip…', keys: '⌘B', run: () => store.openBounce() },
-    { group: 'FILE', label: store.armed === store.track ? `Disarm ${t.name}` : `Arm ${t.name} for recording`, keys: '⇧R', run: () => store.toggleArm() },
-    { group: 'FILE', label: 'Export song as WAV', run: () => void exportWav('song') },
-    { group: 'FILE', label: 'Export selected scene', run: () => void exportWav('scene') },
+    { group: 'FILE', label: 'Bounce to a clip…', keys: '⌘B', live: true, run: () => store.openBounce() },
+    { group: 'FILE', label: store.armed === store.track ? `Disarm ${t.name}` : `Arm ${t.name} for recording`, keys: '⇧R', live: true, run: () => store.toggleArm() },
+    { group: 'FILE', label: 'Export song as WAV', live: true, run: () => void exportWav('song') },
+    { group: 'FILE', label: 'Export selected scene', live: true, run: () => void exportWav('scene') },
     { group: 'FILE', label: 'Discover modules, presets and songs…', keys: '⌘⇧D', run: toggleDiscover },
     { group: 'FILE', label: 'Open link… (an unlisted song)', run: () => openLink.show() },
     { group: 'FILE', label: 'Publish… (review what isn’t out yet)', keys: '⌘⇧P', run: () => publishing.openPublish() },
@@ -668,7 +658,18 @@
   .narrow .right { width: 252px; }
   .left > :global(.pane), .right > :global(.pane) { flex: 1; }
   .mid { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  .mid > :global(.pane) { flex: 1; }
+  .mid > :global(.pane), .centrehost > :global(.pane) { flex: 1; }
+  .centrehost { display: contents; }
+  .centrehost[hidden] { display: none; }
+  /* Reuse the laid-out editor subtree on quick switches. The hidden,
+     inert root has no footprint, hit targets or paintable descendants. */
+  @supports (content-visibility: hidden) {
+    .centrehost :global(.mix[hidden]), .centrehost :global(.tlwrap[hidden]) {
+      display: flex; position: absolute; inset: 0; width: 0; height: 0;
+      contain: strict; content-visibility: hidden; overflow: clip;
+      visibility: hidden; pointer-events: none;
+    }
+  }
   .bottom { flex-shrink: 0; display: flex; flex-direction: column; position: relative; border-top: 1px solid var(--line2); }
   .bottom > :global(.pane) { flex: 1; }
   .resize { position: absolute; left: 0; right: 0; top: -3px; height: 6px; cursor: ns-resize; z-index: 3; }

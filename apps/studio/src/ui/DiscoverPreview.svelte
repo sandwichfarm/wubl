@@ -1,4 +1,6 @@
 <script lang="ts">
+  import type { Store } from '../state.svelte.ts';
+  import { liveControl } from './live-control.ts';
   import { duration } from '../project-info.ts';
   import { hasAudio, playable, type Thumbnail } from '../nostr/preview-window.ts';
   import type { Audition } from '../nostr/audition.svelte.ts';
@@ -6,8 +8,8 @@
   import DiscoverChart from './DiscoverChart.svelte';
   import { drawable, grid, pitchRange, seconds, size, songFiles, songStats } from './discover-preview.ts';
 
-  let { row, data, color, audition, bpm }: {
-    row: RowView; data?: Thumbnail; color: string; audition: Audition; bpm: number;
+  let { row, data, color, audition, store }: {
+    row: RowView; data?: Thumbnail; color: string; audition: Audition; store: Store;
   } = $props();
 
   const active = $derived(audition.revision === row.revision);
@@ -46,7 +48,7 @@
           {data.source === 'publisher' ? 'Publisher' : 'Local · verified audio'}
         </b>
       {:else if data?.kind === 'notes'}
-        <b>{grid(data).length} · {data.bpm ?? bpm} BPM</b>
+        <b>{grid(data).length} · {data.bpm ?? store.project.bpm} BPM</b>
       {/if}
     </div>
     <div class="view" class:notes>
@@ -76,7 +78,8 @@
       {/if}
     </div>
     <div class="controls">
-      <button class="toggle" disabled={!active && (empty || (notes && !instrument))}
+      <button class="toggle" disabled={!active && !store.liveRender && (empty || (notes && !instrument))}
+        {...liveControl(store, undefined, notes && !active)}
         onclick={() => void audition.toggle(row)} aria-label={action + ' ' + row.title} data-discover-toggle data-playing={active && audition.playing}>
         <svg width="12" height="12" viewBox="0 0 14 14" fill="currentColor" aria-hidden="true">
           {#if active}<rect x="2" y="2" width="10" height="10" rx="1"/>{:else}<path d="M3 1 13 7 3 13Z"/>{/if}
