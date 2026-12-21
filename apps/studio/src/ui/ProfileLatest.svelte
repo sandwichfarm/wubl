@@ -37,7 +37,7 @@
       <div class="hd"><span class="lb on">Note</span>{#if view.note}<span class="when">{ago(view.note.createdAt)}</span>{/if}</div>
       {#if view.note}
         <p class="text note-text">{view.note.text}</p>
-        <div class="ft"><span class="where">{where(view.note.relays)}</span>{@render leave('note')}</div>
+        <div class="ft">{#if leaving?.what !== 'note'}<span class="where">{where(view.note.relays)}</span>{/if}{@render leave('note')}</div>
       {:else}<p class="where empty">{view.latest.done ? `none found on ${view.latest.answered} relays` : 'looking…'}</p>{/if}
     </article>
     <article class="c" class:none={!view.article} data-profile-article={view.article?.identifier ?? ''}>
@@ -45,7 +45,7 @@
       {#if view.article}
         <b class="title">{view.article.title}</b>
         <p class="text summary">{view.article.summary}</p>
-        <div class="ft"><span class="where">{where(view.article.relays)}</span>{@render leave('article')}</div>
+        <div class="ft">{#if leaving?.what !== 'article'}<span class="where">{where(view.article.relays)}</span>{/if}{@render leave('article')}</div>
       {:else}<p class="where empty">{view.latest.done ? `none found on ${view.latest.answered} relays` : 'looking…'}</p>{/if}
     </article>
   </div>
@@ -67,6 +67,6 @@
   .note-text { -webkit-line-clamp: 5; line-clamp: 5; }
   .summary { color: #c9c9d2; font-size: 13px; -webkit-line-clamp: 3; line-clamp: 3; }
   .mini { border: 1px solid var(--line2); border-radius: 2px; background: none; color: var(--text); font: 700 10px var(--mono); padding: 4px 8px; cursor: pointer; white-space: nowrap; }
-  .leave { display: flex; align-items: center; gap: 8px; font: 10px var(--mono); color: var(--muted); }
+  .leave { display: flex; align-items: center; gap: 8px; margin-left: auto; font: 10px var(--mono); color: var(--muted); white-space: nowrap; }
   .go { border-radius: 2px; background: var(--text); color: var(--ground); font: 800 10px var(--mono); padding: 4px 8px; text-decoration: none; }
 </style>

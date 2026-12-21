@@ -149,7 +149,7 @@
       </form>
     {/if}
     <div class="stats">
-      <span><span class="lb">OUTBOX</span> {account.writeRelays.length} relays</span>
+      <span><span class="lb">OUTBOX</span> {account.writeRelays.length} relay{account.writeRelays.length === 1 ? '' : 's'}</span>
       <span><span class="lb">BLOSSOM</span> {account.servers.length}</span>
       <span><span class="lb">FOLLOWS</span> {account.follows ?? '–'}</span>
     </div>
