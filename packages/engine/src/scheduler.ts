@@ -178,6 +178,8 @@ export class Scheduler {
   baseParam: (deviceId: string, paramId: string) => number | undefined = () => undefined;
   /** True while something outside the scheduler needs the transport (an audio take): a groove-only run then outlives its last clip. */
   hold: () => boolean = () => false;
+  /** Fires once per stopped-to-playing transition, including clip and scene launches. */
+  onPlay?: () => void;
 
   constructor(project: Project, sampleRate: number, blockFrames: number) {
     this.project = project;
@@ -232,6 +234,7 @@ export class Scheduler {
       ts.history.push({ frame: this.frontier, slot: null, startTick: 0, source: ts.source });
       if (ts.history.length > 16) ts.history.shift();
     }
+    this.onPlay?.();
   }
 
   /** Stop the transport: every clip stops and every sounding note is released at the frontier. */

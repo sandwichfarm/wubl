@@ -390,3 +390,40 @@ it('emits recording only for live Torus playback and omits it from offline reque
     message, {...message, recording:true}, {...message, playing:false}, {...message, offline:true},
   ]);
 });
+
+it.each(['play','clip','scene'])('drops the previous startup target on a same-clock %s restart', async kind => {
+  const { st, first, other, effect } = fixture();
+  vi.spyOn(st.audio, 'running', 'get').mockReturnValue(true);
+  const transport = st.scheduler;
+  transport.play();
+  st['startup'].clock(0, 4 * 512);
+  expect(transport.frontier).toBe(2 * 512);
+  const load = st['governor'];
+  const pending = load.afterDelivery;
+  expect(pending).toBeTypeOf('function');
+  transport.play();
+  expect(load.afterDelivery).toBe(pending);
+
+  const reply = () => {
+    for (const s of [first, other, effect]) {
+      st['onBlock'](s, { t0:0, frames:512, pcm:new Float32Array(1024), ms:1 });
+    }
+    expect(load.inFlightSince(0)).toBe(1);
+  };
+  // Exercise both an already queued microtask and a reply that arrives after Play.
+  if (kind === 'play') reply();
+  transport.stop();
+  if (kind === 'clip') transport.launch(0, 0);
+  else if (kind === 'scene') transport.launchScene(0);
+  else transport.play();
+  if (kind !== 'play') reply();
+  vi.runAllTicks();
+  await Promise.resolve();
+  expect(transport.frontier).toBe(2 * 512);
+  expect(load.afterDelivery).toBeUndefined();
+
+  // The next mixer clock must still start the new run at the original frontier.
+  st['startup'].clock(512, 5 * 512);
+  expect(transport.frontier).toBe(4 * 512);
+  expect(load.inFlightSince(2 * 512)).toBe(2);
+});

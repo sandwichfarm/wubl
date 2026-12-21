@@ -46,8 +46,7 @@ export interface LiveAudioWindow {
   readonly songTick: number | null;
   readonly missingFrames: number;
 }
-export { RenderError } from './render-watch.ts';
-export type { RenderDiagnostic, RenderWait } from './render-watch.ts';
+export { RenderError, type RenderDiagnostic, type RenderWait } from './render-watch.ts';
 // An unautomated block can share one immutable list for every chain.
 const NO_PARAMS: ChainJob['fxEvents'] = [];
 const H_MIN = 40;
@@ -348,6 +347,9 @@ export class Studio extends ModuleRouter {
     this.gains = projectGains(project);
     this.scheduler = new Scheduler(project, SAMPLE_RATE, BLOCK);
     this.scheduler.baseParam = this.baseParam;
+    // A stop and a new play can share a frontier between clock messages.
+    // Invalidate queued refills before a reply from the previous run arrives.
+    this.scheduler.onPlay = () => this.startup.reset();
     this.frameContainer = frameContainer;
     this.governor.calibration.run(SAMPLE_RATE, BLOCK, false, (calibration) => this.reflectCalibration(calibration));
     this.reflectCalibration(this.governor.calibration.state);
