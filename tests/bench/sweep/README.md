@@ -137,6 +137,22 @@ REPLACE_PENDING=1 MODE=control HORIZON=adaptive WARMUP_MS=14000 TRIALS=3 PROBES=
   DIST="$b" OUT=test-results/sweep/replacement.jsonl pnpm bench:sink
 ```
 
+### Check a load estimate before editing
+
+Start from the dense song. Each trial first plays eight tracks, then grows the same session to 16 and 32 tracks. At each size it adds one Saturate to KIT and duplicates that entire track. Each edit stays in the project for the next measurement. Playback starts at bar 57 with a 40 ms lock. Each stage allows two seconds to settle, then polls the real performance report every 250 ms for five seconds. The pre-edit estimate predicts **total load** after the change. Compare it with the post-edit load in percentage points. The report can vary with other activity even if the song stays the same.
+
+```sh
+for trial in 1 2 3
+do
+  DIST="$b" TRIAL="$trial" OUT="test-results/sweep/projection.jsonl" node tests/bench/sweep/projection.mjs
+  DIST="$b" CHANNEL=chromium TRIAL="$trial" OUT="test-results/sweep/projection.jsonl" node tests/bench/sweep/projection.mjs
+  DIST="$b" TARGET=desktop WUBL_BENCH_DIR="$FEATURE_PACKAGE" TRIAL="$trial" \
+    OUT="test-results/sweep/projection.jsonl" node tests/bench/sweep/projection.mjs
+done
+```
+
+Compare the median of `before.samples[].effectLoad` with that of `effect.samples[].load`. Compare `effect.samples[].chainLoad` with `copy.samples[].load`. A `poly-reference` estimate uses the calibrated patch because this session has no unreduced measurement for that kind yet. The experiment requires active streaming devices and signal on every track. Use the paired sweep for capacity measurements.
+
 ### Verify reversible quality
 
 Run this functional check separately. It supplies simulated pressure to the real governor while a Piano plays at a 40 ms lock. It checks opt-in, recovery, a user edit while reduced, opting out, and equality of the exported audio during a live reduction.
