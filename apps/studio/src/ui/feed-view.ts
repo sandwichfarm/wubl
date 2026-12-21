@@ -32,3 +32,14 @@ export function short(n: number): string {
 const TRACK = ['#FF6B1A', '#548BFF', '#1FD18A', '#B57BFF', '#FFD21F', '#42D4EC', '#FF52AC', '#EDEDF0'];
 /** A commenter's colour: the same person, the same track colour, everywhere. */
 export const colourOf = (pubkey: string) => TRACK[parseInt(pubkey.slice(0, 2), 16) % TRACK.length] ?? TRACK[0]!;
+
+interface Said { id: string; position?: number; createdAt: number }
+/** A card's comments in timeline order: timed ones by their place in the song, then whole-song ones, oldest first. */
+export function timeline<T extends Said>(comments: readonly T[]): T[] {
+  return [...comments].sort((a, b) => (a.position ?? Infinity) - (b.position ?? Infinity) || a.createdAt - b.createdAt);
+}
+/** The comment the playhead is at: the last timed one at or before `now` seconds. */
+export function currentOf(comments: readonly Said[], now: number | undefined): string | null {
+  if (now === undefined) return null;
+  return timeline(comments).filter((c) => c.position !== undefined && c.position <= now).at(-1)?.id ?? null;
+}

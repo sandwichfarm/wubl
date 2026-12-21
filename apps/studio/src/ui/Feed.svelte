@@ -10,6 +10,7 @@
   import { account, openSignIn } from '../nostr/account.svelte.ts';
   import { closeFeed, FeedModel } from '../nostr/feed.svelte.ts';
   import FeedList from './FeedList.svelte';
+  import FeedComments from './FeedComments.svelte';
 
   let { store }: { store: Store } = $props();
 
@@ -20,7 +21,6 @@
   let root: HTMLDivElement;
   const p = $derived(m.list.progress);
   const item = $derived(m.item);
-  const said = $derived(item ? m.contexts[item.key]?.comments ?? [] : []);
 
   function onkey(e: KeyboardEvent) {
     if (e.key === 'Escape') {
@@ -59,12 +59,7 @@
 
   <div class="grid">
     <main class="main"><FeedList model={m} {store} /></main>
-    <!-- The selected card's comments and composer (FeedComments), and the ⚡ dialog (FeedZap, on m.zapping), go here. -->
-    <aside class="side" data-feed-side={item?.key ?? ''}>
-      <span class="lb">COMMENTS{item ? ` · ${item.title}` : ''}</span>
-      {#if !item}<p class="dim">Select a card to read what was said about it.</p>
-      {:else}<p class="dim">{said.length} {said.length === 1 ? 'comment' : 'comments'}</p>{/if}
-    </aside>
+    <aside class="side" data-feed-side={item?.key ?? ''}><FeedComments model={m} /></aside>
   </div>
 </div>
 
@@ -86,7 +81,5 @@
   .x:hover { color: var(--text); }
   .grid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; }
   .main { min-width: 0; min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
-  .side { background: var(--panel); min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; overflow: hidden; }
-  .lb { font: 600 10px var(--mono); letter-spacing: 0.12em; color: var(--muted); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .dim { margin: 0; font: 11px var(--mono); color: var(--muted); }
+  .side { min-height: 0; overflow: hidden; }
 </style>
