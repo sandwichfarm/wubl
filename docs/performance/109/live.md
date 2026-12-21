@@ -33,6 +33,24 @@ The [24 complete records](runs/live-locked.jsonl.gz) account for 45,046 schedule
 
 Median paired CPU changed by −12.9% in headless Chromium, −14.3% in full Chromium, −13.1% on desktop and −12.0% on the repeat. Reply p99 improved in all four groups. With the same 40 ms lock the browser recorded slower strike medians by 1.86 and 4.60 ms. The two desktop comparisons went in opposite directions (+0.20 and −1.75 ms). These trials establish a CPU saving for this song with clean playback. They give no evidence of a consistent reduction in live latency at a fixed horizon.
 
+### Integrated build at 16 modules
+
+Three more matched pairs per host used [the integrated build](https://github.com/sandwichfarm/wubl/commit/d757f355ec3651b5fc895b8c4651c9a24146c951) and [main](https://github.com/sandwichfarm/wubl/commit/9442e803b1b7b071d1c3c1cadf700a9481d9b35e). The [18 observations](runs/fixed-integrated.jsonl.gz) cover the same five-second startup, 20-second steady window and manual 40 ms lock. Every trial passed the startup, steady and drain checks. All 540,736 expected steady processor replies arrived. There were no XRUNs, late blocks, skipped plans or quality reductions. All 36 offline WAVs matched.
+
+| Host | Process CPU | Paired CPU change | Process RSS MiB | Timer p95 ms |
+| --- | ---: | ---: | ---: | ---: |
+| Headless shell | 24.23 → 20.30% | −16.8% | 780.5 → 766.8 | 2.2 → 2.3 |
+| Chromium | 31.44 → 26.85% | −14.1% | 1,278.1 → 1,271.9 | 2.3 → 2.3 |
+| Packaged desktop | 41.03 → 34.85% | −14.6% | 929.5 → 903.0 | 1.8 → 1.8 |
+
+| Host | Reply p50 ms | p95 ms | p99 ms | Margin p5 ms | Onset ms | Offset in frames |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Headless shell | 1.6 → 1.2 | 1.9 → 1.5 | 2.5 → 2.0 | 37.33 → 42.67 | 48.48 → 52.52 | 2,432–2,816 → 2,688–2,816 |
+| Chromium | 1.4 → 1.2 | 1.7 → 1.4 | 2.2 → 1.7 | 42.67 → 40.00 | 53.72 → 50.55 | 2,432–2,816 → 2,432–2,816 |
+| Packaged desktop | 1.5 → 1.2 | 1.7 → 1.4 | 2.2 → 1.9 | 42.67 → 42.67 | 47.28 → 47.63 | 2,560 → 2,560 |
+
+The paired change is the median of the three percentage changes. The other timings are medians of the per-trial values. All nine CPU pairs favored the integrated build. Faster delivery did not consistently move the note earlier under a lock. In the headless shell, the measured onset increased by 4.04 ms as the phase of the worklet at launch varied. On desktop all 48 strikes reached the same offset. The median p99 of native callback interval maxima fell from 49 to 35 µs.
+
 ### Reproduction
 
 Follow [the build guide](../../../tests/bench/sweep/README.md#set-up). Run one command at a time with the candidate checkout. The first web test uses Playwright's headless shell. The second runs the full Chromium binary without a visible window.

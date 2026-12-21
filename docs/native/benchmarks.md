@@ -39,6 +39,12 @@ Every run used the same 128-frame simulated callback. The callback column descri
 
 A separate intentional 100 ms renderer stall still starved the mixer. Under the 40 ms lock the median rose from 152 to 168 starved track quanta. For 50 ms stalls the median fell from 32 to 13. With adaptive buffering the 100 ms stall produced a median of 160 on both versions, and the horizon observed half a second later was 150 → 50 ms. These fault trials ran after the capacity measurements. A [follow-up test](../performance/109/live.md#desktop-stall-timing) varied the clock phase over six matched pairs. Across 72 locked 100 ms interruptions per build the median was 168 on both, with p95 of 176.
 
+### Integrated build
+
+The [later comparison](../performance/109/live.md#integrated-build-at-16-modules) repeated three matched pairs at 16 modules on the same host. Both builds passed all six desktop playback windows. The integrated version reduced process CPU in each pair, with a median reduction of 14.6%. Reply p99 fell from 2.2 to 1.9 ms. The callback interval maximum p99 fell from 49 to 35 µs. Every note still reached the mixer 2,560 frames after the most recent clock update. The 12 WAVs had the same digest as the earlier runs.
+
+The [five-minute 64-module check](../performance/109/editing.md#five-minutes-at-64-modules) alternated editors, used live and track sidechains and crossed an arrangement loop. Mixer XRUNs fell from 810 to zero. A 5,711 µs callback on the integrated version exceeded the 2,667 µs budget, so this run failed the callback test.
+
 ## Original CoreAudio study
 
 **The Mac desktop build kept up with the dense song and used more CPU and memory.** Both branch builds returned every planned block. The desktop's median note reached the mix an estimated 2.20 ms earlier than branch web, a difference smaller than one clock update. These measurements do not establish an audible latency advantage. The default horizon stays at 40 ms with adaptive recovery.
