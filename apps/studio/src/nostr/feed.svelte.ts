@@ -9,7 +9,7 @@ import type { FeedList } from './feed-read.ts';
 import type { FeedItem } from './feed-items.ts';
 import type { ItemContext } from './feed-context.ts';
 import type { Sent } from './feed-posts.ts';
-import type { Sign } from './feed-zaps.ts';
+import type { Sign, ZapInvoice, ZapTicket } from './feed-zaps.ts';
 import type { SocialSession } from './social-client.ts';
 import type { Store } from '../state.svelte.ts';
 import { FEED_LABELS, type FeedType } from './feed-types.ts';
@@ -184,6 +184,17 @@ export class FeedModel {
 
   /** ⚡: the zap dialog asks for an invoice; nothing is fetched before it opens. */
   zap(item: FeedItem): void { if (item.lightning) this.zapping = item.key; }
+  /** The zap dialog's invoice for the card's author. Signed out (or an account that can't sign here), a key made for it signs. */
+  async zapInvoice(item: FeedItem, sats: number, note: string): Promise<ZapInvoice> {
+    const s = this.session;
+    if (!s) return { ok: false, text: 'not connected' };
+    const signing = this.owner ? await nostrSigning() : null;
+    return s.zapInvoice(item.key, sats, note, signing ? (e) => signing.sign(e) : null).catch((e: unknown) => ({ ok: false as const, text: line(e) }));
+  }
+  /** Until `onPaid` (a matching receipt), `signal`, or FEED closing. */
+  watchZap(item: FeedItem, ticket: ZapTicket, onPaid: (paid: { sats: number }) => unknown, signal: AbortSignal): Promise<void> {
+    return this.session?.watchZap(item.key, ticket, onPaid, signal) ?? Promise.resolve();
+  }
 
   /** OPEN PROJECT: your own song opens its project on this device; anyone else's is fetched, checked and opened as a new one. */
   openProject(item: FeedItem): Promise<void> {

@@ -218,9 +218,10 @@ async function open() {
   const contents = win.webContents;
   const trusted = e => !contents.isDestroyed() && e.sender === contents &&
     e.senderFrame === contents.mainFrame && e.senderFrame.url === url;
-  // No new windows. A link in an agent reply (http, https or mailto only) opens in the system browser instead.
+  // No new windows. A link in an agent reply (http, https or mailto only) opens in the system browser instead,
+  // and FEED's zap invoice (lightning: and a bolt11 invoice, nothing else) in the person's wallet.
   contents.setWindowOpenHandler(({url:to}) => {
-    if (/^(https?:\/\/|mailto:)/i.test(to)) void shell.openExternal(to);
+    if (/^(https?:\/\/|mailto:|lightning:ln[a-z0-9]{20,2000}$)/i.test(to)) void shell.openExternal(to);
     return {action:'deny'};
   });
   contents.on('will-navigate',e => e.preventDefault());

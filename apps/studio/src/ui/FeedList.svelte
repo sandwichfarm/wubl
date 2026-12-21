@@ -8,11 +8,13 @@
   import type { FeedModel } from '../nostr/feed.svelte.ts';
   import { FEED_LABELS } from '../nostr/feed-types.ts';
   import FeedItem from './FeedItem.svelte';
+  import FeedZap from './FeedZap.svelte';
 
   let { model, store }: { model: FeedModel; store: Store } = $props();
 
   const items = $derived(model.items);
   const p = $derived(model.list.progress);
+  const zapping = $derived(model.zapping ? model.list.items.find((i) => i.key === model.zapping) ?? null : null);
   let list: HTMLDivElement;
   const onScreen = new Set<string>();
   let observer: IntersectionObserver | undefined;
@@ -72,6 +74,8 @@
     <div use:watch={item.key}><FeedItem {item} {model} {store} /></div>
   {/each}
 </div>
+
+{#if zapping}{#key zapping.key}<FeedZap {model} item={zapping} />{/key}{/if}
 
 <style>
   .types { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 10px 18px; border-bottom: 1px solid var(--line); flex-shrink: 0; }
