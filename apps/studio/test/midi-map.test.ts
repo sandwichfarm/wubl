@@ -8,7 +8,7 @@ function memory() {
 
 function host() {
   const calls: string[] = [];
-  const h: MidiHost & { calls: string[] } = {
+  const h: MidiHost & { calls: string[]; playing: boolean; rec: boolean } = {
     calls,
     project: { tracks: [
       { name: 'KIT', instrument: { id: 'd1', kind: 'drums' }, effects: [{ id: 'f1', kind: 'filter' }] },
@@ -21,9 +21,11 @@ function host() {
     setMix: (i, m, c) => calls.push(`vol ${i} ${m.volume} ${c}`),
     launchScene: (r) => calls.push(`scene ${r}`),
     togglePlay: () => { calls.push('toggle'); h.playing = !h.playing; },
+    setRecording: on => { h.rec = on; },
+    renderBlocks: () => false,
     playing: false,
     rec: false,
-  } as MidiHost & { calls: string[]; playing: boolean };
+  };
   return h;
 }
 
@@ -104,6 +106,26 @@ describe('learn and apply', () => {
     m.handle(h, [0x90, 41, 100]);
     m.handle(h, [0x90, 41, 100]);
     expect(h.calls).toEqual(['vol 1 6 midi:vol:1', 'scene 0', 'toggle', 'toggle']);
+    expect(h.rec).toBe(true);
+  });
+  it('lets the studio refuse a record press while learning and faders keep working', () => {
+    const h = host();
+    const m = new MidiMap(memory());
+    h.renderBlocks = () => { h.calls.push('blocked'); return true; };
+    m.setLearning(true);
+    m.arm({ kind: 'transport', action: 'record' });
+    m.handle(h, [0xb0, 10, 127]);
+    m.setLearning(false);
+    m.map({ type: 'cc', number: 7, channel: 0, target: { kind: 'volume', track: 0 } });
+    m.handle(h, [0xb0, 10, 127]);
+    m.handle(h, [0xb0, 7, 127]);
+    expect(h.calls).toEqual(['blocked', 'vol 0 6 midi:vol:0']);
+    expect(h.rec).toBe(false);
+    h.renderBlocks = () => false;
+    m.handle(h, [0xb0, 10, 100]); // Held across completion. Only a fresh press should fire.
+    expect(h.rec).toBe(false);
+    m.handle(h, [0xb0, 10, 0]);
+    m.handle(h, [0xb0, 10, 127]);
     expect(h.rec).toBe(true);
   });
   it('clears one or all', () => {

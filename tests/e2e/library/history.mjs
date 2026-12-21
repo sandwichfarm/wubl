@@ -9,8 +9,8 @@ export async function run({ page, ev, check, shots, join, root }) {
   await ev(() => { const st = window.__wubl; st.edit((p) => ({ ...p, bpm: 126 })); });
   await ev(() => { const st = window.__wubl; st.edit((p) => ({ ...p, tracks: p.tracks.map((t, i) => (i === 1 ? { ...t, volume: -9 } : t)) })); });
   await ev(() => { const st = window.__wubl; st.edit((p) => ({ ...p, tracks: p.tracks.map((t, i) => (i === 2 ? { ...t, mute: true } : t)) })); });
-  await ev(() => window.__wubl.transact(() => window.__wubl.edit((p) => ({ ...p, swing: 0.12 })), { actor: 'agent' }));
-  await ev(() => window.__wubl.transact(() => window.__wubl.edit((p) => ({ ...p, tracks: p.tracks.map((t, i) => (i === 3 ? { ...t, pan: 0.4 } : t)) })), { actor: 'agent' }));
+  await ev(() => window.__wubl.transact(writer => writer.edit((p) => ({ ...p, swing: 0.12 })), { actor: 'agent' }));
+  await ev(() => window.__wubl.transact(writer => writer.edit((p) => ({ ...p, tracks: p.tracks.map((t, i) => (i === 3 ? { ...t, pan: 0.4 } : t)) })), { actor: 'agent' }));
   const hist = await ev(() => window.__wubl.history.map((r) => `${r.actor}:${r.label}:${r.state}`));
   check('history: five labelled steps, last two by the agent', hist.length === 5 && hist.slice(3).every((r) => r.startsWith('agent:')) && hist.slice(0, 3).every((r) => r.startsWith('you:')), hist.join(' | '));
 

@@ -4,10 +4,10 @@
  * changes followed it, as long as no later change built on the same spot (then the later one is rejected first).
  *
  * Reverting is a three-way merge over the project JSON: where `current` still holds what the change wrote, put back
- * what was there before. Lists of objects with ids (tracks, clips, modules, lanes of automation) are matched by id,
- * so a change to one track survives a later change to another; any other value is replaced whole.
+ * what was there before. Tracks, modules and timeline regions are matched by id, piano notes by tick and pitch,
+ * and fixed rows (such as clip slots) by position. Failed calls keep later edits even at a conflicting path.
  */
-import { mixDevice, type Project } from '@wubl/engine';
+import { emptyArrangement, mixDevice, PROJECT_FORMAT, regionEnd, type Note, type Project, type Region } from '@wubl/engine';
 
 export type ProposalStatus = 'pending' | 'accepted' | 'rejected';
 
@@ -36,48 +36,150 @@ export class Conflict extends Error {}
 
 const same = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
-const idList = (v: unknown): v is { id: string }[] =>
-  Array.isArray(v) && v.every((x) => isObj(x) && typeof x.id === 'string') && new Set(v.map((x) => (x as { id: string }).id)).size === v.length;
+type Member = { id: string };
+const idList = (v: readonly unknown[]): v is Member[] =>
+  v.every((x): x is Member => isObj(x) && typeof x.id === 'string') && new Set(v.map((x) => x.id)).size === v.length;
+
+interface Place { path: string; conflicts?: Set<string> }
+const at = (p: Place, key: string): Place => ({ ...p, path: p.path + key });
+
+/** A proposal must be safe to reject in full. A failed call can take back the other fields independently. */
+function keep<T>(value: T, { path, conflicts }: Place): T {
+  const name = path || 'the project';
+  if (!conflicts) throw new Conflict(`${name} changed again after this change`);
+  conflicts.add(name);
+  return value;
+}
+
+function fields(current: Record<string, unknown>, before: Record<string, unknown>, after: Record<string, unknown>, p: Place) {
+  // A replaced instrument or clip has its own identity. Do not copy fields from its predecessor into it.
+  if (typeof after.id === 'string' && (before.id !== after.id || after.id !== current.id)) return keep(current, p);
+  const out = { ...current };
+  let changed = false;
+  for (const k of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    const v = merge(current[k], before[k], after[k], at(p, `.${k}`));
+    if (v === current[k]) continue;
+    changed = true;
+    if (v === undefined) delete out[k];
+    else out[k] = v;
+  }
+  return changed ? out : current;
+}
+
+function members<T extends Member>(current: T[], before: T[], after: T[], p: Place): T[] {
+  const b = new Map(before.map((x) => [x.id, x])), a = new Map(after.map((x) => [x.id, x]));
+  const out: T[] = [];
+  for (const item of current) {
+    const was = b.get(item.id), now = a.get(item.id);
+    const child = at(p, `[${item.id}]`);
+    if (now && !was) {
+      // Removing an added track would also remove anything the musician wrote on it.
+      if (!same(item, now)) out.push(keep(item, child));
+    } else {
+      out.push(now && was ? merge(item, was, now, child) : item);
+    }
+  }
+  before.forEach((x, i) => {
+    if (!a.has(x.id) && !current.some((c) => c.id === x.id)) out.splice(Math.min(i, out.length), 0, x);
+  });
+  // Only restore the order of the surviving items if nobody subsequently moved them.
+  const order = (xs: Member[]) => xs.map((x) => x.id).filter((id) => b.has(id) && a.has(id));
+  if (!same(order(before), order(after)) && same(order(current), order(after))) {
+    const rank = new Map(before.map((x, i) => [x.id, i]));
+    const fixed = out.filter((x) => rank.has(x.id)).sort((x, y) => rank.get(x.id)! - rank.get(y.id)!);
+    let j = 0;
+    return out.map((x) => (rank.has(x.id) ? fixed[j++]! : x));
+  }
+  return out.length === current.length && out.every((x, i) => x === current[i]) ? current : out;
+}
+
+const noteList = (xs: unknown[]): xs is Note[] =>
+  xs.every(x => isObj(x) && typeof x.tick === 'number' && typeof x.pitch === 'number');
+
+function notes(current: Note[], before: Note[], after: Note[], p: Place): Note[] {
+  // Same key as the piano roll. Ambiguous duplicate notes stay together.
+  const key = (xs: Note[]) => xs.map(note => ({ id: `${note.tick}:${note.pitch}`, note }));
+  const c = key(current), b = key(before), a = key(after);
+  if (!idList(c) || !idList(b) || !idList(a)) return keep(current, p);
+  const out = members(c, b, a, p);
+  if (out === c) return current;
+  return out.map(x => x.note).sort((x, y) => x.tick - y.tick || x.pitch - y.pitch);
+}
+
+function laneOrder(current: Member[], out: Member[], p: Place) {
+  if (out === current || !/\.(lane|lanes\[\d+\])$/.test(p.path)) return out;
+  if (!out.every((x): x is Region => 'startTick' in x && 'lengthTicks' in x)) return out;
+  // A later region can occupy the space the old one used. Never reinsert it on top of the musician's work.
+  const sorted = out.toSorted((x, y) => x.startTick - y.startTick);
+  const overlap = sorted.some((r, i) => i > 0 && regionEnd(sorted[i - 1]!) > r.startTick);
+  return overlap ? keep(current, p) : sorted;
+}
+
+function lists(current: unknown[], before: unknown[], after: unknown[], p: Place) {
+  if (/\.(slots|lanes|scenes|sends)$/.test(p.path) && before.length === after.length && current.length === after.length) {
+    const out = current.map((x, i) => merge(x, before[i], after[i], at(p, `[${i}]`)));
+    return out.every((x, i) => x === current[i]) ? current : out;
+  }
+  if (idList(current) && idList(before) && idList(after)) return laneOrder(current, members(current, before, after, p), p);
+  if (p.path.endsWith('.notes') && noteList(current) && noteList(before) && noteList(after)) return notes(current, before, after, p);
+  return keep(current, p);
+}
+
+const isProject = (v: unknown): v is Project => isObj(v) && v.format === PROJECT_FORMAT && Array.isArray(v.tracks);
+const sameTracks = (a: Project, b: Project) => a.tracks.length === b.tracks.length && a.tracks.every((t, i) => t.id === b.tracks[i]?.id);
+
+// Lanes are indexed by track position. When tracks came or went, move each lane with its track.
+function rows({ tracks, arrangement, ...project }: Project) {
+  return {
+    ...project,
+    tracks: tracks.map((track, i) => ({ id: track.id, track, lane: arrangement?.lanes[i] ?? [] })),
+    ...(arrangement && { arrangement: { ...arrangement, lanes: [] } }),
+  };
+}
+
+function mergeRows(current: Project, before: Project, after: Project, p: Place): Project {
+  const c = rows(current);
+  const out = fields(c, rows(before), rows(after), p) as ReturnType<typeof rows>;
+  if (out === c) return current;
+  const { tracks, arrangement, ...rest } = out;
+  const project = { ...rest, tracks: tracks.map(r => r.track) };
+  const lanes = tracks.map(r => r.lane);
+  if (!arrangement && !lanes.some(l => l.length)) return project;
+  return { ...project, arrangement: { ...(arrangement ?? emptyArrangement(0)), lanes } };
+}
+
+function records(current: Record<string, unknown>, before: unknown, after: Record<string, unknown>, p: Place) {
+  if (isProject(current) && isProject(before) && isProject(after) && (!sameTracks(current, before) || !sameTracks(current, after))) {
+    return mergeRows(current, before, after, p);
+  }
+  if (isObj(before)) return fields(current, before, after, p);
+  // First edits create these containers. Other writers can still add their own fields.
+  if (!before && p.path === '.arrangement' && Array.isArray(after.lanes)) {
+    return fields(current, { ...emptyArrangement(after.lanes.length) }, after, p);
+  }
+  if (!before && ['.context', '.context.brief', '.meta'].includes(p.path)) return fields(current, {}, after, p);
+  return keep(current, p);
+}
+
+function merge<T>(current: T, before: T, after: T, p: Place): T {
+  if (before === after) return current;
+  if (current === after) return before;
+  if (same(before, after)) return current;
+  if (same(current, after)) return before;
+  if (isObj(current) && isObj(after)) return records(current, before, after, p) as T;
+  const previous = before === undefined ? [] : before;
+  if (Array.isArray(current) && Array.isArray(after) && Array.isArray(previous)) return lists(current, previous, after, p) as T;
+  return keep(current, p);
+}
 
 /** `current` with the change `before` → `after` taken out. Throws Conflict when something later changed the same value. */
 export function revert<T>(current: T, before: T, after: T, path = ''): T {
-  if (same(before, after)) return current;
-  if (same(current, after)) return before;
-  if (isObj(current) && isObj(before) && isObj(after)) {
-    const out: Record<string, unknown> = { ...current };
-    for (const k of new Set([...Object.keys(before), ...Object.keys(after)])) {
-      const v = revert(current[k], before[k], after[k], `${path}.${k}`);
-      if (v === undefined) delete out[k];
-      else out[k] = v;
-    }
-    return out as T;
-  }
-  if (idList(current) && idList(before) && idList(after) && (current.length || after.length)) {
-    const b = new Map(before.map((x) => [x.id, x])), a = new Map(after.map((x) => [x.id, x]));
-    const out: unknown[] = [];
-    for (const item of current) {
-      const was = b.get(item.id), now = a.get(item.id);
-      if (now && !was) {
-        if (!same(item, now)) throw new Conflict(`${path}[${item.id}] was added by this change and changed after it`);
-        continue; // added by the change: take it out
-      }
-      out.push(now && was ? revert(item, was, now, `${path}[${item.id}]`) : item);
-    }
-    // Put back what the change removed, where it was.
-    before.forEach((x, i) => {
-      if (!a.has(x.id) && !current.some((c) => c.id === x.id)) out.splice(Math.min(i, out.length), 0, x);
-    });
-    // The order the change made is undone when nothing else moved since.
-    const order = (xs: readonly { id: string }[]) => xs.map((x) => x.id).filter((id) => b.has(id) && a.has(id));
-    if (!same(order(before), order(after)) && same(order(current), order(after))) {
-      const rank = new Map(before.map((x, i) => [x.id, i]));
-      const fixed = out.filter((x) => rank.has((x as { id: string }).id)).sort((x, y) => rank.get((x as { id: string }).id)! - rank.get((y as { id: string }).id)!);
-      let j = 0;
-      return out.map((x) => (rank.has((x as { id: string }).id) ? fixed[j++] : x)) as T;
-    }
-    return out as T;
-  }
-  throw new Conflict(`${path || 'the project'} changed again after this change`);
+  return merge(current, before, after, { path });
+}
+
+/** Take out only the fields this call still owns. Unrelated later edits remain in place. */
+export function removeChange(current: Project, change: Pick<Proposal, 'before' | 'after'>, conflicts = new Set<string>()): Project {
+  return merge(current, change.before, change.after, { path: '', conflicts });
 }
 
 /** Take `p` out of `current`, or say why it can't be taken out on its own. */

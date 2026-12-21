@@ -11,7 +11,7 @@ import { profileModule } from '../bench/profile.ts';
 import { regression } from '../bench/regress.ts';
 import { analyseModule, type AnalyseOptions, type Signal } from '../bench/analyse.ts';
 import { compareModules } from '../bench/compare.ts';
-import { encodeWav } from '@wubl/engine';
+import { renderAttachment } from '../audio/render-worker.ts';
 import { curvePng, wavePng } from '../bench/plot.ts';
 import { lineDiff, type BenchVersion, type BenchView } from '../bench/view.ts';
 import type { Opener } from '../bench/driver.ts';
@@ -340,7 +340,7 @@ export const WORKBENCH_TOOLS: readonly AgentTool[] = [
     readOnly: true,
     // Draft code runs (sandboxed, in quarantine) as with create_module.
     consequential: true,
-    async run(store, a) {
+    async run(store, a, signal) {
       const { code, name, preserve: _p, ...rest } = a;
       const A = await versioned(store, await target(store, rest, false), a.version);
       let B: Target & { v?: number | null };
@@ -389,7 +389,8 @@ export const WORKBENCH_TOOLS: readonly AgentTool[] = [
       if (want.includes('audio')) {
         const gap = new Float32Array(Math.round(0.4 * 48000) * 2), both = new Float32Array(audio.a.length + gap.length + audio.b.length);
         both.set(audio.a); both.set(audio.b, audio.a.length + gap.length);
-        media.push({ type: 'audio', mime: 'audio/wav', data: toBase64(encodeWav(both, 48000, 's16')), caption: `${names[0]} (A), then ${names[1]} (B) gain-matched, ${c.scenario}` });
+        const data = await renderAttachment({ kind: 'stereo', pcm: both, sampleRate: 48000 }, signal);
+        media.push({ type: 'audio', mime: 'audio/wav', data, caption: `${names[0]} (A), then ${names[1]} (B) gain-matched, ${c.scenario}` });
       }
       const brief = (x: typeof view.a) => ({ module: x.name, rms_dbfs: x.rms_dbfs, peak_dbfs: x.peak_dbfs, crest_db: x.crest_db, width: x.width });
       return attach({ ...view, a: brief(view.a), b: brief(view.b) }, media);

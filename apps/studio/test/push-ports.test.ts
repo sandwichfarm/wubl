@@ -57,7 +57,7 @@ describe('Push port recognition', () => {
 
 function setup(desktop = false) {
   const host = {
-    midiIn: vi.fn(() => false), noteOn: vi.fn(), noteOff: vi.fn(),
+    midiIn: vi.fn(() => false), noteOn: vi.fn(), noteOff: vi.fn(), renderBlocks: vi.fn(() => false),
     project: { tracks: [{ id: 'piano' }, { id: 'bass' }] }, track: 0, projectEpoch: 0,
   };
   const source = (id: string, name: string) => ({
@@ -91,6 +91,21 @@ describe('Web MIDI input ownership', () => {
     expect(host.noteOn).not.toHaveBeenCalled();
     message(keyboard, 0x91, 60, 100);
     expect(host.noteOn).toHaveBeenCalledWith(60, 100 / 127, undefined);
+  });
+
+  it('offers mappings first and never queues a refused key or its later release', () => {
+    const { host, keyboard, message } = setup();
+    host.renderBlocks.mockReturnValue(true);
+    host.midiIn.mockReturnValueOnce(true);
+    message(keyboard, 0x90, 60, 110); // learned target
+    message(keyboard, 0x90, 62, 100); // performance note
+    expect(host.renderBlocks).toHaveBeenCalledOnce();
+    host.renderBlocks.mockReturnValue(false);
+    message(keyboard, 0x80, 62, 0);
+    expect(host.noteOn).not.toHaveBeenCalled();
+    expect(host.noteOff).not.toHaveBeenCalled();
+    message(keyboard, 0x90, 62, 112);
+    expect(host.noteOn).toHaveBeenCalledWith(62, 112 / 127, undefined);
   });
 
   it('releases held keys on their original track even after a mapping or selection changes', () => {

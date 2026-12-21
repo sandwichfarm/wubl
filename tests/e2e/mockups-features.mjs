@@ -73,9 +73,9 @@ try {
     s.editTrack(3, (t) => ({ ...t, mute: true }));
     s.editTrack(3, (t) => ({ ...t, mute: false }));
     s.renameScene(2, 'LIFT');
-    await s.transact(() => { s.setSwing(0.12); }, { actor: 'agent' });
-    await s.transact(() => { s.editTrack(4, (t) => ({ ...t, pan: -0.4 })); }, { actor: 'agent' });
-    await s.transact(() => { s.setClipNotes(1, 0, (ns) => ns.slice(0, -2)); }, { actor: 'agent' });
+    await s.transact(writer => { writer.setSwing(0.12); }, { actor: 'agent' });
+    await s.transact(writer => { writer.editTrack(4, (t) => ({ ...t, pan: -0.4 })); }, { actor: 'agent' });
+    await s.transact(writer => { writer.setClipNotes(1, 0, (ns) => ns.slice(0, -2)); }, { actor: 'agent' });
     s.undo();
   });
 

@@ -1,14 +1,16 @@
 <script lang="ts">
+  import { RENDER_REASON } from '../live-render.ts';
   import { P3 } from '../push/protocol.ts';
   import { KnobDrag, pressKnob, turnKnob } from './push-input.svelte.ts';
 
-  let { cc, label, value, position, color, send, caption = '', pressCC, action }: {
+  let { cc, label, value, position, color, send, caption = '', pressCC, action, pressHeld = false }: {
     cc: number; label: string; value: string; position: number | null; color: string;
-    send: (bytes: number[], fine?: boolean) => void; caption?: string; pressCC?: number; action?: string;
+    send: (bytes: number[], fine?: boolean) => void; caption?: string; pressCC?: number; action?: string; pressHeld?: boolean;
   } = $props();
 
   let drag = $state.raw<{ id: number; knob: KnobDrag } | null>(null);
   const jog = $derived(cc === P3.jog);
+  const pressHint = $derived(pressHeld ? RENDER_REASON + ' ' : action ? 'Click to ' + action + ' · ' : '');
   const unit = $derived(Math.max(0, Math.min(1, position ?? 0.5)));
   const turn = (delta: number, shift: boolean) => turnKnob(send, cc, delta, shift);
 
@@ -35,7 +37,8 @@
 
 <button role="slider" aria-label={label} aria-valuenow={Math.round(unit * 100)} aria-valuetext={value || 'Unassigned'}
   data-encoder={cc} data-cc={pressCC} class:jog class:drag={drag !== null}
-  title={`${label} ${value} · ${action ? 'Click to ' + action + ' · ' : ''}Drag, scroll or use arrow keys · Shift for ${jog ? 'tracks or pages' : 'fine control'}`}
+  aria-describedby={pressHeld ? 'render-reason' : undefined}
+  title={`${label} ${value} · ${pressHint}Drag, scroll or use arrow keys · Shift for ${jog ? 'tracks or pages' : 'fine control'}`}
   onpointerdown={start} onpointermove={move} onlostpointercapture={end} onpointercancel={end} onpointerup={end}
   onclick={e => { if (e.detail === 0) pressKnob(send, pressCC); }}
   onkeydown={key} onwheel={e => { e.preventDefault(); turn(-Math.sign(e.deltaY), e.shiftKey); }}>
@@ -45,7 +48,7 @@
     <circle cx="20" cy="20" r="13" fill="#202027" />
     {#if jog}
       <circle cx="20" cy="20" r="12" stroke="#595965" stroke-width="2" stroke-dasharray="0.5 1.6" />
-      <path d="m18 15 6 5-6 5z" fill={color} />
+      <path d="m18 15 6 5-6 5z" fill={pressHeld ? 'var(--muted)' : color} />
     {:else}
       <path d="M20 8 L20 17" stroke={position === null ? '#62626d' : 'currentColor'} transform={`rotate(${270 * unit - 135} 20 20)`} />
     {/if}

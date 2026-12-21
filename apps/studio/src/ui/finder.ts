@@ -8,6 +8,7 @@ export interface Command {
   label: string;
   group: string;
   keys?: string;
+  live?: boolean;
   run: () => void;
   /** Stable identity when the label may repeat (a track index, a clip's slot). */
   id?: string;
@@ -21,7 +22,7 @@ export function songCommands(s: SongStore): Command[] {
     ...s.arrangement.markers.map((m) => ({ id: `marker:${m.tick}`, group: 'MARKER', label: `Go to marker ${m.name}`, run: () => s.seek(m.tick) })),
     ...s.project.tracks.map((t, i) => ({ id: `track:${i}`, group: 'TRACK', label: `Track ${t.name}`, run: () => { s.track = i; s.deviceSlot = 0; s.page = 0; } })),
     ...s.project.tracks.flatMap((t, i) => t.slots.flatMap((c, r) => (c ? [{ id: `clip:${i}:${r}`, group: 'CLIP', label: `Clip ${c.name} · ${t.name}`, run: () => { s.track = i; s.scene = r; } }] : []))),
-    ...s.project.scenes.map((sc, r) => ({ id: `scene:${r}`, group: 'SCENE', label: `Launch scene ${sc.name}`, run: () => s.launchScene(r) })),
+    ...s.project.scenes.map((sc, r) => ({ id: `scene:${r}`, group: 'SCENE', label: `Launch scene ${sc.name}`, live: true, run: () => s.launchScene(r) })),
   ];
 }
 

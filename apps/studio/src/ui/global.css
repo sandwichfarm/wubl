@@ -36,3 +36,8 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--orange); ou
 /* No stacking context of its own, so a module window's frame can sit above the panes' frames. */
 #frames { position: absolute; left: 0; top: 0; width: 0; height: 0; }
 #frames iframe { position: fixed; left: -20000px; top: 0; z-index: 5; border: 0; background: #050507; transform-origin: 0 0; }
+
+/* The frame is inert. Its surface slot supplies the keyboard stop and the reason on hover. */
+#frames iframe[inert] { opacity: 0.4; pointer-events: none; }
+[data-live-blocked]:not([data-live-editable]) { opacity: 0.55; filter: grayscale(1); cursor: not-allowed !important; }
+[data-live-blocked]:focus-visible { opacity: 0.8; outline: 2px solid var(--orange); outline-offset: -2px; }

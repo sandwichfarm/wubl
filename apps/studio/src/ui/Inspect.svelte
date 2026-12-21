@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { liveControl } from './live-control.ts';
   import { meterBar, meterBeat, LIVE, PPQ, regionEnd, TICKS_PER_BAR, TRACK_COLORS } from '@wubl/engine';
   import { say, type Store } from '../state.svelte.ts';
 
@@ -57,8 +58,8 @@
       </div>
       <div class="kv"><span>PLAYS FROM</span>
         <span class="seg">
-          <button class:on={tv?.source !== 'session'} title="Its timeline lane" onclick={() => tv?.source === 'session' && store.backToTimeline(store.track)}>TL</button>
-          <button class:on={tv?.source === 'session'} title="GROOVE: launch a clip to take it off the timeline" onclick={() => tv?.source !== 'session' && store.launch(store.track, store.scene)}>GROOVE</button>
+          <button class:on={tv?.source !== 'session'} {...liveControl(store, 'Its timeline lane')} onclick={() => tv?.source === 'session' && store.backToTimeline(store.track)}>TL</button>
+          <button class:on={tv?.source === 'session'} {...liveControl(store, 'GROOVE: launch a clip to take it off the timeline')} onclick={() => tv?.source !== 'session' && store.launch(store.track, store.scene)}>GROOVE</button>
         </span>
       </div>
       <label class="kv chk"><span>LOCK EDITOR</span><input type="checkbox" checked={!!t.editorLocked} disabled={!t.editor} onchange={(e) => store.setTrackEditor(store.track, t.editor, (e.currentTarget as HTMLInputElement).checked)} /></label>
@@ -101,7 +102,7 @@
         </span></div>
         <div class="kv"><span>STRETCH</span><b data-inspect-stretch={stretch} class:ok={stretch === 'ready'} class:warn={stretch === 'rendering' || stretch === 'waiting'} class:bad={!['off', 'ready', 'rendering', 'waiting'].includes(stretch)}
           title={stretch}>{stretch === 'off' ? 'off · plays at its own speed' : `${+audio.bpm.toFixed(1)} → ${+store.project.bpm.toFixed(1)} · ×${(audio.bpm / store.project.bpm).toFixed(2)} · ${stretch}`}</b></div>
-        <div class="kv"><span></span><span class="seg"><button data-inspect-bounce onclick={() => store.openBounce(store.track, store.scene, 'clip')}>BOUNCE</button></span></div>
+        <div class="kv"><span></span><span class="seg"><button data-inspect-bounce {...liveControl(store)} onclick={() => store.openBounce(store.track, store.scene, 'clip')}>BOUNCE</button></span></div>
       </div>
     </details>
   {/if}
@@ -137,7 +138,7 @@
               {#each store.project.tracks as tr, i (tr.id)}
                 <button class:on={scNow?.kind === 'track' && scNow.track === i} data-sc={i} disabled={!scOk[i]} title={i === store.track ? 'its own track' : scOk[i] ? `track ${i + 1}: ${tr.name}` : `track ${i + 1} already listens to this one`} style:--tc={tr.color} onclick={() => store.setSidechain(store.track, i)}>{i + 1}</button>
               {/each}
-              <button class:on={scNow?.kind === 'live'} data-sc="live" title="The live input (asks for the microphone)" onclick={() => store.setSidechain(store.track, LIVE)}>LIVE</button>
+              <button class:on={scNow?.kind === 'live'} data-sc="live" {...liveControl(store, 'The live input (asks for the microphone)', store.live !== 'on')} onclick={() => store.setSidechain(store.track, LIVE)}>LIVE</button>
             </span>
           </div>
           {#if scIgnored}<div class="err">SIDECHAIN SOURCE IGNORED: ITS TRACK IS GONE OR IT WOULD LOOP</div>{/if}
@@ -148,7 +149,7 @@
               {:else if store.live === 'pending'}
                 <b>ASKING…</b>
               {:else}
-                <span class="seg">{#if store.live === 'denied'}<b class="bad" title={store.liveError}>DENIED</b>{/if}<button data-live-arm onclick={() => void store.armLive()}>ARM</button></span>
+                <span class="seg">{#if store.live === 'denied'}<b class="bad" title={store.liveError}>DENIED</b>{/if}<button data-live-arm {...liveControl(store)} onclick={() => void store.armLive()}>ARM</button></span>
               {/if}
             </div>
           {/if}

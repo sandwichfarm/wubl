@@ -14,7 +14,7 @@ export function ago(at: number, now: number): string {
 }
 
 /** One agent turn's place in the history: `before` steps were applied when it began, `after` when it ended. */
-export interface TurnSpan { readonly before: number; readonly after: number }
+export interface TurnSpan { readonly before: number; readonly after: number; readonly interleaved?: boolean }
 
 /**
  * What the card can do with a turn, given the history now (`applied` steps applied, `total` remembered).
@@ -24,7 +24,7 @@ export interface TurnSpan { readonly before: number; readonly after: number }
  */
 export function turnState(t: TurnSpan, applied: number, total: number): 'none' | 'ready' | 'undone' | 'stale' {
   if (t.after <= t.before) return 'none';
-  if (total < t.after) return 'stale';
+  if (t.interleaved || total < t.after) return 'stale';
   if (applied === t.after) return 'ready';
   if (applied === t.before) return 'undone';
   return 'stale';

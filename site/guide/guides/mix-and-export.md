@@ -55,9 +55,19 @@ Playback stops, the window shows how far the export is, and the browser download
 
 ## While it exports
 
-- **HIDE · KEEPS GOING** (or **ESC**) puts the window away and the export goes on. Click the percentage at the top right or **EXPORT** in the status bar, or press **⌘E**, to bring it back.
+- **HIDE · KEEPS GOING** (or **ESC**) puts the window away and the export goes on. Click the percentage at the top right or **SHOW EXPORT** in the status bar, or press **⌘E**, to bring it back.
 - **CANCEL EXPORT** stops it. Files already saved stay saved.
-- You can keep editing. The file has the song as it was when the export started, and you hear your changes once it ends. Nothing plays until then.
+- The file keeps the song as it was when the export started. You can edit notes, clips, the timeline, the mix and module parameters. You can also undo and redo, browse and chat with the agent.
+
+### When the live modules are rendering
+
+**RENDERING · 42%** in the status bar means the render is using the modules that play your song. Play, clip and scene launches, joining the song, recording, arming, module faces, freeze, bounce and new exports dim. Hover or tab to a dimmed control to find out why. This also happens when the agent renders a preview.
+
+Change a sound and the status bar adds **HEARD WHEN THE RENDER ENDS**. The controls come back when the render finishes, fails or is cancelled. While an export is **WAITING**, you can still show it and cancel it.
+
+When **ENCODING** appears, the mix is ready. You can play again while wubl writes the WAV files. **CANCEL EXPORT** still works, including for stems waiting to be encoded.
+
+You can also hide a bounce with **ESC**, bring it back with **SHOW BOUNCE** or cancel it from the status bar.
 
 ## If an export can't finish
 

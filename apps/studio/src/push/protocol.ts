@@ -19,6 +19,9 @@ export interface PushFrame {
   sceneText: string[];
   padLabels: string[];
   buttonLabels: Record<number, string>;
+  /** Live-module actions in this layout, by pad index or button CC. */
+  livePads: number[];
+  liveButtons: number[];
   encoderLabels: string[];
   encoderValues: string[];
   encoderPositions: (number | null)[];
@@ -33,7 +36,7 @@ export interface PushFrame {
 
 export function blankFrame(): PushFrame {
   return {
-    pads: Array(64).fill('off'), buttons: {}, padStates: Array(64).fill(null),
+    pads: Array(64).fill('off'), buttons: {}, livePads: [], liveButtons: [], padStates: Array(64).fill(null),
     padText: Array(64).fill(''), sceneText: Array(8).fill(''),
     padLabels: Array(64).fill(''), buttonLabels: {}, lines: Array(4).fill(''),
     encoderLabels: Array(8).fill(''), encoderValues: Array(8).fill(''),
