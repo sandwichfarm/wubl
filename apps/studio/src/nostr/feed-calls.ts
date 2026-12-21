@@ -3,13 +3,14 @@
  * of the cards in view, and reacting, commenting and zapping. Reactions and comments on a song card go to its mix.
  */
 import type { NostrClient, ParsedEvent } from '@wubl/nostr';
-import { Directory } from './discover.ts';
+import { Directory, loadTarget, type Target } from './discover.ts';
 import { readFeed, type FeedList, type FeedRead, type FeedReader } from './feed-read.ts';
 import { watchContext, type ItemContext } from './feed-context.ts';
 import { paced, until } from './paced.ts';
 import { feedZaps } from './feed-zaps.ts';
 import { feedPosts } from './feed-posts.ts';
 import type { Fetch } from './zap.ts';
+import { typeOf } from './feed-items.ts';
 
 /** FEED's own read, and PROFILE › ACTIVITY's: both can be open at once. */
 export type FeedLane = 'feed' | 'person';
@@ -73,6 +74,12 @@ export function feedCalls(o: FeedCallOptions) {
       stopContext = () => { send.stop(); watch.stop(); stopContext = restartContext = () => {}; end(); };
       send();
       return ended;
+    },
+
+    /** A module card's LOAD address, as DISCOVER's ADD builds it: null for anything else. */
+    feedTarget(key: string): Target | null {
+      const e = entry(key);
+      return e && typeOf(e.event.kind) === 'modules' ? loadTarget({ entry: e, source: '' }, dir.writeRelays(e.event.pubkey)) : null;
     },
 
     ...posts,

@@ -44,6 +44,7 @@ describe('nostr chords', () => {
     expect(nostrChord(ev('KeyD'))).toBe('discover');
     expect(nostrChord(ev('KeyP'))).toBe('publish');
     expect(nostrChord(ev('KeyU'))).toBe('queue');
+    expect(nostrChord(ev('KeyF'))).toBe('feed');
     expect(nostrChord(ev('KeyU', { metaKey: false, ctrlKey: true }))).toBe('queue');
   });
 

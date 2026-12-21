@@ -52,6 +52,7 @@
   import Settings from './Settings.svelte';
   import { discoverUi, toggleDiscover } from '../nostr/discover.svelte.ts';
   import { profileUi, toggleOwnProfile } from '../nostr/person.svelte.ts';
+  import { feedUi, toggleFeed } from '../nostr/feed.svelte.ts';
   import { openLink } from '../nostr/open-link.svelte.ts';
   import { initPublishing, publishing } from '../nostr/publishing.svelte.ts';
   import { connectPublishRender } from '../publish-render.ts';
@@ -296,6 +297,7 @@
     if (e.repeat) return;
     if (c === 'discover') toggleDiscover();
     else if (c === 'profile') toggleOwnProfile();
+    else if (c === 'feed') toggleFeed();
     else if (c === 'publish') togglePublish();
     else publishing.toggleQueue();
   }
@@ -630,6 +632,7 @@
     { group: 'FILE', label: 'Export selected scene', live: true, run: () => void exportWav('scene') },
     { group: 'FILE', label: 'Discover modules, presets and songs…', keys: '⌘⇧D', run: toggleDiscover },
     { group: 'FILE', label: 'Your profile (or paste an npub there)', keys: '⌘⇧Y', run: toggleOwnProfile },
+    { group: 'FILE', label: 'Feed: what the people you follow published', keys: '⌘⇧F', run: toggleFeed },
     { group: 'FILE', label: 'Open link… (an unlisted song)', run: () => openLink.show() },
     { group: 'FILE', label: 'Publish… (review what isn’t out yet)', keys: '⌘⇧P', run: () => publishing.openPublish() },
     { group: 'FILE', label: 'Publish queue (signing, uploading, sending)', keys: '⌘⇧U', run: () => publishing.toggleQueue() },
@@ -645,6 +648,7 @@
   {#if settingsRev.open}<Settings {store} />{/if}
   {#if discoverUi.open}{#await import('./Discover.svelte') then D}<D.default {store} />{/await}{/if}
   {#if profileUi.open}{#await import('./Profile.svelte') then P}<P.default {store} />{/await}{/if}
+  {#if feedUi.open}{#await import('./Feed.svelte') then F}<F.default {store} />{/await}{/if}
   {#if publishing.publishOpen}{#await import('./Publish.svelte') then P}<P.default />{/await}{/if}
   {#if openLink.open}{#await import('./OpenLink.svelte') then O}<O.default {store} />{/await}{/if}
   {#if publishing.progressJobId}{#await import('./PublishProgress.svelte') then P}<P.default />{/await}{/if}

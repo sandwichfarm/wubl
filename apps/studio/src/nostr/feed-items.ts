@@ -7,21 +7,13 @@
 import { browse, kinds, type ParsedEvent, type Query } from '@wubl/nostr';
 import { describe, groupOf, listedManifests, type KindFilter } from './discover.ts';
 import { songOf } from './person-read.ts';
+import { FEED_LABELS, type FeedType } from './feed-types.ts';
 
-export type FeedType = 'songs' | 'mixes' | 'releases' | 'stems' | 'modules' | 'presets' | 'samples' | 'clips' | 'packs' | 'comments';
-
-export const FEED_TYPES: readonly { id: FeedType; label: string; kinds: readonly number[] }[] = [
-  { id: 'songs', label: 'SONGS', kinds: [kinds.song] },
-  { id: 'mixes', label: 'MIXES', kinds: [kinds.track] },
-  { id: 'releases', label: 'RELEASES', kinds: [kinds.album] },
-  { id: 'stems', label: 'STEMS', kinds: [kinds.stems] },
-  { id: 'modules', label: 'MODULES', kinds: [kinds.module, kinds.manifest] },
-  { id: 'presets', label: 'PRESETS', kinds: [kinds.preset] },
-  { id: 'samples', label: 'SAMPLES', kinds: [kinds.sample] },
-  { id: 'clips', label: 'CLIPS', kinds: [kinds.clip] },
-  { id: 'packs', label: 'PACKS', kinds: [kinds.pack] },
-  { id: 'comments', label: 'COMMENTS', kinds: [kinds.comment] },
-];
+const KINDS: Readonly<Record<FeedType, readonly number[]>> = {
+  songs: [kinds.song], mixes: [kinds.track], releases: [kinds.album], stems: [kinds.stems], modules: [kinds.module, kinds.manifest],
+  presets: [kinds.preset], samples: [kinds.sample], clips: [kinds.clip], packs: [kinds.pack], comments: [kinds.comment],
+};
+export const FEED_TYPES: readonly { id: FeedType; label: string; kinds: readonly number[] }[] = FEED_LABELS.map((t) => ({ ...t, kinds: KINDS[t.id] }));
 /** What wubl publishes: the kinds a FEED comment has to be about. */
 const WUBL_KINDS = FEED_TYPES.filter((t) => t.id !== 'comments').flatMap((t) => [...t.kinds]);
 
