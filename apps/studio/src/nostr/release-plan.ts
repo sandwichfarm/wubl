@@ -44,7 +44,8 @@ export function planAudio(audio: ReleaseAudio, assets: Asset[], who: Who): Asset
  * (a reload can still send it), and the planned assets swapped for rendered ones. The mix and stems link to the song,
  * and the mix to the stems, only when those are out or go in this job.
  */
-export async function prepareAudio(audio: ReleaseAudio, pool: Asset[], chosen: Asset[], ledger: LedgerState, store: BlobStore, who: Who): Promise<Asset[]> {
+export interface Prepare { pool: readonly Asset[]; chosen: Asset[]; ledger: LedgerState; store: BlobStore; who: Who }
+export async function prepareAudio(audio: ReleaseAudio, { pool, chosen, ledger, store, who }: Prepare): Promise<Asset[]> {
   const mix = chosen.find(a => a.key === mixKey(audio.projectId)), stems = chosen.find(a => a.key === stemsKey(audio.projectId));
   const song = pool.find(a => a.key === assetKey.song(audio.projectId));
   if (!mix && !stems) return chosen;

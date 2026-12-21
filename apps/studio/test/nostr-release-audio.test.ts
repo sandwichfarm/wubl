@@ -140,7 +140,7 @@ describe('publish session', () => {
     const store = memoryBlobs();
     const pool = planAudio(releaseAudio, [song], who);
     const chosen = pool.filter(a => a.kind !== 'song');
-    const ready = await prepareAudio(releaseAudio, pool, chosen, {}, store, who);
+    const ready = await prepareAudio(releaseAudio, { pool, chosen, ledger: {}, store, who });
     expect(renders).toEqual([[0]]);
     const mix = ready.find(a => a.kind === 'mix')!, stems = ready.find(a => a.kind === 'stems')!;
     expect(mix.files.map(f => f.mime)).toEqual(['audio/mpeg']);

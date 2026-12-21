@@ -423,7 +423,7 @@ class Publishing {
       : !keys || hasSong ? name : `${name} · ${assets.length} part${assets.length === 1 ? '' : 's'}`;
     this.preparing = true; this.error = null;
     try {
-      const ready = await h.release.prepareAudio(releaseAudio, pool, assets.filter(a => wouldSend(a, this.ledger)), this.ledger, h.staged, this.who(h));
+      const ready = await h.release.prepareAudio(releaseAudio, { pool, chosen: assets.filter(a => wouldSend(a, this.ledger)), ledger: this.ledger, store: h.staged, who: this.who(h) });
       const job = await h.queue.enqueue({ title, projectKey: songKey, assets: await h.trees.withTrees(ready, h.staged) });
       this.progressJobId = job.id;
       return job;

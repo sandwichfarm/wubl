@@ -1,5 +1,5 @@
 /** mix-encode.ts in a worker when there is one, else here (tests, old browsers). */
-import { remote, type Port, type Remote } from './port.ts';
+import { remote, type Remote } from './port.ts';
 import type { MixApi } from './mix.worker.ts';
 import * as here from './mix-encode.ts';
 
@@ -7,7 +7,7 @@ let api: Promise<Remote<MixApi> | null> | undefined;
 const worker = () => api ??= (async () => {
   if (typeof Worker === 'undefined') return null;
   const w = new (await import('./mix.worker.ts?worker')).default();
-  const { api: calls, close } = remote<MixApi>(w as unknown as Port);
+  const { api: calls, close } = remote<MixApi>(w);
   w.onerror = (e) => { close(e.message || 'the worker failed'); w.terminate(); api = Promise.resolve(null); };
   return calls;
 })();
