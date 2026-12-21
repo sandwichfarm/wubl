@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MASTER_CHAIN, MAX_TRACKS, TRACK_FX } from '@wubl/engine';
 import { duplicateHint, duplicateProjection, emptyTrackHint } from '../src/track-projection.ts';
-import { moduleLoadHint, modulePlacement, playbackProjection } from '../src/playback-telemetry.ts';
+import { connectPlaybackTelemetry, moduleLoadHint, modulePlacement, playbackProjection } from '../src/playback-telemetry.ts';
 
 function fixture() {
   const projectedLoad = vi.fn(() => .76);
@@ -89,4 +89,31 @@ describe('track load preview', () => {
     store.project.tracks[1]=Object.assign({...track,instrument:null},{slots:[]});
     expect(duplicateProjection(store as never,0).available).toBe(true);
   });
+});
+
+it('publishes live levels at the meter rate while disarm and peak capture remain immediate',()=>{
+  let notify=()=>{};
+  const studio={audio:{native:false},live:'on',liveLevel:.2,meters:{},reports:{seq:0},
+    deviceSnapshot:()=>[],subscribe:(fn:()=>void)=>{ notify=fn; }};
+  const store={studio,live:'on',liveLevel:0,performance:{fps:15}};
+  const time=vi.spyOn(performance,'now').mockReturnValue(0);
+  try {
+    connectPlaybackTelemetry(store as never,()=>{});
+    notify();
+    expect(store.liveLevel).toBe(.2);
+    studio.liveLevel=.5;
+    time.mockReturnValue(20);
+    notify();
+    expect(store.liveLevel).toBe(.2);
+    expect(studio.liveLevel).toBe(.5);
+    time.mockReturnValue(67);
+    notify();
+    expect(store.liveLevel).toBe(.5);
+    studio.live='off';
+    studio.liveLevel=0;
+    time.mockReturnValue(68);
+    notify();
+    expect(store.live).toBe('off');
+    expect(store.liveLevel).toBe(0);
+  } finally { time.mockRestore(); }
 });

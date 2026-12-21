@@ -57,9 +57,9 @@
     return () => { delete store.keyHandlers.centre; };
   });
 
-  // ---------------------------------------------------------------- level and clock (polled: the studio's input fields are not reactive)
+  // ---------------------------------------------------------------- input level and audio clock
 
-  let level = $state(0);
+  const level = $derived(store.liveLevel);
   let now = $state(0);
   let raf = 0;
   const dbOf = (x: number) => (x <= 0.00001 ? '-∞' : (20 * Math.log10(x)).toFixed(0));
@@ -230,7 +230,6 @@
       raf = requestAnimationFrame(loop);
       if (time - lastDraw < 1000 / (store.performance?.fps ?? 60) - 1) return;
       lastDraw = time;
-      level = store.studio.liveLevel;
       now = store.studio.audio.position();
       draw();
     };

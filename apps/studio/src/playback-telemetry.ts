@@ -11,6 +11,9 @@ export function connectPlaybackTelemetry(store: Store, nativeInputs: (count: num
       if (store.studio.audio.native) nativeInputs(store.studio.midiInputs);
       const now = performance.now();
       // Carry the fractional frame forward. Dropping whole telemetry intervals undershoots 30 and 15 fps.
+      // Arm/disarm state is immediate. The input bar and dB readout can
+      // share the meter cadence while capture keeps its own audio clock.
+      if (now >= nextMeters || store.live !== store.studio.live) store.liveLevel = store.studio.liveLevel;
       if (now >= nextMeters) {
         store.meters = store.studio.meters;
         const interval = 1000 / (store.performance?.fps ?? 60);
@@ -24,7 +27,6 @@ export function connectPlaybackTelemetry(store: Store, nativeInputs: (count: num
       store.xruns = store.studio.xruns;
       store.incPerSec = store.studio.incPerSec;
       store.live = store.studio.live;
-      store.liveLevel = store.studio.liveLevel;
       store.liveError = store.studio.liveError;
       store.liveErrorName = store.studio.liveErrorName;
       // The input went away (an error, released) mid-take: keep what arrived.
