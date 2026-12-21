@@ -1,6 +1,7 @@
 // Summarize sweep JSONL without mixing configurations or discarding failures.
 import { validGrooveMeters } from './groove.mjs';
 import { metricSummary } from './metrics.mjs';
+import { scopeOf, throttleEvidence } from './throttle-targets.mjs';
 import { readInputs } from './read-results.mjs';
 import { pathToFileURL } from 'node:url';
 import { nativeTimingStatus } from './native-timing.mjs';
@@ -18,8 +19,8 @@ const experiment = r => r.experiment && typeof r.experiment === 'object' && !leg
 const configuration = r => ({ driver:r.driver, flags:experiment(r) ?? 'unsupported',
   startupProfile:r.startupProfile ?? false, hashFormat:r.hashFormat, desktopHost:r.desktopHostHash,
   executable:r.executableHash, runtimeSampleFormat:r.runtimeSampleFormat, runtimeSample:r.runtimeSampleHash });
-const key = r => [r.arm ?? null,target(r) ?? null,channel(r) ?? null,r.throttle ?? null,r.trackLimit ?? null,layout(r) ?? null,r.mode ?? null,r.secs ?? null,r.N ?? null,r.built?.tracks ?? null,r.layoutHash ?? null,r.buildHash ?? null,r.nativeBuildHash ?? null,r.helperHash ?? null,r.version ?? null,configuration(r)];
-const scenario = r => [target(r) ?? null,channel(r) ?? null,r.throttle ?? null,r.trackLimit ?? null,layout(r) ?? 'default',r.mode ?? null,r.secs ?? null];
+const key = r => [r.arm ?? null,target(r) ?? null,channel(r) ?? null,r.throttle ?? null,scopeOf(r),r.trackLimit ?? null,layout(r) ?? null,r.mode ?? null,r.secs ?? null,r.N ?? null,r.built?.tracks ?? null,r.layoutHash ?? null,r.buildHash ?? null,r.nativeBuildHash ?? null,r.helperHash ?? null,r.version ?? null,configuration(r)];
+const scenario = r => [target(r) ?? null,channel(r) ?? null,r.throttle ?? null,scopeOf(r),r.trackLimit ?? null,layout(r) ?? 'default',r.mode ?? null,r.secs ?? null];
 const med = values => { const s=values.filter(Number.isFinite).sort((a,b)=>a-b); return s.length ? s[Math.floor((s.length-1)/2)] : null; };
 const f = (x,d=1) => Number.isFinite(x) ? x.toFixed(d) : '–';
 const counter = (r,name) => r[name] ?? r.probe?.[name];
@@ -108,7 +109,7 @@ export function validTrialIdentity(row) {
 
 export function classification(row, field='clean') {
   if (failed(row)) return 'failed';
-  if (legacyPrototype(row.experiment) || !validTrialIdentity(row)) return 'unverifiable';
+  if (legacyPrototype(row.experiment) || !validTrialIdentity(row) || !throttleEvidence(row)) return 'unverifiable';
   if (observedDropout(row,field)) return 'dirty';
   if (!observedClock(row)) return 'unverifiable';
   if (!openCounters(row.clockProof,'steady','drain')) return 'unverifiable';
@@ -155,6 +156,7 @@ export function matchingIssues(r) {
   if (r.experiment?.WEB_TIMING === '1' || r.webOutput) issues.push('audio callback tracing changes measurement overhead');
   if (r.experiment?.PROFILE==='1') issues.push('profiling changes measurement overhead');
   if (r.startupProfile) issues.push('startup tracing changes playback overhead');
+  if (!throttleEvidence(r)) issues.push('unknown or unverified slowdown scope');
   if (!experiment(r)) issues.push('missing or unsupported worker/profile configuration');
   return issues;
 }
@@ -275,8 +277,8 @@ function descriptiveGroups(rows) {
 
 export function summarizeMetrics(rows) {
   return descriptiveGroups(rows).map(({key:k,rows:group})=>{
-    const [arm,target,channel,throttle,trackLimit,layout,mode,seconds,N,tracks,layoutHash,buildHash,nativeBuildHash,helperHash,version,config]=k;
-    return {arm,target,channel,throttle,trackLimit,layout,mode,seconds,N,tracks,layoutHash,buildHash,nativeBuildHash,helperHash,version,config,
+    const [arm,target,channel,throttle,throttleScope,trackLimit,layout,mode,seconds,N,tracks,layoutHash,buildHash,nativeBuildHash,helperHash,version,config]=k;
+    return {arm,target,channel,throttle,throttleScope,trackLimit,layout,mode,seconds,N,tracks,layoutHash,buildHash,nativeBuildHash,helperHash,version,config,
       trials:group.map(r=>({trial:r.trial,steady:classification(r),fromPlay:classification(r,'cleanFromStart')})),
       metrics:metricSummary(group.filter(r=>!failed(r)))};
   });
@@ -289,11 +291,11 @@ export function renderReport(rows) {
     'CPU and confirmed maximum renderer medians include only process samples explicitly marked complete. Historical renderer samples without a complete process sample appear separately as unverified.',
     'Native runtime fingerprint samples fixed file regions; it is not a full runtime integrity hash. Native timing lists per-phase interval maxima and callback budget. A positive over-budget sample or counter is dirty; missing cumulative callback evidence is incomplete. Windows may cross phase boundaries.',
     '',
-    '| arm | target | channel | slowdown | track limit | layout | mode | seconds | modules | tracks | layout hash | web hash | native hash | helper hash | version | driver, flags and runtime | trials | window C/D/F/U | from start C/D/F/U | startup XRUN | measured XRUN | bad seconds | native timing startup / steady / drain | drain counters | silent tracks | track peak min/max | late PCM | post-callback receipts | reply p99 ms | margin p5 ms | dispatch-clock margin p5 ms | main ms/s | max renderer ms/s | historical renderer ms/s (unverified) | CPU % |',
-    '|' + Array(35).fill('---').join('|') + '|',
+    '| arm | target | channel | slowdown | scope | track limit | layout | mode | seconds | modules | tracks | layout hash | web hash | native hash | helper hash | version | driver, flags and runtime | trials | window C/D/F/U | from start C/D/F/U | startup XRUN | measured XRUN | bad seconds | native timing startup / steady / drain | drain counters | silent tracks | track peak min/max | late PCM | post-callback receipts | reply p99 ms | margin p5 ms | dispatch-clock margin p5 ms | main ms/s | max renderer ms/s | historical renderer ms/s (unverified) | CPU % |',
+    '|' + Array(36).fill('---').join('|') + '|',
   ];
   for(const {key:k,rows:g} of descriptiveGroups(rows)) {
-    const [arm,tgt,ch,slow,limit,layoutName,mode,seconds,N,tracks,layoutHash,webHash,nativeHash,helperHash,version,flags]=k;
+    const [arm,tgt,ch,slow,scope,limit,layoutName,mode,seconds,N,tracks,layoutHash,webHash,nativeHash,helperHash,version,flags]=k;
     const measured=g.filter(r=>!failed(r));
     const trackPeaks=r=>{
       const p=r.trackPeaks; if(!p || typeof p !== 'object') return null;
@@ -308,7 +310,7 @@ export function renderReport(rows) {
     const maxRenderer=r=>Number.isFinite(r.cpu?.maxRendererMsPerSec) ? r.cpu.maxRendererMsPerSec : historicalRenderer(r);
     const unverified=measured.filter(r=>r.cpu?.complete!==true);
     const nativeTiming = r => r.nativeTiming && Object.fromEntries(['startup','steady','drain'].map(phase=>[phase,r.nativeTiming[phase]]));
-    lines.push(`| ${[arm,tgt,ch,slow,limit,layoutName,mode,seconds,N,tracks,layoutHash,webHash,nativeHash,helperHash,version,flags].map(md).join(' | ')} | ${list(g,r=>r.trial)} | ${tally(g,'clean')} | ${tally(g,'cleanFromStart')} | ${list(g,r=>r.startupXruns)} | ${list(g,r=>r.xruns)} | ${list(g,r=>r.badSeconds)} | ${list(g,nativeTiming)} | ${list(g,r=>r.drain)} | ${list(g,r=>r.silentTracks)} | ${list(g,trackPeaks)} | ${list(g,r=>counter(r,'latePcmReplies'))} | ${list(g,r=>counter(r,'postCallbackReceipts'))} | ${f(med(measured.map(r=>r.reply?.p99)))} | ${f(med(measured.map(r=>r.margin?.p05)))} | ${f(med(measured.map(r=>r.dispatchClockMargin?.p05)))} | ${f(med(measured.map(r=>r.renderer?.mainMsPerSec)),0)} | ${f(med(complete.map(maxRenderer)),0)} | ${f(med(unverified.map(historicalRenderer)),0)} | ${f(med(complete.map(r=>r.cpu?.pct)),0)} |`);
+    lines.push(`| ${[arm,tgt,ch,slow,scope,limit,layoutName,mode,seconds,N,tracks,layoutHash,webHash,nativeHash,helperHash,version,flags].map(md).join(' | ')} | ${list(g,r=>r.trial)} | ${tally(g,'clean')} | ${tally(g,'cleanFromStart')} | ${list(g,r=>r.startupXruns)} | ${list(g,r=>r.xruns)} | ${list(g,r=>r.badSeconds)} | ${list(g,nativeTiming)} | ${list(g,r=>r.drain)} | ${list(g,r=>r.silentTracks)} | ${list(g,trackPeaks)} | ${list(g,r=>counter(r,'latePcmReplies'))} | ${list(g,r=>counter(r,'postCallbackReceipts'))} | ${f(med(measured.map(r=>r.reply?.p99)))} | ${f(med(measured.map(r=>r.margin?.p05)))} | ${f(med(measured.map(r=>r.dispatchClockMargin?.p05)))} | ${f(med(measured.map(r=>r.renderer?.mainMsPerSec)),0)} | ${f(med(complete.map(maxRenderer)),0)} | ${f(med(unverified.map(historicalRenderer)),0)} | ${f(med(complete.map(r=>r.cpu?.pct)),0)} |`);
   }
   const bad=rows.filter(failed);
   if(bad.length) {

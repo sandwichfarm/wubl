@@ -1,5 +1,6 @@
 // One row per observation. Retain overloaded runs, errors and absence of evidence.
 import { pathToFileURL } from 'node:url';
+import { scopeOf } from './throttle-targets.mjs';
 import { readInputs, withinForty } from './capacity.mjs';
 import { validClockProof } from './clock-proof.mjs';
 import { metrics } from './metrics.mjs';
@@ -18,7 +19,7 @@ function trial(row) {
   const {channel,throttle,mode,layout,trackLimit,N,trial,arm,secs,driver,version}=row;
   const clock=validClockProof(row.clockProof,channel==='electron-native',mode==='lock'?40:null);
   return {
-    channel,throttle,mode,layout,trackLimit,N,tracks:row.built?.tracks,trial,arm,secs,
+    channel,throttle,throttleScope:scopeOf(row),rendererSessions:row.throttleTargets?.sessions,mode,layout,trackLimit,N,tracks:row.built?.tracks,trial,arm,secs,
     fromPlay:classification(row,'cleanFromStart'),steady:classification(row),
     within40:clock && Number.isFinite(row.horizonMax) ? withinForty(row) : null,
     audioSec:row.audioSec,streaming:row.streaming,blocks:row.scheduled,moduleSends:row.moduleSends,moduleReplies:row.moduleReplies,

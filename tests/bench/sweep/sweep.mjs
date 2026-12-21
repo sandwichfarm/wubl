@@ -2,6 +2,7 @@
 // Env: DIST (studio dist to serve, default apps/studio/dist), QUERY (e.g. '?kehto=worker'), ARM/TRIAL (labels), OUT (jsonl, default test-results/sweep/sweep.jsonl).
 // Rows read window.__kehtoBridge (runtimePlacement, getRuntimeWorkerStats) when the build exposes it.
 // Each N gets a fresh browser. Duplicate the dense song's tracks up to the track limit, then add effects.
+import { requestedScope, throttleEvidence, throttleTargets } from './throttle-targets.mjs';
 import { legacyPrototype, routingEvidence } from './production-config.mjs';
 import { installStartup, installStartupFormatting } from './startup.mjs';
 import { awaitOpenCounters, openCounters, installClockProof, droppedOutput, validClockProof } from './clock-proof.mjs';
@@ -19,6 +20,7 @@ import { launch, ready, sample, cpuDelta, layoutHash, OUT_DIR } from './lib.mjs'
 import { launchBenchmark as launchDesktop } from '../../../apps/desktop/test/session.mjs';
 
 const Ns = (process.argv[2] ?? '16').split(',').map(Number);
+const throttleScope = requestedScope(process.env);
 const throttle = Number(process.argv[3] ?? 1);
 const secs = Number(process.argv[4] ?? 15);
 const modes = (process.argv[5] ?? 'lock,adaptive').split(',');
@@ -258,7 +260,7 @@ async function buildReady(page, built, N) {
 }
 
 for (const N of Ns) for (const mode of modes) {
-  const identity = { experiment, startupProfile: process.env.STARTUP === '1', arm: process.env.ARM ?? 'local', trial: Number(process.env.TRIAL ?? 0), N, mode, throttle, trackLimit, layout, secs, ...buildIds,
+  const identity = { experiment, startupProfile: process.env.STARTUP === '1', arm: process.env.ARM ?? 'local', trial: Number(process.env.TRIAL ?? 0), N, mode, throttle, throttleScope, trackLimit, layout, secs, ...buildIds,
     at: new Date().toISOString(), channel: process.env.TARGET === 'desktop' ? 'electron-native' : process.env.CHANNEL ?? 'headless-shell' };
   let run;
   try {
@@ -289,10 +291,9 @@ for (const N of Ns) for (const mode of modes) {
       await page.evaluate(() => window.__wubl.setLayout(l => ({ ...l, centre:{ view:'groove' } })));
       await page.locator('.gv .mixrow').waitFor({state:'visible', timeout:5000});
     }
-    if (throttle > 1) {
-      const cdp = await page.context().newCDPSession(page);
-      await cdp.send('Emulation.setCPUThrottlingRate', { rate: throttle });
-    }
+    const allFrames = throttleScope === 'frames';
+    const targets = throttle > 1 || allFrames ? await throttleTargets(page, allFrames) : null;
+    if (targets) await targets.apply(throttle);
     // Apply the lock before settling, outside the measured first-plan delay.
     await page.evaluate(lock => window.__wubl.setHorizonLock(lock), mode === 'lock' ? 40 : null);
     await page.waitForTimeout(1500);
@@ -302,6 +303,10 @@ for (const N of Ns) for (const mode of modes) {
       const r = await deadline(play(page, pid, mode === 'lock' ? 40 : null, secs), secs * 1000 + 20000, 'Playback');
       if (process.env.STARTUP === '1') r.startupTrace = await page.evaluate(() => window.__wublStartupTrace.finish());
       const invalid = [];
+      if (allFrames) {
+        identity.throttleTargets = {...targets.detail,unchanged:targets.unchanged()};
+        if (!throttleEvidence(identity)) invalid.push('renderer coverage changed during playback');
+      }
       if (!(r.peak > 0)) invalid.push('silent output');
       if (layout === 'groove' && !validGrooveMeters(r.groove,built.tracks)) invalid.push('missing or incorrect Groove meters');
       if (r.silentTracks.length) invalid.push('silent tracks with notes: ' + r.silentTracks.join(','));

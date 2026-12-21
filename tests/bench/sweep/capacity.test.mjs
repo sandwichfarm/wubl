@@ -198,3 +198,15 @@ test('excludes latency from a 40 ms claim even if only one startup clock exceeds
   rows[1].horizonMax=50;
   assert.equal(result().arms[1].highestTestedClean,null);
 });
+
+test('a different slowdown scope cannot complete a pair even in placement comparisons',()=>{
+  const config={throttleScope:'frames',throttleTargets:{scope:'frames',frames:36,sessions:3,unchanged:true}};
+  const rows=[1,2,3].flatMap(i=>pair(32,i,15,{feature:config}));
+  const arms=['feature','baseline'];
+  assert.equal(rowsAtPoint(rows,arms,{throttleScope:'page',trial:2})[0].arm,'baseline');
+  assert.equal(rowsAtPoint(rows,arms,{throttleScope:'frames',trial:2})[0].arm,'feature');
+  const groups=summarizeCapacity(rows,{allowRoutingDifference:true});
+  assert.equal(groups.length,2);
+  assert.ok(groups.every(g=>g.arms.every(a=>a.highestTestedClean===null)));
+  assert.equal(get(rows.map(r=>({...r,...config}))).highestTestedClean,32);
+});

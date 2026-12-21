@@ -2,6 +2,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { RING_TRACKS } from '../../../packages/engine/src/mix.ts';
+import { requestedScope } from './throttle-targets.mjs';
 import { readInputs, rowsAtPoint } from './read-results.mjs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +12,7 @@ const [baseline, feature, out = 'test-results/sweep/compare.jsonl'] = process.ar
 if (!baseline || !feature) throw new Error('Usage: node tests/bench/sweep/compare.mjs BASELINE_DIST FEATURE_DIST [OUT]');
 for (const d of [baseline, feature]) if (!existsSync(resolve(d, 'index.html'))) throw new Error(`Missing build: ${d}`);
 const env = process.env;
+const throttleScope = requestedScope(env);
 const trials = Number(env.TRIALS ?? 1);
 const start = Number(env.TRIAL_START ?? 1);
 const secs = Number(env.SECS ?? 15);
@@ -43,7 +45,7 @@ function runPoint({target,rate,n,trial,index}) {
     const name = (index ? 'FEATURE_' : 'BASELINE_') + key;
     if (name in env) flags[key] = env[name];
   }
-  console.log(new Date().toISOString(),target,arm,'trial',trial,'modules',n,'slowdown',rate);
+  console.log(new Date().toISOString(),target,arm,'trial',trial,'modules',n,'slowdown',rate,throttleScope);
   const child = spawnSync(process.execPath, [resolve(here, 'sweep.mjs'), String(n), String(rate), String(secs), modes.join(',')], {
     stdio: 'inherit', env: flags, timeout: (secs + 115) * 1000 * modes.length,
   });
@@ -63,7 +65,7 @@ for (let trial = start; trial < start + trials; trial++) {
 const rows = readInputs([out]);
 function matchedPoint({target,rate,mode,n,trial}) {
   const channel = target === 'desktop' ? 'electron-native' : target === 'shell' ? 'headless-shell' : target;
-  const pair = rowsAtPoint(rows, arms, { channel, N:n, throttle:rate, mode, trial, secs,
+  const pair = rowsAtPoint(rows, arms, { channel, N:n, throttle:rate, throttleScope, mode, trial, secs,
     layout:env.LAYOUT ?? 'dense', trackLimit:Number(env.TRACK_LIMIT ?? RING_TRACKS) });
   if (pair.length !== 2 || new Set(pair.map(r => r.arm)).size !== 2 ||
       (!pair.some(r => r.failed) && (!pair[0].driver || pair[0].driver !== pair[1].driver || !pair[0].layoutHash || pair[0].layoutHash !== pair[1].layoutHash))) {

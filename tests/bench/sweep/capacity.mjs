@@ -1,4 +1,5 @@
 // Summarize non-overlapping compare.mjs JSONL files without turning isolated wins into capacity claims.
+import { scopeOf } from './throttle-targets.mjs';
 import { readInputs } from './read-results.mjs';
 export { readInputs };
 import { pathToFileURL } from 'node:url';
@@ -7,7 +8,7 @@ import { classification, matchingIssues, validTrialIdentity } from './report.mjs
 const fields = ['QUERY','WUBL_SINK_WORKER','WUBL_RUNTIME_WORKER','PROFILE','WEB_TIMING'];
 const key = value => JSON.stringify(value);
 const scenario = r => ({ target:r.target ?? r.channel ?? null, channel:r.channel ?? r.target ?? null,
-  throttle:r.throttle ?? null, mode:r.mode ?? null, trackLimit:r.trackLimit ?? null, layout:r.layout ?? r.scenario ?? null });
+  throttle:r.throttle ?? null, throttleScope:scopeOf(r), mode:r.mode ?? null, trackLimit:r.trackLimit ?? null, layout:r.layout ?? r.scenario ?? null });
 const identity = r => [r.buildHash,r.nativeBuildHash ?? null,r.helperHash ?? null,r.desktopHostHash ?? null,
   r.hashFormat ?? null,r.version ?? null,r.driver ?? null,r.executableHash ?? null,r.runtimeSampleFormat ?? null,r.runtimeSampleHash ?? null,fields.map(name=>r.experiment?.[name] ?? '')];
 const unique = values => new Set(values.map(key)).size;

@@ -1,3 +1,4 @@
+import { scopeOf } from './throttle-targets.mjs';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 
@@ -22,5 +23,5 @@ export function readInputs(files) {
 /** A single output can hold different durations and song layouts at the same trial number. */
 export function rowsAtPoint(rows, arms, point) {
   const criteria = Object.entries(point);
-  return rows.filter(r => arms.includes(r.arm) && criteria.every(([k,v])=>r[k]===v));
+  return rows.filter(r => arms.includes(r.arm) && criteria.every(([k,v])=>(k==='throttleScope'?scopeOf(r):r[k])===v));
 }

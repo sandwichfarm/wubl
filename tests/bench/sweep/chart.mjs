@@ -1,6 +1,7 @@
 // One mark per observed trial of the 64-track dense scan. This view includes
 // failed observations. capacity.mjs applies the additional matched-trial rules.
 import assert from 'node:assert/strict';
+import { scopeOf } from './throttle-targets.mjs';
 import { readInputs } from './read-results.mjs';
 import { classification, failed, matchingIssues } from './report.mjs';
 
@@ -34,7 +35,7 @@ function heading() {
     marker(id,x,70);
     text(x+15,75,label,16);
   }
-  text(24,114,'Slowdown',15,{color:'#bbbcc5'});
+  text(24,114,'Page slowdown',15,{color:'#bbbcc5'});
   for (const [index,x] of plots.entries()) {
     text(x+229,113,index===0 ? 'LOCKED 40 ms' : 'ADAPTIVE',17,{color:'#f4f4f4',anchor:'middle',weight:700});
     counts.forEach((n,j)=>text(x+28+j*57,140,n,16,{color:'#bbbcc5',anchor:'middle',weight:600}));
@@ -74,6 +75,7 @@ function render(files) {
   const data = new Map();
   for (const r of readInputs(files)) {
     assert.ok(Object.hasOwn(targets,r.channel) && r.layout==='dense' && r.trackLimit===64 && r.secs===10);
+    assert.equal(scopeOf(r),'page','This chart covers top-page slowdown only');
     assert.ok(speeds.includes(r.throttle) && modes.includes(r.mode) && arms.includes(r.arm) && counts.includes(r.N) && trials.includes(r.trial));
     assert.ok(!r.startupProfile && r.experiment?.PROFILE!=='1' && r.experiment?.WEB_TIMING!=='1');
     const key=[r.channel,r.throttle,r.mode,r.arm,r.N,r.trial].join('/');

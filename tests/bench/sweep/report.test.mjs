@@ -298,3 +298,19 @@ test('requires a full run on the audio clock and a sounding signal on every trac
   }
   assert.equal(classification({...base,noteOns:base.noteOns.with(7,0)}),'clean');
 });
+
+test('page and all-frame rates stay separate and incomplete coverage fails closed',()=>{
+  const base=row('baseline',64,1);
+  const proof={scope:'frames',frames:68,sessions:2,unchanged:true};
+  const all={...base,throttleScope:'frames',throttleTargets:proof};
+  assert.equal(classification(all),'clean');
+  assert.equal(classification({...all,throttleScope:'target'}),'unverifiable');
+  assert.equal(classification({...all,throttleTargets:undefined}),'unverifiable');
+  for (const change of [{unchanged:false},{sessions:69},{frames:63},{scope:'page'}]) {
+    const bad={...all,throttleTargets:{...proof,...change}};
+    assert.equal(classification(bad),'unverifiable');
+    assert.ok(matchingIssues(bad).some(v=>v.includes('slowdown scope')));
+  }
+  assert.deepEqual(summarizeMetrics([base,all]).map(m=>m.throttleScope).sort(),['frames','page']);
+  assert.match(renderReport([base,all]),/\| 4 \| frames \|/);
+});

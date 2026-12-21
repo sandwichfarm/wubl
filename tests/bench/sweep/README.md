@@ -56,7 +56,34 @@ The clock probe checks every observed scheduling target against the requested lo
 
 The probe compares each scheduled block against the complete device set, including returns and master inserts, then drains for 250 ms. Inspect `missingModuleReplies`, `overdueMissingModuleReplies`, `duplicateModuleReplies` and `latePcmReplies`. Duplicate detection retains completed blocks for a bounded window (`duplicateWindowBlocks`). It cannot establish that no older duplicate was received. XRUN units are starved track quanta and a single stall can affect many tracks. `badSeconds` groups observations by wall time. Check peaks, note activity, horizon, track count, layout hash and module send counts along with the counters.
 
-`TARGETS=chromium` uses the full Chromium binary in headless mode. CDP throttling applies to the main page target. Other renderers, workers and the Rust helper can run at different speeds. Renderer task time comes from CDP, process CPU and RSS from macOS process samples. One busy core is 100%. The busiest renderer process can contain more than one thread. Use only complete process samples, and check ambient CPU during both arms.
+`TARGETS=chromium` uses the full Chromium binary in headless mode. By default CDP throttling applies to the main page target. Other renderers, workers and the Rust helper can run at different speeds. Renderer task time comes from CDP, process CPU and RSS from macOS process samples. One busy core is 100%. The busiest renderer process can contain more than one thread. Use only complete process samples, and check ambient CPU during both arms.
+
+### Verify which renderers slow down
+
+By default, the sweep sends the CDP rate to the top page as in #109. An out-of-process applet can run at normal speed. Use a separate `THROTTLE_SCOPE=frames` series to attach to every available child target as well. A frame sharing a parent session inherits that rate. The sweep records the scope and number of sessions and rejects a frame change during this measurement. Reports keep the two scopes separate. Rows from older harnesses use the page scope. The summary chart accepts only page-scope trials.
+
+Run this stopped-transport check separately from playback. It repeats identical integer arithmetic on the Studio page, a streaming instrument and an insert in a rotated rate order. Compare elapsed times with the 1× run for that same target and trial. Neither scope simulates a slower sound device or sets a CPU rate for the native helper.
+
+```sh
+for scope in page frames
+do
+  for channel in shell chromium desktop
+  do
+    (
+      unset CHANNEL TARGET WUBL_BENCH_DIR
+      case "$channel" in
+        chromium) export CHANNEL=chromium ;;
+        desktop) export TARGET=desktop WUBL_BENCH_DIR="$FEATURE_PACKAGE" ;;
+      esac
+      DIST="$b" THROTTLE_SCOPE="$scope" OUT=test-results/sweep/rates.jsonl \
+        node tests/bench/sweep/throttle.mjs
+    )
+  done
+done
+THROTTLE_SCOPE=frames TARGETS=chromium,desktop THROTTLES=1,2,4 COUNTS=16,32,48 \
+  MODES=lock,adaptive TRIALS=3 SECS=15 \
+  node tests/bench/sweep/compare.mjs "$a" "$b" test-results/sweep/frames.jsonl
+```
 
 ## Trace and isolate
 
