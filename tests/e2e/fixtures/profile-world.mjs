@@ -12,10 +12,17 @@ import { answer } from './relay-world.mjs';
 const root = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const { WebSocketServer } = createRequire(join(root, 'packages/nostr/package.json'))('ws');
 
-/** A relay that answers every REQ (then keeps it open for new events) and stores every EVENT it is sent. */
-async function relay(name, port) {
+/**
+ * A relay that answers every REQ (then keeps it open for new events) and stores every EVENT it is sent. `publish`
+ * stores an event and sends it to the open subscriptions it matches, as if someone had just sent it.
+ */
+export async function relay(name, port) {
   const r = { name, url: `ws://127.0.0.1:${port}/`, events: [], reqs: 0, subs: new Set() };
   r.store = (...events) => { r.events.push(...events); };
+  r.publish = (e) => {
+    r.store(e);
+    for (const s of r.subs) if (answer([e], s.filters).length) s.ws.send(JSON.stringify(['EVENT', s.id, e]));
+  };
   const wss = new WebSocketServer({ host: '127.0.0.1', port });
   await new Promise((ok, no) => { wss.once('listening', ok); wss.once('error', (e) => no(new Error(`profile world: ${name} cannot listen on ${port} (${e.code}); set WUBL_RELAY_BASE`))); });
   wss.on('connection', (ws) => {
@@ -27,9 +34,8 @@ async function relay(name, port) {
       const [verb, id, ...filters] = msg;
       if (verb === 'CLOSE') { r.subs.delete(mine.get(id)); mine.delete(id); return; }
       if (verb === 'EVENT') {
-        r.store(id);
         ws.send(JSON.stringify(['OK', id.id, true, '']));
-        for (const s of r.subs) if (answer([id], s.filters).length) s.ws.send(JSON.stringify(['EVENT', s.id, id]));
+        r.publish(id);
         return;
       }
       if (verb !== 'REQ') return;
@@ -47,7 +53,7 @@ async function relay(name, port) {
 /** A project.json reference: PROFILE lists songs, it never fetches their files. */
 const projectFile = (d) => ({ x: createHash('sha256').update(d).digest('hex'), size: 2, m: 'application/vnd.wubl.project+json', path: 'project.json', role: 'project' });
 
-const person = (name) => {
+export const person = (name) => {
   const sk = new Uint8Array(createHash('sha256').update(`profile-world:${name}`).digest()), pk = getPublicKey(sk);
   return { name, sk, pk, sign: (e) => finalizeEvent({ tags: [], content: '', ...e, pubkey: pk }, sk) };
 };
