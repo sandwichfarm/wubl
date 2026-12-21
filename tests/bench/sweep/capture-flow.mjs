@@ -73,3 +73,34 @@ export function validCaptureFlow(r) {
     r.reads===r.fifoMs.n+r.startingFrames/r.block && r.fifoMs.n>=.95*r.elapsedMs*48/r.block &&
     Number.isFinite(r.fifoMs.p50) && Number.isFinite(r.toScheduledFrameMs.p50);
 }
+
+// Exercise sudden extra reads without relying on coincident host contention.
+// Playwright serializes this whole function into the test page.
+export function installInputSteps() {
+  const st=window.__wubl.studio, policy=st.governor?.horizonPolicy;
+  if (!st.liveFifo || !policy || window.__inputSteps) throw Error('Expected live input and an idle governor probe');
+  const update=policy.update, own=Object.hasOwn(policy,'update'), changes=[], start=performance.now();
+  const snapshot=()=>({ms:performance.now()-start,horizon:st.horizonMs,
+    queued:st.liveFifo.frames,underflows:st.liveFifo.underflows,overflows:st.liveFifo.overflows,xruns:st.xruns});
+  const initial=snapshot();
+  policy.update=function(observation,blockMs) {
+    if (observation.locked) throw Error('Expected unlocked playback');
+    const proposed=update.call(this,observation,blockMs);
+    if (changes.length===3 || performance.now()-start<2000+changes.length*2500) return proposed;
+    const to=observation.horizon+10;
+    changes.push({...snapshot(),proposed,to});
+    return to;
+  };
+  window.__inputSteps=()=>{
+    if (own) policy.update=update;
+    else delete policy.update;
+    delete window.__inputSteps;
+    return {initial,changes,final:snapshot()};
+  };
+}
+
+export function validInputSteps(steps) {
+  return steps?.changes?.length===3 && steps.changes.every(({ms,horizon,to},i)=>
+    Number.isFinite(ms) && ms>=2000+2500*i && ms<=steps.final?.ms &&
+    Number.isFinite(horizon) && to===horizon+10 && to<=150);
+}

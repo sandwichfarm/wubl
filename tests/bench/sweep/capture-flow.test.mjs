@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {transform} from 'esbuild';
-import {installCaptureFlow,validCaptureFlow} from './capture-flow.mjs';
+import {installCaptureFlow,validCaptureFlow,installInputSteps,validInputSteps} from './capture-flow.mjs';
 
 const source=new URL('../../../packages/engine/src/sidechain.ts',import.meta.url);
 const {code}=await transform(await readFile(source,'utf8'),{loader:'ts',format:'esm'});
@@ -91,4 +91,33 @@ test('counts distinct burst reads and time gaps even when the FIFO balances',t=>
   assert.equal(r.endingFrames,512);
   assert.equal(validCaptureFlow(r),false);
   assert.ok(validCaptureFlow({...r,discontinuities:0}));
+});
+
+test('three staggered pressure decisions pass through the real policy and leave manual settings alone', t=>{
+  const {studio}=start(t);
+  const original={update:() => 30};
+  const policy=Object.create(original);
+  studio.governor={horizonPolicy:policy};
+  studio.horizonMs=40;
+  let time=0;
+  performance.now.mock.mockImplementation(()=>time);
+  installInputSteps();
+  assert.throws(()=>installInputSteps(),/idle governor/);
+  const sample=locked=>policy.update({horizon:studio.horizonMs,locked},512/48);
+  for (const ms of [2000,4500,7000]) {
+    time=ms-1;
+    assert.equal(sample(false),30);
+    time=ms;
+    assert.throws(()=>sample(true),/unlocked/);
+    assert.equal(sample(false),50);
+  }
+  time=11000;
+  assert.equal(sample(false),30);
+  const steps=window.__inputSteps();
+  assert.equal(validInputSteps(steps),true);
+  assert.equal(validInputSteps({...steps,changes:steps.changes.slice(0,2)}),false);
+  steps.changes[1].ms--;
+  assert.equal(validInputSteps(steps),false);
+  assert.equal(Object.hasOwn(policy,'update'),false);
+  assert.equal(window.__inputSteps,undefined);
 });

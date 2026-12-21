@@ -90,6 +90,13 @@ Set `WORKLOAD_START=settled` on both arms to start with the mixer's counters act
 
 Use `CAPTURE_FLOW=1` for a separate, instrumented live input run. The probe compares both channels of every complete captured chunk that enters and leaves the FIFO during the observation. It balances arrivals and unique reads against the initial and final queue sizes, checks successive frame numbers and reports the largest burst of reads between pushes. It records wall time from input arrival in the renderer to FIFO read and the lead from that arrival to the requested mixer frame. Web uses the AudioContext clock. Desktop uses the latest reported mixer clock, which can lag by a block or more under load. This excludes capture buffering before the renderer, output buffering and physical I/O. The probe keeps at most 65,536 readings, sufficient for the five-minute workload. Overflow, underflow, missing or different samples invalidate the input check.
 
+For a separate stress test on builds with the governor, request three 10 ms render-ahead increases at the first decisions after 2, 4.5 and 7 seconds. This overrides only the advice coming out of the policy. The playback code still decides whether to apply it. The test records the proposed and observed horizons, queued frames and lost input separately from the mixer counters. A missing step fails the check. Keep these synthetic decisions out of capacity comparisons.
+
+```sh
+WORKLOAD_MODULES=32 WORKLOAD_START=settled MODE=adaptive DURATION_SEC=11 \
+  CAPTURE_FLOW=1 CAPTURE_STEPS=1 OUT=/tmp/input-steps.jsonl node tests/bench/sweep/workload.mjs
+```
+
 Set `WORKLOAD_CPU_AFTER=15` on both arms of a 22-second or longer workload to sample process CPU a second time after the song switch. The extra snapshot runs between editor updates. `sustained.cpu` always describes the full observation. `sustained.endingCpu` records the actual offset and duration of the shorter window. Use it only when `complete` is true on both arms. A process exit or launch across that window invalidates its CPU comparison. A window shorter than five seconds returns `null`. Keep every startup and audio counter in either case.
 
 ### Separate renderer stalls from normal playback

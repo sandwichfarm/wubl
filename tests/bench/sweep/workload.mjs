@@ -8,7 +8,7 @@ import { dirname, resolve } from 'node:path';
 import { artifacts, verifyArtifacts } from './artifacts.mjs';
 import { watchSession } from './session-status.mjs';
 import { launch, ready, sample, cpuDelta, endingCpu, layoutHash, OUT_DIR } from './lib.mjs';
-import { installCaptureFlow, validCaptureFlow } from './capture-flow.mjs';
+import { installCaptureFlow, validCaptureFlow, installInputSteps, validInputSteps } from './capture-flow.mjs';
 import { installProbe, prepareStartupProbe } from './probe.mjs';
 import { matchingExports, pathChecks, streamingThroughout } from './workload-checks.mjs';
 import { installClockProof, browserOutputStatus, awaitOpenCounters, openCounters, droppedOutput, validClockProof } from './clock-proof.mjs';
@@ -30,6 +30,11 @@ const startMode = process.env.WORKLOAD_START ?? 'immediate';
 if (!['immediate','settled'].includes(startMode)) throw Error('WORKLOAD_START must be immediate or settled');
 if (!Number.isInteger(modules) || modules < 0 || modules > 128) throw Error('WORKLOAD_MODULES must be 0..128');
 if (!Number.isFinite(throttle) || throttle < 1 || !['adaptive','lock'].includes(mode)) throw Error('Invalid mode or throttle');
+const trackCapture = process.env.CAPTURE_FLOW === '1';
+const stepInput = process.env.CAPTURE_STEPS === '1';
+if (stepInput && (!trackCapture || startMode!=='settled' || mode!=='adaptive' || duration<10)) {
+  throw Error('CAPTURE_STEPS requires CAPTURE_FLOW=1 WORKLOAD_START=settled MODE=adaptive and at least 10 seconds');
+}
 const query = process.env.QUERY ?? '?starter';
 const experiment = Object.fromEntries(['QUERY','WUBL_SINK_WORKER','WUBL_RUNTIME_WORKER','PROFILE'].map(k => [k, process.env[k] ?? '']));
 const queryFlags = new URLSearchParams(query.replace(/^\?/,''));
@@ -42,7 +47,8 @@ const outFile = process.env.OUT ?? resolve(OUT_DIR, 'workload.jsonl');
 const build = artifacts(dist);
 const { buildHash, nativeBuildHash, helperHash } = build;
 const identity = {
-  kind: 'realistic-audio-workload', startMode, ...(cpuAfter ? {cpuAfter} : {}), target, modules, throttle, mode, arm: process.env.ARM ?? null,
+  kind: stepInput ? 'synthetic-horizon-bursts' : 'realistic-audio-workload',
+  startMode, ...(cpuAfter ? {cpuAfter} : {}), target, modules, throttle, mode, arm: process.env.ARM ?? null,
   trial: process.env.TRIAL === undefined ? null : Number(process.env.TRIAL),
   dist: target === 'browser' ? dist : null, wublBenchDir: process.env.WUBL_BENCH_DIR ?? null,
   at: new Date().toISOString(), ...build,
@@ -244,8 +250,8 @@ try {
   input.liveReady = input.liveReady ?? true;
   check('synthetic live input path is available', input.supported && input.liveReady, input);
 
-  const trackCapture = process.env.CAPTURE_FLOW === '1';
   if (trackCapture) await page.evaluate(installCaptureFlow);
+  if (stepInput) await page.evaluate(installInputSteps);
   await page.evaluate(installProbe, RINGS);
   const before = await page.evaluate(() => {
     const st = window.__wubl.studio;
@@ -359,6 +365,10 @@ try {
   check('playback remained active', sustainedStats.playing && samples.every(s => s.playing), { playing: sustainedStats.playing });
   if (elapsedSec >= setup.loopSeconds) check('the song looped naturally', loopRestarts > 0, { loopRestarts, loopSeconds: setup.loopSeconds });
   const captureFlow = trackCapture ? await page.evaluate(() => window.__captureFlow.finish()) : undefined;
+  if (stepInput) {
+    captureFlow.steps = await page.evaluate(() => window.__inputSteps());
+    check('three render-ahead increases requested', validInputSteps(captureFlow.steps), captureFlow.steps);
+  }
   if (trackCapture) check('captured blocks reached the live sidechain intact', validCaptureFlow(captureFlow), captureFlow);
   const capture = sustainedStats.liveStats;
   check('live FIFO kept receiving input without underflow or overflow', sustainedStats.live === 'on' &&
