@@ -2,7 +2,8 @@
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import type { Project } from '@wubl/engine';
 
-const BINS = 192;
+/** Bins in a waveform hint. A published mix measures its own the same way (mix-encode.ts). */
+export const BINS = 192;
 export interface WavePreview { frames: number; peaks: Uint8Array }
 export const wavePreview = (pcm: Float32Array): WavePreview => ({ frames: pcm.length / 2, peaks: waveform(pcm) });
 

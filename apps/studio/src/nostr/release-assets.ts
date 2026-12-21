@@ -7,10 +7,12 @@ import { album, audioFormat, item, kinds, track, type FileRef, type Link, type U
 import type { Asset, AssetFile } from './assets.ts';
 import { contentHash, slug } from './assets.ts';
 import { mixKey, stemsKey } from './release-keys.ts';
+import { waveformTag } from './preview-hints.ts';
 
 /** A file PUBLISH has made or was given: hashed, its bytes read again when it is uploaded. */
 export interface MadeFile { sha256: string; size: number; mime: string; load(): Promise<Uint8Array> }
-export interface RenderedMix { seconds: number; files: MadeFile[]; cover?: MadeFile }
+/** `peaks` is the rendered mix's waveform hint (preview-hints.ts); every rendition is the same audio. */
+export interface RenderedMix { seconds: number; files: MadeFile[]; cover?: MadeFile; peaks?: Uint8Array }
 export interface RenderedStem extends MadeFile { part: string; seconds: number }
 
 export interface ReleaseInput {
@@ -69,6 +71,7 @@ export function mixAsset(input: ReleaseInput, choice: MixChoice, lineage: Lineag
         audio: { x: main!.sha256, size: main!.size, m: main!.mime, url: blobUrl(servers, main!) },
         renditions: rest.map(f => ({ x: f.sha256, size: f.size, m: f.mime, url: blobUrl(servers, f) })),
         format: audioFormat(main!.mime), access_mode: 'free', links, facets: [...input.facets ?? []] }, at);
+      if (rendered?.peaks) t.tags.push(waveformTag(main!.sha256, rendered.peaks));
       const single = album(owner, { ...base, d: singleD, tracks: [`${kinds.track}:${owner}:${input.songD}`], releaseType: 'single', publishedAt: at }, at);
       return [t, single];
     },
