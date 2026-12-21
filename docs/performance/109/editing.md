@@ -20,6 +20,30 @@ Each host ran one pair with 20 tracks, 32 active modules and 152 regions. Each r
 
 The [six runs](runs/workload-long.jsonl.gz) received all 5,404,160 requested module replies. No blocks were skipped. Delivery after the deadline can still cause a dropout. The main build sometimes showed larger margins because it buffered further ahead. Desktop process sampling was incomplete across the project change. All 12 exported WAVs matched, including across hosts. The offline render omits live input. The playback probe checks the live path separately.
 
+## Five minutes at 64 modules
+
+Each host ran one matched pair on [main](https://github.com/sandwichfarm/wubl/commit/9442e803b1b7b071d1c3c1cadf700a9481d9b35e) and [the integrated build](https://github.com/sandwichfarm/wubl/commit/d757f355ec3651b5fc895b8c4651c9a24146c951). The [six runs](runs/endurance-integrated.jsonl.gz) started after loading settled. Each song had 38 tracks, 296 regions and 64 active modules. All six crossed the 154.84-second loop boundary once. The test switched editors every 250 ms, used full quality and let the horizon adapt. Headless, Chromium and desktop ran separately.
+
+| Host | Steady XRUNs | Affected seconds | Late PCM | Empty input reads | Input underflows | Switch p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Headless shell | 141 → 0 | 16 → 0 | 50 → 0 | 10 → 0 | 1 → 0 | 46.6 → 32.6 |
+| Chromium | 147 → 0 | 16 → 0 | 92 → 0 | 10 → 0 | 3 → 0 | 48.3 → 32.4 |
+| Packaged desktop | 810 → 0 | 14 → 0 | 177 → 0 | 11 → 0 | 1 → 0 | 54.5 → 16.4 |
+
+| Host | Reply p50 ms | p95 ms | p99 ms | Margin p5 ms | Process CPU | Peak horizon ms | Final horizon ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Headless shell | 6.8 → 4.7 | 53.1 → 8.4 | 81.3 → 13.8 | 53.3 → 37.3 | 100.9 → 75.6% | 150 → 40 | 110 → 40 |
+| Chromium | 5.7 → 4.4 | 35.3 → 7.5 | 60.4 → 12.5 | 50.7 → 32.0 | 130.3 → 102.0% | 150 → 40 | 105 → 40 |
+| Packaged desktop | 6.0 → 4.6 | 42.2 → 8.3 | 70.6 → 15.2 | 53.3 → 42.7 | 165.1 → 131.3% | 150 → 40 | 107 → 40 |
+
+Process CPU covers the last 285 seconds. All six process samples were complete. The integrated build held 40 ms on every host. The extra lead on main gave it a larger typical margin but still left late blocks. The median time from receiving a live input block to its scheduled mixer frame fell from 186.7 to 80.0 ms in the headless shell, 189.3 to 74.7 ms in Chromium and 202.7 to 85.3 ms on desktop. This interval omits capture and output device delays. The [input checks](input.md) count unsuccessful reads separately from underflow episodes.
+
+**Both integrated browser runs passed from Play. The integrated desktop run failed.** The desktop mixer received every block on time, but one of its 112,608 callbacks took 5,711 µs against a 2,667 µs budget. Its p99 of reported window maxima was 77 µs. Main had zero overruns in 112,560 callbacks and 242 late arrivals at the native mixer. These native counts can overlap the Studio late PCM count. The only startup XRUNs in this series were six on headless main.
+
+All 10,810,048 requested steady module replies arrived. There were no skipped plans. All 12 offline WAVs matched across hosts and builds. One five-minute pair per host tests endurance at this load. Use the [repeated sweeps](README.md) to compare capacity.
+
+For the [editing workload](method.md#matched-editor-and-onset-trials), set `WORKLOAD_MODULES=64 DURATION_SEC=300 MODE=adaptive WORKLOAD_START=settled WORKLOAD_CPU_AFTER=15 CAPTURE_FLOW=1`.
+
 ## Retaining editors during playback
 
 The [switching experiment](runs/switching.jsonl.gz) plays a 64-module arrangement and alternates MIX and ARRANGE every 250 ms. Each variant ran three times for 18 seconds at 48 kHz and a locked 40 ms. The control already keeps the editors mounted. The two changes let hidden reactive reads detach after a change and keep the hidden panel at zero size with CSS containment. See the [reproduction steps](../../../tests/bench/sweep/README.md#inspect-retained-editors).
