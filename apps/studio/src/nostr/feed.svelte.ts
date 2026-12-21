@@ -18,6 +18,7 @@ import { Audition } from './audition.svelte.ts';
 import { playable, PreviewWindow } from './preview-window.ts';
 import { feedAction, localProjectOf } from './feed-open.ts';
 import { openItem } from './open-item.ts';
+import { closeProfile } from './person.svelte.ts';
 import { openId, openProject } from '../library.ts';
 
 export const feedUi = $state({ open: false });
@@ -204,7 +205,8 @@ export class FeedModel {
       const local = item.pubkey === this.owner ? await localProjectOf(song) : null;
       if (!local) return openItem(this.store, s, { key: song, kind: SONG }, signal, progress);
       if (local !== openId()) await openProject(this.store, local);
-      closeFeed();
+      // From PROFILE › ACTIVITY, the project shows once PROFILE closes too.
+      if (this.author) closeProfile(); else closeFeed();
       return { ok: true, text: 'opened' };
     });
   }

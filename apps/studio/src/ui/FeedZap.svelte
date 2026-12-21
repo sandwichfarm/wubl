@@ -24,7 +24,9 @@
   let copied = $state('');
   let now = $state(Date.now());
   let box: HTMLDivElement;
+  /** Where focus goes back on close: the ⚡ button, else the window holding the dialog. */
   let back: HTMLElement | null = null;
+  let host: HTMLElement | null = null;
   let waiting: AbortController | null = null;
   let closed = false;
   const tick = setInterval(() => { now = Date.now(); if (step.at === 'invoice' && now >= step.expires) expire(); }, 1000);
@@ -37,6 +39,8 @@
     if (!sats || asking) return;
     asking = true;
     error = '';
+    // GET INVOICE disables itself and the form goes: keep focus (Esc, studio keys) in the dialog.
+    box.focus();
     const r = await model.zapInvoice(item, sats, note);
     asking = false;
     if (closed) return;
@@ -70,13 +74,19 @@
     close();
   }
 
-  onMount(() => { back = document.activeElement instanceof HTMLElement ? document.activeElement : null; box?.focus(); });
+  onMount(() => {
+    const was = document.activeElement;
+    host = box.parentElement?.closest<HTMLElement>('[tabindex="-1"]') ?? null;
+    back = was instanceof HTMLElement && was !== document.body ? was : host;
+  });
+  // Each step replaces what had focus: keep it in the dialog.
+  $effect(() => { void step.at; box.focus(); });
   onDestroy(() => {
     closed = true;
     clearInterval(tick);
     waiting?.abort();
     // Focus back in the window, so Esc closes it next and studio keys stay out.
-    if (back?.isConnected) back.focus();
+    (back?.isConnected ? back : host)?.focus();
   });
 </script>
 

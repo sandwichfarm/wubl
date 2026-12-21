@@ -30,6 +30,7 @@
   let whole = $state(false);
   let posting = $state(false);
   let sent = $state<Sent | null>(null);
+  let field = $state<HTMLTextAreaElement>();
   const at = $derived(whole || !timeable ? undefined : frozen ?? now);
   const position = $derived(at === undefined ? undefined : commentPosition(at, length));
 
@@ -48,6 +49,8 @@
     sent = await model.comment(item, text, position);
     posting = false;
     if (sent.ok) { draft = ''; frozen = undefined; }
+    // POST disabled itself while sending: focus back in the composer, not on the page.
+    field?.focus();
   }
   function onkey(e: KeyboardEvent) {
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void post(); }
@@ -80,7 +83,7 @@
     {#if model.owner}
       <form class="composer" onsubmit={(e) => { e.preventDefault(); void post(); }} data-feed-composer={item.key}>
         <span class="lb at" data-position={position ?? ''}>{position === undefined ? 'WHOLE SONG' : `AT ${clock(position)} · PLAYHEAD`}</span>
-        <textarea rows="3" value={draft} oninput={(e) => type(e.currentTarget.value)} onkeydown={onkey} placeholder="Say something about it" aria-label="Comment" maxlength="500" data-feed-draft></textarea>
+        <textarea bind:this={field} rows="3" value={draft} oninput={(e) => type(e.currentTarget.value)} onkeydown={onkey} placeholder="Say something about it" aria-label="Comment" maxlength="500" data-feed-draft></textarea>
         <div class="row">
           <button type="button" class="tog" class:on={whole || !timeable} aria-pressed={whole || !timeable} disabled={!timeable} onclick={() => { whole = !whole; }} data-feed-whole>
             <span class="sq"></span>WHOLE SONG</button>
