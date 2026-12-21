@@ -24,7 +24,9 @@ export function feedCalls(o: FeedCallOptions) {
   const fetch: Fetch = o.fetch ?? ((url, init) => globalThis.fetch(url, { ...init, redirect: 'error', credentials: 'omit' }));
   const lanes = new Map<FeedLane, FeedReader & { end(): void }>();
   const dir = new Directory(client);
-  let stopContext = () => {}, restartContext = () => {};
+  /** Each lane follows its own cards' context, so FEED and PROFILE › ACTIVITY don't replace each other's. */
+  const contexts = new Map<FeedLane, { stop(): void; restart(): void }>();
+  const stopContext = (lane: FeedLane) => { contexts.get(lane)?.stop(); };
 
   const find = <T>(get: (l: FeedReader) => T | undefined) => { for (const l of lanes.values()) { const v = get(l); if (v) return v; } return undefined; };
   const entry = (key: string) => find((l) => l.entry(key));
@@ -32,8 +34,8 @@ export function feedCalls(o: FeedCallOptions) {
   /** The event a card's reactions, comments and zaps go to. */
   const target = (key: string): ParsedEvent | undefined => { const i = item(key); return i && entry(i.target); };
   const zaps = feedZaps({ client, owner, dir, target, fetch });
-  const posts = feedPosts({ client, owner, item, entry, sent: () => restartContext() });
-  const closeLane = (lane: FeedLane) => { lanes.get(lane)?.end(); lanes.delete(lane); };
+  const posts = feedPosts({ client, owner, item, entry, sent: () => { for (const c of contexts.values()) c.restart(); } });
+  const closeLane = (lane: FeedLane) => { lanes.get(lane)?.end(); lanes.delete(lane); stopContext(lane); };
 
   const calls = {
     /** Read FEED (or, with `author`, one person's activity) until the next call on its lane or `closeFeed`. */
@@ -51,14 +53,13 @@ export function feedCalls(o: FeedCallOptions) {
     closeFeed(lane: FeedLane = 'feed') {
       closeLane(lane);
       if (lanes.size) return;
-      stopContext();
       zaps.stop();
       o.onIdle?.();
     },
 
-    /** Follow the reactions, zaps and comments of the cards in view until the next call. */
-    feedContext(keys: string[], onContext: (c: ItemContext[]) => unknown): Promise<void> {
-      stopContext();
+    /** Follow the reactions, zaps and comments of the cards in view until the next call on the same lane. */
+    feedContext(keys: string[], onContext: (c: ItemContext[]) => unknown, lane: FeedLane = 'feed'): Promise<void> {
+      stopContext(lane);
       const { ended, end } = until();
       const targets = new Map<string, ParsedEvent[]>();
       for (const key of keys.slice(0, MAX_CONTEXT)) {
@@ -70,8 +71,8 @@ export function feedCalls(o: FeedCallOptions) {
       let w: ReturnType<typeof watchContext> | null = null;
       const send = paced(pace, () => w && onContext(w.contexts()));
       const watch = w = watchContext(client, owner, targets, dir, () => send());
-      restartContext = watch.restart;
-      stopContext = () => { send.stop(); watch.stop(); stopContext = restartContext = () => {}; end(); };
+      const mine = { restart: watch.restart, stop: () => { send.stop(); watch.stop(); if (contexts.get(lane) === mine) contexts.delete(lane); end(); } };
+      contexts.set(lane, mine);
       send();
       return ended;
     },
@@ -87,7 +88,7 @@ export function feedCalls(o: FeedCallOptions) {
   };
   const stop = () => {
     for (const lane of [...lanes.keys()]) closeLane(lane);
-    stopContext();
+    for (const c of [...contexts.values()]) c.stop();
     zaps.stop();
     dir.close();
   };

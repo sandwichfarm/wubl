@@ -136,7 +136,7 @@ export class FeedModel {
         const next = { ...this.contexts };
         for (const c of cs) next[c.key] = c;
         this.contexts = next;
-      }).catch(() => { /* the session closed with the window */ });
+      }, this.author ? 'person' : 'feed').catch(() => { /* the session closed with the window */ });
     }, DWELL_MS);
   }
 

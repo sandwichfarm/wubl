@@ -102,8 +102,18 @@ describe('FEED in the account’s session', () => {
     await until(() => !!theirs.box.v?.items[0]?.comment?.root, 'the comment’s subject');
     expect(theirs.box.v!.items.map((i) => [i.type, i.pubkey])).toEqual([['comments', joe.pk]]);
     expect(theirs.box.v!.items[0]!.comment).toMatchObject({ text: 'that bass drop', root: { key: MIX, title: 'Late Tram', author: 'nadia' } });
+    // Each lane follows its own cards: ACTIVITY's context does not replace FEED's.
+    const feedCtx = latest<ItemContext[]>(), personCtx = latest<ItemContext[]>();
+    let ended = false, feedEnded = false;
+    const following = s.feedContext([SONG], feedCtx.set).then(() => { feedEnded = true; });
+    void s.feedContext([theirs.box.v!.items[0]!.key], personCtx.set, 'person').then(() => { ended = true; });
+    await until(() => feedCtx.box.v?.[0]?.comments.length === 2 && personCtx.box.v?.length === 1, 'both contexts');
     s.closeFeed('person');
+    await until(() => ended, 'ACTIVITY’s context to end');
+    expect(feedEnded).toBe(false);
     expect(s.entry(SONG).event.id).toBe(song.id);
+    s.closeFeed();
+    await following;
   });
 
   it('replies in a comment card’s thread, and says in one line when signing fails', async () => {
