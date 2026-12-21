@@ -10,13 +10,18 @@
   import { GLYPH } from '../nostr/states.ts';
   import { estimateOf, roughDuration, selectionOf, treeEstimate } from '../nostr/selection.ts';
   import StateGlyph from './StateGlyph.svelte';
+  import PublishAudio from './PublishAudio.svelte';
+  import { releaseAudio } from '../nostr/release-audio.svelte.ts';
 
   let box = $state<HTMLDivElement>();
   $effect(() => { if (box) untrack(() => box!.focus()); });
 
   const mine = $derived(publishing.scope === 'mine');
   const plan = $derived(mine ? publishing.minePlan : publishing.plan);
-  const items = $derived(plan ? [...(plan.song ? [plan.song] : []), ...plan.items.filter(i => i !== plan.song)] : []);
+  const items = $derived(plan ? [...(plan.song ? [plan.song] : []), ...plan.items.filter(i => i !== plan.song && i.kind !== 'mix' && i.kind !== 'stems')] : []);
+  const audioRows = $derived(!mine && plan?.song && publishing.visibility !== 'unlisted' && releaseAudio.renderer ? plan.items.filter(i => i.kind === 'mix' || i.kind === 'stems') : null);
+  const rendering = $derived(releaseAudio.progress);
+  const toRender = $derived((audioRows ?? []).filter(i => i.send && !i.files.length && sel.ticked.has(i.key)).map(i => i.kind === 'mix' ? 'the mix' : `${releaseAudio.stemTracks.length} stems`));
   const song = $derived(plan?.song);
 
   let targets = $state<{ relays: string[]; servers: string[] } | null>(null);
@@ -60,7 +65,8 @@
   const CHANGE: Partial<Record<PlanItem['state'], string>> = { draft: 'new', modified: 'changed since you published', published: 'nothing to send', partial: 'retry the missing targets',
     failed: 'send again', queued: 'in the queue', sending: 'sending now', 'needs-signature': 'waiting for your signature', 'built-in': 'named by id', 'from-others': 'named by its address' };
   const tone = (i: PlanItem) => i.state === 'modified' ? 'var(--orange)' : i.state === 'partial' ? 'var(--yellow)' : i.state === 'failed' ? 'var(--pink)' : i.state === 'draft' ? 'var(--text)' : 'var(--muted)';
-  const KIND: Record<number, string> = { 35129: 'MODULE', 33570: 'LISTING', 33571: 'PRESET', 33572: 'SONG', 33574: 'CLIP', 33575: 'SAMPLE' };
+  const KIND: Record<number, string> = { 35129: 'MODULE', 33570: 'LISTING', 33571: 'PRESET', 33572: 'SONG', 33573: 'STEMS', 33574: 'CLIP', 33575: 'SAMPLE', 36787: 'MIX', 34139: 'SINGLE' };
+  const changeOf = (i: PlanItem) => CHANGE[i.state] ?? GLYPH[i.state].label;
 
   function onkey(e: KeyboardEvent) {
     e.stopPropagation();
@@ -119,6 +125,7 @@
             <span class="dim">{i.files.length ? size(i.bytes) : i.send ? 'inline' : ''}</span>
           </div>
         {/each}
+        {#if audioRows}<PublishAudio items={audioRows} change={changeOf} {tone} />{/if}
       </div>
       {#if publishing.missing.length}<div class="note warn" data-nostr-publish-missing>Not in this browser any more, so not sent: {publishing.missing.join(', ')}</div>{/if}
       {#if unlisted}
@@ -142,9 +149,11 @@
     </div>
     {:else}
     <div class="plan" data-nostr-publish-plan>
+      {#if toRender.length}<div class="step" data-nostr-plan-step="render"><span class="n">▸</span><span><b>Render {toRender.join(' and ')}</b><span class="dim">one pass, like EXPORT · no playback meanwhile</span></span></div>{/if}
       {#if est.files}<div class="step" data-nostr-plan-step="upload"><span class="n">1</span><span><b>Upload {plural(est.files, 'file')}</b><span class="dim">{size(est.bytes)} · {shown ? plural(shown.servers.length, 'server') : 'your servers'} each</span></span><span class="v" title="at an assumed {size(2e6)}/s">{roughDuration(est.uploadSeconds)}</span></div>{/if}
-      {#if est.partEvents}<div class="step" data-nostr-plan-step="parts"><span class="n">{est.files ? 2 : 1}</span><span><b>Publish the parts</b><span class="dim">{plural(est.items - (est.song ? 1 : 0), 'item')}</span></span><span class="v">{plural(est.partEvents, 'event')}</span></div>{/if}
-      {#if est.song}<div class="step" data-nostr-plan-step="song"><span class="n">{1 + (est.files ? 1 : 0) + (est.partEvents ? 1 : 0)}</span><span><b>Publish the song last</b><span class="dim">so it never names a part that isn’t out</span></span><span class="v">{plural(est.songEvents, 'event')}</span></div>{/if}
+      {#if est.partEvents}<div class="step" data-nostr-plan-step="parts"><span class="n">{est.files ? 2 : 1}</span><span><b>Publish the parts</b><span class="dim">{plural(est.items - (est.song ? 1 : 0) - est.releases, 'item')}</span></span><span class="v">{plural(est.partEvents, 'event')}</span></div>{/if}
+      {#if est.song}<div class="step" data-nostr-plan-step="song"><span class="n">{1 + (est.files ? 1 : 0) + (est.partEvents ? 1 : 0)}</span><span><b>{est.releaseEvents ? 'Publish the song' : 'Publish the song last'}</b><span class="dim">so it never names a part that isn’t out</span></span><span class="v">{plural(est.songEvents, 'event')}</span></div>{/if}
+      {#if est.releaseEvents}<div class="step" data-nostr-plan-step="release"><span class="n">{1 + (est.files ? 1 : 0) + (est.partEvents ? 1 : 0) + (est.song ? 1 : 0)}</span><span><b>Then the mix and stems</b><span class="dim">they link to the song</span></span><span class="v">{plural(est.releaseEvents, 'event')}</span></div>{/if}
       {#if !est.items}<div class="step"><span class="n">·</span><span class="dim">{plan?.totals.items ? 'Nothing ticked.' : 'Nothing to send: everything here is out.'}</span></div>{/if}
     </div>
     {#if tree.twice.files && est.song}<p class="txt" data-nostr-twice>{plural(tree.twice.files, 'long file')} ({size(tree.twice.bytes)}) go{tree.twice.files === 1 ? 'es' : ''} up twice: in parts, so a stopped transfer can continue, and whole, for apps that don’t read parts.</p>{/if}
@@ -159,7 +168,7 @@
     </div>
     <span class="dim small">Your outbox relays and Blossom list; change them under RELAYS &amp; SERVERS in your account.</span>
     <div class="acts">
-      <button class="go big" disabled={busy || publishing.status !== 'ready' || !est.items} onclick={go} data-nostr-publish>{publishing.preparing ? (unlisted ? 'ENCRYPTING…' : 'PREPARING…') : unlisted ? 'PUBLISH UNLISTED' : `PUBLISH ${plural(est.items, 'ITEM').toUpperCase()}`}</button>
+      <button class="go big" disabled={busy || publishing.status !== 'ready' || !est.items} onclick={go} data-nostr-publish>{rendering ? (rendering.stage === 'rendering' ? `RENDERING ${Math.round(rendering.value * 100)}%` : 'ENCODING…') : publishing.preparing ? (unlisted ? 'ENCRYPTING…' : 'PREPARING…') : unlisted ? 'PUBLISH UNLISTED' : `PUBLISH ${plural(est.items, 'ITEM').toUpperCase()}`}</button>
       <div class="two">
         <button class="btn" disabled={busy || publishing.status !== 'ready'} onclick={dry} data-nostr-dry-run>DRY RUN</button>
         <button class="btn" onclick={() => publishing.closePublish()} data-nostr-cancel>CANCEL</button>

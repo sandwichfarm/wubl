@@ -22,6 +22,7 @@ import { formatRate } from './store.ts';
 import type { SelectableItem } from './selection.ts';
 import { openId } from '../library.ts';
 import type { BlobStore, Visibility } from './trees.ts';
+import { releaseAudio } from './release-audio.svelte.ts';
 
 export interface PublishingContext {
   /** The open project (reactive read: the session re-plans when it changes). */
@@ -53,6 +54,7 @@ type Heavy = {
   projectAssets: typeof import('./assets.ts').projectAssets;
   orderAssets: typeof import('./assets.ts').orderAssets;
   trees: typeof import('./trees.ts');
+  release: typeof import('./release-plan.ts');
   /** Encrypted parts and manifests waiting to be uploaded. */
   staged: BlobStore;
   targets(): { relays: string[]; servers: string[] };
@@ -185,9 +187,9 @@ class Publishing {
     const gen = ++this.gen;
     this.owner = pubkey; this.status = 'starting'; this.error = null;
     try {
-      const [{ PublishQueue }, { Ledger }, { sessionBlossom }, pa, assets, trees, client, settings] = await Promise.all([
+      const [{ PublishQueue }, { Ledger }, { sessionBlossom }, pa, assets, trees, client, settings, release] = await Promise.all([
         import('./queue.ts'), import('./ledger.ts'), import('./social-client.ts'), import('./project-assets.ts'), import('./assets.ts'), import('./trees.ts'),
-        nostrSocial(), nostrSettings()]);
+        nostrSocial(), nostrSettings(), import('./release-plan.ts')]);
       if (gen !== this.gen) return;
       if (!client) throw new Error('No nostr client');
       const storage = pa.idbNostrKV();
@@ -214,7 +216,8 @@ class Publishing {
         loadFile: (sha, from) => this.loadFile(sha, from),
       });
       const staged = trees.idbBlobs();
-      this.heavy = { trees, staged, queue, ledger, targets, projectInput: pa.projectInput, libraryInput: pa.libraryInput, projectAssets: assets.projectAssets, orderAssets: assets.orderAssets };
+      this.heavy = { trees, release, staged, queue, ledger, targets, projectInput: pa.projectInput, libraryInput: pa.libraryInput, projectAssets: assets.projectAssets, orderAssets: assets.orderAssets };
+      releaseAudio.onChange = () => this.arrange();
       this.stops.push(queue.subscribe(s => { this.queue = s; this.replan(); void this.sweep(); }), ledger.subscribe(s => { this.ledger = s; this.replan(); }));
       const review = queue.review(this.uiReview);
       setReview((request, signal) => {
@@ -311,11 +314,13 @@ class Publishing {
     if (!h || !id) return;
     const key = assetKey.song(id), open = this.ledger[key], secret = this.ledger[h.trees.unlistedKey(key)];
     this.visibility = this.chosen.get(id) ?? (secret && (!open || secret.publishedAt > open.publishedAt) ? 'unlisted' : 'public');
-    this.assets = h.trees.arrange(this.all, this.visibility);
+    releaseAudio.open(id);
+    this.assets = h.release.planAudio(releaseAudio, h.trees.arrange(this.all, this.visibility), this.who(h));
     this.dry = null;
     this.plan = planOf(this.assets, this.ledger, this.queue);
   }
 
+  private who(h: Heavy) { return { artist: account.profile.name || (account.npub ? account.npub.slice(0, 12) + '…' : 'wubl'), servers: () => h.targets().servers }; }
   private replan() {
     if (this.assets.length) this.plan = planOf(this.assets, this.ledger, this.queue);
     if (this.mineAssets.length) this.minePlan = planOf(this.mineAssets, this.ledger, this.queue);
@@ -418,7 +423,8 @@ class Publishing {
       : !keys || hasSong ? name : `${name} · ${assets.length} part${assets.length === 1 ? '' : 's'}`;
     this.preparing = true; this.error = null;
     try {
-      const job = await h.queue.enqueue({ title, projectKey: songKey, assets: await h.trees.withTrees(assets.filter(a => wouldSend(a, this.ledger)), h.staged) });
+      const ready = await h.release.prepareAudio(releaseAudio, { pool, chosen: assets.filter(a => wouldSend(a, this.ledger)), ledger: this.ledger, store: h.staged, who: this.who(h) });
+      const job = await h.queue.enqueue({ title, projectKey: songKey, assets: await h.trees.withTrees(ready, h.staged) });
       this.progressJobId = job.id;
       return job;
     } catch (e) {

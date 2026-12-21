@@ -8,7 +8,7 @@ export * from './resolution.ts';
 export * from './formats.ts';
 export { type Link, type Details, type Marker, type Split } from './metadata.ts';
 export { item, supportedImplementations, type ItemInput, type Implementation, type Role } from './items.ts';
-export { track, album, tagManifest, availability, blossomServers, type Availability, type AlbumInput, type TrackInput, type Rendition } from './releases.ts';
+export { track, album, audioFormat, tagManifest, availability, blossomServers, type Availability, type AlbumInput, type TrackInput, type Rendition } from './releases.ts';
 export { relayList, relaySet, follows, torrentIndex, uploadPermit, type TorrentIndex, type RelayList } from './directory.ts';
 export * from './queries.ts';
 export * from './naming.ts';

@@ -53,6 +53,7 @@
   import { discoverUi, toggleDiscover } from '../nostr/discover.svelte.ts';
   import { openLink } from '../nostr/open-link.svelte.ts';
   import { initPublishing, publishing } from '../nostr/publishing.svelte.ts';
+  import { connectPublishRender } from '../publish-render.ts';
   import { openSettings, settings, settingsRev } from '../settings/live.svelte.ts';
   import { setShellHooks } from '../settings/bind.ts';
   import { hasValue } from '../settings/types.ts';
@@ -64,6 +65,7 @@
   $effect(() => { if (sampleInput) registerPicker(sampleInput); });
   // Publishing: starts with a signed-in account; prompts turn into a toast while the transport plays or records.
   $effect(() => initPublishing({ project: () => store.project, busy: () => store.playing || store.openTakes.length > 0 }));
+  $effect(() => connectPublishRender(store));
   // Headless header checks only: a `--mode e2e` build can fake a signed-in account (a production build drops this).
   if (import.meta.env.MODE === 'e2e') void import('./e2e-hooks.ts').then((m) => m.install());
   // An unlisted song's link: out of the address bar first (it holds the key), then opened.

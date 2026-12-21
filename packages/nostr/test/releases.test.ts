@@ -123,3 +123,29 @@ it('reads repository metadata, patches and profile fields as inert values', () =
   expect(parseEvent(alice.sign(profile)).data).toMatchObject({ name: 'Keys', picture: undefined, about: undefined });
   expect(() => parseEvent(alice.sign(unsigned(alice.pk, 65535, [])))).toThrow('Unsupported');
 });
+
+/** Tags every track in a December 2026 sample of 100 tracks by the largest nostr music store carried, and the arity it wrote them with. */
+const STORE_TRACK = { d: 2, title: 2, artist: 2, url: 2, audio: 3, duration: 2, t: 2, alt: 2, image: 2, album: 2, released: 2, format: 2, access_mode: 2, a: 2, client: 2 };
+const STORE_ALBUM = { d: 2, title: 2, t: 2, alt: 2, artist: 2, a: 2, released: 2, published_at: 2, image: 2, total_tracks: 2, release_type: 2, description: 2, client: 2 };
+
+it('writes a single the way music stores write theirs, and names every encoding as a filterable facet', () => {
+  const single = 'night-bus-single', coord = '34139:' + alice.pk + ':' + single;
+  const t = track(alice.pk, { ...input, access_mode: 'free', client: 'wubl', image: { url: 'https://blobs.example/' + flac + '.png', x: flac },
+    links: [...input.links!, { target: coord }] });
+  for (const [name, arity] of Object.entries(STORE_TRACK)) expect(t.tags.some(x => x[0] === name && x.length >= arity), name).toBe(true);
+  expect(t.tags).toEqual(expect.arrayContaining([['audio', input.audio.url, 'audio/mpeg'], ['audio', input.renditions![0]!.url, 'audio/flac'],
+    ['l', 'format:mp3', 'wubl'], ['l', 'format:flac', 'wubl'], ['access_mode', 'free']]));
+  expect(parseEvent(alice.sign(t)).data).toMatchObject({ formats: ['mp3', 'flac'], accessMode: 'free' });
+  const lp = album(alice.pk, { d: single, title: 'Home', tracks: ['36787:' + alice.pk + ':home'], artist: 'K', released: '2026-12-16',
+    releaseType: 'single', publishedAt: 1797379200, description: 'One song.', client: 'wubl', image: { url: 'https://blobs.example/c.png' } });
+  for (const [name, arity] of Object.entries(STORE_ALBUM)) expect(lp.tags.some(x => x[0] === name && x.length >= arity), name).toBe(true);
+  expect(lp.tags).toContainEqual(['alt', 'Album: Home by K']);
+  const dropped = alice.sign({ ...t, tags: t.tags.filter(x => x[1] !== 'format:flac') });
+  expect(() => parseEvent(dropped)).toThrow('format');
+});
+
+it('names encodings by their usual short name', async () => {
+  const { audioFormat } = await import('../src/index.ts');
+  expect(['audio/mpeg', 'audio/wav', 'audio/x-wav', 'audio/flac', 'audio/ogg', 'audio/mp4', 'audio/aiff', 'audio/opus'].map(audioFormat))
+    .toEqual(['mp3', 'wav', 'wav', 'flac', 'ogg', 'm4a', 'aiff', 'opus']);
+});
