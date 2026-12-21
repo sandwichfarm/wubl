@@ -64,6 +64,25 @@ At 16 modules the governor reduced the horizon from 40 to 20 ms on every host in
 
 Values are medians, except the highest horizon across all three trials. One full core is 100%. The desktop governor temporarily raised the horizon to 50 ms in two 32-module trials. Those runs cannot support a claim of clean playback at a 40 ms ceiling. At 32 modules the candidate finished at 40, 20 and 40 ms in the headless shell, 30, 20 and 20 ms in Chromium and 40, 40 and 30 ms on desktop.
 
+## Live notes through Poly and Saturate
+
+The [two-module test](../../../tests/bench/sweep/sink.mjs) opens a different project, starts playback and sends 12 live notes per trial through Poly and Saturate. A tap after the effect locates the first signal. The browser uses its audio clock. Desktop interpolates from the last native mixer report, accounting for the reported buffer. Timing includes scheduling, in-app transport and processing. It excludes physical input, speakers and acoustic propagation.
+
+The tables pool 36 notes per cell from three matched trials on the same host. Main precedes the arrow and [4079d8d](https://github.com/sandwichfarm/wubl/commit/4079d8de872c28fd04eec972f9963274429536a6) follows it. The browser output column uses `getOutputTimestamp()` to estimate presentation on the muted output. It includes a further delay of roughly 50 ms on this system. The desktop driver was simulated. The locked results vary by a few milliseconds in either direction.
+
+### After 14 seconds
+
+| Host | Horizon | Median to mixer, ms | p95 to mixer, ms | Median to web output, ms |
+|---|---|---:|---:|---:|
+| Headless | Locked 40 | 51.1 → 52.5 | 56.5 → 59.1 | 100.7 → 101.9 |
+| Headless | Adaptive | 51.1 → 35.1 | 59.1 → 53.8 | 101.2 → 83.8 |
+| Chromium | Locked 40 | 52.5 → 49.8 | 59.1 → 56.5 | 103.2 → 100.1 |
+| Chromium | Adaptive | 51.1 → 33.8 | 56.5 → 53.8 | 101.8 → 84.3 |
+| Desktop | Locked 40 | 51.6 → 51.4 | 56.4 → 56.3 | — |
+| Desktop | Adaptive | 51.0 → 52.5 | 56.5 → 56.3 | — |
+
+In each browser, two of the three adaptive trials reached 20 ms before the first note. The other stayed at 40 ms. Desktop stayed at 40 ms in all three trials. The [36 recordings](runs/onset.jsonl.gz) had no XRUNs or lost blocks. All 29,010 module replies arrived. All first-note PCM checks and 72 offline WAVs matched. See the [reproduction commands](method.md#matched-editor-and-onset-trials) and [project replacement test](#changing-songs-while-stopped) for a later fix to the recovery delay.
+
 ## Interrupting the renderer
 
 These are deliberate interruptions in separate playback periods. Counts are median starved track quanta after one pause in each trial. The first three columns keep the manual 40 ms lock. The adaptive test reports its horizon after 500 ms of recovery. The recovery path can skip work after a long interruption. These numbers characterize a failure and cannot establish clean capacity.
