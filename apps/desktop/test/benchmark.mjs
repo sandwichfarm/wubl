@@ -256,34 +256,47 @@ async function openBenchmark({base,packageFor}, mode) {
   finally { if(previous === undefined) delete process.env.WUBL_BENCH_DIR; else process.env.WUBL_BENCH_DIR=previous; }
 }
 
+function counterChange(start,end) {
+  return Number.isFinite(start) && Number.isFinite(end) ? end-start : null;
+}
+
+function recordDenseCpu(dense,before,after) {
+  if (!before || !after) return;
+  const pids=Object.keys(before.processes);
+  dense.cpuComplete=pids.length>0 && pids.length===Object.keys(after.processes).length &&
+    Number.isFinite(before.now) && Number.isFinite(after.now) && after.now>before.now &&
+    pids.every(pid=>Object.hasOwn(after.processes,pid) && Number.isFinite(before.processes[pid]) &&
+      Number.isFinite(after.processes[pid]) && after.processes[pid]>=before.processes[pid]);
+  dense.cpuPct=dense.cpuComplete
+    ? Object.keys(after.processes).reduce((sum,pid)=>sum+after.processes[pid]-before.processes[pid],0)*100000/(after.now-before.now)
+    : null;
+  dense.rssMiB=after.rss;
+}
+
 function assessDense({dense,startup,before,after,mode,partial}) {
-    const startupEnd=dense.startupEnd;
-    const startupXruns=Number.isFinite(startupEnd.xruns)&&Number.isFinite(startup.xruns) ? startupEnd.xruns-startup.xruns : null;
-    const startupLost=Number.isFinite(startup.lost)&&Number.isFinite(startupEnd.lost) ? startupEnd.lost-startup.lost : null;
-    const startupNative=startup.native&&startupEnd.native ? Object.fromEntries(['callbacks','late','dropped','lost'].map(k=>[k,Number.isFinite(startup.native[k])&&Number.isFinite(startupEnd.native[k]) ? startupEnd.native[k]-startup.native[k] : null])) : null;
-    if(before&&after) {
-      const a=Object.keys(before.processes), b=Object.keys(after.processes);
-      dense.cpuComplete=a.length>0 && a.length===b.length && Number.isFinite(before.now) && Number.isFinite(after.now) && after.now>before.now &&
-        a.every(pid=>Object.hasOwn(after.processes,pid) && Number.isFinite(before.processes[pid]) && Number.isFinite(after.processes[pid]) && after.processes[pid]>=before.processes[pid]);
-      dense.cpuPct=dense.cpuComplete ? b.reduce((sum,pid)=>sum+after.processes[pid]-before.processes[pid],0)*100000/(after.now-before.now) : null;
-      dense.rssMiB=after.rss;
-    }
-    dense.startupXruns=startupXruns; dense.startupLost=startupLost; dense.startupSkipped=startupEnd.skipped; dense.startupNative=startupNative;
-    partial.dense=dense;
-    if (dense.native && dense.nativeTiming?.steady?.maxMicros) {
-      dense.native.workMicros=dense.nativeTiming.steady.maxMicros;
-      dense.native.sampleMeaning='maxMicros is an interval maximum collected from each delivered native meter';
-    }
-    assert.ok(dense.adaptiveQuality !== true && !(dense.reduced > 0),'Adaptive quality changed the workload');
-    assert.ok(dense.peak>0.001 && dense.streaming===16 && dense.reply.n>1700 && dense.events>500,JSON.stringify(dense));
-    assert.ok(dense.expectedReplies >= 0.96*20*48000/512 && dense.moduleSends===dense.expectedReplies*16,'Dense workload did not schedule all modules');
-    assert.ok(openCounters(dense.clockProof,'startup','steady','drain'),'Mixer quiet window overlapped dense playback');
-    assert.ok(validClockProof(dense.clockProof,mode.startsWith('desktop'),40),'Observed audio targets did not match the horizon lock');
-    assert.equal(dense.horizon,40,'Horizon lock changed during dense playback');
-    dense.clean = playbackClean(dense,mode.startsWith('desktop'),partial.config);
-    const startStatus=startupClean(dense,mode.startsWith('desktop'));
-    dense.cleanFromStart = dense.clean === false || startStatus === false ? false
-      : dense.clean === null || startStatus === null ? null : true;
+  const end=dense.startupEnd;
+  recordDenseCpu(dense,before,after);
+  dense.startupXruns=counterChange(startup.xruns,end.xruns);
+  dense.startupLost=counterChange(startup.lost,end.lost);
+  dense.startupSkipped=end.skipped;
+  dense.startupNative=startup.native && end.native
+    ? Object.fromEntries(['callbacks','late','dropped','lost'].map(k=>[k,counterChange(startup.native[k],end.native[k])]))
+    : null;
+  partial.dense=dense;
+  if (dense.native && dense.nativeTiming?.steady?.maxMicros) {
+    dense.native.workMicros=dense.nativeTiming.steady.maxMicros;
+    dense.native.sampleMeaning='maxMicros is an interval maximum collected from each delivered native meter';
+  }
+  assert.ok(dense.adaptiveQuality !== true && !(dense.reduced > 0),'Adaptive quality changed the workload');
+  assert.ok(dense.peak>0.001 && dense.streaming===16 && dense.reply.n>1700 && dense.events>500,JSON.stringify(dense));
+  assert.ok(dense.expectedReplies >= 0.96*20*48000/512 && dense.moduleSends===dense.expectedReplies*16,'Dense workload did not schedule all modules');
+  assert.ok(openCounters(dense.clockProof,'startup','steady','drain'),'Mixer quiet window overlapped dense playback');
+  assert.ok(validClockProof(dense.clockProof,mode.startsWith('desktop'),40),'Observed audio targets did not match the horizon lock');
+  assert.equal(dense.horizon,40,'Horizon lock changed during dense playback');
+  dense.clean = playbackClean(dense,mode.startsWith('desktop'),partial.config);
+  const startStatus=startupClean(dense,mode.startsWith('desktop'));
+  dense.cleanFromStart = dense.clean === false || startStatus === false ? false
+    : dense.clean === null || startStatus === null ? null : true;
 }
 
 async function trial(context,mode,round) {
