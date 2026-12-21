@@ -39,3 +39,18 @@ The [isolated #572 build](../../../tests/bench/sweep/repro-572.md) can resolve a
 | Desktop | 2 / 3 / 3 | 20.9 / 15.3 / 12.0 | — |
 
 All 524,580 eligible media stages reached the worker. Headless media trial 2 had 1,803 XRUNs and 738 late PCM blocks even though its median across trials was zero. In desktop main trial 3, a 6,060 µs callback exceeded its 2,667 µs budget with zero reported XRUNs. That trial also fails the clean criterion. Neither failure proves a limit in a single runtime worker.
+
+## Desktop CPU after switching projects
+
+One renderer exited after the song changed in each of [18 additional desktop trials](runs/desktop-route-cpu.jsonl.gz). The full process CPU interval is incomplete. For trials 4–6 we selected a second interval in advance with `WORKLOAD_CPU_AFTER=15`. Its start and end samples covered the same six processes in all 18 observations. The medians below cover the last seven seconds of each 22-second run. The busiest renderer column is process CPU, including the other threads in that renderer.
+
+| Packages | Route | Process CPU | Busiest renderer ms/s | Clean from Play | Total XRUNs |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Released | Main branch | 91.9% | 487 | 0/3 | 8,264 |
+| Released | Playback build | 76.0% | 356 | 3/3 | 0 |
+| Released | Sink worker | 82.7% | 417 | 2/3 | 0 |
+| Pinned #572 | Main-thread runtime | 78.3% | 364 | 3/3 | 0 |
+| Pinned #572 | Runtime worker | 80.3% | 383 | 3/3 | 0 |
+| Pinned #572 | Runtime worker with attached sink | 81.5% | 401 | 3/3 | 0 |
+
+Playback checks cover the whole run, including startup and drain. Every one of 1,200,032 module requests received a reply. The main branch delivered 526 late PCM blocks. The sink worker missed one native callback budget in trial 6. The maximum reached 3,371 µs against a 2,667 µs budget, with p99 at 53 µs across reported window maxima. That trial fails even with no mixer XRUNs. All 36 WAVs matched.
