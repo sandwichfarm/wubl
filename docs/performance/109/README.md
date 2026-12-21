@@ -8,7 +8,7 @@ The [main build](https://github.com/sandwichfarm/wubl/commit/9442e803b1b7b071d1c
 
 At the original 32-track limit, the song reaches 64 modules by duplicating the eight-track arrangement four times in total. Four compressors and four Saturate inserts bring it to 72. At the current 64-track limit, the same count uses 36 instrument tracks and a different set of inserts. Keep the two layouts separate.
 
-The [six observations](runs/historical-72.jsonl.gz) compare the same 32-track song in the Chromium headless shell, at normal speed and a locked 40 ms horizon. Every run had 1,552 note-ons during the measurement, nonzero signal on all tracks, 72 streaming devices and full quality. All 609,336 requested replies arrived. Late replies can still cause a dropout. Both arms used the original builds in the [test method](method.md).
+The [six observations at 72 modules](runs/historical.jsonl.gz) compare the same 32-track song in the Chromium headless shell, at normal speed and a locked 40 ms horizon. Every run had 1,552 note-ons during the measurement, nonzero signal on all tracks, 72 streaming devices and full quality. All 609,336 requested replies arrived. Late replies can still cause a dropout. Both arms used the original builds in the [test method](method.md).
 
 | 15 s after a 2 s startup | Main | Candidate |
 |---|---:|---:|
@@ -28,7 +28,24 @@ The [six observations](runs/historical-72.jsonl.gz) compare the same 32-track so
 | UI timer delay p95 in ms | 2.8 | 2.4 |
 | Animation frame gap p95 in ms | 16.8 | 16.7 |
 
-Timings and memory are medians across the three trials. The sampled page heap rose while total resident memory fell. The run with 10,567 XRUNs on main shows how variable failure can be around this load. This is a tested point, with no inference about counts above 72.
+Timings and memory are medians across the three trials. The sampled page heap rose while total resident memory fell. The run with 10,567 XRUNs on main shows how variable failure can be around this load.
+
+### Limits in the 32-track layout
+
+The [48 observations](runs/historical.jsonl.gz) hold the song at 32 tracks and add inserts in groups of four. Each number below counts successes out of three trials. An incomplete or invalid run earns no success. A single failure at a count disqualifies it from a three-run capacity claim.
+
+| Modules | Clean from Play | Clean in steady playback | Invalid trials |
+|---:|---:|---:|---:|
+| 64 | 2 → 3 | 3 → 3 | 0 → 0 |
+| 68 | 0 → 3 | 3 → 3 | 0 → 0 |
+| 72 | 0 → 3 | 1 → 3 | 0 → 0 |
+| 76 | 0 → 2 | 0 → 2 | 2 → 0 |
+| 80 | 0 → 0 | 0 → 1 | 3 → 1 |
+| 84 | 0 → 1 | 0 → 1 | 3 → 0 |
+| 88 | 0 → 0 | 0 → 0 | 3 → 3 |
+| 96 | 0 → 0 | 0 → 0 | 3 → 3 |
+
+The highest tested count with three clean steady trials rose from **68 to 72**. The candidate also started cleanly in all three trials at 72. Main had a startup miss even at the smallest count in this particular series. A few clean runs above 72 on the candidate do not establish another sustainable point. Where a build fell behind far enough to lose signal or stop a module, the comparison retains the invalid row. The [commands](method.md#commands) select this layout with `TRACK_LIMIT=32`.
 
 ## Packaged desktop at 16 modules
 
