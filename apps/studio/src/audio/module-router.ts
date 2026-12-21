@@ -284,15 +284,21 @@ export abstract class ModuleRouter {
         || inst.info.kind === 'torus' && this.scheduler.recording || inst.quality) return;
     const stages = [inst];
     const events = [notes];
+    let slots: (Pick<DeviceRef, 'ms' | 'mix'> | undefined)[] | undefined;
     for (let i = 0; i < track.effects.length; i++) {
       const fx = track.effects[i]!;
       if (fx.bypass) continue;
       const s = this.sessionAt(job.track, i + 1);
-      if (!s || !this.canRender(s) || s.encoding !== 'f32' || s.quality || slotActive(fx.ms, fx.mix)) return;
+      if (!s || !this.canRender(s) || s.encoding !== 'f32' || s.quality) return;
+      if (slotActive(fx.ms, fx.mix)) {
+        // Delayed dry audio has history in Studio and must remain there.
+        if (s.info.hello?.latency) return;
+        (slots ??= [])[stages.length] = { ms:fx.ms, mix:fx.mix };
+      }
       stages.push(s);
       events.push(job.fxEvents[i] ?? NO_EVENTS);
     }
-    return { stages, events };
+    return { stages, events, slots };
   }
 
   private failSink(track: number, token: number | undefined, failed?: Session) {
@@ -319,11 +325,11 @@ export abstract class ModuleRouter {
     this.lostBlocks++;
   }
 
-  /** Route whole, unshaped chains. A tap, shared input or strip that needs PCM keeps its ordinary owner. */
+  /** Route chains without Studio-owned dry history. */
   protected routeChain(inst: Session, track: Track, job: ChainJob, notes: readonly DeviceEvent[]): boolean {
     const path = this.stagesFor(inst, track, job, notes);
     if (!path) return false;
-    const { stages, events } = path;
+    const { stages, events, slots } = path;
     const direct = job.direct && !this.plan.busy && job.lat.out[job.track] === 0
       && !stripActive(track) && !this.inputTracks.has(job.track);
     let token: number | undefined;
@@ -343,7 +349,7 @@ export abstract class ModuleRouter {
         this.governor.delivered(job.t0);
       }
     };
-    const accepted = this.host.sendChain(stages.map((s, i) => ({ handle: s.handle, events: events[i]! })), {
+    const accepted = this.host.sendChain(stages.map((s, i) => ({ handle: s.handle, events: events[i]!, slot: slots?.[i] })), {
         track: job.track, t0: job.t0, frames: job.frames, playing: job.playing, bpm: job.bpm, direct,
         slowAfterMs: this.mounting.size ? WATCHDOG_MS * 4 : WATCHDOG_MS,
       }, done, openPcm, stage => {

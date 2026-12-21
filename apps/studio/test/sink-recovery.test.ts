@@ -4,7 +4,7 @@ import { Studio } from '../src/audio/studio.ts';
 import { LoadGovernor } from '../src/audio/load.ts';
 
 interface TestSession {
-  info: { instanceId: string; track: number; slot: number; status: string; kind: string; hello: null };
+  info: { instanceId: string; track: number; slot: number; status: string; kind: string; hello: { latency?: number; sidechain?: boolean } | null };
   encoding: 'f32'; ready: boolean; outstanding: number; sinkOutstanding?: number;
   lastReply: number; blocks: number; lastBlockAt: number; msAvg: number; msPeak: number;
   slowSince: number | null; handle: { instanceId: string };
@@ -22,7 +22,7 @@ interface StudioHarness {
   plan: { busy: boolean }; inputTracks: Set<number>; directOwners: Map<number, unknown>; mounting: Map<string, unknown>;
   routedFailures: number; lostBlocks: number;
   onBlock: (session: TestSession, message: Record<string, unknown>) => void;
-  routeChain: (session: TestSession, track: { effects: { id: string; kind: string; bypass?: boolean }[] }, job: TestJob, notes: readonly unknown[]) => boolean;
+  routeChain: (session: TestSession, track: { effects: { id: string; kind: string; bypass?: boolean; ms?: 'mid' | 'side'; mix?: number }[] }, job: TestJob, notes: readonly unknown[]) => boolean;
   start: () => Promise<void>; recalibrate: () => void; horizonLock: number | null; readonly performanceReport: { calibration: string };
 }
 
@@ -53,6 +53,43 @@ it('does not credit stale or duplicate blocks toward a later outstanding render'
   expect(s.outstanding).toBe(1);
   expect(s.blocks).toBe(1);
   expect(studio.chainDone).toHaveBeenCalledOnce();
+});
+
+it('routes zero-latency shaped inserts with their own events and skips bypassed slots', () => {
+  const studio: StudioHarness = Object.create(Studio.prototype);
+  const inst = session('instrument', 0), first = session('first', 1), last = session('last', 3);
+  const send = vi.fn((..._args: unknown[]) => true);
+  studio.host = { sendChain: send };
+  studio.sessionAt = (_track, slot) => slot === 1 ? first : slot === 3 ? last : undefined;
+  studio.canRender = () => true; studio.drainMixerRoute = vi.fn();
+  studio.levelTaps = new Set(); studio.plan = { busy:false }; studio.inputTracks = new Set();
+  studio.mounting = new Map(); studio.incCount = 0;
+  const track = { effects:[{id:'first',kind:'first',ms:'mid' as const,mix:0.4},
+    {id:'bypass',kind:'bypass',bypass:true}, {id:'last',kind:'last',ms:'side' as const}] };
+  const event = { type:'param', id:'gain', value:0.5 };
+  const job = {track:0,t0:512,frames:512,bpm:120,playing:true,direct:false,fxEvents:[[event],[],[]],lat:{out:[0]}};
+  expect(studio.routeChain(inst, track, job, [])).toBe(true);
+  expect(send.mock.calls[0]?.[0]).toEqual([
+    {handle:inst.handle,events:[]}, {handle:first.handle,events:[event],slot:{ms:'mid',mix:0.4}},
+    {handle:last.handle,events:[],slot:{ms:'side',mix:undefined}},
+  ]);
+});
+
+it('keeps shaped delayed dry and other unsafe chains in Studio', () => {
+  const studio: StudioHarness = Object.create(Studio.prototype);
+  const inst = session('instrument', 0), fx = session('effect', 1);
+  const send = vi.fn((..._args: unknown[]) => true);
+  studio.host = {sendChain:send}; studio.sessionAt = () => fx; studio.canRender = () => true;
+  studio.levelTaps = new Set();
+  const track = {effects:[{id:'effect',kind:'effect',mix:0.5}]};
+  const job = {track:0,t0:512,frames:512,bpm:120,playing:true,direct:false,fxEvents:[[]],lat:{out:[0]}};
+  fx.info.hello = {latency:128};
+  expect(studio.routeChain(inst,track,job,[])).toBe(false);
+  fx.info.hello = null; inst.info.hello = {sidechain:true};
+  expect(studio.routeChain(inst,track,job,[])).toBe(false);
+  inst.info.hello = null; studio.levelTaps.add({});
+  expect(studio.routeChain(inst,track,job,[])).toBe(false);
+  expect(send).not.toHaveBeenCalled();
 });
 
 it('reapplies a saved horizon lock after the native mixer starts', async () => {
