@@ -318,6 +318,19 @@ The PCM test uses a local MessageChannel to isolate sending and validation. It r
 
 `bench:sink` exercises Poly → fx-saturate with `MODE=control|sink` and `TARGET=web|desktop`. It captures a stereo reference, live timing, routing, recovery and two offline renders. The fault probe holds one live note, terminates the worker, then measures mixer output in 256-frame bins. It records both the longest and total quiet time. A nonzero gap always counts as an interruption, even within the configurable recovery limit. The later attack is a separate test.
 
+For a zero-latency Filter slot on Poly, supply `SLOT=stereo`, `mid`, `side` or `dry`. The first three use a 60% insert blend. Dry uses 0% and still requires the effect to process every block. Each run measures routing, and the worker run also checks fault recovery. Compare the `sample` array and offline hashes for each pair.
+
+```sh
+for slot in stereo mid side dry; do
+  for route in control sink; do
+    DIST="$b" MODE="$route" SLOT="$slot" WARMUP_MS=2000 PROBES=4 TRIALS=1 \
+      OUT=test-results/sweep/slots.jsonl pnpm bench:sink
+  done
+done
+```
+
+For a denser load, set `LAYOUT=blend` on the routing sweep. This alternates stereo, mid and side slots on the same four-note pattern and requires a signal from every track. A worker run reports a failure if it forwards a stage to Studio instead of advancing the chain on the worker.
+
 To measure steady live latency, run both builds with `MODE=control HORIZON=adaptive WARMUP_MS=14000`. Repeat with `HORIZON=lock` at the same warmup. The reported horizon is recorded per note. The onset is the first non-silent stereo frame at the track tap. That is an estimate on the engine clock, before the physical output path.
 
 To interrupt a key transition itself, use a fresh candidate session for each event. The harness terminates the worker immediately before it can forward that event. A pass requires the same device instances to resume, a counted lost block, the expected held or silent signal, and a working subsequent release and retrigger.

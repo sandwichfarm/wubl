@@ -15,6 +15,9 @@ import { installNativeTiming, nativeTimingStatus } from './native-timing.mjs';
 import { recover, recoverKey } from './sink-recovery.mjs';
 import { launchBenchmark as desktop, exportScene } from '../../../apps/desktop/test/session.mjs';
 
+// A filter has zero declared delay. Shaped Saturate would need Studio's dry history.
+const variant = process.env.SLOT;
+if (variant !== undefined && !['stereo','mid','side','dry'].includes(variant)) throw Error('Unsupported SLOT');
 if (legacyPrototype(process.env)) throw Error('Prototype DSP settings are unsupported in production benchmarks');
 const target = process.env.TARGET ?? 'web';
 const horizon = process.env.HORIZON ?? 'lock';
@@ -40,7 +43,7 @@ async function setup(page, row) {
   await ready(page, 16);
   const replace = process.env.REPLACE_PENDING === '1';
   if (replace) await page.evaluate(armReplacement);
-  await page.evaluate(async () => {
+  await page.evaluate(async (variant) => {
     const s = window.__wubl, p = s.project;
     if (window.__awaitReplacementBlock) await window.__awaitReplacementBlock();
     s.replaceProject({
@@ -48,13 +51,16 @@ async function setup(page, row) {
       tracks: [{ ...p.tracks[0], id: 'ref', name: 'REFERENCE', slots: p.tracks[0].slots.map(() => null),
         volume: 0, pan: 0, mute: false, solo: false, sends: [],
         instrument: { id: 'ref-poly', kind: 'poly', params: { atk: 1, rel: 10, noise: 0 } },
-        effects: [{ id: 'ref-fx', kind: 'fx-saturate', params: { drive: 8, mix: 75 } }],
+        effects: [variant
+          ? { id:'ref-fx', kind:'fx-filter', params:{ drive:24, cutoff:960, mix:100 }, mix:variant==='dry' ? 0 : .6,
+              ms:['mid','side'].includes(variant) ? variant : undefined }
+          : { id:'ref-fx', kind:'fx-saturate', params:{ drive:8, mix:75 } }],
       }],
     });
     s.track = 0;
     s.createClip(0, 1, 1);
     s.setClipNotes(0, 1, () => [48,55,60,63].map((pitch,i) => ({ tick: i * 120, dur: 1440, pitch, vel: 0.8 })));
-  });
+  },row.variant);
   await ready(page, 2);
   await awaitOpenCounters(page);
   await page.evaluate(installClockProof,lock);
@@ -210,7 +216,7 @@ async function failureEvidence(page) {
 
 for (let trial = 1; trial <= trials; trial++) {
   let session, sessionStatus;
-  const row = { target, channel:target === 'desktop' ? 'electron-native' : process.env.CHANNEL ?? 'headless-shell',
+  const row = { variant, target, channel:target === 'desktop' ? 'electron-native' : process.env.CHANNEL ?? 'headless-shell',
     mode, fault, horizon, warmup, arm:process.env.ARM ?? mode, trial:Number(process.env.TRIAL_START ?? 1)+trial-1, at:new Date().toISOString(), ...artifacts(process.env.DIST) };
   try {
     if (target === 'desktop') {
@@ -238,7 +244,8 @@ for (let trial = 1; trial <= trials; trial++) {
     assert.ok(row.devices.every(d=>d.blocks > 0 && d.status==='streaming' && d.surface==='allow-scripts'));
     assert.equal(row.xruns,0,'Missed audio deadline before failure injection');
     assert.equal(row.lost,0,'Lost PCM before failure injection');
-    assert.equal(row.devices.find(d=>d.kind==='fx-saturate')?.latency,21);
+    const effect = variant ? 'fx-filter' : 'fx-saturate';
+    assert.equal(row.devices.find(d=>d.kind===effect)?.latency,variant ? 0 : 21);
     assert.ok(row.results.every(r=>r.onset !== null) && Number.isFinite(row.peak) && row.peak>.01, 'Missing live onset');
     if (mode === 'sink') assert.ok(row.route.sinkBlocks > 0 && row.route.directBlocks > 0 && !row.route.sinkErrors && !row.route.sinkWorkerFailures);
     row.transition = await transition(page);

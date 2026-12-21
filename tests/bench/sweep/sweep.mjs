@@ -34,7 +34,7 @@ if (!Ns.every(n => Number.isInteger(n) && n >= 16 && n <= 128) || !Number.isFini
 const trackLimit = Number(process.env.TRACK_LIMIT ?? MAX_TRACKS);
 if (!Number.isInteger(trackLimit) || trackLimit < 8 || trackLimit > MAX_TRACKS) throw new Error(`TRACK_LIMIT must be 8..${MAX_TRACKS}`);
 const layout = process.env.LAYOUT ?? 'dense';
-if (!['dense', 'reference', 'groove'].includes(layout)) throw new Error('Unsupported LAYOUT');
+if (!['dense', 'reference', 'groove', 'blend'].includes(layout)) throw new Error('Unsupported LAYOUT');
 if (legacyPrototype(process.env)) throw Error('Prototype DSP settings are unsupported in production benchmarks');
 const experiment = Object.fromEntries(['QUERY','WUBL_SINK_WORKER','WUBL_RUNTIME_WORKER','PROFILE','WEB_TIMING']
   .map(k => [k,process.env[k] ?? '']));
@@ -85,15 +85,18 @@ async function build(page, N) {
 
 // A controlled workload with the same instrument and effect on every track. All tracks play the same
 // four-voice pattern through one real insert so a missed route cannot look like a faster synth.
+const paired = layout === 'reference' || layout === 'blend';
 async function reference(page, count) {
   if (count % 2 || count / 2 > trackLimit) throw new Error('Reference layout requires pairs and one track per pair');
-  return page.evaluate(async count => {
+  return page.evaluate(async ({count,blend}) => {
     const s = window.__wubl, p = s.project;
     const tracks = Array.from({length: count / 2}, (_, i) => ({
       ...p.tracks[0], id:'ref-'+i, name:'Reference '+(i+1), slots:p.tracks[0].slots.map(() => null),
       mute:false, solo:false, sends:[], pan:0, volume:-12,
       instrument: { id:'ref-poly-'+i, kind:'poly', params:{ atk:1, rel:80, noise:0 } },
-      effects: [{ id:'ref-fx-'+i, kind:'fx-saturate', params:{ drive:8, mix:75 } }],
+      effects: [blend
+        ? { id:'ref-fx-'+i, kind:'fx-filter', params:{ drive:24, cutoff:960, mix:100 }, mix:.60, ms:[undefined,'mid','side'][i%3] }
+        : { id:'ref-fx-'+i, kind:'fx-saturate', params:{ drive:8, mix:75 } }],
     }));
     s.replaceProject({ ...p, bpm:120, masterVolume:-40, masterEffects:[], returns:[], arrangement:undefined, tracks });
     for (let i=0; i<tracks.length; i++) {
@@ -105,7 +108,7 @@ async function reference(page, count) {
     if (!s.placeScene(1,0,256)) throw new Error('Missing reference scene');
     await s.studio.syncDevices();
     return {modules:count,tracks:tracks.length,notes:[]};
-  }, count);
+  }, {count,blend:layout==='blend'});
 }
 
 async function play(page,pid,lock,secs) {
@@ -279,7 +282,7 @@ for (const N of Ns) for (const mode of modes) {
   try {
     await ready(page, 16);
     await page.evaluate(() => { window.__wubl.setMaster(-40); });
-    const built = await deadline(layout === 'reference' ? reference(page, N) : build(page, N), timeout, 'Build');
+    const built = await deadline(paired ? reference(page, N) : build(page, N), timeout, 'Build');
     identity.layoutHash = await layoutHash(page);
     const readyErr = await buildReady(page, built, N);
     const st = await page.evaluate(() => ({ devices: window.__wubl.devices.length, statuses: window.__wubl.devices.reduce((o, d) => ((o[d.status] = (o[d.status] ?? 0) + 1), o), {}), errors: window.__wubl.devices.filter((d) => d.error).map((d) => d.kind + ': ' + d.error).slice(0, 5), iframes: document.querySelectorAll('iframe').length, sinks: (window.__wubl.studio.host.sinks ?? []).map((k) => k.channels), kinds: window.__wubl.devices.reduce((o, d) => ((o[d.kind] = (o[d.kind] ?? 0) + 1), o), {}) }));
@@ -310,7 +313,7 @@ for (const N of Ns) for (const mode of modes) {
       if (!(r.peak > 0)) invalid.push('silent output');
       if (layout === 'groove' && !validGrooveMeters(r.groove,built.tracks)) invalid.push('missing or incorrect Groove meters');
       if (r.silentTracks.length) invalid.push('silent tracks with notes: ' + r.silentTracks.join(','));
-      if (layout === 'reference' && r.trackPeaks.some(v => !(v > 0))) invalid.push('reference track silent');
+      if (paired && r.trackPeaks.some(v => !(v > 0))) invalid.push('reference track silent');
       if (!r.expectedReplies || r.audioSec <= 0) invalid.push('playback did not advance');
       if (r.streaming !== built.modules) invalid.push('not all modules streaming');
       if (r.adaptiveQuality || r.reduced) invalid.push('quality changed');
