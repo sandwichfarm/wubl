@@ -55,25 +55,23 @@ const measureDense = async()=>{
       };
       const currentMix = () => ({horizon:st.horizonLock ?? st.horizonMs,liveLatencyMs:st.liveLatencyMs,
         outputName:st.output?.name ?? null,streaming:s.devices.filter(d=>d.status==='streaming').length});
-      const startupEnd={xruns:st.xruns,lost:st.lostBlocks,skipped:window.__wublProbe.startupSkipped,native:st.audio?.diagnostics && {...st.audio.diagnostics}};
+      const snapshot = () => {
+        const d=st.audio?.diagnostics;
+        return d && {...d};
+      };
+      const fixedDevices = () => !('performanceReport' in st) && !('setAdaptiveQuality' in st) &&
+        st.devices instanceof Map && st.devices.size===16 && [...st.devices.values()].every(device=>!('quality' in device));
+      const startupEnd={xruns:st.xruns,lost:st.lostBlocks,skipped:window.__wublProbe.startupSkipped,native:snapshot()};
       window.__clockProof.mark('steady');
       window.__wublNativeTiming?.steady();
       const startX=st.xruns, first=st.audibleFrame, lost0=st.lostBlocks;
       let peak=0,previousX=startX,lastTick=performance.now();
       const bad=new Set(), uiDelay=[],fps=new Set(), horizons=[];
-      let fixedQuality=!('performanceReport' in st) && !('setAdaptiveQuality' in st) &&
-        st.devices instanceof Map && st.devices.size===16 && [...st.devices.values()].every(device=>!('quality' in device));
+      let fixedQuality=fixedDevices();
       let reduced=0, adaptiveSeen=false, qualitySamples=0, qualityMissing=0;
-      const start=performance.now(),buffers=new Set(),micros=[],nativeMargins=[];
-      const diag=st.audio?.diagnostics && {...st.audio.diagnostics};
-      while(performance.now()-start<20000){
-        await new Promise(r=>setTimeout(r,50));
-        const tick=performance.now(); uiDelay.push(Math.max(0,tick-lastTick-50)); lastTick=tick;
-        if(st.xruns>previousX)bad.add(Math.floor((tick-start)/1000)); previousX=st.xruns;
-        peak=Math.max(peak,...st.meters.master);
-        if(Number.isFinite(st.horizonMs))horizons.push(st.horizonMs);
-        if(fixedQuality && (('performanceReport' in st) || ('setAdaptiveQuality' in st) ||
-          !(st.devices instanceof Map) || st.devices.size!==16 || [...st.devices.values()].some(device=>'quality' in device))) fixedQuality=false;
+      const buffers=new Set(),micros=[],nativeMargins=[];
+      function observeQuality() {
+        fixedQuality &&= fixedDevices();
         const report=st.performanceReport;
         if(report && typeof report.adaptiveQuality==='boolean' && Number.isFinite(report.reduced)){
           qualitySamples++;
@@ -81,10 +79,25 @@ const measureDense = async()=>{
           reduced=Math.max(reduced,report.reduced);
           adaptiveSeen ||= report.adaptiveQuality;
         } else if(!fixedQuality) qualityMissing++;
-        const d=st.audio?.diagnostics;
-        if(d){if(Number.isFinite(d.buffer))buffers.add(d.buffer);if(Number.isFinite(d.maxMicros))micros.push(d.maxMicros);if(Number.isFinite(d.margin))nativeMargins.push(d.margin);}
       }
-      const elapsed=performance.now()-start, endFrame=st.audibleFrame, final=st.audio?.diagnostics && {...st.audio.diagnostics};
+      function observeNative() {
+        const d=st.audio?.diagnostics;
+        if(!d)return;
+        if(Number.isFinite(d.buffer))buffers.add(d.buffer);
+        if(Number.isFinite(d.maxMicros))micros.push(d.maxMicros);
+        if(Number.isFinite(d.margin))nativeMargins.push(d.margin);
+      }
+      const start=performance.now(), diag=snapshot();
+      while(performance.now()-start<20000){
+        await new Promise(r=>setTimeout(r,50));
+        const tick=performance.now(); uiDelay.push(Math.max(0,tick-lastTick-50)); lastTick=tick;
+        if(st.xruns>previousX)bad.add(Math.floor((tick-start)/1000)); previousX=st.xruns;
+        peak=Math.max(peak,...st.meters.master);
+        if(Number.isFinite(st.horizonMs))horizons.push(st.horizonMs);
+        observeQuality();
+        observeNative();
+      }
+      const elapsed=performance.now()-start, endFrame=st.audibleFrame, final=snapshot();
       const endX=st.xruns, endLost=st.lostBlocks;
       window.__clockProof.mark('drain');
       window.__wublNativeTiming?.drain();
