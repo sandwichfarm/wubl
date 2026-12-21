@@ -7,6 +7,8 @@ import { chromium } from './lib.mjs';
 
 const [before, after = '.'] = process.argv.slice(2);
 assert.ok(before, 'Supply a baseline worktree');
+// Compare two builds with the same block validator and different base64 codecs.
+const codecOnly = process.env.PCM_CODEC === '1';
 const trials = Number(process.env.TRIALS ?? 6);
 assert.ok(Number.isInteger(trials) && trials > 0);
 
@@ -16,7 +18,7 @@ async function bundle(root, name) {
       resolveDir:resolve(root), contents:[
         "export { createDeviceCore } from './packages/device/src/core.ts';",
         "export { decodePcm } from './packages/protocol/src/index.ts';",
-        name === 'current' ? "export { checkedBlock } from './packages/host/src/pcm.ts';" : '',
+        name === 'current' || codecOnly ? "export { checkedBlock } from './packages/host/src/pcm.ts';" : '',
       ].join('\n'),
     },
     format:'iife', globalName:name, platform:'browser', bundle:true, write:false,
@@ -57,7 +59,7 @@ async function render({ arm, encoding, blocks }) {
     const encoded = encoding === 'f32' ? message.pcm instanceof Float32Array : typeof message.pcm === 'string';
     if (!encoded) throw Error('Negotiated encoding changed');
     const pcm = api.decodePcm(message.pcm, frames);
-    const valid = arm === 'feature' ? api.checkedBlock(pcm, frames) : pcm?.every(Number.isFinite);
+    const valid = arm !== 'scratch' && api.checkedBlock ? api.checkedBlock(pcm, frames) : pcm?.every(Number.isFinite);
     if (!valid || message.t0 !== received * frames || message.frames !== frames) throw Error('Invalid PCM or sequence');
     const peak = (++received % 127 + 1) / 128;
     const tolerance = encoding === 'f32' ? 0 : 1 / 32767;
@@ -104,14 +106,19 @@ try {
   await session.send('Performance.enable');
   await page.addScriptTag({content:await bundle(before, 'previous')});
   await page.addScriptTag({content:await bundle(after, 'current')});
+  const codec = codecOnly ? await page.evaluate(() => ({
+    typedEncode: typeof Uint8Array.prototype.toBase64 === 'function',
+    typedDecode: typeof Uint8Array.fromBase64 === 'function',
+  })) : {};
   for (const [encoding, blocks] of [['f32', 12000], ['i16b64', 1500]]) {
+    if (codecOnly && encoding !== 'i16b64') continue;
     const arms = encoding === 'f32' ? ['baseline','scratch','feature'] : ['baseline','feature'];
     for (const arm of arms) await page.evaluate(render, { arm, encoding, blocks:800 });
     for (let trial = 1; trial <= trials; trial++) {
       const first = (trial - 1) % arms.length;
       for (const arm of [...arms.slice(first), ...arms.slice(0, first)]) {
         const row = await measure(page, session, { arm, encoding, blocks });
-        console.log(JSON.stringify({channel:channel ?? 'headless-shell', version:browser.version(), trial, ...row}));
+        console.log(JSON.stringify({channel:channel ?? 'headless-shell', version:browser.version(), trial, ...codec, ...row}));
       }
     }
   }

@@ -1,6 +1,6 @@
 import { chainEffects, type Project, RINGS, SidechainRouter, type LiveFifo, type resolveSidechains, slotActive, slotInput, stripActive, type DeviceRef, type MixLatency, type MixPlan, type Scheduler, type Track } from '@wubl/engine';
 import { DeviceHost, type ChainReply } from '@wubl/host';
-import type { DeviceEvent } from '@wubl/protocol';
+import { encodePcm, type DeviceEvent } from '@wubl/protocol';
 import { audioBackend, SAMPLE_RATE, BLOCK, type AudioEvent } from './backend.ts';
 import type { LevelWindow } from './levels.ts';
 import { LoadGovernor } from './load.ts';
@@ -403,8 +403,8 @@ export abstract class ModuleRouter {
     s.handle.send({
       type: 'render', t0: r.t0, frames: r.frames, events, bpm: r.bpm, playing: r.playing,
       ...(this.exporting ? { offline: true } : s.info.kind === 'torus' && this.scheduler.recording && r.playing ? { recording: true } : {}),
-      ...(r.input ? { input: s.encoding === 'f32' ? r.input : encodeI16(r.input) } : {}),
-      ...(r.sidechain ? { sidechain: s.encoding === 'f32' ? r.sidechain : encodeI16(r.sidechain) } : {}),
+      ...(r.input ? { input: encodePcm(r.input, s.encoding) } : {}),
+      ...(r.sidechain ? { sidechain: encodePcm(r.sidechain, s.encoding) } : {}),
     }, r.handOffInput);
   }
 
@@ -420,13 +420,4 @@ export abstract class ModuleRouter {
     }
   }
 
-}
-
-function encodeI16(pcm: Float32Array): string {
-  const i16 = new Int16Array(pcm.length);
-  for (let i = 0; i < pcm.length; i++) { const v = pcm[i]!; i16[i] = v >= 1 ? 32767 : v <= -1 ? -32768 : Math.round(v * 32767); }
-  const bytes = new Uint8Array(i16.buffer);
-  let s = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
 }

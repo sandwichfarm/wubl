@@ -79,6 +79,24 @@ The [PCM fixture](../../../tests/bench/sweep/pcm.mjs) renders to a local Message
 
 Each f32 trial avoided 12,000 allocations and 49,152,000 bytes of explicit copying before the structured clone. The browser still snapshots each message. Both paths delivered every block in order with the expected stereo markers. The encoded fallback stayed within one 16-bit step. Retaining consumers still get their own PCM arrays. This fixture excludes the shell and sandbox hops.
 
+### 16-bit fallback
+
+Some devices negotiate `i16b64`. Both ends now use typed-array base64 methods where available, avoiding intermediate binary strings and a byte loop. Older browsers retain the string conversion. Studio uses the same encoder for effect input and sidechain blocks as the devices use for output. Clipping, rounding, wire format and the default f32 route are unchanged.
+
+In a [second comparison](runs/codec.jsonl.gz), both builds used the same block validator and the same device core. Each of the 18 pairs delivered 1,500 blocks per build in order, within the same sample tolerance. The byte-array path took less renderer CPU time in all 18 pairs. These are isolated codec and message costs. They do not predict the total speedup for a song.
+
+| Median thread time, nine trials per browser | Binary string | Byte array | Change |
+|---|---:|---:|---:|
+| Headless shell | 57.02 ms | 11.50 ms | −79.8% |
+| Full Chromium | 58.59 ms | 11.33 ms | −80.7% |
+
+To repeat, use a checkout at [8cb8890](https://github.com/sandwichfarm/wubl/commit/8cb8890cf7da859abfdef8eec2231f16e2b75405) with dependencies installed as `$previous`. Run each command separately in the updated checkout.
+
+```sh
+PCM_CODEC=1 TRIALS=9 node tests/bench/sweep/pcm.mjs "$previous"
+PCM_CODEC=1 TRIALS=9 CHANNEL=chromium node tests/bench/sweep/pcm.mjs "$previous"
+```
+
 ## Piano roll
 
 The [piano-roll fixture](../../../tests/bench/sweep/roll.mjs) measures the time from page selection through forced layout with playback stopped. Each run cycles through four pages of a 2,048-note clip and records 32 changes after four warmups. The [12 observations](runs/roll.jsonl) match on note and page counts and the number of visible notes at each change.
