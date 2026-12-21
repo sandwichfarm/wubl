@@ -20,3 +20,22 @@ Counts are totals across three trials. Times and CPU are medians. Startup and st
 With **adaptive render-ahead**, main reached 150 ms and the candidate reached 60 ms. Runs clean from Play improved from 1/18 to 17/18. Startup XRUNs fell from 23,324 to 15. Neither arm registered steady mixer XRUNs. A 3,562 µs callback exceeded the 2,667 µs budget in the first main desktop trial at 96 modules, leaving 17/18 steady runs clean on main and 18/18 on the candidate.
 
 Across both policies, every one of 9,478,768 requested module replies arrived. There were no skipped blocks or automatic quality changes. These points illustrate startup and steady behavior at the same load. A capacity limit needs the surrounding counts in the [full sweep](README.md).
+
+## Cost of a chord on each track
+
+The [oscillator comparison](runs/oscillator-songs.jsonl.gz) isolates [the Poly and Acid change](https://github.com/sandwichfarm/wubl/commit/75225abcdfbace2c9a22322cc54ef4a044b9d88e) on [the preceding DSP](https://github.com/sandwichfarm/wubl/commit/e4dc2241ed51cace1ab29a9feb90987359aa524a). The builds differ in the oscillator code and Poly calibration version. All trials use full quality, normal speed, a 40 ms lock, two seconds at startup and ten seconds of steady playback. Each cell compares medians over three trials. CPU includes the browser or desktop process tree and uses 100% per core.
+
+| Dense song | Modules | Process CPU | Paired CPU change | Reply p99 ms |
+| --- | ---: | --- | ---: | --- |
+| Headless shell | 64 | 66.8 → 64.9% | −2.5% | 8.9 → 8.2 |
+| Headless shell | 96 | 97.3 → 93.8% | −3.0% | 18.2 → 17.1 |
+| Chromium | 64 | 93.8 → 90.5% | −3.5% | 6.3 → 5.9 |
+| Chromium | 96 | 140.1 → 138.6% | −1.7% | 15.2 → 15.7 |
+| Packaged desktop | 64 | 122.4 → 120.8% | −1.3% | 7.4 → 6.9 |
+| Packaged desktop | 96 | 173.2 → 172.6% | −0.4% | 14.8 → 12.9 |
+
+All 36 dense trials completed steady playback cleanly. All 2,712,544 scheduled processor replies arrived. Startup XRUNs affected two control trials and one revised trial, all in the headless shell at 96 modules. The largest isolated patch gains in [the DSP tests](isolated.md#oscillator-retuning) translate into smaller changes across the song.
+
+The second fixture plays a four-note Poly chord through Saturate on **every** track. At 64 modules in Chromium the control missed all three steady intervals. The revised build passed all three but had startup XRUNs in each. On desktop both builds missed all three steady intervals. The headless shell lost track signal at 64 modules, and all three hosts failed validation at 128. All failed rows remain in the archive. Some processes retired during sampling after the project change, so the CPU comparison above uses only the dense song where all process samples were complete.
+
+To reproduce, build the control with and without the changes to `packages/device/src/dsp.ts`, `devices/{poly,acid}/src/device.ts` and the calibration version in `apps/studio/src/audio/load.ts`. Use the [paired sweep](method.md#commands) twice, with `THROTTLES=1 MODES=lock TRIALS=3 SECS=10` and either `LAYOUT=dense COUNTS=64,96` or `LAYOUT=reference COUNTS=64,128`. The current harness lets the previous project retire before starting the latter fixture. The original measurements used the shorter settling time.

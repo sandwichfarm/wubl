@@ -67,3 +67,15 @@ The trace wraps `Studio.pump`, `LoadGovernor.begin`, `Studio.onBlock`, `Studio.s
 | Packaged desktop | 1× | 96 | 0/3 | 1.1 | 10.1 | 37.4 |
 
 Times are medians relative to the first plan’s dispatch. The table uses the dense song, 64 track slots, a 40 ms lock, a fresh process for each trial, two seconds of startup and five seconds of steady playback. These instrumented runs diagnose scheduling separately from the capacity sweep. An early first reply can still leave the last chain too little time.
+
+## Changing the order of the first requests
+
+The [dispatch experiments](runs/startup-order.jsonl.gz) used six fresh headless shell processes per variant and load, rotating the order of the four variants. Playback used the same dense song, 40 ms lock, full quality and two seconds of startup. The table counts clean starts out of six. All 72 five-second steady intervals were clean and all 1,734,304 steady module requests received a reply.
+
+| Page rate | Modules | Track order | Longest chains first | Pace for up to 250 ms | Both changes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1× | 96 | 2 | 2 | 4 | 3 |
+| 2× | 40 | 0 | 0 | 0 | 2 |
+| 4× | 16 | 0 | 1 | 0 | 0 |
+
+The control (`prod12`) preserves track order, with startup pacing ending after 12 blocks or 250 ms, whichever comes first. The second version (`order15`) sorts the live dispatch list by descending insert count and caches it until the track list changes. The third (`hold15`) removes the 12-block cutoff. The fourth (`combined15`) does both. Each uses the [same DSP](https://github.com/sandwichfarm/wubl/commit/e4dc2241ed51cace1ab29a9feb90987359aa524a). The offline render path and all audio deadlines stay fixed. No variant consistently protected the first beat, so the original order and pacing cutoff remain.
