@@ -7,6 +7,7 @@ const hide = (frame: HTMLIFrameElement) => { frame.style.left = '-20000px'; fram
 export function startSurfacePlacement(store: Store): () => void {
   const placed = new Map<HTMLIFrameElement, Placement>();
   let raf = 0, nextPlace = 0, pass = 0, wasExporting = false;
+  let previous: Store['activeSurfaces'] | null = null;
   function setFrameInert(exporting: boolean) {
     if (exporting || wasExporting) for (const d of store.devices) {
       const frame = store.studio.frameOf(d.instanceId);
@@ -14,9 +15,8 @@ export function startSurfacePlacement(store: Store): () => void {
     }
     wasExporting = exporting;
   }
-  function readSlots() {
-    if (store.overlay > 0 || store.finder || store.help) return;
-    for (const [id, slot] of store.activeSurfaces) {
+  function readSlots(slots: Store['activeSurfaces']) {
+    for (const [id, slot] of slots) {
       const frame = store.studio.frameOf(id);
       const sz = store.studio.deviceInfo(id)?.hello?.surface;
       if (!frame || !sz) continue;
@@ -46,12 +46,20 @@ export function startSurfacePlacement(store: Store): () => void {
   }
   function place(now: number) {
     raf = requestAnimationFrame(place);
-    if (now + 1 < nextPlace) return;
-    const interval = 1000 / (store.performance?.fps ?? 60);
-    nextPlace = nextPlace < now - interval ? now + interval : nextPlace + interval;
-    setFrameInert(store.studio.exporting);
+    // A card or window switch changes which controls receive the next click.
+    // Reposition on the first frame while preserving the normal geometry cadence.
+    const slots = store.overlay > 0 || store.finder || store.help ? null : store.activeSurfaces;
+    const exporting = store.studio.exporting;
+    const due = now + 1 >= nextPlace;
+    if (!due && slots === previous && exporting === wasExporting) return;
+    if (due) {
+      const interval = 1000 / (store.performance?.fps ?? 60);
+      nextPlace = nextPlace < now - interval ? now + interval : nextPlace + interval;
+    }
+    previous = slots;
+    setFrameInert(exporting);
     pass++;
-    readSlots();
+    if (slots) readSlots(slots);
     writeSlots();
   }
   raf = requestAnimationFrame(place);
