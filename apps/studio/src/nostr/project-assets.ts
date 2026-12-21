@@ -5,9 +5,11 @@
  * profile holds (IndexedDB modules and samples, localStorage presets) comes in through `ProjectSources`, so this
  * file has no storage of its own and unit tests run it on plain objects. Loaded lazily by the publishing session.
  */
-import { allChains, clipBars, encodeWav, meterMap, projectFileJson, SAMPLE_RATE, sceneMeter, songEnd, type Meter, type Project } from '@wubl/engine';
+import { allChains, clipBars, meterMap, projectFileJson, sceneMeter, songEnd, type Meter, type Project } from '@wubl/engine';
 import type { ClipInput, Preset, Role, UnsignedEvent } from '@wubl/nostr';
 import { tempoAtTick } from '../arrange.ts';
+import { DEFAULT_LICENSE, licenseId, sampleLicense } from '../licenses/catalogue.ts';
+import { licensedWav } from '../licenses/wav.ts';
 import { noteName, parseKey } from '../music/theory.ts';
 import { songFacts } from '../project-info.ts';
 import { addressKinds, localKinds, songSamples, type AddressCopy } from '../song-file.ts';
@@ -25,9 +27,11 @@ export interface ProjectSources {
   loadModule(kind: string): Promise<LocalModuleLike | null>;
   getSample(id: string): Promise<Float32Array | null>;
   sampleInfo(id: string): Promise<SampleInfoLike | null>;
-  /** The published WAV's measurements and bytes, made off the main thread. Null: use `getSample` here. */
-  measureWav?(id: string): Promise<WavMeasurement | null>;
-  wavBytes?(id: string): Promise<Uint8Array | null>;
+  /** The published WAV's measurements and bytes (its licence in INFO), made off the main thread. Null: use `getSample` here. */
+  measureWav?(id: string, license: string): Promise<WavMeasurement | null>;
+  wavBytes?(id: string, license: string): Promise<Uint8Array | null>;
+  /** The licence for a song that names none, and for EVERYTHING OF MINE (SETTINGS › SHARING). Default: all rights reserved. */
+  defaultLicense?: string;
   /** The user's own presets for a module kind (name → params). */
   userPresets(kind: string): Record<string, Record<string, number>>;
   /** A module loaded by address, as kept for song files. Absent: the bundle leaves addresses out. */
@@ -45,31 +49,38 @@ const ADDRESS = /^(nostr:)?(naddr1|nevent1)[0-9a-z]+$/;
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const PROJECT_MIME = 'application/vnd.wubl.project+json';
 
-/** IDs are content addresses. Reuse the measurements across clips, the library and later publish plans. */
+/** IDs are content addresses (and the licence is in the file). Reuse the measurements across clips, the library and later publish plans. */
 const wavCache = new Map<string, WavMeasurement>();
 export const clearWavCache = () => wavCache.clear();
 
-const wav = (pcm: Float32Array) => encodeWav(pcm, SAMPLE_RATE, 'f32');
-
 /** One sample's WAV as a lazily loaded file: hashed once (in chunks), read again from the store when uploaded. */
-async function sampleFile(id: string, src: ProjectSources): Promise<(WavMeasurement & { load(): Promise<Uint8Array> }) | null> {
+async function sampleFile(id: string, src: ProjectSources, license: string): Promise<(WavMeasurement & { load(): Promise<Uint8Array> }) | null> {
   const load = async () => {
-    const made = await src.wavBytes?.(id);
+    const made = await src.wavBytes?.(id, license);
     if (made) return made;
     const pcm = await src.getSample(id);
     if (!pcm) throw new Error('Sample ' + id + ' is no longer in this browser');
-    return wav(pcm);
+    return licensedWav(pcm, license);
   };
-  let known = wavCache.get(id) ?? await src.measureWav?.(id) ?? undefined;
+  const key = id + '|' + license;
+  let known = wavCache.get(key) ?? await src.measureWav?.(id, license) ?? undefined;
   if (!known) {
     const pcm = await src.getSample(id);
     if (!pcm) return null;
-    const bytes = wav(pcm);
+    const bytes = licensedWav(pcm, license);
     known = { sha256: await hashChunked(bytes), size: bytes.byteLength, preview: wavePreview(pcm) };
   }
-  wavCache.set(id, known);
+  wavCache.set(key, known);
   return { ...known, load };
 }
+
+/** The song's licence: its own, else the default from settings, else all rights reserved. */
+export const songLicense = (p: Project, fallback?: string) => licenseId(p.meta?.license) ?? fallback ?? DEFAULT_LICENSE;
+const licenseOfSample = (info: SampleInfoLike | null, song: string) => sampleLicense(info?.about, song);
+/** A sample's licence, named on its item only when it differs from the song's. */
+const ownLicense = (own: string, song: string) => (own !== song ? { license: own } : {});
+/** The published song this one was opened from, for its `remix` link and credit. */
+const originOfSong = (p: Project) => { const o = p.meta?.origin; return o ? { origin: { address: o.address, pubkey: o.pubkey } } : {}; };
 
 /** The role a module plays in this song: an instrument if any chain has it in the instrument slot. */
 function roles(p: Project): Map<string, Role> {
@@ -129,6 +140,7 @@ export function songPreview(p: Project, modules: number, samples: number) {
 /** Map a studio project to what `projectAssets` enumerates. Missing modules or samples are left out (`missing`). */
 export async function projectInput(p: Project, projectId: string, src: ProjectSources): Promise<ProjectAssetsInput & { missing: string[] }> {
   const missing: string[] = [];
+  const license = songLicense(p, src.defaultLicense);
   const role = roles(p);
   const song: BundleFile[] = [{ path: 'project.json', mime: PROJECT_MIME, role: 'project', bytes: utf8(projectFileJson(p)) }];
   const modules: NonNullable<ProjectAssetsInput['modules']> = [];
@@ -169,14 +181,15 @@ export async function projectInput(p: Project, projectId: string, src: ProjectSo
   const sampleMeta: Record<string, unknown> = {};
   const files = new Map<string, NonNullable<Awaited<ReturnType<typeof sampleFile>>>>();
   for (const id of songSamples(p)) {
-    const f = await sampleFile(id, src);
+    const info = await src.sampleInfo(id);
+    const own = licenseOfSample(info, license);
+    const f = await sampleFile(id, src, own);
     if (!f) { missing.push(id); continue; }
     files.set(id, f);
-    const info = await src.sampleInfo(id);
     const name = info?.name ?? 'sample';
     sampleMeta[id] = { name, ...(info?.about ? { about: info.about } : {}), ...(info?.generated ? { generated: info.generated } : {}), ...(info?.editOf ? { editOf: info.editOf } : {}) };
     song.push({ path: `samples/${id.slice(7)}.wav`, mime: 'audio/wav', ...f });
-    samples.push({ id, title: name, mime: 'audio/wav', subtype: 'one-shot', ...f });
+    samples.push({ id, title: name, mime: 'audio/wav', subtype: 'one-shot', ...ownLicense(own, license), ...f });
   }
   if (Object.keys(sampleMeta).length) song.push({ path: 'samples.json', mime: 'application/json', bytes: json(sampleMeta) });
 
@@ -227,7 +240,7 @@ export async function projectInput(p: Project, projectId: string, src: ProjectSo
     }
   }
 
-  return { projectId, title: p.name || 'untitled', song, songPreview: songPreview(p, modules.length, samples.length), modules, samples, clips, presets, missing };
+  return { projectId, title: p.name || 'untitled', license, ...originOfSong(p), song, songPreview: songPreview(p, modules.length, samples.length), modules, samples, clips, presets, missing };
 }
 
 /** What this browser keeps, for EVERYTHING OF MINE (the app passes modules.ts, samples.ts and presets.ts). */
@@ -276,12 +289,14 @@ export async function libraryInput(src: ProjectSources, lists: LibraryLists): Pr
       files: [{ path: 'index.html', mime: 'text/html', bytes }],
     });
   }
+  const license = src.defaultLicense ?? DEFAULT_LICENSE;
   const samples: NonNullable<ProjectAssetsInput['samples']> = [];
   for (const id of new Set(lists.samples)) {
-    const f = await sampleFile(id, src);
-    if (!f) { missing.push(id); continue; }
     const info = await src.sampleInfo(id);
-    samples.push({ id, title: info?.name ?? 'sample', mime: 'audio/wav', subtype: 'one-shot', ...f });
+    const own = sampleLicense(info?.about, license);
+    const f = await sampleFile(id, src, own);
+    if (!f) { missing.push(id); continue; }
+    samples.push({ id, title: info?.name ?? 'sample', mime: 'audio/wav', subtype: 'one-shot', ...ownLicense(own, license), ...f });
   }
   const presets: NonNullable<ProjectAssetsInput['presets']> = [];
   for (const kind of new Set(lists.presetKinds)) {
@@ -292,7 +307,7 @@ export async function libraryInput(src: ProjectSources, lists: LibraryLists): Pr
       presets.push({ moduleKind: rootKind.get(kind) ?? kind, name, role: src.role?.(kind) ?? 'effect', params: src.paramsHash?.(kind) ?? contentHash(Object.keys(params).sort()), preset });
     }
   }
-  return { projectId: 'library', title: 'library', song: [], modules, samples, presets, missing };
+  return { projectId: 'library', title: 'library', license, song: [], modules, samples, presets, missing };
 }
 
 /** A local module's versions, itself first then each parent, oldest (the root) last; stops at a missing or repeated parent (max 50). */

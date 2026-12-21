@@ -8,6 +8,7 @@
  */
 import { CATEGORIES, distance, type Traits } from './analysis/sample.ts';
 import type { SampleInfo } from './samples.ts';
+import { licenseMatches } from './licenses/catalogue.ts';
 
 /** A [min, max] range; either end may be null. */
 export type Span = readonly [number | null, number | null];
@@ -48,8 +49,6 @@ export interface Hit {
   readonly distance?: number;
 }
 
-/** Licences that allow commercial use (lower case). Anything else, or none, does not pass `commercial-use`. */
-export const COMMERCIAL = new Set(['own', 'cc0', 'public-domain', 'cc-by', 'cc-by-sa', 'royalty-free', 'commercial']);
 
 const SYNONYM: Readonly<Record<string, string>> = {
   bd: 'kick', kicks: 'kick', 'bass-drum': 'kick', sd: 'snare', snares: 'snare', rim: 'perc', hh: 'hat', hihat: 'hat', 'hi-hat': 'hat', hats: 'hat',
@@ -147,10 +146,7 @@ export function searchSamples(all: readonly SampleInfo[], q: SampleQuery): Hit[]
     if (cats && !cats.has(categoryOf(x) ?? '')) continue;
     if (f.kind && t?.kind !== f.kind) continue;
     if (f.key && (t?.key ?? '').toLowerCase() !== f.key.toLowerCase()) continue;
-    if (lic) {
-      const have = (x.about?.license ?? '').toLowerCase();
-      if (lic === 'commercial-use' ? !COMMERCIAL.has(have) : have !== lic) continue;
-    }
+    if (lic && !licenseMatches(x.about?.license, lic)) continue;
     if (f.tags && !f.tags.every((g) => (x.about?.tags ?? []).some((h) => h.toLowerCase() === g.toLowerCase()))) continue;
 
     let score = 0;

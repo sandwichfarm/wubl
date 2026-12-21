@@ -12,11 +12,12 @@ import {
   type ByteProvider, type Clip as SharedClip, type FileRef, type FileResult, type NostrClient, type ParsedEvent, type Transport, type TreeRef,
 } from '@wubl/nostr';
 import { checkAudio, encodeWav, MAX_CLIP_BARS, newId, normalizeAudio, SAMPLE_RATE, TICKS_PER_BAR, validMeter,
-  type Clip, type Meter, type MeterUnit, type Note, type NoteFx, type Project } from '@wubl/engine';
+  type Clip, type Meter, type MeterUnit, type Note, type NoteFx, type Project, type SongOrigin } from '@wubl/engine';
 import { validTorusPattern } from '@wubl/device-torus/performance';
 import { zipSync } from 'fflate';
 import type { Observable } from 'rxjs';
 import { MAX_MODULE_BYTES, MAX_SAMPLE_BYTES, MAX_SONG_BYTES, wavPcm } from '../song-file.ts';
+import { licensedWav } from '../licenses/wav.ts';
 
 import type { TreeFault, TreeFile } from '@wubl/nostr/hashtree';
 import type { BlobStore, TreeProgress } from './trees.ts';
@@ -49,8 +50,8 @@ export interface OpenDeps {
   treeProgress?: (p: TreeProgress) => void;
   /** Where finished parts of a download wait (default: IndexedDB). */
   parts?: BlobStore;
-  /** Open a `.wubl.zip` as a new project; returns the note to show. */
-  openSong?: (zip: Uint8Array) => Promise<string>;
+  /** Open a `.wubl.zip` as a new project; returns the note to show. `origin`: the published song it came from. */
+  openSong?: (zip: Uint8Array, origin?: SongOrigin) => Promise<string>;
   putSample?: (pcm: Float32Array, name: string, opts?: { id?: string }) => Promise<PutResult>;
   /** A sample already in this browser, by id (`sha256:<pcm hash>`): its file is rebuilt and checked, not fetched. */
   getSample?: (id: string) => Promise<Float32Array | null>;
@@ -96,14 +97,17 @@ function capOf(f: FileRef): number {
 
 /**
  * The published WAV of a sample this browser already holds. The store keeps PCM, so the studio's own float WAV is
- * written again; a file encoded any other way has another hash, which the caller's check turns into a miss.
+ * written again: with the item's licence in INFO (as wubl publishes it), else bare (as it did before). A file encoded
+ * any other way matches neither, and is fetched.
  */
-async function heldFile(f: FileRef | undefined, deps: OpenDeps): Promise<Uint8Array | undefined> {
+async function heldFile(f: FileRef | undefined, deps: OpenDeps, license?: string): Promise<Uint8Array | undefined> {
   if (!deps.getSample || !f?.pcm || f.m !== 'audio/wav') return;
   const pcm = await deps.getSample('sha256:' + f.pcm);
   if (!pcm || deps.signal?.aborted || pcm.byteLength > f.size) return;
-  return encodeWav(pcm, SAMPLE_RATE, 'f32');
+  const made = [...(license ? [licensedWav(pcm, license)] : []), encodeWav(pcm, SAMPLE_RATE, 'f32')];
+  return made.find((b) => b.byteLength === f.size && verifyFile(f, b)) ?? made.at(-1);
 }
+const licenseTag = (entry: ParsedEvent) => entry.event.tags.find((t) => t[0] === 'license')?.[1];
 
 /**
  * Every file of `entry` (or those `want` picks), size-capped, hash-verified. Throws, naming what is missing,
@@ -125,7 +129,7 @@ export async function fetchFiles(entry: ParsedEvent, deps: OpenDeps, want: (f: F
   await drain(resolveFiles(entry, {
     catalog: deps.client.catalog, settings: deps.client.settings, signal: deps.signal, hashes: xs,
     providers: deps.providers ?? { blossom: httpBytes, https: httpBytes }, maxBytes: MAX_SAMPLE_BYTES,
-    ...(deps.getSample ? { local: (x: string) => heldFile(files.find((f) => f.x === x && f.pcm), deps) } : {}),
+    ...(deps.getSample ? { local: (x: string) => heldFile(files.find((f) => f.x === x && f.pcm), deps, licenseTag(entry)) } : {}),
   }), (r) => {
     if (!xs.has(r.x)) return;
     results.push(r);
@@ -182,15 +186,15 @@ function acceptTree(files: readonly TreeFile[]) {
   if (big) throw new OpenError(`${big.path} is ${(big.size / 1048576).toFixed(1)} MB: too big to open`);
   if (!files.some((f) => f.path === 'project.json')) throw new OpenError('it has no project.json');
 }
-const heldIn = (deps: OpenDeps) => (f: TreeFile) => heldFile(f.pcm ? f : undefined, deps);
+const heldIn = (deps: OpenDeps, license?: string) => (f: TreeFile) => heldFile(f.pcm ? f : undefined, deps, license);
 let parts: BlobStore | undefined;
 
 /** A song's files from its tree, zipped. Finished parts are kept until the whole song arrived, so it can continue later. */
-async function treeZip(tree: TreeRef, servers: readonly string[], deps: OpenDeps, key?: string): Promise<{ zip: Uint8Array; done(): Promise<void> }> {
+async function treeZip(tree: TreeRef, servers: readonly string[], deps: OpenDeps, key?: string, license?: string): Promise<{ zip: Uint8Array; done(): Promise<void> }> {
   const { fetchTree, idbBlobs } = await import('./trees.ts');
   const store = deps.parts ?? (parts ??= idbBlobs('wubl-nostr-downloads'));
   const { files, used } = await fetchTree(tree, { servers, store, key, maxBytes: MAX_SONG_BYTES, signal: deps.signal, settings: deps.client.settings,
-    provider: deps.providers?.blossom, local: heldIn(deps), accept: acceptTree, progress: (p) => {
+    provider: deps.providers?.blossom, local: heldIn(deps, license), accept: acceptTree, progress: (p) => {
       deps.treeProgress?.(p);
       deps.progress?.(`${p.checked} of ${plural(p.files, 'file')} checked · ${(p.bytes / 1048576).toFixed(0)} of ${(p.total / 1048576).toFixed(0)} MB`);
     } });
@@ -229,7 +233,7 @@ export async function songZip(entry: ParsedEvent, deps: OpenDeps): Promise<Uint8
     const servers = [...new Set(planFiles(entry, { catalog: deps.client.catalog, settings: deps.client.settings })
       .flatMap((f) => f.locations.flatMap((l) => l.transport === 'blossom' ? [l.uri.slice(0, -65)] : [])))];
     try {
-      const { zip, done } = await treeZip(tree, servers, deps);
+      const { zip, done } = await treeZip(tree, servers, deps, undefined, licenseTag(entry));
       await done().catch(() => {});
       return zip;
     } catch (e) {
@@ -245,13 +249,21 @@ export async function songZip(entry: ParsedEvent, deps: OpenDeps): Promise<Uint8
   return zipSync(zip, { level: 0 });
 }
 
+/** Whose song this is and the licence its signed event carries: the new project keeps both. */
+export function originOf(entry: ParsedEvent): SongOrigin {
+  const { kind, pubkey, tags } = entry.event;
+  const d = tags.find((t) => t[0] === 'd')?.[1] ?? '';
+  const license = tags.find((t) => t[0] === 'license')?.[1];
+  return { address: `${kind}:${pubkey}:${d}`, pubkey, ...(license ? { license } : {}), title: title(entry) };
+}
+
 export async function openSong(entry: ParsedEvent, deps: OpenDeps): Promise<Outcome> {
   try {
     if (!deps.openSong) throw new OpenError('cannot open songs here');
     const zip = await songZip(entry, deps);
     stopped(deps);
     deps.progress?.('opening it as a new project');
-    return { ok: true, text: await deps.openSong(zip) };
+    return { ok: true, text: await deps.openSong(zip, originOf(entry)) };
   } catch (e) { return fail(e); }
 }
 
@@ -417,7 +429,7 @@ export const packHasFiles = (entry: ParsedEvent) => filesOf(entry).some((f) => i
 
 /** Bytes for an index entry: the author's Blossom servers (10063), checked against its hash. */
 async function indexBytes(entry: ParsedEvent, f: FileRef, deps: OpenDeps): Promise<Uint8Array | undefined> {
-  const held = await heldFile(f, deps).catch(() => undefined);
+  const held = await heldFile(f, deps, licenseTag(entry)).catch(() => undefined);
   if (held && verifyFile(f, held)) return held;
   const servers = deps.client.catalog.query([{ kinds: [kinds.servers], authors: [entry.event.pubkey] }])
     .flatMap((s) => (s.data as { locators?: { transport: Transport; uri: string }[] }).locators ?? []);

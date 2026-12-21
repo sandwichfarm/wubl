@@ -17,7 +17,7 @@ const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('h
 const file = (text: string, mime: string): MadeFile => { const b = new TextEncoder().encode(text); return { sha256: sha(b), size: b.length, mime, load: async () => b }; };
 const sk = generateSecretKey();
 const owner = getPublicKey(sk);
-const input: ReleaseInput = { projectId: 'p1', songD: 'p1', songHash: 'h1', title: 'Late Tram', artist: 'Sandwich', about: 'A late tram home.',
+const input: ReleaseInput = { projectId: 'p1', songD: 'p1', songHash: 'h1', title: 'Late Tram', artist: 'Sandwich', license: 'CC-BY-4.0', about: 'A late tram home.',
   topics: ['lofi'], facets: ['bpm:84', 'key:am'], servers: () => ['https://one.example', 'https://two.example'] };
 const sign = (e: UnsignedEvent) => finalizeEvent({ kind: e.kind, created_at: e.created_at, tags: e.tags, content: e.content }, sk);
 const tone = (seconds: number) => { const x = new Float32Array(Math.round(seconds * 48000) * 2); for (let i = 0; i < x.length; i++) x[i] = Math.sin(i * 0.02) * 0.4; return x; };
@@ -34,9 +34,10 @@ describe('mix', () => {
     expect(t!.tags).toEqual(expect.arrayContaining([['url', `https://one.example/${mp3.sha256}.mp3`], ['format', 'mp3'], ['client', 'wubl'],
       ['image', `https://one.example/${cover.sha256}.png`, cover.sha256], ['released', '2026-12-16'], ['album', 'Late Tram'],
       ['a', '34139:' + owner + ':p1-single', ''], ['a', '33572:' + owner + ':p1', '', 'source'], ['a', '33573:' + owner + ':p1-stems', '', 'source'],
-      ['l', 'bpm:84', 'wubl'], ['t', 'music'], ['t', 'lofi']]));
+      ['l', 'bpm:84', 'wubl'], ['t', 'music'], ['t', 'lofi'], ['license', 'CC-BY-4.0']]));
     expect(album).toMatchObject({ type: 'album', releaseType: 'single', tracks: ['36787:' + owner + ':p1'], publishedAt: 1797379200 });
     expect(single!.tags).toContainEqual(['alt', 'Album: Late Tram by Sandwich']);
+    expect(single!.tags).toContainEqual(['license', 'CC-BY-4.0']);
   });
 
   it('puts the most playable file in url, whatever the musician attached', () => {
@@ -49,6 +50,7 @@ describe('mix', () => {
     const a = mixAsset(input, { render: ['audio/mpeg'], attached: [] }, { song: true, stems: false });
     const b = mixAsset({ ...input, songHash: 'h2' }, { render: ['audio/mpeg'], attached: [] }, { song: true, stems: false });
     expect(a.contentHash).not.toBe(b.contentHash);
+    expect(a.contentHash).not.toBe(mixAsset({ ...input, license: 'CC0-1.0' }, { render: ['audio/mpeg'], attached: [] }, { song: true, stems: false }).contentHash);
     expect(a.contentHash).toBe(mixAsset(input, { render: ['audio/mpeg'], attached: [] }, { song: true, stems: false }, rendered).contentHash);
     expect(a.files).toEqual([]);
     expect(a.build(owner)[0]!.tags).toContainEqual(['x', '0'.repeat(64)]);
@@ -60,7 +62,7 @@ describe('stems', () => {
     const stems = [{ ...file('d', 'audio/wav'), part: 'drums', seconds: 92.4 }, { ...file('b', 'audio/wav'), part: 'bass', seconds: 92.4 }];
     const asset = stemsAsset(input, stems, { song: true, stems: false }, stems);
     const [e] = asset.build(owner);
-    expect(parseEvent(sign(e!)).data).toMatchObject({ type: 'stems', d: 'p1-stems' });
+    expect(parseEvent(sign(e!)).data).toMatchObject({ type: 'stems', d: 'p1-stems', license: 'CC-BY-4.0' });
     expect(e!.tags.filter(t => t[0] === 'file').map(t => t.find(v => v.startsWith('path '))))
       .toEqual(['path stems/01-drums.wav', 'path stems/02-bass.wav']);
     expect(asset.files.map(f => f.path)).toEqual(['stems/01-drums.wav', 'stems/02-bass.wav']);

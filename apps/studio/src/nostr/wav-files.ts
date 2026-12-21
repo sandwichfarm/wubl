@@ -13,5 +13,5 @@ const worker = () => api ??= (async () => {
   w.onerror = (e) => { close(e.message || 'the worker failed'); w.terminate(); api = Promise.resolve(null); };
   return calls;
 })();
-export const measureWav = async (id: string) => (await worker())?.measure(id).catch(() => null) ?? null;
-export const wavBytes = async (id: string) => (await worker())?.bytes(id).catch(() => null) ?? null;
+export const measureWav = async (id: string, license: string) => (await worker())?.measure(id, license).catch(() => null) ?? null;
+export const wavBytes = async (id: string, license: string) => (await worker())?.bytes(id, license).catch(() => null) ?? null;

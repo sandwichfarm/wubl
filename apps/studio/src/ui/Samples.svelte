@@ -6,6 +6,7 @@
   import type { Store } from '../state.svelte.ts';
   import { searchSamples, categoryOf } from '../sample-search.ts';
   import type { SampleInfo } from '../samples.ts';
+  import { licenseId, licenseOf, SHORTLIST } from '../licenses/catalogue.ts';
   import { noteName } from '../analysis/audio.ts';
   import { dragGesture, dropEl, openMenu, SEP } from './gesture.ts';
   import { pickSample, previewSample } from './audio-ui.ts';
@@ -30,7 +31,9 @@
     kick: '#FF6B1A', snare: '#FFD21F', clap: '#FFD21F', hat: '#19D3E6', cymbal: '#19D3E6', perc: '#FF3DA8', tom: '#FF6B1A',
     bass: '#3D7BFF', lead: '#9B5CFF', keys: '#9B5CFF', pad: '#1FD18A', vocal: '#F4F4F4', fx: '#8A8A96', 'drum-loop': '#FF3DA8', 'music-loop': '#1FD18A', texture: '#8A8A96',
   };
-  const LICENSES = ['', 'own', 'cc0', 'cc-by', 'cc-by-sa', 'cc-by-nc', 'royalty-free', 'all-rights-reserved'];
+  // What a sample is under: unsaid, the musician's own (the song's licence covers it), a music licence, or royalty-free.
+  const LICENSES = ['', 'own', ...SHORTLIST.filter((l) => l.group === 'music').map((l) => l.id), 'royalty-free'];
+  const licenseLabel = (v: string) => (!v ? '—' : v === 'own' || v === 'royalty-free' ? v : licenseOf(v).short);
 
   const hits = $derived(searchSamples(store.samples, {
     query, limit: 100,
@@ -52,7 +55,7 @@
   let tags = $state(''), license = $state(''), attribution = $state(''), source = $state(''), category = $state('');
   $effect(() => {
     const a = info?.about;
-    tags = (a?.tags ?? []).join(', '); license = a?.license ?? ''; attribution = a?.attribution ?? ''; source = a?.source ?? ''; category = a?.category ?? '';
+    tags = (a?.tags ?? []).join(', '); license = licenseId(a?.license) ?? a?.license ?? ''; attribution = a?.attribution ?? ''; source = a?.source ?? ''; category = a?.category ?? '';
   });
   async function saveAbout() {
     if (!info) return;
@@ -148,7 +151,7 @@
   </div>
   <div class="chips">
     {#each CHIPS as c (c)}<button class:on={cats.includes(c)} style:--c={COLOR[c]} onclick={() => (cats = toggle(cats, c))}>{c}</button>{/each}
-    <button class:on={commercial} title="Only samples whose licence allows commercial use (own, cc0, cc-by, cc-by-sa, royalty-free)" onclick={() => (commercial = !commercial)}>commercial-use</button>
+    <button class:on={commercial} title="Only samples whose licence allows commercial use (own, royalty-free, or a licence whose terms allow it: CC0, CC BY, CC BY-SA, public domain…)" onclick={() => (commercial = !commercial)}>commercial-use</button>
     {#if like}<button class="on like" title="Ranked by sound similarity: click to stop" onclick={() => (like = null)}>like {likeName} ×</button>{/if}
   </div>
   <div class="meta">{hits.length} of {store.samples.length}{unmeasured ? ` · measuring ${unmeasured}…` : ''}{picked.length ? ` · ${picked.length} ticked` : ''}</div>
@@ -200,7 +203,7 @@
       <h5>ABOUT <small>what you know: never guessed</small></h5>
       <div class="about">
         <label>TAGS<input bind:value={tags} placeholder="808, dusty, own recording" onkeydown={(e) => e.stopPropagation()} /></label>
-        <label>LICENCE<select bind:value={license}>{#each LICENSES as l (l)}<option value={l}>{l || '—'}</option>{/each}</select></label>
+        <label>LICENCE<select bind:value={license}>{#each LICENSES as l (l)}<option value={l}>{licenseLabel(l)}</option>{/each}{#if license && !LICENSES.includes(license)}<option value={license}>{licenseLabel(license)}</option>{/if}</select></label>
         <label>CATEGORY<select bind:value={category}><option value="">guess</option>{#each Object.keys(COLOR) as c (c)}<option value={c}>{c}</option>{/each}</select></label>
         <label>BY<input bind:value={attribution} placeholder="attribution" onkeydown={(e) => e.stopPropagation()} /></label>
         <label>FROM<input bind:value={source} placeholder="source / url" onkeydown={(e) => e.stopPropagation()} /></label>

@@ -23,6 +23,7 @@ import type { SelectableItem } from './selection.ts';
 import { openId } from '../library.ts';
 import type { BlobStore, Visibility } from './trees.ts';
 import { releaseAudio } from './release-audio.svelte.ts';
+import { settings } from '../settings/instance.ts';
 
 export interface PublishingContext {
   /** The open project (reactive read: the session re-plans when it changes). */
@@ -320,7 +321,7 @@ class Publishing {
     this.plan = planOf(this.assets, this.ledger, this.queue);
   }
 
-  private who(h: Heavy) { return { artist: account.profile.name || (account.npub ? account.npub.slice(0, 12) + '…' : 'wubl'), servers: () => h.targets().servers }; }
+  private who(h: Heavy) { return { artist: account.profile.name || (account.npub ? account.npub.slice(0, 12) + '…' : 'wubl'), servers: () => h.targets().servers, defaultLicense: String(settings.get('sharing.default_license')) }; }
   private replan() {
     if (this.assets.length) this.plan = planOf(this.assets, this.ledger, this.queue);
     if (this.mineAssets.length) this.minePlan = planOf(this.mineAssets, this.ledger, this.queue);
@@ -483,9 +484,10 @@ async function defaultLibrary(): Promise<LibraryLists> {
 }
 
 async function defaultSources(): Promise<ProjectSources> {
-  const [modules, samples, presets, roles, devices, wavs] = await Promise.all([import('../modules.ts'), import('../samples.ts'), import('../presets.ts'), import('./roles.ts'), import('../generated/devices.ts'), import('./wav-files.ts')]);
+  const [modules, samples, presets, roles, devices, wavs, prefs] = await Promise.all([import('../modules.ts'), import('../samples.ts'), import('../presets.ts'), import('./roles.ts'), import('../generated/devices.ts'), import('./wav-files.ts'), import('../settings/instance.ts')]);
   const builtIn = new Map(devices.BUNDLED_DEVICES.map(d => [d.id, d.role]));
   return { loadModule: modules.loadLocalModule, getSample: samples.getSample, sampleInfo: samples.sampleInfo, measureWav: wavs.measureWav, wavBytes: wavs.wavBytes, userPresets: presets.userPresets,
+    defaultLicense: String(prefs.settings.get('sharing.default_license')),
     role: kind => builtIn.get(kind) ?? roles.rememberedRole(kind) };
 }
 

@@ -22,7 +22,7 @@ describe('agent-written module manifests (NIP-5D, kind 35129)', () => {
     const [manifest] = (await moduleAsset()).build('ab'.repeat(32));
     expect(manifest!.kind).toBe(35129);
     expect(manifest!.content).toBe('Wobble: a wubl effect module.');
-    expect(manifest!.tags).toEqual([['d', expect.any(String)], ['x', SHA], ['title', 'Wobble'], ['t', 'wubl'], ['t', 'wubl-effect']]);
+    expect(manifest!.tags).toEqual([['d', expect.any(String)], ['x', SHA], ['title', 'Wobble'], ['license', 'LicenseRef-All-Rights-Reserved'], ['t', 'wubl'], ['t', 'wubl-effect']]);
     const [patched] = (await moduleAsset('louder drift')).build('ab'.repeat(32));
     expect(patched!.content).toBe('Wobble: a wubl effect module.'); // a patch note is not a description
   });

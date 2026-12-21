@@ -7,7 +7,7 @@ import type { Asset } from './assets.ts';
 import { slug } from './assets.ts';
 import { assetKey, type LedgerState } from './ledger.ts';
 import type { BlobStore } from './trees.ts';
-import { songPreview } from './project-assets.ts';
+import { songLicense, songPreview } from './project-assets.ts';
 import { mixFiles, sha256Hex } from './mix-files.ts';
 import { drawCover } from './cover.ts';
 import { mixKey, stemsKey } from './release-keys.ts';
@@ -17,13 +17,13 @@ import type { ReleaseAudio as Session, RenderedFiles } from './release-audio.sve
 /** What the plan reads of the Publish window's audio state (release-audio.svelte.ts). */
 export type ReleaseAudio = Pick<Session, 'choice' | 'attached' | 'progress' | 'renderer' | 'projectId' | 'stemTracks' | 'render'>;
 
-export interface Who { artist: string; servers(): readonly string[] }
+export interface Who { artist: string; servers(): readonly string[]; defaultLicense?: string }
 
 function inputOf(audio: ReleaseAudio, song: Asset, who: Who): ReleaseInput | null {
   const p = audio.renderer?.project();
   if (!p) return null;
   const facets = songPreview(p, 0, 0).facets.filter(f => /^(bpm|key):/.test(f));
-  return { projectId: audio.projectId, songD: slug(audio.projectId), songHash: song.contentHash, title: p.name || 'untitled',
+  return { projectId: audio.projectId, songD: slug(audio.projectId), songHash: song.contentHash, title: p.name || 'untitled', license: songLicense(p, who.defaultLicense),
     artist: p.meta?.authors?.[0] || who.artist, ...(p.meta?.about ? { about: p.meta.about } : {}), topics: p.meta?.tags ?? [], facets, servers: who.servers };
 }
 const partsOf = (audio: ReleaseAudio) => { const t = audio.stemTracks; return partNames(t.map(s => s.name)).map((part, i) => ({ part, track: t[i]!.track })); };
