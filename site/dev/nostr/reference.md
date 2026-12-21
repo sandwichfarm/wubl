@@ -50,7 +50,7 @@ These apply to kinds `33570`–`33577`. Each kind's page adds its own.
 | `i` / `k` | 0+ | yes | external ids (NIP-73): `wubl:device:<id>`, `wubl:sha256:<hex>`, `isrc:<code>`, … |
 | `p` | 0+ | yes | contributor: `[ "p", "<pubkey>", "<relay>", "<role>" ]`, role free (`composer`, `mix`, `vocals`) |
 | `zap` | 0+ | no | NIP-57 Appendix G split |
-| `license` | 0-1 | no | SPDX id or URL. Absent means all rights reserved. |
+| `license` | 0-1 | no | SPDX id (`CC-BY-4.0`), `LicenseRef-All-Rights-Reserved`, or an https URL. wubl writes one on every item and NIP-5D manifest it publishes, defaulting to `LicenseRef-All-Rights-Reserved`. Absent still means all rights reserved. A sample's WAV carries the same licence in its RIFF `INFO` `ICOP` field. |
 | `image` | 0-1 | no | `[ "image", "<url or blossom: URI>", "<sha256>" ]` |
 | `screenshot`, `preview` | 0+ | no | as NIP-5D |
 | `waveform` | 0-1 | no | [peak bins for a sample, audio clip or mix](/nostr/discovery#studio-previews) |

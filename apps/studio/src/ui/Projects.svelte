@@ -209,7 +209,7 @@
             authors={(selected.id === current ? store.project.meta?.authors : selected.authors) ?? []}
             tags={(selected.id === current ? store.project.meta?.tags : selected.tags) ?? []}
             about={(selected.id === current ? store.project.meta?.about : selected.about) ?? ''}
-            facts={factsOf(selected)} created={selected.created} updated={selected.updated}
+            facts={factsOf(selected)} created={selected.created} updated={selected.updated} meta={selected.id === current ? store.project.meta ?? null : undefined}
             onchange={(f) => void act(() => setProjectInfo(store, selected.id, f))} />
         {/key}
         <div class="lbl vl">VERSIONS</div>

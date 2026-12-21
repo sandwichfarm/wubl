@@ -1,5 +1,11 @@
 # @wubl/nostr
 
+## 0.3.1
+
+### Patch Changes
+
+- [#189](https://github.com/sandwichfarm/wubl/pull/189) [`a0c54c3`](https://github.com/sandwichfarm/wubl/commit/a0c54c3bf973e58c8582af842c70386a52420a55) Thanks [@dskvr](https://github.com/dskvr)! - GLOBAL in DISCOVER keeps reading your own relays when you reach more than `maxAuthors` people through your follows. Your relay list was looked up last and fell off the end, so your own items disappeared.
+
 ## 0.3.0
 
 ### Minor Changes
