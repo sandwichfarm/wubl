@@ -43,3 +43,21 @@ All 36 callback traces were complete. None of the 96,913 graph quanta or 44,464 
 An on-time callback can still receive late PCM or have no signal to mix. At 96 modules the headless main build recorded 68,822 steady XRUNs across 11 affected seconds and 33,299 late PCM replies. Full Chromium recorded one more XRUN. The candidate had zero steady XRUNs and zero late PCM replies in these traces. Headless startup at 96 still recorded 131 XRUNs across the three candidate runs, down from 5,629. Full Chromium recorded 214 on main and zero on the candidate during startup at 96. Browser underrun events alone would have missed all of these failures.
 
 [Callback records](runs/callbacks.jsonl.gz) include coverage and per-phase data. Muted web playback and the simulated desktop clock do not measure the latency of a physical sound device.
+
+## What delays the first block
+
+In [21 traces](runs/startup-dispatch.jsonl.gz) of [the playback build with the Saturate change](https://github.com/sandwichfarm/wubl/commit/8cb8890cf7da859abfdef8eec2231f16e2b75405), **no call to the scheduler submitted more than one plan before the first plan finished**. Splitting a batch into separate tasks cannot help those calls. In every trace the second plan went out before the first finished. Eleven trials had at least one startup XRUN.
+
+The trace wraps `Studio.pump`, `LoadGovernor.begin`, `Studio.onBlock`, `Studio.sendRender` and `LoadGovernor.delivered` just before Play. It records `performance.now()` relative to Play and removes the wrappers after 500 ms. For each of the first 22 plans it stores the audible frame at dispatch, first reply, first insert request and completion of the last chain. The first insert followed the first reply by at most 0.4 ms in these first blocks.
+
+| Host | Page rate | Modules | Starts with XRUNs | First reply ms | Second plan ms | First plan complete ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Headless shell | 1× | 96 | 1/3 | 21.8 | 22.2 | 40.9 |
+| Headless shell | 1× | 104 | 3/3 | 25.8 | 26.0 | 56.3 |
+| Headless shell | 2× | 32 | 0/3 | 19.3 | 23.9 | 41.2 |
+| Headless shell | 2× | 40 | 2/3 | 25.9 | 26.3 | 49.7 |
+| Headless shell | 4× | 16 | 3/3 | 20.0 | 3.3 | 46.8 |
+| Chromium | 1× | 112 | 2/3 | 1.0 | 10.7 | 42.3 |
+| Packaged desktop | 1× | 96 | 0/3 | 1.1 | 10.1 | 37.4 |
+
+Times are medians relative to the first plan’s dispatch. The table uses the dense song, 64 track slots, a 40 ms lock, a fresh process for each trial, two seconds of startup and five seconds of steady playback. These instrumented runs diagnose scheduling separately from the capacity sweep. An early first reply can still leave the last chain too little time.
