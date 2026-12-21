@@ -83,6 +83,21 @@ The tables pool 36 notes per cell from three matched trials on the same host. Ma
 
 In each browser, two of the three adaptive trials reached 20 ms before the first note. The other stayed at 40 ms. Desktop stayed at 40 ms in all three trials. The [36 recordings](runs/onset.jsonl.gz) had no XRUNs or lost blocks. All 29,010 module replies arrived. All first-note PCM checks and 72 offline WAVs matched. See the [reproduction commands](method.md#matched-editor-and-onset-trials) and [project replacement test](#changing-songs-while-stopped) for a later fix to the recovery delay.
 
+### After 45 seconds
+
+| Host | Horizon | Median to mixer, ms | p95 to mixer, ms | Median to web output, ms |
+|---|---|---:|---:|---:|
+| Headless | Locked 40 | 51.1 → 53.8 | 56.5 → 56.5 | 100.9 → 102.6 |
+| Headless | Adaptive | 53.8 → 29.8 | 59.1 → 35.1 | 102.4 → 81.9 |
+| Chromium | Locked 40 | 53.8 → 51.1 | 59.1 → 59.1 | 102.3 → 101.7 |
+| Chromium | Adaptive | 52.5 → 35.1 | 59.1 → 37.8 | 102.0 → 84.6 |
+| Desktop | Locked 40 | 50.5 → 51.9 | 56.4 → 56.4 | — |
+| Desktop | Adaptive | 51.4 → 29.5 | 55.8 → 34.8 | — |
+
+The candidate reached 20 ms for every note in all nine adaptive trials. Main stayed at 40 ms. Both builds held 40 ms for every locked note. This identifies the lower render horizon as the source of the latency improvement. With the lock in place there was no consistent reduction.
+
+The [45-second series](runs/onset-long.jsonl.gz) retains an initial desktop baseline failure during setup and its unpaired counterpart. Desktop adaptive trials 2, 3 and 4 form three complete pairs. All other cells use trials 1, 2 and 3. Across the 36 matched recordings, 432 live notes produced the expected signal. All 28,918 module replies arrived without XRUNs, skips, late blocks or loss. The first-note stereo samples and all 72 offline renders matched. Repeat the [live note test](method.md#matched-editor-and-onset-trials) with `WARMUP_MS=45000` and a fresh output file.
+
 ## Interrupting the renderer
 
 These are deliberate interruptions in separate playback periods. Counts are median starved track quanta after one pause in each trial. The first three columns keep the manual 40 ms lock. The adaptive test reports its horizon after 500 ms of recovery. The recovery path can skip work after a long interruption. These numbers characterize a failure and cannot establish clean capacity.
