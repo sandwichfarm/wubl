@@ -12,6 +12,23 @@ Open **LOAD** in the status bar during playback. The estimate combines measured 
 
 Agents can call `playback_performance` with `check` for a report or use `project` with a module kind to estimate an addition. To preview a whole chain, supply a one-based `track` instead. The **Duplicate track** menu shows the same estimate, counting unbypassed inserts and omitting frozen devices. The Poly label indicates a reference cost for at least one unmeasured module. The report lists device cost by track, pressure, delivery time, margin, callback budget, routing, XRUNs and freeze blockers. The `quality`, `recalibrate` and `freeze` actions are explicit. The [tool contract](../../../apps/studio/src/agent/tools-health.ts) describes units and opt-in behavior.
 
+## How close are the load estimates?
+
+The [projection test](../../../tests/bench/sweep/projection.mjs) adds Saturate to the first track, then duplicates that entire chain. It repeats these edits as the song grows. It starts at the same bar at each stage, holds 40 ms, keeps adaptive quality off, allows two seconds to settle and samples the live load for five seconds. The [nine sessions](runs/projection.jsonl.gz) cover three runs per host on [this build](https://github.com/sandwichfarm/wubl/commit/bf06092e906d5cbfbf60b39a5a00d4518f13df9c). The calibration worker measured a median 50.4 µs for the four-voice Poly reference and 3.7 µs for transport.
+
+Across 54 edits, projected load was within **0.76 percentage points** of the subsequent load at the median. Using the prior load without accounting for the addition would have missed by 3.12 points. All processors stayed active, every track produced signal and each stage recorded zero mixer XRUNs.
+
+| Edit | Modules | Prior load | Estimate | Observed | Median error | Largest error |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Add Saturate | 16 → 17 | 12.5% | 13.1% | 15.4% | 1.5 | 2.5 |
+| Duplicate track | 17 → 20 | 15.4% | 18.3% | 18.7% | 0.7 | 1.6 |
+| Add Saturate | 34 → 35 | 28.7% | 31.1% | 30.9% | 0.4 | 0.8 |
+| Duplicate track | 35 → 39 | 30.9% | 36.5% | 37.9% | 0.7 | 1.6 |
+| Add Saturate | 69 → 70 | 61.1% | 63.5% | 63.5% | 0.6 | 3.4 |
+| Duplicate track | 70 → 75 | 63.5% | 71.5% | 75.3% | 3.4 | 4.7 |
+
+Errors are absolute percentage points for paired edits. Each load column shows its own median. The first addition uses the Poly fallback. The other 45 edits use measured costs for all involved kinds. Projections tended to run low, especially when duplicating the heaviest chain. They help plan an edit but cannot guarantee a glitch-free result as the song or competing work changes.
+
 ## Checking a freeze recommendation
 
 In all [nine sessions](runs/freeze.jsonl.gz), LOAD ranked PAD first among eligible tracks. The [test](../../../tests/bench/sweep/freeze.mjs) adds three Saturate inserts to that track and places eight bars of GROOVE. It plays 1.5 seconds of startup and six measured seconds before freezing, after freezing and after restoring the track. Each stage keeps the horizon locked to 40 ms with adaptive quality off. The table shows median process CPU across three sessions per host, with one full core equal to 100%.
