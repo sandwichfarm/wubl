@@ -1,5 +1,12 @@
 # @wubl/host
 
+## 0.30.0
+
+### Patch Changes
+
+- Updated dependencies [[`cd0f1ec`](https://github.com/sandwichfarm/wubl/commit/cd0f1ec4404f016175a3ad335c22513d29507e70)]:
+  - @wubl/engine@0.30.0
+
 ## 0.29.0
 
 ### Patch Changes
