@@ -15,9 +15,8 @@
   import { ago, clampParams, comingSoon, coordinateOfKind, nestPack } from '../nostr/discover-ui.ts';
   import type { MemberView, PresetUse, RowView } from '../nostr/social.ts';
   import { applyPreset, preview, savePreset } from '../presets.ts';
-  import type { Outcome } from '../nostr/open.ts';
   import Avatar from './Avatar.svelte';
-  import { openDeps } from '../nostr/open-deps.ts';
+  import { openItem } from '../nostr/open-item.ts';
   import { openProfile } from '../nostr/person.svelte.ts';
 
   let { store }: { store: Store } = $props();
@@ -133,14 +132,7 @@
     note = { text: 'checking · fetching · verifying file hashes', ok: true };
     try {
       const { signal } = stopOpen = new AbortController();
-      const deps = await openDeps(store, signal, (text) => { note = { text, ok: true }; });
-      let r: Outcome;
-      if (ACTION[kind] === 'clip') {
-        const [core, clips, entry] = await Promise.all([import('../nostr/open.ts'), import('../audio-clips.ts'), session.entry(key)]);
-        r = await core.addClip(entry, { signal, store, placeAudioClip: clips.placeAudioClip, putSample: (await import('../samples.ts')).putSample,
-          files: (e, xs) => session.files(e, xs, deps), audio: (e, x) => session.audio(e, x, deps) });
-      } else r = await session.open(key, deps);
-      note = r;
+      note = await openItem(store, session, { key, kind }, signal, (text) => { note = { text, ok: true }; });
     } catch (e) { note = { text: e instanceof Error ? e.message : String(e), ok: false }; }
     finally { busy = false; }
   }
