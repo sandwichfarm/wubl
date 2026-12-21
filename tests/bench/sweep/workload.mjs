@@ -8,6 +8,7 @@ import { dirname, resolve } from 'node:path';
 import { artifacts, verifyArtifacts } from './artifacts.mjs';
 import { watchSession } from './session-status.mjs';
 import { launch, ready, sample, cpuDelta, endingCpu, layoutHash, OUT_DIR } from './lib.mjs';
+import { inspectEditors } from './editor-probe.mjs';
 import { installCaptureFlow, validCaptureFlow, installInputSteps, validInputSteps } from './capture-flow.mjs';
 import { installProbe, prepareStartupProbe } from './probe.mjs';
 import { matchingExports, pathChecks, streamingThroughout } from './workload-checks.mjs';
@@ -30,6 +31,7 @@ const startMode = process.env.WORKLOAD_START ?? 'immediate';
 if (!['immediate','settled'].includes(startMode)) throw Error('WORKLOAD_START must be immediate or settled');
 if (!Number.isInteger(modules) || modules < 0 || modules > 128) throw Error('WORKLOAD_MODULES must be 0..128');
 if (!Number.isFinite(throttle) || throttle < 1 || !['adaptive','lock'].includes(mode)) throw Error('Invalid mode or throttle');
+const editorAudit = process.env.EDITOR_AUDIT;
 const trackCapture = process.env.CAPTURE_FLOW === '1';
 const stepInput = process.env.CAPTURE_STEPS === '1';
 if (stepInput && (!trackCapture || startMode!=='settled' || mode!=='adaptive' || duration<10)) {
@@ -48,7 +50,7 @@ const build = artifacts(dist);
 const { buildHash, nativeBuildHash, helperHash } = build;
 const identity = {
   kind: stepInput ? 'synthetic-horizon-bursts' : 'realistic-audio-workload',
-  startMode, ...(cpuAfter ? {cpuAfter} : {}), target, modules, throttle, mode, arm: process.env.ARM ?? null,
+  startMode, ...(editorAudit ? {editorAudit} : {}), ...(cpuAfter ? {cpuAfter} : {}), target, modules, throttle, mode, arm: process.env.ARM ?? null,
   trial: process.env.TRIAL === undefined ? null : Number(process.env.TRIAL),
   dist: target === 'browser' ? dist : null, wublBenchDir: process.env.WUBL_BENCH_DIR ?? null,
   at: new Date().toISOString(), ...build,
@@ -74,6 +76,7 @@ try {
   identity.driver = session.info?.driver ?? 'muted-web';
   if (target === 'desktop') await starter(page);
   else await ready(page, 7);
+  if (editorAudit) await inspectEditors(page,editorAudit);
   await page.evaluate(prepareStartupProbe);
   await page.evaluate(installClockProof,mode === 'lock' ? 40 : null);
   // The helper is deliberately optional in browser runs, which have no CPAL callback meter.
@@ -276,6 +279,11 @@ try {
       const s = window.__wubl;
       const start = performance.now();
       s.usePreset(mode);
+      let js;
+      if (window.__validEditor) {
+        await Promise.resolve();
+        js = performance.now() - start;
+      }
       // A frame opportunity after Svelte has applied the change. This is not a GPU presentation timestamp.
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const afterFrameMs = performance.now() - start;
@@ -301,7 +309,8 @@ try {
           masterOutput:Math.max(0, ...master) } };
       }
       const peakData = measurePeaks();
-      return { afterFrameMs, playing:s.playing, ...transportState(),
+      const audit = window.__validEditor ? {js,valid:window.__validEditor(mode)} : undefined;
+      return { ...audit, afterFrameMs, playing:s.playing, ...transportState(),
         tick:s.songTick, frame:s.studio.audibleFrame, ...peakData, statuses:countStatuses(),
         live: s.live, liveLevel: s.liveLevel, liveFrames: s.studio.liveStats()?.frames ?? 0,
         liveStats: s.studio.liveStats(), trackSc: s.sidechainOf(4)?.kind, liveSc: s.sidechainOf(5)?.kind,
@@ -310,6 +319,7 @@ try {
     if (previousTick !== null && snapshot.tick !== null && snapshot.tick < previousTick - 1) loopRestarts++;
     previousTick = snapshot.tick;
     if (snapshot.view) editorViews.push(snapshot.view);
+    if (editorAudit && !snapshot.valid) errors.push('unexpected retained editor visibility');
     if (snapshot.trackSc !== 'track' || snapshot.liveSc !== 'live') errors.push('sidechain connection changed during playback');
     maxPeak = Math.max(maxPeak, snapshot.peak);
     for (const [key, value] of Object.entries(snapshot.pathPeaks)) pathPeaks[key] = Math.max(pathPeaks[key], value);

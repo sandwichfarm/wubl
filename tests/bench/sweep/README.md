@@ -187,6 +187,17 @@ done
 
 Compare the median of `before.samples[].effectLoad` with that of `effect.samples[].load`. Compare `effect.samples[].chainLoad` with `copy.samples[].load`. A `poly-reference` estimate uses the calibrated patch because this session has no unreduced measurement for that kind yet. The experiment requires active streaming devices and signal on every track. Use the paired sweep for capacity measurements.
 
+### Inspect retained editors
+
+To check builds that retain MIX and ARRANGE, run `EDITOR_AUDIT=check` with `bench:workload`. Each sample records `js`, the time through the next microtask after the preset change, and `valid`, whether the requested editor is visible and the hidden one is inert with zero size. The two-frame delay includes an opportunity to display the new view. Neither timing measures actual GPU presentation.
+
+To isolate the changes, build [e4dc224](https://github.com/sandwichfarm/wubl/commit/e4dc2241ed51cace1ab29a9feb90987359aa524a) with and without `apps/studio/src/ui/retained-reads.ts` from [bf06092](https://github.com/sandwichfarm/wubl/commit/bf06092e906d5cbfbf60b39a5a00d4518f13df9c). Run each build with `EDITOR_AUDIT=check` for its own styles, then `EDITOR_AUDIT=contain` to apply the hidden-pane style during that trial. Rotate all four conditions for each browser repetition. The CSS-only comparison on desktop uses the earlier packaged build.
+
+```sh
+WORKLOAD_MODULES=64 MODE=lock DURATION_SEC=18 EDITOR_AUDIT=check \
+  DIST="$b" OUT=test-results/sweep/panes.jsonl pnpm bench:workload
+```
+
 ### Check a freeze recommendation
 
 Use the starter song with an eight-bar GROOVE scene and three extra Saturate inserts on PAD. Each run asks for the costliest eligible track, freezes it, plays the result, unfreezes and plays again. The active processor count changes from 10 to 5 to 10 on purpose. Keep this experiment outside the capacity sweep.
