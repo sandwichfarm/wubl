@@ -81,7 +81,10 @@
           onclick={() => void model.playAt(item, c.position)} data-feed-marker={c.id} data-position={c.position}></button>
       {/each}
       {#if length && chip?.position !== undefined}
-        <span class="chip" style:left={left({ position: chip.position })} data-feed-chip={chip.id}>
+        {@const late = chip.position / length > 0.5}
+        <!-- In the second half it hangs left from its dot, so it never runs past the card. -->
+        <span class="chip" class:late style:left={late ? undefined : left({ position: chip.position })}
+          style:right={late ? `${100 - (chip.position / length) * 100}%` : undefined} data-feed-chip={chip.id}>
           <Avatar picture={chip.picture} label={chip.author} size={14} /><b>{chip.author}</b><span>{chip.text}</span>
         </span>
       {/if}
@@ -113,5 +116,6 @@
   .dot:hover, .dot:focus-visible { outline: 1px solid var(--text); }
   .chip { position: absolute; top: 10px; z-index: 1; transform: translateX(-8px); max-width: min(420px, 70%); display: flex; align-items: center; gap: 6px;
     padding: 3px 8px; background: var(--card); border: 1px solid var(--line2); border-radius: 3px; font: 12px var(--sans); white-space: nowrap; overflow: hidden; pointer-events: none; }
+  .chip.late { transform: translateX(8px); }
   .chip span { overflow: hidden; text-overflow: ellipsis; color: #c9c9d2; }
 </style>
