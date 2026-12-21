@@ -11,6 +11,20 @@ Open **LOAD** in the status bar during playback. The estimate combines measured 
 
 Agents can call `playback_performance` with `check` for a report or use `project` with a module kind to estimate an addition. To preview a whole chain, supply a one-based `track` instead. The **Duplicate track** menu shows the same estimate, counting unbypassed inserts and omitting frozen devices. The Poly label indicates a reference cost for at least one unmeasured module. The report lists device cost by track, pressure, delivery time, margin, callback budget, routing, XRUNs and freeze blockers. The `quality`, `recalibrate` and `freeze` actions are explicit. The [tool contract](../../../apps/studio/src/agent/tools-health.ts) describes units and opt-in behavior.
 
+## Checking a freeze recommendation
+
+In all [nine sessions](runs/freeze.jsonl.gz), LOAD ranked PAD first among eligible tracks. The [test](../../../tests/bench/sweep/freeze.mjs) adds three Saturate inserts to that track and places eight bars of GROOVE. It plays 1.5 seconds of startup and six measured seconds before freezing, after freezing and after restoring the track. Each stage keeps the horizon locked to 40 ms with adaptive quality off. The table shows median process CPU across three sessions per host, with one full core equal to 100%.
+
+| Host | Live | Frozen | Unfrozen |
+| --- | ---: | ---: | ---: |
+| Headless shell | 31.05% | 20.54% | 30.10% |
+| Chromium | 37.81% | 24.95% | 35.71% |
+| Packaged desktop | 46.24% | 32.86% | 44.90% |
+
+Each stage produced signal on all four tracks and recorded zero mixer XRUNs. The user-approved freeze replaced five of ten processors with audio. Unfreezing restored all ten and the original song fingerprint. Capacity sweeps keep every processor live.
+
+The sample check compares the cached track against an independent whole-song offline render tapped after the track’s effects. All 1,786,488 sample values matched exactly after compensating for 63 frames of effect latency. Omitting that alignment produced a peak error above 0.79. The trimmed tail stayed below 0.000001. The CPU measurements use real-time playback.
+
 ## Quality under pressure
 
 The [reversible quality test](../../../tests/bench/sweep/quality.mjs) applied artificial renderer pressure while a real Piano played with a 40 ms lock. The [three host records](runs/quality.jsonl) cover the headless shell, full Chromium and packaged desktop. Each reported the same sequence.
