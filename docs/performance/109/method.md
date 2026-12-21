@@ -39,6 +39,8 @@ With page throttling, the two sampled applets stayed close to full speed in Chro
 
 The [probe data](runs/slowdown.jsonl.gz) retain 54 records from complete series and 15 earlier observations from three interrupted headless series. The harness rejected each interruption when the set of mounted frames changed and restarted the series in a fresh browser. Filter on `completedSeries` for the table. Follow the [repeat instructions](../../../tests/bench/sweep/README.md) with a fresh output file for each attempt.
 
+The [eight playback pilots](runs/frame-slowdown-pilot.jsonl.gz) verified 33 debugging sessions for 32 modules at 2× and 17 sessions for 16 modules at 4×. The frame set stayed unchanged in full Chromium and Electron. These eight-second runs used one pair each on main and the [Saturate build](https://github.com/sandwichfarm/wubl/commit/8cb8890cf7da859abfdef8eec2231f16e2b75405). All had clean steady playback. At 4×, the candidate still registered four desktop startup XRUNs. Use the repeated sweep for capacity.
+
 ## Song and counters
 
 The dense sweep starts at LIFT 2 in “late tram home”, with eight tracks and sixteen modules. Copy the original tracks in order as long as a whole track fits. Then add inserts up to the requested module count. The historical layout fills all 32 tracks at 64 modules, then adds more effects. Today's layout can reach 128 modules on 64 tracks by duplicating the eight-track pattern. Compare these layouts separately. The reference workload uses Poly and Saturate throughout. A third workload switches MIX and ARRANGE every 250 ms and exercises live input, two sidechains, sends, a reverb return, the master chain and two WAV exports.
