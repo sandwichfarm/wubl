@@ -35,10 +35,9 @@
 
   function scrub(fraction: number) {
     seek = undefined;
-    model.select(item.key);
-    void a.toggle(item.play, fraction);
+    void model.scrub(item, fraction);
   }
-  const left = (c: { position: number }) => `${Math.min(100, (c.position / (length || 1)) * 100)}%`;
+  const left = (c: { position: number }) => `${Math.min(100, (c.position / (length ?? 1)) * 100)}%`;
 </script>
 
 <div class="player" data-feed-player={item.key} data-playing={active && a.playing} data-paused={active && a.paused}>
@@ -76,18 +75,17 @@
         onchange={(e) => scrub(e.currentTarget.valueAsNumber / 1000)} />
     </div>
     <div class="marks">
-      {#each timed as c (c.id)}
+      {#each length ? timed : [] as c (c.id)}
         <button class="dot" style:left={left(c)} style:background={colourOf(c.pubkey)} aria-label={`${c.author} at ${clock(c.position)}: ${c.text}`}
           onpointerenter={() => { hovered = c; }} onpointerleave={() => { hovered = null; }} onfocus={() => { hovered = c; }} onblur={() => { hovered = null; }}
           onclick={() => void model.playAt(item, c.position)} data-feed-marker={c.id} data-position={c.position}></button>
       {/each}
-      {#if chip?.position !== undefined}
+      {#if length && chip?.position !== undefined}
         <span class="chip" style:left={left({ position: chip.position })} data-feed-chip={chip.id}>
           <Avatar picture={chip.picture} label={chip.author} size={14} /><b>{chip.author}</b><span>{chip.text}</span>
         </span>
       {/if}
     </div>
-    {#if active && a.error}<p class="err" role="alert">{a.error}</p>{/if}
   {/if}
 </div>
 
@@ -114,5 +112,4 @@
   .chip { position: absolute; top: 10px; z-index: 1; transform: translateX(-8px); max-width: min(420px, 70%); display: flex; align-items: center; gap: 6px;
     padding: 3px 8px; background: var(--card); border: 1px solid var(--line2); border-radius: 3px; font: 12px var(--sans); white-space: nowrap; overflow: hidden; pointer-events: none; }
   .chip span { overflow: hidden; text-overflow: ellipsis; color: #c9c9d2; }
-  .err { margin: 0; font: 10px var(--mono); color: var(--pink); }
 </style>

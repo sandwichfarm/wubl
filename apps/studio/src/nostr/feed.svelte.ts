@@ -150,15 +150,23 @@ export class FeedModel {
     const a = this.audition;
     this.select(item.key);
     if (a.revision === item.play.revision && (a.playing || a.paused)) a.pauseOrResume();
-    else void a.toggle(item.play);
+    else void this.play(item);
   }
+  /** Seek within a card's audio (0..1), starting it if it was not playing. */
+  scrub(item: FeedItem, fraction: number): Promise<void> { return this.play(item, fraction); }
   /** Play a card from a time in its audio (a comment's position): the start when its length is not known yet. */
   async playAt(item: FeedItem, seconds: number): Promise<void> {
     if (!playable(item.play)) return;
     this.select(item.key);
     let d = this.duration(item);
     if (d === undefined) { const t = await this.previews.request(item.play); d = t?.kind === 'audio' ? t.duration : undefined; }
-    await this.audition.toggle(item.play, d ? Math.min(1, Math.max(0, seconds / d)) : 0);
+    await this.play(item, d ? Math.min(1, Math.max(0, seconds / d)) : 0);
+  }
+  /** A pass that fails (unreadable, a hash that does not match, too long) says why on its card. */
+  private async play(item: FeedItem, offset?: number): Promise<void> {
+    this.select(item.key);
+    await this.audition.toggle(item.play, offset);
+    if (this.audition.error) this.note(item.key, { ok: false, text: this.audition.error });
   }
 
   react(item: FeedItem): Promise<Sent> { return this.post(item.key, (s, sign) => s.react(item.key, sign)); }
