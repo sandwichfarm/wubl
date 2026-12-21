@@ -1,5 +1,27 @@
 # @wubl/studio
 
+## 0.29.0
+
+### Minor Changes
+
+- [#186](https://github.com/sandwichfarm/wubl/pull/186) [`15df9ef`](https://github.com/sandwichfarm/wubl/commit/15df9ef8351f2bbe1cfc46136708aa1bd9d849cc) Thanks [@dskvr](https://github.com/dskvr)! - PUBLISH can send a song's mix as a music track that nostr music apps play (MP3 and/or WAV, plus any audio file you attach, in a one-track single with a cover) and the stems of the tracks you tick. `track()` writes an `audio` tag and a `format:` facet for every rendition, so clients can tell and filter encodings; `audioFormat()` names a MIME type's encoding.
+
+### Patch Changes
+
+- [#180](https://github.com/sandwichfarm/wubl/pull/180) [`0e6ef64`](https://github.com/sandwichfarm/wubl/commit/0e6ef64a7c113529cd4a46b6ec5350c3313e5c2d) Thanks [@dskvr](https://github.com/dskvr)! - Open LOAD to see playback headroom, deadline margins and which tracks use the most processing time. Freeze a costly track or opt into temporary quality changes on supported instruments. The studio adjusts display refresh and render-ahead, honors manual horizon locks and passes audio between effects with fewer copies. The native mixer, dense arrangements and several bundled instruments and effects use less processing time. Live capture reports missing audio instead of passing gaps off as silence. Moving an instrument into a card or window moves its controls on the next frame, even when meters refresh at 15 fps.
+
+- [#180](https://github.com/sandwichfarm/wubl/pull/180) [`e9d035a`](https://github.com/sandwichfarm/wubl/commit/e9d035a032ae4fc29b47bd65f879379f9ad677b5) Thanks [@dskvr](https://github.com/dskvr)! - Keep in-flight audio tied to the processor that received the request when moving tracks. Whole tracks finish their pending effects and delay compensation before switching mixer positions. Removing a processor cancels its own requests and releases dependent sidechains and bus inputs.
+  
+  Cancel queued startup renders when playback restarts between mixer clock updates, including clip and scene launches.
+  
+  The optional sink worker now handles dry/wet and mid/side inserts that have no processing delay. The worker and Studio share the same mixing code.
+- Updated dependencies [[`0e6ef64`](https://github.com/sandwichfarm/wubl/commit/0e6ef64a7c113529cd4a46b6ec5350c3313e5c2d), [`e9d035a`](https://github.com/sandwichfarm/wubl/commit/e9d035a032ae4fc29b47bd65f879379f9ad677b5), [`ea4a6eb`](https://github.com/sandwichfarm/wubl/commit/ea4a6ebb86468e57e504eefeea7ebd377e123737), [`15df9ef`](https://github.com/sandwichfarm/wubl/commit/15df9ef8351f2bbe1cfc46136708aa1bd9d849cc)]:
+  - @wubl/worklet@0.29.0
+  - @wubl/engine@0.29.0
+  - @wubl/host@0.29.0
+  - @wubl/protocol@0.29.0
+  - @wubl/nostr@0.3.0
+
 ## 0.28.1
 
 ### Patch Changes

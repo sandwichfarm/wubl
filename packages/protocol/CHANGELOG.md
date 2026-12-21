@@ -1,5 +1,11 @@
 # @wubl/protocol
 
+## 0.29.0
+
+### Patch Changes
+
+- [#180](https://github.com/sandwichfarm/wubl/pull/180) [`ea4a6eb`](https://github.com/sandwichfarm/wubl/commit/ea4a6ebb86468e57e504eefeea7ebd377e123737) Thanks [@dskvr](https://github.com/dskvr)! - Use typed-array base64 conversion where available for devices negotiating 16-bit PCM. The wire format and older browser fallback stay the same.
+
 ## 0.28.1
 
 No changes in this release.
