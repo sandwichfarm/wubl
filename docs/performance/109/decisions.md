@@ -52,7 +52,7 @@ The [reversible quality test](../../../tests/bench/sweep/quality.mjs) applied ar
 3. While reduced again, changing the requested tier to PLAY sent SKETCH. Opting out restored PLAY.
 4. An export during another live reduction matched the original WAV byte for byte. All six renders were 1,920,044 bytes with the same SHA-256 digest.
 
-The reported refresh rate is the governor's target. The test verifies opt-in behavior and restoration. It does not measure paint throughput under a real overload.
+Opting out clears the temporary override. A live device receives the requested tier on its next render block. Offline rendering always uses the project and its automation. The reported refresh rate is the governor's target. The test verifies opt-in behavior and restoration. It does not measure paint throughput under a real overload.
 
 A [disconnect test](../../../tests/bench/sweep/README.md#verify-reversible-quality) terminated the optional sink worker while the first PLAY change was in flight. It restored the requested RENDER patch immediately before or after recovery began, then queried the same Piano processor with `state.get`. In the first build the headless processor returned PLAY both times even though the project said RENDER. After [fixing the order of pending events](https://github.com/sandwichfarm/wubl/commit/931c6533c14c8ea1384d82e081ce78d1aae08fe9), all six combinations of host and restore timing returned RENDER. The [eight records](runs/quality-recovery.jsonl) include the two failures. The six successful state restorations still lost 22 blocks and recorded 84 XRUNs in total. A channel failure can interrupt audio.
 

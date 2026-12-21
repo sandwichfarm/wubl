@@ -1,6 +1,6 @@
 # Live playback performance
 
-[What changed](decisions.md) · [Test method and commands](method.md) · [Isolated costs](isolated.md) · [CPU, allocation and callbacks](profiling.md) · [Onset and stalls](live.md) · [Routing](routing.md) · [Editing and endurance](editing.md) · [Packaged desktop](../../native/benchmarks.md) · [Kehto placement](../../kehto-placement.md)
+[What changed](decisions.md) · [Test method and commands](method.md) · [Isolated costs](isolated.md) · [Dense playback](dense.md) · [CPU, allocation and callbacks](profiling.md) · [Onset and stalls](live.md) · [Routing](routing.md) · [Editing and endurance](editing.md) · [Packaged desktop](../../native/benchmarks.md) · [Kehto placement](../../kehto-placement.md)
 
 The [main build](https://github.com/sandwichfarm/wubl/commit/9442e803b1b7b071d1c3c1cadf700a9481d9b35e) and [candidate application](https://github.com/sandwichfarm/wubl/commit/4079d8de872c28fd04eec972f9963274429536a6) use the same 64-track mixer capacity. The comparisons use identical project layouts, audio settings and hardware. All playback is muted or uses a simulated output. The live quality option stays off for timing measurements.
 
