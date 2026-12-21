@@ -6,8 +6,9 @@
   import { ENCODER_COLORS } from './keys.ts';
   import PushKnob from './PushKnob.svelte';
   import PushScene from './PushScene.svelte';
+  import { liveControl } from './live-control.ts';
   import { midiUi } from './midi-ui.svelte.ts';
-  import { PushInput, modifiers } from './push-input.svelte.ts';
+  import { PushInput, modifiers, padIndex, liveKey } from './push-input.svelte.ts';
 
   let { store, model, frame }: { store: Store; model: PushModel; frame: PushFrame } = $props();
   const one = $derived(model === 'push1');
@@ -63,16 +64,17 @@
 {#snippet key(id: number, text: string, kind = '')}
   {@const pad = id >= 128}
   {@const note = id - 128}
-  {@const i = pad ? (7 - Math.floor((note - 36) / 8)) * 8 + (note - 36) % 8 : 0}
+  {@const i = pad ? padIndex(note) : 0}
   {@const color = (pad ? frame.pads[i] : frame.buttons[id]) ?? 'off'}
   {@const label = (pad ? frame.padLabels[i] : frame.buttonLabels[id]) || text}
   {@const finger = frame.fingers?.[note]}
+  {@const control = liveControl(store, label + (modifiers.includes(id) ? ' · right-click to hold' : ''), liveKey(frame, id))}
   <button class="key {kind}" class:pad class:held={input.held[id]} class:dark={color === 'off' || color === 'dim'}
     class:selected={three && pad && frame.selectedPad === i}
     class:lit={color !== 'off' && color !== 'dim'} style:--led={pushColors[color]}
     data-pad={pad ? note : undefined} data-cc={!pad ? id : undefined} data-led={color} data-activity={pad ? frame.padStates[i] : undefined}
-    aria-label={label || `Control ${id}`} title={label + (modifiers.includes(id) ? ' · right-click to hold' : '')}
-    onpointerenter={() => (hint = label)} onpointerleave={() => (hint = '')}
+    aria-label={label || `Control ${id}`} {...control} data-live-editable={pad || kind === 'scene' ? '' : undefined}
+    onpointerenter={() => (hint = control.title || label)} onpointerleave={() => (hint = '')}
     onpointerdown={e => press(e, id)} onpointermove={e => move(e, id)} onpointerup={e => input.lift(e, id)} onpointercancel={e => input.lift(e, id)} onlostpointercapture={e => input.lift(e, id)}
     oncontextmenu={e => { e.preventDefault(); e.stopPropagation(); input.right(id); }}
     onkeydown={e => keyboard(e, id)} onkeyup={e => keyboard(e, id)} onblur={() => { if (!input.pressed(id)) input.up(id); }}
@@ -153,12 +155,13 @@
     </div>
     <div class="meta">
       {#if three}
+        {@const held = store.liveRender && liveKey(frame, P3.jogPress)}
         <div class="jog">
           {@render key(P3.jogLeft, '‹')}
-          <PushKnob cc={P3.jog} pressCC={P3.jogPress} label="Jog wheel" value={frame.jog?.label ?? ''}
+          <PushKnob cc={P3.jog} pressCC={P3.jogPress} pressHeld={held} label="Jog wheel" value={frame.jog?.label ?? ''}
             position={frame.jog?.position ?? 0} color="var(--orange)" action={frame.buttonLabels[P3.jogPress]?.toLowerCase()} {send} />
           {@render key(P3.jogRight, '›')}
-          <span>{frame.jog?.browsing ? 'LOAD' : '▶'} {frame.jog?.label}</span>
+          <span>{frame.jog?.browsing ? 'LOAD' : held ? '' : '▶'} {frame.jog?.label}</span>
         </div>
         <div class="pair">{@render key(CC.device, 'DEVICE')}{@render key(CC.mix, 'MIX')}</div>
         <div class="pair">{@render key(CC.clip, 'CLIP')}{@render key(P3.sessionScreen, 'SCENE')}</div>
@@ -269,7 +272,7 @@
     {:else if midiUi.push3d}
       <span>{hint || 'Drag the body to turn it · Scroll to zoom · Double-click to reset'}</span>
     {:else if three}
-      <span>{hint || (frame.buttons[CC.note] === 'white' ? 'MPE · Drag ↔ for pitch and ↕ for tone on Poly' : 'Turn the wheel to select a scene · Press to launch')}</span>
+      <span>{hint || (frame.buttons[CC.note] === 'white' ? 'MPE · Drag ↔ for pitch and ↕ for tone on Poly' : store.liveRender ? 'Turn the wheel to select a scene' : 'Turn the wheel to select a scene · Press to launch')}</span>
     {:else}
       <span>{hint || 'Drag or scroll an encoder · Right-click a modifier to hold it'}</span>
     {/if}

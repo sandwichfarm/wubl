@@ -9,6 +9,7 @@
   import { type Store } from '../state.svelte.ts';
   import { dragGesture, openMenu, SEP } from './gesture.ts';
   import { automationMenu, trackMenu, trackTarget } from './menus.ts';
+  import { liveControl } from './live-control.ts';
   import ParamPicker from './ParamPicker.svelte';
   import { fmtAutoValue, paramLabel } from './param-label.ts';
   import type { AutoSel } from '../state.svelte.ts';
@@ -734,7 +735,9 @@
 <div class="tl" bind:this={tl} onscroll={onScroll}>
   <div class="heads" style:grid-template-rows={geometry.grid}>
     <div class="corner">
-      <button class="back" class:hot={store.overridden > 0 || store.grooveOnly} disabled={store.overridden === 0 && !store.grooveOnly} title={store.grooveOnly ? 'Only GROOVE is playing: bring the song in from POS, every track on its timeline' : 'Every track a GROOVE launch took over plays the timeline again'} onclick={() => store.backToTimeline()}>↩ BACK TO TIMELINE</button>
+      <button class="back" class:hot={store.overridden > 0 || store.grooveOnly} disabled={!store.liveRender && store.overridden === 0 && !store.grooveOnly}
+        {...liveControl(store, store.grooveOnly ? 'Only GROOVE is playing: bring the song in from POS, every track on its timeline' : 'Every track a GROOVE launch took over plays the timeline again')}
+        onclick={() => store.backToTimeline()}>↩ BACK TO TIMELINE</button>
     </div>
     <div class="tlabel" title="Tempo changes: click the row to add one">TEMPO</div>
     <div class="corner row">
@@ -755,7 +758,7 @@
         <button class="hname" data-menu onpointerdown={(e) => headDrag(e, i)} oncontextmenu={(e) => { store.track = i; openMenu(store, e, `track · ${t.name}`, trackMenu(store, i)); }} onclick={() => { store.track = i; store.region = null; store.deviceSlot = 0; store.page = 0; }}>
           <span class="bar" style:background={t.color}></span>{#if t.group}<span class="fold" title="Group: its tracks' strips mix into it">▸▤</span>{/if}<b>{t.name}</b>{#if store.freezing === t.id}<span class="frz" data-freezing={i}>FREEZING {Math.round((store.exportProgress ?? 0) * 100)}%<button class="frz-x" data-freeze-cancel title="Stop freezing: the track stays as it was" aria-label="Stop freezing" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => { e.stopPropagation(); store.cancelRender(); }}>✕</button></span>{:else if t.frozen}<span class="frz" data-frozen={i} title="Frozen: plays its rendered audio; unfreeze to change it">❄</span>{/if}{#if store.armed === i}<span class="arm" data-armed={i}>●</span>{/if}
         </button>
-        <button class="src" class:groove class:back={tv?.back} title={groove ? 'Plays from GROOVE: click to hand it back to the timeline' : 'Plays from the timeline'} aria-label={`${t.name} plays from ${groove ? 'GROOVE' : 'timeline'}`}
+        <button class="src" class:groove class:back={tv?.back && !store.liveRender} {...liveControl(store, groove ? 'Plays from GROOVE: click to hand it back to the timeline' : 'Plays from the timeline', groove)} aria-label={`${t.name} plays from ${groove ? 'GROOVE' : 'timeline'}`}
           onclick={() => { if (groove) store.backToTimeline(i); }}>{groove ? 'GROOVE' : 'TL'}</button>
         <button class="m" class:on={t.mute} aria-pressed={t.mute} aria-label={`Mute ${t.name}`} onclick={() => store.editTrack(i, (x) => ({ ...x, mute: !x.mute }))}>M</button>
         <button class="at" class:open={!!store.autoShown[t.id]} class:has={autoN > 0} style:--c={t.color} aria-pressed={!!store.autoShown[t.id]} aria-label={`${t.name} automation`}

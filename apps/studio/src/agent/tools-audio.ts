@@ -14,6 +14,8 @@ import { snapTrimEdge, type EditOps } from '../sample-edit.ts';
 import { getSample } from '../samples.ts';
 import { beats, bool, intIn, numIn, obj, oneOf, opt, slot0, str, ToolError, track0, type AgentTool } from './args.ts';
 import { fetchBytes, fromBase64 } from './bytes.ts';
+import { armInput } from './live-tools.ts';
+import { RENDER_REASON } from '../live-render.ts';
 
 export { fromBase64, MAX_BASE64 } from './bytes.ts';
 
@@ -37,7 +39,11 @@ const BOUNCE_WHAT = ['clip', 'scene', 'loop'] as const;
 const secs = (frames: number) => Math.round((frames / SAMPLE_RATE) * 1000) / 1000;
 const mb = (bytes: number) => Math.round((bytes / (1024 * 1024)) * 10) / 10;
 type Fail = { readonly ok: false; readonly reason: string };
-const failed = (r: Fail) => ({ ok: false, reason: r.reason });
+function failed(r: Fail) {
+  // A render can begin while record.start is waiting for microphone permission.
+  if (r.reason === RENDER_REASON) throw new ToolError(r.reason);
+  return { ok: false, reason: r.reason };
+}
 
 /** A stored sample by its id (sha256:…), a unique start of the hex, or its name. */
 export function resolveSample(store: AudioStore, v: unknown): string {
@@ -386,7 +392,7 @@ export const AUDIO_TOOLS: readonly AgentTool[] = [
       switch (act) {
         case 'arm': {
           const track = track0(a.track);
-          const ok = await store.armLive();
+          const ok = await armInput(store);
           if (!ok) return { ok: false, reason: store.studio.liveError || 'no live input: the person has to allow the microphone', live: store.studio.live };
           if (store.armed !== track) store.toggleArm(track);
           return { ok: true, armed: track + 1, live: store.studio.live };

@@ -54,8 +54,9 @@ export class Audition {
   async toggle(row: RowView, offset?: number): Promise<void> {
     const session = this.model.session;
     if (!session || !playable(row)) return;
-    this.model.select(row.key);
     const same = this.revision === row.revision;
+    if (!same && !hasAudio(row) && this.store.renderBlocks()) return;
+    this.model.select(row.key);
     if (same && offset !== undefined && this.player.seekAudio(offset)) {
       this.progress = offset;
       return;

@@ -28,7 +28,9 @@ export interface MidiHost {
   launchScene(row: number): void;
   togglePlay(): void;
   readonly playing: boolean;
-  rec: boolean;
+  readonly rec: boolean;
+  setRecording(on: boolean): void;
+  renderBlocks(): boolean;
 }
 
 export const VOLUME_MIN = -70;
@@ -179,11 +181,11 @@ export class MidiMap {
     const down = m.type === 'noteon' || (m.type === 'cc' && m.value >= 64);
     const was = this.held.get(key) ?? false;
     this.held.set(key, down);
-    if (!down || (m.type === 'cc' && was)) return;
+    if (!down || (m.type === 'cc' && was) || host.renderBlocks()) return;
     if (t.kind === 'scene') host.launchScene(t.row);
     else if (t.action === 'play') host.togglePlay();
     else if (t.action === 'stop') { if (host.playing) host.togglePlay(); }
-    else host.rec = !host.rec;
+    else host.setRecording(!host.rec);
   }
 }
 

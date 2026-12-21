@@ -24,5 +24,10 @@ describe('agent turn span', () => {
     expect(turnState(t, 8, 8)).toBe('stale');
     expect(turnState(t, 5, 7)).toBe('stale');
   });
+  it('never jumps across a musician edit in a mixed turn', () => {
+    const mixed = { ...t, interleaved: true };
+    expect(turnState(mixed, t.after, t.after)).toBe('stale');
+    expect(turnState(mixed, t.before, t.after)).toBe('stale');
+  });
   it('is stale once the history was cleared', () => expect(turnState(t, 0, 0)).toBe('stale'));
 });

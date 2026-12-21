@@ -16,7 +16,8 @@ import { duplicateProjection } from '../track-projection.ts';
 import { readOutput, unheard } from '../audio/output.ts';
 import { toDb } from '../audio/levels.ts';
 import type { Store } from '../state.svelte.ts';
-import { bool, dry, intIn, numIn, obj, oneOf, opt, str, ToolError, type AgentTool } from './args.ts';
+import { checkedFreezes, isDryRun } from './dry-run.ts';
+import { bool, intIn, numIn, obj, oneOf, opt, str, ToolError, type AgentTool } from './args.ts';
 
 const ACTIONS = ['check', 'recover', 'listen'] as const;
 
@@ -46,10 +47,17 @@ function projectPerformance(store: Store, kind: string | undefined) {
     note: active ? 'Estimate of total load after adding one module.' : 'Waiting for live audio measurements.' };
 }
 async function freezeCostliest(store: Store) {
-  const candidate = store.studio.performanceReport.tracks.find(({ track }) => !dry.frozen.has(track) && store.freezeBlocker(track) === null);
+  const checked = checkedFreezes(store);
+  const candidate = store.studio.performanceReport.tracks.find(({ track }) => {
+    const target = store.project.tracks[track];
+    return target && !checked?.has(target.id) && store.freezeBlocker(track) === null;
+  });
   if (!candidate) throw new ToolError('no eligible track with a timeline region to freeze');
   const track = candidate.track;
-  if (dry.active) { dry.frozen.add(track); return { ok: true, track: track + 1, checked_only: true }; }
+  if (checked) {
+    checked.add(store.project.tracks[track]!.id);
+    return { ok: true, track: track + 1, checked_only: true };
+  }
   const result = await store.freeze(track);
   if (!result.ok && result.diagnostic) return { ...result.diagnostic, message: result.reason };
   if (!result.ok) throw new ToolError(result.reason);
@@ -77,14 +85,15 @@ export const HEALTH_TOOLS: readonly AgentTool[] = [
         if (kind !== undefined) throw new ToolError('choose either a module kind or a track to duplicate');
         return duplicateProjection(store, intIn(a.track, 1, store.project.tracks.length, 'track') - 1);
       }
+      const checking = isDryRun(store);
       if (action === 'quality') {
         const enabled = bool(a.enabled, 'enabled');
-        if (!dry.active) studio.setAdaptiveQuality(enabled);
-        return { ok: true, adaptive_quality: enabled, ...(dry.active ? { checked_only: true } : {}) };
+        if (!checking) studio.setAdaptiveQuality(enabled);
+        return { ok: true, adaptive_quality: enabled, ...(checking ? { checked_only: true } : {}) };
       }
       if (action === 'recalibrate') {
-        if (!dry.active) studio.recalibrate();
-        return { ok: true, ...(dry.active ? { checked_only: true } : {}) };
+        if (!checking) studio.recalibrate();
+        return { ok: true, ...(checking ? { checked_only: true } : {}) };
       }
       if (action === 'freeze') return freezeCostliest(store);
       return performanceStatus(store);

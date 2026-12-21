@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { RENDER_REASON } from '../live-render.ts';
   import { untrack } from 'svelte';
   import type { Store } from '../state.svelte.ts';
   import type { Control3D } from '../push/layout3d.ts';
@@ -7,7 +8,7 @@
   import type { Dial, PushScene } from '../push/scene3d.ts';
   import { ENCODER_COLORS } from './keys.ts';
   import { midiUi } from './midi-ui.svelte.ts';
-  import { KnobDrag, PAD, turnKnob, type PushInput } from './push-input.svelte.ts';
+  import { KnobDrag, PAD, turnKnob, padIndex, liveKey, type PushInput } from './push-input.svelte.ts';
 
   let { store, model, frame, input, trackVolume, swing, awake, onhint }: {
     store: Store; model: PushModel; frame: PushFrame; input: PushInput;
@@ -64,8 +65,10 @@
   let cursor = $state('grab');
   const address = (c: Control3D) => (c.kind === 'pad' ? PAD + c.id : c.id);
 
+  const blocked = (c: Control3D) => store.liveRender && liveKey(frame, c.press ?? address(c));
   function name(c: Control3D): string {
-    if (c.kind === 'pad') return frame.padLabels[(7 - Math.floor((c.id - 36) / 8)) * 8 + (c.id - 36) % 8] ?? '';
+    if (blocked(c)) return RENDER_REASON;
+    if (c.kind === 'pad') return frame.padLabels[padIndex(c.id)] ?? '';
     if (c.kind === 'strip') return 'Pad velocity';
     if (c.kind !== 'knob') return frame.buttonLabels[c.id] || c.text;
     const i = c.id - CC.encoder;
@@ -99,7 +102,7 @@
     const gesture = gestures.get(e.pointerId);
     if (!gesture) {
       const over = scene.pick(e.clientX, e.clientY);
-      cursor = !over ? 'grab' : over.kind === 'knob' ? 'ns-resize' : 'pointer';
+      cursor = !over ? 'grab' : over.kind === 'knob' ? 'ns-resize' : blocked(over) ? 'not-allowed' : 'pointer';
       onhint(over ? name(over) : '');
       return;
     }

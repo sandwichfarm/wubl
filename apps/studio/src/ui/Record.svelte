@@ -5,6 +5,7 @@
    * mode and a fixed length are picked here. After a take it is reviewed: trimmed, played, opened in WAVE, sliced,
    * discarded or recorded again. Nothing records until REC (or ENTER).
    */
+  import { liveControl } from './live-control.ts';
   import { onDestroy, onMount, untrack } from 'svelte';
   import { settings } from '../settings/live.svelte.ts';
   import { SCENES, TICKS_PER_BAR, PPQ, SAMPLE_RATE as STORE_RATE, type AudioClip } from '@wubl/engine';
@@ -20,6 +21,8 @@
   const setup = $derived(store.recordSetup);
   const set = (patch: Partial<typeof setup>) => { store.recordSetup = { ...store.recordSetup, ...patch }; };
   const target = $derived(store.take ? null : store.takeTarget(setup.track ?? undefined, setup.slot ?? undefined));
+  const recDisabled = $derived(!store.liveRender && (store.live !== 'on' || !target?.ok));
+  const inputStatus = $derived(store.live !== 'on' ? 'NO INPUT' : store.liveRender ? 'INPUT ON' : 'READY');
   const intoTrack = $derived(setup.track ?? store.armed ?? store.track);
   const take = $derived(store.take);
   const review = $derived(store.reviewTake ? findClip(store.project, store.reviewTake) : null);
@@ -43,14 +46,17 @@
   function pickDevice(id: string) { device = id || null; settings.set('audio.input', device); }
   function setMonitor(on: boolean) { monitor = on; settings.set('audio.monitoring', on); }
 
-  onMount(() => { if (store.live === 'off') void store.armLive(); });
+  onMount(() => { if (!store.liveRender && store.live === 'off') void store.armLive(); });
   onDestroy(() => store.leftRecord());
 
   // ---------------------------------------------------------------- keys
 
   $effect(() => {
     store.keyHandlers.centre = (e) => {
-      if (e.key === 'Enter' && !e.shiftKey) { void store.recordFromView(); return true; }
+      if (e.key === 'Enter' && !e.shiftKey) {
+        if (store.take || !store.renderBlocks()) void store.recordFromView();
+        return true;
+      }
       if (e.key === 'Escape' && store.take) { store.cancelTake(); return true; }
       return false;
     };
@@ -350,9 +356,9 @@
           <p>{problem.body}</p>
           <p>{problem.fix}</p>
           {#if problem.detail}<p class="small" data-record-error>{problem.detail}</p>{/if}
-          <div class="row"><button class="btn hot" data-record-retry onclick={() => void store.armLive()}>TRY AGAIN</button><button class="btn" onclick={() => pickSample()}>IMPORT A FILE INSTEAD</button></div></div>
+          <div class="row"><button class="btn hot" data-record-retry {...liveControl(store)} onclick={() => void store.armLive()}>TRY AGAIN</button><button class="btn" onclick={() => pickSample()}>IMPORT A FILE INSTEAD</button></div></div>
       {:else if store.live === 'off' && !take}
-        <div class="card" data-record-card="off"><h3>INPUT OFF</h3><p>Turn the input on to see its level. The browser asks for the microphone the first time.</p><div class="row"><button class="btn hot" onclick={() => void store.armLive()}>TURN ON INPUT</button></div></div>
+        <div class="card" data-record-card="off"><h3>INPUT OFF</h3><p>Turn the input on to see its level. The browser asks for the microphone the first time.</p><div class="row"><button class="btn hot" {...liveControl(store)} onclick={() => void store.armLive()}>TURN ON INPUT</button></div></div>
       {:else if take?.phase === 'waiting'}
         <div class="count" data-record-count>
           <div class="num">{beatsLeft || ''}</div>
@@ -369,17 +375,17 @@
       {:else if review?.clip.audio}
         <div class="clock" data-record-review={review.clip.id}>{mss(review.clip.audio.frames / STORE_RATE)}<small>{review.clip.name} · {Math.round(review.clip.lengthTicks / TICKS_PER_BAR)} BAR{review.clip.lengthTicks > TICKS_PER_BAR ? 'S' : ''}</small></div>
         <div class="acts">
-          <button class="btn" data-record-play onclick={play}>{playing ? '■ STOP' : '▶ PLAY TAKE'}</button>
+          <button class="btn" data-record-play {...liveControl(store)} onclick={play}>{playing ? '■ STOP' : '▶ PLAY TAKE'}</button>
           <button class="btn hot" title="The take is already in this slot" onclick={() => store.select({ track: review.track, scene: review.slot })}>✓ IN {trackName(review.track)} SLOT {review.slot + 1}</button>
           <button class="btn" data-record-wave onclick={openWave}>OPEN IN WAVE</button>
           <button class="btn" onclick={() => void slice()}>SLICE → STEPS</button>
           <button class="btn ghost" data-record-discard onclick={() => store.discardTake(review.clip.id)}>✕ DISCARD</button>
         </div>
-        <button class="big again" data-record-rec disabled={store.live !== 'on' || !target?.ok} onclick={() => void store.recordFromView()}>● RECORD AGAIN</button>
+        <button class="big again" data-record-rec {...liveControl(store)} disabled={recDisabled} onclick={() => void store.recordFromView()}>● RECORD AGAIN</button>
       {:else}
-        <div class="clock">0:00.0<small>{store.live === 'on' ? 'READY' : 'NO INPUT'}</small></div>
-        <button class="big" data-record-rec disabled={store.live !== 'on' || !target?.ok} onclick={() => void store.recordFromView()}>● REC</button>
-        <div class="hint"><b>ENTER</b> record · <b>ENTER</b> again stops<br>the input shows live before you record</div>
+        <div class="clock">0:00.0<small>{inputStatus}</small></div>
+        <button class="big" data-record-rec {...liveControl(store)} disabled={recDisabled} onclick={() => void store.recordFromView()}>● REC</button>
+        <div class="hint">{#if store.liveRender}Choose a track and slot for your next take{:else}<b>ENTER</b> record · <b>ENTER</b> again stops<br>the input shows live before you record{/if}</div>
       {/if}
     </div>
   </div>

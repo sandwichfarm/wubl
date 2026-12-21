@@ -8,6 +8,7 @@
   import { when, type ProjectInfo } from '../projects.ts';
   import { exportJobs } from '../export-job.svelte.ts';
   import Chip from './Chip.svelte';
+  import { liveControl } from './live-control.ts';
   import Avatar from './Avatar.svelte';
   import { openSettings } from '../settings/live.svelte.ts';
   import MidiLearn from './MidiLearn.svelte';
@@ -30,6 +31,9 @@
   const VIEWS: [CentreView, string][] = [['groove', '1 GROOVE'], ['timeline', '2 TIMELINE'], ['mix', '3 MIX'], ['tracker', '4 TRACKER'], ['record', '5 RECORD']];
   const loop = $derived(store.arrangement.loop);
   const beat = $derived(store.tick === null ? -1 : Math.floor(store.tick / PPQ) % 4);
+  const positionTitle = $derived(store.grooveOnly
+    ? 'Only GROOVE clips are playing and the song waits here. Click to bring the song in under them on the next launch (↩ BACK TO TIMELINE brings it in and hands their tracks back too). Stopping the last clip stops.'
+    : 'Song position on the timeline. When stopped, playback starts here.');
   const lq = $derived(LAUNCH_QUANTA.findIndex((q) => q.ticks === store.project.launchQuantum));
   const lqLabel = $derived(LAUNCH_QUANTA[lq]?.label ?? `${store.project.launchQuantum}t`);
   /** Drafts and changes the open song has that are not out yet (0 when signed out). */
@@ -92,11 +96,11 @@
       ] },
       { label: 'Export', sub: () => [
         { label: 'EXPORT · AUDIO', header: true },
-        { label: 'Mix or stems…', hint: '⌘E', run: onexportdialog },
-        { label: store.hasTimeline ? 'Song as WAV (timeline)' : 'Song as WAV (scenes)', run: () => onexport('song') },
-        ...(store.hasTimeline ? [{ label: 'Scene sequence', run: () => onexport('scenes') }] : []),
-        { label: 'Selected scene', run: () => onexport('scene') },
-        { label: 'Bounce to a clip…', hint: '⌘B', run: () => store.openBounce() },
+        { label: 'Mix or stems…', hint: '⌘E', live: !exportJobs.active, run: onexportdialog },
+        { label: store.hasTimeline ? 'Song as WAV (timeline)' : 'Song as WAV (scenes)', live: true, run: () => onexport('song') },
+        ...(store.hasTimeline ? [{ label: 'Scene sequence', live: true, run: () => onexport('scenes') }] : []),
+        { label: 'Selected scene', live: true, run: () => onexport('scene') },
+        { label: 'Bounce to a clip…', hint: '⌘B', live: true, run: () => store.openBounce() },
         { label: 'EXPORT · FILE', header: true },
         { label: 'Song file (.wubl)', hint: '⌘⇧S', run: () => onsavefile() },
         { label: 'Song file with agent conversations', title: 'a .wubl.zip that also carries this project\'s agent conversations (plain text: read them before you share the file); opening it brings them into the new project', run: () => onsavefile({ conversations: true }) },
@@ -125,12 +129,12 @@
     {/each}
   </nav>
   <div class="transport">
-    <button class="play" class:on={store.playing} data-midi-target="transport:play" aria-label={store.playing ? 'Stop' : 'Play'} onclick={() => store.togglePlay()}>
+    <button class="play" class:on={store.playing} data-midi-target="transport:play" aria-label={store.playing ? 'Stop' : 'Play'} {...liveControl(store)} onclick={() => store.togglePlay()}>
       {#if store.playing}<svg width="9" height="9" viewBox="0 0 12 12" aria-hidden="true"><rect width="12" height="12" rx="1" fill="#0A0A0C" /></svg>
       {:else}<svg width="10" height="11" viewBox="0 0 14 16" aria-hidden="true"><path d="M2 1 L13 8 L2 15 Z" fill="#0A0A0C" /></svg>{/if}
     </button>
-    <button class="tb" data-midi-target="transport:stop" aria-label="Stop all clips" title="Stop all clips" onclick={() => store.stopAll()}><svg width="9" height="9" viewBox="0 0 12 12" aria-hidden="true"><rect width="12" height="12" rx="1" fill="#EDEDF0" /></svg></button>
-    <button class="tb" data-midi-target="transport:record" class:rec={store.rec} aria-label="Record" aria-pressed={store.rec} title="Record (live notes into the playing clip; step entry in editors)" onclick={() => (store.rec = !store.rec)}><span class="dot"></span></button>
+    <button class="tb" data-midi-target="transport:stop" aria-label="Stop all clips" {...liveControl(store, 'Stop all clips')} onclick={() => store.stopAll()}><svg width="9" height="9" viewBox="0 0 12 12" aria-hidden="true"><rect width="12" height="12" rx="1" fill="#EDEDF0" /></svg></button>
+    <button class="tb" data-midi-target="transport:record" class:rec={store.rec} aria-label="Record" aria-pressed={store.rec} {...liveControl(store, 'Record (live notes into the playing clip; step entry in editors)')} onclick={() => store.setRecording(!store.rec)}><span class="dot"></span></button>
     <button class="tb" class:loop={loop.on} aria-label="Loop" aria-pressed={loop.on} title={`Loop the timeline brace, bars ${loop.startTick / 3840 + 1}–${loop.endTick / 3840 + 1}`} onclick={() => store.toggleLoop()}>
       <svg width="13" height="12" viewBox="0 0 13 12" aria-hidden="true"><path d="M2 7 V5 a3 3 0 0 1 3 -3 H10 M8 0 L10.5 2 L8 4 M11 5 V7 a3 3 0 0 1 -3 3 H3 M5 12 L2.5 10 L5 8" fill="none" stroke="currentColor" stroke-width="1.4" /></svg>
     </button>
@@ -141,12 +145,10 @@
   <Chip label="BPM" value={store.project.bpm.toFixed(2)} color="var(--orange)" title="Drag, scroll or type · SHIFT fine"
     onstep={(d, fine) => store.setBpm(store.project.bpm + d * (fine ? 0.1 : 1))} onedit={(t) => { const n = Number(t); if (Number.isFinite(n)) store.setBpm(n); }} onreset={() => store.setBpm(120)} />
   <Chip label="TAP" value="●" title="Tap tempo" class="tap" onclick={() => store.tap()} />
-  {#if store.grooveOnly}
-    <!-- Groove-only: the song is parked here; the chip brings it in (same width as POS, so the header never grows). -->
-    <Chip label="SONG" class="song-in" value={store.meter.position(store.cue)} color="var(--muted)" title="Only GROOVE clips are playing and the song waits here. Click to bring the song in under them on the next launch (↩ BACK TO TIMELINE brings it in and hands their tracks back too). Stopping the last clip stops." onclick={() => store.joinSong()} />
-  {:else}
-    <Chip label="POS" value={store.meter.position(store.songTick ?? store.cue)} color={store.songTick === null ? 'var(--muted)' : 'var(--text)'} title="Song position (the timeline); stopped, where play starts" />
-  {/if}
+  <!-- Keep focus on the same button when a render stops GROOVE and the parked song returns to POS. -->
+  <Chip label={store.grooveOnly ? 'SONG' : 'POS'} class={store.grooveOnly ? 'position-chip song-in' : 'position-chip'}
+    value={store.meter.position(store.songTick ?? store.cue)} color={store.songTick === null ? 'var(--muted)' : 'var(--text)'}
+    control={liveControl(store, positionTitle)} onclick={() => { if (store.grooveOnly) store.joinSong(); }} />
   <Chip label="SWING" value={`${Math.round(store.project.swing * 100)}%`} title="Drag, scroll or type · double-click resets"
     onstep={(d, fine) => store.setSwing(store.project.swing + d * (fine ? 0.01 : 0.05))} onedit={(t) => { const n = parseFloat(t); if (Number.isFinite(n)) store.setSwing(n / 100); }} onreset={() => store.setSwing(0)} />
   <Chip label="LAUNCH" value={lqLabel} title="Launch quantise: drag, scroll or click to cycle"
@@ -179,8 +181,8 @@
       <button class="topub" title={`${store.project.name} · ${toPublish} not published yet: review and publish (⌘⇧P)`} onclick={() => publishing.openPublish()} data-nostr-to-publish={toPublish}><StateGlyph state={publishing.plan.rollup.state} size={10} />{toPublish}<span class="tl">&nbsp;TO PUBLISH</span></button>
     {/if}
     <!-- While an export runs, hidden or not, this brings its window back. -->
-    <button class="btn hot" disabled={store.exportProgress !== null && !exportJobs.active} title={exportJobs.active ? 'Exporting: show it (⌘E)' : 'Export (⌘E)'} onclick={onexportdialog} data-export-open>
-      {store.exportProgress === null ? 'EXPORT' : `${Math.round(store.exportProgress * 100)}%`}
+    <button class="btn hot" {...liveControl(store, exportJobs.active ? 'Exporting: show it (⌘E)' : 'Export (⌘E)', !exportJobs.active)} onclick={onexportdialog} data-export-open>
+      {exportJobs.job?.stage === 'rendering' ? `${Math.round(exportJobs.job.progress * 100)}%` : 'EXPORT'}
     </button>
     <button class="icon gear" aria-label="Settings" title="Settings (⌘,)" data-settings-open onclick={() => openSettings()}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="3.2" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" /></svg></button>
     <button class="icon helpbtn" aria-label="Keyboard help" onclick={() => (store.help = !store.help)}>?</button>
@@ -229,7 +231,6 @@
   .right { margin-left: auto; display: flex; align-items: center; gap: 3px; padding: 0 6px; }
   .btn { border: 1px solid var(--line2); border-radius: 3px; background: var(--card); padding: 4px 8px; font: 700 10px var(--mono); }
   .btn.hot { background: var(--orange); color: var(--ground); border-color: var(--orange); font-weight: 800; }
-  .btn:disabled { opacity: 0.7; }
   .icon { border: 0; background: transparent; color: var(--soft); padding: 4px 3px; font: 800 12px var(--mono); }
   .icon:disabled { color: #4A4A55; }
   .gear { display: inline-flex; align-items: center; }

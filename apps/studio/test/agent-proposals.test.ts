@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { emptyProject, type Project } from '@wubl/engine';
-import { decisionsNote, MAX_PENDING, proposalView, revert, touched, tryRevert, type Proposal } from '../src/agent/proposals.ts';
+import { emptyArrangement, emptyClip, emptyProject, newRegion, type Project } from '@wubl/engine';
+import { decisionsNote, MAX_PENDING, proposalView, removeChange, revert, touched, tryRevert, type Proposal } from '../src/agent/proposals.ts';
 import { autopilotNudge, stepBudget } from '../src/agent/modes.ts';
 
 const base = (): Project => {
@@ -58,6 +58,97 @@ describe('proposals: taking one change out', () => {
   it('a change that changed nothing leaves the project alone', () => {
     const p0 = base(), p1 = { ...p0, bpm: 100 };
     expect(revert(p1, p0, p0)).toBe(p1);
+  });
+});
+
+describe('removing a failed call from the song and its history', () => {
+  it('keeps a later value and reports its path while taking out independent fields', () => {
+    const before = base();
+    const after = { ...rename(before, 0, 'Bass'), bpm: 88 };
+    const current = rename(after, 0, 'Musician');
+    const conflicts = new Set<string>();
+    const out = removeChange(current, { before, after }, conflicts);
+    expect(out.bpm).toBe(before.bpm);
+    expect(out.tracks).toBe(current.tracks);
+    expect(conflicts).toEqual(new Set([`.tracks[${before.tracks[0]!.id}].name`]));
+    expect(removeChange(current, { before: { ...before, bpm: 88 }, after })).toBe(current);
+  });
+
+  it('keeps a track somebody built on, and still takes out an untouched addition', () => {
+    const before = base();
+    const fresh = (id: string) => ({ ...before.tracks[0]!, id });
+    const after = { ...before, tracks: [...before.tracks, fresh('extra'), fresh('untouched')] };
+    const current = rename(after, 3, 'My new name');
+    const conflicts = new Set<string>();
+    const out = removeChange(current, { before, after }, conflicts);
+    expect(out.tracks).toEqual(current.tracks.slice(0, 4));
+    expect(conflicts).toEqual(new Set(['.tracks[extra]']));
+    expect(tryRevert(current, { before, after })).toHaveProperty('conflict');
+  });
+
+  it('merges different slots of one track, including empty slots', () => {
+    const before = base();
+    const insert = (p: Project, slot: number, name: string) => ({
+      ...p, tracks: p.tracks.map((t, i) => i ? t : { ...t, slots: t.slots.map((c, j) => j === slot ? emptyClip(name) : c) }),
+    });
+    const after = insert(before, 2, 'Agent');
+    const current = insert(after, 0, 'You');
+    const out = revert(current, before, after);
+    expect(out.tracks[0]!.slots[0]).toBe(current.tracks[0]!.slots[0]);
+    expect(out.tracks[0]!.slots[2]).toBeNull();
+  });
+
+  it('separates notes in the same clip and preserves a later change to a note', () => {
+    const mine = { tick: 0, pitch: 60, dur: 80, vel: 0.8 };
+    const agent = { ...mine, tick: 96 }, other = { ...mine, tick: 192 };
+    const before = emptyClip();
+    const after = { ...before, notes: [agent, other] };
+    const current = { ...after, notes: [mine, agent, other] };
+    expect(revert(current, before, after).notes).toEqual([mine]);
+    const changed = { ...agent, vel: 0.4 };
+    expect(() => revert({ ...after, notes: [changed, other] }, before, after)).toThrow(/changed again/);
+  });
+
+  it('keeps new locks while removing the first edit to the brief', () => {
+    const before = base();
+    const after = { ...before, context: { brief: { title: 'Demo' } } };
+    const current = { ...after, context: { ...after.context, locks: ['tempo'] } };
+    expect(removeChange(current, { before, after }).context).toEqual({ locks: ['tempo'] });
+  });
+
+  it('keeps timeline regions with their tracks when an added track is removed', () => {
+    const before = { ...base(), arrangement: emptyArrangement(3) };
+    const extra = { ...before.tracks[0]!, id: 'new-track' };
+    const after = {
+      ...before, tracks: [extra, ...before.tracks],
+      arrangement: emptyArrangement(4),
+    };
+    const region = newRegion(1, 0, 96);
+    const current = { ...after, arrangement: { ...after.arrangement, lanes: [[], [region], [], []] } };
+    const out = removeChange(current, { before, after });
+    expect(out.tracks).toEqual(before.tracks);
+    expect(out.arrangement?.lanes).toEqual([[region], [], []]);
+    const onNewTrack = { ...after, arrangement: { ...after.arrangement, lanes: [[region], [], [], []] } };
+    expect(removeChange(onNewTrack, { before, after })).toEqual(onNewTrack);
+  });
+
+  it('restores a removed region in time order and never covers a newer one', () => {
+    const song = base(), arr = emptyArrangement(3);
+    const original = newRegion(0, 192, 96), earlier = newRegion(1, 0, 96), overlap = newRegion(2, 144, 96);
+    const withRegion = (r: typeof original) => ({ ...song, arrangement: { ...arr, lanes: [[r], [], []] } });
+    const change = { before: withRegion(original), after: { ...song, arrangement: arr } };
+    expect(removeChange(withRegion(earlier), change).arrangement?.lanes[0]).toEqual([earlier, original]);
+    expect(removeChange(withRegion(overlap), change).arrangement?.lanes[0]).toEqual([overlap]);
+    expect(tryRevert(withRegion(overlap), change)).toHaveProperty('conflict');
+  });
+
+  it('can remove the first arrangement edit without losing later regions in either lane', () => {
+    const before = base();
+    const agent = newRegion(1, 0, 96), mine = newRegion(3, 96, 96), other = newRegion(2, 192, 96);
+    const after = { ...before, arrangement: { ...emptyArrangement(3), lanes: [[agent], [], []] } };
+    const current = { ...after, arrangement: { ...after.arrangement, lanes: [[agent, mine], [other], []] } };
+    const out = removeChange(current, { before, after });
+    expect(out.arrangement?.lanes).toEqual([[mine], [other], []]);
   });
 });
 

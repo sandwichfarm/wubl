@@ -6,6 +6,7 @@
  * Pacing is driven by audio clock messages, never by device or page timers,
  * so background-tab timer throttling stays out of the audio path.
  */
+import { RENDER_REASON } from '../live-render.ts';
 import { sameMix } from '../project-change.ts';
 import { chainLabel, moduleHealth, moduleProblem, reportXruns, sameInfo, XRUN_WINDOW_MS } from './health.ts';
 export { BLOCK_MS, chainLabel, SLOW_SHARE } from './health.ts';
@@ -18,9 +19,10 @@ import { browserOutput } from './output-counters.ts';
 import { AdaptiveQualityPolicy, LiveQuality, type ModuleCost, type PerformanceReport, type QualityCandidate } from './load.ts';
 import { LevelWindow } from './levels.ts';
 import { DelayBank, isReturn, mixLatency, NO_LATENCY, returnsOf, slotOutput, StripBank, type MixLatency, type StripSettings,
-  LiveFifo, MASTER_CHAIN, MixGraph, RETURN_A, RINGS, Scheduler, sceneBarTicks, allChains, chainEffects, compileTempo, dbToGain, encodeWav, findModule, frameAt, isTrackChain, mergeEvents, mixDirect, mixAutoKey, mixPlan, mixInto, mixRamp, mixStrip, newId, projectGains, resample, SAMPLE_RATE as STORE_RATE, resolveSidechains, songFrame, type BlockPlan, type DeviceRef, type MixPlan, type Project, type RoutingGains, type SongAnchor } from '@wubl/engine';
+  LiveFifo, MASTER_CHAIN, MixGraph, RETURN_A, RINGS, Scheduler, sceneBarTicks, allChains, chainEffects, compileTempo, dbToGain, findModule, frameAt, isTrackChain, mergeEvents, mixDirect, mixAutoKey, mixPlan, mixInto, mixRamp, mixStrip, newId, projectGains, resample, SAMPLE_RATE as STORE_RATE, resolveSidechains, songFrame, type BlockPlan, type DeviceRef, type MixPlan, type Project, type RoutingGains, type SongAnchor } from '@wubl/engine';
 import { checkedBlock, isNappletAddress, resolveDevice, verifyDevice, type DeviceHandle, type ResolvedDevice } from '@wubl/host';
 import { checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type Encoding, type Hello, type ReportMessage } from '@wubl/protocol';
+import { exportWavs } from './wav-export.ts';
 import { validTorusAction, type TorusSnapshot, type TorusAction } from '@wubl/device-torus/performance';
 import { acceptReport, barBeat, PerformanceLog, type KeptEntry } from './reports.ts';
 import { appendListenBlock, type ListeningWindow } from './listen-window.ts';
@@ -36,7 +38,7 @@ import { MAX_MODULE_BYTES } from '../song-file.ts';
 import { getSample } from '../samples.ts';
 import { trackSamples } from '../audio-clips.ts';
 
-import { incomplete, INIT_MS, RenderError, RenderWatch, type RenderFailure, type RenderModule, type RenderStage, type RenderWait } from './render-watch.ts';
+import { incomplete, INIT_MS, renderBounds, RenderError, RenderWatch, type RenderFailure, type RenderModule, type RenderOpts, type RenderScene, type RenderStage, type RenderWait, type RenderWhat } from './render-watch.ts';
 
 export { SAMPLE_RATE, BLOCK };
 
@@ -46,7 +48,7 @@ export interface LiveAudioWindow {
   readonly songTick: number | null;
   readonly missingFrames: number;
 }
-export { RenderError, type RenderDiagnostic, type RenderWait } from './render-watch.ts';
+export { RenderError, type RenderDiagnostic, type RenderWait, type RenderWhat } from './render-watch.ts';
 // An unautomated block can share one immutable list for every chain.
 const NO_PARAMS: ChainJob['fxEvents'] = [];
 const H_MIN = 40;
@@ -98,27 +100,8 @@ export interface Rendered {
 export interface RenderReport { readonly id: string; readonly kind: string; readonly track: number; readonly slot: number; readonly entries: readonly KeptEntry[]; readonly summary: { inferred: number; adjusted: number; infeasible: number; limited: number }; readonly dropped: number }
 /** A module an offline render could not use, and why. `track` is the chain (tracks, then returns, then the master chain). */
 export interface SkippedModule { readonly id: string; readonly kind: string; readonly track: number; readonly slot: number; readonly why: 'stopped' | 'not ready' | 'not loaded'; readonly error?: string }
-type RenderScene = { row: number; lengthTicks: number } | { row: number; bars: number };
-export type RenderWhat = readonly RenderScene[] | { readonly startTick?: number; readonly endTick: number };
-/**
- * isolate: render only these tracks (a freeze: the track and its sidechain sources). Their chains alone play and
- * configure; no group, return or master chain runs, and the other tracks are neither asked nor reported skipped.
- * Only post-fx outputs of those tracks are meaningful then.
- * onWait: hold the render, instead of failing it, when a module goes quiet. Every module keeps its state and every
- * block already asked for is still owed, so a render that goes on is the same, bit for bit. Called with what it waits
- * on, and with null once it goes on. Without it a quiet module fails the render (a freeze, an agent's bounce).
- */
-export interface RenderOpts {
-  readonly isolate?: ReadonlySet<number>;
-  readonly onWait?: (w: RenderWait | null) => void;
-  /** Exports pass the approved module IDs. Raw previews omit this and inspect skipped modules themselves. */
-  readonly allowMissing?: readonly string[];
-}
-export interface ExportOpts {
-  readonly onWait?: (w: RenderWait | null) => void;
+export interface ExportOpts extends Pick<RenderOpts, 'signal' | 'onWait' | 'allowMissing'> {
   readonly onMissing?: (m: readonly SkippedModule[]) => void;
-  /** Only the modules explicitly approved for omission in this export. */
-  readonly allowMissing?: readonly string[];
 }
 
 /** A module loaded by address, verified; `fromCopy` when its bytes came from the kept copy, not the network. */
@@ -179,6 +162,12 @@ export class Studio extends ModuleRouter {
   /** Starved quanta per mixer ring, per meters report, over the last XRUN_WINDOW_MS (see xrunReport). */
   private readonly starveLog: { at: number; rings: number[] }[] = [];
   incPerSec = 0;
+  onRender?: (progress: number | null) => void;
+
+  private reportRender(progress: number | null): void {
+    this.exporting = progress !== null;
+    this.onRender?.(progress);
+  }
   private lastDispatchError = 0;
   /** While exporting: the modules the render had to go without (by instance id). */
   private renderSkipped = new Map<string, SkippedModule>();
@@ -399,6 +388,10 @@ export class Studio extends ModuleRouter {
     const prev = this.scheduler.project;
     this.scheduler.project = p;
     if (this.held) { this.held.from ??= prev; return; }
+    this.applyMix(prev, p);
+  }
+
+  private applyMix(prev: Project, p: Project): void {
     if (sameMix(prev, p)) {
       this.loadFrozen();
       if (prev.tracks !== p.tracks) this.syncSamples();
@@ -574,7 +567,7 @@ export class Studio extends ModuleRouter {
   listen(seconds: number, track: number | null, options: { allowGaps?: boolean } = {}): Promise<LiveAudioWindow> {
     if (!Number.isFinite(seconds) || seconds < 0.25 || seconds > MAX_LISTEN_SECONDS) return Promise.reject(new Error('Invalid listening duration'));
     if (track !== null && (!Number.isInteger(track) || !this.project.tracks[track])) return Promise.reject(new Error('Listening needs an existing track'));
-    if (this.exporting) return Promise.reject(new Error('An offline render is running. Listen when it finishes.'));
+    if (this.exporting) return Promise.reject(new Error(RENDER_REASON));
     if (!this.audio.running) return Promise.reject(new Error('Start the studio audio to listen.'));
     if (this.listening) return Promise.reject(new Error('A listening window is already open.'));
     const id = this.listenId = (this.listenId + 1) >>> 0;
@@ -1015,6 +1008,10 @@ export class Studio extends ModuleRouter {
   /** Make the mounted devices match the project's chains (mount new, close removed). During a render: once it has ended. */
   async syncDevices(): Promise<void> {
     while (this.held) await this.held.done;
+    return this.syncChains();
+  }
+
+  private async syncChains(restore = false): Promise<void> {
     const wanted = new Map<string, { ref: DeviceRef; track: number; slot: number }>();
     for (const c of allChains(this.project)) {
       if (c.instrument) wanted.set(c.instrument.id, { ref: c.instrument, track: c.chain, slot: 0 });
@@ -1034,6 +1031,7 @@ export class Studio extends ModuleRouter {
       const existing = this.devices.get(id);
       if (existing) {
         if (existing.info.track !== w.track || existing.info.slot !== w.slot) this.releaseRoute(existing);
+        if (restore) this.restoreState(w.ref);
         if (existing.info.track !== w.track) existing.seenSlots = undefined;
         (existing.info as { track: number }).track = w.track; (existing.info as { slot: number }).slot = w.slot;
         continue;
@@ -1850,7 +1848,7 @@ export class Studio extends ModuleRouter {
    * timeline with every track on its lane and the loop ignored.
    */
   async exportWav(what: RenderWhat, tailSeconds = 2, onProgress?: (p: number) => void, opts: ExportOpts & { only?: ReadonlySet<number> } = {}): Promise<Blob> {
-    return (await this.exportMany(what, tailSeconds, onProgress, [opts.only ?? null], opts))[0]!;
+    return (await exportWavs(this, { what, tailSeconds, onProgress, outs: [opts.only ?? null], opts }))[0]!;
   }
 
   /**
@@ -1858,15 +1856,8 @@ export class Studio extends ModuleRouter {
    * every file the same length and starting at the same moment. `withMix` puts the full mix first, from the same render. A solo elsewhere silences a stem as it would the mix.
    */
   async exportStems(what: RenderWhat, tailSeconds: number, tracks: readonly number[], onProgress?: (p: number) => void, withMix = false, opts: ExportOpts = {}): Promise<Blob[]> {
-    return this.exportMany(what, tailSeconds, onProgress, [...(withMix ? [null] : []), ...tracks.map((t) => new Set([t]))], opts);
-  }
-
-  private exportMany(what: RenderWhat, tailSeconds: number, onProgress: ((p: number) => void) | undefined, outs: readonly (ReadonlySet<number> | null)[], opts: ExportOpts): Promise<Blob[]> {
-    // Encode while still quiet: it is a long main-thread task.
-    return this.offline(what, tailSeconds, onProgress, outs.map((only) => ({ only, tap: 'master' as const })), (r) => {
-      if (r.skipped.length) opts.onMissing?.(r.skipped);
-      return r.pcm.map((out) => new Blob([encodeWav(out, SAMPLE_RATE, 's16').buffer as ArrayBuffer], { type: 'audio/wav' }));
-    }, { allowMissing: opts.allowMissing ?? [], ...(opts.onWait ? { onWait: opts.onWait } : {}) });
+    const outs = [...(withMix ? [null] : []), ...tracks.map(t => new Set([t]))];
+    return exportWavs(this, { what, tailSeconds, onProgress, outs, opts });
   }
 
   /**
@@ -1874,15 +1865,13 @@ export class Studio extends ModuleRouter {
    * of `outs` is one output: which tracks (null: all) and where they are tapped. Samples are delivered first.
    */
   renderBuffers(what: RenderWhat, tailSeconds: number, outs: readonly RenderOut[], onProgress?: (p: number) => void, opts: RenderOpts = {}): Promise<Rendered> {
-    return this.offline(what, tailSeconds, onProgress, outs, (r) => r, opts);
+    return this.offline(what, tailSeconds, onProgress, outs, opts);
   }
 
-  private async offline<T>(what: RenderWhat, tailSeconds: number, onProgress: ((p: number) => void) | undefined, outs: readonly RenderOut[], finish: (r: Rendered) => T, opts: RenderOpts = {}): Promise<T> {
-    const sequence = Array.isArray(what) ? what : [];
-    const endTick = Array.isArray(what) ? 0 : (what as { endTick: number }).endTick;
-    const startTick = Array.isArray(what) ? 0 : Math.max(0, (what as { startTick?: number }).startTick ?? 0);
-    if (sequence.length === 0 && endTick <= startTick) throw new Error('nothing to export');
-    if (this.exporting || this.preparingRender) throw new Error('busy rendering');
+  private async offline(what: RenderWhat, tailSeconds: number, onProgress: ((p: number) => void) | undefined, outs: readonly RenderOut[], opts: RenderOpts): Promise<Rendered> {
+    opts.signal?.throwIfAborted();
+    const { sequence, startTick, endTick } = renderBounds(what);
+    if (this.exporting || this.preparingRender) throw new Error(RENDER_REASON);
     const only = opts.isolate ?? null;
     // A stopped module would render as silence: restart the stopped ones first (each verified). Any still not
     // running is listed in the result's `skipped`. An isolated render restarts only the ones it uses.
@@ -1899,6 +1888,7 @@ export class Studio extends ModuleRouter {
       this.preparingRender = true;
       try { await this.recover([...restart]); }
       finally { this.preparingRender = false; }
+      opts.signal?.throwIfAborted();
       if (requested !== this.scheduler.project) throw new Error('the project changed during module recovery. Start the export again');
     }
     this.scheduler.stop();
@@ -1906,11 +1896,11 @@ export class Studio extends ModuleRouter {
     const horizonBefore = this.horizonMs;
     this.listening?.finish('An offline render interrupted listening.');
     this.startup.reset();
-    this.exporting = true;
+    this.reportRender(0);
     this.cancelRoutes();
     this.previousClockFrame = undefined;
     this.governor.reset();
-    this.renderProject = this.scheduler.project;
+    this.renderProject = opts.project ?? this.scheduler.project;
     let release = () => {};
     const done = new Promise<void>((r) => { release = r; });
     this.held = { from: null, states: new Map(), done, release };
@@ -1935,18 +1925,25 @@ export class Studio extends ModuleRouter {
     const live = this.scheduler;
     this.mixAuto.clear();
     this.songCarry = null;
+    const stop = () => this.cancelRender();
+    opts.signal?.addEventListener('abort', stop);
     try {
-      const out = finish(await this.renderOffline(sequence, startTick, endTick, tailSeconds, onProgress, outs, opts.onWait));
+      if (opts.project) {
+        this.applyMix(live.project, opts.project);
+        await this.syncChains();
+      }
+      const out = await this.renderOffline(sequence, startTick, endTick, tailSeconds, onProgress, outs, opts.onWait);
       onProgress?.(1);
       return out;
     } finally {
+      opts.signal?.removeEventListener('abort', stop);
       this.renderScheduler = null;
       this.renderProject = null;
       this.exportSink = null;
       this.exportGains = null;
       this.mixAuto.clear();
       this.songCarry = null;
-      this.exporting = false;
+      this.reportRender(null);
       this.renderReports = null;
       this.renderOnly = null;
       this.renderAllowedMissing = null;
@@ -1978,19 +1975,21 @@ export class Studio extends ModuleRouter {
           this.stopDevice(s, 'not ready again after a render');
         }
       }
-      // Edits made during the render take effect now: the mixer, the modules' state, then the module chains.
-      const held = this.held!;
-      this.held = null;
-      if (held.from) {
-        const now = live.project;
-        live.project = held.from;
-        this.setProject(now);
-      }
-      for (const ref of held.states.values()) this.restoreState(this.currentRef(ref.id) ?? ref);
-      held.release();
-      // Include any devices that finished loading after the render started.
-      this.pushGains();
+      await this.resumeLiveMix(opts.project);
     }
+  }
+
+  /** Reconcile against the latest edits, including on failure. Reused modules heard the comparison's params. */
+  private async resumeLiveMix(comparison?: Project): Promise<void> {
+    const held = this.held!;
+    this.held = null;
+    const from = comparison ?? held.from;
+    if (from) this.applyMix(from, this.scheduler.project);
+    held.release();
+    if (comparison) await this.syncChains(true);
+    else for (const ref of held.states.values()) this.restoreState(this.currentRef(ref.id) ?? ref);
+    // Include any devices that finished loading after the render started.
+    this.pushGains();
   }
 
   private async renderOffline(sequence: readonly RenderScene[], startTick: number, endTick: number, tailSeconds: number, onProgress: ((p: number) => void) | undefined, outs: readonly RenderOut[], onWait?: (w: RenderWait | null) => void): Promise<Rendered> {
@@ -2150,7 +2149,10 @@ export class Studio extends ModuleRouter {
       // transport running until songEnd, so an earlier transport stop is an error.
       if (!planned.playing && f < songEnd) { stoppedAt = f - base; break; }
       this.dispatch(planned);
-      if (b % 32 === 0) onProgress?.(b / blocks);
+      if (b % 32 === 0) {
+        this.reportRender(b / blocks);
+        onProgress?.(b / blocks);
+      }
       if (this.exportAbort) throw aborted('rendering');
       // Keep the devices' queues short: at most 32 blocks in flight per track. However long that takes, the render
       // goes on while blocks keep coming back; it fails only when none has for STALL_MS (a stalled module).

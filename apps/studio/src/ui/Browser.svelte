@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { liveControl } from './live-control.ts';
   import { BUNDLED_DEVICES } from '../generated/devices.ts';
   import { BUILTIN_PRESETS, type LoadedModule, type Store } from '../state.svelte.ts';
   import { dragGesture, dragJustEnded, dropEl, openMenu, SEP } from './gesture.ts';
@@ -150,7 +151,7 @@
       <div class="hits" role="listbox" aria-label="Search results">
         {#each hits as h (h.kind + (h.preset ?? ''))}
           <div class="hit" role="option" aria-selected="false">
-            <button class="pv" title="Preview: plays a short phrase live on a track that has this module (the selected one first). The song is not changed." aria-label={`Preview ${h.title}${h.preset ? ` ${h.preset}` : ''}`} onclick={() => play(h)}>▶</button>
+            <button class="pv" {...liveControl(store, 'Preview a short phrase on a track with this module, starting with the selected track. The song stays unchanged.')} aria-label={`Preview ${h.title}${h.preset ? ` ${h.preset}` : ''}`} onclick={() => play(h)}>▶</button>
             <button class="hn" title={h.preset ? `Apply ${h.preset} to ${h.title} on the selected track` : title(h.title, h.role, searchActive === searchKey(h) && activeSearchHint ? activeSearchHint.detail : hint(h.kind, h.role, false).detail)} onpointerenter={() => searchHovered = searchKey(h)} onpointerleave={() => searchHovered = null} onfocus={() => searchFocused = searchKey(h)} onblur={() => searchFocused = null} onclick={() => pick(h)}>
               <span class="g2" style:color={h.role === 'effect' ? '#1FD18A' : '#3D7BFF'}>{glyph(h.kind)}</span>{h.title}{#if h.preset}<span class="arrow">›</span>{h.preset}{/if}
             </button>

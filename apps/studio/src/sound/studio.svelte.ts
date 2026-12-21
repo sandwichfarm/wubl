@@ -510,8 +510,8 @@ export class SoundWork {
 
   /**
    * Hear candidates in the song: the range is rendered as it is, then once per candidate with it layered over (a
-   * new track copying `reference`'s notes) or replacing `reference`'s instrument, and the project is put back
-   * exactly as it was. Loudness-matched so a louder candidate never just wins.
+   * new track copying `reference`'s notes) or replacing `reference`'s instrument in a render-only snapshot.
+   * Loudness-matched so a louder candidate never just wins.
    */
   async compareInContext(ids: readonly string[], cx: { range: Range; reference: number; mode: 'layer' | 'replace'; gainDb: number; loudnessMatch: boolean }) {
     const original = this.s.project;
@@ -521,43 +521,36 @@ export class SoundWork {
     const samples = ids.map((id) => { const h = this.jobs.candidate(id); if (!h?.cand.sample) throw new SoundError(`no candidate "${id}" with audio`); return { id, sample: h.cand.sample, root: h.cand.zone?.root ?? h.c.brief.musical.root ?? 60, lufs: h.cand.traits?.lufs ?? null }; });
     const target = samples.find((x) => x.lufs !== null)?.lufs ?? null;
     const out: Record<string, unknown>[] = [];
-    let base;
-    try {
-      base = await render(this.s, cx.range, { label: 'as it is', stems: true });
-      const refStem = base.stems.find((s) => s.chain === cx.reference);
-      const refLufs = refStem ? loudness(refStem.pcm, base.sampleRate).integrated_lufs : null;
-      for (const x of samples) {
-        // Matching: every candidate plays at the first one's loudness, then gain_db on top.
-        const match = cx.loudnessMatch && target !== null && x.lufs !== null ? target - x.lufs : 0;
-        const km: Keymap = { zones: [{ sample: x.sample, frames: this.s.audioWork.info(x.sample)?.frames ?? 1, root: x.root, lo: 0, hi: 127, gain: Math.max(-70, Math.min(24, match)) }] };
-        const temp = cx.mode === 'layer' ? withLayer(original, cx.reference, km, { name: `audition ${x.id}`, gainDb: cx.gainDb }) : withReplace(original, cx.reference, km, cx.gainDb);
-        if (typeof temp === 'string') throw new SoundError(temp);
-        this.s.swapProject(() => temp.project, { history: false });
-        const r = await render(this.s, cx.range, { label: `with ${x.id}`, stems: true });
-        const stem = r.stems.find((s) => s.chain === temp.track);
-        const sr = r.sampleRate;
-        const n = Math.min(base.master.length, r.master.length);
-        const c = compareAudio(base.master.subarray(0, n), r.master.subarray(0, n), sr);
-        const others = r.stems.filter((s) => s.chain !== temp.track).map((s) => ({ name: s.name, pcm: s.pcm }));
-        const mk = stem ? masking([{ name: `candidate ${x.id}`, pcm: stem.pcm }, ...others], sr, r.bars).filter((m) => m.a === `candidate ${x.id}` || m.b === `candidate ${x.id}`).slice(0, 3) : [];
-        const L = stem ? loudness(stem.pcm, sr).integrated_lufs : null;
-        out.push({
-          candidate: x.id, render: r.id,
-          relative_level_db: L !== null && refLufs !== null ? Math.round((L - refLufs) * 10) / 10 : null,
-          true_peak_delta_db: c.true_peak_delta_db, mix_lufs_delta: c.lufs_a !== null && c.lufs_b !== null ? Math.round((c.lufs_b - c.lufs_a) * 10) / 10 : null,
-          balance_change_db: Object.fromEntries(Object.entries(c.bands_delta_db).filter(([, v]) => v !== null && Math.abs(v) >= 0.5)),
-          width_delta: c.width_delta, crest_delta_db: c.crest_delta_db,
-          masking: mk.map((m) => ({ with: m.a === `candidate ${x.id}` ? m.b : m.a, band: m.band, severity: m.severity })),
-          ...(stem && refStem ? { rhythm: rhythm(stem.pcm, refStem.pcm, sr) } : {}),
-          stereo_compatible: stereo(r.master).mono_loss_db !== null ? (stereo(r.master).mono_loss_db! > -3 ? 'yes' : 'check in mono') : null,
-          ...(match ? { matched_gain_db: Math.round(match * 10) / 10 } : {}),
-        });
-        this.s.swapProject(() => original, { history: false });
-      }
-    } finally {
-      if (this.s.project !== original) this.s.swapProject(() => original, { history: false });
+    const base = await render(this.s, cx.range, { label: 'as it is', stems: true, project: original });
+    const refStem = base.stems.find((s) => s.chain === cx.reference);
+    const refLufs = refStem ? loudness(refStem.pcm, base.sampleRate).integrated_lufs : null;
+    for (const x of samples) {
+      // Matching: every candidate plays at the first one's loudness, then gain_db on top.
+      const match = cx.loudnessMatch && target !== null && x.lufs !== null ? target - x.lufs : 0;
+      const km: Keymap = { zones: [{ sample: x.sample, frames: this.s.audioWork.info(x.sample)?.frames ?? 1, root: x.root, lo: 0, hi: 127, gain: Math.max(-70, Math.min(24, match)) }] };
+      const temp = cx.mode === 'layer' ? withLayer(original, cx.reference, km, { name: `audition ${x.id}`, gainDb: cx.gainDb }) : withReplace(original, cx.reference, km, cx.gainDb);
+      if (typeof temp === 'string') throw new SoundError(temp);
+      const r = await render(this.s, cx.range, { label: `with ${x.id}`, stems: true, project: temp.project });
+      const stem = r.stems.find((s) => s.chain === temp.track);
+      const sr = r.sampleRate;
+      const n = Math.min(base.master.length, r.master.length);
+      const c = compareAudio(base.master.subarray(0, n), r.master.subarray(0, n), sr);
+      const others = r.stems.filter((s) => s.chain !== temp.track).map((s) => ({ name: s.name, pcm: s.pcm }));
+      const mk = stem ? masking([{ name: `candidate ${x.id}`, pcm: stem.pcm }, ...others], sr, r.bars).filter((m) => m.a === `candidate ${x.id}` || m.b === `candidate ${x.id}`).slice(0, 3) : [];
+      const L = stem ? loudness(stem.pcm, sr).integrated_lufs : null;
+      out.push({
+        candidate: x.id, render: r.id,
+        relative_level_db: L !== null && refLufs !== null ? Math.round((L - refLufs) * 10) / 10 : null,
+        true_peak_delta_db: c.true_peak_delta_db, mix_lufs_delta: c.lufs_a !== null && c.lufs_b !== null ? Math.round((c.lufs_b - c.lufs_a) * 10) / 10 : null,
+        balance_change_db: Object.fromEntries(Object.entries(c.bands_delta_db).filter(([, v]) => v !== null && Math.abs(v) >= 0.5)),
+        width_delta: c.width_delta, crest_delta_db: c.crest_delta_db,
+        masking: mk.map((m) => ({ with: m.a === `candidate ${x.id}` ? m.b : m.a, band: m.band, severity: m.severity })),
+        ...(stem && refStem ? { rhythm: rhythm(stem.pcm, refStem.pcm, sr) } : {}),
+        stereo_compatible: stereo(r.master).mono_loss_db !== null ? (stereo(r.master).mono_loss_db! > -3 ? 'yes' : 'check in mono') : null,
+        ...(match ? { matched_gain_db: Math.round(match * 10) / 10 } : {}),
+      });
     }
-    return { range: base?.label ?? null, baseline: base?.id ?? null, mode: cx.mode, reference_track: cx.reference + 1, results: out, project_restored: this.s.project === original };
+    return { range: base.label, baseline: base.id, mode: cx.mode, reference_track: cx.reference + 1, results: out, project_restored: this.s.studio.scheduler.project === this.s.project };
   }
 
   /** Isolated, loudness-matched comparison of candidates (no song). */

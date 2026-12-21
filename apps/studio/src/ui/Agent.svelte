@@ -303,14 +303,16 @@
     void a.version;
     const t = a.current.turn;
     if (busy || !t || t.after === null) return null;
-    const span = { before: t.before, after: t.after };
+    const rows = store.history.slice(t.before, t.after);
+    const steps = rows.filter(row => row.actor === 'agent');
+    const span = { before: t.before, after: t.after, interleaved: rows.length !== steps.length };
     const state = turnState(span, store.undoCount, store.undoCount + store.redoCount);
     if (state === 'none') return null;
     const calls = entries.slice(t.start).filter((e): e is Extract<AgentEntry, { kind: 'tool' }> => e.kind === 'tool' && e.done && !failed(e) && !TOOLS.find((x) => x.name === e.name)?.readOnly);
-    // Each changing call is one step, in order: label it the way the history does when the two line up.
-    const steps = store.history.slice(span.before, span.after);
+    // Never let a whole-turn jump take a musician's intervening edit with it.
+    if (span.interleaved && !steps.length) return null;
     const labels = calls.map((c, i) => (steps.length === calls.length ? steps[i]!.label : line(c)));
-    return { ...span, t0: t.t0, state, calls, labels };
+    return { ...span, count: steps.length, t0: t.t0, state, calls, labels };
   });
   const folded = $derived(!!turn && turn.calls.length > FOLD && unfolded !== turn.t0);
   const kept = $derived(conv.resumedAt === null ? 0 : entries.slice(0, conv.resumedAt).filter((e) => e.kind === 'user' || e.kind === 'text').length);
@@ -457,12 +459,12 @@
       {#if a.orphaned}<div class="warn" data-orphaned><b>{a.orphaned}</b>, which this conversation used, was deleted. It continues on the connection below.</div>{/if}
       {#if turn}
         <div class="turn" data-turn>
-          <div class="th"><span>AGENT · {turn.calls.length} TOOL CALL{turn.calls.length === 1 ? '' : 'S'}</span><span class="n">{turn.after - turn.before} STEP{turn.after - turn.before === 1 ? '' : 'S'}</span></div>
+          <div class="th"><span>AGENT · {turn.calls.length} TOOL CALL{turn.calls.length === 1 ? '' : 'S'}</span><span class="n">{turn.count} STEP{turn.count === 1 ? '' : 'S'}</span></div>
           {#each folded ? turn.calls.slice(0, FOLD - 1) : turn.calls as c, i (i)}<div class="tc"><span class="tl">{c.name} · {turn.labels[i]}</span><span class="ok">✓</span></div>{/each}
           {#if folded}<button class="more" data-turn-more onclick={() => (unfolded = turn.t0)}>+ {turn.calls.length - FOLD + 1} MORE</button>{/if}
           <div class="ta">
             {#if turn.state === 'undone'}<button data-redo-turn onclick={() => store.goto(turn.after)}>REDO THIS TURN</button>
-            {:else}<button data-undo-turn disabled={turn.state !== 'ready'} title={turn.state === 'stale' ? 'The history has moved on since this turn: use HISTORY to jump' : 'Back to before this turn, in one jump'} onclick={() => store.goto(turn.before)}>UNDO THIS TURN</button>{/if}
+            {:else}<button data-undo-turn disabled={turn.state !== 'ready'} title={turn.interleaved ? 'Your edits are in this turn. Use HISTORY to review the steps.' : turn.state === 'stale' ? 'The history has moved on since this turn: use HISTORY to jump' : 'Back to before this turn, in one jump'} onclick={() => store.goto(turn.before)}>UNDO THIS TURN</button>{/if}
             <button data-history-open onclick={() => (historyUi.open = true)}>HISTORY</button>
           </div>
         </div>

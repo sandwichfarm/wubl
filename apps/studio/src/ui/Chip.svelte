@@ -1,10 +1,13 @@
 <script lang="ts">
+  import type { liveControl } from './live-control.ts';
+
   /**
    * A header value: drag ↕ or scroll to step, click to type (when `onedit` is given),
    * double-click to reset, ↑/↓ when focused. One widget for BPM, swing, octave, velocity…
    */
-  let { label, value, color = 'var(--text)', title = '', class: cls = '', onstep, onedit, onreset, onclick }: {
+  let { label, value, color = 'var(--text)', title = '', class: cls = '', control, onstep, onedit, onreset, onclick }: {
     label: string; value: string; color?: string; title?: string; class?: string;
+    control?: ReturnType<typeof liveControl>;
     onstep?: (dir: number, fine: boolean) => void;
     onedit?: (text: string) => void;
     onreset?: () => void;
@@ -56,7 +59,7 @@
   }
 </script>
 
-<div class="chip {cls}" class:ns={!!onstep} {title}>
+<div class="chip {cls}" class:ns={!!onstep} title={control?.title ?? title}>
   <span class="k">{label}</span>
   {#if editing && onedit}
     <!-- svelte-ignore a11y_autofocus -->
@@ -64,7 +67,7 @@
       onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Enter') { onedit((e.currentTarget as HTMLInputElement).value); editing = false; } else if (e.key === 'Escape') editing = false; }}
       onblur={(e) => { onedit((e.currentTarget as HTMLInputElement).value); editing = false; }} />
   {:else}
-    <button class="v" style:color aria-label={`${label} ${value}`}
+    <button class="v" style:color aria-label={`${label} ${value}`} {...control}
       onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={() => (drag = null)}
       onclick={(e) => { if (!onstep) { e.preventDefault(); click(); } }}
       onwheel={wheel} onkeydown={key} ondblclick={dbl}>{value}</button>

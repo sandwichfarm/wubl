@@ -21,6 +21,8 @@ const hello = {
 function rig(model: PushModel = 'push2') {
   const project = starterProject();
   const s = {
+    liveRender: false,
+    renderBlocks() { return this.liveRender; },
     project, projectEpoch: 0, track: 0, scene: 0, deviceSlot: 0, octave: 4, velocity: 0.8,
     bus: null as number | null, armed: null as number | null, playing: false, rec: false, metronome: false,
     cue: 0, meter: meterMap(), take: null as { track: number; slot: number } | null, loaded: [],
@@ -87,6 +89,15 @@ function rig(model: PushModel = 'push2') {
 }
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+it.each(['push1', 'push2', 'push3'] as const)('%s dims scene launches and refuses live notes during a render', model => {
+  const { s, frame, tap, hit } = rig(model);
+  s.liveRender = true;
+  expect(frame().buttons[sceneCC(0)]).toBe('dim');
+  tap(CC.note);
+  hit(0, 7);
+  expect(s.noteOn).not.toHaveBeenCalled();
+});
 
 describe.each(['push1', 'push2', 'push3'] as const)('%s session', model => {
   it('reads the 8×8 matrix top down and handles both release encodings and duplicate ons', () => {
