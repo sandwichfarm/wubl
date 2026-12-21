@@ -61,7 +61,8 @@ export function social(o: SocialOptions) {
   };
   const deps = (d: Opens): OpenDeps => ({ ...d, client, ...(o.providers ? { providers: o.providers } : {}), ...(o.parts ? { parts: o.parts } : {}) });
   const previews = new PreviewReader(entry);
-  const feedPreviews = new PreviewReader(entry);
+  // A DISCOVER row with the same key never answers for FEED.
+  const feedPreviews = new PreviewReader((key) => feeds.entry(key) ?? entry(key));
   const previewDeps = (d: PreviewOptions) => ({ ...d, client, providers: o.providers });
   const previewCalls = (r: PreviewReader) => ({
     preview: (key: string, revision: string, mode: WaveformSource, d: PreviewOptions = {}) => r.preview(key, revision, mode, previewDeps(d)),

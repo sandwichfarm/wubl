@@ -20,6 +20,7 @@ export interface ItemContext {
 type Summary = ReturnType<typeof summarizeContext>;
 
 const MAX_TEXT = 500;
+const empty = (s: Summary) => !s.reactions.length && !s.comments.length && !s.receiptClaims.length;
 const MAX_PEOPLE = 200;
 
 /** One card's context from the summaries of the events it is made of. */
@@ -49,7 +50,7 @@ export function contextOf(key: string, summaries: readonly Summary[], owner: str
  */
 export function watchContext(client: NostrClient, owner: string | null, targets: ReadonlyMap<string, ParsedEvent[]>, dir: Directory, send: () => void) {
   const summaries = new Map<string, Summary>(), asked = new Set<string>();
-  let sub: Subscription | null = null;
+  let sub: Subscription | null = null, restarting = false;
   const subs: Subscription[] = [];
   const events = [...new Map([...targets.values()].flat().map((e) => [e.key, e])).values()];
   const askProfiles = (s: Summary) => {
@@ -61,10 +62,13 @@ export function watchContext(client: NostrClient, owner: string | null, targets:
   const start = () => {
     sub?.unsubscribe();
     if (!events.length) return;
+    restarting = summaries.size > 0;
     sub = client.contexts(events, { live: true }).subscribe({
-      next: (c) => { summaries.set(c.key, c.summary); askProfiles(c.summary); send(); },
+      // Read again, `contexts` first says nothing is known: keep what was, until the catalogue answers.
+      next: (c) => { if (restarting && summaries.has(c.key) && empty(c.summary)) return; summaries.set(c.key, c.summary); askProfiles(c.summary); send(); },
       error: () => { /* the cards keep what they had */ },
     });
+    restarting = false;
   };
   start();
   return {

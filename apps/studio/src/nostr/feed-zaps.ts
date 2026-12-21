@@ -60,15 +60,19 @@ export function feedZaps(o: ZapOptions) {
       for (const k of [...pending.keys()].slice(0, Math.max(0, pending.size - MAX_PENDING))) pending.delete(k);
       return { ok: true, sats, invoice: r.value.invoice, nostrPubkey: r.value.nostrPubkey, requestId: r.value.requestId };
     },
-    /** Wait for the receipt of an invoice `zapInvoice` gave for this card: `onPaid` once a receipt from that provider matches it. */
-    watchZap(key: string, ticket: ZapTicket, onPaid: (paid: { sats: number }) => unknown): Promise<void> {
+    /**
+     * Wait for the receipt of an invoice `zapInvoice` gave for this card: `onPaid` once a receipt from that provider
+     * matches it. It ends then, on `signal` (the dialog closed, the invoice expired) or when FEED closes.
+     */
+    watchZap(key: string, ticket: ZapTicket, onPaid: (paid: { sats: number }) => unknown, signal?: AbortSignal): Promise<void> {
       const z = pending.get(ticket.requestId);
-      if (!z || z.key !== key || z.invoice !== ticket.invoice || z.nostrPubkey !== ticket.nostrPubkey) return Promise.resolve();
+      if (signal?.aborted || !z || z.key !== key || z.invoice !== ticket.invoice || z.nostrPubkey !== ticket.nostrPubkey) return Promise.resolve();
       const { ended, end } = until();
       // A receipt already in the catalogue arrives during `subscribe`: the subscription is held from the start.
       const held = new Subscription();
       const stop = () => { held.unsubscribe(); watching.delete(stop); end(); };
       watching.add(stop);
+      signal?.addEventListener('abort', stop, { once: true });
       const since = Math.floor(Date.now() / 1000) - WATCH_BACK_S;
       held.add(client.discover({ filters: [{ kinds: [kinds.receipt], '#p': [z.recipient], since }], hints: z.relays }, { live: true }).subscribe({
         next: (c) => {

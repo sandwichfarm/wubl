@@ -8,6 +8,7 @@ import { feedCalls } from '../../src/nostr/feed-calls.ts';
 import type { FeedList } from '../../src/nostr/feed-read.ts';
 import type { ItemContext } from '../../src/nostr/feed-context.ts';
 import type { Fetch } from '../../src/nostr/zap.ts';
+import { stemsAsset } from '../../src/nostr/release-assets.ts';
 import { client, fakeRelays, HUB, now, person, until } from './discover-fakes.ts';
 
 const closers: (() => void)[] = [];
@@ -25,10 +26,13 @@ const SONG = `${kinds.song}:${nadia.pk}:tram`, MIX = `${kinds.track}:${nadia.pk}
 const said = joe.sign(comment(joe.pk, mix, 'that bass drop', { position: 72.5 }, now - 5));
 const early = nadia.sign(comment(nadia.pk, mix, 'intro', { position: 3 }, now - 4));
 const liked = nadia.sign(reaction(nadia.pk, mix, '+', undefined, now - 3));
+const stems = nadia.sign(stemsAsset({ projectId: 'tram', songD: 'tram', songHash: 'h', title: 'Late Tram', artist: 'nadia', servers: () => ['https://files.test'] },
+  [{ part: 'drums' }], { song: true, stems: true }).build(nadia.pk, now - 15)[0]!);
+const STEMS = `${kinds.stems}:${nadia.pk}:tram-stems`;
 
 /** Relays that keep what is published to them, and a blob server for the mix. */
 function world(extra: NostrEvent[] = []) {
-  const relays = fakeRelays({ [HUB]: [nadia.profile(now, { lud16: 'nadia@pay.example' }), song, mix, said, early, liked, ...extra] });
+  const relays = fakeRelays({ [HUB]: [nadia.profile(now, { lud16: 'nadia@pay.example' }), joe.profile(now), song, mix, stems, said, early, liked, ...extra] });
   const io: RelayIO = { ...relays.io, publish: (url, e) => { relays.push(url, e as NostrEvent); return of({ ok: true }); } };
   const blobs: ByteProvider = ({ uri }) => uri.endsWith(x + '.wav') ? wav : undefined;
   return { relays, io, providers: { https: blobs, blossom: blobs } };
@@ -81,6 +85,38 @@ describe('FEED in the account’s session', () => {
     expect(ctx.box.v![0]!.comments.map((x) => x.text)).toEqual(['intro', 'lovely', 'that bass drop']);
   });
 
+  it('gives a stems row its own context, not its song’s', async () => {
+    const s = session(null), view = latest<FeedList>(), ctx = latest<ItemContext[]>();
+    void s.feed({ source: 'global' }, view.set);
+    await until(() => !!view.box.v?.items.some((i) => i.key === STEMS && i.song === SONG), 'the stems row');
+    void s.feedContext([STEMS, SONG], ctx.set);
+    await until(() => ctx.box.v?.find((c) => c.key === SONG)?.comments.length === 2, 'the song’s comments');
+    expect(ctx.box.v!.find((c) => c.key === STEMS)).toMatchObject({ reactions: 0, comments: [] });
+  });
+
+  it('reads one person’s activity beside FEED: their items and the comments they left, naming what they are about', async () => {
+    const w = world([joe.follows([nadia])]), s = session(joe.pk, w), all = latest<FeedList>(), theirs = latest<FeedList>();
+    void s.feed({ source: 'global' }, all.set);
+    void s.feed({ source: 'global', author: joe.pk }, theirs.set);
+    await until(() => !!theirs.box.v?.items.length && !!songCard(all.box.v), 'both lanes');
+    await until(() => !!theirs.box.v?.items[0]?.comment?.root, 'the comment’s subject');
+    expect(theirs.box.v!.items.map((i) => [i.type, i.pubkey])).toEqual([['comments', joe.pk]]);
+    expect(theirs.box.v!.items[0]!.comment).toMatchObject({ text: 'that bass drop', root: { key: MIX, title: 'Late Tram', author: 'nadia' } });
+    s.closeFeed('person');
+    expect(s.entry(SONG).event.id).toBe(song.id);
+  });
+
+  it('replies in a comment card’s thread, and says in one line when signing fails', async () => {
+    const w = world(), s = session(joe.pk, w), view = latest<FeedList>();
+    void s.feed({ source: 'global' }, view.set);
+    await until(() => !!view.box.v?.items.some((i) => i.key === early.id && i.comment?.root), 'the comment card');
+    expect(await s.comment(early.id, 'agreed', 99, async (e) => joe.sign(e))).toMatchObject({ ok: true });
+    const reply = w.relays.store[HUB]!.find((e) => e.content === 'agreed')!;
+    expect(reply.tags).toEqual(expect.arrayContaining([['A', MIX, ''], ['K', String(kinds.track)], ['e', early.id, '', nadia.pk], ['k', String(kinds.comment)]]));
+    expect(reply.tags.some((t) => t[0] === 'position')).toBe(false);
+    expect(await s.react(SONG, async () => { throw new Error('the signer said no'); })).toEqual({ ok: false, text: 'the signer said no' });
+  });
+
   it('is read-only signed out', async () => {
     const s = session(null), view = latest<FeedList>();
     void s.feed({ source: 'global' }, view.set);
@@ -131,6 +167,13 @@ describe('zaps from a FEED card', () => {
     w.relays.push(HUB, receipt(provider));
     await watching;
     expect(paid).toEqual({ sats: 21 });
+
+    // A dialog closed unpaid stops watching.
+    const again = await feeds.calls.zapInvoice(SONG, 5, '', null);
+    if (!again.ok) throw new Error(again.text);
+    const closed = new AbortController(), stopped = feeds.calls.watchZap(SONG, again, () => { throw new Error('not paid'); }, closed.signal);
+    closed.abort();
+    await stopped;
   });
 
   it('says when the author has no lightning address', async () => {
