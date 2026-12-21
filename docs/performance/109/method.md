@@ -20,7 +20,24 @@ The application in [4079d8d](https://github.com/sandwichfarm/wubl/commit/4079d8d
 
 One Apple M4 Max with 16 logical cores and 48 GiB of RAM, macOS 15.6 arm64, Node 26.14.0, pnpm 10.24.0, Rust 1.99.1 in release mode, Playwright 1.65.1 and packaged Electron 45.7.0. All runs used stereo 48 kHz, 512-frame DSP blocks and a single serial queue. The desktop trials used the packaged Rust helper and a simulated 128-frame stereo callback paced in real time. Web used a muted AudioWorklet. Live input came from a synthetic source. No microphone, hardware MIDI or physical loopback was required.
 
-The workstation was in use. The harness samples ambient CPU separately. It alternates which build runs first and uses a fresh browser or packaged process for each observation. The Chromium headless shell and the full Chromium binary both run without a visible window. The 2× and 4× settings use CDP throttling on the page target. Other renderers, workers and the native helper can run at different speeds.
+The workstation was in use. The harness samples ambient CPU separately. It alternates which build runs first and uses a fresh browser or packaged process for each observation. The Chromium headless shell and the full Chromium binary both run without a visible window. The default 2× and 4× settings use CDP throttling on the page target. Other renderers, workers and the native helper can run at different speeds.
+
+### Which code ran slower
+
+The [rate probe](../../../tests/bench/sweep/throttle.mjs) ran the same integer loop in the editor, the Drums iframe and its Tape insert with transport stopped. It verified the integer result. Each cell gives those three elapsed-time ratios in that order. Each ratio is the median of three trials relative to that trial’s unthrottled median of five measurements.
+
+| Browser | CDP scope | Sessions | At 2× | At 4× |
+| --- | --- | ---: | --- | --- |
+| Headless shell | Page | 1 | 2.07 / 2.05 / 2.05 | 4.16 / 4.16 / 4.17 |
+| Headless shell | All frames | 1 | 2.05 / 2.05 / 2.07 | 4.14 / 4.21 / 4.17 |
+| Chromium | Page | 1 | 2.06 / 1.01 / 1.01 | 4.16 / 1.01 / 1.01 |
+| Chromium | All frames | 17 | 2.12 / 2.08 / 2.10 | 4.29 / 4.21 / 4.23 |
+| Electron | Page | 1 | 2.02 / 1.00 / 1.02 | 4.09 / 1.01 / 1.02 |
+| Electron | All frames | 17 | 2.07 / 2.10 / 2.07 | 4.17 / 4.20 / 4.18 |
+
+With page throttling, the two sampled applets stayed close to full speed in Chromium and Electron. The headless shell slowed all three together. Compare only like scopes. The separate `THROTTLE_SCOPE=frames` series uses CDP on every available frame target. Neither setting models a slow audio device or slows the Rust helper by a specified factor.
+
+The [probe data](runs/slowdown.jsonl.gz) retain 54 records from complete series and 15 earlier observations from three interrupted headless series. The harness rejected each interruption when the set of mounted frames changed and restarted the series in a fresh browser. Filter on `completedSeries` for the table. Follow the [repeat instructions](../../../tests/bench/sweep/README.md) with a fresh output file for each attempt.
 
 ## Song and counters
 
