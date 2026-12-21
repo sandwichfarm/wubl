@@ -32,7 +32,7 @@
   <header class="head">
     <Avatar picture={item.picture} label={item.author} size={18} />
     {#if c}
-      <span class="line"><b>{item.author}</b> <span class="dim">on</span> <b>{c.root?.title ?? item.title}</b>{#if c.root}<span class="dim"> by {c.root.author}</span>{/if}<span class="dim mono"> · {when(item.createdAt)}</span></span>
+      <span class="line"><b>{item.author}</b> <span class="dim">on</span> <b>{c.root?.title ?? item.title}</b>{#if c.root}<span class="dim">{` by ${c.root.author}`}</span>{/if}<span class="dim mono">{` · ${when(item.createdAt)}`}</span></span>
     {:else}
       <span class="line"><b>{item.author}</b> <span class="dim mono">{headline(item)}</span></span>
     {/if}

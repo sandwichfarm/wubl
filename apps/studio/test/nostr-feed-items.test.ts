@@ -38,7 +38,7 @@ describe('FEED cards', () => {
     const mixKey = `${kinds.track}:${nadia.pk}:tram`;
     expect(card).toMatchObject({ key: `${kinds.song}:${nadia.pk}:tram`, type: 'songs', title: 'Late Tram', author: 'nadia', duration: 92,
       target: mixKey, song: `${kinds.song}:${nadia.pk}:tram`, lightning: true, createdAt: now - 40,
-      play: { key: mixKey, revision: tramMix!.id, kind: kinds.track }, meta: ['84 BPM', 'F MIN', 'CC-BY-4.0'] });
+      play: { key: mixKey, revision: tramMix!.id, kind: kinds.track }, meta: ['84 BPM', 'F MIN', 'CC BY 4.0'] });
     expect(structuredClone(items)).toEqual(items);
   });
 

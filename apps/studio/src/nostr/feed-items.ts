@@ -90,7 +90,7 @@ function songMeta(...es: (ParsedEvent | undefined)[]): string[] {
   const vs = es.filter((e): e is ParsedEvent => !!e).map(songOf);
   const first = <K extends 'bpm' | 'musicalKey' | 'license'>(k: K) => vs.find((v) => v[k])?.[k];
   const bpm = first('bpm'), key = first('musicalKey'), license = first('license');
-  return [bpm && `${bpm} BPM`, key && keyLabel(key), license?.toUpperCase()].filter((x): x is string => !!x);
+  return [bpm && `${bpm} BPM`, key && keyLabel(key), license?.toUpperCase().replace(/-/g, ' ')].filter((x): x is string => !!x);
 }
 
 function base(e: ParsedEvent, type: FeedType, p: FeedPeople): FeedItem {

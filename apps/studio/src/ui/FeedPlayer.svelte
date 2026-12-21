@@ -74,7 +74,7 @@
         onpointercancel={() => { seek = undefined; }}
         onchange={(e) => scrub(e.currentTarget.valueAsNumber / 1000)} />
     </div>
-    <div class="marks">
+    <div class="marks" class:lane={!!length && timed.length > 0}>
       {#each length ? timed : [] as c (c.id)}
         <button class="dot" style:left={left(c)} style:background={colourOf(c.pubkey)} aria-label={`${c.author} at ${clock(c.position)}: ${c.text}`}
           onpointerenter={() => { hovered = c; }} onpointerleave={() => { hovered = null; }} onfocus={() => { hovered = c; }} onblur={() => { hovered = null; }}
@@ -107,6 +107,8 @@
   input[type="range"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: crosshair; }
   .wave:has(input:focus-visible) { outline: 1px solid var(--orange); }
   .marks { position: relative; height: 8px; }
+  /* Room for the chip under the dots, kept while there are any, so the actions below never move or hide. */
+  .marks.lane { height: 32px; }
   .dot { position: absolute; top: 1px; width: 6px; height: 6px; margin-left: -3px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; }
   .dot:hover, .dot:focus-visible { outline: 1px solid var(--text); }
   .chip { position: absolute; top: 10px; z-index: 1; transform: translateX(-8px); max-width: min(420px, 70%); display: flex; align-items: center; gap: 6px;
