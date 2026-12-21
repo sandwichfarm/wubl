@@ -3,13 +3,16 @@
    * A project's info: the fields people write (title, authors, tags, about) and, below, what the song says about
    * itself (read only). Each field saves when it is left or ENTER is pressed (one undo step per change).
    */
-  import { cleanTag, META_LIMITS } from '@wubl/engine';
+  import { cleanTag, META_LIMITS, type ProjectMeta } from '@wubl/engine';
   import { duration, moduleName, type InfoFields, type SongFacts } from '../project-info.ts';
   import { when } from '../projects.ts';
+  import SongLicense from './SongLicense.svelte';
 
-  let { title, authors, tags, about, facts, created, updated, onchange, compact = false }: {
+  let { title, authors, tags, about, facts, created, updated, onchange, compact = false, meta }: {
     title: string; authors: readonly string[]; tags: readonly string[]; about: string; facts: SongFacts | undefined;
     created?: number; updated?: number; onchange: (f: InfoFields) => void; compact?: boolean;
+    /** The open song's meta: shows its LICENCE row (the projects list knows no licence for closed songs). */
+    meta?: ProjectMeta | null;
   } = $props();
 
   let tagText = $state('');
@@ -45,6 +48,7 @@
   <label class="row top"><span class="k">ABOUT</span>
     <textarea class="in" rows={compact ? 2 : 3} maxlength={META_LIMITS.about} value={about} placeholder="a few words about the song" data-info="about" onkeydown={enter}
       onchange={(e) => { if (e.currentTarget.value.trim() !== about) onchange({ about: e.currentTarget.value }); }}></textarea></label>
+  {#if meta !== undefined}<SongLicense meta={meta ?? undefined} onchange={(license) => onchange({ license })} />{/if}
 
   <div class="lbl">FROM THE SONG · kept up to date, read only</div>
   {#if facts}

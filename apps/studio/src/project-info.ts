@@ -6,7 +6,7 @@
  *
  * Imports only the engine: no runes, no storage.
  */
-import { compileTempo, contextOf, META_LIMITS, normalizeMeta, returnsOf, songEnd, songFrame, meterMap, type Project, type ProjectMeta } from '@wubl/engine';
+import { cleanLicense, compileTempo, contextOf, META_LIMITS, normalizeMeta, returnsOf, songEnd, songFrame, meterMap, type Project, type ProjectMeta, type SongOrigin } from '@wubl/engine';
 import { samplesUsed } from './audio-clips.ts';
 
 export interface SongFacts {
@@ -69,7 +69,8 @@ export function moduleName(kind: string): string {
 }
 
 /** The fields people and agents write. */
-export interface InfoFields { readonly title?: string; readonly authors?: readonly string[]; readonly tags?: readonly string[]; readonly about?: string }
+export interface InfoFields { readonly title?: string; readonly authors?: readonly string[]; readonly tags?: readonly string[]; readonly about?: string; readonly license?: string }
+/** The fields agents may write. The licence is the musician's (PROJECT INFO), so it is not one of them. */
 export const INFO_FIELDS = ['title', 'authors', 'tags', 'about'] as const;
 /** Fields that come from the song, and the tool or control that changes each. */
 export const SONG_FIELDS: Readonly<Record<string, string>> = {
@@ -101,10 +102,27 @@ export function withInfo(p: Project, fields: InfoFields): Project | string {
   if (fields.authors !== undefined) raw.authors = fields.authors;
   if (fields.tags !== undefined) raw.tags = fields.tags;
   if (fields.about !== undefined) raw.about = fields.about;
+  if (fields.license !== undefined) {
+    if (!cleanLicense(fields.license)) return 'a licence is an SPDX id (CC-BY-4.0) or an https link to one';
+    raw.license = fields.license;
+  }
   if (typeof raw.about === 'string' && raw.about.length > META_LIMITS.about) return `about is at most ${META_LIMITS.about} characters`;
   const meta = normalizeMeta(raw);
   const { meta: _old, ...rest } = p;
   return { ...rest, name, ...(meta ? { meta } : {}) };
+}
+
+/** The song with a licence: its own if it names one, else `license` (the default from SETTINGS › SHARING). */
+export function stampLicense(p: Project, license: string): Project {
+  return p.meta?.license ? p : { ...p, meta: { ...(p.meta ?? {}), license } as ProjectMeta };
+}
+
+/**
+ * A song opened from someone's published event: it keeps the licence that event carried (none: all rights
+ * reserved, as the schema reads it) and remembers whose it was, so its licence limits what can be published of it.
+ */
+export function stampOrigin(p: Project, origin: SongOrigin, absent: string): Project {
+  return { ...p, meta: { ...(p.meta ?? {}), license: origin.license ?? absent, origin } as ProjectMeta };
 }
 
 /** The song stamped with when it was first made (kept if it has one). */

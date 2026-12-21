@@ -5,7 +5,7 @@
  */
 import { album, audioFormat, item, kinds, track, type FileRef, type Link, type UnsignedEvent } from '@wubl/nostr';
 import type { Asset, AssetFile } from './assets.ts';
-import { contentHash, slug } from './assets.ts';
+import { contentHash, slug, underLicense } from './assets.ts';
 import { mixKey, stemsKey } from './release-keys.ts';
 
 /** A file PUBLISH has made or was given: hashed, its bytes read again when it is uploaded. */
@@ -24,6 +24,8 @@ export interface ReleaseInput {
   topics?: readonly string[];
   /** bpm and key labels, as the song carries them. */
   facets?: readonly string[];
+  /** The song's licence, tagged on the mix, the single and the stems as on the song. */
+  license: string;
   /** The Blossom servers the files go to; URLs name the first. The queue rewrites them for the job's own servers. */
   servers(): readonly string[];
 }
@@ -53,14 +55,14 @@ export function mixAsset(input: ReleaseInput, choice: MixChoice, lineage: Lineag
   const singleD = slug(input.songD + '-single');
   return {
     key: mixKey(input.projectId), kind: 'mix', title: input.title,
-    contentHash: contentHash({ song: input.songHash, render: [...choice.render].sort(), attached: choice.attached.map(f => f.sha256).sort() }),
+    contentHash: underLicense(contentHash({ song: input.songHash, render: [...choice.render].sort(), attached: choice.attached.map(f => f.sha256).sort() }), input.license),
     dependsOn: [], files: rendered ? [...files, ...(rendered.cover ? [rendered.cover] : [])].map(f => asFile(f)) : [],
     build(owner, createdAt) {
       const at = createdAt ?? Math.floor(Date.now() / 1000), servers = input.servers();
       const [main, ...rest] = [...files].sort((a, b) => rank(a) - rank(b));
       const cover = rendered?.cover;
       const image = cover ? { url: blobUrl(servers, cover, 'png'), x: cover.sha256 } : undefined;
-      const base = { title: input.title, artist: input.artist, released: today(at), client: 'wubl', ...(image ? { image } : {}),
+      const base = { title: input.title, artist: input.artist, license: input.license, released: today(at), client: 'wubl', ...(image ? { image } : {}),
         ...(input.about ? { description: input.about } : {}), ...(input.topics?.length ? { topics: [...input.topics] } : {}) };
       const links: Link[] = [...(lineage.song ? [songLink(owner, input)] : []),
         ...(lineage.stems ? [{ target: `${kinds.stems}:${owner}:${stemsD(input)}`, marker: 'source' as const }] : []),
@@ -79,14 +81,14 @@ export function stemsAsset(input: ReleaseInput, parts: readonly { part: string }
   const path = (i: number, part: string) => `stems/${String(i + 1).padStart(2, '0')}-${part}.wav`;
   return {
     key: stemsKey(input.projectId), kind: 'stems', title: `${input.title} · ${parts.length} stem${parts.length === 1 ? '' : 's'}`,
-    contentHash: contentHash({ song: input.songHash, parts: parts.map(p => p.part) }),
+    contentHash: underLicense(contentHash({ song: input.songHash, parts: parts.map(p => p.part) }), input.license),
     dependsOn: [], files: (rendered ?? []).map((f, i) => asFile(f, path(i, f.part))),
     build(owner, createdAt): UnsignedEvent[] {
       const servers = input.servers();
       const refs: FileRef[] = (rendered ?? parts.map(p => ({ ...p, sha256: ZERO, size: 0, mime: 'audio/wav', seconds: 0 }))).map((f, i) => ({
         x: f.sha256, size: f.size, m: f.mime, path: path(i, f.part), role: 'stem', part: f.part, rate: 48000, ch: 2, bits: 16,
         ...(f.seconds ? { dur: Math.round(f.seconds * 1000) / 1000 } : {}), urls: [blobUrl(servers, f)] }));
-      return [item(owner, { type: 'stems', d: stemsD(input), title: input.title + ' (stems)', files: refs,
+      return [item(owner, { type: 'stems', d: stemsD(input), title: input.title + ' (stems)', license: input.license, files: refs,
         ...(input.about ? { description: input.about } : {}), facets: [...input.facets ?? []], topics: [...input.topics ?? []],
         ...(lineage.song ? { links: [songLink(owner, input)] } : {}),
         alt: `wubl stems: ${input.title}, ${refs.length} part${refs.length === 1 ? '' : 's'}` }, createdAt)];

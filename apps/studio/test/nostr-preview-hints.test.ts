@@ -1,8 +1,10 @@
 import './nostr/no-network.ts';
 import { describe, expect, it, vi } from 'vitest';
-import { emptyArrangement, emptyClip, emptyProject, encodeWav, newRegion, sampleId, SAMPLE_RATE, type Project } from '@wubl/engine';
+import { emptyArrangement, emptyClip, emptyProject, newRegion, sampleId, type Project } from '@wubl/engine';
 import { hash, limit, NostrClient, parseEvent, treeTag, validateUnsigned, verifyPCM, type ParsedEvent } from '@wubl/nostr';
 import { putSample } from '../src/samples.ts';
+import { ALL_RIGHTS_RESERVED } from '../src/licenses/catalogue.ts';
+import { licensedWav } from '../src/licenses/wav.ts';
 import { projectAssets, type Asset } from '../src/nostr/assets.ts';
 import { remote, type Port } from '../src/nostr/port.ts';
 import { activityTag, readActivity, readWaveform, waveform, waveformTag } from '../src/nostr/preview-hints.ts';
@@ -72,7 +74,8 @@ describe('published file previews', () => {
     clearWavCache();
     const pcm = new Float32Array(480 * 2);
     pcm[0] = -1; pcm[400] = 0.7;
-    const id = await sampleId(pcm), bytes = encodeWav(pcm, SAMPLE_RATE, 'f32');
+    // Published WAVs carry the licence in INFO (all rights reserved: the default when nothing is chosen).
+    const id = await sampleId(pcm), bytes = licensedWav(pcm, ALL_RIGHTS_RESERVED);
     const { port1, port2 } = new MessageChannel();
     vi.stubGlobal('self', port1);
     try {

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount, tick, untrack } from 'svelte';
-  import type { DeviceRef } from '@wubl/engine';
+  import type { DeviceRef, SongOrigin } from '@wubl/engine';
   import type { WaveformSource } from '@wubl/nostr';
   import type { Store } from '../state.svelte.ts';
   import { DiscoverModel, closeDiscover } from '../nostr/discover.svelte.ts';
@@ -134,7 +134,7 @@
       const [lib, samples] = await Promise.all([import('../library.ts'), import('../samples.ts')]);
       // Fetched, checked and decoded in the session's worker; only the result is handed to the studio.
       const deps = {
-        signal, openSong: async (zip: Uint8Array) => lib.openedNote(await lib.openSongFile(store, zip)),
+        signal, openSong: async (zip: Uint8Array, origin?: SongOrigin) => lib.openedNote(await lib.openSongFile(store, zip, { origin })),
         putSample: async (pcm: Float32Array, name: string) => { const r = await samples.putSample(pcm, name); return r.ok ? { ok: true as const, id: r.id } : r; },
         getSample: samples.getSample, decodeAudio: samples.decodeAudioFile, progress: (text: string) => { note = { text, ok: true }; },
       };

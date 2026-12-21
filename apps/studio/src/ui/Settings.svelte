@@ -9,6 +9,8 @@
   import { settings, settingsRev } from '../settings/live.svelte.ts';
   import { matches } from '../settings/registry.ts';
   import { accessOf, hasValue, type Setting, type SectionDef, type Value } from '../settings/types.ts';
+  import { licenseOf } from '../licenses/catalogue.ts';
+  import LicensePicker from './LicensePicker.svelte';
 
   let { store }: { store: Store } = $props();
   $effect(() => { untrack(() => store.overlay++); return () => untrack(() => store.overlay--); });
@@ -58,6 +60,7 @@
     const d = s.def;
     if (d.kind === 'choice') return d.labels?.[String(v)] ?? String(v).toUpperCase();
     if (d.kind === 'toggle') return (d.labels ?? ['OFF', 'ON'])[v ? 1 : 0]!;
+    if (d.kind === 'license') return licenseOf(String(v)).short;
     return String(v);
   };
   function set(id: string, v: unknown) {
@@ -176,6 +179,8 @@
                 <input class="num" type="number" aria-label={d.label} min={d.min} max={d.max} step={d.step ?? (d.integer ? 1 : 'any')} value={v as number}
                   onchange={(e) => set(s.id, Number((e.currentTarget as HTMLInputElement).value))} onkeydown={(e) => { if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur(); }} />
                 {#if d.unit}<span class="unit">{d.unit}</span>{/if}<span class="range">{d.min}–{d.max}</span>
+              {:else if d.kind === 'license'}
+                <LicensePicker value={v as string} label={d.label} onchange={(id) => set(s.id, id)} />
               {:else if d.kind === 'text'}
                 <input class="txt" aria-label={d.label} value={v as string} maxlength={d.max ?? 200} onchange={(e) => set(s.id, (e.currentTarget as HTMLInputElement).value)} />
               {:else if d.kind === 'device'}
