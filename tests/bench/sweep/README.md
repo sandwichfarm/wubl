@@ -126,6 +126,34 @@ WORKLOAD_MODULES=32 WORKLOAD_START=settled MODE=adaptive DURATION_SEC=11 \
 
 Set `WORKLOAD_CPU_AFTER=15` on both arms of a 22-second or longer workload to sample process CPU a second time after the song switch. The extra snapshot runs between editor updates. `sustained.cpu` always describes the full observation. `sustained.endingCpu` records the actual offset and duration of the shorter window. Use it only when `complete` is true on both arms. A process exit or launch across that window invalidates its CPU comparison. A window shorter than five seconds returns `null`. Keep every startup and audio counter in either case.
 
+### Separate elapsed time from mixer thread CPU
+
+On macOS, use the two [packaged builds](#set-up) and a fresh directory on the same APFS volume. This diagnostic clones each app and replaces the helper inside the clone. The replacement accepts only the simulated driver, measures the calling thread with `CLOCK_THREAD_CPUTIME_ID`, and uses a separate writer thread. Its extra clock reads and queue traffic change timing. Keep these observations separate from the normal sweep. The script uses the cached Rust dependencies from `desktop:build`.
+
+```sh
+(
+set -e
+samples="$(mktemp -d "$PWD/test-results/sweep/clock.XXXXXX")"
+node tests/bench/sweep/callback-cpu.mjs "$base/apps/desktop/audio" "$BASELINE_PACKAGE" "$samples/baseline"
+node tests/bench/sweep/callback-cpu.mjs apps/desktop/audio "$FEATURE_PACKAGE" "$samples/feature"
+for run in baseline-1 feature-1 feature-2 baseline-2 baseline-3 feature-3; do
+  arm="${run%-*}"
+  trial="${run#*-}"
+  studio="$a"
+  if [ "$arm" = feature ]; then studio="$b"; fi
+  log="$samples/$arm-$trial"
+  WUBL_TEST_CLOCK=1 WUBL_BENCH_HARDWARE=0 TARGET=desktop \
+    DIST="$studio" WUBL_BENCH_DIR="$samples/$arm" ARM="$arm" TRIAL="$trial" \
+    WORKLOAD_MODULES=64 MODE=adaptive DURATION_SEC=120 CAPTURE_FLOW=1 \
+    WORKLOAD_START=settled WORKLOAD_CPU_AFTER=15 WUBL_CALLBACK_SAMPLE_FILE="$log.csv" \
+    OUT="$log.jsonl" node tests/bench/sweep/workload.mjs || echo "Review failed run in $log.jsonl"
+  test -s "$log.csv" && test -s "$log.jsonl" || exit 1
+done
+)
+```
+
+The first CSV record contains a sleep check and its wall and thread times in nanoseconds. Later records contain the ending frame, cumulative callback count, elapsed nanoseconds, thread CPU nanoseconds and cumulative over-budget count. They cover every callback taking at least 500 µs and every 256th callback, including periods outside the playback test. The queue is bounded. An overflow fails the helper. Keep the actual meter counts as the authority for deadline misses. A long elapsed interval with little CPU time can indicate a delay in scheduling the thread. These samples alone cannot identify its cause.
+
 ### Separate renderer stalls from normal playback
 
 Use the matched packages from [set up](#set-up). Each run deliberately blocks the shell 24 times. Within each of three rounds it tries 50 and 100 ms interruptions at 0, 3, 6 and 9 ms after a clock message. The order rotates by trial. Every interruption has 500 ms of recovery. The table of individual events records the actual clock age at the start of each interruption. The mixer stays at a 40 ms lock. Production recovery after a skipped block can issue a quiet command. The probe records these commands, scheduler skips, starved quanta and late arrivals. Keep all of these stress runs outside capacity estimates.
