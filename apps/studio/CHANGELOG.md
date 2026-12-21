@@ -1,5 +1,20 @@
 # @wubl/studio
 
+## 0.28.1
+
+### Patch Changes
+
+- [#181](https://github.com/sandwichfarm/wubl/pull/181) [`3666346`](https://github.com/sandwichfarm/wubl/commit/3666346b648f0abfeef0a4a989f607586f315fc6) Thanks [@dskvr](https://github.com/dskvr)! - Keep editing while the agent works. History marks your steps as YOU, and your changes survive a failed call, a rejected proposal or a dry run.
+
+- [#182](https://github.com/sandwichfarm/wubl/pull/182) [`4bc9073`](https://github.com/sandwichfarm/wubl/commit/4bc9073f30380f12e614001f589d5bf684c0cf14) Thanks [@dskvr](https://github.com/dskvr)! - See which controls have to wait while an export, bounce, freeze or agent render uses the live modules. Keep editing and follow progress in the status bar. You can also hide, reopen or cancel a bounce.
+
+- [#183](https://github.com/sandwichfarm/wubl/pull/183) [`3262636`](https://github.com/sandwichfarm/wubl/commit/32626362d514712be0510225c819b2ddabe6d90e) Thanks [@dskvr](https://github.com/dskvr)! - Analyse previews and encode WAV files in a worker. You can play again as soon as the mix is ready, and cancel pending analysis or encoding without stopping a new render.
+- Updated dependencies []:
+  - @wubl/engine@0.28.1
+  - @wubl/host@0.28.1
+  - @wubl/protocol@0.28.1
+  - @wubl/worklet@0.28.1
+
 ## 0.28.0
 
 ### Minor Changes
