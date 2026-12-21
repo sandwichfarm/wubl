@@ -40,3 +40,16 @@ The [switching experiment](runs/switching.jsonl.gz) plays a 64-module arrangemen
 MIX and ARRANGE show the median time through the next microtask, pooled by editor. The switch column uses the median trial p95 through two animation frames. The largest saving was in ARRANGE. MIX in Chromium took 0.3 ms more with both changes, and its two-frame measurement was nearly unchanged. The desktop isolation test changes only CSS on the same package.
 
 All 2,160 checks showed the intended editor, with its hidden peer inert and collapsed. All 3,276,928 requested replies arrived. All 60 offline WAVs matched. These are immediate-start trials, so a masked startup cannot qualify a clean run. In desktop trial 3, the control exceeded its native callback budget and the containment case delivered two late native blocks during startup. The table keeps steady XRUNs separate from those failures.
+
+## Live input meters
+
+The [input indicator probe](../../../tests/bench/sweep/README.md#check-playback-meter-cadence-and-recovery) sets a reproducible sequence of peaks with acquisition disabled. It asks for 60, 15 and 60 visual updates per second in turn. Each interval lasts 120 animation frames, about two seconds on this display. The audio capture callback, its peak detector and the recorded samples run independently.
+
+In the [sharing comparison](runs/input-levels.jsonl.gz), RECORD and the inspector read the same published level. At 15 fps, both updated 30 or 31 times. Before the change the inspector still updated about 94 times. On recovery both displays handled 93–95 changes in two seconds, matching the available telemetry rather than polling the input again from RECORD. The centre rows of both bars matched at five fixed levels in all six pairs.
+
+| Browser | Layout passes at 15 fps | Main CPU at 15 fps | Main CPU at 60 fps |
+| --- | ---: | ---: | ---: |
+| Headless shell | 102 → 32 | 179.1 → 144.1 ms | 208.2 → 194.8 ms |
+| Chromium | 101 → 31 | 158.3 → 122.4 ms | 187.2 → 174.2 ms |
+
+Values are medians per 120 frames across three trials. The 60 fps column includes the initial and recovery intervals. In a separate three-way comparison, limiting only the inspector reached 62 layout passes. Clipping and scaling the bars brought the count down to 31–32 but changed up to two pixels on the sampled row. Sharing one level reading achieved the same layout reduction with the original CSS. The archive identifies the two comparisons as `style` and `sharing`.

@@ -187,6 +187,31 @@ done
 
 Compare the median of `before.samples[].effectLoad` with that of `effect.samples[].load`. Compare `effect.samples[].chainLoad` with `copy.samples[].load`. A `poly-reference` estimate uses the calibrated patch because this session has no unreduced measurement for that kind yet. The experiment requires active streaming devices and signal on every track. Use the paired sweep for capacity measurements.
 
+### Check playback meter cadence and recovery
+
+This probe keeps the transport stopped, disables input acquisition and injects a reproducible sequence of levels. It checks the input indicators in RECORD and the inspector at a requested 60, 15 and 60 fps. Each interval spans 120 animation frames. It also collects thread CPU, style and layout costs and the centre row of pixels at five fixed levels. Capture integrity uses the separate `CAPTURE_FLOW` test.
+
+```sh
+(
+for channel in headless chromium; do
+  for trial in 1 2 3; do
+    set -- baseline feature
+    if [ "$trial" = 2 ]; then set -- feature baseline; fi
+    for arm in "$@"; do
+      d="$a"
+      if [ "$arm" = feature ]; then d="$b"; fi
+      (
+        unset CHANNEL
+        if [ "$channel" = chromium ]; then export CHANNEL=chromium; fi
+        DIST="$d" ARM="$arm" TRIAL="$trial" OUT=test-results/sweep/input-levels.jsonl \
+          node tests/bench/sweep/input-levels.mjs
+      )
+    done
+  done
+done
+)
+```
+
 ### Inspect retained editors
 
 To check builds that retain MIX and ARRANGE, run `EDITOR_AUDIT=check` with `bench:workload`. Each sample records `js`, the time through the next microtask after the preset change, and `valid`, whether the requested editor is visible and the hidden one is inert with zero size. The two-frame delay includes an opportunity to display the new view. Neither timing measures actual GPU presentation.
