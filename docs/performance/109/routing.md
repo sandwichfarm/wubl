@@ -54,3 +54,23 @@ One renderer exited after the song changed in each of [18 additional desktop tri
 | Pinned #572 | Runtime worker with attached sink | 81.5% | 401 | 3/3 | 0 |
 
 Playback checks cover the whole run, including startup and drain. Every one of 1,200,032 module requests received a reply. The main branch delivered 526 late PCM blocks. The sink worker missed one native callback budget in trial 6. The maximum reached 3,371 µs against a 2,667 µs budget, with p99 at 53 µs across reported window maxima. That trial fails even with no mixer XRUNs. All 36 WAVs matched.
+
+## Interrupting a live note
+
+The [recovery test](../../../tests/bench/sweep/README.md) terminated the host sink worker while a Poly note was held, during its attack or during its release. The last two tests dropped the message containing that transition. The test only passes when the same instrument and effect sessions resume through authorized channels, the note reaches the correct state and the instrument can release and retrigger. The control route does not use this worker.
+
+All [27 interruptions](runs/worker-recovery.jsonl.gz) on [the initial playback build](https://github.com/sandwichfarm/wubl/commit/4079d8de872c28fd04eec972f9963274429536a6) recovered. The 162 strikes before the faults had no XRUNs and all 10,994 expected replies arrived. During recovery the counters recorded **517 starved track quanta and 97 lost blocks**. For held notes, the longest observed continuous gap was 53.3 ms. An uncertain attack can trigger twice. A successful recovery can still interrupt the music.
+
+| Host | Interrupted | Recovered | XRUNs | Lost blocks | Longest quiet interval ms |
+|---|---|---:|---:|---:|---:|
+| Headless | Held | 3/3 | 60 | 15 | 53.3 |
+| Headless | Attack | 3/3 | 60 | 15 | — |
+| Headless | Release | 3/3 | 60 | 15 | — |
+| Chromium | Held | 3/3 | 57 | 14 | 53.3 |
+| Chromium | Attack | 3/3 | 60 | 15 | — |
+| Chromium | Release | 3/3 | 60 | 15 | — |
+| Desktop | Held | 3/3 | 40 | 2 | 53.3 |
+| Desktop | Attack | 3/3 | 60 | 3 | — |
+| Desktop | Release | 3/3 | 60 | 3 | — |
+
+The table sums counter changes across all three trials per cell. The six-second tap measures gaps only for held notes. Attack and release trials check the signal before and after the interruption. The WAV comparison runs separately through the offline path. All 54 exports matched.
