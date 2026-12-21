@@ -170,6 +170,10 @@ done
 DEVICE=drums PATCH=pile node tests/bench/sweep/envelope.mjs "$base"
 DEVICE=drums PATCH=idle node tests/bench/sweep/envelope.mjs "$base"
 DEVICE=fx-tape PATCH=static node tests/bench/sweep/envelope.mjs "$base"
+for patch in default static
+do
+  DEVICE=fx-saturate PATCH="$patch" TRIALS=9 node tests/bench/sweep/envelope.mjs "$base"
+done
 for patch in default bass expressive strikes unison
 do
   DEVICE=poly PATCH="$patch" TRIALS=9 node tests/bench/sweep/envelope.mjs "$base"

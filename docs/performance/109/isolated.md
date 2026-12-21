@@ -46,6 +46,14 @@ Each row covers 480 stereo blocks at 48 kHz. Times are medians of nine runs. The
 
 The improvement is clearest on Poly unison and steady Acid notes. The glide result was slightly slower. Caching pitch on every sample made glides more expensive in earlier experiments, so only a pitch already at its target on entry takes the fast path. Before timing, the fixture required identical stereo hashes for all ten patches at each of 44.1, 48 and 96 kHz. Separate tests check the first changed sample during retuning, including release, legato, unison detune and a muted sub oscillator returning mid-note.
 
+## Saturate interpolation
+
+A [second change](https://github.com/sandwichfarm/wubl/commit/8cb8890cf7da859abfdef8eec2231f16e2b75405) reads the input history once for all four interpolation phases. It keeps the oversampling factor, filter coefficients, accumulation order, curve calls and output delay. The [stateful curve test](../../../packages/device/test/dsp-more.test.ts) checks the sequence against explicit zero insertion through repeated ring wraps.
+
+The [six comparisons](runs/saturate.jsonl.gz) use the [first polyphase implementation](https://github.com/sandwichfarm/wubl/commit/bf06092e906d5cbfbf60b39a5a00d4518f13df9c) as the control. At 48 kHz, median CPU time per 480 stereo blocks fell from **117.39 to 97.10 ms** with automation and from **110.63 to 91.42 ms** with fixed controls. Across 44.1, 48 and 96 kHz, median paired savings ranged from 16.7% to 17.7%. All 54 pairs used less CPU. Each setting produced a distinct stereo hash and both versions agreed on every hash.
+
+The first development fixture applied automation in both runs. The [corrected fixture](../../../tests/bench/sweep/envelope.mjs) rejects unknown patches. Use `DEVICE=fx-saturate` with `PATCH=default` for changing curve type, drive, mix and tone or `PATCH=static` for unchanged controls. These incremental figures use only the rerun after that correction.
+
 ## Planning and live input
 
 Each scheduler row is the median elapsed time of five trials for 1,000 blocks across 64 tracks. The [planner fixture](../../../tests/bench/sweep/planner.mjs) hashes the note, lock, automation and transport event stream before timing. Each pair matched. Binary searches locate the active regions and note ranges. The scheduler reuses sorted event data and merges automation without walking every point in the song on every block.

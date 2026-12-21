@@ -11,7 +11,13 @@ const trials = Number(process.env.TRIALS ?? 5);
 assert.ok(Number.isInteger(trials) && trials > 0 && trials <= 100);
 const patch = process.env.PATCH ?? 'default';
 const kind = process.env.DEVICE ?? 'poly';
-assert.ok(['poly', 'acid', 'keys', 'drums', 'dust', 'fx-saturate', 'fx-tape', 'fx-reverb', 'fx-delay'].includes(kind));
+const patches = {
+  poly: ['expressive','bass','strikes','unison'], acid: ['expressive','steady','filter','glide'],
+  keys: ['expressive'], drums: ['pile','idle'], dust: [],
+  'fx-saturate': ['static'], 'fx-tape': ['static'], 'fx-reverb': [], 'fx-delay': [],
+};
+assert.ok(Object.hasOwn(patches,kind) && (patch==='default' || patches[kind].includes(patch)),
+  'Unsupported device or patch '+kind+'/'+patch);
 async function processor(root) {
   const bundle = await build({ entryPoints:[resolve(root,'devices',kind,'src/device.ts')],
     nodePaths:[resolve('packages/sdk/node_modules')],
@@ -162,6 +168,14 @@ function tapePatch(def,device,b) {
   }
   for (const [i,p] of def.params.entries()) device.param(p.id, (b+i*3)%101);
 }
+function saturateControls(device,b) {
+  if (b%48===0) device.param('type', (b/48)%3);
+  if (b%21===0) {
+    device.param('drive', 2 + b%14);
+    device.param('mix', b%101);
+    device.param('tone', b%201-100);
+  }
+}
 function effect(def, sampleRate, blocks, hash) {
   const device = def.create({ sampleRate, blockFrames:frames, samples:new Map() });
   const samples = new Float32Array(frames*2);
@@ -180,12 +194,7 @@ function effect(def, sampleRate, blocks, hash) {
       device.param('ping', (b/39)%2);
     }
     if (kind==='fx-tape' && b%13===0) tapePatch(def,device,b);
-    if (kind==='fx-saturate' && b%48===0) device.param('type', (b/48)%3);
-    if (kind==='fx-saturate' && b%21===0) {
-      device.param('drive', 2 + b%14);
-      device.param('mix', b%101);
-      device.param('tone', b%201-100);
-    }
+    if (kind==='fx-saturate' && patch!=='static') saturateControls(device,b);
     if (b===137) device.panic();
     samples.fill(0);
     ctx.frame = b*frames;
