@@ -24,6 +24,8 @@ export interface PerformanceReport {
   readonly callbackBudgetMs?: number;
   readonly overBudgetCallbacks?: number;
   readonly browserOutput?: BrowserOutput;
+  /** A routed input protects its capture queue against voluntary render bursts. */
+  readonly liveSidechain?: 'pending' | { frames: number; underflows: number; overflows: number };
   readonly xruns: number;
   readonly horizonMs: number;
   readonly locked: boolean;
@@ -122,6 +124,7 @@ export interface Observation {
   callbackRate?: number;
   overBudgetCallbacks?: number;
   browserOutput?: BrowserOutput;
+  liveSidechain?: PerformanceReport['liveSidechain'];
 }
 
 /** Dispatch-to-last-ring latency includes instrument, effects, sidechains, buses and the final post. */
@@ -182,7 +185,7 @@ export class LoadGovernor {
     this.lastTick = -Infinity;
     this.report = { ...this.report, active: false, fps: this.fps, tracks: [], load: 0, headroom: 1,
       renderer: 0, mainThread: undefined, stalled: false, replyP99: 0, marginP5: 0, callbackMs: 0, callbackBudgetShare: undefined, callbackBudgetMs: undefined, overBudgetCallbacks: undefined,
-      browserOutput: undefined, reduced: 0 };
+      browserOutput: undefined, liveSidechain: undefined, reduced: 0 };
   }
 
   clock(frame: number, now: number) {
@@ -367,12 +370,13 @@ export class LoadGovernor {
     this.displayRate(now, hot, load);
     this.report = {
       active: true, load, headroom: Math.max(0, 1 - load), renderer, mainThread, stalled: this.stalled, fps: this.fps, replyP99, marginP5, ...native.timing,
-      browserOutput: observation.browserOutput,
+      browserOutput: observation.browserOutput, liveSidechain: observation.liveSidechain,
       xruns, horizonMs: horizon, locked, adaptiveQuality: this.adaptiveQuality, reduced, calibration: this.calibration.state,
       tracks: Array.from(tracks, ([track, ms]) => ({ track, ms })).sort((a, b) => b.ms - a.ms),
     };
     return this.horizonPolicy.update({
       now, horizon, locked, near, load, age, replyP99, marginP5, samples: replies.length,
+      liveSidechain: !!observation.liveSidechain,
       playing: !!observation.playing && !reduced && this.fps === 60, missed: missed || this.stalled,
     }, this.blockMs);
   }

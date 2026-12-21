@@ -168,6 +168,25 @@ describe('live performance governor', () => {
 });
 
 describe('governor clock and delivery recovery', () => {
+  it('protects routed live input while continuing to expose delivery pressure', () => {
+    const g = new LoadGovernor(48000, 512, 8);
+    const liveSidechain = { frames: 1536, underflows: 1, overflows: 2 };
+    blocks(g, 100, 31);
+    expect(g.update(910, standard, [])).toBeNull();
+    expect(g.update(1200, { ...standard, liveSidechain:'pending' }, [])).toBeNull();
+    expect(g.update(1500, { ...standard, liveSidechain }, [])).toBeNull();
+    expect(g.update(1800, { ...standard, liveSidechain }, [])).toBeNull();
+    expect(g.report).toMatchObject({ fps: 15, liveSidechain, locked:false });
+    expect(g.report.replyP99).toBeCloseTo(31);
+    // Removing the input requires fresh sustained pressure, with no cooldown
+    // left behind by the increases that never took place.
+    expect(g.update(2050, standard, [])).toBeNull();
+    expect(g.update(2300, standard, [])).toBe(50);
+    expect(g.report.liveSidechain).toBeUndefined();
+    g.reset();
+    expect(g.report.liveSidechain).toBeUndefined();
+  });
+
   it.each([true, false])('omits the partial sample and wakes pacing once (cancel first %s)', first => {
     const g = new LoadGovernor(48000, 512, 8);
     g.afterDelivery = vi.fn();

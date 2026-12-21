@@ -286,6 +286,20 @@ export class Studio extends ModuleRouter {
     return !!source && this.canRender(source);
   }
 
+  private liveSidechain(): PerformanceReport['liveSidechain'] {
+    if (!this.liveFifo && this.live !== 'pending') return;
+    const routed = this.inputs.some((src, track) => {
+      if (src?.kind !== 'live') return false;
+      const t = this.project.tracks[track];
+      if (!t?.instrument || t.frozen || t.group) return false;
+      const info = this.sessionAt(track, 0)?.info;
+      // A failed mount has no session. A retry or replacement can consume input again.
+      if (!info) return this.mounting.has(t.instrument.id) || this.failed.get(t.instrument.id)?.kind !== t.instrument.kind;
+      return info.status !== 'stopped' && (!info.hello || !!info.hello.sidechain);
+    });
+    if (routed) return this.liveStats() ?? 'pending';
+  }
+
   private observeLoad(now: number, meters: Extract<AudioEvent, { t: 'meters' }>): void {
     if (!this.governor.due(now, meters.maxMicros, meters.maxBudgetShare)) return;
     const modules: ModuleCost[] = [];
@@ -300,14 +314,18 @@ export class Studio extends ModuleRouter {
       modules.push({ track, kind, ms: s.msAvg, reduced: s.quality?.reduced ?? false, defaultTier: !s.quality || s.quality.atDefaultTier && s.quality.defaultMs !== undefined, defaultMs: s.quality?.defaultMs });
       if (s.quality) qualities.push({ quality: s.quality, ms: s.msAvg });
     }
+    const liveSidechain = this.liveSidechain();
     const target = this.governor.update(now, {
+      liveSidechain,
       playing: this.scheduler.playing && !this.mounting.size && !this.audioRestarting,
       horizon: this.lock ?? this.horizonMs, locked: this.lock !== null,
       xruns: this.xruns, buffer: meters.buffer ?? 0,
       callbackRate: meters.callbackRate, overBudgetCallbacks: meters.overBudgetCallbacks,
       browserOutput: browserOutput(this.ctx),
     }, modules);
-    if (target !== null) {
+    // Each voluntary increase pulls another block before new input exists.
+    // Recheck the direction at dispatch using the current mixer horizon.
+    if (target !== null && this.lock === null && (!liveSidechain || target < this.horizonMs)) {
       const lower = target < this.horizonMs;
       if (this.audio.native) {
         this.audio.send(lower ? { t: 'horizonTrim', ms: target, at: this.audibleFrame } : { t: 'horizonBoost', ms: target });

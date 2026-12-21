@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { emptyProject, RETURN_A, type DeviceRef, type Project } from '@wubl/engine';
+import { emptyProject, LiveFifo, RETURN_A, type DeviceRef, type Project } from '@wubl/engine';
 import type { Hello } from '@wubl/protocol';
 import type { Session } from '../src/audio/sessions.ts';
 import { LiveQuality } from '../src/audio/load.ts';
@@ -253,4 +253,102 @@ it('stops charging for a bypassed insert before reducing a different instrument'
   expect(effect.quality.sentTier).toBe(0);
   observe(1500);
   expect(st['governor'].report.load).toBeGreaterThan(0.9);
+});
+
+it.each([false,true])('keeps voluntary growth out of live input and honors manual locks (native %s)', native => {
+  const {st, sent} = fixture(true);
+  Object.assign(st.audio, {native});
+  st['inputs'][1] = {kind:'live'};
+  st.live = 'pending';
+  const advice = vi.spyOn(st['governor']['horizonPolicy'], 'update').mockReturnValue(50);
+  const observe = (now:number) => st['observeLoad'](now, {t:'meters', frame:0, peaks:[], master:[0,0], starved:[]});
+  observe(0);
+  expect(st['governor'].report.liveSidechain).toBe('pending');
+  st.live = 'on';
+  st['liveFifo'] = new LiveFifo(4*512);
+  observe(250);
+  expect(st.horizonMs).toBe(40);
+  expect(sent).not.toHaveBeenCalledWith({t:'horizonBoost', ms:50});
+  expect(st['governor'].report.liveSidechain).toEqual({frames:0, underflows:0, overflows:0});
+  advice.mockReturnValueOnce(30);
+  observe(500);
+  if (native) expect(sent).toHaveBeenCalledWith({t:'horizonTrim', ms:30, at:st.audibleFrame});
+  else expect(st.horizonMs).toBe(30);
+  st.horizonLock = 40;
+  st['inputs'][1] = null;
+  observe(750);
+  expect(st['governor'].report.liveSidechain).toBeUndefined();
+  expect(st.horizonMs).toBe(native ? 40 : 30);
+  expect(sent).not.toHaveBeenCalledWith({t:'horizonBoost', ms:50});
+  st.horizonLock = null;
+  observe(1000);
+  if (native) expect(sent).toHaveBeenCalledWith({t:'horizonBoost', ms:50});
+  else expect(st.horizonMs).toBe(50);
+});
+
+it('relaxes input protection for disarmed, stopped and non-sidechain instruments', () => {
+  const {st, other} = fixture(true);
+  st['inputs'][1] = {kind:'live'};
+  expect(st['liveSidechain']()).toBeUndefined();
+  st.live = 'pending';
+  expect(st['liveSidechain']()).toBe('pending');
+  other.info.status = 'stopped';
+  expect(st['liveSidechain']()).toBeUndefined();
+  other.info.status = 'streaming';
+  other.info.hello = {} as Hello;
+  expect(st['liveSidechain']()).toBeUndefined();
+  other.info.hello = {sidechain:true} as Hello;
+  expect(st['liveSidechain']()).toBe('pending');
+  // A real starvation indication still counts and can request more lead.
+  st['observeStarvation'](100, [1]);
+  expect(st.xruns).toBe(1);
+  expect(st.horizonMs).toBe(50);
+});
+
+it('distinguishes a failed live consumer from a retry or replacement', () => {
+  const {st, other} = fixture(true);
+  st['inputs'][1] = {kind:'live'};
+  st.live = 'pending';
+  const id = other.info.instanceId;
+  st.devices.delete(id);
+  st.failed.set(id, {...other.info, status:'stopped'});
+  expect(st['liveSidechain']()).toBeUndefined();
+  st['mounting'].set(id, Promise.resolve());
+  expect(st['liveSidechain']()).toBe('pending');
+  st['mounting'].delete(id);
+  st.failed.set(id, {...other.info, status:'stopped', kind:'old-kind'});
+  expect(st['liveSidechain']()).toBe('pending');
+});
+
+it('protects routed live capture through freezing, monitoring, re-routing and disarm', async () => {
+  const {st, project} = fixture(true);
+  const [a, b] = project.tracks;
+  const routed = {...b!, instrument:{...b!.instrument!, sidechain:'live'}};
+  const liveProject = {...project, tracks:[a!, routed]};
+  vi.spyOn(st.audio, 'monitor').mockImplementation(()=>{});
+  vi.spyOn(st.audio, 'disarm').mockImplementation(()=>{});
+  const arm = vi.spyOn(st.audio, 'arm').mockResolvedValue(undefined);
+  st.setProject(liveProject);
+  const active = st.enableLive();
+  expect(st['liveSidechain']()).toBe('pending');
+  expect(await active).toBe(true);
+  const receive = arm.mock.calls[0]![0];
+  receive(new Float32Array(1024), .25);
+  const stats = {frames:512, underflows:0, overflows:0};
+  expect(st['liveSidechain']()).toEqual(stats);
+  st.setMonitoring(true);
+  st.holdFrozen('cached', new Float32Array(1024));
+  st.setProject({...project, tracks:[a!, {...routed, frozen:{sample:'cached', frames:512}}]});
+  expect(st['liveSidechain']()).toBeUndefined();
+  st.setProject(liveProject);
+  expect(st['liveSidechain']()).toEqual(stats);
+  st.setProject(project);
+  expect(st['liveSidechain']()).toBeUndefined();
+  expect(st.monitoring).toBe(true);
+  st.setProject(liveProject);
+  expect(st['liveSidechain']()).toEqual(stats);
+  st.disableLive();
+  receive(new Float32Array(1024), .75);
+  expect(st['liveSidechain']()).toBeUndefined();
+  expect(st.liveLevel).toBe(0);
 });

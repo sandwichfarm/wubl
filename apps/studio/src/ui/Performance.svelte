@@ -63,6 +63,12 @@
         <div title="Pressure from clock jitter, scheduling and block delivery."><dt>Renderer</dt><dd>{measured ? pct(report.renderer) : '—'}</dd></div>
         <div title="Time spent handling audio clocks on the main thread as a fraction of the audio time advanced, at the 99th percentile."><dt>Clock work</dt><dd>{active && report.mainThread !== undefined ? pct(report.mainThread) : '—'}</dd></div>
         <div><dt>XRUNs</dt><dd>{store.xruns}</dd></div>
+        {#if active && report.liveSidechain}
+          {@const input = report.liveSidechain}
+          <div title="Underflows and overflows since arming the live input. Automatic lead increases wait for the live sidechain to disconnect unless playback starves.">
+            <dt>Input gaps</dt><dd>{input === 'pending' ? 'arming' : input.underflows + input.overflows}</dd>
+          </div>
+        {/if}
         <div title="Estimated time from a live key press through render-ahead and the output device."><dt>Scheduled</dt><dd>{active ? store.liveMs + ' ms' : '—'}</dd></div>
         <div title="99% of recent blocks were submitted within this time."><dt>Reply p99</dt><dd>{measured ? ms(report.replyP99) : '—'}</dd></div>
         <div title="95% of recent blocks had at least this much time left before playback."><dt>Margin p5</dt><dd>{measured ? ms(report.marginP5) : '—'}</dd></div>

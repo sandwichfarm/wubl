@@ -4,6 +4,7 @@ export interface HorizonSample {
   now: number;
   horizon: number;
   locked: boolean;
+  liveSidechain?: boolean;
   playing: boolean;
   missed: boolean;
   near: boolean;
@@ -39,6 +40,10 @@ export class HorizonPolicy {
     // pressure can request more buffering, with a cooldown between steps.
     if (near || horizon < 40 && (load >= .72 || samples >= 24 && marginP5 < blockMs * 1.75)) {
       this.clearSince = null;
+      // Steady capture and playback have equal rates. A larger lead would
+      // permanently spend input queued for jitter. Do not start a cooldown
+      // for an increase we cannot apply.
+      if (sample.liveSidechain) { this.warnedSince = null; return null; }
       this.warnedSince ??= now;
       if (horizon >= 150 || now - this.warnedSince < 250 || now - this.lastChange < 1500) return null;
       this.retryAfter = now + 30000;
