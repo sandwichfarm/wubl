@@ -1,3 +1,4 @@
+import { onServers } from './release-assets.ts';
 import type { NostrEvent, PublishResult, Review, ReviewDecision, ReviewRequest, UnsignedEvent } from '@wubl/nostr';
 import { getEventHash } from 'nostr-tools/pure';
 import { lastValueFrom, toArray, type Observable } from 'rxjs';
@@ -458,6 +459,7 @@ export class PublishQueue implements Readable<QueueState> {
         // A NIP-5D manifest names the Blossom servers its blobs are fetched from: this job's servers. Only unsigned
         // templates change, and an entry's contentHash is the asset's, so this never shows as MODIFIED.
         for (const e of j.entries) if (!e.signed && (e.template.kind === 35129 || job.unlisted)) e.template = withServers(e.template, j.servers);
+        for (const e of j.entries) if (!e.signed) e.template = onServers(e.template, j.servers);
         for (const f of j.files) f.servers = Object.fromEntries([
           ...Object.entries(f.servers).filter(([s, v]) => serverOk(v.status) && !j.servers.includes(s)),
           ...j.servers.map(s => [s, f.servers[s] ?? { status: 'pending' as const }] as const)]);

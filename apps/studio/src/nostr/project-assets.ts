@@ -107,7 +107,7 @@ function musicalFacets(bpm: number, meter: Meter | undefined, bars: number | nul
   return facets;
 }
 
-function songPreview(p: Project, modules: number, samples: number) {
+export function songPreview(p: Project, modules: number, samples: number) {
   const facts = songFacts(p), end = songEnd(p.arrangement);
   const firstScene = end ? -1 : p.scenes.findIndex((_, i) => p.tracks.some(t => t.slots[i]));
   const meter = firstScene < 0 ? meterMap(p.arrangement?.meter).meter(0) : sceneMeter(p, firstScene);

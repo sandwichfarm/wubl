@@ -93,6 +93,7 @@ These apply to kinds `33570`–`33577`. Each kind's page adds its own.
 | `role` | `instrument`, `effect` |
 | `type` | per kind, below |
 | `license` | SPDX id, lowercase |
+| `format` | an audio encoding a music track carries, one facet each: `mp3`, `m4a`, `wav`, `flac`, `ogg`, `opus`, `aiff`… ([Finished tracks](/nostr/releases#track-kind-36787)) |
 | `genre` | lowercase, on kind `1985` labels by third parties. Authors use `t`. |
 | `cat`, `bright`, `attack`, `tone`, `len`, `width`, `pitch` | measured sound descriptors, three or four buckets each ([Describing the sound](/nostr/works#describing-the-sound)) |
 

@@ -77,7 +77,7 @@ export function assetProgress(job: Job, key: string): number {
   return all ? done / all : 0;
 }
 
-const eventsOf = (a: Asset) => a.builtIn || a.fromOthers ? 0 : a.kind === 'module' ? 2 : 1;
+const eventsOf = (a: Asset) => a.builtIn || a.fromOthers ? 0 : a.kind === 'module' || a.kind === 'mix' ? 2 : 1;
 
 /** The open project's Publish review: rows, roll-up (song's own state + its parts) and totals. */
 export function planOf(assets: readonly Asset[], ledger: LedgerState, queue: QueueState = EMPTY_QUEUE): Plan {

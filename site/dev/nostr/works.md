@@ -160,6 +160,10 @@ https://wubl.one/app/#unlisted=<naddr of the event>&k=<root key>
 
 A song split into parts that line up sample for sample.
 
+::: tip Ships today
+PUBLISH sends the stems of the tracks the musician ticks, rendered in the same pass as the [mix](/nostr/releases), as 16-bit 48 kHz WAV.
+:::
+
 ```jsonc
 {
   "kind": 33573,
