@@ -189,7 +189,8 @@ export function planReads(query: Query, sources: Source[], settings: NostrSettin
   const authors = distinct(authorFilters.flatMap(f => f.authors!)).slice(0, settings.maxAuthors);
   // Browsing everyone includes your own write relays: that is where your publishes go.
   const self = global && owner && query.filters.some(f => !f.authors && !f.ids) ? [owner] : [];
-  const lists = directory(lookup, [...query.inboxes ?? [], ...authors, ...self], settings);
+  // You first: `directory` reads at most `maxAuthors` lists, and a big follow graph fills them all.
+  const lists = directory(lookup, [...self, ...query.inboxes ?? [], ...authors], settings);
   const base = policy([...set, ...settings.relays]);
   const people: ProfilePointer[] = authors.map(pubkey => ({ pubkey, relays: lists.get(pubkey)?.write ?? [] }));
   route([...query.hints ?? [], ...(query.inboxes ?? []).flatMap(pk => lists.get(pk)?.read ?? [])], filters);
