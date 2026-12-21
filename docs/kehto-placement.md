@@ -94,6 +94,8 @@ Use [the matched sweep](../tests/bench/sweep/README.md) with `TRACK_LIMIT=32` wh
 
 ## Routing experiments on the current host
 
+The [32-module editing trials](performance/109/routing.md) compare six routes on web and packaged desktop. At a fixed 40 ms, the default and released sink worker both completed all nine trials cleanly. The independent worker used more CPU in both browsers. It remains opt-in. The trial set includes all observed failures in the pinned placement experiment.
+
 | Switch | Owner of the loopback ports | Kehto runtime | Availability |
 |---|---|---|---|
 | Default | Studio | main | Released |
@@ -117,7 +119,7 @@ Use the [isolated build script](../tests/bench/sweep/repro-572.md) for the pinne
 
 ### What still needs an upstream release
 
-Checked against the npm releases and upstream changes on 20 December 2026. The Studio host currently resolves shell 0.40.0 and runtime 0.33.0. The web bindings in `@napplet/core` and `@napplet/nap`, both in the host's locked 0.45.0 and in 0.46.0, still accept only a message on the bound shell transport. Installing a newer NAP package alone cannot make PCM transferable.
+Checked against the npm releases and upstream changes on 21 December 2026. The Studio host currently resolves shell 0.40.0 and runtime 0.33.0. The web bindings in `@napplet/core` and `@napplet/nap`, both in the host's locked 0.45.0 and in 0.46.0, still accept only a message on the bound shell transport. Installing a newer NAP package alone cannot make PCM transferable.
 
 | Optimization | Released behavior and precise next step |
 |---|---|

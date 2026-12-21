@@ -1,0 +1,41 @@
+# Moving audio work off the renderer
+
+**Keep the default route for general playback.** The independent sink worker preserved every block in the editing test, but used more browser CPU than the default. The runtime worker needs a [released endpoint lookup](../../kehto-placement.md#what-still-needs-an-upstream-release). These are separate experiments. The audio modules remain in NIP-5D frames in each case.
+
+## Editing a 32-module song
+
+The [workload](../../../tests/bench/sweep/workload.mjs) switches between MIX and ARRANGE every 250 ms on an 80-bar song with 20 tracks and 152 regions. Two vocoders use a track and a synthetic live input. The mix includes pre- and post-fader sends, a reverb return and master processing. Every test used 48 kHz stereo, a 40 ms lock, the same full-quality settings and three trials per host and route. Playback started after loading settled. Each table reports the median of the three 22-second steady windows unless it gives a count. A clean run also had to pass the startup and drain checks.
+
+The [54 records](runs/workload-routing.jsonl.gz) contain all six routes. The normalized song hash matched within each host. All 3,597,984 module requests received one reply, with no scheduler skips. Late audio still caused dropouts. All 108 WAV exports were identical, including across hosts. For the [builds and commands](method.md#routing-experiments), keep released and pinned runs separate.
+
+### Released packages
+
+Main uses [9442e80](https://github.com/sandwichfarm/wubl/commit/9442e803b1b7b071d1c3c1cadf700a9481d9b35e). Both candidate routes use [4079d8d](https://github.com/sandwichfarm/wubl/commit/4079d8de872c28fd04eec972f9963274429536a6). CPU is process-tree time as a percentage of one core. The switch measurement includes the first frame after changing editors.
+
+| Host and route | Clean | XRUNs | Affected seconds | Reply p50 / p95 / p99, ms | Margin p5, ms | Switch p95, ms | CPU |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Headless main | 0/3 | 1,165 | 21 | 3.0 / 17.3 / 26.7 | 13.3 | 42.8 | 69.2% |
+| Headless default | 3/3 | 0 | 0 | 2.6 / 4.5 / 11.8 | 37.3 | 32.4 | 57.2% |
+| Headless sink worker | 3/3 | 0 | 0 | 2.7 / 6.4 / 15.9 | 37.3 | 32.3 | 62.7% |
+| Chromium main | 0/3 | 318 | 21 | 2.7 / 12.1 / 20.2 | 16.0 | 42.9 | 81.2% |
+| Chromium default | 3/3 | 0 | 0 | 2.4 / 4.5 / 13.4 | 37.3 | 32.2 | 67.4% |
+| Chromium sink worker | 3/3 | 0 | 0 | 2.6 / 4.7 / 12.7 | 32.0 | 32.4 | 75.1% |
+| Desktop main | 0/3 | 2,694 | 23 | 2.8 / 13.5 / 21.8 | 10.7 | 49.9 | — |
+| Desktop default | 3/3 | 0 | 0 | 2.5 / 4.8 / 13.1 | 42.7 | 18.8 | — |
+| Desktop sink worker | 3/3 | 0 | 0 | 2.6 / 4.8 / 13.9 | 42.7 | 18.8 | — |
+
+Main had 12,218 steady XRUNs and 2,918 late PCM blocks across the nine trials. The device status samples included starvation. Two runs also registered a capture underflow. Both candidate routes kept every module streaming with zero XRUNs, late blocks and capture underflows. The sink worker handled 525,168 stages. All 28 eligible stages ran in the worker on every scheduled block. Studio still had to sum the graph, so direct mixer delivery stayed at zero here.
+
+Desktop process churn made the whole-window CPU deltas incomplete. The audio counters remain usable. A 22-second trial can touch 23 one-second buckets when the last editor iteration runs past 22 seconds. The raw sample times and affected bucket numbers are retained.
+
+### Pinned kehto experiment
+
+The [isolated #572 build](../../../tests/bench/sweep/repro-572.md) can resolve authorized device endpoints after runtime placement. **Main** below runs this pinned dependency on the main thread. **Runtime** moves kehto to a worker. **Media** also attaches the host sink with `attachMediaPort`. All three routes use the same pinned artifact.
+
+| Host | Clean trials, main / runtime / media | Reply p99, ms | Process CPU |
+|---|---|---:|---:|
+| Headless | 3 / 3 / 2 | 12.5 / 12.3 / 13.1 | 55.7 / 56.8 / 60.5% |
+| Chromium | 3 / 3 / 3 | 10.3 / 9.8 / 10.1 | 64.2 / 69.3 / 71.5% |
+| Desktop | 2 / 3 / 3 | 20.9 / 15.3 / 12.0 | — |
+
+All 524,580 eligible media stages reached the worker. Headless media trial 2 had 1,803 XRUNs and 738 late PCM blocks even though its median across trials was zero. In desktop main trial 3, a 6,060 µs callback exceeded its 2,667 µs budget with zero reported XRUNs. That trial also fails the clean criterion. Neither failure proves a limit in a single runtime worker.
