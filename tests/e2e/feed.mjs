@@ -71,6 +71,7 @@ async function cards(page, d, world, keys) {
   check('⚡ on nadia’s card can be used (she has a lightning address)', await page.locator(`[data-feed-zap="${keys.song}"]`).isEnabled());
   check('no lightning address was asked anything while FEED listed her', world.lnurl.hits.length === 0, world.lnurl.hits.join(' '));
   await markers(page, d, keys);
+  await page.locator(`[data-feed-item="${keys.song}"]`).evaluate((el) => el.scrollIntoView({ block: 'start' }));
   check('the song card counts its 3 reactions', await d.until((k) => document.querySelector(`[data-feed-react="${k}"]`)?.textContent?.trim() === '♥ 3', keys.song), await d.text(`[data-feed-react="${keys.song}"]`));
   check('and its claimed 2.1K sats', await d.until((k) => document.querySelector(`[data-feed-zap="${k}"]`)?.textContent?.includes('2.1K'), keys.song), await d.text(`[data-feed-zap="${keys.song}"]`));
   await d.shot('01-feed.png');
@@ -103,14 +104,37 @@ async function play(page, d, world, keys) {
   check('paused, the playhead stays where it was', c > 0 && Math.abs(e - c) < 0.002, `${c} → ${e}`);
   await page.locator(`${player} [data-feed-play]`).click();
   check('▶ resumes from there', await d.until((s) => document.querySelector(s)?.getAttribute('data-playing') === 'true', player) && await head() >= c - 0.002, `${await head()}`);
-  await page.locator(`${player} [data-feed-scrub]`).evaluate((el) => { el.value = '500'; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); });
-  check('dragging on the waveform seeks', await d.until((s) => { const v = Number(document.querySelector(`${s} [data-feed-playhead]`)?.getAttribute('data-feed-playhead')); return v >= 0.49 && v < 0.6; }, player, 10000), `${await head()}`);
-  const joe = world.timed[1];
-  await page.locator(`${player} [data-feed-marker="${joe.id}"]`).click();
-  check('a dot plays from its comment, and its chip shows as the playhead passes', await d.until((id) => !!document.querySelector(`[data-feed-chip="${id}"]`), joe.id, 10000),
-    `${await head()} · ${await d.text('[data-feed-chip]')}`);
+  await seekTo(page, player, 0.5);
+  check('a click on the waveform seeks there', await near(d, player, 0.5), `${await head()}`);
+  check('no chip where no comment was just passed (15 s)', await page.locator('[data-feed-chip]').count() === 0);
+  await chips(page, d, world, player, head);
+}
+
+/** Click the waveform at a fraction of its width, then move the pointer off the player (hovering a dot shows its chip). */
+async function seekTo(page, player, fraction) {
+  const box = await page.locator(`${player} [data-feed-wave]`).boundingBox();
+  await page.mouse.click(box.x + box.width * fraction, box.y + box.height / 2);
+  await page.mouse.move(5, 5);
+}
+const near = (d, player, at, slack = 0.03) => d.until(([s, x, e]) => {
+  const v = Number(document.querySelector(`${s} [data-feed-playhead]`)?.getAttribute('data-feed-playhead'));
+  return v >= x - 0.005 && v < x + e;
+}, [player, at, slack], 10000);
+
+/** Chips come from the playhead, not the pointer; one near the end stays inside the list; a dot plays from its comment. */
+async function chips(page, d, world, player, head) {
+  const [, joe, kai, last] = world.timed;
+  check('as the playhead passes a comment (17 s), its chip shows', await d.until((id) => !!document.querySelector(`[data-feed-chip="${id}"]`), kai.id, 8000), `${(await head() * 30).toFixed(1)} s`);
+  const at = await head() * 30;
+  check('while the playhead is just past it', at >= 17 && at < 20.5, `${at.toFixed(1)} s`);
   await d.shot('02-playing-chip.png', 100);
-  check('the comments panel marks the comment at the playhead', await d.attr(`[data-feed-comment="${joe.id}"]`, 'data-current') === 'true');
+  await seekTo(page, player, 0.795);
+  check('the chip of a comment near the end shows', await d.until((id) => !!document.querySelector(`[data-feed-chip="${id}"]`), last.id, 8000));
+  check('and stays inside the list (no sideways scroll)', await page.locator('[data-feed-list]').evaluate((el) => el.scrollWidth === el.clientWidth));
+  await page.locator(`${player} [data-feed-marker="${joe.id}"]`).click();
+  await page.mouse.move(5, 5);
+  check('a dot plays from its comment (9.5 s)', await near(d, player, 9.5 / 30, 0.05), `${(await head() * 30).toFixed(1)} s`);
+  check('the comments panel marks the comment at the playhead', await d.until((id) => document.querySelector(`[data-feed-comment="${id}"]`)?.getAttribute('data-current') === 'true', joe.id));
 }
 
 /** 4: ♥ and a comment typed while it plays, both on the MIX. */

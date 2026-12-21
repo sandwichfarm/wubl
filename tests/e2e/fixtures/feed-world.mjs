@@ -26,7 +26,7 @@ export const TIMED = [
   { who: 'mira', at: 2, text: 'love how it opens, like a door left ajar' },
   { who: 'joe', at: 9.5, text: 'that bass drop… every time' },
   { who: 'kai', at: 17, text: 'the hats here sound like rain on a tin roof' },
-  { who: 'mira', at: 24, text: 'ending is perfect' },
+  { who: 'mira', at: 24, text: 'ending is perfect, the way the tape slows down and the harbour noise comes back in under it' },
 ];
 
 /** Stereo pulses at `bpm`, louder and softer by section, so the waveform has a shape. */
