@@ -26,3 +26,17 @@ WORKLOAD_MODULES=32 WORKLOAD_START=settled MODE=adaptive DURATION_SEC=11 \
 ```
 
 Use a separate output file for each build. Set `DIST` to its Studio build. Add `CHANNEL=chromium` for full Chromium or `TARGET=desktop WUBL_BENCH_DIR=...` for a matching packaged app. See [running the sweep](../../../tests/bench/sweep/README.md) for the simulated driver and build instructions.
+
+## Protecting a connected input
+
+The [second series](runs/input-guard.jsonl.gz) paired the same four-block control with the live-input change alone. The fixture proposed the same three increases as above. Studio now defers voluntary increases while a connected device needs a live sidechain. The user can still select a buffer manually, the mixer can still react to starvation and the governor can reduce the lead when there is headroom.
+
+| Host | Passed checks out of 3 | Input underflows | Empty reads | Final horizon in ms |
+| --- | ---: | ---: | ---: | --- |
+| Headless shell | 2 → 3 | 0 → 0 | 0 → 0 | 70 → 30, 30, 30 |
+| Chromium | 2 → 3 | 0 → 0 | 0 → 0 | 70 → 30, 40, 40 |
+| Packaged desktop | 2 → 3 | 1 → 0 | 3 → 0 | 70 → 40, 40, 40 |
+
+The browser controls each had one zero-depth snapshot without a failed read. The desktop control had an underflow. The protected build passed all nine trials. Both arms together received all 604,096 requested replies with zero skipped plans, late PCM or steady XRUNs. All 36 offline WAVs matched.
+
+The protected Studio distribution has the hash `a492716716204f94ec2364e483f26df8d66ffd53f0531353205149c9e6d2489a`. This isolates the five runtime files from [the input fix](https://github.com/sandwichfarm/wubl/commit/f73b481aaddb0cd7d3724b049f889db21a9af71c) on the control build. The committed version also recognizes a failed mount without an active session. All test devices were mounted successfully. [Live route tests](../../../apps/studio/test/live-route-edit.test.ts) exercise disarming, bypassing, freezing, failed mounts and retries.
