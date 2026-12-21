@@ -24,7 +24,7 @@ import { stripParams, type AutoParam } from './ui/param-label.ts';
 import * as arr from './arrange.ts';
 import { quantiseNotes, type QuantiseOptions } from './quantise.ts';
 import { describeChange, historyRows, type HistoryRow, type Step } from './history.ts';
-import { EditSession, sessionOf, type EditOptions } from './edit-session.ts';
+import { EditSession, recordStep, sessionOf, type EditOptions } from './edit-session.ts';
 import { AGENT_MODES, guardViolation, type AgentMode } from './agent/guard.ts';
 import { decisionsNote, MAX_PENDING, touched, tryRevert, type Proposal, type ProposalStatus } from './agent/proposals.ts';
 import { ToolError } from './agent/args.ts';
@@ -782,17 +782,10 @@ export class Store {
     const key = txn ? '' : opts.coalesce ?? '';
     const merge = txn ? !txn.closed && txn.step === last
       : key && key === this.coalesceKey && (now - this.coalesceAt < 800 || key.startsWith('gesture:'));
-    const before = merge && last ? last.before : this.project;
+    const mergeInto = merge ? last : undefined;
+    const before = mergeInto?.before ?? this.project;
     const label = txn?.label ?? opts.label ?? this.label(before, next);
-    if (merge && last) {
-      last.after = next;
-      last.label = label;
-    } else {
-      const step: Step = { before, after: next, label, actor: txn?.actor ?? 'you', at: Date.now() };
-      this.undoStack.push(step);
-      const displaced = this.undoStack.length > 200 ? this.undoStack.shift() : undefined;
-      txn?.add(step, this.redoStack, displaced);
-    }
+    recordStep(this.undoStack, this.redoStack, { before, after: next, label, mergeInto, session: txn });
     this.coalesceKey = key;
     this.coalesceAt = now;
     this.redoStack = [];

@@ -11,7 +11,7 @@ import { rememberRole } from '../nostr/roles.ts';
 import { LevelWindow } from './levels.ts';
 import { DelayBank, isReturn, mixLatency, NO_LATENCY, returnsOf, slotActive, slotInput, slotOutput, StripBank, type MixLatency, type SlotMs, type StripSettings,
   LiveFifo, MASTER_CHAIN, MixGraph, RETURN_A, RINGS, Scheduler, SidechainRouter, sceneBarTicks, allChains, chainEffects, compileTempo, dbToGain, findModule, frameAt, isTrackChain, mergeEvents, mixDirect, mixAutoKey, mixPlan, mixInto, mixRamp, mixStrip, newId, projectGains, resample, SAMPLE_RATE as STORE_RATE, resolveSidechains, songFrame, type BlockPlan, type DeviceRef, type MixPlan, type Project, type RoutingGains, type SongAnchor, type Track } from '@wubl/engine';
-import { encodeRender } from './render-worker.ts';
+import { exportWavs } from './wav-export.ts';
 import { DeviceHost, isNappletAddress, resolveDevice, verifyDevice, type DeviceHandle, type ResolvedDevice } from '@wubl/host';
 import { checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type DeviceEvent, type Encoding, type Hello, type ReportMessage } from '@wubl/protocol';
 import { validTorusAction, type TorusSnapshot, type TorusAction } from '@wubl/device-torus/performance';
@@ -1863,7 +1863,7 @@ export class Studio {
    * timeline with every track on its lane and the loop ignored.
    */
   async exportWav(what: RenderWhat, tailSeconds = 2, onProgress?: (p: number) => void, opts: ExportOpts & { only?: ReadonlySet<number> } = {}): Promise<Blob> {
-    return (await this.exportMany(what, tailSeconds, onProgress, [opts.only ?? null], opts))[0]!;
+    return (await exportWavs(this, { what, tailSeconds, onProgress, outs: [opts.only ?? null], opts }))[0]!;
   }
 
   /**
@@ -1871,17 +1871,8 @@ export class Studio {
    * every file the same length and starting at the same moment. `withMix` puts the full mix first, from the same render. A solo elsewhere silences a stem as it would the mix.
    */
   async exportStems(what: RenderWhat, tailSeconds: number, tracks: readonly number[], onProgress?: (p: number) => void, withMix = false, opts: ExportOpts = {}): Promise<Blob[]> {
-    return this.exportMany(what, tailSeconds, onProgress, [...(withMix ? [null] : []), ...tracks.map((t) => new Set([t]))], opts);
-  }
-
-  private async exportMany(what: RenderWhat, tailSeconds: number, onProgress: ((p: number) => void) | undefined, outs: readonly (ReadonlySet<number> | null)[], opts: ExportOpts): Promise<Blob[]> {
-    const taps = outs.map(only => ({ only, tap: 'master' as const }));
-    const r = await this.offline(what, tailSeconds, onProgress, taps, { ...opts, allowMissing: opts.allowMissing ?? [] });
-    if (r.skipped.length) opts.onMissing?.(r.skipped);
-    // The live modules are free. Give the worker ownership of one file at a time.
-    const files: Blob[] = [];
-    for (const pcm of r.pcm) files.push(await encodeRender(pcm, r.sampleRate, opts.signal));
-    return files;
+    const outs = [...(withMix ? [null] : []), ...tracks.map(t => new Set([t]))];
+    return exportWavs(this, { what, tailSeconds, onProgress, outs, opts });
   }
 
   /**

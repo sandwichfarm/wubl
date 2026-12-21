@@ -45,6 +45,28 @@ export interface EditOptions {
   atomic?: boolean;
 }
 
+interface HistoryEdit {
+  before: Project;
+  after: Project;
+  label: string;
+  mergeInto?: Step;
+  session?: EditSession;
+}
+
+/** Preserve step identity on a merge. A new step must also track any history displaced for rollback. */
+export function recordStep(undo: Step[], redo: Step[], edit: HistoryEdit): void {
+  const { before, after, label, mergeInto, session } = edit;
+  if (mergeInto) {
+    mergeInto.after = after;
+    mergeInto.label = label;
+    return;
+  }
+  const step: Step = { before, after, label, actor: session?.actor ?? 'you', at: Date.now() };
+  undo.push(step);
+  const displaced = undo.length > 200 ? undo.shift() : undefined;
+  session?.add(step, redo, displaced);
+}
+
 /** One call can own several steps when another writer edits in between. */
 export class EditSession {
   readonly handle: Store;
