@@ -43,6 +43,10 @@ interface Playback {
   progress(): number;
   stop(): void;
   seek?(offset: number): void;
+  /** Only sample playback can pause: it keeps its decoded buffer and continues from the same place. */
+  pause?(): void;
+  resume?(): void;
+  paused?(): boolean;
 }
 
 /** AudioBufferSourceNodes are single-use. A seek replaces only the node and keeps the buffer. */
@@ -71,6 +75,32 @@ function playFrom(ctx: AudioContext, buffer: AudioBuffer, offset: number, done: 
   };
 }
 
+/** One sample's pass over a kept buffer. Pausing stops only the node; the position waits for resume or seek. */
+function samplePass(ctx: AudioContext, buffer: AudioBuffer, offset: number, finish: () => void, fail: (e: unknown) => void): Playback {
+  let active: Playback | undefined = playFrom(ctx, buffer, offset, finish), held = 0;
+  const start = (value: number) => {
+    try { active = playFrom(ctx, buffer, value, finish); }
+    catch (e) { fail(e); }
+  };
+  return {
+    progress: () => active?.progress() ?? held,
+    stop: () => { active?.stop(); finish(); },
+    seek: value => {
+      if (!active) { held = Math.min(1, Math.max(0, value)); return; }
+      active.stop();
+      start(value);
+    },
+    pause: () => {
+      if (!active) return;
+      held = Math.min(1, Math.max(0, active.progress()));
+      active.stop();
+      active = undefined;
+    },
+    resume: () => { if (!active) start(held); },
+    paused: () => !active,
+  };
+}
+
 /** At most one preview per Discover window. Play promises settle on stop as well as natural completion. */
 export class PreviewPlayer {
   private current?: Playback;
@@ -80,13 +110,27 @@ export class PreviewPlayer {
 
   constructor(private readonly store: Store) {}
 
-  get playing(): boolean { return !!this.current; }
+  get playing(): boolean { return !!this.current && !this.current.paused?.(); }
+  get paused(): boolean { return !!this.current?.paused?.(); }
   get progress(): number { return Math.min(1, Math.max(0, this.current?.progress() ?? 0)); }
 
   /** Seek an active sample in place, keeping its playback promise and avoiding another worker read. */
   seekAudio(offset: number): boolean {
     if (!this.current?.seek || !Number.isFinite(offset)) return false;
     this.current.seek(offset);
+    return true;
+  }
+
+  /** Pause or resume the active sample in place, keeping its playback promise. False when nothing can. */
+  pause(): boolean {
+    if (!this.current?.pause) return false;
+    this.current.pause();
+    return true;
+  }
+
+  resume(): boolean {
+    if (!this.current?.resume) return false;
+    this.current.resume();
     return true;
   }
 
@@ -137,16 +181,7 @@ export class PreviewPlayer {
     }
     await new Promise<void>((resolve, reject) => {
       const finish = () => { this.current = undefined; resolve(); };
-      let active = playFrom(ctx, buffer, offset, finish);
-      this.current = {
-        progress: () => active.progress(),
-        stop: () => { active.stop(); finish(); },
-        seek: value => {
-          active.stop();
-          try { active = playFrom(ctx, buffer, value, finish); }
-          catch (e) { this.current = undefined; reject(e); }
-        },
-      };
+      this.current = samplePass(ctx, buffer, offset, finish, e => { this.current = undefined; reject(e); });
     });
   }
 
