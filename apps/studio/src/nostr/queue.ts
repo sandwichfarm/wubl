@@ -21,7 +21,7 @@ export interface BatchEntry { label: string; detail: string; kind: number; templ
 export interface BatchRequest {
   jobId: string;
   title: string;
-  /** Item events in send order, parts first and the song last. */
+  /** Item events in send order: parts, the song, then its mix and stems. */
   entries: BatchEntry[];
   /** File hashes the upload permit will cover, if any files are new. */
   permit?: { hashes: string[]; servers: string[]; seconds: number };
@@ -75,9 +75,14 @@ export type JobStage = 'queued' | 'needs-signature' | 'signing' | 'uploading' | 
 export type EntryRelayStatus = RelayStatus | 'sending';
 export type FileServerStatus = ServerStatus | 'checking' | 'uploading';
 
+export type EntryRole = 'part' | 'song' | 'release';
+const ROLE_RANK: Record<EntryRole, number> = { part: 0, song: 1, release: 2 };
+const roleOf = (kind: string): EntryRole => kind === 'song' ? 'song' : kind === 'stems' || kind === 'mix' ? 'release' : 'part';
+
 export interface JobEntry {
   assetKey: string;
-  role: 'part' | 'song';
+  /** Sent in this order: parts, then the song once every part is out, then what links to the song (its stems and mix). */
+  role: EntryRole;
   label: string;
   contentHash: string;
   template: UnsignedEvent;
@@ -148,7 +153,7 @@ const KIND_LABEL: Record<number, string> = { 33570: 'module', 33571: 'preset', 3
 
 /**
  * Publish engine. Framework-free; the UI subscribes to `QueueState`.
- * Order per job: one batch approval → sign everything → upload files → send parts → send the song last → ledger.
+ * Order per job: one batch approval → sign everything → upload files → send parts → send the song → send its mix and stems → ledger.
  */
 export class PublishQueue implements Readable<QueueState> {
   private readonly deps: QueueDeps;
@@ -265,7 +270,7 @@ export class PublishQueue implements Readable<QueueState> {
     for (const asset of ordered) {
       const events = asset.build(owner, createdAt);
       events.forEach(template => entries.push({
-        assetKey: asset.key, role: asset.kind === 'song' ? 'song' : 'part', contentHash: asset.contentHash,
+        assetKey: asset.key, role: roleOf(asset.kind), contentHash: asset.contentHash,
         label: asset.title + (events.length > 1 ? ' · ' + (KIND_LABEL[template.kind] ?? template.kind) : ''),
         template, relays: {},
       }));
@@ -277,7 +282,7 @@ export class PublishQueue implements Readable<QueueState> {
           ...(f.of ?? f.path ? { of: f.of ?? f.path } : {}), ...(f.from ? { from: f.from } : {}), ...(f.staged ? { staged: true } : {}) });
       }
     }
-    entries.sort((a, b) => Number(a.role === 'song') - Number(b.role === 'song'));
+    entries.sort((a, b) => ROLE_RANK[a.role] - ROLE_RANK[b.role]);
     const job: Job = { id: 'job-' + createdAt + '-' + ++this.seq, title: input.title, projectKey: input.projectKey, createdAt,
       stage: 'queued', paused: false, relays: [], servers: [], entries, files: [...files.values()], permits: [], owner,
       ...(ordered[0]?.unlisted ? { unlisted: ordered[0].unlisted } : {}) };
@@ -429,7 +434,7 @@ export class PublishQueue implements Readable<QueueState> {
     await Promise.all(parts.flatMap(e => this.sendEntry(job, e, signal)));
     const blocked = job.entries.some(e => e.role === 'part' && !Object.values(e.relays).some(r => relayOk(r.status)))
       || job.files.some(f => !Object.values(f.servers).some(s => serverOk(s.status)));
-    if (!blocked) await Promise.all(job.entries.filter(e => e.role === 'song').flatMap(e => this.sendEntry(job, e, signal)));
+    if (!blocked) for (const role of ['song', 'release'] as const) await Promise.all(job.entries.filter(e => e.role === role).flatMap(e => this.sendEntry(job, e, signal)));
     signal.throwIfAborted();
     await this.record(job);
     this.change(job, j => {

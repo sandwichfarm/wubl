@@ -4,7 +4,7 @@
  */
 import type { Asset, AssetKind } from './assets.ts';
 import { assetKey, lastSongKey, unlistedKey, outcomeOf, type LedgerState } from './ledger.ts';
-import type { Job, JobStage, QueueState } from './queue.ts';
+import type { EntryRole, Job, JobStage, QueueState } from './queue.ts';
 import { phaseOf, rollup, stateOf, type ItemState, type Rollup } from './states.ts';
 
 const FINISHED: ReadonlySet<JobStage> = new Set(['published', 'partial', 'failed', 'cancelled']);
@@ -169,7 +169,7 @@ export function fileRows(job: Job): { rows: FileRow[]; parts: number; done: numb
 /** A progress-matrix cell: what one target did with one item. */
 export type CellTone = 'ok' | 'progress' | 'wait' | 'reason' | 'timeout' | 'none';
 export interface Cell { text: string; tone: CellTone; detail?: string }
-export interface MatrixRow { key: string; title: string; role: 'part' | 'song'; state: ItemState; cells: Cell[] }
+export interface MatrixRow { key: string; title: string; role: EntryRole; state: ItemState; cells: Cell[] }
 export interface Matrix {
   /** Servers first, then relays (the Progress artboard's column order). */
   columns: { kind: 'server' | 'relay'; url: string; host: string }[];
