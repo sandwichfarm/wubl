@@ -74,3 +74,17 @@ All [27 interruptions](runs/worker-recovery.jsonl.gz) on [the initial playback b
 | Desktop | Release | 3/3 | 60 | 3 | — |
 
 The table sums counter changes across all three trials per cell. The six-second tap measures gaps only for held notes. Attack and release trials check the signal before and after the interruption. The WAV comparison runs separately through the offline path. All 54 exports matched.
+
+## Stereo, mid, side and dry inserts
+
+The [integrated build](https://github.com/sandwichfarm/wubl/commit/d757f355ec3651b5fc895b8c4651c9a24146c951) can advance zero-delay Filter inserts in the sink worker. A stereo blend retains the dry input until the wet reply arrives. Mid and side send the projected samples. The dry-only case still runs the filter. All four variants keep the original instrument and effect frames and their authorized channels.
+
+The [24 observations](runs/worker-inserts.jsonl.gz) pair the default route with the worker once for each host and setting. The stereo, mid and side slots use 60% wet. Each trial plays four strikes with a locked 40 ms lead and then exports twice. All 96 strikes produced signal. Each setting gave the same 2,048 live sample values and the same WAV digest across both routes and all three hosts. The four settings gave four distinct live captures and four distinct WAV digests.
+
+| Host | Replies on both routes | Stages handled by worker | XRUNs before fault | XRUNs during recovery | Lost during recovery | Longest gap ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Headless shell | 2,174 | 1,082 | 0 | 80 | 20 | 53.3 |
+| Chromium | 2,160 | 1,080 | 0 | 80 | 20 | 53.3 |
+| Packaged desktop | 2,178 | 1,090 | 0 | 0 | 0 | 0 |
+
+All 6,512 requested replies arrived on time. Every processor in the worker arm reported its stage there. After the initial playback checks the harness terminated each worker during a held note, then verified signal recovery and note release. All 12 interruptions recovered. The browser gaps, and earlier desktop gaps with Saturate, are reasons to keep the worker opt-in. The [insert test command](../../../tests/bench/sweep/README.md) accepts `SLOT=stereo`, `mid`, `side` or `dry`.
