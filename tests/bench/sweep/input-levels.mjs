@@ -42,7 +42,8 @@ function rotateIndicators(n) {
   };
   return new Promise(resolve=>{
     const inspect=watch('.lvl i','inspect'), record=watch('[aria-label="Input level"] i','record');
-    let i=0, start=performance.now();
+    let i=0;
+    const start=performance.now();
     const update=()=>{
       if(i>=n){
         inspect.disconnect(); record.disconnect();
