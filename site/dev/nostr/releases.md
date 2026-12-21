@@ -64,6 +64,7 @@ Two open NIP pull requests build on these kinds (nostr-protocol/nips #2149, paid
     ["imeta", "url https://blossom.example/9c8d….flac", "x 9c8d…", "m audio/flac", "size 38797312"],
     ["duration", "183"],
     ["image", "https://blossom.example/ae7a….jpg"],
+    ["waveform", "5a6b…", "<384 hex characters>"],
     ["released", "2026-12-16"],
     ["genre", "Lo-fi"],
     ["language", "zxx"],
@@ -88,6 +89,7 @@ Rules:
 - **Every rendition is named twice.** Once as `["audio", <url>, <mime>]`, the tag music stores write and players read, in the same order as the files. And once as a facet `["l", "format:<name>", "wubl"]`, so relays can filter by encoding. `<name>` is the MIME subtype as people say it: `mp3` (`audio/mpeg`), `m4a` (`audio/mp4`), `wav`, `flac`, `ogg`, `opus`, `aiff`, `webm`. A track that names its files MUST have one `format:` facet for each distinct encoding. `format` (no `l`) stays the encoding of `url`.
 - **`access_mode`** is `free` for every track wubl publishes. Paid tracks would say otherwise; wubl does not make them.
 - **`client`** is `wubl` (NIP-89). It is display only.
+- **`waveform`** MAY hint the mix's peaks, so a feed draws it before anyone presses Play. It has the [sample hint's](/nostr/discovery#studio-previews) form, keyed by the `url` file's `x`; every rendition is the same audio, so readers apply it to whichever one they play.
 - **Other transports** come through availability events keyed by `x`. `via` tags MAY be added too. Music clients ignore them, and wubl reads them.
 - **The way back to the project** is `a … source` to the composition, and to the stem set if one exists. A client that knows wubl shows "Open in wubl" and "Stems". Others ignore the tag.
 - `zap` splits follow NIP-57 Appendix G. Remixes SHOULD include upstream authors ([Social](/nostr/social#zaps-and-splits-nip-57)).

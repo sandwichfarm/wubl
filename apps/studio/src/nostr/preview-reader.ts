@@ -3,7 +3,7 @@
  * signatures and file hashes are checked as for OPEN, and a publisher's waveform is only a display hint.
  */
 import { MAX_BPM, MAX_CLIP_BARS, MAX_SAMPLE_FRAMES, MIN_BPM, SAMPLE_RATE, type Note } from '@wubl/engine';
-import { kinds, pcmHash, readTreeRef, type Clip, type FileRef, type ParsedEvent, type WaveformSource } from '@wubl/nostr';
+import { audioFormat, kinds, pcmHash, readTreeRef, type Clip, type FileRef, type ParsedEvent, type WaveformSource } from '@wubl/nostr';
 import { evictSample, getSample } from '../samples.ts';
 import { clipFrom, decodeSample, fetchFiles, itemMeter, OpenError, readClipData, type OpenDeps } from './open.ts';
 import { readActivity, readWaveform, waveform, type Activity } from './preview-hints.ts';
@@ -42,6 +42,7 @@ async function interleave(decode: PreviewDecoder, bytes: Uint8Array, name: strin
 }
 
 type Item = Extract<ParsedEvent['data'], { family: 'item' }>;
+type Release = Extract<ParsedEvent['data'], { family: 'release' }>;
 type Audio = { kind: 'audio'; file: FileRef; region?: Clip['audio']; info: Pick<AudioPreview, 'duration' | 'bytes' | 'bpm' | 'key'> };
 
 const facet = (d: Item, name: string) => d.facets.find(f => f.startsWith(name + ':'))?.slice(name.length + 1);
@@ -94,6 +95,17 @@ function audio(d: Item, region?: Clip['audio']): Audio {
   } };
 }
 
+/** A mix (kind 36787) plays its most dependable rendition: WAV decodes everywhere, then the widely supported encodings. */
+const DECODABLE = ['wav', 'mp3', 'm4a', 'aac', 'ogg', 'opus', 'flac', 'webm'];
+const TOO_LONG = 'Over 10 minutes: too long to play here';
+function track(d: Release): Audio {
+  const rank = (f: FileRef) => DECODABLE.indexOf(audioFormat(f.m));
+  const file = d.files.filter(f => rank(f) >= 0).sort((a, b) => rank(a) - rank(b))[0];
+  if (!file) throw new OpenError('it has no audio this browser can play');
+  if (d.duration && d.duration > MAX_SAMPLE_FRAMES / SAMPLE_RATE) throw new OpenError(TOO_LONG);
+  return { kind: 'audio', file, info: { bytes: file.size, duration: d.duration, key: d.facets.find(f => f.startsWith('key:'))?.slice(4) } };
+}
+
 const gain = (region: Clip['audio']) => 10 ** ((region?.gain ?? 0) / 20);
 function shape(peaks: Uint8Array, region: Clip['audio']) {
   if (region?.reverse) peaks.reverse();
@@ -106,7 +118,8 @@ function shape(peaks: Uint8Array, region: Clip['audio']) {
 
 /** A file hint covers the whole sample. Only show the clip's part when we can locate it. */
 function hinted(e: ParsedEvent, { file, region }: Audio) {
-  const peaks = readWaveform(e.event.tags, file.x);
+  // Every rendition of a mix is the same audio. Its publisher hints the main file, which may not be the one we decode.
+  const peaks = readWaveform(e.event.tags, e.data.family === 'release' ? e.data.files[0]?.x ?? file.x : file.x);
   if (!peaks || !region) return peaks;
   const start = region.start ?? 0;
   if (!start && !region.frames) return shape(peaks, region);
@@ -211,6 +224,7 @@ export class PreviewReader {
   private async inspect(e: ParsedEvent, deps: PreviewDeps, signal: AbortSignal, play: boolean): Promise<SongPreview | NotePreview | Audio> {
     signal.throwIfAborted();
     const d = e.data;
+    if (d.family === 'release' && d.type === 'track') return track(d);
     if (d.family !== 'item') throw new OpenError('no preview for this item');
     if (d.type === 'song') return song(e, d);
     if (d.type === 'sample') return audio(d);

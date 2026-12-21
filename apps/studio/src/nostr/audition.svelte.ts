@@ -1,9 +1,15 @@
 import type { Store } from '../state.svelte.ts';
 import { PreviewPlayer, previewInstruments } from './preview-player.ts';
 import { decodeAudio, hasAudio, playable, type PreviewWindow } from './preview-window.ts';
-import type { RowView } from './social.ts';
-import type { DiscoverModel } from './discover.svelte.ts';
+import type { Target } from './preview-window.ts';
+import type { SocialSession } from './social-client.ts';
 import { waveformSource } from './account.svelte.ts';
+
+/** What an audition needs of its window: DISCOVER's model, or any other list of signed items. */
+interface Host {
+  readonly session: Pick<SocialSession, 'previewAudio'> | null;
+  select(key: string): void;
+}
 
 /** One audition per window. A late reply from the worker must never start the wrong sound. */
 export class Audition {
@@ -12,23 +18,32 @@ export class Audition {
   private frame = 0;
   revision = $state<string>();
   playing = $state(false);
+  paused = $state(false);
   progress = $state(0);
   error = $state('');
   choice = $state('');
   instruments = $derived.by(() => previewInstruments(this.store));
 
-  constructor(private store: Store, private model: DiscoverModel, private previews: PreviewWindow) {
+  constructor(private store: Store, private model: Host, private previews: PreviewWindow) {
     this.player = new PreviewPlayer(store);
   }
 
-  instrument(row: RowView) {
+  instrument(row: Target) {
     const usable = this.instruments.filter(o => !o.disabled);
     return usable.find(o => o.id === this.choice) ?? usable.find(o => o.drums === (row.subtype === 'drums')) ?? usable[0];
   }
 
-  choose(row: RowView, id: string): void {
+  choose(row: Target, id: string): void {
     this.choice = id;
     if (this.revision === row.revision) void this.toggle(row, 0);
+  }
+
+  /** Pause the playing sample, or resume a paused one, from the same position without reading it again. */
+  pauseOrResume(): boolean {
+    const done = this.player.paused ? this.player.resume() : this.player.pause();
+    this.playing = this.player.playing;
+    this.paused = this.player.paused;
+    return done;
   }
 
   stop(): void {
@@ -38,6 +53,7 @@ export class Audition {
     this.player.stop();
     this.revision = undefined;
     this.playing = false;
+    this.paused = false;
     this.progress = 0;
     this.error = '';
   }
@@ -46,12 +62,13 @@ export class Audition {
 
   private tick = () => {
     this.playing = this.player.playing;
+    this.paused = this.player.paused;
     if (this.playing) this.progress = this.player.progress;
     this.frame = requestAnimationFrame(this.tick);
   };
 
   /** With an offset, start a new pass even when this row is already playing. */
-  async toggle(row: RowView, offset?: number): Promise<void> {
+  async toggle(row: Target, offset?: number): Promise<void> {
     const session = this.model.session;
     if (!session || !playable(row)) return;
     const same = this.revision === row.revision;

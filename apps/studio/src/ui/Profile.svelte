@@ -17,12 +17,13 @@
   import ProfileCard from './ProfileCard.svelte';
   import ProfileLatest from './ProfileLatest.svelte';
   import ProfileProjects from './ProfileProjects.svelte';
+  import ProfileActivity from './ProfileActivity.svelte';
 
   let { store }: { store: Store } = $props();
 
   type Section = 'overview' | 'projects' | 'activity';
   const SECTIONS: { id: Section; label: string; soon?: true }[] = [
-    { id: 'overview', label: 'OVERVIEW' }, { id: 'projects', label: 'PROJECTS' }, { id: 'activity', label: 'ACTIVITY', soon: true },
+    { id: 'overview', label: 'OVERVIEW' }, { id: 'projects', label: 'PROJECTS' }, { id: 'activity', label: 'ACTIVITY' },
   ];
   let section = $state<Section>('overview');
   const m = new PersonModel();
@@ -94,9 +95,13 @@
           {/each}
         </nav>
       </ProfileCard>
-      <ProfileProjects {store} model={m} {rows} {own} full={section === 'projects'}>
-        {#if section === 'overview' && view}<ProfileLatest {view} />{/if}
-      </ProfileProjects>
+      {#if section === 'activity'}
+        {#key m.pubkey}<ProfileActivity {store} pubkey={m.pubkey} />{/key}
+      {:else}
+        <ProfileProjects {store} model={m} {rows} {own} full={section === 'projects'}>
+          {#if section === 'overview' && view}<ProfileLatest {view} />{/if}
+        </ProfileProjects>
+      {/if}
     </div>
   {/if}
 </div>

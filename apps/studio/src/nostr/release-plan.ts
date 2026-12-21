@@ -87,6 +87,6 @@ async function keep(audio: ReleaseAudio, out: RenderedFiles, parts: { part: stri
     const blob = out.stems.find(s => s.track === part.track)?.blob;
     if (blob) stems.push({ ...await stored(new Uint8Array(await blob.arrayBuffer()), 'audio/wav', store), part: part.part, seconds: m.seconds });
   }
-  const mix: RenderedMix = { seconds: m.seconds, files, ...(cover ? { cover } : {}) };
+  const mix: RenderedMix = { seconds: m.seconds, files, peaks: m.wave, ...(cover ? { cover } : {}) };
   return { mix, stems };
 }

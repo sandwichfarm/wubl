@@ -2,6 +2,8 @@
  * The rendered mix as the files a published track carries: the export's 16-bit stereo WAV, an MP3 of it for players,
  * and the peaks its cover is drawn from. Pure (bytes in, bytes out), so it runs in a worker (mix.worker.ts) or here.
  */
+import { BINS } from './preview-hints.ts';
+
 export interface Pcm16 { readonly rate: number; readonly channels: number; readonly samples: Int16Array }
 
 /** The PCM of a 16-bit WAV, wherever its `data` chunk sits. */
@@ -37,6 +39,19 @@ export function peaksOf(pcm: Pcm16, bins = 160): number[] {
   return out;
 }
 
+/** The published waveform hint, binned as site/dev/nostr/discovery.md says: 192 bins, at least one frame each, 0..255. */
+function waveOf(pcm: Pcm16): Uint8Array {
+  const ch = pcm.channels, frames = Math.floor(pcm.samples.length / ch), out = new Uint8Array(BINS);
+  if (!frames) return out;
+  for (let b = 0; b < BINS; b++) {
+    const start = Math.floor(b * frames / BINS), end = Math.max(start + 1, Math.floor((b + 1) * frames / BINS));
+    let peak = 0;
+    for (let i = start * ch; i < Math.min(end, frames) * ch; i++) peak = Math.max(peak, Math.abs(pcm.samples[i]!));
+    out[b] = Math.round(Math.min(1, peak / 32768) * 255);
+  }
+  return out;
+}
+
 /** CBR MP3 (320 kbps unless asked), the one encoding every music player opens. LAME is loaded on first use. */
 export async function encodeMp3(pcm: Pcm16, kbps = 320): Promise<Uint8Array> {
   const { Mp3Encoder } = await import('@breezystack/lamejs');
@@ -62,11 +77,11 @@ export async function encodeMp3(pcm: Pcm16, kbps = 320): Promise<Uint8Array> {
 export const sha256Hex = async (bytes: Uint8Array): Promise<string> =>
   [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>))].map(b => b.toString(16).padStart(2, '0')).join('');
 
-/** Everything the track needs from one rendered mix. */
-export async function mixFiles(wav: Uint8Array, mp3: boolean): Promise<{ seconds: number; peaks: number[]; wavSha: string; mp3?: { bytes: Uint8Array; sha256: string } }> {
+/** Everything the track needs from one rendered mix. `wave` is its waveform hint, so a feed can draw it before Play. */
+export async function mixFiles(wav: Uint8Array, mp3: boolean): Promise<{ seconds: number; peaks: number[]; wave: Uint8Array; wavSha: string; mp3?: { bytes: Uint8Array; sha256: string } }> {
   const pcm = readWav16(wav);
   const seconds = pcm.samples.length / pcm.channels / pcm.rate;
-  const out = { seconds, peaks: peaksOf(pcm), wavSha: await sha256Hex(wav) };
+  const out = { seconds, peaks: peaksOf(pcm), wave: waveOf(pcm), wavSha: await sha256Hex(wav) };
   if (!mp3) return out;
   const bytes = await encodeMp3(pcm);
   return { ...out, mp3: { bytes, sha256: await sha256Hex(bytes) } };

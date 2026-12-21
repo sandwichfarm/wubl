@@ -13,6 +13,7 @@ import { Blossom, type BlossomOptions, type UploadProgress } from './blossom.ts'
 import { addPackSamples, addSample, fetchAudio, fetchFiles, openSong, openUnlisted, packHasFiles, packMembers, type OpenDeps, type Outcome } from './open.ts';
 import { profileOf, type Profile } from './profile.ts';
 import { personCalls } from './person-calls.ts';
+import { feedCalls } from './feed-calls.ts';
 import { paced, until } from './paced.ts';
 import { PreviewReader, type AudioPreview, type PreviewDecoder } from './preview-reader.ts';
 
@@ -51,14 +52,24 @@ export function social(o: SocialOptions) {
   /** Pack members and presets shown, by key: a click on one names it by that. Rows come from the feed. */
   const shown = new Map<string, ParsedEvent>();
   const people = personCalls(client, o.owner, pace);
+  // FEED reads beside DISCOVER and plays through a reader of its own: closing DISCOVER never cuts FEED's audio.
+  const feeds = feedCalls({ client, owner: o.owner, pace, onIdle: () => feedPreviews.close() });
   const entry = (key: string): ParsedEvent => {
-    const e = feed?.rows.get(key)?.entry ?? shown.get(key) ?? people.songs.get(key);
+    const e = feed?.rows.get(key)?.entry ?? shown.get(key) ?? people.songs.get(key) ?? feeds.entry(key);
     if (!e) throw new Error('It is no longer listed');
     return e;
   };
   const deps = (d: Opens): OpenDeps => ({ ...d, client, ...(o.providers ? { providers: o.providers } : {}), ...(o.parts ? { parts: o.parts } : {}) });
   const previews = new PreviewReader(entry);
+  // A DISCOVER row with the same key never answers for FEED.
+  const feedPreviews = new PreviewReader((key) => feeds.entry(key) ?? entry(key));
   const previewDeps = (d: PreviewOptions) => ({ ...d, client, providers: o.providers });
+  const previewCalls = (r: PreviewReader) => ({
+    preview: (key: string, revision: string, mode: WaveformSource, d: PreviewOptions = {}) => r.preview(key, revision, mode, previewDeps(d)),
+    /** Two contiguous channels of verified 48 kHz audio, left then right, ready for Web Audio. */
+    previewAudio: (key: string, revision: string, d: PreviewOptions & { onWaveform?: (a: AudioPreview) => void } = {}) => r.audio(key, revision, previewDeps(d), d.onWaveform),
+  });
+  const feedPreview = previewCalls(feedPreviews);
   const use = (e: ParsedEvent): PresetUse => {
     const { builtIn, local, coordinates } = presetModules(e);
     return { builtIn: [...builtIn, ...local], manifests: manifestCoordinates(client, coordinates), params: plain(rawParams(e)) };
@@ -118,13 +129,10 @@ export function social(o: SocialOptions) {
     /** DISCOVER closed: stop reading. The catalogue stays for next time. */
     closeDiscover() { previews.close(); stopFeed(); stopDetail(); stopFeed = stopDetail = () => {}; feed?.close(); feed = null; shown.clear(); },
 
-    preview(key: string, revision: string, mode: WaveformSource, d: PreviewOptions = {}) {
-      return previews.preview(key, revision, mode, previewDeps(d));
-    },
-    /** Two contiguous channels of verified 48 kHz audio, left then right, ready for Web Audio. */
-    previewAudio(key: string, revision: string, d: PreviewOptions & { onWaveform?: (a: AudioPreview) => void } = {}) {
-      return previews.audio(key, revision, previewDeps(d), d.onWaveform);
-    },
+    ...previewCalls(previews),
+    /** FEED's `preview` and `previewAudio`, on its own reader. */
+    feedPreview: feedPreview.preview,
+    feedAudio: feedPreview.previewAudio,
 
     async members(key: string): Promise<MemberView[]> {
       const source = feed?.rows.get(key)?.source ?? '';
@@ -196,7 +204,8 @@ export function social(o: SocialOptions) {
     },
 
     ...people.calls,
+    ...feeds.calls,
 
-    close() { previews.close(); stopFeed(); stopDetail(); stopLists(); people.stop(); feed?.close(); feed = null; client.close(); },
+    close() { previews.close(); feedPreviews.close(); feeds.stop(); stopFeed(); stopDetail(); stopLists(); people.stop(); feed?.close(); feed = null; client.close(); },
   };
 }
