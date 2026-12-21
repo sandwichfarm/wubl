@@ -91,6 +91,8 @@ The editor workload has two starts. The immediate test presses Play as soon as t
 
 ### Matched editor and onset trials
 
+For the live note tests, the tap starts at the first audible stereo frame. Each onset archive keeps one copy of each unique 2,048-value sample in `sample`. The `onsetSampleF32leSha256` field links every other recording to it. To verify the digest, serialize the interleaved floats as little-endian binary32. The two offline WAV hashes per trial cover a separate render.
+
 Use the following loop for the 29-second edit stress test and the live note probe. These are separate workloads. The same script can be run for each of the three targets. Pick one value for `platform` at a time. Use a fresh directory per repeat of this study. A trial reporting a dropout can return nonzero. Retain the trial and check that every expected result was recorded.
 
 ```sh

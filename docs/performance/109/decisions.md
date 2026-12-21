@@ -68,6 +68,8 @@ The pacing comparison used [the earlier code](https://github.com/sandwichfarm/wu
 
 The [two scheduling probes](runs/scheduling.jsonl.gz) used [4079d8d](https://github.com/sandwichfarm/wubl/commit/4079d8de872c28fd04eec972f9963274429536a6). For `clock`, the alternative reported after the quantum ending on a block boundary instead of every fourth quantum from worklet startup. The 18 trials covered eight seconds each at 80 and 96 modules in the headless shell and 96 in full Chromium. The worst interruption in Chromium was on the original clock, with 121,366 XRUNs. The aligned clock had a headless interruption of 76,933 XRUNs. This did not establish a reliable improvement.
 
+[Timing 432 live notes](runs/onset-clock.jsonl.gz) showed the tradeoff. Aligning the clock moved median engine onset from 51.13 to 48.46 ms in both web hosts. Those 2.67 ms equal one 128-frame quantum at 48 kHz. All 28,824 requested replies arrived, with no gaps, and all 48 offline WAVs matched. The improvement on a light two-module patch came with worse startup at high load, so the clock change stays out. To repeat on each build, use the [onset command](method.md#matched-editor-and-onset-trials) with `HORIZON=lock WARMUP_MS=2000 PROBES=18` and six trials per browser.
+
 For `restart`, the 16-module song first reached 20 ms. Stop playback, optionally raise the horizon, then resume at 64 modules on desktop and in the shell, 32 at 2× and 16 at 4× in the shell. These six-second trials test the effect of resetting the lead. One ordinary desktop trial exceeded the callback budget and one desktop pair lacked a final timing boundary. They contribute no capacity claim.
 
 ## Experiments and upstream dependencies
