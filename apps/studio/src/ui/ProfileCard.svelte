@@ -46,8 +46,8 @@
     {:else if view?.followed !== null && view?.followed !== undefined}
       <div data-profile-followed={view.followed}><span>YOU</span><b class:green={view.followed}>{view.followed ? 'follow them' : 'don’t follow them'}</b></div>
     {/if}
-    <div><span>OUTBOX</span><b>{view ? `${view.writeRelays.length} relays` : '…'}</b></div>
-    <div><span>FOLLOWS</span><b>{view?.follows ?? '…'}</b></div>
+    <div><span>OUTBOX</span><b>{view ? `${view.writeRelays.length} relay${view.writeRelays.length === 1 ? '' : 's'}` : '…'}</b></div>
+    <div><span>FOLLOWS</span><b>{view?.follows ?? (view?.lists.done ? 'none found' : '…')}</b></div>
     {#if p.website}<div><span>WEBSITE</span><a href={p.website} target="_blank" rel="noopener noreferrer">{p.website.replace(/^https:\/\//, '')}</a></div>{/if}
     {#if p.lud16}<div><span>LIGHTNING</span><b>{p.lud16}</b></div>{/if}
   </div>
