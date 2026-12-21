@@ -16,7 +16,7 @@ export * from './settings.ts';
 export * from './signing.ts';
 export * from './migration.ts';
 export type { MigrationChangeEvent, MigrationOptions } from './migration-feed.ts';
-export { storagePreferences, type StoragePreferences, type TransportPreferences, type PrivatePreferences } from './preferences.ts';
+export { isPrivateHost, storagePreferences, type StoragePreferences, type TransportPreferences, type PrivatePreferences } from './preferences.ts';
 export * from './social.ts';
 export * from './context.ts';
 export { applesauce, type RelayIO, type Authenticate } from './network.ts';

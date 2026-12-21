@@ -55,7 +55,9 @@ function readProfile(e: UnsignedEvent) {
   check(isRecord(p), 'Invalid profile');
   const field = (k: string) => typeof p[k] === 'string' ? p[k] : undefined;
   return { family: 'profile' as const, name: field('name'), displayName: field('display_name'),
-    about: field('about'), picture: webUrl(field('picture') ?? ''), nip05: field('nip05') };
+    about: field('about'), picture: webUrl(field('picture') ?? ''), nip05: field('nip05'),
+    // Lightning addresses (NIP-57): a lud16 `name@domain`, or a lud06 bech32 LNURL. Untrusted until a zap resolves them.
+    lud16: field('lud16'), lud06: field('lud06') };
 }
 
 export function readDirectory(e: UnsignedEvent, writing = false) {
