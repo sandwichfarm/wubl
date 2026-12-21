@@ -71,8 +71,8 @@ export function installSettings(store: Store): void {
   });
   settings.bind('audio.metronome', { read: () => store.metronome, write: (v) => store.setMetronome(v as boolean) });
   settings.bind('audio.horizon', {
-    // store.horizon is the Svelte state that moves with the lock; the lock itself lives in the audio engine.
-    read: () => { void store.horizon; return store.studio.horizonLock; },
+    // Both values are reactive: the display follows adaptive audio, while the setting follows explicit locks.
+    read: () => { void store.horizon; return store.lockedHorizon; },
     write: (v) => store.setHorizonLock(v as number | null),
   });
 

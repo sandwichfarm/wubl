@@ -5,6 +5,7 @@ import { mixStrip, regionEnd, type Region } from './arrangement.ts';
 import { sceneBarTicks, type Clip, type FollowAction, type Note, type Project } from './project.ts';
 import { zoneFor } from './audio.ts';
 import { keymapZone, type RoundRobin } from './keymap.ts';
+import { firstRegion, timelineHits, type Piece } from './timeline-notes.ts';
 import { NotePreview } from './note-preview.ts';
 import { PPQ, TICKS_PER_BAR, firstTickAtOrAfter, frameAt, quantizeUp, swingTick, tickAt, type TempoSegment } from './time.ts';
 import type { AutoPoint } from './arrangement.ts';
@@ -62,9 +63,6 @@ export interface Transition { readonly frame: number; readonly slot: number | nu
  */
 interface Anchor { readonly t: number; readonly pos: number; readonly loop: { readonly start: number; readonly end: number } | null }
 
-/** A linear piece of the song map: transport [t0, t1) plays song from s0; `cap` is where the piece's song time ends (a wrap), else Infinity. */
-interface Piece { readonly t0: number; readonly t1: number; readonly s0: number; readonly cap: number }
-
 /** A GROOVE launch recorded while ● was armed: a region to write into the timeline. Song ticks. */
 export interface Take { readonly track: number; readonly slot: number; readonly startTick: number; readonly lengthTicks: number; readonly offsetTicks: number }
 /** A scene launched while recording: a marker to write. */
@@ -77,6 +75,7 @@ interface TrackState {
   playing: Playing | null;
   queued: Queued | null;
   sounding: Sounding[];
+  checkedLane?: readonly Region[];
   live: DeviceEvent[];
   pressed?: Set<number>;
   preview?: NotePreview;
@@ -142,6 +141,7 @@ export class Scheduler {
   private songOut: SongAnchor[] = [];
   private readonly params = new Map<string, DeviceEvent[]>();
   private panicPending = false;
+  private lastPieces?: { anchor: Anchor; start: number; end: number; pieces: Piece[] };
   private anchors: Anchor[] = [{ t: 0, pos: 0, loop: null }];
   /** Song tick the transport starts from when it is started without one (a launch, a scene, play). */
   cue = 0;
@@ -178,6 +178,8 @@ export class Scheduler {
   baseParam: (deviceId: string, paramId: string) => number | undefined = () => undefined;
   /** True while something outside the scheduler needs the transport (an audio take): a groove-only run then outlives its last clip. */
   hold: () => boolean = () => false;
+  /** Fires once per stopped-to-playing transition, including clip and scene launches. */
+  onPlay?: () => void;
 
   constructor(project: Project, sampleRate: number, blockFrames: number) {
     this.project = project;
@@ -232,6 +234,7 @@ export class Scheduler {
       ts.history.push({ frame: this.frontier, slot: null, startTick: 0, source: ts.source });
       if (ts.history.length > 16) ts.history.shift();
     }
+    this.onPlay?.();
   }
 
   /** Stop the transport: every clip stops and every sounding note is released at the frontier. */
@@ -448,6 +451,8 @@ export class Scheduler {
     const X = firstTickAtOrAfter(this.seg, this.frontier, this.sampleRate);
     this.tracks.forEach((ts, i) => this.closeTake(i, ts, X));
   }
+
+  get hasRecordedEvents(): boolean { return this.takes.length > 0 || this.marks.length > 0; }
 
   /** Takes and scene marks recorded so far (cleared). */
   drainTakes(): { takes: Take[]; marks: SceneMark[] } {
@@ -771,19 +776,19 @@ export class Scheduler {
       pieces ??= this.pieces(ta, tb);
       for (const pc of pieces) {
         const sEnd = pc.s0 + (pc.t1 - pc.t0);
-        const ticks = [pc.s0];
-        for (const p of lane.points) if (p.tick > pc.s0 && p.tick < sEnd) ticks.push(p.tick);
-        for (let s = (Math.floor(pc.s0 / AUTO_STEP) + 1) * AUTO_STEP; s < sEnd; s += AUTO_STEP) ticks.push(s);
-        ticks.sort((x, y) => x - y);
-        let prev = -1;
-        for (const s of ticks) {
-          if (s === prev) continue;
-          prev = s;
-          const v = autoValue(lane.points, s);
+        // Merge the 1/64 grid and the ordered points. The left edge is a sample too.
+        let j = nextPoint(lane.points, pc.s0);
+        let grid = (Math.floor(pc.s0 / AUTO_STEP) + 1) * AUTO_STEP;
+        for (let s = pc.s0; s < sEnd;) {
+          const tick = s;
+          const v = valueBefore(lane.points, j, s);
+          s = Math.min(grid, lane.points[j]?.tick ?? Infinity);
+          if (s === grid) grid += AUTO_STEP;
+          if (s === lane.points[j]?.tick) j++;
           if (this.autoLast.get(key) === v) continue;
           this.autoLast.set(key, v);
           if (!out) { out = []; this.autoOut.set(lane.device, out); }
-          out.push({ t: frameAt(this.seg, pc.t0 + s - pc.s0, this.sampleRate), kind: 'param', id: lane.param, value: v });
+          out.push({ t: frameAt(this.seg, pc.t0 + tick - pc.s0, this.sampleRate), kind: 'param', id: lane.param, value: v });
         }
       }
     }
@@ -899,9 +904,12 @@ export class Scheduler {
     } else {
       const lane = this.project.arrangement?.lanes[i] ?? [];
       for (const pc of this.pieces(from, to)) {
-        for (const r of lane) {
+        const limit = pc.s0 + pc.t1 - pc.t0;
+        for (let j = firstRegion(lane, pc.s0); j < lane.length; j++) {
+          const r = lane[j]!;
+          if (r.startTick >= limit) break;
           const start = Math.max(pc.s0, r.startTick);
-          const end = Math.min(pc.s0 + pc.t1 - pc.t0, regionEnd(r));
+          const end = Math.min(limit, regionEnd(r));
           if (start < end) span(r.clip ?? this.clipAt(i, r.slot), pc.t0 + start - pc.s0, pc.t0 + end - pc.s0,
             start - r.startTick + r.offsetTicks, r.id);
         }
@@ -954,7 +962,12 @@ export class Scheduler {
 
   /** Linear pieces of the song map over transport [A, B). */
   private pieces(A: number, B: number): Piece[] {
+    // Tracks usually ask for the same window. A seek, loop edit or restart replaces the last anchor.
+    const anchor = this.anchors[this.anchors.length - 1]!;
+    const last = this.lastPieces;
+    if (last && last.anchor === anchor && last.start === A && last.end === B) return last.pieces;
     const out: Piece[] = [];
+    this.lastPieces = { anchor, start: A, end: B, pieces: out };
     for (let j = 0; j < this.anchors.length; j++) {
       const a = this.anchors[j]!;
       const lo = j === 0 ? A : Math.max(A, a.t);
@@ -975,13 +988,16 @@ export class Scheduler {
 
   /** Release timeline notes whose region was deleted. */
   private releaseOrphans(i: number, ts: TrackState, X: number, out: DeviceEvent[]): void {
+    // Lanes are immutable. Only an edit can orphan a note from the preceding window.
+    const lane = this.project.arrangement?.lanes[i];
+    if (ts.checkedLane === lane) return;
+    ts.checkedLane = lane;
     if (!ts.sounding.some((s) => s.region)) return;
-    const lane = this.project.arrangement?.lanes[i] ?? [];
     const t = frameAt(this.seg, X, this.sampleRate);
     const keep: Sounding[] = [];
     const rel: Released[] = [];
     for (const s of ts.sounding) {
-      if (s.region && s.offTick > X && !lane.some((r) => r.id === s.region)) { out.push({ t, kind: 'off', note: s.pitch }); rel.push({ s, t }); }
+      if (s.region && s.offTick > X && !lane?.some((r) => r.id === s.region)) { out.push({ t, kind: 'off', note: s.pitch }); rel.push({ s, t }); }
       else keep.push(s);
     }
     ts.sounding = keep;
@@ -998,34 +1014,10 @@ export class Scheduler {
     const lane = this.project.arrangement?.lanes[i];
     if (!lane || lane.length === 0 || to <= from) return;
     const swing = this.project.swing;
-    const hits: { T: number; n: Note; off: number; r: Region; clip: Clip }[] = [];
-    for (const pc of this.pieces(Math.max(ts.since, from - SWING_MAX), to)) {
-      const sEnd = pc.s0 + (pc.t1 - pc.t0);
-      for (const r of lane) {
-        const clip = r.clip ?? this.clipAt(i, r.slot);
-        if (!clip || clip.lengthTicks <= 0) continue;
-        const R1 = regionEnd(r);
-        const sa = Math.max(pc.s0, r.startTick);
-        const sb = Math.min(sEnd, R1);
-        if (sa >= sb) continue;
-        const L = clip.lengthTicks;
-        const base0 = r.startTick - r.offsetTicks;
-        const cap = Math.min(R1, pc.cap);
-        for (let k = Math.floor((sa - base0) / L) - 1, kMax = Math.floor((sb - 1 - base0) / L); k <= kMax; k++) {
-          for (const n of clip.notes) {
-            if (n.tick < 0 || n.tick >= L || n.dur <= 0) continue;
-            const s = base0 + k * L + n.tick;
-            if (s < sa || s >= sb) continue;
-            let sw = swingTick(s, swing);
-            if (sw >= cap) sw = s;
-            const T = pc.t0 + (sw - pc.s0);
-            if (T < from || T >= to) continue;
-            hits.push({ T, n, off: T + Math.min(n.dur, cap - sw), r, clip });
-          }
-        }
-      }
-    }
-    hits.sort((a, b) => a.T - b.T || a.n.pitch - b.n.pitch);
+    const pieces = this.pieces(Math.max(ts.since, from - SWING_MAX), to);
+    const hits = timelineHits(pieces, lane, this.project.tracks[i]!.slots, {from, to, swing});
+    if (!hits) return;
+    if (hits.length > 1) hits.sort((a, b) => a.T - b.T || a.n.pitch - b.n.pitch);
     for (const h of hits) this.noteOn(i, ts, h.n, h.T, h.off, out, h.r.id, h.clip);
   }
 
@@ -1110,17 +1102,19 @@ export class Scheduler {
 
   /** Release notes whose off tick falls before `tb`. */
   private emitOffsBefore(i: number, ts: TrackState, tb: number, out: DeviceEvent[]): void {
-    const keep: Sounding[] = [];
-    const rel: Released[] = [];
-    for (const s of ts.sounding) {
+    const sounding = ts.sounding;
+    if (!sounding.length) return;
+    let kept = 0;
+    let rel: Released[] | undefined;
+    for (const s of sounding) {
       if (s.offTick < tb) {
         const t = frameAt(this.seg, s.offTick, this.sampleRate);
         out.push({ t, kind: 'off', note: s.pitch });
-        rel.push({ s, t });
-      } else keep.push(s);
+        if (s.locks) (rel ??= []).push({ s, t });
+      } else sounding[kept++] = s;
     }
-    ts.sounding = keep;
-    this.restore(i, ts, rel, out);
+    sounding.length = kept;
+    if (rel) this.restore(i, ts, rel, out);
   }
 
   /** Release every sounding note at tick X (clip change or stop). */
@@ -1191,19 +1185,27 @@ export class Scheduler {
   }
 }
 
+/** First point strictly after the tick, or the end of the lane. */
+function nextPoint(points: readonly AutoPoint[], s: number) {
+  let lo = 0, hi = points.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (points[mid]!.tick <= s) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+function valueBefore(points: readonly AutoPoint[], j: number, s: number) {
+  const b = points[j], a = points[j - 1];
+  if (!a) return b?.value ?? 0;
+  if (!b) return a.value;
+  return a.value + ((b.value - a.value) * (s - a.tick)) / (b.tick - a.tick);
+}
+
 /** An automation lane's value at song tick `s`: linear between points, held before the first and after the last. */
 export function autoValue(points: readonly AutoPoint[], s: number): number {
-  const first = points[0];
-  if (!first) return 0;
-  if (s <= first.tick) return first.value;
-  for (let j = 1; j < points.length; j++) {
-    const b = points[j]!;
-    if (s < b.tick) {
-      const a = points[j - 1]!;
-      return a.value + ((b.value - a.value) * (s - a.tick)) / (b.tick - a.tick);
-    }
-  }
-  return points[points.length - 1]!.value;
+  return valueBefore(points, nextPoint(points, s), s);
 }
 
 /** Deterministic PRNG (mulberry32) for follow-action chance and ANY. */

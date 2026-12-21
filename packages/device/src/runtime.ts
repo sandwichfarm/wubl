@@ -29,7 +29,9 @@ export interface RunOptions {
  */
 export function runDevice(def: DeviceDefinition, opts: RunOptions = {}): void {
   let ch: ChannelHandle | null = null;
-  const core = createDeviceCore(def, (m) => ch?.emit(m), () => performance.now());
+  // The bundled NAP-INC shim calls MessagePort.postMessage synchronously.
+  // Its structured clone is complete before emit returns.
+  const core = createDeviceCore(def, (m) => ch?.emit(m), () => performance.now(), 'cloned-on-send');
   connectToWubl({ module: { name: def.name, role: def.role }, timeoutMs: opts.shellTimeoutMs, onChannel: (h) => {
     if (ch) { h.close(); return; }
     ch = h;

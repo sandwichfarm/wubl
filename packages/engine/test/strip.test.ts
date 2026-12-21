@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyWidth, checkProject, DelayBank, DelayLine, emptyProject, MASTER_CHAIN, mixDirect, mixInto, mixLatency, MixGraph, mixPlan, newTrack, NO_LATENCY,
-  normalizeProject, projectGains, RETURN_A, RING_RETURNS, slotActive, slotInput, slotOutput, StripBank, StripDsp, withChainEffects, withSend,
+  normalizeProject, projectGains, RETURN_A, RING_RETURNS, RINGS, slotActive, slotInput, slotOutput, StripBank, StripDsp, withChainEffects, withSend,
   withSlotShape, withStrip, type Project,
 } from '../src/index.ts';
 
@@ -229,6 +229,68 @@ describe('latency compensation', () => {
     }
     expect(mix.map(firstHit)).toEqual([-1, 610 - B, -1]);
     expect(hits(mix[1]!)).toEqual([610 - B]);
+  });
+
+  it('keeps direct delay histories with their tracks after a reorder', () => {
+    const lat = { ...NO_LATENCY, any: true, out: new Int32Array(RINGS).fill(B) };
+    const moved = { ...lat, delayKeys: Array.from({ length: RINGS }, (_, i) => i === 0 ? 1 : i === 1 ? 0 : i) };
+    const graph = new MixGraph({ start: () => {} });
+    graph.delayDirect(0, 0, impulse(3), B, lat);
+    graph.delayDirect(1, 0, impulse(7), B, lat);
+    expect(hits(graph.delayDirect(0, B, new Float32Array(B * 2), B, moved))).toEqual([7]);
+    expect(hits(graph.delayDirect(1, B, new Float32Array(B * 2), B, moved))).toEqual([3]);
+  });
+
+  it('keeps a pending group edge history when both source and group move', () => {
+    const p = twoTracks(true);
+    const moved = { ...p, tracks: [p.tracks[2]!, p.tracks[0]!, p.tracks[1]!] };
+    const lat = { ...NO_LATENCY, any: true, out: new Int32Array(RINGS).fill(B) };
+    const movedLat = { ...lat, delayKeys: Array.from({ length: RINGS }, (_, i) => i === 0 ? 2 : i === 1 ? 0 : i === 2 ? 1 : i) };
+    const got = new Map<number, Float32Array>();
+    const graph: MixGraph = new MixGraph({ start: (c, t0, pcm) => { if (c === (t0 === 0 ? 2 : 0)) got.set(t0, pcm); graph.done(c, t0, pcm); } });
+    const gains = projectGains(p);
+    graph.open(0, B, [0, 1], mixPlan(p), gains, gains, lat);
+    const movedGains = projectGains(moved);
+    graph.open(B, B, [1, 2], mixPlan(moved), movedGains, movedGains, movedLat);
+    graph.done(0, 0, impulse(3));
+    graph.done(1, 0, new Float32Array(B * 2));
+    graph.done(1, B, new Float32Array(B * 2));
+    graph.done(2, B, new Float32Array(B * 2));
+    expect(hits(got.get(0)!)).toEqual([]);
+    expect(hits(got.get(B)!)).toEqual([3]);
+  });
+
+  it('keeps send delay history with the sender after a reorder', () => {
+    const base = twoTracks(false);
+    const p = { ...base, tracks: base.tracks.map((t, i) => i < 2 ? withSend(t, 0, { db: 0 }) : t) };
+    const moved = { ...p, tracks: [p.tracks[1]!, p.tracks[0]!, p.tracks[2]!] };
+    const lat = { ...NO_LATENCY, any: true, sends: new Int32Array(NO_LATENCY.sends.length).fill(B) };
+    const movedLat = { ...lat, delayKeys: Array.from({ length: RINGS }, (_, i) => i === 0 ? 1 : i === 1 ? 0 : i) };
+    const got = new Map<number, Float32Array>();
+    const graph: MixGraph = new MixGraph({ start: (c, t0, pcm) => { if (c === RETURN_A) got.set(t0, pcm); graph.done(c, t0, pcm); } });
+    const g = projectGains(p);
+    graph.open(0, B, [0, 1], mixPlan(p), g, g, lat);
+    graph.done(0, 0, impulse(9));
+    graph.done(1, 0, new Float32Array(B * 2));
+    const mg = projectGains(moved);
+    graph.open(B, B, [0, 1], mixPlan(moved), mg, mg, movedLat);
+    graph.done(0, B, new Float32Array(B * 2));
+    graph.done(1, B, new Float32Array(B * 2));
+    expect(hits(got.get(B)!)).toEqual([9]);
+  });
+
+  it('fails the matching old source when tracks have exchanged rings', () => {
+    const p = twoTracks(true);
+    const gains = projectGains(p);
+    let group: Float32Array | undefined;
+    const graph: MixGraph = new MixGraph({ start: (c, t0, pcm) => { if (c === 2) group = pcm; graph.done(c, t0, pcm); } });
+    graph.open(0, B, [0, 1], mixPlan(p), gains);
+    const keys = Array.from({ length: RINGS }, (_, i) => i === 0 ? 1 : i === 1 ? 0 : i);
+    graph.failTrack(0, keys);
+    expect(graph.wants(0, 0)).toBe(true);
+    expect(graph.wants(1, 0)).toBe(false);
+    graph.done(0, 0, impulse(3));
+    expect(hits(group!)).toEqual([3]);
   });
 
   it('a return lines up its senders, and the master chain sums everything in time', () => {

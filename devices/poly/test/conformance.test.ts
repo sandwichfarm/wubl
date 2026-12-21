@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { checkDevice, harness } from '@wubl/device/conformance';
+import { B, SR, checkDevice, harness } from '@wubl/device/conformance';
 import type { DeviceEvent } from '@wubl/device';
 import { definition } from '../src/device.ts';
 
-const B = 512;
-
-function play(events: DeviceEvent[], blocks: number, set: Record<string, number> = {}) {
+function play(events: DeviceEvent[], blocks: number, set: Record<string, number> = {}, sampleRate: number = SR) {
   const h = harness(definition);
+  if (sampleRate !== SR) h.core.handle({ type: 'configure', sampleRate, blockFrames: B, encoding: 'f32' });
   if (Object.keys(set).length) h.core.handle({ type: 'state.set', state: { params: set } });
   const L: number[] = []; const R: number[] = [];
   for (let b = 0; b < blocks; b++) {
@@ -25,6 +24,48 @@ describe('poly', () => {
     const r = checkDevice(definition);
     console.log(`poly ${r.msPerBlock.toFixed(3)} ms/block`);
     expect(r.checks.filter((c) => !c.ok)).toEqual([]);
+  });
+
+  it.each([44100, SR, 96000])('resumes the sub oscillator in phase when its level rises at %i Hz', sampleRate => {
+    const mute = 1103;
+    const from = 2371;
+    const gain = (value: number): DeviceEvent[] => [
+      { t: 13, kind: 'on', note: 53, vel: 1 },
+      { t: mute, kind: 'param', id: 'sub', value },
+      { t: from, kind: 'param', id: 'sub', value: 80 },
+    ];
+    const patch = { ...SINE, osc1: 0, sub: 25 };
+    const silent = play(gain(0), 8, patch, sampleRate);
+    // Nonzero gain below Float32 range still computes every square wave sample.
+    const running = play(gain(1e-60), 8, patch, sampleRate);
+    expect(rms(silent.L, 0, mute)).toBeGreaterThan(0.01);
+    expect(rms(silent.L, mute + B, from)).toBe(0);
+    expect(rms(silent.L, from, from + 512)).toBeGreaterThan(0.01);
+    expect(silent.L.slice(from)).toEqual(running.L.slice(from));
+    expect(silent.R.slice(from)).toEqual(running.R.slice(from));
+  });
+
+  it.each([
+    { id: 'detune', value: 37, osc1: 100, osc2: 0 },
+    { id: 'detune', value: 37, osc1: 0, osc2: 100 },
+    { id: 'tune2', value: 12, osc1: 0, osc2: 100 },
+  ])('applies $id to both unison voices at the next control tick with OSC1 at $osc1 and OSC2 at $osc2', ({ id, value, osc1, osc2 }) => {
+    // At full spread, each stereo channel hears one oscillator from the pair.
+    const patch = { unison:1, wave1:0, wave2:2, spread:100, osc1, osc2, sub:0, noise:0 };
+    for (const sampleRate of [44100, SR, 96000]) {
+      const changeAt = (t: number) => play([
+        { t:0, kind:'on', note:50, vel:0.8 },
+        { t, kind:'param', id, value },
+      ], 1, patch, sampleRate);
+      const onTick = changeAt(128);
+      expect(changeAt(125)).toEqual(onTick);
+      const later = changeAt(129);
+      for (const side of ['L','R'] as const) {
+        expect(later[side].slice(0,128)).toEqual(onTick[side].slice(0,128));
+        // The phase step at 128 affects the waveform by sample 129.
+        expect(later[side][129]).not.toBe(onTick[side][129]);
+      }
+    }
   });
 
   it('passes conformance with unison on (worst case)', () => {

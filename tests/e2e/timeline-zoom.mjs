@@ -155,14 +155,6 @@ try {
   await page.waitForTimeout(150);
   const h1 = await ev(() => document.querySelector('.lane[data-lane="1"]').getBoundingClientRect().height);
   check('⌥-wheel makes tracks taller', h1 > h0 * 1.3, `${h0} → ${h1}px`);
-  // Element opacity on thousands of individual marks makes Chromium revisit them as the playhead moves.
-  const marks = await ev(() => ['.notes rect:not(.lp)', '.notes .lp'].map((selector) => {
-    const mark = document.querySelector(selector);
-    if (!mark) return null;
-    const { opacity, fillOpacity } = getComputedStyle(mark);
-    return { opacity: Number(opacity), fill: Number(fillOpacity) };
-  }));
-  check('note and loop previews only fade their fills', marks[0]?.fill === 0.8 && marks[1]?.fill === 0.25 && marks.every((m) => m.opacity === 1), JSON.stringify(marks));
   const vs = await ev(() => { const t = document.querySelector('.tl'); return t.scrollHeight > t.clientHeight; });
   check('taller than the pane: it scrolls up and down', vs);
   await ev(() => { document.querySelector('.tl').scrollTop = 99999; });
@@ -306,9 +298,21 @@ try {
     const hidden = svg.children.length === 0;
     s.timelineZoom.trackH = 50;
     await settle();
-    return { hidden, notes: svg.querySelectorAll('rect:not(.lp)').length };
+    const marks = svg.querySelector('path:not(.lp)');
+    // This region contains both a note and a repeat. Other visible regions can
+    // be empty or shorter than one pass of their clips after zooming.
+    const styles = [marks, svg.querySelector('path.lp')].map(mark => {
+      if (!mark) return null;
+      const { opacity, fillOpacity } = getComputedStyle(mark);
+      return { opacity: Number(opacity), fill: Number(fillOpacity) };
+    });
+    return { hidden, notes: marks?.getAttribute('d')?.match(/M/g)?.length, width: marks?.getBBox().width, styles };
   }, added[0]);
-  check('resizing scrolled rows restores the newly visible note and its repeat', preview.hidden && preview.notes === 2, JSON.stringify(preview));
+  check('resizing scrolled rows restores the newly visible note and its repeat', preview.hidden && preview.notes === 2 && preview.width > 240, JSON.stringify(preview));
+
+  // Element opacity on thousands of individual marks makes Chromium revisit them as the playhead moves.
+  const marks = preview.styles;
+  check('note and loop previews only fade their fills', marks[0]?.fill === 0.8 && marks[1]?.fill === 0.25 && marks.every((m) => m.opacity === 1), JSON.stringify(marks));
 
   // Opening the same long scene in TRACKER must not mount three buttons per cell for every
   // off-screen track and row. Editing at the far end must still hit the right track and step.

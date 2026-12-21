@@ -80,6 +80,9 @@ importers:
       '@sigport/core':
         specifier: 0.1.1
         version: 0.1.1(@capacitor/core@9.2.0)(nostr-wasm@0.1.0)(typescript@6.0.3)
+      '@wubl/device-poly':
+        specifier: workspace:*
+        version: link:../../devices/poly
       '@wubl/device-torus':
         specifier: workspace:*
         version: link:../../devices/torus
@@ -659,6 +662,9 @@ importers:
       '@napplet/nap':
         specifier: ^0.45.0
         version: 0.45.0(json-schema-to-ts@3.1.1)(nostr-wasm@0.1.0)(typescript@6.0.3)
+      '@wubl/engine':
+        specifier: workspace:*
+        version: link:../engine
       nostr-tools:
         specifier: ^2.26.1
         version: 2.26.1(nostr-wasm@0.1.0)(typescript@6.0.3)

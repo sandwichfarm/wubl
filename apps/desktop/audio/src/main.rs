@@ -1,8 +1,10 @@
 mod device;
 mod mixer;
+mod routing_timeline;
 mod system;
+mod worker_pcm;
 
-use mixer::{Block, Command, Pipes, B, RINGS};
+use mixer::{Block, Command, Pipes, B, MAX_SAFE_INT, RINGS, TRACKS};
 use serde_json::json;
 use std::{
     io::{self, Read, Write},
@@ -13,7 +15,7 @@ use std::{
     time::Duration,
 };
 
-// u32 little-endian byte length, then a tag and payload. 0 = JSON, 1 = PCM.
+// u32 little-endian byte length, then a tag and payload. 0 = JSON, 1 = PCM, 3 = worker PCM.
 // Only the control threads touch the pipes. EOF releases every OS handle.
 fn send(bytes: &[u8]) {
     let mut out = io::stdout().lock();
@@ -64,7 +66,9 @@ fn telemetry(p: Arc<Pipes>) {
                 send_json(
                     json!({"t":"meters","frame":r.frame,"peaks":&r.peaks[..],"master":r.master,"starved":&r.starved[..],
                     "callbacks":r.callbacks,"dropped":p.dropped.load(Relaxed),"lost":p.lost.load(Relaxed),"late":r.late,"onset":r.onset,
-                    "margin":r.margin,"maxMicros":r.max_micros,"buffer":r.buffer}),
+                    "margin":r.margin,"maxMicros":r.max_micros,"buffer":r.buffer,
+                    "maxBudgetShare":r.max_budget_share,
+                    "callbackRate":r.callback_rate,"overBudgetCallbacks":r.over_budget_callbacks}),
                 );
             }
         }
@@ -72,12 +76,13 @@ fn telemetry(p: Arc<Pipes>) {
             send_json(json!({"t":"midi","frame":frame,"note":note,"velocity":velocity}));
         }
         if let Some(block) = p.listen.pop() {
-            let mut msg = [0u8; 14 + B * 8];
+            let mut msg = [0u8; 16 + B * 8];
             msg[0] = 2;
             msg[1..5].copy_from_slice(&block.id.to_le_bytes());
             msg[5..13].copy_from_slice(&block.frame.to_le_bytes());
-            msg[13] = u8::from(block.raw);
-            for (dst, s) in msg[14..]
+            msg[13] = u8::from(block.raw) | (u8::from(block.missing_frames > 0) << 1);
+            msg[14..16].copy_from_slice(&block.missing_frames.to_le_bytes());
+            for (dst, s) in msg[16..]
                 .as_chunks_mut::<4>()
                 .0
                 .iter_mut()
@@ -206,23 +211,35 @@ fn microphone(p: Arc<Pipes>, test: bool, requests: mpsc::Receiver<Arm>) {
 }
 
 fn decode(data: &[u8], epoch: u64) -> Option<Block> {
-    if data.len() != 10 + B * 8 || data[0] != 1 || data[1] as usize >= RINGS {
+    let (header, tracks, worker_token) = match data.first() {
+        Some(1) if data.len() == 10 + B * 8 => (10, RINGS, None),
+        Some(3) if data.len() == 18 + B * 8 => {
+            let token = u64::from_le_bytes(data[10..18].try_into().ok()?);
+            if !(1..=MAX_SAFE_INT).contains(&token) {
+                return None;
+            }
+            (18, TRACKS, Some(token))
+        }
+        _ => return None,
+    };
+    if data[1] as usize >= tracks {
         return None;
     }
     let at = u64::from_le_bytes(data[2..10].try_into().ok()?);
-    if !at.is_multiple_of(512) || at > 9_007_199_254_740_991 {
+    if !at.is_multiple_of(B as u64) || at > MAX_SAFE_INT {
         return None;
     }
     let mut block = Block {
         track: data[1] as usize,
         at,
         epoch,
+        worker_token,
         samples: [0.; B * 2],
     };
     for (sample, bytes) in block
         .samples
         .iter_mut()
-        .zip(data[10..].as_chunks::<4>().0.iter())
+        .zip(data[header..].as_chunks::<4>().0.iter())
     {
         *sample = f32::from_le_bytes(*bytes);
         if !sample.is_finite() {
@@ -284,7 +301,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         input.read_exact(&mut data[..len])?;
         match data[0] {
-            1 => {
+            1 | 3 => {
                 let block = decode(&data[..len], epoch).ok_or("Invalid PCM block")?;
                 if p.blocks.push(block).is_err() {
                     p.dropped.fetch_add(1, Relaxed);
@@ -351,6 +368,31 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn worker_pcm_packets_require_a_track_and_positive_safe_token() {
+        let mut packet = [0; 18 + super::B * 8];
+        packet[0] = 3;
+        assert!(super::decode(&packet, 0).is_none());
+        packet[10..18].copy_from_slice(&43u64.to_le_bytes());
+        packet[2..10].copy_from_slice(&512u64.to_le_bytes());
+        packet[18..22].copy_from_slice(&0.25f32.to_le_bytes());
+        let decoded = super::decode(&packet, 7).unwrap();
+        assert_eq!(
+            (
+                decoded.worker_token,
+                decoded.at,
+                decoded.epoch,
+                decoded.samples[0]
+            ),
+            (Some(43), 512, 7, 0.25)
+        );
+        packet[1] = super::TRACKS as u8;
+        assert!(super::decode(&packet, 0).is_none());
+        packet[1] = 0;
+        packet[10..18].copy_from_slice(&u64::MAX.to_le_bytes());
+        assert!(super::decode(&packet, 0).is_none());
+    }
+
     #[test]
     fn validate_packets() {
         let mut p = [0u8; 4106];

@@ -22,9 +22,16 @@ vi.mock('../src/samples.ts', async original => ({
   sampleInfo: vi.fn(),
 }));
 
+// Vitest loads the store without Svelte's rune transform. Keep derived fields
+// lazy so history reflects edits, undo and rollback after construction.
+class Derived {
+  constructor(readonly read: () => unknown) {}
+}
+
 beforeEach(() => {
   const identity = (value: unknown) => value;
   vi.stubGlobal('$state', Object.assign(identity, { raw: identity }));
+  vi.stubGlobal('$derived', { by: (read: () => unknown) => new Derived(read) });
   vi.stubGlobal('localStorage', { getItem: () => null });
   vi.stubGlobal('window', { setTimeout: vi.fn(), addEventListener: vi.fn() });
   vi.stubGlobal('requestAnimationFrame', vi.fn());
@@ -35,4 +42,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-export const song = () => new Store(emptyProject(), {} as HTMLElement);
+export function song() {
+  const store = new Store(emptyProject(), {} as HTMLElement);
+  for (const [key, value] of Object.entries(store)) {
+    if (value instanceof Derived) Object.defineProperty(store, key, { get: value.read });
+  }
+  return store;
+}

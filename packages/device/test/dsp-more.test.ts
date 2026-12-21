@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   AllpassDelay, Allpass1, Biquad, Convolver, Crossover, EnvelopeFollower, Fft, Grains, Ladder, Lfo, Oversampler, Pluck,
-  SamplePlayer, Wavetable, compressorGain, dbToGain, detectPitch, gainToDb, hermite, makeImpulse, syncHz,
+  SamplePlayer, Wavetable, compressorGain, dbToGain, detectPitch, gainToDb, hermite, makeImpulse, sincKernel, syncHz,
 } from '../src/dsp-more.ts';
 
 const SR = 48000;
@@ -82,6 +82,50 @@ describe('dynamics', () => {
 });
 
 describe('Oversampler', () => {
+  it.each([2,4] as const)('matches a zero-stuffed %ix FIR sample for sample, including resets', factor => {
+    const taps = 23, os = new Oversampler(factor, taps);
+    const h = sincKernel(taps * factor - (factor - 1), .45 / factor);
+    const up = new Float32Array(h.length), down = new Float32Array(h.length);
+    const push = (buffer: Float32Array, x: number) => { buffer.copyWithin(1, 0); buffer[0] = x; };
+    const dot = (buffer: Float32Array) => h.reduce((y, c, i) => y + c * buffer[i]!, 0);
+    const shape = (x: number) => Math.tanh(x * 3 + .2);
+    const expected: number[] = [], actual: number[] = [];
+    for (let i = 0; i < 2048; i++) {
+      if (i === 533) { os.reset(); up.fill(0); down.fill(0); }
+      const input = Math.sin(i / 2.5) * .74 + Math.cos(i * 1.7) * .23;
+      for (let phase = 0; phase < factor; phase++) {
+        push(up, phase ? 0 : input * factor);
+        push(down, shape(dot(up)));
+      }
+      expected.push(dot(down));
+      actual.push(os.process(input, shape));
+    }
+    expect(actual).toEqual(expected);
+  });
+
+  it.each([8, 17, 31])('feeds a stateful curve all four phases in order with %i taps', taps => {
+    const os = new Oversampler(4, taps);
+    const h = sincKernel(taps * 4 - 3, 0.45 / 4);
+    const input = new Float32Array(h.length);
+    const expected: number[] = [], actual: number[] = [];
+    let last = 0;
+    for (let i = 0; i < 257; i++) {
+      const x = Math.sin(i / 3) * .75;
+      for (let phase = 0; phase < 4; phase++) {
+        input.copyWithin(1, 0);
+        input[0] = phase ? 0 : x * 4;
+        expected.push(h.reduce((sum, c, k) => sum + c * input[k]!, 0));
+      }
+      os.process(x, sample => {
+        actual.push(sample);
+        const y = Math.tanh(sample - last);
+        last = sample;
+        return y;
+      });
+    }
+    expect(actual).toEqual(expected);
+  });
+
   it('is transparent for a linear function, after its latency', () => {
     const o = new Oversampler(4);
     expect(gainAt((x) => o.process(x, (v) => v), 1000)).toBeCloseTo(0, 1);

@@ -9,6 +9,7 @@
   import { kindState, sampleGlyph } from './nostr-state.ts';
   import type { ItemState } from '../nostr/states.ts';
   import StateGlyph from './StateGlyph.svelte';
+  import { moduleLoadHint, modulePlacement } from '../playback-telemetry.ts';
 
   import { applyPreset, listPresets, presetNames, preview, search, type Hit } from '../presets.ts';
 
@@ -35,6 +36,23 @@
   let address = $state('');
   let cur = $state(0);
 
+  let hovered = $state<string | null>(null);
+  let focused = $state<string | null>(null);
+  let searchHovered = $state<string | null>(null);
+  let searchFocused = $state<string | null>(null);
+  const searchActive = $derived(searchHovered ?? searchFocused);
+  const instrumentPlacement = $derived(modulePlacement(store, 'instrument'));
+  const effectPlacement = $derived(modulePlacement(store, 'effect'));
+  const placementOf = (role: 'instrument' | 'effect') => role === 'instrument' ? instrumentPlacement : effectPlacement;
+  const hint = (kind: string, role: 'instrument' | 'effect', includeValue = true) => moduleLoadHint(store, kind, role, includeValue, placementOf(role));
+  function title(name: string, role: 'instrument' | 'effect', detail: string) {
+    const placement = placementOf(role);
+    if (placement.frozen) return `Unfreeze ${placement.target} before adding ${name}`;
+    const action = placement.replacement
+      ? role === 'instrument' ? `Replace ${placement.target}'s instrument with ${name}` : `Replace the last effect on ${placement.target} with ${name}`
+      : `Add ${name} to ${placement.target}`;
+    return `${action} · ${detail}`;
+  }
   const glyph = (s: string) => s.replace(/^(fx|op1)-/, '').replace(/[^a-z0-9]/gi, '').slice(0, 2).toUpperCase();
   type Row = { key: string; name: string; g: string; color: string; tag: string; ns: ItemState | null; add: () => void; role: 'instrument' | 'effect' };
   const rows = $derived.by(() => {
@@ -50,11 +68,18 @@
     return { inst: mk('instrument'), fx: mk('effect') };
   });
   const flat = $derived([...rows.inst, ...rows.fx]);
+  const activeKey = $derived(hovered ?? focused ?? (store.focus === 'left' ? flat[cur]?.key : null));
+  const activeRow = $derived(flat.find(row => row.key === activeKey));
+  const activeHint = $derived(activeRow ? hint(activeRow.key, activeRow.role) : null);
+  const detail = (row: Row) => row.key === activeKey && activeHint ? activeHint.detail : hint(row.key, row.role, false).detail;
+  const searchKey = (hit: Hit) => hit.kind + (hit.preset ?? '');
+  const activeHit = $derived(hits.find(hit => searchKey(hit) === searchActive && !hit.preset));
+  const activeSearchHint = $derived(activeHit ? hint(activeHit.kind, activeHit.role) : null);
 
   $effect(() => {
     store.keyHandlers.left = (e) => {
-      if (e.key === 'ArrowDown') { cur = (cur + 1) % flat.length; return true; }
-      if (e.key === 'ArrowUp') { cur = (cur - 1 + flat.length) % flat.length; return true; }
+      if (e.key === 'ArrowDown') { hovered = focused = null; cur = (cur + 1) % flat.length; return true; }
+      if (e.key === 'ArrowUp') { hovered = focused = null; cur = (cur - 1 + flat.length) % flat.length; return true; }
       if (e.key === 'Enter') { flat[cur]?.add(); return true; }
       return false;
     };
@@ -127,10 +152,10 @@
         {#each hits as h (h.kind + (h.preset ?? ''))}
           <div class="hit" role="option" aria-selected="false">
             <button class="pv" {...liveControl(store, 'Preview a short phrase on a track with this module, starting with the selected track. The song stays unchanged.')} aria-label={`Preview ${h.title}${h.preset ? ` ${h.preset}` : ''}`} onclick={() => play(h)}>▶</button>
-            <button class="hn" title={h.preset ? `Apply ${h.preset} to ${h.title} on the selected track` : `Add ${h.title} to the selected track`} onclick={() => pick(h)}>
+            <button class="hn" title={h.preset ? `Apply ${h.preset} to ${h.title} on the selected track` : title(h.title, h.role, searchActive === searchKey(h) && activeSearchHint ? activeSearchHint.detail : hint(h.kind, h.role, false).detail)} onpointerenter={() => searchHovered = searchKey(h)} onpointerleave={() => searchHovered = null} onfocus={() => searchFocused = searchKey(h)} onblur={() => searchFocused = null} onclick={() => pick(h)}>
               <span class="g2" style:color={h.role === 'effect' ? '#1FD18A' : '#3D7BFF'}>{glyph(h.kind)}</span>{h.title}{#if h.preset}<span class="arrow">›</span>{h.preset}{/if}
             </button>
-            <span class="ht">{h.preset ? 'preset' : h.role}</span>
+            <span class="ht">{h.preset ? 'preset' : searchActive === searchKey(h) && activeSearchHint ? activeSearchHint.tag : h.role}</span>
           </div>
         {:else}
           <div class="nohit">nothing matches</div>
@@ -141,8 +166,8 @@
   {#snippet group(name: string, list: Row[], offset: number)}
     <div class="label h">{name}</div>
     {#each list as d, i (d.key)}
-      <button class="row" class:cur={store.focus === 'left' && cur === offset + i} title={`Add ${d.name} to ${store.selectedTrack.name}`} data-menu onpointerdown={(e) => rowDrag(e, d)} oncontextmenu={(e) => rowMenu(e, d)} onclick={() => { if (dragJustEnded()) return; cur = offset + i; d.add(); }}>
-        <span class="g" style:background={d.color}>{d.g}</span><span class="n">{d.name}</span><span class="tag">{d.tag}</span>{#if d.ns}<StateGlyph state={d.ns} size={10} />{/if}
+      <button class="row" class:cur={store.focus === 'left' && cur === offset + i} title={title(d.name, d.role, detail(d))} data-menu onpointerenter={() => hovered = d.key} onpointerleave={() => hovered = null} onfocus={() => focused = d.key} onblur={() => focused = null} onpointerdown={(e) => rowDrag(e, d)} oncontextmenu={(e) => rowMenu(e, d)} onclick={() => { if (dragJustEnded()) return; cur = offset + i; d.add(); }}>
+        <span class="g" style:background={d.color}>{d.g}</span><span class="n">{d.name}</span><span class="tag" aria-hidden="true">{d.key === activeKey && activeHint ? activeHint.tag : d.tag}</span>{#if d.ns}<StateGlyph state={d.ns} size={10} />{/if}
       </button>
     {/each}
   {/snippet}
@@ -197,7 +222,7 @@
   .hn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--text); font: 700 11px var(--mono); text-align: left; white-space: nowrap; overflow: hidden; padding: 0; }
   .g2 { font-size: 10px; width: 16px; }
   .arrow { color: var(--muted); }
-  .ht { font: 10px var(--mono); color: var(--muted); padding-right: 4px; }
+  .ht { flex: 0 0 64px; text-align: right; font: 10px var(--mono); color: var(--muted); padding-right: 4px; }
   .nohit { font: 10px var(--mono); color: var(--muted); padding: 4px; }
 
   .br { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--panel); overflow: auto; font-family: var(--mono); font-size: 11px; }
@@ -206,8 +231,8 @@
   .row:hover { background: var(--card); }
   .row.cur { background: #1C1C22; box-shadow: inset 2px 0 0 var(--orange); }
   .g { width: 14px; height: 14px; border-radius: 2px; color: var(--ground); font-size: 8px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-  .n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tag { margin-left: auto; font-size: 9px; color: var(--muted); }
+  .n { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tag { flex: 0 0 64px; text-align: right; font-size: 9px; color: var(--muted); }
   .lay { height: 20px; flex-shrink: 0; display: flex; align-items: center; gap: 7px; padding: 0 8px; border: 0; background: transparent; color: var(--muted); text-align: left; font: 600 11px var(--mono); }
   .lay.on { color: var(--text); }
   .lay .k { width: 16px; font-size: 9px; color: var(--muted); }

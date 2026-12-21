@@ -29,6 +29,7 @@
   import Samples from './Samples.svelte';
   import { agentPanel } from '../agent/state.svelte.ts';
   import SurfaceSlot from './SurfaceSlot.svelte';
+  import { startSurfacePlacement } from './surface-placement.ts';
   import ModuleWindows from './ModuleWindows.svelte';
   import Finder from './Finder.svelte';
   import Help from './Help.svelte';
@@ -83,6 +84,15 @@
   const ALL_TRACKS = $derived(store.project.tracks.flatMap((t, i) => (t.group ? [] : [i])));
 
   const L = $derived(store.layout);
+  const centreActive = $derived(!(L.bottom.open && L.bottom.max));
+  let visitedMix = $state(false), visitedTimeline = $state(false);
+  $effect(() => {
+    // Keep visited editors only during transport. Drop hidden DOM on stop.
+    if (!store.playing) { visitedMix = false; visitedTimeline = false; return; }
+    if (!centreActive) return;
+    if (L.centre.view === 'mix') visitedMix = true;
+    if (L.centre.view === 'timeline') visitedTimeline = true;
+  });
   const narrow = $derived(width < 1280);
   const t = $derived(store.selectedTrack);
   /** The selected chain: a return or the master chain selected in MIX titles the panes instead of the track. */
@@ -418,40 +428,7 @@
     sounding.releaseAll();
   }
 
-  // Place each module's own frame over its best slot on screen (a pane, its chain card, its window).
-  // Frames never move in the DOM (that would reload them); they are positioned, scaled and stacked.
-  $effect(() => {
-    const placed = new Map<HTMLIFrameElement, string>();
-    let raf = 0;
-    const hide = (f: HTMLIFrameElement) => { if (placed.get(f) !== 'off') { placed.set(f, 'off'); f.style.left = '-20000px'; f.style.transform = ''; } };
-    const place = () => {
-      raf = requestAnimationFrame(place);
-      const blocked = store.overlay > 0 || store.finder || store.help;
-      for (const d of store.devices) {
-        const frame = store.studio.frameOf(d.instanceId);
-        if (!frame) continue;
-        // A knob turned on a module's own face changes its sound at once, so it would be in the file being rendered.
-        if (frame.inert !== store.liveRender) frame.inert = store.liveRender;
-        const sz = d.hello?.surface;
-        const slot = sz && !blocked ? store.slotFor(d.instanceId) : null;
-        if (!sz || !slot) { hide(frame); continue; }
-        const b = slot.el.getBoundingClientRect();
-        if (b.width < 8 || b.height < 8) { hide(frame); continue; }
-        const s = Math.min(b.width / sz.w, b.height / sz.h, 3);
-        const key = `${b.left},${b.top},${s},${slot.z}`;
-        if (placed.get(frame) === key) continue;
-        placed.set(frame, key);
-        frame.style.width = `${sz.w}px`;
-        frame.style.height = `${sz.h}px`;
-        frame.style.left = `${b.left + (b.width - sz.w * s) / 2}px`;
-        frame.style.top = `${b.top + (b.height - sz.h * s) / 2}px`;
-        frame.style.transform = `scale(${s})`;
-        frame.style.zIndex = String(slot.z);
-      }
-    };
-    raf = requestAnimationFrame(place); // reads the store each frame, outside any reactive tracking
-    return () => { cancelAnimationFrame(raf); for (const f of placed.keys()) { f.style.left = '-20000px'; f.style.transform = ''; } };
-  });
+  $effect(() => untrack(() => startSurfacePlacement(store)));
 
   function resizeBottom(e: PointerEvent) {
     if (e.button !== 0 || e.ctrlKey) return;
@@ -519,11 +496,15 @@
 {#snippet centrePane()}
   <Pane {store} id="centre" title={CENTRE.find(([v]) => v === L.centre.view)![1]} sub={centreSub}
     views={CENTRE} active={L.centre.view} onview={(v) => store.setLayout((l) => ({ ...l, centre: { view: v as CentreView } }))}>
-    {#if L.centre.view === 'groove'}<Groove {store} />
-    {:else if L.centre.view === 'timeline'}<Timeline {store} />
-    {:else if L.centre.view === 'mix'}<Mix {store} />
-    {:else if L.centre.view === 'record'}<Record {store} />
-    {:else}<Tracker {store} pane="centre" tracks={ALL_TRACKS} />{/if}
+    {#if visitedTimeline || (centreActive && L.centre.view === 'timeline')}
+      <Timeline {store} active={centreActive && L.centre.view === 'timeline'} />
+    {/if}
+    {#if visitedMix || (centreActive && L.centre.view === 'mix')}
+      <Mix {store} active={centreActive && L.centre.view === 'mix'} />
+    {/if}
+    {#if centreActive && L.centre.view === 'groove'}<Groove {store} />
+    {:else if centreActive && L.centre.view === 'record'}<Record {store} />
+    {:else if centreActive && L.centre.view === 'tracker'}<Tracker {store} pane="centre" tracks={ALL_TRACKS} />{/if}
   </Pane>
 {/snippet}
 
@@ -563,10 +544,12 @@
     {/if}
 
     <div class="mid">
+      <div class="centrehost" hidden={!centreActive} inert={!centreActive}>
+        {@render centrePane()}
+      </div>
       {#if L.bottom.open && L.bottom.max}
         {@render bottomPane()}
       {:else}
-        {@render centrePane()}
         {#if L.bottom.open}
           <div class="bottom" style:height={`${bottomH}px`}>
             <div class="resize" role="separator" aria-orientation="horizontal" aria-label="Resize editor" onpointerdown={resizeBottom}></div>
@@ -673,7 +656,18 @@
   .narrow .right { width: 252px; }
   .left > :global(.pane), .right > :global(.pane) { flex: 1; }
   .mid { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  .mid > :global(.pane) { flex: 1; }
+  .mid > :global(.pane), .centrehost > :global(.pane) { flex: 1; }
+  .centrehost { display: contents; }
+  .centrehost[hidden] { display: none; }
+  /* Reuse the laid-out editor subtree on quick switches. The hidden,
+     inert root has no footprint, hit targets or paintable descendants. */
+  @supports (content-visibility: hidden) {
+    .centrehost :global(.mix[hidden]), .centrehost :global(.tlwrap[hidden]) {
+      display: flex; position: absolute; inset: 0; width: 0; height: 0;
+      contain: strict; content-visibility: hidden; overflow: clip;
+      visibility: hidden; pointer-events: none;
+    }
+  }
   .bottom { flex-shrink: 0; display: flex; flex-direction: column; position: relative; border-top: 1px solid var(--line2); }
   .bottom > :global(.pane) { flex: 1; }
   .resize { position: absolute; left: 0; right: 0; top: -3px; height: 6px; cursor: ns-resize; z-index: 3; }

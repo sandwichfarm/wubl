@@ -5,6 +5,7 @@
 import { chainCapacity, MAX_TRACKS, TRACK_COLORS, type DeviceRef } from '@wubl/engine';
 import { formatParam, unitFromParam, paramFromUnit, type ParamSpec } from '@wubl/protocol';
 import type { Store } from '../state.svelte.ts';
+import { duplicateHint } from '../track-projection.ts';
 import { dropEl, SEP, type DropTarget, type MenuEntry } from './gesture.ts';
 
 export function trackMenu(store: Store, i: number, rename?: () => void): MenuEntry[] {
@@ -15,7 +16,7 @@ export function trackMenu(store: Store, i: number, rename?: () => void): MenuEnt
   return [
     ...(rename ? [{ label: 'Rename', hint: 'dbl-click', run: rename }] : []),
     { label: 'Colour', row: TRACK_COLORS.map((c) => ({ label: c, color: c, title: `colour ${c}`, on: t.color === c, run: () => store.setTrackColor(i, c) })) },
-    { label: 'Duplicate track', hint: '⌥-drag', run: () => store.duplicateTrack(i) },
+    { label: 'Duplicate track', hint: duplicateHint(store, i), run: () => store.duplicateTrack(i) },
     SEP,
     { label: t.mute ? 'Unmute' : 'Mute', hint: '⇧M', on: t.mute, run: () => store.editTrack(i, (x) => ({ ...x, mute: !x.mute })) },
     { label: t.solo ? 'Unsolo' : 'Solo', hint: '⇧S', on: t.solo, run: () => store.editTrack(i, (x) => ({ ...x, solo: !x.solo })) },

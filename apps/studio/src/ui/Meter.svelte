@@ -5,10 +5,10 @@
 </script>
 
 <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(pct)} aria-label="level">
-  <div class="fill" style:height={`${pct}%`} style:background={level >= 0.99 ? '#FF3DA8' : color}></div>
+  <div class="fill" style:transform={`translateY(${100 - pct}%)`} style:background={level >= 0.99 ? '#FF3DA8' : color}></div>
 </div>
 
 <style>
   .meter { width: 8px; flex-shrink: 0; background: #1C1C22; border-radius: 3px; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; }
-  .fill { border-radius: 3px; transition: height 60ms linear; }
+  .fill { height: 100%; border-radius: 3px; }
 </style>

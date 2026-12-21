@@ -521,12 +521,15 @@ export function major(v: string): number {
 // ---------------------------------------------------------------- PCM encoding
 
 function toB64(bytes: Uint8Array): string {
+  // Newer runtimes can work on bytes directly, without allocating a binary string.
+  if ('toBase64' in bytes && typeof bytes.toBase64 === 'function') return bytes.toBase64();
   let s = '';
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
 }
 
 function fromB64(s: string): Uint8Array {
+  if ('fromBase64' in Uint8Array && typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(s);
   const bin = atob(s);
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);

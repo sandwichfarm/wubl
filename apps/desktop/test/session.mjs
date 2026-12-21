@@ -7,7 +7,18 @@ import { serve } from '../server.cjs';
 import { executable,root } from '../paths.mjs';
 
 export const profileDir = () => mkdtempSync(join(tmpdir(),'wubl test '));
-export async function launch(mode,{base,profile,simulated=false}={}) {
+// Benchmarks default to the packaged Rust mixer with a paced output buffer and no physical device.
+// The hardware-specific smoke and MIDI tests can select a driver independently.
+export const benchmarkHardware = process.env.WUBL_BENCH_HARDWARE === '1' && process.env.WUBL_TEST_CLOCK !== '1';
+export function launchBenchmark(mode, options) {
+  if (benchmarkHardware) throw Error('Benchmark hardware output is prohibited');
+  if (mode === 'desktop' && process.env.WUBL_BENCH_EXECUTABLE && process.env.WUBL_BENCH_DIR)
+    throw Error('Benchmark executable override cannot be combined with a package directory');
+  return launch(mode, {...options, simulated:mode === 'desktop'});
+}
+
+export async function launch(mode,{base,profile,simulated=false,throttle=Number(process.env.THROTTLE || 1)}={}) {
+  if (mode === 'desktop' && process.env.WUBL_TEST_CLOCK === '1') simulated = true;
   const folder = profile ?? profileDir();
   let app, browser, server, page, pid, version;
   async function close() {
@@ -19,9 +30,9 @@ export async function launch(mode,{base,profile,simulated=false}={}) {
   try {
     if (mode === 'desktop') {
       app = await electron.launch({
-        executablePath:executable,chromiumSandbox:true,
+        executablePath:process.env.WUBL_BENCH_EXECUTABLE || (process.env.WUBL_BENCH_DIR ? join(process.env.WUBL_BENCH_DIR,process.platform==='darwin'?'wubl.app/Contents/MacOS/wubl':process.platform==='win32'?'wubl.exe':'wubl') : executable),chromiumSandbox:true,
         // Never the person's own Keychain (main.cjs does the same for a hidden run).
-        args:['--user-data-dir='+folder,'--use-mock-keychain'],
+        args:['--user-data-dir='+folder,'--use-mock-keychain','--mute-audio'],
         env:{...process.env,WUBL_TEST_CLOCK:simulated?'1':'0',WUBL_TEST_HIDDEN:'1'},
       });
       page = await app.firstWindow();
@@ -32,9 +43,9 @@ export async function launch(mode,{base,profile,simulated=false}={}) {
       });
       await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setContentSize(1440,900));
     } else {
-      const http = await serve(mode === 'baseline' ? base : resolve(root,'../studio/dist'),folder);
+      const http = await serve(mode === 'baseline' ? base : (process.env.DIST || resolve(root,'../studio/dist')),folder);
       server = http;
-      const proc = await chromium.launchServer({headless:true,ignoreDefaultArgs:['--mute-audio'],args:['--autoplay-policy=no-user-gesture-required']});
+      const proc = await chromium.launchServer({headless:true,...(process.env.CHANNEL ? {channel:process.env.CHANNEL} : {}),args:['--mute-audio','--autoplay-policy=no-user-gesture-required']});
       pid = proc.process().pid;
       server = {async close(){ http.close(); await proc.close(); }};
       browser = await chromium.connect(proc.wsEndpoint());
@@ -45,6 +56,11 @@ export async function launch(mode,{base,profile,simulated=false}={}) {
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     await page.waitForFunction(()=>window.__wubl?.audioError || (window.__wubl?.devices?.length && window.__wubl.audioRunning),null,{timeout:30000});
+    if (!Number.isFinite(throttle) || throttle < 1) throw new Error('THROTTLE must be >= 1');
+    if (throttle > 1) {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('Emulation.setCPUThrottlingRate',{rate:throttle});
+    }
     const info = await page.evaluate(()=>{
       const s=window.__wubl;
       return {driver:s.studio.audio?.driver ?? 'AudioWorklet',native:!!s.studio.audio?.native,error:s.audioError,viewport:[innerWidth,innerHeight]};

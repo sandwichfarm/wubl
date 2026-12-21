@@ -20,6 +20,7 @@ export function startsRender(name: string, input: Record<string, unknown>): bool
     case 'render_preview': case 'export_stems': return true;
     case 'project': return input.action === 'export_audio';
     case 'track': return input.action === 'bounce' || input.action === 'freeze';
+    case 'playback_performance': return input.action === 'freeze';
     case 'objective': return input.action === 'start' || input.action === 'iterate';
     case 'compare_audio': return Array.isArray(input.variants);
     case 'sound': return input.action === 'compare' && (input.range !== undefined || input.track !== undefined);

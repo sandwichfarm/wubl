@@ -10,12 +10,14 @@
  *         exercise: true each silent one is also played in quarantine (a fresh copy, off the mixer), so "its code
  *         makes sound" can be told from "this instance is stuck".
  */
-import { chainInstrument, MAX_TRACKS } from '@wubl/engine';
+import { chainInstrument, chainName, MAX_TRACKS } from '@wubl/engine';
 import type { ModuleHealth } from '../audio/studio.ts';
+import { duplicateProjection } from '../track-projection.ts';
 import { readOutput, unheard } from '../audio/output.ts';
 import { toDb } from '../audio/levels.ts';
 import type { Store } from '../state.svelte.ts';
-import { bool, intIn, numIn, obj, oneOf, opt, ToolError, type AgentTool } from './args.ts';
+import { checkedFreezes, isDryRun } from './dry-run.ts';
+import { bool, intIn, numIn, obj, oneOf, opt, str, ToolError, type AgentTool } from './args.ts';
 
 const ACTIONS = ['check', 'recover', 'listen'] as const;
 
@@ -37,7 +39,66 @@ export function readSilence(running: boolean, notes: number, peak: number, engin
   return { verdict: 'renderer silent', why: `${notes} note${notes > 1 ? 's' : ''} reached it and it made no sound: the module (or its settings: level, filter, envelope) is silent. exercise: true tells code from instance` };
 }
 
+function projectPerformance(store: Store, kind: string | undefined) {
+  const { active, calibration } = store.studio.performanceReport;
+  return { kind: kind ?? 'poly', active, calibration,
+    projected_load: active && calibration === 'ready' ? store.studio.projectedLoad(kind) : null,
+    projection_basis: active && calibration === 'ready' ? store.studio.projectedLoadBasis(kind) : null,
+    note: active ? 'Estimate of total load after adding one module.' : 'Waiting for live audio measurements.' };
+}
+async function freezeCostliest(store: Store) {
+  const checked = checkedFreezes(store);
+  const candidate = store.studio.performanceReport.tracks.find(({ track }) => {
+    const target = store.project.tracks[track];
+    return target && !checked?.has(target.id) && store.freezeBlocker(track) === null;
+  });
+  if (!candidate) throw new ToolError('no eligible track with a timeline region to freeze');
+  const track = candidate.track;
+  if (checked) {
+    checked.add(store.project.tracks[track]!.id);
+    return { ok: true, track: track + 1, checked_only: true };
+  }
+  const result = await store.freeze(track);
+  if (!result.ok && result.diagnostic) return { ...result.diagnostic, message: result.reason };
+  if (!result.ok) throw new ToolError(result.reason);
+  return { ok: true, track: track + 1, frames: result.frames, rendered_tracks: result.rendered_tracks };
+}
+function performanceStatus(store: Store) {
+  const studio = store.studio, report = studio.performanceReport;
+  return { ...report, routing: studio.routingDiagnostics, tracks: report.tracks.map(t => ({
+    ...t, track: t.track + 1, name: chainName(store.project, t.track), freeze_blocker: store.freezeBlocker(t.track),
+  })), projected_poly_load: report.active && report.calibration === 'ready' ? studio.projectedLoad() : null,
+    projected_poly_basis: report.active && report.calibration === 'ready' ? studio.projectedLoadBasis() : null };
+}
+
 export const HEALTH_TOOLS: readonly AgentTool[] = [
+  {
+    name: 'playback_performance',
+    description: 'Read playback load and headroom as fractions of the estimated budget, timing in ms and refresh target in fps. mainThread is the p99 fraction of audio time spent handling clock events. replyP99 and marginP5 measure delivery to the mixer. browserOutput reports cumulative device underruns when available. They can lag and are separate from track XRUNs. liveSidechain reports pending capture or queued frames and underflow and overflow counts since arming. A routed live input holds back proactive horizon increases. Use project with a module kind to estimate load after adding it, or a track number to estimate duplicating its live chain. A poly-reference estimate substitutes Poly for unknown module costs. Use quality only with explicit consent to change live detail. Recalibrate refreshes the estimate. Freeze renders the costliest eligible timeline track to audio and can be undone with unfreeze. Track numbers start at 1.',
+    inputSchema: obj({ action: { type: 'string', enum: ['check', 'project', 'quality', 'recalibrate', 'freeze'] }, kind: { type: 'string' }, track: { type: 'integer', minimum: 1, maximum: MAX_TRACKS }, enabled: { type: 'boolean' } }),
+    async run(store: Store, a) {
+      const action = a.action === undefined ? 'check' : oneOf(a.action, ['check', 'project', 'quality', 'recalibrate', 'freeze'] as const, 'action');
+      const studio = store.studio;
+      if (action === 'project') {
+        const kind = opt(a.kind, v => str(v, 'kind', 1024));
+        if (a.track === undefined) return projectPerformance(store, kind);
+        if (kind !== undefined) throw new ToolError('choose either a module kind or a track to duplicate');
+        return duplicateProjection(store, intIn(a.track, 1, store.project.tracks.length, 'track') - 1);
+      }
+      const checking = isDryRun(store);
+      if (action === 'quality') {
+        const enabled = bool(a.enabled, 'enabled');
+        if (!checking) studio.setAdaptiveQuality(enabled);
+        return { ok: true, adaptive_quality: enabled, ...(checking ? { checked_only: true } : {}) };
+      }
+      if (action === 'recalibrate') {
+        if (!checking) studio.recalibrate();
+        return { ok: true, ...(checking ? { checked_only: true } : {}) };
+      }
+      if (action === 'freeze') return freezeCostliest(store);
+      return performanceStatus(store);
+    },
+  },
   {
     name: 'module_health',
     description: 'Check that playback keeps up and modules are really running, and tell broken modules from silent music. check (default): audio: live XRUNs over the last 3 s (per_second, which chains starve, pattern: none, one chain / some chains (look at the modules on them), buses (returns/master late) or everything (the studio as a whole is behind: load, not one module), with a reading and the slowest modules by live ms per block against the block budget); a module averaging more than three quarters of the budget for 5 s is stopped as too slow. Then every module\'s state (with its live ms_per_block) (running: blocks are coming back; not answering; stopped with its error; idle: nothing asks it for blocks (audio off, or an effect behind a stopped instrument); loading), automatic restarts and what happened lately (stops, restarts, give-ups). A stopped module restarts on its own once or twice; one that keeps failing stays stopped. recover: reload the stopped modules (or ids: [module ids]) one at a time and verify each renders again; report each result, never just "ok". listen (seconds, default 2; track to narrow): for each instrument, whether notes reached it and whether it made sound, read as sounding, silent music (nothing played it), renderer silent (notes in, silence out) or not running; exercise: true also plays each silent one in quarantine to tell its code from this instance. Renders (render_preview, objective) list tracks whose module was not running as not_running: recover, then render again.',

@@ -22,7 +22,7 @@ const externalActions: Record<string, readonly string[]> = {
 };
 
 function checkOperation(name: string, input: Record<string, unknown>) {
-  const checkedOnly = name === 'track' && input.action === 'freeze';
+  const checkedOnly = (name === 'track' || name === 'playback_performance') && input.action === 'freeze';
   if (!checkedOnly && startsRender(name, input)) refuseRender();
   const writesLayout = name === 'layout' && (input.save !== undefined || input.delete !== undefined);
   const runsTeam = name === 'delegate' && input.action !== 'team';
