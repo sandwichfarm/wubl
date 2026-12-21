@@ -12,6 +12,8 @@ import { DiscoverFeed, groupOf, loadTarget, manifestCoordinates, memberAction, m
 import { Blossom, type BlossomOptions, type UploadProgress } from './blossom.ts';
 import { addPackSamples, addSample, fetchAudio, fetchFiles, openSong, openUnlisted, packHasFiles, packMembers, type OpenDeps, type Outcome } from './open.ts';
 import { profileOf, type Profile } from './profile.ts';
+import { personCalls } from './person-calls.ts';
+import { paced, until } from './paced.ts';
 import { PreviewReader, type AudioPreview, type PreviewDecoder } from './preview-reader.ts';
 
 /** A row as the list shows it. The signed event stays here. */
@@ -39,26 +41,6 @@ export interface SocialOptions { owner: string | null; settings?: Partial<NostrS
 const text = (v: unknown, max: number) => typeof v === 'string' && v ? v.slice(0, max) : undefined;
 const plain = (v: unknown) => v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, x]) => typeof x === 'number').slice(0, 512)) : {};
 
-/**
- * At most one run per `ms`, and never one before the last was taken: a busy studio gets fewer patches, not a queue of
- * them. The first run is immediate and the last is never dropped.
- */
-function paced(ms: number, run: () => unknown) {
-  let busy = false, again = false, stopped = false;
-  const go = async () => {
-    busy = true; again = false;
-    try { await Promise.all([run(), new Promise((r) => setTimeout(r, ms))]); } catch { /* the other side is gone */ }
-    busy = false;
-    if (again && !stopped) void go();
-  };
-  return Object.assign(() => { if (stopped) return; if (busy) again = true; else void go(); }, { stop: () => { stopped = true; } });
-}
-/** A subscription's promise: it ends when it is stopped or replaced, and its callback is let go then. */
-function until(): { ended: Promise<void>; end: () => void } {
-  let end!: () => void;
-  return { ended: new Promise<void>((r) => { end = r; }), end };
-}
-
 export type Social = ReturnType<typeof social>;
 export function social(o: SocialOptions) {
   const settings = o.owner ? new Settings(o.owner) : null;
@@ -68,8 +50,9 @@ export function social(o: SocialOptions) {
   let feed: DiscoverFeed | null = null, refresh: (() => void) | null = null, stopFeed = () => {}, stopDetail = () => {}, stopLists = () => {};
   /** Pack members and presets shown, by key: a click on one names it by that. Rows come from the feed. */
   const shown = new Map<string, ParsedEvent>();
+  const people = personCalls(client, o.owner, pace);
   const entry = (key: string): ParsedEvent => {
-    const e = feed?.rows.get(key)?.entry ?? shown.get(key);
+    const e = feed?.rows.get(key)?.entry ?? shown.get(key) ?? people.songs.get(key);
     if (!e) throw new Error('It is no longer listed');
     return e;
   };
@@ -212,6 +195,8 @@ export function social(o: SocialOptions) {
       await ended;
     },
 
-    close() { previews.close(); stopFeed(); stopDetail(); stopLists(); feed?.close(); feed = null; client.close(); },
+    ...people.calls,
+
+    close() { previews.close(); stopFeed(); stopDetail(); stopLists(); people.stop(); feed?.close(); feed = null; client.close(); },
   };
 }

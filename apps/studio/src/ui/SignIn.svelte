@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Row, View } from '@sigport/core';
   import Avatar from './Avatar.svelte';
+  import { openOwnProfile } from '../nostr/person.svelte.ts';
   import { account, back, checkRelay, dismissError, pairingRelays, runAction, setPairingRelays, signIn, signOut, startPairing, unlock, viewOf } from '../nostr/account.svelte.ts';
 
   let { onclose }: { onclose: () => void } = $props();
@@ -161,6 +162,7 @@
       </div>
     {/if}
     <div class="acts">
+      <button class="btn primary" onclick={() => { close(); openOwnProfile(); }} data-nostr-profile>PROFILE</button>
       <button class="btn" aria-pressed={showTargets} onclick={() => (showTargets = !showTargets)} data-nostr-targets-toggle>RELAYS &amp; SERVERS</button>
       <button class="btn" onclick={() => (switching = true)} data-nostr-switch>SWITCH</button>
       <button class="btn warn" onclick={() => { signOut(); showTargets = false; }} data-nostr-signout>SIGN OUT</button>
