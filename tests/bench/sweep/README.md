@@ -187,6 +187,24 @@ done
 
 Compare the median of `before.samples[].effectLoad` with that of `effect.samples[].load`. Compare `effect.samples[].chainLoad` with `copy.samples[].load`. A `poly-reference` estimate uses the calibrated patch because this session has no unreduced measurement for that kind yet. The experiment requires active streaming devices and signal on every track. Use the paired sweep for capacity measurements.
 
+### Check a freeze recommendation
+
+Use the starter song with an eight-bar GROOVE scene and three extra Saturate inserts on PAD. Each run asks for the costliest eligible track, freezes it, plays the result, unfreezes and plays again. The active processor count changes from 10 to 5 to 10 on purpose. Keep this experiment outside the capacity sweep.
+
+The three playback windows use a 40 ms lock and full quality. Each window waits 1.5 seconds and then samples 24 times at 250 ms intervals. Check CPU only where the process set stayed complete. The last step compares the stored stereo samples against a fresh post-effect tap after removing the declared insert latency. The discarded tail must stay at or below the freeze silence threshold.
+
+```sh
+for trial in 1 2 3
+do
+  (
+    export TRIAL="$trial" OUT=test-results/sweep/freeze.jsonl DIST="$b"
+    node tests/bench/sweep/freeze.mjs
+    CHANNEL=chromium node tests/bench/sweep/freeze.mjs
+    TARGET=desktop WUBL_BENCH_DIR="$FEATURE_PACKAGE" node tests/bench/sweep/freeze.mjs
+  )
+done
+```
+
 ### Verify reversible quality
 
 Run this functional check separately. It supplies simulated pressure to the real governor while a Piano plays at a 40 ms lock. It checks opt-in, recovery, a user edit while reduced, opting out, and equality of the exported audio during a live reduction.
