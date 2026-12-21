@@ -1,10 +1,16 @@
 /** Worker-owned INC sink ports. All device traffic still passes through Kehto channels. */
+import { slotInput, slotOutput, type SlotMs } from '@wubl/engine/slot';
 import { checkedBlock, ownedBuffer } from './pcm.ts';
 import type { HostWorkerMessage, WorkerHostMessage } from './worker-protocol.ts';
 
-export interface Stage { sink: number; channel: string; events: readonly unknown[] }
+export interface Stage {
+  sink: number;
+  channel: string;
+  events: readonly unknown[];
+  slot?: { ms?: SlotMs; mix?: number };
+}
 export interface ChainBlock { track: number; t0: number; frames: number; bpm: number; playing: boolean; direct: boolean; token?: number; slowAfterMs?: number }
-type Job = { id: number; stages: Stage[]; block: ChainBlock; index: number; ms: (number | null)[]; expires: number; started: number; slowReported: boolean };
+type Job = { id: number; stages: Stage[]; block: ChainBlock; index: number; ms: (number | null)[]; dry?: Float32Array; expires: number; started: number; slowReported: boolean };
 type MessageRecord = Record<string, unknown>;
 const key = (channel: string, t0: number) => `${channel}:${t0}`;
 const LIMIT = 3000;
@@ -84,8 +90,18 @@ export class SinkWorkerCore {
     job.started = Date.now(); job.slowReported = false;
     this.waiting.set(key(stage.channel, job.block.t0), job);
     const {t0,frames,bpm,playing} = job.block;
-    try { this.sinks.get(stage.sink)!.postMessage({type:'inc.channel.emit',channelId:stage.channel,payload:{type:'render',t0,frames,bpm,playing,events:stage.events,...(input ? {input} : {})}}, input && input.buffer instanceof ArrayBuffer ? [input.buffer] : []); }
-    catch (e) { this.finish(job, `send failed: ${String(e)}`); }
+    try {
+      if (input && stage.slot) {
+        job.dry = input;
+        input = slotInput(input, frames, stage.slot.ms);
+      }
+      // Stereo blends send a copy of the retained dry input. Mid/side sends an owned buffer.
+      const buffer = input?.buffer !== job.dry?.buffer ? ownedBuffer(input) : undefined;
+      this.sinks.get(stage.sink)!.postMessage({
+        type:'inc.channel.emit', channelId:stage.channel,
+        payload:{type:'render',t0,frames,bpm,playing,events:stage.events,...(input ? {input} : {})},
+      }, buffer ? [buffer] : []);
+    } catch (e) { this.finish(job, `send failed: ${String(e)}`); }
   }
   private receive(sink: number, incoming: unknown) {
     const message = record(incoming);
@@ -113,14 +129,19 @@ export class SinkWorkerCore {
     return this.retired.has(k);
   }
   private acceptBlock(job: Job, payload: MessageRecord) {
-    const pcm = checkedBlock(payload.pcm, job.block.frames);
+    let pcm = checkedBlock(payload.pcm, job.block.frames);
     const timing = payload.ms;
     if (payload.frames !== job.block.frames || !pcm || timing !== undefined && (typeof timing !== 'number' || !Number.isFinite(timing) || timing < 0)) {
       this.finish(job, 'invalid block reply', undefined, job.index);
       return;
     }
-    this.progress.set(job.stages[job.index]!.channel, Date.now());
+    const stage = job.stages[job.index]!;
+    this.progress.set(stage.channel, Date.now());
     job.ms.push(typeof timing === 'number' ? timing : null);
+    if (job.dry && stage.slot) {
+      pcm = slotOutput(pcm, job.dry, job.block.frames, stage.slot.ms, stage.slot.mix);
+      job.dry = undefined;
+    }
     if (++job.index < job.stages.length) { this.render(job, pcm); return; }
     this.finishDirectOrReturn(job, pcm);
   }

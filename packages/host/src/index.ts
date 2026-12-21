@@ -21,7 +21,7 @@ import { ownedBuffer } from './pcm.ts';
 export { checkedBlock } from './pcm.ts';
 import { createDeviceHandle, type DeviceHandle, type DeviceRoute } from './device-handle.ts';
 export type { DeviceHandle } from './device-handle.ts';
-import { openMixerRoute, resolveStages, validChainRequest } from './sink-chain-request.ts';
+import { openMixerRoute, resolveStages, validChainRequest, type ChainStageRequest } from './sink-chain-request.ts';
 import { cleanupDeviceFrame, prepareDeviceFrame } from './sink-frame.ts';
 import { SinkRecovery } from './sink-reconnect.ts';
 import { SinkMonitor } from './sink-monitor.ts';
@@ -385,7 +385,7 @@ export class DeviceHost {
     this.worker.postMessage({t:'mixer',port,transfer}, [port]);
   }
 
-  sendChain(stages: readonly {handle:DeviceHandle; events:readonly unknown[]}[], block: ChainBlock, done: (reply: ChainReply) => void, openMixer?: () => number | undefined, onSlow?: (stage: number) => void): boolean {
+  sendChain(stages: readonly ChainStageRequest<DeviceHandle>[], block: ChainBlock, done: (reply: ChainReply) => void, openMixer?: () => number | undefined, onSlow?: (stage: number) => void): boolean {
     if (!this.worker || !validChainRequest(stages, block) || this.chains.size >= 2048) return false;
     const resolved = resolveStages(stages, handle => {
       const route = this.handles.get(handle);

@@ -1,8 +1,10 @@
 import type { ChainBlock, Stage } from './sink-worker-core.ts';
+import { readEnvelope } from './worker-protocol.ts';
 
 export interface ChainStageRequest<Handle> {
   handle: Handle;
   events: readonly unknown[];
+  slot?: Stage['slot'];
 }
 
 interface StageReference {
@@ -26,9 +28,26 @@ export function resolveStages<Handle>(
   for (const stage of stages) {
     const ref = resolve(stage.handle);
     if (!ref || !Array.isArray(stage.events) || resolved.some(item => item.channel === ref.channel)) return null;
-    resolved.push({ sink:ref.sink, channel:ref.channel, events:stage.events });
+    const item: Stage = {sink:ref.sink, channel:ref.channel, events:stage.events};
+    const requestedSlot = stage.slot;
+    if (requestedSlot !== undefined) {
+      if (!resolved.length) return null;
+      const slot = readSlot(requestedSlot);
+      if (!slot) return null;
+      if (slot.ms !== undefined || (slot.mix ?? 1) < 1) item.slot = slot;
+    }
+    resolved.push(item);
   }
   return resolved;
+}
+
+function readSlot(value: unknown): NonNullable<Stage['slot']> | null {
+  const record = readEnvelope(value);
+  if (!record || Array.isArray(value)) return null;
+  const {ms,mix} = record;
+  if (ms !== undefined && ms !== 'mid' && ms !== 'side') return null;
+  if (mix !== undefined && (typeof mix !== 'number' || !Number.isFinite(mix) || mix < 0 || mix > 1)) return null;
+  return {ms,mix};
 }
 
 export function openMixerRoute(block: ChainBlock, openMixer?: () => number | undefined): ChainBlock | null {
