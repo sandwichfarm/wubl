@@ -25,6 +25,12 @@ The drop in sampled allocation was largest where Chromium ran the instruments in
 
 [Thread trace summaries](runs/profile.jsonl.gz) retain sample duration, process CPU, memory, roles, thread timing, sample counts, errors and trace limits. Incomplete traces do not contribute rates.
 
+### Oscillator changes in isolation
+
+The [18 short traces](runs/oscillator-profile.jsonl.gz) compare builds with and without the Poly and Acid oscillator changes. All 18 passed at 64 modules and a locked 40 ms. In the headless shell, median sampled allocation fell from 290.8 to 186.7 MiB/s. The renderer’s traced GC time fell from 10.3 to 4.2 ms/s. Instrumented CPU went from 544.9 to 603.4 ms/s, while the independent CDP thread-time counter went from 621.4 to 602.0 ms/s. The short CPU measures disagree. Use the longer unprofiled runs to assess total CPU.
+
+In full Chromium, median sampled page allocation was 18.1 → 19.9 MiB/s. In Electron it was 19.9 → 19.0 MiB/s. Both use additional renderer processes for applet DSP, outside the page’s allocation sample.
+
 ## Browser audio callbacks
 
 The [callback probe](../../../tests/bench/sweep/output-trace.mjs) measures wall time inside Chromium's audio graph and output callbacks. One output callback can contain several graph quanta. These are median per-trial p99 durations and total crossings of the corresponding frame budget across complete observations. Output and graph crossings can describe the same interruption. Browser underrun events come from playback statistics where available.
