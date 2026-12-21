@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { emptyProject, LiveFifo, RETURN_A, type DeviceRef, type Project } from '@wubl/engine';
-import type { Hello } from '@wubl/protocol';
+import { encodePcm, type Hello, type Render } from '@wubl/protocol';
 import type { Session } from '../src/audio/sessions.ts';
 import { LiveQuality } from '../src/audio/load.ts';
 import { Studio } from '../src/audio/studio.ts';
@@ -351,4 +351,42 @@ it('protects routed live capture through freezing, monitoring, re-routing and di
   receive(new Float32Array(1024), .75);
   expect(st['liveSidechain']()).toBeUndefined();
   expect(st.liveLevel).toBe(0);
+});
+
+it('preserves insert automation and both fallback PCM inputs across an in-flight edit', async () => {
+  const {st, first, other, effect, dispatch, move} = fixture(true);
+  vi.mocked(st.pushGains).mockRestore();
+  effect.encoding = other.encoding = 'i16b64';
+  const empty = dispatch();
+  st.scheduler.param('insert', 'time', 0.25);
+  const t = st.scheduler.frontier;
+  const change = dispatch();
+  await move();
+  const next = dispatch();
+  empty(first, .25); change(first, -.5); next(first, .75);
+  const inserts = vi.mocked(effect.handle.send).mock.calls.map(([r]) => r as Render);
+  expect(inserts.map(r => r.events)).toStrictEqual([[], [{kind:'param', t, id:'time', value:.25}], []]);
+  expect(inserts.map(r => r.input)).toEqual([.25, -.5, .75].map(v => encodePcm(new Float32Array(1024).fill(v), 'i16b64')));
+  for (const r of inserts) expect(Object.keys(r).sort()).toEqual(['bpm','events','frames','input','playing','t0','type']);
+  empty(effect, .75); change(effect, -.25); next(effect, -.5);
+  const sidechains = vi.mocked(other.handle.send).mock.calls.map(([r]) => (r as Render).sidechain);
+  expect(sidechains).toEqual([.75, -.25, -.5].map(v => encodePcm(new Float32Array(1024).fill(v), 'i16b64')));
+  empty(other); change(other); next(other);
+  expect(st['jobs'].size).toBe(0);
+});
+
+it('emits recording only for live Torus playback and omits it from offline requests', () => {
+  const {st, first} = fixture();
+  st.scheduler.recording = true;
+  const play = {t0:0, frames:512, events:[], bpm:120, playing:true};
+  st['sendRender'](first, play);
+  first.info = {...first.info, kind:'torus'};
+  st['sendRender'](first, play);
+  st['sendRender'](first, {...play, playing:false});
+  st.exporting = true;
+  st['sendRender'](first, play);
+  const message = {type:'render', ...play};
+  expect(vi.mocked(first.handle.send).mock.calls.map(([r]) => r)).toStrictEqual([
+    message, {...message, recording:true}, {...message, playing:false}, {...message, offline:true},
+  ]);
 });

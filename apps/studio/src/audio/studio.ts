@@ -48,6 +48,8 @@ export interface LiveAudioWindow {
 }
 export { RenderError } from './render-watch.ts';
 export type { RenderDiagnostic, RenderWait } from './render-watch.ts';
+// An unautomated block can share one immutable list for every chain.
+const NO_PARAMS: ChainJob['fxEvents'] = [];
 const H_MIN = 40;
 const H_MAX = 150;
 const PROBE_HELLO_MS = 8000;
@@ -799,7 +801,7 @@ export class Studio extends ModuleRouter {
     if (graph.busy && !this.renderOnly) {
       for (const chain of busChains) {
         const fx = chainEffects(this.project, chain) ?? [];
-        this.busPlans.set(plan.t0 * RINGS + chain, { id:this.busId(chain), frames: plan.frames, bpm: plan.bpm, playing: plan.playing, effects: fx, fxEvents: fx.map((e) => plan.params.get(e.id) ?? []), lat, direct: !!graph.direct[chain] });
+        this.busPlans.set(plan.t0 * RINGS + chain, { id:this.busId(chain), frames: plan.frames, bpm: plan.bpm, playing: plan.playing, effects: fx, fxEvents: plan.params.size ? fx.map((e) => plan.params.get(e.id) ?? []) : NO_PARAMS, lat, direct: !!graph.direct[chain] });
       }
       this.buses.open(plan.t0, plan.frames, delivering, graph, g0, g1, lat);
     }
@@ -809,7 +811,7 @@ export class Studio extends ModuleRouter {
       if (this.renderOnly && !this.renderOnly.has(track)) continue;
       if (t.frozen && !t.group) {
         // A frozen track plays its rendered audio: no module renders. Its chain output is ready now.
-        this.chainDone({ track, t0: plan.t0, frames: plan.frames, bpm: plan.bpm, playing: plan.playing, fxEvents: [], effects: t.effects, stage: 0, lat, direct: !!graph.direct[track] }, this.frozenBlock(track, plan, carry));
+        this.chainDone({ track, t0: plan.t0, frames: plan.frames, bpm: plan.bpm, playing: plan.playing, fxEvents: NO_PARAMS, effects: t.effects, stage: 0, lat, direct: !!graph.direct[track] }, this.frozenBlock(track, plan, carry));
         continue;
       }
       const inst = insts[track];
@@ -821,7 +823,7 @@ export class Studio extends ModuleRouter {
         notes = notes.filter((e) => e.kind !== 'fx' || (declared?.some((f) => f.id === e.id) ?? false));
       }
       const events = mergeEvents(notes, plan.params.get(t.instrument.id));
-      const fxEvents = t.effects.map((fx) => plan.params.get(fx.id) ?? []);
+      const fxEvents = plan.params.size ? t.effects.map((fx) => plan.params.get(fx.id) ?? []) : NO_PARAMS;
       if (this.levelTaps.size && !this.exporting) {
         const ons = events.reduce((n, e) => n + (e.kind === 'on' ? 1 : 0), 0);
         for (const w of this.levelTaps) w.noteOns(track, ons);
@@ -848,7 +850,7 @@ export class Studio extends ModuleRouter {
     }
     const frames = plan?.frames ?? pcm.length / 2;
     if (!this.exporting) for (const w of this.levelTaps) w.input(chain, pcm);
-    const job: ChainJob = { track: chain, position, t0, frames, bpm: plan?.bpm ?? this.project.bpm, playing: plan?.playing ?? false, effects: plan?.effects ?? chainEffects(this.project, chain) ?? [], fxEvents: plan?.fxEvents ?? [], stage: 0, lat: plan?.lat ?? this.latency, direct: plan?.direct ?? !!this.plan.direct[chain] };
+    const job: ChainJob = { track: chain, position, t0, frames, bpm: plan?.bpm ?? this.project.bpm, playing: plan?.playing ?? false, effects: plan?.effects ?? chainEffects(this.project, chain) ?? [], fxEvents: plan?.fxEvents ?? NO_PARAMS, stage: 0, lat: plan?.lat ?? this.latency, direct: plan?.direct ?? !!this.plan.direct[chain] };
     const next = this.nextStage(job);
     if (!next) { this.chainDone(job, pcm); return; }
     this.jobs.set(t0 * RINGS + position, job);

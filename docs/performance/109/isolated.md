@@ -97,6 +97,21 @@ PCM_CODEC=1 TRIALS=9 node tests/bench/sweep/pcm.mjs "$previous"
 PCM_CODEC=1 TRIALS=9 CHANNEL=chromium node tests/bench/sweep/pcm.mjs "$previous"
 ```
 
+### Preparing render requests
+
+When a block has no automation or live parameter changes, all its effect chains can share an empty event list. The host also constructs the render request once and fills only the fields needed for recording, export, effect input or sidechain audio.
+
+The [27 observations](runs/render-requests.jsonl.gz) compare three variants on top of [e4dc224](https://github.com/sandwichfarm/wubl/commit/e4dc2241ed51cace1ab29a9feb90987359aa524a). `prod12` is the control. `routeFast16` constructs one message. `routeEco16` also skips empty per-chain arrays. These experiments used the original PCM encoder. All 827,328 requested replies arrived. Every trial started cleanly with a 40 ms lock, full quality and 64 active devices on 32 tracks.
+
+| Seven-second trials, three per build | Control | One message | Also share empty lists |
+|---|---:|---:|---:|
+| Headless main thread, ms/s | 520.3 | 519.7 | 515.5 |
+| Chromium main thread, ms/s | 248.6 | 257.4 | 248.9 |
+| Headless process CPU | 71.3% | 71.3% | 69.6% |
+| Chromium process CPU | 95.5% | 97.3% | 96.2% |
+
+The table shows medians by variant. Within each trial, the combined change used less renderer time and process CPU than the control in five of six pairs. The median paired difference in main-thread time was −12.8 ms/s in the headless shell and −2.4 ms/s in Chromium. Three additional 1.15-second allocation profiles per variant in Chromium measured 20.26, 19.49 and 19.23 MB/s of sampled allocation respectively. The short profiles had incomplete process snapshots, so their CPU figures are excluded. The differences are small. The results support avoiding redundant allocations and give no evidence of a higher module ceiling on their own.
+
 ## Piano roll
 
 The [piano-roll fixture](../../../tests/bench/sweep/roll.mjs) measures the time from page selection through forced layout with playback stopped. Each run cycles through four pages of a 2,048-note clip and records 32 changes after four warmups. The [12 observations](runs/roll.jsonl) match on note and page counts and the number of visible notes at each change.

@@ -1,12 +1,13 @@
 import { chainEffects, type Project, RINGS, SidechainRouter, type LiveFifo, type resolveSidechains, slotActive, slotInput, stripActive, type DeviceRef, type MixLatency, type MixPlan, type Scheduler, type Track } from '@wubl/engine';
 import { DeviceHost, type ChainReply } from '@wubl/host';
-import { encodePcm, type DeviceEvent } from '@wubl/protocol';
+import { encodePcm, type DeviceEvent, type Render } from '@wubl/protocol';
 import { audioBackend, SAMPLE_RATE, BLOCK, type AudioEvent } from './backend.ts';
 import type { LevelWindow } from './levels.ts';
 import { LoadGovernor } from './load.ts';
 import { movedTracks } from '../project-change.ts';
 import type { ChainJob, Session } from './sessions.ts';
 
+const NO_EVENTS: readonly DeviceEvent[] = [];
 export const WATCHDOG_MS = 1500;
 
 
@@ -70,7 +71,7 @@ export abstract class ModuleRouter {
   private readonly liveInputBlock = new Float32Array(BLOCK * 2);
   protected incCount = 0;
   /** Per (bus chain, t0): the param events its effects get, and the block's transport. */
-  protected readonly busPlans = new Map<number, { position?: number; readonly id?: string; readonly frames: number; readonly bpm: number; readonly playing: boolean; readonly fxEvents: DeviceEvent[][]; readonly effects: readonly DeviceRef[]; readonly lat: MixLatency; readonly direct: boolean }>();
+  protected readonly busPlans = new Map<number, { position?: number; readonly id?: string; readonly frames: number; readonly bpm: number; readonly playing: boolean; readonly fxEvents: ChainJob['fxEvents']; readonly effects: readonly DeviceRef[]; readonly lat: MixLatency; readonly direct: boolean }>();
   protected readonly governor = new LoadGovernor(SAMPLE_RATE, BLOCK, globalThis.navigator?.hardwareConcurrency || 1);
 
   protected constructor(frameContainer: HTMLElement) {
@@ -289,7 +290,7 @@ export abstract class ModuleRouter {
       const s = this.sessionAt(job.track, i + 1);
       if (!s || !this.canRender(s) || s.encoding !== 'f32' || s.quality || slotActive(fx.ms, fx.mix)) return;
       stages.push(s);
-      events.push(job.fxEvents[i] ?? []);
+      events.push(job.fxEvents[i] ?? NO_EVENTS);
     }
     return { stages, events };
   }
@@ -385,7 +386,7 @@ export abstract class ModuleRouter {
     const shaped = !!ref && slotActive(ref.ms, ref.mix);
     job.slot = shaped ? { dry: input, ...(ref.ms ? { ms: ref.ms } : {}), ...(ref.mix !== undefined ? { mix: ref.mix } : {}) } : null;
     const wet = shaped ? slotInput(input, job.frames, ref.ms) : input;
-    this.sendRender(s, { t0: job.t0, frames: job.frames, events: job.fxEvents[job.stage - 1] ?? [], bpm: job.bpm,
+    this.sendRender(s, { t0: job.t0, frames: job.frames, events: job.fxEvents[job.stage - 1] ?? NO_EVENTS, bpm: job.bpm,
       playing: job.playing, input: wet, handOffInput: wet !== job.slot?.dry });
   }
 
@@ -400,12 +401,15 @@ export abstract class ModuleRouter {
     }
     s.outstanding++;
     this.incCount++;
-    s.handle.send({
+    // Construct one request and keep optional fields absent unless needed.
+    const msg: { -readonly [K in keyof Render]: Render[K] } = {
       type: 'render', t0: r.t0, frames: r.frames, events, bpm: r.bpm, playing: r.playing,
-      ...(this.exporting ? { offline: true } : s.info.kind === 'torus' && this.scheduler.recording && r.playing ? { recording: true } : {}),
-      ...(r.input ? { input: encodePcm(r.input, s.encoding) } : {}),
-      ...(r.sidechain ? { sidechain: encodePcm(r.sidechain, s.encoding) } : {}),
-    }, r.handOffInput);
+    };
+    if (this.exporting) msg.offline = true;
+    else if (s.info.kind === 'torus' && this.scheduler.recording && r.playing) msg.recording = true;
+    if (r.input) msg.input = encodePcm(r.input, s.encoding);
+    if (r.sidechain) msg.sidechain = encodePcm(r.sidechain, s.encoding);
+    s.handle.send(msg, r.handOffInput);
   }
 
   protected received(s: Session, t0: number, ms: number, now: number) {

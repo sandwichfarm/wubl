@@ -90,7 +90,7 @@ export interface ChainJob {
   readonly frames: number;
   readonly bpm: number;
   readonly playing: boolean;
-  readonly fxEvents: DeviceEvent[][];
+  readonly fxEvents: readonly (readonly DeviceEvent[])[];
   readonly effects: readonly DeviceRef[];
   stage: number;
   /** A track number can be reassigned before this particular processor replies. */
