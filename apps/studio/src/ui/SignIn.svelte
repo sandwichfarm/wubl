@@ -122,7 +122,7 @@
   $effect(() => {
     const uri = account.pairing?.uri;
     if (!uri || qr?.uri === uri) return;
-    void import('../nostr/qr.ts').then(m => m.pairingQr(uri)).then(svg => { if (account.pairing?.uri === uri) qr = { uri, svg }; }, () => {});
+    void import('../nostr/qr.ts').then(m => m.qrSvg(uri)).then(svg => { if (account.pairing?.uri === uri) qr = { uri, svg }; }, () => {});
   });
 </script>
 
