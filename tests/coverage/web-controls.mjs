@@ -30,6 +30,40 @@ async function screen(page, frame) {
   assert(changed.length > 0 && changed.every(Boolean));
 }
 
+// Dr Wave's red trace animates horizontally. An RMS/peak ratio across two
+// periods distinguishes the shapes even with a changing phase and level.
+async function drWave(page, frame) {
+  for (const [wave, ratio] of [[99, 0.97], [0, Math.SQRT1_2], [25, 1 / Math.sqrt(3)]]) {
+    await page.evaluate(wave => {
+      const state = window.__wubl;
+      const { id } = state.selectedDevice;
+      state.setParam(id, 'filter', 0);
+      state.setParam(id, 'chorus', 0);
+      state.setParam(id, 'wave', wave);
+    }, wave);
+    await frame.waitForFunction(expected => {
+      const canvas = document.querySelector('canvas');
+      const scale = canvas.width / 480;
+      // Ignore the encoder label. Measure the red stroke's centre per column.
+      const area = canvas.getContext('2d').getImageData(20 * scale, 87 * scale, 360 * scale, 60 * scale);
+      let peak = 0, squares = 0;
+      for (let x = 0; x < area.width; x++) {
+        let weight = 0, sum = 0;
+        for (let y = 0; y < area.height; y++) {
+          const red = area.data[4 * (y * area.width + x)];
+          weight += red;
+          sum += red * (y + 0.5);
+        }
+        if (!weight) return false;
+        const height = Math.abs(sum / weight - area.height / 2);
+        peak = Math.max(peak, height);
+        squares += height * height;
+      }
+      return peak > 15 * scale && Math.abs(Math.sqrt(squares / area.width) / peak - expected) < 0.05;
+    }, ratio, { timeout: 8000 });
+  }
+}
+
 async function patch(page, frame) {
   const menu = async (control, title) => {
     await frame.locator(control).click();
@@ -90,4 +124,5 @@ export async function exerciseControls(page, id, instance) {
   await iframe.waitFor({ state: 'visible' });
   const frame = await (await iframe.elementHandle()).contentFrame();
   await drive(page, frame);
+  if (id === 'op1-drwave') await drWave(page, frame);
 }
