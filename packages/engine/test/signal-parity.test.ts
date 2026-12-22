@@ -301,6 +301,22 @@ describe('channel history and slot identity', () => {
 });
 
 describe('bulk WebAssembly signal interface', () => {
+  it('resets the peak when a changing gain ramp has no frames', () => {
+    const block = new SignalBlock();
+    try {
+      const start = block.prepare(1);
+      new Float32Array(signal_memory().buffer, start, 4).set([0, 0, 0.75, -0.5]);
+      expect(block.mix(1, 1, 1, 1)).toBe(0.75);
+      block.prepare(0);
+      expect(block.mix(0, 0, 1, 1)).toBe(0);
+      expect(block.peak(1, 1)).toBe(0);
+      const resumed = block.prepare(1);
+      expect(new Float32Array(signal_memory().buffer, resumed, 4)).toEqual(new Float32Array(4));
+    } finally {
+      block.free();
+    }
+  });
+
   it('treats a zero delay and stereo encoding as identities in the shared arena', () => {
     const block = new SignalBlock();
     const line = new RustDelay(0);
