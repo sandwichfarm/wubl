@@ -261,6 +261,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "wubl-export"
+version = "0.1.0"
+dependencies = [
+ "js-sys",
+ "wasm-bindgen",
+ "wubl-mixer",
+]
+
+[[package]]
 name = "wubl-mixer"
 version = "0.1.0"
 

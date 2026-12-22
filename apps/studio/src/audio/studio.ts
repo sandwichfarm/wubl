@@ -19,7 +19,7 @@ import { browserOutput } from './output-counters.ts';
 import { AdaptiveQualityPolicy, LiveQuality, type ModuleCost, type PerformanceReport, type QualityCandidate } from './load.ts';
 import { LevelWindow } from './levels.ts';
 import { DelayBank, isReturn, mixLatency, NO_LATENCY, RenderLead, returnsOf, slotOutput, StripBank, type MixLatency, type StripSettings,
-  LiveFifo, MASTER_CHAIN, MixGraph, RETURN_A, RINGS, Scheduler, sceneBarTicks, allChains, chainEffects, compileTempo, dbToGain, findModule, frameAt, frozenBlockReader, isTrackChain, mergeEvents, mixDirect, mixAutoKey, mixPlan, mixInto, mixRamp, mixStrip, newId, projectGains, resample, SAMPLE_RATE as STORE_RATE, resolveSidechains, songFrame, type BlockPlan, type DeviceRef, type MixPlan, type Project, type RoutingGains, type SongAnchor } from '@wubl/engine';
+  LiveFifo, MASTER_CHAIN, MixGraph, RETURN_A, RINGS, Scheduler, sceneBarTicks, allChains, chainEffects, compileTempo, dbToGain, findModule, frameAt, frozenBlockReader, isTrackChain, mergeEvents, mixAutoKey, mixPlan, mixStrip, renderBase, newId, projectGains, resample, SAMPLE_RATE as STORE_RATE, resolveSidechains, songFrame, type BlockPlan, type DeviceRef, type MixPlan, type Project, type RoutingGains, type SongAnchor } from '@wubl/engine';
 import { checkedBlock, isNappletAddress, resolveDevice, verifyDevice, type DeviceHandle, type ResolvedDevice } from '@wubl/host';
 import { checkHello, decodePcm, encodePcm, negotiateEncoding, PROTOCOL_VERSION, type Encoding, type Hello, type ReportMessage } from '@wubl/protocol';
 import { exportWavs } from './wav-export.ts';
@@ -1914,6 +1914,7 @@ export class Studio extends ModuleRouter {
       this.renderOnly = null;
       this.renderAllowedMissing = null;
       this.renderSessions = null;
+      this.renderWatch?.dispose();
       this.renderWatch = null;
       this.exportAbort = null;
       this.jobs.clear();
@@ -1963,16 +1964,13 @@ export class Studio extends ModuleRouter {
     const id = this.renderId;
     const watch = new RenderWatch(performance.now());
     this.renderWatch = watch;
-    let total = 0;
-    let flushed = 0;
-    let lastBlock = -1;
     const fail = (error: RenderFailure, stage: RenderStage, message: string, retryable: boolean, module?: RenderModule): RenderError => {
       const now = performance.now();
       let outstanding = 0;
       for (const s of this.devices.values()) outstanding += s.outstanding;
       return new RenderError(message, {
         ok: false, error, render_id: id, stage, ...(module ? { module } : {}),
-        progress: { rendered_frames: Math.min(total, flushed * BLOCK), total_frames: total, last_completed_block: lastBlock, outstanding_blocks: outstanding, last_response_ms_ago: watch.sinceProgress(now), elapsed_ms: Math.round(now - watch.started) },
+        progress: { rendered_frames: watch.rendered, total_frames: watch.total, last_completed_block: watch.lastBlock, outstanding_blocks: outstanding, last_response_ms_ago: watch.sinceProgress(now), elapsed_ms: Math.round(now - watch.started) },
         timeout_ms: watch.stallMs, retryable,
       });
     };
@@ -2015,7 +2013,7 @@ export class Studio extends ModuleRouter {
     const offline = new Scheduler(project, SAMPLE_RATE, BLOCK);
     offline.baseParam = this.baseParam;
     offline.ignoreLoop = true;
-    const base = Math.ceil((live.frontier + SAMPLE_RATE * 10) / BLOCK) * BLOCK;
+    const base = renderBase(live.frontier);
     offline.frontier = base;
     this.exportBase = base;
     // Sum ticks before converting to frames so rounding never accumulates between
@@ -2033,8 +2031,6 @@ export class Studio extends ModuleRouter {
     const songEnd = endTick > 0
       ? base + songFrame(steps, project.bpm, endTick, SAMPLE_RATE, 0) - songFrame(steps, project.bpm, startTick, SAMPLE_RATE, 0)
       : frameAt({ tick0: 0, frame0: base, bpm: project.bpm }, tick, SAMPLE_RATE);
-    total = songEnd - base + Math.round(tailSeconds * SAMPLE_RATE);
-    const blocks = Math.ceil(total / BLOCK);
     // Checked on every wait. A stall fails the render, or holds it (onWait) until the module answers or it is cancelled.
     let waiting = false;
     const checkStall = (stage: RenderStage): void => {
@@ -2047,64 +2043,22 @@ export class Studio extends ModuleRouter {
       waiting = quiet;
       const s = quiet ? this.slowestSession() : null;
       this.stuck = s?.info.instanceId ?? null;
-      onWait?.(quiet ? { ...(s ? { module: this.moduleRef(s) } : {}), at_seconds: Math.min(songEnd - base, flushed * BLOCK) / SAMPLE_RATE, of_seconds: (songEnd - base) / SAMPLE_RATE } : null);
+      onWait?.(quiet ? { ...(s ? { module: this.moduleRef(s) } : {}), at_seconds: Math.min(songEnd - base, watch.rendered) / SAMPLE_RATE, of_seconds: (songEnd - base) / SAMPLE_RATE } : null);
     };
-    const bufs = outs.map(() => new Float32Array(blocks * BLOCK * 2));
-    const gains = projectGains(project).rings;
-    const master = dbToGain(project.masterVolume ?? 0);
     const plan = mixPlan(project);
-    const blockGains = new Map<number, readonly [RoutingGains, RoutingGains]>();
-    this.exportGains = blockGains;
-    // Rings that deliver every block: the rendering (or frozen) tracks, and with any bus work the groups, the live returns and the master ring.
+    // Every rendering or frozen track delivers each block. A bus mix also
+    // needs its groups, active returns and master chain before summation.
     const expected = new Set([...this.sources(), ...(plan.busy && !only ? busRings(plan) : [])]);
-    const perBlock = expected.size;
-    let received = 0;
-    // Blocks arrive in any order across rings; sum each block in ring order (as the worklet does),
-    // so float rounding, and therefore the bytes, never depend on arrival order. The full mix with a
-    // live master chain is that chain's ring alone, as the worklet plays it; stems never pass through it.
-    const pending = new Map<number, { pcm: (Float32Array | undefined)[]; raw: (Float32Array | undefined)[]; n: number }>();
-    const flush = (idx: number) => {
-      const row = pending.get(idx);
-      if (!row) return;
-      pending.delete(idx);
-      flushed++;
-      lastBlock = Math.max(lastBlock, idx);
-      const g = blockGains.get(base + idx * BLOCK);
-      blockGains.delete(base + idx * BLOCK);
-      outs.forEach(({ only, tap }, o) => {
-        // The mix: what the mixer sums (direct rings through their faders, then the master ring at unity).
-        if (!only) { mixDirect(bufs[o]!, idx * BLOCK, row.pcm, BLOCK, plan.direct, gains); return; }
-        row.pcm.forEach((pcm, ring) => {
-          if (!pcm || !only.has(ring) || ring === MASTER_CHAIN) return;
-          // A post-fx bounce taps the chain before the fader: unity gain. Post-fader follows the strip's automation.
-          // Post-fx is the chain output before the strip's filters and width (a frozen track gets those live).
-          if (tap === 'post-fx') mixInto(bufs[o]!, idx * BLOCK, row.raw[ring] ?? pcm, 0, BLOCK, 1, 1);
-          else if (g) mixRamp(bufs[o]!, idx * BLOCK, pcm, 0, BLOCK, g[0].rings[ring * 2]!, g[0].rings[ring * 2 + 1]!, g[1].rings[ring * 2]!, g[1].rings[ring * 2 + 1]!);
-          else mixInto(bufs[o]!, idx * BLOCK, pcm, 0, BLOCK, gains[ring * 2]!, gains[ring * 2 + 1]!);
-        });
-      });
-    };
-    this.exportSink = (ring, t0, pcm, raw) => {
-      // dispatch records the gains for each requested block, flush removes
-      // them. Late duplicates and unsolicited frames cannot fill a gap.
-      if (!expected.has(ring) || !blockGains.has(t0)) return;
-      const idx = (t0 - base) / BLOCK;
-      let row = pending.get(idx);
-      if (!row) { row = { pcm: [], raw: [], n: 0 }; pending.set(idx, row); }
-      if (row.pcm[ring]) return;
-      row.pcm[ring] = pcm;
-      row.raw[ring] = raw;
-      received++;
-      if (++row.n === perBlock) flush(idx);
-    };
+    const blocks = watch.prepare({
+      base, bodyFrames: songEnd - base, tailSeconds, expected, outs,
+      direct: plan.direct, gains: projectGains(project).rings, master: dbToGain(project.masterVolume ?? 0),
+    });
+    this.exportGains = expected.size ? watch.gains : null;
+    this.exportSink = watch.accept;
     this.renderScheduler = offline;
     let stoppedAt: number | null = null;
     const checkComplete = (stage: RenderStage) => {
-      // Insertion order gives the earliest unflushed block, including one
-      // for which no ring replied and no pending row was ever allocated.
-      const first = perBlock ? blockGains.keys().next().value : undefined;
-      const partialBlocks = first === undefined ? [] : [(first - base) / BLOCK];
-      const bad = incomplete({ stoppedAt, songFrames: songEnd - base, partialBlocks, blockFrames: BLOCK, sampleRate: SAMPLE_RATE });
+      const bad = incomplete({ stoppedAt, songFrames: songEnd - base, partialBlocks: watch.partialBlocks(), blockFrames: BLOCK, sampleRate: SAMPLE_RATE });
       if (bad) throw fail('render_incomplete', stage, bad, true);
     };
     for (let b = 0; b < blocks; b++) {
@@ -2122,13 +2076,13 @@ export class Studio extends ModuleRouter {
       if (this.exportAbort) throw aborted('rendering');
       // Keep the devices' queues short: at most 32 blocks in flight per track. However long that takes, the render
       // goes on while blocks keep coming back; it fails only when none has for STALL_MS (a stalled module).
-      while ((b + 1) * perBlock - received > 32 * Math.max(1, perBlock)) {
+      while (watch.backpressure(b + 1)) {
         if (this.exportAbort) throw aborted('rendering');
         checkStall('rendering');
         await new Promise((r) => setTimeout(r, 0));
       }
     }
-    while (stoppedAt === null && received < blocks * perBlock) {
+    while (stoppedAt === null && watch.draining()) {
       if (this.exportAbort) throw aborted('draining');
       checkStall('draining');
       await new Promise((r) => setTimeout(r, 5));
@@ -2136,9 +2090,6 @@ export class Studio extends ModuleRouter {
     if (this.exportAbort) throw aborted('draining');
     this.stuck = null;
     checkComplete(stoppedAt === null ? 'draining' : 'rendering');
-    // Master gain after the strip sum, as the worklet applies it (same float32 rounding).
-    // Bounce taps (post-fader, post-fx) leave the master out.
-    if (master !== 1) bufs.forEach((out, o) => { if ((outs[o]!.tap ?? 'master') === 'master') for (let i = 0; i < out.length; i++) out[i] = out[i]! * master; });
-    return { pcm: bufs.map((out) => out.subarray(0, total * 2)), frames: total, bodyFrames: songEnd - base, sampleRate: SAMPLE_RATE, chainLatency, skipped: [...this.renderSkipped.values()], reports: [...(this.renderReports?.values() ?? [])] };
+    return { pcm: watch.finish(), frames: watch.total, bodyFrames: songEnd - base, sampleRate: SAMPLE_RATE, chainLatency, skipped: [...this.renderSkipped.values()], reports: [...(this.renderReports?.values() ?? [])] };
   }
 }

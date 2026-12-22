@@ -135,7 +135,11 @@ async function execute(job: RenderJob, signal?: AbortSignal): Promise<RenderRepl
   if (!w) {
     if (typeof document !== 'undefined') await yieldToPage();
     signal?.throwIfAborted();
-    return runRenderJob(job);
+    // Without a worker a long song must still yield and honour cancellation.
+    return runRenderJob(job, async () => {
+      await yieldToPage();
+      signal?.throwIfAborted();
+    });
   }
   const message = await prepare(job, signal);
   signal?.throwIfAborted();

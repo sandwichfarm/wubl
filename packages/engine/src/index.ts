@@ -6,6 +6,7 @@ export * from './tempo.ts';
 export * from './scheduler.ts';
 export * from './mix.ts';
 export * from './wav.ts';
+export * from './offline-render.ts';
 export * from './sidechain.ts';
 export * from './audio.ts';
 export * from './routing.ts';
