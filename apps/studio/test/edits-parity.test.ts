@@ -219,3 +219,26 @@ it('a nonnumeric history position refreshes the current snapshot without jumping
   s.goto(NaN);
   expect([s.undoCount, s.redoCount]).toEqual([0, 2]);
 });
+
+it('a late agent label and rollback leave the musician’s replacement branch intact', async () => {
+  const s = song(), initial = s.project;
+  const pending = s.transact(async writer => {
+    writer.renameTrack(0, 'AGENT');
+    await Promise.resolve();
+    writer.labelStep('discarded');
+    throw new ToolError('cancel');
+  }, { actor: 'agent', atomic: true });
+  s.undo();
+  s.renameTrack(1, 'BASS');
+  const branch = s.project;
+  const displayed = s.history;
+  expect(displayed.map(step => step.label)).toEqual(['rename track 2 → BASS']);
+  await expect(pending).rejects.toThrow('cancel');
+  expect(s.history).toEqual(displayed);
+  expect(s.project).toBe(branch);
+  expect([s.undoCount, s.redoCount]).toEqual([1, 0]);
+  s.undo();
+  expect(s.project).toBe(initial);
+  s.redo();
+  expect(s.project).toBe(branch);
+});
