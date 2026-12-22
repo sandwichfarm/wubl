@@ -28,6 +28,7 @@ const BAD = [
   ['no-empty', STUDIO, '/* eslint-disable */\ntry { go(); } catch {}'],
   ['no-restricted-imports', 'packages/host/src/zz.ts', "import { x } from '@wubl/engine';\nx();"],
   ['no-restricted-imports', 'packages/host/src/zz.ts', "import { x } from '@wubl/engine/mix';\nx();"],
+  ['no-restricted-imports', 'packages/host/src/zz.ts', "import { x } from '@wubl/engine/lifecycles';\nx();"],
   ['no-restricted-imports', 'packages/protocol/src/zz.ts', "import { x } from '@wubl/engine';\nx();"],
   ['no-restricted-imports', 'packages/device/src/zz.ts', "import { x } from '../../../packages/engine/src/mix.ts';\nx();"],
   ['no-restricted-imports', 'devices/zed/src/device.ts', "import { x } from '@wubl/engine';\nx();"],
@@ -46,6 +47,7 @@ for (const [rule, path, text] of BAD) {
 
 const GOOD = [
   ['packages/host/src/sink-worker-core.ts', "import { slotInput } from '@wubl/engine/slot';\nslotInput();"],
+  ['packages/host/src/index.ts', "import { expired } from '@wubl/engine/lifecycle';\nexpired();"],
   ['apps/studio/src/audio/calibration.worker.ts', "import { referencePatch } from '@wubl/device-poly/calibration';\nreferencePatch();"],
   [STUDIO, lines(490)],
   [STUDIO, 'try { go(); } catch { /* no clipboard: the link is on screen */ }'],

@@ -32,8 +32,8 @@ export const CLONE_LIMITS = { tokens: 70, lines: 10, addedLines: 5 };
 export const LAYERS = {
   'packages/protocol': [],
   'packages/sdk': [],
-  // The authorized sink worker uses the same stateless insert math as Studio.
-  'packages/host': ['engine/slot'],
+  // Host and Studio share insert math and the deadline policy for the same module jobs.
+  'packages/host': ['engine/slot', 'engine/lifecycle'],
   'packages/nostr': [],
   'packages/shim': ['sdk'],
   'packages/device': ['protocol', 'sdk'],
