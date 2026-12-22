@@ -150,7 +150,22 @@ try {
     // Simulate undo reaching the Studio before the next block sends the preset's voice echo.
     s.studio.scheduler.param(id, 'voice', s.selectedTrack.instrument.params.voice);
     s.undo();
-    return s.studio.scheduler.params.has(id);
+    // Observe the next public plan without advancing the clock or consuming it
+    // behind the studio's back. Both schedulers have to deliver a real block.
+    const scheduler = s.studio.scheduler;
+    return new Promise((resolve, reject) => {
+      const deadline = setTimeout(() => {
+        delete scheduler.next;
+        reject(new Error('No playback plan after undo'));
+      }, 4000);
+      scheduler.next = (...args) => {
+        clearTimeout(deadline);
+        delete scheduler.next;
+        const plan = scheduler.next(...args);
+        resolve(plan.params.has(id));
+        return plan;
+      };
+    });
   }, id);
   assert.equal(pendingVoice, false, 'undo discards the queued preset voice');
   await stage.waitForFunction(() => window.__torus.getBodies().length === 3);
