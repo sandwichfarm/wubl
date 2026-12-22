@@ -1,0 +1,87 @@
+{
+  "baseline": "7023da45137667b2fc06129a4b33eb51a95f6f21",
+  "kehto": "git+https://github.com/kehto/rust?rev=557b2cba4b7070f7dfce0dce4c9f0d1a61a12b7e#557b2cba4b7070f7dfce0dce4c9f0d1a61a12b7e",
+  "source": {
+    "hashFormat": "tree-v1",
+    "executableHash": "de28a9f43aa7928ac2604654784b08a79e0b214ca71e4e1ef9bd84b5901bbb62",
+    "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
+    "runtimeSampleFormat": "sample-v1",
+    "buildHash": "47efaee617bebc7f2ac59feff09db788fc05490c960f434a722f3c089c414900",
+    "nativeBuildHash": "47efaee617bebc7f2ac59feff09db788fc05490c960f434a722f3c089c414900",
+    "desktopHostHash": "f39cbf326db4b22f990401f2cb4a7bfdb7f790bb092809b287e35bc7850d8a94",
+    "helperHash": "b67ce88b3baf0dae42b11f03820c18b27eef9ee807da9034408af20a96429e76"
+  },
+  "wasm": {
+    "hashFormat": "tree-v1",
+    "executableHash": "403b700b8918bf503d9e5005606fe55166c190bb4fb1815073e6d75b849bb73b",
+    "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
+    "runtimeSampleFormat": "sample-v1",
+    "buildHash": "f04cfdfac961b89e9ea46fa2d6518824c67b73a405819e3d9da29042b6c929b6",
+    "nativeBuildHash": "f04cfdfac961b89e9ea46fa2d6518824c67b73a405819e3d9da29042b6c929b6",
+    "desktopHostHash": "f39cbf326db4b22f990401f2cb4a7bfdb7f790bb092809b287e35bc7850d8a94",
+    "helperHash": "b67ce88b3baf0dae42b11f03820c18b27eef9ee807da9034408af20a96429e76"
+  },
+  "native": {
+    "hashFormat": "tree-v1",
+    "executableHash": "7a7572d8788152e69cd4ab6e676cf81691063289e7145ee6c585a50c4a89d0c2",
+    "runtimeSampleHash": "366b33bdce52090e0c5914400cdd0731a4249d8c0a9c985173d0a428c58ef96a",
+    "runtimeSampleFormat": "sample-v1",
+    "buildHash": "86d9f9e3f3fd051fd185a007be8798b92f9d660cc62294ed873e8f2a0a7cd53f",
+    "nativeBuildHash": "86d9f9e3f3fd051fd185a007be8798b92f9d660cc62294ed873e8f2a0a7cd53f",
+    "desktopHostHash": "b1d0e4629155e15dbb3730563fafed574512a132bc2fbcb1c60577b550275c1f",
+    "helperHash": "b67ce88b3baf0dae42b11f03820c18b27eef9ee807da9034408af20a96429e76"
+  },
+  "environment": {
+    "system": "macOS 15.6 (24G84)",
+    "cpu": "Apple M4 Max",
+    "cores": 16,
+    "memoryGiB": 48,
+    "node": "v26.14.0",
+    "rust": "1.99.1",
+    "wasmBindgen": "0.2.130",
+    "pnpm": "10.24.0",
+    "clock": "simulated",
+    "browser": "muted"
+  },
+  "common": {
+    "devices": "6311d56693c1412f0da932fb4a656e4d9b84e8db8a31bc0f8045a2c48ebfd108",
+    "mixer": "c1e4a8a2dce64feaf6648536168d99e7db3831a13e745c334285fc33240df532"
+  },
+  "files": {
+    "session.jsonl.gz": {
+      "rows": 15,
+      "bytes": 1297,
+      "sha256": "368519040321ae7460c795bd9bcfbe5c9323d24a2bfc2dbbc4cf5de522d68fd8"
+    },
+    "workload.jsonl.gz": {
+      "rows": 15,
+      "bytes": 254671,
+      "sha256": "2f1930e4cc8cc333524f02a469f58b3b71e3839a0ce797fe7d5fe604b7766a37"
+    },
+    "runs.jsonl.gz": {
+      "rows": 60,
+      "bytes": 903,
+      "sha256": "c57446e6e1097e5dfe2820c9c71265fc112454fd1f2ac514642c73d30ba87d5e"
+    },
+    "sweep.jsonl.gz": {
+      "rows": 30,
+      "bytes": 16816,
+      "sha256": "e50452b3da1438233bad81ef6de8676b20ecb799da19155450b268d6d2bcf912"
+    },
+    "static.jsonl.gz": {
+      "rows": 12,
+      "bytes": 596,
+      "sha256": "e696fd2a14420eadab77862555f7c6777c68dc8d93486f6c22a7c743c72f06c2"
+    },
+    "dense128.jsonl.gz": {
+      "rows": 12,
+      "bytes": 8933,
+      "sha256": "896202a9420dd45ef83c1b9b2e6bdf0e53d43028ef13f0e55afbf10779885a23"
+    },
+    "editor.jsonl.gz": {
+      "rows": 6,
+      "bytes": 161199,
+      "sha256": "caa857d0748795e00ff05d4a36e2756a88899044be724adec9d305dce29ff78e"
+    }
+  }
+}
