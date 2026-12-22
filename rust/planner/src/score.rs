@@ -107,6 +107,7 @@ pub(crate) struct Clip {
     pub info: ClipInfo,
     pub notes: Vec<Note>,
     pub ordered: bool,
+    pub cursor: std::cell::Cell<usize>,
 }
 
 pub(crate) struct Note {
@@ -147,6 +148,7 @@ impl Clip {
             info,
             notes,
             ordered,
+            cursor: std::cell::Cell::new(0),
         }
     }
 }

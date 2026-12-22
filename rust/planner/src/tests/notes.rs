@@ -317,3 +317,25 @@ fn long_groove_seek_includes_the_previous_swung_sixteenth() {
     let at = p.frontier() + 5.;
     assert_eq!(events(&mut p), [(at, On(97., 1.)), (at + 2., Off(97.))]);
 }
+
+#[test]
+fn long_clip_cursor_handles_steady_playback_then_seeks_in_either_direction() {
+    let mut p = session(8., 1);
+    let notes: Vec<_> = (0..64)
+        .flat_map(|i| [i as f64 * 16., 2., i as f64, 1., 0.])
+        .collect();
+    p.lane(0, &[80., 0., 0., 1024., 0.]);
+    p.set_clip(0, 0, Some(plain(1024.)), &notes);
+    p.play(None);
+    for pitch in 0..25 {
+        let t = p.frontier();
+        let n = pitch as f64;
+        assert_eq!(events(&mut p), [(t, On(n, 1.)), (t + 2., Off(n))]);
+        assert!(events(&mut p).is_empty());
+    }
+    for pitch in [58., 0., 63., 5.] {
+        let t = p.frontier();
+        p.seek(pitch * 16.);
+        assert_eq!(events(&mut p), [(t, On(pitch, 1.)), (t + 2., Off(pitch))]);
+    }
+}

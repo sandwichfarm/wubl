@@ -18,15 +18,30 @@ pub(crate) struct Hit {
 }
 
 impl Clip {
+    // At playback speed the lower bound usually stays put or moves by
+    // one note. Check those two positions before seeking through a long clip.
+    // Backward seeks, repeated notes and large jumps still use binary search.
+    fn lower_bound(&self, left: f64) -> usize {
+        let i = self.cursor.get();
+        if self.notes[..i].last().is_none_or(|n| n.tick < left) {
+            if self.notes[i..].first().is_none_or(|n| n.tick >= left) {
+                return i;
+            }
+            if self.notes[i + 1..].first().is_none_or(|n| n.tick >= left) {
+                self.cursor.set(i + 1);
+                return i + 1;
+            }
+        }
+        let found = self.notes.partition_point(|n| n.tick < left);
+        self.cursor.set(found);
+        found
+    }
+
     // Ordered clips can be sought directly. Imported clips may be out of
     // order, so preserve the original event sequence in that case.
     fn candidates(&self, left: f64, right: f64) -> impl Iterator<Item = (usize, &Note)> {
         let seek = self.ordered && self.notes.len() >= 48;
-        let first = if seek {
-            self.notes.partition_point(|n| n.tick < left)
-        } else {
-            0
-        };
+        let first = if seek { self.lower_bound(left) } else { 0 };
         self.notes
             .iter()
             .enumerate()

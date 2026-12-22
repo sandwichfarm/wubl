@@ -245,6 +245,25 @@ function gesture(lengthTicks: number): Clip {
 }
 
 describe('clip edges', () => {
+  it('finds the first note in a long clip while running and after seeks in either direction', () => {
+    const notes = Array.from({ length: 64 }, (_, pitch) => ({ tick: pitch * 16, dur: 2, pitch, vel: 1 }));
+    const lane = [newRegion(0, 0, 1024)];
+    const p = project({ ...emptyClip(), notes, lengthTicks: 1024 });
+    const s = clock({ ...p, arrangement: { ...emptyArrangement(2), lanes: [lane, []] } });
+    s.play();
+    for (let pitch = 0; pitch < 25; pitch++) {
+      expect(s.next().notes[0]![0]).toEqual({ t: pitch * 16, kind: 'on', note: pitch, vel: 1 });
+      expect(s.next().notes[0]).toEqual([]);
+    }
+    for (const pitch of [58, 0, 63, 5]) {
+      s.seek(pitch * 16);
+      const t = s.frontier;
+      expect(s.next().notes[0]).toEqual([
+        { t, kind: 'on', note: pitch, vel: 1 }, { t: t + 2, kind: 'off', note: pitch },
+      ]);
+    }
+  });
+
   it('keeps invalid attacks silent in both playback sources and plays straight at the cap', () => {
     const clip = { ...emptyClip(), lengthTicks: 480, notes: [
       { ...note, tick: -1 }, { ...note, tick: 480 }, { ...note, dur: 0 }, { ...note, tick: 240 },
