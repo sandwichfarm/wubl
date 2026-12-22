@@ -67,6 +67,19 @@ describe("two fingers", () => {
     assert.equal(hand.up(1), "idle");
   });
 
+  it("reanchors the gesture when a third contact replaces a finger", () => {
+    const hand = new HandRig();
+    hand.down(1, 120, 110);
+    hand.down(2, 220, 110);
+    hand.down(3, 300, 240);
+    assert.equal(hand.up(1), "idle");
+    const step = hand.move(2, 220, 110);
+    assert.deepEqual(step, { kind: "two", dx: 0, dy: 0, zoom: 0, twist: 0 });
+    assert.equal(hand.up(2), "end-two");
+    assert.equal(hand.up(3), "idle");
+    assert.equal(hand.count(), 0);
+  });
+
   it("ends a one-finger drag on release", () => {
     const hand = new HandRig();
     assert.equal(hand.down(1, 4, 4), "one");

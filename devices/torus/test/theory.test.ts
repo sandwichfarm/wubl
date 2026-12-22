@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "vitest";
 import {
+  allTriangles,
   cellNumber,
   centsBetweenHz,
   clampA4Hz,
   clampDetail,
+  connectedTriangles,
   DEFAULT_A4_HZ,
+  gridFromDetail,
   hexAt,
   hexPitch,
   mergedHexes,
@@ -19,7 +22,9 @@ import {
   START_D,
   TAU,
   TRI_U,
+  triKey,
   triangleAt,
+  triangleCorners,
   triangleCount,
   trianglePitch,
 } from "../src/instrument/theory.ts";
@@ -78,6 +83,24 @@ describe("torus pitch", () => {
 });
 
 describe("triangle merge", () => {
+  it("shares exactly one edge with each neighbor even across the two seams", () => {
+    const grid = gridFromDetail(4);
+    const triangles = allTriangles(grid);
+    const corners = (tri: typeof triangles[number]) => triangleCorners(tri, grid).map(([u, v]) =>
+      [Math.round(u * grid.u / TAU) % grid.u, Math.round(v * grid.v / TAU) % grid.v].join(","),
+    );
+    assert.equal(new Set(triangles.map(triKey)).size, triangleCount(4));
+    for (const tri of triangles) {
+      const edges = connectedTriangles(tri, grid);
+      assert.equal(new Set(edges.map(triKey)).size, 3);
+      const points = new Set(corners(tri));
+      for (const neighbor of edges) {
+        assert.ok(connectedTriangles(neighbor, grid).some(other => triKey(other) === triKey(tri)));
+        assert.equal(corners(neighbor).filter(p => points.has(p)).length, 2);
+      }
+    }
+  });
+
   it("finds the triangle under a point", () => {
     const du = TAU / TRI_U;
     const dv = TAU / 6;
