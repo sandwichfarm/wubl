@@ -163,6 +163,8 @@ async function journey(context, host, report) {
   }
   const { file, saved } = await editAndSave(page);
   report.proof = await page.evaluate(() => window.__staticProof);
+  assert.ok(report.proof.shared.includes('wubl-render'), 'Render worker must request the compiled engine');
+  for (const asset of modules) assert.equal(host.downloads.get(asset.url), 1, 'Duplicate engine download ' + asset.url);
   assert.deepEqual(report.proof.rendered, [report.first.bytes, report.offline.bytes]);
   assert.equal(host.requests, requests, 'Nothing reached the file host while disconnected');
   await context.setOffline(false);

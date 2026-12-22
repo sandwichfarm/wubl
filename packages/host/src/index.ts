@@ -18,6 +18,7 @@
  * host falls back to the main runtime. The default uses the original path.
  */
 import { StageNotice, pruneDue, sinkExpired, sinkExpiry, stageNotice } from '@wubl/engine/lifecycle';
+import { engineWorker } from '@wubl/engine/worker';
 import { ownedBuffer } from './pcm.ts';
 export { checkedBlock } from './pcm.ts';
 import { createDeviceHandle, type DeviceHandle, type DeviceRoute } from './device-handle.ts';
@@ -119,7 +120,12 @@ export class DeviceHost {
     if (options.runtimeWorker) {
       try {
         const { filterNappletMessage: _dispatch, ...workerAdapter } = this.adapter;
-        const candidate = createShellBridge(workerAdapter as never, { experimental: { runtimePlacement: 'worker', ...(options.sinkWorker ? { runtimeWorker: { createWorker: () => new Worker(new URL('./runtime-sink-worker.ts', import.meta.url), {type:'module', name:'wubl-runtime-sink'}) as never } } : {}) } });
+        const createWorker = () => engineWorker(new Worker(new URL('./runtime-sink-worker.ts', import.meta.url), {
+          type: 'module', name: 'wubl-runtime-sink',
+        })) as never;
+        const candidate = createShellBridge(workerAdapter as never, { experimental: {
+          runtimePlacement: 'worker', ...(options.sinkWorker ? { runtimeWorker: { createWorker } } : {}),
+        } });
         if (hasWorkerEndpointLookup(candidate)) bridge = candidate;
         else { candidate.destroy(); console.warn('[wubl] Kehto worker endpoint lookup unavailable; using main runtime'); }
       } catch (e) { console.warn('[wubl] Kehto worker unavailable; using main runtime', e); }
@@ -144,7 +150,7 @@ export class DeviceHost {
     }
     if (!this.worker) {
       try {
-        const worker = new Worker(new URL('./sink-worker.ts', import.meta.url), {type:'module', name:'wubl-sink'});
+        const worker = engineWorker(new Worker(new URL('./sink-worker.ts', import.meta.url), { type: 'module', name: 'wubl-sink' }));
         worker.onerror = () => this.workerFailed('sink worker failed');
         this.worker = worker;
       } catch (error) { console.warn('[wubl] sink worker unavailable; using main sink', error); return; }

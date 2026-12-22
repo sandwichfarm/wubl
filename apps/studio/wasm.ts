@@ -26,7 +26,10 @@ export function rustModules(): Plugin {
       const names = Object.keys(await import(pathToFileURL(glue).href)).filter(name => name !== 'default');
       const code = [
         'import init, * as raw from "./bindings/' + file + '";',
-        'await init();',
+        ...(file === 'engine.js' ? [
+          'import { initializeEngine } from "../worker.ts";',
+          'await initializeEngine(init, raw.compiledEngine);',
+        ] : ['await init();']),
         ...names.map(name => 'export const ' + name + ' = raw.' + name + ';'),
       ].join('\n');
       return { code, moduleSideEffects: false };

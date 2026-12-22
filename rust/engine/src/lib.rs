@@ -10,3 +10,12 @@ pub use wubl_routing;
 pub use wubl_sample;
 pub use wubl_signal;
 pub use wubl_time;
+
+/// A dedicated worker can instantiate the page's compiled code with its own
+/// allocator and memory. Only the module crosses the message channel.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen(js_name = compiledEngine)]
+pub fn compiled_engine() -> js_sys::WebAssembly::Module {
+    use wasm_bindgen::JsCast;
+    wasm_bindgen::module().unchecked_into()
+}

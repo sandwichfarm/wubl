@@ -47,6 +47,8 @@ Both elapsed times use the page's navigation start. `uiMs` ends at the first suc
 
 To compare two Rust builds, append `--workers` to the command with a fresh output file. The runner opens a separate empty context per packaged worker, sends two messages immediately, checks both replies and sends a third. The worker rows record the first reply and all three replies in milliseconds from worker construction. The [same fixture](../../e2e/fixtures/worker-exchange.mjs) tests message delivery with a 150 ms delay in the release checks. The benchmark defaults to no added delay.
 
+Use `--shared-workers` to measure an existing page handing its compiled engine to a new worker in the second arm. The first arm fetches Wasm on demand. Page compilation happens before the timer, which includes the module request, structured clone and worker instantiation. The probe checks the number of Wasm downloads at the file host.
+
 To isolate the scheduling of Wasm requests, build another copy from the **same Rust checkout** with the custom chunk groups removed. Run after the ordinary production build. The two distributions should have identical Wasm binaries.
 
 ```sh

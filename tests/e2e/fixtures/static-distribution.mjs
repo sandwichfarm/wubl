@@ -32,6 +32,7 @@ export async function distribution(dir, base) {
   const files = manifest(dir, base);
   const denied = [];
   const served = new Set();
+  const downloads = new Map();
   let requests = 0;
   const server = createServer((req, res) => {
     requests++;
@@ -44,6 +45,7 @@ export async function distribution(dir, base) {
       return;
     }
     served.add(path);
+    downloads.set(path, (downloads.get(path) ?? 0) + 1);
     res.writeHead(200, { 'Content-Type': file.type, 'X-Content-Type-Options': 'nosniff' });
     res.end(file.bytes);
   });
@@ -58,7 +60,7 @@ export async function distribution(dir, base) {
   const host = '127.0.0.1:' + server.address().port;
   const origin = 'http://' + host;
   return {
-    url: origin + base, denied, served,
+    url: origin + base, denied, served, downloads,
     get requests() { return requests; },
     // Use this same rejecting listener as a dead end for other destinations,
     // including worker sockets that Playwright's page routes may not see.

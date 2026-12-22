@@ -2,6 +2,7 @@
 import type { NostrSettings, RelayIO } from '@wubl/nostr';
 import { remote, type Port, type Remote } from './port.ts';
 import SocialWorker from './social.worker.ts?worker';
+import { engineWorker } from '@wubl/engine/worker';
 import type { BlossomClient } from './blossom.ts';
 import type { Social } from './social.ts';
 
@@ -26,7 +27,7 @@ export async function openSocial(options: SessionOptions): Promise<SocialSession
   let worker: Worker | undefined;
   let relay: ReturnType<typeof desktopRelay>;
   try {
-    const w = worker = new SocialWorker();
+    const w = worker = engineWorker(new SocialWorker({ name: 'wubl-social' }));
     const waitFor = (signal: string) => new Promise<void>((ok, no) => {
       w.onmessage = e => { if (e.data === signal) ok(); };
       w.onerror = (e) => no(new Error(e.message || 'the worker did not start'));

@@ -4,11 +4,13 @@
  */
 import { remote, type Port, type Remote } from './port.ts';
 import type { WavApi } from './wav.worker.ts';
+import { engineWorker } from '@wubl/engine/worker';
 
 let api: Promise<Remote<WavApi> | null> | undefined;
 const worker = () => api ??= (async () => {
   if (typeof Worker === 'undefined') return null;
-  const w = new (await import('./wav.worker.ts?worker')).default();
+  const { default: WavWorker } = await import('./wav.worker.ts?worker');
+  const w = engineWorker(new WavWorker({ name: 'wubl-wav' }));
   const { api: calls, close } = remote<WavApi>(w as unknown as Port);
   w.onerror = (e) => { close(e.message || 'the worker failed'); w.terminate(); api = Promise.resolve(null); };
   return calls;

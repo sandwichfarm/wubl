@@ -20,3 +20,7 @@ wubl-routing = { path = "../routing" }
 wubl-sample = { path = "../sample" }
 wubl-signal = { path = "../signal" }
 wubl-time = { path = "../time" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen.workspace = true
+js-sys.workspace = true

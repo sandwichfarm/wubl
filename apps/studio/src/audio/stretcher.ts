@@ -3,6 +3,7 @@
  * the main thread, after a yield, when workers are unavailable.
  */
 import { sampleId, stretch } from '@wubl/engine/audio';
+import { engineWorker } from '@wubl/engine/worker';
 import StretchWorker from './stretch.worker.ts?worker';
 
 type Done = { pcm: Float32Array; id: string };
@@ -14,7 +15,7 @@ const waiting = new Map<number, { resolve: (d: Done) => void; reject: (e: Error)
 function getWorker(): Worker | null {
   if (worker || failed) return worker;
   try {
-    worker = new StretchWorker();
+    worker = engineWorker(new StretchWorker({ name: 'wubl-stretch' }));
     worker.onmessage = (e: MessageEvent<{ job: number; pcm?: Float32Array; id?: string; error?: string }>) => {
       const w = waiting.get(e.data.job);
       if (!w) return;

@@ -1215,6 +1215,8 @@ dependencies = [
 name = "wubl-engine"
 version = "0.1.0"
 dependencies = [
+ "js-sys",
+ "wasm-bindgen",
  "wubl-arrangement",
  "wubl-edits",
  "wubl-export",

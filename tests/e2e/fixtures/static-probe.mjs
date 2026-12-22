@@ -45,7 +45,7 @@ export function holdBindings(paths) {
 // Playwright serializes this whole function into a fresh browser realm.
 export function observeStudio(modules) {
   if (self !== top) return;
-  const proof = { calls: {}, plans: 0, muted: false, mixer: null, ready: null, clock: 0, peak: 0, errors: 0, rendered: [] };
+  const proof = { calls: {}, plans: 0, muted: false, mixer: null, ready: null, clock: 0, peak: 0, errors: 0, rendered: [], shared: [] };
   window.__staticProof = proof;
 
   // Keep the real rendering graph running but silence its very last connection.
@@ -88,6 +88,9 @@ export function observeStudio(modules) {
   window.Worker = class extends Worker {
     constructor(url, options) {
       super(url, options);
+      this.addEventListener('message', event => {
+        if (event.data === 'wubl:engine-module' && event.ports[0]) proof.shared.push(options.name);
+      }, true);
       if (!/\/render\.worker-[^/]+\.js$/.test(String(url))) return;
       this.addEventListener('message', ({ data }) => {
         if (data.kind === 'encode' && data.blob.type === 'audio/wav') proof.rendered.push(data.blob.size);

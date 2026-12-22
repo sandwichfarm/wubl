@@ -17,11 +17,19 @@ function entry(dist, name) {
   return 'assets/' + entries[0];
 }
 
-// Runs inside an empty same-origin document. No Studio state or other worker can prime the cache.
-async function exchange({ file, name }) {
+// A Studio worker can ask for code the page has already compiled. Time the
+// request and reply, and keep the page's original compilation outside the probe.
+async function exchange({ file, name, library, handoff }) {
+  const module = library ? await WebAssembly.compileStreaming(fetch(library)) : null;
   const started = performance.now();
-  let firstMs;
-  const worker = new Worker(file, { type: 'module' });
+  let firstMs, requests = 0;
+  const worker = new Worker(file, { type: 'module', name: library ? 'wubl-' + name : '' });
+  if (module) worker.addEventListener('message', event => {
+    if (event.data !== 'wubl:engine-module') return;
+    event.stopImmediatePropagation();
+    requests++;
+    event.ports[0].postMessage(handoff === 'share' ? module : null);
+  }, true);
   let port = worker;
   if (name === 'runtime-sink-worker') {
     const { port1, port2 } = new MessageChannel();
@@ -55,7 +63,7 @@ async function exchange({ file, name }) {
       send(1);
       send(2);
     });
-    return { received, firstMs, allMs: performance.now() - started };
+    return { received, requests, firstMs, allMs: performance.now() - started };
   } finally {
     if (port !== worker) port.close();
     worker.terminate();
@@ -75,7 +83,7 @@ function verify(name, rows) {
   }
 }
 
-export async function workerStart({ browser, name, dist, host, hold }) {
+export async function workerStart({ browser, name, dist, host, hold, handoff = 'cold' }) {
   const context = await browser.newContext({ proxy: host.proxy, serviceWorkers: 'block' });
   try {
     await host.fence(context);
@@ -88,12 +96,21 @@ export async function workerStart({ browser, name, dist, host, hold }) {
     await context.route(host.url, route => route.fulfill({ contentType: 'text/html', body: '<link rel="icon" href="data:,">' }));
     const page = await context.newPage();
     await page.goto(host.url);
-    const { received, firstMs, allMs } = await page.evaluate(exchange, { name, file: entry(dist, name) });
+    const library = handoff === 'cold' ? null : host.modules.find(m => m.exports.includes('compiledEngine'))?.url;
+    if (handoff !== 'cold') assert.ok(library, 'No shareable engine');
+    const { received, requests, firstMs, allMs } = await page.evaluate(exchange, {
+      name, file: entry(dist, name), library, handoff,
+    });
     verify(name, received);
+    assert.equal(requests, library ? 1 : 0, 'Engine requests from ' + name);
+    if (library) {
+      const downloads = handoff === 'share' ? 1 : 2;
+      assert.equal(host.downloads.get(library), downloads, 'Unexpected engine downloads in ' + name);
+    }
     assert.ok(wasm.length > 0, 'No Wasm request in ' + name);
     assert.ok(firstMs > 0 && firstMs <= allMs);
     assert.deepEqual(host.denied, []);
-    return { name, wasm, firstMs, allMs };
+    return { name, handoff, requests, wasm, firstMs, allMs };
   } finally {
     await context.close();
   }

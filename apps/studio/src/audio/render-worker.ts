@@ -4,6 +4,7 @@ import type { ReadingInput } from '../analysis/render-readings.ts';
 import type { Summary, SummaryInput } from '../analysis/render-summary.ts';
 import { runRenderJob, type RenderJob, type RenderReply } from './render-job.ts';
 import RenderWorker from './render.worker.ts?worker';
+import { engineWorker } from '@wubl/engine/worker';
 
 const waiting = new Set<() => Promise<void>>();
 let busy = false;
@@ -76,7 +77,7 @@ function exchange(w: Worker, signal?: AbortSignal, job?: Dispatch): Promise<Rend
 async function start(signal?: AbortSignal): Promise<Worker | null> {
   if (worker || unavailable) return worker;
   try {
-    worker = new RenderWorker();
+    worker = engineWorker(new RenderWorker({ name: 'wubl-render' }));
     const reply = await exchange(worker, signal);
     if (reply.kind !== 'ready') throw new Error('render worker was not ready');
     return worker;

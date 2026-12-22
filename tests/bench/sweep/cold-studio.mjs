@@ -11,8 +11,8 @@ import { launchBrowser, observeStudio } from '../../e2e/fixtures/static-probe.mj
 import { startupWorkers, workerStart } from '../../e2e/fixtures/worker-exchange.mjs';
 
 const [before, after, out, mode] = process.argv.slice(2);
-assert(before && after && out && (!mode || mode === '--workers'),
-  'Usage: node tests/bench/sweep/cold-studio.mjs BEFORE_DIST AFTER_DIST OUT.jsonl [--workers]');
+assert(before && after && out && (!mode || mode === '--workers' || mode === '--shared-workers'),
+  'Usage: node tests/bench/sweep/cold-studio.mjs BEFORE_DIST AFTER_DIST OUT.jsonl [--workers|--shared-workers]');
 assert(!existsSync(out), 'Use a new output file for every comparison');
 const trials = Number(process.env.TRIALS ?? 3);
 const engines = (process.env.WUBL_ENGINES ?? 'chromium,firefox,webkit').split(',');
@@ -55,10 +55,11 @@ async function trial(engine, number, index) {
   try {
     browser = await launchBrowser(engine);
     row.version = browser.version();
-    if (mode === '--workers') {
+    if (mode) {
+      const handoff = mode === '--shared-workers' && index ? 'share' : 'cold';
       row.workers = [];
       for (const name of startupWorkers) {
-        row.workers.push(await workerStart({ browser, name, dist: directory, host, hold }));
+        row.workers.push(await workerStart({ browser, name, dist: directory, host, hold, handoff }));
       }
       return;
     }
