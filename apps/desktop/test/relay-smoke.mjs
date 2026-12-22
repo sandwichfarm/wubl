@@ -64,17 +64,22 @@ async function localProxy({ url, server, tunnels }) {
 
 async function policy(app, url, proxy) {
   const endpoint = proxy ? '127.0.0.1:' + proxy.address().port : '';
-  const route = await app.evaluate(async ({ BrowserWindow }, { url, endpoint }) => {
-    const { session } = BrowserWindow.getAllWindows()[0].webContents;
+  const [route, assets] = await app.evaluate(async ({ BrowserWindow }, { url, endpoint }) => {
+    const contents = BrowserWindow.getAllWindows()[0].webContents;
+    const { session } = contents;
+    const studio = new URL(contents.getURL());
+    // Let the Studio load its lazy worker and Wasm assets from its own HTTP port.
+    const proxyBypassRules = '<-loopback>;' + studio.host;
     await session.setProxy(endpoint
-      ? { mode: 'fixed_servers', proxyRules: endpoint, proxyBypassRules: '<-loopback>' }
+      ? { mode: 'fixed_servers', proxyRules: endpoint, proxyBypassRules }
       : { mode: 'direct' });
     session.webRequest.onBeforeRequest({ urls: ['ws://*/*', 'wss://*/*'] }, (details, callback) => {
       callback({ cancel: !endpoint || details.url !== url });
     });
-    return session.resolveProxy(url);
+    return Promise.all([session.resolveProxy(url), session.resolveProxy(studio.href)]);
   }, { url, endpoint });
   assert.equal(route, proxy ? 'PROXY ' + endpoint : 'DIRECT');
+  assert.equal(assets, 'DIRECT');
 }
 
 async function signIn(page, relay) {
