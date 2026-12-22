@@ -16,7 +16,7 @@ The [browser coverage run](../../coverage/web-actions.mjs) uses the same [action
 
 ## Results
 
-These runs used Chromium and the packaged desktop app on Apple silicon. The reference was `7023da4` and the candidate application build was `67e3256`. The [full matrix](../../../docs/performance/rust/actions.md) lists the checkpoint numbers for every action. One accepted example counts once per registry row, even when a row lists several gestures. The scope is the behavior exercised in these examples.
+These runs used Chromium and the packaged desktop app on Apple silicon. The reference was `7023da4` and the candidate application build was `31e0465`. The [full matrix](../../../docs/performance/rust/actions.md) lists the checkpoint numbers for every action. One accepted example counts once per registry row, even when a row lists several gestures. The scope is the behavior exercised in these examples.
 
 | Run | Common checkpoints matched | Tool definitions matched | Accepted rows | Person-only rows | Extra refusals on the port |
 | --- | ---: | ---: | ---: | ---: | ---: |

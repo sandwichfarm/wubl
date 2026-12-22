@@ -2,7 +2,7 @@
 
 [Run the comparison](../../../tests/parity/actions/README.md) · [Download both checkpoint traces and four additional refusal cases per host](runs/actions.json.gz).
 
-For the [reference](https://github.com/sandwichfarm/wubl/commit/7023da45137667b2fc06129a4b33eb51a95f6f21) and [Rust build](https://github.com/sandwichfarm/wubl/commit/67e325646432d7c7f0f767dd5d5aa39b1d638df3), all 540 browser checkpoints and all 539 macOS checkpoints matched within their respective platform. Each run also compared its own 67 tool definitions. The WebMCP and desktop MCP catalogues have distinct digests. Both match their own repeat-reference controls.
+For the [reference](https://github.com/sandwichfarm/wubl/commit/7023da45137667b2fc06129a4b33eb51a95f6f21) and [Rust build](https://github.com/sandwichfarm/wubl/commit/31e0465e31a23a8b5e442b1f82d23d9178a39727), all 540 browser checkpoints and all 539 macOS checkpoints matched within their respective platform. Each run also compared its own 67 tool definitions. The WebMCP and desktop MCP catalogues have distinct digests. Both match their own repeat-reference controls.
 
 The step numbers in this table index the browser trace starting at one. Desktop omits step one, the browser audio resume gesture on row 15. Subtract one from every other step number for desktop. Steps 52 and 53 address the respective WebMCP and desktop MCP settings. All other step labels, routes and row numbers coincide. The browser exercised 301 of 303 rows and desktop exercised 300. Rows 184 and 191 require a real ChatGPT sign-in or a physical MIDI attachment.
 
