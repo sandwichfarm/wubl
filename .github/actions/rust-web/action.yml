@@ -1,0 +1,28 @@
+name: Install the Rust web build tools
+description: Use a fixed Rust toolchain, LLVM and the wasm-bindgen version locked by the engine on Linux x64
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        rustup toolchain install 1.99.1 --profile minimal --component rustfmt,clippy --target wasm32-unknown-unknown
+        echo 'RUSTUP_TOOLCHAIN=1.99.1' >> "$GITHUB_ENV"
+        clang --target=wasm32-unknown-unknown -c -x c /dev/null -o "$RUNNER_TEMP/wasm-toolchain.o"
+    - name: Verify the wasm-bindgen release before installing it
+      shell: bash
+      working-directory: ${{ runner.temp }}
+      run: |
+        version=0.2.130
+        archive="wasm-bindgen-$version-x86_64-unknown-linux-musl"
+        curl --fail --location --silent --show-error --retry 4 \
+          "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$version/$archive.tar.gz" -o bindgen.tar.gz
+        echo '9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f  bindgen.tar.gz' | sha256sum -c
+        tar -xzf bindgen.tar.gz "$archive/wasm-bindgen" "$archive/wasm-bindgen-test-runner"
+        echo "$PWD/$archive" >> "$GITHUB_PATH"
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/cache
+          ~/.cargo/registry/index
+          ~/.cargo/git/db
+        key: cargo-web-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock', 'apps/desktop/*/Cargo.lock') }}

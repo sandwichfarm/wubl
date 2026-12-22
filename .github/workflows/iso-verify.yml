@@ -1,0 +1,150 @@
+# Read-only verification. PRs run after desktop packaging, with no release token.
+name: Verify wubl live
+on:
+  workflow_call:
+    inputs:
+      branch_bundle:
+        description: Build from this run's Linux package instead of a release
+        type: boolean
+        required: true
+      release:
+        description: Linux release to use for a release build or a manual backfill
+        type: string
+        default: ''
+    outputs:
+      name:
+        value: ${{ jobs.image.outputs.name }}
+      sha256:
+        value: ${{ jobs.image.outputs.sha256 }}
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      name: ${{ steps.build.outputs.name }}
+      sha256: ${{ steps.build.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 26
+      - name: Check image scripts and bundle verification
+        run: |
+          for f in iso/build.sh iso/make-iso.sh iso/test/persistence.sh iso/flash/wubl-flash iso/rootfs/usr/lib/wubl/session iso/rootfs/usr/lib/wubl/test-report; do bash -n "$f"; done
+          for f in iso/rootfs/usr/lib/wubl/screen.sh iso/rootfs/usr/lib/live/boot/9995-wubl.sh iso/rootfs/etc/initramfs-tools/scripts/init-top/wubl iso/rootfs/usr/lib/wubl/automount; do sh -n "$f"; done
+          node --test --experimental-test-coverage \
+            --test-coverage-include=iso/check-bundle.mjs --test-coverage-include=iso/playback.mjs \
+            --test-coverage-include=apps/desktop/asset-digest.mjs \
+            --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 iso/test/*.test.mjs
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        if: inputs.branch_bundle
+        with:
+          name: wubl-linux-x64-${{ github.sha }}
+          path: ${{ runner.temp }}/linux
+      - id: build
+        name: Build from the verified Linux bundle
+        env:
+          BRANCH_BUNDLE: ${{ inputs.branch_bundle }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          mkdir -p iso/out
+          if [[ "$BRANCH_BUNDLE" == true ]]; then
+            test -z "$RELEASE"
+            node iso/check-bundle.mjs "$RUNNER_TEMP/linux" "$RUNNER_TEMP/unpacked" > iso/out/linux.json
+            iso/build.sh --bundle "$RUNNER_TEMP/unpacked/wubl-linux-x64"
+          else
+            test "$GITHUB_EVENT_NAME" != pull_request
+            iso/build.sh ${RELEASE:+--release "$RELEASE"}
+            version=$(node -p "require('./iso/.stage/bundle/resources/app/package.json').version")
+            archive=$(cut -d' ' -f1 iso/.stage/wubl-linux-x64.tar.gz.sha256)
+            jq -n --arg release "${RELEASE:-v$version}" --arg sha256 "$archive" '{release:$release,sha256:$sha256}' > iso/out/linux.json
+          fi
+          cd iso/out
+          images=(wubl-live-*.iso)
+          test "${#images[@]}" -eq 1
+          image=${images[0]}
+          sha256sum -c "$image.sha256"
+          sha=$(cut -d' ' -f1 "$image.sha256")
+          jq --arg recipe "$GITHUB_SHA" --arg name "$image" --arg sha256 "$sha" \
+            '{recipe:$recipe,image:$name,sha256:$sha256,linux:.}' linux.json > provenance.json
+          cat provenance.json
+          echo "name=$image" >> "$GITHUB_OUTPUT"
+          echo "sha256=$sha" >> "$GITHUB_OUTPUT"
+      - name: Flasher writes and verifies the image
+        env:
+          IMAGE: ${{ steps.build.outputs.name }}
+        run: |
+          iso/flash/wubl-flash "iso/out/$IMAGE" --to "$RUNNER_TEMP/stick.img"
+          cmp "iso/out/$IMAGE" "$RUNNER_TEMP/stick.img"
+      # Not named wubl-*: desktop.yml's attach jobs, in the same run under release.yml, download
+      # every artifact matching wubl-*-<sha>.
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: live-image-${{ github.sha }}
+          path: iso/out/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  boot:
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        firmware: [bios, uefi]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 26
+      - name: QEMU with KVM
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 qemu-utils ovmf e2fsprogs
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: live-image-${{ github.sha }}
+          path: iso/out
+      - name: Boot the checked image offline and record the virtual sound card
+        env:
+          IMAGE: ${{ needs.image.outputs.name }}
+          EXPECTED: ${{ needs.image.outputs.sha256 }}
+          FIRMWARE: ${{ matrix.firmware }}
+        run: |
+          test -r /dev/kvm && test -w /dev/kvm
+          (cd iso/out && echo "$EXPECTED  $IMAGE" | sha256sum -c -)
+          out="test-results/iso/$FIRMWARE"
+          mkdir -p "$out"
+          cp iso/out/provenance.json "$out/"
+          node iso/test/boot.mjs --iso "iso/out/$IMAGE" --accel kvm --offline --firmware "$FIRMWARE" --out "$out"
+          jq -e '.accel == "kvm" and .checks.sound.bytes > 0 and (.checks.sound.peak_dbfs | type == "number")' "$out/result.json"
+          jq '.checks' "$out/result.json"
+      - name: Reopen the WUBLDATA profile on a second boot from the drive
+        if: inputs.branch_bundle && matrix.firmware == 'bios'
+        env:
+          IMAGE: ${{ needs.image.outputs.name }}
+        run: iso/test/persistence.sh "iso/out/$IMAGE" test-results/iso/bios/persistence
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: iso-boot-${{ matrix.firmware }}-${{ github.sha }}
+          path: |
+            test-results/iso/${{ matrix.firmware }}/**/*.png
+            test-results/iso/${{ matrix.firmware }}/**/*.json
+            test-results/iso/${{ matrix.firmware }}/**/*.log
+            test-results/iso/${{ matrix.firmware }}/**/*.wav
+          retention-days: 14

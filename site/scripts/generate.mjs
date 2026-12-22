@@ -34,7 +34,11 @@ const cell = (s) => String(s ?? '').replace(/\|/g, '\\|').replace(/\n+/g, ' ').t
 const code = (s) => '`' + String(s).replace(/`/g, 'ˋ') + '`';
 const fm = (title, description) => `---\ntitle: ${JSON.stringify(title)}\ndescription: ${JSON.stringify(description)}\neditLink: false\ngenerated: true\n---\n\n`;
 
-// The agent tools import the studio's generated module list (gitignored): make it on a fresh checkout.
+// A single-crate build can leave only some of the tool bindings present.
+// CI can reuse the complete set from this run's verified studio artifact.
+if (!process.env.WUBL_STUDIO_FIXTURE_SHA256) {
+  execFileSync(process.execPath, [join(root, 'scripts/build-rust.mjs')], { cwd: root, stdio: 'inherit' });
+}
 if (!existsSync(join(root, 'apps/studio/src/generated/devices.ts'))) execFileSync(process.execPath, [join(root, 'scripts/build-devices.mjs')], { cwd: root, stdio: 'inherit' });
 
 for (const d of ['guide/reference', 'dev/reference', 'dev/public/schemas', '.generated']) rmSync(join(site, d), { recursive: true, force: true });
