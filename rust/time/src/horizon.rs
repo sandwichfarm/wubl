@@ -15,6 +15,8 @@ pub struct RenderLead {
     rate: f64,
     last_miss: f64,
     last_growth: Option<f64>,
+    counters: Vec<f64>,
+    changes: Vec<f64>,
 }
 
 #[cfg_attr(all(feature = "bindings", target_arch = "wasm32"), wasm_bindgen)]
@@ -29,6 +31,8 @@ impl RenderLead {
             rate,
             last_miss: 0.,
             last_growth: None,
+            counters: Vec::new(),
+            changes: Vec::new(),
         }
     }
 
@@ -56,6 +60,36 @@ impl RenderLead {
 
     pub fn skipped(&self, frontier: f64, resumed: f64) -> f64 {
         js_round((resumed - frontier) / self.block).max(0.)
+    }
+
+    /// The planner advances exactly one block per plan. Bound even an
+    /// unexpectedly distant target without a cross-runtime read per block.
+    pub fn dispatches(&self, frontier: f64, target: f64) -> u32 {
+        ((target - frontier) / self.block).ceil().clamp(0., 64.) as u32
+    }
+
+    /// Coalesced meters report cumulative counters. A new mixer can reset a
+    /// ring or change the number of rings. Keep the report even during export.
+    pub fn starvation(&mut self, counters: &[f64]) -> f64 {
+        self.counters.resize(counters.len(), 0.);
+        self.changes.resize(counters.len(), 0.);
+        let mut delta = 0.;
+        for ((last, change), &count) in self
+            .counters
+            .iter_mut()
+            .zip(&mut self.changes)
+            .zip(counters)
+        {
+            *change = (count - *last).max(0.);
+            *last = count;
+            delta += *change;
+        }
+        delta
+    }
+
+    /// Only a report with actual misses needs a snapshot for the UI.
+    pub fn ring_changes(&self) -> Vec<f64> {
+        self.changes.clone()
     }
 
     pub fn defer_decay(&mut self, now: f64) {

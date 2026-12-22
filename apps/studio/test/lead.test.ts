@@ -60,4 +60,6 @@ it('keeps the pressure cooldown measurable across capture changes, stalls and re
   expect(advise(1750)).toBeNull();
   expect(advise(2499)).toBeNull();
   expect(advise(2500)).toBe(50);
+  expect(advise(2750, { horizon:150 })).toBeNull();
+  expect(advise(3000, { horizon:150 })).toBeNull();
 });

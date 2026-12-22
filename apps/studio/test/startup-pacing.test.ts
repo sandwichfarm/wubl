@@ -100,6 +100,16 @@ describe('startup dispatch', () => {
     expect(pump).toHaveBeenCalledWith(4 * block, 9 * block, 6 * block);
   });
 
+  it('abandons the opening wave when the frontier rewinds before the first block', () => {
+    const { start, song, pump } = fixture();
+    song.frontier = 5 * block;
+    start.clock(0, 8 * block);
+    song.frontier = 2 * block;
+    start.clock(block, 8 * block);
+    expect(pump).toHaveBeenLastCalledWith(block, 8 * block, undefined);
+    expect(song.frontier).toBe(8 * block);
+  });
+
   it.each(['stop', 'reset', 'new clock', 'moved frontier'])('drops a queued refill on %s', async mode => {
     const { start, load, song, pump } = fixture();
     start.clock(0, 4 * block);

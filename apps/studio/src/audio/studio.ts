@@ -195,7 +195,6 @@ export class Studio extends ModuleRouter {
   private reportEmit: ReturnType<typeof setTimeout> | null = null;
   /** Metronome on/off: clicks are mixed in the worklet after the master gain while the transport plays. Never in export. */
   metronome = false;
-  private lastStarved: number[] = Array(RINGS).fill(0);
   private lead?: RenderLead;
   private get renderLead() { return this.lead ??= new RenderLead(BLOCK, SAMPLE_RATE); }
   private incWindowStart = 0;
@@ -630,15 +629,13 @@ export class Studio extends ModuleRouter {
   }
 
   private observeStarvation(now: number, starved: number[]) {
-    let delta = 0;
-    for (let i = 0; i < starved.length; i++) delta += Math.max(0, starved[i]! - (this.lastStarved[i] ?? 0));
+    const delta = this.renderLead.starvation(starved);
     const missed = !this.exporting && delta > 0;
     if (missed) {
-      const rings = starved.map((v, i) => Math.max(0, v - (this.lastStarved[i] ?? 0)));
+      const rings = Array.from(this.renderLead.ring_changes());
       this.starveLog.push({ at: now, rings });
       this.xruns += delta;
     }
-    this.lastStarved = starved;
     while (this.starveLog.length && now - this.starveLog[0]!.at > XRUN_WINDOW_MS) this.starveLog.shift();
     const adaptive = !this.audio.native && this.horizonLock === null;
     this.horizonMs = this.renderLead.observe(now, this.audibleFrame, this.horizonMs, missed, adaptive);
@@ -691,8 +688,8 @@ export class Studio extends ModuleRouter {
       this.scheduler.frontier = resumedAt;
       this.audio.send({ t: 'quiet', until: this.scheduler.frontier + BLOCK });
     }
-    let guard = 0;
-    while (this.scheduler.frontier < target && guard++ < 64) {
+    let remaining = this.renderLead.dispatches(this.scheduler.frontier, target);
+    while (remaining-- > 0) {
       const start = performance.now();
       const plan = this.scheduler.next(this.metronome);
       try {

@@ -20,6 +20,22 @@ fn clock_uses_exact_frames_and_honors_the_native_restart() {
     assert_eq!(lead.skipped(base, late), 4.);
     assert_eq!(lead.skipped(late, base), 0.);
     assert_eq!(lead.skipped(base + B / 2., late), 4.);
+    assert_eq!(lead.dispatches(base, base - B), 0);
+    assert_eq!(lead.dispatches(base, base + B), 1);
+    assert_eq!(lead.dispatches(base, base + B + 1.), 2);
+    assert_eq!(lead.dispatches(base, base + 80. * B), 64);
+}
+
+#[test]
+fn meter_deltas_survive_ring_resets_and_device_count_changes() {
+    let mut lead = RenderLead::new(B, RATE);
+    assert_eq!(lead.starvation(&[4., 3., 1.]), 8.);
+    let first = lead.ring_changes();
+    assert_eq!(lead.starvation(&[0., 5.]), 2.);
+    assert_eq!(lead.ring_changes(), vec![0., 2.]);
+    assert_eq!(lead.starvation(&[1., 5., 8.]), 9.);
+    assert_eq!(lead.starvation(&[]), 0.);
+    assert_eq!(first, vec![4., 3., 1.]);
 }
 
 #[test]
@@ -97,6 +113,55 @@ fn live_sidechain_suppresses_growth_without_spending_the_cooldown() {
         policy.update(&low_margin, false, false, true, false, false),
         Some(30.)
     );
+}
+
+#[test]
+fn pressure_and_recovery_boundaries_require_reliable_measurements() {
+    let mut policy = AdaptiveHorizon::new();
+    for now in [0., 250.] {
+        assert_eq!(
+            policy.update(&sample(now, 150.), false, false, true, false, true),
+            None
+        );
+    }
+    let mut pressure = sample(500., 20.);
+    pressure[3] = 0.72;
+    assert_eq!(
+        policy.update(&pressure, false, false, true, false, false),
+        None
+    );
+    pressure[0] += 250.;
+    assert_eq!(
+        policy.update(&pressure, false, false, true, false, false),
+        Some(30.)
+    );
+
+    for (field, value) in [
+        (1, 20.),
+        (2, 81.),
+        (2, BLOCK_MS),
+        (3, 0.5),
+        (4, 25.),
+        (5, 9.),
+        (6, 23.),
+    ] {
+        let mut policy = AdaptiveHorizon::new();
+        let mut invalid = sample(0., 40.);
+        invalid[field] = value;
+        for n in 0..=21 {
+            invalid[0] = n as f64 * 250.;
+            assert_eq!(
+                policy.update(&invalid, false, false, true, false, false),
+                None
+            );
+        }
+    }
+    let mut policy = AdaptiveHorizon::new();
+    for n in 0..=21 {
+        let levels = sample(n as f64 * 250., 30.);
+        let next = policy.update(&levels, false, false, n > 0, false, false);
+        assert_eq!(next, (n == 21).then_some(20.));
+    }
 }
 
 #[test]
