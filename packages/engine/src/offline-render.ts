@@ -36,6 +36,7 @@ export class OfflineRender {
   private readonly cursor: RenderCursor;
   private readonly block: number;
   private readonly pending = new Map<number, ReplyRow>();
+  private readonly gainPair: Float32Array[] = [];
   private expected: ReadonlySet<number> = new Set();
   private mixer?: StemMixer;
   private outputs: Float32Array[] = [];
@@ -89,7 +90,10 @@ export class OfflineRender {
     this.pending.delete(frame);
     this.gains.delete(frame);
     const offset = frame - this.base;
-    this.mixer!.mix_block(row.strip, row.raw, [gains[0].rings, gains[1].rings], this.outputs, offset * 2);
+    // mix_block consumes both references synchronously, so one pair serves every row.
+    this.gainPair[0] = gains[0].rings;
+    this.gainPair[1] = gains[1].rings;
+    this.mixer!.mix_block(row.strip, row.raw, this.gainPair, this.outputs, offset * 2);
     this.cursor.flush(offset / this.block);
   };
 
@@ -110,6 +114,7 @@ export class OfflineRender {
   dispose(): void {
     this.gains.clear();
     this.pending.clear();
+    this.gainPair.length = 0;
     this.outputs = [];
     this.mixer?.free();
     this.cursor.free();

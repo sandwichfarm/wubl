@@ -8,7 +8,7 @@ mod wav;
 mod web;
 
 pub use freeze::{audible_frames, freeze_chain};
-pub use mix::{OfflineTap, StemMixer};
+pub use mix::{OfflineTap, StemGains, StemMixer};
 pub use render::{RenderCursor, incomplete_render, render_base, timeline_start};
 pub use wav::WavEncoder;
 

@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { OfflineTap, StemMixer } from '../src/generated/export.js';
 import { MASTER_RING, RINGS } from '../src/mix.ts';
-import { OfflineRender, renderBase, trimSilence } from '../src/offline-render.ts';
+import { freezeChain, OfflineRender, renderBase, trimSilence } from '../src/offline-render.ts';
 import { encodeWav } from '../src/wav.ts';
 
 const base = renderBase(2 ** 41 + 123);
@@ -67,6 +68,19 @@ describe('offline replies and stem parity', () => {
     expect(outputs.map(pcm => [hash(pcm), hash(encodeWav(pcm, 48000))])).toEqual(fingerprints);
   });
 
+  it('mixes known direct strips even when a compact gain table omits a ring', () => {
+    const mixer = new StemMixer([0, 1], [1, 1], [0.5, 0.25], 1);
+    try {
+      mixer.add_output(null, OfflineTap.Master);
+      const strip = [new Float32Array(1024).fill(0.5), new Float32Array(1024).fill(1)];
+      const result = new Float32Array(1024);
+      mixer.mix_block(strip, strip, [], [result], 0);
+      expect(result.every((v, i) => v === (i % 2 ? 0.125 : 0.25))).toBe(true);
+    } finally {
+      mixer.free();
+    }
+  });
+
   it('retains the first unanswered request even when its entire row is missing', () => {
     const render = new OfflineRender(0, 5000, 1000);
     render.prepare(plan);
@@ -103,6 +117,12 @@ describe('offline replies and stem parity', () => {
     render.dispose();
   });
 
+  it('terminates a cyclic freeze dependency list without repeating a source', () => {
+    const sources = Int32Array.of(2, 0, 3, 2);
+    expect([...freezeChain(sources, 1)]).toEqual([1, 0, 2, 3]);
+    expect([...freezeChain(sources, 3)]).toEqual([3, 2]);
+  });
+
   it('scans across silent chunks without trimming the body or a right-channel release', () => {
     const pcm = new Float32Array(2 * 100000);
     pcm[2 * 30000 + 1] = -0.5;
@@ -111,4 +131,45 @@ describe('offline replies and stem parity', () => {
     pcm.fill(0);
     expect(trimSilence(pcm, 0).length).toBe(512);
   });
+});
+
+it('reads each shared gain snapshot afresh and keeps direct, selected and raw levels separate', () => {
+  const renderer = new OfflineRender(0, 5000, 1000);
+  const selected = new Set([0]);
+  const levels = new Float32Array(RINGS * 2).fill(1);
+  levels.set([0.5, 0.25]);
+  const outputs = [
+    { only: null }, { only: selected }, { only: selected, tap: 'post-fader' },
+    { only: selected, tap: 'post-fx' }, { only: new Set([3]), tap: 'post-fader' },
+  ] as const;
+  renderer.prepare({
+    base, bodyFrames: 1536, tailSeconds: 0, expected: new Set([0, 1]),
+    direct: Uint8Array.of(1, 0), gains: levels, master: 0.5, outs: outputs,
+  });
+
+  const live = levels.slice();
+  const start = { rings: live, sends: new Float32Array() };
+  const strip = new Float32Array(1024).fill(1);
+  const raw = new Float32Array(1024).fill(0.125);
+  for (const [i, pair] of [[0.25, 0.5], [1, 0.75], [1, 0.75]].entries()) {
+    live.set(pair);
+    const end = i === 2 ? { ...start, rings: levels } : start;
+    const frame = base + i * 512;
+    renderer.gains.set(frame, [start, end]);
+    renderer.accept(1, frame, strip);
+    renderer.accept(0, frame, strip, raw);
+  }
+  const [mix, stem, fader, effect, absent] = renderer.finish();
+  renderer.dispose();
+  const expected = (i: number) => {
+    const frame = i >> 1;
+    if (frame < 512) return i % 2 ? 0.5 : 0.25;
+    const fraction = Math.max(0, frame - 1024) / 1024;
+    return (i % 2 ? 0.75 : 1) - fraction;
+  };
+  expect(mix?.every((v, i) => v === (i % 2 ? 0.125 : 0.25))).toBe(true);
+  expect(stem?.every((v, i) => v === expected(i) * 0.5)).toBe(true);
+  expect(fader?.every((v, i) => v === expected(i))).toBe(true);
+  expect(effect?.every(v => v === 0.125)).toBe(true);
+  expect(absent?.every(v => v === 0)).toBe(true);
 });

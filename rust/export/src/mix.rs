@@ -41,7 +41,13 @@ struct Stem {
     tap: OfflineTap,
 }
 
-type Automation<'a> = Option<(&'a [f32], &'a [f32])>;
+/// Strip gains for this block. A missing endpoint holds the current value,
+/// including a newly automated value that differs from the project fader.
+#[derive(Clone, Copy)]
+pub struct StemGains<'a> {
+    pub start: &'a [f32],
+    pub end: Option<&'a [f32]>,
+}
 
 fn pair(gains: &[f32], ring: usize) -> [f64; 2] {
     gains
@@ -54,18 +60,18 @@ fn pair(gains: &[f32], ring: usize) -> [f64; 2] {
 }
 
 impl Stem {
-    fn accumulate(&self, out: &mut [Stereo], source: &Source, gains: &[f32], ramp: Automation) {
+    fn accumulate(&self, out: &mut [Stereo], source: &Source, gains: StemGains<'_>) {
         if self.tap == OfflineTap::PostFx {
             mix_into(out, &source.raw, [1.0; 2]);
-        } else if let Some((from, to)) = ramp {
+        } else if let Some(to) = gains.end {
             mix_ramp(
                 out,
                 &source.strip,
-                pair(from, source.ring),
+                pair(gains.start, source.ring),
                 pair(to, source.ring),
             );
         } else {
-            mix_into(out, &source.strip, pair(gains, source.ring));
+            mix_into(out, &source.strip, pair(gains.start, source.ring));
         }
     }
 }
@@ -80,7 +86,7 @@ pub struct StemMixer {
     gains: Vec<f32>,
     master: f64,
     scratch: Vec<Stereo>,
-    pub(crate) needs_ramps: bool,
+    pub(crate) needs_gains: bool,
 }
 
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
@@ -103,7 +109,7 @@ impl StemMixer {
             gains: gains.to_vec(),
             master,
             scratch: vec![[0.0; 2]; BLOCK],
-            needs_ramps: false,
+            needs_gains: false,
         }
     }
 
@@ -118,7 +124,7 @@ impl StemMixer {
                 }
                 selected.push(index);
                 source.require(tap == OfflineTap::PostFx);
-                self.needs_ramps |= tap != OfflineTap::PostFx;
+                self.needs_gains |= tap != OfflineTap::PostFx;
             } else if self.direct.get(source.ring).is_some_and(|&v| v != 0) {
                 source.require(false);
             }
@@ -135,10 +141,14 @@ impl StemMixer {
     /// output sees identical inputs even when replies arrived out of order.
     pub fn mix(
         &mut self,
-        ramp: Automation,
+        gains: Option<StemGains<'_>>,
         mut load: impl FnMut(usize, bool, &mut [Stereo]),
         mut store: impl FnMut(usize, &[Stereo]),
     ) {
+        let gains = gains.unwrap_or(StemGains {
+            start: &self.gains,
+            end: None,
+        });
         for input in &mut self.sources {
             if !input.strip.is_empty() {
                 load(input.ring, false, &mut input.strip);
@@ -152,7 +162,7 @@ impl StemMixer {
             out.fill([0.0; 2]);
             if let Some(sources) = &stem.sources {
                 for &id in sources {
-                    stem.accumulate(out, &self.sources[id], &self.gains, ramp);
+                    stem.accumulate(out, &self.sources[id], gains);
                 }
             } else {
                 let rings = self.sources.iter().map(Source::direct_signal);
@@ -182,37 +192,42 @@ mod tests {
         let mut gains = [1.0; RINGS * 2];
         gains[0] = 0.5;
         let rings = [2, MASTER_RING as u32, 1, 0, 0, 999];
-        let mut m = StemMixer::new(&rings, &direct, &gains, 0.25);
-        m.add_output(None, Master);
-        m.add_output(Some(vec![0, 1, MASTER_RING as u32]), Master);
-        m.add_output(Some(vec![1]), PostFader);
-        m.add_output(Some(vec![1]), PostFx);
-        m.add_output(Some(vec![]), Master);
-        m.add_output(None, PostFader);
-        assert!(m.needs_ramps);
+        for master in [1.0, 0.25] {
+            let mut m = StemMixer::new(&rings, &direct, &gains, master);
+            m.add_output(None, Master);
+            m.add_output(Some(vec![0, 1, MASTER_RING as u32]), Master);
+            m.add_output(Some(vec![1]), PostFader);
+            m.add_output(Some(vec![1]), PostFx);
+            m.add_output(Some(vec![]), Master);
+            m.add_output(None, PostFader);
+            assert!(m.needs_gains);
 
-        let mut reads = Vec::new();
-        let mut blocks = Vec::new();
-        let mut end = gains;
-        end[2] = 0.;
-        let mut fill = |ring, raw, dst: &mut [Stereo]| {
-            reads.push((ring, raw));
-            let x = if raw { 8. } else { ring as f32 + 1. };
-            dst.fill([x, -x]);
-        };
-        m.mix(Some((&gains, &end)), &mut fill, |_, data| {
-            blocks.push(data.to_vec())
-        });
-        assert_eq!(blocks[0][0], [(73. + 0.5) * 0.25, -74. * 0.25]);
-        assert_eq!(blocks[1][0], [0.625, -0.75]);
-        assert_eq!(blocks[2][BLOCK / 2], [1., -2.]);
-        assert_eq!(blocks[3][0], [8., -8.]);
-        assert_eq!(blocks[4][0], [0., 0.]);
-        assert_eq!(blocks[5][0], [73.5, -74.]);
-        assert_eq!(
-            reads,
-            [(0, false), (1, false), (1, true), (MASTER_RING, false)]
-        );
+            let mut reads = Vec::new();
+            let mut blocks = Vec::new();
+            let mut end = gains;
+            end[2] = 0.;
+            let mut fill = |ring, raw, dst: &mut [Stereo]| {
+                reads.push((ring, raw));
+                let x = if raw { 8. } else { ring as f32 + 1. };
+                dst.fill([x, -x]);
+            };
+            let ramp = StemGains {
+                start: &gains,
+                end: Some(&end),
+            };
+            m.mix(Some(ramp), &mut fill, |_, data| blocks.push(data.to_vec()));
+            let gain = master as f32;
+            assert_eq!(blocks[0][0], [73.5 * gain, -74. * gain]);
+            assert_eq!(blocks[1][0], [2.5 * gain, -3. * gain]);
+            assert_eq!(blocks[2][BLOCK / 2], [1., -2.]);
+            assert_eq!(blocks[3][0], [8., -8.]);
+            assert_eq!(blocks[4][0], [0., 0.]);
+            assert_eq!(blocks[5][0], [73.5, -74.]);
+            assert_eq!(
+                reads,
+                [(0, false), (1, false), (1, true), (MASTER_RING, false)]
+            );
+        }
     }
 
     #[test]
@@ -238,10 +253,32 @@ mod tests {
     }
 
     #[test]
+    fn a_shared_endpoint_holds_the_current_gain_only_for_requested_stems() {
+        let mut m = StemMixer::new(&[0, 1], &[1, 1], &[1.; 4], 0.5);
+        m.add_output(None, Master);
+        m.add_output(Some(vec![0]), Master);
+        m.add_output(Some(vec![1]), PostFader);
+        m.add_output(Some(vec![0]), PostFx);
+        let current = StemGains {
+            start: &[0.25, 0.5, 1., 1.],
+            end: None,
+        };
+        let expected = [[0.75, 0.75], [0.125, 0.25], [0.5; 2], [0.125; 2]];
+        m.mix(
+            Some(current),
+            |ring, raw, data| {
+                let v = if raw { 0.125 } else { [1., 0.5][ring] };
+                data.fill([v; 2]);
+            },
+            |index, out| assert!(out.iter().all(|&pair| pair == expected[index])),
+        );
+    }
+
+    #[test]
     fn a_raw_freeze_reads_no_post_strip_audio() {
         let mut m = StemMixer::new(&[0, 1], &[1; 2], &[0.; 4], 0.);
         m.add_output(Some(vec![1]), PostFx);
-        assert!(!m.needs_ramps);
+        assert!(!m.needs_gains);
         m.mix(
             None,
             |ring, raw, p| {

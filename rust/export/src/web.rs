@@ -1,7 +1,7 @@
 //! Exchange only the complete row's selected Float32 blocks. Pending replies
 //! and the final full-length song stay in their JS-owned backing stores.
-use crate::{StemMixer, WavEncoder};
-use js_sys::{Array, Float32Array, Uint8Array};
+use crate::{StemGains, StemMixer, WavEncoder};
+use js_sys::{Array, Float32Array, Object, Uint8Array};
 use wasm_bindgen::prelude::*;
 use wubl_mixer::RINGS;
 
@@ -17,13 +17,22 @@ impl StemMixer {
     ) {
         let mut start = [0.0; RINGS * 2];
         let mut end = [0.0; RINGS * 2];
-        let ramp = self.needs_ramps.then(|| {
-            gains.get(0).copy_to(&mut start);
-            gains.get(1).copy_to(&mut end);
-            (start.as_slice(), end.as_slice())
+        let levels = self.needs_gains.then(|| {
+            let from = gains.get(0);
+            let to = gains.get(1);
+            // The first automation event can also have shared endpoints.
+            // Read their current value once per row, even across repeats.
+            from.copy_to(&mut start);
+            let end = if Object::is(&from, &to) {
+                None
+            } else {
+                to.copy_to(&mut end);
+                Some(end.as_slice())
+            };
+            StemGains { start: &start, end }
         });
         self.mix(
-            ramp,
+            levels,
             |ring, pre, dst| {
                 let source = if pre { raw } else { strip };
                 source.get(ring as u32).copy_to(dst.as_flattened_mut());

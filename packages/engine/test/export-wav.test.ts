@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { WavEncoder } from '../src/generated/export.js';
 import { encodeWav, wavParts } from '../src/wav.ts';
 
 // Complete byte digests from the original encoder at 7023da4, including RIFF,
@@ -25,6 +26,21 @@ describe('Rust WAV byte parity', () => {
   ] as const)('matches a complete %s file for clipping, metadata and multi-chunk subarrays', (format, special, long) => {
     expect(sha(encodeWav(edge, 48000, format, info))).toBe(special);
     expect(sha(encodeWav(longView(), 44100.75, format, info))).toBe(long);
+  });
+
+  it('omits empty INFO fields added through the streaming encoder before and after a valid field', () => {
+    const encoder = new WavEncoder(false);
+    try {
+      encoder.add_info('ICOP', '');
+      expect(encoder.trailer()).toHaveLength(0);
+      encoder.add_info('ISFT', 'studio');
+      encoder.add_info('INAM', '');
+      const hdr = encoder.header(0, 48000);
+      const list = encoder.trailer();
+      expect(new Uint8Array([...hdr, ...list])).toEqual(encodeWav(new Float32Array(), 48000, 's16', { ISFT: 'studio' }));
+    } finally {
+      encoder.free();
+    }
   });
 
   it('quiets signalling NaNs while preserving their sign and payload', () => {
