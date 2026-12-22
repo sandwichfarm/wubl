@@ -104,12 +104,16 @@ The static checks exercise both deployment roots, disconnected playback, editing
 | Further checks | Instructions |
 | --- | --- |
 | Frozen traces and seeded comparisons | [Engine parity](../tests/parity/engine.md) |
+| Musician controls, agent tools and authorization checks | [Musician and agent replay](../tests/parity/actions/README.md) |
 | Upgrade, downgrade and file exchange on copies of old profiles | [Profile parity](../tests/parity/upgrade.md) |
 | Rust coverage by target | [Native and Wasm instrumentation](../scripts/coverage/rust.md) |
 | Web, Svelte, module, worker, worklet and desktop coverage | Run `pnpm desktop:build` followed by `pnpm coverage:web --desktop --journeys --base=origin/main`. See `test-results/coverage/journeys`. |
+| Additional editing, instrument, account and publishing journeys | Use `--extended-journeys` in place of `--journeys`. See `test-results/coverage/extended`. The report keeps the test-only builds and their source maps separate. |
 | Algorithm timings and regression cases | [Rust engine](performance/rust-kernels.md) and [community queries](performance/rust-community.md) |
 | Audio pressure and deadlines | [Matched performance sweeps](../tests/bench/sweep/README.md) |
 | Native packaging and device checks | [Desktop verification](native/README.md#verification) |
 | Boot, sound and writable data on removable media | [Live image](../iso/README.md) |
 
-Keep coverage runs separate from timed tests. Generated bindings and dependency sources are not handwritten application code. Retain the source inventory, uncovered files, target-specific counts and raw reports so a passing trace cannot be mistaken for full implementation coverage.
+Run the full browser suite and timing tests separately. Both coverage modes exercise the CLI, workers, virtual capture and 50 bundled modules. The extended mode also profiles OP-1 and Prism. The longer Nostr journey includes signer and upload timeouts that can expire under instrumentation. CI runs that journey with the original deadlines and no profiler.
+
+The source inventory covers handwritten application code. Keep the uncovered files, target-specific counts and raw reports alongside the summaries. A passing trace only establishes the behavior it exercises.
