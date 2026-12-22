@@ -269,7 +269,7 @@ const watch = (p) => {
 };
 const settingsFor = (pk) => ({ key: `wubl:nostr:settings:${pk}`, value: JSON.stringify({ version: 1, values: { lookupRelays: [], relays: [relayA.url, relayB.url], allowPrivateHints: true } }) });
 
-const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] });
+const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--mute-audio', '--autoplay-policy=no-user-gesture-required', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'] });
 // e2e-build overrides (read only when the build runs with --mode e2e): pair on local relay A instead of the public
 // pairing relays, and, when given, a short Blossom stall timeout (production: 30 s).
 const pictureGets = [];
@@ -836,6 +836,10 @@ try {
         `${relayA.received.filter(toNak).length} requests to nak, ${relayA.received.filter(fromNak).length} answers`);
       await page.locator('[data-nostr-close]').first().click().catch(() => {});
 
+      // The new key appears before its publishing ledger opens. The previous account had no drafts.
+      // Wait for this account's first plan before editing the preset and counting what it will send.
+      await page.locator('[data-nostr-to-publish]').waitFor({ state: 'attached', timeout: 20000 });
+
       const round = async (label, cutoff, auto) => {
         await ev(([kind, c]) => window.__wublE2E.savePreset({ kind, name: 'NAK', params: { cutoff: c, mix: 0.4 } }), [moduleKind, cutoff]);
         const planned = await ev(() => window.__wublE2E.replan());
@@ -862,14 +866,15 @@ try {
         const cut = relayA.drop(isNak);
         await sleep(3000);
         if (!auto) await page.locator('[data-nostr-remote-resend]').click();
-        const signedByNak = () => relayA.events.filter((e) => e.pubkey === pk && e.kind === kinds.preset && e.created_at >= t0 && verifyEvent(e));
+        const signedByNak = () => relayA.events.filter((e) => e.pubkey === pk && e.kind === kinds.preset && e.created_at >= t0 && verifyEvent(e)
+          && parseEvent(e).data.preset?.params.cutoff === cutoff);
         for (let i = 0; i < (auto ? 200 : 120) && !signedByNak().length; i++) await sleep(200);
         const cleared = await until(page, () => !document.querySelector('[data-nostr-to-publish]') || document.querySelector('[data-nostr-to-publish]').getAttribute('data-nostr-to-publish') === '0', null, 30000);
         const nakSigns = () => (log.join('').match(/"method": "sign_event"/g) ?? []).length;
         const reqs = relayA.received.filter(toNak).length - reqBase, answers = relayA.received.filter(fromNak).length - ansBase;
         const ev2 = signedByNak()[0];
         check(`nak ${label}: the resent sign_event reaches nak over a new connection, nak signs it and the preset is published under nak's pubkey`,
-          planned >= 1 && cut >= 1 && reqs >= 2 && answers >= 1 && !!ev2 && cleared,
+          planned >= 1 && cut >= 1 && relayA.connections > connsBefore && reqs >= 2 && answers >= 1 && !!ev2 && cleared,
           `planned ${planned}; cut ${cut} studio sockets (nak's kept); reconnects ${relayA.connections - connsBefore}; studio→nak 24133 ${reqs} (1 swallowed); sign_event seen by nak ${nakSigns() - signsBase}; nak→studio 24133 ${answers}; preset ${ev2 ? `${ev2.id.slice(0, 8)} by ${ev2.pubkey.slice(0, 8)}… = nak ${ev2.pubkey === pk}` : 'not on A'}; cleared ${cleared}`);
         relayA.swallow = null;
         if (auto) await ev(() => localStorage.removeItem('wubl:e2e:auto-resend-s'));
