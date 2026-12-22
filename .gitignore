@@ -14,3 +14,10 @@ apps/desktop/audio/target/
 .napplet/publish/
 .release/
 bench-results/
+
+# Local Rust builds and generated WebAssembly bindings
+rust/target/
+packages/engine/src/generated/
+packages/host/src/generated/
+packages/worklet/src/generated/
+packages/nostr/src/generated/

@@ -1,4 +1,5 @@
-import { TICKS_PER_STEP, frameAt, type TempoSegment } from './time.ts';
+import { TempoTimeline } from './generated/time.js';
+import { frameAt } from './time.ts';
 
 /**
  * A tempo point on the timeline, in song ticks. Without `ramp` it is a jump:
@@ -15,56 +16,103 @@ export interface TempoStep { readonly tick: number; readonly bpm: number }
 export const MIN_BPM = 20;
 export const MAX_BPM = 300;
 
-const clampBpm = (b: number) => Math.min(MAX_BPM, Math.max(MIN_BPM, b));
-const round2 = (v: number) => Math.round(v * 100) / 100;
+interface Compiled { timeline: TempoTimeline; pairs: Float64Array; boundary: number }
+interface Source { base: number; triples: Float64Array; result: Compiled }
+const sources = new WeakMap<readonly TempoPoint[], Source>();
+const compiled = new WeakMap<readonly TempoStep[], Compiled>();
 
-/** Compile tempo points into sorted steps (ramps expanded to 1/16 steps). `base` is the tempo before the first point. */
-export function compileTempo(points: readonly TempoPoint[], base: number): TempoStep[] {
-  const pts = [...points].sort((a, b) => a.tick - b.tick);
-  const out: TempoStep[] = [];
-  for (let i = 0; i < pts.length; i++) {
-    const p = pts[i]!;
-    const to = clampBpm(p.bpm);
-    const limit = pts[i + 1]?.tick ?? Infinity;
-    if (!p.ramp || p.ramp <= 0) { out.push({ tick: p.tick, bpm: to }); continue; }
-    const from = tempoAt(out, base, p.tick - 1);
-    const n = Math.ceil(p.ramp / TICKS_PER_STEP);
-    for (let k = 0; k < n; k++) {
-      const tick = p.tick + k * TICKS_PER_STEP;
-      if (tick >= limit) break;
-      out.push({ tick, bpm: clampBpm(round2(from + ((to - from) * (k + 1)) / n)) });
-    }
+function samePoints(points: readonly TempoPoint[], triples: Float64Array): boolean {
+  if (points.length * 3 !== triples.length) return false;
+  let i = 0;
+  for (const point of points) {
+    if (!Object.is(triples[i++], point.tick) || triples[i++] !== point.bpm || triples[i++] !== (point.ramp ?? 0)) return false;
   }
-  return out;
+  return true;
+}
+
+// Frozen tracks can ask for the same map once per block. Reuse its expanded ramps.
+function prepare(points: readonly TempoPoint[], base: number): Compiled {
+  const saved = sources.get(points);
+  if (saved && saved.base === base && samePoints(points, saved.triples)) return saved.result;
+  const triples = new Float64Array(points.length * 3);
+  let i = 0;
+  for (const point of points) {
+    triples[i++] = point.tick;
+    triples[i++] = point.bpm;
+    triples[i++] = point.ramp ?? 0;
+  }
+  const timeline = new TempoTimeline(triples, base);
+  const result = { timeline, pairs: timeline.steps(), boundary: 0 };
+  sources.set(points, { base, triples, result });
+  return result;
+}
+
+/** Expand ramps once and preserve the public API's independent arrays and step objects. */
+export function compileTempo(points: readonly TempoPoint[], base: number): TempoStep[] {
+  if (!points.length) return [];
+  const result = prepare(points, base);
+  const { pairs } = result;
+  const steps = new Array<TempoStep>(pairs.length / 2);
+  for (let k = 0; k < steps.length; k++) steps[k] = { tick: pairs[2 * k]!, bpm: pairs[2 * k + 1]! };
+  compiled.set(steps, result);
+  return steps;
+}
+
+/** The package also accepts manually assembled and edited arrays. */
+function syncSteps(steps: readonly TempoStep[]): TempoTimeline {
+  const pairs = new Float64Array(steps.length * 2);
+  let i = 0;
+  for (const step of steps) {
+    pairs[i++] = step.tick;
+    pairs[i++] = step.bpm;
+  }
+  const timeline = TempoTimeline.from_steps(pairs);
+  compiled.set(steps, { timeline, pairs, boundary: 0 });
+  return timeline;
+}
+
+// A caller can edit the sorted array. Validate the neighbours of a cached boundary.
+function contains(steps: readonly TempoStep[], i: number, tick: number): boolean {
+  return (!i || steps[i - 1]!.tick <= tick) && (i === steps.length || steps[i]!.tick > tick);
+}
+
+function after(steps: readonly TempoStep[], tick: number): number {
+  if (!steps.length) return 0;
+  const saved = compiled.get(steps);
+  if (saved && saved.pairs.length === steps.length * 2) {
+    if (contains(steps, saved.boundary, tick)) return saved.boundary;
+    saved.boundary = saved.timeline.after(tick);
+    if (contains(steps, saved.boundary, tick)) return saved.boundary;
+  }
+  return syncSteps(steps).after(tick);
 }
 
 /** The tempo at song tick `songTick`: the last step at or before it, else `base`. */
 export function tempoAt(steps: readonly TempoStep[], base: number, songTick: number): number {
-  let lo = 0;
-  let hi = steps.length;
-  while (lo < hi) { const m = (lo + hi) >> 1; if (steps[m]!.tick <= songTick) lo = m + 1; else hi = m; }
-  return lo > 0 ? steps[lo - 1]!.bpm : base;
+  const i = after(steps, songTick);
+  return i ? steps[i - 1]!.bpm : base;
 }
 
 /** The first step tick after `songTick`, else Infinity. */
 export function nextTempoStep(steps: readonly TempoStep[], songTick: number): number {
-  let lo = 0;
-  let hi = steps.length;
-  while (lo < hi) { const m = (lo + hi) >> 1; if (steps[m]!.tick <= songTick) lo = m + 1; else hi = m; }
-  return lo < steps.length ? steps[lo]!.tick : Infinity;
+  return steps[after(steps, songTick)]?.tick ?? Infinity;
 }
 
-/**
- * The frame at which song tick `endTick` sounds when the song plays from tick 0
- * at frame `frame0` through the tempo map, switching segments exactly as the
- * scheduler does (so export lengths match playback).
- */
-export function songFrame(steps: readonly TempoStep[], base: number, endTick: number, sampleRate: number, frame0: number): number {
-  let seg: TempoSegment = { tick0: 0, frame0, bpm: base };
-  for (const st of steps) {
-    if (st.tick >= endTick) break;
-    if (st.bpm === seg.bpm) continue;
-    seg = { tick0: st.tick, frame0: frameAt(seg, st.tick, sampleRate), bpm: st.bpm };
+function unchanged(steps: readonly TempoStep[], pairs: Float64Array, end: number): boolean {
+  if (steps.length * 2 !== pairs.length) return false;
+  let i = 0;
+  for (const step of steps) {
+    if (pairs[i++] !== step.tick) return false;
+    if (step.tick >= end) break;
+    if (pairs[i++] !== step.bpm) return false;
   }
-  return frameAt(seg, endTick, sampleRate);
+  return true;
+}
+
+/** Render from tick 0 through the tempo map using the same rounding as playback. */
+export function songFrame(steps: readonly TempoStep[], base: number, endTick: number, sampleRate: number, frame0: number): number {
+  if (!steps.length) return frameAt({ tick0: 0, frame0, bpm: base }, endTick, sampleRate);
+  const saved = compiled.get(steps);
+  const timeline = saved && unchanged(steps, saved.pairs, endTick) ? saved.timeline : syncSteps(steps);
+  return timeline.frame(base, endTick, sampleRate, frame0);
 }

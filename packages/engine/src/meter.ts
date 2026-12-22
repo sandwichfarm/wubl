@@ -1,4 +1,4 @@
-import { PPQ } from './time.ts';
+import { MeterGrid, default_group, meter_bar, meter_beat, normalize_meter, valid_meter } from './generated/time.js';
 
 export const METER_UNITS = [2, 4, 8, 16, 32] as const;
 export type MeterUnit = (typeof METER_UNITS)[number];
@@ -14,87 +14,77 @@ export interface Meter {
 export interface MeterPoint extends Meter { readonly bar: number }
 const common: MeterPoint = { bar: 1, beats: 4, unit: 4 };
 
+// Preserve invalid JSON fields as NaN. Typed array conversion would accept e.g. "4" as a number.
+const field = (value: unknown) => typeof value === 'number' ? value : NaN;
+
+function meterData(points: readonly MeterPoint[] | undefined): number[] {
+  const data: number[] = [];
+  if (!Array.isArray(points)) return data;
+  for (const point of points) {
+    data.push(field(point?.bar), field(point?.beats), field(point?.unit));
+    const groups = point?.groups;
+    if (groups === undefined) data.push(-1);
+    else if (!Array.isArray(groups) || groups.length > 32) data.push(0);
+    else {
+      data.push(groups.length);
+      for (const n of groups) data.push(field(n));
+    }
+  }
+  return data;
+}
+
 export function validMeter(p: MeterPoint): boolean {
-  return !!p && Number.isInteger(p.bar) && p.bar >= 1 && p.bar <= 10_000
-    && Number.isInteger(p.beats) && p.beats >= 1 && p.beats <= 32 && METER_UNITS.includes(p.unit)
-    && (p.groups === undefined || (Array.isArray(p.groups) && p.groups.length <= p.beats
-      && p.groups.every(n => Number.isInteger(n) && n > 0) && p.groups.reduce((a, b) => a + b, 0) === p.beats));
+  const groups = p?.groups;
+  if (groups !== undefined && (!Array.isArray(groups) || groups.length > 32)) return false;
+  return valid_meter(field(p?.bar), field(p?.beats), field(p?.unit), groups?.map(field));
 }
 
 export function normalizeMeter(points: readonly MeterPoint[] | undefined): MeterPoint[] {
-  return [...new Map((Array.isArray(points) ? points : []).filter(validMeter).map(p => [p.bar, p])).values()]
-    .sort((a, b) => a.bar - b.bar);
+  if (!points?.length) return [];
+  return Array.from(normalize_meter(meterData(points)), i => points[i]!);
 }
 
-export const meterBeat = (m: Meter): number => PPQ * 4 / m.unit;
-export const meterBar = (m: Meter): number => m.beats * meterBeat(m);
+export const meterBeat = (m: Meter): number => meter_beat(m.unit);
+export const meterBar = (m: Meter): number => meter_bar(m.beats, m.unit);
 export function meterGroups(m: Meter): readonly number[] {
   if (m.groups?.length) return m.groups;
-  const pulse = m.unit >= 8 && m.beats >= 6 && m.beats % 3 === 0 ? 3 : 1;
+  const pulse = default_group(m.beats, m.unit);
   return Array.from({ length: m.beats / pulse }, () => pulse);
 }
 
 export class MeterMap {
   readonly segments: readonly (MeterPoint & { tick: number })[];
+  readonly #grid: MeterGrid;
 
   constructor(points?: readonly MeterPoint[]) {
-    const changes = normalizeMeter(points);
-    if (changes[0]?.bar !== 1) changes.unshift(common);
-    let tick = 0;
-    this.segments = changes.map((point, i) => {
-      const prev = changes[i - 1];
-      if (prev) tick += (point.bar - prev.bar) * meterBar(prev);
-      return { ...point, tick };
-    });
-  }
-
-  private at(value: number, coordinate: 'bar' | 'tick') {
-    let lo = 0, hi = this.segments.length;
-    while (lo + 1 < hi) {
-      const mid = (lo + hi) >>> 1;
-      if (this.segments[mid]![coordinate] <= value) lo = mid;
-      else hi = mid;
+    this.#grid = new MeterGrid(meterData(points));
+    const anchors = this.#grid.anchors();
+    const segments = [];
+    for (let i = 0; i < anchors.length; i += 2) {
+      const index = anchors[i]!;
+      const point = index < 0 ? common : points![index]!;
+      segments.push({ ...point, tick: anchors[i + 1]! });
     }
-    return this.segments[lo]!;
+    this.segments = segments;
   }
 
-  tick(bar: number): number {
-    const m = this.at(bar, 'bar');
-    return Math.max(0, Math.round(m.tick + (bar - m.bar) * meterBar(m)));
-  }
-
-  bar(tick: number): number {
-    const m = this.at(tick, 'tick');
-    return m.bar + (Math.max(0, tick) - m.tick) / meterBar(m);
-  }
-
-  position(tick: number): string {
-    const bar = Math.floor(this.bar(tick));
-    const step = meterBeat(this.meter(tick));
-    const inside = Math.max(0, tick - this.tick(bar));
-    return `${String(bar).padStart(3, '0')}.${Math.floor(inside / step) + 1}.${Math.floor(inside % step / (PPQ / 4)) + 1}`;
-  }
-
-  meter(tick: number): Meter { return this.at(tick, 'tick'); }
-  floor(tick: number): number { return this.tick(Math.floor(this.bar(tick))); }
-  snap(tick: number, beat = false): number {
-    if (!beat) return this.tick(Math.round(this.bar(tick)));
-    const from = this.floor(tick);
-    const step = meterBeat(this.meter(tick));
-    return from + Math.round((tick - from) / step) * step;
-  }
+  tick(bar: number): number { return this.#grid.tick(bar); }
+  bar(tick: number): number { return this.#grid.bar(tick); }
+  position(tick: number): string { return this.#grid.position(tick); }
+  meter(tick: number): Meter { return this.segments[this.#grid.index_at(tick)]!; }
+  floor(tick: number): number { return this.#grid.floor(tick); }
+  snap(tick: number, beat = false): number { return this.#grid.snap(tick, beat); }
 
   /** Pulse positions in a half-open tick interval, with the downbeats marked. */
   *pulses(from: number, to: number): Generator<{ tick: number; accent: boolean }> {
-    let bar = Math.floor(this.bar(from));
-    for (let start = this.tick(bar); start < to; start = this.tick(++bar)) {
-      const m = this.meter(start);
-      const step = meterBeat(m);
-      let tick = start;
-      for (const group of meterGroups(m)) {
-        if (tick >= from && tick < to) yield { tick, accent: tick === start };
-        tick += group * step;
+    const limit = 128;
+    while (from < to) {
+      const chunk = this.#grid.pulses(from, to, limit);
+      for (let i = 0; i < chunk.length; i += 2) {
+        yield { tick: chunk[i]!, accent: chunk[i + 1] === 1 };
       }
+      if (chunk.length < limit * 2) return;
+      from = chunk[chunk.length - 2]! + 1;
     }
   }
 }
