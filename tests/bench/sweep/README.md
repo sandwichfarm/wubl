@@ -31,6 +31,10 @@ For browser-only tests use `pnpm build` in each tree. Chromium is muted. The pac
 
 Native meter reports can be coalesced. The unmodified baseline exposes the largest callback time within each delivered window. A short overrun between deliveries can therefore go unnoticed. The [telemetry patch](native-counters-9442e80.patch) counts every callback that takes longer than its own frame count divided by the actual device rate. The harness compares that cumulative count at startup, steady playback and drain. After the 250 ms drain it saves the last mixer frame and waits up to one second for a meter from a later callback. The result includes both frames in `nativeTiming.drain.boundary`. A timeout makes the evidence incomplete. A positive overrun disqualifies the corresponding phase even if the simulator catches up and every PCM block arrived. Reports from older helpers without the counter can demonstrate misses, but they cannot establish glitch-free playback. Use the same patch only on the indicated baseline. The new helper already includes it.
 
+## Playing and queued clips
+
+Run `node --expose-gc tests/bench/sweep/track-status.mjs /path/to/reference .` after building both worktrees. It compares all status fields across active and stopped tracks and checks one Wasm read per request in an untimed run. Each JSON line records the microseconds to poll all tracks once, averaged over `FRAMES` refreshes (default 16,000). Nine trials per track count alternate which arm runs first. This measures the scheduler API in Node. Browser rendering and hardware feedback are outside the timed loop.
+
 ## Cold browser startup
 
 The [startup probe](cold-studio.mjs) launches a fresh browser for each arm, serves a single static directory under `/app/` and rejects other traffic. It records the distribution digest, browser version, request counts and Wasm request order. Each trial waits for the studio's audio context, then sends one key press and waits for 16 streaming modules and an advancing frame counter on muted Web Audio.

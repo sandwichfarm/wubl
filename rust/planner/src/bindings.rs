@@ -80,8 +80,11 @@ impl Planner {
         })
     }
 
-    pub fn heard(&self, track: usize, frame: f64) -> Vec<f64> {
-        self.track_at(track, frame).pack()
+    // A monitor polls each track every animation frame. Keep one five-word result
+    // per scheduler, which the reader snapshots before the next poll.
+    pub fn heard(&mut self, track: usize, frame: f64) -> usize {
+        self.status = self.track_at(track, frame).pack();
+        self.status.as_ptr() as usize / size_of::<f64>()
     }
 
     pub fn position(&self, frame: f64) -> Vec<f64> {
@@ -104,9 +107,9 @@ impl Planner {
 }
 
 impl crate::Heard {
-    fn pack(self) -> Vec<f64> {
+    fn pack(self) -> [f64; 5] {
         let index = |slot: Option<usize>| slot.map_or(-1., |i| i as f64);
-        vec![
+        [
             index(self.slot),
             self.start,
             self.queued.map_or(-2., index),

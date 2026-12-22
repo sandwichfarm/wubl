@@ -129,6 +129,27 @@ describe('resident scheduler', () => {
 });
 
 describe('planner host boundaries', () => {
+  it('snapshots status across tracks, schedulers and growth of the shared Wasm memory', () => {
+    const active = new Scheduler(score(), 48000, 512);
+    const idle = new Scheduler(score(), 48000, 512);
+    active.launch(0, 0);
+    active.next();
+    const heard = active.trackAt(0, 0);
+    const expected = { slot: 0, startTick: 0, queued: undefined, source: 'session', back: false };
+    expect(heard).toStrictEqual(expected);
+    expect(active.trackAt(1, 0).slot).toBeNull();
+    plannerMemory().grow(1);
+    expect(idle.trackAt(0, 0).slot).toBeNull();
+    const refreshed = active.trackAt(0, 0);
+    expect(refreshed).toStrictEqual(expected);
+    expect(refreshed).not.toBe(heard);
+    active.launch(0, null);
+    active.next();
+    expect(active.trackAt(0, 512)).toMatchObject({ slot: 0, queued: null });
+    expect(active.trackAt(0, 1024).slot).toBeNull();
+    expect(heard).toStrictEqual(expected);
+  });
+
   it('rejects unknown event tags before dispatching an incompatible record', () => {
     const reader = new PlanReader([]);
     const memory = plannerMemory();

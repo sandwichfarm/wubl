@@ -52,9 +52,23 @@ export class PlanReader {
     }
   }
 
-  read(start: number, p: Project): BlockPlan {
+  private data(): Float64Array {
     if (this.view.buffer !== memory.buffer) this.view = new Float64Array(memory.buffer);
-    const view = this.view;
+    return this.view;
+  }
+
+  heard(at: number) {
+    const data = this.data();
+    const slot = data[at]!, queued = data[at + 2]!;
+    return {
+      slot: slot < 0 ? null : slot, startTick: data[at + 1]!,
+      queued: queued === -2 ? undefined : queued === -1 ? null : queued,
+      source: data[at + 3] ? 'timeline' as const : 'session' as const, back: !!data[at + 4],
+    };
+  }
+
+  read(start: number, p: Project): BlockPlan {
+    const view = this.data();
     const t0 = view[start]!, frames = view[start + 1]!, bpm = view[start + 2]!, playing = !!view[start + 3];
     this.checkHold = view[start + 3] === 2;
     const tracks = view[start + 4]!, channels = view[start + 5]!, pulses = view[start + 6]!, anchors = view[start + 7]!;

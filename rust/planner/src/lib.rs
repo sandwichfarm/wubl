@@ -52,6 +52,8 @@ pub struct Planner {
     automation: Automation,
     block: Block,
     packed: Vec<f64>,
+    #[cfg(target_arch = "wasm32")]
+    status: [f64; 5],
     hits: Vec<timeline::Hit>,
 }
 
@@ -71,6 +73,8 @@ impl Planner {
             automation: Automation::default(),
             block: Block::default(),
             packed: Vec::with_capacity(256),
+            #[cfg(target_arch = "wasm32")]
+            status: [0.; 5],
             hits: Vec::new(),
         }
     }

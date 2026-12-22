@@ -211,12 +211,7 @@ export class Scheduler {
   }
 
   trackAt(track: number, frame: number): { slot: number | null; startTick: number; queued: number | null | undefined; source: Source; back: boolean } {
-    const h = this.planner.heard(track, frame);
-    return {
-      slot: h[0]! < 0 ? null : h[0]!, startTick: h[1]!,
-      queued: h[2] === -2 ? undefined : h[2] === -1 ? null : h[2]!,
-      source: h[3] ? 'timeline' : 'session', back: !!h[4],
-    };
+    return this.reader.heard(this.planner.heard(track, frame));
   }
 }
 
