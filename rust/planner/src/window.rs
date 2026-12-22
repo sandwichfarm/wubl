@@ -1,0 +1,346 @@
+//! Split the block at tempo and exact scene boundaries. Within each piece
+//! tracks decide whether to read their timeline lane or a launched slot.
+
+use crate::automation::Interval;
+use crate::clock::{Piece, Song};
+use crate::notes::{Release, Voices};
+use crate::timeline::{self, Output};
+use crate::torus::{self, Timing, TorusWindow};
+use crate::track::{Open, Pending, Playing, TrackState};
+use crate::{Base, Block, Event, Payload, Planner, Take};
+use std::ops::Range;
+use wubl_time::{MAX_BPM, MIN_BPM, frame_at, next_tempo_step, tempo_at};
+
+impl Planner {
+    /// The returned plan is valid until the next mutation of this scheduler.
+    pub fn plan(&mut self, beats: bool, hold: bool, base: Base<'_>) -> &Block {
+        let start = self.frontier();
+        let end = start + self.clock.frames;
+        self.tracks.resize(self.score.tracks.len());
+        self.block
+            .begin(start, self.clock.frames, self.tracks.len());
+        self.automation.begin(start, &mut self.block.params);
+        if self.panic_pending {
+            self.flush_panic(base);
+        }
+        if self.playing() {
+            self.advance(end, beats, base);
+        }
+        for i in 0..self.tracks.len() {
+            let state = &mut self.tracks[i];
+            state.finish(&self.score.tracks[i], &self.clock, &mut self.block.notes[i]);
+        }
+        self.block.params.sort();
+        self.clock.frontier = end;
+        self.block.playing = self.playing();
+        self.block.bpm = self.bpm();
+        let consult = self.groove_only()
+            && self.scenes.pending.is_empty()
+            && self.scenes.next().is_infinite();
+        self.block.check_hold = consult && hold;
+        if consult && !hold {
+            self.stop_if_idle(base);
+        }
+        let sounding = self.block.playing && !self.block.song.is_empty();
+        self.block
+            .timeline
+            .extend(self.tracks.iter().map(|s| sounding && s.timeline));
+        &self.block
+    }
+
+    /// Called only at a Groove boundary where no scene is pending. A host
+    /// recorder can release its hold after inspecting the advanced frontier.
+    pub(crate) fn stop_if_idle(&mut self, base: Base<'_>) {
+        if self
+            .tracks
+            .iter()
+            .all(|s| s.playing.is_none() && s.queued.and_then(|q| q.slot).is_none())
+        {
+            self.stop(base);
+        }
+    }
+
+    fn flush_panic(&mut self, base: Base<'_>) {
+        self.panic_pending = false;
+        let time = Timing {
+            segment: self.clock.segment,
+            rate: self.clock.rate,
+            swing: self.score.swing,
+        };
+        for i in 0..self.tracks.len() {
+            let state = &mut self.tracks[i];
+            let out = &mut self.block.notes[i];
+            out.push(Event::new(self.clock.frontier, Payload::Panic));
+            let voices = Voices {
+                track: &self.score.tracks[i],
+                automation: &self.automation,
+                time: &time,
+                base,
+                bpm: self.score.bpm,
+            };
+            voices.release(&mut state.held, Release::Panic(self.clock.frontier), out);
+        }
+    }
+
+    fn advance(&mut self, end: f64, beats: bool, base: Base<'_>) {
+        let steps = !self.score.steps.is_empty();
+        let mut from = self.clock.first(self.frontier());
+        loop {
+            self.scenes.apply_exact(&self.score, &mut self.tracks, from);
+            if steps {
+                self.clock.follow_loop(&self.score, from);
+                let desired = self.tempo_for(from);
+                if desired != self.bpm() {
+                    self.clock.switch(from, desired);
+                }
+            }
+            let to = self.clock.first(end);
+            let mut next = self.scenes.next();
+            if steps {
+                next = next.min(self.split_at(from, to));
+            }
+            self.window(from..to.min(next), beats, base);
+            if next >= to {
+                break;
+            }
+            from = next;
+        }
+    }
+
+    fn tempo_for(&self, tick: f64) -> f64 {
+        let bpm = self.score.bpm;
+        let timeline = tick >= self.clock.song_from
+            && self.tracks.iter().any(|s| {
+                s.queued
+                    .filter(|q| q.at <= tick)
+                    .map_or(s.timeline, |q| q.timeline)
+            });
+        if !timeline {
+            return bpm.clamp(MIN_BPM, MAX_BPM);
+        }
+        let song = self
+            .clock
+            .seek
+            .filter(|s| s.at <= tick)
+            .map_or_else(|| self.song_at(tick), |s| s.song);
+        tempo_at(&self.score.steps, bpm, song).clamp(MIN_BPM, MAX_BPM)
+    }
+
+    fn split_at(&mut self, from: f64, to: f64) -> f64 {
+        let mut next = f64::INFINITY;
+        let mut consider = |tick| {
+            if tick > from && tick < to && tick < next {
+                next = tick;
+            }
+        };
+        for piece in self.clock.map.pieces(from, to) {
+            consider(piece.from);
+            let step = next_tempo_step(&self.score.steps, piece.song);
+            if step < piece.end() {
+                consider(piece.from + step - piece.song);
+            }
+        }
+        if let Some(seek) = self.clock.seek {
+            consider(seek.at);
+        }
+        for state in self.tracks.iter() {
+            if let Some(q) = state.queued {
+                consider(q.at);
+            }
+        }
+        if let Some(due) = self.scenes.due(&self.score, &self.clock) {
+            consider(due);
+        }
+        next
+    }
+
+    fn window(&mut self, range: Range<f64>, beats: bool, base: Base<'_>) {
+        let from = range.start;
+        let to = range.end;
+        self.clock.follow_loop(&self.score, from);
+        let seek = self.clock.apply_seek(&self.score, from, to);
+        self.scenes
+            .follow(&self.score, &self.clock, &mut self.tracks, range.clone());
+        self.scenes.land(
+            from,
+            to,
+            &self.clock,
+            self.recording.then_some(&mut self.marks),
+        );
+        let time = Timing {
+            segment: self.clock.segment,
+            rate: self.clock.rate,
+            swing: self.score.swing,
+        };
+        for i in 0..self.tracks.len() {
+            let state = &mut self.tracks[i];
+            let voices = Voices {
+                track: &self.score.tracks[i],
+                automation: &self.automation,
+                time: &time,
+                base,
+                bpm: self.score.bpm,
+            };
+            let output = Output {
+                events: &mut self.block.notes[i],
+                hits: &mut self.hits,
+            };
+            TrackWindow {
+                i,
+                state,
+                voices,
+                output,
+                song: &mut self.clock.map,
+                song_from: self.clock.song_from,
+                recording: self.recording,
+                takes: &mut self.takes,
+            }
+            .render(range.clone(), seek);
+        }
+        if to > self.clock.song_from {
+            let pieces = self.clock.map.pieces(from.max(self.clock.song_from), to);
+            for p in pieces {
+                self.block
+                    .song
+                    .push((frame_at(time.segment, p.from, time.rate), p.song));
+            }
+            let interval = Interval {
+                pieces,
+                tracks: &self.tracks,
+                segment: time.segment,
+                rate: time.rate,
+            };
+            self.automation.render(interval, &mut self.block.params);
+        }
+        if beats {
+            self.pulses(range, time);
+        }
+    }
+
+    fn pulses(&mut self, range: Range<f64>, time: Timing) {
+        let from = range.start;
+        let to = range.end;
+        let groove = [Piece {
+            from,
+            to,
+            song: from,
+            cap: f64::INFINITY,
+        }];
+        let windows = if self.groove_only() {
+            &groove[..]
+        } else {
+            self.clock.map.pieces(from, to)
+        };
+        for p in windows {
+            for (tick, accent) in self.score.meter.pulses(p.song, p.song + p.to - p.from) {
+                let frame = frame_at(time.segment, p.from + tick - p.song, time.rate);
+                self.block.beats.push((frame, accent));
+            }
+        }
+    }
+}
+
+struct TrackWindow<'a> {
+    i: usize,
+    state: &'a mut TrackState,
+    voices: Voices<'a>,
+    output: Output<'a>,
+    song: &'a mut Song,
+    song_from: f64,
+    recording: bool,
+    takes: &'a mut Vec<Take>,
+}
+
+impl TrackWindow<'_> {
+    fn render(&mut self, range: Range<f64>, seek: Option<f64>) {
+        let mut cursor = range.start;
+        if let Some(at) = seek
+            && self.state.timeline
+            && self.state.queued.is_none_or(|q| q.at > at)
+        {
+            self.until(cursor, at);
+            cursor = at;
+        }
+        if let Some(q) = self.state.queued.filter(|q| q.at < range.end) {
+            let at = cursor.max(q.at);
+            self.until(cursor, at);
+            self.launch(q, at);
+            cursor = at;
+        }
+        if self.state.timeline {
+            let generation = (self.i, self.voices.track.generation);
+            if self.state.checked_lane != Some(generation) {
+                self.state.checked_lane = Some(generation);
+                self.release(Release::Orphan(cursor));
+            }
+        } else if self
+            .state
+            .playing
+            .is_some_and(|p| self.voices.track.slot(p.slot).is_none())
+        {
+            self.release(Release::Cut(cursor));
+            self.state.record(self.frame(cursor), None, cursor);
+            self.state.playing = None;
+            self.state.close(self.i, cursor, self.takes);
+        }
+        self.source(cursor..range.end);
+        self.release(Release::Before(range.end));
+    }
+
+    fn frame(&self, tick: f64) -> f64 {
+        frame_at(self.voices.time.segment, tick, self.voices.time.rate)
+    }
+
+    fn release(&mut self, cause: Release) {
+        self.voices
+            .release(&mut self.state.held, cause, self.output.events);
+    }
+
+    fn until(&mut self, from: f64, at: f64) {
+        self.source(from..at);
+        self.release(Release::Cut(at));
+        self.release(Release::Before(at));
+        self.state.since = at;
+    }
+
+    fn launch(&mut self, q: Pending, at: f64) {
+        let slot = q.slot.filter(|&s| self.voices.track.slot(s).is_some());
+        self.state.timeline = q.timeline;
+        self.state.playing = slot.map(|slot| Playing { slot, start: at });
+        self.state.queued = None;
+        self.state.record(self.frame(at), slot, at);
+        if self.recording {
+            self.state.close(self.i, at, self.takes);
+            if let Some(slot) = slot
+                && at >= self.song_from
+            {
+                self.state.take = Some(Open {
+                    slot,
+                    start: at,
+                    song: self.song.at(at),
+                });
+            }
+        }
+    }
+
+    fn source(&mut self, mut range: Range<f64>) {
+        if self.state.timeline {
+            range.start = range.start.max(self.song_from);
+        }
+        if range.is_empty() {
+            return;
+        }
+        let window = TorusWindow {
+            track: self.voices.track,
+            song: self.song,
+            time: self.voices.time,
+            range: range.clone(),
+        };
+        torus::render(self.state, window, self.output.events);
+        if self.state.timeline {
+            timeline::timeline(&self.voices, self.state, range, self.song, &mut self.output);
+        } else if let Some(playing) = self.state.playing {
+            timeline::groove(&self.voices, self.state, playing, range, self.output.events);
+        }
+    }
+}
