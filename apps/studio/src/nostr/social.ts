@@ -5,13 +5,16 @@
  * block of audio within a few milliseconds: checking signatures or ranking a thousand people there silences the music.
  * So nothing here touches the DOM, and what crosses over is small: plain rows, and only the ones that changed.
  */
-import { authorInfo, kinds, NostrClient, Settings, type NostrEvent, type NostrSettings, type ParsedEvent, type PublishResult, type RelayIO, type WaveformSource } from '@wubl/nostr';
+import { kinds, NostrClient, Settings, type NostrEvent, type NostrSettings, type ParsedEvent, type PublishResult, type RelayIO, type WaveformSource } from '@wubl/nostr';
 import { lastValueFrom, toArray } from 'rxjs';
 import { DiscoverFeed, groupOf, loadTarget, manifestCoordinates, memberAction, moduleCoordinates, presetModules, rawParams, watchDetail,
   type Detail, type DiscoverRow, type FeedView, type KindFilter, type MemberAction, type Source, type Target } from './discover.ts';
 import { Blossom, type BlossomOptions, type UploadProgress } from './blossom.ts';
 import { addPackSamples, addSample, fetchAudio, fetchFiles, openSong, openUnlisted, packHasFiles, packMembers, type OpenDeps, type Outcome } from './open.ts';
-import { profileOf, type Profile } from './profile.ts';
+import { accountCalls } from './account-calls.ts';
+import { personCalls } from './person-calls.ts';
+import { feedCalls } from './feed-calls.ts';
+import { paced, until } from './paced.ts';
 import { PreviewReader, type AudioPreview, type PreviewDecoder } from './preview-reader.ts';
 
 /** A row as the list shows it. The signed event stays here. */
@@ -30,7 +33,6 @@ export interface DetailView extends Omit<Detail, 'presets'> {
   target: Target | null; manifests: string[]; use: PresetUse | null; presets: PresetView[];
 }
 export interface MemberView { key: string; title: string; kind: number; act: MemberAction | null; description?: string; hasFiles: boolean; target: Target | null; use: PresetUse | null }
-export interface AccountLists { profile?: Profile; writeRelays?: string[]; servers?: string[]; follows?: number; settled: boolean; answered: string[] }
 
 type Opens = Pick<OpenDeps, 'signal' | 'progress' | 'treeProgress' | 'openSong' | 'putSample' | 'getSample' | 'decodeAudio'>;
 type PreviewOptions = Pick<Opens, 'signal' | 'getSample'> & { decodeAudio?: PreviewDecoder };
@@ -39,43 +41,35 @@ export interface SocialOptions { owner: string | null; settings?: Partial<NostrS
 const text = (v: unknown, max: number) => typeof v === 'string' && v ? v.slice(0, max) : undefined;
 const plain = (v: unknown) => v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, x]) => typeof x === 'number').slice(0, 512)) : {};
 
-/**
- * At most one run per `ms`, and never one before the last was taken: a busy studio gets fewer patches, not a queue of
- * them. The first run is immediate and the last is never dropped.
- */
-function paced(ms: number, run: () => unknown) {
-  let busy = false, again = false, stopped = false;
-  const go = async () => {
-    busy = true; again = false;
-    try { await Promise.all([run(), new Promise((r) => setTimeout(r, ms))]); } catch { /* the other side is gone */ }
-    busy = false;
-    if (again && !stopped) void go();
-  };
-  return Object.assign(() => { if (stopped) return; if (busy) again = true; else void go(); }, { stop: () => { stopped = true; } });
-}
-/** A subscription's promise: it ends when it is stopped or replaced, and its callback is let go then. */
-function until(): { ended: Promise<void>; end: () => void } {
-  let end!: () => void;
-  return { ended: new Promise<void>((r) => { end = r; }), end };
-}
-
 export type Social = ReturnType<typeof social>;
 export function social(o: SocialOptions) {
   const settings = o.owner ? new Settings(o.owner) : null;
   if (settings && o.settings) settings.update(o.settings);
   const client = new NostrClient({ settings: settings ?? o.settings ?? {}, ...(o.io ? { io: o.io } : {}) });
   const pace = o.paceMs ?? 100, blossom = new Blossom(undefined, o.blossom), parts = new Map<string, Uint8Array>();
-  let feed: DiscoverFeed | null = null, refresh: (() => void) | null = null, stopFeed = () => {}, stopDetail = () => {}, stopLists = () => {};
+  let feed: DiscoverFeed | null = null, refresh: (() => void) | null = null, stopFeed = () => {}, stopDetail = () => {};
   /** Pack members and presets shown, by key: a click on one names it by that. Rows come from the feed. */
   const shown = new Map<string, ParsedEvent>();
+  const account = accountCalls(client, o.owner, pace);
+  const people = personCalls(client, o.owner, pace);
+  // FEED reads beside DISCOVER and plays through a reader of its own: closing DISCOVER never cuts FEED's audio.
+  const feeds = feedCalls({ client, owner: o.owner, pace, onIdle: () => feedPreviews.close() });
   const entry = (key: string): ParsedEvent => {
-    const e = feed?.rows.get(key)?.entry ?? shown.get(key);
+    const e = feed?.rows.get(key)?.entry ?? shown.get(key) ?? people.songs.get(key) ?? feeds.entry(key);
     if (!e) throw new Error('It is no longer listed');
     return e;
   };
   const deps = (d: Opens): OpenDeps => ({ ...d, client, ...(o.providers ? { providers: o.providers } : {}), ...(o.parts ? { parts: o.parts } : {}) });
   const previews = new PreviewReader(entry);
+  // A DISCOVER row with the same key never answers for FEED.
+  const feedPreviews = new PreviewReader((key) => feeds.entry(key) ?? entry(key));
   const previewDeps = (d: PreviewOptions) => ({ ...d, client, providers: o.providers });
+  const previewCalls = (r: PreviewReader) => ({
+    preview: (key: string, revision: string, mode: WaveformSource, d: PreviewOptions = {}) => r.preview(key, revision, mode, previewDeps(d)),
+    /** Two contiguous channels of verified 48 kHz audio, left then right, ready for Web Audio. */
+    previewAudio: (key: string, revision: string, d: PreviewOptions & { onWaveform?: (a: AudioPreview) => void } = {}) => r.audio(key, revision, previewDeps(d), d.onWaveform),
+  });
+  const feedPreview = previewCalls(feedPreviews);
   const use = (e: ParsedEvent): PresetUse => {
     const { builtIn, local, coordinates } = presetModules(e);
     return { builtIn: [...builtIn, ...local], manifests: manifestCoordinates(client, coordinates), params: plain(rawParams(e)) };
@@ -135,13 +129,10 @@ export function social(o: SocialOptions) {
     /** DISCOVER closed: stop reading. The catalogue stays for next time. */
     closeDiscover() { previews.close(); stopFeed(); stopDetail(); stopFeed = stopDetail = () => {}; feed?.close(); feed = null; shown.clear(); },
 
-    preview(key: string, revision: string, mode: WaveformSource, d: PreviewOptions = {}) {
-      return previews.preview(key, revision, mode, previewDeps(d));
-    },
-    /** Two contiguous channels of verified 48 kHz audio, left then right, ready for Web Audio. */
-    previewAudio(key: string, revision: string, d: PreviewOptions & { onWaveform?: (a: AudioPreview) => void } = {}) {
-      return previews.audio(key, revision, previewDeps(d), d.onWaveform);
-    },
+    ...previewCalls(previews),
+    /** FEED's `preview` and `previewAudio`, on its own reader. */
+    feedPreview: feedPreview.preview,
+    feedAudio: feedPreview.previewAudio,
 
     async members(key: string): Promise<MemberView[]> {
       const source = feed?.rows.get(key)?.source ?? '';
@@ -183,35 +174,10 @@ export function social(o: SocialOptions) {
       return blossom.upload(server, bytes, sha, mime, permit, signal, onProgress);
     },
 
-    /** The account's own profile, relay list, servers and contacts: what is known now, then every change. */
-    async lists(onLists: (l: AccountLists) => unknown): Promise<void> {
-      const owner = o.owner;
-      stopLists(); stopLists = () => {};
-      if (!owner) return;
-      const { ended, end } = until();
-      const known: AccountLists = { settled: false, answered: [] };
-      const send = paced(pace, () => {
-        const newest = (kind: number) => client.catalog.query([{ kinds: [kind], authors: [owner] }]).sort((a, b) => b.event.created_at - a.event.created_at)[0];
-        const tagged = (e: ParsedEvent, name: string) => e.event.tags.filter((t) => t[0] === name && t[1]);
-        const p = newest(kinds.profile), r = newest(kinds.relays), s = newest(kinds.servers), f = newest(kinds.follows);
-        return onLists({ ...known, ...(p ? { profile: profileOf(p.data, 64) } : {}),
-          ...(r ? { writeRelays: tagged(r, 'r').filter((t) => !t[2] || t[2] === 'write').map((t) => t[1]!) } : {}),
-          ...(s ? { servers: tagged(s, 'server').map((t) => t[1]!) } : {}), ...(f ? { follows: new Set(tagged(f, 'p').map((t) => t[1])).size } : {}) });
-      });
-      // The lists lookup is finite (no live tail): it asks the bootstrap relays and, once the 10002 is in, the account's
-      // write relays, then completes. Which relays answered, and that it ended, tell "no list" apart from "not yet".
-      const settle = () => { known.settled = true; send(); };
-      const subs = [
-        client.discover(authorInfo([owner])).subscribe({ next: (c) => {
-          if (c.type === 'relay' && c.phase === 'results' && c.outcome === 'eose' && !known.answered.includes(c.relay)) known.answered = [...known.answered, c.relay];
-          send();
-        }, error: settle, complete: settle }),
-        client.discover({ filters: [{ kinds: [kinds.follows], authors: [owner], limit: 1 }] }).subscribe({ next: send, error: () => {} }),
-      ];
-      stopLists = () => { send.stop(); for (const x of subs) x.unsubscribe(); end(); };
-      await ended;
-    },
+    ...account.calls,
+    ...people.calls,
+    ...feeds.calls,
 
-    close() { previews.close(); stopFeed(); stopDetail(); stopLists(); feed?.close(); feed = null; client.close(); },
+    close() { previews.close(); feedPreviews.close(); feeds.stop(); stopFeed(); stopDetail(); account.stop(); people.stop(); feed?.close(); feed = null; client.close(); },
   };
 }

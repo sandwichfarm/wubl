@@ -53,7 +53,7 @@ These apply to kinds `33570`–`33577`. Each kind's page adds its own.
 | `license` | 0-1 | no | SPDX id (`CC-BY-4.0`), `LicenseRef-All-Rights-Reserved`, or an https URL. wubl writes one on every item and NIP-5D manifest it publishes, defaulting to `LicenseRef-All-Rights-Reserved`. Absent still means all rights reserved. A sample's WAV carries the same licence in its RIFF `INFO` `ICOP` field. |
 | `image` | 0-1 | no | `[ "image", "<url or blossom: URI>", "<sha256>" ]` |
 | `screenshot`, `preview` | 0+ | no | as NIP-5D |
-| `waveform` | 0-1 | no | [peak bins for a sample or audio clip](/nostr/discovery#studio-previews) |
+| `waveform` | 0-1 | no | [peak bins for a sample, audio clip or mix](/nostr/discovery#studio-previews) |
 | `activity` | 0-1 | no | [occupied tracks and columns for a song](/nostr/discovery#studio-previews) |
 | `duration` | 0-1 | no | whole seconds, for items with audio |
 | `published_at` | 0-1 | no | unix seconds of first publication (NIP-23 style). `created_at` is this version. |

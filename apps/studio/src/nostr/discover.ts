@@ -6,7 +6,7 @@
  */
 import {
   authorInfo, browse, byCoordinate, kinds, presetsFor, supportedImplementations,
-  type Coverage, type FeedChange, type NostrClient, type ParsedEvent, type Row,
+  type Coverage, type FeedChange, type NostrClient, type ParsedEvent, type Query, type Row,
 } from '@wubl/nostr';
 import { naddrEncode, npubEncode } from 'nostr-tools/nip19';
 import type { Subscription } from 'rxjs';
@@ -115,6 +115,8 @@ export class Directory {
   /** Display name from kind 0 (untrusted text: trimmed and bounded), or null. */
   name(pubkey: string): string | null { return this.profile(pubkey).name ?? null; }
   picture(pubkey: string): string | undefined { return this.profile(pubkey).picture; }
+  /** Their lightning address (lud16), unchecked: a zap resolves it. */
+  lightning(pubkey: string): string | undefined { const d = this.latest(kinds.profile, pubkey)?.data; return d?.family === 'profile' ? d.lud16 : undefined; }
   label(pubkey: string): string { return this.name(pubkey) ?? `anon · ${shortNpub(pubkey)}`; }
 }
 
@@ -144,7 +146,7 @@ export class TrustGraph {
   }
 }
 
-function describe(entry: ParsedEvent): { title: string; subtitle: string; subtype?: string } {
+export function describe(entry: ParsedEvent): { title: string; subtitle: string; subtype?: string } {
   const data = entry.data as Record<string, unknown> & { family: string };
   const title = str(data.title, 80) ?? str(data.d, 80) ?? 'untitled';
   const bits: string[] = [];
@@ -159,7 +161,7 @@ function describe(entry: ParsedEvent): { title: string; subtitle: string; subtyp
 }
 
 /** Manifests (35129) a visible module listing (33570) already points at as its nip5d implementation. */
-function listedManifests(entries: Iterable<ParsedEvent>): Set<string> {
+export function listedManifests(entries: Iterable<ParsedEvent>): Set<string> {
   const out = new Set<string>();
   for (const e of entries) {
     if (e.event.kind !== kinds.module) continue;
@@ -177,6 +179,8 @@ export interface FeedOptions {
   notify?: () => void;
   /** A live feed counts as settled once everyone was read, or after this long at most (default: the client's request timeout). */
   capMs?: number;
+  /** What to read instead of DISCOVER's kinds, facets and text (FEED). */
+  query?: Query;
 }
 
 export class DiscoverFeed {
@@ -215,7 +219,7 @@ export class DiscoverFeed {
     if (this.needsAccount) { this.done = true; this.o.notify?.(); return; }
     this.loadDirectory();
     let query;
-    try { query = browse({ kinds: DISCOVER_KINDS, facets: this.facets.length ? this.facets : undefined, text: this.text || undefined }); }
+    try { query = this.o.query ?? browse({ kinds: DISCOVER_KINDS, facets: this.facets.length ? this.facets : undefined, text: this.text || undefined }); }
     catch (e) { this.error = e instanceof Error ? e.message : String(e); this.done = true; this.o.notify?.(); return; }
     if (this.o.live) this.cap = setTimeout(() => this.settle(), this.o.capMs ?? this.o.client.settings.timeoutMs);
     // GLOBAL is everything the other tabs find, plus strangers: your people's own relays are read there too.
@@ -322,7 +326,7 @@ export class DiscoverFeed {
     return { rows, counts, progress: this.progress(), needsAccount: this.needsAccount, error: this.error };
   }
 
-  private progress(): Progress {
+  progress(): Progress {
     const { people = 0, reached = 0, relays = 0, answered = 0 } = this.coverage ?? {};
     // Settled: every relay that hasn't answered by now counts as slow.
     return { people, reached, relays, answered, slow: this.done ? relays - answered : 0, done: this.done };

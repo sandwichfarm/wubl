@@ -7,11 +7,11 @@ export const ENCODER_KEYS = ['q', 'w', 'e', 'r'] as const;
 export const ENCODER_COLORS = ['#3D7BFF', '#1FD18A', '#F4F4F4', '#FF6B1A'] as const;
 
 /** What the nostr chords open: Discover, the Publish review, the publish queue drawer. */
-export type NostrChord = 'discover' | 'publish' | 'queue';
-const CHORDS: Readonly<Record<string, NostrChord>> = { KeyD: 'discover', KeyP: 'publish', KeyU: 'queue' };
+export type NostrChord = 'discover' | 'publish' | 'queue' | 'profile' | 'feed';
+const CHORDS: Readonly<Record<string, NostrChord>> = { KeyD: 'discover', KeyP: 'publish', KeyU: 'queue', KeyY: 'profile', KeyF: 'feed' };
 
 /**
- * ⌘⇧D, ⌘⇧P, ⌘⇧U (Ctrl elsewhere), read from the physical key. App calls it in capture and prevents the browser's own
+ * ⌘⇧D, ⌘⇧P, ⌘⇧U, ⌘⇧Y, ⌘⇧F (Ctrl elsewhere), read from the physical key. App calls it in capture and prevents the browser's own
  * (bookmark all tabs, print or a private window). The queue is not ⌘⇧Q: that is Log Out on macOS.
  */
 export function nostrChord(e: Pick<KeyboardEvent, 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey' | 'code'>): NostrChord | null {
@@ -50,6 +50,8 @@ export const KEYMAP: readonly { group: string; keys: string; does: string }[] = 
   { group: 'ANYWHERE', keys: '⌘⇧I', does: 'Project info: title, authors, tags, about, and what the song says about itself' },
   { group: 'ANYWHERE', keys: '⌘⇧P', does: 'Publish: see what of this song isn’t out yet, then send it to your relays and servers' },
   { group: 'ANYWHERE', keys: '⌘⇧D', does: 'Discover modules, presets and songs from the people you follow, their follows, or everyone' },
+  { group: 'ANYWHERE', keys: '⌘⇧Y', does: 'Your profile: who you are on Nostr, your latest note and article, and your projects' },
+  { group: 'ANYWHERE', keys: '⌘⇧F', does: 'Feed: songs, modules and comments from the people you follow, their follows, or everyone' },
   { group: 'GROOVE', keys: 'ARROWS · ENTER', does: 'Move · launch the clip, or make one in an empty slot' },
   { group: 'GROOVE', keys: '⇧ENTER · BACKSPACE', does: 'Launch the scene · delete the clip' },
   { group: 'GROOVE', keys: 'LAUNCH WHILE STOPPED', does: 'Plays only GROOVE (the song waits) · +SONG brings it in under the clip · stopping the last clip stops' },

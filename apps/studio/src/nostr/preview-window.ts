@@ -6,12 +6,15 @@ import type { RowView } from './social.ts';
 import type { AudioPreview, Preview, PreviewDecoder } from './preview-reader.ts';
 import { transferViews } from './port.ts';
 
-type Target = Pick<RowView, 'key' | 'revision' | 'group' | 'subtype'>;
+/** A DISCOVER row, or any other view of a signed item: a mix (kind 36787) plays without a DISCOVER group. */
+export type Target = Pick<RowView, 'key' | 'revision'> & Partial<Pick<RowView, 'group' | 'subtype' | 'kind'>>;
 type Reader = Pick<SocialSession, 'preview'>;
 export type Thumbnail = Preview | { kind: 'error'; message: string };
 
-export const hasAudio = (r: Target) => r.group === 'samples' || (r.group === 'clips' && r.subtype === 'audio');
-export const playable = (r: Target) => r.group === 'clips' || r.group === 'samples';
+// The kind number alone keeps @wubl/nostr's parsers out of the main thread.
+const MIX = 36787;
+export const hasAudio = (r: Target) => r.kind === MIX || r.group === 'samples' || (r.group === 'clips' && r.subtype === 'audio');
+export const playable = (r: Target) => r.kind === MIX || r.group === 'clips' || r.group === 'samples';
 export const hasPreview = (r: Target) => playable(r) || r.group === 'songs';
 
 export const ROW = 54;

@@ -13,7 +13,7 @@ import type { Session } from './scan.ts';
 import { RelayLiveness } from 'applesauce-relay';
 import { migrationFeed, type MigrationOptions } from './migration-feed.ts';
 import { Settings, validateSettings, type NostrSettings } from './settings.ts';
-import { check, isHash, isUInt, verifyEnvelope, type NostrEvent } from './wire.ts';
+import { check, isHash, isUInt, verifyEnvelope, type Filter, type NostrEvent } from './wire.ts';
 import { readUnlisted } from './files.ts';
 import { relayPolicy } from './routing.ts';
 import type { ParsedEvent } from './parse.ts';
@@ -75,20 +75,41 @@ export class NostrClient {
     check(!this.closed && isHash(at.pubkey) && /^[0-9a-f]{32}$/.test(at.identifier), 'Not an unlisted song');
     const usable = relayPolicy(this.settings), hinted = usable(at.relays ?? []).slice(0, 4);
     const filters = [{ kinds: [33572], authors: [at.pubkey], '#d': [at.identifier], limit: 1 }];
-    const found: NostrEvent[] = [];
-    await Promise.all((hinted.length ? hinted : usable(this.settings.relays)).map(url => new Promise<void>(done => {
+    const { events } = await this.readRaw(hinted.length ? hinted : usable(this.settings.relays), filters, signal,
+      e => e.pubkey === at.pubkey && readUnlisted(e).d === at.identifier);
+    return events.sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : 1))[0];
+  }
+
+  /**
+   * One author's signed events of these kinds, straight from these relays (the reader's policy applies), newest first.
+   * They are checked as events but never parsed as items or kept in the catalogue: for kinds wubl does not list, such
+   * as notes and articles, shown as plain text. `answered` are the relays that sent all they had; `on`, by event id,
+   * the relays that had it.
+   */
+  async authored(at: { pubkey: string; kinds: number[]; relays: string[]; limit?: number }, signal?: AbortSignal): Promise<{ events: NostrEvent[]; answered: string[]; on: Record<string, string[]> }> {
+    check(!this.closed && isHash(at.pubkey) && at.kinds.length > 0 && at.kinds.every(isUInt), 'Invalid author read');
+    const filters = at.kinds.map(kind => ({ kinds: [kind], authors: [at.pubkey], limit: at.limit ?? 1 }));
+    const r = await this.readRaw(relayPolicy(this.settings)(at.relays), filters, signal, e => e.pubkey === at.pubkey && at.kinds.includes(e.kind));
+    const seen = new Set<string>();
+    const events = r.events.filter(e => !seen.has(e.id) && !!seen.add(e.id)).sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : 1));
+    return { events, answered: r.answered, on: r.on };
+  }
+
+  private async readRaw(urls: string[], filters: Filter[], signal: AbortSignal | undefined, keep: (e: NostrEvent) => boolean) {
+    const events: NostrEvent[] = [], answered: string[] = [], on: Record<string, string[]> = {};
+    await Promise.all(urls.map(url => new Promise<void>(done => {
       readRelay(this.io, { url, filters, signal }, Math.min(this.settings.timeoutMs, 15_000)).pipe(takeUntil(this.shutdown)).subscribe({
         next: raw => {
           if (raw === 'EOSE') return;
           try {
             const e = verifyEnvelope(raw);
-            if (e.pubkey === at.pubkey && readUnlisted(e).d === at.identifier) found.push(e);
+            if (keep(e)) { events.push(e); (on[e.id] ??= []).push(url); }
           } catch { /* a relay may send anything: only a well-formed, signed match counts */ }
         },
-        error: () => done(), complete: () => done(),
+        error: () => done(), complete: () => { if (!signal?.aborted) answered.push(url); done(); },
       });
     })));
-    return found.sort((a, b) => b.created_at - a.created_at || (a.id < b.id ? -1 : 1))[0];
+    return { events, answered, on };
   }
 
   discover(query: Query, options: DiscoveryOptions = {}): Observable<FeedChange> {

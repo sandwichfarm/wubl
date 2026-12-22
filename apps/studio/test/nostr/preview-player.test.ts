@@ -173,3 +173,36 @@ describe('Discover preview player', () => {
     expect(ctx.close).toHaveBeenCalledOnce();
   });
 });
+
+describe('pausing a sample preview', () => {
+  it('pauses and resumes a sample from the same place on the same buffer, and stop still settles a paused pass', async () => {
+    vi.useFakeTimers();
+    const { ctx, player } = setup();
+    const copy = vi.spyOn(ctx, 'createBuffer'), done = vi.fn();
+    expect(player.pause()).toBe(false);
+    const play = player.playAudio(new Float32Array(96000)).then(done);
+    await vi.advanceTimersByTimeAsync(0);
+    ctx.currentTime = 0.4;
+    const first = ctx.source;
+    first.stop.mockImplementation(() => {});
+    expect(player.pause()).toBe(true);
+    expect(first.stop).toHaveBeenCalledOnce();
+    expect([player.playing, player.paused]).toEqual([false, true]);
+    ctx.currentTime = 3;
+    expect(player.progress).toBeCloseTo(0.4);
+    // A seek while paused moves the place it resumes from, without starting a node.
+    ctx.source = new Context().source;
+    expect(player.seekAudio(0.6)).toBe(true);
+    expect(ctx.source.start).not.toHaveBeenCalled();
+    expect(player.resume()).toBe(true);
+    expect(ctx.source.start).toHaveBeenCalledWith(3, 0.6);
+    expect([player.playing, player.paused]).toEqual([true, false]);
+    expect(copy).toHaveBeenCalledOnce();
+    expect(done).not.toHaveBeenCalled();
+    player.pause();
+    player.stop();
+    await play;
+    expect(done).toHaveBeenCalledOnce();
+    expect([player.playing, player.paused]).toEqual([false, false]);
+  });
+});

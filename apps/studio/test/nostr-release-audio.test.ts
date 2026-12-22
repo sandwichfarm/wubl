@@ -7,6 +7,7 @@ import { orderAssets, type Asset } from '../src/nostr/assets.ts';
 import { mixAsset, onServers, partNames, stemsAsset, type MadeFile, type ReleaseInput } from '../src/nostr/release-assets.ts';
 import { mixKey, stemsKey } from '../src/nostr/release-keys.ts';
 import { encodeMp3, mixFiles, peaksOf, readWav16 } from '../src/nostr/mix-encode.ts';
+import { readWaveform } from '../src/nostr/preview-hints.ts';
 import { coverLayout } from '../src/nostr/cover.ts';
 import { planAudio, prepareAudio, type ReleaseAudio } from '../src/nostr/release-plan.ts';
 import { memoryBlobs } from '../src/nostr/trees.ts';
@@ -152,6 +153,10 @@ describe('publish session', () => {
     // The song is neither ticked nor out, so the track does not name it; the stems go in the same job, so it names them.
     expect(t!.tags.filter(x => x[3] === 'source').map(x => x[1].split(':')[0])).toEqual(['33573']);
     expect(t!.tags).toContainEqual(['artist', 'Sandwich']);
+    // The rendered mix carries its waveform, so a feed draws it before Play.
+    const peaks = readWaveform(t!.tags, mix.files[0]!.sha256);
+    expect(peaks).toHaveLength(192);
+    expect(Math.max(...peaks!)).toBeGreaterThan(80);
     expect(releaseAudio.progress).toBeNull();
   });
 });

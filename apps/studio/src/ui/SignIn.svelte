@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Row, View } from '@sigport/core';
   import Avatar from './Avatar.svelte';
+  import { openOwnProfile } from '../nostr/person.svelte.ts';
   import { account, back, checkRelay, dismissError, pairingRelays, runAction, setPairingRelays, signIn, signOut, startPairing, unlock, viewOf } from '../nostr/account.svelte.ts';
 
   let { onclose }: { onclose: () => void } = $props();
@@ -121,7 +122,7 @@
   $effect(() => {
     const uri = account.pairing?.uri;
     if (!uri || qr?.uri === uri) return;
-    void import('../nostr/qr.ts').then(m => m.pairingQr(uri)).then(svg => { if (account.pairing?.uri === uri) qr = { uri, svg }; }, () => {});
+    void import('../nostr/qr.ts').then(m => m.qrSvg(uri)).then(svg => { if (account.pairing?.uri === uri) qr = { uri, svg }; }, () => {});
   });
 </script>
 
@@ -148,7 +149,7 @@
       </form>
     {/if}
     <div class="stats">
-      <span><span class="lb">OUTBOX</span> {account.writeRelays.length} relays</span>
+      <span><span class="lb">OUTBOX</span> {account.writeRelays.length} relay{account.writeRelays.length === 1 ? '' : 's'}</span>
       <span><span class="lb">BLOSSOM</span> {account.servers.length}</span>
       <span><span class="lb">FOLLOWS</span> {account.follows ?? '–'}</span>
     </div>
@@ -161,6 +162,7 @@
       </div>
     {/if}
     <div class="acts">
+      <button class="btn primary" onclick={() => { close(); openOwnProfile(); }} data-nostr-profile>PROFILE</button>
       <button class="btn" aria-pressed={showTargets} onclick={() => (showTargets = !showTargets)} data-nostr-targets-toggle>RELAYS &amp; SERVERS</button>
       <button class="btn" onclick={() => (switching = true)} data-nostr-switch>SWITCH</button>
       <button class="btn warn" onclick={() => { signOut(); showTargets = false; }} data-nostr-signout>SIGN OUT</button>

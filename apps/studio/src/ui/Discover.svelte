@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount, tick, untrack } from 'svelte';
-  import type { DeviceRef, SongOrigin } from '@wubl/engine';
+  import type { DeviceRef } from '@wubl/engine';
   import type { WaveformSource } from '@wubl/nostr';
   import type { Store } from '../state.svelte.ts';
   import { DiscoverModel, closeDiscover } from '../nostr/discover.svelte.ts';
@@ -15,8 +15,9 @@
   import { ago, clampParams, comingSoon, coordinateOfKind, nestPack } from '../nostr/discover-ui.ts';
   import type { MemberView, PresetUse, RowView } from '../nostr/social.ts';
   import { applyPreset, preview, savePreset } from '../presets.ts';
-  import type { Outcome } from '../nostr/open.ts';
   import Avatar from './Avatar.svelte';
+  import { openItem } from '../nostr/open-item.ts';
+  import { openProfile } from '../nostr/person.svelte.ts';
 
   let { store }: { store: Store } = $props();
 
@@ -131,20 +132,7 @@
     note = { text: 'checking · fetching · verifying file hashes', ok: true };
     try {
       const { signal } = stopOpen = new AbortController();
-      const [lib, samples] = await Promise.all([import('../library.ts'), import('../samples.ts')]);
-      // Fetched, checked and decoded in the session's worker; only the result is handed to the studio.
-      const deps = {
-        signal, openSong: async (zip: Uint8Array, origin?: SongOrigin) => lib.openedNote(await lib.openSongFile(store, zip, { origin })),
-        putSample: async (pcm: Float32Array, name: string) => { const r = await samples.putSample(pcm, name); return r.ok ? { ok: true as const, id: r.id } : r; },
-        getSample: samples.getSample, decodeAudio: samples.decodeAudioFile, progress: (text: string) => { note = { text, ok: true }; },
-      };
-      let r: Outcome;
-      if (ACTION[kind] === 'clip') {
-        const [core, clips, entry] = await Promise.all([import('../nostr/open.ts'), import('../audio-clips.ts'), session.entry(key)]);
-        r = await core.addClip(entry, { signal, store, placeAudioClip: clips.placeAudioClip, putSample: samples.putSample,
-          files: (e, xs) => session.files(e, xs, deps), audio: (e, x) => session.audio(e, x, deps) });
-      } else r = await session.open(key, deps);
-      note = r;
+      note = await openItem(store, session, { key, kind }, signal, (text) => { note = { text, ok: true }; });
     } catch (e) { note = { text: e instanceof Error ? e.message : String(e), ok: false }; }
     finally { busy = false; }
   }
@@ -379,7 +367,7 @@
         {/if}
         {#if detail?.description}<p class="desc">{detail?.description}</p>{/if}
         <div class="facts">
-          <div><span>BY</span><b class="byline"><Avatar picture={row.picture} label={row.author} size={20} />{row.author}{row.author !== 'you' && !row.author.startsWith('anon') ? ' · ' + row.pubkey.slice(0, 8) + '…' : ''}</b></div>
+          <div><span>BY</span><button class="byline" title="Open their profile" onclick={() => openProfile(row.pubkey, 'discover')} data-nostr-discover-profile={row.pubkey}><Avatar picture={row.picture} label={row.author} size={20} />{row.author}{row.author !== 'you' && !row.author.startsWith('anon') ? ' · ' + row.pubkey.slice(0, 8) + '…' : ''} ↗</button></div>
           <div data-nostr-discover-trust={row.trust.kind}><span>YOU</span><b style:color={TRUST_COLOR[row.trust.kind]}>{row.trust.kind === 'you' ? 'PUBLISHED THIS' : row.trust.kind === 'followed' ? 'FOLLOW THEM' : row.trust.kind === 'hops' ? row.trust.text : "DON'T KNOW THEM"}</b></div>
           {#if detail && detail.usedBy}<div><span>ALSO USED BY</span><b>{detail.usedBy} {detail.usedBy === 1 ? 'person' : 'people'} you follow</b></div>{/if}
           <div data-nostr-discover-found={detail?.foundOn ?? 0} data-of={detail?.ofRelays ?? 0}><span>FOUND ON</span><b>{!detail ? '…' : detail.ofRelays === 1 && detail.foundOn === 1 ? 'their only relay' : detail.ofRelays ? `${detail.foundOn} of their ${detail.ofRelays} relay${detail.ofRelays === 1 ? '' : 's'}` : `${detail.foundOn} relay${detail.foundOn === 1 ? '' : 's'}${detail.checked ? '' : '…'}`}</b></div>
@@ -511,7 +499,7 @@
   .sub span { flex: none; max-width: 100%; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
   .by { font-size: 12px; color: #c9c9d2; display: flex; align-items: center; gap: 6px; min-width: 0; }
   .byn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .byline { display: inline-flex; align-items: center; gap: 6px; }
+  .byline { display: inline-flex; align-items: center; gap: 6px; border: 0; padding: 0; background: none; color: inherit; font: 700 11px var(--mono); text-align: right; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
   .tr, .when { font: 10px var(--mono); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .when { color: var(--muted); }
   .empty { padding: 28px 18px; display: flex; flex-direction: column; gap: 8px; font: 12px/1.5 var(--sans); color: var(--soft); }
