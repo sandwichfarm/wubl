@@ -1,0 +1,107 @@
+import { createHash } from 'node:crypto';
+import { finalizeEvent, generateSecretKey, nip19 } from 'nostr-tools';
+import { expect, it, vi } from 'vitest';
+import { BLOCK } from '../src/audio/backend.ts';
+import { FROM_COPY_NOTE } from '../src/audio/studio.ts';
+import * as modules from '../src/modules.ts';
+import * as relays from '../src/nostr/address-relays.ts';
+import { attach, channel, instrument, playable, rig } from './simulated-studio.ts';
+
+const html = '<!doctype html><html><head><title>Keys</title></head><body></body></html>';
+const raw = new TextEncoder().encode(html);
+const hash = createHash('sha256').update(raw).digest('hex');
+const source = { address: 'sha256:' + hash, title: 'Keys', hash, html };
+
+/** An ephemeral named publication. Only the socket and the persisted bytes are simulated. */
+function offlinePublication() {
+  const title = source.title;
+  const event = finalizeEvent({
+    kind: 35129, created_at: 1765000000, content: 'Keys',
+    tags: [['d', 'keys'], ['title', title], ['x', hash], ['server', 'https://blobs.invalid']],
+  }, generateSecretKey());
+  const address = nip19.naddrEncode({ kind: event.kind, pubkey: event.pubkey, identifier: 'keys' });
+  const copy = { title, event: structuredClone({ ...event }), blobs: new Map([[hash, raw]]) };
+  const read = vi.spyOn(modules, 'loadAddressCopy').mockResolvedValue(copy);
+  vi.spyOn(relays, 'addressRelays').mockReturnValue(['wss://offline.invalid']);
+  const relay = vi.fn(function () { throw new Error('offline'); });
+  const fetch = vi.fn().mockRejectedValue(new Error('offline'));
+  vi.stubGlobal('WebSocket', relay);
+  vi.stubGlobal('fetch', fetch);
+  return { address, relay, fetch, copy, read };
+}
+
+it('mounts a verified song copy twice with one lookup and one warning across normalized addresses', async () => {
+  const { address, relay, fetch, copy, read } = offlinePublication();
+  const a = { id: 'a', kind: address, params: {} };
+  const b = { id: 'b', kind: 'nostr:' + address, params: {} };
+  const song = playable(a);
+  const { studio } = rig({ ...song, tracks: song.tracks.with(1, { ...song.tracks[1]!, instrument: b }) });
+  studio.onFromCopy = vi.fn();
+  await attach(studio, a);
+  await attach(studio, b);
+  expect(studio.deviceInfo(a.id)?.note).toBe(FROM_COPY_NOTE);
+  expect(studio.deviceInfo(b.id)?.note).toBe(FROM_COPY_NOTE);
+  expect(studio.onFromCopy).toHaveBeenCalledExactlyOnceWith(source.title);
+  const kept = await studio.addressCopy(b.kind);
+  expect(kept).toEqual(copy);
+  expect(kept!.event).not.toBe(copy.event);
+  expect(read).toHaveBeenCalledExactlyOnceWith(address);
+  expect(relay).toHaveBeenCalledOnce();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('refuses missing or damaged offline copies, then retries once the saved bytes are repaired', async () => {
+  const { address, read, copy, fetch } = offlinePublication();
+  const { studio } = rig();
+  const mount = vi.spyOn(studio.host, 'mount');
+  read.mockResolvedValueOnce(null).mockResolvedValueOnce({ ...copy, blobs: new Map([[hash, raw.slice(1)]]) });
+  await expect(studio.probe(address)).resolves.toMatchObject({ ok: false, reason: expect.stringMatching(/relay/) });
+  await expect(studio.probe(address)).resolves.toMatchObject({
+    ok: false, reason: expect.stringMatching(/relay.*copy.*refused/),
+  });
+  await expect(studio.resolveAddress(address)).resolves.toMatchObject({ hash, html, fromCopy: true });
+  expect(mount).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('verifies a copy before bundling it into another song without consulting a relay', async () => {
+  const { address, read, copy, relay, fetch } = offlinePublication();
+  const { studio } = rig();
+  read.mockResolvedValueOnce(null).mockResolvedValueOnce({ ...copy, event: { ...copy.event, content: 'changed' } });
+  await expect(studio.addressCopy(address)).resolves.toBeNull();
+  await expect(studio.addressCopy(address)).resolves.toBeNull();
+  await expect(studio.addressCopy(address)).resolves.toEqual(copy);
+  expect(relay).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('probes a note only after silence, measures its peak and keeps the quarantine out of the mix', async () => {
+  const { studio, bridge } = rig();
+  const test = channel('probe', hash);
+  vi.spyOn(studio.host, 'mount').mockResolvedValue(test.handle);
+  const listen = test.handle.onMessage;
+  test.handle.onMessage = cb => { listen(cb); test.reply(instrument); };
+  const notes: number[] = [];
+  test.respond(({ t0, events, frames }) => {
+    for (const e of events) if (e.kind === 'on' && e.note === 60) notes.push(e.t);
+    return new Float32Array(frames * 2).fill(t0 === BLOCK && notes.length ? 0.125 : 0);
+  });
+  const check = studio.probeSource(source, { exercise: true });
+  await vi.advanceTimersByTimeAsync(60);
+  await expect(check).resolves.toMatchObject({ ok: true, hash, peak: 0.125 });
+  expect(notes).toEqual([BLOCK]);
+  expect(test.close).toHaveBeenCalledOnce();
+  expect(studio.devices.size).toBe(0);
+  expect(bridge.send).not.toHaveBeenCalled();
+});
+
+it('cleans up a failed quarantine mount without changing the live module list', async () => {
+  const { studio, findFrame } = rig();
+  const frame = { style: { cssText: '' }, remove: vi.fn() };
+  findFrame.mockReturnValue(frame);
+  vi.spyOn(studio.host, 'mount').mockRejectedValueOnce(new Error('frame refused'));
+  await expect(studio.probeSource(source)).resolves.toMatchObject({ ok: false, reason: expect.stringMatching(/handshake/) });
+  expect(frame.remove).toHaveBeenCalledOnce();
+  expect(studio.helloOfKind(source.address)).toBeUndefined();
+  expect(studio.devices.size).toBe(0);
+});
