@@ -1,5 +1,8 @@
 import { EventMemory } from 'applesauce-core';
-import { getEventHash, getExpirationTimestamp, isEphemeralKind, isReplaceable, LRU, matchFilter } from 'applesauce-core/helpers';
+import { getEventHash, getExpirationTimestamp, LRU, matchFilter } from 'applesauce-core/helpers';
+import {
+  allow_cache, deletion_scope, DeletionScope, event_order, first_page, in_window, next_page,
+} from './generated/community.js';
 import { structuralFilter } from './queries.ts';
 import { Observable, Subject } from 'rxjs';
 import { parseEvent, type ParsedEvent } from './parse.ts';
@@ -55,19 +58,16 @@ export type CatalogChange =
   | { type: 'remove'; key: string; id: string };
 
 export function newest(a: NostrEvent, b: NostrEvent) {
-  return b.created_at - a.created_at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  const compareIds = a.created_at === b.created_at && a.id !== b.id;
+  return event_order(a.created_at, b.created_at, compareIds ? (a.id < b.id ? -1 : 1) : 0);
 }
 
 /** Deletions belong to their signer. An a tag only covers versions up through the request. */
 function deletes(request: NostrEvent, target: Pick<ParsedEvent, 'event' | 'key'>) {
   const { event, key } = target;
-  return request.kind === kinds.deletion && event.kind !== kinds.deletion && request.pubkey === event.pubkey &&
-    (values(request, 'e').includes(event.id) ||
-      (isReplaceable(event.kind) && request.created_at >= event.created_at && values(request, 'a').includes(key)));
-}
-
-function mayStore(event: NostrEvent) {
-  return !isEphemeralKind(event.kind) && event.kind !== kinds.zapRequest;
+  const scope = deletion_scope(request.kind, event.kind, request.pubkey === event.pubkey, request.created_at, event.created_at);
+  return scope !== DeletionScope.None && request.tags.some(([name, value]) =>
+    (name === 'e' && value === event.id) || (scope === DeletionScope.IdOrAddress && name === 'a' && value === key));
 }
 
 // Empty lists cannot widen an authors/tag restriction into a public feed.
@@ -113,7 +113,7 @@ export class Catalog {
       return cached;
     }
     const entry = parseEvent(raw);
-    check(mayStore(entry.event), 'This event must not be cached');
+    check(allow_cache(entry.event.kind), 'This event must not be cached');
     this.verified.set(entry.event.id, entry);
     return entry;
   }
@@ -179,7 +179,7 @@ export class Catalog {
     const entry = this.verify(raw);
     const { event, key } = entry;
     // NIP-50 matching is relay-specific. Check all structural constraints on the verified event.
-    if (filters) check(filters.some(f => !emptyList(f) && (f.until === undefined || event.created_at <= f.until)
+    if (filters) check(filters.some(f => !emptyList(f) && in_window(event.created_at, f.since, f.until)
       && matchFilter(f, event)), 'Event outside the requested filters');
     const removed: ParsedEvent[] = [];
     let replaced: string | undefined;
@@ -252,16 +252,15 @@ export class Catalog {
     check(!this.closed, 'Catalogue closed');
     const emitted = new Set<string>();
     for (const { search, limit = 500, ...filter } of filters) {
-      if (limit <= 0 || !Number.isSafeInteger(limit) || emptyList(filter)) continue;
+      if (typeof limit !== 'number' || emptyList(filter)) continue;
+      let count = first_page(limit, search !== undefined);
+      if (!count) continue;
       const terms = search?.toLowerCase().split(/\s+/).filter(Boolean) ?? [];
       if (search !== undefined && terms.length === 0) continue;
       const match = structuralFilter(filter);
       const examined = new Set<string>();
       let accepted = 0;
-      // The local scan is bounded even when every candidate is corrupt or fails a search predicate.
-      const max = 5000;
-      let count = Math.min(max, terms.length ? Math.max(limit, 100) : limit);
-      for (;;) {
+      while (count) {
         // Hold only ids across yields to exclude stale versions. Also avoid materializing thousands of
         // potentially 64 KiB events at once when expanding a broad local search.
         const rows = this.index.candidates({ ...filter, limit: count }, streaming || count > 500);
@@ -279,8 +278,7 @@ export class Catalog {
           }
           if (++accepted >= limit) break;
         }
-        if (accepted >= limit || rows.length < count || count >= max) break;
-        count = Math.min(max, count * 2);
+        count = next_page(count, rows.length, accepted >= limit);
       }
     }
   }

@@ -4,7 +4,8 @@ import { parseEvent, validateUnsigned } from './parse.ts';
 import { privatePublication, publicationRelays, relayPolicy } from './routing.ts';
 import { plans, type Session } from './scan.ts';
 import { isUnlisted } from './files.ts';
-import { check, kinds, nowSeconds, verifyEnvelope, type NostrEvent } from './wire.ts';
+import { check, nowSeconds, verifyEnvelope, type NostrEvent } from './wire.ts';
+import { allow_publish } from './generated/community.js';
 
 export interface PublishOptions {
   /** Retry a specific subset instead of re-routing and re-signing. */
@@ -54,7 +55,7 @@ export function publish(session: Session, raw: unknown, options: PublishOptions 
     const unlisted = isUnlisted(raw as NostrEvent);
     const event = unlisted ? verifyEnvelope(raw) : parseEvent(raw).event;
     check(event.pubkey === session.owner, 'Cannot publish for another account');
-    check(event.kind !== kinds.zapRequest && event.kind !== kinds.auth && event.kind !== kinds.upload, 'This kind is not published to relays');
+    check(allow_publish(event.kind), 'This kind is not published to relays');
     validateUnsigned(event, nowSeconds());
     const { settings, catalog } = session;
     const policy = relayPolicy(settings);

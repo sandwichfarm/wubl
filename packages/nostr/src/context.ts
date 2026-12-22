@@ -1,6 +1,7 @@
 import type { ParsedEvent } from './parse.ts';
 import { matchesDiscussion } from './social.ts';
 import { kinds } from './wire.ts';
+import { newest } from './catalog.ts';
 
 type Trust = (pubkey: string) => number;
 type Target = ParsedEvent | string;
@@ -37,8 +38,7 @@ export function matchesContext(target: Target, { data }: ParsedEvent): boolean {
 }
 
 function newer(entry: ParsedEvent, prior?: ParsedEvent) {
-  return !prior || entry.event.created_at > prior.event.created_at
-    || (entry.event.created_at === prior.event.created_at && entry.event.id < prior.event.id);
+  return !prior || newest(entry.event, prior.event) < 0;
 }
 
 function group<K, V>(map: Map<K, V[]>, key: K, value: V) {

@@ -253,6 +253,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "wubl-community"
+version = "0.1.0"
+dependencies = [
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "wubl-edits"
 version = "0.1.0"
 dependencies = [

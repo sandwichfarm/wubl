@@ -1,7 +1,6 @@
-import {
-  createFilterMap, createOutboxMap, selectOptimalRelays, setFallbackRelays, type ProfilePointer,
-} from 'applesauce-core/helpers';
+import { createFilterMap, createOutboxMap, setFallbackRelays, type ProfilePointer } from 'applesauce-core/helpers';
 import type { Filter } from './wire.ts';
+import { select_relays } from './generated/community.js';
 
 /** As in the applesauce outbox examples: at most four relays per person in one selection. */
 export const maxRelaysPerUser = 4;
@@ -11,14 +10,38 @@ const enough = 2;
 export type Healthy = (relays: string[]) => string[];
 export type Routes = Map<string, Filter[]>;
 
-/** applesauce's pipeline for one group: pointers → fallbacks → optimal relays → outbox map → filter map. */
+/** Send one dense graph per planning pass. Keys and URLs stay in the worker.
+ * Rows contain the author index, choice count and relay indices with an open bit. */
+export function selectRelays(pointers: ProfilePointer[], connections: number, perUser = maxRelaysPerUser, open?: ReadonlySet<string>) {
+  const authors = new Map<string, number>();
+  const choices = new Map<string, number>();
+  const urls: string[] = [];
+  const graph = new Uint32Array(pointers.reduce((n, p) => n + 2 + (p.relays?.length ?? 0), 0));
+  let index = 0;
+  for (const { pubkey, relays } of pointers) {
+    if (!authors.has(pubkey)) authors.set(pubkey, authors.size);
+    graph[index++] = authors.get(pubkey)!;
+    graph[index++] = relays?.length ?? 0;
+    for (const url of relays ?? []) {
+      if (!choices.has(url)) {
+        choices.set(url, 2 * urls.length + (open?.has(url) ? 1 : 0));
+        urls.push(url);
+      }
+      graph[index++] = choices.get(url)!;
+    }
+  }
+  const selected: ProfilePointer[] = pointers.map(p => p.relays ? { ...p, relays: [] } : { ...p });
+  const pairs = select_relays(graph, connections, perUser);
+  for (let i = 0; i < pairs.length; i += 2) selected[pairs[i]!]!.relays!.push(urls[pairs[i + 1]!]!);
+  return selected;
+}
+
+/** Apply fallbacks before selection, then scope the outgoing filters to each selected outbox. */
 export function groupRoutes(pointers: ProfilePointer[], filters: Filter[], maxConnections: number,
   { fallbacks = [], open, perUser = maxRelaysPerUser }: { fallbacks?: string[]; open?: ReadonlySet<string>; perUser?: number } = {}): Routes {
   const routes: Routes = new Map();
   if (maxConnections <= 0 || !pointers.length) return routes;
-  const selection = selectOptimalRelays(setFallbackRelays(pointers, fallbacks), { maxConnections, maxRelaysPerUser: perUser,
-    // A tie goes to a relay that is already open, so a late relay list does not shuffle live connections.
-    ...(open ? { score: (relay: string, coverage: number) => coverage + (open.has(relay) ? 1e-6 : 0) } : {}) });
+  const selection = selectRelays(setFallbackRelays(pointers, fallbacks), maxConnections, perUser, open);
   const outboxes = createOutboxMap(selection);
   for (const { authors, ...filter } of filters) {
     const wanted = new Set(authors);
