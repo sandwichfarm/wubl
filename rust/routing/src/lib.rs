@@ -7,6 +7,7 @@ mod delay;
 mod fifo;
 mod graph;
 mod latency;
+pub mod lifecycle;
 mod rings;
 mod sidechain;
 mod topology;

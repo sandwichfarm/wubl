@@ -17,6 +17,7 @@
  * placement requires the endpoint lookup from kehto/web#572; without it the
  * host falls back to the main runtime. The default uses the original path.
  */
+import { StageNotice, pruneDue, sinkExpired, sinkExpiry, stageNotice } from '@wubl/engine/lifecycle';
 import { ownedBuffer } from './pcm.ts';
 export { checkedBlock } from './pcm.ts';
 import { createDeviceHandle, type DeviceHandle, type DeviceRoute } from './device-handle.ts';
@@ -418,7 +419,7 @@ export class DeviceHost {
     for (const key of keys) this.inFlight.add(key);
     const channels = stages.map((stage) => stage.channel);
     for (const channel of channels) this.activeChannels.set(channel, (this.activeChannels.get(channel) ?? 0) + 1);
-    const expires = now + Math.max(4000, (block.slowAfterMs ?? 0) + 2000);
+    const expires = sinkExpiry(now, block.slowAfterMs ?? 0);
     this.chains.set(id, { done, onSlow, keys, channels, track: block.track, expires });
   }
 
@@ -443,7 +444,7 @@ export class DeviceHost {
   }
 
   private prune(now: number) {
-    if (now - this.lastPrune < 250) return;
+    if (!pruneDue(now, this.lastPrune)) return;
     this.lastPrune = now;
     for (const [k, until] of this.retired) if (until <= now) this.retired.delete(k);
     for (const [k, until] of this.normal) if (until <= now) this.normal.delete(k);
@@ -452,7 +453,7 @@ export class DeviceHost {
   private checkSinkExpiry() {
     const now = Date.now();
     this.prune(now);
-    if ([...this.chains.values()].some(row => now >= row.expires)) this.workerFailed('sink worker unresponsive');
+    if ([...this.chains.values()].some(row => sinkExpired(now, row.expires))) this.workerFailed('sink worker unresponsive');
   }
 
   private onWorker(value: unknown) {
@@ -479,8 +480,11 @@ export class DeviceHost {
 
   private handleSlowMessage(message: Extract<WorkerHostMessage, { t: 'slow' | 'stalled' }>) {
     const row = this.chains.get(message.id);
-    if (!row || message.stage < 0 || message.stage >= row.channels.length) return;
-    if (message.t === 'slow' || !Number.isFinite(message.at) || Date.now() - Number(message.at) > 250) {
+    if (!row) return;
+    const at = message.t === 'stalled' && typeof message.at === 'number' ? message.at : undefined;
+    const notice = stageNotice(message.stage, row.channels.length, at, Date.now());
+    if (notice === StageNotice.Ignore) return;
+    if (notice === StageNotice.Confirm) {
       this.worker?.postMessage({ t: 'confirmSlow', id: message.id, stage: message.stage } satisfies HostWorkerMessage);
       return;
     }

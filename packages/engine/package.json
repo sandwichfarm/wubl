@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./audio": "./src/audio.ts",
+    "./lifecycle": "./src/lifecycle.ts",
     "./mix": "./src/mix.ts",
     "./slot": "./src/slot.ts"
   },

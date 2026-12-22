@@ -1,4 +1,5 @@
 import { chainEffects, type Project, RINGS, SidechainRouter, type LiveFifo, type resolveSidechains, slotActive, slotInput, stripActive, type DeviceRef, type MixLatency, type MixPlan, type Scheduler, type Track } from '@wubl/engine';
+import { ReplyAction, replyAction, stopStalledStage, watchdogLimit } from '@wubl/engine/lifecycle';
 import { DeviceHost, type ChainReply } from '@wubl/host';
 import { encodePcm, type DeviceEvent, type Render } from '@wubl/protocol';
 import { audioBackend, SAMPLE_RATE, BLOCK, type AudioEvent } from './backend.ts';
@@ -8,7 +9,7 @@ import { movedTracks } from '../project-change.ts';
 import type { ChainJob, Session } from './sessions.ts';
 
 const NO_EVENTS: readonly DeviceEvent[] = [];
-export const WATCHDOG_MS = 1500;
+export const WATCHDOG_MS = watchdogLimit(false, false);
 
 
 /**
@@ -351,10 +352,10 @@ export abstract class ModuleRouter {
     };
     const accepted = this.host.sendChain(stages.map((s, i) => ({ handle: s.handle, events: events[i]!, slot: slots?.[i] })), {
         track: job.track, t0: job.t0, frames: job.frames, playing: job.playing, bpm: job.bpm, direct,
-        slowAfterMs: this.mounting.size ? WATCHDOG_MS * 4 : WATCHDOG_MS,
+        slowAfterMs: this.mounting.size ? watchdogLimit(true, false) : WATCHDOG_MS,
       }, done, openPcm, stage => {
         const slow = stages[stage];
-        if (!this.exporting && !this.audioRestarting && slow && this.devices.get(slow.info.instanceId) === slow && slow.info.status !== 'stopped')
+        if (slow && stopStalledStage(this.exporting, !!this.audioRestarting, this.devices.get(slow.info.instanceId) === slow, slow.info.status === 'stopped'))
           this.stopDevice(slow, 'no audio from active sink stage');
       });
     if (!accepted) return false;
@@ -422,8 +423,9 @@ export abstract class ModuleRouter {
     s.outstanding = Math.max(0, s.outstanding - 1);
     s.lastReply = s.lastBlockAt = now;
     s.blocks++;
-    if (s.info.status === 'starved') s.info.status = 'streaming';
-    if (!this.exporting && Number.isFinite(ms) && ms >= 0) {
+    const action = replyAction(s.info.status === 'starved', this.exporting, ms);
+    if (action & ReplyAction.Resume) s.info.status = 'streaming';
+    if (action & ReplyAction.Measure) {
       s.quality?.measured(t0, ms);
       s.msAvg = s.blocks <= 1 ? ms : s.msAvg * 0.95 + ms * 0.05;
       s.msPeak = Math.max(ms, s.msPeak * 0.995);

@@ -10,7 +10,8 @@ import { RENDER_REASON } from '../live-render.ts';
 import { sameMix } from '../project-change.ts';
 import { chainLabel, moduleHealth, moduleProblem, reportXruns, sameInfo, XRUN_WINDOW_MS } from './health.ts';
 export { BLOCK_MS, chainLabel, SLOW_SHARE } from './health.ts';
-import { ModuleRouter, WATCHDOG_MS } from './module-router.ts';
+import { ModuleRouter } from './module-router.ts';
+import { liveCutoff, recentRestart, replyGrace, restartDelay, retryCurrent, staleJob, watchdogLimit } from '@wubl/engine/lifecycle';
 import { ChannelResume } from './restore-channel.ts';
 import type { ChainJob, DeviceInfo, DeviceStatus, Meters, ModuleHealth, Session, XrunReport } from './sessions.ts';
 export type { DeviceInfo, DeviceStatus, Meters, ModuleHealth, XrunReport } from './sessions.ts';
@@ -908,12 +909,11 @@ export class Studio extends ModuleRouter {
 
   private watchdog(now: number): void {
     // Our own stall (mounting frames, a long task) delays every reply alike: not the modules' fault.
-    const stall = this.lastWatch ? now - this.lastWatch : 0;
+    const grace = replyGrace(this.lastWatch, now);
     this.lastWatch = now;
-    if (stall > 250) for (const s of this.devices.values()) s.lastReply = Math.max(s.lastReply, now - 100);
-    // While frames are mounting the page is busy: give modules longer before calling them dead.
-    const limit = this.mounting.size ? WATCHDOG_MS * 4 : WATCHDOG_MS;
-    if (this.exporting) return;
+    if (grace !== undefined) for (const s of this.devices.values()) s.lastReply = Math.max(s.lastReply, grace);
+    const limit = watchdogLimit(this.mounting.size > 0, this.exporting);
+    if (!limit) return;
     const horizon = this.horizonLock ?? this.horizonMs;
     for (const s of this.devices.values()) {
       const problem = moduleProblem(s, now, limit, horizon);
@@ -922,9 +922,10 @@ export class Studio extends ModuleRouter {
     // Drop chain jobs that can never complete (older than the audible frame). Never during a render: its blocks sit
     // on its own timeline, only 10 s ahead of the live clock, which keeps running; a render slower than real time
     // falls behind it within seconds, and dropping its jobs then lost every block in flight (issue #94).
-    for (const [k, j] of this.jobs) if (j.t0 + j.frames < this.audibleFrame - SAMPLE_RATE) this.jobs.delete(k);
-    this.buses.dropBefore(this.audibleFrame - SAMPLE_RATE);
-    for (const k of this.busPlans.keys()) if (k < (this.audibleFrame - SAMPLE_RATE) * RINGS) this.busPlans.delete(k);
+    const cutoff = liveCutoff(this.audibleFrame, SAMPLE_RATE);
+    for (const [k, j] of this.jobs) if (staleJob(j.t0, j.frames, cutoff)) this.jobs.delete(k);
+    this.buses.dropBefore(cutoff);
+    for (const k of this.busPlans.keys()) if (k < cutoff * RINGS) this.busPlans.delete(k);
     // A sidechain block not in by the time it is audible never will be (a lost chain job): render with silence.
     this.sidechains.failBefore(this.audibleFrame);
   }
@@ -1122,15 +1123,16 @@ export class Studio extends ModuleRouter {
   private autoRecover(s: Session, reason: string): void {
     const id = s.info.instanceId;
     this.log(id, 'stopped', reason);
-    if (/bad hello|not allowed in this slot|no common encoding|unknown device/.test(reason)) return; // will fail the same way
     const now = performance.now();
-    const recent = (this.restarts.get(id) ?? []).filter((t) => now - t < 60000);
-    if (recent.length >= 2) { this.log(id, 'gave up', `stopped ${recent.length + 1} times in a minute: ${reason}`); return; }
+    const recent = (this.restarts.get(id) ?? []).filter(t => recentRestart(now, t));
+    const delay = restartDelay(reason, recent.length);
+    if (delay === undefined) return;
+    if (delay === 0) { this.log(id, 'gave up', `stopped ${recent.length + 1} times in a minute: ${reason}`); return; }
     this.restarts.set(id, [...recent, now]);
     setTimeout(() => {
-      if (this.exporting || this.devices.get(id) !== s || s.info.status !== 'stopped' || !this.currentRef(id)) return;
+      if (!retryCurrent(this.exporting, this.devices.get(id) === s, s.info.status === 'stopped', !!this.currentRef(id))) return;
       void this.reloadVerified(id).then((h) => this.log(id, h.state === 'running' || h.state === 'idle' ? 'restarted' : 'gave up', h.error ?? h.state));
-    }, 400);
+    }, delay);
   }
 
   /** Devices resolved from napplet addresses this session (address → verified bytes). */
