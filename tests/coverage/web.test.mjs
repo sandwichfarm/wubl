@@ -1,0 +1,195 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import { pathToFileURL } from 'node:url';
+import { gzipSync } from 'node:zlib';
+import { createCoverageMap } from '@vitest/istanbul-lib-coverage';
+import { transform } from 'esbuild';
+import { digest, guestCoverage } from '../../scripts/coverage/web-guests.mjs';
+import { mergeSnapshots } from '../../scripts/coverage/web-journeys.mjs';
+import { browserCoverage, nodeCoverage } from '../../scripts/coverage/web-map.mjs';
+import { changedLines, inventory, markdown, summary } from '../../scripts/coverage/web-report.mjs';
+
+function fixture(t) {
+  const root = mkdtempSync(join(tmpdir(), 'wubl report '));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const directory = join(root, 'build');
+  mkdirSync(directory);
+  return { root, directory, sources: new Set(), changes: new Map() };
+}
+
+test('line accounting includes additions but never deletion-only hunks', () => {
+  const diff = ['@@ -1,2 +1,0 @@', '@@ -4 +2 @@ a function', '@@ -7,0 +6,3 @@'].join('\n');
+  assert.deepEqual([...changedLines(diff)], [2, 6, 7, 8]);
+});
+
+test('the inventory handles modified and untracked code, generated bindings and removed files', t => {
+  const { root } = fixture(t);
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_')));
+  const git = (...args) => execFileSync('git', args, { cwd: root, env, encoding: 'utf8' }).trim();
+  const folder = join(root, 'packages/example/src');
+  const live = join(folder, 'active.ts');
+  mkdirSync(join(folder, 'generated'), { recursive: true });
+  writeFileSync(live, 'export const original = 123;\n');
+  writeFileSync(join(folder, 'removed.ts'), 'export const removed = true;\n');
+  git('init', '-q');
+  git('add', 'packages');
+  const head = git('-c', 'user.name=Fixture', '-c', 'user.email=test@example.com', 'commit-tree', git('write-tree'), '-m', 'base');
+  git('update-ref', 'HEAD', head);
+  writeFileSync(live, 'export const updated = 123;\n');
+  writeFileSync(join(folder, 'generated/module.js'), 'export const generated = true;\n');
+  const added = join(folder, 'screen.svelte');
+  writeFileSync(added, '<p>new component</p>\n');
+  rmSync(join(folder, 'removed.ts'));
+  const result = inventory(root, 'HEAD');
+  assert.equal(result.base, head);
+  assert.deepEqual(result.sources, new Set([live, added]));
+  assert.equal(result.changes.get(added), 'new');
+  assert.deepEqual([...result.changes.get(live)], [1]);
+});
+
+function range(url, code, count) {
+  const ranges = [{ startOffset: 0, endOffset: code.length, count }];
+  return { scriptId: '42', url, functions: [{ functionName: '', isBlockCoverage: true, ranges }] };
+}
+
+test('unimported host code counts as zero, missing sources are disclosed', async t => {
+  const data = fixture(t);
+  const loaded = join(data.root, 'loaded.cjs');
+  const idle = join(data.root, 'idle.cjs');
+  const code = 'const a = 1;\nmodule.exports = a;\n';
+  for (const file of [loaded, idle]) {
+    data.sources.add(file);
+    writeFileSync(file, code);
+  }
+  writeFileSync(join(data.directory, 'run.json'), JSON.stringify({
+    result: [range(pathToFileURL(loaded).href, code, 1), range('node:fs', code, 1)],
+  }));
+  const node = await nodeCoverage(data.directory, data.sources);
+  data.sources.add(join(data.root, 'unknown.ts'));
+  data.changes.set(loaded, 'new');
+  data.changes.set(idle, new Set([1]));
+  const report = summary(data, { node });
+  assert.deepEqual(report.unmapped, ['unknown.ts']);
+  assert.deepEqual(report.lines.all, { covered: 2, total: 4 });
+  assert.deepEqual(report.lines.changedLines, { covered: 2, total: 3 });
+  assert.deepEqual(report.files['idle.cjs'].missed, [1, 2]);
+  assert.deepEqual(report.runners.node.new.lines, { covered: 2, total: 2 });
+  assert.deepEqual(report.runners.node.changed.lines, report.lines.all);
+  const text = markdown({ ...report, failures: [{ name: 'node' }] });
+  assert.match(text, /Test failures occurred/);
+  assert.match(text, /2\/3 \(66.67%\)/);
+  assert.match(text, /Unmapped files 1 of 3/);
+});
+
+async function emit(data, name) {
+  const path = join(data.root, name + '.ts');
+  const code = 'export const a: number = 1;\n';
+  const built = await transform(code, { loader: 'ts', sourcefile: '../' + name + '.ts', sourcemap: 'external' });
+  data.sources.add(path);
+  writeFileSync(path, code);
+  writeFileSync(join(data.directory, name + '.js'), built.code);
+  writeFileSync(join(data.directory, name + '.js.map'), built.map);
+  return built.code;
+}
+
+test('realm counters stay independent while shared source lines count once', async t => {
+  const data = fixture(t);
+  const code = await emit(data, 'active');
+  await emit(data, 'lazy');
+  const url = 'http://127.0.0.1/active.js';
+  const profiles = [
+    { realm: 'worker', result: [range(url, code, 0)] },
+    { realm: 'page', result: [range(url, code, 1)] },
+    { realm: 'page', result: [range(url, code, 2)] },
+  ];
+  const maps = await browserCoverage({ ...data, profiles });
+  const result = summary(data, maps);
+  assert.deepEqual(result.unmapped, []);
+  assert.deepEqual(result.lines.all, { covered: 1, total: 2 });
+  assert.deepEqual(result.runners.worker.all.lines, { covered: 0, total: 1 });
+  assert.deepEqual(result.runners.page.all.lines, { covered: 1, total: 1 });
+  assert.deepEqual(result.runners.browser.all.lines, result.lines.all);
+  const file = maps.page.fileCoverageFor(join(data.root, 'active.ts'));
+  assert.equal(file.getLineCoverage()[1], 3);
+  assert.throws(() => summary(data, { unit: createCoverageMap([join(data.root, 'foreign.ts')]) }), /Unexpected coverage/);
+});
+
+test('rejects source maps from a different revision', async t => {
+  const data = fixture(t);
+  await emit(data, 'moved');
+  writeFileSync(join(data.root, 'moved.ts'), 'export const changed = true;');
+  await assert.rejects(browserCoverage({ ...data, profiles: [] }), /Stale source map/);
+});
+
+test('homepage maps use the homepage root even for paths shared with the studio', async t => {
+  const data = fixture(t);
+  const code = 'export const volume = 0.75;\n';
+  for (const app of ['studio', 'web']) {
+    const folder = join(data.root, 'apps', app, 'src');
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, 'main.ts'), code);
+    data.sources.add(join(folder, 'main.ts'));
+  }
+  const asset = await transform(code, { loader: 'ts', sourcefile: 'src/main.ts', sourcemap: 'external' });
+  writeFileSync(join(data.directory, 'home.js'), asset.code);
+  writeFileSync(join(data.directory, 'home.js.map'), asset.map);
+  const profiles = [{ realm: 'page', result: [range('http://127.0.0.1/home.js', asset.code, 1)] }];
+  const { browser } = await browserCoverage({ ...data, app: 'web', profiles });
+  assert.deepEqual(browser.files(), [join(data.root, 'apps/web/src/main.ts')]);
+  const report = summary(data, { homepage: browser });
+  assert.deepEqual(report.unmapped, ['apps/studio/src/main.ts']);
+  assert.deepEqual(report.areas['apps/web'].lines, { covered: 1, total: 1 });
+  assert.equal(report.areas['apps/studio/src'].unmapped, 1);
+  const runs = [{ name: 'site', status: 0, seconds: 17, scripts: 1 }, { name: 'agent', status: 1, seconds: 4, scripts: 0 }];
+  const output = markdown({ ...report, failures: [runs[1]], journeys: { runs, measured: [], unmeasured: ['tone'] } });
+  assert.match(output, /agent \| Failed \(1\)/);
+  assert.match(output, /0 successful Studio journeys/);
+  assert.match(output, /Missing guest traces for tone/);
+});
+test('only identical journey scripts share counters across preview ports', t => {
+  const { root, directory } = fixture(t);
+  const snapshots = join(root, 'v8');
+  mkdirSync(snapshots);
+  mkdirSync(join(directory, 'assets'));
+  const code = 'const melody = "🎵";';
+  writeFileSync(join(directory, 'assets/studio.js'), code);
+  const data = { directory, snapshots, hashes: new Map(), collected: new Map(), guests: new Map() };
+  const sample = port => ({ ...range('http://127.0.0.1:' + port + '/assets/studio.js', code, 1), hash: digest(code) });
+  const guest = { ...range('about:srcdoc', code, 1), hash: digest(code) };
+  const record = scripts => writeFileSync(join(snapshots, 'run.json.gz'), gzipSync(JSON.stringify(scripts)));
+  record([sample(1001), sample(1002), guest]);
+  assert.equal(mergeSnapshots(data), 1);
+  assert.equal(data.collected.get('/assets/studio.js').functions[0].ranges[0].count, 2);
+  assert.equal(data.guests.get(guest.hash).functions[0].ranges[0].count, 1);
+  record([{ ...sample(1003), hash: digest(code + ' ') }]);
+  assert.throws(() => mergeSnapshots(data), /differs from the built asset/);
+});
+
+test('unmounted guest source remains in the denominator and stale inline bytes fail', async t => {
+  const data = fixture(t);
+  const folder = join(data.root, 'devices', 'tone', 'src');
+  mkdirSync(folder, { recursive: true });
+  const file = join(folder, 'main.ts');
+  writeFileSync(file, 'globalThis.sounding = 1;\n');
+  data.sources.add(file);
+  const code = '(()=>{globalThis.sounding=1;})();\n';
+  const device = { id: 'tone', html: '<script>' + code + '</script>' };
+  const input = { ...data, devices: [device], profiles: new Map() };
+  const idle = await guestCoverage(input);
+  assert.deepEqual(idle.unmeasured, ['tone']);
+  assert.equal(idle.map.getCoverageSummary().lines.total, 1);
+  assert.equal(idle.map.getCoverageSummary().lines.covered, 0);
+  input.profiles.set(digest(code), range('about:srcdoc', code, 0));
+  assert.deepEqual((await guestCoverage(input)).unmeasured, ['tone']);
+  input.profiles.set(digest(code), range('about:srcdoc', code, 1));
+  const active = await guestCoverage(input);
+  assert.deepEqual(active.measured, ['tone']);
+  assert.equal(active.map.getCoverageSummary().lines.covered, 1);
+  await assert.rejects(guestCoverage({ ...input, sources: new Set() }), /Missing source map/);
+  device.html = '<script>other()</script>';
+  await assert.rejects(guestCoverage(input), /changed device bytes/);
+});

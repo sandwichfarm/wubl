@@ -15,6 +15,7 @@
     "test:rust": "node scripts/rust/check.mjs",
     "test:parity": "node tests/parity/engine.mjs",
     "test:static": "node --test tests/e2e/journeys.test.mjs && node tests/e2e/static-studio.mjs",
+    "coverage:web": "node scripts/coverage/web.mjs",
     "coverage:rust": "node scripts/coverage/rust.mjs",
     "test": "pnpm generate && vitest run --project unit --project features && vitest run --project timed --no-file-parallelism",
     "test:push": "pnpm build && vitest run --project unit apps/studio/test/push- apps/studio/test/audio-clips.test.ts packages/engine/test/audio.test.ts && node tests/e2e/push.mjs",
@@ -43,11 +44,15 @@
     "prepare": "node scripts/slop/install-hook.mjs"
   },
   "devDependencies": {
+    "@bcoe/v8-coverage": "1.0.2",
     "@changesets/changelog-github": "^2.0.1",
     "@changesets/cli": "^3.2.0",
     "@types/node": "^26.6.11",
     "@typescript-eslint/eslint-plugin": "^8.76.0",
     "@typescript-eslint/parser": "^8.76.0",
+    "@vitest/coverage-v8": "5.1.2",
+    "@vitest/istanbul-lib-coverage": "2.2.0",
+    "ast-v8-to-istanbul": "1.1.1",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "eslint-plugin-sonarjs": "^4.2.3",
@@ -60,6 +65,7 @@
     "pngjs": "^7.0.0",
     "svelte-eslint-parser": "^1.13.0",
     "typescript": "~6.0.3",
+    "vite": "8.4.0",
     "vitest": "^5.1.2"
   }
 }
