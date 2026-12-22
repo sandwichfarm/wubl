@@ -81,7 +81,7 @@ jobs:
   site:
     needs: test
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -104,6 +104,30 @@ jobs:
           pnpm test:static
           node tests/e2e/worker-start.mjs
           node tests/e2e/song-file-address.mjs
+      - name: Fetch the frozen studio for differential tests
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: 7023da45137667b2fc06129a4b33eb51a95f6f21
+          path: test-results/reference
+          persist-credentials: false
+      - name: Build the reference with its own locked dependencies
+        working-directory: test-results/reference
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+      - name: Compare actions, tool responses and profile upgrades
+        run: |
+          node tests/parity/actions.mjs --reference=test-results/reference --platform=web
+          for browser in chromium firefox; do
+            node tests/parity/upgrade.mjs --reference=test-results/reference --platform=web --browser="$browser" \
+              > "test-results/parity/upgrade-$browser.json"
+          done
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: browser-parity
+          path: test-results/parity/
+          retention-days: 14
 
   journeys:
     needs: test
