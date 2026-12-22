@@ -13,6 +13,7 @@ const { values } = parseArgs({ options: { only: { type: 'string' }, locked: { ty
 const targetDir = resolve(process.env.CARGO_TARGET_DIR ?? join(root, 'rust', 'target'));
 
 const env = wasmEnvironment();
+const keepNames = env.WUBL_WASM_NAMES === '1';
 const locked = values.locked || !values.only || process.env.CI ? ['--locked'] : [];
 const metadata = JSON.parse(execFileSync('cargo', [
   'metadata', '--format-version', '1', '--manifest-path', manifest, '--no-deps', ...locked,
@@ -31,5 +32,5 @@ for (const pkg of packages) {
   ], { cwd: root, env, stdio: 'inherit' });
   const name = pkg.name.slice('wubl-'.length);
   const input = join(targetDir, target, 'release', pkg.name.replaceAll('-', '_') + '.wasm');
-  emitBindings({ root, name, input });
+  emitBindings({ root, name, input, keepNames });
 }

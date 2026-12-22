@@ -20,7 +20,11 @@ function manifest(dir, base) {
     const url = base + relative(dir, path).split(sep).join('/');
     const type = types[extname(path)] ?? 'application/octet-stream';
     const bytes = readFileSync(path);
-    const symbols = type === 'application/wasm' ? WebAssembly.Module.exports(new WebAssembly.Module(bytes)) : [];
+    const module = type === 'application/wasm' ? new WebAssembly.Module(bytes) : null;
+    if (module && entry.name.includes('_bg-') && process.env.WUBL_WASM_NAMES !== '1') {
+      assert.equal(WebAssembly.Module.customSections(module, 'name').length, 0, url);
+    }
+    const symbols = module ? WebAssembly.Module.exports(module) : [];
     files.set(url, { type, bytes, symbols });
   }
   assert.ok(files.has(base + 'index.html'), 'Build the studio first');

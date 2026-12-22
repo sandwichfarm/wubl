@@ -26,7 +26,9 @@ function entries(dir, name) {
   writeFileSync(join(dir, name + '.d.ts'), expose);
 }
 
-export function emitBindings({ root, name, input }) {
+// Instrumented builds keep names for symbolization. Only the release builder
+// opts out, after wasm-bindgen has resolved the bindings.
+export function emitBindings({ root, name, input, keepNames = true }) {
   const dir = join(root, 'packages', owners.get(name) ?? 'engine', 'src', 'generated');
   if (name === 'worklet') {
     mkdirSync(dir, { recursive: true });
@@ -36,7 +38,8 @@ export function emitBindings({ root, name, input }) {
   const bindings = join(dir, 'bindings');
   mkdirSync(bindings, { recursive: true });
   execFileSync('wasm-bindgen', [
-    '--target', 'web', '--out-dir', bindings, '--out-name', name, input,
+    '--target', 'web', '--out-dir', bindings, '--out-name', name,
+    ...keepNames ? [] : ['--remove-name-section'], input,
   ], { cwd: root, stdio: 'inherit' });
   entries(dir, name);
 }
