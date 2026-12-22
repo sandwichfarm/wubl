@@ -34,9 +34,13 @@ jobs:
       attestations: write
       id-token: write
     steps:
+      - name: Identify the signing workflow and revision
+        id: provenance
+        uses: actions/attest-build-provenance/predicate@864457a58d4733d7f1574bd8821fa24e02cf7538 # v2.0.0
       - name: Bind the owner's digest to the approved release source
         env:
           GH_TOKEN: ${{ github.token }}
+          PROVENANCE: ${{ steps.provenance.outputs.predicate }}
           TAG: ${{ inputs.tag }}
           REVISION: ${{ inputs.sha }}
           DIGEST: ${{ inputs.digest }}
@@ -47,22 +51,15 @@ jobs:
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object | select(.type == "commit").sha')" = "$REVISION"
           test "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.draft')" = false
           repo="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          jq -n --arg repo "$repo" --arg sha "$REVISION" --arg tag "$TAG" \
-             --arg invocation "$repo/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT" '
-            {
-              buildDefinition: {
-                buildType: ($repo + "/blob/main/docs/releasing.md#macos-release"),
-                externalParameters: {tag: $tag, revision: $sha},
-                resolvedDependencies: [{uri: ("git+" + $repo + "@refs/tags/" + $tag), digest: {gitCommit: $sha}}]
-              },
-              runDetails: {
-                builder: {id: ($repo + "/blob/main/docs/releasing.md#macos-release")},
-                metadata: {invocationId: $invocation}
-              }
-            }' > provenance.json
+          # Keep GitHub's workflow identity and main commit. Add the source
+          # verified on the private Mac as a second git dependency.
+          jq -e --arg repo "$repo" --arg sha "$REVISION" --arg tag "$TAG" '
+            .buildDefinition.resolvedDependencies += [
+              {uri: ("git+" + $repo + "@refs/tags/" + $tag), digest: {gitCommit: $sha}}
+            ]' <<<"$PROVENANCE" > provenance.json
       - uses: actions/attest@daf44fb950173508f38bd2406030372c1d1162b1 # v3.0.0
         with:
           subject-name: wubl-macos-arm64.zip
           subject-digest: sha256:${{ inputs.digest }}
-          predicate-type: https://slsa.dev/provenance/v1
+          predicate-type: ${{ steps.provenance.outputs.predicate-type }}
           predicate-path: provenance.json
