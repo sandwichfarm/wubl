@@ -36,3 +36,32 @@ pnpm coverage:rust --native --only=audio,relay
 The [wasm-bindgen coverage guide](https://wasm-bindgen.github.io/wasm-bindgen/wasm-bindgen-test/coverage.html) describes nightly instrumentation and [minicov](https://github.com/Amanieu/minicov). Here the existing TypeScript tests drive the real bindings. Cargo's workspace wrapper attaches the profiler only to first-party wasm32 crates. The test runner records snapshots from actual instances after each suite and deduplicates identical snapshots. The counters prove reachability, so their sums are unsuitable as absolute invocation counts.
 
 The pinned LLVM tools read the original Wasm objects before wasm-bindgen transforms them. The generated test bindings use the same build helper as the studio. A private Vitest configuration sends imports to that run's bindings and disables persistent transform caching. The profiler, wrapper and coverage configuration have no role in the release build.
+
+## Supplemental mixer precision checks
+
+`pnpm test:rust` also runs the six [mixer precision tests](../../rust/mixer/tests/mix.rs) on both the native target and `wasm32-unknown-unknown`. They compare the two rounding orders, output clipping, held peaks, ramps, parent buses and click generation. A browser normally calls the f64 gain path. The direct arithmetic tests deliberately call the desktop f32 path in Wasm too. The click test uses the target’s own trigonometry for its reference. The worklet and export digests provide the separate byte comparisons.
+
+For optional counters on those six tests, use the commands below from the repository root with a WebAssembly-capable clang on PATH. The [test runner’s profiler](https://github.com/wasm-bindgen/wasm-bindgen/blob/0.2.130/crates/test/Cargo.toml) pins minicov 0.3.8, which uses LLVM 22. The main coverage run uses LLVM 23. Keep the two raw profiles and their denominators separate.
+
+```sh
+(
+  set -eu
+  tc=nightly-2026-06-22
+  rustup toolchain install "$tc" --no-self-update --profile minimal \
+    --component llvm-tools-preview --target wasm32-unknown-unknown
+  mkdir -p test-results/coverage
+  dir=$(mktemp -d "$PWD/test-results/coverage/mixer-precision.XXXXXXXX")
+  export CARGO_TARGET_DIR="$dir/target"
+  export CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER=wasm-bindgen-test-runner
+  export CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-Cinstrument-coverage -Zno-profiler-runtime -Zcoverage-options=branch -Clink-args=--no-gc-sections --cfg=wasm_bindgen_unstable_test_coverage"
+  export LLVM_PROFILE_FILE="$dir/mix.profraw"
+  cargo +"$tc" test --locked --manifest-path rust/Cargo.toml \
+    -p wubl-mixer --test mix --target wasm32-unknown-unknown
+  llvm="$(rustc +"$tc" --print target-libdir)/../bin"
+  "$llvm/llvm-profdata" merge -sparse "$dir/mix.profraw" -o "$dir/mix.profdata"
+  "$llvm/llvm-cov" export -summary-only -instr-profile "$dir/mix.profdata" \
+    --object "$CARGO_TARGET_DIR"/wasm32-unknown-unknown/debug/deps/mix-*.wasm \
+    -sources "$PWD/rust/mixer/src" > "$dir/mix.json"
+  node -p "require(process.argv[1]).data[0].totals" "$dir/mix.json"
+)
+```
