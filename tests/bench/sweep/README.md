@@ -31,6 +31,34 @@ For browser-only tests use `pnpm build` in each tree. Chromium is muted. The pac
 
 Native meter reports can be coalesced. The unmodified baseline exposes the largest callback time within each delivered window. A short overrun between deliveries can therefore go unnoticed. The [telemetry patch](native-counters-9442e80.patch) counts every callback that takes longer than its own frame count divided by the actual device rate. The harness compares that cumulative count at startup, steady playback and drain. After the 250 ms drain it saves the last mixer frame and waits up to one second for a meter from a later callback. The result includes both frames in `nativeTiming.drain.boundary`. A timeout makes the evidence incomplete. A positive overrun disqualifies the corresponding phase even if the simulator catches up and every PCM block arrived. Reports from older helpers without the counter can demonstrate misses, but they cannot establish glitch-free playback. Use the same patch only on the indicated baseline. The new helper already includes it.
 
+## Cold browser startup
+
+The [startup probe](cold-studio.mjs) launches a fresh browser for each arm, serves a single static directory under `/app/` and rejects other traffic. It records the distribution digest, browser version, request counts and Wasm request order. Each trial waits for the studio's audio context, then sends one key press and waits for 16 streaming modules and an advancing frame counter on muted Web Audio.
+
+```sh
+TRIALS=5 node tests/bench/sweep/cold-studio.mjs "$a" "$b" test-results/sweep/cold.jsonl
+```
+
+Both elapsed times use the page's navigation start. `uiMs` ends at the first successful check of the studio context. `readyMs` includes the scripted key press and device startup. Browser launch time, audio hardware latency and warm cache performance are outside this measurement.
+
+To isolate the scheduling of Wasm requests, build another copy from the **same Rust checkout** with the custom chunk groups removed. Run after the ordinary production build. The two distributions should have identical Wasm binaries.
+
+```sh
+export SERIAL_DIST="$(mktemp -d)/studio"
+node --input-type=module - <<'NODE'
+import { build } from 'vite';
+import { resolve } from 'node:path';
+import config from './apps/studio/vite.config.ts';
+const buildOptions = { ...config.build, outDir: resolve(process.env.SERIAL_DIST) };
+delete buildOptions.rolldownOptions.output.codeSplitting;
+await build({ ...config, root: resolve('apps/studio'), configFile: false, build: buildOptions });
+NODE
+TRIALS=5 WASM_DELAY_MS=100 node tests/bench/sweep/cold-studio.mjs \
+  "$SERIAL_DIST" "$b" test-results/sweep/wasm-start.jsonl
+```
+
+The delay applies independently to each Wasm request. This is a controlled test of dependency ordering. All other assets use the unthrottled loopback connection. [The static suite](../../e2e/static-studio.mjs) checks the ordering without a timing threshold by holding the first request until all the startup bindings have asked for their files.
+
 ## Find the limit
 
 ```sh
