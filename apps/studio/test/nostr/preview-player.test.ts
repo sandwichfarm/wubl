@@ -12,6 +12,7 @@ class Context {
   resume = vi.fn(async () => {});
   close = vi.fn(async () => {});
   channels: Float32Array[] = [];
+  afterCopy?: () => void;
   source = { start: vi.fn(), stop: vi.fn(() => this.source.onended?.()), connect: vi.fn(), disconnect: vi.fn(), onended: null as null | (() => void) };
   level = {
     connect: vi.fn(), disconnect: vi.fn(),
@@ -20,7 +21,10 @@ class Context {
   createGain() { return this.level; }
   createBuffer(count: number, frames: number, rate: number) {
     this.channels = Array.from({ length: count }, () => new Float32Array(frames));
-    return { length: frames, duration: frames / rate, copyToChannel: (a: Float32Array, i: number, start: number) => this.channels[i]!.set(a, start) };
+    return { length: frames, duration: frames / rate, copyToChannel: (a: Float32Array, i: number, start: number) => {
+      this.channels[i]!.set(a, start);
+      this.afterCopy?.();
+    } };
   }
   createBufferSource() { return this.source; }
 }
@@ -204,5 +208,39 @@ describe('pausing a sample preview', () => {
     await play;
     expect(done).toHaveBeenCalledOnce();
     expect([player.playing, player.paused]).toEqual([false, false]);
+  });
+});
+
+describe('failed and cancelled sample playback', () => {
+  it('rejects invalid PCM before waking audio and disconnects a failed replacement node', async () => {
+    vi.useFakeTimers();
+    const { ctx, player } = setup();
+    await expect(player.playAudio(new Float32Array(3))).rejects.toThrow(/invalid sample/i);
+    await expect(player.playAudio(new Float32Array(2), NaN)).rejects.toThrow(/invalid sample/i);
+    expect(ctx.resume).not.toHaveBeenCalled();
+    const playing = player.playAudio(new Float32Array(96000));
+    await vi.advanceTimersByTimeAsync(0);
+    ctx.source = new Context().source;
+    ctx.source.start.mockImplementationOnce(() => { throw new Error('device lost'); });
+    expect(player.seekAudio(0.5)).toBe(true);
+    await expect(playing).rejects.toThrow('device lost');
+    expect(ctx.source.disconnect).toHaveBeenCalledOnce();
+    expect(player.playing).toBe(false);
+  });
+
+  it.each(['stop', 'continue'])('yields between slow channel copies and honours %s', async action => {
+    vi.useFakeTimers();
+    const { ctx, player } = setup();
+    ctx.afterCopy = () => {
+      vi.advanceTimersByTime(4);
+      if (action === 'stop') void Promise.resolve().then(() => player.stop());
+    };
+    const pass = player.playAudio(Float32Array.of(1, -1, 0.5, 0.25));
+    await vi.runAllTimersAsync();
+    expect(ctx.source.start).toHaveBeenCalledTimes(action === 'stop' ? 0 : 1);
+    player.stop();
+    await pass;
+    expect(ctx.channels[0]).toEqual(Float32Array.of(1, -1));
+    expect(ctx.channels[1]).toEqual(action === 'stop' ? new Float32Array(2) : Float32Array.of(0.5, 0.25));
   });
 });

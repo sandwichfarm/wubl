@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { deletion, kinds, type NostrClient } from '@wubl/nostr';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { comment, deletion, kinds, parseEvent, type NostrClient } from '@wubl/nostr';
+import { throwError } from 'rxjs';
 import { decode } from 'nostr-tools/nip19';
 import {
   ago, comingSoon, DiscoverFeed, groupOf, loadTarget, presetModules, presetParams, watchDetail, type Detail,
@@ -147,6 +148,44 @@ describe('DISCOVER feed', () => {
     c.close();
     feed.start();
     expect(feed.view().error).toBeTruthy();
+  });
+});
+
+describe('discovery with partial relay information', () => {
+  it('settles a closed client’s directory without retrying the same account', () => {
+    const { feed } = setup({}, me.pk);
+    const read = vi.spyOn(feed.client, 'discover');
+    feed.client.close();
+    feed.loadDirectory();
+    expect(feed.directory).toBe('done');
+    feed.loadDirectory();
+    expect(read).toHaveBeenCalledOnce();
+    read.mockRestore();
+  });
+
+  it('keeps the follow list when its second profile read fails', async () => {
+    const { feed, c } = setup({ [HUB]: [me.follows([alice])] }, me.pk);
+    const discover = c.discover.bind(c);
+    const read = vi.spyOn(c, 'discover').mockImplementationOnce(discover)
+      .mockReturnValueOnce(throwError(() => new Error('profile relay offline')));
+    try {
+      feed.loadDirectory();
+      await until(() => feed.directory === 'done', 'directory settled');
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(feed.dir.follows(feed.owner!)).toContain(alice.pk);
+      expect(feed.trust().label(alice.pk).kind).toBe('followed');
+    } finally { read.mockRestore(); }
+  });
+
+  it('checks a comment by event id without looking for a replaceable address', () => {
+    const { c, relays } = setup({}, null);
+    const entry = parseEvent(alice.sign(comment(alice.pk, bob.module('spring', 'Spring'), 'Lovely', {}, now)));
+    const replies: Detail[] = [];
+    const stop = watchDetail(c, { key: entry.key, pubkey: alice.pk, entry }, null, d => replies.push(d));
+    try {
+      expect(replies.at(-1)).toMatchObject({ checked: true, foundOn: 0 });
+      expect(relays.reads.flatMap(r => r.filters).some(f => f['#d'])).toBe(false);
+    } finally { stop(); }
   });
 });
 

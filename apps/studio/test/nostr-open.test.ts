@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   blossomServers, file, hash, item, kinds, parseEvent, type ByteProvider, type FileRef, type NostrClient, type NostrEvent,
 } from '@wubl/nostr';
-import { emptyProject, encodeWav, type Clip, type Project } from '@wubl/engine';
+import { emptyClip, emptyProject, encodeWav, type Clip, type Project } from '@wubl/engine';
+import { torusBody, torusScene } from '@wubl/device-torus/performance';
 import { strToU8, unzipSync } from 'fflate';
 import { addClip, addPackSamples, addSample, clipFrom, openSong, packMembers, type ClipStore, type OpenDeps } from '../src/nostr/open.ts';
 import { unpackSong } from '../src/song-file.ts';
@@ -43,6 +44,50 @@ function fakeStore(project: Project): ClipStore & { edits: number } {
     select() {},
   };
 }
+
+describe('indexed sample packs', () => {
+  const local = pcmOf(100), remote = pcmOf(200);
+  const wav = encodeWav(remote, 48000, 'f32');
+  const held = file(encodeWav(local, 48000, 'f32'), { m: 'audio/wav', path: 'kit/local.wav', pcm: hash(bytesOf(local)) });
+  const kick = file(wav, { m: 'audio/wav', path: 'kit/kick.wav', pcm: hash(bytesOf(remote)) });
+
+  function pack(entries: FileRef[]) {
+    const index = strToU8(JSON.stringify(entries));
+    const ev = alice.sign(item(alice.pk, { type: 'pack', subtype: 'sample-pack', d: 'indexed', title: 'Kit',
+      files: [file(index, { m: 'application/json', path: 'index.json', role: 'index' })] }, now));
+    const { c, asked, served, providers } = world([ev], [index, wav]);
+    const added: string[] = [];
+    const deps: OpenDeps = { client: c, providers, getSample: async id => id === 'sha256:' + held.pcm ? local : null,
+      putSample: async (_pcm, name) => { added.push(name); return { ok: true, id: name }; } };
+    return { run: (overrides?: Partial<OpenDeps>) => addPackSamples(parseEvent(ev), { ...deps, ...overrides }), asked, served, added };
+  }
+
+  it('reuses verified local PCM and downloads the other sample once across index aliases', async () => {
+    const p = pack([held, kick, { ...kick, path: 'other/kick.wav' }]);
+    expect(await p.run()).toMatchObject({ ok: true });
+    expect(p.added).toEqual(['local', 'kick']);
+    expect(p.asked).toHaveLength(2); // index plus kick
+    expect(p.asked[1]).toBe(SERVER + '/' + kick.x);
+  });
+
+  it('imports nothing if a member fails verification or the index repeats a path', async () => {
+    const p = pack([held, kick]);
+    p.served.set(SERVER + '/' + kick.x, new Uint8Array(wav.length));
+    expect(await p.run()).toMatchObject({ ok: false, text: expect.stringContaining(kick.path!) });
+    expect(p.added).toEqual([]);
+    const broken = pack([held, { ...kick, path: held.path }]);
+    expect(await broken.run()).toMatchObject({ ok: false, text: expect.stringContaining('index') });
+    expect(broken.asked).toHaveLength(1);
+    expect(broken.added).toEqual([]);
+  });
+
+  it('reports the exact partial import when local storage fills after verification', async () => {
+    const p = pack([held, kick]);
+    const result = await p.run({ putSample: async (_pcm, name) =>
+      name === 'kick' ? { ok: false, reason: 'full' } : { ok: true, id: name } });
+    expect(result).toEqual({ ok: false, text: 'added 1 of 2 samples: full' });
+  });
+});
 
 describe('opening what DISCOVER found', () => {
   it('a sample whose Blossom bytes match is decoded, checked against its PCM hash and stored', async () => {
@@ -242,5 +287,48 @@ describe('opening what DISCOVER found', () => {
     const deep = Array.from({ length: MAX_PACK_DEPTH + 1 }, (_, i) => `p${i}`);
     expect(nestPack(deep.slice(0, -1), 'z').ok).toBe(true);
     expect(nestPack(deep, 'z')).toEqual({ ok: false, reason: `packs open at most ${MAX_PACK_DEPTH} deep` });
+  });
+});
+
+describe('importing clip extensions and choosing a destination', () => {
+  it('checks a redirected sampler for a free slot again if an edit arrives during download', async () => {
+    const pcm = pcmOf(480), wav = encodeWav(pcm, 48000, 'f32');
+    const sample = 'sha256:' + hash(bytesOf(pcm));
+    const ev = alice.sign(item(alice.pk, { type: 'clip', subtype: 'audio', d: 'hit', title: 'Hit',
+      clip: { format: 'wubl.clip/1', ppq: 960, name: 'hit', lengthTicks: 960, notes: [], audio: { sample, start: 0, frames: 480, gain: 0, bpm: 120 } },
+      files: [file(wav, { m: 'audio/wav', path: 'hit.wav', role: 'sample', pcm: sample.slice(7) })] }, now));
+    const store = fakeStore(emptyProject());
+    store.setClip(1, 0, emptyClip('OLD'));
+    const result = await addClip(parseEvent(ev), {
+      store, client: world([ev], []).c,
+      placeAudioClip: (p, _selected, slot, clip) => placeAudioClip(p, 1, slot, clip),
+      audio: async () => { store.setClip(1, 1, emptyClip('NEW')); return pcm; },
+      putSample: async () => ({ ok: true, id: sample }),
+    });
+    expect(result.ok).toBe(true);
+    expect(store.project.tracks[1]!.slots.slice(0, 3).map(c => c?.name)).toEqual(['OLD', 'NEW', 'Hit']);
+    expect(store.project.tracks[0]!.slots[0]).toBeNull();
+  });
+
+  it('refuses to edit when recovered clip data disagrees with the signed file', async () => {
+    const raw = item(alice.pk, { type: 'clip', subtype: 'notes', d: 'repair', title: 'Riff',
+      clip: { id: 'local', name: 'riff', lengthTicks: 960, notes: [] } }, now);
+    raw.tags.find(t => t[0] === 'inline')![3] = 'damaged';
+    const entry = parseEvent(alice.sign(raw)), store = fakeStore(emptyProject('p'));
+    const result = await addClip(entry, { store, client: world([], []).c,
+      files: async (_e, [x]) => new Map([[x!, { bytes: strToU8('{}') }]]) });
+    expect(result).toMatchObject({ ok: false, text: expect.stringMatching(/clip\.json is invalid/) });
+    expect(store.edits).toBe(0);
+  });
+
+  it('keeps a detached Torus performance and drops gestures outside the clip', () => {
+    const event = { id: 'hit', action: 'spawn', tick: 959, body: torusBody() };
+    const torus = { mode: 'reset', initial: torusScene(), events: [event] };
+    const source = { lengthTicks: 960, notes: [], torus };
+    const saved = clipFrom(source, 'Orbit');
+    expect(saved.torus).toEqual(torus);
+    event.tick = 960;
+    expect(clipFrom(source, 'Orbit').torus).toBeUndefined();
+    expect(saved.torus?.events[0]?.tick).toBe(959);
   });
 });
