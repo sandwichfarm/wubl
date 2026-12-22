@@ -1,4 +1,4 @@
-import { returnsOf, type DeviceRef, type Project, type Track } from '@wubl/engine';
+import { returnsOf, trackRemap, type DeviceRef, type Project, type Track } from '@wubl/engine';
 
 function sameDevice(a: DeviceRef | null, b: DeviceRef | null): boolean {
   return a === b || (a !== null && b !== null && a.id === b.id && a.kind === b.kind);
@@ -42,15 +42,7 @@ export function sameMix(a: Project, b: Project): boolean {
   return a.tracks === b.tracks || (a.tracks.length === b.tracks.length && a.tracks.every((t, i) => onlySlotsChanged(t, b.tracks[i]!)));
 }
 
-/** Positions stay unchanged for most edits. Build a remap only after an insert, move or deletion. */
-export function trackRemap(a: readonly Track[], b: readonly Track[]): number[] | null {
-  if (a === b) return null;
-  // Imports can contain duplicate IDs. Match the first old track, as findIndex did.
-  const positions = new Map<string, number>();
-  a.forEach((t, i) => { if (!positions.has(t.id)) positions.set(t.id, i); });
-  if (a.length === b.length && b.every((t, i) => positions.get(t.id) === i)) return null;
-  return b.map(t => positions.get(t.id) ?? -1);
-}
+export { sceneRemap, trackRemap } from '@wubl/engine';
 
 /** A pure move keeps each entire immutable track, including its devices and
  * sidechain identity. Copies, removals and ambiguous imports need normal reconciliation. */
@@ -59,16 +51,4 @@ export function movedTracks(before: readonly Track[], after: readonly Track[]): 
   const from = trackRemap(before, after);
   if (!from || new Set(from).size !== before.length || after.some((t, i) => before[from[i]!] !== t)) return null;
   return from;
-}
-
-/** A scene replaced in place by a new object (for example a rename) retains its row. */
-export function sceneRemap(a: Project['scenes'], b: Project['scenes']): number[] | null {
-  if (a === b) return null;
-  const to = a.map((scene, row) => {
-    const index = b.indexOf(scene);
-    if (index >= 0) return index;
-    const replacement = b[row];
-    return replacement && !a.includes(replacement) ? row : -1;
-  });
-  return to.some((index, row) => index !== row) ? to : null;
 }
