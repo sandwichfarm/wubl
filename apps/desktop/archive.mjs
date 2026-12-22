@@ -30,6 +30,7 @@ if(process.argv.includes('--manifest')){
   };
   writeFileSync(join(out,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
   writeFileSync(bundle+'.sha256',manifest.sha256+'  '+archive+'\n');
+  console.log(archive, 'archive SHA-256', manifest.sha256);
 } else {
   rmSync(bundle,{force:true});
   // Launch the extracted application from a path with spaces. Preserve the local build.
@@ -47,5 +48,5 @@ if(process.argv.includes('--manifest')){
     run('codesign',['--verify','--deep','--strict',join(target,'wubl.app')]);
   }else run('tar',['-xf',bundle,'-C','verified bundle']);
   verify(join(target,relative(dir,resources)));
-  console.log(archive,studio);
+  console.log(archive, 'verified Studio tree SHA-256', studio);
 }
