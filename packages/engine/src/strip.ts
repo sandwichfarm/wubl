@@ -16,7 +16,7 @@
 import {
   Biquad as RustBiquad, DelayLine as RustDelay, StripDsp as RustStrip,
   normal_hpf, normal_lpf, normal_width, strip_active,
-} from './generated/signal.js';
+} from './generated/engine.js';
 import { checkBlockLength, signalBlock } from './signal-block.ts';
 import type { SlotMs } from './slot.ts';
 

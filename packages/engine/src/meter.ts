@@ -1,4 +1,4 @@
-import { MeterGrid, default_group, meter_bar, meter_beat, normalize_meter, valid_meter } from './generated/time.js';
+import { MeterGrid, default_group, meter_bar, meter_beat, normalize_meter, valid_meter } from './generated/engine.js';
 
 export const METER_UNITS = [2, 4, 8, 16, 32] as const;
 export type MeterUnit = (typeof METER_UNITS)[number];

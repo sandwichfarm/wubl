@@ -19,6 +19,8 @@ pnpm coverage:rust --wasm --only=time packages/engine/test/time-rust.test.ts
 pnpm coverage:rust --native --only=audio,relay
 ```
 
+A Wasm filter such as `--only=time` builds the same linked engine as the released studio. LLVM can also map the other eight member crates. A native filter still selects individual crates.
+
 ## How to read the report
 
 - Each target lists mapped files, unmapped files, raw totals, production totals, and individual crate and file counts. `allNative` combines the shared workspace and the two desktop packages. Wasm results are separate because adding them would count shared source twice.

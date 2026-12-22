@@ -2,12 +2,11 @@ import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Plugin } from 'vite';
 
-// Each binding awaits its own Wasm. Keeping siblings in separate ES modules
-// lets the browser start all of those requests before the first one resolves.
-// Worker and lazy imports still fetch only the libraries they actually use.
+// The engine awaits Wasm initialization. Keep its glue in a single ES module
+// so every consumer sees the same instance and the same linear memory.
 export const engineBindings = {
   test: /\/packages\/engine\/src\/generated\/(?:bindings\/)?[a-z-]+\.js$/,
-  name: (id: string) => 'engine-' + basename(id, '.js'),
+  name: 'engine',
   includeDependenciesRecursively: false,
 };
 

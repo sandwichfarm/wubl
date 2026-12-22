@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { torusBody, torusScene } from '@wubl/device-torus/performance';
 import { emptyArrangement, newRegion } from '../src/arrangement.ts';
 import { PlanReader } from '../src/planner-block.ts';
-import { Planner, plannerMemory } from '../src/generated/planner.js';
+import { Planner, plannerMemory } from '../src/generated/engine.js';
 import { emptyClip, emptyProject, newTrack, type Clip, type Project } from '../src/project.ts';
 import { autoValue, mergeEvents, Scheduler } from '../src/scheduler.ts';
 

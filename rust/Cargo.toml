@@ -4,6 +4,7 @@ members = [
     "arrangement",
     "community",
     "edits",
+    "engine",
     "export",
     "mixer",
     "planner",

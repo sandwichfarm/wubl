@@ -1,6 +1,6 @@
 import type { DeviceEvent } from '@wubl/protocol';
 import type { TorusCommand } from '@wubl/device-torus/performance';
-import { plannerMemory } from './generated/planner.js';
+import { plannerMemory } from './generated/engine.js';
 import type { Project } from './project.ts';
 import type { Beat, BlockPlan, SongAnchor } from './scheduler.ts';
 

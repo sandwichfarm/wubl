@@ -1,4 +1,4 @@
-import { WavEncoder } from './generated/export.js';
+import { WavEncoder } from './generated/engine.js';
 
 type Format = 'f32' | 's16';
 type Info = Readonly<Record<string, string>>;

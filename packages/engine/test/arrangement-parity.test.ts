@@ -7,7 +7,7 @@ import { contextOf, normalizeBrief, normalizeContext, normalizeTargets, sectionA
 import { cleanLicense, cleanTag, normalizeMeta } from '../src/meta.ts';
 import { directionOf, normalizeObjective } from '../src/objectives.ts';
 import { emptyClip, emptyProject, type Project } from '../src/project.ts';
-import { clean_tag, edit_lane } from '../src/generated/arrangement.js';
+import { clean_tag, edit_lane } from '../src/generated/engine.js';
 
 // Project-file examples preserve the field order and boundary cases of 7023da4.
 const song = emptyProject('reference');

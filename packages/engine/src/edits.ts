@@ -1,5 +1,5 @@
 import type { Project, Track } from './project.ts';
-import { Commit, EditHistory, EditWriter, scene_destinations, track_sources } from './generated/edits.js';
+import { Commit, EditHistory, EditWriter, scene_destinations, track_sources } from './generated/engine.js';
 
 export type { EditWriter };
 
@@ -86,7 +86,7 @@ export class ProjectHistory {
   }
 }
 
-export { EditDecision, EditField, authorizeEdit } from './generated/edits.js';
+export { EditDecision, EditField, authorizeEdit } from './generated/engine.js';
 
 // The scheduler and module router both consume the same move. Weak keys
 // let either immutable snapshot disappear as soon as history drops it.

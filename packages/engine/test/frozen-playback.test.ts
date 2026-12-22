@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { TempoTimeline } from '../src/generated/time.js';
+import { TempoTimeline } from '../src/generated/engine.js';
 import type { SongAnchor } from '../src/scheduler.ts';
 import { compileTempo, frozenBlockReader, songFrame } from '../src/tempo.ts';
 

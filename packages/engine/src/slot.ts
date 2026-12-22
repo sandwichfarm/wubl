@@ -1,5 +1,5 @@
 // Stateless, zero-delay part of insert processing shared with the host worker.
-import { SlotMode } from './generated/signal.js';
+import { SlotMode } from './generated/engine.js';
 import { signalBlock } from './signal-block.ts';
 
 /** An effect slot's mid/side mode. Absent means stereo. */

@@ -4,9 +4,6 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
-[lib]
-crate-type = ["cdylib", "rlib"]
-
 [dependencies]
 wubl-time = { path = "../time", default-features = false }
 wubl-sample = { path = "../sample", default-features = false }

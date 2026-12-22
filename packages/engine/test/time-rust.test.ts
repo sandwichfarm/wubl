@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MeterGrid } from '../src/generated/time.js';
+import { MeterGrid } from '../src/generated/engine.js';
 import {
   PPQ, TICKS_PER_BAR, TICKS_PER_STEP, firstTickAtOrAfter, formatPosition, frameAt,
   framesPerTick, quantizeUp, swingTick, tickAt,

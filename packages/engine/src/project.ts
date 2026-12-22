@@ -8,7 +8,7 @@ import type { ProjectMeta } from './meta.ts';
 import type { Keymap } from './keymap.ts';
 import { RING_RETURNS, RING_TRACKS } from './mix.ts';
 import type { SlotMs, StripSettings } from './strip.ts';
-import { compact_rows, recorded_note } from './generated/project.js';
+import { compact_rows, recorded_note } from './generated/engine.js';
 
 export { checkClip, checkProject, validFollow } from './project-validation.ts';
 export { normalizeOutputs } from './project-links.ts';

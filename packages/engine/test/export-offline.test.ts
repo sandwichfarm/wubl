@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { OfflineTap, StemMixer } from '../src/generated/export.js';
+import { OfflineTap, StemMixer } from '../src/generated/engine.js';
 import { MASTER_RING, RINGS } from '../src/mix.ts';
 import { freezeChain, OfflineRender, renderBase, trimSilence } from '../src/offline-render.ts';
 import { encodeWav } from '../src/wav.ts';

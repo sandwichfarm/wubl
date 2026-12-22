@@ -1,4 +1,4 @@
-import { Capture, Subscriptions, sidechain_choices, sidechain_sources } from './generated/routing.js';
+import { Capture, Subscriptions, sidechain_choices, sidechain_sources } from './generated/engine.js';
 import type { Project } from './project.ts';
 
 /**

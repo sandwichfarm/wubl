@@ -1,7 +1,7 @@
 import { normalizeMeter, validMeter, type MeterPoint } from './meter.ts';
 import { checkClip, normalizeClip, DEFAULT_TRACKS, MAX_TRACKS, newId, SCENES, type Clip } from './project.ts';
 import type { TempoPoint } from './tempo.ts';
-import { check_arrangement, edit_lane, import_lane, normalize_automation, normalize_tempo, normalize_timeline } from './generated/arrangement.js';
+import { check_arrangement, edit_lane, import_lane, normalize_automation, normalize_tempo, normalize_timeline } from './generated/engine.js';
 
 /**
  * A clip placed on the timeline. It plays the clip in slot `slot` of its own

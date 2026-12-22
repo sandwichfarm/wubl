@@ -4,7 +4,7 @@ import { checkAudio } from './audio.ts';
 import {
   Field, bus_error, device_error, header_error, routing_error, track_error,
   valid_clip, valid_follow, valid_frozen, valid_return,
-} from './generated/project.js';
+} from './generated/engine.js';
 import { checkKeymap } from './keymap.ts';
 import { validMeter, type Meter } from './meter.ts';
 import { PROJECT_FORMAT, type Frozen, type Project, type SceneFollow } from './project.ts';

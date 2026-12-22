@@ -7,7 +7,7 @@
  * project (without its context) so any of them can be chosen at the end.
  */
 import type { Project } from './project.ts';
-import { normalize_objective } from './generated/arrangement.js';
+import { normalize_objective } from './generated/engine.js';
 import { snapshotReader } from './project-snapshot.ts';
 
 export const MAX_OBJECTIVES = 6;

@@ -1,0 +1,22 @@
+[package]
+name = "wubl-engine"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[package.metadata.wubl]
+link = true
+
+[dependencies]
+wubl-arrangement = { path = "../arrangement" }
+wubl-edits = { path = "../edits" }
+wubl-export = { path = "../export" }
+wubl-planner = { path = "../planner" }
+wubl-project = { path = "../project" }
+wubl-routing = { path = "../routing" }
+wubl-sample = { path = "../sample" }
+wubl-signal = { path = "../signal" }
+wubl-time = { path = "../time" }

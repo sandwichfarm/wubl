@@ -1,10 +1,10 @@
-import { audible_frames, OfflineTap, RenderCursor, StemMixer } from './generated/export.js';
+import { audible_frames, OfflineTap, RenderCursor, StemMixer } from './generated/engine.js';
 import type { RoutingGains } from './mix.ts';
 
 export {
   freeze_chain as freezeChain, incomplete_render as incompleteRender,
   render_base as renderBase, timeline_start as renderStart,
-} from './generated/export.js';
+} from './generated/engine.js';
 
 const taps = { master: OfflineTap.Master, 'post-fader': OfflineTap.PostFader, 'post-fx': OfflineTap.PostFx };
 

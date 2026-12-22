@@ -3,7 +3,7 @@ import { normalizeAudio } from './audio.ts';
 import { normalizeContext, type ProjectContext } from './context.ts';
 import {
   channel_pan, channel_volume, project_defaults, send_levels, slot_mix, valid_editor, valid_sidechain,
-} from './generated/project.js';
+} from './generated/engine.js';
 import { checkKeymap, normalizeKeymap } from './keymap.ts';
 import { normalizeMeta } from './meta.ts';
 import { dropOrphanAutomation, normalizeOutputs } from './project-links.ts';

@@ -3,12 +3,12 @@
  * export is bit-identical to what the worklet would play (rule 07).
  */
 
-import { GainMatrix, signal_memory } from './generated/signal.js';
+import { GainMatrix, signal_memory } from './generated/engine.js';
 import { signalBlock } from './signal-block.ts';
 
 export {
   click_frames as clickFrames, click_sample as clickSample, db_to_gain as dbToGain, gain_to_db as gainToDb,
-} from './generated/signal.js';
+} from './generated/engine.js';
 
 export interface Strip {
   /** dB; ≤ -70 is silence. */

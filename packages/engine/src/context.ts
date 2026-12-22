@@ -6,7 +6,7 @@
  */
 import type { Project } from './project.ts';
 import type { Objective } from './objectives.ts';
-import { normalize_brief, normalize_context, normalize_targets } from './generated/arrangement.js';
+import { normalize_brief, normalize_context, normalize_targets } from './generated/engine.js';
 import { snapshotReader } from './project-snapshot.ts';
 
 /** The musical brief. Every field is free text the musician (or an agent, asked to) writes. */

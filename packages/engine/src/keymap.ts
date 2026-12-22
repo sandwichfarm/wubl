@@ -8,7 +8,7 @@
  * same track plays its own sample, as before.
  */
 import { SAMPLE_ID, SAMPLE_RATE } from './audio.ts';
-import * as keys from './generated/sample.js';
+import * as keys from './generated/engine.js';
 import { sampleNumber, sampleZone } from './sample-zone.ts';
 import type { Zone } from '@wubl/protocol';
 

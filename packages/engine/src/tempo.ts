@@ -1,4 +1,4 @@
-import { TempoTimeline } from './generated/time.js';
+import { TempoTimeline } from './generated/engine.js';
 import type { Project } from './project.ts';
 import type { BlockPlan, SongAnchor } from './scheduler.ts';
 import { frameAt } from './time.ts';

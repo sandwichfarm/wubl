@@ -1,5 +1,5 @@
 import { mixStrip, type Arrangement, type AutoLane } from './arrangement.ts';
-import { automation_mask, invalid_outputs } from './generated/project.js';
+import { automation_mask, invalid_outputs } from './generated/engine.js';
 import type { DeviceRef, Project, Track } from './project.ts';
 
 /** Use the last track carrying each id for group lookups, as in old files. */

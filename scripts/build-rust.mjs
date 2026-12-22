@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { emitBindings } from './rust/bindings.mjs';
+import { wasmSources } from './rust/modules.mjs';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const manifest = join(root, 'rust', 'Cargo.toml');
@@ -18,13 +19,13 @@ const locked = values.locked || !values.only || process.env.CI ? ['--locked'] : 
 const metadata = JSON.parse(execFileSync('cargo', [
   'metadata', '--format-version', '1', '--manifest-path', manifest, '--no-deps', ...locked,
 ], { cwd: root, encoding: 'utf8' }));
-const candidates = metadata.packages.filter(pkg =>
-  pkg.targets.some(t => t.crate_types.includes('cdylib')) && pkg.name !== 'wubl-mixer');
-const packages = candidates.filter(pkg => !values.only || pkg.name === 'wubl-' + values.only);
+const packages = metadata.packages.filter(pkg => {
+  const names = wasmSources(pkg);
+  return values.only ? names.includes('wubl-' + values.only) : names.length > 0;
+});
 if (!packages.length) throw Error('Unknown web library ' + values.only);
 
-// Cargo unifies features of every selected package within an invocation. A library
-// used as a dependency must not carry its public JS interface into its consumers.
+// Build each entry separately so Cargo only unifies features inside that entry.
 for (const pkg of packages) {
   execFileSync('cargo', [
     'build', '--manifest-path', manifest, '--lib', '--target', target, '--release', ...locked,

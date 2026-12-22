@@ -1,4 +1,4 @@
-import { clean_license, clean_tag, normalize_meta } from './generated/arrangement.js';
+import { clean_license, clean_tag, normalize_meta } from './generated/engine.js';
 
 /**
  * What the musician says about a song: who made it, its tags, a few words about it, and when it was first made.

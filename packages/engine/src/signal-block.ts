@@ -1,4 +1,4 @@
-import { SignalBlock, signal_memory } from './generated/signal.js';
+import { SignalBlock, signal_memory } from './generated/engine.js';
 
 /** A Rust allocation must fit in wasm32's signed pointer range. Reject invalid
  * frame counts before conversion to usize could truncate or wrap them. */

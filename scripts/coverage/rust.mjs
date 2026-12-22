@@ -32,6 +32,7 @@ const suites = ['rust', 'apps/desktop/audio', 'apps/desktop/social']
     return { directory, crates: crates.filter(c => !only || only.includes(c.name)) };
   });
 const names = suites.flatMap(s => s.crates.map(c => c.name));
+const webEntries = workspace.filter(crate => crate.wasm.some(name => names.includes(name)));
 if (only?.some(name => !names.includes(name))) throw Error('Unknown Rust crate selection ' + values.only);
 
 const suffix = [values.native && 'native', values.wasm && 'wasm', values.only].filter(Boolean).join('-');
@@ -66,7 +67,7 @@ function collect({ env, scopes }) {
     }
   }
   if (!values.native) {
-    const crates = suites[0].crates.filter(c => c.wasm);
+    const crates = webEntries;
     const includeMixerTests = !positionals.length || only?.includes('wubl-mixer');
     const mixer = includeMixerTests && suites[0].crates.find(c => c.name === 'wubl-mixer');
     if (!crates.length && positionals.length) throw Error('Vitest filters require a Wasm module');
@@ -120,7 +121,7 @@ try {
   const env = { CARGO_INCREMENTAL: '0', CARGO_PROFILE_DEV_DEBUG: '0', CARGO_TARGET_DIR: join(staging, 'target') };
   // A selected Wasm module may also link another workspace crate. Compute
   // changes for those source files before collecting the actual LLVM mappings.
-  const includesWasm = !values.native && suites[0].crates.some(c => c.wasm);
+  const includesWasm = !values.native && webEntries.length > 0;
   const sources = inventoryFiles(suites.flatMap(s => includesWasm && s.directory === 'rust' ? workspace : s.crates));
   const revision = changesSince(values.base, sources);
   const scopes = readScopes(sources.map(f => f.path), env);

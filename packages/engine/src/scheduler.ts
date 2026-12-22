@@ -1,7 +1,7 @@
 import type { DeviceEvent } from '@wubl/protocol';
 import type { TorusCommand } from '@wubl/device-torus/performance';
 import type { AutoPoint } from './arrangement.ts';
-import { Curve, Planner } from './generated/planner.js';
+import { Curve, Planner } from './generated/engine.js';
 import { PlanReader } from './planner-block.ts';
 import { PlaybackScore } from './planner-score.ts';
 import type { Clip, Project } from './project.ts';

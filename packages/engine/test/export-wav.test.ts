@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { WavEncoder } from '../src/generated/export.js';
+import { WavEncoder } from '../src/generated/engine.js';
 import { encodeWav, wavParts } from '../src/wav.ts';
 
 // Complete byte digests from the original encoder at 7023da4, including RIFF,

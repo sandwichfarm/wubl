@@ -8,7 +8,7 @@ import {
   slotActive, stripActive,
 } from '../src/strip.ts';
 import { slotInput, slotOutput } from '../src/slot.ts';
-import { DelayLine as RustDelay, GainMatrix, SignalBlock, SlotMode, signal_memory } from '../src/generated/signal.js';
+import { DelayLine as RustDelay, GainMatrix, SignalBlock, SlotMode, plannerMemory, signal_memory } from '../src/generated/engine.js';
 
 // Float32Array write boundaries captured from the pre-port engine at 7023da4.
 // The two extra samples of input sit outside most requested spans.
@@ -89,7 +89,8 @@ describe('channel and send parity', () => {
     const rings = structuredClone(first.rings, { transfer: [first.rings.buffer] });
     expect(first.sends.slice(0, 3)).toEqual(Float32Array.of(0, 0.01, 0.1));
     const before = slotInput(input, 4, 'mid');
-    signal_memory().grow(1);
+    expect(plannerMemory()).toBe(signal_memory());
+    plannerMemory().grow(1);
     expect(slotInput(input, 4, 'mid')).toEqual(before);
     const next = routingGains([track], [unity]);
     expect(next.rings).toEqual(rings);

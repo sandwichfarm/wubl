@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { authorizeEdit, EditDecision, EditField, ProjectHistory } from '../src/edits.ts';
-import { EditHistory, EditWriter, scene_destinations, track_sources } from '../src/generated/edits.js';
+import { EditHistory, EditWriter, scene_destinations, track_sources } from '../src/generated/engine.js';
 import { emptyProject, type Project } from '../src/project.ts';
 
 it('rejects a stale in-flight commit and preserves the original references and labels', () => {

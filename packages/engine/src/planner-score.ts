@@ -1,6 +1,6 @@
 import type { AutoLane, Region } from './arrangement.ts';
 import { mixStrip } from './arrangement.ts';
-import type { Planner } from './generated/planner.js';
+import type { Planner } from './generated/engine.js';
 import type { Project, Track, Clip, Note } from './project.ts';
 
 /**

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { automation_mask, invalid_outputs } from '../src/generated/project.js';
+import { automation_mask, invalid_outputs } from '../src/generated/engine.js';
 import { emptyArrangement, type AutoLane } from '../src/arrangement.ts';
 import {
   checkClip, checkProject, clipBars, emptyClip, emptyProject, newTrack, normalizeClip, normalizeOutputs, normalizeProject,

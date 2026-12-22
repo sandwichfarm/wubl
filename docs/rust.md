@@ -22,7 +22,7 @@ pnpm install --frozen-lockfile
 pnpm build
 ```
 
-The example uses a POSIX shell. In PowerShell, set `$env:RUSTUP_TOOLCHAIN = "1.99.1"`. Use `pnpm dev` for the development server. Run `pnpm build:rust` again after editing Rust. During development, `node scripts/build-rust.mjs --only=planner` rebuilds a single library and its dependencies. Rebuild all consumers after changing shared code.
+The example uses a POSIX shell. In PowerShell, set `$env:RUSTUP_TOOLCHAIN = "1.99.1"`. Use `pnpm dev` for the development server. Run `pnpm build:rust` again after editing Rust. During development, `node scripts/build-rust.mjs --only=planner` rebuilds the engine that includes the planner. Rebuild all consumers after changing shared code.
 
 ## Static web build
 
@@ -30,7 +30,7 @@ Deploy all of `apps/studio/dist` together. For the homepage plus the studio moun
 
 - All clock, editing, rendering, sample processing, storage and export operations run on the user's device. A file host serves the bytes. There is no application server, local background process, remote kernel or server-side rendering step.
 - Features that a musician uses online still contact their existing destinations, including relays, file servers, signers and model providers. A saved publication can be verified from its bundled copies. Loading the studio from scratch still requires access to its static files.
-- [The builder](../scripts/build-rust.mjs) compiles each browser library separately. That keeps JS bindings on the crate that exports them when a consumer links the same Rust code without its bindings. Generated JS, declaration files and Wasm live under the owning package's ignored `src/generated` directory.
+- [The engine](../rust/engine) links nine crates into one download and one memory per execution context. The [builder](../scripts/build-rust.mjs) gives the worklet, relay client and verifier their own Wasm entry points. Generated JS, declarations and Wasm live under the owning package's ignored `src/generated` directory.
 - For smaller downloads, wasm-bindgen removes its optional `name` section. Stack traces may show function indexes. Set `WUBL_WASM_NAMES=1` when building and testing a diagnostic distribution to retain Rust function names. Coverage builds and the standalone mixer always keep them.
 - [Vite](../apps/studio/wasm.ts) loads the Wasm beside its generated bindings and initializes the functions used by each page or worker. Direct Node imports and benchmark bundles initialize the same compiled bytes synchronously. A worker that fetches Wasm accepts or queues its first message before awaiting initialization, or signals readiness before the host transfers work.
 

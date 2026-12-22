@@ -9,4 +9,4 @@ export {
   sink_expired as sinkExpired, sink_expiry as sinkExpiry, slow_share as slowShare,
   stage_notice as stageNotice, stale_job as staleJob, stop_stalled_stage as stopStalledStage,
   watchdog_limit as watchdogLimit,
-} from './generated/routing.js';
+} from './generated/engine.js';

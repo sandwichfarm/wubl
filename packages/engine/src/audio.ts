@@ -1,5 +1,5 @@
 import type { Zone } from '@wubl/protocol';
-import * as samples from './generated/sample.js';
+import * as samples from './generated/engine.js';
 import { sampleNumber, sampleZone } from './sample-zone.ts';
 
 /**

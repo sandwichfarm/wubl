@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
+import { wasmSources } from '../rust/modules.mjs';
 
 export const root = resolve(import.meta.dirname, '../..');
 export const toolchain = 'nightly-2026-12-18';
@@ -24,6 +25,6 @@ export function inventory(directory) {
   return JSON.parse(info).packages.map(pkg => ({
     name: pkg.name,
     directory: dirname(pkg.manifest_path),
-    wasm: pkg.targets.some(t => t.crate_types.includes('cdylib')),
+    wasm: wasmSources(pkg),
   }));
 }

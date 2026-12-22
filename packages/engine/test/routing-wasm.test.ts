@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { BusGraph, Layout } from '../src/generated/routing.js';
+import { BusGraph, Layout } from '../src/generated/engine.js';
 import { MASTER_RING, RINGS } from '../src/mix.ts';
 import { emptyProject } from '../src/project.ts';
 import { MixGraph, NO_LATENCY, outputChoices } from '../src/routing.ts';

@@ -2,13 +2,13 @@
  * Musical time. Ticks are integers (PPQ per quarter note), frames are integer
  * sample positions. Use the same anchored conversion as the Rust planner.
  */
-import { first_tick_at_or_after, frame_at, tick_at } from './generated/time.js';
+import { first_tick_at_or_after, frame_at, tick_at } from './generated/engine.js';
 
 export {
   AdaptiveHorizon, RenderLead, StartupWindow,
   format_position as formatPosition, frames_per_tick as framesPerTick,
   quantize_up as quantizeUp, swing_tick as swingTick,
-} from './generated/time.js';
+} from './generated/engine.js';
 
 export const PPQ = 960;
 export const TICKS_PER_BAR = PPQ * 4;

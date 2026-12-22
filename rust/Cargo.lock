@@ -1212,6 +1212,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "wubl-engine"
+version = "0.1.0"
+dependencies = [
+ "wubl-arrangement",
+ "wubl-edits",
+ "wubl-export",
+ "wubl-planner",
+ "wubl-project",
+ "wubl-routing",
+ "wubl-sample",
+ "wubl-signal",
+ "wubl-time",
+]
+
+[[package]]
 name = "wubl-export"
 version = "0.1.0"
 dependencies = [

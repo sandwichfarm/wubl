@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { audioNotes, checkAudio, guessBpm, transientSlices, zoneFor } from '../src/audio.ts';
-import { Planner } from '../src/generated/planner.js';
-import * as wasm from '../src/generated/sample.js';
+import * as wasm from '../src/generated/engine.js';
 import { MAX_ZONES, autoKeymap, checkKeymap, zonesAt } from '../src/keymap.ts';
 import { PlanReader } from '../src/planner-block.ts';
 import { checkProject, emptyClip, emptyProject, newTrack, normalizeProject } from '../src/project.ts';
@@ -66,7 +65,7 @@ describe('sample editor boundaries', () => {
 
 describe('sample Wasm entry points', () => {
   it('plays a compact keymap at full velocity with unity gain when optional fields are absent', () => {
-    const planner = new Planner(48000, 512);
+    const planner = new wasm.Planner(48000, 512);
     try {
       const track = newTrack(0);
       const project = { ...emptyProject(), tracks: [track] };

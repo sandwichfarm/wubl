@@ -17,7 +17,7 @@
  */
 import { mixDevice, sendParam, type Arrangement } from './arrangement.ts';
 import { dbToGain, MASTER_RING, mixInto, RING_RETURNS, RING_TRACKS, RINGS, routingGains, type RoutingGains } from './mix.ts';
-import { BusGraph, GroupTree, Layout } from './generated/routing.js';
+import { BusGraph, GroupTree, Layout } from './generated/engine.js';
 import { BUS_FX, emptyReturns, MAX_RETURNS, RETURN_NAMES, stripFields, TRACK_FX, type Bus, type DeviceRef, type Project, type Send, type Track } from './project.ts';
 
 export const RETURN_A = RING_TRACKS;
