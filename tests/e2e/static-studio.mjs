@@ -94,6 +94,9 @@ async function reopen(page, saved, file) {
 }
 
 function assertRust(host, report) {
+  for (const asset of host.modules.filter(m => m.url.includes('_bg-'))) {
+    assert.equal(asset.named, process.env.WUBL_WASM_NAMES === '1', 'Rust function names in ' + asset.url);
+  }
   for (const name of ['time', 'planner', 'export']) {
     assert.ok(report.wasm.some(url => url.includes('/' + name + '_bg-')), 'Missing Rust asset ' + name);
   }

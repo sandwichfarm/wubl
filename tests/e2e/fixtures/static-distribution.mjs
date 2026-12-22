@@ -21,11 +21,7 @@ function manifest(dir, base) {
     const type = types[extname(path)] ?? 'application/octet-stream';
     const bytes = readFileSync(path);
     const module = type === 'application/wasm' ? new WebAssembly.Module(bytes) : null;
-    if (module && entry.name.includes('_bg-') && process.env.WUBL_WASM_NAMES !== '1') {
-      assert.equal(WebAssembly.Module.customSections(module, 'name').length, 0, url);
-    }
-    const symbols = module ? WebAssembly.Module.exports(module) : [];
-    files.set(url, { type, bytes, symbols });
+    files.set(url, { type, bytes, module });
   }
   assert.ok(files.has(base + 'index.html'), 'Build the studio first');
   files.set(base, files.get(base + 'index.html'));
@@ -67,8 +63,9 @@ export async function distribution(dir, base) {
     // Use this same rejecting listener as a dead end for other destinations,
     // including worker sockets that Playwright's page routes may not see.
     proxy: { server: origin },
-    modules: [...files].filter(([, file]) => file.symbols.length).map(([url, file]) => ({
-      url, exports: file.symbols.map(s => s.name),
+    modules: [...files].filter(([, file]) => file.module).map(([url, file]) => ({
+      url, exports: WebAssembly.Module.exports(file.module).map(s => s.name),
+      named: WebAssembly.Module.customSections(file.module, 'name').length > 0,
     })),
     async fence(context) {
       await context.routeWebSocket(/.*/, ws => {
