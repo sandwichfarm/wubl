@@ -383,13 +383,13 @@ export class Store {
     // On the timeline the playhead moves but the clip launch state usually stays put. Publishing a new array
     // each frame wakes every cell in the open editor (7,200 for a 15-bar roll) on the audio dispatch thread.
     const prev = this.tracks;
-    const len = this.project.tracks.length;
+    const current = this.project.tracks;
+    const len = current.length;
     let tracks = prev.length === len ? undefined : prev.slice(0, len);
     for (let i = 0; i < len; i++) {
-      const t = this.project.tracks[i]!;
       const st = s.trackAt(i, f);
-      const clip = st.slot !== null ? t.slots[st.slot] : null;
-      const progress = clip && this.tick !== null ? (((this.tick - st.startTick) % clip.lengthTicks) + clip.lengthTicks) % clip.lengthTicks / clip.lengthTicks : 0;
+      const clip = st.slot !== null ? current[i]!.slots[st.slot] : null;
+      const progress = clip && tick !== null ? (((tick - st.startTick) % clip.lengthTicks) + clip.lengthTicks) % clip.lengthTicks / clip.lengthTicks : 0;
       const v = prev[i];
       if (v && v.slot === st.slot && v.startTick === st.startTick && v.queued === st.queued
         && v.progress === progress && v.source === st.source && v.back === st.back) continue;

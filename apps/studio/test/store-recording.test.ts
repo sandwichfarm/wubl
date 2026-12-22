@@ -21,6 +21,29 @@ function session() {
   return s;
 }
 
+it('refreshes only changed clip readouts when the hardware timer samples the playhead', () => {
+  const s = session(), clock = s.studio.scheduler;
+  const clip = emptyClip('INTRO');
+  s.setClip(0, 0, clip);
+  s.refreshTransport();
+  const stopped = s.tracks;
+  s.refreshTransport();
+  expect(s.tracks).toBe(stopped);
+  clock.launch(0, 0);
+  clock.next();
+  s.refreshTransport();
+  const first = s.tracks;
+  expect(first).not.toBe(stopped);
+  expect(first[0]).toMatchObject({ slot: 0, source: 'session' });
+  expect(first[0]!.progress).toBeCloseTo(clock.tickAtFrame(clock.frontier)! / clip.lengthTicks);
+  s.refreshTransport();
+  expect(s.tracks).toBe(first);
+  clock.next();
+  s.refreshTransport();
+  expect(s.tracks[0]!.progress).toBeGreaterThan(first[0]!.progress);
+  expect(s.tracks[1]).toBe(first[1]);
+});
+
 it('records a scene launch over an existing marker, keeping later markers and the take together', () => {
   const s = session();
   s.setClip(0, 0, emptyClip('INTRO'));

@@ -53,7 +53,7 @@ export class PlanReader {
   }
 
   private data(): Float64Array {
-    if (this.view.buffer !== memory.buffer) this.view = new Float64Array(memory.buffer);
+    if (this.view.length === 0) this.view = new Float64Array(memory.buffer);
     return this.view;
   }
 
