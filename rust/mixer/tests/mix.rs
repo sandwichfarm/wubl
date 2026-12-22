@@ -1,3 +1,6 @@
+// Run the same f32 and f64 assertions in the native and WebAssembly test runners.
+#[cfg(target_arch = "wasm32")]
+use wasm_bindgen_test::wasm_bindgen_test as test;
 use wubl_mixer::{
     BLOCK, CLICK_FRAMES, MASTER_RING, QUANTUM, RATE, RING_TRACKS, RINGS, click_frames,
     click_sample, mix_direct, mix_into, mix_native, mix_ramp, native_clicks, output_native,
