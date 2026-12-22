@@ -281,10 +281,11 @@ jobs:
             test-results/native/push/
           retention-days: 7
 
-  # Never substitute a public release or publish anything from a pull request.
+  # A failed Windows or macOS leg must not hide a Linux boot regression.
+  # The verifier requires this run's Linux artifact and fails if it is absent.
   live:
-    needs: [plan, package]
-    if: github.event_name == 'pull_request'
+    needs: [studio, package]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.studio.result == 'success' }}
     uses: ./.github/workflows/iso-verify.yml
     with:
       branch_bundle: true
