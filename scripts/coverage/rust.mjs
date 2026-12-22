@@ -19,6 +19,11 @@ const { values, positionals } = parseArgs({
 if (values.native && values.wasm) throw Error('Omit both target flags to run both');
 if (values.native && positionals.length) throw Error('Test file filters belong to --wasm');
 const only = values.only?.split(',').map(name => 'wubl-' + name);
+const selection = {
+  full: !values.native && !values.wasm && !only && !positionals.length,
+  target: values.native ? 'native' : values.wasm ? 'wasm' : 'both',
+  crates: only ?? null, testFilters: positionals,
+};
 const workspace = inventory('rust');
 const suites = ['rust', 'apps/desktop/audio', 'apps/desktop/social']
   .filter(directory => !values.wasm || directory === 'rust')
@@ -30,7 +35,7 @@ const names = suites.flatMap(s => s.crates.map(c => c.name));
 if (only?.some(name => !names.includes(name))) throw Error('Unknown Rust crate selection ' + values.only);
 
 const suffix = [values.native && 'native', values.wasm && 'wasm', values.only].filter(Boolean).join('-');
-const out = join(root, 'test-results/coverage', suffix ? 'rust-' + suffix : 'rust');
+const out = join(root, 'test-results/coverage', selection.full ? 'rust' : 'rust-' + (suffix || 'filtered'));
 mkdirSync(out, { recursive: true });
 const staging = mkdtempSync(join(root, 'test-results/rust-coverage-'));
 
@@ -81,7 +86,7 @@ function publish({ results, failures }, { base, head, changes }) {
   const driver = cargo(['llvm-cov', '--version']).trim();
   const sourceLines = sourceCoverage(results, changes);
   const report = {
-    complete: !failures.length, failures, base, head, toolchain, compiler, driver, allNative, sourceLines, results,
+    complete: !failures.length, failures, selection, base, head, toolchain, compiler, driver, allNative, sourceLines, results,
   };
   writeFileSync(join(out, 'summary.json'), JSON.stringify(report, null, 2) + '\n');
   writeFileSync(join(out, 'summary.md'), markdown(report));

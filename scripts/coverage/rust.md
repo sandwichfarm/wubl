@@ -11,7 +11,7 @@ pnpm coverage:rust
 
 The full report goes to `test-results/coverage/rust/summary.json` with review tables in `summary.md`. Added lines are measured against `origin/main` by default. Use `--base=<commit>` for another reference, including shallow CI checkouts. The adjacent JSON files are the original LLVM exports. If any suite fails, the command still collects the other targets, exits with an error and marks the report incomplete. Native function tables record the counts used to separate inline tests. The command uses a private target directory and temporary bindings. It removes both after the run. Keep timing and performance checks separate from instrumentation.
 
-For a smaller change, choose one target or a comma-separated list of crate names. Omit the `wubl-` prefix. A selected run gets its own output directory. Positional arguments narrow the Vitest file list.
+For a smaller change, choose one target or a comma-separated list of crate names. Omit the `wubl-` prefix. Target and crate options give a run its own output directory. Positional arguments narrow the Vitest file list. The report records all filters in `selection`. A successful scoped run has `complete: true` and `selection.full: false`. Transitive workspace dependencies may also contribute mappings.
 
 ```sh
 pnpm coverage:rust --native --only=time,planner

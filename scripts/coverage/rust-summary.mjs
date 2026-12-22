@@ -105,7 +105,21 @@ function counterNotes(results) {
   ];
 }
 
-export function markdown({ base, toolchain, complete, results, allNative, sourceLines }) {
+function scope(selection) {
+  if (!selection) return [];
+  if (selection.full) return ['Full run across all Rust crates, including the unit and feature projects for Wasm.', ''];
+  const crates = selection.crates?.join(', ') ?? 'all available';
+  const tests = selection.testFilters.length ? selection.testFilters.join(', ') : 'all unit and feature files';
+  return [
+    '**Scoped run**', '',
+    '- Target selection `' + selection.target + '`',
+    '- Requested crates `' + crates + '`',
+    ...(selection.target === 'native' ? [] : ['- Wasm test selection `' + tests + '`']),
+    '',
+  ];
+}
+
+export function markdown({ base, toolchain, complete, selection, results, allNative, sourceLines }) {
   const rows = results.flatMap(r => [row(r.mode + ' raw', r.raw), row(r.mode + ' production', r.production)]);
   if (allNative && results.filter(r => r.mode.startsWith('native-')).length > 1) rows.push(row('All native production', allNative));
   const crates = results.flatMap(r => Object.entries(r.crates).map(([name, data]) =>
@@ -116,6 +130,7 @@ export function markdown({ base, toolchain, complete, results, allNative, source
     '',
     complete ? 'Collected with ' + toolchain + '.' : '**Incomplete run.** Check the failures in summary.json.',
     '',
+    ...scope(selection),
     '| Distinct production source lines | Union | Native | Wasm |',
     '| --- | ---: | ---: | ---: |',
     ...lineRows(sourceLines), '',

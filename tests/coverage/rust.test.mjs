@@ -140,3 +140,16 @@ test('separates target-specific mappings from target-specific hits with the same
   assert.match(text, /Where the targets differ/);
   assert.match(text, /lib.rs` \| 1 \| 1 \| 3 \| 4 \| 5 \|/);
 });
+
+test('distinguishes a successful pilot from a complete workspace run', () => {
+  const report = { complete: true, base: 'abcdef', results: [], sourceLines: sourceCoverage([]) };
+  const pilot = { full: false, target: 'wasm', crates: ['wubl-time'], testFilters: ['clock.test.ts'] };
+  const compact = markdown({ ...report, selection: pilot });
+  assert.match(compact, /Scoped run/);
+  assert.match(compact, /wubl-time/);
+  assert.match(compact, /clock\.test\.ts/);
+  assert.match(compact, /No mapped production lines were collected/);
+  const full = markdown({ ...report, selection: { full: true } });
+  assert.match(full, /Full run across all Rust crates/);
+  assert.doesNotMatch(full, /Scoped run/);
+});
