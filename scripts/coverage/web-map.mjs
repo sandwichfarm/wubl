@@ -1,5 +1,6 @@
 // Convert the actual V8 ranges, including zero-hit sources, with the same AST mapper as Vitest.
 import { readFileSync, readdirSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { mergeScriptCovs } from '@bcoe/v8-coverage';
@@ -32,7 +33,13 @@ export async function nodeCoverage(directory, sources, packaged = new Map()) {
     }
   }
   const map = createCoverageMap();
-  for (const file of sources) map.merge(await sourceCoverage(file, samples.get(file) ?? []));
+  for (const file of sources) {
+    // The CLIs run TypeScript directly in Node. Its strip mode preserves V8
+    // offsets by replacing types with whitespace, without a transpiler map.
+    const raw = readFileSync(file, 'utf8');
+    const code = file.endsWith('.ts') ? stripTypeScriptTypes(raw, { mode: 'strip' }) : raw;
+    map.merge(await sourceCoverage(file, samples.get(file) ?? [], undefined, code));
+  }
   return map;
 }
 

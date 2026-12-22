@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -14,7 +14,7 @@ import { browserCoverage, nodeCoverage } from '../../scripts/coverage/web-map.mj
 import { changedLines, inventory, markdown, summary } from '../../scripts/coverage/web-report.mjs';
 
 function fixture(t) {
-  const root = mkdtempSync(join(tmpdir(), 'wubl report '));
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'wubl report '));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const directory = join(root, 'build');
   mkdirSync(directory);
@@ -55,6 +55,26 @@ function range(url, code, count) {
   const ranges = [{ startOffset: 0, endOffset: code.length, count }];
   return { scriptId: '42', url, functions: [{ functionName: '', isBlockCoverage: true, ranges }] };
 }
+
+test('Node uses the original TypeScript lines for called and uncalled CLI paths', async t => {
+  const { root, directory } = fixture(t);
+  const entry = join(root, 'exercise.ts');
+  writeFileSync(entry, [
+    'type Input = { name: string, count: number };',
+    'function label(input: Input): string {',
+    '  if (input.count > 0) return input.name;',
+    '  return "unavailable";',
+    '}',
+    'label({ name: "Ångström", count: 4 });',
+  ].join('\n'));
+  execFileSync(process.execPath, [entry], { env: { ...process.env, NODE_V8_COVERAGE: directory } });
+  const map = await nodeCoverage(directory, new Set([entry]));
+  const lines = map.fileCoverageFor(entry).getLineCoverage();
+  assert.equal(lines[1], undefined);
+  assert.ok(lines[3] > 0);
+  assert.equal(lines[4], 0);
+  assert.ok(lines[6] > 0);
+});
 
 test('unimported host code counts as zero, missing sources are disclosed', async t => {
   const data = fixture(t);
