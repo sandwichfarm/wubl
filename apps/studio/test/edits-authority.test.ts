@@ -58,6 +58,23 @@ describe('edit permissions', () => {
     expect(guarded(['clip'], p => ({ ...p, tracks: [first] }))).toBe('clip "INTRO" is locked');
   });
 
+  it('protects every use of a locked clip, including a shared starter slot', () => {
+    const withSlots = (...slots: typeof second.slots): Project => ({
+      ...project, context: { locks: [clip.id] }, tracks: [first, { ...second, slots }],
+    });
+    const previous = withSlots(clip, clip);
+    const renamed = { ...clip, name: 'changed' };
+    for (const mode of ['assist', 'collaborate', 'autopilot'] as const) {
+      const rules = { mode, scope: [second.id] };
+      for (const next of [withSlots(renamed, clip), withSlots(clip, renamed), withSlots(clip)]) {
+        expect(guardViolation(previous, next, rules)).toBe('clip "INTRO" is locked');
+      }
+      expect(guardViolation(previous, withSlots({ ...clip }, { ...clip }), rules)).toBeNull();
+      const unlocked = { ...renamed, id: 'independent' };
+      expect(guardViolation(previous, withSlots(clip, unlocked, clip), rules)).toBeNull();
+    }
+  });
+
   it('a track owns its timeline lane, strip and device automation', () => {
     const placed = (p: Project) => ({ ...p, arrangement: { ...arrangement, lanes: [[newRegion(0, 0, 480)], []] } });
     for (const change of [placed, automated(mixDevice(first.id), 'volume'), automated('synth', 'drive'), automated('delay', 'wet')]) {

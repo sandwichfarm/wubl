@@ -30,9 +30,15 @@ function devices(p: Project): Map<string, { ref: DeviceRef; chain: number }> {
   return out;
 }
 
-function clips(p: Project): Map<string, Clip> {
-  const out = new Map<string, Clip>();
-  for (const t of p.tracks) for (const c of t.slots) if (c) out.set(c.id, c);
+function clips(p: Project): Map<string, Clip[]> {
+  const out = new Map<string, Clip[]>();
+  // A musician locks the clip ID. Several launcher slots can share it.
+  for (const t of p.tracks) for (const clip of t.slots) {
+    if (!clip) continue;
+    const uses = out.get(clip.id);
+    if (uses) uses.push(clip);
+    else out.set(clip.id, [clip]);
+  }
   return out;
 }
 
@@ -107,12 +113,12 @@ function subjects(prev: Project, next: Project) {
   return (key: string): Subject | undefined => {
     const i = prev.tracks.findIndex(t => t.id === key);
     if (i !== -1) return trackSubject(prev, next, i);
-    const clip = cPrev.get(key);
-    if (clip) {
+    const uses = cPrev.get(key);
+    if (uses) {
       return {
-        title: `clip "${clip.name}"`,
+        title: `clip "${uses.at(-1)!.name}"`,
         type: 'clip',
-        changes: { [EditField.Value]: () => !same(clip, cNext.get(key)) },
+        changes: { [EditField.Value]: () => !same(uses, cNext.get(key)) },
       };
     }
     const [dev, param] = key.split(':') as [string, string | undefined];
