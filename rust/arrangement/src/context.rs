@@ -61,18 +61,52 @@ fn author(v: &Value) -> Value {
     choice(v, "by", &["agent"]).unwrap_or_else(|| "you".into())
 }
 
-fn note(v: &Value) -> Option<Value> {
-    let text_body = text(v, "text", 2000)?;
-    let kind = choice(v, "kind", &["decision", "preference"]).unwrap_or_else(|| "note".into());
-    Some(record([
-        ("id", Some(word(v, "id")?)),
-        ("at", Some(finite(v, "at").unwrap_or(0.0).into())),
-        ("by", Some(author(v))),
-        ("kind", Some(kind)),
-        ("text", Some(text_body)),
-        ("why", text(v, "why", 2000)),
-        ("about", text(v, "about", 120)),
-    ]))
+fn notes(v: &Value) -> Option<Value> {
+    let source = list(v, "notes");
+    if source.is_empty() {
+        return None;
+    }
+    // Intern the five schema labels once per import. Comparing native
+    // values avoids encoding and copying each string across the host API.
+    let [agent, you, decision, preference, note] =
+        ["agent", "you", "decision", "preference", "note"].map(Value::from);
+    let normalize = |v: &Value| {
+        if !object(v) {
+            return None;
+        }
+        let excerpt = |k, limit| {
+            let raw = read(v, k);
+            nonblank(&raw).then(|| prefix(&raw, limit))
+        };
+        let body = excerpt("text", 2000)?;
+        let id = read(v, "id");
+        if !id.is_string() {
+            return None;
+        }
+        let at = number(&read(v, "at")).unwrap_or(0.0);
+        let by = read(v, "by");
+        let kind = read(v, "kind");
+        let by = if by == you || by == agent {
+            by
+        } else {
+            you.clone()
+        };
+        let kind = if kind == note || kind == decision || kind == preference {
+            kind
+        } else {
+            note.clone()
+        };
+        Some(record([
+            ("id", Some(id)),
+            ("at", Some(at.into())),
+            ("by", Some(by)),
+            ("kind", Some(kind)),
+            ("text", Some(body)),
+            ("why", excerpt("why", 2000)),
+            ("about", excerpt("about", 120)),
+        ]))
+    };
+    latest(source.iter().filter_map(normalize).collect(), MAX_NOTES)
 }
 
 fn section(v: &Value) -> Option<(f64, Value)> {
@@ -152,7 +186,7 @@ pub fn normalize_context(v: &Value, check: &mut crate::CheckProject<'_>) -> Opti
         .collect();
     let variants = variants(v, check);
     let sections = sections(v);
-    let notes = list(v, "notes").iter().filter_map(note).collect();
+    let notes = notes(v);
     let objectives = list(v, "objectives")
         .iter()
         .filter_map(|o| normalize_objective(o, check))
@@ -160,7 +194,7 @@ pub fn normalize_context(v: &Value, check: &mut crate::CheckProject<'_>) -> Opti
     optional([
         ("brief", normalize_brief(&field(v, "brief"))),
         ("roles", roles),
-        ("notes", latest(notes, MAX_NOTES)),
+        ("notes", notes),
         ("sections", sections),
         ("motifs", nonempty(motifs)),
         ("locks", nonempty(strings(v, "locks", 256, 200))),

@@ -7,6 +7,7 @@ import { contextOf, normalizeBrief, normalizeContext, normalizeTargets, sectionA
 import { cleanLicense, cleanTag, normalizeMeta } from '../src/meta.ts';
 import { directionOf, normalizeObjective } from '../src/objectives.ts';
 import { emptyClip, emptyProject, type Project } from '../src/project.ts';
+import { clean_tag, edit_lane } from '../src/generated/arrangement.js';
 
 // Project-file examples preserve the field order and boundary cases of 7023da4.
 const song = emptyProject('reference');
@@ -37,6 +38,7 @@ describe('arrangement edit parity', () => {
       lanes: [[null,
         { slot: 0, startTick: 0, lengthTicks: 10, clip: { notes: [], lengthTicks: 2, retained: true } },
         { id: 'later', slot: 1, startTick: 2, lengthTicks: 2, offsetTicks: '12' },
+        { id: 'coerced', slot: '2', startTick: 1, lengthTicks: 3 },
         { id: 'skip', slot: 4, startTick: 7, lengthTicks: 1, clip: null },
         { id: 'audio', slot: 4, startTick: 8, lengthTicks: 1, clip: { audio: {}, notes: [], lengthTicks: 1 } },
         { id: 'invalid', slot: 4, startTick: 9, lengthTicks: 1, clip: { notes: 0 } },
@@ -134,6 +136,25 @@ describe('creative context and metadata parity', () => {
     expect(contextOf(song)).toStrictEqual({});
   });
 
+  it('keeps the newest 500 valid annotations and clips text at UTF-16 boundaries', () => {
+    const notes = Array.from({ length: 501 }, (_, i) => ({ id: String(i), text: 'memo', by: 'you', kind: 'note', at: i }));
+    const last = {
+      id: '', at: -0, by: 'agent', kind: 'preference', text: '  A  ',
+      why: 'q'.repeat(1999) + '🎹', about: 'x'.repeat(119) + '🎹', extra: 1,
+    };
+    const legacy = { id: 'legacy', text: 'x'.repeat(2001), kind: 'other', by: false, at: Infinity, why: '  ' };
+    const result = normalizeContext({ notes: [...notes, null, {}, { id: 'skip', text: ' ' }, legacy, last] }, check)!.notes!;
+    expect(result).toHaveLength(500);
+    expect(result[0]).toStrictEqual(notes[3]);
+    expect(result[0]).not.toBe(notes[3]);
+    expect(result.at(-2)).toStrictEqual({ id: 'legacy', at: 0, by: 'you', kind: 'note', text: 'x'.repeat(2000) });
+    expect(result.at(-1)).toStrictEqual({
+      id: '', at: -0, by: 'agent', kind: 'preference', text: '  A  ',
+      why: last.why.slice(0, 2000), about: last.about.slice(0, 120),
+    });
+    expect(Object.keys(result.at(-1)!)).toEqual(['id', 'at', 'by', 'kind', 'text', 'why', 'about']);
+  });
+
   it('validates every snapshot in order, preserves nested identity and strips only context', () => {
     const seen: unknown[] = [];
     const nested = withContext(song, () => ({ locks: ['brief'] }));
@@ -164,5 +185,78 @@ describe('creative context and metadata parity', () => {
     expect(Object.keys(saved)).toEqual(['constructor']);
     expect(normalizeObjective(null, check)).toBeNull();
     expect(normalizeObjective(objective, check)).toStrictEqual(o);
+  });
+});
+
+describe('hand-edited project files', () => {
+  it('keeps stable equal starts beyond the last exact integer tick and resets fractional loops', () => {
+    const start = 2 ** 62;
+    const lane = [region('first', start, 2048), region('second', start, 1)];
+    const markers = [{ tick: 0 }, { tick: 4, name: 'four' }];
+    for (const [startTick, endTick] of [[-1, 4], [1, 2.5]]) {
+      const file: Arrangement = JSON.parse(JSON.stringify({ lanes: [lane], markers, loop: { startTick, endTick, on: true } }));
+      expect(normalizeArrangement(file)).toEqual({ ...emptyArrangement(1), lanes: [lane], markers: [{ tick: 4, name: 'four' }] });
+    }
+    expect(checkArrangement({ lanes: [], meter: new Array(10_001) })).toBe('bad meter');
+    expect(placeRegion([region('a', 8, 2), region('b', 0, 2)], region('c', 4, 1)).map(x => x.id)).toEqual(['b', 'c', 'a']);
+  });
+
+  it('sorts rounded section starts, keeps motifs, and discards malformed siblings', () => {
+    const sections = [
+      null, { name: 'invalid' }, { id: 'zero', name: 'zero', startTick: 0, lengthTicks: 0 },
+      { id: 'early', name: 'pickup', startTick: -1, lengthTicks: 1 },
+      { id: 'b', name: 'chorus', startTick: 1.5, lengthTicks: 4.5, energy: 7, description: 'high' },
+      { id: 'a', name: 'verse', startTick: 0, lengthTicks: 2, energy: -1 },
+    ];
+    const motif = { name: 'hook', track: 'bass', clip: 'verse', description: 'syncopated' };
+    const notes = [{ text: 'missing id' }, { id: 'd', by: 'other', kind: 'decision', text: 'repeat' }];
+    const context = normalizeContext({ sections, motifs: [{}, { name: 'missing track' }, motif], notes }, check);
+    expect(context).toStrictEqual({
+      notes: [{ id: 'd', at: 0, by: 'you', kind: 'decision', text: 'repeat' }],
+      sections: [
+        { id: 'a', name: 'verse', startTick: 0, lengthTicks: 2, energy: 0 },
+        { id: 'b', name: 'chorus', startTick: 2, lengthTicks: 5, energy: 1, description: 'high' },
+      ],
+      motifs: [motif],
+    });
+    expect(normalizeBrief(null)).toBeUndefined();
+    expect(normalizeBrief({ bpm: 999 })).toEqual({ bpm: 300 });
+  });
+
+  it('observes snapshot callbacks in file order beyond the variant and iteration limits', () => {
+    const seen: unknown[] = [];
+    const accept = (x: unknown) => { seen.push(x); return song; };
+    const ids = Array.from({ length: 13 }, (_, i) => String(i));
+    const variants = ids.map(id => ({ id, name: id, project: id }));
+    const iterations = ids.map(id => ({ project: Number(id) }));
+    const objective = { id: 'o', goal: 'space', iterations: [null, ...iterations], patience: 1.5, range: { bars: [1] }, criteria: [{ text: 'bad' }] };
+    const saved = normalizeContext({ variants: [{}, { id: 'bad' }, ...variants], objectives: [objective] }, accept)!;
+    // Objective snapshots ignore falsey project references, including 0.
+    expect(seen).toEqual([...ids, ...ids.slice(1).map(Number)]);
+    expect(saved.variants).toHaveLength(12);
+    expect(saved.objectives?.[0]?.iterations).toHaveLength(12);
+    expect(saved.objectives?.[0]).toMatchObject({ patience: 2, criteria: [] });
+    expect(saved.objectives?.[0]?.range).toBeUndefined();
+    expect(normalizeObjective({ ...objective, patience: -1 }, check)?.patience).toBe(0);
+  });
+
+  it('rejects malformed provenance and enforces the distinct tag limit', () => {
+    const pubkey = '0f'.repeat(32);
+    const origin = { pubkey, address: `1:${pubkey}:a-1` };
+    const tags = Array.from({ length: 26 }, (_, i) => String(i));
+    expect(normalizeMeta({ tags, origin })).toEqual({ tags: tags.slice(0, 24), origin });
+    expect(normalizeMeta([])).toBeUndefined();
+    expect(normalizeMeta({ origin: [] })).toBeUndefined();
+    const addresses = ['none', '1:x', `:${pubkey}:id`, `a:${pubkey}:id`, '1:bad:id', `1:${pubkey}:`, `1:${pubkey}:BAD`];
+    for (const address of addresses) expect(normalizeMeta({ origin: { pubkey, address } })).toBeUndefined();
+    for (const license of ['', '-cc', 'x'.repeat(81), 'https://abc', 'https://abc de']) expect(cleanLicense(license)).toBeUndefined();
+    expect(cleanLicense('\uFEFFhttps://a\u0085bc')).toBe('https://a\u0085bc');
+  });
+
+  it('keeps incomplete bulk rows and non-string values out of the Wasm import result', () => {
+    expect(edit_lane(new Float64Array([1, 2, 3]))).toEqual(new Float64Array());
+    const unpositioned = region('unknown', NaN, 1);
+    expect(placeRegion([region('old', 0, 1)], unpositioned).at(-1)).toBe(unpositioned);
+    expect(clean_tag(null)).toBe('');
   });
 });

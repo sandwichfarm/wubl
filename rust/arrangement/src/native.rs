@@ -1,6 +1,10 @@
 //! Native song documents retain insertion order when serialized.
 pub use serde_json::Value;
 
+pub fn read(v: &Value, k: &'static str) -> Value {
+    get(v, k).unwrap_or_default()
+}
+
 pub fn get(v: &Value, k: &'static str) -> Option<Value> {
     v.get(k).cloned()
 }

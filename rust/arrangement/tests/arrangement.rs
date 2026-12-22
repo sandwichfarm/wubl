@@ -249,11 +249,13 @@ fn markers_keep_stable_order_and_utf16_width_and_invalid_loops_reset() {
             "markers":[{"tick":0.0,"name":"🎹12345678901234"},{"tick":1.0,"name":"x"},{"tick":1.0,"name":"y"}]
         })
     );
-    let bad = normalize_timeline(&json!({"loop":{"startTick":9,"endTick":9,"on":true}}));
-    assert_eq!(
-        bad,
-        json!({"loop":{"startTick":0.0,"endTick":15360.0,"on":false},"markers":[]})
-    );
+    for (start, end) in [(9., 9.), (-1., 1.), (0., 2.5)] {
+        let bad = normalize_timeline(&json!({"loop":{"startTick":start,"endTick":end,"on":true}}));
+        assert_eq!(
+            bad,
+            json!({"loop":{"startTick":0.0,"endTick":15360.0,"on":false},"markers":[]})
+        );
+    }
 }
 
 #[test]

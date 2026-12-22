@@ -4,7 +4,7 @@
 use js_sys::{Array, JsString, Object, Reflect, RegExp};
 use std::{cell::RefCell, collections::HashMap};
 pub use wasm_bindgen::JsValue as Value;
-use wasm_bindgen::{JsCast, UnwrapThrowExt};
+use wasm_bindgen::{JsCast, UnwrapThrowExt, prelude::wasm_bindgen};
 
 thread_local! {
     static FIELDS: RefCell<HashMap<&'static str, Value>> = RefCell::default();
@@ -18,11 +18,46 @@ fn key(k: &'static str) -> Value {
     FIELDS.with_borrow_mut(|names| names.entry(k).or_insert_with(|| k.into()).clone())
 }
 
+// These seven keys are read and written for each context annotation.
+// Structural bindings let the JS engine access the property directly.
+// Other, less frequent fields continue to use the shared schema cache.
+macro_rules! annotation_fields {
+    ($($name:ident => $setter:ident),+) => {
+        #[wasm_bindgen]
+        extern "C" {
+            type Annotation;
+            $(
+                #[wasm_bindgen(method, getter, structural)]
+                fn $name(this: &Annotation) -> Value;
+                #[wasm_bindgen(method, setter, structural)]
+                fn $setter(this: &Annotation, value: &Value);
+            )+
+        }
+
+        pub fn read(v: &Value, k: &'static str) -> Value {
+            match k {
+                $(stringify!($name) => v.unchecked_ref::<Annotation>().$name(),)+
+                _ => Reflect::get(v, &key(k)).unwrap_throw(),
+            }
+        }
+
+        fn write(out: &Object, k: &'static str, value: &Value) {
+            match k {
+                $(stringify!($name) => out.unchecked_ref::<Annotation>().$setter(value),)+
+                _ => { Reflect::set(out, &key(k), value).unwrap_throw(); }
+            }
+        }
+    }
+}
+
+annotation_fields!(id => set_id, at => set_at, by => set_by, kind => set_kind,
+                   text => set_text, why => set_why, about => set_about);
+
 pub fn record<const N: usize>(fields: [(&'static str, Option<Value>); N]) -> Value {
     let output = Object::new();
     for (name, value) in fields {
         if let Some(value) = value {
-            Reflect::set(&output, &key(name), &value).unwrap_throw();
+            write(&output, name, &value);
         }
     }
     output.into()
@@ -32,7 +67,7 @@ pub fn get(v: &Value, k: &'static str) -> Option<Value> {
     if !v.is_object() {
         return None;
     }
-    let x = Reflect::get(v, &key(k)).unwrap_throw();
+    let x = read(v, k);
     (!x.is_undefined()).then_some(x)
 }
 

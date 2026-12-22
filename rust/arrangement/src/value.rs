@@ -23,11 +23,11 @@ pub fn choice(v: &Value, k: &'static str, values: &[&str]) -> Option<Value> {
 }
 
 pub fn nonblank(s: &Value) -> bool {
-    s.is_string() && trimmed(s) != ""
+    s.is_string() && truthy(&trimmed(s))
 }
 
 pub fn text(v: &Value, k: &'static str, len: usize) -> Option<Value> {
-    word(v, k).filter(nonblank).map(|s| prefix(&s, len))
+    get(v, k).filter(nonblank).map(|s| prefix(&s, len))
 }
 
 pub fn list(v: &Value, k: &'static str) -> Vec<Value> {

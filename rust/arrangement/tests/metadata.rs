@@ -87,11 +87,15 @@ fn license_and_provenance_match_the_existing_file_format() {
     ] {
         assert_eq!(clean_license(&json!(bad)), None);
     }
+    assert_eq!(normalize_meta(&json!({"origin":[]})), None);
     let key = "0f".repeat(32);
     for address in [
         "x".to_string(),
         format!("1:{key}"),
         format!("1:{key}:UPPER"),
+        format!(":{key}:id"),
+        format!("1:{key}:"),
+        format!("1:{key}:{}", "a".repeat(65)),
         format!("a:{key}:1"),
         "1:bad:test".to_string(),
     ] {
@@ -111,6 +115,10 @@ fn license_and_provenance_match_the_existing_file_format() {
 #[test]
 fn brief_preserves_whitespace_but_removes_blank_lists_and_orders_range_ends() {
     assert_eq!(normalize_targets(&json!(true)), None);
+    assert_eq!(
+        normalize_targets(&json!({"width":{"min":0,"max":1}})),
+        Some(json!({"width":{"min":0.0,"max":1.0}}))
+    );
     assert_eq!(normalize_brief(&json!(null)), None);
     assert_eq!(
         normalize_brief(&json!({"title":"  ","mood":[null,1,"\t"],"targets":{"low":{}}})),
@@ -243,4 +251,23 @@ fn incomplete_children_are_dropped_without_losing_their_siblings() {
     }), &mut |_| None).unwrap();
     assert_eq!(keys(&c), ["objectives"]);
     assert_eq!(c["objectives"][0]["criteria"], json!([]));
+}
+
+#[test]
+fn annotation_limits_preserve_whitespace_spelling_and_the_declared_author() {
+    let source = json!({"notes":[
+        {"id":"a","text":"  ","kind":"decision"},
+        {"id":"m","text":"x","kind":"note","by":"you"},
+        {"id":"","text":"  A  ","at":2.5,"by":"agent","kind":"preference","why":"w".repeat(2001),"about":"b".repeat(121)},
+        {"id":"b","text":"n".repeat(2001),"kind":"other","by":"unknown","at":"9","why":"\u{feff}"},
+    ]});
+    let result = normalize_context(&source, &mut |_| None).unwrap();
+    assert_eq!(
+        result["notes"],
+        json!([
+            {"id":"m","at":0.0,"by":"you","kind":"note","text":"x"},
+            {"id":"","at":2.5,"by":"agent","kind":"preference","text":"  A  ","why":"w".repeat(2000),"about":"b".repeat(120)},
+            {"id":"b","at":0.0,"by":"you","kind":"note","text":"n".repeat(2000)}
+        ])
+    );
 }
