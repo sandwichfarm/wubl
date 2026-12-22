@@ -1,21 +1,15 @@
-# Build, boot and smoke-test the desktop app, and optionally attach it to a GitHub release.
-#
-# On pull requests and main it checks all three systems. release.yml calls it once per system with
-# `release: <tag>`, so each archive lands on the release as soon as its own build passes, and a
-# system whose runner is slow to come (macOS) never holds up the others or the packages.
-#
-# Backfill a release that lacks a system: Actions → desktop → Run workflow, set *release* to the tag
-# and *targets* to `missing` (or one system), or
+# Public CI checks all three systems on GitHub-hosted runners.
+# Releases and backfills here cover Linux and Windows. See docs/releasing.md
+# for the separately approved macOS release.
 #   gh workflow run desktop.yml -f release=v0.2.0 -f targets=missing
-# The tag is built, whichever branch the workflow runs from.
 name: desktop
 
 on:
-  # release.yml calls this once per system to attach the archives to a GitHub release.
+  # A release calls this separately for Linux and Windows.
   workflow_call:
     inputs:
       targets:
-        description: all, missing (systems the release lacks), or a comma list of linux-x64, macos-arm64, windows-x64
+        description: all, missing, or a comma list of linux-x64 and windows-x64. Test builds also support macos-arm64.
         type: string
         default: all
       release:
@@ -28,7 +22,7 @@ on:
   workflow_dispatch:
     inputs:
       targets:
-        description: all, missing (systems the release lacks), or a comma list of linux-x64, macos-arm64, windows-x64
+        description: all, missing, or a comma list of linux-x64 and windows-x64. Test builds also support macos-arm64.
         type: string
         default: all
       release:
@@ -67,6 +61,8 @@ jobs:
           all="linux-x64 macos-arm64 windows-x64"
           ref=""
           if [ -n "$RELEASE" ]; then
+            all="linux-x64 windows-x64"
+            echo "Mac releases need separate owner approval. See docs/releasing.md." >> "$GITHUB_STEP_SUMMARY"
             target=$(gh release view "$RELEASE" --repo "$GITHUB_REPOSITORY" --json targetCommitish -q .targetCommitish) || { echo "::error::no GitHub release $RELEASE"; exit 1; }
             if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE" --silent 2>/dev/null; then
               ref="refs/tags/$RELEASE"
@@ -85,16 +81,19 @@ jobs:
                 grep -qxE "wubl-$t\.(zip|tar\.gz)" <<<"$have" || want="$want $t"
               done ;;
             *)
+              set -f # A target is a name, never a file pattern.
               want=$(tr ',' ' ' <<<"$TARGETS")
               for t in $want; do
                 [[ " $all " == *" $t "* ]] || { echo "::error::unknown target $t (use: $all)"; exit 1; }
               done ;;
           esac
-          targets=$(printf '%s\n' $want | jq -Rcs 'split("\n") | map(select(length > 0)) | unique')
-          echo "targets=$targets" >> "$GITHUB_OUTPUT"
-          echo "ref=$ref" >> "$GITHUB_OUTPUT"
-          # Keeps this call's artifact names apart from other calls in the same run (release.yml calls once per system).
-          echo "key=$SHA-$(jq -r 'join("+")' <<<"$targets")" >> "$GITHUB_OUTPUT"
+          targets=$(jq -cn --arg list "$want" '$list | [splits("\\s+") | select(length > 0)] | unique')
+          {
+            echo "targets=$targets"
+            echo "ref=$ref"
+            # Separate artifacts from calls in the same run.
+            echo "key=$SHA-$(jq -r 'join("+")' <<<"$targets")"
+          } >> "$GITHUB_OUTPUT"
           echo "Building $targets at ${ref:-$GITHUB_REF}${RELEASE:+, attaching to $RELEASE}" | tee -a "$GITHUB_STEP_SUMMARY"
 
   studio:
@@ -146,11 +145,7 @@ jobs:
       fail-fast: false
       matrix:
         target: ${{ fromJSON(needs.plan.outputs.targets) }}
-    # Release builds for macOS run on the org's self-hosted Mac (a fresh Tart VM per job, runner
-    # group macos-local). Pull requests and pushes stay on GitHub's runners, so fork PRs never
-    # reach it.
-    runs-on: ${{ fromJSON(matrix.target == 'macos-arm64' && (inputs.release && '["self-hosted","sandwich-mac"]' || '"macos-15"') || matrix.target == 'windows-x64' && '"windows-2025"' || '"ubuntu-24.04"') }}
-    # The self-hosted VM has 4 cores and no warm caches.
+    runs-on: ${{ matrix.target == 'macos-arm64' && 'macos-15' || matrix.target == 'windows-x64' && 'windows-2025' || 'ubuntu-24.04' }}
     timeout-minutes: 60
     env:
       RUSTUP_TOOLCHAIN: 1.99.1
@@ -170,15 +165,6 @@ jobs:
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
           sudo apt-get update
           sudo apt-get install -y pkg-config libasound2-dev libgtk-3-0t64 libnss3 xvfb xauth apparmor
-      # GitHub's images ship rustup; the self-hosted Mac VM does not.
-      - name: Install rustup if missing
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          if ! command -v rustup >/dev/null; then
-            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
-            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-          fi
       - run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt,clippy
       - run: pnpm install --frozen-lockfile
       - run: npm ci --prefix apps/desktop --ignore-scripts --no-audit
@@ -318,7 +304,7 @@ jobs:
           for _ in 1 2 3 4 5 6; do
             rm -rf sums && mkdir sums
             gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'wubl-*.sha256' --dir sums
-            listed=$(ls sums | sort | paste -sd, -)
+            listed=$(find sums -type f -name '*.sha256' -printf '%f\n' | sort | paste -sd, -)
             cat sums/wubl-*.sha256 | sort -k2 > SHA256SUMS
             gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber SHA256SUMS
             now=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets -q '[.assets[].name | select(endswith(".sha256"))] | sort | join(",")')

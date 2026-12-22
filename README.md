@@ -58,7 +58,7 @@ To start your own track: FILE → New, click a module in the browser, press **EN
 
 ## Download
 
-The desktop preview for each system is attached to the **[latest release](https://github.com/sandwichfarm/wubl/releases/latest)**, along with its changelog. Each system's build attaches itself when it finishes, so for a short while after a release one of these links may not work yet:
+The desktop preview for each system is attached to the **[latest release](https://github.com/sandwichfarm/wubl/releases/latest)**, along with its changelog. Downloads appear as builds finish. The Mac build also needs [owner approval](docs/releasing.md#macos-release).
 
 | System | Download |
 |---|---|
@@ -79,7 +79,7 @@ sha256sum -c SHA256SUMS --ignore-missing        # Linux
 (Get-FileHash .\wubl-windows-x64.zip -Algorithm SHA256).Hash -eq (Select-String wubl-windows-x64.zip .\SHA256SUMS).Line.Split(' ')[0]
 ```
 
-It should print `OK` (or `True`). With the [GitHub CLI](https://cli.github.com) you can also check where the archive was built: `gh attestation verify wubl-macos-arm64.zip --repo sandwichfarm/wubl`.
+It should print `OK` (or `True`). With the [GitHub CLI](https://cli.github.com) you can also verify the archive’s provenance with `gh attestation verify wubl-macos-arm64.zip --repo sandwichfarm/wubl`.
 
 The apps are not signed by a publisher or notarized yet. On macOS, move `wubl.app` to Applications and run `xattr -dr com.apple.quarantine /Applications/wubl.app` once (or open it, then allow it under System Settings → Privacy & Security → **Open Anyway**). On Windows, SmartScreen asks first: **More info → Run anyway**.
 

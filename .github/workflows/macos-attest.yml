@@ -1,0 +1,68 @@
+# The owner verifies the private build before requesting a signature on its digest.
+# No source checkout, repository write permission or access to the build VM.
+name: Attest approved Mac release
+run-name: Attest macOS ${{ inputs.tag }} ${{ inputs.sha }}
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag
+        type: string
+        required: true
+      sha:
+        description: Approved full wubl commit
+        type: string
+        required: true
+      digest:
+        description: SHA-256 of the validated Apple silicon ZIP
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  attest:
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.repository == 'sandwichfarm/wubl' &&
+      github.repository_id == '1479354539' && github.ref == 'refs/heads/main' &&
+      github.actor_id == '299465' && github.actor == 'dskvr' &&
+      github.triggering_actor == 'dskvr' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      attestations: write
+      id-token: write
+    steps:
+      - name: Bind the owner's digest to the approved release source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          REVISION: ${{ inputs.sha }}
+          DIGEST: ${{ inputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]]
+          [[ $REVISION =~ ^[0-9a-f]{40}$ && $DIGEST =~ ^[0-9a-f]{64}$ ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq '.object | select(.type == "commit").sha')" = "$REVISION"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" --jq '.draft')" = false
+          repo="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          jq -n --arg repo "$repo" --arg sha "$REVISION" --arg tag "$TAG" \
+             --arg invocation "$repo/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT" '
+            {
+              buildDefinition: {
+                buildType: ($repo + "/blob/main/docs/releasing.md#macos-release"),
+                externalParameters: {tag: $tag, revision: $sha},
+                resolvedDependencies: [{uri: ("git+" + $repo + "@refs/tags/" + $tag), digest: {gitCommit: $sha}}]
+              },
+              runDetails: {
+                builder: {id: ($repo + "/blob/main/docs/releasing.md#macos-release")},
+                metadata: {invocationId: $invocation}
+              }
+            }' > provenance.json
+      - uses: actions/attest@daf44fb950173508f38bd2406030372c1d1162b1 # v3.0.0
+        with:
+          subject-name: wubl-macos-arm64.zip
+          subject-digest: sha256:${{ inputs.digest }}
+          predicate-type: https://slsa.dev/provenance/v1
+          predicate-path: provenance.json

@@ -1,15 +1,14 @@
 # Release a version tag: publish the packages to JSR (@wubl/*) and npm (@wubl.one/*), create the
-# GitHub release, and attach the desktop app for each system to it.
+# GitHub release, and attach the Linux and Windows desktop apps to it.
 #
 # version.yml starts it when a "Version packages" pull request from changesets is merged (it tags
 # the merge commit and dispatches this workflow on the tag). Pushing a vX.Y.Z tag by hand also
 # starts it. Nothing is published unless verify (versions, type-check, tests, package builds)
 # passes.
 #
-# The desktop builds do not hold anything up: the packages and the GitHub release go out once verify
-# passes, and desktop.yml runs once per system, each attaching its archive when its own build
-# passes. A system that fails, or whose runner never comes, leaves its archive missing; backfill it
-# later with `gh workflow run desktop.yml -f release=vX.Y.Z -f targets=missing`.
+# Linux and Windows attach independently. Backfill either with
+# `gh workflow run desktop.yml -f release=vX.Y.Z -f targets=missing`.
+# The owner approves macOS separately with the tag and exact commit.
 #
 # Last, iso.yml builds the wubl live image from the release's linux-x64 archive, boots it under BIOS
 # and UEFI, and attaches wubl-live-amd64.iso with its checksum. Backfill it with
@@ -170,7 +169,9 @@ jobs:
           fi
           echo "https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"
 
-  # One desktop.yml call per system, so each attaches on its own and none waits for another.
+          echo "Mac release requires owner approval for $TAG at $GITHUB_SHA. See docs/releasing.md." >> "$GITHUB_STEP_SUMMARY"
+
+  # One desktop.yml call per hosted build.
   # On a dry run they build and smoke-test without attaching.
   linux:
     needs: [verify, github-release]
@@ -184,9 +185,10 @@ jobs:
       targets: linux-x64
       release: ${{ needs.verify.outputs.publish == 'true' && github.ref_name || '' }}
 
+  # Check macOS on GitHub on dry runs only. A tag never dispatches a private build.
   macos:
-    needs: [verify, github-release]
-    if: ${{ !cancelled() && needs.verify.result == 'success' && (needs.github-release.result == 'success' || needs.verify.outputs.publish != 'true') }}
+    needs: verify
+    if: needs.verify.outputs.publish != 'true'
     permissions:
       contents: write
       id-token: write
@@ -194,7 +196,6 @@ jobs:
     uses: ./.github/workflows/desktop.yml
     with:
       targets: macos-arm64
-      release: ${{ needs.verify.outputs.publish == 'true' && github.ref_name || '' }}
 
   windows:
     needs: [verify, github-release]
