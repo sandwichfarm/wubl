@@ -51,7 +51,7 @@ Only the owner can request the Apple silicon release build. Review the tag and f
 
 A fresh arm64 VM builds from that exact revision. It tests and packages the app, verifies the extracted archive and checks the studio and audio against the same release. The owner’s tool verifies the private build result, requests [a public attestation](../.github/workflows/macos-attest.yml) of the validated ZIP digest, verifies it and uploads the Mac files and updated `SHA256SUMS`. The VM has no release credentials.
 
-The macOS provenance describes this owner-operated builder. Its inputs are the version tag and approved commit. The resolved git dependency records the release source. The signing workflow runs on main and checks the tag again. The attestation records the owner's assertion about the private build. GitHub hosts the signing step. To verify the signer and inspect the source, run:
+The signing workflow on main checks the tag again and signs the owner’s assertion about the private build. GitHub hosts the signing step. The signed statement records two git dependencies. The main branch entry identifies the signing workflow revision. The tag entry identifies the source commit built in the private Mac VM. To verify the signer and inspect the source, run:
 
 ```sh
 gh attestation verify wubl-macos-arm64.zip --repo sandwichfarm/wubl \
