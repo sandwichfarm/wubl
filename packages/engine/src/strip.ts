@@ -13,6 +13,15 @@
  * untouched, without a copy.
  */
 
+import {
+  Biquad as RustBiquad, DelayLine as RustDelay, StripDsp as RustStrip,
+  normal_hpf, normal_lpf, normal_width, strip_active,
+} from './generated/signal.js';
+import { checkBlockLength, signalBlock } from './signal-block.ts';
+import type { SlotMs } from './slot.ts';
+
+export { slotInput, slotOutput, type SlotMs } from './slot.ts';
+
 /** A strip's tone and width settings (tracks, groups and returns). */
 export interface StripSettings {
   /** High-pass cutoff in Hz (12 dB/oct). Absent or 0: off. */
@@ -31,259 +40,159 @@ export const WIDTH_MAX = 2;
 /** The most frames of latency the shell compensates per device (one second at 48 kHz). */
 export const LATENCY_MAX = 48000;
 
-const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+// The file reader can supply non-numbers. Keep them distinct from numeric
+// values before crossing the scalar wasm ABI, which otherwise coerces them.
+function numeric(value: unknown): number { return typeof value === 'number' ? value : NaN; }
 
 /** A clean high-pass cutoff, or undefined for off. */
-export function normalHpf(v: unknown): number | undefined {
-  return finite(v) && v > 0 ? Math.min(FILTER_MAX, Math.max(FILTER_MIN, v)) : undefined;
-}
+export function normalHpf(v: unknown): number | undefined { return normal_hpf(numeric(v)); }
+
 /** A clean low-pass cutoff, or undefined for off. */
-export function normalLpf(v: unknown): number | undefined {
-  return finite(v) && v > 0 && v < FILTER_MAX ? Math.max(FILTER_MIN, v) : undefined;
-}
+export function normalLpf(v: unknown): number | undefined { return normal_lpf(numeric(v)); }
+
 /** A clean width, or undefined for 1 (unchanged). */
-export function normalWidth(v: unknown): number | undefined {
-  if (!finite(v)) return undefined;
-  const w = Math.min(WIDTH_MAX, Math.max(0, v));
-  return w === 1 ? undefined : w;
-}
+export function normalWidth(v: unknown): number | undefined { return normal_width(numeric(v)); }
 
 /** Whether these settings change the sound at all. */
 export function stripActive(s: StripSettings | undefined): boolean {
-  return !!s && (normalHpf(s.hpf) !== undefined || normalLpf(s.lpf) !== undefined || normalWidth(s.width) !== undefined);
+  if (!s || (s.hpf === undefined && s.lpf === undefined && s.width === undefined)) return false;
+  return strip_active(numeric(s.hpf), numeric(s.lpf), numeric(s.width));
 }
 
-// ---------------------------------------------------------------- biquad
-
-/**
- * A stereo RBJ biquad (transposed direct form II, double-precision state), low- or high-pass, Butterworth
- * (Q = 1/√2): 12 dB/oct, the cutoff is the -3 dB point.
- */
+/** A stereo Butterworth filter. Cutoff changes retain the double-precision state. */
 export class Biquad {
-  private b0 = 1; private b1 = 0; private b2 = 0; private a1 = 0; private a2 = 0;
-  private zl1 = 0; private zl2 = 0; private zr1 = 0; private zr2 = 0;
-  private f = -1;
+  readonly type: 'lowpass' | 'highpass';
+  private readonly filter: RustBiquad;
 
-  constructor(readonly type: 'lowpass' | 'highpass', freq: number, private readonly sampleRate: number) { this.set(freq); }
-
-  /** Set the cutoff (Hz); the state is kept, so a move does not click. */
-  set(freq: number): void {
-    const f = Math.min(this.sampleRate * 0.49, Math.max(1, freq));
-    if (f === this.f) return;
-    this.f = f;
-    const w0 = (2 * Math.PI * f) / this.sampleRate;
-    const cos = Math.cos(w0);
-    const alpha = Math.sin(w0) / (2 * Math.SQRT1_2);
-    const a0 = 1 + alpha;
-    if (this.type === 'lowpass') {
-      this.b0 = (1 - cos) / 2 / a0; this.b1 = (1 - cos) / a0; this.b2 = this.b0;
-    } else {
-      this.b0 = (1 + cos) / 2 / a0; this.b1 = -(1 + cos) / a0; this.b2 = this.b0;
-    }
-    this.a1 = (-2 * cos) / a0;
-    this.a2 = (1 - alpha) / a0;
+  constructor(type: 'lowpass' | 'highpass', freq: number, sampleRate: number) {
+    this.type = type;
+    this.filter = new RustBiquad(type === 'highpass', freq, sampleRate);
   }
 
-  reset(): void { this.zl1 = this.zl2 = this.zr1 = this.zr2 = 0; }
+  set(freq: number): void { this.filter.set(freq); }
+  reset(): void { this.filter.reset(); }
 
   /** Filter interleaved stereo `src` into `dst` (may be the same array). */
   process(src: Float32Array, dst: Float32Array, frames: number): void {
-    const { b0, b1, b2, a1, a2 } = this;
-    let zl1 = this.zl1, zl2 = this.zl2, zr1 = this.zr1, zr2 = this.zr2;
-    for (let i = 0; i < frames; i++) {
-      const xl = src[i * 2]!;
-      const xr = src[i * 2 + 1]!;
-      const yl = b0 * xl + zl1;
-      zl1 = b1 * xl - a1 * yl + zl2;
-      zl2 = b2 * xl - a2 * yl;
-      const yr = b0 * xr + zr1;
-      zr1 = b1 * xr - a1 * yr + zr2;
-      zr2 = b2 * xr - a2 * yr;
-      dst[i * 2] = yl;
-      dst[i * 2 + 1] = yr;
-    }
-    // Flush denormals: a long silence after sound must not slow the filter down.
-    this.zl1 = Math.abs(zl1) < 1e-30 ? 0 : zl1; this.zl2 = Math.abs(zl2) < 1e-30 ? 0 : zl2;
-    this.zr1 = Math.abs(zr1) < 1e-30 ? 0 : zr1; this.zr2 = Math.abs(zr2) < 1e-30 ? 0 : zr2;
+    const block = signalBlock(src, Math.max(0, frames));
+    block.overlap(dst, src);
+    block.kernel.filter(this.filter);
+    block.write(dst);
   }
 }
 
-// ---------------------------------------------------------------- width
-
-/**
- * Stereo width in place, by mid/side: M = (L+R)/2, S = (L−R)/2 × `width`, L = M+S, R = M−S.
- * Width 0 makes L and R exactly equal; width 1 is skipped (identity).
- */
+/** Stereo width in place by mid/side, skipping the identity. */
 export function applyWidth(pcm: Float32Array, frames: number, width: number): void {
-  if (width === 1) return;
-  for (let i = 0; i < frames; i++) {
-    const l = pcm[i * 2]!;
-    const r = pcm[i * 2 + 1]!;
-    const m = (l + r) * 0.5;
-    const s = (l - r) * 0.5 * width;
-    pcm[i * 2] = m + s;
-    pcm[i * 2 + 1] = m - s;
-  }
+  if (width === 1 || frames <= 0) return;
+  const block = signalBlock(pcm, frames);
+  block.kernel.width(width);
+  block.write(pcm);
 }
 
-// ---------------------------------------------------------------- one strip
+function processStrip(dsp: RustStrip, pcm: Float32Array, t0: number, frames: number, s: StripSettings | undefined): Float32Array {
+  if (!dsp.set(numeric(s?.hpf), numeric(s?.lpf), numeric(s?.width))) return pcm;
+  const block = signalBlock(pcm, frames);
+  block.kernel.strip(dsp, t0);
+  return block.copy();
+}
 
-/** One strip's filters and width, with state across blocks. */
+/** One strip's filters and width, with state across contiguous blocks. */
 export class StripDsp {
-  private hp: Biquad | null = null;
-  private lp: Biquad | null = null;
-  private next = NaN;
+  private readonly dsp: RustStrip;
 
-  constructor(private readonly sampleRate: number) {}
+  constructor(sampleRate: number) { this.dsp = new RustStrip(sampleRate); }
 
-  /**
-   * Strip block `t0` (interleaved stereo, `frames` long). Returns `pcm` itself when the settings do nothing,
-   * else a new array. A block that does not follow the last one starts the filters from silence.
-   */
   process(pcm: Float32Array, t0: number, frames: number, s: StripSettings | undefined): Float32Array {
-    const hpf = normalHpf(s?.hpf);
-    const lpf = normalLpf(s?.lpf);
-    const width = normalWidth(s?.width) ?? 1;
-    const contiguous = t0 === this.next;
-    this.next = t0 + frames;
-    if (hpf === undefined) this.hp = null;
-    if (lpf === undefined) this.lp = null;
-    if (hpf === undefined && lpf === undefined && width === 1) return pcm;
-    if (!contiguous) { this.hp?.reset(); this.lp?.reset(); }
-    const out = new Float32Array(frames * 2);
-    let src = pcm;
-    if (hpf !== undefined) {
-      if (!this.hp) this.hp = new Biquad('highpass', hpf, this.sampleRate); else this.hp.set(hpf);
-      this.hp.process(src, out, frames);
-      src = out;
-    }
-    if (lpf !== undefined) {
-      if (!this.lp) this.lp = new Biquad('lowpass', lpf, this.sampleRate); else this.lp.set(lpf);
-      this.lp.process(src, out, frames);
-      src = out;
-    }
-    if (src !== out) out.set(pcm.subarray(0, frames * 2));
-    applyWidth(out, frames, width);
-    return out;
+    return processStrip(this.dsp, pcm, t0, frames, s);
   }
 }
 
-/** Strip DSP state by strip id. */
-export class StripBank {
-  private readonly strips = new Map<string, StripDsp>();
-  constructor(private readonly sampleRate: number) {}
+// Free retired Rust states immediately, including long compensation buffers.
+function release<T extends { free(): void }>(bank: Map<string, T>, key: string): void {
+  bank.get(key)?.free();
+  bank.delete(key);
+}
 
-  /** Strip `id`'s block `t0`: `pcm` itself when `s` does nothing (and its state is dropped), else a new array. */
+function clear<T extends { free(): void }>(bank: Map<string, T>): void {
+  for (const state of bank.values()) state.free();
+  bank.clear();
+}
+
+/** Strip DSP state by stable strip id. */
+export class StripBank {
+  private readonly strips = new Map<string, RustStrip>();
+  private readonly sampleRate: number;
+
+  constructor(sampleRate: number) { this.sampleRate = sampleRate; }
+
   process(id: string, t0: number, pcm: Float32Array, frames: number, s: StripSettings | undefined): Float32Array {
-    if (!stripActive(s)) { this.strips.delete(id); return pcm; }
-    let d = this.strips.get(id);
-    if (!d) { d = new StripDsp(this.sampleRate); this.strips.set(id, d); }
-    return d.process(pcm, t0, frames, s);
+    let dsp = this.strips.get(id);
+    if (!dsp) {
+      if (!stripActive(s)) return pcm;
+      dsp = new RustStrip(this.sampleRate);
+      this.strips.set(id, dsp);
+    }
+    const result = processStrip(dsp, pcm, t0, frames, s);
+    if (result === pcm) release(this.strips, id);
+    return result;
   }
 
-  clear(): void { this.strips.clear(); }
+  clear(): void { clear(this.strips); }
   get size(): number { return this.strips.size; }
 }
 
-// ---------------------------------------------------------------- delay lines
+function delayBlock(line: RustDelay, pcm: Float32Array | null, frames: number, t0?: number): Float32Array {
+  const block = signalBlock(pcm, frames);
+  block.kernel.delay(line, t0, pcm === null);
+  return block.copy();
+}
 
-/** A stereo delay of a whole number of frames, with state across blocks. */
+function createDelay(frames: number): RustDelay {
+  checkBlockLength(frames, 1);
+  return new RustDelay(frames);
+}
+
+/** Standalone lines always return a fresh block. A nonpositive delay copies
+ * the input or produces silence without advancing an empty ring. */
 export class DelayLine {
-  private readonly buf: Float32Array;
-  private pos = 0;
+  readonly frames: number;
+  private readonly line?: RustDelay;
   next = NaN;
 
-  constructor(readonly frames: number) { this.buf = new Float32Array(Math.max(1, frames) * 2); }
+  constructor(frames: number) {
+    this.frames = frames;
+    if (frames > 0) this.line = createDelay(frames);
+  }
 
-  /** Delay block `pcm` (`n` frames): returns a new array, the first `frames` frames from the end of the last block. */
   process(pcm: Float32Array | null, n: number): Float32Array {
-    const out = new Float32Array(n * 2);
-    const d = this.frames;
-    const buf = this.buf;
-    let pos = this.pos;
-    for (let i = 0; i < n; i++) {
-      const k = pos * 2;
-      out[i * 2] = buf[k]!;
-      out[i * 2 + 1] = buf[k + 1]!;
-      buf[k] = pcm ? pcm[i * 2]! : 0;
-      buf[k + 1] = pcm ? pcm[i * 2 + 1]! : 0;
-      pos = pos + 1 === d ? 0 : pos + 1;
-    }
-    this.pos = pos;
-    return out;
+    if (this.line) return delayBlock(this.line, pcm, n);
+    const copy = new Float32Array(n * 2);
+    if (pcm) copy.set(pcm.subarray(0, copy.length));
+    return copy;
   }
 }
 
-/** Delay lines by key (a mix edge, a slot's dry path). */
+/** Mix edge and dry path delays, reset by Rust on a discontinuity. A null input clocks silence. */
 export class DelayBank {
-  private readonly lines = new Map<string, DelayLine>();
+  private readonly lines = new Map<string, RustDelay>();
 
-  /**
-   * Delay block `t0` of `key` by `delay` frames. Delay 0 returns `pcm` itself (and drops the line). A null `pcm`
-   * is silence, so the line keeps time. A new delay, or a block that does not follow the last one, starts the
-   * line from silence.
-   */
   process(key: string, t0: number, pcm: Float32Array | null, frames: number, delay: number): Float32Array | null {
-    if (!(delay > 0)) { this.lines.delete(key); return pcm; }
+    if (!(delay > 0)) { release(this.lines, key); return pcm; }
     let line = this.lines.get(key);
-    if (!line || line.frames !== delay || line.next !== t0) { line = new DelayLine(delay); this.lines.set(key, line); }
-    line.next = t0 + frames;
-    return line.process(pcm, frames);
+    if (line?.frames !== delay) {
+      const next = createDelay(delay);
+      line?.free();
+      line = next;
+      this.lines.set(key, line);
+    }
+    return delayBlock(line, pcm, frames, t0);
   }
 
-  clear(): void { this.lines.clear(); }
+  clear(): void { clear(this.lines); }
   get size(): number { return this.lines.size; }
 }
 
-// ---------------------------------------------------------------- effect slots
-
-/** An effect slot's mid/side mode: process only the mid or only the side. Absent: stereo. */
-export type SlotMs = 'mid' | 'side';
-
 /** Whether a slot needs the shell around its effect (mid/side, or a blend below full wet). */
 export function slotActive(ms: SlotMs | undefined, mix: number | undefined): boolean {
-  return ms === 'mid' || ms === 'side' || (finite(mix) && mix < 1);
-}
-
-/** What an effect in mid/side mode is sent: L = R = the mid (or the side) of `pcm`. Stereo: `pcm` itself. */
-export function slotInput(pcm: Float32Array, frames: number, ms: SlotMs | undefined): Float32Array {
-  if (ms !== 'mid' && ms !== 'side') return pcm;
-  const out = new Float32Array(frames * 2);
-  for (let i = 0; i < frames; i++) {
-    const l = pcm[i * 2]!;
-    const r = pcm[i * 2 + 1]!;
-    const v = ms === 'mid' ? (l + r) * 0.5 : (l - r) * 0.5;
-    out[i * 2] = v;
-    out[i * 2 + 1] = v;
-  }
-  return out;
-}
-
-/**
- * A slot's output from its effect's output `wet` and its input `dry` (delayed by the effect's latency, so the
- * two line up). Mid/side: the effect's output (the mean of its channels) replaces the mid (or the side) and the
- * other half comes from the dry, then decoded to L/R. Then the blend: `dry × (1 − mix) + wet × mix`. `mix` 0 is
- * the dry exactly, `mix` 1 the wet exactly. Returns `wet` itself when there is nothing to do.
- */
-export function slotOutput(wet: Float32Array, dry: Float32Array, frames: number, ms: SlotMs | undefined, mix: number | undefined): Float32Array {
-  const m = finite(mix) ? Math.min(1, Math.max(0, mix)) : 1;
-  if (m <= 0) return dry;
-  let out = wet;
-  if (ms === 'mid' || ms === 'side') {
-    out = new Float32Array(frames * 2);
-    for (let i = 0; i < frames; i++) {
-      const dl = dry[i * 2]!;
-      const dr = dry[i * 2 + 1]!;
-      const fx = (wet[i * 2]! + wet[i * 2 + 1]!) * 0.5;
-      const mid = ms === 'mid' ? fx : (dl + dr) * 0.5;
-      const side = ms === 'side' ? fx : (dl - dr) * 0.5;
-      out[i * 2] = mid + side;
-      out[i * 2 + 1] = mid - side;
-    }
-  }
-  if (m >= 1) return out;
-  const blend = new Float32Array(frames * 2);
-  const d = 1 - m;
-  for (let i = 0; i < frames * 2; i++) blend[i] = dry[i]! * d + out[i]! * m;
-  return blend;
+  return ms === 'mid' || ms === 'side' || (Number.isFinite(mix) && mix! < 1);
 }

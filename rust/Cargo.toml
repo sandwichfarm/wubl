@@ -6,8 +6,11 @@ members = [
     "mixer",
     "planner",
     "project",
+    "routing",
     "sample",
+    "signal",
     "time",
+    "worklet",
 ]
 
 [workspace.package]

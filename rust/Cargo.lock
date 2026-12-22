@@ -284,6 +284,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "wubl-routing"
+version = "0.1.0"
+dependencies = [
+ "js-sys",
+ "wasm-bindgen",
+ "wubl-mixer",
+ "wubl-signal",
+]
+
+[[package]]
 name = "wubl-sample"
 version = "0.1.0"
 dependencies = [
@@ -294,11 +304,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "wubl-signal"
+version = "0.1.0"
+dependencies = [
+ "js-sys",
+ "wasm-bindgen",
+ "wubl-mixer",
+]
+
+[[package]]
 name = "wubl-time"
 version = "0.1.0"
 dependencies = [
  "serde",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "wubl-worklet"
+version = "0.1.0"
+dependencies = [
+ "wubl-mixer",
 ]
 
 [[package]]
