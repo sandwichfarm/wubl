@@ -89,13 +89,18 @@ async function measureUnminified(released) {
   const directory = join(out, 'guest-bundle');
   await buildBrowser('studio', directory, [plugin]);
   const traces = await collectJourneys({
-    root, directory, devices, sources: sources.sources, out: join(out, 'guest-logs'), names: ['web-modules'],
+    root, directory, devices, sources: sources.sources, out: join(out, 'guest-logs'),
+    diagnostic: true, names: ['web-modules', 'torus'],
   });
   const { map, measured, unmeasured } = await guestCoverage({
     root, devices, sources: sources.sources, profiles: traces.guests, minify: false,
   });
   rmSync(directory, { recursive: true, force: true });
-  return { map, measured, unmeasured, run: { ...traces.results[0], name: 'unminified modules' } };
+  const runs = traces.results.map(run => {
+    if (run.status !== 0) failures.push({ name: run.name, status: run.status, log: 'guest-logs/' + run.name + '.log' });
+    return { ...run, name: 'unminified ' + run.name };
+  });
+  return { map, measured, unmeasured, runs };
 }
 
 async function journeyTests(directory) {
@@ -115,10 +120,9 @@ async function journeyTests(directory) {
   const maps = { guest: guests.map, homepage: site.browser };
   if (traces.fixtures) maps.fixtures = traces.fixtures;
   if (extended) {
-    const { map, measured, unmeasured, run } = await measureUnminified(devices);
-    if (run.status) failures.push({ name: run.name, status: run.status, log: 'guest-logs/web-modules.log' });
+    const { map, measured, unmeasured, runs } = await measureUnminified(devices);
     maps.unminifiedGuest = map;
-    evidence.runs.push(run);
+    evidence.runs.push(...runs);
     evidence.unminified = { measured, unmeasured };
   }
   return { profile: traces.profile, maps, evidence };

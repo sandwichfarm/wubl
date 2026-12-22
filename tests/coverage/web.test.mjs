@@ -9,7 +9,7 @@ import { gzipSync } from 'node:zlib';
 import { createCoverageMap } from '@vitest/istanbul-lib-coverage';
 import { transform } from 'esbuild';
 import { digest, guestCoverage, unminifiedGuests } from '../../scripts/coverage/web-guests.mjs';
-import { mergeSnapshots } from '../../scripts/coverage/web-journeys.mjs';
+import { mergeSnapshots, torusArtifact } from '../../scripts/coverage/web-journeys.mjs';
 import { browserCoverage, nodeCoverage } from '../../scripts/coverage/web-map.mjs';
 import { changedLines, inventory, markdown, summary } from '../../scripts/coverage/web-report.mjs';
 
@@ -212,6 +212,15 @@ test('unmounted guest source remains in the denominator and stale inline bytes f
   await assert.rejects(guestCoverage({ ...input, sources: new Set() }), /Missing source map/);
   device.html = '<script>other()</script>';
   await assert.rejects(guestCoverage(input), /changed device bytes/);
+});
+
+test('Torus in the sandbox matches its registry and its release bytes when published', () => {
+  const html = '<script>play()</script>';
+  const entry = { html, hash: digest(html) };
+  assert.equal(torusArtifact(entry, Buffer.from(html)), html);
+  assert.equal(torusArtifact(entry, null), html);
+  assert.throws(() => torusArtifact(entry, Buffer.from('old artifact')), /differs/);
+  assert.throws(() => torusArtifact({ ...entry, html: 'old bytes' }, null), /Invalid/);
 });
 
 test('diagnostic guests map their own exact samples and leave the release registry alone', async t => {

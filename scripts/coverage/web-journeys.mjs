@@ -38,7 +38,13 @@ async function previewPort() {
   return String(port);
 }
 
-function fixture({ root, directory, sandbox, devices, names }) {
+export function torusArtifact(device, released) {
+  assert(device?.html && digest(device.html) === device.hash, 'Invalid Torus registry hash');
+  if (released) assert.equal(digest(released), device.hash, 'Torus artifact differs from bundled source');
+  return device.html;
+}
+
+function fixture({ root, directory, sandbox, devices, names, diagnostic }) {
   // Some journeys always write screenshots. Give them a private workspace,
   // preview server, downloads and docs tree outside the checkout.
   const source = file => join(root, file);
@@ -53,13 +59,17 @@ function fixture({ root, directory, sandbox, devices, names }) {
   const { packageManager } = JSON.parse(readFileSync(source('package.json'), 'utf8'));
   if (names.includes('torus')) {
     const file = 'devices/torus/dist/device.html';
-    const html = devices.find(device => device.id === 'torus')?.html;
-    assert(html && digest(html) === digest(readFileSync(source(file))), 'Torus artifact differs from bundled source');
+    const device = devices.find(device => device.id === 'torus');
+    // The diagnostic registry exists only in memory. Give the fixture the same
+    // checked document as its iframe without replacing the release artifact.
+    const html = torusArtifact(device, diagnostic ? null : readFileSync(source(file)));
     mkdirSync(target('devices/torus/dist'), { recursive: true });
-    copyFileSync(source(file), target(file));
+    writeFileSync(target(file), html);
   }
   if (names.includes('web-modules')) {
-    for (const file of [additional['web-modules'], 'tests/coverage/web-controls.mjs', 'tests/coverage/web-torus.mjs']) {
+    const controls = ['modules', 'controls', 'torus', 'torus-gestures', 'prism'];
+    for (const control of controls) {
+      const file = 'tests/coverage/web-' + control + '.mjs';
       copyFileSync(source(file), target(file));
     }
   }
@@ -150,7 +160,7 @@ async function run({ sandbox, out, name }) {
   }
 }
 
-export async function collectJourneys({ root, directory, home, out, devices, sources, extended, names = extended ? expanded : journeys }) {
+export async function collectJourneys({ root, directory, home, out, devices, sources, extended, diagnostic, names = extended ? expanded : journeys }) {
   const known = execFileSync(process.execPath, ['scripts/studio-journeys.mjs', '--list'], { cwd: root, encoding: 'utf8' });
   const sandbox = mkdtempSync(join(tmpdir(), 'wubl-journeys-'));
   const guests = new Map(), results = [];
@@ -158,7 +168,7 @@ export async function collectJourneys({ root, directory, home, out, devices, sou
   const studio = { directory, hashes: new Map(), collected: new Map(), guests };
   const site = { directory: home, hashes: new Map(), collected: new Map(), guests };
   try {
-    fixture({ root, directory, sandbox, devices, names });
+    fixture({ root, directory, sandbox, devices, names, diagnostic });
     mkdirSync(out, { recursive: true });
     for (const name of names) {
       assert(expanded.includes(name) && (Object.hasOwn(additional, name) || known.includes('tests/e2e/' + name + '.mjs')),

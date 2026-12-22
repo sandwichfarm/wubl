@@ -1,6 +1,7 @@
 // Additional controls on the live instrument. The separate Torus journey
 // verifies playback, sequence editing, undo and restoration across reloads.
 import assert from 'node:assert/strict';
+import { phone, shelves, shortcuts } from './web-torus-gestures.mjs';
 
 const snapshot = frame => frame.evaluate(() => window.__torus.snapshotSetup());
 const canvas = frame => frame.locator('.stage-root > canvas');
@@ -116,6 +117,7 @@ async function sound(page, frame) {
   await button('tuning-nudge-p0_5').click();
   assert.equal((await snapshot(frame)).a4Hz, 438.5);
   await button('eq-preset-deep-sub').click();
+  await shelves(frame);
   await button('eq-bypass').click();
   assert.equal((await snapshot(frame)).eq.enabled, false);
   const eq = { lowGain: -3, lowFreq: 144, midGain: 4, midFreq: 1240, midQ: 2, highGain: -1, highFreq: 7600 };
@@ -271,6 +273,7 @@ async function touch(page) {
     const frame = await openStage(mobile, id);
     assert.equal(await frame.evaluate(() => window.__torus.getGyroState()), 'prompt');
     await motion(frame);
+    await phone(frame);
     assert.deepEqual(errors, []);
   } finally {
     await mobile.close();
@@ -291,6 +294,7 @@ export async function exerciseTorus(page, instance) {
   assert.match(await tilt.getAttribute('aria-label'), /motion sensor unavailable/);
   await camera(frame);
   assert.equal(await tilt.getAttribute('aria-pressed'), 'true');
+  await shortcuts(frame);
   await page.getByLabel('Close torus', { exact: true }).click();
   await touch(page);
 }

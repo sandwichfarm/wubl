@@ -2,6 +2,7 @@
 // The original OP-1 and Prism journeys also check for audio underruns.
 import assert from 'node:assert/strict';
 import { exerciseTorus } from './web-torus.mjs';
+import { exercisePrism } from './web-prism.mjs';
 
 async function screen(page, frame) {
   // A mounted canvas can still be blank while its frame is off screen.
@@ -82,6 +83,7 @@ async function patch(page, frame) {
   });
   await tab('GLOBAL');
   await tab('OSC');
+  await exercisePrism(page, frame);
 }
 
 async function equalize(page, frame) {
