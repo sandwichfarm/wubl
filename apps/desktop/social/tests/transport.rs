@@ -84,6 +84,24 @@ async fn count_publish_and_timeouts_are_distinct() {
 }
 
 #[tokio::test]
+async fn an_oversized_endpoint_is_refused_before_dialing_and_does_not_end_the_session() {
+    let mut host = Host::new(None).await;
+    let url = format!("{}/{}", host.endpoint(), "x".repeat(2048));
+    let method = json!({"op":"count", "filters":[{}]});
+    host.send(json!({"id":1, "job":{"url":url, "timeout":30000, "method":method}}))
+        .await;
+    assert_eq!(host.next().await, json!({"id":1,"status":"failed"}));
+    // The first accepted handshake must be the subsequent valid read.
+    host.read(2, false).await;
+    let mut socket = host.connect().await;
+    let request = receive(&mut socket).await;
+    assert_eq!(request[0], "REQ");
+    write(&mut socket, json!(["EOSE", request[1]])).await;
+    assert_eq!(host.next().await, json!({"id":2,"status":"done"}));
+    host.end(true).await;
+}
+
+#[tokio::test]
 async fn invalid_destinations_unapproved_events_and_reused_ids_fail_closed() {
     for owner in [
         None,

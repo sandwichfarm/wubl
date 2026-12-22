@@ -65,11 +65,12 @@ impl Host {
             .unwrap();
     }
 
+    pub fn endpoint(&self) -> String {
+        format!("ws://{}", self.listener.local_addr().unwrap())
+    }
+
     pub async fn job(&mut self, id: u64, method: Value, timeout: u64) {
-        let url = format!(
-            "ws://{}/sub/path?source=test",
-            self.listener.local_addr().unwrap()
-        );
+        let url = format!("{}/sub/path?source=test", self.endpoint());
         self.send(json!({"id":id, "job":{"url":url, "timeout":timeout, "method":method}}))
             .await;
     }

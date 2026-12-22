@@ -151,6 +151,13 @@ mod tests {
     use super::*;
     use futures_util::FutureExt;
 
+    fn wire_event(id: &str) -> Event {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "pubkey":"", "kind":0, "content":"", "sig":"", "tags":[], "created_at":0
+        }))
+        .unwrap()
+    }
+
     #[test]
     fn unrelated_diagnostics_do_not_consume_a_result() {
         for raw in [
@@ -170,10 +177,27 @@ mod tests {
             r#"["EVENT","sub",null]"#,
             r#"["EVENT","sub",[]]"#,
         ] {
-            assert!(
-                matches!(rejected(raw),Some(RelayMessage::Event { id, event }) if id=="sub" && event.id.is_empty())
+            assert_eq!(
+                rejected(raw),
+                Some(RelayMessage::Event {
+                    id: "sub".into(),
+                    event: wire_event("")
+                })
             );
         }
+    }
+
+    #[test]
+    fn an_extra_wire_field_does_not_replace_an_intact_event() {
+        let event = wire_event("preserved");
+        let raw = serde_json::json!(["EVENT", "other", event, "extension"]).to_string();
+        assert_eq!(
+            rejected(&raw),
+            Some(RelayMessage::Event {
+                id: "other".into(),
+                event
+            })
+        );
     }
 
     #[tokio::test]
@@ -202,10 +226,7 @@ mod tests {
         );
         socket.reconnect();
         assert!(socket.observe_while_active().is_some());
-        let event = serde_json::from_value(serde_json::json!({
-            "id": "", "pubkey":"", "kind":0, "content":"", "sig":"", "tags":[], "created_at":0
-        }))
-        .unwrap();
+        let event = wire_event("");
         let attempt =
             tokio::time::timeout(std::time::Duration::from_secs(2), socket.send_event(event)).await;
         assert!(attempt.unwrap().is_err());
