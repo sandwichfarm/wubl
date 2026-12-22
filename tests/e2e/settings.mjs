@@ -74,7 +74,8 @@ try {
   check('⚙ opens SETTINGS', await win.isVisible());
   const box = await win.boundingBox();
   check('the window fits the 1180×600 minimum', box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 1180 && box.y + box.height <= 600, JSON.stringify(box));
-  check('sections in order', (await page.locator('[data-settings-section]').evaluateAll((els) => els.map((e) => e.dataset.settingsSection))).join(',') === 'audio,keys,layout,agent,connect,sound');
+  const sections = await page.locator('[data-settings-section]').evaluateAll((els) => els.map((e) => e.dataset.settingsSection));
+  check('sections in order', sections.join(',') === 'audio,keys,layout,agent,connect,sharing,sound', sections.join(', '));
   await page.keyboard.press('Escape');
   check('ESC closes it', !(await win.isVisible()));
   await page.keyboard.press('Meta+,');

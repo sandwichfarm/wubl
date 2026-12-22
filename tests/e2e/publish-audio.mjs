@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { finalizeEvent, generateSecretKey, getPublicKey, verifyEvent } from 'nostr-tools/pure';
 import { nsecEncode } from 'nostr-tools/nip19';
+import { publishReserved } from './fixtures/publish-licence.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const { WebSocketServer } = createRequire(join(root, 'packages/nostr/package.json'))('ws');
@@ -231,7 +232,7 @@ async function publish(page) {
   await page.locator('[data-publish-audio]').scrollIntoViewIfNeeded();
   await page.locator('[data-publish-stem-tracks]').scrollIntoViewIfNeeded();
   const button = page.locator('[data-nostr-publish]');
-  await button.click();
+  await publishReserved(page);
   let seen = '', caught = false;
   for (let i = 0; i < 600 && !caught; i++) {
     const t = await button.innerText().catch(() => '');
