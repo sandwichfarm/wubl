@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { automation_mask, invalid_outputs } from '../src/generated/project.js';
 import { emptyArrangement, type AutoLane } from '../src/arrangement.ts';
 import {
   checkClip, checkProject, clipBars, emptyClip, emptyProject, newTrack, normalizeClip, normalizeOutputs, normalizeProject,
@@ -285,5 +286,60 @@ describe('hand-edited project files', () => {
     expect(checkClip({ ...clip, notes: [{ fx: null }] })).toBe('bad note fx');
     expect(validFollow({ action: 'any', bars: 64, chance: 0 })).toBe(true);
     expect(validFollow({ action: 'any', bars: 64, chance: null })).toBe(false);
+  });
+});
+
+
+describe('project boundary cases in the compiled engine', () => {
+  it('rejects incompatible list capacities, lock types and malformed device links', () => {
+    const p = legacy();
+    const check = (patch: Record<string, unknown>) => checkProject({ ...p, tracks: [{ ...p.tracks[0], ...patch }] });
+    expect(checkProject({ ...p, tracks: [] })).toBe('bad tracks');
+    expect(checkProject({ ...p, scenes: p.scenes.slice(1) })).toBe('bad scenes');
+    expect(checkProject({ ...p, returns: Array(9).fill(null) })).toBe('bad returns');
+    expect(checkProject({ ...p, masterEffects: [{ id: 1 }] })).toBe('bad bus device');
+    expect(check({ slots: [] })).toBe('bad slots');
+    expect(check({ editorLocked: 'true' })).toBe('bad editor lock');
+    expect(check({ effects: Array(9).fill(device) })).toBe('too many effects');
+    expect(check({ output: 1 })).toBe('bad output');
+    expect(check({ frozen: { sample: '', frames: 1 } })).toBe('bad freeze');
+    expect(validFollow({ action: 'next', bars: 0 })).toBe(false);
+    expect(validFollow({ action: 'next', bars: 1.5 })).toBe(false);
+    expect(checkClip({ ...clip, lengthTicks: 1.5 })).toBe('bad clip');
+  });
+
+  it('retains the original row count before import and defaults non-finite controls', () => {
+    const p = legacy();
+    const original = checkProject(p);
+    if (typeof original === 'string') throw Error(original);
+    expect(projectFileJson(original)).toBe(JSON.stringify(p, null, 1));
+    const song = loaded({
+      ...p, swing: Infinity, launchQuantum: -1,
+      tracks: [{
+        ...p.tracks[0], volume: NaN, instrument: { ...device, mix: 1 }, sends: [{ db: -9 }, { db: -3 }],
+        effects: [{ ...device, id: 'fx', mix: Infinity }],
+      }],
+    });
+    expect(song).toMatchObject({ swing: 0, launchQuantum: 3840 });
+    expect(song.tracks[0]).toMatchObject({ volume: -6, sends: [{ db: -9 }, { db: -3 }] });
+    expect(song.tracks[0]?.instrument).not.toHaveProperty('mix');
+    expect(song.tracks[0]?.effects[0]).not.toHaveProperty('mix');
+  });
+
+  it('preserves invalid timing sentinels in a recording and falls back to one tick for zero grid', () => {
+    const take = { startTick: 1.5, endTick: 2, pitch: 60, vel: 0.3 };
+    expect(recordNote(clip, take, 0).notes[0]).toMatchObject({ tick: 2, dur: 1 });
+    const invalid = recordNote(clip, { ...take, endTick: NaN, vel: NaN }, 1);
+    expect(invalid.notes[0]).toMatchObject({ dur: NaN, vel: NaN });
+    const malformed = recordNote({ ...clip, lengthTicks: NaN, notes: [] }, take, 1);
+    expect(malformed.notes[0]).toMatchObject({ tick: NaN, dur: NaN });
+  });
+
+  it('drops non-group outputs and denies malformed numeric source tables', () => {
+    const target = newTrack(1);
+    const [source] = normalizeOutputs([{ ...newTrack(0), output: target.id }, target]);
+    expect(source).not.toHaveProperty('output');
+    expect(invalid_outputs([1, 0], [], [1])).toEqual(new Uint8Array([1, 1]));
+    expect(automation_mask([0, 0xffffffff], [0], [0], [0, 0, 0, 0xffffffff, 0, 0])).toEqual(new Uint8Array([0, 0]));
   });
 });
