@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { exportScene, ready, starter } from '../../apps/desktop/test/session.mjs';
 import { distribution } from './fixtures/static-distribution.mjs';
-import { launchBrowser, observeStudio } from './fixtures/static-probe.mjs';
+import { holdBindings, launchBrowser, observeStudio } from './fixtures/static-probe.mjs';
 
 const dist = resolve(process.env.DIST || fileURLToPath(new URL('../../apps/studio/dist', import.meta.url)));
 // Starter groove, scene 2, reference build 7023da45137667b2fc06129a4b33eb51a95f6f21.
@@ -115,11 +115,16 @@ function assertRust(host, report) {
 async function journey(context, host, report) {
   await host.fence(context);
   const modules = host.modules.filter(m => /\/(time|planner|project|routing|signal|arrangement|export|edits|sample)_bg-/.test(m.url));
+  if (report.base === '/app/') await context.addInitScript(holdBindings, modules.map(m => m.url));
   await context.addInitScript(observeStudio, report.base === '/app/' ? modules : []);
   const page = await context.newPage();
   page.on('pageerror', error => report.errors.push(error.message));
   await page.goto(host.url);
   await wake(page, 16);
+  if (report.base === '/app/') {
+    report.lateBindings = await page.evaluate(() => window.__lateBindings);
+    assert.deepEqual(report.lateBindings, [], 'All startup bindings must start fetching before the first reply');
+  }
   await starter(page);
   // Load the lazily imported render worker once, then disconnect even from
   // the file host while playing, exporting again, editing and saving.

@@ -2,6 +2,15 @@ import { basename, dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { Plugin } from 'vite';
 
+// Each binding awaits its own Wasm. Keeping siblings in separate ES modules
+// lets the browser start all of those requests before the first one resolves.
+// Worker and lazy imports still fetch only the libraries they actually use.
+export const engineBindings = {
+  test: /\/packages\/engine\/src\/generated\/(?:bindings\/)?[a-z-]+\.js$/,
+  name: (id: string) => 'engine-' + basename(id, '.js'),
+  includeDependenciesRecursively: false,
+};
+
 // Use wasm-bindgen's streaming initializer in the page and module workers.
 // The worklet accepts a precompiled module and never needs this loader.
 export function rustModules(): Plugin {

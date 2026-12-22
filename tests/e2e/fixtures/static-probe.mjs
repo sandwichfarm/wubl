@@ -16,6 +16,32 @@ export function launchBrowser(engine) {
   });
 }
 
+// Only the first mount is instrumented. Hold the engine requests until the
+// last binding calls fetch. A serial initializer would need the first reply.
+// Always release the real requests so other parity checks can still run.
+export function holdBindings(paths) {
+  if (self !== top || !paths.length) return;
+  const pending = new Set(paths);
+  const original = window.fetch;
+  let release, timer;
+  const gate = new Promise(resolve => { release = resolve; });
+  function resume() {
+    window.__lateBindings = [...pending];
+    window.fetch = original;
+    clearTimeout(timer);
+    release();
+  }
+  window.fetch = async (input, options) => {
+    const url = new URL(input instanceof Request ? input.url : input, location.href);
+    if (pending.delete(url.pathname)) {
+      timer ??= setTimeout(resume, 5000);
+      if (!pending.size) resume();
+      await gate;
+    }
+    return original(input, options);
+  };
+}
+
 // Playwright serializes this whole function into a fresh browser realm.
 export function observeStudio(modules) {
   if (self !== top) return;
