@@ -6,6 +6,7 @@
   "scripts": {
     "devices": "node scripts/build-devices.mjs",
     "build:rust": "node scripts/build-rust.mjs",
+    "build:native": "node apps/desktop/build-native.mjs",
     "generate": "pnpm build:rust && pnpm devices",
     "dev": "pnpm generate && pnpm --filter @wubl/studio dev",
     "build": "pnpm generate && pnpm --filter @wubl/studio build",
@@ -23,7 +24,7 @@
     "type-check": "pnpm build:rust && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit && tsc -p apps/web/tsconfig.json --noEmit",
     "desktop": "node apps/desktop/start.mjs",
     "wubl": "node packages/cli/bin/wubl.mjs",
-    "desktop:build": "npm ci --prefix apps/desktop --ignore-scripts --no-audit && pnpm build && cargo build --manifest-path apps/desktop/audio/Cargo.toml --release --locked && node apps/desktop/package.mjs",
+    "desktop:build": "npm ci --prefix apps/desktop --ignore-scripts --no-audit && pnpm build && pnpm build:native && node apps/desktop/package.mjs",
     "desktop:install": "node apps/desktop/install.mjs",
     "desktop:build-install": "pnpm desktop:build && pnpm desktop:install",
     "desktop:bench": "node apps/desktop/test/benchmark.mjs",

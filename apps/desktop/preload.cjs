@@ -3,11 +3,17 @@ const { contextBridge, ipcRenderer } = require('electron');
 if (process.isMainFrame) {
   let subscribed = false;
   window.addEventListener('message', e => {
-    if (e.isTrusted && e.source === window && e.origin === window.location.origin &&
-        e.data?.type === 'wubl.mixer.attach' && e.ports.length === 1) {
+    if (!e.isTrusted || e.source !== window || e.origin !== window.location.origin) return;
+    if (e.data?.type === 'wubl.mixer.attach' && e.ports.length === 1) {
       ipcRenderer.postMessage('audio:mixer-port', null, [e.ports[0]]);
+    } else if (e.data?.type === 'wubl.verify.attach' && e.ports.length === 1) {
+      ipcRenderer.postMessage('nip5d:verify-port', null, [e.ports[0]]);
+    } else if (e.data?.type === 'wubl.relay.attach' && e.ports.length === 2) {
+      ipcRenderer.postMessage('relay:port', e.data.owner, [e.ports[0], e.ports[1]]);
     }
   });
+  contextBridge.exposeInMainWorld('wublRelay', true);
+  contextBridge.exposeInMainWorld('wublVerification', true);
   contextBridge.exposeInMainWorld('wublAudio', {
     sinkWorker: process.argv.includes('--wubl-sink-worker'),
     runtimeWorker: process.argv.includes('--wubl-runtime-worker'),

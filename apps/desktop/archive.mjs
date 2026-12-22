@@ -1,35 +1,31 @@
-import { createHash } from 'node:crypto';
+import { assets, digest } from './asset-digest.mjs';
+import { native } from './native.mjs';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync,readFileSync,writeFileSync,readdirSync,statSync,rmSync } from 'node:fs';
+import { mkdirSync,readFileSync,writeFileSync,statSync,rmSync } from 'node:fs';
 import { join,resolve,relative } from 'node:path';
 import assert from 'node:assert/strict';
 import { appBundle,archive,dir,dist,name,root,resources,platform,unpacked } from './paths.mjs';
 
 const out=resolve('test-results/native');
 const bundle=join(out,archive);
-const digest=file=>createHash('sha256').update(readFileSync(file)).digest('hex');
-function assets(folder) {
-  function walk(dir){
-    return readdirSync(dir,{withFileTypes:true}).flatMap(f=>{
-      const path=join(dir,f.name);
-      if(f.isDirectory())return walk(path).map(([name,h])=>[f.name+'/'+name,h]);
-      return [[f.name,digest(path)]];
-    });
-  }
-  return createHash('sha256').update(JSON.stringify(walk(folder).sort())).digest('hex');
-}
 const studio=assets(resolve(root,'../studio/dist'));
-const verify=(assetsRoot=resources)=>assert.equal(assets(join(assetsRoot,'app/studio')),studio,'Packaged studio files changed');
+const checksums = folder => Object.fromEntries(native.map(({ key, filename }) => [key, digest(join(folder, filename))]));
+// Read the signed binaries in the app, since signing can change the compiled bytes on macOS.
+const binaries = checksums(resources);
+function verify(folder) {
+  assert.equal(assets(join(folder, 'app/studio')), studio, 'Packaged studio files changed');
+  assert.deepEqual(checksums(folder), binaries, 'Extracted native binaries changed');
+}
 const run=(bin,args)=>execFileSync(bin,args,{cwd:dist,stdio:'inherit'});
 mkdirSync(out,{recursive:true});
-verify();
+verify(resources);
 if(process.argv.includes('--manifest')){
   const smoke=JSON.parse(readFileSync(join(out,'desktop/smoke.json'),'utf8'));
   const manifest={
     // The commit built, which is the release's tag when desktop.yml backfills one from another branch.
     revision:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),
     platform,arch:process.arch,archive,bytes:statSync(bundle).size,sha256:digest(bundle),
-    studio,helper:digest(join(resources,platform==='windows'?'wubl-audio.exe':'wubl-audio')),
+    studio,...binaries,
     node:process.version,rust:execFileSync('rustc',['--version'],{encoding:'utf8'}).trim(),smoke,
   };
   writeFileSync(join(out,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
