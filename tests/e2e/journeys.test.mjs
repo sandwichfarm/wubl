@@ -25,7 +25,12 @@ test('the CI shards cover the full local suite once, in order within each shard'
   assert.notDeepEqual(local, commands);
   assert.equal(new Set(commands).size, commands.length);
   assert.deepEqual(list('--skip-network'), local);
-  for (const command of commands) assert.ok(existsSync(join(root, command.slice(5))), command);
+  for (const command of commands) {
+    const [, script, area] = command.split(' ');
+    assert.ok(existsSync(join(root, script)), command);
+    if (area) assert.ok(existsSync(join(root, 'tests/coverage/studio', area + '.mjs')), command);
+  }
+  assert.ok(commands.includes('node tests/coverage/studio/check.mjs mixer'));
   for (let i = 1; i <= 4; i++) {
     assert.deepEqual(list('--skip-network', '--shard=' + i + '/4'),
       local.filter((_, n) => n % 4 === i - 1));

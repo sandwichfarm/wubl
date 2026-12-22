@@ -11,6 +11,8 @@ import { gunzipSync } from 'node:zlib';
 import { mergeScriptCovs } from '@bcoe/v8-coverage';
 import { digest } from './web-guests.mjs';
 import { fixtureNames, fixtureTarget, fixtureMap, prepareFixtures } from './web-fixtures.mjs';
+import { controls } from '../../tests/coverage/studio/paths.mjs';
+import { journeyCommand } from '../studio-journeys.mjs';
 
 const journeys = [
   'settings', 'agent-chat', 'agent-delegation', 'agent-proposals', 'chat-actions',
@@ -21,6 +23,7 @@ const extra = [
   'keystore', 'agent-passkey', 'chatgpt-plan', 'levels', 'timeline-zoom', 'chat-ux',
   'composition-memory', 'live-listening', 'conversations-file', 'song-file',
   'mixer', 'routing', 'export-dialog', 'export-failure', 'op1', 'prism', 'web-actions',
+  ...controls.keys(),
 ];
 const additional = {
   'web-modules': 'tests/coverage/web-modules.mjs', site: 'tests/site/check.mjs',
@@ -67,15 +70,15 @@ function fixture({ root, directory, sandbox, devices, names, diagnostic }) {
     writeFileSync(target(file), html);
   }
   if (names.includes('web-modules')) {
-    const controls = ['modules', 'controls', 'torus', 'torus-gestures', 'prism'];
-    for (const control of controls) {
+    const instruments = ['modules', 'controls', 'torus', 'torus-gestures', 'prism'];
+    for (const control of instruments) {
       const file = 'tests/coverage/web-' + control + '.mjs';
       copyFileSync(source(file), target(file));
     }
   }
-  if (names.includes('web-actions')) {
+  if (names.includes('web-actions') || names.some(name => controls.has(name))) {
     for (const path of [
-      'tests/parity/actions', 'tests/parity/upgrade', additional['web-actions'],
+      'tests/coverage/studio', 'tests/parity/actions', 'tests/parity/upgrade', additional['web-actions'],
       'apps/studio/test/fixtures/reporter-module.js', 'apps/desktop/test/session.mjs',
       'apps/desktop/server.cjs', 'apps/desktop/paths.mjs',
     ]) cpSync(source(path), target(path), { recursive: true });
@@ -149,8 +152,8 @@ async function run({ sandbox, out, name }) {
   const log = join(out, name + '.log');
   const fd = openSync(log, 'w');
   try {
-    const script = additional[name] ?? 'tests/e2e/' + name + '.mjs';
-    const argv = ['--import', import.meta.resolve('./web-cdp.mjs'), script];
+    const command = additional[name] ? [additional[name]] : journeyCommand(name);
+    const argv = ['--import', import.meta.resolve('./web-cdp.mjs'), ...command];
     const result = spawnSync(process.execPath, argv, { cwd: sandbox, env, stdio: ['ignore', fd, fd] });
     if (result.error) throw result.error;
     if (result.signal) throw Error(name + ' ended on ' + result.signal + '. See ' + log);
@@ -171,7 +174,7 @@ export async function collectJourneys({ root, directory, home, out, devices, sou
     fixture({ root, directory, sandbox, devices, names, diagnostic });
     mkdirSync(out, { recursive: true });
     for (const name of names) {
-      assert(expanded.includes(name) && (Object.hasOwn(additional, name) || known.includes('tests/e2e/' + name + '.mjs')),
+      assert(expanded.includes(name) && (Object.hasOwn(additional, name) || known.includes(journeyCommand(name).join(' '))),
         'Unknown static journey ' + name);
       if (name === 'site') composeSite(root, sandbox, home);
       const { snapshots, port, status, seconds } = await run({ sandbox, out, name });

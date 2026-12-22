@@ -1,6 +1,7 @@
 // Run after pnpm build. Each journey owns its browser, local servers and exit status.
 import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
+import { controls } from '../tests/coverage/studio/paths.mjs';
 
 const root = new URL('../', import.meta.url);
 const journeys = [
@@ -12,6 +13,7 @@ const journeys = [
   'freeze', 'instruments', 'agent-delegation', 'xruns', 'performance', 'settings', 'export-dialog',
   'export-failure', 'render-controls', 'render-worker', 'nostr', 'licensing', 'discovery-world',
   'discover-previews', 'hashtree', 'keystore', 'feed', 'profile', 'publish-audio',
+  ...controls.keys(),
 ];
 
 const usage = `node scripts/studio-journeys.mjs [--shard=1/4] [--skip-network] [--list]
@@ -28,11 +30,16 @@ function select(shards) {
   return journeys.filter((_, position) => position % count === index - 1);
 }
 
+export function journeyCommand(name) {
+  const area = controls.get(name);
+  return area ? ['tests/coverage/studio/check.mjs', area] : [`tests/e2e/${name}.mjs`];
+}
+
 export function runJourneys(selected, options, execute = spawnSync) {
   const failed = [];
   let exitCode = 0;
   for (const name of selected) {
-    const args = [`tests/e2e/${name}.mjs`];
+    const args = journeyCommand(name);
     if (name === 'acceptance' && options['skip-network']) args.push('--skip-network');
     console.log(`node ${args.join(' ')}`);
     if (options.list) continue;

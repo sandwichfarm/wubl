@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict';
+import { browse } from './discover-browser.mjs';
+import { review, cancelSeek } from './discover-release.mjs';
+import { npub } from './discover-network.mjs';
+export { configure } from './discover-network.mjs';
+
+const row = (dialog, name) => dialog.locator('[data-nostr-discover-row]').filter({ hasText: name });
+const note = (dialog, hasText) => dialog.locator('[data-nostr-discover-note]').filter({ hasText }).waitFor();
+
+async function filters(dialog) {
+  await row(dialog, 'Outside').waitFor();
+  await dialog.locator('[data-nostr-discover-source="following"]').click();
+  await dialog.locator('[data-nostr-discover-needs-account]').getByRole('button', { name: 'SHOW GLOBAL' }).click();
+  await row(dialog, 'Outside').waitFor();
+  await dialog.press('/');
+  assert.equal(await dialog.locator('[data-nostr-discover-search]:focus').count(), 1);
+  await dialog.locator('[data-nostr-discover-facet-add="role"]').click();
+  const input = dialog.locator('[data-nostr-discover-facet-input]');
+  await input.fill(' Instrument ');
+  await input.press('Enter');
+  const results = dialog.getByRole('list', { name: 'Results' });
+  await dialog.locator('[data-nostr-discover-facet="role:instrument"]').waitFor();
+  await dialog.locator('[data-nostr-discover-progress][data-done="true"]').waitFor();
+  const kinds = await results.locator('[data-nostr-discover-row]').evaluateAll(rows => rows.map(r => r.dataset.kind));
+  assert.deepEqual(kinds.sort(), ['modules', 'presets', 'presets']);
+  await dialog.locator('[data-nostr-discover-facet-add="role"]').click();
+  await input.fill('instrument');
+  await input.blur();
+  assert.equal(await dialog.locator('[data-nostr-discover-facet]').count(), 1);
+  await dialog.locator('[data-nostr-discover-facet]').click();
+  await row(dialog, 'Outside').waitFor();
+}
+
+async function instrument(page, dialog) {
+  const synth = row(dialog, 'FUZZSAW');
+  await synth.click();
+  await synth.press('ArrowDown');
+  await dialog.locator('[data-kind="presets"][aria-current="true"]').waitFor();
+  await page.keyboard.press('ArrowUp');
+  await dialog.locator('[data-nostr-discover-add]:enabled').waitFor();
+  assert.equal(await synth.getAttribute('aria-current'), 'true');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => ['ok', 'fail'].includes(window.__wubl.load?.phase));
+  const { phase, msg } = await page.evaluate(() => window.__wubl.load);
+  assert.equal(phase, 'ok', msg);
+  await dialog.locator('[data-nostr-discover-preview]').click();
+  await note(dialog, /previewing on/i);
+  const preset = dialog.locator('[data-nostr-discover-preset]').filter({ hasText: /cedar/i });
+  await preset.locator('[data-nostr-discover-preset-apply]').click();
+  await note(dialog, /cedar on fuzzsaw/i);
+  const { kind, params } = await page.evaluate(() => {
+    const { kind, params } = window.__wubl.selectedTrack.instrument;
+    return { kind, params: { ...params } };
+  });
+  assert.match(kind, /^naddr1/);
+  assert.deepEqual([params.cutoff, params.level], [560, 1]);
+  await preset.locator('[data-nostr-discover-preset-save]').click();
+  await note(dialog, /saved cedar/i);
+  await row(dialog, 'Older model').click();
+  await dialog.locator('[data-nostr-discover-preset-apply]').click();
+  await note(dialog, /sets nothing/i);
+  await row(dialog, 'Cedar').click();
+  await dialog.locator('[data-nostr-discover-preset-apply]').click();
+  await note(dialog, /cedar on fuzzsaw/i);
+  await dialog.locator('[data-nostr-discover-preset-save]').click();
+  await note(dialog, /saved cedar/i);
+}
+
+async function nestedPack(dialog) {
+  await row(dialog, 'Outside').click();
+  const action = verb => dialog.locator('[data-nostr-discover-member-open][data-act="' + verb + '"]');
+  await action('add').click();
+  await note(dialog, /fuzzsaw/i);
+  await action('apply').click();
+  await note(dialog, /cedar on fuzzsaw/i);
+  await action('save').click();
+  await note(dialog, /saved cedar/i);
+  await action('open').click();
+  await dialog.locator('[data-nostr-discover-pack][data-depth="1"]').waitFor();
+  await action('song').waitFor();
+  assert.ok(await action('open').isDisabled(), 'Nested packs cannot lead back into the parent');
+  await action('song').click();
+  await dialog.locator('[data-nostr-discover-note].bad').waitFor();
+  await dialog.locator('[data-nostr-discover-pack-back]').click();
+  await action('apply').waitFor();
+  assert.equal(await dialog.locator('[data-nostr-discover-pack]').count(), 0);
+}
+
+async function previews(dialog) {
+  await row(dialog, 'Unlisted members').click();
+  await dialog.getByText('none of its members were found on relays').waitFor();
+  await row(dialog, 'Night bus').click();
+  const input = dialog.locator('[data-discover-seek]');
+  await input.waitFor();
+  await cancelSeek(input);
+  assert.equal(await dialog.locator('[data-discover-toggle]').getAttribute('data-playing'), 'false');
+  await row(dialog, 'Truncated demo').click();
+  await dialog.locator('[data-discover-toggle]').click();
+  await dialog.locator('[data-discover-panel]').getByRole('alert').waitFor();
+}
+
+async function profile(page, dialog) {
+  await dialog.locator('[data-nostr-discover-profile]').click();
+  const card = page.locator('[data-profile-card]');
+  await card.locator('[data-profile-copy-npub]').filter({ hasText: /npub/ }).click();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), npub);
+  await page.locator('[data-profile-section="projects"]').click();
+  const list = page.getByRole('listbox', { name: 'Projects' });
+  const projects = list.getByRole('option');
+  await projects.nth(1).waitFor();
+  await list.press('ArrowDown');
+  assert.equal(await projects.nth(1).getAttribute('aria-selected'), 'true');
+  await list.press('ArrowUp');
+  assert.equal(await projects.first().getAttribute('aria-selected'), 'true');
+  await projects.first().dblclick();
+  await page.locator('[data-profile-open-note].bad').waitFor();
+  await card.getByRole('button', { name: 'DISCOVER' }).click();
+  await dialog.waitFor();
+  await dialog.press('Escape');
+}
+
+export async function exercise(page) {
+  await page.locator('[data-nostr-discover-open]').click();
+  const dialog = page.locator('[data-nostr-discover]');
+  await filters(dialog);
+  await instrument(page, dialog);
+  await nestedPack(dialog);
+  await previews(dialog);
+  await profile(page, dialog);
+  await browse(page);
+  await review(page);
+}
