@@ -17,7 +17,7 @@ const check = (name, ok, detail = '') => {
 };
 
 try {
-  const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required'] });
+  const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--mute-audio', '--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
@@ -145,14 +145,23 @@ try {
   const cp = await S(() => ({ name: window.__wubl.project.tracks[0].name, pasted: window.__wubl.project.tracks[0].slots[1]?.notes.length ?? 0, src: window.__wubl.project.tracks[0].slots[0]?.notes.length }));
   check('rename + copy/paste a clip', cp.name === 'BEATS' && cp.pasted === cp.src && cp.pasted > 0, JSON.stringify(cp));
 
+  // A single meter reading can land between drum hits. Include the current
+  // reading and take the loudest one over a full bar of this four-beat clip.
+  const bar = await S(() => 60 / window.__wubl.project.bpm * 4 * 1000);
+  const drumBar = () => S((ms) => new Promise((done) => {
+    const s = window.__wubl;
+    let peak = s.meters.peaks[0];
+    const id = setInterval(() => { peak = Math.max(peak, s.meters.peaks[0]); }, 20);
+    setTimeout(() => { clearInterval(id); done({ song: s.songTick, peak, src: s.tracks[0].source }); }, ms);
+  }), bar);
+
   // Bypass the instrument from the sidebar: the track goes silent.
   await page.keyboard.press('ArrowUp');
   await page.getByRole('button', { name: 'Bypass drums' }).click();
-  await page.waitForTimeout(1500);
-  const byp = await S(() => window.__wubl.meters.peaks[0]);
+  await page.waitForTimeout(1500); // let already queued audio drain before testing silence
+  const { peak: byp } = await drumBar();
   await page.getByRole('button', { name: 'Bypass drums' }).click();
-  await page.waitForTimeout(1500);
-  const unbyp = await S(() => window.__wubl.meters.peaks[0]);
+  const { peak: unbyp } = await drumBar();
   check('bypass silences the track; un-bypass brings it back', byp < 0.001 && unbyp > 0.01, `bypassed ${byp.toFixed(4)}, back ${unbyp.toFixed(3)}`);
 
   // Layouts: save the current one, switch with ⇧2, recall it from the menu.
@@ -199,14 +208,8 @@ try {
   // Play from bar 3: two empty bars, then the loop cycles bar 5 for ever.
   await S(() => window.__wubl.seek(2 * 3840));
   await page.keyboard.press(' ');
-  const bar = await S(() => 60 / window.__wubl.project.bpm * 4 * 1000);
   await page.waitForTimeout(bar * 3.5);
-  const loopy = await S((ms) => new Promise((done) => {
-    // The loud part is a few drum hits: take the loudest meter reading over a bar.
-    let peak = 0;
-    const id = setInterval(() => { peak = Math.max(peak, window.__wubl.meters.peaks[0]); }, 20);
-    setTimeout(() => { clearInterval(id); done({ song: window.__wubl.songTick, peak, src: window.__wubl.tracks[0].source }); }, ms);
-  }), bar);
+  const loopy = await drumBar();
   check('timeline: the loop cycles and the lane plays', loopy.src === 'timeline' && loopy.song >= 4 * 3840 && loopy.song < 5 * 3840 && loopy.peak > 0.005, JSON.stringify(loopy));
 
   // GROOVE takes the track over; ↩ BACK TO TIMELINE hands it back.
