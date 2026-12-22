@@ -18,6 +18,8 @@ it('snapshots only the validated slot settings for an insert', () => {
 it('keeps full-wet stereo inserts on the unshaped path and rejects shaping on the first stage', () => {
   expect(resolveStages([instrument, {...insert,slot:{mix:1}}], resolve))
     .toEqual(resolveStages([instrument,insert], resolve));
+  expect(resolveStages([instrument, {...insert,slot:{}}], resolve))
+    .toEqual(resolveStages([instrument,insert], resolve));
   expect(resolveStages([{...instrument,slot:{ms:'mid'}}, insert], resolve)).toBeNull();
   expect(resolveStages([{...instrument,slot:{}}, insert], resolve)).toBeNull();
 });
@@ -33,3 +35,8 @@ it.each([
     expect(resolveStages([instrument,request], resolve)).toBeNull();
   },
 );
+
+it('routes a partial wet/dry insert without requiring a mid or side selection', () => {
+  expect(resolveStages([instrument, {...insert,slot:{mix:.25}}], resolve)?.[1]?.slot)
+    .toEqual({ mix:.25, ms:undefined });
+});
