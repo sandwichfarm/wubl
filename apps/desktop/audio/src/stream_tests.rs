@@ -84,16 +84,29 @@ fn reserving_push_before_polling_keeps_keyboard_notes() {
     }
 }
 
+#[test]
+fn test_clock_skips_the_midi_monitor_even_when_push_is_reserved() {
+    let pipes = Pipes::new();
+    let (sender, receiver) = mpsc::channel();
+    drop(sender);
+    start_midi(&pipes, &["--reserve-push".into()], receiver, true);
+    assert!(pipes.midi.is_empty());
+}
+
 fn arm(on: bool) -> Arm {
     Arm { on, device: None }
 }
 
-fn responses(pipes: &Arc<Pipes>, commands: Vec<Result<Arm, mpsc::RecvTimeoutError>>) -> Vec<Value> {
+fn responses(
+    pipes: &Arc<Pipes>,
+    test_clock: bool,
+    commands: Vec<Result<Arm, mpsc::RecvTimeoutError>>,
+) -> Vec<Value> {
     let mut commands = commands.into_iter();
     let mut replies = Vec::new();
     microphone(
         pipes.clone(),
-        false,
+        test_clock,
         |delay| {
             assert_eq!(delay, Duration::from_millis(250));
             commands.next().unwrap_or(Err(Disconnected))
@@ -109,6 +122,7 @@ fn the_input_reopens_at_most_three_times_and_reports_an_unplugged_device() {
     device::fixture_input(Some(ErrorKind::StreamInvalidated));
     let events = responses(
         &pipes,
+        false,
         vec![
             Ok(arm(true)),
             Err(Timeout),
@@ -122,7 +136,7 @@ fn the_input_reopens_at_most_three_times_and_reports_an_unplugged_device() {
     assert_eq!(events[1]["t"], "inputError");
     assert_eq!(pipes.capture.len(), 4);
     device::fixture_input(Some(ErrorKind::DeviceNotAvailable));
-    let gone = responses(&pipes, vec![Ok(arm(true)), Err(Timeout)]);
+    let gone = responses(&pipes, false, vec![Ok(arm(true)), Err(Timeout)]);
     assert_eq!(gone[1]["message"], "Microphone disconnected");
     assert_eq!(pipes.capture.len(), 5);
 }
@@ -133,6 +147,7 @@ fn the_input_survives_repeated_arm_and_failed_switch_and_clears_queued_audio_on_
     device::fixture_input(None);
     let events = responses(
         &pipes,
+        false,
         vec![
             Ok(arm(true)),
             Ok(arm(true)),
@@ -151,9 +166,34 @@ fn the_input_survives_repeated_arm_and_failed_switch_and_clears_queued_audio_on_
 }
 
 #[test]
+fn test_clock_arms_a_synthetic_input_even_when_the_selected_device_is_missing() {
+    let pipes = Pipes::new();
+    let events = responses(
+        &pipes,
+        true,
+        vec![
+            Ok(Arm {
+                on: true,
+                device: Some("missing".into()),
+            }),
+            Err(Timeout),
+            Ok(arm(false)),
+        ],
+    );
+    assert_eq!(
+        events,
+        [
+            json!({"t":"input","active":true}),
+            json!({"t":"input","active":false}),
+        ]
+    );
+}
+
+#[test]
 fn synthetic_capture_counts_overflow_and_stops_when_disarmed() {
     let pipes = Pipes::new();
-    for _ in 0..pipes.capture.capacity() {
+    // The first generated block fits. The next one must replace the oldest.
+    for _ in 1..pipes.capture.capacity() {
         pipes.capture.force_push([0.; B * 2]);
     }
     let input = simulated_input(pipes.clone());
@@ -162,6 +202,12 @@ fn synthetic_capture_counts_overflow_and_stops_when_disarmed() {
         std::thread::sleep(Duration::from_millis(2));
     }
     assert!(pipes.dropped.load(Relaxed) > 0);
+    drop(input);
+    while Arc::strong_count(&pipes) > 1 && start.elapsed() < Duration::from_secs(3) {
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(Arc::strong_count(&pipes), 1);
+    assert_eq!(pipes.capture.len(), pipes.capture.capacity());
     let last = std::iter::from_fn(|| pipes.capture.pop()).last().unwrap();
     assert!(last
         .as_chunks::<2>()
@@ -169,7 +215,6 @@ fn synthetic_capture_counts_overflow_and_stops_when_disarmed() {
         .iter()
         .all(|[l, r]| l == r && l.abs() <= 0.5));
     assert!(last.iter().any(|s| s.abs() > 0.49));
-    drop(input);
 }
 
 fn packet(body: &[u8]) -> Vec<u8> {
@@ -184,6 +229,12 @@ fn control(json: Value) -> Vec<u8> {
     packet(&bytes)
 }
 
+fn exchange(data: &[u8], pipes: &Pipes, channels: Channels<'_>) -> Result<Vec<Value>, String> {
+    let mut replies = Vec::new();
+    read_commands(data, pipes, channels, |m| replies.push(m)).map_err(|e| e.to_string())?;
+    Ok(replies)
+}
+
 fn without_receivers(data: &[u8], pipes: &Pipes) -> Result<Vec<Value>, String> {
     let (mic, _) = mpsc::channel();
     let (output, _) = mpsc::channel();
@@ -194,9 +245,7 @@ fn without_receivers(data: &[u8], pipes: &Pipes) -> Result<Vec<Value>, String> {
         output: &output,
         midi: &midi,
     };
-    let mut replies = Vec::new();
-    read_commands(data, pipes, channels, |m| replies.push(m)).map_err(|e| e.to_string())?;
-    Ok(replies)
+    exchange(data, pipes, channels)
 }
 
 #[test]
@@ -221,20 +270,62 @@ fn a_closed_worker_reports_its_own_channel_and_only_push_receives_a_recoverable_
     let request = control(json!({"t":"reservePush","on":true}));
     let reply = without_receivers(&request, &pipes).unwrap();
     assert_eq!(reply[0]["error"], "MIDI input thread stopped");
-    let (midi, rx) = mpsc::channel();
-    let (output, _) = mpsc::channel();
-    let (mic, _) = mpsc::channel();
-    let channels = Channels {
-        test: false,
-        midi: &midi,
-        output: &output,
-        mic: &mic,
-    };
-    read_commands(request.as_slice(), &pipes, channels, |_| {
-        panic!("unexpected early ACK")
-    })
-    .unwrap();
-    assert!(rx.try_recv().unwrap());
+}
+
+#[test]
+fn interleaved_controls_reach_their_own_queues_and_only_test_clock_acks_push_immediately() {
+    let script = [
+        json!({"t":"input","arm":true,"device":"desk"}),
+        json!({"t":"reservePush","on":true}),
+        json!({"t":"unmute"}),
+        json!({"t":"gains","master":64.0,"gains":vec![-64.; RINGS * 2]}),
+        json!({"t":"output","device":"speaker"}),
+        json!({"t":"input","arm":false}),
+    ]
+    .into_iter()
+    .flat_map(control)
+    .collect::<Vec<_>>();
+    for test in [false, true] {
+        let pipes = Pipes::new();
+        let (midi, reservations) = mpsc::channel();
+        let (output, choices) = mpsc::channel();
+        let (mic, requests) = mpsc::channel();
+        let channels = Channels {
+            test,
+            midi: &midi,
+            output: &output,
+            mic: &mic,
+        };
+        let replies = exchange(&script, &pipes, channels).unwrap();
+        let first = requests.try_recv().unwrap();
+        assert!(first.on);
+        assert_eq!(first.device.as_deref(), Some("desk"));
+        assert!(!requests.try_recv().unwrap().on);
+        assert!(matches!(choices.try_recv(), Ok(device::Ask::Unmute)));
+        assert!(matches!(choices.try_recv(), Ok(device::Ask::Play(Some(d))) if d == "speaker"));
+        if test {
+            assert_eq!(replies, [json!({"t":"reservePush","on":true})]);
+            assert!(reservations.try_recv().is_err());
+        } else {
+            assert!(replies.is_empty());
+            assert!(reservations.try_recv().unwrap());
+        }
+    }
+}
+
+#[test]
+fn bad_command_framing_stops_before_a_following_flush() {
+    for (body, error) in [
+        (packet(&[0]), "Bad audio packet size"),
+        (8193u32.to_le_bytes().to_vec(), "Bad audio packet size"),
+        (packet(&[9, 0]), "Unknown packet type"),
+    ] {
+        let pipes = Pipes::new();
+        let stream = [body, control(json!({"t":"flush"}))].concat();
+        assert_eq!(without_receivers(&stream, &pipes).unwrap_err(), error);
+        assert!(pipes.commands.is_empty());
+        assert_eq!(pipes.dropped.load(Relaxed), 0);
+    }
 }
 
 #[test]
@@ -282,6 +373,7 @@ fn repeated_healthy_input_polls_leave_the_original_stream_and_capture_queue_alon
     device::fixture_input(None);
     let events = responses(
         &pipes,
+        false,
         vec![
             Ok(arm(true)),
             Err(Timeout),

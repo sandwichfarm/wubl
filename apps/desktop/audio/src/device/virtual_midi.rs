@@ -115,10 +115,14 @@ fn a_full_midi_queue_counts_each_lost_event_and_the_release() {
 }
 
 #[test]
-fn idle_polls_do_not_reopen_ports_or_duplicate_notes() {
+fn idle_polls_do_not_duplicate_notes_between_push_handoffs() {
     assert!(super::midi_monitor::midi_ports(None, false).is_empty());
     let pipes = Pipes::new();
     let mut replies = [
+        Err(mpsc::RecvTimeoutError::Timeout),
+        Ok(true),
+        Err(mpsc::RecvTimeoutError::Timeout),
+        Ok(false),
         Err(mpsc::RecvTimeoutError::Timeout),
         Err(mpsc::RecvTimeoutError::Disconnected),
     ]
@@ -130,6 +134,13 @@ fn idle_polls_do_not_reopen_ports_or_duplicate_notes() {
     let notes: Vec<_> = std::iter::from_fn(|| pipes.midi.pop()).collect();
     assert_eq!(
         notes,
-        [(0, 60, 110), (48, 60, 0), (0, 65, 92), (0, 80, 100)]
+        [
+            (0, 60, 110),
+            (48, 60, 0),
+            (0, 65, 92),
+            (0, 80, 100),
+            (0, 80, 0),
+            (0, 80, 100),
+        ]
     );
 }

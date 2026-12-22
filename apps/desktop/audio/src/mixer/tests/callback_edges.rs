@@ -164,3 +164,35 @@ fn overflow_of_both_timelines_is_counted_without_overwriting_earlier_edits() {
     assert_eq!(m.master, (SLOTS - 1) as f32);
     assert_eq!(m.expected, [(SLOTS - 1) as u8; RINGS]);
 }
+
+#[test]
+fn float_callbacks_preserve_fractional_stereo_phase_and_silence_extra_channels() {
+    for rate in [44_100, 96_000] {
+        let mut m = setup();
+        // A continuous ramp across three source blocks has a closed-form
+        // interpolated value at every device frame, including callback edges.
+        for at in [0, B, 2 * B] {
+            let mut input = block(at as u64);
+            for (i, sample) in input.samples.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+                let x = (at + i + 1) as f32 / 2048.;
+                *sample = [x, -x];
+            }
+            m.accept(input);
+        }
+        let mut output = vec![1f32; 1031 * 4];
+        for chunk in output.chunks_mut(173 * 4) {
+            m.render(chunk, 4, rate, 43);
+        }
+        for (i, &[left, right, third, fourth]) in output.as_chunks::<4>().0.iter().enumerate() {
+            // The first hardware sample interpolates from the silent lead-in.
+            let position = (i + 1) as f64 * RATE as f64 / rate as f64;
+            let expected = ((position - 1.).max(0.) / 2048.) as f32;
+            assert!((left - expected).abs() <= f32::EPSILON);
+            assert_eq!(right, -left);
+            assert_eq!([third, fourth], [0., 0.]);
+        }
+        assert_eq!(m.report.frame, 1031 * RATE / rate);
+        assert_eq!(m.report.delay, 43);
+        assert_eq!(m.phase, 1031 * RATE % rate);
+    }
+}

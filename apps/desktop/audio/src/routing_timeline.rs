@@ -121,25 +121,31 @@ fn an_interrupted_edit_is_never_observed_as_a_committed_revision() {
 
 #[test]
 fn a_newer_revision_or_flush_during_consumption_invalidates_the_snapshot() {
-    let timeline = RoutingTimeline::<1>::new();
     for clear in [false, true] {
+        let timeline = RoutingTimeline::<1>::new();
+        let consume = || {
+            let mut applied = Vec::new();
+            timeline.consume(512, |at, values| {
+                applied.push((at, values[0]));
+                if at == 0 {
+                    if clear {
+                        timeline.clear();
+                    } else {
+                        assert!(timeline.publish(512, [2]));
+                    }
+                }
+            });
+            applied
+        };
+        assert!(consume().is_empty());
         assert!(timeline.publish(0, [0]));
         assert!(timeline.publish(512, [1]));
-        let mut applied = Vec::new();
-        timeline.consume(512, |at, values| {
-            applied.push((at, values[0]));
-            if clear {
-                timeline.clear();
-            } else {
-                assert!(timeline.publish(512, [2]));
-            }
-        });
-        assert_eq!(applied, [(0, 0)]);
-        timeline.consume(512, |at, values| applied.push((at, values[0])));
+        assert_eq!(consume(), [(0, 0)]);
         if clear {
-            assert_eq!(applied, [(0, 0)]);
+            assert!(consume().is_empty());
         } else {
-            assert_eq!(applied, [(0, 0), (512, 2)]);
+            assert_eq!(consume(), [(512, 2)]);
         }
+        assert!(consume().is_empty());
     }
 }
