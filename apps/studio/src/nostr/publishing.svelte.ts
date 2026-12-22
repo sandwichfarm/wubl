@@ -16,7 +16,7 @@ import type { Asset } from './assets.ts';
 import { chipOf, lanesOf, matrixOf, moduleState, planOf, presetState, projectState, sampleState, wouldSend, type Lanes, type Matrix, type Plan } from './derive.ts';
 import { assetKey, lastSongKey, unlistedKey, type Ledger, type LedgerState } from './ledger.ts';
 import type { LibraryLists, ProjectSources } from './project-assets.ts';
-import type { BatchDecision, BatchRequest, Job, PublishQueue, QueueState, SigningLike } from './queue.ts';
+import type { BatchDecision, BatchRequest, BatchResponse, Job, PublishQueue, QueueState, SigningLike } from './queue.ts';
 import type { ItemState } from './states.ts';
 import { formatRate } from './store.ts';
 import type { SelectableItem } from './selection.ts';
@@ -39,7 +39,7 @@ export interface PublishingContext {
 }
 
 /** A batch approval waiting for the person (SignerPrompt A). Resolve it through `decide`. */
-export interface PendingBatch { request: BatchRequest; resolve(decision: BatchDecision): void }
+export interface PendingBatch { request: BatchRequest; resolve(decision: BatchResponse): void }
 /** One signing review waiting for the person: one-by-one entries, or a permit outside a batch. Resolve through `answer`. */
 export interface PendingReview { request: ReviewRequest; upload: boolean; resolve(decision: ReviewDecision): void }
 /** DRY RUN: what PUBLISH would sign and send, unsigned. */
@@ -113,7 +113,6 @@ class Publishing {
   private signing: Signing | null = null;
   /** The account `signing` was made for (nostrSigning is per account). */
   private signingFor: string | null = null;
-  private oneByOne = new Set<string>();
   private reviews: PendingReview[] = [];
   private gen = 0;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -220,12 +219,7 @@ class Publishing {
       this.heavy = { trees, release, staged, queue, ledger, targets, projectInput: pa.projectInput, libraryInput: pa.libraryInput, projectAssets: assets.projectAssets, orderAssets: assets.orderAssets };
       releaseAudio.onChange = () => this.arrange();
       this.stops.push(queue.subscribe(s => { this.queue = s; this.replan(); void this.sweep(); }), ledger.subscribe(s => { this.ledger = s; this.replan(); }));
-      const review = queue.review(this.uiReview);
-      setReview((request, signal) => {
-        // ONE BY ONE: entries of that job skip the batch approval and come here, one at a time.
-        if (this.oneByOne.size && this.queue.jobs.some(j => this.oneByOne.has(j.id) && j.stage === 'signing')) return this.uiReview(request, signal);
-        return review(request, signal);
-      });
+      setReview(queue.review(this.uiReview));
       this.setSigning(await nostrSigning());
       if (gen !== this.gen) return;
       await queue.restore();
@@ -250,14 +244,14 @@ class Publishing {
     for (const s of this.stops.splice(0)) s();
     if (this.heavy) setReview(() => ({ approved: false }));
     if (this.timer) clearTimeout(this.timer);
-    this.heavy = null; this.signing = null; this.signingFor = null; this.all = []; this.assets = []; this.chosen.clear(); this.plannedFor = null; this.visibility = 'public'; this.live = ''; this.mineAssets = []; this.minePlan = null; this.scope = 'song'; this.oneByOne.clear();
+    this.heavy = null; this.signing = null; this.signingFor = null; this.all = []; this.assets = []; this.chosen.clear(); this.plannedFor = null; this.visibility = 'public'; this.live = ''; this.mineAssets = []; this.minePlan = null; this.scope = 'song';
     this.status = 'off'; this.owner = null; this.queue = EMPTY; this.ledger = {}; this.plan = null; this.dry = null; this.missing = [];
     this.needsUnlock = false; this.skipUploadReview = false;
   }
 
   private setSigning(signing: Signing | null) { this.signing = signing; this.signingFor = signing ? account.pubkey : null; }
 
-  private async ask(request: BatchRequest): Promise<BatchDecision> {
+  private async ask(request: BatchRequest): Promise<BatchResponse> {
     // A permit renewal (no events) under the session's "skip upload-permit review" goes through without a prompt.
     if (!request.entries.length && request.permit && this.skipUploadReview) {
       const signing = await nostrSigning();
@@ -443,13 +437,14 @@ class Publishing {
     if (!head) return false;
     if (decision === 'sign') {
       const signing = await nostrSigning();
+      if (this.prompts[0] !== head) return false; // Cancel or sign-out while asking for the key.
       if (!signing) { this.needsUnlock = true; return false; }
       this.setSigning(signing); this.needsUnlock = false;
       if (opts.skipUploads !== undefined) this.skipUploadReview = opts.skipUploads;
-      if (opts.oneByOne) this.oneByOne.add(head.request.jobId); else this.oneByOne.delete(head.request.jobId);
     }
     this.prompts = this.prompts.filter(p => p !== head);
-    head.resolve(decision);
+    // The queue may ask the signer before its next UI snapshot shows the signing stage.
+    head.resolve(decision === 'sign' && opts.oneByOne ? 'one-by-one' : decision);
     return true;
   }
 
