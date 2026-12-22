@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { combine, productionTotals } from '../../scripts/coverage/rust-native.mjs';
 import { markdown } from '../../scripts/coverage/rust-summary.mjs';
-import { lineUnion, lineView, sourceCoverage } from '../../scripts/coverage/rust-lines.mjs';
+import { lineUnion, lineView, sourceCoverage, supplementalCoverage } from '../../scripts/coverage/rust-lines.mjs';
 import { describe } from '../../scripts/coverage/rust-report.mjs';
 
 const file = join(process.cwd(), 'rust/time/src/lib.rs');
@@ -152,4 +152,24 @@ test('distinguishes a successful pilot from a complete workspace run', () => {
   const full = markdown({ ...report, selection: { full: true } });
   assert.match(full, /Full run across all Rust crates/);
   assert.doesNotMatch(full, /Scoped run/);
+});
+
+test('keeps standalone arithmetic counters separate from real studio and worklet hits', () => {
+  const run = (mode, covered) => ({
+    mode, files: [{ file, crate: 'wubl-mixer', sourceLines: { mapped: [[1, 4]], covered } }],
+  });
+  const studio = run('wasm', [[1, 2]]);
+  const other = run('native-rust', [[1, 4]]);
+  const mixer = { ...run('wasm-mixer', [[2, 3]]), tests: 6, raw: {}, production: {} };
+  const primary = sourceCoverage([studio, other]);
+  const supplemental = supplementalCoverage([studio, other], mixer);
+  assert.equal(primary.wasm.covered, 2);
+  assert.equal(supplemental.sourceLines.covered, 2);
+  assert.equal(supplemental.withStudio.covered, 3);
+  assert.deepEqual(supplemental.withStudio.files[0].missing, [[4, 4]]);
+  assert.equal(supplementalCoverage([studio], undefined), undefined);
+  const standalone = supplementalCoverage([], mixer);
+  const report = markdown({ complete: true, results: [], supplemental: standalone });
+  assert.match(report, /6 standalone arithmetic tests/);
+  assert.doesNotMatch(report, /Together the two Wasm runs|Distinct production source lines/);
 });

@@ -82,7 +82,7 @@ export function describe(result, inventory) {
   assert.deepEqual(combine([counts.raw, ...other.map(f => summary(f.summary))]), raw);
   const crates = Object.fromEntries([...names].map(name => [name, totals(files.filter(f => f.crate === name))]));
   return {
-    mode, raw, snapshots, modules, production: counts.production,
+    mode, raw, snapshots, modules, tests: result.tests, production: counts.production,
     independentUnits: result.units && summary(result.units.totals),
     outsideInventory: other.map(f => ({ file: relative(root, f.filename), raw: summary(f.summary) })),
     crates, files,

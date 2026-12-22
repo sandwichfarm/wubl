@@ -109,7 +109,8 @@ function scope(selection) {
   if (!selection) return [];
   if (selection.full) return ['Full run across all Rust crates, including the unit and feature projects for Wasm.', ''];
   const crates = selection.crates?.join(', ') ?? 'all available';
-  const tests = selection.testFilters.length ? selection.testFilters.join(', ') : 'all unit and feature files';
+  const defaultTests = crates === 'wubl-mixer' ? 'rust/mixer/tests/mix.rs' : 'all unit and feature files';
+  const tests = selection.testFilters.length ? selection.testFilters.join(', ') : defaultTests;
   return [
     '**Scoped run**', '',
     '- Target selection `' + selection.target + '`',
@@ -119,18 +120,34 @@ function scope(selection) {
   ];
 }
 
-export function markdown({ base, toolchain, complete, selection, results, allNative, sourceLines }) {
+function mixerRows(mixer) {
+  if (!mixer) return [];
+  const { tests, sourceLines, withStudio } = mixer;
+  return [
+    '## Supplemental mixer tests in Wasm', '',
+    tests + ' standalone arithmetic tests call the desktop and browser paths directly.',
+    'Their profile is separate from the studio and worklet measurements.', '',
+    ...headings, row('Standalone raw', mixer.raw), row('Mixer library', mixer.production), '',
+    'The standalone tests exercised ' + fraction(sourceLines) + ' distinct mixer source lines.',
+    ...(withStudio ? ['Together the two Wasm runs exercised ' + fraction(withStudio)
+      + ' distinct production source lines, counting each location once.'] : []), '',
+  ];
+}
+
+export function markdown({ base, toolchain, complete, selection, results, allNative, sourceLines, supplemental }) {
+  const title = [
+    '# Rust coverage', '',
+    complete ? 'Collected with ' + toolchain + '.' : '**Incomplete run.** Check the failures in summary.json.',
+    '', ...scope(selection),
+  ];
+  if (!results.length && supplemental) return [...title, ...mixerRows(supplemental)].join('\n');
   const rows = results.flatMap(r => [row(r.mode + ' raw', r.raw), row(r.mode + ' production', r.production)]);
   if (allNative && results.filter(r => r.mode.startsWith('native-')).length > 1) rows.push(row('All native production', allNative));
   const crates = results.flatMap(r => Object.entries(r.crates).map(([name, data]) =>
     row((r.mode === 'wasm' ? 'Wasm' : 'Native') + ' · ' + name, data.production)));
   const unmapped = sourceLines.files.filter(f => !f.count);
   return [
-    '# Rust coverage',
-    '',
-    complete ? 'Collected with ' + toolchain + '.' : '**Incomplete run.** Check the failures in summary.json.',
-    '',
-    ...scope(selection),
+    ...title,
     '| Distinct production source lines | Union | Native | Wasm |',
     '| --- | ---: | ---: | ---: |',
     ...lineRows(sourceLines), '',
@@ -147,6 +164,7 @@ export function markdown({ base, toolchain, complete, selection, results, allNat
     '## Production lines unexecuted on all measured targets', '',
     ...lineGaps(sourceLines.files), '',
     ...comparisonRows(sourceLines.comparison),
+    ...mixerRows(supplemental),
     ...counterNotes(results),
     '## Source files without mapped production lines', '',
     unmapped.length + ' of ' + sourceLines.files.length + ' files. See summary.json for test scopes and gaps.',

@@ -149,3 +149,15 @@ export function sourceCoverage(results, changes = new Map()) {
     comparison: native.size && wasm.size ? compareTargets(union, native, wasm) : undefined,
   };
 }
+
+// Keep the studio/worklet report unchanged. Only source locations have a
+// common identity across the studio build and the standalone test binary.
+export function supplementalCoverage(results, mixer, changes) {
+  if (!mixer) return undefined;
+  const studio = results.find(r => r.mode === 'wasm');
+  return {
+    ...mixer,
+    sourceLines: lineUnion([mixer], changes),
+    withStudio: studio && lineUnion([studio, mixer], changes),
+  };
+}

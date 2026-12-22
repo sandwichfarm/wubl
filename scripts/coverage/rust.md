@@ -41,27 +41,13 @@ The pinned LLVM tools read the original Wasm objects before wasm-bindgen transfo
 
 `pnpm test:rust` also runs the six [mixer precision tests](../../rust/mixer/tests/mix.rs) on both the native target and `wasm32-unknown-unknown`. They compare the two rounding orders, output clipping, held peaks, ramps, parent buses and click generation. A browser normally calls the f64 gain path. The direct arithmetic tests deliberately call the desktop f32 path in Wasm too. The click test uses the target’s own trigonometry for its reference. The worklet and export digests provide the separate byte comparisons.
 
-For optional counters on those six tests, use the commands below from the repository root with a WebAssembly-capable clang on PATH. The [test runner’s profiler](https://github.com/wasm-bindgen/wasm-bindgen/blob/0.2.130/crates/test/Cargo.toml) pins minicov 0.3.8, which uses LLVM 22. The main coverage run uses LLVM 23. Keep the two raw profiles and their denominators separate.
+The full coverage command records those six tests in a separate `wasm-mixer.json` export. The first command below runs just that instrumented test binary. The second runs the worklet fixture too. Positional filters select Vitest files. When using those filters, include `mixer` explicitly to also run its Rust tests.
 
 ```sh
-(
-  set -eu
-  tc=nightly-2026-06-22
-  rustup toolchain install "$tc" --no-self-update --profile minimal \
-    --component llvm-tools-preview --target wasm32-unknown-unknown
-  mkdir -p test-results/coverage
-  dir=$(mktemp -d "$PWD/test-results/coverage/mixer-precision.XXXXXXXX")
-  export CARGO_TARGET_DIR="$dir/target"
-  export CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER=wasm-bindgen-test-runner
-  export CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-Cinstrument-coverage -Zno-profiler-runtime -Zcoverage-options=branch -Clink-args=--no-gc-sections --cfg=wasm_bindgen_unstable_test_coverage"
-  export LLVM_PROFILE_FILE="$dir/mix.profraw"
-  cargo +"$tc" test --locked --manifest-path rust/Cargo.toml \
-    -p wubl-mixer --test mix --target wasm32-unknown-unknown
-  llvm="$(rustc +"$tc" --print target-libdir)/../bin"
-  "$llvm/llvm-profdata" merge -sparse "$dir/mix.profraw" -o "$dir/mix.profdata"
-  "$llvm/llvm-cov" export -summary-only -instr-profile "$dir/mix.profdata" \
-    --object "$CARGO_TARGET_DIR"/wasm32-unknown-unknown/debug/deps/mix-*.wasm \
-    -sources "$PWD/rust/mixer/src" > "$dir/mix.json"
-  node -p "require(process.argv[1]).data[0].totals" "$dir/mix.json"
-)
+pnpm coverage:rust --wasm --only=mixer
+pnpm coverage:rust --wasm --only=worklet,mixer packages/worklet/test/
 ```
+
+The [Node test runner](https://github.com/wasm-bindgen/wasm-bindgen/blob/0.2.130/crates/cli/src/wasm_bindgen_test_runner/node.rs) loads a profile hook through `NODE_ARGS`. The hook saves the instance’s counters synchronously at exit. Both Wasm builds use the same Rust nightly, minicov 0.3.9 and LLVM 23. The [runner’s optional built-in profiler](https://github.com/wasm-bindgen/wasm-bindgen/blob/0.2.130/crates/test/Cargo.toml) targets LLVM 22 and remains disabled.
+
+The primary Wasm tables measure the studio and worklet alone. `supplemental` records the standalone raw totals, library-only totals and distinct mixer source lines. When both Wasm runs are present, `supplemental.withStudio` also counts distinct production source lines executed by either Wasm run. It excludes native profiles. This additional evidence leaves every original target count unchanged.

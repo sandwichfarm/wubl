@@ -5,14 +5,23 @@ import { wasmEnvironment } from '../rust/environment.mjs';
 import { cargo, output, root, toolchain } from './rust-tools.mjs';
 
 const target = 'wasm32-unknown-unknown';
-const args = ['build', '--locked', '--lib', '--target', target, '--message-format=json-render-diagnostics'];
+const targetFlags = ['--locked', '--target', target, '--message-format=json-render-diagnostics'];
+const args = ['build', '--lib', ...targetFlags];
+
+function artifacts(args, options) {
+  const built = cargo(args, options);
+  return built.trim().split('\n').map(line => JSON.parse(line));
+}
 
 function runtime(env) {
-  const built = cargo([...args, '--manifest-path', 'tests/coverage/rust-runtime/Cargo.toml'], { env });
-  const crates = built.trim().split('\n').map(line => JSON.parse(line));
+  // minicov's build script invokes clang by name, including on macOS.
+  const tools = { ...wasmEnvironment(), ...env };
+  const compiler = tools.CC_wasm32_unknown_unknown;
+  if (compiler && existsSync(compiler)) tools.PATH = dirname(compiler) + delimiter + tools.PATH;
+  const crates = artifacts([...args, '--manifest-path', 'tests/coverage/rust-runtime/Cargo.toml'], { env: tools });
   const library = name => crates.find(t => t.target?.name === name).filenames.find(file => file.endsWith('.rlib'));
   return {
-    ...env,
+    ...tools,
     RUSTC_WORKSPACE_WRAPPER: join(import.meta.dirname, 'rust-instrument.sh'),
     WUBL_RUNTIME: library('coverage_runtime').slice(0, -5),
     WUBL_MINICOV: dirname(library('minicov')),
@@ -20,17 +29,12 @@ function runtime(env) {
 }
 
 function buildModules({ crates, temp, env }) {
-  // minicov's build script invokes clang by name, including on macOS.
-  const tools = { ...wasmEnvironment(), ...env };
-  const compiler = tools.CC_wasm32_unknown_unknown;
-  if (compiler && existsSync(compiler)) tools.PATH = dirname(compiler) + delimiter + tools.PATH;
-  const flags = runtime(tools);
+  const flags = runtime(env);
   return crates.map(crate => {
     const name = crate.name.slice('wubl-'.length);
     // Keep Cargo's feature selection identical to the separate production builds.
-    const build = cargo([...args, '-p', crate.name], { cwd: join(root, 'rust'), env: flags });
-    const output = build.trim().split('\n').map(line => JSON.parse(line));
-    const library = output.find(t => t.target?.name === crate.name.replaceAll('-', '_'));
+    const built = artifacts([...args, '-p', crate.name], { cwd: join(root, 'rust'), env: flags });
+    const library = built.find(t => t.target?.name === crate.name.replaceAll('-', '_'));
     const input = library.filenames.find(f => f.endsWith('.wasm'));
     emitBindings({ root: temp, name, input });
     return input;
@@ -62,10 +66,7 @@ function collect({ temp, tests, env }) {
   return { profiles, snapshots, failure };
 }
 
-export function wasmReport(options) {
-  const { temp, out } = options;
-  const modules = buildModules(options);
-  const { profiles, snapshots, failure } = collect(options);
+function exportProfiles({ temp, out }, mode, modules, profiles) {
   const directory = output('rustc', ['+' + toolchain, '--print', 'target-libdir']).trim();
   const llvm = name => join(directory, '..', 'bin', 'llvm-' + name);
   const merged = join(temp, 'wasm.profdata');
@@ -73,6 +74,33 @@ export function wasmReport(options) {
   // Use the pre-bindgen objects, which still contain rustc's coverage map.
   const inputs = modules.flatMap(f => ['--object', f]);
   const data = output(llvm('cov'), ['export', '-instr-profile', merged, ...inputs]);
-  writeFileSync(join(out, 'wasm.json'), data);
-  return { mode: 'wasm', failure, snapshots, modules: modules.map(f => relative(temp, f)), data: JSON.parse(data).data[0] };
+  writeFileSync(join(out, mode + '.json'), data);
+  return { mode, modules: modules.map(f => relative(temp, f)), data: JSON.parse(data).data[0] };
+}
+
+export function wasmReport(options) {
+  const modules = buildModules(options);
+  const { profiles, snapshots, failure } = collect(options);
+  return { ...exportProfiles(options, 'wasm', modules, profiles), snapshots, failure };
+}
+
+export function mixerReport(options) {
+  const flags = [...targetFlags, '-p', 'wubl-mixer', '--test', 'mix', '--no-run'];
+  const env = { ...runtime(options.env), WUBL_MIXER_TEST: '1' };
+  const built = artifacts(['test', ...flags], { cwd: join(root, 'rust'), env });
+  const binary = built.find(row => row.target?.name === 'mix' && row.executable)?.executable;
+  if (!binary) throw Error('Missing standalone mixer Wasm test binary');
+  const profiles = join(options.temp, 'profiles');
+  mkdirSync(profiles);
+  // Use the ordinary wasm-bindgen runner with the same LLVM 23 profiler as
+  // the studio. Its optional built-in profiler currently pins LLVM 22.
+  const hook = new URL('../../tests/coverage/rust-mixer.mjs', import.meta.url);
+  const log = output('wasm-bindgen-test-runner', [binary], {
+    env: { WUBL_PROFILES: profiles, NODE_ARGS: '--import=' + hook.href.replaceAll(',', '%2C') },
+  });
+  console.log(log.trim());
+  const tests = Number(log.match(/test result: ok\. (\d+) passed/)?.[1]);
+  const snapshots = globSync('*.profraw', { cwd: profiles }).length;
+  if (!tests || snapshots !== 1) throw Error('Expected passing standalone mixer tests and one Wasm profile');
+  return { ...exportProfiles(options, 'wasm-mixer', [binary], profiles), snapshots, tests };
 }
