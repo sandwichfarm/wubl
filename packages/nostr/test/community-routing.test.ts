@@ -70,6 +70,14 @@ describe('relay confinement', () => {
   const draft = [kinds.draft, alice.pk, 'sensitive'].join(':');
   const settings = validateSettings({ relays: [hub], privateRelays: [inbox], searchRelays: [remote] });
 
+  it('only forwards exact public directory kinds across the Wasm number boundary', () => {
+    const authors = [alice.pk];
+    const publicLists = [kinds.profile, kinds.follows, kinds.relays];
+    const malformed = [Number.NaN, Infinity, 0.5, 3.5, 2 ** 32 + kinds.relays, kinds.follows - 2 ** 32];
+    const input = [{ authors, kinds: malformed }, { authors, kinds: [...publicLists, ...malformed, kinds.draft] }];
+    expect(lookupFilters(input)).toEqual([{ authors, kinds: publicLists }]);
+  });
+
   it('keeps private coordinates in a, A and q tags on the owner’s relays, before search or discovery', () => {
     const lookup = () => { throw Error('A private read must not discover public routes'); };
     for (const tag of ['a', 'A', 'q']) {

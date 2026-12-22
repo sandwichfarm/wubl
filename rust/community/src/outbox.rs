@@ -4,9 +4,11 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
+/// Filter values are JS numbers. Check exact kinds before a Wasm integer
+/// conversion could turn a malformed value into a public list lookup.
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen::prelude::wasm_bindgen)]
-pub fn lookup_kind(kind: u32) -> bool {
-    matches!(kind, 0 | 3 | 10_002)
+pub fn lookup_kind(kind: f64) -> bool {
+    kind == 0. || kind == 3. || kind == 10_002.
 }
 
 /// Keep bootstrap coverage when it won't crowd out the authors' outboxes.
@@ -172,8 +174,10 @@ mod tests {
 
     #[test]
     fn only_lookup_public_lists_and_leave_slots_for_unread_people() {
-        assert!([0, 3, 10_002].into_iter().all(lookup_kind));
-        assert!(!lookup_kind(30_078));
+        assert!([0., 3., 10_002.].into_iter().all(lookup_kind));
+        for kind in [30_078., 3.5, 4_294_967_299., f64::NAN, f64::INFINITY] {
+            assert!(!lookup_kind(kind));
+        }
         assert!(keep_bootstrap(true, false, 1, 1));
         assert!(keep_bootstrap(false, true, 1, 1));
         assert!(keep_bootstrap(false, false, 3, 1));
