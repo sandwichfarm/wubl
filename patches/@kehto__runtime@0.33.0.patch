@@ -1,0 +1,21 @@
+diff --git a/dist/index.js b/dist/index.js
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -2884,7 +2884,7 @@
+   if (!channels || !sender) return;
+   for (const channelId of Array.from(channels)) {
+     const peer = peerOf(state, channelId, windowId);
+-    if (peer) deliverChannelEvent(state, hooks, channelId, peer, sender, m);
++    if (peer && peer !== windowId) deliverChannelEvent(state, hooks, channelId, peer, sender, m);
+   }
+ }
+ function handleChannelList(state, hooks, windowId, m) {
+@@ -2910,7 +2910,7 @@
+   try {
+     if (destroyedWindowId) {
+       const survivor = peerOf(state, channelId, destroyedWindowId);
+-      if (survivor) {
++      if (survivor && survivor !== destroyedWindowId) {
+         try {
+           hooks.sendToNapplet(survivor, { type: "inc.channel.closed", channelId, reason: "peer destroyed" });
+         } catch {

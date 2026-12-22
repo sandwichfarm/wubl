@@ -5,3 +5,6 @@ packages:
   - skills/*/template
   - site
   - '!apps/desktop'
+
+patchedDependencies:
+  '@kehto/runtime@0.33.0': patches/@kehto__runtime@0.33.0.patch
