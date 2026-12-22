@@ -4,6 +4,7 @@ members = [
     "arrangement",
     "mixer",
     "project",
+    "sample",
     "time",
 ]
 

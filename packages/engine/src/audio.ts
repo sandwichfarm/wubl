@@ -1,5 +1,6 @@
 import type { Zone } from '@wubl/protocol';
-import { PPQ, TICKS_PER_BAR } from './time.ts';
+import * as samples from './generated/sample.js';
+import { sampleNumber, sampleZone } from './sample-zone.ts';
 
 /**
  * Audio clips (issue #25). A clip with `audio` plays a stored sample through
@@ -52,9 +53,8 @@ export function checkAudio(a: unknown): string | null {
   if (typeof a !== 'object' || a === null) return 'bad audio';
   const o = a as Record<string, unknown>;
   if (typeof o.sample !== 'string' || !SAMPLE_ID.test(o.sample)) return 'bad audio sample';
-  if (!finite(o.start) || o.start < 0 || !finite(o.frames) || o.frames <= 0 || o.frames > MAX_SAMPLE_FRAMES) return 'bad audio region';
-  if (!finite(o.bpm) || o.bpm < 20 || o.bpm > 999) return 'bad audio bpm';
-  if (o.gain !== undefined && !finite(o.gain)) return 'bad audio gain';
+  const why = samples.check_region(sampleNumber(o.start), sampleNumber(o.frames), sampleNumber(o.bpm), sampleNumber(o.gain, 0));
+  if (why) return why;
   if (o.slices !== undefined && (!Array.isArray(o.slices) || o.slices.length > MAX_SLICES || !o.slices.every(finite))) return 'bad audio slices';
   if (o.stretched !== undefined) {
     const s = o.stretched as Record<string, unknown> | null;
@@ -65,16 +65,15 @@ export function checkAudio(a: unknown): string | null {
 
 /** Fill defaults and tidy a checked `clip.audio`. */
 export function normalizeAudio(a: AudioClip): AudioClip {
-  const frames = Math.max(1, Math.round(a.frames));
-  const slices = a.slices ? normalizeSlices(a.slices, frames) : undefined;
+  const region = samples.normalize_region(a.start, a.frames, a.gain, new Float64Array(a.slices ?? []));
   return {
     sample: a.sample,
-    start: Math.max(0, Math.round(a.start)),
-    frames,
-    gain: finite(a.gain) ? Math.min(24, Math.max(-70, a.gain)) : 0,
+    start: region[0]!,
+    frames: region[1]!,
+    gain: region[2]!,
     bpm: a.bpm,
     ...(a.reverse === true ? { reverse: true } : {}),
-    ...(slices && slices.length > 1 ? { slices } : {}),
+    ...(region.length > 4 ? { slices: Array.from(region.subarray(3)) } : {}),
     ...(a.warp === true ? { warp: true } : {}),
     ...(a.stretched ? { stretched: { sample: a.stretched.sample, bpm: a.stretched.bpm } } : {}),
   };
@@ -82,14 +81,12 @@ export function normalizeAudio(a: AudioClip): AudioClip {
 
 /** Sorted, unique, in [0, frames), starting at 0, at most MAX_SLICES. */
 export function normalizeSlices(s: readonly number[], frames: number): number[] {
-  const out = [...new Set(s.map((x) => Math.round(x)).filter((x) => x >= 0 && x < frames))].sort((a, b) => a - b);
-  if (out[0] !== 0) out.unshift(0);
-  return out.slice(0, MAX_SLICES);
+  return Array.from(samples.normalize_slices(new Float64Array(s), frames));
 }
 
 /** Time-stretch factor of a warped clip at `songBpm` (> 1 = longer), or 1 unwarped. */
 export function warpRatio(a: AudioClip, songBpm: number): number {
-  return a.warp ? a.bpm / songBpm : 1;
+  return samples.warp_ratio(!!a.warp, a.bpm, songBpm);
 }
 
 /**
@@ -99,28 +96,15 @@ export function warpRatio(a: AudioClip, songBpm: number): number {
  * own speed, so playback never waits for a stretch.
  */
 export function zoneFor(a: AudioClip, pitch: number, songBpm: number, sampleRate = SAMPLE_RATE): Zone | null {
-  let lo = 0;
-  let hi = a.frames;
-  let semis = pitch - ROOT_NOTE;
-  if (a.slices && a.slices.length > 1) {
-    const i = pitch - SLICE_NOTE;
-    if (i < 0 || i >= a.slices.length) return null;
-    lo = a.slices[i]!;
-    hi = a.slices[i + 1] ?? a.frames;
-    semis = 0;
-  }
-  const gain = Math.pow(10, a.gain / 20);
-  const st = a.warp && a.stretched && Math.abs(a.stretched.bpm - songBpm) < 1e-6 ? a.stretched : null;
-  const r = (st ? a.bpm / st.bpm : 1) * (sampleRate / SAMPLE_RATE);
-  const sample = st ? st.sample : a.sample;
-  const start = Math.round((a.start + lo) * r);
-  const frames = Math.max(1, Math.round((hi - lo) * r));
-  return { sample, start, frames, semis, gain, ...(a.reverse ? { reverse: true } : {}) };
+  const metadata = [a.start, a.frames, a.bpm, a.warp ? 1 : 0, a.stretched?.bpm ?? NaN];
+  const zone = samples.audio_zone(metadata, new Float64Array(a.slices ?? []), pitch, songBpm, sampleRate);
+  if (!zone.length) return null;
+  return sampleZone(zone, zone[0] ? a.stretched!.sample : a.sample, a.gain, a.reverse);
 }
 
 /** Ticks per frame of audio played at `bpm`. */
 export function ticksPerFrame(bpm: number, sampleRate: number): number {
-  return (bpm / 60) * PPQ / sampleRate;
+  return samples.ticks_per_frame(bpm, sampleRate);
 }
 
 /**
@@ -129,22 +113,17 @@ export function ticksPerFrame(bpm: number, sampleRate: number): number {
  * clip's tempo (warped: the song tempo, so the slices land on the grid).
  */
 export function audioNotes(a: AudioClip, lengthTicks: number, songBpm: number) {
-  if (!a.slices || a.slices.length < 2) return [{ tick: 0, dur: lengthTicks, pitch: ROOT_NOTE, vel: 1 }];
-  const tpf = ticksPerFrame(a.warp ? a.bpm : songBpm, SAMPLE_RATE);
+  const triples = samples.audio_notes(a.frames, new Float64Array(a.slices ?? []), lengthTicks, !!a.warp, a.bpm, songBpm);
   const notes: { tick: number; dur: number; pitch: number; vel: number }[] = [];
-  for (let i = 0; i < a.slices.length; i++) {
-    const tick = Math.round(a.slices[i]! * tpf);
-    const end = Math.round((a.slices[i + 1] ?? a.frames) * tpf);
-    if (tick >= lengthTicks) break;
-    notes.push({ tick, dur: Math.max(1, Math.min(end, lengthTicks) - tick), pitch: SLICE_NOTE + i, vel: 1 });
+  for (let i = 0; i < triples.length; i += 3) {
+    notes.push({ tick: triples[i]!, dur: triples[i + 1]!, pitch: triples[i + 2]!, vel: 1 });
   }
   return notes;
 }
 
 /** Clip length for an audio region: whole bars at the clip's tempo (at least one). */
 export function audioBars(frames: number, bpm: number): number {
-  const ticks = frames * ticksPerFrame(bpm, SAMPLE_RATE);
-  return Math.max(1, Math.round(ticks / TICKS_PER_BAR));
+  return samples.audio_bars(frames, bpm);
 }
 
 /**
@@ -152,22 +131,12 @@ export function audioBars(frames: number, bpm: number): number {
  * whole number of bars (1, 2, 4, 8 or 16), the closest to 120.
  */
 export function guessBpm(frames: number): number {
-  const secs = frames / SAMPLE_RATE;
-  let best = 120;
-  let bestD = Infinity;
-  for (const bars of [1, 2, 4, 8, 16]) {
-    const bpm = (bars * 4 * 60) / secs;
-    if (bpm < 80 || bpm >= 180) continue;
-    const d = Math.abs(bpm - 120);
-    if (d < bestD) { bestD = d; best = bpm; }
-  }
-  return bestD === Infinity ? 120 : Math.round(best * 100) / 100;
+  return samples.guess_bpm(frames);
 }
 
 /** `n` equal slices of `frames`. */
 export function gridSlices(frames: number, n: number): number[] {
-  const k = Math.max(1, Math.min(MAX_SLICES, Math.round(n)));
-  return Array.from({ length: k }, (_, i) => Math.round((i * frames) / k));
+  return Array.from(samples.grid_slices(frames, n));
 }
 
 /**
@@ -176,30 +145,7 @@ export function gridSlices(frames: number, n: number): number[] {
  * sorted. Always includes 0. Deterministic.
  */
 export function transientSlices(mono: Float32Array, max = 16, minGap = 0.06, sampleRate = SAMPLE_RATE): number[] {
-  const hop = 256;
-  const n = Math.floor(mono.length / hop);
-  if (n < 2) return [0];
-  const env = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    let s = 0;
-    for (let j = i * hop, e = j + hop; j < e; j++) s += mono[j]! * mono[j]!;
-    env[i] = Math.sqrt(s / hop);
-  }
-  const cands: { at: number; score: number }[] = [];
-  let avg = env[0]!;
-  for (let i = 1; i < n; i++) {
-    const rise = env[i]! - Math.max(env[i - 1]!, avg);
-    if (rise > 0.02 && env[i]! > avg * 1.6) cands.push({ at: i * hop, score: rise });
-    avg = avg * 0.9 + env[i]! * 0.1;
-  }
-  cands.sort((a, b) => b.score - a.score || a.at - b.at);
-  const gap = Math.round(minGap * sampleRate);
-  const picked: number[] = [0];
-  for (const c of cands) {
-    if (picked.length >= max) break;
-    if (picked.every((p) => Math.abs(p - c.at) >= gap)) picked.push(c.at);
-  }
-  return picked.sort((a, b) => a - b);
+  return Array.from(samples.transient_slices(mono, max, minGap, sampleRate));
 }
 
 /**
@@ -209,56 +155,13 @@ export function transientSlices(mono: Float32Array, max = 16, minGap = 0.06, sam
  * output. Deterministic, so the same input always gives the same bytes.
  */
 export function stretch(pcm: Float32Array, ratio: number, sampleRate = SAMPLE_RATE): Float32Array {
-  const inFrames = pcm.length >> 1;
-  const r = Math.min(4, Math.max(0.25, ratio));
-  const outFrames = Math.max(1, Math.round(inFrames * r));
-  if (Math.abs(r - 1) < 1e-6) return pcm.slice();
-  const N = Math.max(64, Math.round(sampleRate * 0.04) & ~1);
-  const Hs = N >> 1;
-  const tol = Math.round(sampleRate * 0.01);
-  const win = new Float32Array(N);
-  for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N);
-  const out = new Float32Array((outFrames + N) * 2);
-  const norm = new Float32Array(outFrames + N);
-  const at = (f: number, c: number) => (f >= 0 && f < inFrames ? pcm[f * 2 + c]! : 0);
-  let prev = 0; // input position of the previous grain
-  for (let k = 0, o = 0; o < outFrames; k++, o += Hs) {
-    const target = Math.round(o / r);
-    let best = target;
-    if (k > 0) {
-      // Match the continuation of the previous grain (prev + Hs) against candidates around target.
-      let bestC = -Infinity;
-      const nat = prev + Hs;
-      for (let d = -tol; d <= tol; d += 4) {
-        const c0 = target + d;
-        let c = 0;
-        for (let i = 0; i < Hs; i += 4) c += (at(nat + i, 0) + at(nat + i, 1)) * (at(c0 + i, 0) + at(c0 + i, 1));
-        if (c > bestC) { bestC = c; best = c0; }
-      }
-    }
-    for (let i = 0; i < N; i++) {
-      const w = win[i]!;
-      const j = (o + i) * 2;
-      out[j] = out[j]! + at(best + i, 0) * w;
-      out[j + 1] = out[j + 1]! + at(best + i, 1) * w;
-      norm[o + i] = norm[o + i]! + w;
-    }
-    prev = best;
-  }
-  const res = new Float32Array(outFrames * 2);
-  for (let f = 0; f < outFrames; f++) {
-    const g = norm[f]! > 1e-3 ? 1 / norm[f]! : 0;
-    res[f * 2] = out[f * 2]! * g;
-    res[f * 2 + 1] = out[f * 2 + 1]! * g;
-  }
-  return res;
+  // The no-op stretch must still return an independent transfer buffer.
+  return Math.abs(ratio - 1) < 1e-6 ? pcm.slice() : samples.stretch(pcm, ratio, sampleRate);
 }
 
 /** Mix interleaved stereo to mono. */
 export function toMono(pcm: Float32Array): Float32Array {
-  const m = new Float32Array(pcm.length >> 1);
-  for (let i = 0; i < m.length; i++) m[i] = (pcm[i * 2]! + pcm[i * 2 + 1]!) * 0.5;
-  return m;
+  return samples.to_mono(pcm);
 }
 
 /** Content address of interleaved stereo f32 PCM. */
@@ -271,18 +174,12 @@ export async function sampleId(pcm: Float32Array): Promise<string> {
 /** Linear resample of interleaved stereo PCM from rate `from` to rate `to`. */
 export function resample(pcm: Float32Array, from: number, to: number): Float32Array {
   if (from === to) return pcm;
-  const inF = pcm.length >> 1;
-  const outF = Math.max(1, Math.round((inF * to) / from));
-  const out = new Float32Array(outF * 2);
-  const step = from / to;
-  for (let f = 0; f < outF; f++) {
-    const x = f * step;
-    const i = Math.floor(x);
-    const fr = x - i;
-    const j = Math.min(inF - 1, i + 1);
-    const a = Math.min(inF - 1, i);
-    out[f * 2] = pcm[a * 2]! * (1 - fr) + pcm[j * 2]! * fr;
-    out[f * 2 + 1] = pcm[a * 2 + 1]! * (1 - fr) + pcm[j * 2 + 1]! * fr;
+  const output = samples.resample(pcm, from, to);
+  if (!output.length && Math.floor(pcm.length / 2) * to / from > 0) {
+    throw new RangeError(`Invalid typed array length: ${Math.round(Math.floor(pcm.length / 2) * to / from) * 2}`);
   }
-  return out;
+  // Without a complete frame the old reader saw undefined for both channels.
+  // Keep the host's NaN payload for byte-identical content addresses.
+  if (pcm.length < 2) output.fill(Number(undefined));
+  return output;
 }

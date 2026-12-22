@@ -2,7 +2,7 @@
  * Runs `stretch` in a Web Worker (one, reused; jobs in order). Falls back to
  * the main thread, after a yield, when workers are unavailable.
  */
-import { sampleId, stretch } from '@wubl/engine';
+import { sampleId, stretch } from '@wubl/engine/audio';
 import StretchWorker from './stretch.worker.ts?worker';
 
 type Done = { pcm: Float32Array; id: string };
