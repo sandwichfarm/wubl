@@ -36,7 +36,9 @@ export class PlanReader {
     this.releaseRemoved();
   }
 
-  resize(count: number): void {
+  hasTrack(track: number): boolean { return this.owners[track] !== undefined; }
+
+  private resize(count: number): void {
     if (count < this.owners.length) {
       this.owners.length = count;
       this.releaseRemoved();
@@ -57,6 +59,7 @@ export class PlanReader {
     this.checkHold = view[start + 3] === 2;
     const tracks = view[start + 4]!, channels = view[start + 5]!, pulses = view[start + 6]!, anchors = view[start + 7]!;
     this.at = start + 8;
+    this.resize(tracks);
     const notes = new Array<DeviceEvent[]>(tracks);
     const timeline = new Array<boolean>(tracks);
     for (let i = 0; i < tracks; i++) {

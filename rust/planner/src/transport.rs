@@ -238,11 +238,9 @@ impl Planner {
         let Some(state) = self.tracks.get_mut(track) else {
             return;
         };
-        let Some(spec) = self.score.tracks.get(track) else {
-            return;
-        };
+        let spec = self.score.tracks.get(track);
         let audio = slot
-            .and_then(|s| spec.slot(s))
+            .and_then(|s| spec?.slot(s))
             .and_then(|clip| clip.info.audio.as_ref());
         let zone = if let Some(audio) = audio {
             let Some(z) = zone_for(audio, pitch, self.score.bpm, self.clock.rate) else {
@@ -250,9 +248,10 @@ impl Planner {
             };
             Some(z)
         } else {
-            spec.info.keymap.as_ref().and_then(|keymap| {
-                keymap_zone(keymap, pitch, velocity, &mut state.rr, self.clock.rate)
-            })
+            spec.and_then(|t| t.info.keymap.as_ref())
+                .and_then(|keymap| {
+                    keymap_zone(keymap, pitch, velocity, &mut state.rr, self.clock.rate)
+                })
         };
         if let Some(z) = zone {
             state

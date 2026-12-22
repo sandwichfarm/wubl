@@ -81,6 +81,7 @@ pub(crate) struct Score {
     pub has_meter: bool,
     pub steps: Vec<TempoStep>,
     tempo: Vec<TempoPoint>,
+    lane_revision: u64,
 }
 
 #[derive(Default)]
@@ -164,6 +165,7 @@ impl Default for Score {
             has_meter: false,
             steps: Vec::new(),
             tempo: Vec::new(),
+            lane_revision: 0,
         }
     }
 }
@@ -216,6 +218,9 @@ impl Planner {
         }
         if self.clock.segment.bpm == 0.0 {
             self.clock.segment.bpm = update.bpm;
+            // Direct edits can be replaced again before the next dispatch.
+            // Only construction and explicit track remaps move states eagerly.
+            self.tracks.resize(update.count);
         }
         score.bpm = update.bpm;
         score.swing = update.swing;
@@ -230,7 +235,6 @@ impl Planner {
         if rebind {
             self.automation.bind(score);
         }
-        self.tracks.resize(update.count);
     }
 
     /// Nonnegative addresses select a Groove slot. A negative address is
@@ -252,7 +256,8 @@ impl Planner {
     /// The host explicitly clears a removed inline clip with set_clip.
     pub fn lane(&mut self, track: usize, rows: &[f64]) {
         let spec = &mut self.score.tracks[track];
-        spec.generation += 1;
+        self.score.lane_revision += 1;
+        spec.generation = self.score.lane_revision;
         let (rows, _) = rows.as_chunks::<5>();
         spec.lane.resize_with(rows.len(), Region::default);
         for (region, row) in spec.lane.iter_mut().zip(rows) {

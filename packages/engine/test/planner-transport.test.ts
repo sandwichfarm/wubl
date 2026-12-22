@@ -113,6 +113,45 @@ describe('quantized transport', () => {
 });
 
 describe('session, recording and edit boundaries', () => {
+  it('keeps unsent input and recording when a direct track deletion is undone before dispatch', () => {
+    const p = project();
+    const s = clock(p);
+    s.setRecording(true);
+    s.launch(0, 0);
+    s.next();
+    const data = Symbol('touch');
+    s.live(0, { kind: 'data', data });
+    s.project = { ...p, tracks: [] };
+    expect(s.openTakes(8)).toHaveLength(1);
+    s.live(0, { kind: 'on', note: 61, vel: 0.5 }, 0);
+    s.project = p;
+    expect(s.next().notes[0]).toEqual([
+      { t: 8, kind: 'data', data }, { t: 8, kind: 'on', note: 61, vel: 0.5 },
+    ]);
+    s.project = { ...p, tracks: [...p.tracks, p.tracks[0]!] };
+    s.launch(2, 0);
+    s.live(2, { kind: 'data', data });
+    expect(s.next().notes[2]).toEqual([]);
+    s.stop();
+    expect(s.drainTakes().takes).toEqual([{ track: 0, slot: 0, startTick: 0, lengthTicks: 24, offsetTicks: 0 }]);
+  });
+
+  it('restores a retained lane after a transient direct edit and checks its region ownership', () => {
+    const lane = [newRegion(0, 0, 96)];
+    const p = { ...project(), arrangement: { ...emptyArrangement(2), lanes: [lane, []] } };
+    const s = clock(p);
+    s.play();
+    s.next();
+    s.project = { ...p, tracks: [] };
+    s.project = p;
+    expect(s.next().notes[0]).toEqual([]);
+    s.project = { ...p, tracks: [] };
+    s.project = { ...p, arrangement: { ...p.arrangement, lanes: [[newRegion(0, 16, 96)], []] } };
+    expect(s.next().notes[0]).toEqual([
+      { t: 16, kind: 'off', note: 60 }, { t: 16, kind: 'on', note: 60, vel: 1 },
+    ]);
+  });
+
   it('does not record a take before the song joins an already running session', () => {
     const s = clock({ ...project(), launchQuantum: 120 });
     s.launch(0, 0);
@@ -290,11 +329,12 @@ describe('duplicate imported track identifiers', () => {
     const s = clock(p);
     s.reorderTracks([0, 0]);
     s.project = { ...p, tracks: [t, t, newTrack(2)] };
+    expect(s.next().notes).toEqual([[], [], []]);
     const data = Symbol('guest state');
     s.live(1 - kept, { kind: 'data', data });
     s.reorderTracks([kept]);
     s.project = { ...p, tracks: [t] };
-    expect(s.next().notes).toEqual([[{ t: 0, kind: 'data', data }]]);
+    expect(s.next().notes).toEqual([[{ t: 8, kind: 'data', data }]]);
     expect(s.next().notes).toEqual([[]]);
   });
 });

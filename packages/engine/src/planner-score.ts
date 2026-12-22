@@ -35,10 +35,11 @@ export class PlaybackScore {
     if (p.tracks === prev?.tracks && a?.lanes === b?.lanes) return;
     for (let i = 0; i < p.tracks.length; i++) {
       const t = p.tracks[i]!;
-      const slots = prev?.tracks[i]?.slots;
-      if (t.slots !== slots) this.slots(i, t.slots, slots);
+      const prior = prev?.tracks[i];
+      if (t.slots !== prior?.slots) this.slots(i, t.slots, prior?.slots);
       const lane = a?.lanes[i];
-      if (lane !== b?.lanes[i]) this.lane(i, lane ?? [], b?.lanes[i]);
+      const previous = prior && b?.lanes[i];
+      if (lane !== previous) this.lane(i, lane ?? [], previous);
     }
   }
 

@@ -339,17 +339,23 @@ fn callback_can_arm_recording_before_the_initial_song_decision() {
 }
 
 #[test]
-fn a_removed_track_leaves_no_duplicate_state_before_the_edit_is_installed() {
+fn a_remapped_track_accepts_live_input_before_its_instrument_is_installed() {
     let mut p = session(8., 1);
     p.play(None);
     p.back_to_timeline(None);
     p.data(0, 41, false);
     p.reorder_tracks(&[0, 0]);
-    p.press(1, 63., 1., None);
+    p.press(1, 63., 1., Some(0));
     p.stop(&base);
     p.revise(revision(2));
     let b = next(&mut p);
-    assert_eq!(b.notes[0], [Event::new(0., Data(41, false))]);
+    assert_eq!(
+        b.notes[0],
+        [
+            Event::new(0., Data(41, false)),
+            Event::new(0., LiveOn(63., 1.))
+        ]
+    );
     assert!(b.notes[1].is_empty());
 }
 

@@ -81,7 +81,6 @@ export class Scheduler {
   get project(): Project { return this.current; }
   set project(p: Project) {
     this.score.update(p, this.current);
-    this.reader.resize(p.tracks.length);
     this.current = p;
   }
 
@@ -155,7 +154,7 @@ export class Scheduler {
   /** A live note or module-specific message at the frontier. */
   live(track: number, ev: { kind: 'on'; note: number; vel: number } | { kind: 'off'; note: number }
     | { kind: 'data'; data: unknown }, slot?: number): void {
-    if (!this.project.tracks[track]) return;
+    if (!this.reader.hasTrack(track)) return;
     if (ev.kind === 'on') this.planner.press(track, ev.note, ev.vel, slot);
     else if (ev.kind === 'off') this.planner.release(track, ev.note);
     else {
