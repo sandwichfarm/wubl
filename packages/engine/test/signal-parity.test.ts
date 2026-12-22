@@ -158,6 +158,14 @@ describe('mix spans', () => {
 });
 
 describe('channel history and slot identity', () => {
+  it('zero-pads a short width-only copy while filters retain direct sample reads', () => {
+    const short = Float32Array.of(0.5);
+    const dsp = new StripDsp(48000);
+    expect(dsp.process(short, 0, 2, { width: 0 })).toEqual(Float32Array.of(0.25, 0.25, 0, 0));
+    expect(dsp.process(short, 2, 2, { hpf: 80 })[1]).toBeNaN();
+    expect(dsp.process(short, 4, 2, { lpf: 1000 })[1]).toBeNaN();
+  });
+
   it('ignores malformed controls without coercion', () => {
     for (const v of ['110', null, {}, NaN, Infinity]) {
       expect(normalHpf(v)).toBeUndefined();

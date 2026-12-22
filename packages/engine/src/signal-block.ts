@@ -46,6 +46,8 @@ class PcmBlock {
     read(this.secondary, pcm, offset);
   }
 
+  zeroTail(start: number): void { this.primary.fill(0, start); }
+
   /** Account for earlier output frames that replace later input samples.
    * Only the intersection of the two typed-array views can be overwritten. */
   overlap(dst: Float32Array, src: Float32Array, dstOff = 0, srcOff = 0): void {

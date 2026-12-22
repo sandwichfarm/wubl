@@ -92,6 +92,10 @@ export function applyWidth(pcm: Float32Array, frames: number, width: number): vo
 function processStrip(dsp: RustStrip, pcm: Float32Array, t0: number, frames: number, s: StripSettings | undefined): Float32Array {
   if (!dsp.set(numeric(s?.hpf), numeric(s?.lpf), numeric(s?.width))) return pcm;
   const block = signalBlock(pcm, frames);
+  // Width alone works on a zero-initialized copy. Filters read the source directly.
+  if (pcm.length < frames * 2 && normalHpf(s?.hpf) === undefined && normalLpf(s?.lpf) === undefined) {
+    block.zeroTail(pcm.length);
+  }
   block.kernel.strip(dsp, t0);
   return block.copy();
 }
