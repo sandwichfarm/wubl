@@ -112,21 +112,12 @@ export function observeStudio(modules) {
       if (!source) return original;
       const monitored = { ...original };
       seen.set(this, monitored);
-      if (source.exports.includes('planner_next')) {
-        monitored.planner_next = (...args) => {
-          const result = original.planner_next(...args);
-          proof.calls[source.url] = 'planner_next';
-          proof.plans++;
-          return result;
-        };
-        return monitored;
-      }
-      for (const [name, fn] of Object.entries(original)) {
-        if (name.startsWith('__') || name.endsWith('_new') || typeof fn !== 'function') continue;
+      for (const name of source.watch) {
         monitored[name] = (...args) => {
-          const result = fn(...args);
-          proof.calls[source.url] = name;
-          Object.assign(monitored, original);
+          const result = original[name](...args);
+          proof.calls[name] = source.url;
+          if (name === 'planner_next') proof.plans++;
+          else monitored[name] = original[name];
           return result;
         };
       }

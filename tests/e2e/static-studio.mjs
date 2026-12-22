@@ -12,6 +12,24 @@ const dist = resolve(process.env.DIST || fileURLToPath(new URL('../../apps/studi
 // Starter groove, scene 2, reference build 7023da45137667b2fc06129a4b33eb51a95f6f21.
 const reference = '40174f524ad4e5844997fba872e9a626e65d0e1fd44f5221258533a91b1bb2ce';
 
+// Check each library by an export that is unique to it. This also distinguishes
+// the engine from community and publication bindings in combined builds.
+const calls = [
+  'metergrid_anchors', 'planner_next', 'rendercursor_block_frames', 'clean_license',
+  'slow_share', 'editwriter_musician', 'gainmatrix_create', 'header_error',
+];
+
+function startupModules(host) {
+  const modules = new Set();
+  // The starter song loads the sample library but does not edit a sample.
+  for (const name of [...calls, 'audio_bars']) {
+    const matches = host.modules.filter(asset => asset.exports.includes(name));
+    assert.equal(matches.length, 1, 'Expected one Wasm implementation of ' + name);
+    modules.add(matches[0]);
+  }
+  return [...modules].map(asset => ({ ...asset, watch: calls.filter(name => asset.exports.includes(name)) }));
+}
+
 async function wake(page, devices) {
   await page.waitForFunction(() => window.__wubl?.studio.ctx);
   await page.keyboard.press('Shift');
@@ -97,8 +115,8 @@ function assertRust(host, report) {
   for (const asset of host.modules.filter(m => m.url.includes('_bg-'))) {
     assert.equal(asset.named, process.env.WUBL_WASM_NAMES === '1', 'Rust function names in ' + asset.url);
   }
-  for (const name of ['time', 'planner', 'export']) {
-    assert.ok(report.wasm.some(url => url.includes('/' + name + '_bg-')), 'Missing Rust asset ' + name);
+  for (const asset of startupModules(host)) {
+    assert.ok(report.wasm.includes(asset.url), 'Missing Rust asset ' + asset.url);
   }
   const mixer = host.modules.find(m => /\/mixer-[^/]+\.wasm$/.test(m.url));
   assert.ok(mixer && report.wasm.includes(mixer.url) && mixer.exports.includes('process'), 'Rust mixer asset');
@@ -107,9 +125,9 @@ function assertRust(host, report) {
   assert.deepEqual(ready, { t: 'ready', engine: 'rust', version: 1 });
   assert.ok(muted && peak > 0.01 && clock > 48000 && errors === 0, 'Live Rust mixer');
   if (report.base === '/app/') {
-    const used = Object.keys(calls);
-    assert.ok(used.every(url => report.wasm.includes(url)), 'Rust calls match the downloaded modules');
-    assert.ok(used.some(url => url.includes('/time_bg-')), 'Executed the Rust timing engine');
+    for (const asset of startupModules(host)) {
+      for (const name of asset.watch) assert.equal(calls[name], asset.url, 'Executed ' + name + ' from ' + asset.url);
+    }
     assert.ok(report.liveBlocks > 0, 'Rust planner advanced during playback');
     assert.ok(report.exportBlocks > 0, 'Rust planner advanced during offline export');
   }
@@ -117,7 +135,7 @@ function assertRust(host, report) {
 
 async function journey(context, host, report) {
   await host.fence(context);
-  const modules = host.modules.filter(m => /\/(time|planner|project|routing|signal|arrangement|export|edits|sample)_bg-/.test(m.url));
+  const modules = startupModules(host);
   if (report.base === '/app/') await context.addInitScript(holdBindings, modules.map(m => m.url));
   await context.addInitScript(observeStudio, report.base === '/app/' ? modules : []);
   const page = await context.newPage();
