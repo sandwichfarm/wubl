@@ -9,14 +9,14 @@ const cases = startupWorkers.flatMap(name => ['cold', 'share', 'decline'].map(ha
 for (const engine of (process.env.WUBL_ENGINES || 'chromium').split(',')) {
   const browser = await launchBrowser(engine.trim());
   try {
-    for (const { name, handoff } of cases) {
-      const host = await distribution(dist, '/app/');
-      try {
+    const host = await distribution(dist, '/app/');
+    try {
+      for (const { name, handoff } of cases) {
         const { wasm } = await workerStart({ browser, name, dist, host, hold: 150, handoff });
         console.log(name, handoff, 'received cold and warm messages with', wasm.length, 'delayed Wasm fetches');
-      } finally {
-        host.close();
       }
+    } finally {
+      host.close();
     }
   } finally {
     await browser.close();

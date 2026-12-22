@@ -98,6 +98,8 @@ export async function workerStart({ browser, name, dist, host, hold, handoff = '
     await page.goto(host.url);
     const library = handoff === 'cold' ? null : host.modules.find(m => m.exports.includes('compiledEngine'))?.url;
     if (handoff !== 'cold') assert.ok(library, 'No shareable engine');
+    // Benchmark arms can serve several fresh browser contexts from one host.
+    const previous = host.downloads.get(library) ?? 0;
     const { received, requests, firstMs, allMs } = await page.evaluate(exchange, {
       name, file: entry(dist, name), library, handoff,
     });
@@ -105,7 +107,7 @@ export async function workerStart({ browser, name, dist, host, hold, handoff = '
     assert.equal(requests, library ? 1 : 0, 'Engine requests from ' + name);
     if (library) {
       const downloads = handoff === 'share' ? 1 : 2;
-      assert.equal(host.downloads.get(library), downloads, 'Unexpected engine downloads in ' + name);
+      assert.equal(host.downloads.get(library) - previous, downloads, 'Unexpected engine downloads in ' + name);
     }
     assert.ok(wasm.length > 0, 'No Wasm request in ' + name);
     assert.ok(firstMs > 0 && firstMs <= allMs);
