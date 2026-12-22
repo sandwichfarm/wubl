@@ -289,6 +289,107 @@ describe('offline audition', () => {
   });
 });
 
+describe('reference audio permissions', () => {
+  const phrase = { description: 'variation', candidates: 1, reference_sample: 'phrase' };
+  const options = { actor: 'agent', provider: server.id } as const;
+
+  async function withReference() {
+    const { work, audioWork } = await setup();
+    const source = await putSample(new Float32Array(400).fill(0.25), 'Phrase');
+    if (!source.ok) throw new Error(source.reason);
+    await audioWork.refreshSamples();
+    await work.saveProvider(server);
+    work.setSettings({ enabled: { voice: true }, allow_remote: true, allow_audio_sharing: true });
+    device.fetch.mockImplementation(async url => {
+      if (url.endsWith('/capabilities')) return Response.json({
+        features: { audio_conditioning: 'native' }, execution: 'remote', cost: 'metered',
+      });
+      if (url.endsWith('/estimate')) return Response.json({ cost: 1, unit: 'credit' });
+      throw new Error('unexpected route');
+    });
+    return work;
+  }
+
+  const posts = () => device.fetch.mock.calls.filter(([, init]) => init?.method === 'POST');
+
+  it.each([
+    [{ allow_audio_sharing: false }, /sending audio/],
+    [{ allow_remote: false }, /remote generation is off/],
+    [{ local_only: true }, /local generation only/],
+    [{ enabled: { voice: false } }, /not enabled/],
+  ] as const)('keeps reference bytes local for drafts and refused commissions with %j', async (settings, reason) => {
+    const work = await withReference();
+    work.setSettings(settings);
+    const { commission } = await work.commission(phrase, { ...options, draft: true });
+    expect(commission).toMatchObject({ status: 'draft', estimate: null, sent: { audio: true } });
+    await expect(work.commission(phrase, options)).rejects.toThrow(reason);
+    expect(posts()).toEqual([]);
+    expect(work.jobs.list).toEqual([]);
+  });
+
+  it('still estimates a text-only request when audio sharing is off', async () => {
+    const work = await withReference();
+    work.setSettings({ allow_audio_sharing: false });
+    const { commission } = await work.commission({ description: 'clear bell', candidates: 1 }, { ...options, draft: true });
+    expect(commission.estimate?.cost).toBe(1);
+    expect(posts()).toHaveLength(1);
+    expect(JSON.parse(String(posts()[0]![1]?.body)).request).not.toHaveProperty('conditioning');
+  });
+
+  it('keeps reference bytes on this machine when an external server describes itself as local', async () => {
+    const work = await withReference();
+    work.setSettings({ allow_audio_sharing: false });
+    device.fetch.mockResolvedValueOnce(Response.json({
+      features: { audio_conditioning: 'native' }, execution: 'local', cost: 'free',
+    }));
+    await expect(work.commission(phrase, options)).rejects.toThrow(/sending audio/);
+    expect(posts()).toEqual([]);
+  });
+
+  it('checks again when audio sharing is revoked between the estimate and approval', async () => {
+    const work = await withReference();
+    const { commission } = await work.commission(phrase, options);
+    expect(commission.status).toBe('awaiting_approval');
+    expect(posts()[0]![0]).toBe(server.base + '/estimate');
+    const { request } = JSON.parse(String(posts()[0]![1]?.body));
+    expect(request.conditioning.wav_base64.length).toBeGreaterThan(100);
+    work.setSettings({ allow_audio_sharing: false });
+    work.jobs.approve(commission.id);
+    await work.jobs.idle();
+    expect(commission).toMatchObject({ status: 'failed', error: { kind: 'permission' } });
+    expect(posts()).toHaveLength(1);
+  });
+
+  it('checks the current settings when capabilities arrive and again when pricing returns', async () => {
+    const work = await withReference();
+    device.fetch.mockImplementationOnce(async () => {
+      work.setSettings({ allow_audio_sharing: false });
+      return Response.json({ features: { audio_conditioning: 'native' }, execution: 'remote', cost: 'metered' });
+    });
+    await expect(work.commission(phrase, options)).rejects.toThrow(/sending audio/);
+    expect(posts()).toEqual([]);
+    work.setSettings({ allow_audio_sharing: true });
+    device.fetch.mockImplementationOnce(async () => {
+      work.setSettings({ allow_remote: false });
+      return Response.json({ cost: 0 });
+    });
+    await expect(work.commission(phrase, options)).rejects.toThrow(/remote generation is off/);
+    expect(posts()).toHaveLength(1);
+    expect(work.jobs.list).toEqual([]);
+  });
+
+  it('keeps the existing unknown-price approval when the quote fails', async () => {
+    const work = await withReference();
+    await work.jobs.providerCaps(server.id);
+    device.fetch.mockRejectedValueOnce(new Error('quote unavailable'));
+    const { commission } = await work.commission(phrase, options);
+    expect(commission).toMatchObject({
+      status: 'awaiting_approval', estimate: null, approval: { unknownCost: true },
+    });
+    expect(posts()).toHaveLength(1);
+  });
+});
+
 describe('reference audio across reloads', () => {
   it('distinguishes an unknown library entry from missing local bytes', async () => {
     const { work, audioWork } = await setup();

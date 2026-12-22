@@ -20,7 +20,7 @@ An agent that cannot make arbitrary audio itself can still write a sound brief, 
 ## The workflow
 
 ```
-brief ──estimate──▶ feasibility, cost, time (nothing sent)
+brief ──estimate──▶ feasibility, cost, time (no job created)
   │
   └─commission──▶ awaiting_approval? ─▶ queued ─▶ generating ─▶ downloading ─▶ analysing ─▶ ready | partially_completed
                                                                                     (or failed / cancelled / expired)
@@ -76,6 +76,8 @@ DELETE /jobs/{id}                   → cancel
 The request is the brief plus the exact `prompt`/`negative` text, `count`, `duration_seconds`, `seed` and `idempotency_key`. It carries `conditioning.wav_base64` only when audio sharing is allowed. Answers are untrusted: capabilities are parsed defensively, job ids are pattern-checked, result URLs must be on the server's own origin, and nothing a server returns can do more than become a candidate.
 
 ### Configuring providers
+
+An HTTP estimate can send the same brief and reference audio as generation. Both requests check the current provider, remote and audio-sharing permissions. When permission is missing, a draft still shows feasibility locally and leaves the price unknown. For HTTP providers, only a loopback address such as `localhost`, `127.0.0.1` or `[::1]` can qualify for local execution. Local requests refuse redirects.
 
 SAMPLES › GENERATE › PROVIDERS. Remote providers are off until the musician turns on **allow remote** and enables the provider. Keys are sealed by the agent's key vault (AGENT › KEYS) when it is on. They are opened just before each request, never stored in a project, a commission, a log or a tool result, and stripped from error text (`scrub`).
 

@@ -148,11 +148,18 @@ export class HttpSoundProvider implements SoundProvider {
   private get f(): Fetch { return this.o.fetch ?? ((u, i) => fetch(u, i)); }
   private get base(): string { return this.o.base.replace(/\/$/, ''); }
 
+  private get loopback(): boolean {
+    const host = new URL(this.base).hostname;
+    return host === 'localhost' || host === 'localhost.' || host === '[::1]' || /^127(?:\.\d+){3}$/.test(host);
+  }
+
   private async call(path: string, init: RequestInit = {}): Promise<unknown> {
     const key = await this.o.key();
     let res: Response;
     try {
-      res = await this.f(`${this.base}${path}`, { ...init, headers: { 'content-type': 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}), ...(init.headers ?? {}) } });
+      // A local server cannot forward an authorised local request to another origin by redirecting it.
+      const redirect = this.loopback ? 'error' : 'follow';
+      res = await this.f(`${this.base}${path}`, { ...init, redirect, headers: { 'content-type': 'application/json', ...(key ? { authorization: `Bearer ${key}` } : {}), ...(init.headers ?? {}) } });
     } catch (e) {
       throw new Error(scrub(`${this.name}: could not reach ${this.base} (${e instanceof Error ? e.message : String(e)}; the server must allow this page by CORS)`, key));
     }
@@ -162,7 +169,11 @@ export class HttpSoundProvider implements SoundProvider {
     try { return text ? JSON.parse(text) : null; } catch { throw new Error(`${this.name}: the answer was not JSON`); }
   }
 
-  async capabilities(): Promise<SoundCapabilities> { return parseCapabilities(await this.call('/capabilities')); }
+  async capabilities(): Promise<SoundCapabilities> {
+    const caps = parseCapabilities(await this.call('/capabilities'));
+    // Only the host knows whether sending the request crosses the machine boundary.
+    return this.loopback ? caps : { ...caps, execution: 'remote' };
+  }
 
   /** What is sent: the request without anything the server does not need. Reference audio only when present (authorised). */
   private wire(req: SoundRequest) {

@@ -116,6 +116,22 @@ describe('multimodal sound replies', () => {
 });
 
 describe('sound server HTTP lifecycle', () => {
+  it.each([
+    ['http://localhost:9000', 'local'], ['http://localhost.', 'local'],
+    ['http://127.0.0.2/v1', 'local'], ['http://[::1]:8000', 'local'],
+    ['https://localhost.invalid', 'remote'], ['https://127.0.0.1.invalid', 'remote'],
+  ] as const)('checks the actual destination of a local provider at %s', async (address, execution) => {
+    const f = vi.fn<Fetch>()
+      .mockResolvedValueOnce(Response.json({ execution: 'local' }))
+      .mockResolvedValueOnce(Response.json({ cost: 0 }))
+      .mockResolvedValueOnce(Response.json({ execution: 'remote' }));
+    const provider = new HttpSoundProvider('http', 'Voice', { base: address, key, fetch: f });
+    expect((await provider.capabilities()).execution).toBe(execution);
+    await provider.estimate(request);
+    expect(f.mock.calls[1]![1]?.redirect).toBe(execution === 'local' ? 'error' : 'follow');
+    expect((await provider.capabilities()).execution).toBe('remote');
+  });
+
   it('sends an authorised reference for estimation and cancels using the escaped job ID', async () => {
     const f = vi.fn<Fetch>()
       .mockResolvedValueOnce(Response.json({ cost: 1.5, unit: 'credits', seconds: 3, basis: 'one batch' }))

@@ -18,6 +18,7 @@
  */
 import { durationOf, promptOf, soundsIn, type SoundBrief } from './brief.ts';
 import { DecodeError } from './codec.ts';
+import { estimateRequest, sendRequest } from './dispatch.ts';
 import { decide, type Actor, type Mode, type SoundSettings } from './policy.ts';
 import { feasibility, type Feasibility, type GeneratedAudio, type LicenceInfo, type SoundCapabilities, type SoundEstimate, type SoundProvider, type SoundRequest } from './provider.ts';
 import type { Extra, Validation } from './validate.ts';
@@ -128,7 +129,7 @@ export interface CommissionOptions {
   readonly approved?: boolean;
   /** Commission again even if the same request is running or just finished. */
   readonly force?: boolean;
-  /** Only check, estimate and return the draft: nothing is sent or stored. */
+  /** Check feasibility and estimate if permitted. No job is submitted or stored. */
   readonly draft?: boolean;
   readonly parent?: Commission['parent'];
   readonly depth?: number;
@@ -212,7 +213,6 @@ export class Commissions {
    * awaiting approval, or a duplicate's existing record.
    */
   async commission(brief: SoundBrief, o: CommissionOptions & { promptExtra?: readonly string[] }): Promise<{ commission: Commission; duplicate?: true; draft?: true }> {
-    const s = this.d.settings();
     let providerId = o.provider && o.provider !== 'auto' ? o.provider : null;
     let caps: SoundCapabilities, feas: Feasibility;
     if (!providerId) {
@@ -234,9 +234,8 @@ export class Commissions {
     const id = o.draft ? 'snd_draft' : `snd_${pad(++this.seq).padStart(4, '0')}`;
     const key = `${id}-${fingerprint}-${this.d.now().toString(36)}`;
     const req = this.requestOf(brief, key, { ...(o.refineSeed !== undefined && o.parent ? { refine: { seed: o.refineSeed, instruction: o.parent.instruction, preserve: o.parent.preserve } } : {}), ...(o.conditioning ? { conditioning: o.conditioning } : {}), ...(o.promptExtra ? { promptExtra: o.promptExtra } : {}) });
-    const p = this.provider(providerId);
-    let estimate: SoundEstimate | null = null;
-    try { estimate = p.estimate ? await p.estimate(req) : null; } catch { estimate = null; }
+    const estimate = await estimateRequest({ provider: this.provider(providerId), request: req, caps, settings: this.d.settings() });
+    const s = this.d.settings();
     const decision = decide(s, {
       actor: o.actor, mode: o.draft ? 'assist' : this.d.mode(), provider: providerId, caps, estimate, count: req.count, seconds: req.duration_seconds,
       sendsAudio: !!req.conditioning, spent: this.spent(project), refinementDepth: o.depth ?? 0,
@@ -353,10 +352,13 @@ export class Commissions {
       const retries = caps?.cost === 'free' ? 2 : 0;
       for (let attempt = 0; ; attempt++) {
         try {
-          const job = c.parent && p.refine
-            ? await p.refine({ ...req, parent: { candidate: c.parent.candidate, seed: req.refine?.seed ?? null } }, ac.signal)
-            : await p.submit(req, ac.signal);
-          c.provider_job = job.id;
+          const result = await sendRequest({ provider: p, request: req, settings: this.d.settings(), caps }, ac.signal, c.parent?.candidate);
+          if (!result.job) {
+            this.pending.delete(c.id);
+            this.fail(c, 'permission', result.denied);
+            return;
+          }
+          c.provider_job = result.job.id;
           if (c.estimate?.cost != null) c.committed = { cost: c.estimate.cost, unit: c.estimate.unit };
           this.touch(c);
           break;
