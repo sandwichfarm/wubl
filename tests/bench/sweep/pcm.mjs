@@ -2,6 +2,7 @@
 // NIP-5D route. This benchmark uses a single, local MessageChannel.
 import { build } from 'esbuild';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { chromium } from './lib.mjs';
 
@@ -9,16 +10,20 @@ const [before, after = '.'] = process.argv.slice(2);
 assert.ok(before, 'Supply a baseline worktree');
 // Compare two builds with the same block validator and different base64 codecs.
 const codecOnly = process.env.PCM_CODEC === '1';
+// Before the host validator shipped, the baseline cloned each f32 reply and
+// validated it with every(). Compare current revisions on their actual path.
+const legacy = !existsSync(resolve(before, 'packages/host/src/pcm.ts'));
 const trials = Number(process.env.TRIALS ?? 6);
 assert.ok(Number.isInteger(trials) && trials > 0);
 
 async function bundle(root, name) {
+  const useValidator = !legacy || (name === 'current' && !codecOnly);
   const result = await build({
     stdin: {
       resolveDir:resolve(root), contents:[
         "export { createDeviceCore } from './packages/device/src/core.ts';",
         "export { decodePcm } from './packages/protocol/src/index.ts';",
-        name === 'current' || codecOnly ? "export { checkedBlock } from './packages/host/src/pcm.ts';" : '',
+        useValidator ? "export { checkedBlock } from './packages/host/src/pcm.ts';" : '',
       ].join('\n'),
     },
     format:'iife', globalName:name, platform:'browser', bundle:true, write:false,
@@ -94,7 +99,7 @@ async function measure(page, session, options) {
   assert.ok(Number.isFinite(threadMs) && threadMs > 0);
   assert.equal(result.rendered, options.blocks);
   assert.equal(result.received, options.blocks);
-  assert.equal(result.copies, options.encoding === 'f32' && options.arm === 'baseline' ? options.blocks : 0);
+  assert.equal(result.copies, legacy && options.encoding === 'f32' && options.arm === 'baseline' ? options.blocks : 0);
   return { ...options, ...result, threadMs };
 }
 
@@ -112,7 +117,7 @@ try {
   })) : {};
   for (const [encoding, blocks] of [['f32', 12000], ['i16b64', 1500]]) {
     if (codecOnly && encoding !== 'i16b64') continue;
-    const arms = encoding === 'f32' ? ['baseline','scratch','feature'] : ['baseline','feature'];
+    const arms = legacy && encoding === 'f32' ? ['baseline','scratch','feature'] : ['baseline','feature'];
     for (const arm of arms) await page.evaluate(render, { arm, encoding, blocks:800 });
     for (let trial = 1; trial <= trials; trial++) {
       const first = (trial - 1) % arms.length;

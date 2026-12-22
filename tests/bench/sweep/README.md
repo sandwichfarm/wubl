@@ -4,6 +4,12 @@ Use one checkout's harness for both builds. Run commands serially, keep the same
 
 ## Set up
 
+For the Rust port use [the frozen reference](../../parity/engine.md) at
+`7023da45137667b2fc06129a4b33eb51a95f6f21`. It already includes the callback
+counters. Omit the historical telemetry patch below. Build each checkout from
+its own lockfile with `pnpm desktop:build` or `pnpm build` for browser only.
+Use the harness from the candidate tree for both arms.
+
 On macOS arm64, from a checkout containing these changes, choose a baseline revision and a new worktree. The commands below use the revision for the source measurements in this series. The patch to the baseline instruments the native callback. It leaves Web Audio, device DSP, scheduling and mixer routing unchanged.
 
 ```sh
@@ -97,6 +103,16 @@ node tests/bench/sweep/fifo.mjs "$base"
 ```
 
 Profiling adds overhead. Run it separately. The trace records instrumented CPU time by thread and category, including style, layout, paint and GC. Allocation samples cover the page target only. The bounded trace can truncate under load. Shorten it and repeat if this happens. A missing worker or missing thread timestamp means that CPU measurement is unavailable. The startup probe times the first two seconds of scheduler, message and DSP activity. The planner and envelope comparisons require both checkouts' dependencies and compare output while timing.
+
+The normal sweep also records two different startup intervals. `ready16Ms`
+measures wall time from launching a fresh process with a disposable profile
+to all 16 initial devices streaming and the audio clock advancing. The OS
+file cache may be warm. `playToPlanMs` measures Play to the first playing
+block after the requested workload has settled. Neither measures sound at a
+physical output. The JSONL field `wasmResources` lists the main page's Wasm
+resource timings at readiness. Use the parity checks to establish execution.
+Desktop host hashes cover the packaged relay and verification programs when
+present. The audio helper retains its own hash.
 
 ## Exercise routing, live input and exports
 
@@ -329,6 +345,13 @@ node tests/bench/sweep/fifo.mjs "$base"
 
 The mixer fixture compiles disposable copies of both Rust mixers in release mode. It calls the mixer directly with identical inputs across 0, 8, 32, 64 and 73 active rings. The 48 kHz case uses 128 frames per callback. The 44.1 kHz and 96 kHz cases vary callback lengths to check phase continuity. Every pair must agree on frame counts, callbacks and exact stereo sample hashes. The fixture never opens an audio device. The separate piano-roll benchmark measures selection through forced layout with playback stopped. It checks matching visible note counts on each page.
 
+Planner and FIFO comparisons use the same production entry points as
+`pnpm test:parity`. The unmeasured pass verifies one Wasm plan per block
+or one Wasm FIFO read per distinct block, including re-reads served from
+the cache. The release-era JavaScript checkout still works as either arm.
+The planner reports construction and Play in `setupMs` separately from
+the 1,000-block loop. Include both when comparing the cost of a new song.
+
 The timeline variant mounts 1,024 regions. With playback stopped, it times 32 synthetic tick changes per sample, letting reactive updates flush between ticks. It measures 32 samples after four warmups and checks the final tick, playhead position and region count. The geometry check runs outside the timed interval. The playback workload measures actual editor changes under audio load.
 
 The Groove test checks playing and queued cells and clip progress across 64 tracks. Tracker tests virtualized, multi-lane playback highlights, scrolling, stop and the bottom editor. Record supplies a synthetic clip with microphone access disabled. It compares pixels across cursor, trim, gain, source and geometry changes. Default pixel density is 1. Repeat with `EDITOR_DPR=1.25`, `1.5`, `1.75` and `2` to cover fractional and high densities. A separate resize probe checks whether a fractional edge accumulates color as the playhead moves. Interior pixels have to match at every size. `OUT=path.jsonl` saves the raw batches, artifact digests and evidence from both builds.
@@ -340,7 +363,7 @@ LAYOUT=groove COUNTS=64 TRIALS=3 THROTTLES=1 SECS=10 MODES=lock \
   TARGETS=shell,chromium node tests/bench/sweep/compare.mjs "$a" "$b" test-results/sweep/groove.jsonl
 ```
 
-The PCM test uses a local MessageChannel to isolate sending and validation. It rotates trial order and checks sequence numbers, encoding, block length, signal and the identity of the outgoing buffer. The intermediate `scratch` case uses the new sender with the old validation loop. The real INC route still clones guest messages. Run the song sweep to include that cost.
+The PCM test uses a local MessageChannel to isolate sending and validation. It rotates trial order and checks sequence numbers, encoding, block length, signal and the identity of the outgoing buffer. Each checkout uses its own block validator. For baselines predating the validator, the intermediate `scratch` case uses the new sender with the old validation loop. The real INC route still clones guest messages. Run the song sweep to include that cost.
 
 ### Sink worker and control
 

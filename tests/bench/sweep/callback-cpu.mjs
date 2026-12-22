@@ -2,14 +2,16 @@
 // The original binary, helper sources and production dependency graph stay intact.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { cpSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { copyAudioSource } from './audio-source.mjs';
 
 assert.equal(process.platform,'darwin');
 const [audio, packaged, destination] = process.argv.slice(2).map(p=>resolve(p));
 assert.ok(audio && packaged && destination, 'Supply audio source, packaged app directory and a new output directory');
 const run=(bin,args,env={})=>execFileSync(bin,args,{stdio:'inherit',env:{...process.env,...env}});
-const work=join(destination,'audio');
+mkdirSync(destination);
+const work=copyAudioSource(audio,destination);
 const app=join(destination,'wubl.app');
 function change(path, before, after) {
   const full=join(work,path), source=readFileSync(full,'utf8');
@@ -17,10 +19,6 @@ function change(path, before, after) {
   writeFileSync(full,source.replace(before,after));
 }
 
-mkdirSync(destination);
-mkdirSync(work);
-cpSync(join(audio,'src'),join(work,'src'),{recursive:true});
-for(const f of ['Cargo.toml','Cargo.lock'])copyFileSync(join(audio,f),join(work,f));
 copyFileSync(new URL('./callback-cpu.rs',import.meta.url),join(work,'src/callback_cpu.rs'));
 change('Cargo.toml','[dependencies]','[dependencies]\nlibc = "0.2"');
 change('Cargo.lock',' "crossbeam-queue",\n "midir",',' "crossbeam-queue",\n "libc",\n "midir",');

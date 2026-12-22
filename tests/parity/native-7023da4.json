@@ -1,0 +1,110 @@
+{
+  "revision": "7023da45137667b2fc06129a4b33eb51a95f6f21",
+  "rows": [
+    {
+      "rate": 44100,
+      "tracks": 0,
+      "checksum": "7e62bcee9623b19d",
+      "samples": 180671,
+      "callbacks": 783
+    },
+    {
+      "rate": 44100,
+      "tracks": 8,
+      "checksum": "9006270f28594c92",
+      "samples": 180671,
+      "callbacks": 783
+    },
+    {
+      "rate": 44100,
+      "tracks": 32,
+      "checksum": "9f0c55e202f59114",
+      "samples": 180671,
+      "callbacks": 783
+    },
+    {
+      "rate": 44100,
+      "tracks": 64,
+      "checksum": "9be530876dafae63",
+      "samples": 180671,
+      "callbacks": 783
+    },
+    {
+      "rate": 44100,
+      "tracks": 73,
+      "checksum": "cd9a31bb013c745b",
+      "samples": 180671,
+      "callbacks": 783
+    },
+    {
+      "rate": 48000,
+      "tracks": 0,
+      "checksum": "156ad9514d9a2325",
+      "samples": 196608,
+      "callbacks": 1536
+    },
+    {
+      "rate": 48000,
+      "tracks": 8,
+      "checksum": "c0408be08e9e9244",
+      "samples": 196608,
+      "callbacks": 1536
+    },
+    {
+      "rate": 48000,
+      "tracks": 32,
+      "checksum": "880f498fb97b75f0",
+      "samples": 196608,
+      "callbacks": 1536
+    },
+    {
+      "rate": 48000,
+      "tracks": 64,
+      "checksum": "152c2fdca4bb2a78",
+      "samples": 196608,
+      "callbacks": 1536
+    },
+    {
+      "rate": 48000,
+      "tracks": 73,
+      "checksum": "fc4832a888bb6c5f",
+      "samples": 196608,
+      "callbacks": 1536
+    },
+    {
+      "rate": 96000,
+      "tracks": 0,
+      "checksum": "98faac188a089c5d",
+      "samples": 393719,
+      "callbacks": 1707
+    },
+    {
+      "rate": 96000,
+      "tracks": 8,
+      "checksum": "eb72c160023c7eb9",
+      "samples": 393719,
+      "callbacks": 1707
+    },
+    {
+      "rate": 96000,
+      "tracks": 32,
+      "checksum": "b21ec19de8f7c7e0",
+      "samples": 393719,
+      "callbacks": 1707
+    },
+    {
+      "rate": 96000,
+      "tracks": 64,
+      "checksum": "94b87041618676a5",
+      "samples": 393719,
+      "callbacks": 1707
+    },
+    {
+      "rate": 96000,
+      "tracks": 73,
+      "checksum": "a03fd12d51d03eb2",
+      "samples": 393719,
+      "callbacks": 1707
+    }
+  ]
+}

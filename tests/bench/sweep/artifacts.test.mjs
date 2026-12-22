@@ -41,3 +41,22 @@ test('a replaced worker, bridge or mixer invalidates even a matching studio entr
   writeFileSync(runtime,changed);
   assert.throws(() => verifyArtifacts(row,web,root),/changed during playback/);
 });
+
+test('all packaged Rust programs contribute to the host or mixer fingerprint', t => {
+  const root = mkdtempSync(join(tmpdir(), 'wubl-native-'));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const res = join(root, process.platform === 'darwin' ? 'wubl.app/Contents/Resources' : 'resources');
+  const app = join(res, 'app');
+  mkdirSync(app, { recursive: true });
+  const legacy = artifacts(root, root);
+  for (const [bridge, name] of [['relay.cjs', 'wubl-relay'], ['verification.cjs', 'wubl-verify']]) {
+    writeFileSync(join(app, bridge), 'bridge');
+    assert.throws(() => artifacts(root, root), /Missing packaged helper/);
+    const binary = join(res, process.platform === 'win32' ? name + '.exe' : name);
+    writeFileSync(binary, 'native');
+    const before = artifacts(root, root);
+    assert.notEqual(before.desktopHostHash, legacy.desktopHostHash);
+    writeFileSync(binary, 'replaced');
+    assert.throws(() => verifyArtifacts(before, root, root), /desktopHostHash/);
+  }
+});

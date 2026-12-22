@@ -262,10 +262,20 @@ async function buildReady(page, built, N) {
   } catch (e) { return String(e).slice(0, 500); }
 }
 
+// Read the page's resource timings once, before building the test song.
+// Browser integration tests separately prove which exports actually ran.
+function openedStudio() {
+  window.__wubl.setMaster(-40);
+  return performance.getEntriesByType('resource')
+    .filter(r => /\.wasm(?:[?#]|$)/.test(r.name))
+    .map(r => ({ path: new URL(r.name).pathname, bytes: r.decodedBodySize, ms: r.duration }));
+}
+
 for (const N of Ns) for (const mode of modes) {
   const identity = { experiment, startupProfile: process.env.STARTUP === '1', arm: process.env.ARM ?? 'local', trial: Number(process.env.TRIAL ?? 0), N, mode, throttle, throttleScope, trackLimit, layout, secs, ...buildIds,
     at: new Date().toISOString(), channel: process.env.TARGET === 'desktop' ? 'electron-native' : process.env.CHANNEL ?? 'headless-shell' };
   let run;
+  const launchAt = performance.now();
   try {
     if (!buildHash) throw Error('A built studio DIST is required');
     if (process.env.TARGET === 'desktop' && (!helperHash || nativeBuildHash !== buildHash)) {
@@ -281,7 +291,8 @@ for (const N of Ns) for (const mode of modes) {
   identity.driver = run.info?.driver ?? 'muted-web';
   try {
     await ready(page, 16);
-    await page.evaluate(() => { window.__wubl.setMaster(-40); });
+    identity.ready16Ms = performance.now() - launchAt;
+    identity.wasmResources = await page.evaluate(openedStudio);
     const built = await deadline(paired ? reference(page, N) : build(page, N), timeout, 'Build');
     identity.layoutHash = await layoutHash(page);
     const readyErr = await buildReady(page, built, N);

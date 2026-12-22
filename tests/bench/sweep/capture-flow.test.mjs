@@ -1,12 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile} from 'node:fs/promises';
-import {transform} from 'esbuild';
+import {fileURLToPath} from 'node:url';
+import {loadEngine} from '../../parity/load-engine.mjs';
 import {installCaptureFlow,validCaptureFlow,installInputSteps,validInputSteps} from './capture-flow.mjs';
 
-const source=new URL('../../../packages/engine/src/sidechain.ts',import.meta.url);
-const {code}=await transform(await readFile(source,'utf8'),{loader:'ts',format:'esm'});
-const {LiveFifo}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+const {LiveFifo}=await loadEngine(fileURLToPath(new URL('../../..',import.meta.url)));
 
 function start(t,native=false) {
   const liveFifo=new LiveFifo(4*512,16*512);
