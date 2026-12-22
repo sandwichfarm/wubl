@@ -38,12 +38,17 @@ function refuseRender(): never {
 /** Even a simple project edit can send a parameter or a panic straight to the scheduler. */
 function draftStudio(store: Store) {
   const values = new Map<PropertyKey, unknown>();
-  values.set('scheduler', new Scheduler(store.project, SAMPLE_RATE, BLOCK));
+  // Diagnostics need no playback plan. Capture the score now so a later
+  // scheduler request still sees this draft's starting revision.
+  const initial = store.project;
   values.set('resume', async () => {});
   values.set('enableLive', async () => true);
   for (const key of ['renderBuffers', 'exportWav', 'exportStems']) values.set(key, refuseRender);
   return new Proxy(store.studio, {
-    get: (target, key) => values.has(key) ? values.get(key) : Reflect.get(target, key),
+    get(target, key) {
+      if (key === 'scheduler' && !values.has(key)) values.set(key, new Scheduler(initial, SAMPLE_RATE, BLOCK));
+      return values.has(key) ? values.get(key) : Reflect.get(target, key);
+    },
     set(_target, key, value) { values.set(key, value); return true; },
   });
 }

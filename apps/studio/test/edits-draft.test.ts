@@ -9,6 +9,19 @@ function operation(name: string, run: AgentTool['run']): AgentTool {
 }
 
 describe('draft isolation', () => {
+  it('initializes playback from the draft even when the live project changed before first use', () => {
+    const s = song(), initial = s.project;
+    const run = dryRunner(s);
+    s.edit(p => ({ ...p, bpm: p.bpm + 1 }));
+    expect(s.project).not.toBe(initial);
+    run(operation('clip', draft => {
+      const scheduler = draft.studio.scheduler;
+      expect(scheduler.project).toBe(initial);
+      expect(scheduler).not.toBe(s.studio.scheduler);
+      expect(draft.studio.scheduler).toBe(scheduler);
+    }), {});
+  });
+
   it('uses its own scheduler, selection, local flash and edit head', async () => {
     const s = song(), initial = s.project;
     const run = dryRunner(s);
