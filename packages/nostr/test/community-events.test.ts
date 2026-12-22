@@ -39,6 +39,20 @@ it('keeps explicit preset bindings unique for both bundled and published modules
   expect(adaptPreset(binding(manifest), preset.params, params)).toEqual({ changed: false, values: { depth: 0.4 }, ignored: [] });
 });
 
+it('orders parameter IDs by code unit and allows a sort to compare a tuple with itself', () => {
+  // Engines choose their own comparison sequence. A comparator must be reflexive
+  // even when a native sort never compares equal IDs in this particular input.
+  class CheckedList<T> extends Array<T> {
+    override sort(compare?: (a: T, b: T) => number) {
+      if (compare) for (const entry of this) expect(compare(entry, entry)).toBe(0);
+      return super.sort(compare);
+    }
+  }
+  const params = new CheckedList({ id: 'z', min: 0, max: 1 }, { id: 'Ω', min: -1, max: 2 }, { id: 'Z', min: 0, max: 3 });
+  const canonical = [['Z', 0, 3, '', 0], ['z', 0, 1, '', 0], ['Ω', -1, 2, '', 0]];
+  expect(interfaceHash(params)).toBe(hash(JSON.stringify(canonical)));
+});
+
 it('preserves release time, contributor and split semantics on signed items and their public hints', () => {
   const publication = item(alice.pk, {
     type: 'sample', subtype: 'one-shot', title: 'Snare', d: 'snare', expiration: now + 3600,
@@ -90,4 +104,23 @@ it('accepts only Blossom origins on an encrypted song reference and drops incomp
   expect(readUnlisted(event).servers).toEqual(['https://files.example']);
   event.tags.push(['title', 'Leaked title']);
   expect(() => readUnlisted(event)).toThrow('Not an unlisted song');
+});
+
+it('never promotes a substituted HTTPS directory to a private song’s Blossom server list', () => {
+  const root = hash('private song');
+  const event = unsigned(alice.pk, kinds.song, [
+    ['d', 'd'.repeat(32)], treeTag({ root, encrypted: true }), ['alt', 'Private link'], ['server', 'https://files.example/'],
+  ]);
+  // The unsigned reader also accepts caller-owned tags. Model a mutable locator
+  // that changes when its version is read, between tree and server discovery.
+  const via = event.tags[1]!;
+  const version = via[3]!;
+  Object.defineProperty(via, 3, {
+    get() {
+      via[1] = 'https';
+      via[2] = 'https://other.example/';
+      return version;
+    },
+  });
+  expect(readUnlisted(event)).toMatchObject({ tree: { root, encrypted: true }, servers: ['https://files.example'] });
 });

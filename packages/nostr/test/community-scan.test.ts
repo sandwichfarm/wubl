@@ -1,10 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { concat, firstValueFrom, lastValueFrom, of, Subject, throwError, toArray } from 'rxjs';
+import { concat, EMPTY, firstValueFrom, lastValueFrom, NEVER, of, Subject, take, throwError, toArray } from 'rxjs';
 import { Catalog, follows, kinds, NostrClient, parseEvent, relayList, report, validateSettings } from '../src/index.ts';
-import { discover, type Coverage } from '../src/discovery.ts';
+import { discover, type Coverage, type FeedChange } from '../src/discovery.ts';
 import { migrationFeed } from '../src/migration-feed.ts';
 import * as network from '../src/network.ts';
 import * as routing from '../src/routing.ts';
+import * as scan from '../src/scan.ts';
 import { plans, relayJobs, Requests, type Session } from '../src/scan.ts';
 import { alice, bob, carol, dan, fakeRelay, hub, inbox, now, remote } from './fixtures.ts';
 
@@ -71,6 +72,81 @@ it('keeps waiting when a new directory snapshot needs no additional relay jobs',
   expect(feed.closed).toBe(false);
   stream.complete();
   expect(feed.closed).toBe(true);
+});
+
+it('stops reranking cached rows when the subscriber leaves during a contact-list update', () => {
+  vi.useFakeTimers();
+  const directory = new Subject<unknown>();
+  const relay = fakeRelay();
+  relay.io.read = (_, filters) => filters.some(f => f.kinds?.includes(kinds.follows)) ? directory : NEVER;
+  const active = session(relay.io);
+  active.catalog.ingest(bob.sample('first'));
+  active.catalog.ingest(carol.sample('second'));
+  const stream = vi.spyOn(active.catalog, 'stream');
+  const changes: FeedChange[] = [];
+  const feed = discover(active, { filters: [{ kinds: [kinds.sample] }] }).pipe(take(3))
+    .subscribe(change => changes.push(change));
+  directory.next(alice.sign(follows(alice.pk, [bob.pk, carol.pk])));
+  vi.advanceTimersByTime(8);
+  expect(changes).toMatchObject([
+    { type: 'insert', row: { trust: 0 } }, { type: 'insert', row: { trust: 0 } },
+    { type: 'update', row: { trust: 0.8, slot: 0 } },
+  ]);
+  expect(stream).toHaveBeenCalledTimes(1);
+  expect(feed.closed).toBe(true);
+  expect(directory.observed).toBe(false);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('drops superseded relay jobs even when the directory changes while a slot opens', () => {
+  const directory = new Subject<routing.ReadPlan>();
+  vi.spyOn(scan, 'plans').mockReturnValue(directory);
+  const filters = [{ kinds: [kinds.sample] }];
+  const empty: routing.ReadPlan = {
+    filters, base: [], routes: new Map(), people: [], scoped: [], trust: () => 0, includes: () => true,
+  };
+  const first = new Subject<unknown>(), second = new Subject<unknown>();
+  const calls: string[] = [];
+  const relay = fakeRelay();
+  relay.io.read = url => {
+    calls.push(url);
+    if (url === remote) return first;
+    if (url === inbox) return second;
+    if (url === hub) directory.next(empty);
+    return EMPTY;
+  };
+  const active = session(relay.io);
+  active.settings = validateSettings({ relays: [], lookupRelays: [], maxRelays: 2 });
+  const coverage: Coverage[] = [];
+  const feed = discover(active, { filters }, { coverage: row => coverage.push(row) }).subscribe();
+  directory.next({
+    ...empty, people: [{ pubkey: bob.pk, relays: [remote] }, { pubkey: carol.pk, relays: [inbox] }],
+    scoped: [{ ...filters[0], authors: [bob.pk, carol.pk] }],
+  });
+  const queued = { ...empty, routes: new Map([[hub, filters], ['wss://retired.example/', filters]]) };
+  directory.next(queued);
+  directory.next(queued);
+  expect(new Set(calls)).toEqual(new Set([remote, inbox]));
+  first.complete();
+  second.complete();
+  directory.complete();
+  expect(calls.slice(2)).toEqual([hub]);
+  expect(coverage.at(-1)).toEqual({ people: 0, reached: 0, relays: 3, answered: 2, done: true });
+  expect(feed.closed).toBe(true);
+});
+
+it('reports zero coverage and terminates before relay selection on an incomplete directory snapshot', async () => {
+  // Simulate a planner that emitted its filters but omitted the author list.
+  const incomplete = {
+    filters: [], routes: new Map(), base: [], scoped: [], trust: () => 0, includes: () => true,
+  } satisfies Omit<routing.ReadPlan, 'people'>;
+  vi.spyOn(scan, 'plans').mockReturnValue(of(incomplete));
+  const relay = fakeRelay();
+  const coverage: Coverage[] = [];
+  const feed = discover(session(relay.io), { filters: [{}] }, { coverage: row => coverage.push(row) });
+  await expect(lastValueFrom(feed)).rejects.toBeInstanceOf(Error);
+  expect(coverage).toEqual([{ people: 0, reached: 0, relays: 0, answered: 0, done: false }]);
+  expect(relay.reads).toEqual([]);
 });
 
 it('propagates migration callback errors without admitting the legacy source', async () => {

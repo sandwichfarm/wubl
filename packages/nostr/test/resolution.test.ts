@@ -6,7 +6,7 @@ import { file, type FileRef, type Locator } from '../src/files.ts';
 import { item } from '../src/items.ts';
 import { parseEvent } from '../src/parse.ts';
 import { availability, blossomServers, track } from '../src/releases.ts';
-import { httpBytes, planFiles, rawCid, resolveFiles, type FileLocation, type FileResult } from '../src/resolution.ts';
+import { httpBytes, planFiles, rawCid, resolveFiles, type ByteProvider, type FileLocation, type FileResult } from '../src/resolution.ts';
 import { hash, releaseId, utf8, type UnsignedEvent } from '../src/wire.ts';
 
 const keys = Array.from({ length: 4 }, () => generateSecretKey());
@@ -214,6 +214,30 @@ describe('cold per-file resolution', () => {
     expect(signals.every(s => s.aborted)).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it('ignores late progress from a retired provider while its replacement is stalled', async () => {
+    vi.useFakeTimers();
+    const target = read(pack([kick], [server('first'), server('next')]));
+    const signals: AbortSignal[] = [];
+    let late: (() => void) | undefined;
+    const blossom: ByteProvider = (_, signal, _policy, progress) => {
+      signals.push(signal);
+      if (signals.length > 1) return pending();
+      late = progress;
+      return new Promise<undefined>(resolve => setTimeout(resolve, 20));
+    };
+    const results: FileResult[] = [];
+    const sub = resolveFiles(target, { settings: { timeoutMs: 100 }, stallMs: 100, providers: { blossom } })
+      .subscribe(value => results.push(value));
+    await vi.advanceTimersByTimeAsync(40);
+    expect(signals.map(s => s.aborted)).toEqual([true, false]);
+    late!();
+    // The global silence timeout still starts at 0. The second provider's own deadline is at 120.
+    await vi.advanceTimersByTimeAsync(60);
+    expect(results).toMatchObject([{ status: 'missing', reason: 'timeout' }]);
+    expect(sub.closed && signals[1]!.aborted).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });
 
 describe('slow and stalled transfers', () => {
@@ -327,6 +351,25 @@ describe('opt-in bounded HTTP and Blossom reader', () => {
       expect(await httpBytes(hint, signal, policy)).toBeUndefined();
       expect(response.body?.locked).toBeFalsy();
     }
+  });
+
+  it('returns only received manifest bytes and ignores empty chunks for progress', async () => {
+    const bytes = utf8('x');
+    const response = new Response(new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array());
+        controller.enqueue(bytes);
+        controller.close();
+      },
+    }));
+    vi.stubGlobal('fetch', async () => response);
+    const progress = vi.fn();
+    const manifest = { ...location, size: policy.maxBytes };
+    const result = await httpBytes(manifest, new AbortController().signal, { ...policy, atMost: true }, progress);
+    expect(result).toEqual(bytes);
+    expect(result?.buffer.byteLength).toBe(bytes.length);
+    expect(progress).toHaveBeenCalledTimes(2); // Headers and one non-empty chunk.
+    expect(response.body?.locked).toBe(false);
   });
 
   it('cancels a pending body read and releases its lock even when the stream refuses cancellation', async () => {
