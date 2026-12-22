@@ -402,6 +402,18 @@ mod mac {
         }
 
         #[test]
+        fn a_uid_without_room_for_its_terminator_is_released_and_never_truncated() {
+            const UID: [u8; 513] = {
+                let mut bytes = [b'x'; 513];
+                bytes[512] = 0;
+                bytes
+            };
+            device(CStr::from_bytes_with_nul(&UID).unwrap());
+            assert_eq!(text(8, code(b"uid ")), None);
+            HAL.with_borrow(|s| assert_eq!(s.releases, 1));
+        }
+
+        #[test]
         fn system_level_uses_master_first_then_per_channel_maximum_and_mute() {
             device(c"studio");
             assert_eq!(level("studio").muted, None);
