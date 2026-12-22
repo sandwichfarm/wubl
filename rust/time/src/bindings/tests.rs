@@ -1,6 +1,60 @@
 use super::*;
 
 #[test]
+fn frozen_spans_cover_carry_seek_loop_and_silent_preroll() {
+    let mut timeline = TempoTimeline::new(&[2.0, 120.0, 0.0, 4.0, 60.0, 0.0], 120.0);
+    let start = 4_294_967_296.0;
+    let anchors = [
+        start - 10.0,
+        0.0,
+        start + 5.0,
+        4.0,
+        start + 5.0,
+        6.0,
+        start + 9.0,
+        -1.0,
+    ];
+    assert_eq!(
+        timeline.frozen_spans(120.0, 48_000.0, start, 40.0, &anchors),
+        [20.0, 0.0, 10.0, 400.0, 10.0, 8.0, 0.0, 68.0, 12.0],
+    );
+    assert!(
+        timeline
+            .frozen_spans(120.0, 48_000.0, start, 17.0, &anchors[6..])
+            .is_empty()
+    );
+    let anchor = [start, 1.0];
+    for (base, rate, source) in [
+        (120.0, 48_000.0, 50.0),
+        (120.0, 96_000.0, 100.0),
+        (60.0, 96_000.0, 200.0),
+    ] {
+        assert_eq!(
+            timeline.frozen_spans(base, rate, start, 9.0, &anchor),
+            [source, 0.0, 18.0]
+        );
+    }
+}
+
+#[test]
+fn indexed_seek_matches_linear_integration_including_duplicate_and_equal_steps() {
+    let mut timeline = TempoTimeline::new(
+        &[
+            0.0, 113.0, 0.0, 15.0, 113.0, 0.0, 45.0, 88.0, 0.0, 45.0, 120.0, 0.0, 240.0, 210.0,
+            120_000.0,
+        ],
+        113.0,
+    );
+    for tick in (0..124_000).step_by(37).chain([15, 45, 240, 120_240]) {
+        let frame = timeline.frame(113.0, tick as f64, 44_100.0, 0.0);
+        assert_eq!(
+            timeline.frozen_spans(113.0, 44_100.0, 0.0, 1.0, &[0.0, tick as f64]),
+            [frame * 2.0, 0.0, 2.0]
+        );
+    }
+}
+
+#[test]
 fn anchors_and_tempo_steps_use_full_precision() {
     let frame = frame_at(100.0, 4_294_967_296.0, 120.0, 101.0, 48_000.0);
     assert_eq!(frame, 4_294_967_321.0);

@@ -138,6 +138,27 @@ describe('startup dispatch', () => {
     } finally { timer.mockRestore(); }
   });
 
+  it('lets a newer clock replace a queued refill and expires exactly at 250 ms', async () => {
+    const timer = vi.spyOn(performance, 'now').mockReturnValue(10);
+    try {
+      const { start, song, load, pump } = fixture();
+      start.clock(0, 4 * block);
+      load.delivered(0);
+      timer.mockReturnValue(259.99);
+      start.clock(block, 6 * block, 2 * block);
+      await Promise.resolve();
+      expect(song.frontier).toBe(3 * block);
+      expect(pump).toHaveBeenCalledTimes(2);
+      expect(pump).toHaveBeenLastCalledWith(block, 3 * block, 2 * block);
+      load.delivered(block);
+      timer.mockReturnValue(260);
+      await Promise.resolve();
+      expect(song.frontier).toBe(3 * block);
+      start.clock(block, 6 * block);
+      expect(song.frontier).toBe(6 * block);
+    } finally { timer.mockRestore(); }
+  });
+
   it('keeps stopped tails rendering and starts a fresh window when play resumes', () => {
     const { start, song } = fixture();
     song.playing = false;

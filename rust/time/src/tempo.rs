@@ -74,6 +74,19 @@ pub fn next_tempo_step(steps: &[TempoStep], song_tick: f64) -> f64 {
     steps.get(i).map_or(f64::INFINITY, |p| p.tick)
 }
 
+/// Only a tempo change starts a fresh rounding interval.
+pub(crate) fn advance(segment: &mut TempoSegment, step: &TempoStep, rate: f64) -> bool {
+    if step.bpm == segment.bpm {
+        return false;
+    }
+    *segment = TempoSegment {
+        tick0: step.tick,
+        frame0: frame_at(*segment, step.tick, rate),
+        bpm: step.bpm,
+    };
+    true
+}
+
 /// Preserve the scheduler's exact rounding at tempo boundaries for exports.
 /// Equal-tempo steps must not introduce another rounding point.
 pub fn song_frame(
@@ -92,13 +105,7 @@ pub fn song_frame(
         if step.tick >= end_tick {
             break;
         }
-        if step.bpm != segment.bpm {
-            segment = TempoSegment {
-                tick0: step.tick,
-                frame0: frame_at(segment, step.tick, sample_rate),
-                bpm: step.bpm,
-            };
-        }
+        advance(&mut segment, step, sample_rate);
     }
     frame_at(segment, end_tick, sample_rate)
 }

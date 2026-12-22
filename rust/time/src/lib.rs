@@ -4,12 +4,16 @@
 
 #[cfg(all(feature = "bindings", any(target_arch = "wasm32", test)))]
 mod bindings;
+mod horizon;
 mod meter;
+mod pacing;
 mod tempo;
 
+pub use horizon::{AdaptiveHorizon, RenderLead};
 pub use meter::{
     MeterMap, MeterPoint, meter_bar, meter_beat, meter_groups, normalize_meter, valid_meter,
 };
+pub use pacing::StartupWindow;
 pub use tempo::{
     MAX_BPM, MIN_BPM, TempoPoint, TempoStep, compile_tempo, next_tempo_step, song_frame, tempo_at,
 };

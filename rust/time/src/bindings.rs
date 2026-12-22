@@ -2,6 +2,9 @@
 //! Playback in the planner uses the Rust types directly.
 use crate::{MeterMap, MeterPoint, TempoPoint, TempoSegment, TempoStep};
 
+mod frozen;
+use frozen::FrozenIndex;
+
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 
@@ -21,7 +24,10 @@ pub fn tick_at(tick0: f64, frame0: f64, bpm: f64, frame: f64, rate: f64) -> f64 
 }
 
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
-pub struct TempoTimeline(Vec<TempoStep>);
+pub struct TempoTimeline {
+    steps: Vec<TempoStep>,
+    frozen: Option<FrozenIndex>,
+}
 
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
 impl TempoTimeline {
@@ -37,31 +43,51 @@ impl TempoTimeline {
                 ramp: Some(ramp),
             })
             .collect();
-        Self(crate::compile_tempo(&points, base))
+        Self {
+            steps: crate::compile_tempo(&points, base),
+            frozen: None,
+        }
     }
 
     /// The public API also accepts caller-supplied steps, including duplicate ticks.
     pub fn from_steps(pairs: &[f64]) -> Self {
-        Self(
-            pairs
+        Self {
+            steps: pairs
                 .as_chunks::<2>()
                 .0
                 .iter()
                 .map(|&[tick, bpm]| TempoStep { tick, bpm })
                 .collect(),
-        )
+            frozen: None,
+        }
     }
 
     pub fn steps(&self) -> Vec<f64> {
-        self.0.iter().flat_map(|p| [p.tick, p.bpm]).collect()
+        self.steps.iter().flat_map(|p| [p.tick, p.bpm]).collect()
     }
 
     pub fn after(&self, tick: f64) -> usize {
-        crate::tempo::step_after(&self.0, tick)
+        crate::tempo::step_after(&self.steps, tick)
     }
 
     pub fn frame(&self, base: f64, end: f64, rate: f64, frame0: f64) -> f64 {
-        crate::song_frame(&self.0, base, end, rate, frame0)
+        crate::song_frame(&self.steps, base, end, rate, frame0)
+    }
+
+    /// One block's interleaved sample offsets, shared across every frozen track.
+    pub fn frozen_spans(
+        &mut self,
+        base: f64,
+        rate: f64,
+        t0: f64,
+        frames: f64,
+        pairs: &[f64],
+    ) -> Vec<f64> {
+        let index = match &mut self.frozen {
+            Some(index) if index.base() == base && index.rate == rate => index,
+            slot => slot.insert(FrozenIndex::new(&self.steps, base, rate)),
+        };
+        index.spans(t0, frames, pairs.as_chunks::<2>().0)
     }
 }
 
