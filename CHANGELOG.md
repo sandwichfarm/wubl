@@ -2,6 +2,13 @@
 
 One version for the whole of wubl: the studio, the desktop app and the packages on JSR (`@wubl/*`) and npm (`@wubl.one/*`). Each package also keeps its own CHANGELOG.md.
 
+## 0.31.0
+
+### Minor Changes
+
+- [#192](https://github.com/sandwichfarm/wubl/pull/192) [`2fcd5e9`](https://github.com/sandwichfarm/wubl/commit/2fcd5e91c7232641e53af68c6e76b1a69a913a3e) Thanks [@dskvr](https://github.com/dskvr)! - FEED: what the people you follow (or their follows, or everyone) publish and say about wubl songs, mixes, releases, stems, modules, presets, samples, clips and packs, newest first. A song and its mix are one card that plays the mix, with its timed comments on the waveform; react, comment at the playhead and zap from the card. Zaps go to the author's lightning address as an invoice; the zap request is never sent to a relay. A kind 0 profile now reads its `lud16` and `lud06` lightning addresses, and `isPrivateHost` is exported.
+- [#191](https://github.com/sandwichfarm/wubl/pull/191) [`181155f`](https://github.com/sandwichfarm/wubl/commit/181155f9529db65ea4e11285398a7fc534160d28) Thanks [@dskvr](https://github.com/dskvr)! - PROFILE: a page for you and for anyone else, with their profile, latest note and article, and their projects, plus FOLLOW / UNFOLLOW. `NostrClient.authored()` reads one author's events of any kind straight from relays, checked but never put in the catalogue.
+
 ## 0.30.0
 
 ### Minor Changes
