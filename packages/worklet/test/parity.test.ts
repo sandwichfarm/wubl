@@ -116,6 +116,15 @@ it('keeps independent clock and listen boundaries for a nonzero starting frame',
   expect(listened.map(event => event.frame)).toEqual(Array.from({ length: 15 }, (_, i) => (i + 1) * BLOCK));
 });
 
+it('cancels the listening window for a negative track without selecting the master', async () => {
+  const { send, render, pcm, replies } = await setup();
+  pcm(0, 0.125);
+  send({ t: 'listen', track: null, id: 1, frame: 0, blocks: 1 });
+  send({ t: 'listen', track: -1, id: 2, frame: 0, blocks: 1 });
+  expect(render(0, BLOCK)[0][0]).toBe(0.125);
+  expect(replies.filter(event => event.t === 'listen')).toEqual([]);
+});
+
 it('isolates every module instance and keeps the existing last ring audible', async () => {
   const a = await setup(), b = await setup();
   const t = RINGS - 1;

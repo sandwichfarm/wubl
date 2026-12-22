@@ -28,6 +28,13 @@ function copyMask(dst: Uint8Array, src?: ArrayLike<number>) {
   else for (let i = 0; i < dst.length; i++) dst[i] = src[i] ? 1 : 0;
 }
 
+// Only an explicit null addresses the master. An invalid track number must
+// cancel the request even if it happens to equal the private ABI sentinel.
+function listenTarget(track: number | null) {
+  if (track === null) return -1;
+  return track >= 0 ? track : NaN;
+}
+
 class Mixer extends AudioWorkletProcessor {
   private readonly memory: Memory;
 
@@ -50,7 +57,7 @@ class Mixer extends AudioWorkletProcessor {
       case 'mixerPort': this.attachMixerPort(m.port); break;
       case 'listen':
         request[0] = m.id;
-        request[1] = m.track ?? -1;
+        request[1] = listenTarget(m.track);
         request[2] = m.frame;
         request[3] = m.blocks;
         request[4] = m.tailFrames ?? block;

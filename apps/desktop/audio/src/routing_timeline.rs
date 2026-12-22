@@ -108,3 +108,38 @@ fn timeline_is_bounded_coalesces_same_frames_and_reuses_consumed_slots() {
     assert_eq!(consumed, [(0, 0), (1, 99), (2, 2)]);
     assert!(timeline.publish(SLOTS as u64, [SLOTS as u64]));
 }
+
+#[test]
+fn an_interrupted_edit_is_never_observed_as_a_committed_revision() {
+    let update = Update::<1>::new();
+    update.revision.store(1, SeqCst);
+    assert_eq!(update.pending(), None);
+    update.at.store(512, SeqCst);
+    update.revision.store(2, SeqCst);
+    assert_eq!(update.pending(), Some((512, 2)));
+}
+
+#[test]
+fn a_newer_revision_or_flush_during_consumption_invalidates_the_snapshot() {
+    let timeline = RoutingTimeline::<1>::new();
+    for clear in [false, true] {
+        assert!(timeline.publish(0, [0]));
+        assert!(timeline.publish(512, [1]));
+        let mut applied = Vec::new();
+        timeline.consume(512, |at, values| {
+            applied.push((at, values[0]));
+            if clear {
+                timeline.clear();
+            } else {
+                assert!(timeline.publish(512, [2]));
+            }
+        });
+        assert_eq!(applied, [(0, 0)]);
+        timeline.consume(512, |at, values| applied.push((at, values[0])));
+        if clear {
+            assert_eq!(applied, [(0, 0)]);
+        } else {
+            assert_eq!(applied, [(0, 0), (512, 2)]);
+        }
+    }
+}

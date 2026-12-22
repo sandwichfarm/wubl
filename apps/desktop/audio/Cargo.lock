@@ -1164,7 +1164,12 @@ dependencies = [
  "midir",
  "serde",
  "serde_json",
+ "wubl-mixer",
 ]
+
+[[package]]
+name = "wubl-mixer"
+version = "0.1.0"
 
 [[package]]
 name = "zmij"

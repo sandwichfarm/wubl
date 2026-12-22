@@ -1,13 +1,14 @@
 //! The sound devices: which there are, the output the mixer plays to (and keeps playing to when devices come, go or
 //! change format) and the input.
+#[cfg(not(test))]
+use crate::send_json;
 use crate::{
     mixer::{Mixer, Pipes, B, RATE},
-    send_json, system,
+    system,
 };
-use cpal::{
-    traits::{DeviceTrait, HostTrait, StreamTrait},
-    Device, Error, ErrorKind, InterfaceType, SampleFormat, Stream, StreamConfig,
-};
+#[cfg(not(test))]
+use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+use cpal::{Device, Error, ErrorKind, InterfaceType, SampleFormat, Stream, StreamConfig};
 use serde::Serialize;
 use std::{
     sync::{
@@ -17,6 +18,19 @@ use std::{
     },
     time::{Duration, Instant},
 };
+
+// Keep the real sample types, stream callbacks and recovery loops in tests.
+// Only external devices and the process's stdout are replaced.
+#[cfg(test)]
+mod stream_tests;
+#[cfg(test)]
+mod virtual_host;
+#[cfg(test)]
+mod virtual_midi;
+#[cfg(test)]
+use virtual_host::{self as cpal, record as send_json};
+mod midi_monitor;
+pub use midi_monitor::midi;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -374,10 +388,7 @@ pub fn output(p: Arc<Pipes>, mut want: Option<String>, test: bool, requests: Rec
                 POLL
             } else {
                 // No device: the same render path, paced by this thread.
-                mixer
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .render(&mut silent, 2, RATE, 0);
+                render_silently(&mixer, &mut silent);
                 let done = (p.frame.load(Relaxed) - first) as f64 / RATE as f64;
                 (began + Duration::from_secs_f64(done)).saturating_duration_since(Instant::now())
             };
@@ -437,6 +448,13 @@ pub fn output(p: Arc<Pipes>, mut want: Option<String>, test: bool, requests: Rec
             }
         }
     }
+}
+
+fn render_silently(mixer: &Mutex<Mixer>, silent: &mut [f32]) {
+    mixer
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .render(silent, 2, RATE, 0);
 }
 
 /// An open input, and whether it is still good.
@@ -591,95 +609,11 @@ fn push_port(name: &str) -> bool {
     false
 }
 
-pub fn midi(pipes: Arc<Pipes>, mut reserved: bool, requests: Receiver<bool>) {
-    use midir::{MidiInput, MidiInputConnection, MidiInputPort};
-    std::thread::spawn(move || {
-        let input = MidiInput::new("wubl").ok();
-        let mut open: Vec<(MidiInputPort, String, MidiInputConnection<[bool; 128]>)> = Vec::new();
-        let mut reported = None;
-        let mut requested = false;
-        loop {
-            let mut ports = Vec::new();
-            if let Some(input) = &input {
-                #[cfg(target_os = "macos")]
-                system::poll_midi();
-                for port in input.ports() {
-                    let Ok(name) = input.port_name(&port) else {
-                        continue;
-                    };
-                    if !reserved || !push_port(&name) {
-                        ports.push((port, name));
-                    }
-                }
-            }
-            // Keep unrelated ports and their clocks open during a handoff. End any held notes
-            // on a released or unplugged port, as their note-offs will no longer reach us.
-            for (_, _, connection) in
-                open.extract_if(.., |(p, n, _)| !ports.iter().any(|(q, m)| p == q && n == m))
-            {
-                let (_, held) = connection.close();
-                let now = pipes.frame.load(Relaxed);
-                for (note, down) in held.into_iter().enumerate() {
-                    if down && pipes.midi.push((now, note as u8, 0)).is_err() {
-                        pipes.dropped.fetch_add(1, Relaxed);
-                    }
-                }
-            }
-            for (port, name) in ports {
-                if open.iter().any(|(p, _, _)| p == &port) {
-                    continue;
-                }
-                let Ok(conn) = MidiInput::new("wubl") else {
-                    continue;
-                };
-                let p = pipes.clone();
-                // MIDI timestamps have an arbitrary origin per port. Anchor at the first event,
-                // and re-anchor after suspend or device-clock drift.
-                let mut anchor = None;
-                if let Ok(c) = conn.connect(
-                    &port,
-                    "wubl notes",
-                    move |stamp, msg, held| {
-                        if msg.len() != 3 || !matches!(msg[0] & 0xf0, 0x80 | 0x90) || msg[1] >= 128
-                        {
-                            return;
-                        }
-                        let now = p.frame.load(Relaxed);
-                        let (time, frame) = *anchor.get_or_insert((stamp, now));
-                        let mut at = frame + stamp.saturating_sub(time) * 48 / 1000;
-                        if at.abs_diff(now) > 1024 {
-                            anchor = Some((stamp, now));
-                            at = now;
-                        }
-                        let velocity = if msg[0] & 0xf0 == 0x80 { 0 } else { msg[2] };
-                        held[msg[1] as usize] = velocity != 0;
-                        if p.midi.push((at, msg[1], velocity)).is_err() {
-                            p.dropped.fetch_add(1, Relaxed);
-                        }
-                    },
-                    [false; 128],
-                ) {
-                    open.push((port, name, c))
-                }
-            }
-            if reported != Some(open.len()) {
-                send_json(serde_json::json!({"t":"ports","count":open.len()}));
-                reported = Some(open.len());
-            }
-            if requested {
-                // WinMM can open a port exclusively. Web MIDI may start only after we close it.
-                send_json(serde_json::json!({"t":"reservePush","on":reserved}));
-            }
-            requested = match requests.recv_timeout(Duration::from_secs(2)) {
-                Ok(on) => {
-                    reserved = on;
-                    true
-                }
-                Err(RecvTimeoutError::Timeout) => false,
-                Err(RecvTimeoutError::Disconnected) => return,
-            };
-        }
-    });
+#[cfg(test)]
+pub(crate) fn fixture_input(error: Option<ErrorKind>) {
+    let mut input = Device::new("temporary microphone", SampleFormat::F32);
+    input.error = error;
+    virtual_host::scenario(|s| s.input = Some(input));
 }
 
 #[cfg(test)]

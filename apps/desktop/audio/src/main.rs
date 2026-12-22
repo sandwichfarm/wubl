@@ -54,53 +54,63 @@ fn telemetry(p: Arc<Pipes>) {
     interactive();
     let mut last_meter = 0;
     loop {
-        if let Some(mut r) = p.reports.pop() {
-            while let Some(newer) = p.reports.pop() {
-                r = newer;
-            }
+        publish_pending(&p, &mut last_meter, send_json, send);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+/// A delayed reader needs one current clock, but all pending MIDI events.
+fn publish_pending(
+    p: &Pipes,
+    last_meter: &mut u64,
+    mut send_json: impl FnMut(serde_json::Value),
+    mut send: impl FnMut(&[u8]),
+) {
+    if let Some(mut r) = p.reports.pop() {
+        while let Some(newer) = p.reports.pop() {
+            r = newer;
+        }
+        send_json(
+            json!({"t":"clock","frame":r.frame,"target":r.target,"restart":r.restart,"horizon":r.horizon,"delay":r.delay}),
+        );
+        if r.frame / 1024 != *last_meter {
+            *last_meter = r.frame / 1024;
             send_json(
-                json!({"t":"clock","frame":r.frame,"target":r.target,"restart":r.restart,"horizon":r.horizon,"delay":r.delay}),
-            );
-            if r.frame / 1024 != last_meter {
-                last_meter = r.frame / 1024;
-                send_json(
-                    json!({"t":"meters","frame":r.frame,"peaks":&r.peaks[..],"master":r.master,"starved":&r.starved[..],
+                json!({"t":"meters","frame":r.frame,"peaks":&r.peaks[..],"master":r.master,"starved":&r.starved[..],
                     "callbacks":r.callbacks,"dropped":p.dropped.load(Relaxed),"lost":p.lost.load(Relaxed),"late":r.late,"onset":r.onset,
                     "margin":r.margin,"maxMicros":r.max_micros,"buffer":r.buffer,
                     "maxBudgetShare":r.max_budget_share,
                     "callbackRate":r.callback_rate,"overBudgetCallbacks":r.over_budget_callbacks}),
-                );
-            }
+            );
         }
-        while let Some((frame, note, velocity)) = p.midi.pop() {
-            send_json(json!({"t":"midi","frame":frame,"note":note,"velocity":velocity}));
+    }
+    while let Some((frame, note, velocity)) = p.midi.pop() {
+        send_json(json!({"t":"midi","frame":frame,"note":note,"velocity":velocity}));
+    }
+    if let Some(block) = p.listen.pop() {
+        let mut msg = [0u8; 16 + B * 8];
+        msg[0] = 2;
+        msg[1..5].copy_from_slice(&block.id.to_le_bytes());
+        msg[5..13].copy_from_slice(&block.frame.to_le_bytes());
+        msg[13] = u8::from(block.raw) | (u8::from(block.missing_frames > 0) << 1);
+        msg[14..16].copy_from_slice(&block.missing_frames.to_le_bytes());
+        for (dst, s) in msg[16..]
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(block.samples)
+        {
+            dst.copy_from_slice(&s.to_le_bytes());
         }
-        if let Some(block) = p.listen.pop() {
-            let mut msg = [0u8; 16 + B * 8];
-            msg[0] = 2;
-            msg[1..5].copy_from_slice(&block.id.to_le_bytes());
-            msg[5..13].copy_from_slice(&block.frame.to_le_bytes());
-            msg[13] = u8::from(block.raw) | (u8::from(block.missing_frames > 0) << 1);
-            msg[14..16].copy_from_slice(&block.missing_frames.to_le_bytes());
-            for (dst, s) in msg[16..]
-                .as_chunks_mut::<4>()
-                .0
-                .iter_mut()
-                .zip(block.samples)
-            {
-                dst.copy_from_slice(&s.to_le_bytes());
-            }
-            send(&msg);
+        send(&msg);
+    }
+    if let Some(block) = p.capture.pop() {
+        let mut msg = [0u8; 1 + B * 8];
+        msg[0] = 1;
+        for (dst, s) in msg[1..].as_chunks_mut::<4>().0.iter_mut().zip(block) {
+            dst.copy_from_slice(&s.to_le_bytes());
         }
-        if let Some(block) = p.capture.pop() {
-            let mut msg = [0u8; 1 + B * 8];
-            msg[0] = 1;
-            for (dst, s) in msg[1..].as_chunks_mut::<4>().0.iter_mut().zip(block) {
-                dst.copy_from_slice(&s.to_le_bytes());
-            }
-            send(&msg)
-        }
-        std::thread::sleep(Duration::from_millis(1));
+        send(&msg)
     }
 }
 
@@ -156,7 +166,12 @@ struct Arm {
     device: Option<String>,
 }
 
-fn microphone(p: Arc<Pipes>, test: bool, requests: mpsc::Receiver<Arm>) {
+fn microphone(
+    p: Arc<Pipes>,
+    test: bool,
+    mut read: impl FnMut(Duration) -> Result<Arm, mpsc::RecvTimeoutError>,
+    mut send_json: impl FnMut(serde_json::Value),
+) {
     let open = |device: Option<&str>| {
         if test {
             return Ok(simulated_input(p.clone()));
@@ -167,7 +182,7 @@ fn microphone(p: Arc<Pipes>, test: bool, requests: mpsc::Receiver<Arm>) {
     let mut chosen = None;
     let mut reopened: Vec<std::time::Instant> = Vec::new();
     loop {
-        let arm = match requests.recv_timeout(Duration::from_millis(250)) {
+        let arm = match read(Duration::from_millis(250)) {
             Ok(arm) => arm,
             Err(mpsc::RecvTimeoutError::Disconnected) => return,
             Err(mpsc::RecvTimeoutError::Timeout) => {
@@ -277,21 +292,66 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let output_pipes = p.clone();
     std::thread::spawn(move || device::output(output_pipes, chosen, test, choices));
     let (midi, reservations) = mpsc::channel();
-    if !test {
-        device::midi(
-            p.clone(),
-            args.iter().any(|a| a == "--reserve-push"),
-            reservations,
-        );
-    }
+    start_midi(&p, &args, reservations, test);
     let reader = p.clone();
     std::thread::spawn(move || telemetry(reader));
     let (mic, requests) = mpsc::channel();
     let input_pipes = p.clone();
-    let input_thread = std::thread::spawn(move || microphone(input_pipes, test, requests));
+    let input_thread = std::thread::spawn(move || {
+        microphone(
+            input_pipes,
+            test,
+            |wait| requests.recv_timeout(wait),
+            send_json,
+        )
+    });
     interactive();
+    read_commands(
+        io::stdin().lock(),
+        &p,
+        Channels {
+            test,
+            mic: &mic,
+            output: &output,
+            midi: &midi,
+        },
+        send_json,
+    )?;
+    drop(mic);
+    let _ = input_thread.join();
+    Ok(())
+}
+
+fn start_midi(p: &Arc<Pipes>, args: &[String], reservations: mpsc::Receiver<bool>, test: bool) {
+    if !test {
+        device::midi(
+            p.clone(),
+            args.iter().any(|a| a == "--reserve-push"),
+            move |delay| reservations.recv_timeout(delay),
+        );
+    }
+}
+
+struct Channels<'a> {
+    test: bool,
+    mic: &'a mpsc::Sender<Arm>,
+    output: &'a mpsc::Sender<device::Ask>,
+    midi: &'a mpsc::Sender<bool>,
+}
+
+fn read_commands(
+    mut input: impl Read,
+    p: &Pipes,
+    channels: Channels<'_>,
+    mut send_json: impl FnMut(serde_json::Value),
+) -> Result<(), Box<dyn std::error::Error>> {
+    let Channels {
+        test,
+        mic,
+        output,
+        midi,
+    } = channels;
     let mut epoch = 0;
-    let mut input = io::stdin().lock();
     let mut data = [0u8; 8192];
     let mut header = [0u8; 4];
     while input.read_exact(&mut header).is_ok() {
@@ -354,8 +414,6 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             _ => return Err("Unknown packet type".into()),
         }
     }
-    drop(mic);
-    let _ = input_thread.join();
     Ok(())
 }
 
@@ -365,6 +423,9 @@ fn main() {
         std::process::exit(1)
     }
 }
+
+#[cfg(test)]
+mod stream_tests;
 
 #[cfg(test)]
 mod tests {

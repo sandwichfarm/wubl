@@ -120,3 +120,50 @@ impl SharedRoutes {
 pub(crate) fn valid_range_boundary(frame: u64) -> bool {
     frame <= MAX_SAFE_INT && frame.is_multiple_of(B as u64)
 }
+
+#[cfg(test)]
+impl SharedRoutes {
+    /// Pause a publication at its odd revision to exercise a reader without
+    /// relying on a particular scheduling order between two real threads.
+    pub(crate) fn while_publishing(&self, read: impl FnOnce()) {
+        self.revision.fetch_add(1, SeqCst);
+        read();
+        self.revision.fetch_add(1, SeqCst);
+    }
+}
+
+#[test]
+fn worker_routes_never_accept_unleased_or_superseded_ranges() {
+    let mut routes = WorkerRoutes::empty();
+    assert!(!routes.owns(0, 0));
+    assert!(!valid_range_boundary(MAX_SAFE_INT + 1));
+    assert!(!valid_range_boundary(1));
+    routes.open(1, Some(512), 0);
+    routes.open(1, Some(0), 0);
+    assert!(!routes.owns(1, 0));
+    assert!(routes.owns(1, 512));
+    routes.open(2, Some(1024), 0);
+    assert!(!routes.owns(1, 512));
+    assert!(routes.owns(2, 1024));
+    let shared = SharedRoutes::empty();
+    shared.publish(routes);
+    shared.while_publishing(|| assert!(shared.snapshot().is_none()));
+    assert!(shared.snapshot().unwrap().owns(2, 1024));
+}
+
+#[test]
+fn draining_routes_fill_exactly_the_bounded_window_and_expire_in_order() {
+    let mut routes = WorkerRoutes::empty();
+    for i in 0..RANGES as u64 {
+        routes.open(i + 1, Some(i * 512), 0);
+        routes.close(i + 1, Some((i + 1) * 512), 0);
+    }
+    let next = RANGES as u64 * 512;
+    routes.open(1000, Some(next), 0);
+    assert!(!routes.owns(1000, next));
+    assert!(routes.owns(1, 0));
+    routes.open(1000, Some(next), 512);
+    assert!(routes.owns(1000, next));
+    assert!(!routes.owns(1, 0));
+    assert!(routes.owns(2, 512));
+}
