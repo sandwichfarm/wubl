@@ -15,7 +15,7 @@ import type { Store } from '../state.svelte.ts';
 import { Conversation, stopHooks, type PlanAuth } from './claude.ts';
 import { modelOf, type Connection } from './connections.ts';
 import { canAgent, canSound, CAP_LABEL, CAPS, type Caps, type SoundKind } from './capabilities.ts';
-import { intIn, opt, str, ToolError } from './args.ts';
+import { intIn, opt, str, ToolError, type AgentTool } from './args.ts';
 import { setDelegateImpl } from './tools-delegate.ts';
 
 const arr = (v: unknown, what: string): unknown[] => { if (!Array.isArray(v)) throw new ToolError(`${what} must be a list`); return v; };
@@ -122,9 +122,9 @@ export class DelegateRun {
   }
 
   /** A write waits while another running sub-agent owns a track it names, then waits its turn to write. */
-  private async gated(s: Sub, name: string, input: unknown, signal: AbortSignal): Promise<ToolOutcome> {
-    const tool = TOOLS.find((t) => t.name === name);
-    if (tool?.readOnly) return runTool(this.store, name, input, signal);
+  private async gated(s: Sub, tool: AgentTool | undefined, input: unknown, signal: AbortSignal): Promise<ToolOutcome> {
+    if (!tool) return { ok: false, error: 'This tool is unavailable to this sub-agent.' };
+    if (tool.readOnly) return runTool(this.store, tool.name, input, signal);
     if (this.h.team().mode === 'own') {
       for (;;) {
         const owner = this.subs.find((o) => o !== s && o.running && o.waiting === '' && DelegateRun.tracksIn(input).some((t) => o.tracks.includes(t)));
@@ -137,7 +137,13 @@ export class DelegateRun {
       }
       s.state = 'working'; s.waiting = '';
     }
-    const turn = this.writing.then(() => runTool(this.store, name, input, signal)).then((out) => { if (out.ok && out.actions) this.offers.push(...out.actions); return out; });
+    const turn = this.writing.then(async (): Promise<ToolOutcome> => {
+      // The musician can revoke write access while another task owns the track.
+      if (this.h.team().mode !== 'own') return { ok: false, error: 'The team is read-only.' };
+      const out = await runTool(this.store, tool.name, input, signal);
+      if (out.ok && out.actions) this.offers.push(...out.actions);
+      return out;
+    });
     this.writing = turn.then(() => {}, () => {});
     return turn;
   }
@@ -153,7 +159,7 @@ export class DelegateRun {
       const t = Date.now();
       const conv = new Conversation(this.store, { id: `sub-${t}-${s.index}`, title: s.task.slice(0, 60), connection: s.member.conn.id, connectionName: s.member.conn.name, project: null, projectName: '', created: t, updated: t, used: t, pinned: false, messages: 0, bytes: 0, search: '' }, null,
         (c) => { s.steps = c.requests.length; s.tools = c.entries.filter((e) => e.kind === 'tool' && e.done).map((e) => (e.kind === 'tool' ? e.name : '')); this.h.changed(); },
-        { tools, system: subPrompt(s, mode), run: (name, input, signal) => this.gated(s, name, input, signal) });
+        { tools, system: subPrompt(s, mode), run: (name, input, signal) => this.gated(s, tools.find(t => t.name === name), input, signal) });
       s.conv = conv;
       await conv.send(s.task, { ...s.member.conn, model: s.member.model }, key);
       s.tokens = conv.requests.reduce((n, r) => n + (r.usage ? r.usage.input + r.usage.output : 0), 0) || estimate(JSON.stringify(conv.history));
