@@ -1,13 +1,20 @@
 /** Equality of the ordered project JSON. Unchanged immutable clips, samples and
  * module state need no traversal or temporary serialization during a guard or merge. */
 export function sameProjectData(a: unknown, b: unknown): boolean {
+  return compare(a, b, 0);
+}
+
+function compare(a: unknown, b: unknown, depth: number): boolean {
   if (a === b) return true;
+  // Deep opaque extensions can exceed the JS call stack long before the
+  // native serializer reaches its limit. Delegate only that subtree.
+  if (depth >= 64) return serialized(a, b);
   if (direct(a) && direct(b)) {
-    if (Array.isArray(a) && Array.isArray(b)) return sameArray(a, b);
+    if (Array.isArray(a) && Array.isArray(b)) return sameArray(a, b, depth + 1);
     if (plain(a) && plain(b)) {
       const left = keys(a), right = keys(b);
       if (left && right) {
-        return left.length === right.length && left.every((k, i) => k === right[i] && sameProjectData(a[k], b[k]));
+        return left.length === right.length && left.every((k, i) => k === right[i] && compare(a[k], b[k], depth + 1));
       }
     }
   }
@@ -40,13 +47,13 @@ function keys(v: Record<string, unknown>): string[] | undefined {
   return result;
 }
 
-function sameArray(a: unknown[], b: unknown[]): boolean {
+function sameArray(a: unknown[], b: unknown[], depth: number): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
     const x = a[i], y = b[i];
     if (x === y) continue;
     if (!direct(x) || !direct(y)) return serialized(a, b);
-    if (!sameProjectData(omitted(x) ? null : x, omitted(y) ? null : y)) return false;
+    if (!compare(omitted(x) ? null : x, omitted(y) ? null : y, depth)) return false;
   }
   return true;
 }

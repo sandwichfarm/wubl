@@ -36,3 +36,15 @@ it('does not serialize or replace untouched module state when removing an interl
   expect(restored.tracks).toBe(before.tracks);
   expect(state.toJSON).not.toHaveBeenCalled();
 });
+
+it('accepts deeply nested opaque state when native project JSON can represent it', () => {
+  function nested(leaf: number) {
+    let v: unknown = leaf;
+    for (let i = 0; i < 5_000; i++) v = { value: v };
+    return v;
+  }
+  const a = nested(7), b = nested(7), c = nested(8);
+  expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+  expect(sameProjectData(a, b)).toBe(true);
+  expect(sameProjectData(a, c)).toBe(false);
+});
