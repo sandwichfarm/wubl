@@ -147,12 +147,12 @@ function journeyTable({ runs, measured, unmeasured }) {
     ...runs.map(({ name, status, seconds, scripts }) =>
       '| ' + name + ' | ' + (status ? 'Failed (' + status + ')' : 'Passed') + ' | ' + seconds.toFixed(2) + ' | ' + scripts + ' |'),
     '',
-    'The page row includes ' + successful.length + ' successful Studio journeys. The homepage row uses the composed site test.',
+    'Coverage includes ' + successful.length + ' successful Studio journeys. The homepage row uses the composed site test.',
     'Failed journeys contribute no counters.',
     'Worker and worklet measurements cover the playback and export scenario.',
     'The guest row counts ' + measured.length + ' bundled scripts with verified bytes and a hit in their own source. Unmeasured devices stay in the denominator.',
     unmeasured.length ? 'Missing guest traces for ' + unmeasured.join(', ') + '.' : '',
-    'Workbench CPU budgets and instrument timing run separately without V8 collection.',
+    'Performance comparisons run separately. Any instrument checks profiled here retain their original assertions.',
   ];
 }
 
@@ -170,7 +170,10 @@ export function markdown(report) {
     '| --- | ---: | ---: | ---: | ---: | ---: | ---: |',
     ...rows.map(values => '| ' + values.join(' | ') + ' |'),
     '',
-    'Node covers desktop host tests and both CLI help commands.',
+    report.chromium
+      ? 'Node covers desktop host tests and offline CLI commands, including their TypeScript sources.'
+      : 'Node covers desktop host tests and both CLI help commands.',
+    report.runners.fixtures ? 'The fixtures row uses the dedicated e2e-mode bundle with its own source maps.' : '',
     report.electron ? 'Electron uses a hidden package and the simulated audio clock. File bytes match the source checkout.' : '',
     ...report.chromium ? [
       'Vitest covers unit and feature tests, including TSX. The timed project runs separately.',

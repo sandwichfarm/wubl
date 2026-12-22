@@ -6,10 +6,19 @@ import { gzipSync } from 'node:zlib';
 import { chromium } from 'playwright';
 
 const directory = process.env.WUBL_V8_SNAPSHOTS;
-const origin = 'http://127.0.0.1:' + process.env.WUBL_PORT + '/assets/';
+const assets = /^http:\/\/(?:127\.0\.0\.1|localhost):\d+\/assets\//;
 const launch = chromium.launch.bind(chromium);
 const active = new Map();
+const fenced = new WeakSet();
 let serial = 0;
+
+async function localOnly(context) {
+  if (fenced.has(context)) return;
+  fenced.add(context);
+  const outside = /^(?:https?|wss?):\/\/(?!(?:127\.0\.0\.1|localhost)(?::\d+)?\/)/i;
+  await context.route(outside, route => route.abort());
+  await context.routeWebSocket(outside, socket => socket.close());
+}
 
 function createdBy(target, method, callback) {
   const create = target[method].bind(target);
@@ -30,10 +39,11 @@ function before(target, method, callback) {
 
 async function observe(page) {
   if (active.has(page)) return;
+  await localOnly(page.context());
   const cdp = await page.context().newCDPSession(page);
   const scripts = new Map();
   cdp.on('Debugger.scriptParsed', ({ url, scriptId, hash }) => {
-    if (url.startsWith(origin) || url === 'about:srcdoc') scripts.set(scriptId, hash);
+    if (assets.test(url) || url === 'about:srcdoc') scripts.set(scriptId, hash);
   });
   await cdp.send('Profiler.enable');
   // Keep the digests of script contexts even after a module is replaced.
@@ -66,7 +76,8 @@ chromium.launch = async (options = {}) => {
   ];
   const browser = await launch({ ...options, headless: true, args });
   createdBy(browser, 'newPage', observe);
-  createdBy(browser, 'newContext', context => {
+  createdBy(browser, 'newContext', async context => {
+    await localOnly(context);
     createdBy(context, 'newPage', observe);
     before(context, 'close', () => flushPages(context.pages()));
   });

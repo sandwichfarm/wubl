@@ -1,11 +1,12 @@
 // Run from the repository root after pnpm devices, pnpm build:rust and pnpm build:native.
 // pnpm coverage:web --journeys --base=origin/main includes the composed site,
-// Studio journeys and bundled devices. Add --desktop for a matching packaged app.
+// Studio journeys and bundled devices. --extended-journeys includes additional
+// static and e2e-mode fixtures. Add --desktop for a matching packaged app.
 // The timed Vitest project runs separately. The Vite output and Chromium profile are private.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { createCoverageMap } from '@vitest/istanbul-lib-coverage';
@@ -21,11 +22,14 @@ const root = fileURLToPath(new URL('../..', import.meta.url));
 const { values } = parseArgs({ options: {
   base: { type: 'string', default: 'origin/main' },
   desktop: { type: 'boolean' }, 'desktop-only': { type: 'boolean' }, unpacked: { type: 'boolean' },
-  journeys: { type: 'boolean' },
+  journeys: { type: 'boolean' }, 'extended-journeys': { type: 'boolean' },
 } });
 const desktopOnly = values['desktop-only'];
-assert(!(desktopOnly && values.journeys), 'Use --desktop to combine Chromium and Electron coverage');
-const out = resolve(root, 'test-results/coverage', desktopOnly ? 'desktop' : values.journeys ? 'journeys' : 'web');
+const extended = values['extended-journeys'] ?? false;
+const journeys = extended || values.journeys;
+assert(!(desktopOnly && journeys), 'Use --desktop to combine Chromium and Electron coverage');
+const suite = extended ? 'extended' : journeys ? 'journeys' : desktopOnly ? 'desktop' : 'web';
+const out = resolve(root, 'test-results/coverage', suite);
 const sources = inventory(root, values.base);
 const host = new Set([...sources.sources].filter(file => /\.[cm]js$/.test(file)));
 if (desktopOnly) sources.sources = host;
@@ -59,7 +63,15 @@ async function nodeTests() {
   const env = { NODE_V8_COVERAGE: directory, WUBL_TEST_CLOCK: '1', WUBL_TEST_HIDDEN: '1' };
   run('desktop', ['--test', '--test-concurrency=1', 'apps/desktop/test/*.test.*'], env);
   for (const file of host) if (file.endsWith('.mjs')) run(file, [file, '--help'], env);
-  const coverage = await nodeCoverage(directory, host);
+  const files = new Set(host);
+  if (!desktopOnly) {
+    run('offline package CLIs', ['tests/coverage/web-clis.mjs'], env);
+    for (const file of sources.sources) {
+      const path = relative(root, file).split(sep).join('/');
+      if (/^packages\/(cli|conformance|cvm|sdk)\/src\/.*\.ts$/.test(path)) files.add(file);
+    }
+  }
+  const coverage = await nodeCoverage(directory, files);
   rmSync(directory, { recursive: true, force: true });
   return coverage;
 }
@@ -76,7 +88,9 @@ async function journeyTests(directory) {
   const { BUNDLED_DEVICES: devices } = await import('../../apps/studio/src/generated/devices.ts');
   const home = join(out, 'home-bundle');
   await buildBrowser('web', home);
-  const traces = await collectJourneys({ root, directory, home, out: join(out, 'logs'), devices });
+  const traces = await collectJourneys({
+    root, directory, home, out: join(out, 'logs'), devices, extended, sources: sources.sources,
+  });
   for (const { name, status } of traces.results) {
     if (status !== 0) failures.push({ name, status, log: 'logs/' + name + '.log' });
   }
@@ -84,14 +98,16 @@ async function journeyTests(directory) {
   const site = await browserCoverage({ directory: home, app: 'web', profiles: [traces.site], root, sources: sources.sources });
   rmSync(home, { recursive: true, force: true });
   const evidence = { runs: traces.results, measured: guests.measured, unmeasured: guests.unmeasured };
-  return { profile: traces.profile, maps: { guest: guests.map, homepage: site.browser }, evidence };
+  const maps = { guest: guests.map, homepage: site.browser };
+  if (traces.fixtures) maps.fixtures = traces.fixtures;
+  return { profile: traces.profile, maps, evidence };
 }
 
 async function browserTests() {
   const directory = join(out, 'bundle');
   await buildBrowser('studio', directory);
   const { profiles, recording, chromium } = await collectProfiles(directory);
-  const extra = values.journeys ? await journeyTests(directory) : null;
+  const extra = journeys ? await journeyTests(directory) : null;
   if (extra) profiles.push(extra.profile);
   const maps = await browserCoverage({ directory, profiles, root, sources: sources.sources });
   if (extra) Object.assign(maps, extra.maps);

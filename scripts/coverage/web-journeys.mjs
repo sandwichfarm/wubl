@@ -1,5 +1,5 @@
-// Only journeys that use the existing static distribution belong in this profile.
-// Performance trials run uninstrumented, and e2e-mode builds have different mappings.
+// Test-only builds use separate mappings. The optional profile also observes
+// two instrument journeys, including their original underrun assertions.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
@@ -10,13 +10,23 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { mergeScriptCovs } from '@bcoe/v8-coverage';
 import { digest } from './web-guests.mjs';
+import { fixtureNames, fixtureTarget, fixtureMap, prepareFixtures } from './web-fixtures.mjs';
 
 const journeys = [
   'settings', 'agent-chat', 'agent-delegation', 'agent-proposals', 'chat-actions',
   'interactions', 'arrange', 'library', 'samples', 'mix-tools', 'agent',
   'audio', 'sound', 'push', 'torus', 'web-modules', 'site',
 ];
-const additional = { 'web-modules': 'tests/coverage/web-modules.mjs', site: 'tests/site/check.mjs' };
+const extra = [
+  'keystore', 'agent-passkey', 'chatgpt-plan', 'levels', 'timeline-zoom', 'chat-ux',
+  'composition-memory', 'live-listening', 'conversations-file', 'song-file',
+  'mixer', 'routing', 'export-dialog', 'export-failure', 'op1', 'prism',
+];
+const additional = {
+  'web-modules': 'tests/coverage/web-modules.mjs', site: 'tests/site/check.mjs',
+  'chatgpt-plan': 'tests/e2e/chatgpt-plan.mjs', op1: 'tests/e2e/op1.mjs',
+};
+const expanded = [...journeys, ...extra, ...fixtureNames];
 
 async function previewPort() {
   const socket = createServer().listen(0, '127.0.0.1');
@@ -33,10 +43,10 @@ function fixture({ root, directory, sandbox, devices, names }) {
   const source = file => join(root, file);
   const target = file => join(sandbox, file);
   cpSync(source('tests/e2e'), target('tests/e2e'), { recursive: true });
-  for (const dir of ['apps/studio/test', 'apps/studio/src/agent', 'apps/desktop', 'docs/screenshots', 'tests/coverage']) {
+  for (const dir of ['apps/studio/test', 'apps/desktop', 'docs/screenshots', 'tests/coverage']) {
     mkdirSync(target(dir), { recursive: true });
   }
-  for (const file of ['apps/studio/package.json', 'apps/studio/test/preview.mjs', 'apps/studio/src/agent/prompt.ts', 'apps/desktop/mcp.cjs']) {
+  for (const file of ['apps/studio/package.json', 'apps/studio/test/preview.mjs', 'apps/desktop/mcp.cjs']) {
     copyFileSync(source(file), target(file));
   }
   const { packageManager } = JSON.parse(readFileSync(source('package.json'), 'utf8'));
@@ -47,13 +57,17 @@ function fixture({ root, directory, sandbox, devices, names }) {
     mkdirSync(target('devices/torus/dist'), { recursive: true });
     copyFileSync(source(file), target(file));
   }
-  copyFileSync(source('tests/coverage/web-modules.mjs'), target('tests/coverage/web-modules.mjs'));
+  for (const file of ['tests/coverage/web-modules.mjs', 'tests/coverage/web-controls.mjs']) {
+    copyFileSync(source(file), target(file));
+  }
   writeFileSync(target('tests/coverage/devices.json'), JSON.stringify(devices.map(({ id, role }) => ({ id, role }))));
   writeFileSync(target('package.json'), JSON.stringify({ private: true, type: 'module', packageManager }));
   writeFileSync(target('pnpm-workspace.yaml'), 'packages:\n  - apps/studio\n');
-  for (const dir of ['node_modules', 'apps/studio/node_modules']) {
+  for (const dir of ['node_modules', 'apps/studio/src', 'packages']) {
     symlinkSync(source(dir), target(dir), 'junction');
   }
+  if (names.some(name => fixtureNames.includes(name))) prepareFixtures(root, sandbox);
+  else symlinkSync(source('apps/studio/node_modules'), target('apps/studio/node_modules'), 'junction');
   symlinkSync(directory, target('apps/studio/dist'), 'junction');
 }
 
@@ -72,7 +86,14 @@ function merge(samples, key, script) {
   samples.set(key, previous ? mergeScriptCovs([previous, script]) : script);
 }
 
-export function mergeSnapshots({ directory, snapshots, hashes, collected, guests }) {
+function addAsset({ directory, hashes, collected }, path, hash, script) {
+  if (!hashes.has(path)) hashes.set(path, digest(readFileSync(join(directory, path))));
+  assert.equal(hash, hashes.get(path), 'Profile source differs from the built asset ' + path);
+  merge(collected, path, script);
+}
+
+export function mergeSnapshots(target) {
+  const { snapshots, guests, production } = target;
   const seen = new Set();
   for (const file of readdirSync(snapshots)) {
     const scripts = JSON.parse(gunzipSync(readFileSync(join(snapshots, file))));
@@ -81,11 +102,9 @@ export function mergeSnapshots({ directory, snapshots, hashes, collected, guests
         merge(guests, hash, script);
         continue;
       }
-      const path = new URL(script.url).pathname;
+      const { pathname: path, port } = new URL(script.url);
       if (!/^\/assets\/[\w.-]+\.js$/.test(path)) continue;
-      if (!hashes.has(path)) hashes.set(path, digest(readFileSync(join(directory, path))));
-      assert.equal(hash, hashes.get(path), 'Profile source differs from the built asset ' + path);
-      merge(collected, path, script);
+      addAsset(production?.port === port ? production : target, path, hash, script);
       seen.add(path);
     }
   }
@@ -102,6 +121,11 @@ async function run({ sandbox, out, name }) {
     ...process.env, WUBL_V8_SNAPSHOTS: snapshots, WUBL_ROOT: sandbox,
     WUBL_SHOTS: '0', WUBL_PORT: port, SITE_PORT: port, WUBL_SOFTWARE: '1', WUBL_TEST_HIDDEN: '1', WUBL_TEST_CLOCK: '1',
   };
+  for (const key of ['WUBL_TEST_URL', 'WUBL_MEMORY_SHOT', 'WUBL_SHOT_NAME', 'WUBL_DIST', 'WUBL_OLD_DIST', 'WUBL_DEBUG_SHOTS', 'WUBL_BEFORE']) delete env[key];
+  if (name === 'viewport') env.WUBL_E2E_PORT = await previewPort();
+  // Keep the 43 consecutive local relay ports below the usual ephemeral
+  // port range so the preview server cannot land inside the relay pool.
+  if (fixtureNames.includes(name)) env.WUBL_RELAY_BASE = String(18000 + (process.pid % 100) * 128);
   const log = join(out, name + '.log');
   const fd = openSync(log, 'w');
   try {
@@ -110,36 +134,40 @@ async function run({ sandbox, out, name }) {
     const result = spawnSync(process.execPath, argv, { cwd: sandbox, env, stdio: ['ignore', fd, fd] });
     if (result.error) throw result.error;
     if (result.signal) throw Error(name + ' ended on ' + result.signal + '. See ' + log);
-    return { snapshots, status: result.status, seconds: (performance.now() - start) / 1000 };
+    return { snapshots, port, status: result.status, seconds: (performance.now() - start) / 1000 };
   } finally {
     closeSync(fd);
   }
 }
 
-export async function collectJourneys({ root, directory, home, out, devices, names = journeys }) {
+export async function collectJourneys({ root, directory, home, out, devices, sources, extended, names = extended ? expanded : journeys }) {
   const known = execFileSync(process.execPath, ['scripts/studio-journeys.mjs', '--list'], { cwd: root, encoding: 'utf8' });
   const sandbox = mkdtempSync(join(tmpdir(), 'wubl-journeys-'));
   const guests = new Map(), results = [];
+  const groups = new Map();
   const studio = { directory, hashes: new Map(), collected: new Map(), guests };
   const site = { directory: home, hashes: new Map(), collected: new Map(), guests };
   try {
     fixture({ root, directory, sandbox, devices, names });
     mkdirSync(out, { recursive: true });
     for (const name of names) {
-      assert(journeys.includes(name) && (Object.hasOwn(additional, name) || known.includes('tests/e2e/' + name + '.mjs')),
+      assert(expanded.includes(name) && (Object.hasOwn(additional, name) || known.includes('tests/e2e/' + name + '.mjs')),
         'Unknown static journey ' + name);
       if (name === 'site') composeSite(root, sandbox, home);
-      const { snapshots, status, seconds } = await run({ sandbox, out, name });
+      const { snapshots, port, status, seconds } = await run({ sandbox, out, name });
       // Discard failed runs. Keep testing the other journeys and surface each
       // failure in the aggregate report and exit code.
-      const target = name === 'site' ? site : studio;
-      const scripts = status === 0 ? mergeSnapshots({ ...target, snapshots }) : 0;
+      let target = name === 'site' ? site : studio;
+      if (status === 0 && fixtureNames.includes(name)) target = fixtureTarget({ sandbox, name, port, groups, guests });
+      const production = name === 'viewport' ? { ...studio, port } : null;
+      const scripts = status === 0 ? mergeSnapshots({ ...target, snapshots, production }) : 0;
       results.push({ name, status, seconds, scripts });
       rmSync(snapshots, { recursive: true, force: true });
     }
+    const fixtures = await fixtureMap(root, sources, groups);
+    const profile = target => ({ realm: 'page', result: [...target.collected.values()] });
+    return { results, guests, profile: profile(studio), site: profile(site), fixtures };
   } finally {
     rmSync(sandbox, { recursive: true, force: true });
   }
-  const profile = target => ({ realm: 'page', result: [...target.collected.values()] });
-  return { results, guests, profile: profile(studio), site: profile(site) };
 }

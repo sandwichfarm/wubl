@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { previewOrigin, startPreview } from '../../apps/studio/test/preview.mjs';
 import { FUZZSAW, FUZZSAW_FIXES, SOFTLP } from '../e2e/fixtures/modules.mjs';
+import { exerciseControls } from './web-controls.mjs';
 
 async function bundledEffect(page) {
   await page.evaluate(() => {
@@ -139,6 +140,7 @@ async function mount(page, device) {
     window.__wubl.noteOn(60, 90);
     return window.__wubl.studio.audibleFrame;
   });
+  await exerciseControls(page, device.id, instance);
   await page.waitForFunction(frame => window.__wubl.studio.audibleFrame >= frame + 9600, start);
   await page.evaluate(() => window.__wubl.noteOff(60));
   console.log('Streamed', device.id);
