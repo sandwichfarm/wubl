@@ -34,7 +34,7 @@ RUN useradd --create-home --shell /bin/bash --groups audio,video,input,render,pl
  && rm -f /etc/motd /etc/update-motd.d/* \
  && mkdir -p /etc/network
 
-# The app: the released, checksummed linux-x64 bundle (build.sh unpacks and verifies it).
+# The app comes from the verified Linux CI bundle or a checksummed release archive.
 COPY --chown=root:root .stage/bundle/ /opt/wubl/
 # The release archive keeps resources/app at 0700 (the packager's temporary folder); the performer
 # must be able to read it once root owns it.
@@ -43,7 +43,7 @@ RUN cd /opt/wubl \
  && chmod -R a+rX . \
  && chmod 4755 chrome-sandbox \
  && ln -s /opt/wubl/wubl /usr/local/bin/wubl-studio \
- && missing=$(ldd wubl resources/wubl-audio | grep 'not found' || true) \
+ && missing=$(ldd wubl resources/wubl-* | grep 'not found' || true) \
  && { [ -z "$missing" ] || { echo "missing libraries: $missing"; exit 1; }; }
 
 COPY rootfs/ /

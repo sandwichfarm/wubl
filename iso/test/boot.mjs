@@ -8,17 +8,27 @@
 // edits the default menu entry to add `wubl.test console=ttyS0,115200 console=tty0`, which turns on a reporter
 // (/usr/lib/wubl/test-report) that prints the system's state as JSON lines on the second serial port.
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { createConnection } from 'node:net';
-import { existsSync, mkdirSync, copyFileSync, readFileSync, writeFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, copyFileSync, lstatSync, readFileSync, writeFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { playback } from '../playback.mjs';
 
 const { values: opt } = parseArgs({ options: {
   iso: { type: 'string' }, firmware: { type: 'string', default: 'uefi' }, out: { type: 'string', default: 'test-results/iso' },
   memory: { type: 'string', default: '4096' }, timeout: { type: 'string', default: '900' }, accel: { type: 'string' },
   'keep-stick': { type: 'boolean', default: false }, append: { type: 'string', default: '' },
+  'drive-mode': { type: 'boolean', default: false }, offline: { type: 'boolean', default: false },
+  'data-image': { type: 'string' },
 } });
 if (!opt.iso) throw new Error('--iso is required');
+if (!['bios', 'uefi'].includes(opt.firmware)) throw new Error('Choose bios or uefi');
+if (opt.accel && !['kvm', 'tcg'].includes(opt.accel)) throw new Error('Choose kvm or tcg');
+const dataImage = opt['data-image'] && resolve(opt['data-image']);
+if (dataImage && (dataImage.includes(',') || !lstatSync(dataImage).isFile())) {
+  throw new Error('--data-image must be a disposable regular file with no commas in its path');
+}
 const out = resolve(opt.out);
 mkdirSync(out, { recursive: true });
 const deadline = Date.now() + Number(opt.timeout) * 1000;
@@ -57,7 +67,8 @@ const args = [
   '-device', 'usb-storage,bus=xhci.0,drive=stick,id=stickdev,removable=on,bootindex=0',
   '-device', 'usb-tablet,bus=xhci.0',
   '-audiodev', `wav,id=snd,path=${wavPath}`, '-device', 'intel-hda', '-device', 'hda-duplex,audiodev=snd',
-  '-nic', 'user,model=virtio-net-pci',
+  '-nic', opt.offline ? 'none' : 'user,model=virtio-net-pci',
+  ...(dataImage ? ['-drive', `if=virtio,format=raw,file=${dataImage}`] : []),
   '-qmp', `unix:${qmpPath},server=on,wait=off`,
   '-serial', `file:${serialPath}`, '-serial', `file:${reportPath}`,
 ];
@@ -67,12 +78,17 @@ let exited = false;
 qemu.on('exit', code => { exited = true; log('qemu exited', code); });
 
 // ── QMP ──────────────────────────────────────────────────────────────────────────────────────────
-let sock, buf = '', waiting = [];
+let sock, buf = '';
+const waiting = [];
 async function qmpConnect() {
-  for (let i = 0; i < 100 && !existsSync(qmpPath); i++) await sleep(100);
+  for (let i = 0; i < 100 && !exited && !existsSync(qmpPath); i++) await sleep(100);
+  if (exited) throw new Error('QEMU stopped before opening QMP');
   sock = createConnection(qmpPath);
   sock.setEncoding('utf8');
-  sock.on('error', () => {}); // QEMU drops the socket when it quits
+  sock.on('error', error => log('QMP disconnected', error.message));
+  sock.on('close', () => {
+    for (const reply of waiting.splice(0)) reply({ error: { desc: 'QMP closed' } });
+  });
   sock.on('data', d => {
     buf += d;
     let n;
@@ -82,10 +98,11 @@ async function qmpConnect() {
       if ('return' in msg || 'error' in msg) waiting.shift()?.(msg);
     }
   });
-  await new Promise(r => sock.once('data', r));
+  await once(sock, 'data');
   await qmp('qmp_capabilities');
 }
 function qmp(execute, args) {
+  if (!sock?.writable) return Promise.reject(new Error('QMP unavailable'));
   return new Promise((res, rej) => {
     waiting.push(m => m.error ? rej(new Error(`${execute}: ${m.error.desc}`)) : res(m.return));
     sock.write(JSON.stringify(args ? { execute, arguments: args } : { execute }) + '\n');
@@ -153,9 +170,12 @@ async function until(what, test, every = 1000) {
   throw new Error(`timed out waiting for: ${what}\nlast report: ${JSON.stringify(reports().at(-1))}`);
 }
 
-const result = { firmware: opt.firmware, accel: kvm ? 'kvm' : 'tcg', checks: {} };
+const drive = opt['drive-mode'];
+const result = { firmware: opt.firmware, accel: kvm ? 'kvm' : 'tcg', offline: opt.offline, drive, checks: {} };
 try {
   await qmpConnect();
+  const acceleration = await qmp('query-kvm');
+  if (kvm && !acceleration.enabled) throw new Error('The guest did not start with KVM');
   // Boot menu: wait until it draws (the first frame with the logo's blue, which no firmware
   // screen has), screenshot it while the countdown runs, then add the test switches to the
   // default entry.
@@ -165,6 +185,7 @@ try {
   }
   await sleep(1500); // let the countdown tick
   result.menu = await screenshot('boot-menu');
+  if (drive) await keys('down');
   await keys('e'); await sleep(1500);
   // The editor shows setparams, a blank line, echo, then linux: go to the end of linux and append.
   await keys('down', 'down', 'down', ['ctrl', 'e']);
@@ -180,8 +201,11 @@ try {
     const f = await screenshot('loader');
     if (i > 2 && statSync(f).size > 0 && reports().length) break;
   }
-  const ram = await until('system up and in memory', r => r.toram !== '' && r.pipewire);
-  result.checks.toram = ram.toram;
+  const system = drive
+    ? await until('running from the stick', r => !r.toram && r.usb && r.medium.startsWith('/dev/') && r.pipewire)
+    : await until('system up and in memory', r => r.toram && r.medium === 'tmpfs' && r.pipewire);
+  result.checks.toram = system.toram;
+  result.checks.medium = system.medium;
   const up = await until('wubl running', r => r.studio && r.engine && r.cage, 2000).catch(async e => {
     await screenshot('wubl-not-running'); throw e;
   });
@@ -189,7 +213,7 @@ try {
   await sleep(kvm ? 15000 : 60000); // first paint under software rendering
   result.studio = await screenshot('studio');
 
-  if (!opt['keep-stick']) {
+  if (!drive && !opt['keep-stick']) {
     await qmp('device_del', { id: 'stickdev' });
     log('pulled the stick out');
     const gone = await until('stick gone, wubl still running', r => r.usb === '' && r.studio && r.engine, 2000);
@@ -200,20 +224,18 @@ try {
 
   // Input: the space bar starts the transport; the mouse clicks the middle of the screen first so
   // the studio has focus. Then listen to what reaches the sound card.
-  const before = existsSync(wavPath) ? statSync(wavPath).size : 0;
   await click(0.5, 0.5); await sleep(1000);
+  const before = existsSync(wavPath) ? statSync(wavPath).size : 0;
   await keys('spc'); await sleep(kvm ? 8000 : 20000);
   result.playing = await screenshot('studio-playing');
   await keys('spc');
-  // QEMU writes 16-bit PCM after a 44-byte header: the loudest sample since the space bar.
-  const wav = readFileSync(wavPath);
-  let peak = 0;
-  for (let i = Math.max(44, before & ~1); i + 1 < wav.length; i += 2) peak = Math.max(peak, Math.abs(wav.readInt16LE(i)));
-  result.checks.sound = { bytes: wav.length - before, peak_dbfs: peak ? +(20 * Math.log10(peak / 32768)).toFixed(1) : null };
+  result.checks.sound = playback(readFileSync(wavPath), before);
   // Under TCG the modules cannot render in real time (they report STARVED), so silence there says
   // nothing about the audio path; with KVM it is a failure.
-  if (!peak && kvm) throw new Error('no sound reached the sound card');
-  if (!peak) result.checks.sound.note = 'not measured: software emulation is too slow for real-time rendering';
+  if (result.checks.sound.peak_dbfs == null) {
+    if (kvm) throw new Error('no sound reached the sound card');
+    result.checks.sound.note = 'not measured: software emulation is too slow for real-time rendering';
+  }
 
   // Close wubl: the session menu takes over the screen. Ctrl+Q quits builds that have a Quit
   // command; the ones without (the desktop menu has no File menu) close their window on Ctrl+W.
@@ -226,13 +248,21 @@ try {
   await until('wubl closed', r => !r.studio, 1000);
   await sleep(3000);
   result.menu_after = await screenshot('session-menu');
+  if (dataImage) {
+    // Let the guest flush the profile and unmount the disposable data disk.
+    await keys('p');
+    while (!exited && Date.now() < deadline) await sleep(500);
+    if (!exited || qemu.exitCode !== 0) throw new Error('The guest did not shut down cleanly');
+  }
 } catch (e) {
   result.error = String(e.stack || e);
   console.error(e);
-  await screenshot('failure').catch(() => {});
+  if (!exited) await screenshot('failure').catch(error => log('could not capture failure', error.message));
 } finally {
   result.reports = reports().slice(-3);
-  try { await qmp('quit'); } catch {}
+  if (!exited) {
+    try { await qmp('quit'); } catch { /* QEMU can exit as the command is sent. */ }
+  }
   await sleep(1000);
   if (!exited) qemu.kill('SIGKILL');
   writeFileSync(join(out, 'result.json'), JSON.stringify(result, null, 2));

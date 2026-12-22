@@ -30,6 +30,30 @@ shasum -a 256 -c wubl-live-amd64.iso.sha256 # macOS
 `wubl-flash` does the same check on its own when the `.sha256` is beside the image. The release's
 `SHA256SUMS` lists the image too.
 
+## Checking a pull request
+
+The desktop workflow supplies its tested Linux x64 package to `iso-verify.yml`. Before building
+the image, `check-bundle.mjs` checks the commit, version, archive, native executables and studio
+assets against the package manifest and validates the Wasm files. To repeat this with a downloaded
+`wubl-linux-x64-<commit>` artifact extracted to `linux/`, start at the repository root on the same
+commit and choose a fresh output directory.
+
+```sh
+node iso/check-bundle.mjs linux unpacked
+iso/build.sh --bundle unpacked/wubl-linux-x64
+node --test iso/test/*.test.mjs
+```
+
+CI checks the image digest, boots offline with KVM under BIOS and UEFI, removes the virtual USB
+stick after loading into RAM and requires nonzero samples at the virtual sound card after pressing
+Space. The BIOS job also boots twice directly from the stick with a disposable ext4 `WUBLDATA`
+disk. It checks that the studio reopens IndexedDB on the same local port after shutdown.
+
+The `live-image-<commit>` artifact includes `provenance.json` with the image and Linux package
+hashes. Each `iso-boot-<firmware>-<commit>` artifact contains the report, screenshots, logs and
+recorded WAV. For a local software-emulated boot, pass `--offline --accel tcg` to `test/boot.mjs`.
+TCG can be too slow to render audio in real time, so that run cannot certify sound.
+
 ## What happens when it boots
 
 1. **Boot menu** (GRUB, BIOS and UEFI). It offers *load wubl into memory* (the default),
@@ -117,7 +141,8 @@ save them. Two ways:
 
 - Export (FILE → save / export `.wubl.zip`) to a USB stick; it shows up under `/media`.
 - Label a drive or partition `WUBLDATA` (ext4 or exFAT). When it is attached at boot, wubl keeps
-  its whole profile (projects, settings) on it, across boots.
+  its whole profile (projects, settings) on it, across boots. On ext4, the performer (user ID
+  1000) needs permission to create or write `wubl/profile` on the drive.
 
 ## Not done yet
 
