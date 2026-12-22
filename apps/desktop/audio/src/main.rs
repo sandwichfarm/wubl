@@ -226,36 +226,36 @@ fn microphone(
 }
 
 fn decode(data: &[u8], epoch: u64) -> Option<Block> {
-    let (header, tracks, worker_token) = match data.first() {
-        Some(1) if data.len() == 10 + B * 8 => (10, RINGS, None),
-        Some(3) if data.len() == 18 + B * 8 => {
-            let token = u64::from_le_bytes(data[10..18].try_into().ok()?);
+    let (&[kind, track], data) = data.split_first_chunk::<2>()?;
+    let (frame, data) = data.split_first_chunk::<8>()?;
+    let (pcm, tracks, worker_token) = match kind {
+        1 => (data, RINGS, None),
+        3 => {
+            let (token, pcm) = data.split_first_chunk::<8>()?;
+            let token = u64::from_le_bytes(*token);
             if !(1..=MAX_SAFE_INT).contains(&token) {
                 return None;
             }
-            (18, TRACKS, Some(token))
+            (pcm, TRACKS, Some(token))
         }
         _ => return None,
     };
-    if data[1] as usize >= tracks {
+    let track = usize::from(track);
+    if track >= tracks || pcm.len() != B * 8 {
         return None;
     }
-    let at = u64::from_le_bytes(data[2..10].try_into().ok()?);
+    let at = u64::from_le_bytes(*frame);
     if !at.is_multiple_of(B as u64) || at > MAX_SAFE_INT {
         return None;
     }
     let mut block = Block {
-        track: data[1] as usize,
+        track,
         at,
         epoch,
         worker_token,
         samples: [0.; B * 2],
     };
-    for (sample, bytes) in block
-        .samples
-        .iter_mut()
-        .zip(data[header..].as_chunks::<4>().0.iter())
-    {
+    for (sample, bytes) in block.samples.iter_mut().zip(pcm.as_chunks::<4>().0.iter()) {
         *sample = f32::from_le_bytes(*bytes);
         if !sample.is_finite() {
             return None;
@@ -264,14 +264,22 @@ fn decode(data: &[u8], epoch: u64) -> Option<Block> {
     Some(block)
 }
 
+fn write_devices(
+    devices: &device::Devices,
+    mut out: impl Write,
+) -> Result<(), Box<dyn std::error::Error>> {
+    serde_json::to_writer(&mut out, devices)?;
+    writeln!(out)?;
+    Ok(())
+}
+
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let test = args.iter().any(|a| a == "--test-clock");
     // --list-devices: say which devices there are, as one line of JSON, and end. A separate run, because finding them
     // can take a while (Linux opens each one) and must not hold up the one that plays.
     if args.iter().any(|a| a == "--list-devices") {
-        println!("{}", serde_json::to_string(&device::list(test))?);
-        return Ok(());
+        return write_devices(&device::list(test), io::stdout().lock());
     }
     // --start-frame N: a restart carries the studio's clock on, so the schedule it already holds stays valid.
     let start = args

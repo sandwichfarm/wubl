@@ -329,6 +329,36 @@ fn bad_command_framing_stops_before_a_following_flush() {
 }
 
 #[test]
+fn pcm_requires_the_complete_header_and_exactly_one_stereo_block() {
+    for (kind, header) in [(1, 10), (3, 18)] {
+        let length = header + B * 8;
+        let mut data = vec![0; length + 1];
+        data[0] = kind;
+        if kind == 3 {
+            data[10] = 1;
+        }
+        for cut in 0..length {
+            assert!(decode(&data[..cut], 0).is_none());
+        }
+        assert!(decode(&data[..length], 0).is_some());
+        assert!(decode(&data, 0).is_none());
+    }
+}
+
+#[test]
+fn device_listing_reports_a_closed_pipe_even_at_the_final_newline() {
+    let devices = device::list(true);
+    let mut expected = serde_json::to_vec(&devices).unwrap();
+    expected.push(b'\n');
+    let mut bytes = vec![0; expected.len()];
+    for cut in [0, expected.len() / 2, expected.len() - 1] {
+        assert!(write_devices(&devices, &mut bytes[..cut]).is_err());
+    }
+    write_devices(&devices, bytes.as_mut_slice()).unwrap();
+    assert_eq!(bytes, expected);
+}
+
+#[test]
 fn queue_pressure_never_rewinds_the_epoch_or_turns_bad_pcm_into_a_drop() {
     let pipes = Pipes::new();
     let mut pcm = [0; 10 + B * 8];
