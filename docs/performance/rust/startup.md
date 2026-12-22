@@ -1,0 +1,117 @@
+# Cold studio startup
+
+The first production Rust build with concurrent requests and stripped function names became playable later than the previous studio on a cold visit. The median time to 16 streaming modules rose by 25.8 ms on Chromium, 10 ms on Firefox and 67 ms on WebKit. Opening the engine files concurrently saved about 820 ms compared with waiting for each file in sequence when we deliberately added 100 ms to each request.
+
+In each comparison the [same runner](../../../tests/bench/sweep/cold-studio.mjs) opened 42 fresh, headless browser processes on an Apple M4 Max running macOS 15.6. Each engine ran seven pairs, alternating order. A static file host served the studio at `/app/`. The runner refused requests outside that origin, disabled service workers, intercepted Wasm requests on both arms and used muted Web Audio.
+
+Values read **first / second** in milliseconds. “Context” is the first observation of the studio audio context. “16 ready” includes the simulated keystroke, 16 streaming modules and an advancing frame clock. Both start at page navigation. The request table measures elapsed time at the Playwright router on the host. Its clock starts just before navigation. Subtracting these measurements from the page clock would mix two different origins.
+
+Each duration is a median with a separate minimum and maximum. The expandable table contains every signed paired change, second minus first. Browser startup, physical output latency and repeat visits with a populated browser cache are outside this experiment. [Reproduction steps](../../../tests/bench/sweep/README.md#cold-browser-startup) use `TRIALS=7` for these results.
+
+## Reference and Rust studio
+
+The first column in each pair is [7023da4](https://github.com/sandwichfarm/wubl/commit/7023da45137667b2fc06129a4b33eb51a95f6f21). The second is [a156c42](https://github.com/sandwichfarm/wubl/commit/a156c42). Neither arm has any injected delay. The nine startup bindings take 309,894 bytes at gzip level 9 and the separate mixer takes another 19,582 bytes. The community bindings can start later. The signed publication reader stayed unloaded throughout this test. [42 raw observations](runs/cold.jsonl.gz).
+
+| Browser | Context | Context range | 16 ready | Ready range |
+| --- | ---: | ---: | ---: | ---: |
+| Chromium 159.0.8154.6 | 297.8 / 308.9 | 292–305 / 305–312 | 395.0 / 420.8 | 386–404 / 404–424 |
+| Firefox 159.0 | 378.0 / 376.0 | 361–582 / 347–477 | 648.0 / 658.0 | 611–904 / 620–758 |
+| WebKit 27.2 | 213.0 / 275.0 | 210–221 / 273–279 | 360.0 / 427.0 | 344–377 / 410–435 |
+
+| Browser | First binding request | Last binding request | Request span | Mixer request |
+| --- | ---: | ---: | ---: | ---: |
+| Chromium 159.0.8154.6 | — / 68.4 | — / 69.5 | — / 1.1 | — / 304.8 |
+| Firefox 159.0 | — / 186.0 | — / 186.8 | — / 1.0 | — / 351.6 |
+| WebKit 27.2 | — / 115.4 | — / 116.7 | — / 1.2 | — / 191.2 |
+
+<details><summary>Each matched change in trial order, milliseconds</summary>
+
+| Browser | Change in context | Change in 16 ready |
+| --- | ---: | ---: |
+| Chromium 159.0.8154.6 | +3.5 · +5.9 · +5.4 · +11.6 · +14.7 · +16.9 · +18.7 | +16.5 · +2.8 · +26.1 · +35.6 · +34.7 · +32.9 · +25.4 |
+| Firefox 159.0 | +12 · −25 · +28 · −32 · −105 · −67 · +15 | +56 · −13 · +63 · −42 · −146 · −55 · +47 |
+| WebKit 27.2 | +54 · +59 · +68 · +65 · +60 · +63 · +65 | +47 · +52 · +69 · +52 · +33 · +85 · +76 |
+
+</details>
+
+## Serial and concurrent Wasm startup
+
+Both arms used the Rust application. The first build removed the custom Vite chunk groups. The second kept one independent ES module per engine binding. The fixture held each Wasm request for 100 ms. All requested Wasm assets had matching SHA-256 digests. The scratch directory for the serial build retained older hashed files. The request logs show that neither arm fetched those files. [42 raw observations](runs/parallel.jsonl.gz).
+
+| Browser | Context | Context range | 16 ready | Ready range |
+| --- | ---: | ---: | ---: | ---: |
+| Chromium 159.0.8154.6 | 1,230.1 / 408.8 | 1,228–1,275 / 400–435 | 1,404.5 / 590.0 | 1,386–1,446 / 586–627 |
+| Firefox 159.0 | 1,307.0 / 468.0 | 1,294–1,330 / 450–505 | 1,643.0 / 794.0 | 1,624–1,678 / 771–857 |
+| WebKit 27.2 | 1,196.0 / 367.0 | 1,186–1,240 / 361–395 | 1,344.0 / 522.0 | 1,329–1,391 / 505–588 |
+
+| Browser | First binding request | Last binding request | Request span | Mixer request |
+| --- | ---: | ---: | ---: | ---: |
+| Chromium 159.0.8154.6 | 66.6 / 69.8 | 894.7 / 70.2 | 828.9 / 0.4 | 1,221.0 / 404.3 |
+| Firefox 159.0 | 170.8 / 175.8 | 1,072.1 / 176.3 | 900.8 / 0.3 | 1,286.9 / 449.9 |
+| WebKit 27.2 | 114.2 / 114.3 | 957.9 / 115.1 | 844.5 / 0.7 | 1,112.5 / 283.9 |
+
+<details><summary>Each matched change in trial order, milliseconds</summary>
+
+| Browser | Change in context | Change in 16 ready |
+| --- | ---: | ---: |
+| Chromium 159.0.8154.6 | −840.0 · −821.3 · −833.8 · −828.0 · −810.9 · −821.1 · −823.3 | −819.4 · −813.3 · −817.4 · −800.6 · −803.1 · −833.2 · −815.8 |
+| Firefox 159.0 | −838 · −873 · −812 · −854 · −812 · −872 · −832 | −843 · −889 · −821 · −860 · −786 · −875 · −840 |
+| WebKit 27.2 | −823 · −845 · −831 · −819 · −840 · −832 · −821 | −815 · −803 · −817 · −807 · −850 · −832 · −824 |
+
+</details>
+
+## Trying asynchronous scripts
+
+We also kept the concurrent build and changed its nine engine preload links to asynchronous module scripts. Both variants requested each engine once. The result varied by browser with no added latency. Delaying each Wasm response made this change slower in Chromium and Firefox. The shipped build keeps preload links.
+
+## Module preload and async scripts with no delay
+
+The first arm is the concurrent build. The second starts the same engine modules through async script tags. [42 raw observations](runs/async-0.jsonl.gz).
+
+| Browser | Context | Context range | 16 ready | Ready range |
+| --- | ---: | ---: | ---: | ---: |
+| Chromium 159.0.8154.6 | 321.2 / 323.1 | 301–358 / 316–350 | 424.5 / 422.1 | 421–491 / 417–457 |
+| Firefox 159.0 | 375.0 / 365.0 | 359–506 / 354–386 | 648.0 / 640.0 | 639–843 / 625–666 |
+| WebKit 27.2 | 280.0 / 282.0 | 275–284 / 277–290 | 426.0 / 426.0 | 397–433 / 411–435 |
+
+| Browser | First binding request | Last binding request | Request span | Mixer request |
+| --- | ---: | ---: | ---: | ---: |
+| Chromium 159.0.8154.6 | 77.3 / 28.4 | 78.4 / 50.1 | 1.1 / 20.9 | 316.8 / 305.4 |
+| Firefox 159.0 | 179.6 / 125.5 | 180.5 / 172.2 | 1.1 / 47.0 | 348.7 / 338.9 |
+| WebKit 27.2 | 116.4 / 116.7 | 118.0 / 117.9 | 1.3 / 1.2 | 196.4 / 195.2 |
+
+<details><summary>Each matched change in trial order, milliseconds</summary>
+
+| Browser | Change in context | Change in 16 ready |
+| --- | ---: | ---: |
+| Chromium 159.0.8154.6 | −39.5 · +7.3 · +14.8 · +1.9 · +15.2 · +6.8 · +9.6 | −58.9 · +1.9 · −0.2 · +1.3 · −2.9 · +1.2 · −34.5 |
+| Firefox 159.0 | +2 · −21 · −120 · −17 · +15 · −4 · −25 | −8 · −29 · −180 · −22 · +27 · −16 · −35 |
+| WebKit 27.2 | 0 · +14 · +1 · +2 · −1 · −2 · −1 | +5 · 0 · −3 · +14 · −11 · +3 · +10 |
+
+</details>
+
+## Module preload and async scripts with a 100 ms delay
+
+The same comparison holds every Wasm response for 100 ms. [42 raw observations](runs/async-100.jsonl.gz).
+
+| Browser | Context | Context range | 16 ready | Ready range |
+| --- | ---: | ---: | ---: | ---: |
+| Chromium 159.0.8154.6 | 406.2 / 470.5 | 397–427 / 456–474 | 589.7 / 653.8 | 572–609 / 635–655 |
+| Firefox 159.0 | 485.0 / 579.0 | 461–660 / 512–622 | 830.0 / 911.0 | 780–1,004 / 849–951 |
+| WebKit 27.2 | 371.0 / 370.0 | 365–374 / 366–375 | 525.0 / 524.0 | 510–533 / 514–534 |
+
+| Browser | First binding request | Last binding request | Request span | Mixer request |
+| --- | ---: | ---: | ---: | ---: |
+| Chromium 159.0.8154.6 | 69.8 / 28.9 | 70.2 / 137.8 | 0.4 / 108.7 | 401.7 / 466.2 |
+| Firefox 159.0 | 181.0 / 127.6 | 181.4 / 343.2 | 0.4 / 219.2 | 468.9 / 560.8 |
+| WebKit 27.2 | 115.4 / 116.9 | 116.1 / 117.6 | 0.7 / 0.7 | 286.6 / 285.7 |
+
+<details><summary>Each matched change in trial order, milliseconds</summary>
+
+| Browser | Change in context | Change in 16 ready |
+| --- | ---: | ---: |
+| Chromium 159.0.8154.6 | +35.1 · +66.1 · +30.1 · +67.8 · +59.6 · +76.6 · +56.2 | +34.8 · +65.6 · +25.2 · +65.9 · +65.4 · +82.9 · +51.4 |
+| Firefox 159.0 | +122 · +84 · +15 · +66 · +51 · −81 · +125 | +125 · +47 · −45 · +73 · +56 · −93 · +147 |
+| WebKit 27.2 | 0 · −4 · −6 · +4 · −5 · +6 · −1 | +5 · −6 · +1 · +6 · −12 · +9 · −9 |
+
+</details>
