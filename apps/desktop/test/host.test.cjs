@@ -406,6 +406,8 @@ test('only the confirmed main frame can request MIDI, SysEx and Push 2 or 3 USB 
   assert.equal(session.device({...access, deviceType:'hid'}), false);
   assert.equal(session.device({...access, origin:'https://example.org'}), false);
   assert.equal(session.device({...access, device:{...display,deviceId:'other'}}), false);
+  session.emit('usb-device-revoked', {}, { ...access, device: third });
+  assert.equal(session.device(access), true, 'revoking another device leaves the chosen display available');
   session.emit('usb-device-revoked', {}, access);
   assert.equal(session.device(access), false);
   assert.equal(choose([{...display, productId:1}]), undefined);
@@ -427,4 +429,29 @@ test('only the confirmed main frame can request MIDI, SysEx and Push 2 or 3 USB 
   push.reset();
   await assert.rejects(stale, /closed/);
   assert.deepEqual(calls, [true,false]);
+});
+
+test('asset serving keeps its origin across nested routes and fails closed on profile storage errors', async t => {
+  const profile = mkdtempSync(join(tmpdir(), 'wubl-assets-'));
+  t.after(() => rmSync(profile, { recursive: true, force: true }));
+  const root = join(profile, 'studio');
+  mkdirSync(join(root, 'assets'), { recursive: true });
+  await assert.rejects(serve(root, profile), /Missing wubl studio build/);
+  writeFileSync(join(root, 'index.html'), 'local fixture');
+  writeFileSync(join(root, 'assets', 'processor.wasm'), Buffer.from([0, 97, 115, 109]));
+  const server = await serve(root, profile);
+  t.after(() => server.close());
+  const head = await fetch(server.origin + '/assets/processor.wasm', { method: 'HEAD' });
+  assert.equal(head.status, 200);
+  assert.equal(head.headers.get('content-type'), 'application/wasm');
+  assert.equal(await head.text(), '');
+  server.close();
+  await assert.rejects(serve(root, join(profile, 'missing')), { code: 'ENOENT' });
+  for (const value of ['invalid', '1023', '65536']) {
+    writeFileSync(join(profile, 'studio-port'), value);
+    await assert.rejects(serve(root, profile), /Invalid saved studio port/);
+  }
+  rmSync(join(profile, 'studio-port'));
+  mkdirSync(join(profile, 'studio-port'));
+  await assert.rejects(serve(root, profile), /EISDIR|EACCES|EPERM/);
 });

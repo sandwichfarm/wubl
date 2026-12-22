@@ -104,3 +104,16 @@ test('old nostr keys: malformed pubkeys are refused (no path traversal)', t => {
   assert.throws(() => keys.legacy.open('A'.repeat(64)), /Invalid pubkey/);
   assert.throws(() => keys.legacy.remove('../../vault-key'), /Invalid pubkey/);
 });
+
+test('a failed availability probe keeps an inaccessible legacy record distinct from a missing one', t => {
+  const safe = fakeSafe();
+  const { keys, legacyDir } = setup(t, safe, 'linux');
+  oldKey(legacyDir, safe, PK, 'not a legacy key');
+  assert.throws(() => keys.legacy.open(PK), /Corrupt key file/);
+  safe.isEncryptionAvailable = () => { throw Error('OS store unavailable'); };
+  assert.equal(keys.available(), false);
+  assert.throws(() => keys.legacy.open(PK), /No system keystore/);
+  assert.equal(keys.legacy.open('c'.repeat(64)), null);
+  keys.legacy.remove(PK);
+  assert.equal(keys.legacy.open(PK), null);
+});

@@ -128,6 +128,8 @@ test('relay chunks use UTF-8 streaming and stop until the worker drains a full w
   assert.ok(stdout.isPaused());
   port.send(null);
   assert.ok(!stdout.isPaused());
+  port.send(null);
+  assert.ok(!port.closed && !stdout.isPaused(), 'ordinary acknowledgements keep streaming below the window');
   port.close();
 });
 
