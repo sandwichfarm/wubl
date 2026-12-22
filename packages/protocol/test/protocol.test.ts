@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_REPORT_ENTRIES, MAX_REPORT_TEXT, PROTOCOL_VERSION, checkHello, checkReport } from '../src/index.ts';
+import { MAX_REPORT_ENTRIES, MAX_REPORT_TEXT, PROTOCOL_VERSION, checkHello, checkReport, negotiateEncoding } from '../src/index.ts';
 
 const base = {
   type: 'hello',
@@ -10,6 +10,14 @@ const base = {
   pages: [{ name: 'MAIN', params: ['cutoff'] }],
   encodings: ['f32'],
 };
+
+it('respects shell PCM preference and rejects a connection without a shared encoding', () => {
+  const device = ['i16b64', 'f32'] as const;
+  expect(negotiateEncoding(device)).toBe('f32');
+  expect(negotiateEncoding(device, ['i16b64'])).toBe('i16b64');
+  expect(negotiateEncoding(['f32'], ['i16b64'])).toBeNull();
+  expect(negotiateEncoding(['i16b64'], ['f32'])).toBeNull();
+});
 
 describe('checkHello', () => {
   it('is protocol 0.6 and still accepts 0.1–0.5 devices', () => {

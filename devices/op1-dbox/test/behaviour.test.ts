@@ -21,6 +21,16 @@ describe('dbox', () => {
       expect(diff(hit({ [id]: lo }, 37), hit({ [id]: hi }, 37))).toBeGreaterThan(1e-4);
     });
   }
+  it('stops the whole kit on the panic sample and accepts another hit in the same block', () => {
+    const pcm = harness(definition).render([
+      { t: 0, kind: 'on', note: 36, vel: 1 }, { t: 50, kind: 'on', note: 38, vel: 1 },
+      { t: 211, kind: 'panic' }, { t: 366, kind: 'on', note: 37, vel: 0.8 },
+    ]);
+    expect(pcm.subarray(2 * 200, 2 * 211).some((v) => v !== 0)).toBe(true);
+    expect(pcm.subarray(2 * 211, 2 * 366).every((v) => v === 0)).toBe(true);
+    expect(pcm.subarray(2 * 366).some((v) => v !== 0)).toBe(true);
+  });
+
   it('every key is a different drum', () => {
     const sounds = definition.voices!.map((_, i) => hit({}, 36 + i, 3));
     for (let i = 1; i < sounds.length; i++) expect(diff(sounds[i]!, sounds[i - 1]!)).toBeGreaterThan(1e-4);
