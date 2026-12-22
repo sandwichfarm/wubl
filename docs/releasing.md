@@ -28,7 +28,7 @@ and commit the file it writes to `.changeset/`. The fixed group in `.changeset/c
 
 ## Cutting a release
 
-Nothing is run by hand:
+The package, Linux, Windows and live image releases run automatically. The owner approves [macOS](#macos-release) separately.
 
 1. Every push to main runs `.github/workflows/version.yml`. While changesets are pending it opens (or updates) a **Version packages** pull request made by `pnpm release:version`:
    - `changeset version` bumps the fixed group's `package.json` files, writes each package's `CHANGELOG.md` and deletes the changesets;
@@ -40,21 +40,34 @@ Nothing is run by hand:
       - **jsr** publishes the root `deno.json` workspace (imports between members become `jsr:@wubl/<id>`), after checking that every JSR package is linked to this repository;
       - **npm** publishes the directories verify built, in order (`scripts/release/publish-npm.mjs`);
       - **github-release** creates the release with its notes (`scripts/release/notes.mjs`: the version's root `CHANGELOG.md` section, the downloads with how to check them, the package links).
-   3. **linux**, **macos** and **windows**: once the release exists, `desktop.yml` runs once per system. Each builds, boots and smoke-tests the app, then attaches its archive, the archive's `.sha256` and manifest, and a build provenance attestation to the release, and rebuilds `SHA256SUMS` from every `.sha256` on the release. A slow or unavailable runner (macOS especially) only delays its own archive.
+   3. **linux** and **windows** each use `desktop.yml` to build and smoke-test the app, attach the archive, checksum and manifest, attest the archive and rebuild `SHA256SUMS`.
    4. **live**: once the linux archive is attached, `iso.yml` builds the wubl live image from it, boots it in QEMU under BIOS and UEFI, then attaches `wubl-live-amd64.iso`, its `.sha256` and a build provenance attestation, and rebuilds `SHA256SUMS` so it lists the image. It is skipped when the linux build fails.
 
 The README's download links point at `releases/latest/download/<archive>`, which is why the archive names carry no version. Until a system's archive is attached, its link on the latest release does not work.
 
-### A system is missing from a release
+### macOS release
 
-A desktop build that failed, or never got a runner, leaves its archive off the release. The `attach` job of that system's run fails and names the system. Build it again on its own and attach it, without touching the packages or the other archives:
+Only the owner can request the Apple silicon release build. Review the tag and full commit ID from the release summary against the source before running `./runnerctl wubl <tag> <40-character-commit>` in the private runner checkout. The command needs an existing published release and its Linux reference manifest. A new build requires a new approval, including after a failure. The public repository has no access to the private Mac.
+
+A fresh arm64 VM builds from that exact revision. It tests and packages the app, verifies the extracted archive and checks the studio and audio against the same release. The owner’s tool verifies the private build result, requests [a public attestation](../.github/workflows/macos-attest.yml) of the validated ZIP digest, verifies it and uploads the Mac files and updated `SHA256SUMS`. The VM has no release credentials.
+
+The macOS provenance describes this owner-operated builder. Its inputs are the version tag and approved commit. The resolved git dependency records the release source. The signing workflow runs on main and checks the tag again. The attestation records the owner's assertion about the private build. GitHub hosts the signing step. To verify the signer and inspect the source, run:
 
 ```sh
-gh workflow run desktop.yml -f release=v0.2.0 -f targets=missing       # every system the release lacks
-gh workflow run desktop.yml -f release=v0.2.0 -f targets=macos-arm64   # one system
+gh attestation verify wubl-macos-arm64.zip --repo sandwichfarm/wubl \
+  --signer-workflow sandwichfarm/wubl/.github/workflows/macos-attest.yml --format json
 ```
 
-or Actions → desktop → Run workflow with the same two fields. It builds the release's tag, whichever branch the workflow runs from, and `SHA256SUMS` is rebuilt to include the new archive. `targets=all` rebuilds and replaces every archive.
+### A system is missing from a release
+
+For a missing Mac build, follow [macOS release](#macos-release). A failed Linux or Windows build leaves its archive off the release. The `attach` job of that system's run fails and names the system. Build it again on its own and attach it, without touching the packages or the other archives:
+
+```sh
+gh workflow run desktop.yml -f release=v0.2.0 -f targets=missing       # missing Linux or Windows archives
+gh workflow run desktop.yml -f release=v0.2.0 -f targets=windows-x64   # one system
+```
+
+or Actions → desktop → Run workflow with the same two fields. It builds the release's tag, whichever branch the workflow runs from, and `SHA256SUMS` is rebuilt to include the new archive. With a release tag, `targets=all` rebuilds and replaces the Linux and Windows archives only.
 
 The live image is not one of those targets. If a release lacks `wubl-live-amd64.iso` (its build or boot failed, or linux was backfilled later), build and attach it with:
 
@@ -66,7 +79,7 @@ It needs the release's linux-x64 archive, takes the image scripts from the branc
 
 A version with a prerelease suffix (`0.2.0-rc.1`) goes to npm's `next` dist-tag and is marked as a prerelease on GitHub. Set one with `node scripts/release/version.mjs 0.2.0-rc.1` (or `pnpm changeset pre enter rc`) in a pull request.
 
-**Retrying.** Both registries skip a version that is already published, the GitHub release step updates an existing release, and each desktop build replaces its own files, so a half-finished release can be run again: re-run the failed jobs, or Actions → release → Run workflow, pick the tag and untick *dry run*. For a missing desktop archive alone, use the backfill above. If the tag itself is missing (the run stopped before tagging), Actions → version → Run workflow tags the current version and starts the release.
+**Retrying.** Both registries skip a version that is already published, the GitHub release step updates an existing release, and each automatic desktop build replaces its own files, so a half-finished release can be run again: re-run the failed jobs, or Actions → release → Run workflow, pick the tag and untick *dry run*. For a missing desktop archive alone, use the backfill above. If the tag itself is missing (the run stopped before tagging), Actions → version → Run workflow tags the current version and starts the release.
 
 **Checking without releasing.** Run `release.yml` by hand on a branch (or with *dry run* ticked): verify, the three desktop builds and the live image run (the image from the published release matching `apps/desktop`'s version, so it fails for a version not released yet); publishing, the GitHub release and attaching are skipped. The notes it would publish are in verify's run summary. Locally, `pnpm release:check` runs the package checks and `pnpm release:notes <x.y.z>` prints the notes.
 
