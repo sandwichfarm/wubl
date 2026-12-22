@@ -12,7 +12,7 @@ import { parseArgs } from 'node:util';
 import { createCoverageMap } from '@vitest/istanbul-lib-coverage';
 import { build } from 'vite';
 import { desktopCoverage } from './web-desktop.mjs';
-import { guestCoverage } from './web-guests.mjs';
+import { guestCoverage, unminifiedGuests } from './web-guests.mjs';
 import { collectJourneys } from './web-journeys.mjs';
 import { browserCoverage, nodeCoverage } from './web-map.mjs';
 import { collectProfiles } from './web-profile.mjs';
@@ -76,12 +76,26 @@ async function nodeTests() {
   return coverage;
 }
 
-async function buildBrowser(app, directory) {
+async function buildBrowser(app, directory, plugins = []) {
   await build({
     root: join(root, 'apps', app),
-    configLoader: 'native',
+    configLoader: 'native', plugins,
     build: { outDir: directory, emptyOutDir: true, sourcemap: 'hidden', minify: false },
   });
+}
+
+async function measureUnminified(released) {
+  const { devices, plugin } = await unminifiedGuests(root, released);
+  const directory = join(out, 'guest-bundle');
+  await buildBrowser('studio', directory, [plugin]);
+  const traces = await collectJourneys({
+    root, directory, devices, sources: sources.sources, out: join(out, 'guest-logs'), names: ['web-modules'],
+  });
+  const { map, measured, unmeasured } = await guestCoverage({
+    root, devices, sources: sources.sources, profiles: traces.guests, minify: false,
+  });
+  rmSync(directory, { recursive: true, force: true });
+  return { map, measured, unmeasured, run: { ...traces.results[0], name: 'unminified modules' } };
 }
 
 async function journeyTests(directory) {
@@ -100,6 +114,13 @@ async function journeyTests(directory) {
   const evidence = { runs: traces.results, measured: guests.measured, unmeasured: guests.unmeasured };
   const maps = { guest: guests.map, homepage: site.browser };
   if (traces.fixtures) maps.fixtures = traces.fixtures;
+  if (extended) {
+    const { map, measured, unmeasured, run } = await measureUnminified(devices);
+    if (run.status) failures.push({ name: run.name, status: run.status, log: 'guest-logs/web-modules.log' });
+    maps.unminifiedGuest = map;
+    evidence.runs.push(run);
+    evidence.unminified = { measured, unmeasured };
+  }
   return { profile: traces.profile, maps, evidence };
 }
 
@@ -151,6 +172,7 @@ console.table(Object.fromEntries(Object.entries(report.runners).map(([name, lane
 assert.deepEqual(failures, [], 'Tests failed during coverage collection');
 assert.deepEqual(report.unmapped, [], 'Sources missing from coverage');
 if (versions.journeys) assert.deepEqual(versions.journeys.unmeasured, [], 'Missing bundled guest traces');
+if (versions.journeys?.unminified) assert.deepEqual(versions.journeys.unminified.unmeasured, [], 'Missing unminified guest traces');
 for (const [name, lane] of Object.entries(report.runners)) {
   assert(lane.all.lines.covered > 0, 'No mapped executable lines for ' + name);
 }

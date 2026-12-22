@@ -150,7 +150,9 @@ const devices = JSON.parse(readFileSync(new URL('./devices.json', import.meta.ur
 const server = await startPreview();
 let browser;
 try {
-  browser = await chromium.launch({ headless: true, args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required'] });
+  browser = await chromium.launch({
+    headless: true, args: ['--mute-audio', '--autoplay-policy=no-user-gesture-required', '--enable-unsafe-swiftshader'],
+  });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error));

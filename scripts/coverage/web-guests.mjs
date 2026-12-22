@@ -7,16 +7,40 @@ import { join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createCoverageMap } from '@vitest/istanbul-lib-coverage';
 import { build } from 'esbuild';
+import { normalizePath } from 'vite';
+import { buildModule } from '../../packages/cli/src/build.ts';
 import { sourceCoverage } from './web-map.mjs';
 
 export const digest = code => createHash('sha256').update(code).digest('hex');
 
-async function scriptMap(root, device) {
+// A minifier can map a comma expression to only its first source line. A second
+// run keeps the statements separate. Supply the registry in memory, leaving
+// every generated release file and the original guest measurement untouched.
+export async function unminifiedGuests(root, released) {
+  const devices = [];
+  for (const { id, hash } of released) {
+    const device = await buildModule(join(root, 'devices', id), { id, minify: false });
+    assert.notEqual(device.hash, hash, 'Unexpected identical release and diagnostic bytes for ' + id);
+    devices.push(device);
+  }
+  const registry = normalizePath(join(root, 'apps/studio/src/generated/devices.ts'));
+  const plugin = {
+    name: 'unminified-guests', enforce: 'pre',
+    load(id) {
+      if (normalizePath(id) === registry) return 'export const BUNDLED_DEVICES = ' + JSON.stringify(devices) + ';';
+    },
+  };
+  return { devices, plugin };
+}
+
+async function scriptMap(root, device, minify) {
   const dir = join(root, 'devices', device.id);
   const plugin = join(dir, 'build.mjs');
   const { outputFiles } = await build({
-    absWorkingDir: dir, entryPoints: ['src/main.ts'], outdir: 'dist', write: false,
-    bundle: true, format: 'iife', minify: true, target: 'es2022', legalComments: 'none',
+    // esbuild prints source filenames relative to its working directory
+    // in the unminified IIFE. Use the same paths and cwd as buildModule.
+    entryPoints: [join(dir, 'src/main.ts')], outdir: join(dir, 'dist'), write: false,
+    bundle: true, format: 'iife', minify, target: 'es2022', legalComments: 'none',
     sourcemap: 'external', loader: { '.woff': 'dataurl', '.woff2': 'dataurl' },
     plugins: existsSync(plugin) ? [(await import(pathToFileURL(plugin))).default] : [],
   });
@@ -29,11 +53,11 @@ async function scriptMap(root, device) {
   return { path: join(dir, 'dist/main.js'), code: script.text, sourceMap };
 }
 
-export async function guestCoverage({ root, sources, devices, profiles }) {
+export async function guestCoverage({ root, sources, devices, profiles, minify = true }) {
   const map = createCoverageMap();
   const measured = [], unmeasured = [];
   for (const device of devices) {
-    const { path, code, sourceMap } = await scriptMap(root, device);
+    const { path, code, sourceMap } = await scriptMap(root, device, minify);
     const profile = profiles.get(digest(code));
     const data = await sourceCoverage(path, profile ? [profile] : [], sourceMap, code);
     const mapped = Object.entries(data).filter(([file]) => sources.has(file));

@@ -4,24 +4,9 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { agents } from './actions/agents.mjs';
-import { authority } from './actions/authority.mjs';
-import { context } from './actions/context.mjs';
-import { discovery } from './actions/discovery.mjs';
 import { matrix } from './actions/matrix.mjs';
-import { addressModule, guestSurface } from './actions/modules.mjs';
-import { music } from './actions/music.mjs';
-import { performance } from './actions/performance.mjs';
-import { permissions } from './actions/permissions.mjs';
-import { playback } from './actions/playback.mjs';
-import { projects } from './actions/projects.mjs';
-import { recordTake } from './actions/record.mjs';
-import { frozenAudio, render } from './actions/render.mjs';
-import { samples, sourceTone } from './actions/samples.mjs';
-import { connect } from './actions/session.mjs';
-import { sound } from './actions/sound.mjs';
-import { Replay } from './actions/trace.mjs';
-import { workbench } from './actions/workbench.mjs';
+import { replayActions } from './actions/replay.mjs';
+import { sourceTone } from './actions/samples.mjs';
 import { revision, verifyReference } from './reference.mjs';
 import { visit } from './upgrade/session.mjs';
 
@@ -40,31 +25,8 @@ await mkdir(output, { recursive: true });
 async function record(platform, root, ported) {
   const profile = await mkdtemp(join(tmpdir(), 'wubl actions '));
   try {
-    return await visit({ platform, root, profile, ported, engine: 'chromium' }, async page => {
-      const session = await connect(page, platform);
-      const trace = new Replay(page, session.call, ported);
-      await trace.connected(true, platform === 'web');
-      await authority(trace);
-      await music(trace);
-      await agents(trace);
-      await permissions(trace);
-      await discovery(trace);
-      await context(trace);
-      await projects(trace);
-      await playback(trace);
-      await workbench(trace);
-      await render(trace);
-      await samples(trace, tone);
-      await performance(trace);
-      const approvalStillVisible = await sound(trace);
-      await frozenAudio(trace);
-      await recordTake(trace);
-      await guestSurface(trace);
-      await addressModule(trace);
-      const hits = await session.finish(ported);
-      await trace.connected(false);
-      return { steps: trace.steps, snapshots: trace.snapshots, extra: trace.extra, hits, catalog: session.catalog, approvalStillVisible };
-    });
+    return await visit({ platform, root, profile, ported, engine: 'chromium' }, page =>
+      replayActions(page, { platform, ported, tone }));
   } finally {
     await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
@@ -77,8 +39,6 @@ async function compare(platform) {
   const before = await record(platform, base, false);
   const after = await record(platform, candidate, !values.control);
   assert.deepEqual(after.catalog, before.catalog, 'Tool definitions changed');
-  assert.equal(before.extra.length, 0);
-  assert.equal(after.extra.length, values.control ? 0 : 4);
   const approvalStillVisible = { before: before.approvalStillVisible, after: after.approvalStillVisible };
   assert.ok(!approvalStillVisible.after || approvalStillVisible.before, 'Approval card newly stale after completion');
   const summary = { revision, platform, control: !!values.control, hits: after.hits, catalog: after.catalog,

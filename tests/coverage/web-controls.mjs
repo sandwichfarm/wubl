@@ -1,6 +1,7 @@
 // Drive the controls through the same iframe and host APIs used in the studio.
 // The original OP-1 and Prism journeys also check for audio underruns.
 import assert from 'node:assert/strict';
+import { exerciseTorus } from './web-torus.mjs';
 
 async function screen(page, frame) {
   // A mounted canvas can still be blank while its frame is off screen.
@@ -52,10 +53,14 @@ async function patch(page, frame) {
 async function equalize(page, frame) {
   // The second bell starts at 800 Hz and 0 dB on the 20 Hz–20 kHz log grid.
   const canvas = frame.locator('canvas');
+  // This is the first surface after the Workbench. Let Playwright wait for
+  // a stable, reachable iframe before converting graph coordinates to pixels.
+  await canvas.hover();
   const box = await canvas.boundingBox();
   const x = box.x + box.width * (34 + 516 * Math.log10(800 / 20) / 3) / 560;
   const y = box.y + box.height * 144 / 280;
   await page.mouse.move(x, y);
+  await frame.waitForFunction(() => document.querySelector('canvas').style.cursor === 'grab');
   await page.mouse.down();
   await page.mouse.move(x + 10, y - 25, { steps: 4 });
   await page.mouse.up();
@@ -74,6 +79,7 @@ async function preset(page, frame) {
 }
 
 export async function exerciseControls(page, id, instance) {
+  if (id === 'torus') return exerciseTorus(page, instance);
   const handlers = { 'fx-eq': equalize, prism: patch, bow: preset, skin: preset, piano: preset };
   const drive = id.startsWith('op1-') ? screen : handlers[id];
   if (!drive) return;

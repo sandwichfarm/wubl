@@ -138,7 +138,7 @@ export function summary({ root, sources, changes, base, head }, maps) {
 
 const fraction = ({ covered, total }) => total ? covered + '/' + total + ' (' + (100 * covered / total).toFixed(2) + '%)' : '—';
 
-function journeyTable({ runs, measured, unmeasured }) {
+function journeyTable({ runs, measured, unmeasured, unminified }) {
   const successful = runs.filter(run => run.status === 0 && run.name !== 'site');
   return [
     '',
@@ -152,6 +152,8 @@ function journeyTable({ runs, measured, unmeasured }) {
     'Worker and worklet measurements cover the playback and export scenario.',
     'The guest row counts ' + measured.length + ' bundled scripts with verified bytes and a hit in their own source. Unmeasured devices stay in the denominator.',
     unmeasured.length ? 'Missing guest traces for ' + unmeasured.join(', ') + '.' : '',
+    unminified ? 'The unminifiedGuest row covers a separate pass over ' + unminified.measured.length
+      + ' modules with statement boundaries preserved. Only source lines are combined with release coverage.' : '',
     'Performance comparisons run separately. Any instrument checks profiled here retain their original assertions.',
   ];
 }

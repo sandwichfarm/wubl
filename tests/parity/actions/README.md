@@ -12,6 +12,8 @@ node tests/parity/actions.mjs --reference="$base"
 
 Each control replays the reference twice. The last command compares the reference to the port on both platforms. Pass `--platform=web` or `--platform=desktop` to compare one platform.
 
+The [browser coverage run](../../coverage/web-actions.mjs) uses the same [action sequence](replay.mjs) in one disposable Chromium process. It checks the candidate’s behavior, observed Rust calls and exercised registry rows. The commands above compare the full checkpoint traces and tool definitions across builds without coverage instrumentation.
+
 ## Results
 
 These runs used Chromium and the packaged desktop app on Apple silicon. The reference was `7023da4` and the candidate application build was `4051776`. One accepted example counts once per registry row, even when a row lists several gestures. The scope is the behavior exercised in these examples.

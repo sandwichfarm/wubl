@@ -20,10 +20,11 @@ const journeys = [
 const extra = [
   'keystore', 'agent-passkey', 'chatgpt-plan', 'levels', 'timeline-zoom', 'chat-ux',
   'composition-memory', 'live-listening', 'conversations-file', 'song-file',
-  'mixer', 'routing', 'export-dialog', 'export-failure', 'op1', 'prism',
+  'mixer', 'routing', 'export-dialog', 'export-failure', 'op1', 'prism', 'web-actions',
 ];
 const additional = {
   'web-modules': 'tests/coverage/web-modules.mjs', site: 'tests/site/check.mjs',
+  'web-actions': 'tests/coverage/web-actions.mjs',
   'chatgpt-plan': 'tests/e2e/chatgpt-plan.mjs', op1: 'tests/e2e/op1.mjs',
 };
 const expanded = [...journeys, ...extra, ...fixtureNames];
@@ -57,8 +58,17 @@ function fixture({ root, directory, sandbox, devices, names }) {
     mkdirSync(target('devices/torus/dist'), { recursive: true });
     copyFileSync(source(file), target(file));
   }
-  for (const file of ['tests/coverage/web-modules.mjs', 'tests/coverage/web-controls.mjs']) {
-    copyFileSync(source(file), target(file));
+  if (names.includes('web-modules')) {
+    for (const file of [additional['web-modules'], 'tests/coverage/web-controls.mjs', 'tests/coverage/web-torus.mjs']) {
+      copyFileSync(source(file), target(file));
+    }
+  }
+  if (names.includes('web-actions')) {
+    for (const path of [
+      'tests/parity/actions', 'tests/parity/upgrade', additional['web-actions'],
+      'apps/studio/test/fixtures/reporter-module.js', 'apps/desktop/test/session.mjs',
+      'apps/desktop/server.cjs', 'apps/desktop/paths.mjs',
+    ]) cpSync(source(path), target(path), { recursive: true });
   }
   writeFileSync(target('tests/coverage/devices.json'), JSON.stringify(devices.map(({ id, role }) => ({ id, role }))));
   writeFileSync(target('package.json'), JSON.stringify({ private: true, type: 'module', packageManager }));

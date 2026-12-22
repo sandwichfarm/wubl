@@ -115,6 +115,6 @@ The static checks exercise both deployment roots, disconnected playback, editing
 | Native packaging and device checks | [Desktop verification](native/README.md#verification) |
 | Boot, sound and writable data on removable media | [Live image](../iso/README.md) |
 
-Run the full browser suite and timing tests separately. Both coverage modes exercise the CLI, workers, virtual capture and 50 bundled modules. The extended mode also profiles OP-1 and Prism. The longer Nostr journey includes signer and upload timeouts that can expire under instrumentation. CI runs that journey with the original deadlines and no profiler.
+Run the full browser suite and timing tests separately. Both coverage modes exercise the CLI, workers, virtual capture and 50 bundled modules. The extended mode also profiles the action replay, OP-1, Prism and a second pass over the modules without minification. That pass uses an in-memory registry so a collapsed source-map segment in the release build can be measured statement by statement. The two sets of guest artifacts have independent byte checks and separate coverage rows. The longer Nostr journey includes signer and upload timeouts that can expire under instrumentation. CI runs that journey with the original deadlines and no profiler.
 
 The source inventory covers handwritten application code. Keep the uncovered files, target-specific counts and raw reports alongside the summaries. A passing trace only establishes the behavior it exercises.

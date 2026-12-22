@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -8,7 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { createCoverageMap } from '@vitest/istanbul-lib-coverage';
 import { transform } from 'esbuild';
-import { digest, guestCoverage } from '../../scripts/coverage/web-guests.mjs';
+import { digest, guestCoverage, unminifiedGuests } from '../../scripts/coverage/web-guests.mjs';
 import { mergeSnapshots } from '../../scripts/coverage/web-journeys.mjs';
 import { browserCoverage, nodeCoverage } from '../../scripts/coverage/web-map.mjs';
 import { changedLines, inventory, markdown, summary } from '../../scripts/coverage/web-report.mjs';
@@ -212,4 +212,31 @@ test('unmounted guest source remains in the denominator and stale inline bytes f
   await assert.rejects(guestCoverage({ ...input, sources: new Set() }), /Missing source map/);
   device.html = '<script>other()</script>';
   await assert.rejects(guestCoverage(input), /changed device bytes/);
+});
+
+test('diagnostic guests map their own exact samples and leave the release registry alone', async t => {
+  const { root, sources } = fixture(t);
+  const dir = join(root, 'devices/tone');
+  const registry = join(root, 'apps/studio/src/generated/devices.ts');
+  mkdirSync(join(dir, 'src'), { recursive: true });
+  mkdirSync(join(root, 'apps/studio/src/generated'), { recursive: true });
+  writeFileSync(registry, 'release');
+  writeFileSync(join(dir, 'package.json'), '{}');
+  const file = join(dir, 'src/main.ts');
+  writeFileSync(file, 'globalThis.sounding = 1;\nglobalThis.playing = 2;\n');
+  sources.add(file);
+  const release = '(()=>{globalThis.sounding=1,globalThis.playing=2;})();\n';
+  const { devices, plugin } = await unminifiedGuests(root, [{ id: 'tone', hash: digest(release) }]);
+  assert.equal(plugin.load(file), undefined);
+  assert.equal(plugin.load(registry), 'export const BUNDLED_DEVICES = ' + JSON.stringify(devices) + ';');
+  assert.equal(readFileSync(registry, 'utf8'), 'release');
+  const profiles = new Map([[digest(release), range('about:srcdoc', release, 1)]]);
+  const input = { root, sources, devices, profiles, minify: false };
+  assert.deepEqual((await guestCoverage(input)).unmeasured, ['tone']);
+  const code = devices[0].html.match(/<script>([\s\S]*)<\/script>/)[1];
+  profiles.set(digest(code), range('about:srcdoc', code, 1));
+  const observed = await guestCoverage(input);
+  assert.deepEqual(observed.measured, ['tone']);
+  assert.equal(observed.map.getCoverageSummary().lines.covered, 2);
+  await assert.rejects(guestCoverage({ ...input, minify: true }), /changed device bytes/);
 });
