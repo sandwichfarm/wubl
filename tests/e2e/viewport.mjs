@@ -40,6 +40,108 @@ const fence = async (p) => {
   await p.routeWebSocket(OFFSITE, (ws) => { offsite.push(ws.url()); ws.close(); });
 };
 
+// Chromium supplies the events, but the two iOS permission prompts need a
+// device boundary. Keep the actual button, sensor listeners and scene live.
+async function motionPrompt(browser, url, watch, scenario) {
+  const page = await browser.newPage({ ...devices['iPhone 13'], reducedMotion: 'reduce' });
+  try {
+    watch(page);
+    await fence(page);
+    await page.addInitScript(({ orientation, motion }) => {
+      const requests = [];
+      window.__motionRequests = requests;
+      const ask = (sensor, answer) => async () => {
+        requests.push({ sensor, gesture: navigator.userActivation.isActive });
+        if (answer === 'reject') throw new DOMException('Permission unavailable', 'NotAllowedError');
+        return answer;
+      };
+      Object.defineProperty(DeviceOrientationEvent, 'requestPermission', { value: ask('orientation', orientation) });
+      if (motion) Object.defineProperty(DeviceMotionEvent, 'requestPermission', { value: ask('motion', motion) });
+    }, scenario);
+    await page.goto(url);
+    const button = page.getByRole('button', { name: 'LET IT FEEL THE TILT' });
+    await button.waitFor();
+    await page.waitForFunction(() => window.__gate?.stats.frames > 0);
+    const before = await page.evaluate(() => window.__motionRequests.length);
+    await button.click();
+    await button.waitFor({ state: 'detached' });
+    const { calls, frame } = await page.evaluate(() => ({ calls: window.__motionRequests, frame: window.__gate.stats.frames }));
+    await page.waitForFunction(last => window.__gate.stats.frames > last, frame);
+    const requested = calls.map(call => call.sensor).join(',');
+    check(scenario.label, before === 0 && calls.every(call => call.gesture) && requested === scenario.expected, JSON.stringify(calls));
+    if (scenario.orientation === 'granted' && scenario.motion !== 'denied') {
+      await page.evaluate(() => window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', { gamma: -35, beta: 80 })));
+      await page.waitForFunction(() => window.__gate.stats.tilt.x < -0.1 && window.__gate.stats.tilt.y > 0.1);
+    }
+  } finally {
+    await page.close();
+  }
+}
+
+const sceneChunk = '**/assets/scene-*.js';
+
+async function outgrowScene(browser, url, watch) {
+  const page = await browser.newPage({ viewport: { width: 900, height: 640 } });
+  const held = Promise.withResolvers();
+  try {
+    watch(page);
+    await fence(page);
+    await page.route(sceneChunk, async route => { await held.promise; await route.continue(); });
+    const [request] = await Promise.all([page.waitForRequest(sceneChunk), page.goto(url, { waitUntil: 'commit' })]);
+    const gate = page.locator('[data-too-small]');
+    await gate.waitFor();
+    await page.setViewportSize({ width: 1180, height: 600 });
+    await gate.waitFor({ state: 'detached' });
+    held.resolve();
+    const response = await request.response();
+    await response?.finished();
+    await page.waitForFunction(() => window.__wubl?.devices.length >= 7);
+    const started = await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => resolve(!!window.__gate))));
+    check('a late scene download cannot start a second drawing loop after resize', response?.ok() && !started);
+  } finally {
+    held.resolve();
+    await page.close();
+  }
+}
+
+async function withoutScene(browser, url, failure) {
+  const page = await browser.newPage({ viewport: { width: 900, height: 640 } });
+  const errors = [];
+  let missing;
+  try {
+    await fence(page);
+    page.on('pageerror', e => errors.push(String(e)));
+    page.on('console', message => {
+      if (message.type() !== 'error') return;
+      // Only the specific failed resource or context should report an error.
+      if (missing && message.location().url === missing && message.text().includes('ERR_FAILED')) return;
+      if (failure === 'WebGL' && message.text().endsWith('THREE.WebGLRenderer: Error creating WebGL context.')) return;
+      errors.push(message.text());
+    });
+    if (failure === 'download') {
+      await page.route(sceneChunk, route => {
+        missing = route.request().url();
+        return route.abort('failed');
+      });
+    } else await page.addInitScript(() => {
+      const get = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (kind, ...options) {
+        if (kind === 'webgl2') return null;
+        return get.call(this, kind, ...options);
+      };
+    });
+    await page.goto(url);
+    const gate = page.getByRole('dialog');
+    await gate.getByText('wubl.one/app').waitFor();
+    const hidden = await gate.locator('canvas.off').count() === 1 && await gate.locator('canvas').isHidden();
+    const idle = await page.evaluate(() => !window.__gate && !window.__wubl);
+    const cause = failure === 'WebGL' ? 'missing WebGL' : 'failed scene download';
+    check(cause + ' shows the bookmark and hides the canvas', hidden && idle && (failure === 'WebGL' || missing) && !errors.length, errors.join(' · '));
+  } finally {
+    await page.close();
+  }
+}
+
 /** Header widths to check: every 20 px from the minimum to 1800, then 1920 and 2560, and the last pixel of each of the header's tiers. */
 const WIDTHS = [...Array.from({ length: (1800 - 1180) / 20 + 1 }, (_, i) => 1180 + i * 20), 1339, 1479, 1799, 1920, 1959, 1960, 2560].sort((a, b) => a - b);
 const LONG_NAME = 'A Rather Long Project Name For Tests';
@@ -211,6 +313,16 @@ try {
   await signed.evaluate(() => window.__wublE2E.signIn({ name: 'Somebody', toPublish: 0 }));
   const zero = await sweep(signed);
   check('signed in, nothing to publish: the header fits at every width', zero.length === 0, zero.slice(0, 4).join(' · '));
+
+  for (const scenario of [
+    { label: 'a tap grants both sensor requests in order', orientation: 'granted', motion: 'granted', expected: 'orientation,motion' },
+    { label: 'tilt works when only orientation needs permission', orientation: 'granted', expected: 'orientation' },
+    { label: 'denying motion dismisses the prompt and keeps the scene alive', orientation: 'granted', motion: 'denied', expected: 'orientation,motion' },
+    { label: 'a rejected orientation request does not trigger a second prompt', orientation: 'reject', motion: 'granted', expected: 'orientation' },
+  ]) await motionPrompt(browser, url, watch, scenario);
+  await outgrowScene(browser, url, watch);
+  await withoutScene(browser, url, 'WebGL');
+  await withoutScene(browser, url, 'download');
 
   check('nothing left this machine (every off-localhost request aborted)', offsite.length === 0, offsite.slice(0, 3).join(' '));
   check('no page errors', errors.length === 0, errors.slice(0, 3).join(' | '));
