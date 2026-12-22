@@ -154,8 +154,15 @@ fn missing_truncated_and_corrupt_replies_never_yield_an_artifact() {
 }
 
 #[test]
-fn broken_pipes_do_not_turn_failed_verification_into_success() {
+fn fragmented_input_requires_one_complete_blob_and_no_more() {
     use std::io::{self, BufReader, Read};
+
+    fn fragmented(source: &mut dyn Read) -> Vec<Value> {
+        let mut output = Vec::new();
+        let input = BufReader::with_capacity(2, source);
+        wubl_verification::serve(input, &mut output).unwrap();
+        replies(&output)
+    }
 
     struct Disconnected;
     impl Read for Disconnected {
@@ -165,19 +172,35 @@ fn broken_pipes_do_not_turn_failed_verification_into_success() {
     }
 
     let case = vectors().remove(0);
-    let mut prefix = input(&case.event, &[]);
-    prefix.extend_from_slice(&12_u32.to_le_bytes());
-    let stream = BufReader::new(prefix.as_slice().chain(Disconnected));
-    let mut output = Vec::new();
-    wubl_verification::serve(stream, &mut output).unwrap();
-    assert!(replies(&output)[1]["error"].is_string());
+    let wire = input(&case.event, &case.files);
+    // A close after the last requested byte must not invalidate an otherwise complete frame.
+    let messages = fragmented(&mut wire.as_slice().chain(Disconnected));
+    assert_eq!(messages.last(), Some(&case.expected));
+    let header = input(&case.event, &[]);
+    let short = &wire[..wire.len() - 1];
+    for mut bytes in [header.as_slice(), short] {
+        let closed = fragmented(&mut bytes.chain(Disconnected));
+        assert!(closed[1]["error"].is_string());
+        let ended = fragmented(&mut bytes);
+        assert!(ended[1]["error"].is_string());
+    }
+}
+
+#[test]
+fn incomplete_output_never_reports_a_successful_transfer() {
+    let case = vectors().remove(0);
 
     let invalid = &[0xff, b'\n'][..];
-    assert!(wubl_verification::serve(invalid, io::sink()).is_err());
+    assert!(wubl_verification::serve(invalid, std::io::sink()).is_err());
     let wire = input(&case.event, &case.files);
     let mut complete = Vec::new();
     wubl_verification::serve(wire.as_slice(), &mut complete).unwrap();
-    for size in [0, complete.len() - 2, complete.len() - 1] {
+    let mut exact = vec![0; complete.len()];
+    wubl_verification::serve(wire.as_slice(), &mut exact[..]).unwrap();
+    assert_eq!(exact, complete);
+    // A complete JSON object without its newline still leaves the host waiting.
+    let request_end = complete.iter().position(|byte| *byte == b'\n').unwrap();
+    for size in [0, request_end, complete.len() - 2, complete.len() - 1] {
         let mut partial = vec![0; size];
         assert!(wubl_verification::serve(wire.as_slice(), &mut partial[..]).is_err());
     }
