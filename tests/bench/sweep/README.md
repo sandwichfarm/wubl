@@ -41,6 +41,8 @@ TRIALS=5 node tests/bench/sweep/cold-studio.mjs "$a" "$b" test-results/sweep/col
 
 Both elapsed times use the page's navigation start. `uiMs` ends at the first successful check of the studio context. `readyMs` includes the scripted key press and device startup. Browser launch time, audio hardware latency and warm cache performance are outside this measurement.
 
+To compare two Rust builds, append `--workers` to the command with a fresh output file. The runner opens a separate empty context per packaged worker, sends two messages immediately, checks both replies and sends a third. The worker rows record the first reply and all three replies in milliseconds from worker construction. The [same fixture](../../e2e/fixtures/worker-exchange.mjs) tests message delivery with a 150 ms delay in the release checks. The benchmark defaults to no added delay.
+
 To isolate the scheduling of Wasm requests, build another copy from the **same Rust checkout** with the custom chunk groups removed. Run after the ordinary production build. The two distributions should have identical Wasm binaries.
 
 ```sh

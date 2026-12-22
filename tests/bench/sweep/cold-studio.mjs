@@ -8,9 +8,11 @@ import { assets } from '../../../apps/desktop/asset-digest.mjs';
 import { ready } from '../../../apps/desktop/test/session.mjs';
 import { distribution } from '../../e2e/fixtures/static-distribution.mjs';
 import { launchBrowser, observeStudio } from '../../e2e/fixtures/static-probe.mjs';
+import { startupWorkers, workerStart } from '../../e2e/fixtures/worker-exchange.mjs';
 
-const [before, after, out] = process.argv.slice(2);
-assert(before && after && out, 'Usage: node tests/bench/sweep/cold-studio.mjs BEFORE_DIST AFTER_DIST OUT.jsonl');
+const [before, after, out, mode] = process.argv.slice(2);
+assert(before && after && out && (!mode || mode === '--workers'),
+  'Usage: node tests/bench/sweep/cold-studio.mjs BEFORE_DIST AFTER_DIST OUT.jsonl [--workers]');
 assert(!existsSync(out), 'Use a new output file for every comparison');
 const trials = Number(process.env.TRIALS ?? 3);
 const engines = (process.env.WUBL_ENGINES ?? 'chromium,firefox,webkit').split(',');
@@ -53,6 +55,13 @@ async function trial(engine, number, index) {
   try {
     browser = await launchBrowser(engine);
     row.version = browser.version();
+    if (mode === '--workers') {
+      row.workers = [];
+      for (const name of startupWorkers) {
+        row.workers.push(await workerStart({ browser, name, dist: directory, host, hold }));
+      }
+      return;
+    }
     const context = await browser.newContext({
       viewport: { width: 1440, height: 900 }, proxy: host.proxy, serviceWorkers: 'block',
     });
