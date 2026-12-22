@@ -81,6 +81,8 @@ describe('published file previews', () => {
     try {
       await import('../src/nostr/wav.worker.ts');
       const { api } = remote<WavApi>(port2 as unknown as Port);
+      await expect(api.measure('absent', ALL_RIGHTS_RESERVED)).resolves.toBeNull();
+      await expect(api.bytes('absent', ALL_RIGHTS_RESERVED)).resolves.toBeNull();
       await putSample(pcm, 'Dust');
       const measureWav = vi.fn(api.measure);
       const src = { ...sources, measureWav, getSample: vi.fn(sources.getSample), wavBytes: vi.fn(api.bytes) };
