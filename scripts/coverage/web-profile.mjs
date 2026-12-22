@@ -86,7 +86,7 @@ async function virtualInput(page) {
   });
 }
 
-async function play(page, origin) {
+async function play(page, origin, query = '') {
   const profiles = [];
   const errors = [];
   page.on('pageerror', error => errors.push(error));
@@ -97,7 +97,7 @@ async function play(page, origin) {
   try {
     await page.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
     await page.routeWebSocket('**/*', socket => socket.close());
-    await page.goto(origin);
+    await page.goto(origin + '/' + query);
     await ready(page, 16);
     await starter(page);
     await page.evaluate(() => window.__wubl.launchScene(1));
@@ -105,11 +105,18 @@ async function play(page, origin) {
       const state = window.__wubl;
       return state.playing && state.tick > 0 && Math.max(...state.meters.master) > 0.01;
     });
+    let route;
+    if (query) {
+      await page.waitForFunction(() => window.__wubl.studio.routingDiagnostics.sinkBlocks > 0);
+      route = await page.evaluate(() => window.__wubl.studio.routingDiagnostics);
+      assert.equal(route.sinkErrors, 0);
+      assert.equal(route.sinkWorkerFailures, 0);
+    }
     const { sha, bytes } = await exportScene(page);
     const inputSamples = await virtualInput(page);
     profiles.push({ realm: 'page', ...await cdp.send('Profiler.takePreciseCoverage') });
     if (errors.length) throw new AggregateError(errors, 'Studio failed under coverage');
-    return { profiles, recording: { sha, bytes, inputSamples } };
+    return { profiles, recording: { sha, bytes, inputSamples, route } };
   } finally {
     await finish();
   }
@@ -125,8 +132,27 @@ export async function collectProfiles(directory) {
       '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream',
       '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
     ] });
-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const options = { viewport: { width: 1440, height: 900 } };
+    const page = await browser.newPage(options);
     const result = await play(page, server.origin);
+    await page.close();
+    // The pinned Kehto release does not expose the worker endpoint lookup
+    // from kehto/web#572. Its fallback must still stream through the sink.
+    for (const fallback of [false, true]) {
+      const session = await browser.newPage(options);
+      const warnings = [];
+      session.on('console', message => {
+        if (message.type() === 'warning' && message.text().includes('using main runtime')) warnings.push(message.text());
+      });
+      const query = fallback ? '?sink=worker&kehto=worker' : '?sink=worker';
+      const worker = await play(session, server.origin, query);
+      assert.equal(worker.recording.route.runtime, 'main');
+      assert.equal(warnings.length > 0, fallback);
+      assert.equal(worker.recording.sha, result.recording.sha, 'Sink placement changed exported audio');
+      result.profiles.push(...worker.profiles);
+      result.recording[fallback ? 'runtimeFallback' : 'sinkWorker'] = worker.recording;
+      await session.close();
+    }
     for (const realm of ['page', 'worker', 'worklet']) {
       assert(result.profiles.some(entry => entry.realm === realm), 'No V8 coverage for ' + realm);
     }
