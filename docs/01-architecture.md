@@ -1,5 +1,7 @@
 # Architecture — step 3 of 4
 
+> For the current implementation, see [Rust, the studio and its hosts](rust.md). This document records the original design and spike measurements.
+
 > Status: proposed, awaiting approval. Evidence: `docs/spike-report.md` (spike, Dec 1 2026).
 > Inputs: `docs/00-mvp-and-roadmap.md` (approved: MVP scope, audio model B), mockups v1 (approved).
 

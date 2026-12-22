@@ -1,10 +1,10 @@
 # wubl desktop
 
-The website and the desktop apps load the same Svelte build. Electron supplies a consistent Chromium environment for module surfaces, graphics, keyboard behavior and sandboxed device rendering. The desktop sound engine is a Rust executable. The website continues to use Web Audio and needs no desktop dependencies.
+The website and the desktop apps load the same Svelte and Rust/Wasm build. Electron supplies a consistent Chromium environment for module surfaces, graphics, keyboard behavior and sandboxed device rendering. Desktop runs separate Rust executables for audio and MIDI, publication verification and relay connections. The website uses Web Audio and the browser's own workers. It needs no desktop dependencies.
 
 ## Run locally
 
-Use Node 26, pnpm 10.24.0, Rust with Cargo (CI uses 1.99.1), and the build tools for the target system. Start in the repository root.
+Install the [studio build tools](../rust.md#build-requirements), including LLVM, the WebAssembly target and the locked wasm-bindgen CLI. Add the native tools for the target system and start in the repository root.
 
 | Target | Build prerequisites | Application after packaging |
 | --- | --- | --- |
@@ -20,7 +20,7 @@ pnpm desktop:build
 pnpm desktop
 ```
 
-The build installs the separately locked Electron packaging tools in `apps/desktop`, builds the web app, compiles Rust and packages for the current host. Rebuild after changing either half. The regular `pnpm dev`, `pnpm build` and Bunny deployment remain web only.
+The build installs the separately locked Electron packaging tools in `apps/desktop`, builds the web app, compiles all three native binaries and packages them for the current host. Rebuild after changing the studio or a native binary. The regular `pnpm dev`, `pnpm build` and Bunny deployment remain web only.
 
 Run `pnpm desktop:install` to install an existing build from `dist`, or run `pnpm desktop:build-install` to build and install in one step. Quit wubl before reinstalling.
 
@@ -55,7 +55,8 @@ profile wubl "/opt/wubl/wubl" flags=(unconfined) {
 - [Studio](../../apps/studio/src/audio/studio.ts) keeps one project, scheduler, export path, Kehto host, NAP-INC routing and device watchdog. The [backend adapter](../../apps/studio/src/audio/backend.ts) owns clock and capture access. The desktop path creates no Web Audio playback graph.
 - [Electron](../../apps/desktop/main.cjs) serves packaged assets from a loopback-only origin. The [preload](../../apps/desktop/preload.cjs) exposes a fixed audio API only in the main frame. Main checks the calling window, frame and URL. The [bridge](../../apps/desktop/bridge.cjs) validates commands and passes typed messages over private pipes. No audio control endpoint is served over HTTP.
 - [Rust](../../apps/desktop/audio/src/mixer.rs) advances the sample clock, computes aligned render deadlines and the restart position, adjusts lookahead, and mixes tagged track blocks, gain, clicks and meters. CPAL callbacks use preallocated sample storage and bounded queues. Control threads do serialization and I/O. Midir timestamps MIDI notes. Native capture supplies stereo blocks to the common live FIFO.
-- The TypeScript planner expands each requested window into the same clip, automation, recording and scene events used in the browser. Napplets still synthesize in sandboxed frames. Long renderer stalls can exhaust queued audio. The engine plays silence in the gap and preserves the next block's timestamp. The XRUN indicator counts affected **track quanta** of 128 project frames. A single stall can count many times.
+- The [Rust planner](../../rust/planner/src/lib.rs) runs in the studio's Wasm instance on both platforms. It expands each requested window into clip, automation, recording and scene events. Napplets still synthesize in sandboxed frames. Long renderer stalls can exhaust queued audio. The engine plays silence in the gap and preserves the next block's timestamp. The XRUN indicator counts affected **track quanta** of 128 project frames. A single stall can count many times.
+- The trusted renderer hands separate message ports to the [relay helper](../../apps/desktop/relay.cjs) and [publication verifier](../../apps/desktop/verification.cjs). Neither shares the audio command pipe. The account worker closes the relay session when signing out. The verifier requests each signed blob from the host, including when a song opens offline.
 
 ## Verification
 
@@ -64,16 +65,20 @@ Run the following after building. The smoke tests create disposable profiles, la
 ```sh
 pnpm type-check
 pnpm test
+pnpm test:rust
+pnpm test:parity
 pnpm --filter @wubl/studio exec svelte-check --tsconfig tsconfig.json
 cargo test --locked --manifest-path apps/desktop/audio/Cargo.toml
-node --test apps/desktop/test/host.test.cjs
+cargo test --locked --manifest-path apps/desktop/social/Cargo.toml
+node --test "apps/desktop/test/*.test.cjs" "apps/desktop/test/*.test.mjs"
 pnpm exec playwright install chromium
 node apps/desktop/test/smoke.mjs --web
 node apps/desktop/test/smoke.mjs --test-clock
-node apps/desktop/test/smoke.mjs
+node apps/desktop/test/relay-smoke.mjs
+node apps/desktop/test/verification-smoke.mjs
 ```
 
-The last command uses real hardware and plays audio. The test clock exercises the same mixer and bridge without requiring an endpoint. Run `pnpm test:e2e` for the full web suite, including a live network fixture. See [measurements and reproduction](benchmarks.md) for the comparison.
+The test clock exercises the same mixer and bridge without requiring an endpoint. Removing `--test-clock` from the desktop smoke test uses real hardware and plays audio. Run `pnpm test:e2e` for the full web suite, including a live network fixture. See [measurements and reproduction](benchmarks.md) for the comparison.
 
 ## CI and distribution
 
