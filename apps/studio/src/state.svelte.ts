@@ -1503,7 +1503,7 @@ export class Store {
   }
 
   /** The bytes of any module kind (bundled, written here or loaded by address), for the workbench. */
-  async moduleBytes(kind: string): Promise<{ address: string; html: string; title: string; hash: string } | null> {
+  async moduleBytes(kind: string): Promise<{ address: string; html: string; title: string; hash: string; dTag?: string } | null> {
     const bundled = BUNDLED_DEVICES.find((d) => d.id === kind);
     if (bundled) return { address: kind, html: bundled.html, title: bundled.title, hash: bundled.hash };
     if (isLocalKind(kind)) {
@@ -1511,7 +1511,7 @@ export class Store {
       return m ? { address: kind, html: m.html, title: m.title, hash: kind.slice(LOCAL_PREFIX.length) } : null;
     }
     if (isNappletAddress(kind)) {
-      try { const r = await this.studio.resolveAddress(kind); return { address: kind, html: r.html, title: r.title, hash: r.hash }; } catch { return null; }
+      try { const r = await this.studio.resolveAddress(kind); return { address: kind, html: r.html, title: r.title, hash: r.hash, dTag: r.dTag }; } catch { return null; }
     }
     return null;
   }

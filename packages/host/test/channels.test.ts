@@ -6,12 +6,13 @@ import type { HostWorkerMessage, WorkerHostMessage } from '../src/worker-protoco
 // Keep real, asynchronous MessagePorts so a burst of mounts can all be in flight
 // before the first channel opens. Only the frame and the Kehto peer are fixtures.
 const hello = vi.hoisted(() => vi.fn());
+const register = vi.hoisted(() => vi.fn());
 const runtimeFixture = vi.hoisted(() => ({ enabled: false, attach: vi.fn(), revoke: vi.fn(), control: null as MessagePort | null }));
 vi.mock('@kehto/shell', () => ({
   createShellBridge: (_hooks: unknown, options?: {experimental?: unknown}) => runtimeFixture.enabled && options?.experimental
     ? ({ handleMessage: hello, observeFrame() { return () => {}; }, revokeNapplet: runtimeFixture.revoke, runtimePlacement: 'worker', getIncEndpointId: async (id: string) => id, attachMediaPort: runtimeFixture.attach, destroy() {} })
     : ({ handleMessage: hello, observeFrame() { return () => {}; }, revokeNapplet: runtimeFixture.revoke, runtimePlacement: 'main', runtime: { getIncEndpointId: (id: string) => id } }),
-  originRegistry: { register() {}, setEnvironment() {} },
+  originRegistry: { register, setEnvironment() {} },
   resolveShellEnvironment: () => ({ capabilities: { domains: [] } }),
   prepareNappletSrcdoc: (html: string) => html,
 }));
@@ -73,9 +74,20 @@ afterEach(() => {
   FakeWorker.latest?.terminate();
   for (const { port } of peers.splice(0)) port.close();
   frames.clear();
-  hello.mockReset(); runtimeFixture.enabled = false; runtimeFixture.attach.mockReset(); runtimeFixture.revoke.mockReset();
+  register.mockReset(); hello.mockReset(); runtimeFixture.enabled = false; runtimeFixture.attach.mockReset(); runtimeFixture.revoke.mockReset();
   runtimeFixture.control?.close(); runtimeFixture.control = null;
   vi.unstubAllGlobals();
+});
+
+it('binds the publication identity to distinct mounts and keeps local instances separate', async () => {
+  const title = 'tone', hash = 'a'.repeat(64);
+  const mounted = await Promise.all(['tone', 'tone', '', undefined].map((dTag, i) =>
+    host.mount(String(i), '', { title, hash, dTag })));
+  const devices = register.mock.calls.filter(([, id]) => id.startsWith('dev-'));
+  expect(new Set(devices.map(([, id]) => id)).size).toBe(4);
+  expect(devices.map(([, , identity]) => identity)).toEqual(
+    ['tone', 'tone', '', 'wubl-3'].map(dTag => ({ dTag, aggregateHash: hash })));
+  mounted.forEach(handle => handle.close());
 });
 
 it('hands off an exclusive effect input on the host port but keeps dry, subview and sidechain data', async () => {

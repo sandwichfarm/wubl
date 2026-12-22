@@ -12,6 +12,7 @@ members = [
     "sample",
     "signal",
     "time",
+    "verification",
     "worklet",
 ]
 

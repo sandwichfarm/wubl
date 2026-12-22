@@ -106,6 +106,7 @@ export interface ExportOpts extends Pick<RenderOpts, 'signal' | 'onWait' | 'allo
 
 /** A module loaded by address, verified; `fromCopy` when its bytes came from the kept copy, not the network. */
 export type AddressDevice = ResolvedDevice & { readonly fromCopy?: boolean };
+type ModuleSource = Pick<ResolvedDevice, 'address' | 'html' | 'title' | 'hash'> & { readonly dTag?: string };
 
 /** What a running module loaded from its copy says, on its card and in the status bar. */
 export const FROM_COPY_NOTE = 'plays the copy saved with the song: its address could not be reached';
@@ -1234,7 +1235,7 @@ export class Studio extends ModuleRouter {
    * an instrument, a tone through an effect. Its output must stay finite and bounded, and `peak` reports how loud
    * it was, so a module that never makes a sound can be told apart from one that works.
    */
-  async probeSource(src: { address: string; html: string; title: string; hash: string }, opts: { exercise?: boolean } = {}): Promise<ProbeResult> {
+  async probeSource(src: ModuleSource, opts: { exercise?: boolean } = {}): Promise<ProbeResult> {
     const q = await this.quarantine(src);
     if (!q.ok) return { ok: false, reason: q.reason, ...(q.hello ? { hello: q.hello } : {}) };
     const { hello, enc, send, waitFor, inbox } = q;
@@ -1283,7 +1284,7 @@ export class Studio extends ModuleRouter {
    * Start a module in a quarantine frame: mounted on no track (never routed to the mixer), out of sight, and
    * waited on for a valid hello. The caller talks to it with `send` / `waitFor` and must `close` it.
    */
-  private async quarantine(src: { address: string; html: string; title: string; hash: string }): Promise<
+  private async quarantine(src: ModuleSource): Promise<
     | { ok: true; hello: Hello; enc: Encoding; inbox: Record<string, unknown>[]; reports: unknown[]; send(m: unknown): void; waitFor(pred: (m: Record<string, unknown>) => boolean, deadline: number): Promise<Record<string, unknown> | null>; fault(): string | null; close(): void }
     | { ok: false; reason: string; hello?: Hello }
   > {
@@ -1296,7 +1297,7 @@ export class Studio extends ModuleRouter {
     const wakers = new Set<() => void>();
     const wake = () => { for (const w of [...wakers]) w(); };
     let closedReason: string | null = null;
-    const mounting = this.host.mount(id, src.html, { title: src.title, hash: src.hash, timeoutMs: PROBE_HELLO_MS }).then(
+    const mounting = this.host.mount(id, src.html, { title: src.title, hash: src.hash, dTag: src.dTag, timeoutMs: PROBE_HELLO_MS }).then(
       (h) => {
         if (done) { h.close(); return null; }
         handle = h;
@@ -1351,7 +1352,7 @@ export class Studio extends ModuleRouter {
    * may be in flight together; each reply is matched by its t0. While it runs, underruns are not reported (the
    * module shares the main thread with playback).
    */
-  async benchDriver(src: { address: string; html: string; title: string; hash: string }): Promise<Driver> {
+  async benchDriver(src: ModuleSource): Promise<Driver> {
     const q = await this.quarantine(src);
     if (!q.ok) throw new Error(q.reason);
     const enc: Encoding = q.hello.encodings.includes('f32') ? 'f32' : q.enc;
@@ -1396,7 +1397,7 @@ export class Studio extends ModuleRouter {
   }
 
   private async mountDevice(ref: DeviceRef): Promise<void> {
-    let source: { html: string; title: string; hash: string; fromCopy?: boolean };
+    let source: Omit<ModuleSource, 'address'> & { fromCopy?: boolean };
     let handle: DeviceHandle;
     try {
       const bundled = BUNDLED_DEVICES.find((d) => d.id === ref.kind);
@@ -1407,7 +1408,7 @@ export class Studio extends ModuleRouter {
         if (!local) throw new Error('module bytes are not on this machine');
         source = { html: local.html, title: local.title, hash: ref.kind.slice(7) };
       } else throw new Error(`unknown device ${ref.kind}`);
-      handle = await this.host.mount(ref.id, source.html, { title: source.title, hash: source.hash, interactive: bundled?.interactive });
+      handle = await this.host.mount(ref.id, source.html, { title: source.title, hash: source.hash, dTag: source.dTag, interactive: bundled?.interactive });
     } catch (e) {
       console.warn('[wubl] mount failed', e);
       const info = this.currentMount(ref);

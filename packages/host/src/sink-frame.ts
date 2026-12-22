@@ -17,10 +17,11 @@ interface PrepareFrameOptions {
   html: string;
   title: string;
   hash: string;
+  dTag?: string;
   interactive: boolean;
 }
 
-export function prepareDeviceFrame({container, bridge, adapter, sequence, instanceId, html, title, hash, interactive}: PrepareFrameOptions): DeviceMountFrame {
+export function prepareDeviceFrame({container, bridge, adapter, sequence, instanceId, html, title, hash, dTag, interactive}: PrepareFrameOptions): DeviceMountFrame {
   const frame = document.createElement('iframe');
   frame.title = title;
   frame.setAttribute('referrerpolicy', 'no-referrer');
@@ -34,9 +35,10 @@ export function prepareDeviceFrame({container, bridge, adapter, sequence, instan
   container.append(frame);
   // Undo can restore a device before its old frame finishes tearing down.
   const windowId = `dev-${instanceId}-${sequence}`;
-  const identity = { dTag:`wubl-${instanceId}`, aggregateHash:hash };
-  originRegistry.register(frame.contentWindow as Window, windowId, identity as never);
-  const env = resolveShellEnvironment(adapter as never, identity as never);
+  // A publication can have several live endpoints, including those with an empty d-tag.
+  const identity = { dTag: dTag ?? `wubl-${instanceId}`, aggregateHash: hash };
+  originRegistry.register(frame.contentWindow as Window, windowId, identity);
+  const env = resolveShellEnvironment(adapter as never, identity);
   originRegistry.setEnvironment(frame.contentWindow as Window, env);
   const unobserve = bridge.observeFrame(frame, windowId);
   frame.srcdoc = prepareNappletSrcdoc(html, { domains:[...env.capabilities.domains] });

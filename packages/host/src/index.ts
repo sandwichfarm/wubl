@@ -268,10 +268,10 @@ export class DeviceHost {
    * Mount device bytes as a sandboxed napplet and open the shell's channel to it.
    * Resolves once the channel is open; the device then sends `hello` on it.
    */
-  async mount(instanceId: string, html: string, opts: { title: string; hash?: string; timeoutMs?: number; interactive?: boolean }): Promise<DeviceHandle> {
+  async mount(instanceId: string, html: string, opts: { title: string; hash?: string; dTag?: string; timeoutMs?: number; interactive?: boolean }): Promise<DeviceHandle> {
     const hash = opts.hash ?? (await sha256Hex(html));
     const mounted = prepareDeviceFrame({container:this.container,bridge:this.bridge,adapter:this.adapter,sequence:++this.seq,instanceId,html,
-      title:opts.title,hash,interactive:opts.interactive===true});
+      title:opts.title,hash,dTag:opts.dTag,interactive:opts.interactive===true});
     const deadline = performance.now() + (opts.timeoutMs ?? 8000);
     let target: string;
     try { target = await this.findEndpoint(mounted.windowId, opts.title, deadline); }
