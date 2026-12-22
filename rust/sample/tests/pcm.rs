@@ -65,6 +65,12 @@ fn strongest_transients_win_then_sort_by_time() {
 }
 
 #[test]
+fn a_rise_below_the_relative_threshold_does_not_split_a_sustain() {
+    let mono = [[0.5; 256], [0.75; 256], [1.0; 256]].concat();
+    assert_eq!(transient_slices(&mono, 8.0, 0.0, 48000.0), [0.0, 512.0]);
+}
+
+#[test]
 fn equally_strong_onsets_prefer_the_first() {
     let mono = [[0.0; 256], [1.0; 256], [2.0; 256]].concat();
     assert_eq!(transient_slices(&mono, 2.0, 0.0, 48000.0), [0.0, 256.0]);
