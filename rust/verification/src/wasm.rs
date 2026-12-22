@@ -19,6 +19,15 @@ extern "C" {
     pub type Verified;
 }
 
+// A worker must return a plain, cloneable record. All four fields are already
+// strings, so construct that record in one call without a dynamic serializer.
+#[wasm_bindgen(
+    inline_js = "export function fields(title, html, hash, dTag) { return { title, html, hash, dTag }; }"
+)]
+extern "C" {
+    fn fields(title: &str, html: &str, hash: &str, d_tag: &str) -> Verified;
+}
+
 #[wasm_bindgen(js_name = verifyPublication)]
 pub async fn verify_publication(wire: &str, fetch: &GetBlob) -> Result<Verified, JsError> {
     let event = parse_event(wire)?;
@@ -38,5 +47,6 @@ pub async fn verify_publication(wire: &str, fetch: &GetBlob) -> Result<Verified,
             })
     });
     let verified = resolve_napplet_async_with_text(options, PublicationText::Web).await?;
-    Ok(serde_wasm_bindgen::to_value(&publication(&verified))?.unchecked_into())
+    let value = publication(&verified);
+    Ok(fields(value.title, value.html, value.hash, value.d_tag))
 }

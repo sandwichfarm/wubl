@@ -42,6 +42,16 @@ describe('NIP-5D publication parity', () => {
     });
   }
 
+  it('passes a plain four-field record through the worker boundary', async () => {
+    for (const { event, files, expected } of vectors) {
+      const read = async (hash: string) => new Uint8Array(files.find(f => f.sha256 === hash)!.bytes);
+      const result = await verifyInWasm(JSON.stringify(event), read);
+      expect(Object.getPrototypeOf(result)).toBe(Object.prototype);
+      expect(Reflect.ownKeys(result)).toEqual(Object.keys(expected));
+      expect(structuredClone(result)).toStrictEqual(expected);
+    }
+  });
+
   it('fails before a server hint can escape a forged manifest', async () => {
     const { event } = vectors[0]!;
     let reads = 0;
