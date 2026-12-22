@@ -15,6 +15,7 @@
     "test:rust": "node scripts/rust/check.mjs",
     "test:parity": "node tests/parity/engine.mjs",
     "test:static": "node --test tests/e2e/journeys.test.mjs && node tests/e2e/static-studio.mjs",
+    "coverage:rust": "node scripts/coverage/rust.mjs",
     "test": "pnpm generate && vitest run --project unit --project features && vitest run --project timed --no-file-parallelism",
     "test:push": "pnpm build && vitest run --project unit apps/studio/test/push- apps/studio/test/audio-clips.test.ts packages/engine/test/audio.test.ts && node tests/e2e/push.mjs",
     "test:e2e": "pnpm build && node scripts/studio-journeys.mjs && pnpm test:static",

@@ -1,0 +1,128 @@
+//! Report explicit test-only spans without modifying source or instrumentation.
+//! A mixed cfg such as any(test, target_arch = "wasm32") stays in production.
+
+use std::{env, fs, path::Path};
+
+use proc_macro2::Span;
+use syn::{Attribute, ImplItemFn, ItemFn, ItemImpl, ItemMod, spanned::Spanned, visit::Visit};
+
+fn test_only(attrs: &[Attribute]) -> bool {
+    attrs.iter().any(|attr| {
+        let path = attr.path();
+        path.is_ident("test")
+            || (path.is_ident("cfg")
+                && attr.parse_args::<syn::Ident>().is_ok_and(|id| id == "test"))
+            || (path.segments.len() == 2
+                && path.segments[0].ident == "tokio"
+                && path.segments[1].ident == "test")
+    })
+}
+
+struct Scopes<'a> {
+    path: &'a Path,
+    spans: Vec<(usize, usize)>,
+}
+
+impl Scopes<'_> {
+    fn record(&mut self, span: Span) {
+        self.spans.push((span.start().line, span.end().line));
+    }
+
+    fn external_module(&self, item: &ItemMod) {
+        // Only classify conventional sibling files. Custom paths need review.
+        if item.attrs.iter().any(|a| a.path().is_ident("path")) {
+            return;
+        }
+        let parent = self.path.parent().unwrap();
+        let base = match self.path.file_stem().and_then(|part| part.to_str()) {
+            Some("lib" | "main" | "mod") => parent.to_owned(),
+            _ => self.path.with_extension(""),
+        };
+        let module = base.join(item.ident.to_string());
+        for candidate in [module.with_extension("rs"), module.join("mod.rs")] {
+            if candidate.is_file() {
+                let text = fs::read_to_string(&candidate).unwrap();
+                println!("{}\t1\t{}", candidate.display(), text.lines().count());
+            }
+        }
+    }
+}
+
+impl<'ast> Visit<'ast> for Scopes<'_> {
+    fn visit_item_mod(&mut self, item: &'ast ItemMod) {
+        if test_only(&item.attrs) {
+            self.record(item.span());
+            if item.content.is_none() {
+                self.external_module(item);
+            }
+        } else {
+            syn::visit::visit_item_mod(self, item);
+        }
+    }
+
+    fn visit_item_impl(&mut self, item: &'ast ItemImpl) {
+        if test_only(&item.attrs) {
+            self.record(item.span());
+        } else {
+            syn::visit::visit_item_impl(self, item);
+        }
+    }
+
+    fn visit_item_fn(&mut self, item: &'ast ItemFn) {
+        if test_only(&item.attrs) {
+            self.record(item.span());
+        }
+    }
+
+    fn visit_impl_item_fn(&mut self, item: &'ast ImplItemFn) {
+        if test_only(&item.attrs) {
+            self.record(item.span());
+        }
+    }
+}
+
+fn main() {
+    for argument in env::args_os().skip(1) {
+        let path = Path::new(&argument);
+        let source = fs::read_to_string(path).unwrap();
+        let file = syn::parse_file(&source).unwrap_or_else(|e| panic!("{} {e}", path.display()));
+        let mut scopes = Scopes {
+            path,
+            spans: Vec::new(),
+        };
+        if test_only(&file.attrs) {
+            scopes.spans.push((1, source.lines().count()));
+        } else {
+            scopes.visit_file(&file);
+        }
+        for (start, end) in scopes.spans {
+            println!("{}\t{start}\t{end}", path.display());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keeps_shared_code_and_handles_inline_test_modules_and_methods() {
+        let source = r#"#[cfg(any(test, target_arch = "wasm32"))] fn shared() {}
+#[cfg(test)]
+mod checks {
+  fn fixture() {}
+}
+impl Project {
+  #[cfg(test)] fn fake() {}
+  fn real() {}
+}
+#[tokio::test]
+async fn relay() {}"#;
+        let mut scopes = Scopes {
+            path: Path::new("lib.rs"),
+            spans: Vec::new(),
+        };
+        scopes.visit_file(&syn::parse_file(source).unwrap());
+        assert_eq!(scopes.spans, [(2, 5), (7, 7), (10, 11)]);
+    }
+}
