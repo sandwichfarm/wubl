@@ -15,6 +15,11 @@ async function placeFromLibrary(page, track, id) {
   await page.waitForFunction(() => /tick samples/i.test(window.__wubl.status));
 
   const source = row(page, id).locator('[data-menu]');
+  await source.dragTo(page.getByRole('searchbox', { name: 'Search samples' }));
+  assert.ok(await page.evaluate(() => {
+    const s = window.__wubl;
+    return !s.dragView && !s.selectedClip && !s.selectedTrack.instrument.keymap;
+  }));
   await source.dragTo(page.locator('[data-drop-key="60"]'));
   const zone = await page.evaluate(() => window.__wubl.selectedTrack.instrument.keymap.zones[0]);
   assert.deepEqual([zone.sample, zone.lo, zone.hi], [id, 60, 60]);

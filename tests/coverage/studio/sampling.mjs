@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { dragRegion, editWave } from './sampling-wave.mjs';
 import { sampleLibrary } from './sampling-library.mjs';
+import { compareSounds } from './sampling-sound.mjs';
 import { encodeWav } from '../../../packages/engine/src/wav.ts';
 
 // A busy input, followed by a loop of short tonal attacks. The MediaStream
@@ -75,6 +76,8 @@ async function keepTake(page, track) {
   assert.equal(await view.locator('[data-record-target]').getAttribute('data-record-target'), track + ':1');
   await view.locator('[data-record-countin-bars="4"]').click();
   await view.locator('canvas').click();
+  await page.keyboard.press('Shift+Enter');
+  assert.equal(await page.evaluate(() => window.__wubl.take), null);
   await page.keyboard.press('Enter');
   await view.locator('[data-record-count]').waitFor();
   await page.keyboard.press('Escape');
@@ -102,6 +105,20 @@ async function keepTake(page, track) {
 
 async function reviewPlayback(page) {
   const play = page.locator('[data-record-play]');
+  // An offscreen canvas can fail to get a backing surface. Deny the first
+  // allocation during playback so the old playhead must be erased by redraw.
+  await page.evaluate(() => {
+    const scope = document.querySelector('[data-record-view] canvas');
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
+      if (kind === '2d' && !this.isConnected && this.height === scope.height) {
+        HTMLCanvasElement.prototype.getContext = getContext;
+        window.__reviewSurfaceDenied = true;
+        return null;
+      }
+      return getContext.call(this, kind, ...args);
+    };
+  });
   await play.click();
   await page.waitForFunction(() => {
     const s = window.__wubl;
@@ -119,6 +136,7 @@ async function reviewPlayback(page) {
     const row = canvas.getContext('2d').getImageData(0, 0, canvas.width, 1).data;
     return row[x] < 100 && row.some((v, i) => i > x && i % 4 === 1 && v > 180 && row[i - 1] < 60);
   }, await first.jsonValue());
+  assert.equal(await page.evaluate(() => window.__reviewSurfaceDenied), true);
   await play.click();
   await page.waitForFunction(() => {
     const s = window.__wubl;
@@ -151,4 +169,5 @@ export async function exercise(page) {
   await trimTake(page, take.frames);
   await editWave(page);
   await sampleLibrary(page, track, sourceFile('Bell.wav', 60));
+  await compareSounds(page);
 }

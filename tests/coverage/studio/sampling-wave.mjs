@@ -69,6 +69,11 @@ async function previewSlices(page) {
   const clip = await page.evaluate(() => window.__wubl.selectedClip);
   assert.equal(clip.audio.slices.length, 8);
   assert.deepEqual(clip.notes.map(n => n.pitch), [36, 37, 38, 39, 40, 41, 42, 43]);
+  // Opening an already sliced clip in STEPS must not cut it a second time.
+  await page.getByRole('tab', { name: 'WAVE' }).click();
+  await commit.click();
+  await page.waitForFunction(() => window.__wubl.bottomView === 'steps');
+  assert.deepEqual(await page.evaluate(() => window.__wubl.selectedClip), clip);
   await page.getByRole('tab', { name: 'WAVE' }).click();
   await page.locator('[data-slice-mode=off]').click();
   await page.waitForFunction(() => !window.__wubl.selectedClip.audio.slices);
