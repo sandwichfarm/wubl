@@ -123,6 +123,31 @@ async function editAndUndo(page, module, run) {
   assert.equal(await page.evaluate(() => window.__wubl.selectedTrack.instrument.kind), module);
 }
 
+// A melodic note can miss the drum map, and ordinary note-off does not
+// clear an effect tail. Use the real Workbench to exercise both over FLOW.
+async function clearTail(page, device) {
+  const result = await page.evaluate(async ({ role, source }) => {
+    const probe = await window.__wubl.studio.benchDriver(source);
+    try {
+      await probe.reset();
+      const input = role === 'effect' ? new Float32Array(1024) : undefined;
+      if (input) input[0] = input[1] = 1;
+      const strike = input ? [] : [{ t: 0, kind: 'on', note: 36, vel: 1 }];
+      const peaks = [];
+      for (let b = 0; b < 18; b++) {
+        const t = b * 512;
+        const events = b === 0 ? strike : b === 16 ? [{ t, kind: 'panic' }] : [];
+        const block = await probe.render(t, 512, events, input);
+        input?.fill(0);
+        peaks.push(Math.max(...block.pcm.map(Math.abs)));
+      }
+      return peaks;
+    } finally { probe.close(); }
+  }, device);
+  assert.ok(result.slice(1, 16).some(peak => peak > 1e-5), 'Missing tail from ' + device.id);
+  assert.deepEqual(result.slice(16), [0, 0], 'Tail after panic from ' + device.id);
+}
+
 async function mount(page, device) {
   console.log('Mounting', device.id);
   const instance = await page.evaluate(({ id, role }) => {
@@ -178,7 +203,10 @@ try {
   const module = await patchInstrument(run);
   await analyseVersions(run, module);
   await editAndUndo(page, module, run);
-  for (const device of devices) await mount(page, device);
+  for (const device of devices) {
+    if (device.source) await clearTail(page, device);
+    await mount(page, device);
+  }
   assert.deepEqual(errors, []);
 } finally {
   await browser?.close();

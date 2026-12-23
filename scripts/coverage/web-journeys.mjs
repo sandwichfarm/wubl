@@ -84,7 +84,11 @@ function fixture({ root, directory, sandbox, devices, names, diagnostic }) {
       'apps/desktop/server.cjs', 'apps/desktop/paths.mjs',
     ]) cpSync(source(path), target(path), { recursive: true });
   }
-  writeFileSync(target('tests/coverage/devices.json'), JSON.stringify(devices.map(({ id, role }) => ({ id, role }))));
+  const modules = devices.map(({ id, role, html, hash, title }) => {
+    const source = id === 'skin' || id === 'fx-convolve' ? { html, hash, title, dTag: id } : undefined;
+    return { id, role, source };
+  });
+  writeFileSync(target('tests/coverage/devices.json'), JSON.stringify(modules));
   writeFileSync(target('package.json'), JSON.stringify({ private: true, type: 'module', packageManager }));
   writeFileSync(target('pnpm-workspace.yaml'), 'packages:\n  - apps/studio\n');
   for (const dir of ['node_modules', 'apps/studio/src', 'packages']) {
