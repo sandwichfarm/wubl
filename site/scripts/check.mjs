@@ -43,7 +43,11 @@ for (const suite of ['guide', 'dev']) {
       const m = FORBIDDEN_IN_GUIDE.exec(prose.replace(/https?:\/\/\S+/g, ''));
       if (m) fail(rel, `says "${m[0]}": the guide says "module" (site/CONTENT.md)`);
     }
-    if (suite === 'dev' && /(?:napplet\??\.inc\b|\bonChannel\(|\bincOnChannelOpened\b)/.test(body)) {
+    // Migration prose names the old callbacks. Examples must use the current API.
+    const oldCall = /napplet\??\.inc\b|\b(?:onChannel|incOnChannelOpened)\s*\(/;
+    const oldExample = /\b(?:onChannel|incOnChannelOpened)\b/;
+    if (suite === 'dev' && (oldCall.test(body)
+      || [...body.matchAll(/```[\s\S]*?```/g)].some(([example]) => oldExample.test(example)))) {
       fail(rel, 'module examples should use runDevice, connectToWubl with onFlow or window.napplet.flow');
     }
     // Names in backticks must exist in the code.

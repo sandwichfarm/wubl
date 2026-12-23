@@ -27,7 +27,7 @@ These packages are published as `@wubl/*` on JSR and `@wubl.one/*` on npm (see [
 | `wubl` CLI (`packages/cli`) | the `napplet` CLI, at or above the version pinned as `NAPPLET_CLI` in `packages/cli/src/napplet.ts` (shown in the [CLI help](/reference/cli)) | `new` from the wubl template, `build` to one file, `check` with both passes, `deploy` that always tags `#wubl`, `make` through a CVM, wubl's terminal style |
 | `@wubl/conformance` (`wubl-conformance`) | `@napplet/conformance-cli`, run unchanged | the device protocol suite over NAP-FLOW against the built file, the outside-wubl notice check, one report |
 | `@wubl/sdk` | the injected `window.napplet.flow` binding and `@napplet/nap/{theme,resource}/sdk` | `connectToWubl`, FLOW types, the outside-wubl notice and the guest compatibility adapter |
-| `@wubl/shim` | `@napplet/nap/{flow,theme,resource}/shim` and the NIP-5D boundary | a standalone `window.napplet` limited to the requested subset of these domains |
+| `@wubl/shim` | the pinned FLOW binding, theme and resource handlers from `napplet/web` | a standalone `window.napplet` limited to the requested subset of these domains |
 | skills (`skills/wubl-*`, `skills/build-device`) | `napplet/web` skills | `wubl-module`, `build-wubl-device`, `wubl-check`, `wubl-deploy`; reuses `napplet-icon` |
 | `@wubl/cvm` | napplet/cvm over ContextVM | the device contract around the idea, a sha256 check on the result, wubl conformance on it |
 
