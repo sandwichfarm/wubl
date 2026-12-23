@@ -17,9 +17,15 @@ type Transport = {
 
 let transport: Transport | undefined;
 
-export function connect(receive: (message: Envelope) => void, receiveFlow: (message: unknown) => void): void {
+export function connect(
+  receive: (message: Envelope) => void,
+  receiveFlow: (message: unknown) => void,
+  disconnected: () => void,
+): void {
   if (transport?.realm === window) return;
-  transport?.close();
+  const previous = transport;
+  transport = undefined;
+  previous?.close();
   const { port1, port2 } = new MessageChannel();
   const active = { realm: window, postMessage: port1.postMessage.bind(port1), close: port1.close.bind(port1) };
   // Capture before the first guest script. A callback in the private event
@@ -28,6 +34,14 @@ export function connect(receive: (message: Envelope) => void, receiveFlow: (mess
   const own = Object.getOwnPropertyDescriptor;
   const dataOf = Function.call.bind(own(MessageEvent.prototype, 'data')!.get!);
   const isFlow = Function.call.bind(String.prototype.startsWith);
+  function retire(): void {
+    if (transport !== active) return;
+    transport = undefined;
+    active.close();
+    disconnected();
+  }
+  port1.addEventListener('close', retire);
+  port1.onmessageerror = retire;
   port1.onmessage = event => {
     const data = dataOf(event);
     if (transport !== active || !data || typeof data !== 'object') return;

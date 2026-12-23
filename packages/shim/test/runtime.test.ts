@@ -158,6 +158,68 @@ it('refuses sends before the private port exists', async () => {
   expect(() => postToShell({ type: 'theme.get' })).toThrow(/No shell connection/);
 });
 
+function captureChannels() {
+  const devices: MessagePort[] = [];
+  vi.stubGlobal('MessageChannel', class extends MessageChannel {
+    constructor() {
+      super();
+      devices.push(this.port1);
+    }
+  });
+  return devices;
+}
+
+it.each(['close', 'messageerror'])('revokes outstanding work on %s and isolates a replacement port', async mode => {
+  const devices = captureChannels();
+  const { port, full, install, postMessage } = await runtime();
+  const device = devices[0]!;
+  const flow = await opened(port, full.flow!.onOpened);
+  const pending = new Promise<void>(resolve => flow.onPull(() => resolve()));
+  port.postMessage(pull);
+  await pending;
+  const closed = vi.fn();
+  flow.onClosed(closed);
+  if (mode === 'close') {
+    const observed = new Promise<void>(resolve => device.addEventListener('close', () => resolve()));
+    port.close();
+    await observed;
+  } else {
+    device.dispatchEvent(new MessageEvent('messageerror'));
+  }
+  expect(closed).not.toHaveBeenCalled();
+  const fresh = install();
+  const next = postMessage.mock.calls[1]![2][0]!;
+  const output = samples.slice();
+  expect(flow.reply(pull.id, output, { transfer: [output.buffer] })).toBe(false);
+  expect(output.byteLength).toBe(samples.byteLength);
+  expect(flow.signal(null)).toBe(false);
+  device.dispatchEvent(new MessageEvent('messageerror'));
+  const replacement = await opened(next, fresh.flow!.onOpened);
+  expect(closed).toHaveBeenCalledExactlyOnceWith('revoked');
+  const sent = receive(next);
+  expect(replacement.signal(null)).toBe(true);
+  expect(await sent).toMatchObject({ type: 'flow.signal' });
+  next.close();
+  port.close();
+});
+
+it('drops queued work and tolerates a transport loss without the processor domain', async () => {
+  const devices = captureChannels();
+  const { port, full, install, postMessage } = await runtime();
+  const received = vi.fn();
+  full.flow!.onOpened(received);
+  const device = devices[0]!;
+  device.dispatchEvent(new MessageEvent('message', { data: opening }));
+  device.dispatchEvent(new MessageEvent('messageerror'));
+  const themeOnly = install({ domains: ['theme'] });
+  expect(themeOnly.flow).toBeUndefined();
+  devices[1]!.dispatchEvent(new MessageEvent('messageerror'));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(received).not.toHaveBeenCalled();
+  postMessage.mock.calls[1]![2][0]!.close();
+  port.close();
+});
+
 it('drops queued messages after document replacement', async () => {
   const { connect } = await import('../src/boundary.ts');
   const first = channel();
@@ -168,7 +230,8 @@ it('drops queued messages after document replacement', async () => {
   vi.stubGlobal('window', { parent: { postMessage: first } });
   const timer = globalThis.setTimeout;
   vi.stubGlobal('setTimeout', (callback: () => void) => holds.push(callback));
-  connect(receive, onFlow);
+  const disconnected = vi.fn();
+  connect(receive, onFlow, disconnected);
   vi.stubGlobal('setTimeout', timer);
   const old = first.mock.calls[0]![2][0]!;
   old.postMessage({ type: 'theme.changed' });
@@ -177,7 +240,7 @@ it('drops queued messages after document replacement', async () => {
     old.postMessage(opening);
   });
   vi.stubGlobal('window', { parent: { postMessage: second } });
-  connect(receive, onFlow);
+  connect(receive, onFlow, disconnected);
   expect(holds).toHaveLength(1);
   holds[0]!();
   expect(receive).not.toHaveBeenCalled();

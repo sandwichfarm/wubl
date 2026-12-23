@@ -7,6 +7,7 @@ import type { NappletGlobal } from '@napplet/core';
 import { legacyDeviceApi, WUBL_DOMAINS, type FlowApi, type LegacyDeviceApi, type WublDomain } from '@wubl/sdk';
 import { connect, postFlow, type Envelope } from './boundary.ts';
 import { createFlow } from './generated/flow/binding.ts';
+import type { FlowBinding } from './generated/flow/types.ts';
 import * as theme from './generated/theme/shim.ts';
 import * as resource from './generated/resource/shim.ts';
 
@@ -29,10 +30,29 @@ export function wublDomains(domains?: readonly string[]): WublDomain[] {
 }
 
 const schedule = globalThis.setTimeout.bind(globalThis);
-let binding = createFlow(postFlow, schedule);
+let binding: FlowBinding | undefined;
 let active: readonly WublDomain[] = [];
 let realm: Window | undefined;
 let enabled = false;
+
+function processor(): FlowBinding {
+  if (binding) return binding;
+  const current: FlowBinding = createFlow(
+    (message, transfer) => current === binding && postFlow(message, transfer),
+    drain => schedule(() => { if (current === binding) drain(); }, 0),
+  );
+  binding = current;
+  return current;
+}
+
+// Invalidate outstanding work immediately. Guest callbacks must run outside
+// the private port event, even when a new install precedes this task.
+function disconnected(): void {
+  enabled = false;
+  const previous = binding;
+  binding = undefined;
+  if (previous) schedule(() => previous.dispose(), 0);
+}
 
 function receive(message: Envelope): void {
   const domain = message.type.split('.', 1)[0];
@@ -43,7 +63,7 @@ function receive(message: Envelope): void {
 /** Build only the selected namespaces. Older channel listeners use the same flow. */
 export function createWublNapplet(domains: readonly WublDomain[]): Partial<WublNapplet> {
   const next: Partial<WublNapplet> = {};
-  if (domains.includes('flow')) next.flow = binding.api;
+  if (domains.includes('flow')) next.flow = processor().api;
   if (domains.includes('theme')) next.theme = { get: theme.get, onChanged: theme.onChanged };
   if (domains.includes('resource')) {
     next.resource = { info: resource.info, bytes: resource.bytes, bytesMany: resource.bytesMany, bytesAsObjectURL: resource.bytesAsObjectURL };
@@ -65,11 +85,11 @@ export function createWublNapplet(domains: readonly WublDomain[]): Partial<WublN
 export function installWublRuntime(options: WublRuntimeOptions = {}): Partial<WublNapplet> {
   const domains = wublDomains(options.domains);
   if ((realm && window !== realm) || (active.includes('flow') && !domains.includes('flow'))) {
-    binding.dispose();
-    binding = createFlow(postFlow, schedule);
+    binding?.dispose();
+    binding = undefined;
   }
   realm = window;
-  connect(receive, message => { if (enabled) binding.receive(message); });
+  connect(receive, message => { if (enabled) binding!.receive(message); }, disconnected);
   enabled = domains.includes('flow');
   active = domains;
   if (domains.includes('theme')) theme.installThemeShim();
