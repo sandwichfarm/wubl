@@ -41,6 +41,15 @@ describe('Prism voice timing', () => {
   ])('preserves reciprocal modulation, filtering and sub routing with %o', patch => {
     checkBlocks({ ...patch, bwamt: 39, noon: 1, nocolor: 2, subon: 1, fon: 1, fs: 1, fn: 1 });
   });
+
+  it.each([13, 14, 15])('agrees with one-way modulation when warp %i has zero depth', warp => {
+    // Both oscillators still run. With one depth at zero the feedback loop
+    // must match the block renderer, including A's one-sample delay.
+    const params = { awarp: warp, bwarp: warp, buni: 3, bwamt: 39 };
+    const blocks = [31, 1, 33, 127];
+    expect(render({ ...params, awamt: 0 }, blocks)).toEqual(render({ ...params, awarp: 0 }, 512));
+    expect(render({ ...params, bwamt: 0 }, blocks)).toEqual(render({ ...params, bwarp: 0 }, 512));
+  });
 });
 
 describe('Prism modulation and audio sources', () => {
