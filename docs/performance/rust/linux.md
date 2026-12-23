@@ -210,3 +210,28 @@ Trial B kept the usual first step. It could take one more 10 ms step after 500 m
 In Trial A, two of 61 increases with at least two subsequent observations were followed by fresh expirations in both intervals with no new reported loss. Both occurred in the unchanged arm at 2.8×. In Trial B the experimental arm made 39 voluntary increases with two subsequent observations. It never took the additional early step. The differences in the table cannot show a benefit from that step. We kept the original policy.
 
 One unthrottled control in Trial B missed 128 quanta. Each of the eight rings missed 16. The reported 99th percentile reply time before that incident was 15.5 ms and the fifth percentile margin was 38.27 ms. The next interval included a 66.1 ms gap between clock messages during a return to Groove at 25.46 seconds. There was no individual main-thread task above 50 ms. The timing shows when the disruption occurred. It does not isolate a cause.
+
+## Reference and port with the release test
+
+The [24 runs](runs/linux-paired.json.gz) used the same [release test](../../../tests/e2e/acceptance.mjs) without the extra instrumentation for submission deadlines. Each pair compares the frozen [7023da4 reference](https://github.com/sandwichfarm/wubl/commit/7023da45137667b2fc06129a4b33eb51a95f6f21) with the [378a8ed Linux build](https://github.com/sandwichfarm/wubl/actions/runs/51426173650). The test recorded the FLOW message rate on the port. The reference predates FLOW and does not expose that counter. It has the same audio, timing and edit assertions.
+
+The table shows reference / port. At each CPU rate the order reversed between pairs. Chromium 159 ran headless on four local Linux arm64 cores using a silent 48 kHz PulseAudio device. The native rate used no throttling or attached profiler. The other rates used Chromium's CPU emulation. The 30-second test changed views every second and selected a track and edited a filter five times per second while eight Poly, Delay and Reverb chains played. The original limits were three missing quanta and two main-thread tasks above 50 ms. Both limits still apply.
+
+| CPU slowdown | Pair | Missing quanta | Final horizon, ms | Estimated live latency, ms | Tasks over 50 ms |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1× | 1 | 0 / 0 | 40 / 50 | 83 / 93 | 0 / 0 |
+| 1× | 2 | 0 / 0 | 40 / 40 | 83 / 83 | 0 / 0 |
+| 1× | 3 | 0 / 0 | 40 / 40 | 83 / 83 | 0 / 0 |
+| 1× | 4 | 0 / 0 | 40 / 50 | 83 / 93 | 0 / 0 |
+| 2.1× | 1 | 192 / 160 | 80 / 60 | 123 / 103 | 0 / 0 |
+| 2.1× | 2 | 256 / 64 | 90 / 70 | 133 / 113 | 0 / 0 |
+| 2.1× | 3 | 260 / 28 | 80 / 60 | 123 / 103 | 0 / 0 |
+| 2.1× | 4 | 180 / 224 | 80 / 70 | 123 / 113 | 0 / 0 |
+| 2.4× | 1 | 1116 / 256 | 130 / 80 | 173 / 123 | 1 / 0 |
+| 2.4× | 2 | 668 / 432 | 130 / 80 | 173 / 123 | 0 / 0 |
+| 2.4× | 3 | 344 / 316 | 110 / 70 | 153 / 113 | 0 / 0 |
+| 2.4× | 4 | 272 / 416 | 70 / 80 | 113 / 123 | 0 / 0 |
+
+At normal speed both builds completed all four runs without a missing quantum. The port ended at 50 ms twice and 40 ms twice, so its reported live latency was 10 ms higher in two pairs. The reference stayed at 40 ms at the end of each run.
+
+Every throttled run exceeded the audio limit. With 2.1× throttling the median missing count was 224 on the reference and 112 on the port. At 2.4× it was 506 and 366. The port missed fewer quanta in six of the eight pairs. Both fourth pairs went the other way. These results identify a limit under CPU pressure shared by both builds. They do not establish that the specific hosted failure would have occurred on the reference.
