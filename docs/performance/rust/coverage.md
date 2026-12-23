@@ -1,6 +1,6 @@
 # Production source coverage
 
-The shared Rust code and the Studio hosts have separate source inventories. The native and Wasm runs reached every production line in the Rust inventory between them. The browser, desktop, module and CLI runs reached every measured line in the changed files. The [per-file list](runs/source-coverage.csv) records the remaining gaps in unchanged files.
+The shared Rust code and the Studio hosts have separate source inventories. The native and Wasm runs reached every production line in the Rust inventory between them. The browser, desktop, module, unit and CLI runs together reached all executable lines in the [application inventory](runs/source-coverage.csv). The tables also report branch and function coverage separately for each instrumented build. A line hit alone does not establish that every branch ran.
 
 Use the [build and test guide](../../rust.md) to reproduce these runs. Each run below identifies the code it measured. Instrumentation and normal playback timing use different builds.
 
@@ -85,16 +85,18 @@ No missed lines in the production mappings.
 
 ## UI, browser, module and desktop adapter coverage
 
-The [local profile](https://github.com/sandwichfarm/wubl/commit/90687b1e0a729f4320b1338030de88ee514deaff) mapped all 714 production files. All **3,212 added executable lines** ran, including 194 in desktop code and 3,018 elsewhere. The inventory includes 12 uncovered lines that predate the port.
+The [local profile](https://github.com/sandwichfarm/wubl/commit/0e1f774097345f52e94b9c775dfc0497ffc09bac) mapped all 715 production files. All **3,298 added executable lines** ran, including 194 in desktop code and 3,104 elsewhere. The combined profile reached all **59,142 executable lines** in the application inventory.
 
 | Distinct source lines | Coverage |
 | --- | ---: |
-| Entire inventory | 59140/59152 (99.98%) |
-| Added or modified files | 10676/10676 (100.00%) |
-| New files | 1511/1511 (100.00%) |
-| Added lines | 3212/3212 (100.00%) |
+| Entire inventory | 59142/59142 (100.00%) |
+| Added or modified files | 13534/13534 (100.00%) |
+| New files | 1533/1533 (100.00%) |
+| Added lines | 3298/3298 (100.00%) |
 
-[Per-file spreadsheet with missing line numbers](runs/source-coverage.csv) · [Web counts](runs/web-coverage.json.gz) · [Rust counts](runs/rust-coverage.json.gz)
+[Executable lines by source file](runs/source-coverage.csv) · [Web counts](runs/web-coverage.json.gz) · [Rust counts](runs/rust-coverage.json.gz)
+
+We also replayed the two CI checks separately against the local profiles. The browser and CLI check reached 58,136 of 58,136 lines. The desktop check reached 1,006 of 1,006. Every file belonged to exactly one check. The counts matched the combined profile for every file.
 
 The inventory covers first-party production TypeScript, TSX, JavaScript and Svelte in Studio, Web, devices and packages, plus desktop CommonJS and CLI entry points. Rust has a separate LLVM report. Generated bindings, external dependencies and build and test scripts stay outside these application counts. Exact source lines count once. Each compiler produces its own branch and function identities.
 
@@ -103,25 +105,25 @@ The inventory covers first-party production TypeScript, TSX, JavaScript and Svel
 | Runner | Files | Lines | Functions | Branches | Statements | Lines in changed files |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | node | 40 | 1629/1753 (92.93%) | 452/496 (91.13%) | 1633/1779 (91.79%) | 2223/2406 (92.39%) | 754/878 (85.88%) |
-| electron | 10 | 467/1006 (46.42%) | 105/294 (35.71%) | 235/998 (23.55%) | 585/1408 (41.55%) | 229/417 (54.92%) |
-| unit | 611 | 42583/48715 (87.41%) | 10427/12238 (85.20%) | 37341/47616 (78.42%) | 61273/72499 (84.52%) | 9332/10059 (92.77%) |
-| browser | 447 | 30328/37377 (81.14%) | 12136/15276 (79.44%) | 27879/45613 (61.12%) | 51538/66077 (78.00%) | 7811/9284 (84.13%) |
-| page | 429 | 29825/36650 (81.38%) | 12038/15117 (79.63%) | 27623/45112 (61.23%) | 50865/65080 (78.16%) | 7541/8846 (85.25%) |
+| electron | 10 | 467/1006 (46.42%) | 105/294 (35.71%) | 237/998 (23.75%) | 586/1408 (41.62%) | 229/417 (54.92%) |
+| unit | 612 | 42590/48703 (87.45%) | 10433/12241 (85.23%) | 37334/47586 (78.46%) | 61273/72469 (84.55%) | 10347/12804 (80.81%) |
+| browser | 447 | 30329/37379 (81.14%) | 12137/15277 (79.45%) | 27888/45612 (61.14%) | 51537/66078 (77.99%) | 7962/9483 (83.96%) |
+| page | 429 | 29826/36652 (81.38%) | 12039/15118 (79.63%) | 27632/45111 (61.25%) | 50864/65081 (78.15%) | 7692/9045 (85.04%) |
 | worker | 32 | 602/1744 (34.52%) | 121/440 (27.50%) | 342/1503 (22.75%) | 784/2637 (29.73%) | 320/522 (61.30%) |
 | worklet | 3 | 121/145 (83.45%) | 14/15 (93.33%) | 56/92 (60.87%) | 141/178 (79.21%) | 97/121 (80.17%) |
-| guest | 212 | 12206/13569 (89.96%) | 2474/2835 (87.27%) | 7921/12241 (64.71%) | 16585/18806 (88.19%) | 99/135 (73.33%) |
-| homepage | 2 | 401/422 (95.02%) | 85/93 (91.40%) | 145/198 (73.23%) | 569/608 (93.59%) | — |
-| fixtures | 448 | 11007/37406 (29.43%) | 4121/15296 (26.94%) | 7571/45617 (16.60%) | 17880/66121 (27.04%) | 3389/9289 (36.48%) |
+| guest | 213 | 12211/13565 (90.02%) | 2480/2837 (87.42%) | 7918/12214 (64.83%) | 16589/18788 (88.30%) | 1783/1896 (94.04%) |
+| homepage | 2 | 401/422 (95.02%) | 85/93 (91.40%) | 144/198 (72.73%) | 569/608 (93.59%) | — |
+| fixtures | 448 | 11009/37408 (29.43%) | 4122/15297 (26.95%) | 7572/45616 (16.60%) | 17882/66122 (27.04%) | 3468/9488 (36.55%) |
 | views | 162 | 1047/9270 (11.29%) | 413/3724 (11.09%) | 516/10477 (4.93%) | 1738/14545 (11.95%) | 144/2685 (5.36%) |
-| torusLifecycle | 24 | 2682/4621 (58.04%) | 354/708 (50.00%) | 1224/3105 (39.42%) | 2855/5217 (54.72%) | 25/55 (45.45%) |
-| unminifiedGuest | 212 | 16046/18293 (87.72%) | 2429/2827 (85.92%) | 7185/12561 (57.20%) | 24007/28904 (83.06%) | 136/177 (76.84%) |
+| torusLifecycle | 25 | 2684/4609 (58.23%) | 358/710 (50.42%) | 1222/3099 (39.43%) | 2859/5205 (54.93%) | 1011/1875 (53.92%) |
+| unminifiedGuest | 213 | 16043/18281 (87.76%) | 2434/2829 (86.04%) | 7181/12532 (57.30%) | 24004/28875 (83.13%) | 2613/2822 (92.59%) |
 
 The browser row combines page, worker and worklet samples. Guest covers 50 release payloads with hits in their own source. The additional unminified guest run uses independently matched script hashes and source maps to distinguish statements combined by minification. The fixtures row uses separate test builds. Torus lifecycle checks use a separate component build for React teardown and for a browser that blocks Wasm compilation. The views row covers isolated Svelte components and both ranges of a Prism control. Timing thresholds run separately.
 
 | Unit and feature TypeScript inventory | Files | Lines | Functions | Branches |
 | --- | ---: | ---: | ---: | ---: |
 | 7023da4 | 579 | 33308/45335 (73.47%) | 7862/11559 | 30070/46379 |
-| Port | 608 | 42583/46838 (90.92%) | 10427/11906 (87.58%) | 37341/46211 (80.81%) |
+| Port | 609 | 42590/46839 (90.93%) | 10433/11912 (87.58%) | 37334/46181 (80.84%) |
 
 The inventories differ as algorithms moved into Rust. The TypeScript-only rows exclude TSX and component templates.
 
@@ -133,24 +135,24 @@ The inventories differ as algorithms moved into Rust. The TypeScript-only rows e
 | `apps/studio/src` | 37 | 3912/3912 (100.00%) | 46/46 (100.00%) | 0 |
 | `apps/studio/src/agent` | 52 | 4703/4703 (100.00%) | 127/127 (100.00%) | 0 |
 | `apps/studio/src/analysis` | 9 | 1238/1238 (100.00%) | — | 0 |
-| `apps/studio/src/audio` | 27 | 2514/2514 (100.00%) | 179/179 (100.00%) | 0 |
+| `apps/studio/src/audio` | 27 | 2517/2517 (100.00%) | 182/182 (100.00%) | 0 |
 | `apps/studio/src/bench` | 9 | 924/924 (100.00%) | — | 0 |
 | `apps/studio/src/chat-actions` | 4 | 72/72 (100.00%) | — | 0 |
 | `apps/studio/src/gate` | 2 | 204/204 (100.00%) | — | 0 |
 | `apps/studio/src/licenses` | 4 | 63/63 (100.00%) | — | 0 |
-| `apps/studio/src/music` | 7 | 1654/1657 (99.82%) | — | 0 |
+| `apps/studio/src/music` | 7 | 1655/1655 (100.00%) | 6/6 (100.00%) | 0 |
 | `apps/studio/src/nostr` | 66 | 4157/4157 (100.00%) | 159/159 (100.00%) | 0 |
 | `apps/studio/src/push` | 11 | 1865/1865 (100.00%) | — | 0 |
 | `apps/studio/src/settings` | 15 | 273/273 (100.00%) | — | 0 |
 | `apps/studio/src/sound` | 11 | 1508/1508 (100.00%) | 33/33 (100.00%) | 0 |
 | `apps/studio/src/ui` | 113 | 9009/9009 (100.00%) | 1/1 (100.00%) | 0 |
 | `apps/web` | 2 | 429/429 (100.00%) | — | 0 |
-| `devices` | 165 | 15608/15617 (99.94%) | 7/7 (100.00%) | 0 |
+| `devices` | 166 | 15605/15605 (100.00%) | 83/83 (100.00%) | 0 |
 | `packages/cli` | 10 | 315/315 (100.00%) | 4/4 (100.00%) | 0 |
 | `packages/conformance` | 8 | 242/242 (100.00%) | 130/130 (100.00%) | 0 |
 | `packages/cvm` | 4 | 50/50 (100.00%) | 1/1 (100.00%) | 0 |
 | `packages/device` | 17 | 1902/1902 (100.00%) | 38/38 (100.00%) | 0 |
-| `packages/engine` | 30 | 1578/1578 (100.00%) | 1307/1307 (100.00%) | 0 |
+| `packages/engine` | 30 | 1579/1579 (100.00%) | 1308/1308 (100.00%) | 0 |
 | `packages/host` | 19 | 1020/1020 (100.00%) | 601/601 (100.00%) | 0 |
 | `packages/nostr` | 32 | 2647/2647 (100.00%) | 73/73 (100.00%) | 0 |
 | `packages/op1` | 34 | 1676/1676 (100.00%) | — | 0 |
@@ -161,72 +163,85 @@ The inventories differ as algorithms moved into Rust. The TypeScript-only rows e
 
 | Isolated journey | Result | Seconds | Application scripts |
 | --- | --- | ---: | ---: |
-| settings | Passed | 4.28 | 57 |
-| agent-chat | Passed | 23.31 | 57 |
-| agent-delegation | Passed | 9.63 | 57 |
-| agent-proposals | Passed | 8.31 | 57 |
-| chat-actions | Passed | 10.87 | 58 |
-| interactions | Passed | 19.03 | 57 |
-| arrange | Passed | 10.78 | 57 |
-| library | Passed | 37.00 | 64 |
-| samples | Passed | 18.86 | 64 |
-| mix-tools | Passed | 18.17 | 64 |
-| agent | Passed | 29.08 | 65 |
-| audio | Passed | 22.18 | 64 |
-| sound | Passed | 20.97 | 65 |
-| push | Passed | 29.06 | 66 |
-| torus | Passed | 33.07 | 57 |
-| web-modules | Passed | 50.18 | 64 |
-| site | Passed | 18.22 | 1 |
-| keystore | Passed | 23.83 | 84 |
-| agent-passkey | Passed | 3.47 | 57 |
-| chatgpt-plan | Passed | 7.45 | 57 |
-| levels | Passed | 9.24 | 57 |
-| timeline-zoom | Passed | 12.95 | 57 |
-| chat-ux | Passed | 33.02 | 57 |
-| composition-memory | Passed | 2.50 | 58 |
-| live-listening | Passed | 5.82 | 57 |
-| conversations-file | Passed | 2.96 | 57 |
-| song-file | Passed | 10.54 | 64 |
-| mixer | Passed | 12.56 | 57 |
-| routing | Passed | 13.63 | 57 |
-| export-dialog | Passed | 177.07 | 57 |
-| export-failure | Passed | 265.78 | 57 |
-| op1 | Passed | 95.49 | 57 |
-| prism | Passed | 46.30 | 57 |
-| web-actions | Passed | 36.08 | 65 |
-| controls-timeline | Passed | 4.99 | 64 |
-| controls-notes | Passed | 7.82 | 57 |
-| controls-mixer | Passed | 5.26 | 64 |
-| controls-outputs | Passed | 6.30 | 64 |
-| controls-sampling | Passed | 20.24 | 64 |
-| controls-monitor | Passed | 12.55 | 66 |
-| controls-workspace | Passed | 23.82 | 68 |
-| controls-assistants | Passed | 27.01 | 90 |
-| controls-signin | Passed | 12.88 | 96 |
-| controls-discover | Passed | 14.73 | 99 |
-| controls-torus | Passed | 17.46 | 57 |
-| controls-flow | Passed | 13.92 | 64 |
-| profile | Passed | 34.40 | 92 |
-| feed | Passed | 25.72 | 95 |
-| licensing | Passed | 7.74 | 88 |
-| publish-audio | Passed | 33.46 | 91 |
-| discovery-world | Passed | 29.89 | 88 |
-| discover-previews | Passed | 10.06 | 81 |
-| viewport | Passed | 25.34 | 117 |
-| hashtree | Passed | 52.74 | 96 |
-| unminified web-modules | Passed | 66.99 | 64 |
-| unminified torus | Passed | 43.42 | 57 |
-| unminified controls-torus | Passed | 26.74 | 57 |
+| settings | Passed | 4.67 | 57 |
+| agent-chat | Passed | 23.49 | 57 |
+| agent-delegation | Passed | 9.73 | 57 |
+| agent-proposals | Passed | 8.91 | 57 |
+| chat-actions | Passed | 11.00 | 58 |
+| interactions | Passed | 19.23 | 57 |
+| arrange | Passed | 10.95 | 57 |
+| library | Passed | 37.38 | 64 |
+| samples | Passed | 19.12 | 64 |
+| mix-tools | Passed | 18.36 | 64 |
+| agent | Passed | 29.20 | 65 |
+| audio | Passed | 22.66 | 64 |
+| sound | Passed | 21.49 | 65 |
+| push | Passed | 30.02 | 66 |
+| torus | Passed | 34.79 | 57 |
+| web-modules | Passed | 52.56 | 64 |
+| site | Passed | 18.41 | 1 |
+| keystore | Passed | 24.91 | 84 |
+| agent-passkey | Passed | 3.58 | 57 |
+| chatgpt-plan | Passed | 7.87 | 57 |
+| levels | Passed | 9.36 | 57 |
+| timeline-zoom | Passed | 13.07 | 57 |
+| chat-ux | Passed | 33.64 | 57 |
+| composition-memory | Passed | 2.77 | 58 |
+| live-listening | Passed | 5.85 | 57 |
+| conversations-file | Passed | 3.17 | 57 |
+| song-file | Passed | 10.83 | 64 |
+| mixer | Passed | 12.90 | 57 |
+| routing | Passed | 13.85 | 57 |
+| export-dialog | Passed | 178.25 | 57 |
+| export-failure | Passed | 262.06 | 57 |
+| op1 | Passed | 95.62 | 57 |
+| prism | Passed | 46.77 | 57 |
+| web-actions | Passed | 36.89 | 65 |
+| controls-timeline | Passed | 4.95 | 64 |
+| controls-notes | Passed | 8.23 | 57 |
+| controls-mixer | Passed | 5.31 | 64 |
+| controls-outputs | Passed | 6.37 | 64 |
+| controls-sampling | Passed | 20.46 | 64 |
+| controls-monitor | Passed | 12.79 | 66 |
+| controls-workspace | Passed | 24.14 | 68 |
+| controls-assistants | Passed | 27.07 | 90 |
+| controls-signin | Passed | 13.04 | 96 |
+| controls-discover | Passed | 14.91 | 99 |
+| controls-torus | Passed | 17.75 | 57 |
+| controls-flow | Passed | 13.91 | 64 |
+| profile | Passed | 36.31 | 92 |
+| feed | Passed | 25.85 | 95 |
+| licensing | Passed | 7.81 | 88 |
+| publish-audio | Passed | 33.29 | 91 |
+| discovery-world | Passed | 29.95 | 88 |
+| discover-previews | Passed | 10.16 | 81 |
+| viewport | Passed | 25.88 | 117 |
+| hashtree | Passed | 52.89 | 96 |
+| unminified web-modules | Passed | 67.82 | 64 |
+| unminified torus | Passed | 44.89 | 57 |
+| unminified controls-torus | Passed | 27.13 | 57 |
 
-### Where the 12 unmeasured lines are
+### Checking the last 12 coverage gaps
 
-These lines predate the port. They remain in the denominator. The counts come from the same revision as the browser coverage table.
+The [earlier run](https://github.com/sandwichfarm/wubl/blob/5e90c7e275957ef8f9ad3b99286ed2f35165162d/docs/performance/rust/coverage.md) counted 12 lines without hits. We kept the same coverage rules. Before integrating the changes we compared each new path to [8cf0dce](https://github.com/sandwichfarm/wubl/commit/8cf0dce08f17d814ed03bdcc396b46a201719c0a) and added regressions at its public boundary.
 
-| File | Line numbers | Observation |
-| --- | --- | --- |
-| [Automation](../../../apps/studio/src/music/sections.ts#L141) | 141, 142, 143 | Square, saw and descending ramp use the discontinuity handler. It returns before the smooth oscillator samples these cases. |
-| [Piano](../../../devices/piano/src/device.ts#L87) | 87 | No caller invokes the private voice’s active-state accessor. |
-| [Prism](../../../devices/prism/src/device.ts#L365) | 365, 366, 367, 368 | The feedback loop requires both warp values to be at least 13. These four lower values use the fast path. |
-| [Torus surface](../../../devices/torus/src/instrument/app.tsx#L1415) | 1415, 1423, 1424 | Insertion creates the body, anchor and note list together. The recovery loops did not need to grow them. |
-| [Torus gestures](../../../devices/torus/src/instrument/gestures.ts#L164) | 164 | After lifting a tracked pointer, either multi-touch handling runs or a single touch leaves the set empty. |
+| Area | Earlier misses | Change and comparison |
+| --- | ---: | --- |
+| [Automation](../../../apps/studio/test/music-arrangement-boundaries.test.ts) | 3 | Square, saw and descending ramp keep their one-tick jumps. Only sine and triangle use the smooth sampler. All 4,064,022 points matched across 233,280 cases. |
+| [Piano](../../../devices/piano/test/voice-pressure.test.ts) | 1 | Voice selection now counts playing keys, checks for a retrigger and selects the same voice to fade in one pass. Keys fading after a steal retain their tails. |
+| [Prism](../../../devices/prism/test/voice-timing.test.ts) | 4 | The two-way modulation loop only runs when both warp modes are at least 13. All 256 pairs of modes matched with both fixed and automated parameters. |
+| [Torus surface](../../../devices/torus/test/probe-slots.test.ts) | 3 | Insertion and recovery share the same state initialization. All 81,030 slot comparisons across three orientations matched. |
+| [Torus gestures](../../../devices/torus/test/gestures.test.ts) | 1 | Active contacts determine the gesture. All 292,485 transitions from 7,905 states matched, including a finger left after lifting another. |
+
+The [Piano and Prism comparison](runs/oscillator-parity.jsonl.gz) records the reference and candidate PCM digests for every scenario. We rendered each twice on each build and compared the full byte arrays and responses. Wall-clock durations were excluded. The counts below are per build across both passes.
+
+| Group | Cases | Renders | PCM bytes | Block replies | Report entries |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| prism-fixed | 256 | 512 | 8,388,608 | 2,048 | 0 |
+| prism-automation | 256 | 512 | 8,388,608 | 8,704 | 0 |
+| prism-reciprocal-16x | 9 | 18 | 1,327,104 | 90 | 0 |
+| piano-fixed | 18 | 36 | 1,032,192 | 648 | 120 |
+| piano-switch | 18 | 36 | 1,032,192 | 648 | 156 |
+| piano-timed | 18 | 36 | 1,032,192 | 648 | 72 |
+| piano-pressure | 18 | 36 | 1,032,192 | 648 | 660 |
+| **Total** | 593 | 1,186 | 22,233,088 | 13,434 | 1,008 |
