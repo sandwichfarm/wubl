@@ -8,14 +8,14 @@ type Stream = { windowId: string; channel: string; handle: HostFlowHandle; pendi
 type Pull = Interval & { stream: Stream; id: string; job?: number; expires: number };
 
 /** Ordered host controls. Neither is sent to the processor. */
-export type RenderControl = { t: 'callerTimed'; channel: string } | { t: 'cancelOffline' };
+export type RenderControl = { t: 'callerTimed'; channel: string } | { t: 'cancelOffline'; epoch: number };
 
 export type DeviceNotice =
   | { t: 'opened'; windowId: string; channel: string; previous?: string }
   | { t: 'refused'; windowId: string; reason: string; previous?: string }
   | { t: 'closed'; channel: string; reason: string }
   | { t: 'expired' | 'cancelled'; channel: string; t0: number }
-  | { t: 'message'; channel: string; payload: unknown; t0?: number };
+  | { t: 'message'; channel: string; payload: unknown; t0?: number; offlineEpoch?: number };
 
 export interface DeviceTransport {
   control(message: RenderControl): void;
@@ -34,6 +34,7 @@ export class DeviceFlows implements DeviceTransport {
   private readonly jobs = new Map<number, Pull>();
   private readonly normal = new Set<Pull>();
   private readonly offline = new Set<Pull>();
+  private offlineEpoch = 0;
   private timer?: ReturnType<typeof setTimeout>;
   chainResult?: (id: number, channel: string, payload: unknown) => void;
   chainFailure?: (id: number, channel: string, error: string) => void;
@@ -71,6 +72,9 @@ export class DeviceFlows implements DeviceTransport {
 
   control(command: RenderControl) {
     if (command.t === 'cancelOffline') {
+      // Recovery can repeat a cancellation over the remaining device port.
+      if (command.epoch <= this.offlineEpoch) return;
+      this.offlineEpoch = command.epoch;
       for (const pull of this.offline) this.release(pull, 'cancelled');
       return;
     }
@@ -113,7 +117,7 @@ export class DeviceFlows implements DeviceTransport {
     pull.stream.pending.delete(pull.id);
     if (pull.job !== undefined) this.jobs.delete(pull.job);
     else if (pull.expires) this.normal.delete(pull);
-    else this.offline.delete(pull);
+    else if (this.offline.delete(pull)) return this.offlineEpoch;
   }
 
   /** After an asynchronous handoff the caller cannot catch a refused send. Retire only that route. */
@@ -125,7 +129,7 @@ export class DeviceFlows implements DeviceTransport {
   private result(channel: string, result: FlowResult) {
     const pull = this.streams.get(channel)?.pending.get(result.id);
     if (!pull) return;
-    this.take(pull);
+    const offlineEpoch = this.take(pull);
     const block = record(result.payload);
     const valid = block?.type === 'block' && block.t0 === pull.t0 && block.frames === pull.frames;
     const error = result.error ?? (!valid ? 'invalid block reply' : undefined);
@@ -134,7 +138,9 @@ export class DeviceFlows implements DeviceTransport {
       else this.chainResult?.(pull.job, channel, result.payload);
     } else {
       const payload = error ? { type: 'fault', message: error } : result.payload;
-      this.notify({ t: 'message', channel, payload, t0: pull.t0 });
+      const notice: DeviceNotice = { t: 'message', channel, payload, t0: pull.t0 };
+      if (offlineEpoch !== undefined) notice.offlineEpoch = offlineEpoch;
+      this.notify(notice);
     }
   }
 

@@ -54,7 +54,9 @@ export function readWorkerMessage(value: unknown): WorkerHostMessage | null {
   if (!message) return null;
   switch (message.t) {
     case 'done': return readDone(message);
-    case 'cancelOffline': return { t: 'cancelOffline' };
+    case 'cancelOffline':
+      return safeInteger(message.epoch) && message.epoch > 0
+        ? { t: 'cancelOffline', epoch: message.epoch } : null;
     case 'callerTimed':
       return typeof message.channel === 'string' && message.channel
         ? { t: 'callerTimed', channel: message.channel } : null;

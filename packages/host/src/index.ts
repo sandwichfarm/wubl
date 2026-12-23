@@ -92,6 +92,7 @@ export class DeviceHost {
   private readonly retired = new Map<string, number>();
   private chainSeq = 0;
   private readonly normal = new Map<string, number>();
+  private offlineEpoch = 0;
   private readonly activeChannels = new Map<string, number>();
   private lastPrune = 0;
 
@@ -215,6 +216,9 @@ export class DeviceHost {
     if (route.reconnecting || route.disposed) return;
     if (notice.t0 !== undefined && !this.settleNormal(route, notice.t0)) return;
     if (notice.t !== 'message') return;
+    // A worker can already have posted the result when the page cancels.
+    // Retire its reservation above, even if a new render reuses the clock.
+    if (notice.offlineEpoch !== undefined && notice.offlineEpoch !== this.offlineEpoch) return;
     if (route.message) route.message(notice.payload);
     else if (route.buffer.length < 256) route.buffer.push(notice.payload);
     else this.closeRoute(route, 'device inbox overflow');
@@ -241,7 +245,7 @@ export class DeviceHost {
   }
 
   /** Release every outstanding export credit, without touching live work or probes. */
-  cancelOffline() { this.renderControl({ t: 'cancelOffline' }); }
+  cancelOffline() { this.renderControl({ t: 'cancelOffline', epoch: ++this.offlineEpoch }); }
 
   private sendRoute(route: DeviceRoute, value: unknown, handOffInput: boolean): void {
     if (route.reconnecting || route.disposed) throw new Error('device flow is reconnecting or closed');
@@ -463,6 +467,11 @@ export class DeviceHost {
   private workerFailed(reason: string) {
     if (!this.worker) return;
     this.stopWorker(this.worker);
+    // A lost cancellation must precede any pulls posted by a reconnect callback.
+    if (this.offlineEpoch) {
+      try { this.flows.control({ t: 'cancelOffline', epoch: this.offlineEpoch }); }
+      catch { return this.runtimeLost('device render control unavailable'); }
+    }
     recoverRoutes(reason, {
       routes: [...this.routes.values()],
       normalKeys: this.normal.keys(),
