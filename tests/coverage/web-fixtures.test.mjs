@@ -8,6 +8,7 @@ import { transform } from 'esbuild';
 import { fixtureTarget, fixtureMap } from '../../scripts/coverage/web-fixtures.mjs';
 import { digest } from '../../scripts/coverage/web-guests.mjs';
 import { mergeSnapshots } from '../../scripts/coverage/web-journeys.mjs';
+import { componentSample } from './components.mjs';
 
 function workspace(t) {
   const sandbox = realpathSync(mkdtempSync(join(tmpdir(), 'coverage-fixture-')));
@@ -15,6 +16,35 @@ function workspace(t) {
   const folder = name => join(sandbox, 'apps/studio/node_modules/.e2e-dist' + name, 'assets');
   return { sandbox, folder, groups: new Map(), guests: new Map() };
 }
+
+test('component profiles wait for every source and reject changed bytes or a missing entry', async t => {
+  const { sandbox } = workspace(t);
+  const entry = 'http://127.0.0.1/controls.js';
+  const worker = 'http://127.0.0.1/engine.wasm';
+  const files = new Map([[entry, join(sandbox, 'controls.js')], [worker, join(sandbox, 'engine.wasm')]]);
+  const source = 'draw("音")';
+  const binary = Buffer.from([0, 97, 115, 109, 255]);
+  writeFileSync(files.get(entry), source);
+  writeFileSync(files.get(worker), binary);
+  const result = [entry, worker, 'about:blank'].map((url, index) => ({ url, scriptId: String(index), functions: [] }));
+  const cdp = {
+    async send(method, params) {
+      if (method === 'Profiler.takePreciseCoverage') return { result };
+      assert.equal(method, 'Debugger.getScriptSource');
+      await new Promise(resolve => setImmediate(resolve));
+      if (params.scriptId === '0') return { scriptSource: source };
+      assert.equal(params.scriptId, '1');
+      return { scriptSource: '', bytecode: binary.toString('base64') };
+    },
+  };
+  assert.deepEqual(await componentSample(cdp, files, entry), { realm: 'page', result: result.slice(0, 2) });
+  await assert.rejects(componentSample(cdp, files, 'missing.js'), /Missing browser component/);
+  for (const [url, file] of files) {
+    writeFileSync(file, 'stale');
+    await assert.rejects(componentSample(cdp, files, entry), error => error.message.endsWith(url));
+    writeFileSync(file, url === entry ? source : binary);
+  }
+});
 
 test('reuses counters only for identical fixture code and maps', t => {
   const data = workspace(t);

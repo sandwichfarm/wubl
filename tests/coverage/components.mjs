@@ -102,6 +102,23 @@ function assets(directory) {
   return new Map(files.map(file => [new URL(file.replaceAll('\\', '/'), origin).href, join(directory, file)]));
 }
 
+// Keep the debugger attached until each script in the profile has been read.
+// Playwright can finish stopJSCoverage while its source requests are pending.
+export async function componentSample(cdp, files, entry) {
+  const { result: scripts } = await cdp.send('Profiler.takePreciseCoverage');
+  const result = [];
+  for (const script of scripts) {
+    const file = files.get(script.url);
+    if (!file) continue;
+    const { scriptSource, bytecode } = await cdp.send('Debugger.getScriptSource', { scriptId: script.scriptId });
+    const bytes = bytecode === undefined ? Buffer.from(scriptSource) : Buffer.from(bytecode, 'base64');
+    assert(bytes.equals(readFileSync(file)), 'Unexpected browser component bytes in ' + script.url);
+    result.push(script);
+  }
+  assert(result.some(sample => sample.url === entry), 'Missing browser component ' + entry);
+  return { realm: 'page', result };
+}
+
 async function exercise({ browser, files, check, argument }) {
   const page = await browser.newPage({ serviceWorkers: 'block' });
   const script = check === prism ? 'prism.js' : 'controls.js';
@@ -119,20 +136,17 @@ async function exercise({ browser, files, check, argument }) {
     await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
   }
   page.setDefaultTimeout(5000);
-  await page.coverage.startJSCoverage({ resetOnNavigation: false });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Profiler.enable');
+  await cdp.send('Debugger.enable');
+  await cdp.send('Profiler.startPreciseCoverage', { callCount: true, detailed: true });
   await page.goto(origin + '?' + check.name);
   assert.deepEqual(errors, []);
   await check(page, argument);
   assert.deepEqual(errors, []);
-  const result = [];
-  for (const { url, source, scriptId, functions } of await page.coverage.stopJSCoverage()) {
-    if (!files.has(url)) continue;
-    assert(source === readFileSync(files.get(url), 'utf8'), 'Unexpected browser component bytes');
-    result.push({ url, scriptId, functions });
-  }
-  assert(result.some(sample => sample.url === origin + script));
+  const sample = await componentSample(cdp, files, origin + script);
   await page.close();
-  return { realm: 'page', result };
+  return sample;
 }
 
 export async function componentProfiles(root, directory) {
