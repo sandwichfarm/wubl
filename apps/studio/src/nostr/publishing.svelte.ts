@@ -115,7 +115,8 @@ class Publishing {
   private signingFor: string | null = null;
   private reviews: PendingReview[] = [];
   private gen = 0;
-  private timer: ReturnType<typeof setTimeout> | null = null;
+  private planRequest = 0;
+  private timer?: ReturnType<typeof setTimeout>;
 
   /** The batch prompt to show now. */
   get batch(): PendingBatch | null { return this.prompts[0] ?? null; }
@@ -176,7 +177,8 @@ class Publishing {
       });
       $effect(() => {
         ctx.project();
-        if (this.status === 'ready') untrack(() => this.schedule());
+        // Sign-in already plans immediately. Only edits need the delayed refresh.
+        untrack(() => { if (this.status === 'ready') this.schedule(); });
       });
     });
   }
@@ -244,7 +246,8 @@ class Publishing {
     this.prompts = []; this.reviews = []; this.review = null;
     for (const s of this.stops.splice(0)) s();
     if (this.heavy) setReview(() => ({ approved: false }));
-    if (this.timer) clearTimeout(this.timer);
+    clearTimeout(this.timer);
+    this.planning = false;
     this.heavy = null; this.signing = null; this.signingFor = null; this.all = []; this.assets = []; this.chosen.clear(); this.plannedFor = null; this.visibility = 'public'; this.live = ''; this.mineAssets = []; this.minePlan = null; this.scope = 'song';
     this.status = 'off'; this.owner = null; this.queue = EMPTY; this.ledger = {}; this.plan = null; this.dry = null; this.missing = [];
     this.needsUnlock = false; this.skipUploadReview = false;
@@ -352,15 +355,18 @@ class Publishing {
   setScope(scope: 'song' | 'mine') { this.scope = scope; if (scope === 'mine') void this.loadMine(); }
 
   private schedule() {
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => { this.timer = null; void this.refresh(); }, this.ctx?.debounceMs ?? 1500);
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => { void this.refresh(); }, this.ctx?.debounceMs ?? 1500);
   }
 
   /** Re-enumerate the open project's assets (hashes new files in chunks; sample hashes are cached). */
   async refresh(): Promise<Plan | null> {
     const h = this.heavy, ctx = this.ctx, id = openId();
     if (!h || !ctx || !id) return null;
-    const gen = this.gen;
+    // This plan includes pending edits. An older lookup must not dismiss its preview.
+    clearTimeout(this.timer);
+    const request = ++this.planRequest;
+    const current = () => h === this.heavy && request === this.planRequest && openId() === id;
     // Another project's rows must not stay up while this one is planned: PUBLISH would ask for items that are gone.
     if (this.plannedFor !== id) { this.plannedFor = id; this.all = []; this.assets = []; this.plan = null; this.dry = null; this.error = null; }
     this.planning = true;
@@ -368,14 +374,14 @@ class Publishing {
       const sources = await (ctx.sources ?? defaultSources)();
       const input = await h.projectInput(ctx.project(), id, sources);
       const assets = await h.projectAssets(input);
-      if (gen !== this.gen || openId() !== id) return null;
+      if (!current()) return null;
       this.all = assets; this.missing = input.missing;
       this.arrange();
       return this.plan;
     } catch (e) {
-      this.error = e instanceof Error ? e.message : String(e);
+      if (current()) this.error = e instanceof Error ? e.message : String(e);
       return null;
-    } finally { this.planning = false; }
+    } finally { if (request === this.planRequest) this.planning = false; }
   }
 
   /** Open the Publish review (⌘⇧P, FILE › Publish…, the header chip). Plans the project now. */
