@@ -1,21 +1,1210 @@
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index 4f6b91e..2ff551a 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -8,32 +8,6 @@ import { NapMessage } from '@kehto/acl';
+ export { NapMessage, resolveCapabilitiesNap } from '@kehto/acl';
+ import { ResourceSidecarEntry } from '@napplet/nap/resource/types';
+
+-/** Legacy behavioral observation, supplied only to a host-installed adapter. */
+-interface LegacyFirewallObservation {
+-    readonly napplet: string;
+-    readonly opClass: string;
+-    readonly kind?: number;
+-    readonly size?: number;
+-    readonly initElapsedMs?: number;
+-    readonly initKey?: string;
+-    readonly focused: boolean;
+-    readonly msSinceFocusGain?: number;
+-    readonly now: number;
+-}
+-/** Optional compatibility hook; cannot replace scoped permission approvals. */
+-interface LegacyFirewallAdapter {
+-    evaluate(observation: LegacyFirewallObservation): {
+-        readonly decision: 'pass' | 'reject' | 'prompt';
+-        readonly action: 'flag' | 'block' | 'ignore';
+-        readonly ruleId: string;
+-        readonly reason: string;
+-    };
+-    resetInitBudget(initKey: string): void;
+-    setPolicy(napplet: string, policy: 'allow' | 'deny' | 'ask'): void;
+-    persist(): void;
+-    load(): void;
+-}
+-
+ /** Host decisions can only grant the immutable scopes shown in the prompt. */
+ type ApprovalAnswer = {
+     readonly effect: 'allow' | 'deny';
+@@ -144,6 +118,8 @@ declare function isRelayPlanningServiceHandler(value: ServiceHandler | undefined
+  * hooks, or raw transport.
+  */
+ interface ServiceRuntimeContext {
++    /** Offered only to the registered flow controller. Captures one verified session. */
++    bindFlowTarget?(windowId: string): FlowTarget | null;
+     /**
+      * Execute a validated operation under composed interface/resource/network grants.
+      * The callback must capture immutable payloads and observe cancellation before
+@@ -274,6 +250,156 @@ interface ServiceHandler {
+     onCapabilityRevoked?(windowId: string, capability: Capability | null): void;
+ }
+
++/**
++ * Web binding of the NAP-FLOW draft, https://github.com/napplet/naps/pull/170.
++ * Web payloads follow https://github.com/napplet/naps/pull/166.
++ * The selected format determines the meaning of each opaque payload.
++ */
++type FlowValue = null | boolean | string | number | ArrayBuffer | (ArrayBufferView & {
++    readonly BYTES_PER_ELEMENT: number;
++    readonly length: number;
++}) | readonly FlowValue[] | {
++    readonly [key: string]: FlowValue;
++};
++type FlowCancelReason = 'cancelled' | 'expired';
++type FlowCloseReason = 'closed' | 'revoked' | 'overloaded' | 'invalid' | 'failed';
++interface FlowDescriptor {
++    readonly flowId: string;
++    readonly format: string;
++    readonly ticksPerSecond: number;
++    readonly capacity: number;
++}
++interface FlowPull {
++    readonly id: string;
++    readonly start: number;
++    readonly length: number;
++    readonly payload: FlowValue;
++}
++interface FlowCancellation {
++    readonly pullId: string;
++    readonly reason: FlowCancelReason;
++}
++type FlowResult = {
++    id: string;
++} & ({
++    payload: FlowValue;
++    error?: never;
++} | {
++    error: string;
++    payload?: never;
++});
++type Signal = {
++    type: 'flow.signal';
++    flowId: string;
++    payload: FlowValue;
++};
++type FlowInboundMessage = ({
++    type: 'flow.opened';
++} & FlowDescriptor) | ({
++    type: 'flow.pull';
++    flowId: string;
++} & FlowPull) | ({
++    type: 'flow.cancel';
++    flowId: string;
++} & FlowCancellation) | Signal | {
++    type: 'flow.closed';
++    flowId: string;
++    reason: FlowCloseReason;
++};
++/** Optionally relinquish listed backing stores to the sole recipient on success. */
++interface FlowTransferOptions {
++    readonly transfer?: readonly ArrayBuffer[];
++}
++
++/** Clock, format and credit limit selected by the host for one processor. */
++type FlowOpenOptions = Omit<FlowDescriptor, 'flowId'>;
++/** Callbacks for one authenticated processor. Validate format-specific data here. */
++interface FlowObserver {
++    /** The credit is already free when this runs. */
++    onResult(result: FlowResult): void;
++    /** Install this before opening any format that returns control messages. */
++    onSignal?(payload: FlowValue): void;
++    /** Terminal notification, including permission withdrawal and transport loss. */
++    onClosed(reason: FlowCloseReason): void;
++}
++/** Shell operations for a single live NAP-FLOW registration. */
++interface HostFlowHandle extends FlowDescriptor {
++    /** Number of accepted intervals awaiting a result or cancellation. */
++    readonly outstanding: number;
++    /** Reserve a credit. Returns a fresh id on acceptance or null on local refusal. */
++    pull(start: number, length: number, payload: FlowValue, options?: FlowTransferOptions): string | null;
++    /** Retire one outstanding interval. A late answer cannot be consumed. */
++    cancel(id: string, reason?: FlowCancelReason): boolean;
++    /** Send an ordered control message independently of pull capacity. */
++    signal(payload: FlowValue, options?: FlowTransferOptions): boolean;
++    /** Retire this handle and all of its outstanding work. */
++    close(reason?: FlowCloseReason): boolean;
++}
++/** Host policy for this particular runtime. */
++interface FlowServiceOptions {
++    /** A host may narrow the authenticated session grant for each offered processor. */
++    readonly authorize?: (windowId: string, offer: FlowOpenOptions) => boolean;
++}
++/** Keep this service and register it under `services.flow`. */
++interface FlowService extends ServiceHandler {
++    /**
++     * Offer work to one bound processor. Returns null without opening on refusal.
++     * @param windowId - Host registration, never supplied by the processor.
++     * @param offer - Fixed format, clock and maximum outstanding work.
++     * @param observer - Synchronous callbacks retained until termination.
++     * @returns A handle for the current registration, or null.
++     * @example
++     * ```ts
++     * const handle = flow.open(id, { format: 'example.thumbnail', ticksPerSecond: 25, capacity: 2 }, observer);
++     * handle?.pull(20, 1, null);
++     * ```
++     */
++    open(windowId: string, offer: FlowOpenOptions, observer: FlowObserver): HostFlowHandle | null;
++}
++/**
++ * One captured transport, bound to the exact port at registration. A send
++ * snapshots the value or atomically transfers the explicitly listed buffers.
++ * The Web projection requires both snapshot and transfer support.
++ */
++interface FlowTransport {
++    readonly supportsTransfer: true;
++    isCurrent(): boolean;
++    post(message: FlowInboundMessage, transfer?: readonly ArrayBuffer[]): boolean | void;
++}
++/** A policy-bound transport made available to the registered flow service only. */
++interface FlowTarget extends FlowTransport {
++    /** Check that the selected registration still has its grant. */
++    isAllowed(): boolean;
++    /** A worker bridge can report failed handoff after local acceptance. */
++    onFault?(flowId: string, close: (reason: FlowCloseReason) => void): () => void;
++}
++
++/** Legacy behavioral observation, supplied only to a host-installed adapter. */
++interface LegacyFirewallObservation {
++    readonly napplet: string;
++    readonly opClass: string;
++    readonly kind?: number;
++    readonly size?: number;
++    readonly initElapsedMs?: number;
++    readonly initKey?: string;
++    readonly focused: boolean;
++    readonly msSinceFocusGain?: number;
++    readonly now: number;
++}
++/** Optional compatibility hook; cannot replace scoped permission approvals. */
++interface LegacyFirewallAdapter {
++    evaluate(observation: LegacyFirewallObservation): {
++        readonly decision: 'pass' | 'reject' | 'prompt';
++        readonly action: 'flag' | 'block' | 'ignore';
++        readonly ruleId: string;
++        readonly reason: string;
++    };
++    resetInitBudget(initKey: string): void;
++    setPolicy(napplet: string, policy: 'allow' | 'deny' | 'ask'): void;
++    persist(): void;
++    load(): void;
++}
++
+ /** Storage must throw on unsuccessful writes; durable grants are never best-effort. */
+ interface PermissionPersistence {
+     load(): string | null;
+@@ -978,6 +1104,9 @@ interface RuntimeAdapter {
+     permissions?: PermissionAdapter;
+     /** Send a NIP-01 message to a napplet by windowId. */
+     sendToNapplet: SendToNapplet;
++    /** Capture the current single-recipient data transport for FLOW. Raw adapters
++     * without this hook must snapshot messages in sendToNapplet and cannot move buffers. */
++    captureFlowTransport?: (windowId: string) => FlowTransport | null;
+     /**
+      * Determines whether a session-established napplet may invoke a NAP domain.
+      * Built-in routes remain eligible when omitted; extension routes require
+@@ -1116,6 +1245,33 @@ interface RuntimeAdapter {
+     getConfigOverrides?(): RuntimeConfigOverrides;
+ }
+
++/**
++ * Create the opt-in NAP-FLOW host controller. Keep the service in the host
++ * and pass it to exactly one runtime under `services.flow`.
++ * @param options - Optional narrower open policy.
++ * @returns A registration-bound flow service. There are no flows until open.
++ * @example
++ * ```ts
++ * const flow = createFlowService();
++ * const runtime = createRuntime({ ...hooks, services: { flow } });
++ * ```
++ */
++declare function createFlowService(options?: FlowServiceOptions): FlowService;
++
++/**
++ * Check one NAP-FLOW payload without cloning it, running accessors or moving bytes.
++ * The size and traversal bounds are local Web binding policy. This function is
++ * self-contained so a shell can install the same check in an isolated prelude.
++ *
++ * @param value - Format-specific input, output or signal.
++ * @param transfer - Optional list of backing stores to hand off.
++ * @param onBytes - Receives the charge and distinct reachable stores, if any, on success.
++ * @returns A local verdict. Only a successful handoff may move listed stores.
++ * @example
++ * inspectFlowPayload({ frame: new Uint8Array(4) }); // 'ok'
++ */
++declare function inspectFlowPayload(value: unknown, transfer?: readonly ArrayBuffer[], onBytes?: (bytes: number, stores?: ReadonlySet<ArrayBuffer>) => void): 'ok' | 'invalid' | 'overloaded';
++
+ /**
+  * Relay failure reasons for the runtime relay handler.
+  *
+@@ -1756,6 +1912,8 @@ interface Runtime {
+      * @param windowId - The window to clean up
+      */
+     destroyWindow(windowId: string): void;
++    /** End active flows while their current port is still reachable, before teardown. */
++    revokeFlows(windowId: string): void;
+     /**
+      * Return the NAP-INC endpoint identifier of a live registered window.
+      *
+@@ -1971,4 +2129,4 @@ interface UnrecognizedTypeDiagnosticOptions {
+  */
+ declare function createUnrecognizedTypeDiagnostic(options?: UnrecognizedTypeDiagnosticOptions): IgnoreUnrecognizedType;
+
+-export { type AclCheckEvent, type AclChecker, type AclEntryExternal, type AclMutation, type AclMutationObserver, type AclPersistence, type AclStateContainer, type ApprovalAnswer, type ApprovalCancellation, type ApprovalFailure, type ApprovalOutcome, type ApprovalPrompt, type ApprovalSignal, type AuthAdapter, type CacheAdapter, type CompatibilityReport, type ConfigAdapter, type ConsentHandler, type ConsentRequest, type CryptoAdapter, DEFAULT_RULE_GRANT_PREFIX, type DmAdapter, type EnforceConfig, type EnforceResult, type EventBuffer, type FirewallEvent, type GuidPersistence, type HashVerifierAdapter, type HotkeyAdapter, type IdentityResolver, type IgnoreUnrecognizedType, KEHTO_UNRECOGNIZED_MESSAGE_TYPE, type LegacyFirewallAdapter, type LegacyFirewallObservation, type ManifestCache, type ManifestCacheEntry, type ManifestPersistence, type NapEnforceConfig, type NappKeyEntry, type NappKeyRegistry, type PendingUpdate, type PendingUpdateNotifier, type PermissionAdapter, type PermissionAdmission, type PermissionAdmissionRequest, type PermissionPersistence, type PermissionRateEvent, type PermissionStorageFailure, RELAY_SERVICE_UNAVAILABLE, RING_BUFFER_SIZE, type RelayConfigAdapter, type RelayEventCarrier, type RelayEventResult, type RelayEventSidecar, type RelayOperationPlan, type RelayPlanningServiceHandler, type RelayPoolAdapter, type RelaySubscriptionHandle, type ReplayDetector, type Runtime, type RuntimeAdapter, type RuntimeConfigOverrides, type RuntimePermissions, type SendToNapplet, type ServiceDescriptor, type ServiceHandler, type ServiceInfo, type ServiceRegistry, type ServiceRuntimeContext, type SessionEntry, type SessionRegistry, type ShellSecretPersistence, type Signer, type StatePersistence, type SubscriptionEntry, type TemporalDecision, type TemporalObservation, type TemporalPolicy, UNRECOGNIZED_TYPE_WARNING_LIMIT, type UnrecognizedTypeDiagnosticOptions, type VerificationCacheEntry, type WindowManagerAdapter, cleanupNappState, createAclState, createEnforceGate, createEventBuffer, createManifestCache, createNapEnforceGate, createNappKeyRegistry, createRelayEventResult, createRelayEventResultWithHints, createReplayDetector, createRuntime, createSessionRegistry, createUnrecognizedTypeDiagnostic, formatDenialReason, handleStorageNap, isRelayPlanningServiceHandler, matchesAnyFilter, matchesFilter, notifyServiceWindowDestroyed, relayEventResultFromCarrier, relayPlanFailureReason, routeServiceMessage };
++export { type AclCheckEvent, type AclChecker, type AclEntryExternal, type AclMutation, type AclMutationObserver, type AclPersistence, type AclStateContainer, type ApprovalAnswer, type ApprovalCancellation, type ApprovalFailure, type ApprovalOutcome, type ApprovalPrompt, type ApprovalSignal, type AuthAdapter, type CacheAdapter, type CompatibilityReport, type ConfigAdapter, type ConsentHandler, type ConsentRequest, type CryptoAdapter, DEFAULT_RULE_GRANT_PREFIX, type DmAdapter, type EnforceConfig, type EnforceResult, type EventBuffer, type FirewallEvent, type FlowCancelReason, type FlowCloseReason, type FlowDescriptor, type FlowInboundMessage, type FlowObserver, type FlowOpenOptions, type FlowResult, type FlowService, type FlowServiceOptions, type FlowTarget, type FlowTransferOptions, type FlowTransport, type FlowValue, type GuidPersistence, type HashVerifierAdapter, type HostFlowHandle, type HotkeyAdapter, type IdentityResolver, type IgnoreUnrecognizedType, KEHTO_UNRECOGNIZED_MESSAGE_TYPE, type LegacyFirewallAdapter, type LegacyFirewallObservation, type ManifestCache, type ManifestCacheEntry, type ManifestPersistence, type NapEnforceConfig, type NappKeyEntry, type NappKeyRegistry, type PendingUpdate, type PendingUpdateNotifier, type PermissionAdapter, type PermissionAdmission, type PermissionAdmissionRequest, type PermissionPersistence, type PermissionRateEvent, type PermissionStorageFailure, RELAY_SERVICE_UNAVAILABLE, RING_BUFFER_SIZE, type RelayConfigAdapter, type RelayEventCarrier, type RelayEventResult, type RelayEventSidecar, type RelayOperationPlan, type RelayPlanningServiceHandler, type RelayPoolAdapter, type RelaySubscriptionHandle, type ReplayDetector, type Runtime, type RuntimeAdapter, type RuntimeConfigOverrides, type RuntimePermissions, type SendToNapplet, type ServiceDescriptor, type ServiceHandler, type ServiceInfo, type ServiceRegistry, type ServiceRuntimeContext, type SessionEntry, type SessionRegistry, type ShellSecretPersistence, type Signer, type StatePersistence, type SubscriptionEntry, type TemporalDecision, type TemporalObservation, type TemporalPolicy, UNRECOGNIZED_TYPE_WARNING_LIMIT, type UnrecognizedTypeDiagnosticOptions, type VerificationCacheEntry, type WindowManagerAdapter, cleanupNappState, createAclState, createEnforceGate, createEventBuffer, createFlowService, createManifestCache, createNapEnforceGate, createNappKeyRegistry, createRelayEventResult, createRelayEventResultWithHints, createReplayDetector, createRuntime, createSessionRegistry, createUnrecognizedTypeDiagnostic, formatDenialReason, handleStorageNap, inspectFlowPayload, isRelayPlanningServiceHandler, matchesAnyFilter, matchesFilter, notifyServiceWindowDestroyed, relayEventResultFromCarrier, relayPlanFailureReason, routeServiceMessage };
 diff --git a/dist/index.js b/dist/index.js
+index 2f534fa..cb541b7 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -2884,7 +2884,7 @@
-   if (!channels || !sender) return;
-   for (const channelId of Array.from(channels)) {
-     const peer = peerOf(state, channelId, windowId);
--    if (peer) deliverChannelEvent(state, hooks, channelId, peer, sender, m);
-+    if (peer && peer !== windowId) deliverChannelEvent(state, hooks, channelId, peer, sender, m);
+@@ -3,6 +3,399 @@ function isRelayPlanningServiceHandler(value) {
+   return !!value && typeof value.planRelayOperation === "function" && typeof value.executeRelayOperation === "function";
+ }
+
++// src/flow/budget.ts
++var MAX_FLOWS = 256;
++var MAX_CREDITS = 1024;
++var MAX_PENDING_BYTES = 256 * 1024 * 1024;
++var MAX_SIGNALS = 4096;
++var MAX_SIGNAL_BYTES = 256 * 1024 * 1024;
++var SignalBudget = class {
++  start = 0;
++  count = 0;
++  bytes = 0;
++  take(bytes) {
++    const now = Date.now();
++    if (now < this.start || now - this.start >= 1e3) {
++      this.start = now;
++      this.count = this.bytes = 0;
++    }
++    if (this.count === MAX_SIGNALS || bytes > MAX_SIGNAL_BYTES - this.bytes) return false;
++    this.count++;
++    this.bytes += bytes;
++    return true;
++  }
++};
++var FlowBudget = class {
++  incoming = new SignalBudget();
++  outgoing = new SignalBudget();
++  used = 0;
++  reserve(bytes) {
++    if (bytes > MAX_PENDING_BYTES - this.used) return false;
++    this.used += bytes;
++    return true;
++  }
++  release(bytes) {
++    this.used -= bytes;
++  }
++};
++
++// src/flow/upstream/payload.ts
++function inspectFlowPayload(value, transfer, onBytes) {
++  const maxBytes = 256 * 1024 * 1024;
++  const maxNodes = 65536;
++  let bytes = 0;
++  let remaining = maxNodes;
++  let overloaded = false;
++  let ancestors;
++  let stores;
++  function charge(count) {
++    bytes += count;
++    if (bytes > maxBytes) overloaded = true;
++    return !overloaded;
++  }
++  function text(s) {
++    if (!charge(2 + s.length)) return false;
++    for (let i = 0; i < s.length; i++) {
++      const c = s.charCodeAt(i);
++      if (c === 34 || c === 92) bytes++;
++      else if (c < 32) bytes += c === 8 || c === 9 || c === 10 || c === 12 || c === 13 ? 1 : 5;
++      else if (c >= 55296 && c <= 57343) {
++        const next = s.charCodeAt(i + 1);
++        if (c < 56320 && next >= 56320 && next <= 57343) {
++          bytes += 2;
++          i++;
++        } else bytes += 5;
++      } else if (c >= 128) bytes += c < 2048 ? 1 : 2;
++    }
++    return charge(0);
++  }
++  function binary(item) {
++    const buffer = ArrayBuffer.isView(item) ? Object.getOwnPropertyDescriptor(Object.getPrototypeOf(Uint8Array.prototype), "buffer").get.call(item) : item;
++    if (stores?.has(buffer)) return true;
++    const size = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "byteLength").get.call(buffer);
++    if (Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, "resizable")?.get?.call(buffer)) return false;
++    if (size === 0) new Uint8Array(buffer, 0, 0);
++    (stores ??= /* @__PURE__ */ new Set()).add(buffer);
++    return charge(size);
++  }
++  function fields(item, depth) {
++    const list = Array.isArray(item);
++    const keys = Reflect.ownKeys(item);
++    if (list && (keys.pop() !== "length" || item.length !== keys.length)) return false;
++    if (keys.length > remaining) {
++      overloaded = true;
++      return false;
++    }
++    if (!charge(2 + Math.max(0, keys.length - 1))) return false;
++    for (let i = 0; i < keys.length; i++) {
++      const key = keys[i];
++      if (typeof key !== "string") return false;
++      if (list ? key !== String(i) : !text(key) || !charge(1)) return false;
++      const field = Object.getOwnPropertyDescriptor(item, key);
++      if (!field?.enumerable || !Object.hasOwn(field, "value") || !visit(field.value, depth + 1)) return false;
++    }
++    return true;
++  }
++  function visit(item, depth) {
++    if (--remaining < 0 || depth > 32) {
++      overloaded = true;
++      return false;
++    }
++    if (item === null) return charge(4);
++    if (typeof item === "boolean") return charge(item ? 4 : 5);
++    if (typeof item === "string") return text(item);
++    if (typeof item === "number") return Number.isFinite(item) && charge(String(item).length);
++    if (typeof item !== "object") return false;
++    if (ArrayBuffer.isView(item)) return binary(item);
++    const prototype = Object.getPrototypeOf(item);
++    if (!Array.isArray(item) && prototype !== Object.prototype && prototype !== null) {
++      const ctor = Object.getOwnPropertyDescriptor(prototype, "constructor")?.value;
++      if (Object.getPrototypeOf(prototype) !== null || typeof ctor !== "function" || Function.prototype.toString.call(ctor) !== Function.prototype.toString.call(Object)) return binary(item);
++    }
++    if (ancestors?.has(item)) return false;
++    (ancestors ??= /* @__PURE__ */ new Set()).add(item);
++    const ok = fields(item, depth);
++    ancestors.delete(item);
++    return ok;
++  }
++  try {
++    if (!visit(value, 0)) return overloaded ? "overloaded" : "invalid";
++    if (transfer !== void 0) {
++      if (!Array.isArray(transfer) || transfer.length > (stores?.size ?? 0)) return "invalid";
++      if (transfer.length > 0) {
++        const listed = /* @__PURE__ */ new Set();
++        for (let i = 0; i < transfer.length; i++) {
++          const store = transfer[i];
++          if (!stores?.has(store) || listed.has(store)) return "invalid";
++          listed.add(store);
++        }
++      }
++    }
++  } catch {
++    return "invalid";
++  }
++  onBytes?.(bytes, stores);
++  return "ok";
++}
++
++// src/flow/processor.ts
++var reasons = /* @__PURE__ */ new Set(["closed", "revoked", "invalid", "failed", "overloaded"]);
++var MAX_ERROR_LENGTH = 65536;
++function transfers(options) {
++  const list = options?.transfer;
++  if (list === void 0) return void 0;
++  if (!Array.isArray(list) || list.length > 65536) throw new TypeError("Invalid flow transfer list");
++  const result = [];
++  for (let index = 0, length = list.length; index < length; index++) result.push(list[index]);
++  return result;
++}
++var Processor = class {
++  constructor(descriptor, observer, target, budget, release) {
++    this.observer = observer;
++    this.target = target;
++    this.budget = budget;
++    this.release = release;
++    const pending = this.pending;
++    this.handle = Object.freeze({
++      ...descriptor,
++      get outstanding() {
++        return pending.size;
++      },
++      pull: this.pull.bind(this),
++      cancel: this.cancel.bind(this),
++      signal: this.signal.bind(this),
++      close: this.close.bind(this)
++    });
++  }
++  observer;
++  target;
++  budget;
++  release;
++  handle;
++  pending = /* @__PURE__ */ new Map();
++  serial = 0;
++  ended = false;
++  open() {
++    const { flowId, format, capacity, ticksPerSecond } = this.handle;
++    return this.post({ type: "flow.opened", flowId, format, capacity, ticksPerSecond });
++  }
++  live() {
++    if (this.ended) return false;
++    if (this.target.isCurrent() && this.target.isAllowed()) return true;
++    this.close("revoked");
++    return false;
++  }
++  post(message, transfer) {
++    try {
++      if (this.target.post(message, transfer) !== false) return true;
++    } catch {
++    }
++    if (message.type !== "flow.opened") this.close("failed");
++    return false;
++  }
++  charge(payload, transfer) {
++    let bytes = -1;
++    const verdict = inspectFlowPayload(payload, transfer, (size) => {
++      bytes = size;
++    });
++    if (verdict === "invalid") throw new TypeError("Invalid flow payload or transfer");
++    return bytes;
++  }
++  pull(start, length, payload, options) {
++    if (!this.live() || this.pending.size >= this.handle.capacity || !Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(length) || length <= 0 || !Number.isSafeInteger(start + length)) return null;
++    const transfer = transfers(options);
++    const bytes = this.charge(payload, transfer);
++    if (bytes < 0 || this.ended || this.pending.size >= this.handle.capacity || !this.budget.reserve(bytes)) return null;
++    const id = (++this.serial).toString(36);
++    this.pending.set(id, bytes);
++    return this.post({ type: "flow.pull", flowId: this.handle.flowId, id, start, length, payload }, transfer) ? id : null;
++  }
++  retire(id) {
++    this.budget.release(this.pending.get(id));
++    this.pending.delete(id);
++  }
++  cancel(id, reason = "cancelled") {
++    if (!this.live() || !this.pending.has(id) || reason !== "cancelled" && reason !== "expired") return false;
++    this.retire(id);
++    return this.post({ type: "flow.cancel", flowId: this.handle.flowId, pullId: id, reason });
++  }
++  signal(payload, options) {
++    if (!this.live()) return false;
++    const transfer = transfers(options);
++    const bytes = this.charge(payload, transfer);
++    return bytes >= 0 && !this.ended && this.budget.outgoing.take(bytes) && this.post({ type: "flow.signal", flowId: this.handle.flowId, payload }, transfer);
++  }
++  receive(message) {
++    if (!this.live()) return;
++    try {
++      switch (message.type) {
++        case "flow.pull.result":
++          this.result(message);
++          return;
++        case "flow.signal":
++          this.control(message);
++          return;
++        case "flow.close":
++          this.close();
++          return;
++        case "flow.opened":
++        case "flow.pull":
++        case "flow.cancel":
++        case "flow.closed":
++          this.close("invalid");
++          return;
++      }
++    } catch {
++      this.close("failed");
++    }
++  }
++  result(message) {
++    const { id } = message;
++    if (typeof id !== "string" || !id) {
++      this.close("invalid");
++      return;
++    }
++    if (!this.pending.has(id)) return;
++    const error = Object.hasOwn(message, "error");
++    if (error === Object.hasOwn(message, "payload")) {
++      this.close("invalid");
++      return;
++    }
++    let result;
++    if (error) {
++      if (typeof message.error !== "string" || !message.error) {
++        this.close("invalid");
++        return;
++      }
++      if (message.error.length > MAX_ERROR_LENGTH) {
++        this.close("overloaded");
++        return;
++      }
++      result = { id, error: message.error };
++    } else {
++      const verdict = inspectFlowPayload(message.payload);
++      if (verdict !== "ok") {
++        this.close(verdict);
++        return;
++      }
++      result = { id, payload: message.payload };
++    }
++    this.retire(id);
++    this.observer.onResult(result);
++  }
++  control(message) {
++    if (!Object.hasOwn(message, "payload")) {
++      this.close("invalid");
++      return;
++    }
++    let bytes = 0;
++    const verdict = inspectFlowPayload(message.payload, void 0, (size) => {
++      bytes = size;
++    });
++    if (verdict !== "ok") {
++      this.close(verdict);
++      return;
++    }
++    if (!this.budget.incoming.take(bytes)) {
++      this.close("overloaded");
++      return;
++    }
++    if (!this.observer.onSignal) {
++      this.close("failed");
++      return;
++    }
++    this.observer.onSignal(message.payload);
++  }
++  close(reason = "closed") {
++    if (this.ended || !reasons.has(reason)) return false;
++    this.ended = true;
++    for (const bytes of this.pending.values()) this.budget.release(bytes);
++    this.pending.clear();
++    this.release();
++    try {
++      if (this.target.isCurrent()) this.target.post({ type: "flow.closed", flowId: this.handle.flowId, reason });
++    } catch {
++    }
++    try {
++      this.observer.onClosed(reason);
++    } catch {
++    }
++    return true;
++  }
++};
++
++// src/flow/service.ts
++var nextFlow = 0n;
++function valid(offer) {
++  return typeof offer.format === "string" && offer.format.length > 0 && offer.format.length <= 4096 && Number.isSafeInteger(offer.ticksPerSecond) && offer.ticksPerSecond > 0 && Number.isSafeInteger(offer.capacity) && offer.capacity > 0 && offer.capacity <= MAX_CREDITS;
++}
++function createFlowService(options = {}) {
++  const sessions = /* @__PURE__ */ new Map();
++  const retiring = /* @__PURE__ */ new Set();
++  let context;
++  function revoke2(windowId) {
++    const session = sessions.get(windowId);
++    if (!session) return;
++    sessions.delete(windowId);
++    retiring.add(windowId);
++    try {
++      for (const processor of session.active.values()) processor.close("revoked");
++    } finally {
++      retiring.delete(windowId);
++    }
++  }
++  function open(windowId, offer, observer) {
++    if (!context || retiring.has(windowId) || !offer || typeof observer?.onResult !== "function" || typeof observer.onClosed !== "function") return null;
++    const { format, ticksPerSecond, capacity } = offer;
++    const spec = Object.freeze({ format, ticksPerSecond, capacity });
++    if (!valid(spec)) return null;
++    const target = context.bindFlowTarget?.(windowId);
++    if (!target || !target.isAllowed()) return null;
++    try {
++      if (options.authorize && options.authorize(windowId, spec) !== true) return null;
++    } catch {
++      return null;
++    }
++    if (!target.isCurrent() || !target.isAllowed()) return null;
++    const session = sessions.get(windowId) ?? { active: /* @__PURE__ */ new Map(), budget: new FlowBudget() };
++    if (session.active.size >= MAX_FLOWS) return null;
++    const flowId = (++nextFlow).toString(36);
++    let disconnect;
++    const release = () => {
++      disconnect?.();
++      session.active.delete(flowId);
++    };
++    const processor = new Processor({ ...spec, flowId }, observer, target, session.budget, release);
++    sessions.set(windowId, session);
++    session.active.set(flowId, processor);
++    disconnect = target.onFault?.(flowId, (reason) => processor.close(reason));
++    if (processor.open()) return processor.handle;
++    release();
++    return null;
++  }
++  return {
++    descriptor: { name: "flow", version: "0.1.0" },
++    open,
++    onRegistered(value) {
++      if (context) throw new Error("Create a separate flow service per runtime");
++      context = value;
++    },
++    onUnregistered() {
++      context = void 0;
++      for (const windowId of sessions.keys()) revoke2(windowId);
++    },
++    handleMessage(windowId, message) {
++      const flowId = message.flowId;
++      if (typeof flowId === "string") sessions.get(windowId)?.active.get(flowId)?.receive(message);
++    },
++    onWindowDestroyed: revoke2,
++    onPermissionRevoked: revoke2,
++    onCapabilityRevoked(windowId, capability) {
++      if (capability === null) revoke2(windowId);
++    }
++  };
++}
++
+ // src/relay-failure.ts
+ var RELAY_AUTHORIZATION_REFUSED = "relay authorization unavailable or denied";
+ var RELAY_TOO_MANY_RELAYS = "too many relays";
+@@ -560,7 +953,7 @@ import {
+   MAX_PERMISSION_GRANTS,
+   MAX_PERMISSION_GRANTS_CEILING,
+   MAX_PERMISSION_GRANTS_PER_PRINCIPAL,
+-  permissionLimits as permissionLimits3
++  permissionLimits as permissionLimits4
+ } from "@kehto/firewall";
+
+ // src/manifest-cache.ts
+@@ -777,9 +1170,8 @@ function relayEventResultFromCarrier(carrier) {
+ }
+
+ // src/runtime.ts
+-import { createDispatch } from "@napplet/core";
+ import { ALL_CAPABILITIES as ALL_CAPABILITIES2 } from "@kehto/acl/capabilities";
+-import { permissionLimits as permissionLimits2 } from "@kehto/firewall";
++import { permissionLimits as permissionLimits3 } from "@kehto/firewall";
+
+ // src/service-extensions.ts
+ import { ALL_CAPABILITIES } from "@kehto/acl/capabilities";
+@@ -920,6 +1312,17 @@ function createServiceExtensionRouter(context) {
+ }
+
+ // src/service-dispatch.ts
++function createRegisteredServices(serviceRegistry) {
++  const registeredServices = /* @__PURE__ */ new Map();
++  for (const [name, handler] of Object.entries(serviceRegistry)) {
++    registeredServices.set(name, {
++      name: handler.descriptor.name,
++      version: handler.descriptor.version,
++      description: handler.descriptor.description
++    });
++  }
++  return registeredServices;
++}
+ function routeServiceMessage(windowId, message, services, sendToNapplet) {
+   if (message.type === "inc.emit") return false;
+   const domain = message.type.split(".")[0];
+@@ -955,6 +1358,7 @@ function createWindowDestroyTracker(services, retireReplaced) {
+     registered(windowId) {
+       spent.delete(windowId);
+       if (live.has(windowId) && retireReplaced) notifyServiceWindowDestroyed(windowId, services);
++      if (live.has(windowId) && !retireReplaced) services.flow?.onWindowDestroyed?.(windowId);
+       live.add(windowId);
+     },
+     destroyed(windowId) {
+@@ -2494,125 +2898,6 @@ function handleRelayQuery(context, windowId, input) {
+   runRelayQuery(context, windowId, message, plan, isRelayPlanningServiceHandler(service) ? service : void 0, current, respond);
+ }
+
+-// src/identity-handler.ts
+-function createIdentityHandler(context) {
+-  return function handleIdentityMessage(windowId, msg) {
+-    const { hooks, serviceRegistry } = context;
+-    const identityService = serviceRegistry["identity"];
+-    if (identityService) {
+-      identityService.handleMessage(windowId, msg, (resp) => hooks.sendToNapplet(windowId, resp));
+-      return;
+-    }
+-    const action = msg.type.slice("identity.".length);
+-    const signer = hooks.auth.getSigner(windowId);
+-    const fallback = createCanonicalDomainResult(msg);
+-    if (!fallback) return;
+-    const sendResult = (payload = {}) => {
+-      hooks.sendToNapplet(windowId, { ...fallback, ...payload });
+-    };
+-    switch (action) {
+-      case "getPublicKey":
+-        if (!signer) {
+-          sendResult({ pubkey: "" });
+-          return;
+-        }
+-        Promise.resolve(signer.getPublicKey?.()).then((pubkey) => sendResult({ pubkey: pubkey ?? "" })).catch(() => sendResult({ pubkey: "" }));
+-        return;
+-      case "getRelays":
+-        if (!signer) {
+-          sendResult();
+-          return;
+-        }
+-        Promise.resolve(signer.getRelays?.() ?? {}).then((relays) => sendResult({ relays })).catch(() => sendResult());
+-        return;
+-      case "getProfile":
+-        sendResult({ profile: null });
+-        return;
+-      case "getFollows":
+-        sendResult({ pubkeys: [] });
+-        return;
+-      case "getList":
+-        sendResult({ entries: [] });
+-        return;
+-      case "getZaps":
+-        sendResult({ zaps: [] });
+-        return;
+-      case "getMutes":
+-        sendResult({ pubkeys: [] });
+-        return;
+-      case "getBlocked":
+-        sendResult({ pubkeys: [] });
+-        return;
+-      case "getBadges":
+-        sendResult({ badges: [] });
+-        return;
+-      default:
+-        return;
+-    }
+-  };
+-}
+-
+-// src/count-handler.ts
+-function createCountHandler(context) {
+-  return function handleCountMessage(windowId, msg) {
+-    if (msg.type !== "count.query") return;
+-    const message = msg;
+-    const id = typeof message.id === "string" ? message.id : "";
+-    const filters = message.filters;
+-    if (!isValidFilterArray(filters)) {
+-      sendCountError(context.hooks, windowId, id, "invalid-filter", "count.query requires a non-empty filters array");
+-      return;
+-    }
+-    if (message.options !== void 0 && !isPlainObject(message.options)) {
+-      sendCountError(context.hooks, windowId, id, "invalid-filter", "count.query options must be an object when present");
+-      return;
+-    }
+-    const service = context.serviceRegistry["count"];
+-    if (!service) {
+-      sendCountError(
+-        context.hooks,
+-        windowId,
+-        id,
+-        "count-unavailable",
+-        "count service unavailable; refusing to emulate counts by fetching event payloads"
+-      );
+-      return;
+-    }
+-    service.handleMessage(windowId, msg, (resp) => {
+-      context.hooks.sendToNapplet(windowId, normalizeCountResult(resp, id));
+-    });
+-  };
+-}
+-function normalizeCountResult(resp, id) {
+-  const value = resp;
+-  return {
+-    type: "count.query.result",
+-    id: typeof value.id === "string" ? value.id : id,
+-    ok: value.ok === true,
+-    ...typeof value.count === "number" && Number.isFinite(value.count) && value.count >= 0 ? { count: Math.floor(value.count) } : {},
+-    ...typeof value.approximate === "boolean" ? { approximate: value.approximate } : {},
+-    ...typeof value.hll === "string" ? { hll: value.hll } : {},
+-    ...Array.isArray(value.relays) ? { relays: value.relays.filter((relay) => typeof relay === "string") } : {},
+-    ...typeof value.error === "string" ? { error: value.error } : {},
+-    ...typeof value.reason === "string" ? { reason: value.reason } : {}
+-  };
+-}
+-function sendCountError(hooks, windowId, id, error, reason) {
+-  hooks.sendToNapplet(windowId, {
+-    type: "count.query.result",
+-    id,
+-    ok: false,
+-    error,
+-    reason
+-  });
+-}
+-function isValidFilterArray(value) {
+-  return Array.isArray(value) && value.length > 0 && value.every((filter) => isPlainObject(filter));
+-}
+-function isPlainObject(value) {
+-  return typeof value === "object" && value !== null && !Array.isArray(value);
+-}
+-
+ // src/inc-endpoints.ts
+ var MAX_MINT_ATTEMPTS = 4;
+ function mint(hooks, issued) {
+@@ -2953,6 +3238,129 @@ function revokeWindowChannels(state, hooks, windowId) {
    }
  }
- function handleChannelList(state, hooks, windowId, m) {
-@@ -2910,7 +2910,7 @@
-   try {
-     if (destroyedWindowId) {
-       const survivor = peerOf(state, channelId, destroyedWindowId);
--      if (survivor) {
-+      if (survivor && survivor !== destroyedWindowId) {
-         try {
-           hooks.sendToNapplet(survivor, { type: "inc.channel.closed", channelId, reason: "peer destroyed" });
-         } catch {
+
++// src/runtime-domains.ts
++import { createDispatch } from "@napplet/core";
++import { permissionLimits as permissionLimits2 } from "@kehto/firewall";
++
++// src/identity-handler.ts
++function createIdentityHandler(context) {
++  return function handleIdentityMessage(windowId, msg) {
++    const { hooks, serviceRegistry } = context;
++    const identityService = serviceRegistry["identity"];
++    if (identityService) {
++      identityService.handleMessage(windowId, msg, (resp) => hooks.sendToNapplet(windowId, resp));
++      return;
++    }
++    const action = msg.type.slice("identity.".length);
++    const signer = hooks.auth.getSigner(windowId);
++    const fallback = createCanonicalDomainResult(msg);
++    if (!fallback) return;
++    const sendResult = (payload = {}) => {
++      hooks.sendToNapplet(windowId, { ...fallback, ...payload });
++    };
++    switch (action) {
++      case "getPublicKey":
++        if (!signer) {
++          sendResult({ pubkey: "" });
++          return;
++        }
++        Promise.resolve(signer.getPublicKey?.()).then((pubkey) => sendResult({ pubkey: pubkey ?? "" })).catch(() => sendResult({ pubkey: "" }));
++        return;
++      case "getRelays":
++        if (!signer) {
++          sendResult();
++          return;
++        }
++        Promise.resolve(signer.getRelays?.() ?? {}).then((relays) => sendResult({ relays })).catch(() => sendResult());
++        return;
++      case "getProfile":
++        sendResult({ profile: null });
++        return;
++      case "getFollows":
++        sendResult({ pubkeys: [] });
++        return;
++      case "getList":
++        sendResult({ entries: [] });
++        return;
++      case "getZaps":
++        sendResult({ zaps: [] });
++        return;
++      case "getMutes":
++        sendResult({ pubkeys: [] });
++        return;
++      case "getBlocked":
++        sendResult({ pubkeys: [] });
++        return;
++      case "getBadges":
++        sendResult({ badges: [] });
++        return;
++      default:
++        return;
++    }
++  };
++}
++
++// src/count-handler.ts
++function createCountHandler(context) {
++  return function handleCountMessage(windowId, msg) {
++    if (msg.type !== "count.query") return;
++    const message = msg;
++    const id = typeof message.id === "string" ? message.id : "";
++    const filters = message.filters;
++    if (!isValidFilterArray(filters)) {
++      sendCountError(context.hooks, windowId, id, "invalid-filter", "count.query requires a non-empty filters array");
++      return;
++    }
++    if (message.options !== void 0 && !isPlainObject(message.options)) {
++      sendCountError(context.hooks, windowId, id, "invalid-filter", "count.query options must be an object when present");
++      return;
++    }
++    const service = context.serviceRegistry["count"];
++    if (!service) {
++      sendCountError(
++        context.hooks,
++        windowId,
++        id,
++        "count-unavailable",
++        "count service unavailable; refusing to emulate counts by fetching event payloads"
++      );
++      return;
++    }
++    service.handleMessage(windowId, msg, (resp) => {
++      context.hooks.sendToNapplet(windowId, normalizeCountResult(resp, id));
++    });
++  };
++}
++function normalizeCountResult(resp, id) {
++  const value = resp;
++  return {
++    type: "count.query.result",
++    id: typeof value.id === "string" ? value.id : id,
++    ok: value.ok === true,
++    ...typeof value.count === "number" && Number.isFinite(value.count) && value.count >= 0 ? { count: Math.floor(value.count) } : {},
++    ...typeof value.approximate === "boolean" ? { approximate: value.approximate } : {},
++    ...typeof value.hll === "string" ? { hll: value.hll } : {},
++    ...Array.isArray(value.relays) ? { relays: value.relays.filter((relay) => typeof relay === "string") } : {},
++    ...typeof value.error === "string" ? { error: value.error } : {},
++    ...typeof value.reason === "string" ? { reason: value.reason } : {}
++  };
++}
++function sendCountError(hooks, windowId, id, error, reason) {
++  hooks.sendToNapplet(windowId, {
++    type: "count.query.result",
++    id,
++    ok: false,
++    error,
++    reason
++  });
++}
++function isValidFilterArray(value) {
++  return Array.isArray(value) && value.length > 0 && value.every((filter) => isPlainObject(filter));
++}
++function isPlainObject(value) {
++  return typeof value === "object" && value !== null && !Array.isArray(value);
++}
++
+ // src/state-handler.ts
+ var INSTANCE_MARKER = "@i/";
+ var STORAGE_REQUESTS = /* @__PURE__ */ new Set(["storage.get", "storage.set", "storage.remove", "storage.keys"]);
+@@ -3127,6 +3535,9 @@ function createRuntimeDomainHandlers(context) {
+   const warnedUnrouted = /* @__PURE__ */ new Set();
+   const ignoreUnrecognized = createUnrecognizedTypeDiagnostic();
+   return {
++    flow: (windowId, msg) => context.serviceRegistry.flow?.handleMessage(windowId, msg, (response) => {
++      context.hooks.sendToNapplet(windowId, response);
++    }),
+     gamepad: (windowId, msg) => handleServiceOnlyMessage(context, "gamepad", windowId, msg, warnedUnrouted),
+     storage: (windowId, msg) => {
+       if (isStorageRequestType(msg.type)) handleStorageMessage(context, windowId, msg);
+@@ -3280,18 +3691,7 @@ function warnUnroutedServiceDomain(name, warned) {
+   console.warn(`[KEHTO_UNROUTED_SERVICE_DOMAIN] Ignored a "${name}" request: no "${name}" service is registered with this runtime, so the napplet gets no reply (NIP-5D ignores unrecognized types). If this shell exposes "${name}", register it with runtime.registerService("${name}", handler). Warned once per domain per runtime.`);
+ }
+
+-// src/runtime.ts
+-function createRegisteredServices(serviceRegistry) {
+-  const registeredServices = /* @__PURE__ */ new Map();
+-  for (const [name, handler] of Object.entries(serviceRegistry)) {
+-    registeredServices.set(name, {
+-      name: handler.descriptor.name,
+-      version: handler.descriptor.version,
+-      description: handler.descriptor.description
+-    });
+-  }
+-  return registeredServices;
+-}
++// src/runtime-domains.ts
+ function createNapEnvelopeDispatcher(handlers) {
+   let currentWindowId = null;
+   const napDispatch = createDispatch();
+@@ -3299,6 +3699,7 @@ function createNapEnvelopeDispatcher(handlers) {
+     if (currentWindowId !== null) handler(currentWindowId, msg);
+   };
+   napDispatch.registerNap("gamepad", adapt(handlers.gamepad));
++  napDispatch.registerNap("flow", adapt(handlers.flow));
+   napDispatch.registerNap("relay", adapt(handlers.relay));
+   napDispatch.registerNap("identity", adapt(handlers.identity));
+   napDispatch.registerNap("count", adapt(handlers.count));
+@@ -3332,6 +3733,68 @@ function createNapEnvelopeDispatcher(handlers) {
+     }
+   };
+ }
++function createRuntimeDomains(context) {
++  const {
++    hooks,
++    serviceRegistry,
++    subscriptions,
++    eventBuffer,
++    replayDetector,
++    permissions,
++    sessionRegistry,
++    aclState,
++    incRuntime
++  } = context;
++  const domainHandlers = createRuntimeDomainHandlers({ hooks, serviceRegistry, sessionRegistry, aclState });
++  const napHandlers = {
++    relay: createRelayHandler({
++      hooks,
++      serviceRegistry,
++      subscriptions,
++      eventBuffer,
++      replayDetector,
++      getSource: (windowId) => permissions && !permissions.isSourceActive(windowId) ? void 0 : sessionRegistry.getEntryByWindowId(windowId),
++      canReadRelay(windowId) {
++        const entry = sessionRegistry.getEntryByWindowId(windowId);
++        return !!entry && aclState.check("", entry.dTag, entry.aggregateHash, "relay:read");
++      },
++      ...permissions ? { maxPermissionRequirements: permissionLimits2(hooks.permissions).maxRequirements } : {},
++      authorizeOperation: permissions ? (windowId, operation, requirements, execute, signal) => permissions.run(
++        windowId,
++        operation,
++        requirements,
++        () => !!sessionRegistry.getEntryByWindowId(windowId),
++        execute,
++        "operation",
++        signal
++      ) : void 0
++    }),
++    identity: createIdentityHandler({ hooks, serviceRegistry }),
++    count: createCountHandler({ hooks, serviceRegistry }),
++    inc: incRuntime.handleMessage,
++    ...domainHandlers
++  };
++  const dispatchNapEnvelope = createNapEnvelopeDispatcher(napHandlers);
++  const builtInDomains = /* @__PURE__ */ new Set([...Object.keys(napHandlers), "shell", "signer"]);
++  return { builtInDomains, dispatchNapEnvelope };
++}
++
++// src/flow/target.ts
++function bindFlowTarget(policy, windowId, attached) {
++  const { hooks, sessionRegistry, aclState, permissions } = policy;
++  const entry = sessionRegistry.getEntryByWindowId(windowId);
++  if (!entry || entry.provenance !== "nip-5d" || typeof entry.dTag !== "string" || !entry.aggregateHash) return null;
++  const transport = hooks.captureFlowTransport?.(windowId);
++  if (!transport?.supportsTransfer) return null;
++  return {
++    supportsTransfer: transport.supportsTransfer,
++    isCurrent: () => sessionRegistry.getEntryByWindowId(windowId) === entry && transport.isCurrent(),
++    isAllowed: () => attached() && hooks.isDomainAllowed?.(windowId, "flow") === true && !aclState.isBlocked(entry.pubkey, entry.dTag, entry.aggregateHash) && (!permissions || permissions.isSourceActive(windowId) && permissions.hasInterface(windowId, "flow")),
++    post: (message, transfer) => transport.post(message, transfer)
++  };
++}
++
++// src/runtime.ts
+ function createMessageHandler(hooks, sessionRegistry, enforceNap, dispatchNapEnvelope, serviceRouting, firewallGate, windowDestroys, permissions) {
+   return (windowId, msg) => {
+     if (typeof msg !== "object" || msg === null || Array.isArray(msg) || !("type" in msg) || typeof msg.type !== "string") return;
+@@ -3347,6 +3810,10 @@ function createMessageHandler(hooks, sessionRegistry, enforceNap, dispatchNapEnv
+       return;
+     }
+     if (hooks.isDomainAllowed && !hooks.isDomainAllowed(windowId, domain)) return;
++    if (domain === "flow") {
++      if (hooks.isDomainAllowed) dispatchNapEnvelope(windowId, envelope);
++      return;
++    }
+     if (hooks.permissions && domain === "link") {
+       if (envelope.type === "link.open") dispatchNapEnvelope(windowId, envelope);
+       return;
+@@ -3494,14 +3961,23 @@ function createRuntimeInstance(context) {
+     serviceLifetimes.set(name, lifetime);
+     const boundContext = context.permissions ? Object.freeze({
+       ...serviceContext,
+-      maxPermissionRequirements: permissionLimits2(hooks.permissions).maxRequirements,
++      maxPermissionRequirements: permissionLimits3(hooks.permissions).maxRequirements,
+       authorizeOperation(windowId, operation, requirements, execute, signal) {
+         return context.permissions.run(windowId, operation, requirements, () => serviceLifetimes.get(name) === lifetime, execute, "operation", signal);
+       }
+     }) : serviceContext;
+     try {
+-      handler.onRegistered?.(boundContext);
++      handler.onRegistered?.(name === "flow" ? Object.freeze({
++        ...boundContext,
++        bindFlowTarget: (windowId) => bindFlowTarget(context, windowId, () => serviceLifetimes.get(name) === lifetime)
++      }) : boundContext);
+     } catch {
++      if (name === "flow") {
++        attachedServices.delete(name);
++        serviceLifetimes.delete(name);
++        registeredServices.delete(name);
++        delete serviceRegistry[name];
++      }
+     }
+   }
+   function detachService(name) {
+@@ -3558,6 +4034,9 @@ function createRuntimeInstance(context) {
+       delete serviceRegistry[name];
+     },
+     hasService: (name) => registeredServices.has(name) && Object.hasOwn(serviceRegistry, name),
++    revokeFlows(windowId) {
++      serviceRegistry.flow?.onWindowDestroyed?.(windowId);
++    },
+     destroyWindow(windowId) {
+       context.permissions?.close(windowId);
+       extensions.destroyWindow(windowId);
+@@ -3638,6 +4117,7 @@ function createRuntime(hooks) {
+     incRuntime?.retireEndpoint(windowId);
+     permissions?.retire(windowId);
+     if (hooks.permissions) windowDestroys.destroyed(windowId);
++    else serviceRegistry.flow?.onWindowDestroyed?.(windowId);
+   });
+   const aclState = createAclState(hooks.aclPersistence, hooks.aclDefaultPolicy ?? "permissive", (mutation) => {
+     for (const entry of sessionRegistry.getAllEntries()) {
+@@ -3715,37 +4195,17 @@ function createRuntime(hooks) {
+   aclState.load();
+   firewallState?.load();
+   manifestCache.load();
+-  const domainHandlers = createRuntimeDomainHandlers({ hooks, serviceRegistry, sessionRegistry, aclState });
+-  const napHandlers = {
+-    relay: createRelayHandler({
+-      hooks,
+-      serviceRegistry,
+-      subscriptions,
+-      eventBuffer,
+-      replayDetector,
+-      getSource: (windowId) => permissions && !permissions.isSourceActive(windowId) ? void 0 : sessionRegistry.getEntryByWindowId(windowId),
+-      canReadRelay(windowId) {
+-        const entry = sessionRegistry.getEntryByWindowId(windowId);
+-        return !!entry && aclState.check("", entry.dTag, entry.aggregateHash, "relay:read");
+-      },
+-      ...permissions ? { maxPermissionRequirements: permissionLimits2(hooks.permissions).maxRequirements } : {},
+-      authorizeOperation: permissions ? (windowId, operation, requirements, execute, signal) => permissions.run(
+-        windowId,
+-        operation,
+-        requirements,
+-        () => !!sessionRegistry.getEntryByWindowId(windowId),
+-        execute,
+-        "operation",
+-        signal
+-      ) : void 0
+-    }),
+-    identity: createIdentityHandler({ hooks, serviceRegistry }),
+-    count: createCountHandler({ hooks, serviceRegistry }),
+-    inc: incRuntime.handleMessage,
+-    ...domainHandlers
+-  };
+-  const dispatchNapEnvelope = createNapEnvelopeDispatcher(napHandlers);
+-  const builtInDomains = /* @__PURE__ */ new Set([...Object.keys(napHandlers), "shell", "signer"]);
++  const { dispatchNapEnvelope, builtInDomains } = createRuntimeDomains({
++    hooks,
++    serviceRegistry,
++    subscriptions,
++    eventBuffer,
++    replayDetector,
++    permissions,
++    sessionRegistry,
++    aclState,
++    incRuntime
++  });
+   extensions = createServiceExtensionRouter({
+     hooks,
+     services: serviceRegistry,
+@@ -3796,6 +4256,7 @@ export {
+   createAclState,
+   createEnforceGate,
+   createEventBuffer,
++  createFlowService,
+   createManifestCache,
+   createNapEnforceGate,
+   createNappKeyRegistry,
+@@ -3809,11 +4270,12 @@ export {
+   deserializePermissionRules,
+   formatDenialReason,
+   handleStorageNap,
++  inspectFlowPayload,
+   isRelayPlanningServiceHandler,
+   matchesAnyFilter,
+   matchesFilter,
+   notifyServiceWindowDestroyed,
+-  permissionLimits3 as permissionLimits,
++  permissionLimits4 as permissionLimits,
+   permissionRuleSubject,
+   relayEventResultFromCarrier,
+   relayPlanFailureReason,
+@@ -3822,5 +4284,4 @@ export {
+   routeServiceMessage,
+   serializePermissionRules,
+   setPermissionRule
+-};
+-//# sourceMappingURL=index.js.map
+\ No newline at end of file
++};
+\ No newline at end of file

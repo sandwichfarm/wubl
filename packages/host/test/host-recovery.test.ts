@@ -1,23 +1,19 @@
+import { fixture, frames, peers, createBridge } from './device-binding.ts';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { DeviceHost, type DeviceHandle } from '../src/index.ts';
 import { handleSinkMessage, SinkWorkerCore } from '../src/sink-worker-core.ts';
 import type { HostWorkerMessage, WorkerHostMessage } from '../src/worker-protocol.ts';
 
-const createBridge = vi.hoisted(() => vi.fn());
-vi.mock('@kehto/shell', () => ({
-  createShellBridge: createBridge,
-  originRegistry: { register: vi.fn(), setEnvironment: vi.fn() },
-  prepareNappletSrcdoc: (html: string) => html,
-  resolveShellEnvironment: () => ({ capabilities: { domains: [] } }),
-}));
-
-// Use real INC ports and the production sink core. Control delivery is local so
-// a rejected transfer or late open acknowledgement can be injected precisely.
+// The chain processor is real. Only its clock, delivery and fault injection are controlled.
 class LocalSink {
   onmessage?: (event: MessageEvent<WorkerHostMessage>) => void;
   onerror?: () => void;
   onmessageerror?: () => void;
-  private core = new SinkWorkerCore(data => this.onmessage?.(new MessageEvent('message', { data })));
+  private core = new SinkWorkerCore(data => {
+    const deliver = () => this.onmessage?.(new MessageEvent('message', { data }));
+    if (data.t === 'pull') queueMicrotask(deliver);
+    else deliver();
+  });
   postMessage(message: HostWorkerMessage) { handleSinkMessage(this.core, message); }
   terminate() {
     this.core.closeLiveness();
@@ -26,26 +22,7 @@ class LocalSink {
 }
 
 const ports: MessagePort[] = [];
-const traffic = vi.fn();
-const accept = (port: MessagePort, id: string) => port.postMessage({ type:'inc.channel.open.result', id, channelId:id });
-const open = vi.fn(accept);
-const revoke = vi.fn(), unobserve = vi.fn(), remove = vi.fn();
-const lookup = vi.fn<(id: string) => Promise<string | null>>(async id => id);
-
-function handleMessage(event: MessageEvent) {
-  const port = event.ports[0]!;
-  ports.push(port);
-  port.onmessage = ({ data }) => {
-    traffic(data);
-    if (data.type === 'inc.channel.open') open(port, data.id);
-  };
-}
-
-function frame() {
-  return { contentWindow:null, style:{}, sandbox:{}, dataset:{}, setAttribute:vi.fn(), append:vi.fn(), remove };
-}
-
-const main = { handleMessage, observeFrame: () => unobserve, revokeNapplet:revoke, runtime:{ getIncEndpointId:lookup } };
+const { remove, revoke, unobserve } = fixture;
 const mount = (host: DeviceHost) => host.mount('osc', '', { title:'tone', hash:'a'.repeat(64) });
 
 let activeHost: DeviceHost | undefined;
@@ -67,23 +44,15 @@ function observe(handle: DeviceHandle) {
 
 beforeEach(() => {
   vi.stubGlobal('Worker', LocalSink);
-  vi.stubGlobal('window', new EventTarget());
-  vi.stubGlobal('document', { createElement:frame, body:{ append:vi.fn() } });
-  createBridge.mockReturnValue(main);
   vi.spyOn(console, 'warn').mockImplementation(vi.fn());
   vi.spyOn(console, 'error').mockImplementation(vi.fn());
 });
 
 afterEach(() => {
-  // Stop the close listener synchronously so it cannot fire in the next test.
   activeHost?.['sinkMonitor'].stop();
   const worker = activeHost?.['worker'];
   if (worker instanceof LocalSink) worker.terminate();
   activeHost = undefined;
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-  vi.resetAllMocks();
   for (const port of ports.splice(0)) port.close();
 });
 
@@ -91,6 +60,8 @@ it('offers no signer, relays, network, or window privileges to a device', async 
   const host = new DeviceHost(document.createElement('main'));
   const api = host['adapter'];
   expect(createBridge).toHaveBeenCalledWith(api);
+  expect(api.capabilities.resolveEnvironment()).toEqual({ domains: ['flow'], services: [] });
+  expect(Object.keys(api.services)).toEqual(['flow']);
   expect(api.auth.getUserPubkey()).toBeNull();
   expect(api.auth.getSigner()).toBeNull();
   expect(api.windowManager.createWindow()).toBeNull();
@@ -116,11 +87,9 @@ it('offers no signer, relays, network, or window privileges to a device', async 
   expect(console.warn).toHaveBeenCalledExactlyOnceWith('[wubl] device revoked', 'detached');
 });
 
-it('destroys a worker bridge missing endpoint lookup before mounting on the main runtime', async () => {
-  const destroy = vi.fn();
-  createBridge.mockReturnValueOnce({ destroy });
+it('uses the main runtime and preserves a bundled interactive grant if the worker is blocked', async () => {
+  createBridge.mockImplementationOnce(() => { throw new Error('workers disabled'); });
   const host = new DeviceHost(document.createElement('main'), { runtimeWorker:true });
-  expect(destroy).toHaveBeenCalledOnce();
   expect(createBridge).toHaveBeenCalledTimes(2);
   expect(host.runtimePlacement).toBe('main');
   expect(await host.getRuntimeWorkerStats()).toBeNull();
@@ -134,182 +103,146 @@ it('destroys a worker bridge missing endpoint lookup before mounting on the main
 
 it('retains the main sink when both runtime and independent workers are blocked', async () => {
   vi.stubGlobal('Worker', class { constructor() { throw Error('workers disabled'); } });
-  createBridge.mockImplementationOnce((_adapter, options) => options.experimental.runtimeWorker.createWorker());
+  createBridge.mockImplementationOnce((_adapter, options) => {
+    options!.experimental!.runtimeWorker!.createWorker();
+    throw new Error('worker unexpectedly created');
+  });
   const host = new DeviceHost(document.createElement('main'), { runtimeWorker:true, sinkWorker:true });
   expect(console.warn).toHaveBeenCalledTimes(2);
   expect(host.sinkWorkerFailures).toBe(0);
   const handle = await mount(host);
-  expect(() => host.attachMixer(ports[0]!)).toThrow('sink worker unavailable');
+  expect(() => host.attachMixer(new MessageChannel().port1)).toThrow('sink worker unavailable');
   handle.close();
 });
 
-it('removes an unresponsive frame after the endpoint registration deadline', async () => {
+it('expires a frame that never binds and ignores a late authentication after its deadline', async () => {
   vi.useFakeTimers();
   const host = new DeviceHost(document.createElement('main'));
-  lookup.mockResolvedValue(null);
+  fixture.load.mockImplementationOnce(vi.fn());
   const pending = host.mount('osc', '', { title:'tone', timeoutMs:10, hash:'local' });
   const expired = expect(pending).rejects.toThrow('tone: device did not start');
-  await vi.advanceTimersByTimeAsync(15);
+  await vi.advanceTimersByTimeAsync(10);
   await expired;
-  expect(lookup).toHaveBeenCalledTimes(2);
+  fixture.load.mock.calls[0]![0]();
+  expect(host['routes'].size).toBe(0);
+  expect(host['pending'].size).toBe(0);
   expect(remove).toHaveBeenCalledOnce();
   expect(unobserve).toHaveBeenCalledOnce();
   expect(revoke).toHaveBeenCalledWith('dev-osc-1');
   expect(vi.getTimerCount()).toBe(0);
 });
 
-it('bounds a stuck asynchronous lookup even when it never settles', async () => {
-  vi.useFakeTimers();
-  lookup.mockImplementationOnce(() => new Promise(() => {}));
-  const pending = mount(new DeviceHost(document.createElement('main')));
-  const expired = expect(pending).rejects.toThrow('tone: endpoint lookup timed out');
-  await vi.advanceTimersByTimeAsync(8000);
-  await expired;
-  expect(remove).toHaveBeenCalledOnce();
-  expect(vi.getTimerCount()).toBe(0);
-});
-
-it('cleans up the observed frame when the hidden sink cannot be allocated', async () => {
-  vi.mocked(document.body.append).mockImplementationOnce(() => { throw Error('frame limit'); });
+it('fails a denied environment without attempting an open', async () => {
   const host = new DeviceHost(document.createElement('main'));
-  await expect(mount(host)).rejects.toThrow('frame limit');
+  const api = host['adapter'];
+  vi.spyOn(api.capabilities, 'resolveEnvironment').mockReturnValue({ domains: [], services: [] });
+  const open = vi.spyOn(api.services.flow, 'open');
+  await expect(mount(host)).rejects.toThrow('not granted');
+  expect(open).not.toHaveBeenCalled();
   expect(unobserve).toHaveBeenCalledOnce();
   expect(remove).toHaveBeenCalledOnce();
-  expect(revoke).toHaveBeenCalledWith('dev-osc-1');
-  expect(ports).toHaveLength(0);
 });
 
-it('takes over the sink locally if the worker cannot accept its port and buffers the first hello once', async () => {
-  const { host, worker } = startWorker();
-  vi.spyOn(worker, 'postMessage').mockImplementationOnce(() => { throw Error('transfer denied'); });
-  const handle = await mount(host);
-  expect(host.sinkWorkerFailures).toBe(1);
-  const peer = ports[0]!;
-  const channelId = open.mock.calls[0]![1];
-  const hello = { type:'hello', name:'tone' };
-  const emit = (payload: unknown) => peer.postMessage({ type:'inc.channel.event', channelId, payload });
-  peer.postMessage(null);
-  peer.postMessage({ type:'inc.channel.event', channelId:'unknown', payload:hello });
-  emit(hello);
-  emit('connected');
-  peer.postMessage({ type:'inc.channel.open.result', id:'missing' });
-  // A subsequent out-of-band open result acts as an ordering fence on the same port.
-  peer.postMessage({ type:'inc.channel.open.result', id:'expired', channelId:'expired' });
-  await vi.waitFor(() => expect(traffic).toHaveBeenCalledWith({type:'inc.channel.close', channelId:'expired'}));
+it('removes a frame when registration fails before observation', async () => {
+  fixture.register.mockImplementationOnce(() => { throw Error('registration failed'); });
+  const host = new DeviceHost(document.createElement('main'));
+  await expect(mount(host)).rejects.toThrow('registration failed');
+  expect(unobserve).not.toHaveBeenCalled();
+  expect(frames.size).toBe(0);
+});
+
+it('buffers only active-flow signals before a listener is installed and drains them once', async () => {
+  const { host } = startWorker();
+  const handle = await mount(host), peer = peers[0]!;
+  const hello = { type: 'hello', name: 'tone', transport: 'legacy' };
+  peer.post({ type: 'flow.signal', flowId: 'other', payload: hello });
+  peer.signal(hello);
+  peer.signal('connected');
+  await vi.waitFor(() => expect([...host['routes'].values()][0]?.buffer).toHaveLength(2));
   const first = vi.fn(), second = vi.fn();
   handle.onMessage(first);
   expect(first.mock.calls).toEqual([[hello], ['connected']]);
   handle.onMessage(second);
-  emit({ type:'ready' });
-  await vi.waitFor(() => expect(second).toHaveBeenCalledExactlyOnceWith({ type:'ready' }));
+  peer.signal({ type: 'ready' });
+  await vi.waitFor(() => expect(second).toHaveBeenCalledExactlyOnceWith({ type: 'ready' }));
   handle.close();
 });
 
-it('clears a failed open and its timer so another mount can immediately reuse that sink', async () => {
-  const { host, worker } = startWorker();
-  const first = await mount(host);
-  vi.spyOn(worker, 'postMessage').mockImplementationOnce(() => { throw Error('detached'); });
-  await expect(mount(host)).rejects.toThrow('detached');
-  expect(host['pending'].size).toBe(0);
-  expect(host['sinks'][0]?.channels).toBe(1);
-  const second = await mount(host);
-  expect(ports).toHaveLength(1);
-  first.close();
-  second.close();
-});
-
-it('reclaims a pending reservation and closes a late channel after an open timeout', async () => {
+it('clears a failed offer and its timer while earlier and later processors remain live', async () => {
   vi.useFakeTimers();
   const host = new DeviceHost(document.createElement('main'));
-  open.mockImplementationOnce(vi.fn());
-  const pending = host.mount('osc', '', { title:'tone', timeoutMs:40, hash:'local' });
-  const expired = expect(pending).rejects.toThrow('tone: channel open timed out');
-  await vi.advanceTimersByTimeAsync(40);
-  await expired;
-  vi.useRealTimers();
-  await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
-  const [port, id] = open.mock.calls[0]!;
-  accept(port, id);
-  await vi.waitFor(() => expect(traffic).toHaveBeenCalledWith({ type:'inc.channel.close', channelId:id }));
-  expect(host['sinks'][0]?.channels).toBe(0);
-  expect(remove).toHaveBeenCalledOnce();
+  const first = await mount(host);
+  vi.spyOn(host['local'].service, 'open').mockImplementationOnce(() => { throw Error('detached'); });
+  await expect(mount(host)).rejects.toThrow('detached');
+  expect(host['pending'].size).toBe(0);
+  expect(host['routes'].size).toBe(1);
+  const second = await mount(host);
+  expect(host['routes'].size).toBe(2);
+  first.close();
+  second.close();
+  expect(vi.getTimerCount()).toBe(0);
 });
 
-it.each(['accepted', 'rejected'])('releases a recovery reservation after disposal when the late open is %s', async result => {
+it.each(['accepted', 'rejected'])('discards a late replacement after disposal when the offer is %s', async outcome => {
   const { host, worker } = startWorker();
   const handle = await mount(host);
   const { starting, restored, closed } = observe(handle);
-  open.mockImplementationOnce((port, id) => {
+  const flow = host['local'].service, open = flow.open.bind(flow);
+  vi.spyOn(flow, 'open').mockImplementationOnce((...args) => {
+    const next = outcome === 'accepted' ? open(...args) : null;
     handle.close();
-    if (result === 'accepted') accept(port, id);
-    else port.postMessage({ type:'inc.channel.open.result', id, error:'late rejection' });
+    return next;
   });
   worker.onerror!();
   expect(starting).toHaveBeenCalledWith('sink worker failed', []);
-  await vi.waitFor(() => {
-    expect(open).toHaveBeenCalledTimes(2);
-    expect(host['sinks'][0]?.channels).toBe(0);
-    if (result === 'accepted') expect(traffic).toHaveBeenLastCalledWith({
-      type:'inc.channel.close', channelId:open.mock.calls[1]![1],
-    });
-  });
   expect(restored).not.toHaveBeenCalled();
   expect(closed).not.toHaveBeenCalled();
   expect(unobserve).toHaveBeenCalledOnce();
+  expect(host['routes'].size).toBe(0);
 });
 
-it('ignores a lookup that finishes after the device closed during reconnect', async () => {
+it('does not send during replacement and closes exactly once after a missed recovery deadline', async () => {
+  vi.useFakeTimers();
   const { host, worker } = startWorker();
   const handle = await mount(host);
   const { starting, restored, closed } = observe(handle);
+  vi.spyOn(host['local'], 'reopen').mockImplementationOnce(vi.fn());
   worker.onmessageerror!();
   expect(starting).toHaveBeenCalledWith('sink worker message could not be decoded', []);
   expect(() => handle.send('note')).toThrow('reconnecting');
+  await vi.advanceTimersByTimeAsync(2000);
   handle.close();
-  await new Promise(resolve => setTimeout(resolve, 0));
-  expect(lookup).toHaveBeenCalledTimes(2);
-  expect(open).toHaveBeenCalledOnce();
   expect(restored).not.toHaveBeenCalled();
-  expect(closed).not.toHaveBeenCalled();
+  expect(closed).toHaveBeenCalledExactlyOnceWith('sink worker recovery timed out');
+  expect(unobserve).toHaveBeenCalledOnce();
 });
 
-it.each(['revoked', undefined])('reports a failed replacement open exactly once (%s)', async error => {
+it.each(['revoked', undefined])('reports a failed replacement offer exactly once (%s)', async error => {
   const { host, worker } = startWorker();
   const handle = await mount(host);
   const { restored, closed } = observe(handle);
-  open.mockImplementationOnce((port, id) => port.postMessage({ type:'inc.channel.open.result', id, error }));
+  vi.spyOn(host['local'].service, 'open').mockImplementationOnce(() => {
+    if (error) throw Error(error);
+    return null;
+  });
   worker.onerror!();
-  await vi.waitFor(() => expect(closed).toHaveBeenCalledExactlyOnceWith('sink worker recovery failed: ' + (error ?? 'channel open failed')));
-  expect(host['sinks'][0]?.channels).toBe(0);
+  expect(closed).toHaveBeenCalledExactlyOnceWith('sink worker recovery failed: ' + (error ?? 'device flow unavailable'));
+  expect(host['routes'].size).toBe(0);
   expect(restored).not.toHaveBeenCalled();
   handle.close();
   expect(unobserve).toHaveBeenCalledOnce();
 });
 
-it('normalizes a non-Error rejection from the replacement endpoint lookup', async () => {
+it.each([Error('session lost'), 'session lost'])('will not offer another flow after failed retirement (%s)', async failure => {
   const { host, worker } = startWorker();
   const handle = await mount(host);
   const { restored, closed } = observe(handle);
-  lookup.mockRejectedValueOnce('endpoint lost');
+  const next = vi.spyOn(host['local'].service, 'open');
+  vi.spyOn(host['local'], 'reopen').mockImplementationOnce(() => { throw failure; });
   worker.onerror!();
-  await vi.waitFor(() => expect(closed).toHaveBeenCalledExactlyOnceWith('sink worker recovery failed: endpoint lost'));
+  expect(closed).toHaveBeenCalledExactlyOnceWith('sink worker recovery failed: session lost');
   expect(restored).not.toHaveBeenCalled();
-  expect(open).toHaveBeenCalledOnce();
-});
-
-it('avoids creating a second endpoint after failed sink revocation', async () => {
-  const { host, worker } = startWorker();
-  const handle = await mount(host);
-  const { starting, restored, closed } = observe(handle);
-  const failure = Error('cannot revoke');
-  revoke.mockImplementationOnce(() => { throw failure; });
-  worker.onerror!();
-  expect(starting).toHaveBeenCalledOnce();
-  expect(closed).toHaveBeenCalledExactlyOnceWith('sink worker failed');
-  expect(restored).not.toHaveBeenCalled();
-  expect(console.warn).toHaveBeenCalledWith('[wubl] could not close a failed sink endpoint', failure);
-  expect(remove).toHaveBeenCalledTimes(2);
-  expect(lookup).toHaveBeenCalledOnce();
+  expect(next).not.toHaveBeenCalled();
 });
 
 it('isolates throwing lifecycle callbacks while restoring the other route in place', async () => {
@@ -323,7 +256,8 @@ it('isolates throwing lifecycle callbacks while restoring the other route in pla
   first.starting.mockImplementation(fail);
   first.closed.mockImplementation(fail);
   second.restored.mockImplementation(fail);
-  for (const t0 of [1024, 512, '03', 512]) survivor.send({ type:'render', t0 });
+  for (const t0 of [1024, 512, 512]) survivor.send({ type:'render', t0, frames:2 });
+  expect(() => survivor.send({ type:'render', t0:'03', frames:2 })).toThrow(/invalid render/);
   worker.onerror!();
   await vi.waitFor(() => expect(second.restored).toHaveBeenCalledOnce());
   expect(first.restored).not.toHaveBeenCalled();
@@ -332,8 +266,8 @@ it('isolates throwing lifecycle callbacks while restoring the other route in pla
   expect(second.closed).not.toHaveBeenCalled();
   expect(console.error).toHaveBeenCalledTimes(3);
   survivor.send({ type:'note' });
-  await vi.waitFor(() => expect(traffic).toHaveBeenCalledWith({
-    type:'inc.channel.emit', channelId:open.mock.calls.at(-1)![1], payload:{ type:'note' },
+  await vi.waitFor(() => expect(peers[1]!.messages).toContainEqual({
+    type: 'flow.signal', flowId: peers[1]!.flowId, payload: { type:'note' },
   }));
   survivor.close();
 });
@@ -355,10 +289,11 @@ it('keeps a failed worker post retryable and routes the next successful job to t
   expect(host.sendChain(stages, block, done, () => 0)).toBe(false);
   expect(host.sendChain(stages, block, done, () => 2)).toBe(true);
   expect(host.sendChain(stages, block, done)).toBe(false);
-  expect(() => handle.send({ type:'render', t0:512 })).toThrow('conflicts');
+  expect(() => handle.send({ type:'render', t0:512, frames:2 })).toThrow('conflicts');
   const pcm = Float32Array.of(0, 0.25, 1, -1);
-  ports[0]!.postMessage({ type:'inc.channel.event', channelId:open.mock.calls[0]![1],
-    payload:{ type:'block', t0:512, frames:2, pcm } });
+  const peer = peers[0]!;
+  await vi.waitFor(() => expect(peer.pulls).toHaveLength(1));
+  peer.reply(peer.pulls[0]!, pcm);
   await vi.waitFor(() => expect(result).toHaveBeenCalledExactlyOnceWith({ t:'blk', token:2, track:0, t0:512, data:pcm }));
   expect(done).toHaveBeenCalledExactlyOnceWith({ ms:[null] });
   handle.close();
@@ -369,11 +304,8 @@ it('rejects all open requests on a decode error and processes subsequent worker 
   const handle = await mount(host);
   const closed = vi.fn();
   handle.onClosed(closed);
-  const failure = 'worker decode failed';
-  open.mockImplementationOnce(() => {
-    worker.onmessage?.(new MessageEvent('message', { data:{ t:'sinkError', sink:0, reason:failure } }));
-    worker.onmessageerror!();
-  });
+  const failure = 'sink worker message could not be decoded';
+  fixture.load.mockImplementationOnce(() => { worker.onmessageerror!(); worker.onerror!(); });
   await expect(mount(host)).rejects.toThrow(failure);
   expect(closed).toHaveBeenCalledExactlyOnceWith(failure);
   expect(host.sinkWorkerFailures).toBe(1);
@@ -389,7 +321,7 @@ it('does not dispose a handle twice when recovery itself closes the device', asy
   expect(unobserve).toHaveBeenCalledOnce();
   expect(restored).not.toHaveBeenCalled();
   expect(closed).not.toHaveBeenCalled();
-  expect(lookup).toHaveBeenCalledOnce();
+  expect(fixture.load).toHaveBeenCalledOnce();
 });
 
 it('clears only that channel’s normal renders on close and permits chains after a matching reply', async () => {
@@ -398,17 +330,64 @@ it('clears only that channel’s normal renders on close and permits chains afte
   const block = { track:0, t0:512, frames:2, bpm:120, playing:true, direct:false };
   const send = () => host.sendChain([{ handle:second, events:[] }], block, vi.fn());
   for (const handle of [first, second]) handle.send({ type:'render', ...block });
+  second.send({ type:'render', ...block });
   first.close();
   expect(send()).toBe(false);
   const reply = vi.fn();
   second.onMessage(reply);
   const pcm = Float32Array.of(0, -0.5, 0.5, 0);
-  ports[0]!.postMessage({ type:'inc.channel.event', channelId:open.mock.calls[1]![1],
-    payload:{ type:'block', t0:512, frames:2, pcm } });
+  const peer = peers[1]!;
+  await vi.waitFor(() => expect(peer.pulls).toHaveLength(2));
+  peer.reply(peer.pulls[0]!, pcm);
   await vi.waitFor(() => expect(reply).toHaveBeenCalledWith({ type:'block', t0:512, frames:2, pcm }));
+  expect(send()).toBe(false);
+  peer.reply(peer.pulls[1]!, pcm);
+  await vi.waitFor(() => expect(reply).toHaveBeenCalledTimes(2));
   expect(send()).toBe(true);
   host.cancelChains(0);
   second.close();
+});
+
+it('reserves one shared credit pool for queued worker pulls and ordinary renders before moving input', async () => {
+  const { host, worker } = startWorker();
+  const handle = await mount(host);
+  const stage = [{ handle, events: [] }];
+  const chain = (t0: number) => host.sendChain(stage, { track:0, t0, frames:1, bpm:120, playing:true, direct:false }, vi.fn());
+  const ordinary = { type: 'render', t0: 0, frames: 1 };
+  for (let i = 0; i < 255; i++) handle.send(ordinary);
+  expect(chain(512)).toBe(true);
+  const post = vi.spyOn(worker, 'postMessage');
+  const input = Float32Array.of(0.5, 0.25);
+  expect(() => handle.send({ ...ordinary, input }, true)).toThrow('pull refused');
+  expect(input.byteLength).toBe(8);
+  expect(chain(1024)).toBe(false);
+  expect(post).not.toHaveBeenCalled();
+  host.cancelChains();
+  handle.send({ ...ordinary, input }, true);
+  expect(input.byteLength).toBe(0);
+  expect(chain(1536)).toBe(false);
+  handle.close();
+});
+
+it('settles the affected job and revokes its frame even if worker retirement and observation cleanup fail', async () => {
+  const { host, worker } = startWorker();
+  const handle = await mount(host);
+  const survivor = await mount(host), other = vi.fn();
+  const done = vi.fn();
+  const block = { track:0, t0:512, frames:2, bpm:120, playing:true, direct:false };
+  expect(host.sendChain([{ handle, events:[] }], block, done)).toBe(true);
+  expect(host.sendChain([{ handle:survivor, events:[] }], block, other)).toBe(true);
+  vi.spyOn(worker, 'postMessage').mockImplementationOnce(() => { throw Error('control refused'); });
+  vi.spyOn(host['local'], 'close').mockImplementationOnce(() => { throw Error('already revoked'); });
+  unobserve.mockImplementationOnce(() => { throw Error('observer gone'); });
+  handle.close();
+  expect(done).toHaveBeenCalledExactlyOnceWith({ ms: [], error: 'channel closed' });
+  expect(revoke).toHaveBeenCalledOnce();
+  expect(other).not.toHaveBeenCalled();
+  survivor.close();
+  expect(frames.size).toBe(0);
+  expect(console.warn).toHaveBeenCalledTimes(3);
+  expect(host.sinkWorkerFailures).toBe(0);
 });
 
 it('rejects the 33rd in-flight block and releases the correct slot after one track is cancelled', async () => {
@@ -431,7 +410,7 @@ it('rejects the 33rd in-flight block and releases the correct slot after one tra
   expect(slow).toHaveBeenCalledExactlyOnceWith(0);
   expect(done).toHaveBeenCalledExactlyOnceWith({ ms:[], error:'cancelled' });
   expect(console.error).toHaveBeenCalledTimes(2);
-  expect(() => handle.send({ type:'render', t0:0 })).toThrow('conflicts');
+  expect(() => handle.send({ type:'render', t0:0, frames:2 })).toThrow('conflicts');
   expect(send(32)).toBe(true);
   host.cancelChains();
   expect(done).toHaveBeenCalledTimes(33);
@@ -463,7 +442,7 @@ it('reclaims both normal and cancelled frame keys at their independent deadlines
   const send = (t0: number) => host.sendChain(stages, { track:0, t0, frames:2, bpm:120, playing:true, direct:false }, vi.fn());
   expect(send(512)).toBe(true);
   host.cancelChains();
-  handle.send({ type:'render', t0:1024 });
+  handle.send({ type:'render', t0:1024, frames:2 });
   vi.advanceTimersByTime(2999);
   expect(send(512)).toBe(false);
   vi.advanceTimersByTime(1);
@@ -477,19 +456,37 @@ it('reclaims both normal and cancelled frame keys at their independent deadlines
   handle.close();
 });
 
-it('ignores malformed and stale sink notices and closes a route only once without a reason', async () => {
+it('ignores malformed and stale worker notices and closes a route only once', async () => {
   const { host, worker } = startWorker();
-  const handle = await mount(host);
+  const handle = await mount(host), peer = peers[0]!;
   const closed = vi.fn();
   handle.onClosed(closed);
-  const message = { type:'inc.channel.closed', channelId:open.mock.calls[0]![1] };
-  const emit = (sink: number) => worker.onmessage?.(new MessageEvent('message', { data:{ t:'sink', sink, message } }));
   worker.onmessage?.(new MessageEvent('message'));
-  emit(99);
+  worker.onmessage?.(new MessageEvent('message', { data: { t: 'device', channel: 'gone', payload: 'stale' } }));
   expect(closed).not.toHaveBeenCalled();
-  emit(0);
-  emit(0);
-  expect(closed).toHaveBeenCalledExactlyOnceWith('closed');
-  expect(host['sinks'][0]?.channels).toBe(0);
+  peer.post({ type: 'flow.close', flowId: peer.flowId });
+  peer.post({ type: 'flow.close', flowId: peer.flowId });
+  await vi.waitFor(() => expect(closed).toHaveBeenCalledExactlyOnceWith('closed'));
+  expect(host['routes'].size).toBe(0);
   handle.close();
+  expect(remove).toHaveBeenCalledOnce();
+});
+
+it('ignores a final signal during recovery when another callback disposes the next route', async () => {
+  const { host, worker } = startWorker();
+  const first = await mount(host), next = await mount(host);
+  const a = observe(first), b = observe(next);
+  const delivered = vi.fn(), peer = peers[0]!;
+  first.onMessage(delivered);
+  a.starting.mockImplementation(() => {
+    const late = { type: 'flow.signal', flowId: peer.flowId, payload: 'late' };
+    peer.service.handleMessage(peer.windowId, late, vi.fn());
+    next.close();
+  });
+  worker.onerror!();
+  expect(delivered).not.toHaveBeenCalled();
+  expect(a.restored).toHaveBeenCalledOnce();
+  expect(b.starting).not.toHaveBeenCalled();
+  expect(b.restored).not.toHaveBeenCalled();
+  first.close();
 });

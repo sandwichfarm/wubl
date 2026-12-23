@@ -124,3 +124,37 @@ it('starts a new idle window after playback stops, including a coalesced clock',
   expect(failed).not.toHaveBeenCalled();
   monitor.stop();
 });
+
+it('requires four missed audio clocks and a full elapsed miss window after the last ping', () => {
+  const { monitor, failed, ping } = fixture();
+  for (const t of [0,5,10,15,20,31]) monitor.advance(t,true);
+  expect(ping).toHaveBeenCalledOnce();
+  expect(failed).not.toHaveBeenCalled();
+  monitor.advance(32,true);
+  expect(failed).toHaveBeenCalledExactlyOnceWith('sink worker unresponsive');
+  monitor.stop();
+});
+
+it('forgives coalesced audio clocks and starts a fresh miss count after the next progress', () => {
+  const { monitor, failed, ping } = fixture();
+  for (const t of [0,10,20,30,200,210,220,230,240]) monitor.advance(t,true);
+  expect(ping).toHaveBeenCalledTimes(2);
+  monitor.progress();
+  monitor.advance(250,true);
+  expect(failed).not.toHaveBeenCalled();
+  monitor.stop();
+});
+
+it('gives a suspended wall clock one grace period without duplicating the watchdog', () => {
+  const { monitor, failed, ping } = fixture();
+  monitor.start();
+  monitor.start();
+  expect(vi.getTimerCount()).toBe(1);
+  vi.setSystemTime(Date.now() + 2000);
+  vi.advanceTimersByTime(749);
+  expect(failed).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(failed).toHaveBeenCalledExactlyOnceWith('sink worker unresponsive');
+  expect(ping).toHaveBeenCalledOnce();
+  monitor.stop();
+});

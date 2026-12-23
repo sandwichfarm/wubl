@@ -1,24 +1,10 @@
+import { fixture, frames, peers } from './device-binding.ts';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { checkedBlock, DeviceHost } from '../src/index.ts';
+import { createRuntimeDeviceFlows } from '../src/runtime-device-flows.ts';
 import { bindSinkControl, SinkWorkerCore } from '../src/sink-worker-core.ts';
 import type { HostWorkerMessage, WorkerHostMessage } from '../src/worker-protocol.ts';
 
-// Keep real, asynchronous MessagePorts so a burst of mounts can all be in flight
-// before the first channel opens. Only the frame and the Kehto peer are fixtures.
-const hello = vi.hoisted(() => vi.fn());
-const register = vi.hoisted(() => vi.fn());
-const runtimeFixture = vi.hoisted(() => ({ enabled: false, attach: vi.fn(), revoke: vi.fn(), control: null as MessagePort | null }));
-vi.mock('@kehto/shell', () => ({
-  createShellBridge: (_hooks: unknown, options?: {experimental?: unknown}) => runtimeFixture.enabled && options?.experimental
-    ? ({ handleMessage: hello, observeFrame() { return () => {}; }, revokeNapplet: runtimeFixture.revoke, runtimePlacement: 'worker', getIncEndpointId: async (id: string) => id, attachMediaPort: runtimeFixture.attach, destroy() {} })
-    : ({ handleMessage: hello, observeFrame() { return () => {}; }, revokeNapplet: runtimeFixture.revoke, runtimePlacement: 'main', runtime: { getIncEndpointId: (id: string) => id } }),
-  originRegistry: { register, setEnvironment() {} },
-  resolveShellEnvironment: () => ({ capabilities: { domains: [] } }),
-  prepareNappletSrcdoc: (html: string) => html,
-}));
-
-const peers: { port: MessagePort; channels: Set<string> }[] = [];
-const frames = new Set<object>();
 let host: DeviceHost;
 let seq = 0;
 const mount = () => host.mount(String(++seq), '', { title: 'tone', hash: '0'.repeat(64) });
@@ -46,74 +32,46 @@ class FakeWorker {
 }
 
 beforeEach(() => {
-  vi.stubGlobal('window', { addEventListener() {} });
-  vi.stubGlobal('document', {
-    body: { append() {} },
-    createElement: (tag: string) => {
-      if (tag === 'div') return { append: (frame: object) => frames.add(frame) };
-      return { style: {}, dataset: {}, sandbox: {}, contentWindow: null, setAttribute() {}, remove() { frames.delete(this); } };
-    },
-  });
-  hello.mockImplementation((event: MessageEvent) => {
-    const port = event.ports[0]!;
-    const channels = new Set<string>();
-    peers.push({ port, channels });
-    port.onmessage = ({ data: { type, id, channelId } }) => {
-      if (type === 'inc.channel.close') channels.delete(channelId);
-      if (type !== 'inc.channel.open') return;
-      const reply = { type: 'inc.channel.open.result', id };
-      if (channels.size >= 32) return port.postMessage({ ...reply, error: 'channel limit reached' });
-      channels.add(id);
-      port.postMessage({ ...reply, channelId: id });
-    };
-  });
   host = new DeviceHost(document.createElement('div'));
 });
 
 afterEach(() => {
   FakeWorker.latest?.terminate();
-  for (const { port } of peers.splice(0)) port.close();
-  frames.clear();
-  register.mockReset(); hello.mockReset(); runtimeFixture.enabled = false; runtimeFixture.attach.mockReset(); runtimeFixture.revoke.mockReset();
-  runtimeFixture.control?.close(); runtimeFixture.control = null;
-  vi.unstubAllGlobals();
+  FakeWorker.latest = undefined;
 });
 
 it('binds the publication identity to distinct mounts and keeps local instances separate', async () => {
   const title = 'tone', hash = 'a'.repeat(64);
   const mounted = await Promise.all(['tone', 'tone', '', undefined].map((dTag, i) =>
     host.mount(String(i), '', { title, hash, dTag })));
-  const devices = register.mock.calls.filter(([, id]) => id.startsWith('dev-'));
+  const devices = fixture.register.mock.calls.filter(([, id]) => id.startsWith('dev-'));
   expect(new Set(devices.map(([, id]) => id)).size).toBe(4);
   expect(devices.map(([, , identity]) => identity)).toEqual(
     ['tone', 'tone', '', 'wubl-3'].map(dTag => ({ dTag, aggregateHash: hash })));
   mounted.forEach(handle => handle.close());
 });
 
-it('hands off an exclusive effect input on the host port but keeps dry, subview and sidechain data', async () => {
+it('hands off only exclusive effect input and takes immediate snapshots of borrowed audio', async () => {
   const handle = await mount();
-  const port = peers[0]!.port;
-  const received = new Promise<number[]>(resolve => {
-    const values: number[] = [];
-    port.onmessage = ({ data }) => {
-      if (data.type !== 'inc.channel.emit') return;
-      const p = data.payload;
-      values.push(p.input[0] + p.sidechain[0]);
-      if (values.length === 3) resolve(values);
-    };
-  });
-  const retained = new Float32Array([1, 2]);
-  const sidechain = new Float32Array([3, 4]);
-  const wet = new Float32Array([5, 6]);
-  const sub = new Float32Array([0, 7, 8]).subarray(1);
-  handle.send({ type: 'render', input: retained, sidechain });
-  handle.send({ type: 'render', input: wet, sidechain }, true);
-  handle.send({ type: 'render', input: sub, sidechain }, true);
+  const peer = peers[0]!;
+  const retained = Float32Array.of(1, 2), sidechain = Float32Array.of(3, 4), wet = Float32Array.of(5, 6);
+  const sub = Float32Array.of(0, 7, 8).subarray(1);
+  const render = { type: 'render', frames: 1, events: [], bpm: 120, playing: true, sidechain };
+  handle.send({ ...render, t0: 0, input: retained });
+  handle.send({ ...render, t0: 1, input: wet }, true);
+  handle.send({ ...render, t0: 2, input: sub }, true);
+  handle.send({ ...render, t0: 3, input: sidechain }, true);
+  retained.fill(0);
+  sidechain.fill(0);
   expect(wet.byteLength).toBe(0);
   expect(retained.byteLength).toBe(8);
   expect(sub.byteLength).toBe(8);
   expect(sidechain.byteLength).toBe(8);
-  expect(await received).toEqual([4, 8, 10]);
+  await vi.waitFor(() => expect(peer.pulls).toHaveLength(4));
+  for (const [i, first] of [1, 5, 7, 3].entries()) {
+    expect(peer.pulls[i]).toMatchObject({ start: i, length: 1,
+      payload: { t0: i, input: Float32Array.of(first, first + 1), sidechain: Float32Array.of(3, 4) } });
+  }
   handle.close();
 });
 
@@ -135,53 +93,48 @@ it('checks float bits, copies shared and partial views before routing, and rejec
   }
 });
 
-it('reserves room for every pending channel when 128 devices start together', async () => {
+it('opens one private flow per frame when 128 devices start together', async () => {
   const handles = await burst(128);
-  expect(peers.map((p) => p.channels.size)).toEqual([30, 30, 30, 30, 8]);
+  expect(peers).toHaveLength(128);
+  expect(new Set(peers.map(p => p.flowId)).size).toBe(128);
+  expect(frames.size).toBe(128);
   for (const h of handles) h.close();
   expect(frames.size).toBe(0);
 });
 
-it('reclaims the reservation and frame when opening a channel fails', async () => {
-  await burst(29);
-  const peer = peers[0]!;
-  const accept = peer.port.onmessage;
-  peer.port.onmessage = ({ data }) => peer.port.postMessage({ type: 'inc.channel.open.result', id: data.id, error: 'unavailable' });
+it('reclaims the frame when the binding denies a grant without disturbing earlier devices', async () => {
+  const handles = await burst(29);
+  fixture.load.mockImplementationOnce(start => {
+    peers.at(-1)!.target.isAllowed = () => false;
+    start();
+  });
   await expect(mount()).rejects.toThrow('unavailable');
   expect(frames.size).toBe(29);
-  peer.port.onmessage = accept;
-  await mount();
-  expect(peers).toHaveLength(1);
-  expect(peer.channels.size).toBe(30);
+  handles.push(await mount());
+  expect(frames.size).toBe(30);
+  for (const h of handles) h.close();
 });
 
 it('releases a remote close only once when the studio also disposes the handle', async () => {
-  const [first] = await burst(30);
-  const peer = peers[0]!;
-  const id = [...peer.channels][0]!;
-  const closed = new Promise<string>((resolve) => first!.onClosed(resolve));
-  peer.channels.delete(id);
-  peer.port.postMessage({ type: 'inc.channel.closed', channelId: id, reason: 'gone' });
-  expect(await closed).toBe('gone');
-  first!.close();
-  first!.close();
-  await burst(2);
-  expect(peers.map((p) => p.channels.size)).toEqual([30, 1]);
+  const handles = await burst(30);
+  const peer = peers[0]!, first = handles[0]!;
+  const closed = new Promise<string>(resolve => first.onClosed(resolve));
+  peer.post({ type: 'flow.close', flowId: peer.flowId });
+  expect(await closed).toBe('closed');
+  first.close();
+  first.close();
+  expect(fixture.remove).toHaveBeenCalledOnce();
+  handles.push(...await burst(2));
   expect(frames.size).toBe(31);
+  for (const h of handles) h.close();
 });
 
-it('takes sink ownership and runs a chain without bypassing the channel', async () => {
+it('takes sink ownership and runs a chain through authenticated pulls', async () => {
   vi.stubGlobal('Worker', FakeWorker);
   host = new DeviceHost(document.createElement('div'), {sinkWorker:true});
   const h = await mount();
   const peer = peers.at(-1)!;
-  const prior = peer.port.onmessage;
-  peer.port.onmessage = e => {
-    if (e.data.type !== 'inc.channel.emit') { prior?.call(peer.port,e); return; }
-    const {channelId,payload} = e.data;
-    expect(payload.type).toBe('render');
-    peer.port.postMessage({type:'inc.channel.event',channelId,payload:{type:'block',t0:payload.t0,frames:2,pcm:new Float32Array([1,2,3,4]),ms:3}});
-  };
+  peer.onPull = pull => peer.reply(pull, Float32Array.of(1, 2, 3, 4), 3);
   const result = await new Promise(resolve => {
     expect(host.sendChain([{handle:h,events:[]}],{track:0,t0:512,frames:2,bpm:120,playing:true,direct:false},resolve)).toBe(true);
   });
@@ -191,15 +144,12 @@ it('takes sink ownership and runs a chain without bypassing the channel', async 
     expect(host.sendChain([{handle:h,events:[]}],{track:0,t0:768,frames:2,bpm:120,playing:true,direct:true},resolve,() => undefined)).toBe(true);
   });
   expect(unconfirmed).toEqual({ms:[3],pcm:new Float32Array([1,2,3,4])});
-  peer.port.onmessage = e => {
-    if (e.data.type !== 'inc.channel.emit') { prior?.call(peer.port,e); return; }
-    peer.port.postMessage({type:'inc.channel.event',channelId:e.data.channelId,payload:{type:'block',t0:e.data.payload.t0,frames:2,pcm:new Float32Array([NaN,0,0,0])}});
-  };
+  peer.onPull = pull => peer.reply(pull, Float32Array.of(NaN, 0, 0, 0));
   const invalid = await new Promise(resolve => {
     expect(host.sendChain([{handle:h,events:[]}],{track:0,t0:1280,frames:2,bpm:120,playing:true,direct:false},resolve)).toBe(true);
   });
   expect(invalid).toEqual({ms:[],error:'invalid block reply',stage:0});
-  peer.port.onmessage = () => {};
+  peer.onPull = undefined;
   const slow = vi.fn();
   expect(host.sendChain([{handle:h,events:[]}],{track:0,t0:1536,frames:2,bpm:120,playing:true,direct:false,slowAfterMs:1500},vi.fn(),undefined,slow)).toBe(true);
   const worker = FakeWorker.latest!;
@@ -222,25 +172,20 @@ it('cancels a moved device’s chain without cancelling the new owner of its old
   vi.stubGlobal('Worker', FakeWorker);
   host = new DeviceHost(document.createElement('div'), {sinkWorker:true});
   const [upstream, moved, replacement, revoked] = await burst(4);
-  const peer = peers[0]!;
-  const [upstreamId, , replacementId, revokedId] = [...peer.channels];
-  const prior = peer.port.onmessage;
+  const source = peers[0]!, other = peers[2]!, removed = peers[3]!;
   const rendered = vi.fn();
-  peer.port.onmessage = event => {
-    if (event.data.type === 'inc.channel.emit') rendered(event.data.channelId);
-    else prior?.call(peer.port, event);
-  };
+  for (const peer of peers) peer.onPull = () => rendered(peer.flowId);
   const cancelled = vi.fn(), retained = vi.fn(), late = vi.fn();
   upstream!.onMessage(late);
   const block = {track:0,t0:512,frames:2,bpm:120,playing:true,direct:false};
   const stages = [upstream!, moved!].map(handle => ({handle,events:[]}));
   expect(host.sendChain(stages,block,cancelled)).toBe(true);
   expect(host.sendChain([{handle:replacement!,events:[]}],block,retained)).toBe(true);
-  await vi.waitFor(() => expect(rendered.mock.calls).toEqual([[upstreamId],[replacementId]]));
+  await vi.waitFor(() => expect(rendered.mock.calls).toEqual([[source.flowId],[other.flowId]]));
 
   host.cancelChains(0, {...moved!});
   const closed = new Promise<string>(resolve => revoked!.onClosed(resolve));
-  peer.port.postMessage({type:'inc.channel.closed',channelId:revokedId,reason:'revoked'});
+  removed.service.onWindowDestroyed!(removed.windowId);
   expect(await closed).toBe('revoked');
   host.cancelChains(0, revoked!);
   expect(cancelled).not.toHaveBeenCalled();
@@ -252,13 +197,15 @@ it('cancels a moved device’s chain without cancelling the new owner of its old
   expect(cancelled).toHaveBeenCalledWith({ms:[],error:'cancelled'});
   await vi.waitFor(() => expect(cancelJobs).toHaveBeenCalledOnce());
   const pcm = new Float32Array([1,2,3,4]);
-  for (const channelId of [upstreamId, replacementId]) {
-    peer.port.postMessage({type:'inc.channel.event',channelId,payload:{type:'block',t0:block.t0,frames:block.frames,pcm}});
-  }
+  source.reply(source.pulls[0]!, pcm);
+  other.reply(other.pulls[0]!, pcm);
+  await vi.waitFor(() => expect(source.messages).toContainEqual({
+    type: 'flow.cancel', flowId: source.flowId, pullId: source.pulls[0]!.id, reason: 'cancelled',
+  }));
   await vi.waitFor(() => expect(retained).toHaveBeenCalledWith({ms:[null],pcm}));
   expect(cancelled).toHaveBeenCalledOnce();
   expect(late).not.toHaveBeenCalled();
-  expect(rendered.mock.calls).toEqual([[upstreamId],[replacementId]]);
+  expect(rendered.mock.calls).toEqual([[source.flowId],[other.flowId]]);
 });
 
 it('falls back when the sink worker stops answering heartbeats during normal render traffic', async () => {
@@ -291,7 +238,7 @@ it('detects an independently terminated sink worker from its owned liveness port
   expect(performance.now() - started).toBeLessThan(500);
   expect(frames.size).toBe(0);
   expect(host.sinkWorkerFailures).toBe(1);
-  worker.emit({t:'sinkError',sink:0,reason:'late worker error'});
+  worker.onerror?.(new Event('error') as ErrorEvent);
   expect(host.sinkWorkerFailures).toBe(1);
 });
 
@@ -309,7 +256,7 @@ it('reopens an opted-in route in place and reports abandoned normal render times
   handle.send({type:'render',t0:768,frames:2,bpm:120,playing:true,events:[]});
   expect(host.sendChain([{handle,events:[]}],{track:0,t0:1024,frames:2,bpm:120,playing:true,direct:false},chainDone)).toBe(true);
   const originalFrame = handle.frame;
-  const oldPeerCount = peers.length;
+  const peer = peers[0]!, oldFlow = peer.flowId;
 
   worker.terminate();
   await vi.waitFor(() => expect(reconnected).toHaveBeenCalledOnce());
@@ -321,18 +268,11 @@ it('reopens an opted-in route in place and reports abandoned normal render times
   expect(chainDone).toHaveBeenCalledWith({ms:[],error:'sink worker closed'});
   expect(handle.frame).toBe(originalFrame);
   expect(frames.has(originalFrame)).toBe(true);
-  expect(peers.length).toBeGreaterThan(oldPeerCount);
-
-  const replacementPeer = peers.at(-1)!;
-  const emitted = new Promise<void>(resolve => {
-    const prior = replacementPeer.port.onmessage;
-    replacementPeer.port.onmessage = event => {
-      if (event.data.type === 'inc.channel.emit') resolve();
-      else prior?.call(replacementPeer.port,event);
-    };
-  });
+  expect(peers).toHaveLength(1);
+  expect(peer.flowId).not.toBe(oldFlow);
   handle.send({type:'render',t0:2048,frames:2,bpm:120,playing:true,events:[]});
-  await emitted;
+  await vi.waitFor(() => expect(peer.pulls.at(-1)).toMatchObject({ flowId: peer.flowId, start: 2048 }));
+  expect(peer.messages).toContainEqual({ type: 'flow.closed', flowId: oldFlow, reason: 'closed' });
   handle.close();
   expect(frames.size).toBe(0);
 });
@@ -343,7 +283,7 @@ it('does not count normal device destruction as a sink worker failure', async ()
   const handle = await mount();
   const worker = FakeWorker.latest!;
   handle.close();
-  worker.emit({t:'sinkError',sink:0,reason:'closed sink error'});
+  worker.emit({ t: 'device', channel: 'retired', payload: { type: 'state.get', id: 'late' } });
   for (let tick = 0; tick < 12; tick++) {
     host.advanceSink(tick * 512 * 1000 / 48000);
     await new Promise(resolve => setTimeout(resolve, 0));
@@ -357,8 +297,6 @@ it('uses audio-clock heartbeats without mistaking a delayed device for a dead wo
   host = new DeviceHost(document.createElement('div'), {sinkWorker:true});
   const handle = await mount();
   const peer = peers.at(-1)!;
-  const channelId = [...peer.channels][0]!;
-  peer.port.onmessage = () => {}; // Hold the device response while its sink worker keeps answering pings.
   const done = vi.fn();
   expect(host.sendChain([{handle,events:[]}],{track:0,t0:512,frames:2,bpm:120,playing:true,direct:false},done)).toBe(true);
   for (let tick = 0; tick < 12; tick++) {
@@ -367,7 +305,8 @@ it('uses audio-clock heartbeats without mistaking a delayed device for a dead wo
   }
   expect(host.sinkWorkerFailures).toBe(0);
   expect(done).not.toHaveBeenCalled();
-  peer.port.postMessage({type:'inc.channel.event',channelId,payload:{type:'block',t0:512,frames:2,pcm:new Float32Array(4)}});
+  await vi.waitFor(() => expect(peer.pulls).toHaveLength(1));
+  peer.reply(peer.pulls[0]!, new Float32Array(4));
   await vi.waitFor(() => expect(done).toHaveBeenCalledOnce());
   handle.close();
 });
@@ -443,13 +382,13 @@ it('gives a delayed host event loop grace before declaring the sink worker dead'
 
 it('continues monitoring an independent sink when the runtime rejects a media port', async () => {
   vi.stubGlobal('Worker', FakeWorker);
-  runtimeFixture.enabled = true;
-  runtimeFixture.attach.mockImplementation(() => { throw Error('media unavailable'); });
+  fixture.worker = true;
+  fixture.attach.mockImplementation(() => { throw Error('media unavailable'); });
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   try {
     host = new DeviceHost(document.createElement('div'), {sinkWorker:true,runtimeWorker:true});
     const h = await mount();
-    expect(runtimeFixture.attach).toHaveBeenCalledOnce();
+    expect(fixture.attach).toHaveBeenCalledOnce();
     expect(host.runtimePlacement).toBe('worker');
     const closed = new Promise<string>(resolve => h.onClosed(resolve));
     FakeWorker.latest!.terminate();
@@ -458,32 +397,97 @@ it('continues monitoring an independent sink when the runtime rejects a media po
   } finally { warn.mockRestore(); }
 });
 
-it('uses only the host control port for combined runtime and authorized sink traffic', async () => {
-  runtimeFixture.enabled = true;
-  runtimeFixture.attach.mockImplementation((target: string, name: string, port: MessagePort) => {
-    expect([target,name]).toEqual(['runtime','wubl-sink-control']);
-    runtimeFixture.control = port;
-    const core = new SinkWorkerCore((value, transfer = []) => port.postMessage(value, transfer));
+it('keeps ordinary commands and a chain in order on the combined worker', async () => {
+  fixture.worker = true;
+  const flows = fixture.native = createRuntimeDeviceFlows();
+  let sink: MessagePort | undefined, devices: MessagePort | undefined;
+  fixture.attach.mockImplementation((target, name, port) => {
+    expect(target).toBe('runtime');
+    if (name === 'wubl-device-control') { devices = port; flows.attach(port); return; }
+    expect(name).toBe('wubl-sink-control');
+    sink = port;
+    const core = new SinkWorkerCore((value, transfer = []) => port.postMessage(value, transfer), flows);
+    flows.chainResult = (id, channel, payload) => core.result(id, channel, payload);
+    flows.chainFailure = (id, channel, reason) => core.failure(id, channel, reason);
+    flows.chainRetire = channel => core.retire(channel);
     bindSinkControl(port, core);
   });
   host = new DeviceHost(document.createElement('div'), {sinkWorker:true,runtimeWorker:true});
-  const h = await mount();
-  const peer = peers.at(-1)!;
-  const prior = peer.port.onmessage;
-  peer.port.onmessage = e => {
-    if (e.data.type !== 'inc.channel.emit') { prior?.call(peer.port,e); return; }
-    peer.port.postMessage({type:'inc.channel.event',channelId:e.data.channelId,payload:{type:'block',t0:e.data.payload.t0,frames:2,pcm:new Float32Array(4)}});
-  };
+  const h = await mount(), peer = peers[0]!;
+  peer.onPull = pull => peer.reply(pull, new Float32Array(4));
+  h.send({ type: 'state.set', state: { params: { gain: 1 } } });
   const result = await new Promise(resolve => {
     expect(host.sendChain([{handle:h,events:[]}],{track:0,t0:512,frames:2,bpm:120,playing:true,direct:false},resolve)).toBe(true);
   });
   expect(host.runtimePlacement).toBe('worker');
-  expect(runtimeFixture.attach).toHaveBeenCalledTimes(1);
+  expect(fixture.attach).toHaveBeenCalledTimes(2);
   expect(result).toEqual({ms:[null],pcm:new Float32Array(4)});
-  const closed = new Promise<string>(resolve => h.onClosed(resolve));
-  runtimeFixture.control?.close();
-  expect(await closed).toBe('sink worker closed');
+  expect(peer.messages.map(m => m.type)).toEqual(['flow.opened', 'flow.signal', 'flow.pull']);
+  const initial = peer.flowId, reconnected = vi.fn();
+  h.onReconnecting?.(vi.fn());
+  h.onReconnected?.(reconnected);
+  sink?.close();
+  await vi.waitFor(() => expect(reconnected).toHaveBeenCalledOnce());
   expect(host.sinkWorkerFailures).toBe(1);
+  expect(peer.flowId).not.toBe(initial);
+  const received = vi.fn();
+  h.onMessage(received);
+  h.send({ type: 'render', t0: 1024, frames: 2, bpm: 120, events: [], playing: true });
+  await vi.waitFor(() => expect(received).toHaveBeenCalledWith({type:'block',t0:1024,frames:2,pcm:new Float32Array(4)}));
+  const [channel] = [...host['routes'].keys()];
+  devices?.postMessage({ t:'message', channel, t0:1024, payload: received.mock.calls[0]![0] });
+  devices?.postMessage({ t:'message', channel, payload:'barrier' });
+  await vi.waitFor(() => expect(received).toHaveBeenLastCalledWith('barrier'));
+  expect(received).toHaveBeenCalledTimes(2);
   h.close();
-  expect(runtimeFixture.revoke).toHaveBeenCalled();
+  expect(fixture.revoke).toHaveBeenCalledOnce();
+  devices?.close();
+});
+
+it('rejects a worker pull for an unrelated channel, then ignores its queued notices', async () => {
+  vi.stubGlobal('Worker', FakeWorker);
+  host = new DeviceHost(document.createElement('main'), { sinkWorker: true });
+  const worker = FakeWorker.latest!;
+  const handle = await mount(), done = vi.fn();
+  const block = { track:0, t0:0, frames:1, bpm:120, playing:true, direct:false };
+  expect(host.sendChain([{handle, events:[]}], block, done)).toBe(true);
+  const id = worker.lastChainId;
+  worker.emit({ t:'pull', channel:'different', id, payload:{ type:'render', ...block, events:[] } });
+  worker.emit({ t:'done', id, ms:[2], pcm:Float32Array.of(0, 0) });
+  expect(done).toHaveBeenCalledExactlyOnceWith({ ms:[], error:'invalid worker render request' });
+  expect(host.sinkWorkerFailures).toBe(1);
+  expect(peers[0]!.pulls).toHaveLength(0);
+});
+
+it.each([Error('unavailable'), 'unavailable'])('settles a rejected worker pull without detaching the processor (%s)', async failure => {
+  vi.stubGlobal('Worker', FakeWorker);
+  host = new DeviceHost(document.createElement('main'), { sinkWorker: true });
+  const handle = await mount(), done = vi.fn();
+  vi.spyOn(host['local'], 'send').mockImplementationOnce(() => { throw failure; });
+  const stage = [{handle, events:[]}];
+  const block = { track:0, t0:0, frames:1, bpm:120, playing:true, direct:false };
+  expect(host.sendChain(stage, block, done)).toBe(true);
+  await vi.waitFor(() => expect(done).toHaveBeenCalledExactlyOnceWith({ ms:[], error:'unavailable', stage:0 }));
+  const peer = peers[0]!;
+  peer.onPull = pull => peer.reply(pull, Float32Array.of(9, 0.125, -0.5, 9).subarray(1, 3));
+  expect(host.sendChain(stage, { ...block, t0:512 }, done)).toBe(true);
+  await vi.waitFor(() => expect(done).toHaveBeenLastCalledWith({ ms:[null], pcm:Float32Array.of(0.125, -0.5) }));
+  expect(host.sinkWorkerFailures).toBe(0);
+  handle.close();
+});
+
+it('cancels the outstanding processor pull when a worker expires the chain', async () => {
+  vi.stubGlobal('Worker', FakeWorker);
+  host = new DeviceHost(document.createElement('main'), { sinkWorker: true });
+  const worker = FakeWorker.latest!;
+  const handle = await mount(), peer = peers[0]!, done = vi.fn();
+  const block = { track:0, t0:10, frames:2, bpm:120, playing:true, direct:false };
+  expect(host.sendChain([{handle, events:[]}], block, done)).toBe(true);
+  await vi.waitFor(() => expect(peer.pulls).toHaveLength(1));
+  worker.emit({ t:'done', id:worker.lastChainId, error:'chain timed out', ms:[] });
+  await vi.waitFor(() => expect(peer.messages.at(-1)).toEqual({
+    type:'flow.cancel', flowId:peer.flowId, pullId:peer.pulls[0]!.id, reason:'expired',
+  }));
+  expect(done).toHaveBeenCalledExactlyOnceWith({ ms:[], error:'chain timed out' });
+  handle.close();
 });

@@ -1,11 +1,15 @@
 import type { ChainBlock, Stage } from './sink-worker-core.ts';
+import { record, validInterval } from './device-payload.ts';
+
+type DeviceMessage = { t: 'device'; channel: string; payload: unknown };
 
 export type HostWorkerMessage =
-  | { t: 'attach'; sink: number; port: MessagePort }
+  | DeviceMessage
   | { t: 'mixer'; port: MessagePort; transfer: boolean }
-  | { t: 'send'; sink: number; message: unknown }
   | { t: 'chain'; id: number; stages: Stage[]; block: ChainBlock }
-  | { t: 'retire'; sink: number; channel: string }
+  | { t: 'result'; id: number; channel: string; payload: unknown }
+  | { t: 'failure'; id: number; channel: string; error: string }
+  | { t: 'retire'; channel: string }
   | { t: 'cancel'; track?: number }
   | { t: 'cancelJobs'; ids: number[] }
   | { t: 'confirmSlow'; id: number; stage: number }
@@ -13,16 +17,29 @@ export type HostWorkerMessage =
   | { t: 'watch'; port: MessagePort };
 
 export type WorkerHostMessage =
+  | DeviceMessage
   | { t: 'done'; id: number; ms: (number | null)[]; error?: string; stage?: number; pcm?: Float32Array }
   | { t: 'slow'; id: number; stage: number }
   | { t: 'stalled'; id: number; stage: number; at: unknown }
-  | { t: 'sink'; sink: number; message: unknown }
-  | { t: 'sinkError'; sink: number; reason: string }
+  | { t: 'pull'; id: number; channel: string; payload: unknown }
   | { t: 'pong'; id: number };
 
-export const readEnvelope = (value: unknown): Record<string, unknown> | null =>
-  value !== null && typeof value === 'object' ? value as Record<string, unknown> : null;
 const safeInteger = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value);
+
+/** Chained rendering also respects the engine's per-block size limit. */
+export function validChainInterval(start: unknown, length: unknown): boolean {
+  return typeof length === 'number' && length <= 8192 && validInterval(start, length);
+}
+
+function readPull(message: Record<string, unknown>): WorkerHostMessage | null {
+  const { id, channel } = message;
+  const payload = record(message.payload);
+  if (!safeInteger(id) || typeof channel !== 'string' || !channel || payload?.type !== 'render'
+      || !validChainInterval(payload.t0, payload.frames) || !Array.isArray(payload.events)
+      || typeof payload.bpm !== 'number' || !Number.isFinite(payload.bpm) || payload.bpm <= 0
+      || typeof payload.playing !== 'boolean') return null;
+  return { t: 'pull', id, channel, payload };
+}
 
 function finiteTimingList(value: unknown): value is (number | null)[] {
   return Array.isArray(value) && value.every((sample) => sample === null || (typeof sample === 'number' && Number.isFinite(sample)));
@@ -30,15 +47,16 @@ function finiteTimingList(value: unknown): value is (number | null)[] {
 
 /** Messages from the sink are private host traffic, but parse them before dispatch. */
 export function readWorkerMessage(value: unknown): WorkerHostMessage | null {
-  const message = readEnvelope(value);
+  const message = record(value);
   if (!message) return null;
   switch (message.t) {
     case 'done': return readDone(message);
     case 'slow': return readSlow(message);
     case 'stalled': return readStalled(message);
-    case 'sink': return safeInteger(message.sink) ? { t: 'sink', sink: message.sink, message: message.message } : null;
-    case 'sinkError':
-      return safeInteger(message.sink) ? { t: 'sinkError', sink:message.sink, reason:String(message.reason) } : null;
+    case 'device':
+      return typeof message.channel === 'string' && message.channel && Object.hasOwn(message, 'payload')
+        ? { t: 'device', channel: message.channel, payload: message.payload } : null;
+    case 'pull': return readPull(message);
     case 'pong':
       return safeInteger(message.id) ? { t: 'pong', id: message.id } : null;
     default:

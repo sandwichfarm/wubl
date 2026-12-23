@@ -12,6 +12,7 @@
     "@napplet/core": "^0.45.0",
     "@napplet/nap": "^0.45.0",
     "@wubl/engine": "workspace:*",
+    "@wubl/protocol": "workspace:*",
     "nostr-tools": "^2.26.1",
     "@kehto/nip": "0.8.1"
   }
