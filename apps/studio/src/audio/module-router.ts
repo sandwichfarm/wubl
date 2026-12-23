@@ -7,6 +7,7 @@ import type { LevelWindow } from './levels.ts';
 import { LoadGovernor } from './load.ts';
 import { movedTracks } from '../project-change.ts';
 import type { ChainJob, Session } from './sessions.ts';
+import type { OfflineSpans } from './offline-spans.ts';
 
 const NO_EVENTS: readonly DeviceEvent[] = [];
 export const WATCHDOG_MS = watchdogLimit(false, false);
@@ -61,6 +62,7 @@ export abstract class ModuleRouter {
   skippedBlocks = 0;
   /** The processors available at the start of this render, fixed until it finishes. */
   protected renderSessions: ReadonlySet<Session> | null = null;
+  protected offlineSpans?: OfflineSpans;
   /** Isolated exports render only the selected tracks. */
   protected renderOnly: ReadonlySet<number> | null = null;
   protected jobs = new Map<number, ChainJob>();
@@ -411,7 +413,6 @@ export abstract class ModuleRouter {
     // Audio can start seconds after ready. Charge only time waiting for a local reply.
     if (!this.exporting && s.outstanding === (s.sinkOutstanding ?? 0)) s.lastReply = performance.now();
     s.outstanding++;
-    this.flowCount++;
     // Construct one request and keep optional fields absent unless needed.
     const msg: { -readonly [K in keyof Render]: Render[K] } = {
       type: 'render', t0: r.t0, frames: r.frames, events, bpm: r.bpm, playing: r.playing,
@@ -420,6 +421,8 @@ export abstract class ModuleRouter {
     else if (s.info.kind === 'torus' && this.scheduler.recording && r.playing) msg.recording = true;
     if (r.input) msg.input = encodePcm(r.input, s.encoding);
     if (r.sidechain) msg.sidechain = encodePcm(r.sidechain, s.encoding);
+    if (this.offlineSpans) return this.offlineSpans.send(s, msg, r.handOffInput);
+    this.flowCount++;
     s.handle.send(msg, r.handOffInput);
   }
 

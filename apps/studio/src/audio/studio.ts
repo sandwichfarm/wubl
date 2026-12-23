@@ -28,6 +28,7 @@ import { validTorusAction, type TorusSnapshot, type TorusAction } from '@wubl/de
 import { acceptReport, barBeat, PerformanceLog, type KeptEntry } from './reports.ts';
 import { appendListenBlock, type ListeningWindow } from './listen-window.ts';
 import { StartupPacing } from './startup-pacing.ts';
+import { OfflineSpans } from './offline-spans.ts';
 import { SAMPLE_RATE, BLOCK, MAX_LISTEN_SECONDS, type AudioEvent } from './backend.ts';
 import type { OutputInfo, SoundDevices } from './output.ts';
 import { BUNDLED_DEVICES } from '../generated/devices.ts';
@@ -819,16 +820,22 @@ export class Studio extends ModuleRouter {
 
   protected onBlock(s: Session, m: Record<string, unknown>): void {
     this.flowCount++;
+    if (this.offlineSpans?.accept(s, m)) return;
     const t0 = Number(m.t0);
     const frames = Number(m.frames);
     if (!Number.isSafeInteger(t0) || frames !== BLOCK) { this.stopDevice(s, 'invalid block size or time'); return; }
     const pcm = checkedBlock(decodePcm(m.pcm, frames), frames);
     if (!pcm) { this.stopDevice(s, 'malformed block'); return; }
+    this.deliverBlock(s, t0, pcm, Number(m.ms));
+  }
+
+  private deliverBlock(s: Session, t0: number, pcm: Float32Array, ms: number) {
+    const frames = BLOCK;
     const key = t0 * RINGS + s.info.track;
     const job = this.jobs.get(key);
     s.recovery?.events.settled(t0);
     if (!job || job.owner !== s || job.waitingForSource || this.sessionAt(job.position ?? job.track, job.stage) !== s) return;
-    this.received(s, t0, Number(m.ms), performance.now());
+    this.received(s, t0, ms, performance.now());
     if (this.exporting) this.renderWatch?.progress(performance.now());
     let out: Float32Array = pcm;
     if (job.slot) {
@@ -1921,6 +1928,7 @@ export class Studio extends ModuleRouter {
       return out;
     } finally {
       opts.signal?.removeEventListener('abort', stop);
+      this.offlineSpans = undefined;
       this.host.cancelOffline();
       this.renderScheduler = null;
       this.renderProject = null;
@@ -1976,6 +1984,15 @@ export class Studio extends ModuleRouter {
     else for (const ref of held.states.values()) this.restoreState(this.currentRef(ref.id) ?? ref);
     // Include any devices that finished loading after the render started.
     this.pushGains();
+  }
+
+  private spanRouter(sessions: ReadonlySet<Session>) {
+    return new OfflineSpans(sessions, {
+      aborted: () => this.exportAbort !== null,
+      sent: () => this.flowCount++,
+      stop: (s, reason) => this.stopDevice(s, reason),
+      deliver: (s, t0, pcm) => this.deliverBlock(s, t0, pcm, 0),
+    });
   }
 
   private async renderOffline(sequence: readonly RenderScene[], startTick: number, endTick: number, tailSeconds: number, onProgress: ((p: number) => void) | undefined, outs: readonly RenderOut[], onWait?: (w: RenderWait | null) => void): Promise<Rendered> {
@@ -2075,6 +2092,7 @@ export class Studio extends ModuleRouter {
     this.exportGains = expected.size ? watch.gains : null;
     this.exportSink = watch.accept;
     this.renderScheduler = offline;
+    this.offlineSpans = this.spanRouter(this.renderSessions);
     let stoppedAt: number | null = null;
     const checkComplete = (stage: RenderStage) => {
       const bad = incomplete({ stoppedAt, songFrames: songEnd - base, partialBlocks: watch.partialBlocks(), blockFrames: BLOCK, sampleRate: SAMPLE_RATE });
@@ -2089,6 +2107,7 @@ export class Studio extends ModuleRouter {
       if (!planned.playing && f < songEnd) { stoppedAt = f - base; break; }
       this.dispatch(planned);
       if (b % 32 === 0) {
+        this.offlineSpans.flush();
         this.reportRender(b / blocks);
         onProgress?.(b / blocks);
       }
@@ -2096,11 +2115,13 @@ export class Studio extends ModuleRouter {
       // Yield until at most 32 positions are incomplete. A slow guest gets a turn
       // even when the remaining tracks answer synchronously from frozen audio.
       while (watch.backpressure(b + 1)) {
+        this.offlineSpans.flush();
         if (this.exportAbort) throw aborted('rendering');
         checkStall('rendering');
         await new Promise((r) => setTimeout(r, 0));
       }
     }
+    this.offlineSpans.flush();
     while (stoppedAt === null && watch.draining()) {
       if (this.exportAbort) throw aborted('draining');
       checkStall('draining');
