@@ -264,7 +264,7 @@ try {
 
   await page.click(cell(2, 0), { button: 'right' });
   await menuItem('Rename').click();
-  await page.keyboard.press('Meta+A');
+  await page.keyboard.press('ControlOrMeta+A');
   await page.keyboard.type('HOOK');
   await page.keyboard.press('Enter');
   await page.waitForTimeout(120);
