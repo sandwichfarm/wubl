@@ -97,10 +97,15 @@ jobs:
       - name: Start a silent 48 kHz audio device for browser playback
         run: &browser-audio |
           sudo apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils
+          # Chromium consults the server default even when the sink already runs at 48 kHz.
+          mkdir -p "$HOME/.config/pulse"
+          printf '\ndefault-sample-rate = 48000\nalternate-sample-rate = 48000\n' >> "$HOME/.config/pulse/daemon.conf"
           pulseaudio --start --exit-idle-time=-1
-          pactl load-module module-null-sink sink_name=ci_audio rate=48000 channels=2
+          # A null sink otherwise starts with two seconds of silence queued.
+          pactl load-module module-null-sink sink_name=ci_audio rate=48000 channels=2 norewinds=1
           pactl set-default-sink ci_audio
           test "$(pactl get-default-sink)" = ci_audio
+          LC_ALL=C pactl info | grep -E '^Default Sample Specification: .* 48000Hz$'
       - name: Compose the homepage and studio at /app/
         run: pnpm --filter @wubl/web build && node scripts/build-site.mjs
       - run: pnpm check:site
