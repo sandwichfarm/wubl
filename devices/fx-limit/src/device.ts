@@ -3,7 +3,7 @@ import { clamp, dbToGain, gainToDb, sincKernel, type DeviceDefinition, type Para
 /**
  * True-peak limiter (8× oversampled detection).
  *
- * Detection: a 4× polyphase windowed-sinc interpolator estimates the peak of every sample and of the seven points
+ * Detection: an 8× polyphase windowed-sinc interpolator estimates the peak of every sample and of the seven points
  * between it and each neighbour (stereo-linked), so inter-sample overs count. The required gain (ceiling / peak) is
  * held at its minimum over the lookahead window, released with RELEASE, and then box-averaged over the same window,
  * so the gain is already down when the peak reaches the output and never moves faster than the lookahead. The audio
@@ -20,11 +20,17 @@ import { clamp, dbToGain, gainToDb, sincKernel, type DeviceDefinition, type Para
  */
 const UP = 8;
 const TAPS_PER_PHASE = 32;
-const KERNEL = (() => {
+const PHASES = (() => {
   const k = sincKernel(UP * TAPS_PER_PHASE + 1, 0.08);
   let s = 0; for (const v of k) s += v;
   for (let i = 0; i < k.length; i++) k[i]! *= UP / s; // unity gain per phase
-  return k;
+  // Store the exact rounded weights in the order each dot product reads them.
+  const phases = new Float32Array((UP - 1) * TAPS_PER_PHASE);
+  let i = 0;
+  for (let p = 1; p < UP; p++) {
+    for (let t = TAPS_PER_PHASE - 1; t >= 0; t--) phases[i++] = k[UP * t + p]!;
+  }
+  return phases;
 })();
 /** Detector delay in base-rate frames (centre of the kernel). */
 const DET = TAPS_PER_PHASE / 2;
@@ -34,6 +40,81 @@ export const LOOKAHEAD = 96;
 export const LATENCY = DET + LOOKAHEAD;
 /** Aim this far under the ceiling (dB) to cover the gain moving between samples. */
 const MARGIN_DB = 0.05;
+
+/** Linked peak of the seven interpolated points between adjacent frames. */
+function interpolatedPeak(left: Float64Array, right: Float64Array, start: number, stereo: boolean): number {
+  let peak = 0, index = 0;
+  for (let phase = 1; phase < UP; phase++) {
+    let l = 0, r = 0;
+    const end = start + TAPS_PER_PHASE;
+    if (stereo) {
+      for (let pos = start; pos < end; pos++) {
+        const k = PHASES[index++]!;
+        l += k * left[pos]!;
+        r += k * right[pos]!;
+      }
+    } else {
+      for (let pos = start; pos < end; pos++) l += PHASES[index++]! * left[pos]!;
+    }
+    const value = Math.max(Math.abs(l), Math.abs(r));
+    if (value > peak) peak = value;
+  }
+  return peak;
+}
+
+class PeakDetector {
+  private readonly left = new Float64Array(2 * TAPS_PER_PHASE);
+  private readonly right = new Float64Array(2 * TAPS_PER_PHASE);
+  private head = 0;
+  private active = 0;
+  private stereo = 0;
+  private previous = 0;
+
+  clearHistory() {
+    this.left.fill(0);
+    this.right.fill(0);
+    this.active = this.stereo = 0;
+    // Panic preserves the preceding segment for the next boundary.
+  }
+
+  next(l: number, r: number): number {
+    const t = TAPS_PER_PHASE;
+    this.left[this.head] = this.left[this.head + t] = l;
+    this.right[this.head] = this.right[this.head + t] = r;
+    this.head = (this.head + 1) % t;
+    // Shortcuts apply only once the entire history window is silent or mono.
+    this.active = l === 0 && r === 0 ? Math.max(0, this.active - 1) : t;
+    this.stereo = l === r ? Math.max(0, this.stereo - 1) : t;
+    const segment = this.active ? interpolatedPeak(this.left, this.right, this.head, !!this.stereo) : 0;
+    const sample = this.head + DET - 1;
+    const peak = Math.max(Math.abs(this.left[sample]!), Math.abs(this.right[sample]!), segment, this.previous);
+    this.previous = segment;
+    return peak;
+  }
+}
+
+/** At each ring slot, the active window is the current prefix plus the previous
+ * cycle's remaining suffix. Build suffix minima just once per cycle. */
+class GainHold {
+  private readonly values = new Float64Array(LOOKAHEAD + 2).fill(1);
+  private prefix = 1;
+
+  reset() {
+    this.values.fill(1);
+    this.prefix = 1;
+  }
+
+  next(slot: number, need: number): number {
+    this.values[slot] = need;
+    this.prefix = Math.min(this.prefix, need);
+    const held = Math.min(this.prefix, this.values[slot + 1]!);
+    if (slot === LOOKAHEAD) {
+      for (let i = slot - 1; i > 0; i--) this.values[i] = Math.min(this.values[i]!, this.values[i + 1]!);
+      this.prefix = 1;
+    }
+    return held;
+  }
+}
 
 /** Linear ramp that lands exactly on its target. */
 class Ramp {
@@ -99,17 +180,12 @@ export const definition: DeviceDefinition = {
   surface: { w: 480, h: 240 },
   latency: LATENCY,
   create({ sampleRate: sr }) {
-    const T = TAPS_PER_PHASE;
-    // Input history per channel, doubled so a window is always contiguous.
-    const histL = new Float64Array(2 * T), histR = new Float64Array(2 * T);
-    let hp = 0;
-    // Per-sample peak (max |.| of the sample and the 3 interpolated points after it), ring for the "before" side.
-    let prevSeg = 0;
+    const detector = new PeakDetector();
+    const hold = new GainHold();
     // Gain pipeline rings.
     const W = LOOKAHEAD + 1;
-    const req = new Float64Array(W); // required gain, last W samples
     const rel = new Float64Array(W); // released held gain, last W samples (box window)
-    let wp = 0; let boxSum = W; rel.fill(1); req.fill(1);
+    let wp = 0; let boxSum = W; rel.fill(1);
     let relState = 1;
     // Audio delay lines (LATENCY frames).
     const D = LATENCY + 1;
@@ -152,7 +228,7 @@ export const definition: DeviceDefinition = {
         }
       },
       panic() {
-        histL.fill(0); histR.fill(0); req.fill(1); rel.fill(1); boxSum = W; relState = 1; dl.fill(0); dr.fill(0); rawL.fill(0); rawR.fill(0);
+        detector.clearHistory(); hold.reset(); rel.fill(1); boxSum = W; relState = 1; dl.fill(0); dr.fill(0); rawL.fill(0); rawR.fill(0);
       },
       render(out, off, frames, ctx) {
         started = true;
@@ -168,25 +244,10 @@ export const definition: DeviceDefinition = {
           const al = xl * gIn, ar = xr * gIn;
           const al2 = Math.abs(al), ar2 = Math.abs(ar);
           if (al2 > inPk) inPk = al2; if (ar2 > inPk) inPk = ar2;
-          // Detector: write history, interpolate 3 points between the samples DET and DET−1 frames ago.
-          histL[hp] = histL[hp + T] = al; histR[hp] = histR[hp + T] = ar;
-          hp = (hp + 1) % T;
-          // Window: oldest..newest at hp..hp+T−1. Interpolated point at phase p (1..3) after sample s = hp+T/2−1.
-          let pk = 0;
-          for (let p = 1; p < UP; p++) {
-            let sl = 0, sr2 = 0;
-            for (let t = 0; t < T; t++) { const k = KERNEL[UP * (T - 1 - t) + p]!; sl += k * histL[hp + t]!; sr2 += k * histR[hp + t]!; }
-            const v = Math.max(Math.abs(sl), Math.abs(sr2)); if (v > pk) pk = v;
-          }
-          const s0 = hp + T / 2 - 1;
-          const smp = Math.max(Math.abs(histL[s0]!), Math.abs(histR[s0]!));
-          // Peak "at" this sample: itself and the inter-sample peaks on both sides.
-          const peak = Math.max(smp, pk, prevSeg);
-          prevSeg = pk;
+          const peak = detector.next(al, ar);
           const need = peak > c ? c / peak : 1;
           // Hold the minimum over the window, release upward, box-average.
-          req[wp] = need;
-          let h = 1; for (let k = 0; k < W; k++) if (req[k]! < h) h = req[k]!;
+          const h = hold.next(wp, need);
           relState = h < relState ? h : relState + (h - relState) * relCoef;
           boxSum += relState - rel[wp]!; rel[wp] = relState;
           wp = (wp + 1) % W;
