@@ -84,7 +84,35 @@ class Voice {
   /** DC blocker on what the strings give the bridge (x₁, y₁): the hammer's push leaves a net offset in the loop. */
   dx = 0; dy = 0;
   constructor(size: number) { this.s = [new Str(size), new Str(size), new Str(size)]; this.mask = size - 1; }
-  active(): boolean { return this.on; }
+  // A stolen note still renders its fade but no longer occupies a playing slot.
+  countsTowardPolyphony(): boolean { return this.on && !this.fading; }
+}
+
+function takeVoice(voices: readonly Voice[], note: number, poly: number, reports: ReportCollector, frame: number): Voice {
+  let live = 0;
+  let victim: Voice | undefined;
+  let best = Infinity;
+  for (const v of voices) {
+    if (!v.countsTowardPolyphony()) continue;
+    if (v.note === note) return v;
+    live++;
+    // Prefer released keys, then favour quieter and older voices.
+    const score = (v.held ? 1e6 : 0) + v.env * 1e3 + v.age * 1e-3;
+    if (score < best) {
+      best = score;
+      victim = v;
+    }
+  }
+  if (victim && live >= poly) {
+    victim.fading = true;
+    reports.limited(`VOICES ${poly}: ${victim.held ? 'held' : 'ringing'} note ${victim.note} faded out to play note ${note}`, { note, frame });
+  }
+  for (const v of voices) if (!v.on) return v;
+  let old = voices[0]!;
+  for (const v of voices) if (v.age < old.age) old = v;
+  reports.limited(`all ${POOL} voices busy: note ${old.note} cut to play note ${note}`, { note, frame });
+  old.on = false;
+  return old;
 }
 
 const pow2 = (x: number): number => { let p = 1; while (p < x) p <<= 1; return p; };
@@ -366,30 +394,10 @@ export const definition: DeviceDefinition = {
     /** Level by key, so a mf note reads about as loud across the keyboard. */
     function norm(n: number): number { return db(lerpCurve(LEVEL, n)); }
 
-    function take(note: number): Voice {
-      for (const v of voices) if (v.on && !v.fading && v.note === note) return v;
-      let live = 0;
-      for (const v of voices) if (v.on && !v.fading) live++;
-      if (live >= p.poly!) {
-        // Steal the quietest released voice, else the oldest; it fades over 5 ms rather than clicking.
-        let victim: Voice | null = null; let best = Infinity;
-        for (const v of voices) if (v.on && !v.fading) { const score = (v.held ? 1e6 : 0) + v.env * 1e3 + v.age * 1e-3; if (score < best) { best = score; victim = v; } }
-        if (victim) {
-          victim.fading = true;
-          reports.limited(`VOICES ${p.poly}: ${victim.held ? 'held' : 'ringing'} note ${victim.note} faded out to play note ${note}`, { note, frame: evFrame });
-        }
-      }
-      for (const v of voices) if (!v.on) return v;
-      let old = voices[0]!;
-      for (const v of voices) if (v.age < old.age) old = v;
-      reports.limited(`all ${POOL} voices busy: note ${old.note} cut to play note ${note}`, { note, frame: evFrame });
-      old.on = false;
-      return old;
-    }
-
     function noteOn(note: number, vel: number, fx: Record<string, number> | null, seed: number): void {
       if (note < LOWEST - 12 || note > HIGHEST + 12) return;
-      strike(take(note), note, vel, fx, seed);
+      const voice = takeVoice(voices, note, p.poly!, reports, evFrame);
+      strike(voice, note, vel, fx, seed);
       down[note] = 1;
       updateSympathetic();
     }

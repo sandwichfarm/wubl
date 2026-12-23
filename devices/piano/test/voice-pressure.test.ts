@@ -5,6 +5,21 @@ import { definition } from '../src/device.ts';
 import { designString, loopPitch } from '../src/string.ts';
 import { SR } from './util.ts';
 
+it('reuses a ringing key but allocates a fresh voice for one already fading out', () => {
+  const session = new DeviceSession(definition, { params: { timing: 0, poly: 8 } });
+  const strike = (t: number, note: number) => ({ t, kind: 'on' as const, note, vel: 0.6 });
+  const keys = Array.from({ length: 8 }, (_, i) => strike(i, 60 + i));
+  const sound = session.block(512, [
+    ...keys, { t: 60, kind: 'off', note: 60 }, strike(80, 60),
+    { t: 100, kind: 'off', note: 60 }, strike(120, 72), strike(140, 60), strike(160, 60),
+  ]);
+  const reports = session.replies.flatMap(m => m.type === 'report' ? m.entries : []);
+  const steals = reports.filter(e => e.kind === 'limited').map(e => [e.frame, e.note]);
+  expect(steals).toEqual([[120, 72], [140, 60]]);
+  expect(rms(sound)).toBeGreaterThan(0);
+  expect(session.faults).toEqual([]);
+});
+
 it('reports a full-keyboard cluster at the right event frame and stops all ringing and fading strings on panic', () => {
   const session = new DeviceSession(definition, { params: { timing: 0, poly: 64 } });
   // Strike 73 distinct keys before the first stolen voice finishes its 5 ms fade.
