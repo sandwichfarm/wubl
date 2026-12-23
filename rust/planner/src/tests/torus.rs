@@ -36,6 +36,21 @@ fn begin_and_stop_cover_empty_first_bar_and_live_transport_stop() {
 }
 
 #[test]
+fn an_owned_torus_region_prevents_reuse_until_stop_is_sent() {
+    let mut p = world(2., false);
+    p.lane(0, &[81., 0., 0., 20., 0.]);
+    p.play(None);
+    next(&mut p);
+    p.set_playing(false);
+    assert!(!p.recycle_score());
+    p.set_playing(true);
+    p.stop(&base);
+    assert!(!p.recycle_score());
+    assert_eq!(events(&mut p), [(2., LiveStop)]);
+    assert!(p.recycle_score());
+}
+
+#[test]
 fn once_preserves_ownership_across_groove_and_timeline_wraps() {
     let mut p = world(20., true);
     p.launch(0, Some(0));

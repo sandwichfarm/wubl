@@ -107,6 +107,13 @@ impl Default for TrackState {
 }
 
 impl TrackState {
+    pub fn has_ids(&self) -> bool {
+        !self.live.is_empty()
+            || !self.held.sounding.is_empty()
+            || self.torus.is_some()
+            || self.preview.is_some()
+    }
+
     pub fn record(&mut self, frame: f64, slot: Option<usize>, start: f64) {
         if self.history.len() >= 16 {
             self.history.remove(0);

@@ -308,11 +308,16 @@ impl Planner {
 }
 
 impl Planner {
-    pub fn stop(&mut self, base: Base<'_>) {
+    pub fn stop(&mut self, get: crate::Lookup<'_>) {
+        self.stop_with(&crate::Parameters::Native(get));
+    }
+
+    pub(crate) fn stop_with(&mut self, base: Base<'_>) {
         if !self.playing() {
             return;
         }
         let at = self.clock.first(self.frontier());
+        base.observe(self);
         let audition = self.groove_only();
         let time = Timing {
             segment: self.clock.segment,
@@ -344,6 +349,9 @@ impl Planner {
                 &mut state.live,
             );
             state.close(i, at, &mut self.takes);
+            if !self.takes.is_empty() {
+                base.recorded();
+            }
             state.record(self.clock.frontier, None, at);
             state.playing = None;
             state.queued = None;

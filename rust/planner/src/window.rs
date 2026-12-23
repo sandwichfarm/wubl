@@ -13,7 +13,11 @@ use wubl_time::{MAX_BPM, MIN_BPM, frame_at, next_tempo_step, tempo_at};
 
 impl Planner {
     /// The returned plan is valid until the next mutation of this scheduler.
-    pub fn plan(&mut self, beats: bool, hold: bool, base: Base<'_>) -> &Block {
+    pub fn plan(&mut self, beats: bool, hold: bool, get: crate::Lookup<'_>) -> &Block {
+        self.plan_with(beats, hold, &crate::Parameters::Native(get))
+    }
+
+    pub(crate) fn plan_with(&mut self, beats: bool, hold: bool, base: Base<'_>) -> &Block {
         let start = self.frontier();
         let end = start + self.clock.frames;
         self.tracks.resize(self.score.tracks.len());
@@ -21,6 +25,7 @@ impl Planner {
             .begin(start, self.clock.frames, self.tracks.len());
         self.automation.begin(start, &mut self.block.params);
         if self.panic_pending {
+            base.observe(self);
             self.flush_panic(base);
         }
         if self.playing() {
@@ -56,7 +61,7 @@ impl Planner {
             .iter()
             .all(|s| s.playing.is_none() && s.queued.and_then(|q| q.slot).is_none())
         {
-            self.stop(base);
+            self.stop_with(base);
         }
     }
 
@@ -167,6 +172,7 @@ impl Planner {
             &self.clock,
             self.recording.then_some(&mut self.marks),
         );
+        base.observe(self);
         let time = Timing {
             segment: self.clock.segment,
             rate: self.clock.rate,
@@ -281,10 +287,17 @@ impl TrackWindow<'_> {
             self.release(Release::Cut(cursor));
             self.state.record(self.frame(cursor), None, cursor);
             self.state.playing = None;
-            self.state.close(self.i, cursor, self.takes);
+            self.close_take(cursor);
         }
         self.source(cursor..range.end);
         self.release(Release::Before(range.end));
+    }
+
+    fn close_take(&mut self, at: f64) {
+        self.state.close(self.i, at, self.takes);
+        if !self.takes.is_empty() {
+            self.voices.base.recorded();
+        }
     }
 
     fn frame(&self, tick: f64) -> f64 {
@@ -310,7 +323,7 @@ impl TrackWindow<'_> {
         self.state.queued = None;
         self.state.record(self.frame(at), slot, at);
         if self.recording {
-            self.state.close(self.i, at, self.takes);
+            self.close_take(at);
             if let Some(slot) = slot
                 && at >= self.song_from
             {

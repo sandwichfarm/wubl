@@ -57,6 +57,8 @@ export class PlanReader {
     return this.view;
   }
 
+  transport(at: number): number { return this.data()[at]!; }
+
   heard(at: number) {
     const data = this.data();
     const slot = data[at]!, queued = data[at + 2]!;

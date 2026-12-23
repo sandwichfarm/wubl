@@ -49,6 +49,8 @@ pub struct TrackPatch {
     pub index: usize,
     pub id: Id,
     pub instrument: Option<Id>,
+    #[serde(default)]
+    pub unnamed: bool,
     pub effects: Vec<Id>,
     pub torus: bool,
     pub keymap: Option<Keymap>,
@@ -173,6 +175,11 @@ impl Default for Score {
 }
 
 impl Track {
+    // Imported empty device IDs can play notes and previews but cannot own locks.
+    pub fn lock_device(&self) -> Option<Id> {
+        self.info.instrument.filter(|_| !self.info.unnamed)
+    }
+
     pub fn slot(&self, row: usize) -> Option<&Clip> {
         self.slots.get(row)?.as_deref()
     }
@@ -254,6 +261,20 @@ impl Planner {
 
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen::prelude::wasm_bindgen)]
 impl Planner {
+    /// Rebuild the score's string tables only after the transport and live
+    /// queue no longer need old names. Slot history, takes, clock and position
+    /// have no string IDs. The last returned block was already snapshotted.
+    pub fn recycle_score(&mut self) -> bool {
+        if self.playing() || self.automation.has_values() || self.tracks.iter().any(|s| s.has_ids())
+        {
+            return false;
+        }
+        self.score = Score::default();
+        self.automation = Default::default();
+        self.block = Default::default();
+        true
+    }
+
     /// Keep a region's own material in place when only its geometry changes.
     /// The host explicitly clears a removed inline clip with set_clip.
     pub fn lane(&mut self, track: usize, rows: &[f64]) {

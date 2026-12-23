@@ -95,7 +95,7 @@ impl Voices<'_> {
     }
 
     fn restore(&self, sounding: &[Sounding], param: Id, frame: f64, out: &mut Vec<Event>) {
-        let Some(device) = self.track.info.instrument else {
+        let Some(device) = self.track.lock_device() else {
             return;
         };
         if sounding
@@ -107,7 +107,7 @@ impl Voices<'_> {
         let value = self
             .automation
             .value(Target { device, param })
-            .or_else(|| (self.base)(device, param));
+            .or_else(|| self.base.value(device, param));
         if let Some(value) = value {
             out.push(Event::new(frame, Payload::Param(param, value)));
         }
@@ -115,13 +115,13 @@ impl Voices<'_> {
 
     fn effects(&self, note: &Note, t: f64, out: &mut Vec<Event>) -> Vec<Id> {
         let mut locks = Vec::new();
-        if let Some(device) = self.track.info.instrument {
+        if let Some(device) = self.track.lock_device() {
             for &(id, value) in &note.effects {
                 if id >= 0 {
                     continue;
                 }
                 let param = id.unsigned_abs();
-                if (self.base)(device, param).is_none() {
+                if self.base.value(device, param).is_none() {
                     continue;
                 }
                 out.push(Event::new(t, Payload::Param(param, value)));

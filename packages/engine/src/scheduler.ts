@@ -60,6 +60,7 @@ export class Scheduler {
   private readonly score: PlaybackScore;
   private readonly reader: PlanReader;
   private current: Project;
+  private resolving = 0;
 
   /** Unlocked value of a parameter, or undefined if the device has no such parameter. */
   baseParam: (deviceId: string, paramId: string) => number | undefined = () => undefined;
@@ -84,22 +85,29 @@ export class Scheduler {
     this.current = p;
   }
 
-  get bpm(): number { return this.planner.bpm(); }
-  get frontier(): number { return this.planner.frontier(); }
+  get bpm(): number { return this.resolving ? this.reader.transport(this.resolving) : this.planner.bpm(); }
+  get frontier(): number { return this.resolving ? this.reader.transport(this.resolving + 1) : this.planner.frontier(); }
   set frontier(frame: number) { this.planner.set_frontier(frame); }
-  get playing(): boolean { return this.planner.playing(); }
+  get playing(): boolean { return this.resolving ? this.flag(1) : this.planner.playing(); }
   set playing(on: boolean) { this.planner.set_playing(on); }
-  get recording(): boolean { return this.planner.recording(); }
+  get recording(): boolean { return this.resolving ? this.flag(2) : this.planner.recording(); }
   set recording(on: boolean) { this.planner.arm(on); }
-  get cue(): number { return this.planner.cue(); }
+  get cue(): number { return this.resolving ? this.reader.transport(this.resolving + 2) : this.planner.cue(); }
   set cue(tick: number) { this.planner.set_cue(tick); }
-  get ignoreLoop(): boolean { return this.planner.ignore_loop(); }
+  get ignoreLoop(): boolean { return this.resolving ? this.flag(4) : this.planner.ignore_loop(); }
   set ignoreLoop(ignore: boolean) { this.planner.set_ignore_loop(ignore); }
-  get grooveOnly(): boolean { return this.planner.groove_only(); }
-  get hasRecordedEvents(): boolean { return this.planner.has_recorded_events(); }
+  get grooveOnly(): boolean { return this.resolving ? this.flag(8) : this.planner.groove_only(); }
+  get hasRecordedEvents(): boolean { return this.resolving ? this.flag(16) : this.planner.has_recorded_events(); }
 
-  private readonly value = (device: number, param: number) =>
-    this.baseParam(this.score.names[device]!, this.score.names[param]!);
+  private flag(bit: number): boolean { return !!(this.reader.transport(this.resolving + 3) & bit); }
+
+  // Rust's mutable planner borrow spans this callback. Its transport snapshot
+  // is valid only for this invocation, even if a nested scheduler grows Wasm.
+  private readonly value = (device: number, param: number, at: number) => {
+    this.resolving = at;
+    try { return this.baseParam(this.score.names[device]!, this.score.names[param]!); }
+    finally { this.resolving = 0; }
+  };
 
   play(from?: number): void { if (this.planner.play(from)) this.onPlay?.(); }
   stop(): void { this.planner.halt(this.value); }

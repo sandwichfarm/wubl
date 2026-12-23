@@ -196,6 +196,10 @@ pub(crate) struct Interval<'a> {
 }
 
 impl Automation {
+    pub fn has_values(&self) -> bool {
+        !self.pending.is_empty() || !self.last.is_empty()
+    }
+
     pub fn load(&mut self, mut data: &[f64]) {
         let mut index = 0;
         while let Some((head, tail)) = data.split_at_checked(4) {
@@ -243,7 +247,7 @@ impl Automation {
 
     pub fn finish(&mut self, base: Base<'_>) {
         for &(target, value) in &self.last {
-            if let Some(initial) = base(target.device, target.param)
+            if let Some(initial) = base.value(target.device, target.param)
                 && value != initial
             {
                 self.pending.push((target, initial));

@@ -14,6 +14,7 @@ export class PlaybackScore {
   // dense device table used by the automation channels.
   private readonly regions = new Map<string, number>();
   readonly names = [''];
+  private limit = 512;
   private readonly planner: Planner;
 
   constructor(planner: Planner) { this.planner = planner; }
@@ -29,10 +30,27 @@ export class PlaybackScore {
 
   update(p: Project, prev?: Project): void {
     if (p === prev) return;
+    let before = this.ids.size + this.regions.size;
+    if (before >= this.limit && this.planner.recycle_score()) {
+      // PlanReader retains this array. Reuse it only after Rust has drained
+      // any releases and restores still referencing a previous project.
+      this.ids.clear();
+      this.regions.clear();
+      this.names.length = 1;
+      before = 0;
+      prev = undefined;
+    }
     const a = p.arrangement, b = prev?.arrangement;
     this.transport(p, prev);
     if (a?.automation !== b?.automation) this.automation(a?.automation ?? [], b?.automation);
-    if (p.tracks === prev?.tracks && a?.lanes === b?.lanes) return;
+    if (p.tracks !== prev?.tracks || a?.lanes !== b?.lanes) this.rows(p, prev);
+    // Allow a freshly loaded, large song to keep its incremental edit path.
+    const added = this.ids.size + this.regions.size - before;
+    this.limit = Math.max(before ? this.limit : 512, added * 2);
+  }
+
+  private rows(p: Project, prev?: Project): void {
+    const a = p.arrangement, b = prev?.arrangement;
     for (let i = 0; i < p.tracks.length; i++) {
       const t = p.tracks[i]!;
       const prior = prev?.tracks[i];
@@ -68,7 +86,8 @@ export class PlaybackScore {
     const inst = t.instrument, map = inst?.keymap;
     return {
       index, id: this.key(t.id), instrument: inst ? this.key(inst.id) : undefined,
-      effects: t.effects.map(f => this.key(f.id)), slots: t.slots.length, torus: inst?.kind === 'torus',
+      unnamed: inst?.id === '', effects: t.effects.map(f => this.key(f.id)),
+      slots: t.slots.length, torus: inst?.kind === 'torus',
       keymap: map && {
         random: map.rr === 'random',
         zones: map.zones.map(z => ({

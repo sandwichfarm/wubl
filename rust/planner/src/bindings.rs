@@ -1,9 +1,9 @@
 //! Only revisions and commands cross into the planner. A block comes back
 //! as one borrowed view. The host must snapshot it before the next mutation.
 
-use crate::{Audition, Planner};
+use crate::{Audition, Id, Parameters, Planner};
 use js_sys::{Function, WebAssembly::Memory};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen(js_name = plannerMemory)]
@@ -11,27 +11,89 @@ pub fn planner_memory() -> Memory {
     wasm_bindgen::memory().unchecked_into()
 }
 
-/// Only a parameter lock or a restoration needs to ask the host for a
-/// device default. Look up each *distinct* target at most once per call.
-fn with_values<T>(get: &Function, run: impl FnOnce(crate::Base<'_>) -> T) -> Result<T, JsValue> {
-    let cache = RefCell::new(Vec::new());
-    let error = RefCell::new(None);
-    let value = run(&|device, param| {
-        let key = (device, param);
-        let mut entries = cache.borrow_mut();
-        if let Some(&(_, value)) = entries.iter().find(|(k, _)| *k == key) {
+// A parameter callback runs while wasm-bindgen exclusively borrows Planner.
+// Supply the properties as of this window without another JS call. Only this
+// stack frame owns the snapshot. The host forgets the offset in a finally.
+#[derive(Clone, Copy, PartialEq, Default)]
+struct Transport {
+    bpm: f64,
+    frontier: f64,
+    cue: f64,
+    flags: u32,
+}
+
+type Lookup = ((Id, Id), Option<f64>);
+
+pub(crate) struct Resolver<'a> {
+    get: &'a Function,
+    state: Cell<Transport>,
+    cache: RefCell<Vec<Lookup>>,
+    error: &'a RefCell<Option<JsValue>>,
+}
+
+impl Resolver<'_> {
+    // A caller can use transport properties to compute a value. Deduplicate
+    // repeated locks only until one of those properties changes.
+    fn update(&self, state: Transport) {
+        if self.state.replace(state) != state {
+            self.cache.borrow_mut().clear();
+        }
+    }
+
+    pub(crate) fn observe(&self, p: &Planner) {
+        self.update(Transport {
+            bpm: p.bpm(),
+            frontier: p.frontier(),
+            cue: p.cue(),
+            flags: u32::from(p.playing())
+                | u32::from(p.recording()) << 1
+                | u32::from(p.ignore_loop()) << 2
+                | u32::from(p.groove_only()) << 3
+                | u32::from(p.has_recorded_events()) << 4,
+        });
+    }
+
+    pub(crate) fn recorded(&self) {
+        let mut state = self.state.get();
+        state.flags |= 16;
+        self.update(state);
+    }
+
+    pub(crate) fn value(&self, device: Id, param: Id) -> Option<f64> {
+        let state = self.state.get();
+        let target = (device, param);
+        let mut cache = self.cache.borrow_mut();
+        if let Some(&(_, value)) = cache.iter().find(|(key, _)| *key == target) {
             return value;
         }
-        let value = match get.call2(&JsValue::UNDEFINED, &device.into(), &param.into()) {
+        let status = [state.bpm, state.frontier, state.cue, f64::from(state.flags)];
+        let offset = status.as_ptr() as usize / size_of::<f64>();
+        let value = match self.get.call3(
+            &JsValue::UNDEFINED,
+            &device.into(),
+            &param.into(),
+            &offset.into(),
+        ) {
             Ok(raw) => raw.as_f64(),
             Err(e) => {
-                *error.borrow_mut() = Some(e);
+                *self.error.borrow_mut() = Some(e);
                 None
             }
         };
-        entries.push((key, value));
+        cache.push((target, value));
         value
-    });
+    }
+}
+
+fn with_values<T>(get: &Function, run: impl FnOnce(crate::Base<'_>) -> T) -> Result<T, JsValue> {
+    let error = RefCell::default();
+    let source = Resolver {
+        get,
+        state: Cell::default(),
+        cache: RefCell::default(),
+        error: &error,
+    };
+    let value = run(&Parameters::Browser(source));
     error.into_inner().map_or(Ok(value), Err)
 }
 
@@ -65,7 +127,7 @@ impl Planner {
     }
 
     pub fn halt(&mut self, get: &Function) -> Result<(), JsValue> {
-        with_values(get, |base| self.stop(base))
+        with_values(get, |base| self.stop_with(base))
     }
 
     pub fn release_hold(&mut self, get: &Function) -> Result<(), JsValue> {
@@ -75,7 +137,7 @@ impl Planner {
     /// The offset in doubles into this module's linear memory.
     pub fn next(&mut self, beats: bool, hold: bool, get: &Function) -> Result<usize, JsValue> {
         with_values(get, |base| {
-            self.plan(beats, hold, base);
+            self.plan_with(beats, hold, base);
             self.packed_block().as_ptr() as usize / size_of::<f64>()
         })
     }

@@ -37,7 +37,43 @@ use wasm_bindgen::prelude::*;
 
 /// IDs refer to the adapter's table of project strings. Zero means absent.
 type Id = u32;
-type Base<'a> = &'a dyn Fn(Id, Id) -> Option<f64>;
+
+// Keep the native closure API. Only the browser resolves locks while the
+// host is reading back transport state. A concrete adapter keeps that work
+// out of the inner loop for tracks that have no locks.
+type Lookup<'a> = &'a dyn Fn(Id, Id) -> Option<f64>;
+type Base<'a> = &'a Parameters<'a>;
+pub(crate) enum Parameters<'a> {
+    Native(Lookup<'a>),
+    #[cfg(target_arch = "wasm32")]
+    Browser(bindings::Resolver<'a>),
+}
+
+impl Parameters<'_> {
+    fn value(&self, device: Id, param: Id) -> Option<f64> {
+        match self {
+            Self::Native(get) => get(device, param),
+            #[cfg(target_arch = "wasm32")]
+            Self::Browser(host) => host.value(device, param),
+        }
+    }
+
+    fn observe(&self, _planner: &Planner) {
+        match self {
+            Self::Native(_) => (),
+            #[cfg(target_arch = "wasm32")]
+            Self::Browser(host) => host.observe(_planner),
+        }
+    }
+
+    fn recorded(&self) {
+        match self {
+            Self::Native(_) => (),
+            #[cfg(target_arch = "wasm32")]
+            Self::Browser(host) => host.recorded(),
+        }
+    }
+}
 
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
 pub struct Planner {

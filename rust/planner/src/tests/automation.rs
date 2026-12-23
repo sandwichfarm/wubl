@@ -1,6 +1,67 @@
 use super::*;
 use Payload::*;
 
+#[test]
+fn empty_instrument_id_never_owns_parameter_locks() {
+    let mut p = session(4., 1);
+    let mut input = revision(1);
+    input.tracks[0].unnamed = true;
+    p.revise(input);
+    let n = [0., 6., 60., 0.875, 1., -50., 0.75];
+    p.set_clip(0, 0, Some(plain(960.)), &n);
+    p.launch(0, Some(0));
+    assert_eq!(events(&mut p), [(0., On(60., 0.875))]);
+    assert_eq!(events(&mut p), [(6., Off(60.))]);
+}
+
+#[test]
+fn recycling_waits_for_locks_and_automation_and_keeps_history() {
+    let mut p = session(4., 1);
+    p.set_cue(32.);
+    p.set_recording(true);
+    p.set_clip(0, 0, Some(plain(960.)), &[0., 6., 60., 1., 1., -50., 0.75]);
+    p.launch(0, Some(0));
+    next(&mut p);
+    assert!(!p.recycle_score());
+    p.set_playing(false);
+    assert!(!p.recycle_score());
+    p.set_playing(true);
+    p.stop(&base);
+    assert!(!p.recycle_score());
+    p.param(1, 50, 0.5);
+    assert!(!p.recycle_score());
+    let releases = next(&mut p);
+    assert_eq!(releases.notes[0][1].payload, Param(50, 0.25));
+    assert_eq!(releases.params().next().unwrap().1[0].value, 0.5);
+    assert!(p.recycle_score());
+    p.revise(revision(4));
+    assert_eq!(p.frontier(), 8.);
+    assert_eq!(p.position_at(0.), Some((0., Some(32.))));
+    assert_eq!(p.track_at(0, 0.).slot, Some(0));
+    assert_eq!(p.drain_takes().0[0].length, 4.);
+    assert!(p.recording());
+    assert_eq!(next(&mut p).notes.len(), 4);
+}
+
+#[test]
+fn recycling_waits_for_preview_ownership_and_last_automation_targets() {
+    let mut p = session(4., 1);
+    let preview = p.preview_notes(0, 10., 120., &[0., 6., 60., 1.]).unwrap();
+    assert!(!p.recycle_score());
+    preview.stop();
+    next(&mut p);
+    automated(&mut p);
+    p.play(None);
+    next(&mut p);
+    p.set_playing(false);
+    assert!(!p.recycle_score());
+    p.set_playing(true);
+    p.stop(&base);
+    assert!(!p.recycle_score());
+    next(&mut p);
+    assert!(p.recycle_score());
+}
+
 fn automated(p: &mut Planner) {
     p.automation(&[
         1., 50., 0., 3., 0., 0., 10., 1., 120., 12., 20., 51., 0., 1., 30., 0.1, 21., 52., 0., 0.,
