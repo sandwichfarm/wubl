@@ -6,6 +6,26 @@ The default Publish dialog includes a rendered mix. Offline rendering intentiona
 
 ## Release and port comparison
 
+We compared [7023da4](https://github.com/sandwichfarm/wubl/commit/7023da45137667b2fc06129a4b33eb51a95f6f21) / [378a8ed](https://github.com/sandwichfarm/wubl/commit/378a8ed3f84107c4860f6844817ce42412599885) in three alternating pairs ([conditions](conditions.md)), starting with the same 16 modules on eight tracks. Each run used 24 local relays, 300 follows with 300 contacts each, 1,200 catalog items and 3,904 events. Only the local test relay and file servers participated. The browser captured no performance profile during playback.
+
+The maximum loss is the largest increase in the worst track’s missing 128-frame blocks, converted to milliseconds and rounded. All other columns show medians. A long task counts at 50 ms. Blocked time sums the portion above that threshold. The socket counter covers page code and excludes workers. Discover tabs hold the view open for 20 or 25 seconds to observe continuing activity. First row gives the elapsed time until results appeared, sampled every 100 ms.
+
+| Playback at 40 ms | Time s | First row s | Max lost ms | Longest task ms | Blocked ms | Page sockets |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Nothing (control) | 15.00 / 15.00 | — | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Sign in | 0.66 / 0.73 | — | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Discover: follows | 20.03 / 20.03 | 0.1 / 0.1 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Discover: their follows | 25.00 / 25.00 | 0.1 / 0.1 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Discover: global | 25.00 / 25.00 | 0.3 / 0.3 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Discover: browse rows | 6.08 / 6.08 | — | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Discover: filter by kind | 5.17 / 5.17 | — | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Publish the song | 7.12 / 7.29 | — | 37 / 0 | 56 / 0 | 6 / 0 | 0 / 0 |
+| Open a shared sample | 5.24 / 5.24 | — | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+
+All six retained playback controls lost zero milliseconds. No session needed a repeat. [All 54 retained steps and attempts](runs/community-release.json.gz) include elapsed times, notices and controls.
+
+## Earlier registry comparison
+
 We compared [7023da4](https://github.com/sandwichfarm/wubl/commit/7023da45137667b2fc06129a4b33eb51a95f6f21) / [d9908f7](https://github.com/sandwichfarm/wubl/commit/d9908f7b7ecf08b3b6abe83e4a284ca96d405479) in three alternating pairs ([conditions](conditions.md)), starting with the same 16 modules on eight tracks. Each run used 24 local relays, 300 follows with 300 contacts each, 1,200 catalog items and 3,904 events. Only the local test relay and file servers participated. The browser captured no performance profile during playback.
 
 The maximum loss is the largest increase in the worst track’s missing 128-frame blocks, converted to milliseconds and rounded. All other columns show medians. A long task counts at 50 ms. Blocked time sums the portion above that threshold. The socket counter covers page code and excludes workers. Discover tabs hold the view open for 20 or 25 seconds to observe continuing activity. First row gives the elapsed time until results appeared, sampled every 100 ms.

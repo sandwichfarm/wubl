@@ -1,6 +1,6 @@
 # Cold studio startup
 
-The release and [d9908f7](https://github.com/sandwichfarm/wubl/commit/d9908f7b7ecf08b3b6abe83e4a284ca96d405479) both load from static files. On each browser we measured the complete visit to 16 playable modules, then repeated the comparison with 100 ms added to each Wasm response. The port loads the engine and mixer together. Both run locally.
+The release and [378a8ed](https://github.com/sandwichfarm/wubl/commit/378a8ed3f84107c4860f6844817ce42412599885) both load from static files. On each browser we measured the complete visit to 16 playable modules, then repeated the comparison with 100 ms added to each Wasm response. The port loads the engine and mixer together. Both run locally.
 
 In each comparison the [same runner](../../../tests/bench/sweep/cold-studio.mjs) opened 42 fresh, headless browser processes on an Apple M4 Max running macOS 15.6. Each engine ran seven pairs, alternating order. A static file host served the studio at `/app/`. The runner refused requests outside that origin, disabled service workers, intercepted Wasm requests on both arms and used muted Web Audio.
 
@@ -12,71 +12,73 @@ Each duration is a median with a separate minimum and maximum. The expandable ta
 
 The [packing trials](registry.md) compare how the browser loads built-in instruments. [Run conditions](conditions.md) accompany the measurements.
 
-[7023da4](https://github.com/sandwichfarm/wubl/commit/7023da45137667b2fc06129a4b33eb51a95f6f21) is first. [d9908f7](https://github.com/sandwichfarm/wubl/commit/d9908f7b7ecf08b3b6abe83e4a284ca96d405479) is second. Changes are medians of the seven paired differences, which can differ from subtracting the two medians.
+[7023da4](https://github.com/sandwichfarm/wubl/commit/7023da45137667b2fc06129a4b33eb51a95f6f21) is first. [378a8ed](https://github.com/sandwichfarm/wubl/commit/378a8ed3f84107c4860f6844817ce42412599885) is second. Changes are medians of the seven paired differences, which can differ from subtracting the two medians.
 
 | Browser | Local 16 ready | Δ ms | Delayed 16 ready | Δ ms |
 | --- | ---: | ---: | ---: | ---: |
-| Chromium | 389.6 / 386.9 | −2.3 | 389.0 / 438.3 | +49.2 |
-| Firefox | 706.0 / 688.0 | −37.0 | 733.0 / 706.0 | −24.0 |
-| WebKit | 348.0 / 363.0 | +9.0 | 366.0 / 373.0 | −1.0 |
+| Chromium | 370.8 / 373.0 | +0.1 | 371.0 / 423.3 | +50.7 |
+| Firefox | 692.0 / 670.0 | −22.0 | 697.0 / 659.0 | −35.0 |
+| WebKit | 346.0 / 357.0 | +6.0 | 354.0 / 361.0 | +5.0 |
 
-The [six signed-out visits](runs/registry-idle.json.gz) requested 68 files on the reference and 26 on the port in all three browsers. The assets totaled 10,467,174 and 8,634,726 bytes respectively. Summing each file compressed independently at gzip level 9 gives 3,644,424 and 3,422,442 bytes, a change of -221,982 bytes or -6.09%. The two Wasm files account for 225,693 compressed bytes. The browser opened the sign-in dialog offline in all three port trials.
+The [six signed-out visits](runs/release-idle.json.gz) requested 68 files on the reference and 26 on the port in all three browsers. The assets totaled 10,467,174 and 8,686,404 bytes respectively. Summing each file compressed independently at gzip level 9 gives 3,644,424 and 3,432,006 bytes, a change of -212,418 bytes or -5.83%. The two Wasm files account for 225,693 compressed bytes. The browser opened the sign-in dialog offline in all three port trials.
 
 ### Local files
 
-[All 42 observations](runs/registry-cold-0.jsonl.gz)
+[All 42 observations](runs/release-cold-0.jsonl.gz)
 
 | Browser | Context | Context range | 16 ready | Ready range |
 | --- | ---: | ---: | ---: | ---: |
-| Chromium 159.0.8154.6 | 290.1 / 277.3 | 286–335 / 271–285 | 389.6 / 386.9 | 372–432 / 372–388 |
-| Firefox 159.0 | 422.0 / 374.0 | 383–459 / 362–399 | 706.0 / 688.0 | 655–760 / 663–713 |
-| WebKit 27.2 | 208.0 / 231.0 | 206–242 / 206–235 | 348.0 / 363.0 | 340–408 / 355–380 |
+| Chromium 159.0.8154.6 | 275.6 / 264.6 | 272–287 / 263–270 | 370.8 / 373.0 | 357–375 / 369–376 |
+| Firefox 159.0 | 406.0 / 358.0 | 375–457 / 349–374 | 692.0 / 670.0 | 640–751 / 628–677 |
+| WebKit 27.2 | 205.0 / 230.0 | 204–247 / 228–231 | 346.0 / 357.0 | 331–395 / 352–364 |
 
 | Browser | First binding request | Last binding request | Request span | Mixer request |
 | --- | ---: | ---: | ---: | ---: |
-| Chromium 159.0.8154.6 | — / 11.9 | — / 11.9 | — / 0.0 | — / 12.4 |
-| Firefox 159.0 | — / 121.4 | — / 121.4 | — / 0.0 | — / 121.5 |
-| WebKit 27.2 | — / 13.7 | — / 13.7 | — / 0.0 | — / 13.9 |
+| Chromium 159.0.8154.6 | — / 12.1 | — / 12.1 | — / 0.0 | — / 12.4 |
+| Firefox 159.0 | — / 107.8 | — / 107.8 | — / 0.0 | — / 108.5 |
+| WebKit 27.2 | — / 13.7 | — / 13.7 | — / 0.0 | — / 14.1 |
 
 <details><summary>Each matched change in trial order, milliseconds</summary>
 
 | Browser | Δ Context | Δ 16 ready |
 | --- | ---: | ---: |
-| Chromium 159.0.8154.6 | −61.5 · −3.7 · −21.8 · −12.9 · −14.1 · −3.4 · −12.8 | −58.0 · +1.7 · −17.9 · −4.1 · −0.4 · −1.6 · −2.3 |
-| Firefox 159.0 | −42 · −70 · −39 · −36 · +16 · −97 · −48 | −27 · −49 · −37 · +9 · +58 · −97 · −42 |
-| WebKit 27.2 | −7 · +2 · +25 · +21 · 0 · +23 · +23 | −28 · +35 · 0 · −3 · +27 · +13 · +9 |
+| Chromium 159.0.8154.6 | −22.0 · −11.4 · −3.3 · −7.5 · −8.8 · −8.1 · −14.2 | +1.4 · +0.1 · +17.6 · +16.8 · −1.4 · −1.6 · −0.9 |
+| Firefox 159.0 | −108 · −36 · −24 · −17 · −43 · −50 · −56 | −123 · −22 · −5 · +17 · −27 · −6 · −67 |
+| WebKit 27.2 | −18 · +22 · +21 · +25 · +26 · +26 · +26 | −40 · +6 · +19 · +19 · +1 · +28 · +3 |
 
 </details>
 
 ### With a 100 ms delay per Wasm response
 
-[All 42 observations](runs/registry-cold-100.jsonl.gz)
+[All 42 observations](runs/release-cold-100.jsonl.gz)
 
 | Browser | Context | Context range | 16 ready | Ready range |
 | --- | ---: | ---: | ---: | ---: |
-| Chromium 159.0.8154.6 | 297.3 / 334.0 | 288–302 / 325–342 | 389.0 / 438.3 | 383–402 / 431–453 |
-| Firefox 159.0 | 430.0 / 384.0 | 382–464 / 362–414 | 733.0 / 706.0 | 641–773 / 682–733 |
-| WebKit 27.2 | 215.0 / 242.0 | 206–218 / 232–247 | 366.0 / 373.0 | 347–396 / 351–382 |
+| Chromium 159.0.8154.6 | 277.2 / 315.3 | 274–286 / 313–321 | 371.0 / 423.3 | 355–375 / 421–425 |
+| Firefox 159.0 | 411.0 / 356.0 | 397–435 / 348–362 | 697.0 / 659.0 | 690–733 / 647–684 |
+| WebKit 27.2 | 205.0 / 234.0 | 204–208 / 233–238 | 354.0 / 361.0 | 334–365 / 359–365 |
 
 | Browser | First binding request | Last binding request | Request span | Mixer request |
 | --- | ---: | ---: | ---: | ---: |
-| Chromium 159.0.8154.6 | — / 12.9 | — / 12.9 | — / 0.0 | — / 13.7 |
-| Firefox 159.0 | — / 126.2 | — / 126.2 | — / 0.0 | — / 126.2 |
-| WebKit 27.2 | — / 14.4 | — / 14.4 | — / 0.0 | — / 14.5 |
+| Chromium 159.0.8154.6 | — / 9.8 | — / 9.8 | — / 0.0 | — / 10.1 |
+| Firefox 159.0 | — / 109.2 | — / 109.2 | — / 0.0 | — / 109.3 |
+| WebKit 27.2 | — / 13.5 | — / 13.5 | — / 0.0 | — / 13.6 |
 
 <details><summary>Each matched change in trial order, milliseconds</summary>
 
 | Browser | Δ Context | Δ 16 ready |
 | --- | ---: | ---: |
-| Chromium 159.0.8154.6 | +26.8 · +48.5 · +31.2 · +34.3 · +39.7 · +41.0 · +35.0 | +47.8 · +56 · +46.8 · +44.5 · +49.8 · +51.3 · +49.2 |
-| Firefox 159.0 | −20 · −76 · −35 · −39 · −46 · −81 · −36 | +41 · −58 · −10 · −5 · −24 · −61 · −34 |
-| WebKit 27.2 | +28 · +26 · +32 · +26 · +27 · +32 · +26 | −5 · +11 · −4 · −16 · +3 · −1 · +26 |
+| Chromium 159.0.8154.6 | +28.1 · +39.5 · +38.8 · +41.1 · +32.3 · +45.0 · +35.6 | +50.0 · +67.9 · +49.5 · +49.9 · +66.1 · +50.7 · +52.3 |
+| Firefox 159.0 | −54 · −58 · −50 · −55 · −87 · −72 · −44 | −34 · −39 · −50 · −35 · −75 · −19 · −13 |
+| WebKit 27.2 | +26 · +28 · +34 · +30 · +27 · +29 · +31 | +10 · +25 · −1 · +22 · +5 · +2 · +3 |
 
 </details>
 
+See also the [earlier measurements on d9908f7](registry.md#earlier-registry-comparison).
+
 ## Compressed visits
 
-The port reached 16 streaming modules first in all 21 pairs. Median paired savings were 18.6, 97.7 and 354.1 ms as the connection slowed. The separate 100 ms delay on Wasm alone still cost Chromium 49.2 ms.
+The port reached 16 streaming modules sooner in 20 of 21 pairs. On the fastest link the paired median gain was 2.9 ms and one visit was 4.7 ms slower. The paired median gain rose to 94.2 ms at 20 Mbit/s and 347.5 ms at 5 Mbit/s.
 
 The [fixture](../../../tests/bench/sweep/README.md) serves the original and the port with HTML, scripts, styles, SVG and Wasm compressed ahead of time. Chromium applies [one download rule](https://chromedevtools.github.io/devtools-protocol/tot/Network/#method-emulateNetworkConditionsByRule) to the page. The delay sets a minimum time to response headers. A fresh browser with the service worker disabled opens each build. Order alternates each pair. The simulated connection omits DNS, TLS and server work.
 
@@ -84,15 +86,15 @@ Each time is a median over seven visits, original / port. The paired change comp
 
 | Download | Header delay | UI ms | 16 ready ms | Paired Δ ms | Port faster |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 100 Mbit/s | 10 ms | 558.6 / 538.6 | 652.2 / 635.5 | −18.6 | 7/7 |
-| 20 Mbit/s | 40 ms | 1757.2 / 1647.9 | 1851.7 / 1752.4 | −97.7 | 7/7 |
-| 5 Mbit/s | 100 ms | 6041.0 / 5674.5 | 6183.1 / 5822.5 | −354.1 | 7/7 |
+| 100 Mbit/s | 10 ms | 554.8 / 535.9 | 639.2 / 634.7 | −2.9 | 6/7 |
+| 20 Mbit/s | 40 ms | 1750.3 / 1648.1 | 1841.0 / 1751.1 | −94.2 | 7/7 |
+| 5 Mbit/s | 100 ms | 6036.4 / 5687.4 | 6187.9 / 5840.4 | −347.5 | 7/7 |
 
 | Pair data | Requests | Matched by rule | Gzip | 16 ready range, ms |
 | --- | ---: | ---: | ---: | ---: |
-| [100 Mbit/s](runs/visit-100.jsonl.gz) | 68 / 26 | 67 / 25 | 61 / 13–19 | 635–697.9 / 633.2–640.4 |
-| [20 Mbit/s](runs/visit-20.jsonl.gz) | 66–67 / 26 | 65–66 / 25 | 53–54 / 14 | 1836.7–1854.6 / 1740.3–1756.8 |
-| [5 Mbit/s](runs/visit-5.jsonl.gz) | 61 / 21 | 60 / 20 | 53 / 13 | 6168.3–6187.4 / 5819.1–5839.3 |
+| [100 Mbit/s](runs/release-visit-100.jsonl.gz) | 66–68 / 26 | 65–67 / 25 | 53–61 / 19 | 634.2–652.6 / 621.9–638.9 |
+| [20 Mbit/s](runs/release-visit-20.jsonl.gz) | 67–68 / 26 | 66–67 / 25 | 54–56 / 14 | 1838.1–1855.8 / 1741.8–1762.2 |
+| [5 Mbit/s](runs/release-visit-5.jsonl.gz) | 61 / 21 | 60 / 20 | 53 / 13 | 6186.3–6190.1 / 5834.3–5855.5 |
 
 Use the two Studio distribution paths as `a` and `b`.
 

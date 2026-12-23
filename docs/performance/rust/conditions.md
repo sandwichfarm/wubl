@@ -12,7 +12,7 @@ The thermal and low power columns give the highest recorded values. Zero means n
 | Community | 772.9 | battery | 156 | 0 | 0 | 15.0 / 32.4 | 3.5 | 230 |
 | Compressed visits | 145.9 | battery | 31 | 0 | 0 | 17.6 / 30.5 | 4.9 | 221 |
 
-The [startup](startup.md#release-and-port-comparison), [publishing](publishing.md#release-and-port-comparison) and [compressed visits](startup.md#compressed-visits) compare the same two Studio builds. All 207 [condition samples](runs/visit-conditions.json.gz) recorded battery power, nominal temperature and low power mode off. In the first row the output columns track the local and delayed visits. The last row tracks 100, 20 and 5 Mbit/s in that order.
+The [startup](registry.md#earlier-registry-comparison), [publishing](publishing.md#earlier-registry-comparison) and [compressed visits](registry.md#compressed-visits) compare the same two Studio builds. All 207 [condition samples](runs/visit-conditions.json.gz) recorded battery power, nominal temperature and low power mode off. In the first row the output columns track the local and delayed visits. The last row tracks 100, 20 and 5 Mbit/s in that order.
 
 ## Initial visits and publishing
 
