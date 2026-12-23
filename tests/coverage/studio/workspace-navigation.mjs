@@ -40,9 +40,27 @@ async function midiLearn(page) {
   await learn.waitFor({ state: 'hidden' });
 }
 
+// Changing views while learning must not consume the click or replace the
+// pending controller assignment. SAMPLES is in the sidebar's overflow menu.
+async function switchWhileLearning(page) {
+  const record = page.locator('[data-midi-target="transport:record"]');
+  await record.click();
+  await dialog(page, 'MIDI learn').getByText(/waiting…/).waitFor();
+  const more = page.locator('.right').getByRole('button', { name: /more views/ });
+  await more.click();
+  const menu = page.locator('[data-context-menu]');
+  await menu.getByRole('menuitem', { name: 'SAMPLES', exact: true }).click();
+  assert.equal(await page.evaluate(() => window.__wubl.rightView), 'samples');
+  assert.match(await more.innerText(), /SAMPLES/);
+  assert.ok(await record.evaluate(button => button.hasAttribute('data-midi-armed')));
+  assert.equal(await page.evaluate(() => window.__wubl.rec), false);
+  await midiLearn(page);
+  assert.equal(await page.locator('[data-midi-armed]').count(), 0);
+}
+
 async function virtualPush(page) {
   await find(page, 'MIDI learn: map a controller');
-  await midiLearn(page);
+  await switchWhileLearning(page);
   const panel = dialog(page, 'Ableton Push');
   const show = () => find(page, 'Ableton Push 1 / 2 / 3: connect or play virtually');
   // Push 3 SETS, SETUP and LEARN are routed into separate Studio panels.

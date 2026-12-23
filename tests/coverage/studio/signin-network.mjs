@@ -9,6 +9,8 @@ import { answer } from '../../e2e/fixtures/relay-world.mjs';
 
 export const device = person('Studio device');
 export const phone = person('Studio phone');
+export const sealed = person('Studio vault');
+const people = [device, phone, sealed];
 export const directory = 'wss://directory.signin.test/';
 export const files = 'https://files.signin.test';
 export const pairing = 'wss://phone.signin.test';
@@ -60,7 +62,7 @@ function handset(deliver) {
 }
 
 function relay() {
-  const events = [device, phone].flatMap(records);
+  const events = people.flatMap(records);
   const subscribers = new Set();
   let outage = true;
   const published = [];
@@ -141,5 +143,5 @@ export async function configure(page) {
     localStorage.setItem(preference, JSON.stringify([pairing]));
     const values = { lookupRelays: [], relays: [directory], searchRelays: [], privateRelays: [] };
     for (const owner of owners) localStorage.setItem('wubl:nostr:settings:' + owner, JSON.stringify({ version: 1, values }));
-  }, { owners: [device.pk, phone.pk], directory, preference, pairing });
+  }, { owners: people.map(owner => owner.pk), directory, preference, pairing });
 }

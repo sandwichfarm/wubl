@@ -5,6 +5,7 @@ import { workspaceEdits } from './workspace-edits.mjs';
 import { workspaceNavigation } from './workspace-navigation.mjs';
 import { workspaceMenus } from './workspace-menus.mjs';
 import { workspaceRender } from './workspace-render.mjs';
+import { audioRecovery } from './workspace-recovery.mjs';
 
 // The runner blocks network and hardware. Keep edit commands inside this page too.
 export async function configure(page) {
@@ -35,4 +36,5 @@ export async function exercise(page) {
   await workspaceNavigation(page);
   await workspaceMenus(page);
   await workspaceRender(page);
+  await audioRecovery(page);
 }

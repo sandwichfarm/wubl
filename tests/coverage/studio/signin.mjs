@@ -3,6 +3,7 @@ import { npubEncode, nsecEncode } from 'nostr-tools/nip19';
 import { verifyEvent } from 'nostr-tools/pure';
 import { publishReserved } from '../../e2e/fixtures/publish-licence.mjs';
 import { device, directory, files, network, pairing, phone, preference } from './signin-network.mjs';
+import { cancelLicence, lostKeystore, readOnly } from './signin-guards.mjs';
 export { configure } from './signin-network.mjs';
 
 const passphrase = 'synthetic studio key';
@@ -18,6 +19,9 @@ async function checkAccount(page, identity) {
 
 async function keepDeviceKey(page) {
   await page.locator('[data-nostr-signin-open]').first().click();
+  await page.locator('[data-nostr-adapter="extension"]').click();
+  await page.getByText('Nothing to set up here yet. Go back and pick another way in.', { exact: true }).waitFor();
+  await page.locator('[data-nostr-back]').click();
   await page.locator('[data-nostr-adapter="key"]').click();
   const save = page.locator('[data-nostr-action="save"]');
   const secret = nsecEncode(device.sk);
@@ -38,17 +42,18 @@ async function keepDeviceKey(page) {
   assert.equal(await page.evaluate(secret => JSON.stringify(localStorage).includes(secret), secret), false);
 }
 
-async function requestBatch(page) {
+async function requestBatch(page, beforePublish) {
   await page.locator('[data-nostr-to-publish]:not([data-nostr-to-publish="0"])').waitFor();
   await page.keyboard.press('Meta+Shift+P');
   await page.locator('[data-nostr-publish-window] [data-nostr-unlisted]').click();
   await page.locator('[data-nostr-unlisted-note]').waitFor();
+  await beforePublish?.(page);
   await publishReserved(page);
   await page.locator('[data-nostr-signer-prompt="batch"]').waitFor();
 }
 
 async function reviewOneByOne(page) {
-  await requestBatch(page);
+  await requestBatch(page, cancelLicence);
   const skip = page.locator('[data-nostr-skip-uploads]');
   assert.equal(await skip.isChecked(), true);
   await skip.uncheck();
@@ -219,4 +224,6 @@ export async function exercise(page) {
   await restoreLockedKey(page);
   await choosePhone(page);
   await waitForPhone(page);
+  await readOnly(page);
+  await lostKeystore(page, requestBatch);
 }
