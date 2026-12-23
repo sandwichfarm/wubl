@@ -103,6 +103,16 @@ async function measureUnminified(released) {
   return { map, measured, unmeasured, runs };
 }
 
+async function viewTests() {
+  const { componentProfiles } = await import('../../tests/coverage/components.mjs');
+  const directory = join(out, 'view-bundle');
+  try {
+    const profiles = await componentProfiles(root, directory);
+    const maps = await browserCoverage({ directory, profiles, root, sources: sources.sources });
+    return maps.browser;
+  } finally { rmSync(directory, { recursive: true, force: true }); }
+}
+
 async function journeyTests(directory) {
   const { BUNDLED_DEVICES: devices } = await import('../../apps/studio/src/generated/devices.ts');
   const home = join(out, 'home-bundle');
@@ -120,6 +130,7 @@ async function journeyTests(directory) {
   const maps = { guest: guests.map, homepage: site.browser };
   if (traces.fixtures) maps.fixtures = traces.fixtures;
   if (extended) {
+    maps.views = await viewTests();
     const { checkTorusLifecycle } = await import('../../tests/coverage/torus-lifecycle/check.mjs');
     const trace = await checkTorusLifecycle(root);
     maps.torusLifecycle = await componentCoverage({ root, sources: sources.sources, id: 'torus' }, trace);

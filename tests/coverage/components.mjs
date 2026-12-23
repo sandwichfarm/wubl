@@ -1,0 +1,135 @@
+// Run real Studio components against small, isolated view models. Browser
+// contexts have no credentials, relay sockets or access to remote origins.
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { chromium } from 'playwright';
+import { build } from 'vite';
+
+async function registry(page) {
+  const channel = page.getByLabel('Input channel', { exact: true });
+  const alias = page.getByLabel('Port name', { exact: true });
+  await channel.selectOption('7');
+  await alias.fill('Sequencer');
+  await alias.press('Enter');
+  await alias.blur();
+  const values = () => page.evaluate(() => JSON.parse(localStorage.getItem('wubl.settings')));
+  assert.equal((await values())['midi.source'], 7);
+  assert.equal((await values())['midi.alias'], 'Sequence');
+  await page.reload();
+  assert.equal(await channel.inputValue(), '7');
+  assert.equal(await alias.inputValue(), 'Sequence');
+  await page.getByRole('button', { name: 'Reset Input channel' }).click();
+  assert.equal(await channel.inputValue(), '1');
+  assert.equal(await alias.inputValue(), 'Sequence');
+}
+
+async function prism(page) {
+  const bar = page.locator('[data-param="fmix"]');
+  const label = bar => bar.locator('i').evaluate(fill => [
+    parseFloat(fill.style.left), parseFloat(fill.style.width), fill.nextElementSibling.textContent,
+  ]);
+  assert.deepEqual(await label(bar), [0, 25, '25%']);
+  assert.deepEqual(await label(page.locator('[data-param="fpan"]')), [25, 25, '-50%']);
+  const { x, y, width, height } = await bar.boundingBox();
+  await page.mouse.move(x + 2, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + 2 + width / 2, y + height / 2);
+  await page.mouse.up();
+  assert.deepEqual(await label(bar), [0, 75, '75%']);
+  await bar.dblclick();
+  assert.deepEqual(await label(bar), [0, 100, '100%']);
+}
+
+async function panel(page) {
+  const tools = page.getByRole('button', { name: 'Zoom' });
+  assert.equal(await tools.count(), 1);
+  assert.equal(await tools.evaluate(el => el.closest('.pane').getAttribute('aria-label')), 'Editor pane');
+  assert.equal(await page.getByRole('tab', { name: 'STEPS' }).getAttribute('aria-selected'), 'true');
+  assert.equal(await page.getByText('Steps', { exact: true }).count(), 1);
+}
+
+async function readOnly(page, requestSignIn) {
+  const prompt = page.getByRole('dialog', { name: 'Sign' });
+  await prompt.getByText('This account only looks').waitFor();
+  assert.equal(await prompt.locator('input').count(), 0);
+  assert.equal(await prompt.getByRole('button', { name: 'SIGN', exact: true }).count(), 0);
+  await prompt.getByRole('button', { name: requestSignIn ? 'SIGN IN' : 'LATER' }).click();
+  await prompt.waitFor({ state: 'hidden' });
+  assert.deepEqual(await page.evaluate(() => window.decisions), ['later']);
+  assert.equal(await page.evaluate(() => window.wantsSignIn()), requestSignIn);
+}
+
+async function waiting(page) {
+  const prompts = () => page.evaluate(() => window.resends);
+  await page.locator('[data-nostr-remote-wait]').waitFor();
+  await page.clock.runFor(1000);
+  assert.deepEqual(await prompts(), []);
+  await page.clock.runFor(1000);
+  assert.deepEqual(await prompts(), ['save']);
+  await page.clock.runFor(5000);
+  assert.deepEqual(await prompts(), ['save']);
+  await page.locator('[data-nostr-remote-resend]').click();
+  assert.deepEqual(await prompts(), ['save', 'save']);
+}
+
+const origin = 'http://127.0.0.1/';
+function assets(directory) {
+  const files = readdirSync(directory, { recursive: true }).filter(file => /\.(js|css|wasm)$/.test(file));
+  return new Map(files.map(file => [new URL(file.replaceAll('\\', '/'), origin).href, join(directory, file)]));
+}
+
+async function exercise({ browser, files, check, argument }) {
+  const page = await browser.newPage({ serviceWorkers: 'block' });
+  const script = check === prism ? 'prism.js' : 'controls.js';
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.routeWebSocket('**/*', socket => socket.close());
+  await page.route('**/*', route => {
+    const url = route.request().url();
+    if (url === origin + '?' + check.name) return route.fulfill({ contentType: 'text/html',
+      body: '<!doctype html><main></main><script type="module" src="/' + script + '"></script>' });
+    return files.has(url) ? route.fulfill({ path: files.get(url) }) : route.abort();
+  });
+  if (check === waiting) {
+    await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+    await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
+  }
+  page.setDefaultTimeout(5000);
+  await page.coverage.startJSCoverage({ resetOnNavigation: false });
+  await page.goto(origin + '?' + check.name);
+  assert.deepEqual(errors, []);
+  await check(page, argument);
+  assert.deepEqual(errors, []);
+  const result = [];
+  for (const { url, source, scriptId, functions } of await page.coverage.stopJSCoverage()) {
+    if (!files.has(url)) continue;
+    assert(source === readFileSync(files.get(url), 'utf8'), 'Unexpected browser component bytes');
+    result.push({ url, scriptId, functions });
+  }
+  assert(result.some(sample => sample.url === origin + script));
+  await page.close();
+  return { realm: 'page', result };
+}
+
+export async function componentProfiles(root, directory) {
+  const studio = join(root, 'apps/studio');
+  const input = { controls: join(studio, 'test/fixtures/component-controls.mjs'), prism: join(root, 'devices/prism/test/controls.mjs') };
+  await build({
+    root: studio, configLoader: 'native', mode: 'e2e', publicDir: false,
+    build: { outDir: directory, emptyOutDir: true, minify: false, sourcemap: 'hidden',
+      rolldownOptions: { input, output: { entryFileNames: '[name].js' } } },
+  });
+  const files = assets(directory);
+  const browser = await chromium.launch({ headless: true, args: [
+    '--mute-audio', '--use-mock-keychain', '--password-store=basic', '--disable-background-networking',
+    '--host-resolver-rules=MAP * ~NOTFOUND', '--proxy-server=http://127.0.0.1:1',
+  ] });
+  try {
+    const profiles = [];
+    for (const [check, argument] of [[prism], [panel], [registry], [readOnly, false], [readOnly, true], [waiting]]) {
+      profiles.push(await exercise({ browser, files, check, argument }));
+    }
+    return profiles;
+  } finally { await browser.close(); }
+}
