@@ -12,7 +12,7 @@
 //  (Step numbers follow the test plan: 1 starts the preview server, 3 and 4 are the fake bridge and the mocks.)
 //
 //   WUBL_PORT=4392 node tests/e2e/chatgpt-plan.mjs     (expects apps/studio/dist to be built)
-import { spawn } from 'node:child_process';
+import { previewPort as PORT, startPreview } from '../../apps/studio/test/preview.mjs';
 import { createHash, createSign, generateKeyPairSync, randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -20,10 +20,9 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
-const PORT = process.env.WUBL_PORT ?? '4317';
 const shotDir = join(root, 'docs/chatgpt-plan');
 mkdirSync(shotDir, { recursive: true });
-const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview', '--port', PORT, '--strictPort'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+const server = await startPreview();
 let failures = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; };
 /** Problems the mocks saw in what the app sent: each one fails the run. */
@@ -185,7 +184,6 @@ const bridgeOps = { host: 0, listen: 0, opened: 0 };
 
 let page;
 try {
-  for (let i = 0; i < 200; i++) { try { if ((await fetch(`http://127.0.0.1:${PORT}/`)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
   const browser = await chromium.launch({ headless: true, args: ['--headless=new'] });
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   const errors = [];
@@ -392,7 +390,7 @@ try {
   console.error(e);
   failures++;
 } finally {
-  server.kill();
+  await server.close();
 }
 console.log(failures ? `\n${failures} FAILED` : '\nall ChatGPT plan checks passed');
 process.exit(failures ? 1 : 0);

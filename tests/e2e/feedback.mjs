@@ -5,7 +5,7 @@
 //
 //   node tests/e2e/feedback.mjs                       (after pnpm build)
 //   WUBL_SHOTS=1 node tests/e2e/feedback.mjs          also writes docs/screenshots/feedback-*.png
-import { spawn } from 'node:child_process';
+import { previewPort as PORT, startPreview } from '../../apps/studio/test/preview.mjs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -13,8 +13,7 @@ import { legacyAgentStorage } from './fixtures/legacy-agent.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const shots = process.env.WUBL_SHOTS === '1';
-const PORT = process.env.WUBL_PORT ?? '4317';
-const server = spawn('pnpm', ['--filter', '@wubl/studio', 'preview', ...(process.env.WUBL_PORT ? ['--port', PORT, '--strictPort'] : [])], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+const server = await startPreview();
 let failures = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`); if (!ok) failures++; };
 const PASS = 'correct horse battery staple';
@@ -37,7 +36,6 @@ function reply(body) {
 }
 
 try {
-  for (let i = 0; i < 200; i++) { try { if ((await fetch(`http://127.0.0.1:${PORT}/`)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
   const browser = await chromium.launch({ headless: true, args: ['--headless=new', '--autoplay-policy=no-user-gesture-required'] });
   const storageState = legacyAgentStorage(PORT);
   const context = await browser.newContext({ viewport: { width: 1440, height: 1240 }, deviceScaleFactor: 2, storageState });
@@ -134,7 +132,7 @@ try {
   console.error(e);
   failures++;
 } finally {
-  server.kill();
+  await server.close();
 }
 console.log(failures ? `\n${failures} FAILED` : '\nALL PASS');
 process.exit(failures ? 1 : 0);
