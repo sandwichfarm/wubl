@@ -1,10 +1,14 @@
 # Local verification of the Rust port
 
-We built [d9908f7](https://github.com/sandwichfarm/wubl/commit/d9908f7b7ecf08b3b6abe83e4a284ca96d405479) and ran all 41 groups against it. These are elapsed times for functional checks. Some groups ran concurrently in separate working directories. Use the [performance comparisons](conditions.md) for timings of the applications.
+We built [378a8ed](https://github.com/sandwichfarm/wubl/commit/378a8ed3f84107c4860f6844817ce42412599885) and ran all 41 groups against it. These are elapsed times for functional checks. Some groups ran concurrently in separate working directories. Use the [performance comparisons](conditions.md) for timings of the applications.
 
 An earlier run at [4c5840f](https://github.com/sandwichfarm/wubl/commit/4c5840f2a4883305d53841fe49dc3f020f0cd159) exposed a race in the test fixture for a one-time key migration. Four of 67 journeys timed out after the first page consumed the prompt. We [reproduced the ordering on both builds](../../../tests/parity/upgrade.md#the-one-time-migration-prompt), prepared the profile before opening Studio and repeated all 67 journeys successfully.
 
 At [403568a](https://github.com/sandwichfarm/wubl/commit/403568af8c19e032aec362ea683ca7afa4cf82f6) all 67 regular journeys passed. Two profiled journeys exposed a stale EQ save and a late volume slider. [Torus preset and pointer timing](regressions.md#torus-preset-and-pointer-timing) records the separate reproductions and fixes.
+
+On [b328b02](https://github.com/sandwichfarm/wubl/commit/b328b029627b7c8b9eb4af5e5285759337196844) a separate local service was listening on the default port. I stopped the first attempt after 21 port conflicts and repeated the whole suite on a free port, leaving that service undisturbed. OP-1 also runs in the regular list now. The supplemental run repeats it.
+
+In that build all 57 profiled journeys also passed locally, but the line check found two gaps out of 59,516 lines. The [grouped render cases](../../../packages/device/test/offline-spans.test.ts) exercise exact block boundaries with both a struck note and a stereo effect. A [browser fixture](../../../apps/studio/test/fixtures/component-controls.mjs) checks the modified state indicator at two sizes. The [Linux results](linux.md) retain the separate timing and coverage failures from hosted runs.
 
 Follow the [build guide](../../rust.md) to prepare the Studio, documentation and unpacked desktop app. Set `base` to the [frozen checkout](../../../tests/parity/upgrade.md#reproduce) and `torus` to the [reference instrument sources](../../../devices/torus/README.md) at `7602b3c`. The ISO checks in this list cover the test programs. The Linux workflow separately verifies the bootable image.
 
@@ -18,44 +22,44 @@ export WUBL_ENGINES=chromium,firefox,webkit
 | Build and policy | `pnpm exec vitest run --project unit --no-fsModuleCache apps/studio/test/edits-authority.test.ts` | Passed | 1 |
 | Build and policy | `pnpm exec tsc --noEmit -p tsconfig.json` | Passed | 2 |
 | Build and policy | `pnpm exec tsc --noEmit -p apps/studio/tsconfig.json` | Passed | 3 |
-| Build and policy | `node --test apps/desktop/test/*.test.*` | Passed | 13 |
+| Build and policy | `node --test apps/desktop/test/*.test.*` | Passed | 12 |
 | Build and policy | `pnpm slop --base origin/main` | Passed | 12 |
 | Build and policy | `actionlint .github/workflows/{ci,deploy,desktop,docs,iso-verify,iso,release}.yml` | Passed | 0 |
-| Build and policy | `pnpm slop:test` | Passed | 1 |
-| Build and policy | `node --test tests/coverage/*.test.mjs` | Passed | 1 |
+| Build and policy | `pnpm slop:test` | Passed | 2 |
+| Build and policy | `node --test tests/coverage/*.test.mjs` | Passed | 0 |
 | Build and policy | `cargo +nightly-2026-12-18 test --manifest-path tests/coverage/rust-runtime/Cargo.toml --locked --bin scopes` | Passed | 0 |
-| Build and policy | `node --test tests/bench/sweep/*.test.mjs tests/bench/router/*.test.mjs` | Passed | 0 |
-| Build and policy | `node --test --experimental-test-coverage --test-coverage-include=iso/check-bundle.mjs --test-coverage-include=iso/playback.mjs --test-coverage-include=iso/boot-report.mjs --test-coverage-include=apps/desktop/asset-digest.mjs --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 iso/test/*.test.mjs` | Passed | 2 |
-| Desktop | `node apps/desktop/test/smoke.mjs --web` | Passed | 7 |
-| Desktop | `node apps/desktop/test/smoke.mjs --test-clock --unpacked` | Passed | 12 |
+| Build and policy | `node --test tests/bench/sweep/*.test.mjs tests/bench/router/*.test.mjs` | Passed | 1 |
+| Build and policy | `node --test --experimental-test-coverage --test-coverage-include=iso/check-bundle.mjs --test-coverage-include=iso/playback.mjs --test-coverage-include=iso/boot-report.mjs --test-coverage-include=apps/desktop/asset-digest.mjs --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 iso/test/*.test.mjs` | Passed | 1 |
+| Desktop | `node apps/desktop/test/smoke.mjs --web` | Passed | 6 |
+| Desktop | `node apps/desktop/test/smoke.mjs --test-clock --unpacked` | Passed | 10 |
 | Desktop | `node apps/desktop/test/devices.mjs --unpacked` | Passed | 4 |
 | Desktop | `node apps/desktop/test/verification-smoke.mjs --unpacked` | Passed | 1 |
 | Desktop | `node apps/desktop/test/relay-smoke.mjs --unpacked` | Passed | 2 |
 | Desktop | `node apps/desktop/archive.mjs --manifest --unpacked` | Passed | 0 |
 | Desktop | `node tests/bench/sweep/native-mixer.mjs --check` | Passed | 7 |
-| Desktop | `pnpm test:rust` | Passed | 4 |
-| Studio and packages | `pnpm check` | Passed | 107 |
+| Desktop | `pnpm test:rust` | Passed | 40 |
+| Studio and packages | `pnpm check` | Passed | 92 |
 | Studio and packages | `pnpm --filter @wubl/web build` | Passed | 0 |
-| Studio and packages | `node scripts/build-site.mjs` | Passed | 1 |
+| Studio and packages | `node scripts/build-site.mjs` | Passed | 0 |
 | Studio and packages | `pnpm check:site` | Passed | 18 |
-| Studio and packages | `pnpm test:tooling` | Passed | 8 |
+| Studio and packages | `pnpm test:tooling` | Passed | 9 |
 | Studio and packages | `pnpm release:check` | Passed | 10 |
-| Studio and packages | `pnpm --filter @wubl/nostr type-check` | Passed | 2 |
+| Studio and packages | `pnpm --filter @wubl/nostr type-check` | Passed | 1 |
 | Studio and packages | `pnpm --filter @wubl/nostr test:browser` | Passed | 1 |
 | Studio and packages | `pnpm --filter @wubl/nostr test:coverage` | Passed | 7 |
-| Static browser and parity | `pnpm test:static` | Passed | 55 |
+| Static browser and parity | `pnpm test:static` | Passed | 42 |
 | Static browser and parity | `node tests/e2e/worker-start.mjs` | Passed | 14 |
-| Static browser and parity | `node tests/e2e/song-file-address.mjs` | Passed | 50 |
+| Static browser and parity | `node tests/e2e/song-file-address.mjs` | Passed | 46 |
 | Static browser and parity | `pnpm test:parity` | Passed | 0 |
 | Static browser and parity | `PARITY_SEEDS=100 node tests/parity/engine.mjs "$base"` | Passed | 1 |
-| Journeys | `node scripts/studio-journeys.mjs --skip-network` | Passed | 1555 |
-| Supplemental | `node tests/e2e/chatgpt-plan.mjs` | Passed | 6 |
+| Journeys | `node scripts/studio-journeys.mjs --skip-network` | Passed | 1570 |
+| Supplemental | `node tests/e2e/chatgpt-plan.mjs` | Passed | 5 |
 | Supplemental | `node tests/e2e/feedback.mjs` | Passed | 10 |
-| Supplemental | `node tests/e2e/production.mjs` | Passed | 15 |
+| Supplemental | `node tests/e2e/production.mjs` | Passed | 14 |
 | Supplemental | `node tests/e2e/op1.mjs` | Passed | 94 |
-| Supplemental | `node tests/e2e/stability.mjs` | Passed | 71 |
-| Supplemental | `node tests/e2e/screenshots-groove.mjs` | Passed | 17 |
-| Supplemental | `node tests/e2e/torus-parity.mjs "$torus"` | Passed | 1 |
+| Supplemental | `node tests/e2e/stability.mjs` | Passed | 70 |
+| Supplemental | `node tests/e2e/screenshots-groove.mjs` | Passed | 16 |
+| Supplemental | `node tests/e2e/torus-parity.mjs "$torus"` | Passed | 2 |
 
 ## All Studio journeys
 
@@ -130,3 +134,4 @@ The [runner](../../../scripts/studio-journeys.mjs) executes these commands with 
 | 65 | [tests/coverage/studio/check.mjs discover](../../../tests/coverage/studio/check.mjs) | Passed |
 | 66 | [tests/coverage/studio/check.mjs torus](../../../tests/coverage/studio/check.mjs) | Passed |
 | 67 | [tests/coverage/studio/check.mjs flow](../../../tests/coverage/studio/check.mjs) | Passed |
+| 68 | [tests/e2e/op1.mjs test-results/op1](../../../tests/e2e/op1.mjs) | Passed |

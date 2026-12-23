@@ -85,14 +85,14 @@ No missed lines in the production mappings.
 
 ## UI, browser, module and desktop adapter coverage
 
-The [local profile](https://github.com/sandwichfarm/wubl/commit/d9908f7b7ecf08b3b6abe83e4a284ca96d405479) mapped all 717 production files. All **3,419 added executable lines** ran, including 194 in desktop code and 3,225 elsewhere. The combined profile reached all **59,244 executable lines** in the application inventory.
+The [local profile](https://github.com/sandwichfarm/wubl/commit/378a8ed3f84107c4860f6844817ce42412599885) mapped all 721 production files. All **3,806 added executable lines** ran, including 194 in desktop code and 3,612 elsewhere. The combined profile reached all **59,535 executable lines** in the application inventory.
 
 | Distinct source lines | Coverage |
 | --- | ---: |
-| Entire inventory | 59244/59244 (100.00%) |
-| Added or modified files | 13807/13807 (100.00%) |
-| New files | 1620/1620 (100.00%) |
-| Added lines | 3419/3419 (100.00%) |
+| Entire inventory | 59535/59535 (100.00%) |
+| Added or modified files | 15845/15845 (100.00%) |
+| New files | 1728/1728 (100.00%) |
+| Added lines | 3806/3806 (100.00%) |
 
 [Per-file spreadsheet with missing line numbers](runs/source-coverage.csv) · [Web counts](runs/web-coverage.json.gz) · [Rust counts](runs/rust-coverage.json.gz)
 
@@ -103,25 +103,25 @@ The inventory covers first-party production TypeScript, TSX, JavaScript and Svel
 | Runner | Files | Lines | Functions | Branches | Statements | Lines in changed files |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | node | 40 | 1629/1808 (90.10%) | 452/506 (89.33%) | 1633/1801 (90.67%) | 2223/2471 (89.96%) | 754/933 (80.81%) |
-| electron | 10 | 467/1006 (46.42%) | 105/294 (35.71%) | 235/998 (23.55%) | 585/1408 (41.55%) | 229/417 (54.92%) |
-| unit | 614 | 42696/48805 (87.48%) | 10458/12260 (85.30%) | 37388/47627 (78.50%) | 61411/72589 (84.60%) | 10617/13071 (81.23%) |
-| browser | 449 | 30338/37400 (81.12%) | 12139/15285 (79.42%) | 27889/45624 (61.13%) | 51544/66103 (77.98%) | 8019/9625 (83.31%) |
-| page | 431 | 29835/36673 (81.35%) | 12042/15127 (79.61%) | 27633/45123 (61.24%) | 50871/65106 (78.14%) | 7749/9187 (84.35%) |
-| worker | 33 | 602/1744 (34.52%) | 121/440 (27.50%) | 342/1503 (22.75%) | 784/2637 (29.73%) | 332/630 (52.70%) |
+| electron | 10 | 467/1006 (46.42%) | 105/294 (35.71%) | 237/998 (23.75%) | 586/1408 (41.62%) | 229/417 (54.92%) |
+| unit | 618 | 43030/49089 (87.66%) | 10505/12303 (85.39%) | 37664/47869 (78.68%) | 61795/72922 (84.74%) | 12429/15075 (82.45%) |
+| browser | 451 | 30451/37548 (81.10%) | 12159/15309 (79.42%) | 27996/45784 (61.15%) | 51668/66287 (77.95%) | 8246/9909 (83.22%) |
+| page | 433 | 29933/36806 (81.33%) | 12059/15150 (79.60%) | 27734/45276 (61.26%) | 50984/65279 (78.10%) | 7850/9320 (84.23%) |
+| worker | 33 | 621/1763 (35.22%) | 124/441 (28.12%) | 351/1516 (23.15%) | 801/2655 (30.17%) | 462/785 (58.85%) |
 | worklet | 3 | 121/145 (83.45%) | 14/15 (93.33%) | 56/92 (60.87%) | 141/178 (79.21%) | 97/121 (80.17%) |
-| guest | 213 | 12219/13573 (90.02%) | 2482/2839 (87.43%) | 7926/12225 (64.83%) | 16597/18796 (88.30%) | 1830/1945 (94.09%) |
-| homepage | 2 | 401/422 (95.02%) | 85/93 (91.40%) | 144/198 (72.73%) | 569/608 (93.59%) | — |
-| fixtures | 450 | 11016/37429 (29.43%) | 4125/15305 (26.95%) | 7567/45628 (16.58%) | 17892/66147 (27.05%) | 3488/9630 (36.22%) |
-| views | 164 | 1060/9300 (11.40%) | 417/3734 (11.17%) | 525/10494 (5.00%) | 1770/14629 (12.10%) | 157/2717 (5.78%) |
-| torusLifecycle | 25 | 2694/4624 (58.26%) | 359/712 (50.42%) | 1228/3112 (39.46%) | 2868/5224 (54.90%) | 1030/1953 (52.74%) |
-| unminifiedGuest | 213 | 16057/18296 (87.76%) | 2436/2831 (86.05%) | 7189/12545 (57.31%) | 24021/28894 (83.13%) | 2686/2900 (92.62%) |
+| guest | 215 | 12262/13665 (89.73%) | 2497/2856 (87.43%) | 7921/12290 (64.45%) | 16625/18898 (87.97%) | 3187/3395 (93.87%) |
+| homepage | 2 | 401/422 (95.02%) | 85/93 (91.40%) | 145/198 (73.23%) | 569/608 (93.59%) | — |
+| fixtures | 452 | 11113/37577 (29.57%) | 4142/15329 (27.02%) | 7650/45788 (16.71%) | 18009/66331 (27.15%) | 3586/9914 (36.17%) |
+| views | 165 | 1072/9322 (11.50%) | 422/3741 (11.28%) | 535/10523 (5.08%) | 1797/14667 (12.25%) | 157/2720 (5.77%) |
+| torusLifecycle | 28 | 2720/4664 (58.32%) | 364/719 (50.63%) | 1247/3161 (39.45%) | 2898/5270 (54.99%) | 1624/2748 (59.10%) |
+| unminifiedGuest | 216 | 16186/18435 (87.80%) | 2452/2848 (86.10%) | 7244/12611 (57.44%) | 24153/29035 (83.19%) | 4386/4786 (91.64%) |
 
 The browser row combines page, worker and worklet samples. Guest covers 50 release payloads with hits in their own source. The additional unminified guest run uses independently matched script hashes and source maps to distinguish statements combined by minification. The fixtures row uses separate test builds. Torus lifecycle checks use a separate component build for React teardown and for a browser that blocks Wasm compilation. The views row covers isolated Svelte components and both ranges of a Prism control. Timing thresholds run separately.
 
 | Unit and feature TypeScript inventory | Files | Lines | Functions | Branches |
 | --- | ---: | ---: | ---: | ---: |
 | 7023da4 | 579 | 33308/45335 (73.47%) | 7862/11559 | 30070/46379 |
-| Port | 611 | 42696/46939 (90.96%) | 10458/11931 (87.65%) | 37388/46222 (80.89%) |
+| Port | 615 | 43030/47223 (91.12%) | 10505/11974 (87.73%) | 37664/46464 (81.06%) |
 
 The inventories differ as algorithms moved into Rust. The TypeScript-only rows exclude TSX and component templates.
 
@@ -133,91 +133,91 @@ The inventories differ as algorithms moved into Rust. The TypeScript-only rows e
 | `apps/studio/src` | 38 | 3935/3935 (100.00%) | 69/69 (100.00%) | 0 |
 | `apps/studio/src/agent` | 52 | 4703/4703 (100.00%) | 127/127 (100.00%) | 0 |
 | `apps/studio/src/analysis` | 10 | 1238/1238 (100.00%) | 9/9 (100.00%) | 0 |
-| `apps/studio/src/audio` | 27 | 2529/2529 (100.00%) | 198/198 (100.00%) | 0 |
+| `apps/studio/src/audio` | 28 | 2646/2646 (100.00%) | 322/322 (100.00%) | 0 |
 | `apps/studio/src/bench` | 9 | 924/924 (100.00%) | — | 0 |
 | `apps/studio/src/chat-actions` | 4 | 72/72 (100.00%) | — | 0 |
 | `apps/studio/src/gate` | 2 | 204/204 (100.00%) | — | 0 |
 | `apps/studio/src/licenses` | 4 | 63/63 (100.00%) | — | 0 |
 | `apps/studio/src/music` | 7 | 1655/1655 (100.00%) | 6/6 (100.00%) | 0 |
-| `apps/studio/src/nostr` | 66 | 4157/4157 (100.00%) | 159/159 (100.00%) | 0 |
+| `apps/studio/src/nostr` | 66 | 4160/4160 (100.00%) | 171/171 (100.00%) | 0 |
 | `apps/studio/src/push` | 11 | 1865/1865 (100.00%) | — | 0 |
 | `apps/studio/src/settings` | 15 | 273/273 (100.00%) | — | 0 |
 | `apps/studio/src/sound` | 11 | 1508/1508 (100.00%) | 33/33 (100.00%) | 0 |
 | `apps/studio/src/ui` | 113 | 9009/9009 (100.00%) | 1/1 (100.00%) | 0 |
 | `apps/web` | 2 | 429/429 (100.00%) | — | 0 |
-| `devices` | 166 | 15620/15620 (100.00%) | 104/104 (100.00%) | 0 |
+| `devices` | 167 | 15738/15738 (100.00%) | 293/293 (100.00%) | 0 |
 | `packages/cli` | 10 | 315/315 (100.00%) | 4/4 (100.00%) | 0 |
 | `packages/conformance` | 8 | 243/243 (100.00%) | 131/131 (100.00%) | 0 |
 | `packages/cvm` | 4 | 50/50 (100.00%) | 1/1 (100.00%) | 0 |
-| `packages/device` | 17 | 1902/1902 (100.00%) | 38/38 (100.00%) | 0 |
+| `packages/device` | 18 | 1939/1939 (100.00%) | 84/84 (100.00%) | 0 |
 | `packages/engine` | 30 | 1579/1579 (100.00%) | 1308/1308 (100.00%) | 0 |
-| `packages/host` | 19 | 1020/1020 (100.00%) | 601/601 (100.00%) | 0 |
+| `packages/host` | 19 | 1030/1030 (100.00%) | 611/611 (100.00%) | 0 |
 | `packages/nostr` | 32 | 2647/2647 (100.00%) | 73/73 (100.00%) | 0 |
 | `packages/op1` | 34 | 1676/1676 (100.00%) | — | 0 |
-| `packages/protocol` | 2 | 210/210 (100.00%) | 40/40 (100.00%) | 0 |
+| `packages/protocol` | 3 | 216/216 (100.00%) | 46/46 (100.00%) | 0 |
 | `packages/sdk` | 8 | 194/194 (100.00%) | 143/143 (100.00%) | 0 |
 | `packages/shim` | 3 | 73/73 (100.00%) | 67/67 (100.00%) | 0 |
 | `packages/worklet` | 3 | 145/145 (100.00%) | 113/113 (100.00%) | 0 |
 
 | Isolated journey | Result | Seconds | Application scripts |
 | --- | --- | ---: | ---: |
-| settings | Passed | 3.94 | 13 |
-| agent-chat | Passed | 22.96 | 13 |
-| agent-delegation | Passed | 9.40 | 13 |
-| agent-proposals | Passed | 8.05 | 13 |
-| chat-actions | Passed | 10.29 | 14 |
-| interactions | Passed | 18.78 | 13 |
-| arrange | Passed | 10.60 | 13 |
-| library | Passed | 36.19 | 20 |
-| samples | Passed | 18.82 | 20 |
-| mix-tools | Passed | 17.81 | 20 |
-| agent | Passed | 28.48 | 21 |
-| audio | Passed | 23.28 | 20 |
-| sound | Passed | 21.47 | 21 |
-| push | Passed | 28.97 | 22 |
-| torus | Passed | 35.13 | 13 |
-| web-modules | Passed | 51.57 | 20 |
-| site | Passed | 18.26 | 1 |
-| keystore | Passed | 23.47 | 40 |
-| agent-passkey | Passed | 3.48 | 13 |
-| chatgpt-plan | Passed | 7.33 | 13 |
-| levels | Passed | 8.77 | 13 |
-| timeline-zoom | Passed | 12.82 | 13 |
-| chat-ux | Passed | 33.68 | 13 |
-| composition-memory | Passed | 2.53 | 14 |
-| live-listening | Passed | 5.98 | 13 |
-| conversations-file | Passed | 3.83 | 13 |
-| song-file | Passed | 10.74 | 20 |
-| mixer | Passed | 12.52 | 13 |
-| routing | Passed | 13.55 | 13 |
-| export-dialog | Passed | 184.06 | 13 |
-| export-failure | Passed | 253.33 | 13 |
-| op1 | Passed | 95.29 | 13 |
-| prism | Passed | 46.05 | 13 |
-| web-actions | Passed | 35.78 | 21 |
-| controls-timeline | Passed | 4.76 | 20 |
-| controls-notes | Passed | 7.72 | 13 |
-| controls-mixer | Passed | 5.12 | 20 |
-| controls-outputs | Passed | 6.14 | 20 |
-| controls-sampling | Passed | 19.98 | 20 |
-| controls-monitor | Passed | 12.36 | 22 |
-| controls-workspace | Passed | 23.60 | 24 |
-| controls-assistants | Passed | 25.74 | 46 |
-| controls-signin | Passed | 12.22 | 52 |
-| controls-discover | Passed | 14.35 | 55 |
-| controls-torus | Passed | 17.10 | 13 |
-| controls-flow | Passed | 13.81 | 20 |
-| profile | Passed | 27.36 | 47 |
-| feed | Passed | 25.77 | 50 |
-| licensing | Passed | 7.87 | 43 |
-| publish-audio | Passed | 33.61 | 46 |
-| discovery-world | Passed | 29.50 | 43 |
-| discover-previews | Passed | 9.87 | 36 |
-| viewport | Passed | 24.47 | 29 |
-| hashtree | Passed | 51.25 | 51 |
-| unminified web-modules | Passed | 66.60 | 20 |
-| unminified torus | Passed | 43.60 | 13 |
-| unminified controls-torus | Passed | 26.05 | 13 |
+| settings | Passed | 3.22 | 13 |
+| agent-chat | Passed | 22.52 | 13 |
+| agent-delegation | Passed | 9.00 | 13 |
+| agent-proposals | Passed | 7.22 | 13 |
+| chat-actions | Passed | 9.85 | 14 |
+| interactions | Passed | 18.53 | 13 |
+| arrange | Passed | 10.23 | 13 |
+| library | Passed | 33.33 | 20 |
+| samples | Passed | 17.03 | 20 |
+| mix-tools | Passed | 16.36 | 20 |
+| agent | Passed | 26.95 | 21 |
+| audio | Passed | 21.01 | 20 |
+| sound | Passed | 19.46 | 21 |
+| push | Passed | 27.46 | 22 |
+| torus | Passed | 31.33 | 13 |
+| web-modules | Passed | 49.03 | 20 |
+| site | Passed | 18.12 | 1 |
+| keystore | Passed | 20.98 | 40 |
+| agent-passkey | Passed | 2.99 | 13 |
+| chatgpt-plan | Passed | 6.67 | 13 |
+| levels | Passed | 8.30 | 13 |
+| timeline-zoom | Passed | 12.31 | 13 |
+| chat-ux | Passed | 31.40 | 13 |
+| composition-memory | Passed | 2.19 | 14 |
+| live-listening | Passed | 5.37 | 13 |
+| conversations-file | Passed | 2.48 | 13 |
+| song-file | Passed | 9.61 | 20 |
+| mixer | Passed | 12.23 | 13 |
+| routing | Passed | 13.21 | 13 |
+| export-dialog | Passed | 156.56 | 13 |
+| export-failure | Passed | 231.05 | 13 |
+| op1 | Passed | 135.64 | 13 |
+| prism | Passed | 46.03 | 13 |
+| web-actions | Passed | 34.25 | 21 |
+| controls-timeline | Passed | 4.83 | 20 |
+| controls-notes | Passed | 7.28 | 13 |
+| controls-mixer | Passed | 5.11 | 20 |
+| controls-outputs | Passed | 5.99 | 20 |
+| controls-sampling | Passed | 20.01 | 20 |
+| controls-monitor | Passed | 12.44 | 22 |
+| controls-workspace | Passed | 23.33 | 24 |
+| controls-assistants | Passed | 23.98 | 46 |
+| controls-signin | Passed | 12.15 | 52 |
+| controls-discover | Passed | 14.44 | 55 |
+| controls-torus | Passed | 15.89 | 13 |
+| controls-flow | Passed | 13.88 | 20 |
+| profile | Passed | 31.64 | 47 |
+| feed | Passed | 26.22 | 50 |
+| licensing | Passed | 7.67 | 43 |
+| publish-audio | Passed | 32.09 | 46 |
+| discovery-world | Passed | 29.47 | 43 |
+| discover-previews | Passed | 10.07 | 36 |
+| viewport | Passed | 24.20 | 29 |
+| hashtree | Passed | 51.91 | 51 |
+| unminified web-modules | Passed | 67.02 | 20 |
+| unminified torus | Passed | 41.96 | 13 |
+| unminified controls-torus | Passed | 25.28 | 13 |
 
 ### Checking the last 12 coverage gaps
 
