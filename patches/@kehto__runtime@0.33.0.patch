@@ -1,5 +1,5 @@
 diff --git a/dist/index.d.ts b/dist/index.d.ts
-index 4f6b91e..2ff551a 100644
+index 4f6b91e..32919f1 100644
 --- a/dist/index.d.ts
 +++ b/dist/index.d.ts
 @@ -8,32 +8,6 @@ import { NapMessage } from '@kehto/acl';
@@ -169,7 +169,7 @@ index 4f6b91e..2ff551a 100644
 +    /** Check that the selected registration still has its grant. */
 +    isAllowed(): boolean;
 +    /** A worker bridge can report failed handoff after local acceptance. */
-+    onFault?(flowId: string, close: (reason: FlowCloseReason) => void): () => void;
++    onFault?(flowId: string, close: (reason: FlowCloseReason, pullId?: string) => void): () => void;
 +}
 +
 +/** Legacy behavioral observation, supplied only to a host-installed adapter. */
@@ -259,12 +259,12 @@ index 4f6b91e..2ff551a 100644
  declare function createUnrecognizedTypeDiagnostic(options?: UnrecognizedTypeDiagnosticOptions): IgnoreUnrecognizedType;
 
 -export { type AclCheckEvent, type AclChecker, type AclEntryExternal, type AclMutation, type AclMutationObserver, type AclPersistence, type AclStateContainer, type ApprovalAnswer, type ApprovalCancellation, type ApprovalFailure, type ApprovalOutcome, type ApprovalPrompt, type ApprovalSignal, type AuthAdapter, type CacheAdapter, type CompatibilityReport, type ConfigAdapter, type ConsentHandler, type ConsentRequest, type CryptoAdapter, DEFAULT_RULE_GRANT_PREFIX, type DmAdapter, type EnforceConfig, type EnforceResult, type EventBuffer, type FirewallEvent, type GuidPersistence, type HashVerifierAdapter, type HotkeyAdapter, type IdentityResolver, type IgnoreUnrecognizedType, KEHTO_UNRECOGNIZED_MESSAGE_TYPE, type LegacyFirewallAdapter, type LegacyFirewallObservation, type ManifestCache, type ManifestCacheEntry, type ManifestPersistence, type NapEnforceConfig, type NappKeyEntry, type NappKeyRegistry, type PendingUpdate, type PendingUpdateNotifier, type PermissionAdapter, type PermissionAdmission, type PermissionAdmissionRequest, type PermissionPersistence, type PermissionRateEvent, type PermissionStorageFailure, RELAY_SERVICE_UNAVAILABLE, RING_BUFFER_SIZE, type RelayConfigAdapter, type RelayEventCarrier, type RelayEventResult, type RelayEventSidecar, type RelayOperationPlan, type RelayPlanningServiceHandler, type RelayPoolAdapter, type RelaySubscriptionHandle, type ReplayDetector, type Runtime, type RuntimeAdapter, type RuntimeConfigOverrides, type RuntimePermissions, type SendToNapplet, type ServiceDescriptor, type ServiceHandler, type ServiceInfo, type ServiceRegistry, type ServiceRuntimeContext, type SessionEntry, type SessionRegistry, type ShellSecretPersistence, type Signer, type StatePersistence, type SubscriptionEntry, type TemporalDecision, type TemporalObservation, type TemporalPolicy, UNRECOGNIZED_TYPE_WARNING_LIMIT, type UnrecognizedTypeDiagnosticOptions, type VerificationCacheEntry, type WindowManagerAdapter, cleanupNappState, createAclState, createEnforceGate, createEventBuffer, createManifestCache, createNapEnforceGate, createNappKeyRegistry, createRelayEventResult, createRelayEventResultWithHints, createReplayDetector, createRuntime, createSessionRegistry, createUnrecognizedTypeDiagnostic, formatDenialReason, handleStorageNap, isRelayPlanningServiceHandler, matchesAnyFilter, matchesFilter, notifyServiceWindowDestroyed, relayEventResultFromCarrier, relayPlanFailureReason, routeServiceMessage };
-+export { type AclCheckEvent, type AclChecker, type AclEntryExternal, type AclMutation, type AclMutationObserver, type AclPersistence, type AclStateContainer, type ApprovalAnswer, type ApprovalCancellation, type ApprovalFailure, type ApprovalOutcome, type ApprovalPrompt, type ApprovalSignal, type AuthAdapter, type CacheAdapter, type CompatibilityReport, type ConfigAdapter, type ConsentHandler, type ConsentRequest, type CryptoAdapter, DEFAULT_RULE_GRANT_PREFIX, type DmAdapter, type EnforceConfig, type EnforceResult, type EventBuffer, type FirewallEvent, type FlowCancelReason, type FlowCloseReason, type FlowDescriptor, type FlowInboundMessage, type FlowObserver, type FlowOpenOptions, type FlowResult, type FlowService, type FlowServiceOptions, type FlowTarget, type FlowTransferOptions, type FlowTransport, type FlowValue, type GuidPersistence, type HashVerifierAdapter, type HostFlowHandle, type HotkeyAdapter, type IdentityResolver, type IgnoreUnrecognizedType, KEHTO_UNRECOGNIZED_MESSAGE_TYPE, type LegacyFirewallAdapter, type LegacyFirewallObservation, type ManifestCache, type ManifestCacheEntry, type ManifestPersistence, type NapEnforceConfig, type NappKeyEntry, type NappKeyRegistry, type PendingUpdate, type PendingUpdateNotifier, type PermissionAdapter, type PermissionAdmission, type PermissionAdmissionRequest, type PermissionPersistence, type PermissionRateEvent, type PermissionStorageFailure, RELAY_SERVICE_UNAVAILABLE, RING_BUFFER_SIZE, type RelayConfigAdapter, type RelayEventCarrier, type RelayEventResult, type RelayEventSidecar, type RelayOperationPlan, type RelayPlanningServiceHandler, type RelayPoolAdapter, type RelaySubscriptionHandle, type ReplayDetector, type Runtime, type RuntimeAdapter, type RuntimeConfigOverrides, type RuntimePermissions, type SendToNapplet, type ServiceDescriptor, type ServiceHandler, type ServiceInfo, type ServiceRegistry, type ServiceRuntimeContext, type SessionEntry, type SessionRegistry, type ShellSecretPersistence, type Signer, type StatePersistence, type SubscriptionEntry, type TemporalDecision, type TemporalObservation, type TemporalPolicy, UNRECOGNIZED_TYPE_WARNING_LIMIT, type UnrecognizedTypeDiagnosticOptions, type VerificationCacheEntry, type WindowManagerAdapter, cleanupNappState, createAclState, createEnforceGate, createEventBuffer, createFlowService, createManifestCache, createNapEnforceGate, createNappKeyRegistry, createRelayEventResult, createRelayEventResultWithHints, createReplayDetector, createRuntime, createSessionRegistry, createUnrecognizedTypeDiagnostic, formatDenialReason, handleStorageNap, inspectFlowPayload, isRelayPlanningServiceHandler, matchesAnyFilter, matchesFilter, notifyServiceWindowDestroyed, relayEventResultFromCarrier, relayPlanFailureReason, routeServiceMessage };
++export { type AclCheckEvent, type AclChecker, type AclEntryExternal, type AclMutation, type AclMutationObserver, type AclPersistence, type AclStateContainer, type ApprovalAnswer, type ApprovalCancellation, type ApprovalFailure, type ApprovalOutcome, type ApprovalPrompt, type ApprovalSignal, type AuthAdapter, type CacheAdapter, type CompatibilityReport, type ConfigAdapter, type ConsentHandler, type ConsentRequest, type CryptoAdapter, DEFAULT_RULE_GRANT_PREFIX, type DmAdapter, type EnforceConfig, type EnforceResult, type EventBuffer, type FirewallEvent, type FlowCancelReason, type FlowCancellation, type FlowCloseReason, type FlowDescriptor, type FlowInboundMessage, type FlowObserver, type FlowOpenOptions, type FlowPull, type FlowResult, type FlowService, type FlowServiceOptions, type Signal as FlowSignal, type FlowTarget, type FlowTransferOptions, type FlowTransport, type FlowValue, type GuidPersistence, type HashVerifierAdapter, type HostFlowHandle, type HotkeyAdapter, type IdentityResolver, type IgnoreUnrecognizedType, KEHTO_UNRECOGNIZED_MESSAGE_TYPE, type LegacyFirewallAdapter, type LegacyFirewallObservation, type ManifestCache, type ManifestCacheEntry, type ManifestPersistence, type NapEnforceConfig, type NappKeyEntry, type NappKeyRegistry, type PendingUpdate, type PendingUpdateNotifier, type PermissionAdapter, type PermissionAdmission, type PermissionAdmissionRequest, type PermissionPersistence, type PermissionRateEvent, type PermissionStorageFailure, RELAY_SERVICE_UNAVAILABLE, RING_BUFFER_SIZE, type RelayConfigAdapter, type RelayEventCarrier, type RelayEventResult, type RelayEventSidecar, type RelayOperationPlan, type RelayPlanningServiceHandler, type RelayPoolAdapter, type RelaySubscriptionHandle, type ReplayDetector, type Runtime, type RuntimeAdapter, type RuntimeConfigOverrides, type RuntimePermissions, type SendToNapplet, type ServiceDescriptor, type ServiceHandler, type ServiceInfo, type ServiceRegistry, type ServiceRuntimeContext, type SessionEntry, type SessionRegistry, type ShellSecretPersistence, type Signer, type StatePersistence, type SubscriptionEntry, type TemporalDecision, type TemporalObservation, type TemporalPolicy, UNRECOGNIZED_TYPE_WARNING_LIMIT, type UnrecognizedTypeDiagnosticOptions, type VerificationCacheEntry, type WindowManagerAdapter, cleanupNappState, createAclState, createEnforceGate, createEventBuffer, createFlowService, createManifestCache, createNapEnforceGate, createNappKeyRegistry, createRelayEventResult, createRelayEventResultWithHints, createReplayDetector, createRuntime, createSessionRegistry, createUnrecognizedTypeDiagnostic, formatDenialReason, handleStorageNap, inspectFlowPayload, isRelayPlanningServiceHandler, matchesAnyFilter, matchesFilter, notifyServiceWindowDestroyed, relayEventResultFromCarrier, relayPlanFailureReason, routeServiceMessage };
 diff --git a/dist/index.js b/dist/index.js
-index 2f534fa..cb541b7 100644
+index 2f534fa..3322f36 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -3,6 +3,399 @@ function isRelayPlanningServiceHandler(value) {
+@@ -3,6 +3,408 @@ function isRelayPlanningServiceHandler(value) {
    return !!value && typeof value.planRelayOperation === "function" && typeof value.executeRelayOperation === "function";
  }
 
@@ -446,9 +446,17 @@ index 2f534fa..cb541b7 100644
 +  }
 +  live() {
 +    if (this.ended) return false;
-+    if (this.target.isCurrent() && this.target.isAllowed()) return true;
-+    this.close("revoked");
++    try {
++      if (this.target.isCurrent() && this.target.isAllowed()) return true;
++      this.close("revoked");
++    } catch {
++      this.close("failed");
++    }
 +    return false;
++  }
++  /** A cancelled pull can cross a worker's rejection of the same reply. */
++  fault(reason, pullId) {
++    if (pullId === void 0 || this.pending.has(pullId)) this.close(reason);
 +  }
 +  post(message, transfer) {
 +    try {
@@ -614,14 +622,15 @@ index 2f534fa..cb541b7 100644
 +    const { format, ticksPerSecond, capacity } = offer;
 +    const spec = Object.freeze({ format, ticksPerSecond, capacity });
 +    if (!valid(spec)) return null;
-+    const target = context.bindFlowTarget?.(windowId);
-+    if (!target || !target.isAllowed()) return null;
++    let target;
 +    try {
++      target = context.bindFlowTarget?.(windowId);
++      if (!target || !target.isAllowed()) return null;
 +      if (options.authorize && options.authorize(windowId, spec) !== true) return null;
++      if (!target.isCurrent() || !target.isAllowed()) return null;
 +    } catch {
 +      return null;
 +    }
-+    if (!target.isCurrent() || !target.isAllowed()) return null;
 +    const session = sessions.get(windowId) ?? { active: /* @__PURE__ */ new Map(), budget: new FlowBudget() };
 +    if (session.active.size >= MAX_FLOWS) return null;
 +    const flowId = (++nextFlow).toString(36);
@@ -633,7 +642,7 @@ index 2f534fa..cb541b7 100644
 +    const processor = new Processor({ ...spec, flowId }, observer, target, session.budget, release);
 +    sessions.set(windowId, session);
 +    session.active.set(flowId, processor);
-+    disconnect = target.onFault?.(flowId, (reason) => processor.close(reason));
++    disconnect = target.onFault?.(flowId, (reason, pullId) => processor.fault(reason, pullId));
 +    if (processor.open()) return processor.handle;
 +    release();
 +    return null;
@@ -664,7 +673,7 @@ index 2f534fa..cb541b7 100644
  // src/relay-failure.ts
  var RELAY_AUTHORIZATION_REFUSED = "relay authorization unavailable or denied";
  var RELAY_TOO_MANY_RELAYS = "too many relays";
-@@ -560,7 +953,7 @@ import {
+@@ -560,7 +962,7 @@ import {
    MAX_PERMISSION_GRANTS,
    MAX_PERMISSION_GRANTS_CEILING,
    MAX_PERMISSION_GRANTS_PER_PRINCIPAL,
@@ -673,7 +682,7 @@ index 2f534fa..cb541b7 100644
  } from "@kehto/firewall";
 
  // src/manifest-cache.ts
-@@ -777,9 +1170,8 @@ function relayEventResultFromCarrier(carrier) {
+@@ -777,9 +1179,8 @@ function relayEventResultFromCarrier(carrier) {
  }
 
  // src/runtime.ts
@@ -684,7 +693,7 @@ index 2f534fa..cb541b7 100644
 
  // src/service-extensions.ts
  import { ALL_CAPABILITIES } from "@kehto/acl/capabilities";
-@@ -920,6 +1312,17 @@ function createServiceExtensionRouter(context) {
+@@ -920,6 +1321,17 @@ function createServiceExtensionRouter(context) {
  }
 
  // src/service-dispatch.ts
@@ -702,7 +711,7 @@ index 2f534fa..cb541b7 100644
  function routeServiceMessage(windowId, message, services, sendToNapplet) {
    if (message.type === "inc.emit") return false;
    const domain = message.type.split(".")[0];
-@@ -955,6 +1358,7 @@ function createWindowDestroyTracker(services, retireReplaced) {
+@@ -955,6 +1367,7 @@ function createWindowDestroyTracker(services, retireReplaced) {
      registered(windowId) {
        spent.delete(windowId);
        if (live.has(windowId) && retireReplaced) notifyServiceWindowDestroyed(windowId, services);
@@ -710,7 +719,7 @@ index 2f534fa..cb541b7 100644
        live.add(windowId);
      },
      destroyed(windowId) {
-@@ -2494,125 +2898,6 @@ function handleRelayQuery(context, windowId, input) {
+@@ -2494,125 +2907,6 @@ function handleRelayQuery(context, windowId, input) {
    runRelayQuery(context, windowId, message, plan, isRelayPlanningServiceHandler(service) ? service : void 0, current, respond);
  }
 
@@ -836,7 +845,7 @@ index 2f534fa..cb541b7 100644
  // src/inc-endpoints.ts
  var MAX_MINT_ATTEMPTS = 4;
  function mint(hooks, issued) {
-@@ -2953,6 +3238,129 @@ function revokeWindowChannels(state, hooks, windowId) {
+@@ -2953,6 +3247,129 @@ function revokeWindowChannels(state, hooks, windowId) {
    }
  }
 
@@ -966,7 +975,7 @@ index 2f534fa..cb541b7 100644
  // src/state-handler.ts
  var INSTANCE_MARKER = "@i/";
  var STORAGE_REQUESTS = /* @__PURE__ */ new Set(["storage.get", "storage.set", "storage.remove", "storage.keys"]);
-@@ -3127,6 +3535,9 @@ function createRuntimeDomainHandlers(context) {
+@@ -3127,6 +3544,9 @@ function createRuntimeDomainHandlers(context) {
    const warnedUnrouted = /* @__PURE__ */ new Set();
    const ignoreUnrecognized = createUnrecognizedTypeDiagnostic();
    return {
@@ -976,7 +985,7 @@ index 2f534fa..cb541b7 100644
      gamepad: (windowId, msg) => handleServiceOnlyMessage(context, "gamepad", windowId, msg, warnedUnrouted),
      storage: (windowId, msg) => {
        if (isStorageRequestType(msg.type)) handleStorageMessage(context, windowId, msg);
-@@ -3280,18 +3691,7 @@ function warnUnroutedServiceDomain(name, warned) {
+@@ -3280,18 +3700,7 @@ function warnUnroutedServiceDomain(name, warned) {
    console.warn(`[KEHTO_UNROUTED_SERVICE_DOMAIN] Ignored a "${name}" request: no "${name}" service is registered with this runtime, so the napplet gets no reply (NIP-5D ignores unrecognized types). If this shell exposes "${name}", register it with runtime.registerService("${name}", handler). Warned once per domain per runtime.`);
  }
 
@@ -996,7 +1005,7 @@ index 2f534fa..cb541b7 100644
  function createNapEnvelopeDispatcher(handlers) {
    let currentWindowId = null;
    const napDispatch = createDispatch();
-@@ -3299,6 +3699,7 @@ function createNapEnvelopeDispatcher(handlers) {
+@@ -3299,6 +3708,7 @@ function createNapEnvelopeDispatcher(handlers) {
      if (currentWindowId !== null) handler(currentWindowId, msg);
    };
    napDispatch.registerNap("gamepad", adapt(handlers.gamepad));
@@ -1004,7 +1013,7 @@ index 2f534fa..cb541b7 100644
    napDispatch.registerNap("relay", adapt(handlers.relay));
    napDispatch.registerNap("identity", adapt(handlers.identity));
    napDispatch.registerNap("count", adapt(handlers.count));
-@@ -3332,6 +3733,68 @@ function createNapEnvelopeDispatcher(handlers) {
+@@ -3332,6 +3742,68 @@ function createNapEnvelopeDispatcher(handlers) {
      }
    };
  }
@@ -1073,7 +1082,7 @@ index 2f534fa..cb541b7 100644
  function createMessageHandler(hooks, sessionRegistry, enforceNap, dispatchNapEnvelope, serviceRouting, firewallGate, windowDestroys, permissions) {
    return (windowId, msg) => {
      if (typeof msg !== "object" || msg === null || Array.isArray(msg) || !("type" in msg) || typeof msg.type !== "string") return;
-@@ -3347,6 +3810,10 @@ function createMessageHandler(hooks, sessionRegistry, enforceNap, dispatchNapEnv
+@@ -3347,6 +3819,10 @@ function createMessageHandler(hooks, sessionRegistry, enforceNap, dispatchNapEnv
        return;
      }
      if (hooks.isDomainAllowed && !hooks.isDomainAllowed(windowId, domain)) return;
@@ -1084,7 +1093,7 @@ index 2f534fa..cb541b7 100644
      if (hooks.permissions && domain === "link") {
        if (envelope.type === "link.open") dispatchNapEnvelope(windowId, envelope);
        return;
-@@ -3494,14 +3961,23 @@ function createRuntimeInstance(context) {
+@@ -3494,14 +3970,23 @@ function createRuntimeInstance(context) {
      serviceLifetimes.set(name, lifetime);
      const boundContext = context.permissions ? Object.freeze({
        ...serviceContext,
@@ -1110,7 +1119,7 @@ index 2f534fa..cb541b7 100644
      }
    }
    function detachService(name) {
-@@ -3558,6 +4034,9 @@ function createRuntimeInstance(context) {
+@@ -3558,6 +4043,9 @@ function createRuntimeInstance(context) {
        delete serviceRegistry[name];
      },
      hasService: (name) => registeredServices.has(name) && Object.hasOwn(serviceRegistry, name),
@@ -1120,7 +1129,7 @@ index 2f534fa..cb541b7 100644
      destroyWindow(windowId) {
        context.permissions?.close(windowId);
        extensions.destroyWindow(windowId);
-@@ -3638,6 +4117,7 @@ function createRuntime(hooks) {
+@@ -3638,6 +4126,7 @@ function createRuntime(hooks) {
      incRuntime?.retireEndpoint(windowId);
      permissions?.retire(windowId);
      if (hooks.permissions) windowDestroys.destroyed(windowId);
@@ -1128,7 +1137,7 @@ index 2f534fa..cb541b7 100644
    });
    const aclState = createAclState(hooks.aclPersistence, hooks.aclDefaultPolicy ?? "permissive", (mutation) => {
      for (const entry of sessionRegistry.getAllEntries()) {
-@@ -3715,37 +4195,17 @@ function createRuntime(hooks) {
+@@ -3715,37 +4204,17 @@ function createRuntime(hooks) {
    aclState.load();
    firewallState?.load();
    manifestCache.load();
@@ -1177,7 +1186,7 @@ index 2f534fa..cb541b7 100644
    extensions = createServiceExtensionRouter({
      hooks,
      services: serviceRegistry,
-@@ -3796,6 +4256,7 @@ export {
+@@ -3796,6 +4265,7 @@ export {
    createAclState,
    createEnforceGate,
    createEventBuffer,
@@ -1185,7 +1194,7 @@ index 2f534fa..cb541b7 100644
    createManifestCache,
    createNapEnforceGate,
    createNappKeyRegistry,
-@@ -3809,11 +4270,12 @@ export {
+@@ -3809,11 +4279,12 @@ export {
    deserializePermissionRules,
    formatDenialReason,
    handleStorageNap,
@@ -1199,7 +1208,7 @@ index 2f534fa..cb541b7 100644
    permissionRuleSubject,
    relayEventResultFromCarrier,
    relayPlanFailureReason,
-@@ -3822,5 +4284,4 @@ export {
+@@ -3822,5 +4293,4 @@ export {
    routeServiceMessage,
    serializePermissionRules,
    setPermissionRule

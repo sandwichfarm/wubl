@@ -1,5 +1,5 @@
 diff --git a/dist/chunk-6GXT2BL2.js b/dist/chunk-6GXT2BL2.js
-index 05c70ea..447dbba 100644
+index 05c70ea..5b00442 100644
 --- a/dist/chunk-6GXT2BL2.js
 +++ b/dist/chunk-6GXT2BL2.js
 @@ -349,6 +349,41 @@ function adaptHooks(shellHooks, deps) {
@@ -70,15 +70,30 @@ index 05c70ea..447dbba 100644
    return environment;
  }
  function registerNip5dSessionIfNeeded({
-@@ -1389,6 +1427,7 @@ function createNip5dTransport(options) {
+@@ -1222,6 +1260,11 @@ function closeTransferredPorts(event) {
+     }
+   }
+ }
++function retireFlowAttachments(event) {
++  if (event.ports?.length && typeof event.data?.type === "string" && event.data.type.startsWith("flow.")) {
++    closeTransferredPorts(event);
++  }
++}
+ function rejectWindowMessage(event, alreadyBound) {
+   const failure = helloFailure(event, alreadyBound);
+   if (failure) closeTransferredPorts(event);
+@@ -1389,8 +1432,10 @@ function createNip5dTransport(options) {
        deferred: []
      };
      bindings.set(windowId, binding);
 +    watchFlowPort(port, () => runtime.revokeFlows(windowId));
      const isCurrent = () => currentBinding(windowId) === binding;
      port.onmessage = (portEvent) => {
++      retireFlowAttachments(portEvent);
        if (!isCurrent()) return;
-@@ -1875,6 +1914,87 @@ async function loadRuntimeWorkerSetup(url, context) {
+       if (hasNestedContext(binding.sourceWindow)) revokeNapplet(windowId, "nested-context");
+       else dispatchEnvelope2(windowId, binding, portEvent.data);
+@@ -1875,6 +1920,95 @@ async function loadRuntimeWorkerSetup(url, context) {
    return await module.setupRuntimeWorker(context);
  }
 
@@ -92,15 +107,18 @@ index 05c70ea..447dbba 100644
 +  target;
 +  fault;
 +  pending = /* @__PURE__ */ new Map();
-+  end(flowId, reason) {
-+    this.pending.delete(flowId);
-+    this.fault(flowId, reason);
++  end(flowId, reason, pullId) {
++    if (pullId !== void 0) this.fault(flowId, reason, pullId);
++    else {
++      this.pending.delete(flowId);
++      this.fault(flowId, reason);
++    }
 +  }
-+  move(flowId, payload, send) {
++  move(flowId, payload, send, pullId) {
 +    const verdict = inspectFlowPayload(payload, void 0, (_size, buffers) => {
 +      send(buffers ? Array.from(buffers) : void 0);
 +    });
-+    if (verdict !== "ok") this.end(flowId, verdict);
++    if (verdict !== "ok") this.end(flowId, verdict, pullId);
 +  }
 +  toProcessor(message) {
 +    const { type, flowId } = message;
@@ -143,8 +161,8 @@ index 05c70ea..447dbba 100644
 +        if (typeof id !== "string" || !id) return this.end(flowId, "invalid");
 +        if (!pending.delete(id)) return;
 +        if (Object.hasOwn(message, "error")) {
-+          if (Object.hasOwn(message, "payload") || typeof message.error !== "string") return this.end(flowId, "invalid");
-+          if (message.error.length > 65536) return this.end(flowId, "overloaded");
++          if (Object.hasOwn(message, "payload") || typeof message.error !== "string") return this.end(flowId, "invalid", id);
++          if (message.error.length > 65536) return this.end(flowId, "overloaded", id);
 +          send({ type, flowId, id, error: message.error });
 +          return;
 +        }
@@ -156,7 +174,12 @@ index 05c70ea..447dbba 100644
 +      }
 +      const payload = message.payload;
 +      const data = type === "flow.signal" ? { type, flowId, payload } : { type, flowId, id, payload };
-+      this.move(flowId, payload, (stores) => send(data, stores));
++      this.move(
++        flowId,
++        payload,
++        (stores) => send(data, stores),
++        type === "flow.pull.result" ? id : void 0
++      );
 +    } catch {
 +      this.end(flowId, "failed");
 +    }
@@ -166,7 +189,15 @@ index 05c70ea..447dbba 100644
  // src/runtime-worker-core.ts
  function noteActivity(state, windowId) {
    state.activity.add(windowId);
-@@ -1972,11 +2092,19 @@ function bind(state, windowId, port, registration) {
+@@ -1959,6 +2093,7 @@ function bind(state, windowId, port, registration) {
+   state.bindings.set(windowId, binding);
+   registerSession(state, windowId, registration);
+   port.onmessage = (event) => {
++    retireFlowAttachments(event);
+     if (state.bindings.get(windowId) !== binding) return;
+     const started = performance.now();
+     state.messages += 1;
+@@ -1972,11 +2107,19 @@ function bind(state, windowId, port, registration) {
    port.addEventListener("close", onFailure);
    port.addEventListener("messageerror", onFailure);
    port.start();
@@ -174,8 +205,8 @@ index 05c70ea..447dbba 100644
 +  notifyBound(state.setup, windowId, registration.environment);
 +  const flow = state.sends.contexts.get("flow")?.bindFlowTarget?.(windowId);
 +  if (flow?.isCurrent() && flow.isAllowed()) {
-+    binding.flow = new FlowWorker(flow, (flowId, reason) => {
-+      state.post({ t: "flow-fault", windowId, registrationId: registration.registrationId, flowId, reason });
++    binding.flow = new FlowWorker(flow, (flowId, reason, pullId) => {
++      state.post({ t: "flow-fault", windowId, registrationId: registration.registrationId, flowId, reason, pullId });
 +    });
 +  }
 +  state.post({ t: "bound", windowId, ...binding.flow ? { flowRegistration: registration.registrationId } : {} });
@@ -187,7 +218,7 @@ index 05c70ea..447dbba 100644
      state.bindings.delete(windowId);
      binding.port.onmessage = null;
      try {
-@@ -2057,6 +2185,11 @@ function handleControl(state, message) {
+@@ -2057,6 +2200,11 @@ function handleControl(state, message) {
      case "svc-push":
        state.sends.push(message.name, message.windowId, message.message);
        return;
@@ -199,7 +230,7 @@ index 05c70ea..447dbba 100644
      case "consent-handler":
        registerConsent(state);
        return;
-@@ -2100,10 +2233,11 @@ function missingMainOnlyHooks(init, setup) {
+@@ -2100,10 +2248,11 @@ function missingMainOnlyHooks(init, setup) {
    if (init.mainOnly.filterNappletMessage && !setup.filterNappletMessage) missing.push("filterNappletMessage");
    return missing;
  }
@@ -213,7 +244,7 @@ index 05c70ea..447dbba 100644
      callHost: (name, ...args) => state.rpc.call(`host:${name}`, args),
      notifyHost: (name, ...args) => state.rpc.notify(`host:${name}`, args),
      releaseDeferred: (windowId) => releaseDeferred(state, windowId),
-@@ -2135,10 +2269,17 @@ async function initialize(state, init) {
+@@ -2135,10 +2284,17 @@ async function initialize(state, init) {
      return;
    }
    const placedHandlers = Object.fromEntries(Array.from(state.placed, ([name, service]) => [name, service.handler]));
@@ -232,7 +263,7 @@ index 05c70ea..447dbba 100644
      ...state.setup.permissions ? { permissions: state.setup.permissions } : {},
      ...state.setup.legacyFirewall ? { legacyFirewall: state.setup.legacyFirewall } : {}
    };
-@@ -2158,12 +2299,16 @@ async function initialize(state, init) {
+@@ -2158,12 +2314,16 @@ async function initialize(state, init) {
    });
    state.runtime = createRuntime({
      ...runtimeHooks,
@@ -252,7 +283,7 @@ index 05c70ea..447dbba 100644
    const state = {
      post,
      bindings: /* @__PURE__ */ new Map(),
-@@ -2190,7 +2335,7 @@ function startRuntimeWorker(link) {
+@@ -2190,7 +2350,7 @@ function startRuntimeWorker(link) {
      if (state.rpc.receive(message)) return;
      queue = queue.then(() => {
        const started = performance.now();
@@ -261,7 +292,7 @@ index 05c70ea..447dbba 100644
        handleControl(state, message);
        state.busyMs += performance.now() - started;
        return void 0;
-@@ -2218,6 +2363,9 @@ function createServiceSends() {
+@@ -2218,6 +2378,9 @@ function createServiceSends() {
  export {
    randomUUID,
    adaptHooks,
@@ -271,7 +302,7 @@ index 05c70ea..447dbba 100644
    isClaimedPort,
    originRegistry,
    sessionRegistry,
-@@ -2253,5 +2401,4 @@ export {
+@@ -2253,5 +2416,4 @@ export {
    createFrameObserver,
    createNip5dTransport,
    startRuntimeWorker
@@ -332,7 +363,7 @@ index 1e1a05f..f564ee7 100644
  /**
   * Kehto compatibility layers a shell can keep or drop per napplet.
 diff --git a/dist/index.js b/dist/index.js
-index a3a6b88..418a539 100644
+index a3a6b88..37c2d85 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -15,6 +15,7 @@ import {
@@ -369,7 +400,74 @@ index a3a6b88..418a539 100644
        resolveDTag: (windowId) => events.boundWindows().get(windowId),
        listWindowIds: () => Object.freeze(Array.from(events.boundWindows().keys())),
        // The worker holds the ACL. Deliveries are checked there, on `send` and `sendToEligibleNapplet`.
-@@ -579,12 +583,21 @@ function createWorkerTransport(hooks, options, placed) {
+@@ -509,6 +513,66 @@ function registrationFor(hooks, windowId, sourceWindow, origin) {
+     })
+   };
+ }
++function createFramePorts({ hooks, frames, failed, host, revokeNapplet, pushFocus }) {
++  function captureFlow(windowId) {
++    const binding = frames.get(windowId);
++    if (!binding?.flowGranted) return null;
++    const { registrationId } = binding.registration;
++    const isCurrent = () => !failed() && frames.get(windowId) === binding && !binding.revoking;
++    return {
++      supportsTransfer: true,
++      isCurrent,
++      isAllowed: () => binding.flowGranted,
++      onFault(flowId, close) {
++        const callbacks = binding.flowFaults ??= /* @__PURE__ */ new Map();
++        callbacks.set(flowId, close);
++        return () => callbacks.delete(flowId);
++      },
++      post(message, transfer) {
++        if (!isCurrent()) return false;
++        host.post({ t: "flow", windowId, registrationId, message }, transfer?.length ? [...transfer] : void 0);
++      }
++    };
++  }
++  function bindPort(windowId, sourceWindow, origin, port) {
++    if (failed() || !originRegistry.bindPort(windowId, port)) {
++      if (!isClaimedPort(port)) port.close();
++      revokeNapplet(windowId, failed() ? "runtime-worker-failed" : "second-hello");
++      return;
++    }
++    const registration = registrationFor(hooks, windowId, sourceWindow, origin);
++    if (!registration) return;
++    const binding = { sourceWindow, registration, bound: false, flowGranted: false };
++    frames.set(windowId, binding);
++    watchFlowPort(port, () => {
++      if (!binding.flowGranted) return;
++      binding.flowGranted = false;
++      hooks.services?.flow?.onWindowDestroyed?.(windowId);
++    });
++    host.post({ t: "bind", windowId, port, registration }, [port]);
++    pushFocus(windowId);
++  }
++  function handleMessage(event) {
++    const sourceWindow = event.source;
++    if (!sourceWindow) {
++      reportUnrouted(hooks, event, "no-source-window");
++      return;
++    }
++    const windowId = originRegistry.getWindowId(sourceWindow);
++    if (!windowId) {
++      reportUnrouted(hooks, event, "unregistered-window");
++      return;
++    }
++    const bound = Boolean(frames.has(windowId) || originRegistry.getPort(windowId));
++    const failure = rejectWindowMessage(event, bound);
++    if (failure) revokeNapplet(windowId, failure);
++    else if (hasNestedContext(sourceWindow)) {
++      closeTransferredPorts(event);
++      revokeNapplet(windowId, "nested-context");
++    } else bindPort(windowId, sourceWindow, event.origin, event.ports[0]);
++  }
++  return { handleMessage, captureFlow };
++}
+ function createWorkerTransport(hooks, options, placed) {
+   const frames = /* @__PURE__ */ new Map();
+   const observed = /* @__PURE__ */ new WeakMap();
+@@ -579,12 +643,23 @@ function createWorkerTransport(hooks, options, placed) {
      switch (message.t) {
        case "bound": {
          const binding = frames.get(message.windowId);
@@ -386,57 +484,76 @@ index a3a6b88..418a539 100644
          return;
 +      case "flow-fault": {
 +        const binding = frames.get(message.windowId);
-+        if (binding?.registration.registrationId === message.registrationId) binding.flowFaults?.get(message.flowId)?.(message.reason);
++        if (binding?.registration.registrationId === message.registrationId) {
++          binding.flowFaults?.get(message.flowId)?.(message.reason, message.pullId);
++        }
 +        return;
 +      }
        case "revoke-request":
          revokeNapplet(message.windowId, message.reason);
          return;
-@@ -603,7 +616,27 @@ function createWorkerTransport(hooks, options, placed) {
+@@ -597,49 +672,27 @@ function createWorkerTransport(hooks, options, placed) {
+       default:
+     }
+   }
++  const ports = createFramePorts({
++    hooks,
++    frames,
++    failed: () => failed,
++    revokeNapplet,
++    pushFocus,
++    host: { post: (message, transfer) => host.post(message, transfer) }
++  });
+   const host = createRuntimeWorkerHost(hooks, options, {
+     onWorkerMessage,
+     onWorkerFailed: (detail) => {
        console.warn(`[KEHTO_RUNTIME_WORKER_FAILED] ${detail}. Every napplet bound to it is revoked with reason runtime-worker-failed.`);
        failWorker();
      },
 -    boundWindows: () => new Map(Array.from(frames).filter(([, b]) => b.bound && !b.revoking).map(([id, b]) => [id, b.dTag]))
 +    boundWindows: () => new Map(Array.from(frames).filter(([, b]) => b.bound && !b.revoking).map(([id, b]) => [id, b.registration.dTag])),
-+    captureFlow(windowId) {
-+      const binding = frames.get(windowId);
-+      if (!binding?.flowGranted) return null;
-+      const { registrationId } = binding.registration;
-+      const isCurrent = () => !failed && frames.get(windowId) === binding && !binding.revoking;
-+      return {
-+        supportsTransfer: true,
-+        isCurrent,
-+        isAllowed: () => binding.flowGranted,
-+        onFault(flowId, close) {
-+          const callbacks = binding.flowFaults ??= /* @__PURE__ */ new Map();
-+          callbacks.set(flowId, close);
-+          return () => callbacks.delete(flowId);
-+        },
-+        post(message, transfer) {
-+          if (!isCurrent()) return false;
-+          host.post({ t: "flow", windowId, registrationId, message }, transfer?.length ? [...transfer] : void 0);
-+        }
-+      };
-+    }
++    captureFlow: ports.captureFlow
    }, placed);
-   function bindPort(windowId, sourceWindow, origin, port) {
-     if (failed || !originRegistry.bindPort(windowId, port)) {
-@@ -613,7 +646,13 @@ function createWorkerTransport(hooks, options, placed) {
-     }
-     const registration = registrationFor(hooks, windowId, sourceWindow, origin);
-     if (!registration) return;
+-  function bindPort(windowId, sourceWindow, origin, port) {
+-    if (failed || !originRegistry.bindPort(windowId, port)) {
+-      if (!isClaimedPort(port)) port.close();
+-      revokeNapplet(windowId, failed ? "runtime-worker-failed" : "second-hello");
+-      return;
+-    }
+-    const registration = registrationFor(hooks, windowId, sourceWindow, origin);
+-    if (!registration) return;
 -    frames.set(windowId, { sourceWindow, dTag: registration.dTag, bound: false });
-+    const binding = { sourceWindow, registration, bound: false, flowGranted: false };
-+    frames.set(windowId, binding);
-+    watchFlowPort(port, () => {
-+      if (!binding.flowGranted) return;
-+      binding.flowGranted = false;
-+      hooks.services?.flow?.onWindowDestroyed?.(windowId);
-+    });
-     host.post({ t: "bind", windowId, port, registration }, [port]);
-     pushFocus(windowId);
-   }
-@@ -728,7 +767,14 @@ function createShellBridge(hooks, options = {}) {
+-    host.post({ t: "bind", windowId, port, registration }, [port]);
+-    pushFocus(windowId);
+-  }
+-  function handleMessage(event) {
+-    const sourceWindow = event.source;
+-    if (!sourceWindow) {
+-      reportUnrouted(hooks, event, "no-source-window");
+-      return;
+-    }
+-    const windowId = originRegistry.getWindowId(sourceWindow);
+-    if (!windowId) {
+-      reportUnrouted(hooks, event, "unregistered-window");
+-      return;
+-    }
+-    const bound = Boolean(frames.has(windowId) || originRegistry.getPort(windowId));
+-    const failure = rejectWindowMessage(event, bound);
+-    if (failure) revokeNapplet(windowId, failure);
+-    else if (hasNestedContext(sourceWindow)) {
+-      closeTransferredPorts(event);
+-      revokeNapplet(windowId, "nested-context");
+-    } else bindPort(windowId, sourceWindow, event.origin, event.ports[0]);
+-  }
+   const frameObserver = createFrameObserver(observed, revokeNapplet);
+   return {
+     host,
+-    handleMessage,
++    handleMessage: ports.handleMessage,
+     revokeNapplet,
+     // Deferral lives with the filter in the worker; the setup module releases it there.
+     releaseDeferred: () => 0,
+@@ -728,7 +781,14 @@ function createShellBridge(hooks, options = {}) {
    });
    const runtime = createRuntime({
      ...runtimeHooks,
@@ -452,7 +569,7 @@ index a3a6b88..418a539 100644
    });
    function publishToEligibleNapplets(envelope, domain, capability) {
      for (const entry of runtime.sessionRegistry.getAllEntries()) {
-@@ -786,6 +832,9 @@ function denyNappletControllerAccess(frame) {
+@@ -786,6 +846,9 @@ function denyNappletControllerAccess(frame) {
    frame.setAttribute("allow", [...remaining, ...CONTROLLER_FEATURES.map((feature) => `${feature} 'none'`)].join("; "));
  }
 
@@ -462,7 +579,7 @@ index a3a6b88..418a539 100644
  // src/intent-uri.ts
  function createIntentUriNormalizer() {
    const hasOwn = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
-@@ -961,6 +1010,39 @@ function createIntentUriNormalizer() {
+@@ -961,6 +1024,39 @@ function createIntentUriNormalizer() {
  }
  var normalizeIntentUri = createIntentUriNormalizer();
 
@@ -502,17 +619,17 @@ index a3a6b88..418a539 100644
  // src/napplet-realm-lock.ts
  function renderNappletRealmLock(experimental) {
    const parts = [
-@@ -1239,7 +1321,8 @@ function scriptJson(value) {
+@@ -1239,7 +1335,8 @@ function scriptJson(value) {
  function renderNappletNamespacePrelude(options) {
    const domains = uniqueBareDomains(options.domains);
    const frameLock = renderNappletRealmLock(options.experimental);
 -  return `<script data-kehto-nip5d-injection>(${nappletNamespacePrelude.toString()})(${scriptJson(domains)}, (${createIntentUriNormalizer.toString()})(), ${frameLock}, ${scriptJson({ intentOverInc: options.compat?.intentOverInc !== false })});</script>`;
-+  const flow = domains.includes("flow") ? renderFlowInstaller() : "undefined";
-+  return `<script data-kehto-nip5d-injection>(${nappletNamespacePrelude.toString()})(${scriptJson(domains)}, (${createIntentUriNormalizer.toString()})(), ${frameLock}, ${scriptJson({ intentOverInc: options.compat?.intentOverInc !== false })}, ${flow});</script>`;
++  const flow = domains.includes("flow") ? `, ${renderFlowInstaller()}` : "";
++  return `<script data-kehto-nip5d-injection>(${nappletNamespacePrelude.toString()})(${scriptJson(domains)}, (${createIntentUriNormalizer.toString()})(), ${frameLock}, ${scriptJson({ intentOverInc: options.compat?.intentOverInc !== false })}${flow});</script>`;
  }
  function injectNappletNamespacePrelude(html, options) {
    const prelude = renderNappletNamespacePrelude(options);
-@@ -1255,7 +1338,7 @@ function injectNappletNamespacePrelude(html, options) {
+@@ -1255,7 +1352,7 @@ function injectNappletNamespacePrelude(html, options) {
    }
    return `${prelude}${html}`;
  }
@@ -521,7 +638,7 @@ index a3a6b88..418a539 100644
    const target = window;
    const allowed = new Set(domains);
    const requestTimeoutMs = 3e4;
-@@ -2824,6 +2907,7 @@ function nappletNamespacePrelude(domains, normalizeIntentUri2, frameLock, compat
+@@ -2824,6 +2921,7 @@ function nappletNamespacePrelude(domains, normalizeIntentUri2, frameLock, compat
      };
    }
    const intentDelivery = allowed.has("intent") ? makeIntentDelivery() : void 0;
@@ -529,7 +646,7 @@ index a3a6b88..418a539 100644
    const shell = allowed.has("shell") ? makeShell() : void 0;
    let gamepad;
    let inc;
-@@ -2849,13 +2933,14 @@ function nappletNamespacePrelude(domains, normalizeIntentUri2, frameLock, compat
+@@ -2849,13 +2947,14 @@ function nappletNamespacePrelude(domains, normalizeIntentUri2, frameLock, compat
    }
    let media;
    function isProtectedDomain(domain) {
@@ -545,7 +662,7 @@ index a3a6b88..418a539 100644
      if (domain === "identity") return makeProtectedIdentity();
      if (domain === "theme") return makeProtectedTheme();
      if (domain === "intent") return makeProtectedIntent();
-@@ -2903,8 +2988,164 @@ function nappletNamespacePrelude(domains, normalizeIntentUri2, frameLock, compat
+@@ -2903,8 +3002,164 @@ function nappletNamespacePrelude(domains, normalizeIntentUri2, frameLock, compat
          return {};
      }
    }
@@ -710,7 +827,7 @@ index a3a6b88..418a539 100644
        set(obj, prop, value) {
          if (typeof prop !== "string" || !allowed.has(prop)) return true;
          obj[prop] = makeDomain(prop, value);
-@@ -4265,6 +4506,7 @@ export {
+@@ -4265,6 +4520,7 @@ export {
    classifyBrowserRemoteSources,
    createBrowserApprovalUi,
    createEnforceGate,
@@ -718,7 +835,7 @@ index a3a6b88..418a539 100644
    createIdentityProxy,
    createKeysProxy,
    createMediaProxy,
-@@ -4304,4 +4546,26 @@ export {
+@@ -4304,4 +4560,26 @@ export {
    startRuntimeWorker,
    startServiceWorker
  };
