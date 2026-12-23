@@ -1,12 +1,90 @@
 # Cold studio startup
 
-The first production Rust build with concurrent requests and stripped function names became playable later than the previous studio on a cold visit. The median time to 16 streaming modules rose by 25.8 ms on Chromium, 10 ms on Firefox and 67 ms on WebKit. Opening the engine files concurrently saved about 820 ms compared with waiting for each file in sequence when we deliberately added 100 ms to each request.
+The release and [bb03060](https://github.com/sandwichfarm/wubl/commit/bb030600ec9bb167107af28068043429177a3e6d) both load from static files. On each browser we measured the complete visit to 16 playable modules, then repeated the comparison with 100 ms added to each Wasm response. The port loads the engine and mixer together. Both run locally.
 
 In each comparison the [same runner](../../../tests/bench/sweep/cold-studio.mjs) opened 42 fresh, headless browser processes on an Apple M4 Max running macOS 15.6. Each engine ran seven pairs, alternating order. A static file host served the studio at `/app/`. The runner refused requests outside that origin, disabled service workers, intercepted Wasm requests on both arms and used muted Web Audio.
 
 Values read **first / second** in milliseconds. “Context” is the first observation of the studio audio context. “16 ready” includes the simulated keystroke, 16 streaming modules and an advancing frame clock. Both start at page navigation. The request table measures elapsed time at the Playwright router on the host. Its clock starts just before navigation. Subtracting these measurements from the page clock would mix two different origins.
 
 Each duration is a median with a separate minimum and maximum. The expandable table contains every signed paired change, second minus first. Browser startup, physical output latency and repeat visits with a populated browser cache are outside this experiment. [Reproduction steps](../../../tests/bench/sweep/README.md#cold-browser-startup) use `TRIALS=7` for these results.
+
+## Release and port comparison
+
+[7023da4](https://github.com/sandwichfarm/wubl/commit/7023da45137667b2fc06129a4b33eb51a95f6f21) is first. [bb03060](https://github.com/sandwichfarm/wubl/commit/bb030600ec9bb167107af28068043429177a3e6d) is second. Changes are medians of the seven paired differences, which can differ from subtracting the two medians.
+
+| Browser | Local 16 ready | Δ ms | Delayed 16 ready | Δ ms |
+| --- | ---: | ---: | ---: | ---: |
+| Chromium | 388.8 / 389.7 | +0.6 | 374.4 / 438.9 | +62.0 |
+| Firefox | 617.0 / 645.0 | +25.0 | 628.0 / 737.0 | +107.0 |
+| WebKit | 358.0 / 385.0 | +26.0 | 358.0 / 472.0 | +114.0 |
+
+The [six signed-out visits](runs/port-idle.json.gz) requested 68 files on the reference and 71 on the port in all three browsers. The assets totaled 10,467,174 and 11,199,557 bytes respectively. Summing each file compressed independently at gzip level 9 gives 3,644,424 and 3,873,571 bytes, an increase of 229,147 bytes or 6.29%. The two Wasm files account for 225,693 of those additional bytes. The browser opened the sign-in dialog offline in all three port trials.
+
+### Local files
+
+[All 42 observations](runs/port-cold-0.jsonl.gz)
+
+| Browser | Context | Context range | 16 ready | Ready range |
+| --- | ---: | ---: | ---: | ---: |
+| Chromium 159.0.8154.6 | 291.1 / 291.1 | 281–320 / 287–301 | 388.8 / 389.7 | 373–411 / 386–406 |
+| Firefox 159.0 | 358.0 / 347.0 | 339–387 / 336–374 | 617.0 / 645.0 | 607–651 / 629–649 |
+| WebKit 27.2 | 212.0 / 253.0 | 208–224 / 249–255 | 358.0 / 385.0 | 355–376 / 384–395 |
+
+| Browser | First binding request | Last binding request | Request span | Mixer request |
+| --- | ---: | ---: | ---: | ---: |
+| Chromium 159.0.8154.6 | — / 19.5 | — / 19.5 | — / 0.0 | — / 21.0 |
+| Firefox 159.0 | — / 114.5 | — / 114.5 | — / 0.0 | — / 114.9 |
+| WebKit 27.2 | — / 110.2 | — / 110.2 | — / 0.0 | — / 110.5 |
+
+<details><summary>Each matched change in trial order, milliseconds</summary>
+
+| Browser | Δ Context | Δ 16 ready |
+| --- | ---: | ---: |
+| Chromium 159.0.8154.6 | −32.6 · +9.5 · +3.8 · +6.7 · +0.1 · +10.3 · −2.4 | −21.8 · −3.0 · +1.8 · +18.5 · −0.3 · +33.2 · +0.6 |
+| Firefox 159.0 | +8 · −16 · −11 · −40 · −7 · −3 · −15 | −4 · −13 · +32 · −1 · +29 · +37 · +25 |
+| WebKit 27.2 | +29 · +40 · +43 · +38 · +42 · +38 · +47 | +22 · +26 · +36 · +28 · +9 · +24 · +38 |
+
+</details>
+
+### With a 100 ms delay per Wasm response
+
+[All 42 observations](runs/port-cold-100.jsonl.gz)
+
+| Browser | Context | Context range | 16 ready | Ready range |
+| --- | ---: | ---: | ---: | ---: |
+| Chromium 159.0.8154.6 | 286.3 / 335.0 | 284–296 / 332–338 | 374.4 / 438.9 | 372–390 / 436–440 |
+| Firefox 159.0 | 356.0 / 441.0 | 352–364 / 365–447 | 628.0 / 737.0 | 600–649 / 635–749 |
+| WebKit 27.2 | 211.0 / 342.0 | 210–213 / 341–346 | 358.0 / 472.0 | 342–377 / 471–475 |
+
+| Browser | First binding request | Last binding request | Request span | Mixer request |
+| --- | ---: | ---: | ---: | ---: |
+| Chromium 159.0.8154.6 | — / 20.2 | — / 20.2 | — / 0.0 | — / 20.2 |
+| Firefox 159.0 | — / 113.2 | — / 113.2 | — / 0.0 | — / 113.3 |
+| WebKit 27.2 | — / 110.7 | — / 110.7 | — / 0.0 | — / 110.8 |
+
+<details><summary>Each matched change in trial order, milliseconds</summary>
+
+| Browser | Δ Context | Δ 16 ready |
+| --- | ---: | ---: |
+| Chromium 159.0.8154.6 | +42.2 · +47.5 · +54.6 · +49.3 · +46.1 · +50.7 · +49.9 | +47.5 · +54.0 · +64.8 · +62.0 · +64.9 · +63.5 · +52.6 |
+| Firefox 159.0 | +86 · +87 · +4 · +75 · +94 · +76 · +91 | +100 · +126 · +7 · +122 · +132 · +107 · +101 |
+| WebKit 27.2 | +132 · +131 · +130 · +131 · +131 · +131 · +135 | +118 · +130 · +104 · +114 · +95 · +113 · +132 |
+
+</details>
+
+## Requesting the files during head parsing
+
+The [84 visits with asynchronous module startup](#release-and-port-comparison) exposed a delay before the first Wasm request. In Firefox and WebKit the browser first asked for the bindings roughly 110 ms after the runner started navigation. The delay varied with the browser and the server. We compared three changes on local copies of [bb03060](https://github.com/sandwichfarm/wubl/commit/bb030600ec9bb167107af28068043429177a3e6d). They used the same Rust bytes. Each browser still had to initialize audio, stream all 16 devices and advance the output clock.
+
+A preload hint for the engine caused WebKit to request that file twice. Inserting two preload links from a script caused WebKit to request both files twice. The third experiment used the browser’s own fetch promises in the head and consumed them in the module. Each engine then requested each file once. We ran seven more fresh pairs per browser and condition with this method.
+
+| Browser | Local change to 16 ready | Faster pairs | Change with 100 ms delay per Wasm response | Faster pairs | First engine request, delayed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Chromium | −0.2 ms | 5/7 | −2.3 ms | 4/7 | −9.7 ms |
+| Firefox | +7 ms | 3/7 | −90 ms | 5/7 | −19.8 ms |
+| WebKit | −3 ms | 5/7 | −90 ms | 7/7 | −96.9 ms |
+
+The figures are median paired differences. Request times and readiness times have different clocks. The [102 measurements](runs/head-trials.jsonl.gz) retain the 18 exploratory visits and the 84 repeated comparisons. The host received the same number of requests in every repeated pair. The delayed test isolates the effect of Wasm delivery. Real delivery times depend on the network.
 
 ## Starting the mixer with the linked engine
 
@@ -32,7 +110,9 @@ The [selected module](../../../apps/studio/src/audio/prepare-wasm.ts) starts aft
 
 The [306 observations](runs/startup-trials.jsonl.gz) include 54 exploratory runs and 252 balanced runs. The `together` and `paired` prototypes grouped preparation with engine initialization and failed during construction in all six attempts. We kept those failures in the file. The three balanced comparisons above are `independent`, `async-fetch` and `early`. The chosen placement left the median request count unchanged in every browser and condition.
 
-## Reference and Rust studio
+## First comparison with separate Rust modules
+
+The first production Rust build with concurrent requests and stripped function names became playable later than the previous studio on a cold visit. The median time to 16 streaming modules rose by 25.8 ms on Chromium, 10 ms on Firefox and 67 ms on WebKit. Opening the engine files concurrently saved about 820 ms compared with waiting for each file in sequence when we deliberately added 100 ms to each request.
 
 The first column in each pair is [7023da4](https://github.com/sandwichfarm/wubl/commit/7023da45137667b2fc06129a4b33eb51a95f6f21). The second is [a156c42](https://github.com/sandwichfarm/wubl/commit/a156c42). Neither arm has any injected delay. The nine startup bindings take 309,894 bytes at gzip level 9 and the separate mixer takes another 19,582 bytes. The community bindings can start later. The signed publication reader stayed unloaded throughout this test. [42 raw observations](runs/cold.jsonl.gz).
 

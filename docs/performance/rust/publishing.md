@@ -4,6 +4,26 @@ The [social benchmark](../../../tests/bench/social/bench.mjs) adds a two-minute 
 
 The default Publish dialog includes a rendered mix. Offline rendering intentionally stops transport. In the first diagnostic, the long task overlapped local signing but every rise in the starvation counter came with transport stopped. Those readings cannot establish how much music a listener missed. We retained the runs and separated the two cases. [The mix and stems journey](../../../tests/e2e/publish-audio.mjs) still exercises the default path. The playback benchmark deselects the mix and rejects a run if an animation frame or a measurement boundary sees stopped audio, stopped transport or an export in progress.
 
+## Release and port comparison
+
+We compared [7023da4](https://github.com/sandwichfarm/wubl/commit/7023da45137667b2fc06129a4b33eb51a95f6f21) / [bb03060](https://github.com/sandwichfarm/wubl/commit/bb030600ec9bb167107af28068043429177a3e6d) in three alternating pairs, starting with the same 16 modules on eight tracks. Each run used 24 local relays, 300 follows with 300 contacts each, 1,200 catalog items and 3,904 events. Only the local test relay and file servers participated. The browser captured no performance profile during playback.
+
+The maximum loss is the largest increase in the worst track’s missing 128-frame blocks, converted to milliseconds and rounded. All other columns show medians. A long task counts at 50 ms. Blocked time sums the portion above that threshold. The socket counter covers page code and excludes workers. Discover tabs hold the view open for 20 or 25 seconds to observe continuing activity. First row gives the elapsed time until results appeared, sampled every 100 ms.
+
+| Playback at 40 ms | Time s | First row s | Max lost ms | Longest task ms | Blocked ms | Page sockets |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Nothing (control) | 15.00 / 15.00 | — | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Sign in | 0.71 / 0.71 | — | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Discover: follows | 20.03 / 20.03 | 0.1 / 0.1 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Discover: their follows | 25.00 / 25.00 | 0.1 / 0.1 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Discover: global | 25.00 / 25.00 | 0.3 / 0.3 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Discover: browse rows | 6.09 / 6.08 | — | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Discover: filter by kind | 5.16 / 5.16 | — | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+| Publish the song | 7.17 / 7.31 | — | 43 / 11 | 58 / 0 | 8 / 0 | 0 / 0 |
+| Open a shared sample | 5.25 / 5.25 | — | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
+
+All six retained playback controls lost zero milliseconds. No session needed a repeat. [All 54 retained steps and attempts](runs/community.json.gz) include elapsed times, notices and controls.
+
 ## Making time for audio
 
 A local signer can finish the entire approved batch through an uninterrupted chain of promises. A timer with zero delay split that work into shorter tasks, but it could run the next signature before the guest modules returned their effects and the mixer received the next block. In one trace, the gap between blocks on track index 2 reached 85.6 ms. One block reached the output 26.7 ms after its target frame. The browser reported no task over 50 ms.
