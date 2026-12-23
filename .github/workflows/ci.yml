@@ -146,7 +146,8 @@ jobs:
   journeys:
     needs: test
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # Keep time for installing browsers and uploading the log if the step times out.
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -174,6 +175,7 @@ jobs:
           ./nak --version
           echo "$PWD" >> "$GITHUB_PATH"
       - name: Browser journeys with local fixtures
+        timeout-minutes: 60
         shell: bash
         run: |
           mkdir -p test-results/e2e
@@ -194,7 +196,7 @@ jobs:
   coverage:
     needs: test
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 135
     strategy:
       fail-fast: false
       matrix:
@@ -224,6 +226,7 @@ jobs:
         run: *browser-audio
       - name: Measure Studio, modules, workers and CLI tools
         if: matrix.scope == 'application'
+        timeout-minutes: 120
         run: |
           pnpm exec playwright install --with-deps chromium firefox
           pnpm build:native
@@ -236,6 +239,7 @@ jobs:
           cargo install cargo-llvm-cov --version 0.9.1 --locked
       - name: Check production scope and require full native and Wasm line coverage
         if: matrix.scope == 'rust'
+        timeout-minutes: 120
         run: |
           cargo +nightly-2026-12-18 test --manifest-path tests/coverage/rust-runtime/Cargo.toml --locked --bin scopes
           pnpm coverage:rust --require-full --base=HEAD^1
