@@ -18,6 +18,8 @@ const [base, out, desktop] = process.argv.slice(2).map(p => resolve(p));
 if (!base || !out) throw Error('Usage: node build.mjs <built reference root> <new directory> [reference bundle]');
 const studio = join(base, 'apps/studio');
 const generated = join(out, 'generated');
+const timing = process.env.ROUTER_TIMING === '1';
+const alternate = process.env.ROUTER_ALTERNATE;
 const target = process.env.CARGO_TARGET_DIR ?? join(out, 'target');
 const source = artifacts(join(studio, 'dist'), desktop);
 if (!source.buildHash || (desktop && (!source.helperHash || source.nativeBuildHash !== source.buildHash))) {
@@ -55,21 +57,22 @@ function buildRust() {
   cargo('build', '--locked', '--release', '--lib', '--target', 'wasm32-unknown-unknown');
   const input = join(target, 'wasm32-unknown-unknown/release/router_trial.wasm');
   execFileSync('wasm-bindgen', ['--target', 'web', '--out-dir', generated, '--out-name', 'router', input]);
-  if (desktop) cargo('build', '--locked', '--release', '--bin', 'router-trial');
+  if (desktop && !timing) cargo('build', '--locked', '--release', '--bin', 'router-trial');
   return dependency.source;
 }
 
 function factory(arm) {
-  const provider = arm === 'wasm'
-    ? "import init, { WebRouter as Router } from './router.js'; await init();"
-    : "import { NativeRouter as Router } from './native.mjs';";
+  const module = arm === 'direct' ? 'alternate' : 'router';
+  const provider = arm === 'native' ? "import { NativeRouter as Router } from './native.mjs';"
+    : `import init, { WebRouter as Router } from './${module}.js'; await init();`;
   const entry = join(generated, arm + '-factory.mjs');
   writeFileSync(entry, [
     provider,
     "import { createRouter } from './adapter.mjs';",
     "import { prepareIncMessage as prepare } from './inc.mjs';",
-    'export function trial(hooks, registry, authorize) {',
-    '  const instance = createRouter({ Router, hooks, registry, authorize, prepare });',
+    'export function trial(hooks, registry, authorize, timePreparation) {',
+    '  const instance = createRouter({ Router, hooks, registry, authorize, prepare: ' +
+      (timing ? 'timePreparation(prepare)' : 'prepare') + ' });',
     '  globalThis.__routerPlacement = ' + JSON.stringify(arm) + ';',
     '  return instance;',
     '}',
@@ -79,15 +82,20 @@ function factory(arm) {
 
 async function buildArm(arm) {
   const { build } = await import(pathToFileURL(createRequire(join(studio, 'package.json')).resolve('vite')));
-  const entry = factory(arm);
+  const handler = arm === 'web' ? 'createIncRuntime' : 'trial';
+  const inject = timing ? 'meter(' + handler + ')' : handler;
+  const imports = [
+    arm !== 'web' && 'import { trial } from ' + JSON.stringify(factory(arm)) + ';',
+    timing && 'import { meter } from ' + JSON.stringify(join(here, 'meter.mjs').replaceAll('\\', '/')) + ';',
+  ].filter(Boolean);
   let patched = 0;
   const plugin = {
     name: 'kehto-trial', enforce: 'pre',
     transform(code, id) {
       if (!id.replaceAll('\\', '/').endsWith('/@kehto/runtime/dist/index.js')) return;
-      const body = replaceOnce(code, runtime, 'incRuntime = createIncRuntime(', 'incRuntime = trial(');
+      const body = replaceOnce(code, runtime, 'incRuntime = createIncRuntime(', 'incRuntime = ' + inject + '(');
       patched++;
-      return 'import { trial } from ' + JSON.stringify(entry) + ';\n' + body;
+      return [...imports, body].join('\n');
     },
   };
   const dist = join(out, arm, 'studio');
@@ -140,5 +148,10 @@ referenceFactory();
 for (const file of ['adapter.mjs', 'native.mjs']) copyFileSync(join(here, file), join(generated, file));
 const kehto = buildRust();
 const wasm = await buildArm('wasm');
-const native = desktop ? await buildArm('native') : undefined;
-writeFileSync(join(out, 'artifacts.json'), JSON.stringify({ kehto, source, wasm, native }, null, 2));
+const native = desktop && !timing ? await buildArm('native') : undefined;
+const web = timing ? await buildArm('web') : undefined;
+if (alternate) {
+  for (const file of ['alternate.js', 'alternate_bg.wasm']) copyFileSync(join(alternate, file), join(generated, file));
+}
+const direct = alternate ? await buildArm('direct') : undefined;
+writeFileSync(join(out, 'artifacts.json'), JSON.stringify({ kehto, source, wasm, native, web, direct }, null, 2));

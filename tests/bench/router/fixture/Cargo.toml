@@ -9,6 +9,10 @@ publish = false
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[[example]]
+name = "handoff"
+crate-type = ["cdylib"]
+
 [dependencies]
 kehto-runtime = { git = "https://github.com/kehto/rust", rev = "557b2cba4b7070f7dfce0dce4c9f0d1a61a12b7e" }
 serde_json = "1"

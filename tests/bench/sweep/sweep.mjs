@@ -154,6 +154,7 @@ async function measure(page, pid, lock, secs, output) {
     const s = window.__wubl, st = s.studio;
     window.__clockProof.mark('steady');
     window.__wublNativeTiming?.steady();
+    window.__wublRouterMeter?.begin();
     const x0 = st.xruns, lost0 = st.lostBlocks, f0 = st.audibleFrame, t0 = performance.now();
     const native0 = st.audio?.diagnostics && {...st.audio.diagnostics};
     const startupCounts = (start,native,route) => ({
@@ -193,6 +194,7 @@ async function measure(page, pid, lock, secs, output) {
     }
     cancelAnimationFrame(raf);
     const elapsed = performance.now() - t0;
+    const routerTiming = window.__wublRouterMeter?.finish();
     window.__clockProof.mark('drain');
     window.__wublNativeTiming?.drain();
     window.__wublProbe.pause();
@@ -204,7 +206,7 @@ async function measure(page, pid, lock, secs, output) {
     const nativeEnd = st.audio?.diagnostics;
     const native = native0 && nativeEnd ? { callbacks: nativeEnd.callbacks - native0.callbacks, late: nativeEnd.late - native0.late,
       lost: nativeEnd.lost - native0.lost, dropped: nativeEnd.dropped - native0.dropped, buffer: nativeEnd.buffer } : null;
-    return { elapsed, native, startup, startupXruns: startup.xruns,
+    return { elapsed, native, startup, startupXruns: startup.xruns, routerTiming,
       schedulerSkipped: skip0 === undefined ? null : st.skippedBlocks - skip0, audioSec: (st.audibleFrame - f0) / 48000, xruns: st.xruns - x0, badSeconds: bad.size,
       uiDelay: stats(uiDelay), rafGaps: stats(rafGaps), displayFps: [...fps], frames, heapBytes: stats(heap),
       adaptiveQuality: st.performanceReport?.adaptiveQuality ?? false, reduced, liveLatencyMs: st.liveLatencyMs,
@@ -249,6 +251,7 @@ async function measure(page, pid, lock, secs, output) {
   await page.evaluate(() => window.__wubl.togglePlay());
   await page.waitForTimeout(500);
   r.cpu = cpuDelta(a, b);
+  if (r.routerTiming) r.experiment = { ...experiment, PROFILE: '1' };
   r.rssMiB = b.rss;
   if (pendingProfile) r.profile = await pendingProfile;
   return r;
