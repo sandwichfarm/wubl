@@ -13,6 +13,7 @@ import { createConnection } from 'node:net';
 import { existsSync, mkdirSync, copyFileSync, lstatSync, readFileSync, writeFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { processSamples, removalCheck, running } from '../boot-report.mjs';
 import { playback } from '../playback.mjs';
 
 const { values: opt } = parseArgs({ options: {
@@ -206,7 +207,7 @@ try {
     : await until('system up and in memory', r => r.toram && r.medium === 'tmpfs' && r.pipewire);
   result.checks.toram = system.toram;
   result.checks.medium = system.medium;
-  const up = await until('wubl running', r => r.studio && r.engine && r.cage, 2000).catch(async e => {
+  const up = await until('wubl running', running, 2000).catch(async e => {
     await screenshot('wubl-not-running'); throw e;
   });
   result.checks.sink = up.sink;
@@ -214,10 +215,11 @@ try {
   result.studio = await screenshot('studio');
 
   if (!drive && !opt['keep-stick']) {
+    result.checks.before_removal = reports().at(-1);
+    const removed = removalCheck(result.checks.before_removal);
     await qmp('device_del', { id: 'stickdev' });
     log('pulled the stick out');
-    const gone = await until('stick gone, wubl still running', r => r.usb === '' && r.studio && r.engine, 2000);
-    result.checks.after_removal = gone;
+    result.checks.after_removal = await until('stick gone, wubl still running', removed, 2000);
     await sleep(3000);
     result.unplugged = await screenshot('studio-stick-removed');
   }
@@ -230,6 +232,7 @@ try {
   result.playing = await screenshot('studio-playing');
   await keys('spc');
   result.checks.sound = playback(readFileSync(wavPath), before);
+  result.checks.processes = processSamples(reports());
   // Under TCG the modules cannot render in real time (they report STARVED), so silence there says
   // nothing about the audio path; with KVM it is a failure.
   if (result.checks.sound.peak_dbfs == null) {

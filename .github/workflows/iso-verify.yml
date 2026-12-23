@@ -40,6 +40,7 @@ jobs:
           for f in iso/rootfs/usr/lib/wubl/screen.sh iso/rootfs/usr/lib/live/boot/9995-wubl.sh iso/rootfs/etc/initramfs-tools/scripts/init-top/wubl iso/rootfs/usr/lib/wubl/automount; do sh -n "$f"; done
           node --test --experimental-test-coverage \
             --test-coverage-include=iso/check-bundle.mjs --test-coverage-include=iso/playback.mjs \
+            --test-coverage-include=iso/boot-report.mjs \
             --test-coverage-include=apps/desktop/asset-digest.mjs \
             --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 iso/test/*.test.mjs
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
@@ -72,7 +73,8 @@ jobs:
           sha256sum -c "$image.sha256"
           sha=$(cut -d' ' -f1 "$image.sha256")
           jq --arg recipe "$GITHUB_SHA" --arg name "$image" --arg sha256 "$sha" \
-            '{recipe:$recipe,image:$name,sha256:$sha256,linux:.}' linux.json > provenance.json
+            --argjson bytes "$(stat -c %s "$image")" \
+            '{recipe:$recipe,image:$name,bytes:$bytes,sha256:$sha256,linux:.}' linux.json > provenance.json
           cat provenance.json
           echo "name=$image" >> "$GITHUB_OUTPUT"
           echo "sha256=$sha" >> "$GITHUB_OUTPUT"

@@ -50,7 +50,11 @@ Space. The BIOS job also boots twice directly from the stick with a disposable e
 disk. It checks that the studio reopens IndexedDB on the same local port after shutdown.
 
 The `live-image-<commit>` artifact includes `provenance.json` with the image and Linux package
-hashes. Each `iso-boot-<firmware>-<commit>` artifact contains the report, screenshots, logs and
+hashes. The top-level `bytes` counts the ISO. Each `iso-boot-<firmware>-<commit>` artifact includes
+the last report with the stick attached and a newer report showing it gone while the studio,
+engine, Cage and PipeWire still run from RAM. In `result.json`, `checks.processes` records the first
+sample with all four running and peak whole-guest memory through playback. Uptime is measured
+since kernel boot. The UI can take longer to paint. The artifact includes screenshots, logs and
 recorded WAV. For a local software-emulated boot, pass `--offline --accel tcg` to `test/boot.mjs`.
 TCG can be too slow to render audio in real time, so that run cannot certify sound.
 
