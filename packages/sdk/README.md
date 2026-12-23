@@ -15,6 +15,13 @@ A wubl flow uses format `wubl.device`, 48,000 ticks per second and capacity 256.
 `incOnChannelOpened`. Both accept only host-opened device flows. Existing
 published HTML can stay as it is.
 
+The adapter accepts deferred replies until the host deadline. An older
+block only identifies its start and length. When two deferred requests have
+the same interval, replies are matched in request order. If a cancelled
+request never replies, the first deferred answer for that interval can be
+discarded to avoid replaying stale audio. A synchronous answer always belongs
+to its current render call. Direct FLOW devices identify each request by ID.
+
 When rebuilding, use `onFlow`, handle controls with `onSignal` and reply to
 each `onPull` with its exact ID. A reply received after cancellation cannot
 complete another pull. The old peer and topic operations `incOpenChannel`,

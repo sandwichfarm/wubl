@@ -1,13 +1,14 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { deviceFlow } from '../../../tests/fixtures/device-flow.ts';
 import { legacyDeviceApi, type ChannelHandle, type FlowValue } from '../src/index.ts';
+import { legacyChannel } from '../src/legacy.ts';
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
-function initial() {
+function initial(diagnostics = true) {
   const { api, connect } = deviceFlow<FlowValue>();
   const onLegacyHello = vi.fn(), onViolation = vi.fn();
-  const legacy = legacyDeviceApi(api, { onLegacyHello, onViolation });
+  const legacy = legacyDeviceApi(api, { onLegacyHello, onViolation: diagnostics ? onViolation : undefined });
   expect(api.onOpened).not.toHaveBeenCalled();
   let channel!: ChannelHandle;
   const subscription = legacy.channel.onOpened((handle) => { channel = handle; });
@@ -17,6 +18,14 @@ function initial() {
 
 const payload = { type: 'render', t0: 12, frames: 2, events: [] };
 const pull = { id: 'one', start: 12, length: 2, payload };
+
+function request(id: string, start: number, length = 2) {
+  return { id, start, length, payload: { type: 'render', t0: start, frames: length } };
+}
+
+function blockFor({ start, length }: { start: number; length: number }, sample = 0.25) {
+  return { type: 'block', t0: start, frames: length, pcm: new Float32Array(length * 2).fill(sample) };
+}
 
 it('uses only the host-opened flow for a previous SDK, annotates its hello and snapshots borrowed f32', () => {
   const { channel, handle, replies, onLegacyHello, onViolation, send, pull: render } = initial();
@@ -48,7 +57,7 @@ it('uses only the host-opened flow for a previous SDK, annotates its hello and s
   expect(onViolation).not.toHaveBeenCalled();
 });
 
-it('binds only the synchronous answer for each pull, including on repeated intervals and historical i16b64', () => {
+it('binds synchronous answers to the current callback, including on repeated intervals and historical i16b64', () => {
   const { channel, handle, onViolation, pull: render } = initial();
   const block = { type: 'block', t0: 12, frames: 2, pcm: 'AAAAAAAAAAA=' };
   channel.emit(block);
@@ -67,14 +76,14 @@ it('binds only the synchronous answer for each pull, including on repeated inter
   expect(onViolation).toHaveBeenCalledTimes(8);
 });
 
-it('declines malformed intervals, fails silent devices and drops cancelled or closed work', () => {
+it('declines malformed intervals without imposing a callback deadline and drops cancelled or closed work', () => {
   const { channel, handle, cancel, pull: render, onViolation } = initial();
   const listener = vi.fn();
   const events = channel.on(listener);
-  render({ ...pull, start: 13 });
+  render({ ...pull, id: 'mismatch', start: 13 });
   expect(listener).not.toHaveBeenCalled();
   render(pull);
-  expect(handle.fail.mock.calls).toEqual([['one', 'Invalid render interval'], ['one', 'Device returned no block']]);
+  expect(handle.fail.mock.calls).toEqual([['mismatch', 'Invalid render interval']]);
   events.close();
   channel.on(() => {
     cancel('cancelled');
@@ -82,9 +91,9 @@ it('declines malformed intervals, fails silent devices and drops cancelled or cl
   });
   render({ ...pull, id: 'cancelled' });
   expect(listener).toHaveBeenCalledOnce();
-  expect(onViolation).toHaveBeenCalledOnce();
+  expect(onViolation).not.toHaveBeenCalled();
   expect(handle.reply).not.toHaveBeenCalled();
-  expect(handle.fail).toHaveBeenCalledTimes(2);
+  expect(handle.fail).toHaveBeenCalledOnce();
   const closed = vi.fn(), removed = vi.fn();
   channel.onClosed(removed).close();
   channel.onClosed(closed);
@@ -119,8 +128,187 @@ it('reports actual accepted hellos only and keeps independent signals outside th
     channel.emit({ type: 'block', t0: 12, frames: 2, pcm: new Float32Array(4) });
   });
   render(pull);
-  expect(handle.fail).toHaveBeenCalledOnce();
+  expect(handle.fail).not.toHaveBeenCalled();
+  channel.emit(blockFor(pull));
+  expect(handle.reply).toHaveBeenCalledTimes(2);
+  expect(replies[1]).toEqual(blockFor(pull));
   channel.close();
   channel.on(vi.fn()).close();
   expect(handle.onPull).toHaveBeenCalledOnce();
+});
+
+it('accepts a microtask reply, cloning reusable samples when the guest emits the block', async () => {
+  const { channel, handle, replies, pull: render } = initial(false);
+  const block = blockFor(pull);
+  channel.on(() => queueMicrotask(() => {
+    channel.emit(block);
+    block.pcm.fill(-1);
+  }));
+  render(pull);
+  expect(handle.fail).not.toHaveBeenCalled();
+  expect(replies).toEqual([]);
+  await Promise.resolve();
+  expect(handle.reply).toHaveBeenCalledExactlyOnceWith('one', block);
+  expect(replies).toEqual([blockFor(pull)]);
+  expect(block.pcm.byteLength).toBe(16);
+});
+
+it('matches deferred blocks by both start and length while controls continue to flow', () => {
+  const { channel, handle, send, replies, pull: render } = initial(false);
+  const requests = [request('first', 0), request('long', 0, 4), request('next', 4)];
+  channel.on(({ payload }) => {
+    if ((payload as { type: string }).type === 'state.get') channel.emit({ type: 'state', id: 'read', state: 42 });
+  });
+  requests.forEach(render);
+  send({ type: 'state.get', id: 'read' });
+  channel.emit({ type: 'param', id: 'mix', value: 0.5 });
+  for (const index of [2, 0, 1]) channel.emit(blockFor(requests[index]!));
+  expect(replies.slice(0, 2)).toEqual([
+    { type: 'state', id: 'read', state: 42 }, { type: 'param', id: 'mix', value: 0.5 },
+  ]);
+  expect(handle.reply.mock.calls.map(([id]) => id)).toEqual(['next', 'first', 'long']);
+  expect(handle.fail).not.toHaveBeenCalled();
+});
+
+it('reserves an immediate repeat for its own callback and matches deferred repeats in request order', () => {
+  const { channel, handle, onViolation, pull: render } = initial();
+  const defer = channel.on(vi.fn());
+  render(pull);
+  render({ ...pull, id: 'same' });
+  defer.close();
+  channel.on(() => {
+    channel.emit(blockFor(pull, 0.5));
+    channel.emit(blockFor(pull, -1));
+  });
+  render({ ...pull, id: 'immediate' });
+  expect(onViolation).toHaveBeenCalledOnce();
+  channel.emit(blockFor(pull, 0.25));
+  channel.emit(blockFor(pull, 0.75));
+  expect(handle.reply.mock.calls).toEqual([
+    ['immediate', blockFor(pull, 0.5)], ['one', blockFor(pull, 0.25)], ['same', blockFor(pull, 0.75)],
+  ]);
+});
+
+it('keeps cancelled and expired answers away from live repeats, including across a seek', () => {
+  const { channel, handle, cancel, pull: render } = initial(false);
+  const sub = channel.on(vi.fn());
+  render(pull);
+  render({ ...pull, id: 'expired' });
+  handle.onCancel.mock.calls[0]![0]({ pullId: 'one', reason: 'cancelled' });
+  cancel('expired');
+  render({ ...pull, id: 'deferred' });
+  sub.close();
+  channel.on(() => channel.emit(blockFor(pull, 1)));
+  render({ ...pull, id: 'immediate' });
+  channel.emit(blockFor(pull, -0.5));
+  channel.emit(blockFor(pull, -1));
+  channel.emit(blockFor(pull, 0.75));
+  expect(handle.reply.mock.calls).toEqual([['immediate', blockFor(pull, 1)], ['deferred', blockFor(pull, 0.75)]]);
+  expect(handle.signal).not.toHaveBeenCalled();
+  expect(handle.fail).not.toHaveBeenCalled();
+});
+
+it('retires a cancelled callback before a queued answer can reach its replacement', async () => {
+  const { handle, cancel, pull: render } = deviceFlow<FlowValue>().connect('old');
+  const channel = legacyChannel(handle);
+  const old = channel.on(() => {
+    queueMicrotask(() => channel.emit(blockFor(pull, -1)));
+    cancel('one');
+  });
+  render(pull);
+  old.close();
+  channel.on(() => queueMicrotask(() => channel.emit(blockFor(pull, 1))));
+  render({ ...pull, id: 'replacement' });
+  await Promise.resolve();
+  expect(handle.reply).toHaveBeenCalledExactlyOnceWith('replacement', blockFor(pull, 1));
+  expect(handle.signal).not.toHaveBeenCalled();
+  expect(handle.fail).not.toHaveBeenCalled();
+});
+
+it('drops pending work on revocation, including during delivery', () => {
+  const { channel, handle, disconnect, pull: render } = initial(false);
+  const pending = channel.on(vi.fn());
+  render(pull);
+  pending.close();
+  channel.on(() => disconnect());
+  const next = request('later', 14);
+  render(next);
+  channel.emit(blockFor(pull));
+  channel.emit(blockFor(next));
+  expect(handle.reply).not.toHaveBeenCalled();
+  expect(handle.signal).not.toHaveBeenCalled();
+  expect(handle.fail).not.toHaveBeenCalled();
+});
+
+it('reports actual duplicate and forged blocks as faults when there is no conformance hook', async () => {
+  const { channel, handle, pull: render } = initial(false);
+  const block = blockFor(pull);
+  channel.on(() => {
+    channel.emit({ ...block, frames: 1 });
+    channel.emit(block);
+    channel.emit(block);
+  });
+  render(pull);
+  await Promise.resolve();
+  channel.emit(block);
+  expect(handle.reply).toHaveBeenCalledExactlyOnceWith('one', block);
+  expect(handle.signal.mock.calls).toEqual(Array(3).fill([{ type: 'fault', message: 'Unexpected or duplicate block' }]));
+});
+
+it('keeps malformed intervals and PCM from consuming a pending id', () => {
+  const { channel, handle, onViolation, pull: render } = initial();
+  channel.on(vi.fn());
+  render(pull);
+  const block = blockFor(pull);
+  for (const t0 of [-1, 0.5, '12', NaN]) channel.emit({ ...block, t0 });
+  for (const pcm of [null, new Float32Array(2), Uint8Array.of(1), 'invalid', 'AA==']) channel.emit({ ...block, pcm });
+  expect(onViolation).toHaveBeenCalledTimes(9);
+  expect(handle.signal).not.toHaveBeenCalled();
+  expect(handle.reply).not.toHaveBeenCalled();
+  channel.emit(block);
+  expect(handle.reply).toHaveBeenCalledExactlyOnceWith('one', block);
+});
+
+it('propagates a handler exception and fails exactly the unanswered pull', () => {
+  const { channel, handle, pull: render } = initial();
+  const bad = channel.on(() => { throw Error('device exception'); });
+  expect(() => render(pull)).toThrow('device exception');
+  bad.close();
+  channel.on(() => {
+    channel.emit(blockFor(pull));
+    throw Error('after handoff');
+  });
+  expect(() => render({ ...pull, id: 'next' })).toThrow('after handoff');
+  expect(handle.fail).toHaveBeenCalledExactlyOnceWith('one', 'Device render handler threw');
+  expect(handle.reply).toHaveBeenCalledExactlyOnceWith('next', blockFor(pull));
+});
+
+it('allows a retry after the binding refunds a refused or uncloneable deferred answer', () => {
+  const { channel, handle, replies, pull: render } = initial();
+  channel.on(vi.fn());
+  render(pull);
+  handle.reply.mockReturnValueOnce(false).mockImplementationOnce(() => { throw new DOMException('uncloneable', 'DataCloneError'); });
+  channel.emit(blockFor(pull));
+  expect(() => channel.emit(blockFor(pull))).toThrow('uncloneable');
+  channel.emit(blockFor(pull));
+  expect(handle.reply.mock.calls.map(([id]) => id)).toEqual(['one', 'one', 'one']);
+  expect(replies).toEqual([blockFor(pull)]);
+  expect(handle.fail).not.toHaveBeenCalled();
+});
+
+it('bounds unanswered renders and cancelled clocks by host capacity and reuses retired slots', () => {
+  const { channel, handle, cancel, pull: render } = initial(false);
+  const listener = vi.fn();
+  channel.on(listener);
+  for (let i = 0; i < handle.capacity; i++) render(request(String(i), i * 2));
+  const next = request('again', handle.capacity * 2);
+  render({ ...next, id: 'over' });
+  expect(handle.fail).toHaveBeenCalledExactlyOnceWith('over', 'Device render capacity exceeded');
+  expect(listener).toHaveBeenCalledTimes(handle.capacity);
+  cancel('1');
+  render(next);
+  channel.emit(blockFor(next));
+  channel.emit(blockFor(request('first', 0)));
+  expect(handle.reply.mock.calls.map(([id]) => id)).toEqual(['again', '0']);
+  expect(handle.signal).not.toHaveBeenCalled();
 });

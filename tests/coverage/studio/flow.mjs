@@ -17,6 +17,60 @@ async function start(page, kind) {
   }, kind);
 }
 
+function fixture(html) {
+  const hash = createHash('sha256').update(html).digest('hex');
+  return { html, hash, address: 'sha256:' + hash, title: 'SWAP16 bench' };
+}
+
+// Twice at the same clock interval, with different stereo input. An old
+// result cannot stand in for the one requested after resetting the effect.
+async function checkPcm(page, source) {
+  const driver = await page.evaluateHandle(src => window.__wubl.studio.benchDriver(src), source);
+  try {
+    const blocks = await driver.evaluate(async effect => {
+      const results = [];
+      for (const sign of [1, -1]) {
+        await effect.reset();
+        const input = Float32Array.from({ length: 1024 }, (_, i) => sign * (i + 1) / 32767);
+        const { pcm } = await effect.render(0, 512, [], input);
+        results.push(Array.from(pcm));
+      }
+      return results;
+    });
+    for (const [n, samples] of blocks.entries()) {
+      // SWAP16 moves left to right and inverts right on the way to left.
+      const sign = n === 0 ? 1 : -1;
+      const expected = Float32Array.from({ length: 1024 }, (_, i) => sign * (i % 2 ? i : -i - 2) / 32767);
+      assert.deepEqual(samples, Array.from(expected));
+    }
+    const instance = await page.locator('iframe[title="SWAP16 bench"]').getAttribute('data-instance');
+    const counters = await verifyGuest(page, instance, 'legacy');
+    assert.deepEqual([counters.pulls, counters.results], [2, 2]);
+  } finally {
+    await driver.evaluate(effect => effect.close());
+    await driver.dispose();
+  }
+}
+
+async function checkReplies(page) {
+  // Change only the timing or multiplicity of the reply in separate fixtures.
+  const reply = /channel\.emit\(\{ type: 'block'.*\}\);/;
+  assert.match(swap16, reply);
+  const delayed = fixture(swap16.replace(reply, 'queueMicrotask(() => { $& });'));
+  const duplicate = fixture(swap16.replace(reply, '$& $&'));
+  await checkPcm(page, fixture(swap16));
+  const probe = src => page.evaluate(source => window.__wubl.studio.probeSource(source), src);
+  const valid = await probe(delayed);
+  const invalid = await probe(duplicate);
+  assert.deepEqual({
+    async: valid.ok || valid.reason, duplicate: invalid.ok || invalid.reason,
+  }, { async: true, duplicate: 'bad test render' });
+  assert.equal(valid.hash, delayed.hash);
+  assert.equal(valid.hello.transport, 'legacy');
+  assert.equal(invalid.hello.transport, 'legacy');
+  await checkPcm(page, delayed);
+}
+
 // Exercise the published SDK-era API on the same host as a new bundled
 // processor. The agent may offer an upgrade but cannot alter the artifact.
 export async function exercise(page) {
@@ -53,5 +107,6 @@ export async function exercise(page) {
   const track = session.tracks[old.track - 1];
   assert.equal(track.instrument.upgrade, undefined);
   assert.equal(track.effects[old.chain - 1].upgrade, module.upgrade);
+  await checkReplies(page);
   assert.equal(await page.evaluate(() => JSON.stringify(window.__wubl.project)), identity);
 }

@@ -363,7 +363,7 @@ index 1e1a05f..f564ee7 100644
  /**
   * Kehto compatibility layers a shell can keep or drop per napplet.
 diff --git a/dist/index.js b/dist/index.js
-index a3a6b88..37c2d85 100644
+index a3a6b88..ebc015e 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -15,6 +15,7 @@ import {
@@ -662,7 +662,7 @@ index a3a6b88..37c2d85 100644
      if (domain === "identity") return makeProtectedIdentity();
      if (domain === "theme") return makeProtectedTheme();
      if (domain === "intent") return makeProtectedIntent();
-@@ -2903,8 +3002,164 @@ function nappletNamespacePrelude(domains, normalizeIntentUri2, frameLock, compat
+@@ -2903,8 +3002,226 @@ function nappletNamespacePrelude(domains, normalizeIntentUri2, frameLock, compat
          return {};
      }
    }
@@ -712,6 +712,31 @@ index a3a6b88..37c2d85 100644
 +      return visit(message, /* @__PURE__ */ new Map());
 +    }
 +
++    // packages/protocol/src/index.ts
++    function fromB64(s) {
++      if ("fromBase64" in Uint8Array && typeof Uint8Array.fromBase64 === "function") return Uint8Array.fromBase64(s);
++      const bin = atob(s);
++      const out = new Uint8Array(bin.length);
++      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
++      return out;
++    }
++    function decodePcm(pcm, frames) {
++      const want = frames * 2;
++      if (pcm instanceof Float32Array) return pcm.length === want ? pcm : null;
++      if (typeof pcm !== "string") return null;
++      let bytes;
++      try {
++        bytes = fromB64(pcm);
++      } catch {
++        return null;
++      }
++      if (bytes.byteLength !== want * 2) return null;
++      const i16 = new Int16Array(bytes.buffer, bytes.byteOffset, want);
++      const out = new Float32Array(want);
++      for (let i = 0; i < want; i++) out[i] = i16[i] / 32767;
++      return out;
++    }
++
 +    // packages/sdk/src/flow.ts
 +    function acceptsDevice(handle) {
 +      return handle.format === WUBL_FLOW.format && handle.ticksPerSecond === WUBL_FLOW.ticksPerSecond && handle.capacity === WUBL_FLOW.capacity;
@@ -721,55 +746,92 @@ index a3a6b88..37c2d85 100644
 +    }
 +
 +    // packages/sdk/src/legacy.ts
-+    function legacyChannel(flow, options) {
-+      const id = flow.flowId;
-+      const peer = "shell";
-+      const listeners = /* @__PURE__ */ new Set();
-+      let closed = false;
++    function renderQueue(flow, options, deliver) {
++      const deferred = [];
 +      let active;
-+      flow.onClosed(() => {
-+        closed = true;
-+        active = void 0;
-+        listeners.clear();
-+      });
-+      flow.onCancel(({ pullId }) => {
-+        if (active?.id === pullId) active = void 0;
-+      });
-+      function deliver(payload) {
-+        const event = { channelId: id, sender: peer, payload };
-+        for (const listener of listeners) listener(event);
++      let settled = false;
++      let cancelled = false;
++      function violation(message) {
++        if (options.onViolation) options.onViolation(message);
++        else flow.signal({ type: "fault", message });
 +      }
++      flow.onCancel(({ pullId }) => {
++        if (active?.id === pullId) {
++          cancelled = true;
++          return;
++        }
++        const entry = deferred.find((item) => item.id === pullId);
++        if (entry) delete entry.id;
++      });
 +      function render(pull) {
 +        if (!isRenderPull(pull)) {
 +          flow.fail(pull.id, "Invalid render interval");
 +          return;
 +        }
++        if (deferred.length === flow.capacity) {
++          const stale = deferred.findIndex((entry) => !entry.id);
++          if (stale < 0) {
++            flow.fail(pull.id, "Device render capacity exceeded");
++            return;
++          }
++          deferred.splice(stale, 1);
++        }
 +        active = pull;
++        cancelled = settled = false;
 +        try {
 +          deliver(pull.payload);
++          if (active && !settled) deferred.push({ start: pull.start, length: pull.length, id: cancelled ? void 0 : pull.id });
++        } catch (error) {
++          if (active && !settled && !cancelled) flow.fail(pull.id, "Device render handler threw");
++          throw error;
 +        } finally {
-+          if (active) {
-+            active = void 0;
-+            flow.fail(pull.id, "Device returned no block");
-+          }
++          active = void 0;
 +        }
++      }
++      function block(value) {
++        const matches = (entry2) => entry2.start === value.t0 && entry2.length === value.frames;
++        const immediate = active && matches(active);
++        const index = immediate ? -1 : deferred.findIndex(matches);
++        const entry = immediate ? active : deferred[index];
++        if (!entry || immediate && settled) return violation("Unexpected or duplicate block");
++        if (entry.id && !(immediate && cancelled)) {
++          if (!decodePcm(value.pcm, entry.length)) return violation("Invalid device block");
++          if (!flow.reply(entry.id, flowPayload(value))) return;
++        }
++        if (immediate) settled = true;
++        else deferred.splice(index, 1);
++      }
++      function clear() {
++        active = void 0;
++        deferred.length = 0;
++      }
++      return { render, block, clear };
++    }
++    function legacyChannel(flow, options = {}) {
++      const id = flow.flowId;
++      const peer = "shell";
++      const listeners = /* @__PURE__ */ new Set();
++      let closed = false;
++      const renders = renderQueue(flow, options, deliver);
++      flow.onClosed(() => {
++        closed = true;
++        renders.clear();
++        listeners.clear();
++      });
++      function deliver(payload) {
++        const event = { channelId: id, sender: peer, payload };
++        for (const listener of listeners) listener(event);
 +      }
 +      function emit(message) {
 +        if (closed) return;
++        if (message && typeof message === "object" && "type" in message && message.type === "block") {
++          renders.block(message);
++          return;
++        }
 +        const value = flowPayload(message);
-+        if (value !== null && typeof value === "object" && "type" in value) {
-+          if (value.type === "hello") {
-+            if (flow.signal({ ...value, transport: "legacy" })) options.onLegacyHello?.();
-+            return;
-+          }
-+          if (value.type === "block") {
-+            if (!active || active.start !== value.t0 || active.length !== value.frames) {
-+              options.onViolation?.("Unexpected or duplicate block");
-+              return;
-+            }
-+            if (flow.reply(active.id, value)) active = void 0;
-+            return;
-+          }
++        if (value !== null && typeof value === "object" && "type" in value && value.type === "hello") {
++          if (flow.signal({ ...value, transport: "legacy" })) options.onLegacyHello?.();
++          return;
 +        }
 +        flow.signal(value);
 +      }
@@ -786,7 +848,7 @@ index a3a6b88..37c2d85 100644
 +              if (value && typeof value === "object" && "type" in value && value.type === "render") return;
 +              deliver(value);
 +            });
-+            flow.onPull(render);
++            flow.onPull(renders.render);
 +          }
 +          return { close() {
 +            listeners.delete(listener);
@@ -827,7 +889,7 @@ index a3a6b88..37c2d85 100644
        set(obj, prop, value) {
          if (typeof prop !== "string" || !allowed.has(prop)) return true;
          obj[prop] = makeDomain(prop, value);
-@@ -4265,6 +4520,7 @@ export {
+@@ -4265,6 +4582,7 @@ export {
    classifyBrowserRemoteSources,
    createBrowserApprovalUi,
    createEnforceGate,
@@ -835,7 +897,7 @@ index a3a6b88..37c2d85 100644
    createIdentityProxy,
    createKeysProxy,
    createMediaProxy,
-@@ -4304,4 +4560,26 @@ export {
+@@ -4304,4 +4622,26 @@ export {
    startRuntimeWorker,
    startServiceWorker
  };
