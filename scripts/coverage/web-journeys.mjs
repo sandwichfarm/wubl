@@ -78,7 +78,8 @@ function fixture({ root, directory, sandbox, devices, names, diagnostic }) {
   }
   if (names.includes('web-actions') || names.some(name => controls.has(name))) {
     for (const path of [
-      'tests/coverage/studio', 'tests/parity/actions', 'tests/parity/upgrade', additional['web-actions'],
+      'tests/coverage/studio', 'tests/parity/actions', 'tests/parity/upgrade',
+      'tests/parity/instrument.mjs', additional['web-actions'],
       'apps/studio/test/fixtures/reporter-module.js', 'apps/desktop/test/session.mjs',
       'apps/desktop/server.cjs', 'apps/desktop/paths.mjs',
     ]) cpSync(source(path), target(path), { recursive: true });
