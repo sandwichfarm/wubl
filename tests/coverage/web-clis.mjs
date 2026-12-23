@@ -140,7 +140,8 @@ async function checkCommands(cli, command) {
   assert.match(about.out, /NAP-FLOW/);
   assert.match(about.out, /studio grants only flow/i);
   assert.match(about.out, /window\.napplet\.flow/);
-  assert.doesNotMatch(about.out, /NAP-INC|\{inc,/);
+  assert.match(about.out, /@wubl\/shim · pinned FLOW/);
+  assert.doesNotMatch(about.out, /NAP-INC|\{inc,|@napplet\/nap\/\{?flow/);
   assert.ok(!about.out.includes('\x1b['));
   assert.match((await command(['doctor'])).out, /headless, for wubl check/);
   await unavailableBrowser(command);

@@ -9,9 +9,9 @@ description: "How a module detects whether a wubl shell is running it, and the n
 // packages/sdk/src/detect.ts
 export type ShellKind = 'wubl' | 'nip5d' | 'standalone';
 
-export function connectToWubl(opts: ConnectOptions): Connection;
+export function connectToDeviceFlow(opts: FlowConnectOptions): Connection;
 
-export interface ConnectOptions {
+export interface FlowConnectOptions {
   readonly module: NoticeModule;            // { name, role? }, named in the notice
   onFlow(handle: FlowHandle): void;         // once for each matching device flow
   readonly timeoutMs?: number;              // default 4000
@@ -24,11 +24,11 @@ export interface Connection {
 }
 ```
 
-A module is an ordinary NIP-5D napplet, so other NIP-5D shells may find and mount it, and anyone can open its HTML in a browser tab. None of them can play it. Instead of a blank frame, a module built with `@wubl/device` shows a card that says what it is and links to wubl. `runDevice` does this through `connectToWubl` from `@wubl/sdk`; the delay is `RunOptions.shellTimeoutMs`.
+Other NIP-5D shells can mount a module, and anyone can open its HTML in a browser tab. Playback needs a compatible host. When no matching flow arrives, a module built with `@wubl/device` shows a card that identifies the module and links to wubl. `runDevice` uses `connectToDeviceFlow` from `@wubl/sdk`. Set the delay with `RunOptions.shellTimeoutMs`.
 
 ## Detection
 
-A wubl shell opens a `wubl.device` flow for every module. `connectToWubl` compares the format, rate and capacity with `WUBL_FLOW`. It closes handles for other formats or settings and keeps listening.
+A wubl shell opens a `wubl.device` flow for every module. `connectToDeviceFlow` compares the format, rate and capacity with `WUBL_FLOW`. It closes handles for other formats or settings and keeps listening. The compatibility entry point `connectToWubl` delegates to this function when you supply `onFlow`.
 
 | Situation | Decided | `kind` | Notice |
 |---|---|---|---|

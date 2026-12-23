@@ -70,7 +70,7 @@ function about(): string {
   L.push(field('cli', `${c.text('napplet')} ${c.muted(`(${n ? `${n.version} via ${n.via}` : 'not found'}) · config, signing, Blossom, publishing`)}`, 14));
   L.push(field('conformance', `${c.text('@napplet/conformance-cli')} ${c.muted('· NIP-5D boot and sandbox checks')}`, 14));
   L.push(field('sdk', c.text('@wubl/sdk · window.napplet.flow + @napplet/nap/{theme,resource}/sdk'), 14));
-  L.push(field('shim', `${c.text('@napplet/nap/{' + WUBL_DOMAINS.join(',') + '}/shim')} ${c.muted('+ boundary')}`, 14));
+  L.push(field('shim', c.text('@wubl/shim · pinned FLOW, theme and resource bindings + private port'), 14));
   L.push(field('skills', `${c.text('napplet/web')} ${c.muted('· napplet-icon, with wubl’s own on top')}`, 14));
   L.push(field('cvm', `${c.text('napplet/cvm')} ${c.muted('· generation over ContextVM')}`, 14));
   L.push(section('SDK domains · the studio grants only flow'));

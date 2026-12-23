@@ -7,7 +7,7 @@ wubl's tools for module authors build on [napplet/napplet](https://github.com/na
 | `wubl` CLI (`packages/cli`) | `napplet` CLI 0.17.1+ (PATH, `$WUBL_NAPPLET`, or `jsr:@napplet/cli` via Deno) | `new` from the wubl template, `build` to one file, `check`, `deploy` that always tags `#wubl` and `#wubl-<role>`, `make` via a CVM, wubl's colours |
 | `@wubl/conformance` (`wubl-conformance`) | `@napplet/conformance-cli` 0.7.9, run unchanged | wubl's device protocol over NAP-FLOW against the built file (the `checkDevice` suite), the outside-wubl notice check, one branded report |
 | `@wubl/sdk` | the injected `window.napplet.flow` binding and `@napplet/nap/{theme,resource}/sdk` | `connectToWubl`, FLOW types, the outside-wubl notice and the guest compatibility adapter |
-| `@wubl/shim` | `@napplet/nap/{flow,theme,resource}/shim` and the NIP-5D boundary | a standalone `window.napplet` limited to the requested subset of these domains |
+| `@wubl/shim` | the pinned FLOW binding, theme and resource handlers from `napplet/web` | a standalone `window.napplet` limited to the requested subset of these domains |
 | skills (`skills/wubl-*`) | `napplet/web` skills | `wubl-module`, `wubl-check`, `wubl-deploy` over `build-wubl-device`; reuses `napplet-icon`, says which upstream skills don't apply |
 | `@wubl/cvm` | napplet/cvm (ContextVM) | the wubl device contract in the idea, fetch + sha256 check, wubl conformance on the result |
 
