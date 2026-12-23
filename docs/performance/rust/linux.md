@@ -27,7 +27,7 @@ A four-core Linux arm64 container ran headless Chromium against the downloaded b
 | [OP-1](../../../tests/e2e/op1.mjs) | The eight-module run used 28.8% of one core on the main thread in the ordinary probe. Under precise coverage on the unminified build it used 72.4%. With 2.05× CPU throttling the timed window under coverage missed 8,808 quanta. | Saving counters and measuring the original timed window with optimization enabled gave zero misses at 2.05×. At 2.4×, the instrument and rig both passed after separating their measurements. The same instruments then ran for another full window with precise counters. |
 | [Production suite](../../../scripts/studio-journeys.mjs) | OP-1 had only been part of the profiled suite and separate local runs. | The release suite now runs all 23 surfaces and the rig too. The 1.5 s instrument and 5 s rig checks allow at most one missing quantum each and still require sound. |
 
-The first local replay of the unminified build at [7cec629](https://github.com/sandwichfarm/wubl/commit/7cec629d367ba4047772b9a23f67fe74bf9363f6) passed the eight-module rig with no missing quanta. Spring reported 16 missing quanta in its individual window, above the limit of one. The filter, sound, FLOW and both Torus checks passed. The full command failed.
+The first local replay of the unminified build at [7cec629](https://github.com/sandwichfarm/wubl/commit/7cec629d367ba4047772b9a23f67fe74bf9363f6) passed the eight-module rig with no missing quanta. The counter across five rings increased by 16 during the Spring window, above the limit of one. The count alone cannot identify the cause. The filter, sound, FLOW and both Torus checks passed. The full command failed. A diagnostic repeat without screenshots recorded no misses or late blocks in the 23 individual windows or the rig. The minimum lead during Spring was 42.7 ms.
 
 ### Recovery from a blocked renderer
 
@@ -41,3 +41,29 @@ Block the host thread for 3.2 seconds with seven processors attached. The audio 
 | Playing | Catch up | 2 | 0 | 1 | 299 | 4,736 |
 
 Every refusal occurred at the 256-request limit on a registered channel. The Studio's earlier counter included requests that had already failed. The host now drops expired clock notifications and uses the existing planner restart path. It keeps meter reports, counts the skipped time and releases local request accounting when a job is discarded. The forced interruption remains audible. It cannot be recovered after its playback deadline.
+
+## Second hosted run
+
+The [b328b02 build](https://github.com/sandwichfarm/wubl/actions/runs/51400691123) passed 65 of 68 release journeys on Linux x86-64. The same revision passed all 68 locally. The attached [journey and Torus data](runs/linux-torus.json.gz) include artifact digests, exit codes and diagnostic windows.
+
+| Linux job | Passed | Observations |
+| --- | ---: | --- |
+| [Shard 1](https://github.com/sandwichfarm/wubl/actions/runs/51400691123/job/158823138355) | 16/17 | Torus timed out waiting for live output on track index 4. |
+| [Shard 2](https://github.com/sandwichfarm/wubl/actions/runs/51400691123/job/158823138395) | 15/17 | The second Torus case timed out on track index 6 after enabling sound. The separate 24-module case missed 176 mixer quanta with no single task over 50 ms. |
+| [Shard 3](https://github.com/sandwichfarm/wubl/actions/runs/51400691123/job/158823138325) | 17/17 | Preview and legacy guest checks passed. |
+| [Shard 4](https://github.com/sandwichfarm/wubl/actions/runs/51400691123/job/158823138484) | 17/17 | All 23 OP-1 windows and the eight-module rig produced sound with zero misses. |
+
+### Torus under software rendering
+
+On offline Linux arm64, pin the browser to one CPU and use 2.1× Chromium CPU throttling. Load the hosted Studio artifact or rebuild on the same bindings with the Torus changes. Keep the original mixer and sound assertions. The diagnostic additionally observes the stage audio tap, guest replies and the lead at submission to the mixer. A late block here has already ended by the time Studio submits it. The original cases use a post-fader threshold of 0.005.
+
+| Local trial | Stage journey | Control journey | What the observations show |
+| --- | --- | --- | --- |
+| Hosted artifact | Failed | Failed | All 943 and 254 audible submissions respectively had expired. Even the earliest arrivals ended 139 and 864 ms in the past. |
+| Pause after slow software draws | Passed | Failed | The control case still missed all 240 audible submissions. |
+| Reuse an unchanged empty scene | Unmeasured | Passed | Four of 27 audible submissions arrived in time. |
+| Both changes, initial trial | Passed | Passed | Both original sound assertions passed. |
+| Bound draw spacing at 320 ms | Failed later | Passed | Two runs timed out after closing the large stage. A third, instrumented run measured 1,232 pulls and replies, a 0.222 peak at Studio and all 336 audible submissions at least 800 ms late. Both journeys passed on two cores at 2.1× and four cores at normal speed. |
+| Allow up to 640 ms between slow populated frames | Passed twice | Passed twice | One instrumented run and one unchanged run. At the close check, 19 of 39 audible submissions arrived in time. |
+
+Closing the large stage leaves its card visible. The canvas still draws at the original size. The [software scheduler](../../../devices/torus/src/instrument/software-paint.ts) reserves time for audio after a slow draw. It keeps an 80 ms minimum draw interval, bounds the delay after inactivity and reuses an empty scene until its pose, geometry, camera or context changes. Hardware rendering, physics and audio continue on their existing paths. These trials establish that sound returns under artificial load. They still show missed deadlines. The hosted runner did not capture the same diagnostics, so the local results alone cannot establish the cause of the hosted timeouts.
