@@ -6,6 +6,7 @@ import { chromium } from 'playwright';
 import { previewOrigin, startPreview } from '../../apps/studio/test/preview.mjs';
 import { FUZZSAW, FUZZSAW_FIXES, SOFTLP } from '../e2e/fixtures/modules.mjs';
 import { exerciseControls } from './web-controls.mjs';
+import { observeFlow, verifyGuest } from '../e2e/fixtures/flow.mjs';
 
 async function bundledEffect(page) {
   await page.evaluate(() => {
@@ -143,6 +144,7 @@ async function mount(page, device) {
   await exerciseControls(page, device.id, instance);
   await page.waitForFunction(frame => window.__wubl.studio.audibleFrame >= frame + 9600, start);
   await page.evaluate(() => window.__wubl.noteOff(60));
+  await verifyGuest(page, instance, 'flow');
   console.log('Streamed', device.id);
 }
 
@@ -156,6 +158,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error));
+  await page.addInitScript(observeFlow);
   await page.addInitScript(() => {
     if (window !== window.top) return;
     window.coverageTools = new Map();

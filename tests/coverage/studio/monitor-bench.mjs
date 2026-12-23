@@ -20,7 +20,7 @@ export async function configure(page) {
   });
 }
 
-async function registration(page, enabled) {
+export async function registration(page, enabled) {
   await page.locator('[data-settings-open]').click();
   await page.locator('[data-settings-section="connect"]').click();
   const row = page.locator('[data-setting-row="connect.webmcp"]');
@@ -30,7 +30,7 @@ async function registration(page, enabled) {
   await page.locator('[data-settings]').waitFor({ state: 'hidden' });
 }
 
-async function run(page, name, input) {
+export async function run(page, name, input) {
   const result = await page.evaluate(async ([id, args]) => {
     const call = window.benchTools.get('wubl_' + id);
     return JSON.parse(await call(args));
