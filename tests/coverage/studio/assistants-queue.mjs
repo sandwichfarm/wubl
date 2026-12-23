@@ -97,6 +97,12 @@ async function controls(page) {
   await action(row('approval'), 'sign');
   await page.locator('[data-nostr-signer-prompt="batch"] [data-nostr-later]').click();
   await stage('approval', 'needs-signature');
+  await action(row('approval'), 'sign');
+  await page.locator('[data-nostr-one-by-one]').click();
+  await stage('approval', 'signing');
+  assert.equal(await row('approval').locator('[data-nostr-job-action="sign"]').count(), 0);
+  await page.locator('[data-nostr-signer-prompt="review"] [data-nostr-later]').click();
+  await stage('approval', 'needs-signature');
   await action(row('approval'), 'cancel');
 
   await action(row('delivery'), 'resume');
@@ -107,6 +113,13 @@ async function controls(page) {
   await action(row('mixed'), 'open');
   await page.locator('[data-nostr-progress="mixed"]').press('Escape');
   await page.locator('[data-nostr-progress]').waitFor({ state: 'detached' });
+  // With MIX focused Enter activates the queue button. In GROOVE it launches a clip.
+  await page.keyboard.press('3');
+  await action(row('mixed'), 'open');
+  await page.locator('[data-nostr-progress="mixed"]').waitFor();
+  await row('mixed').locator('[data-nostr-job-action="hide"]').press('Enter');
+  await page.locator('[data-nostr-progress]').waitFor({ state: 'detached' });
+  await stage('mixed', 'partial');
   await action(row('mixed'), 'ignore');
   await stage('mixed', 'published');
   await action(row('missed'), 'retry');

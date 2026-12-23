@@ -1,19 +1,24 @@
 import assert from 'node:assert/strict';
-import { connections, delegation, modelRoutes, savedChat } from './assistants-chat.mjs';
-import { fakePasskeys, migrateKeys, protectKeys } from './assistants-keys.mjs';
+import { connections, delegation, failNextWrite, modelRoutes, savedChat } from './assistants-chat.mjs';
+import { fakePasskeys, migrateKeys, missingKey, protectKeys } from './assistants-keys.mjs';
 import { queueRoutes, restoredQueue } from './assistants-queue.mjs';
+import { preparePlan, planRecovery } from './assistants-plan.mjs';
 
 function studioProfile() {
   if (window !== top) return;
   Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copied = text; } } });
+  if (sessionStorage.getItem('mockDesktop') === 'plan') return;
   if (sessionStorage.getItem('mockDesktop')) {
     // The test keystore only exists in this document. Reloading simulates
     // moving a sealed profile to a machine without its original vault key.
     let kept = null;
+    const pending = sessionStorage.getItem('mockDesktop') === 'missing'
+      ? new Promise(resolve => { window.completeKeyLookup = resolve; })
+      : Promise.resolve();
     window.wublKeystore = {
       available: async () => true,
       save: async key => { kept = key; },
-      open: async () => kept,
+      open: async () => { await pending; return kept; },
       remove: async () => { kept = null; },
     };
     window.wublAgent = {
@@ -32,16 +37,6 @@ function studioProfile() {
   localStorage.setItem('wubl.connections', JSON.stringify({ list, def: plan.id }));
   localStorage.setItem('wubl.agent.team', JSON.stringify({ max: 1 }));
   localStorage.setItem('wubl.vault.skip', '1');
-
-  // Refuse the first write only, so the same unsaved notes can be retried.
-  const write = Storage.prototype.setItem;
-  Storage.prototype.setItem = function (key, value) {
-    if (key === 'wubl.agent.musical-memory') {
-      Storage.prototype.setItem = write;
-      throw new DOMException('Storage full', 'QuotaExceededError');
-    }
-    return write.call(this, key, value);
-  };
 
   document.execCommand = action => {
     const field = document.activeElement;
@@ -94,6 +89,7 @@ async function preferences(page) {
   await notes.fill('Short rooms');
   await notes.press('End');
   const save = memory.getByRole('button', { name: 'SAVE & SHARE' });
+  await page.evaluate(failNextWrite, 'wubl.agent.musical-memory');
   await save.click();
   await memory.getByRole('alert').filter({ hasText: 'Storage full' }).waitFor();
   assert.equal(await notes.inputValue(), 'Short rooms');
@@ -124,9 +120,11 @@ async function desktop(page) {
   await connect.getByText(/Could not copy/).waitFor();
   await connect.getByRole('button', { name: 'OFF' }).click();
   await connect.locator('summary').click();
+  await page.evaluate(() => sessionStorage.setItem('mockDesktop', 'missing'));
   await page.reload();
   await openAgent(page);
-  await page.locator('[data-connections]').click();
+  await page.locator('[data-opening]').waitFor();
+  await missingKey(page);
   await page.locator('[data-keys-keystore]').click();
   await page.locator('[data-keystore-unavailable]').filter({ hasText: 'no longer has the key' }).waitFor();
   await page.locator('[data-reset]').click();
@@ -149,4 +147,7 @@ export async function exercise(page) {
   await savedChat(page);
   await protectKeys(page);
   await desktop(page);
+  const requests = await preparePlan(page);
+  await openAgent(page);
+  await planRecovery(page, requests);
 }

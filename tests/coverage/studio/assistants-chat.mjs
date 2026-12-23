@@ -7,16 +7,33 @@ function call(name, input) {
   };
 }
 
+function overlap() {
+  const tasks = [
+    { to: 'Keys', task: 'Review the lead', tracks: [1] },
+    { to: 'Keys', task: 'Rename the lead' },
+    { to: 'Plan · second', task: 'Review the changes' },
+  ];
+  const calls = [
+    call('load_module', { address: 'sha256:' + '0'.repeat(64), title: 'Unlisted' }),
+    call('add_module', { module: 'Unlisted', track: 1 }),
+    call('delegate', { action: 'run', tasks }),
+  ];
+  return { content: 'Reviewing the lead.', tool_calls: calls.flatMap(c => c.tool_calls) };
+}
+
 async function reply(page, { model, messages }) {
   const followup = messages.at(-1).role === 'tool';
+  const latest = JSON.stringify(messages.at(-1));
   if (model === 'Keys') {
+    if (latest.includes('Rename the lead')) return call('set_track', { track: 1, name: 'Lead' });
     if (!followup) return call('get_session', {});
-    // Keep this lane occupied until the musician cancels the last queued task.
+    // Keep the owner active until the musician cancels the queued or waiting task.
     await page.locator('[data-sub="stopped"]').waitFor();
     return { content: 'Keys are quiet.' };
   }
   if (followup) return { content: 'One part **finished**.' };
-  if (JSON.stringify(messages.at(-1)).includes('Retry the task')) return { content: 'Retry received.' };
+  if (latest.includes('Coordinate changes')) return overlap();
+  if (latest.includes('Retry the task')) return { content: 'Retry received.' };
   const tasks = ['Check the keys', 'Check the bass', 'Check the drums'].map(task => ({ task, to: 'Keys' }));
   return call('delegate', { action: 'run', tasks });
 }
@@ -43,6 +60,17 @@ export async function modelRoutes(page) {
 async function menu(page, target, action) {
   await target.click({ button: 'right' });
   await page.locator('[data-context-menu]').getByText(action, { exact: true }).click();
+}
+
+// Fail the next write to this one record so the user can retry in the same form.
+export function failNextWrite(item) {
+  const write = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (key, value) {
+    if (key !== item) return write.call(this, key, value);
+    Storage.prototype.setItem = write;
+    throw new DOMException('Storage full', 'QuotaExceededError');
+  };
+  return localStorage.getItem(item);
 }
 
 export async function connections(page) {
@@ -76,7 +104,13 @@ export async function connections(page) {
   await panel.getByText('No models match.').waitFor();
   await panel.locator('[data-filter=tools]').click();
   await panel.locator('[data-model-item="Conductor"]').click();
+  await panel.locator('[data-media]').getByRole('button', { name: 'TEXT' }).click();
+  const before = await page.evaluate(failNextWrite, 'wubl.connections');
   await panel.locator('[data-save]').click();
+  await panel.locator('[data-form-error]').filter({ hasText: 'Storage full' }).waitFor();
+  assert.equal(await page.evaluate(() => localStorage.getItem('wubl.connections')), before);
+  await panel.locator('[data-save]').click();
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('wubl.connections')).list.find(c => c.id === 'Conductor').media), 'none');
   await menu(page, conductor, 'Use in this conversation');
   const box = panel.getByRole('textbox', { name: 'Message the agent' });
   for (const [digit, name] of [[2, 'Keys'], [1, 'Conductor']]) {

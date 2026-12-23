@@ -156,3 +156,27 @@ export async function migrateKeys(page) {
   await panel.locator('[data-moved]').getByText('OK').click();
   await panel.locator('[data-moved]').waitFor({ state: 'detached' });
 }
+
+export async function missingKey(page) {
+  await page.evaluate(declinedLogin);
+  const panel = page.locator('[data-agent]');
+  await panel.locator('[data-connections]').click();
+  await panel.getByText('KEYS · opening…', { exact: true }).waitFor();
+  await page.evaluate(() => window.completeKeyLookup());
+  const back = panel.getByRole('button', { name: 'Back' });
+  const saved = () => page.evaluate(() => localStorage.getItem('wubl.connections'));
+  const original = await saved();
+  await panel.locator('[data-conn-card="Conductor"]').dblclick();
+  await panel.locator('[data-key-replace]').click();
+  await panel.locator('[data-key]').fill('fixture-only-locked');
+  await panel.locator('[data-keystore-unavailable]').filter({ hasText: "new key can't be saved" }).waitFor();
+  await panel.locator('[data-save]').click();
+  await panel.locator('[data-form-error]').filter({ hasText: /see KEYS/ }).waitFor();
+  await back.click();
+  await panel.locator('[data-conn-card="Plan"]').dblclick();
+  await panel.locator('[data-keystore-unavailable]').filter({ hasText: 'no longer has the key' }).waitFor();
+  await panel.locator('[data-chatgpt-signin]').click();
+  await panel.locator('[data-plan-error]').filter({ hasText: 'See KEYS' }).waitFor();
+  assert.equal(await saved(), original);
+  await back.click();
+}
