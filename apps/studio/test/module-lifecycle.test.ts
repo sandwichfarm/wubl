@@ -44,6 +44,32 @@ function job(t0: number): ChainJob {
 }
 
 describe('module health in the live and offline routers', () => {
+  it.each([0, 1])('starts the reply deadline on demand after idle with %i sink requests', (inSink) => {
+    const { studio, s } = fixture();
+    s.outstanding = s.sinkOutstanding = inSink;
+    const send = (t0: number) => studio['sendRender'](s, { t0, frames: 512, events: [], bpm: 120, playing: true });
+    const now = vi.spyOn(performance, 'now').mockReturnValue(3000);
+    const inspect = (at: number) => moduleProblem(s, at, WATCHDOG_MS, 80);
+
+    send(0);
+    expect(inspect(3080)).toBeUndefined();
+    expect(s.info.status).toBe('streaming');
+    expect(s.lastBlockAt).toBe(0);
+    now.mockReturnValue(3100);
+    send(512);
+    expect(inspect(3100)).toBeUndefined();
+    expect(s.info.status).toBe('starved');
+    expect(inspect(4501)).toBe('no audio for 1501 ms');
+
+    studio['received'](s, 0, 1, 4550);
+    studio['received'](s, 512, 1, 4560);
+    now.mockReturnValue(8000);
+    send(1024);
+    expect(inspect(8010)).toBeUndefined();
+    expect(s.info.status).toBe('streaming');
+    expect(s.lastBlockAt).toBe(4560);
+  });
+
   it('distinguishes worker-only stages from independently requested audio', () => {
     const s = processor();
     s.slowSince = 1;

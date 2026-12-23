@@ -408,6 +408,8 @@ export abstract class ModuleRouter {
       this.reconciledEvents += ledger.reconciled - before;
       ledger.sent(r.t0, events);
     }
+    // Audio can start seconds after ready. Charge only time waiting for a local reply.
+    if (!this.exporting && s.outstanding === (s.sinkOutstanding ?? 0)) s.lastReply = performance.now();
     s.outstanding++;
     this.flowCount++;
     // Construct one request and keep optional fields absent unless needed.
