@@ -8,7 +8,10 @@ import { MIN_H, MIN_W } from './src/viewport.ts';
 export const engineBindings = {
   test: /\/packages\/engine\/src\/generated\/(?:bindings\/)?[a-z-]+\.js$/,
   name: 'engine',
-  includeDependenciesRecursively: false,
+  // Generated inline imports must stay with their Wasm bindings. If they
+  // move into Studio, the two modules can wait on each other at startup.
+  includeDependenciesRecursively: true,
+  priority: 10,
 };
 
 // The boot module must be able to run before any dependency awaits Wasm.
