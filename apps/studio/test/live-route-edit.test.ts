@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { emptyProject, LiveFifo, RETURN_A, type DeviceRef, type Project } from '@wubl/engine';
+import { editModule, emptyArrangement, emptyProject, LiveFifo, RETURN_A, type DeviceRef, type Project } from '@wubl/engine';
 import { encodePcm, type Hello, type Render } from '@wubl/protocol';
 import type { Session } from '../src/audio/sessions.ts';
 import { LiveQuality } from '../src/audio/load.ts';
@@ -11,14 +11,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function fixture(sidechain = false) {
+function fixture(sidechain = false, params: Record<string, number> = {}) {
   vi.useFakeTimers();
   vi.stubGlobal('window', new EventTarget());
   vi.stubGlobal('AudioContext', class {});
   const p = emptyProject();
   const a = { id:'a', kind:'poly', params:{} };
   const b = { id:'b', kind:'keys', params:{}, sidechain:sidechain ? p.tracks[0]!.id : undefined };
-  const fx = { id:'insert', kind:'fx-delay', params:{} };
+  const fx = { id:'insert', kind:'fx-delay', params };
   const project: Project = { ...p, tracks:[
     { ...p.tracks[0]!, instrument:a, effects:[fx] },
     { ...p.tracks[1]!, instrument:b, effects:[] },
@@ -373,6 +373,71 @@ it('preserves insert automation and both fallback PCM inputs across an in-flight
   expect(sidechains).toEqual([.75, -.25, -.5].map(v => encodePcm(new Float32Array(1024).fill(v), 'i16b64')));
   empty(other); change(other); next(other);
   expect(st['jobs'].size).toBe(0);
+});
+
+it.each(['track', 'master'])('keeps unsent %s edits when a late source loses its audio', async chain => {
+  const { st, project, first, other, effect, dispatch } = fixture(false, { time: .25 });
+  if (chain === 'master') {
+    const tracks = project.tracks.map(t => ({ ...t, effects: [] }));
+    st.setProject({ ...project, tracks, masterEffects: project.tracks[0]!.effects });
+    await st.syncDevices();
+  }
+  st.scheduler.param('insert', 'time', .25);
+  const old = dispatch();
+  // A new block is already waiting for its source when the watchdog
+  // removes the old one, one sample beyond its one-second allowance.
+  const t = st.scheduler.frontier = 49_152;
+  const fresh = dispatch();
+  st.audibleFrame = 48_513;
+  st['watchdog'](1);
+  old(first); old(other);
+  expect([first.outstanding, other.outstanding]).toEqual([1, 1]);
+  expect(effect.handle.send).not.toHaveBeenCalled();
+  fresh(first); fresh(other); fresh(effect);
+  expect([first.outstanding, other.outstanding, effect.outstanding]).toEqual([0, 0, 0]);
+  const after = dispatch();
+  after(first); after(other);
+  const renders = vi.mocked(effect.handle.send).mock.calls.map(([r]) => r as Render);
+  expect(renders.map(r => [r.t0, r.events])).toEqual([
+    [t, [{ kind: 'param', t, id: 'time', value: .25 }]], [t + 512, []],
+  ]);
+});
+
+it('does not repeat edits sent to an effect that replied late', () => {
+  const { st, first, effect, dispatch } = fixture(false, { time: .25 });
+  st.scheduler.param('insert', 'time', .25);
+  const old = dispatch();
+  old(first);
+  st.audibleFrame = 48_513;
+  st['watchdog'](1);
+  old(effect);
+  expect(effect.outstanding).toBe(0);
+  st.scheduler.frontier = 49_152;
+  dispatch()(first);
+  expect(vi.mocked(effect.handle.send).mock.calls.map(([r]) => (r as Render).events)).toEqual([
+    [{ kind: 'param', id: 'time', value: .25, t: 0 }], [],
+  ]);
+});
+
+it('yields to newer edits, an explicit repeat and automation holding its value', () => {
+  const { st, first, effect, dispatch } = fixture(false, { time: .25, mix: .75, feedback: .5 });
+  const automation = [{ device: 'insert', param: 'feedback', points: [{ tick: 0, value: .2 }] }];
+  st.setProject({ ...st.project, arrangement: { ...emptyArrangement(2), automation } });
+  st.scheduler.play();
+  for (const [k, v] of Object.entries(st.project.tracks[0]!.effects[0]!.params)) st.scheduler.param('insert', k, v);
+  dispatch();
+  expect(st['jobs'].get(0)?.fxEvents[0]).toContainEqual({ kind: 'param', t: 0, id: 'feedback', value: .2 });
+  st.audibleFrame = 48_513;
+  st['watchdog'](1);
+  st.setProject(editModule(st.project, 'insert', fx => ({ ...fx, params: { ...fx.params, time: .8 } })));
+  const t = st.scheduler.frontier = 49_152;
+  st.scheduler.param('insert', 'time', .8);
+  st.scheduler.param('insert', 'mix', .75);
+  dispatch()(first);
+  const render = vi.mocked(effect.handle.send).mock.calls[0]![0] as Render;
+  expect(render.events).toEqual([
+    { kind: 'param', t, id: 'time', value: .8 }, { kind: 'param', t, id: 'mix', value: .75 },
+  ]);
 });
 
 it('emits recording only for live Torus playback and omits it from offline requests', () => {

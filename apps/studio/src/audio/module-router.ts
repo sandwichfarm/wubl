@@ -254,6 +254,15 @@ export abstract class ModuleRouter {
     }
   }
 
+  /** Late replies cannot settle jobs that have left the map. A waiting
+   * sidechain has not sent its request and owns no outstanding credit. */
+  protected dropRequest(key: number, job: ChainJob) {
+    this.jobs.delete(key);
+    if (job.owner && !job.waitingForSource) {
+      job.owner.outstanding = Math.max(0, job.owner.outstanding - 1);
+    }
+  }
+
   /** Remove every superseded request before resolving any inputs. A source
    * may release another moved track's sidechain or start a bus synchronously.
    * Keep faulted chains visible to the watchdog and the pressure estimator. */
@@ -263,8 +272,7 @@ export abstract class ModuleRouter {
     for (const [k, job] of this.jobs) {
       const s = job.owner;
       if (!s || s.info.status === 'stopped' || !cancel(s)) continue;
-      this.jobs.delete(k);
-      if (!job.waitingForSource) s.outstanding = Math.max(0, s.outstanding - 1);
+      this.dropRequest(k, job);
       retired.push(job);
     }
     for (const job of retired) this.retireChain(job);
@@ -292,7 +300,7 @@ export abstract class ModuleRouter {
       const fx = track.effects[i]!;
       if (fx.bypass) continue;
       const s = this.sessionAt(job.track, i + 1);
-      if (!s || !this.canRender(s) || s.encoding !== 'f32' || s.quality) return;
+      if (!s || !this.canRender(s) || s.encoding !== 'f32' || s.quality || s.missedParams) return;
       if (slotActive(fx.ms, fx.mix)) {
         // Delayed dry audio has history in Studio and must remain there.
         if (s.info.hello?.latency) return;
@@ -389,6 +397,35 @@ export abstract class ModuleRouter {
     this.flowCount += stages.length;
   }
 
+  /** The planner drained these edits once. A late upstream block must not
+   * take the downstream settings with it. Keep no audio or job references. */
+  protected keepUnsentEdits(plan: Pick<ChainJob, 'effects' | 'fxEvents'>, sent: number) {
+    for (let i = sent; i < plan.fxEvents.length; i++) {
+      const events = plan.fxEvents[i]!;
+      if (!events.length) continue;
+      const ref = plan.effects[i]!;
+      const s = this.devices.get(ref.id);
+      if (ref.bypass || !s?.ready || s.info.kind !== ref.kind) continue;
+      for (const e of events) {
+        if (e.kind !== 'param' || e.value !== this.scheduler.baseParam(ref.id, e.id)) continue;
+        (s.missedParams ??= new Map()).set(e.id, e.value);
+      }
+    }
+  }
+
+  private restoreEdits(s: Session, job: ChainJob, events: readonly DeviceEvent[]) {
+    const device = s.info.instanceId;
+    const pending: DeviceEvent[] = [];
+    for (const [id, value] of s.missedParams!) {
+      if (value !== this.scheduler.baseParam(device, id)) continue;
+      if (events.some(e => e.kind === 'param' && e.id === id)) continue;
+      // Automation can hold a different value without emitting another event.
+      if (job.playing && this.project.arrangement?.automation?.some(l => l.device === device && l.param === id && l.points.length)) continue;
+      pending.push({ kind: 'param', id, value, t: job.t0 });
+    }
+    return [...pending, ...events];
+  }
+
   /** Shaped slots retain the dry input until the wet block returns. */
   protected sendStage(s: Session, job: ChainJob, input: Float32Array): void {
     job.owner = s;
@@ -397,8 +434,11 @@ export abstract class ModuleRouter {
     const shaped = !!ref && slotActive(ref.ms, ref.mix);
     job.slot = shaped ? { dry: input, ...(ref.ms ? { ms: ref.ms } : {}), ...(ref.mix !== undefined ? { mix: ref.mix } : {}) } : null;
     const wet = shaped ? slotInput(input, job.frames, ref.ms) : input;
-    this.sendRender(s, { t0: job.t0, frames: job.frames, events: job.fxEvents[job.stage - 1] ?? NO_EVENTS, bpm: job.bpm,
-      playing: job.playing, input: wet, handOffInput: wet !== job.slot?.dry });
+    const events = job.fxEvents[job.stage - 1] ?? NO_EVENTS;
+    const recover = s.missedParams && !this.exporting;
+    this.sendRender(s, { t0: job.t0, frames: job.frames, events: recover ? this.restoreEdits(s, job, events) : events,
+      bpm: job.bpm, playing: job.playing, input: wet, handOffInput: wet !== job.slot?.dry });
+    if (recover) s.missedParams = undefined;
   }
 
   protected sendRender(s: Session, r: { t0: number; frames: number; events: readonly DeviceEvent[]; bpm: number; playing: boolean; input?: Float32Array; sidechain?: Float32Array; handOffInput?: boolean }): void {
@@ -422,8 +462,8 @@ export abstract class ModuleRouter {
     if (r.input) msg.input = encodePcm(r.input, s.encoding);
     if (r.sidechain) msg.sidechain = encodePcm(r.sidechain, s.encoding);
     if (this.offlineSpans) return this.offlineSpans.send(s, msg, r.handOffInput);
-    this.flowCount++;
     s.handle.send(msg, r.handOffInput);
+    this.flowCount++;
   }
 
   protected received(s: Session, t0: number, ms: number, now: number) {

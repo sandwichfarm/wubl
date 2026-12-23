@@ -432,6 +432,7 @@ export class Studio extends ModuleRouter {
         if (s?.ready) {
           if (fx.params.quality !== undefined) s.quality?.reset(fx.params.quality);
           s.handle.send({ type: 'state.set', state: { params: fx.params, device: null } });
+          s.missedParams = undefined;
           s.recovery?.events.restoreParams(fx.params);
         }
       }
@@ -703,7 +704,7 @@ export class Studio extends ModuleRouter {
         this.lostBlocks++;
         const now = performance.now();
         if (now - this.lastDispatchError > 1000) { this.lastDispatchError = now; console.error(`[wubl] a block could not be dispatched (${this.lostBlocks} lost so far)`, e); }
-        this.jobs.forEach((j, k) => { if (j.t0 === plan.t0) this.jobs.delete(k); });
+        this.jobs.forEach((j, k) => { if (j.t0 === plan.t0) this.dropRequest(k, j); });
         continue;
       }
       // The worklet drops duplicates (same frame) and clicks already in the past.
@@ -931,9 +932,15 @@ export class Studio extends ModuleRouter {
     // on its own timeline, only 10 s ahead of the live clock, which keeps running; a render slower than real time
     // falls behind it within seconds, and dropping its jobs then lost every block in flight (issue #94).
     const cutoff = liveCutoff(this.audibleFrame, SAMPLE_RATE);
-    for (const [k, j] of this.jobs) if (staleJob(j.t0, j.frames, cutoff)) this.jobs.delete(k);
+    for (const [k, j] of this.jobs) if (staleJob(j.t0, j.frames, cutoff)) {
+      this.keepUnsentEdits(j, j.stage);
+      this.dropRequest(k, j);
+    }
     this.buses.dropBefore(cutoff);
-    for (const k of this.busPlans.keys()) if (k < cutoff * RINGS) this.busPlans.delete(k);
+    for (const [k, plan] of this.busPlans) if (k < cutoff * RINGS) {
+      this.keepUnsentEdits(plan, 0);
+      this.busPlans.delete(k);
+    }
     // A sidechain block not in by the time it is audible never will be (a lost chain job): render with silence.
     this.sidechains.failBefore(this.audibleFrame);
   }
@@ -1644,7 +1651,10 @@ export class Studio extends ModuleRouter {
     if (!this.held) this.scheduler.discardParams(ref.id);
     s.quality?.reset(params.quality ?? 1);
     s.handle.send({ type: 'state.set', state: { params, device: ref.state ?? null } });
-    if (!this.held) s.recovery?.events.restoreParams(params, ref.state != null);
+    if (!this.held) {
+      s.missedParams = undefined;
+      s.recovery?.events.restoreParams(params, ref.state != null);
+    }
   }
 
   /** Set by the store: a device surface changed a parameter. */

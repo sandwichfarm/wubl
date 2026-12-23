@@ -40,12 +40,32 @@ it('discards failed requests but still emits the next block and throttles a burs
   studio['pump'](first, first + 3 * BLOCK);
   expect(studio.routingDiagnostics.lostBlocks).toBe(2);
   expect(error).toHaveBeenCalledOnce();
+  expect(pad.session.outstanding).toBe(1);
   pad.reply(block(first, 0.8));
   pad.reply(block(first + BLOCK, 0.7));
   pad.reply(block(first + 2 * BLOCK, 0.2));
+  expect(pad.session.outstanding).toBe(0);
   expect(bridge.send.mock.calls.filter(([m]) => m.t === 'blk')).toMatchObject([
     [{ track: 0, t0: first + 2 * BLOCK }],
   ]);
+});
+
+it('releases earlier requests in the same failed plan without charging their late replies twice', async () => {
+  const song = playable(voice);
+  const other = { ...voice, id: 'other' };
+  const tracks = song.tracks.with(1, { ...song.tracks[1]!, instrument: other });
+  const { studio } = rig({ ...song, tracks });
+  await studio.start();
+  const a = await attach(studio, voice), b = await attach(studio, other);
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  b.send.mockImplementationOnce(() => { throw new Error('device pull refused'); });
+  const first = studio.scheduler.frontier;
+  studio['pump'](first, first + 2 * BLOCK);
+  expect(studio.routingDiagnostics.lostBlocks).toBe(1);
+  a.reply(block(first, 0.25));
+  expect([a.session.outstanding, b.session.outstanding]).toEqual([1, 1]);
+  for (const pad of [a, b]) pad.reply(block(first + BLOCK, 0.25));
+  expect([a.session.outstanding, b.session.outstanding]).toEqual([0, 0]);
 });
 
 it('verifies a late mount only after a fresh reply from the module', async () => {
