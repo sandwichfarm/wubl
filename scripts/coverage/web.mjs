@@ -16,13 +16,14 @@ import { componentCoverage, guestCoverage, unminifiedGuests } from './web-guests
 import { collectJourneys } from './web-journeys.mjs';
 import { browserCoverage, nodeCoverage } from './web-map.mjs';
 import { collectProfiles } from './web-profile.mjs';
-import { inventory, markdown, summary } from './web-report.mjs';
+import { inventory, markdown, summary, uncoveredChanges } from './web-report.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const { values } = parseArgs({ options: {
   base: { type: 'string', default: 'origin/main' },
   desktop: { type: 'boolean' }, 'desktop-only': { type: 'boolean' }, unpacked: { type: 'boolean' },
   journeys: { type: 'boolean' }, 'extended-journeys': { type: 'boolean' },
+  'require-changes': { type: 'boolean' },
 } });
 const desktopOnly = values['desktop-only'];
 const extended = values['extended-journeys'] ?? false;
@@ -189,6 +190,10 @@ console.table(report.lines);
 console.table(Object.fromEntries(Object.entries(report.runners).map(([name, lane]) => [name, lane.all.lines])));
 assert.deepEqual(failures, [], 'Tests failed during coverage collection');
 assert.deepEqual(report.unmapped, [], 'Sources missing from coverage');
+if (values['require-changes']) {
+  const scope = desktopOnly ? 'desktop' : values.desktop ? 'all' : 'web';
+  assert.deepEqual(uncoveredChanges(report, scope), [], 'Added executable lines without coverage');
+}
 if (versions.journeys) assert.deepEqual(versions.journeys.unmeasured, [], 'Missing bundled guest traces');
 if (versions.journeys?.unminified) assert.deepEqual(versions.journeys.unminified.unmeasured, [], 'Missing unminified guest traces');
 for (const [name, lane] of Object.entries(report.runners)) {

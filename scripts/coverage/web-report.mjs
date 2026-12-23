@@ -89,6 +89,18 @@ function sum(files, metric) {
   return result;
 }
 
+// Linux CI measures the packaged host in a separate job. Keep every line in
+// the published report and assign each change to exactly one job for checks.
+export function uncoveredChanges(report, scope) {
+  const missing = [];
+  for (const [file, row] of Object.entries(report.files)) {
+    const owner = file.startsWith('apps/desktop/') ? 'desktop' : 'web';
+    if (scope !== 'all' && scope !== owner) continue;
+    if (row.missedChanged.length) missing.push(file + ' ' + row.missedChanged.join(', '));
+  }
+  return missing;
+}
+
 function areaOf(path) {
   const [workspace, project, section, directory, child] = path.split('/');
   if (workspace === 'devices') return workspace;

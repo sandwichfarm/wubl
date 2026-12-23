@@ -11,7 +11,7 @@ import { transform } from 'esbuild';
 import { componentCoverage, digest, guestCoverage, unminifiedGuests } from '../../scripts/coverage/web-guests.mjs';
 import { mergeSnapshots, torusArtifact } from '../../scripts/coverage/web-journeys.mjs';
 import { browserCoverage, nodeCoverage } from '../../scripts/coverage/web-map.mjs';
-import { changedLines, inventory, markdown, summary } from '../../scripts/coverage/web-report.mjs';
+import { changedLines, inventory, markdown, summary, uncoveredChanges } from '../../scripts/coverage/web-report.mjs';
 
 function fixture(t) {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'wubl report '));
@@ -97,12 +97,27 @@ test('unimported host code counts as zero, missing sources are disclosed', async
   assert.deepEqual(report.lines.all, { covered: 2, total: 4 });
   assert.deepEqual(report.lines.changedLines, { covered: 2, total: 3 });
   assert.deepEqual(report.files['idle.cjs'].missed, [1, 2]);
+  assert.deepEqual(uncoveredChanges(report, 'all'), ['idle.cjs 1']);
   assert.deepEqual(report.runners.node.new.lines, { covered: 2, total: 2 });
   assert.deepEqual(report.runners.node.changed.lines, report.lines.all);
   const text = markdown({ ...report, failures: [{ name: 'node' }] });
   assert.match(text, /Test failures occurred/);
   assert.match(text, /2\/3 \(66.67%\)/);
   assert.match(text, /Unmapped files 1 of 3/);
+});
+
+test('the split jobs check every changed line exactly once, including CLI entry points', () => {
+  const report = { files: {
+    'apps/studio/src/audio.ts': { missedChanged: [] },
+    'apps/desktop/main.cjs': { missedChanged: [12, 14] },
+    'packages/cli/bin/main.mjs': { missedChanged: [3] },
+    'devices/piano/src/device.ts': { missedChanged: [101] },
+  } };
+  const desktop = uncoveredChanges(report, 'desktop');
+  const web = uncoveredChanges(report, 'web');
+  assert.deepEqual(desktop, ['apps/desktop/main.cjs 12, 14']);
+  assert.deepEqual(web, ['packages/cli/bin/main.mjs 3', 'devices/piano/src/device.ts 101']);
+  assert.deepEqual([...desktop, ...web], uncoveredChanges(report, 'all'));
 });
 
 async function emit(data, name) {
