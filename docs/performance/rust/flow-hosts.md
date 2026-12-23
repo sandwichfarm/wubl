@@ -55,6 +55,8 @@ At 128 frames, a renderer exited during the second phase of each launch. This le
 
 [All 48 measurements](runs/flow-hosts.jsonl.gz) retain the outcomes, CPU summaries, process change counts and latency distributions. [Build and trial metadata](runs/flow-hosts.json.gz) include commits, asset hashes, source hashes and the order of every arm. Deltas are Rust minus Web. The last column below counts pairs where Rust had lower cost, lower latency or greater throughput. Equal values count for neither host.
 
+[Repeat with the portable harness](#repeating-with-the-portable-harness)
+
 ## All paired measurements
 
 ### Paced at 48 kHz with 16 frames
@@ -261,5 +263,232 @@ At 128 frames, a renderer exited during the second phase of each launch. This le
 | 6 · Rust first | 40.25 / 43.73 | — / — | 11.80 / 10.80 | 19176.0 / 19719.6 | 354 / 192 |
 | 7 · Web first | 39.46 / 42.19 | 182.40 / 184.45 | 11.00 / 11.90 | 18311.3 / 17818.4 | 174 / 207 |
 | 8 · Rust first | 39.42 / 42.93 | 181.46 / 185.41 | 10.20 / 11.90 | 18775.0 / 17998.5 | 144 / 207 |
+
+</details>
+
+## Repeating with the portable harness
+
+We repeated the comparison directly from the [checked-in runner](../../../tests/bench/flow-hosts/README.md) at [81c8e2e](https://github.com/sandwichfarm/wubl/commit/81c8e2e9125bfd0d55bc734d7a2737fdd52dc8fe). The portable runner takes paths from the caller, separates controller setup, credit checks and echo handling into functions, and declares the phase start time as a constant. The host bundles and Wasm match the original byte for byte. The 48 fresh launches used the same host and guest commits, phase order and checks as the first series. The tables here keep the samples separate. All values read **Web / Rust**. The aggregate CPU columns include only pairs in which the processes were stable for both hosts.
+
+Kehto Web used less main-thread CPU in 23 of the 24 paced pairs in the repeat, giving it 44 of 48 across the two series. At 64 and 128 frames Web used less in every repeat pair. The median throughput difference at 64 frames was small. One Web chain at 64 frames took more than a block interval. At 128 frames, 687 Web chains and 666 Rust chains exceeded the interval. Neither host exceeded 40 ms. The result supports keeping the Web parent for FLOW while continuing to use Rust to verify publications.
+
+| Frames | Main CPU % | Δ | Rust lower | Chromium CPU % | Pairs | Chain p99 ms | Ready p99 ms | Past 40 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 | 4.61 / 4.93 | +0.40 | 1/8 | 14.61 / 14.97 | 8 | 0.75 / 0.80 | 2.92 / 2.87 | 0 / 0 |
+| 64 | 14.38 / 17.57 | +3.13 | 0/8 | 57.62 / 63.72 | 7 | 3.00 / 3.20 | 4.97 / 4.95 | 0 / 0 |
+| 128 | 26.73 / 29.15 | +2.99 | 0/8 | 130.32 / 134.90 | 4 | 7.60 / 7.50 | 8.65 / 8.72 | 0 / 0 |
+
+| Frames | Main µs/reply | Δ | Rust lower | Chromium µs/reply | Pairs | Chain p99 ms | Replies/s | Slower than one block |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 16 | 17.75 / 18.31 | +0.56 | 0/8 | 61.76 / 62.76 | 8 | 0.90 / 0.90 | 50044 / 49589 | 4 / 0 |
+| 64 | 21.41 / 22.19 | +1.52 | 3/8 | 86.58 / 91.76 | 6 | 4.70 / 4.20 | 28506 / 28453 | 70 / 0 |
+| 128 | 22.17 / 23.99 | +1.99 | 1/8 | 108.05 / 112.61 | 4 | 11.15 / 11.70 | 18565 / 17981 | 1875 / 1808 |
+
+Each host returned 2,182,656 verified replies including warmup. [Measurements](runs/flow-portable.jsonl.gz) include latency distributions, control checks and process changes. [Conditions](runs/flow-portable.json.gz) record the inputs and trial order.
+
+### Second series at 48 kHz with 16 frames
+
+| Metric | Web | Web range | Rust | Rust range | Paired Δ | Paired Δ % | Rust better |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Main CPU % | 4.61 | 4.21–6.29 | 4.93 | 4.60–6.54 | +0.40 | +9.0% | 1/8 |
+| Chromium CPU % | 14.61 | 13.63–18.51 | 14.97 | 13.56–19.19 | +0.41 | +2.8% | 3/8 |
+| OS tree CPU % | 14.54 | 13.48–18.43 | 14.85 | 13.60–19.33 | +0.32 | +2.2% | 2/8 |
+| Main µs per reply | 30.69 | 28.02–41.91 | 32.82 | 30.61–43.54 | +2.65 | +9.0% | 1/8 |
+| Chromium µs per reply | 97.32 | 90.80–123.30 | 99.72 | 90.34–127.80 | +2.72 | +2.8% | 3/8 |
+| RSS at end, MiB | 978.9 | 928.3–1059.6 | 1015.3 | 965.5–1083.7 | +37.5 | +3.8% | 0/8 |
+| Chain p99 ms | 0.75 | 0.70–0.90 | 0.80 | 0.70–0.90 | 0.00 | 0.0% | 1/8 |
+| Ready p99 ms | 2.92 | 2.30–3.27 | 2.87 | 2.27–3.27 | −0.03 | −1.0% | 5/8 |
+| Maximum ready ms | 3.37 | 2.77–3.70 | 3.28 | 2.47–3.87 | −0.10 | −2.9% | 6/8 |
+| Timer p99 ms | 2.22 | 1.63–2.67 | 2.17 | 1.60–2.67 | −0.02 | −0.6% | 4/8 |
+| Replies/s | 1501.7 | 1501.5–1501.8 | 1501.7 | 1501.5–1501.8 | +0.0 | +0.0% | 4/8 |
+| Registration ms | 54.3 | 51.8–87.9 | 54.9 | 52.6–110.7 | +1.5 | +2.2% | 2/8 |
+| Configure ms | 5.15 | 2.80–6.80 | 3.60 | 2.00–4.20 | −1.20 | −23.4% | 8/8 |
+| Import ms | 8.55 | 8.40–17.30 | 36.20 | 33.30–62.90 | +26.90 | +297.8% | 0/8 |
+| Import + register + configure ms | 69.15 | 65.80–108.00 | 94.85 | 90.50–173.80 | +26.90 | +40.4% | 0/8 |
+
+<details>
+<summary>All eight pairs, Web / Rust</summary>
+
+| Pair | Main CPU % | Chromium CPU % | Chain p99 ms | Ready p99 ms | Ready after 10.67 ms | Ready after 40 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 · Web first | 4.38 / 4.88 | 14.21 / 15.17 | 0.70 / 0.80 | 3.13 / 3.27 | 0 / 0 | 0 / 0 |
+| 2 · Rust first | 4.65 / 4.79 | 15.09 / 14.78 | 0.80 / 0.80 | 3.27 / 3.17 | 0 / 0 | 0 / 0 |
+| 3 · Web first | 4.41 / 4.68 | 13.88 / 13.99 | 0.70 / 0.70 | 3.20 / 3.17 | 0 / 0 | 0 / 0 |
+| 4 · Rust first | 4.21 / 4.60 | 13.63 / 13.56 | 0.70 / 0.70 | 3.20 / 3.17 | 0 / 0 | 0 / 0 |
+| 5 · Web first | 5.02 / 6.54 | 15.91 / 19.19 | 0.80 / 0.90 | 2.43 / 2.57 | 0 / 0 | 0 / 0 |
+| 6 · Rust first | 4.65 / 5.07 | 15.01 / 15.72 | 0.80 / 0.80 | 2.30 / 2.37 | 0 / 0 | 0 / 0 |
+| 7 · Web first | 6.29 / 5.14 | 18.51 / 15.04 | 0.90 / 0.80 | 2.70 / 2.43 | 0 / 0 | 0 / 0 |
+| 8 · Rust first | 4.57 / 4.98 | 14.20 / 14.90 | 0.70 / 0.70 | 2.30 / 2.27 | 0 / 0 | 0 / 0 |
+
+</details>
+
+### Second series at 48 kHz with 64 frames
+
+| Metric | Web | Web range | Rust | Rust range | Paired Δ | Paired Δ % | Rust better |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Main CPU % | 14.38 | 13.17–20.81 | 17.57 | 14.78–24.47 | +3.13 | +18.0% | 0/8 |
+| Chromium CPU % | 57.62 | 50.16–80.08 | 63.72 | 52.33–89.58 | +8.37 | +11.9% | 0/7 |
+| OS tree CPU % | 57.53 | 50.18–79.65 | 63.52 | 52.04–89.22 | +8.79 | +12.0% | 0/7 |
+| Main µs per reply | 23.95 | 21.93–34.66 | 29.27 | 24.60–40.77 | +5.22 | +18.0% | 0/8 |
+| Chromium µs per reply | 95.97 | 83.53–133.42 | 106.13 | 87.15–149.24 | +13.92 | +11.9% | 0/7 |
+| RSS at end, MiB | 1222.4 | 1208.5–1293.7 | 1307.4 | 1277.7–1340.2 | +55.6 | +4.6% | 0/8 |
+| Chain p99 ms | 3.00 | 2.80–4.50 | 3.20 | 2.80–4.40 | 0.00 | 0.0% | 2/8 |
+| Ready p99 ms | 4.97 | 4.40–5.47 | 4.95 | 4.43–5.60 | +0.13 | +2.6% | 2/8 |
+| Maximum ready ms | 8.18 | 7.00–10.77 | 8.18 | 6.30–10.00 | −0.58 | −7.0% | 5/8 |
+| Timer p99 ms | 2.05 | 1.67–2.53 | 1.82 | 1.63–2.60 | −0.05 | −2.3% | 5/8 |
+| Replies/s | 6005.2 | 6005.0–6006.3 | 6005.4 | 6004.4–6005.8 | +0.1 | +0.0% | 5/8 |
+| Registration ms | 188.5 | 176.9–332.2 | 186.6 | 181.2–246.9 | 0.0 | +0.0% | 4/8 |
+| Configure ms | 9.40 | 8.70–12.40 | 17.85 | 8.00–24.60 | +7.50 | +67.0% | 1/8 |
+| Import ms | 9.30 | 8.30–15.70 | 40.85 | 34.90–43.60 | +31.55 | +330.2% | 0/8 |
+| Import + register + configure ms | 210.05 | 195.60–360.00 | 247.55 | 237.00–297.10 | +37.20 | +18.0% | 1/8 |
+
+<details>
+<summary>All eight pairs, Web / Rust</summary>
+
+| Pair | Main CPU % | Chromium CPU % | Chain p99 ms | Ready p99 ms | Ready after 10.67 ms | Ready after 40 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 · Rust first | 13.17 / 14.89 | 50.16 / 53.32 | 2.80 / 2.80 | 4.97 / 5.10 | 0 / 0 | 0 / 0 |
+| 2 · Web first | 13.43 / 14.78 | 51.06 / 52.33 | 2.80 / 2.80 | 4.97 / 5.00 | 0 / 0 | 0 / 0 |
+| 3 · Rust first | 14.18 / 16.78 | 57.62 / 63.72 | 3.10 / 3.10 | 5.13 / 5.40 | 0 / 0 | 0 / 0 |
+| 4 · Web first | 15.94 / 19.75 | 62.69 / 71.06 | 3.20 / 3.30 | 5.13 / 4.87 | 0 / 0 | 0 / 0 |
+| 5 · Rust first | 14.58 / 15.61 | — / 55.64 | 3.00 / 2.90 | 4.53 / 4.43 | 0 / 0 | 0 / 0 |
+| 6 · Web first | 13.90 / 18.36 | 53.17 / 63.63 | 2.90 / 3.40 | 4.40 / 4.87 | 0 / 0 | 0 / 0 |
+| 7 · Rust first | 20.81 / 24.47 | 80.08 / 89.58 | 4.50 / 4.40 | 5.47 / 5.60 | 1 / 0 | 0 / 0 |
+| 8 · Web first | 15.10 / 20.51 | 60.76 / 74.49 | 3.00 / 3.50 | 4.47 / 4.90 | 0 / 0 | 0 / 0 |
+
+</details>
+
+### Second series at 48 kHz with 128 frames
+
+| Metric | Web | Web range | Rust | Rust range | Paired Δ | Paired Δ % | Rust better |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Main CPU % | 26.73 | 24.92–28.99 | 29.15 | 27.79–37.58 | +2.99 | +11.7% | 0/8 |
+| Chromium CPU % | 130.32 | 125.55–133.94 | 134.90 | 129.88–149.23 | +6.05 | +4.7% | 0/4 |
+| OS tree CPU % | 130.00 | 125.46–133.55 | 134.45 | 129.49–148.68 | +5.82 | +4.5% | 0/4 |
+| Main µs per reply | 22.27 | 20.76–24.15 | 24.29 | 23.15–31.31 | +2.50 | +11.8% | 0/8 |
+| Chromium µs per reply | 108.59 | 104.62–111.62 | 112.41 | 108.21–124.35 | +5.03 | +4.7% | 0/4 |
+| RSS at end, MiB | 1565.4 | 1501.2–1592.9 | 1650.2 | 1620.2–1669.8 | +75.9 | +4.8% | 0/8 |
+| Chain p99 ms | 7.60 | 7.40–7.80 | 7.50 | 7.40–8.30 | −0.10 | −1.3% | 5/8 |
+| Ready p99 ms | 8.65 | 8.47–8.80 | 8.72 | 8.40–9.13 | +0.03 | +0.4% | 3/8 |
+| Maximum ready ms | 12.73 | 11.63–13.30 | 11.82 | 11.33–19.30 | −0.88 | −7.0% | 6/8 |
+| Timer p99 ms | 1.47 | 1.33–1.83 | 1.40 | 1.33–1.87 | −0.00 | −0.0% | 3/8 |
+| Replies/s | 12004.6 | 12003.2–12006.3 | 12004.3 | 12003.2–12005.3 | −0.8 | −0.0% | 3/8 |
+| Registration ms | 399.1 | 384.9–711.7 | 422.3 | 402.6–541.2 | +26.8 | +6.5% | 1/8 |
+| Configure ms | 81.30 | 24.20–89.20 | 38.15 | 20.70–63.00 | −37.15 | −45.7% | 6/8 |
+| Import ms | 9.10 | 8.50–17.60 | 37.60 | 34.00–50.30 | +27.55 | +302.1% | 0/8 |
+| Import + register + configure ms | 490.90 | 482.90–758.30 | 500.50 | 494.00–618.40 | +11.80 | +2.4% | 1/8 |
+
+<details>
+<summary>All eight pairs, Web / Rust</summary>
+
+| Pair | Main CPU % | Chromium CPU % | Chain p99 ms | Ready p99 ms | Ready after 10.67 ms | Ready after 40 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 · Web first | 26.98 / 28.05 | 128.48 / 129.88 | 7.60 / 7.40 | 8.70 / 8.93 | 76 / 131 | 0 / 0 |
+| 2 · Rust first | 25.73 / 29.07 | 125.55 / 132.01 | 7.60 / 7.50 | 8.80 / 8.80 | 103 / 64 | 0 / 0 |
+| 3 · Web first | 24.92 / 27.79 | — / — | 7.40 / 7.60 | 8.63 / 8.87 | 54 / 46 | 0 / 0 |
+| 4 · Rust first | 27.87 / 29.96 | — / — | 7.50 / 7.50 | 8.67 / 8.63 | 97 / 82 | 0 / 0 |
+| 5 · Web first | 28.18 / 31.95 | 132.16 / 137.79 | 7.80 / 7.50 | 8.73 / 8.60 | 145 / 62 | 0 / 0 |
+| 6 · Rust first | 28.99 / 37.58 | 133.94 / 149.23 | 7.60 / 8.30 | 8.60 / 9.13 | 66 / 191 | 0 / 0 |
+| 7 · Web first | 26.04 / 29.15 | — / — | 7.50 / 7.40 | 8.47 / 8.40 | 76 / 31 | 0 / 0 |
+| 8 · Rust first | 26.48 / 29.15 | — / — | 7.60 / 7.40 | 8.47 / 8.53 | 70 / 59 | 0 / 0 |
+
+</details>
+
+### Second burst series with 16 frames
+
+| Metric | Web | Web range | Rust | Rust range | Paired Δ | Paired Δ % | Rust better |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Main CPU % | 89.26 | 87.15–90.63 | 91.40 | 89.97–93.53 | +2.62 | +3.0% | 0/8 |
+| Chromium CPU % | 308.22 | 302.78–313.10 | 310.58 | 307.31–313.87 | +2.93 | +0.9% | 2/8 |
+| OS tree CPU % | 301.73 | 293.06–305.88 | 302.40 | 298.04–304.90 | +1.77 | +0.6% | 3/8 |
+| Main µs per reply | 17.75 | 17.26–23.23 | 18.31 | 17.86–23.76 | +0.56 | +2.8% | 0/8 |
+| Chromium µs per reply | 61.76 | 60.05–79.57 | 62.76 | 59.96–81.43 | +0.75 | +1.2% | 2/8 |
+| RSS at end, MiB | 1008.8 | 954.5–1060.4 | 1031.2 | 995.8–1076.1 | +22.4 | +2.2% | 0/8 |
+| Chain p99 ms | 0.90 | 0.60–1.50 | 0.90 | 0.80–1.30 | 0.00 | 0.0% | 2/8 |
+| Replies/s | 50044.0 | 38406.0–52294.9 | 49589.1 | 38568.7–51749.8 | −60.1 | −0.1% | 3/8 |
+| Registration ms | 54.3 | 51.8–87.9 | 54.9 | 52.6–110.7 | +1.5 | +2.2% | 2/8 |
+| Configure ms | 5.15 | 2.80–6.80 | 3.60 | 2.00–4.20 | −1.20 | −23.4% | 8/8 |
+| Import ms | 8.55 | 8.40–17.30 | 36.20 | 33.30–62.90 | +26.90 | +297.8% | 0/8 |
+| Import + register + configure ms | 69.15 | 65.80–108.00 | 94.85 | 90.50–173.80 | +26.90 | +40.4% | 0/8 |
+
+<details>
+<summary>All eight pairs, Web / Rust</summary>
+
+| Pair | Main CPU % | Chromium CPU % | Chain p99 ms | Replies/s | Chain over 10.67 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 · Web first | 90.11 / 91.08 | 313.10 / 307.56 | 0.60 / 0.80 | 52294.9 / 50787.4 | 0 / 0 |
+| 2 · Rust first | 90.63 / 91.62 | 310.22 / 307.31 | 0.70 / 0.80 | 51725.3 / 51400.8 | 0 / 0 |
+| 3 · Web first | 87.15 / 89.97 | 302.78 / 308.26 | 0.80 / 0.90 | 49009.9 / 48951.3 | 0 / 0 |
+| 4 · Rust first | 88.29 / 91.30 | 308.80 / 312.29 | 0.90 / 0.90 | 50288.5 / 50226.9 | 0 / 0 |
+| 5 · Web first | 89.82 / 91.70 | 311.52 / 313.87 | 1.20 / 1.20 | 48466.2 / 48703.9 | 0 / 0 |
+| 6 · Rust first | 89.43 / 93.53 | 307.26 / 312.35 | 0.90 / 0.80 | 50528.9 / 51749.8 | 0 / 0 |
+| 7 · Web first | 89.09 / 91.50 | 304.88 / 313.25 | 1.50 / 1.30 | 38406.0 / 38568.7 | 4 / 0 |
+| 8 · Rust first | 88.23 / 91.14 | 307.65 / 308.87 | 0.90 / 0.90 | 49799.4 / 48805.5 | 0 / 0 |
+
+</details>
+
+### Second burst series with 64 frames
+
+| Metric | Web | Web range | Rust | Rust range | Paired Δ | Paired Δ % | Rust better |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Main CPU % | 61.59 | 57.61–67.89 | 62.96 | 62.54–68.47 | +3.02 | +4.9% | 2/8 |
+| Chromium CPU % | 249.62 | 238.11–252.74 | 259.29 | 242.44–263.82 | +9.25 | +3.7% | 0/6 |
+| OS tree CPU % | 246.15 | 234.07–247.50 | 255.60 | 238.96–258.58 | +9.09 | +3.7% | 0/6 |
+| Main µs per reply | 21.41 | 19.97–32.86 | 22.19 | 20.55–32.09 | +1.52 | +7.6% | 3/8 |
+| Chromium µs per reply | 86.58 | 76.51–93.22 | 91.76 | 80.07–96.12 | +3.48 | +4.2% | 1/6 |
+| RSS at end, MiB | 1234.3 | 1187.4–1274.1 | 1300.8 | 1228.5–1316.7 | +60.4 | +4.9% | 0/8 |
+| Chain p99 ms | 4.70 | 4.10–5.60 | 4.20 | 3.50–5.00 | −0.50 | −10.8% | 8/8 |
+| Replies/s | 28506.3 | 20688.2–31166.1 | 28452.7 | 21365.3–30535.8 | +144.9 | +0.5% | 4/8 |
+| Registration ms | 188.5 | 176.9–332.2 | 186.6 | 181.2–246.9 | 0.0 | +0.0% | 4/8 |
+| Configure ms | 9.40 | 8.70–12.40 | 17.85 | 8.00–24.60 | +7.50 | +67.0% | 1/8 |
+| Import ms | 9.30 | 8.30–15.70 | 40.85 | 34.90–43.60 | +31.55 | +330.2% | 0/8 |
+| Import + register + configure ms | 210.05 | 195.60–360.00 | 247.55 | 237.00–297.10 | +37.20 | +18.0% | 1/8 |
+
+<details>
+<summary>All eight pairs, Web / Rust</summary>
+
+| Pair | Main CPU % | Chromium CPU % | Chain p99 ms | Replies/s | Chain over 10.67 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 · Rust first | 58.24 / 62.72 | 250.53 / 261.78 | 4.60 / 4.40 | 28921.4 / 28901.0 | 0 / 0 |
+| 2 · Web first | 57.61 / 62.54 | 248.71 / 258.82 | 4.60 / 4.10 | 28832.4 / 29142.7 | 0 / 0 |
+| 3 · Rust first | 62.18 / 66.37 | 238.11 / 242.44 | 4.80 / 3.50 | 31166.1 / 30335.1 | 0 / 0 |
+| 4 · Web first | 63.17 / 62.70 | — / 258.23 | 4.30 / 3.80 | 28026.0 / 30535.8 | 13 / 0 |
+| 5 · Rust first | 61.01 / 62.86 | 252.74 / 259.40 | 4.80 / 4.70 | 27157.3 / 28004.4 | 17 / 0 |
+| 6 · Web first | 58.32 / 63.06 | 250.79 / 259.19 | 4.80 / 4.30 | 28180.3 / 27978.1 | 15 / 0 |
+| 7 · Rust first | 67.89 / 68.47 | — / — | 5.60 / 5.00 | 20688.2 / 21365.3 | 16 / 0 |
+| 8 · Web first | 66.71 / 65.95 | 245.92 / 263.82 | 4.10 / 3.60 | 30307.1 / 27506.1 | 9 / 0 |
+
+</details>
+
+### Second burst series with 128 frames
+
+| Metric | Web | Web range | Rust | Rust range | Paired Δ | Paired Δ % | Rust better |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Main CPU % | 41.52 | 39.09–43.86 | 44.18 | 42.23–54.04 | +3.02 | +7.2% | 1/8 |
+| Chromium CPU % | 194.67 | 194.52–200.60 | 198.85 | 198.43–200.43 | +4.05 | +2.1% | 1/4 |
+| OS tree CPU % | 192.54 | 192.22–198.35 | 196.92 | 195.49–198.82 | +4.43 | +2.3% | 1/4 |
+| Main µs per reply | 22.17 | 20.93–26.54 | 23.99 | 21.89–30.29 | +1.99 | +9.0% | 1/8 |
+| Chromium µs per reply | 108.05 | 106.77–122.25 | 112.61 | 110.04–116.98 | +3.28 | +3.1% | 1/4 |
+| RSS at end, MiB | 1471.4 | 1381.8–1532.0 | 1566.3 | 1519.2–1608.4 | +91.7 | +6.3% | 0/8 |
+| Chain p99 ms | 11.15 | 10.00–12.40 | 11.70 | 10.60–12.40 | +0.40 | +3.6% | 2/8 |
+| Replies/s | 18565.1 | 16431.7–19798.2 | 17981.0 | 17152.4–20247.2 | −421.0 | −2.2% | 3/8 |
+| Registration ms | 399.1 | 384.9–711.7 | 422.3 | 402.6–541.2 | +26.8 | +6.5% | 1/8 |
+| Configure ms | 81.30 | 24.20–89.20 | 38.15 | 20.70–63.00 | −37.15 | −45.7% | 6/8 |
+| Import ms | 9.10 | 8.50–17.60 | 37.60 | 34.00–50.30 | +27.55 | +302.1% | 0/8 |
+| Import + register + configure ms | 490.90 | 482.90–758.30 | 500.50 | 494.00–618.40 | +11.80 | +2.4% | 1/8 |
+
+<details>
+<summary>All eight pairs, Web / Rust</summary>
+
+| Pair | Main CPU % | Chromium CPU % | Chain p99 ms | Replies/s | Chain over 10.67 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 · Web first | 41.40 / 44.28 | — / — | 10.00 / 10.60 | 19792.2 / 20247.2 | 128 / 149 |
+| 2 · Rust first | 41.65 / 44.08 | — / — | 10.80 / 11.20 | 19798.2 / 19248.1 | 226 / 251 |
+| 3 · Web first | 39.09 / 42.23 | 194.77 / 198.43 | 10.30 / 12.00 | 18262.3 / 17711.5 | 150 / 215 |
+| 4 · Rust first | 40.07 / 44.73 | 194.52 / 200.43 | 10.10 / 12.10 | 18160.1 / 17152.4 | 131 / 205 |
+| 5 · Web first | 43.86 / 47.13 | — / — | 11.70 / 11.10 | 18868.0 / 18576.0 | 351 / 222 |
+| 6 · Rust first | 43.19 / 54.04 | — / — | 12.10 / 12.40 | 19046.7 / 17858.2 | 315 / 384 |
+| 7 · Web first | 43.57 / 42.40 | 200.60 / 198.69 | 12.40 / 11.50 | 16431.7 / 17641.9 | 367 / 199 |
+| 8 · Rust first | 39.81 / 42.39 | 194.57 / 199.01 | 11.50 / 11.90 | 17889.4 / 18103.9 | 207 / 183 |
 
 </details>
