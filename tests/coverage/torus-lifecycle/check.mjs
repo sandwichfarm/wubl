@@ -1,9 +1,26 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { mergeScriptCovs } from '@bcoe/v8-coverage';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
+import { transformWithOxc } from 'vite';
 import torus from '../../../devices/torus/build.mjs';
+
+// Keep TSX statement locations consistent with Vitest's source inventory.
+// The standalone esbuild transform can map an else-if onto the previous line.
+const surfaceJsx = {
+  name: 'surface-jsx',
+  setup(builder) {
+    builder.onLoad({ filter: /\.tsx$/ }, async ({ path }) => {
+      const source = await readFile(path, 'utf8');
+      const { code, map } = await transformWithOxc(source, path, { sourcemap: true, lang: 'tsx' });
+      assert.equal(map.sourcesContent[0], source);
+      const trace = Buffer.from(JSON.stringify(map)).toString('base64');
+      return { loader: 'js', contents: code + '\n//# sourceMappingURL=data:application/json;base64,' + trace };
+    });
+  },
+};
 
 async function bundle(root) {
   const { outputFiles } = await build({
@@ -11,7 +28,7 @@ async function bundle(root) {
     entryPoints: ['tests/coverage/torus-lifecycle/mount.mjs'],
     nodePaths: [join(root, 'devices/torus/node_modules')],
     outdir: 'tests/coverage/torus-lifecycle', write: false, bundle: true, format: 'iife',
-    target: 'es2022', sourcemap: 'external', legalComments: 'none', plugins: [torus],
+    target: 'es2022', sourcemap: 'external', legalComments: 'none', plugins: [surfaceJsx, torus],
     define: { 'process.env.NODE_ENV': '"production"' },
   });
   const js = outputFiles.find(file => file.path.endsWith('.js'));
