@@ -186,6 +186,10 @@ jobs:
     needs: test
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [application, rust]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -200,32 +204,35 @@ jobs:
       - uses: ./.github/actions/studio-fixture
         with:
           sha256: ${{ needs.test.outputs.digest }}
-      - name: Install coverage tools and Linux audio headers
+      - name: Install Linux audio headers
         run: |
           sudo apt-get update
           sudo apt-get install -y pkg-config libasound2-dev
+      - name: Check coverage reports and gates
+        run: node --test tests/coverage/*.test.mjs
+      - name: Measure Studio, modules, workers and CLI tools
+        if: matrix.scope == 'application'
+        run: |
+          pnpm exec playwright install --with-deps chromium firefox
+          pnpm build:native
+          pnpm --filter @wubl/nostr test:coverage
+          pnpm coverage:web --extended-journeys --require-full --base=HEAD^1
+      - name: Install Rust coverage tools
+        if: matrix.scope == 'rust'
+        run: |
           rustup toolchain install nightly-2026-12-18 --profile minimal --component llvm-tools-preview --target wasm32-unknown-unknown
           cargo install cargo-llvm-cov --version 0.9.1 --locked
-          pnpm exec playwright install --with-deps chromium firefox
-      - run: pnpm build:native
-      - name: Require full coverage of the Nostr package
-        run: pnpm --filter @wubl/nostr test:coverage
-      - name: Check coverage reporting and production scope classification
+      - name: Check production scope and require full native and Wasm line coverage
+        if: matrix.scope == 'rust'
         run: |
-          node --test tests/coverage/*.test.mjs
           cargo +nightly-2026-12-18 test --manifest-path tests/coverage/rust-runtime/Cargo.toml --locked --bin scopes
-      - name: Cover Studio controls, processors, workers and desktop adapters
-        run: pnpm coverage:web --extended-journeys --require-changes --base=HEAD^1
-      - name: Require complete native and Wasm production line coverage
-        if: ${{ !cancelled() }}
-        run: |
           pnpm coverage:rust --require-full --base=HEAD^1
           test -s test-results/coverage/rust/wasm-mixer.json
           test -s test-results/coverage/rust/wasm-planner.json
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
-          name: source-coverage
+          name: source-coverage-${{ matrix.scope }}
           path: test-results/coverage/
           if-no-files-found: error
           retention-days: 14

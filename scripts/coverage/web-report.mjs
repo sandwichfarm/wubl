@@ -90,13 +90,15 @@ function sum(files, metric) {
 }
 
 // Linux CI measures the packaged host in a separate job. Keep every line in
-// the published report and assign each change to exactly one job for checks.
-export function uncoveredChanges(report, scope) {
+// the published report and assign each source file to exactly one job.
+export function uncoveredLines(report, scope, { onlyChanges = false } = {}) {
+  if (!['all', 'desktop', 'web'].includes(scope)) throw Error('Unknown coverage scope ' + scope);
   const missing = [];
   for (const [file, row] of Object.entries(report.files)) {
     const owner = file.startsWith('apps/desktop/') ? 'desktop' : 'web';
     if (scope !== 'all' && scope !== owner) continue;
-    if (row.missedChanged.length) missing.push(file + ' ' + row.missedChanged.join(', '));
+    const lines = onlyChanges ? row.missedChanged : row.missed;
+    if (lines.length) missing.push(file + ' ' + lines.join(', '));
   }
   return missing;
 }
