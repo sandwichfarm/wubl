@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { SoftwarePaint } from "./software-paint.ts";
 import {
   angDiff,
   cavityAnchor,
@@ -137,8 +138,7 @@ function buildTriangles(detail: number): { geo: THREE.BufferGeometry; cells: Tri
 
 export class TorusView {
   readonly renderer: THREE.WebGLRenderer;
-  private readonly software: boolean;
-  private lastDraw = -Infinity;
+  private readonly software?: SoftwarePaint;
   private readonly scene = new THREE.Scene();
   private readonly camera: THREE.PerspectiveCamera;
   private readonly face = new THREE.Group();
@@ -214,7 +214,10 @@ export class TorusView {
     // audio channels) for seconds compiling the full resolution environment.
     const gl = renderer.getContext();
     const debug = gl.getExtension("WEBGL_debug_renderer_info");
-    this.software = !!debug && /swiftshader|llvmpipe|softpipe/i.test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL));
+    if (debug && /swiftshader|llvmpipe|softpipe/i.test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL))) {
+      this.software = new SoftwarePaint();
+      canvas.addEventListener("webglcontextrestored", this.software.invalidate);
+    }
     renderer.setClearColor(INK, 1);
     const mobile =
       typeof window !== "undefined" &&
@@ -298,6 +301,7 @@ export class TorusView {
   setDetail(detail: number): void {
     const next = clampDetail(detail);
     if (next === this.detail && this.triMesh) return;
+    this.software?.invalidate();
     this.detail = next;
     const built = buildTriangles(next);
     this.triGeo?.dispose();
@@ -546,6 +550,7 @@ diffuseColor.a = clamp((0.62 + veilFresnel * 0.34) * vVeil, 0.0, 1.0);
   }
 
   private applyCamera(): void {
+    this.software?.invalidate();
     const portrait = this.camera.aspect < 1;
     const dist = this.dist;
     this.camera.position.set(0, dist * CAMERA_ELEVATION, dist);
@@ -1049,10 +1054,9 @@ diffuseColor.a = clamp((0.62 + veilFresnel * 0.34) * vVeil, 0.0, 1.0);
   render(): void {
     if (this.disposed) return;
     if (this.software) {
-      // Leave time for the shared device message loop between slow CPU draws.
-      const now = performance.now();
-      if (now - this.lastDraw < 80) return;
-      this.lastDraw = now;
+      const empty = !this.probes.length;
+      if (empty) this.group.updateWorldMatrix(true, false);
+      if (!this.software.due(performance.now(), empty ? this.group.matrixWorld : undefined)) return;
     }
     this.group.updateMatrixWorld(true);
     this.group.getWorldQuaternion(this.qWorld);
@@ -1072,6 +1076,7 @@ diffuseColor.a = clamp((0.62 + veilFresnel * 0.34) * vVeil, 0.0, 1.0);
 
   dispose(): void {
     this.disposed = true;
+    if (this.software) this.renderer.domElement.removeEventListener("webglcontextrestored", this.software.invalidate);
     this.envTex?.dispose();
     this.pmrem?.dispose();
     this.room?.traverse((obj) => {

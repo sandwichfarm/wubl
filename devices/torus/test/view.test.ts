@@ -7,6 +7,8 @@ import { mix3, shelfPoint } from '../src/instrument/motion.ts';
 // context. The first renderer request fails as it can on a low-memory device.
 const gpu = vi.hoisted(() => ({
   requests: [] as boolean[],
+  software: false,
+  draw: vi.fn(),
   disposeRenderer: vi.fn(),
   disposeEnvironment: vi.fn(),
   disposeTexture: vi.fn(),
@@ -21,7 +23,13 @@ vi.mock('three', async importOriginal => {
       if (options.antialias) throw new Error('Multisampling unavailable');
       this.domElement = options.canvas;
     }
-    getContext() { return { getExtension: () => null }; }
+    getContext() {
+      return {
+        getExtension: () => gpu.software ? { UNMASKED_RENDERER_WEBGL: 1 } : null,
+        getParameter: () => 'SwiftShader',
+      };
+    }
+    render = gpu.draw;
     setPixelRatio = vi.fn();
     setClearColor = vi.fn();
     setSize = vi.fn();
@@ -41,14 +49,20 @@ vi.mock('three', async importOriginal => {
 afterEach(() => {
   vi.unstubAllGlobals();
   gpu.requests.length = 0;
+  gpu.software = false;
   vi.clearAllMocks();
 });
 
-function mountView() {
+function mountView(software = false) {
+  gpu.software = software;
   const rect = { width: 1180, height: 740, left: 0, top: 0 };
+  const events = new EventTarget();
   vi.stubGlobal('window', { devicePixelRatio: 2 });
   vi.stubGlobal('document', {
     createElement: () => ({
+      addEventListener: events.addEventListener.bind(events),
+      removeEventListener: events.removeEventListener.bind(events),
+      dispatchEvent: events.dispatchEvent.bind(events),
       get clientWidth() { return rect.width; },
       get clientHeight() { return rect.height; },
       getBoundingClientRect: () => rect,
@@ -57,6 +71,57 @@ function mountView() {
   });
   return { rect, view: new TorusView(document.createElement('canvas')) };
 }
+
+function paint(view: TorusView) {
+  let now = 0;
+  vi.stubGlobal('performance', { now: () => now });
+  return (time: number) => {
+    now = time;
+    const before = gpu.draw.mock.calls.length;
+    view.render();
+    return gpu.draw.mock.calls.length > before;
+  };
+}
+
+it('reuses an empty software stage until the scene, camera or WebGL context changes', ({ onTestFinished }) => {
+  const { view } = mountView(true);
+  onTestFinished(() => view.dispose());
+  const draw = paint(view);
+  expect(draw(0)).toBe(true);
+  expect(draw(16)).toBe(false);
+  expect(draw(200)).toBe(false);
+  view.setPose(0.1, 0.3);
+  expect(draw(220)).toBe(true);
+  expect(draw(236)).toBe(false);
+  expect(draw(300)).toBe(false);
+  view.setDetail(4);
+  expect(draw(305)).toBe(true);
+  view.resize();
+  expect(draw(705)).toBe(true);
+  view.zoomBy(0.3);
+  expect(draw(1105)).toBe(true);
+  view.renderer.domElement.dispatchEvent(new Event('webglcontextrestored'));
+  expect(draw(1505)).toBe(true);
+  view.setLift(0.5);
+  expect(draw(1905)).toBe(true);
+  expect(draw(2305)).toBe(false);
+});
+
+it('allows time for audio after a slow software frame and draws immediately after a pause', ({ onTestFinished }) => {
+  const { view } = mountView(true);
+  onTestFinished(() => view.dispose());
+  const draw = paint(view);
+  view.place([], [{ shape: 'sphere', instrument: 'pulse', scale: 1, on: true, volume: 1 }], 1, []);
+  expect([0, 16, 79, 80, 180, 279, 280, 1000].map(draw)).toEqual([
+    true, false, false, true, false, false, true, true,
+  ]);
+});
+
+it('keeps every hardware draw', ({ onTestFinished }) => {
+  const { view } = mountView();
+  onTestFinished(() => view.dispose());
+  expect([0, 8, 16].map(paint(view))).toEqual([true, true, true]);
+});
 
 it('falls back to single sampling, fits upright glass after rotation and frees the room on teardown', () => {
   const { rect, view } = mountView();
