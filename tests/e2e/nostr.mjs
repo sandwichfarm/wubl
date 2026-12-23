@@ -1081,7 +1081,17 @@ try {
       await p3.keyboard.press('Meta+Shift+P');
       await p3.locator('[data-nostr-publish-window]').waitFor();
       await until(p3, () => document.querySelectorAll('[data-nostr-publish-row]').length >= 2);
+      await p3.locator(`[data-nostr-publish-row="sample:${s.id}"][data-nostr-ticked="true"]`).waitFor({ state: 'attached' });
       await publishReserved(p3);
+      // The default mix renders and encodes before the job can ask for a signature.
+      const started = Date.now();
+      await p3.waitForFunction(() => {
+        const panel = document.querySelector('[data-nostr-publish-window]');
+        const error = panel?.querySelector('[role="alert"]');
+        if (error) throw new Error(error.textContent);
+        return !panel;
+      }, null, { timeout: 120000 });
+      console.log(`INFO  uploads: job prepared in ${Date.now() - started} ms`);
       await p3.locator('[data-nostr-signer-prompt="batch"]').waitFor({ timeout: 20000 });
       await p3.locator('[data-nostr-sign]').click();
       await p3.locator('[data-nostr-progress]').waitFor({ timeout: 20000 });
